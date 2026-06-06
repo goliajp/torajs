@@ -18,7 +18,7 @@ use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 
 use torajs_link::archive_emit::link_to_exec_with_archives;
-use torajs_link::exec::{LinkConfig, UserStringEntry};
+use torajs_link::exec::{LinkConfig, UserStringEntry, UserStringKind};
 use torajs_link::resolve::SymTable;
 
 /// Hand-encoded aarch64 `_main`:
@@ -103,6 +103,7 @@ fn main() {
             bytes: b"hello".to_vec(),
             is_latin1: true,
             length: 5,
+            kind: UserStringKind::StaticStr,
         }],
     };
 
