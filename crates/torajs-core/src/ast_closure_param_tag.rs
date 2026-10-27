@@ -50,6 +50,7 @@
 
 mod children;
 pub(crate) mod defaults;
+mod nested_ret;
 pub(crate) mod slot_bind;
 pub(crate) mod slot_walk;
 
@@ -112,6 +113,7 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
     if fn_params.is_empty() && fn_returns.is_empty() {
         return;
     }
+    let nested_rets = nested_ret::NestedRets::collect(ast, &fn_returns);
 
     // ── Program-wide binding snapshots (see the collect sibling's
     // per-fn docs): closure-holding lets, and named-fn alias lets
@@ -187,6 +189,7 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
             &mut ret_marked,
         );
         changed |= mark_ret_lets(ast, &ret_marked, &mut closure_idents);
+        changed |= nested_rets.round(&mut ret_marked);
         // member calls, and the backward round: what reaches a marked
         // slot from the calling frame carries the closure shape too
         // (see the member sibling)
@@ -219,6 +222,7 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
     );
     crate::ast_closure_param_tag_retag::retag_fn_decls(&mut ast.stmts, &marked);
     crate::ast_closure_param_tag_retag::retag_fn_return_types(&mut ast.stmts, &ret_marked);
+    nested_rets.align(ast, &ret_marked);
 
     // Alias-let init sites the fixpoint elected for the wrap — their
     // rewrite rides the same forwarder machinery as direct named-fn
