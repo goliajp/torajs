@@ -60,7 +60,7 @@
 //!   where bun owes 5 — the L3b ① recon shape). The param is renamed
 //!   to a `__dflt_<name>` carrier, its slot widened to `any` (so the
 //!   entry can SEE the undefined box), and the body head gets the
-//!   guard plus `let <name>: <T> = __dflt_<name>` narrowing back to
+//!   guard plus `var <name>: <T> = __dflt_<name>` narrowing back to
 //!   the declared type — body reads stay typed (the fn-shaped
 //!   narrow is the plain any→closure `let` channel).
 //! - Literal defaults (`b = 5`) on unannotated params ALSO convert:
@@ -174,7 +174,7 @@ enum Conv {
     /// The `any` / unannotated lane: guard only, param keeps its name.
     Any(ExprId),
     /// Scalar-typed lane: rename the param to a `__dflt_<name>` `any`
-    /// carrier, guard the carrier, then `let <name>: <ann> = carrier`.
+    /// carrier, guard the carrier, then `var <name>: <ann> = carrier`.
     TypedNarrow(ExprId, String),
     /// A construct factory's copy of a parameter its constructor
     /// guards: no guard, an `any` slot padded with `undefined`.
@@ -187,10 +187,10 @@ type ParamPads = Vec<(usize, ExprId, Option<String>)>;
 
 /// Build one fn's guard block and param patch list from its sorted
 /// conversion plan. Guards run in PARAM ORDER with each TypedNarrow
-/// param's `let` immediately after its guard, so a later default
+/// param's `var` immediately after its guard, so a later default
 /// reading an earlier param (`(x: number = 1, y: number = x)`) sees
-/// the NARROWED typed local, per §9.2 ordering. Patch entries are
-/// `(param index, pad ExprId, TypedNarrow carrier name)`.
+/// the NARROWED typed local, per §9.2 ordering; a body `var` of the
+/// same name redeclares it and starts from its value (§10.2.11).
 fn build_guards_and_pads(
     ast: &mut Ast,
     conv: Vec<(usize, String, Conv)>,
@@ -213,7 +213,7 @@ fn build_guards_and_pads(
                     name,
                     type_ann: Some(ann),
                     init,
-                    is_var: false,
+                    is_var: true,
                 });
                 pads.push((pi, pad_undef, Some(carrier)));
             }
@@ -235,7 +235,7 @@ fn build_guards_and_pads(
 /// padded undefined (Ptr) and reject the body's reads (`x[0]` on Ptr
 /// — the cluster-`values` fixture shape). A TypedNarrow patch renames
 /// to the carrier and widens the slot to `any` (the body's typed
-/// reads come from the spliced `let`).
+/// reads come from the spliced `var`).
 fn patch_params(params: &mut [super::Param], pads: Vec<(usize, ExprId, Option<String>)>) {
     for (pi, pad, carrier) in pads {
         params[pi].default = Some(pad);
