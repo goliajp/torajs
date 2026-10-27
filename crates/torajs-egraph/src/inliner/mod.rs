@@ -156,6 +156,9 @@ pub enum SkipReason {
     /// own fn. Inlining it would put the whole dynobj / anyvalue
     /// world back into main on every class program.
     LinkJudgedUnit,
+    /// The callee is a function's owned copy (`TAIL_COPY_PREFIX`): its
+    /// adapter enters it by a tail call, which a splice would bury.
+    TailUnit,
     /// The callee is a synthesized per-class release fn
     /// (`Module::class_drop_fns`): lowering made it a
     /// unit so every site is one call, the self-referential field's
@@ -243,6 +246,14 @@ fn classify_caller_sites(
                             blk_idx,
                             site_idx,
                             InlineDecision::Skip(SkipReason::LinkJudgedUnit),
+                        ));
+                        continue;
+                    }
+                    if callee.name.starts_with(torajs_core::ssa::TAIL_COPY_PREFIX) {
+                        decisions.push((
+                            blk_idx,
+                            site_idx,
+                            InlineDecision::Skip(SkipReason::TailUnit),
                         ));
                         continue;
                     }

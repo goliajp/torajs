@@ -45,6 +45,8 @@ pub struct InlinerStats {
     pub skipped_recursion: u32,
     /// Sites rejected by `SkipReason::LinkJudgedUnit`.
     pub skipped_link_judged_unit: u32,
+    /// Sites rejected by `SkipReason::TailUnit`.
+    pub skipped_tail_unit: u32,
     /// Sites rejected by `SkipReason::ClassDropUnit`.
     pub skipped_class_drop_unit: u32,
     /// Sites rejected by `SkipReason::Suspends`.
@@ -98,6 +100,10 @@ impl InlinerStats {
                     SkipReason::LinkJudgedUnit => {
                         self.candidates += 1;
                         self.skipped_link_judged_unit += 1;
+                    }
+                    SkipReason::TailUnit => {
+                        self.candidates += 1;
+                        self.skipped_tail_unit += 1;
                     }
                     SkipReason::ClassDropUnit => {
                         self.candidates += 1;

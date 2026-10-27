@@ -20,7 +20,10 @@
 //! reference, which must outlive the call: whoever else holds the
 //! closure can let go of it while it runs. That one goes through
 //! [`tail_shim_owned`], which makes the ordinary call and releases the
-//! reference after it.
+//! reference after it, unless it is a closure of a function with an
+//! owned copy (torajs-core `ssa_lower_tail_call::own`): the copy takes the
+//! reference over and releases it before it leaves itself
+//! ([`__torajs_any_tail_entry_own`]).
 //!
 //! Single-threaded JS runtime: the argv is a `static mut` read and
 //! written by direct index only (the template-object cache's
@@ -60,6 +63,44 @@ pub unsafe extern "C" fn __torajs_any_tail_entry(recv: AnyValue, argc: i64, owne
             return tail_shim_owned as *const () as u64;
         }
         plain_closure_entry(recv).unwrap_or(tail_shim as *const () as u64)
+    }
+}
+
+/// [`__torajs_any_tail_entry`] for a site holding a reference on
+/// `recv` whose function has an owned entry: `own` when `recv` is a
+/// plain closure of `body` (the function whose cell `+8` word is
+/// `body`), which then takes the site's reference over and releases
+/// it before its own tail call; [`tail_shim_owned`] for anything else.
+///
+/// # Safety
+/// As [`__torajs_any_tail_entry`] with `owned` non-zero; `own` is the
+/// owned entry of `body`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_any_tail_entry_own(
+    recv: AnyValue,
+    argc: i64,
+    body: u64,
+    own: u64,
+) -> u64 {
+    unsafe {
+        let shim = __torajs_any_tail_entry(recv, argc, 1);
+        if plain_closure_entry(recv).is_some() && closure_body(recv) == body {
+            return own;
+        }
+        shim
+    }
+}
+
+/// The body a closure cell's call enters (the cell's `+8` word).
+///
+/// # Safety
+/// `recv` is a live closure cell.
+unsafe fn closure_body(recv: AnyValue) -> u64 {
+    unsafe {
+        (crate::nanbox::as_void_ptr(recv) as *const u8)
+            .add(8)
+            .cast::<u64>()
+            .read()
     }
 }
 

@@ -41,6 +41,10 @@ pub(super) fn build_intrinsics_and_boxed_entries(
     init_b: &crate::ssa_lower_intrinsics_init_b::InitB,
     init_c: &crate::ssa_lower_intrinsics_init_c::InitC,
     init_d: &crate::ssa_lower_intrinsics_init_d::InitD,
+    (closure_decls, scans): (
+        &[(usize, FuncId)],
+        &mut crate::ssa_lower_ctx_state::ModuleScans,
+    ),
 ) -> (
     crate::ssa_lower::Intrinsics,
     HashMap<FuncId, (FuncId, crate::ssa::SigId)>,
@@ -80,6 +84,15 @@ pub(super) fn build_intrinsics_and_boxed_entries(
         aliases,
         arr_layouts,
         struct_layouts,
+    );
+    // the owned tail copies clone the adapters just built
+    scans.tail_own = crate::ssa_lower_tail_call::own::declare(
+        ast,
+        closure_decls,
+        module,
+        fn_table,
+        fn_sig_ids,
+        &boxed_entries,
     );
     (intrinsics, boxed_entries)
 }

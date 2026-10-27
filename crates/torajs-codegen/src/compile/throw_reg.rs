@@ -9,7 +9,8 @@
 //!   function nothing but a direct call reaches signals: one whose
 //!   address is taken (a fn value, a closure's boxed entry, a vtable
 //!   or method-table row, a class drop fn) or that is a runtime helper
-//!   written in SSA (`__torajs_*`) may be called from the runtime or
+//!   written in SSA (`__torajs_*`), or an owned tail copy its adapter
+//!   enters by a sibling call, may be called from the runtime or
 //!   through a pointer, whose callers read only the flag, and `main`
 //!   is called by the entry wrapper. Nor does one called where the
 //!   front end left the call without a probe and x21 may be read
@@ -92,8 +93,11 @@ impl ThrowRegPlan {
         let mut lax: Vec<LaxCall> = Vec::new();
         for (i, f) in module.funcs.iter().enumerate() {
             signals[i] = scan(i, f, &mut edges, &mut lax, &mut taken);
-            // a runtime helper written in SSA is called by the runtime
-            taken[i] |= f.name.starts_with("__torajs_");
+            // a runtime helper written in SSA is called by the runtime;
+            // an owned tail copy is entered from its adapter, which the
+            // tail-call resolver hands out like a boxed entry
+            taken[i] |= f.name.starts_with("__torajs_")
+                || f.name.starts_with(torajs_core::ssa::TAIL_COPY_PREFIX);
         }
         for g in table_rows(module) {
             taken[g.0 as usize] = true;

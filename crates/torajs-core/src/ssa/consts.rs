@@ -16,6 +16,12 @@ pub const WEAKREF_ACTIVE_SYM: &str = "___torajs_weakref_active";
 /// new (`torajs_anyvalue::tail_call`).
 pub const TAIL_ARGV_SYM: &str = "___torajs_tail_argv";
 pub const TAIL_ENTRY_SYM: &str = "___torajs_any_tail_entry";
+pub const TAIL_ENTRY_OWN_SYM: &str = "___torajs_any_tail_entry_own";
+/// The name prefix of a function's owned copy and its adapter
+/// (`ssa_lower_tail_call::own`). The adapter's call of the copy is its tail
+/// call, so the copy never inlines into it: the splice would turn the
+/// copy's own tail call into a branch to the adapter's return.
+pub const TAIL_COPY_PREFIX: &str = "__ptco_";
 /// The any-slot tag of a heap cell as `__torajs_anyv_box_from_pair`
 /// reads it (torajs-rc `AnySlotTag::Heap`); every other tag boxes an
 /// immediate, which no rc kernel touches.

@@ -388,7 +388,7 @@ impl<'a> LowerCtx<'a> {
             // 403-02 — the call lane's self-recursion proof reads
             // this slot identity (see the field doc).
             self.self_name_slot = Some(local);
-            crate::ssa_lower_tail_call::note_outer_slot(self, local);
+            crate::ssa_lower_tail_call::note_env_slot(self, local);
             self.scope_stack[0].push(sn);
         }
     }
@@ -455,7 +455,7 @@ impl<'a> LowerCtx<'a> {
                 );
                 local
             };
-            crate::ssa_lower_tail_call::note_outer_slot(self, cap_slot);
+            crate::ssa_lower_tail_call::note_env_slot(self, cap_slot);
             self.locals.insert(
                 cap_name.clone(),
                 LocalInfo {

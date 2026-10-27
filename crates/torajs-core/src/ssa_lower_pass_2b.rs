@@ -148,55 +148,71 @@ pub(crate) fn run(
                 closure_captures,
                 gen_env_wrapper.as_deref(),
             );
+            let own = scans.tail_own.of(name);
             if dead_orphan {
                 // The definition must still exist — the boxed-entry
                 // adapter (synthesized for every lifted closure)
                 // calls the body by FuncId, so an empty shell leaves
                 // an unresolved extern at link time.
-                module.funcs[fid.0 as usize] =
-                    synth_dead_orphan_stub(name, fid, fn_sig_ids, fn_sigs, signatures);
+                let stub = synth_dead_orphan_stub(name, fid, fn_sig_ids, fn_sigs, signatures);
+                if let Some(own) = own {
+                    let mut copy = stub.clone();
+                    copy.name = crate::ssa_lower_tail_call::own::copy_name(name);
+                    module.funcs[own.body.0 as usize] = copy;
+                }
+                module.funcs[fid.0 as usize] = stub;
                 continue;
             }
-            let string_id_base = module.strings.len();
-            let (f, new_strings, holds) = crate::ssa_lower_fn::lower_fn(
-                name,
-                params,
-                return_type.as_deref(),
-                body,
-                ast,
-                fn_table,
-                signatures,
-                fn_sig_ids,
-                fn_dflt_lits,
-                intrinsics,
-                aliases,
-                arr_layouts,
-                baked_regex_buf,
-                fn_sigs,
-                struct_layouts,
-                inst_memo,
-                generic_struct_decls,
-                string_id_base,
-                closure_captures,
-                closure_capture_facts,
-                call_retargets,
-                may_throw,
-                facts,
-                class_name_to_tag,
-                anon_stamp_pool,
-                globals,
-                expr_types,
-                arity_pad_count,
-                contextual_any,
-                num_f64_slots,
-                promise_thunks,
-                class_drop_fids,
-                boxed_entries,
-                scans,
-            );
-            async_setup::install(module, fid, (f, holds), suspend, intrinsics, arr_layouts);
-            for s in new_strings {
-                module.strings.push(s);
+            for copy in [false, true] {
+                let Some(target) = (if copy { own.map(|o| o.body) } else { Some(fid) }) else {
+                    break;
+                };
+                scans.tail_own.set_lowering_copy(copy);
+                let string_id_base = module.strings.len();
+                let (mut f, new_strings, holds) = crate::ssa_lower_fn::lower_fn(
+                    name,
+                    params,
+                    return_type.as_deref(),
+                    body,
+                    ast,
+                    fn_table,
+                    signatures,
+                    fn_sig_ids,
+                    fn_dflt_lits,
+                    intrinsics,
+                    aliases,
+                    arr_layouts,
+                    baked_regex_buf,
+                    fn_sigs,
+                    struct_layouts,
+                    inst_memo,
+                    generic_struct_decls,
+                    string_id_base,
+                    closure_captures,
+                    closure_capture_facts,
+                    call_retargets,
+                    may_throw,
+                    facts,
+                    class_name_to_tag,
+                    anon_stamp_pool,
+                    globals,
+                    expr_types,
+                    arity_pad_count,
+                    contextual_any,
+                    num_f64_slots,
+                    promise_thunks,
+                    class_drop_fids,
+                    boxed_entries,
+                    scans,
+                );
+                scans.tail_own.set_lowering_copy(false);
+                if copy {
+                    crate::ssa_lower_tail_call::own::name_copy(&mut f, name);
+                }
+                async_setup::install(module, target, (f, holds), suspend, intrinsics, arr_layouts);
+                for s in new_strings {
+                    module.strings.push(s);
+                }
             }
             // A gen-env iterator method is a class method: its registry
             // row is the Pass 2 fn-decl row, not a closure's.

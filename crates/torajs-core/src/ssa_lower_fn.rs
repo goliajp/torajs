@@ -219,6 +219,7 @@ pub(crate) fn lower_fn(
     ctx.materialize_fn_params(name, param_setup, &assigned_in_body, params);
     crate::ssa_lower::alias_hazard::prime(&mut ctx, body.iter());
     ctx.emit_closure_env_preamble(name, params);
+    crate::ssa_lower_tail_call::own::bind_owned_env(&mut ctx, name);
     ctx.emit_gen_env_preamble(name);
 
     seed_body_facts(&mut ctx, name, params, body);

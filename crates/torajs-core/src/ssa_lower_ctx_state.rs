@@ -55,6 +55,9 @@ pub(crate) struct ModuleScans {
     /// The sentinel name sets `undef_f64_fields::prime` settles, filled
     /// by the first body that primes (the invariant is stated there).
     pub(crate) sentinel_sets: std::cell::OnceCell<crate::undef_f64_fields::SentinelSets>,
+    /// The owned copies tail calls through a held callee enter
+    /// (`ssa_lower_tail_call::own`), declared after the boxed adapters.
+    pub(crate) tail_own: crate::ssa_lower_tail_call::own::TailOwn,
 }
 
 impl ModuleScans {
@@ -76,6 +79,7 @@ impl ModuleScans {
                 .collect(),
             frame_result_reprs: HashMap::new(),
             sentinel_sets: std::cell::OnceCell::new(),
+            tail_own: Default::default(),
         }
     }
 }

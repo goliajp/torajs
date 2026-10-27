@@ -26,16 +26,21 @@
 //! the frame while the callee runs, so the site keeps its reference
 //! and the resolver answers a shim that makes the call and releases
 //! it afterwards. A count above one proves nothing here: the other
-//! holder can let go during the call.
+//! holder can let go during the call. When the callee is a closure of
+//! the function the site sits in and that function has an owned copy
+//! (`ssa_lower_tail_call::own`), the resolver answers the copy instead,
+//! which takes the reference over.
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{
-    ANY_SLOT_TAG_HEAP, BlockId, IPred, InstKind, Operand, TAIL_ARGV_SYM, TAIL_ENTRY_SYM,
-    THROW_ACTIVE_SYM, Terminator, Type, ValueId,
+    ANY_SLOT_TAG_HEAP, BlockId, IPred, InstKind, Operand, TAIL_ARGV_SYM, TAIL_ENTRY_OWN_SYM,
+    TAIL_ENTRY_SYM, THROW_ACTIVE_SYM, Terminator, Type, ValueId,
 };
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_any_argv::AnyArgv;
 use crate::ssa_lower_any_method_call::lower_any_slot;
+
+pub(crate) mod own;
 
 /// The boxed adapters read this many argv slots.
 const MAX_TAIL_ARGS: usize = 8;
@@ -56,6 +61,15 @@ pub(crate) struct TailSite {
 /// outlives the frame (see the module doc).
 pub(crate) fn note_outer_slot(ctx: &mut LowerCtx<'_>, slot: ValueId) {
     ctx.temps.tail.outer.insert(slot);
+}
+
+/// [`note_outer_slot`] for a binding the closure env holds. An owned
+/// copy releases its env before a tail call leaves
+/// (`ssa_lower_tail_call::own`), so there the env's bindings are the frame's.
+pub(crate) fn note_env_slot(ctx: &mut LowerCtx<'_>, slot: ValueId) {
+    if !ctx.scans.tail_own.lowering_copy() {
+        note_outer_slot(ctx, slot);
+    }
 }
 
 /// Whether `callee` names a binding whose holder outlives the frame:
@@ -193,28 +207,7 @@ pub(crate) fn emit(
         None,
     );
     store_slots(ctx, &slots, argv);
-    let resolver = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::GlobalRef(TAIL_ENTRY_SYM.into()),
-        Type::Ptr,
-        None,
-    );
-    let resolve = crate::ssa_lower::intern_fn_sig(
-        ctx.fn_sigs,
-        vec![Type::Any, Type::I64, Type::I64],
-        Type::Ptr,
-    );
-    let owned = Operand::ConstI64(owned as i64);
-    let entry = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::CallIndirect(
-            resolve,
-            Operand::Value(resolver),
-            vec![recv, Operand::ConstI64(argc), owned],
-        ),
-        Type::Ptr,
-        None,
-    );
+    let entry = resolve_entry(ctx, recv, argc, owned);
     let sig = crate::ssa_lower::intern_fn_sig(
         ctx.fn_sigs,
         vec![Type::Any, Type::Ptr, Type::I64],
@@ -224,7 +217,7 @@ pub(crate) fn emit(
         ctx.cur_block,
         InstKind::CallIndirect(
             sig,
-            Operand::Value(entry),
+            entry,
             vec![recv, Operand::Value(argv), Operand::ConstI64(argc)],
         ),
         Type::Any,
@@ -233,6 +226,54 @@ pub(crate) fn emit(
     emit_bare_probe(ctx);
     ctx.temps.tail.taken = true;
     Operand::Value(result)
+}
+
+/// The entry the call enters: the resolver's answer for `recv`, the
+/// owned copy's resolver when the site holds `recv` and the function
+/// it sits in has an owned copy (`ssa_lower_tail_call::own`).
+fn resolve_entry(ctx: &mut LowerCtx<'_>, recv: Operand, argc: i64, owned: bool) -> Operand {
+    let copy = owned
+        .then(|| ctx.scans.tail_own.of(&ctx.f.name))
+        .flatten()
+        .zip(ctx.fn_table.get(&ctx.f.name).copied());
+    let (sym, mut params, mut args) = match copy {
+        Some((own, body)) => {
+            let addr = |ctx: &mut LowerCtx<'_>, fid| {
+                let v = ctx
+                    .f
+                    .append_inst(ctx.cur_block, InstKind::FnAddr(fid), Type::Ptr, None);
+                Operand::Value(v)
+            };
+            let body = addr(ctx, body);
+            let entry = addr(ctx, own.entry);
+            (
+                TAIL_ENTRY_OWN_SYM,
+                vec![Type::Ptr, Type::Ptr],
+                vec![body, entry],
+            )
+        }
+        None => (
+            TAIL_ENTRY_SYM,
+            vec![Type::I64],
+            vec![Operand::ConstI64(owned as i64)],
+        ),
+    };
+    params.splice(0..0, [Type::Any, Type::I64]);
+    args.splice(0..0, [recv, Operand::ConstI64(argc)]);
+    let resolver = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::GlobalRef(sym.into()),
+        Type::Ptr,
+        None,
+    );
+    let resolve = crate::ssa_lower::intern_fn_sig(ctx.fn_sigs, params, Type::Ptr);
+    let entry = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::CallIndirect(resolve, Operand::Value(resolver), args),
+        Type::Ptr,
+        None,
+    );
+    Operand::Value(entry)
 }
 
 fn store_slots(ctx: &mut LowerCtx<'_>, slots: &[(Operand, bool)], argv: ValueId) {
