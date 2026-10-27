@@ -30,6 +30,13 @@
 //! ([`super::super::plan_one_root`]), and a default that may not move,
 //! or a disagreeing position some row leaves without any default,
 //! leaves the slot as it was.
+//!
+//! The pass runs right after `materialize_expr_defaults`, while a
+//! moved default is still an expression of the body it moves into: the
+//! closure lift, the `var` hoist, the `arguments` object and the
+//! generator desugar then see the guard as any other body statement
+//! (an arrow default lifted first was no longer one the guard could
+//! take, and the slot kept the base's arrow).
 
 use std::collections::HashMap;
 
@@ -236,7 +243,10 @@ fn build_row(ast: &mut Ast, moves: RowMoves) -> RowEdit {
 }
 
 /// Guard the carrier with the row's own default, then narrow it back
-/// to the declared type under the parameter's own name.
+/// to the declared type under the parameter's own name. The narrowed
+/// binding is a `var`, as the parameter it stands for may be
+/// redeclared by one (`var x;` in the body starts from the value the
+/// parameter holds, §10.2.11).
 fn bind_default(
     ast: &mut Ast,
     p: &mut Param,
@@ -261,7 +271,7 @@ fn bind_default(
         name: own,
         type_ann: Some(t),
         init,
-        is_var: false,
+        is_var: true,
     });
 }
 

@@ -31,7 +31,7 @@ use super::{Ast, Stmt};
 
 pub(crate) mod ann_eq;
 mod params;
-pub use params::join_vtable_slot_params;
+pub use params::{join_vtable_slot_params, move_disagreeing_defaults};
 
 /// 508-06 — widen every row of a vtable slot to `any` when the rows
 /// disagree about what they return.

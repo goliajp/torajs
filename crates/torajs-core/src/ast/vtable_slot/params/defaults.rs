@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use super::super::super::{Ast, Expr, ExprId, Param, Stmt};
 
 mod own;
-pub(super) use own::move_disagreeing_defaults;
+pub use own::move_disagreeing_defaults;
 
 /// What becomes of one row's default once its slot is widened.
 pub(super) enum DefaultFate {
