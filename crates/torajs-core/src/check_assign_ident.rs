@@ -264,7 +264,8 @@ fn admit_store(
         &checker.aliases,
         &checker.generic_alias_decls,
     );
-    if fn_slot_widened || *value_ty == Type::Any {
+    let nullable_fn = crate::check::face_slots::nullable_fn_pair(value_ty, target_ty).is_some();
+    if fn_slot_widened || nullable_fn || *value_ty == Type::Any {
         let (ann, init) = decl;
         record_store_face(checker, name, ann, init, target_ty, value_ty);
     }
@@ -282,5 +283,6 @@ fn admit_store(
         ));
     }
     record_census_store(checker, ast, name, decl.1, target_ty, value);
+    crate::check::face_slots::record_array_flow(checker, target_ty, value_ty);
     Ok(())
 }

@@ -55,6 +55,16 @@ pub(super) fn record_let_face(
     }
     let held = held_face(checker, ast, init);
     let init_ty = held.as_ref().unwrap_or(init_ty);
+    // `undefined` admitted on either side: no face this lane spells
+    // carries the wrapper, so a function of another face takes the
+    // boxed entry
+    if let Some((v, s)) = face_slots::nullable_fn_pair(init_ty, ann_ty) {
+        if !faces_differ(v, s) {
+            return false;
+        }
+        checker.face_mismatch_lets.insert(init);
+        return true;
+    }
     if !(widened || held.is_some() || *init_ty == Type::Any) {
         return false;
     }
@@ -146,8 +156,12 @@ pub(crate) fn record_store_face(
     if target_ty == value_ty {
         return;
     }
+    let nullable = face_slots::nullable_fn_pair(value_ty, target_ty);
     let face = match (value_ty, ann) {
         (Type::Any, _) if faces_differ(value_ty, target_ty) => Face::Unspelled,
+        // `undefined` admitted on either side: no face to spell
+        _ if nullable.is_some_and(|(v, s)| faces_differ(v, s)) => Face::Unspelled,
+        _ if nullable.is_some() => Face::Same,
         (Type::Function(..), Some(ann)) => let_face_ann(ann, value_ty, target_ty),
         (Type::Function(..), None) => Face::Unspelled,
         _ => return,
@@ -213,10 +227,11 @@ pub(crate) fn record_global_store_face(
     global_ty: &Type,
     value_ty: &Type,
 ) {
-    if !matches!(
+    let fns = matches!(
         (global_ty, value_ty),
         (Type::Function(..), Type::Function(..) | Type::Any)
-    ) {
+    );
+    if !fns && face_slots::nullable_fn_pair(value_ty, global_ty).is_none() {
         return;
     }
     let decl = crate::ast::toplevel_stmts_flat(ast)

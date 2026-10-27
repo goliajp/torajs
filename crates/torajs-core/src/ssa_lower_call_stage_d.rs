@@ -5,7 +5,7 @@
 //! an earlier arm shadows a later, more general one — so the stage
 //! moved here whole.
 
-use crate::ast::ExprId;
+use crate::ast::{Expr, ExprId};
 use crate::ssa::Operand;
 use crate::ssa_lower::LowerCtx;
 
@@ -87,6 +87,16 @@ fn callable_value(
     callee: ExprId,
     args: &[ExprId],
 ) -> Option<Operand> {
+    // `g!(x)` calls what `g(x)` does, the boxed entry of a binding in
+    // the census included: the assertion has no runtime face
+    if let Expr::As { expr, ty_ann } = ctx.ast.get_expr(callee)
+        && ty_ann == "__nonnull__"
+        && matches!(ctx.ast.get_expr(*expr), Expr::Ident(_))
+        && let Some(op) =
+            crate::ssa_lower_call_closure_local::try_lower_with_this(ctx, eid, *expr, args, None)
+    {
+        return Some(op);
+    }
     // M2 — call a Closure-typed local. Load env_ptr + fn_ptr, indirect-call with env prepended.
     if let Some(op) = crate::ssa_lower_call_closure_local::try_lower(ctx, eid, callee, args) {
         return Some(op);

@@ -17,7 +17,7 @@ mod views;
 
 pub(crate) use any_arr::{arr_any_slot_takes_any, arr_slot_takes_any};
 use any_arr::{coerce_any_into_arr_slot, share_any_into_arr_any_slot};
-use closure_slot::{any_into_closure_slot, fn_pointer_into_closure_slot};
+use closure_slot::{any_into_closure_slot, closure_arr_alias, fn_pointer_into_closure_slot};
 pub(crate) use closure_slot::{any_into_undefable_closure, undefined_admitted};
 pub(super) use global::coerce_for_global;
 use views::coerce_arr_views_to_owned;
@@ -110,6 +110,7 @@ pub(super) fn global_coercion_compatible(
         || (matches!(slot_ty, Type::Closure(_)) && matches!(v_ty, Type::Closure(_)))
         || fn_pointer_into_closure_slot(slot_ty, v_ty)
         || any_into_closure_slot(slot_ty, v_ty)
+        || closure_arr_alias(ctx, slot_ty, v_ty)
         || crate::ssa_lower_iface::slot_takes(ctx, slot_ty, v_ty)
 }
 
@@ -147,6 +148,7 @@ pub(super) fn check_local_coercion(ctx: &LowerCtx<'_>, name: &str, snap_ty: Type
     if matches!(snap_ty, Type::Closure(_)) && matches!(v_ty, Type::Closure(_))
         || fn_pointer_into_closure_slot(snap_ty, v_ty)
         || any_into_closure_slot(snap_ty, v_ty)
+        || closure_arr_alias(ctx, snap_ty, v_ty)
     {
         return;
     }

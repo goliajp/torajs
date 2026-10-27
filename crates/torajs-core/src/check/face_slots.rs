@@ -21,7 +21,8 @@ use crate::check::{Checker, Type};
 mod elems;
 mod fields;
 pub(crate) use elems::{
-    elem_hit, elem_read, elem_source, elem_value, is_fn_elem, record_elem_store,
+    elem_hit, elem_read, elem_source, elem_value, fn_arrays, is_fn_elem, record_array_flow,
+    record_elem_store,
 };
 pub(crate) use fields::{field_read, owner_key, record_field_assign, record_objlit_stores};
 
@@ -146,6 +147,22 @@ pub(crate) fn faces_differ(value_ty: &Type, slot_ty: &Type) -> bool {
     let params = aps.iter().zip(fps).any(|(a, f)| a != f);
     let ret = !(aret == fret || discards || matches!(**aret, Type::Never));
     params || ret
+}
+
+/// A function value handed to a function slot where either side admits
+/// `undefined` or `null` (`const g: G | undefined = f`): the two
+/// function types past the nullable wrapper, value first.
+pub(crate) fn nullable_fn_pair<'t>(
+    value_ty: &'t Type,
+    slot_ty: &'t Type,
+) -> Option<(&'t Type, &'t Type)> {
+    let strip = |t: &'t Type| match t {
+        Type::Nullable(inner) => (inner.as_ref(), true),
+        other => (other, false),
+    };
+    let ((v, vn), (s, sn)) = (strip(value_ty), strip(slot_ty));
+    let fns = matches!((v, s), (Type::Function(..), Type::Function(..)));
+    (fns && (vn || sn)).then_some((v, s))
 }
 
 /// `return value` (typed `value_ty`) from the function being checked,

@@ -87,9 +87,14 @@ fn deep_inner(
         if matches!(from_r, Type::Null | Type::Undefined) {
             return true;
         }
+        // `U | undefined` fits `T | undefined` when `U` fits `T`
+        let from_inner = match &from_r {
+            Type::Nullable(f) => f.as_ref(),
+            f => f,
+        };
         return is_assignable_to_deep(
             inner,
-            &from_r,
+            from_inner,
             class_structs,
             aliases,
             generic_aliases,

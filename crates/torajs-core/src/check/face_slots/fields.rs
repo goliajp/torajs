@@ -104,6 +104,7 @@ pub(crate) fn record_objlit_stores(
             continue;
         };
         record_field_store(checker, ast, slot_ty, &key.lossy(), field_ty, &value_ty);
+        elems::record_array_flow(checker, field_ty, &value_ty);
     }
     let seen = checker.face_slots.objlits.entry(value).or_default();
     if whole && !seen.contains(slot_ty) {

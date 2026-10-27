@@ -32,6 +32,10 @@ pub struct FaceSlots {
     /// such a value. Every array of that element type shares the
     /// verdict, as an array value moves between bindings of its type.
     pub elems: HashSet<String>,
+    /// Pairs of element-slot keys one array value is read and written
+    /// under (`const b: G[] = a` with `a: F[]`): a key entering
+    /// [`Self::elems`] brings every key aliased to it.
+    pub elem_aliases: HashSet<(String, String)>,
     /// The calls through such a slot, a binding of the let-lane census
     /// or an `argv_boxed_params` parameter the checker typed `any`:
     /// their boxed answer is returned unconverted. Filled after

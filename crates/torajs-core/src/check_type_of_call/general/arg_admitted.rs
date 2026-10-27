@@ -129,6 +129,9 @@ pub(super) fn arg_admitted(
     if container_admitted(checker, ast, eid, callee, i, param_ty, arg_ty, arg_id) {
         return true;
     }
+    if fn_array_into_fn_array_param(checker, param_ty, arg_ty) {
+        return true;
+    }
     if any_into_heap_param(checker, ast, eid, callee, arg_ty, param_ty, i) {
         return true;
     }
@@ -199,5 +202,19 @@ fn any_into_scalar_param(ast: &Ast, callee: &ExprId, param_ty: &Type, arg_ty: &T
         && matches!(
             ast.get_expr(*callee),
             crate::ast::Expr::Ident(_) | crate::ast::Expr::Member { .. }
+        )
+}
+
+/// An array of one function type into a parameter typed an array of
+/// another that a binding would take (`useG(fs)`): one array under both
+/// element types (`check::face_slots::record_array_flow`).
+fn fn_array_into_fn_array_param(checker: &Checker, param_ty: &Type, arg_ty: &Type) -> bool {
+    crate::check::face_slots::fn_arrays(param_ty, arg_ty)
+        && crate::check_assignable::is_assignable_to_resolved(
+            param_ty,
+            arg_ty,
+            &checker.class_structs,
+            &checker.aliases,
+            &checker.generic_alias_decls,
         )
 }

@@ -23,6 +23,25 @@ pub(super) fn fn_pointer_into_closure_slot(slot_ty: Type, v_ty: Type) -> bool {
     matches!((slot_ty, v_ty), (Type::Closure(a), Type::FnSig(b)) if a == b)
 }
 
+/// An array of one function type assigned into a binding of an array of
+/// another (`gs = fs` with `fs: F[]`, `gs: G[]`): the elements are
+/// closure cells under either type, so the block is shared as it is;
+/// calls through elements of another face ride the boxed entry
+/// (`check::face_slots::record_array_flow`).
+pub(super) fn closure_arr_alias(
+    ctx: &crate::ssa_lower::LowerCtx<'_>,
+    slot_ty: Type,
+    v_ty: Type,
+) -> bool {
+    let (Type::Arr(s), Type::Arr(v)) = (slot_ty, v_ty) else {
+        return false;
+    };
+    matches!(
+        (ctx.arr_layouts[s.0 as usize], ctx.arr_layouts[v.0 as usize]),
+        (Type::Closure(_), Type::Closure(_))
+    )
+}
+
 /// Does the slot written `value` admit `undefined`? The checker admitted
 /// the write, so a value it typed as admitting `undefined` (an element
 /// of `(F | undefined)[]`) says the slot does too.

@@ -97,24 +97,79 @@ pub(crate) fn record_elem_store(checker: &mut Checker, elem_ty: &Type, value_ty:
     if !super::faces_differ(value_ty, elem_ty) {
         return;
     }
-    let Some(key) = key_of(elem_ty) else {
+    if let Some(key) = key_of(elem_ty) {
+        enter(checker, key);
+    }
+}
+
+/// Are `a` and `b` both arrays of a function element type?
+pub(crate) fn fn_arrays(a: &Type, b: &Type) -> bool {
+    matches!((a, b), (Type::Array(x), Type::Array(y)) if is_fn_elem(x) && is_fn_elem(y))
+}
+
+/// An array value typed `value_ty` handed to a slot typed `slot_ty` of
+/// another function element type (`const b: G[] = a` with `a: F[]`):
+/// one array, read and written under both element types, so the two
+/// keys are aliased and a store through either reaches the calls
+/// through the other. When the two faces differ, each one's functions
+/// already sit in the other's slots, and both keys enter. Either side
+/// may admit `undefined` (`const b: G[] | undefined = a`): the array
+/// it holds is the same one.
+pub(crate) fn record_array_flow(checker: &mut Checker, slot_ty: &Type, value_ty: &Type) {
+    let (Type::Array(s), Type::Array(v)) = (strip_nullable(slot_ty), strip_nullable(value_ty))
+    else {
         return;
     };
-    if !checker.face_slots.elems.contains(&key) {
-        checker.face_slot_reads.stale |= checker.face_slot_reads.elems.contains(&key);
-        checker.face_slots.elems.insert(key);
+    let (Some(ks), Some(kv)) = (key_of(s), key_of(v)) else {
+        return;
+    };
+    if ks == kv {
+        return;
+    }
+    let aliases = &mut checker.face_slots.elem_aliases;
+    aliases.insert((ks.clone(), kv.clone()));
+    aliases.insert((kv.clone(), ks.clone()));
+    let differ =
+        super::faces_differ(strip_nullable(v), s) || super::faces_differ(strip_nullable(s), v);
+    for (k, other) in [(ks.clone(), &kv), (kv.clone(), &ks)] {
+        if differ || checker.face_slots.elems.contains(other) {
+            enter(checker, k);
+        }
+    }
+}
+
+/// `key` and every key aliased to it enter the census; a read that
+/// asked for one of them before marks the run stale.
+fn enter(checker: &mut Checker, key: String) {
+    let mut todo = vec![key];
+    while let Some(k) = todo.pop() {
+        if checker.face_slots.elems.contains(&k) {
+            continue;
+        }
+        checker.face_slot_reads.stale |= checker.face_slot_reads.elems.contains(&k);
+        todo.extend(
+            (checker.face_slots.elem_aliases.iter())
+                .filter(|(a, _)| *a == k)
+                .map(|(_, b)| b.clone()),
+        );
+        checker.face_slots.elems.insert(k);
     }
 }
 
 /// The elements of the array literal `value` admitted into a slot typed
-/// `slot_ty`; a spread element hands over values already in an array.
+/// `slot_ty` (`F[] | undefined` holds the literal as `F[]` does); a
+/// spread element hands over values already in an array.
 pub(crate) fn record_arrlit_stores(
     checker: &mut Checker,
     ast: &Ast,
     slot_ty: &Type,
     value: ExprId,
 ) {
-    let (Type::Array(elem), Expr::Array(els)) = (slot_ty, ast.get_expr(value)) else {
+    let (Type::Array(elem), Expr::Array(els)) = (strip_nullable(slot_ty), ast.get_expr(value))
+    else {
+        if let Some(value_ty) = checker.expr_types.get(&value).cloned() {
+            record_array_flow(checker, slot_ty, &value_ty);
+        }
         return;
     };
     if key_of(elem).is_none() {
