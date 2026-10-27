@@ -1,0 +1,160 @@
+//! Where a slot's values can go: the reads of every name, the call each
+//! read is the callee of, and the names whose binding something other
+//! than its declaration can change.
+
+use std::collections::{HashMap, HashSet};
+
+use super::super::push_child_stmts;
+use crate::ast::desugar_async_sm_walk::{visit_expr_children, visit_stmt_exprs};
+use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
+
+pub(super) struct Flow {
+    /// every `Ident` read, by name
+    reads: HashMap<String, Vec<ExprId>>,
+    /// the call whose callee is this expression
+    call_of: HashMap<ExprId, ExprId>,
+    /// names an assignment or update writes
+    written: HashSet<String>,
+    /// names a closure env carries: read through the env, not as an ident
+    captured: HashSet<String>,
+}
+
+impl Flow {
+    pub(super) fn collect(ast: &Ast) -> Self {
+        let mut flow = Flow {
+            reads: HashMap::new(),
+            call_of: HashMap::new(),
+            written: HashSet::new(),
+            captured: HashSet::new(),
+        };
+        for (i, e) in ast.exprs.iter().enumerate() {
+            let id = ExprId(i as u32);
+            match e {
+                Expr::Ident(n) => flow.reads.entry(n.clone()).or_default().push(id),
+                Expr::Call { callee, .. } => {
+                    flow.call_of.insert(*callee, id);
+                }
+                Expr::Assign { target, .. } | Expr::PostIncr { target, .. } => {
+                    if let Expr::Ident(n) = ast.get_expr(*target) {
+                        flow.written.insert(n.clone());
+                    }
+                }
+                Expr::Closure { captures, .. } => flow.captured.extend(captures.iter().cloned()),
+                _ => {}
+            }
+        }
+        flow
+    }
+
+    fn reads(&self, n: &str) -> &[ExprId] {
+        self.reads.get(n).map_or(&[], Vec::as_slice)
+    }
+
+    /// The calls of `f` when every read of `f` is the callee of one: a
+    /// name read anywhere else may be called through an alias this pass
+    /// does not see. Imports are spliced in before this pass and a
+    /// namespace object reads each export as an ident, so an export
+    /// handed to another module counts as such a read.
+    pub(super) fn calls_of(&self, f: &str) -> Option<Vec<ExprId>> {
+        let rs = self.reads(f);
+        if rs.is_empty() {
+            return None;
+        }
+        rs.iter().map(|e| self.call_of.get(e).copied()).collect()
+    }
+
+    /// How many calls apply `e` in a row: `m(a)(b)` applies `m` twice.
+    fn applied(&self, mut e: ExprId) -> usize {
+        let mut n = 0;
+        while let Some(c) = self.call_of.get(&e) {
+            n += 1;
+            e = *c;
+        }
+        n
+    }
+
+    /// Every read of `n` is applied at least `depth` times in a row, so
+    /// neither its value nor any function value it returns lands
+    /// anywhere but in those calls.
+    pub(super) fn only_called(&self, n: &str, depth: usize) -> bool {
+        !self.captured.contains(n) && self.reads(n).iter().all(|e| self.applied(*e) >= depth)
+    }
+
+    /// A parameter the program never rebinds: no assignment or update
+    /// names it, and no `arguments` object can write it.
+    pub(super) fn fixed_param(&self, n: &str) -> bool {
+        !self.written.contains(n) && !self.reads.contains_key("arguments")
+    }
+}
+
+/// The `const`s at the top of one body (not in a block, not in a
+/// function nested in it) that a closure literal initializes and whose
+/// name binds nothing else there: not a parameter, and declared nowhere
+/// else in the body (a block's own `const`, a loop variable, a catch
+/// parameter, a nested declaration). Only then does a `return c`
+/// anywhere in the body read that const.
+pub(super) fn body_consts(
+    params: &[Param],
+    body: &[Stmt],
+    lifted: impl Fn(ExprId) -> Option<String>,
+) -> HashMap<String, String> {
+    let mut decls: HashMap<&str, usize> = HashMap::new();
+    for p in params {
+        *decls.entry(p.name.as_str()).or_default() += 1;
+    }
+    let mut stack: Vec<&Stmt> = body.iter().collect();
+    while let Some(s) = stack.pop() {
+        let name = match s {
+            Stmt::LetDecl { name, .. } | Stmt::UsingDecl { name, .. } => Some(name),
+            Stmt::ForOf { var_name, .. } | Stmt::ForOfSplitIter { var_name, .. } => Some(var_name),
+            Stmt::Try { catch_param, .. } => catch_param.as_ref(),
+            Stmt::YieldInto { var, .. } => Some(var),
+            Stmt::FnDecl { name, .. } | Stmt::ClassDecl { name, .. } => {
+                *decls.entry(name.as_str()).or_default() += 1;
+                continue;
+            }
+            _ => None,
+        };
+        if let Some(n) = name {
+            *decls.entry(n.as_str()).or_default() += 1;
+        }
+        push_child_stmts(s, &mut stack);
+    }
+    body.iter()
+        .filter_map(|s| match s {
+            Stmt::LetDecl {
+                name,
+                mutable: false,
+                init,
+                ..
+            } if decls.get(name.as_str()) == Some(&1) => Some((name.clone(), lifted(*init)?)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `body` reads `n` nowhere but at the expressions `at`: no other ident,
+/// no closure env, no nested declaration that could reach it.
+pub(super) fn read_only_at(ast: &Ast, body: &[Stmt], n: &str, at: &[ExprId]) -> bool {
+    let mut nested = false;
+    crate::ast::walk_stmts(body, &mut |s| {
+        nested |= matches!(s, Stmt::FnDecl { .. } | Stmt::ClassDecl { .. });
+    });
+    if nested {
+        return false;
+    }
+    let mut roots: Vec<ExprId> = Vec::new();
+    for s in body {
+        visit_stmt_exprs(s, &mut |e| roots.push(e));
+    }
+    while let Some(e) = roots.pop() {
+        match ast.get_expr(e) {
+            Expr::Ident(r) if r == n && !at.contains(&e) => return false,
+            Expr::Ident(r) if r == "eval" => return false,
+            Expr::Closure { captures, .. } if captures.iter().any(|c| c == n) => return false,
+            _ => {}
+        }
+        visit_expr_children(ast, e, &mut |c| roots.push(c));
+    }
+    true
+}

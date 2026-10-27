@@ -14,17 +14,25 @@
 //! Only these slots change, and only where every value they can hold
 //! is a closure literal whose entry this pass sees: the return of a
 //! function all of whose return sites are closure literals (or a
-//! `const` of its own body holding one), a `const` initialized by one,
-//! and a parameter of a function named nowhere but as the callee of
-//! calls that each hand one. There the closures delivered into one
-//! slot answer in one repr — one ret-marked makes all of them so, and
-//! a named function one of them returns is wrapped in its forwarder by
-//! the existing ret-marked wrap — and the slot's return spelling takes
-//! the repr their annotations carry, at every depth. A slot that can
-//! also hold another value keeps its spelling, and a function-typed
-//! slot that never holds a function returning a closure is untouched,
-//! so `xs.map(cb)` and every number-returning callback keep their
-//! direct lane.
+//! top-level `const` of its body holding one and read only there), a
+//! `const` initialized by one, and a parameter, never rebound, of a
+//! function named nowhere but as the callee of calls that each hand
+//! one. A slot's return spelling takes the repr its closures' returns
+//! carry, at every depth, only when they all carry the same one.
+//!
+//! When they differ (`if (b) return () => f; return () => inc`), the
+//! slot's closures are ret-marked together — the plain one then hands
+//! back `inc` through its forwarder — but only when the slot is read
+//! nowhere but by calls applying it down to a non-function result. The
+//! annotations the pass aligns are the only ones those values meet
+//! then; a value that escapes into a binding, field, element or
+//! parameter typed by its own annotation would meet a bare-lane
+//! spelling there, so such a slot keeps the reprs it has. A
+//! function-typed slot that never holds a function returning a closure
+//! is untouched, so `xs.map(cb)` and every number-returning callback
+//! keep their direct lane.
+
+mod flow;
 
 use std::collections::{HashMap, HashSet};
 
@@ -32,6 +40,7 @@ use super::push_child_stmts;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::ast_closure_param_tag_retag::push_child_stmts_mut;
 use crate::type_ann_fnsig::{close_paren, fn_type_ann, ret_of_tail};
+use flow::{Flow, body_consts, read_only_at};
 
 /// A slot a closure literal is delivered into.
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -44,10 +53,18 @@ enum Slot {
     Param(String, usize),
 }
 
+struct Delivery {
+    slot: Slot,
+    /// the lifted functions of the closure literals the slot holds
+    lits: Vec<String>,
+    /// every read of the slot applies it down to a non-function result
+    closed: bool,
+}
+
 /// Every slot whose values are all closure literals, with the lifted
 /// functions of those literals.
 pub(crate) struct NestedRets {
-    slots: Vec<(Slot, Vec<String>)>,
+    slots: Vec<Delivery>,
     /// the declared return of every function, `None` when unannotated
     rets: HashMap<String, Option<String>>,
 }
@@ -55,10 +72,9 @@ pub(crate) struct NestedRets {
 impl NestedRets {
     pub(crate) fn collect(ast: &Ast, fn_returns: &HashMap<String, Vec<ExprId>>) -> Self {
         let mut rets: HashMap<String, Option<String>> = HashMap::new();
-        let mut slots: Vec<(Slot, Vec<String>)> = Vec::new();
+        let mut slots: Vec<Delivery> = Vec::new();
         let lifted = |e: ExprId| lifted_name(ast, e);
-        // built on the first parameter that asks
-        let mut callers: Option<Callers> = None;
+        let flow = Flow::collect(ast);
         let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
         while let Some(s) = stack.pop() {
             match s {
@@ -70,53 +86,71 @@ impl NestedRets {
                     ..
                 } => {
                     rets.insert(name.clone(), return_type.clone());
-                    if return_type.as_deref().is_some_and(nested)
+                    if let Some(ann) = return_type.as_deref().filter(|a| nested(a))
                         && let Some(sites) = fn_returns.get(name)
                     {
-                        let held = const_closures(ast, body);
+                        let held = body_consts(params, body, lifted);
+                        // a held const read anywhere but at a return
+                        // site hands its closure elsewhere too
                         let delivered = |e: &ExprId| match ast.get_expr(*e) {
-                            Expr::Ident(n) => held.get(n).cloned(),
+                            Expr::Ident(n) => held
+                                .get(n)
+                                .cloned()
+                                .filter(|_| read_only_at(ast, body, n, sites)),
                             _ => lifted(*e),
                         };
-                        if let Some(ls) = sites.iter().map(delivered).collect() {
-                            slots.push((Slot::Ret(name.clone()), ls));
+                        if let Some(lits) = sites.iter().map(delivered).collect() {
+                            slots.push(Delivery {
+                                slot: Slot::Ret(name.clone()),
+                                lits,
+                                closed: flow.only_called(name, 1 + depth(ann)),
+                            });
                         }
                     }
                     for (i, p) in params.iter().enumerate() {
-                        if p.type_ann.as_deref().is_some_and(nested)
-                            && let Some(ls) = callers
-                                .get_or_insert_with(|| Callers::collect(ast))
-                                .args(ast, name, i)
+                        if let Some(ann) = p.type_ann.as_deref().filter(|a| nested(a))
+                            && flow.fixed_param(&p.name)
+                            && let Some(lits) = args(ast, &flow, name, i)
                         {
-                            slots.push((Slot::Param(name.clone(), i), ls));
+                            slots.push(Delivery {
+                                slot: Slot::Param(name.clone(), i),
+                                lits,
+                                closed: flow.only_called(&p.name, depth(ann)),
+                            });
                         }
                     }
                 }
                 Stmt::LetDecl {
                     mutable: false,
+                    name,
                     type_ann: Some(ann),
                     init,
                     ..
                 } if nested(ann) => {
                     if let Some(l) = lifted(*init) {
-                        slots.push((Slot::Let(*init), vec![l]));
+                        slots.push(Delivery {
+                            slot: Slot::Let(*init),
+                            lits: vec![l],
+                            closed: flow.only_called(name, depth(ann)),
+                        });
                     }
                 }
                 _ => {}
             }
             push_child_stmts(s, &mut stack);
         }
-        slots.retain(|(_, ls)| !ls.is_empty() && ls.iter().all(|l| rets.contains_key(l)));
+        slots.retain(|d| !d.lits.is_empty() && d.lits.iter().all(|l| rets.contains_key(l)));
         NestedRets { slots, rets }
     }
 
     /// One round of the marking fixpoint: the closures delivered into
-    /// one slot answer in one repr. True when it marked one.
+    /// one closed slot answer in one repr. True when it marked one.
     pub(crate) fn round(&self, ret_marked: &mut HashSet<String>) -> bool {
         let mut changed = false;
-        for (_, ls) in &self.slots {
+        for d in self.slots.iter().filter(|d| d.closed) {
             // an unannotated one answers whatever it returns
-            let fn_typed: Vec<&String> = ls
+            let fn_typed: Vec<&String> = d
+                .lits
                 .iter()
                 .filter(|l| self.rets[*l].as_deref().is_none_or(|r| split(r).is_some()))
                 .collect();
@@ -130,43 +164,47 @@ impl NestedRets {
     }
 
     /// After the retag: each slot's return spelling takes the repr of
-    /// the returns of the closures delivered into it. A closure's own
-    /// return may be such a slot, so this runs to a fixpoint; it only
-    /// ever turns `__fn(` into `__cls(`, so it ends.
+    /// the returns of the closures delivered into it, when they agree.
+    /// A closure's own return may be such a slot, so this runs to a
+    /// fixpoint over an index of the current spellings; it only ever
+    /// turns `__fn(` into `__cls(`, so it ends.
     pub(crate) fn align(&self, ast: &mut Ast, ret_marked: &HashSet<String>) {
         if self.slots.is_empty() {
             return;
         }
+        let (mut rets, mut cur) = spellings(&ast.stmts, &self.slots);
+        let mut written: HashMap<Slot, String> = HashMap::new();
         loop {
-            let rets = current_rets(&ast.stmts);
-            let mut want: HashMap<Slot, String> = HashMap::new();
-            for (slot, ls) in &self.slots {
-                let cur = match slot {
-                    Slot::Ret(m) => rets.get(m).cloned(),
-                    Slot::Let(init) => let_ann(&ast.stmts, *init),
-                    Slot::Param(f, i) => param_ann(&ast.stmts, f, *i),
+            let mut want: Vec<(&Slot, String)> = Vec::new();
+            for d in &self.slots {
+                let Some(now) = cur.get(&d.slot) else {
+                    continue;
                 };
-                let Some(cur) = cur else { continue };
-                let mut next = cur.clone();
-                for l in ls {
-                    match rets.get(l) {
-                        Some(lr) => next = align_ret(&next, lr),
-                        // unannotated yet, its return inferred later from
-                        // the returns: a ret-marked one answers a closure
-                        None if ret_marked.contains(l) => {
-                            next = align_ret(&next, "__cls()->(any)");
-                        }
-                        None => {}
-                    }
-                }
-                if next != cur {
-                    want.insert(slot.clone(), next);
+                let mut each = d.lits.iter().map(|l| match rets.get(l) {
+                    Some(lr) => align_ret(now, lr),
+                    // unannotated yet, its return inferred later from
+                    // the returns: a ret-marked one answers a closure
+                    None if ret_marked.contains(l) => align_ret(now, "__cls()->(any)"),
+                    None => now.clone(),
+                });
+                let Some(next) = each.next() else { continue };
+                if next != *now && each.all(|n| n == next) {
+                    want.push((&d.slot, next));
                 }
             }
             if want.is_empty() {
-                return;
+                break;
             }
-            write_back(&mut ast.stmts, &want);
+            for (slot, next) in want {
+                if let Slot::Ret(m) = slot {
+                    rets.insert(m.clone(), next.clone());
+                }
+                cur.insert(slot.clone(), next.clone());
+                written.insert(slot.clone(), next);
+            }
+        }
+        if !written.is_empty() {
+            write_back(&mut ast.stmts, &written);
         }
     }
 }
@@ -178,114 +216,64 @@ fn lifted_name(ast: &Ast, e: ExprId) -> Option<String> {
     }
 }
 
-/// The `const`s of one body (not of a function nested in it) that a
-/// closure literal initializes, by name; a name declared twice is left
-/// out.
-fn const_closures(ast: &Ast, body: &[Stmt]) -> HashMap<String, String> {
-    let mut out: HashMap<String, Option<String>> = HashMap::new();
-    let mut stack: Vec<&Stmt> = body.iter().collect();
+/// The closure literals handed to parameter `i` of `f`, when `f` is
+/// read nowhere but as the callee of calls that each hand one.
+fn args(ast: &Ast, flow: &Flow, f: &str, i: usize) -> Option<Vec<String>> {
+    flow.calls_of(f)?
+        .iter()
+        .map(|c| match ast.get_expr(*c) {
+            Expr::Call { args, .. } => lifted_name(ast, *args.get(i)?),
+            _ => None,
+        })
+        .collect()
+}
+
+/// One walk: the declared return of every function, and the current
+/// spelling of every slot.
+fn spellings(
+    stmts: &[Stmt],
+    slots: &[Delivery],
+) -> (HashMap<String, String>, HashMap<Slot, String>) {
+    let wanted: HashSet<&Slot> = slots.iter().map(|d| &d.slot).collect();
+    let mut rets = HashMap::new();
+    let mut cur = HashMap::new();
+    let mut stack: Vec<&Stmt> = stmts.iter().collect();
     while let Some(s) = stack.pop() {
         match s {
-            Stmt::FnDecl { .. } => continue,
-            Stmt::LetDecl {
+            Stmt::FnDecl {
                 name,
-                mutable,
-                init,
+                return_type,
+                params,
                 ..
             } => {
-                let l = lifted_name(ast, *init).filter(|_| !*mutable);
-                out.entry(name.clone())
-                    .and_modify(|v| *v = None)
-                    .or_insert(l);
+                if let Some(ann) = return_type {
+                    rets.insert(name.clone(), ann.clone());
+                    let slot = Slot::Ret(name.clone());
+                    if wanted.contains(&slot) {
+                        cur.insert(slot, ann.clone());
+                    }
+                }
+                for (i, p) in params.iter().enumerate() {
+                    let slot = Slot::Param(name.clone(), i);
+                    if let Some(ann) = &p.type_ann
+                        && wanted.contains(&slot)
+                    {
+                        cur.insert(slot, ann.clone());
+                    }
+                }
+            }
+            Stmt::LetDecl {
+                type_ann: Some(ann),
+                init,
+                ..
+            } if wanted.contains(&Slot::Let(*init)) => {
+                cur.insert(Slot::Let(*init), ann.clone());
             }
             _ => {}
         }
         push_child_stmts(s, &mut stack);
     }
-    out.into_iter().filter_map(|(n, l)| Some((n, l?))).collect()
-}
-
-/// The direct calls of every function named only as a callee: a name
-/// read anywhere else may be called through an alias this pass does not
-/// see, so its parameters keep their spelling.
-struct Callers {
-    calls: HashMap<String, Vec<ExprId>>,
-}
-
-impl Callers {
-    fn collect(ast: &Ast) -> Self {
-        let mut calls: HashMap<String, Vec<ExprId>> = HashMap::new();
-        let mut reads: HashMap<&str, usize> = HashMap::new();
-        for (i, e) in ast.exprs.iter().enumerate() {
-            match e {
-                Expr::Call { callee, .. } => {
-                    if let Expr::Ident(f) = ast.get_expr(*callee) {
-                        calls.entry(f.clone()).or_default().push(ExprId(i as u32));
-                    }
-                }
-                Expr::Ident(n) => *reads.entry(n.as_str()).or_default() += 1,
-                _ => {}
-            }
-        }
-        calls.retain(|f, cs| reads.get(f.as_str()) == Some(&cs.len()));
-        Callers { calls }
-    }
-
-    /// The closure literals handed to parameter `i` of `f`, when every
-    /// call hands one.
-    fn args(&self, ast: &Ast, f: &str, i: usize) -> Option<Vec<String>> {
-        self.calls
-            .get(f)?
-            .iter()
-            .map(|c| match ast.get_expr(*c) {
-                Expr::Call { args, .. } => lifted_name(ast, *args.get(i)?),
-                _ => None,
-            })
-            .collect()
-    }
-}
-
-fn param_ann(stmts: &[Stmt], f: &str, i: usize) -> Option<String> {
-    let mut stack: Vec<&Stmt> = stmts.iter().collect();
-    while let Some(s) = stack.pop() {
-        if let Stmt::FnDecl { name, params, .. } = s
-            && name == f
-        {
-            return params.get(i)?.type_ann.clone();
-        }
-        push_child_stmts(s, &mut stack);
-    }
-    None
-}
-
-fn current_rets(stmts: &[Stmt]) -> HashMap<String, String> {
-    let mut out = HashMap::new();
-    let mut stack: Vec<&Stmt> = stmts.iter().collect();
-    while let Some(s) = stack.pop() {
-        if let Stmt::FnDecl {
-            name,
-            return_type: Some(ann),
-            ..
-        } = s
-        {
-            out.insert(name.clone(), ann.clone());
-        }
-        push_child_stmts(s, &mut stack);
-    }
-    out
-}
-
-fn let_ann(stmts: &[Stmt], at: ExprId) -> Option<String> {
-    let mut stack: Vec<&Stmt> = stmts.iter().collect();
-    while let Some(s) = stack.pop() {
-        if let Stmt::LetDecl { type_ann, init, .. } = s
-            && *init == at
-        {
-            return type_ann.clone();
-        }
-        push_child_stmts(s, &mut stack);
-    }
-    None
+    (rets, cur)
 }
 
 fn write_back(stmts: &mut [Stmt], want: &HashMap<Slot, String>) {
@@ -341,6 +329,12 @@ fn nested(ann: &str) -> bool {
     split(ann).is_some_and(|(_, _, _, r)| split(r).is_some())
 }
 
+/// How many function levels `ann` nests: `() => (x: number) => number`
+/// is two, a call through each reaching a non-function value.
+fn depth(ann: &str) -> usize {
+    split(ann).map_or(0, |(_, _, _, r)| 1 + depth(r))
+}
+
 fn join(nullable: bool, marker: &str, params: &str, ret: &str) -> String {
     let f = fn_type_ann(marker, params, ret);
     if nullable {
@@ -372,86 +366,4 @@ fn align_ret(slot: &str, l_ret: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn inner_return_takes_the_closure_repr() {
-        assert_eq!(
-            align_ret(
-                "__cls()->(__fn(number)->(number))",
-                "__cls(number)->(number)"
-            ),
-            "__cls()->(__cls(number)->(number))"
-        );
-    }
-
-    #[test]
-    fn a_bare_inner_return_keeps_its_spelling() {
-        let a = "__cls()->(__fn(number)->(number))";
-        assert_eq!(align_ret(a, "__fn(number)->(number)"), a);
-    }
-
-    #[test]
-    fn nullable_and_nested_levels_align() {
-        assert_eq!(
-            align_ret(
-                "__fn()->(__fn()->(__nullable(__fn(number)->(unknown))))",
-                "__cls()->(__nullable(__cls(number)->(number)))"
-            ),
-            "__fn()->(__cls()->(__nullable(__cls(number)->(unknown))))"
-        );
-    }
-
-    fn pass_output(src: &str) -> Ast {
-        let toks = crate::lexer::tokenize(src).expect("lex");
-        let mut ast = crate::parser::parse(src, &toks).expect("parse");
-        crate::ast::lift_arrow_fns(&mut ast);
-        super::super::tag_closure_arg_params(&mut ast);
-        ast
-    }
-
-    fn ret_ann(ast: &Ast, f: &str) -> String {
-        current_rets(&ast.stmts).remove(f).expect("annotated decl")
-    }
-
-    #[test]
-    fn a_returned_literal_relaying_a_closure_retags_the_inner_return() {
-        let ast = pass_output(
-            "const f: (x: number) => number = (x) => x + 1;\n\
-             function mk(): () => (x: number) => number { return () => f; }\n\
-             console.log(mk()()(1));\n",
-        );
-        assert_eq!(ret_ann(&ast, "mk"), "__cls()->(__cls(number)->(number))");
-    }
-
-    #[test]
-    fn a_returned_literal_handing_back_a_declared_fn_keeps_the_bare_lane() {
-        let ast = pass_output(
-            "function inc(x: number): number { return x + 1; }\n\
-             function mk(): () => (x: number) => number { return () => inc; }\n\
-             console.log(mk()()(1));\n",
-        );
-        assert_eq!(ret_ann(&ast, "mk"), "__cls()->(__fn(number)->(number))");
-    }
-
-    #[test]
-    fn a_parameter_read_as_a_value_keeps_its_spelling() {
-        let src = "const f: (x: number) => number = (x) => x + 1;\n\
-                   function app(p: () => (x: number) => number): number { return p()(1); }\n";
-        let direct = pass_output(&format!("{src}app(() => f);\n"));
-        let aliased = pass_output(&format!("{src}const a = app;\napp(() => f);\n"));
-        let ann = |ast: &Ast| param_ann(&ast.stmts, "app", 0).expect("param ann");
-        assert_eq!(ann(&direct), "__cls()->(__cls(number)->(number))");
-        assert_eq!(ann(&aliased), "__cls()->(__fn(number)->(number))");
-    }
-
-    #[test]
-    fn a_non_fn_return_is_left_alone() {
-        assert_eq!(
-            align_ret("__cls()->(number)", "number"),
-            "__cls()->(number)"
-        );
-        assert!(split("__mth()->(number)").is_none());
-    }
-}
+mod tests;
