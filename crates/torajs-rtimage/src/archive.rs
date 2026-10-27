@@ -585,6 +585,15 @@ mod tests {
         assert_eq!(members[0].name, "foo.o");
     }
 
+    /// The release staticlib `name` for the triple these tests are
+    /// compiled for, from the workspace root or this crate's directory.
+    fn real_staticlib(name: &str) -> Option<Vec<u8>> {
+        let dir = format!("target/{}/release", env!("TORAJS_BUILD_TARGET"));
+        [format!("{dir}/{name}"), format!("../../{dir}/{name}")]
+            .iter()
+            .find_map(|p| std::fs::read(p).ok())
+    }
+
     /// Walking a real Apple-emitted `.a` from the torajs build —
     /// `libtorajs_syscall.a` has BSD long-name members + a leading
     /// `__.SYMDEF` index. The parser must accept all of it and
@@ -594,11 +603,7 @@ mod tests {
     /// have run yet on a fresh checkout). Skip if missing.
     #[test]
     fn real_libtorajs_syscall_archive_walks_clean() {
-        let candidates = [
-            "target/aarch64-apple-darwin/release/libtorajs_syscall.a",
-            "../../target/aarch64-apple-darwin/release/libtorajs_syscall.a",
-        ];
-        let bytes = match candidates.iter().find_map(|p| std::fs::read(p).ok()) {
+        let bytes = match real_staticlib("libtorajs_syscall.a") {
             Some(b) => b,
             None => {
                 eprintln!("skip: libtorajs_syscall.a not built yet");
@@ -694,11 +699,7 @@ mod tests {
     /// few `__torajs_*` names exist.
     #[test]
     fn real_libtorajs_syscall_index_contains_known_symbols() {
-        let candidates = [
-            "target/aarch64-apple-darwin/release/libtorajs_syscall.a",
-            "../../target/aarch64-apple-darwin/release/libtorajs_syscall.a",
-        ];
-        let bytes = match candidates.iter().find_map(|p| std::fs::read(p).ok()) {
+        let bytes = match real_staticlib("libtorajs_syscall.a") {
             Some(b) => b,
             None => {
                 eprintln!("skip: libtorajs_syscall.a not built yet");

@@ -460,18 +460,10 @@ mod tests {
     /// silently on a fresh checkout where neither file exists.
     #[test]
     fn real_libtorajs_two_archives_merge_clean() {
-        let candidates = [
-            (
-                "target/aarch64-apple-darwin/release/libtorajs_syscall.a",
-                "../../target/aarch64-apple-darwin/release/libtorajs_syscall.a",
-            ),
-            (
-                "target/aarch64-apple-darwin/release/libtorajs_str.a",
-                "../../target/aarch64-apple-darwin/release/libtorajs_str.a",
-            ),
-        ];
+        let dir = format!("target/{}/release", env!("TORAJS_BUILD_TARGET"));
         let mut archives: Vec<Vec<u8>> = Vec::new();
-        for (a, b) in &candidates {
+        for name in ["libtorajs_syscall.a", "libtorajs_str.a"] {
+            let (a, b) = (format!("{dir}/{name}"), format!("../../{dir}/{name}"));
             match std::fs::read(a).or_else(|_| std::fs::read(b)) {
                 Ok(bytes) => archives.push(bytes),
                 Err(_) => {

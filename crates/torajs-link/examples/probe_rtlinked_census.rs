@@ -6,7 +6,7 @@
 //!
 //! Run: `cargo run --release -p torajs-link --example probe_rtlinked_census
 //! -- [staticlib_dir] [staticlibs.rs]` (defaults:
-//! `target/aarch64-apple-darwin/release`, `crates/torajs-core/src/staticlibs.rs`).
+//! `target/<build triple>/release`, `crates/torajs-core/src/staticlibs.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -261,7 +261,7 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let dir = args
         .next()
-        .unwrap_or_else(|| "target/aarch64-apple-darwin/release".into());
+        .unwrap_or_else(|| format!("target/{}/release", env!("TORAJS_BUILD_TARGET")));
     let rs = args
         .next()
         .unwrap_or_else(|| "crates/torajs-core/src/staticlibs.rs".into());
