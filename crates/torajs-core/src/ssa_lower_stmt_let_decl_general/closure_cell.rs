@@ -16,7 +16,9 @@ use crate::ssa_lower::LowerCtx;
 /// - closure literal — every arrow lifts to `Expr::Closure` and
 ///   mints an env cell (chunk 734).
 /// - ident — the source binding's recorded repr is Closure (r358), a
-///   local's or a module global's.
+///   local's or a module global's, or `any`: a box only ever carries
+///   the cell of a callable (`const h = fs[0]` of an array whose
+///   element admits `undefined`), behind `!` too.
 /// - struct fn-field member read — the field slot is Closure-typed
 ///   by construction (`tag_struct_field_closure_types` retags every
 ///   struct-field fn annotation `__cls(`), so the read hands back a
@@ -36,12 +38,16 @@ use crate::ssa_lower::LowerCtx;
 pub(super) fn init_yields_closure_cell(ctx: &LowerCtx, init: ExprId) -> bool {
     match ctx.ast.get_expr(init) {
         Expr::Closure { .. } => true,
+        // the assertion has no runtime face (`const g: F = h!`)
+        Expr::As { expr, ty_ann } if ty_ann == "__nonnull__" => {
+            init_yields_closure_cell(ctx, *expr)
+        }
         Expr::Null => true,
         Expr::Ident(n) if n == "undefined" && !ctx.locals.contains_key(n) => true,
         Expr::Ident(n) => match ctx.locals.get(n) {
-            Some(li) => matches!(li.ty, Type::Closure(_)),
+            Some(li) => matches!(li.ty, Type::Closure(_) | Type::Any),
             // a module global a body reads (`const h: H | undefined = g`)
-            None => matches!(ctx.globals.get(n), Some(Type::Closure(_))),
+            None => matches!(ctx.globals.get(n), Some(Type::Closure(_) | Type::Any)),
         },
         Expr::Member { obj, name } => {
             let Some(crate::check::Type::Struct(fields)) = ctx.expr_types.get(obj) else {
