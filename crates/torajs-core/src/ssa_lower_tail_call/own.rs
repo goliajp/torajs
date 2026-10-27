@@ -291,7 +291,7 @@ fn written_keys(ast: &Ast) -> HashSet<PropKey> {
 pub(crate) fn name_copy(f: &mut ssa::Function, name: &str) {
     f.name = copy_name(name);
     if let Some(&env) = f.params.first() {
-        f.values[env.0 as usize].name = Some(OWNED_ENV.into());
+        f.values[env.0 as usize].name = Some(OWN_ENV_PARAM.into());
     }
 }
 
@@ -332,3 +332,4 @@ pub(crate) fn bind_owned_env(ctx: &mut crate::ssa_lower::LowerCtx<'_>, name: &st
 }
 
 const OWNED_ENV: &str = "__env_owned";
+const OWN_ENV_PARAM: &str = "__env_own_param";
