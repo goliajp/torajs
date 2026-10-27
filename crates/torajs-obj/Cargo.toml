@@ -15,6 +15,7 @@ workspace = true
 
 [dependencies]
 torajs-codegen = { path = "../torajs-codegen" }
+torajs-macho = { path = "../torajs-macho" }
 
 [dev-dependencies]
 # Only used by the S5 acceptance test to hand-build a single SSA

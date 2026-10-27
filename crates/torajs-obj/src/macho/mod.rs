@@ -18,7 +18,7 @@
 //! only exposes the high-level `write_object` entry point that
 //! lands in S5.
 
-pub mod header;
-pub mod reloc;
 pub mod segment;
 pub mod symtab;
+
+pub use torajs_macho::{header, reloc};

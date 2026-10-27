@@ -19,6 +19,8 @@
 //!
 //! Total = 32 bytes, little-endian on aarch64 Apple Silicon.
 
+use alloc::vec::Vec;
+
 use crate::write::u32_le;
 
 /// `MH_MAGIC_64` — 64-bit Mach-O magic, little-endian host

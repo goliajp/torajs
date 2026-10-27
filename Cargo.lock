@@ -1641,6 +1641,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-macho"
+version = "0.1.0"
+
+[[package]]
 name = "torajs-math"
 version = "0.1.0"
 
@@ -1696,6 +1700,7 @@ version = "0.1.0"
 dependencies = [
  "torajs-codegen",
  "torajs-core",
+ "torajs-macho",
 ]
 
 [[package]]

@@ -25,6 +25,8 @@
 //! not section-keyed) means `r_symbolnum` indexes the `nlist_64`
 //! table built by `symtab.rs`.
 
+use alloc::vec::Vec;
+
 use crate::write::u32_le;
 
 /// ARM64 reloc type — 64-bit absolute pointer in a data section.

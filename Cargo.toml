@@ -49,6 +49,7 @@ members = [
     "crates/torajs-bench",
     "crates/torajs-codegen",
     "crates/torajs-egraph",
+    "crates/torajs-macho",
     "crates/torajs-obj",
     "crates/torajs-rtimage",
     "crates/torajs-rtimage-macro",
