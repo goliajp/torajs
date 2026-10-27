@@ -123,7 +123,7 @@ fn unservable_method_names(ast: &Ast) -> std::collections::HashSet<String> {
 
 /// Literal-value equality across distinct ExprIds (the merge rule's
 /// "same default" test). NaN literals compare equal to themselves.
-fn same_literal(ast: &Ast, a: ExprId, b: ExprId) -> bool {
+pub(super) fn same_literal(ast: &Ast, a: ExprId, b: ExprId) -> bool {
     match (ast.get_expr(a), ast.get_expr(b)) {
         (Expr::Number(x), Expr::Number(y)) => x == y || (x.is_nan() && y.is_nan()),
         (Expr::String(x), Expr::String(y)) => x == y,

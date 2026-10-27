@@ -41,7 +41,7 @@ use super::super::{Ast, Expr, ExprId, Param, Stmt};
 
 mod defaults;
 mod rebind;
-use defaults::{DefaultFate, root_default_fates, toplevel_fn_names};
+use defaults::{DefaultFate, move_disagreeing_defaults, root_default_fates, toplevel_fn_names};
 use rebind::{RowShape, rebuild};
 
 /// 509-01 — widen and pad every row of a vtable slot until the rows
@@ -51,14 +51,13 @@ pub fn join_vtable_slot_params(ast: &mut Ast) -> Option<String> {
     if ast.method_index.is_empty() {
         return None;
     }
+    move_disagreeing_defaults(ast);
     let sigs = collect_user_params(ast);
     let plan = match plan_slot_params(ast, &sigs) {
+        Ok(plan) if plan.is_empty() => return None,
         Ok(plan) => plan,
         Err(msg) => return Some(msg),
     };
-    if plan.is_empty() {
-        return None;
-    }
     apply_param_plan(ast, plan);
     None
 }
