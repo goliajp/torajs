@@ -170,6 +170,10 @@ pub(crate) fn unify_typevar(
             Ok(())
         }
         (Type::Nullable(p), Type::Nullable(a)) => unify_typevar(p, a, subst, parents),
+        // `null` and `undefined` inhabit a nullable slot and bind nothing;
+        // any other value fits as its inner type does
+        (Type::Nullable(_), Type::Null | Type::Undefined) => Ok(()),
+        (Type::Nullable(p), actual) => unify_typevar(p, actual, subst, parents),
         // a dictionary pattern reads its key and value types off a
         // dictionary, an object type (string-named properties, those
         // the key covers) or an array (index keys)

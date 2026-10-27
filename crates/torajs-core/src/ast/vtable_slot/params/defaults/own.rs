@@ -46,7 +46,7 @@ pub(in super::super) fn move_disagreeing_defaults(ast: &mut Ast) {
     let global_fns = super::toplevel_fn_names(ast);
     let global_fns = global_fns.as_slice();
     let names: Vec<String> = decls(ast).map(|(n, ..)| n.clone()).collect();
-    let mut moves: Vec<(String, bool, Moves)> = Vec::new();
+    let mut moves: Vec<(String, Moves)> = Vec::new();
     for (m, by_root) in super::super::super::slot_groups_by_name(ast) {
         let mut roots: Vec<&String> = by_root.keys().collect();
         roots.sort();
@@ -60,10 +60,6 @@ pub(in super::super) fn move_disagreeing_defaults(ast: &mut Ast) {
             let members: Vec<&String> = (rows.iter())
                 .chain(stubs.iter().filter(|_| by_root.len() == 1))
                 .collect();
-            // a generic declaration's clone checks the pad against the
-            // carrier on its own terms and refuses `undefined` for a
-            // `__nullable(number)` one; `any` holds it everywhere
-            let generic = decls(ast).any(|(n, _, g)| g && members.contains(&n));
             for r in members {
                 let ps = user_params(ast, r).unwrap_or(&[]);
                 let stub = r.starts_with("__dispatch_");
@@ -71,12 +67,12 @@ pub(in super::super) fn move_disagreeing_defaults(ast: &mut Ast) {
                     .filter_map(|(i, p)| Some((i + 1, p.default.filter(|&d| carries(ast, d))?)))
                     .map(|(pi, d)| (pi, (!stub).then_some(d)))
                     .collect();
-                moves.push((r.clone(), generic, row));
+                moves.push((r.clone(), row));
             }
         }
     }
-    for (name, generic, row) in moves {
-        move_row(ast, &name, generic, &row);
+    for (name, row) in moves {
+        move_row(ast, &name, &row);
     }
 }
 
@@ -161,7 +157,7 @@ fn same_default(ast: &Ast, a: Option<ExprId>, b: Option<ExprId>) -> bool {
 /// Put one row's moved parameters on their carriers and bind their
 /// defaults at the head of its body, in parameter order. A stub has no
 /// defaults to bind and only takes the carriers' spelling.
-fn move_row(ast: &mut Ast, name: &str, generic: bool, moves: &[(usize, Option<ExprId>)]) {
+fn move_row(ast: &mut Ast, name: &str, moves: &[(usize, Option<ExprId>)]) {
     let mut head: Vec<Stmt> = Vec::new();
     for &(pi, d) in moves {
         let undef = ast.add_expr(Expr::Ident("undefined".into()));
@@ -172,7 +168,7 @@ fn move_row(ast: &mut Ast, name: &str, generic: bool, moves: &[(usize, Option<Ex
         let ann = p.type_ann.clone().filter(|t| t.trim() != "any");
         p.default = Some(undef);
         p.type_ann = Some(match ann.as_deref() {
-            Some(t) if !generic && crate::ssa_lower_parse_type::nullable_inner_boxes(t) => {
+            Some(t) if crate::ssa_lower_parse_type::nullable_inner_boxes(t) => {
                 format!("__nullable({t})")
             }
             _ => "any".to_string(),
