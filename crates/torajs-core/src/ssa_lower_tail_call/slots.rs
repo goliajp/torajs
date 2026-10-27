@@ -54,6 +54,12 @@ pub(super) fn store_slots(ctx: &mut LowerCtx<'_>, slots: &[(Operand, bool)], arg
 /// call: an owned box of an immediate (any-lane arithmetic with an
 /// immediate operand is a Number, or undefined with a throw pending,
 /// §13.15.3), or a borrowed site template object.
+///
+/// In a function with an owned copy (`own`), an `any` parameter the
+/// body borrows and never reassigns also qualifies, as does one only
+/// a literal default writes (`forward`): its holder is the first
+/// caller that did not leave its frame, which every round of the
+/// chain passes it on from.
 fn needs_no_release(ctx: &LowerCtx<'_>, v: Operand, owned: bool) -> bool {
     let Operand::Value(x) = v else {
         return false;
@@ -72,6 +78,11 @@ fn needs_no_release(ctx: &LowerCtx<'_>, v: Operand, owned: bool) -> bool {
             a.len() == 5 && (imm(1) || imm(3))
         }
         InstKind::Call(f, _) => !owned && *f == ctx.intrinsics.template_object_end,
+        InstKind::Load(Type::Any, Operand::Value(slot), 0) => {
+            !owned
+                && ctx.temps.tail.params.contains(slot)
+                && ctx.scans.tail_own.of(&ctx.f.name).is_some()
+        }
         _ => false,
     }
 }

@@ -39,6 +39,7 @@ use crate::ssa_lower::LowerCtx;
 
 mod cond;
 mod entry;
+mod forward;
 pub(crate) mod method;
 pub(crate) mod own;
 mod slots;
@@ -46,6 +47,14 @@ mod slots;
 pub(crate) use cond::lower_conditional_return;
 use entry::resolve_entry;
 use slots::{lower_slots, store_slots};
+
+/// The tail-call bookkeeping of a body whose parameters are bound:
+/// an owned copy's env, and the defaulted parameters a tail call
+/// passes on ([`forward`]).
+pub(crate) fn enter_body(ctx: &mut LowerCtx<'_>, name: &str, body: &[crate::ast::Stmt]) {
+    own::bind_owned_env(ctx, name);
+    forward::note_defaulted_params(ctx, name, body);
+}
 
 /// The boxed adapters read this many argv slots.
 const MAX_TAIL_ARGS: usize = 8;
@@ -60,12 +69,16 @@ pub(crate) struct TailSite {
     /// The slots of the bindings whose holder outlives the frame:
     /// borrowed parameters, captures and the function's own name.
     pub(crate) outer: std::collections::HashSet<ValueId>,
+    /// The borrowed parameters among them, which a tail call can pass
+    /// on (`slots::needs_no_release`).
+    pub(crate) params: std::collections::HashSet<ValueId>,
 }
 
-/// Record that the binding in `slot` borrows from a holder that
-/// outlives the frame (see the module doc).
+/// Record that the parameter in `slot` borrows from its caller, a
+/// holder that outlives the frame (see the module doc).
 pub(crate) fn note_outer_slot(ctx: &mut LowerCtx<'_>, slot: ValueId) {
     ctx.temps.tail.outer.insert(slot);
+    ctx.temps.tail.params.insert(slot);
 }
 
 /// [`note_outer_slot`] for a binding the closure env holds. An owned
@@ -73,7 +86,7 @@ pub(crate) fn note_outer_slot(ctx: &mut LowerCtx<'_>, slot: ValueId) {
 /// (`ssa_lower_tail_call::own`), so there the env's bindings are the frame's.
 pub(crate) fn note_env_slot(ctx: &mut LowerCtx<'_>, slot: ValueId) {
     if !ctx.scans.tail_own.lowering_copy() {
-        note_outer_slot(ctx, slot);
+        ctx.temps.tail.outer.insert(slot);
     }
 }
 
