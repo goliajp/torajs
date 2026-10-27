@@ -71,39 +71,22 @@
 //!   destructured param's unpack `let`s (§9.2 order: `__param_destr_N`
 //!   takes its default before the unpack reads it).
 
-use super::sloppy_this_prologue::directive_prologue_len;
-use super::{Ast, BinOp, Expr, ExprId, Stmt};
+use super::{Ast, Expr, ExprId, Stmt};
 
 pub(crate) mod body_arguments;
 mod ctor_relay;
 mod expr_shape;
 mod fn_value;
+mod guards;
 mod nested;
 mod param_scope;
 mod thunk;
 
 pub(crate) use fn_value::materialize_declared_fn_value;
+pub(super) use guards::{build_default_guard, splice_guards};
 pub use param_scope::split_param_scope;
 
 use expr_shape::{body_safe_default, reads_arguments, refs_prior_param};
-
-/// Build one `if (name === undefined) name = <default>;` guard.
-pub(super) fn build_default_guard(ast: &mut Ast, name: &str, d: ExprId) -> Stmt {
-    let undef = ast.add_expr(Expr::Ident("undefined".into()));
-    let name_ref = ast.add_expr(Expr::Ident(name.to_string()));
-    let cond = ast.add_expr(Expr::BinOp {
-        op: BinOp::Eq,
-        left: name_ref,
-        right: undef,
-    });
-    let target = ast.add_expr(Expr::Ident(name.to_string()));
-    let assign = ast.add_expr(Expr::Assign { target, value: d });
-    Stmt::If {
-        cond,
-        then_branch: Box::new(Stmt::Expr(assign)),
-        else_branch: None,
-    }
-}
 
 /// Shared per-param conversion gate: a body-safe default on an
 /// `any` / unannotated param. Literal defaults convert too —
@@ -261,48 +244,6 @@ fn patch_params(params: &mut [super::Param], pads: Vec<(usize, ExprId, Option<St
             params[pi].type_ann = Some("any".to_string());
         }
     }
-}
-
-/// Splice the guard block into a function body. §15.8.4
-/// EvaluateAsyncFunctionBody steps 2-3: an abrupt completion from
-/// parameter instantiation REJECTS the async fn's promise instead
-/// of propagating synchronously. The async desugar wraps a body as
-/// exactly one `try { ... } catch (__async_err: any) { return
-/// Promise.reject(__async_err); }` (`build_async_body`, same shape
-/// for async class methods and async fn values), so guards for such
-/// a body go INSIDE that try. (Generators — sync AND async — are not: their
-/// factory body is never async-wrapped, and instantiation abrupt
-/// completions there propagate synchronously per §27.3/§27.6.)
-///
-/// `at` is where the guards go in the (unwrapped) body — 0 for every
-/// function but a class constructor, whose parser-prepended field
-/// initializers must run first (§10.2.2 initializes the instance's
-/// fields before FunctionDeclarationInstantiation evaluates the
-/// defaults; `constructor(o = this.x)` reads the initialized field),
-/// and never ahead of the prologue that says whether it is strict.
-pub(super) fn splice_guards(body: &mut Vec<Stmt>, guards: Vec<Stmt>, at: usize, exprs: &[Expr]) {
-    let list = guard_list_mut(body);
-    let at = at.max(directive_prologue_len(list, exprs)).min(list.len());
-    list.splice(at..at, guards);
-}
-
-/// The statement list the guards go into: the body itself, or the
-/// try body of an async-wrapped one (see [`splice_guards`]).
-pub(super) fn guard_list_mut(body: &mut Vec<Stmt>) -> &mut Vec<Stmt> {
-    let into_try = matches!(
-        &body[..],
-        [Stmt::Try {
-            catch_param: Some(p),
-            ..
-        }] if p == "__async_err"
-    );
-    if !into_try {
-        return body;
-    }
-    let Stmt::Try { body: tb, .. } = &mut body[0] else {
-        unreachable!()
-    };
-    tb
 }
 
 /// Top-level FnDecl names — pre-bound in the closed-fn-literal check
