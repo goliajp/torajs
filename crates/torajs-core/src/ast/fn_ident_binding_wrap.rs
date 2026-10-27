@@ -146,7 +146,8 @@ pub fn escaping_fn_aliases(
 /// Which synthetic names may be relayed. `desugar_classes` rewrites
 /// `C.m` in place to a flat `__sm_C__m` Ident, so a static method
 /// bound to a variable arrives here already spelled synthetic — and
-/// it is an ordinary top-level fn, safe to relay. The other synthetic
+/// it is an ordinary top-level fn, safe to relay; so is the value entry
+/// such a read may take instead (`__dv_<target>`). The other synthetic
 /// FnDecls are not: `__new_C` factories and `__cm_` super chains are
 /// owned by the static expanders (an arity-0 derived-class factory
 /// relayed here would turn its loud reject into silently
@@ -162,6 +163,7 @@ pub fn escaping_fn_aliases(
 pub(super) fn relayable_target(g: &str) -> bool {
     !g.starts_with("__")
         || g.starts_with("__sm_")
+        || g.starts_with("__dv_")
         || g.starts_with("__reex_")
         || g.strip_prefix("__m").is_some_and(|r| {
             let digits = r.bytes().take_while(u8::is_ascii_digit).count();

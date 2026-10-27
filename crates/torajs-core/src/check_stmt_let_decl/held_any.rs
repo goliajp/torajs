@@ -47,6 +47,8 @@ pub(crate) struct HeldAny {
     pub(crate) reads: HashMap<ExprId, Type>,
     /// every expression read as the receiver of a member access
     receivers: Option<HashSet<ExprId>>,
+    /// every expression in the callee position of a call
+    callees: Option<HashSet<ExprId>>,
 }
 
 impl HeldAny {
@@ -54,6 +56,13 @@ impl HeldAny {
     pub(crate) fn is_receiver(&mut self, ast: &Ast, eid: ExprId) -> bool {
         self.receivers
             .get_or_insert_with(|| receivers(ast))
+            .contains(&eid)
+    }
+
+    /// Whether the read `eid` is the callee of a call.
+    pub(crate) fn is_callee(&mut self, ast: &Ast, eid: ExprId) -> bool {
+        self.callees
+            .get_or_insert_with(|| callees(ast))
             .contains(&eid)
     }
 }
@@ -65,6 +74,15 @@ fn receivers(ast: &Ast) -> HashSet<ExprId> {
             | Expr::Index { obj, .. }
             | Expr::OptChain { obj, .. }
             | Expr::OptIndex { obj, .. } => Some(*obj),
+            _ => None,
+        })
+        .collect()
+}
+
+fn callees(ast: &Ast) -> HashSet<ExprId> {
+    (ast.exprs.iter())
+        .filter_map(|e| match e {
+            Expr::Call { callee, .. } | Expr::OptCall { callee, .. } => Some(*callee),
             _ => None,
         })
         .collect()

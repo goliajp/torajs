@@ -30,7 +30,9 @@ use crate::check_type_of_member_accessor::{class_name_of, enforce_visibility};
 use crate::check_type_of_member_nullable_recv as nullable_recv;
 
 mod family;
+mod value_face;
 pub(crate) use family::{member_is_modeled, member_resolves, try_family_dispatch};
+use value_face::value_face;
 
 /// `lenient_missing` — S2.24 刀 4: true for a desugar-minted
 /// pattern field load (`Ast::dstr_default_member_loads`, every slot
@@ -203,8 +205,9 @@ pub(crate) fn check(
                 1
             };
             if params.len() >= skip {
-                let user_params = params[skip..].to_vec();
-                return Ok(Type::Function(user_params, ret.clone()));
+                let (user_params, ret) = (params[skip..].to_vec(), ret.clone());
+                let user_params = value_face(checker, ast, eid, &cm_name, skip, user_params);
+                return Ok(Type::Function(user_params, ret));
             }
         }
     }

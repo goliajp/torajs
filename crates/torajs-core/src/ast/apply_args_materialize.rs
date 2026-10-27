@@ -81,6 +81,7 @@ mod guards;
 mod nested;
 mod param_scope;
 mod thunk;
+mod value_entry;
 
 pub(crate) use fn_value::materialize_declared_fn_value;
 pub(super) use guards::{build_default_guard, splice_guards};
@@ -270,6 +271,7 @@ pub(super) fn top_fn_names(ast: &Ast) -> Vec<String> {
 /// (`unknown identifier`, rotation 276).
 pub fn materialize_expr_defaults(ast: &mut Ast) {
     let global_fns = top_fn_names(ast);
+    value_entry::mint_value_entries(ast, &global_fns);
     // Phase A — collect (stmt index, param index, param name,
     // conversion plan) for every converting param, immutably. The
     // FnDecl TypedNarrow lane is gated on a prior-param reference or
