@@ -11,9 +11,9 @@ use super::chained_fixups::{
 use super::chained_fixups_starts::RebaseTarget;
 use super::chained_fixups_starts::round_up_4;
 use super::data_const_layout::DataConstLayout;
-use super::lc::TEXT_VMADDR_BASE;
 use crate::class_name_table_layout::class_name_table_rebase_targets_from_layouts;
 use crate::fn_name_table_layout::fn_name_table_rebase_targets_from_layouts;
+use crate::format::{MachO, ObjectFormat};
 use crate::layout_types::ArchiveLayout;
 use crate::user_class_layouts_layout::compute_class_layouts_rebase_targets;
 use crate::user_regex_baked_layout::compute_user_regex_baked_rebase_targets;
@@ -104,7 +104,7 @@ pub fn compute_chained_fixups_outputs(input: ChainedFixupsInputs<'_>) -> Chained
     let text_rebase = if has_data_const_rebase {
         Some(TextRebaseScope {
             // Field names are vestigial — e8+ uses __DATA_CONST.
-            text_segment_vmaddr_offset: input.data_const_layout.segment_vmaddr - TEXT_VMADDR_BASE,
+            text_segment_vmaddr_offset: input.data_const_layout.segment_vmaddr - MachO::IMAGE_BASE,
             text_segment_vmsize: input.data_const_layout.segment_vmsize,
             text_seg_idx: 2, // __DATA_CONST idx in PAGEZERO+TEXT+DATA_CONST+...
             rebase_targets: input.data_const_rebase_targets,
@@ -159,7 +159,7 @@ pub fn recompute_chained_fixups_with_data_rebase(
         &layout.data_const_layout.class_layouts_layout,
         &layout.fn_vaddrs,
         layout.data_const_layout.segment_vmaddr,
-        TEXT_VMADDR_BASE,
+        MachO::IMAGE_BASE,
     );
     // Step 3b.4 + W-J A3c — mirror archive_link.rs walk order:
     // class_layouts + fn_name_table + class_name_table + baked regex.
@@ -171,18 +171,18 @@ pub fn recompute_chained_fixups_with_data_rebase(
         &layout.fn_vaddrs,
         &layout.user_strings_layout,
         layout.data_const_layout.segment_vmaddr,
-        TEXT_VMADDR_BASE,
+        MachO::IMAGE_BASE,
     );
     let class_name_table_rebase_targets = class_name_table_rebase_targets_from_layouts(
         &layout.data_const_layout.class_name_table_layout,
         &layout.user_strings_layout,
         layout.data_const_layout.segment_vmaddr,
-        TEXT_VMADDR_BASE,
+        MachO::IMAGE_BASE,
     );
     let baked_regex_rebase_targets = compute_user_regex_baked_rebase_targets(
         &layout.data_const_layout.baked_regex_layout,
         layout.data_const_layout.segment_vmaddr,
-        TEXT_VMADDR_BASE,
+        MachO::IMAGE_BASE,
     );
     let mut combined_text_rebase = class_layouts_rebase_targets;
     combined_text_rebase.extend(fn_name_table_rebase_targets);
@@ -197,7 +197,7 @@ pub fn recompute_chained_fixups_with_data_rebase(
         compute_chained_fixups_outputs(ChainedFixupsInputs {
             lc_present: true,
             dyld_imports: &layout.dyld_imports,
-            data_seg_vmaddr_offset: layout.data_vmaddr.saturating_sub(TEXT_VMADDR_BASE),
+            data_seg_vmaddr_offset: layout.data_vmaddr.saturating_sub(MachO::IMAGE_BASE),
             data_seg_filesize: layout.data_filesize,
             tlv_thunk_offsets: &tlv_thunk_offsets,
             segment_count,
@@ -227,10 +227,8 @@ pub fn recompute_chained_fixups_with_data_rebase(
             super::sign::adhoc_codesign_blob_size(codesign_dataoff, codesign_ident);
         let linkedit_data_size = (codesign_dataoff + layout.codesign_datasize)
             .saturating_sub(layout.linkedit_file_offset);
-        layout.linkedit_vmsize = crate::archive_link::round_up_to(
-            u64::from(linkedit_data_size),
-            super::lc::APPLE_SILICON_PAGE_SIZE,
-        );
+        layout.linkedit_vmsize =
+            crate::archive_link::round_up_to(u64::from(linkedit_data_size), MachO::PAGE);
         layout.total_size = layout.linkedit_file_offset + linkedit_data_size;
     }
     layout.chained_fixups_blob = blob;

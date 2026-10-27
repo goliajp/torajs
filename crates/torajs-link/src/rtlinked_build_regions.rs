@@ -7,13 +7,12 @@ use torajs_obj::ARM64_RELOC_UNSIGNED;
 use crate::archive_link::member_data_layouts;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
 use crate::archives_merge::MergedArchives;
-use crate::format::MemberObject;
+use crate::format::{MachO, MemberObject, ObjectFormat};
 use crate::macho::read::member_apply::{MemberRelocApplyError, apply_member_relocs_with_got};
 use crate::macho::read::member_data_apply::collect_member_data_payloads;
 use crate::macho::read::member_obj::MemberObj;
 use crate::macho::read::member_reloc::MemberRelocError;
 use crate::macho::write::dyld_syms::DyldLib;
-use crate::macho::write::lc::TEXT_VMADDR_BASE;
 use crate::macho::write::stubs::{LA_PTR_SLOT_SIZE, build_stubs};
 use crate::member_data_rebase_layout::compute_member_data_rebase_targets;
 use crate::resolve::SymTable;
@@ -163,7 +162,7 @@ pub(crate) fn data(
     let base = parts.preferred_base;
     let values: Vec<u64> = targets
         .iter()
-        .map(|&(_, t)| Ok(base + u64::from(off(TEXT_VMADDR_BASE + t, origin)?)))
+        .map(|&(_, t)| Ok(base + u64::from(off(MachO::IMAGE_BASE + t, origin)?)))
         .collect::<Result<_, RtLinkedBuildError>>()?;
     let payloads = collect_member_data_payloads(layout, merged, &values)?;
 

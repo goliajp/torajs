@@ -48,6 +48,12 @@ pub trait MemberObject<'a>: Sized {
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct MachO;
 
+impl MachO {
+    /// `__PAGEZERO`'s vmsize: the whole 32-bit address range, so a
+    /// null dereference traps.
+    pub const PAGEZERO_VMSIZE: u64 = 0x1_0000_0000;
+}
+
 impl ObjectFormat for MachO {
     // the kernel maps arm64 segments at 16 KiB granularity
     const PAGE: u64 = 0x4000;
@@ -64,7 +70,7 @@ mod tests {
     #[test]
     fn macho_constants_match_the_load_command_constants() {
         assert_eq!(MachO::PAGE, 0x4000);
-        assert_eq!(MachO::IMAGE_BASE, crate::macho::write::lc::PAGEZERO_VMSIZE);
+        assert_eq!(MachO::IMAGE_BASE, MachO::PAGEZERO_VMSIZE);
         assert_eq!(MachO::SYMBOL_PREFIX, "_");
     }
 }

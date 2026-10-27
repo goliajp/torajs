@@ -31,7 +31,7 @@
 use torajs_obj::ARM64_RELOC_UNSIGNED;
 
 use crate::archives_merge::MergedArchives;
-use crate::format::MemberObject;
+use crate::format::{MachO, MemberObject, ObjectFormat};
 use crate::layout_types::ArchiveLayout;
 use crate::macho::read::member_apply::MemberRelocApplyError;
 use crate::macho::read::member_obj::MemberObj;
@@ -40,7 +40,6 @@ use crate::macho::read::member_resolve::{MemberSymtab, resolve_local_nsect};
 use crate::macho::read::member_sections::is_tlv_descriptor;
 use crate::macho::write::chained_fixups_starts::RebaseTarget;
 use crate::macho::write::data_section_layout::DataSectionLayout;
-use crate::macho::write::lc::TEXT_VMADDR_BASE;
 use crate::macho::write::non_text_layout::NonTextSectionLayout;
 use crate::resolve::SymLookup;
 
@@ -55,7 +54,7 @@ use crate::resolve::SymLookup;
 /// `slot_off_in_seg = section.final_vaddr + reloc.r_address -
 /// data_seg_vmaddr` lets the chained-fixups encoder bucket each slot
 /// into its 16 KB page. `target_off_in_image = target_vaddr -
-/// TEXT_VMADDR_BASE` matches the format-6 `target` field the REBASE
+/// MachO::IMAGE_BASE` matches the format-6 `target` field the REBASE
 /// link encoder consumes.
 ///
 /// Returns the targets in member-walk order — outer `member_layouts`
@@ -156,12 +155,12 @@ fn collect_member_targets(
                 "data slot vaddr {slot_vaddr:#x} cannot precede __DATA segment base {data_seg_vmaddr:#x}",
             );
             debug_assert!(
-                target_vaddr >= TEXT_VMADDR_BASE,
-                "data slot to symbol {} target vaddr {target_vaddr:#x} cannot precede image base {TEXT_VMADDR_BASE:#x}",
+                target_vaddr >= MachO::IMAGE_BASE,
+                "data slot to symbol {} target vaddr {target_vaddr:#x} cannot precede the image base",
                 r.r_symbolnum,
             );
             let slot_off_in_seg = slot_vaddr - data_seg_vmaddr;
-            let target_off_in_image = target_vaddr - TEXT_VMADDR_BASE;
+            let target_off_in_image = target_vaddr - MachO::IMAGE_BASE;
             targets.push((slot_off_in_seg, target_off_in_image));
         }
     }

@@ -17,14 +17,14 @@ use super::data_section_emit::build_data_non_text_section_64_entries;
 use super::dyld_emit::{build_data_segment, build_stubs_section, build_user_bss_section};
 use super::lc::{
     BUILD_VERSION_CMDSIZE, DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, LOAD_DYLINKER_CMDSIZE,
-    MAIN_CMDSIZE, MH_EXECUTE, PAGEZERO_VMSIZE, write_build_version, write_code_signature,
-    write_dyld_chained_fixups, write_dysymtab, write_lc_main, write_load_dylib_libcurl,
-    write_load_dylib_libsystem, write_load_dylinker,
+    MAIN_CMDSIZE, MH_EXECUTE, write_build_version, write_code_signature, write_dyld_chained_fixups,
+    write_dysymtab, write_lc_main, write_load_dylib_libcurl, write_load_dylib_libsystem,
+    write_load_dylinker,
 };
 use crate::archive_link::ArchiveLayout;
 use crate::archive_link::member_data_layouts;
 use crate::defined_extern_resolve::section_vaddr_for_sym;
-use crate::link_config::LinkConfig;
+use crate::{format::MachO, link_config::LinkConfig};
 
 /// Mach-O header + all load commands (segments, dylinker, dylibs,
 /// build-version, main, symtab, dysymtab, chained-fixups, codesign
@@ -67,7 +67,7 @@ pub(crate) fn write_header_and_load_commands(
     let pagezero = SegmentCommand64 {
         segname: "__PAGEZERO".into(),
         vmaddr: 0,
-        vmsize: PAGEZERO_VMSIZE,
+        vmsize: MachO::PAGEZERO_VMSIZE,
         fileoff: 0,
         filesize: 0,
         maxprot: 0,

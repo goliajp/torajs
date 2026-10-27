@@ -16,12 +16,12 @@ use torajs_obj::{
 
 use super::lc::{
     BUILD_VERSION_CMDSIZE, DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, LOAD_DYLINKER_CMDSIZE,
-    MAIN_CMDSIZE, MH_DYLDLINK, MH_EXECUTE, MH_NOUNDEFS, MH_PIE, MH_TWOLEVEL, PAGEZERO_VMSIZE,
-    write_build_version, write_code_signature, write_dysymtab, write_lc_main, write_load_dylinker,
+    MAIN_CMDSIZE, MH_DYLDLINK, MH_EXECUTE, MH_NOUNDEFS, MH_PIE, MH_TWOLEVEL, write_build_version,
+    write_code_signature, write_dysymtab, write_lc_main, write_load_dylinker,
 };
 use super::sign::{adhoc_codesign_blob_size, build_adhoc_codesign_blob};
 use crate::archive_link::round_up_to;
-use crate::format::ObjectFormat;
+use crate::format::{MachO, ObjectFormat};
 use crate::link_config::LinkConfig;
 use crate::resolve::apply_relocs;
 use crate::text_payload::{TEXT_FN_ALIGN, place_text, text_slot};
@@ -168,7 +168,7 @@ pub fn link_to_exec<F: ObjectFormat>(cfg: &LinkConfig<F>) -> Vec<u8> {
     let pagezero = SegmentCommand64 {
         segname: "__PAGEZERO".into(),
         vmaddr: 0,
-        vmsize: PAGEZERO_VMSIZE,
+        vmsize: MachO::PAGEZERO_VMSIZE,
         fileoff: 0,
         filesize: 0,
         maxprot: 0,
@@ -300,7 +300,6 @@ fn pad_to(buf: &mut Vec<u8>, target_len: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::macho::write::lc::TEXT_VMADDR_BASE;
     use crate::resolve::SymTable;
     use torajs_codegen::compile_function;
     use torajs_core::ssa::{
@@ -380,7 +379,7 @@ mod tests {
 
         // __LINKEDIT lands at the first page boundary.
         assert_eq!(layout.linkedit_file_offset, 0x4000);
-        assert_eq!(layout.linkedit_vmaddr, TEXT_VMADDR_BASE + 0x4000);
+        assert_eq!(layout.linkedit_vmaddr, MachO::IMAGE_BASE + 0x4000);
 
         // 1 sym × 16 byte + strtab ("\0" + "_main\0" = 7 byte) = 23 byte
         // → __LINKEDIT vmsize page-rounded = 0x4000.
@@ -388,10 +387,10 @@ mod tests {
         assert_eq!(layout.strsize, 7);
         assert_eq!(layout.linkedit_vmsize, 0x4000);
 
-        // _main vaddr = TEXT_VMADDR_BASE + 576 (text starts on the
+        // _main vaddr = MachO::IMAGE_BASE + 576 (text starts on the
         // first 64-byte boundary past the load commands).
         assert_eq!(layout.fn_vaddrs.len(), 1);
-        assert_eq!(layout.fn_vaddrs[0], TEXT_VMADDR_BASE + 576);
+        assert_eq!(layout.fn_vaddrs[0], MachO::IMAGE_BASE + 576);
         assert_eq!(layout.entry_file_offset, 576);
 
         // Total file size = linkedit_file_offset + nlist + strtab +

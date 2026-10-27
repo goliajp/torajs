@@ -25,7 +25,6 @@
 //! `ArchiveLayout` (re-shaping `data_vmsize` etc.) and fix-c4
 //! emits the section table entries + file payload.
 
-use super::lc::TEXT_VMADDR_BASE;
 use super::non_text_layout::NonTextLayoutError;
 use crate::macho::read::member_sections::{MemberSectionInfo, is_no_file_storage};
 use crate::{archives_merge::MergedArchives, format::MemberObject};
@@ -345,8 +344,6 @@ pub fn compute_data_section_layouts(
         merged.extend(group);
     }
     let zerofill_vmsize = (zf_vaddr - zerofill_base) as u32;
-
-    let _ = TEXT_VMADDR_BASE;
 
     Ok(DataSectionLayoutResult {
         per_member,

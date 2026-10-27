@@ -24,9 +24,8 @@
 //! after SD-2/3/4, adding the non-text computation inline would
 //! push it past 500.
 
-use super::lc::TEXT_VMADDR_BASE;
 use crate::archives_merge::MergedArchives;
-use crate::format::MemberObject;
+use crate::format::{MachO, MemberObject, ObjectFormat};
 use crate::macho::read::member_reloc::MemberRelocError;
 use crate::macho::read::member_sections::{MemberSectionInfo, is_no_file_storage};
 
@@ -57,7 +56,7 @@ pub struct NonTextSectionLayout {
     /// will land the payload bytes.
     pub final_file_offset: u32,
     /// Virtual address inside the final binary where the payload
-    /// will live. Always `TEXT_VMADDR_BASE + final_file_offset`
+    /// will live. Always `MachO::IMAGE_BASE + final_file_offset`
     /// (the non-text region sits inside `__TEXT`).
     pub final_vaddr: u64,
     /// `section_64.addr` — the section's vmaddr **as declared inside
@@ -180,7 +179,7 @@ pub fn compute_non_text_layouts(
             }
             file_cursor += round_up_pad(file_cursor, sec.align);
             let final_file_offset = file_cursor as u32;
-            let final_vaddr = TEXT_VMADDR_BASE + u64::from(final_file_offset);
+            let final_vaddr = MachO::IMAGE_BASE + u64::from(final_file_offset);
             layouts.push(NonTextSectionLayout {
                 section_index: sec.section_index,
                 sectname: sec.sectname,
@@ -314,7 +313,7 @@ mod tests {
         assert_eq!(layouts[0].final_file_offset, region_off);
         assert_eq!(
             layouts[0].final_vaddr,
-            TEXT_VMADDR_BASE + u64::from(region_off),
+            MachO::IMAGE_BASE + u64::from(region_off),
         );
 
         assert_eq!(layouts[1].section_index, 3, "__const at ordinal 3");
@@ -322,7 +321,7 @@ mod tests {
         assert_eq!(layouts[1].final_file_offset, region_off + 8);
         assert_eq!(
             layouts[1].final_vaddr,
-            TEXT_VMADDR_BASE + u64::from(region_off + 8),
+            MachO::IMAGE_BASE + u64::from(region_off + 8),
         );
 
         // region_size = 8 (cstring) + 16 (const) = 24.

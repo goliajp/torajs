@@ -87,6 +87,7 @@ pub mod layout_types;
 pub mod link_config;
 pub mod macho;
 pub(crate) mod member_data_rebase_layout;
+pub mod os_darwin;
 pub mod patch;
 pub mod phase_timer;
 pub mod resolve;

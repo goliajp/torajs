@@ -307,7 +307,7 @@ pub fn fn_name_table_extra_defined_syms(
 /// `seg_vmaddr_base` is the segment containing the table slots
 /// (currently `__TEXT,__cstring` → __TEXT vmaddr base); offsets
 /// are computed relative to it for dyld's per-page chain walker.
-/// `image_vmaddr_base` is the image base (`TEXT_VMADDR_BASE`) so
+/// `image_vmaddr_base` is the image base (`MachO::IMAGE_BASE`) so
 /// the returned target field is the offset format-6 expects.
 pub fn compute_fn_name_table_rebase_targets(
     layout: &FnNameTableLayout,

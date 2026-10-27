@@ -126,7 +126,7 @@ pub const FIXUPS_HEADER_SIZE: u32 = 32;
 
 /// Apple Silicon page size — same constant the segment writer
 /// uses (kept local so the chained-fixups module doesn't have to
-/// import the `lc::APPLE_SILICON_PAGE_SIZE` symbol from the
+/// import the `MachO::PAGE` symbol from the
 /// load-command layer).
 pub(crate) const PAGE_SIZE: u64 = 0x4000;
 

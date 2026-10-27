@@ -299,6 +299,7 @@ pub(crate) fn pad_to(buf: &mut Vec<u8>, target_len: usize) {
 mod tests {
     use super::*;
     use crate::archive_link::compute_archive_layout;
+    use crate::format::MachO;
     use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
     use crate::resolve::SymTable;
     use torajs_codegen::CompiledFunction;
@@ -607,7 +608,7 @@ mod tests {
         // user `_main` does `stp; bl _malloc; ldp; ret`.
         let main_cf = fn_calls_extern_then_returns("_main", "_malloc");
         let mut sym_table = SymTable::new();
-        // _main lands at TEXT_VMADDR_BASE + text_file_offset (the
+        // _main lands at MachO::IMAGE_BASE + text_file_offset (the
         // layout ignores sym_table, so probe it first). Point
         // `_malloc` at the same fn's epilogue so patch_branch26's
         // debug-assert is happy; the runtime never executes this
@@ -636,7 +637,7 @@ mod tests {
             baked_regex_entries: Vec::new(),
         };
         let probe_layout = compute_archive_layout(&probe_cfg).expect("probe layout");
-        let fake_malloc_vaddr = crate::macho::write::lc::TEXT_VMADDR_BASE
+        let fake_malloc_vaddr = MachO::IMAGE_BASE
             + u64::from(probe_layout.text_file_offset)
             + (main_cf.bytes.len() as u64 - 4);
         sym_table.insert("_malloc".into(), fake_malloc_vaddr);
@@ -783,9 +784,8 @@ mod tests {
         assert_eq!(layout.dyld_imports.len(), 1);
         assert!(layout.stub_vaddrs.contains_key("_malloc"));
 
-        // _main lands at vaddr = TEXT_VMADDR_BASE + text_file_offset.
-        let main_vaddr =
-            crate::macho::write::lc::TEXT_VMADDR_BASE + u64::from(layout.text_file_offset);
+        // _main lands at vaddr = MachO::IMAGE_BASE + text_file_offset.
+        let main_vaddr = MachO::IMAGE_BASE + u64::from(layout.text_file_offset);
         // BL site offset within _main = 4 (after the stp prologue).
         let bl_site_vaddr = main_vaddr + 4;
         let stub_vaddr = layout.stub_vaddrs["_malloc"];

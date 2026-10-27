@@ -269,8 +269,8 @@ fn listed_symbols(
 mod tests {
     use super::*;
     use crate::archives_merge::ArchiveLinkError;
+    use crate::format::MachO;
     use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
-    use crate::macho::write::lc::{APPLE_SILICON_PAGE_SIZE, TEXT_VMADDR_BASE};
     use crate::macho::write::stubs::{LA_PTR_SLOT_SIZE, STUB_SIZE};
     use crate::resolve::SymTable;
     use torajs_codegen::CompiledFunction;
@@ -444,14 +444,14 @@ mod tests {
         );
         assert_eq!(
             layout.stubs_section_vaddr,
-            TEXT_VMADDR_BASE + u64::from(layout.stubs_file_offset),
+            MachO::IMAGE_BASE + u64::from(layout.stubs_file_offset),
         );
 
         // __DATA segment follows the page-aligned end of __TEXT.
-        assert_eq!(layout.data_vmaddr, TEXT_VMADDR_BASE + layout.text_vmsize);
+        assert_eq!(layout.data_vmaddr, MachO::IMAGE_BASE + layout.text_vmsize);
         assert_eq!(layout.la_ptr_section_vaddr, layout.data_vmaddr);
-        assert!(layout.data_vmsize >= APPLE_SILICON_PAGE_SIZE);
-        assert!(layout.data_vmsize.is_multiple_of(APPLE_SILICON_PAGE_SIZE));
+        assert!(layout.data_vmsize >= MachO::PAGE);
+        assert!(layout.data_vmsize.is_multiple_of(MachO::PAGE));
 
         // __LINKEDIT follows __DATA, not __TEXT.
         assert_eq!(
@@ -515,7 +515,7 @@ mod tests {
 
     /// `_main` calls `_foo` extern; archive contains `_foo`.
     /// Layout must:
-    ///   - place `_main` at TEXT_VMADDR_BASE + text_file_offset
+    ///   - place `_main` at MachO::IMAGE_BASE + text_file_offset
     ///   - place the integrated member directly after `_main`
     ///   - report a `text_size` covering both user fn + member
     ///   - count the member's defined-extern in `nsyms`
@@ -563,7 +563,7 @@ mod tests {
         let align = crate::text_payload::TEXT_FN_ALIGN;
         assert_eq!(
             m.vaddr,
-            TEXT_VMADDR_BASE + u64::from(layout.text_file_offset)
+            MachO::IMAGE_BASE + u64::from(layout.text_file_offset)
         );
         assert_eq!(m.file_offset, layout.text_file_offset);
         let main_off = (foo.bytes.len() as u32).next_multiple_of(align);

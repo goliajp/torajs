@@ -93,6 +93,7 @@ mod tests {
     // (probe 1) or kept alive by an unrelated symbol (probe 2).
 
     use crate::archive_link::compute_archive_layout;
+    use crate::format::{MachO, ObjectFormat};
     use crate::link_config::LinkConfig;
     use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
     use torajs_codegen::compile_function;
@@ -178,12 +179,9 @@ mod tests {
         }
     }
 
-    fn probe_cfg(
-        funcs: Vec<CompiledFunction>,
-        archives: Vec<Vec<u8>>,
-    ) -> LinkConfig<crate::format::MachO> {
+    fn probe_cfg(funcs: Vec<CompiledFunction>, archives: Vec<Vec<u8>>) -> LinkConfig<MachO> {
         LinkConfig {
-            format: crate::format::MachO,
+            format: MachO,
             user_loops: Default::default(),
             funcs,
             entry: "_main".into(),
@@ -258,7 +256,7 @@ mod tests {
         // Seam's BL (member text offset 4) must land on the USER
         // `_probe_arm` (funcs[1]), not anywhere else.
         let bl_site_vaddr = m.vaddr + 4;
-        let bl_file_off = (m.vaddr - crate::macho::write::lc::TEXT_VMADDR_BASE) as usize + 4;
+        let bl_file_off = (m.vaddr - MachO::IMAGE_BASE) as usize + 4;
         let got = bl_displacement_at(&bytes, bl_file_off);
         let want = layout.fn_vaddrs[1] as i64 - bl_site_vaddr as i64;
         assert_eq!(got, want, "seam BL must target the user _probe_arm");
@@ -294,7 +292,7 @@ mod tests {
         assert_eq!(m.key, (0, 0), "member_layouts sorted by key: seam first");
 
         let bl_site_vaddr = m.vaddr + 4;
-        let bl_file_off = (m.vaddr - crate::macho::write::lc::TEXT_VMADDR_BASE) as usize + 4;
+        let bl_file_off = (m.vaddr - MachO::IMAGE_BASE) as usize + 4;
         let got = bl_displacement_at(&bytes, bl_file_off);
         let want = layout.fn_vaddrs[1] as i64 - bl_site_vaddr as i64;
         assert_eq!(

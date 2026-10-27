@@ -14,9 +14,9 @@
 
 use crate::class_name_table_layout::class_name_table_rebase_targets_from_layouts;
 use crate::fn_name_table_layout::fn_name_table_rebase_targets_from_layouts;
+use crate::format::{MachO, ObjectFormat};
 use crate::macho::write::chained_fixups_starts::RebaseTarget;
 use crate::macho::write::data_const_layout::DataConstLayout;
-use crate::macho::write::lc::TEXT_VMADDR_BASE;
 use crate::user_class_layouts_layout::compute_class_layouts_rebase_targets;
 use crate::user_regex_baked_layout::compute_user_regex_baked_rebase_targets;
 use crate::user_strings_layout::UserStringsLayout;
@@ -46,25 +46,25 @@ pub fn assemble_text_rebase_targets(
         &data_const_layout.class_layouts_layout,
         fn_vaddrs,
         seg_vmaddr_base,
-        TEXT_VMADDR_BASE,
+        MachO::IMAGE_BASE,
     );
     let fn_name_targets = fn_name_table_rebase_targets_from_layouts(
         &data_const_layout.fn_name_table_layout,
         fn_vaddrs,
         user_strings_layout,
         seg_vmaddr_base,
-        TEXT_VMADDR_BASE,
+        MachO::IMAGE_BASE,
     );
     let class_name_targets = class_name_table_rebase_targets_from_layouts(
         &data_const_layout.class_name_table_layout,
         user_strings_layout,
         seg_vmaddr_base,
-        TEXT_VMADDR_BASE,
+        MachO::IMAGE_BASE,
     );
     let baked_regex_targets = compute_user_regex_baked_rebase_targets(
         &data_const_layout.baked_regex_layout,
         seg_vmaddr_base,
-        TEXT_VMADDR_BASE,
+        MachO::IMAGE_BASE,
     );
     let fn_name_rebase_target_count = fn_name_targets.len();
     let class_name_rebase_target_count = class_name_targets.len();

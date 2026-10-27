@@ -3,7 +3,10 @@
 //! within the file-size hard limit while keeping the per-command
 //! wire format auditable against `<mach-o/loader.h>`.
 
-use crate::format::{MachO, ObjectFormat};
+use crate::os_darwin::{
+    DYLINKER_PATH, LIBCURL_COMPAT_VERSION, LIBCURL_CURRENT_VERSION, LIBCURL_PATH,
+    LIBSYSTEM_COMPAT_VERSION, LIBSYSTEM_CURRENT_VERSION, LIBSYSTEM_PATH,
+};
 
 // ---- Constants ----
 
@@ -36,56 +39,12 @@ pub const LC_MAIN: u32 = LC_REQ_DYLD | 0x28;
 /// `build_version_command.platform`.
 pub const PLATFORM_MACOS: u32 = 1;
 
-/// Apple Silicon page size — used for segment vmsize / fileoff
-/// alignment. The kernel maps segments at this granularity.
-pub const APPLE_SILICON_PAGE_SIZE: u64 = MachO::PAGE;
-
-/// Virtual base of `__TEXT` — sits directly after `__PAGEZERO`'s
-/// 4 GiB null guard. macOS dyld randomises around this base for
-/// PIE binaries; the loader treats it as a hint.
-pub const TEXT_VMADDR_BASE: u64 = MachO::IMAGE_BASE;
-
-/// `__PAGEZERO` vmsize — 4 GiB; covers the full 32-bit address
-/// range so any null-dereference traps cleanly.
-pub const PAGEZERO_VMSIZE: u64 = 0x1_0000_0000;
-
-pub(crate) const DYLINKER_PATH: &str = "/usr/lib/dyld";
-
-/// `libSystem.B.dylib` path — single dyld substrate for SD-1
-/// (libcurl etc. deferred to SD-1+).
-pub(crate) const LIBSYSTEM_PATH: &str = "/usr/lib/libSystem.B.dylib";
-
-/// libSystem.B.dylib `current_version`, encoded as nibbles
-/// `X.Y.Z = (X<<16)|(Y<<8)|Z`. `1356.0.0` matches macOS 14+
-/// (verified via `otool -L` of an `ssa_inkwell`-built production
-/// binary at HEAD `cd546fa`).
-pub const LIBSYSTEM_CURRENT_VERSION: u32 = 1356u32 << 16;
-
-/// libSystem.B.dylib `compatibility_version` = `1.0.0` — the
-/// published stable contract dyld validates the binding against.
-pub const LIBSYSTEM_COMPAT_VERSION: u32 = 1u32 << 16;
-
 /// `LC_LOAD_DYLIB` cmdsize for the libSystem path:
 ///   header  = 24 bytes (cmd + cmdsize + name_off + timestamp +
 ///                       current_version + compatibility_version)
 ///   name    = 26 bytes "/usr/lib/libSystem.B.dylib" + 1 NUL = 27
 ///   total   = 51 bytes → pad to 8-byte boundary → 56
 pub const LOAD_DYLIB_LIBSYSTEM_CMDSIZE: u32 = 56;
-
-/// `libcurl.4.dylib` path — SD-4b second dyld substrate. Loaded
-/// at the Apple-installed location; torajs-fetch's `_curl_easy_*`
-/// imports resolve through dyld against the system curl.
-pub(crate) const LIBCURL_PATH: &str = "/usr/lib/libcurl.4.dylib";
-
-/// libcurl.4.dylib `current_version`. macOS 14+ ships
-/// libcurl 8.x; we encode 8.0.0 as the conservative lower bound
-/// (dyld treats the version as a minimum-acceptable hint).
-pub const LIBCURL_CURRENT_VERSION: u32 = 8u32 << 16;
-
-/// libcurl.4.dylib `compatibility_version` = `8.0.0`. dyld
-/// enforces the runtime libcurl's `current_version` is `≥` this
-/// value; using 8.0 means any 8.x ships.
-pub const LIBCURL_COMPAT_VERSION: u32 = 8u32 << 16;
 
 /// `LC_LOAD_DYLIB` cmdsize for libcurl:
 ///   header  = 24 bytes
