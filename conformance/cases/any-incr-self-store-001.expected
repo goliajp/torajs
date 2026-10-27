@@ -1,0 +1,17 @@
+local post 1 2
+local pre 3 3
+local dec 9 8
+local obj 4 5
+local bigint 10n 11n
+module post 11 12
+module pre 13 13
+module dec 13 12
+var post 21 22
+var pre 21 21
+captured post 31 32
+captured pre 33 33
+captured bigint 2n bigint
+static post 41 42
+bigint 2n bigint
+bigint pre 3n 2n 2n 1n
+numbers 2147483648 2147483649 -2147483649 true 1 -0.9 NaN 2147483649
