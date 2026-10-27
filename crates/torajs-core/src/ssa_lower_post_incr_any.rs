@@ -56,6 +56,70 @@ pub(crate) fn lower_any_slot(
     Operand::Value(new_v)
 }
 
+/// §13.4.4 over the global object (a sloppy name only the object half
+/// of the global record carries): GetValue, then the value kernel's
+/// ToNumeric and step — a BigInt steps as a BigInt, so ToNumber would
+/// be wrong here — then PutValue of the stepped value. The read throws
+/// if the object does not carry the name, which is what §13.4.4.1
+/// step 1 wants, since GetValue runs before any numeric step.
+pub(crate) fn lower_global_object(ctx: &mut LowerCtx<'_>, name: &str, step: Step) -> Operand {
+    let name_str = ctx.intern_string_literal(name);
+    let getter = ctx.intrinsics.global_ident_get;
+    let cur_block = ctx.cur_block;
+    let cur = ctx.f.append_inst(
+        cur_block,
+        InstKind::Call(getter, vec![Operand::Value(name_str)]),
+        Type::Any,
+        None,
+    );
+    ctx.emit_throw_check(None);
+    let old_slot = ctx.alloca(Type::Any, Some("__incr_old"));
+    let flag = Operand::ConstI64(if step.is_inc { 1 } else { 0 });
+    let cur_block = ctx.cur_block;
+    let new_v = ctx.f.append_inst(
+        cur_block,
+        InstKind::Call(
+            ctx.intrinsics.anyv_incr_value,
+            vec![Operand::Value(cur), flag, Operand::Value(old_slot)],
+        ),
+        Type::Any,
+        None,
+    );
+    // the getter's answer is owned; the kernel only borrowed it
+    ctx.emit_drop_value(Operand::Value(cur), Type::Any);
+    // A throwing ToNumeric leaves both answers undefined: no PutValue.
+    ctx.emit_throw_check(None);
+    let cur_block = ctx.cur_block;
+    let old = ctx.f.append_inst(
+        cur_block,
+        InstKind::Load(Type::Any, Operand::Value(old_slot), 0),
+        Type::Any,
+        None,
+    );
+    // only the answer stays owned past the setter, so a throwing
+    // setter has one value to release
+    let (answer, spare) = if step.is_prefix {
+        (new_v, old)
+    } else {
+        (old, new_v)
+    };
+    if step.is_prefix {
+        ctx.emit_drop_value(Operand::Value(spare), Type::Any);
+    }
+    let name_str = ctx.intern_string_literal(name);
+    let setter = ctx.intrinsics.global_ident_set;
+    let cur_block = ctx.cur_block;
+    // the setter takes a stake of its own and hands the argument back
+    let args = vec![Operand::Value(name_str), Operand::Value(new_v)];
+    ctx.f
+        .append_inst(cur_block, InstKind::Call(setter, args), Type::Any, None);
+    if !step.is_prefix {
+        ctx.emit_drop_value(Operand::Value(spare), Type::Any);
+    }
+    ctx.emit_throw_check_owned(None, Operand::Value(answer), Type::Any);
+    Operand::Value(answer)
+}
+
 /// A typed instance's `any` field (`o.f++` where `f: any`) whose store
 /// no guard stands in front of: the slot's value goes through the
 /// value kernel, the slot then releases what it holds at the store and

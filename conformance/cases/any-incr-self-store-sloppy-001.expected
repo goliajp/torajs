@@ -1,0 +1,11 @@
+global post 1 2
+global pre 3 3
+global dec 3 2
+global bigint 2n bigint
+global bigint pre 3n 3n 2n
+global str 7 8
+object bigint 2n bigint
+object bigint pre 3n 3n 2n
+object str 8 number
+object valueOf 2
+object valueOf bigint 9n
