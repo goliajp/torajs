@@ -135,19 +135,8 @@ pub(crate) fn register_fn_name(
             // comes off.
             None => method_key_display(strip_mono_suffix(mname), class_parents),
         };
-        let lit = ssa::StringLiteral::encode_from_wtf8(&key);
-        let name_sid = ssa::StringId(module.strings.len() as u32);
-        module.strings.push(lit);
-        let arity = es_arity(params);
-        let (src_sid, src_len) = intern_fn_source(module, ast, span);
-        module.fn_name_globals.push(FnNameEntry {
-            fn_id: adapter_fid,
-            name: key,
-            name_sid,
-            arity,
-            src_sid,
-            src_len,
-        });
+        let row = name_row(module, ast, adapter_fid, key, params, span);
+        module.fn_name_globals.push(row);
         return;
     }
     if name.starts_with("__dispatch_")
@@ -220,24 +209,8 @@ pub(crate) fn register_fn_name(
             None => PropKey::from(visible),
         },
     };
-    // Intern the name as a Module-level string literal so the link
-    // layer can resolve `__user_string_<sid>` to the rodata cstring
-    // entry. The encoder picks Latin-1 / UTF-16 to match the
-    // upstream string-literal encoding contract (TS allows non-ASCII
-    // fn names).
-    let lit = ssa::StringLiteral::encode_from_wtf8(&visible);
-    let name_sid = ssa::StringId(module.strings.len() as u32);
-    module.strings.push(lit);
-    let arity = es_arity(params);
-    let (src_sid, src_len) = intern_fn_source(module, ast, span);
-    module.fn_name_globals.push(FnNameEntry {
-        fn_id: fid,
-        name: visible.clone(),
-        name_sid,
-        arity,
-        src_sid,
-        src_len,
-    });
+    let row = name_row(module, ast, fid, visible, params, span);
+    module.fn_name_globals.push(row.clone());
     // 398-05 — a STATIC method body registers a second row against
     // its ADAPTER fid, the `__cm_` mirror: the class-object own entry
     // (`__torajs_class_static_method_define`) is a reified cell
@@ -250,12 +223,36 @@ pub(crate) fn register_fn_name(
     {
         module.fn_name_globals.push(FnNameEntry {
             fn_id: adapter_fid,
-            name: visible,
-            name_sid,
-            arity,
-            src_sid,
-            src_len,
+            ..row
         });
+    }
+}
+
+/// The registry row naming `fid` `name`. The name is interned as a
+/// module-level string literal so the link layer can resolve
+/// `__user_string_<sid>` to the rodata cstring entry; the encoder picks
+/// Latin-1 / UTF-16 to match the upstream string-literal encoding
+/// contract (TS allows non-ASCII fn names).
+fn name_row(
+    module: &mut Module,
+    ast: &Ast,
+    fid: FuncId,
+    name: PropKey,
+    params: &[crate::ast::Param],
+    span: crate::lexer::Span,
+) -> FnNameEntry {
+    let lit = ssa::StringLiteral::encode_from_wtf8(&name);
+    let name_sid = ssa::StringId(module.strings.len() as u32);
+    module.strings.push(lit);
+    let arity = es_arity(params);
+    let (src_sid, src_len) = intern_fn_source(module, ast, span);
+    FnNameEntry {
+        fn_id: fid,
+        name,
+        name_sid,
+        arity,
+        src_sid,
+        src_len,
     }
 }
 
