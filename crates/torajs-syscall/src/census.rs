@@ -9,7 +9,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use crate::arch_aarch64_macos::syscall6_raw;
+use crate::arch::syscall6_raw;
 use crate::sysno::SYS_WRITE;
 
 const SLOTS: usize = 1024;

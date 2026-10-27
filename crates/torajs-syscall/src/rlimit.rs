@@ -1,6 +1,7 @@
 //! `getrlimit` for the stack limit.
 
 use crate::safe::{Errno, decode};
+#[cfg(target_os = "macos")]
 use crate::sysno::SYS_GETRLIMIT;
 
 /// `RLIMIT_STACK` in `<sys/resource.h>`.
@@ -15,6 +16,7 @@ struct Rlimit {
 
 /// The soft stack limit in bytes: the size the kernel gives the main
 /// thread's stack at exec.
+#[cfg(target_os = "macos")]
 pub fn stack_limit() -> Result<u64, Errno> {
     let mut r = Rlimit { cur: 0, max: 0 };
     let raw: i64;
@@ -45,6 +47,25 @@ pub fn stack_limit() -> Result<u64, Errno> {
             options(nostack),
         );
     }
+    decode(raw).map(|_| r.cur)
+}
+
+/// The soft stack limit in bytes, through `prlimit64(0, RLIMIT_STACK,
+/// NULL, &old)`: aarch64 Linux has no `getrlimit` of its own.
+#[cfg(target_os = "linux")]
+pub fn stack_limit() -> Result<u64, Errno> {
+    let mut r = Rlimit { cur: 0, max: 0 };
+    let raw = unsafe {
+        crate::arch::syscall6(
+            crate::sysno::SYS_PRLIMIT64,
+            0,
+            RLIMIT_STACK,
+            0,
+            &mut r as *mut Rlimit as i64,
+            0,
+            0,
+        )
+    };
     decode(raw).map(|_| r.cur)
 }
 

@@ -8,8 +8,12 @@
 
 use crate::sysno::*;
 
-#[cfg(all(target_arch = "aarch64", target_os = "macos"))]
-use crate::arch_aarch64_macos::{syscall0, syscall1, syscall3, syscall6};
+use crate::arch::{syscall0, syscall1, syscall3, syscall6};
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::*;
 
 /// Raw `errno` value (positive, matches `<sys/errno.h>`). Zero is
 /// not a valid errno — wrappers that report success use `Ok(...)`
@@ -61,6 +65,7 @@ pub unsafe fn read(fd: i32, buf: &mut [u8]) -> Result<usize, Errno> {
 /// # Safety
 ///
 /// `path` must point to a NUL-terminated C string.
+#[cfg(target_os = "macos")]
 pub unsafe fn open(path: *const u8, flags: i32) -> Result<i32, Errno> {
     let raw = unsafe { syscall3(SYS_OPEN, path as i64, flags as i64, 0) };
     decode(raw).map(|fd| fd as i32)
@@ -74,6 +79,7 @@ pub unsafe fn open(path: *const u8, flags: i32) -> Result<i32, Errno> {
 ///
 /// `path` must point to a NUL-terminated C string; `buf` must point to
 /// at least `buf.len()` writable bytes.
+#[cfg(target_os = "macos")]
 pub unsafe fn readlink(path: *const u8, buf: &mut [u8]) -> Result<usize, Errno> {
     let n = unsafe {
         syscall3(
@@ -95,6 +101,7 @@ pub fn close(fd: i32) -> Result<(), Errno> {
 /// `exit(code) -> !`. Process terminates; never returns. On Darwin
 /// `SYS_EXIT` ends the whole process; a Linux port needs `exit_group`
 /// (`exit` there ends only the calling thread).
+#[cfg(target_os = "macos")]
 pub fn exit(code: i32) -> ! {
     unsafe { syscall1(SYS_EXIT, code as i64) };
     // Unreachable — kernel won't return from SYS_EXIT. The loop
@@ -173,6 +180,7 @@ pub unsafe fn madvise(addr: *mut u8, len: usize, advice: i32) -> Result<(), Errn
 /// # Safety
 ///
 /// `buf` must point to at least `buf.len()` writable bytes.
+#[cfg(target_os = "macos")]
 pub unsafe fn getentropy(buf: &mut [u8]) -> Result<(), Errno> {
     let raw = unsafe { syscall3(SYS_GETENTROPY, buf.as_mut_ptr() as i64, buf.len() as i64, 0) };
     decode(raw).map(|_| ())
@@ -184,6 +192,7 @@ pub unsafe fn getentropy(buf: &mut [u8]) -> Result<(), Errno> {
 /// SDK `<sys/_types/_timeval.h>`. Under `#[repr(C)]` this lays out as
 /// 8 bytes `tv_sec` + 4 bytes `tv_usec` + 4 bytes tail padding = 16
 /// bytes, matching XNU's `user64_timeval` `copyout` layout exactly.
+#[cfg(target_os = "macos")]
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 struct Timeval {
@@ -206,6 +215,7 @@ struct Timeval {
 ///
 /// Safe (no caller-supplied pointers): the `timeval` is stack-local and
 /// the `tzp` / `mach_absolute_time` out-pointers are passed NULL.
+#[cfg(target_os = "macos")]
 pub fn gettimeofday() -> Result<(i64, i32), Errno> {
     let mut tv = Timeval {
         tv_sec: 0,
@@ -226,6 +236,7 @@ pub fn gettimeofday() -> Result<(i64, i32), Errno> {
 /// # Safety
 ///
 /// `path` must point to a NUL-terminated C string.
+#[cfg(target_os = "macos")]
 pub unsafe fn open_mode(path: *const u8, flags: i32, mode: i32) -> Result<i32, Errno> {
     let raw = unsafe { syscall3(SYS_OPEN, path as i64, flags as i64, mode as i64) };
     decode(raw).map(|fd| fd as i32)
@@ -236,6 +247,7 @@ pub unsafe fn open_mode(path: *const u8, flags: i32, mode: i32) -> Result<i32, E
 /// # Safety
 ///
 /// `path` must point to a NUL-terminated C string.
+#[cfg(target_os = "macos")]
 pub unsafe fn unlink(path: *const u8) -> Result<(), Errno> {
     let raw = unsafe { syscall1(SYS_UNLINK, path as i64) };
     decode(raw).map(|_| ())
@@ -247,6 +259,7 @@ pub unsafe fn unlink(path: *const u8) -> Result<(), Errno> {
 /// # Safety
 ///
 /// `path` must point to a NUL-terminated C string.
+#[cfg(target_os = "macos")]
 pub unsafe fn mkdir(path: *const u8, mode: i32) -> Result<(), Errno> {
     // mkdir takes 2 args; the trampoline's third slot is passed 0.
     let raw = unsafe { syscall3(SYS_MKDIR, path as i64, mode as i64, 0) };
@@ -258,6 +271,7 @@ pub unsafe fn mkdir(path: *const u8, mode: i32) -> Result<(), Errno> {
 /// # Safety
 ///
 /// `path` must point to a NUL-terminated C string.
+#[cfg(target_os = "macos")]
 pub unsafe fn rmdir(path: *const u8) -> Result<(), Errno> {
     let raw = unsafe { syscall1(SYS_RMDIR, path as i64) };
     decode(raw).map(|_| ())
@@ -282,6 +296,7 @@ pub fn fstat_size(fd: i32) -> Result<i64, Errno> {
 /// # Safety
 ///
 /// `path` must point to a NUL-terminated C string.
+#[cfg(target_os = "macos")]
 pub unsafe fn stat_size(path: *const u8) -> Result<i64, Errno> {
     let mut buf = [0u8; STAT_BUF_SIZE];
     let raw = unsafe { syscall3(SYS_STAT64, path as i64, buf.as_mut_ptr() as i64, 0) };
@@ -301,6 +316,7 @@ pub unsafe fn stat_size(path: *const u8) -> Result<i64, Errno> {
 /// `fd` must be an open file descriptor; `buf` must be at least
 /// `PATH_MAX` (1024) bytes — pass `[0u8; 4096]` to match the
 /// runtime path-buffer convention.
+#[cfg(target_os = "macos")]
 pub unsafe fn fcntl_getpath(fd: i32, buf: &mut [u8]) -> Result<(), Errno> {
     let raw = unsafe {
         syscall3(
@@ -324,6 +340,7 @@ pub unsafe fn fcntl_getpath(fd: i32, buf: &mut [u8]) -> Result<(), Errno> {
 ///
 /// `fd` must be an open directory descriptor; `buf` must be writable
 /// for `buf.len()` bytes.
+#[cfg(target_os = "macos")]
 pub unsafe fn getdirentries64(fd: i32, buf: &mut [u8], basep: &mut i64) -> Result<usize, Errno> {
     let n = unsafe {
         syscall6(

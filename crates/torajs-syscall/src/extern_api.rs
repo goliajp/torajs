@@ -15,8 +15,12 @@
 //! LLVM hidden assumptions in v0.7 Step 16-a-2 and had to be reverted
 //! (see the `feedback_libc_shim_caveat` lesson).
 
-use crate::arch_aarch64_macos::{syscall0, syscall1, syscall3};
-use crate::sysno::{SIGABRT, SIGKILL, SYS_EXIT, SYS_GETPID, SYS_KILL, SYS_WRITE};
+use crate::arch::{syscall0, syscall1, syscall3};
+#[cfg(target_os = "macos")]
+use crate::sysno::SYS_EXIT as SYS_EXIT_PROCESS;
+#[cfg(target_os = "linux")]
+use crate::sysno::SYS_EXIT_GROUP as SYS_EXIT_PROCESS;
+use crate::sysno::{SIGABRT, SIGKILL, SYS_GETPID, SYS_KILL, SYS_WRITE};
 
 /// Raw `write(2)` for the libc-free staticlibs. Wraps
 /// `syscall3(SYS_WRITE, ...)` and returns the raw kernel result —
@@ -62,7 +66,7 @@ pub extern "C" fn __torajs_syscall_abort() -> ! {
         let pid = syscall0(SYS_GETPID);
         syscall3(SYS_KILL, pid, SIGABRT as i64, 0);
         syscall3(SYS_KILL, pid, SIGKILL as i64, 0);
-        syscall1(SYS_EXIT, 134);
+        syscall1(SYS_EXIT_PROCESS, 134);
     }
     loop {
         core::hint::spin_loop();

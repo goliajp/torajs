@@ -13,8 +13,9 @@
 //!   intentionally walking past the "Apple doesn't guarantee
 //!   syscall stability" disclaimer per takagi's "metal-level
 //!   exploration" framing).
-//! - aarch64 Linux + x86_64 macOS + x86_64 Linux land in follow-up
-//!   sub-steps once the macOS-aarch64 path is fully validated.
+//! - aarch64 Linux (`svc #0`, number in `x8`, generic syscall table)
+//!   for the static musl target; x86_64 macOS + x86_64 Linux land in
+//!   follow-up sub-steps.
 //!
 //! ## Architecture
 //!
@@ -39,6 +40,11 @@
 //! Step 1 scaffold builds under std to keep the cargo dep tree
 //! simple until then.
 
+#[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+pub mod sysno;
+
+#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+#[path = "sysno_linux_aarch64.rs"]
 pub mod sysno;
 
 #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
@@ -47,12 +53,24 @@ pub mod arch_aarch64_macos;
 #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
 pub use arch_aarch64_macos::{syscall0, syscall1, syscall3, syscall6};
 
-#[cfg(all(target_arch = "aarch64", target_os = "macos", torajs_census))]
+#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+pub mod arch_aarch64_linux;
+
+#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+pub use arch_aarch64_linux::{syscall0, syscall1, syscall3, syscall6};
+
+#[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+use arch_aarch64_macos as arch;
+
+#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+use arch_aarch64_linux as arch;
+
+#[cfg(all(target_arch = "aarch64", torajs_census))]
 pub mod census;
 
 // C-ABI exports (`__torajs_syscall_*`) bound at link by the
 // 0-Cargo-deps Layer-0 staticlibs (panic-runtime / abort).
-#[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+#[cfg(target_arch = "aarch64")]
 pub mod extern_api;
 
 pub mod rlimit;
@@ -60,7 +78,12 @@ pub use rlimit::stack_limit;
 
 pub mod safe;
 pub use safe::{
-    Errno, close, exit, fcntl_getpath, fstat_size, getdirentries64, getentropy, getpid,
-    gettimeofday, madvise, mkdir, mmap_anon_rw, munmap, open, open_mode, read, readlink, rmdir,
-    stat_size, unlink, write,
+    Errno, close, exit, fstat_size, getentropy, getpid, gettimeofday, madvise, mkdir, mmap_anon_rw,
+    munmap, open, open_mode, read, readlink, rmdir, stat_size, unlink, write,
 };
+
+#[cfg(target_os = "macos")]
+pub use safe::{fcntl_getpath, getdirentries64};
+
+#[cfg(target_os = "linux")]
+pub use safe::{getcwd, getdents64};
