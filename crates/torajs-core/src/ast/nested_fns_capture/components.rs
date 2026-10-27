@@ -39,9 +39,9 @@ pub(super) fn settle(
         .filter(|k| routed[*k] && !rewritable[*k])
         .map(|k| root(&mut group, k))
         .collect();
-    for k in 0..n {
-        if routed[k] && refused.contains(&root(&mut group, k)) {
-            routed[k] = false;
+    for (k, r) in routed.iter_mut().enumerate() {
+        if *r && refused.contains(&root(&mut group, k)) {
+            *r = false;
         }
     }
 }
