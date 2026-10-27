@@ -11,6 +11,17 @@
 //! read. The point evaluator resolves a read to its unique last def
 //! exactly as it does for an SSA cell, which is how a loop bounded by
 //! `i < xs.length` after a counted push loop learns its trip count.
+//!
+//! In a function that calls the typed element store's out-of-bounds
+//! arm, the arrays are the ones the header passes track
+//! (`array_classes`): the store's cold-arm kernels are admitted, as
+//! their length effect is known. The grow is called only with an index
+//! at or past the length and leaves `index + 1` there (or raises and
+//! leaves it), so it only lengthens the array; the refusal and the
+//! revive read the index flags and the props bag and never write the
+//! length. A function with no allocation call is still not analyzed:
+//! its frame-cell literals alone would cost a whole analysis of a body
+//! that is skipped today.
 
 use crate::id_hash::HashMap;
 
@@ -28,6 +39,8 @@ pub(crate) enum LenDef {
     Known(Operand),
     /// A kernel moved the length by an amount this module does not model.
     Opaque,
+    /// A kernel left the length at or above what it found.
+    Grows,
 }
 
 /// The length cells of one function, keyed by allocation root.
@@ -49,7 +62,18 @@ pub(crate) fn is_len_load(kind: &InstKind) -> bool {
 /// when `callee_names` is empty (no call can be recognized).
 pub(crate) fn len_cells(func: &Function, callee_names: &[String]) -> LenCells {
     let mut cells = LenCells::default();
-    let Some(a) = elem::analyze(func, callee_names, false) else {
+    let (mut allocates, mut grows) = (false, false);
+    for inst in func.blocks.iter().flat_map(|b| &b.insts) {
+        if let InstKind::Call(f, _) = &inst.kind {
+            let n = elem::name_of(callee_names, *f);
+            allocates |= ALLOC_CALLS.contains(&n);
+            grows |= LEN_GROW_CALLS.contains(&n);
+        }
+    }
+    if !allocates {
+        return cells;
+    }
+    let Some(a) = elem::analyze(func, callee_names, grows) else {
         return cells;
     };
     let live = &a.classes.live;
@@ -78,11 +102,12 @@ pub(crate) fn len_cells(func: &Function, callee_names: &[String]) -> LenCells {
                     } else if let Some(rep) = args.first().and_then(rep_of)
                         && !LEN_INERT_CALLS.contains(&n)
                     {
-                        cells
-                            .defs
-                            .entry(rep)
-                            .or_default()
-                            .push((at, LenDef::Opaque));
+                        let def = if LEN_GROW_CALLS.contains(&n) {
+                            LenDef::Grows
+                        } else {
+                            LenDef::Opaque
+                        };
+                        cells.defs.entry(rep).or_default().push((at, def));
                     }
                 }
                 InstKind::Store(value, ptr, ARR_LEN_OFF) => {

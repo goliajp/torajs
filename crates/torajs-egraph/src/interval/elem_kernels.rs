@@ -34,13 +34,21 @@ pub(super) const VOID_PUSH_CALLS: &[&str] = &["__torajs_arr_push_unchecked"];
 pub(super) const HOLE_WRITE_CALLS: &[&str] = &["__torajs_arr_shift_guard"];
 /// Admitted kernels that leave the length field as they found it:
 /// `reserve` grows capacity only, the species guard reads the props
-/// slot, `mark_kind` reads the length to walk the elements. Every
-/// other admitted call is an opaque length def for the length cells.
+/// slot, `mark_kind` reads the length to walk the elements, the typed
+/// store's refusal and revive read the index flags and the props bag.
+/// Every other admitted call is an opaque length def for the length
+/// cells, but for [`LEN_GROW_CALLS`].
 pub(super) const LEN_INERT_CALLS: &[&str] = &[
     "__torajs_arr_reserve",
     "__torajs_arr_species_guard",
     "__torajs_arr_mark_kind",
+    "__torajs_arr_index_check_store",
+    "__torajs_arr_index_revive_idx",
 ];
+/// Admitted kernels that leave the length at or above what they found:
+/// the typed store's out-of-bounds arm, called only with an index at
+/// or past the length, sets it to that index + 1 or raises.
+pub(super) const LEN_GROW_CALLS: &[&str] = &["__torajs_arr_typed_set_grow"];
 /// Touches the header or frees the block; no element value effect.
 /// The shift kernel moves the head past slot 0 and drops the length
 /// (and moves the hole marks a tracked array never carries): the

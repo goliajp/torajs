@@ -41,6 +41,7 @@ use crate::interval::transfer::{self, AbsVal, NumFact};
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
 
+mod last_def;
 mod len;
 mod succ;
 pub(crate) use succ::successors;
@@ -203,39 +204,6 @@ impl<'a> PointEval<'a> {
         let last = self.unique_last_def(sites, point)?;
         let inst = &self.func.blocks[last.0].insts[last.1];
         self.eval_def_inst(&inst.kind, inst.result?, last)
-    }
-
-    /// The one def among `sites` that every execution reaching `point`
-    /// passed last, if it exists.
-    fn unique_last_def(&self, sites: &[Point], point: Point) -> Option<Point> {
-        // Lowest def that dominates the read point (program-point
-        // dominance: strictly-dominating block, or same block at a
-        // lower inst index).
-        let dominating: Vec<Point> = sites
-            .iter()
-            .copied()
-            .filter(|d| self.point_dominates(*d, point))
-            .collect();
-        let last = *dominating.iter().max_by(|a, b| {
-            if a.0 == b.0 {
-                a.1.cmp(&b.1)
-            } else if self
-                .dom
-                .dominates(self.func.blocks[a.0].id, self.func.blocks[b.0].id)
-            {
-                std::cmp::Ordering::Less
-            } else {
-                std::cmp::Ordering::Greater
-            }
-        })?;
-        // Every other def must be unable to reach the read point
-        // without re-passing `last`.
-        for d in sites {
-            if *d != last && self.def_reaches_avoiding(*d, point, last) {
-                return None;
-            }
-        }
-        Some(last)
     }
 
     /// Evaluate a def instruction with its operands read at the def's
