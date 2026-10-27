@@ -78,6 +78,8 @@ mod dead_strip_repack;
 mod dead_strip_rewrite;
 mod dead_strip_who;
 pub(crate) mod defined_extern_resolve;
+#[cfg(any(feature = "elf", test))]
+pub mod elf;
 pub mod exec_user_entries;
 pub mod fn_addr_syms;
 pub mod fn_name_table_layout;

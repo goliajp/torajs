@@ -16,12 +16,23 @@ workspace = true
 [dependencies]
 torajs-codegen = { path = "../torajs-codegen" }
 torajs-crypto = { path = "../torajs-crypto" }
+torajs-elf = { path = "../torajs-elf", optional = true }
 torajs-macho = { path = "../torajs-macho" }
 torajs-obj = { path = "../torajs-obj" }
 torajs-rtimage = { path = "../torajs-rtimage" }
+
+[features]
+# The ELF reader, not yet used by any link. Remove this feature when an
+# `Elf64: ObjectFormat` lands and the reader joins the default build.
+elf = ["dep:torajs-elf"]
 
 [dev-dependencies]
 # Test fixtures hand-build SSA `Function`s to exercise reloc patching
 # paths end-to-end. The production link API consumes
 # `&[CompiledFunction]`, never touching the SSA types directly.
 torajs-core = { path = "../torajs-core", features = ["runtime-image"] }
+torajs-elf = { path = "../torajs-elf" }
+
+[[example]]
+name = "probe_elf_census"
+required-features = ["elf"]
