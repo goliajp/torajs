@@ -1636,6 +1636,7 @@ dependencies = [
  "torajs-codegen",
  "torajs-core",
  "torajs-crypto",
+ "torajs-macho",
  "torajs-obj",
  "torajs-rtimage",
 ]

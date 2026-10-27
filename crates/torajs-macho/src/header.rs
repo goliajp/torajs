@@ -47,6 +47,17 @@ pub const MH_OBJECT: u32 = 0x0000_0001;
 /// it a section is one indivisible unit.
 pub const MH_SUBSECTIONS_VIA_SYMBOLS: u32 = 0x0000_2000;
 
+/// `MH_EXECUTE` — `mach_header_64.filetype` for a runnable binary.
+pub const MH_EXECUTE: u32 = 0x2;
+/// `MH_NOUNDEFS` — every symbol resolved at link time.
+pub const MH_NOUNDEFS: u32 = 0x1;
+/// `MH_DYLDLINK` — binary uses dyld for loading.
+pub const MH_DYLDLINK: u32 = 0x4;
+/// `MH_TWOLEVEL` — two-level namespace lookups for dylib symbols.
+pub const MH_TWOLEVEL: u32 = 0x80;
+/// `MH_PIE` — position-independent executable.
+pub const MH_PIE: u32 = 0x0020_0000;
+
 /// In-memory representation of `mach_header_64`. Every field maps
 /// 1:1 to a 4-byte slot in the on-disk layout. `write_to` is the
 /// only way to serialize it — there's no `Default::default()` that
