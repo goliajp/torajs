@@ -11,11 +11,17 @@
 //! leaves the argument undefined).
 //!
 //! Such a read takes a second entry instead, `__dv_<name>`: the same
-//! parameters with the same defaults, its body a call of the
-//! declaration with every parameter passed on. Its parameters are
-//! `any`, so the default pass moves each of its defaults into its body
-//! behind an `undefined` guard, and the call then narrows each value
-//! to the declared type. Only the value reads pay for the guards.
+//! parameters, each defaulted one optional, its body a call of the
+//! declaration with every parameter passed on and each default the
+//! declaration leaves on the pad bound in its place when the argument
+//! is `undefined`, in parameter order (the declaration binds the ones
+//! it moved into its own body itself, after these). A parameter keeps
+//! its declared type; a defaulted one is `T | undefined` where that
+//! slot holds `undefined` as it is (`number`, `boolean`), and `any`
+//! otherwise, as the value of an instance method shows it. Only the
+//! value reads pay for the guards. The entry is the declaration's
+//! value: it reflects its name, its length and its flavor (a method,
+//! an async function).
 //!
 //! An instance method needs none of this: its value is the prototype's
 //! reified cell, whose boxed entry binds the defaults itself
@@ -27,7 +33,7 @@ use super::{Ast, Expr, ExprId, Stmt, guardable_default};
 use crate::ast::Param;
 
 /// The prefix of a value entry's name.
-const VALUE_ENTRY: &str = "__dv_";
+pub(crate) const VALUE_ENTRY: &str = "__dv_";
 
 /// The declaration an entry is minted for: its parameters, the ones
 /// whose defaults the entry runs, its return annotation and its span.
@@ -129,6 +135,9 @@ fn pad_defaults(
         .map(|(pi, _, _)| pi)
         .collect();
     let async_fn = ast.async_fns.contains(name);
+    // §10.2.11 binds defaults in parameter order: the entry's run before
+    // the call, the declaration's own inside it
+    let first_moved = moved.iter().min().copied().unwrap_or(usize::MAX);
     let mut pads = Vec::new();
     for (pi, p) in params.iter().enumerate() {
         if p.name.starts_with("__") {
@@ -139,6 +148,9 @@ fn pad_defaults(
         };
         if moved.contains(&pi) || super::is_absent_default(ast, d) {
             continue;
+        }
+        if pi > first_moved {
+            return None;
         }
         let prior: Vec<String> = params[..pi].iter().map(|q| q.name.clone()).collect();
         guardable_default(ast, p, global_fns, &prior, true)?;
@@ -159,8 +171,9 @@ fn is_literal(e: &Expr) -> bool {
     )
 }
 
-/// `function __dv_<name>(p: any = d, …, ...r: T[]) { return <name>(p, …, ...r); }`,
-/// `d` the default of a parameter in `pads`
+/// `function __dv_<name>(p: T | undefined = undefined, q: U, …, ...r: R[]) {
+///   return <name>(p === undefined ? d : p, q, …, ...r);
+/// }`, `d` the default of a parameter in `pads`
 fn entry_decl(
     ast: &mut Ast,
     entry: String,
@@ -171,35 +184,32 @@ fn entry_decl(
     span: crate::lexer::Span,
 ) -> Stmt {
     let mut cloner = crate::ast::clone_body::BodyCloner::new(ast);
-    // a default the declaration runs itself is `undefined` here: the
-    // entry hands the omitted argument on
-    let params: Vec<Param> = (params.iter().enumerate())
-        .map(|(pi, p)| Param {
-            name: p.name.clone(),
-            type_ann: if p.is_rest {
-                p.type_ann.clone()
-            } else {
-                Some("any".to_string())
-            },
-            default: p.default.map(|d| {
-                if pads.contains(&pi) {
-                    cloner.clone_expr(d)
-                } else {
-                    cloner.ast.add_expr(Expr::Ident("undefined".into()))
-                }
-            }),
-            is_rest: p.is_rest,
-        })
+    let dflts: Vec<Option<ExprId>> = (params.iter().enumerate())
+        .map(|(pi, p)| p.default.filter(|_| pads.contains(&pi)))
+        .map(|d| d.map(|d| cloner.clone_expr(d)))
         .collect();
     crate::ast::clone_body_tables::migrate(&mut cloner);
-    let args: Vec<ExprId> = params
-        .iter()
-        .map(|p| {
+    let params: Vec<Param> = params.iter().map(|p| entry_param(ast, p)).collect();
+    let args: Vec<ExprId> = (params.iter().zip(dflts))
+        .map(|(p, d)| {
             let read = ast.add_expr(Expr::Ident(p.name.clone()));
-            if p.is_rest {
-                ast.add_expr(Expr::Spread { expr: read })
-            } else {
-                read
+            match d {
+                _ if p.is_rest => ast.add_expr(Expr::Spread { expr: read }),
+                Some(d) => {
+                    let right = ast.add_expr(Expr::Ident("undefined".into()));
+                    let cond = ast.add_expr(Expr::BinOp {
+                        op: crate::ast::BinOp::Eq,
+                        left: read,
+                        right,
+                    });
+                    let else_branch = ast.add_expr(Expr::Ident(p.name.clone()));
+                    ast.add_expr(Expr::Ternary {
+                        cond,
+                        then_branch: d,
+                        else_branch,
+                    })
+                }
+                None => read,
             }
         })
         .collect();
@@ -213,6 +223,31 @@ fn entry_decl(
         body: vec![Stmt::Return(Some(call))],
         is_generator: false,
         span,
+    }
+}
+
+/// The entry's copy of the declaration's parameter `p`: its declared
+/// type, or, when it has a default, optional (bound to `undefined`) at
+/// `T | undefined` where that slot holds `undefined` as it is and at
+/// `any` otherwise.
+fn entry_param(ast: &mut Ast, p: &Param) -> Param {
+    if p.default.is_none() || p.is_rest {
+        return Param {
+            type_ann: p.type_ann.clone().or_else(|| Some("any".to_string())),
+            ..p.clone()
+        };
+    }
+    let ann = match p.type_ann.as_deref() {
+        Some(t) if crate::ssa_lower_parse_type::nullable_inner_boxes(t) => {
+            format!("__nullable({t})")
+        }
+        _ => "any".to_string(),
+    };
+    Param {
+        name: p.name.clone(),
+        type_ann: Some(ann),
+        default: Some(ast.add_expr(Expr::Ident("undefined".into()))),
+        is_rest: false,
     }
 }
 
@@ -260,8 +295,31 @@ mod tests {
         mint_value_entries(&mut ast, &["__sm_C__s".into()]);
         assert!(reads(&ast, read, "__dv___sm_C__s"));
         let params = entry_of(&ast, "__dv___sm_C__s").expect("the entry");
-        assert_eq!(params[0].type_ann.as_deref(), Some("any"));
+        assert_eq!(params[0].type_ann.as_deref(), Some("__nullable(number)"));
         assert!(params[0].default.is_some());
+    }
+
+    #[test]
+    fn an_entry_keeps_the_declared_types() {
+        let mut ast = Ast::default();
+        let mut d = decl(&mut ast, "__sm_C__s", Some("number"));
+        if let Stmt::FnDecl { params, .. } = &mut d {
+            params.insert(
+                0,
+                Param {
+                    name: "s".into(),
+                    type_ann: Some("string".into()),
+                    default: None,
+                    is_rest: false,
+                },
+            );
+        }
+        ast.stmts.push(d);
+        ast.add_expr(Expr::Ident("__sm_C__s".into()));
+        mint_value_entries(&mut ast, &["__sm_C__s".into()]);
+        let params = entry_of(&ast, "__dv___sm_C__s").expect("the entry");
+        assert_eq!(params[0].type_ann.as_deref(), Some("string"));
+        assert!(params[0].default.is_none());
     }
 
     #[test]

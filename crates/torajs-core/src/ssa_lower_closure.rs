@@ -194,11 +194,7 @@ pub(crate) fn alloc_env(
     // AFTER `+8` — silently zeroing `fn_addr`'s low half (latent
     // while faces only rode the boxed entry at +32; knife 2W's
     // direct calls read +8 and jumped to the image base).
-    let mut flags: i32 = if ctx.ast.fnexpr_recv_fns.contains(fn_name) {
-        1 << 12
-    } else {
-        0
-    };
+    let mut flags: i32 = i32::from(ctx.ast.fnexpr_recv_fns.contains(fn_name)) << 12;
     // RFC 20260721-builtin-method-reflection 刀 4+9 — fn-flavor bits
     // (torajs-rc FLAG_FN_ASYNC = bit 7 / FLAG_FN_PROTO = bit 15,
     // Tag::Closure-private). Async forms reflect %AsyncFunction% and
@@ -211,10 +207,11 @@ pub(crate) fn alloc_env(
     // decl singleton (namedfn_recv_cb) — same fn-flavor story: a
     // plain-decl copy owns a `.prototype` (the value-shaped-parent
     // `Object.create(P.prototype)` reads it), an async decl's copy
-    // reflects %AsyncFunction%.
+    // reflects %AsyncFunction%; a method's value entry (`__dv_<t>`), t's.
     let decl_name = fn_name
         .strip_prefix("__forward_")
-        .or_else(|| fn_name.strip_prefix("__fwdrecv_"));
+        .or_else(|| fn_name.strip_prefix("__fwdrecv_"))
+        .map(|n| n.strip_prefix(crate::ast::VALUE_ENTRY).unwrap_or(n));
     if decl_name.is_some_and(|n| ctx.ast.generator_factory_classes.contains_key(n)) {
         // Generator factory — [[Prototype]] routes to the genfn trio
         // (RFC 20260721 刀 2); its `.prototype` rides the class-proto

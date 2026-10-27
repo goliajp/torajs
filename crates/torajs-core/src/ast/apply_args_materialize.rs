@@ -86,6 +86,7 @@ mod value_entry;
 pub(crate) use fn_value::materialize_declared_fn_value;
 pub(super) use guards::{build_default_guard, splice_guards};
 pub use param_scope::split_param_scope;
+pub(crate) use value_entry::VALUE_ENTRY;
 
 use expr_shape::{body_safe_default, reads_arguments, refs_prior_param};
 
