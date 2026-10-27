@@ -17,6 +17,10 @@
 //! Both run the same pre-strip, so it runs once when one compilation
 //! expands both over the same archives.
 //!
+//! Either may start with `target = "<triple>"`: the env names then get
+//! the `__<TRIPLE>` suffix (upper case, `-` as `_`) under which the
+//! build script publishes that target's archives.
+//!
 //! Every archive is also named in an unused `include_bytes!`, so the
 //! embedding crate rebuilds when one changes.
 
@@ -85,35 +89,65 @@ fn parse_base(lit: &str) -> u64 {
     parsed.unwrap_or_else(|e| panic!("runtime_linked_image!: base {lit}: {e}"))
 }
 
-fn env_path(lit: &str) -> String {
+/// The env var `lit` names, read with `suffix` appended to the name.
+fn env_path(lit: &str, suffix: &str) -> String {
     let var = lit
         .strip_prefix('"')
         .and_then(|s| s.strip_suffix('"'))
         .unwrap_or_else(|| panic!("expected a string literal, got {lit}"));
-    std::env::var(var).unwrap_or_else(|e| panic!("env var {var}: {e}"))
+    let var = format!("{var}{suffix}");
+    std::env::var(&var).unwrap_or_else(|e| panic!("env var {var}: {e}"))
+}
+
+/// The macro's literals in order, and the env-name suffix an optional
+/// leading `target = "<triple>"` selects (`__<TRIPLE>`, upper case,
+/// `-` as `_`; empty for the build's own target).
+fn literal_args(input: TokenStream, mac: &str) -> (String, Vec<String>) {
+    // a literal forwarded through a `macro_rules!` fragment arrives
+    // wrapped in an invisible group
+    let mut flat = input
+        .into_iter()
+        .flat_map(|tt| match tt {
+            TokenTree::Group(g) if g.delimiter() == Delimiter::None => {
+                g.stream().into_iter().collect()
+            }
+            other => vec![other],
+        })
+        .peekable();
+    let mut suffix = String::new();
+    if matches!(flat.peek(), Some(TokenTree::Ident(i)) if i.to_string() == "target") {
+        flat.next();
+        match (flat.next(), flat.next()) {
+            (Some(TokenTree::Punct(eq)), Some(TokenTree::Literal(lit))) if eq.as_char() == '=' => {
+                let lit = lit.to_string();
+                let triple = lit
+                    .strip_prefix('"')
+                    .and_then(|s| s.strip_suffix('"'))
+                    .unwrap_or_else(|| panic!("{mac}: target {lit}: expected a string literal"));
+                suffix = format!("__{}", triple.to_uppercase().replace('-', "_"));
+            }
+            _ => panic!("{mac}: expected `target = \"<triple>\"`"),
+        }
+    }
+    let mut lits = Vec::new();
+    for tt in flat {
+        match tt {
+            TokenTree::Literal(lit) => lits.push(lit.to_string()),
+            TokenTree::Punct(p) if p.as_char() == ',' => {}
+            other => panic!("{mac}: unexpected token {other}"),
+        }
+    }
+    (suffix, lits)
 }
 
 #[proc_macro]
 pub fn runtime_linked_image(input: TokenStream) -> TokenStream {
-    let mut base = None;
-    let mut paths: Vec<String> = Vec::new();
-    // a literal forwarded through a `macro_rules!` fragment arrives
-    // wrapped in an invisible group
-    let flat = input.into_iter().flat_map(|tt| match tt {
-        TokenTree::Group(g) if g.delimiter() == Delimiter::None => g.stream().into_iter().collect(),
-        other => vec![other],
-    });
-    for tt in flat {
-        match tt {
-            TokenTree::Literal(lit) if base.is_none() => {
-                base = Some(parse_base(&lit.to_string()));
-            }
-            TokenTree::Literal(lit) => paths.push(env_path(&lit.to_string())),
-            TokenTree::Punct(p) if p.as_char() == ',' => {}
-            other => panic!("runtime_linked_image!: unexpected token {other}"),
-        }
-    }
-    let base = base.expect("runtime_linked_image!: missing base address");
+    let (suffix, lits) = literal_args(input, "runtime_linked_image!");
+    let (base, envs) = lits
+        .split_first()
+        .expect("runtime_linked_image!: missing base address");
+    let base = parse_base(base);
+    let paths: Vec<String> = envs.iter().map(|l| env_path(l, &suffix)).collect();
     let runtime = prestripped(&paths, "runtime_linked_image!");
     let image = build_rtlinked_image(&runtime, base)
         .unwrap_or_else(|e| panic!("runtime_linked_image!: {e:?}"));
@@ -134,18 +168,8 @@ pub fn runtime_linked_image(input: TokenStream) -> TokenStream {
 
 #[proc_macro]
 pub fn runtime_image(input: TokenStream) -> TokenStream {
-    let mut paths: Vec<String> = Vec::new();
-    let flat = input.into_iter().flat_map(|tt| match tt {
-        TokenTree::Group(g) if g.delimiter() == Delimiter::None => g.stream().into_iter().collect(),
-        other => vec![other],
-    });
-    for tt in flat {
-        match tt {
-            TokenTree::Literal(lit) => paths.push(env_path(&lit.to_string())),
-            TokenTree::Punct(p) if p.as_char() == ',' => {}
-            other => panic!("runtime_image!: unexpected token {other}"),
-        }
-    }
+    let (suffix, lits) = literal_args(input, "runtime_image!");
+    let paths: Vec<String> = lits.iter().map(|l| env_path(l, &suffix)).collect();
     let image = prestripped(&paths, "runtime_image!");
 
     let mut src = String::from("{\n");

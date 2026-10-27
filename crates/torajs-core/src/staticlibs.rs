@@ -52,11 +52,21 @@ pub static TORAJS_RUNTIME_IMAGE: &[u8] =
 /// Expands to `$m!($($arg,)* "TORAJS_<NAME>_STATICLIB_PATH", ...)` with
 /// every runtime staticlib in link search order, so each image built
 /// from the archives reads them in the one order documented above.
+///
+/// `runtime_staticlib_envs!(target = "<triple>"; $m ...)` passes
+/// `target = "<triple>"` first, which makes `$m` read the archives
+/// `build.rs` published for that extra target.
 #[macro_export]
 macro_rules! runtime_staticlib_envs {
+    (target = $t:literal; $($m:ident)::+ $(, $arg:literal)*) => {
+        $crate::runtime_staticlib_envs!(@names $($m)::+ [target = $t, $($arg,)*])
+    };
     ($($m:ident)::+ $(, $arg:literal)*) => {
+        $crate::runtime_staticlib_envs!(@names $($m)::+ [$($arg,)*])
+    };
+    (@names $($m:ident)::+ [$($pre:tt)*]) => {
         $($m)::+!(
-            $($arg,)*
+            $($pre)*
             "TORAJS_PANIC_RUNTIME_STATICLIB_PATH",
             "TORAJS_SYSCALL_STATICLIB_PATH",
             "TORAJS_IO_STATICLIB_PATH",

@@ -120,6 +120,7 @@ fn main() {
         // below, this keeps the embed in sync across edits.
         println!("cargo:rerun-if-env-changed={}", env_name);
     }
+    publish_extra_targets(&target_profile_dir);
 
     // NO always-rerun sentinel here, deliberately.
     //
@@ -173,6 +174,51 @@ fn main() {
         println!("cargo:rerun-if-changed={rel}");
     }
     println!("cargo:rustc-env=TORAJS_COMPILER_REV={:016x}", h.finish());
+}
+
+/// Publish the archives of every extra target named in
+/// `TORAJS_EXTRA_TARGETS` (whitespace-separated triples) as
+/// `TORAJS_<NAME>_STATICLIB_PATH__<TRIPLE>` (upper case, `-` as `_`),
+/// read from `<target-dir>/<triple>/<profile>/`. A triple whose
+/// directory does not exist publishes nothing, so a build that only
+/// made the host's archives (every dev build) sees no extra target.
+///
+/// Those archives have no `[dependencies]` edge: cargo builds them in
+/// a separate invocation per target, and `scripts/release-build.sh`
+/// runs those before the host build that reads them.
+fn publish_extra_targets(target_profile_dir: &std::path::Path) {
+    println!("cargo:rerun-if-env-changed=TORAJS_EXTRA_TARGETS");
+    let Ok(extra) = env::var("TORAJS_EXTRA_TARGETS") else {
+        return;
+    };
+    let host = env::var("TARGET").expect("TARGET not set by cargo");
+    let profile = target_profile_dir
+        .file_name()
+        .expect("build.rs: profile directory has a name");
+    let parent = target_profile_dir
+        .parent()
+        .expect("build.rs: profile directory has a parent");
+    // `<target-dir>/<profile>` for a host-default build,
+    // `<target-dir>/<triple>/<profile>` for one with `--target`
+    let target_dir = if parent.file_name() == Some(std::ffi::OsStr::new(&host)) {
+        parent.parent().expect("build.rs: target directory")
+    } else {
+        parent
+    };
+    for triple in extra.split_whitespace().filter(|t| *t != host) {
+        let dir = target_dir.join(triple).join(profile);
+        if !dir.is_dir() {
+            continue;
+        }
+        let suffix = triple.to_uppercase().replace('-', "_");
+        for name in STATICLIBS {
+            let env_name = format!("{}_STATICLIB_PATH__{suffix}", name.to_uppercase());
+            let src = dir.join(format!("lib{name}.a"));
+            println!("cargo:rustc-env={}={}", env_name, src.display());
+            println!("cargo::metadata={}={}", env_name, src.display());
+            println!("cargo:rerun-if-env-changed={}", env_name);
+        }
+    }
 }
 
 /// Every archive in `STATICLIBS` must be a `[dependencies]` entry of
