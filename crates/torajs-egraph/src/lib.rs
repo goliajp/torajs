@@ -82,6 +82,7 @@ pub mod rewrite;
 pub mod scaled_addr;
 pub mod scope_map;
 pub mod select_form;
+pub mod select_table;
 pub mod self_tail_call;
 pub mod sext_elide;
 pub mod slot_cells;

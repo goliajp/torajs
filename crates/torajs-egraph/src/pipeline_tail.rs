@@ -6,7 +6,7 @@ use crate::{
     block_layout, concat_len, concat_licm, concat_num_fuse, const_copy_fwd, fdiv_pair, field_pin,
     gated_pass, guard_cmp_sink, interval, iv_merge, loop_rotate, map_find_cse, offset_base,
     pass_gates, pass_timer, rc_borrow, rc_dec_immediate, rc_peephole, scaled_addr, select_form,
-    srem_fquot, str_append, strip_assumes, unroll_jam, unroll_pair,
+    select_table, srem_fquot, str_append, strip_assumes, unroll_jam, unroll_pair,
 };
 
 mod global_ref_share;
@@ -28,6 +28,11 @@ pub(crate) fn form_selects_and_fuse(module: &mut Module, names: Option<&[String]
     gated_pass("SREM_FQUOT_SELECT", module, |m| {
         srem_fquot::float_quotient_select_srems(m, names)
     });
+    // A chain of selects on one value's equality to constants becomes
+    // a table held in a register (`select_table`). After the selects
+    // exist, before cmp_sink, which puts the table's range test next
+    // to its select. `TORAJS_SELECT_TABLE_OFF=1` skips.
+    gated_pass("SELECT_TABLE", module, select_table::form_select_tables);
     // Compare sink — restore ICmp/Select adjacency that the hoisted
     // speculated arms just broke, so codegen's adjacency-gated NZCV
     // fuse fires (RFC 20260719-select-formation route ③). Right after
