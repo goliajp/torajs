@@ -30,7 +30,7 @@
 //! copy raises the same error at the same point.
 
 mod loop_guard;
-mod str_reads;
+pub(crate) mod str_reads;
 
 use crate::id_hash::{HashMap, HashSet};
 

@@ -15,8 +15,9 @@ pub(super) const STR_IS_LATIN1: i64 = 0x0002 << 48;
 /// Byte offset of a string's length word (an `I32`).
 pub(super) const STR_LEN_OFF: u64 = 8;
 
-/// Move the loop's reads of `v`'s length and encoding bit into `pre`;
-/// answers how many instructions left the loop.
+/// Move the loop's reads of `v`'s length and encoding bit into `pre`
+/// when the loop only reads through `v`; answers how many
+/// instructions left the loop.
 pub(super) fn hoist_header_reads(
     func: &mut Function,
     lp: &NaturalLoop,
@@ -24,11 +25,11 @@ pub(super) fn hoist_header_reads(
     v: ValueId,
     multi: &HashSet<ValueId>,
 ) -> u32 {
-    if func.value_type(v) != Type::Str || multi.contains(&v) {
+    if multi.contains(&v) {
         return 0;
     }
-    let body: Vec<usize> = lp.body.iter().map(|b| b.0 as usize).collect();
-    let body_insts = || body.iter().flat_map(|&b| &func.blocks[b].insts);
+    let body = &lp.body;
+    let body_insts = || body.iter().flat_map(|b| &func.blocks[b.0 as usize].insts);
     // the loop only reads through `v`: nothing in it is handed the
     // string, stores through it or releases it
     let reads_only = body_insts().all(|inst| {
@@ -43,7 +44,28 @@ pub(super) fn hoist_header_reads(
             )
             || matches!(inst.kind, InstKind::ICmp(..) | InstKind::RcInc(_))
     });
-    if !reads_only || body_insts().any(|i| i.result == Some(v)) {
+    if !reads_only {
+        return 0;
+    }
+    move_header_reads(func, body, pre, v)
+}
+
+/// Move the reads of `v`'s length and encoding bit in `body` into
+/// `pre`, for a caller that knows neither word changes while the loop
+/// runs and `v` stays a live cell through it; answers how many
+/// instructions left the loop.
+pub(crate) fn move_header_reads(
+    func: &mut Function,
+    body: &[BlockId],
+    pre: BlockId,
+    v: ValueId,
+) -> u32 {
+    let body: Vec<usize> = body.iter().map(|b| b.0 as usize).collect();
+    if func.value_type(v) != Type::Str
+        || body
+            .iter()
+            .any(|&b| func.blocks[b].insts.iter().any(|i| i.result == Some(v)))
+    {
         return 0;
     }
     let mut uses: HashMap<ValueId, u32> = HashMap::default();

@@ -38,6 +38,14 @@
 //! lowered with, and every edge out of the loop releases the loop's
 //! reference.
 //!
+//! That reference also fixes the cell's header for the whole loop:
+//! the kernels that rewrite a Str's length or flags in place (the
+//! `__torajs_str_append*` family and its inline call sites) do so only
+//! at refcount 1, and the loop's reference stands beside any one the
+//! body hands out. So the body's reads of the cell's length and Latin-1 bit move
+//! into the preheader with it, calls naming the cell or not
+//! (`null_check_fold::str_reads::move_header_reads`).
+//!
 //! `TORAJS_CONCAT_LICM_OFF=1` skips, `TORAJS_CONCAT_LICM_STATS=1`
 //! counts.
 
@@ -54,6 +62,7 @@ use torajs_core::ssa::{
 use crate::cfg_edit::new_block;
 use crate::float_demote::cfg::successors;
 use crate::float_demote::push_value;
+use crate::null_check_fold::str_reads::move_header_reads;
 use crate::optimize::is_pure;
 use crate::str_append::kernels::Kernels;
 use torajs_core::ssa::dominator::DominatorTree;
@@ -63,6 +72,8 @@ use torajs_core::ssa::loop_analysis::LoopAnalysis;
 pub struct ConcatLicmStats {
     /// Concat calls moved out of a loop.
     pub concats_hoisted: u32,
+    /// Header reads of a hoisted cell moved out with it.
+    pub header_reads_hoisted: u32,
 }
 
 pub fn hoist_concats(module: &mut Module) -> ConcatLicmStats {
@@ -79,7 +90,7 @@ pub fn hoist_concats(module: &mut Module) -> ConcatLicmStats {
         // adds change the loop nest the next one is judged on
         while let Some(plan) = find_hoist(func, &borrowing) {
             stats.concats_hoisted += plan.calls.len() as u32;
-            apply(func, plan, kernels.str_drop);
+            stats.header_reads_hoisted += apply(func, plan, kernels.str_drop);
         }
     }
     stats
@@ -178,7 +189,8 @@ fn effect_free(kind: &InstKind) -> bool {
         )
 }
 
-fn apply(func: &mut Function, mut plan: Hoist, str_drop: FuncId) {
+/// Answers how many header reads of the hoisted cells left the loop.
+fn apply(func: &mut Function, mut plan: Hoist, str_drop: FuncId) -> u32 {
     let pre = new_block(func);
     retarget(
         &mut func.blocks[plan.entry.0 as usize].term,
@@ -234,9 +246,15 @@ fn apply(func: &mut Function, mut plan: Hoist, str_drop: FuncId) {
         })
         .collect();
     release_on_exits(func, &plan.body, &drops);
-    for h in cells {
+    for &h in &cells {
         sink::sink_minted(func, &mut plan.body, plan.header, h, str_drop);
     }
+    let mut body: Vec<BlockId> = plan.body.iter().copied().collect();
+    body.sort_by_key(|b| b.0);
+    cells
+        .iter()
+        .map(|&h| move_header_reads(func, &body, pre, h))
+        .sum()
 }
 
 /// `str_drop` of every hoisted cell on each edge leaving the loop: at
@@ -421,6 +439,57 @@ mod tests {
 
     fn is_drop(inst: &Inst, h: ValueId) -> bool {
         inst.kind == InstKind::Call(DROP, vec![Operand::Value(h)])
+    }
+
+    #[test]
+    fn the_cells_latin1_test_leaves_with_it_though_a_call_names_the_cell() {
+        let mut m = rotated(vec![], v(0));
+        let f = &mut m.funcs[3];
+        let test = [
+            mk(Some(6), InstKind::Load(Type::I64, v(3), 0)),
+            mk(
+                Some(7),
+                InstKind::BinOp(
+                    torajs_core::ssa::BinOp::And,
+                    v(6),
+                    Operand::ConstI64(0x0002 << 48),
+                ),
+            ),
+            mk(
+                Some(8),
+                InstKind::ICmp(IPred::Ne, v(7), Operand::ConstI64(0)),
+            ),
+        ];
+        f.blocks[1].insts.splice(2..2, test);
+        for t in [Type::I64, Type::I64, Type::Bool] {
+            f.values.push(ValueInfo { ty: t, name: None });
+        }
+        let stats = hoist_concats(&mut m);
+        assert_eq!((stats.concats_hoisted, stats.header_reads_hoisted), (1, 3));
+        let f = &m.funcs[3];
+        let h = ValueId(9);
+        let pre = match f.blocks[0].term {
+            Terminator::CondBr { then_blk, .. } => then_blk,
+            _ => unreachable!(),
+        };
+        let p = &f.blocks[pre.0 as usize];
+        assert_eq!(p.insts.len(), 4);
+        assert_eq!(
+            p.insts[1].kind,
+            InstKind::Load(Type::I64, Operand::Value(h), 0)
+        );
+        // the sink call still names the cell in the header
+        assert!(
+            f.blocks[1]
+                .insts
+                .iter()
+                .all(|i| i.result != Some(ValueId(6)))
+        );
+        assert!(
+            f.blocks[1]
+                .insts
+                .contains(&mk(None, InstKind::Call(SINK, vec![Operand::Value(h)])))
+        );
     }
 
     #[test]
