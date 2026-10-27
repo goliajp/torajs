@@ -13,8 +13,8 @@ use std::process::{Command, ExitCode, Stdio};
 use crate::cmd_build_link_config::build_link_config;
 use crate::cmd_build_lower::lower_to_ssa;
 use crate::util::rand_suffix;
-use torajs_link::archive_emit::link_to_exec_with_archives;
 use torajs_link::format::MachO;
+use torajs_link::link_to_exec_with_archives;
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
     let path = match args.first() {

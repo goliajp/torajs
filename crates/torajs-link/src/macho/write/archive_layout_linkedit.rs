@@ -4,13 +4,13 @@
 //! (2026-07-03, fn-debt decomp). Body verbatim; phase-T / phase-D
 //! inputs read via `tp.*` / `dp.*`.
 
-use crate::archive_layout_data::DataRegionPlan;
-use crate::archive_layout_text::TextRegionPlan;
+use super::archive_layout_data::DataRegionPlan;
+use super::archive_layout_text::TextRegionPlan;
+use super::chained_fixups_call::{ChainedFixupsInputs, compute_chained_fixups_outputs};
+use super::sign::adhoc_codesign_blob_size;
 use crate::archive_link::round_up_to;
 use crate::archive_link_rebase_assembly::{TextRebaseAssembly, assemble_text_rebase_targets};
 use crate::archives_merge::RequiredMembers;
-use crate::chained_fixups_call::{ChainedFixupsInputs, compute_chained_fixups_outputs};
-use crate::sign::adhoc_codesign_blob_size;
 use crate::{format::ObjectFormat, link_config::LinkConfig};
 
 /// Phase-L outputs consumed by the final

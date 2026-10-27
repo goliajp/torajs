@@ -38,13 +38,13 @@ use torajs_obj::{
 
 use crate::archive_link::ArchiveLayoutError;
 use crate::archives_merge::MergedArchives;
-use crate::data_section_layout::DataSectionLayout;
 use crate::format::MemberObject;
 use crate::layout_types::ArchiveLayout;
 use crate::macho::read::archive::ArMember;
 use crate::macho::read::member_apply::MemberRelocApplyError;
 use crate::macho::read::member_reloc::{MemberRelocEntry, MemberRelocError, decode_reloc_table};
 use crate::macho::read::member_sections::is_tlv_descriptor;
+use crate::macho::write::data_section_layout::DataSectionLayout;
 use crate::patch::write_unsigned64;
 
 /// Walk a member's load commands and decode every reloc entry on the
@@ -257,7 +257,7 @@ pub(crate) fn patch_member_data(
 }
 
 /// [`patch_member_data`] into one `Vec` per file-storage section, in
-/// the order [`crate::data_section_emit::DataAt`] would place them.
+/// the order [`crate::macho::write::data_section_emit::DataAt`] would place them.
 pub fn collect_member_data_payloads(
     layout: &ArchiveLayout,
     merged: &MergedArchives<'_>,

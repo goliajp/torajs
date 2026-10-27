@@ -1,7 +1,7 @@
 //! `__DATA` section layout pass for archive members —
 //! SD-4c-prereq-c-fix-c2.
 //!
-//! Pairs with [`crate::non_text_layout`] (which handles `__TEXT,*`
+//! Pairs with [`super::non_text_layout`] (which handles `__TEXT,*`
 //! non-text sections). This module routes `__DATA,*` sections —
 //! both regular file-storage (`__data`, `__const_data`, etc.) and
 //! zerofill-family (`__common`, `__bss`, `__thread_bss`) — through
@@ -25,9 +25,9 @@
 //! `ArchiveLayout` (re-shaping `data_vmsize` etc.) and fix-c4
 //! emits the section table entries + file payload.
 
-use crate::lc::TEXT_VMADDR_BASE;
+use super::lc::TEXT_VMADDR_BASE;
+use super::non_text_layout::NonTextLayoutError;
 use crate::macho::read::member_sections::{MemberSectionInfo, is_no_file_storage};
-use crate::non_text_layout::NonTextLayoutError;
 use crate::{archives_merge::MergedArchives, format::MemberObject};
 
 const DATA_SEGNAME: &[u8] = b"__DATA";

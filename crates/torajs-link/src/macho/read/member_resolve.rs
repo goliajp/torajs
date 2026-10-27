@@ -8,9 +8,9 @@
 //! string labels, etc.). Pure function — no state, no behaviour
 //! change vs the pre-extract inline version.
 
-use crate::data_section_layout::DataSectionLayout;
 use crate::macho::read::member_obj::Sym;
-use crate::non_text_layout::NonTextSectionLayout;
+use crate::macho::write::data_section_layout::DataSectionLayout;
+use crate::macho::write::non_text_layout::NonTextSectionLayout;
 
 /// Sub-view of a parsed `LC_SYMTAB`, the four absolute file offsets +
 /// counts the symbol-name resolver needs, shared by

@@ -24,9 +24,9 @@
 //! after SD-2/3/4, adding the non-text computation inline would
 //! push it past 500.
 
+use super::lc::TEXT_VMADDR_BASE;
 use crate::archives_merge::MergedArchives;
 use crate::format::MemberObject;
-use crate::lc::TEXT_VMADDR_BASE;
 use crate::macho::read::member_reloc::MemberRelocError;
 use crate::macho::read::member_sections::{MemberSectionInfo, is_no_file_storage};
 
@@ -68,7 +68,7 @@ pub struct NonTextSectionLayout {
     /// `nlist.n_value` for a `l_anon.*` local sym equals
     /// `member_addr + intra_section_offset`, so resolvers must
     /// subtract `member_addr` before adding `final_vaddr` —
-    /// mirrors [`crate::data_section_layout::DataSectionLayout::member_addr`].
+    /// mirrors [`super::data_section_layout::DataSectionLayout::member_addr`].
     pub member_addr: u64,
     /// `section_64.align` — required alignment as a power-of-two log2
     /// exponent (`3` ⇒ 8-byte aligned, `4` ⇒ 16-byte aligned). The

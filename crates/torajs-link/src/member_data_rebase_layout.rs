@@ -31,17 +31,17 @@
 use torajs_obj::ARM64_RELOC_UNSIGNED;
 
 use crate::archives_merge::MergedArchives;
-use crate::chained_fixups_starts::RebaseTarget;
-use crate::data_section_layout::DataSectionLayout;
 use crate::format::MemberObject;
 use crate::layout_types::ArchiveLayout;
-use crate::lc::TEXT_VMADDR_BASE;
 use crate::macho::read::member_apply::MemberRelocApplyError;
 use crate::macho::read::member_obj::MemberObj;
 use crate::macho::read::member_reloc::MemberRelocEntry;
 use crate::macho::read::member_resolve::{MemberSymtab, resolve_local_nsect};
 use crate::macho::read::member_sections::is_tlv_descriptor;
-use crate::non_text_layout::NonTextSectionLayout;
+use crate::macho::write::chained_fixups_starts::RebaseTarget;
+use crate::macho::write::data_section_layout::DataSectionLayout;
+use crate::macho::write::lc::TEXT_VMADDR_BASE;
+use crate::macho::write::non_text_layout::NonTextSectionLayout;
 use crate::resolve::SymLookup;
 
 /// Walk every integrated member's `__DATA,*` sections and produce one
@@ -464,7 +464,7 @@ mod tests {
             fn_name_table_layout: crate::fn_name_table_layout::FnNameTableLayout::default(),
             class_name_table_layout: crate::class_name_table_layout::ClassNameTableLayout::default(
             ),
-            data_const_layout: crate::data_const_layout::DataConstLayout::default(),
+            data_const_layout: crate::macho::write::data_const_layout::DataConstLayout::default(),
             text_rebase_link_values: Vec::new(),
             fn_name_rebase_target_count: 0,
             class_name_rebase_target_count: 0,

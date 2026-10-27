@@ -1,5 +1,5 @@
 //! The static layout of a baseline `MH_EXECUTE` image
-//! ([`crate::exec::compute_layout`]).
+//! ([`super::exec::compute_layout`]).
 
 /// Layout decisions the link driver makes before any bytes are emitted.
 #[derive(Debug, Clone)]

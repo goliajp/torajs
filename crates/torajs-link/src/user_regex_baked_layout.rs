@@ -26,8 +26,8 @@
 //! C-5a's plumbing and the non-empty arms here are exercised only by unit
 //! tests.
 
-use crate::chained_fixups_starts::RebaseTarget;
 use crate::link_config::UserBakedRegexEntry;
+use crate::macho::write::chained_fixups_starts::RebaseTarget;
 use crate::resolve::SymTable;
 
 /// On-disk size of the `BakedDfaMeta` outer struct — must match the

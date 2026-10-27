@@ -5,16 +5,16 @@
 
 use std::collections::BTreeMap;
 
-use crate::chained_fixups::{
+use super::chained_fixups::{
     DYLD_CHAINED_IMPORT, FIXUPS_HEADER_SIZE, TextRebaseScope, build_chained_fixups,
 };
-use crate::chained_fixups_starts::RebaseTarget;
-use crate::chained_fixups_starts::round_up_4;
+use super::chained_fixups_starts::RebaseTarget;
+use super::chained_fixups_starts::round_up_4;
+use super::data_const_layout::DataConstLayout;
+use super::lc::TEXT_VMADDR_BASE;
 use crate::class_name_table_layout::class_name_table_rebase_targets_from_layouts;
-use crate::data_const_layout::DataConstLayout;
 use crate::fn_name_table_layout::fn_name_table_rebase_targets_from_layouts;
 use crate::layout_types::ArchiveLayout;
-use crate::lc::TEXT_VMADDR_BASE;
 use crate::user_class_layouts_layout::compute_class_layouts_rebase_targets;
 use crate::user_regex_baked_layout::compute_user_regex_baked_rebase_targets;
 
@@ -224,12 +224,12 @@ pub fn recompute_chained_fixups_with_data_rebase(
         ) as u32;
         layout.codesign_dataoff = codesign_dataoff;
         layout.codesign_datasize =
-            crate::sign::adhoc_codesign_blob_size(codesign_dataoff, codesign_ident);
+            super::sign::adhoc_codesign_blob_size(codesign_dataoff, codesign_ident);
         let linkedit_data_size = (codesign_dataoff + layout.codesign_datasize)
             .saturating_sub(layout.linkedit_file_offset);
         layout.linkedit_vmsize = crate::archive_link::round_up_to(
             u64::from(linkedit_data_size),
-            crate::lc::APPLE_SILICON_PAGE_SIZE,
+            super::lc::APPLE_SILICON_PAGE_SIZE,
         );
         layout.total_size = layout.linkedit_file_offset + linkedit_data_size;
     }

@@ -29,7 +29,7 @@
 //! at load time — same rationale as `fn_name_table_layout`'s
 //! migration to `__DATA_CONST`.
 
-use crate::chained_fixups_starts::RebaseTarget;
+use crate::macho::write::chained_fixups_starts::RebaseTarget;
 use crate::resolve::SymTable;
 use crate::user_strings_layout::UserStringsLayout;
 

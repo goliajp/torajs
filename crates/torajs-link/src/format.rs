@@ -64,7 +64,7 @@ mod tests {
     #[test]
     fn macho_constants_match_the_load_command_constants() {
         assert_eq!(MachO::PAGE, 0x4000);
-        assert_eq!(MachO::IMAGE_BASE, crate::lc::PAGEZERO_VMSIZE);
+        assert_eq!(MachO::IMAGE_BASE, crate::macho::write::lc::PAGEZERO_VMSIZE);
         assert_eq!(MachO::SYMBOL_PREFIX, "_");
     }
 }

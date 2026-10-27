@@ -5,11 +5,11 @@
 
 use torajs_obj::{SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE};
 
-use crate::archive_link::ArchiveLayout;
-use crate::lc::{
+use super::lc::{
     LINKEDIT_DATA_CMDSIZE, LOAD_DYLIB_LIBCURL_CMDSIZE, LOAD_DYLIB_LIBSYSTEM_CMDSIZE, MH_DYLDLINK,
     MH_NOUNDEFS, MH_PIE, MH_TWOLEVEL,
 };
+use crate::archive_link::ArchiveLayout;
 
 /// Flag set + LC sizing + MH flag bits that the prelude block of
 /// `emit_binary` needs to size the header and pick segment/load-cmd

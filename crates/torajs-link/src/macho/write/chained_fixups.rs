@@ -71,7 +71,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::chained_fixups_starts::{RebaseTarget, build_starts_in_segment, round_up_4};
+use super::chained_fixups_starts::{RebaseTarget, build_starts_in_segment, round_up_4};
 
 /// SD-4c-prereq+e7b-3 — `__TEXT` segment rebase descriptor.
 ///

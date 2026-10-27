@@ -5,7 +5,7 @@
 //! verbatim, every TLV descriptor's `thunk` word is the raw
 //! zero placeholder the source `.o` carries. Dyld won't bind
 //! those slots through the chained-fixups blob unless the link
-//! values [`crate::chained_fixups::build_chained_fixups`]
+//! values [`super::chained_fixups::build_chained_fixups`]
 //! computed are present in the binary at the matching file
 //! offsets.
 //!
@@ -57,7 +57,7 @@ pub fn patch_tlv_thunk_slots(buf: &mut [u8], layout: &ArchiveLayout) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tlv_descriptor_layout::TlvDescriptorLayout;
+    use crate::macho::write::tlv_descriptor_layout::TlvDescriptorLayout;
     use std::collections::BTreeMap;
 
     /// Build an `ArchiveLayout` with just the fields

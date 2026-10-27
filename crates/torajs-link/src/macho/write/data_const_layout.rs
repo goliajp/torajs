@@ -24,13 +24,13 @@
 //! - Apple dyld source `dyld3/Loader.cpp` walks segments with
 //!   `SG_READ_ONLY` and applies the post-fixup mprotect
 
+use super::lc::APPLE_SILICON_PAGE_SIZE;
 use crate::class_name_table_layout::{
     ClassNameTableEntryLayout, ClassNameTableLayout, compute_class_name_table_layout,
 };
 use crate::fn_name_table_layout::{
     FnNameTableEntryLayout, FnNameTableLayout, compute_fn_name_table_layout,
 };
-use crate::lc::APPLE_SILICON_PAGE_SIZE;
 use crate::user_class_layouts_layout::{UserClassLayoutsLayout, compute_user_class_layouts_layout};
 use crate::user_regex_baked_layout::{UserRegexBakedLayout, compute_user_regex_baked_layout};
 use torajs_obj::{SegmentCommand64, VM_PROT_READ, VM_PROT_WRITE};

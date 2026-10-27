@@ -11,18 +11,19 @@ use torajs_obj::{
     VM_PROT_READ,
 };
 
-use crate::archive_emit_lc_meta::{EmitLcMeta, compute_emit_lc_meta};
-use crate::archive_link::ArchiveLayout;
-use crate::archive_link::member_data_layouts;
-use crate::data_section_emit::build_data_non_text_section_64_entries;
-use crate::defined_extern_resolve::section_vaddr_for_sym;
-use crate::dyld_emit::{build_data_segment, build_stubs_section};
-use crate::lc::{
+use super::archive_emit_lc_meta::{EmitLcMeta, compute_emit_lc_meta};
+use super::data_const_layout::build_data_const_segment;
+use super::data_section_emit::build_data_non_text_section_64_entries;
+use super::dyld_emit::{build_data_segment, build_stubs_section, build_user_bss_section};
+use super::lc::{
     BUILD_VERSION_CMDSIZE, DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, LOAD_DYLINKER_CMDSIZE,
     MAIN_CMDSIZE, MH_EXECUTE, PAGEZERO_VMSIZE, write_build_version, write_code_signature,
     write_dyld_chained_fixups, write_dysymtab, write_lc_main, write_load_dylib_libcurl,
     write_load_dylib_libsystem, write_load_dylinker,
 };
+use crate::archive_link::ArchiveLayout;
+use crate::archive_link::member_data_layouts;
+use crate::defined_extern_resolve::section_vaddr_for_sym;
 use crate::link_config::LinkConfig;
 
 /// Mach-O header + all load commands (segments, dylinker, dylibs,
@@ -111,14 +112,13 @@ pub(crate) fn write_header_and_load_commands(
     let data_segment_opt = has_dyld.then(|| {
         let mut extra_sections = build_data_non_text_section_64_entries(layout);
         if layout.user_data_globals_layout.total_vmsize > 0 {
-            extra_sections.push(crate::dyld_emit::build_user_bss_section(layout));
+            extra_sections.push(build_user_bss_section(layout));
         }
         build_data_segment(layout, extra_sections)
     });
 
     // SD-4c-prereq+e8: __DATA_CONST seg between __TEXT and __DATA.
-    let data_const_segment_opt =
-        crate::data_const_layout::build_data_const_segment(&layout.data_const_layout);
+    let data_const_segment_opt = build_data_const_segment(&layout.data_const_layout);
 
     // __LINKEDIT covers chain blob + 8-byte pad past codesign end.
     let linkedit_data_size = u64::from(layout.codesign_dataoff + layout.codesign_datasize)

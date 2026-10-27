@@ -48,25 +48,12 @@
 
 #![deny(unsafe_code)]
 
-pub mod archive_emit;
-pub mod archive_emit_lc_meta;
-pub(crate) mod archive_emit_lcs;
-pub(crate) mod archive_emit_members;
-pub(crate) mod archive_layout_data;
-pub(crate) mod archive_layout_linkedit;
-pub(crate) mod archive_layout_text;
 pub mod archive_link;
 pub mod archive_link_extra_syms;
 pub mod archive_link_member_scan;
 pub mod archive_link_rebase_assembly;
 pub mod archives_merge;
-pub mod chained_fixups;
-pub(crate) mod chained_fixups_call;
-pub(crate) mod chained_fixups_starts;
 pub mod class_name_table_layout;
-pub mod data_const_layout;
-pub mod data_section_emit;
-pub mod data_section_layout;
 mod dead_strip_config;
 mod dead_strip_cut;
 mod dead_strip_diag;
@@ -91,21 +78,15 @@ mod dead_strip_repack;
 mod dead_strip_rewrite;
 mod dead_strip_who;
 pub(crate) mod defined_extern_resolve;
-pub mod dyld_emit;
-pub mod dyld_syms;
-pub mod exec;
-mod exec_layout;
 pub mod exec_user_entries;
 pub mod fn_addr_syms;
 pub mod fn_name_table_layout;
 pub(crate) mod force_emit_derive;
 pub mod format;
 pub mod layout_types;
-pub mod lc;
 pub mod link_config;
 pub mod macho;
 pub(crate) mod member_data_rebase_layout;
-pub mod non_text_layout;
 pub mod patch;
 pub mod phase_timer;
 pub mod resolve;
@@ -116,14 +97,9 @@ mod rtlinked_build_tlv;
 pub mod rtlinked_format;
 mod rtlinked_format_check;
 pub mod runtime_prestrip;
-pub mod sign;
-pub mod stubs;
 mod sym_rows;
 pub mod target;
 pub mod text_payload;
-pub mod tlv_descriptor_layout;
-pub mod tlv_sym_overrides;
-pub mod tlv_thunk_emit;
 pub mod user_class_layouts_layout;
 pub mod user_data_globals_layout;
 pub mod user_gc;
@@ -132,14 +108,11 @@ pub mod user_strings_emit;
 pub mod user_strings_layout;
 pub mod user_vtables_layout;
 
-pub use archive_emit::{link_to_exec_for_exit, link_to_exec_with_archives};
 pub use archive_link::{ArchiveLayout, ArchiveLayoutError, MemberLayout, compute_archive_layout};
 pub use archives_merge::{
     ArchiveLinkError, ArchiveMergeError, MergedArchives, MergedSymbol, RequiredMembers,
     compute_required_members, merge_archive_indexes, parse_member_undef_externs,
 };
-pub use dyld_syms::{is_libsystem_resolved, libsystem_sym_count};
-pub use exec::{ExecLayout, compute_layout, link_to_exec};
 pub use link_config::LinkConfig;
 pub use macho::read::member_apply::{
     MemberRelocApplyError, PatchKind, apply_member_relocs, classify_section_reloc,
@@ -147,9 +120,12 @@ pub use macho::read::member_apply::{
 pub use macho::read::member_reloc::{MemberRelocEntry, MemberRelocError, parse_member_text_relocs};
 pub use macho::read::member_sections::{MemberSectionInfo, collect_member_sections};
 pub use macho::read::member_text::{MemberTextError, parse_member_text_section};
-pub use non_text_layout::{
+pub use macho::write::archive_emit::{link_to_exec_for_exit, link_to_exec_with_archives};
+pub use macho::write::dyld_syms::{is_libsystem_resolved, libsystem_sym_count};
+pub use macho::write::exec::{ExecLayout, compute_layout, link_to_exec};
+pub use macho::write::non_text_layout::{
     NonTextLayoutError, NonTextLayoutResult, NonTextSectionLayout, compute_non_text_layouts,
 };
+pub use macho::write::stubs::{LA_PTR_SLOT_SIZE, STUB_SIZE, Stub, build_stubs};
 pub use patch::{patch_branch26, patch_page21, patch_pageoff12, write_unsigned64};
 pub use resolve::{ResolvedFunction, SymTable, apply_relocs};
-pub use stubs::{LA_PTR_SLOT_SIZE, STUB_SIZE, Stub, build_stubs};

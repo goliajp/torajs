@@ -37,7 +37,7 @@
 //! migrated to `__DATA_CONST`. `SG_READ_ONLY` keeps the runtime
 //! view of the table immutable.
 
-use crate::chained_fixups_starts::RebaseTarget;
+use crate::macho::write::chained_fixups_starts::RebaseTarget;
 use crate::resolve::SymTable;
 use crate::user_strings_layout::UserStringsLayout;
 

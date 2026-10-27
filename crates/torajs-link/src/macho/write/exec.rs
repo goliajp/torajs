@@ -14,19 +14,19 @@ use torajs_obj::{
     VM_PROT_READ,
 };
 
-use crate::archive_link::round_up_to;
-use crate::format::ObjectFormat;
-use crate::lc::{
+use super::lc::{
     BUILD_VERSION_CMDSIZE, DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, LOAD_DYLINKER_CMDSIZE,
     MAIN_CMDSIZE, MH_DYLDLINK, MH_EXECUTE, MH_NOUNDEFS, MH_PIE, MH_TWOLEVEL, PAGEZERO_VMSIZE,
     write_build_version, write_code_signature, write_dysymtab, write_lc_main, write_load_dylinker,
 };
+use super::sign::{adhoc_codesign_blob_size, build_adhoc_codesign_blob};
+use crate::archive_link::round_up_to;
+use crate::format::ObjectFormat;
 use crate::link_config::LinkConfig;
 use crate::resolve::apply_relocs;
-use crate::sign::{adhoc_codesign_blob_size, build_adhoc_codesign_blob};
 use crate::text_payload::{TEXT_FN_ALIGN, place_text, text_slot};
 
-pub use crate::exec_layout::ExecLayout;
+pub use super::exec_layout::ExecLayout;
 
 /// The load commands' total size, known up front so the `__text`
 /// payload's start is.
@@ -300,7 +300,7 @@ fn pad_to(buf: &mut Vec<u8>, target_len: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lc::TEXT_VMADDR_BASE;
+    use crate::macho::write::lc::TEXT_VMADDR_BASE;
     use crate::resolve::SymTable;
     use torajs_codegen::compile_function;
     use torajs_core::ssa::{

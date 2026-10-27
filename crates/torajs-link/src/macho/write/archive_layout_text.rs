@@ -6,15 +6,16 @@
 
 use torajs_obj::{MachHeader64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE, SYMTAB_COMMAND_SIZE};
 
-use crate::archive_link::round_up_to;
-use crate::archives_merge::{MergedArchives, RequiredMembers};
-use crate::layout_types::ArchiveLayoutError;
-use crate::lc::{
+use super::lc::{
     BUILD_VERSION_CMDSIZE, DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, LOAD_DYLIB_LIBCURL_CMDSIZE,
     LOAD_DYLIB_LIBSYSTEM_CMDSIZE, LOAD_DYLINKER_CMDSIZE, MAIN_CMDSIZE,
 };
-use crate::non_text_layout::{NonTextLayoutError, NonTextSectionLayout, compute_non_text_layouts};
-use crate::stubs::{LA_PTR_SLOT_SIZE, STUB_SIZE};
+use super::non_text_layout::{NonTextLayoutError, NonTextSectionLayout, compute_non_text_layouts};
+use super::stubs::{LA_PTR_SLOT_SIZE, STUB_SIZE};
+use super::{data_const_layout::data_const_present, data_section_layout::count_data_section_64s};
+use crate::archive_link::round_up_to;
+use crate::archives_merge::{MergedArchives, RequiredMembers};
+use crate::layout_types::ArchiveLayoutError;
 use crate::text_payload::{TEXT_FN_ALIGN, TextPlacement, place_text, text_slot};
 use crate::user_strings_layout::{UserStringsLayout, build_user_strings_region};
 use crate::user_vtables_layout::{UserVtablesLayout, build_user_vtables_region};
@@ -67,24 +68,23 @@ pub(crate) fn compute_text_region_plan<F: ObjectFormat>(
     // reachability empty shape, RFC 20260825): has_dyld=false
     // skipped the data layout entirely and the member's local reloc
     // resolved against an empty table (UnresolvedSymbol l_anon.*).
-    let member_data_section_count =
-        crate::data_section_layout::count_data_section_64s(merged, member_keys).map_err(
-            |crate::non_text_layout::NonTextLayoutError {
-                 archive_idx,
-                 member_idx,
-                 err,
-             }| {
-                ArchiveLayoutError::MemberSections {
-                    archive_idx,
-                    member_idx,
-                    err,
-                }
-            },
-        )?;
+    let member_data_section_count = count_data_section_64s(merged, member_keys).map_err(
+        |NonTextLayoutError {
+             archive_idx,
+             member_idx,
+             err,
+         }| {
+            ArchiveLayoutError::MemberSections {
+                archive_idx,
+                member_idx,
+                err,
+            }
+        },
+    )?;
     let has_dyld = !required.dyld_imports.is_empty()
         || !cfg.data_globals.is_empty()
         || member_data_section_count > 0;
-    let has_data_const_seg = crate::data_const_layout::data_const_present(cfg);
+    let has_data_const_seg = data_const_present(cfg);
     let has_class_layouts_rebase = cfg
         .class_layouts
         .iter()

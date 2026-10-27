@@ -12,22 +12,22 @@
 
 use torajs_obj::NLIST_64_SIZE;
 
-use crate::archive_emit_lcs::symtab_rows;
-use crate::archive_layout_data::compute_data_region_plan;
-use crate::archive_layout_linkedit::compute_linkedit_plan;
-use crate::archive_layout_text::compute_text_region_plan;
 use crate::archive_link_extra_syms::collect_extra_defined_syms;
 use crate::archive_link_member_scan::{MemberScanLayouts, scan_member_text_and_symbols};
 use crate::archives_merge::{
     MergedArchives, RequiredMembers, compute_required_members_cached, merge_archive_indexes,
 };
-use crate::data_section_layout::DataSectionLayout;
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::dead_strip_repack::DeadRows;
 pub use crate::layout_types::{ArchiveLayout, ArchiveLayoutError, MemberLayout};
 use crate::macho::read::member_obj::symtab_lc_error;
 use crate::macho::read::member_symtab_list::MemberSymtabList;
 pub use crate::macho::read::member_text::{MemberTextError, parse_member_text_section};
+use crate::macho::write::archive_emit_lcs::symtab_rows;
+use crate::macho::write::archive_layout_data::compute_data_region_plan;
+use crate::macho::write::archive_layout_linkedit::compute_linkedit_plan;
+use crate::macho::write::archive_layout_text::compute_text_region_plan;
+use crate::macho::write::data_section_layout::DataSectionLayout;
 use crate::{format::ObjectFormat, link_config::LinkConfig};
 
 pub(crate) fn round_up_to(value: u64, align: u64) -> u64 {
@@ -269,10 +269,10 @@ fn listed_symbols(
 mod tests {
     use super::*;
     use crate::archives_merge::ArchiveLinkError;
-    use crate::lc::{APPLE_SILICON_PAGE_SIZE, TEXT_VMADDR_BASE};
     use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
+    use crate::macho::write::lc::{APPLE_SILICON_PAGE_SIZE, TEXT_VMADDR_BASE};
+    use crate::macho::write::stubs::{LA_PTR_SLOT_SIZE, STUB_SIZE};
     use crate::resolve::SymTable;
-    use crate::stubs::{LA_PTR_SLOT_SIZE, STUB_SIZE};
     use torajs_codegen::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
     use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
@@ -374,7 +374,7 @@ mod tests {
             baked_regex_entries: Vec::new(),
         };
         let layout = compute_archive_layout(&cfg).unwrap();
-        let base = crate::exec::compute_layout(&cfg);
+        let base = crate::macho::write::exec::compute_layout(&cfg);
         assert_eq!(layout.text_file_offset, base.text_file_offset);
         assert_eq!(layout.text_size, base.text_size);
         assert_eq!(layout.text_vmsize, base.text_vmsize);

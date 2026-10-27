@@ -25,15 +25,15 @@
 use crate::archive_link::member_data_layouts;
 use crate::archives_merge::MergedArchives;
 use crate::class_name_table_layout::apply_class_name_table_overrides;
-use crate::data_section_layout::DataSectionLayout;
 use crate::fn_addr_syms::register_user_fn_syms;
 use crate::fn_name_table_layout::apply_fn_name_table_overrides;
 use crate::layout_types::ArchiveLayout;
 use crate::layout_types::ArchiveLayoutError;
 use crate::link_config::LinkConfig;
-use crate::non_text_layout::NonTextSectionLayout;
+use crate::macho::write::data_section_layout::DataSectionLayout;
+use crate::macho::write::non_text_layout::NonTextSectionLayout;
+use crate::macho::write::tlv_descriptor_layout::apply_tlv_overrides;
 use crate::resolve::{SymIndex, SymTable};
-use crate::tlv_descriptor_layout::apply_tlv_overrides;
 use crate::user_class_layouts_layout::apply_user_class_layouts_overrides;
 use crate::user_data_globals_layout::apply_user_data_global_overrides;
 use crate::user_regex_baked_layout::apply_user_regex_baked_overrides;

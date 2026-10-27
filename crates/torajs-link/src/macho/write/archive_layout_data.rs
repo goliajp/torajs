@@ -6,15 +6,15 @@
 
 use std::collections::BTreeMap;
 
-use crate::archive_layout_text::TextRegionPlan;
+use super::archive_layout_text::TextRegionPlan;
+use super::data_const_layout::{DataConstLayout, compute_data_const_layout};
+use super::data_section_layout::{DataSectionLayout, compute_data_section_layouts};
+use super::non_text_layout::NonTextLayoutError;
+use super::stubs::STUB_SIZE;
+use super::tlv_descriptor_layout::{TlvDescriptorLayout, compute_tlv_descriptor_layouts};
 use crate::archive_link::round_up_to;
 use crate::archives_merge::{MergedArchives, RequiredMembers};
-use crate::data_const_layout::{DataConstLayout, compute_data_const_layout};
-use crate::data_section_layout::{DataSectionLayout, compute_data_section_layouts};
 use crate::layout_types::ArchiveLayoutError;
-use crate::non_text_layout::NonTextLayoutError;
-use crate::stubs::STUB_SIZE;
-use crate::tlv_descriptor_layout::{TlvDescriptorLayout, compute_tlv_descriptor_layouts};
 use crate::user_data_globals_layout::{UserDataGlobalsLayout, build_user_data_globals_region};
 use crate::{format::ObjectFormat, link_config::LinkConfig};
 
@@ -28,7 +28,7 @@ pub(crate) struct DataRegionPlan {
     pub(crate) stubs_section_vaddr: u64,
     pub(crate) la_ptr_section_vaddr: u64,
     pub(crate) data_non_text_layouts: Vec<Vec<DataSectionLayout>>,
-    pub(crate) data_merged_sections: Vec<crate::data_section_layout::MergedDataSection>,
+    pub(crate) data_merged_sections: Vec<super::data_section_layout::MergedDataSection>,
     pub(crate) data_non_text_file_offset: u32,
     pub(crate) data_non_text_file_size: u32,
     pub(crate) data_non_text_zerofill_vmsize: u32,

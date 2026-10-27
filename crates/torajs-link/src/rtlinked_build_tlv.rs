@@ -14,11 +14,11 @@ use crate::archive_link::member_data_layouts;
 use crate::archives_merge::MergedArchives;
 use crate::format::MemberObject;
 use crate::macho::read::member_resolve::resolve_local_nsect;
+use crate::macho::write::tlv_descriptor_layout::TlvDescriptorLayout;
 use crate::resolve::SymTable;
 use crate::rtlinked_build::RtLinkedBuildError;
 use crate::rtlinked_build_encode::ImageParts;
 use crate::rtlinked_build_regions::off;
-use crate::tlv_descriptor_layout::TlvDescriptorLayout;
 
 fn unsupported(msg: String) -> RtLinkedBuildError {
     RtLinkedBuildError::Unsupported(msg)

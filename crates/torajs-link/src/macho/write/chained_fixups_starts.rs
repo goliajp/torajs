@@ -1,14 +1,14 @@
 //! Per-`__DATA`-page chain bucketing for `LC_DYLD_CHAINED_FIXUPS` —
-//! extracted from [`crate::chained_fixups`] so the top-level blob
+//! extracted from [`super::chained_fixups`] so the top-level blob
 //! encoder stays under the function-size limit while the per-page
 //! chain math gets its own module-scoped namespace.
 //!
-//! See [`crate::chained_fixups`] for the on-disk wire format and the
-//! per-slot bind-link encoding ([`crate::chained_fixups::encode_bind_link`]).
+//! See [`super::chained_fixups`] for the on-disk wire format and the
+//! per-slot bind-link encoding ([`super::chained_fixups::encode_bind_link`]).
 
 use std::collections::BTreeMap;
 
-use crate::chained_fixups::{
+use super::chained_fixups::{
     DYLD_CHAINED_PTR_64_OFFSET, DYLD_CHAINED_PTR_START_NONE, PAGE_SIZE, encode_bind_link,
     encode_rebase_link,
 };
@@ -26,7 +26,7 @@ pub(crate) type RebaseTarget = (u64, u64);
 /// with the per-slot 8-byte chain link values the emit pass
 /// writes into `__DATA,__la_symbol_ptr`, each TLV descriptor's
 /// `thunk` slot, and each rebase slot (`__DATA_CONST` / data rebase).
-/// Split out so [`crate::chained_fixups::build_chained_fixups`]
+/// Split out so [`super::chained_fixups::build_chained_fixups`]
 /// stays under the function-size limit while the per-page chain math
 /// gets dedicated coverage.
 pub(crate) struct StartsInSegment {

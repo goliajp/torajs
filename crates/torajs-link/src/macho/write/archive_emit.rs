@@ -4,18 +4,19 @@
 
 use std::borrow::Cow;
 
-use crate::archive_emit_lc_meta::compute_emit_lc_meta;
-use crate::archive_emit_lcs::{write_header_and_load_commands, write_symtab_and_strtab};
-use crate::archive_emit_members::MemberText;
+use super::archive_emit_lc_meta::compute_emit_lc_meta;
+use super::archive_emit_lcs::{write_header_and_load_commands, write_symtab_and_strtab};
+use super::archive_emit_members::MemberText;
+use super::chained_fixups_call::recompute_chained_fixups_with_data_rebase;
+use super::data_section_emit::DataAt;
+use super::dyld_emit::{write_la_ptr_section, write_stubs_section};
+use super::sign::build_adhoc_codesign_blob;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
 use crate::archives_merge::merge_archive_indexes;
-use crate::chained_fixups_call::recompute_chained_fixups_with_data_rebase;
 use crate::class_name_table_layout::build_class_name_table_payload;
-use crate::data_section_emit::DataAt;
 use crate::dead_strip_config::{Retired, Stripped, detach_image, strip_inputs};
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::defined_extern_resolve::{effective_syms, link_defined_syms};
-use crate::dyld_emit::{write_la_ptr_section, write_stubs_section};
 use crate::fn_name_table_layout::build_fn_name_table_payload;
 use crate::format::ObjectFormat;
 use crate::link_config::LinkConfig;
@@ -23,7 +24,6 @@ use crate::macho::read::member_data_apply::patch_member_data;
 use crate::member_data_rebase_layout::compute_member_data_rebase_targets;
 use crate::phase_timer::PhaseTimer;
 use crate::resolve::apply_relocs;
-use crate::sign::build_adhoc_codesign_blob;
 use crate::text_payload::write_text_payload;
 use crate::user_class_layouts_layout::build_user_class_layouts_payload;
 use crate::user_vtables_layout::build_user_vtables_payload;
@@ -240,7 +240,7 @@ fn emit_binary<F>(
         pad_to(&mut buf, layout.stubs_file_offset as usize);
         write_stubs_section(&mut buf, layout);
     }
-    crate::data_const_layout::write_data_const_payload(
+    super::data_const_layout::write_data_const_payload(
         &mut buf,
         &layout.data_const_layout,
         user_class_layouts_payload,
@@ -252,7 +252,7 @@ fn emit_binary<F>(
         write_la_ptr_section(&mut buf, layout);
         let (merged, values) = (members.merged, members.data_link_values);
         patch_member_data(layout, merged, values, &mut DataAt(&mut buf))?;
-        crate::tlv_thunk_emit::patch_tlv_thunk_slots(&mut buf, layout);
+        super::tlv_thunk_emit::patch_tlv_thunk_slots(&mut buf, layout);
     }
 
     pad_to(&mut buf, layout.linkedit_file_offset as usize);
@@ -400,7 +400,7 @@ mod tests {
     /// baseline.
     #[test]
     fn empty_archives_byte_equal_to_baseline() {
-        use crate::exec::link_to_exec;
+        use crate::macho::write::exec::link_to_exec;
         let main_fn = compile_function(&make_ret_const_fn("_main", 42));
         let cfg = LinkConfig {
             format: crate::format::MachO,
@@ -636,7 +636,7 @@ mod tests {
             baked_regex_entries: Vec::new(),
         };
         let probe_layout = compute_archive_layout(&probe_cfg).expect("probe layout");
-        let fake_malloc_vaddr = crate::lc::TEXT_VMADDR_BASE
+        let fake_malloc_vaddr = crate::macho::write::lc::TEXT_VMADDR_BASE
             + u64::from(probe_layout.text_file_offset)
             + (main_cf.bytes.len() as u64 - 4);
         sym_table.insert("_malloc".into(), fake_malloc_vaddr);
@@ -690,7 +690,7 @@ mod tests {
         // __stubs payload sits at stubs_file_offset, 12 bytes.
         let stubs_off = layout.stubs_file_offset as usize;
         let stubs = &bytes[stubs_off..stubs_off + 12];
-        let stub_bytes_match = crate::stubs::build_stubs(
+        let stub_bytes_match = crate::macho::write::stubs::build_stubs(
             &layout.dyld_imports,
             layout.stubs_section_vaddr,
             layout.la_ptr_section_vaddr,
@@ -784,7 +784,8 @@ mod tests {
         assert!(layout.stub_vaddrs.contains_key("_malloc"));
 
         // _main lands at vaddr = TEXT_VMADDR_BASE + text_file_offset.
-        let main_vaddr = crate::lc::TEXT_VMADDR_BASE + u64::from(layout.text_file_offset);
+        let main_vaddr =
+            crate::macho::write::lc::TEXT_VMADDR_BASE + u64::from(layout.text_file_offset);
         // BL site offset within _main = 4 (after the stp prologue).
         let bl_site_vaddr = main_vaddr + 4;
         let stub_vaddr = layout.stub_vaddrs["_malloc"];

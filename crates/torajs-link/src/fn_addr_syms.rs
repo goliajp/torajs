@@ -241,7 +241,7 @@ mod tests {
         let user_arm = compile_function(&make_ret_const_fn("_probe_arm", 42));
         let cfg = probe_cfg(vec![main_cf, user_arm], vec![seam_a, default_a]);
 
-        let bytes = crate::archive_emit::link_to_exec_with_archives(&cfg)
+        let bytes = crate::macho::write::archive_emit::link_to_exec_with_archives(&cfg)
             .expect("user definition must shadow the member copy, not UnresolvedSymbol");
         let layout = compute_archive_layout(&cfg).expect("layout");
 
@@ -258,7 +258,7 @@ mod tests {
         // Seam's BL (member text offset 4) must land on the USER
         // `_probe_arm` (funcs[1]), not anywhere else.
         let bl_site_vaddr = m.vaddr + 4;
-        let bl_file_off = (m.vaddr - crate::lc::TEXT_VMADDR_BASE) as usize + 4;
+        let bl_file_off = (m.vaddr - crate::macho::write::lc::TEXT_VMADDR_BASE) as usize + 4;
         let got = bl_displacement_at(&bytes, bl_file_off);
         let want = layout.fn_vaddrs[1] as i64 - bl_site_vaddr as i64;
         assert_eq!(got, want, "seam BL must target the user _probe_arm");
@@ -286,7 +286,7 @@ mod tests {
         let user_arm = compile_function(&make_ret_const_fn("_probe_arm", 42));
         let cfg = probe_cfg(vec![main_cf, user_arm], vec![seam_a, default_a]);
 
-        let bytes = crate::archive_emit::link_to_exec_with_archives(&cfg)
+        let bytes = crate::macho::write::archive_emit::link_to_exec_with_archives(&cfg)
             .expect("link with live same-name member");
         let layout = compute_archive_layout(&cfg).expect("layout");
         assert_eq!(layout.member_layouts.len(), 2, "both members integrate");
@@ -294,7 +294,7 @@ mod tests {
         assert_eq!(m.key, (0, 0), "member_layouts sorted by key: seam first");
 
         let bl_site_vaddr = m.vaddr + 4;
-        let bl_file_off = (m.vaddr - crate::lc::TEXT_VMADDR_BASE) as usize + 4;
+        let bl_file_off = (m.vaddr - crate::macho::write::lc::TEXT_VMADDR_BASE) as usize + 4;
         let got = bl_displacement_at(&bytes, bl_file_off);
         let want = layout.fn_vaddrs[1] as i64 - bl_site_vaddr as i64;
         assert_eq!(

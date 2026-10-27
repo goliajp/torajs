@@ -9,8 +9,8 @@
 use std::process::ExitCode;
 
 use crate::cmd_build_link_config::build_link_config;
-use torajs_link::archive_emit::link_to_exec_for_exit;
 use torajs_link::format::{MachO, ObjectFormat};
+use torajs_link::link_to_exec_for_exit;
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_link::target::{Format, Target};
 

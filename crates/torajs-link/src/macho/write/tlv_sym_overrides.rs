@@ -1,5 +1,5 @@
 //! TLV symbol vaddr overrides — split out of
-//! [`crate::tlv_descriptor_layout`] (chunk 474; that file was at the
+//! [`super::tlv_descriptor_layout`] (chunk 474; that file was at the
 //! ≤ 500 LOC line and `compute_tlv_sym_overrides` at 219 over the
 //! ≤ 200 fn hard limit). The sibling keeps the descriptor layout
 //! enumeration; this file owns the `LC_SYMTAB` walk that maps each
@@ -21,15 +21,15 @@ use std::rc::Rc;
 
 use torajs_obj::{MH_MAGIC_64, N_EXT, N_SECT, N_TYPE};
 
+use super::data_section_layout::DataSectionLayout;
+use super::tlv_descriptor_layout::{TLV_DESCRIPTOR_SIZE, TlvDescriptorLayout};
 use crate::archives_merge::MergedArchives;
-use crate::data_section_layout::DataSectionLayout;
 use crate::layout_types::ArchiveLayout;
 use crate::macho::read::archive::MemberSymtabError;
 use crate::macho::read::member_obj::{MemberObj, rd32, symtab_lc_error, symtab_name_error};
 use crate::macho::read::member_resolve::MemberSymtab;
 use crate::macho::read::member_sections::is_tlv_descriptor;
 use crate::resolve::SymTable;
-use crate::tlv_descriptor_layout::{TLV_DESCRIPTOR_SIZE, TlvDescriptorLayout};
 
 /// Member `key`'s object and symbol table; `None` without a table or
 /// when the member is not a 64-bit Mach-O object.
@@ -123,7 +123,7 @@ fn descriptor_vaddr_for_sym(
 /// TLV descriptor address — by matching each thread-local sym's
 /// `(n_sect, n_value)` against the [`TlvDescriptorLayout`] vec
 /// produced by
-/// [`crate::tlv_descriptor_layout::compute_tlv_descriptor_layouts`].
+/// [`super::tlv_descriptor_layout::compute_tlv_descriptor_layouts`].
 /// The link driver then overlays the returned map onto
 /// `effective_sym_table` after it inserts the raw `m.vaddr + n_value`
 /// entries, replacing each TLV sym's wrong vaddr with
@@ -223,7 +223,7 @@ pub fn compute_tlv_sym_overrides(
     Ok(overrides)
 }
 
-/// Convenience wrapper used by [`crate::archive_emit`] — gathers
+/// Convenience wrapper used by [`super::archive_emit`] — gathers
 /// `member_keys` from `layout`, calls [`compute_tlv_sym_overrides`],
 /// and inserts each `(name, descriptor_vaddr)` into the supplied
 /// `sym_table` (overriding any earlier `m.vaddr + n_value` entry).

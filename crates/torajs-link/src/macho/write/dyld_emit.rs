@@ -24,8 +24,8 @@ use torajs_obj::{
     SegmentCommand64, VM_PROT_READ, VM_PROT_WRITE,
 };
 
+use super::stubs::{STUB_SIZE, build_stubs};
 use crate::archive_link::ArchiveLayout;
-use crate::stubs::{STUB_SIZE, build_stubs};
 
 /// Build the `__TEXT,__stubs` `Section64` entry. Pairs with the
 /// existing `__text` section in the same segment (`__TEXT`) and

@@ -122,7 +122,7 @@ impl<'a> Foreign<'_, 'a> {
         // link can proceed; record the resolving dylib's `lib_ordinal`
         // so downstream encoders know which LC_LOAD_DYLIB to bind
         // against.
-        if let Some(lib) = crate::dyld_syms::dyld_lib_for(name) {
+        if let Some(lib) = crate::macho::write::dyld_syms::dyld_lib_for(name) {
             self.dyld_imports.insert(name.to_string(), lib.ordinal());
         } else {
             self.unresolved.insert(name.to_string());

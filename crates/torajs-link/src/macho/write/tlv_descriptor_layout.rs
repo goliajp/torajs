@@ -1,14 +1,14 @@
 //! TLV descriptor enumeration over already-laid-out `__DATA,*`
 //! sections — SD-4c-prereq+b1.
 //!
-//! Pairs with [`crate::data_section_layout`] (which lays out every
+//! Pairs with [`super::data_section_layout`] (which lays out every
 //! `__DATA,*` section including `__thread_vars`) and is consumed by
 //! SD-4c-prereq+c's chained-fixups encoder: each TLV descriptor's
 //! 8-byte `thunk` slot needs a dyld-bind fixup pointing at
 //! `__tlv_bootstrap` in libSystem so the loader can patch it at
 //! startup. The encoder only needs the slot vaddrs — the descriptor
 //! payload bytes themselves were already emitted by fix-c4's
-//! [`crate::data_section_emit::write_data_non_text_file_payloads`]
+//! [`super::data_section_emit::write_data_non_text_file_payloads`]
 //! (TLV descriptor sections carry file storage and flow through the
 //! file-storage path same as `__data`).
 //!
@@ -32,13 +32,13 @@
 //! contiguously, so the i-th descriptor lives at
 //! `section.final_vaddr + i*24`.
 
-use crate::data_section_layout::DataSectionLayout;
+use super::data_section_layout::DataSectionLayout;
 use crate::macho::read::member_sections::is_tlv_descriptor;
 // Chunk 474 — the TLV sym-override walk (`compute_tlv_sym_overrides`
 // / `apply_tlv_overrides` / `TlvSymOverrideError`) moved to the
 // sibling `tlv_sym_overrides.rs`; re-exported here so existing
-// `crate::tlv_descriptor_layout::*` caller paths stay valid.
-pub use crate::tlv_sym_overrides::{
+// `super::tlv_descriptor_layout::*` caller paths stay valid.
+pub use super::tlv_sym_overrides::{
     TlvSymOverrideError, apply_tlv_overrides, compute_tlv_sym_overrides,
 };
 
@@ -102,7 +102,7 @@ impl TlvLayoutResult {
 /// Enumerate every TLV descriptor in every member's already-laid-out
 /// `__DATA,__thread_vars` sections. `data_section_layouts[i]` must
 /// be the layout for `member_keys[i]` — same outer-vec convention
-/// [`crate::data_section_layout::compute_data_section_layouts`]
+/// [`super::data_section_layout::compute_data_section_layouts`]
 /// returns through `per_member`.
 ///
 /// `data_section_layouts` is borrowed; the caller (`compute_archive
@@ -172,7 +172,7 @@ pub enum TlvLayoutError {
     },
     /// A TLV descriptor section's `size` is not a multiple of
     /// `TLV_DESCRIPTOR_SIZE` (24). Either the source member is
-    /// malformed or [`crate::data_section_layout`] misclassified a
+    /// malformed or [`super::data_section_layout`] misclassified a
     /// non-TLV section as TLV.
     DescriptorSectionMisaligned {
         archive_idx: usize,
@@ -185,7 +185,7 @@ pub enum TlvLayoutError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data_section_layout::DataSectionLayout;
+    use crate::macho::write::data_section_layout::DataSectionLayout;
     use torajs_obj::{S_REGULAR, S_THREAD_LOCAL_VARIABLES};
 
     fn padded(s: &[u8]) -> [u8; 16] {

@@ -74,9 +74,9 @@
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 
-use crate::archive_emit::pad_to;
-use crate::archive_emit_members::MemberText;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
+use crate::macho::write::archive_emit::pad_to;
+use crate::macho::write::archive_emit_members::MemberText;
 use crate::resolve::ResolvedFunction;
 
 /// One Apple Silicon fetch line.

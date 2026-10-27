@@ -11,15 +11,15 @@
 use std::collections::BTreeMap;
 
 use crate::archives_merge::{ArchiveLinkError, ArchiveMergeError};
-use crate::data_section_layout::DataSectionLayout;
 use crate::fn_name_table_layout::FnNameTableLayout;
 use crate::macho::read::archive::MemberSymtabError;
 use crate::macho::read::member_apply::MemberRelocApplyError;
 use crate::macho::read::member_reloc::MemberRelocError;
 use crate::macho::read::member_symtab_list::MemberSymtabList;
 use crate::macho::read::member_text::MemberTextError;
-use crate::non_text_layout::NonTextSectionLayout;
-use crate::tlv_descriptor_layout::{TlvDescriptorLayout, TlvSymOverrideError};
+use crate::macho::write::data_section_layout::DataSectionLayout;
+use crate::macho::write::non_text_layout::NonTextSectionLayout;
+use crate::macho::write::tlv_descriptor_layout::{TlvDescriptorLayout, TlvSymOverrideError};
 use crate::user_data_globals_layout::UserDataGlobalsLayout;
 use crate::user_strings_layout::UserStringsLayout;
 use crate::user_vtables_layout::UserVtablesLayout;
@@ -133,7 +133,7 @@ pub struct ArchiveLayout {
     /// r503 — the `__DATA` segment's `section_64` entries, one per
     /// distinct member section name (file-storage first, then
     /// zerofill); the per-member table above places the bytes.
-    pub data_merged_sections: Vec<crate::data_section_layout::MergedDataSection>,
+    pub data_merged_sections: Vec<crate::macho::write::data_section_layout::MergedDataSection>,
     /// SD-4c-prereq-c-fix-c3 shadow number — start file offset of
     /// the `__DATA` non-text file region (immediately after
     /// `__la_symbol_ptr`). fix-c4 wires this into the emit pass +
@@ -202,7 +202,7 @@ pub struct ArchiveLayout {
     /// `has_data_const` flag. When `has_data_const` is false the
     /// emit pass skips every `__DATA_CONST` emit hook so the binary
     /// stays byte-identical to the pre-e8 layout.
-    pub data_const_layout: super::data_const_layout::DataConstLayout,
+    pub data_const_layout: crate::macho::write::data_const_layout::DataConstLayout,
     /// SD-4c-prereq+e8-2b — combined __DATA_CONST rebase chain-link
     /// u64 values in region walk order: class_layouts (one per
     /// non-empty entry's inner-ptr slot) | fn_name_table |

@@ -15,11 +15,11 @@ use crate::archive_link::{ArchiveLayout, ArchiveLayoutError, compute_archive_lay
 use crate::archives_merge::{MergedArchives, merge_archive_indexes};
 use crate::defined_extern_resolve::insert_member_syms;
 use crate::exec_user_entries::UserDataGlobalEntry;
+use crate::macho::write::tlv_descriptor_layout::apply_tlv_overrides;
 use crate::resolve::SymTable;
 use crate::rtlinked_build_encode::{ImageParts, encode_image};
 use crate::rtlinked_build_regions as regions;
 use crate::rtlinked_format::SEGMENT_ALIGN;
-use crate::tlv_descriptor_layout::apply_tlv_overrides;
 use crate::{format::MachO, link_config::LinkConfig};
 
 /// Program-side tables the runtime reads. Each gets an 8-byte slot in

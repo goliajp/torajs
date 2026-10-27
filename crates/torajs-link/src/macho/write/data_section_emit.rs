@@ -1,7 +1,7 @@
 //! `__DATA` non-text section emit helpers — SD-4c-prereq-c-fix-c4.
 //!
-//! Pairs with [`crate::data_section_layout`] (which computes the
-//! per-member layout) and [`crate::dyld_emit`] (which builds the
+//! Pairs with [`super::data_section_layout`] (which computes the
+//! per-member layout) and [`super::dyld_emit`] (which builds the
 //! `__la_symbol_ptr` section + writes stubs). This module covers the
 //! two emit-time artifacts fix-c4 adds:
 //!
@@ -24,12 +24,12 @@
 
 use torajs_obj::Section64;
 
+use super::data_section_layout::DataSectionLayout;
 use crate::archive_link::ArchiveLayout;
-use crate::data_section_layout::DataSectionLayout;
 use crate::macho::read::member_data_apply::DataSink;
 
 /// Build one `Section64` entry per member `__DATA,*` section, in
-/// the order [`crate::data_section_layout::compute_data_section_layouts`]
+/// the order [`super::data_section_layout::compute_data_section_layouts`]
 /// emits them (file-storage entries first across all members, then
 /// zerofill entries across all members). Empty `Vec` when
 /// `layout.data_non_text_layouts` is empty (no member contributes
@@ -106,8 +106,8 @@ fn trimmed_string(slot: &[u8; 16]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data_section_layout::{DataSectionLayout, MergedDataSection};
     use crate::layout_types::ArchiveLayout;
+    use crate::macho::write::data_section_layout::{DataSectionLayout, MergedDataSection};
     use std::collections::BTreeMap;
 
     fn empty_archive_layout() -> ArchiveLayout {
