@@ -6,6 +6,20 @@
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
+    println!("cargo::rerun-if-changed=tr.order");
+    // tr.order packs the functions `tr build` executes into the fewest pages;
+    // the link map next to the binary lets scripts/order-file.sh tell when the
+    // names in it have gone stale (nothing matched, nothing moved)
+    let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap();
+    println!("cargo::rustc-link-arg-bin=tr=-Wl,-order_file,{manifest}/tr.order");
+    let mut profile_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    for _ in 0..3 {
+        profile_dir.pop();
+    }
+    println!(
+        "cargo::rustc-link-arg-bin=tr=-Wl,-map,{}/tr.map",
+        profile_dir.display()
+    );
     // Opt-in flag the census build sets (RUSTFLAGS=--cfg=torajs_census);
     // this crate has no [lints] table, so it declares the name itself.
     println!("cargo::rustc-check-cfg=cfg(torajs_census)");

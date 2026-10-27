@@ -92,6 +92,10 @@ fi
 
 cargo build --workspace --release --target "$TARGET" "$@"
 
+# the function order tr was linked with must still name tr's functions,
+# or the hot code is spread over the whole text segment again
+bash scripts/order-file.sh check "target/$TARGET/release/tr.map" crates/torajs-cli/tr.order
+
 # bench-harness + conformance runners hardcode `target/release/tr`
 # as the path. Copy the polish-A4.1-built tr there so downstream
 # tools find the build-std artifact. `cp -p` preserves mtime so
