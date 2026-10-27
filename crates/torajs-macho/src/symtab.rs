@@ -52,6 +52,10 @@ pub const N_SECT: u8 = 0x0e;
 /// function call site). `n_sect` is `NO_SECT` (0).
 pub const N_UNDF: u8 = 0x00;
 
+/// `n_type` = N_INDR — an alias whose `n_value` is the string-table
+/// index of the symbol it stands for.
+pub const N_INDR: u8 = 0x0a;
+
 /// `N_STAB` mask — any of these bits set marks a debugger (stab)
 /// entry rather than a symbol.
 pub const N_STAB: u8 = 0xe0;

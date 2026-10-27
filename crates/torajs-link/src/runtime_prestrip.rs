@@ -20,7 +20,7 @@
 
 use std::collections::BTreeMap;
 
-use torajs_macho::{N_EXT, N_SECT, N_TYPE, NLIST_64_SIZE, RELOCATION_INFO_SIZE};
+use torajs_macho::{N_EXT, N_INDR, N_SECT, N_TYPE, NLIST_64_SIZE, RELOCATION_INFO_SIZE};
 use torajs_rtimage::image::{
     BuildError, MemberTables, build_reachable, build_reachable_from_members_with_tables,
 };
@@ -115,6 +115,7 @@ pub fn prestrip_image(image: &[u8]) -> Result<Vec<u8>, PrestripError> {
         };
         let mut bytes = stripped.bytes;
         anonymize_rows(&mut bytes, &stripped.dead_rows)
+            .and_then(|()| compact_strtab(&mut bytes))
             .map_err(|e| PrestripError::Link(format!("{}: {e}", member.name)))?;
         rewritten.insert((a, m), bytes);
     }
@@ -152,6 +153,60 @@ pub(crate) fn anonymize_rows(bytes: &mut [u8], rows: &[u32]) -> Result<(), Strin
         bytes[p..p + 4].copy_from_slice(&empty.to_le_bytes());
         bytes[p + 4] &= !N_EXT;
     }
+    Ok(())
+}
+
+/// Rewrite the member's string table to the names its rows still
+/// carry: each written once, in row order, behind the empty name at
+/// 0 that every nameless row now points at. The names of dropped atoms
+/// stayed in the table after [`anonymize_rows`]. The table is the member's last
+/// bytes, as rustc writes an object, so the member ends where the new
+/// table does.
+pub(crate) fn compact_strtab(bytes: &mut Vec<u8>) -> Result<(), String> {
+    let (_, symtab_pos, _, _) = scan_load_commands(bytes)?;
+    let Some(sp) = symtab_pos else {
+        return Ok(());
+    };
+    let rd = |b: &[u8], o: usize| u32::from_le_bytes(b[o..o + 4].try_into().unwrap()) as usize;
+    let (symoff, nsyms) = (rd(bytes, sp + 8), rd(bytes, sp + 12));
+    let (stroff, strsize) = (rd(bytes, sp + 16), rd(bytes, sp + 20));
+    if stroff + strsize != bytes.len() {
+        return Err(format!(
+            "string table at {stroff}+{strsize} is not the member's last bytes ({})",
+            bytes.len()
+        ));
+    }
+    // an N_INDR row's n_value is a second string index this rewrite does not remap
+    if let Some(i) =
+        (0..nsyms).find(|i| bytes[symoff + i * NLIST_64_SIZE as usize + 4] & N_TYPE == N_INDR)
+    {
+        return Err(format!("row {i} is N_INDR"));
+    }
+    let mut table = vec![0u8];
+    let mut at: BTreeMap<&[u8], u32> = BTreeMap::new();
+    let strx: Vec<u32> = (0..nsyms)
+        .map(|i| {
+            let n_strx = rd(bytes, symoff + i * NLIST_64_SIZE as usize);
+            let rest = &bytes[stroff + n_strx..];
+            let name = &rest[..rest.iter().position(|&b| b == 0).unwrap_or(rest.len())];
+            if name.is_empty() {
+                return 0;
+            }
+            *at.entry(name).or_insert_with(|| {
+                let off = table.len() as u32;
+                table.extend_from_slice(name);
+                table.push(0);
+                off
+            })
+        })
+        .collect();
+    for (i, x) in strx.iter().enumerate() {
+        let p = symoff + i * NLIST_64_SIZE as usize;
+        bytes[p..p + 4].copy_from_slice(&x.to_le_bytes());
+    }
+    bytes[sp + 20..sp + 24].copy_from_slice(&(table.len() as u32).to_le_bytes());
+    bytes.truncate(stroff);
+    bytes.extend_from_slice(&table);
     Ok(())
 }
 
