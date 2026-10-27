@@ -25,6 +25,7 @@ pub const SYS_NEWFSTATAT: u32 = 79;
 pub const SYS_FSTAT: u32 = 80;
 pub const SYS_EXIT_GROUP: u32 = 94;
 pub const SYS_FUTEX: u32 = 98;
+pub const SYS_CLOCK_GETTIME: u32 = 113;
 pub const SYS_KILL: u32 = 129;
 pub const SYS_GETTIMEOFDAY: u32 = 169;
 pub const SYS_GETPID: u32 = 172;
@@ -45,6 +46,16 @@ pub const AT_REMOVEDIR: i32 = 0x200;
 pub const FUTEX_WAIT: i32 = 0;
 pub const FUTEX_WAKE: i32 = 1;
 pub const FUTEX_PRIVATE_FLAG: i32 = 128;
+
+/// `clock_gettime` clocks: the wall clock, and the clock counting from
+/// boot including suspend, which `/proc/<pid>/stat` start times are
+/// measured on.
+pub const CLOCK_REALTIME: i32 = 0;
+pub const CLOCK_BOOTTIME: i32 = 7;
+
+/// Clock ticks per second in `/proc` times (`USER_HZ`), fixed by the
+/// kernel ABI whatever the kernel's own tick rate.
+pub const USER_HZ: u64 = 100;
 
 pub const SIGABRT: i32 = 6;
 pub const SIGKILL: i32 = 9;

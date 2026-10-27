@@ -78,7 +78,15 @@ if [ -n "${EXTRA_TARGETS// /}" ]; then
     fi
     for t in $EXTRA_TARGETS; do
         [ "$t" = "$TARGET" ] && continue
-        cargo build --release --target "$t" "${RUNTIME_PKGS[@]}"
+        tflags=""
+        case "$t" in
+        # std's thread-locals default to the TLS descriptor model, whose
+        # call sequences a static link would have to relax; in a static
+        # executable every offset is known at link time, so local-exec is
+        # exact and leaves the linker only the TLSLE relocations
+        *-linux-musl) tflags=" -Z tls-model=local-exec" ;;
+        esac
+        RUSTFLAGS="$RUSTFLAGS$tflags" cargo build --release --target "$t" "${RUNTIME_PKGS[@]}"
     done
 fi
 

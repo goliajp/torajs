@@ -57,6 +57,7 @@ const PROVISIONAL_SLACK: usize = 64 << 10;
 /// Stack kept free below the floor for the deferral loop and the
 /// bounded nesting under it, and for the argument block the kernel
 /// puts above the outermost frame.
+#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
 const MARGIN_MAX: usize = 2 << 20;
 
 /// How far a release run from the loop may nest before its own

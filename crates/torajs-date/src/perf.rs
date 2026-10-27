@@ -12,13 +12,17 @@ use core::sync::atomic::{AtomicU64, Ordering};
 
 /// `sysctl(int *name, u_int namelen, void *old, size_t *oldlenp,
 /// void *new, size_t newlen)` (`<sys/syscall.h>` `SYS_sysctl`).
+#[cfg(target_os = "macos")]
 const SYS_SYSCTL: u32 = 202;
 /// `getpid(void)`.
+#[cfg(target_os = "macos")]
 const SYS_GETPID: u32 = 20;
 /// `{CTL_KERN, KERN_PROC, KERN_PROC_PID}` (`<sys/sysctl.h>`).
+#[cfg(target_os = "macos")]
 const MIB_KERN_PROC_PID: [i32; 3] = [1, 14, 1];
 /// `sizeof(struct kinfo_proc)` on 64-bit Darwin; `kp_proc.p_starttime`
 /// (a `struct timeval`) opens it.
+#[cfg(target_os = "macos")]
 const KINFO_PROC_SIZE: usize = 648;
 
 /// Counter ticks at the first reading; 0 until then.
@@ -51,6 +55,7 @@ fn wall_ms() -> f64 {
 
 /// The process's start as wall-clock milliseconds, `None` when the
 /// kernel does not answer.
+#[cfg(target_os = "macos")]
 fn process_start_ms() -> Option<f64> {
     let pid = unsafe { torajs_syscall::syscall0(SYS_GETPID) };
     if pid <= 0 {
@@ -81,6 +86,47 @@ fn process_start_ms() -> Option<f64> {
     let sec = i64::from_ne_bytes(info[0..8].try_into().ok()?);
     let usec = i32::from_ne_bytes(info[8..12].try_into().ok()?);
     (sec > 0).then(|| sec as f64 * 1000.0 + usec as f64 / 1000.0)
+}
+
+/// The process's start as wall-clock milliseconds, `None` when the
+/// kernel does not answer. Linux keeps the start in `/proc/self/stat`
+/// (field 22, `USER_HZ` ticks since boot on the boot-time clock); the
+/// wall clock minus the boot-time clock is the boot's wall-clock time.
+#[cfg(target_os = "linux")]
+fn process_start_ms() -> Option<f64> {
+    use torajs_syscall::sysno::{CLOCK_BOOTTIME, CLOCK_REALTIME, O_RDONLY, USER_HZ};
+    let fd = unsafe { torajs_syscall::open(c"/proc/self/stat".as_ptr().cast(), O_RDONLY) }.ok()?;
+    let mut buf = [0u8; 1024];
+    let n = unsafe { torajs_syscall::read(fd, &mut buf) };
+    let _ = torajs_syscall::close(fd);
+    let stat = &buf[..n.ok()?];
+    // field 2, the command name, may itself hold spaces and parens; the
+    // fields after the last `)` are numbers, the first of them field 3
+    let rest = &stat[stat.iter().rposition(|&b| b == b')')? + 2..];
+    let field = rest.split(|&b| b == b' ').nth(22 - 3)?;
+    let mut ticks = 0u64;
+    for &d in field {
+        if !d.is_ascii_digit() {
+            return None;
+        }
+        ticks = ticks.checked_mul(10)?.checked_add(u64::from(d - b'0'))?;
+    }
+    let boot_ms = clock_ms(CLOCK_REALTIME)? - clock_ms(CLOCK_BOOTTIME)?;
+    Some(boot_ms + ticks as f64 * 1000.0 / USER_HZ as f64)
+}
+
+#[cfg(target_os = "linux")]
+fn clock_ms(clock: i32) -> Option<f64> {
+    let mut ts = [0i64; 2];
+    let raw = unsafe {
+        torajs_syscall::syscall3(
+            torajs_syscall::sysno::SYS_CLOCK_GETTIME,
+            clock as i64,
+            ts.as_mut_ptr() as i64,
+            0,
+        )
+    };
+    (raw == 0).then(|| ts[0] as f64 * 1000.0 + ts[1] as f64 / 1_000_000.0)
 }
 
 fn base() -> (u64, f64) {

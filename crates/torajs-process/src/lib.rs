@@ -27,7 +27,9 @@
 
 use core::ffi::{c_char, c_void};
 use torajs_mutex::Mutex;
+#[cfg(target_os = "macos")]
 use torajs_syscall::sysno::O_RDONLY;
+#[cfg(target_os = "macos")]
 use torajs_syscall::{close, fcntl_getpath, open};
 
 const STR_HDR_SIZE: usize = 16;
@@ -100,7 +102,7 @@ unsafe fn alloc_str_from_cstr(c: *const c_char) -> *mut u8 {
     let len = unsafe { strlen(c) };
     let s = unsafe { __torajs_str_alloc_pooled(len as u64) };
     if len > 0 {
-        unsafe { core::ptr::copy_nonoverlapping(c as *const u8, s.add(STR_HDR_SIZE), len) };
+        unsafe { core::ptr::copy_nonoverlapping(c.cast::<u8>(), s.add(STR_HDR_SIZE), len) };
     }
     s
 }
@@ -181,6 +183,7 @@ pub unsafe extern "C" fn __torajs_process_exit(code: i64) -> ! {
 ///
 /// # Safety
 /// Takes no pointer arguments; the torajs-str pool must be usable.
+#[cfg(target_os = "macos")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_process_cwd() -> *mut u8 {
     let mut buf = [0u8; PATH_MAX_LEN];
@@ -195,6 +198,21 @@ pub unsafe extern "C" fn __torajs_process_cwd() -> *mut u8 {
     let _ = close(fd);
     let nul = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
     unsafe { alloc_str(&buf[..nul]) }
+}
+
+/// `process.cwd()` → fresh Str. Empty Str on failure. Linux has a
+/// `getcwd` syscall; its length counts the trailing NUL.
+///
+/// # Safety
+/// Takes no pointer arguments; the torajs-str pool must be usable.
+#[cfg(target_os = "linux")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_process_cwd() -> *mut u8 {
+    let mut buf = [0u8; PATH_MAX_LEN];
+    match unsafe { torajs_syscall::getcwd(&mut buf) } {
+        Ok(n) if n > 0 => unsafe { alloc_str(&buf[..n - 1]) },
+        _ => unsafe { __torajs_str_alloc_pooled(0) },
+    }
 }
 
 /// Scan the captured `envp` block for `name` — `(value ptr, value

@@ -45,13 +45,13 @@
 
 use core::ffi::c_void;
 
-use torajs_syscall::sysno::{
-    DIRENT_D_NAME_OFFSET, DIRENT_D_NAMLEN_OFFSET, DIRENT_D_RECLEN_OFFSET, MKDIR_DEFAULT_MODE,
-    O_APPEND, O_CREAT, O_RDONLY, O_TRUNC, O_WRONLY,
-};
-use torajs_syscall::{
-    close, fstat_size, getdirentries64, mkdir, open, open_mode, read, stat_size, unlink,
-};
+#[cfg(target_os = "macos")]
+use torajs_syscall::getdirentries64;
+#[cfg(target_os = "macos")]
+use torajs_syscall::sysno::{DIRENT_D_NAME_OFFSET, DIRENT_D_NAMLEN_OFFSET, DIRENT_D_RECLEN_OFFSET};
+
+use torajs_syscall::sysno::{MKDIR_DEFAULT_MODE, O_APPEND, O_CREAT, O_RDONLY, O_TRUNC, O_WRONLY};
+use torajs_syscall::{close, fstat_size, mkdir, open, open_mode, read, stat_size, unlink};
 
 /// Max path length the runtime accepts, including the NUL we append
 /// to make a C-string. One less than this is the longest tora path
@@ -322,6 +322,7 @@ pub unsafe extern "C" fn __torajs_fs_size_sync(path_str: *const c_void) -> i64 {
 /// # Safety
 /// `path_str` is a live `*const Str`. Returned pointer is a fresh
 /// refcount=1 Array<Str> heap block; each element Str has rc=1.
+#[cfg(target_os = "macos")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_fs_readdir_sync(path_str: *const c_void) -> *mut c_void {
     let mut buf = [0u8; PATH_MAX_LEN];
@@ -382,6 +383,9 @@ pub unsafe extern "C" fn __torajs_fs_readdir_sync(path_str: *const c_void) -> *m
     let _ = close(fd);
     arr
 }
+
+#[cfg(target_os = "linux")]
+mod readdir_linux;
 
 #[cfg(test)]
 mod tests {

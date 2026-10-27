@@ -48,6 +48,7 @@ unsafe extern "C" {
 unsafe extern "C" {
     fn backtrace(frames: *mut *mut c_void, size: c_int) -> c_int;
     fn snprintf(buf: *mut c_char, n: usize, fmt: *const u8, ...) -> i32;
+    #[cfg(target_os = "macos")]
     fn system(cmd: *const c_char) -> i32;
 }
 
@@ -221,7 +222,7 @@ unsafe fn emit_raw_backtrace(self_path: &[u8], frames: &[*mut c_void]) {
             snprintf(
                 buf.as_mut_ptr() as *mut c_char,
                 buf.len(),
-                b"  %p (in %.*s)\n\0".as_ptr(),
+                c"  %p (in %.*s)\n".as_ptr().cast(),
                 f,
                 self_path.len() as i32,
                 self_path.as_ptr(),
