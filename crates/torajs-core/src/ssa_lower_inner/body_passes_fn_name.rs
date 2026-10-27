@@ -164,9 +164,9 @@ pub(crate) fn register_fn_name(
             .strip_prefix("__forward_")
             .or_else(|| name.strip_prefix("__fwdrecv_"))
             .unwrap_or(name);
-        // so does a method's value entry (`__dv_<target>`), reached
-        // through either wrapper or directly
-        let base = base.strip_prefix("__dv_").unwrap_or(base);
+        // so does a method's value entry, reached through either wrapper
+        // or directly
+        let base = crate::ast::value_entry_target(base);
         // 423-01 deconflict — a module-mangled decl (`__m<k>_<name>`)
         // answers the user spelling, mirroring the namespace object's
         // FIELD face (`B.tag.name` must say "tag").

@@ -96,13 +96,12 @@ pub(crate) fn is_arguments_face_param(name: &str) -> bool {
 }
 
 fn try_top_level_fn_decl(ctx: &mut LowerCtx<'_>, fn_name_ref: &str, name: &str) -> Option<Operand> {
-    let fn_decl = ctx.ast.stmts.iter().find_map(|s| match s {
+    let (fn_name_owned, params) = ctx.ast.stmts.iter().find_map(|s| match s {
         Stmt::FnDecl {
             name: n, params, ..
         } if n == fn_name_ref => Some((n.clone(), params.clone())),
         _ => None,
     })?;
-    let (fn_name_owned, params) = fn_decl;
     if name == "length" {
         return Some(Operand::ConstI64(expected_argument_count(&params) as i64));
     }
@@ -129,18 +128,12 @@ fn try_top_level_fn_decl(ctx: &mut LowerCtx<'_>, fn_name_ref: &str, name: &str) 
         n.clone()
     } else {
         // ES SetFunctionName — a static-method mangled ident answers
-        // the property key (same strip as the fn-addr registry rows),
-        // and so does a 423-01 module-deconflict one: `B.tag.name`
-        // says "tag" whether the read reached the body through the
-        // namespace object's FIELD or straight at the mangled
-        // declaration. The registry rows already strip both; this
-        // compile-time fold saw only the first until the namespace
-        // member direct-connect started handing it the second.
-        // a method's value entry (`__dv_<target>`) answers its target's
-        // name
-        let target = fn_name_owned
-            .strip_prefix("__dv_")
-            .unwrap_or(&fn_name_owned);
+        // the property key (same strip as the fn-addr registry rows), and
+        // so do a method's value entry and a 423-01 module-deconflict one:
+        // `B.tag.name` says "tag" whether the read reached the body
+        // through the namespace object's FIELD or straight at the mangled
+        // declaration.
+        let target = crate::ast::value_entry_target(&fn_name_owned);
         let base = crate::ssa_lower_inner::body_passes_fn_name::strip_module_mangle(target);
         crate::ssa_lower_inner::strip_static_method_name(base, &ctx.ast.class_parents)
             .unwrap_or(base)

@@ -10,7 +10,7 @@
 //! default would ever run (§10.2.11 evaluates it on every call that
 //! leaves the argument undefined).
 //!
-//! Such a read takes a second entry instead, `__dv_<name>`: the same
+//! Such a read takes a second entry instead, `__mval_<name>`: the same
 //! parameters, each defaulted one optional, its body a call of the
 //! declaration with every parameter passed on and each default the
 //! declaration leaves on the pad bound in its place when the argument
@@ -33,7 +33,13 @@ use super::{Ast, Expr, ExprId, Stmt, guardable_default};
 use crate::ast::Param;
 
 /// The prefix of a value entry's name.
-pub(crate) const VALUE_ENTRY: &str = "__dv_";
+pub(crate) const VALUE_ENTRY: &str = "__mval_";
+
+/// The declaration a value entry's name stands for, or the name itself
+/// when it names no entry.
+pub(crate) fn value_entry_target(n: &str) -> &str {
+    n.strip_prefix(VALUE_ENTRY).unwrap_or(n)
+}
 
 /// The declaration an entry is minted for: its parameters, the ones
 /// whose defaults the entry runs, its return annotation and its span.
@@ -171,7 +177,7 @@ fn is_literal(e: &Expr) -> bool {
     )
 }
 
-/// `function __dv_<name>(p: T | undefined = undefined, q: U, …, ...r: R[]) {
+/// `function __mval_<name>(p: T | undefined = undefined, q: U, …, ...r: R[]) {
 ///   return <name>(p === undefined ? d : p, q, …, ...r);
 /// }`, `d` the default of a parameter in `pads`
 fn entry_decl(
@@ -293,8 +299,8 @@ mod tests {
         ast.stmts.push(d);
         let read = ast.add_expr(Expr::Ident("__sm_C__s".into()));
         mint_value_entries(&mut ast, &["__sm_C__s".into()]);
-        assert!(reads(&ast, read, "__dv___sm_C__s"));
-        let params = entry_of(&ast, "__dv___sm_C__s").expect("the entry");
+        assert!(reads(&ast, read, "__mval___sm_C__s"));
+        let params = entry_of(&ast, "__mval___sm_C__s").expect("the entry");
         assert_eq!(params[0].type_ann.as_deref(), Some("__nullable(number)"));
         assert!(params[0].default.is_some());
     }
@@ -317,7 +323,7 @@ mod tests {
         ast.stmts.push(d);
         ast.add_expr(Expr::Ident("__sm_C__s".into()));
         mint_value_entries(&mut ast, &["__sm_C__s".into()]);
-        let params = entry_of(&ast, "__dv___sm_C__s").expect("the entry");
+        let params = entry_of(&ast, "__mval___sm_C__s").expect("the entry");
         assert_eq!(params[0].type_ann.as_deref(), Some("string"));
         assert!(params[0].default.is_none());
     }
@@ -344,7 +350,7 @@ mod tests {
         mint_value_entries(&mut ast, &["__sm_C__s".into()]);
         assert!(reads(&ast, callee, "__sm_C__s"));
         assert!(reads(&ast, read, "__sm_C__s"));
-        assert!(entry_of(&ast, "__dv___sm_C__s").is_none());
+        assert!(entry_of(&ast, "__mval___sm_C__s").is_none());
     }
 
     #[test]
@@ -356,7 +362,7 @@ mod tests {
         let read = ast.add_expr(Expr::Ident("__sm_C__s".into()));
         mint_value_entries(&mut ast, &["__sm_C__s".into()]);
         assert!(reads(&ast, read, "__sm_C__s"));
-        assert!(entry_of(&ast, "__dv___sm_C__s").is_none());
+        assert!(entry_of(&ast, "__mval___sm_C__s").is_none());
     }
 
     #[test]
@@ -367,6 +373,6 @@ mod tests {
         let read = ast.add_expr(Expr::Ident("f".into()));
         mint_value_entries(&mut ast, &["f".into()]);
         assert!(reads(&ast, read, "f"));
-        assert!(entry_of(&ast, "__dv_f").is_none());
+        assert!(entry_of(&ast, "__mval_f").is_none());
     }
 }
