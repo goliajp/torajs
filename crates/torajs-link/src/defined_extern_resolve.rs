@@ -22,7 +22,7 @@
 //! iteration walked garbage, and the leaf fixture SIGSEGV'd at
 //! `cycle_collect + 84`.
 
-use crate::archive_emit::member_data_layouts;
+use crate::archive_link::member_data_layouts;
 use crate::archives_merge::MergedArchives;
 use crate::class_name_table_layout::apply_class_name_table_overrides;
 use crate::data_section_layout::DataSectionLayout;

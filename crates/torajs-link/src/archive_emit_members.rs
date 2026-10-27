@@ -2,7 +2,8 @@
 //! member's `__text` patched in place against the effective symbol
 //! table, and its other `__TEXT,*` sections sliced out unchanged.
 
-use crate::archive_emit::{member_data_layouts, pad_to};
+use crate::archive_emit::pad_to;
+use crate::archive_link::member_data_layouts;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
 use crate::archives_merge::MergedArchives;
 use crate::member_apply::{MemberRelocApplyError, apply_member_relocs};

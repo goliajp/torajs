@@ -21,6 +21,7 @@ use crate::archive_link_member_scan::{MemberScanLayouts, scan_member_text_and_sy
 use crate::archives_merge::{
     MergedArchives, RequiredMembers, compute_required_members_cached, merge_archive_indexes,
 };
+use crate::data_section_layout::DataSectionLayout;
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::dead_strip_repack::DeadRows;
 use crate::exec::LinkConfig;
@@ -33,6 +34,16 @@ pub use crate::member_text::{MemberTextError, parse_member_text_section};
 pub(crate) fn round_up_to(value: u64, align: u64) -> u64 {
     debug_assert!(align.is_power_of_two());
     (value + align - 1) & !(align - 1)
+}
+
+/// Per-member `__DATA,*` placement slice (empty when the member has
+/// no data sections — pre-2e behaviour).
+pub(crate) fn member_data_layouts(layout: &ArchiveLayout, m_idx: usize) -> &[DataSectionLayout] {
+    layout
+        .data_non_text_layouts
+        .get(m_idx)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
 }
 
 /// File + virtual layout for a `LinkConfig` against its runtime

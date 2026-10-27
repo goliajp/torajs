@@ -4,7 +4,7 @@
 
 use torajs_obj::ARM64_RELOC_UNSIGNED;
 
-use crate::archive_emit::member_data_layouts;
+use crate::archive_link::member_data_layouts;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
 use crate::archives_merge::MergedArchives;
 use crate::dyld_syms::DyldLib;

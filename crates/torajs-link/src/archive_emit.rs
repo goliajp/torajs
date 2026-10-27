@@ -12,7 +12,6 @@ use crate::archives_merge::merge_archive_indexes;
 use crate::chained_fixups_call::recompute_chained_fixups_with_data_rebase;
 use crate::class_name_table_layout::build_class_name_table_payload;
 use crate::data_section_emit::DataAt;
-use crate::data_section_layout::DataSectionLayout;
 use crate::dead_strip_config::{Retired, Stripped, detach_image, strip_inputs};
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::defined_extern_resolve::{effective_syms, link_defined_syms};
@@ -274,16 +273,6 @@ fn emit_binary(
     );
 
     Ok(buf)
-}
-
-/// Per-member `__DATA,*` placement slice (empty when the member has
-/// no data sections — pre-2e behaviour).
-pub(crate) fn member_data_layouts(layout: &ArchiveLayout, m_idx: usize) -> &[DataSectionLayout] {
-    layout
-        .data_non_text_layouts
-        .get(m_idx)
-        .map(Vec::as_slice)
-        .unwrap_or(&[])
 }
 
 pub(crate) fn pad_to(buf: &mut Vec<u8>, target_len: usize) {

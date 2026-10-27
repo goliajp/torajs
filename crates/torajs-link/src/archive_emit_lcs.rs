@@ -11,9 +11,9 @@ use torajs_obj::{
     VM_PROT_READ,
 };
 
-use crate::archive_emit::member_data_layouts;
 use crate::archive_emit_lc_meta::{EmitLcMeta, compute_emit_lc_meta};
 use crate::archive_link::ArchiveLayout;
+use crate::archive_link::member_data_layouts;
 use crate::data_section_emit::build_data_non_text_section_64_entries;
 use crate::defined_extern_resolve::section_vaddr_for_sym;
 use crate::dyld_emit::{build_data_segment, build_stubs_section};

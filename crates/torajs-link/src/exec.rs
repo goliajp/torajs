@@ -15,6 +15,7 @@ use torajs_obj::{
     VM_PROT_READ,
 };
 
+use crate::archive_link::round_up_to;
 use crate::lc::{
     APPLE_SILICON_PAGE_SIZE, BUILD_VERSION_CMDSIZE, DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE,
     LOAD_DYLINKER_CMDSIZE, MAIN_CMDSIZE, MH_DYLDLINK, MH_EXECUTE, MH_NOUNDEFS, MH_PIE, MH_TWOLEVEL,
@@ -146,13 +147,6 @@ pub struct LinkConfig {
     /// `__torajs_regex_compile_baked(image, matchers, meta_ptr, pat)`
     /// with each `__torajs_baked_regex_<index>` symbol as its meta.
     pub baked_regex_entries: Vec<UserBakedRegexEntry>,
-}
-
-/// Round `value` up to the nearest multiple of `align` (which
-/// must be a power of two).
-fn round_up_to(value: u64, align: u64) -> u64 {
-    debug_assert!(align.is_power_of_two());
-    (value + align - 1) & !(align - 1)
 }
 
 /// The load commands' total size, known up front so the `__text`
