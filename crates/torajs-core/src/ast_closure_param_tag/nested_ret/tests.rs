@@ -165,3 +165,76 @@ fn mixed_closures_whose_value_escapes_keep_their_reprs() {
         assert_eq!(ret_ann(&ast, "mix"), BARE, "{tail}");
     }
 }
+
+#[test]
+fn mixed_closures_keep_their_reprs_wherever_the_value_goes() {
+    for tail in [
+        "const m = new Map();\nm.set(\"a\", mix(false));\nconsole.log(m.get(\"a\")()(1));\n",
+        "const o = { h: mix(false) };\nconsole.log(o.h()(1));\n",
+        "console.log([...[mix(false)]][0]()(1));\n",
+        "async function a() { return mix(false); }\na().then((g) => console.log(g()(1)));\n",
+    ] {
+        let ast = pass_output(&format!("{HEAD}{MIX}{tail}"));
+        assert_eq!(ret_ann(&ast, "mix"), BARE, "{tail}");
+    }
+}
+
+/// The lifted function a `const` arrow initializes.
+fn lifted_of(ast: &Ast, c: &str) -> String {
+    let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
+    while let Some(s) = stack.pop() {
+        if let Stmt::LetDecl { name, init, .. } = s
+            && name == c
+            && let Some(l) = lifted_name(ast, *init)
+        {
+            return l;
+        }
+        push_child_stmts(s, &mut stack);
+    }
+    panic!("no const arrow {c}")
+}
+
+const MIX_ARROW: &str = "const mixA = (b: boolean): (() => (x: number) => number) => {\n\
+                         if (b) return () => f;\n  return () => inc;\n};\n";
+
+/// The closure repr a return spelling gives the function it hands back.
+fn inner_cls(ann: &str) -> bool {
+    split(ann).is_some_and(|(_, _, _, r)| split(r).is_some_and(|(_, m, _, _)| m == "__cls"))
+}
+
+#[test]
+fn a_const_arrow_answers_together_only_where_its_const_calls_through() {
+    let called = pass_output(&format!(
+        "{HEAD}{MIX_ARROW}console.log(mixA(true)()(1), mixA(false)()(1));\n"
+    ));
+    let a = ret_ann(&called, &lifted_of(&called, "mixA"));
+    assert!(inner_cls(&a), "{a}");
+    let escaped = pass_output(&format!(
+        "{HEAD}{MIX_ARROW}const g: () => (x: number) => number = mixA(false);\nconsole.log(g()(1));\n"
+    ));
+    let a = ret_ann(&escaped, &lifted_of(&escaped, "mixA"));
+    assert!(!inner_cls(&a), "{a}");
+}
+
+#[test]
+fn a_returned_arrow_never_bound_keeps_its_reprs() {
+    // the arrow is handed on, not bound to a name: where its results
+    // land is not followed here
+    let ast = pass_output(&format!(
+        "{HEAD}function relay(): (b: boolean) => () => (x: number) => number {{\n\
+         return (b: boolean): (() => (x: number) => number) => {{ if (b) return () => f; return () => inc; }};\n}}\n\
+         const g: () => (x: number) => number = relay()(false);\nconsole.log(g()(1));\n"
+    ));
+    let lifted = match decl(&ast, "relay") {
+        Stmt::FnDecl { body, .. } => body
+            .iter()
+            .find_map(|s| match s {
+                Stmt::Return(Some(e)) => lifted_name(&ast, *e),
+                _ => None,
+            })
+            .expect("returned arrow"),
+        _ => unreachable!(),
+    };
+    let a = ret_ann(&ast, &lifted);
+    assert!(!inner_cls(&a), "{a}");
+}

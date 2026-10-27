@@ -103,7 +103,7 @@ impl NestedRets {
                             slots.push(Delivery {
                                 slot: Slot::Ret(name.clone()),
                                 lits,
-                                closed: flow.only_called(name, 1 + depth(ann)),
+                                closed: flow.ret_closed(name, 1 + depth(ann)),
                             });
                         }
                     }

@@ -1,6 +1,11 @@
 //! Where a slot's values can go: the reads of every name, the call each
 //! read is the callee of, and the names whose binding something other
 //! than its declaration can change.
+//!
+//! A lifted closure is read through its `Expr::Closure`, never as an
+//! ident, so that literal counts as one read of the lifted function:
+//! a read that is no callee. A literal that is nothing but the
+//! initializer of a `const` reads as that const instead.
 
 use std::collections::{HashMap, HashSet};
 
@@ -17,6 +22,9 @@ pub(super) struct Flow {
     written: HashSet<String>,
     /// names a closure env carries: read through the env, not as an ident
     captured: HashSet<String>,
+    /// the `const` a closure literal initializes, when the program
+    /// holds that literal nowhere else
+    init_of: HashMap<ExprId, String>,
 }
 
 impl Flow {
@@ -26,7 +34,44 @@ impl Flow {
             call_of: HashMap::new(),
             written: HashSet::new(),
             captured: HashSet::new(),
+            init_of: HashMap::new(),
         };
+        let mut held: HashMap<ExprId, usize> = HashMap::new();
+        let mut count = |c: ExprId| {
+            if matches!(ast.get_expr(c), Expr::Closure { .. }) {
+                *held.entry(c).or_default() += 1;
+            }
+        };
+        for i in 0..ast.exprs.len() {
+            visit_expr_children(ast, ExprId(i as u32), &mut count);
+        }
+        let mut consts: Vec<(ExprId, &String)> = Vec::new();
+        let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
+        for s in &ast.stmts {
+            visit_stmt_exprs(s, &mut count);
+        }
+        while let Some(s) = stack.pop() {
+            match s {
+                Stmt::FnDecl { body, .. } => {
+                    for b in body {
+                        visit_stmt_exprs(b, &mut count);
+                    }
+                }
+                Stmt::LetDecl {
+                    mutable: false,
+                    name,
+                    init,
+                    ..
+                } => consts.push((*init, name)),
+                _ => {}
+            }
+            push_child_stmts(s, &mut stack);
+        }
+        for (init, name) in consts {
+            if held.get(&init) == Some(&1) {
+                flow.init_of.insert(init, name.clone());
+            }
+        }
         for (i, e) in ast.exprs.iter().enumerate() {
             let id = ExprId(i as u32);
             match e {
@@ -39,7 +84,12 @@ impl Flow {
                         flow.written.insert(n.clone());
                     }
                 }
-                Expr::Closure { captures, .. } => flow.captured.extend(captures.iter().cloned()),
+                Expr::Closure {
+                    fn_name, captures, ..
+                } => {
+                    flow.reads.entry(fn_name.clone()).or_default().push(id);
+                    flow.captured.extend(captures.iter().cloned());
+                }
                 _ => {}
             }
         }
@@ -78,6 +128,21 @@ impl Flow {
     /// anywhere but in those calls.
     pub(super) fn only_called(&self, n: &str, depth: usize) -> bool {
         !self.captured.contains(n) && self.reads(n).iter().all(|e| self.applied(*e) >= depth)
+    }
+
+    /// The return of `f` lands nowhere but in calls applying it `depth`
+    /// times in a row: `f` is read at all (a function never read by
+    /// name, like a class method, is reached some way this pass does
+    /// not see), and each read either applies it that deep or is the
+    /// literal initializing a `const` every read of which does.
+    pub(super) fn ret_closed(&self, f: &str, depth: usize) -> bool {
+        let rs = self.reads(f);
+        !rs.is_empty()
+            && !self.captured.contains(f)
+            && rs.iter().all(|e| match self.init_of.get(e) {
+                Some(c) => self.only_called(c, depth),
+                None => self.applied(*e) >= depth,
+            })
     }
 
     /// A parameter the program never rebinds: no assignment or update
