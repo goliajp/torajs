@@ -48,18 +48,13 @@ pub(super) fn arg_admitted(
     {
         return true;
     }
-    // a binding typed by its annotation that holds a value of another
-    // face hands the callee that face (`fn_face::held_face`)
-    if let Some(face) = held_face(checker, ast, *arg_id)
-        && fn_face_into_fn_param(checker, ast, eid, callee, &face, param_ty, i)
-    {
+    if held_face_admitted(checker, ast, eid, callee, i, param_ty, arg_id) {
         return true;
     }
-    // a census slot handed on: the parameter holds what it holds
-    if box_census_arg(checker, ast, (*callee, i), (param_ty, arg_ty, *arg_id)) {
-        return true;
-    }
-    if param_ty == &Type::Any || arg_ty == param_ty {
+    // a census slot handed on: the parameter holds what it holds (the
+    // census records the slot whether or not it decides the admit)
+    let census = box_census_arg(checker, ast, (*callee, i), (param_ty, arg_ty, *arg_id));
+    if census || param_ty == &Type::Any || arg_ty == param_ty {
         return true;
     }
     if let Some(fits) = crate::iface_witness::class_admit(param_ty, arg_ty) {
@@ -146,6 +141,21 @@ pub(super) fn arg_admitted(
     // lattice the let-decl lane uses. See
     // [`crate::check_type_of_call_struct_field_covariance`].
     crate::check_type_of_call_struct_field_covariance::matches(checker, param_ty, arg_ty)
+}
+
+/// A binding typed by its annotation that holds a value of another face
+/// hands the callee that face (`fn_face::held_face`).
+fn held_face_admitted(
+    checker: &mut Checker,
+    ast: &Ast,
+    eid: ExprId,
+    callee: &ExprId,
+    i: usize,
+    param_ty: &Type,
+    arg_id: &ExprId,
+) -> bool {
+    held_face(checker, ast, *arg_id)
+        .is_some_and(|face| fn_face_into_fn_param(checker, ast, eid, callee, &face, param_ty, i))
 }
 
 /// Rotation 365 fn-arg track — a rest-tail closure value (an

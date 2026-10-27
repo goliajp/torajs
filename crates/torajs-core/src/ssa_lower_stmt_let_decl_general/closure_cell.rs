@@ -49,28 +49,7 @@ pub(super) fn init_yields_closure_cell(ctx: &LowerCtx, init: ExprId) -> bool {
             // a module global a body reads (`const h: H | undefined = g`)
             None => matches!(ctx.globals.get(n), Some(Type::Closure(_) | Type::Any)),
         },
-        // a class method read as a value: the prototype's method cell
-        Expr::Member { .. }
-            if crate::check_type_of_call::fn_face::is_method_value(
-                ctx.expr_types,
-                ctx.ast,
-                init,
-            ) =>
-        {
-            true
-        }
-        Expr::Member { obj, name } => {
-            let Some(crate::check::Type::Struct(fields)) = ctx.expr_types.get(obj) else {
-                return false;
-            };
-            fields.iter().any(|(n, t)| {
-                let t = match t {
-                    crate::check::Type::Nullable(inner) => inner.as_ref(),
-                    other => other,
-                };
-                n == name && matches!(t, crate::check::Type::Function(..))
-            })
-        }
+        Expr::Member { obj, name } => member_yields_cell(ctx, init, *obj, name),
         // an element of a function array, whatever the array expression
         // (`hs[0]`, `this.fs[0]`, `mk()[0]`, `hs.at(-1)!`): its slots are
         // Closure-repr (`ssa_lower_parse_type::parse_arr_suffix`), or
@@ -98,6 +77,24 @@ pub(super) fn init_yields_closure_cell(ctx: &LowerCtx, init: ExprId) -> bool {
         Expr::Nullish { lhs, rhs } => cell_arms(ctx, [*lhs, *rhs]),
         _ => false,
     }
+}
+
+/// A class method read as a value is the prototype's method cell; a
+/// struct's fn-typed field read is a Closure-repr slot.
+fn member_yields_cell(ctx: &LowerCtx, init: ExprId, obj: ExprId, name: &str) -> bool {
+    if crate::check_type_of_call::fn_face::is_method_value(ctx.expr_types, ctx.ast, init) {
+        return true;
+    }
+    let Some(crate::check::Type::Struct(fields)) = ctx.expr_types.get(&obj) else {
+        return false;
+    };
+    fields.iter().any(|(n, t)| {
+        let t = match t {
+            crate::check::Type::Nullable(inner) => inner.as_ref(),
+            other => other,
+        };
+        n == name && matches!(t, crate::check::Type::Function(..))
+    })
 }
 
 /// Both arms of a choice yield cells, or one does and the other is the

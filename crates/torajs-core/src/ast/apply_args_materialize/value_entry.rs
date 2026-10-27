@@ -197,27 +197,7 @@ fn entry_decl(
     crate::ast::clone_body_tables::migrate(&mut cloner);
     let params: Vec<Param> = params.iter().map(|p| entry_param(ast, p)).collect();
     let args: Vec<ExprId> = (params.iter().zip(dflts))
-        .map(|(p, d)| {
-            let read = ast.add_expr(Expr::Ident(p.name.clone()));
-            match d {
-                _ if p.is_rest => ast.add_expr(Expr::Spread { expr: read }),
-                Some(d) => {
-                    let right = ast.add_expr(Expr::Ident("undefined".into()));
-                    let cond = ast.add_expr(Expr::BinOp {
-                        op: crate::ast::BinOp::Eq,
-                        left: read,
-                        right,
-                    });
-                    let else_branch = ast.add_expr(Expr::Ident(p.name.clone()));
-                    ast.add_expr(Expr::Ternary {
-                        cond,
-                        then_branch: d,
-                        else_branch,
-                    })
-                }
-                None => read,
-            }
-        })
+        .map(|(p, d)| guarded_arg(ast, p, d))
         .collect();
     let callee = ast.add_expr(Expr::Ident(target.to_string()));
     let call = ast.add_expr(Expr::Call { callee, args });
@@ -229,6 +209,31 @@ fn entry_decl(
         body: vec![Stmt::Return(Some(call))],
         is_generator: false,
         span,
+    }
+}
+
+/// The argument the entry passes for its parameter `p`: spread for a
+/// rest, `p === undefined ? d : p` for one whose default `d` it runs,
+/// `p` as it is otherwise.
+fn guarded_arg(ast: &mut Ast, p: &Param, d: Option<ExprId>) -> ExprId {
+    let read = ast.add_expr(Expr::Ident(p.name.clone()));
+    match d {
+        _ if p.is_rest => ast.add_expr(Expr::Spread { expr: read }),
+        Some(d) => {
+            let right = ast.add_expr(Expr::Ident("undefined".into()));
+            let cond = ast.add_expr(Expr::BinOp {
+                op: crate::ast::BinOp::Eq,
+                left: read,
+                right,
+            });
+            let else_branch = ast.add_expr(Expr::Ident(p.name.clone()));
+            ast.add_expr(Expr::Ternary {
+                cond,
+                then_branch: d,
+                else_branch,
+            })
+        }
+        None => read,
     }
 }
 
