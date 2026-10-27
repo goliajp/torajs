@@ -49,6 +49,16 @@ pub(super) fn init_yields_closure_cell(ctx: &LowerCtx, init: ExprId) -> bool {
             // a module global a body reads (`const h: H | undefined = g`)
             None => matches!(ctx.globals.get(n), Some(Type::Closure(_) | Type::Any)),
         },
+        // a class method read as a value: the prototype's method cell
+        Expr::Member { .. }
+            if crate::check_type_of_call::fn_face::is_method_value(
+                ctx.expr_types,
+                ctx.ast,
+                init,
+            ) =>
+        {
+            true
+        }
         Expr::Member { obj, name } => {
             let Some(crate::check::Type::Struct(fields)) = ctx.expr_types.get(obj) else {
                 return false;

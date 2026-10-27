@@ -44,7 +44,7 @@ use crate::check::{Checker, FnSlot, Type, WidenTarget};
 
 mod class_bodies;
 mod handed_on;
-pub(crate) use class_bodies::class_method_decls;
+pub(crate) use class_bodies::{class_method_decls, is_method_value};
 pub(crate) use handed_on::{box_census_arg, held_face};
 
 /// Record the call `eid` as a face-widen site for argument `i` when the

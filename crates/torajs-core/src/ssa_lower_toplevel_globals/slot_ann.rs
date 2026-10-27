@@ -107,14 +107,16 @@ pub(super) fn slot_ty_from_ann(
         (cell_fns, globals),
         (degraded, widened),
     );
-    // Any other Any-typed init (an any-bound ident, an any member read)
+    // Any other Any-typed init (an any-bound ident, an any member read,
+    // a class method read as a value, whatever face the checker gives it)
     // carries the cell shape too, but K.4's global-init store lane has
     // no Any→Closure conversion: it stays main-local, where the fn-local
     // let lane converts (`initial_let_ty` mirror); a named-fn read of it
     // is the recorded main-local unknown-ident limitation.
     if matches!(parsed, Type::FnSig(_))
         && !init_is_lifted_arrow
-        && matches!(expr_types.get(&init), Some(crate::check::Type::Any))
+        && (matches!(expr_types.get(&init), Some(crate::check::Type::Any))
+            || crate::check_type_of_call::fn_face::is_method_value(expr_types, ast, init))
     {
         return None;
     }

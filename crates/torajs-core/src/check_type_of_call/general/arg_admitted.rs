@@ -56,7 +56,9 @@ pub(super) fn arg_admitted(
         return true;
     }
     // a census slot handed on: the parameter holds what it holds
-    box_census_arg(checker, ast, (*callee, i), (param_ty, *arg_id));
+    if box_census_arg(checker, ast, (*callee, i), (param_ty, arg_ty, *arg_id)) {
+        return true;
+    }
     if param_ty == &Type::Any || arg_ty == param_ty {
         return true;
     }

@@ -32,7 +32,7 @@
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::face_slots::{self, faces_differ};
 use crate::check::{Checker, FnSlot, Type};
-use crate::check_type_of_call::fn_face::{Face, held_face, let_face_ann};
+use crate::check_type_of_call::fn_face::{Face, held_face, is_method_value, let_face_ann};
 
 /// Record the binding (annotation `ann`, initializer `init`) whose
 /// initializer type `init_ty` differs from the annotated `ann_ty`
@@ -208,7 +208,8 @@ pub(crate) fn census_value(checker: &mut Checker, ast: &Ast, e: ExprId) -> bool 
         // function of the return census hands back
         _ => {
             return face_slots::elem_value(checker, ast, e).is_some()
-                || face_slots::ret_value(checker, ast, e);
+                || face_slots::ret_value(checker, ast, e)
+                || is_method_value(&checker.expr_types, ast, e);
         }
     };
     let Some(info) = checker.lookup(n) else {

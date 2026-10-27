@@ -56,3 +56,17 @@ pub(crate) fn class_method_decls(
     );
     out
 }
+
+/// Is `e`, past any `as` wrapping, a class method read off its receiver
+/// as a value (`c.t`)? Whatever face its type spells, the value is the
+/// prototype's method cell, and only its boxed entry supplies the
+/// receiver and the defaults.
+pub(crate) fn is_method_value(types: &HashMap<ExprId, Type>, ast: &Ast, mut e: ExprId) -> bool {
+    while let crate::ast::Expr::As { expr, .. } = ast.get_expr(e) {
+        e = *expr;
+    }
+    let crate::ast::Expr::Member { obj, name } = ast.get_expr(e) else {
+        return false;
+    };
+    !class_method_decls(types, ast, *obj, name).is_empty()
+}
