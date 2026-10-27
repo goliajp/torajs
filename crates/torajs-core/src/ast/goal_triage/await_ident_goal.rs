@@ -15,7 +15,7 @@
 //! script goal refuses instead is a top-level AwaitExpression the
 //! parser read for the module goal.
 
-use super::Ast;
+use super::super::Ast;
 
 /// `Some(msg)` = goal SyntaxError (the caller reports it as a parse
 /// error and stops). The module goal refuses the admitted names; the

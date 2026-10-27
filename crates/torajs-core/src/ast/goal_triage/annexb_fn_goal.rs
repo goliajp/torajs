@@ -17,9 +17,9 @@
 //! its job and nothing moves.
 //!
 //! Same three-part shape as [`super::yield_ident_goal`] and
-//! [`super::legacy_octal_sites`].
+//! [`super::super::legacy_octal_sites`].
 
-use super::Ast;
+use super::super::Ast;
 
 /// `Some(msg)` = strict-goal SyntaxError (the caller reports it as a
 /// parse error and stops). Sloppy goal always answers `None`.

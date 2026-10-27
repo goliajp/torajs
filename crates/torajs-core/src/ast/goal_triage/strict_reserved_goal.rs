@@ -14,7 +14,7 @@
 //! clause a site belongs to is recoverable from the name itself and
 //! nothing has to be tagged at record time.
 
-use super::Ast;
+use super::super::Ast;
 
 /// `Some(msg)` = strict-goal SyntaxError (the caller reports it as a
 /// parse error and stops). Sloppy goal always answers `None`.

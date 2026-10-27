@@ -2,8 +2,8 @@
 //! §B.1.2 string escapes are ordinary sloppy-script spellings and a
 //! SyntaxError under a strict goal.
 //!
-//! Same three-part shape as [`super::strict_reserved_goal`] and
-//! [`super::yield_ident_goal`]: the lexer already gave every one of
+//! Same three-part shape as [`super::goal_triage`]
+//! gates: the lexer already gave every one of
 //! these its sloppy VALUE (`"\101"` is `"A"`, `010` is `8` — see
 //! [`crate::lexer::legacy_octal`]), the positions park here, and this
 //! gate answers the one question the lexer could not, the goal being

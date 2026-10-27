@@ -16,9 +16,9 @@
 //! strict code, and that is stamped only after the parse.
 //!
 //! Same three-part shape as [`super::annexb_fn_goal`] and
-//! [`super::legacy_octal_sites`].
+//! [`super::super::legacy_octal_sites`].
 
-use super::Ast;
+use super::super::Ast;
 
 /// `Some(msg)` = strict-goal SyntaxError (the caller reports it as a
 /// parse error and stops). Sloppy goal always answers `None`.

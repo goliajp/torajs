@@ -11,7 +11,7 @@
 //! the strict-goal SyntaxError; under the sloppy goal the admitted
 //! identifiers are already exactly right and nothing moves.
 
-use super::Ast;
+use super::super::Ast;
 
 /// `Some(msg)` = strict-goal SyntaxError (the caller reports it as a
 /// parse error and stops). Sloppy goal always answers `None`.
