@@ -196,8 +196,8 @@ pub(crate) fn lower_any_field(
 /// steps in the operand's own numeric domain, and the tag-gated
 /// member-set tail stores the new value with the full setter /
 /// refusal semantics (write-back included for a named Any receiver).
-/// The expression answers the coerced OLD value — owned, so the
-/// PostIncr eid joins `owned_member_reads` and consumers release it.
+/// The answer (the coerced old value, or the stepped one for prefix)
+/// is owned, so the eid joins `owned_member_reads`.
 // operands of one member update plus the receiver ownership facts
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn lower_member_any(
@@ -213,9 +213,8 @@ pub(crate) fn lower_member_any(
     let old_box = crate::ssa_lower_any_member::lower_any_member_read(ctx, target, obj_val, field);
     let old_slot = ctx.alloca(Type::Any, Some("__incr_old"));
     let flag = Operand::ConstI64(if step.is_inc { 1 } else { 0 });
-    let cur_block = ctx.cur_block;
     let new_v = ctx.f.append_inst(
-        cur_block,
+        ctx.cur_block,
         InstKind::Call(
             ctx.intrinsics.anyv_incr_value,
             vec![old_box, flag, Operand::Value(old_slot)],
@@ -226,18 +225,15 @@ pub(crate) fn lower_member_any(
     ctx.emit_drop_value(old_box, Type::Any);
     // A throwing ToNumeric leaves both answers undefined: no PutValue.
     ctx.emit_throw_check(None);
-    // Owned unbox (tag, payload+1) feeds the member-set kernel; the
-    // surplus box stake releases after the store — the
-    // `lower_dynobj_assign_any_payload` contract.
-    let cur_block = ctx.cur_block;
+    // the member-set kernel takes the owned unbox's stake on every path
     let tag_v = ctx.f.append_inst(
-        cur_block,
+        ctx.cur_block,
         InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![Operand::Value(new_v)]),
         Type::I64,
         None,
     );
     let val_v = ctx.f.append_inst(
-        cur_block,
+        ctx.cur_block,
         InstKind::Call(
             ctx.intrinsics.any_unbox_value_owned,
             vec![Operand::Value(new_v)],
@@ -245,6 +241,21 @@ pub(crate) fn lower_member_any(
         Type::I64,
         None,
     );
+    let old = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::Load(Type::Any, Operand::Value(old_slot), 0),
+        Type::Any,
+        None,
+    );
+    // only the answer stays owned past the setter, parked for a throwing
+    // one; the other goes now (`new_v`'s box stake is not the kernel's)
+    let (answer, spare) = if step.is_prefix {
+        (new_v, old)
+    } else {
+        (old, new_v)
+    };
+    ctx.emit_drop_value(Operand::Value(spare), Type::Any);
+    let parked = ctx.push_throw_temp(Operand::Value(answer), Type::Any);
     crate::ssa_lower_assign_member_any::emit_any_member_set(
         ctx,
         obj_val,
@@ -254,20 +265,7 @@ pub(crate) fn lower_member_any(
         &obj_ident,
         recv_owned,
     );
+    ctx.pop_throw_temp(parked);
     ctx.owned_member_reads.insert(eid);
-    if step.is_prefix {
-        // Prefix answers the stepped value, owned like the old one
-        // is: the set took one stake off `new_v`'s box, the drop
-        // below would release the other — keep it for the consumer.
-        return Operand::Value(new_v);
-    }
-    ctx.emit_drop_value(Operand::Value(new_v), Type::Any);
-    let cur_block = ctx.cur_block;
-    let old = ctx.f.append_inst(
-        cur_block,
-        InstKind::Load(Type::Any, Operand::Value(old_slot), 0),
-        Type::Any,
-        None,
-    );
-    Operand::Value(old)
+    Operand::Value(answer)
 }

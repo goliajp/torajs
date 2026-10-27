@@ -1,0 +1,34 @@
+bigint post++ caught no 11n
+bigint pre++ caught no 11n
+bigint post-- caught no 9n
+bigint pre-- caught no 9n
+bigint after throws 10
+bigint post answer 10 now 11
+bigint pre answer 12 now 12
+bigint post dec answer 12 now 11
+string post++ caught no 8
+string pre++ caught no 8
+string post-- caught no 6
+string pre-- caught no 6
+string after throws 7
+string post answer 7 now 8
+string pre answer 9 now 9
+string post dec answer 9 now 8
+object post++ caught no 4n
+object pre++ caught no 4n
+object post-- caught no 2n
+object pre-- caught no 2n
+object after throws [object Object]
+object post answer 3 now 4
+object pre answer 5 now 5
+object post dec answer 5 now 4
+number post++ caught no 2.5
+number pre++ caught no 2.5
+number post-- caught no 0.5
+number pre-- caught no 0.5
+number after throws 1.5
+number post answer 1.5 now 2.5
+number pre answer 3.5 now 3.5
+number post dec answer 3.5 now 2.5
+fresh post caught 7
+fresh pre caught 7
