@@ -82,7 +82,8 @@ impl<'a> Kins<'a> {
         (0..t.user_tys.len())
             .map(|i| {
                 let ty = t.user_tys[i];
-                let test = slot_test(ty, arr_layouts, &|sid| self.sid_tag(sid), undef_misses);
+                let misses = undef_misses || t.pad_dflts.get(i).copied().unwrap_or(false);
+                let test = slot_test(ty, arr_layouts, &|sid| self.sid_tag(sid), misses);
                 let ann = t.type_anns.get(i).and_then(|a| a.as_deref());
                 self.slot(strings, test, ty, ann)
             })

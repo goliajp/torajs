@@ -144,7 +144,7 @@ pub(super) fn guardable_default(
 /// The value an omitted argument binds and nothing more: the `undefined`
 /// literal (also this pass's own pad), or the per-type sentinel an
 /// optional `x?: T` slot is padded with. There is no default to run.
-pub(super) fn is_absent_default(ast: &Ast, d: ExprId) -> bool {
+pub(crate) fn is_absent_default(ast: &Ast, d: ExprId) -> bool {
     matches!(ast.get_expr(d), Expr::Ident(n)
         if n == "undefined" || n.starts_with(super::UNDEF_SLOT_MARKER))
 }

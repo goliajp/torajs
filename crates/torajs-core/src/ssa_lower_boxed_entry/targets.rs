@@ -16,7 +16,7 @@ use crate::ast::{Ast, Stmt};
 use crate::ssa::{self, FuncId, Type};
 
 mod head;
-use head::head_shape;
+use head::{head_shape, sig_only_slots};
 
 /// The module tables the targets loop reads, bundled once per
 /// synthesis so the loop and [`target_facts`] share one carrier.
@@ -104,31 +104,6 @@ pub(super) fn collect_boxed_targets(tables: &TargetTables<'_>) -> Vec<BoxedEntry
         }
     }
     targets
-}
-
-/// The SSA signature slots ahead of the user parameters that the AST
-/// param list does not spell. Two skip counts since RFC
-/// 20260810-indirect-argc-abi S1: the AST param list has no hidden
-/// slot, the SSA sig of an `__env`-first body has the injected I64
-/// `__torajs_argc` at position 1 — cutting both sides with one count
-/// was the exact AST↔sig mis-align this split exists to prevent.
-/// S1-T1 — the this-first method_argv family carries the same
-/// sig-only slot (shared predicate: pass 1 / setup_fn_params / here),
-/// and a head-less body (a class factory carrying its constructor's
-/// channel, `arguments_object_ctor_factory`) has it at 0.
-fn sig_only_slots(
-    ast: &Ast,
-    name: &str,
-    params: &[crate::ast::Param],
-    first_is_env: bool,
-    feeds_env: bool,
-) -> usize {
-    let this_hidden =
-        crate::ssa_lower_pass_1::this_first_hidden_argc_pos(ast, name, params).is_some();
-    let headless_hidden = !feeds_env
-        && !this_hidden
-        && crate::ssa_lower_pass_1::hidden_argc_pos(ast, name, params) == Some(0);
-    usize::from(first_is_env) + usize::from(this_hidden) + usize::from(headless_hidden)
 }
 
 /// The per-FnDecl facts of one admitted target — everything the
@@ -227,13 +202,7 @@ fn target_facts(
     } else {
         params[ast_skip..].iter().collect()
     };
-    let dflt_lits: Vec<Option<DfltLit>> = dflt_params
-        .iter()
-        .map(|p| {
-            p.default
-                .and_then(|d| DfltLit::of_default_expr(ast.get_expr(d)))
-        })
-        .collect();
+    let (dflt_lits, pad_dflts) = head::defaults(ast, &dflt_params);
     // RFC 20260808 knife 2 — a promoted `__this` param sitting
     // AFTER the (possibly empty) argc/argv slot run is a
     // recv-first body's receiver channel: every dispatch to a
@@ -295,6 +264,7 @@ fn target_facts(
         feeds_env: feeds_env && relay.is_none(),
         hidden_argc: hidden > 0,
         dflt_lits,
+        pad_dflts,
         type_anns: dflt_params.iter().map(|p| p.type_ann.clone()).collect(),
         rest,
         rest_kind,
@@ -334,6 +304,9 @@ pub(super) struct BoxedEntryTarget {
     /// method_argv family); the adapter forwards its own argc there.
     pub(super) hidden_argc: bool,
     pub(super) dflt_lits: Vec<Option<DfltLit>>,
+    /// Per user slot: its default is left to the twin
+    /// ([`super::fit_tag::SlotTest::undef_misses`]).
+    pub(super) pad_dflts: Vec<bool>,
     /// The user params' type annotations, aligned with `user_tys`.
     pub(super) type_anns: Vec<Option<String>>,
     /// Last user param is an `any[]` rest — the adapter collects

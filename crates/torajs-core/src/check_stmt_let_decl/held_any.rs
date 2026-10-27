@@ -79,10 +79,18 @@ fn receivers(ast: &Ast) -> HashSet<ExprId> {
         .collect()
 }
 
+/// Every callee, past any `as` or non-null assertion wrapping it
+/// (`(c.t as any)()`, `c.t!()` still call the method).
 fn callees(ast: &Ast) -> HashSet<ExprId> {
     (ast.exprs.iter())
         .filter_map(|e| match e {
-            Expr::Call { callee, .. } | Expr::OptCall { callee, .. } => Some(*callee),
+            Expr::Call { callee, .. } | Expr::OptCall { callee, .. } => {
+                let mut c = *callee;
+                while let Expr::As { expr, .. } = ast.get_expr(c) {
+                    c = *expr;
+                }
+                Some(c)
+            }
             _ => None,
         })
         .collect()

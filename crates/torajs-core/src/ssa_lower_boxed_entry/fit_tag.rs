@@ -49,9 +49,10 @@ pub(crate) struct SlotTest {
     /// The shape word of an array slot over non-struct elements
     /// (`torajs_rc::arr_kind::SLOT_LEVEL_BITS`).
     pub(crate) shape: Option<u64>,
-    /// The body reads `arguments`: a `number` slot does not keep the
-    /// `undefined` sentinel there but hands the call to the twin, so a
-    /// missing argument stays `undefined` in every read of it.
+    /// The body reads `arguments`, or the slot's default is the twin's
+    /// to run: a `number` slot does not keep the `undefined` sentinel
+    /// there but hands the call to the twin, so a missing argument
+    /// stays `undefined` in every read of it, or binds the default.
     pub(crate) undef_misses: bool,
 }
 

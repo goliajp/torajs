@@ -229,12 +229,16 @@ pub(super) fn has_lossy_param(
             }
             None => false,
         },
-        // a default that reads `arguments` stays on the direct lane:
-        // the adapter's argv carries the declared arity only, so the
-        // twin would answer `arguments[3]` as undefined
-        Some(d) => {
-            !matches!(ast.get_expr(d), Expr::Number(_) | Expr::Bool(_))
-                && !super::desugar_async_nested_fns::expr_names_arguments(ast, d)
-        }
+        Some(d) => twin_runs_default(ast, d),
     })
+}
+
+/// Whether a call through the method's value leaves the default `d` to
+/// the all-`any` twin: a Number / Bool literal the adapter substitutes
+/// itself, and a default that reads `arguments` stays on the direct
+/// lane (the adapter's argv carries the declared arity only, so the
+/// twin would answer `arguments[3]` as undefined).
+pub(crate) fn twin_runs_default(ast: &Ast, d: crate::ast::ExprId) -> bool {
+    !matches!(ast.get_expr(d), Expr::Number(_) | Expr::Bool(_))
+        && !super::desugar_async_nested_fns::expr_names_arguments(ast, d)
 }

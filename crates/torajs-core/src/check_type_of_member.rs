@@ -26,13 +26,12 @@
 
 use crate::ast::{Ast, ExprId};
 use crate::check::{Checker, Type, resolve_class_ref};
-use crate::check_type_of_member_accessor::{class_name_of, enforce_visibility};
+use crate::check_type_of_member_accessor::enforce_visibility;
 use crate::check_type_of_member_nullable_recv as nullable_recv;
 
 mod family;
 mod value_face;
 pub(crate) use family::{member_is_modeled, member_resolves, try_family_dispatch};
-use value_face::value_face;
 
 /// `lenient_missing` — S2.24 刀 4: true for a desugar-minted
 /// pattern field load (`Ast::dstr_default_member_loads`, every slot
@@ -182,34 +181,8 @@ pub(crate) fn check(
     {
         return Ok(obj_ty);
     }
-    // Phase I.1 — class method. Probe `__cm_<class>__<name>` in
-    // globals; if found, return its Function type with the implicit
-    // `__this` first param stripped (the caller's args fill the rest).
-    // Used by sibling-method calls left un-rewritten by desugar.
-    //
-    // RFC 20260715-nominal-class-identity — the class comes from the
-    // receiver's NAME. This used to reverse-look-up "the first aliased
-    // class with my struct shape", so `{a: 1}` could call
-    // `class C { a; m() }`'s method and get its result.
-    if let Some(cname) = class_name_of(&obj_ty, ast) {
-        let cm_name = format!("__cm_{cname}__{name}");
-        if let Some(Type::Function(params, ret)) = checker.globals.get(&cm_name) {
-            // Strip the implicit `__this` first param — plus the
-            // knife-4a `__torajs_argv` synthetic when the body took
-            // the runtime argv face (the adapter feeds it; a caller
-            // never spells it). Since S1-T2 the argc rides the
-            // hidden sig slot, not an AST param.
-            let skip = if ast.method_argv_fns.contains(&cm_name) {
-                2
-            } else {
-                1
-            };
-            if params.len() >= skip {
-                let (user_params, ret) = (params[skip..].to_vec(), ret.clone());
-                let user_params = value_face(checker, ast, eid, &cm_name, skip, user_params);
-                return Ok(Type::Function(user_params, ret));
-            }
-        }
+    if let Some(t) = value_face::class_method(checker, ast, eid, &obj_ty, name) {
+        return Ok(t);
     }
     // Structural families (Array / Map / Date / ...) read the resolved
     // shape — a class instance reaches its struct's members too.
