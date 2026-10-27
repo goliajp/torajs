@@ -13,6 +13,7 @@
 //!    canonical form. Scope-stack memoization → GVN / CSE / LICM all fall
 //!    out from domtree-aware placement, no separate passes.
 
+pub mod alloc_null_fold;
 pub mod anynum;
 pub mod block_chain;
 pub mod block_layout;
@@ -184,6 +185,8 @@ pub fn transform_module(mut module: Module) -> Module {
     // Stack cells merged through one Copy (the inlined generator step
     // object) read field by field (`merge_sroa`): needs that Copy.
     gated_pass("MERGE_SROA", &mut module, merge_sroa::replace_merged_cells);
+    // a fresh `Array<Any>`'s null tests answer before the number lanes copy its loops
+    gated_pass("ALLOC_NULL_FOLD", &mut module, alloc_null_fold::fold);
     // The typed number-box nodes expand to the NaN-box bit operations
     // here: after φ promotion (the number flow through a loop cell is
     // read in the promoted form), before late_gvn and every pass that
