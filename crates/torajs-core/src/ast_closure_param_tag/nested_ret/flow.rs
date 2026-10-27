@@ -52,7 +52,10 @@ impl Flow {
         }
         while let Some(s) = stack.pop() {
             match s {
-                Stmt::FnDecl { body, .. } => {
+                Stmt::FnDecl { params, body, .. } => {
+                    for d in params.iter().filter_map(|p| p.default) {
+                        count(d);
+                    }
                     for b in body {
                         visit_stmt_exprs(b, &mut count);
                     }
