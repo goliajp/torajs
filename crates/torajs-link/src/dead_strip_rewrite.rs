@@ -59,10 +59,10 @@ pub(crate) struct SectHdr {
     pub(crate) addr: u64,
     pub(crate) size: u64,
     pub(crate) offset: u32,
-    align: u8,
+    pub(crate) align: u8,
     pub(crate) reloff: u32,
     pub(crate) nreloc: u32,
-    flags: u32,
+    pub(crate) flags: u32,
 }
 
 /// A rewritten member `.o` plus the nlist indices of the rows whose

@@ -37,6 +37,30 @@ pub const LC_CODE_SIGNATURE: u32 = 0x1D;
 /// implementations refuse the binary rather than silent-skip.
 pub const LC_DYLD_CHAINED_FIXUPS: u32 = LC_REQ_DYLD | 0x34;
 
+/// `LC_SEGMENT_SPLIT_INFO` — `linkedit_data_command` naming the
+/// split-segment info.
+pub const LC_SEGMENT_SPLIT_INFO: u32 = 0x1E;
+
+/// `LC_FUNCTION_STARTS` — `linkedit_data_command` naming the
+/// compressed table of function start addresses.
+pub const LC_FUNCTION_STARTS: u32 = 0x26;
+
+/// `LC_DATA_IN_CODE` — `linkedit_data_command` naming the table of
+/// data ranges inside code sections.
+pub const LC_DATA_IN_CODE: u32 = 0x29;
+
+/// `LC_DYLIB_CODE_SIGN_DRS` — `linkedit_data_command` naming the
+/// code-signing designated requirements copied from linked dylibs.
+pub const LC_DYLIB_CODE_SIGN_DRS: u32 = 0x2B;
+
+/// `LC_LINKER_OPTIMIZATION_HINT` — `linkedit_data_command` naming the
+/// linker optimization hints of an object file.
+pub const LC_LINKER_OPTIMIZATION_HINT: u32 = 0x2E;
+
+/// `LC_DYLD_EXPORTS_TRIE` — `linkedit_data_command` naming the
+/// exports trie.
+pub const LC_DYLD_EXPORTS_TRIE: u32 = LC_REQ_DYLD | 0x33;
+
 /// `linkedit_data_command` total size = 16 bytes (cmd + cmdsize +
 /// dataoff + datasize).
 pub const LINKEDIT_DATA_CMDSIZE: u32 = 16;

@@ -39,6 +39,7 @@ use crate::dead_strip_repack::strip_member;
 use crate::dead_strip_rewrite::{DeadRowPlacement, SectHdr, scan_load_commands};
 use crate::exec_user_entries::UserDataGlobalEntry;
 use crate::rtlinked_build::{link_cfg, root_fn};
+use crate::runtime_prestrip_pack::pack_member;
 
 /// Why the stripped image could not be built.
 #[derive(Debug)]
@@ -114,8 +115,9 @@ pub fn prestrip_image(image: &[u8]) -> Result<Vec<u8>, PrestripError> {
             continue;
         };
         let mut bytes = stripped.bytes;
-        anonymize_rows(&mut bytes, &stripped.dead_rows)
+        let bytes = anonymize_rows(&mut bytes, &stripped.dead_rows)
             .and_then(|()| compact_strtab(&mut bytes))
+            .and_then(|()| pack_member(&bytes))
             .map_err(|e| PrestripError::Link(format!("{}: {e}", member.name)))?;
         rewritten.insert((a, m), bytes);
     }
