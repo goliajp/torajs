@@ -87,9 +87,10 @@ fn deep_inner(
         if matches!(from_r, Type::Null | Type::Undefined) {
             return true;
         }
-        // `U | undefined` fits `T | undefined` when `U` fits `T`
+        // `U | undefined` fits `T | undefined` when `U` fits `T`, for
+        // the pairs whose wrapped value the slot reads as its own
         let from_inner = match &from_r {
-            Type::Nullable(f) => f.as_ref(),
+            Type::Nullable(f) if nullable_inners_fit(inner, f) => f.as_ref(),
             f => f,
         };
         return is_assignable_to_deep(
@@ -156,6 +157,22 @@ fn deep_inner(
         );
     }
     is_assignable_to(&to_r, &from_r)
+}
+
+/// May `from | undefined` be admitted to `to | undefined` as `from` is
+/// to `to`? Only where the value keeps its own layout in the slot: a
+/// function (its face is the census's to settle), an array into
+/// `any[]`, and an object whose leading fields are the slot's own,
+/// type for type (a subclass instance into its base). An object whose
+/// field the slot types otherwise does not: a store through the slot
+/// would write that field in a layout the value does not have.
+fn nullable_inners_fit(to: &Type, from: &Type) -> bool {
+    match (to, from) {
+        (Type::Function(..), Type::Function(..)) => true,
+        (Type::Array(el), Type::Array(_)) => matches!(**el, Type::Any),
+        (Type::Struct(tf), Type::Struct(ff)) => ff.starts_with(tf),
+        _ => false,
+    }
 }
 
 fn shallow_inner(to: &Type, from: &Type) -> bool {

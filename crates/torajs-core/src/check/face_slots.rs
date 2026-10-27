@@ -20,6 +20,7 @@ use crate::check::{Checker, Type};
 
 mod elems;
 mod fields;
+mod reach;
 pub(crate) use elems::{
     elem_hit, elem_read, elem_source, elem_value, fn_arrays, is_fn_elem, record_array_flow,
     record_arrlit_census, record_elem_store,
@@ -227,7 +228,11 @@ pub(crate) fn record_return(
     value_ty: &Type,
 ) {
     record_objlit_stores(checker, ast, ret_ty, value);
-    if faces_differ(&held_face(checker, ast, ret_ty, value, value_ty), ret_ty)
+    let held = held_face(checker, ast, ret_ty, value, value_ty);
+    if reach::refuse_unreached(checker, ast, (ret_ty, value_ty), &held) {
+        return;
+    }
+    if faces_differ(&held, ret_ty)
         && let Some(owner) = checker.ret_owner.clone()
     {
         record_ret(checker, owner);
