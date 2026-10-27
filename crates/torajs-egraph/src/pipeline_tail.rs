@@ -73,8 +73,9 @@ pub(crate) fn form_selects_and_fuse(module: &mut Module, names: Option<&[String]
     // scaled_addr, which then folds the kept counter's shift into the
     // access. `TORAJS_IV_MERGE_OFF=1` skips (bisect gate).
     gated_pass("IV_MERGE", module, iv_merge::merge_ivs);
-    // Scaled-addressing fold — `LoadDyn(_, base, Shl(idx, 3))` with a
-    // single-use shift becomes `LoadDynScaled8` and the shift dies
+    // Scaled-addressing fold — `LoadDyn(_, base, Shl(idx, 3))` whose
+    // shift feeds only dyn-access offsets becomes `LoadDynScaled8` and
+    // the shift dies
     // (S7 knife c2): the AGU does the ×8, taking the shift off the
     // address dependency chain of every array-index loop iteration.
     // After the inst-level rewrites above so spliced/inlined shapes
