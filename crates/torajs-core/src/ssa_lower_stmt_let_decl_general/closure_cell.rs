@@ -15,7 +15,8 @@ use crate::ssa_lower::LowerCtx;
 ///
 /// - closure literal — every arrow lifts to `Expr::Closure` and
 ///   mints an env cell (chunk 734).
-/// - ident — the source binding's recorded repr is Closure (r358).
+/// - ident — the source binding's recorded repr is Closure (r358), a
+///   local's or a module global's.
 /// - struct fn-field member read — the field slot is Closure-typed
 ///   by construction (`tag_struct_field_closure_types` retags every
 ///   struct-field fn annotation `__cls(`), so the read hands back a
@@ -29,12 +30,19 @@ use crate::ssa_lower::LowerCtx;
 ///   other is a null literal (r359; a mixed cell/code-address pair
 ///   keeps the FnSig repr and the pre-existing behavior — re-repring
 ///   the slot would just move which arm jumps wrong).
+/// - `null` / `undefined` literal — nothing to dispatch directly, and a
+///   FnSig slot spells `undefined` with the Str cell, which no closure
+///   slot the binding's value moves into reads as `undefined`.
 pub(super) fn init_yields_closure_cell(ctx: &LowerCtx, init: ExprId) -> bool {
     match ctx.ast.get_expr(init) {
         Expr::Closure { .. } => true,
-        Expr::Ident(n) => {
-            matches!(ctx.locals.get(n), Some(li) if matches!(li.ty, Type::Closure(_)))
-        }
+        Expr::Null => true,
+        Expr::Ident(n) if n == "undefined" && !ctx.locals.contains_key(n) => true,
+        Expr::Ident(n) => match ctx.locals.get(n) {
+            Some(li) => matches!(li.ty, Type::Closure(_)),
+            // a module global a body reads (`const h: H | undefined = g`)
+            None => matches!(ctx.globals.get(n), Some(Type::Closure(_))),
+        },
         Expr::Member { obj, name } => {
             let Some(crate::check::Type::Struct(fields)) = ctx.expr_types.get(obj) else {
                 return false;

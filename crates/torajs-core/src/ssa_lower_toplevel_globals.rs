@@ -126,7 +126,7 @@ pub(crate) fn collect_toplevel_globals(
                     name,
                     *init,
                     ast,
-                    cell_fns,
+                    (cell_fns, &globals),
                     (&degraded, &widened),
                     expr_types,
                     aliases,

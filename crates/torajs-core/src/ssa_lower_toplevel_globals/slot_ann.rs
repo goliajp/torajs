@@ -49,7 +49,7 @@ pub(super) fn slot_ty_from_ann(
     name: &str,
     init: ExprId,
     ast: &Ast,
-    cell_fns: &HashSet<&str>,
+    (cell_fns, globals): (&HashSet<&str>, &HashMap<String, Type>),
     (degraded, widened): (&HashSet<ExprId>, &HashSet<ExprId>),
     expr_types: &HashMap<ExprId, crate::check::Type>,
     aliases: &HashMap<String, Type>,
@@ -100,7 +100,13 @@ pub(super) fn slot_ty_from_ann(
         peeled = *expr;
     }
     let init_is_lifted_arrow = matches!(ast.get_expr(peeled), Expr::Closure { .. });
-    let closure_shaped = init_holds_cell(ast, peeled, written, cell_fns, (degraded, widened));
+    let closure_shaped = init_holds_cell(
+        ast,
+        peeled,
+        written,
+        (cell_fns, globals),
+        (degraded, widened),
+    );
     // Any other Any-typed init (an any-bound ident, an any member read)
     // carries the cell shape too, but K.4's global-init store lane has
     // no Any→Closure conversion: it stays main-local, where the fn-local
@@ -174,13 +180,13 @@ pub(super) fn slot_ty_from_ann(
 
 /// Does the init `peeled` (its `as` casts peeled off) hand the slot an
 /// env cell: a lifted arrow, a call to a user fn returning an env cell
-/// (`= mk(1)`), a read of an env cell field (`= src.g`), or an alias of
-/// a lifted arrow?
+/// (`= mk(1)`), a read of an env cell field (`= src.g`), an alias of a
+/// lifted arrow or of a closure global, or a `null` / `undefined`?
 fn init_holds_cell(
     ast: &Ast,
     peeled: ExprId,
     written: bool,
-    cell_fns: &HashSet<&str>,
+    (cell_fns, globals): (&HashSet<&str>, &HashMap<String, Type>),
     (degraded, widened): (&HashSet<ExprId>, &HashSet<ExprId>),
 ) -> bool {
     let init_is_lifted_arrow = matches!(ast.get_expr(peeled), Expr::Closure { .. });
@@ -188,7 +194,18 @@ fn init_holds_cell(
     // of an env cell field (`= src.g`) holds that cell too
     let calls_cell_fn = matches!(ast.get_expr(peeled), Expr::Call { callee, .. }
         if matches!(ast.get_expr(*callee), Expr::Ident(f) if cell_fns.contains(f.as_str())));
+    // a `null` / `undefined` init leaves nothing to dispatch directly,
+    // and a FnSig slot's `undefined` is not a closure slot's
+    let nullish = matches!(ast.get_expr(peeled), Expr::Null)
+        || matches!(ast.get_expr(peeled), Expr::Ident(n) if n == "undefined");
+    // an alias of a binding whose slot already holds a cell
+    // (`const h: H | undefined = g` with `g` a closure global) reads
+    // that cell, which a FnSig slot would call as a code address
+    let cell_alias = matches!(ast.get_expr(peeled), Expr::Ident(n)
+        if matches!(globals.get(n), Some(Type::Closure(_))));
     init_is_lifted_arrow
+        || nullish
+        || cell_alias
         || calls_cell_fn
         || crate::ast_refs::closure_field_read_ann(ast, peeled, degraded, widened).is_some()
         || (!written && crate::ast_refs::closure_alias_fn_canon(ast, peeled).is_some())
