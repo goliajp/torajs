@@ -56,6 +56,18 @@ fn a_return_no_call_names_keeps_its_refusal() {
         "class K { static m(): G | undefined { return fu } }\nconsole.log(K.m()!(1))\n",
         RETURN,
     );
+    // a named function handed on as a value is called by another name
+    refused(
+        "function get(): G | undefined { return fu }\nconst h: () => G | undefined = get\n\
+         console.log(h()!(1))\n",
+        RETURN,
+    );
+    // a promise's value reaches its reader through the job queue
+    refused(
+        "async function get(): Promise<G | undefined> { return fu }\n\
+         get().then((g) => console.log(g!(1)))\n",
+        "return type mismatch",
+    );
 }
 
 #[test]

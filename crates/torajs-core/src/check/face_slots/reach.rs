@@ -60,6 +60,9 @@ fn owner_reached(ast: &Ast, owner: &str) -> bool {
     if owner.starts_with("__sm_") {
         return false;
     }
+    if named_as_value(ast, owner) {
+        return false;
+    }
     let getters = crate::ast::accessor_lookup::getter_fns_by_prop(ast);
     if getters.values().flatten().any(|g| *g == owner) {
         return false;
@@ -69,6 +72,22 @@ fn owner_reached(ast: &Ast, owner: &str) -> bool {
         .iter()
         .any(|e| matches!(e, Expr::Closure { fn_name, .. } if fn_name == owner));
     !is_closure || const_holds(ast, &ast.stmts, owner)
+}
+
+/// Is `owner` named anywhere but as a callee (`const h = get`,
+/// `[get].map(...)`)? A call through such a value names the binding it
+/// went to, not `owner`, so it does not read the census.
+fn named_as_value(ast: &Ast, owner: &str) -> bool {
+    let is_owner = |e: crate::ast::ExprId| matches!(ast.get_expr(e), Expr::Ident(n) if n == owner);
+    let named = ast
+        .exprs
+        .iter()
+        .filter(|e| matches!(e, Expr::Ident(n) if n == owner))
+        .count();
+    let called = (ast.exprs.iter())
+        .filter(|e| matches!(e, Expr::Call { callee, .. } if is_owner(*callee)))
+        .count();
+    named > called
 }
 
 /// Is closure `owner` the initializer of an unannotated `const`, which
