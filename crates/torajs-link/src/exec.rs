@@ -16,7 +16,7 @@ use torajs_obj::{
 };
 
 use crate::archive_link::round_up_to;
-use crate::format::{MachO, ObjectFormat};
+use crate::format::ObjectFormat;
 use crate::lc::{
     BUILD_VERSION_CMDSIZE, DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, LOAD_DYLINKER_CMDSIZE,
     MAIN_CMDSIZE, MH_DYLDLINK, MH_EXECUTE, MH_NOUNDEFS, MH_PIE, MH_TWOLEVEL, PAGEZERO_VMSIZE,
@@ -41,7 +41,7 @@ pub use crate::text_payload::UserLoops;
 /// codegen output, the entry-point symbol name (e.g. `"_main"`),
 /// and a symbol table for any externs the relocs reference.
 #[derive(Debug, Clone)]
-pub struct LinkConfig<F = MachO> {
+pub struct LinkConfig<F> {
     /// The executable format, a type: `tr build` picks it once.
     pub format: F,
     /// Compiled functions in `FuncId` order — `funcs[i]`

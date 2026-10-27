@@ -178,7 +178,10 @@ mod tests {
         }
     }
 
-    fn probe_cfg(funcs: Vec<CompiledFunction>, archives: Vec<Vec<u8>>) -> LinkConfig {
+    fn probe_cfg(
+        funcs: Vec<CompiledFunction>,
+        archives: Vec<Vec<u8>>,
+    ) -> LinkConfig<crate::format::MachO> {
         LinkConfig {
             format: crate::format::MachO,
             user_loops: Default::default(),

@@ -357,7 +357,7 @@ mod tests {
     use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 
     fn assume(
-        cfg: &LinkConfig,
+        cfg: &LinkConfig<crate::format::MachO>,
         elided: &[bool],
         applied: &[bool],
         dropped: Columns,
@@ -427,7 +427,10 @@ mod tests {
         }
     }
 
-    fn cfg_with(funcs: Vec<CompiledFunction>, sites: Vec<ElidableSite>) -> LinkConfig {
+    fn cfg_with(
+        funcs: Vec<CompiledFunction>,
+        sites: Vec<ElidableSite>,
+    ) -> LinkConfig<crate::format::MachO> {
         LinkConfig {
             format: crate::format::MachO,
             user_loops: Default::default(),

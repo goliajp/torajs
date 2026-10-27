@@ -372,7 +372,7 @@ mod tests {
             force_emit_class_names_globals: false,
             baked_regex_entries: Vec::new(),
         };
-        let layout_of = |c: &crate::exec::LinkConfig| {
+        let layout_of = |c: &crate::exec::LinkConfig<crate::format::MachO>| {
             compute_data_const_layout(
                 &c.class_layouts,
                 c.force_emit_class_layouts_globals,

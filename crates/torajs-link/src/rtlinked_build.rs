@@ -120,7 +120,7 @@ pub(crate) fn root_fn(roots: &[&str]) -> CompiledFunction {
 
 /// The user-table names become 8-byte data globals: the closure treats
 /// them as defined, and their storage is the GOT slot.
-pub(crate) fn link_cfg(runtime_image: &[u8], root: CompiledFunction) -> LinkConfig {
+pub(crate) fn link_cfg(runtime_image: &[u8], root: CompiledFunction) -> LinkConfig<MachO> {
     let data_globals = USER_TABLE_NAMES
         .iter()
         .map(|s| UserDataGlobalEntry {

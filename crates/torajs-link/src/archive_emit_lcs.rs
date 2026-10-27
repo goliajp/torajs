@@ -344,7 +344,9 @@ mod tests {
             force_emit_class_names_globals: false,
             baked_regex_entries: Vec::new(),
         };
-        let rows = |cfg: &LinkConfig| symtab_rows(cfg).map(|(i, _)| i).collect::<Vec<_>>();
+        let rows = |cfg: &LinkConfig<crate::format::MachO>| {
+            symtab_rows(cfg).map(|(i, _)| i).collect::<Vec<_>>()
+        };
         assert_eq!(rows(&cfg), vec![0, 1, 2]);
         cfg.strip_member_symbols = true;
         assert_eq!(rows(&cfg), vec![0]);
