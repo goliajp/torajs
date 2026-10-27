@@ -191,7 +191,7 @@ mod tests {
                 segname: padded_name(b"__DATA"),
                 member_internal_offset: 100,
                 size: 16,
-                flags: torajs_obj::S_REGULAR,
+                flags: torajs_macho::S_REGULAR,
                 has_file_storage: true,
                 final_file_offset: 0x6000,
                 final_vaddr: 0xDA00_0000,
@@ -204,7 +204,7 @@ mod tests {
                 segname: padded_name(b"__DATA"),
                 member_internal_offset: 0,
                 size: 2048,
-                flags: torajs_obj::S_ZEROFILL,
+                flags: torajs_macho::S_ZEROFILL,
                 has_file_storage: false,
                 final_file_offset: 0,
                 final_vaddr: 0xDA00_0010,
@@ -216,7 +216,7 @@ mod tests {
             MergedDataSection {
                 sectname: padded_name(b"__data"),
                 segname: padded_name(b"__DATA"),
-                flags: torajs_obj::S_REGULAR,
+                flags: torajs_macho::S_REGULAR,
                 align: 3,
                 vaddr: 0xDA00_0000,
                 size: 16,
@@ -226,7 +226,7 @@ mod tests {
             MergedDataSection {
                 sectname: padded_name(b"__common"),
                 segname: padded_name(b"__DATA"),
-                flags: torajs_obj::S_ZEROFILL,
+                flags: torajs_macho::S_ZEROFILL,
                 align: 3,
                 vaddr: 0xDA00_0010,
                 size: 2048,
@@ -242,14 +242,14 @@ mod tests {
         assert_eq!(entries[0].addr, 0xDA00_0000);
         assert_eq!(entries[0].size, 16);
         assert_eq!(entries[0].offset, 0x6000);
-        assert_eq!(entries[0].flags, torajs_obj::S_REGULAR);
+        assert_eq!(entries[0].flags, torajs_macho::S_REGULAR);
         // Zerofill entry: offset MUST be 0 per Mach-O spec.
         assert_eq!(entries[1].sectname, "__common");
         assert_eq!(entries[1].segname, "__DATA");
         assert_eq!(entries[1].addr, 0xDA00_0010);
         assert_eq!(entries[1].size, 2048);
         assert_eq!(entries[1].offset, 0, "zerofill offset MUST be 0");
-        assert_eq!(entries[1].flags, torajs_obj::S_ZEROFILL);
+        assert_eq!(entries[1].flags, torajs_macho::S_ZEROFILL);
     }
 
     fn file_storage_layout(
@@ -264,7 +264,7 @@ mod tests {
             segname: padded_name(b"__DATA"),
             member_internal_offset: 0,
             size,
-            flags: torajs_obj::S_REGULAR,
+            flags: torajs_macho::S_REGULAR,
             has_file_storage: true,
             final_file_offset,
             final_vaddr: 0,

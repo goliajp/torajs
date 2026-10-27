@@ -4,7 +4,7 @@
 //! atoms and symbols"; the closure file answers "which of them are
 //! reachable".
 
-use torajs_obj::MachHeader64;
+use torajs_macho::MachHeader64;
 
 use crate::dead_strip_reach::MemberReach;
 use crate::dead_strip_reach_encode::encode_member_reach;
@@ -70,7 +70,7 @@ mod tests {
         assert_eq!(text_atoms(&obj), [(0, 12)]);
 
         let mut header = MachHeader64::parse(&obj).unwrap();
-        header.flags |= torajs_obj::MH_SUBSECTIONS_VIA_SYMBOLS;
+        header.flags |= torajs_macho::MH_SUBSECTIONS_VIA_SYMBOLS;
         header.write_over(&mut obj);
         assert!(splits_at_symbols(&obj));
         assert_eq!(text_atoms(&obj), [(0, 4), (4, 8), (8, 12)]);

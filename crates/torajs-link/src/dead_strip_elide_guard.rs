@@ -259,7 +259,7 @@ fn row_live(m: &MemberReach<'_>, sect: u8, start: u64) -> bool {
 
 /// Push every `(n_sect, n_value)` a defined row named `name` sits at.
 fn name_positions(m: &MemberReach<'_>, name: &str, out: &mut Vec<(u8, u64)>) {
-    use torajs_obj::{N_SECT, N_TYPE};
+    use torajs_macho::{N_SECT, N_TYPE};
     if m.is_dup_defined(name) {
         out.extend(
             m.nlist
@@ -293,7 +293,7 @@ fn atom_names<'m>(
     n_sect: u8,
     atom: (u64, u64),
 ) -> impl Iterator<Item = &'m str> {
-    use torajs_obj::{N_SECT, N_TYPE};
+    use torajs_macho::{N_SECT, N_TYPE};
     m.nlist
         .iter()
         .filter(move |n| {

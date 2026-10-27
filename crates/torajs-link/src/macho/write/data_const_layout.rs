@@ -33,7 +33,8 @@ use crate::fn_name_table_layout::{
 use crate::format::{MachO, ObjectFormat};
 use crate::user_class_layouts_layout::{UserClassLayoutsLayout, compute_user_class_layouts_layout};
 use crate::user_regex_baked_layout::{UserRegexBakedLayout, compute_user_regex_baked_layout};
-use torajs_obj::{SegmentCommand64, VM_PROT_READ, VM_PROT_WRITE};
+use torajs_macho::{VM_PROT_READ, VM_PROT_WRITE};
+use torajs_obj::SegmentCommand64;
 
 /// `segment_command_64.flags` — segment becomes read-only after dyld
 /// finishes applying chained fixups. The kernel codesign verifier

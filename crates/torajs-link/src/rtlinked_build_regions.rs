@@ -2,7 +2,7 @@
 //! data template with its rebase list, TLV descriptors and the import
 //! slots, all in offsets from the image origin.
 
-use torajs_obj::ARM64_RELOC_UNSIGNED;
+use torajs_macho::ARM64_RELOC_UNSIGNED;
 
 use crate::archive_link::member_data_layouts;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};

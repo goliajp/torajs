@@ -4,7 +4,7 @@
 //! compiled, and what a link builds for a member the image holds no
 //! table for.
 
-use torajs_obj::{N_NO_DEAD_STRIP, N_SECT, N_TYPE, NLIST_64_SIZE};
+use torajs_macho::{N_NO_DEAD_STRIP, N_SECT, N_TYPE, NLIST_64_SIZE};
 use torajs_rtimage::archive_undef::member_undef_extern_rows;
 
 use crate::dead_strip_reach_build::{splits_at_symbols, trim16};

@@ -10,7 +10,7 @@
 //! patcher and can be reused by SD-4c-prereq-c's emit pass without
 //! pulling the symtab / reloc machinery along.
 
-use torajs_obj::{
+use torajs_macho::{
     LC_SEGMENT_64, MH_MAGIC_64, S_GB_ZEROFILL, S_THREAD_LOCAL_VARIABLES, S_THREAD_LOCAL_ZEROFILL,
     S_ZEROFILL, SECTION_64_SIZE, SECTION_TYPE, SEGMENT_COMMAND_64_SIZE,
 };
@@ -304,7 +304,7 @@ mod tests {
     /// misclassifying it as __DATA via the flags predicate.
     #[test]
     fn text_section_flags_match_torajs_obj_canonical() {
-        use torajs_obj::{S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS, S_REGULAR};
+        use torajs_macho::{S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS, S_REGULAR};
         let foo = fn_leaf("_foo");
         let obj = torajs_obj::write_object(std::slice::from_ref(&foo));
         let archive = build_short_name_archive("a.o", &obj);
@@ -329,10 +329,10 @@ mod tests {
         assert!(is_no_file_storage(S_THREAD_LOCAL_ZEROFILL));
         // Attributes on top must not change the predicate.
         assert!(is_no_file_storage(
-            S_ZEROFILL | torajs_obj::S_ATTR_PURE_INSTRUCTIONS,
+            S_ZEROFILL | torajs_macho::S_ATTR_PURE_INSTRUCTIONS,
         ));
 
-        use torajs_obj::{S_CSTRING_LITERALS, S_REGULAR, S_THREAD_LOCAL_REGULAR};
+        use torajs_macho::{S_CSTRING_LITERALS, S_REGULAR, S_THREAD_LOCAL_REGULAR};
         assert!(!is_no_file_storage(S_REGULAR));
         assert!(!is_no_file_storage(S_CSTRING_LITERALS));
         assert!(!is_no_file_storage(S_THREAD_LOCAL_REGULAR));
@@ -346,10 +346,10 @@ mod tests {
     fn is_tlv_descriptor_matches_thread_local_variables_only() {
         assert!(is_tlv_descriptor(S_THREAD_LOCAL_VARIABLES));
         assert!(is_tlv_descriptor(
-            S_THREAD_LOCAL_VARIABLES | torajs_obj::S_ATTR_PURE_INSTRUCTIONS,
+            S_THREAD_LOCAL_VARIABLES | torajs_macho::S_ATTR_PURE_INSTRUCTIONS,
         ));
 
-        use torajs_obj::{S_REGULAR, S_THREAD_LOCAL_REGULAR};
+        use torajs_macho::{S_REGULAR, S_THREAD_LOCAL_REGULAR};
         assert!(!is_tlv_descriptor(S_REGULAR));
         assert!(!is_tlv_descriptor(S_THREAD_LOCAL_REGULAR));
         assert!(!is_tlv_descriptor(S_THREAD_LOCAL_ZEROFILL));

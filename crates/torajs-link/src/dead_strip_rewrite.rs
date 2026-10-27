@@ -247,7 +247,7 @@ mod tests {
     use super::*;
     use torajs_codegen::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
-    use torajs_obj::{N_SECT, N_TYPE, NLIST_64_SIZE};
+    use torajs_macho::{N_SECT, N_TYPE, NLIST_64_SIZE};
 
     fn leaf(name: &str, words: usize) -> CompiledFunction {
         CompiledFunction {

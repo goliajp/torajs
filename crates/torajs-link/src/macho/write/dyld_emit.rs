@@ -19,10 +19,11 @@
 //! the empty case upstream so the SD-1-equivalent byte stream
 //! stays byte-identical for the syscall path.
 
-use torajs_obj::{
-    S_ATTR_SOME_INSTRUCTIONS, S_LAZY_SYMBOL_POINTERS, S_SYMBOL_STUBS, S_ZEROFILL, Section64,
-    SegmentCommand64, VM_PROT_READ, VM_PROT_WRITE,
+use torajs_macho::{
+    S_ATTR_SOME_INSTRUCTIONS, S_LAZY_SYMBOL_POINTERS, S_SYMBOL_STUBS, S_ZEROFILL, VM_PROT_READ,
+    VM_PROT_WRITE,
 };
+use torajs_obj::{Section64, SegmentCommand64};
 
 use super::stubs::build_stubs;
 use crate::archive_link::ArchiveLayout;

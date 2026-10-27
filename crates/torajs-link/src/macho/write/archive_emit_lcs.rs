@@ -4,27 +4,27 @@
 //! (6 probes byte-count) is the ground truth for this file.
 
 use torajs_codegen::is_local_label;
-use torajs_obj::{
+use torajs_macho::{
     CPU_SUBTYPE_ARM64_ALL, CPU_TYPE_ARM64, MH_MAGIC_64, MachHeader64, N_EXT, N_SECT, Nlist64,
     S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
-    SYMTAB_COMMAND_SIZE, Section64, SegmentCommand64, StringTable, SymtabCommand, VM_PROT_EXECUTE,
-    VM_PROT_READ,
+    SYMTAB_COMMAND_SIZE, SymtabCommand, VM_PROT_EXECUTE, VM_PROT_READ,
 };
+use torajs_obj::{Section64, SegmentCommand64, StringTable};
 
 use super::archive_emit_lc_meta::{EmitLcMeta, compute_emit_lc_meta};
 use super::data_const_layout::build_data_const_segment;
 use super::data_section_emit::build_data_non_text_section_64_entries;
 use super::dyld_emit::{build_data_segment, build_stubs_section, build_user_bss_section};
 use super::lc::{
-    BUILD_VERSION_CMDSIZE, DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, LOAD_DYLINKER_CMDSIZE,
-    MAIN_CMDSIZE, MH_EXECUTE, write_build_version, write_code_signature, write_dyld_chained_fixups,
-    write_dysymtab, write_lc_main, write_load_dylib_libcurl, write_load_dylib_libsystem,
-    write_load_dylinker,
+    BUILD_VERSION_CMDSIZE, LOAD_DYLINKER_CMDSIZE, write_build_version, write_code_signature,
+    write_dyld_chained_fixups, write_dysymtab, write_lc_main, write_load_dylib_libcurl,
+    write_load_dylib_libsystem, write_load_dylinker,
 };
 use crate::archive_link::ArchiveLayout;
 use crate::archive_link::member_data_layouts;
 use crate::defined_extern_resolve::section_vaddr_for_sym;
 use crate::{format::MachO, link_config::LinkConfig};
+use torajs_macho::{DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, MAIN_CMDSIZE, MH_EXECUTE};
 
 /// Mach-O header + all load commands (segments, dylinker, dylibs,
 /// build-version, main, symtab, dysymtab, chained-fixups, codesign

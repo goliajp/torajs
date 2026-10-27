@@ -7,17 +7,16 @@
 //! null derefs. Archive-aware path with dyld bind chain lives in
 //! `archive_emit.rs` (built on top of this baseline shape).
 
-use torajs_obj::{
+use torajs_macho::{
     CPU_SUBTYPE_ARM64_ALL, CPU_TYPE_ARM64, MH_MAGIC_64, MachHeader64, NLIST_64_SIZE, Nlist64,
     S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
-    SYMTAB_COMMAND_SIZE, Section64, SegmentCommand64, StringTable, SymtabCommand, VM_PROT_EXECUTE,
-    VM_PROT_READ,
+    SYMTAB_COMMAND_SIZE, SymtabCommand, VM_PROT_EXECUTE, VM_PROT_READ,
 };
+use torajs_obj::{Section64, SegmentCommand64, StringTable};
 
 use super::lc::{
-    BUILD_VERSION_CMDSIZE, DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, LOAD_DYLINKER_CMDSIZE,
-    MAIN_CMDSIZE, MH_DYLDLINK, MH_EXECUTE, MH_NOUNDEFS, MH_PIE, MH_TWOLEVEL, write_build_version,
-    write_code_signature, write_dysymtab, write_lc_main, write_load_dylinker,
+    BUILD_VERSION_CMDSIZE, LOAD_DYLINKER_CMDSIZE, write_build_version, write_code_signature,
+    write_dysymtab, write_lc_main, write_load_dylinker,
 };
 use super::sign::{adhoc_codesign_blob_size, build_adhoc_codesign_blob};
 use crate::archive_link::round_up_to;
@@ -26,6 +25,10 @@ use crate::isa_arm64::TEXT_FN_ALIGN;
 use crate::link_config::LinkConfig;
 use crate::resolve::apply_relocs;
 use crate::text_payload::{place_text, text_slot};
+use torajs_macho::{
+    DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, MAIN_CMDSIZE, MH_DYLDLINK, MH_EXECUTE, MH_NOUNDEFS,
+    MH_PIE, MH_TWOLEVEL,
+};
 
 pub use super::exec_layout::ExecLayout;
 

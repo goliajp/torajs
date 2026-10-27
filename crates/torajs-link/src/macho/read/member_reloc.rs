@@ -21,7 +21,7 @@
 //!   };
 //! ```
 
-use torajs_obj::{
+use torajs_macho::{
     LC_SEGMENT_64, MH_MAGIC_64, RELOCATION_INFO_SIZE, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
 };
 
@@ -149,7 +149,7 @@ pub fn parse_member_text_relocs(
 
 /// Decode `nreloc` consecutive 8-byte `relocation_info` entries
 /// starting at file offset `reloff`. Pure bit-unpack; mirrors the
-/// inverse of `RelocationInfo::write_to` in `torajs-obj`.
+/// inverse of `RelocationInfo::write_to` in `torajs-macho`.
 pub(crate) fn decode_reloc_table(
     bytes: &[u8],
     reloff: u32,
@@ -223,7 +223,8 @@ mod tests {
     use torajs_codegen::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
     use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
-    use torajs_obj::{ARM64_RELOC_BRANCH26, ARM64_RELOC_PAGE21, write_object};
+    use torajs_macho::{ARM64_RELOC_BRANCH26, ARM64_RELOC_PAGE21};
+    use torajs_obj::write_object;
 
     const BL_PLACEHOLDER: [u8; 4] = [0x00, 0x00, 0x00, 0x94];
     const RET_BYTES: [u8; 4] = [0xC0, 0x03, 0x5F, 0xD6];
@@ -380,7 +381,7 @@ mod tests {
     /// verify every field landed back in the right slot.
     #[test]
     fn page21_bit_unpack_matches_encoder() {
-        use torajs_obj::RelocationInfo;
+        use torajs_macho::RelocationInfo;
         let info = RelocationInfo::page21(0x40, 5);
         let mut buf: Vec<u8> = Vec::new();
         info.write_to(&mut buf);

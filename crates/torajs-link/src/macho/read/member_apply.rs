@@ -11,7 +11,7 @@
 //! `r_symbolnum → name` first, then look the resolved name up in
 //! the link driver's sym table.
 
-use torajs_obj::{ARM64_RELOC_ADDEND, ARM64_RELOC_UNSIGNED};
+use torajs_macho::{ARM64_RELOC_ADDEND, ARM64_RELOC_UNSIGNED};
 
 use crate::macho::read::member_apply_patch::{patch_got_slot_site, patch_reloc_site};
 use crate::macho::read::member_reloc::{MemberRelocEntry, MemberRelocError};
@@ -634,7 +634,7 @@ mod tests {
             r_pcrel: 0,
             r_length: 2,
             r_extern: 0,
-            r_type: torajs_obj::ARM64_RELOC_UNSIGNED,
+            r_type: torajs_macho::ARM64_RELOC_UNSIGNED,
         };
         let kind = classify_section_reloc(&entry, 0x100);
         assert_eq!(
@@ -657,7 +657,7 @@ mod tests {
             r_pcrel: 1,
             r_length: 2,
             r_extern: 1,
-            r_type: torajs_obj::ARM64_RELOC_BRANCH26,
+            r_type: torajs_macho::ARM64_RELOC_BRANCH26,
         };
         assert_eq!(classify_section_reloc(&entry, 0), None);
         // Non-zero pending_addend doesn't lift the extern guard.
@@ -676,7 +676,7 @@ mod tests {
             r_pcrel: 0,
             r_length: 2,
             r_extern: 0,
-            r_type: torajs_obj::ARM64_RELOC_UNSIGNED,
+            r_type: torajs_macho::ARM64_RELOC_UNSIGNED,
         };
         assert_eq!(classify_section_reloc(&entry, 0), None);
         let entry_huge = MemberRelocEntry {

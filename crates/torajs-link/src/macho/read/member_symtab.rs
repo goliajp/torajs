@@ -9,7 +9,7 @@
 //! `n_strx → UTF-8 name` resolver, so duplicating that logic across
 //! two patchers would have invited drift.
 
-use torajs_obj::{LC_SYMTAB, NLIST_64_SIZE};
+use torajs_macho::{LC_SYMTAB, NLIST_64_SIZE};
 
 use crate::macho::read::archive::ArMember;
 use crate::macho::read::member_apply::MemberRelocApplyError;

@@ -230,7 +230,7 @@ mod tests {
     use super::*;
     use crate::dead_strip_rewrite::{DeadRowPlacement, scan_load_commands, strip_member_section};
     use crate::macho::read::dead_strip_rewrite_tables::WALKED_ROWS;
-    use torajs_obj::{MH_MAGIC_64, MachHeader64, NLIST_64_SIZE, SECTION_64_SIZE};
+    use torajs_macho::{MH_MAGIC_64, MachHeader64, NLIST_64_SIZE, SECTION_64_SIZE};
 
     /// The cuts one after another, each a one-section rewrite of the
     /// previous result: what `strip_sections` stands in for. Returns
@@ -337,14 +337,14 @@ mod tests {
         let stroff = symoff + rows.len() * NLIST_64_SIZE as usize;
         let mut b = vec![0u8; stroff + strtab.len()];
         w32(&mut b, 0, MH_MAGIC_64);
-        w32(&mut b, 4, torajs_obj::CPU_TYPE_ARM64);
-        w32(&mut b, 12, torajs_obj::MH_OBJECT);
+        w32(&mut b, 4, torajs_macho::CPU_TYPE_ARM64);
+        w32(&mut b, 12, torajs_macho::MH_OBJECT);
         w32(&mut b, 16, 2);
         w32(&mut b, 20, cmds as u32);
-        w32(&mut b, 24, torajs_obj::MH_SUBSECTIONS_VIA_SYMBOLS);
+        w32(&mut b, 24, torajs_macho::MH_SUBSECTIONS_VIA_SYMBOLS);
         let seg = MachHeader64::SIZE;
         let total = SIZE * sects.len() as u64;
-        w32(&mut b, seg, torajs_obj::LC_SEGMENT_64);
+        w32(&mut b, seg, torajs_macho::LC_SEGMENT_64);
         w32(&mut b, seg + 4, seg_size as u32);
         w64(&mut b, seg + 32, total);
         w64(&mut b, seg + 40, (MachHeader64::SIZE + cmds) as u64);
@@ -373,7 +373,7 @@ mod tests {
             }
         }
         let st = seg + seg_size;
-        w32(&mut b, st, torajs_obj::LC_SYMTAB);
+        w32(&mut b, st, torajs_macho::LC_SYMTAB);
         w32(&mut b, st + 4, 24);
         w32(&mut b, st + 8, symoff as u32);
         w32(&mut b, st + 12, rows.len() as u32);
@@ -398,7 +398,7 @@ mod tests {
     /// rows of the one-section rewrites made one after another.
     #[test]
     fn several_sections_in_one_rewrite_match_one_section_at_a_time() {
-        use torajs_obj::{ARM64_RELOC_BRANCH26 as BR, ARM64_RELOC_UNSIGNED as UNS};
+        use torajs_macho::{ARM64_RELOC_BRANCH26 as BR, ARM64_RELOC_UNSIGNED as UNS};
         let sub = 1;
         let sect = |seg, name, addr, align, flags| Sect {
             seg,
@@ -415,7 +415,7 @@ mod tests {
                 "__text",
                 0,
                 2,
-                torajs_obj::S_ATTR_PURE_INSTRUCTIONS,
+                torajs_macho::S_ATTR_PURE_INSTRUCTIONS,
             ),
             sect("__DATA", "__data", 0x40, 3, 0),
             sect("__TEXT", "__const", 0x80, 4, 0),

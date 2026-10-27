@@ -1,8 +1,6 @@
 //! Mach-O string-table builder for the `.o` writer. The `LC_SYMTAB`
 //! / `nlist_64` vocabulary it pairs with lives in `torajs_macho::symtab`.
 
-pub use torajs_macho::symtab::*;
-
 /// Mach-O string-table builder. Apple's convention pre-populates
 /// the table with a single `\0` so index 0 holds the empty string
 /// sentinel; every real name lives at a non-zero index. `add`

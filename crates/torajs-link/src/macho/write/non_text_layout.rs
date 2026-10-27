@@ -333,7 +333,7 @@ mod tests {
     /// Keeps payload bytes minimal — only the section table matters
     /// for compute_non_text_layouts.
     fn build_three_section_member() -> Vec<u8> {
-        use torajs_obj::{LC_SEGMENT_64, MH_MAGIC_64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE};
+        use torajs_macho::{LC_SEGMENT_64, MH_MAGIC_64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE};
         let nsects: u32 = 3;
         let header_size: u32 = 32;
         let seg_cmd_size: u32 = SEGMENT_COMMAND_64_SIZE + nsects * SECTION_64_SIZE;
@@ -443,7 +443,7 @@ mod tests {
     }
 
     fn build_member_with_literal16_after_cstring() -> Vec<u8> {
-        use torajs_obj::{LC_SEGMENT_64, MH_MAGIC_64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE};
+        use torajs_macho::{LC_SEGMENT_64, MH_MAGIC_64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE};
         let nsects: u32 = 3;
         let header_size: u32 = 32;
         let seg_cmd_size: u32 = SEGMENT_COMMAND_64_SIZE + nsects * SECTION_64_SIZE;
@@ -588,7 +588,7 @@ mod tests {
     ///
     /// Verifies fix-c1's segname + flags-based admission rule.
     fn build_mixed_seg_member() -> Vec<u8> {
-        use torajs_obj::{
+        use torajs_macho::{
             LC_SEGMENT_64, MH_MAGIC_64, S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS,
             S_CSTRING_LITERALS, S_REGULAR, S_ZEROFILL, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
         };
@@ -659,7 +659,7 @@ mod tests {
     /// otherwise admit it; verifies `is_no_file_storage` short-
     /// circuits regardless of segment.
     fn build_text_with_zerofill_member() -> Vec<u8> {
-        use torajs_obj::{
+        use torajs_macho::{
             LC_SEGMENT_64, MH_MAGIC_64, S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS,
             S_CSTRING_LITERALS, S_REGULAR, S_ZEROFILL, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
         };

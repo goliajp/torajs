@@ -12,7 +12,7 @@
 //! `LC_SEGMENT_64` and verify `__TEXT,__text` at section level
 //! rather than relying on the segment name.
 
-use torajs_obj::{LC_SEGMENT_64, MH_MAGIC_64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE};
+use torajs_macho::{LC_SEGMENT_64, MH_MAGIC_64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE};
 
 use crate::macho::read::archive::ArMember;
 

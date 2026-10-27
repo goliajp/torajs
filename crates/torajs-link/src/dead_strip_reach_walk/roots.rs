@@ -3,7 +3,7 @@
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::id_hash::HashMap;
-use torajs_obj::{
+use torajs_macho::{
     S_ATTR_LIVE_SUPPORT, S_ATTR_NO_DEAD_STRIP, S_MOD_INIT_FUNC_POINTERS, S_TERM_FUNC_POINTERS,
     S_THREAD_LOCAL_VARIABLES, SECTION_TYPE,
 };

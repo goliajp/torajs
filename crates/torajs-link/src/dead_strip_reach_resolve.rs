@@ -11,7 +11,7 @@ use crate::archives_merge::{MergedArchives, RequiredMembers};
 use crate::dead_strip_reach::{MemberReach, Node, SectAtoms};
 use crate::macho::read::archive::ArMember;
 use crate::macho::read::member_reloc::MemberRelocEntry;
-use torajs_obj::{N_SECT, N_TYPE, N_UNDF};
+use torajs_macho::{N_SECT, N_TYPE, N_UNDF};
 
 /// Resolve a global symbol name to its owning node via the merged
 /// index. `None` when the name isn't in any required member.
@@ -112,7 +112,7 @@ pub(crate) fn decode_reloc<'a>(
         // 16…) into AllSect fallbacks over arbitrary sections —
         // whole live-section sweeps with no real edge (the mate row
         // itself resolves the target). Skip it.
-        if e.r_type == torajs_obj::ARM64_RELOC_ADDEND {
+        if e.r_type == torajs_macho::ARM64_RELOC_ADDEND {
             return None;
         }
         let sect = e.r_symbolnum as u8;

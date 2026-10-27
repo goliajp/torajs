@@ -12,7 +12,7 @@ use torajs_link::archives_merge::ArchiveLinkError;
 use torajs_link::macho::read::member_apply::MemberRelocApplyError;
 use torajs_link::rtlinked_build::{RtLinkedBuildError, USER_TABLE_NAMES, build_rtlinked_image};
 use torajs_link::rtlinked_format::{ImportKind, RtLinkedImage};
-use torajs_obj::{
+use torajs_macho::{
     ARM64_RELOC_GOT_LOAD_PAGE21, ARM64_RELOC_GOT_LOAD_PAGEOFF12, ARM64_RELOC_PAGE21,
     ARM64_RELOC_PAGEOFF12,
 };

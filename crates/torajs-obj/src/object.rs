@@ -58,12 +58,13 @@ use std::collections::BTreeMap;
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 
-use crate::macho::header::MachHeader64;
-use crate::macho::reloc::{RELOCATION_INFO_SIZE, RelocationInfo};
-use crate::macho::segment::{SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE, SegmentCommand64};
-use crate::macho::symtab::{
-    NLIST_64_SIZE, Nlist64, SYMTAB_COMMAND_SIZE, StringTable, SymtabCommand,
+use torajs_macho::{
+    MachHeader64, NLIST_64_SIZE, Nlist64, RELOCATION_INFO_SIZE, RelocationInfo, SECTION_64_SIZE,
+    SEGMENT_COMMAND_64_SIZE, SYMTAB_COMMAND_SIZE, SymtabCommand,
 };
+
+use crate::macho::segment::SegmentCommand64;
+use crate::macho::symtab::StringTable;
 
 /// `align_log2 = 2` matches what `clang -c` emits for `__TEXT,__text`
 /// holding aarch64 code: 2^2 = 4-byte instruction-word alignment.
@@ -325,7 +326,7 @@ mod tests {
         ValueId, ValueInfo,
     };
 
-    use crate::macho::reloc::{ARM64_RELOC_BRANCH26, ARM64_RELOC_UNSIGNED};
+    use torajs_macho::{ARM64_RELOC_BRANCH26, ARM64_RELOC_UNSIGNED};
 
     /// Hand-build the `fn _one_plus_two() -> i64 { 1 + 2 }` SSA
     /// `Function`. Mirrors `torajs_codegen::compile::test_fixtures::

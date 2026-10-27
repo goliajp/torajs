@@ -97,7 +97,7 @@ impl MemberObj<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use torajs_obj::{LC_SEGMENT_64, LC_SYMTAB};
+    use torajs_macho::{LC_SEGMENT_64, LC_SYMTAB};
 
     /// One `__TEXT,__text` + one `__DATA,__data` section and five
     /// rows: a live extern, a dead extern, a local fn, an `ltmp`

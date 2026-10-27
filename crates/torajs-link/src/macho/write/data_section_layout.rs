@@ -553,7 +553,7 @@ mod tests {
     /// `__bss` (DATA zerofill 4KB). Stresses the three filter
     /// dimensions fix-c2 cares about (segname, zerofill).
     fn build_data_mix_member() -> Vec<u8> {
-        use torajs_obj::{
+        use torajs_macho::{
             LC_SEGMENT_64, MH_MAGIC_64, S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS,
             S_CSTRING_LITERALS, S_REGULAR, S_ZEROFILL, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
         };
@@ -622,7 +622,7 @@ mod tests {
     /// align 4) + `__common` (DATA zerofill 16B, align 3). Drives the
     /// `sections_round_up_to_declared_alignment` test.
     fn build_data_aligned_member() -> Vec<u8> {
-        use torajs_obj::{
+        use torajs_macho::{
             LC_SEGMENT_64, MH_MAGIC_64, S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS,
             S_REGULAR, S_ZEROFILL, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
         };
@@ -680,7 +680,7 @@ mod tests {
     /// section with the supplied size. Used for the two-member
     /// cumulative test.
     fn build_data_only_member(_name: &[u8], data_size: u32, sectname: &[u8]) -> Vec<u8> {
-        use torajs_obj::{
+        use torajs_macho::{
             LC_SEGMENT_64, MH_MAGIC_64, S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS,
             S_REGULAR, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
         };

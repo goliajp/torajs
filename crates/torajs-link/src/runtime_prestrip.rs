@@ -20,7 +20,7 @@
 
 use std::collections::BTreeMap;
 
-use torajs_obj::{N_EXT, N_SECT, N_TYPE, NLIST_64_SIZE, RELOCATION_INFO_SIZE};
+use torajs_macho::{N_EXT, N_SECT, N_TYPE, NLIST_64_SIZE, RELOCATION_INFO_SIZE};
 use torajs_rtimage::image::{
     BuildError, MemberTables, build_reachable, build_reachable_from_members_with_tables,
 };

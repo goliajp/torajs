@@ -10,7 +10,7 @@
 //! carrier structs; this fn keeps input scanning, per-fn/member
 //! vaddr pinning, symtab sizing, and the final assembly.
 
-use torajs_obj::NLIST_64_SIZE;
+use torajs_macho::NLIST_64_SIZE;
 
 use crate::archive_link_extra_syms::collect_extra_defined_syms;
 use crate::archive_link_member_scan::{MemberScanLayouts, scan_member_text_and_symbols};

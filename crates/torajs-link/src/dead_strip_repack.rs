@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use torajs_obj::{
+use torajs_macho::{
     S_4BYTE_LITERALS, S_8BYTE_LITERALS, S_16BYTE_LITERALS, S_CSTRING_LITERALS, S_REGULAR,
     SECTION_TYPE,
 };

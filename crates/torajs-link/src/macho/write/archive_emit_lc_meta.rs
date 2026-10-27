@@ -3,13 +3,11 @@
 //! of `emit_binary` so the prelude block stays one self-contained
 //! computation step.
 
-use torajs_obj::{SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE};
+use torajs_macho::{SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE};
 
-use super::lc::{
-    LINKEDIT_DATA_CMDSIZE, LOAD_DYLIB_LIBCURL_CMDSIZE, LOAD_DYLIB_LIBSYSTEM_CMDSIZE, MH_DYLDLINK,
-    MH_NOUNDEFS, MH_PIE, MH_TWOLEVEL,
-};
+use super::lc::{LOAD_DYLIB_LIBCURL_CMDSIZE, LOAD_DYLIB_LIBSYSTEM_CMDSIZE};
 use crate::archive_link::ArchiveLayout;
+use torajs_macho::{LINKEDIT_DATA_CMDSIZE, MH_DYLDLINK, MH_NOUNDEFS, MH_PIE, MH_TWOLEVEL};
 
 /// Flag set + LC sizing + MH flag bits that the prelude block of
 /// `emit_binary` needs to size the header and pick segment/load-cmd

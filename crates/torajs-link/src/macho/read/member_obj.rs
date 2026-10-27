@@ -10,7 +10,9 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use torajs_obj::{LC_SEGMENT_64, LC_SYMTAB, MH_MAGIC_64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE};
+use torajs_macho::{
+    LC_SEGMENT_64, LC_SYMTAB, MH_MAGIC_64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
+};
 
 use crate::archives_merge::MergedArchives;
 use crate::dead_strip_cut::Cut;

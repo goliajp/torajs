@@ -28,7 +28,7 @@
 //! changes that introduce a new reloc shape fail loudly here before
 //! the encoder ever sees the data.
 
-use torajs_obj::ARM64_RELOC_UNSIGNED;
+use torajs_macho::ARM64_RELOC_UNSIGNED;
 
 use crate::archives_merge::MergedArchives;
 use crate::format::{MachO, MemberObject, ObjectFormat};

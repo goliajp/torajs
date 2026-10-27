@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 use torajs_link::runtime_prestrip::{prestrip_image, prestripped_runtime_image};
-use torajs_obj::{MH_SUBSECTIONS_VIA_SYMBOLS, MachHeader64};
+use torajs_macho::{MH_SUBSECTIONS_VIA_SYMBOLS, MachHeader64};
 use torajs_rtimage::archive::{ArMember, parse_member_defined_externs};
 use torajs_rtimage::image::Image;
 use torajs_rtimage::member_name::MemberName;

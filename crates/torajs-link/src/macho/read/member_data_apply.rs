@@ -32,7 +32,7 @@
 //! segment that ld64 consumes and never appears in a final binary,
 //! so it is also out of scope.
 
-use torajs_obj::{
+use torajs_macho::{
     ARM64_RELOC_UNSIGNED, LC_SEGMENT_64, MH_MAGIC_64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
 };
 

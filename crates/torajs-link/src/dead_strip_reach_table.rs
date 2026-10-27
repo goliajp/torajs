@@ -35,7 +35,7 @@
 
 use std::rc::Rc;
 
-use torajs_obj::NLIST_64_SIZE;
+use torajs_macho::NLIST_64_SIZE;
 
 use crate::archives_merge::MergedArchives;
 use crate::dead_strip_reach::{MemberReach, NlEntry, SectAtoms};
@@ -244,7 +244,7 @@ pub(crate) mod test_support {
     use crate::dead_strip_reach_build::build_member_reach;
     use torajs_codegen::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
-    use torajs_obj::{MH_SUBSECTIONS_VIA_SYMBOLS, MachHeader64, SEGMENT_COMMAND_64_SIZE};
+    use torajs_macho::{MH_SUBSECTIONS_VIA_SYMBOLS, MachHeader64, SEGMENT_COMMAND_64_SIZE};
 
     /// An object splitting at its symbols with one `__TEXT,__text`
     /// section of `size` bytes at `addr` and the defined rows `rows`
@@ -360,7 +360,7 @@ mod tests {
         use super::test_support::text_object;
         use crate::dead_strip_reach_build::build_member_reach;
         use crate::macho::read::archive::ArMember;
-        use torajs_obj::{MachHeader64, N_NO_DEAD_STRIP, NLIST_64_SIZE, SEGMENT_COMMAND_64_SIZE};
+        use torajs_macho::{MachHeader64, N_NO_DEAD_STRIP, NLIST_64_SIZE, SEGMENT_COMMAND_64_SIZE};
         let mut obj = text_object(0, 0x40, &[("_a", 0), ("_b", 0x10), ("_c", 0x20)]);
         let sect = MachHeader64::SIZE + SEGMENT_COMMAND_64_SIZE as usize;
         let symoff = u32::from_le_bytes(obj[sect + 80 + 8..sect + 80 + 12].try_into().unwrap());

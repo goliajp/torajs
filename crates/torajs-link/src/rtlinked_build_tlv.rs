@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use torajs_obj::ARM64_RELOC_UNSIGNED;
+use torajs_macho::ARM64_RELOC_UNSIGNED;
 
 use crate::archive_link::ArchiveLayout;
 use crate::archive_link::member_data_layouts;

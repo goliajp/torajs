@@ -1,7 +1,7 @@
 //! The nlist half of [`MemberObj`]: the bounds-checked symbol table
 //! and its rows, names and defined externs.
 
-use torajs_obj::{N_EXT, N_SECT, N_TYPE, N_UNDF, NLIST_64_SIZE};
+use torajs_macho::{N_EXT, N_SECT, N_TYPE, N_UNDF, NLIST_64_SIZE};
 
 use crate::macho::read::archive::MemberSymtabError;
 use crate::macho::read::member_apply::MemberRelocApplyError;
@@ -255,7 +255,7 @@ mod tests {
         };
         let mut bytes = torajs_obj::write_object(&[f]);
         let at = 184;
-        assert_eq!(rd32(&bytes, at), torajs_obj::LC_SYMTAB);
+        assert_eq!(rd32(&bytes, at), torajs_macho::LC_SYMTAB);
         bytes[at + 4..at + 8].copy_from_slice(&16u32.to_le_bytes());
         let obj = MemberObj::parse(ArMember {
             name: crate::macho::read::archive::MemberName::new("m.o"),

@@ -7,7 +7,7 @@
 //! pre-strip, which ships the result as an object, writes it out
 //! ([`Cut::write`]) as the rewrite one section at a time would.
 
-use torajs_obj::{N_EXT, N_SECT, N_TYPE, NLIST_64_SIZE};
+use torajs_macho::{N_EXT, N_SECT, N_TYPE, NLIST_64_SIZE};
 
 use crate::dead_strip_rewrite::{DeadRowPlacement, StrippedMember, scan_load_commands};
 use crate::macho::read::dead_strip_rewrite_sections::{

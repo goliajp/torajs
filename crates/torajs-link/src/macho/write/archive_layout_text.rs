@@ -4,11 +4,11 @@
 //! (2026-07-03, fn-debt decomp). Body verbatim from the pre-split
 //! fn; outputs travel in [`TextRegionPlan`].
 
-use torajs_obj::{MachHeader64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE, SYMTAB_COMMAND_SIZE};
+use torajs_macho::{MachHeader64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE, SYMTAB_COMMAND_SIZE};
 
 use super::lc::{
-    BUILD_VERSION_CMDSIZE, DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, LOAD_DYLIB_LIBCURL_CMDSIZE,
-    LOAD_DYLIB_LIBSYSTEM_CMDSIZE, LOAD_DYLINKER_CMDSIZE, MAIN_CMDSIZE,
+    BUILD_VERSION_CMDSIZE, LOAD_DYLIB_LIBCURL_CMDSIZE, LOAD_DYLIB_LIBSYSTEM_CMDSIZE,
+    LOAD_DYLINKER_CMDSIZE,
 };
 use super::non_text_layout::{NonTextLayoutError, NonTextSectionLayout, compute_non_text_layouts};
 use super::stubs::LA_PTR_SLOT_SIZE;
@@ -20,6 +20,7 @@ use crate::user_strings_layout::{UserStringsLayout, build_user_strings_region};
 use crate::user_vtables_layout::{UserVtablesLayout, build_user_vtables_region};
 use crate::{archive_link::round_up_to, layout_types::ArchiveLayoutError};
 use crate::{format::ObjectFormat, link_config::LinkConfig};
+use torajs_macho::{DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, MAIN_CMDSIZE};
 
 /// Phase-T outputs consumed by the data / linkedit phases and the
 /// final [`crate::layout_types::ArchiveLayout`] assembly.

@@ -38,7 +38,10 @@
 //! permission bits the linker will use for the eventual `__TEXT`
 //! / `__DATA` segment in the loaded image.
 
-pub use torajs_macho::segment::*;
+use torajs_macho::{
+    LC_SEGMENT_64, S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS, SECTION_64_SIZE,
+    SEGMENT_COMMAND_64_SIZE, VM_PROT_RWX,
+};
 
 use crate::write::{bytes, name16, u32_le, u64_le};
 

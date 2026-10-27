@@ -186,7 +186,7 @@ pub enum TlvLayoutError {
 mod tests {
     use super::*;
     use crate::macho::write::data_section_layout::DataSectionLayout;
-    use torajs_obj::{S_REGULAR, S_THREAD_LOCAL_VARIABLES};
+    use torajs_macho::{S_REGULAR, S_THREAD_LOCAL_VARIABLES};
 
     fn padded(s: &[u8]) -> [u8; 16] {
         let mut out = [0u8; 16];

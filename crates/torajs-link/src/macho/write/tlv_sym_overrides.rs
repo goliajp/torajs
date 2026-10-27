@@ -19,7 +19,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use torajs_obj::{MH_MAGIC_64, N_EXT, N_SECT, N_TYPE};
+use torajs_macho::{MH_MAGIC_64, N_EXT, N_SECT, N_TYPE};
 
 use super::data_section_layout::DataSectionLayout;
 use super::tlv_descriptor_layout::{TLV_DESCRIPTOR_SIZE, TlvDescriptorLayout};

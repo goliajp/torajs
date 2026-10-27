@@ -12,13 +12,9 @@
 //!   [ string table ]
 //! ```
 //!
-//! S1 lands the header struct only. S2..S4 add the load-command,
-//! section-payload, symtab, and reloc pieces; the entire writer
-//! stays in this `macho/` subtree so the public `lib.rs` surface
-//! only exposes the high-level `write_object` entry point that
-//! lands in S5.
+//! The fixed-size records and constants come from `torajs_macho`;
+//! this subtree holds the variable-length builders (segment with its
+//! section table, string table).
 
 pub mod segment;
 pub mod symtab;
-
-pub use torajs_macho::{header, reloc};
