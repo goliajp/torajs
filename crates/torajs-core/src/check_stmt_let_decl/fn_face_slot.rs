@@ -204,6 +204,19 @@ pub(crate) fn record_census_store(
 pub(crate) fn census_value(checker: &mut Checker, ast: &Ast, e: ExprId) -> bool {
     let n = match ast.get_expr(e) {
         Expr::Ident(n) => n,
+        // either arm of a choice may be the value (each is asked, so
+        // every miss is remembered)
+        &Expr::Ternary {
+            then_branch,
+            else_branch,
+            ..
+        } => {
+            return census_value(checker, ast, then_branch)
+                | census_value(checker, ast, else_branch);
+        }
+        &Expr::Nullish { lhs, rhs } => {
+            return census_value(checker, ast, lhs) | census_value(checker, ast, rhs);
+        }
         // an element of an array of the element census, or what a
         // function of the return census hands back
         _ => {
