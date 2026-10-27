@@ -239,6 +239,7 @@ pub(crate) fn symtab_name_error(e: MemberRelocApplyError, sym_index: usize) -> M
 
 #[cfg(test)]
 mod tests {
+    use crate::format::MemberObject;
     use crate::macho::read::archive::{ArMember, MemberSymtabError};
     use crate::macho::read::member_obj::{MemberObj, rd32};
     use torajs_codegen::CompiledFunction;

@@ -33,6 +33,7 @@ use torajs_obj::ARM64_RELOC_UNSIGNED;
 use crate::archives_merge::MergedArchives;
 use crate::chained_fixups_starts::RebaseTarget;
 use crate::data_section_layout::DataSectionLayout;
+use crate::format::MemberObject;
 use crate::layout_types::ArchiveLayout;
 use crate::lc::TEXT_VMADDR_BASE;
 use crate::macho::read::member_apply::MemberRelocApplyError;

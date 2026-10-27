@@ -14,6 +14,7 @@ use torajs_obj::{LC_SEGMENT_64, LC_SYMTAB, MH_MAGIC_64, SECTION_64_SIZE, SEGMENT
 
 use crate::archives_merge::MergedArchives;
 use crate::dead_strip_cut::Cut;
+use crate::format::MemberObject;
 use crate::macho::read::archive::ArMember;
 use crate::macho::read::dead_strip_rewrite_sections::{shift_addr, shift_off};
 pub(crate) use crate::macho::read::member_obj_syms::{Sym, symtab_lc_error, symtab_name_error};
@@ -70,9 +71,9 @@ pub struct MemberObj<'a> {
     pub(crate) cut: Option<Box<Cut>>,
 }
 
-impl<'a> MemberObj<'a> {
+impl<'a> MemberObject<'a> for MemberObj<'a> {
     /// Walk `member`'s load commands.
-    pub fn parse(member: ArMember<'a>) -> Result<Self, MemberRelocError> {
+    fn parse(member: ArMember<'a>) -> Result<Self, MemberRelocError> {
         let bytes = member.data;
         if bytes.len() < 32 || rd32(bytes, 0) != MH_MAGIC_64 {
             return Err(MemberRelocError::TruncatedHeader);
@@ -117,45 +118,20 @@ impl<'a> MemberObj<'a> {
         .with_in_offs())
     }
 
-    fn with_in_offs(mut self) -> Self {
-        self.in_offs = self
-            .sections
-            .iter()
-            .map(|s| s.member_internal_offset)
-            .collect();
-        self
-    }
-
-    /// The member as `cut` leaves it: each section's address, size and
-    /// file offset as the cut object would declare them.
-    pub(crate) fn with_cut(mut self, cut: Cut) -> Self {
-        for s in &mut self.sections {
-            s.member_addr = shift_addr(&cut.passes, s.member_addr);
-            if let Some(p) = cut.pass(s.section_index) {
-                s.size = (p.old_size - p.shift) as u32;
-            }
-            if s.member_internal_offset != 0 {
-                s.member_internal_offset = shift_off(&cut.passes, s.member_internal_offset);
-            }
-        }
-        self.cut = Some(Box::new(cut));
-        self
-    }
-
     /// Every section in ordinal order.
-    pub fn sections(&self) -> &[MemberSectionInfo] {
+    fn sections(&self) -> &[MemberSectionInfo] {
         &self.sections
     }
 
     /// The first `__TEXT,__text` section.
-    pub fn text_section(&self) -> Option<&MemberSectionInfo> {
+    fn text_section(&self) -> Option<&MemberSectionInfo> {
         self.sections
             .iter()
             .find(|s| trim16(&s.sectname) == b"__text" && trim16(&s.segname) == b"__TEXT")
     }
 
     /// The reloc table of section `ord`; empty when there is none.
-    pub fn section_relocs(&self, ord: u8) -> Result<Vec<MemberRelocEntry>, MemberRelocError> {
+    fn section_relocs(&self, ord: u8) -> Result<Vec<MemberRelocEntry>, MemberRelocError> {
         if let Some(kept) = self.cut.as_ref().and_then(|c| c.kept(ord)) {
             return Ok(kept.iter().map(decode_reloc_entry).collect());
         }
@@ -169,13 +145,13 @@ impl<'a> MemberObj<'a> {
     }
 
     /// The reloc table of the `__TEXT,__text` section.
-    pub fn text_relocs(&self) -> Result<Vec<MemberRelocEntry>, MemberRelocError> {
+    fn text_relocs(&self) -> Result<Vec<MemberRelocEntry>, MemberRelocError> {
         let text = self.text_section().ok_or(MemberRelocError::NoTextSection)?;
         self.section_relocs(text.section_index)
     }
 
     /// The payload of section `ord`.
-    pub fn payload(&self, ord: u8) -> Vec<u8> {
+    fn payload(&self, ord: u8) -> Vec<u8> {
         let mut out = Vec::new();
         self.payload_into(ord, &mut out);
         out
@@ -183,7 +159,7 @@ impl<'a> MemberObj<'a> {
 
     /// Write the payload of section `ord` over `out`, which is exactly
     /// as long.
-    pub fn payload_to(&self, ord: u8, out: &mut [u8]) {
+    fn payload_to(&self, ord: u8, out: &mut [u8]) {
         let k = usize::from(ord) - 1;
         let data = self.member.data;
         match self.cut.as_ref().and_then(|c| c.pass(ord)) {
@@ -209,7 +185,7 @@ impl<'a> MemberObj<'a> {
     }
 
     /// Append the payload of section `ord` to `buf`.
-    pub fn payload_into(&self, ord: u8, buf: &mut Vec<u8>) {
+    fn payload_into(&self, ord: u8, buf: &mut Vec<u8>) {
         let k = usize::from(ord) - 1;
         let (data, size, start) = (self.member.data, self.sections[k].size as usize, buf.len());
         match self.cut.as_ref().and_then(|c| c.pass(ord)) {
@@ -226,6 +202,33 @@ impl<'a> MemberObj<'a> {
         for &(_, site, v) in self.cut.iter().flat_map(|c| c.patches_of(ord)) {
             buf[start + site as usize..][..8].copy_from_slice(&v.to_le_bytes());
         }
+    }
+}
+
+impl MemberObj<'_> {
+    fn with_in_offs(mut self) -> Self {
+        self.in_offs = self
+            .sections
+            .iter()
+            .map(|s| s.member_internal_offset)
+            .collect();
+        self
+    }
+
+    /// The member as `cut` leaves it: each section's address, size and
+    /// file offset as the cut object would declare them.
+    pub(crate) fn with_cut(mut self, cut: Cut) -> Self {
+        for s in &mut self.sections {
+            s.member_addr = shift_addr(&cut.passes, s.member_addr);
+            if let Some(p) = cut.pass(s.section_index) {
+                s.size = (p.old_size - p.shift) as u32;
+            }
+            if s.member_internal_offset != 0 {
+                s.member_internal_offset = shift_off(&cut.passes, s.member_internal_offset);
+            }
+        }
+        self.cut = Some(Box::new(cut));
+        self
     }
 }
 

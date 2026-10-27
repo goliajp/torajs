@@ -39,6 +39,7 @@ use torajs_obj::{
 use crate::archive_link::ArchiveLayoutError;
 use crate::archives_merge::MergedArchives;
 use crate::data_section_layout::DataSectionLayout;
+use crate::format::MemberObject;
 use crate::layout_types::ArchiveLayout;
 use crate::macho::read::archive::ArMember;
 use crate::macho::read::member_apply::MemberRelocApplyError;

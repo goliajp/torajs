@@ -8,6 +8,7 @@ use crate::archive_link::member_data_layouts;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
 use crate::archives_merge::MergedArchives;
 use crate::dyld_syms::DyldLib;
+use crate::format::MemberObject;
 use crate::lc::TEXT_VMADDR_BASE;
 use crate::macho::read::member_apply::{MemberRelocApplyError, apply_member_relocs_with_got};
 use crate::macho::read::member_data_apply::collect_member_data_payloads;

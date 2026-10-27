@@ -12,6 +12,7 @@ use torajs_obj::ARM64_RELOC_UNSIGNED;
 use crate::archive_link::ArchiveLayout;
 use crate::archive_link::member_data_layouts;
 use crate::archives_merge::MergedArchives;
+use crate::format::MemberObject;
 use crate::macho::read::member_resolve::resolve_local_nsect;
 use crate::resolve::SymTable;
 use crate::rtlinked_build::RtLinkedBuildError;
