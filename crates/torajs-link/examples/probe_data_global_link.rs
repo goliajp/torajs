@@ -148,8 +148,6 @@ fn main() {
             }
             eprintln!("binary at {path}");
         }
-        Err(e) => {
-            println!("ERR: {e:?}");
-        }
+        Err(e) => println!("ERR: {e:?}"),
     }
 }

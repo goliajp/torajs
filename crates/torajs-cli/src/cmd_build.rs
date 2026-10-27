@@ -10,8 +10,9 @@ use std::process::ExitCode;
 
 use crate::cmd_build_link_config::build_link_config;
 use torajs_link::archive_emit::link_to_exec_for_exit;
-use torajs_link::format::MachO;
+use torajs_link::format::{MachO, ObjectFormat};
 use torajs_link::phase_timer::PhaseTimer;
+use torajs_link::target::{Format, Target};
 
 use crate::cmd_build_lower::lower_to_ssa;
 
@@ -22,8 +23,13 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     ) {
         println!("tr build — AOT via codegen + obj + link");
         println!();
-        println!("USAGE: tr build <input.ts> -o <output> [--no-strip]");
+        println!("USAGE: tr build <input.ts> -o <output> [--no-strip] [--target <triple>]");
         println!();
+        println!("  --target     the triple to link for (default: the host's; supported:");
+        println!(
+            "               {})",
+            torajs_link::target::SUPPORTED.join(", ")
+        );
         println!("  --no-strip   keep the runtime's symbols in the artifact's symbol table");
         println!("               (default strips them; user functions always stay)");
         return ExitCode::SUCCESS;
@@ -32,11 +38,21 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     let mut input: Option<&str> = None;
     let mut output: Option<&str> = None;
     let mut no_strip = false;
+    let mut target: Option<&str> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--no-strip" => {
                 no_strip = true;
+                i += 1;
+            }
+            "--target" => {
+                i += 1;
+                let Some(triple) = args.get(i) else {
+                    eprintln!("error: `--target` requires a triple");
+                    return ExitCode::from(2);
+                };
+                target = Some(triple.as_str());
                 i += 1;
             }
             "-o" => {
@@ -67,7 +83,20 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         eprintln!("error: missing `-o <output>`");
         return ExitCode::from(2);
     };
+    let target = match target.map_or_else(Target::host, Target::parse) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    // the one place the format turns from a value into a type
+    match target.format {
+        Format::MachO => build::<MachO>(input, output, no_strip),
+    }
+}
 
+fn build<F: ObjectFormat>(input: &str, output: &str, no_strip: bool) -> ExitCode {
     let mut t = PhaseTimer::start(0);
     let ssa_module = match lower_to_ssa(input) {
         Ok(m) => m,
@@ -79,7 +108,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     let ssa_module = torajs_egraph::transform_module(ssa_module);
     t.tick("egraph");
 
-    let cfg = build_link_config::<MachO>(&ssa_module, true, !no_strip);
+    let cfg = build_link_config::<F>(&ssa_module, true, !no_strip);
     t.tick("build_link_config");
 
     let bytes = match link_to_exec_for_exit(cfg) {

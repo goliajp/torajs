@@ -13,8 +13,11 @@ pub(crate) fn print_usage() {
     println!("    parse <file>         print the parsed AST");
     println!("    check <file>         type-check, exit nonzero on error");
     println!("    ssa <file>           print the lowered SSA IR");
-    println!("    build <in> -o <out>");
+    println!("    build <in> -o <out> [--target <triple>]");
     println!("                         AOT-compile via in-house aarch64 toolchain → native binary");
+    println!(
+        "                         --target <triple>: link for that target (default: the host's)"
+    );
     println!("    ssa-demo             print a hand-built SSA fib40 (P3.5 step 1 leftover)");
     println!("    lsp                  speak Language Server Protocol over stdio");
     println!("    lsp-bench            measure LSP latency on a synthetic 1K-line fixture");

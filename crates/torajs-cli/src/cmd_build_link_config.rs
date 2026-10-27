@@ -147,7 +147,8 @@ pub(crate) fn build_link_config<F: ObjectFormat>(
     strings.extend(build_regex_images(ssa_module));
     let data_globals = build_data_globals(ssa_module);
     let fn_name_globals = build_fn_name_globals(ssa_module);
-
+    let mut guarded_stubs = crate::cmd_build_elide::guarded_stubs();
+    guarded_stubs.extend(judged_stubs);
     let mut cfg = LinkConfig {
         format: F::default(),
         funcs,
@@ -158,11 +159,7 @@ pub(crate) fn build_link_config<F: ObjectFormat>(
         dead_strip,
         strip_member_symbols,
         elidable_sites: Vec::new(),
-        guarded_stubs: {
-            let mut g = crate::cmd_build_elide::guarded_stubs();
-            g.extend(judged_stubs);
-            g
-        },
+        guarded_stubs,
         // borrowed straight off the baked static; a copy would be a
         // per-build memcpy of the whole runtime
         image: std::borrow::Cow::Borrowed(TORAJS_RUNTIME_IMAGE),

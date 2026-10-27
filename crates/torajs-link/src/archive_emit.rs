@@ -16,7 +16,9 @@ use crate::dead_strip_config::{Retired, Stripped, detach_image, strip_inputs};
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::defined_extern_resolve::{effective_syms, link_defined_syms};
 use crate::dyld_emit::{write_la_ptr_section, write_stubs_section};
+use crate::exec::LinkConfig;
 use crate::fn_name_table_layout::build_fn_name_table_payload;
+use crate::format::ObjectFormat;
 use crate::member_data_apply::patch_member_data;
 use crate::member_data_rebase_layout::compute_member_data_rebase_targets;
 use crate::phase_timer::PhaseTimer;
@@ -25,7 +27,6 @@ use crate::sign::build_adhoc_codesign_blob;
 use crate::text_payload::write_text_payload;
 use crate::user_class_layouts_layout::build_user_class_layouts_payload;
 use crate::user_vtables_layout::build_user_vtables_payload;
-use crate::{exec::LinkConfig, format::ObjectFormat};
 
 /// Link a `LinkConfig` against its runtime image into a complete
 /// ad-hoc-codesigned `MH_EXECUTE` byte stream. User-fn + member
@@ -112,22 +113,7 @@ fn link<F: ObjectFormat>(
     );
     t.tick("chained_fixups");
 
-    // e8-2b + Step 3b.4-5 + W-J A3c + C-5c.2c: region split of
-    // text_rebase_link_values = class_layouts | fn_name_table |
-    // class_name_table | baked_regex. class_layouts count is the head
-    // slice computed by subtraction so the split arithmetic stays
-    // single-source-of-truth even if other counts drift.
-    let total_text_rebase = layout.text_rebase_link_values.len();
-    let fn_name_count = layout.fn_name_rebase_target_count;
-    let class_name_count = layout.class_name_rebase_target_count;
-    let baked_regex_count = layout.baked_regex_rebase_target_count;
-    let class_count = total_text_rebase
-        .checked_sub(fn_name_count + class_name_count + baked_regex_count)
-        .expect("text_rebase_link_values has fewer entries than the 3 fixed regions combined");
-    let (class_lv, rest) = layout.text_rebase_link_values.split_at(class_count);
-    let (fn_name_lv, rest) = rest.split_at(fn_name_count);
-    let (class_name_lv, baked_regex_lv) = rest.split_at(class_name_count);
-    debug_assert_eq!(baked_regex_lv.len(), baked_regex_count);
+    let [class_lv, fn_name_lv, class_name_lv, baked_regex_lv] = text_rebase_regions(&layout);
     // r506 — relative vtable slots resolve straight off the fn vaddr
     // table; no chain link value is involved.
     let user_vtables_payload =
@@ -172,6 +158,26 @@ fn link<F: ObjectFormat>(
         std::mem::forget((dead_rows, link_cfg, image, retired));
     }
     Ok(bytes)
+}
+
+/// e8-2b + Step 3b.4-5 + W-J A3c + C-5c.2c: region split of
+/// text_rebase_link_values = class_layouts | fn_name_table |
+/// class_name_table | baked_regex. class_layouts count is the head
+/// slice computed by subtraction so the split arithmetic stays
+/// single-source-of-truth even if other counts drift.
+fn text_rebase_regions(layout: &ArchiveLayout) -> [&[u64]; 4] {
+    let total_text_rebase = layout.text_rebase_link_values.len();
+    let fn_name_count = layout.fn_name_rebase_target_count;
+    let class_name_count = layout.class_name_rebase_target_count;
+    let baked_regex_count = layout.baked_regex_rebase_target_count;
+    let class_count = total_text_rebase
+        .checked_sub(fn_name_count + class_name_count + baked_regex_count)
+        .expect("text_rebase_link_values has fewer entries than the 3 fixed regions combined");
+    let (class_lv, rest) = layout.text_rebase_link_values.split_at(class_count);
+    let (fn_name_lv, rest) = rest.split_at(fn_name_count);
+    let (class_name_lv, baked_regex_lv) = rest.split_at(class_name_count);
+    debug_assert_eq!(baked_regex_lv.len(), baked_regex_count);
+    [class_lv, fn_name_lv, class_name_lv, baked_regex_lv]
 }
 
 /// Concatenate header + LCs + __text + __LINKEDIT (nlist, strtab,
