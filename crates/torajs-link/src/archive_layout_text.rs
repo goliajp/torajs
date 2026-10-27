@@ -8,18 +8,17 @@ use torajs_obj::{MachHeader64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE, SYMTAB_
 
 use crate::archive_link::round_up_to;
 use crate::archives_merge::{MergedArchives, RequiredMembers};
-use crate::exec::LinkConfig;
 use crate::layout_types::ArchiveLayoutError;
 use crate::lc::{
-    APPLE_SILICON_PAGE_SIZE, BUILD_VERSION_CMDSIZE, DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE,
-    LOAD_DYLIB_LIBCURL_CMDSIZE, LOAD_DYLIB_LIBSYSTEM_CMDSIZE, LOAD_DYLINKER_CMDSIZE, MAIN_CMDSIZE,
-    TEXT_VMADDR_BASE,
+    BUILD_VERSION_CMDSIZE, DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, LOAD_DYLIB_LIBCURL_CMDSIZE,
+    LOAD_DYLIB_LIBSYSTEM_CMDSIZE, LOAD_DYLINKER_CMDSIZE, MAIN_CMDSIZE,
 };
 use crate::non_text_layout::{NonTextLayoutError, NonTextSectionLayout, compute_non_text_layouts};
 use crate::stubs::{LA_PTR_SLOT_SIZE, STUB_SIZE};
 use crate::text_payload::{TEXT_FN_ALIGN, TextPlacement, place_text, text_slot};
 use crate::user_strings_layout::{UserStringsLayout, build_user_strings_region};
 use crate::user_vtables_layout::{UserVtablesLayout, build_user_vtables_region};
+use crate::{exec::LinkConfig, format::ObjectFormat};
 
 /// Phase-T outputs consumed by the data / linkedit phases and the
 /// final [`crate::layout_types::ArchiveLayout`] assembly.
@@ -45,8 +44,8 @@ pub(crate) struct TextRegionPlan {
     pub(crate) text_vmsize: u64,
 }
 
-pub(crate) fn compute_text_region_plan(
-    cfg: &LinkConfig,
+pub(crate) fn compute_text_region_plan<F: ObjectFormat>(
+    cfg: &LinkConfig<F>,
     required: &RequiredMembers,
     merged: &MergedArchives<'_>,
     member_keys: &[(usize, usize)],
@@ -192,14 +191,14 @@ pub(crate) fn compute_text_region_plan(
     // e1 — user strings in `__TEXT,__cstring` past member non-text.
     let (user_strings_layout, user_strings_payload) = build_user_strings_region(
         &cfg.strings,
-        TEXT_VMADDR_BASE,
+        F::IMAGE_BASE,
         non_text_region_file_offset + non_text_region_size,
     );
     // r506 — relative vtables follow the user strings; their
     // `total_size` carries the 8-align pad so the slots stay LDR-safe.
     let user_vtables_layout = build_user_vtables_region(
         &cfg.vtable_globals,
-        TEXT_VMADDR_BASE,
+        F::IMAGE_BASE,
         non_text_region_file_offset + non_text_region_size + user_strings_layout.total_size,
     );
     let text_size = text_placement.size
@@ -218,7 +217,7 @@ pub(crate) fn compute_text_region_plan(
     // chunk 3 — 4-align `__stubs` (ARM instr) past non-text padding.
     let stubs_file_offset = round_up_to(u64::from(text_file_offset + text_size), 4) as u32;
     let text_segment_file_end = u64::from(stubs_file_offset) + stubs_section_size;
-    let text_vmsize = round_up_to(text_segment_file_end, APPLE_SILICON_PAGE_SIZE);
+    let text_vmsize = round_up_to(text_segment_file_end, F::PAGE);
     Ok(TextRegionPlan {
         has_dyld,
         has_chained_fixups,
@@ -241,8 +240,8 @@ pub(crate) fn compute_text_region_plan(
 
 /// `__text`'s file offset, past the load commands, and where each
 /// function lands in it, under [`text_shift`].
-fn place_shifted_text(
-    cfg: &LinkConfig,
+fn place_shifted_text<F: ObjectFormat>(
+    cfg: &LinkConfig<F>,
     header_plus_lc: u32,
     member_text_sizes: &[u32],
 ) -> (u32, TextPlacement) {

@@ -25,7 +25,7 @@ use crate::user_vtables_layout::user_vtables_extra_defined_syms;
 /// `compute_required_members`. Each user-data emit module exports its
 /// own `*_extra_defined_syms` (string-keyed sym names that the worklist
 /// closure should treat as defined-by-emit instead of unresolved).
-pub(crate) fn collect_extra_defined_syms(cfg: &LinkConfig) -> ExtraDefined {
+pub(crate) fn collect_extra_defined_syms<F>(cfg: &LinkConfig<F>) -> ExtraDefined {
     let mut extra = user_strings_extra_defined_syms(&cfg.strings);
     extra.extend(user_data_globals_extra_defined_syms(&cfg.data_globals));
     extra.extend(user_vtables_extra_defined_syms(&cfg.vtable_globals));

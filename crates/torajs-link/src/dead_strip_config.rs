@@ -10,6 +10,7 @@ use crate::archives_merge::{MergedArchives, RequiredMembers};
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::dead_strip_repack::{DeadRows, StripOutput, StrippedMembers, install_cuts};
 use crate::exec::{LinkConfig, UserClassLayoutEntry, UserClassNameEntry, UserFnNameEntry};
+use crate::format::ObjectFormat;
 use crate::layout_types::ArchiveLayoutError;
 use crate::phase_timer::PhaseTimer;
 
@@ -21,8 +22,8 @@ use crate::phase_timer::PhaseTimer;
 /// `LC_SYMTAB`) and the rewritten member bodies, which the caller
 /// swaps into `merged` — the returned config's `archives` stay the
 /// unstripped inputs. `None` = link the caller's config as is.
-fn dead_strip_prepass<'a>(
-    cfg: &LinkConfig,
+fn dead_strip_prepass<'a, F>(
+    cfg: &LinkConfig<F>,
     merged: &MergedArchives<'a>,
     cache: &mut ReachCache<'a>,
 ) -> Result<Option<StripOutput>, ArchiveLayoutError> {
@@ -45,8 +46,8 @@ fn dead_strip_prepass<'a>(
 
 /// The config the link lays out, with the dead rows the pre-pass left
 /// and the member closure when it is already known.
-pub(crate) struct Stripped<'c> {
-    pub(crate) cfg: Cow<'c, LinkConfig>,
+pub(crate) struct Stripped<'c, F: ObjectFormat> {
+    pub(crate) cfg: Cow<'c, LinkConfig<F>>,
     pub(crate) dead_rows: DeadRows,
     pub(crate) required: Option<RequiredMembers>,
 }
@@ -54,13 +55,13 @@ pub(crate) struct Stripped<'c> {
 /// Run the dead-strip pre-pass over `cfg`, install its cuts in
 /// `merged`, and narrow the forced tables to what the cut archives
 /// still read; the parts taken out of an owned config go to `retired`.
-pub(crate) fn strip_inputs<'a, 'c>(
-    cfg: Cow<'c, LinkConfig>,
+pub(crate) fn strip_inputs<'a, 'c, F: ObjectFormat>(
+    cfg: Cow<'c, LinkConfig<F>>,
     merged: &MergedArchives<'a>,
     cache: &mut ReachCache<'a>,
     retired: &mut Retired,
     t: &mut PhaseTimer,
-) -> Result<Stripped<'c>, ArchiveLayoutError> {
+) -> Result<Stripped<'c, F>, ArchiveLayoutError> {
     let Some(out) = dead_strip_prepass(&cfg, merged, cache)? else {
         t.tick("dead_strip_prepass");
         let dead_rows = DeadRows::new();
@@ -89,10 +90,10 @@ pub(crate) fn strip_inputs<'a, 'c>(
 
 /// The runtime image, held apart from `cfg`, which the pre-pass may
 /// rewrite; nothing past the merge reads `cfg.image`.
-pub(crate) fn detach_image<'c>(cfg: &mut Cow<'c, LinkConfig>) -> Cow<'c, [u8]> {
+pub(crate) fn detach_image<'c, F: ObjectFormat>(cfg: &mut Cow<'c, LinkConfig<F>>) -> Cow<'c, [u8]> {
     match cfg {
         Cow::Borrowed(c) => {
-            let c: &'c LinkConfig = c;
+            let c: &'c LinkConfig<F> = c;
             Cow::Borrowed(&c.image)
         }
         Cow::Owned(c) => std::mem::take(&mut c.image),
@@ -115,11 +116,11 @@ pub(crate) struct Retired {
 /// in place, the parts it replaces going to `retired`; a borrowed one
 /// is copied field by field, each rewritten field taken from `out`
 /// rather than copied only to be replaced.
-fn rewritten_config(
-    cfg: Cow<'_, LinkConfig>,
+fn rewritten_config<F: ObjectFormat>(
+    cfg: Cow<'_, LinkConfig<F>>,
     out: StripOutput,
     retired: &mut Retired,
-) -> (LinkConfig, DeadRows, StrippedMembers) {
+) -> (LinkConfig<F>, DeadRows, StrippedMembers) {
     let StripOutput {
         members,
         funcs,
@@ -146,13 +147,14 @@ fn rewritten_config(
 }
 
 /// A copy of `cfg` with the given fields in place of its own.
-fn copied_config(
-    cfg: &LinkConfig,
+fn copied_config<F: ObjectFormat>(
+    cfg: &LinkConfig<F>,
     funcs: Option<Vec<CompiledFunction>>,
     class_layouts: Option<Vec<UserClassLayoutEntry>>,
     fn_name_globals: Option<Vec<UserFnNameEntry>>,
-) -> LinkConfig {
+) -> LinkConfig<F> {
     let LinkConfig {
+        format,
         funcs: cfg_funcs,
         user_loops,
         entry,
@@ -175,6 +177,7 @@ fn copied_config(
         baked_regex_entries,
     } = cfg;
     LinkConfig {
+        format: *format,
         funcs: funcs.unwrap_or_else(|| cfg_funcs.clone()),
         user_loops: user_loops.clone(),
         entry: entry.clone(),

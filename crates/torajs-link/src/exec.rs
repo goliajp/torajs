@@ -16,11 +16,11 @@ use torajs_obj::{
 };
 
 use crate::archive_link::round_up_to;
+use crate::format::{MachO, ObjectFormat};
 use crate::lc::{
-    APPLE_SILICON_PAGE_SIZE, BUILD_VERSION_CMDSIZE, DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE,
-    LOAD_DYLINKER_CMDSIZE, MAIN_CMDSIZE, MH_DYLDLINK, MH_EXECUTE, MH_NOUNDEFS, MH_PIE, MH_TWOLEVEL,
-    PAGEZERO_VMSIZE, TEXT_VMADDR_BASE, write_build_version, write_code_signature, write_dysymtab,
-    write_lc_main, write_load_dylinker,
+    BUILD_VERSION_CMDSIZE, DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, LOAD_DYLINKER_CMDSIZE,
+    MAIN_CMDSIZE, MH_DYLDLINK, MH_EXECUTE, MH_NOUNDEFS, MH_PIE, MH_TWOLEVEL, PAGEZERO_VMSIZE,
+    write_build_version, write_code_signature, write_dysymtab, write_lc_main, write_load_dylinker,
 };
 use crate::resolve::{SymTable, apply_relocs};
 use crate::sign::{adhoc_codesign_blob_size, build_adhoc_codesign_blob};
@@ -41,7 +41,9 @@ pub use crate::text_payload::UserLoops;
 /// codegen output, the entry-point symbol name (e.g. `"_main"`),
 /// and a symbol table for any externs the relocs reference.
 #[derive(Debug, Clone)]
-pub struct LinkConfig {
+pub struct LinkConfig<F = MachO> {
+    /// The executable format, a type: `tr build` picks it once.
+    pub format: F,
     /// Compiled functions in `FuncId` order — `funcs[i]`
     /// corresponds to `FuncId(i)`.
     pub funcs: Vec<CompiledFunction>,
@@ -163,7 +165,7 @@ const SIZEOFCMDS: u32 = (SEGMENT_COMMAND_64_SIZE * 3) // PAGEZERO + TEXT (with 1
 /// Compute the file + virtual layout for a `LinkConfig` ahead of
 /// any bytes being emitted. Pure function; trivial to unit-test
 /// against expected layout values.
-pub fn compute_layout(cfg: &LinkConfig) -> ExecLayout {
+pub fn compute_layout<F: ObjectFormat>(cfg: &LinkConfig<F>) -> ExecLayout {
     let n_funcs = cfg.funcs.len() as u32;
     let header_plus_lc = (MachHeader64::SIZE as u32) + SIZEOFCMDS;
 
@@ -186,12 +188,12 @@ pub fn compute_layout(cfg: &LinkConfig) -> ExecLayout {
     // mach_header + load commands + __text payload + slack to
     // the next page boundary.
     let text_segment_filesize_unrounded = u64::from(text_file_offset) + u64::from(text_size);
-    let text_vmsize = round_up_to(text_segment_filesize_unrounded, APPLE_SILICON_PAGE_SIZE);
+    let text_vmsize = round_up_to(text_segment_filesize_unrounded, F::PAGE);
 
     // `__LINKEDIT` follows directly after `__TEXT` in vmaddr and
     // file order. symtab + strtab live inside.
     let linkedit_file_offset = text_vmsize as u32;
-    let linkedit_vmaddr = TEXT_VMADDR_BASE + text_vmsize;
+    let linkedit_vmaddr = F::IMAGE_BASE + text_vmsize;
 
     let symoff = linkedit_file_offset;
     let nlist_size = n_funcs * NLIST_64_SIZE;
@@ -210,14 +212,14 @@ pub fn compute_layout(cfg: &LinkConfig) -> ExecLayout {
     let codesign_datasize = adhoc_codesign_blob_size(codesign_dataoff, &cfg.codesign_ident);
 
     let linkedit_data_size = nlist_size + strsize + codesign_datasize;
-    let linkedit_vmsize = round_up_to(u64::from(linkedit_data_size), APPLE_SILICON_PAGE_SIZE);
+    let linkedit_vmsize = round_up_to(u64::from(linkedit_data_size), F::PAGE);
     let total_size = linkedit_file_offset + linkedit_data_size;
 
     // Each function's final vaddr = text_vmaddr + section start
     // within __TEXT (file offset relative to segment start, which
     // is also the in-segment vmaddr offset because fileoff and
     // vmaddr both originate at 0 for __TEXT).
-    let text_vmaddr = TEXT_VMADDR_BASE;
+    let text_vmaddr = F::IMAGE_BASE;
     let fn_vaddrs: Vec<u64> = fn_offsets_in_text
         .iter()
         .map(|off| text_vmaddr + u64::from(text_file_offset) + u64::from(*off))
@@ -266,7 +268,7 @@ pub fn compute_layout(cfg: &LinkConfig) -> ExecLayout {
 /// LC_MAIN + LC_SYMTAB + LC_DYSYMTAB + LC_CODE_SIGNATURE).
 /// macOS 14+ kernel + dyld accept the binary directly — no
 /// external `codesign` tool needed.
-pub fn link_to_exec(cfg: &LinkConfig) -> Vec<u8> {
+pub fn link_to_exec<F: ObjectFormat>(cfg: &LinkConfig<F>) -> Vec<u8> {
     let layout = compute_layout(cfg);
 
     // Resolve relocations now that we know every function's final
@@ -421,6 +423,7 @@ fn pad_to(buf: &mut Vec<u8>, target_len: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lc::TEXT_VMADDR_BASE;
     use torajs_codegen::compile_function;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
@@ -457,6 +460,7 @@ mod tests {
     fn compute_layout_pin_known_offsets() {
         let main = compile_function(&build_main_returns_42());
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_main".into(),
@@ -526,6 +530,7 @@ mod tests {
     fn link_to_exec_produces_expected_total_size() {
         let main = compile_function(&build_main_returns_42());
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_main".into(),
@@ -556,6 +561,7 @@ mod tests {
     fn link_to_exec_header_filetype_is_execute() {
         let main = compile_function(&build_main_returns_42());
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_main".into(),
@@ -595,6 +601,7 @@ mod tests {
     fn link_to_exec_text_payload_lands_at_text_file_offset() {
         let main = compile_function(&build_main_returns_42());
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main.clone()],
             entry: "_main".into(),
@@ -634,6 +641,7 @@ mod tests {
 
         let main = compile_function(&build_main_returns_42());
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_main".into(),
@@ -768,6 +776,7 @@ mod tests {
 
         let main = compile_function(&build_main_returns_42());
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_main".into(),

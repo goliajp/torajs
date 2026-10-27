@@ -21,6 +21,7 @@ use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_codegen::{ModuleFacts, compile_function_at_with_loops};
 use torajs_core::ssa::{FuncId, Module};
 use torajs_link::exec::{LinkConfig, UserLoops};
+use torajs_link::format::ObjectFormat;
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_link::resolve::SymTable;
 
@@ -43,7 +44,9 @@ use torajs_link::resolve::SymTable;
 /// so the link layer resolves through the archive symbol table
 /// (`___torajs_*` with Apple's `_` prefix). Mirrors how LLVM/clang
 /// distinguishes external declarations from internal definitions.
-fn compile_module_funcs(ssa_module: &Module) -> (Vec<CompiledFunction>, Arc<UserLoops>) {
+fn compile_module_funcs<F: ObjectFormat>(
+    ssa_module: &Module,
+) -> (Vec<CompiledFunction>, Arc<UserLoops>) {
     // Indexed by FuncId, like the `funcs` vec below.
     let facts = ModuleFacts::of(ssa_module);
     let mut looped: Vec<(usize, Vec<(u32, u32)>)> = Vec::new();
@@ -70,7 +73,7 @@ fn compile_module_funcs(ssa_module: &Module) -> (Vec<CompiledFunction>, Arc<User
             }
         })
         .collect::<Vec<_>>();
-    rewrite_extern_relocs(&mut funcs, &ssa_module.funcs);
+    rewrite_extern_relocs::<F>(&mut funcs, &ssa_module.funcs);
     funcs.push(synthesize_obj_drop_sized());
     funcs.push(synthesize_obj_alloc());
     for cf in funcs.iter_mut() {
@@ -104,13 +107,13 @@ fn reads_process_args(funcs: &[CompiledFunction]) -> bool {
     })
 }
 
-pub(crate) fn build_link_config(
+pub(crate) fn build_link_config<F: ObjectFormat>(
     ssa_module: &Module,
     dead_strip: bool,
     strip_member_symbols: bool,
-) -> LinkConfig {
+) -> LinkConfig<F> {
     let mut t = PhaseTimer::start(1);
-    let (mut funcs, user_loops) = compile_module_funcs(ssa_module);
+    let (mut funcs, user_loops) = compile_module_funcs::<F>(ssa_module);
     t.tick("compile_module_funcs");
     // S2-5 blade 2b: stub the arms of the families the program never enters (dispatch judge);
     // TORAJS_DISPATCH_STUB_ALL / _OFF / _NS, TORAJS_LINK_STUB_FORCE=<sym,…> force (diagnostics).
@@ -146,6 +149,7 @@ pub(crate) fn build_link_config(
     let fn_name_globals = build_fn_name_globals(ssa_module);
 
     let mut cfg = LinkConfig {
+        format: F::default(),
         funcs,
         user_loops,
         entry: ENTRY_SYM.to_string(),

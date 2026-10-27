@@ -49,8 +49,8 @@ const CLASS_NAMES_SYMS: [&str; 2] = ["___torajs_class_name_table", "___torajs_n_
 /// going to `retired`. Answers the member
 /// closure it walked when that is also the closure of the narrowed
 /// `cfg`.
-pub(crate) fn derive_force_emit<'a>(
-    cfg: &mut LinkConfig,
+pub(crate) fn derive_force_emit<'a, F>(
+    cfg: &mut LinkConfig<F>,
     merged: &MergedArchives<'a>,
     cache: &mut ReachCache<'a>,
     retired: &mut Retired,
@@ -118,7 +118,7 @@ pub(crate) fn derive_force_emit<'a>(
 
 /// Which of the three tables the config would emit at all (forced or
 /// populated) — the set the derivation may narrow.
-fn table_state(cfg: &LinkConfig) -> (bool, bool, bool) {
+fn table_state<F>(cfg: &LinkConfig<F>) -> (bool, bool, bool) {
     (
         cfg.force_emit_class_layouts_globals || !cfg.class_layouts.is_empty(),
         cfg.force_emit_fn_name_globals || !cfg.fn_name_globals.is_empty(),

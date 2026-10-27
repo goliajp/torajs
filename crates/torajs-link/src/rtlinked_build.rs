@@ -14,13 +14,13 @@ use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError, compute_archive_layout_with_merged};
 use crate::archives_merge::{MergedArchives, merge_archive_indexes};
 use crate::defined_extern_resolve::insert_member_syms;
-use crate::exec::LinkConfig;
 use crate::exec_user_entries::UserDataGlobalEntry;
 use crate::resolve::SymTable;
 use crate::rtlinked_build_encode::{ImageParts, encode_image};
 use crate::rtlinked_build_regions as regions;
 use crate::rtlinked_format::SEGMENT_ALIGN;
 use crate::tlv_descriptor_layout::apply_tlv_overrides;
+use crate::{exec::LinkConfig, format::MachO};
 
 /// Program-side tables the runtime reads. Each gets an 8-byte slot in
 /// the image's data; every runtime reference must be a GOT load.
@@ -130,6 +130,7 @@ pub(crate) fn link_cfg(runtime_image: &[u8], root: CompiledFunction) -> LinkConf
         })
         .collect();
     LinkConfig {
+        format: MachO,
         user_loops: Default::default(),
         funcs: vec![root],
         entry: ROOT_FN.into(),

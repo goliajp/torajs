@@ -38,7 +38,7 @@ pub(crate) struct Working {
 }
 
 impl Working {
-    pub(crate) fn new(cfg: &LinkConfig) -> Self {
+    pub(crate) fn new<F>(cfg: &LinkConfig<F>) -> Self {
         Working {
             funcs: cfg.funcs.clone(),
             changed: Vec::new(),
@@ -49,9 +49,9 @@ impl Working {
     /// (bytes + relocs removed), fns the patched-away fn-address sites
     /// and the blanked columns orphaned stripped, applied stubs
     /// appended; answers the tables with the dropped columns blanked.
-    pub(crate) fn assume(
+    pub(crate) fn assume<F>(
         &mut self,
-        cfg: &LinkConfig,
+        cfg: &LinkConfig<F>,
         elided: &[bool],
         applied: &[bool],
         dropped: Columns,
@@ -123,9 +123,9 @@ impl Working {
 
     /// The final shape: [`Self::assume`] without diag, the list
     /// handed over.
-    pub(crate) fn finish(
+    pub(crate) fn finish<F>(
         mut self,
-        cfg: &LinkConfig,
+        cfg: &LinkConfig<F>,
         elided: &[bool],
         applied: &[bool],
         dropped: Columns,

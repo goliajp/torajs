@@ -155,8 +155,8 @@ pub struct GuardedStub {
 /// survived, `None` when nothing changes. The reachability of that
 /// shape comes along when the last probe computed it, so the strip
 /// does not walk the same closure again.
-pub(crate) fn judge_and_patch<'a>(
-    cfg: &LinkConfig,
+pub(crate) fn judge_and_patch<'a, F>(
+    cfg: &LinkConfig<F>,
     merged: &MergedArchives<'a>,
     extra_defined_syms: &ExtraDefined,
     cache: &mut ReachCache<'a>,
@@ -274,8 +274,8 @@ pub(crate) fn judge_and_patch<'a>(
 
 /// `TORAJS_LINK_ELIDE_DIAG`: what the judgment decided for each site,
 /// stub and column.
-fn print_verdicts(
-    cfg: &LinkConfig,
+fn print_verdicts<F>(
+    cfg: &LinkConfig<F>,
     elided: &[bool],
     applied: &[bool],
     referenced: &[bool],
@@ -429,6 +429,7 @@ mod tests {
 
     fn cfg_with(funcs: Vec<CompiledFunction>, sites: Vec<ElidableSite>) -> LinkConfig {
         LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs,
             entry: "_main_user".into(),

@@ -211,9 +211,9 @@ fn section_ordinal(sect_addrs: &[u64], vaddr: u64) -> u8 {
 /// member_layouts order; member rows carry the ordinal of the output
 /// section their address lands in. The layout budgeted `nsyms` /
 /// `strsize` from the same lists, so the two stay in lockstep.
-pub(crate) fn write_symtab_and_strtab(
+pub(crate) fn write_symtab_and_strtab<F>(
     buf: &mut Vec<u8>,
-    cfg: &LinkConfig,
+    cfg: &LinkConfig<F>,
     layout: &ArchiveLayout,
     sect_addrs: &[u64],
 ) {
@@ -266,7 +266,7 @@ pub(crate) fn write_symtab_and_strtab(
 
 /// `strip_member_symbols` half of [`write_symtab_and_strtab`]: the
 /// user program's functions are the whole symbol table.
-fn write_user_symtab_only(buf: &mut Vec<u8>, cfg: &LinkConfig, layout: &ArchiveLayout) {
+fn write_user_symtab_only<F>(buf: &mut Vec<u8>, cfg: &LinkConfig<F>, layout: &ArchiveLayout) {
     let mut strtab = StringTable::new();
     let rows: Vec<(usize, u32)> = symtab_rows(cfg)
         .map(|(i, f)| (i, strtab.add(&f.name)))
@@ -288,8 +288,8 @@ fn write_user_symtab_only(buf: &mut Vec<u8>, cfg: &LinkConfig, layout: &ArchiveL
 /// namespace (a dispatch or guarded stub, a synthesized allocator)
 /// stands in for a runtime member's, so a stripped build drops its row
 /// with the member rows.
-pub(crate) fn symtab_rows(
-    cfg: &LinkConfig,
+pub(crate) fn symtab_rows<F>(
+    cfg: &LinkConfig<F>,
 ) -> impl Iterator<Item = (usize, &torajs_codegen::CompiledFunction)> {
     cfg.funcs.iter().enumerate().filter(|(_, f)| {
         !f.bytes.is_empty()
@@ -322,6 +322,7 @@ mod tests {
     #[test]
     fn local_label_rows_follow_the_strip_policy() {
         let mut cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![leaf("_main"), leaf(".Lfib.int"), leaf("___torajs_hook")],
             entry: "_main".into(),

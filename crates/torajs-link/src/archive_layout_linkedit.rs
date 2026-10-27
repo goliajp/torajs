@@ -10,9 +10,8 @@ use crate::archive_link::round_up_to;
 use crate::archive_link_rebase_assembly::{TextRebaseAssembly, assemble_text_rebase_targets};
 use crate::archives_merge::RequiredMembers;
 use crate::chained_fixups_call::{ChainedFixupsInputs, compute_chained_fixups_outputs};
-use crate::exec::LinkConfig;
-use crate::lc::{APPLE_SILICON_PAGE_SIZE, TEXT_VMADDR_BASE};
 use crate::sign::adhoc_codesign_blob_size;
+use crate::{exec::LinkConfig, format::ObjectFormat};
 
 /// Phase-L outputs consumed by the final
 /// [`crate::layout_types::ArchiveLayout`] assembly.
@@ -32,8 +31,8 @@ pub(crate) struct LinkeditPlan {
     pub(crate) total_size: u32,
 }
 
-pub(crate) fn compute_linkedit_plan(
-    cfg: &LinkConfig,
+pub(crate) fn compute_linkedit_plan<F: ObjectFormat>(
+    cfg: &LinkConfig<F>,
     required: &RequiredMembers,
     tp: &TextRegionPlan,
     dp: &DataRegionPlan,
@@ -68,7 +67,7 @@ pub(crate) fn compute_linkedit_plan(
     ) = compute_chained_fixups_outputs(ChainedFixupsInputs {
         lc_present: tp.has_chained_fixups,
         dyld_imports: &required.dyld_imports,
-        data_seg_vmaddr_offset: dp.data_vmaddr.saturating_sub(TEXT_VMADDR_BASE),
+        data_seg_vmaddr_offset: dp.data_vmaddr.saturating_sub(F::IMAGE_BASE),
         data_seg_filesize: dp.data_filesize,
         tlv_thunk_offsets: &tlv_thunk_offsets,
         segment_count: tp.segment_count,
@@ -97,7 +96,7 @@ pub(crate) fn compute_linkedit_plan(
     // the alignment pads above).
     let linkedit_data_size =
         (codesign_dataoff + codesign_datasize).saturating_sub(dp.linkedit_file_offset);
-    let linkedit_vmsize = round_up_to(u64::from(linkedit_data_size), APPLE_SILICON_PAGE_SIZE);
+    let linkedit_vmsize = round_up_to(u64::from(linkedit_data_size), F::PAGE);
     let total_size = dp.linkedit_file_offset + linkedit_data_size;
     LinkeditPlan {
         chained_fixups_blob,

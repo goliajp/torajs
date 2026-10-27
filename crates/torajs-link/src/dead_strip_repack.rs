@@ -59,8 +59,8 @@ pub(crate) struct StripOutput {
 /// Run the dead-strip pre-pass over `merged` (`cfg.archives`): judge
 /// the conditional call sites first, then strip against the patched
 /// fns.
-pub(crate) fn strip_archives<'a>(
-    cfg: &LinkConfig,
+pub(crate) fn strip_archives<'a, F>(
+    cfg: &LinkConfig<F>,
     merged: &MergedArchives<'a>,
     cache: &mut ReachCache<'a>,
 ) -> Result<StripOutput, String> {

@@ -18,8 +18,8 @@ use crate::member_data_apply::parse_member_section_relocs;
 
 /// All `(source, target)` edges from live atoms into pattern-matched
 /// atoms. Sources are deduplicated per (source, target) pair.
-pub(crate) fn who_census(
-    cfg: &LinkConfig,
+pub(crate) fn who_census<F>(
+    cfg: &LinkConfig<F>,
     merged: &MergedArchives<'_>,
     required: &RequiredMembers,
     extra_defined_syms: &ExtraDefined,

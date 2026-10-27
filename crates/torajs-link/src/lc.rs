@@ -3,6 +3,8 @@
 //! within the file-size hard limit while keeping the per-command
 //! wire format auditable against `<mach-o/loader.h>`.
 
+use crate::format::{MachO, ObjectFormat};
+
 // ---- Constants ----
 
 /// `MH_EXECUTE` — `mach_header_64.filetype` for a runnable binary.
@@ -36,12 +38,12 @@ pub const PLATFORM_MACOS: u32 = 1;
 
 /// Apple Silicon page size — used for segment vmsize / fileoff
 /// alignment. The kernel maps segments at this granularity.
-pub const APPLE_SILICON_PAGE_SIZE: u64 = 0x4000;
+pub const APPLE_SILICON_PAGE_SIZE: u64 = MachO::PAGE;
 
 /// Virtual base of `__TEXT` — sits directly after `__PAGEZERO`'s
 /// 4 GiB null guard. macOS dyld randomises around this base for
 /// PIE binaries; the loader treats it as a hint.
-pub const TEXT_VMADDR_BASE: u64 = 0x1_0000_0000;
+pub const TEXT_VMADDR_BASE: u64 = MachO::IMAGE_BASE;
 
 /// `__PAGEZERO` vmsize — 4 GiB; covers the full 32-bit address
 /// range so any null-dereference traps cleanly.

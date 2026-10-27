@@ -74,7 +74,7 @@ fn reloc_edge(kind: &RelocKind) -> Edge<'_> {
 /// Entry point — collect the address-taken roots from every
 /// fn-referencing table the config carries, then run the walk.
 /// Answers the live bit per fn index.
-pub fn strip_dead_user_fns(cfg: &mut LinkConfig) -> Vec<bool> {
+pub fn strip_dead_user_fns<F>(cfg: &mut LinkConfig<F>) -> Vec<bool> {
     let roots = table_root_fids(cfg);
     let entry = cfg.entry.clone();
     let diag = std::env::var_os("TORAJS_USER_GC_DIAG").is_some();
@@ -98,7 +98,7 @@ pub(crate) fn drop_stripped_fn_name_rows(
 }
 
 /// Every `FuncId` a link-emitted table takes the address of.
-pub(crate) fn table_root_fids(cfg: &LinkConfig) -> Vec<usize> {
+pub(crate) fn table_root_fids<F>(cfg: &LinkConfig<F>) -> Vec<usize> {
     table_root_fids_with(&cfg.vtable_globals, &cfg.class_layouts)
 }
 
@@ -294,6 +294,7 @@ mod tests {
         use crate::exec::{UserClassLayoutEntry, UserMethodMetaEntry};
         use crate::resolve::SymTable;
         let mut cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![f("_main", Vec::new()), f("__boxed___cm_P__m", Vec::new())],
             entry: "_main".into(),
@@ -346,6 +347,7 @@ mod tests {
             src_len: 0,
         };
         let mut cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![
                 f("_main", vec![call_fid(1)]),

@@ -100,7 +100,7 @@ pub struct DataConstLayout {
 /// (no class-name table, no baked-regex region) and the mismatch was
 /// invisible only while `tr build` forced every table on; the first
 /// derived-off flag exposed it as a one-LC overrun on regex programs.
-pub fn data_const_present(cfg: &crate::exec::LinkConfig) -> bool {
+pub fn data_const_present<F>(cfg: &crate::exec::LinkConfig<F>) -> bool {
     !cfg.class_layouts.is_empty()
         || cfg.force_emit_class_layouts_globals
         || !cfg.fn_name_globals.is_empty()
@@ -350,6 +350,7 @@ mod tests {
     #[test]
     fn presence_predicate_matches_layout_for_every_table() {
         let base = crate::exec::LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: Vec::new(),
             entry: "_main".into(),

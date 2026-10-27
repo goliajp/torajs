@@ -8,6 +8,7 @@
 //! same treatment — FnAddr of an extern becomes an external sym ref.
 
 use torajs_codegen::reloc::{CallTarget, RelocKind};
+use torajs_link::format::ObjectFormat;
 
 /// Rewrite `CallSite{Func(fid)}` relocs that target an extern declaration
 /// into `CallSite{Extern("_<name>")}` so the link layer resolves them
@@ -15,7 +16,7 @@ use torajs_codegen::reloc::{CallTarget, RelocKind};
 /// of a stale fn_vaddrs slot. Page21 / PageOff12 / AbsPtr64 with
 /// `target_sym = "__torajs_fn_<fid>"` pointing at an extern get the same
 /// treatment — FnAddr of an extern becomes an external sym ref.
-pub(crate) fn rewrite_extern_relocs(
+pub(crate) fn rewrite_extern_relocs<F: ObjectFormat>(
     compiled: &mut [torajs_codegen::CompiledFunction],
     ssa_funcs: &[torajs_core::ssa::Function],
 ) {
@@ -26,9 +27,9 @@ pub(crate) fn rewrite_extern_relocs(
                 RelocKind::CallSite {
                     target: CallTarget::Func(fid),
                 } if is_extern[fid.0 as usize] => {
-                    let name = ssa_funcs[fid.0 as usize].name.clone();
+                    let name = &ssa_funcs[fid.0 as usize].name;
                     r.kind = RelocKind::CallSite {
-                        target: CallTarget::Extern(format!("_{name}")),
+                        target: CallTarget::Extern([F::SYMBOL_PREFIX, name].concat()),
                     };
                 }
                 RelocKind::Page21 { target_sym }
@@ -38,7 +39,7 @@ pub(crate) fn rewrite_extern_relocs(
                         && fid < is_extern.len()
                         && is_extern[fid]
                     {
-                        *target_sym = format!("_{}", ssa_funcs[fid].name);
+                        *target_sym = [F::SYMBOL_PREFIX, &ssa_funcs[fid].name].concat();
                     }
                 }
                 _ => {}

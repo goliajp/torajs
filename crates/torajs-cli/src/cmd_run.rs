@@ -14,6 +14,7 @@ use crate::cmd_build_link_config::build_link_config;
 use crate::cmd_build_lower::lower_to_ssa;
 use crate::util::rand_suffix;
 use torajs_link::archive_emit::link_to_exec_with_archives;
+use torajs_link::format::MachO;
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
     let path = match args.first() {
@@ -36,7 +37,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     // them (crash triage builds with `tr build --no-strip`), and leaving
     // them out takes the per-member symbol listing and the whole member
     // string table off every run
-    let cfg = build_link_config(&ssa_module, false, true);
+    let cfg = build_link_config::<MachO>(&ssa_module, false, true);
 
     let bytes = match link_to_exec_with_archives(&cfg) {
         Ok(b) => b,

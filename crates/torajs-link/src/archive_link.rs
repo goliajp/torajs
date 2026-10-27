@@ -24,12 +24,11 @@ use crate::archives_merge::{
 use crate::data_section_layout::DataSectionLayout;
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::dead_strip_repack::DeadRows;
-use crate::exec::LinkConfig;
 pub use crate::layout_types::{ArchiveLayout, ArchiveLayoutError, MemberLayout};
-use crate::lc::TEXT_VMADDR_BASE;
 use crate::member_obj::symtab_lc_error;
 use crate::member_symtab_list::MemberSymtabList;
 pub use crate::member_text::{MemberTextError, parse_member_text_section};
+use crate::{exec::LinkConfig, format::ObjectFormat};
 
 pub(crate) fn round_up_to(value: u64, align: u64) -> u64 {
     debug_assert!(align.is_power_of_two());
@@ -49,7 +48,9 @@ pub(crate) fn member_data_layouts(layout: &ArchiveLayout, m_idx: usize) -> &[Dat
 /// File + virtual layout for a `LinkConfig` against its runtime
 /// image. An image of no archives mirrors `exec.rs::compute_layout`
 /// with an empty `member_layouts`.
-pub fn compute_archive_layout(cfg: &LinkConfig) -> Result<ArchiveLayout, ArchiveLayoutError> {
+pub fn compute_archive_layout<F: ObjectFormat>(
+    cfg: &LinkConfig<F>,
+) -> Result<ArchiveLayout, ArchiveLayoutError> {
     let merged = merge_archive_indexes(&cfg.image).map_err(ArchiveLayoutError::Merge)?;
     compute_archive_layout_with_merged(cfg, &merged, &DeadRows::new())
 }
@@ -58,8 +59,8 @@ pub fn compute_archive_layout(cfg: &LinkConfig) -> Result<ArchiveLayout, Archive
 /// merges once and shares the result between layout and emit — the
 /// double `merge_archive_indexes` (full archive + per-member symtab
 /// re-parse) was ~23ms/case, ~1/3 of the link wall.
-pub fn compute_archive_layout_with_merged(
-    cfg: &LinkConfig,
+pub fn compute_archive_layout_with_merged<F: ObjectFormat>(
+    cfg: &LinkConfig<F>,
     merged: &MergedArchives<'_>,
     dead_rows: &DeadRows,
 ) -> Result<ArchiveLayout, ArchiveLayoutError> {
@@ -69,8 +70,8 @@ pub fn compute_archive_layout_with_merged(
 
 /// [`compute_archive_layout_with_merged`] given the member closure of
 /// `cfg` over `merged` when the caller already walked it.
-pub(crate) fn compute_archive_layout_with_required<'a>(
-    cfg: &LinkConfig,
+pub(crate) fn compute_archive_layout_with_required<'a, F: ObjectFormat>(
+    cfg: &LinkConfig<F>,
     merged: &MergedArchives<'a>,
     dead_rows: &DeadRows,
     required: Option<RequiredMembers>,
@@ -115,7 +116,7 @@ pub(crate) fn compute_archive_layout_with_required<'a>(
     let dp = compute_data_region_plan(cfg, &required, merged, &member_keys, &tp)?;
 
     // Per-user-func vaddrs.
-    let text_base = TEXT_VMADDR_BASE + u64::from(tp.text_file_offset);
+    let text_base = F::IMAGE_BASE + u64::from(tp.text_file_offset);
     let fn_vaddrs: Vec<u64> = tp
         .text_placement
         .user
@@ -123,7 +124,7 @@ pub(crate) fn compute_archive_layout_with_required<'a>(
         .map(|&off| text_base + u64::from(off))
         .collect();
     let entry_file_offset = tp.text_file_offset
-        + (fn_vaddrs[entry_idx] - TEXT_VMADDR_BASE - u64::from(tp.text_file_offset)) as u32;
+        + (fn_vaddrs[entry_idx] - F::IMAGE_BASE - u64::from(tp.text_file_offset)) as u32;
 
     // Per-member __text pinning, ahead of the user funcs.
     let mut member_layouts: Vec<MemberLayout> = Vec::with_capacity(member_keys.len());
@@ -192,7 +193,7 @@ pub(crate) fn compute_archive_layout_with_required<'a>(
     Ok(ArchiveLayout {
         text_file_offset: tp.text_file_offset,
         text_size: tp.text_size,
-        text_vmaddr: TEXT_VMADDR_BASE,
+        text_vmaddr: F::IMAGE_BASE,
         text_vmsize: tp.text_vmsize,
         linkedit_file_offset: dp.linkedit_file_offset,
         linkedit_vmaddr: dp.linkedit_vmaddr,
@@ -269,7 +270,7 @@ mod tests {
     use super::*;
     use crate::archive::{AR_HEADER_SIZE, AR_MAGIC};
     use crate::archives_merge::ArchiveLinkError;
-    use crate::lc::APPLE_SILICON_PAGE_SIZE;
+    use crate::lc::{APPLE_SILICON_PAGE_SIZE, TEXT_VMADDR_BASE};
     use crate::resolve::SymTable;
     use crate::stubs::{LA_PTR_SLOT_SIZE, STUB_SIZE};
     use torajs_codegen::CompiledFunction;
@@ -350,6 +351,7 @@ mod tests {
     fn empty_archives_layout_matches_exec_baseline() {
         let main = fn_leaf("_main");
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_main".into(),
@@ -404,6 +406,7 @@ mod tests {
     fn layout_populates_dyld_stubs_when_libsystem_referenced() {
         let main = fn_with_extern_calls("_main", &["_malloc"]);
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main.clone()],
             entry: "_main".into(),
@@ -473,6 +476,7 @@ mod tests {
     fn layout_strides_stub_vaddrs_per_import() {
         let main = fn_with_extern_calls("_main", &["_malloc", "_free", "_pthread_create"]);
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_main".into(),
@@ -523,6 +527,7 @@ mod tests {
             build_short_name_archive("a.o", &torajs_obj::write_object(std::slice::from_ref(&foo)));
         let main = fn_with_extern_calls("_main", &["_foo"]);
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main.clone()],
             entry: "_main".into(),
@@ -589,6 +594,7 @@ mod tests {
             build_short_name_archive("a.o", &torajs_obj::write_object(std::slice::from_ref(&foo)));
         let main = fn_with_extern_calls("_main", &["_foo"]);
         let mut cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main.clone()],
             entry: "_main".into(),
@@ -639,6 +645,7 @@ mod tests {
         };
         let main = fn_leaf("_main");
         let mut cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main.clone(), decl],
             entry: "_main".into(),
@@ -683,6 +690,7 @@ mod tests {
             build_short_name_archive("b.o", &torajs_obj::write_object(std::slice::from_ref(&bar)));
         let main = fn_with_extern_calls("_main", &["_foo"]);
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main.clone()],
             entry: "_main".into(),
@@ -735,6 +743,7 @@ mod tests {
     fn unresolved_extern_returns_typed_error() {
         let main = fn_with_extern_calls("_main", &["_missing"]);
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_main".into(),
@@ -775,6 +784,7 @@ mod tests {
             build_short_name_archive("a.o", &torajs_obj::write_object(std::slice::from_ref(&foo)));
         let main = fn_with_extern_calls("_main", &["_foo"]);
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_foo".into(), // wrong — _foo isn't a user fn

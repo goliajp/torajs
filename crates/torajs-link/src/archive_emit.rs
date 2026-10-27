@@ -16,7 +16,6 @@ use crate::dead_strip_config::{Retired, Stripped, detach_image, strip_inputs};
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::defined_extern_resolve::{effective_syms, link_defined_syms};
 use crate::dyld_emit::{write_la_ptr_section, write_stubs_section};
-use crate::exec::LinkConfig;
 use crate::fn_name_table_layout::build_fn_name_table_payload;
 use crate::member_data_apply::patch_member_data;
 use crate::member_data_rebase_layout::compute_member_data_rebase_targets;
@@ -26,12 +25,15 @@ use crate::sign::build_adhoc_codesign_blob;
 use crate::text_payload::write_text_payload;
 use crate::user_class_layouts_layout::build_user_class_layouts_payload;
 use crate::user_vtables_layout::build_user_vtables_payload;
+use crate::{exec::LinkConfig, format::ObjectFormat};
 
 /// Link a `LinkConfig` against its runtime image into a complete
 /// ad-hoc-codesigned `MH_EXECUTE` byte stream. User-fn + member
 /// relocs both resolve against one effective sym table (caller
 /// externs + every member defined-external + dyld stub vaddrs).
-pub fn link_to_exec_with_archives(cfg: &LinkConfig) -> Result<Vec<u8>, ArchiveLayoutError> {
+pub fn link_to_exec_with_archives<F: ObjectFormat>(
+    cfg: &LinkConfig<F>,
+) -> Result<Vec<u8>, ArchiveLayoutError> {
     link(Cow::Borrowed(cfg), Release::Free)
 }
 
@@ -41,7 +43,9 @@ pub fn link_to_exec_with_archives(cfg: &LinkConfig) -> Result<Vec<u8>, ArchiveLa
 /// instead of being freed piece by piece, as clang's driver does with
 /// `-disable-free`. The config is taken so the dead-strip pre-pass
 /// can rewrite it in place instead of copying the parts it keeps.
-pub fn link_to_exec_for_exit(cfg: LinkConfig) -> Result<Vec<u8>, ArchiveLayoutError> {
+pub fn link_to_exec_for_exit<F: ObjectFormat>(
+    cfg: LinkConfig<F>,
+) -> Result<Vec<u8>, ArchiveLayoutError> {
     link(Cow::Owned(cfg), Release::AtExit)
 }
 
@@ -51,7 +55,10 @@ enum Release {
     AtExit,
 }
 
-fn link(mut cfg: Cow<'_, LinkConfig>, release: Release) -> Result<Vec<u8>, ArchiveLayoutError> {
+fn link<F: ObjectFormat>(
+    mut cfg: Cow<'_, LinkConfig<F>>,
+    release: Release,
+) -> Result<Vec<u8>, ArchiveLayoutError> {
     // Read the image once: the dead-strip pre-pass walks it and
     // installs its cuts into it, and layout and emit share it.
     let mut t = PhaseTimer::start(1);
@@ -170,8 +177,8 @@ fn link(mut cfg: Cow<'_, LinkConfig>, release: Release) -> Result<Vec<u8>, Archi
 /// Concatenate header + LCs + __text + __LINKEDIT (nlist, strtab,
 /// codesign blob). Pure byte assembly — layout from `ArchiveLayout`.
 #[allow(clippy::too_many_arguments)] // one payload slice per output region, assembled in order
-fn emit_binary(
-    cfg: &LinkConfig,
+fn emit_binary<F>(
+    cfg: &LinkConfig<F>,
     layout: &ArchiveLayout,
     members: &MemberText<'_, '_>,
     resolved: &[crate::resolve::ResolvedFunction],
@@ -390,6 +397,7 @@ mod tests {
         use crate::exec::link_to_exec;
         let main_fn = compile_function(&make_ret_const_fn("_main", 42));
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main_fn],
             entry: "_main".into(),
@@ -442,6 +450,7 @@ mod tests {
         let main_cf = fn_calls_extern_then_returns("_main", "_foo");
 
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main_cf],
             entry: "_main".into(),
@@ -522,6 +531,7 @@ mod tests {
         let main_cf = fn_calls_extern_then_returns("_main", "_foo");
 
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main_cf],
             entry: "_main".into(),
@@ -597,6 +607,7 @@ mod tests {
         // debug-assert is happy; the runtime never executes this
         // binary in this test.
         let probe_cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main_cf.clone()],
             entry: "_main".into(),
@@ -625,6 +636,7 @@ mod tests {
         sym_table.insert("_malloc".into(), fake_malloc_vaddr);
 
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main_cf.clone()],
             entry: "_main".into(),
@@ -734,6 +746,7 @@ mod tests {
     fn libsystem_extern_routes_through_stub_trampoline() {
         let main_cf = fn_calls_extern_then_returns("_main", "_malloc");
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main_cf.clone()],
             entry: "_main".into(),
@@ -828,6 +841,7 @@ mod tests {
             &torajs_obj::write_object(std::slice::from_ref(&foo_cf)),
         );
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main_cf],
             entry: "_main".into(),
@@ -877,6 +891,7 @@ mod tests {
         let main_cf = fn_calls_extern_then_returns("_main", "_foo");
 
         let cfg = LinkConfig {
+            format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: vec![main_cf],
             entry: "_main".into(),

@@ -11,13 +11,12 @@ use crate::archive_link::round_up_to;
 use crate::archives_merge::{MergedArchives, RequiredMembers};
 use crate::data_const_layout::{DataConstLayout, compute_data_const_layout};
 use crate::data_section_layout::{DataSectionLayout, compute_data_section_layouts};
-use crate::exec::LinkConfig;
 use crate::layout_types::ArchiveLayoutError;
-use crate::lc::{APPLE_SILICON_PAGE_SIZE, TEXT_VMADDR_BASE};
 use crate::non_text_layout::NonTextLayoutError;
 use crate::stubs::STUB_SIZE;
 use crate::tlv_descriptor_layout::{TlvDescriptorLayout, compute_tlv_descriptor_layouts};
 use crate::user_data_globals_layout::{UserDataGlobalsLayout, build_user_data_globals_region};
+use crate::{exec::LinkConfig, format::ObjectFormat};
 
 /// Phase-D outputs consumed by the linkedit phase and the final
 /// [`crate::layout_types::ArchiveLayout`] assembly.
@@ -42,8 +41,8 @@ pub(crate) struct DataRegionPlan {
     pub(crate) stub_vaddrs: BTreeMap<String, u64>,
 }
 
-pub(crate) fn compute_data_region_plan(
-    cfg: &LinkConfig,
+pub(crate) fn compute_data_region_plan<F: ObjectFormat>(
+    cfg: &LinkConfig<F>,
     required: &RequiredMembers,
     merged: &MergedArchives<'_>,
     member_keys: &[(usize, usize)],
@@ -60,7 +59,7 @@ pub(crate) fn compute_data_region_plan(
         cfg.force_emit_class_names_globals,
         &cfg.baked_regex_entries,
         tp.text_vmsize as u32,
-        TEXT_VMADDR_BASE + tp.text_vmsize,
+        F::IMAGE_BASE + tp.text_vmsize,
     );
     let has_data_const = data_const_layout.has_data_const;
     let data_file_offset = if tp.has_dyld {
@@ -77,7 +76,7 @@ pub(crate) fn compute_data_region_plan(
     // Section vaddrs follow directly from segment vmaddrs +
     // section file offsets.
     let stubs_section_vaddr = if tp.has_dyld {
-        TEXT_VMADDR_BASE + u64::from(tp.stubs_file_offset)
+        F::IMAGE_BASE + u64::from(tp.stubs_file_offset)
     } else {
         0
     };
@@ -136,7 +135,7 @@ pub(crate) fn compute_data_region_plan(
         0
     };
     let data_filesize = if tp.has_dyld {
-        round_up_to(data_total_file_size, APPLE_SILICON_PAGE_SIZE)
+        round_up_to(data_total_file_size, F::PAGE)
     } else {
         0
     };
@@ -157,7 +156,7 @@ pub(crate) fn compute_data_region_plan(
         } else {
             member_end
         };
-        round_up_to(end, APPLE_SILICON_PAGE_SIZE)
+        round_up_to(end, F::PAGE)
     } else {
         0
     };
@@ -167,7 +166,7 @@ pub(crate) fn compute_data_region_plan(
     let linkedit_file_offset =
         (tp.text_vmsize + data_const_layout.segment_filesize + data_filesize) as u32;
     let linkedit_vmaddr =
-        TEXT_VMADDR_BASE + tp.text_vmsize + data_const_layout.segment_vmsize + data_vmsize;
+        F::IMAGE_BASE + tp.text_vmsize + data_const_layout.segment_vmsize + data_vmsize;
 
     // Per-import stub vaddr stride is STUB_SIZE. BTreeMap iter is
     // sorted-by-name → stub_vaddrs key order is reproducible.

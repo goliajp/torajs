@@ -10,6 +10,7 @@ use std::process::ExitCode;
 
 use crate::cmd_build_link_config::build_link_config;
 use torajs_link::archive_emit::link_to_exec_for_exit;
+use torajs_link::format::MachO;
 use torajs_link::phase_timer::PhaseTimer;
 
 use crate::cmd_build_lower::lower_to_ssa;
@@ -78,7 +79,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     let ssa_module = torajs_egraph::transform_module(ssa_module);
     t.tick("egraph");
 
-    let cfg = build_link_config(&ssa_module, true, !no_strip);
+    let cfg = build_link_config::<MachO>(&ssa_module, true, !no_strip);
     t.tick("build_link_config");
 
     let bytes = match link_to_exec_for_exit(cfg) {

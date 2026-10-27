@@ -16,8 +16,8 @@ use crate::exec::LinkConfig;
 /// `compute_archive_layout_with_merged` after the member closure.
 /// Diagnostic only: internal failures print one warning line and
 /// return, they never fail the link.
-pub(crate) fn report<'a>(
-    cfg: &LinkConfig,
+pub(crate) fn report<'a, F>(
+    cfg: &LinkConfig<F>,
     merged: &MergedArchives<'a>,
     required: &RequiredMembers,
     extra_defined_syms: &ExtraDefined,

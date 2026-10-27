@@ -194,8 +194,8 @@ pub(crate) fn link_defined_syms(
 /// Effective sym table = caller externs + member defined-externs
 /// (vaddr dispatched by home section, `member_syms[i]` those of member
 /// `i`) + user fns + `link_defined`, a later layer winning a name.
-pub(crate) fn effective_syms<'s>(
-    cfg: &'s LinkConfig,
+pub(crate) fn effective_syms<'s, F>(
+    cfg: &'s LinkConfig<F>,
     layout: &ArchiveLayout,
     member_syms: &'s [Vec<(String, u64, u8)>],
     link_defined: &'s SymTable,
