@@ -41,7 +41,7 @@ use crate::user_strings_emit::apply_user_string_overrides;
 use crate::user_vtables_layout::apply_user_vtable_overrides;
 
 /// Dispatch each defined extern's final vaddr through its home
-/// section. Mirrors [`crate::member_resolve::resolve_local_nsect`]
+/// section. Mirrors [`crate::macho::read::member_resolve::resolve_local_nsect`]
 /// but operates on the simpler `defined_syms` path that doesn't
 /// need the nlist re-read.
 ///

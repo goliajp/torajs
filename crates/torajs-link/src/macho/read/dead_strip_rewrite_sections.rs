@@ -229,7 +229,7 @@ pub(crate) fn copy_spans(bytes: &[u8], passes: &[Pass]) -> Vec<u8> {
 mod tests {
     use super::*;
     use crate::dead_strip_rewrite::{DeadRowPlacement, scan_load_commands, strip_member_section};
-    use crate::dead_strip_rewrite_tables::WALKED_ROWS;
+    use crate::macho::read::dead_strip_rewrite_tables::WALKED_ROWS;
     use torajs_obj::{MH_MAGIC_64, MachHeader64, NLIST_64_SIZE, SECTION_64_SIZE};
 
     /// The cuts one after another, each a one-section rewrite of the
@@ -475,8 +475,8 @@ mod tests {
             assert_eq!(got_dead, want_dead);
             assert!(got == want);
             // and the link reads it through the cut as written
-            let read = crate::member_obj_check::check_cut_reads_as_written(
-                crate::archive::MemberName::new("t.o"),
+            let read = crate::macho::read::member_obj_check::check_cut_reads_as_written(
+                crate::macho::read::archive::MemberName::new("t.o"),
                 &obj,
                 &cuts,
                 dead_at,

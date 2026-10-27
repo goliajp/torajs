@@ -9,7 +9,7 @@ use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 use torajs_link::archive_link::ArchiveLayoutError;
 use torajs_link::archives_merge::ArchiveLinkError;
-use torajs_link::member_apply::MemberRelocApplyError;
+use torajs_link::macho::read::member_apply::MemberRelocApplyError;
 use torajs_link::rtlinked_build::{RtLinkedBuildError, USER_TABLE_NAMES, build_rtlinked_image};
 use torajs_link::rtlinked_format::{ImportKind, RtLinkedImage};
 use torajs_obj::{

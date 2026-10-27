@@ -527,7 +527,7 @@ mod tests {
         ];
         let rows: Vec<(&str, u64)> = names.iter().map(|&n| (n, 0x4800)).collect();
         let mut m = text_reach(0x4000, 0x1000, &rows);
-        m.member_name = crate::archive::MemberName::new("rc.o");
+        m.member_name = crate::macho::read::archive::MemberName::new("rc.o");
         assert_eq!(m.sects[0].atoms.len(), 2);
         m.sects[0].live = vec![false, true];
         let closure = vec!["___torajs_closure_props_attach".to_string()];
@@ -563,7 +563,7 @@ mod tests {
     #[test]
     fn repeated_name_answers_at_every_row() {
         let mut m = text_reach(0, 16, &[("w", 0), ("w", 8)]);
-        m.member_name = crate::archive::MemberName::new("x.o");
+        m.member_name = crate::macho::read::archive::MemberName::new("x.o");
         assert_eq!(m.sects[0].atoms.len(), 2);
         m.sects[0].live = vec![true, false];
         let reach = ReachResult {
@@ -586,8 +586,8 @@ mod tests {
     /// section "just the writer".
     #[test]
     fn a_name_inside_a_whole_section_atom_answers_for_it() {
-        use crate::archive::ArMember;
         use crate::dead_strip_reach_build::build_member_reach;
+        use crate::macho::read::archive::ArMember;
         use torajs_codegen::CompiledFunction;
         use torajs_codegen::frame::FrameLayout;
         let leaf = |name: &str| CompiledFunction {
@@ -598,7 +598,7 @@ mod tests {
         };
         let obj = torajs_obj::write_object(&[leaf("_head"), leaf("_inner")]);
         let member = ArMember {
-            name: crate::archive::MemberName::new("x.o"),
+            name: crate::macho::read::archive::MemberName::new("x.o"),
             data: &obj,
         };
         let reach_with = |live: bool| {

@@ -3,11 +3,11 @@
 
 use torajs_obj::{N_EXT, N_SECT, N_TYPE, N_UNDF, NLIST_64_SIZE};
 
-use crate::archive::MemberSymtabError;
-use crate::member_apply::MemberRelocApplyError;
-use crate::member_obj::{MemberObj, rd32};
-use crate::member_reloc::MemberRelocError;
-use crate::member_resolve::MemberSymtab;
+use crate::macho::read::archive::MemberSymtabError;
+use crate::macho::read::member_apply::MemberRelocApplyError;
+use crate::macho::read::member_obj::{MemberObj, rd32};
+use crate::macho::read::member_reloc::MemberRelocError;
+use crate::macho::read::member_resolve::MemberSymtab;
 
 /// What is wrong with a member's `LC_SYMTAB`, kept until a reader that
 /// needs the table reports it in its own terms.
@@ -239,8 +239,8 @@ pub(crate) fn symtab_name_error(e: MemberRelocApplyError, sym_index: usize) -> M
 
 #[cfg(test)]
 mod tests {
-    use crate::archive::{ArMember, MemberSymtabError};
-    use crate::member_obj::{MemberObj, rd32};
+    use crate::macho::read::archive::{ArMember, MemberSymtabError};
+    use crate::macho::read::member_obj::{MemberObj, rd32};
     use torajs_codegen::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
 
@@ -257,7 +257,7 @@ mod tests {
         assert_eq!(rd32(&bytes, at), torajs_obj::LC_SYMTAB);
         bytes[at + 4..at + 8].copy_from_slice(&16u32.to_le_bytes());
         let obj = MemberObj::parse(ArMember {
-            name: crate::archive::MemberName::new("m.o"),
+            name: crate::macho::read::archive::MemberName::new("m.o"),
             data: &bytes,
         })
         .unwrap();

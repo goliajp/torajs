@@ -9,7 +9,7 @@
 //! change vs the pre-extract inline version.
 
 use crate::data_section_layout::DataSectionLayout;
-use crate::member_obj::Sym;
+use crate::macho::read::member_obj::Sym;
 use crate::non_text_layout::NonTextSectionLayout;
 
 /// Sub-view of a parsed `LC_SYMTAB`, the four absolute file offsets +

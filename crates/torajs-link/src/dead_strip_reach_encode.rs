@@ -7,11 +7,11 @@
 use torajs_obj::{N_NO_DEAD_STRIP, N_SECT, N_TYPE, NLIST_64_SIZE};
 use torajs_rtimage::archive_undef::member_undef_extern_rows;
 
-use crate::archive::ArMember;
 use crate::dead_strip_reach_build::{splits_at_symbols, trim16};
 use crate::dead_strip_reach_table::{FOREIGN, HEADER_LEN, SECT_LEN};
-use crate::member_sections::{MemberSectionInfo, collect_member_sections};
-use crate::member_symtab::parse_member_symtab;
+use crate::macho::read::archive::ArMember;
+use crate::macho::read::member_sections::{MemberSectionInfo, collect_member_sections};
+use crate::macho::read::member_symtab::parse_member_symtab;
 
 /// `(name, n_type, n_sect, n_value, n_desc)` of one nlist row.
 type Row<'a> = (&'a str, u8, u8, u64, u16);

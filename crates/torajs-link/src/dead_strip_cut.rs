@@ -3,17 +3,17 @@
 //! section lands), each cut section's surviving relocs, the moved
 //! section-keyed address addends, how every `N_SECT` row moves, and
 //! the undef rows nothing names any more. The link reads the member
-//! through these ([`crate::member_obj::MemberObj`]); the runtime
+//! through these ([`crate::macho::read::member_obj::MemberObj`]); the runtime
 //! pre-strip, which ships the result as an object, writes it out
 //! ([`Cut::write`]) as the rewrite one section at a time would.
 
 use torajs_obj::{N_EXT, N_SECT, N_TYPE, NLIST_64_SIZE};
 
 use crate::dead_strip_rewrite::{DeadRowPlacement, StrippedMember, scan_load_commands};
-use crate::dead_strip_rewrite_sections::{
+use crate::macho::read::dead_strip_rewrite_sections::{
     Pass, SectionCut, copy_spans, patch_headers, plan, put32, put64, rd32, shift_off,
 };
-use crate::dead_strip_rewrite_tables::{
+use crate::macho::read::dead_strip_rewrite_tables::{
     RowPlan, filter_relocs, move_value, row_plan, unreferenced_undefs, walk_relocs,
 };
 

@@ -14,7 +14,7 @@
 
 use torajs_obj::{LC_SEGMENT_64, MH_MAGIC_64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE};
 
-use crate::archive::ArMember;
+use crate::macho::read::archive::ArMember;
 
 const TEXT_SEGNAME: &[u8] = b"__TEXT";
 const TEXT_SECTNAME: &[u8] = b"__text";

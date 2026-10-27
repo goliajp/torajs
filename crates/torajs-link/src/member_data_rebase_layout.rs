@@ -4,7 +4,7 @@
 //! Mirror of [`crate::user_class_layouts_layout::compute_class_layouts_rebase_targets`]
 //! for staticlib member `__DATA,*` UNSIGNED relocs. Walks every
 //! integrated member's `__DATA,*` sections, parses their reloc tables
-//! (via [`crate::member_data_apply::parse_member_section_relocs`]),
+//! (via [`crate::macho::read::member_data_apply::parse_member_section_relocs`]),
 //! resolves each entry's target vaddr through the same sym-table +
 //! `resolve_local_nsect` lookup the patcher uses, and returns one
 //! `(slot_off_in_seg, target_off_in_image)` per UNSIGNED reloc.
@@ -35,11 +35,11 @@ use crate::chained_fixups_starts::RebaseTarget;
 use crate::data_section_layout::DataSectionLayout;
 use crate::layout_types::ArchiveLayout;
 use crate::lc::TEXT_VMADDR_BASE;
-use crate::member_apply::MemberRelocApplyError;
-use crate::member_obj::MemberObj;
-use crate::member_reloc::MemberRelocEntry;
-use crate::member_resolve::{MemberSymtab, resolve_local_nsect};
-use crate::member_sections::is_tlv_descriptor;
+use crate::macho::read::member_apply::MemberRelocApplyError;
+use crate::macho::read::member_obj::MemberObj;
+use crate::macho::read::member_reloc::MemberRelocEntry;
+use crate::macho::read::member_resolve::{MemberSymtab, resolve_local_nsect};
+use crate::macho::read::member_sections::is_tlv_descriptor;
 use crate::non_text_layout::NonTextSectionLayout;
 use crate::resolve::SymLookup;
 
@@ -223,7 +223,7 @@ fn resolve_target(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::archive::{AR_HEADER_SIZE, AR_MAGIC, parse_archive};
+    use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC, parse_archive};
     use crate::resolve::SymTable;
     use torajs_codegen::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
@@ -293,7 +293,7 @@ mod tests {
         let mut targets = Vec::new();
         let sym_table = SymTable::new();
         collect_member_targets(
-            &crate::member_obj::MemberObj::parse(members[0]).unwrap(),
+            &crate::macho::read::member_obj::MemberObj::parse(members[0]).unwrap(),
             &[],
             &[],
             &sym_table,
@@ -319,7 +319,7 @@ mod tests {
         let mut targets = Vec::new();
         let sym_table = SymTable::new();
         collect_member_targets(
-            &crate::member_obj::MemberObj::parse(members[0]).unwrap(),
+            &crate::macho::read::member_obj::MemberObj::parse(members[0]).unwrap(),
             &[zerofill],
             &[],
             &sym_table,
@@ -347,7 +347,7 @@ mod tests {
         let mut targets = Vec::new();
         let sym_table = SymTable::new();
         collect_member_targets(
-            &crate::member_obj::MemberObj::parse(members[0]).unwrap(),
+            &crate::macho::read::member_obj::MemberObj::parse(members[0]).unwrap(),
             &[tlv],
             &[],
             &sym_table,
@@ -376,7 +376,7 @@ mod tests {
         let mut targets = Vec::new();
         let sym_table = SymTable::new();
         collect_member_targets(
-            &crate::member_obj::MemberObj::parse(members[0]).unwrap(),
+            &crate::macho::read::member_obj::MemberObj::parse(members[0]).unwrap(),
             &[stub],
             &[],
             &sym_table,

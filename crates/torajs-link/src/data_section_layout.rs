@@ -27,7 +27,7 @@
 
 use crate::archives_merge::MergedArchives;
 use crate::lc::TEXT_VMADDR_BASE;
-use crate::member_sections::{MemberSectionInfo, is_no_file_storage};
+use crate::macho::read::member_sections::{MemberSectionInfo, is_no_file_storage};
 use crate::non_text_layout::NonTextLayoutError;
 
 const DATA_SEGNAME: &[u8] = b"__DATA";
@@ -359,8 +359,8 @@ pub fn compute_data_section_layouts(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::archive::{AR_HEADER_SIZE, AR_MAGIC};
     use crate::archives_merge::merge_archive_indexes;
+    use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
     use torajs_codegen::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
 

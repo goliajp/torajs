@@ -12,17 +12,17 @@ use std::rc::Rc;
 
 use torajs_obj::{LC_SEGMENT_64, LC_SYMTAB, MH_MAGIC_64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE};
 
-use crate::archive::ArMember;
 use crate::archives_merge::MergedArchives;
 use crate::dead_strip_cut::Cut;
-use crate::dead_strip_rewrite_sections::{shift_addr, shift_off};
-pub(crate) use crate::member_obj_syms::{Sym, symtab_lc_error, symtab_name_error};
-use crate::member_obj_syms::{SymtabFault, checked_symtab};
-use crate::member_reloc::{
+use crate::macho::read::archive::ArMember;
+use crate::macho::read::dead_strip_rewrite_sections::{shift_addr, shift_off};
+pub(crate) use crate::macho::read::member_obj_syms::{Sym, symtab_lc_error, symtab_name_error};
+use crate::macho::read::member_obj_syms::{SymtabFault, checked_symtab};
+use crate::macho::read::member_reloc::{
     MemberRelocEntry, MemberRelocError, decode_reloc_entry, decode_reloc_table,
 };
-use crate::member_resolve::MemberSymtab;
-use crate::member_sections::{MemberSectionInfo, section_info};
+use crate::macho::read::member_resolve::MemberSymtab;
+use crate::macho::read::member_sections::{MemberSectionInfo, section_info};
 
 /// The parsed members of one link, by `(archive_idx, member_idx)`.
 #[derive(Debug, Default)]

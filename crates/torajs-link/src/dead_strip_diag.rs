@@ -233,8 +233,8 @@ fn render_report(
     use std::fmt::Write;
     let (mut t_tot, mut t_live, mut d_tot, mut d_live) = (0u64, 0u64, 0u64, 0u64);
     let mut fallbacks = 0usize;
-    let mut rows: Vec<(u64, u64, crate::archive::MemberName<'_>)> = Vec::new();
-    let mut live_rows: Vec<(u64, u64, crate::archive::MemberName<'_>)> = Vec::new();
+    let mut rows: Vec<(u64, u64, crate::macho::read::archive::MemberName<'_>)> = Vec::new();
+    let mut live_rows: Vec<(u64, u64, crate::macho::read::archive::MemberName<'_>)> = Vec::new();
     let mut by_sect: BTreeMap<String, (u64, u64)> = BTreeMap::new();
     for r in reach.values() {
         let (mut mt_tot, mut mt_live) = (0u64, 0u64);

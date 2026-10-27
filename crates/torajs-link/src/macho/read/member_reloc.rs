@@ -25,7 +25,7 @@ use torajs_obj::{
     LC_SEGMENT_64, MH_MAGIC_64, RELOCATION_INFO_SIZE, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
 };
 
-use crate::archive::ArMember;
+use crate::macho::read::archive::ArMember;
 
 /// One decoded `relocation_info` entry from a member's
 /// `__TEXT,__text` reloff/nreloc table. Field names mirror
@@ -229,7 +229,7 @@ mod tests {
     const RET_BYTES: [u8; 4] = [0xC0, 0x03, 0x5F, 0xD6];
 
     fn build_short_name_archive(name: &str, data: &[u8]) -> Vec<u8> {
-        use crate::archive::{AR_HEADER_SIZE, AR_MAGIC};
+        use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
         assert!(name.len() <= 16);
         let mut archive: Vec<u8> = Vec::new();
         archive.extend_from_slice(AR_MAGIC);
@@ -283,7 +283,7 @@ mod tests {
         let foo = fn_leaf("_foo");
         let obj = write_object(std::slice::from_ref(&foo));
         let archive = build_short_name_archive("a.o", &obj);
-        let members = crate::archive::parse_archive(&archive).unwrap();
+        let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
         let entries = parse_member_text_relocs(&members[0]).unwrap();
         assert!(entries.is_empty(), "leaf member has no relocs");
     }
@@ -293,7 +293,7 @@ mod tests {
         let foo = foo_calls_bar();
         let obj = write_object(std::slice::from_ref(&foo));
         let archive = build_short_name_archive("a.o", &obj);
-        let members = crate::archive::parse_archive(&archive).unwrap();
+        let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
         let entries = parse_member_text_relocs(&members[0]).unwrap();
 
         assert_eq!(entries.len(), 1, "one BRANCH26 reloc expected");
@@ -335,7 +335,7 @@ mod tests {
         };
         let obj = write_object(std::slice::from_ref(&foo));
         let archive = build_short_name_archive("a.o", &obj);
-        let members = crate::archive::parse_archive(&archive).unwrap();
+        let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
         let entries = parse_member_text_relocs(&members[0]).unwrap();
 
         assert_eq!(entries.len(), 2);
@@ -350,7 +350,7 @@ mod tests {
     #[test]
     fn truncated_header_returns_typed_error() {
         let too_small = ArMember {
-            name: crate::archive::MemberName::new("tiny.o"),
+            name: crate::macho::read::archive::MemberName::new("tiny.o"),
             data: &[0u8; 10],
         };
         assert_eq!(
@@ -366,7 +366,7 @@ mod tests {
         let mut data = [0u8; 64];
         data[0..4].copy_from_slice(&0xDEAD_BEEF_u32.to_le_bytes());
         let m = ArMember {
-            name: crate::archive::MemberName::new("bogus.o"),
+            name: crate::macho::read::archive::MemberName::new("bogus.o"),
             data: &data,
         };
         assert_eq!(

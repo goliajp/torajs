@@ -17,13 +17,13 @@ use std::ops::Range;
 
 use torajs_codegen::id_hash::HashMap;
 
-use crate::archive::ArMember;
 use crate::dead_strip_reach::MemberReach;
 use crate::dead_strip_reach_cache::BytesKey;
 use crate::dead_strip_reach_relocs::RelocIndex;
 use crate::dead_strip_reach_resolve::{RelocTarget, decode_reloc};
 use crate::dead_strip_reach_table::{Import, ImportRef};
 use crate::dead_strip_reach_table_edges::{TableEdge, TableEdges};
+use crate::macho::read::archive::ArMember;
 
 /// One out-edge.
 #[derive(Clone, Copy)]

@@ -14,10 +14,10 @@
 use torajs_obj::{ARM64_RELOC_ADDEND, ARM64_RELOC_UNSIGNED};
 
 use crate::data_section_layout::DataSectionLayout;
-use crate::member_apply_patch::{patch_got_slot_site, patch_reloc_site};
-use crate::member_obj::MemberObj;
-use crate::member_reloc::{MemberRelocEntry, MemberRelocError};
-use crate::member_resolve::{MemberSymtab, resolve_local_nsect};
+use crate::macho::read::member_apply_patch::{patch_got_slot_site, patch_reloc_site};
+use crate::macho::read::member_obj::MemberObj;
+use crate::macho::read::member_reloc::{MemberRelocEntry, MemberRelocError};
+use crate::macho::read::member_resolve::{MemberSymtab, resolve_local_nsect};
 use crate::non_text_layout::NonTextSectionLayout;
 use crate::resolve::{SymLookup, SymTable};
 
@@ -428,7 +428,7 @@ mod tests {
     const RET_BYTES: [u8; 4] = [0xC0, 0x03, 0x5F, 0xD6];
 
     fn build_short_name_archive(name: &str, data: &[u8]) -> Vec<u8> {
-        use crate::archive::{AR_HEADER_SIZE, AR_MAGIC};
+        use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
         assert!(name.len() <= 16);
         let mut archive: Vec<u8> = Vec::new();
         archive.extend_from_slice(AR_MAGIC);
@@ -480,7 +480,7 @@ mod tests {
         let foo = fn_leaf("_foo");
         let obj = write_object(std::slice::from_ref(&foo));
         let archive = build_short_name_archive("a.o", &obj);
-        let members = crate::archive::parse_archive(&archive).unwrap();
+        let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
 
         let (text_off, text_size) = crate::archive_link::parse_member_text_section(&members[0])
             .expect("parse text section");
@@ -511,7 +511,7 @@ mod tests {
         let foo = foo_calls_bar();
         let obj = write_object(std::slice::from_ref(&foo));
         let archive = build_short_name_archive("a.o", &obj);
-        let members = crate::archive::parse_archive(&archive).unwrap();
+        let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
 
         let (text_off, text_size) = crate::archive_link::parse_member_text_section(&members[0])
             .expect("parse text section");
@@ -693,7 +693,7 @@ mod tests {
         let foo = foo_calls_bar();
         let obj = write_object(std::slice::from_ref(&foo));
         let archive = build_short_name_archive("a.o", &obj);
-        let members = crate::archive::parse_archive(&archive).unwrap();
+        let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
 
         let (text_off, text_size) = crate::archive_link::parse_member_text_section(&members[0])
             .expect("parse text section");

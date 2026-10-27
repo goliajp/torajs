@@ -26,7 +26,7 @@ use torajs_obj::Section64;
 
 use crate::archive_link::ArchiveLayout;
 use crate::data_section_layout::DataSectionLayout;
-use crate::member_data_apply::DataSink;
+use crate::macho::read::member_data_apply::DataSink;
 
 /// Build one `Section64` entry per member `__DATA,*` section, in
 /// the order [`crate::data_section_layout::compute_data_section_layouts`]

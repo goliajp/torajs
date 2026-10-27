@@ -31,12 +31,12 @@ use std::rc::Rc;
 use torajs_codegen::CompiledFunction;
 use torajs_obj::{N_SECT, N_TYPE};
 
-use crate::archive::MemberName;
 use crate::archive_link_extra_syms::ExtraDefined;
 use crate::archives_merge::{MergedArchives, RequiredMembers};
 pub(crate) use crate::dead_strip_reach_build::trim16;
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::dead_strip_reach_walk::{Walk, Walker};
+use crate::macho::read::archive::MemberName;
 use crate::phase_timer::PhaseTimer;
 
 /// One parsed nlist row — just the fields reachability needs.

@@ -13,7 +13,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
-use torajs_link::archive::ArMember;
 use torajs_link::archive_link::{ArchiveLayout, compute_archive_layout_with_merged};
 use torajs_link::archives_merge::{
     ArchiveLinkError, MergedArchives, compute_required_members, merge_archive_indexes,
@@ -21,10 +20,11 @@ use torajs_link::archives_merge::{
 use torajs_link::dyld_syms::dyld_lib_for;
 use torajs_link::exec::LinkConfig;
 use torajs_link::exec_user_entries::UserDataGlobalEntry;
-use torajs_link::member_data_apply::parse_member_section_relocs;
-use torajs_link::member_reloc::{MemberRelocEntry, parse_member_text_relocs};
-use torajs_link::member_sections::is_tlv_descriptor;
-use torajs_link::member_symtab::{parse_member_symtab, read_nlist_name};
+use torajs_link::macho::read::archive::ArMember;
+use torajs_link::macho::read::member_data_apply::parse_member_section_relocs;
+use torajs_link::macho::read::member_reloc::{MemberRelocEntry, parse_member_text_relocs};
+use torajs_link::macho::read::member_sections::is_tlv_descriptor;
+use torajs_link::macho::read::member_symtab::{parse_member_symtab, read_nlist_name};
 use torajs_link::resolve::SymTable;
 
 const RELOC_NAMES: [&str; 11] = [

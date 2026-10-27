@@ -1,12 +1,12 @@
 //! Test support: a member read through its cut against the object the
 //! cut writes out.
 
-use crate::archive::{ArMember, MemberName};
 use crate::dead_strip_cut::Cut;
 use crate::dead_strip_rewrite::DeadRowPlacement;
-use crate::dead_strip_rewrite_sections::SectionCut;
-use crate::member_obj::MemberObj;
-use crate::member_sections::is_no_file_storage;
+use crate::macho::read::archive::{ArMember, MemberName};
+use crate::macho::read::dead_strip_rewrite_sections::SectionCut;
+use crate::macho::read::member_obj::MemberObj;
+use crate::macho::read::member_sections::is_no_file_storage;
 
 /// Cut `cuts` out of member `name` / `bytes` and check that reading
 /// the member through the cut gives what parsing the written object

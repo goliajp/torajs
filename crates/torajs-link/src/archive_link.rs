@@ -25,9 +25,9 @@ use crate::data_section_layout::DataSectionLayout;
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::dead_strip_repack::DeadRows;
 pub use crate::layout_types::{ArchiveLayout, ArchiveLayoutError, MemberLayout};
-use crate::member_obj::symtab_lc_error;
-use crate::member_symtab_list::MemberSymtabList;
-pub use crate::member_text::{MemberTextError, parse_member_text_section};
+use crate::macho::read::member_obj::symtab_lc_error;
+use crate::macho::read::member_symtab_list::MemberSymtabList;
+pub use crate::macho::read::member_text::{MemberTextError, parse_member_text_section};
 use crate::{exec::LinkConfig, format::ObjectFormat};
 
 pub(crate) fn round_up_to(value: u64, align: u64) -> u64 {
@@ -268,9 +268,9 @@ fn listed_symbols(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::archive::{AR_HEADER_SIZE, AR_MAGIC};
     use crate::archives_merge::ArchiveLinkError;
     use crate::lc::{APPLE_SILICON_PAGE_SIZE, TEXT_VMADDR_BASE};
+    use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
     use crate::resolve::SymTable;
     use crate::stubs::{LA_PTR_SLOT_SIZE, STUB_SIZE};
     use torajs_codegen::CompiledFunction;
@@ -337,7 +337,7 @@ mod tests {
         let foo = fn_leaf("_foo");
         let obj = torajs_obj::write_object(std::slice::from_ref(&foo));
         let archive = build_short_name_archive("a.o", &obj);
-        let members = crate::archive::parse_archive(&archive).unwrap();
+        let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
         let (offset, size) = parse_member_text_section(&members[0]).unwrap();
         assert!(offset >= 32, "text offset must be past Mach-O header");
         assert_eq!(size as usize, foo.bytes.len());

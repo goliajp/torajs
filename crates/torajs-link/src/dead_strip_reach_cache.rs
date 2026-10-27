@@ -14,7 +14,6 @@ use std::rc::Rc;
 use torajs_codegen::id_hash::HashMap;
 use torajs_rtimage::archive_undef::member_undef_extern_rows;
 
-use crate::archive::{ArMember, MemberSymtabError};
 use crate::archives_merge::MergedArchives;
 use crate::dead_strip_reach::MemberReach;
 use crate::dead_strip_reach_build::build_member_reach;
@@ -22,6 +21,7 @@ use crate::dead_strip_reach_edges::EdgeIndex;
 use crate::dead_strip_reach_table::{
     Import, ImportRef, image_table, reach_from_table, table_imports,
 };
+use crate::macho::read::archive::{ArMember, MemberSymtabError};
 
 /// Member bytes compared by address and length. The runtime image
 /// hands every copy of a deduplicated member the same slice, so slice

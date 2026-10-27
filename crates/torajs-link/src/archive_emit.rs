@@ -19,7 +19,7 @@ use crate::dyld_emit::{write_la_ptr_section, write_stubs_section};
 use crate::exec::LinkConfig;
 use crate::fn_name_table_layout::build_fn_name_table_payload;
 use crate::format::ObjectFormat;
-use crate::member_data_apply::patch_member_data;
+use crate::macho::read::member_data_apply::patch_member_data;
 use crate::member_data_rebase_layout::compute_member_data_rebase_targets;
 use crate::phase_timer::PhaseTimer;
 use crate::resolve::apply_relocs;
@@ -298,8 +298,8 @@ pub(crate) fn pad_to(buf: &mut Vec<u8>, target_len: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::archive::{AR_HEADER_SIZE, AR_MAGIC};
     use crate::archive_link::compute_archive_layout;
+    use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
     use crate::resolve::SymTable;
     use torajs_codegen::CompiledFunction;
     use torajs_codegen::compile_function;

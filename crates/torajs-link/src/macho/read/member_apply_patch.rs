@@ -8,8 +8,8 @@ use torajs_obj::{
     ARM64_RELOC_TLVP_LOAD_PAGEOFF12, ARM64_RELOC_UNSIGNED,
 };
 
-use crate::member_apply::MemberRelocApplyError;
-use crate::member_reloc::MemberRelocEntry;
+use crate::macho::read::member_apply::MemberRelocApplyError;
+use crate::macho::read::member_reloc::MemberRelocEntry;
 use crate::patch::{patch_branch26, patch_page21, patch_pageoff12, write_unsigned64};
 
 /// Patch one reloc site in the member's `__text` copy — per-r_type

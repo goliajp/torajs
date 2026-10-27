@@ -92,9 +92,9 @@ mod tests {
     // definition, whether the same-named archive member is dead
     // (probe 1) or kept alive by an unrelated symbol (probe 2).
 
-    use crate::archive::{AR_HEADER_SIZE, AR_MAGIC};
     use crate::archive_link::compute_archive_layout;
     use crate::exec::LinkConfig;
+    use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
     use torajs_codegen::compile_function;
     use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_core::ssa::{

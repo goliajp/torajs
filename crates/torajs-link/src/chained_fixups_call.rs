@@ -137,7 +137,7 @@ pub fn compute_chained_fixups_outputs(input: ChainedFixupsInputs<'_>) -> Chained
 /// overwrite the chain-related fields on `layout` (blob + per-slot
 /// link-value vecs), and return the per-data-slot link values the
 /// emit pass writes onto each member `__DATA,*` payload via
-/// [`crate::member_data_apply::apply_member_data_const_relocs`].
+/// [`crate::macho::read::member_data_apply::apply_member_data_const_relocs`].
 /// The blob size is invariant in `data_rebase_targets.len()` (page
 /// count / import table / sym table all unchanged), so caller-side
 /// `chained_fixups_dataoff` / `codesign_dataoff` stay valid.

@@ -6,11 +6,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::archive::ArMember;
 use crate::archive_link_extra_syms::UserDefined;
 use crate::archives_merge::{MergedArchives, RequiredMembers};
 use crate::dead_strip_reach::{MemberReach, Node, SectAtoms};
-use crate::member_reloc::MemberRelocEntry;
+use crate::macho::read::archive::ArMember;
+use crate::macho::read::member_reloc::MemberRelocEntry;
 use torajs_obj::{N_SECT, N_TYPE, N_UNDF};
 
 /// Resolve a global symbol name to its owning node via the merged

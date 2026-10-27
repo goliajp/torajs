@@ -5,11 +5,11 @@
 
 use torajs_codegen::id_hash::HashSet;
 
-use crate::archive::ArMember;
 use crate::dead_strip_reach_edges::decode_edges;
 use crate::dead_strip_reach_relocs::RelocIndex;
 use crate::dead_strip_reach_table::{ImportRef, reach_from_table, table_imports};
 use crate::dead_strip_reach_table_edges::{NO_EDGES, encode_edge};
+use crate::macho::read::archive::ArMember;
 
 /// The out-edge table of `member`, whose reachability table is `tab`;
 /// empty when its edges do not all pack.

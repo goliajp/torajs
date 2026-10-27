@@ -21,13 +21,13 @@ use std::rc::Rc;
 
 use torajs_obj::{MH_MAGIC_64, N_EXT, N_SECT, N_TYPE};
 
-use crate::archive::MemberSymtabError;
 use crate::archives_merge::MergedArchives;
 use crate::data_section_layout::DataSectionLayout;
 use crate::layout_types::ArchiveLayout;
-use crate::member_obj::{MemberObj, rd32, symtab_lc_error, symtab_name_error};
-use crate::member_resolve::MemberSymtab;
-use crate::member_sections::is_tlv_descriptor;
+use crate::macho::read::archive::MemberSymtabError;
+use crate::macho::read::member_obj::{MemberObj, rd32, symtab_lc_error, symtab_name_error};
+use crate::macho::read::member_resolve::MemberSymtab;
+use crate::macho::read::member_sections::is_tlv_descriptor;
 use crate::resolve::SymTable;
 use crate::tlv_descriptor_layout::{TLV_DESCRIPTOR_SIZE, TlvDescriptorLayout};
 

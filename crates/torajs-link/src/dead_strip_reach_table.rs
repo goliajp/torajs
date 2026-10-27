@@ -37,10 +37,10 @@ use std::rc::Rc;
 
 use torajs_obj::NLIST_64_SIZE;
 
-use crate::archive::ArMember;
 use crate::archives_merge::MergedArchives;
 use crate::dead_strip_reach::{MemberReach, NlEntry, SectAtoms};
-use crate::member_sections::is_no_file_storage;
+use crate::macho::read::archive::ArMember;
+use crate::macho::read::member_sections::is_no_file_storage;
 
 pub(crate) const HEADER_LEN: usize = 9 * 4;
 
@@ -282,7 +282,7 @@ pub(crate) mod test_support {
     pub(crate) fn text_reach(addr: u64, size: u64, rows: &[(&str, u64)]) -> MemberReach<'static> {
         let data: &'static [u8] = Vec::leak(text_object(addr, size, rows));
         build_member_reach(&ArMember {
-            name: crate::archive::MemberName::new("t.o"),
+            name: crate::macho::read::archive::MemberName::new("t.o"),
             data,
         })
         .unwrap()
@@ -310,7 +310,7 @@ pub(crate) mod test_support {
             t.extend_from_slice(&v.to_le_bytes());
         }
         let member = ArMember {
-            name: crate::archive::MemberName::new("m.o"),
+            name: crate::macho::read::archive::MemberName::new("m.o"),
             data: &[],
         };
         reach_from_table(&member, &t)
@@ -358,8 +358,8 @@ mod tests {
     #[test]
     fn rows_flagged_no_dead_strip_are_listed_in_nlist_order() {
         use super::test_support::text_object;
-        use crate::archive::ArMember;
         use crate::dead_strip_reach_build::build_member_reach;
+        use crate::macho::read::archive::ArMember;
         use torajs_obj::{MachHeader64, N_NO_DEAD_STRIP, NLIST_64_SIZE, SEGMENT_COMMAND_64_SIZE};
         let mut obj = text_object(0, 0x40, &[("_a", 0), ("_b", 0x10), ("_c", 0x20)]);
         let sect = MachHeader64::SIZE + SEGMENT_COMMAND_64_SIZE as usize;
@@ -370,7 +370,7 @@ mod tests {
         }
         let data: &'static [u8] = Vec::leak(obj);
         let r = build_member_reach(&ArMember {
-            name: crate::archive::MemberName::new("t.o"),
+            name: crate::macho::read::archive::MemberName::new("t.o"),
             data,
         })
         .unwrap();

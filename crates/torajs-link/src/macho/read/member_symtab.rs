@@ -11,10 +11,10 @@
 
 use torajs_obj::{LC_SYMTAB, NLIST_64_SIZE};
 
-use crate::archive::ArMember;
-use crate::member_apply::MemberRelocApplyError;
-use crate::member_reloc::MemberRelocError;
-use crate::member_resolve::MemberSymtab;
+use crate::macho::read::archive::ArMember;
+use crate::macho::read::member_apply::MemberRelocApplyError;
+use crate::macho::read::member_reloc::MemberRelocError;
+use crate::macho::read::member_resolve::MemberSymtab;
 
 /// Walk a member's load commands and pull the `LC_SYMTAB` four-tuple.
 /// Bounds-checks the symoff/stroff ranges against the member buffer

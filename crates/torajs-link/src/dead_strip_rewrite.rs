@@ -101,12 +101,12 @@ pub(crate) fn strip_member_section(
     live: &[bool],
     dead_at: DeadRowPlacement,
 ) -> Result<Option<StrippedMember>, String> {
-    let cut = crate::dead_strip_rewrite_sections::SectionCut {
+    let cut = crate::macho::read::dead_strip_rewrite_sections::SectionCut {
         ord: strip_ord,
         atoms_rel,
         live,
     };
-    crate::dead_strip_rewrite_sections::strip_sections(bytes, &[cut], dead_at)
+    crate::macho::read::dead_strip_rewrite_sections::strip_sections(bytes, &[cut], dead_at)
 }
 
 /// Where a dead symbol at `addr` of the stripped section lands, as

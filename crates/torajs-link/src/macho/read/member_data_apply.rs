@@ -36,14 +36,14 @@ use torajs_obj::{
     ARM64_RELOC_UNSIGNED, LC_SEGMENT_64, MH_MAGIC_64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
 };
 
-use crate::archive::ArMember;
 use crate::archive_link::ArchiveLayoutError;
 use crate::archives_merge::MergedArchives;
 use crate::data_section_layout::DataSectionLayout;
 use crate::layout_types::ArchiveLayout;
-use crate::member_apply::MemberRelocApplyError;
-use crate::member_reloc::{MemberRelocEntry, MemberRelocError, decode_reloc_table};
-use crate::member_sections::is_tlv_descriptor;
+use crate::macho::read::archive::ArMember;
+use crate::macho::read::member_apply::MemberRelocApplyError;
+use crate::macho::read::member_reloc::{MemberRelocEntry, MemberRelocError, decode_reloc_table};
+use crate::macho::read::member_sections::is_tlv_descriptor;
 use crate::patch::write_unsigned64;
 
 /// Walk a member's load commands and decode every reloc entry on the
@@ -270,7 +270,7 @@ pub fn collect_member_data_payloads(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::archive::{AR_HEADER_SIZE, AR_MAGIC, parse_archive};
+    use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC, parse_archive};
     use torajs_codegen::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
     use torajs_obj::write_object;

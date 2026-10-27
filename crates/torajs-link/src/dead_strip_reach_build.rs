@@ -6,10 +6,10 @@
 
 use torajs_obj::MachHeader64;
 
-use crate::archive::ArMember;
 use crate::dead_strip_reach::MemberReach;
 use crate::dead_strip_reach_encode::encode_member_reach;
 use crate::dead_strip_reach_table::reach_from_table;
+use crate::macho::read::archive::ArMember;
 
 /// Parse one member into its reachability tables.
 pub(crate) fn build_member_reach<'a>(member: &ArMember<'a>) -> Result<MemberReach<'a>, String> {
@@ -52,7 +52,7 @@ mod tests {
     /// `__text` atoms, section-relative.
     fn text_atoms(obj: &[u8]) -> Vec<(u64, u64)> {
         let member = ArMember {
-            name: crate::archive::MemberName::new("t.o"),
+            name: crate::macho::read::archive::MemberName::new("t.o"),
             data: obj,
         };
         let reach = build_member_reach(&member).unwrap();

@@ -4,8 +4,8 @@
 
 use crate::archives_merge::MergedArchives;
 use crate::layout_types::ArchiveLayoutError;
-use crate::member_reloc::MemberRelocError;
-use crate::member_text::MemberTextError;
+use crate::macho::read::member_reloc::MemberRelocError;
+use crate::macho::read::member_text::MemberTextError;
 
 pub struct MemberScanLayouts {
     pub text_sizes: Vec<u32>,

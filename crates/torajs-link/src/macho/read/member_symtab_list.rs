@@ -14,8 +14,8 @@
 
 use torajs_obj::{MH_MAGIC_64, N_EXT, N_SECT, N_TYPE};
 
-use crate::archive::{ArMember, MemberName, MemberSymtabError};
-use crate::member_obj::{MemberObj, symtab_lc_error, symtab_name_error};
+use crate::macho::read::archive::{ArMember, MemberName, MemberSymtabError};
+use crate::macho::read::member_obj::{MemberObj, symtab_lc_error, symtab_name_error};
 
 /// Debugger (stab) entries carry type bits here; never listed.
 const N_STAB: u8 = 0xe0;

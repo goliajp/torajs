@@ -5,10 +5,10 @@ use std::collections::hash_map::Entry;
 
 use torajs_codegen::id_hash::HashMap;
 
-use crate::archive::ArMember;
 use crate::dead_strip_reach_cache::BytesKey;
-use crate::member_data_apply::parse_member_section_relocs;
-use crate::member_reloc::MemberRelocEntry;
+use crate::macho::read::archive::ArMember;
+use crate::macho::read::member_data_apply::parse_member_section_relocs;
+use crate::macho::read::member_reloc::MemberRelocEntry;
 
 /// One section's relocs, laid out so an atom finds its own by binary
 /// search instead of filtering the whole table.
@@ -84,8 +84,8 @@ fn index(parsed: Vec<MemberRelocEntry>) -> Table {
 #[cfg(test)]
 mod tests {
     use super::{RelocIndex, Table, index};
-    use crate::archive::ArMember;
-    use crate::member_reloc::MemberRelocEntry;
+    use crate::macho::read::archive::ArMember;
+    use crate::macho::read::member_reloc::MemberRelocEntry;
 
     fn at(r_address: u32, r_symbolnum: u32) -> MemberRelocEntry {
         MemberRelocEntry {
@@ -108,7 +108,7 @@ mod tests {
         assert!(matches!(index(mixed.clone()), Table::Sorted(_)));
         let bytes = [0u8; 1];
         let member = ArMember {
-            name: crate::archive::MemberName::new("m.o"),
+            name: crate::macho::read::archive::MemberName::new("m.o"),
             data: &bytes,
         };
         for (table, want) in [(desc, [1, 2, 3]), (mixed, [1, 3, 2])] {

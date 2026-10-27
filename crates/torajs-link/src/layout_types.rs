@@ -10,14 +10,14 @@
 
 use std::collections::BTreeMap;
 
-use crate::archive::MemberSymtabError;
 use crate::archives_merge::{ArchiveLinkError, ArchiveMergeError};
 use crate::data_section_layout::DataSectionLayout;
 use crate::fn_name_table_layout::FnNameTableLayout;
-use crate::member_apply::MemberRelocApplyError;
-use crate::member_reloc::MemberRelocError;
-use crate::member_symtab_list::MemberSymtabList;
-use crate::member_text::MemberTextError;
+use crate::macho::read::archive::MemberSymtabError;
+use crate::macho::read::member_apply::MemberRelocApplyError;
+use crate::macho::read::member_reloc::MemberRelocError;
+use crate::macho::read::member_symtab_list::MemberSymtabList;
+use crate::macho::read::member_text::MemberTextError;
 use crate::non_text_layout::NonTextSectionLayout;
 use crate::tlv_descriptor_layout::{TlvDescriptorLayout, TlvSymOverrideError};
 use crate::user_data_globals_layout::UserDataGlobalsLayout;

@@ -16,11 +16,11 @@ pub(crate) use torajs_rtimage::archive_undef::member_undef_extern_names;
 
 use torajs_rtimage::image::{Image, ImageError};
 
-use crate::archive::{ArMember, MemberName, MemberSymtabError};
 pub use crate::archive_link_extra_syms::ExtraDefined;
 use crate::archive_link_extra_syms::Foreign;
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::dead_strip_reach_table::ImportRef;
+use crate::macho::read::archive::{ArMember, MemberName, MemberSymtabError};
 use crate::sym_rows::SymSet;
 
 /// One entry in a `MergedArchives` global lookup. Tells the link
@@ -42,7 +42,7 @@ pub struct MergedArchives<'a> {
     pub(crate) image: Image<'a>,
     /// Members of each archive in archive order.
     members: Vec<Vec<ArMember<'a>>>,
-    pub(crate) objs: crate::member_obj::MemberObjs<'a>,
+    pub(crate) objs: crate::macho::read::member_obj::MemberObjs<'a>,
 }
 
 impl<'a> MergedArchives<'a> {
@@ -307,7 +307,9 @@ pub fn parse_member_undef_externs(member: &ArMember<'_>) -> Result<Vec<String>, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::archive::{AR_HEADER_SIZE, AR_MAGIC, build_archive_index, parse_archive};
+    use crate::macho::read::archive::{
+        AR_HEADER_SIZE, AR_MAGIC, build_archive_index, parse_archive,
+    };
     use torajs_codegen::compile_function;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,

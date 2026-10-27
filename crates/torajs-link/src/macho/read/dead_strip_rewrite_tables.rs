@@ -7,7 +7,7 @@
 use torajs_obj::{ARM64_RELOC_UNSIGNED, N_EXT, N_TYPE, N_UNDF, NLIST_64_SIZE};
 
 use crate::dead_strip_rewrite::{DeadRowPlacement, SectHdr, addend_group_len, dead_row_addr};
-use crate::dead_strip_rewrite_sections::{Pass, rd32, rd64};
+use crate::macho::read::dead_strip_rewrite_sections::{Pass, rd32, rd64};
 
 const ARM64_RELOC_SUBTRACTOR: u8 = 1;
 

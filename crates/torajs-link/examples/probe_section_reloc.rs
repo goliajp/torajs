@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use torajs_link::archive::parse_archive;
-use torajs_link::member_reloc::{MemberRelocEntry, parse_member_text_relocs};
+use torajs_link::macho::read::archive::parse_archive;
+use torajs_link::macho::read::member_reloc::{MemberRelocEntry, parse_member_text_relocs};
 
 /// Cross-archive accumulators the per-archive scan feeds and the
 /// report printer reads.
@@ -109,7 +109,7 @@ fn scan_archive(stats: &mut ProbeStats, ar_path: &Path) {
             Err(e) => {
                 if matches!(
                     e,
-                    torajs_link::member_reloc::MemberRelocError::NoTextSection
+                    torajs_link::macho::read::member_reloc::MemberRelocError::NoTextSection
                 ) {
                     n_no_text += 1;
                 } else {

@@ -48,7 +48,6 @@
 
 #![deny(unsafe_code)]
 
-pub mod archive;
 pub mod archive_emit;
 pub mod archive_emit_lc_meta;
 pub(crate) mod archive_emit_lcs;
@@ -90,8 +89,6 @@ mod dead_strip_reach_table_edges;
 mod dead_strip_reach_walk;
 mod dead_strip_repack;
 mod dead_strip_rewrite;
-mod dead_strip_rewrite_sections;
-mod dead_strip_rewrite_tables;
 mod dead_strip_who;
 pub(crate) mod defined_extern_resolve;
 pub mod dyld_emit;
@@ -105,20 +102,8 @@ pub(crate) mod force_emit_derive;
 pub mod format;
 pub mod layout_types;
 pub mod lc;
-pub mod member_apply;
-mod member_apply_patch;
-pub mod member_data_apply;
+pub mod macho;
 pub(crate) mod member_data_rebase_layout;
-pub mod member_obj;
-#[cfg(test)]
-mod member_obj_check;
-mod member_obj_syms;
-pub mod member_reloc;
-pub mod member_resolve;
-pub mod member_sections;
-pub mod member_symtab;
-pub mod member_symtab_list;
-pub mod member_text;
 pub mod non_text_layout;
 pub mod patch;
 pub mod phase_timer;
@@ -154,12 +139,12 @@ pub use archives_merge::{
 };
 pub use dyld_syms::{is_libsystem_resolved, libsystem_sym_count};
 pub use exec::{ExecLayout, LinkConfig, compute_layout, link_to_exec};
-pub use member_apply::{
+pub use macho::read::member_apply::{
     MemberRelocApplyError, PatchKind, apply_member_relocs, classify_section_reloc,
 };
-pub use member_reloc::{MemberRelocEntry, MemberRelocError, parse_member_text_relocs};
-pub use member_sections::{MemberSectionInfo, collect_member_sections};
-pub use member_text::{MemberTextError, parse_member_text_section};
+pub use macho::read::member_reloc::{MemberRelocEntry, MemberRelocError, parse_member_text_relocs};
+pub use macho::read::member_sections::{MemberSectionInfo, collect_member_sections};
+pub use macho::read::member_text::{MemberTextError, parse_member_text_section};
 pub use non_text_layout::{
     NonTextLayoutError, NonTextLayoutResult, NonTextSectionLayout, compute_non_text_layouts,
 };

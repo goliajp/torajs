@@ -5,7 +5,7 @@
 //! single `__TEXT,__text` slice) to yield **every** section a member
 //! exposes, in the 1-based ordinal Mach-O reloc entries reference
 //! through `r_symbolnum` when `r_extern = 0`. Lives in its own
-//! module so [`crate::member_apply`] stays under the 500-prod-LOC
+//! module so [`crate::macho::read::member_apply`] stays under the 500-prod-LOC
 //! hard limit; the section walker shares no state with the per-fn
 //! patcher and can be reused by SD-4c-prereq-c's emit pass without
 //! pulling the symtab / reloc machinery along.
@@ -15,8 +15,8 @@ use torajs_obj::{
     S_ZEROFILL, SECTION_64_SIZE, SECTION_TYPE, SEGMENT_COMMAND_64_SIZE,
 };
 
-use crate::archive::ArMember;
-use crate::member_reloc::MemberRelocError;
+use crate::macho::read::archive::ArMember;
+use crate::macho::read::member_reloc::MemberRelocError;
 
 /// Returns `true` when `flags` carries a Mach-O section type that
 /// occupies vmsize but **no file storage** — the loader zero-inits
@@ -203,7 +203,7 @@ pub(crate) fn section_info(bytes: &[u8], sec: usize, section_index: u8) -> Membe
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::archive::{AR_HEADER_SIZE, AR_MAGIC};
+    use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
     use torajs_codegen::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
 
@@ -253,7 +253,7 @@ mod tests {
         let foo = fn_leaf("_foo");
         let obj = torajs_obj::write_object(std::slice::from_ref(&foo));
         let archive = build_short_name_archive("a.o", &obj);
-        let members = crate::archive::parse_archive(&archive).unwrap();
+        let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
         let sections = collect_member_sections(&members[0]).expect("walk leaf member");
         assert_eq!(sections.len(), 1, "leaf member ships __text only");
         let s = &sections[0];
@@ -273,7 +273,7 @@ mod tests {
     #[test]
     fn rejects_truncated_header() {
         let too_small = ArMember {
-            name: crate::archive::MemberName::new("tiny.o"),
+            name: crate::macho::read::archive::MemberName::new("tiny.o"),
             data: &[0u8; 16],
         };
         let err = collect_member_sections(&too_small).expect_err("too-small header");
@@ -291,7 +291,7 @@ mod tests {
         let b = fn_leaf("_b");
         let obj = torajs_obj::write_object(&[a, b]);
         let archive = build_short_name_archive("ab.o", &obj);
-        let members = crate::archive::parse_archive(&archive).unwrap();
+        let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
         let sections = collect_member_sections(&members[0]).expect("walk");
         assert_eq!(sections.len(), 1, "single __text section per .o");
         assert_eq!(sections[0].section_index, 1);
@@ -308,7 +308,7 @@ mod tests {
         let foo = fn_leaf("_foo");
         let obj = torajs_obj::write_object(std::slice::from_ref(&foo));
         let archive = build_short_name_archive("a.o", &obj);
-        let members = crate::archive::parse_archive(&archive).unwrap();
+        let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
         let sections = collect_member_sections(&members[0]).expect("walk");
         let s = &sections[0];
         let expected_flags = S_REGULAR | S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS;

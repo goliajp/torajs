@@ -1,12 +1,12 @@
 //! Non-`__text` section layout pass for archive members —
 //! SD-4c-prereq-b2.
 //!
-//! [`crate::member_sections::collect_member_sections`] yields every
+//! [`crate::macho::read::member_sections::collect_member_sections`] yields every
 //! section a member exposes. SD-4c-prereq-b2 takes that list,
 //! filters out the primary `__TEXT,__text` slice (already laid out
 //! in [`crate::archive_link::MemberLayout`]), and assigns each
 //! remaining section a final-binary `(file_offset, vaddr)` pair so
-//! the SectionRef arm of [`crate::member_apply::apply_member_relocs`]
+//! the SectionRef arm of [`crate::macho::read::member_apply::apply_member_relocs`]
 //! (wired in SD-4c-prereq-b3) can issue correct patch targets.
 //!
 //! **Layout numbers stay shadow-only in prereq-b2** — the helper
@@ -26,8 +26,8 @@
 
 use crate::archives_merge::MergedArchives;
 use crate::lc::TEXT_VMADDR_BASE;
-use crate::member_reloc::MemberRelocError;
-use crate::member_sections::{MemberSectionInfo, is_no_file_storage};
+use crate::macho::read::member_reloc::MemberRelocError;
+use crate::macho::read::member_sections::{MemberSectionInfo, is_no_file_storage};
 
 const TEXT_SECTNAME: &[u8] = b"__text";
 const TEXT_SEGNAME: &[u8] = b"__TEXT";
@@ -217,9 +217,9 @@ fn round_up_pad(addr: u64, align: u8) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::archive::{AR_HEADER_SIZE, AR_MAGIC, parse_archive};
     use crate::archives_merge::merge_archive_indexes;
-    use crate::member_sections::collect_member_sections;
+    use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC, parse_archive};
+    use crate::macho::read::member_sections::collect_member_sections;
     use torajs_codegen::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
 

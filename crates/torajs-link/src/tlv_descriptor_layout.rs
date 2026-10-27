@@ -33,7 +33,7 @@
 //! `section.final_vaddr + i*24`.
 
 use crate::data_section_layout::DataSectionLayout;
-use crate::member_sections::is_tlv_descriptor;
+use crate::macho::read::member_sections::is_tlv_descriptor;
 // Chunk 474 — the TLV sym-override walk (`compute_tlv_sym_overrides`
 // / `apply_tlv_overrides` / `TlvSymOverrideError`) moved to the
 // sibling `tlv_sym_overrides.rs`; re-exported here so existing
