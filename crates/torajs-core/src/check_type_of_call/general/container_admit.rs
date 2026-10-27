@@ -20,11 +20,17 @@ pub(super) fn container_admitted(
     arg_ty: &Type,
     arg_id: &ExprId,
 ) -> bool {
+    // An optional or `| undefined` container parameter takes what its
+    // inner type takes: its slot is the same pointer, null when absent.
+    let arr_param = match param_ty {
+        Type::Nullable(inner) => inner.as_ref(),
+        t => t,
+    };
     // `Map<K, V>` is erased below the checker, so a Map argument fits
     // a Map param by the payload rule assignment uses (`new Map()` —
     // `Map<any, any>` — into `m: Map<string, number>`).
-    if matches!((param_ty, arg_ty), (Type::Map(..), Type::Map(..)))
-        && crate::check_assignable::is_assignable_to(param_ty, arg_ty)
+    if matches!((arr_param, arg_ty), (Type::Map(..), Type::Map(..)))
+        && crate::check_assignable::is_assignable_to(arr_param, arg_ty)
     {
         return true;
     }
@@ -32,12 +38,6 @@ pub(super) fn container_admitted(
     // assignment does. Every lowering call-arg station pairs this
     // admit with `emit_arr_mark_kind`, so the callee's kind-aware
     // Arr<Any> readers decode the raw block.
-    // An optional or `| undefined` parameter of that type widens the
-    // same way: its slot is the same array pointer, null when absent.
-    let arr_param = match param_ty {
-        Type::Nullable(inner) => inner.as_ref(),
-        t => t,
-    };
     if matches!(arr_param, Type::Array(el) if matches!(**el, Type::Any))
         && matches!(arg_ty, Type::Array(_))
     {
@@ -65,7 +65,7 @@ pub(super) fn container_admitted(
     // (`try_lower_empty_array_arg`) so
     // the callee never sees a FLAG_ARR_ANY block behind a typed
     // param slot.
-    if matches!(param_ty, Type::Array(_))
+    if matches!(arr_param, Type::Array(_))
         && matches!(
             ast.get_expr(*arg_id),
             crate::ast::Expr::Array(els) if els.is_empty()
