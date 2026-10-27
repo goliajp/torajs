@@ -33,15 +33,19 @@
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{
-    ANY_SLOT_TAG_HEAP, BlockId, IPred, InstKind, Operand, TAIL_ARGV_SYM, TAIL_ENTRY_OWN_SYM,
-    TAIL_ENTRY_SYM, THROW_ACTIVE_SYM, Terminator, Type, ValueId,
+    IPred, InstKind, Operand, TAIL_ARGV_SYM, THROW_ACTIVE_SYM, Terminator, Type, ValueId,
 };
 use crate::ssa_lower::LowerCtx;
-use crate::ssa_lower_any_argv::AnyArgv;
-use crate::ssa_lower_any_method_call::lower_any_slot;
 
+mod cond;
+mod entry;
 pub(crate) mod method;
 pub(crate) mod own;
+mod slots;
+
+pub(crate) use cond::lower_conditional_return;
+use entry::resolve_entry;
+use slots::{lower_slots, store_slots};
 
 /// The boxed adapters read this many argv slots.
 const MAX_TAIL_ARGS: usize = 8;
@@ -139,45 +143,6 @@ fn takes_tail_calls(ctx: &LowerCtx<'_>) -> bool {
         && !crate::ssa_lower_set_flavor::cur_fn_is_sloppy(ctx)
 }
 
-/// `return c ? a : b` with a call in tail position in either arm
-/// (§15.10.2: both arms of a conditional are) lowers as
-/// `if (c) return a; else return b;`, so each arm's call is a
-/// `return`'s own.
-pub(crate) fn lower_conditional_return(ctx: &mut LowerCtx<'_>, maybe: Option<ExprId>) -> bool {
-    let Some(eid) = maybe else {
-        return false;
-    };
-    let Expr::Ternary {
-        cond,
-        then_branch,
-        else_branch,
-    } = *ctx.ast.get_expr(eid)
-    else {
-        return false;
-    };
-    if !takes_tail_calls(ctx) || !(arm_calls(ctx, then_branch) || arm_calls(ctx, else_branch)) {
-        return false;
-    }
-    let ret = |e| Box::new(crate::ast::Stmt::Return(Some(e)));
-    ctx.lower_stmt(&crate::ast::Stmt::If {
-        cond,
-        then_branch: ret(then_branch),
-        else_branch: Some(ret(else_branch)),
-    });
-    true
-}
-
-fn arm_calls(ctx: &LowerCtx<'_>, e: ExprId) -> bool {
-    match *ctx.ast.get_expr(e) {
-        Expr::Ternary {
-            then_branch,
-            else_branch,
-            ..
-        } => arm_calls(ctx, then_branch) || arm_calls(ctx, else_branch),
-        _ => site(ctx, e).is_some(),
-    }
-}
-
 /// Whether `callee` is the method callee of the call the `return`
 /// being lowered offers (see [`method`]).
 pub(crate) fn method_site(ctx: &LowerCtx<'_>, callee: ExprId) -> bool {
@@ -269,99 +234,6 @@ pub(crate) fn emit(
     Operand::Value(result)
 }
 
-/// The entry the call enters: the resolver's answer for `recv`, the
-/// owned copy's resolver when the site holds `recv` and the function
-/// it sits in has an owned copy (`ssa_lower_tail_call::own`).
-fn resolve_entry(ctx: &mut LowerCtx<'_>, recv: Operand, argc: i64, owned: bool) -> Operand {
-    let copy = if owned { own_addrs(ctx) } else { None };
-    let (sym, mut params, mut args) = match copy {
-        Some((body, entry)) => (
-            TAIL_ENTRY_OWN_SYM,
-            vec![Type::Ptr, Type::Ptr],
-            vec![body, entry],
-        ),
-        None => (
-            TAIL_ENTRY_SYM,
-            vec![Type::I64],
-            vec![Operand::ConstI64(owned as i64)],
-        ),
-    };
-    params.splice(0..0, [Type::Any, Type::I64]);
-    args.splice(0..0, [recv, Operand::ConstI64(argc)]);
-    let resolver = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::GlobalRef(sym.into()),
-        Type::Ptr,
-        None,
-    );
-    let resolve = crate::ssa_lower::intern_fn_sig(ctx.fn_sigs, params, Type::Ptr);
-    let entry = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::CallIndirect(resolve, Operand::Value(resolver), args),
-        Type::Ptr,
-        None,
-    );
-    Operand::Value(entry)
-}
-
-/// The arguments lowered as argv slots: `Ok` when none needs a release
-/// after the call, else the ordinary packed argv over them.
-pub(super) fn lower_slots(
-    ctx: &mut LowerCtx<'_>,
-    args: &[ExprId],
-) -> Result<Vec<(Operand, bool)>, AnyArgv> {
-    let mut slots = Vec::with_capacity(args.len());
-    let mut parked = Vec::new();
-    for &aid in args {
-        let (v, owned) = lower_any_slot(ctx, aid);
-        if owned {
-            parked.push(ctx.push_throw_temp(v, Type::Any));
-        }
-        slots.push((v, owned));
-    }
-    if !slots
-        .iter()
-        .all(|&(v, owned)| needs_no_release(ctx, v, owned))
-    {
-        let argv = ctx.f.append_inst(
-            BlockId(0),
-            InstKind::AllocaBytes((args.len().max(1) * 8) as u64),
-            Type::Ptr,
-            Some("__amc_argv"),
-        );
-        store_slots(ctx, &slots, argv);
-        let boxed = slots.iter().map(|&(v, owned)| owned.then_some(v)).collect();
-        return Err(AnyArgv::parked(argv, boxed, parked));
-    }
-    for t in parked {
-        ctx.pop_throw_temp(t);
-    }
-    Ok(slots)
-}
-
-/// The addresses the owned-copy resolvers take: the function the site
-/// sits in and its copy's entry, when it has one.
-pub(super) fn own_addrs(ctx: &mut LowerCtx<'_>) -> Option<(Operand, Operand)> {
-    let own = ctx.scans.tail_own.of(&ctx.f.name)?;
-    let body = *ctx.fn_table.get(&ctx.f.name)?;
-    let mut addr = |fid| {
-        let v = ctx
-            .f
-            .append_inst(ctx.cur_block, InstKind::FnAddr(fid), Type::Ptr, None);
-        Operand::Value(v)
-    };
-    Some((addr(body), addr(own.entry)))
-}
-
-pub(super) fn store_slots(ctx: &mut LowerCtx<'_>, slots: &[(Operand, bool)], argv: ValueId) {
-    for (i, &(v, _)) in slots.iter().enumerate() {
-        ctx.f.append_void(
-            ctx.cur_block,
-            InstKind::Store(v, Operand::Value(argv), (i * 8) as u64),
-        );
-    }
-}
-
 /// The pending-throw probe after the call, whose propagate edge only
 /// signals: the frame's locals were released before the call, and a
 /// callee that throws answers a value nobody owns.
@@ -394,30 +266,4 @@ pub(super) fn emit_bare_probe(ctx: &mut LowerCtx<'_>) {
     ctx.cur_block = throw_blk;
     ctx.emit_propagate_ret();
     ctx.cur_block = cont;
-}
-
-/// Whether the slot holds nothing the site would release after the
-/// call: an owned box of an immediate (any-lane arithmetic with an
-/// immediate operand is a Number, or undefined with a throw pending,
-/// §13.15.3), or a borrowed site template object.
-fn needs_no_release(ctx: &LowerCtx<'_>, v: Operand, owned: bool) -> bool {
-    let Operand::Value(x) = v else {
-        return false;
-    };
-    let mut defs = (ctx.f.blocks.iter())
-        .flat_map(|b| b.insts.iter())
-        .filter(|i| i.result == Some(x));
-    let (Some(def), None) = (defs.next(), defs.next()) else {
-        return false;
-    };
-    match &def.kind {
-        InstKind::BoxAny(t, _) => *t != ANY_SLOT_TAG_HEAP,
-        InstKind::BoxInt32(_) | InstKind::BoxF64(_) => true,
-        InstKind::Call(f, a) if *f == ctx.intrinsics.any_arith => {
-            let imm = |i: usize| matches!(a.get(i), Some(Operand::ConstI64(t)) if *t != ANY_SLOT_TAG_HEAP);
-            a.len() == 5 && (imm(1) || imm(3))
-        }
-        InstKind::Call(f, _) => !owned && *f == ctx.intrinsics.template_object_end,
-        _ => false,
-    }
 }

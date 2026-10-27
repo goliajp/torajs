@@ -26,7 +26,8 @@
 
 use torajs_rc::any_method_id;
 
-use super::{emit_bare_probe, lower_slots, own_addrs, store_slots};
+use super::entry::own_addrs;
+use super::{emit_bare_probe, lower_slots, store_slots};
 use crate::ast::ExprId;
 use crate::ssa::{
     IPred, InstKind, Operand, TAIL_ARGV_SYM, TAIL_METHOD_SHIM_SYM, TAIL_METHOD_SYM, Terminator,

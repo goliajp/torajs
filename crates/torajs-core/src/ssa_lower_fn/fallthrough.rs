@@ -3,6 +3,33 @@
 use crate::ssa::{self, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 
+/// Close the path that runs off the end of the function: release the
+/// frame's locals, then return.
+pub(super) fn close_open_exit(ctx: &mut LowerCtx<'_>, name: &str) {
+    if name == crate::ast::CLASS_PROLOGUE_FN {
+        hand_class_cells_to_registry(ctx);
+    }
+    ctx.emit_drops_for_owned_locals();
+    let cb = ctx.cur_block;
+    close_fallthrough_path(ctx, cb);
+}
+
+/// r505 (A12) — at the class prologue's fall-through exit, its class
+/// object / prototype cells belong to the by-tag registry: the fn
+/// hands its +1 over (the locals are marked moved) instead of
+/// releasing it, and main's exit releases through the registry
+/// (`emit_class_cell_registry_release`). Only the fall-through exit
+/// — a throw out of the prologue still runs the ordinary scope drops.
+fn hand_class_cells_to_registry(ctx: &mut LowerCtx<'_>) {
+    for (lname, info) in ctx.locals.iter_mut() {
+        if info.ty == Type::Any
+            && crate::ssa_lower_closure::class_sentinel_name_tag(ctx.class_name_to_tag, lname)
+        {
+            info.moved = true;
+        }
+    }
+}
+
 /// Terminate a block that the body walk left open — the path that
 /// runs off the end of the function.
 ///
@@ -20,7 +47,7 @@ use crate::ssa_lower::LowerCtx;
 ///
 /// A width with no sentinel yet keeps asserting unreachable, which is
 /// what every one of these used to do.
-pub(super) fn close_fallthrough_path(ctx: &mut LowerCtx<'_>, cb: ssa::BlockId) {
+fn close_fallthrough_path(ctx: &mut LowerCtx<'_>, cb: ssa::BlockId) {
     let term = match ctx.f.ret {
         Type::Void => Terminator::Ret(None),
         Type::F64 => Terminator::Ret(Some(Operand::ConstF64(f64::from_bits(

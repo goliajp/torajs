@@ -4,7 +4,7 @@
 //! so the answers are worked out once per callee
 //! ([`CalleeMemo`]) rather than once per call.
 
-use torajs_core::ssa::{FuncId, Function, Module};
+use torajs_core::ssa::{FuncId, Function, Module, Operand};
 
 use crate::cmd_build_dispatch_judge::{
     ANY_WRITERS, FALLBACK_PREFIXES, MID_CARRIERS, NS_WORLD_PREFIXES, PREFIX_FAMILIES, PRINT_WORLD,
@@ -97,15 +97,15 @@ pub(crate) fn live_funcs<'m>(
         .map(|(f, _)| f)
 }
 
-/// The mids of the tail-position method calls in `f` (torajs-core
-/// `ssa_lower_tail_call::method`), each carried by a call of the
-/// resolver `TAIL_METHOD_SYM` names at the slot
-/// [`crate::cmd_build_dispatch_judge::MID_CARRIERS`] uses; `None` for a
-/// mid that is not a constant. Such a site sits only in a function that
-/// has an owned copy, and the copy, which the function's site keeps
-/// live, holds the same sites, so only copies are read.
-pub(crate) fn tail_method_mids(f: &torajs_core::ssa::Function) -> Vec<Option<i64>> {
-    use torajs_core::ssa::{InstKind, Operand, TAIL_COPY_PREFIX, TAIL_METHOD_SYM};
+/// The mid slots of the tail-position method calls in `f` (torajs-core
+/// `ssa_lower_tail_call::method`), each an argument of a call of the
+/// resolver `TAIL_METHOD_SYM` names, at the slot
+/// [`crate::cmd_build_dispatch_judge::MID_CARRIERS`] uses. Such a site
+/// sits only in a function that has an owned copy, and the copy, which
+/// the function's site keeps live, holds the same sites, so only copies
+/// are read.
+pub(crate) fn tail_method_slots(f: &Function) -> Vec<Option<&Operand>> {
+    use torajs_core::ssa::{InstKind, TAIL_COPY_PREFIX, TAIL_METHOD_SYM};
     if !f.name.starts_with(TAIL_COPY_PREFIX) {
         return Vec::new();
     }
@@ -117,12 +117,18 @@ pub(crate) fn tail_method_mids(f: &torajs_core::ssa::Function) -> Vec<Option<i64
     insts()
         .filter_map(|i| match &i.kind {
             InstKind::CallIndirect(_, Operand::Value(fp), args) if resolvers.contains(fp) => {
-                Some(match args.get(1) {
-                    Some(Operand::ConstI64(mid)) => Some(*mid),
-                    _ => None,
-                })
+                Some(args.get(1))
             }
             _ => None,
         })
         .collect()
+}
+
+/// Record the mid a call carries in `slot`. A slot that is not a
+/// constant means a lowering changed shape under us — unknowable, punt.
+pub(crate) fn observe_mid(slot: Option<&Operand>, observed: &mut Vec<i64>, fallback: &mut bool) {
+    match slot {
+        Some(Operand::ConstI64(mid)) => observed.push(*mid),
+        _ => *fallback = true,
+    }
 }

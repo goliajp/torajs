@@ -69,25 +69,7 @@ pub(crate) fn try_lower(
     // live across every argument's lower; park it so an arg's throw
     // path releases it (40MB / 600k caught throws before).
     let recv_tok = ctx.park_owned_temp(obj, &recv);
-    // Ident receivers ride their variable slot along so
-    // growth-relocating methods write the fresh pointer back —
-    // local alloca or K.3 top-level global slot (the same two
-    // shapes as index-assign's WriteBack).
-    let recv_slot = if let Expr::Ident(n) = ctx.ast.get_expr(obj) {
-        if let Some(info) = ctx.locals.get(n) {
-            Operand::Value(info.slot)
-        } else if ctx.globals.contains_key(n) {
-            let name = n.clone();
-            let gref = ctx
-                .f
-                .append_inst(ctx.cur_block, InstKind::GlobalRef(name), Type::Ptr, None);
-            Operand::Value(gref)
-        } else {
-            Operand::ConstPtrNull
-        }
-    } else {
-        Operand::ConstPtrNull
-    };
+    let recv_slot = recv_slot(ctx, obj);
 
     let result = if crate::ssa_lower_tail_call::method_site(ctx, callee) {
         let site = (obj, recv, recv_tok, recv_slot);
@@ -110,6 +92,27 @@ pub(crate) fn try_lower(
     // catch can't know about it).
     ctx.emit_throw_check_owned(None, Operand::Value(result), Type::Any);
     Some(Operand::Value(result))
+}
+
+/// The receiver's variable slot: Ident receivers ride it along so
+/// growth-relocating methods write the fresh pointer back — local
+/// alloca or K.3 top-level global slot (the same two shapes as
+/// index-assign's WriteBack); every other shape passes NULL.
+fn recv_slot(ctx: &mut LowerCtx<'_>, obj: ExprId) -> Operand {
+    let Expr::Ident(n) = ctx.ast.get_expr(obj) else {
+        return Operand::ConstPtrNull;
+    };
+    if let Some(info) = ctx.locals.get(n) {
+        Operand::Value(info.slot)
+    } else if ctx.globals.contains_key(n) {
+        let name = n.clone();
+        let gref = ctx
+            .f
+            .append_inst(ctx.cur_block, InstKind::GlobalRef(name), Type::Ptr, None);
+        Operand::Value(gref)
+    } else {
+        Operand::ConstPtrNull
+    }
 }
 
 /// The dispatcher call itself over an already-boxed receiver — the

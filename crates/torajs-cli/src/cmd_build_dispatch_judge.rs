@@ -30,7 +30,7 @@
 use torajs_core::ssa::{InstKind, Module, Operand};
 use torajs_rc::any_method_family as fam;
 
-use crate::cmd_build_dispatch_judge_callee::CalleeMemo;
+use crate::cmd_build_dispatch_judge_callee::{CalleeMemo, observe_mid, tail_method_slots};
 use crate::cmd_build_dispatch_judge_obj_world::COERCION_KEEP;
 use crate::cmd_build_dispatch_judge_regexp_escape::typed_regexp_opens;
 use crate::cmd_build_dispatch_judge_regexp_world::{RegexpWorld, enters_protocol, unplain_mid};
@@ -285,11 +285,8 @@ pub(crate) fn judge(module: &Module, live: &[bool]) -> DispatchJudgment {
     let mut memo = CalleeMemo::new(module);
     for f in crate::cmd_build_dispatch_judge_callee::live_funcs(module, live) {
         let synth_error_fn = is_synth_error_fn(&f.name);
-        for mid in crate::cmd_build_dispatch_judge_callee::tail_method_mids(f) {
-            match mid {
-                Some(mid) => observed.push(mid),
-                None => fallback = true,
-            }
+        for slot in tail_method_slots(f) {
+            observe_mid(slot, &mut observed, &mut fallback);
         }
         for b in &f.blocks {
             for inst in &b.insts {
@@ -314,12 +311,7 @@ pub(crate) fn judge(module: &Module, live: &[bool]) -> DispatchJudgment {
                     keep_bits |= COERCION_KEEP;
                 }
                 if let Some(pos) = facts.mid_slot {
-                    match args.get(pos) {
-                        Some(Operand::ConstI64(mid)) => observed.push(*mid),
-                        // a non-constant mid slot means a lowering
-                        // changed shape under us — unknowable, punt.
-                        _ => fallback = true,
-                    }
+                    observe_mid(args.get(pos), &mut observed, &mut fallback);
                 }
                 if facts.ns_static_cell {
                     judge_ns_static(args, diag, &mut keep_bits, &mut print_world, &mut fallback);

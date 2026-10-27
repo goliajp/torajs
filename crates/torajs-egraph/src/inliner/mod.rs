@@ -193,6 +193,25 @@ fn suspends(func: &Function) -> bool {
     (func.blocks.iter().flat_map(|b| &b.insts)).any(|i| matches!(i.kind, InstKind::Suspend(..)))
 }
 
+/// Why a direct call of `callee_id` stays a call whatever the budget:
+/// there is no body, it parks, or it is a unit kept whole on purpose.
+fn never_inlined(module: &Module, callee_id: FuncId, parks: &[bool]) -> Option<SkipReason> {
+    let callee = &module.funcs[callee_id.0 as usize];
+    if callee.is_declaration() {
+        Some(SkipReason::CalleeIsDeclaration)
+    } else if parks[callee_id.0 as usize] {
+        Some(SkipReason::Suspends)
+    } else if callee.name == torajs_core::ast::CLASS_PROLOGUE_FN {
+        Some(SkipReason::LinkJudgedUnit)
+    } else if callee.name.starts_with(torajs_core::ssa::TAIL_COPY_PREFIX) {
+        Some(SkipReason::TailUnit)
+    } else if module.class_drop_fns.contains(&callee_id) {
+        Some(SkipReason::ClassDropUnit)
+    } else {
+        None
+    }
+}
+
 /// Classify every `InstKind::Call` site in `module.funcs[caller_idx]`
 /// against `budget`, returning per-site decisions paired with the
 /// `(caller_blk_idx, site_idx)` coordinates needed by the Phase 1.0b
@@ -224,45 +243,8 @@ fn classify_caller_sites(
                     if !self_only || callee_id.0 as usize == caller_idx =>
                 {
                     let callee_ix = callee_id.0 as usize;
-                    let callee = &module.funcs[callee_ix];
-                    if callee.is_declaration() {
-                        decisions.push((
-                            blk_idx,
-                            site_idx,
-                            InlineDecision::Skip(SkipReason::CalleeIsDeclaration),
-                        ));
-                        continue;
-                    }
-                    if parks[callee_ix] {
-                        decisions.push((
-                            blk_idx,
-                            site_idx,
-                            InlineDecision::Skip(SkipReason::Suspends),
-                        ));
-                        continue;
-                    }
-                    if callee.name == torajs_core::ast::CLASS_PROLOGUE_FN {
-                        decisions.push((
-                            blk_idx,
-                            site_idx,
-                            InlineDecision::Skip(SkipReason::LinkJudgedUnit),
-                        ));
-                        continue;
-                    }
-                    if callee.name.starts_with(torajs_core::ssa::TAIL_COPY_PREFIX) {
-                        decisions.push((
-                            blk_idx,
-                            site_idx,
-                            InlineDecision::Skip(SkipReason::TailUnit),
-                        ));
-                        continue;
-                    }
-                    if module.class_drop_fns.contains(callee_id) {
-                        decisions.push((
-                            blk_idx,
-                            site_idx,
-                            InlineDecision::Skip(SkipReason::ClassDropUnit),
-                        ));
+                    if let Some(reason) = never_inlined(module, *callee_id, parks) {
+                        decisions.push((blk_idx, site_idx, InlineDecision::Skip(reason)));
                         continue;
                     }
                     if callee_ix == caller_idx && budget.max_recursion_depth == 0 {
