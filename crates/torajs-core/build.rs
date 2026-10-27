@@ -181,7 +181,8 @@ fn main() {
 /// `TORAJS_<NAME>_STATICLIB_PATH__<TRIPLE>` (upper case, `-` as `_`),
 /// read from `<target-dir>/<triple>/<profile>/`. A triple whose
 /// directory does not exist publishes nothing, so a build that only
-/// made the host's archives (every dev build) sees no extra target.
+/// made the host's archives (every dev build) sees no extra target;
+/// a directory that does exist must hold every archive.
 ///
 /// Those archives have no `[dependencies]` edge: cargo builds them in
 /// a separate invocation per target, and `scripts/release-build.sh`
@@ -207,6 +208,14 @@ fn publish_extra_targets(target_profile_dir: &std::path::Path) {
     };
     for triple in extra.split_whitespace().filter(|t| *t != host) {
         let dir = target_dir.join(triple).join(profile);
+        // per archive, present or not: a directory built after this script
+        // ran still reruns it (cargo reruns on a path that does not exist)
+        for name in STATICLIBS {
+            println!(
+                "cargo:rerun-if-changed={}",
+                dir.join(format!("lib{name}.a")).display()
+            );
+        }
         if !dir.is_dir() {
             continue;
         }
@@ -214,9 +223,17 @@ fn publish_extra_targets(target_profile_dir: &std::path::Path) {
         for name in STATICLIBS {
             let env_name = format!("{}_STATICLIB_PATH__{suffix}", name.to_uppercase());
             let src = dir.join(format!("lib{name}.a"));
+            // a half-built target directory would otherwise publish a path
+            // that the image macro cannot read, or an archive left over
+            // from an older build
+            assert!(
+                src.is_file(),
+                "build.rs: extra target `{triple}`: {} exists but has no lib{name}.a \
+                 (scripts/release-build.sh builds the extra targets' archives first)",
+                dir.display()
+            );
             println!("cargo:rustc-env={}={}", env_name, src.display());
             println!("cargo::metadata={}={}", env_name, src.display());
-            println!("cargo:rerun-if-env-changed={}", env_name);
         }
     }
 }

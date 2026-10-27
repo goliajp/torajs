@@ -72,6 +72,10 @@ if [ -n "${EXTRA_TARGETS// /}" ]; then
         RUNTIME_PKGS+=(-p "${lib//_/-}")
     done < <(sed -n '/^const STATICLIBS/,/^];/p' crates/torajs-core/build.rs |
         grep -oE '^ *"torajs_[a-z_]+"' | tr -d ' "')
+    if [ "${#RUNTIME_PKGS[@]}" -eq 0 ]; then
+        echo "release-build: read no STATICLIBS entry from crates/torajs-core/build.rs" >&2
+        exit 1
+    fi
     for t in $EXTRA_TARGETS; do
         [ "$t" = "$TARGET" ] && continue
         cargo build --release --target "$t" "${RUNTIME_PKGS[@]}"
