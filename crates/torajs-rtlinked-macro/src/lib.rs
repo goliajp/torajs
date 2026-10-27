@@ -28,10 +28,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use proc_macro::{Delimiter, Literal, TokenStream, TokenTree};
+use proc_macro::{Literal, TokenStream};
 use torajs_link::rtlinked_build::build_rtlinked_image;
 use torajs_link::rtlinked_format::SEGMENT_ALIGN;
 use torajs_link::runtime_prestrip::prestripped_runtime_image;
+use torajs_rtimage::macro_args::{env_path, literal_args};
 
 /// What identifies an archive file between two reads: its path, size
 /// and modification time.
@@ -89,57 +90,6 @@ fn parse_base(lit: &str) -> u64 {
     parsed.unwrap_or_else(|e| panic!("runtime_linked_image!: base {lit}: {e}"))
 }
 
-/// The env var `lit` names, read with `suffix` appended to the name.
-fn env_path(lit: &str, suffix: &str) -> String {
-    let var = lit
-        .strip_prefix('"')
-        .and_then(|s| s.strip_suffix('"'))
-        .unwrap_or_else(|| panic!("expected a string literal, got {lit}"));
-    let var = format!("{var}{suffix}");
-    std::env::var(&var).unwrap_or_else(|e| panic!("env var {var}: {e}"))
-}
-
-/// The macro's literals in order, and the env-name suffix an optional
-/// leading `target = "<triple>"` selects (`__<TRIPLE>`, upper case,
-/// `-` as `_`; empty for the build's own target).
-fn literal_args(input: TokenStream, mac: &str) -> (String, Vec<String>) {
-    // a literal forwarded through a `macro_rules!` fragment arrives
-    // wrapped in an invisible group
-    let mut flat = input
-        .into_iter()
-        .flat_map(|tt| match tt {
-            TokenTree::Group(g) if g.delimiter() == Delimiter::None => {
-                g.stream().into_iter().collect()
-            }
-            other => vec![other],
-        })
-        .peekable();
-    let mut suffix = String::new();
-    if matches!(flat.peek(), Some(TokenTree::Ident(i)) if i.to_string() == "target") {
-        flat.next();
-        match (flat.next(), flat.next()) {
-            (Some(TokenTree::Punct(eq)), Some(TokenTree::Literal(lit))) if eq.as_char() == '=' => {
-                let lit = lit.to_string();
-                let triple = lit
-                    .strip_prefix('"')
-                    .and_then(|s| s.strip_suffix('"'))
-                    .unwrap_or_else(|| panic!("{mac}: target {lit}: expected a string literal"));
-                suffix = format!("__{}", triple.to_uppercase().replace('-', "_"));
-            }
-            _ => panic!("{mac}: expected `target = \"<triple>\"`"),
-        }
-    }
-    let mut lits = Vec::new();
-    for tt in flat {
-        match tt {
-            TokenTree::Literal(lit) => lits.push(lit.to_string()),
-            TokenTree::Punct(p) if p.as_char() == ',' => {}
-            other => panic!("{mac}: unexpected token {other}"),
-        }
-    }
-    (suffix, lits)
-}
-
 #[proc_macro]
 pub fn runtime_linked_image(input: TokenStream) -> TokenStream {
     let (suffix, lits) = literal_args(input, "runtime_linked_image!");
@@ -147,7 +97,10 @@ pub fn runtime_linked_image(input: TokenStream) -> TokenStream {
         .split_first()
         .expect("runtime_linked_image!: missing base address");
     let base = parse_base(base);
-    let paths: Vec<String> = envs.iter().map(|l| env_path(l, &suffix)).collect();
+    let paths: Vec<String> = envs
+        .iter()
+        .map(|l| env_path(l, &suffix, "runtime_linked_image!"))
+        .collect();
     let runtime = prestripped(&paths, "runtime_linked_image!");
     let image = build_rtlinked_image(&runtime, base)
         .unwrap_or_else(|e| panic!("runtime_linked_image!: {e:?}"));
@@ -169,7 +122,10 @@ pub fn runtime_linked_image(input: TokenStream) -> TokenStream {
 #[proc_macro]
 pub fn runtime_image(input: TokenStream) -> TokenStream {
     let (suffix, lits) = literal_args(input, "runtime_image!");
-    let paths: Vec<String> = lits.iter().map(|l| env_path(l, &suffix)).collect();
+    let paths: Vec<String> = lits
+        .iter()
+        .map(|l| env_path(l, &suffix, "runtime_image!"))
+        .collect();
     let image = prestripped(&paths, "runtime_image!");
 
     let mut src = String::from("{\n");

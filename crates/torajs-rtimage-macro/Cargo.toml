@@ -17,4 +17,4 @@ workspace = true
 proc-macro = true
 
 [dependencies]
-torajs-rtimage = { path = "../torajs-rtimage" }
+torajs-rtimage = { path = "../torajs-rtimage", features = ["macro-args"] }

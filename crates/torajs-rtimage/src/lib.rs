@@ -8,5 +8,7 @@
 pub mod archive;
 pub mod archive_undef;
 pub mod image;
+#[cfg(feature = "macro-args")]
+pub mod macro_args;
 pub mod member_name;
 pub mod prune;

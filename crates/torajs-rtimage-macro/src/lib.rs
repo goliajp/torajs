@@ -14,52 +14,14 @@
 //! (cargo rebuilds the crate when an archive changes) without
 //! embedding it — an unused `const _` is evaluated, not emitted.
 
-use proc_macro::{Delimiter, Literal, TokenStream, TokenTree};
-
-fn unquote(lit: &str) -> &str {
-    lit.strip_prefix('"')
-        .and_then(|s| s.strip_suffix('"'))
-        .unwrap_or_else(|| panic!("runtime_image!: expected a string literal, got {lit}"))
-}
+use proc_macro::{Literal, TokenStream};
+use torajs_rtimage::macro_args::{env_path, literal_args};
 
 #[proc_macro]
 pub fn runtime_image(input: TokenStream) -> TokenStream {
-    // a literal forwarded through a `macro_rules!` fragment arrives
-    // wrapped in an invisible group
-    let mut flat = input
-        .into_iter()
-        .flat_map(|tt| match tt {
-            TokenTree::Group(g) if g.delimiter() == Delimiter::None => {
-                g.stream().into_iter().collect()
-            }
-            other => vec![other],
-        })
-        .peekable();
-    let mut suffix = String::new();
-    if matches!(flat.peek(), Some(TokenTree::Ident(i)) if i.to_string() == "target") {
-        flat.next();
-        match (flat.next(), flat.next()) {
-            (Some(TokenTree::Punct(eq)), Some(TokenTree::Literal(lit))) if eq.as_char() == '=' => {
-                let triple = lit.to_string();
-                suffix = format!("__{}", unquote(&triple).to_uppercase().replace('-', "_"));
-            }
-            _ => panic!("runtime_image!: expected `target = \"<triple>\"`"),
-        }
-    }
-    let mut paths: Vec<String> = Vec::new();
-    for tt in flat {
-        match tt {
-            TokenTree::Literal(lit) => {
-                let s = lit.to_string();
-                let var = format!("{}{suffix}", unquote(&s));
-                let path = std::env::var(&var)
-                    .unwrap_or_else(|e| panic!("runtime_image!: env var {var}: {e}"));
-                paths.push(path);
-            }
-            TokenTree::Punct(p) if p.as_char() == ',' => {}
-            other => panic!("runtime_image!: unexpected token {other}"),
-        }
-    }
+    const MAC: &str = "runtime_image!";
+    let (suffix, lits) = literal_args(input, MAC);
+    let paths: Vec<String> = lits.iter().map(|l| env_path(l, &suffix, MAC)).collect();
     let archives: Vec<Vec<u8>> = paths
         .iter()
         .map(|p| std::fs::read(p).unwrap_or_else(|e| panic!("runtime_image!: read {p}: {e}")))
