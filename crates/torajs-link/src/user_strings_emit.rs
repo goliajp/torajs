@@ -13,7 +13,7 @@
 //! `RelocKind::Page21 / PageOff12 { target_sym: e.sym }` ADRP+ADD
 //! pairs resolve through this map.
 
-use crate::exec::{UserStringEntry, UserStringKind};
+use crate::link_config::{UserStringEntry, UserStringKind};
 use crate::resolve::SymTable;
 use crate::user_strings_layout::{
     STATIC_LITERAL_FLAG, STR_FLAG_IS_ASCII, STR_FLAG_IS_LATIN1, STR_HEADER_SIZE, UserStringsLayout,

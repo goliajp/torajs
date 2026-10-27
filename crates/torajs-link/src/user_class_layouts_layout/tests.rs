@@ -2,7 +2,7 @@
 //! re-exported from the parent module.
 
 use super::*;
-use crate::exec::{UserClassLayoutEntry, UserFieldMetaEntry};
+use crate::link_config::{UserClassLayoutEntry, UserFieldMetaEntry};
 use crate::resolve::SymTable;
 
 fn entry(offsets: &[u32]) -> UserClassLayoutEntry {
@@ -393,7 +393,7 @@ impl FieldMetaPlacementExt for super::types::UserFieldMetaPlacement {
 
 pub(super) fn entry_with_methods(
     offsets: &[u32],
-    methods: Vec<crate::exec::UserMethodMetaEntry>,
+    methods: Vec<crate::link_config::UserMethodMetaEntry>,
 ) -> UserClassLayoutEntry {
     UserClassLayoutEntry {
         child_offsets: offsets.to_vec(),
@@ -404,8 +404,8 @@ pub(super) fn entry_with_methods(
     }
 }
 
-pub(super) fn mmeta(name: &str, adapter_fn_id: u32) -> crate::exec::UserMethodMetaEntry {
-    crate::exec::UserMethodMetaEntry {
+pub(super) fn mmeta(name: &str, adapter_fn_id: u32) -> crate::link_config::UserMethodMetaEntry {
+    crate::link_config::UserMethodMetaEntry {
         name: name.into(),
         adapter_fn_id: Some(adapter_fn_id),
         flags: 0,

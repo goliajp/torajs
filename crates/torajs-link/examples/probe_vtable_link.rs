@@ -30,7 +30,7 @@ use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{Reloc, RelocKind};
 
 use torajs_link::archive_emit::link_to_exec_with_archives;
-use torajs_link::exec::{LinkConfig, UserVtableEntry};
+use torajs_link::link_config::{LinkConfig, UserVtableEntry};
 use torajs_link::resolve::SymTable;
 
 fn build_helper() -> CompiledFunction {

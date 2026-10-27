@@ -10,7 +10,7 @@ use crate::dead_strip_reach::{
     MemberReach, Node, Pred, ReachProbes, ReachResult, compute_reachability, trim16,
 };
 use crate::dead_strip_reach_cache::ReachCache;
-use crate::exec::LinkConfig;
+use crate::link_config::LinkConfig;
 
 /// Entry point — called (env-gated) by
 /// `compute_archive_layout_with_merged` after the member closure.

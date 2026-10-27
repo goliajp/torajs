@@ -12,9 +12,9 @@ use torajs_codegen::CompiledFunction;
 use torajs_codegen::id_hash::HashSet;
 
 use crate::class_name_table_layout::class_name_table_extra_defined_syms;
-use crate::exec::LinkConfig;
 use crate::fn_addr_syms::fn_addr_alias_index_bytes;
 use crate::fn_name_table_layout::fn_name_table_extra_defined_syms;
+use crate::link_config::LinkConfig;
 use crate::user_class_layouts_layout::user_class_layouts_extra_defined_syms;
 use crate::user_data_globals_layout::user_data_globals_extra_defined_syms;
 use crate::user_regex_baked_layout::user_regex_baked_extra_defined_syms;

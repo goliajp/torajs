@@ -21,7 +21,7 @@
 //! file-IO); the emit pass (`user_strings_emit`) consumes the
 //! computed offsets to materialize bytes.
 
-use crate::exec::{UserStringEntry, UserStringKind};
+use crate::link_config::{UserStringEntry, UserStringKind};
 
 /// Static-literal header flag bit (LLVM-era ABI value). The
 /// runtime's `__torajs_rc_inc / dec / __torajs_str_free` short-circuit

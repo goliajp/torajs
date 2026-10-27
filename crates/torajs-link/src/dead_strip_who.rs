@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use crate::archive_link_extra_syms::ExtraDefined;
 use crate::archives_merge::{MergedArchives, RequiredMembers};
 use crate::dead_strip_reach::{Node, ReachResult, node_is_cut, resolve_reloc_target};
-use crate::exec::LinkConfig;
+use crate::link_config::LinkConfig;
 use crate::macho::read::member_data_apply::parse_member_section_relocs;
 
 /// All `(source, target)` edges from live atoms into pattern-matched

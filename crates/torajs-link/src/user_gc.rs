@@ -45,8 +45,8 @@
 //! `TORAJS_USER_GC_OFF=1` disables the pass (A/B pricing);
 //! `TORAJS_USER_GC_DIAG=1` prints the dead set to stderr.
 
-use crate::exec::{LinkConfig, UserClassLayoutEntry, UserVtableEntry};
 use crate::fn_addr_syms::parse_fn_addr_alias;
+use crate::link_config::{LinkConfig, UserClassLayoutEntry, UserVtableEntry};
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 
@@ -88,7 +88,7 @@ pub fn strip_dead_user_fns<F>(cfg: &mut LinkConfig<F>) -> Vec<bool> {
 /// row could never answer a lookup — and its `__torajs_fn_<fid>`
 /// alias would have nothing to resolve to.
 pub(crate) fn drop_stripped_fn_name_rows(
-    rows: &mut Vec<crate::exec::UserFnNameEntry>,
+    rows: &mut Vec<crate::link_config::UserFnNameEntry>,
     funcs: &[CompiledFunction],
 ) {
     rows.retain(|e| {
@@ -291,7 +291,7 @@ mod tests {
 
     #[test]
     fn class_method_table_roots_survive() {
-        use crate::exec::{UserClassLayoutEntry, UserMethodMetaEntry};
+        use crate::link_config::{UserClassLayoutEntry, UserMethodMetaEntry};
         use crate::resolve::SymTable;
         let mut cfg = LinkConfig {
             format: crate::format::MachO,
@@ -336,7 +336,7 @@ mod tests {
 
     #[test]
     fn a_fn_name_row_does_not_root_its_fn_and_goes_with_it() {
-        use crate::exec::UserFnNameEntry;
+        use crate::link_config::UserFnNameEntry;
         use crate::resolve::SymTable;
         let row = |i: usize| UserFnNameEntry {
             fn_addr_sym: format!("__torajs_fn_{i}"),

@@ -1,10 +1,9 @@
-//! User-supplied entry structs that appear in [`crate::exec::LinkConfig`]
+//! User-supplied entry structs that appear in [`crate::link_config::LinkConfig`]
 //! before being chained into the link pipeline. Carved out of
 //! `exec.rs` in W-J Phase A3c chunk 2 to keep `exec.rs` ≤ 500 prod
 //! after the `class_names` + `force_emit_class_names_globals`
-//! field-pair additions to `LinkConfig`. Re-exported by `exec.rs`
-//! so every existing `crate::exec::User*Entry` call site keeps
-//! working.
+//! field-pair additions to `LinkConfig`. Re-exported by
+//! `link_config.rs` next to the config that carries them.
 
 /// Two link-emitted user-string flavours (LLVM-era `ssa_inkwell::globals` ABI):
 /// `StaticStr` = full rodata Str header+payload, `RawBytes` = payload-only

@@ -11,7 +11,7 @@ use crate::archive_link_rebase_assembly::{TextRebaseAssembly, assemble_text_reba
 use crate::archives_merge::RequiredMembers;
 use crate::chained_fixups_call::{ChainedFixupsInputs, compute_chained_fixups_outputs};
 use crate::sign::adhoc_codesign_blob_size;
-use crate::{exec::LinkConfig, format::ObjectFormat};
+use crate::{format::ObjectFormat, link_config::LinkConfig};
 
 /// Phase-L outputs consumed by the final
 /// [`crate::layout_types::ArchiveLayout`] assembly.

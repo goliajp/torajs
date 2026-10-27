@@ -100,7 +100,7 @@ pub struct DataConstLayout {
 /// (no class-name table, no baked-regex region) and the mismatch was
 /// invisible only while `tr build` forced every table on; the first
 /// derived-off flag exposed it as a one-LC overrun on regex programs.
-pub fn data_const_present<F>(cfg: &crate::exec::LinkConfig<F>) -> bool {
+pub fn data_const_present<F>(cfg: &crate::link_config::LinkConfig<F>) -> bool {
     !cfg.class_layouts.is_empty()
         || cfg.force_emit_class_layouts_globals
         || !cfg.fn_name_globals.is_empty()
@@ -118,13 +118,13 @@ pub fn data_const_present<F>(cfg: &crate::exec::LinkConfig<F>) -> bool {
 /// callers skip every `__DATA_CONST` emit path in that case.
 #[allow(clippy::too_many_arguments)] // one table and its force-emit flag per `__DATA_CONST` section
 pub fn compute_data_const_layout(
-    class_layouts: &[crate::exec::UserClassLayoutEntry],
+    class_layouts: &[crate::link_config::UserClassLayoutEntry],
     force_emit_class_layouts_globals: bool,
-    fn_name_globals: &[crate::exec::UserFnNameEntry],
+    fn_name_globals: &[crate::link_config::UserFnNameEntry],
     force_emit_fn_name_globals: bool,
-    class_names: &[crate::exec::UserClassNameEntry],
+    class_names: &[crate::link_config::UserClassNameEntry],
     force_emit_class_names_globals: bool,
-    baked_regex_entries: &[crate::exec::UserBakedRegexEntry],
+    baked_regex_entries: &[crate::link_config::UserBakedRegexEntry],
     segment_file_offset_base: u32,
     segment_vmaddr_base: u64,
 ) -> DataConstLayout {
@@ -276,7 +276,7 @@ pub fn write_data_const_payload(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::exec::UserFnNameEntry;
+    use crate::link_config::UserFnNameEntry;
 
     fn fn_name_entry(fid: u32, sid: u32, name_len: u32) -> UserFnNameEntry {
         UserFnNameEntry {
@@ -349,7 +349,7 @@ mod tests {
     /// vtable-only config no longer puts anything here.
     #[test]
     fn presence_predicate_matches_layout_for_every_table() {
-        let base = crate::exec::LinkConfig {
+        let base = crate::link_config::LinkConfig {
             format: crate::format::MachO,
             user_loops: Default::default(),
             funcs: Vec::new(),
@@ -372,7 +372,7 @@ mod tests {
             force_emit_class_names_globals: false,
             baked_regex_entries: Vec::new(),
         };
-        let layout_of = |c: &crate::exec::LinkConfig<crate::format::MachO>| {
+        let layout_of = |c: &crate::link_config::LinkConfig<crate::format::MachO>| {
             compute_data_const_layout(
                 &c.class_layouts,
                 c.force_emit_class_layouts_globals,
@@ -391,7 +391,7 @@ mod tests {
         let mut only_vtables = base.clone();
         only_vtables
             .vtable_globals
-            .push(crate::exec::UserVtableEntry {
+            .push(crate::link_config::UserVtableEntry {
                 sym: "__vtable_A".into(),
                 slot_syms: vec![Some("__torajs_fn_0".into())],
             });

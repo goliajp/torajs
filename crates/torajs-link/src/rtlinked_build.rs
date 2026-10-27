@@ -20,7 +20,7 @@ use crate::rtlinked_build_encode::{ImageParts, encode_image};
 use crate::rtlinked_build_regions as regions;
 use crate::rtlinked_format::SEGMENT_ALIGN;
 use crate::tlv_descriptor_layout::apply_tlv_overrides;
-use crate::{exec::LinkConfig, format::MachO};
+use crate::{format::MachO, link_config::LinkConfig};
 
 /// Program-side tables the runtime reads. Each gets an 8-byte slot in
 /// the image's data; every runtime reference must be a GOT load.

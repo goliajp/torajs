@@ -21,7 +21,7 @@ use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 use torajs_core::ssa::{InstKind, Module, Operand};
-use torajs_link::exec::{Guard, GuardedStub};
+use torajs_link::link_config::{Guard, GuardedStub};
 
 /// Mach-O names of the fifteen family arm seams (see
 /// `torajs-anyvalue/src/dispatch_seam.rs`).

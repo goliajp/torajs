@@ -16,7 +16,7 @@ use crate::non_text_layout::NonTextLayoutError;
 use crate::stubs::STUB_SIZE;
 use crate::tlv_descriptor_layout::{TlvDescriptorLayout, compute_tlv_descriptor_layouts};
 use crate::user_data_globals_layout::{UserDataGlobalsLayout, build_user_data_globals_region};
-use crate::{exec::LinkConfig, format::ObjectFormat};
+use crate::{format::ObjectFormat, link_config::LinkConfig};
 
 /// Phase-D outputs consumed by the linkedit phase and the final
 /// [`crate::layout_types::ArchiveLayout`] assembly.

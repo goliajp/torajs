@@ -145,7 +145,7 @@
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
-use torajs_link::exec::{ElidableSite, Guard, GuardedStub, SiteShape};
+use torajs_link::link_config::{ElidableSite, Guard, GuardedStub, SiteShape};
 
 use crate::cmd_build_synthesize::USER_MAIN_SYM;
 

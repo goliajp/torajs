@@ -28,7 +28,7 @@ use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{Reloc, RelocKind};
 
 use torajs_link::archive_emit::link_to_exec_with_archives;
-use torajs_link::exec::{LinkConfig, UserClassLayoutEntry};
+use torajs_link::link_config::{LinkConfig, UserClassLayoutEntry};
 use torajs_link::resolve::SymTable;
 
 /// _main reads the first `child_offsets` value through the rebased

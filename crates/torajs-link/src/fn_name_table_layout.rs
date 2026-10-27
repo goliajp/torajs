@@ -274,7 +274,7 @@ pub fn apply_fn_name_table_overrides(layout: &FnNameTableLayout, sym_table: &mut
 /// closure can extend `extra` before the actual layout is computed.
 /// Empty when `fn_name_globals` is empty.
 pub fn fn_name_table_extra_defined_syms(
-    fn_name_globals: &[crate::exec::UserFnNameEntry],
+    fn_name_globals: &[crate::link_config::UserFnNameEntry],
     force_emit_globals: bool,
 ) -> std::collections::BTreeSet<String> {
     let mut s = std::collections::BTreeSet::new();

@@ -19,7 +19,7 @@
 
 use torajs_codegen::CompiledFunction;
 use torajs_core::ssa::{FuncId, Module, THEN_TWINS_TABLE, Type};
-use torajs_link::exec::{
+use torajs_link::link_config::{
     UserClassLayoutEntry, UserClassNameEntry, UserDataGlobalEntry, UserFnNameEntry,
     UserStringEntry, UserStringKind, UserVtableEntry,
 };
@@ -157,7 +157,7 @@ pub(crate) fn build_class_layout_entries(
             fields: cl
                 .field_metadata
                 .iter()
-                .map(|fm| torajs_link::exec::UserFieldMetaEntry {
+                .map(|fm| torajs_link::link_config::UserFieldMetaEntry {
                     name: fm.name.as_bytes().to_vec(),
                     offset: fm.offset,
                     type_tag: fm.type_tag,
@@ -169,7 +169,7 @@ pub(crate) fn build_class_layout_entries(
             methods: cl
                 .methods
                 .iter()
-                .map(|mm| torajs_link::exec::UserMethodMetaEntry {
+                .map(|mm| torajs_link::link_config::UserMethodMetaEntry {
                     name: mm.name.as_bytes().to_vec(),
                     adapter_fn_id: Some(mm.adapter_fid.0),
                     // Bit 0 = this-free (S2.38); bit 1 = twin-primary

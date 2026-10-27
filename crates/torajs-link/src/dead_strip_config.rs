@@ -9,9 +9,9 @@ use torajs_codegen::CompiledFunction;
 use crate::archives_merge::{MergedArchives, RequiredMembers};
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::dead_strip_repack::{DeadRows, StripOutput, StrippedMembers, install_cuts};
-use crate::exec::{LinkConfig, UserClassLayoutEntry, UserClassNameEntry, UserFnNameEntry};
 use crate::format::ObjectFormat;
 use crate::layout_types::ArchiveLayoutError;
+use crate::link_config::{LinkConfig, UserClassLayoutEntry, UserClassNameEntry, UserFnNameEntry};
 use crate::phase_timer::PhaseTimer;
 
 /// S2 dead-strip blade 2b (RFC 20260824-s2-dead-strip) — opt-in

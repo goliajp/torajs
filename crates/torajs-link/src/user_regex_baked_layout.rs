@@ -27,7 +27,7 @@
 //! tests.
 
 use crate::chained_fixups_starts::RebaseTarget;
-use crate::exec::UserBakedRegexEntry;
+use crate::link_config::UserBakedRegexEntry;
 use crate::resolve::SymTable;
 
 /// On-disk size of the `BakedDfaMeta` outer struct — must match the

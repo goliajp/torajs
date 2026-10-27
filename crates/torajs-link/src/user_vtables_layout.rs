@@ -26,8 +26,8 @@
 //!    `fn_vaddrs[fid]` and the difference to the table base is
 //!    written in a single LE-i64 store.
 
-use crate::exec::UserVtableEntry;
 use crate::fn_addr_syms::parse_fn_addr_alias;
+use crate::link_config::UserVtableEntry;
 use crate::resolve::SymTable;
 
 /// Per-vtable placement.

@@ -9,7 +9,7 @@ use super::types::{
     INNER_METHOD_META_HEADER_SIZE, OUTER_ENTRY_ALIGN, OUTER_ENTRY_SIZE, UserClassLayoutEntryLayout,
     UserClassLayoutsLayout, UserFieldMetaPlacement, UserMethodMetaPlacement,
 };
-use crate::exec::UserClassLayoutEntry;
+use crate::link_config::UserClassLayoutEntry;
 
 /// Compute placements for the inner globals, outer table, and count
 /// global. Returns an empty layout (no entries, `total_size = 0`) when

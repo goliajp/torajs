@@ -79,7 +79,7 @@ use torajs_core::ast::CLASS_PROLOGUE_FN;
 use torajs_core::ssa::{
     Function, InstKind, Module, Operand, Terminator, ValueId, visit_value_operands,
 };
-use torajs_link::exec::{ElidableSite, Guard, SiteShape};
+use torajs_link::link_config::{ElidableSite, Guard, SiteShape};
 
 const NOP: u32 = 0xD503_201F;
 /// The prologue kernels whose every effect the guard's readers (or a

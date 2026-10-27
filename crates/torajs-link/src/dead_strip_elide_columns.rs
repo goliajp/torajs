@@ -13,7 +13,7 @@
 //! crate (as `force_emit_derive` names the table globals).
 
 use crate::dead_strip_elide::Guard;
-use crate::exec::UserClassLayoutEntry;
+use crate::link_config::UserClassLayoutEntry;
 
 /// The one runtime reader of a class-method row's twin slot.
 const TWIN_READER: &str = "___torajs_struct_method_twin_at";

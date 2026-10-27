@@ -18,9 +18,9 @@ use torajs_link::archives_merge::{
     ArchiveLinkError, MergedArchives, compute_required_members, merge_archive_indexes,
 };
 use torajs_link::dyld_syms::dyld_lib_for;
-use torajs_link::exec::LinkConfig;
 use torajs_link::exec_user_entries::UserDataGlobalEntry;
 use torajs_link::format::MachO;
+use torajs_link::link_config::LinkConfig;
 use torajs_link::macho::read::archive::ArMember;
 use torajs_link::macho::read::member_data_apply::parse_member_section_relocs;
 use torajs_link::macho::read::member_reloc::{MemberRelocEntry, parse_member_text_relocs};

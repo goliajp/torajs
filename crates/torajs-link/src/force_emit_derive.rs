@@ -30,8 +30,8 @@ use crate::archives_merge::{MergedArchives, RequiredMembers, compute_required_me
 use crate::dead_strip_config::Retired;
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::dead_strip_reach_table::ImportRef;
-use crate::exec::LinkConfig;
 use crate::layout_types::ArchiveLayoutError;
+use crate::link_config::LinkConfig;
 
 /// Mach-O names of each forced table's globals.
 const CLASS_LAYOUTS_SYMS: [&str; 2] = ["___torajs_class_layouts", "___torajs_n_class_layouts"];

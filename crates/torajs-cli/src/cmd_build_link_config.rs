@@ -20,8 +20,8 @@ use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_codegen::{ModuleFacts, compile_function_at_with_loops};
 use torajs_core::ssa::{FuncId, Module};
-use torajs_link::exec::{LinkConfig, UserLoops};
 use torajs_link::format::ObjectFormat;
+use torajs_link::link_config::{LinkConfig, UserLoops};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_link::resolve::SymTable;
 

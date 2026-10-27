@@ -73,7 +73,7 @@ use crate::dead_strip_elide_guard::{GuardIndex, guard_live};
 use crate::dead_strip_elide_work::{Assumed, Working};
 use crate::dead_strip_reach::{ReachResult, compute_reachability};
 use crate::dead_strip_reach_cache::ReachCache;
-use crate::exec::LinkConfig;
+use crate::link_config::LinkConfig;
 use crate::phase_timer::PhaseTimer;
 
 /// Which runtime text is the evidence.
@@ -555,7 +555,7 @@ mod tests {
 
     #[test]
     fn dropped_twin_column_strips_the_twin_it_rooted() {
-        use crate::exec::{UserClassLayoutEntry, UserMethodMetaEntry};
+        use crate::link_config::{UserClassLayoutEntry, UserMethodMetaEntry};
         // main; the mono adapter (row 1); the twin adapter (row 2)
         // whose reloc is the any-world seed.
         let mut twin = fn_with_bl("__boxed___cmany_A__m", "___torajs_any_member_get_tag");

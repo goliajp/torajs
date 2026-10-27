@@ -6,7 +6,7 @@ use torajs_codegen::frame::FrameLayout;
 
 use crate::dead_strip_elide_columns::{Columns, without_columns};
 use crate::dead_strip_elide_patch::{patch_site, site_drops_user_ref};
-use crate::exec::{LinkConfig, UserClassLayoutEntry, UserFnNameEntry};
+use crate::link_config::{LinkConfig, UserClassLayoutEntry, UserFnNameEntry};
 use crate::user_gc;
 
 /// What the judgment assumed: the user fn list with the chosen

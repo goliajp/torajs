@@ -102,6 +102,7 @@ pub(crate) mod force_emit_derive;
 pub mod format;
 pub mod layout_types;
 pub mod lc;
+pub mod link_config;
 pub mod macho;
 pub(crate) mod member_data_rebase_layout;
 pub mod non_text_layout;
@@ -138,7 +139,8 @@ pub use archives_merge::{
     compute_required_members, merge_archive_indexes, parse_member_undef_externs,
 };
 pub use dyld_syms::{is_libsystem_resolved, libsystem_sym_count};
-pub use exec::{ExecLayout, LinkConfig, compute_layout, link_to_exec};
+pub use exec::{ExecLayout, compute_layout, link_to_exec};
+pub use link_config::LinkConfig;
 pub use macho::read::member_apply::{
     MemberRelocApplyError, PatchKind, apply_member_relocs, classify_section_reloc,
 };

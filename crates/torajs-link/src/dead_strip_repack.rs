@@ -23,8 +23,8 @@ use crate::dead_strip_cut::Cut;
 use crate::dead_strip_reach::{MemberReach, SectAtoms, compute_reachability};
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::dead_strip_rewrite::{DeadRowPlacement, StrippedMember};
-use crate::exec::{LinkConfig, UserClassLayoutEntry, UserFnNameEntry};
 use crate::layout_types::ArchiveLayoutError;
+use crate::link_config::{LinkConfig, UserClassLayoutEntry, UserFnNameEntry};
 use crate::macho::read::dead_strip_rewrite_sections::SectionCut;
 use crate::phase_timer::PhaseTimer;
 

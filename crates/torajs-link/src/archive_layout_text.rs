@@ -18,7 +18,7 @@ use crate::stubs::{LA_PTR_SLOT_SIZE, STUB_SIZE};
 use crate::text_payload::{TEXT_FN_ALIGN, TextPlacement, place_text, text_slot};
 use crate::user_strings_layout::{UserStringsLayout, build_user_strings_region};
 use crate::user_vtables_layout::{UserVtablesLayout, build_user_vtables_region};
-use crate::{exec::LinkConfig, format::ObjectFormat};
+use crate::{format::ObjectFormat, link_config::LinkConfig};
 
 /// Phase-T outputs consumed by the data / linkedit phases and the
 /// final [`crate::layout_types::ArchiveLayout`] assembly.

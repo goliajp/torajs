@@ -10,7 +10,7 @@ use super::types::{
     OUTER_METHOD_TABLE_PTR_OFFSET_IN_ENTRY, UserClassLayoutsLayout,
 };
 use crate::chained_fixups_starts::RebaseTarget;
-use crate::exec::UserClassLayoutEntry;
+use crate::link_config::UserClassLayoutEntry;
 use crate::resolve::SymTable;
 
 /// Register `__torajs_class_layouts` + `__torajs_n_class_layouts` →

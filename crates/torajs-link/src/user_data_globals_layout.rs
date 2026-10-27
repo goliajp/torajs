@@ -20,7 +20,7 @@
 //!   `filesize` is unchanged (zerofill occupies vmsize, not file
 //!   bytes).
 
-use crate::exec::UserDataGlobalEntry;
+use crate::link_config::UserDataGlobalEntry;
 use crate::resolve::SymTable;
 
 /// Per-entry placement — `vaddr` is what the SymTable learns so

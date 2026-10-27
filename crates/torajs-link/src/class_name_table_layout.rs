@@ -189,7 +189,7 @@ pub fn apply_class_name_table_overrides(layout: &ClassNameTableLayout, sym_table
 /// Sym names to flag as link-defined in the worklist closure.
 /// Mirror of `fn_name_table_extra_defined_syms`.
 pub fn class_name_table_extra_defined_syms(
-    class_names: &[crate::exec::UserClassNameEntry],
+    class_names: &[crate::link_config::UserClassNameEntry],
     force_emit_globals: bool,
 ) -> std::collections::BTreeSet<String> {
     let mut s = std::collections::BTreeSet::new();
@@ -356,7 +356,7 @@ mod tests {
 
     #[test]
     fn extra_defined_syms_present_when_entries() {
-        let entries = vec![crate::exec::UserClassNameEntry {
+        let entries = vec![crate::link_config::UserClassNameEntry {
             class_tag: 1,
             name_ptr_sym: "__torajs_str_dyn_0".into(),
             name_len: 3,
@@ -368,14 +368,14 @@ mod tests {
 
     #[test]
     fn extra_defined_syms_force_emit_empty() {
-        let entries: Vec<crate::exec::UserClassNameEntry> = Vec::new();
+        let entries: Vec<crate::link_config::UserClassNameEntry> = Vec::new();
         let syms = class_name_table_extra_defined_syms(&entries, true);
         assert_eq!(syms.len(), 2);
     }
 
     #[test]
     fn extra_defined_syms_empty_no_force() {
-        let entries: Vec<crate::exec::UserClassNameEntry> = Vec::new();
+        let entries: Vec<crate::link_config::UserClassNameEntry> = Vec::new();
         let syms = class_name_table_extra_defined_syms(&entries, false);
         assert!(syms.is_empty());
     }

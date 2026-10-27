@@ -28,7 +28,7 @@ pub use crate::layout_types::{ArchiveLayout, ArchiveLayoutError, MemberLayout};
 use crate::macho::read::member_obj::symtab_lc_error;
 use crate::macho::read::member_symtab_list::MemberSymtabList;
 pub use crate::macho::read::member_text::{MemberTextError, parse_member_text_section};
-use crate::{exec::LinkConfig, format::ObjectFormat};
+use crate::{format::ObjectFormat, link_config::LinkConfig};
 
 pub(crate) fn round_up_to(value: u64, align: u64) -> u64 {
     debug_assert!(align.is_power_of_two());

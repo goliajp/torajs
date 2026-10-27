@@ -17,13 +17,13 @@ use crate::archive_link::member_data_layouts;
 use crate::data_section_emit::build_data_non_text_section_64_entries;
 use crate::defined_extern_resolve::section_vaddr_for_sym;
 use crate::dyld_emit::{build_data_segment, build_stubs_section};
-use crate::exec::LinkConfig;
 use crate::lc::{
     BUILD_VERSION_CMDSIZE, DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, LOAD_DYLINKER_CMDSIZE,
     MAIN_CMDSIZE, MH_EXECUTE, PAGEZERO_VMSIZE, write_build_version, write_code_signature,
     write_dyld_chained_fixups, write_dysymtab, write_lc_main, write_load_dylib_libcurl,
     write_load_dylib_libsystem, write_load_dylinker,
 };
+use crate::link_config::LinkConfig;
 
 /// Mach-O header + all load commands (segments, dylinker, dylibs,
 /// build-version, main, symtab, dysymtab, chained-fixups, codesign

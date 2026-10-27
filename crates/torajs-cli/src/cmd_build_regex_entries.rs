@@ -2,7 +2,7 @@
 //! their compiled images.
 
 use torajs_core::ssa::Module;
-use torajs_link::exec::{UserStringEntry, UserStringKind};
+use torajs_link::link_config::{UserStringEntry, UserStringKind};
 
 /// The DFA tables of the baked regex literals that have one, in the
 /// link layer's `UserBakedRegexEntry` schema (empty Vec = link layer
@@ -10,13 +10,13 @@ use torajs_link::exec::{UserStringEntry, UserStringKind};
 /// `___torajs_baked_regex_<index>` meta symbol.
 pub(crate) fn build_baked_regex_entries(
     ssa_module: &Module,
-) -> Vec<torajs_link::exec::UserBakedRegexEntry> {
+) -> Vec<torajs_link::link_config::UserBakedRegexEntry> {
     ssa_module
         .baked_regex_entries
         .iter()
         .filter_map(|e| {
             let d = e.dfa.as_ref()?;
-            Some(torajs_link::exec::UserBakedRegexEntry {
+            Some(torajs_link::link_config::UserBakedRegexEntry {
                 index: e.index,
                 states_payload: d.states_payload.clone(),
                 states_len: d.states_len,

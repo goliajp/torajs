@@ -14,7 +14,7 @@ use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 
 use torajs_link::archive_emit::link_to_exec_with_archives;
-use torajs_link::exec::LinkConfig;
+use torajs_link::link_config::LinkConfig;
 use torajs_link::resolve::SymTable;
 
 fn fn_calls_extern_then_returns(name: &str, extern_name: &str) -> CompiledFunction {
