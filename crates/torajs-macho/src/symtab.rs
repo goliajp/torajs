@@ -27,9 +27,8 @@
 //! symbol name at index 0 distinguishes "no name" from a real
 //! one). Each symbol name is appended NUL-terminated; the `n_strx`
 //! slot in `nlist_64` is the byte offset where that name starts.
-//! S3 ships the builder; section-relative address resolution and
-//! the final `symoff` / `stroff` patches happen when the
-//! higher-level writer lays out the file (lands in S5).
+//! `symoff` / `stroff` are file offsets, known only once a writer has
+//! laid out the whole file.
 
 use alloc::vec::Vec;
 

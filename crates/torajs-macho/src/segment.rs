@@ -74,12 +74,11 @@ pub const S_REGULAR: u32 = 0x0;
 /// Section type — zero-fill on demand. `<mach-o/loader.h>::
 /// S_ZEROFILL`. `__DATA,__bss` / `__DATA,__common` use this:
 /// `offset` is 0 (no file storage), `size` carries the vmsize the
-/// loader zero-inits at startup. SD-4c-prereq-c-fix needs the
-/// distinction to skip file-storage emit while still reserving
-/// `__DATA` vmsize.
+/// loader zero-inits at startup. A writer must skip file storage
+/// for it while still reserving the vmsize.
 pub const S_ZEROFILL: u32 = 0x1;
 
-/// Section attribute — no dead stripping: a GC-style linker must
+/// Section attribute — no dead stripping: a dead-stripping linker must
 /// keep every atom in the section even when nothing references it.
 /// Rust `#[used]` statics and hand-written registries set this.
 /// Mirrors `<mach-o/loader.h>::S_ATTR_NO_DEAD_STRIP`.
@@ -87,13 +86,13 @@ pub const S_ATTR_NO_DEAD_STRIP: u32 = 0x1000_0000;
 
 /// Section attribute — live support: ld64 keeps these atoms alive
 /// alongside the atoms they reference (exception-frame semantics).
-/// Our conservative closure treats it as no-dead-strip. Mirrors
-/// `<mach-o/loader.h>::S_ATTR_LIVE_SUPPORT`.
+/// A linker without that analysis can treat it as no-dead-strip.
+/// Mirrors `<mach-o/loader.h>::S_ATTR_LIVE_SUPPORT`.
 pub const S_ATTR_LIVE_SUPPORT: u32 = 0x0800_0000;
 
 /// Section type — module initializer function pointers
 /// (`__DATA,__mod_init_func`). Every slot runs before `main`, so a
-/// dead-strip pass must treat the whole section as a GC root.
+/// dead-strip pass must treat the whole section as a root.
 /// Mirrors `<mach-o/loader.h>::S_MOD_INIT_FUNC_POINTERS`.
 pub const S_MOD_INIT_FUNC_POINTERS: u32 = 0x9;
 
@@ -116,8 +115,8 @@ pub const S_16BYTE_LITERALS: u32 = 0xE;
 
 /// Section type — C string literals (`__TEXT,__cstring`).
 /// `<mach-o/loader.h>::S_CSTRING_LITERALS`. Regular file storage,
-/// flagged separately so ld64 can deduplicate identical strings;
-/// our linker just treats it as `S_REGULAR` with extra metadata.
+/// flagged separately so a linker can deduplicate identical
+/// strings; one that does not can treat it as `S_REGULAR`.
 pub const S_CSTRING_LITERALS: u32 = 0x2;
 
 /// Section type — giant zero-fill. `<mach-o/loader.h>::S_GB_ZEROFILL`.
@@ -130,7 +129,6 @@ pub const S_GB_ZEROFILL: u32 = 0xC;
 /// (`__DATA,__thread_data`). `<mach-o/loader.h>::
 /// S_THREAD_LOCAL_REGULAR`. File-storage section, but the loader
 /// duplicates each thread's slice instead of mapping it shared.
-/// SD-4c-prereq+b/c hooks the TLV descriptor emit pass to this.
 pub const S_THREAD_LOCAL_REGULAR: u32 = 0x11;
 
 /// Section type — thread-local zero-fill (`__DATA,__thread_bss`).
@@ -146,8 +144,8 @@ pub const S_THREAD_LOCAL_ZEROFILL: u32 = 0x12;
 pub const S_THREAD_LOCAL_VARIABLES: u32 = 0x13;
 
 /// Section type (low 8 bits of `flags`) — non-lazy symbol pointers.
-/// `<mach-o/loader.h>::S_NON_LAZY_SYMBOL_POINTERS`. Reserved here for
-/// future GOT-like sections; SD-2a doesn't emit one yet.
+/// `<mach-o/loader.h>::S_NON_LAZY_SYMBOL_POINTERS`. The section type
+/// of a GOT (`__DATA_CONST,__got`).
 pub const S_NON_LAZY_SYMBOL_POINTERS: u32 = 0x6;
 
 /// Section type — lazy symbol pointers. Mirrors
@@ -182,9 +180,8 @@ mod tests {
         assert_eq!(LC_SEGMENT_64, 0x19);
     }
 
-    /// Section type values mirror `<mach-o/loader.h>` exactly.
-    /// SD-4c-prereq-c-fix routes section emit decisions off these,
-    /// so a drift would silently misroute zerofill payloads.
+    /// Section type values mirror `<mach-o/loader.h>` exactly; a
+    /// drift would silently misroute zerofill payloads.
     #[test]
     fn section_type_constants_match_loader_h() {
         assert_eq!(S_REGULAR, 0x0);
@@ -212,10 +209,8 @@ mod tests {
         assert_eq!(text_flags & SECTION_TYPE, S_REGULAR);
     }
 
-    /// All zerofill-family types must be reachable through one
-    /// predicate; SD-4c-prereq-c-fix's emit pass uses this to skip
-    /// file-storage writes. Verifies the four currently-known
-    /// no-file-storage types.
+    /// The zerofill-family types (no file storage) are distinct from
+    /// every type that has file storage.
     #[test]
     fn zerofill_family_types_are_distinguishable() {
         let zf = [S_ZEROFILL, S_GB_ZEROFILL, S_THREAD_LOCAL_ZEROFILL];

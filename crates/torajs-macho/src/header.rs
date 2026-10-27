@@ -11,8 +11,8 @@
 //!    12      4    filetype       MH_OBJECT = 1 (for `.o`)
 //!    16      4    ncmds          number of load commands
 //!    20      4    sizeofcmds     total size of all load commands
-//!    24      4    flags          plain `.o` = 0 (S1);
-//!                                clang typically adds
+//!    24      4    flags          MH_* bits; a `.o` from clang
+//!                                usually carries
 //!                                MH_SUBSECTIONS_VIA_SYMBOLS = 0x2000
 //!    28      4    reserved       64-bit form only; always 0
 //! ```
@@ -28,17 +28,16 @@ use crate::write::u32_le;
 pub const MH_MAGIC_64: u32 = 0xFEED_FACF;
 
 /// `CPU_TYPE_ARM64` — `CPU_TYPE_ARM (12) | CPU_ARCH_ABI64 (1<<24)`.
-/// Defined in `<mach/machine.h>`. We hard-code the result so the
-/// constant table reads the same way `otool -h` prints it.
+/// Defined in `<mach/machine.h>`; spelled as the combined value, the
+/// way `otool -h` prints it.
 pub const CPU_TYPE_ARM64: u32 = 0x0100_000C;
 
 /// `CPU_SUBTYPE_ARM64_ALL` — generic ARM64 subtype, what every
 /// `aarch64-apple-darwin` `.o` produced by clang uses.
 pub const CPU_SUBTYPE_ARM64_ALL: u32 = 0x0000_0000;
 
-/// `MH_OBJECT` (filetype = 1) — relocatable object file, the form
-/// torajs-obj emits. (Executables / dylibs are emitted by
-/// torajs-link in #8, not here.)
+/// `MH_OBJECT` (filetype = 1) — relocatable object file (`.o`), the
+/// input a static linker consumes.
 pub const MH_OBJECT: u32 = 0x0000_0001;
 
 /// `MH_SUBSECTIONS_VIA_SYMBOLS` — the object's sections may be split
@@ -80,11 +79,10 @@ impl MachHeader64 {
 
     /// Build the canonical `MH_OBJECT` header for an aarch64
     /// Apple-Silicon `.o` with no load commands and no flags yet.
-    /// S2 patches `ncmds` / `sizeofcmds` once the load-command
-    /// section is appended; S5 may turn on
-    /// `MH_SUBSECTIONS_VIA_SYMBOLS` (0x2000) if we want clang-shaped
-    /// output. The two zero-init slots are explicit so the reader
-    /// sees what the on-disk bytes will hold.
+    /// A writer sets `ncmds` / `sizeofcmds` once it knows its load
+    /// commands, and may set `MH_SUBSECTIONS_VIA_SYMBOLS` (0x2000) as
+    /// clang does. Every zero field is spelled out so the reader sees
+    /// what the on-disk bytes will hold.
     pub fn arm64_object() -> Self {
         Self {
             magic: MH_MAGIC_64,
@@ -189,7 +187,7 @@ mod tests {
     }
 
     /// Patching `ncmds`, `sizeofcmds`, and `flags` (the three
-    /// fields S2+ will mutate as load commands accrue) lands at the
+    /// fields a writer fills in as it adds load commands) lands at the
     /// right byte offsets — proves the field order matches
     /// `<mach-o/loader.h>` slot-for-slot.
     #[test]

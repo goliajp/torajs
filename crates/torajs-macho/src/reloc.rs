@@ -21,9 +21,9 @@
 //! aarch64 instruction reloc patches a 4-byte slot) and 3 = 8
 //! bytes (the abs-64 pointer in a data section).
 //!
-//! `r_extern = 1` (every reloc this writer emits is symbol-keyed,
-//! not section-keyed) means `r_symbolnum` indexes the `nlist_64`
-//! table built by `symtab.rs`.
+//! `r_extern = 1` means `r_symbolnum` indexes the `nlist_64` symbol
+//! table; `r_extern = 0` means it is a 1-based section ordinal. The
+//! builders here make symbol-keyed (`r_extern = 1`) entries.
 
 use alloc::vec::Vec;
 
@@ -57,21 +57,20 @@ pub const ARM64_RELOC_PAGEOFF12: u8 = 4;
 
 /// ARM64 reloc type — 21-bit page-relative distance for ADRP that
 /// loads from a GOT slot. `r_length = 2`, `r_pcrel = 1`. The
-/// instruction at the patch site is an `ADRP Xn, _sym@GOTPAGE` —
-/// our linker performs a textbook ld64-style relaxation, treating
-/// it identically to `ARM64_RELOC_PAGE21` (direct page disp to
-/// the symbol, no GOT indirection) when the target sits within
-/// the binary's ±4 GiB image range. Mirrors
+/// instruction at the patch site is an `ADRP Xn, _sym@GOTPAGE`. A
+/// linker that knows the target sits within the image's ±4 GiB
+/// range may relax it, as ld64 does, to an `ARM64_RELOC_PAGE21`
+/// (direct page distance to the symbol, no GOT slot). Mirrors
 /// `ARM64_RELOC_GOT_LOAD_PAGE21`.
 pub const ARM64_RELOC_GOT_LOAD_PAGE21: u8 = 5;
 
 /// ARM64 reloc type — 12-bit page offset for LDR that loads a GOT
 /// slot. `r_length = 2`, `r_pcrel = 0`. Paired with
-/// `ARM64_RELOC_GOT_LOAD_PAGE21`. Our linker relaxes the LDR
-/// instruction to an ADD instruction in place and patches the imm12
-/// to the symbol's page-offset — turning `ADRP+LDR` (indirect via
-/// GOT) into `ADRP+ADD` (PC-relative pointer to the symbol
-/// itself). Mirrors `ARM64_RELOC_GOT_LOAD_PAGEOFF12`.
+/// `ARM64_RELOC_GOT_LOAD_PAGE21`. The relaxed form rewrites the LDR
+/// into an ADD whose imm12 is the symbol's page offset — turning
+/// `ADRP+LDR` (indirect via the GOT) into `ADRP+ADD` (PC-relative
+/// address of the symbol itself). Mirrors
+/// `ARM64_RELOC_GOT_LOAD_PAGEOFF12`.
 pub const ARM64_RELOC_GOT_LOAD_PAGEOFF12: u8 = 6;
 
 /// ARM64 reloc type — `ADRP Xn, _sym@TLVPPAGE`. Loads the page
