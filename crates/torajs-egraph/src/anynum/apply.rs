@@ -4,12 +4,12 @@
 //! Lanes of a cell: `i` (I64) holds the value while `b` (Bool) says
 //! the box would be an int32 — `i` means nothing otherwise — and `f`
 //! (F64) always holds the value. A `box_int32` def writes `i`, `f`
-//! and `b`; a `box_f64` def writes `f` and `b` and zeroes `i` (every
-//! def writes every lane, so a lane is dead between the copy that
-//! reads it and the next def and the allocator can give the copy's
-//! two sides one register). `any_to_f64` of the cell reads `f`,
-//! `any_to_int32` reads `i`, `any_is_int32` reads `b`,
-//! `any_is_number` is true.
+//! and `b`; a `box_f64` def writes `f` and `b` and leaves `i` as it
+//! was: with `b` false nothing reads `i` for its value. `any_to_f64`
+//! of the cell reads `f`, `any_to_int32` reads `i` (the node is
+//! defined only where `any_is_int32` held, so only under a true `b`),
+//! `any_is_int32` reads `b`, `any_is_number` is true; a rebox selects
+//! on `b`, and a copy into another cell carries `b` with `i`.
 //!
 //! The box a lane set stands for is `b ? box_int32 i : box_f64 f` —
 //! the same encoding the slow loop would hold, bit for bit, since
@@ -151,7 +151,6 @@ impl Install<'_> {
                 ));
             }
             LaneDef::Double(op) => {
-                out.push(mk(l.i, InstKind::Copy(Type::I64, Operand::ConstI64(0))));
                 out.push(mk(l.f, InstKind::Copy(Type::F64, op)));
                 out.push(mk(
                     l.b,
@@ -161,7 +160,6 @@ impl Install<'_> {
             LaneDef::DoubleBits(op) => {
                 let t = push_value(&mut func.values, Type::F64);
                 out.push(mk(t, InstKind::BitCastI64ToF64(op)));
-                out.push(mk(l.i, InstKind::Copy(Type::I64, Operand::ConstI64(0))));
                 out.push(mk(l.f, InstKind::Copy(Type::F64, val(t))));
                 out.push(mk(
                     l.b,
@@ -253,7 +251,14 @@ impl Install<'_> {
             let from = entry(func, c);
             match classify(func, &defs, &self.web, from) {
                 LaneDef::Opaque | LaneDef::Lanes(_) => dynamic.push((c, from)),
-                def => self.lane_defs(func, l, def, &mut insts),
+                def => {
+                    // a double def leaves the int lane alone; on the way in it
+                    // still gets a def, so no path reads it before a write
+                    if matches!(def, LaneDef::Double(_) | LaneDef::DoubleBits(_)) {
+                        insts.push(mk(l.i, InstKind::Copy(Type::I64, Operand::ConstI64(0))));
+                    }
+                    self.lane_defs(func, l, def, &mut insts)
+                }
             }
         }
         func.blocks[seed.0 as usize].insts = insts;
