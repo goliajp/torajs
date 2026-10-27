@@ -14,7 +14,6 @@ use crate::cmd_build_synthesize::{
     ENTRY_SYM, USER_MAIN_SYM, synthesize_main_argv_wrapper, synthesize_obj_alloc,
     synthesize_obj_drop_sized,
 };
-use crate::runtime_image::TORAJS_RUNTIME_IMAGE;
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
@@ -109,6 +108,7 @@ fn reads_process_args(funcs: &[CompiledFunction]) -> bool {
 
 pub(crate) fn build_link_config<F: ObjectFormat>(
     ssa_module: &Module,
+    image: &'static [u8],
     dead_strip: bool,
     strip_member_symbols: bool,
 ) -> LinkConfig<F> {
@@ -162,7 +162,7 @@ pub(crate) fn build_link_config<F: ObjectFormat>(
         guarded_stubs,
         // borrowed straight off the baked static; a copy would be a
         // per-build memcpy of the whole runtime
-        image: std::borrow::Cow::Borrowed(TORAJS_RUNTIME_IMAGE),
+        image: std::borrow::Cow::Borrowed(image),
         strings,
         data_globals,
         vtable_globals,

@@ -90,13 +90,25 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let Some(image) = crate::runtime_image::for_target(target) else {
+        eprintln!(
+            "error: this tr was built without the `{}` runtime",
+            target.triple()
+        );
+        return ExitCode::from(2);
+    };
     // the one place the format turns from a value into a type
     match target.format {
-        Format::MachO => build::<MachO>(input, output, no_strip),
+        Format::MachO => build::<MachO>(input, output, no_strip, image),
     }
 }
 
-fn build<F: ObjectFormat>(input: &str, output: &str, no_strip: bool) -> ExitCode {
+fn build<F: ObjectFormat>(
+    input: &str,
+    output: &str,
+    no_strip: bool,
+    image: &'static [u8],
+) -> ExitCode {
     let mut t = PhaseTimer::start(0);
     let ssa_module = match lower_to_ssa(input) {
         Ok(m) => m,
@@ -108,7 +120,7 @@ fn build<F: ObjectFormat>(input: &str, output: &str, no_strip: bool) -> ExitCode
     let ssa_module = torajs_egraph::transform_module(ssa_module);
     t.tick("egraph");
 
-    let cfg = build_link_config::<F>(&ssa_module, true, !no_strip);
+    let cfg = build_link_config::<F>(&ssa_module, image, true, !no_strip);
     t.tick("build_link_config");
 
     let bytes = match link_to_exec_for_exit(cfg) {
