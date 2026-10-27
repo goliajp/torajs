@@ -318,25 +318,26 @@ pub(super) fn ctor_parts(
     ctor: Option<ClassCtor>,
     parent: Option<&str>,
     src_name: &str,
-    class_binding: &str,
 ) -> (Vec<Param>, Vec<Stmt>) {
-    match (ctor, parent) {
+    let (params, mut body) = match (ctor, parent) {
         (Some(c), Some(p)) if ast.field_init_synth_ctors.contains(src_name) => {
-            let (params, mut body) = implicit_derived_ctor(ast, p, class_binding);
+            let (params, mut body) = implicit_derived_ctor(ast, p);
             body.extend(c.body);
             (params, body)
         }
         (Some(c), _) => (c.params, c.body),
-        (None, Some(p)) => implicit_derived_ctor(ast, p, class_binding),
+        (None, Some(p)) => implicit_derived_ctor(ast, p),
         (None, None) => (Vec::new(), Vec::new()),
+    };
+    // class code is strict (§11.2.2) even where no source text says so
+    if !ast.body_says_use_strict(&body) {
+        let e = super::super::sloppy_this_prologue::mint_use_strict_directive(ast);
+        body.insert(0, Stmt::Expr(e));
     }
+    (params, body)
 }
 
-pub(super) fn implicit_derived_ctor(
-    ast: &mut Ast,
-    parent: &str,
-    _class_binding: &str,
-) -> (Vec<Param>, Vec<Stmt>) {
+pub(super) fn implicit_derived_ctor(ast: &mut Ast, parent: &str) -> (Vec<Param>, Vec<Stmt>) {
     let target = ctor_forward_target(ast, parent);
     let call = if ast.es5_value_parents.contains(parent) {
         // RFC 20260815 knife 2b — value-shaped parent: the implicit
@@ -374,11 +375,10 @@ pub(super) fn implicit_derived_ctor(
         let adopted = adopt_super_answer(ast, call, derived);
         ast.add_expr(adopted)
     };
-    // The annotation is load-bearing: an unannotated rest lowered as
-    // scalar `any` (the packing built `__empty_arr__any` instead of
-    // `__empty_arr__any__` and the callee crashed reading it as an
-    // array) — `any[]` is what the parser's own `(...args)` infers to
-    // by the closure-param pass.
+    // The annotation is load-bearing: an unannotated rest lowered as scalar
+    // `any` (the packing built `__empty_arr__any` instead of `__empty_arr__any__`
+    // and the callee crashed reading it as an array) — `any[]` is what the
+    // parser's own `(...args)` infers to by the closure-param pass.
     let params = vec![Param {
         name: REST_ARGS.to_string(),
         type_ann: Some("any[]".to_string()),

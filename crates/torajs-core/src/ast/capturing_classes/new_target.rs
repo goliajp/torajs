@@ -4,8 +4,8 @@
 //!
 //! The lane's constructor is a function expression, so a call through
 //! the value (`K()`, `[2, 1].sort(K)`, `"a".replace(/a/, K)`) ran its
-//! body where §10.2.1 step 2 throws. [`call_guard`] puts the throw at
-//! the top of the body, keyed on `new.target`: a function expression
+//! body where §10.2.1 step 2 throws. [`insert_call_guard`] puts the throw at
+//! the head of the body (after its prologue), keyed on `new.target`: a function expression
 //! that reads it gets a construct face that `new`, `Reflect.construct`
 //! and the `super(…)` kernel enter with the real value, while every
 //! call through the value runs the call channel, where it is undefined
@@ -175,7 +175,11 @@ pub(crate) const CALL_THROW: &str = "__torajs_class_call_throw";
 /// is the class's own name, which the message carries. new.target is
 /// undefined or a constructor, so its falsiness is the [[Call]] test
 /// (the guard names no `undefined` a program's own binding could take).
-pub(super) fn call_guard(ast: &mut Ast, shown: &str) -> Stmt {
+///
+/// It goes right after the directive prologue: in front of it the
+/// prologue ends early and the constructor no longer reads as the
+/// strict code every class body is (§11.2.2).
+pub(super) fn insert_call_guard(ast: &mut Ast, shown: &str, body: &mut Vec<Stmt>) {
     let nt = ast.add_expr(Expr::NewTarget);
     let cond = ast.add_expr(Expr::Unary {
         op: UnaryOp::Not,
@@ -187,14 +191,16 @@ pub(super) fn call_guard(ast: &mut Ast, shown: &str) -> Stmt {
         callee,
         args: vec![name],
     });
-    Stmt::If {
+    let at = super::super::sloppy_this_prologue::directive_prologue_len(body, &ast.exprs);
+    let guard = Stmt::If {
         cond,
         then_branch: Box::new(Stmt::Expr(raise)),
         else_branch: None,
-    }
+    };
+    body.insert(at, guard);
 }
 
-/// Is `s` a [`call_guard`]? A default the body takes over goes after it.
+/// Is `s` the guard [`insert_call_guard`] places? A default the body takes over goes after it.
 pub(crate) fn is_call_guard(ast: &Ast, s: &Stmt) -> bool {
     let Stmt::If {
         then_branch,

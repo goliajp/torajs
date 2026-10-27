@@ -250,7 +250,7 @@ fn lower_to_es5(ast: &mut Ast, class: Stmt, src_name: &str, inner: String) -> St
     // the lane's minted spelling into `parent`).
     let forwards =
         parent.is_some() && (ctor.is_none() || ast.field_init_synth_ctors.contains(src_name));
-    let (params, mut body) = extends::ctor_parts(ast, ctor, parent.as_deref(), src_name, &name);
+    let (params, mut body) = extends::ctor_parts(ast, ctor, parent.as_deref(), src_name);
     private_fields::define_in_prefix(ast, &fields, (src_name, forwards), &mut body);
     if let Some(p) = &parent {
         extends::rewrite_super_sites(ast, &body, p, false, &name);
@@ -265,8 +265,7 @@ fn lower_to_es5(ast: &mut Ast, class: Stmt, src_name: &str, inner: String) -> St
     // `new` runs the call channel too and the guard cannot tell the two
     // apart (recorded residue: its [[Call]] does not throw).
     if !super::arguments_object_walkers::body_has_non_length_arguments_touch(ast, &body) {
-        let guard = new_target::call_guard(ast, &shown);
-        body.insert(0, guard);
+        new_target::insert_call_guard(ast, &shown, &mut body);
     }
     let ctor_eid = ast.add_expr(Expr::ArrowFn {
         params,

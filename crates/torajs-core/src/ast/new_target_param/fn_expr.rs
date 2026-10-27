@@ -25,13 +25,15 @@ pub(super) fn bind_fn_expr_new_target(ast: &mut Ast) {
         if reads.is_empty() {
             continue;
         }
+        // after the prologue, which must stay the body's head
+        let at = crate::ast::sloppy_this_prologue::directive_prologue_len(body, &ast.exprs);
         for r in reads {
             ast.exprs[r.0 as usize] = Expr::Ident(NEW_TARGET.into());
         }
         let undef = ast.add_expr(Expr::Ident("undefined".into()));
         if let Expr::ArrowFn { body, .. } = &mut ast.exprs[eid.0 as usize] {
             body.insert(
-                0,
+                at,
                 Stmt::LetDecl {
                     mutable: false,
                     name: NEW_TARGET.into(),

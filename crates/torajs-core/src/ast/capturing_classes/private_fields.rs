@@ -116,15 +116,18 @@ fn define_range(
 
 /// Where the prefix starts: past the forward call of an implicit
 /// derived constructor; otherwise where the parser spliced it — past
-/// the first statement-level `super(…)`, or at the top when there is
-/// none (a base class, or a `super` buried in a branch).
+/// the first statement-level `super(…)`, or past the directive
+/// prologue when there is none (a base class, or a `super` buried in a
+/// branch).
 fn prefix_start(ast: &Ast, body: &[Stmt], forwards: bool) -> usize {
+    let head = super::super::sloppy_this_prologue::directive_prologue_len(body, &ast.exprs);
     if forwards {
-        return 1;
+        // past the implicit constructor's directive and its `super(…)`
+        return head + 1;
     }
     body.iter()
         .position(|s| matches!(s, Stmt::Expr(e) if matches!(ast.get_expr(*e), Expr::Super { .. })))
-        .map_or(0, |i| i + 1)
+        .map_or(head, |i| i + 1)
 }
 
 /// `__torajs_priv_field_define(<recv>, "<name>", <value>)` — PrivateFieldAdd

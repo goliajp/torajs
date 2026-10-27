@@ -70,7 +70,8 @@ pub(super) fn reshape(ast: &mut Ast, body: &mut Vec<Stmt>) {
         init,
         is_var: false,
     };
-    body.splice(0..0, [local(STHIS, this), local(SUP, undef)]);
+    let at = super::super::sloppy_this_prologue::directive_prologue_len(body, &ast.exprs);
+    body.splice(at..at, [local(STHIS, this), local(SUP, undef)]);
     let tail = ast.add_expr(Expr::Ident(STHIS.to_string()));
     body.push(Stmt::Return(Some(tail)));
 }

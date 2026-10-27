@@ -1,0 +1,14 @@
+base cap TypeError
+base cap explicit TypeError
+base cap this no throw true
+base cap field TypeError
+base cap field no ctor TypeError
+base nocap TypeError
+derived cap TypeError
+derived cap explicit TypeError
+derived cap this no throw true
+derived cap field TypeError
+derived cap field no ctor TypeError
+derived cap return TypeError
+derived nocap TypeError
+inner sloppy false
