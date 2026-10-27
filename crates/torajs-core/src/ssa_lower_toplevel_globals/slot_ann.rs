@@ -179,14 +179,14 @@ pub(super) fn slot_ty_from_ann(
 
 /// An init the checker types `any` (an any-bound ident, an any member
 /// read), or a class method read as a value whatever face the checker
-/// gives it: either carries a cell.
+/// gives it, alone or as an arm of a choice: either carries a cell.
 fn init_is_any_cell(
     expr_types: &HashMap<ExprId, crate::check::Type>,
     ast: &Ast,
     init: ExprId,
 ) -> bool {
     matches!(expr_types.get(&init), Some(crate::check::Type::Any))
-        || crate::check_type_of_call::fn_face::is_method_value(expr_types, ast, init)
+        || crate::check_type_of_call::fn_face::has_method_value_arm(expr_types, ast, init)
 }
 
 /// Does the init `peeled` (its `as` casts peeled off) hand the slot an

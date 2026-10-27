@@ -69,6 +69,13 @@ pub(crate) fn fn_choice_owned_cell(
     static_fn_value_cell(ctx, expected, e, op)
 }
 
+/// Is `e` a static choice of top-level functions with forwarder
+/// shells, the arm a join turns into its canonical cell?
+pub(crate) fn is_static_fn_choice(ctx: &LowerCtx<'_>, e: ExprId) -> bool {
+    let mut leaves: Vec<(String, String)> = Vec::new();
+    static_fn_leaves(ctx, e, &mut leaves) && !leaves.is_empty()
+}
+
 /// [`fn_value_cell`] answering None, instead of refusing, when `arg`
 /// is not a static choice of top-level functions.
 pub(crate) fn static_fn_value_cell(

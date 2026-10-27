@@ -31,7 +31,8 @@ use crate::ssa_lower::LowerCtx;
 /// - ternary / nullish — both arms yield cells, or one does and the
 ///   other is a null literal (r359; a mixed cell/code-address pair
 ///   keeps the FnSig repr and the pre-existing behavior — re-repring
-///   the slot would just move which arm jumps wrong).
+///   the slot would just move which arm jumps wrong), except a method
+///   value beside a top-level function, whose join boxes both arms.
 /// - `null` / `undefined` literal — nothing to dispatch directly, and a
 ///   FnSig slot spells `undefined` with the Str cell, which no closure
 ///   slot the binding's value moves into reads as `undefined`.
@@ -99,8 +100,11 @@ fn member_yields_cell(ctx: &LowerCtx, init: ExprId, obj: ExprId, name: &str) -> 
 
 /// Both arms of a choice yield cells, or one does and the other is the
 /// `null` / `undefined` literal (`d ? dbl : null` once `dbl` is wrapped):
-/// a nullable cell.
+/// a nullable cell. Or a method value beside a top-level function.
 fn cell_arms(ctx: &LowerCtx, arms: [ExprId; 2]) -> bool {
+    if method_value_beside_fn(ctx, arms) {
+        return true;
+    }
     let nullish = |e: ExprId| {
         matches!(ctx.ast.get_expr(e), Expr::Null)
             || matches!(ctx.ast.get_expr(e), Expr::Ident(n) if n == "undefined")
@@ -108,4 +112,14 @@ fn cell_arms(ctx: &LowerCtx, arms: [ExprId; 2]) -> bool {
     arms.iter()
         .all(|&a| nullish(a) || init_yields_closure_cell(ctx, a))
         && arms.iter().any(|&a| !nullish(a))
+}
+
+/// A method value beside a static choice of top-level functions
+/// (`c ? new C().m : g`): the method arm is its prototype cell, boxed,
+/// and the join boxes the function arm as its fn object, so the slot
+/// holds a cell whichever arm ran.
+fn method_value_beside_fn(ctx: &LowerCtx, [a, b]: [ExprId; 2]) -> bool {
+    let mv = |e| crate::check_type_of_call::fn_face::is_method_value(ctx.expr_types, ctx.ast, e);
+    let f = |e| crate::ssa_lower_call_fn_cell::is_static_fn_choice(ctx, e);
+    (mv(a) && f(b)) || (f(a) && mv(b))
 }

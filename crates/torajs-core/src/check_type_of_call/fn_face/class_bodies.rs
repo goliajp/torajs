@@ -70,3 +70,19 @@ pub(crate) fn is_method_value(types: &HashMap<ExprId, Type>, ast: &Ast, mut e: E
     };
     !class_method_decls(types, ast, *obj, name).is_empty()
 }
+
+/// Is `e` a method value, or a choice (`?:`, `??`) one of whose arms,
+/// at any depth, is one?
+pub(crate) fn has_method_value_arm(types: &HashMap<ExprId, Type>, ast: &Ast, e: ExprId) -> bool {
+    match ast.get_expr(e) {
+        &crate::ast::Expr::Ternary {
+            then_branch: a,
+            else_branch: b,
+            ..
+        }
+        | &crate::ast::Expr::Nullish { lhs: a, rhs: b } => {
+            has_method_value_arm(types, ast, a) || has_method_value_arm(types, ast, b)
+        }
+        _ => is_method_value(types, ast, e),
+    }
+}
