@@ -19,100 +19,144 @@
 //! }
 //! ```
 //!
-//! The carrier is `__nullable(T)` where that slot holds `undefined` as
-//! it is, `any` otherwise; the stub's slot takes the same spelling, so
-//! the rows still agree. Rows whose defaults agree keep the pad and
-//! their narrow parameters. A slot the rows' shapes already disagree
-//! about is the join's ([`super::super::plan_one_root`]), and a default that
-//! may not move, or a disagreeing position some row leaves without a
-//! default, leaves the slot as it was.
+//! The carrier is spelled as an optional parameter of the declared type
+//! is (`__nullable(T)`, padded with that slot's own absent value), so
+//! call sites are still checked against `T`, `null` stays apart from
+//! `undefined`, and the stub's slot takes the same spelling, so the
+//! rows still agree. A row whose parameter is optional (`x?: T`)
+//! already has that spelling and binds no default. Rows whose defaults
+//! agree keep the pad and their narrow parameters. A slot the rows'
+//! shapes already disagree about is the join's
+//! ([`super::super::plan_one_root`]), and a default that may not move,
+//! or a disagreeing position some row leaves without any default,
+//! leaves the slot as it was.
+
+use std::collections::HashMap;
 
 use super::super::super::super::apply_args_materialize as materialize;
 use super::super::super::super::{Ast, Expr, ExprId, Param, Stmt};
 use super::super::split_rest;
+use crate::parser::param_optional_default::implicit_optional_default;
+
+/// Every top-level declaration's parameters, by name.
+type Table<'a> = HashMap<&'a str, &'a [Param]>;
+
+/// One row's touched parameters: `(index, the parameter, the default
+/// its body binds)`.
+type RowMoves = Vec<(usize, Param, Option<ExprId>)>;
+
+/// One row's new parameters by index, and the guards its body starts
+/// with.
+type RowEdit = (Vec<(usize, Param)>, Vec<Stmt>);
 
 /// Move the defaults a slot's rows disagree about into the rows.
-pub(in super::super) fn move_disagreeing_defaults(ast: &mut Ast) {
+pub fn move_disagreeing_defaults(ast: &mut Ast) {
+    if ast.method_index.is_empty() {
+        return;
+    }
+    let mut rows: HashMap<String, RowEdit> = HashMap::new();
+    for (name, moves) in plan(ast) {
+        rows.insert(name, build_row(ast, moves));
+    }
+    if !rows.is_empty() {
+        install(&mut ast.stmts, &ast.exprs, &mut rows);
+    }
+}
+
+fn table(ast: &Ast) -> Table<'_> {
+    super::super::super::super::toplevel_stmts_flat(ast)
+        .into_iter()
+        .filter_map(|s| match s {
+            Stmt::FnDecl { name, params, .. } => Some((name.as_str(), params.as_slice())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Every row to touch, with the parameters it moves.
+fn plan(ast: &Ast) -> Vec<(String, RowMoves)> {
+    let table = table(ast);
     // only a method default the call site supplies can disagree
-    let pads = |(n, ps, _): &(&String, &Vec<Param>, bool)| {
+    let pads = table.iter().any(|(n, ps)| {
         n.starts_with("__cm_")
             && ps
                 .iter()
                 .any(|p| p.default.is_some_and(|d| carries(ast, d)))
-    };
-    if !decls(ast).any(|d| pads(&d)) {
-        return;
+    });
+    if !pads {
+        return Vec::new();
     }
-    let global_fns = super::toplevel_fn_names(ast);
-    let global_fns = global_fns.as_slice();
-    let names: Vec<String> = decls(ast).map(|(n, ..)| n.clone()).collect();
-    let mut moves: Vec<(String, Moves)> = Vec::new();
+    let global_fns: Vec<String> = table.keys().map(|n| n.to_string()).collect();
+    let stubs = stubs_by_method(&table);
+    let mut out = Vec::new();
     for (m, by_root) in super::super::super::slot_groups_by_name(ast) {
         let mut roots: Vec<&String> = by_root.keys().collect();
         roots.sort();
-        let stubs = super::super::super::dispatch_stub_names(names.iter(), &m);
+        // the stub serves every root of the name; only a lone root owns it
+        let stub_rows = stubs.get(m.as_str()).filter(|_| by_root.len() == 1);
         for root in roots {
             let rows = &by_root[root];
-            let Some(first) = plan_root(ast, rows, global_fns) else {
+            let Some(first) = plan_root(ast, &table, rows, &global_fns) else {
                 continue;
             };
-            let width = user_params(ast, &rows[0]).map_or(0, <[Param]>::len);
-            let members: Vec<&String> = (rows.iter())
-                .chain(stubs.iter().filter(|_| by_root.len() == 1))
-                .collect();
-            for r in members {
-                let ps = user_params(ast, r).unwrap_or(&[]);
-                let stub = r.starts_with("__dispatch_");
-                let row = (ps.iter().enumerate().take(width).skip(first))
-                    .filter_map(|(i, p)| Some((i + 1, p.default.filter(|&d| carries(ast, d))?)))
-                    .map(|(pi, d)| (pi, (!stub).then_some(d)))
-                    .collect();
-                moves.push((r.clone(), row));
+            let width = user_params(&table, &rows[0]).map_or(0, <[Param]>::len);
+            for r in rows.iter().chain(stub_rows.into_iter().flatten()) {
+                out.push((r.clone(), row_moves(ast, &table, r, first..width)));
             }
         }
     }
-    for (name, row) in moves {
-        move_row(ast, &name, &row);
-    }
+    out
 }
 
-/// `(parameter index, the default the body binds)` per moved parameter.
-type Moves = Vec<(usize, Option<ExprId>)>;
+/// The `__dispatch_<m>` stubs, by method name.
+fn stubs_by_method(table: &Table<'_>) -> HashMap<String, Vec<String>> {
+    let mut out: HashMap<String, Vec<String>> = HashMap::new();
+    for n in table.keys() {
+        if let Some(rest) = n.strip_prefix("__dispatch_") {
+            let m = rest.split_once("$$").map_or(rest, |(m, _)| m);
+            out.entry(m.to_string()).or_default().push(n.to_string());
+        }
+    }
+    out.values_mut().for_each(|v| v.sort());
+    out
+}
 
-/// Every top-level declaration: its name, its parameters, and whether
-/// it is generic.
-fn decls(ast: &Ast) -> impl Iterator<Item = (&String, &Vec<Param>, bool)> {
-    super::super::super::super::toplevel_stmts_flat(ast)
-        .into_iter()
-        .filter_map(|s| match s {
-            Stmt::FnDecl {
-                name,
-                params,
-                type_params,
-                ..
-            } => Some((name, params, !type_params.is_empty())),
-            _ => None,
+/// One row's defaulted parameters in `span`; a stub binds none.
+fn row_moves(ast: &Ast, table: &Table<'_>, r: &str, span: std::ops::Range<usize>) -> RowMoves {
+    let ps = user_params(table, r).unwrap_or(&[]);
+    let stub = r.starts_with("__dispatch_");
+    (ps.iter().enumerate().take(span.end).skip(span.start))
+        .filter(|(_, p)| p.default.is_some())
+        .map(|(i, p)| {
+            let d = p.default.filter(|&d| !stub && carries(ast, d));
+            (i + 1, p.clone(), d)
         })
+        .collect()
 }
 
 /// A declaration's parameters past its leading `__this`.
-fn user_params<'a>(ast: &'a Ast, name: &str) -> Option<&'a [Param]> {
-    let (_, ps, _) = decls(ast).find(|(n, ..)| *n == name)?;
+fn user_params<'a>(table: &Table<'a>, name: &str) -> Option<&'a [Param]> {
+    let ps = *table.get(name)?;
     (ps.first()?.name == "__this").then(|| &ps[1..])
 }
 
 /// The first position the rows' defaults disagree at, when every
 /// defaulted position from there on can move in every row.
-fn plan_root(ast: &Ast, rows: &[String], global_fns: &[String]) -> Option<usize> {
+fn plan_root(
+    ast: &Ast,
+    table: &Table<'_>,
+    rows: &[String],
+    global_fns: &[String],
+) -> Option<usize> {
     let lists: Vec<&[Param]> = rows
         .iter()
-        .map(|r| user_params(ast, r))
+        .map(|r| user_params(table, r))
         .collect::<Option<_>>()?;
     let head = *lists.first()?;
     let same_shape = |ps: &[Param]| {
         split_rest(ps).1.is_none()
             && ps.len() == head.len()
-            && ps.iter().zip(head).all(|(a, b)| a.type_ann == b.type_ann)
+            && ps.iter().zip(head).all(|(a, b)| same_ann(a, b))
     };
     if lists.len() < 2 || !lists.iter().all(|ps| same_shape(ps)) {
         return None;
@@ -122,13 +166,14 @@ fn plan_root(ast: &Ast, rows: &[String], global_fns: &[String]) -> Option<usize>
         lists.iter().any(|ps| !same_default(ast, ps[i].default, d0))
     })?;
     for i in first..head.len() {
-        if lists
-            .iter()
-            .all(|ps| ps[i].default.is_none_or(|d| !carries(ast, d)))
-        {
+        if lists.iter().all(|ps| ps[i].default.is_none()) {
             continue;
         }
         for ps in &lists {
+            let d = ps[i].default?;
+            if !carries(ast, d) {
+                continue;
+            }
             let prior: Vec<String> = std::iter::once("__this".to_string())
                 .chain(ps[..i].iter().map(|q| q.name.clone()))
                 .collect();
@@ -136,6 +181,21 @@ fn plan_root(ast: &Ast, rows: &[String], global_fns: &[String]) -> Option<usize>
         }
     }
     Some(first)
+}
+
+/// Two rows' parameters agree on their type once both are carriers:
+/// an optional `x?: T` is spelled `__nullable(T)`.
+fn same_ann(a: &Param, b: &Param) -> bool {
+    a.type_ann.as_deref().map(carrier_ann) == b.type_ann.as_deref().map(carrier_ann)
+}
+
+/// The carrier's spelling: an optional parameter of the declared type.
+fn carrier_ann(t: &str) -> String {
+    match t.trim() {
+        "any" => "any".to_string(),
+        t if t.starts_with("__nullable(") => t.to_string(),
+        t => format!("__nullable({t})"),
+    }
 }
 
 /// A default that binds a value: not the `undefined` a pad already
@@ -154,87 +214,85 @@ fn same_default(ast: &Ast, a: Option<ExprId>, b: Option<ExprId>) -> bool {
     }
 }
 
-/// Put one row's moved parameters on their carriers and bind their
-/// defaults at the head of its body, in parameter order. A stub has no
-/// defaults to bind and only takes the carriers' spelling.
-fn move_row(ast: &mut Ast, name: &str, moves: &[(usize, Option<ExprId>)]) {
+/// One row's new parameters and the guards its body starts with, in
+/// parameter order. A parameter without a default to bind (a stub's,
+/// an optional one's) only takes the carrier's spelling.
+fn build_row(ast: &mut Ast, moves: RowMoves) -> RowEdit {
+    let mut params = Vec::with_capacity(moves.len());
     let mut head: Vec<Stmt> = Vec::new();
-    for &(pi, d) in moves {
-        let undef = ast.add_expr(Expr::Ident("undefined".into()));
-        let Some((params, _)) = decl_mut(&mut ast.stmts, name) else {
-            return;
-        };
-        let p = &mut params[pi];
+    for (pi, mut p, d) in moves {
         let ann = p.type_ann.clone().filter(|t| t.trim() != "any");
-        p.default = Some(undef);
-        p.type_ann = Some(match ann.as_deref() {
-            Some(t) if crate::ssa_lower_parse_type::nullable_inner_boxes(t) => {
-                format!("__nullable({t})")
-            }
-            _ => "any".to_string(),
-        });
-        let Some(d) = d else {
-            continue;
-        };
-        let own = p.name.clone();
-        let carrier = match ann {
-            Some(_) => format!("__dflt_{own}"),
-            None => own.clone(),
-        };
-        p.name = carrier.clone();
-        head.push(materialize::build_default_guard(ast, &carrier, d));
-        if let Some(t) = ann {
-            let read = ast.add_expr(Expr::Ident(carrier));
-            let init = ast.add_expr(Expr::As {
-                expr: read,
-                ty_ann: t.clone(),
-            });
-            head.push(Stmt::LetDecl {
-                mutable: true,
-                name: own,
-                type_ann: Some(t),
-                init,
-                is_var: false,
-            });
+        let spelled = ann
+            .as_deref()
+            .map_or_else(|| "any".to_string(), carrier_ann);
+        p.default = Some(implicit_optional_default(ast, Some(&spelled)));
+        p.type_ann = Some(spelled);
+        if let Some(d) = d {
+            bind_default(ast, &mut p, ann, d, &mut head);
         }
+        params.push((pi, p));
     }
-    let exprs = std::mem::take(&mut ast.exprs);
-    if let Some((_, body)) = decl_mut(&mut ast.stmts, name) {
-        materialize::splice_guards(body, head, 0, &exprs);
-    }
-    ast.exprs = exprs;
+    (params, head)
 }
 
-fn decl_mut<'a>(
-    stmts: &'a mut [Stmt],
-    name: &str,
-) -> Option<(&'a mut Vec<Param>, &'a mut Vec<Stmt>)> {
+/// Guard the carrier with the row's own default, then narrow it back
+/// to the declared type under the parameter's own name.
+fn bind_default(
+    ast: &mut Ast,
+    p: &mut Param,
+    ann: Option<String>,
+    d: ExprId,
+    head: &mut Vec<Stmt>,
+) {
+    let Some(t) = ann else {
+        head.push(materialize::build_default_guard(ast, &p.name, d));
+        return;
+    };
+    let carrier = format!("__dflt_{}", p.name);
+    let own = std::mem::replace(&mut p.name, carrier);
+    head.push(materialize::build_default_guard(ast, &p.name, d));
+    let read = ast.add_expr(Expr::Ident(p.name.clone()));
+    let init = ast.add_expr(Expr::As {
+        expr: read,
+        ty_ann: t.clone(),
+    });
+    head.push(Stmt::LetDecl {
+        mutable: true,
+        name: own,
+        type_ann: Some(t),
+        init,
+        is_var: false,
+    });
+}
+
+/// Give each touched declaration its new parameters and its guards.
+fn install(stmts: &mut [Stmt], exprs: &[Expr], rows: &mut HashMap<String, RowEdit>) {
     for s in stmts {
         match s {
-            Stmt::Multi(inner) => {
-                if let Some(hit) = decl_mut(inner, name) {
-                    return Some(hit);
-                }
-            }
+            Stmt::Multi(inner) => install(inner, exprs, rows),
             Stmt::FnDecl {
-                name: n,
-                params,
-                body,
-                ..
-            } if n == name => return Some((params, body)),
+                name, params, body, ..
+            } => {
+                let Some((ps, head)) = rows.remove(name.as_str()) else {
+                    continue;
+                };
+                for (pi, p) in ps {
+                    params[pi] = p;
+                }
+                materialize::splice_guards(body, head, 0, exprs);
+            }
             _ => {}
         }
     }
-    None
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// `class A { t(x: number = a) }` + `class B extends A { t(x: number = b) }`
+    /// `class A { t(x: <ty> = a) }` + `class B extends A { t(x: <ty> = b) }`
     /// with the dispatcher stub the desugar mints for them.
-    fn chain(a: f64, b: f64) -> Ast {
+    fn chain(ty: &str, a: f64, b: f64) -> Ast {
         let mut ast = Ast::default();
         ast.class_parents.insert("A".into(), None);
         ast.class_parents.insert("B".into(), Some("A".into()));
@@ -250,7 +308,7 @@ mod tests {
             ast.stmts.push(Stmt::FnDecl {
                 name: name.into(),
                 type_params: Vec::new(),
-                params: vec![param("__this", "A", None), param("x", "number", Some(d))],
+                params: vec![param("__this", "A", None), param("x", ty, Some(d))],
                 return_type: Some("number".into()),
                 body: Vec::new(),
                 is_generator: false,
@@ -278,7 +336,7 @@ mod tests {
 
     #[test]
     fn rows_that_disagree_bind_their_own_defaults() {
-        let mut ast = chain(6.0, 13.0);
+        let mut ast = chain("number", 6.0, 13.0);
         move_disagreeing_defaults(&mut ast);
         let carrier = ("__dflt_x".to_string(), "__nullable(number)".to_string(), 2);
         assert_eq!(shape(&ast, "__cm_A__t"), carrier);
@@ -289,8 +347,18 @@ mod tests {
     }
 
     #[test]
+    fn a_pointer_shaped_carrier_keeps_its_type() {
+        // a string slot is checked as a string at the call site and
+        // padded with its own absent value, not widened to `any`
+        let mut ast = chain("string", 6.0, 13.0);
+        move_disagreeing_defaults(&mut ast);
+        let carrier = ("__dflt_x".to_string(), "__nullable(string)".to_string(), 2);
+        assert_eq!(shape(&ast, "__cm_B__t"), carrier);
+    }
+
+    #[test]
     fn rows_that_agree_keep_the_pad() {
-        let mut ast = chain(6.0, 6.0);
+        let mut ast = chain("number", 6.0, 6.0);
         move_disagreeing_defaults(&mut ast);
         let kept = ("x".to_string(), "number".to_string(), 0);
         assert_eq!(shape(&ast, "__cm_A__t"), kept);
