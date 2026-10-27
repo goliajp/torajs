@@ -264,7 +264,7 @@ fn rewrite_one_body(
         .collect();
     // Build the prologue OUTSIDE the &mut ast.stmts borrow (every
     // synth_* builder takes &mut ast for add_expr).
-    let mut prologue = body_prologue(
+    let prologue = body_prologue(
         ast,
         MintInputs {
             decl_params,
@@ -276,13 +276,13 @@ fn rewrite_one_body(
             spelling: spelling_opt.as_ref(),
         },
     );
+    // the setup goes after the body's directive prologue, which has to
+    // stay at its head for the body to read as strict
+    let at = super::sloppy_this_prologue::directive_prologue_len(&new_body, &ast.exprs);
     if let Stmt::FnDecl { body: b, .. } = &mut ast.stmts[idx] {
-        if prologue.is_empty() {
-            *b = new_body;
-        } else {
-            prologue.extend(new_body);
-            *b = prologue;
-        }
+        let mut new_body = new_body;
+        new_body.splice(at..at, prologue);
+        *b = new_body;
     }
 }
 

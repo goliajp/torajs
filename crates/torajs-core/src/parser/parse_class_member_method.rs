@@ -218,13 +218,7 @@ impl<'a> Parser<'a> {
             self.finish_fn_body_strict(strict_outer, &params, &mut body)?;
             // V3-18 wedge — prepend destr-param lets when
             // class methods used a binding pattern.
-            if destr_lets.is_empty() {
-                body
-            } else {
-                let mut full = destr_lets;
-                full.extend(body);
-                full
-            }
+            self.prepend_param_lets(destr_lets, body)
         };
         if is_ctor_branch {
             if is_abstract_method {

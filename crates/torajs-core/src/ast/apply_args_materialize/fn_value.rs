@@ -96,7 +96,7 @@ pub(super) fn apply_fn_value_conv(ast: &mut Ast, ei: usize, conv: Vec<(usize, St
         b.first()
             .is_some_and(|s| crate::ast::capturing_classes::new_target::is_call_guard(ast, s)),
     );
-    splice_guards(&mut b, guards, at);
+    splice_guards(&mut b, guards, at, &ast.exprs);
     if let Expr::ArrowFn { body, .. } = &mut ast.exprs[ei] {
         *body = b;
     }

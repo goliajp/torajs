@@ -357,13 +357,7 @@ impl<'a> Parser<'a> {
         }
         self.finish_fn_body_strict(strict_outer, &params, &mut stmts)?;
         let destr_prefix = destr_lets.len();
-        let stmts = if destr_lets.is_empty() {
-            stmts
-        } else {
-            let mut full = destr_lets;
-            full.extend(stmts);
-            full
-        };
+        let stmts = self.prepend_param_lets(destr_lets, stmts);
         // r295 — the body minted the receiver: prepend the
         // `__genrecv: any = undefined` param. The generator desugar
         // turns it into a `__Gen_*` field like any other param; the

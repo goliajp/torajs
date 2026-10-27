@@ -30,6 +30,17 @@ impl<'a> Parser<'a> {
         Ok(synth)
     }
 
+    /// `body` with a destructuring parameter list's `let`s in front of
+    /// it, but behind its directive prologue: a body strict by
+    /// inheritance carries a written-in directive that has to stay the
+    /// head for the per-function strictness probe to read it.
+    /// `desugar_generators` peels a generator's lets off the same spot.
+    pub(super) fn prepend_param_lets(&self, lets: Vec<Stmt>, mut body: Vec<Stmt>) -> Vec<Stmt> {
+        let at = crate::ast::sloppy_this_prologue::directive_prologue_len(&body, &self.ast.exprs);
+        body.splice(at..at, lets);
+        body
+    }
+
     /// §13.1.1 / §12.7.2 for the parameter of `x => body`, judged once
     /// the body is read: a block body's own "use strict" makes the
     /// parameter strict too (§15.3.1).

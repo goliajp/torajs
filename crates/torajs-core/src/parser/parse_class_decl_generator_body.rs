@@ -148,24 +148,11 @@ impl<'a> Parser<'a> {
         // method's (`finish_fn_body_strict`); rotation 632's generator
         // knife then carries it onto the `next()` the state machine
         // becomes, which is where the per-function probe reads it.
-        //
-        // `destr_prefix` below counts leading statements, and a
-        // written-in directive would shift it — but the two are
-        // mutually exclusive: destructuring lets exist only for a
-        // non-simple parameter list, which is exactly the shape
-        // §15.1.3 forbids from carrying a directive, so
-        // `finish_fn_body_strict` writes nothing there. Such a
-        // generator keeps answering sloppy — recorded residue, the
-        // same one the function-expression site has always had.
+        // `destr_prefix` below counts the lets that follow the
+        // directive, which is where `desugar_generators` peels them.
         self.finish_fn_body_strict(strict_outer, &params, &mut body)?;
         let destr_prefix = destr_lets.len();
-        let body = if destr_lets.is_empty() {
-            body
-        } else {
-            let mut full = destr_lets;
-            full.extend(body);
-            full
-        };
+        let body = self.prepend_param_lets(destr_lets, body);
 
         Self::rewrite_supercalls_in_range(&mut self.ast, body_expr_start, parent);
 

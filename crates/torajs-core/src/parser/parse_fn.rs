@@ -202,9 +202,7 @@ impl<'a> Parser<'a> {
                 self.ast
                     .note_gen_destr_prefix(&name, span, param_destr_lets.len());
             }
-            let mut full = param_destr_lets;
-            full.extend(body);
-            body = full;
+            body = self.prepend_param_lets(param_destr_lets, body);
         }
         Ok(Stmt::FnDecl {
             name,

@@ -126,17 +126,17 @@ fn collect_ctor(ast: &Ast, c: &ClassCtor, sn: &str, out: &mut Vec<Site>) {
 
 /// The span of a constructor body the parser filled with the class's
 /// instance field initializers: the run of them just past the
-/// `super(...)` statement (or at the top). A statement belongs to it
-/// by identity, never by shape — the initializer it assigns, or the
-/// private field install marker it is, was recorded in
-/// `class_field_init_roots` — so a program's own `this.a = k` ends the
-/// run, and a desugar that changes the statement count in front of the
-/// `super(...)` call does not move it.
+/// `super(...)` statement (or past the directive prologue). A statement
+/// belongs to it by identity, never by shape (the initializer it
+/// assigns, or the private field install marker it is, was recorded in
+/// `class_field_init_roots`), so a program's own `this.a = k` ends the
+/// run, and a desugar changing the statement count before `super(...)` does not move it.
 pub(in crate::ast) fn ctor_field_inits(ast: &Ast, body: &[Stmt]) -> Range<usize> {
+    let head = super::super::sloppy_this_prologue::directive_prologue_len(body, &ast.exprs);
     let start = body
         .iter()
         .position(|s| matches!(s, Stmt::Expr(e) if matches!(ast.get_expr(*e), Expr::Super { .. })))
-        .map_or(0, |i| i + 1);
+        .map_or(head, |i| i + 1);
     let mut end = start;
     while end < body.len() {
         // the class expressions an initializer contains are declared

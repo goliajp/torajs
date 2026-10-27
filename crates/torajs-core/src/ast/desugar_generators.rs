@@ -213,20 +213,16 @@ fn desugar_one_generator(
     // is inferred from the prepared body below (`infer_yield_ann`).
     let sent_ty = gen_ret.clone().unwrap_or_else(|| "any".into());
 
-    // Param-destructuring prefix: parse_fn recorded how many
-    // synthesized `let leaf = __param_destr_N.<field>` stmts it
-    // prepended to the body. Peel them off — they move into the
-    // __Gen ctor (eager binding at the factory call per ES §9.2
-    // FunctionDeclarationInstantiation; a throwing destructure
-    // must fire at `f()`, not at the first `next()`). Leaf names
-    // become class fields so the state machine reads them via
-    // `this.<leaf>`.
-    let destr_prefix = ast
-        .gen_param_destr_prefix
-        .get(&gen_name)
-        .copied()
-        .unwrap_or(0);
-    let ctor_destr_lets: Vec<Stmt> = gen_body.drain(..destr_prefix).collect();
+    // Param-destructuring prefix: the parser recorded how many
+    // synthesized `let leaf = __param_destr_N.<field>` stmts it put
+    // right after the directive prologue. Peel them off — they move
+    // into the __Gen ctor (eager binding at the factory call, §10.2.11;
+    // a throwing destructure fires at `f()`, not at the first `next()`)
+    // — and leave the prologue, which says whether the body is strict.
+    // Leaf names become fields the state machine reads as `this.<leaf>`.
+    let n = ast.gen_param_destr_prefix.get(&gen_name).copied();
+    let at = super::sloppy_this_prologue::directive_prologue_len(&gen_body, &ast.exprs);
+    let ctor_destr_lets: Vec<Stmt> = gen_body.drain(at..at + n.unwrap_or(0)).collect();
     let destr_leaf_fields: Vec<String> = ctor_destr_lets
         .iter()
         .filter_map(|s| match s {

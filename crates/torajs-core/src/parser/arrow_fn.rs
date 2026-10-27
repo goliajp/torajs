@@ -123,13 +123,7 @@ impl<'a> Parser<'a> {
         self.finish_fn_body_strict(strict_outer, &params, &mut body)?;
         // V3-18 wedge — prepend destr-param lets to the body, matching
         // the parse_fn wedge.
-        let body = if param_destr_lets.is_empty() {
-            body
-        } else {
-            let mut full = param_destr_lets;
-            full.extend(body);
-            full
-        };
+        let body = self.prepend_param_lets(param_destr_lets, body);
         let eid = self.add_expr_at(
             start_pos,
             Expr::ArrowFn {

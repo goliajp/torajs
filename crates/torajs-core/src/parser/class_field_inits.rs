@@ -71,7 +71,11 @@ impl<'a> Parser<'a> {
                 // the body means either a base class or a ctor that
                 // never initializes `this` at all — the top is right
                 // for the first and moot for the second.
-                let at = self.super_stmt_index(&c.body).map_or(0, |i| i + 1);
+                let head = crate::ast::sloppy_this_prologue::directive_prologue_len(
+                    &c.body,
+                    &self.ast.exprs,
+                );
+                let at = self.super_stmt_index(&c.body).map_or(head, |i| i + 1);
                 let mut body = c.body;
                 // The default-materialization guards belong past the
                 // initializers (§10.2.2 order); the pass reads this.

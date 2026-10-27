@@ -67,11 +67,11 @@
 //!   §10.2.1.4 fires a default on an explicit `undefined` argument,
 //!   which only a callee-side guard can observe (the pad fills
 //!   missing positions only). See [`converting_default`].
-//! - Guards go at the very head of the body — BEFORE a destructured
-//!   param's unpack prefix, which is what §9.2's ordering wants
-//!   (the synthetic `__param_destr_N` materializes its default
-//!   before the unpack lets read it).
+//! - Guards go right after the directive prologue, ahead of a
+//!   destructured param's unpack `let`s (§9.2 order: `__param_destr_N`
+//!   takes its default before the unpack reads it).
 
+use super::sloppy_this_prologue::directive_prologue_len;
 use super::{Ast, BinOp, Expr, ExprId, Stmt};
 
 pub(crate) mod body_arguments;
@@ -270,8 +270,7 @@ fn patch_params(params: &mut [super::Param], pads: Vec<(usize, ExprId, Option<St
 /// exactly one `try { ... } catch (__async_err: any) { return
 /// Promise.reject(__async_err); }` (`build_async_body`, same shape
 /// for async class methods and async fn values), so guards for such
-/// a body go INSIDE that try; every other body takes the head
-/// splice. (Generators — sync AND async — are unaffected: their
+/// a body go INSIDE that try. (Generators — sync AND async — are not: their
 /// factory body is never async-wrapped, and instantiation abrupt
 /// completions there propagate synchronously per §27.3/§27.6.)
 ///
@@ -279,10 +278,11 @@ fn patch_params(params: &mut [super::Param], pads: Vec<(usize, ExprId, Option<St
 /// function but a class constructor, whose parser-prepended field
 /// initializers must run first (§10.2.2 initializes the instance's
 /// fields before FunctionDeclarationInstantiation evaluates the
-/// defaults; `constructor(o = this.x)` reads the initialized field).
-pub(super) fn splice_guards(body: &mut Vec<Stmt>, guards: Vec<Stmt>, at: usize) {
+/// defaults; `constructor(o = this.x)` reads the initialized field),
+/// and never ahead of the prologue that says whether it is strict.
+pub(super) fn splice_guards(body: &mut Vec<Stmt>, guards: Vec<Stmt>, at: usize, exprs: &[Expr]) {
     let list = guard_list_mut(body);
-    let at = at.min(list.len());
+    let at = at.max(directive_prologue_len(list, exprs)).min(list.len());
     list.splice(at..at, guards);
 }
 
@@ -376,7 +376,7 @@ pub fn materialize_expr_defaults(ast: &mut Ast) {
         if own_args {
             body_arguments::split_body_arguments(ast, &mut b);
         }
-        splice_guards(&mut b, guards, at);
+        splice_guards(&mut b, guards, at, &ast.exprs);
         if let Stmt::FnDecl { body, .. } = &mut ast.stmts[si] {
             *body = b;
         }

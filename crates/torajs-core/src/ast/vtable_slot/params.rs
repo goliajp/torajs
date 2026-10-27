@@ -362,8 +362,7 @@ pub(super) fn split_rest(ps: &[Param]) -> (&[Param], Option<&Param>) {
 }
 
 /// Write each planned parameter list onto its declaration, behind the
-/// receiver the plan was computed without, and splice the guards for
-/// the defaults that left the call site.
+/// receiver the plan was computed without, and splice the guards.
 ///
 /// The guards are built first — minting their expressions needs the
 /// arena the walk borrows — and go in parameter order, so a later
@@ -382,20 +381,17 @@ fn apply_param_plan(ast: &mut Ast, mut plan: HashMap<String, RowPlan>) {
             stmts.push(super::super::apply_args_materialize::build_default_guard(
                 ast, p, *d,
             ));
-            // A parameter that is STILL one keeps a default — now the
-            // `undefined` literal, which needs no scope and is what
-            // the guard fires on. That is also what evicts the method
-            // NAME from `apply_default_args`' by-name table when some
-            // unrelated class declares the same name with a real
-            // default: an evicted name is padded by arity instead, and
-            // arity sends the undefined this guard is waiting for.
-            // Clearing the default outright let that other class's
-            // literal be pasted into this row's call sites (`f(1)` on
-            // a row owing 5 answered 4 with a stray 3 next door). A
-            // parameter the tail swallowed has no slot to keep it in,
-            // and needs none: a slot with a tail is already refused
-            // that table, by the rule that a variadic row is padded an
-            // EXTRA argument rather than an omitted one.
+            // A parameter that is STILL one keeps a default, now the
+            // `undefined` literal the guard fires on. That also evicts
+            // the method NAME from `apply_default_args`' by-name table
+            // when an unrelated class declares the same name with a
+            // real default: an evicted name is padded by arity, which
+            // sends the undefined this guard waits for. Clearing the
+            // default let that class's literal be pasted into this
+            // row's call sites (`f(1)` on a row owing 5 answered 4). A
+            // parameter the tail swallowed has no slot and needs none:
+            // a variadic row is padded an EXTRA argument, not an
+            // omitted one, so that table already refuses it.
             if let Some(param) = row.params.get_mut(*pi)
                 && &param.name == p
             {
@@ -406,34 +402,38 @@ fn apply_param_plan(ast: &mut Ast, mut plan: HashMap<String, RowPlan>) {
         head.insert(name.clone(), stmts);
     }
     let mut bodies = rebind::forward_bodies(ast, &plan);
-    fn walk(
-        stmts: &mut [Stmt],
-        plan: &HashMap<String, RowPlan>,
-        head: &mut HashMap<String, Vec<Stmt>>,
-        bodies: &mut HashMap<String, Vec<Stmt>>,
-    ) {
-        for s in stmts {
-            match s {
-                Stmt::Multi(inner) => walk(inner, plan, head, bodies),
-                Stmt::FnDecl {
-                    name, params, body, ..
-                } => {
-                    if let Some(row) = plan.get(name.as_str()) {
-                        params.truncate(1);
-                        params.extend(row.params.iter().cloned());
-                        if let Some(b) = bodies.remove(name.as_str()) {
-                            *body = b;
-                        }
-                        if let Some(g) = head.remove(name.as_str()) {
-                            super::super::apply_args_materialize::splice_guards(body, g, 0);
-                        }
+    install_rows(&mut ast.stmts, &ast.exprs, &plan, &mut head, &mut bodies);
+}
+
+/// Give each planned row's declaration its new parameters, its
+/// forwarded body and its default guards.
+fn install_rows(
+    stmts: &mut [Stmt],
+    exprs: &[Expr],
+    plan: &HashMap<String, RowPlan>,
+    head: &mut HashMap<String, Vec<Stmt>>,
+    bodies: &mut HashMap<String, Vec<Stmt>>,
+) {
+    for s in stmts {
+        match s {
+            Stmt::Multi(inner) => install_rows(inner, exprs, plan, head, bodies),
+            Stmt::FnDecl {
+                name, params, body, ..
+            } => {
+                if let Some(row) = plan.get(name.as_str()) {
+                    params.truncate(1);
+                    params.extend(row.params.iter().cloned());
+                    if let Some(b) = bodies.remove(name.as_str()) {
+                        *body = b;
+                    }
+                    if let Some(g) = head.remove(name.as_str()) {
+                        super::super::apply_args_materialize::splice_guards(body, g, 0, exprs);
                     }
                 }
-                _ => {}
             }
+            _ => {}
         }
     }
-    walk(&mut ast.stmts, &plan, &mut head, &mut bodies);
 }
 
 #[cfg(test)]

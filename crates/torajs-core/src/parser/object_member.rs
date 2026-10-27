@@ -164,13 +164,7 @@ impl<'a> Parser<'a> {
         self.finish_fn_body_strict(strict_outer, &params, &mut body)?;
         // Prepend destructuring-param helper lets (same shape as
         // non-async method shorthand at parser.rs:4988).
-        let body = if destr_lets.is_empty() {
-            body
-        } else {
-            let mut full = destr_lets;
-            full.extend(body);
-            full
-        };
+        let body = self.prepend_param_lets(destr_lets, body);
 
         // Mint synth name + emit synth FnDecl. Reuses `synth_classes`
         // — the field is `Vec<Stmt>`, name's historical (P8.5 class-

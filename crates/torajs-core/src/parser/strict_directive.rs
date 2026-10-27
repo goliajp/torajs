@@ -25,8 +25,7 @@
 //! formatter that re-emitted a synthetic directive could print source
 //! its own parser rejects. The injected statements are therefore
 //! recorded in `ast.synth_strict_directives`, and `tr fmt` skips
-//! exactly those. The same early error is why injection stops at a
-//! non-simple parameter list (see `finish_fn_body_strict`).
+//! exactly those.
 //!
 //! ## Why the prologue is recognised at the STATEMENT level
 //!
@@ -364,17 +363,11 @@ impl Parser<'_> {
     /// Call site is uniform: immediately after
     /// `reject_use_strict_with_non_simple_params`, on the raw body,
     /// before any per-parameter destructuring `let`s are prepended.
-    /// That ordering is load-bearing twice over — the §15.1.3 gate has
-    /// already judged the body the user actually wrote, so a synthetic
-    /// directive can never manufacture that SyntaxError, and the
-    /// directive lands at index 0 of a body no prefix has been added
-    /// to yet, which is where a prologue probe looks.
-    ///
-    /// A non-simple parameter list is skipped rather than injected
-    /// into: that is the very shape §15.1.3 forbids from carrying the
-    /// directive, and the prepended destructuring `let`s would push it
-    /// off the head anyway. Such a function keeps today's binding —
-    /// recorded residue, not a silent wrap.
+    /// That ordering is load-bearing: the §15.1.3 gate has already
+    /// judged the body the user actually wrote, so a synthetic
+    /// directive never manufactures that SyntaxError, which is why a
+    /// non-simple parameter list gets one too. The destructuring
+    /// `let`s go in after it (`prepend_param_lets`).
     pub(super) fn finish_fn_body_strict(
         &mut self,
         inherited: bool,
@@ -402,12 +395,6 @@ impl Parser<'_> {
         }
         // A prologue that already says it needs nothing written.
         if self.prologue_says_use_strict(body) {
-            return Ok(());
-        }
-        let simple = params
-            .iter()
-            .all(|p| p.default.is_none() && !p.is_rest && !p.name.starts_with("__param_destr_"));
-        if !simple {
             return Ok(());
         }
         let e = crate::ast::sloppy_this_prologue::mint_use_strict_directive(&mut self.ast);

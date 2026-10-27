@@ -1,0 +1,21 @@
+class dflt TypeError
+class rest TypeError
+class destr TypeError
+class static dflt TypeError
+class gen destr TypeError
+class this true true true
+class args 5 5 5
+fn dflt TypeError
+fn rest TypeError
+fn destr TypeError
+fnexpr dflt TypeError
+fnexpr destr TypeError
+arrow dflt TypeError
+arrow rest TypeError
+arrow destr TypeError
+objmethod dflt TypeError
+objmethod destr TypeError
+gen destr TypeError
+fn this true true
+fn args 5 5
+sloppy object object object,3 9 0
