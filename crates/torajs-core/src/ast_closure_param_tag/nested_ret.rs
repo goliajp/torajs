@@ -103,11 +103,13 @@ impl NestedRets {
                             slots.push(Delivery {
                                 slot: Slot::Ret(name.clone()),
                                 lits,
-                                closed: flow.ret_closed(name, 1 + depth(ann)),
+                                closed: !member_entry(name)
+                                    && flow.ret_closed(name, 1 + depth(ann)),
                             });
                         }
                     }
-                    for (i, p) in params.iter().enumerate() {
+                    // a member call hands arguments the by-name calls miss
+                    for (i, p) in params.iter().enumerate().filter(|_| !member_entry(name)) {
                         if let Some(ann) = p.type_ann.as_deref().filter(|a| nested(a))
                             && flow.fixed_param(&p.name)
                             && let Some(lits) = args(ast, &flow, name, i)
@@ -207,6 +209,14 @@ impl NestedRets {
             write_back(&mut ast.stmts, &written);
         }
     }
+}
+
+/// A class method or a dispatch entry. `super.m()` calls it by name,
+/// but a member call the class desugar leaves for lowering (`x.m()`
+/// where an unrelated class declares `m` too) reaches it unseen, so
+/// its by-name calls are not all of its uses.
+fn member_entry(f: &str) -> bool {
+    crate::check_method_name::is_class_method_name(f)
 }
 
 fn lifted_name(ast: &Ast, e: ExprId) -> Option<String> {

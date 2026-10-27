@@ -238,3 +238,49 @@ fn a_returned_arrow_never_bound_keeps_its_reprs() {
     let a = ret_ann(&ast, &lifted);
     assert!(!inner_cls(&a), "{a}");
 }
+
+fn class_pass_output(src: &str) -> Ast {
+    let toks = crate::lexer::tokenize(src).expect("lex");
+    let mut ast = crate::parser::parse(src, &toks).expect("parse");
+    crate::ast::desugar_classes(&mut ast);
+    crate::ast::lift_arrow_fns(&mut ast);
+    super::super::tag_closure_arg_params(&mut ast);
+    ast
+}
+
+const K_MIX: &str = "class K {\n\
+                     mix(b: boolean): () => (x: number) => number { if (b) return () => f; return () => inc; }\n\
+                     app(g: () => (x: number) => number): number { return g()(3); }\n}\n\
+                     class J {\n\
+                     mix(b: boolean): () => (x: number) => number { return () => inc; }\n\
+                     app(g: () => (x: number) => number): number { return 7; }\n}\n\
+                     const k = new K();\n";
+
+// `super.m()` desugars to a call by name, while `k.m()` stays a member
+// call (`J` declares `m` too) until lowering picks the class: the
+// by-name call is not every use of the method
+
+#[test]
+fn a_method_called_through_super_keeps_its_return_open() {
+    let ast = class_pass_output(&format!(
+        "{HEAD}{K_MIX}class S extends K {{ run(): number {{ return super.mix(true)()(1); }} }}\n\
+         const h: (x: number) => number = k.mix(false)();\n\
+         console.log(h(1), new S().run());\n"
+    ));
+    assert_eq!(ret_ann(&ast, "__cm_K__mix"), BARE);
+}
+
+#[test]
+fn a_method_handed_a_closure_through_super_keeps_its_parameter() {
+    let ast = class_pass_output(&format!(
+        "{HEAD}{K_MIX}class S extends K {{ go(): number {{ return super.app(() => f); }} }}\n\
+         console.log(new S().go(), k.app(() => inc));\n"
+    ));
+    match decl(&ast, "__cm_K__app") {
+        Stmt::FnDecl { params, .. } => {
+            let p = params.iter().find(|p| p.name == "g").expect("param g");
+            assert_eq!(p.type_ann.as_deref(), Some(BARE));
+        }
+        _ => unreachable!(),
+    }
+}
