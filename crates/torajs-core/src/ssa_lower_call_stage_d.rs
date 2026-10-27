@@ -87,13 +87,9 @@ fn callable_value(
     callee: ExprId,
     args: &[ExprId],
 ) -> Option<Operand> {
-    // `g!(x)` calls what `g(x)` does, the boxed entry of a binding in
-    // the census included: the assertion has no runtime face
     if let Expr::As { expr, ty_ann } = ctx.ast.get_expr(callee)
         && ty_ann == "__nonnull__"
-        && matches!(ctx.ast.get_expr(*expr), Expr::Ident(_))
-        && let Some(op) =
-            crate::ssa_lower_call_closure_local::try_lower_with_this(ctx, eid, *expr, args, None)
+        && let Some(op) = nonnull_callee(ctx, eid, *expr, args)
     {
         return Some(op);
     }
@@ -106,4 +102,25 @@ fn callable_value(
         return Some(op);
     }
     None
+}
+
+/// `g!(x)` calls what `g(x)` does, and `o.g!(x)` what `o.g(x)` does
+/// when `o.g` is a property slot of the census: the boxed entry of a
+/// census slot included, as the assertion has no runtime face.
+fn nonnull_callee(
+    ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    inner: ExprId,
+    args: &[ExprId],
+) -> Option<Operand> {
+    use crate::ssa_lower_call_struct_method_dispatch as member;
+    match ctx.ast.get_expr(inner) {
+        Expr::Ident(_) => {
+            crate::ssa_lower_call_closure_local::try_lower_with_this(ctx, eid, inner, args, None)
+        }
+        Expr::Member { obj, name } if member::field_sig::is_face_slot_field(ctx, *obj, name) => {
+            member::try_lower(ctx, eid, inner, args)
+        }
+        _ => None,
+    }
 }

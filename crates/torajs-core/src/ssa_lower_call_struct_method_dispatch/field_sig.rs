@@ -65,7 +65,7 @@ pub(super) fn callable_field_is_variadic(
 /// Is `recv.name` a field of the property-slot census
 /// (`Ast::face_slots`), which some store handed a function value of
 /// another face? Its calls ride the boxed entry.
-pub(super) fn is_face_slot_field(ctx: &LowerCtx<'_>, obj: ExprId, name: &str) -> bool {
+pub(crate) fn is_face_slot_field(ctx: &LowerCtx<'_>, obj: ExprId, name: &str) -> bool {
     let census = &ctx.ast.face_slots;
     !census.fields.is_empty()
         && ctx

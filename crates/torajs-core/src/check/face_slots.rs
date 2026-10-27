@@ -122,10 +122,11 @@ pub(crate) fn record_param(checker: &mut Checker, owner: &str, p: &str) {
 /// the return; a rest-tail slot differs from none, as its calls take
 /// the boxed entry anyway.
 pub(crate) fn faces_differ(value_ty: &Type, slot_ty: &Type) -> bool {
-    let slot_ty = match slot_ty {
-        Type::Nullable(inner) => inner.as_ref(),
-        other => other,
-    };
+    // `F | undefined` into `G | undefined` hands over an `F` as well
+    let (value_ty, slot_ty) = (
+        elems::strip_nullable(value_ty),
+        elems::strip_nullable(slot_ty),
+    );
     let Type::Function(fps, fret) = slot_ty else {
         return false;
     };
@@ -225,14 +226,16 @@ pub(crate) fn ret_slot_let(
             false
         }
         Expr::Call { callee, .. }
-            if matches!(init_ty, Type::Function(..))
+            if matches!(elems::strip_nullable(init_ty), Type::Function(..))
                 && matches!(ast.get_expr(*callee), Expr::Ident(g) if ret_read(checker, g)) =>
         {
             checker.face_mismatch_lets.insert(init);
             true
         }
         // so does one initialized by an element of the element census
-        _ if matches!(init_ty, Type::Function(..)) && elem_value(checker, ast, init).is_some() => {
+        _ if matches!(elems::strip_nullable(init_ty), Type::Function(..))
+            && elem_value(checker, ast, init).is_some() =>
+        {
             checker.face_mismatch_lets.insert(init);
             true
         }

@@ -24,7 +24,7 @@ pub(crate) fn is_fn_elem(elem: &Type) -> bool {
     matches!(strip_nullable(elem), Type::Function(..))
 }
 
-fn strip_nullable(t: &Type) -> &Type {
+pub(super) fn strip_nullable(t: &Type) -> &Type {
     match t {
         Type::Nullable(inner) => inner.as_ref(),
         other => other,
@@ -129,8 +129,7 @@ pub(crate) fn record_array_flow(checker: &mut Checker, slot_ty: &Type, value_ty:
     let aliases = &mut checker.face_slots.elem_aliases;
     aliases.insert((ks.clone(), kv.clone()));
     aliases.insert((kv.clone(), ks.clone()));
-    let differ =
-        super::faces_differ(strip_nullable(v), s) || super::faces_differ(strip_nullable(s), v);
+    let differ = super::faces_differ(v, s) || super::faces_differ(s, v);
     for (k, other) in [(ks.clone(), &kv), (kv.clone(), &ks)] {
         if differ || checker.face_slots.elems.contains(other) {
             enter(checker, k);

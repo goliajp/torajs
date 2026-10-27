@@ -37,7 +37,7 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, SigId, Type};
 use crate::ssa_lower::{CLOSURE_FN_ADDR_OFF, LowerCtx, OBJ_HEADER_SIZE, intern_fn_sig};
 
-mod field_sig;
+pub(crate) mod field_sig;
 mod fnsig_call;
 use field_sig::{callable_field_is_variadic, is_face_slot_field};
 use fnsig_call::emit_fnsig_call;
