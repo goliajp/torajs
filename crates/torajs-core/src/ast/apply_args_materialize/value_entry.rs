@@ -195,10 +195,10 @@ fn entry_decl(
         .map(|d| d.map(|d| cloner.clone_expr(d)))
         .collect();
     crate::ast::clone_body_tables::migrate(&mut cloner);
-    let params: Vec<Param> = params.iter().map(|p| entry_param(ast, p)).collect();
     let args: Vec<ExprId> = (params.iter().zip(dflts))
         .map(|(p, d)| guarded_arg(ast, p, d))
         .collect();
+    let params: Vec<Param> = params.iter().map(|p| entry_param(ast, p)).collect();
     let callee = ast.add_expr(Expr::Ident(target.to_string()));
     let call = ast.add_expr(Expr::Call { callee, args });
     Stmt::FnDecl {
@@ -212,9 +212,9 @@ fn entry_decl(
     }
 }
 
-/// The argument the entry passes for its parameter `p`: spread for a
-/// rest, `p === undefined ? d : p` for one whose default `d` it runs,
-/// `p` as it is otherwise.
+/// The argument the entry passes for the target's parameter `p`: spread
+/// for a rest, `p === undefined ? d : p` for one whose default `d` it
+/// runs, `p` as it is otherwise.
 fn guarded_arg(ast: &mut Ast, p: &Param, d: Option<ExprId>) -> ExprId {
     let read = ast.add_expr(Expr::Ident(p.name.clone()));
     match d {
@@ -226,7 +226,15 @@ fn guarded_arg(ast: &mut Ast, p: &Param, d: Option<ExprId>) -> ExprId {
                 left: read,
                 right,
             });
-            let else_branch = ast.add_expr(Expr::Ident(p.name.clone()));
+            let mut else_branch = ast.add_expr(Expr::Ident(p.name.clone()));
+            // the entry's slot is wider than the target's (`T | undefined`);
+            // past the `undefined` test the value is the target's `T`
+            if let Some(t) = p.type_ann.as_deref().filter(|t| *t != "any") {
+                else_branch = ast.add_expr(Expr::As {
+                    expr: else_branch,
+                    ty_ann: t.to_string(),
+                });
+            }
             ast.add_expr(Expr::Ternary {
                 cond,
                 then_branch: d,
