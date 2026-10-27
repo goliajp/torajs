@@ -232,7 +232,7 @@ pub fn link_to_exec<F: ObjectFormat>(cfg: &LinkConfig<F>) -> Vec<u8> {
     // Allocate the output buffer and emit each region in order.
     let mut buf: Vec<u8> = Vec::with_capacity(layout.total_size as usize);
 
-    header.write_to(&mut buf);
+    buf.extend_from_slice(&header.to_bytes());
 
     pagezero.write_to(&mut buf);
     text_segment.write_to(&mut buf);
@@ -240,7 +240,7 @@ pub fn link_to_exec<F: ObjectFormat>(cfg: &LinkConfig<F>) -> Vec<u8> {
     write_load_dylinker(&mut buf);
     write_build_version(&mut buf);
     write_lc_main(&mut buf, u64::from(layout.entry_file_offset));
-    symtab_cmd.write_to(&mut buf);
+    buf.extend_from_slice(&symtab_cmd.to_bytes());
     write_dysymtab(&mut buf, 0, layout.nsyms);
     write_code_signature(&mut buf, layout.codesign_dataoff, layout.codesign_datasize);
 
@@ -273,7 +273,7 @@ pub fn link_to_exec<F: ObjectFormat>(cfg: &LinkConfig<F>) -> Vec<u8> {
     }
     for (i, _f) in cfg.funcs.iter().enumerate() {
         let nlist = Nlist64::defined_extern(strx_per_fn[i], 1, layout.fn_vaddrs[i]);
-        nlist.write_to(&mut buf);
+        buf.extend_from_slice(&nlist.to_bytes());
     }
     buf.extend_from_slice(strtab.as_bytes());
 

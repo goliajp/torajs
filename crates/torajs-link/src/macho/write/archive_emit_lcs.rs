@@ -142,7 +142,7 @@ pub(crate) fn write_header_and_load_commands(
         strsize: layout.strsize,
     };
 
-    header.write_to(buf);
+    buf.extend_from_slice(&header.to_bytes());
     pagezero.write_to(buf);
     text_segment.write_to(buf);
     // e8: __DATA_CONST → __DATA → __LINKEDIT in segment-vmaddr order.
@@ -163,7 +163,7 @@ pub(crate) fn write_header_and_load_commands(
     }
     write_build_version(buf);
     write_lc_main(buf, u64::from(layout.entry_file_offset));
-    symtab_cmd.write_to(buf);
+    buf.extend_from_slice(&symtab_cmd.to_bytes());
     let nlocalsym: u32 = (layout.member_layouts.iter())
         .map(|m| m.symtab.locals.len() as u32)
         .sum();
@@ -236,14 +236,14 @@ pub(crate) fn write_symtab_and_strtab<F>(
             &m.non_text_sections,
             member_data_layouts(layout, mi),
         );
-        Nlist64 {
+        let row = Nlist64 {
             n_strx: strtab.add(name),
             n_type,
             n_sect: section_ordinal(sect_addrs, vaddr),
             n_desc: 0,
             n_value: vaddr,
-        }
-        .write_to(buf);
+        };
+        buf.extend_from_slice(&row.to_bytes());
     };
     for (mi, m) in layout.member_layouts.iter().enumerate() {
         for row in &m.symtab.locals {
@@ -254,7 +254,7 @@ pub(crate) fn write_symtab_and_strtab<F>(
         .map(|(i, f)| (i, strtab.add(&f.name)))
         .collect();
     for (i, strx) in user {
-        Nlist64::defined_extern(strx, 1, layout.fn_vaddrs[i]).write_to(buf);
+        buf.extend_from_slice(&Nlist64::defined_extern(strx, 1, layout.fn_vaddrs[i]).to_bytes());
     }
     for (mi, m) in layout.member_layouts.iter().enumerate() {
         for row in &m.symtab.externs {
@@ -272,7 +272,7 @@ fn write_user_symtab_only<F>(buf: &mut Vec<u8>, cfg: &LinkConfig<F>, layout: &Ar
         .map(|(i, f)| (i, strtab.add(&f.name)))
         .collect();
     for (i, strx) in rows {
-        Nlist64::defined_extern(strx, 1, layout.fn_vaddrs[i]).write_to(buf);
+        buf.extend_from_slice(&Nlist64::defined_extern(strx, 1, layout.fn_vaddrs[i]).to_bytes());
     }
     buf.extend_from_slice(strtab.as_bytes());
 }

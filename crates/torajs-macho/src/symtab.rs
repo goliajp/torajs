@@ -30,10 +30,6 @@
 //! `symoff` / `stroff` are file offsets, known only once a writer has
 //! laid out the whole file.
 
-use alloc::vec::Vec;
-
-use crate::write::{u32_le, u64_le};
-
 /// Load-command tag for `LC_SYMTAB`. See `<mach-o/loader.h>`.
 pub const LC_SYMTAB: u32 = 0x02;
 
@@ -73,22 +69,23 @@ pub const N_NO_DEAD_STRIP: u16 = 0x0020;
 /// `NO_SECT` — sentinel `n_sect` for undefined / absolute symbols.
 pub const NO_SECT: u8 = 0x00;
 
-/// Mirror of `symtab_command`. `symoff` / `stroff` / `strsize` are
-/// patched by the higher-level writer once the byte layout of the
-/// whole `.o` is decided. `nsyms` follows the symbol table the
-/// builder accumulates.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Mirror of `symtab_command` without its fixed `cmd` / `cmdsize`
+/// words, which [`SymtabCommand::to_bytes`] supplies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SymtabCommand {
+    /// `symoff` — file offset of the `nlist_64` table.
     pub symoff: u32,
+    /// `nsyms` — number of `nlist_64` entries.
     pub nsyms: u32,
+    /// `stroff` — file offset of the string table.
     pub stroff: u32,
+    /// `strsize` — size of the string table in bytes.
     pub strsize: u32,
 }
 
 impl SymtabCommand {
-    /// Build the canonical empty `LC_SYMTAB` skeleton — all four
-    /// offset / size fields zero. The higher-level writer patches
-    /// them once it knows the final byte layout.
+    /// The empty `LC_SYMTAB` skeleton — all four offset / size
+    /// fields zero, to be filled in once the file is laid out.
     pub fn zeroed() -> Self {
         Self {
             symoff: 0,
@@ -98,20 +95,22 @@ impl SymtabCommand {
         }
     }
 
-    /// Append the 24-byte little-endian on-disk form to `buf`.
-    pub fn write_to(&self, buf: &mut Vec<u8>) {
-        let start = buf.len();
-        u32_le(buf, LC_SYMTAB);
-        u32_le(buf, SYMTAB_COMMAND_SIZE);
-        u32_le(buf, self.symoff);
-        u32_le(buf, self.nsyms);
-        u32_le(buf, self.stroff);
-        u32_le(buf, self.strsize);
-        debug_assert_eq!(
-            (buf.len() - start) as u32,
+    /// The 24-byte little-endian on-disk form, `cmd` and `cmdsize`
+    /// included.
+    pub fn to_bytes(&self) -> [u8; SYMTAB_COMMAND_SIZE as usize] {
+        let fields = [
+            LC_SYMTAB,
             SYMTAB_COMMAND_SIZE,
-            "symtab_command must serialize to exactly 24 bytes"
-        );
+            self.symoff,
+            self.nsyms,
+            self.stroff,
+            self.strsize,
+        ];
+        let mut out = [0u8; SYMTAB_COMMAND_SIZE as usize];
+        for (slot, value) in out.chunks_exact_mut(4).zip(fields) {
+            slot.copy_from_slice(&value.to_le_bytes());
+        }
+        out
     }
 }
 
@@ -119,12 +118,18 @@ impl SymtabCommand {
 /// little-endian. `n_value` is section-relative for `N_SECT`-typed
 /// symbols (= byte offset within the section indicated by
 /// `n_sect`) and 0 for `N_UNDF`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Nlist64 {
+    /// `n_strx` — byte offset of the symbol's name in the string table.
     pub n_strx: u32,
+    /// `n_type` — [`N_STAB`] / `N_PEXT` / [`N_TYPE`] / [`N_EXT`] bits.
     pub n_type: u8,
+    /// `n_sect` — 1-based section ordinal, or [`NO_SECT`].
     pub n_sect: u8,
+    /// `n_desc` — reference and library-ordinal bits, e.g.
+    /// [`N_NO_DEAD_STRIP`].
     pub n_desc: u16,
+    /// `n_value` — the symbol's address (or, for a stab, its value).
     pub n_value: u64,
 }
 
@@ -156,19 +161,15 @@ impl Nlist64 {
         }
     }
 
-    /// Append the 16-byte little-endian on-disk form to `buf`.
-    pub fn write_to(&self, buf: &mut Vec<u8>) {
-        let start = buf.len();
-        u32_le(buf, self.n_strx);
-        buf.push(self.n_type);
-        buf.push(self.n_sect);
-        buf.extend_from_slice(&self.n_desc.to_le_bytes());
-        u64_le(buf, self.n_value);
-        debug_assert_eq!(
-            (buf.len() - start) as u32,
-            NLIST_64_SIZE,
-            "nlist_64 must serialize to exactly 16 bytes"
-        );
+    /// The 16-byte little-endian on-disk form.
+    pub fn to_bytes(&self) -> [u8; NLIST_64_SIZE as usize] {
+        let mut out = [0u8; NLIST_64_SIZE as usize];
+        out[0..4].copy_from_slice(&self.n_strx.to_le_bytes());
+        out[4] = self.n_type;
+        out[5] = self.n_sect;
+        out[6..8].copy_from_slice(&self.n_desc.to_le_bytes());
+        out[8..16].copy_from_slice(&self.n_value.to_le_bytes());
+        out
     }
 }
 
@@ -179,8 +180,7 @@ mod tests {
     #[test]
     fn symtab_command_zeroed_writes_24_bytes() {
         let cmd = SymtabCommand::zeroed();
-        let mut buf = Vec::new();
-        cmd.write_to(&mut buf);
+        let buf = cmd.to_bytes();
         assert_eq!(buf.len(), SYMTAB_COMMAND_SIZE as usize);
         // cmd @ 0..4 = LC_SYMTAB = 0x2
         assert_eq!(&buf[0..4], &[0x02, 0x00, 0x00, 0x00]);
@@ -198,8 +198,7 @@ mod tests {
             stroff: 0x230,
             strsize: 0x40,
         };
-        let mut buf = Vec::new();
-        cmd.write_to(&mut buf);
+        let buf = cmd.to_bytes();
         assert_eq!(&buf[8..12], &[0x00, 0x02, 0x00, 0x00]); // symoff
         assert_eq!(&buf[12..16], &[0x03, 0x00, 0x00, 0x00]); // nsyms
         assert_eq!(&buf[16..20], &[0x30, 0x02, 0x00, 0x00]); // stroff
@@ -210,8 +209,7 @@ mod tests {
     fn nlist64_defined_extern_writes_16_bytes_with_correct_type_bits() {
         // _foo at section 1, offset 0
         let entry = Nlist64::defined_extern(0x01, 1, 0);
-        let mut buf = Vec::new();
-        entry.write_to(&mut buf);
+        let buf = entry.to_bytes();
         assert_eq!(buf.len(), NLIST_64_SIZE as usize);
         // n_strx @ 0..4 = 1
         assert_eq!(&buf[0..4], &[0x01, 0x00, 0x00, 0x00]);
@@ -229,8 +227,7 @@ mod tests {
     fn nlist64_undefined_extern_uses_n_undf_no_sect() {
         // External undefined sym (e.g. _malloc reference)
         let entry = Nlist64::undefined_extern(0x10);
-        let mut buf = Vec::new();
-        entry.write_to(&mut buf);
+        let buf = entry.to_bytes();
         // n_strx @ 0..4 = 0x10
         assert_eq!(&buf[0..4], &[0x10, 0x00, 0x00, 0x00]);
         // n_type @ 4 = N_UNDF | N_EXT = 0x0 | 0x01 = 0x01
@@ -245,8 +242,7 @@ mod tests {
     fn nlist64_value_lands_at_correct_offset() {
         // Defined sym at offset 0x100 in section 1.
         let entry = Nlist64::defined_extern(0x05, 1, 0x100);
-        let mut buf = Vec::new();
-        entry.write_to(&mut buf);
+        let buf = entry.to_bytes();
         // n_value @ 8..16 = 0x100 LE
         assert_eq!(&buf[8..16], &[0x00, 0x01, 0, 0, 0, 0, 0, 0]);
     }

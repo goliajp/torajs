@@ -278,18 +278,18 @@ pub fn write_object(funcs: &[CompiledFunction]) -> Vec<u8> {
 
     // 6. Emit byte stream in file-byte order.
     let mut buf: Vec<u8> = Vec::with_capacity(total_size as usize);
-    header.write_to(&mut buf);
+    buf.extend_from_slice(&header.to_bytes());
     debug_assert_eq!(buf.len(), MachHeader64::SIZE);
 
     segment.write_to(&mut buf);
-    symtab_cmd.write_to(&mut buf);
+    buf.extend_from_slice(&symtab_cmd.to_bytes());
     debug_assert_eq!(buf.len() as u32, text_offset);
 
     buf.extend_from_slice(&text);
     debug_assert_eq!(buf.len() as u32, reloc_offset);
 
     for r in &reloc_entries {
-        r.write_to(&mut buf);
+        buf.extend_from_slice(&r.to_bytes());
     }
     debug_assert_eq!(buf.len() as u32, symoff);
 
@@ -300,13 +300,13 @@ pub fn write_object(funcs: &[CompiledFunction]) -> Vec<u8> {
             SECTION_TEXT_INDEX,
             u64::from(fn_offsets[i]),
         );
-        entry.write_to(&mut buf);
+        buf.extend_from_slice(&entry.to_bytes());
     }
     // Undefined externs second, in lexicographic order (matches
     // `extern_names` build above).
     for &strx in &extern_strx {
         let entry = Nlist64::undefined_extern(strx);
-        entry.write_to(&mut buf);
+        buf.extend_from_slice(&entry.to_bytes());
     }
     debug_assert_eq!(buf.len() as u32, stroff);
 

@@ -25,10 +25,6 @@
 //! table; `r_extern = 0` means it is a 1-based section ordinal. The
 //! builders here make symbol-keyed (`r_extern = 1`) entries.
 
-use alloc::vec::Vec;
-
-use crate::write::u32_le;
-
 /// ARM64 reloc type — 64-bit absolute pointer in a data section.
 /// `r_length = 3` (8 bytes), `r_pcrel = 0`.
 /// Mirrors `ARM64_RELOC_UNSIGNED`.
@@ -109,13 +105,21 @@ pub const RELOCATION_INFO_SIZE: u32 = 8;
 ///   - `r_type` ∈ `{0..15}`.
 ///
 /// All builder helpers below enforce these.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RelocationInfo {
+    /// `r_address` — offset of the patched bytes from the start of the
+    /// section.
     pub r_address: u32,
+    /// `r_symbolnum` — symbol index when `r_extern = 1`, else 1-based
+    /// section ordinal (24 bits).
     pub r_symbolnum: u32,
+    /// `r_pcrel` — 1 when the patched value is PC-relative.
     pub r_pcrel: u8,
+    /// `r_length` — log2 of the patched width in bytes.
     pub r_length: u8,
+    /// `r_extern` — 1 when `r_symbolnum` names a symbol.
     pub r_extern: u8,
+    /// `r_type` — one of the `ARM64_RELOC_*` values (4 bits).
     pub r_type: u8,
 }
 
@@ -124,12 +128,20 @@ impl RelocationInfo {
     /// = 2 (4-byte instruction word), `r_pcrel` = 1, `r_extern`
     /// = 1. `r_address` is the byte offset within `__TEXT,__text`
     /// where the BL instruction sits.
+    ///
+    /// # Panics
+    ///
+    /// When `sym_idx` does not fit in 24 bits.
     pub fn branch26(r_address: u32, sym_idx: u32) -> Self {
         Self::new_extern(r_address, sym_idx, ARM64_RELOC_BRANCH26, 1, 2)
     }
 
     /// 4-byte ADRP page-21 reloc — `ARM64_RELOC_PAGE21`.
     /// `r_length` = 2, `r_pcrel` = 1, `r_extern` = 1.
+    ///
+    /// # Panics
+    ///
+    /// When `sym_idx` does not fit in 24 bits.
     pub fn page21(r_address: u32, sym_idx: u32) -> Self {
         Self::new_extern(r_address, sym_idx, ARM64_RELOC_PAGE21, 1, 2)
     }
@@ -137,6 +149,10 @@ impl RelocationInfo {
     /// 4-byte ADD page-off-12 reloc — `ARM64_RELOC_PAGEOFF12`.
     /// `r_length` = 2, `r_pcrel` = 0, `r_extern` = 1. Always
     /// follows a `page21` on the matching ADD instruction.
+    ///
+    /// # Panics
+    ///
+    /// When `sym_idx` does not fit in 24 bits.
     pub fn pageoff12(r_address: u32, sym_idx: u32) -> Self {
         Self::new_extern(r_address, sym_idx, ARM64_RELOC_PAGEOFF12, 0, 2)
     }
@@ -144,6 +160,10 @@ impl RelocationInfo {
     /// 8-byte absolute pointer reloc — `ARM64_RELOC_UNSIGNED`.
     /// `r_length` = 3 (8 bytes), `r_pcrel` = 0, `r_extern` = 1.
     /// Used in data sections (vtable slots, static fn ptrs).
+    ///
+    /// # Panics
+    ///
+    /// When `sym_idx` does not fit in 24 bits.
     pub fn unsigned64(r_address: u32, sym_idx: u32) -> Self {
         Self::new_extern(r_address, sym_idx, ARM64_RELOC_UNSIGNED, 0, 3)
     }
@@ -163,16 +183,12 @@ impl RelocationInfo {
         }
     }
 
-    /// Append the 8-byte little-endian on-disk form to `buf`.
-    pub fn write_to(&self, buf: &mut Vec<u8>) {
-        let start = buf.len();
-        u32_le(buf, self.r_address);
-        u32_le(buf, self.packed_word());
-        debug_assert_eq!(
-            (buf.len() - start) as u32,
-            RELOCATION_INFO_SIZE,
-            "relocation_info must serialize to exactly 8 bytes"
-        );
+    /// The 8-byte little-endian on-disk form.
+    pub fn to_bytes(&self) -> [u8; RELOCATION_INFO_SIZE as usize] {
+        let mut out = [0u8; RELOCATION_INFO_SIZE as usize];
+        out[0..4].copy_from_slice(&self.r_address.to_le_bytes());
+        out[4..8].copy_from_slice(&self.packed_word().to_le_bytes());
+        out
     }
 
     /// Pack `r_symbolnum` (24 bits) | `r_pcrel` (1) | `r_length`
@@ -207,8 +223,7 @@ mod tests {
         //   r_type      = 2   << 28 = 0x2000_0000
         //   ───────────────────────  0x2D00_0005
         let r = RelocationInfo::branch26(0x10, 0x05);
-        let mut buf = Vec::new();
-        r.write_to(&mut buf);
+        let buf = r.to_bytes();
         assert_eq!(buf.len(), 8);
         // r_address @ 0..4 = 0x10
         assert_eq!(&buf[0..4], &[0x10, 0x00, 0x00, 0x00]);
@@ -226,8 +241,7 @@ mod tests {
         //   r_symbolnum = 0x000003
         //   ─────────────────────────── 0x3D00_0003
         let r = RelocationInfo::page21(0x20, 0x03);
-        let mut buf = Vec::new();
-        r.write_to(&mut buf);
+        let buf = r.to_bytes();
         assert_eq!(&buf[0..4], &[0x20, 0x00, 0x00, 0x00]);
         assert_eq!(&buf[4..8], &[0x03, 0x00, 0x00, 0x3D]);
     }
@@ -242,8 +256,7 @@ mod tests {
         //   r_symbolnum = 0x000003
         //   ─────────────────────────────── 0x4C00_0003
         let r = RelocationInfo::pageoff12(0x24, 0x03);
-        let mut buf = Vec::new();
-        r.write_to(&mut buf);
+        let buf = r.to_bytes();
         assert_eq!(&buf[0..4], &[0x24, 0x00, 0x00, 0x00]);
         assert_eq!(&buf[4..8], &[0x03, 0x00, 0x00, 0x4C]);
     }
@@ -258,8 +271,7 @@ mod tests {
         //   r_symbolnum = 0x000007
         //   ─────────────────────────────── 0x0E00_0007
         let r = RelocationInfo::unsigned64(0x00, 0x07);
-        let mut buf = Vec::new();
-        r.write_to(&mut buf);
+        let buf = r.to_bytes();
         assert_eq!(&buf[0..4], &[0x00, 0x00, 0x00, 0x00]);
         assert_eq!(&buf[4..8], &[0x07, 0x00, 0x00, 0x0E]);
     }
@@ -277,8 +289,7 @@ mod tests {
     fn r_symbolnum_max_24_bit_value_round_trips() {
         // 0xFFFFFF — the largest legal r_symbolnum.
         let r = RelocationInfo::branch26(0, 0xFF_FFFF);
-        let mut buf = Vec::new();
-        r.write_to(&mut buf);
+        let buf = r.to_bytes();
         // packed = 0xFFFFFF | (1<<24) | (2<<25) | (1<<27) | (2<<28)
         //        = 0x00FF_FFFF | 0x2D00_0000 = 0x2DFF_FFFF
         // LE → [FF, FF, FF, 2D]

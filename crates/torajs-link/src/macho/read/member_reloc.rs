@@ -149,7 +149,7 @@ pub fn parse_member_text_relocs(
 
 /// Decode `nreloc` consecutive 8-byte `relocation_info` entries
 /// starting at file offset `reloff`. Pure bit-unpack; mirrors the
-/// inverse of `RelocationInfo::write_to` in `torajs-macho`.
+/// inverse of `RelocationInfo::to_bytes` in `torajs-macho`.
 pub(crate) fn decode_reloc_table(
     bytes: &[u8],
     reloff: u32,
@@ -383,8 +383,7 @@ mod tests {
     fn page21_bit_unpack_matches_encoder() {
         use torajs_macho::RelocationInfo;
         let info = RelocationInfo::page21(0x40, 5);
-        let mut buf: Vec<u8> = Vec::new();
-        info.write_to(&mut buf);
+        let buf = info.to_bytes();
         assert_eq!(buf.len(), RELOCATION_INFO_SIZE as usize);
 
         // Hand-construct a 32-byte mock member whose only content

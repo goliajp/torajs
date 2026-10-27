@@ -1,10 +1,11 @@
 [package]
 name = "torajs-macho"
-description = "Mach-O 64-bit format vocabulary: the constants and fixed-size records of `mach-o/loader.h`, `mach-o/nlist.h` and `mach-o/reloc.h` (arm64), with little-endian encode / decode. `no_std`, 0 dependencies."
+description = "Mach-O 64-bit format vocabulary: the constants and fixed-size records of `mach-o/loader.h`, `mach-o/nlist.h` and `mach-o/reloc.h` (arm64), with little-endian encode / decode to fixed-size byte arrays. `no_std`, no allocator, 0 dependencies."
 keywords = ["mach-o", "macho", "object-file", "linker", "no-std"]
-categories = ["development-tools", "no-std", "parser-implementations"]
+categories = ["development-tools", "no-std", "no-std::no-alloc", "parser-implementations"]
 readme = "README.md"
 documentation = "https://docs.rs/torajs-macho"
+rust-version = "1.85"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

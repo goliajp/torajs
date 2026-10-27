@@ -19,10 +19,6 @@
 //!
 //! Total = 32 bytes, little-endian on aarch64 Apple Silicon.
 
-use alloc::vec::Vec;
-
-use crate::write::u32_le;
-
 /// `MH_MAGIC_64` — 64-bit Mach-O magic, little-endian host
 /// (the on-disk byte order is `CF FA ED FE`).
 pub const MH_MAGIC_64: u32 = 0xFEED_FACF;
@@ -58,18 +54,27 @@ pub const MH_TWOLEVEL: u32 = 0x80;
 pub const MH_PIE: u32 = 0x0020_0000;
 
 /// In-memory representation of `mach_header_64`. Every field maps
-/// 1:1 to a 4-byte slot in the on-disk layout. `write_to` is the
-/// only way to serialize it — there's no `Default::default()` that
-/// would silently produce an invalid (`magic = 0`) header.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// 1:1 to a 4-byte slot in the on-disk layout. There is no
+/// `Default`, which would produce an invalid (`magic = 0`) header.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MachHeader64 {
+    /// `magic` — [`MH_MAGIC_64`] for a 64-bit image.
     pub magic: u32,
+    /// `cputype` — the CPU family, e.g. [`CPU_TYPE_ARM64`].
     pub cputype: u32,
+    /// `cpusubtype` — the variant within `cputype`, e.g.
+    /// [`CPU_SUBTYPE_ARM64_ALL`].
     pub cpusubtype: u32,
+    /// `filetype` — what the file is: [`MH_OBJECT`], [`MH_EXECUTE`], …
     pub filetype: u32,
+    /// `ncmds` — number of load commands that follow the header.
     pub ncmds: u32,
+    /// `sizeofcmds` — total size in bytes of those load commands.
     pub sizeofcmds: u32,
+    /// `flags` — `MH_*` bits such as [`MH_SUBSECTIONS_VIA_SYMBOLS`] or
+    /// [`MH_PIE`].
     pub flags: u32,
+    /// `reserved` — present only in the 64-bit header; always 0.
     pub reserved: u32,
 }
 
@@ -123,28 +128,31 @@ impl MachHeader64 {
 
     /// Overwrite the first [`Self::SIZE`] bytes of `bytes` with this
     /// header.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `bytes` is shorter than [`Self::SIZE`].
     pub fn write_over(&self, bytes: &mut [u8]) {
-        let mut buf = Vec::with_capacity(Self::SIZE);
-        self.write_to(&mut buf);
-        bytes[..Self::SIZE].copy_from_slice(&buf);
+        bytes[..Self::SIZE].copy_from_slice(&self.to_bytes());
     }
 
-    /// Append the 32-byte little-endian on-disk form to `buf`.
-    pub fn write_to(&self, buf: &mut Vec<u8>) {
-        let start = buf.len();
-        u32_le(buf, self.magic);
-        u32_le(buf, self.cputype);
-        u32_le(buf, self.cpusubtype);
-        u32_le(buf, self.filetype);
-        u32_le(buf, self.ncmds);
-        u32_le(buf, self.sizeofcmds);
-        u32_le(buf, self.flags);
-        u32_le(buf, self.reserved);
-        debug_assert_eq!(
-            buf.len() - start,
-            Self::SIZE,
-            "mach_header_64 must serialize to exactly 32 bytes"
-        );
+    /// The 32-byte little-endian on-disk form.
+    pub fn to_bytes(&self) -> [u8; Self::SIZE] {
+        let fields = [
+            self.magic,
+            self.cputype,
+            self.cpusubtype,
+            self.filetype,
+            self.ncmds,
+            self.sizeofcmds,
+            self.flags,
+            self.reserved,
+        ];
+        let mut out = [0u8; Self::SIZE];
+        for (slot, value) in out.chunks_exact_mut(4).zip(fields) {
+            slot.copy_from_slice(&value.to_le_bytes());
+        }
+        out
     }
 }
 
@@ -167,8 +175,7 @@ mod tests {
     /// ```
     #[test]
     fn arm64_object_default_byte_equal() {
-        let mut buf = Vec::new();
-        MachHeader64::arm64_object().write_to(&mut buf);
+        let buf = MachHeader64::arm64_object().to_bytes();
         let expected: [u8; MachHeader64::SIZE] = [
             0xCF, 0xFA, 0xED, 0xFE, // magic
             0x0C, 0x00, 0x00, 0x01, // cputype
@@ -180,8 +187,7 @@ mod tests {
             0x00, 0x00, 0x00, 0x00, // reserved
         ];
         assert_eq!(
-            buf.as_slice(),
-            expected.as_slice(),
+            buf, expected,
             "default arm64 MH_OBJECT header bytes diverge from spec layout"
         );
     }
@@ -197,8 +203,7 @@ mod tests {
         header.sizeofcmds = 0x48; // e.g. two LC_SEGMENT_64 stubs
         header.flags = 0x2000; // MH_SUBSECTIONS_VIA_SYMBOLS
 
-        let mut buf = Vec::new();
-        header.write_to(&mut buf);
+        let buf = header.to_bytes();
 
         // ncmds @ 16..20
         assert_eq!(&buf[16..20], &[0x02, 0x00, 0x00, 0x00]);
@@ -211,12 +216,11 @@ mod tests {
     }
 
     #[test]
-    fn parse_reads_back_what_write_to_wrote() {
+    fn parse_reads_back_what_to_bytes_wrote() {
         let mut header = MachHeader64::arm64_object();
         header.ncmds = 3;
         header.flags = MH_SUBSECTIONS_VIA_SYMBOLS;
-        let mut buf = Vec::new();
-        header.write_to(&mut buf);
+        let mut buf = header.to_bytes();
         assert_eq!(MachHeader64::parse(&buf), Some(header));
         assert!(header.splits_at_symbols());
         assert!(!MachHeader64::arm64_object().splits_at_symbols());
@@ -229,8 +233,7 @@ mod tests {
     /// A short buffer or another magic is not a 64-bit Mach-O header.
     #[test]
     fn parse_rejects_short_or_foreign_bytes() {
-        let mut buf = Vec::new();
-        MachHeader64::arm64_object().write_to(&mut buf);
+        let mut buf = MachHeader64::arm64_object().to_bytes();
         assert_eq!(MachHeader64::parse(&buf[..31]), None);
         buf[0] ^= 1;
         assert_eq!(MachHeader64::parse(&buf), None);
@@ -239,8 +242,7 @@ mod tests {
 
     #[test]
     fn size_is_32_bytes() {
-        let mut buf = Vec::new();
-        MachHeader64::arm64_object().write_to(&mut buf);
+        let buf = MachHeader64::arm64_object().to_bytes();
         assert_eq!(buf.len(), MachHeader64::SIZE);
         assert_eq!(MachHeader64::SIZE, 32);
     }

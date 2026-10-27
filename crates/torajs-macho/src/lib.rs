@@ -4,24 +4,31 @@
 //! `<mach-o/loader.h>`, `<mach-o/nlist.h>` and `<mach-o/reloc.h>`
 //! (with the arm64 relocation types of `<mach-o/arm64/reloc.h>`),
 //! spelled field-for-field so a reader or writer can be audited
-//! against the headers. Records encode to and decode from their
-//! little-endian on-disk form; nothing here knows about any
-//! particular reader, writer or linker.
+//! against the headers. Records encode to (and the header decodes
+//! from) their little-endian on-disk form as fixed-size byte arrays;
+//! nothing here knows about any particular reader, writer or linker.
 //!
-//! `no_std` with `alloc` (the encoders append to a `Vec<u8>`), no
-//! dependencies, no `unsafe`.
+//! `no_std` without `alloc`, no dependencies, no `unsafe`.
+//!
+//! ```
+//! use torajs_macho::{MachHeader64, Nlist64, MH_MAGIC_64, N_EXT, N_SECT};
+//!
+//! let bytes = MachHeader64::arm64_object().to_bytes();
+//! assert_eq!(MachHeader64::parse(&bytes).unwrap().magic, MH_MAGIC_64);
+//!
+//! let sym = Nlist64::defined_extern(1, 1, 0x40).to_bytes();
+//! assert_eq!(sym[4], N_SECT | N_EXT);
+//! ```
 
 #![no_std]
 #![forbid(unsafe_code)]
-
-extern crate alloc;
+#![deny(missing_docs, missing_debug_implementations)]
 
 pub mod header;
 pub mod load_command;
 pub mod reloc;
 pub mod segment;
 pub mod symtab;
-mod write;
 
 pub use header::{
     CPU_SUBTYPE_ARM64_ALL, CPU_TYPE_ARM64, MH_DYLDLINK, MH_EXECUTE, MH_MAGIC_64, MH_NOUNDEFS,
