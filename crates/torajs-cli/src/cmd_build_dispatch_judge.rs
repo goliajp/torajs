@@ -285,6 +285,12 @@ pub(crate) fn judge(module: &Module, live: &[bool]) -> DispatchJudgment {
     let mut memo = CalleeMemo::new(module);
     for f in crate::cmd_build_dispatch_judge_callee::live_funcs(module, live) {
         let synth_error_fn = is_synth_error_fn(&f.name);
+        for mid in crate::cmd_build_dispatch_judge_callee::tail_method_mids(f) {
+            match mid {
+                Some(mid) => observed.push(mid),
+                None => fallback = true,
+            }
+        }
         for b in &f.blocks {
             for inst in &b.insts {
                 let InstKind::Call(fid, args) = &inst.kind else {

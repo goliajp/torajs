@@ -89,7 +89,15 @@ pub(crate) fn try_lower(
         Operand::ConstPtrNull
     };
 
-    let result = emit_any_method_call(ctx, recv, &name, recv_slot, args);
+    let result = if crate::ssa_lower_tail_call::method_site(ctx, callee) {
+        let site = (obj, recv, recv_tok, recv_slot);
+        match crate::ssa_lower_tail_call::method::emit(ctx, site, &name, args) {
+            Ok(tail) => return Some(tail),
+            Err(result) => result,
+        }
+    } else {
+        emit_any_method_call(ctx, recv, &name, recv_slot, args)
+    };
     ctx.unpark_owned_temp(recv_tok);
     // A Call-shaped receiver (`s.bold().italics()`) is an owned Any
     // temp the runtime only borrowed — release it or every chained

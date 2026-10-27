@@ -72,7 +72,17 @@ const SEAMS: [&str; 3] = [
 /// `lastIndex`. Spelling §7.1.1.1 literally retired the question
 /// instead of answering it: the whole regex any-argument lane left
 /// the table on measurement.
-const EXEMPT: [(&str, &str); 0] = [];
+///
+/// The tail-position method shim is the one entry since: a site
+/// reaches it only through the answer of `__torajs_any_tail_method`,
+/// which takes the same mid, and the judgment reads that mid off the
+/// resolver call (`tail_method_slots`), so the families the shim
+/// dispatches are kept as an ordinary method call's are.
+const EXEMPT: [(&str, &str); 1] = [(
+    "__torajs_any_tail_method_shim",
+    "dispatches only the mid its site passes to __torajs_any_tail_method, \
+     which the judgment observes",
+)];
 
 type Key = (String, String);
 

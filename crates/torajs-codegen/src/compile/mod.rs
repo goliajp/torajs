@@ -52,6 +52,7 @@ mod rc_dec;
 mod refs;
 mod selinc;
 mod sibcall;
+mod sibcall_escape;
 pub(crate) mod slot;
 mod store_pair;
 mod str_append;

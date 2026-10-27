@@ -221,6 +221,7 @@ pub(crate) const COMPILER_SOURCE_FILES: &[&str] = &[
     "src/ssa_lower_for_of_teardown.rs",
     "src/ssa_lower_intrinsics_iterator.rs",
     "src/ssa_lower_tail_call.rs",
+    "src/ssa_lower_tail_call/method.rs",
     "src/ssa_lower_tail_call/own.rs",
     "src/ssa_lower_teardown.rs",
 ];

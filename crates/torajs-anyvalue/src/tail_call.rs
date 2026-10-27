@@ -32,7 +32,11 @@
 
 use crate::method_call::{MAX_BOXED_ARGS, closure_boxed_entry, recv_first_shift};
 use crate::method_call_closure_dispatch::__torajs_any_call;
-use crate::nanbox::{AnyValue, VALUE_UNDEFINED};
+use core::ffi::c_void;
+
+use torajs_rc::Tag;
+
+use crate::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr, is_cell};
 
 /// The argv of the call a tail-position site makes, `MAX_BOXED_ARGS`
 /// wide because a boxed adapter reads its whole param count. Every
@@ -88,6 +92,109 @@ pub unsafe extern "C" fn __torajs_any_tail_entry_own(
             return own;
         }
         shim
+    }
+}
+
+/// Resolve the tail-position method call `recv.name(args…)` without
+/// making it, answering the value the site enters with, owned by the
+/// site; `recv` is borrowed. Pads the argv past `argc`.
+///
+/// When `recv` is an ordinary object whose own data property `name`
+/// holds a plain closure of `body`, the method call would enter that
+/// closure without its receiver (`method_call_dynobj`), so the answer
+/// is the closure, which the site enters through the owned copy of
+/// `body`. Anything else answers `recv`, which the site hands to
+/// [`__torajs_any_tail_method_shim`].
+/// `mid` is the shim's method id, carried here for the link's
+/// dispatch judgment, which reads it off this call.
+///
+/// # Safety
+/// `name` is the interned key Str the ordinary call passes; `argc` is
+/// at most `MAX_BOXED_ARGS`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_any_tail_method(
+    recv: AnyValue,
+    _mid: i64,
+    name: *const u8,
+    argc: i64,
+    body: u64,
+) -> AnyValue {
+    unsafe {
+        __torajs_any_tail_entry(recv, argc, 1);
+        let answer = match own_data_closure(recv, name) {
+            Some(f) if closure_body(f) == body => f,
+            _ => recv,
+        };
+        crate::nanbox_ffi::__torajs_anyv_rc_inc(answer);
+        answer
+    }
+}
+
+/// The plain closure `recv`'s own data property `name` holds, when
+/// `recv` is an ordinary object (no Proxy).
+unsafe fn own_data_closure(recv: AnyValue, name: *const u8) -> Option<AnyValue> {
+    unsafe extern "C" {
+        fn __torajs_dynobj_get_tag(obj: *const c_void, key: *const c_void) -> u64;
+        fn __torajs_dynobj_get_value(obj: *const c_void, key: *const c_void) -> u64;
+    }
+    unsafe {
+        if !is_cell(recv) || crate::proxy::is_proxy(recv) {
+            return None;
+        }
+        let obj = as_void_ptr(recv);
+        if (obj.cast::<u8>().add(4) as *const u16).read() != Tag::DynObj as u16 {
+            return None;
+        }
+        let key = name as *const c_void;
+        // 4 = a heap cell stored as a data property
+        if __torajs_dynobj_get_tag(obj, key) != 4 {
+            return None;
+        }
+        let f = __torajs_dynobj_get_value(obj, key);
+        let cell = as_void_ptr(f);
+        let reified = crate::method_value::builtin_method_mid(cell).is_some()
+            || crate::method_value_class::class_method_adapter(cell).is_some();
+        (!reified && plain_closure_entry(f).is_some()).then_some(f)
+    }
+}
+
+/// The ordinary method call `recv.name(args…)` over the receiver
+/// reference [`__torajs_any_tail_method`] took, released after it. The
+/// site passes the method past the adapter ABI's three arguments,
+/// which an adapter never reads. The argv is copied out first: the
+/// call can run another tail-position site.
+///
+/// # Safety
+/// As [`crate::method_call::__torajs_any_method_call`]; the site owns
+/// one reference on `recv`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_any_tail_method_shim(
+    recv: AnyValue,
+    argv: *const u64,
+    argc: i64,
+    mid: i64,
+    name: *const u8,
+) -> AnyValue {
+    unsafe {
+        let mut buf = [VALUE_UNDEFINED; MAX_BOXED_ARGS];
+        let n = (argc.max(0) as usize).min(MAX_BOXED_ARGS);
+        for (i, slot) in buf.iter_mut().enumerate().take(n) {
+            *slot = *argv.add(i);
+        }
+        // the variable slot the ordinary call names is gone with the
+        // caller's frame; a receiver cell never moves
+        let mut slot = recv;
+        let out = crate::method_call::__torajs_any_method_call(
+            recv,
+            mid,
+            name,
+            0,
+            &mut slot,
+            buf.as_ptr(),
+            argc,
+        );
+        crate::nanbox_ffi::__torajs_anyv_rc_dec(recv);
+        out
     }
 }
 

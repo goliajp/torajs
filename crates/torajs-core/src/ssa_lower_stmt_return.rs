@@ -148,6 +148,9 @@ fn lower_return_value(ctx: &mut LowerCtx, eid: crate::ast::ExprId) -> Operand {
 }
 
 pub(crate) fn lower(ctx: &mut LowerCtx, maybe: Option<crate::ast::ExprId>) {
+    if crate::ssa_lower_tail_call::lower_conditional_return(ctx, maybe) {
+        return;
+    }
     // A moved mark says "THIS return hands the local to the caller",
     // and it is a compile-time flag on the binding — left standing it
     // also silenced the local's drop at every LATER return, on paths

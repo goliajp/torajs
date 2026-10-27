@@ -96,3 +96,33 @@ pub(crate) fn live_funcs<'m>(
         .filter(|(_, l)| **l)
         .map(|(f, _)| f)
 }
+
+/// The mids of the tail-position method calls in `f` (torajs-core
+/// `ssa_lower_tail_call::method`), each carried by a call of the
+/// resolver `TAIL_METHOD_SYM` names at the slot
+/// [`crate::cmd_build_dispatch_judge::MID_CARRIERS`] uses; `None` for a
+/// mid that is not a constant. Such a site sits only in a function that
+/// has an owned copy, and the copy, which the function's site keeps
+/// live, holds the same sites, so only copies are read.
+pub(crate) fn tail_method_mids(f: &torajs_core::ssa::Function) -> Vec<Option<i64>> {
+    use torajs_core::ssa::{InstKind, Operand, TAIL_COPY_PREFIX, TAIL_METHOD_SYM};
+    if !f.name.starts_with(TAIL_COPY_PREFIX) {
+        return Vec::new();
+    }
+    let insts = || f.blocks.iter().flat_map(|b| &b.insts);
+    let resolvers: Vec<_> = insts()
+        .filter(|i| matches!(&i.kind, InstKind::GlobalRef(s) if s == TAIL_METHOD_SYM))
+        .filter_map(|i| i.result)
+        .collect();
+    insts()
+        .filter_map(|i| match &i.kind {
+            InstKind::CallIndirect(_, Operand::Value(fp), args) if resolvers.contains(fp) => {
+                Some(match args.get(1) {
+                    Some(Operand::ConstI64(mid)) => Some(*mid),
+                    _ => None,
+                })
+            }
+            _ => None,
+        })
+        .collect()
+}

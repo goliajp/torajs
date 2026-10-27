@@ -17,6 +17,10 @@ pub const WEAKREF_ACTIVE_SYM: &str = "___torajs_weakref_active";
 pub const TAIL_ARGV_SYM: &str = "___torajs_tail_argv";
 pub const TAIL_ENTRY_SYM: &str = "___torajs_any_tail_entry";
 pub const TAIL_ENTRY_OWN_SYM: &str = "___torajs_any_tail_entry_own";
+/// A tail-position method call's resolver, and the shim that makes the
+/// ordinary call when the resolver found nothing to enter.
+pub const TAIL_METHOD_SYM: &str = "___torajs_any_tail_method";
+pub const TAIL_METHOD_SHIM_SYM: &str = "___torajs_any_tail_method_shim";
 /// The name prefix of a function's owned copy and its adapter
 /// (`ssa_lower_tail_call::own`). The adapter's call of the copy is its tail
 /// call, so the copy never inlines into it: the splice would turn the

@@ -40,6 +40,7 @@ use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_any_argv::AnyArgv;
 use crate::ssa_lower_any_method_call::lower_any_slot;
 
+pub(crate) mod method;
 pub(crate) mod own;
 
 /// The boxed adapters read this many argv slots.
@@ -105,23 +106,84 @@ pub(crate) fn lower_return_value(
 /// immediates (the lowered values are checked in [`emit`]) or a
 /// tagged template's site object.
 pub(crate) fn site(ctx: &LowerCtx<'_>, eid: ExprId) -> Option<ExprId> {
-    if ctx.f.ret != Type::Any
-        || ctx.is_main_fn
-        || ctx.suspend_body
-        || !ctx.try_stack.is_empty()
-        || !ctx.try_finally_stack.is_empty()
-        || !ctx.for_of_teardown_stack.is_empty()
-    {
+    if !takes_tail_calls(ctx) {
         return None;
     }
     let Expr::Call { callee, args } = ctx.ast.get_expr(eid) else {
         return None;
     };
+    // a method call qualifies when the function has an owned copy to
+    // enter and the any-receiver lane takes it (see [`method`])
+    let lane = || {
+        !matches!(ctx.ast.get_expr(*callee), Expr::Member { .. })
+            || (ctx.scans.tail_own.of(&ctx.f.name).is_some()
+                && crate::ssa_lower_any_method_call::claims(ctx, *callee).is_some())
+    };
     let fits = args.len() <= MAX_TAIL_ARGS
         && crate::ast::source_argc(ctx.ast, eid, args) <= MAX_TAIL_ARGS
-        && !matches!(ctx.ast.get_expr(*callee), Expr::Member { .. })
+        && lane()
         && args.iter().all(|&a| arg_type_fits(ctx, a));
-    (fits && !crate::ssa_lower_set_flavor::cur_fn_is_sloppy(ctx)).then_some(eid)
+    fits.then_some(eid)
+}
+
+/// Whether a `return` of this body is in tail position (§15.10.2 for
+/// a strict, synchronous body) and its call can leave the frame: the
+/// body returns `any`, and no try / finally / for-of encloses it.
+fn takes_tail_calls(ctx: &LowerCtx<'_>) -> bool {
+    ctx.f.ret == Type::Any
+        && !ctx.is_main_fn
+        && !ctx.suspend_body
+        && ctx.try_stack.is_empty()
+        && ctx.try_finally_stack.is_empty()
+        && ctx.for_of_teardown_stack.is_empty()
+        && !crate::ssa_lower_set_flavor::cur_fn_is_sloppy(ctx)
+}
+
+/// `return c ? a : b` with a call in tail position in either arm
+/// (§15.10.2: both arms of a conditional are) lowers as
+/// `if (c) return a; else return b;`, so each arm's call is a
+/// `return`'s own.
+pub(crate) fn lower_conditional_return(ctx: &mut LowerCtx<'_>, maybe: Option<ExprId>) -> bool {
+    let Some(eid) = maybe else {
+        return false;
+    };
+    let Expr::Ternary {
+        cond,
+        then_branch,
+        else_branch,
+    } = *ctx.ast.get_expr(eid)
+    else {
+        return false;
+    };
+    if !takes_tail_calls(ctx) || !(arm_calls(ctx, then_branch) || arm_calls(ctx, else_branch)) {
+        return false;
+    }
+    let ret = |e| Box::new(crate::ast::Stmt::Return(Some(e)));
+    ctx.lower_stmt(&crate::ast::Stmt::If {
+        cond,
+        then_branch: ret(then_branch),
+        else_branch: Some(ret(else_branch)),
+    });
+    true
+}
+
+fn arm_calls(ctx: &LowerCtx<'_>, e: ExprId) -> bool {
+    match *ctx.ast.get_expr(e) {
+        Expr::Ternary {
+            then_branch,
+            else_branch,
+            ..
+        } => arm_calls(ctx, then_branch) || arm_calls(ctx, else_branch),
+        _ => site(ctx, e).is_some(),
+    }
+}
+
+/// Whether `callee` is the method callee of the call the `return`
+/// being lowered offers (see [`method`]).
+pub(crate) fn method_site(ctx: &LowerCtx<'_>, callee: ExprId) -> bool {
+    ctx.temps.tail.call.is_some_and(
+        |c| matches!(ctx.ast.get_expr(c), Expr::Call { callee: m, .. } if *m == callee),
+    )
 }
 
 fn arg_type_fits(ctx: &LowerCtx<'_>, a: ExprId) -> bool {
@@ -161,34 +223,13 @@ pub(crate) fn emit(
 ) -> Operand {
     ctx.temps.tail.call = None;
     let recv_tok = ctx.park_owned_temp(callee, &recv);
-    let mut slots = Vec::with_capacity(args.len());
-    let mut parked = Vec::new();
-    for &aid in args {
-        let (v, owned) = lower_any_slot(ctx, aid);
-        if owned {
-            parked.push(ctx.push_throw_temp(v, Type::Any));
-        }
-        slots.push((v, owned));
-    }
     let argc = crate::ast::source_argc(ctx.ast, eid, args) as i64;
-    if !slots
-        .iter()
-        .all(|&(v, owned)| needs_no_release(ctx, v, owned))
-    {
-        let argv = ctx.f.append_inst(
-            BlockId(0),
-            InstKind::AllocaBytes((args.len().max(1) * 8) as u64),
-            Type::Ptr,
-            Some("__amc_argv"),
-        );
-        store_slots(ctx, &slots, argv);
-        let boxed = slots.iter().map(|&(v, owned)| owned.then_some(v)).collect();
-        let packed = AnyArgv::parked(argv, boxed, parked);
-        return crate::ssa_lower_any_call::finish(ctx, callee, recv, recv_tok, packed, argc);
-    }
-    for t in parked {
-        ctx.pop_throw_temp(t);
-    }
+    let slots = match lower_slots(ctx, args) {
+        Ok(slots) => slots,
+        Err(packed) => {
+            return crate::ssa_lower_any_call::finish(ctx, callee, recv, recv_tok, packed, argc);
+        }
+    };
     ctx.unpark_owned_temp(recv_tok);
     // a callee the frame holds keeps the site's reference through the
     // call (a borrowed one is retained before the locals let go of
@@ -232,26 +273,13 @@ pub(crate) fn emit(
 /// owned copy's resolver when the site holds `recv` and the function
 /// it sits in has an owned copy (`ssa_lower_tail_call::own`).
 fn resolve_entry(ctx: &mut LowerCtx<'_>, recv: Operand, argc: i64, owned: bool) -> Operand {
-    let copy = owned
-        .then(|| ctx.scans.tail_own.of(&ctx.f.name))
-        .flatten()
-        .zip(ctx.fn_table.get(&ctx.f.name).copied());
+    let copy = if owned { own_addrs(ctx) } else { None };
     let (sym, mut params, mut args) = match copy {
-        Some((own, body)) => {
-            let addr = |ctx: &mut LowerCtx<'_>, fid| {
-                let v = ctx
-                    .f
-                    .append_inst(ctx.cur_block, InstKind::FnAddr(fid), Type::Ptr, None);
-                Operand::Value(v)
-            };
-            let body = addr(ctx, body);
-            let entry = addr(ctx, own.entry);
-            (
-                TAIL_ENTRY_OWN_SYM,
-                vec![Type::Ptr, Type::Ptr],
-                vec![body, entry],
-            )
-        }
+        Some((body, entry)) => (
+            TAIL_ENTRY_OWN_SYM,
+            vec![Type::Ptr, Type::Ptr],
+            vec![body, entry],
+        ),
         None => (
             TAIL_ENTRY_SYM,
             vec![Type::I64],
@@ -276,7 +304,56 @@ fn resolve_entry(ctx: &mut LowerCtx<'_>, recv: Operand, argc: i64, owned: bool) 
     Operand::Value(entry)
 }
 
-fn store_slots(ctx: &mut LowerCtx<'_>, slots: &[(Operand, bool)], argv: ValueId) {
+/// The arguments lowered as argv slots: `Ok` when none needs a release
+/// after the call, else the ordinary packed argv over them.
+pub(super) fn lower_slots(
+    ctx: &mut LowerCtx<'_>,
+    args: &[ExprId],
+) -> Result<Vec<(Operand, bool)>, AnyArgv> {
+    let mut slots = Vec::with_capacity(args.len());
+    let mut parked = Vec::new();
+    for &aid in args {
+        let (v, owned) = lower_any_slot(ctx, aid);
+        if owned {
+            parked.push(ctx.push_throw_temp(v, Type::Any));
+        }
+        slots.push((v, owned));
+    }
+    if !slots
+        .iter()
+        .all(|&(v, owned)| needs_no_release(ctx, v, owned))
+    {
+        let argv = ctx.f.append_inst(
+            BlockId(0),
+            InstKind::AllocaBytes((args.len().max(1) * 8) as u64),
+            Type::Ptr,
+            Some("__amc_argv"),
+        );
+        store_slots(ctx, &slots, argv);
+        let boxed = slots.iter().map(|&(v, owned)| owned.then_some(v)).collect();
+        return Err(AnyArgv::parked(argv, boxed, parked));
+    }
+    for t in parked {
+        ctx.pop_throw_temp(t);
+    }
+    Ok(slots)
+}
+
+/// The addresses the owned-copy resolvers take: the function the site
+/// sits in and its copy's entry, when it has one.
+pub(super) fn own_addrs(ctx: &mut LowerCtx<'_>) -> Option<(Operand, Operand)> {
+    let own = ctx.scans.tail_own.of(&ctx.f.name)?;
+    let body = *ctx.fn_table.get(&ctx.f.name)?;
+    let mut addr = |fid| {
+        let v = ctx
+            .f
+            .append_inst(ctx.cur_block, InstKind::FnAddr(fid), Type::Ptr, None);
+        Operand::Value(v)
+    };
+    Some((addr(body), addr(own.entry)))
+}
+
+pub(super) fn store_slots(ctx: &mut LowerCtx<'_>, slots: &[(Operand, bool)], argv: ValueId) {
     for (i, &(v, _)) in slots.iter().enumerate() {
         ctx.f.append_void(
             ctx.cur_block,
@@ -288,7 +365,7 @@ fn store_slots(ctx: &mut LowerCtx<'_>, slots: &[(Operand, bool)], argv: ValueId)
 /// The pending-throw probe after the call, whose propagate edge only
 /// signals: the frame's locals were released before the call, and a
 /// callee that throws answers a value nobody owns.
-fn emit_bare_probe(ctx: &mut LowerCtx<'_>) {
+pub(super) fn emit_bare_probe(ctx: &mut LowerCtx<'_>) {
     let b = ctx.cur_block;
     let g = ctx.f.append_inst(
         b,

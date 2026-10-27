@@ -30,16 +30,17 @@
 //!   in the frame the epilogue releases
 //! - the function takes no stack parameter of its own, and no address
 //!   in its frame is used as anything but the address of a load or
-//!   store: an argument pointing into the frame (a call's argv buffer)
-//!   would dangle once the epilogue releases it
+//!   store on a path to the call: an argument pointing into the frame
+//!   (a call's argv buffer) would dangle once the epilogue releases it
+//!   (compile/sibcall_escape.rs)
 //!
 //! Registers saved around the call hold values only what follows the
 //! call reads, and a sibling call runs none of it.
 
-use torajs_core::ssa::id_hash::{HashMap, HashSet};
+use torajs_core::ssa::id_hash::HashMap;
 use torajs_core::ssa::{
     ANY_SLOT_TAG_HEAP, Block, BlockId, FuncId, Function, Inst, InstKind, Operand, Terminator,
-    ValueId, visit_value_operands,
+    ValueId,
 };
 
 use super::call_args::{has_stack_lane, pass_args};
@@ -117,7 +118,7 @@ pub(super) fn plan<'a>(
         && alloc.stack_param_entry_loads.is_empty()
         && !has_stack_lane(args, alloc, param_types)
         && shape.leaves_with(block, at, result)
-        && !frame_escapes(func))
+        && !super::sibcall_escape::frame_escapes_before(func, block.id))
     .then_some(Sibling { at, target, args })
 }
 
@@ -248,34 +249,6 @@ impl Shape<'_, '_> {
         // a value a join assigns on several edges has no one def
         defs.next().is_none().then_some(&def.kind)
     }
-}
-
-/// Whether an address in the frame is used other than to load or
-/// store through it.
-fn frame_escapes(func: &Function) -> bool {
-    let slots: HashSet<ValueId> = (func.blocks.iter())
-        .flat_map(|b| b.insts.iter())
-        .filter(|i| matches!(i.kind, InstKind::Alloca(_) | InstKind::AllocaBytes(_)))
-        .filter_map(|i| i.result)
-        .collect();
-    if slots.is_empty() {
-        return false;
-    }
-    let is_slot = |op: &Operand| matches!(op, Operand::Value(v) if slots.contains(v));
-    let insts = func.blocks.iter().flat_map(|b| b.insts.iter());
-    let mut escaped = false;
-    for i in insts {
-        match &i.kind {
-            InstKind::Load(_, _, _) => {}
-            InstKind::Store(val, _, _) => escaped |= is_slot(val),
-            k => visit_value_operands(k, |v| escaped |= slots.contains(&v)),
-        }
-    }
-    escaped
-        || func.blocks.iter().any(|b| match &b.term {
-            Terminator::Ret(Some(op)) | Terminator::CondBr { cond: op, .. } => is_slot(op),
-            _ => false,
-        })
 }
 
 /// Arguments, epilogue, then `B` to the callee with the call-site
