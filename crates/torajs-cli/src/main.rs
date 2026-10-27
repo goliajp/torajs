@@ -295,9 +295,7 @@ fn pipeline(
     }
 
     if matches!(stage, Stage::Ssa) {
-        let m = ssa_lower::lower_with_arity(&ast, &artifacts);
-        m.print();
-        return ExitCode::SUCCESS;
+        ssa_lower::lower_with_arity(&ast, &artifacts).print();
     }
     ExitCode::SUCCESS
 }
