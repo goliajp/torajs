@@ -3,13 +3,9 @@
 //! walks the same closure to find the members no program can pull,
 //! and the linker read them with one parser.
 
-use crate::archive::{ArMember, MemberSymtabError};
+use torajs_macho::{LC_SYMTAB, MH_MAGIC_64, N_EXT, N_TYPE, N_UNDF};
 
-const MH_MAGIC_64: u32 = 0xFEED_FACF;
-const LC_SYMTAB: u32 = 0x2;
-const N_TYPE: u8 = 0x0e;
-const N_UNDF: u8 = 0x0;
-const N_EXT: u8 = 0x01;
+use crate::archive::{ArMember, MemberSymtabError};
 
 /// Walk one `.o` member's `LC_SYMTAB` and return every
 /// `(N_UNDF | N_EXT)` symbol name — those are the *imports* the

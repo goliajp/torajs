@@ -34,6 +34,11 @@ use crate::write::u32_le;
 /// Mirrors `ARM64_RELOC_UNSIGNED`.
 pub const ARM64_RELOC_UNSIGNED: u8 = 0;
 
+/// ARM64 reloc type — the minuend half of a `B - A` difference
+/// pair; must be followed by an `ARM64_RELOC_UNSIGNED` naming `B`.
+/// Mirrors `ARM64_RELOC_SUBTRACTOR`.
+pub const ARM64_RELOC_SUBTRACTOR: u8 = 1;
+
 /// ARM64 reloc type — 26-bit PC-relative branch displacement
 /// (BL site). `r_length = 2`, `r_pcrel = 1`.
 /// Mirrors `ARM64_RELOC_BRANCH26`.

@@ -4,12 +4,12 @@
 //! and every `N_SECT` row's value pushed through the passes in order,
 //! and the undef rows no surviving reloc names.
 
-use torajs_obj::{ARM64_RELOC_UNSIGNED, N_EXT, N_TYPE, N_UNDF, NLIST_64_SIZE};
+use torajs_macho::{
+    ARM64_RELOC_SUBTRACTOR, ARM64_RELOC_UNSIGNED, N_EXT, N_TYPE, N_UNDF, NLIST_64_SIZE,
+};
 
 use crate::dead_strip_rewrite::{DeadRowPlacement, SectHdr, addend_group_len, dead_row_addr};
 use crate::macho::read::dead_strip_rewrite_sections::{Pass, rd32, rd64};
-
-const ARM64_RELOC_SUBTRACTOR: u8 = 1;
 
 /// The relocs of `pass`'s section whose site survives, at their new
 /// `r_address`; `input` is the section's reloc table as it was read.

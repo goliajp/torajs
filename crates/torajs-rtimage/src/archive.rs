@@ -178,14 +178,7 @@ pub fn parse_archive(bytes: &[u8]) -> Result<Vec<ArMember<'_>>, ArParseError> {
 
 use std::collections::BTreeMap;
 
-// `mach-o/loader.h` / `mach-o/nlist.h` values this leaf crate reads;
-// `torajs-obj` carries the same names but sits above `torajs-core`
-// in the dependency graph, which this crate must stay under.
-const MH_MAGIC_64: u32 = 0xFEED_FACF;
-const LC_SYMTAB: u32 = 0x2;
-const N_TYPE: u8 = 0x0e;
-const N_SECT: u8 = 0x0e;
-const N_EXT: u8 = 0x01;
+use torajs_macho::{LC_SYMTAB, MH_MAGIC_64, N_EXT, N_SECT, N_TYPE};
 
 /// One defined-external symbol observed inside a `.o` member of a
 /// `.a` archive. `member_idx` indexes into the `Vec<ArMember>`

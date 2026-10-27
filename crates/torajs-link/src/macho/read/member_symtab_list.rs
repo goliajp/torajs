@@ -12,14 +12,11 @@
 //! rewriter keeps them (clamped to the section base) so reloc indices
 //! and resolution hold, but they name no code in the image.
 
-use torajs_obj::{MH_MAGIC_64, N_EXT, N_SECT, N_TYPE};
+use torajs_macho::{MH_MAGIC_64, N_EXT, N_SECT, N_STAB, N_TYPE};
 
 use crate::format::MemberObject;
 use crate::macho::read::archive::{ArMember, MemberName, MemberSymtabError};
 use crate::macho::read::member_obj::{MemberObj, symtab_lc_error, symtab_name_error};
-
-/// Debugger (stab) entries carry type bits here; never listed.
-const N_STAB: u8 = 0xe0;
 
 /// `(name, n_value, n_sect)` in the member's own object-file terms.
 pub type ListedSym = (String, u64, u8);

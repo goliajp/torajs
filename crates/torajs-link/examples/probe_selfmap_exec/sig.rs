@@ -4,7 +4,8 @@
 use std::ffi::c_void;
 use std::os::fd::AsRawFd;
 
-const LC_CODE_SIGNATURE: u32 = 0x1d;
+use torajs_macho::LC_CODE_SIGNATURE;
+
 const F_ADDFILESIGS_RETURN: i32 = 97;
 
 unsafe extern "C" {

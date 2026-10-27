@@ -8,6 +8,8 @@
 //! string labels, etc.). Pure function — no state, no behaviour
 //! change vs the pre-extract inline version.
 
+use torajs_macho::{N_SECT, N_TYPE};
+
 use crate::macho::read::member_obj::Sym;
 use crate::macho::write::data_section_layout::DataSectionLayout;
 use crate::macho::write::non_text_layout::NonTextSectionLayout;
@@ -55,10 +57,8 @@ pub(crate) fn resolve_local_nsect(
     non_text_sections: &[NonTextSectionLayout],
     data_non_text_sections: &[DataSectionLayout],
 ) -> Option<u64> {
-    const N_TYPE_MASK: u8 = 0x0E;
-    const N_SECT_TYPE: u8 = 0x0E;
     let (n_type, n_sect, n_value) = (sym.n_type, sym.n_sect, sym.n_value);
-    if (n_type & N_TYPE_MASK) != N_SECT_TYPE || n_sect == 0 {
+    if (n_type & N_TYPE) != N_SECT || n_sect == 0 {
         return None;
     }
     if let Some(layout) = non_text_sections.iter().find(|s| s.section_index == n_sect) {
@@ -118,8 +118,7 @@ mod tests {
     /// fixture exit-1 (`UNHANDLED_REJECTION_OCCURRED` read garbage).
     #[test]
     fn data_section_subtracts_member_addr() {
-        const N_SECT_TYPE: u8 = 0x0E;
-        let sym = row(N_SECT_TYPE, 6, 0x23c8);
+        let sym = row(N_SECT, 6, 0x23c8);
         let layout = data_layout(6, 0x23c8, 0x1_0031_6264);
         let v = resolve_local_nsect(sym, 0xDEAD_BEEF, &[], &[layout]);
         assert_eq!(v, Some(0x1_0031_6264));
@@ -129,8 +128,7 @@ mod tests {
     /// `member_addr + 0x10` lands at `final_vaddr + 0x10`.
     #[test]
     fn data_section_preserves_intra_offset() {
-        const N_SECT_TYPE: u8 = 0x0E;
-        let sym = row(N_SECT_TYPE, 4, 0x2408);
+        let sym = row(N_SECT, 4, 0x2408);
         let layout = data_layout(4, 0x2398, 0x2_0000_0000);
         let v = resolve_local_nsect(sym, 0xDEAD_BEEF, &[], &[layout]);
         assert_eq!(v, Some(0x2_0000_0070));
@@ -164,8 +162,7 @@ mod tests {
     /// (fmt_dtoa returned `"2.3774616733207506"` instead of `"3.14"`).
     #[test]
     fn non_text_section_subtracts_member_addr() {
-        const N_SECT_TYPE: u8 = 0x0E;
-        let sym = row(N_SECT_TYPE, 3, 0x3814 + 0x42);
+        let sym = row(N_SECT, 3, 0x3814 + 0x42);
         let layout = non_text_layout(3, 0x3814, 0x1_0009_C000);
         let v = resolve_local_nsect(sym, 0xDEAD_BEEF, &[layout], &[]);
         assert_eq!(v, Some(0x1_0009_C042));
@@ -175,8 +172,7 @@ mod tests {
     /// stays a no-op so legacy syscall/_malloc probes hold.
     #[test]
     fn non_text_section_zero_member_addr_is_no_op() {
-        const N_SECT_TYPE: u8 = 0x0E;
-        let sym = row(N_SECT_TYPE, 2, 0x100);
+        let sym = row(N_SECT, 2, 0x100);
         let layout = non_text_layout(2, 0, 0x1_0000_8000);
         let v = resolve_local_nsect(sym, 0xDEAD_BEEF, &[layout], &[]);
         assert_eq!(v, Some(0x1_0000_8100));

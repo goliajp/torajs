@@ -38,12 +38,10 @@
 //!     targets run-remapped, later-section targets shifted);
 //!     symbol-keyed addends are target-relative and stay untouched.
 
-use torajs_obj::{
-    LC_SEGMENT_64, LC_SYMTAB, MH_MAGIC_64, S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS,
-    SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
+use torajs_macho::{
+    LC_DYSYMTAB, LC_SEGMENT_64, LC_SYMTAB, MH_MAGIC_64, S_ATTR_PURE_INSTRUCTIONS,
+    S_ATTR_SOME_INSTRUCTIONS, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
 };
-
-const LC_DYSYMTAB: u32 = 0xb;
 
 /// One kept run of live `__text` bytes: `[old_start, old_start+len)`
 /// lands at `new_start` in the rewritten section.

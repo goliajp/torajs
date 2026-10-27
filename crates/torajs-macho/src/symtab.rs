@@ -57,6 +57,10 @@ pub const N_SECT: u8 = 0x0e;
 /// function call site). `n_sect` is `NO_SECT` (0).
 pub const N_UNDF: u8 = 0x00;
 
+/// `N_STAB` mask — any of these bits set marks a debugger (stab)
+/// entry rather than a symbol.
+pub const N_STAB: u8 = 0xe0;
+
 /// External-symbol bit — OR'd into `n_type` for symbols that are
 /// visible to the linker.
 pub const N_EXT: u8 = 0x01;
