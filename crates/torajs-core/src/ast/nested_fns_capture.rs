@@ -68,6 +68,7 @@ use super::scope_chain::{list_names, not_rebound};
 use super::{Ast, Expr, ExprId, Stmt};
 
 mod case_block;
+mod components;
 mod early_use;
 mod pad;
 mod rewrite;
@@ -262,11 +263,12 @@ fn route_list(
     if !routed.iter().any(|r| *r) {
         return (Vec::new(), None);
     }
-    grow_to_components(&names, &free, &mut routed);
-    for (k, i) in sites.iter().enumerate() {
-        if routed[k] && !can_rewrite(&stmts[*i], &free[k]) {
-            return (Vec::new(), None);
-        }
+    let rewritable: Vec<bool> = (sites.iter().zip(&free))
+        .map(|(i, f)| components::can_rewrite(&stmts[*i], f))
+        .collect();
+    components::settle(&names, &free, &rewritable, &mut routed);
+    if !routed.iter().any(|r| *r) {
+        return (Vec::new(), None);
     }
     for (k, i) in sites.iter().enumerate() {
         if routed[k] {
@@ -305,44 +307,4 @@ fn site_prebound(s: &Stmt, globals: &[String], shadow: &[String]) -> Vec<String>
     let mut prebound: Vec<String> = params.iter().map(|p| p.name.clone()).collect();
     prebound.extend(not_rebound(globals, shadow));
     prebound
-}
-
-/// Pull every peer joined to a routed one by a reference edge, in either
-/// direction, until the routed set is closed under the relation.
-fn grow_to_components(names: &[String], free: &[Vec<String>], routed: &mut [bool]) {
-    loop {
-        let mut changed = false;
-        for a in 0..names.len() {
-            for b in 0..names.len() {
-                if a == b || routed[a] == routed[b] {
-                    continue;
-                }
-                let edge = free[a].iter().any(|n| *n == names[b])
-                    || free[b].iter().any(|n| *n == names[a]);
-                if edge {
-                    routed[a] = true;
-                    routed[b] = true;
-                    changed = true;
-                }
-            }
-        }
-        if !changed {
-            return;
-        }
-    }
-}
-
-/// An arrow has no type parameters, is never a generator, and does not
-/// own `arguments`. A declaration wanting any of those keeps its
-/// declaration form — today's answer beats a quietly different one.
-fn can_rewrite(s: &Stmt, free: &[String]) -> bool {
-    let Stmt::FnDecl {
-        type_params,
-        is_generator,
-        ..
-    } = s
-    else {
-        unreachable!("site is a FnDecl");
-    };
-    !*is_generator && type_params.is_empty() && !free.iter().any(|n| n == "arguments")
 }
