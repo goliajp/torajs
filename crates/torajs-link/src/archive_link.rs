@@ -270,8 +270,9 @@ mod tests {
     use super::*;
     use crate::archives_merge::ArchiveLinkError;
     use crate::format::MachO;
+    use crate::isa_arm64::STUB_SIZE;
     use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
-    use crate::macho::write::stubs::{LA_PTR_SLOT_SIZE, STUB_SIZE};
+    use crate::macho::write::stubs::LA_PTR_SLOT_SIZE;
     use crate::resolve::SymTable;
     use torajs_codegen::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
@@ -560,7 +561,7 @@ mod tests {
 
         // The member opens __text; _main starts on the first fetch-line
         // boundary past the member's bytes.
-        let align = crate::text_payload::TEXT_FN_ALIGN;
+        let align = crate::isa_arm64::TEXT_FN_ALIGN;
         assert_eq!(
             m.vaddr,
             MachO::IMAGE_BASE + u64::from(layout.text_file_offset)
@@ -722,7 +723,7 @@ mod tests {
         assert_eq!(layout.member_layouts[1].key, (1, 0));
 
         // foo → bar → main, each on the next fetch-line boundary.
-        let align = u64::from(crate::text_payload::TEXT_FN_ALIGN);
+        let align = u64::from(crate::isa_arm64::TEXT_FN_ALIGN);
         let m0 = &layout.member_layouts[0];
         let m1 = &layout.member_layouts[1];
         assert_eq!(m0.vaddr % align, 0);

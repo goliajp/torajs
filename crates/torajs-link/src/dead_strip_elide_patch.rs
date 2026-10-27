@@ -7,10 +7,7 @@ use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 
 use crate::dead_strip_elide::{ElidableSite, SiteShape};
-
-const NOP: u32 = 0xD503_201F;
-/// `movz Xd, #0` with `Rd` in the low five bits.
-const MOVZ_X_ZERO: u32 = 0xD280_0000;
+use crate::isa_arm64::{patch_call, patch_fn_addr};
 
 /// Rewrite `site` in `funcs`; answers the index of the fn it
 /// rewrote. A missing fn, reloc, or an instruction word of the wrong
@@ -59,96 +56,11 @@ pub(crate) fn site_drops_user_ref(funcs: &[CompiledFunction], site: &ElidableSit
     }
 }
 
-fn word_at(f: &CompiledFunction, off: u32) -> Result<u32, String> {
-    let off = off as usize;
-    f.bytes
-        .get(off..off + 4)
-        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-        .ok_or_else(|| format!("elidable site: {}+{off:#x} past fn end", f.name))
-}
-
-fn reloc_index(
-    f: &CompiledFunction,
-    off: u32,
-    want: impl Fn(&RelocKind) -> bool,
-    what: &str,
-) -> Result<usize, String> {
-    f.relocs
-        .iter()
-        .position(|r| r.byte_offset == off && want(&r.kind))
-        .ok_or_else(|| format!("elidable site: {}+{off:#x} carries no {what} reloc", f.name))
-}
-
-/// Overwrite the `bl` word with the replacement and drop its reloc —
-/// an extern kernel's or a user fn's (r505: the class prologue).
-fn patch_call(f: &mut CompiledFunction, off: u32, replacement: u32) -> Result<(), String> {
-    let idx = reloc_index(
-        f,
-        off,
-        |k| matches!(k, RelocKind::CallSite { .. }),
-        "CallSite",
-    )?;
-    let word = word_at(f, off)?;
-    // BL: 100101 imm26.
-    if word & 0xFC00_0000 != 0x9400_0000 {
-        return Err(format!(
-            "elidable site: {}+{off:#x} is {word:#010x}, not a bl",
-            f.name
-        ));
-    }
-    let o = off as usize;
-    f.bytes[o..o + 4].copy_from_slice(&replacement.to_le_bytes());
-    f.relocs.remove(idx);
-    Ok(())
-}
-
-/// `adrp Xd, page(sym)` → `movz Xd, #0`; `add Xd, Xd, #lo12(sym)` →
-/// `nop`; both relocs dropped.
-fn patch_fn_addr(f: &mut CompiledFunction, off: u32, target: &str) -> Result<(), String> {
-    let page = reloc_index(
-        f,
-        off,
-        |k| matches!(k, RelocKind::Page21 { target_sym } if target_sym == target),
-        "Page21",
-    )?;
-    let pageoff = reloc_index(
-        f,
-        off + 4,
-        |k| matches!(k, RelocKind::PageOff12 { target_sym } if target_sym == target),
-        "PageOff12",
-    )?;
-    let adrp = word_at(f, off)?;
-    let add = word_at(f, off + 4)?;
-    // ADRP: 1 immlo(2) 10000 immhi(19) Rd(5); ADD (imm, 64-bit, sh=0):
-    // 1001000100 imm12 Rn Rd.
-    let rd = adrp & 0x1F;
-    if adrp & 0x9F00_0000 != 0x9000_0000 {
-        return Err(format!(
-            "elidable site: {}+{off:#x} is {adrp:#010x}, not an adrp",
-            f.name
-        ));
-    }
-    if add & 0xFFC0_0000 != 0x9100_0000 || add & 0x1F != rd || (add >> 5) & 0x1F != rd {
-        return Err(format!(
-            "elidable site: {}+{:#x} is {add:#010x}, not `add x{rd}, x{rd}, #imm`",
-            f.name,
-            off + 4
-        ));
-    }
-    let o = off as usize;
-    f.bytes[o..o + 4].copy_from_slice(&(MOVZ_X_ZERO | rd).to_le_bytes());
-    f.bytes[o + 4..o + 8].copy_from_slice(&NOP.to_le_bytes());
-    // Higher index first so the lower one stays valid.
-    for idx in [page.max(pageoff), page.min(pageoff)] {
-        f.relocs.remove(idx);
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::dead_strip_elide::Guard;
+    use crate::isa_arm64::NOP;
     use torajs_codegen::frame::FrameLayout;
     use torajs_codegen::reloc::Reloc;
 

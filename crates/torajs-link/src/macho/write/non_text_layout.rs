@@ -77,7 +77,7 @@ pub struct NonTextSectionLayout {
     /// agree byte-for-byte. swap-2k chunk 3: `__TEXT,__literal16`
     /// ships `align = 4`; `ldr q0` (128-bit SIMD unsigned-immediate)
     /// encodes `imm12 = offset >> 4` and cannot reach a target that
-    /// is not 16-aligned (`patch::patch_pageoff12` refuses one).
+    /// is not 16-aligned (`isa_arm64::patch_pageoff12` refuses one).
     pub align: u8,
 }
 

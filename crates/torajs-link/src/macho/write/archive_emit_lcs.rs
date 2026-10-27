@@ -82,7 +82,7 @@ pub(crate) fn write_header_and_load_commands(
         addr: layout.text_vmaddr + u64::from(layout.text_file_offset),
         size: u64::from(layout.text_size),
         offset: layout.text_file_offset,
-        align_log2: crate::text_payload::TEXT_FN_ALIGN.trailing_zeros(),
+        align_log2: crate::isa_arm64::TEXT_FN_ALIGN.trailing_zeros(),
         reloff: 0,
         nreloc: 0,
         flags: S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS,

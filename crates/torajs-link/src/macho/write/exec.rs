@@ -22,9 +22,10 @@ use super::lc::{
 use super::sign::{adhoc_codesign_blob_size, build_adhoc_codesign_blob};
 use crate::archive_link::round_up_to;
 use crate::format::{MachO, ObjectFormat};
+use crate::isa_arm64::TEXT_FN_ALIGN;
 use crate::link_config::LinkConfig;
 use crate::resolve::apply_relocs;
-use crate::text_payload::{TEXT_FN_ALIGN, place_text, text_slot};
+use crate::text_payload::{place_text, text_slot};
 
 pub use super::exec_layout::ExecLayout;
 

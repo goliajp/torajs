@@ -81,7 +81,7 @@ use torajs_core::ssa::{
 };
 use torajs_link::link_config::{ElidableSite, Guard, SiteShape};
 
-const NOP: u32 = 0xD503_201F;
+use torajs_link::isa_arm64::NOP;
 /// The prologue kernels whose every effect the guard's readers (or a
 /// cell read the taint walk would have caught) observe, as the relocs
 /// name them.

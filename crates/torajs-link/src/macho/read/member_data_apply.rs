@@ -39,13 +39,13 @@ use torajs_obj::{
 use crate::archive_link::ArchiveLayoutError;
 use crate::archives_merge::MergedArchives;
 use crate::format::MemberObject;
+use crate::isa_arm64::write_unsigned64;
 use crate::layout_types::ArchiveLayout;
 use crate::macho::read::archive::ArMember;
 use crate::macho::read::member_apply::MemberRelocApplyError;
 use crate::macho::read::member_reloc::{MemberRelocEntry, MemberRelocError, decode_reloc_table};
 use crate::macho::read::member_sections::is_tlv_descriptor;
 use crate::macho::write::data_section_layout::DataSectionLayout;
-use crate::patch::write_unsigned64;
 
 /// Walk a member's load commands and decode every reloc entry on the
 /// section identified by 1-based `target_section_index` (matching the

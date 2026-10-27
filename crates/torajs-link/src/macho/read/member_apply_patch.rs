@@ -8,9 +8,11 @@ use torajs_obj::{
     ARM64_RELOC_TLVP_LOAD_PAGEOFF12, ARM64_RELOC_UNSIGNED,
 };
 
+use crate::isa_arm64::{
+    patch_branch26, patch_page21, patch_pageoff12, read_u32_le, write_u32_le, write_unsigned64,
+};
 use crate::macho::read::member_apply::MemberRelocApplyError;
 use crate::macho::read::member_reloc::MemberRelocEntry;
-use crate::patch::{patch_branch26, patch_page21, patch_pageoff12, write_unsigned64};
 
 /// Patch one reloc site in the member's `__text` copy — per-r_type
 /// instruction-word / 8-byte-slot rewrite. The caller has already
@@ -127,14 +129,6 @@ fn misaligned(insn: u32, target_vaddr: u64, r: &MemberRelocEntry) -> MemberReloc
         target_vaddr,
         r_address: r.r_address,
     }
-}
-
-fn read_u32_le(bytes: &[u8], off: usize) -> u32 {
-    u32::from_le_bytes(bytes[off..off + 4].try_into().unwrap())
-}
-
-fn write_u32_le(bytes: &mut [u8], off: usize, value: u32) {
-    bytes[off..off + 4].copy_from_slice(&value.to_le_bytes());
 }
 
 /// Point a `GOT_LOAD_PAGE21` / `GOT_LOAD_PAGEOFF12` pair at the 8-byte

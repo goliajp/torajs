@@ -238,7 +238,7 @@ pub(crate) fn reject_stub_body_ptr(fam_id: u32) -> (Vec<u8>, Vec<Reloc>) {
 /// packed like it.
 fn zero_stub_body() -> (Vec<u8>, Vec<Reloc>) {
     (
-        torajs_link::text_payload::ANSWER_ZERO_STUB.to_vec(),
+        torajs_link::isa_arm64::ANSWER_ZERO_STUB.to_vec(),
         Vec::new(),
     )
 }
@@ -293,7 +293,7 @@ mod tests {
     #[test]
     fn protocol_stub_answers_zero_only_outside_the_world() {
         let zero = protocol_stub(true);
-        assert_eq!(zero.bytes, torajs_link::text_payload::ANSWER_ZERO_STUB);
+        assert_eq!(zero.bytes, torajs_link::isa_arm64::ANSWER_ZERO_STUB);
         assert!(zero.relocs.is_empty());
         let loud = protocol_stub(false);
         assert_eq!((loud.bytes, loud.relocs.len()), (reject_stub_body(9).0, 1));

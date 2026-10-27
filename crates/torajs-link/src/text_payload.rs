@@ -13,7 +13,7 @@
 //! before it.
 //!
 //! Every user function and every member starts on a
-//! [`TEXT_FN_ALIGN`] boundary. Packed back to back, a function's
+//! [`crate::isa_arm64::TEXT_FN_ALIGN`] boundary. Packed back to back, a function's
 //! offset within a fetch line depended on the byte length of every
 //! function laid out before it, so a change to one function moved the
 //! code of its neighbours and their timings with it. The gaps are
@@ -67,7 +67,7 @@
 //! into the reject landing pad) never runs in a correctly judged
 //! program and has no timing to keep, so it packs on instruction
 //! alignment; the next function still opens a fetch line. So does an
-//! answer-0 stub ([`ANSWER_ZERO_STUB`]): a judged-away entry whose
+//! answer-0 stub ([`crate::isa_arm64::ANSWER_ZERO_STUB`]): a judged-away entry whose
 //! callers take 0 as "nothing here", two instructions with no
 //! neighbour to move.
 
@@ -75,12 +75,10 @@ use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
+use crate::isa_arm64::{ANSWER_ZERO_STUB, TEXT_FN_ALIGN};
 use crate::macho::write::archive_emit::pad_to;
 use crate::macho::write::archive_emit_members::MemberText;
 use crate::resolve::ResolvedFunction;
-
-/// One Apple Silicon fetch line.
-pub const TEXT_FN_ALIGN: u32 = 64;
 
 /// Per user function name, the byte ranges `[start, end)` of its
 /// loops, shortest first ([`crate::LinkConfig::user_loops`]).
@@ -93,9 +91,6 @@ pub const LOOP_REGION: u32 = 4096;
 /// (`torajs-dispatch`: `__torajs_dispatch_stub_reject` and its
 /// pointer-answering twin).
 const REJECT_PAD_PREFIX: &str = "___torajs_dispatch_stub_reject";
-
-/// The body of an answer-0 stub: `movz x0, #0` + `ret`.
-pub const ANSWER_ZERO_STUB: [u8; 8] = [0x00, 0x00, 0x80, 0xD2, 0xC0, 0x03, 0x5F, 0xD6];
 
 /// What placing a user function needs to know of it.
 #[derive(Debug, Clone, Copy)]

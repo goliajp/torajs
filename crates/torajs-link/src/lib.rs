@@ -83,12 +83,12 @@ pub mod fn_addr_syms;
 pub mod fn_name_table_layout;
 pub(crate) mod force_emit_derive;
 pub mod format;
+pub mod isa_arm64;
 pub mod layout_types;
 pub mod link_config;
 pub mod macho;
 pub(crate) mod member_data_rebase_layout;
 pub mod os_darwin;
-pub mod patch;
 pub mod phase_timer;
 pub mod resolve;
 pub mod rtlinked_build;
@@ -114,6 +114,8 @@ pub use archives_merge::{
     ArchiveLinkError, ArchiveMergeError, MergedArchives, MergedSymbol, RequiredMembers,
     compute_required_members, merge_archive_indexes, parse_member_undef_externs,
 };
+pub use isa_arm64::STUB_SIZE;
+pub use isa_arm64::{patch_branch26, patch_page21, patch_pageoff12, write_unsigned64};
 pub use link_config::LinkConfig;
 pub use macho::read::member_apply::{
     MemberRelocApplyError, PatchKind, apply_member_relocs, classify_section_reloc,
@@ -127,6 +129,5 @@ pub use macho::write::exec::{ExecLayout, compute_layout, link_to_exec};
 pub use macho::write::non_text_layout::{
     NonTextLayoutError, NonTextLayoutResult, NonTextSectionLayout, compute_non_text_layouts,
 };
-pub use macho::write::stubs::{LA_PTR_SLOT_SIZE, STUB_SIZE, Stub, build_stubs};
-pub use patch::{patch_branch26, patch_page21, patch_pageoff12, write_unsigned64};
+pub use macho::write::stubs::{LA_PTR_SLOT_SIZE, Stub, build_stubs};
 pub use resolve::{ResolvedFunction, SymTable, apply_relocs};

@@ -11,14 +11,14 @@ use super::lc::{
     LOAD_DYLIB_LIBSYSTEM_CMDSIZE, LOAD_DYLINKER_CMDSIZE, MAIN_CMDSIZE,
 };
 use super::non_text_layout::{NonTextLayoutError, NonTextSectionLayout, compute_non_text_layouts};
-use super::stubs::{LA_PTR_SLOT_SIZE, STUB_SIZE};
+use super::stubs::LA_PTR_SLOT_SIZE;
 use super::{data_const_layout::data_const_present, data_section_layout::count_data_section_64s};
-use crate::archive_link::round_up_to;
 use crate::archives_merge::{MergedArchives, RequiredMembers};
-use crate::layout_types::ArchiveLayoutError;
-use crate::text_payload::{TEXT_FN_ALIGN, TextPlacement, place_text, text_slot};
+use crate::isa_arm64::{STUB_SIZE, TEXT_FN_ALIGN};
+use crate::text_payload::{TextPlacement, place_text, text_slot};
 use crate::user_strings_layout::{UserStringsLayout, build_user_strings_region};
 use crate::user_vtables_layout::{UserVtablesLayout, build_user_vtables_region};
+use crate::{archive_link::round_up_to, layout_types::ArchiveLayoutError};
 use crate::{format::ObjectFormat, link_config::LinkConfig};
 
 /// Phase-T outputs consumed by the data / linkedit phases and the

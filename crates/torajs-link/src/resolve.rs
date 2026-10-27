@@ -31,7 +31,7 @@ use torajs_codegen::id_hash::HashMap as IdHashMap;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 
 use crate::fn_addr_syms::fn_addr_alias_index;
-use crate::patch::{patch_branch26, patch_page21, patch_pageoff12, write_unsigned64};
+use crate::isa_arm64::patch_reloc_site;
 
 /// External-symbol resolution map: name → final virtual address.
 pub type SymTable = BTreeMap<String, u64>;
@@ -109,7 +109,7 @@ pub fn apply_relocs(
 
         for r in &f.relocs {
             let target_vaddr = targets.resolve(&r.kind);
-            apply_one(&mut bytes, r.byte_offset, fn_vaddr, &r.kind, target_vaddr);
+            patch_reloc_site(&mut bytes, r.byte_offset, fn_vaddr, &r.kind, target_vaddr);
         }
 
         out.push(ResolvedFunction {
@@ -120,57 +120,6 @@ pub fn apply_relocs(
     }
 
     out
-}
-
-fn apply_one(
-    bytes: &mut [u8],
-    byte_offset: u32,
-    fn_vaddr: u64,
-    kind: &RelocKind,
-    target_vaddr: u64,
-) {
-    let off = byte_offset as usize;
-    let site_vaddr = fn_vaddr + u64::from(byte_offset);
-
-    match kind {
-        RelocKind::CallSite { .. } => {
-            let displacement = (target_vaddr as i64) - (site_vaddr as i64);
-            let displacement_i32 = i32::try_from(displacement).unwrap_or_else(|_| {
-                panic!(
-                    "BRANCH26 displacement {displacement} from 0x{site_vaddr:X} to 0x{target_vaddr:X} overflows i32"
-                )
-            });
-            let insn = read_u32_le(bytes, off);
-            let patched = patch_branch26(insn, displacement_i32);
-            write_u32_le(bytes, off, patched);
-        }
-        RelocKind::Page21 { .. } => {
-            let target_page = (target_vaddr & !0xFFF) as i64;
-            let site_page = (site_vaddr & !0xFFF) as i64;
-            let displacement = target_page - site_page;
-            let insn = read_u32_le(bytes, off);
-            let patched = patch_page21(insn, displacement);
-            write_u32_le(bytes, off, patched);
-        }
-        RelocKind::PageOff12 { .. } => {
-            let offset = (target_vaddr & 0xFFF) as u32;
-            let insn = read_u32_le(bytes, off);
-            let patched = patch_pageoff12(insn, offset).unwrap_or_else(|e| {
-                panic!(
-                    "PAGEOFF12 target 0x{target_vaddr:X} at 0x{site_vaddr:X} is not aligned to the {}-byte access of 0x{:08X}",
-                    1u32 << e.scale,
-                    e.insn
-                )
-            });
-            write_u32_le(bytes, off, patched);
-        }
-        RelocKind::AbsPtr64 { .. } => {
-            let slot: &mut [u8; 8] = (&mut bytes[off..off + 8])
-                .try_into()
-                .expect("AbsPtr64 needs an 8-byte data slot");
-            write_unsigned64(slot, target_vaddr);
-        }
-    }
 }
 
 /// Where a reloc's target lands: user fns by `FuncId` or by name,
@@ -235,14 +184,6 @@ impl<'a> Targets<'a> {
             panic!("unresolved symbol {name:?} (not a defined function, not in sym_table)")
         })
     }
-}
-
-fn read_u32_le(bytes: &[u8], off: usize) -> u32 {
-    u32::from_le_bytes(bytes[off..off + 4].try_into().unwrap())
-}
-
-fn write_u32_le(bytes: &mut [u8], off: usize, value: u32) {
-    bytes[off..off + 4].copy_from_slice(&value.to_le_bytes());
 }
 
 #[cfg(test)]

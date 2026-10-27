@@ -152,7 +152,7 @@ use crate::cmd_build_synthesize::USER_MAIN_SYM;
 mod symbol_stubs;
 use symbol_stubs::{SYMBOL_STUBS, ZERO_STUBS};
 
-const NOP: u32 = 0xD503_201F;
+use torajs_link::isa_arm64::NOP;
 /// `movz w0, #0`.
 const MOV_W0_ZERO: u32 = 0x5280_0000;
 /// `ret` (x30).
@@ -300,7 +300,7 @@ pub(crate) fn guarded_stubs() -> Vec<GuardedStub> {
     }));
     out.extend(ZERO_STUBS.iter().map(|(sym, entries)| GuardedStub {
         sym: (*sym).to_string(),
-        bytes: torajs_link::text_payload::ANSWER_ZERO_STUB.to_vec(),
+        bytes: torajs_link::isa_arm64::ANSWER_ZERO_STUB.to_vec(),
         relocs: Vec::new(),
         guard: guard_of(sym, entries),
     }));
@@ -462,7 +462,7 @@ mod tests {
         );
         assert_eq!(
             result_thenable.bytes,
-            torajs_link::text_payload::ANSWER_ZERO_STUB
+            torajs_link::isa_arm64::ANSWER_ZERO_STUB
         );
         assert!(result_thenable.relocs.is_empty());
         assert_eq!(

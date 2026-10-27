@@ -34,37 +34,11 @@
 
 use std::collections::BTreeMap;
 
-use crate::patch::{patch_page21, patch_pageoff12};
-
-/// Each `__TEXT,__stubs` entry is 12 bytes (three ARM64
-/// instructions). Apple's textbook `ld64` lays out a 12-byte stub
-/// for arm64 — matched here so `Section64.reserved2` and
-/// `dyld_imports.len() * STUB_SIZE` line up with what `otool -hv`
-/// expects.
-pub const STUB_SIZE: u64 = 12;
+use crate::isa_arm64::{STUB_SIZE, stub_bytes};
 
 /// Each `__DATA,__la_symbol_ptr` slot is 8 bytes (one 64-bit
 /// pointer; dyld writes the resolved fn address here at bind time).
 pub const LA_PTR_SLOT_SIZE: u64 = 8;
-
-/// Base encoding of `ADRP X16, #0`. Opcode bits 31..28 + Xd:
-/// `0x90` (= `1_00_10000` ADRP family) at bit 31..24, plus
-/// Xd = 16 at bits 4..0 → `0x9000_0010`. immlo (bits 30..29) and
-/// immhi (bits 23..5) stay 0; `patch_page21` fills them.
-const ADRP_X16_BASE: u32 = 0x9000_0010;
-
-/// Base encoding of `LDR X16, [X16, #0]`. 64-bit LDR (immediate,
-/// unsigned offset) opcode bits 31..22 = `0b11_111_001_01` =
-/// `0xF94`, Rn=16 at bits 9..5 (`0x10 << 5 = 0x200`), Rt=16 at
-/// bits 4..0 (`0x10`). imm12 (bits 21..10) stays 0;
-/// `patch_pageoff12` recognises the 64-bit LDR and fills imm12 with
-/// the byte page-offset scaled down to `slot_offset / 8`.
-const LDR_X16_BASE: u32 = 0xF940_0210;
-
-/// Fixed encoding of `BR X16`. ARMv8-A C6.2.36: branch top bits
-/// `0xD61F` (bits 31..16), op2 (bits 15..10) = 0, Rn=16 (bits 9..5
-/// = `0x10 << 5 = 0x200`), op3 / Rm (bits 4..0) = 0.
-const BR_X16: u32 = 0xD61F_0200;
 
 /// One trampoline emitted for a dyld-imported symbol. `bytes` is
 /// the on-disk 12-byte payload that goes straight into the
@@ -116,27 +90,9 @@ pub fn build_stubs(
     for (i, name) in dyld_imports.keys().enumerate() {
         let stub_vaddr = stubs_section_vaddr + (i as u64) * STUB_SIZE;
         let slot_vaddr = la_ptr_section_vaddr + (i as u64) * LA_PTR_SLOT_SIZE;
-        let slot_page = (slot_vaddr & !0xFFF) as i64;
-        let stub_page = (stub_vaddr & !0xFFF) as i64;
-        let page_disp = slot_page - stub_page;
-        let pageoff_bytes = (slot_vaddr & 0xFFF) as u32;
-
-        let adrp = patch_page21(ADRP_X16_BASE, page_disp);
-        // patch_pageoff12 scales the byte offset by the 64-bit LDR's
-        // access size internally — pass the raw page-offset, not the
-        // pre-divided value.
-        let ldr = patch_pageoff12(LDR_X16_BASE, pageoff_bytes).unwrap_or_else(|_| {
-            panic!("la_ptr slot 0x{slot_vaddr:X} must be 8-byte aligned for the 64-bit LDR imm12")
-        });
-
-        let mut bytes = [0u8; 12];
-        bytes[0..4].copy_from_slice(&adrp.to_le_bytes());
-        bytes[4..8].copy_from_slice(&ldr.to_le_bytes());
-        bytes[8..12].copy_from_slice(&BR_X16.to_le_bytes());
-
         stubs.push(Stub {
             name: name.clone(),
-            bytes,
+            bytes: stub_bytes(stub_vaddr, slot_vaddr),
         });
     }
     stubs
@@ -145,6 +101,7 @@ pub fn build_stubs(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::isa_arm64::{ADRP_X16_BASE, BR_X16};
 
     /// Test helper — all imports default to libSystem (ordinal 1).
     /// The stub builder doesn't read the ordinal field, so a

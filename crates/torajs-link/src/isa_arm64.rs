@@ -1,6 +1,9 @@
-//! ARM64 relocation patchers — pure bit-twiddling that takes a
-//! resolved displacement / offset / absolute address and returns
-//! the matching instruction word (or writes into a data slot).
+//! The aarch64 half of the link: instruction-word patchers for the
+//! relocations the user functions carry, the instruction words the
+//! link writes itself (dyld stubs, an elided site's replacement, the
+//! answer-0 stub) and the function alignment of `__text`. A member
+//! object's `ARM64_RELOC_*` patching, the GOT load relaxation among
+//! it, still reads instruction bits in `macho/read/member_apply_patch`.
 //!
 //! Encoding references:
 //!
@@ -22,6 +25,9 @@
 //! addresses through these helpers in place against
 //! `CompiledFunction.bytes` before the final exec image is laid
 //! out.
+
+use torajs_codegen::CompiledFunction;
+use torajs_codegen::reloc::RelocKind;
 
 /// Bit-mask covering bits 25..0 of an instruction — the `imm26`
 /// slot of `B` and `BL`.
@@ -155,6 +161,221 @@ fn load_store_scale(insn: u32) -> u32 {
 /// codegen emitted a zero-filled 8-byte hole expecting a fixup.
 pub fn write_unsigned64(slot: &mut [u8; 8], target_addr: u64) {
     slot.copy_from_slice(&target_addr.to_le_bytes());
+}
+
+/// One Apple Silicon fetch line.
+pub const TEXT_FN_ALIGN: u32 = 64;
+
+/// The body of an answer-0 stub: `movz x0, #0` + `ret`.
+pub const ANSWER_ZERO_STUB: [u8; 8] = [0x00, 0x00, 0x80, 0xD2, 0xC0, 0x03, 0x5F, 0xD6];
+
+/// `nop`.
+pub const NOP: u32 = 0xD503_201F;
+/// `movz Xd, #0` with `Rd` in the low five bits.
+const MOVZ_X_ZERO: u32 = 0xD280_0000;
+
+/// Each `__TEXT,__stubs` entry is 12 bytes (three ARM64
+/// instructions). Apple's textbook `ld64` lays out a 12-byte stub
+/// for arm64 — matched here so `Section64.reserved2` and
+/// `dyld_imports.len() * STUB_SIZE` line up with what `otool -hv`
+/// expects.
+pub const STUB_SIZE: u64 = 12;
+
+/// Base encoding of `ADRP X16, #0`. Opcode bits 31..28 + Xd:
+/// `0x90` (= `1_00_10000` ADRP family) at bit 31..24, plus
+/// Xd = 16 at bits 4..0 → `0x9000_0010`. immlo (bits 30..29) and
+/// immhi (bits 23..5) stay 0; `patch_page21` fills them.
+pub(crate) const ADRP_X16_BASE: u32 = 0x9000_0010;
+
+/// Base encoding of `LDR X16, [X16, #0]`. 64-bit LDR (immediate,
+/// unsigned offset) opcode bits 31..22 = `0b11_111_001_01` =
+/// `0xF94`, Rn=16 at bits 9..5 (`0x10 << 5 = 0x200`), Rt=16 at
+/// bits 4..0 (`0x10`). imm12 (bits 21..10) stays 0;
+/// `patch_pageoff12` recognises the 64-bit LDR and fills imm12 with
+/// the byte page-offset scaled down to `slot_offset / 8`.
+const LDR_X16_BASE: u32 = 0xF940_0210;
+
+/// Fixed encoding of `BR X16`. ARMv8-A C6.2.36: branch top bits
+/// `0xD61F` (bits 31..16), op2 (bits 15..10) = 0, Rn=16 (bits 9..5
+/// = `0x10 << 5 = 0x200`), op3 / Rm (bits 4..0) = 0.
+pub(crate) const BR_X16: u32 = 0xD61F_0200;
+
+/// The three instruction words of the stub at `stub_vaddr` that
+/// tail-calls through the lazy pointer at `slot_vaddr`.
+pub(crate) fn stub_bytes(stub_vaddr: u64, slot_vaddr: u64) -> [u8; 12] {
+    let slot_page = (slot_vaddr & !0xFFF) as i64;
+    let stub_page = (stub_vaddr & !0xFFF) as i64;
+    let page_disp = slot_page - stub_page;
+    let pageoff_bytes = (slot_vaddr & 0xFFF) as u32;
+
+    let adrp = patch_page21(ADRP_X16_BASE, page_disp);
+    // patch_pageoff12 scales the byte offset by the 64-bit LDR's
+    // access size internally — pass the raw page-offset, not the
+    // pre-divided value.
+    let ldr = patch_pageoff12(LDR_X16_BASE, pageoff_bytes).unwrap_or_else(|_| {
+        panic!("la_ptr slot 0x{slot_vaddr:X} must be 8-byte aligned for the 64-bit LDR imm12")
+    });
+
+    let mut bytes = [0u8; 12];
+    bytes[0..4].copy_from_slice(&adrp.to_le_bytes());
+    bytes[4..8].copy_from_slice(&ldr.to_le_bytes());
+    bytes[8..12].copy_from_slice(&BR_X16.to_le_bytes());
+    bytes
+}
+
+/// Patch the instruction word (or data slot) at `byte_offset` of a
+/// function placed at `fn_vaddr` so it reaches `target_vaddr`.
+pub(crate) fn patch_reloc_site(
+    bytes: &mut [u8],
+    byte_offset: u32,
+    fn_vaddr: u64,
+    kind: &RelocKind,
+    target_vaddr: u64,
+) {
+    let off = byte_offset as usize;
+    let site_vaddr = fn_vaddr + u64::from(byte_offset);
+
+    match kind {
+        RelocKind::CallSite { .. } => {
+            let displacement = (target_vaddr as i64) - (site_vaddr as i64);
+            let displacement_i32 = i32::try_from(displacement).unwrap_or_else(|_| {
+                panic!(
+                    "BRANCH26 displacement {displacement} from 0x{site_vaddr:X} to 0x{target_vaddr:X} overflows i32"
+                )
+            });
+            let insn = read_u32_le(bytes, off);
+            let patched = patch_branch26(insn, displacement_i32);
+            write_u32_le(bytes, off, patched);
+        }
+        RelocKind::Page21 { .. } => {
+            let target_page = (target_vaddr & !0xFFF) as i64;
+            let site_page = (site_vaddr & !0xFFF) as i64;
+            let displacement = target_page - site_page;
+            let insn = read_u32_le(bytes, off);
+            let patched = patch_page21(insn, displacement);
+            write_u32_le(bytes, off, patched);
+        }
+        RelocKind::PageOff12 { .. } => {
+            let offset = (target_vaddr & 0xFFF) as u32;
+            let insn = read_u32_le(bytes, off);
+            let patched = patch_pageoff12(insn, offset).unwrap_or_else(|e| {
+                panic!(
+                    "PAGEOFF12 target 0x{target_vaddr:X} at 0x{site_vaddr:X} is not aligned to the {}-byte access of 0x{:08X}",
+                    1u32 << e.scale,
+                    e.insn
+                )
+            });
+            write_u32_le(bytes, off, patched);
+        }
+        RelocKind::AbsPtr64 { .. } => {
+            let slot: &mut [u8; 8] = (&mut bytes[off..off + 8])
+                .try_into()
+                .expect("AbsPtr64 needs an 8-byte data slot");
+            write_unsigned64(slot, target_vaddr);
+        }
+    }
+}
+
+pub(crate) fn read_u32_le(bytes: &[u8], off: usize) -> u32 {
+    u32::from_le_bytes(bytes[off..off + 4].try_into().unwrap())
+}
+
+pub(crate) fn write_u32_le(bytes: &mut [u8], off: usize, value: u32) {
+    bytes[off..off + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+fn word_at(f: &CompiledFunction, off: u32) -> Result<u32, String> {
+    let off = off as usize;
+    f.bytes
+        .get(off..off + 4)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .ok_or_else(|| format!("elidable site: {}+{off:#x} past fn end", f.name))
+}
+
+fn reloc_index(
+    f: &CompiledFunction,
+    off: u32,
+    want: impl Fn(&RelocKind) -> bool,
+    what: &str,
+) -> Result<usize, String> {
+    f.relocs
+        .iter()
+        .position(|r| r.byte_offset == off && want(&r.kind))
+        .ok_or_else(|| format!("elidable site: {}+{off:#x} carries no {what} reloc", f.name))
+}
+
+/// Overwrite the `bl` word with the replacement and drop its reloc —
+/// an extern kernel's or a user fn's (r505: the class prologue).
+pub(crate) fn patch_call(
+    f: &mut CompiledFunction,
+    off: u32,
+    replacement: u32,
+) -> Result<(), String> {
+    let idx = reloc_index(
+        f,
+        off,
+        |k| matches!(k, RelocKind::CallSite { .. }),
+        "CallSite",
+    )?;
+    let word = word_at(f, off)?;
+    // BL: 100101 imm26.
+    if word & 0xFC00_0000 != 0x9400_0000 {
+        return Err(format!(
+            "elidable site: {}+{off:#x} is {word:#010x}, not a bl",
+            f.name
+        ));
+    }
+    let o = off as usize;
+    f.bytes[o..o + 4].copy_from_slice(&replacement.to_le_bytes());
+    f.relocs.remove(idx);
+    Ok(())
+}
+
+/// `adrp Xd, page(sym)` → `movz Xd, #0`; `add Xd, Xd, #lo12(sym)` →
+/// `nop`; both relocs dropped.
+pub(crate) fn patch_fn_addr(
+    f: &mut CompiledFunction,
+    off: u32,
+    target: &str,
+) -> Result<(), String> {
+    let page = reloc_index(
+        f,
+        off,
+        |k| matches!(k, RelocKind::Page21 { target_sym } if target_sym == target),
+        "Page21",
+    )?;
+    let pageoff = reloc_index(
+        f,
+        off + 4,
+        |k| matches!(k, RelocKind::PageOff12 { target_sym } if target_sym == target),
+        "PageOff12",
+    )?;
+    let adrp = word_at(f, off)?;
+    let add = word_at(f, off + 4)?;
+    // ADRP: 1 immlo(2) 10000 immhi(19) Rd(5); ADD (imm, 64-bit, sh=0):
+    // 1001000100 imm12 Rn Rd.
+    let rd = adrp & 0x1F;
+    if adrp & 0x9F00_0000 != 0x9000_0000 {
+        return Err(format!(
+            "elidable site: {}+{off:#x} is {adrp:#010x}, not an adrp",
+            f.name
+        ));
+    }
+    if add & 0xFFC0_0000 != 0x9100_0000 || add & 0x1F != rd || (add >> 5) & 0x1F != rd {
+        return Err(format!(
+            "elidable site: {}+{:#x} is {add:#010x}, not `add x{rd}, x{rd}, #imm`",
+            f.name,
+            off + 4
+        ));
+    }
+    let o = off as usize;
+    f.bytes[o..o + 4].copy_from_slice(&(MOVZ_X_ZERO | rd).to_le_bytes());
+    f.bytes[o + 4..o + 8].copy_from_slice(&NOP.to_le_bytes());
+    // Higher index first so the lower one stays valid.
+    for idx in [page.max(pageoff), page.min(pageoff)] {
+        f.relocs.remove(idx);
+    }
+    Ok(())
 }
 
 #[cfg(test)]
