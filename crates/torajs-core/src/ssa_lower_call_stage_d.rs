@@ -77,6 +77,16 @@ pub(crate) fn try_dispatch_d(
     if let Some(op) = crate::ssa_lower_call_fn_call_value::try_lower(ctx, eid, callee, args) {
         return Some(op);
     }
+    callable_value(ctx, eid, callee, args)
+}
+
+/// The callable-value calls, the last arms of the stage.
+fn callable_value(
+    ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    callee: ExprId,
+    args: &[ExprId],
+) -> Option<Operand> {
     // M2 — call a Closure-typed local. Load env_ptr + fn_ptr, indirect-call with env prepended.
     if let Some(op) = crate::ssa_lower_call_closure_local::try_lower(ctx, eid, callee, args) {
         return Some(op);

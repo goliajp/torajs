@@ -59,13 +59,7 @@ pub(super) fn record_let_face(
         return false;
     }
     if *init_ty == Type::Any {
-        if !faces_differ(init_ty, ann_ty)
-            || carrier_holds_own_face(checker, ast, (ann, ann_ty), init)
-        {
-            return false;
-        }
-        checker.face_mismatch_lets.insert(init);
-        return true;
+        return record_any_init(checker, ast, (ann, ann_ty), init);
     }
     if init_ty == ann_ty || !matches!((init_ty, ann_ty), (Type::Function(..), Type::Function(..))) {
         return false;
@@ -85,6 +79,24 @@ pub(super) fn record_let_face(
             true
         }
     }
+}
+
+/// An `any` initializer may be a function of any face: the binding
+/// joins the census unless its slot cannot tell faces apart or the
+/// default-parameter carrier it reads holds only its own face.
+fn record_any_init(
+    checker: &mut Checker,
+    ast: &Ast,
+    (ann, ann_ty): (&str, &Type),
+    init: ExprId,
+) -> bool {
+    if !faces_differ(&Type::Any, ann_ty)
+        || carrier_holds_own_face(checker, ast, (ann, ann_ty), init)
+    {
+        return false;
+    }
+    checker.face_mismatch_lets.insert(init);
+    true
 }
 
 /// Does the default-parameter carrier `init` reads (`let h: F =

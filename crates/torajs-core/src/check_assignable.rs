@@ -4,7 +4,6 @@
 //! type against an inferred value type (LetDecl init, Assign LHS/RHS,
 //! fn-arg coercion, return-value compat) goes through this module.
 
-use crate::ast::PropKey;
 use crate::check::{GenericAliasMap, Type, resolve_class_ref};
 
 /// Subtyping rule for the `let x: T = init` shape and similar slots.
@@ -142,28 +141,14 @@ fn deep_inner(
     if let (Type::Struct(to_fields), Type::Struct(from_fields)) = (&to_r, &from_r)
         && from_fields.len() >= to_fields.len()
     {
-        // V3-06 cycle guard: structurally-recursive layouts (`Tree`
-        // contains `Array<Tree>`) would otherwise infinite-loop here.
-        // We approximate identity by field-name signature — good
-        // enough since the code path only fires inside a single
-        // alias-resolve chain.
-        let fingerprint = |fs: &[(PropKey, Type)]| -> String {
-            fs.iter()
-                .map(|(n, _)| n.to_string())
-                .collect::<Vec<_>>()
-                .join(",")
-        };
-        let key = (fingerprint(to_fields), fingerprint(from_fields));
-        if !seen.insert(key.clone()) {
-            return true;
-        }
-        let result = to_fields.iter().enumerate().all(|(i, (n, t))| {
-            let (fn_name, fn_ty) = &from_fields[i];
-            fn_name == n
-                && is_assignable_to_deep(t, fn_ty, class_structs, aliases, generic_aliases, seen)
-        });
-        seen.remove(&key);
-        return result;
+        return struct_fields_fit(
+            to_fields,
+            from_fields,
+            class_structs,
+            aliases,
+            generic_aliases,
+            seen,
+        );
     }
     is_assignable_to(&to_r, &from_r)
 }
@@ -271,6 +256,8 @@ fn shallow_inner(to: &Type, from: &Type) -> bool {
 mod declared_order;
 mod flow;
 mod fn_slot;
+mod struct_fields;
 pub(crate) use declared_order::{cast_in_declared_order, in_declared_order, literal_absent_fields};
 pub(crate) use flow::{is_assignable_to, is_assignable_to_deep};
 pub(crate) use fn_slot::fn_slot_admits;
+use struct_fields::struct_fields_fit;
