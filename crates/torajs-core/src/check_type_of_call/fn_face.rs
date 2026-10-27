@@ -44,7 +44,7 @@ use crate::check::{Checker, FnSlot, Type, WidenTarget};
 
 mod class_bodies;
 mod handed_on;
-use class_bodies::class_method_decls;
+pub(crate) use class_bodies::class_method_decls;
 pub(crate) use handed_on::{box_census_arg, held_face};
 
 /// Record the call `eid` as a face-widen site for argument `i` when the
@@ -78,7 +78,7 @@ pub(in crate::check_type_of_call) fn fn_face_into_fn_param(
     let n = match ast.get_expr(*callee) {
         Expr::Ident(n) => n,
         Expr::Member { obj, name } => {
-            let mut bodies = class_method_decls(checker, ast, *obj, name);
+            let mut bodies = class_method_decls(&checker.expr_types, ast, *obj, name);
             bodies.extend(objlit_method_decl(checker, ast, *obj, name));
             for body in bodies {
                 // the receiver binds the body's `__this`, not an argument

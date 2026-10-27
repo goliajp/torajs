@@ -1,9 +1,39 @@
 //! The `Type::FnSig` callee arm of [`super::try_lower`]: a direct
 //! CallIndirect through a code address, no env prefix.
 
-use crate::ast::ExprId;
+use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
+
+/// A FnSig callee value (`mk()(x)`, `none()!(x)`): the direct
+/// CallIndirect, behind the nullish test when the value may be
+/// `undefined` or `null`, which a FnSig slot spells with the Str cell
+/// and NULL (§13.3.6.1 throws a TypeError on calling either).
+pub(super) fn emit_value_callee(
+    ctx: &mut LowerCtx<'_>,
+    (eid, callee): (ExprId, ExprId),
+    callee_op: Operand,
+    sig_id: crate::ssa::SigId,
+    args: &[ExprId],
+) -> Operand {
+    let value = match ctx.ast.get_expr(callee) {
+        Expr::As { expr, ty_ann } if ty_ann == "__nonnull__" => *expr,
+        _ => callee,
+    };
+    if matches!(
+        ctx.expr_types.get(&value),
+        Some(crate::check::Type::Nullable(_))
+    ) {
+        let raiser = ctx.intrinsics.str_null_check;
+        crate::ssa_lower_nullable_guard_emit::emit_inline_nullish_guard(
+            ctx,
+            &callee_op,
+            raiser,
+            &[crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM],
+        );
+    }
+    emit_fnsig_callee(ctx, eid, callee_op, sig_id, args)
+}
 
 /// Emit direct CallIndirect for a `Type::FnSig` callee (no env prefix).
 pub(crate) fn emit_fnsig_callee(

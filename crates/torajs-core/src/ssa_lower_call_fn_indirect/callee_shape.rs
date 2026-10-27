@@ -36,9 +36,9 @@ pub(super) fn is_choice(ctx: &LowerCtx<'_>, callee: ExprId) -> bool {
     )
 }
 
-/// A call of a function that returns a value of another face than
-/// its declared return (`Ast::face_slots`): the boxed entry, as for
-/// a binding that holds it.
+/// A call of a function or method that returns a value of another
+/// face than its declared return (`Ast::face_slots`), behind `!` too:
+/// the boxed entry, as for a binding that holds it.
 pub(super) fn ret_face_call(
     ctx: &mut LowerCtx<'_>,
     (eid, user_sig_id): (ExprId, crate::ssa::SigId),
@@ -46,9 +46,14 @@ pub(super) fn ret_face_call(
     callee_op: Operand,
     args: &[ExprId],
 ) -> Option<Operand> {
-    if let Expr::Call { callee: f, .. } = ctx.ast.get_expr(callee)
-        && matches!(ctx.ast.get_expr(*f), Expr::Ident(g) if ctx.ast.face_slots.rets.contains(g))
+    let peeled = crate::check::face_slots::peel_nonnull(ctx.ast, callee);
+    if !ctx.ast.face_slots.rets.is_empty()
+        && let Expr::Call { callee: f, .. } = ctx.ast.get_expr(peeled)
+        && crate::check::face_slots::ret_bodies(ctx.expr_types, ctx.ast, *f)
+            .iter()
+            .any(|g| ctx.ast.face_slots.rets.contains(g))
     {
+        crate::ssa_lower_nullable_guard::emit_undefable_heap_guard(ctx, callee, &callee_op);
         let passed = &args[..crate::ast::source_argc(ctx.ast, eid, args)];
         return Some(crate::ssa_lower_call_closure_local::emit_face_slot_call(
             ctx,

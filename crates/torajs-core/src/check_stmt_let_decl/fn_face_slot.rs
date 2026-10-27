@@ -196,16 +196,20 @@ pub(crate) fn record_census_store(
     }
 }
 
-/// Is `e` a read of a binding or parameter in the census, or of an
-/// element of the element census (`FaceSlots::elems`), whose calls
-/// ride the boxed entry? A slot it is handed to may then hold a
+/// Is `e` a read of a binding or parameter in the census, of an
+/// element of the element census (`FaceSlots::elems`), or a call of a
+/// function of the return census, whose calls ride the boxed entry? A slot it is handed to may then hold a
 /// function of another face than both annotations spell (`const k: T =
 /// h`, `run2(g)`), so it joins the census too.
 pub(crate) fn census_value(checker: &mut Checker, ast: &Ast, e: ExprId) -> bool {
     let n = match ast.get_expr(e) {
         Expr::Ident(n) => n,
-        // an element of an array of the element census
-        _ => return face_slots::elem_value(checker, ast, e).is_some(),
+        // an element of an array of the element census, or what a
+        // function of the return census hands back
+        _ => {
+            return face_slots::elem_value(checker, ast, e).is_some()
+                || face_slots::ret_value(checker, ast, e);
+        }
     };
     let Some(info) = checker.lookup(n) else {
         return false;

@@ -278,7 +278,7 @@ pub(crate) fn check(
     if dynobj_lane {
         return Ok(Type::Any);
     }
-    Ok(Type::Struct(
-        crate::check::StructFields::from(field_tys).with_optional(optional),
-    ))
+    let ty = Type::Struct(crate::check::StructFields::from(field_tys).with_optional(optional));
+    crate::check::face_slots::record_objlit_census(checker, ast, &ty, fields);
+    Ok(ty)
 }

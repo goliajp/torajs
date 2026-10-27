@@ -7,12 +7,12 @@
 //! lane does, so the verdict does not depend on which store was checked
 //! first: every value written to a field of that name (an assignment or
 //! an object literal's field, of any receiver), or every `return` of the
-//! function. A store of another receiver only makes the verdict more
-//! careful.
+//! function, or of every body an instance method call can run. A store
+//! of another receiver only makes the verdict more careful.
 
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::Checker;
-use crate::check::face_slots::{self, field_read, ret_read};
+use crate::check::face_slots::{self, field_read};
 
 /// A slot's census key, and its stores paired with the slot's spelling.
 type Slot = (String, Option<Vec<(String, ExprId)>>);
@@ -35,7 +35,8 @@ pub(super) fn slot(checker: &mut Checker, ast: &Ast, callee: ExprId) -> Option<S
             None,
         ));
     }
-    match ast.get_expr(callee) {
+    // `o.g!(x)` and `ret()!(x)` call what `o.g(x)` and `ret()(x)` do
+    match ast.get_expr(face_slots::peel_nonnull(ast, callee)) {
         Expr::Member { obj, name } => {
             let owner = field_read(checker, ast, *obj, name)?;
             Some((
@@ -44,13 +45,12 @@ pub(super) fn slot(checker: &mut Checker, ast: &Ast, callee: ExprId) -> Option<S
             ))
         }
         Expr::Call { callee: f, .. } => {
-            let Expr::Ident(g) = ast.get_expr(*f) else {
-                return None;
-            };
-            if !ret_read(checker, g) {
+            let bodies = face_slots::ret_bodies(&checker.expr_types, ast, *f);
+            if !face_slots::rets_read(checker, &bodies) {
                 return None;
             }
-            Some((format!("ret:{g}"), pair(checker, return_stores(ast, g))))
+            let stores = bodies.iter().flat_map(|g| return_stores(ast, g)).collect();
+            Some((format!("ret:{}", bodies.join("|")), pair(checker, stores)))
         }
         _ => None,
     }

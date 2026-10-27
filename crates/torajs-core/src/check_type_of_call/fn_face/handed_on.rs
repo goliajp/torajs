@@ -48,7 +48,7 @@ pub(crate) fn box_census_arg(
             .into_iter()
             .collect(),
         Expr::Member { obj, name } => {
-            let mut bodies = class_method_decls(checker, ast, *obj, name);
+            let mut bodies = class_method_decls(&checker.expr_types, ast, *obj, name);
             bodies.extend(objlit_method_decl(checker, ast, *obj, name));
             // the receiver binds the body's `__this`, not an argument
             (bodies.into_iter())

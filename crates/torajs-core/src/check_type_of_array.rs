@@ -90,10 +90,10 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, elements: &[ExprId]) -> Re
         return Err(e);
     }
     if heterogeneous {
-        Ok(Type::Array(Box::new(Type::Any)))
-    } else {
-        Ok(Type::Array(Box::new(first_ty)))
+        return Ok(Type::Array(Box::new(Type::Any)));
     }
+    crate::check::face_slots::record_arrlit_census(checker, ast, &first_ty, &ids);
+    Ok(Type::Array(Box::new(first_ty)))
 }
 
 /// The element type a literal's elements unify to under the rules

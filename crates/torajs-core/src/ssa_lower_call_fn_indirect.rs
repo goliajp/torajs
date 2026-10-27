@@ -39,6 +39,7 @@ mod fnsig;
 mod local_fnsig;
 use callee_shape::{elem_face_slot, is_choice, nonnull_inner, ret_face_call};
 pub(crate) use fnsig::emit_fnsig_callee;
+use fnsig::emit_value_callee;
 use local_fnsig::try_lower_local_fnsig;
 
 /// Try to dispatch a fn-indirect call. Returns `Some` when one of the
@@ -176,7 +177,7 @@ fn try_lower_call_or_closure_callee(
             }
             Some(result)
         }
-        Type::FnSig(sig_id) => Some(emit_fnsig_callee(ctx, eid, callee_op, sig_id, args)),
+        Type::FnSig(sig) => Some(emit_value_callee(ctx, (eid, callee), callee_op, sig, args)),
         // a method read off a typed receiver comes out boxed, as does an
         // element of an array whose element type admits `undefined`
         Type::Any

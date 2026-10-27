@@ -91,6 +91,8 @@ pub(crate) fn record_objlit_stores(
         elems::record_arrlit_stores(checker, ast, slot_ty, value);
         return;
     };
+    // `{ g: G } | undefined` holds the literal as `{ g: G }` does
+    let slot_ty = elems::strip_nullable(slot_ty);
     let Type::Struct(slot_fields) = slot_ty else {
         return;
     };
@@ -103,6 +105,7 @@ pub(crate) fn record_objlit_stores(
             whole = false;
             continue;
         };
+        let value_ty = super::held_face(checker, ast, field_ty, *v, &value_ty);
         record_field_store(checker, ast, slot_ty, &key.lossy(), field_ty, &value_ty);
         elems::record_array_flow(checker, field_ty, &value_ty);
     }
@@ -126,4 +129,29 @@ pub(crate) fn record_field_assign(
     let value_ty = &super::held_face(checker, ast, slot_ty, value, value_ty);
     record_field_store(checker, ast, recv, field, slot_ty, value_ty);
     record_objlit_stores(checker, ast, slot_ty, value);
+}
+
+/// The fields of an object literal typed `lit_ty`, whatever slot takes
+/// it (`const o = { g: getG() }`): a function field read out of a census
+/// slot may hold a function of another face, so the literal's own
+/// structural type records the field.
+pub(crate) fn record_objlit_census(
+    checker: &mut Checker,
+    ast: &Ast,
+    lit_ty: &Type,
+    fields: &[(crate::ast::PropKey, ExprId)],
+) {
+    let Type::Struct(slot_fields) = lit_ty else {
+        return;
+    };
+    for (key, v) in fields {
+        let Some((_, field_ty)) = slot_fields.iter().find(|(n, _)| n == key) else {
+            continue;
+        };
+        if elems::is_fn_elem(field_ty)
+            && crate::check_stmt_let_decl::fn_face_slot::census_value(checker, ast, *v)
+        {
+            record_field_store(checker, ast, lit_ty, &key.lossy(), field_ty, &Type::Any);
+        }
+    }
 }

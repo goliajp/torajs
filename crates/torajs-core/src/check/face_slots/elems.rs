@@ -16,6 +16,7 @@
 
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};
+use crate::check_stmt_let_decl::fn_face_slot::census_value;
 
 /// Is `elem` a function element type, `undefined` or `null` allowed
 /// (`(F | undefined)[]`)? A store compares faces past the nullable
@@ -181,10 +182,24 @@ pub(crate) fn record_arrlit_stores(
             _ => (el, false),
         };
         let value_ty = match checker.expr_types.get(&src).cloned() {
+            // a census slot's value may be a function of any face
+            Some(_) if !spread && census_value(checker, ast, src) => Type::Any,
             Some(Type::Array(t)) if spread => *t,
             Some(t) if !spread || t == Type::Any => t,
             _ => continue,
         };
         record_elem_store(checker, elem, &value_ty);
+    }
+}
+
+/// The elements `els` of an array literal of function element type
+/// `elem`, whatever slot takes it (`const xs = [getG()]`): an element
+/// read out of a census slot may be a function of another face.
+pub(crate) fn record_arrlit_census(checker: &mut Checker, ast: &Ast, elem: &Type, els: &[ExprId]) {
+    let Some(key) = key_of(elem) else {
+        return;
+    };
+    if els.iter().any(|&e| census_value(checker, ast, e)) {
+        enter(checker, key);
     }
 }

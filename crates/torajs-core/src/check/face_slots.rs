@@ -13,7 +13,7 @@
 //! seeded (`check_entry::fixpoint_with`). Only a key some read asked
 //! for before its store marks the run [`Reads::stale`].
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};
@@ -22,9 +22,11 @@ mod elems;
 mod fields;
 pub(crate) use elems::{
     elem_hit, elem_read, elem_source, elem_value, fn_arrays, is_fn_elem, record_array_flow,
-    record_elem_store,
+    record_arrlit_census, record_elem_store,
 };
-pub(crate) use fields::{field_read, owner_key, record_field_assign, record_objlit_stores};
+pub(crate) use fields::{
+    field_read, owner_key, record_field_assign, record_objlit_census, record_objlit_stores,
+};
 
 /// What the reads of one run asked the census for and did not find: a
 /// field by its name alone (whatever the receiver), a function by its
@@ -57,6 +59,55 @@ pub(crate) fn ret_read(checker: &mut Checker, g: &str) -> bool {
     let hit = checker.face_slots.rets.contains(g);
     if !hit {
         remember(&mut checker.face_slot_reads.rets, g);
+    }
+    hit
+}
+
+/// The bodies a call through `callee` can run: a function by its name,
+/// an instance method by each body the receiver's class can resolve it
+/// to (`k.get()`).
+pub(crate) fn ret_bodies(types: &HashMap<ExprId, Type>, ast: &Ast, callee: ExprId) -> Vec<String> {
+    match ast.get_expr(callee) {
+        Expr::Ident(g) => vec![g.clone()],
+        Expr::Member { obj, name } => {
+            crate::check_type_of_call::fn_face::class_method_decls(types, ast, *obj, name)
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// `e` past any non-null assertion (`getG()!`).
+pub(crate) fn peel_nonnull(ast: &Ast, mut e: ExprId) -> ExprId {
+    while let Expr::As { expr, ty_ann } = ast.get_expr(e)
+        && ty_ann == "__nonnull__"
+    {
+        e = *expr;
+    }
+    e
+}
+
+/// Is `e`, past any non-null assertion, a call of a function in the
+/// return census that hands back a function (`getG()`, `k.get()`)? The
+/// value may be a function of another face than its type spells. Each
+/// body asked for is remembered on a miss.
+pub(crate) fn ret_value(checker: &mut Checker, ast: &Ast, e: ExprId) -> bool {
+    let e = peel_nonnull(ast, e);
+    let Expr::Call { callee, .. } = ast.get_expr(e) else {
+        return false;
+    };
+    if !checker.expr_types.get(&e).is_some_and(is_fn_elem) {
+        return false;
+    }
+    let bodies = ret_bodies(&checker.expr_types, ast, *callee);
+    rets_read(checker, &bodies)
+}
+
+/// Does any of `bodies` return such a value? Each one is asked, so
+/// every miss is remembered.
+pub(crate) fn rets_read(checker: &mut Checker, bodies: &[String]) -> bool {
+    let mut hit = false;
+    for g in bodies {
+        hit |= ret_read(checker, g);
     }
     hit
 }
@@ -225,10 +276,8 @@ pub(crate) fn ret_slot_let(
             record_ret(checker, name.to_string());
             false
         }
-        Expr::Call { callee, .. }
-            if matches!(elems::strip_nullable(init_ty), Type::Function(..))
-                && matches!(ast.get_expr(*callee), Expr::Ident(g) if ret_read(checker, g)) =>
-        {
+        // a method's too (`const r = k.get()`), behind `!` as well
+        _ if ret_value(checker, ast, init) => {
             checker.face_mismatch_lets.insert(init);
             true
         }
