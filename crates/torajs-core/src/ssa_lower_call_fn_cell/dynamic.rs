@@ -2,7 +2,7 @@
 //! while compiling: the function a pointer points at is only found at
 //! run time, by its code address.
 
-use crate::ssa::{BlockId, FuncId, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use crate::ssa::{BlockId, FuncId, IPred, InstKind, Operand, SigId, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
 /// The fn object (+1) of the top-level function `op`, a bare code
@@ -16,13 +16,15 @@ use crate::ssa_lower::LowerCtx;
 /// sites that reach here. A function no site minted a shell for (one
 /// that only ever travels through bare-pointer parameters on its way
 /// here) has no object to answer: that miss raises a TypeError rather
-/// than handing on a pointer that is not a cell.
+/// than handing on a pointer that is not a cell. `null` and
+/// `undefined` are no function and cross as the slot spells them.
 pub(crate) fn dynamic_fn_value_cell(
     ctx: &mut LowerCtx<'_>,
     ty: Option<Type>,
     op: Operand,
 ) -> Operand {
     let cell = dynamic_fn_value_cell_borrowed(ctx, ty, op);
+    // the inc skips a null pointer, and the undefined cell is immortal
     ctx.emit_rc_inc(cell);
     cell
 }
@@ -40,19 +42,15 @@ pub(crate) fn dynamic_fn_value_cell_borrowed(
     };
     let ty = ty.unwrap_or(Type::Closure(sig));
     let slot = ctx.alloca_in_entry(ty, Some("__dyn_fncell"));
+    let join_blk = ctx.f.add_block();
+    absent_into(ctx, sig, ty, op, slot, join_blk);
     let lookup = InstKind::Call(ctx.intrinsics.fnprops_cell, vec![op]);
     let bound = ctx.f.append_inst(ctx.cur_block, lookup, ty, None);
     let store = InstKind::Store(Operand::Value(bound), Operand::Value(slot), 0);
     ctx.f.append_void(ctx.cur_block, store);
-    let unbound = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::ICmp(IPred::Eq, Operand::Value(bound), Operand::ConstPtrNull),
-        Type::Bool,
-        None,
-    );
+    let unbound = ctx.cmp(IPred::Eq, Operand::Value(bound), Operand::ConstPtrNull);
     let scan_blk = ctx.f.add_block();
-    let join_blk = ctx.f.add_block();
-    branch(ctx, Operand::Value(unbound), scan_blk, join_blk);
+    branch(ctx, unbound, scan_blk, join_blk);
     ctx.cur_block = scan_blk;
     for (target, shell, shell_fid) in shells(ctx) {
         let addr = ctx.f.append_inst(
@@ -61,15 +59,10 @@ pub(crate) fn dynamic_fn_value_cell_borrowed(
             Type::FnSig(sig),
             None,
         );
-        let eq = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::ICmp(IPred::Eq, op, Operand::Value(addr)),
-            Type::Bool,
-            None,
-        );
+        let eq = ctx.cmp(IPred::Eq, op, Operand::Value(addr));
         let hit_blk = ctx.f.add_block();
         let next_blk = ctx.f.add_block();
-        branch(ctx, Operand::Value(eq), hit_blk, next_blk);
+        branch(ctx, eq, hit_blk, next_blk);
         ctx.cur_block = hit_blk;
         mint_into(ctx, &shell, shell_fid, slot, join_blk);
         ctx.cur_block = next_blk;
@@ -86,6 +79,39 @@ pub(crate) fn dynamic_fn_value_cell_borrowed(
     ctx.cur_block = join_blk;
     let load = InstKind::Load(ty, Operand::Value(slot), 0);
     Operand::Value(ctx.f.append_inst(ctx.cur_block, load, ty, None))
+}
+
+/// Settle the two values of a plain function slot that are no
+/// function, straight to `join`: `null` stores as itself, and the
+/// plain slot's undefined cell as the closure slot's own. Leaves
+/// `cur_block` on the path of a function.
+fn absent_into(
+    ctx: &mut LowerCtx<'_>,
+    sig: SigId,
+    ty: Type,
+    op: Operand,
+    slot: ValueId,
+    join: BlockId,
+) {
+    let null = InstKind::Store(Operand::ConstPtrNull, Operand::Value(slot), 0);
+    ctx.f.append_void(ctx.cur_block, null);
+    let is_null = ctx.cmp(IPred::Eq, op, Operand::ConstPtrNull);
+    let undef_chk = ctx.f.add_block();
+    branch(ctx, is_null, join, undef_chk);
+    ctx.cur_block = undef_chk;
+    let fn_undef = (ctx.str_undef_sentinel_for(Type::FnSig(sig)))
+        .expect("a plain function slot spells undefined with a cell");
+    let is_undef = ctx.cmp(IPred::Eq, op, fn_undef);
+    let undef_blk = ctx.f.add_block();
+    let fn_blk = ctx.f.add_block();
+    branch(ctx, is_undef, undef_blk, fn_blk);
+    ctx.cur_block = undef_blk;
+    let cell = (ctx.str_undef_sentinel_for(ty))
+        .expect("a closure slot spells undefined with the generic cell");
+    let store = InstKind::Store(cell, Operand::Value(slot), 0);
+    ctx.f.append_void(ctx.cur_block, store);
+    ctx.f.set_term(ctx.cur_block, Terminator::Br(join));
+    ctx.cur_block = fn_blk;
 }
 
 /// Every top-level function with a shell, as (function, shell, shell
