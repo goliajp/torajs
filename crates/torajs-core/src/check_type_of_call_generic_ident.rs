@@ -145,6 +145,11 @@ pub(crate) fn try_match(
         // binds take `any` (the instantiation takes that parameter as
         // `any`, `check_monomorph::any_fn_param`)
         let mut any_fn_params: Vec<(usize, &Type)> = Vec::new();
+        // `null` / `undefined` landing on the nullable half of a
+        // `T | null` parameter says nothing about `T` (TS infers
+        // `unknown` there): a `T` no other argument binds takes `any`,
+        // while the parameter itself keeps its typed face
+        let mut nullish_params: Vec<&Type> = Vec::new();
         let mut faced = Vec::new();
         for (i, (param_ty, arg_id)) in params.iter().zip(args.iter()).enumerate() {
             let arg_ty = match checker.type_of(ast, *arg_id) {
@@ -156,13 +161,12 @@ pub(crate) fn try_match(
                 continue;
             }
             let arg_ty = arg::unify_view(checker, ast, param_ty, Some(&subst), *arg_id, arg_ty);
-            // `null` / `undefined` landing on the nullable half of
-            // `T | null` says nothing about `T` either (TS infers
-            // `unknown` there)
-            let nullish_into_nullable = matches!(param_ty, Type::Nullable(_))
-                && matches!(arg_ty, Type::Null | Type::Undefined);
-            if any_fn_param::takes_any(param_ty, &arg_ty) || nullish_into_nullable {
+            if any_fn_param::takes_any(param_ty, &arg_ty) {
                 any_fn_params.push((i, param_ty));
+            } else if matches!(param_ty, Type::Nullable(_))
+                && matches!(arg_ty, Type::Null | Type::Undefined)
+            {
+                nullish_params.push(param_ty);
             } else if let Err(e) = unify_typevar(param_ty, &arg_ty, &mut subst, &ast.class_parents)
                 && !fn_face::fn_face_into_generic_param(
                     checker,
@@ -175,7 +179,8 @@ pub(crate) fn try_match(
             }
             arg_tys.push(arg_ty);
         }
-        for (_, param_ty) in &any_fn_params {
+        let unbound = any_fn_params.iter().map(|(_, t)| *t).chain(nullish_params);
+        for param_ty in unbound {
             crate::check_typevar::bind_unbound_to_any(param_ty, &mut subst);
         }
         // Validate every type-param was bound. A param the SIGNATURE
