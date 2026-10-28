@@ -46,6 +46,7 @@ members = [
     "crates/torajs-fnname",
     "crates/torajs-codec-hex",
     "crates/torajs-crypto",
+    "crates/torajs-resolve",
     "crates/torajs-bench",
     "crates/torajs-codegen",
     "crates/torajs-egraph",

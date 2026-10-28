@@ -1,0 +1,24 @@
+[package]
+name = "torajs-resolve"
+description = "Dependency-free no_std module specifier resolution: Node's ESM resolution algorithm for package.json \"exports\" and \"imports\", specifier and builtin classification, an order-preserving package.json reader, and Bun's file-extension probing order. The file system is supplied by the caller."
+keywords = ["resolver", "esm", "package-json", "exports", "no-std"]
+categories = ["development-tools", "no-std", "parser-implementations"]
+readme = "README.md"
+documentation = "https://docs.rs/torajs-resolve"
+license = "MIT OR Apache-2.0"
+rust-version = "1.88"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints.rust]
+warnings = "deny"
+missing_docs = "deny"
+missing_debug_implementations = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

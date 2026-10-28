@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to `torajs-resolve` are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- `Specifier::parse`: relative, absolute, `#`, URL, builtin and package
+  specifiers; `BUILTINS` and `SCHEME_ONLY_BUILTINS` from Node 26.12.1.
+- `resolve_exports` and `resolve_imports` with `Resolved` targets, and
+  `pattern_key_compare`.
+- `url_path_to_file_path`.
+- `resolve_file`, `EXTENSIONS` and `rewritten_extensions` (Bun's probing
+  order).
+- `PackageJson` and the order-preserving `json` reader.
+- `ResolveError` with Node error codes.

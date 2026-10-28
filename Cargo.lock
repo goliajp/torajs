@@ -1802,6 +1802,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-resolve"
+version = "0.1.0"
+
+[[package]]
 name = "torajs-rtimage"
 version = "0.1.0"
 dependencies = [
