@@ -192,9 +192,23 @@ fn compute_floor() -> usize {
     let Ok(size) = torajs_syscall::stack_limit() else {
         return 0;
     };
+    // RLIM_INFINITY; Darwin clamps an unlimited stack to its 64 MiB hard limit
+    #[cfg(target_os = "linux")]
+    let size = if size == u64::MAX {
+        UNLIMITED_STACK
+    } else {
+        size
+    };
     let size = size as usize;
     (outermost_frame() + (size / 4).min(MARGIN_MAX)).saturating_sub(size)
 }
+
+/// The stack an unlimited `RLIMIT_STACK` is taken to leave: the kernel
+/// then grows the main stack with no set end, while qemu-user maps its
+/// guest stack at a fixed 8 MiB whatever the limit says. 8 MiB is the
+/// default limit of both, and a floor set too high only defers early.
+#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+const UNLIMITED_STACK: u64 = 8 << 20;
 
 /// Only arm64 artifacts are linked (Mach-O, and the static Linux ELF,
 /// whose `_start` is entered with a zero frame pointer that ends the
