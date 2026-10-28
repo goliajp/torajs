@@ -131,7 +131,7 @@ fn lower_no_spread(
             t
         }
     };
-    let elem_ty = compute_elem_ty(ctx, slot_anchor, eid);
+    let elem_ty = compute_elem_ty(ctx, slot_anchor, eid, element_ids);
     let arr_id = intern_arr_layout(ctx.arr_layouts, elem_ty);
     let n = element_ids.len() as i64;
     let on_stack = ctx.ast.stack_array_literals.contains(&eid) && !elem_ty.is_refcounted();
@@ -169,6 +169,15 @@ fn lower_no_spread(
         }
         if elem_ty == Type::Str && ctx.operand_ty(&val) == Type::Substr {
             val = materialize_substr_elem(ctx, val, elem_eid);
+            inc_after = false;
+        }
+        if matches!(elem_ty, Type::Closure(_))
+            && matches!(ctx.operand_ty(&val), Type::FnSig(_))
+            && let Some(cell) =
+                crate::ssa_lower_call_fn_cell::static_fn_value_cell(ctx, elem_ty, elem_eid, val)
+        {
+            // the cell comes back owned; the slot takes that stake
+            val = cell;
             inc_after = false;
         }
         // RFC 20260707 chunk 2 — an `undefined` element in a
@@ -337,7 +346,12 @@ fn elem_needs_inc(ctx: &LowerCtx<'_>, eid: ExprId, v: &Operand) -> bool {
     }
 }
 
-fn compute_elem_ty(ctx: &LowerCtx<'_>, anchor_ty: Type, eid: ExprId) -> Type {
+fn compute_elem_ty(
+    ctx: &LowerCtx<'_>,
+    anchor_ty: Type,
+    eid: ExprId,
+    element_ids: &[ExprId],
+) -> Type {
     let mut elem_ty = anchor_ty;
     if elem_ty == Type::I64
         && ctx
@@ -352,7 +366,26 @@ fn compute_elem_ty(ctx: &LowerCtx<'_>, anchor_ty: Type, eid: ExprId) -> Type {
     if elem_ty == Type::Substr {
         elem_ty = Type::Str;
     }
+    // A function-typed array is read as closure cells (`fs.map(g)`
+    // loads each slot as a closure), so a bare function address does
+    // not anchor the slot: when every element is a function the
+    // element loop can turn into its canonical cell, the slots hold
+    // cells.
+    if let Type::FnSig(sig) = elem_ty
+        && element_ids.iter().all(|&e| fn_cell_elem(ctx, e))
+    {
+        elem_ty = Type::Closure(sig);
+    }
     elem_ty
+}
+
+/// Does element `e` lower to a closure cell, or to the address of a
+/// function the element loop maps to its canonical cell?
+fn fn_cell_elem(ctx: &LowerCtx<'_>, e: ExprId) -> bool {
+    matches!(
+        ctx.ast.get_expr(e),
+        Expr::ArrowFn { .. } | Expr::Closure { .. }
+    ) || crate::ssa_lower_call_fn_cell::is_static_fn_choice(ctx, e)
 }
 
 /// A Substr element (`["z", s[1]]`) must not store its view pointer
