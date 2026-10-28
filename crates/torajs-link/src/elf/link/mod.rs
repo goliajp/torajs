@@ -117,24 +117,44 @@ pub fn link_elf(cfg: &LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
         }
     }
 
+    write_members(&pool, &live, &layout, &syms, [&mut text, &mut ro, &mut rw])?;
+    let tables = tables::table_bytes(cfg, &layout.tables, &layout.fn_vaddrs);
+    ro[layout.tables_off as usize..][..tables.len()].copy_from_slice(&tables);
+    for (key, i) in &layout.got {
+        let v = syms
+            .key(key.0)
+            .ok_or_else(|| ElfLinkError::Unresolved(vec![format!("{:?}", key.0)]))?
+            .wrapping_add(key.1 as u64);
+        ro[(layout.got_off + i * 8) as usize..][..8].copy_from_slice(&v.to_le_bytes());
+    }
+    write_elf(&elf_image(&layout, start_vaddr, [text, ro, rw])).map_err(ElfLinkError::Write)
+}
+
+/// Every live member section's bytes, patched, into its segment's,
+/// `segs` in `.text`, `.rodata`, `.data` order.
+fn write_members(
+    pool: &Pool<'_>,
+    live: &reach::Live<'_>,
+    layout: &layout::Layout<'_>,
+    syms: &Syms<'_, '_>,
+    segs: [&mut Vec<u8>; 3],
+) -> Result<(), ElfLinkError> {
+    let [text, ro, rw] = segs;
     for &(m, o) in &live.sections {
         let placed = layout.sections[&(m, o)];
         let section = pool.section(m, o).expect("live sections exist");
+        debug_assert_ne!(section.kind, SectionKind::NonAlloc);
         if !section.has_file_bytes {
             continue;
         }
         let member = &pool.members[m as usize];
-        let bad = |err| ElfLinkError::Member {
-            archive: 0,
-            member: pool.member_name(m),
-            err,
-        };
+        let bad = |err| pool.member_error(m, err);
         let payload = member.obj.payload(o).map_err(bad)?;
         let relocs = member.obj.reloc_records(o).map_err(bad)?;
         let into = match placed.seg {
-            Seg::Text => &mut text,
-            Seg::Ro => &mut ro,
-            Seg::Rw => &mut rw,
+            Seg::Text => &mut *text,
+            Seg::Ro => &mut *ro,
+            Seg::Rw => &mut *rw,
         };
         let bytes = &mut into[placed.off as usize..][..payload.len()];
         bytes.copy_from_slice(payload);
@@ -147,23 +167,14 @@ pub fn link_elf(cfg: &LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
             &mut resolve,
         )?;
     }
-    debug_assert!(live.sections.iter().all(|&(m, o)| {
-        pool.section(m, o)
-            .is_some_and(|s| s.kind != SectionKind::NonAlloc)
-    }));
+    Ok(())
+}
 
-    let tables = tables::table_bytes(cfg, &layout.tables, &layout.fn_vaddrs);
-    ro[layout.tables_off as usize..][..tables.len()].copy_from_slice(&tables);
-    for (key, i) in &layout.got {
-        let v = syms
-            .key(key.0)
-            .ok_or_else(|| ElfLinkError::Unresolved(vec![format!("{:?}", key.0)]))?
-            .wrapping_add(key.1 as u64);
-        ro[(layout.got_off + i * 8) as usize..][..8].copy_from_slice(&v.to_le_bytes());
-    }
-
-    let image = ElfImage {
-        entry: start_vaddr,
+/// The executable image of the three segments' `bytes`.
+fn elf_image(layout: &layout::Layout<'_>, entry: u64, bytes: [Vec<u8>; 3]) -> ElfImage {
+    let [text, ro, rw] = bytes;
+    ElfImage {
+        entry,
         segments: vec![
             Segment {
                 name: ".text",
@@ -193,8 +204,7 @@ pub fn link_elf(cfg: &LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
             memsz: t.memsz,
             align: t.align,
         }),
-    };
-    write_elf(&image).map_err(ElfLinkError::Write)
+    }
 }
 
 /// `TORAJS_ELF_LINK_DIAG=1`: every placed section, user function and

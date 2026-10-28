@@ -208,11 +208,7 @@ impl<'a> Live<'a> {
             let relocs = pool.members[member as usize]
                 .obj
                 .reloc_records(ordinal)
-                .map_err(|err| ElfLinkError::Member {
-                    archive: 0,
-                    member: pool.member_name(member),
-                    err,
-                })?;
+                .map_err(|err| pool.member_error(member, err))?;
             for r in &relocs {
                 self.reloc(pool, user, member, r)?;
             }

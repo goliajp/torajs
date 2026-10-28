@@ -133,8 +133,40 @@ pub fn write_elf(image: &ElfImage) -> Result<Vec<u8>, ElfImageError> {
         out.extend_from_slice(&h.to_bytes());
     }
 
+    let phdrs = program_headers(image, &offsets, tls_off);
+    let mut ident = [0u8; EI_NIDENT];
+    ident[..4].copy_from_slice(&ELFMAG);
+    (ident[EI_CLASS], ident[EI_DATA], ident[EI_VERSION]) = (ELFCLASS64, ELFDATA2LSB, EV_CURRENT);
+    let eh = Elf64Ehdr {
+        ident,
+        kind: ET_EXEC,
+        machine: EM_AARCH64,
+        version: u32::from(EV_CURRENT),
+        entry: image.entry,
+        phoff: Elf64Ehdr::SIZE as u64,
+        shoff: sh_at as u64,
+        flags: 0,
+        ehsize: Elf64Ehdr::SIZE as u16,
+        phentsize: Elf64Phdr::SIZE as u16,
+        phnum: phdrs.len() as u16,
+        shentsize: Elf64Shdr::SIZE as u16,
+        shnum: shdrs.len() as u16,
+        shstrndx: (shdrs.len() - 1) as u16,
+    };
+    out[..Elf64Ehdr::SIZE].copy_from_slice(&eh.to_bytes());
+    let mut at = Elf64Ehdr::SIZE;
+    for p in &phdrs {
+        out[at..at + Elf64Phdr::SIZE].copy_from_slice(&p.to_bytes());
+        at += Elf64Phdr::SIZE;
+    }
+    Ok(out)
+}
+
+/// A `PT_LOAD` per segment, `PT_TLS` for the template at file offset
+/// `tls_off`, `PT_GNU_STACK`.
+fn program_headers(image: &ElfImage, offsets: &[u64], tls_off: Option<u64>) -> Vec<Elf64Phdr> {
     let mut phdrs = Vec::with_capacity(phdr_count(image));
-    for (s, &off) in image.segments.iter().zip(&offsets) {
+    for (s, &off) in image.segments.iter().zip(offsets) {
         phdrs.push(Elf64Phdr {
             kind: PT_LOAD,
             flags: s.flags,
@@ -168,33 +200,7 @@ pub fn write_elf(image: &ElfImage) -> Result<Vec<u8>, ElfImageError> {
         memsz: 0,
         align: 16,
     });
-
-    let mut ident = [0u8; EI_NIDENT];
-    ident[..4].copy_from_slice(&ELFMAG);
-    (ident[EI_CLASS], ident[EI_DATA], ident[EI_VERSION]) = (ELFCLASS64, ELFDATA2LSB, EV_CURRENT);
-    let eh = Elf64Ehdr {
-        ident,
-        kind: ET_EXEC,
-        machine: EM_AARCH64,
-        version: u32::from(EV_CURRENT),
-        entry: image.entry,
-        phoff: Elf64Ehdr::SIZE as u64,
-        shoff: sh_at as u64,
-        flags: 0,
-        ehsize: Elf64Ehdr::SIZE as u16,
-        phentsize: Elf64Phdr::SIZE as u16,
-        phnum: phdrs.len() as u16,
-        shentsize: Elf64Shdr::SIZE as u16,
-        shnum: shdrs.len() as u16,
-        shstrndx: (shdrs.len() - 1) as u16,
-    };
-    out[..Elf64Ehdr::SIZE].copy_from_slice(&eh.to_bytes());
-    let mut at = Elf64Ehdr::SIZE;
-    for p in &phdrs {
-        out[at..at + Elf64Phdr::SIZE].copy_from_slice(&p.to_bytes());
-        at += Elf64Phdr::SIZE;
-    }
-    Ok(out)
+    phdrs
 }
 
 /// The file offset of the TLS template, whose initialised bytes lie in

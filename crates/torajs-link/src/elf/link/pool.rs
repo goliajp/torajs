@@ -8,11 +8,13 @@ use std::collections::HashMap;
 use torajs_rtimage::image::Image;
 
 use super::ElfLinkError;
-use crate::elf::read::member_obj::ElfMemberObj;
+use crate::elf::read::member_obj::{ElfMemberError, ElfMemberObj};
 use crate::member_record::{SectionRecord, SymbolPlace, SymbolRecord, SymbolScope};
 
 /// One member object with its tables decoded.
 pub struct Member<'a> {
+    /// The archive it comes from, in link search order.
+    pub archive: usize,
     pub obj: ElfMemberObj<'a>,
     /// By ordinal; section 0 is `None`.
     pub sections: Vec<Option<SectionRecord<'a>>>,
@@ -74,6 +76,7 @@ impl<'a> Pool<'a> {
                     }
                 }
                 members.push(Member {
+                    archive,
                     obj,
                     sections,
                     symbols,
@@ -97,6 +100,17 @@ impl<'a> Pool<'a> {
             .sections
             .get(ordinal as usize)?
             .as_ref()
+    }
+
+    /// `err`, raised reading member `member`, as the link error naming
+    /// it and its archive.
+    pub fn member_error(&self, member: u32, err: ElfMemberError) -> ElfLinkError {
+        let m = &self.members[member as usize];
+        ElfLinkError::Member {
+            archive: m.archive,
+            member: m.obj.name.to_string(),
+            err,
+        }
     }
 
     pub fn member_name(&self, member: u32) -> String {
