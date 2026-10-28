@@ -2,14 +2,17 @@
 //! the build keeps the runtime's symbols (`tr build --no-strip`), as
 //! the Mach-O link keeps them in its `LC_SYMTAB` then: `_start`, the
 //! user functions, the link's own tables, and every function, object
-//! and thread-local the live member sections define. A stripped build
-//! carries no table, so the default artifact pays nothing for it.
+//! and thread-local the live member sections define. A global name
+//! has one row, the definition the link resolved it to. A stripped
+//! build carries no table, so the default artifact pays nothing for it.
+
+use std::collections::HashSet;
 
 use torajs_elf::{STB_LOCAL, STT_FUNC, STT_OBJECT, STT_TLS};
 
 use super::ElfLinkError;
 use super::layout::Layout;
-use super::pool::Pool;
+use super::pool::{Pool, SymRef};
 use super::reach::Live;
 use super::start::START_SIZE;
 use crate::elf::read::member_obj::SymSection;
@@ -47,13 +50,20 @@ pub fn rows(
     for (name, v) in commons {
         out.push(sym(name, v, 0, STT_OBJECT, true));
     }
+    // a global user definition wins over a member's; a local one (a
+    // user fn the program does not export) leaves the name to the member
+    let taken: HashSet<Vec<u8>> = out
+        .iter()
+        .filter(|s| s.global)
+        .map(|s| s.name.clone())
+        .collect();
     let mut members: Vec<u32> = live.sections.iter().map(|&(m, _)| m).collect();
     members.sort_unstable();
     members.dedup();
     for m in members {
         let obj = &pool.members[m as usize].obj;
         let symbols = obj.symbols().map_err(|e| pool.member_error(m, e))?;
-        for s in symbols {
+        for (i, s) in symbols.iter().enumerate() {
             let SymSection::Index(ordinal) = s.section else {
                 continue;
             };
@@ -65,6 +75,13 @@ pub fn rows(
                 continue;
             };
             let global = s.sym.bind() != STB_LOCAL;
+            let row = SymRef {
+                member: m,
+                row: i as u32 + 1,
+            };
+            if global && (taken.contains(s.name) || pool.find(s.name) != Some(row)) {
+                continue;
+            }
             out.push(sym(s.name, at + s.sym.value, s.sym.size, kind, global));
         }
     }
