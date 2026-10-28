@@ -80,7 +80,13 @@ pub(super) fn emit_dispatch_method_stubs(
         let mut stub_args: Vec<ExprId> = Vec::with_capacity(base_method.params.len() + 1);
         stub_args.push(stub_this);
         for p in &base_method.params {
-            stub_args.push(ast.add_expr(Expr::Ident(p.name.clone())));
+            let arg = ast.add_expr(Expr::Ident(p.name.clone()));
+            // a rest parameter forwards its elements, not the array
+            let arg = match p.is_rest {
+                true => ast.add_expr(Expr::Spread { expr: arg }),
+                false => arg,
+            };
+            stub_args.push(arg);
         }
         let stub_call = ast.add_expr(Expr::Call {
             callee: stub_callee,

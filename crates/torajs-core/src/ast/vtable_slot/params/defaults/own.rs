@@ -167,9 +167,9 @@ fn user_params<'a>(table: &Table<'a>, name: &str) -> Option<&'a [Param]> {
     (ps.first()?.name == "__this").then(|| &ps[1..])
 }
 
-/// The positions to move: every one from the first the rows'
-/// defaults disagree at on that some row gives a default, when every
-/// such default can move.
+/// The positions to move: every one before a shared rest, from the
+/// first the rows' defaults disagree at on, that some row gives a
+/// default, when every such default can move.
 fn plan_root(
     ast: &Ast,
     table: &Table<'_>,
@@ -181,20 +181,22 @@ fn plan_root(
         .map(|r| user_params(table, r))
         .collect::<Option<_>>()?;
     let head = *lists.first()?;
+    // a trailing rest every row shares stays where it is; only the
+    // positions before it carry defaults
     let same_shape = |ps: &[Param]| {
-        split_rest(ps).1.is_none()
-            && ps.len() == head.len()
-            && ps.iter().zip(head).all(|(a, b)| same_ann(a, b))
+        ps.len() == head.len()
+            && (ps.iter().zip(head)).all(|(a, b)| a.is_rest == b.is_rest && same_ann(a, b))
     };
     if lists.len() < 2 || !lists.iter().all(|ps| same_shape(ps)) {
         return None;
     }
-    let first = (0..head.len()).find(|&i| {
+    let width = split_rest(head).0.len();
+    let first = (0..width).find(|&i| {
         let d0 = head[i].default;
         lists.iter().any(|ps| !same_default(ast, ps[i].default, d0))
     })?;
     let mut moved = Vec::new();
-    for i in first..head.len() {
+    for i in first..width {
         if lists.iter().all(|ps| ps[i].default.is_none()) {
             continue;
         }
