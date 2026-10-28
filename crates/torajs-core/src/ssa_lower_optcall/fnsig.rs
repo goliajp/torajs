@@ -16,6 +16,16 @@ pub(super) fn lower(
     sig: SigId,
     args: &[ExprId],
 ) -> Operand {
+    // the result boxes into `any`, and a bare code address with no
+    // static origin has no cell to box (a plain call of the same callee
+    // into `any` stops at the same place)
+    if let Type::FnSig(_) = ctx.fn_sigs[sig.0 as usize].1 {
+        panic!(
+            "ssa-lower: an optional call whose callee returns a plain function value \
+             (`g?.(x)` with `g: ((x) => F) | null`, `F` a function type): the returned code \
+             address has no closure cell to box into `any`"
+        );
+    }
     let res_slot = ctx.alloca_in_entry(Type::Any, Some("__optcall_fn"));
     let is_null = ctx.cmp(IPred::Eq, v, Operand::ConstPtrNull);
     let undef_sym = crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM.to_string();
