@@ -298,7 +298,7 @@ fn scan_inst(
                 }
             }
         }
-        InstKind::Store(value, ptr, off) => {
+        InstKind::Store(value, ptr, off) if val(value) != val(ptr) => {
             if let Some(p) = val(ptr) {
                 if let Some(&rep) = class.get(&p) {
                     consumed.push(p);
@@ -457,6 +457,23 @@ mod tests {
                 .collect(),
             current_origin: None,
         }
+    }
+
+    #[test]
+    fn length_store_of_the_array_itself_escapes() {
+        let stored = |value: Operand| {
+            let f = arr_fn(
+                5,
+                200,
+                vec![void(InstKind::Store(value, v(0), ARR_LEN_OFF))],
+            );
+            array_classes(&f, &names())
+                .unwrap()
+                .live
+                .contains(&ValueId(0))
+        };
+        assert!(stored(Operand::ConstI64(3)));
+        assert!(!stored(v(0)));
     }
 
     #[test]

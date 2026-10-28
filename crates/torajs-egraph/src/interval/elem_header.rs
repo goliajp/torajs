@@ -53,8 +53,9 @@ pub(crate) const HEADER_WRITE_CALLS: &[&str] = &[
 ///   so the cell joins no class and a copy of it names nothing. A value
 ///   the cell is handed that names an array was a length store's value
 ///   before and is a copy's source now; the analysis takes that array
-///   out of `live` for either use. Stores at the length offset through
-///   a name are admitted, and the split exit blocks hold only those.
+///   out of `live` for either use, a store of a pointer through itself
+///   included. Stores at the length offset through a name are
+///   admitted, and the split exit blocks hold only those.
 /// - `load_licm::reread` runs last.
 ///
 /// So the classes the first pass computed are the ones each later pass
