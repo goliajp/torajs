@@ -91,6 +91,7 @@ pub fn apply_relocs(
     funcs: &[CompiledFunction],
     fn_vaddrs: &[u64],
     sym_table: &dyn SymLookup,
+    slots: NamedSlots,
 ) -> Vec<ResolvedFunction> {
     assert_eq!(
         funcs.len(),
@@ -101,7 +102,7 @@ pub fn apply_relocs(
     );
 
     let mut out: Vec<ResolvedFunction> = Vec::with_capacity(funcs.len());
-    let targets = Targets::new(funcs, fn_vaddrs, sym_table);
+    let targets = Targets::new(funcs, fn_vaddrs, sym_table, slots);
 
     for (i, f) in funcs.iter().enumerate() {
         let mut bytes = f.bytes.clone();
@@ -122,6 +123,20 @@ pub fn apply_relocs(
     out
 }
 
+/// Which user fn slots a reloc that names its target can land on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NamedSlots {
+    /// Every slot, declarations included, the first of each name.
+    /// Mach-O spells a runtime definition behind an underscore that a
+    /// declaration slot's name lacks, so a reference to the one never
+    /// meets the other.
+    All,
+    /// Only the slots with bytes. Under a format without a symbol
+    /// prefix a declaration slot carries the runtime definition's own
+    /// name, and a reference to that name must reach the definition.
+    Defined,
+}
+
 /// Where a reloc's target lands: user fns by `FuncId` or by name,
 /// then the fn address aliases, then the sym table.
 struct Targets<'a> {
@@ -136,13 +151,11 @@ impl<'a> Targets<'a> {
         funcs: &'a [CompiledFunction],
         fn_vaddrs: &'a [u64],
         sym_table: &'a dyn SymLookup,
+        slots: NamedSlots,
     ) -> Self {
         let mut by_name = HashMap::with_capacity(funcs.len());
         for (i, f) in funcs.iter().enumerate() {
-            // a declaration slot has no bytes and no address; a
-            // reference to its name is a reference to the runtime's
-            // definition, under a format whose names carry no prefix
-            if !f.bytes.is_empty() {
+            if slots == NamedSlots::All || !f.bytes.is_empty() {
                 by_name.entry(f.name.as_str()).or_insert(i);
             }
         }
@@ -272,7 +285,12 @@ mod tests {
 
         let fn_vaddrs = vec![0x0000_0000_0010_0000, 0x0000_0000_0010_0020];
         let sym = SymTable::new();
-        let out = apply_relocs(&[foo.clone(), caller.clone()], &fn_vaddrs, &sym);
+        let out = apply_relocs(
+            &[foo.clone(), caller.clone()],
+            &fn_vaddrs,
+            &sym,
+            NamedSlots::All,
+        );
 
         // _foo unchanged (no relocs).
         assert_eq!(out[0].bytes, foo.bytes);
@@ -308,7 +326,12 @@ mod tests {
         let mut sym = SymTable::new();
         sym.insert("_libm_fmod".into(), 0x100040);
 
-        let out = apply_relocs(std::slice::from_ref(&caller), &fn_vaddrs, &sym);
+        let out = apply_relocs(
+            std::slice::from_ref(&caller),
+            &fn_vaddrs,
+            &sym,
+            NamedSlots::All,
+        );
 
         // Site = 0x100020 + 8 = 0x100028; target = 0x100040.
         // Displacement = 0x100040 - 0x100028 = +24 B → imm26 = 6.
@@ -356,7 +379,12 @@ mod tests {
         let mut sym = SymTable::new();
         sym.insert("_str_lit_0".into(), 0x101123);
 
-        let out = apply_relocs(std::slice::from_ref(&caller), &fn_vaddrs, &sym);
+        let out = apply_relocs(
+            std::slice::from_ref(&caller),
+            &fn_vaddrs,
+            &sym,
+            NamedSlots::All,
+        );
 
         // ADRP: immlo = 1 (bit 30..29 = 0b01), immhi = 0. Base
         // ADRP X0 word = 0x90000000 → patched = 0xB0000000.
@@ -405,7 +433,7 @@ mod tests {
         let mut sym = SymTable::new();
         sym.insert("_foo".into(), 0xDEAD_0000);
 
-        let out = apply_relocs(&[foo, caller], &fn_vaddrs, &sym);
+        let out = apply_relocs(&[foo, caller], &fn_vaddrs, &sym, NamedSlots::All);
 
         let adrp = u32::from_le_bytes(out[1].bytes[0..4].try_into().unwrap());
         // Site page = _caller page (0x200000); target page = _foo
@@ -447,7 +475,12 @@ mod tests {
         let mut sym = SymTable::new();
         sym.insert("_vtable_Foo".into(), 0x0000_0002_DEAD_BEEF);
 
-        let out = apply_relocs(std::slice::from_ref(&caller), &fn_vaddrs, &sym);
+        let out = apply_relocs(
+            std::slice::from_ref(&caller),
+            &fn_vaddrs,
+            &sym,
+            NamedSlots::All,
+        );
 
         assert_eq!(
             &out[0].bytes[0..8],
@@ -458,6 +491,24 @@ mod tests {
             u32::from_le_bytes(out[0].bytes[8..12].try_into().unwrap()),
             0xD65F_03C0
         );
+    }
+
+    /// A declaration slot answers its own name only when every slot
+    /// is named; otherwise the name goes to the table.
+    #[test]
+    fn declaration_slots_answer_their_name_only_under_all() {
+        let mut decl = compile_function(&build_foo_returns_7());
+        decl.name = "__torajs_decl".into();
+        decl.bytes.clear();
+        decl.relocs.clear();
+        let funcs = [decl];
+        let fn_vaddrs = [0];
+        let mut sym = SymTable::new();
+        sym.insert("__torajs_decl".into(), 0x4000);
+        let all = Targets::new(&funcs, &fn_vaddrs, &sym, NamedSlots::All);
+        assert_eq!(all.lookup("__torajs_decl"), 0);
+        let defined = Targets::new(&funcs, &fn_vaddrs, &sym, NamedSlots::Defined);
+        assert_eq!(defined.lookup("__torajs_decl"), 0x4000);
     }
 
     /// `__torajs_fn_<i>` / `__torajs_boxed_<i>` resolve to
@@ -474,7 +525,7 @@ mod tests {
         sym.insert("__torajs_fn_1".into(), 0xDEAD);
         sym.insert("__torajs_fn_01".into(), 0x1111);
         sym.insert("__torajs_boxed_2".into(), 0x2222);
-        let targets = Targets::new(&funcs, &fn_vaddrs, &sym);
+        let targets = Targets::new(&funcs, &fn_vaddrs, &sym, NamedSlots::All);
         let at = |name: &str| targets.lookup(name);
         assert_eq!(at("__torajs_fn_0"), 0x10_0000);
         assert_eq!(at("__torajs_fn_1"), 0x10_0020);
@@ -495,13 +546,23 @@ mod tests {
             },
         });
 
-        let _ = apply_relocs(std::slice::from_ref(&caller), &[0x100000], &SymTable::new());
+        let _ = apply_relocs(
+            std::slice::from_ref(&caller),
+            &[0x100000],
+            &SymTable::new(),
+            NamedSlots::All,
+        );
     }
 
     #[test]
     #[should_panic(expected = "fn_vaddrs must have one entry per CompiledFunction")]
     fn apply_relocs_panics_on_vaddr_count_mismatch() {
         let foo = compile_function(&build_foo_returns_7());
-        let _ = apply_relocs(std::slice::from_ref(&foo), &[], &SymTable::new());
+        let _ = apply_relocs(
+            std::slice::from_ref(&foo),
+            &[],
+            &SymTable::new(),
+            NamedSlots::All,
+        );
     }
 }

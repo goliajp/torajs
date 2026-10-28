@@ -23,7 +23,7 @@ use crate::archive_link::round_up_to;
 use crate::format::{MachO, ObjectFormat};
 use crate::isa_arm64::TEXT_FN_ALIGN;
 use crate::link_config::LinkConfig;
-use crate::resolve::apply_relocs;
+use crate::resolve::{NamedSlots, apply_relocs};
 use crate::text_payload::{place_text, text_slot};
 use torajs_macho::{
     DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, MAIN_CMDSIZE, MH_DYLDLINK, MH_EXECUTE, MH_NOUNDEFS,
@@ -155,7 +155,12 @@ pub fn link_to_exec<F: ObjectFormat>(cfg: &LinkConfig<F>) -> Vec<u8> {
     // Resolve relocations now that we know every function's final
     // virtual address. `apply_relocs` clones the input bytes and
     // patches them in place against `fn_vaddrs`.
-    let resolved = apply_relocs(&cfg.funcs, &layout.fn_vaddrs, &cfg.sym_table);
+    let resolved = apply_relocs(
+        &cfg.funcs,
+        &layout.fn_vaddrs,
+        &cfg.sym_table,
+        NamedSlots::All,
+    );
 
     // Build the load commands.
     let header = MachHeader64 {

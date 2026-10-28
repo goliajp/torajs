@@ -23,7 +23,7 @@ use crate::link_config::LinkConfig;
 use crate::macho::read::member_data_apply::patch_member_data;
 use crate::member_data_rebase_layout::compute_member_data_rebase_targets;
 use crate::phase_timer::PhaseTimer;
-use crate::resolve::apply_relocs;
+use crate::resolve::{NamedSlots, apply_relocs};
 use crate::text_payload::write_text_payload;
 use crate::user_class_layouts_layout::build_user_class_layouts_payload;
 use crate::user_vtables_layout::build_user_vtables_payload;
@@ -130,7 +130,12 @@ fn link<F: ObjectFormat>(
         baked_regex_lv,
     );
     t.tick("table_payloads");
-    let resolved = apply_relocs(&cfg.funcs, &layout.fn_vaddrs, &effective_sym_table);
+    let resolved = apply_relocs(
+        &cfg.funcs,
+        &layout.fn_vaddrs,
+        &effective_sym_table,
+        NamedSlots::All,
+    );
     t.tick("apply_relocs");
 
     // S7-C5 — each member's __text is patched in place in the output
@@ -672,7 +677,12 @@ mod tests {
 
         // Drive emit_binary directly — apply_relocs is happy
         // because cfg.sym_table covers `_malloc`.
-        let resolved = apply_relocs(&cfg.funcs, &layout.fn_vaddrs, &cfg.sym_table);
+        let resolved = apply_relocs(
+            &cfg.funcs,
+            &layout.fn_vaddrs,
+            &cfg.sym_table,
+            NamedSlots::All,
+        );
         let merged = merge_archive_indexes(&cfg.image).expect("merge");
         let members = MemberText {
             merged: &merged,

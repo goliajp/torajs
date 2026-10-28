@@ -21,7 +21,7 @@ use crate::format::Elf64;
 use crate::isa_arm64::PageOff12Misaligned;
 use crate::link_config::LinkConfig;
 use crate::member_record::{MemberObject, SectionKind};
-use crate::resolve::{SymLookup, apply_relocs};
+use crate::resolve::{NamedSlots, SymLookup, apply_relocs};
 use layout::Seg;
 use pool::Pool;
 use syms::Syms;
@@ -96,7 +96,7 @@ pub fn link_elf(cfg: &LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
     let start = start::start_bytes(start_vaddr, entry, layout.tcb_vaddr);
     text[layout.start_off as usize..][..start.len()].copy_from_slice(&start);
 
-    for (f, off) in apply_relocs(&cfg.funcs, &layout.fn_vaddrs, &syms)
+    for (f, off) in apply_relocs(&cfg.funcs, &layout.fn_vaddrs, &syms, NamedSlots::Defined)
         .iter()
         .zip(&layout.fn_offs)
     {
