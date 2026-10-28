@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# order-file.sh check|refresh MAP ORDER
+# order-file.sh check|refresh|generate MAP ORDER
 #
 # ORDER is the ld -order_file crates/torajs-cli/build.rs passes for tr, MAP the link map the
 # same build writes next to the binary (target/<triple>/release/tr.map). Rust v0 symbol
@@ -11,6 +11,12 @@
 #            hot function the linker silently places among the cold ones
 #   refresh  rewrite ORDER in place: every entry whose demangled name a __text symbol of
 #            MAP carries gets that symbol's current name, order kept; the rest are dropped
+#   generate rewrite ORDER from what `tr build` executes. MAP is the map of a release build
+#            (scripts/release-build.sh) of the same sources; a coverage-instrumented tr is
+#            built from them in target/order-profile, embedding that build's runtime
+#            archives so its artifacts are the release tr's, and builds every
+#            bench/cases/*/main.ts; scripts/order-file-gen.py orders the functions each
+#            build executed. Needs the toolchain's llvm-tools component.
 set -euo pipefail
 # the map quotes literal strings, some of them not valid UTF-8
 export LC_ALL=C
@@ -19,7 +25,7 @@ mode=${1:-}
 map=${2:-}
 order=${3:-}
 [ -n "$mode" ] && [ -f "$map" ] && [ -f "$order" ] ||
-    { echo "usage: order-file.sh check|refresh MAP ORDER" >&2; exit 2; }
+    { echo "usage: order-file.sh check|refresh|generate MAP ORDER" >&2; exit 2; }
 
 # the __text symbols of the map, one mangled name per line (Mach-O leading underscore kept)
 text_symbols() {
@@ -77,6 +83,61 @@ refresh)
     ' - "$tmp.old.dm" >> "$tmp"
     rm -f "$tmp.cur" "$tmp.cur.dm" "$tmp.old" "$tmp.old.dm"
     cp "$tmp" "$order"
+    ;;
+generate)
+    map="$(cd "$(dirname "$map")" && pwd)/$(basename "$map")"
+    order="$(cd "$(dirname "$order")" && pwd)/$(basename "$order")"
+    cd "$(dirname "$0")/.."
+    host=$(rustc -vV | sed -n 's/^host: //p')
+    tools="$(rustc --print sysroot)/lib/rustlib/$host/bin"
+    [ -x "$tools/llvm-cov" ] && [ -x "$tools/llvm-profdata" ] ||
+        { echo "order-file: no llvm-cov in $tools: rustup component add llvm-tools" >&2; exit 1; }
+    rel=$(dirname "$map")
+    target=$(basename "$(dirname "$rel")")
+    prof=target/order-profile
+    cov="$prof/$target/release"
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    mkdir -p "$cov" "$work/hot"
+    # the instrumented tr must embed the release runtime archives, not instrumented ones:
+    # they are put in place before the build and again after it, which relinks tr only if
+    # the build replaced them
+    for pass in 1 2; do
+        cp -p "$rel"/libtorajs_*.a "$cov/"
+        CARGO_TARGET_DIR=$prof \
+            CARGO_UNSTABLE_BUILD_STD="core,alloc,std,panic_abort" \
+            CARGO_UNSTABLE_UNSTABLE_OPTIONS=true \
+            CARGO_UNSTABLE_BUILD_STD_FEATURES="panic-unwind,backtrace,profiler" \
+            RUSTFLAGS="-Zunstable-options -A linker_messages --cfg=torajs_panic_runtime_active -C instrument-coverage" \
+            cargo build --release --target "$target" -p torajs-cli
+    done
+    n=0
+    for dir in bench/cases/*/; do
+        src=$(basename "$dir")
+        "$rel/tr" build "$dir/main.ts" -o "$work/release" > /dev/null
+        LLVM_PROFILE_FILE="$work/p.profraw" "$cov/tr" build "$dir/main.ts" -o "$work/cov" > /dev/null
+        cmp -s "$work/release" "$work/cov" ||
+            { echo "order-file: the instrumented tr builds $src differently from $rel/tr" >&2; exit 1; }
+        "$tools/llvm-profdata" merge -sparse -o "$work/p.profdata" "$work/p.profraw"
+        "$tools/llvm-cov" export "$cov/tr" -instr-profile="$work/p.profdata" -format=text \
+            -skip-expansions > "$work/p.json"
+        python3 scripts/order-file-gen.py executed "$work/p.json" > "$work/hot/$src.txt"
+        rm "$work/p.profraw"
+        n=$((n + 1))
+    done
+    [ -s "$work/hot/startup.txt" ] || { echo "order-file: no startup source in bench/cases" >&2; exit 1; }
+    {
+        echo "# ld -order_file for tr: the __text symbols \`tr build\` executes, so the linker packs them"
+        echo "# into the fewest pages. First the functions a minimal program's build needs (the fixed cost"
+        echo "# every build pays), then, source by source over the bench suite from the one that needs the"
+        echo "# fewest further functions up, the functions that source adds, the ones more sources share"
+        echo "# first: a build touches the pages of the sources placed below it and few beyond them."
+        echo "# Written by \`scripts/order-file.sh generate\`; when the check in scripts/release-build.sh"
+        echo "# reports stale names, \`scripts/order-file.sh refresh\` rewrites them from the link map."
+        python3 scripts/order-file-gen.py order "$map" "$work/hot"
+    } > "$work/order"
+    cp "$work/order" "$order"
+    echo "order-file: $n sources profiled; build again to link tr with the new order"
     ;;
 *)
     echo "order-file: unknown mode $mode" >&2
