@@ -1,10 +1,13 @@
-//! The link's poison verdict per dynamic-import candidate: which
-//! candidates the dispatcher must answer with a SyntaxError reject
-//! instead of their namespace. Split from `dyn_import_dispatcher.rs`
-//! to keep that file under the size line.
+//! Which dynamic-import candidates the dispatcher must answer with a
+//! SyntaxError reject instead of their namespace: the speculative parse
+//! of each candidate file, and the link's poison verdict. Split from
+//! `dyn_import_dispatcher.rs` and `dyn_import.rs` to keep those files
+//! under the size line.
 
-use crate::ast::Stmt;
+use crate::ast::{Ast, Stmt};
+use crate::{lexer, parser};
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 use super::decl_name;
 use super::dyn_import::DynTarget;
@@ -74,4 +77,27 @@ pub(super) fn collect_decl_names(stmts: &[Stmt], out: &mut HashSet<String>) {
             }
         }
     }
+}
+
+/// Parse the candidate into a throwaway arena. `None` = unreadable —
+/// not a candidate; `Some(Err(reason))` = readable but not module code
+/// tr compiles (the same three judgements `load_lib_section` makes of
+/// a requested module, minus the link).
+pub(super) fn speculative_probe(path: &Path) -> Option<Result<Ast, String>> {
+    let src = std::fs::read_to_string(path).ok()?;
+    let tokens = match lexer::tokenize(&src) {
+        Ok(t) => t,
+        Err(e) => return Some(Err(format!("lex: {e}"))),
+    };
+    let mut probe = Ast::default();
+    if let Err(e) = parser::parse_into(&src, &tokens, &mut probe) {
+        return Some(Err(format!("parse: {e}")));
+    }
+    if let Some(msg) = crate::ast::early_label_errors_in(&probe.stmts, &probe.exprs) {
+        return Some(Err(msg));
+    }
+    if let Some(msg) = crate::ast_early_redecl::module_top_level_redecl(&probe.stmts) {
+        return Some(Err(msg));
+    }
+    Some(Ok(probe))
 }

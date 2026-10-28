@@ -312,6 +312,7 @@ mod namespace_objlit;
 mod ns_tables;
 mod repeat_request;
 mod resolve_helpers;
+mod resolve_path;
 mod resolve_state;
 pub(crate) mod splice;
 mod static_resolution;
@@ -321,6 +322,7 @@ use inject_export::{decl_name, inject_bare_exported_decl, inject_export_inner};
 use lib_walk::{LibRequest, walk_lib_stmt};
 use load_lib::{load_lib_section, pop_phased, seed_requests};
 use resolve_helpers::{NsAccum, queue_reexport, queue_star_reexport};
+use resolve_path::resolve_path;
 
 fn check_k2_form(
     _source: &str,
@@ -343,34 +345,4 @@ pub(crate) fn is_builtin_module_source(source: &str) -> bool {
         source,
         "fs" | "node:fs" | "fs/promises" | "node:fs/promises"
     )
-}
-
-/// Resolve a relative or absolute import path against the importer's
-/// directory. Tries the literal path first, then falls back to a `.ts`
-/// suffix if the literal isn't a file (`./lib` → `./lib.ts`). Always
-/// canonicalizes — the canonical form is the visited-set key, so two
-/// different relative spellings of the same file resolve to the same
-/// node and the cycle check fires once.
-fn resolve_path(base_dir: &Path, source: &str) -> Result<PathBuf, String> {
-    let candidate = if Path::new(source).is_absolute() {
-        PathBuf::from(source)
-    } else {
-        base_dir.join(source)
-    };
-    let final_path = if candidate.is_file() {
-        candidate
-    } else {
-        let with_ts = candidate.with_extension("ts");
-        if with_ts.is_file() {
-            with_ts
-        } else {
-            return Err(format!(
-                "import path not found: {source} (resolved against {})",
-                base_dir.display()
-            ));
-        }
-    };
-    final_path
-        .canonicalize()
-        .map_err(|e| format!("canonicalize {}: {e}", final_path.display()))
 }

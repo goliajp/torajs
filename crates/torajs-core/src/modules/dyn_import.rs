@@ -40,14 +40,13 @@
 //!   speculatively parsed).
 
 use crate::ast::{Ast, Expr, Stmt};
-use crate::lexer;
-use crate::parser;
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use super::deconflict::{
     is_class_decl, rebinds_elsewhere, top_value_decl_name, type_param_shadows,
 };
+use super::dyn_import_poison::speculative_probe;
 use super::export_faces::{collect_bare_exports, collect_own_export_names};
 use super::{WorkItem, decl_name, resolve_path};
 
@@ -298,27 +297,4 @@ fn entry_reserved_names(ast: &Ast, base_dir: &Path) -> ReservedNames {
         }
     }
     names
-}
-
-/// Parse the candidate into a throwaway arena. `None` = unreadable —
-/// not a candidate; `Some(Err(reason))` = readable but not module code
-/// tr compiles (the same three judgements `load_lib_section` makes of
-/// a requested module, minus the link).
-fn speculative_probe(path: &Path) -> Option<Result<Ast, String>> {
-    let src = std::fs::read_to_string(path).ok()?;
-    let tokens = match lexer::tokenize(&src) {
-        Ok(t) => t,
-        Err(e) => return Some(Err(format!("lex: {e}"))),
-    };
-    let mut probe = Ast::default();
-    if let Err(e) = parser::parse_into(&src, &tokens, &mut probe) {
-        return Some(Err(format!("parse: {e}")));
-    }
-    if let Some(msg) = crate::ast::early_label_errors_in(&probe.stmts, &probe.exprs) {
-        return Some(Err(msg));
-    }
-    if let Some(msg) = crate::ast_early_redecl::module_top_level_redecl(&probe.stmts) {
-        return Some(Err(msg));
-    }
-    Some(Ok(probe))
 }
