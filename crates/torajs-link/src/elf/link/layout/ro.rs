@@ -72,7 +72,9 @@ pub(super) fn place_ro<'a>(
 /// The live constructor lists in the order they run: every
 /// `.preinit_array`, then the `.init_array.<N>` lists by rising `N`
 /// and the unnumbered ones as `N` = 65536, ld's
-/// `SORT_BY_INIT_PRIORITY`; pull order within each.
+/// `SORT_BY_INIT_PRIORITY`; within one priority in input order,
+/// member by member and each member's by section index, as ld takes
+/// them, whatever order the reach pulled them in.
 fn constructor_order(pool: &Pool<'_>, live: &Live<'_>) -> Vec<(u32, u32)> {
     let mut lists: Vec<((u8, u32), (u32, u32))> = live
         .sections
@@ -87,7 +89,7 @@ fn constructor_order(pool: &Pool<'_>, live: &Live<'_>) -> Vec<(u32, u32)> {
             Some((rank, (m, o)))
         })
         .collect();
-    lists.sort_by_key(|&(rank, _)| rank);
+    lists.sort_unstable();
     lists.into_iter().map(|(_, at)| at).collect()
 }
 
