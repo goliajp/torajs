@@ -47,6 +47,10 @@ pub mod fixed;
 pub mod global_alloc;
 pub mod heap;
 pub mod large;
+// only the runtime staticlib of the static musl target: anywhere else a
+// libc is linked and these names are its
+#[cfg(all(target_os = "linux", target_env = "musl", torajs_panic_runtime_active))]
+pub mod libc_musl;
 pub mod medium;
 pub mod region_registry;
 pub mod size_class;

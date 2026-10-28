@@ -44,12 +44,51 @@ unsafe extern "C" {
     fn strncmp(a: *const u8, b: *const u8, n: usize) -> i32;
 }
 
-#[cfg(not(target_os = "wasi"))]
+#[cfg(not(any(
+    target_os = "wasi",
+    all(target_os = "linux", target_env = "musl", torajs_panic_runtime_active)
+)))]
 unsafe extern "C" {
     fn backtrace(frames: *mut *mut c_void, size: c_int) -> c_int;
+}
+
+#[cfg(target_os = "macos")]
+unsafe extern "C" {
     fn snprintf(buf: *mut c_char, n: usize, fmt: *const u8, ...) -> i32;
-    #[cfg(target_os = "macos")]
     fn system(cmd: *const c_char) -> i32;
+}
+
+#[cfg(all(target_os = "linux", target_env = "musl", torajs_panic_runtime_active))]
+unsafe extern "C" {
+    /// The address of the auxiliary vector, which the link's `_start`
+    /// stores before anything runs. It sits on the initial stack, above
+    /// every frame of the main thread.
+    static __torajs_auxv: *const u64;
+}
+
+/// `backtrace(3)` where no libc provides it (static musl has none):
+/// the return addresses of the AAPCS64 frame records chained from
+/// `x29`, this function's own first. The target keeps a frame record
+/// in every non-leaf function and `_start` is entered with `x29` zero,
+/// which ends the chain; a record outside the main thread's stack, or
+/// one not above the last, ends it too.
+#[cfg(all(target_os = "linux", target_env = "musl", torajs_panic_runtime_active))]
+#[inline(never)]
+unsafe fn backtrace(frames: *mut *mut c_void, size: c_int) -> c_int {
+    let top = unsafe { __torajs_auxv } as usize;
+    let mut fp: usize;
+    unsafe { core::arch::asm!("mov {}, x29", out(reg) fp, options(nomem, nostack)) };
+    let mut n = 0;
+    while n < size && fp != 0 && fp.is_multiple_of(16) && fp + 16 <= top {
+        let (next, lr) = unsafe { (*(fp as *const usize), *((fp + 8) as *const usize)) };
+        unsafe { *frames.add(n as usize) = lr as *mut c_void };
+        n += 1;
+        if next <= fp {
+            break;
+        }
+        fp = next;
+    }
+    n
 }
 
 #[cfg(target_os = "macos")]
@@ -216,20 +255,44 @@ unsafe fn emit_macos_backtrace(self_path: &[u8], frames: &[*mut c_void]) {
 #[cfg(all(not(target_os = "macos"), not(target_os = "wasi")))]
 unsafe fn emit_raw_backtrace(self_path: &[u8], frames: &[*mut c_void]) {
     // Raw PCs. User can resolve via `addr2line -e <self_path> <pc>`.
-    let mut buf = [0u8; 256];
     for &f in frames.iter().skip(1) {
-        let n = unsafe {
-            snprintf(
-                buf.as_mut_ptr() as *mut c_char,
-                buf.len(),
-                c"  %p (in %.*s)\n".as_ptr().cast(),
-                f,
-                self_path.len() as i32,
-                self_path.as_ptr(),
-            )
-        };
-        if n > 0 {
-            unsafe { write_all_stderr(core::slice::from_raw_parts(buf.as_ptr(), n as usize)) };
+        let mut hex = [0u8; 18];
+        unsafe {
+            write_all_stderr(b"  ");
+            write_all_stderr(hex_addr(f as usize, &mut hex));
+            write_all_stderr(b" (in ");
+            write_all_stderr(self_path);
+            write_all_stderr(b")\n");
         }
+    }
+}
+
+/// `0x` and the lower-case hex digits of `v`, without leading zeros.
+#[cfg(any(test, all(not(target_os = "macos"), not(target_os = "wasi"))))]
+fn hex_addr(v: usize, buf: &mut [u8; 18]) -> &[u8] {
+    let (mut at, mut v) = (buf.len(), v);
+    loop {
+        at -= 1;
+        buf[at] = b"0123456789abcdef"[v & 0xf];
+        v >>= 4;
+        if v == 0 {
+            break;
+        }
+    }
+    at -= 2;
+    buf[at..at + 2].copy_from_slice(b"0x");
+    &buf[at..]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hex_addr;
+
+    #[test]
+    fn hex_addr_spells_the_address() {
+        let mut b = [0u8; 18];
+        assert_eq!(hex_addr(0, &mut b), b"0x0");
+        assert_eq!(hex_addr(0x40_1a2f, &mut b), b"0x401a2f");
+        assert_eq!(hex_addr(usize::MAX, &mut b), b"0xffffffffffffffff");
     }
 }

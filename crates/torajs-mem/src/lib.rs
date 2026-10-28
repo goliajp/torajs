@@ -51,6 +51,11 @@ mod memmove;
 mod memset;
 mod memset_pattern16;
 mod strlen;
+#[cfg(any(
+    test,
+    all(target_os = "linux", target_env = "musl", torajs_panic_runtime_active)
+))]
+mod strncmp;
 mod word;
 
 pub use bzero::bzero;
@@ -62,3 +67,5 @@ pub use memmove::memmove;
 pub use memset::memset;
 pub use memset_pattern16::memset_pattern16;
 pub use strlen::strlen;
+#[cfg(all(target_os = "linux", target_env = "musl", torajs_panic_runtime_active))]
+pub use strncmp::strncmp;

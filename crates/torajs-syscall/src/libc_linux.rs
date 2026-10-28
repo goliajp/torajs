@@ -1,8 +1,10 @@
-//! The few libc entry points std reaches on the static Linux target,
-//! where nothing else defines them: std's outline-atomics probe
+//! The few libc entry points the runtime reaches on the static Linux
+//! target, where nothing else defines them: std's outline-atomics probe
 //! (`std_detect`, run from its `.init_array`) asks `getauxval` for the
 //! CPU's hardware capabilities and falls back to reading
-//! `/proc/self/auxv` through `open` / `read` / `close`.
+//! `/proc/self/auxv` through `open` / `read` / `close`; std's stderr,
+//! `torajs-process` and the fatal-error reporter write through `write`,
+//! leave through `exit` and find the executable through `readlink`.
 //!
 //! These carry their libc names on purpose. A static Linux executable
 //! links no libc, so the runtime is the one place they can come from;
@@ -11,7 +13,7 @@
 //! which no caller of these reads.
 
 use crate::arch::syscall6;
-use crate::sysno::{AT_FDCWD, SYS_CLOSE, SYS_OPENAT, SYS_READ};
+use crate::sysno::{AT_FDCWD, SYS_CLOSE, SYS_OPENAT, SYS_READ, SYS_READLINKAT, SYS_WRITE};
 
 unsafe extern "C" {
     /// The address of the auxiliary vector, which the link's `_start`
@@ -82,4 +84,40 @@ pub unsafe extern "C" fn read(fd: i32, buf: *mut u8, n: usize) -> isize {
 pub unsafe extern "C" fn close(fd: i32) -> i32 {
     let ret = unsafe { syscall6(SYS_CLOSE, i64::from(fd), 0, 0, 0, 0, 0) };
     status(ret) as i32
+}
+
+/// # Safety
+///
+/// `buf` holds `n` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn write(fd: i32, buf: *const u8, n: usize) -> isize {
+    let ret = unsafe { syscall6(SYS_WRITE, i64::from(fd), buf as i64, n as i64, 0, 0, 0) };
+    status(ret) as isize
+}
+
+/// # Safety
+///
+/// `path` is a NUL-terminated string and `buf` has room for `size`
+/// bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn readlink(path: *const u8, buf: *mut u8, size: usize) -> isize {
+    let ret = unsafe {
+        syscall6(
+            SYS_READLINKAT,
+            i64::from(AT_FDCWD),
+            path as i64,
+            buf as i64,
+            size as i64,
+            0,
+            0,
+        )
+    };
+    status(ret) as isize
+}
+
+/// Ends the process with `code`. Nothing registers an exit handler in
+/// a program without a libc, so there is none to run first.
+#[unsafe(no_mangle)]
+pub extern "C" fn exit(code: i32) -> ! {
+    crate::safe::exit(code)
 }
