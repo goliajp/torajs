@@ -41,6 +41,7 @@ mod error;
 pub mod json;
 mod package_json;
 mod path;
+mod segment;
 mod specifier;
 mod target;
 

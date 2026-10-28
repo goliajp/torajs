@@ -2,7 +2,7 @@
 //! extension probing order for relative and absolute specifiers.
 
 use crate::ResolveError;
-use crate::target::hex;
+use crate::segment::hex;
 use alloc::string::String;
 use alloc::vec::Vec;
 
