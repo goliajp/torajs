@@ -108,6 +108,7 @@ pub(crate) fn synthesize_boxed_entries(
     aliases: &HashMap<String, Type>,
     arr_layouts: &crate::ssa::ArrLayouts,
     struct_layouts: &[Vec<(crate::ast::PropKey, Type)>],
+    widths: &crate::num_width::WidthTable,
 ) -> HashMap<FuncId, (FuncId, ssa::SigId)> {
     let mut kins = kin::Kins::new(
         ast,
@@ -130,30 +131,29 @@ pub(crate) fn synthesize_boxed_entries(
     }
     let ids = declare_coerce_intrinsics(module, fn_table);
     let proto_keys = crate::ssa_lower_checked_cast::plan::ProtoKeyCache::default();
+    let tables = crate::ssa_lower_checked_cast::plan::PlanTables {
+        ast,
+        struct_layouts,
+        arr_layouts,
+        class_name_to_tag,
+        aliases,
+        anon_stamp_pool,
+        proto_keys: &proto_keys,
+    };
     let (twins, monos): (Vec<_>, Vec<_>) = targets.into_iter().partition(|t| {
         is_twin_name(&t.name) || crate::check_monomorph_any_widen::struct_escape::is_twin(&t.name)
     });
     for t in twins.into_iter().chain(monos) {
         let undef_misses = relay_target_reads_argc(ast, &t.name);
         let slots = kins.slot_tests(&mut module.strings, &t, undef_misses);
-        let tables = crate::ssa_lower_checked_cast::plan::PlanTables {
-            ast,
-            struct_layouts,
-            arr_layouts,
-            class_name_to_tag,
-            aliases,
-            anon_stamp_pool,
-            proto_keys: &proto_keys,
-        };
+        let ret_undef = widths.returns_undef_on_fallthrough(&t.name);
         let casts = build_cast::param_casts(&t, &tables, &mut module.strings);
-        let argc_fixed = fixed_argc_of(ast, &t.name);
-        let twin_reroute = twin_adapter_of(ast, fn_table, &entries, &t.name)
-            .filter(|_| argc_fixed.is_some() || any_lossy(&t, &slots));
+        let twin_reroute =
+            twin_reroute_of(ast, fn_table, &entries, &t, &slots, ids.invoke_recv_first);
         // a fn-typed slot is served by the twin alone
         if twin_reroute.is_none() && t.user_tys.iter().any(|ty| matches!(ty, Type::FnSig(_))) {
             continue;
         }
-        let same_face = env_faced(&t.name);
         let pair = build_boxed_entry(
             module,
             fn_table,
@@ -166,13 +166,7 @@ pub(crate) fn synthesize_boxed_entries(
                 anyv_or_default: intr.anyv_or_default,
                 slots: &slots,
                 rest: t.rest,
-                twin_reroute: twin_reroute.map(|(adapter, sig)| TwinReroute {
-                    adapter,
-                    sig,
-                    invoke: ids.invoke_recv_first,
-                    same_face,
-                    argc_fixed,
-                }),
+                twin_reroute,
                 fit: vec![None; t.user_tys.len()],
                 casts,
             },
@@ -191,6 +185,7 @@ pub(crate) fn synthesize_boxed_entries(
             t.rest_kind,
             ids.arr_any_to_typed,
             t.ret_arr_kind,
+            ret_undef,
         );
         entries.insert(t.fid, pair);
     }
@@ -223,6 +218,28 @@ mod targets;
 use targets::{TargetTables, collect_boxed_targets};
 
 /// Some user slot of `t` an argument may not cross as it is.
+/// The twin a target's lossy or fixed-count calls are rerouted to, when
+/// the twin and its adapter exist and the target has either.
+fn twin_reroute_of(
+    ast: &Ast,
+    fn_table: &HashMap<String, FuncId>,
+    entries: &HashMap<FuncId, (FuncId, ssa::SigId)>,
+    t: &targets::BoxedEntryTarget,
+    slots: &[SlotTest],
+    invoke: FuncId,
+) -> Option<TwinReroute> {
+    let argc_fixed = fixed_argc_of(ast, &t.name);
+    let (adapter, sig) = twin_adapter_of(ast, fn_table, entries, &t.name)
+        .filter(|_| argc_fixed.is_some() || any_lossy(t, slots))?;
+    Some(TwinReroute {
+        adapter,
+        sig,
+        invoke,
+        same_face: env_faced(&t.name),
+        argc_fixed,
+    })
+}
+
 fn any_lossy(t: &targets::BoxedEntryTarget, slots: &[SlotTest]) -> bool {
     t.user_tys.iter().enumerate().any(|(i, ty)| {
         lossy_slot(

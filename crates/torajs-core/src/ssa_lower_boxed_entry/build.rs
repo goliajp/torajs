@@ -41,6 +41,7 @@ pub(super) fn build_boxed_entry(
     rest_kind: Option<i64>,
     arr_any_to_typed: FuncId,
     ret_arr_kind: Option<i64>,
+    ret_undef: bool,
 ) -> (FuncId, ssa::SigId) {
     let name = format!("__boxed_{body_name}");
     let fid = FuncId(module.funcs.len() as u32);
@@ -193,28 +194,16 @@ pub(super) fn build_boxed_entry(
     let temps = (&str_temps[..], &obj_temps[..], &settle_temps[..]);
     entry = super::build_cast::emit_cast_check(&mut f, entry, intr, &coerce, temps);
 
-    let boxed = if ret_ty == Type::Void {
+    let r = if ret_ty == Type::Void {
         f.append_void(entry, InstKind::Call(body_fid, args));
-        drop_str_temps(&mut f, entry, intr, &str_temps);
-        drop_obj_temps(&mut f, entry, coerce.ids.anyv_rc_dec, &obj_temps);
-        drop_settle_temps(&mut f, entry, intr.any_unbox_settle, &settle_temps);
-        // undefined — tag 5.
-        f.append_inst(
-            entry,
-            InstKind::Call(
-                intr.any_box,
-                vec![Operand::ConstI64(5), Operand::ConstI64(0)],
-            ),
-            Type::Any,
-            None,
-        )
+        None
     } else {
-        let r = f.append_inst(entry, InstKind::Call(body_fid, args), ret_ty, None);
-        drop_str_temps(&mut f, entry, intr, &str_temps);
-        drop_obj_temps(&mut f, entry, coerce.ids.anyv_rc_dec, &obj_temps);
-        drop_settle_temps(&mut f, entry, intr.any_unbox_settle, &settle_temps);
-        box_return(&mut f, entry, r, ret_ty, intr, ret_arr_kind)
+        Some(f.append_inst(entry, InstKind::Call(body_fid, args), ret_ty, None))
     };
+    drop_str_temps(&mut f, entry, intr, &str_temps);
+    drop_obj_temps(&mut f, entry, coerce.ids.anyv_rc_dec, &obj_temps);
+    drop_settle_temps(&mut f, entry, intr.any_unbox_settle, &settle_temps);
+    let boxed = box_return(&mut f, &mut entry, r, ret_ty, intr, ret_arr_kind, ret_undef);
     f.set_term(entry, Terminator::Ret(Some(Operand::Value(boxed))));
     module.funcs.push(f);
     (fid, own_sig)

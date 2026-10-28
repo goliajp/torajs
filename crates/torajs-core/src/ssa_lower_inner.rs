@@ -223,7 +223,7 @@ fn lower_once(
         &init_b,
         &init_c,
         &init_d,
-        (&closure_decls, &mut scans, expr_types),
+        (&closure_decls, &mut scans, expr_types, num_f64_slots),
     );
 
     let class_drop_fids: HashMap<u32, FuncId> =

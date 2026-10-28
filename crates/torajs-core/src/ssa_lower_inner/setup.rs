@@ -12,6 +12,16 @@ use std::collections::HashMap;
 use crate::ast::Ast;
 use crate::ssa::{FuncId, Module};
 
+/// The lowering tables the adapter synthesis and the owned tail copies
+/// read: the lifted closure decls, the module scans, the checker's
+/// expression types and the width analysis.
+type AdapterTables<'a> = (
+    &'a [(usize, FuncId)],
+    &'a mut crate::ssa_lower_ctx_state::ModuleScans,
+    &'a HashMap<crate::ast::ExprId, crate::check::Type>,
+    &'a crate::num_width::WidthTable,
+);
+
 /// Pass-1.5 boundary — build the per-module `Intrinsics` dispatch table
 /// then synthesize the boxed dual-entry adapters for every lifted-closure
 /// / class-method body.
@@ -41,11 +51,7 @@ pub(super) fn build_intrinsics_and_boxed_entries(
     init_b: &crate::ssa_lower_intrinsics_init_b::InitB,
     init_c: &crate::ssa_lower_intrinsics_init_c::InitC,
     init_d: &crate::ssa_lower_intrinsics_init_d::InitD,
-    (closure_decls, scans, expr_types): (
-        &[(usize, FuncId)],
-        &mut crate::ssa_lower_ctx_state::ModuleScans,
-        &HashMap<crate::ast::ExprId, crate::check::Type>,
-    ),
+    (closure_decls, scans, expr_types, widths): AdapterTables<'_>,
 ) -> (
     crate::ssa_lower::Intrinsics,
     HashMap<FuncId, (FuncId, crate::ssa::SigId)>,
@@ -85,6 +91,7 @@ pub(super) fn build_intrinsics_and_boxed_entries(
         aliases,
         arr_layouts,
         struct_layouts,
+        widths,
     );
     // the owned tail copies clone the adapters just built
     scans.tail_own = crate::ssa_lower_tail_call::own::declare(
