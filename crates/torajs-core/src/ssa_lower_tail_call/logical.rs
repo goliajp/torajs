@@ -97,7 +97,7 @@ pub(super) fn lower_short_circuit_return(ctx: &mut LowerCtx<'_>, eid: ExprId) ->
 fn return_falsy_or_truthy(ctx: &mut LowerCtx<'_>, op: Op, left: ExprId) {
     let a = ctx.lower_expr(left);
     let ty = ctx.operand_ty(&a);
-    let owned = (ty == Type::Any || ty.is_refcounted()) && ctx.join_arm_mints(left);
+    let owned = left_owned(ctx, left, ty);
     let truthy = ctx.coerce_to_bool(a);
     let (ret_blk, rest) = (ctx.f.add_block(), ctx.f.add_block());
     let (then_blk, else_blk) = match op {
@@ -113,12 +113,7 @@ fn return_falsy_or_truthy(ctx: &mut LowerCtx<'_>, op: Op, left: ExprId) {
         },
     );
     ctx.cur_block = ret_blk;
-    let boxed = if ty == Type::Any {
-        a
-    } else {
-        ctx.box_to_any_from_expr(left, a)
-    };
-    emit_return(ctx, boxed, owned);
+    emit_return(ctx, left, a, owned);
     ctx.cur_block = rest;
     if owned {
         ctx.emit_drop_value(a, ty);
@@ -130,27 +125,43 @@ fn return_falsy_or_truthy(ctx: &mut LowerCtx<'_>, op: Op, left: ExprId) {
 /// runs. A nullish `left` is an immediate that owns nothing.
 fn return_non_nullish(ctx: &mut LowerCtx<'_>, left: ExprId) {
     let a = ctx.lower_expr(left);
-    let boxed = if ctx.operand_ty(&a) == Type::Any {
+    let ty = ctx.operand_ty(&a);
+    let owned = left_owned(ctx, left, ty);
+    // the test reads a pure encoding; the returned box is made on its
+    // own path, where it takes its stake
+    let probe = if ty == Type::Any {
         a
     } else {
         ctx.box_to_any_from_expr(left, a)
     };
-    let owned = ctx.expr_owned_shape(left);
     let (ret_blk, rest) = (ctx.f.add_block(), ctx.f.add_block());
-    crate::ssa_lower_nullish_any::branch_nullish(ctx, &boxed, rest, ret_blk);
+    crate::ssa_lower_nullish_any::branch_nullish(ctx, &probe, rest, ret_blk);
     ctx.cur_block = ret_blk;
-    emit_return(ctx, boxed, owned);
+    emit_return(ctx, left, a, owned);
     ctx.cur_block = rest;
 }
 
-/// Return the `any` value `v` from the current block: a borrowed one
-/// takes a stake of its own, and the frame's owned locals are
-/// released as at any return.
-fn emit_return(ctx: &mut LowerCtx<'_>, v: Operand, owned: bool) {
-    if !owned {
-        let b = ctx.cur_block;
-        ctx.emit_owned_result_inc_in(b, v, Type::Any);
-    }
+/// Whether `left`, lowered to a value of type `ty`, hands the `return`
+/// a reference of its own, as a join arm does
+/// ([`LowerCtx::join_arm_mints`]).
+fn left_owned(ctx: &LowerCtx<'_>, left: ExprId, ty: Type) -> bool {
+    (ty == Type::Any || ty.is_refcounted()) && ctx.join_arm_mints(left)
+}
+
+/// Return `a`, lowered from `left`, from the current block as an owned
+/// `any`: a borrowed one takes a stake of its own (a named function,
+/// or a choice of them, boxes as its fn object), and the frame's owned
+/// locals are released as at any return.
+fn emit_return(ctx: &mut LowerCtx<'_>, left: ExprId, a: Operand, owned: bool) {
+    let v = if ctx.operand_ty(&a) == Type::Any {
+        if !owned {
+            let b = ctx.cur_block;
+            ctx.emit_owned_result_inc_in(b, a, Type::Any);
+        }
+        a
+    } else {
+        ctx.box_owned_from_expr(left, a, !owned)
+    };
     ctx.emit_drops_for_owned_locals();
     let b = ctx.cur_block;
     ctx.f.set_term(b, Terminator::Ret(Some(v)));
