@@ -41,6 +41,12 @@ impl<'a> LowerCtx<'a> {
         ) {
             return (Operand::ConstI64(5), Operand::ConstI64(0));
         }
+        // An F64 that may be the undefined sentinel (an index read past
+        // the end, a hole) packs as `undefined`, not as a NaN number.
+        if v_ty == Type::F64 && crate::ssa_lower_undef_f64_source::is_undef_f64_source(self, value)
+        {
+            return self.tag_value_f64_or_undef(*v_raw);
+        }
         let transfers = self.expr_transfers_ownership(value);
         // The same reasoning one step further. A POINTER slot's
         // `undefined` is an in-band address rather than a spelling
