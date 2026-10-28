@@ -13,7 +13,10 @@
 //! their libc counterparts (`write` / `abort`). Shadowing a libc
 //! symbol name with a `#[no_mangle]` definition tripped Rust std +
 //! LLVM hidden assumptions in v0.7 Step 16-a-2 and had to be reverted
-//! (see the `feedback_libc_shim_caveat` lesson).
+//! (see the `feedback_libc_shim_caveat` lesson). That holds wherever a
+//! libc is linked beside the runtime, as libSystem is in every Mach-O
+//! build; the static musl executable links none, and `libc_linux`
+//! defines the few libc names std reaches there.
 
 use crate::arch::{syscall0, syscall1, syscall3};
 #[cfg(target_os = "macos")]

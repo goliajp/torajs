@@ -65,7 +65,16 @@ use arch_aarch64_macos as arch;
 #[cfg(all(target_arch = "aarch64", target_os = "linux"))]
 use arch_aarch64_linux as arch;
 
-#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+// only the runtime staticlib of the static musl target: on a glibc host,
+// or in this crate's own tests, these definitions would displace libc's
+// and leave `__torajs_auxv`, which only the elf link's `_start` defines,
+// unresolved
+#[cfg(all(
+    target_arch = "aarch64",
+    target_os = "linux",
+    target_env = "musl",
+    torajs_panic_runtime_active
+))]
 pub mod libc_linux;
 
 #[cfg(all(target_arch = "aarch64", torajs_census))]
