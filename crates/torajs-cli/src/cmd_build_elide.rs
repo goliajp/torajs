@@ -335,6 +335,7 @@ mod tests {
                 })
                 .collect(),
             frame: FrameLayout::leaf_no_spill(),
+            exported: false,
         }
     }
 

@@ -234,6 +234,7 @@ mod tests {
             bytes: RET_BYTES.to_vec(),
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
+            exported: false,
         }
     }
 

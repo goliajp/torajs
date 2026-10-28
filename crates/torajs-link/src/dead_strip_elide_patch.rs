@@ -78,6 +78,7 @@ mod tests {
                 },
             }],
             frame: FrameLayout::leaf_no_spill(),
+            exported: false,
         }
     }
 
@@ -153,6 +154,7 @@ mod tests {
                 },
             ],
             frame: FrameLayout::leaf_no_spill(),
+            exported: false,
         }];
         let site = ElidableSite {
             func: "m".into(),

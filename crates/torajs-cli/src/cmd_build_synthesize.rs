@@ -176,6 +176,7 @@ pub(crate) fn synthesize_main_argv_wrapper<F: ObjectFormat>(init_argv: bool) -> 
         // Mark as `leaf_no_spill` so codegen's epilogue emit doesn't
         // try to wrap this fn — it's already complete.
         frame: FrameLayout::leaf_no_spill(),
+        exported: false,
     }
 }
 
@@ -215,6 +216,7 @@ fn synthesize_main_plain_wrapper() -> CompiledFunction {
         }],
         // Same hand-built frame rationale as the argv shape above.
         frame: FrameLayout::leaf_no_spill(),
+        exported: false,
     }
 }
 
@@ -242,6 +244,7 @@ pub(crate) fn synthesize_obj_drop_sized<F: ObjectFormat>() -> CompiledFunction {
             },
         }],
         frame: FrameLayout::leaf_no_spill(),
+        exported: true,
     }
 }
 
@@ -267,5 +270,6 @@ pub(crate) fn synthesize_obj_alloc<F: ObjectFormat>() -> CompiledFunction {
             },
         }],
         frame: FrameLayout::leaf_no_spill(),
+        exported: true,
     }
 }

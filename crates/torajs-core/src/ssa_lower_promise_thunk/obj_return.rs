@@ -9,7 +9,7 @@
 //! kernels carry that form as a constant, so this module reads it off
 //! the lowered calls and, where one names such a form, emits a rooted
 //! fn whose call keeps `__torajs_promise_obj_return_mark` live. Nothing
-//! calls the root; its `___torajs_` name roots it in the user-fn strip.
+//! calls the root; `Module::kept_fns` keeps it through the user-fn strip.
 
 use std::collections::HashMap;
 
@@ -60,6 +60,7 @@ pub(crate) fn root_obj_return_mark(
     f.append_void(entry, InstKind::Call(mark, Vec::new()));
     f.set_term(entry, Terminator::Ret(None));
     module.funcs.push(f);
+    module.kept_fns.push(fid);
 }
 
 fn names_object_return(module: &Module) -> bool {

@@ -326,6 +326,7 @@ mod tests {
                 },
             }],
             frame: torajs_codegen::frame::FrameLayout::leaf_no_spill(),
+            exported: false,
         }
     }
 

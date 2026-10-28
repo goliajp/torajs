@@ -90,6 +90,7 @@ fn root_fn(roots: &[&str]) -> CompiledFunction {
         bytes: vec![0xC0, 0x03, 0x5F, 0xD6],
         relocs,
         frame: FrameLayout::leaf_no_spill(),
+        exported: false,
     }
 }
 

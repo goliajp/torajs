@@ -62,6 +62,7 @@ fn compile_module_funcs<F: ObjectFormat>(
                     bytes: Vec::new(),
                     relocs: Vec::new(),
                     frame: FrameLayout::leaf_no_spill(),
+                    exported: false,
                 }
             } else {
                 let (cf, loops) = compile_function_at_with_loops(f, FuncId(i as u32), &facts);
@@ -72,6 +73,9 @@ fn compile_module_funcs<F: ObjectFormat>(
             }
         })
         .collect::<Vec<_>>();
+    for fid in &ssa_module.kept_fns {
+        funcs[fid.0 as usize].exported = true;
+    }
     rewrite_extern_relocs::<F>(&mut funcs, &ssa_module.funcs);
     funcs.push(synthesize_obj_drop_sized::<F>());
     funcs.push(synthesize_obj_alloc::<F>());

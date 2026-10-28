@@ -176,6 +176,7 @@ mod tests {
             bytes,
             relocs,
             frame: FrameLayout::leaf_no_spill(),
+            exported: false,
         }
     }
 

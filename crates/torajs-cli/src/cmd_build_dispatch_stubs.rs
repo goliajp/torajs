@@ -140,6 +140,7 @@ pub(crate) fn append_dispatch_stubs(
             bytes,
             relocs,
             frame: FrameLayout::leaf_no_spill(),
+            exported: true,
         });
     }
 }
@@ -214,6 +215,7 @@ pub(crate) fn append_absent_settle_stub(funcs: &mut Vec<CompiledFunction>, modul
             bytes,
             relocs,
             frame: FrameLayout::leaf_no_spill(),
+            exported: true,
         });
     }
 }

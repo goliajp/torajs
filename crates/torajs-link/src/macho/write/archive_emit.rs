@@ -398,6 +398,7 @@ mod tests {
                 },
             }],
             frame: FrameLayout::leaf_no_spill(),
+            exported: false,
         }
     }
 
@@ -850,6 +851,7 @@ mod tests {
                 },
             ],
             frame: FrameLayout::leaf_no_spill(),
+            exported: false,
         };
 
         let foo_cf = compile_function(&make_ret_const_fn("_foo", 7));

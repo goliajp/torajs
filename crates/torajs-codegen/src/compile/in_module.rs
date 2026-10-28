@@ -125,6 +125,7 @@ pub(super) fn compile_with_role(
         bytes,
         relocs,
         frame,
+        exported: false,
     };
     (compiled, loops)
 }

@@ -115,6 +115,7 @@ impl Working {
                     bytes: stub.bytes.clone(),
                     relocs: stub.relocs.clone(),
                     frame: FrameLayout::leaf_no_spill(),
+                    exported: true,
                 });
             }
         }

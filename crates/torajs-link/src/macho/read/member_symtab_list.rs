@@ -183,6 +183,7 @@ mod tests {
                 .collect(),
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
+            exported: false,
         };
         let obj = torajs_obj::write_object(&[leaf("_a"), leaf("_b")]);
         let stripped = crate::dead_strip_rewrite::strip_member_section(

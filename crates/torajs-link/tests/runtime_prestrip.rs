@@ -110,6 +110,7 @@ fn leaf(name: &str) -> CompiledFunction {
         bytes: vec![0xC0, 0x03, 0x5F, 0xD6],
         relocs: Vec::new(),
         frame: FrameLayout::leaf_no_spill(),
+        exported: false,
     }
 }
 

@@ -31,12 +31,14 @@
 //!   every named fn's row rooted it, and a class method's `__cmany_`
 //!   twin (registered for its face's `.name`) kept the any world alive
 //!   through the row alone.
-//! - every fn whose name is `___torajs_*`-shaped: those are
-//!   runtime-facing definitions (dispatch-arm stubs, obj_alloc /
-//!   obj_drop_sized) that live archive members may call by name —
-//!   member→user edges are not walked here, so the whole
-//!   interposable face stays rooted (over-keeping is the safe
-//!   direction; each stub is a handful of bytes).
+//! - every fn marked `exported`: the runtime-facing definitions
+//!   (dispatch-arm stubs, obj_alloc / obj_drop_sized) that live
+//!   archive members may call by name — member→user edges are not
+//!   walked here, so the whole interposable face stays rooted
+//!   (over-keeping is the safe direction; each stub is a handful of
+//!   bytes) — and the fns that exist only to keep what they call.
+//!   The mark, not the name: a program fn may be spelled like a
+//!   runtime one.
 //!
 //! Edges (from a live fn's relocs): `CallTarget::Func(fid)`;
 //! `Extern`/`target_sym` names that match another user fn's name;
@@ -198,8 +200,7 @@ fn live_with_roots(
         mark(fid, &mut live, &mut stack);
     }
     for (i, f) in funcs.iter().enumerate() {
-        // the Mach-O spelling and the ELF one
-        if f.name.starts_with("___torajs_") || f.name.starts_with("__torajs_") {
+        if f.exported {
             mark(i, &mut live, &mut stack);
         }
     }
@@ -239,6 +240,7 @@ mod tests {
             bytes: vec![0; 4],
             relocs,
             frame: FrameLayout::leaf_no_spill(),
+            exported: false,
         }
     }
     fn call_fid(i: usize) -> Reloc {
@@ -282,12 +284,35 @@ mod tests {
         let mut funcs = vec![
             f("_main", Vec::new()),
             f("cb", Vec::new()),
-            f("___torajs_dispatch_str_arm", Vec::new()),
+            CompiledFunction {
+                exported: true,
+                ..f("___torajs_dispatch_str_arm", Vec::new())
+            },
             f("addr_taken", Vec::new()),
         ];
         // fn_name table references __torajs_fn_3; vtable references 1.
         strip_with_roots(&mut funcs, "_main", &[1, 3], false);
         assert!(funcs.iter().all(|f| !f.bytes.is_empty()));
+    }
+
+    /// The name says nothing: a program function spelled like a
+    /// runtime one (the `Math.max(...a)` reducer) goes when nothing
+    /// calls it, a stub spelled like a program one stays.
+    #[test]
+    fn only_the_export_bit_roots() {
+        let mut funcs = vec![
+            f("_main", Vec::new()),
+            f("__torajs_math_maxarr", Vec::new()),
+            f("___torajs_lookalike", Vec::new()),
+            CompiledFunction {
+                exported: true,
+                ..f("stub", Vec::new())
+            },
+        ];
+        strip_with_roots(&mut funcs, "_main", &[], false);
+        assert!(funcs[1].bytes.is_empty());
+        assert!(funcs[2].bytes.is_empty());
+        assert!(!funcs[3].bytes.is_empty());
     }
 
     #[test]

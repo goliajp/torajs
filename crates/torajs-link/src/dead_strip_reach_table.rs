@@ -262,6 +262,7 @@ pub(crate) mod test_support {
                 },
                 relocs: Vec::new(),
                 frame: FrameLayout::leaf_no_spill(),
+                exported: false,
             })
             .collect();
         let mut obj = torajs_obj::write_object(&funcs);

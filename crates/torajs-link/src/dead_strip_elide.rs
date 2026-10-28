@@ -267,6 +267,7 @@ pub(crate) fn judge_and_patch<'a, F>(
             bytes: Vec::new(),
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
+            exported: true,
         });
     }
     Ok(Some((assumed, last)))
@@ -381,6 +382,7 @@ mod tests {
                 },
             }],
             frame: FrameLayout::leaf_no_spill(),
+            exported: false,
         }
     }
 
@@ -406,6 +408,7 @@ mod tests {
                 },
             ],
             frame: FrameLayout::leaf_no_spill(),
+            exported: false,
         }
     }
 

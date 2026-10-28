@@ -314,6 +314,7 @@ mod tests {
             bytes: vec![0xc0, 0x03, 0x5f, 0xd6],
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
+            exported: false,
         }
     }
 

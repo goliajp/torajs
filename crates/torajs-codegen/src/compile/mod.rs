@@ -140,6 +140,13 @@ pub struct CompiledFunction {
     pub bytes: Vec<u8>,
     pub relocs: Vec<Reloc>,
     pub frame: FrameLayout,
+    /// The link keeps this function whatever the program references,
+    /// and a runtime reference to its name lands on it: a definition
+    /// standing in for one of the runtime's own (a dispatch stub, the
+    /// object allocator hooks), or one that exists only to keep what
+    /// it calls linked. Every other function belongs to the program
+    /// alone and lives only while the program reaches it.
+    pub exported: bool,
 }
 
 /// Compile one SSA Function to aarch64 bytes — convenience wrapper

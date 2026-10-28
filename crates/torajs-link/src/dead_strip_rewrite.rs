@@ -259,6 +259,7 @@ mod tests {
                 .collect(),
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
+            exported: false,
         }
     }
 

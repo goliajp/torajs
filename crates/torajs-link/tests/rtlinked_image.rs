@@ -246,6 +246,7 @@ fn entry(table: &str, second: u32, callee: &str) -> CompiledFunction {
             },
         ],
         frame: FrameLayout::leaf_no_spill(),
+        exported: false,
     }
 }
 

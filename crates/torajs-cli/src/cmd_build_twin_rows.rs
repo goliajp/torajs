@@ -119,6 +119,7 @@ pub(crate) fn replacements(kept: &[bool], funcs: &mut Vec<CompiledFunction>) -> 
         bytes,
         relocs,
         frame: FrameLayout::leaf_no_spill(),
+        exported: false,
     });
     kept.iter().map(|k| (!k).then_some(stub)).collect()
 }

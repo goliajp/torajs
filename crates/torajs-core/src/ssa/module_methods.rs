@@ -25,6 +25,9 @@ pub struct Module {
     /// to one as a release. Identified by fid, never by name — a user
     /// fn may spell the same one.
     pub class_drop_fns: Vec<FuncId>,
+    /// Functions the link keeps although nothing in the program calls
+    /// them: each exists to keep what it calls linked (`llvm.used`).
+    pub kept_fns: Vec<FuncId>,
     /// The references calls hold on values read out of a place, as
     /// lowering left them (`call_hold`). Read and emptied by the pass
     /// that removes the needless ones before the module leaves

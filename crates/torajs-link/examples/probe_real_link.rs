@@ -37,6 +37,7 @@ fn fn_calls_extern_then_returns(name: &str, extern_name: &str) -> CompiledFuncti
             },
         }],
         frame: FrameLayout::leaf_no_spill(),
+        exported: false,
     }
 }
 

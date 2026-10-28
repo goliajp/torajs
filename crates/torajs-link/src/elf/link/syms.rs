@@ -23,7 +23,10 @@ pub struct Syms<'l, 'a> {
     pool: &'l Pool<'a>,
     layout: &'l Layout<'a>,
     live: &'l Live<'a>,
+    /// Every user function with bytes, by name.
     user_fns: HashMap<&'l [u8], u64>,
+    /// The exported ones, what a member's reference can land on.
+    face_fns: HashMap<&'l [u8], u64>,
 }
 
 impl<'l, 'a> Syms<'l, 'a> {
@@ -33,11 +36,15 @@ impl<'l, 'a> Syms<'l, 'a> {
         layout: &'l Layout<'a>,
         live: &'l Live<'a>,
     ) -> Self {
-        let user_fns = cfg
-            .funcs
-            .iter()
-            .zip(&layout.fn_vaddrs)
-            .filter(|(f, _)| !f.bytes.is_empty())
+        let defined = || {
+            cfg.funcs
+                .iter()
+                .zip(&layout.fn_vaddrs)
+                .filter(|(f, _)| !f.bytes.is_empty())
+        };
+        let user_fns = defined().map(|(f, v)| (f.name.as_bytes(), *v)).collect();
+        let face_fns = defined()
+            .filter(|(f, _)| f.exported)
             .map(|(f, v)| (f.name.as_bytes(), *v))
             .collect();
         Syms {
@@ -45,6 +52,7 @@ impl<'l, 'a> Syms<'l, 'a> {
             layout,
             live,
             user_fns,
+            face_fns,
         }
     }
 
@@ -60,9 +68,21 @@ impl<'l, 'a> Syms<'l, 'a> {
         self.layout.syms.get(text).copied()
     }
 
-    /// A definition of the link's own, by a member's spelling.
+    /// What the program offers the runtime under the config's
+    /// spelling: an exported function or a table.
+    fn face(&self, name: &[u8]) -> Option<u64> {
+        if let Some(v) = self.face_fns.get(name) {
+            return Some(*v);
+        }
+        self.layout
+            .syms
+            .get(std::str::from_utf8(name).ok()?)
+            .copied()
+    }
+
+    /// What the program offers the runtime, by a member's spelling.
     fn user_for_member(&self, name: &[u8]) -> Option<u64> {
-        self.user(name).or_else(|| self.user(&macho_spelling(name)))
+        self.face(name).or_else(|| self.face(&macho_spelling(name)))
     }
 
     /// The winner of `name` among the members.
@@ -81,11 +101,17 @@ impl<'l, 'a> Syms<'l, 'a> {
         let s = self.pool.symbol(r);
         match s.place {
             SymbolPlace::Section { ordinal, offset } => {
-                if s.scope != SymbolScope::Local
-                    && let Some(w) = self.pool.find(s.name)
-                    && w != r
-                {
-                    return self.sym(w);
+                // a global resolves by name wherever it is defined,
+                // the program's face first, as the reach pass reads it
+                if s.scope != SymbolScope::Local {
+                    if let Some(v) = self.user_for_member(s.name) {
+                        return Some(v);
+                    }
+                    if let Some(w) = self.pool.find(s.name)
+                        && w != r
+                    {
+                        return self.sym(w);
+                    }
                 }
                 Some(self.layout.section_vaddr(r.member, ordinal)? + offset)
             }

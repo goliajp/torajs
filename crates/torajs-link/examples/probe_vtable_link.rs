@@ -44,6 +44,7 @@ fn build_helper() -> CompiledFunction {
         bytes,
         relocs: Vec::new(),
         frame: FrameLayout::leaf_no_spill(),
+        exported: false,
     }
 }
 
@@ -86,6 +87,7 @@ fn build_main() -> CompiledFunction {
             },
         ],
         frame: FrameLayout::leaf_no_spill(),
+        exported: false,
     }
 }
 

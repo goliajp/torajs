@@ -273,6 +273,7 @@ mod tests {
                 },
             }],
             frame: FrameLayout::leaf_no_spill(),
+            exported: false,
         }
     }
 
@@ -283,6 +284,7 @@ mod tests {
             bytes: RET_BYTES.to_vec(),
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
+            exported: false,
         }
     }
 
@@ -340,6 +342,7 @@ mod tests {
                 },
             ],
             frame: FrameLayout::leaf_no_spill(),
+            exported: false,
         };
         let obj = write_object(std::slice::from_ref(&foo));
         let archive = build_short_name_archive("a.o", &obj);

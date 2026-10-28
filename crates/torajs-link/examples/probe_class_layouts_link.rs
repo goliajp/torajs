@@ -71,6 +71,7 @@ fn build_main() -> CompiledFunction {
             },
         ],
         frame: FrameLayout::leaf_no_spill(),
+        exported: false,
     }
 }
 
