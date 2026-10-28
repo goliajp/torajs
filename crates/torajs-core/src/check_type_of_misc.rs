@@ -280,9 +280,7 @@ pub(crate) fn check_opt_call(
     let callee_ty = checker.type_of(ast, callee)?;
     match &callee_ty {
         Type::Nullable(_) | Type::Null | Type::Undefined | Type::Any => {
-            for &a in args {
-                let _ = checker.type_of(ast, a)?;
-            }
+            crate::check_type_of_call::check_opt_args(checker, ast, eid, callee, &callee_ty, args)?;
             Ok(Type::Any)
         }
         _ => crate::check_type_of_call::check(checker, ast, eid, &callee, args),

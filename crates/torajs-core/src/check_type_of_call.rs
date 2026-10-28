@@ -29,6 +29,7 @@ pub(crate) mod fn_face;
 mod fn_slot_ret;
 mod general;
 mod hof_elem_params;
+mod opt_args;
 
 pub(crate) use fn_slot_ret::method_args::{carrier_values, closure_args};
 pub(crate) mod reduce_acc;
@@ -43,6 +44,8 @@ mod route_str_arr_trailing;
 mod source_array_param;
 mod spread_objlits;
 pub(crate) mod union_callee;
+
+pub(crate) use opt_args::check_opt_args;
 
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};

@@ -29,7 +29,8 @@
 //! - **Nullable** — raw ptr null guard; the hit path boxes the
 //!   unwrapped value (borrow inc / owned transfer per the pack
 //!   ledger) and dispatches `__torajs_any_call` (a non-closure
-//!   inner, e.g. `Arr<Str> | null`, is its catchable TypeError).
+//!   inner, e.g. `Arr<Str> | null`, is its catchable TypeError). A
+//!   bare function pointer is called through its signature instead.
 
 use crate::ast::ExprId;
 use crate::ssa::{InstKind, Operand, Terminator, Type};
@@ -37,6 +38,7 @@ use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_any_method_call::pack_any_argv;
 use crate::ssa_lower_optindex::emit_nullish_cond;
 
+mod fnsig;
 mod guarded;
 use guarded::lower_guarded;
 
@@ -67,7 +69,7 @@ pub(crate) fn lower(
             emit_undef_box(ctx)
         }
         Some(crate::check::Type::Any) | Some(crate::check::Type::Nullable(_)) => {
-            lower_guarded(ctx, callee, args)
+            lower_guarded(ctx, eid, callee, args)
         }
         _ => crate::ssa_lower_call::lower(ctx, eid, callee, args),
     }

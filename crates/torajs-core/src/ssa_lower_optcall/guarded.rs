@@ -2,10 +2,19 @@
 
 use super::*;
 
-pub(super) fn lower_guarded(ctx: &mut LowerCtx<'_>, callee: ExprId, args: &[ExprId]) -> Operand {
+pub(super) fn lower_guarded(
+    ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    callee: ExprId,
+    args: &[ExprId],
+) -> Operand {
     let transfers = ctx.expr_transfers_ownership(callee);
     let v = ctx.lower_expr(callee);
     let v_ty = ctx.operand_ty(&v);
+    // a bare code address has no box: call it through its signature
+    if let Type::FnSig(sig) = v_ty {
+        return super::fnsig::lower(ctx, eid, v, sig, args);
+    }
     let res_slot = ctx.alloca_in_entry(Type::Any, Some("__optcall"));
     let nullish = emit_nullish_cond(ctx, &v, &v_ty);
     let null_blk = ctx.f.add_block();

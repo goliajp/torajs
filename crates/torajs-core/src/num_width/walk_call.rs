@@ -96,6 +96,26 @@ impl Analysis<'_> {
         }
     }
 
+    /// The OptCall arm of [`Self::walk_expr`]. A callee that is no
+    /// member is called, when not nullish, as a plain call of it is
+    /// (`g?.(1.5)` with `g: F | null` goes through `F`'s signature), so
+    /// its arguments flow the same way; a member callee only walks.
+    pub(super) fn walk_opt_call(
+        &mut self,
+        eid: ExprId,
+        callee: ExprId,
+        args: &[ExprId],
+        scope: &Scope,
+    ) {
+        if !matches!(self.ast.get_expr(callee), Expr::Member { .. }) {
+            return self.walk_call(eid, callee, args, scope);
+        }
+        self.walk_expr(callee, scope);
+        for a in args {
+            self.walk_expr(*a, scope);
+        }
+    }
+
     /// Each of `args` into the `__p{i}` projection of the fn value
     /// slot `ck`, by position. A spread stands for the arguments from
     /// its position on, which no projection lists.

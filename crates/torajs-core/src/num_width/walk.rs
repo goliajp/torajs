@@ -273,12 +273,7 @@ impl<'a> Analysis<'a> {
                 self.walk_expr(*obj, scope);
                 self.walk_expr(*index, scope);
             }
-            Expr::OptCall { callee, args } => {
-                self.walk_expr(*callee, scope);
-                for a in args {
-                    self.walk_expr(*a, scope);
-                }
-            }
+            Expr::OptCall { callee, args } => self.walk_opt_call(eid, *callee, args, scope),
             Expr::Array(elems) => {
                 // The array sibling of the ObjectLit arm below — every
                 // literal seeds its element width unconditionally. The container walker
