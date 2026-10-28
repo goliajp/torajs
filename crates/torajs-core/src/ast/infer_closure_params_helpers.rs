@@ -20,8 +20,7 @@ use std::collections::HashMap;
 use super::infer_closure_params::{AnnScopes, Collisions, module_and_scopes};
 use super::infer_closure_params_apply::body_returns_value;
 use super::infer_return_ann;
-use crate::ast::infer_closure_hints::chain_return_hints;
-use crate::ast::infer_closure_lets::collect_let_anns;
+use crate::ast::infer_closure_lets::{collect_let_anns, hints};
 use crate::ast::{Ast, ExprId, Stmt};
 use crate::num_width::{fn_type_canon, split_fn_type};
 
@@ -238,19 +237,14 @@ pub(super) fn build_ann_table(ast: &Ast) -> (AnnScopes, HashMap<String, String>)
             }
             collect_let_anns(ast, body, &mut all_anns, &mut closure_hints, &mut coll);
             if let Some(ret_ann) = return_type {
-                super::infer_closure_hints::seed_return_hints(
-                    ast,
-                    body,
-                    ret_ann,
-                    &mut closure_hints,
-                );
+                hints::seed_return_hints(ast, body, ret_ann, &mut closure_hints);
             }
         }
     }
     let anns = module_and_scopes(ast, all_anns, &mut closure_hints, &declared_rets, coll);
     // Assignment targets last: resolving one reads the finished
     // annotation table (`fs[0] = cb` needs to know what `fs` is).
-    crate::ast::infer_closure_hints::seed_assign_hints(ast, &anns, &mut closure_hints);
+    hints::seed_assign_hints(ast, &anns, &mut closure_hints);
     // ...except through `__this`, which names a different object in
     // every function and so cannot be answered from a table keyed by
     // bare name. See `infer_closure_this_scope::seed_this_assign_hints`.
@@ -262,7 +256,7 @@ pub(super) fn build_ann_table(ast: &Ast) -> (AnnScopes, HashMap<String, String>)
             &mut closure_hints,
         );
     }
-    (anns, chain_return_hints(ast, closure_hints))
+    (anns, hints::chain_return_hints(ast, closure_hints))
 }
 
 /// `(fn_param_pos_anns, fn_type_params, fn_user_param_count,

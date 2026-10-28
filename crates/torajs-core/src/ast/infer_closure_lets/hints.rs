@@ -1,11 +1,10 @@
 //! Contextual typing a declared target hands an arrow written into it
-//! by assignment or by `return` (split from infer_closure_lets.rs when
-//! it passed the 400-line mark): the arrow's unannotated params take
+//! by assignment or by `return`: the arrow's unannotated params take
 //! the target's fn type.
 
-use super::infer_closure_lets::{array_elem_ann, field_ann_of, lifted_closure_name};
-use super::infer_closure_params::{AnnScopes, Anns};
-use super::{Ast, Expr, ExprId, Stmt};
+use super::{array_elem_ann, field_ann_of, lifted_closure_name};
+use crate::ast::infer_closure_params::{AnnScopes, Anns};
+use crate::ast::{Ast, Expr, ExprId, Stmt};
 
 /// The assignment counterpart: writing an arrow into an already-typed
 /// place types it, the same way initializing that place does.
@@ -24,7 +23,7 @@ use super::{Ast, Expr, ExprId, Stmt};
 /// Walks the expression arena rather than the statement tree: an
 /// assignment is an expression and can sit anywhere one can, and this
 /// question does not care where.
-pub(super) fn seed_assign_hints(
+pub(in crate::ast) fn seed_assign_hints(
     ast: &Ast,
     anns: &AnnScopes,
     closure_hints: &mut std::collections::HashMap<String, String>,
@@ -38,7 +37,7 @@ pub(super) fn seed_assign_hints(
         };
         // `__this` is not a program-wide name — see
         // [`seed_this_assign_hints`], which answers for it per function.
-        if super::infer_closure_this_scope::is_this_rooted(ast, *target) {
+        if crate::ast::infer_closure_this_scope::is_this_rooted(ast, *target) {
             continue;
         }
         if let Some(ann) = assign_target_ann(ast, *target, anns.at(ast, ExprId(i as u32))) {
@@ -54,12 +53,12 @@ fn assign_target_ann(ast: &Ast, target: ExprId, all_anns: Anns<'_>) -> Option<St
         Expr::Ident(n) => all_anns.get(n).cloned(),
         Expr::Member { obj, name } => {
             let obj_ann =
-                super::infer_closure_params::resolve_receiver_ann(ast, *obj, all_anns, None)?;
+                crate::ast::infer_closure_params::resolve_receiver_ann(ast, *obj, all_anns, None)?;
             field_ann_of(ast, &obj_ann, name)
         }
         Expr::Index { obj, .. } => {
             let obj_ann =
-                super::infer_closure_params::resolve_receiver_ann(ast, *obj, all_anns, None)?;
+                crate::ast::infer_closure_params::resolve_receiver_ann(ast, *obj, all_anns, None)?;
             array_elem_ann(&obj_ann).map(str::to_string)
         }
         _ => None,
@@ -77,7 +76,7 @@ fn assign_target_ann(ast: &Ast, target: ExprId, all_anns: Anns<'_>) -> Option<St
 /// Nested `FnDecl` bodies are not descended into: their returns
 /// belong to their own declared type, and each is reached by the
 /// caller's own walk over `ast.stmts`.
-pub(super) fn seed_return_hints(
+pub(in crate::ast) fn seed_return_hints(
     ast: &Ast,
     body: &[Stmt],
     ret_ann: &str,
@@ -101,7 +100,7 @@ pub(super) fn seed_return_hints(
 /// A lifted closure a hint types hands the hint's return on to the
 /// arrows it returns in turn: `function mk(): () => F { return () =>
 /// (x) => x + 1 }` types the inner `x` from `F`, one level per round.
-pub(super) fn chain_return_hints(
+pub(in crate::ast) fn chain_return_hints(
     ast: &Ast,
     mut closure_hints: std::collections::HashMap<String, String>,
 ) -> std::collections::HashMap<String, String> {
@@ -122,7 +121,8 @@ pub(super) fn chain_return_hints(
             continue;
         };
         let hint = &closure_hints[&f];
-        let Some((_, ret)) = super::infer_closure_params_helpers::project_fn_type_ann(ast, hint)
+        let Some((_, ret)) =
+            crate::ast::infer_closure_params_helpers::project_fn_type_ann(ast, hint)
         else {
             continue;
         };

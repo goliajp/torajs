@@ -5,6 +5,8 @@
 //! explicit `let x: T` annotations, `collect_let_init_anns` infers
 //! them from literal / `new Map<K, V>()` init shapes.
 
+pub(super) mod hints;
+
 use super::infer_closure_params::Collisions;
 use super::{Ast, Expr, ExprId, PropKey, Stmt};
 
