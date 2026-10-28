@@ -7,6 +7,9 @@
 //! a read that is no callee. A literal that is nothing but the
 //! initializer of a `const` reads as that const instead.
 
+mod members;
+
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 use super::super::push_child_stmts;
@@ -28,6 +31,9 @@ pub(super) struct Flow {
     /// names something other than a top-level function declaration
     /// binds: a by-name read of one may reach that binding instead
     local: HashSet<String>,
+    /// the property names the program reads by member, built on the
+    /// first ask
+    members: OnceCell<HashSet<String>>,
 }
 
 impl Flow {
@@ -39,6 +45,7 @@ impl Flow {
             captured: HashSet::new(),
             init_of: HashMap::new(),
             local: local_names(ast),
+            members: OnceCell::new(),
         };
         let mut held: HashMap<ExprId, usize> = HashMap::new();
         let mut count = |c: ExprId| {
@@ -158,6 +165,20 @@ impl Flow {
                 Some(c) => self.only_called(c, depth),
                 None => self.applied(*e) >= depth || (keyed && self.applied(*e) == 2),
             })
+    }
+
+    /// Every use of `f` is a by-name read. A class method `__cm_<C>__<m>`
+    /// is so while no member read and no dispatch entry names `m`; any
+    /// other entry the class desugar mints is reached unseen.
+    pub(super) fn uses_seen(&self, ast: &Ast, f: &str) -> bool {
+        if !crate::check_method_name::is_class_method_name(f) {
+            return true;
+        }
+        let Some(m) = members::method_of(f) else {
+            return false;
+        };
+        let members = self.members.get_or_init(|| members::member_names(ast));
+        !members.contains(m) && self.reads(&format!("__dispatch_{m}")).is_empty()
     }
 
     /// A by-name read of `f` reaches the top-level function `f`: no

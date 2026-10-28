@@ -279,3 +279,24 @@ fn a_method_handed_a_closure_through_super_keeps_its_parameter() {
         _ => unreachable!(),
     }
 }
+
+const K_ONLY: &str = "class K {\n\
+                      mix(b: boolean): () => (x: number) => number { let m = 0.5; if (b) return () => (x) => x + m; return () => inc; }\n}\n\
+                      const k = new K();\n";
+
+// with `K` the only class declaring `mix`, every `k.mix()` desugars to a
+// call by name, so those calls are every use of the method
+#[test]
+fn a_method_only_called_by_name_closes_its_return() {
+    let ast = class_pass_output(&format!(
+        "{HEAD}{K_ONLY}console.log(k.mix(true)()(1), k.mix(false)()(1));\n"
+    ));
+    assert_eq!(ret_ann(&ast, "__cm_K__mix"), CLS);
+    for tail in [
+        "const m = k.mix;\nconsole.log(m(true)()(1));\n",
+        "class L extends K { go(): number { return this.mix(true)()(1); } }\nconsole.log(new L().go());\n",
+    ] {
+        let ast = class_pass_output(&format!("{HEAD}{K_ONLY}{tail}"));
+        assert_eq!(ret_ann(&ast, "__cm_K__mix"), BARE, "{tail}");
+    }
+}

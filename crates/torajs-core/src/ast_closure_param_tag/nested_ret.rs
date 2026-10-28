@@ -279,7 +279,7 @@ fn ret_slot(
     Some(Delivery {
         slot: Slot::Ret(name.clone()),
         lits: sites.iter().map(delivered).collect::<Option<_>>()?,
-        closed: !member_entry(name) && flow.ret_closed(name, 1 + depth(ann)),
+        closed: flow.uses_seen(ast, name) && flow.ret_closed(name, 1 + depth(ann)),
     })
 }
 
