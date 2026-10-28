@@ -46,7 +46,14 @@ impl LowerCtx<'_> {
             self.expr_types.get(&left),
             Some(crate::check::Type::Null) | Some(crate::check::Type::Undefined)
         ) {
-            return self.lower_expr(left);
+            // the checker types the whole `&&` Any when the rhs is
+            // Any, so the lhs value boxes by its own type: a void
+            // call's `undefined` must not wear the null tag
+            let a = self.lower_expr(left);
+            if self.result_is_any(eid) && self.operand_ty(&a) != Type::Any {
+                return self.box_to_any_from_expr(left, a);
+            }
+            return a;
         }
         // Cluster #4 — `o[k] &&= v` fingerprint: evaluate (and
         // coerce) the shared key once up front; both the guard read

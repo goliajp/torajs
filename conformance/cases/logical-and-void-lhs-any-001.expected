@@ -1,0 +1,9 @@
+undefined undefined null 4
+undefined undefined object
+[null,null,null] true true
+undefined null true true 4.5
+undefined 0
+7.75 1
+undefined null 2.5 rhs undefined object 7
+7.75 2
+undefined null true true
