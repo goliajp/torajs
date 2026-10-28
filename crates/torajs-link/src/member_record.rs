@@ -31,6 +31,16 @@ pub enum SectionKind {
     TlvDescriptors,
     /// Unwind tables: `__eh_frame` / `__compact_unwind`, `.eh_frame`.
     Unwind,
+    /// Pointers to the functions a program runs before its entry,
+    /// after the `PreinitArray` ones: `.init_array*`.
+    InitArray,
+    /// Pointers to the functions a program runs first: `.preinit_array`.
+    PreinitArray,
+    /// Pointers to the functions a program runs at exit: `.fini_array*`.
+    FiniArray,
+    /// The lists `.init_array` / `.fini_array` replaced: `.ctors*`,
+    /// `.dtors*`.
+    CtorsDtors,
     /// Not loaded at run time: debug info, notes, the tables the
     /// reader itself consumed (`.symtab`, `.strtab`, `.rela.*`).
     NonAlloc,

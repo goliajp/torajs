@@ -1,7 +1,7 @@
-//! The names the link itself defines: the user functions and the
-//! tables it bakes, every one spelled as the config spells it, which
-//! for `Elf64` is the C name a runtime member uses
-//! (`__torajs_class_layouts`).
+//! The names the link itself defines: the user functions, the tables
+//! it bakes and the word holding the auxiliary vector's address, each
+//! spelled as the config spells it, which for `Elf64` is the C name a
+//! runtime member uses (`__torajs_class_layouts`).
 //!
 //! A member's reference lands only on what the program offers the
 //! runtime: the tables, and the functions marked `exported`. Under a
@@ -11,6 +11,7 @@
 
 use std::collections::HashSet;
 
+use super::start::AUXV_SYM;
 use crate::class_name_table_layout::class_name_table_extra_defined_syms;
 use crate::fn_addr_syms::parse_fn_addr_alias;
 use crate::fn_name_table_layout::fn_name_table_extra_defined_syms;
@@ -53,6 +54,7 @@ impl UserNames {
                 &cfg.baked_regex_entries,
             ))
             .chain(cfg.sym_table.keys().cloned())
+            .chain([AUXV_SYM.to_string()])
             .map(String::into_bytes)
             .collect();
         let defined = cfg.funcs.iter().filter(|f| !f.bytes.is_empty());

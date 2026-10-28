@@ -9,8 +9,8 @@ use torajs_elf::{
     R_AARCH64_LDST8_ABS_LO12_NC, R_AARCH64_LDST16_ABS_LO12_NC, R_AARCH64_LDST32_ABS_LO12_NC,
     R_AARCH64_LDST64_ABS_LO12_NC, R_AARCH64_LDST128_ABS_LO12_NC, R_AARCH64_NONE, R_AARCH64_PREL32,
     R_AARCH64_PREL64, R_AARCH64_TLSLE_ADD_TPREL_HI12, R_AARCH64_TLSLE_ADD_TPREL_LO12,
-    R_AARCH64_TLSLE_ADD_TPREL_LO12_NC, SHF_ALLOC, SHF_EXECINSTR, SHF_TLS, SHF_WRITE, SHT_NOBITS,
-    STB_LOCAL, STB_WEAK, STT_TLS,
+    R_AARCH64_TLSLE_ADD_TPREL_LO12_NC, SHF_ALLOC, SHF_EXECINSTR, SHF_TLS, SHF_WRITE,
+    SHT_FINI_ARRAY, SHT_INIT_ARRAY, SHT_NOBITS, SHT_PREINIT_ARRAY, STB_LOCAL, STB_WEAK, STT_TLS,
 };
 use torajs_rtimage::archive::ArMember;
 
@@ -25,6 +25,14 @@ pub(crate) fn section_kind(name: &[u8], h: &Elf64Shdr) -> SectionKind {
     let nobits = h.kind == SHT_NOBITS;
     if h.flags & SHF_ALLOC == 0 {
         SectionKind::NonAlloc
+    } else if h.kind == SHT_INIT_ARRAY {
+        SectionKind::InitArray
+    } else if h.kind == SHT_PREINIT_ARRAY {
+        SectionKind::PreinitArray
+    } else if h.kind == SHT_FINI_ARRAY {
+        SectionKind::FiniArray
+    } else if name.starts_with(b".ctors") || name.starts_with(b".dtors") {
+        SectionKind::CtorsDtors
     } else if h.flags & SHF_TLS != 0 {
         if nobits {
             SectionKind::TlsBss

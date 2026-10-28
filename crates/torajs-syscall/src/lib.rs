@@ -65,6 +65,9 @@ use arch_aarch64_macos as arch;
 #[cfg(all(target_arch = "aarch64", target_os = "linux"))]
 use arch_aarch64_linux as arch;
 
+#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+pub mod libc_linux;
+
 #[cfg(all(target_arch = "aarch64", torajs_census))]
 pub mod census;
 

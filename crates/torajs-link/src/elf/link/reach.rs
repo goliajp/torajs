@@ -1,10 +1,19 @@
 //! Which sections of which members the artifact carries: the closure
 //! of the user functions' references over the members' relocations,
-//! one section at a time, the granularity `-ffunction-sections` with
-//! `--gc-sections` gives ld. A name a member leaves undefined resolves
+//! one section at a time, the granularity a static ld link that drops
+//! unreferenced sections works at. A name a member leaves undefined resolves
 //! to the link's own definitions first (user functions, baked tables),
 //! then to the first archive defining it; a global a member defines
 //! resolves by name too, so every member reads the same winner.
+//!
+//! A member is part of the program once any of its sections is, and
+//! its constructor lists (`.preinit_array`, `.init_array*`) come with
+//! it, the way ld's `KEEP` keeps them when it drops unreferenced
+//! sections: `_start`
+//! runs them before the entry. The runtime's std has one such list,
+//! the outline-atomics probe that turns on LSE where the CPU has it.
+//! A destructor list in a member of the program is refused, since the
+//! program leaves through `exit_group` and nothing would run it.
 
 use std::collections::{BTreeSet, HashSet};
 
@@ -64,18 +73,54 @@ impl<'a> Live<'a> {
             .ok_or_else(|| unsupported(format!("#{ordinal}")))?;
         let name = String::from_utf8_lossy(s.name).into_owned();
         match s.kind {
-            SectionKind::NonAlloc | SectionKind::Unwind | SectionKind::TlvDescriptors => {
+            // nothing runs a destructor list: the program leaves
+            // through `exit_group`
+            SectionKind::NonAlloc
+            | SectionKind::Unwind
+            | SectionKind::TlvDescriptors
+            | SectionKind::FiniArray
+            | SectionKind::CtorsDtors => {
                 return Err(unsupported(name));
             }
             _ => {}
         }
-        // nothing runs these before the entry
-        if s.name.starts_with(b".init_array") || s.name.starts_with(b".fini_array") {
-            return Err(unsupported(name));
-        }
         self.sections.push((member, ordinal));
         self.work.push((member, ordinal));
         Ok(())
+    }
+
+    /// Pull the constructor lists of every member some live section
+    /// belongs to; whether any was new. A destructor list there is
+    /// refused.
+    fn pull_constructors(&mut self, pool: &Pool<'a>) -> Result<bool, ElfLinkError> {
+        let members: BTreeSet<u32> = self.sections.iter().map(|&(m, _)| m).collect();
+        let unsupported = |m: u32, name: &[u8]| ElfLinkError::UnsupportedSection {
+            member: pool.member_name(m),
+            section: String::from_utf8_lossy(name).into_owned(),
+        };
+        let mut more = false;
+        for m in members {
+            for s in pool.members[m as usize].sections.iter().flatten() {
+                match s.kind {
+                    SectionKind::InitArray | SectionKind::PreinitArray
+                        if !self.set.contains(&(m, s.ordinal)) =>
+                    {
+                        // the lists are laid back to back and `_start`
+                        // calls every word of them
+                        if s.align_log2 > 3 || s.size % 8 != 0 {
+                            return Err(unsupported(m, s.name));
+                        }
+                        self.pull(pool, m, s.ordinal)?;
+                        more = true;
+                    }
+                    SectionKind::FiniArray | SectionKind::CtorsDtors => {
+                        return Err(unsupported(m, s.name));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(more)
     }
 
     /// Pull what the definition `r` lives in.
@@ -221,6 +266,9 @@ pub fn reach<'a>(
         }
     }
     live.drain(pool, user)?;
+    while live.pull_constructors(pool)? {
+        live.drain(pool, user)?;
+    }
     if !live.unresolved.is_empty() {
         return Err(ElfLinkError::Unresolved(
             live.unresolved.into_iter().collect(),

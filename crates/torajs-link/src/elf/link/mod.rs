@@ -93,7 +93,13 @@ pub fn link_elf(cfg: &LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
         .vaddr(&cfg.entry)
         .ok_or_else(|| ElfLinkError::Unresolved(vec![cfg.entry.clone()]))?;
     let start_vaddr = layout.text_vaddr + layout.start_off;
-    let start = start::start_bytes(start_vaddr, entry, layout.tcb_vaddr);
+    let start = start::start_bytes(start::StartAt {
+        start: start_vaddr,
+        entry,
+        tcb: layout.tcb_vaddr,
+        auxv: layout.auxv_vaddr,
+        ctors: layout.ctors,
+    });
     text[layout.start_off as usize..][..start.len()].copy_from_slice(&start);
 
     for (f, off) in apply_relocs(&cfg.funcs, &layout.fn_vaddrs, &syms, NamedSlots::Defined)

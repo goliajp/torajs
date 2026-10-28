@@ -1,0 +1,85 @@
+//! The few libc entry points std reaches on the static Linux target,
+//! where nothing else defines them: std's outline-atomics probe
+//! (`std_detect`, run from its `.init_array`) asks `getauxval` for the
+//! CPU's hardware capabilities and falls back to reading
+//! `/proc/self/auxv` through `open` / `read` / `close`.
+//!
+//! These carry their libc names on purpose. A static Linux executable
+//! links no libc, so the runtime is the one place they can come from;
+//! the Mach-O build, which links libSystem, compiles none of this.
+//! Each answers as musl does, `-1` for a failed call, without `errno`,
+//! which no caller of these reads.
+
+use crate::arch::syscall6;
+use crate::sysno::{AT_FDCWD, SYS_CLOSE, SYS_OPENAT, SYS_READ};
+
+unsafe extern "C" {
+    /// The address of the auxiliary vector, which the link's `_start`
+    /// stores before anything runs.
+    static __torajs_auxv: *const u64;
+}
+
+/// `AT_NULL`, the type ending the auxiliary vector.
+const AT_NULL: u64 = 0;
+
+/// The value of the auxiliary vector entry of type `kind`; 0 when the
+/// vector has none.
+///
+/// # Safety
+///
+/// `_start` has stored the vector's address.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn getauxval(kind: u64) -> u64 {
+    let mut p = unsafe { __torajs_auxv };
+    loop {
+        let (t, v) = unsafe { (*p, *p.add(1)) };
+        if t == AT_NULL {
+            return 0;
+        }
+        if t == kind {
+            return v;
+        }
+        p = unsafe { p.add(2) };
+    }
+}
+
+fn status(ret: i64) -> i64 {
+    if ret < 0 { -1 } else { ret }
+}
+
+/// # Safety
+///
+/// `path` is a NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn open(path: *const u8, flags: i32, mode: u32) -> i32 {
+    let ret = unsafe {
+        syscall6(
+            SYS_OPENAT,
+            i64::from(AT_FDCWD),
+            path as i64,
+            i64::from(flags),
+            i64::from(mode),
+            0,
+            0,
+        )
+    };
+    status(ret) as i32
+}
+
+/// # Safety
+///
+/// `buf` has room for `n` bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn read(fd: i32, buf: *mut u8, n: usize) -> isize {
+    let ret = unsafe { syscall6(SYS_READ, i64::from(fd), buf as i64, n as i64, 0, 0, 0) };
+    status(ret) as isize
+}
+
+/// # Safety
+///
+/// `fd` is a descriptor the caller owns.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn close(fd: i32) -> i32 {
+    let ret = unsafe { syscall6(SYS_CLOSE, i64::from(fd), 0, 0, 0, 0, 0) };
+    status(ret) as i32
+}

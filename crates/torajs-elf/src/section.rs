@@ -36,6 +36,10 @@ pub const SHT_NOBITS: u32 = 8;
 pub const SHT_REL: u32 = 9;
 /// Array of initializer function pointers.
 pub const SHT_INIT_ARRAY: u32 = 14;
+/// Array of termination function pointers.
+pub const SHT_FINI_ARRAY: u32 = 15;
+/// Array of function pointers run before every initializer.
+pub const SHT_PREINIT_ARRAY: u32 = 16;
 /// Section group (COMDAT).
 pub const SHT_GROUP: u32 = 17;
 /// Extended section indices for a symbol table.
