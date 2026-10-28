@@ -33,7 +33,7 @@ the µs-aggregate variant for CI catch).
 
 - Each test runs the path 100k times.
 - The **median** sample is asserted under the budget, not the mean —
-  median is robust to occasional GC / context-switch noise.
+  median is robust to occasional scheduler / context-switch noise.
 - Budgets are **wall-clock**, not CPU time. Tests must be runnable
   on any reasonable CI executor; we don't pin to high-resolution
   clocks or special hardware.

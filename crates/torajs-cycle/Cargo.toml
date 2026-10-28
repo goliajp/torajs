@@ -1,7 +1,7 @@
 [package]
 name = "torajs-cycle"
 description = "Bacon & Rajan trial-deletion cycle collector for the torajs AOT TypeScript runtime. Three-color (BLACK/GRAY/PURPLE/WHITE) recursive mark-scan-collect over a global buffer of cyclic-shape candidates pushed by rc_dec / Obj-walk_blk drop hooks. Walks class instances via the toolchain-emitted `__torajs_class_layouts` table + arrays via in-place slot iteration. Manual `gc()` trigger + threshold-driven auto-collect + main-exit drain. Layer-3 substrate."
-keywords = ["torajs", "gc", "garbage-collection", "cycle-collector", "runtime"]
+keywords = ["torajs", "reference-counting", "cycle-collector", "memory", "runtime"]
 categories = ["memory-management", "no-std"]
 readme = "README.md"
 documentation = "https://docs.rs/torajs-cycle"

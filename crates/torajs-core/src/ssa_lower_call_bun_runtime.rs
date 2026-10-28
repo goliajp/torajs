@@ -68,7 +68,7 @@ pub(crate) fn try_lower(
                     return try_lower_bun_file(ctx, args);
                 }
                 if m_name == "gc" {
-                    return try_lower_bun_gc(ctx, args);
+                    return try_lower_bun_cycle_collect(ctx, args);
                 }
             }
             // <response>.text() — typed Response receiver.
@@ -107,7 +107,7 @@ fn try_lower_bun_file(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand
 /// `Bun.gc(synchronous)` — fire the Bacon-Rajan cycle collector. The
 /// bool arg is lowered for side-effect parity but ignored at the
 /// intrinsic level (tr is always synchronous).
-fn try_lower_bun_gc(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
+fn try_lower_bun_cycle_collect(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
     for a in args.iter() {
         let _ = ctx.lower_expr(*a);
     }

@@ -52,7 +52,7 @@ impl Checker {
             Expr::Ident(name) => {
                 // Resolution order: local binding → module global →
                 // built-in namespace (console/Math/Object/Array/...) →
-                // synthesized intrinsic fn (__torajs_*) → manual GC /
+                // synthesized intrinsic fn (__torajs_*) → manual cycle collection /
                 // distinguished literal (undefined / NaN / Infinity) →
                 // unknown identifier error. See
                 // [`crate::check_type_of_ident::check`].

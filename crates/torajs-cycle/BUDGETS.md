@@ -36,7 +36,7 @@ main-exit drain). Per-collection cost matters; per-rc_dec
 - **Mark/scan recursion depth**: bounded by class-instance graph
   shape — pathological deep nesting could blow the stack. Worst-
   case `unwrap_unchecked` would need refactor to iterative.
-- **GC pauses for large heaps**: linear in candidate-count. The
+- **Collection pauses for large heaps**: linear in candidate-count. The
   threshold trigger keeps individual pauses small.
 - **Concurrent collection**: single-threaded; the collector runs
   to completion synchronously.

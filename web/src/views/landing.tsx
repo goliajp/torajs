@@ -221,7 +221,7 @@ const WHY: { tag: string; title: string; body: string; figure: string; figureLab
   {
     tag: '01',
     title: 'AOT to a real binary',
-    body: 'Same compiler path serves `tr build` and `tr run`. No V8 bundle, no JIT, no GC pauses. Static, statically-linked, ready to drop into a container.',
+    body: 'Same compiler path serves `tr build` and `tr run`. No V8 bundle, no JIT, no collector pauses. Static, statically-linked, ready to drop into a container.',
     figure: '40 KB',
     figureLabel: 'tr build · static binary',
   },

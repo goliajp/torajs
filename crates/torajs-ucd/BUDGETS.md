@@ -30,7 +30,7 @@ ns / op.
   the lookup once per cp. Mix of hits and misses across the U+0000–
   U+9FFF region.
 - The **median** sample is asserted under the budget, not the mean —
-  median is robust to occasional GC / context-switch noise.
+  median is robust to occasional scheduler / context-switch noise.
 - Budgets are **wall-clock**, not CPU time.
 
 ## When to re-measure

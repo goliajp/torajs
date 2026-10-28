@@ -3,7 +3,7 @@
 A TypeScript runtime that runs the same TS programs `bun` does, with
 TS semantics, AOT-compiled to small native binaries by a fully
 in-house toolchain (SSA → aarch64 emit → Mach-O link; no LLVM, no
-external cc/ld). **No GC pauses, no V8 footprint** — tr ships ARC
+external cc/ld). **No collector pauses, no V8 footprint** — tr ships ARC
 under a universal heap header. Two execution modes: `tr build` (AOT to standalone binary)
 and `tr run` (compile + cache + execute, dev-loop shape — same
 codegen, cached at `~/.torajs/cache`).

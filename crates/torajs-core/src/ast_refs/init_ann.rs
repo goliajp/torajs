@@ -69,7 +69,7 @@ pub fn lifted_closure_fn_canon(ast: &Ast, fn_name: &str) -> Option<String> {
 /// `const c = k; function give() { return c }` was a hard reject,
 /// while the `any`-annotated spelling of the same program worked.
 ///
-/// Follows a CHAIN of aliases (`const gc = gb; const gb = ga`),
+/// Follows a CHAIN of aliases (`const c = b; const b = a`),
 /// making the same argument at every hop: the name must be declared
 /// exactly once at top level, as a `let` / `const`. A second
 /// declaration means the name at the alias site is not necessarily

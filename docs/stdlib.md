@@ -4,7 +4,7 @@ torajs standard library — what's implemented today.
 
 ## Position
 
-The stdlib's job is to give the language enough to write real programs without users reaching for the SSA layer. It complements the language's hard requirements (no GC, beat Bun on perf) by making common operations fast paths through type-specialized runtime intrinsics rather than generic JS-engine machinery.
+The stdlib's job is to give the language enough to write real programs without users reaching for the SSA layer. It complements the language's hard requirements (reference counting with a cycle collector, beat Bun on perf) by making common operations fast paths through type-specialized runtime intrinsics rather than generic JS-engine machinery.
 
 torajs is **not** a TS6-compatible runtime. The stdlib picks the JS surface where it's clean (Math, String, Array, Map) and rejects what's incompatible with our memory model (Symbol, Proxy, eval, async with floating Promises). Naming follows TS where it works, Rust where TS would make us slow or unsound.
 
@@ -31,8 +31,8 @@ For now, stdlib methods that can't fail panic on bad input (e.g. `Math.sqrt(-1)`
 
 Not in scope:
 
-- `Symbol` (no GC, no proxy)
+- `Symbol` (no tracing collector, no proxy)
 - `Proxy`, `Reflect`, `Object.defineProperty` (we're statically typed)
 - `eval`, `Function` constructor (no parser at runtime)
 - `Promise.all` and friends — defer until async lands
-- `WeakMap` / `WeakRef` (refcount, not tracing GC; weak refs are awkward)
+- `WeakMap` / `WeakRef` (refcount, no tracing collector; weak refs are awkward)

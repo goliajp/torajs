@@ -27,7 +27,7 @@ out. Hot paths sit at µs / ns budget.
 
 - Each test runs the path 100k times.
 - Median sample asserted under the budget (robust to occasional
-  GC / context-switch noise).
+  scheduler / context-switch noise).
 - Budgets are wall-clock, not CPU time.
 
 ## When to re-measure

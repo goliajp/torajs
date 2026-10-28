@@ -8,7 +8,7 @@
 //! `lower_json_stringify` based on the static SSA type of `value`:
 //! primitives → direct formatter, strings → quote helper, arrays /
 //! structs → loop / static unfold + `__torajs_str_concat` chain.
-//! No GC, single linear sweep.
+//! No collector involvement, single linear pass.
 //!
 //! - **S311** — `replacer` (args[1]) and `space` (args[2]) are
 //!   evaluated left-to-right per ES §25.5.2 even when they turn out

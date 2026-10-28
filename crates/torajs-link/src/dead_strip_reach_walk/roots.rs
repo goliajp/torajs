@@ -57,7 +57,7 @@ impl Walker<'_, '_> {
         self.sym_node(row as u32, sym_loc)
     }
 
-    /// ld64 dead-strip GC roots beyond the extern seeds: sections
+    /// ld64 dead-strip roots beyond the extern seeds: sections
     /// flagged no-dead-strip / live-support, mod-init & term-func
     /// pointer sections, TLV descriptor tables (the pipeline emits
     /// their thunk slots unconditionally, and their entries point at
