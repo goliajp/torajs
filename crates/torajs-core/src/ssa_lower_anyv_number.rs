@@ -14,6 +14,17 @@ use crate::ssa_lower_anyv_inline::{branch, inst, store_and_join};
 /// encoding decodes inline; everything else calls
 /// `__torajs_anyv_to_number` and checks for a pending throw.
 pub(crate) fn to_number(ctx: &mut LowerCtx<'_>, v: Operand) -> Operand {
+    to_f64_via(ctx, v, ctx.intrinsics.any_to_number)
+}
+
+/// [`to_number`] into an F64 slot that keeps `undefined` as its own
+/// sentinel (`__torajs_anyv_to_f64_slot`): the number encodings still
+/// decode inline, only the runtime call differs.
+pub(crate) fn to_f64_slot(ctx: &mut LowerCtx<'_>, v: Operand) -> Operand {
+    to_f64_via(ctx, v, ctx.intrinsics.any_to_f64_slot)
+}
+
+fn to_f64_via(ctx: &mut LowerCtx<'_>, v: Operand, kernel: crate::ssa::FuncId) -> Operand {
     let slot = ctx.alloca(Type::F64, None);
     let num_blk = ctx.f.add_block();
     let slow_blk = ctx.f.add_block();
@@ -27,11 +38,7 @@ pub(crate) fn to_number(ctx: &mut LowerCtx<'_>, v: Operand) -> Operand {
     store_and_join(ctx, f, slot, done_blk);
 
     ctx.cur_block = slow_blk;
-    let n = inst(
-        ctx,
-        InstKind::Call(ctx.intrinsics.any_to_number, vec![v]),
-        Type::F64,
-    );
+    let n = inst(ctx, InstKind::Call(kernel, vec![v]), Type::F64);
     ctx.emit_throw_check(None);
     store_and_join(ctx, Operand::Value(n), slot, done_blk);
 

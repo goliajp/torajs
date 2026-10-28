@@ -85,7 +85,8 @@ pub(super) fn close_sentinel_tables(a: &Analysis<'_>, stmts: &[Stmt]) -> Sentine
             if ret == "void" || t.fns.contains(name) {
                 continue;
             }
-            if !crate::ast::body_always_terminates(body) || body_returns_sentinel(a, name, body, &t)
+            if !crate::ast::body_always_terminates(body)
+                || body_returns_sentinel(a, (name, ret), body, &t)
             {
                 t.fns.insert(name.clone());
             }
@@ -391,12 +392,17 @@ fn collect_undef_sentinel_params(
 /// counts too — the binding is recorded on the way past, mirroring how
 /// the in-function consumers track the same shape through
 /// `undefable_f64_lets` / `nullable_str_lets`.
+///
+/// So does an `any` value handed back under a `number` return: the
+/// return lowers it into the F64 slot keeping `undefined` as the
+/// sentinel (`ssa_lower_anyv_number::to_f64_slot`).
 pub(super) fn body_returns_sentinel(
     a: &Analysis<'_>,
-    fn_name: &str,
+    (fn_name, ret): (&str, &str),
     body: &[Stmt],
     t: &SentinelTables,
 ) -> bool {
+    let any_into_number = ret == "number";
     // Handing back a parameter a call site tainted passes the sentinel
     // straight through, the same way handing back the read itself does.
     let mut lets: HashSet<String> = a
@@ -411,8 +417,9 @@ pub(super) fn body_returns_sentinel(
         a: &Analysis<'_>,
         stmts: &[Stmt],
         lets: &mut HashSet<String>,
-        t: &SentinelTables,
+        cx: (&SentinelTables, bool),
     ) -> bool {
+        let (t, any_into_number) = cx;
         stmts.iter().any(|s| match s {
             Stmt::LetDecl { name, init, .. } => {
                 if is_sentinel_source(a, *init, t) {
@@ -435,34 +442,38 @@ pub(super) fn body_returns_sentinel(
             Stmt::Return(Some(eid)) => {
                 is_sentinel_source(a, *eid, t)
                     || matches!(a.ast.get_expr(*eid), Expr::Ident(n) if lets.contains(n))
+                    || (any_into_number
+                        && matches!(a.expr_types.get(eid), Some(crate::check::Type::Any)))
             }
-            Stmt::Block(inner) | Stmt::Multi(inner) => walk(a, inner, lets, t),
+            Stmt::Block(inner) | Stmt::Multi(inner) => walk(a, inner, lets, cx),
             Stmt::If {
                 then_branch,
                 else_branch,
                 ..
             } => {
-                walk(a, std::slice::from_ref(then_branch), lets, t)
+                walk(a, std::slice::from_ref(then_branch), lets, cx)
                     || else_branch
                         .as_deref()
-                        .is_some_and(|e| walk(a, std::slice::from_ref(e), lets, t))
+                        .is_some_and(|e| walk(a, std::slice::from_ref(e), lets, cx))
             }
             Stmt::While { body, .. }
             | Stmt::DoWhile { body, .. }
             | Stmt::For { body, .. }
-            | Stmt::Labeled { body, .. } => walk(a, std::slice::from_ref(body), lets, t),
+            | Stmt::Labeled { body, .. } => walk(a, std::slice::from_ref(body), lets, cx),
             Stmt::Try {
                 body,
                 catch_body,
                 finally_body,
                 ..
             } => {
-                walk(a, body, lets, t)
-                    || walk(a, catch_body, lets, t)
-                    || finally_body.as_deref().is_some_and(|f| walk(a, f, lets, t))
+                walk(a, body, lets, cx)
+                    || walk(a, catch_body, lets, cx)
+                    || finally_body
+                        .as_deref()
+                        .is_some_and(|f| walk(a, f, lets, cx))
             }
             _ => false,
         })
     }
-    walk(a, body, &mut lets, t)
+    walk(a, body, &mut lets, (t, any_into_number))
 }

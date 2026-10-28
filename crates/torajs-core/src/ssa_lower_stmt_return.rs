@@ -361,7 +361,12 @@ fn coerce_to_ret(ctx: &mut LowerCtx, op: Operand, maybe: Option<crate::ast::Expr
             return v;
         }
     }
-    if actual == Type::Any && matches!(ctx.f.ret, Type::I64 | Type::F64) {
+    // a return is no ToNumber site: an `undefined` the any carries
+    // leaves in the F64 slot's own spelling of it, not as NaN
+    if actual == Type::Any && ctx.f.ret == Type::F64 {
+        return crate::ssa_lower_anyv_number::to_f64_slot(ctx, op);
+    }
+    if actual == Type::Any && ctx.f.ret == Type::I64 {
         return ctx.coerce_any_to_number(op, ctx.f.ret);
     }
     if crate::ssa_lower_call_arg_conv::heap_into_primitive(ctx.f.ret, actual) {

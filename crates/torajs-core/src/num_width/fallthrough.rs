@@ -171,7 +171,7 @@ pub(super) fn seed_fallthrough_return(
         return;
     }
     let falls_through = !crate::ast::body_always_terminates(body);
-    if !falls_through && !body_returns_sentinel(a, fn_name, body, tables) {
+    if !falls_through && !body_returns_sentinel(a, (fn_name, return_ann), body, tables) {
         return;
     }
     out.insert(fn_name.to_string());
