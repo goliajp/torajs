@@ -198,13 +198,14 @@ pub(crate) fn build_class_layout_entries<F: ObjectFormat>(
 /// An async frame's descriptor is laid out the same way: three
 /// relative rows (resume, drop, trace), which is the form the frame
 /// runtime reads (`torajs-promise` `frame::FrameDesc`). So is the
-/// `.then` / `.catch` handler twin table, under the Mach-O name of the
-/// runtime static it stands in for (`torajs-promise` `then_twin`).
-pub(crate) fn build_vtable_globals(ssa_module: &Module) -> Vec<UserVtableEntry> {
+/// `.then` / `.catch` handler twin table, under `then_twins`, the
+/// format's name of the runtime static it stands in for
+/// (`torajs-promise` `then_twin`).
+pub(crate) fn build_vtable_globals(ssa_module: &Module, then_twins: &str) -> Vec<UserVtableEntry> {
     let fn_sym = |fid: FuncId| format!("__torajs_fn_{}", fid.0);
     let vtables = ssa_module.vtable_globals.iter().map(|vt| UserVtableEntry {
         sym: if vt.class_name == THEN_TWINS_TABLE {
-            format!("_{THEN_TWINS_TABLE}")
+            then_twins.to_string()
         } else {
             format!("__vtable_{}", vt.class_name)
         },

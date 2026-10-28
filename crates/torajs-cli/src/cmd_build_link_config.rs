@@ -18,7 +18,7 @@ use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_codegen::{ModuleFacts, compile_function_at_with_loops};
-use torajs_core::ssa::{FuncId, Module};
+use torajs_core::ssa::{FuncId, Module, THEN_TWINS_TABLE};
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{LinkConfig, UserLoops};
 use torajs_link::phase_timer::PhaseTimer;
@@ -125,7 +125,7 @@ pub(crate) fn build_link_config<F: ObjectFormat>(
     // S2-5 blade 2b: stub the arms of the families the program never enters (dispatch judge);
     // TORAJS_DISPATCH_STUB_ALL / _OFF / _NS, TORAJS_LINK_STUB_FORCE=<sym,…> force (diagnostics).
     let class_layouts = build_class_layout_entries::<F>(ssa_module, &mut funcs);
-    let vtable_globals = build_vtable_globals(ssa_module);
+    let vtable_globals = build_vtable_globals(ssa_module, &F::c_symbol(THEN_TWINS_TABLE));
     let mut judged_stubs = Vec::new();
     if crate::cmd_build_dispatch_stubs::stub_all_enabled() {
         crate::cmd_build_dispatch_stubs::append_dispatch_stubs::<F>(
