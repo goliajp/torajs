@@ -65,11 +65,7 @@ pub(super) fn init_yields_closure_cell(ctx: &LowerCtx, init: ExprId) -> bool {
         {
             true
         }
-        Expr::Call { callee, .. } => {
-            matches!(ctx.ast.get_expr(*callee), Expr::Ident(n)
-                if ctx.fn_table.get(n).is_some_and(
-                    |fid| matches!(ctx.signatures.get(fid), Some(Type::Closure(_)))))
-        }
+        Expr::Call { .. } => matches!(call_ret_ty(ctx, init), Some(Type::Closure(_))),
         Expr::Ternary {
             then_branch,
             else_branch,
@@ -77,6 +73,34 @@ pub(super) fn init_yields_closure_cell(ctx: &LowerCtx, init: ExprId) -> bool {
         } => cell_arms(ctx, [*then_branch, *else_branch]),
         Expr::Nullish { lhs, rhs } => cell_arms(ctx, [*lhs, *rhs]),
         _ => false,
+    }
+}
+
+/// The repr a call hands back: a named function's declared return, a
+/// local callable's return, or the return of the callable an inner
+/// call hands back (`mk()()`,
+/// whose `mk()` answers a closure whose own return is a closure).
+fn call_ret_ty(ctx: &LowerCtx, call: ExprId) -> Option<Type> {
+    let Expr::Call { callee, .. } = ctx.ast.get_expr(call) else {
+        return None;
+    };
+    let held = match ctx.ast.get_expr(*callee) {
+        Expr::Ident(n) => match ctx.locals.get(n) {
+            Some(li) => li.ty,
+            None => {
+                return ctx
+                    .fn_table
+                    .get(n)
+                    .and_then(|f| ctx.signatures.get(f))
+                    .copied();
+            }
+        },
+        Expr::Call { .. } => call_ret_ty(ctx, *callee)?,
+        _ => return None,
+    };
+    match held {
+        Type::Closure(sig) | Type::FnSig(sig) => Some(ctx.fn_sigs[sig.0 as usize].1),
+        _ => None,
     }
 }
 
