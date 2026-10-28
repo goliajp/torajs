@@ -144,6 +144,7 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
         ast, &fn_params,
     ));
     let mut ret_marked: HashSet<String> = HashSet::new();
+    let joins = join_arms::JoinArms::collect(ast, &fn_params);
     loop {
         let mut changed = false;
         for e in &ast.exprs {
@@ -200,7 +201,7 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
         // with a cell (see the join_arms sibling)
         let shaped = |e| is_closure_shaped(ast, e, &closure_idents, &bound, &ret_marked);
         let (ms, rs) = sites.round(ast, &fn_params, &fn_returns, &marked, &shaped);
-        let js = join_arms::join_arm_marks(ast, &fn_params, &shaped);
+        let js = joins.marks(&shaped);
         for m in ms.into_iter().chain(js) {
             changed |= marked.insert(m);
         }

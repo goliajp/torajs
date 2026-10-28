@@ -11,35 +11,44 @@ use super::push_child_stmts;
 use crate::ast::desugar_async_sm_walk::{visit_expr_children, visit_stmt_exprs};
 use crate::ast::{Ast, BinOp, Expr, ExprId, Stmt};
 
-/// The fn-typed parameters, as `(function, index)`, that some choice in
-/// their own function's body joins with an arm `shaped` answers for.
-pub(super) fn join_arm_marks(
-    ast: &Ast,
-    fn_params: &HashMap<String, Vec<(usize, String)>>,
-    shaped: &dyn Fn(ExprId) -> bool,
-) -> Vec<(String, usize)> {
-    let mut out = Vec::new();
-    let mut decls: Vec<&Stmt> = ast.stmts.iter().collect();
-    while let Some(s) = decls.pop() {
-        push_child_stmts(s, &mut decls);
-        let Stmt::FnDecl { name, body, .. } = s else {
-            continue;
-        };
-        let Some(fps) = fn_params.get(name) else {
-            continue;
-        };
-        for (a, b) in choices(ast, body) {
-            for (arm, other) in [(a, b), (b, a)] {
-                if let Expr::Ident(n) = ast.get_expr(peel(ast, arm))
-                    && let Some((i, _)) = fps.iter().find(|(_, p)| p == n)
-                    && shaped(other)
-                {
-                    out.push((name.clone(), *i));
+/// Every fn-typed parameter, as `(function, index)`, some choice in its
+/// own function's body reads as an arm, with the other arm. The
+/// choices never change while the fixpoint runs, only what the other
+/// arm hands out, so they are found once.
+pub(super) struct JoinArms(Vec<((String, usize), ExprId)>);
+
+impl JoinArms {
+    pub(super) fn collect(ast: &Ast, fn_params: &HashMap<String, Vec<(usize, String)>>) -> Self {
+        let mut out = Vec::new();
+        let mut decls: Vec<&Stmt> = ast.stmts.iter().collect();
+        while let Some(s) = decls.pop() {
+            push_child_stmts(s, &mut decls);
+            let Stmt::FnDecl { name, body, .. } = s else {
+                continue;
+            };
+            let Some(fps) = fn_params.get(name) else {
+                continue;
+            };
+            for (a, b) in choices(ast, body) {
+                for (arm, other) in [(a, b), (b, a)] {
+                    if let Expr::Ident(n) = ast.get_expr(peel(ast, arm))
+                        && let Some((i, _)) = fps.iter().find(|(_, p)| p == n)
+                    {
+                        out.push(((name.clone(), *i), other));
+                    }
                 }
             }
         }
+        JoinArms(out)
     }
-    out
+
+    /// The parameters whose other arm `shaped` answers for.
+    pub(super) fn marks(&self, shaped: &dyn Fn(ExprId) -> bool) -> Vec<(String, usize)> {
+        (self.0.iter())
+            .filter(|(_, other)| shaped(*other))
+            .map(|(m, _)| m.clone())
+            .collect()
+    }
 }
 
 /// The arm pairs of every choice `body` evaluates in its own frame.
