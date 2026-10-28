@@ -24,9 +24,13 @@
 //! `stdout.write` goes through torajs-io's line buffer; `stderr.write`
 //! flushes it, then writes fd 2 directly, so `2>&1` keeps the caller's
 //! order. The exit flushes it last.
+#![feature(optimize_attribute)]
+
+mod os_str;
 
 use core::ffi::{c_char, c_void};
 use core::sync::atomic::{AtomicI32, AtomicPtr, Ordering};
+use os_str::{alloc_str, alloc_str_from_cstr};
 #[cfg(target_os = "macos")]
 use torajs_syscall::sysno::O_RDONLY;
 #[cfg(target_os = "macos")]
@@ -52,6 +56,7 @@ unsafe extern "C" {
 #[cfg(not(test))]
 unsafe extern "C" {
     fn __torajs_str_alloc_pooled(len: u64) -> *mut u8;
+    fn __torajs_str_alloc_pooled_enc(len: u64, is_latin1: i64) -> *mut u8;
     fn __torajs_arr_alloc(initial_cap: u64) -> *mut u8;
     fn __torajs_arr_push(arr: *mut u8, val: i64) -> *mut u8;
     fn __torajs_panic(msg: *const u8) -> !;
@@ -64,6 +69,11 @@ unsafe extern "C" {
 #[cfg(test)]
 unsafe extern "C" fn __torajs_str_alloc_pooled(_len: u64) -> *mut u8 {
     panic!("torajs-process test stub: __torajs_str_alloc_pooled");
+}
+
+#[cfg(test)]
+unsafe extern "C" fn __torajs_str_alloc_pooled_enc(_len: u64, _is_latin1: i64) -> *mut u8 {
+    panic!("torajs-process test stub: __torajs_str_alloc_pooled_enc");
 }
 
 #[cfg(test)]
@@ -84,27 +94,6 @@ unsafe extern "C" fn __torajs_panic(_msg: *const u8) -> ! {
 #[cfg(test)]
 unsafe extern "C" fn __torajs_str_undef() -> *mut u8 {
     panic!("torajs-process test stub: __torajs_str_undef");
-}
-
-#[inline]
-unsafe fn alloc_str(payload: &[u8]) -> *mut u8 {
-    let s = unsafe { __torajs_str_alloc_pooled(payload.len() as u64) };
-    if !payload.is_empty() {
-        unsafe {
-            core::ptr::copy_nonoverlapping(payload.as_ptr(), s.add(STR_HDR_SIZE), payload.len())
-        };
-    }
-    s
-}
-
-#[inline]
-unsafe fn alloc_str_from_cstr(c: *const c_char) -> *mut u8 {
-    let len = unsafe { strlen(c) };
-    let s = unsafe { __torajs_str_alloc_pooled(len as u64) };
-    if len > 0 {
-        unsafe { core::ptr::copy_nonoverlapping(c.cast::<u8>(), s.add(STR_HDR_SIZE), len) };
-    }
-    s
 }
 
 #[inline]
