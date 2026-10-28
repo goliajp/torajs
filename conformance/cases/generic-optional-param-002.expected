@@ -1,0 +1,9 @@
+none:undefined
+none:undefined
+got 0:number got NaN:number got 1.5:number got s:string got false:boolean
+none:undefined none:undefined got -2.25:number
+null:object
+x 0 x NaN x 0.5 x t
+null 3.75 u true
+null/undefined null/4.5 1.25/undefined null/undefined
+2.5 undefined undefined 0

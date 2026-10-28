@@ -156,7 +156,12 @@ pub(crate) fn try_match(
                 continue;
             }
             let arg_ty = arg::unify_view(checker, ast, param_ty, Some(&subst), *arg_id, arg_ty);
-            if any_fn_param::takes_any(param_ty, &arg_ty) {
+            // `null` / `undefined` landing on the nullable half of
+            // `T | null` says nothing about `T` either (TS infers
+            // `unknown` there)
+            let nullish_into_nullable = matches!(param_ty, Type::Nullable(_))
+                && matches!(arg_ty, Type::Null | Type::Undefined);
+            if any_fn_param::takes_any(param_ty, &arg_ty) || nullish_into_nullable {
                 any_fn_params.push((i, param_ty));
             } else if let Err(e) = unify_typevar(param_ty, &arg_ty, &mut subst, &ast.class_parents)
                 && !fn_face::fn_face_into_generic_param(

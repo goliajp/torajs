@@ -44,7 +44,13 @@ pub(crate) fn peel_hidden_params(params: &[Param]) -> &[Param] {
 pub(crate) fn collect_fn_defaults(ast: &Ast) -> HashMap<String, Vec<Option<ExprId>>> {
     let mut fn_defaults: HashMap<String, Vec<Option<ExprId>>> = HashMap::new();
     for s in &ast.stmts {
-        if let Stmt::FnDecl { name, params, .. } = s {
+        if let Stmt::FnDecl {
+            name,
+            params,
+            type_params,
+            ..
+        } = s
+        {
             let mut user_params: &[Param] = peel_hidden_params(params);
             // A closure on the argv face leads its user params with the
             // synthetic argv pointer, and every call reaches it through
@@ -75,11 +81,29 @@ pub(crate) fn collect_fn_defaults(ast: &Ast) -> HashMap<String, Vec<Option<ExprI
                 user_params = &unspelled;
             }
             if user_params.iter().any(|p| p.default.is_some()) {
-                fn_defaults.insert(name.clone(), paddable_defaults(user_params));
+                let mut defaults = paddable_defaults(user_params);
+                unspell_type_var_absents(ast, type_params, &mut defaults);
+                fn_defaults.insert(name.clone(), defaults);
             }
         }
     }
     fn_defaults
+}
+
+/// An optional parameter typed by the callee's own type variable
+/// (`x?: T`) spells its absent value per specialization, which no
+/// call site can name: the call site leaves that slot to the plain
+/// `undefined` an omitted argument is (§10.2.11 binds one either way).
+fn unspell_type_var_absents(ast: &Ast, type_params: &[String], defaults: &mut [Option<ExprId>]) {
+    for d in defaults.iter_mut() {
+        if let Some(e) = *d
+            && let Expr::Ident(n) = ast.get_expr(e)
+            && let Some(tv) = n.strip_prefix(super::UNDEF_SLOT_MARKER)
+            && type_params.iter().any(|t| t == tv)
+        {
+            *d = None;
+        }
+    }
 }
 
 fn is_undefined(ast: &Ast, d: ExprId) -> bool {
