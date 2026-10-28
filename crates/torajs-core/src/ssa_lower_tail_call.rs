@@ -54,7 +54,7 @@ use slots::{lower_slots, store_slots};
 /// passes on ([`forward`]).
 pub(crate) fn enter_body(ctx: &mut LowerCtx<'_>, name: &str, body: &[crate::ast::Stmt]) {
     own::bind_owned_env(ctx, name);
-    forward::note_defaulted_params(ctx, name, body);
+    forward::note_defaulted_params(ctx, body);
 }
 
 /// The boxed adapters read this many argv slots.

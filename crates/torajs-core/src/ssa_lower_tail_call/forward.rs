@@ -3,20 +3,22 @@
 //! A parameter the body writes is an owned local, released with the
 //! frame's other locals before a tail call leaves, so a tail call
 //! cannot pass on what it holds (`slots::needs_no_release`). A write
-//! that only stores an immediate, as the guard a literal default
-//! lowers to does (`if (p === undefined) p = 0`), leaves the slot
-//! holding either that immediate or the caller's value, which the
-//! caller still holds: the release before the call drops the stake
-//! the body took on entry and nothing else.
+//! that only stores an immediate or a string literal, as the guard a
+//! literal default lowers to does (`if (p === undefined) p = 0`),
+//! leaves the slot holding either that value, which no release frees
+//! (a string literal is a static cell), or the caller's value, which
+//! the caller still holds: the release before the call drops the
+//! stake the body took on entry and nothing else.
 
 use crate::ast::{Expr, ExprId, Stmt};
 use crate::ssa_lower::LowerCtx;
 
-/// In a function with an owned copy (`own`), note every `any`
-/// parameter whose only writes are top-level `if (…) p = <immediate>`
-/// guards as one a tail call passes on.
-pub(super) fn note_defaulted_params(ctx: &mut LowerCtx<'_>, name: &str, body: &[Stmt]) {
-    if ctx.scans.tail_own.of(name).is_none() {
+/// In a body that can make tail calls (an `any`-returning one), note
+/// every `any` parameter whose only writes are top-level
+/// `if (…) p = <immediate | string literal>` guards as one a tail
+/// call passes on.
+pub(super) fn note_defaulted_params(ctx: &mut LowerCtx<'_>, body: &[Stmt]) {
+    if ctx.f.ret != crate::ssa::Type::Any {
         return;
     }
     let ast = ctx.ast;
@@ -58,8 +60,8 @@ pub(super) fn note_defaulted_params(ctx: &mut LowerCtx<'_>, name: &str, body: &[
     }
 }
 
-/// The name `s` writes when it is `if (…) p = <immediate>` with no
-/// else branch.
+/// The name `s` writes when it is `if (…) p = <immediate | string
+/// literal>` with no else branch.
 fn immediate_guard<'a>(ast: &'a crate::ast::Ast, s: &Stmt) -> Option<&'a str> {
     let Stmt::If {
         then_branch,
@@ -78,12 +80,12 @@ fn immediate_guard<'a>(ast: &'a crate::ast::Ast, s: &Stmt) -> Option<&'a str> {
     let Expr::Ident(p) = ast.get_expr(*target) else {
         return None;
     };
-    is_immediate(ast, *value).then_some(p.as_str())
+    never_released(ast, *value).then_some(p.as_str())
 }
 
-fn is_immediate(ast: &crate::ast::Ast, e: ExprId) -> bool {
+fn never_released(ast: &crate::ast::Ast, e: ExprId) -> bool {
     matches!(
         ast.get_expr(e),
-        Expr::Number(_) | Expr::Bool(_) | Expr::Null
+        Expr::Number(_) | Expr::Bool(_) | Expr::Null | Expr::String(_)
     )
 }
