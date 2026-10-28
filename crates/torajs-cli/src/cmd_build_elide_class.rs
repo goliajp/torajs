@@ -64,7 +64,7 @@
 //! its own fn (`torajs_core::ast::CLASS_PROLOGUE_FN`, the mints, the
 //! links, the registers, the reifies), main calls it once, and that
 //! `bl` is offered under the same guard. Assumed away, the fn has no
-//! caller left and the link's user-gc strips it whole — the dynobj /
+//! caller left and the link's user dead-strip strips it whole — the dynobj /
 //! anyvalue / str_alloc worlds the mints rooted go with it. The cells
 //! were never minted, main's exit release reads registry zeros and
 //! skips, and no reader existed (that is what the guard says).

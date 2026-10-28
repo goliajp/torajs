@@ -36,7 +36,7 @@ pub(crate) fn patch_site(
 
 /// Does assuming `site` drop a reference to a user fn — a fn-address
 /// mint, or a call whose reloc targets a `CallTarget::Func` (r505)?
-/// The caller re-runs the user-fn gc when so: the callee may have no
+/// The caller re-runs the user-fn dead-strip when so: the callee may have no
 /// reference left.
 pub(crate) fn site_drops_user_ref(funcs: &[CompiledFunction], site: &ElidableSite) -> bool {
     match &site.shape {

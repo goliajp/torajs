@@ -31,7 +31,7 @@ use std::collections::{HashMap, HashSet};
 /// registry (`class_get` / `proto_get` — the guard's readers), in
 /// main now too.
 ///
-/// The name is deliberately NOT `__torajs_`-shaped: user-gc keeps
+/// The name is deliberately NOT `__torajs_`-shaped: user dead-strip keeps
 /// every `___torajs_*` user fn rooted as a runtime-facing definition.
 pub const CLASS_PROLOGUE_FN: &str = "__cprologue";
 

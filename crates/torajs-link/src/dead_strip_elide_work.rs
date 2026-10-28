@@ -78,7 +78,7 @@ impl Working {
             .then(|| without_columns(&cfg.class_layouts, dropped));
         let mut fn_name_globals = None;
         if user_ref_dropped || dropped.any() {
-            // The caller ran user-gc over the unpatched list; an adapter
+            // The caller ran the user dead-strip over the unpatched list; an adapter
             // whose mints are all gone (or a twin whose row no longer
             // names it, or the class prologue whose one call was assumed
             // away — r505) is dead only now, and its relocs are exactly

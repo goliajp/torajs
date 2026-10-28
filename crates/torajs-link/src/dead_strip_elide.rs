@@ -52,7 +52,7 @@
 //! kernel's prototype reification), and the twin's per-member
 //! `any_member_get` / `accessor_get` relocs root the any world the
 //! way the closure adapter's unbox did. With that entry dead the
-//! column bakes 0 and the twins stop being user-gc roots. The reader
+//! column bakes 0 and the twins stop being user dead-strip roots. The reader
 //! is a runtime-substrate fact, not per-program policy, so the
 //! symbol lives here (as `force_emit_derive` names the table
 //! globals).
@@ -528,7 +528,7 @@ mod tests {
     fn assumed_prologue_call_strips_the_orphaned_callee() {
         // r505 (A12) — main's one `bl` to the class prologue (a user
         // fn, `CallTarget::Func`) is a site; assumed away, the callee
-        // has no reference left and the user-gc re-run strips it,
+        // has no reference left and the user dead-strip re-run strips it,
         // relocs and all.
         let mut main = fn_with_bl("_main_user", "unused");
         main.relocs[0].kind = RelocKind::CallSite {

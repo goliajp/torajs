@@ -3,7 +3,7 @@
 //!
 //! A row is `{ name, flags, adapter, twin }`. The name and flags are
 //! read by the inspect walker; the two fn-address columns each root
-//! a user fn (user-gc) whose per-parameter unbox / any-lane member
+//! a user fn (user dead-strip) whose per-parameter unbox / any-lane member
 //! reads root the any world. Each column has a small, fixed set of
 //! runtime readers — structmeta finder entries — so its liveness is
 //! link-judged exactly like a seam ([`crate::dead_strip_elide`]
