@@ -1,13 +1,12 @@
 use super::*;
-use crate::null_check_fold::str_reads::STR_IS_LATIN1;
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
-use torajs_core::ssa::{BinOp, Block, FuncId, IPred, Inst, Type, ValueInfo};
+use torajs_core::ssa::{FuncId, Inst, ValueInfo};
 
-pub(super) fn v(id: u32) -> Operand {
+fn v(id: u32) -> Operand {
     Operand::Value(ValueId(id))
 }
 
-pub(super) fn inst(result: u32, kind: InstKind) -> Inst {
+fn inst(result: u32, kind: InstKind) -> Inst {
     Inst {
         result: Some(ValueId(result)),
         kind,
@@ -15,7 +14,7 @@ pub(super) fn inst(result: u32, kind: InstKind) -> Inst {
     }
 }
 
-pub(super) fn block(id: u32, insts: Vec<Inst>, term: Terminator) -> Block {
+fn block(id: u32, insts: Vec<Inst>, term: Terminator) -> Block {
     Block {
         id: BlockId(id),
         insts,
@@ -292,7 +291,7 @@ fn branches_on(func: &Function, cond: u32) -> Vec<BlockId> {
         .collect()
 }
 
-pub(super) fn has(func: &Function, body: &[BlockId], pick: impl Fn(&InstKind) -> bool) -> bool {
+fn has(func: &Function, body: &[BlockId], pick: impl Fn(&InstKind) -> bool) -> bool {
     body.iter().any(|b| {
         func.blocks[b.0 as usize]
             .insts
