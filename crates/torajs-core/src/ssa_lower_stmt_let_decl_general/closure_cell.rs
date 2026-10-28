@@ -34,7 +34,7 @@ use crate::ssa_lower::LowerCtx;
 ///   the slot would just move which arm jumps wrong), except a method
 ///   value beside a top-level function, whose join boxes both arms,
 ///   or a cell beside a top-level function, which the join turns into
-///   its cell. `??` and `||` join in the left's slot.
+///   its cell. `??`, `||` and `&&` join in the left's slot.
 /// - `null` / `undefined` literal — nothing to dispatch directly, and a
 ///   FnSig slot spells `undefined` with the Str cell, which no closure
 ///   slot the binding's value moves into reads as `undefined`.
@@ -84,6 +84,12 @@ pub(super) fn init_yields_closure_cell(ctx: &LowerCtx, init: ExprId) -> bool {
             left,
             right,
         } => left_cell_joins(ctx, *left, *right),
+        // a null literal on the left of `&&` is the value itself
+        Expr::BinOp {
+            op: crate::ast::BinOp::LAnd,
+            left,
+            right,
+        } => nullish(ctx, *left) || left_cell_joins(ctx, *left, *right),
         _ => false,
     }
 }
@@ -180,11 +186,12 @@ fn fn_beside_cell(ctx: &LowerCtx, [a, b]: [ExprId; 2]) -> bool {
     (cell(a) && f(b)) || (f(a) && cell(b))
 }
 
-/// `l ?? r` and `l || r` join in the left's slot: a cell on the left
-/// holds one when the right is a cell too, or a top-level function,
-/// which [`crate::ssa_lower_closure_canonical::lower_slot_arm`] turns
-/// into its fn object there. A null literal on the left short-circuits
-/// to the right, which alone decides (`null || inc` hands `inc` out).
+/// `l ?? r`, `l || r` and `l && r` join in the left's slot: a cell on
+/// the left holds one when the right is a cell too, or a top-level
+/// function, which [`crate::ssa_lower_closure_canonical::lower_slot_arm`]
+/// turns into its fn object there. A null literal on the left of `??`
+/// or `||` short-circuits to the right, which alone decides (`null ||
+/// inc` hands `inc` out).
 fn left_cell_joins(ctx: &LowerCtx, l: ExprId, r: ExprId) -> bool {
     if nullish(ctx, l) {
         return init_yields_closure_cell(ctx, r);

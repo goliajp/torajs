@@ -1,7 +1,7 @@
 //! The join round of [`super::tag_closure_arg_params`]'s fixpoint: a
 //! fn-typed parameter read as one arm of a choice (`c ? p : h`,
-//! `p ?? h`, `p || h`) whose other arm hands out a closure cell shares
-//! the join's slot with that cell. Kept on the bare-pointer lane, the
+//! `p ?? h`, `p || h`, `p && h`) whose other arm hands out a closure
+//! cell shares the join's slot with that cell. Kept on the bare-pointer lane, the
 //! join holds a code address on one arm and a cell on the other, and
 //! no one reading of the slot calls both.
 
@@ -67,7 +67,7 @@ fn choices(ast: &Ast, body: &[Stmt]) -> Vec<(ExprId, ExprId)> {
             } => out.push((*then_branch, *else_branch)),
             Expr::Nullish { lhs, rhs }
             | Expr::BinOp {
-                op: BinOp::LOr,
+                op: BinOp::LAnd | BinOp::LOr,
                 left: lhs,
                 right: rhs,
             } => out.push((*lhs, *rhs)),

@@ -93,7 +93,9 @@ fn a_parameter_a_choice_joins_with_the_cell_is_marked() {
         ("const q = p ?? mix(false)(); return q(1);", true),
         ("return (c ? p : mix(false)())(1);", true),
         ("return (p || mix(true)())(1);", true),
+        ("const q = p && mix(true)(); return q ? q(1) : 0;", true),
         ("return (c ? p : inc)(1);", false),
+        ("const q = p && inc; return q ? q(1) : 0;", false),
     ] {
         let g = format!(
             "function g(p: ((x: number) => number) | null, c: boolean): number {{ {body} }}\n\
