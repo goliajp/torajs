@@ -12,7 +12,6 @@
 //! Sibling `ast/forwarders.rs` holds the Return-site variant
 //! `synthesize_forwarders`.
 
-use super::forwarders_let_init_axis::choice_alias_targets;
 use super::{Ast, Expr, ExprId, GenericStructDecls, Param, PropKey, Stmt, is_fn_like_ann};
 // Decl synthesis lives in the sibling (402-01 file split); the
 // re-export keeps both callers' `forwarders_object::` paths intact.
@@ -268,7 +267,7 @@ pub fn synthesize_fn_to_closure_forwarders(ast: &mut Ast) {
         proto_shadow: &proto_shadow,
         ident_census: &ident_census,
         mixed_slot_rows: &mixed_slot_rows,
-        targets: HashSet::new(),
+        targets: super::forwarders_let_init_axis::choice_alias_targets(ast, &fn_sigs),
         rewrites: Vec::new(),
         shadowed: Vec::new(),
         any_param_frames: Vec::new(),
@@ -282,18 +281,19 @@ pub fn synthesize_fn_to_closure_forwarders(ast: &mut Ast) {
         collector.walk_stmt(s, false);
     }
     collector.targets.extend(param_arg_targets);
-    collector
-        .targets
-        .extend(choice_alias_targets(ast, &fn_sigs));
-    // RFC 20260729-fn-value-any V4 刀 1 — a destructuring-slot default that is a hoisted
-    // generator-expression factory (`{ gen = function* () {} }` → the ternary's else arm holds
-    // `Ident("__genexpr_N")`): the slot is an any destination the walk has no axis for, and the
-    // raw FnSig panics at box_to_any (the t262 fn-name-gen template family, 186 of the 291
-    // residue). The synthetic prefix is the guard — user code cannot spell it, so no shadow risk
-    // — and wrapping a gen factory here accepts the same intrinsic-chain trade the any-call-arg
-    // axis has always made. `.name` still answers the synthetic name (loud assert mismatch, not
-    // a whole-program reject); the NamedEvaluation thread through `dstr_default_names` is the
-    // registered follow-up.
+    // RFC 20260729-fn-value-any V4 刀 1 — a destructuring-slot
+    // default that is a hoisted generator-expression factory
+    // (`{ gen = function* () {} }` → the ternary's else arm holds
+    // `Ident("__genexpr_N")`): the slot is an any destination the
+    // walk has no axis for, and the raw FnSig panics at box_to_any
+    // (the t262 fn-name-gen template family, 186 of the 291
+    // residue). The synthetic prefix is the guard — user code
+    // cannot spell it, so no shadow risk — and wrapping a gen
+    // factory here accepts the same intrinsic-chain trade the
+    // any-call-arg axis has always made. `.name` still answers the
+    // synthetic name (loud assert mismatch, not a whole-program
+    // reject); the NamedEvaluation thread through
+    // `dstr_default_names` is the registered follow-up.
     for &eid in ast.dstr_default_names.clone().keys() {
         if matches!(ast.get_expr(eid), Expr::Ident(n) if n.starts_with("__genexpr_")) {
             collector.try_mark(eid);

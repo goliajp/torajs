@@ -10,7 +10,8 @@ use std::collections::HashSet;
 
 mod alias;
 
-use alias::{ALIAS, const_alias_init, frame_body};
+use crate::ast::forwarders_let_init_axis::const_alias_init;
+use alias::{ALIAS, frame_body};
 
 /// The closure cell for a function value the call hands a closure
 /// parameter as a bare pointer (+1, released by the calling lane after

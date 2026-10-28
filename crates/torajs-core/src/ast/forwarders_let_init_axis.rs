@@ -8,6 +8,10 @@
 use super::{Ast, Expr, ExprId, Param, Stmt, is_fn_like_ann};
 use std::collections::{HashMap, HashSet};
 
+mod choice_alias;
+
+pub(crate) use choice_alias::{choice_alias_targets, const_alias_init};
+
 type FnSigSnapshot = HashMap<String, (Vec<Param>, Option<String>, crate::lexer::Span)>;
 
 /// A top-level binding the axis wraps: the binding, its init, the
@@ -115,54 +119,4 @@ pub(super) fn collect_let_init_axis_rewrites(
             }
         }
     }
-}
-
-/// The declarations a `const` alias stands for where a choice reads
-/// that alias as an arm (`const a: F = half; c ? a : mk()()`): the join
-/// turns the arm into its function's cell, so the forwarder has to
-/// exist. Keyed by name across the program; a spare forwarder is never
-/// called.
-pub(crate) fn choice_alias_targets(ast: &Ast, fn_sigs: &FnSigSnapshot) -> HashSet<String> {
-    let leaves = |e: ExprId| crate::ast_closure_param_tag_member::passthrough_leaves(ast, e);
-    let mut arms: HashSet<&str> = HashSet::new();
-    for (i, e) in ast.exprs.iter().enumerate() {
-        let choice = matches!(
-            e,
-            Expr::Ternary { .. }
-                | Expr::Nullish { .. }
-                | Expr::BinOp {
-                    op: super::BinOp::LAnd | super::BinOp::LOr,
-                    ..
-                }
-        );
-        if choice {
-            for leaf in leaves(ExprId(i as u32)) {
-                if let Expr::Ident(n) = ast.get_expr(leaf) {
-                    arms.insert(n);
-                }
-            }
-        }
-    }
-    let mut out = HashSet::new();
-    let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
-    while let Some(s) = stack.pop() {
-        if let Stmt::LetDecl {
-            mutable: false,
-            name,
-            init,
-            ..
-        } = s
-            && arms.contains(name.as_str())
-        {
-            for leaf in leaves(*init) {
-                if let Expr::Ident(f) = ast.get_expr(leaf)
-                    && fn_sigs.contains_key(f)
-                {
-                    out.insert(f.clone());
-                }
-            }
-        }
-        crate::ast_closure_param_tag::push_child_stmts(s, &mut stack);
-    }
-    out
 }
