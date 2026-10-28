@@ -141,15 +141,24 @@ fn cell_arms(ctx: &LowerCtx, arms: [ExprId; 2]) -> bool {
     if method_value_beside_fn(ctx, arms) {
         return true;
     }
-    // a cast (`null as F | null`) is still the literal
-    let nullish = |e: ExprId| match ctx.ast.get_expr(ctx.peel_as_wrappers(e)) {
+    arms.iter()
+        .all(|&a| nullish(ctx, a) || init_yields_closure_cell(ctx, a))
+        && arms.iter().any(|&a| !nullish(ctx, a))
+}
+
+/// The `null` / `undefined` literal, through a cast (`null as F | null`).
+fn nullish(ctx: &LowerCtx, e: ExprId) -> bool {
+    match ctx.ast.get_expr(ctx.peel_as_wrappers(e)) {
         Expr::Null => true,
         Expr::Ident(n) => n == "undefined",
         _ => false,
-    };
-    arms.iter()
-        .all(|&a| nullish(a) || init_yields_closure_cell(ctx, a))
-        && arms.iter().any(|&a| !nullish(a))
+    }
+}
+
+/// An arm that hands out a cell itself: a null literal holds none, and
+/// the other arm's repr is the join's.
+fn cell_arm(ctx: &LowerCtx, e: ExprId) -> bool {
+    !nullish(ctx, e) && init_yields_closure_cell(ctx, e)
 }
 
 /// A method value beside a static choice of top-level functions
@@ -167,15 +176,19 @@ fn method_value_beside_fn(ctx: &LowerCtx, [a, b]: [ExprId; 2]) -> bool {
 /// (`ssa_lower_ternary::arm_box::fn_cell_join`).
 fn fn_beside_cell(ctx: &LowerCtx, [a, b]: [ExprId; 2]) -> bool {
     let f = |e| crate::ssa_lower_call_fn_cell::is_static_fn_choice(ctx, e);
-    let cell = |e| init_yields_closure_cell(ctx, e);
+    let cell = |e| cell_arm(ctx, e);
     (cell(a) && f(b)) || (f(a) && cell(b))
 }
 
 /// `l ?? r` and `l || r` join in the left's slot: a cell on the left
 /// holds one when the right is a cell too, or a top-level function,
 /// which [`crate::ssa_lower_closure_canonical::lower_slot_arm`] turns
-/// into its fn object there.
+/// into its fn object there. A null literal on the left short-circuits
+/// to the right, which alone decides (`null || inc` hands `inc` out).
 fn left_cell_joins(ctx: &LowerCtx, l: ExprId, r: ExprId) -> bool {
+    if nullish(ctx, l) {
+        return init_yields_closure_cell(ctx, r);
+    }
     let named = matches!(ctx.ast.get_expr(r), Expr::Ident(n)
         if !ctx.locals.contains_key(n) && ctx.fn_table.contains_key(&format!("__forward_{n}")));
     init_yields_closure_cell(ctx, l) && (named || init_yields_closure_cell(ctx, r))
