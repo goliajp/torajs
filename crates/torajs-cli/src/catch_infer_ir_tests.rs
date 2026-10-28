@@ -5,6 +5,7 @@
 use torajs_core::ssa::{InstKind, Module};
 use torajs_core::{check, lexer, parser, ssa_lower};
 
+mod fn_cell_raise;
 mod lowering;
 
 fn lower(src: &str) -> Module {

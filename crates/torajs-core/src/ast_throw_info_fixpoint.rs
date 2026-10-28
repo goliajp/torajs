@@ -29,8 +29,9 @@ pub(crate) struct ThrowFacts {
     pub(crate) props_run_code: bool,
     /// Each FnDecl's own throw shape, its calls resolved to FnDecl names.
     pub(crate) decls: Vec<DeclThrow>,
-    /// The names a call cannot be followed through ([`fn_typed_lets`]).
-    pub(crate) fn_lets: HashSet<String>,
+    /// The names a call cannot be followed through ([`fn_typed_lets`]),
+    /// and the closure-repr parameters.
+    pub(crate) fn_names: crate::ast_throw_info::FnNames,
     pub(crate) aliases: crate::ast_closure_param_tag_collect::ClosureAliases,
     /// Names some assignment writes ([`assigned_names`]).
     pub(crate) assigned: HashSet<String>,
@@ -62,7 +63,6 @@ pub(crate) fn compute_may_throw_fns(
 ) -> ThrowFacts {
     let mut decls: Vec<DeclThrow> = Vec::new();
     let assigned_set = assigned_names(ast);
-    let assigned = (&assigned_set, live, has_instance_hook);
     // Rotation 550 (550-01) — a call through a let-bound arrow
     // (`const boom = () => { throw … }; boom()`) records the BINDING
     // name, but the body lives in the lifted `__closure_N` FnDecl;
@@ -74,7 +74,11 @@ pub(crate) fn compute_may_throw_fns(
     // (`for … try { a(i).map(x => x + boom()) } catch` caught once
     // in three).
     let aliases = crate::ast_closure_param_tag_collect::closure_let_aliases(ast);
-    let fn_lets = fn_typed_lets(ast, expr_types, &aliases);
+    let fn_names = crate::ast_throw_info::FnNames {
+        lets: fn_typed_lets(ast, expr_types, &aliases),
+        cls_params: crate::ast_throw_info::closure_params(ast),
+    };
+    let assigned = (&assigned_set, live, has_instance_hook, &fn_names);
     let mut nonint_readers: HashSet<String> = HashSet::new();
     let mut props_run_code = props_run_code_outside_fns(ast, expr_types, widths, assigned);
     for stmt in &ast.stmts {
@@ -105,7 +109,7 @@ pub(crate) fn compute_may_throw_fns(
             // the fixed point cannot resolve is a call to a statically
             // unknown target: conservative may-throw, the same rule
             // `scan_call` applies to a fn-typed param or body let.
-            if called.iter().any(|c| fn_lets.contains(c)) {
+            if called.iter().any(|c| fn_names.lets.contains(c)) {
                 direct = true;
             }
             expand_called(&aliases, &mut called);
@@ -149,7 +153,7 @@ pub(crate) fn compute_may_throw_fns(
         may_throw,
         props_run_code,
         decls,
-        fn_lets,
+        fn_names,
         aliases,
         assigned: assigned_set,
         has_instance_hook,

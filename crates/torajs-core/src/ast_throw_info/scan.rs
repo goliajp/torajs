@@ -60,6 +60,7 @@ pub(crate) struct Scan<'a> {
     pub(crate) code_write: bool,
     /// A value in the program may carry a `Symbol.hasInstance` handler.
     pub(crate) has_instance_hook: bool,
+    pub(crate) fn_names: &'a super::FnNames,
 }
 
 impl<'a> Scan<'a> {
@@ -69,7 +70,7 @@ impl<'a> Scan<'a> {
         params: &[Param],
         expr_types: &'a HashMap<ExprId, crate::check::Type>,
         widths: &'a WidthTable,
-        (assigned, live, has_instance_hook): super::ProgramNames<'a>,
+        (assigned, live, has_instance_hook, fn_names): super::ProgramNames<'a>,
     ) -> Self {
         // the replace lane's view twin takes a capture group's view,
         // and a group that did not participate is the undefined
@@ -109,6 +110,7 @@ impl<'a> Scan<'a> {
             nonint_read: false,
             code_write: false,
             has_instance_hook,
+            fn_names,
         }
     }
 

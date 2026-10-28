@@ -95,12 +95,13 @@ pub(crate) fn infer(
         let Some(want) = expr_types.get(&c.cast) else {
             continue;
         };
-        let names = (&facts.assigned, live, facts.has_instance_hook);
+        let hook = facts.has_instance_hook;
+        let names = (&facts.assigned, live, hook, &facts.fn_names);
         let mut sc = Scan::new(ast, c.fn_name, c.params, expr_types, widths, names);
         sc.stmts(c.body);
         if sc.direct
             || (sc.nonint_read && facts.props_run_code)
-            || sc.called.iter().any(|n| facts.fn_lets.contains(n))
+            || sc.called.iter().any(|n| facts.fn_names.lets.contains(n))
         {
             continue;
         }

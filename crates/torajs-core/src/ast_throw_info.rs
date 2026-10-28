@@ -62,6 +62,7 @@ use std::collections::HashMap;
 
 mod alias_ann;
 pub(crate) mod catch_types;
+mod fn_cell;
 mod keyed;
 mod nullish;
 pub(crate) mod obj_cast;
@@ -70,6 +71,7 @@ mod shapes;
 
 pub(crate) use crate::ast_throw_info_fixpoint::compute_may_throw_fns;
 pub(crate) use alias_ann::{elem_ann, unalias};
+pub(crate) use fn_cell::{FnNames, closure_params};
 pub(crate) use nullish::ProgramNames;
 pub(crate) use obj_cast::{class_field_ann, class_of, returns_any_into_obj, written_ann};
 pub(crate) use scan::Scan;
@@ -106,6 +108,7 @@ impl Scan<'_> {
             Expr::Call { callee, args } => {
                 crate::ast_throw_info_call::scan_call(self, *callee, args);
                 self.direct |= self.args_cast(*callee, args) || self.entry_test_raises(eid, args);
+                self.direct |= self.args_reach_fn_cells(*callee, args);
             }
             Expr::BinOp { op, left, right } => {
                 // Band B — the checker decided this pair can only throw
@@ -116,9 +119,7 @@ impl Scan<'_> {
                 // whose only raise is `1n & 1` is M4.3.b-skipped at its
                 // caller and the throw is swallowed crossing the fn
                 // boundary. Same reason `ident_read_raises` exists.
-                if ast.spec_throws.contains_key(&eid) {
-                    self.direct = true;
-                }
+                self.direct |= ast.spec_throws.contains_key(&eid) || self.join_arm_raises(eid);
                 if crate::ast_throw_info_binop::binop_raises(
                     *op,
                     self.expr_types.get(left),
@@ -174,7 +175,7 @@ impl Scan<'_> {
                     self.direct = true;
                 }
                 self.code_write |= self.keyed_write_carries_code(*target, *value);
-                self.direct |= self.store_casts(*target, *value);
+                self.direct |= self.store_casts(*target, *value) || self.unbound_fn(*value);
                 self.expr(*target);
                 self.expr(*value);
             }
@@ -238,6 +239,7 @@ impl Scan<'_> {
                 lhs: left,
                 rhs: right,
             } => {
+                self.direct |= self.join_arm_raises(eid);
                 self.expr(*left);
                 self.expr(*right);
             }
@@ -278,15 +280,11 @@ impl Scan<'_> {
                 // lowering, one layer below this file, and is registered
                 // separately. Marking is still right here: when that lane
                 // does raise, the caller must not have pruned its check.
-                if is_property_store(ast, *target) {
-                    self.direct = true;
-                }
+                self.direct |= is_property_store(ast, *target);
                 self.expr(*target)
             }
             Expr::This | Expr::NewTarget => {}
-            Expr::Ident(_) if ident_read_raises(ast, eid) => {
-                self.direct = true;
-            }
+            Expr::Ident(_) if ident_read_raises(ast, eid) => self.direct = true,
             Expr::Ident(_)
             | Expr::String(_)
             | Expr::Number(_)
