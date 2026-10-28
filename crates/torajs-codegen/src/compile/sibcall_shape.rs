@@ -10,6 +10,9 @@ use torajs_core::ssa::{
 use super::throw_probe::is_throw_probe;
 use super::{ModuleFacts, landing};
 
+/// How many joins a return path may pass through.
+const MAX_JOINS: u32 = 16;
+
 pub(super) struct Shape<'a, 'b> {
     pub(super) func: &'a Function,
     pub(super) blocks_by_id: &'a HashMap<u32, &'b Block>,
@@ -27,8 +30,8 @@ impl Shape<'_, '_> {
                 Some((copy, rest)) => {
                     self.all_inert(rest)
                         && self
-                            .copy_of(copy, r)
-                            .is_some_and(|x| self.returns_through(*t, x))
+                            .copy_of(copy, Some(r))
+                            .is_some_and(|x| self.returns_through(*t, Some(x), 0))
                 }
                 None => false,
             },
@@ -40,8 +43,8 @@ impl Shape<'_, '_> {
                 [rest @ .., g, l, test] => {
                     self.all_inert(rest)
                         && is_throw_probe(g, l, test, *c)
-                        && self.returns_through(*else_blk, r)
-                        && self.returns_constant(*then_blk)
+                        && self.returns_through(*else_blk, Some(r), 0)
+                        && self.returns_through(*then_blk, None, 0)
                 }
                 _ => false,
             },
@@ -49,42 +52,51 @@ impl Shape<'_, '_> {
         }
     }
 
-    /// Whether jumping to `target` with `v` in hand returns `v`: the
-    /// target is just `ret v`, or a join that copies `v` into the next
-    /// join's value and jumps on (one join per enclosing return, once
-    /// inlining has nested a tail call's body inside another's).
-    fn returns_through(&self, mut target: BlockId, mut v: ValueId) -> bool {
-        for _ in 0..8 {
-            let Some(j) = self.landing(target) else {
-                return false;
-            };
-            match &j.term {
-                Terminator::Ret(Some(Operand::Value(x))) => {
-                    return *x == v && self.all_inert(&j.insts);
-                }
-                Terminator::Br(next) => {
-                    let Some((copy, rest)) = j.insts.split_last() else {
-                        return false;
-                    };
-                    let Some(w) = self.copy_of(copy, v).filter(|_| self.all_inert(rest)) else {
-                        return false;
-                    };
-                    v = w;
-                    target = *next;
-                }
-                _ => return false,
+    /// Whether jumping to `target` hands back `v` (`None`: a constant)
+    /// as the return value and does nothing else: the target is just
+    /// `ret v`; or a join that copies it into the next join's value and
+    /// jumps on (one join per enclosing return, once inlining has
+    /// nested a tail call's body inside another's); or, at such a join,
+    /// the pending-throw probe of the enclosing call, whose continue
+    /// edge goes on with `v` and whose propagate edge hands back a
+    /// constant. That probe reads a flag the callee leaves set only
+    /// when it throws, and the caller of a sibling call tests the same
+    /// flag itself.
+    fn returns_through(&self, target: BlockId, v: Option<ValueId>, depth: u32) -> bool {
+        let Some(j) = self.landing(target).filter(|_| depth < MAX_JOINS) else {
+            return false;
+        };
+        let next = |t: &BlockId, v| self.returns_through(*t, v, depth + 1);
+        match &j.term {
+            Terminator::Ret(Some(op)) => {
+                self.all_inert(&j.insts)
+                    && match (v, op) {
+                        (Some(v), Operand::Value(x)) => *x == v,
+                        (None, op) => !matches!(op, Operand::Value(_)),
+                        _ => false,
+                    }
             }
+            Terminator::Br(t) => match j.insts.split_last() {
+                Some((copy, rest)) => {
+                    self.all_inert(rest) && self.copy_of(copy, v).is_some_and(|w| next(t, Some(w)))
+                }
+                None => false,
+            },
+            Terminator::CondBr {
+                cond: Operand::Value(c),
+                then_blk,
+                else_blk,
+            } => match j.insts.as_slice() {
+                [rest @ .., g, l, test] => {
+                    self.all_inert(rest)
+                        && is_throw_probe(g, l, test, *c)
+                        && next(else_blk, v)
+                        && next(then_blk, None)
+                }
+                _ => false,
+            },
+            _ => false,
         }
-        false
-    }
-
-    /// The propagate edge of a probe: nothing but a return of a
-    /// constant.
-    fn returns_constant(&self, target: BlockId) -> bool {
-        self.landing(target).is_some_and(|j| {
-            matches!(&j.term, Terminator::Ret(Some(op)) if !matches!(op, Operand::Value(_)))
-                && self.all_inert(&j.insts)
-        })
     }
 
     fn landing(&self, target: BlockId) -> Option<&Block> {
@@ -92,12 +104,18 @@ impl Shape<'_, '_> {
         self.blocks_by_id.get(&id.0).copied()
     }
 
-    /// `%w = copy %v` at the return type: `w`.
-    fn copy_of(&self, inst: &Inst, v: ValueId) -> Option<ValueId> {
-        match &inst.kind {
-            InstKind::Copy(ty, Operand::Value(r)) if *r == v && *ty == self.func.ret => inst.result,
-            _ => None,
-        }
+    /// `%w = copy %v` (`%w = copy <constant>` for `None`) at the return
+    /// type: `w`.
+    fn copy_of(&self, inst: &Inst, v: Option<ValueId>) -> Option<ValueId> {
+        let InstKind::Copy(ty, op) = &inst.kind else {
+            return None;
+        };
+        let same = match (op, v) {
+            (Operand::Value(r), Some(v)) => *r == v,
+            (Operand::Value(_), None) => false,
+            (_, v) => v.is_none(),
+        };
+        (same && *ty == self.func.ret).then_some(inst.result?)
     }
 
     fn all_inert(&self, insts: &[Inst]) -> bool {

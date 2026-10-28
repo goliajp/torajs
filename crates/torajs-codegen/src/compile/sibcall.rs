@@ -163,8 +163,8 @@ mod tests {
     use crate::reg::Gpr;
     use crate::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_core::ssa::{
-        BlockId, FuncId, Function, IPred, InstKind, Operand, SigId, THROW_ACTIVE_SYM, Terminator,
-        Type, ValueId,
+        BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, SigId, THROW_ACTIVE_SYM,
+        Terminator, Type, ValueId,
     };
 
     const CALLEE: FuncId = FuncId(0);
@@ -320,6 +320,62 @@ mod tests {
         let (w, _) = compile(&marked);
         assert!(w.contains(&BR_X17), "{w:#x?}");
         assert_eq!(w, compile(&plain).0);
+    }
+
+    /// [`tail_shape`] whose two edges copy the result (a constant on
+    /// the propagate edge) into a join that probes the flag again, as
+    /// the return of an enclosing inlined call does: its continue edge
+    /// runs `after` and copies on to `ret`, its propagate edge copies
+    /// a constant.
+    fn joined_shape(after: After) -> Function {
+        let mut f = tail_shape(false, arith_arg, nothing);
+        let (n, ok, thrown) = (f.params[1], BlockId(1), BlockId(2));
+        let Terminator::Ret(Some(Operand::Value(r))) = f.blocks[1].term else {
+            unreachable!("tail_shape returns the result on its continue edge")
+        };
+        let a = f.blocks[0].insts[0].result.expect("the arith result");
+        let [join, j_ok, j_thrown, end] = [(); 4].map(|_| f.add_block());
+        // the first copy defines the join's value, the second assigns it
+        let assign = |f: &mut Function, b: BlockId, to: Option<ValueId>, from, next| {
+            f.set_term(b, Terminator::Unreachable);
+            let kind = InstKind::Copy(Type::Any, from);
+            let v = match to {
+                None => f.append_inst(b, kind, Type::Any, None),
+                Some(v) => {
+                    let result = Some(v);
+                    (f.blocks[b.0 as usize].insts).push(Inst {
+                        result,
+                        kind,
+                        origin: None,
+                    });
+                    v
+                }
+            };
+            f.set_term(b, Terminator::Br(next));
+            v
+        };
+        let x = assign(&mut f, ok, None, Operand::Value(r), join);
+        assign(&mut f, thrown, Some(x), Operand::ConstI64(0), join);
+        probe(&mut f, join, j_thrown, j_ok);
+        after(&mut f, j_ok, n, a);
+        let y = assign(&mut f, j_ok, None, Operand::Value(x), end);
+        assign(&mut f, j_thrown, Some(y), Operand::ConstI64(0), end);
+        f.set_term(end, Terminator::Ret(Some(Operand::Value(y))));
+        f
+    }
+
+    #[test]
+    fn a_call_returning_through_a_probed_join_leaves_by_br() {
+        let (w, _) = compile(&joined_shape(release_arith));
+        assert!(w.contains(&BR_X17), "{w:#x?}");
+        assert!(!w.iter().any(|&x| is_blr(x)), "{w:#x?}");
+    }
+
+    #[test]
+    fn a_probed_join_releasing_a_parameter_keeps_the_frame() {
+        let (w, _) = compile(&joined_shape(release_param));
+        assert!(!w.contains(&BR_X17));
+        assert!(w.iter().any(|&x| is_blr(x)));
     }
 
     #[test]
