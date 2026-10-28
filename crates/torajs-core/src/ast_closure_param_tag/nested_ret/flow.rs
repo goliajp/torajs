@@ -162,9 +162,9 @@ impl Flow {
 
     /// A by-name read of `f` reaches the top-level function `f`: no
     /// parameter, local binding or nested declaration anywhere shares
-    /// the name.
+    /// the name, and no assignment rebinds it (`f = g`).
     pub(super) fn top_level(&self, f: &str) -> bool {
-        !self.local.contains(f)
+        !self.local.contains(f) && !self.written.contains(f)
     }
 
     /// A parameter the program never rebinds: no assignment or update

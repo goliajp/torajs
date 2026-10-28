@@ -72,3 +72,17 @@ fn a_parameter_of_the_name_keys_no_call() {
     let ast = pass_output(&format!("{MK}{USE}{g}"));
     assert!(param_ann(&ast, "use").starts_with("__fn("));
 }
+
+#[test]
+fn a_rebound_function_keys_no_call() {
+    // every closure `mk` returns answers a cell on its own, so `mk()()`
+    // is keyed; `mk = other` may hand it a bare pointer instead
+    let mk = "function mk(): () => (x: number) => number { return () => f; }\n\
+              function other(): () => (x: number) => number { return () => inc; }\n";
+    for (rebind, marks_use) in [("", true), ("mk = other;\n", false)] {
+        let tail = format!("{rebind}use(mk()());\n");
+        let ast = pass_output(&format!("{HEAD}{USE}{mk}{tail}"));
+        let ann = param_ann(&ast, "use");
+        assert_eq!(ann.starts_with("__cls("), marks_use, "{rebind}: {ann}");
+    }
+}
