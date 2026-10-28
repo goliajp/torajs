@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::ast::{Ast, Expr, ExprId, PropKey, Stmt};
+use crate::ast::{Ast, BinOp, Expr, ExprId, PropKey, Stmt};
 
 pub(super) type ExprTypes = HashMap<ExprId, crate::check::Type>;
 
@@ -55,6 +55,12 @@ impl Shapes<'_> {
                 else_branch,
                 ..
             } => self.tail_calls_held(then_branch) || self.tail_calls_held(else_branch),
+            Expr::BinOp {
+                op: BinOp::LAnd | BinOp::LOr,
+                right,
+                ..
+            }
+            | Expr::Nullish { rhs: right, .. } => self.tail_calls_held(right),
             Expr::Call { callee, .. } => {
                 let callee = crate::ssa_lower_return_borrow::peel_passthrough(ast, callee);
                 match ast.get_expr(callee) {

@@ -1,17 +1,22 @@
 //! `return c ? a : b` with a call in tail position in an arm.
 
-use super::{site, takes_tail_calls};
+use super::logical::{lower_short_circuit_return, tail_call_in};
+use super::takes_tail_calls;
 use crate::ast::{Expr, ExprId};
 use crate::ssa_lower::LowerCtx;
 
 /// `return c ? a : b` with a call in tail position in either arm
 /// (§15.10.2: both arms of a conditional are) lowers as
 /// `if (c) return a; else return b;`, so each arm's call is a
-/// `return`'s own.
-pub(crate) fn lower_conditional_return(ctx: &mut LowerCtx<'_>, maybe: Option<ExprId>) -> bool {
+/// `return`'s own; a short-circuit operator or a comma with one on its
+/// right lowers as [`super::logical`] says.
+pub(crate) fn lower_join_return(ctx: &mut LowerCtx<'_>, maybe: Option<ExprId>) -> bool {
     let Some(eid) = maybe else {
         return false;
     };
+    if lower_short_circuit_return(ctx, eid) {
+        return true;
+    }
     let Expr::Ternary {
         cond,
         then_branch,
@@ -20,7 +25,8 @@ pub(crate) fn lower_conditional_return(ctx: &mut LowerCtx<'_>, maybe: Option<Exp
     else {
         return false;
     };
-    if !takes_tail_calls(ctx) || !(arm_calls(ctx, then_branch) || arm_calls(ctx, else_branch)) {
+    if !takes_tail_calls(ctx) || !(tail_call_in(ctx, then_branch) || tail_call_in(ctx, else_branch))
+    {
         return false;
     }
     let ret = |e| Box::new(crate::ast::Stmt::Return(Some(e)));
@@ -30,15 +36,4 @@ pub(crate) fn lower_conditional_return(ctx: &mut LowerCtx<'_>, maybe: Option<Exp
         else_branch: Some(ret(else_branch)),
     });
     true
-}
-
-fn arm_calls(ctx: &LowerCtx<'_>, e: ExprId) -> bool {
-    match *ctx.ast.get_expr(e) {
-        Expr::Ternary {
-            then_branch,
-            else_branch,
-            ..
-        } => arm_calls(ctx, then_branch) || arm_calls(ctx, else_branch),
-        _ => site(ctx, e).is_some(),
-    }
 }

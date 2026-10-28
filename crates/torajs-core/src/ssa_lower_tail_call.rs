@@ -40,11 +40,12 @@ use crate::ssa_lower::LowerCtx;
 mod cond;
 mod entry;
 mod forward;
+mod logical;
 pub(crate) mod method;
 pub(crate) mod own;
 mod slots;
 
-pub(crate) use cond::lower_conditional_return;
+pub(crate) use cond::lower_join_return;
 use entry::resolve_entry;
 use slots::{lower_slots, store_slots};
 

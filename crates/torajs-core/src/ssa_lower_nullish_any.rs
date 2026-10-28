@@ -151,7 +151,12 @@ pub(crate) fn join_split(
 /// are those that are neither a cell (TAG_BIT_TYPE_OTHER clear,
 /// non-zero) nor a bool (`v | 1 == true`): null 0x02, undefined 0x0A
 /// and the array hole 0.
-fn branch_nullish(ctx: &mut LowerCtx<'_>, v: &Operand, nullish: BlockId, other: BlockId) {
+pub(crate) fn branch_nullish(
+    ctx: &mut LowerCtx<'_>,
+    v: &Operand,
+    nullish: BlockId,
+    other: BlockId,
+) {
     use crate::ssa_lower_anyv_inline::{bin, branch, cmp_zero, emit_bits, inst};
     use torajs_anyvalue::nanbox::{TAG_BIT_TYPE_OTHER, TOP_16_MASK, VALUE_TRUE};
     let bits = emit_bits(ctx, v);
