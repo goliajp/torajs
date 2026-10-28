@@ -49,6 +49,10 @@
 //! exit test is not a switch over the body). Nothing else about the
 //! loop is read or assumed.
 //!
+//! A second family, a branch on an array's flag bits that the loop
+//! caches in a cell, is decided the same way for one of its outcomes
+//! only: see `flag_cell`.
+//!
 //! After `offset_base`, the last pass that reads a string's loop uses
 //! through the string itself, and before `block_layout`, which lays
 //! the two loops out. `TORAJS_LOOP_UNSWITCH_OFF=1` skips,
@@ -59,14 +63,20 @@ use crate::id_hash::{HashMap, HashSet};
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
 use torajs_core::ssa::{
-    BinOp, Block, BlockId, Function, IPred, InstKind, Module, Operand, Terminator, Type, ValueId,
-    rewrite_value_operands,
+    BlockId, Function, InstKind, Module, Operand, Terminator, ValueId, rewrite_value_operands,
 };
 
 use crate::branch_fold::sweep_unreachable_blocks;
-use crate::float_demote::cfg::{multi_def_values, remap_term_operand, retarget_edge};
-use crate::int_entry::region::{clone_blocks, escapes};
-use crate::null_check_fold::str_reads::STR_IS_LATIN1;
+use crate::float_demote::cfg::{multi_def_values, remap_term_operand};
+use crate::int_entry::region::clone_blocks;
+use flag_cell::{FlagTest, drop_if_unread, flag_test, has_flag_test};
+use skip::{Skip, count, skip_reason};
+use width::{has_width_test, is_width_test};
+
+mod entry;
+mod flag_cell;
+mod skip;
+mod width;
 
 /// Largest loop body copied, in instructions.
 const BODY_INST_BUDGET: usize = 64;
@@ -74,6 +84,9 @@ const BODY_INST_BUDGET: usize = 64;
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct LoopUnswitchStats {
     pub loops_unswitched: u32,
+    /// of those, loops copied for a run that enters with an array's
+    /// cached flag bits on the cold side's other outcome
+    pub flag_loops: u32,
     /// loops left alone: a single-def value of theirs is read after them
     pub skipped_escaping: u32,
     /// loops left alone: too large to copy
@@ -86,65 +99,67 @@ struct Plan {
     header: BlockId,
     region: Vec<BlockId>,
     cond: ValueId,
+    /// `None` for the width test, decided both ways
+    flag: Option<FlagTest>,
 }
 
 pub fn unswitch_loops(module: &mut Module) -> LoopUnswitchStats {
     let mut stats = LoopUnswitchStats::default();
     let mut unswitched = 0;
+    let mut flag_loops = 0;
     for func in module.funcs.iter_mut() {
         let dense = func
             .blocks
             .iter()
             .enumerate()
             .all(|(i, b)| b.id.0 as usize == i);
-        if func.is_declaration() || !dense || !has_width_test(func) {
+        if func.is_declaration() || !dense {
             continue;
         }
         // every transform changes the loops, so each is planned on the
         // function as the one before left it; the loops passed over
         // are counted once, on the first look
+        // flag tests first: a flag test stays in the loop as it was,
+        // which runs only when the bits are set at entry, so that loop
+        // is not planned again on the same test nor copied for its
+        // width test; only the copy is. a second cell's test in the
+        // same loop is planned on its own, within the body budget
         let mut skips = Some(&mut stats);
-        while let Some(plan) = plan_one(func, skips.take()) {
+        let mut decided: HashSet<ValueId> = HashSet::default();
+        let flags = has_flag_test(func);
+        while flags && let Some(plan) = plan_one(func, skips.take(), true, &decided) {
+            apply(func, &plan);
+            unswitched += 1;
+            flag_loops += 1;
+            decided.insert(plan.cond);
+        }
+        let mut skips = Some(&mut stats);
+        let width = has_width_test(func);
+        while width && let Some(plan) = plan_one(func, skips.take(), false, &decided) {
             apply(func, &plan);
             unswitched += 1;
         }
     }
     stats.loops_unswitched = unswitched;
+    stats.flag_loops = flag_loops;
     stats
 }
 
-/// Some compare of the function is a string's Latin-1 bit test.
-fn has_width_test(func: &Function) -> bool {
-    func.blocks.iter().any(|b| {
-        b.insts.iter().any(|i| {
-            matches!(
-                i.kind,
-                InstKind::BinOp(BinOp::And, _, Operand::ConstI64(STR_IS_LATIN1))
-            )
-        })
-    })
-}
-
-/// `%c = icmp eq|ne %m, 0; %m = and %h, IS_LATIN1; %h = load i64 %s`
-fn is_width_test(c: ValueId, defs: &HashMap<ValueId, &InstKind>) -> bool {
-    let Some(InstKind::ICmp(IPred::Eq | IPred::Ne, Operand::Value(m), Operand::ConstI64(0))) =
-        defs.get(&c)
-    else {
-        return false;
-    };
-    let Some(InstKind::BinOp(BinOp::And, Operand::Value(h), Operand::ConstI64(STR_IS_LATIN1))) =
-        defs.get(m)
-    else {
-        return false;
-    };
-    matches!(defs.get(h), Some(InstKind::Load(Type::I64, _, 0)))
+fn branches_on_one_of(func: &Function, b: BlockId, conds: &HashSet<ValueId>) -> bool {
+    matches!(func.blocks[b.0 as usize].term,
+        Terminator::CondBr { cond: Operand::Value(c), .. } if conds.contains(&c))
 }
 
 /// The largest loop with a branch on a width test defined outside it:
 /// the one decision then covers every loop inside it that tests the
 /// same bit, and an inner loop entered many times for a few steps each
 /// pays no decision of its own at every entry.
-fn plan_one(func: &Function, mut skips: Option<&mut LoopUnswitchStats>) -> Option<Plan> {
+fn plan_one(
+    func: &Function,
+    mut skips: Option<&mut LoopUnswitchStats>,
+    flag_phase: bool,
+    decided: &HashSet<ValueId>,
+) -> Option<Plan> {
     let dom = DominatorTree::compute(func);
     let loops = LoopAnalysis::compute(func, &dom);
     let cells = multi_def_values(func);
@@ -166,6 +181,9 @@ fn plan_one(func: &Function, mut skips: Option<&mut LoopUnswitchStats>) -> Optio
         }
         let nested = loops.nest_depth(l.header) > 1;
         let region: HashSet<BlockId> = l.body.iter().copied().collect();
+        if !flag_phase && l.body.iter().any(|b| branches_on_one_of(func, *b, decided)) {
+            continue;
+        }
         for b in &l.body {
             let Terminator::CondBr {
                 cond: Operand::Value(c),
@@ -175,41 +193,39 @@ fn plan_one(func: &Function, mut skips: Option<&mut LoopUnswitchStats>) -> Optio
             else {
                 continue;
             };
-            if !region.contains(&then_blk)
-                || !region.contains(&else_blk)
-                || then_blk == else_blk
-                || def_block.get(&c).is_none_or(|d| region.contains(d))
-                || !is_width_test(c, &defs)
-            {
+            if !region.contains(&then_blk) || !region.contains(&else_blk) || then_blk == else_blk {
                 continue;
             }
-            let size: usize = l
-                .body
-                .iter()
-                .map(|b| func.blocks[b.0 as usize].insts.len())
-                .sum();
-            if nested {
-                if let Some(s) = skips.as_deref_mut() {
-                    s.skipped_nested += 1;
+            // a width test is decided outside the loop; a flag test reads
+            // the cell inside it, so a test computed before the loop
+            // could stand for a cell value the loop never sees
+            let inside = def_block.get(&c).is_some_and(|d| region.contains(d));
+            let flag = match (flag_phase, inside) {
+                (false, false) if is_width_test(c, &defs) => None,
+                (true, true) if !decided.contains(&c) => {
+                    match flag_test(func, &dom, &region, &defs, *b) {
+                        Some(t) => Some(t),
+                        None => continue,
+                    }
                 }
-                break;
-            }
-            if size > BODY_INST_BUDGET {
-                if let Some(s) = skips.as_deref_mut() {
-                    s.skipped_budget += 1;
+                _ => continue,
+            };
+            match skip_reason(func, &l.body, &region, &cells, nested) {
+                Some(Skip::Nested) => {
+                    count(skips.as_deref_mut(), Skip::Nested);
+                    break;
                 }
-                continue;
-            }
-            if escapes(func, &region, &cells) {
-                if let Some(s) = skips.as_deref_mut() {
-                    s.skipped_escaping += 1;
+                Some(why) => {
+                    count(skips.as_deref_mut(), why);
+                    continue;
                 }
-                continue;
+                None => {}
             }
             return Some(Plan {
                 header: l.header,
                 region: l.body.clone(),
                 cond: c,
+                flag,
             });
         }
     }
@@ -239,39 +255,22 @@ fn apply(func: &mut Function, plan: &Plan) {
         }
         block.term = remap_term_operand(block.term.clone(), &back);
     }
-    // the copy takes the then arm, the loop as it was the else arm, at
-    // every branch on the condition either holds
+    // width: the copy takes the then arm, the loop as it was the else
+    // arm, at every branch on the condition either holds. flag: the
+    // copy takes the arm that writes no cell, the loop as it was stays
     for b in &plan.region {
-        for (block, taken) in [(*b, false), (copy.blocks[b], true)] {
-            let block = &mut func.blocks[block.0 as usize];
-            if let Terminator::CondBr {
-                cond: Operand::Value(c),
-                then_blk,
-                else_blk,
-            } = block.term
-                && c == plan.cond
-            {
-                block.term = Terminator::Br(if taken { then_blk } else { else_blk });
+        match plan.flag {
+            None => {
+                entry::fold(func, *b, plan.cond, false);
+                entry::fold(func, copy.blocks[b], plan.cond, true);
             }
+            Some(t) => entry::fold(func, copy.blocks[b], copy.values[&plan.cond], t.fast_then),
         }
     }
-    // one decision on every way in; the back edges stay where they are
-    let pre = BlockId(func.blocks.len() as u32);
-    func.blocks.push(Block {
-        id: pre,
-        insts: Vec::new(),
-        term: Terminator::CondBr {
-            cond: Operand::Value(plan.cond),
-            then_blk: copy.blocks[&plan.header],
-            else_blk: plan.header,
-        },
-    });
-    let region: HashSet<BlockId> = plan.region.iter().copied().collect();
-    for bi in 0..outside {
-        if !region.contains(&BlockId(bi as u32)) {
-            retarget_edge(&mut func.blocks[bi].term, plan.header, pre);
-        }
+    if plan.flag.is_some() {
+        drop_if_unread(func, copy.values[&plan.cond]);
     }
+    entry::decide_on_entry(func, plan, copy.blocks[&plan.header], outside);
     // the arm each loop no longer takes
     sweep_unreachable_blocks(func);
 }
