@@ -9,8 +9,10 @@
 #
 #   check    exit 1 when any entry names no __text symbol of MAP: a stale entry is a
 #            hot function the linker silently places among the cold ones
-#   refresh  rewrite ORDER in place: every entry whose demangled name a __text symbol of
-#            MAP carries gets that symbol's current name, order kept; the rest are dropped
+#   refresh  rewrite ORDER in place, order kept: an entry MAP still has is kept as it is;
+#            one whose demangled name a __text symbol of MAP carries gets that symbol's
+#            current name (the first by name when several copies share it); the rest are
+#            dropped, and a name already written is not written again
 #   generate rewrite ORDER from what `tr build` executes. MAP is the map of a release build
 #            (scripts/release-build.sh) of the same sources; a coverage-instrumented tr is
 #            built from them in target/order-profile, embedding that build's runtime
@@ -59,7 +61,8 @@ check)
             echo "order-file: $order is stale: $((total - hit)) entries name no function; the first 20:"
             grep -Fxf "$missing" "$order" | head -20 | cut -c2- | c++filt | sed 's/^/    /'
             echo "order-file: scripts/order-file.sh refresh $map $order keeps every entry"
-            echo "  whose demangled name is unchanged and drops the rest, among them a function"
+            echo "  the map still names and every entry whose demangled name is unchanged,"
+            echo "  and drops the rest, among them a function"
             echo "  made generic, moved to another module or turned into an inherent method: add"
             echo "  those back by hand under their new names. This build was linked with the"
             echo "  stale order, so build again after the refresh."
@@ -76,12 +79,28 @@ refresh)
     grep -vE '^(#|$)' "$order" | awk '{ print substr($0, 2) }' > "$tmp.old"
     c++filt < "$tmp.old" > "$tmp.old.dm"
     grep -E '^(#|$)' "$order" > "$tmp"
+    # an exact name keeps the copy generate chose among several of one generic; only a
+    # renamed entry falls back to its demangled name
+    paste -d'\t' "$tmp.old.dm" "$tmp.old" > "$tmp.olds"
     paste -d'\t' "$tmp.cur.dm" "$tmp.cur" | awk -F'\t' '
-        NR == FNR { if (!($1 in cur)) cur[$1] = $2; next }
-        { if ($0 in cur) { print "_" cur[$0]; kept++ } else dropped++ }
-        END { printf "order-file: refreshed %d entries, dropped %d\n", kept, dropped > "/dev/stderr" }
-    ' - "$tmp.old.dm" >> "$tmp"
-    rm -f "$tmp.cur" "$tmp.cur.dm" "$tmp.old" "$tmp.old.dm"
+        NR == FNR {
+            exact[$2] = 1
+            if (!($1 in byname) || $2 < byname[$1]) byname[$1] = $2
+            next
+        }
+        {
+            name = ($2 in exact) ? $2 : (($1 in byname) ? byname[$1] : "")
+            if (name == "") { dropped++; next }
+            if (name in written) { merged++; next }
+            written[name] = 1
+            print "_" name
+            kept++
+        }
+        END {
+            printf "order-file: refreshed %d entries, dropped %d, merged %d\n", kept, dropped, merged + 0 > "/dev/stderr"
+        }
+    ' - "$tmp.olds" >> "$tmp"
+    rm -f "$tmp.cur" "$tmp.cur.dm" "$tmp.old" "$tmp.old.dm" "$tmp.olds"
     cp "$tmp" "$order"
     ;;
 generate)
@@ -119,6 +138,10 @@ generate)
         cmp -s "$work/release" "$work/cov" ||
             { echo "order-file: the instrumented tr builds $src differently from $rel/tr" >&2; exit 1; }
         "$tools/llvm-profdata" merge -sparse -o "$work/p.profdata" "$work/p.profraw"
+        # llvm-cov warns that 3 functions have mismatched data on every source but startup
+        # (i128::ilog2, u128's bitor and shr): the profile counts them, the binary's coverage
+        # map holds only their unused-function record (hash 0), and neither tr has a symbol
+        # for them, so the order cannot place them either way
         "$tools/llvm-cov" export "$cov/tr" -instr-profile="$work/p.profdata" -format=text \
             -skip-expansions > "$work/p.json"
         python3 scripts/order-file-gen.py executed "$work/p.json" > "$work/hot/$src.txt"

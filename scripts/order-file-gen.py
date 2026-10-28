@@ -9,15 +9,24 @@
 `order` lays out first the functions the build of HOTDIR/startup.txt executes,
 the cost every build pays; then, source by source from the one that needs the
 fewest functions beyond them up, the functions that source adds, those more
-sources execute first, address order last. A build then touches the pages of
-the sources placed ahead of it and few beyond them. Names are matched
-demangled: the instrumented tr's crate disambiguators differ from MAP's.
+sources execute first. Ties go by demangled name, then mangled name, never by
+MAP's addresses: MAP comes from a tr linked with the previous order, so an
+address tie-break would carry that order into the next one.
+
+Names are matched mangled, so a generic instantiated in several crates is
+placed only in the copies the build ran. The instrumented build resolves some
+crates with other features than the release build (cargo selects other
+packages), which gives them another disambiguator and every name that mentions
+them another spelling: v0_respell.py rewrites those crate roots, and the
+backrefs behind them, to MAP's spelling.
 """
 import glob
 import json
 import os
 import subprocess
 import sys
+
+from v0_respell import V0, rename_map, respell
 
 
 def demangle(names):
@@ -28,7 +37,7 @@ def demangle(names):
 
 
 def text_symbols(path):
-    """(address, size, mangled name without the Mach-O underscore) of every __text symbol"""
+    """mangled name without the Mach-O underscore of every __text symbol, in address order"""
     syms = []
     text = None
     sec = None
@@ -44,9 +53,9 @@ def text_symbols(path):
             elif sec == "symbols" and len(f) >= 3 and f[0].startswith("0x"):
                 a = int(f[0], 16)
                 if text and text[0] <= a < text[1]:
-                    syms.append((a, int(f[1], 16), f[2].split("] ", 1)[1][1:]))
+                    syms.append((a, f[2].split("] ", 1)[1][1:]))
     syms.sort()
-    return syms
+    return [n for _, n in syms]
 
 
 def executed(path):
@@ -57,25 +66,24 @@ def executed(path):
 
 def order(mapf, hotdir):
     syms = text_symbols(mapf)
-    rank = {n: i for i, (_, _, n) in enumerate(syms)}
-    dm = demangle([n for _, _, n in syms])
-    byname = {}
-    for _, _, n in syms:
-        byname.setdefault(dm[n], n)
-    hot = {}
+    present = set(syms)
+    lists = {}
     for hf in sorted(glob.glob(os.path.join(hotdir, "*.txt"))):
-        names = sorted(l.strip() for l in open(hf) if l.strip())
-        d = demangle(names)
-        hot[os.path.basename(hf)[:-4]] = {byname[d[x]] for x in names if d[x] in byname}
+        lists[os.path.basename(hf)[:-4]] = sorted({l.strip() for l in open(hf) if l.strip()})
+    inst = sorted(set().union(*lists.values()))
+    spelled = respell(V0(rename_map(inst, syms), set()), inst)
+    hot = {src: {spelled[n] for n in names} & present for src, names in lists.items()}
+    dm = demangle(syms)
+    key = {n: (dm[n], n) for n in syms}
     startup = hot.pop("startup")
     count = {}
     for fns in hot.values():
         for n in fns:
             count[n] = count.get(n, 0) + 1
-    seq = sorted(startup, key=rank.get)
+    seq = sorted(startup, key=key.get)
     placed = set(startup)
-    for src in sorted(hot, key=lambda s: len(hot[s] - startup)):
-        need = sorted(hot[src] - placed, key=lambda n: (-count[n], rank[n]))
+    for src in sorted(hot, key=lambda s: (len(hot[s] - startup), s)):
+        need = sorted(hot[src] - placed, key=lambda n: (-count[n], key[n]))
         seq += need
         placed.update(need)
     for n in seq:
