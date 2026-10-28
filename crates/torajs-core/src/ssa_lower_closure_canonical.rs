@@ -205,7 +205,10 @@ pub(crate) fn named_fn_cell(
 /// Lower the arm `eid` of a choice whose join slot is `slot_ty`. A
 /// named function joining a closure slot (`slot ?? inc`, `slot ||
 /// inc`) is its fn object there ([`named_fn_cell`]): the bare address
-/// is not a cell.
+/// is not a cell. A bare function of no static origin finds its object
+/// by the address at run time, owned when the join takes the arm's
+/// shape for a fresh value (a call) and borrowed otherwise, so the
+/// join's one release balances either way.
 pub(crate) fn lower_slot_arm(
     ctx: &mut LowerCtx<'_>,
     slot_ty: Type,
@@ -216,7 +219,21 @@ pub(crate) fn lower_slot_arm(
         return v;
     }
     let ty = ctx.operand_ty(&v);
-    named_fn_cell(ctx, eid, ty).unwrap_or(v)
+    if let Some(cell) = named_fn_cell(ctx, eid, ty) {
+        return cell;
+    }
+    if !matches!(ty, Type::FnSig(_)) {
+        return v;
+    }
+    if ctx.join_arm_mints(eid) {
+        crate::ssa_lower_call_fn_cell::dynamic::dynamic_fn_value_cell(ctx, Some(slot_ty), v)
+    } else {
+        crate::ssa_lower_call_fn_cell::dynamic::dynamic_fn_value_cell_borrowed(
+            ctx,
+            Some(slot_ty),
+            v,
+        )
+    }
 }
 
 impl LowerCtx<'_> {

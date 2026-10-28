@@ -22,6 +22,19 @@ pub(crate) fn dynamic_fn_value_cell(
     ty: Option<Type>,
     op: Operand,
 ) -> Operand {
+    let cell = dynamic_fn_value_cell_borrowed(ctx, ty, op);
+    ctx.emit_rc_inc(cell);
+    cell
+}
+
+/// [`dynamic_fn_value_cell`] borrowed: the cell's one permanent stake
+/// is its `__fncell_*` slot's, so a consumer that only reads the value
+/// takes none.
+pub(crate) fn dynamic_fn_value_cell_borrowed(
+    ctx: &mut LowerCtx<'_>,
+    ty: Option<Type>,
+    op: Operand,
+) -> Operand {
     let Type::FnSig(sig) = ctx.operand_ty(&op) else {
         panic!("ssa-lower: dynamic_fn_value_cell expects a bare function value");
     };
@@ -72,9 +85,7 @@ pub(crate) fn dynamic_fn_value_cell(
     ctx.f.set_term(ctx.cur_block, Terminator::Unreachable);
     ctx.cur_block = join_blk;
     let load = InstKind::Load(ty, Operand::Value(slot), 0);
-    let cell = Operand::Value(ctx.f.append_inst(ctx.cur_block, load, ty, None));
-    ctx.emit_rc_inc(cell);
-    cell
+    Operand::Value(ctx.f.append_inst(ctx.cur_block, load, ty, None))
 }
 
 /// Every top-level function with a shell, as (function, shell, shell

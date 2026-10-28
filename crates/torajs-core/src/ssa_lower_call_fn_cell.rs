@@ -38,24 +38,26 @@ pub(crate) fn fn_value_cell(
 }
 
 /// [`fn_value_cell`] for a lane that holds only the operand: the
-/// expression the operand was lowered from stands for the argument.
-/// None when that expression is not a static choice of functions.
+/// expression the operand was lowered from stands for the argument
+/// when it is a static choice of functions, and any other pointer finds
+/// its cell by the address at run time.
 pub(crate) fn operand_fn_value_cell(
     ctx: &mut LowerCtx<'_>,
     expected: Type,
     op: Operand,
-) -> Option<Operand> {
-    let Operand::Value(v) = op else {
-        return None;
+) -> Operand {
+    let origin = match op {
+        Operand::Value(v) => (ctx.f.blocks.iter())
+            .flat_map(|b| &b.insts)
+            .find(|i| i.result == Some(v))
+            .and_then(|i| i.origin),
+        _ => None,
     };
-    let origin = ctx
-        .f
-        .blocks
-        .iter()
-        .flat_map(|b| &b.insts)
-        .find(|i| i.result == Some(v))
-        .and_then(|i| i.origin)?;
-    static_fn_value_cell(ctx, expected, origin, op)
+    origin
+        .and_then(|e| static_fn_value_cell(ctx, expected, e, op))
+        .unwrap_or_else(|| {
+            crate::ssa_lower_call_fn_cell::dynamic::dynamic_fn_value_cell(ctx, Some(expected), op)
+        })
 }
 
 /// The fn object (+1) of the function `op`, lowered from the static
