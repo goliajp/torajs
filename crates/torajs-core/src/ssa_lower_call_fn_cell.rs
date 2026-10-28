@@ -8,6 +8,10 @@ use crate::ssa::{BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 use std::collections::HashSet;
 
+mod alias;
+
+use alias::{ALIAS, const_alias_init, frame_body};
+
 /// The closure cell for a function value the call hands a closure
 /// parameter as a bare pointer (+1, released by the calling lane after
 /// the call). A top-level function's value is the canonical cell of
@@ -175,6 +179,21 @@ fn leaves_in(
                 out.push((f.clone(), shell));
             }
             true
+        }
+        // a `const` of the frame aliasing such a choice holds the same
+        // pointer (`const fp: F = inc; c ? fp : g`)
+        Expr::Ident(n) if bound(n) => {
+            let key = format!("{ALIAS}{n}");
+            let Some(init) = (!stack.contains(&key))
+                .then(|| const_alias_init(frame_body(ctx, stack)?, n))
+                .flatten()
+            else {
+                return false;
+            };
+            stack.push(key);
+            let ok = leaves_in(ctx, init, frame, stack, out);
+            stack.pop();
+            ok
         }
         Expr::Ternary {
             then_branch,
