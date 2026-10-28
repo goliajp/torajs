@@ -1,6 +1,6 @@
 [package]
 name = "torajs-elf"
-description = "ELF64 format vocabulary: the constants and fixed-size records of the System V gABI (`Elf64_Ehdr`, `Elf64_Shdr`, `Elf64_Sym`, `Elf64_Rela`) and the AArch64 relocation types of AAELF64, with little-endian encode / decode to fixed-size byte arrays. `no_std`, no allocator, 0 dependencies."
+description = "ELF64 format vocabulary: the constants and fixed-size records of the System V gABI (`Elf64_Ehdr`, `Elf64_Phdr`, `Elf64_Shdr`, `Elf64_Sym`, `Elf64_Rela`) and the AArch64 relocation types of AAELF64, with little-endian encode / decode to fixed-size byte arrays. `no_std`, no allocator, 0 dependencies."
 keywords = ["elf", "object-file", "linker", "aarch64", "no-std"]
 categories = ["development-tools", "no-std", "no-std::no-alloc", "parser-implementations"]
 readme = "README.md"

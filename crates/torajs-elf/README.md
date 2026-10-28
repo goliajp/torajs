@@ -1,7 +1,8 @@
 # torajs-elf
 
 ELF64 format vocabulary: the constants and fixed-size records of the
-System V gABI (`Elf64_Ehdr`, `Elf64_Shdr`, `Elf64_Sym`, `Elf64_Rela`)
+System V gABI (`Elf64_Ehdr`, `Elf64_Phdr`, `Elf64_Shdr`, `Elf64_Sym`,
+`Elf64_Rela`)
 and the AArch64 relocation types of AAELF64, with little-endian
 encode / decode.
 

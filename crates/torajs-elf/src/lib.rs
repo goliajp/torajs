@@ -1,7 +1,8 @@
 //! ELF64 format vocabulary.
 //!
 //! The constants and fixed-size records of the System V ABI's object
-//! file format (`Elf64_Ehdr`, `Elf64_Shdr`, `Elf64_Sym`, `Elf64_Rela`)
+//! file format (`Elf64_Ehdr`, `Elf64_Phdr`, `Elf64_Shdr`, `Elf64_Sym`,
+//! `Elf64_Rela`)
 //! and the AArch64 relocation types of the Arm "ELF for the Arm 64-bit
 //! Architecture" (AAELF64), spelled field-for-field so a reader or
 //! writer can be audited against `<elf.h>`. Records decode from and
@@ -29,6 +30,7 @@
 
 mod error;
 pub mod header;
+pub mod program;
 pub mod reloc;
 pub mod section;
 pub mod symbol;
@@ -40,6 +42,7 @@ pub use header::{
     EI_CLASS, EI_DATA, EI_NIDENT, EI_VERSION, ELFCLASS64, ELFDATA2LSB, ELFMAG, EM_AARCH64, ET_EXEC,
     ET_REL, EV_CURRENT, Elf64Ehdr,
 };
+pub use program::{Elf64Phdr, PF_R, PF_W, PF_X, PT_GNU_STACK, PT_LOAD, PT_NULL, PT_TLS};
 pub use reloc::*;
 pub use section::{
     Elf64Shdr, SHF_ALLOC, SHF_EXECINSTR, SHF_GROUP, SHF_INFO_LINK, SHF_MERGE, SHF_STRINGS, SHF_TLS,
