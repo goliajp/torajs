@@ -21,7 +21,8 @@ use alias::{ALIAS, frame_body};
 /// answers; the collector mints the shell for a function named in a
 /// member call's argument. A choice among such functions
 /// (`c ? f1 : f2`, `f1 || f2`) picks the cell of the function the
-/// pointer is.
+/// pointer is; any other pointer finds its cell by the address at run
+/// time.
 pub(crate) fn fn_value_cell(
     ctx: &mut LowerCtx<'_>,
     expected: Type,
@@ -29,11 +30,7 @@ pub(crate) fn fn_value_cell(
     op: Operand,
 ) -> Operand {
     static_fn_value_cell(ctx, expected, arg, op).unwrap_or_else(|| {
-        panic!(
-            "ssa-lower: a function value with no static origin reaches a closure-typed \
-             parameter; only a top-level function, or a choice among them, converts to its \
-             closure cell here"
-        )
+        crate::ssa_lower_call_fn_cell::dynamic::dynamic_fn_value_cell(ctx, Some(expected), op)
     })
 }
 
