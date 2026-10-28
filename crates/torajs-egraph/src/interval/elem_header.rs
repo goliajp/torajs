@@ -20,9 +20,9 @@
 
 use crate::id_hash::{HashMap, HashSet};
 
-use torajs_core::ssa::{BinOp, Function, InstKind, Operand, Type, ValueId};
+use torajs_core::ssa::{BinOp, Function, InstKind, Module, Operand, Type, ValueId};
 
-use super::elem::{name_of, val};
+use super::elem::{ArrayClasses, array_classes, name_of, val};
 use super::elem_kernels::{ARR_DATA_PTR_OFF, ARR_HEADER_WORD_OFF};
 
 /// The header's size; a frame cell's inline slots start here.
@@ -36,6 +36,48 @@ pub(crate) const HEADER_WRITE_CALLS: &[&str] = &[
     "__torajs_arr_index_check_store",
     "__torajs_arr_index_revive_idx",
 ];
+
+/// [`array_classes`] of each function, computed the first time a header
+/// pass asks and kept for the passes after it. That is sound only while
+/// no pass between two queries makes a new name for an array (a copy,
+/// an identity call, a data-pointer load or advance of a tracked value)
+/// or a use of one the analysis would not admit. What the header passes
+/// do to a function leaves every input of the analysis as it was:
+///
+/// - `load_licm` only moves loads and flag tests to a preheader; the
+///   analysis reads definitions and uses, never positions.
+/// - `len_promote` turns a length load into a copy of its cell and a
+///   length store into a definition of the cell, and adds length loads
+///   and stores through the root. The cell's first definition is a
+///   copy of a length load's result, and a length word names no array,
+///   so the cell joins no class and a copy of it names nothing. A value
+///   the cell is handed that names an array was a length store's value
+///   before and is a copy's source now; the analysis takes that array
+///   out of `live` for either use. Stores at the length offset through
+///   a name are admitted, and the split exit blocks hold only those.
+/// - `load_licm::reread` runs last.
+///
+/// So the classes the first pass computed are the ones each later pass
+/// would compute again.
+pub(crate) struct HeaderClasses(Vec<Option<Option<ArrayClasses>>>);
+
+impl HeaderClasses {
+    pub(crate) fn new(module: &Module) -> Self {
+        Self(module.funcs.iter().map(|_| None).collect())
+    }
+
+    /// The classes of `func`, the function at `index` of the module.
+    pub(crate) fn of(
+        &mut self,
+        index: usize,
+        func: &Function,
+        names: &[String],
+    ) -> Option<&ArrayClasses> {
+        self.0[index]
+            .get_or_insert_with(|| array_classes(func, names))
+            .as_ref()
+    }
+}
 
 /// Frame-cell array literals: a single `alloca_bytes` def typed as an
 /// array, large enough for the header.

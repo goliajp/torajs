@@ -40,7 +40,8 @@ use torajs_core::ssa::{
     BinOp, BlockId, Function, Inst, InstKind, Module, Operand, Terminator, Type, ValueId, ValueInfo,
 };
 
-use crate::interval::elem::{ArrayClasses, array_classes};
+use crate::interval::elem::ArrayClasses;
+use crate::interval::elem_header::HeaderClasses;
 use crate::slot_forward::{resolve, rewrite_operands};
 use plan::{ARR_WORD_OFF, Word, flag_masks, header_kernel, plan, word_load};
 use torajs_core::ssa::dominator::DominatorTree;
@@ -63,17 +64,21 @@ pub struct LoadRereadStats {
     pub reads_direct: u32,
 }
 
-pub fn reread_header_words(module: &mut Module, known: Option<&[String]>) -> LoadRereadStats {
+pub(crate) fn reread_header_words(
+    module: &mut Module,
+    known: Option<&[String]>,
+    classes: &mut HeaderClasses,
+) -> LoadRereadStats {
     let names = crate::interval::module_names(known, module);
     let mut stats = LoadRereadStats::default();
-    for func in module.funcs.iter_mut() {
+    for (i, func) in module.funcs.iter_mut().enumerate() {
         if func.is_declaration() {
             continue;
         }
-        if let Some(classes) = array_classes(func, &names)
+        if let Some(classes) = classes.of(i, func, &names)
             && !classes.live.is_empty()
         {
-            promote_fn(func, &classes, &names, &mut stats);
+            promote_fn(func, classes, &names, &mut stats);
         }
     }
     stats

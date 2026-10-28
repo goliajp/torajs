@@ -39,7 +39,9 @@ use torajs_core::ssa::{
     Block, BlockId, Function, Inst, InstKind, Module, Operand, Terminator, Type, ValueId, ValueInfo,
 };
 
-use crate::interval::elem::{ArrayClasses, array_classes};
+use crate::interval::elem::ArrayClasses;
+use crate::interval::elem_header::HeaderClasses;
+use crate::load_licm::sole_entry;
 use crate::optimize::classify_pure;
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::{LoopAnalysis, NaturalLoop};
@@ -68,15 +70,19 @@ const REREAD_CALLS: &[&str] = &[
     "__torajs_arr_shift",
 ];
 
-pub fn promote_lengths(module: &mut Module, known: Option<&[String]>) -> LenPromoteStats {
+pub(crate) fn promote_lengths(
+    module: &mut Module,
+    known: Option<&[String]>,
+    classes: &mut HeaderClasses,
+) -> LenPromoteStats {
     let names = crate::interval::module_names(known, module);
     let mut stats = LenPromoteStats::default();
-    for func in module.funcs.iter_mut() {
+    for (i, func) in module.funcs.iter_mut().enumerate() {
         if func.is_declaration() {
             continue;
         }
-        if let Some(classes) = array_classes(func, &names) {
-            promote_fn(func, &classes, &names, &mut stats);
+        if let Some(classes) = classes.of(i, func, &names) {
+            promote_fn(func, classes, &names, &mut stats);
         }
     }
     stats
@@ -128,16 +134,6 @@ fn promote_fn(
             done.entry(a).or_default().extend(lp.body.iter().copied());
         }
     }
-}
-
-/// Same shape `load_licm` asks of its preheader: `pre` jumps straight
-/// to `header` and nothing else outside the loop does.
-fn sole_entry(func: &Function, pre: BlockId, header: BlockId, body: &HashSet<BlockId>) -> bool {
-    matches!(func.blocks[pre.0 as usize].term, Terminator::Br(h) if h == header)
-        && func.blocks.iter().enumerate().all(|(bi, block)| {
-            let b = BlockId(bi as u32);
-            b == pre || body.contains(&b) || !succs(&block.term).contains(&header)
-        })
 }
 
 fn succs(term: &Terminator) -> Vec<BlockId> {
@@ -374,6 +370,11 @@ mod tests {
     use super::*;
     use torajs_core::ssa::{BinOp, FuncId, IPred};
 
+    fn promote(m: &mut Module) -> LenPromoteStats {
+        let mut classes = HeaderClasses::new(m);
+        promote_lengths(m, None, &mut classes)
+    }
+
     fn decl(name: &str) -> Function {
         Function {
             name: name.into(),
@@ -474,7 +475,7 @@ mod tests {
     #[test]
     fn the_pop_loop_keeps_its_length_in_a_register() {
         let mut m = pop_loop(vec![], vec![]);
-        let st = promote_lengths(&mut m, None);
+        let st = promote(&mut m);
         assert_eq!((st.cells_promoted, st.stores_placed), (1, 1));
         let f = &m.funcs[4];
         // the preheader reads the word once into the cell
@@ -502,21 +503,21 @@ mod tests {
             InstKind::Call(FuncId(1), vec![v(0), Operand::ConstI64(1)]),
         );
         let mut m = pop_loop(vec![push], vec![]);
-        assert_eq!(promote_lengths(&mut m, None).cells_promoted, 0);
+        assert_eq!(promote(&mut m).cells_promoted, 0);
     }
 
     #[test]
     fn a_read_only_loop_is_left_to_load_licm() {
         let mut m = pop_loop(vec![], vec![]);
         m.funcs[4].blocks[2].insts.retain(|i| !is_len_store(i));
-        assert_eq!(promote_lengths(&mut m, None).cells_promoted, 0);
+        assert_eq!(promote(&mut m).cells_promoted, 0);
     }
 
     #[test]
     fn a_guard_call_sees_the_word_and_is_followed_by_a_reread() {
         let guard = inst(None, InstKind::Call(FuncId(2), vec![v(0)]));
         let mut m = pop_loop(vec![guard], vec![]);
-        assert_eq!(promote_lengths(&mut m, None).cells_promoted, 1);
+        assert_eq!(promote(&mut m).cells_promoted, 1);
         let b = &m.funcs[4].blocks[2].insts;
         assert!(is_len_store(&b[0]));
         assert!(matches!(b[1].kind, InstKind::Call(FuncId(2), _)));
@@ -541,7 +542,7 @@ mod tests {
             ty: Type::Ptr,
             name: None,
         });
-        assert_eq!(promote_lengths(&mut m, None).cells_promoted, 1);
+        assert_eq!(promote(&mut m).cells_promoted, 1);
         let b = &m.funcs[4].blocks[2].insts;
         // the bit move stays ahead of the write-back
         assert!(matches!(b[0].kind, InstKind::BitCastF64ToI64(_)));
@@ -558,7 +559,7 @@ mod tests {
             InstKind::Call(FuncId(3), vec![Operand::ConstF64(1.0)]),
         );
         let mut m = pop_loop(vec![], vec![print]);
-        assert_eq!(promote_lengths(&mut m, None).cells_promoted, 1);
+        assert_eq!(promote(&mut m).cells_promoted, 1);
         let b = &m.funcs[4].blocks[2].insts;
         let n = b.len();
         assert!(is_len_store(&b[n - 2]));

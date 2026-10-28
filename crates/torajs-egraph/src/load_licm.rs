@@ -41,7 +41,8 @@ use torajs_core::ssa::{
     Type, ValueId, visit_value_operands,
 };
 
-use crate::interval::elem::{ArrayClasses, array_classes};
+use crate::interval::elem::ArrayClasses;
+use crate::interval::elem_header::HeaderClasses;
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
 
@@ -66,15 +67,19 @@ const HEADER_READ_ONLY_CALLS: &[&str] = &[
     "__torajs_arr_species_guard",
 ];
 
-pub fn hoist_header_loads(module: &mut Module, known: Option<&[String]>) -> LoadLicmStats {
+pub(crate) fn hoist_header_loads(
+    module: &mut Module,
+    known: Option<&[String]>,
+    classes: &mut HeaderClasses,
+) -> LoadLicmStats {
     let names = crate::interval::module_names(known, module);
     let mut stats = LoadLicmStats::default();
-    for func in module.funcs.iter_mut() {
+    for (i, func) in module.funcs.iter_mut().enumerate() {
         if func.is_declaration() {
             continue;
         }
-        if let Some(classes) = array_classes(func, &names) {
-            hoist_fn(func, &classes, &names, &mut stats);
+        if let Some(classes) = classes.of(i, func, &names) {
+            hoist_fn(func, classes, &names, &mut stats);
         }
     }
     stats
@@ -226,7 +231,12 @@ fn use_counts(func: &Function) -> HashMap<ValueId, u32> {
 /// outside the loop. Otherwise a block between them (a diamond's arm,
 /// `if (c) a.length = 0` just before the loop) could write the header
 /// after the hoisted load has read it.
-fn sole_entry(func: &Function, pre: BlockId, header: BlockId, body: &HashSet<BlockId>) -> bool {
+pub(crate) fn sole_entry(
+    func: &Function,
+    pre: BlockId,
+    header: BlockId,
+    body: &HashSet<BlockId>,
+) -> bool {
     matches!(func.blocks[pre.0 as usize].term, Terminator::Br(h) if h == header)
         && func.blocks.iter().enumerate().all(|(bi, block)| {
             let b = BlockId(bi as u32);
@@ -290,6 +300,11 @@ fn written_headers(
 mod tests {
     use super::*;
     use torajs_core::ssa::{Block, FuncId, IPred, ValueInfo};
+
+    fn hoist(m: &mut Module) -> LoadLicmStats {
+        let mut classes = HeaderClasses::new(m);
+        hoist_header_loads(m, None, &mut classes)
+    }
 
     fn decl(name: &str) -> Function {
         Function {
@@ -389,7 +404,7 @@ mod tests {
     #[test]
     fn a_read_only_walk_reads_the_header_once() {
         let mut m = walk(Terminator::Br(BlockId(1)), vec![]);
-        assert_eq!(hoist_header_loads(&mut m, None).loads_hoisted, 2);
+        assert_eq!(hoist(&mut m).loads_hoisted, 2);
         let f = &m.funcs[3];
         assert_eq!(f.blocks[0].insts.len(), 3);
         assert_eq!(f.blocks[1].insts.len(), 1);
@@ -403,14 +418,14 @@ mod tests {
             InstKind::Call(FuncId(1), vec![v(0), Operand::ConstI64(1)]),
         );
         let mut m = walk(Terminator::Br(BlockId(1)), vec![push]);
-        assert_eq!(hoist_header_loads(&mut m, None).loads_hoisted, 0);
+        assert_eq!(hoist(&mut m).loads_hoisted, 0);
     }
 
     #[test]
     fn a_length_store_in_the_loop_keeps_only_the_length_load() {
         let store = mk(None, InstKind::Store(Operand::ConstI64(1), v(0), 8));
         let mut m = walk(Terminator::Br(BlockId(1)), vec![store]);
-        assert_eq!(hoist_header_loads(&mut m, None).loads_hoisted, 1);
+        assert_eq!(hoist(&mut m).loads_hoisted, 1);
         let f = &m.funcs[3];
         assert!(matches!(f.blocks[1].insts[0].kind, InstKind::Load(_, _, 8)));
         assert!(matches!(
@@ -443,13 +458,13 @@ mod tests {
                 name: None,
             });
         }
-        assert_eq!(hoist_header_loads(&mut m, None).loads_hoisted, 5);
+        assert_eq!(hoist(&mut m).loads_hoisted, 5);
         assert_eq!(m.funcs[3].blocks[2].insts.len(), 1);
         // a mask that reads the collector's buffered bit stays
         let mut buffered = lock;
         buffered[2].kind = InstKind::BinOp(BinOp::And, v(6), Operand::ConstI64(1 << 5));
         let mut m = walk(Terminator::Br(BlockId(1)), buffered);
-        assert_eq!(hoist_header_loads(&mut m, None).loads_hoisted, 2);
+        assert_eq!(hoist(&mut m).loads_hoisted, 2);
     }
 
     #[test]
@@ -477,13 +492,13 @@ mod tests {
         };
         let mut m = walk(Terminator::Br(BlockId(1)), lock((0x8290u64 << 48) as i64));
         grow(&mut m);
-        assert_eq!(hoist_header_loads(&mut m, None).loads_hoisted, 4);
+        assert_eq!(hoist(&mut m).loads_hoisted, 4);
         assert_eq!(m.funcs[3].blocks[2].insts.len(), 1);
         // the collector's buffered bit, or any bit below the flags, stays
         for mask in [1i64 << 53, (0x8290 << 48) | 1] {
             let mut m = walk(Terminator::Br(BlockId(1)), lock(mask));
             grow(&mut m);
-            assert_eq!(hoist_header_loads(&mut m, None).loads_hoisted, 2);
+            assert_eq!(hoist(&mut m).loads_hoisted, 2);
         }
     }
 
@@ -491,14 +506,14 @@ mod tests {
     fn the_pop_guard_does_not_write_the_header() {
         let guard = mk(None, InstKind::Call(FuncId(2), vec![v(0)]));
         let mut m = walk(Terminator::Br(BlockId(1)), vec![guard]);
-        assert_eq!(hoist_header_loads(&mut m, None).loads_hoisted, 2);
+        assert_eq!(hoist(&mut m).loads_hoisted, 2);
     }
 
     #[test]
     fn a_slot_write_through_the_data_pointer_does_not_stop_it() {
         let slot = mk(None, InstKind::Store(Operand::ConstI64(1), v(3), 0));
         let mut m = walk(Terminator::Br(BlockId(1)), vec![slot]);
-        assert_eq!(hoist_header_loads(&mut m, None).loads_hoisted, 2);
+        assert_eq!(hoist(&mut m).loads_hoisted, 2);
     }
 
     #[test]
@@ -509,6 +524,6 @@ mod tests {
             else_blk: BlockId(4),
         };
         let mut m = walk(diamond, vec![]);
-        assert_eq!(hoist_header_loads(&mut m, None).loads_hoisted, 0);
+        assert_eq!(hoist(&mut m).loads_hoisted, 0);
     }
 }
