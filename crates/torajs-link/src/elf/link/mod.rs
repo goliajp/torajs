@@ -9,6 +9,7 @@ mod pool;
 mod reach;
 mod start;
 mod syms;
+mod symtab;
 mod tables;
 mod user;
 
@@ -17,6 +18,7 @@ use torajs_rtimage::image::{Image, ImageError};
 
 use crate::elf::read::member_obj::ElfMemberError;
 use crate::elf::write::image::{ElfImage, ElfImageError, Segment, TlsTemplate, write_elf};
+use crate::elf::write::symtab::ElfSym;
 use crate::format::Elf64;
 use crate::isa_arm64::PageOff12Misaligned;
 use crate::link_config::LinkConfig;
@@ -127,7 +129,13 @@ pub fn link_elf(cfg: &LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
             .wrapping_add(key.1 as u64);
         ro[(layout.got_off + i * 8) as usize..][..8].copy_from_slice(&v.to_le_bytes());
     }
-    write_elf(&elf_image(&layout, start_vaddr, [text, ro, rw])).map_err(ElfLinkError::Write)
+    let symbols = if cfg.strip_member_symbols {
+        Vec::new()
+    } else {
+        symtab::rows(cfg, &pool, &live, &layout)?
+    };
+    let image = elf_image(&layout, start_vaddr, [text, ro, rw], symbols);
+    write_elf(&image).map_err(ElfLinkError::Write)
 }
 
 /// Every live member section's bytes, patched, into its segment's,
@@ -171,7 +179,12 @@ fn write_members(
 }
 
 /// The executable image of the three segments' `bytes`.
-fn elf_image(layout: &layout::Layout<'_>, entry: u64, bytes: [Vec<u8>; 3]) -> ElfImage {
+fn elf_image(
+    layout: &layout::Layout<'_>,
+    entry: u64,
+    bytes: [Vec<u8>; 3],
+    symbols: Vec<ElfSym>,
+) -> ElfImage {
     let [text, ro, rw] = bytes;
     ElfImage {
         entry,
@@ -204,6 +217,7 @@ fn elf_image(layout: &layout::Layout<'_>, entry: u64, bytes: [Vec<u8>; 3]) -> El
             memsz: t.memsz,
             align: t.align,
         }),
+        symbols,
     }
 }
 

@@ -2,3 +2,4 @@
 
 pub mod image;
 mod sections;
+pub mod symtab;

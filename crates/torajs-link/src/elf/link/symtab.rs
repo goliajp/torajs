@@ -1,0 +1,72 @@
+//! The rows of the artifact's static symbol table, written only when
+//! the build keeps the runtime's symbols (`tr build --no-strip`), as
+//! the Mach-O link keeps them in its `LC_SYMTAB` then: `_start`, the
+//! user functions, the link's own tables, and every function, object
+//! and thread-local the live member sections define. A stripped build
+//! carries no table, so the default artifact pays nothing for it.
+
+use torajs_elf::{STB_LOCAL, STT_FUNC, STT_OBJECT, STT_TLS};
+
+use super::ElfLinkError;
+use super::layout::Layout;
+use super::pool::Pool;
+use super::reach::Live;
+use super::start::START_SIZE;
+use crate::elf::read::member_obj::SymSection;
+use crate::elf::write::symtab::ElfSym;
+use crate::format::Elf64;
+use crate::link_config::LinkConfig;
+
+pub fn rows(
+    cfg: &LinkConfig<Elf64>,
+    pool: &Pool<'_>,
+    live: &Live<'_>,
+    layout: &Layout<'_>,
+) -> Result<Vec<ElfSym>, ElfLinkError> {
+    let sym = |name: &[u8], vaddr, size, kind, global| ElfSym {
+        name: name.to_vec(),
+        vaddr,
+        size,
+        kind,
+        global,
+    };
+    let start = layout.text_vaddr + layout.start_off;
+    let mut out = vec![sym(b"_start", start, START_SIZE, STT_FUNC, true)];
+    for (f, &v) in cfg.funcs.iter().zip(&layout.fn_vaddrs) {
+        if !f.bytes.is_empty() {
+            let size = f.bytes.len() as u64;
+            out.push(sym(f.name.as_bytes(), v, size, STT_FUNC, f.exported));
+        }
+    }
+    for (name, &v) in &layout.syms {
+        out.push(sym(name.as_bytes(), v, 0, STT_OBJECT, true));
+    }
+    // by name: the map's order differs from run to run
+    let mut commons: Vec<(&[u8], u64)> = layout.commons.iter().map(|(n, v)| (*n, *v)).collect();
+    commons.sort_unstable();
+    for (name, v) in commons {
+        out.push(sym(name, v, 0, STT_OBJECT, true));
+    }
+    let mut members: Vec<u32> = live.sections.iter().map(|&(m, _)| m).collect();
+    members.sort_unstable();
+    members.dedup();
+    for m in members {
+        let obj = &pool.members[m as usize].obj;
+        let symbols = obj.symbols().map_err(|e| pool.member_error(m, e))?;
+        for s in symbols {
+            let SymSection::Index(ordinal) = s.section else {
+                continue;
+            };
+            let kind = s.sym.kind();
+            if s.name.is_empty() || ![STT_FUNC, STT_OBJECT, STT_TLS].contains(&kind) {
+                continue;
+            }
+            let Some(at) = layout.section_vaddr(m, ordinal) else {
+                continue;
+            };
+            let global = s.sym.bind() != STB_LOCAL;
+            out.push(sym(s.name, at + s.sym.value, s.sym.size, kind, global));
+        }
+    }
+    Ok(out)
+}

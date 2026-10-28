@@ -4,28 +4,30 @@
 
 use torajs_elf::{
     Elf64Shdr, PF_W, PF_X, SHF_ALLOC, SHF_EXECINSTR, SHF_TLS, SHF_WRITE, SHT_NOBITS, SHT_PROGBITS,
-    SHT_STRTAB,
 };
 
 use super::image::ElfImage;
 
+/// `n` appended to the section name table `names`; its offset there.
+pub(super) fn name_in(names: &mut Vec<u8>, n: &str) -> u32 {
+    let at = names.len() as u32;
+    names.extend_from_slice(n.as_bytes());
+    names.push(0);
+    at
+}
+
 /// One section header per segment (its file bytes, then a `.bss`-like
-/// `SHT_NOBITS` tail when `memsz` is larger), `.tdata` / `.tbss` for
-/// the TLS template at file offset `tls_off`, and `.shstrtab` last;
-/// with the name table at file offset `shstrtab_off`.
+/// `SHT_NOBITS` tail when `memsz` is larger) and `.tdata` / `.tbss` for
+/// the TLS template at file offset `tls_off`, with the section name
+/// table so far; the caller adds the sections that follow the segments
+/// in the file and `.shstrtab` last.
 pub(super) fn section_headers(
     image: &ElfImage,
     offsets: &[u64],
     tls_off: Option<u64>,
-    shstrtab_off: usize,
 ) -> (Vec<Elf64Shdr>, Vec<u8>) {
     let mut names = vec![0u8];
-    let mut name = |n: &str| {
-        let at = names.len() as u32;
-        names.extend_from_slice(n.as_bytes());
-        names.push(0);
-        at
-    };
+    let mut name = |n: &str| name_in(&mut names, n);
     let header = |name, kind, flags, addr, offset, size, addralign| Elf64Shdr {
         name,
         kind,
@@ -91,8 +93,21 @@ pub(super) fn section_headers(
             ));
         }
     }
-    let n = name(".shstrtab");
-    let size = names.len() as u64;
-    out.push(header(n, SHT_STRTAB, 0, 0, shstrtab_off as u64, size, 1));
     (out, names)
+}
+
+/// A header of a section that is not loaded: `kind` at file `offset`.
+pub(super) fn file_only(name: u32, kind: u32, offset: usize, size: usize, align: u64) -> Elf64Shdr {
+    Elf64Shdr {
+        name,
+        kind,
+        flags: 0,
+        addr: 0,
+        offset: offset as u64,
+        size: size as u64,
+        link: 0,
+        info: 0,
+        addralign: align,
+        entsize: 0,
+    }
 }

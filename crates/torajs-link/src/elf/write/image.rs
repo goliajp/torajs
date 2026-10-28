@@ -15,10 +15,12 @@
 
 use torajs_elf::{
     EI_CLASS, EI_DATA, EI_NIDENT, EI_VERSION, ELFCLASS64, ELFDATA2LSB, ELFMAG, EM_AARCH64, ET_EXEC,
-    EV_CURRENT, Elf64Ehdr, Elf64Phdr, Elf64Shdr, PF_R, PF_W, PT_GNU_STACK, PT_LOAD, PT_TLS,
+    EV_CURRENT, Elf64Ehdr, Elf64Phdr, Elf64Shdr, Elf64Sym, PF_R, PF_W, PT_GNU_STACK, PT_LOAD,
+    PT_TLS, SHT_STRTAB, SHT_SYMTAB,
 };
 
-use super::sections::section_headers;
+use super::sections::{file_only, name_in, section_headers};
+use super::symtab::{self, ElfSym};
 use crate::format::{Elf64, ObjectFormat};
 
 /// A loaded segment: `bytes` at `vaddr`, `memsz - bytes.len()` zero
@@ -52,6 +54,8 @@ pub struct ElfImage {
     /// In rising address order; the first one starts with the headers.
     pub segments: Vec<Segment>,
     pub tls: Option<TlsTemplate>,
+    /// The static symbol table's rows; none writes no `.symtab`.
+    pub symbols: Vec<ElfSym>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,10 +127,28 @@ pub fn write_elf(image: &ElfImage) -> Result<Vec<u8>, ElfImageError> {
         out.resize(off as usize, 0);
         out.extend_from_slice(&s.bytes);
     }
-    let shoff = out.len().next_multiple_of(8);
-    out.resize(shoff, 0);
-    let (shdrs, shstrtab) = section_headers(image, &offsets, tls_off, shoff);
-    out.extend_from_slice(&shstrtab);
+    let (mut shdrs, mut names) = section_headers(image, &offsets, tls_off);
+    out.resize(out.len().next_multiple_of(8), 0);
+    if !image.symbols.is_empty() {
+        let (rows, strings, first_global) = symtab::encode(&image.symbols, &shdrs, image.tls);
+        let strtab = shdrs.len() + 1;
+        let mut h = file_only(
+            name_in(&mut names, ".symtab"),
+            SHT_SYMTAB,
+            out.len(),
+            rows.len(),
+            8,
+        );
+        (h.link, h.info, h.entsize) = (strtab as u32, first_global, Elf64Sym::SIZE as u64);
+        shdrs.push(h);
+        out.extend_from_slice(&rows);
+        let n = name_in(&mut names, ".strtab");
+        shdrs.push(file_only(n, SHT_STRTAB, out.len(), strings.len(), 1));
+        out.extend_from_slice(&strings);
+    }
+    let n = name_in(&mut names, ".shstrtab");
+    shdrs.push(file_only(n, SHT_STRTAB, out.len(), names.len(), 1));
+    out.extend_from_slice(&names);
     let sh_at = out.len().next_multiple_of(8);
     out.resize(sh_at, 0);
     for h in &shdrs {
@@ -250,6 +272,7 @@ mod tests {
                 memsz: 0x30,
                 align: 8,
             }),
+            symbols: Vec::new(),
         }
     }
 
