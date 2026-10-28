@@ -114,9 +114,9 @@ impl crate::ssa_lower::LowerCtx<'_> {
                 return v;
             }
             match ty_ann {
-                // a `number | undefined` asserted `number` is no
-                // ToNumber: an `undefined` it holds stays one, in the
-                // F64 slot's own spelling of it
+                // a nullable number asserted `number` keeps an
+                // `undefined` it holds, in the F64 slot's own spelling
+                // of it, instead of turning it into NaN
                 "number" if self.holds_nullable_number(inner) => {
                     let v = self.f.append_inst(
                         self.cur_block,
@@ -183,7 +183,11 @@ impl crate::ssa_lower::LowerCtx<'_> {
         inner_op
     }
 
-    /// Whether the checker typed `e` as `number | undefined`.
+    /// Whether the checker typed `e` as `Nullable(Number)`, which
+    /// stands for `number | undefined` and `number | null` alike. The
+    /// cast keeps an `undefined` in the F64 slot's sentinel; a `null`
+    /// still goes through ToNumber (to 0), as an F64 slot has no
+    /// spelling of `null`.
     fn holds_nullable_number(&self, e: ExprId) -> bool {
         matches!(
             self.expr_types.get(&e),

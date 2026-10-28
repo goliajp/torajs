@@ -31,7 +31,8 @@ pub(super) fn build_row(ast: &mut Ast, moves: RowMoves) -> RowEdit {
             .as_deref()
             .map_or_else(|| "any".to_string(), carrier_ann);
         // a required parameter stays one: it counts toward the
-        // method's `length` (§10.2.11 ExpectedArgumentCount)
+        // method's `length` (the parameters before the first default
+        // or rest)
         if !matches!(binds, Binds::Arrived) {
             p.default = Some(implicit_optional_default(ast, Some(&spelled)));
         }
