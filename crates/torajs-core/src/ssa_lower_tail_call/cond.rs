@@ -1,4 +1,8 @@
-//! `return c ? a : b` with a call in tail position in an arm.
+//! `return c ? a : b` with a call in tail position in an arm, and the
+//! entry for every `return` whose value has one in a tail position
+//! other than the value itself: an arm of a conditional, or the right
+//! operand of `&&`, `||`, `??` or of a comma (`logical`), nested in
+//! any order.
 
 use super::logical::{lower_short_circuit_return, tail_call_in};
 use super::takes_tail_calls;

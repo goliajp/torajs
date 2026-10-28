@@ -1,6 +1,9 @@
 //! A call in tail position (§15.10.1 IsInTailPosition) through the
 //! any lane: `return f(args…)` in a strict function body, where `f`
-//! is an `any` value.
+//! is an `any` value, or such a call in a tail position of the
+//! `return`'s value (§15.10.2: an arm of a conditional, the right
+//! operand of `&&`, `||`, `??` or of a comma), which `cond` and
+//! `logical` lower to a `return` of its own.
 //!
 //! §15.10.3 PrepareForTailCall wants the caller's frame gone before
 //! the callee runs. The ordinary any-call keeps it: its argv is a
@@ -15,8 +18,11 @@
 //!
 //! Every body borrows its arguments, so nothing the site owns can be
 //! handed over: an argument qualifies only when it needs no release —
-//! a box of an immediate, or a template object the site cache keeps.
-//! Any other argument keeps the ordinary call.
+//! a box of an immediate, a template object the site cache keeps, or
+//! an `any` parameter of the function the body borrows and never
+//! writes, or writes only with a literal default (`forward`), which
+//! the first caller that kept its frame still holds. Any other
+//! argument keeps the ordinary call.
 //!
 //! The callee is borrowed the same way. A binding whose holder
 //! outlives the frame — a parameter the caller passed, a capture the
