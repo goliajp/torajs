@@ -88,9 +88,13 @@ pub enum RelocKind {
     /// The high part of a thread-local's offset: Mach-O `ADRP` to the
     /// variable's descriptor, ELF `ADD` imm12 of `TPREL >> 12`.
     TlsHi,
-    /// The low part of a thread-local's offset: Mach-O `LDR` imm12 of
-    /// the descriptor, ELF `ADD` imm12 of `TPREL & 0xfff`.
+    /// The low part of a thread-local's offset, which must fit: Mach-O
+    /// `LDR` imm12 of the descriptor, ELF `ADD` imm12 of `TPREL` below
+    /// 4096 (`R_AARCH64_TLSLE_ADD_TPREL_LO12`).
     TlsLo,
+    /// The low 12 bits of a thread-local's offset, unchecked: ELF `ADD`
+    /// imm12 of `TPREL & 0xfff` (`R_AARCH64_TLSLE_ADD_TPREL_LO12_NC`).
+    TlsLoNc,
     /// An 8-byte absolute address: `S + A`.
     Abs64,
     /// A 4-byte absolute address.

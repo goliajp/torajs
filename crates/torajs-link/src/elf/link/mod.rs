@@ -20,7 +20,7 @@ use crate::elf::write::image::{ElfImage, ElfImageError, Segment, TlsTemplate, wr
 use crate::format::Elf64;
 use crate::isa_arm64::PageOff12Misaligned;
 use crate::link_config::LinkConfig;
-use crate::member_record::{MemberObject, SectionKind};
+use crate::member_record::{MemberObject, RelocKind, SectionKind};
 use crate::resolve::{NamedSlots, SymLookup, apply_relocs};
 use layout::Seg;
 use pool::Pool;
@@ -49,6 +49,12 @@ pub enum ElfLinkError {
     BranchOutOfRange {
         site: u64,
         target: u64,
+    },
+    /// A relocation's value does not fit the field it patches.
+    RelocOverflow {
+        site: u64,
+        kind: RelocKind,
+        value: i64,
     },
     Misaligned(PageOff12Misaligned),
     /// A thread-local relocation to something outside the block.
