@@ -20,17 +20,20 @@ use std::collections::HashMap;
 
 use super::pool::Pool;
 use super::reach::{Live, SymKey};
-use super::start::{AUXV_SYM, START_SIZE};
-use super::tables::{Tables, lay_tables};
+use super::start::START_SIZE;
+use super::tables::Tables;
 use crate::format::{Elf64, ObjectFormat};
 use crate::isa_arm64::TEXT_FN_ALIGN;
 use crate::link_config::LinkConfig;
 use crate::member_record::SectionKind;
 use crate::resolve::SymTable;
-use crate::user_data_globals_layout::{
-    apply_user_data_global_overrides, compute_user_data_globals_layout,
-};
 use torajs_elf::{Elf64Ehdr, Elf64Phdr};
+
+mod ro;
+mod rw;
+
+use ro::place_ro;
+use rw::place_rw;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Seg {
@@ -233,187 +236,6 @@ fn place_text(
     }
 }
 
-/// What `.rodata` holds, and where.
-struct RoPart<'a> {
-    vaddr: u64,
-    len: u64,
-    tables: Tables,
-    tables_off: u64,
-    got_off: u64,
-    got: HashMap<(SymKey<'a>, i64), u64>,
-    ctors: (u64, u64),
-}
-
-/// The members' read-only sections, the tables, the GOT, the
-/// constructor lists.
-fn place_ro<'a>(
-    cfg: &LinkConfig<Elf64>,
-    pool: &Pool<'a>,
-    live: &Live<'a>,
-    text: &TextPart,
-    sections: &mut HashMap<(u32, u32), Placed>,
-) -> RoPart<'a> {
-    let page = Elf64::PAGE;
-    let vaddr = align_up(text.vaddr + text.len, page) + text.len % page;
-    let cur = place_kind(pool, live, SectionKind::ReadOnly, Seg::Ro, 0, 1, sections);
-    let tables_off = align_up(cur, 16);
-    let tables = lay_tables(cfg, tables_off as u32, vaddr + tables_off);
-    let got_off = align_up(tables_off + u64::from(tables.total), 8);
-    let got: HashMap<_, _> = (live.got.iter().enumerate())
-        .map(|(i, k)| (*k, i as u64))
-        .collect();
-    let ctors_off = align_up(got_off + 8 * got.len() as u64, 8);
-    let mut cur = ctors_off;
-    // back to back, no padding between: `_start` calls every word
-    for (m, o) in constructor_order(pool, live) {
-        let s = pool.section(m, o).expect("live sections exist");
-        sections.insert(
-            (m, o),
-            Placed {
-                seg: Seg::Ro,
-                off: cur,
-            },
-        );
-        cur += s.size;
-    }
-    let rw_align = max_align(pool, live, &[SectionKind::Data, SectionKind::Bss])
-        .max(tls_align(pool, live))
-        .max(u64::from(TEXT_FN_ALIGN));
-    RoPart {
-        vaddr,
-        len: align_up(cur, rw_align),
-        tables,
-        tables_off,
-        got_off,
-        got,
-        ctors: (vaddr + ctors_off, vaddr + cur),
-    }
-}
-
 fn tls_align(pool: &Pool<'_>, live: &Live<'_>) -> u64 {
     max_align(pool, live, &[SectionKind::TlsData, SectionKind::TlsBss])
-}
-
-/// What `.data` holds, and where.
-struct RwPart<'a> {
-    vaddr: u64,
-    file_len: u64,
-    memsz: u64,
-    tcb_vaddr: u64,
-    auxv_vaddr: u64,
-    tls: Option<TlsInfo>,
-    commons: HashMap<&'a [u8], u64>,
-    /// The user data globals and the auxiliary vector word.
-    syms: SymTable,
-}
-
-/// The members' data, the thread control block and the main thread's
-/// thread-local block, then the zero-filled tail.
-fn place_rw<'a>(
-    cfg: &LinkConfig<Elf64>,
-    pool: &Pool<'a>,
-    live: &Live<'a>,
-    has_tls: bool,
-    (text, ro): (&TextPart, &RoPart<'a>),
-    sections: &mut HashMap<(u32, u32), Placed>,
-) -> RwPart<'a> {
-    let page = Elf64::PAGE;
-    let vaddr = align_up(ro.vaddr + ro.len, page) + (text.len + ro.len) % page;
-    let tls_align = tls_align(pool, live);
-    let cur = place_kind(pool, live, SectionKind::Data, Seg::Rw, 0, 1, sections);
-    let tp_off = align_up(16, tls_align);
-    let tcb_off = align_up(cur, tls_align.max(16));
-    let tmpl_off = tcb_off + tp_off;
-    let file_len = place_kind(
-        pool,
-        live,
-        SectionKind::TlsData,
-        Seg::Rw,
-        tmpl_off,
-        1,
-        sections,
-    );
-    let cur = place_kind(
-        pool,
-        live,
-        SectionKind::TlsBss,
-        Seg::Rw,
-        file_len,
-        1,
-        sections,
-    );
-    let tls = has_tls.then_some(TlsInfo {
-        tmpl_vaddr: vaddr + tmpl_off,
-        filesz: file_len - tmpl_off,
-        memsz: cur - tmpl_off,
-        align: tls_align,
-        tp_off,
-    });
-    let mut cur = place_kind(pool, live, SectionKind::Bss, Seg::Rw, cur, 1, sections);
-    let mut commons = HashMap::new();
-    for &(name, size, align) in &live.commons {
-        cur = align_up(cur, align);
-        commons.insert(name, vaddr + cur);
-        cur += size;
-    }
-    let data_globals = compute_user_data_globals_layout(&cfg.data_globals, vaddr + cur);
-    if !cfg.data_globals.is_empty() {
-        cur = data_globals.vaddr - vaddr + u64::from(data_globals.total_vmsize);
-    }
-    let auxv_vaddr = vaddr + align_up(cur, 8);
-    let mut syms = SymTable::new();
-    apply_user_data_global_overrides(&data_globals, &mut syms);
-    syms.insert(AUXV_SYM.into(), auxv_vaddr);
-    RwPart {
-        vaddr,
-        file_len,
-        memsz: (auxv_vaddr - vaddr + 8).max(file_len),
-        tcb_vaddr: vaddr + tcb_off,
-        auxv_vaddr,
-        tls,
-        commons,
-        syms,
-    }
-}
-
-/// The live constructor lists in the order they run: every
-/// `.preinit_array`, then the `.init_array.<N>` lists by rising `N`
-/// and the unnumbered ones as `N` = 65536, ld's
-/// `SORT_BY_INIT_PRIORITY`; pull order within each.
-fn constructor_order(pool: &Pool<'_>, live: &Live<'_>) -> Vec<(u32, u32)> {
-    let mut lists: Vec<((u8, u32), (u32, u32))> = live
-        .sections
-        .iter()
-        .filter_map(|&(m, o)| {
-            let s = pool.section(m, o)?;
-            let rank = match s.kind {
-                SectionKind::PreinitArray => (0, 0),
-                SectionKind::InitArray => (1, init_priority(s.name)),
-                _ => return None,
-            };
-            Some((rank, (m, o)))
-        })
-        .collect();
-    lists.sort_by_key(|&(rank, _)| rank);
-    lists.into_iter().map(|(_, at)| at).collect()
-}
-
-/// The priority an `.init_array.<N>` name carries, 65536 for any other.
-fn init_priority(name: &[u8]) -> u32 {
-    name.strip_prefix(b".init_array.")
-        .and_then(|n| std::str::from_utf8(n).ok()?.parse().ok())
-        .unwrap_or(65536)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::init_priority;
-
-    #[test]
-    fn numbered_lists_run_first_by_number() {
-        assert_eq!(init_priority(b".init_array.90"), 90);
-        assert_eq!(init_priority(b".init_array.00099"), 99);
-        assert_eq!(init_priority(b".init_array"), 65536);
-        assert!(init_priority(b".init_array.90") < init_priority(b".init_array"));
-    }
 }
