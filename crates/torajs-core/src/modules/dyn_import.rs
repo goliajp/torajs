@@ -48,6 +48,7 @@ use super::deconflict::{
 };
 use super::dyn_import_poison::speculative_probe;
 use super::export_faces::{collect_bare_exports, collect_own_export_names};
+use super::resolve_path::find_module_file;
 use super::{WorkItem, decl_name, resolve_path};
 
 /// The dispatcher FnDecl's name. Parser-minted at every `import()`
@@ -108,8 +109,10 @@ pub(super) fn seed_candidates(
 /// A candidate is accepted when:
 /// - the literal is relative (`./` / `../`) — bare names are package
 ///   specifiers, absolute paths are not module code we bake;
-/// - it resolves to an existing file ([`resolve_path`], which also
-///   tries the `.ts` suffix fallback);
+/// - it resolves to an existing file ([`find_module_file`], which
+///   probes extensions and `index` files in bun's order). A file tr
+///   cannot load yet (`.tsx`, `.json`, ...) is a candidate that
+///   rejects with that reason;
 /// - a speculative parse succeeds (the file may be any bytes — a
 ///   candidate must not turn the build into a parse error). A file
 ///   that lexes / parses wrong, or trips a module top-level early
@@ -136,8 +139,13 @@ fn collect_candidates(ast: &Ast, base_dir: &Path) -> Vec<(String, Result<PathBuf
         if !seen_lits.insert(lit) {
             continue;
         }
-        let Ok(path) = resolve_path(base_dir, lit) else {
-            continue;
+        let path = match find_module_file(base_dir, lit) {
+            Ok(Some(path)) => path,
+            Ok(None) => continue,
+            Err(msg) => {
+                out.push((lit.to_string(), Err(msg)));
+                continue;
+            }
         };
         if seen_paths.contains(&path) {
             // Two spellings of one file: the first literal claimed it.

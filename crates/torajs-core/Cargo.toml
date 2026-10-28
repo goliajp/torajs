@@ -185,6 +185,9 @@ torajs-ucd = { path = "../torajs-ucd" }
 # Host-side only: WTF-8 is the compile-time spelling of a string
 # literal's value (UTF-16 code units, lone surrogates included).
 torajs-wtf8 = { path = "../torajs-wtf8" }
+# Host-side only: specifier classification and the extension / index
+# probing order of relative and absolute imports.
+torajs-resolve = { path = "../torajs-resolve" }
 # Ordering-only edges for the last archives build.rs lists; nothing in
 # this crate names them. torajs-panic-runtime is `#![panic_runtime]`
 # under release-build.sh, which is harmless here: rustc loads an

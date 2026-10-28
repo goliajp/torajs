@@ -69,6 +69,7 @@
 
 use crate::ast::Ast;
 use std::path::{Path, PathBuf};
+use torajs_resolve::Specifier;
 
 /// One named entry in an `import` clause: `(orig_name, alias)`. `alias`
 /// is `Some` for `import { foo as bar }`, `None` otherwise.
@@ -339,10 +340,11 @@ fn check_k2_form(
 
 /// True for module sources that map to runtime built-ins instead of
 /// user files — the one list both the resolver and
-/// `ast::desugar_builtin_imports` read.
+/// `ast::desugar_builtin_imports` read. A Node builtin outside it is
+/// not implemented and fails in [`resolve_path`].
 pub(crate) fn is_builtin_module_source(source: &str) -> bool {
     matches!(
-        source,
-        "fs" | "node:fs" | "fs/promises" | "node:fs/promises"
+        Specifier::parse(source),
+        Ok(Specifier::Builtin("fs" | "fs/promises"))
     )
 }

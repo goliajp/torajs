@@ -1543,6 +1543,7 @@ dependencies = [
  "torajs-regex",
  "torajs-regexp-lane",
  "torajs-regexp-protocol",
+ "torajs-resolve",
  "torajs-rtimage-macro",
  "torajs-str",
  "torajs-structmeta",
