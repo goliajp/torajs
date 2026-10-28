@@ -56,6 +56,7 @@ pub mod late_gvn;
 pub mod len_promote;
 pub mod load_licm;
 pub mod loop_rotate;
+pub mod loop_unswitch;
 pub mod loop_widen;
 pub mod map_find_cse;
 pub mod mem2reg;

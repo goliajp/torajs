@@ -44,7 +44,7 @@ impl FastCopy {
 
 /// A single-def value the region defines and something outside it
 /// reads: only one of the two copies defines it under that id.
-pub(super) fn escapes(
+pub(crate) fn escapes(
     func: &Function,
     region: &HashSet<BlockId>,
     cells: &HashSet<ValueId>,

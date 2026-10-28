@@ -11,7 +11,7 @@ use torajs_core::ssa::{
 };
 
 /// `IS_LATIN1` in a string's packed header word (flags u16 at +6, bit 1).
-pub(super) const STR_IS_LATIN1: i64 = 0x0002 << 48;
+pub(crate) const STR_IS_LATIN1: i64 = 0x0002 << 48;
 /// Byte offset of a string's length word (an `I32`).
 pub(super) const STR_LEN_OFF: u64 = 8;
 
