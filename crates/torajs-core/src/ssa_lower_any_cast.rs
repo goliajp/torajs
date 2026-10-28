@@ -114,6 +114,18 @@ impl crate::ssa_lower::LowerCtx<'_> {
                 return v;
             }
             match ty_ann {
+                // a `number | undefined` asserted `number` is no
+                // ToNumber: an `undefined` it holds stays one, in the
+                // F64 slot's own spelling of it
+                "number" if self.holds_nullable_number(inner) => {
+                    let v = self.f.append_inst(
+                        self.cur_block,
+                        InstKind::Call(self.intrinsics.any_to_f64_slot, vec![inner_op]),
+                        Type::F64,
+                        None,
+                    );
+                    return Operand::Value(v);
+                }
                 "number" => return self.coerce_any_to_number(inner_op, Type::F64),
                 // a cast is no ToString: `null` / `undefined` keep the
                 // Str slot's own spelling of them, as at a `string`
@@ -169,5 +181,13 @@ impl crate::ssa_lower::LowerCtx<'_> {
             }
         }
         inner_op
+    }
+
+    /// Whether the checker typed `e` as `number | undefined`.
+    fn holds_nullable_number(&self, e: ExprId) -> bool {
+        matches!(
+            self.expr_types.get(&e),
+            Some(crate::check::Type::Nullable(t)) if **t == crate::check::Type::Number
+        )
     }
 }

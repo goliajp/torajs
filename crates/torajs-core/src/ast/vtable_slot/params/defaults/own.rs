@@ -24,11 +24,15 @@
 //! call sites are still checked against `T`, `null` stays apart from
 //! `undefined`, and the stub's slot takes the same spelling, so the
 //! rows still agree. A row whose parameter is optional (`x?: T`)
-//! already has that spelling and binds no default. Rows whose defaults
+//! already has that spelling and binds no default. A row whose
+//! parameter is required where another row's has a default binds
+//! none either: it is entered with the `undefined` the call site sent
+//! (an override `t(x: number)` called as `b.t()` through a base whose
+//! `t(x = 6)` it replaces sees `x` undefined), narrowed into the
+//! declared type's own spelling of `undefined`. Rows whose defaults
 //! agree keep the pad and their narrow parameters. A slot the rows'
 //! shapes already disagree about is the join's
-//! ([`super::super::plan_one_root`]), and a default that may not move,
-//! or a disagreeing position some row leaves without any default,
+//! ([`super::super::plan_one_root`]), and a default that may not move
 //! leaves the slot as it was.
 //!
 //! The pass runs right after `materialize_expr_defaults`, while a
@@ -48,9 +52,22 @@ use crate::parser::param_optional_default::implicit_optional_default;
 /// Every top-level declaration's parameters, by name.
 type Table<'a> = HashMap<&'a str, &'a [Param]>;
 
-/// One row's touched parameters: `(index, the parameter, the default
-/// its body binds)`.
-type RowMoves = Vec<(usize, Param, Option<ExprId>)>;
+/// What one row's moved parameter binds at the head of its body.
+#[derive(Clone, Copy)]
+enum Binds {
+    /// Its own default, when the carrier arrives `undefined`.
+    Default(ExprId),
+    /// Nothing: a required parameter takes whatever arrived,
+    /// `undefined` included.
+    Arrived,
+    /// Nothing, and no narrowing: a stub never runs, and an optional
+    /// parameter already reads as its carrier.
+    Spelling,
+}
+
+/// One row's touched parameters: `(index, the parameter, what its
+/// body binds)`.
+type RowMoves = Vec<(usize, Param, Binds)>;
 
 /// One row's new parameters by index, and the guards its body starts
 /// with.
@@ -103,12 +120,11 @@ fn plan(ast: &Ast) -> Vec<(String, RowMoves)> {
         let stub_rows = stubs.get(m.as_str()).filter(|_| by_root.len() == 1);
         for root in roots {
             let rows = &by_root[root];
-            let Some(first) = plan_root(ast, &table, rows, &global_fns) else {
+            let Some(moved) = plan_root(ast, &table, rows, &global_fns) else {
                 continue;
             };
-            let width = user_params(&table, &rows[0]).map_or(0, <[Param]>::len);
             for r in rows.iter().chain(stub_rows.into_iter().flatten()) {
-                out.push((r.clone(), row_moves(ast, &table, r, first..width)));
+                out.push((r.clone(), row_moves(ast, &table, r, &moved)));
             }
         }
     }
@@ -128,15 +144,19 @@ fn stubs_by_method(table: &Table<'_>) -> HashMap<String, Vec<String>> {
     out
 }
 
-/// One row's defaulted parameters in `span`; a stub binds none.
-fn row_moves(ast: &Ast, table: &Table<'_>, r: &str, span: std::ops::Range<usize>) -> RowMoves {
+/// One row's parameters at the `moved` positions; a stub binds none.
+fn row_moves(ast: &Ast, table: &Table<'_>, r: &str, moved: &[usize]) -> RowMoves {
     let ps = user_params(table, r).unwrap_or(&[]);
     let stub = r.starts_with("__dispatch_");
-    (ps.iter().enumerate().take(span.end).skip(span.start))
-        .filter(|(_, p)| p.default.is_some())
+    (moved.iter().filter_map(|&i| Some((i, ps.get(i)?))))
         .map(|(i, p)| {
-            let d = p.default.filter(|&d| !stub && carries(ast, d));
-            (i + 1, p.clone(), d)
+            let binds = match p.default {
+                _ if stub => Binds::Spelling,
+                None => Binds::Arrived,
+                Some(d) if carries(ast, d) => Binds::Default(d),
+                Some(_) => Binds::Spelling,
+            };
+            (i + 1, p.clone(), binds)
         })
         .collect()
 }
@@ -147,14 +167,15 @@ fn user_params<'a>(table: &Table<'a>, name: &str) -> Option<&'a [Param]> {
     (ps.first()?.name == "__this").then(|| &ps[1..])
 }
 
-/// The first position the rows' defaults disagree at, when every
-/// defaulted position from there on can move in every row.
+/// The positions to move: every one from the first the rows'
+/// defaults disagree at on that some row gives a default, when every
+/// such default can move.
 fn plan_root(
     ast: &Ast,
     table: &Table<'_>,
     rows: &[String],
     global_fns: &[String],
-) -> Option<usize> {
+) -> Option<Vec<usize>> {
     let lists: Vec<&[Param]> = rows
         .iter()
         .map(|r| user_params(table, r))
@@ -172,13 +193,14 @@ fn plan_root(
         let d0 = head[i].default;
         lists.iter().any(|ps| !same_default(ast, ps[i].default, d0))
     })?;
+    let mut moved = Vec::new();
     for i in first..head.len() {
         if lists.iter().all(|ps| ps[i].default.is_none()) {
             continue;
         }
+        moved.push(i);
         for ps in &lists {
-            let d = ps[i].default?;
-            if !carries(ast, d) {
+            if !ps[i].default.is_some_and(|d| carries(ast, d)) {
                 continue;
             }
             let prior: Vec<String> = std::iter::once("__this".to_string())
@@ -187,7 +209,7 @@ fn plan_root(
             materialize::guardable_default(ast, &ps[i], global_fns, &prior, true)?;
         }
     }
-    Some(first)
+    Some(moved)
 }
 
 /// Two rows' parameters agree on their type once both are carriers:
@@ -227,40 +249,52 @@ fn same_default(ast: &Ast, a: Option<ExprId>, b: Option<ExprId>) -> bool {
 fn build_row(ast: &mut Ast, moves: RowMoves) -> RowEdit {
     let mut params = Vec::with_capacity(moves.len());
     let mut head: Vec<Stmt> = Vec::new();
-    for (pi, mut p, d) in moves {
+    for (pi, mut p, binds) in moves {
         let ann = p.type_ann.clone().filter(|t| t.trim() != "any");
         let spelled = ann
             .as_deref()
             .map_or_else(|| "any".to_string(), carrier_ann);
-        p.default = Some(implicit_optional_default(ast, Some(&spelled)));
+        // a required parameter stays one: it counts toward the
+        // method's `length` (§10.2.11 ExpectedArgumentCount)
+        if !matches!(binds, Binds::Arrived) {
+            p.default = Some(implicit_optional_default(ast, Some(&spelled)));
+        }
         p.type_ann = Some(spelled);
-        if let Some(d) = d {
-            bind_default(ast, &mut p, ann, d, &mut head);
+        match binds {
+            Binds::Default(d) => bind_default(ast, &mut p, ann, Some(d), &mut head),
+            Binds::Arrived => bind_default(ast, &mut p, ann, None, &mut head),
+            Binds::Spelling => {}
         }
         params.push((pi, p));
     }
     (params, head)
 }
 
-/// Guard the carrier with the row's own default, then narrow it back
-/// to the declared type under the parameter's own name. The narrowed
-/// binding is a `var`, as the parameter it stands for may be
-/// redeclared by one (`var x;` in the body starts from the value the
-/// parameter holds, §10.2.11).
+/// Guard the carrier with the row's own default, if it has one, then
+/// narrow it back to the declared type under the parameter's own
+/// name. Without a default the narrowing keeps an `undefined` that
+/// arrived (the cast of a `T | undefined` carrier is no conversion).
+/// The narrowed binding is a `var`, as the parameter it stands for
+/// may be redeclared by one (`var x;` in the body starts from the
+/// value the parameter holds, §10.2.11).
 fn bind_default(
     ast: &mut Ast,
     p: &mut Param,
     ann: Option<String>,
-    d: ExprId,
+    d: Option<ExprId>,
     head: &mut Vec<Stmt>,
 ) {
     let Some(t) = ann else {
-        head.push(materialize::build_default_guard(ast, &p.name, d));
+        if let Some(d) = d {
+            head.push(materialize::build_default_guard(ast, &p.name, d));
+        }
         return;
     };
     let carrier = format!("__dflt_{}", p.name);
     let own = std::mem::replace(&mut p.name, carrier);
-    head.push(materialize::build_default_guard(ast, &p.name, d));
+    if let Some(d) = d {
+        head.push(materialize::build_default_guard(ast, &p.name, d));
+    }
     let read = ast.add_expr(Expr::Ident(p.name.clone()));
     let init = ast.add_expr(Expr::As {
         expr: read,
@@ -364,6 +398,30 @@ mod tests {
         move_disagreeing_defaults(&mut ast);
         let carrier = ("__dflt_x".to_string(), "__nullable(string)".to_string(), 2);
         assert_eq!(shape(&ast, "__cm_B__t"), carrier);
+    }
+
+    #[test]
+    fn a_required_override_takes_what_arrived() {
+        let mut ast = chain("number", 6.0, 13.0);
+        // B's override drops the default: `t(x: number)`
+        for s in &mut ast.stmts {
+            if let Stmt::FnDecl { name, params, .. } = s
+                && name == "__cm_B__t"
+            {
+                params[1].default = None;
+            }
+        }
+        move_disagreeing_defaults(&mut ast);
+        let guarded = ("__dflt_x".to_string(), "__nullable(number)".to_string(), 2);
+        assert_eq!(shape(&ast, "__cm_A__t"), guarded);
+        // no guard, only the narrowing, and still a required parameter
+        let narrowed = ("__dflt_x".to_string(), "__nullable(number)".to_string(), 1);
+        assert_eq!(shape(&ast, "__cm_B__t"), narrowed);
+        let required = ast.stmts.iter().any(|s| {
+            matches!(s, Stmt::FnDecl { name, params, .. }
+                if name == "__cm_B__t" && params[1].default.is_none())
+        });
+        assert!(required);
     }
 
     #[test]

@@ -1,0 +1,30 @@
+B undefined undefined true NaN NaN
+undefined
+B 2.5 number false 5 3
+2.5
+B 0 number false 0 0.5
+0
+B NaN number false NaN NaN
+NaN
+B undefined undefined true NaN NaN
+undefined
+B:undefined:1.5:true
+B:x:1.5:false
+B:y:0:false
+C -0.75 number
+-0.75
+C NaN number
+NaN
+A 6.5 number
+6.5 A:base:0.25
+A 6.5 number
+6.5 A:base:0.25
+B undefined undefined true NaN NaN
+undefined B:undefined:1.5:true
+C -0.75 number
+-0.75 B:undefined:1.5:true
+B undefined undefined true NaN NaN
+B -1.25 number false -2.5 -0.75
+B:undefined:1.5:true
+B undefined undefined true NaN NaN
+1 0 0 1

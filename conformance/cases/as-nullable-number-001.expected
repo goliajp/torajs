@@ -1,0 +1,7 @@
+undefined undefined true NaN NaN
+undefined undefined true NaN NaN
+0 number false 0 0.5
+-0.75 number false -1.5 -0.25
+NaN number false NaN NaN
+undefined undefined
+2.5 number
