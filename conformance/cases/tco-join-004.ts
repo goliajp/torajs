@@ -1,7 +1,8 @@
 "use strict";
 // Left operands of `&&` / `||` / `??` in front of a strict tail call
-// that are functions: a choice between top-level functions and a named
-// function come back as the function itself.
+// that are functions or answer undefined: a choice between top-level
+// functions and a named function come back as the function itself, and
+// a call typed void is undefined, so `||` and `??` go on to the call.
 // The chains are deep enough that a kept frame per round overflows
 // the stack.
 const DEPTH = 200000;
@@ -34,3 +35,18 @@ function namedNullish(n: any): any {
   return dbl ?? namedNullish(n - 1);
 }
 console.log(named(1)(5), namedNullish(1)(5));
+
+// a call typed void answers undefined: `||` and `??` run the call
+let count = 0;
+function tick(n: number): void {
+  count += n > 0 ? 1 : 0;
+}
+function ors(n: any): any {
+  if (n === 0) return count;
+  return tick(n) || ors(n - 1);
+}
+function nullish(n: any): any {
+  if (n === 0) return count;
+  return tick(n) ?? nullish(n - 1);
+}
+console.log(ors(DEPTH), nullish(DEPTH), count);

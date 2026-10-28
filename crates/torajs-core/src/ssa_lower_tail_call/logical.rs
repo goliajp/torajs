@@ -61,10 +61,12 @@ pub(super) fn lower_short_circuit_return(ctx: &mut LowerCtx<'_>, eid: ExprId) ->
         return false;
     }
     let left_ty = ctx.expr_types.get(&left);
-    let nullish_left = matches!(left_ty, Some(T::Null | T::Undefined));
+    // a call typed void answers undefined
+    let nullish_left = matches!(left_ty, Some(T::Null | T::Undefined | T::Void));
     let op = match op {
-        // `null || f()` is `f()` once the left side has run (§13.13)
-        Op::Or if nullish_left => Op::Comma,
+        // `null || f()` and `null ?? f()` are `f()` once the left side
+        // has run (§13.13)
+        Op::Or | Op::Nullish if nullish_left => Op::Comma,
         // the right side never runs
         Op::And if nullish_left => return false,
         Op::Nullish
