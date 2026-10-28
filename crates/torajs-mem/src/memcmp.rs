@@ -46,9 +46,31 @@ pub unsafe extern "C" fn memcmp(a: *const c_void, b: *const c_void, n: usize) ->
     0
 }
 
+/// `bcmp(a, b, n) -> i32`: 0 if equal, non-zero otherwise. LLVM lowers
+/// an equality test of `memcmp` to it on Linux targets; there is no
+/// libc behind a static torajs executable to supply it.
+///
+/// # Safety
+///
+/// As [`memcmp`].
+#[cfg(target_os = "linux")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn bcmp(a: *const c_void, b: *const c_void, n: usize) -> i32 {
+    unsafe { memcmp(a, b, n) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn bcmp_is_zero_only_when_equal() {
+        let r = unsafe { bcmp(b"abc".as_ptr().cast(), b"abd".as_ptr().cast(), 3) };
+        assert_ne!(r, 0);
+        let r = unsafe { bcmp(b"abc".as_ptr().cast(), b"abc".as_ptr().cast(), 3) };
+        assert_eq!(r, 0);
+    }
 
     #[test]
     fn zero_n_is_eq() {

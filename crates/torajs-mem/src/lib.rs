@@ -54,6 +54,8 @@ mod strlen;
 mod word;
 
 pub use bzero::bzero;
+#[cfg(target_os = "linux")]
+pub use memcmp::bcmp;
 pub use memcmp::memcmp;
 pub use memcpy::memcpy;
 pub use memmove::memmove;
