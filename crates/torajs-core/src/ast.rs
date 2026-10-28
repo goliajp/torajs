@@ -236,6 +236,7 @@ pub(crate) mod implicit_generics_infer_binop;
 pub(crate) mod implicit_generics_infer_call;
 mod implicit_generics_infer_rebind;
 mod implicit_generics_value_return;
+mod infer_closure_hints;
 mod infer_closure_lets;
 mod infer_closure_params;
 mod infer_closure_params_apply;

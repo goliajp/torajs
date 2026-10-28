@@ -22,7 +22,7 @@ pub(super) fn is_this_rooted(ast: &Ast, target: ExprId) -> bool {
 /// `__this` names a different object in every function: each
 /// synthesized class factory, constructor and method takes one,
 /// annotated with its own class. The table the program-wide assignment
-/// walk reads ([`super::infer_closure_lets::seed_assign_hints`]) is flat
+/// walk reads ([`super::infer_closure_hints::seed_assign_hints`]) is flat
 /// and keyed by bare name, so one entry served the whole program and
 /// the class declared LAST won every lookup.
 ///

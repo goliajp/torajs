@@ -237,7 +237,7 @@ pub(super) fn build_ann_table(ast: &Ast) -> (AnnScopes, HashMap<String, String>)
             }
             collect_let_anns(ast, body, &mut all_anns, &mut closure_hints, &mut coll);
             if let Some(ret_ann) = return_type {
-                super::infer_closure_lets::seed_return_hints(
+                super::infer_closure_hints::seed_return_hints(
                     ast,
                     body,
                     ret_ann,
@@ -249,7 +249,7 @@ pub(super) fn build_ann_table(ast: &Ast) -> (AnnScopes, HashMap<String, String>)
     let anns = module_and_scopes(ast, all_anns, &mut closure_hints, &declared_rets, coll);
     // Assignment targets last: resolving one reads the finished
     // annotation table (`fs[0] = cb` needs to know what `fs` is).
-    crate::ast::infer_closure_lets::seed_assign_hints(ast, &anns, &mut closure_hints);
+    crate::ast::infer_closure_hints::seed_assign_hints(ast, &anns, &mut closure_hints);
     // ...except through `__this`, which names a different object in
     // every function and so cannot be answered from a table keyed by
     // bare name. See `infer_closure_this_scope::seed_this_assign_hints`.

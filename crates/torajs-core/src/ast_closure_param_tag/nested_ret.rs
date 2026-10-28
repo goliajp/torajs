@@ -32,15 +32,17 @@
 //! is untouched, so `xs.map(cb)` and every number-returning callback
 //! keep their direct lane.
 
+mod ann;
 mod flow;
+mod spell;
 
 use std::collections::{HashMap, HashSet};
 
 use super::push_child_stmts;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
-use crate::ast_closure_param_tag_retag::push_child_stmts_mut;
-use crate::type_ann_fnsig::{close_paren, fn_type_ann, ret_of_tail};
+use ann::{align_ret, depth, nested, split};
 use flow::{Flow, body_consts, read_only_at};
+use spell::{spellings, write_back};
 
 /// A slot a closure literal is delivered into.
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -236,143 +238,6 @@ fn args(ast: &Ast, flow: &Flow, f: &str, i: usize) -> Option<Vec<String>> {
             _ => None,
         })
         .collect()
-}
-
-/// One walk: the declared return of every function, and the current
-/// spelling of every slot.
-fn spellings(
-    stmts: &[Stmt],
-    slots: &[Delivery],
-) -> (HashMap<String, String>, HashMap<Slot, String>) {
-    let wanted: HashSet<&Slot> = slots.iter().map(|d| &d.slot).collect();
-    let mut rets = HashMap::new();
-    let mut cur = HashMap::new();
-    let mut stack: Vec<&Stmt> = stmts.iter().collect();
-    while let Some(s) = stack.pop() {
-        match s {
-            Stmt::FnDecl {
-                name,
-                return_type,
-                params,
-                ..
-            } => {
-                if let Some(ann) = return_type {
-                    rets.insert(name.clone(), ann.clone());
-                    let slot = Slot::Ret(name.clone());
-                    if wanted.contains(&slot) {
-                        cur.insert(slot, ann.clone());
-                    }
-                }
-                for (i, p) in params.iter().enumerate() {
-                    let slot = Slot::Param(name.clone(), i);
-                    if let Some(ann) = &p.type_ann
-                        && wanted.contains(&slot)
-                    {
-                        cur.insert(slot, ann.clone());
-                    }
-                }
-            }
-            Stmt::LetDecl {
-                type_ann: Some(ann),
-                init,
-                ..
-            } if wanted.contains(&Slot::Let(*init)) => {
-                cur.insert(Slot::Let(*init), ann.clone());
-            }
-            _ => {}
-        }
-        push_child_stmts(s, &mut stack);
-    }
-    (rets, cur)
-}
-
-fn write_back(stmts: &mut [Stmt], want: &HashMap<Slot, String>) {
-    let mut stack: Vec<&mut Stmt> = stmts.iter_mut().collect();
-    while let Some(s) = stack.pop() {
-        match s {
-            Stmt::FnDecl {
-                name,
-                return_type,
-                params,
-                ..
-            } => {
-                if let Some(a) = want.get(&Slot::Ret(name.clone())) {
-                    *return_type = Some(a.clone());
-                }
-                for (i, p) in params.iter_mut().enumerate() {
-                    if let Some(a) = want.get(&Slot::Param(name.clone(), i)) {
-                        p.type_ann = Some(a.clone());
-                    }
-                }
-            }
-            Stmt::LetDecl { type_ann, init, .. } => {
-                if let Some(a) = want.get(&Slot::Let(*init)) {
-                    *type_ann = Some(a.clone());
-                }
-            }
-            _ => {}
-        }
-        push_child_stmts_mut(s, &mut stack);
-    }
-}
-
-/// A fn-type annotation taken apart: `(nullable, marker, params, ret)`.
-/// Only the two plain-call markers answer; `__mth(` and the rest keep
-/// their own lanes.
-fn split(ann: &str) -> Option<(bool, &str, &str, &str)> {
-    let (nullable, inner) = match ann.strip_prefix("__nullable(") {
-        Some(rest) => (true, rest.strip_suffix(')')?),
-        None => (false, ann),
-    };
-    let marker = ["__fn", "__cls"]
-        .into_iter()
-        .find(|m| inner.starts_with(m) && inner[m.len()..].starts_with('('))?;
-    let after = &inner[marker.len() + 1..];
-    let cp = close_paren(after)?;
-    let ret = ret_of_tail(&after[cp + 1..])?;
-    Some((nullable, marker, &after[..cp], ret))
-}
-
-/// A fn type whose return is a fn type: the only slots whose return
-/// has a repr to agree on.
-fn nested(ann: &str) -> bool {
-    split(ann).is_some_and(|(_, _, _, r)| split(r).is_some())
-}
-
-/// How many function levels `ann` nests: `() => (x: number) => number`
-/// is two, a call through each reaching a non-function value.
-fn depth(ann: &str) -> usize {
-    split(ann).map_or(0, |(_, _, _, r)| 1 + depth(r))
-}
-
-fn join(nullable: bool, marker: &str, params: &str, ret: &str) -> String {
-    let f = fn_type_ann(marker, params, ret);
-    if nullable {
-        format!("__nullable({f})")
-    } else {
-        f
-    }
-}
-
-/// `a` with the closure repr of `l` at its own level and every return
-/// level below.
-fn align(a: &str, l: &str) -> String {
-    match (split(a), split(l)) {
-        (Some((n, am, ap, ar)), Some((_, lm, _, lr))) => {
-            let marker = if lm == "__cls" { "__cls" } else { am };
-            join(n, marker, ap, &align(ar, lr))
-        }
-        _ => a.to_string(),
-    }
-}
-
-/// `slot`'s return aligned with `l_ret`, the declared return of a
-/// closure delivered into the slot.
-fn align_ret(slot: &str, l_ret: &str) -> String {
-    match split(slot) {
-        Some((n, m, p, r)) => join(n, m, p, &align(r, l_ret)),
-        None => slot.to_string(),
-    }
 }
 
 #[cfg(test)]
