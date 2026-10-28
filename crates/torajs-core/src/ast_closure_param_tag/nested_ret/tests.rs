@@ -156,14 +156,27 @@ fn mixed_closures_answer_together_where_every_read_calls_through() {
 
 #[test]
 fn mixed_closures_whose_value_escapes_keep_their_reprs() {
+    let tail = "const g: () => (x: number) => number = mix(false);\nconsole.log(g()(1));\n";
+    let ast = pass_output(&format!("{HEAD}{MIX}{tail}"));
+    assert_eq!(ret_ann(&ast, "mix"), BARE);
+}
+
+#[test]
+fn mixed_closures_whose_innermost_function_escapes_answer_cells() {
+    // what `mix(b)()` hands out lands where a cell is read as one: a
+    // const re-reprs to it, a parameter is marked, a callback dispatches
+    // on its repr
     for tail in [
-        "const g: () => (x: number) => number = mix(false);\nconsole.log(g()(1));\n",
         "const h: (x: number) => number = mix(false)();\nconsole.log(h(1));\n",
         "console.log([1].map(mix(false)()));\n",
+        "function use(p: (x: number) => number) { return p(1); }\nuse(mix(true)());\n",
     ] {
         let ast = pass_output(&format!("{HEAD}{MIX}{tail}"));
-        assert_eq!(ret_ann(&ast, "mix"), BARE, "{tail}");
+        assert_eq!(ret_ann(&ast, "mix"), CLS, "{tail}");
     }
+    let tail = "function use(p: (x: number) => number) { return p(1); }\nuse(mix(true)());\n";
+    let ast = pass_output(&format!("{HEAD}{MIX}{tail}"));
+    assert!(param_ann(&ast, "use").starts_with("__cls("));
 }
 
 #[test]

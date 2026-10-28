@@ -144,7 +144,10 @@ impl Flow {
             && !self.captured.contains(f)
             && rs.iter().all(|e| match self.init_of.get(e) {
                 Some(c) => self.only_called(c, depth),
-                None => self.applied(*e) >= depth,
+                // `f()()` of a `() => F` return hands out the innermost
+                // function, which every consumer reads by its repr once
+                // the nested lane keys that call
+                None => self.applied(*e) >= depth || (depth == 3 && self.applied(*e) == 2),
             })
     }
 

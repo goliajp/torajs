@@ -50,11 +50,7 @@ fn closure_shape(
         }
         // a method that hands back an element (`hs.at(i)`, `hs.pop()`)
         // reads a slot as an index does
-        Expr::Call { callee, .. } => {
-            matches!(ast.get_expr(*callee), Expr::Ident(f) if ret_marked.contains(f))
-                || (slot_reads.is_some()
-                    && crate::check::face_slots::elem_source(ast, eid).is_some())
-        }
+        Expr::Call { callee, .. } => call_shaped(ast, (eid, *callee), ret_marked, slot_reads),
         // ANY member or index read: a fn value living in a slot is
         // Closure repr across the board — struct / class fn-typed
         // fields are `__cls`-retagged (`tag_struct_field_closure_types`),
@@ -99,4 +95,22 @@ fn closure_shape(
         Expr::Assign { value, .. } => again(*value),
         _ => false,
     }
+}
+
+/// A call hands back a closure cell: the callee is a ret-marked
+/// function, or a call of one whose closures all return cells
+/// (`mk()()`, keyed as the nested return lane keys it), or the call
+/// reads an element out of a slot.
+fn call_shaped(
+    ast: &Ast,
+    (eid, callee): (ExprId, ExprId),
+    ret_marked: &HashSet<String>,
+    slot_reads: Option<&HashSet<ExprId>>,
+) -> bool {
+    let marked = |f: &ExprId, key: fn(&str) -> String| matches!(ast.get_expr(*f), Expr::Ident(n) if ret_marked.contains(&key(n)));
+    let by_callee = match ast.get_expr(callee) {
+        Expr::Call { callee: inner, .. } => marked(inner, super::nested_ret::applied_key),
+        _ => marked(&callee, str::to_string),
+    };
+    by_callee || (slot_reads.is_some() && crate::check::face_slots::elem_source(ast, eid).is_some())
 }

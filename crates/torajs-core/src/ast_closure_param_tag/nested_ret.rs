@@ -75,6 +75,7 @@ impl NestedRets {
     pub(crate) fn collect(ast: &Ast, fn_returns: &HashMap<String, Vec<ExprId>>) -> Self {
         let mut rets: HashMap<String, Option<String>> = HashMap::new();
         let mut slots: Vec<Delivery> = Vec::new();
+        let mut via_call: Vec<(ExprId, String)> = Vec::new();
         let lifted = |e: ExprId| lifted_name(ast, e);
         let flow = Flow::collect(ast);
         let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
@@ -84,32 +85,10 @@ impl NestedRets {
                     name,
                     return_type,
                     params,
-                    body,
                     ..
                 } => {
                     rets.insert(name.clone(), return_type.clone());
-                    if let Some(ann) = return_type.as_deref().filter(|a| nested(a))
-                        && let Some(sites) = fn_returns.get(name)
-                    {
-                        let held = body_consts(params, body, lifted);
-                        // a held const read anywhere but at a return
-                        // site hands its closure elsewhere too
-                        let delivered = |e: &ExprId| match ast.get_expr(*e) {
-                            Expr::Ident(n) => held
-                                .get(n)
-                                .cloned()
-                                .filter(|_| read_only_at(ast, body, n, sites)),
-                            _ => lifted(*e),
-                        };
-                        if let Some(lits) = sites.iter().map(delivered).collect() {
-                            slots.push(Delivery {
-                                slot: Slot::Ret(name.clone()),
-                                lits,
-                                closed: !member_entry(name)
-                                    && flow.ret_closed(name, 1 + depth(ann)),
-                            });
-                        }
-                    }
+                    slots.extend(ret_slot(ast, &flow, fn_returns, s));
                     // a member call hands arguments the by-name calls miss
                     for (i, p) in params.iter().enumerate().filter(|_| !member_entry(name)) {
                         if let Some(ann) = p.type_ann.as_deref().filter(|a| nested(a))
@@ -130,19 +109,33 @@ impl NestedRets {
                     type_ann: Some(ann),
                     init,
                     ..
-                } if nested(ann) => {
-                    if let Some(l) = lifted(*init) {
-                        slots.push(Delivery {
-                            slot: Slot::Let(*init),
-                            lits: vec![l],
-                            closed: flow.only_called(name, depth(ann)),
-                        });
-                    }
-                }
+                } if nested(ann) => match lifted(*init) {
+                    Some(l) => slots.push(Delivery {
+                        slot: Slot::Let(*init),
+                        lits: vec![l],
+                        closed: flow.only_called(name, depth(ann)),
+                    }),
+                    None => via_call.extend(callee_fn(ast, *init).map(|f| (*init, f))),
+                },
                 _ => {}
             }
             push_child_stmts(s, &mut stack);
         }
+        // a const a call initializes holds what that call's return slot
+        // holds; it never drives the marking, the return slot does
+        let via: Vec<Delivery> = (via_call.into_iter())
+            .filter_map(|(init, f)| {
+                let ret = Slot::Ret(f);
+                let held = slots.iter().find(|d| d.slot == ret)?;
+                let lits = held.lits.clone();
+                Some(Delivery {
+                    slot: Slot::Let(init),
+                    lits,
+                    closed: false,
+                })
+            })
+            .collect();
+        slots.extend(via);
         slots.retain(|d| !d.lits.is_empty() && d.lits.iter().all(|l| rets.contains_key(l)));
         NestedRets { slots, rets }
     }
@@ -151,6 +144,15 @@ impl NestedRets {
     /// one closed slot answer in one repr. True when it marked one.
     pub(crate) fn round(&self, ret_marked: &mut HashSet<String>) -> bool {
         let mut changed = false;
+        // every closure a return slot holds answers a cell, so a call
+        // of what the function returns hands one back
+        for d in &self.slots {
+            if let Slot::Ret(f) = &d.slot
+                && d.lits.iter().all(|l| ret_marked.contains(l))
+            {
+                changed |= ret_marked.insert(applied_key(f));
+            }
+        }
         for d in self.slots.iter().filter(|d| d.closed) {
             // an unannotated one answers whatever it returns
             let fn_typed: Vec<&String> = d
@@ -219,6 +221,58 @@ impl NestedRets {
 /// its by-name calls are not all of its uses.
 fn member_entry(f: &str) -> bool {
     crate::check_method_name::is_class_method_name(f)
+}
+
+/// The return slot of the function `s` declares, when its declared
+/// return is a nested fn type and every return site delivers a closure
+/// literal (or a top-level const of its body holding one).
+fn ret_slot(
+    ast: &Ast,
+    flow: &Flow,
+    fn_returns: &HashMap<String, Vec<ExprId>>,
+    s: &Stmt,
+) -> Option<Delivery> {
+    let Stmt::FnDecl {
+        name,
+        return_type,
+        params,
+        body,
+        ..
+    } = s
+    else {
+        return None;
+    };
+    let ann = return_type.as_deref().filter(|a| nested(a))?;
+    let sites = fn_returns.get(name)?;
+    let held = body_consts(params, body, |e| lifted_name(ast, e));
+    // a held const read anywhere but at a return site hands its
+    // closure elsewhere too
+    let delivered = |e: &ExprId| match ast.get_expr(*e) {
+        Expr::Ident(n) => (held.get(n).cloned()).filter(|_| read_only_at(ast, body, n, sites)),
+        _ => lifted_name(ast, *e),
+    };
+    Some(Delivery {
+        slot: Slot::Ret(name.clone()),
+        lits: sites.iter().map(delivered).collect::<Option<_>>()?,
+        closed: !member_entry(name) && flow.ret_closed(name, 1 + depth(ann)),
+    })
+}
+
+/// The ret-marked key of `f()()`: a call of what `f` returns hands back
+/// a closure cell. No function is named this, so it marks no return.
+pub(crate) fn applied_key(f: &str) -> String {
+    format!("{f}()")
+}
+
+/// The function `e` calls by name.
+fn callee_fn(ast: &Ast, e: ExprId) -> Option<String> {
+    match ast.get_expr(e) {
+        Expr::Call { callee, .. } => match ast.get_expr(*callee) {
+            Expr::Ident(f) => Some(f.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 fn lifted_name(ast: &Ast, e: ExprId) -> Option<String> {
