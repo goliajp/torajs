@@ -7,7 +7,8 @@
 # toolchain or profile change renames every function while the code stays the same; the
 # linker silently ignores entries it cannot match.
 #
-#   check    exit 1 when fewer than 90% of the entries name a __text symbol of MAP
+#   check    exit 1 when any entry names no __text symbol of MAP: a stale entry is a
+#            hot function the linker silently places among the cold ones
 #   refresh  rewrite ORDER in place: every entry whose demangled name a __text symbol of
 #            MAP carries gets that symbol's current name, order kept; the rest are dropped
 set -euo pipefail
@@ -38,15 +39,25 @@ text_symbols() {
 
 case "$mode" in
 check)
-    read -r hit total < <(text_symbols | awk '
+    missing=$(mktemp)
+    trap 'rm -f "$missing"' EXIT
+    read -r hit total < <(text_symbols | awk -v missing="$missing" '
         NR == FNR { if ($0 !~ /^(#|$)/) { want[$0] = 1; total++ }; next }
         ($0 in want) { hit++; delete want[$0] }
-        END { print hit + 0, total + 0 }
+        END { for (w in want) print w > missing; print hit + 0, total + 0 }
     ' "$order" -)
     [ "$total" -gt 0 ] || { echo "order-file: $order is empty" >&2; exit 1; }
     echo "order-file: $hit of $total entries name a __text symbol of $map"
-    [ $((hit * 10)) -ge $((total * 9)) ] || {
-        echo "order-file: $order is stale; run scripts/order-file.sh refresh $map $order" >&2
+    [ "$hit" -eq "$total" ] || {
+        {
+            echo "order-file: $order is stale: $((total - hit)) entries name no function; the first 20:"
+            grep -Fxf "$missing" "$order" | head -20 | cut -c2- | c++filt | sed 's/^/    /'
+            echo "order-file: scripts/order-file.sh refresh $map $order keeps every entry"
+            echo "  whose demangled name is unchanged and drops the rest, among them a function"
+            echo "  made generic, moved to another module or turned into an inherent method: add"
+            echo "  those back by hand under their new names. This build was linked with the"
+            echo "  stale order, so build again after the refresh."
+        } >&2
         exit 1
     }
     ;;
