@@ -13,7 +13,7 @@ mod arr_layouts;
 pub mod block_freq;
 pub mod branch_prob;
 pub mod call_hold;
-mod consts;
+pub(crate) mod consts;
 pub mod dominator;
 mod function_methods;
 pub mod id_hash;
@@ -40,10 +40,6 @@ pub use consts::{
     ANY_SLOT_TAG_HEAP, HEADER_FLAGS_COLLECTOR, HEADER_WORD_ARR_ANY, RUNTIME_SYMBOLS, TAIL_ARGV_SYM,
     TAIL_COPY_PREFIX, TAIL_ENTRY_OWN_SYM, TAIL_ENTRY_SYM, TAIL_METHOD_SHIM_SYM, TAIL_METHOD_SYM,
     THROW_ACTIVE_SYM, WEAKREF_ACTIVE_SYM,
-};
-pub(crate) use consts::{
-    BUILTIN_PROTO_SLOTS_SYM, LATIN1_TRIM_WS_SYM, STR_UNDEF_CELL_SYM, SUBSTR_UNDEF_CELL_SYM,
-    UNDEF_CELL_SYM,
 };
 pub use ids::{ArrId, BlockId, FuncId, SigId, StringId, StructId, ValueId};
 pub use module_class_layouts::{ClassLayoutMeta, FieldMetaSpec, MethodMetaSpec, field_type_tag_of};
