@@ -63,13 +63,15 @@ fn member_names(ast: &Ast) -> HashSet<String> {
         push_child_stmts(s, &mut stack);
     }
     roots.extend(ast.cm_this_static_calls.values().copied());
-    let mut seen: HashSet<ExprId> = HashSet::new();
-    let mut names = HashSet::new();
+    let mut seen = vec![false; ast.exprs.len()];
+    let mut names: HashSet<String> = HashSet::new();
     while let Some(e) = roots.pop() {
-        if !seen.insert(e) {
+        if std::mem::replace(&mut seen[e.0 as usize], true) {
             continue;
         }
-        if let Expr::Member { name, .. } = ast.get_expr(e) {
+        if let Expr::Member { name, .. } = ast.get_expr(e)
+            && !names.contains(name.as_str())
+        {
             names.insert(name.clone());
         }
         visit_expr_children(ast, e, &mut |c| roots.push(c));
