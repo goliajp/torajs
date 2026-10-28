@@ -32,7 +32,9 @@ use crate::ssa_lower::LowerCtx;
 ///   other is a null literal (r359; a mixed cell/code-address pair
 ///   keeps the FnSig repr and the pre-existing behavior — re-repring
 ///   the slot would just move which arm jumps wrong), except a method
-///   value beside a top-level function, whose join boxes both arms.
+///   value beside a top-level function, whose join boxes both arms,
+///   or a cell beside a top-level function, which the join turns into
+///   its cell. `??` and `||` join in the left's slot.
 /// - `null` / `undefined` literal — nothing to dispatch directly, and a
 ///   FnSig slot spells `undefined` with the Str cell, which no closure
 ///   slot the binding's value moves into reads as `undefined`.
@@ -70,8 +72,18 @@ pub(super) fn init_yields_closure_cell(ctx: &LowerCtx, init: ExprId) -> bool {
             then_branch,
             else_branch,
             ..
-        } => cell_arms(ctx, [*then_branch, *else_branch]),
-        Expr::Nullish { lhs, rhs } => cell_arms(ctx, [*lhs, *rhs]),
+        } => {
+            cell_arms(ctx, [*then_branch, *else_branch])
+                || fn_beside_cell(ctx, [*then_branch, *else_branch])
+        }
+        Expr::Nullish { lhs, rhs } => {
+            cell_arms(ctx, [*lhs, *rhs]) || left_cell_joins(ctx, *lhs, *rhs)
+        }
+        Expr::BinOp {
+            op: crate::ast::BinOp::LOr,
+            left,
+            right,
+        } => left_cell_joins(ctx, *left, *right),
         _ => false,
     }
 }
@@ -129,9 +141,11 @@ fn cell_arms(ctx: &LowerCtx, arms: [ExprId; 2]) -> bool {
     if method_value_beside_fn(ctx, arms) {
         return true;
     }
-    let nullish = |e: ExprId| {
-        matches!(ctx.ast.get_expr(e), Expr::Null)
-            || matches!(ctx.ast.get_expr(e), Expr::Ident(n) if n == "undefined")
+    // a cast (`null as F | null`) is still the literal
+    let nullish = |e: ExprId| match ctx.ast.get_expr(ctx.peel_as_wrappers(e)) {
+        Expr::Null => true,
+        Expr::Ident(n) => n == "undefined",
+        _ => false,
     };
     arms.iter()
         .all(|&a| nullish(a) || init_yields_closure_cell(ctx, a))
@@ -146,4 +160,23 @@ fn method_value_beside_fn(ctx: &LowerCtx, [a, b]: [ExprId; 2]) -> bool {
     let mv = |e| crate::check_type_of_call::fn_face::is_method_value(ctx.expr_types, ctx.ast, e);
     let f = |e| crate::ssa_lower_call_fn_cell::is_static_fn_choice(ctx, e);
     (mv(a) && f(b)) || (f(a) && mv(b))
+}
+
+/// A cell beside a static choice of top-level functions (`c ? h :
+/// inc`): the join turns the function arm into its cell
+/// (`ssa_lower_ternary::arm_box::fn_cell_join`).
+fn fn_beside_cell(ctx: &LowerCtx, [a, b]: [ExprId; 2]) -> bool {
+    let f = |e| crate::ssa_lower_call_fn_cell::is_static_fn_choice(ctx, e);
+    let cell = |e| init_yields_closure_cell(ctx, e);
+    (cell(a) && f(b)) || (f(a) && cell(b))
+}
+
+/// `l ?? r` and `l || r` join in the left's slot: a cell on the left
+/// holds one when the right is a cell too, or a top-level function,
+/// which [`crate::ssa_lower_closure_canonical::lower_slot_arm`] turns
+/// into its fn object there.
+fn left_cell_joins(ctx: &LowerCtx, l: ExprId, r: ExprId) -> bool {
+    let named = matches!(ctx.ast.get_expr(r), Expr::Ident(n)
+        if !ctx.locals.contains_key(n) && ctx.fn_table.contains_key(&format!("__forward_{n}")));
+    init_yields_closure_cell(ctx, l) && (named || init_yields_closure_cell(ctx, r))
 }
