@@ -247,11 +247,10 @@ pub(crate) fn judge_and_patch<'a, F>(
     if diag {
         print_verdicts(cfg, &elided, &applied, &referenced, present, dropped);
     }
-    if !elided.iter().any(|&e| e)
-        && !applied.iter().any(|&a| a)
-        && !shadow.iter().any(|&s| s)
-        && !dropped.any()
-    {
+    let changed = [&elided[..], &applied[..], &shadow[..]]
+        .iter()
+        .any(|v| v.contains(&true));
+    if !changed && !dropped.any() {
         return Ok(None);
     }
     let mut assumed = work.finish(cfg, &elided, &applied, dropped)?;

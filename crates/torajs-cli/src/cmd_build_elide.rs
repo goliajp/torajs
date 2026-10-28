@@ -279,11 +279,8 @@ pub(crate) fn guarded_stubs() -> Vec<GuardedStub> {
     let forced = std::env::var("TORAJS_LINK_STUB_FORCE").unwrap_or_default();
     // diagnosis: a named stub with no enabler is always taken
     let guard_of = |sym: &str, writers: &[&str]| {
-        let writers: &[&str] = if forced.split(',').any(|f| f == sym) {
-            &[]
-        } else {
-            writers
-        };
+        let forced_on = forced.split(',').any(|f| f == sym);
+        let writers: &[&str] = if forced_on { &[] } else { writers };
         Guard::Symbols(writers.iter().map(|w| (*w).to_string()).collect())
     };
     out.extend(SYMBOL_STUBS.iter().map(|(sym, writers, fam_id)| {

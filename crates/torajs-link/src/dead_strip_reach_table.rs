@@ -255,11 +255,7 @@ pub(crate) mod test_support {
             .enumerate()
             .map(|(i, (name, _))| CompiledFunction {
                 name: (*name).into(),
-                bytes: if i == 0 {
-                    vec![0; size as usize]
-                } else {
-                    Vec::new()
-                },
+                bytes: vec![0; if i == 0 { size as usize } else { 0 }],
                 relocs: Vec::new(),
                 frame: FrameLayout::leaf_no_spill(),
                 exported: false,
