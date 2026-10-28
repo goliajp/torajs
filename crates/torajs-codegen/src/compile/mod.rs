@@ -25,6 +25,7 @@
 mod arr_push;
 mod binop;
 mod bittest;
+mod block_insts;
 mod box_any;
 mod brfuse;
 mod call;
@@ -73,7 +74,7 @@ pub(crate) mod test_fixtures;
 #[cfg(test)]
 mod throw_reg_tests;
 
-use torajs_core::ssa::{Block, Function, id_hash::HashMap};
+use torajs_core::ssa::{Function, id_hash::HashMap};
 
 use throw_reg::Role;
 
@@ -82,7 +83,6 @@ use crate::reg::{Fpr, Gpr};
 use crate::regalloc::Assignment;
 use crate::reloc::Reloc;
 use entry::open_frame;
-use inst::emit_inst_at;
 use terminator::{BranchFixup, BranchKind, Fixups, emit_terminator};
 
 pub use binop::{emit_binop, emit_ctpop, emit_cttz, emit_neg};
@@ -250,7 +250,7 @@ fn emit_body(
             .filter(|_| !pin.is_entry());
         let body = sib.as_ref().map_or(block.insts.len(), |s| s.at);
         let at = (block, body, block_slot);
-        emit_block_insts(
+        block_insts::emit_block_insts(
             &mut bytes,
             &mut relocs,
             func,
@@ -296,34 +296,6 @@ fn emit_body(
 
     let patched = terminator::patch_all(&mut bytes, &fixups, &landing, &block_byte_starts);
     patched.then(|| loop_ranges::emitted(func, bytes, relocs, &block_byte_starts))
-}
-
-/// The instructions of `block` ahead of `end` (a sibling call, or the
-/// terminator); `slot` numbers the first as liveness does.
-#[allow(clippy::too_many_arguments)] // the block loop's state, passed through
-fn emit_block_insts(
-    bytes: &mut Vec<u8>,
-    relocs: &mut Vec<Reloc>,
-    func: &Function,
-    (block, end, slot): (&Block, usize, u32),
-    alloc: &Assignment,
-    facts: &ModuleFacts,
-    fusions: &fusions::Fusions,
-    throws: &throw_reg_emit::BlockHooks,
-) {
-    let mut flags = cond_flags::CondFlags::default();
-    // never across a block start: another way in may not have run
-    // the call before
-    let mut carry = None;
-    for (ii, inst) in block.insts[..end].iter().enumerate() {
-        if !(fusions.emit(bytes, relocs, block, ii, inst, alloc)
-            || flags.emit_select(bytes, inst, alloc))
-        {
-            let site = slot + ii as u32;
-            emit_inst_at(bytes, relocs, func, inst, alloc, facts, site, &mut carry);
-        }
-        throws.after_inst(bytes, block, ii);
-    }
 }
 
 pub(crate) fn write_u32(bytes: &mut Vec<u8>, word: u32) {
