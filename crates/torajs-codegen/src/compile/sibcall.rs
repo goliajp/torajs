@@ -109,6 +109,7 @@ pub(super) fn plan<'a>(
         func,
         blocks_by_id,
         facts,
+        probes: Default::default(),
     };
     (ret == func.ret
         && func.value_type(result) == func.ret

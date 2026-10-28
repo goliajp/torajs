@@ -2,6 +2,8 @@
 //! the paths that hand its result, or a constant on a throw, back as
 //! the return value and do nothing else.
 
+use std::cell::RefCell;
+
 use torajs_core::ssa::id_hash::HashMap;
 use torajs_core::ssa::{
     ANY_SLOT_TAG_HEAP, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, ValueId,
@@ -13,10 +15,18 @@ use super::{ModuleFacts, landing};
 /// How many joins a return path may pass through.
 const MAX_JOINS: u32 = 16;
 
+/// A probe join and the value reaching it.
+type ProbeKey = (BlockId, Option<ValueId>);
+
 pub(super) struct Shape<'a, 'b> {
     pub(super) func: &'a Function,
     pub(super) blocks_by_id: &'a HashMap<u32, &'b Block>,
     pub(super) facts: &'a ModuleFacts,
+    /// Answers at the probe joins, keyed by the join and the value,
+    /// with the depth they were reached at: both edges of a probe go
+    /// on, and the propagate edges of nested probes meet again, so
+    /// without it the walk is exponential in the joins.
+    pub(super) probes: RefCell<HashMap<ProbeKey, (bool, u32)>>,
 }
 
 impl Shape<'_, '_> {
@@ -90,13 +100,28 @@ impl Shape<'_, '_> {
                 [rest @ .., g, l, test] => {
                     self.all_inert(rest)
                         && is_throw_probe(g, l, test, *c)
-                        && next(else_blk, v)
-                        && next(then_blk, None)
+                        && self.probe_answer((target, v), depth, || {
+                            next(else_blk, v) && next(then_blk, None)
+                        })
                 }
                 _ => false,
             },
             _ => false,
         }
+    }
+
+    /// `walk`'s answer at the probe join `key` reached at `depth`, or
+    /// one already known: a yes reached deeper holds with more joins to
+    /// spare, and a no reached shallower holds with fewer.
+    fn probe_answer(&self, key: ProbeKey, depth: u32, walk: impl FnOnce() -> bool) -> bool {
+        if let Some(&(yes, at)) = self.probes.borrow().get(&key)
+            && (if yes { at >= depth } else { at <= depth })
+        {
+            return yes;
+        }
+        let yes = walk();
+        self.probes.borrow_mut().insert(key, (yes, depth));
+        yes
     }
 
     fn landing(&self, target: BlockId) -> Option<&Block> {
