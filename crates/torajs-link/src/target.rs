@@ -15,6 +15,7 @@ pub enum Isa {
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Os {
     Darwin,
+    Linux,
 }
 
 /// Executable format; each variant names one
@@ -22,6 +23,7 @@ pub enum Os {
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Format {
     MachO,
+    Elf64,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -40,11 +42,10 @@ pub enum TargetError {
 }
 
 /// Every triple that parses to a [`Target`].
-pub const SUPPORTED: &[&str] = &["aarch64-apple-darwin"];
+pub const SUPPORTED: &[&str] = &["aarch64-apple-darwin", "aarch64-unknown-linux-musl"];
 
 /// Triples on the roadmap: recognized, rejected until implemented.
 const PLANNED: &[&str] = &[
-    "aarch64-unknown-linux-musl",
     "x86_64-apple-darwin",
     "x86_64-unknown-linux-musl",
     "x86_64-pc-windows-msvc",
@@ -75,6 +76,11 @@ impl Target {
                 os: Os::Darwin,
                 format: Format::MachO,
             }),
+            "aarch64-unknown-linux-musl" => Ok(Target {
+                isa: Isa::Aarch64,
+                os: Os::Linux,
+                format: Format::Elf64,
+            }),
             _ => match PLANNED.iter().find(|p| **p == triple) {
                 Some(p) => Err(TargetError::NotYetSupported(p)),
                 None => Err(TargetError::Unknown(triple.to_string())),
@@ -90,6 +96,11 @@ impl Target {
     pub fn triple(self) -> &'static str {
         match (self.isa, self.os, self.format) {
             (Isa::Aarch64, Os::Darwin, Format::MachO) => "aarch64-apple-darwin",
+            (Isa::Aarch64, Os::Linux, Format::Elf64) => "aarch64-unknown-linux-musl",
+            (Isa::Aarch64, Os::Darwin, Format::Elf64)
+            | (Isa::Aarch64, Os::Linux, Format::MachO) => {
+                unreachable!("no triple pairs that os with that format")
+            }
         }
     }
 }
@@ -138,12 +149,19 @@ mod tests {
     }
 
     #[test]
-    fn roadmap_triples_are_not_yet_supported() {
-        let e = Target::parse("aarch64-unknown-linux-musl").unwrap_err();
+    fn linux_arm64_parses_to_a_static_elf() {
+        let t = Target::parse("aarch64-unknown-linux-musl").unwrap();
         assert_eq!(
-            e,
-            TargetError::NotYetSupported("aarch64-unknown-linux-musl")
+            (t.isa, t.os, t.format),
+            (Isa::Aarch64, Os::Linux, Format::Elf64)
         );
+        assert_eq!(t.triple(), "aarch64-unknown-linux-musl");
+    }
+
+    #[test]
+    fn roadmap_triples_are_not_yet_supported() {
+        let e = Target::parse("x86_64-unknown-linux-musl").unwrap_err();
+        assert_eq!(e, TargetError::NotYetSupported("x86_64-unknown-linux-musl"));
         assert!(e.to_string().contains("not yet supported"));
     }
 

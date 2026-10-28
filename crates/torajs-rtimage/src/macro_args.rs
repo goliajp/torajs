@@ -7,10 +7,9 @@ extern crate proc_macro;
 
 use proc_macro::{Delimiter, TokenStream, TokenTree};
 
-/// The macro's literals in order, as written, and the env-name suffix
-/// an optional leading `target = "<triple>"` selects (`__<TRIPLE>`,
-/// upper case, `-` as `_`; empty for the build's own target). `mac`
-/// names the macro in panic messages.
+/// The macro's literals in order, as written, and the triple an
+/// optional leading `target = "<triple>"` names (empty for the build's
+/// own target). `mac` names the macro in panic messages.
 pub fn literal_args(input: TokenStream, mac: &str) -> (String, Vec<String>) {
     // a literal forwarded through a `macro_rules!` fragment arrives
     // wrapped in an invisible group
@@ -23,13 +22,12 @@ pub fn literal_args(input: TokenStream, mac: &str) -> (String, Vec<String>) {
             other => vec![other],
         })
         .peekable();
-    let mut suffix = String::new();
+    let mut triple = String::new();
     if matches!(flat.peek(), Some(TokenTree::Ident(i)) if i.to_string() == "target") {
         flat.next();
         match (flat.next(), flat.next()) {
             (Some(TokenTree::Punct(eq)), Some(TokenTree::Literal(lit))) if eq.as_char() == '=' => {
-                let triple = unquote(&lit.to_string(), mac);
-                suffix = format!("__{}", triple.to_uppercase().replace('-', "_"));
+                triple = unquote(&lit.to_string(), mac);
             }
             _ => panic!("{mac}: expected `target = \"<triple>\"`"),
         }
@@ -42,12 +40,18 @@ pub fn literal_args(input: TokenStream, mac: &str) -> (String, Vec<String>) {
             other => panic!("{mac}: unexpected token {other}"),
         }
     }
-    (suffix, lits)
+    (triple, lits)
 }
 
-/// The value of the env var the string literal `lit` names, read with
-/// `suffix` appended to the name.
-pub fn env_path(lit: &str, suffix: &str, mac: &str) -> String {
+/// The value of the env var the string literal `lit` names; for an
+/// extra target the name carries the build script's `__<TRIPLE>`
+/// suffix (upper case, `-` as `_`).
+pub fn env_path(lit: &str, triple: &str, mac: &str) -> String {
+    let suffix = if triple.is_empty() {
+        String::new()
+    } else {
+        format!("__{}", triple.to_uppercase().replace('-', "_"))
+    };
     let var = format!("{}{suffix}", unquote(lit, mac));
     std::env::var(&var).unwrap_or_else(|e| panic!("{mac}: env var {var}: {e}"))
 }

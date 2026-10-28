@@ -20,8 +20,8 @@ use torajs_rtimage::macro_args::{env_path, literal_args};
 #[proc_macro]
 pub fn runtime_image(input: TokenStream) -> TokenStream {
     const MAC: &str = "runtime_image!";
-    let (suffix, lits) = literal_args(input, MAC);
-    let paths: Vec<String> = lits.iter().map(|l| env_path(l, &suffix, MAC)).collect();
+    let (triple, lits) = literal_args(input, MAC);
+    let paths: Vec<String> = lits.iter().map(|l| env_path(l, &triple, MAC)).collect();
     let archives: Vec<Vec<u8>> = paths
         .iter()
         .map(|p| std::fs::read(p).unwrap_or_else(|e| panic!("runtime_image!: read {p}: {e}")))

@@ -23,12 +23,24 @@ fn main() {
     // Opt-in flag the census build sets (RUSTFLAGS=--cfg=torajs_census);
     // this crate has no [lints] table, so it declares the name itself.
     println!("cargo::rustc-check-cfg=cfg(torajs_census)");
+    // an extra target's archives (`TORAJS_EXTRA_TARGETS`) arrive under
+    // `..._STATICLIB_PATH__<TRIPLE>`; `cfg(torajs_runtime_<triple>)`
+    // tells the crate that target's runtime image can be built
     let mut n = 0;
+    let mut triples = std::collections::BTreeSet::new();
     for (key, path) in std::env::vars() {
         if let Some(name) = key.strip_prefix("DEP_TORAJS_RUNTIME_") {
             println!("cargo::rustc-env={name}={path}");
             n += 1;
+            if let Some((_, triple)) = name.split_once("_STATICLIB_PATH__") {
+                triples.insert(triple.to_lowercase());
+            }
         }
     }
     assert!(n > 0, "torajs-core published no staticlib paths");
+    let triple = "aarch64_unknown_linux_musl";
+    println!("cargo::rustc-check-cfg=cfg(torajs_runtime_{triple})");
+    if triples.contains(triple) {
+        println!("cargo::rustc-cfg=torajs_runtime_{triple}");
+    }
 }

@@ -9,8 +9,7 @@
 use std::process::ExitCode;
 
 use crate::cmd_build_link_config::build_link_config;
-use torajs_link::format::{MachO, ObjectFormat};
-use torajs_link::link_to_exec_for_exit;
+use torajs_link::format::{Elf64, MachO, ObjectFormat};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_link::target::{Format, Target};
 
@@ -100,6 +99,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     // the one place the format turns from a value into a type
     match target.format {
         Format::MachO => build::<MachO>(input, output, no_strip, image),
+        Format::Elf64 => build::<Elf64>(input, output, no_strip, image),
     }
 }
 
@@ -123,7 +123,7 @@ fn build<F: ObjectFormat>(
     let cfg = build_link_config::<F>(&ssa_module, image, true, !no_strip);
     t.tick("build_link_config");
 
-    let bytes = match link_to_exec_for_exit(cfg) {
+    let bytes = match F::link_for_exit(cfg) {
         Ok(b) => b,
         Err(e) => {
             eprintln!("link error: {e:?}");

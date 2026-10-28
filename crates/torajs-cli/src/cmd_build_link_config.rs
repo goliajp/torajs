@@ -73,14 +73,16 @@ fn compile_module_funcs<F: ObjectFormat>(
         })
         .collect::<Vec<_>>();
     rewrite_extern_relocs::<F>(&mut funcs, &ssa_module.funcs);
-    funcs.push(synthesize_obj_drop_sized());
-    funcs.push(synthesize_obj_alloc());
+    funcs.push(synthesize_obj_drop_sized::<F>());
+    funcs.push(synthesize_obj_alloc::<F>());
     for cf in funcs.iter_mut() {
         if cf.name == "main" {
             cf.name = USER_MAIN_SYM.to_string();
         }
     }
-    funcs.push(synthesize_main_argv_wrapper(reads_process_args(&funcs)));
+    funcs.push(synthesize_main_argv_wrapper::<F>(reads_process_args(
+        &funcs,
+    )));
     let loops = (looped.into_iter())
         .map(|(i, l)| (funcs[i].name.clone(), l))
         .collect();

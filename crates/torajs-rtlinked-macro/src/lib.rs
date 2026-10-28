@@ -29,9 +29,11 @@ use std::rc::Rc;
 use std::time::SystemTime;
 
 use proc_macro::{Literal, TokenStream};
+use torajs_link::elf::read::image::build_elf_image;
 use torajs_link::rtlinked_build::build_rtlinked_image;
 use torajs_link::rtlinked_format::SEGMENT_ALIGN;
 use torajs_link::runtime_prestrip::prestripped_runtime_image;
+use torajs_link::target::{Format, Target};
 use torajs_rtimage::macro_args::{env_path, literal_args};
 
 /// What identifies an archive file between two reads: its path, size
@@ -81,6 +83,19 @@ fn prestripped(paths: &[String], mac: &str) -> Rc<[u8]> {
     })
 }
 
+/// The runtime image of the ELF archives at `paths`: every member,
+/// as the archives hold it.
+fn elf_image(paths: &[String], mac: &str) -> Rc<[u8]> {
+    let archives: Vec<Vec<u8>> = paths
+        .iter()
+        .map(|p| std::fs::read(p).unwrap_or_else(|e| panic!("{mac}: read {p}: {e}")))
+        .collect();
+    let borrowed: Vec<&[u8]> = archives.iter().map(Vec::as_slice).collect();
+    build_elf_image(&borrowed)
+        .unwrap_or_else(|e| panic!("{mac}: {e:?}"))
+        .into()
+}
+
 fn parse_base(lit: &str) -> u64 {
     let digits: String = lit.chars().filter(|c| *c != '_').collect();
     let parsed = match digits.strip_prefix("0x") {
@@ -92,14 +107,14 @@ fn parse_base(lit: &str) -> u64 {
 
 #[proc_macro]
 pub fn runtime_linked_image(input: TokenStream) -> TokenStream {
-    let (suffix, lits) = literal_args(input, "runtime_linked_image!");
+    let (triple, lits) = literal_args(input, "runtime_linked_image!");
     let (base, envs) = lits
         .split_first()
         .expect("runtime_linked_image!: missing base address");
     let base = parse_base(base);
     let paths: Vec<String> = envs
         .iter()
-        .map(|l| env_path(l, &suffix, "runtime_linked_image!"))
+        .map(|l| env_path(l, &triple, "runtime_linked_image!"))
         .collect();
     let runtime = prestripped(&paths, "runtime_linked_image!");
     let image = build_rtlinked_image(&runtime, base)
@@ -121,12 +136,22 @@ pub fn runtime_linked_image(input: TokenStream) -> TokenStream {
 
 #[proc_macro]
 pub fn runtime_image(input: TokenStream) -> TokenStream {
-    let (suffix, lits) = literal_args(input, "runtime_image!");
+    let (triple, lits) = literal_args(input, "runtime_image!");
     let paths: Vec<String> = lits
         .iter()
-        .map(|l| env_path(l, &suffix, "runtime_image!"))
+        .map(|l| env_path(l, &triple, "runtime_image!"))
         .collect();
-    let image = prestripped(&paths, "runtime_image!");
+    let format = if triple.is_empty() {
+        Target::host()
+    } else {
+        Target::parse(&triple)
+    }
+    .unwrap_or_else(|e| panic!("runtime_image!: {e}"))
+    .format;
+    let image: Rc<[u8]> = match format {
+        Format::MachO => prestripped(&paths, "runtime_image!"),
+        Format::Elf64 => elf_image(&paths, "runtime_image!"),
+    };
 
     let mut src = String::from("{\n");
     for p in &paths {

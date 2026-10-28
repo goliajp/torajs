@@ -124,6 +124,17 @@ pub fn build_reachable(archives: &[&[u8]]) -> Result<Vec<u8>, BuildError> {
     })
 }
 
+/// [`build`] over archives already split into members (a container
+/// this crate does not parse, such as the GNU form an ELF target's
+/// archives come in). Members whose symbol tables are not Mach-O
+/// contribute no index rows; a link reads their own tables.
+pub fn build_from_members(archives: &[Vec<ArMember<'_>>]) -> Result<Vec<u8>, BuildError> {
+    let live = archives.iter().map(|ms| vec![true; ms.len()]).collect();
+    build_members_with(archives, BTreeMap::new(), live, &mut |_, _| {
+        Ok(MemberTables::default())
+    })
+}
+
 /// [`build_reachable`] over archives already split into members, in
 /// link search order (members a caller rewrote included), storing
 /// `table(member)`'s tables for each distinct kept member body.
@@ -177,6 +188,16 @@ fn build_members(
     table: &mut TableFn<'_>,
 ) -> Result<Vec<u8>, BuildError> {
     let (winners, live) = winners_and_live(parsed, reachable_only)?;
+    build_members_with(parsed, winners, live, table)
+}
+
+/// The image of the `live` members of `parsed`, indexed by `winners`.
+fn build_members_with(
+    parsed: &[Vec<ArMember<'_>>],
+    winners: Winners<'_>,
+    live: Vec<Vec<bool>>,
+    table: &mut TableFn<'_>,
+) -> Result<Vec<u8>, BuildError> {
     let indexed = SymbolRows::kept_names(&winners, &live)?;
     let rows = SymbolRows { names: &indexed };
     let mut names = Names::default();

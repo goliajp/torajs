@@ -26,6 +26,7 @@ use torajs_codegen::enc::{
 use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reg::Gpr;
 use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
+use torajs_link::format::ObjectFormat;
 
 /// Mach-O `MH_EXECUTE` entry-point symbol. ld64 / dyld both look up
 /// `_main` (with the Apple Silicon underscore prefix); ssa_lower
@@ -119,7 +120,7 @@ fn push_fpcr_default_nan(bytes: &mut Vec<u8>) {
 ///   bl   __main_user             ; user main(), returns i32 in x0
 ///   ldp  x29, x30, [sp], #48     ; restore fp/lr + free frame
 ///   ret
-pub(crate) fn synthesize_main_argv_wrapper(init_argv: bool) -> CompiledFunction {
+pub(crate) fn synthesize_main_argv_wrapper<F: ObjectFormat>(init_argv: bool) -> CompiledFunction {
     if !init_argv {
         return synthesize_main_plain_wrapper();
     }
@@ -160,7 +161,7 @@ pub(crate) fn synthesize_main_argv_wrapper(init_argv: bool) -> CompiledFunction 
             Reloc {
                 byte_offset: argv_init_bl_off,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern("___torajs_argv_init".into()),
+                    target: CallTarget::Extern([F::SYMBOL_PREFIX, "__torajs_argv_init"].concat()),
                 },
             },
             Reloc {
@@ -227,17 +228,17 @@ fn synthesize_main_plain_wrapper() -> CompiledFunction {
 /// ARM64 body:
 ///   `B ___torajs_free`   ; tail call — x0 = ptr, x1 = size are
 ///                         ; already in the right registers.
-pub(crate) fn synthesize_obj_drop_sized() -> CompiledFunction {
+pub(crate) fn synthesize_obj_drop_sized<F: ObjectFormat>() -> CompiledFunction {
     let mut bytes = Vec::with_capacity(4);
     let reloc_offset = bytes.len() as u32;
     bytes.extend_from_slice(&b_imm26(0).to_le_bytes());
     CompiledFunction {
-        name: "___torajs_obj_drop_sized".into(),
+        name: [F::SYMBOL_PREFIX, "__torajs_obj_drop_sized"].concat(),
         bytes,
         relocs: vec![Reloc {
             byte_offset: reloc_offset,
             kind: RelocKind::CallSite {
-                target: CallTarget::Extern("___torajs_free".into()),
+                target: CallTarget::Extern([F::SYMBOL_PREFIX, "__torajs_free"].concat()),
             },
         }],
         frame: FrameLayout::leaf_no_spill(),
@@ -252,17 +253,17 @@ pub(crate) fn synthesize_obj_drop_sized() -> CompiledFunction {
 ///   `B ___torajs_malloc`  ; tail call — x0 = size is already in the
 ///                          ; right register, return ptr in x0 flows
 ///                          ; straight back to the caller.
-pub(crate) fn synthesize_obj_alloc() -> CompiledFunction {
+pub(crate) fn synthesize_obj_alloc<F: ObjectFormat>() -> CompiledFunction {
     let mut bytes = Vec::with_capacity(4);
     let reloc_offset = bytes.len() as u32;
     bytes.extend_from_slice(&b_imm26(0).to_le_bytes());
     CompiledFunction {
-        name: "___torajs_obj_alloc".into(),
+        name: [F::SYMBOL_PREFIX, "__torajs_obj_alloc"].concat(),
         bytes,
         relocs: vec![Reloc {
             byte_offset: reloc_offset,
             kind: RelocKind::CallSite {
-                target: CallTarget::Extern("___torajs_malloc".into()),
+                target: CallTarget::Extern([F::SYMBOL_PREFIX, "__torajs_malloc"].concat()),
             },
         }],
         frame: FrameLayout::leaf_no_spill(),
