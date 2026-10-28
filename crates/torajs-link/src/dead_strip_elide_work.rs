@@ -4,10 +4,38 @@
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 
+use crate::dead_strip_elide::{ElidableSite, GuardedStub};
 use crate::dead_strip_elide_columns::{Columns, without_columns};
 use crate::dead_strip_elide_patch::{patch_site, site_drops_user_ref};
-use crate::link_config::{LinkConfig, UserClassLayoutEntry, UserFnNameEntry};
+use crate::link_config::{LinkConfig, UserClassLayoutEntry, UserFnNameEntry, UserVtableEntry};
 use crate::user_dead_strip;
+
+/// The parts of a link config the elide reads, the same in every
+/// format, so the judgment is one piece of code whatever links.
+#[derive(Clone, Copy)]
+pub(crate) struct ElideInput<'c> {
+    pub(crate) funcs: &'c [CompiledFunction],
+    pub(crate) entry: &'c str,
+    pub(crate) elidable_sites: &'c [ElidableSite],
+    pub(crate) guarded_stubs: &'c [GuardedStub],
+    pub(crate) class_layouts: &'c [UserClassLayoutEntry],
+    pub(crate) vtable_globals: &'c [UserVtableEntry],
+    pub(crate) fn_name_globals: &'c [UserFnNameEntry],
+}
+
+impl<F> LinkConfig<F> {
+    pub(crate) fn elide_input(&self) -> ElideInput<'_> {
+        ElideInput {
+            funcs: &self.funcs,
+            entry: &self.entry,
+            elidable_sites: &self.elidable_sites,
+            guarded_stubs: &self.guarded_stubs,
+            class_layouts: &self.class_layouts,
+            vtable_globals: &self.vtable_globals,
+            fn_name_globals: &self.fn_name_globals,
+        }
+    }
+}
 
 /// What the judgment assumed: the user fn list with the chosen
 /// shapes applied, and the class-layout table with the twin column
@@ -38,9 +66,9 @@ pub(crate) struct Working {
 }
 
 impl Working {
-    pub(crate) fn new<F>(cfg: &LinkConfig<F>) -> Self {
+    pub(crate) fn new(cfg: &ElideInput<'_>) -> Self {
         Working {
-            funcs: cfg.funcs.clone(),
+            funcs: cfg.funcs.to_vec(),
             changed: Vec::new(),
         }
     }
@@ -49,9 +77,9 @@ impl Working {
     /// (bytes + relocs removed), fns the patched-away fn-address sites
     /// and the blanked columns orphaned stripped, applied stubs
     /// appended; answers the tables with the dropped columns blanked.
-    pub(crate) fn assume<F>(
+    pub(crate) fn assume(
         &mut self,
-        cfg: &LinkConfig<F>,
+        cfg: &ElideInput<'_>,
         elided: &[bool],
         applied: &[bool],
         dropped: Columns,
@@ -75,7 +103,7 @@ impl Working {
         }
         let class_layouts = dropped
             .any()
-            .then(|| without_columns(&cfg.class_layouts, dropped));
+            .then(|| without_columns(cfg.class_layouts, dropped));
         let mut fn_name_globals = None;
         if user_ref_dropped || dropped.any() {
             // The caller ran the user dead-strip over the unpatched list; an adapter
@@ -84,8 +112,8 @@ impl Working {
             // away — r505) is dead only now, and its relocs are exactly
             // the seeds the guard must not see.
             let roots = user_dead_strip::table_root_fids_with(
-                &cfg.vtable_globals,
-                class_layouts.as_deref().unwrap_or(&cfg.class_layouts),
+                cfg.vtable_globals,
+                class_layouts.as_deref().unwrap_or(cfg.class_layouts),
             );
             if diag {
                 let named: Vec<&str> = roots
@@ -99,12 +127,12 @@ impl Working {
                     named.join(" ")
                 );
             }
-            let live = user_dead_strip::strip_with_roots(funcs, &cfg.entry, &roots, diag);
+            let live = user_dead_strip::strip_with_roots(funcs, cfg.entry, &roots, diag);
             // a declaration has no code to strip
             let stripped =
                 (live.iter().enumerate()).filter(|&(i, l)| !*l && !cfg.funcs[i].bytes.is_empty());
             self.changed.extend(stripped.map(|l| l.0));
-            let mut rows = cfg.fn_name_globals.clone();
+            let mut rows = cfg.fn_name_globals.to_vec();
             user_dead_strip::drop_stripped_fn_name_rows(&mut rows, funcs);
             fn_name_globals = Some(rows);
         }
@@ -124,9 +152,9 @@ impl Working {
 
     /// The final shape: [`Self::assume`] without diag, the list
     /// handed over.
-    pub(crate) fn finish<F>(
+    pub(crate) fn finish(
         mut self,
-        cfg: &LinkConfig<F>,
+        cfg: &ElideInput<'_>,
         elided: &[bool],
         applied: &[bool],
         dropped: Columns,

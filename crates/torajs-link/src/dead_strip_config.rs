@@ -22,7 +22,7 @@ use crate::phase_timer::PhaseTimer;
 /// `LC_SYMTAB`) and the rewritten member bodies, which the caller
 /// swaps into `merged` — the returned config's `archives` stay the
 /// unstripped inputs. `None` = link the caller's config as is.
-fn dead_strip_prepass<'a, F>(
+fn dead_strip_prepass<'a, F: ObjectFormat>(
     cfg: &LinkConfig<F>,
     merged: &MergedArchives<'a>,
     cache: &mut ReachCache<'a>,

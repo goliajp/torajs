@@ -65,15 +65,14 @@
 use std::collections::BTreeSet;
 
 use torajs_codegen::CompiledFunction;
-use torajs_codegen::frame::FrameLayout;
 
 use crate::archives_merge::{ExtraDefined, MergedArchives, compute_required_members_cached};
-use crate::dead_strip_elide_columns::{Columns, columns_present};
+use crate::dead_strip_elide_columns::Columns;
 use crate::dead_strip_elide_guard::{GuardIndex, guard_live};
-use crate::dead_strip_elide_work::{Assumed, Working};
+use crate::dead_strip_elide_judge::{ElideProbe, elide_wanted, guard_list, judge};
+use crate::dead_strip_elide_work::{Assumed, ElideInput};
 use crate::dead_strip_reach::{ReachResult, compute_reachability};
 use crate::dead_strip_reach_cache::ReachCache;
-use crate::link_config::LinkConfig;
 use crate::phase_timer::PhaseTimer;
 
 /// Which runtime text is the evidence.
@@ -87,9 +86,9 @@ pub enum Guard {
     /// un-assumed, the safe direction.
     Member { prefix: String, ignore: Vec<String> },
     /// Any live text atom, in any member, that holds one of these
-    /// defined symbols (exact Mach-O names). For a slow path whose
-    /// only enablers are a few named entries of an otherwise-live
-    /// member.
+    /// defined symbols, spelled as the link's format spells them. For
+    /// a slow path whose only enablers are a few named entries of an
+    /// otherwise-live member.
     Symbols(Vec<String>),
 }
 
@@ -149,172 +148,89 @@ pub struct GuardedStub {
     pub guard: Guard,
 }
 
-/// Run the fix-point over `cfg.elidable_sites` + `cfg.guarded_stubs` +
-/// the twin column; answer the assumed shape (sites rewritten,
-/// surviving stubs appended, column dropped) when any of it
-/// survived, `None` when nothing changes. The reachability of that
-/// shape comes along when the last probe computed it, so the strip
-/// does not walk the same closure again.
-pub(crate) fn judge_and_patch<'a, F>(
-    cfg: &LinkConfig<F>,
+/// Run the fix-point ([`judge`]) over `cfg`'s sites, stubs and
+/// columns, the column readers spelled with `prefix`; answer the
+/// assumed shape when any of it survived, `None` when nothing
+/// changes. The reachability of that shape comes along when the last
+/// probe computed it, so the strip does not walk the same closure
+/// again.
+pub(crate) fn judge_and_patch<'a>(
+    cfg: &ElideInput<'_>,
+    prefix: &str,
     merged: &MergedArchives<'a>,
     extra_defined_syms: &ExtraDefined,
     cache: &mut ReachCache<'a>,
 ) -> Result<Option<(Assumed, Option<ReachResult<'a>>)>, String> {
-    let present = columns_present(&cfg.class_layouts);
-    if (cfg.elidable_sites.is_empty() && cfg.guarded_stubs.is_empty() && !present.any())
-        || std::env::var_os("TORAJS_LINK_ELIDE").is_some_and(|v| v == "0")
-    {
+    if !elide_wanted(cfg) {
         return Ok(None);
     }
     let diag = std::env::var_os("TORAJS_LINK_ELIDE_DIAG").is_some();
-    let twin_guard = Columns::twin_guard();
-    let adapter_guard = Columns::adapter_guard();
-    let stub_guards = cfg.guarded_stubs.iter().map(|s| &s.guard);
-    let guards = cfg
-        .elidable_sites
-        .iter()
-        .map(|s| &s.guard)
-        .chain(stub_guards);
-    let mut idx = GuardIndex::new(guards.chain([&twin_guard, &adapter_guard]));
-
-    let mut elided: Vec<bool> = vec![true; cfg.elidable_sites.len()];
-    let mut applied: Vec<bool> = vec![true; cfg.guarded_stubs.len()];
-    let mut dropped = present;
-    // An applied stub no live atom imports is dead weight (it would
-    // only ride along because `___torajs_`-named user fns are always
-    // rooted) — and a page-line away from costing a whole page.
-    let mut referenced: Vec<bool> = vec![true; cfg.guarded_stubs.len()];
-    let mut t = PhaseTimer::start(3);
-    let mut work = Working::new(cfg);
-    let last = loop {
-        work.assume(cfg, &elided, &applied, dropped, diag)?;
-        t.tick("elide_assume");
-        let required =
-            compute_required_members_cached(&work.funcs, merged, extra_defined_syms, cache)
-                .map_err(|e| format!("member closure (elide probe): {e:?}"))?;
-        t.tick("elide_required");
-        // preds only under diag — `explain_live` walks them.
-        let reach = compute_reachability(
-            &work.funcs,
-            merged,
-            &required,
-            extra_defined_syms,
-            diag,
-            None,
-            cache,
-        )?;
-        t.tick("elide_reach");
-        let mut changed = false;
-        // the order `idx` was built in: sites, stubs, the two columns
-        let cols = [&mut dropped.twin, &mut dropped.adapter];
-        let flags = elided.iter_mut().chain(applied.iter_mut()).chain(cols);
-        let open: Vec<_> = flags.enumerate().filter(|g| *g.1).collect();
-        idx.observe(&reach, open.iter().map(|g| g.0));
-        for (g, on) in open {
-            if guard_live(&reach, &idx, g) {
-                *on = false;
-                changed = true;
-                if diag {
-                    eprint!("{}", explain_live(&reach, idx.guard(g)));
-                }
-            }
-        }
-        if !changed {
-            // A seam is imported either by a live member atom
-            // (`user_refs`) or by a user fn's own reloc — the closure
-            // env-drop legs (A5) are called from synthesized user fns
-            // and never appear in a member's undef table.
-            let fn_named = user_fn_reloc_names(&work.funcs);
-            for (i, stub) in cfg.guarded_stubs.iter().enumerate() {
-                referenced[i] = !applied[i]
-                    || reach.user_refs.contains(&stub.sym)
-                    || fn_named.contains(stub.sym.as_str());
-            }
-            break reach;
-        }
+    let columns = Columns::guards(prefix);
+    let guards = guard_list(cfg, &columns);
+    let mut probe = MachOProbe {
+        merged,
+        extra_defined_syms,
+        cache,
+        idx: GuardIndex::new(guards.iter().copied()),
+        diag,
+        last: None,
     };
-    let shadow: Vec<bool> = (applied.iter().zip(&referenced))
-        .map(|(a, r)| *a && !*r)
-        .collect();
-    // the last probe assumed exactly the final shape unless an applied
-    // stub drops out below; with diag its closure also carries preds
-    let last = (!diag && !shadow.contains(&true)).then_some(last);
-    for (a, r) in applied.iter_mut().zip(&referenced) {
-        *a = *a && *r;
-    }
-
-    if diag {
-        print_verdicts(cfg, &elided, &applied, &referenced, present, dropped);
-    }
-    let changed = [&elided[..], &applied[..], &shadow[..]]
-        .iter()
-        .any(|v| v.contains(&true));
-    if !changed && !dropped.any() {
+    let Some(judged) = judge(cfg, &guards, &mut probe, diag)? else {
         return Ok(None);
-    }
-    let mut assumed = work.finish(cfg, &elided, &applied, dropped)?;
-    // An unreferenced stub stays as an empty user fn — no bytes, no
-    // symtab row — so its name still shadows the archive copy in the
-    // member closure. The closure is symbol-level: dead atoms of a
-    // pulled member still import the seam, and without the name they
-    // pull the member that defines it, which every later pass then
-    // walks for nothing.
-    for (stub, _) in cfg.guarded_stubs.iter().zip(&shadow).filter(|(_, s)| **s) {
-        assumed.funcs.push(CompiledFunction {
-            name: stub.sym.clone(),
-            bytes: Vec::new(),
-            relocs: Vec::new(),
-            frame: FrameLayout::leaf_no_spill(),
-            exported: true,
-        });
-    }
-    Ok(Some((assumed, last)))
+    };
+    // with diag the last closure also carries preds
+    let last = probe.last.filter(|_| judged.last_is_final && !diag);
+    Ok(Some((judged.assumed, last)))
 }
 
-/// `TORAJS_LINK_ELIDE_DIAG`: what the judgment decided for each site,
-/// stub and column.
-fn print_verdicts<F>(
-    cfg: &LinkConfig<F>,
-    elided: &[bool],
-    applied: &[bool],
-    referenced: &[bool],
-    present: Columns,
-    dropped: Columns,
-) {
-    let (twin_guard, adapter_guard) = (Columns::twin_guard(), Columns::adapter_guard());
-    for (site, &e) in cfg.elidable_sites.iter().zip(elided) {
-        eprintln!(
-            "elide: {}{} guard={} -> {}",
-            site.func,
-            site.shape,
-            site.guard,
-            if e { "ELIDED" } else { "KEPT" }
-        );
+/// The Mach-O closure: the member closure of the user fns, then the
+/// atom reachability inside it.
+struct MachOProbe<'a, 'm, 'g> {
+    merged: &'m MergedArchives<'a>,
+    extra_defined_syms: &'m ExtraDefined,
+    cache: &'m mut ReachCache<'a>,
+    idx: GuardIndex<'g>,
+    diag: bool,
+    last: Option<ReachResult<'a>>,
+}
+
+impl ElideProbe for MachOProbe<'_, '_, '_> {
+    fn shadows_unreferenced(&self) -> bool {
+        true
     }
-    for ((stub, &a), &r) in cfg.guarded_stubs.iter().zip(applied).zip(referenced) {
-        eprintln!(
-            "stub: {} guard={} -> {}",
-            stub.sym,
-            stub.guard,
-            match (a, r) {
-                (true, _) => "APPLIED",
-                (false, false) => "UNREFERENCED",
-                (false, true) => "DROPPED",
-            }
-        );
+
+    fn probe(&mut self, funcs: &[CompiledFunction]) -> Result<(), String> {
+        let mut t = PhaseTimer::start(3);
+        let (merged, extra) = (self.merged, self.extra_defined_syms);
+        let required = compute_required_members_cached(funcs, merged, extra, self.cache)
+            .map_err(|e| format!("member closure (elide probe): {e:?}"))?;
+        t.tick("elide_required");
+        // preds only under diag: `explain_live` walks them
+        let reach =
+            compute_reachability(funcs, merged, &required, extra, self.diag, None, self.cache)?;
+        t.tick("elide_reach");
+        self.last = Some(reach);
+        Ok(())
     }
-    if present.twin {
-        eprintln!(
-            "twin-column: guard={twin_guard} -> {}",
-            if dropped.twin { "DROPPED" } else { "KEPT" }
-        );
+
+    fn live(&mut self, open: &[usize]) -> Vec<bool> {
+        let reach = self.last.as_ref().expect("a probe ran");
+        self.idx.observe(reach, open.iter().copied());
+        open.iter()
+            .map(|&g| guard_live(reach, &self.idx, g))
+            .collect()
     }
-    if present.adapter {
-        eprintln!(
-            "adapter-column: guard={adapter_guard} -> {}",
-            if dropped.adapter { "DROPPED" } else { "KEPT" }
-        );
+
+    fn runtime_calls(&self, sym: &str) -> bool {
+        self.last
+            .as_ref()
+            .expect("a probe ran")
+            .user_refs
+            .contains(sym)
+    }
+
+    fn explain(&self, g: usize) -> String {
+        explain_live(self.last.as_ref().expect("a probe ran"), self.idx.guard(g))
     }
 }
 
@@ -333,7 +249,7 @@ fn explain_live(reach: &ReachResult<'_>, guard: &Guard) -> String {
 }
 
 /// Every symbol name a non-empty user fn's relocs carry.
-fn user_fn_reloc_names(funcs: &[CompiledFunction]) -> BTreeSet<&str> {
+pub(crate) fn user_fn_reloc_names(funcs: &[CompiledFunction]) -> BTreeSet<&str> {
     use torajs_codegen::reloc::{CallTarget, RelocKind};
     funcs
         .iter()
@@ -354,6 +270,10 @@ fn user_fn_reloc_names(funcs: &[CompiledFunction]) -> BTreeSet<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dead_strip_elide_columns::columns_present;
+    use crate::dead_strip_elide_work::Working;
+    use crate::link_config::LinkConfig;
+    use torajs_codegen::frame::FrameLayout;
     use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 
     fn assume(
@@ -362,6 +282,7 @@ mod tests {
         applied: &[bool],
         dropped: Columns,
     ) -> Result<Assumed, String> {
+        let cfg = &cfg.elide_input();
         Working::new(cfg).finish(cfg, elided, applied, dropped)
     }
 
@@ -516,9 +437,11 @@ mod tests {
         assert!(taken[1].relocs.is_empty());
 
         // one working list through every shape reads as a fresh copy
-        let mut work = Working::new(&cfg);
+        let input = cfg.elide_input();
+        let mut work = Working::new(&input);
         for (e, a) in [(true, true), (false, false), (true, false), (false, true)] {
-            work.assume(&cfg, &[e], &[a], Columns::NONE, false).unwrap();
+            work.assume(&input, &[e], &[a], Columns::NONE, false)
+                .unwrap();
             let fresh = assume(&cfg, &[e], &[a], Columns::NONE).unwrap();
             assert_eq!(format!("{:?}", work.funcs), format!("{:?}", fresh.funcs));
         }

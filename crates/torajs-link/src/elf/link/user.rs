@@ -14,6 +14,8 @@
 
 use std::collections::HashSet;
 
+use torajs_codegen::CompiledFunction;
+
 use super::start::AUXV_SYM;
 use crate::class_name_table_layout::class_name_table_extra_defined_syms;
 use crate::fn_addr_syms::parse_fn_addr_alias;
@@ -44,7 +46,9 @@ pub struct UserNames {
 }
 
 impl UserNames {
-    pub fn collect(cfg: &LinkConfig<Elf64>) -> UserNames {
+    /// The names of `cfg` with `funcs` for its functions: the list an
+    /// elide probe assumed, or the config's own.
+    pub fn collect(cfg: &LinkConfig<Elf64>, funcs: &[CompiledFunction]) -> UserNames {
         let tables: HashSet<Vec<u8>> = user_strings_extra_defined_syms(&cfg.strings)
             .into_iter()
             .chain(user_vtables_extra_defined_syms(&cfg.vtable_globals))
@@ -67,7 +71,7 @@ impl UserNames {
             .chain([AUXV_SYM.to_string()])
             .map(String::into_bytes)
             .collect();
-        let defined = cfg.funcs.iter().filter(|f| !f.bytes.is_empty());
+        let defined = funcs.iter().filter(|f| !f.bytes.is_empty());
         let mut own = tables.clone();
         own.extend(defined.clone().map(|f| f.name.clone().into_bytes()));
         own.extend(data_global_names(cfg));
@@ -146,7 +150,7 @@ mod tests {
             force_emit_class_names_globals: false,
             baked_regex_entries: Vec::new(),
         };
-        let names = UserNames::collect(&cfg);
+        let names = UserNames::collect(&cfg, &cfg.funcs);
         assert!(!names.for_member(b"__torajs_math_maxarr"));
         assert!(names.for_user("__torajs_math_maxarr"));
         assert!(names.for_member(b"__torajs_obj_alloc"));

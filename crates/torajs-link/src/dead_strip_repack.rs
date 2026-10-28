@@ -23,6 +23,7 @@ use crate::dead_strip_cut::Cut;
 use crate::dead_strip_reach::{MemberReach, SectAtoms, compute_reachability};
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::dead_strip_rewrite::{DeadRowPlacement, StrippedMember};
+use crate::format::ObjectFormat;
 use crate::layout_types::ArchiveLayoutError;
 use crate::link_config::{LinkConfig, UserClassLayoutEntry, UserFnNameEntry};
 use crate::macho::read::dead_strip_rewrite_sections::SectionCut;
@@ -59,14 +60,20 @@ pub(crate) struct StripOutput {
 /// Run the dead-strip pre-pass over `merged` (`cfg.archives`): judge
 /// the conditional call sites first, then strip against the patched
 /// fns.
-pub(crate) fn strip_archives<'a, F>(
+pub(crate) fn strip_archives<'a, F: ObjectFormat>(
     cfg: &LinkConfig<F>,
     merged: &MergedArchives<'a>,
     cache: &mut ReachCache<'a>,
 ) -> Result<StripOutput, String> {
     let mut t = PhaseTimer::start(2);
     let extra = collect_extra_defined_syms(cfg);
-    let judged = crate::dead_strip_elide::judge_and_patch(cfg, merged, &extra, cache)?;
+    let judged = crate::dead_strip_elide::judge_and_patch(
+        &cfg.elide_input(),
+        F::SYMBOL_PREFIX,
+        merged,
+        &extra,
+        cache,
+    )?;
     t.tick("elide_judge_and_patch");
     let (assumed, probed) = judged.map_or((None, None), |(a, c)| (Some(a), c));
     // the closure reads only the user fns: the patched ones when

@@ -60,6 +60,7 @@ mod dead_strip_diag;
 mod dead_strip_elide;
 mod dead_strip_elide_columns;
 mod dead_strip_elide_guard;
+mod dead_strip_elide_judge;
 mod dead_strip_elide_patch;
 mod dead_strip_elide_work;
 mod dead_strip_reach;

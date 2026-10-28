@@ -13,9 +13,11 @@
 //! crate (as `force_emit_derive` names the table globals).
 
 use crate::dead_strip_elide::Guard;
+use crate::format::respell_all;
 use crate::link_config::UserClassLayoutEntry;
 
-/// The one runtime reader of a class-method row's twin slot.
+/// The one runtime reader of a class-method row's twin slot, in
+/// Mach-O's spelling.
 const TWIN_READER: &str = "___torajs_struct_method_twin_at";
 /// The runtime entries that hand out a class-method row's adapter to
 /// be invoked (the any-receiver method call, the class accessor
@@ -46,13 +48,13 @@ impl Columns {
     pub(crate) fn any(self) -> bool {
         self.twin || self.adapter
     }
-    /// The twin column's evidence.
-    pub(crate) fn twin_guard() -> Guard {
-        Guard::Symbols(vec![TWIN_READER.to_string()])
-    }
-    /// The adapter column's evidence.
-    pub(crate) fn adapter_guard() -> Guard {
-        Guard::Symbols(ADAPTER_READERS.iter().map(|s| (*s).to_string()).collect())
+    /// The twin and the adapter column's evidence, spelled with the
+    /// format's C symbol prefix `prefix`.
+    pub(crate) fn guards(prefix: &str) -> [Guard; 2] {
+        [
+            Guard::Symbols(respell_all(prefix, &[TWIN_READER])),
+            Guard::Symbols(respell_all(prefix, &ADAPTER_READERS)),
+        ]
     }
 }
 

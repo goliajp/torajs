@@ -17,13 +17,12 @@
 
 use std::collections::{BTreeSet, HashSet};
 
+use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind as UserRelocKind};
 
 use super::ElfLinkError;
 use super::pool::{Pool, SymRef};
 use super::user::UserNames;
-use crate::format::Elf64;
-use crate::link_config::LinkConfig;
 use crate::member_record::{
     MemberObject, RelocKind, RelocRecord, RelocTarget, SectionKind, SymbolPlace, SymbolScope,
 };
@@ -49,11 +48,18 @@ pub struct Live<'a> {
     got_set: HashSet<(SymKey<'a>, i64)>,
     /// Weak references no definition answers; they read as 0.
     pub weak_undefined: HashSet<&'a [u8]>,
+    /// The names of the link's own a live section reaches.
+    pub user_refs: HashSet<&'a [u8]>,
     unresolved: BTreeSet<String>,
     work: Vec<(u32, u32)>,
 }
 
 impl<'a> Live<'a> {
+    /// Whether section `ordinal` of `member` is live.
+    pub fn holds(&self, member: u32, ordinal: u32) -> bool {
+        self.set.contains(&(member, ordinal))
+    }
+
     pub fn has_kind(&self, pool: &Pool<'a>, kind: SectionKind) -> bool {
         self.sections
             .iter()
@@ -147,6 +153,7 @@ impl<'a> Live<'a> {
         weak: bool,
     ) -> Result<(), ElfLinkError> {
         if user.for_member(name) {
+            self.user_refs.insert(name);
             return Ok(());
         }
         match pool.find(name) {
@@ -217,9 +224,11 @@ impl<'a> Live<'a> {
     }
 }
 
-/// The closure of `cfg`'s user functions over `pool`.
+/// The closure of the user functions `funcs`, entered at `entry`, over
+/// `pool`.
 pub fn reach<'a>(
-    cfg: &LinkConfig<Elf64>,
+    entry: &str,
+    funcs: &[CompiledFunction],
     pool: &Pool<'a>,
     user: &UserNames,
 ) -> Result<Live<'a>, ElfLinkError> {
@@ -231,13 +240,14 @@ pub fn reach<'a>(
         got: Vec::new(),
         got_set: HashSet::new(),
         weak_undefined: HashSet::new(),
+        user_refs: HashSet::new(),
         unresolved: BTreeSet::new(),
         work: Vec::new(),
     };
-    if !user.for_user(&cfg.entry) {
-        return Err(ElfLinkError::Unresolved(vec![cfg.entry.clone()]));
+    if !user.for_user(entry) {
+        return Err(ElfLinkError::Unresolved(vec![entry.to_string()]));
     }
-    for f in &cfg.funcs {
+    for f in funcs {
         for r in &f.relocs {
             let name = match &r.kind {
                 UserRelocKind::CallSite {

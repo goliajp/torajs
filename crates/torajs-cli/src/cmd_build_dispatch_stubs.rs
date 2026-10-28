@@ -233,13 +233,24 @@ pub(crate) fn append_absent_settle_stub<F: ObjectFormat>(
 /// `__torajs_dispatch_stub_reject`. Shared with the link-judged
 /// stubs (`cmd_build_elide`), whose fam ids start at 40.
 pub(crate) fn reject_stub_body<F: ObjectFormat>(fam_id: u32) -> (Vec<u8>, Vec<Reloc>) {
-    stub_body_to::<F>(fam_id, "__torajs_dispatch_stub_reject")
+    reject_stub_in(F::SYMBOL_PREFIX, fam_id, false)
 }
 
 /// [`reject_stub_body`] for an entry that answers a pointer: the pad
 /// answers NULL instead of the `undefined` bits.
 pub(crate) fn reject_stub_body_ptr<F: ObjectFormat>(fam_id: u32) -> (Vec<u8>, Vec<Reloc>) {
-    stub_body_to::<F>(fam_id, "__torajs_dispatch_stub_reject_ptr")
+    reject_stub_in(F::SYMBOL_PREFIX, fam_id, true)
+}
+
+/// [`reject_stub_body`] (`ptr`: [`reject_stub_body_ptr`]) for the
+/// format whose C symbols carry `p`.
+pub(crate) fn reject_stub_in(p: &str, fam_id: u32, ptr: bool) -> (Vec<u8>, Vec<Reloc>) {
+    let pad = if ptr {
+        "__torajs_dispatch_stub_reject_ptr"
+    } else {
+        "__torajs_dispatch_stub_reject"
+    };
+    stub_body_to(p, fam_id, pad)
 }
 
 /// A stub that answers 0, the same 8 bytes as [`reject_stub_body`] and
@@ -254,14 +265,14 @@ fn zero_stub_body() -> (Vec<u8>, Vec<Reloc>) {
 /// The stubbed entries above that answer a pointer.
 const PTR_RETURNING: [&str; 2] = [NS_STATIC_SEAM, "__torajs_date_to_iso_string"];
 
-fn stub_body_to<F: ObjectFormat>(fam_id: u32, pad: &str) -> (Vec<u8>, Vec<Reloc>) {
+fn stub_body_to(p: &str, fam_id: u32, pad: &str) -> (Vec<u8>, Vec<Reloc>) {
     let movz: u32 = 0xD280_0000 | (fam_id << 5) | 7;
     let mut bytes = movz.to_le_bytes().to_vec();
     bytes.extend_from_slice(&[0x00, 0x00, 0x00, 0x14]);
     let relocs = vec![Reloc {
         byte_offset: 4,
         kind: RelocKind::CallSite {
-            target: CallTarget::Extern([F::SYMBOL_PREFIX, pad].concat()),
+            target: CallTarget::Extern([p, pad].concat()),
         },
     }];
     (bytes, relocs)

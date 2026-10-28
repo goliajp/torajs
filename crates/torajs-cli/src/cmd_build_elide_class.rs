@@ -79,20 +79,18 @@ use torajs_core::ast::CLASS_PROLOGUE_FN;
 use torajs_core::ssa::{
     Function, InstKind, Module, Operand, Terminator, ValueId, visit_value_operands,
 };
+use torajs_link::format::{names_macho, respell_all};
 use torajs_link::link_config::{ElidableSite, Guard, SiteShape};
 
-use torajs_link::isa_arm64::NOP;
 /// The prologue kernels whose every effect the guard's readers (or a
-/// cell read the taint walk would have caught) observe, as the relocs
-/// name them.
+/// cell read the taint walk would have caught) observe, as a Mach-O
+/// link's relocs name them.
 const PROLOGUE_SYMS: [&str; 4] = [
     "___torajs_anyv_class_register",
     "___torajs_proto_link_fresh",
     "___torajs_class_source_register",
     "___torajs_class_cell_release",
 ];
-#[cfg(test)]
-const REGISTER_SYM: &str = PROLOGUE_SYMS[0];
 /// The registry's readers (torajs-meta `classmeta`).
 const REGISTRY_READERS: [&str; 6] = [
     "___torajs_anyv_class_get",
@@ -141,13 +139,14 @@ const CONTAINER_STORES: [&str; 2] = ["__torajs_dynobj_set_fresh", "__torajs_dyno
 /// Every `bl` to a prologue kernel ([`PROLOGUE_SYMS`]) in any live
 /// fn, offered only when no class cell escapes its prologue.
 pub(crate) fn class_register_sites(
+    p: &str,
     funcs: &[CompiledFunction],
     module: &Module,
 ) -> Vec<ElidableSite> {
     if !class_cells_stay_private(module) {
         return Vec::new();
     }
-    let guard = Guard::Symbols(REGISTRY_READERS.iter().map(|s| (*s).to_string()).collect());
+    let guard = Guard::Symbols(respell_all(p, &REGISTRY_READERS));
     funcs
         .iter()
         .filter(|f| !f.bytes.is_empty())
@@ -157,7 +156,7 @@ pub(crate) fn class_register_sites(
                     return None;
                 };
                 let is_prologue = match target {
-                    CallTarget::Extern(name) => PROLOGUE_SYMS.contains(&name.as_str()),
+                    CallTarget::Extern(name) => names_macho(p, name, &PROLOGUE_SYMS),
                     CallTarget::Func(fid) => funcs
                         .get(fid.0 as usize)
                         .is_some_and(|callee| callee.name == CLASS_PROLOGUE_FN),
@@ -167,7 +166,7 @@ pub(crate) fn class_register_sites(
                     guard: guard.clone(),
                     shape: SiteShape::Call {
                         byte_offset: r.byte_offset,
-                        replacement: NOP,
+                        replacement: torajs_link::isa_arm64::NOP,
                     },
                 })
             })
@@ -330,6 +329,9 @@ mod tests {
     use torajs_codegen::frame::FrameLayout;
     use torajs_codegen::reloc::Reloc;
     use torajs_core::ssa::{BlockId, Type};
+    use torajs_link::isa_arm64::NOP;
+
+    const REGISTER_SYM: &str = PROLOGUE_SYMS[0];
 
     fn f(name: &str, callees: &[&str]) -> CompiledFunction {
         CompiledFunction {
@@ -399,7 +401,7 @@ mod tests {
             ),
             f("helper", &[REGISTER_SYM]),
         ];
-        let sites = class_register_sites(&funcs, &m);
+        let sites = class_register_sites("_", &funcs, &m);
         assert_eq!(sites.len(), 4, "every prologue kernel call is a site");
         assert_eq!(sites[0].func, "_main_user");
         assert_eq!(sites[3].func, "helper");
@@ -428,7 +430,7 @@ mod tests {
             target: CallTarget::Func(torajs_core::ssa::FuncId(1)),
         };
         let funcs = vec![main, f(CLASS_PROLOGUE_FN, &[REGISTER_SYM])];
-        let sites = class_register_sites(&funcs, &m);
+        let sites = class_register_sites("_", &funcs, &m);
         assert_eq!(sites.len(), 2);
         assert_eq!(sites[0].func, "_main_user");
         assert_eq!(sites[1].func, CLASS_PROLOGUE_FN);
@@ -437,7 +439,7 @@ mod tests {
         other.relocs[0].kind = RelocKind::CallSite {
             target: CallTarget::Func(torajs_core::ssa::FuncId(1)),
         };
-        assert!(class_register_sites(&[other, f("helper", &[])], &m).is_empty());
+        assert!(class_register_sites("_", &[other, f("helper", &[])], &m).is_empty());
     }
 
     #[test]
@@ -457,7 +459,7 @@ mod tests {
                 None,
             );
         });
-        assert!(class_register_sites(&[f("_main_user", &[REGISTER_SYM])], &m).is_empty());
+        assert!(class_register_sites("_", &[f("_main_user", &[REGISTER_SYM])], &m).is_empty());
     }
 
     #[test]
@@ -475,7 +477,7 @@ mod tests {
                 InstKind::Store(Operand::Value(cell), Operand::Value(g), 0),
             );
         });
-        assert!(class_register_sites(&[f("_main_user", &[REGISTER_SYM])], &m).is_empty());
+        assert!(class_register_sites("_", &[f("_main_user", &[REGISTER_SYM])], &m).is_empty());
     }
 
     #[test]
@@ -499,7 +501,7 @@ mod tests {
             );
         });
         assert_eq!(
-            class_register_sites(&[f("_main_user", &[REGISTER_SYM])], &m).len(),
+            class_register_sites("_", &[f("_main_user", &[REGISTER_SYM])], &m).len(),
             1
         );
     }

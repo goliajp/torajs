@@ -164,15 +164,8 @@ pub(crate) fn build_link_config<F: ObjectFormat>(
     strings.extend(build_regex_images(ssa_module));
     let data_globals = build_data_globals(ssa_module);
     let fn_name_globals = build_fn_name_globals(ssa_module);
-    // the guarded stubs and the elidable sites feed the link's elide,
-    // which a format's link either runs or does not read at all
-    let guarded_stubs = if F::ELIDES {
-        let mut stubs = crate::cmd_build_elide::guarded_stubs();
-        stubs.extend(judged_stubs);
-        stubs
-    } else {
-        Vec::new()
-    };
+    let mut guarded_stubs = crate::cmd_build_elide::guarded_stubs(F::SYMBOL_PREFIX);
+    guarded_stubs.extend(judged_stubs);
     let mut cfg = LinkConfig {
         format: F::default(),
         funcs,
@@ -241,15 +234,15 @@ pub(crate) fn build_link_config<F: ObjectFormat>(
     // on their guards' liveness (policy in cmd_build_elide). Collected
     // AFTER the strip: a mint in a fn the artifact will not carry has
     // no reloc left to patch.
-    if !F::ELIDES {
-        return cfg;
-    }
-    cfg.elidable_sites = crate::cmd_build_elide::collect_elidable_sites(&cfg.funcs);
+    cfg.elidable_sites =
+        crate::cmd_build_elide::collect_elidable_sites(F::SYMBOL_PREFIX, &cfg.funcs);
     // r502 — and the class register calls, when no class cell leaves
     // its prologue (policy in cmd_build_elide_class).
     cfg.elidable_sites
         .extend(crate::cmd_build_elide_class::class_register_sites(
-            &cfg.funcs, ssa_module,
+            F::SYMBOL_PREFIX,
+            &cfg.funcs,
+            ssa_module,
         ));
     t.tick("elidable_sites");
     cfg

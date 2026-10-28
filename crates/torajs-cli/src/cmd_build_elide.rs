@@ -145,7 +145,7 @@
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
-use torajs_link::format::MachO;
+use torajs_link::format::{names_macho, respell_all, respell_macho};
 use torajs_link::link_config::{ElidableSite, Guard, GuardedStub, SiteShape};
 
 use crate::cmd_build_synthesize::USER_MAIN_SYM;
@@ -160,7 +160,7 @@ const MOV_W0_ZERO: u32 = 0x5280_0000;
 const RET: u32 = 0xD65F_03C0;
 
 /// What feeds a drain: a member (by prefix, less its entry points
-/// that cannot feed it) or the one symbol that can.
+/// that cannot feed it) or the one symbol that can, in Mach-O's spelling.
 enum Feeder {
     Member(&'static str, &'static [&'static str]),
     Symbol(&'static str),
@@ -187,18 +187,18 @@ const SITES: [(&str, Feeder, u32); 3] = [
 ];
 
 impl Feeder {
-    fn guard(&self) -> Guard {
+    fn guard(&self, p: &str) -> Guard {
         match self {
-            Feeder::Member(prefix, ignore) => guard(prefix, ignore),
-            Feeder::Symbol(sym) => Guard::Symbols(vec![(*sym).to_string()]),
+            Feeder::Member(prefix, ignore) => guard(p, prefix, ignore),
+            Feeder::Symbol(sym) => Guard::Symbols(vec![respell_macho(p, sym)]),
         }
     }
 }
 
-fn guard(prefix: &str, ignore: &[&str]) -> Guard {
+fn guard(p: &str, prefix: &str, ignore: &[&str]) -> Guard {
     Guard::Member {
         prefix: prefix.to_string(),
-        ignore: ignore.iter().map(|s| (*s).to_string()).collect(),
+        ignore: respell_all(p, ignore),
     }
 }
 
@@ -208,13 +208,13 @@ const BOXED_ENTRY_READER: &str = "___torajs_closure_boxed_entry";
 
 /// Every conditional site: the drain calls in the user main body,
 /// then every adapter mint in any fn, each in reloc order.
-pub(crate) fn collect_elidable_sites(funcs: &[CompiledFunction]) -> Vec<ElidableSite> {
-    let mut out = drain_sites(funcs);
-    out.extend(adapter_mint_sites(funcs));
+pub(crate) fn collect_elidable_sites(p: &str, funcs: &[CompiledFunction]) -> Vec<ElidableSite> {
+    let mut out = drain_sites(p, funcs);
+    out.extend(adapter_mint_sites(p, funcs));
     out
 }
 
-fn drain_sites(funcs: &[CompiledFunction]) -> Vec<ElidableSite> {
+fn drain_sites(p: &str, funcs: &[CompiledFunction]) -> Vec<ElidableSite> {
     let Some(main) = funcs.iter().find(|f| f.name == USER_MAIN_SYM) else {
         return Vec::new();
     };
@@ -227,10 +227,10 @@ fn drain_sites(funcs: &[CompiledFunction]) -> Vec<ElidableSite> {
             else {
                 return None;
             };
-            let (_, feeder, replacement) = SITES.iter().find(|(callee, _, _)| callee == name)?;
+            let (_, feeder, replacement) = SITES.iter().find(|s| names_macho(p, name, &[s.0]))?;
             Some(ElidableSite {
                 func: USER_MAIN_SYM.to_string(),
-                guard: feeder.guard(),
+                guard: feeder.guard(p),
                 shape: SiteShape::Call {
                     byte_offset: r.byte_offset,
                     replacement: *replacement,
@@ -240,8 +240,8 @@ fn drain_sites(funcs: &[CompiledFunction]) -> Vec<ElidableSite> {
         .collect()
 }
 
-fn adapter_mint_sites(funcs: &[CompiledFunction]) -> Vec<ElidableSite> {
-    let guard = Guard::Symbols(vec![BOXED_ENTRY_READER.to_string()]);
+fn adapter_mint_sites(p: &str, funcs: &[CompiledFunction]) -> Vec<ElidableSite> {
+    let guard = Guard::Symbols(vec![respell_macho(p, BOXED_ENTRY_READER)]);
     funcs
         .iter()
         .filter(|f| !f.bytes.is_empty())
@@ -268,36 +268,33 @@ fn adapter_mint_sites(funcs: &[CompiledFunction]) -> Vec<ElidableSite> {
 /// The stubs every `tr build` offers the link judgment: the weak
 /// hook (`ret`, member-guarded on `torajs_weak-` ignoring itself)
 /// and the symbol-guarded exotic slow paths.
-pub(crate) fn guarded_stubs() -> Vec<GuardedStub> {
+pub(crate) fn guarded_stubs(p: &str) -> Vec<GuardedStub> {
     let weak_hook = "___torajs_weakref_target_dying";
     let mut out = vec![GuardedStub {
-        sym: weak_hook.to_string(),
+        sym: respell_macho(p, weak_hook),
         bytes: RET.to_le_bytes().to_vec(),
         relocs: Vec::new(),
-        guard: guard("torajs_weak-", &[weak_hook]),
+        guard: guard(p, "torajs_weak-", &[weak_hook]),
     }];
     let forced = std::env::var("TORAJS_LINK_STUB_FORCE").unwrap_or_default();
     // diagnosis: a named stub with no enabler is always taken
     let guard_of = |sym: &str, writers: &[&str]| {
         let forced_on = forced.split(',').any(|f| f == sym);
         let writers: &[&str] = if forced_on { &[] } else { writers };
-        Guard::Symbols(writers.iter().map(|w| (*w).to_string()).collect())
+        Guard::Symbols(respell_all(p, writers))
     };
     out.extend(SYMBOL_STUBS.iter().map(|(sym, writers, fam_id)| {
-        let (bytes, relocs) = if PTR_RETURNING.contains(sym) {
-            crate::cmd_build_dispatch_stubs::reject_stub_body_ptr::<MachO>(*fam_id)
-        } else {
-            crate::cmd_build_dispatch_stubs::reject_stub_body::<MachO>(*fam_id)
-        };
+        let ptr = PTR_RETURNING.contains(sym);
+        let (bytes, relocs) = crate::cmd_build_dispatch_stubs::reject_stub_in(p, *fam_id, ptr);
         GuardedStub {
-            sym: (*sym).to_string(),
+            sym: respell_macho(p, sym),
             bytes,
             relocs,
             guard: guard_of(sym, writers),
         }
     }));
     out.extend(ZERO_STUBS.iter().map(|(sym, entries)| GuardedStub {
-        sym: (*sym).to_string(),
+        sym: respell_macho(p, sym),
         bytes: torajs_link::isa_arm64::ANSWER_ZERO_STUB.to_vec(),
         relocs: Vec::new(),
         guard: guard_of(sym, entries),
@@ -351,7 +348,7 @@ mod tests {
                 ],
             ),
         ];
-        let sites = collect_elidable_sites(&funcs);
+        let sites = collect_elidable_sites("_", &funcs);
         let got: Vec<(u32, String, u32)> = sites
             .iter()
             .map(|s| {
@@ -386,7 +383,7 @@ mod tests {
 
     #[test]
     fn no_main_means_no_drain_sites() {
-        assert!(collect_elidable_sites(&[f("x", &["___torajs_main_exit_code"])]).is_empty());
+        assert!(collect_elidable_sites("_", &[f("x", &["___torajs_main_exit_code"])]).is_empty());
     }
 
     #[test]
@@ -416,7 +413,7 @@ mod tests {
         let mut stripped = helper.clone();
         stripped.name = "stripped".into();
         stripped.bytes.clear();
-        let sites = collect_elidable_sites(&[f(USER_MAIN_SYM, &[]), helper, stripped]);
+        let sites = collect_elidable_sites("_", &[f(USER_MAIN_SYM, &[]), helper, stripped]);
         assert_eq!(
             sites.len(),
             1,
@@ -438,8 +435,46 @@ mod tests {
     }
 
     #[test]
+    fn an_elf_link_reads_every_name_in_its_own_spelling() {
+        let funcs = [f(
+            USER_MAIN_SYM,
+            &[
+                "__torajs_host_jobs_run_until_idle",
+                "__torajs_main_exit_code",
+                "___torajs_cycle_at_exit_drain",
+            ],
+        )];
+        let sites = collect_elidable_sites("", &funcs);
+        let guards: Vec<String> = sites.iter().map(|s| s.guard.to_string()).collect();
+        assert_eq!(
+            guards,
+            [
+                "member:torajs_microtask-",
+                "syms:__torajs_promise_track_rejection"
+            ],
+            "a Mach-O spelled call is no ELF drain"
+        );
+        let stubs = guarded_stubs("");
+        assert_eq!(stubs.len(), guarded_stubs("_").len());
+        assert_eq!(stubs[0].sym, "__torajs_weakref_target_dying");
+        let Guard::Member { ignore, .. } = &stubs[0].guard else {
+            panic!("weak hook is member-guarded");
+        };
+        assert_eq!(ignore, &["__torajs_weakref_target_dying"]);
+        assert_eq!(stubs[1].sym, "__torajs_arr_join_exotic");
+        assert_eq!(stubs[1].guard.to_string(), "syms:__torajs_arr_flag_exotic");
+        let RelocKind::CallSite {
+            target: CallTarget::Extern(pad),
+        } = &stubs[1].relocs[0].kind
+        else {
+            panic!("a reject stub branches to its pad");
+        };
+        assert_eq!(pad, "__torajs_dispatch_stub_reject_ptr");
+    }
+
+    #[test]
     fn weak_hook_stub_ignores_only_itself() {
-        let stubs = guarded_stubs();
+        let stubs = guarded_stubs("_");
         assert_eq!(stubs[0].sym, "___torajs_weakref_target_dying");
         assert_eq!(stubs[0].bytes, RET.to_le_bytes());
         assert!(stubs[0].relocs.is_empty());
@@ -452,7 +487,7 @@ mod tests {
 
     #[test]
     fn exotic_slow_path_stubs_are_symbol_guarded_loud_rejects() {
-        let stubs = guarded_stubs();
+        let stubs = guarded_stubs("_");
         assert_eq!(stubs.len(), 23);
         let result_thenable = &stubs[22];
         assert_eq!(

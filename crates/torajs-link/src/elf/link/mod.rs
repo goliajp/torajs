@@ -3,6 +3,7 @@
 //! program reaches, lay the segments out, resolve every relocation
 //! against the final addresses, write the file.
 
+mod elide;
 mod layout;
 mod patch;
 mod pool;
@@ -64,6 +65,9 @@ pub enum ElfLinkError {
         site: u64,
     },
     Write(ElfImageError),
+    /// The elide's judgment failed: a shape that does not match the
+    /// code it names, or a probe's closure that does not resolve.
+    Elide(String),
 }
 
 impl std::fmt::Display for ElfLinkError {
@@ -81,12 +85,23 @@ impl std::fmt::Display for ElfLinkError {
     }
 }
 
-/// Link `cfg` into the bytes of an `ET_EXEC`.
-pub fn link_elf(cfg: &LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
+/// Link `cfg` into the bytes of an `ET_EXEC`, with the shapes the
+/// elide proves the program cannot need left out.
+pub fn link_elf(mut cfg: LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
     let image = Image::parse(&cfg.image).map_err(ElfLinkError::Image)?;
     let pool = Pool::read(&image)?;
-    let user = user::UserNames::collect(cfg);
-    let live = reach::reach(cfg, &pool, &user)?;
+    if let Some(assumed) = elide::judge_elide(&cfg, &pool)? {
+        cfg.funcs = assumed.funcs;
+        if let Some(layouts) = assumed.class_layouts {
+            cfg.class_layouts = layouts;
+        }
+        if let Some(rows) = assumed.fn_name_globals {
+            cfg.fn_name_globals = rows;
+        }
+    }
+    let cfg = &cfg;
+    let user = user::UserNames::collect(cfg, &cfg.funcs);
+    let live = reach::reach(&cfg.entry, &cfg.funcs, &pool, &user)?;
     let layout = layout::place(cfg, &pool, &live);
     if std::env::var_os("TORAJS_ELF_LINK_DIAG").is_some() {
         dump(&pool, &live, &layout);

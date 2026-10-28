@@ -21,12 +21,6 @@ pub trait ObjectFormat: Copy + Default + core::fmt::Debug + 'static {
     const IMAGE_BASE: u64;
     /// Prefix the C symbol names carry in this format's symbol tables.
     const SYMBOL_PREFIX: &'static str;
-    /// Whether the link runs the elide: applies
-    /// [`LinkConfig::guarded_stubs`] and [`LinkConfig::elidable_sites`],
-    /// dropping a call or standing a stub in for a runtime definition
-    /// once it proves the program cannot need it. A link that does not
-    /// is handed neither.
-    const ELIDES: bool;
     /// The symbol `name`, a C name, as this format spells it.
     fn c_symbol(name: &str) -> String {
         [Self::SYMBOL_PREFIX, name].concat()
@@ -36,6 +30,33 @@ pub trait ObjectFormat: Copy + Default + core::fmt::Debug + 'static {
     /// Link `cfg` into the bytes of an executable, for a process that
     /// exits once they are written.
     fn link_for_exit(cfg: LinkConfig<Self>) -> Result<Vec<u8>, Self::LinkError>;
+}
+
+/// `macho`, a runtime symbol in Mach-O's spelling (the form the link
+/// policy's name tables are written in), as a format whose C symbols
+/// carry `prefix` spells it. Not generic over the format: one copy of
+/// the policy serves every format.
+pub fn respell_macho(prefix: &str, macho: &str) -> String {
+    [prefix, c_name(macho)].concat()
+}
+
+/// [`respell_macho`] of each of `machos`.
+pub fn respell_all(prefix: &str, machos: &[&str]) -> Vec<String> {
+    machos.iter().map(|m| respell_macho(prefix, m)).collect()
+}
+
+/// Whether `name`, spelled with `prefix`, is one of `machos` in
+/// Mach-O's spelling: [`respell_macho`] without the copy.
+pub fn names_macho(prefix: &str, name: &str, machos: &[&str]) -> bool {
+    name.strip_prefix(prefix)
+        .is_some_and(|c| machos.iter().any(|m| c_name(m) == c))
+}
+
+/// The C name of `macho`, a symbol in Mach-O's spelling.
+fn c_name(macho: &str) -> &str {
+    macho
+        .strip_prefix(MachO::SYMBOL_PREFIX)
+        .unwrap_or_else(|| panic!("{macho} is not a Mach-O C symbol"))
 }
 
 /// 64-bit Mach-O as Apple Silicon macOS loads it.
@@ -54,7 +75,6 @@ impl ObjectFormat for MachO {
     // directly after `__PAGEZERO`'s 4 GiB null guard
     const IMAGE_BASE: u64 = 0x1_0000_0000;
     const SYMBOL_PREFIX: &'static str = "_";
-    const ELIDES: bool = true;
     type LinkError = crate::archive_link::ArchiveLayoutError;
     #[inline]
     fn link_for_exit(cfg: LinkConfig<Self>) -> Result<Vec<u8>, Self::LinkError> {
@@ -75,16 +95,15 @@ impl ObjectFormat for Elf64 {
     // null guard below it
     const IMAGE_BASE: u64 = 0x40_0000;
     const SYMBOL_PREFIX: &'static str = "";
-    const ELIDES: bool = false;
     type LinkError = crate::elf::link::ElfLinkError;
     fn link_for_exit(cfg: LinkConfig<Self>) -> Result<Vec<u8>, Self::LinkError> {
-        crate::elf::link::link_elf(&cfg)
+        crate::elf::link::link_elf(cfg)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Elf64, MachO, ObjectFormat};
+    use super::{Elf64, MachO, ObjectFormat, names_macho, respell_macho};
 
     #[test]
     fn macho_constants_match_the_load_command_constants() {
@@ -98,5 +117,17 @@ mod tests {
         assert_eq!(Elf64::PAGE, 65536);
         assert!(Elf64::IMAGE_BASE.is_multiple_of(Elf64::PAGE));
         assert_eq!(Elf64::SYMBOL_PREFIX, "");
+    }
+
+    #[test]
+    fn a_macho_runtime_name_reads_in_each_spelling() {
+        let macho = "___torajs_cycle_buffer";
+        assert_eq!(respell_macho(MachO::SYMBOL_PREFIX, macho), macho);
+        assert_eq!(
+            respell_macho(Elf64::SYMBOL_PREFIX, macho),
+            "__torajs_cycle_buffer"
+        );
+        assert!(names_macho("", "__torajs_cycle_buffer", &[macho]));
+        assert!(!names_macho("_", "__torajs_cycle_buffer", &[macho]));
     }
 }
