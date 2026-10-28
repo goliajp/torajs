@@ -5,6 +5,7 @@
 pub mod archive;
 pub mod census;
 pub mod member_obj;
+mod member_records;
 
 #[cfg(test)]
 mod tests;

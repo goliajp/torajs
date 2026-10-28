@@ -52,6 +52,9 @@ pub const N_SECT: u8 = 0x0e;
 /// function call site). `n_sect` is `NO_SECT` (0).
 pub const N_UNDF: u8 = 0x00;
 
+/// `n_type` = N_ABS — an absolute symbol; `n_value` is its address.
+pub const N_ABS: u8 = 0x02;
+
 /// `n_type` = N_INDR — an alias whose `n_value` is the string-table
 /// index of the symbol it stands for.
 pub const N_INDR: u8 = 0x0a;
@@ -69,6 +72,9 @@ pub const N_EXT: u8 = 0x01;
 /// root the covering atom. Mirrors
 /// `<mach-o/loader.h>::N_NO_DEAD_STRIP`.
 pub const N_NO_DEAD_STRIP: u16 = 0x0020;
+
+/// `n_desc` bit — a weak definition, overridden by a strong one.
+pub const N_WEAK_DEF: u16 = 0x0080;
 
 /// `NO_SECT` — sentinel `n_sect` for undefined / absolute symbols.
 pub const NO_SECT: u8 = 0x00;

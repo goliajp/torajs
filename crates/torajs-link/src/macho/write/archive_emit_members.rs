@@ -6,7 +6,6 @@ use super::archive_emit::pad_to;
 use crate::archive_link::member_data_layouts;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
 use crate::archives_merge::MergedArchives;
-use crate::format::MemberObject;
 use crate::macho::read::member_apply::{MemberRelocApplyError, apply_member_relocs};
 use crate::macho::read::member_reloc::MemberRelocError;
 use crate::resolve::SymLookup;

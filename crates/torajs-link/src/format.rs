@@ -5,9 +5,10 @@
 //! branches on the format at run time, the same shape as mold's
 //! `Context<E>` and LLD's `template <class ELFT>`.
 
-use crate::macho::read::archive::ArMember;
-use crate::macho::read::member_reloc::{MemberRelocEntry, MemberRelocError};
-use crate::macho::read::member_sections::MemberSectionInfo;
+pub use crate::member_record::{
+    MemberObject, RelocKind, RelocRecord, RelocTarget, SectionKind, SectionRecord, SymbolPlace,
+    SymbolRecord, SymbolScope,
+};
 
 /// Constants of an executable format that the layout and the writer
 /// read. A new format is a new unit type implementing this trait.
@@ -20,28 +21,6 @@ pub trait ObjectFormat: Copy + Default + core::fmt::Debug + 'static {
     const SYMBOL_PREFIX: &'static str;
     /// A member object file of a runtime archive, in this format.
     type MemberObj<'a>: MemberObject<'a>;
-}
-
-/// A member object file of a runtime archive as the link reads it:
-/// sections by ordinal, each section's reloc table and payload.
-pub trait MemberObject<'a>: Sized {
-    /// Read `member`'s headers.
-    fn parse(member: ArMember<'a>) -> Result<Self, MemberRelocError>;
-    /// Every section in ordinal order.
-    fn sections(&self) -> &[MemberSectionInfo];
-    /// The section holding the member's code.
-    fn text_section(&self) -> Option<&MemberSectionInfo>;
-    /// The reloc table of section `ord`; empty when there is none.
-    fn section_relocs(&self, ord: u8) -> Result<Vec<MemberRelocEntry>, MemberRelocError>;
-    /// The reloc table of [`MemberObject::text_section`].
-    fn text_relocs(&self) -> Result<Vec<MemberRelocEntry>, MemberRelocError>;
-    /// The payload of section `ord`.
-    fn payload(&self, ord: u8) -> Vec<u8>;
-    /// Write the payload of section `ord` over `out`, which is exactly
-    /// as long.
-    fn payload_to(&self, ord: u8, out: &mut [u8]);
-    /// Append the payload of section `ord` to `buf`.
-    fn payload_into(&self, ord: u8, buf: &mut Vec<u8>);
 }
 
 /// 64-bit Mach-O as Apple Silicon macOS loads it.
@@ -63,14 +42,37 @@ impl ObjectFormat for MachO {
     type MemberObj<'a> = crate::macho::read::member_obj::MemberObj<'a>;
 }
 
+/// 64-bit little-endian ELF as an AArch64 Linux kernel loads it,
+/// statically linked.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Elf64;
+
+impl ObjectFormat for Elf64 {
+    // an AArch64 kernel is built for 4, 16 or 64 KiB pages; segments
+    // aligned to the largest load on every one of them
+    const PAGE: u64 = 0x1_0000;
+    // the conventional base of a fixed-address executable, 4 MiB of
+    // null guard below it
+    const IMAGE_BASE: u64 = 0x40_0000;
+    const SYMBOL_PREFIX: &'static str = "";
+    type MemberObj<'a> = crate::elf::read::member_obj::ElfMemberObj<'a>;
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{MachO, ObjectFormat};
+    use super::{Elf64, MachO, ObjectFormat};
 
     #[test]
     fn macho_constants_match_the_load_command_constants() {
         assert_eq!(MachO::PAGE, 0x4000);
         assert_eq!(MachO::IMAGE_BASE, MachO::PAGEZERO_VMSIZE);
         assert_eq!(MachO::SYMBOL_PREFIX, "_");
+    }
+
+    #[test]
+    fn elf_segments_align_to_the_largest_aarch64_page() {
+        assert_eq!(Elf64::PAGE, 65536);
+        assert!(Elf64::IMAGE_BASE.is_multiple_of(Elf64::PAGE));
+        assert_eq!(Elf64::SYMBOL_PREFIX, "");
     }
 }

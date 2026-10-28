@@ -25,7 +25,7 @@
 //! push it past 500.
 
 use crate::archives_merge::MergedArchives;
-use crate::format::{MachO, MemberObject, ObjectFormat};
+use crate::format::{MachO, ObjectFormat};
 use crate::macho::read::member_reloc::MemberRelocError;
 use crate::macho::read::member_sections::{MemberSectionInfo, is_no_file_storage};
 

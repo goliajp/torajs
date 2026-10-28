@@ -293,3 +293,101 @@ fn refuses_a_name_outside_its_string_table() {
         }
     );
 }
+
+#[test]
+fn records_classify_sections_relocs_and_symbols() {
+    use torajs_elf::R_AARCH64_ADD_ABS_LO12_NC;
+
+    use crate::member_record::{
+        MemberObject, RelocKind, RelocRecord, RelocTarget, SectionKind, SymbolPlace, SymbolScope,
+    };
+
+    let o = object(&[(0, R_AARCH64_CALL26), (4, R_AARCH64_ADD_ABS_LO12_NC)]);
+    let obj = ElfMemberObj::parse(member(&o)).unwrap();
+    let kinds: Vec<_> = obj
+        .section_records()
+        .iter()
+        .map(|r| (r.ordinal, r.name, r.kind, r.has_file_bytes, r.align_log2))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (1, &b".text"[..], SectionKind::Text, true, 3),
+            (2, b".rela.text", SectionKind::NonAlloc, true, 3),
+            (3, b".symtab", SectionKind::NonAlloc, true, 3),
+            (4, b".strtab", SectionKind::NonAlloc, true, 3),
+            (5, b".shstrtab", SectionKind::NonAlloc, true, 3),
+        ]
+    );
+    assert_eq!(obj.text_ordinal(), Some(1));
+    assert_eq!(
+        obj.reloc_records(1).unwrap(),
+        [
+            RelocRecord {
+                site: 0,
+                target: RelocTarget::Symbol(3),
+                kind: RelocKind::Branch26,
+                addend: 0
+            },
+            RelocRecord {
+                site: 4,
+                target: RelocTarget::Symbol(3),
+                kind: RelocKind::PageLo12,
+                addend: 0
+            },
+        ]
+    );
+    assert_eq!(obj.reloc_records(2).unwrap(), []);
+    let syms: Vec<_> = obj
+        .symbol_records()
+        .unwrap()
+        .iter()
+        .map(|s| (s.index, s.name, s.scope, s.place, s.is_tls))
+        .collect();
+    assert_eq!(
+        syms,
+        [
+            (
+                1,
+                &b""[..],
+                SymbolScope::Local,
+                SymbolPlace::Section {
+                    ordinal: 1,
+                    offset: 0
+                },
+                false
+            ),
+            (
+                2,
+                b"f",
+                SymbolScope::Global,
+                SymbolPlace::Section {
+                    ordinal: 1,
+                    offset: 0
+                },
+                false
+            ),
+            (3, b"g", SymbolScope::Global, SymbolPlace::Undefined, false),
+        ]
+    );
+    let mut buf = Vec::new();
+    obj.section_payload_into(1, &mut buf);
+    assert_eq!(buf.len(), 8);
+}
+
+#[test]
+fn a_reloc_type_the_link_does_not_patch_is_refused_by_name() {
+    use crate::member_record::MemberObject;
+
+    let o = object(&[(0, 9999)]);
+    let obj = ElfMemberObj::parse(member(&o)).unwrap();
+    assert_eq!(
+        obj.reloc_records(1).unwrap_err(),
+        ElfMemberError::UnsupportedReloc {
+            member: "m.o".into(),
+            section: 1,
+            offset: 0,
+            r_type: 9999
+        }
+    );
+}

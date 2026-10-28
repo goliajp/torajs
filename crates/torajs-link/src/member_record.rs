@@ -1,0 +1,182 @@
+//! A runtime archive member in words every object format can speak:
+//! sections by ordinal and kind, relocations by what they patch and
+//! what they point at, symbols by where they live. Each format's
+//! reader translates its own tables into these records; the link
+//! stages that are not about one format read nothing else.
+
+use core::fmt::Debug;
+
+use crate::macho::read::archive::ArMember;
+
+/// What a section holds, as its format's section table says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SectionKind {
+    /// Instructions: `__TEXT,__text`, `.text*`.
+    Text,
+    /// Read-only bytes: `__TEXT,__const` / `__cstring` / literals,
+    /// `.rodata*`.
+    ReadOnly,
+    /// Writable bytes with file storage: `__DATA,__data` / `__const`,
+    /// `.data*`.
+    Data,
+    /// Writable zero-initialised bytes without file storage:
+    /// `__DATA,__bss` / `__common`, `.bss*`.
+    Bss,
+    /// A thread-local's initial value: `__thread_data`, `.tdata*`.
+    TlsData,
+    /// A zero-initialised thread-local: `__thread_bss`, `.tbss*`.
+    TlsBss,
+    /// Mach-O's per-variable `(thunk, key, offset)` descriptors,
+    /// `__thread_vars`; no ELF section is one.
+    TlvDescriptors,
+    /// Unwind tables: `__eh_frame` / `__compact_unwind`, `.eh_frame`.
+    Unwind,
+    /// Not loaded at run time: debug info, notes, the tables the
+    /// reader itself consumed (`.symtab`, `.strtab`, `.rela.*`).
+    NonAlloc,
+}
+
+/// One section of a member.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SectionRecord<'o> {
+    /// The ordinal relocations and symbols name the section by:
+    /// Mach-O's 1-based `n_sect`, ELF's section header index.
+    pub ordinal: u32,
+    /// The section's own name, padding removed: `__text`, `.text.f`.
+    pub name: &'o [u8],
+    /// The segment name of a Mach-O section; empty in ELF.
+    pub segment: &'o [u8],
+    pub kind: SectionKind,
+    /// Size in memory; the file holds that many bytes when
+    /// `has_file_bytes`, none otherwise.
+    pub size: u64,
+    /// Alignment as a power-of-two exponent.
+    pub align_log2: u8,
+    pub has_file_bytes: bool,
+    /// The section's address in the member's own address space, which
+    /// a Mach-O symbol's value is relative to (`section_64.addr`);
+    /// 0 in a relocatable ELF.
+    pub addr: u64,
+}
+
+/// What a relocation computes and how it patches the site, named
+/// after the AArch64 instruction field it fills. Each format spells
+/// these in its own relocation types.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RelocKind {
+    /// `BL` / `B` imm26: `(S + A - P) >> 2`.
+    Branch26,
+    /// `ADRP` imm21: `Page(S + A) - Page(P)`.
+    PageHi21,
+    /// `ADD` / `LDR` / `STR` imm12: `(S + A) & 0xfff`, scaled by the
+    /// instruction's access size.
+    PageLo12,
+    /// `ADRP` to the GOT slot of the symbol.
+    GotPageHi21,
+    /// `LDR` imm12 of the GOT slot of the symbol.
+    GotPageLo12,
+    /// The high part of a thread-local's offset: Mach-O `ADRP` to the
+    /// variable's descriptor, ELF `ADD` imm12 of `TPREL >> 12`.
+    TlsHi,
+    /// The low part of a thread-local's offset: Mach-O `LDR` imm12 of
+    /// the descriptor, ELF `ADD` imm12 of `TPREL & 0xfff`.
+    TlsLo,
+    /// An 8-byte absolute address: `S + A`.
+    Abs64,
+    /// A 4-byte absolute address.
+    Abs32,
+    /// A 4-byte PC-relative offset: `S + A - P`.
+    Prel32,
+    /// An 8-byte PC-relative offset.
+    Prel64,
+}
+
+/// What a relocation points at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RelocTarget {
+    /// Row `index` of the member's symbol table.
+    Symbol(u32),
+    /// The start of the section with this ordinal.
+    Section(u32),
+}
+
+/// One relocation of a section.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RelocRecord {
+    /// Offset of the patch site in the section's bytes.
+    pub site: u32,
+    pub target: RelocTarget,
+    pub kind: RelocKind,
+    /// The addend `A`: ELF's explicit one; Mach-O's `ARM64_RELOC_ADDEND`
+    /// folded into the relocation it precedes.
+    pub addend: i64,
+}
+
+/// Who can see a symbol.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SymbolScope {
+    Local,
+    Global,
+    /// A global another definition overrides.
+    Weak,
+}
+
+/// Where a symbol is defined.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SymbolPlace {
+    /// Referenced, defined elsewhere.
+    Undefined,
+    Absolute(u64),
+    /// Tentative storage the link allocates.
+    Common {
+        size: u64,
+        align: u64,
+    },
+    /// `offset` bytes into the section with this ordinal.
+    Section {
+        ordinal: u32,
+        offset: u64,
+    },
+}
+
+/// One row of a member's symbol table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SymbolRecord<'o> {
+    /// Position in the member's symbol table, what a
+    /// [`RelocTarget::Symbol`] names.
+    pub index: u32,
+    pub name: &'o [u8],
+    pub scope: SymbolScope,
+    pub place: SymbolPlace,
+    /// Lives in the per-thread block (ELF `STT_TLS`; Mach-O: defined
+    /// in a thread-local section).
+    pub is_tls: bool,
+}
+
+/// A member object file of a runtime archive as the link reads it.
+/// Every record it hands out borrows the member's bytes.
+pub trait MemberObject<'a>: Sized {
+    /// Why the member does not read as an object of this format.
+    type Error: Debug;
+
+    /// Read `member`'s headers.
+    fn parse(member: ArMember<'a>) -> Result<Self, Self::Error>;
+
+    /// Every section in ordinal order.
+    fn section_records(&self) -> Vec<SectionRecord<'_>>;
+
+    /// The ordinal of the section holding the member's code.
+    fn text_ordinal(&self) -> Option<u32>;
+
+    /// The relocations of section `ordinal` in table order; empty when
+    /// it has none. A relocation outside [`RelocKind`] is an error
+    /// that names it.
+    fn reloc_records(&self, ordinal: u32) -> Result<Vec<RelocRecord>, Self::Error>;
+
+    /// Every symbol table row, the null row left out.
+    fn symbol_records(&self) -> Result<Vec<SymbolRecord<'_>>, Self::Error>;
+
+    /// Append the file bytes of section `ordinal` to `buf`; nothing for
+    /// a section without any.
+    fn section_payload_into(&self, ordinal: u32, buf: &mut Vec<u8>);
+}

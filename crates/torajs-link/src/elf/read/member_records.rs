@@ -1,0 +1,174 @@
+//! An ELF member in the format-neutral records of
+//! [`crate::member_record`]: sections classified by `sh_flags` and
+//! `sh_type`, `SHT_RELA` rows by AArch64 relocation type, symbol rows
+//! by binding and `st_shndx`.
+
+use torajs_elf::{
+    Elf64Shdr, R_AARCH64_ABS32, R_AARCH64_ABS64, R_AARCH64_ADD_ABS_LO12_NC, R_AARCH64_ADR_GOT_PAGE,
+    R_AARCH64_ADR_PREL_PG_HI21, R_AARCH64_CALL26, R_AARCH64_JUMP26, R_AARCH64_LD64_GOT_LO12_NC,
+    R_AARCH64_LDST8_ABS_LO12_NC, R_AARCH64_LDST16_ABS_LO12_NC, R_AARCH64_LDST32_ABS_LO12_NC,
+    R_AARCH64_LDST64_ABS_LO12_NC, R_AARCH64_LDST128_ABS_LO12_NC, R_AARCH64_NONE, R_AARCH64_PREL32,
+    R_AARCH64_PREL64, R_AARCH64_TLSLE_ADD_TPREL_HI12, R_AARCH64_TLSLE_ADD_TPREL_LO12,
+    R_AARCH64_TLSLE_ADD_TPREL_LO12_NC, SHF_ALLOC, SHF_EXECINSTR, SHF_TLS, SHF_WRITE, SHT_NOBITS,
+    STB_LOCAL, STB_WEAK, STT_TLS,
+};
+use torajs_rtimage::archive::ArMember;
+
+use crate::elf::read::member_obj::{ElfMemberError, ElfMemberObj, ElfSection, SymSection};
+use crate::member_record::{
+    MemberObject, RelocKind, RelocRecord, RelocTarget, SectionKind, SectionRecord, SymbolPlace,
+    SymbolRecord, SymbolScope,
+};
+
+/// What an ELF section holds, by its flags and type.
+pub(crate) fn section_kind(name: &[u8], h: &Elf64Shdr) -> SectionKind {
+    let nobits = h.kind == SHT_NOBITS;
+    if h.flags & SHF_ALLOC == 0 {
+        SectionKind::NonAlloc
+    } else if h.flags & SHF_TLS != 0 {
+        if nobits {
+            SectionKind::TlsBss
+        } else {
+            SectionKind::TlsData
+        }
+    } else if h.flags & SHF_EXECINSTR != 0 {
+        SectionKind::Text
+    } else if nobits {
+        SectionKind::Bss
+    } else if h.flags & SHF_WRITE != 0 {
+        SectionKind::Data
+    } else if name.starts_with(b".eh_frame") {
+        SectionKind::Unwind
+    } else {
+        SectionKind::ReadOnly
+    }
+}
+
+fn section_record<'o>(s: &ElfSection<'o>) -> SectionRecord<'o> {
+    SectionRecord {
+        ordinal: s.index,
+        name: s.name,
+        segment: &[],
+        kind: section_kind(s.name, &s.header),
+        size: s.header.size,
+        // sh_addralign is the alignment itself, 0 and 1 both meaning none
+        align_log2: s.header.addralign.max(1).trailing_zeros() as u8,
+        has_file_bytes: s.header.has_file_bytes(),
+        addr: 0,
+    }
+}
+
+/// The neutral kind of an AArch64 relocation type; `None` for one
+/// this link does not patch.
+fn reloc_kind(r_type: u32) -> Option<RelocKind> {
+    Some(match r_type {
+        R_AARCH64_CALL26 | R_AARCH64_JUMP26 => RelocKind::Branch26,
+        R_AARCH64_ADR_PREL_PG_HI21 => RelocKind::PageHi21,
+        R_AARCH64_ADD_ABS_LO12_NC
+        | R_AARCH64_LDST8_ABS_LO12_NC
+        | R_AARCH64_LDST16_ABS_LO12_NC
+        | R_AARCH64_LDST32_ABS_LO12_NC
+        | R_AARCH64_LDST64_ABS_LO12_NC
+        | R_AARCH64_LDST128_ABS_LO12_NC => RelocKind::PageLo12,
+        R_AARCH64_ADR_GOT_PAGE => RelocKind::GotPageHi21,
+        R_AARCH64_LD64_GOT_LO12_NC => RelocKind::GotPageLo12,
+        R_AARCH64_TLSLE_ADD_TPREL_HI12 => RelocKind::TlsHi,
+        R_AARCH64_TLSLE_ADD_TPREL_LO12 | R_AARCH64_TLSLE_ADD_TPREL_LO12_NC => RelocKind::TlsLo,
+        R_AARCH64_ABS64 => RelocKind::Abs64,
+        R_AARCH64_ABS32 => RelocKind::Abs32,
+        R_AARCH64_PREL32 => RelocKind::Prel32,
+        R_AARCH64_PREL64 => RelocKind::Prel64,
+        _ => return None,
+    })
+}
+
+impl<'a> MemberObject<'a> for ElfMemberObj<'a> {
+    type Error = ElfMemberError;
+
+    fn parse(member: ArMember<'a>) -> Result<Self, ElfMemberError> {
+        ElfMemberObj::parse(member)
+    }
+
+    /// Section 0, the null header, is left out.
+    fn section_records(&self) -> Vec<SectionRecord<'_>> {
+        self.sections().iter().skip(1).map(section_record).collect()
+    }
+
+    /// The first executable section; rustc writes one per function
+    /// (`.text.<name>`), so the record of a member's code is its
+    /// sections of kind [`SectionKind::Text`], not this one.
+    fn text_ordinal(&self) -> Option<u32> {
+        self.sections()
+            .iter()
+            .find(|s| section_kind(s.name, &s.header) == SectionKind::Text)
+            .map(|s| s.index)
+    }
+
+    /// `R_AARCH64_NONE` rows are left out.
+    fn reloc_records(&self, ordinal: u32) -> Result<Vec<RelocRecord>, ElfMemberError> {
+        let mut out = Vec::new();
+        for r in self.relocs_of(ordinal)? {
+            let r_type = r.rela.r_type();
+            if r_type == R_AARCH64_NONE {
+                continue;
+            }
+            let unsupported = || ElfMemberError::UnsupportedReloc {
+                member: self.name.to_string(),
+                section: ordinal,
+                offset: r.rela.offset,
+                r_type,
+            };
+            let kind = reloc_kind(r_type).ok_or_else(unsupported)?;
+            let site = u32::try_from(r.rela.offset).map_err(|_| unsupported())?;
+            out.push(RelocRecord {
+                site,
+                target: RelocTarget::Symbol(r.rela.sym()),
+                kind,
+                addend: r.rela.addend,
+            });
+        }
+        Ok(out)
+    }
+
+    fn symbol_records(&self) -> Result<Vec<SymbolRecord<'_>>, ElfMemberError> {
+        self.symbols()?
+            .into_iter()
+            .zip(1u32..)
+            .map(|(s, index)| {
+                let place = match s.section {
+                    SymSection::Undefined => SymbolPlace::Undefined,
+                    SymSection::Absolute => SymbolPlace::Absolute(s.sym.value),
+                    SymSection::Common => SymbolPlace::Common {
+                        size: s.sym.size,
+                        align: s.sym.value,
+                    },
+                    SymSection::Index(ordinal) => SymbolPlace::Section {
+                        ordinal,
+                        offset: s.sym.value,
+                    },
+                    SymSection::Reserved(shndx) => {
+                        return Err(ElfMemberError::ReservedSymbolSection { index, shndx });
+                    }
+                };
+                let scope = match s.sym.bind() {
+                    STB_LOCAL => SymbolScope::Local,
+                    STB_WEAK => SymbolScope::Weak,
+                    _ => SymbolScope::Global,
+                };
+                Ok(SymbolRecord {
+                    index,
+                    name: s.name,
+                    scope,
+                    place,
+                    is_tls: s.sym.kind() == STT_TLS,
+                })
+            })
+            .collect()
+    }
+
+    fn section_payload_into(&self, ordinal: u32, buf: &mut Vec<u8>) {
+        if let Ok(bytes) = self.payload(ordinal) {
+            buf.extend_from_slice(bytes);
+        }
+    }
+}

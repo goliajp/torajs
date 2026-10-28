@@ -31,7 +31,7 @@
 use torajs_macho::ARM64_RELOC_UNSIGNED;
 
 use crate::archives_merge::MergedArchives;
-use crate::format::{MachO, MemberObject, ObjectFormat};
+use crate::format::{MachO, ObjectFormat};
 use crate::layout_types::ArchiveLayout;
 use crate::macho::read::member_apply::MemberRelocApplyError;
 use crate::macho::read::member_obj::MemberObj;

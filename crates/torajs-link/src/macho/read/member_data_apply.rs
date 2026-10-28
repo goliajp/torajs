@@ -38,7 +38,6 @@ use torajs_macho::{
 
 use crate::archive_link::ArchiveLayoutError;
 use crate::archives_merge::MergedArchives;
-use crate::format::MemberObject;
 use crate::isa_arm64::write_unsigned64;
 use crate::layout_types::ArchiveLayout;
 use crate::macho::read::archive::ArMember;

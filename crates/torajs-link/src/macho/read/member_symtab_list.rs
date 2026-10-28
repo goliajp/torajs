@@ -14,7 +14,6 @@
 
 use torajs_macho::{MH_MAGIC_64, N_EXT, N_SECT, N_STAB, N_TYPE};
 
-use crate::format::MemberObject;
 use crate::macho::read::archive::{ArMember, MemberName, MemberSymtabError};
 use crate::macho::read::member_obj::{MemberObj, symtab_lc_error, symtab_name_error};
 

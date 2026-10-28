@@ -26,8 +26,8 @@
 //! emits the section table entries + file payload.
 
 use super::non_text_layout::NonTextLayoutError;
+use crate::archives_merge::MergedArchives;
 use crate::macho::read::member_sections::{MemberSectionInfo, is_no_file_storage};
-use crate::{archives_merge::MergedArchives, format::MemberObject};
 
 const DATA_SEGNAME: &[u8] = b"__DATA";
 

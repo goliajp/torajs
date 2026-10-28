@@ -3,7 +3,6 @@
 
 use crate::dead_strip_cut::Cut;
 use crate::dead_strip_rewrite::DeadRowPlacement;
-use crate::format::MemberObject;
 use crate::macho::read::archive::{ArMember, MemberName};
 use crate::macho::read::dead_strip_rewrite_sections::SectionCut;
 use crate::macho::read::member_obj::MemberObj;

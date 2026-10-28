@@ -3,7 +3,6 @@
 //! `Vec`s indexed by `member_keys` order.
 
 use crate::archives_merge::MergedArchives;
-use crate::format::MemberObject;
 use crate::layout_types::ArchiveLayoutError;
 use crate::macho::read::member_reloc::MemberRelocError;
 use crate::macho::read::member_text::MemberTextError;

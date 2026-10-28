@@ -38,6 +38,17 @@ pub enum ElfMemberError {
         r_type: u32,
         model: TlsModel,
     },
+    /// A relocation type the link does not patch, or one whose
+    /// offset does not fit a section the link lays out.
+    UnsupportedReloc {
+        member: String,
+        section: u32,
+        offset: u64,
+        r_type: u32,
+    },
+    /// Symbol row `index` is defined in a reserved section index the
+    /// link does not place.
+    ReservedSymbolSection { index: u32, shndx: u16 },
 }
 
 /// One section header, with its name resolved.
@@ -213,11 +224,23 @@ impl<'a> ElfMemberObj<'a> {
     /// Every relocation of every `SHT_RELA` section, in section then
     /// table order. A TLS relocation outside local exec is refused.
     pub fn relocs(&self) -> Result<Vec<ElfReloc>, ElfMemberError> {
+        self.relocs_where(|_| true)
+    }
+
+    /// The relocations that patch section `target`, in table order.
+    pub fn relocs_of(&self, target: u32) -> Result<Vec<ElfReloc>, ElfMemberError> {
+        self.relocs_where(|s| s.header.info == target)
+    }
+
+    fn relocs_where(
+        &self,
+        take: impl Fn(&ElfSection<'a>) -> bool,
+    ) -> Result<Vec<ElfReloc>, ElfMemberError> {
         let mut out = Vec::new();
         for s in &self.sections {
             match s.header.kind {
                 SHT_REL => return Err(ElfMemberError::RelWithoutAddend { section: s.index }),
-                SHT_RELA => {}
+                SHT_RELA if take(s) => {}
                 _ => continue,
             }
             let (rows, rest) = self.payload(s.index)?.as_chunks::<{ Elf64Rela::SIZE }>();

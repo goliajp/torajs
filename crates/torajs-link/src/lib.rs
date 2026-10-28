@@ -78,7 +78,6 @@ mod dead_strip_repack;
 mod dead_strip_rewrite;
 mod dead_strip_who;
 pub(crate) mod defined_extern_resolve;
-#[cfg(any(feature = "elf", test))]
 pub mod elf;
 pub mod exec_user_entries;
 pub mod fn_addr_syms;
@@ -90,6 +89,7 @@ pub mod layout_types;
 pub mod link_config;
 pub mod macho;
 pub(crate) mod member_data_rebase_layout;
+pub mod member_record;
 pub mod os_darwin;
 pub mod phase_timer;
 pub mod resolve;

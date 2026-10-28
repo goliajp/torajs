@@ -14,12 +14,12 @@
 use torajs_macho::{ARM64_RELOC_ADDEND, ARM64_RELOC_UNSIGNED};
 
 use crate::macho::read::member_apply_patch::{patch_got_slot_site, patch_reloc_site};
+use crate::macho::read::member_obj::MemberObj;
 use crate::macho::read::member_reloc::{MemberRelocEntry, MemberRelocError};
 use crate::macho::read::member_resolve::{MemberSymtab, resolve_local_nsect};
 use crate::macho::write::data_section_layout::DataSectionLayout;
 use crate::macho::write::non_text_layout::NonTextSectionLayout;
 use crate::resolve::{SymLookup, SymTable};
-use crate::{format::MemberObject, macho::read::member_obj::MemberObj};
 
 /// Reloc target post-classification (SD-4c-prereq-a/b).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

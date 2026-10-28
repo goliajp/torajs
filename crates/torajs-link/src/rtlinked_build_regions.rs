@@ -7,7 +7,7 @@ use torajs_macho::ARM64_RELOC_UNSIGNED;
 use crate::archive_link::member_data_layouts;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
 use crate::archives_merge::MergedArchives;
-use crate::format::{MachO, MemberObject, ObjectFormat};
+use crate::format::{MachO, ObjectFormat};
 use crate::macho::read::member_apply::{MemberRelocApplyError, apply_member_relocs_with_got};
 use crate::macho::read::member_data_apply::collect_member_data_payloads;
 use crate::macho::read::member_obj::MemberObj;
