@@ -44,8 +44,8 @@
 //! `Extern`/`target_sym` names that match another user fn's name;
 //! the fn-address aliases (`fn_addr_syms::FN_ADDR_ALIAS_PREFIXES`).
 //!
-//! `TORAJS_USER_GC_OFF=1` disables the pass (A/B pricing);
-//! `TORAJS_USER_GC_DIAG=1` prints the dead set to stderr.
+//! `TORAJS_USER_DEAD_STRIP_OFF=1` disables the pass (A/B pricing);
+//! `TORAJS_USER_DEAD_STRIP_DIAG=1` prints the dead set to stderr.
 
 use crate::fn_addr_syms::parse_fn_addr_alias;
 use crate::link_config::{LinkConfig, UserClassLayoutEntry, UserVtableEntry};
@@ -79,7 +79,7 @@ fn reloc_edge(kind: &RelocKind) -> Edge<'_> {
 pub fn strip_dead_user_fns<F>(cfg: &mut LinkConfig<F>) -> Vec<bool> {
     let roots = table_root_fids(cfg);
     let entry = cfg.entry.clone();
-    let diag = std::env::var_os("TORAJS_USER_GC_DIAG").is_some();
+    let diag = std::env::var_os("TORAJS_USER_DEAD_STRIP_DIAG").is_some();
     let live = strip_with_roots(&mut cfg.funcs, &entry, &roots, diag);
     drop_stripped_fn_name_rows(&mut cfg.fn_name_globals, &cfg.funcs);
     live
@@ -159,13 +159,17 @@ pub(crate) fn strip_with_roots(
         dead_fns += 1;
         dead_bytes += f.bytes.len();
         if diag {
-            eprintln!("[user-gc] dead: {} ({} bytes)", f.name, f.bytes.len());
+            eprintln!(
+                "[user-dead-strip] dead: {} ({} bytes)",
+                f.name,
+                f.bytes.len()
+            );
         }
         f.bytes.clear();
         f.relocs.clear();
     }
     if diag {
-        eprintln!("[user-gc] {dead_fns} fns / {dead_bytes} bytes stripped");
+        eprintln!("[user-dead-strip] {dead_fns} fns / {dead_bytes} bytes stripped");
     }
     live
 }
@@ -176,7 +180,7 @@ fn live_with_roots(
     entry: &str,
     table_root_fids: &[usize],
 ) -> Vec<bool> {
-    if std::env::var_os("TORAJS_USER_GC_OFF").is_some() {
+    if std::env::var_os("TORAJS_USER_DEAD_STRIP_OFF").is_some() {
         return vec![true; funcs.len()];
     }
     let n = funcs.len();

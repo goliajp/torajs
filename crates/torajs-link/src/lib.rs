@@ -106,7 +106,7 @@ pub mod target;
 pub mod text_payload;
 pub mod user_class_layouts_layout;
 pub mod user_data_globals_layout;
-pub mod user_gc;
+pub mod user_dead_strip;
 pub mod user_regex_baked_layout;
 pub mod user_strings_emit;
 pub mod user_strings_layout;

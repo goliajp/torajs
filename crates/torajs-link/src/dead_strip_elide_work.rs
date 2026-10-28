@@ -7,7 +7,7 @@ use torajs_codegen::frame::FrameLayout;
 use crate::dead_strip_elide_columns::{Columns, without_columns};
 use crate::dead_strip_elide_patch::{patch_site, site_drops_user_ref};
 use crate::link_config::{LinkConfig, UserClassLayoutEntry, UserFnNameEntry};
-use crate::user_gc;
+use crate::user_dead_strip;
 
 /// What the judgment assumed: the user fn list with the chosen
 /// shapes applied, and the class-layout table with the twin column
@@ -83,7 +83,7 @@ impl Working {
             // names it, or the class prologue whose one call was assumed
             // away — r505) is dead only now, and its relocs are exactly
             // the seeds the guard must not see.
-            let roots = user_gc::table_root_fids_with(
+            let roots = user_dead_strip::table_root_fids_with(
                 &cfg.vtable_globals,
                 class_layouts.as_deref().unwrap_or(&cfg.class_layouts),
             );
@@ -99,13 +99,13 @@ impl Working {
                     named.join(" ")
                 );
             }
-            let live = user_gc::strip_with_roots(funcs, &cfg.entry, &roots, diag);
+            let live = user_dead_strip::strip_with_roots(funcs, &cfg.entry, &roots, diag);
             // a declaration has no code to strip
             let stripped =
                 (live.iter().enumerate()).filter(|&(i, l)| !*l && !cfg.funcs[i].bytes.is_empty());
             self.changed.extend(stripped.map(|l| l.0));
             let mut rows = cfg.fn_name_globals.clone();
-            user_gc::drop_stripped_fn_name_rows(&mut rows, funcs);
+            user_dead_strip::drop_stripped_fn_name_rows(&mut rows, funcs);
             fn_name_globals = Some(rows);
         }
         for (stub, &a) in cfg.guarded_stubs.iter().zip(applied) {

@@ -137,8 +137,12 @@ pub(crate) fn build_link_config<F: ObjectFormat>(
         judged_stubs =
             crate::cmd_build_dispatch_stubs::regexp_world_stubs::<F>(true, false, true, true);
     } else if !crate::cmd_build_dispatch_stubs::stub_off() {
-        let live =
-            torajs_link::user_gc::live_user_fns(&funcs, ENTRY_SYM, &vtable_globals, &class_layouts);
+        let live = torajs_link::user_dead_strip::live_user_fns(
+            &funcs,
+            ENTRY_SYM,
+            &vtable_globals,
+            &class_layouts,
+        );
         let j = crate::cmd_build_dispatch_judge::judge(ssa_module, &live);
         crate::cmd_build_dispatch_stubs::append_dispatch_stubs::<F>(
             &mut funcs,
@@ -229,10 +233,10 @@ pub(crate) fn build_link_config<F: ObjectFormat>(
     };
     // r498 knife 4 — user-fn dead-strip; roots come from the
     // materialized tables in `cfg` itself (module doc in
-    // torajs_link::user_gc).
+    // torajs_link::user_dead_strip).
     t.tick("tables");
-    torajs_link::user_gc::strip_dead_user_fns(&mut cfg);
-    t.tick("user_gc");
+    torajs_link::user_dead_strip::strip_dead_user_fns(&mut cfg);
+    t.tick("user_dead_strip");
     // r499/r501 — the drains and the adapter mints become conditional
     // on their guards' liveness (policy in cmd_build_elide). Collected
     // AFTER the strip: a mint in a fn the artifact will not carry has
