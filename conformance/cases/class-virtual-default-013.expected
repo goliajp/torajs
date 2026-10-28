@@ -1,0 +1,15 @@
+B false true true
+B true false false
+B false true true
+B true false false B true false false | boolean false false
+B false true true B false true true | boolean false true
+B false true | undefined
+B true false | undefined
+B false true | 2
+A true A false A true
+B false true B false true B true false
+C false true true C true false false C false true true
+B false true 7
+B true false 7 B false true 1
+A false true A true 6 A true A true 6
+1 1 2

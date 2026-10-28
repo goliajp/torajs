@@ -29,9 +29,10 @@
 //! none either: it is entered with the `undefined` the call site sent
 //! (an override `t(x: number)` called as `b.t()` through a base whose
 //! `t(x = 6)` it replaces sees `x` undefined), narrowed into the
-//! declared type's own spelling of `undefined`. Rows whose defaults
+//! declared type's own spelling of `undefined` (a Bool slot has none,
+//! so it binds the pad's value, [`pad::arrival`]). Rows whose defaults
 //! agree keep the pad and their narrow parameters. A slot the rows'
-//! shapes already disagree about is the join's
+//! shapes disagree about is the join's
 //! ([`super::super::plan_one_root`]), and a default that may not move
 //! leaves the slot as it was.
 //!
@@ -44,15 +45,21 @@
 
 use std::collections::HashMap;
 
+use super::super::super::super::apply_args::same_literal;
 use super::super::super::super::apply_args_materialize as materialize;
 use super::super::super::super::{Ast, Expr, ExprId, Param, Stmt};
 use super::super::split_rest;
 use bind::{Binds, build_row};
+use pad::{arrival, stubs_by_method};
 
 mod bind;
+mod pad;
 
 /// Every top-level declaration's parameters, by name.
 type Table<'a> = HashMap<&'a str, &'a [Param]>;
+
+/// The parameters of the stub a call through a slot is padded from.
+type Pad<'a> = Option<&'a [Param]>;
 
 /// One row's touched parameters: `(index, the parameter, what its
 /// body binds)`.
@@ -107,45 +114,34 @@ fn plan(ast: &Ast) -> Vec<(String, RowMoves)> {
         roots.sort();
         // the stub serves every root of the name; only a lone root owns it
         let stub_rows = stubs.get(m.as_str()).filter(|_| by_root.len() == 1);
+        // what a call through the slot is padded with
+        let pad = stub_rows.and_then(|s| user_params(&table, s.first()?));
         for root in roots {
             let rows = &by_root[root];
-            let Some(moved) = plan_root(ast, &table, rows, &global_fns) else {
+            let Some(moved) = plan_root(ast, &table, rows, &global_fns, pad) else {
                 continue;
             };
             for r in rows.iter().chain(stub_rows.into_iter().flatten()) {
-                out.push((r.clone(), row_moves(ast, &table, r, &moved)));
+                out.push((r.clone(), row_moves(ast, &table, r, &moved, pad)));
             }
         }
     }
     out
 }
 
-/// The `__dispatch_<m>` stubs, by method name.
-fn stubs_by_method(table: &Table<'_>) -> HashMap<String, Vec<String>> {
-    let mut out: HashMap<String, Vec<String>> = HashMap::new();
-    for n in table.keys() {
-        if let Some(rest) = n.strip_prefix("__dispatch_") {
-            let m = rest.split_once("$$").map_or(rest, |(m, _)| m);
-            out.entry(m.to_string()).or_default().push(n.to_string());
-        }
-    }
-    out.values_mut().for_each(|v| v.sort());
-    out
-}
-
 /// One row's parameters at the `moved` positions; a stub binds none.
-fn row_moves(ast: &Ast, table: &Table<'_>, r: &str, moved: &[usize]) -> RowMoves {
+fn row_moves(ast: &Ast, table: &Table<'_>, r: &str, moved: &[usize], pad: Pad) -> RowMoves {
     let ps = user_params(table, r).unwrap_or(&[]);
     let stub = r.starts_with("__dispatch_");
     (moved.iter().filter_map(|&i| Some((i, ps.get(i)?))))
-        .map(|(i, p)| {
+        .filter_map(|(i, p)| {
             let binds = match p.default {
                 _ if stub => Binds::Spelling,
-                None => Binds::Arrived,
+                None => arrival(ast, p, pad, i)?,
                 Some(d) if carries(ast, d) => Binds::Default(d),
                 Some(_) => Binds::Spelling,
             };
-            (i + 1, p.clone(), binds)
+            Some((i + 1, p.clone(), binds))
         })
         .collect()
 }
@@ -156,14 +152,15 @@ fn user_params<'a>(table: &Table<'a>, name: &str) -> Option<&'a [Param]> {
     (ps.first()?.name == "__this").then(|| &ps[1..])
 }
 
-/// The positions to move: every one before a shared rest, from the
-/// first the rows' defaults disagree at on, that some row gives a
-/// default, when every such default can move.
+/// The positions to move, from the first the rows' defaults disagree
+/// at up to a shared rest: each some row gives a default and whose
+/// required rows can bind ([`arrival`]), when every default can move.
 fn plan_root(
     ast: &Ast,
     table: &Table<'_>,
     rows: &[String],
     global_fns: &[String],
+    pad: Pad,
 ) -> Option<Vec<usize>> {
     let lists: Vec<&[Param]> = rows
         .iter()
@@ -186,7 +183,8 @@ fn plan_root(
     })?;
     let mut moved = Vec::new();
     for i in first..width {
-        if lists.iter().all(|ps| ps[i].default.is_none()) {
+        let required = lists.iter().filter(|ps| ps[i].default.is_none()).count();
+        if required == lists.len() || required > 0 && arrival(ast, &head[i], pad, i).is_none() {
             continue;
         }
         moved.push(i);
@@ -200,7 +198,7 @@ fn plan_root(
             materialize::guardable_default(ast, &ps[i], global_fns, &prior, true)?;
         }
     }
-    Some(moved)
+    (!moved.is_empty()).then_some(moved)
 }
 
 /// Two rows' parameters agree on their type once both are carriers:
@@ -227,9 +225,7 @@ fn carries(ast: &Ast, d: ExprId) -> bool {
 fn same_default(ast: &Ast, a: Option<ExprId>, b: Option<ExprId>) -> bool {
     match (a, b) {
         (None, None) => true,
-        (Some(x), Some(y)) => {
-            x == y || super::super::super::super::apply_args::same_literal(ast, x, y)
-        }
+        (Some(x), Some(y)) => x == y || same_literal(ast, x, y),
         _ => false,
     }
 }

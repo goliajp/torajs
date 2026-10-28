@@ -14,6 +14,9 @@ pub(super) enum Binds {
     /// Nothing: a required parameter takes whatever arrived,
     /// `undefined` included.
     Arrived,
+    /// The pad's literal, when a required parameter's slot cannot
+    /// spell the `undefined` that arrived (`super::pad::arrival`).
+    Pad(bool),
     /// Nothing, and no narrowing: a stub never runs, and an optional
     /// parameter already reads as its carrier.
     Spelling,
@@ -33,13 +36,17 @@ pub(super) fn build_row(ast: &mut Ast, moves: RowMoves) -> RowEdit {
         // a required parameter stays one: it counts toward the
         // method's `length` (the parameters before the first default
         // or rest)
-        if !matches!(binds, Binds::Arrived) {
+        if !matches!(binds, Binds::Arrived | Binds::Pad(_)) {
             p.default = Some(implicit_optional_default(ast, Some(&spelled)));
         }
         p.type_ann = Some(spelled);
         match binds {
             Binds::Default(d) => bind_default(ast, &mut p, ann, Some(d), &mut head),
             Binds::Arrived => bind_default(ast, &mut p, ann, None, &mut head),
+            Binds::Pad(b) => {
+                let d = ast.add_expr(Expr::Bool(b));
+                bind_default(ast, &mut p, ann, Some(d), &mut head)
+            }
             Binds::Spelling => {}
         }
         params.push((pi, p));
