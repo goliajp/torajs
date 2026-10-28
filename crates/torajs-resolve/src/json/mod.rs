@@ -118,10 +118,20 @@ pub enum JsonErrorKind {
 /// A JSON syntax error and the byte offset where it was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JsonError {
+    pub(crate) kind: JsonErrorKind,
+    pub(crate) offset: usize,
+}
+
+impl JsonError {
     /// What went wrong.
-    pub kind: JsonErrorKind,
+    pub fn kind(&self) -> JsonErrorKind {
+        self.kind
+    }
+
     /// Byte offset into the input.
-    pub offset: usize,
+    pub fn offset(&self) -> usize {
+        self.offset
+    }
 }
 
 impl fmt::Display for JsonError {
@@ -150,8 +160,15 @@ impl core::error::Error for JsonError {}
 /// let keys: Vec<_> = v.as_object().unwrap().keys().collect();
 /// assert_eq!(keys, ["b", "a"]);
 /// ```
+///
+/// # Errors
+///
+/// A [`JsonError`] for text that is not one RFC 8259 JSON value, for a
+/// `\u` escape naming an unpaired surrogate, and for nesting deeper than
+/// [`MAX_DEPTH`].
 pub fn parse(text: &str) -> Result<Value, JsonError> {
     let mut p = Parser {
+        text,
         src: text.as_bytes(),
         pos: 0,
     };

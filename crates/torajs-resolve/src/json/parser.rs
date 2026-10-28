@@ -5,6 +5,8 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 pub(super) struct Parser<'a> {
+    pub(super) text: &'a str,
+    /// `text` as bytes
     pub(super) src: &'a [u8],
     pub(super) pos: usize,
 }
@@ -166,8 +168,8 @@ impl Parser<'_> {
                 return Err(self.err(JsonErrorKind::InvalidNumber));
             }
         }
-        let text = core::str::from_utf8(&self.src[start..self.pos]).unwrap_or_default();
-        Ok(Value::Number(String::from(text)))
+        // a number is ASCII, so both ends are char boundaries
+        Ok(Value::Number(String::from(&self.text[start..self.pos])))
     }
 
     fn hex4(&mut self) -> Result<u32, JsonError> {
@@ -234,7 +236,7 @@ impl Parser<'_> {
             }
             // the input is a &str and the run stops only at ASCII bytes, so
             // the slice is on char boundaries
-            out.push_str(core::str::from_utf8(&self.src[run..self.pos]).unwrap_or_default());
+            out.push_str(&self.text[run..self.pos]);
             match self.peek() {
                 None => return Err(self.err(JsonErrorKind::UnexpectedEnd)),
                 Some(b'"') => {

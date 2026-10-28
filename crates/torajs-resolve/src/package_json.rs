@@ -28,6 +28,11 @@ impl PackageJson {
     /// assert_eq!(p.package_type(), Some(PackageType::Module));
     /// assert!(p.exports().is_none());
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// The [`JsonError`] of text that is not JSON. Fields of the wrong
+    /// type are not an error here; their accessors answer `None`.
     pub fn parse(text: &str) -> Result<Self, JsonError> {
         json::parse(text).map(|root| PackageJson { root })
     }

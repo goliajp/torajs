@@ -17,6 +17,11 @@ use alloc::vec::Vec;
 /// assert_eq!(url_path_to_file_path("./dist/a%20b.js?v=1").unwrap(), "./dist/a b.js");
 /// assert!(url_path_to_file_path("./a%2fb.js").is_err());
 /// ```
+///
+/// # Errors
+///
+/// [`ResolveError::InvalidFileUrlPath`] for an encoded `/`, a malformed
+/// percent-escape, or escapes that do not decode to UTF-8.
 pub fn url_path_to_file_path(path: &str) -> Result<String, ResolveError> {
     let err = |reason| ResolveError::InvalidFileUrlPath {
         path: String::from(path),

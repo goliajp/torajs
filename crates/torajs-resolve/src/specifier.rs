@@ -58,6 +58,12 @@ impl<'a> Specifier<'a> {
     /// assert_eq!((name, subpath.to_key().as_str()), ("@s/p", "./x"));
     /// assert_eq!(Specifier::parse("fs").unwrap(), Specifier::Builtin("fs"));
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`ResolveError::UnknownBuiltinModule`] for a `node:` name no builtin
+    /// has, and [`ResolveError::InvalidModuleSpecifier`] for an empty
+    /// specifier or a package name Node rejects.
     pub fn parse(specifier: &'a str) -> Result<Self, ResolveError> {
         if specifier.starts_with('/') {
             return Ok(Specifier::Absolute(specifier));

@@ -41,7 +41,7 @@ fn nested() {
 
 #[test]
 fn errors() {
-    let kind = |t: &str| parse(t).unwrap_err().kind;
+    let kind = |t: &str| parse(t).unwrap_err().kind();
     assert_eq!(kind(""), JsonErrorKind::UnexpectedEnd);
     assert_eq!(kind("[1,]"), JsonErrorKind::UnexpectedByte);
     assert_eq!(kind("{\"a\":1,}"), JsonErrorKind::UnexpectedByte);
@@ -63,5 +63,5 @@ fn depth_limit() {
     let ok = "[".repeat(MAX_DEPTH) + &"]".repeat(MAX_DEPTH);
     assert!(parse(&ok).is_ok());
     let deep = "[".repeat(MAX_DEPTH + 1) + &"]".repeat(MAX_DEPTH + 1);
-    assert_eq!(parse(&deep).unwrap_err().kind, JsonErrorKind::TooDeep);
+    assert_eq!(parse(&deep).unwrap_err().kind(), JsonErrorKind::TooDeep);
 }

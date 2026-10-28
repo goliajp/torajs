@@ -61,6 +61,17 @@ struct Ctx<'a> {
 /// let r = resolve_exports(&exports, "./f/a/b", &[]).unwrap();
 /// assert_eq!(r, Resolved::Path("./lib/a/b.js".into()));
 /// ```
+///
+/// # Errors
+///
+/// - [`ResolveError::PackagePathNotExported`]: no key matches, or the
+///   match resolves to `null` or to no condition in `conditions`.
+/// - [`ResolveError::InvalidPackageConfig`]: an object mixes `.` keys with
+///   condition keys, or a conditions object has a numeric key.
+/// - [`ResolveError::InvalidPackageTarget`]: a target that is not `./`
+///   relative, or has a `.`, `..` or `node_modules` segment.
+/// - [`ResolveError::InvalidModuleSpecifier`]: a `*` match with such a
+///   segment.
 pub fn resolve_exports(
     exports: &Value,
     subpath: &str,
@@ -90,6 +101,18 @@ pub fn resolve_exports(
 /// Resolve a `#` specifier through the `"imports"` value of the package
 /// that encloses the importing module (`None` when there is no such
 /// package or it has no `"imports"` object).
+///
+/// # Errors
+///
+/// - [`ResolveError::InvalidModuleSpecifier`]: `specifier` is `#` or ends
+///   in `/`, or a `*` match has a `.`, `..` or `node_modules` segment.
+/// - [`ResolveError::PackageImportNotDefined`]: no key matches, or the
+///   match resolves to `null` or to no condition in `conditions`.
+/// - [`ResolveError::InvalidPackageConfig`]: a conditions object has a
+///   numeric key.
+/// - [`ResolveError::InvalidPackageTarget`]: a target Node does not allow.
+/// - [`ResolveError::UnknownBuiltinModule`]: a `node:` target that names
+///   no builtin.
 pub fn resolve_imports(
     imports: Option<&Value>,
     specifier: &str,
@@ -157,8 +180,8 @@ fn match_subpath_map(
         };
         return found_or(target_resolve(target, &ctx)?, missing);
     }
-    let mut best: Option<(&str, &str)> = None;
-    for key in map.keys() {
+    let mut best: Option<(&str, &Value, &str)> = None;
+    for (key, target) in map.iter() {
         let Some(star) = key.find('*') else { continue };
         let trailer = &key[star + 1..];
         if request.starts_with(&key[..star])
@@ -167,13 +190,12 @@ fn match_subpath_map(
             && key.rfind('*') == Some(star)
             && pattern_key_compare(best.map_or("", |b| b.0), key) == Ordering::Greater
         {
-            best = Some((key, &request[star..request.len() - trailer.len()]));
+            best = Some((key, target, &request[star..request.len() - trailer.len()]));
         }
     }
-    let Some((key, pattern_match)) = best else {
+    let Some((key, target, pattern_match)) = best else {
         return Err(missing());
     };
-    let target = map.get(key).unwrap_or(&Value::Null);
     let ctx = Ctx {
         key,
         pattern_match: Some(pattern_match),
