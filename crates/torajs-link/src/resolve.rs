@@ -123,6 +123,16 @@ pub fn apply_relocs(
     out
 }
 
+/// [`apply_relocs`] under Mach-O, where a named reloc may land on any
+/// slot ([`NamedSlots::All`]).
+pub(crate) fn apply_macho_relocs(
+    funcs: &[CompiledFunction],
+    fn_vaddrs: &[u64],
+    sym_table: &dyn SymLookup,
+) -> Vec<ResolvedFunction> {
+    apply_relocs(funcs, fn_vaddrs, sym_table, NamedSlots::All)
+}
+
 /// Which user fn slots a reloc that names its target can land on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NamedSlots {
