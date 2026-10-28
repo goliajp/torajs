@@ -9,6 +9,7 @@ use crate::ssa_lower::LowerCtx;
 use std::collections::HashSet;
 
 mod alias;
+pub(crate) mod dynamic;
 
 use crate::ast::forwarders_let_init_axis::const_alias_init;
 use alias::{ALIAS, frame_body};

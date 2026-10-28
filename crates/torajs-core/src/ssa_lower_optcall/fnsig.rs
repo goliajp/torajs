@@ -16,16 +16,6 @@ pub(super) fn lower(
     sig: SigId,
     args: &[ExprId],
 ) -> Operand {
-    // the result boxes into `any`, and a bare code address with no
-    // static origin has no cell to box (a plain call of the same callee
-    // into `any` stops at the same place)
-    if let Type::FnSig(_) = ctx.fn_sigs[sig.0 as usize].1 {
-        panic!(
-            "ssa-lower: an optional call whose callee returns a plain function value \
-             (`g?.(x)` with `g: ((x) => F) | null`, `F` a function type): the returned code \
-             address has no closure cell to box into `any`"
-        );
-    }
     let res_slot = ctx.alloca_in_entry(Type::Any, Some("__optcall_fn"));
     let is_null = ctx.cmp(IPred::Eq, v, Operand::ConstPtrNull);
     let undef_sym = crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM.to_string();
@@ -64,9 +54,15 @@ pub(super) fn lower(
     ctx.cur_block = hit_blk;
     ctx.proofs.enter_cond();
     let ret = crate::ssa_lower_call_fn_indirect::emit_fnsig_callee(ctx, eid, v, sig, args);
-    // the call's result is an owned temp the box takes over
+    // the call's result is an owned temp the box takes over; a bare
+    // function boxes as its fn object, which the call does not name
     let boxed = match ctx.fn_sigs[sig.0 as usize].1 {
         Type::Void => emit_undef_box(ctx),
+        Type::FnSig(_) => {
+            let cell =
+                crate::ssa_lower_call_fn_cell::dynamic::dynamic_fn_value_cell(ctx, None, ret);
+            ctx.box_to_any(cell)
+        }
         _ => ctx.box_to_any(ret),
     };
     ctx.f.append_void(

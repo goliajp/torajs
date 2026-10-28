@@ -47,7 +47,7 @@ pub(crate) fn try_lower_canonical_cell(
 
 /// THE cell of the shell `fn_name`, minted on first use, borrowed from
 /// its `__fncell_*` slot.
-fn canonical_cell(
+pub(crate) fn canonical_cell(
     ctx: &mut LowerCtx<'_>,
     fn_name: &str,
     fid: crate::ssa::FuncId,

@@ -266,7 +266,6 @@ pub fn synthesize_fn_to_closure_forwarders(ast: &mut Ast) {
         fn_arr_bindings: &fn_arr_bindings,
         proto_shadow: &proto_shadow,
         ident_census: &ident_census,
-        mixed_slot_rows: &mixed_slot_rows,
         targets: super::forwarders_let_init_axis::choice_alias_targets(ast, &fn_sigs),
         rewrites: Vec::new(),
         shadowed: Vec::new(),

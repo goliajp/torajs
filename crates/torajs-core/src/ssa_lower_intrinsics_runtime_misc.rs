@@ -67,6 +67,9 @@ pub(crate) struct RuntimeMiscIds {
     /// storage to its canonical forward cell at the cell's lazy mint
     /// (bag migrates; both spellings share one slot after).
     pub fnprops_bind_cell: FuncId,
+    /// The fn object a bare code address stands for, NULL when no
+    /// canonical cell was ever bound to it (borrowed).
+    pub fnprops_cell: FuncId,
     /// §13.4.4.1 ToNumeric + step over a VALUE (no slot) — the
     /// any-member update lane composes it between its GetV and the
     /// member-set kernel. Writes the coerced old value through the
@@ -211,6 +214,13 @@ pub(crate) fn declare(
             "__torajs_fnprops_bind_cell",
             &[Type::Ptr, Type::Ptr],
             Type::Void,
+        ),
+        fnprops_cell: declare_intrinsic(
+            module,
+            fn_table,
+            "__torajs_fnprops_cell",
+            &[Type::Ptr],
+            Type::Ptr,
         ),
         anyv_incr_value: declare_intrinsic(
             module,

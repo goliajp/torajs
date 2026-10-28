@@ -104,16 +104,19 @@ impl FnToClosureCollector<'_> {
         false
     }
 
-    /// A function declared to return a bare-pointer fn type, whose
-    /// returns mix named functions with other values, returns through
-    /// the closure lane once the checker types one of those values
-    /// `any` (`check_monomorph::any_ret`); a named function returned
-    /// there answers its fn object, whose forwarder is minted here. A
-    /// method row mixes with the other rows of its vtable slot, which
-    /// `any_ret` retags together ([`mixed_slot_rows`]).
-    pub(crate) fn target_mixed_fn_returns(
+    /// A named function a function declared to return a bare-pointer
+    /// fn type hands back gets its forwarder minted here, the return
+    /// itself left as written. Where those returns mix named functions
+    /// with other values the return goes through the closure lane once
+    /// the checker types one of those values `any`
+    /// (`check_monomorph::any_ret`), and a named function returned
+    /// there answers its fn object (a method row mixes with the other
+    /// rows of its vtable slot, [`mixed_slot_rows`]). Where it does not,
+    /// the bare address returned may still cross into a slot that holds
+    /// fn objects (`g?.(c)` boxed into `any`), which finds the object
+    /// at run time by the address.
+    pub(crate) fn target_fn_returns(
         &mut self,
-        name: &str,
         params: &[Param],
         return_type: &Option<String>,
         body: &[Stmt],
@@ -123,7 +126,6 @@ impl FnToClosureCollector<'_> {
         }
         let rets = fn_returns(body);
         let mut named: Vec<String> = rets.iter().filter_map(|&r| self.fn_name(r)).collect();
-        let direct = named.len();
         // a const binding of a named function returned in its place
         // (`raw_ret`) needs the same fn object
         let lets = raw_ret::const_lets(body);
@@ -145,9 +147,7 @@ impl FnToClosureCollector<'_> {
                 named.extend(leaves.into_iter().filter_map(|l| self.fn_name(l)));
             }
         }
-        if !named.is_empty() && (direct < rets.len() || self.mixed_slot_rows.contains(name)) {
-            self.targets.extend(named);
-        }
+        self.targets.extend(named);
     }
 
     /// A function literal, or a param the closure-param tag pass gave
