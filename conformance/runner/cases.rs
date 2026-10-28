@@ -25,6 +25,30 @@ const EXIT_MARKER: &str = "exit-code:";
 /// e.g. `// bun-differs: ECMA-262 §16.1.7 early errors`.
 const BUN_DIFFERS_MARKER: &str = "bun-differs:";
 
+/// The target's name as `process.platform` reports it. The runner
+/// builds and runs for the host, so the host is the target.
+const TARGET_PLATFORM: &str = if cfg!(target_os = "macos") {
+    "darwin"
+} else if cfg!(target_os = "linux") {
+    "linux"
+} else if cfg!(target_os = "windows") {
+    "win32"
+} else {
+    "unknown"
+};
+
+/// The output a case declares instead of bun's: `<stem>.<platform>.expected`
+/// for a case whose output depends on the platform it runs on, else
+/// `<stem>.expected`. A case without the file for the target keeps the
+/// next oracle in line, so one written only for linux leaves the
+/// darwin run on live bun.
+fn expected_override(src: &Path, platform: &str) -> Option<PathBuf> {
+    [format!("{platform}.expected"), "expected".to_string()]
+        .into_iter()
+        .map(|ext| src.with_extension(ext))
+        .find(|p| p.is_file())
+}
+
 pub(crate) fn collect_cases(dir: &Path) -> Vec<Case> {
     let entries = match std::fs::read_dir(dir) {
         Ok(e) => e,
@@ -58,10 +82,9 @@ pub(crate) fn collect_cases(dir: &Path) -> Vec<Case> {
             (Ok(code), Ok(clause)) => (code, clause),
             (Err(e), _) | (_, Err(e)) => die(&format!("{}: {e}", src.display())),
         };
-        let expected = src.with_extension("expected");
         out.push(Case {
             name,
-            expected_override: expected.is_file().then_some(expected),
+            expected_override: expected_override(&src, TARGET_PLATFORM),
             src,
             expected_exit,
             bun_differs,
@@ -129,7 +152,24 @@ fn leading_marker<'a>(text: &'a str, marker: &str) -> Option<&'a str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{declared_bun_differs, declared_exit};
+    use super::{declared_bun_differs, declared_exit, expected_override};
+
+    #[test]
+    fn the_target_platform_file_comes_before_the_shared_one() {
+        let dir = std::env::temp_dir().join(format!("torajs-conf-exp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("case.ts");
+        let linux = dir.join("case.linux.expected");
+        let shared = dir.join("case.expected");
+        assert_eq!(expected_override(&src, "linux"), None);
+        std::fs::write(&linux, "linux\n").unwrap();
+        assert_eq!(expected_override(&src, "linux"), Some(linux.clone()));
+        assert_eq!(expected_override(&src, "darwin"), None);
+        std::fs::write(&shared, "any\n").unwrap();
+        assert_eq!(expected_override(&src, "linux"), Some(linux));
+        assert_eq!(expected_override(&src, "darwin"), Some(shared));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn reads_the_marker_from_the_leading_comment_block() {

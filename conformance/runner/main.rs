@@ -16,7 +16,9 @@
 //! TS spec output diverges from torajs's subset semantics — e.g. JS's
 //! reference-shape mutable closure capture vs torajs's value-shape) by
 //! placing an `.expected` file alongside the `.ts`; presence of
-//! `.expected` overrides bun's output.
+//! `.expected` overrides bun's output. A case whose output depends on
+//! the platform it runs on (`process.platform`) declares it per target
+//! as `<stem>.<platform>.expected`, which comes before `.expected`.
 //!
 //! Parallelism: the `tr` binary is built ONCE up front (cargo tells us
 //! the exact path via `--message-format=json`), then every case invokes
