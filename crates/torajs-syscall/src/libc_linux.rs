@@ -9,8 +9,10 @@
 //! These carry their libc names on purpose. A static Linux executable
 //! links no libc, so the runtime is the one place they can come from;
 //! the Mach-O build, which links libSystem, compiles none of this.
-//! Each answers as musl does, `-1` for a failed call, without `errno`,
-//! which no caller of these reads.
+//! Each answers as musl does, `-1` for a failed call, but sets no
+//! `errno`. std reads `errno` through `__errno_location`, which nothing
+//! here defines, and the ELF link fails on any name a live section
+//! calls that nothing defines: an artifact that links has no reader.
 
 use crate::arch::syscall6;
 use crate::sysno::{AT_FDCWD, SYS_CLOSE, SYS_OPENAT, SYS_READ, SYS_READLINKAT, SYS_WRITE};
