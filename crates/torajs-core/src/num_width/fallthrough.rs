@@ -123,10 +123,14 @@ pub(super) fn alias_fallthrough_closures(ast: &Ast, out: &mut HashSet<String>) {
                         *grew = true;
                     }
                 }
-                Stmt::FnDecl { body, .. } | Stmt::Block(body) | Stmt::Multi(body) => {
-                    walk(ast, body, out, grew)
+                Stmt::FnDecl { body, .. } => walk(ast, body, out, grew),
+                // a binding declared in a loop, branch or try body is
+                // called through the same name as one in a block
+                _ => {
+                    for c in crate::ast::desugar_with::walk::stmt_children_ref(s) {
+                        walk(ast, std::slice::from_ref(c), out, grew);
+                    }
                 }
-                _ => {}
             }
         }
     }
