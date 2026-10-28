@@ -32,15 +32,21 @@ impl Flow {
 }
 
 /// The method name of a plain class method entry `__cm_<C>__<m>`, when
-/// the name splits one way only.
+/// the name splits one way only and `m` is the key itself: an accessor's
+/// entry carries a `_get` / `_set` suffix, and a key that is no
+/// identifier (`["a-b"]`, `[Symbol.iterator]`) is read by index, never
+/// by member.
 fn method_of(f: &str) -> Option<&str> {
     let rest = f
         .strip_prefix("__cm_")
         .filter(|_| !f.starts_with("__cm_gen_"))?;
-    match rest.split("__").collect::<Vec<_>>()[..] {
-        [c, m] if !c.is_empty() && !m.is_empty() => Some(m),
-        _ => None,
-    }
+    let m = match rest.split("__").collect::<Vec<_>>()[..] {
+        [c, m] if !c.is_empty() && !m.is_empty() => m,
+        _ => return None,
+    };
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$';
+    let ident = !m.starts_with(|c: char| c.is_ascii_digit()) && m.chars().all(word);
+    (ident && !m.ends_with("_get") && !m.ends_with("_set")).then_some(m)
 }
 
 /// Every property name a member expression the program holds reads,
@@ -69,4 +75,29 @@ fn member_names(ast: &Ast) -> HashSet<String> {
         visit_expr_children(ast, e, &mut |c| roots.push(c));
     }
     names
+}
+
+#[cfg(test)]
+mod tests {
+    use super::method_of;
+
+    #[test]
+    fn a_plain_method_entry_names_its_method() {
+        assert_eq!(method_of("__cm_K__mix"), Some("mix"));
+    }
+
+    // an accessor's entry is reached through the accessor, whatever
+    // member reads the program holds
+    #[test]
+    fn an_accessor_entry_names_no_method() {
+        assert_eq!(method_of("__cm_K__mix_get"), None);
+        assert_eq!(method_of("__cm_K__mix_set"), None);
+    }
+
+    // `k["a-b"]()` reads the key by index, which no member read lists
+    #[test]
+    fn a_key_that_is_no_identifier_names_no_method() {
+        assert_eq!(method_of("__cm_K__a-b"), None);
+        assert_eq!(method_of("__cm_K____sym_Symbol_iterator__"), None);
+    }
 }
