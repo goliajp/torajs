@@ -12,6 +12,8 @@ use super::super::super::{Ast, Expr};
 
 pub(super) const FREEZE: &str = "freeze";
 pub(super) const DELETE_PROPERTY: &str = "deleteProperty";
+pub(super) const SEAL: &str = "seal";
+pub(super) const PREVENT_EXTENSIONS: &str = "preventExtensions";
 
 pub(super) fn named(ast: &Ast) -> bool {
     let spelled = |s: &str| s == FREEZE || s == DELETE_PROPERTY;
@@ -20,6 +22,19 @@ pub(super) fn named(ast: &Ast) -> bool {
         Expr::String(s) => s == FREEZE || s == DELETE_PROPERTY,
         // a binding's delete answers false and touches no property
         Expr::Delete { expr } => !matches!(ast.get_expr(*expr), Expr::Ident(_)),
+        _ => false,
+    })
+}
+
+/// Whether the program spells `seal` or `preventExtensions`, the two
+/// other ways to lock a cell against new properties (§20.1.2.20,
+/// §20.1.2.19), as a member read or call or as a string a key can be
+/// built from.
+pub(super) fn locks_named(ast: &Ast) -> bool {
+    let spelled = |s: &str| s == SEAL || s == PREVENT_EXTENSIONS;
+    ast.exprs.iter().any(|e| match e {
+        Expr::Member { name, .. } | Expr::OptChain { name, .. } => spelled(name),
+        Expr::String(s) => s == SEAL || s == PREVENT_EXTENSIONS,
         _ => false,
     })
 }

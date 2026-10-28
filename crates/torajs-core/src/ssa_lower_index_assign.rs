@@ -184,10 +184,16 @@ impl<'a> LowerCtx<'a> {
             // An index that is not an integer names a property — the
             // same expando arm the typed tier takes below.
             let any_arm = self.emit_nonintegral_store_split(nonint);
+            let refusal = self.emit_any_elem_refusal_guard(arr_val, idx_val, (tag_op, value_op));
             self.emit_arr_set_any(writeback, arr_val, arr_ty, idx_val, tag_op, value_op);
             // Both entries can raise (dense-limit / temporary-receiver
             // RangeError) — propagate.
             self.emit_throw_check(None);
+            if let Some(done) = refusal {
+                let sb = self.cur_block;
+                self.f.set_term(sb, Terminator::Br(done));
+                self.cur_block = done;
+            }
             if let Some((expando_blk, join_blk, raw)) = any_arm {
                 let sb = self.cur_block;
                 self.f.set_term(sb, Terminator::Br(join_blk));

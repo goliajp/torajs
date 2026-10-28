@@ -116,8 +116,8 @@ fn lower_once(
 
     let mut module = Module::default();
     let mut fn_table: HashMap<String, FuncId> = HashMap::new();
-
-    let (init_a, init_b, init_c, init_d) = declare_intrinsic_batches(&mut module, &mut fn_table);
+    let (init_a, init_b, init_c, init_d) =
+        declare_intrinsic_batches(&mut module, &mut fn_table, ast);
 
     // Pass 0.5: type aliases, the two-phase TypeDecl resolution, the class tag table and the
     // may-throw fixed point. The interner state Pass 1 / 2 thread through (aliases,

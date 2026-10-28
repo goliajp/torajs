@@ -28,6 +28,8 @@ pub(super) fn may_spell_definer(t: &crate::check::Type) -> bool {
             DEFINERS.iter().any(|d| s == *d)
                 || s == super::integrity::FREEZE
                 || s == super::integrity::DELETE_PROPERTY
+                || s == super::integrity::SEAL
+                || s == super::integrity::PREVENT_EXTENSIONS
         }
         Type::Nullable(t) => may_spell_definer(t),
         Type::Union(ts) => ts.iter().any(may_spell_definer),

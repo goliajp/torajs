@@ -13,6 +13,14 @@ use crate::ssa::{BlockId, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_index_assign::WriteBack;
 
+mod any_elem;
+
+pub(crate) use any_elem::declare;
+
+/// Header word is `[refcount u32 | tag u16 | flags u16]`, so a flags
+/// bit N sits at bit 48+N of the I64 load.
+const FLAGS_SHIFT: u32 = 48;
+
 impl<'a> LowerCtx<'a> {
     /// §10.4.2.1 — refuse a store into a non-writable index (an
     /// explicit `writable: false` shadow, or any index of a frozen
@@ -30,9 +38,6 @@ impl<'a> LowerCtx<'a> {
         arr_val: &Operand,
         idx_val: &Operand,
     ) -> BlockId {
-        // Header word is `[refcount u32 | tag u16 | flags u16]`, so a
-        // flags bit N sits at bit 48+N of the I64 load.
-        const FLAGS_SHIFT: u32 = 48;
         let mask = ((torajs_rc::FLAG_ARR_EXOTIC_INDEX
             | torajs_rc::FLAG_FROZEN
             | torajs_rc::FLAG_SEALED

@@ -1,0 +1,15 @@
+ro-index stored
+rw-index stored
+append stored
+8,2,3,4 4
+ro-str stored
+rw-str stored
+z,w2! w2
+frozen stored
+frozen-append stored
+1,x,3 3
+setter stored
+40 5
+len-ro-append stored
+len-ro-in stored
+1,2,7 3

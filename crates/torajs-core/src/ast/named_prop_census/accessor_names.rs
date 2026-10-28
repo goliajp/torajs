@@ -39,6 +39,8 @@ pub struct AccessorFieldNames {
     pub shadowed: super::shadow_facts::ShadowFacts,
     /// The program spells `freeze` or a property delete (`integrity`).
     integrity_named: bool,
+    /// The program spells `seal` or `preventExtensions` (`integrity`).
+    extension_lock_named: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -74,6 +76,14 @@ impl AccessorFieldNames {
     /// spellings that reach every definer name).
     pub fn may_freeze_or_delete(&self) -> bool {
         self.integrity_named || !self.key_reads.is_empty() || matches!(self.reach, Reach::All)
+    }
+
+    /// Whether an array element store can meet a refusal (§10.4.2.1):
+    /// some index made non-writable by a definer or `freeze`, or the
+    /// array locked against new indices by `seal` / `preventExtensions`
+    /// or a non-writable `length`.
+    pub fn may_refuse_index_store(&self) -> bool {
+        self.reaches_any() || self.may_freeze_or_delete() || self.extension_lock_named
     }
 }
 
@@ -146,6 +156,7 @@ fn names(ast: &Ast) -> AccessorFieldNames {
         key_reads,
         shadowed: Default::default(),
         integrity_named: integrity::named(ast),
+        extension_lock_named: integrity::locks_named(ast),
     }
 }
 

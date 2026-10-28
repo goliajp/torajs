@@ -17,6 +17,7 @@ use crate::ssa::{FuncId, Module};
 pub(super) fn declare_intrinsic_batches(
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
+    ast: &crate::ast::Ast,
 ) -> (
     crate::ssa_lower_intrinsics_init_a::InitA,
     crate::ssa_lower_intrinsics_init_b::InitB,
@@ -53,5 +54,9 @@ pub(super) fn declare_intrinsic_batches(
     let init_d = crate::ssa_lower_intrinsics_init_d::declare(module, fn_table);
     crate::ssa_lower_member_obj_field::declare_deletable_accessor(module, fn_table);
     crate::ssa_lower_call_promise_static::declare_all_sync_proved(module, fn_table);
+    // the element store's refusal probes, only where a store can meet one
+    if ast.accessor_field_names.may_refuse_index_store() {
+        crate::ssa_lower_index_assign_guards::declare(module, fn_table);
+    }
     (init_a, init_b, init_c, init_d)
 }
