@@ -94,16 +94,6 @@ impl<'a> MemberObject<'a> for ElfMemberObj<'a> {
         self.sections().iter().skip(1).map(section_record).collect()
     }
 
-    /// The first executable section; rustc writes one per function
-    /// (`.text.<name>`), so the record of a member's code is its
-    /// sections of kind [`SectionKind::Text`], not this one.
-    fn text_ordinal(&self) -> Option<u32> {
-        self.sections()
-            .iter()
-            .find(|s| section_kind(s.name, &s.header) == SectionKind::Text)
-            .map(|s| s.index)
-    }
-
     /// `R_AARCH64_NONE` rows are left out.
     fn reloc_records(&self, ordinal: u32) -> Result<Vec<RelocRecord>, ElfMemberError> {
         let mut out = Vec::new();
@@ -132,12 +122,6 @@ impl<'a> MemberObject<'a> for ElfMemberObj<'a> {
 
     fn symbol_records(&self) -> Result<Vec<SymbolRecord<'_>>, ElfMemberError> {
         self.symbol_table()
-    }
-
-    fn section_payload_into(&self, ordinal: u32, buf: &mut Vec<u8>) {
-        if let Ok(bytes) = self.payload(ordinal) {
-            buf.extend_from_slice(bytes);
-        }
     }
 }
 

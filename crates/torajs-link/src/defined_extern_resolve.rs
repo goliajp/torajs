@@ -27,6 +27,7 @@ use crate::archives_merge::MergedArchives;
 use crate::class_name_table_layout::apply_class_name_table_overrides;
 use crate::fn_addr_syms::register_user_fn_syms;
 use crate::fn_name_table_layout::apply_fn_name_table_overrides;
+use crate::format::MachO;
 use crate::layout_types::ArchiveLayout;
 use crate::layout_types::ArchiveLayoutError;
 use crate::link_config::LinkConfig;
@@ -180,9 +181,12 @@ pub(crate) fn link_defined_syms(
     apply_user_string_overrides(&layout.user_strings_layout, &mut syms);
     apply_user_data_global_overrides(&layout.user_data_globals_layout, &mut syms);
     apply_user_vtable_overrides(&layout.user_vtables_layout, &mut syms);
-    apply_user_class_layouts_overrides(&layout.data_const_layout.class_layouts_layout, &mut syms);
-    apply_fn_name_table_overrides(&layout.fn_name_table_layout, &mut syms);
-    apply_class_name_table_overrides(&layout.class_name_table_layout, &mut syms);
+    apply_user_class_layouts_overrides::<MachO>(
+        &layout.data_const_layout.class_layouts_layout,
+        &mut syms,
+    );
+    apply_fn_name_table_overrides::<MachO>(&layout.fn_name_table_layout, &mut syms);
+    apply_class_name_table_overrides::<MachO>(&layout.class_name_table_layout, &mut syms);
     // C-5c.2d — outer `___torajs_baked_regex_<i>` syms point at each
     // entry's `BakedDfaMeta` block in __DATA_CONST. Inner `states_sym`
     // is not registered (reader goes through chain-LC rebased

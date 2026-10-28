@@ -82,12 +82,6 @@ impl<'a> MemberObj<'a> {
         s
     }
 
-    /// The `n_desc` word of row `i` of `st`.
-    pub(crate) fn n_desc(&self, st: &MemberSymtab, i: u32) -> u16 {
-        let p = st.symoff as usize + i as usize * NLIST_64_SIZE as usize + 6;
-        u16::from_le_bytes([self.member.data[p], self.member.data[p + 1]])
-    }
-
     /// Row `i` as the member's bytes hold it.
     fn raw_sym(&self, st: &MemberSymtab, i: u32) -> Sym {
         let b = self.member.data;

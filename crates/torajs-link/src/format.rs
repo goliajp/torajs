@@ -21,8 +21,16 @@ pub trait ObjectFormat: Copy + Default + core::fmt::Debug + 'static {
     const IMAGE_BASE: u64;
     /// Prefix the C symbol names carry in this format's symbol tables.
     const SYMBOL_PREFIX: &'static str;
-    /// A member object file of a runtime archive, in this format.
-    type MemberObj<'a>: MemberObject<'a>;
+    /// Whether the link runs the elide: applies
+    /// [`LinkConfig::guarded_stubs`] and [`LinkConfig::elidable_sites`],
+    /// dropping a call or standing a stub in for a runtime definition
+    /// once it proves the program cannot need it. A link that does not
+    /// is handed neither.
+    const ELIDES: bool;
+    /// The symbol `name`, a C name, as this format spells it.
+    fn c_symbol(name: &str) -> String {
+        [Self::SYMBOL_PREFIX, name].concat()
+    }
     /// Why a link in this format fails.
     type LinkError: core::fmt::Debug;
     /// Link `cfg` into the bytes of an executable, for a process that
@@ -46,7 +54,7 @@ impl ObjectFormat for MachO {
     // directly after `__PAGEZERO`'s 4 GiB null guard
     const IMAGE_BASE: u64 = 0x1_0000_0000;
     const SYMBOL_PREFIX: &'static str = "_";
-    type MemberObj<'a> = crate::macho::read::member_obj::MemberObj<'a>;
+    const ELIDES: bool = true;
     type LinkError = crate::archive_link::ArchiveLayoutError;
     #[inline]
     fn link_for_exit(cfg: LinkConfig<Self>) -> Result<Vec<u8>, Self::LinkError> {
@@ -67,7 +75,7 @@ impl ObjectFormat for Elf64 {
     // null guard below it
     const IMAGE_BASE: u64 = 0x40_0000;
     const SYMBOL_PREFIX: &'static str = "";
-    type MemberObj<'a> = crate::elf::read::member_obj::ElfMemberObj<'a>;
+    const ELIDES: bool = false;
     type LinkError = crate::elf::link::ElfLinkError;
     fn link_for_exit(cfg: LinkConfig<Self>) -> Result<Vec<u8>, Self::LinkError> {
         crate::elf::link::link_elf(&cfg)

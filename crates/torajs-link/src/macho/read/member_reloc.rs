@@ -25,7 +25,7 @@ use torajs_macho::{
     LC_SEGMENT_64, MH_MAGIC_64, RELOCATION_INFO_SIZE, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
 };
 
-use crate::macho::read::archive::{ArMember, MemberSymtabError};
+use crate::macho::read::archive::ArMember;
 
 /// One decoded `relocation_info` entry from a member's
 /// `__TEXT,__text` reloff/nreloc table. Field names mirror
@@ -71,13 +71,6 @@ pub enum MemberRelocError {
     /// `torajs_obj::write_object` always have one; a missing
     /// section means the member isn't a valid `.o`.
     NoTextSection,
-    /// A relocation type the link does not patch (a `SUBTRACTOR`
-    /// pair, a PC-relative `UNSIGNED`).
-    UnsupportedReloc { r_type: u8, r_address: u32 },
-    /// An nlist row of a type the link does not place (`N_INDR`).
-    UnsupportedSymbol { index: u32, n_type: u8 },
-    /// The symbol table does not read.
-    Symtab(MemberSymtabError),
 }
 
 /// Mach-O segment / section name constants — same values as

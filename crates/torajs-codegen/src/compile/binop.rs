@@ -17,6 +17,9 @@ use crate::reg::aapcs64;
 use crate::regalloc::Assignment;
 use crate::reloc::{CallTarget, Reloc, RelocKind};
 
+/// libm's `fmod`, which `%` on two doubles calls.
+pub(super) const FMOD_SYM: &str = "_fmod";
+
 /// The logical-immediate fields of a constant operand, taken at the
 /// width `materialize_operand_gpr` would load it (a ConstI32 sign-
 /// extends).
@@ -255,7 +258,7 @@ pub fn emit_binop(
             relocs.push(Reloc {
                 byte_offset: bl_byte_offset,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern("_fmod".to_string()),
+                    target: CallTarget::Extern(FMOD_SYM.to_string()),
                 },
             });
             write_u32(bytes, bl_imm26(0));

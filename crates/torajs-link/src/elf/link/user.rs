@@ -1,9 +1,7 @@
 //! The names the link itself defines: the user functions and the
-//! tables it bakes. A runtime member refers to those under the ELF
-//! spelling (`__torajs_class_layouts`) while the config spells some of
-//! them the Mach-O way, with one more underscore
-//! (`___torajs_class_layouts`); the lookups here accept both so the
-//! link reads one config for both formats.
+//! tables it bakes, every one spelled as the config spells it, which
+//! for `Elf64` is the C name a runtime member uses
+//! (`__torajs_class_layouts`).
 //!
 //! A member's reference lands only on what the program offers the
 //! runtime: the tables, and the functions marked `exported`. Under a
@@ -39,15 +37,15 @@ impl UserNames {
             .into_iter()
             .chain(user_vtables_extra_defined_syms(&cfg.vtable_globals))
             .chain(user_data_globals_extra_defined_syms(&cfg.data_globals))
-            .chain(user_class_layouts_extra_defined_syms(
+            .chain(user_class_layouts_extra_defined_syms::<Elf64>(
                 &cfg.class_layouts,
                 cfg.force_emit_class_layouts_globals,
             ))
-            .chain(fn_name_table_extra_defined_syms(
+            .chain(fn_name_table_extra_defined_syms::<Elf64>(
                 &cfg.fn_name_globals,
                 cfg.force_emit_fn_name_globals,
             ))
-            .chain(class_name_table_extra_defined_syms(
+            .chain(class_name_table_extra_defined_syms::<Elf64>(
                 &cfg.class_names,
                 cfg.force_emit_class_names_globals,
             ))
@@ -72,7 +70,7 @@ impl UserNames {
     /// Whether a member's reference to `name` lands on a definition of
     /// the link's own.
     pub fn for_member(&self, name: &[u8]) -> bool {
-        self.faces.contains(name) || self.faces.contains(&macho_spelling(name))
+        self.faces.contains(name)
     }
 
     /// Whether a user function's reference to `name` lands on a
@@ -80,19 +78,6 @@ impl UserNames {
     pub fn for_user(&self, name: &str) -> bool {
         self.own.contains(name.as_bytes()) || parse_fn_addr_alias(name).is_some()
     }
-}
-
-/// `name` with the Mach-O underscore in front.
-pub fn macho_spelling(name: &[u8]) -> Vec<u8> {
-    let mut v = Vec::with_capacity(name.len() + 1);
-    v.push(b'_');
-    v.extend_from_slice(name);
-    v
-}
-
-/// `name` without the Mach-O underscore, when it has one.
-pub fn elf_spelling(name: &[u8]) -> Option<&[u8]> {
-    name.strip_prefix(b"_")
 }
 
 #[cfg(test)]

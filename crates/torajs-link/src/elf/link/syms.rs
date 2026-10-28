@@ -10,7 +10,6 @@ use super::layout::Layout;
 use super::patch::Target;
 use super::pool::{Pool, SymRef};
 use super::reach::{Live, SymKey};
-use super::user::{elf_spelling, macho_spelling};
 use crate::fn_addr_syms::parse_fn_addr_alias;
 use crate::format::Elf64;
 use crate::link_config::LinkConfig;
@@ -56,7 +55,7 @@ impl<'l, 'a> Syms<'l, 'a> {
         }
     }
 
-    /// A definition of the link's own, by the config's spelling.
+    /// A definition of the link's own, the way a user function names it.
     fn user(&self, name: &[u8]) -> Option<u64> {
         if let Some(v) = self.user_fns.get(name) {
             return Some(*v);
@@ -80,18 +79,13 @@ impl<'l, 'a> Syms<'l, 'a> {
             .copied()
     }
 
-    /// What the program offers the runtime, by a member's spelling.
-    fn user_for_member(&self, name: &[u8]) -> Option<u64> {
-        self.face(name).or_else(|| self.face(&macho_spelling(name)))
-    }
-
     /// The winner of `name` among the members.
     fn member(&self, name: &[u8]) -> Option<u64> {
         self.pool.find(name).and_then(|r| self.sym(r))
     }
 
     fn named(&self, name: &'a [u8]) -> Option<u64> {
-        self.user_for_member(name)
+        self.face(name)
             .or_else(|| self.member(name))
             .or_else(|| self.live.weak_undefined.contains(name).then_some(0))
     }
@@ -104,7 +98,7 @@ impl<'l, 'a> Syms<'l, 'a> {
                 // a global resolves by name wherever it is defined,
                 // the program's face first, as the reach pass reads it
                 if s.scope != SymbolScope::Local {
-                    if let Some(v) = self.user_for_member(s.name) {
+                    if let Some(v) = self.face(s.name) {
                         return Some(v);
                     }
                     if let Some(w) = self.pool.find(s.name)
@@ -174,8 +168,6 @@ impl<'l, 'a> Syms<'l, 'a> {
 impl SymLookup for Syms<'_, '_> {
     fn vaddr(&self, name: &str) -> Option<u64> {
         let b = name.as_bytes();
-        self.user(b)
-            .or_else(|| self.member(b))
-            .or_else(|| elf_spelling(b).and_then(|n| self.member(n)))
+        self.user(b).or_else(|| self.member(b))
     }
 }

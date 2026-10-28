@@ -132,6 +132,12 @@ pub(crate) const FP_SCRATCH_RHS: Fpr = Fpr::V17;
 /// for f64 defs. Reserved out of `FP_CALLER_SAVED_SCRATCH` (V18).
 pub(crate) const FP_SCRATCH_RESULT: Fpr = Fpr::V18;
 
+/// Every runtime definition the generated code names by itself, not
+/// through an SSA declaration. Spelled the way Mach-O spells a C name,
+/// as the SSA spells its own (`torajs_core::ssa::RUNTIME_SYMBOLS`); the
+/// link configuration of another format respells exactly these.
+pub const RUNTIME_SYMBOLS: [&str; 3] = [cell::TLAB_SYM, rc_dec::DROP_SYM, binop::FMOD_SYM];
+
 /// Output of `compile_function` — raw aarch64 bytes + per-function
 /// reloc table, ready to hand off to torajs-obj (#7).
 #[derive(Debug, Clone)]

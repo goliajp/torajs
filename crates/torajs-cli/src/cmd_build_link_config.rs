@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use crate::cmd_build_extern_relocs::rewrite_extern_relocs;
+use crate::cmd_build_extern_relocs::{respell_runtime_literals, rewrite_extern_relocs};
 use crate::cmd_build_regex_entries::{build_baked_regex_entries, build_regex_images};
 use crate::cmd_build_ssa_string_registries::{
     build_class_layout_entries, build_class_names, build_data_globals, build_fn_name_globals,
@@ -76,6 +76,7 @@ fn compile_module_funcs<F: ObjectFormat>(
     for fid in &ssa_module.kept_fns {
         funcs[fid.0 as usize].exported = true;
     }
+    respell_runtime_literals::<F>(&mut funcs);
     rewrite_extern_relocs::<F>(&mut funcs, &ssa_module.funcs);
     funcs.push(synthesize_obj_drop_sized::<F>());
     funcs.push(synthesize_obj_alloc::<F>());
@@ -123,29 +124,35 @@ pub(crate) fn build_link_config<F: ObjectFormat>(
     t.tick("compile_module_funcs");
     // S2-5 blade 2b: stub the arms of the families the program never enters (dispatch judge);
     // TORAJS_DISPATCH_STUB_ALL / _OFF / _NS, TORAJS_LINK_STUB_FORCE=<sym,…> force (diagnostics).
-    let class_layouts = build_class_layout_entries(ssa_module, &mut funcs);
+    let class_layouts = build_class_layout_entries::<F>(ssa_module, &mut funcs);
     let vtable_globals = build_vtable_globals(ssa_module);
     let mut judged_stubs = Vec::new();
     if crate::cmd_build_dispatch_stubs::stub_all_enabled() {
-        crate::cmd_build_dispatch_stubs::append_dispatch_stubs(&mut funcs, u16::MAX, true, true);
-        judged_stubs = crate::cmd_build_dispatch_stubs::regexp_world_stubs(true, false, true, true);
+        crate::cmd_build_dispatch_stubs::append_dispatch_stubs::<F>(
+            &mut funcs,
+            u16::MAX,
+            true,
+            true,
+        );
+        judged_stubs =
+            crate::cmd_build_dispatch_stubs::regexp_world_stubs::<F>(true, false, true, true);
     } else if !crate::cmd_build_dispatch_stubs::stub_off() {
         let live =
             torajs_link::user_gc::live_user_fns(&funcs, ENTRY_SYM, &vtable_globals, &class_layouts);
         let j = crate::cmd_build_dispatch_judge::judge(ssa_module, &live);
-        crate::cmd_build_dispatch_stubs::append_dispatch_stubs(
+        crate::cmd_build_dispatch_stubs::append_dispatch_stubs::<F>(
             &mut funcs,
             j.stub_arm_bits,
             j.stub_ns_static || crate::cmd_build_dispatch_stubs::stub_ns_forced(),
             j.stub_printers,
         );
-        judged_stubs = crate::cmd_build_dispatch_stubs::regexp_world_stubs(
+        judged_stubs = crate::cmd_build_dispatch_stubs::regexp_world_stubs::<F>(
             j.stub_regexp_protocol,
             j.regexp_protocol_answers_zero,
             j.stub_regexp_algorithms,
             j.stub_ctor_regexp,
         );
-        crate::cmd_build_dispatch_stubs::append_absent_settle_stub(&mut funcs, ssa_module);
+        crate::cmd_build_dispatch_stubs::append_absent_settle_stub::<F>(&mut funcs, ssa_module);
     }
     t.tick("dispatch_stubs");
     let mut strings = build_user_strings(ssa_module);
@@ -153,8 +160,15 @@ pub(crate) fn build_link_config<F: ObjectFormat>(
     strings.extend(build_regex_images(ssa_module));
     let data_globals = build_data_globals(ssa_module);
     let fn_name_globals = build_fn_name_globals(ssa_module);
-    let mut guarded_stubs = crate::cmd_build_elide::guarded_stubs();
-    guarded_stubs.extend(judged_stubs);
+    // the guarded stubs and the elidable sites feed the link's elide,
+    // which a format's link either runs or does not read at all
+    let guarded_stubs = if F::ELIDES {
+        let mut stubs = crate::cmd_build_elide::guarded_stubs();
+        stubs.extend(judged_stubs);
+        stubs
+    } else {
+        Vec::new()
+    };
     let mut cfg = LinkConfig {
         format: F::default(),
         funcs,
@@ -223,6 +237,9 @@ pub(crate) fn build_link_config<F: ObjectFormat>(
     // on their guards' liveness (policy in cmd_build_elide). Collected
     // AFTER the strip: a mint in a fn the artifact will not carry has
     // no reloc left to patch.
+    if !F::ELIDES {
+        return cfg;
+    }
     cfg.elidable_sites = crate::cmd_build_elide::collect_elidable_sites(&cfg.funcs);
     // r502 — and the class register calls, when no class cell leaves
     // its prologue (policy in cmd_build_elide_class).

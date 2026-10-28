@@ -29,6 +29,7 @@
 //! at load time — same rationale as `fn_name_table_layout`'s
 //! migration to `__DATA_CONST`.
 
+use crate::format::ObjectFormat;
 use crate::macho::write::chained_fixups_starts::RebaseTarget;
 use crate::resolve::SymTable;
 use crate::user_strings_layout::UserStringsLayout;
@@ -176,26 +177,27 @@ pub fn build_class_name_table_payload(
 
 /// Register the table + count sym names with their final vaddrs in
 /// the effective sym table so the runtime helper's externs resolve.
-pub fn apply_class_name_table_overrides(layout: &ClassNameTableLayout, sym_table: &mut SymTable) {
+pub fn apply_class_name_table_overrides<F: ObjectFormat>(
+    layout: &ClassNameTableLayout,
+    sym_table: &mut SymTable,
+) {
     if layout.total_size == 0 {
         return;
     }
-    // Triple underscore = Mach-O leading-`_` convention applied to
-    // Rust's `extern "C" static __torajs_class_name_table`.
-    sym_table.insert("___torajs_class_name_table".into(), layout.table_vaddr);
-    sym_table.insert("___torajs_n_class_names".into(), layout.count_vaddr);
+    sym_table.insert(F::c_symbol("__torajs_class_name_table"), layout.table_vaddr);
+    sym_table.insert(F::c_symbol("__torajs_n_class_names"), layout.count_vaddr);
 }
 
 /// Sym names to flag as link-defined in the worklist closure.
 /// Mirror of `fn_name_table_extra_defined_syms`.
-pub fn class_name_table_extra_defined_syms(
+pub fn class_name_table_extra_defined_syms<F: ObjectFormat>(
     class_names: &[crate::link_config::UserClassNameEntry],
     force_emit_globals: bool,
 ) -> std::collections::BTreeSet<String> {
     let mut s = std::collections::BTreeSet::new();
     if !class_names.is_empty() || force_emit_globals {
-        s.insert("___torajs_class_name_table".to_string());
-        s.insert("___torajs_n_class_names".to_string());
+        s.insert(F::c_symbol("__torajs_class_name_table"));
+        s.insert(F::c_symbol("__torajs_n_class_names"));
     }
     s
 }
@@ -280,6 +282,7 @@ pub fn class_name_table_rebase_targets_from_layouts(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::format::MachO;
 
     fn entry(tag: u32, sid: u32, name_len: u32) -> ClassNameTableEntryLayout {
         ClassNameTableEntryLayout {
@@ -361,7 +364,7 @@ mod tests {
             name_ptr_sym: "__torajs_str_dyn_0".into(),
             name_len: 3,
         }];
-        let syms = class_name_table_extra_defined_syms(&entries, false);
+        let syms = class_name_table_extra_defined_syms::<MachO>(&entries, false);
         assert!(syms.contains("___torajs_class_name_table"));
         assert!(syms.contains("___torajs_n_class_names"));
     }
@@ -369,14 +372,14 @@ mod tests {
     #[test]
     fn extra_defined_syms_force_emit_empty() {
         let entries: Vec<crate::link_config::UserClassNameEntry> = Vec::new();
-        let syms = class_name_table_extra_defined_syms(&entries, true);
+        let syms = class_name_table_extra_defined_syms::<MachO>(&entries, true);
         assert_eq!(syms.len(), 2);
     }
 
     #[test]
     fn extra_defined_syms_empty_no_force() {
         let entries: Vec<crate::link_config::UserClassNameEntry> = Vec::new();
-        let syms = class_name_table_extra_defined_syms(&entries, false);
+        let syms = class_name_table_extra_defined_syms::<MachO>(&entries, false);
         assert!(syms.is_empty());
     }
 }

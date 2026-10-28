@@ -46,8 +46,8 @@ mod vec_homes;
 mod zext_load;
 
 pub use compile::{
-    CellOps, CompiledFunction, InlineSites, ModuleFacts, StrAppendLit, compile_function,
-    compile_function_at, compile_function_at_with_loops, compile_function_in,
+    CellOps, CompiledFunction, InlineSites, ModuleFacts, RUNTIME_SYMBOLS, StrAppendLit,
+    compile_function, compile_function_at, compile_function_at_with_loops, compile_function_in,
     compile_function_with,
 };
 pub use reloc::{Reloc, RelocKind};

@@ -12,7 +12,7 @@ use torajs_codegen::reloc::{CallTarget, RelocKind as UserRelocKind};
 
 use super::ElfLinkError;
 use super::pool::{Pool, SymRef};
-use super::user::{UserNames, elf_spelling};
+use super::user::UserNames;
 use crate::format::Elf64;
 use crate::link_config::LinkConfig;
 use crate::member_record::{
@@ -212,11 +212,7 @@ pub fn reach<'a>(
             if user.for_user(name) {
                 continue;
             }
-            let bytes = name.as_bytes();
-            match pool
-                .find(bytes)
-                .or_else(|| elf_spelling(bytes).and_then(|n| pool.find(n)))
-            {
+            match pool.find(name.as_bytes()) {
                 Some(r) => live.take(pool, r)?,
                 None => {
                     live.unresolved.insert(name.clone());

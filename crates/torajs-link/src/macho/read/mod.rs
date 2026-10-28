@@ -13,7 +13,6 @@ pub mod member_obj;
 #[cfg(test)]
 mod member_obj_check;
 mod member_obj_syms;
-mod member_records;
 pub mod member_reloc;
 pub mod member_resolve;
 pub mod member_sections;

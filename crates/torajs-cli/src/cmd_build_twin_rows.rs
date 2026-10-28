@@ -29,6 +29,7 @@ use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 use torajs_core::ast::PropKey;
 use torajs_core::ssa::{ClassLayoutMeta, InstKind, Module, Type};
+use torajs_link::format::ObjectFormat;
 
 /// Calls after which some prototype may be reachable without any
 /// instance escaping in a way the walk follows: the class registry's
@@ -85,7 +86,7 @@ fn keeps_instance(name: &str) -> bool {
 const TWIN_REJECT_FAM: u32 = 59;
 
 /// The stub a dropped twin column points at. The dot keeps it apart
-/// from every user fn name, and it is not `___torajs_`-shaped, so only
+/// from every user fn name, and it is not exported, so only
 /// a row that points at it roots it for the link.
 const TWIN_REJECT_SYM: &str = "__torajs.twin_stripped";
 
@@ -95,7 +96,7 @@ const TWIN_REJECT_SYM: &str = "__torajs.twin_stripped";
 /// lands on a stub that throws the named TypeError, where a 0 would
 /// run the mono body over the foreign receiver's layout. The stub is
 /// appended to `funcs` once, when some row needs it.
-pub(crate) fn twin_replacements(
+pub(crate) fn twin_replacements<F: ObjectFormat>(
     module: &Module,
     funcs: &mut Vec<CompiledFunction>,
 ) -> Vec<Option<u32>> {
@@ -104,16 +105,19 @@ pub(crate) fn twin_replacements(
     } else {
         twin_rows_kept(module)
     };
-    replacements(&kept, funcs)
+    replacements::<F>(&kept, funcs)
 }
 
 /// [`twin_replacements`] for a decided `kept`.
-pub(crate) fn replacements(kept: &[bool], funcs: &mut Vec<CompiledFunction>) -> Vec<Option<u32>> {
+pub(crate) fn replacements<F: ObjectFormat>(
+    kept: &[bool],
+    funcs: &mut Vec<CompiledFunction>,
+) -> Vec<Option<u32>> {
     if kept.iter().all(|k| *k) {
         return vec![None; kept.len()];
     }
     let stub = funcs.len() as u32;
-    let (bytes, relocs) = crate::cmd_build_dispatch_stubs::reject_stub_body(TWIN_REJECT_FAM);
+    let (bytes, relocs) = crate::cmd_build_dispatch_stubs::reject_stub_body::<F>(TWIN_REJECT_FAM);
     funcs.push(CompiledFunction {
         name: TWIN_REJECT_SYM.into(),
         bytes,

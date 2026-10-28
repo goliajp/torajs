@@ -2,8 +2,13 @@
 //! re-exported from the parent module.
 
 use super::*;
+use crate::format::MachO;
 use crate::link_config::{UserClassLayoutEntry, UserFieldMetaEntry};
 use crate::resolve::SymTable;
+
+/// The two table symbols as Mach-O spells them.
+const LAYOUTS: &str = "___torajs_class_layouts";
+const N_LAYOUTS: &str = "___torajs_n_class_layouts";
 
 fn entry(offsets: &[u32]) -> UserClassLayoutEntry {
     UserClassLayoutEntry {
@@ -52,9 +57,9 @@ fn empty_input_force_emit_yields_4byte_count_global() {
     assert_eq!(payload, vec![0u8, 0, 0, 0]);
 
     let mut sym_table = SymTable::new();
-    apply_user_class_layouts_overrides(&layout, &mut sym_table);
-    assert_eq!(sym_table.get(CLASS_LAYOUTS_SYM), Some(&0x1_0000_4000));
-    assert_eq!(sym_table.get(N_CLASS_LAYOUTS_SYM), Some(&0x1_0000_4000));
+    apply_user_class_layouts_overrides::<MachO>(&layout, &mut sym_table);
+    assert_eq!(sym_table.get(LAYOUTS), Some(&0x1_0000_4000));
+    assert_eq!(sym_table.get(N_LAYOUTS), Some(&0x1_0000_4000));
 }
 
 #[test]
@@ -154,36 +159,33 @@ fn apply_overrides_inserts_both_syms() {
     let class_layouts = [entry(&[16])];
     let layout = compute_user_class_layouts_layout(&class_layouts, 0x4000, 0x1_0000_4000, false);
     let mut sym_table = SymTable::new();
-    apply_user_class_layouts_overrides(&layout, &mut sym_table);
-    assert_eq!(sym_table.get(CLASS_LAYOUTS_SYM), Some(&layout.outer_vaddr));
-    assert_eq!(
-        sym_table.get(N_CLASS_LAYOUTS_SYM),
-        Some(&layout.count_vaddr)
-    );
+    apply_user_class_layouts_overrides::<MachO>(&layout, &mut sym_table);
+    assert_eq!(sym_table.get(LAYOUTS), Some(&layout.outer_vaddr));
+    assert_eq!(sym_table.get(N_LAYOUTS), Some(&layout.count_vaddr));
 }
 
 #[test]
 fn apply_overrides_skips_empty_input() {
     let layout = compute_user_class_layouts_layout(&[], 0x4000, 0x1_0000_4000, false);
     let mut sym_table = SymTable::new();
-    apply_user_class_layouts_overrides(&layout, &mut sym_table);
-    assert!(!sym_table.contains_key(CLASS_LAYOUTS_SYM));
-    assert!(!sym_table.contains_key(N_CLASS_LAYOUTS_SYM));
+    apply_user_class_layouts_overrides::<MachO>(&layout, &mut sym_table);
+    assert!(!sym_table.contains_key(LAYOUTS));
+    assert!(!sym_table.contains_key(N_LAYOUTS));
 }
 
 #[test]
 fn extra_defined_syms_two_when_nonempty_or_force_emit() {
-    let empty = user_class_layouts_extra_defined_syms(&[], false);
+    let empty = user_class_layouts_extra_defined_syms::<MachO>(&[], false);
     assert!(empty.is_empty());
-    let forced = user_class_layouts_extra_defined_syms(&[], true);
+    let forced = user_class_layouts_extra_defined_syms::<MachO>(&[], true);
     assert_eq!(forced.len(), 2);
-    assert!(forced.contains(CLASS_LAYOUTS_SYM));
-    assert!(forced.contains(N_CLASS_LAYOUTS_SYM));
+    assert!(forced.contains(LAYOUTS));
+    assert!(forced.contains(N_LAYOUTS));
     let class_layouts = [entry(&[16])];
-    let some = user_class_layouts_extra_defined_syms(&class_layouts, false);
+    let some = user_class_layouts_extra_defined_syms::<MachO>(&class_layouts, false);
     assert_eq!(some.len(), 2);
-    assert!(some.contains(CLASS_LAYOUTS_SYM));
-    assert!(some.contains(N_CLASS_LAYOUTS_SYM));
+    assert!(some.contains(LAYOUTS));
+    assert!(some.contains(N_LAYOUTS));
 }
 
 #[test]

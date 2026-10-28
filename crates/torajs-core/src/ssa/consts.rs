@@ -1,6 +1,6 @@
 //! Runtime constants the SSA spells inline.
 
-/// Mach-O names of the two runtime statics user code reads INLINE
+/// The two runtime statics user code reads INLINE
 /// (`GlobalRef` + `Load`) instead of calling an accessor — rotation
 /// 470, each such call was a measurable slice of a method-call loop:
 /// the in-flight-throw flag `torajs_throw::__torajs_throw_active`
@@ -21,6 +21,35 @@ pub const TAIL_ENTRY_OWN_SYM: &str = "___torajs_any_tail_entry_own";
 /// ordinary call when the resolver found nothing to enter.
 pub const TAIL_METHOD_SYM: &str = "___torajs_any_tail_method";
 pub const TAIL_METHOD_SHIM_SYM: &str = "___torajs_any_tail_method_shim";
+/// The immortal `undefined` cells of torajs-rc (an `any` / object
+/// slot), torajs-collections (a Str slot) and torajs-str (a Substr
+/// slot), compared against by address.
+pub(crate) const UNDEF_CELL_SYM: &str = "___TORAJS_UNDEF_CELL";
+pub(crate) const STR_UNDEF_CELL_SYM: &str = "___TORAJS_STR_UNDEF_CELL";
+pub(crate) const SUBSTR_UNDEF_CELL_SYM: &str = "___TORAJS_SUBSTR_UNDEF_CELL";
+/// torajs-str's Latin-1 whitespace table the inline trim scan reads.
+pub(crate) const LATIN1_TRIM_WS_SYM: &str = "___TORAJS_LATIN1_TRIM_WS";
+/// torajs-rc's builtin prototype slots, one pointer per tag.
+pub(crate) const BUILTIN_PROTO_SLOTS_SYM: &str = "___torajs_builtin_proto_slots";
+
+/// Every runtime definition the SSA names by one of the constants
+/// above rather than through a declaration. The SSA spells a runtime
+/// name the way Mach-O does, the C name behind one underscore; the
+/// link configuration of another format respells exactly these.
+pub const RUNTIME_SYMBOLS: [&str; 12] = [
+    THROW_ACTIVE_SYM,
+    WEAKREF_ACTIVE_SYM,
+    TAIL_ARGV_SYM,
+    TAIL_ENTRY_SYM,
+    TAIL_ENTRY_OWN_SYM,
+    TAIL_METHOD_SYM,
+    TAIL_METHOD_SHIM_SYM,
+    UNDEF_CELL_SYM,
+    STR_UNDEF_CELL_SYM,
+    SUBSTR_UNDEF_CELL_SYM,
+    LATIN1_TRIM_WS_SYM,
+    BUILTIN_PROTO_SLOTS_SYM,
+];
 /// The name prefix of a function's owned copy and its adapter
 /// (`ssa_lower_tail_call::own`). The adapter's call of the copy is its tail
 /// call, so the copy never inlines into it: the splice would turn the

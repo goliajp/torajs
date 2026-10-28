@@ -319,7 +319,6 @@ fn records_classify_sections_relocs_and_symbols() {
             (5, b".shstrtab", SectionKind::NonAlloc, true, 3),
         ]
     );
-    assert_eq!(obj.text_ordinal(), Some(1));
     assert_eq!(
         obj.reloc_records(1).unwrap(),
         [
@@ -370,9 +369,7 @@ fn records_classify_sections_relocs_and_symbols() {
             (3, b"g", SymbolScope::Global, SymbolPlace::Undefined, false),
         ]
     );
-    let mut buf = Vec::new();
-    obj.section_payload_into(1, &mut buf);
-    assert_eq!(buf.len(), 8);
+    assert_eq!(obj.payload(1).unwrap().len(), 8);
 }
 
 #[test]

@@ -8,7 +8,39 @@
 //! same treatment — FnAddr of an extern becomes an external sym ref.
 
 use torajs_codegen::reloc::{CallTarget, RelocKind};
-use torajs_link::format::ObjectFormat;
+use torajs_link::format::{MachO, ObjectFormat};
+
+/// Respell, for `F`, every reference to a runtime definition the SSA or
+/// the code generator names by a constant of its own: those come in
+/// Mach-O's spelling (`torajs_core::ssa::RUNTIME_SYMBOLS`,
+/// `torajs_codegen::RUNTIME_SYMBOLS`). Nothing to do for Mach-O.
+pub(crate) fn respell_runtime_literals<F: ObjectFormat>(
+    compiled: &mut [torajs_codegen::CompiledFunction],
+) {
+    if F::SYMBOL_PREFIX == MachO::SYMBOL_PREFIX {
+        return;
+    }
+    let literal = |name: &str| {
+        torajs_core::ssa::RUNTIME_SYMBOLS.contains(&name)
+            || torajs_codegen::RUNTIME_SYMBOLS.contains(&name)
+    };
+    for r in compiled.iter_mut().flat_map(|cf| cf.relocs.iter_mut()) {
+        let name = match &mut r.kind {
+            RelocKind::CallSite {
+                target: CallTarget::Extern(name),
+            } => name,
+            RelocKind::Page21 { target_sym }
+            | RelocKind::PageOff12 { target_sym }
+            | RelocKind::AbsPtr64 { target_sym } => target_sym,
+            RelocKind::CallSite {
+                target: CallTarget::Func(_),
+            } => continue,
+        };
+        if literal(name) {
+            *name = [F::SYMBOL_PREFIX, &name[MachO::SYMBOL_PREFIX.len()..]].concat();
+        }
+    }
+}
 
 /// Rewrite `CallSite{Func(fid)}` relocs that target an extern declaration
 /// into `CallSite{Extern("_<name>")}` so the link layer resolves them

@@ -103,9 +103,9 @@ pub fn lay_tables(cfg: &LinkConfig<Elf64>, cursor: u32, vaddr: u64) -> Tables {
     let mut syms = SymTable::new();
     apply_user_string_overrides(&strings, &mut syms);
     apply_user_vtable_overrides(&vtables, &mut syms);
-    apply_user_class_layouts_overrides(&class_layouts, &mut syms);
-    apply_fn_name_table_overrides(&fn_names, &mut syms);
-    apply_class_name_table_overrides(&class_names, &mut syms);
+    apply_user_class_layouts_overrides::<Elf64>(&class_layouts, &mut syms);
+    apply_fn_name_table_overrides::<Elf64>(&fn_names, &mut syms);
+    apply_class_name_table_overrides::<Elf64>(&class_names, &mut syms);
     apply_user_regex_baked_overrides(&regex, &mut syms);
     Tables {
         strings,

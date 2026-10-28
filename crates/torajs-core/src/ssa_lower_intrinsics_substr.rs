@@ -41,7 +41,7 @@ use crate::ssa_lower::declare_intrinsic;
 /// `STR_UNDEF_CELL_SYM`, see that const's doc for the GlobalRef
 /// resolution path. Identity-compare emit sites (strict-eq / typeof
 /// on a Substr slot) materialize the address with zero calls.
-pub(crate) const SUBSTR_UNDEF_CELL_SYM: &str = "___TORAJS_SUBSTR_UNDEF_CELL";
+pub(crate) use crate::ssa::SUBSTR_UNDEF_CELL_SYM;
 
 pub(crate) struct SubstrIds {
     pub object_is_f64: FuncId,

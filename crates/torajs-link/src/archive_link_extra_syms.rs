@@ -14,6 +14,7 @@ use torajs_codegen::id_hash::HashSet;
 use crate::class_name_table_layout::class_name_table_extra_defined_syms;
 use crate::fn_addr_syms::fn_addr_alias_index_bytes;
 use crate::fn_name_table_layout::fn_name_table_extra_defined_syms;
+use crate::format::MachO;
 use crate::link_config::LinkConfig;
 use crate::user_class_layouts_layout::user_class_layouts_extra_defined_syms;
 use crate::user_data_globals_layout::user_data_globals_extra_defined_syms;
@@ -31,15 +32,15 @@ pub(crate) fn collect_extra_defined_syms<F>(cfg: &LinkConfig<F>) -> ExtraDefined
     extra.extend(user_vtables_extra_defined_syms(&cfg.vtable_globals));
     // e8-2c — `tr build` sets force_emit so the libtorajs_cycle.a
     // extern resolves even on class-free programs (probes stay false).
-    extra.extend(user_class_layouts_extra_defined_syms(
+    extra.extend(user_class_layouts_extra_defined_syms::<MachO>(
         &cfg.class_layouts,
         cfg.force_emit_class_layouts_globals,
     ));
-    extra.extend(fn_name_table_extra_defined_syms(
+    extra.extend(fn_name_table_extra_defined_syms::<MachO>(
         &cfg.fn_name_globals,
         cfg.force_emit_fn_name_globals,
     ));
-    extra.extend(class_name_table_extra_defined_syms(
+    extra.extend(class_name_table_extra_defined_syms::<MachO>(
         &cfg.class_names,
         cfg.force_emit_class_names_globals,
     ));

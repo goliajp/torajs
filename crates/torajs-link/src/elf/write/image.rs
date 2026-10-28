@@ -68,6 +68,9 @@ pub enum ElfImageError {
         room: usize,
         need: usize,
     },
+    /// The thread-local template's initialised bytes do not lie inside
+    /// the file bytes of one segment.
+    TlsOutsideSegments,
 }
 
 /// Size of the ELF header and the program headers of `image`.
@@ -111,6 +114,10 @@ fn file_offsets(image: &ElfImage) -> Result<Vec<u64>, ElfImageError> {
 /// Write `image` as an `ET_EXEC` file.
 pub fn write_elf(image: &ElfImage) -> Result<Vec<u8>, ElfImageError> {
     let offsets = file_offsets(image)?;
+    let tls_off = image
+        .tls
+        .map(|t| tls_offset(image, &offsets, t))
+        .transpose()?;
     let mut out = Vec::new();
     for (s, &off) in image.segments.iter().zip(&offsets) {
         out.resize(off as usize, 0);
@@ -118,7 +125,7 @@ pub fn write_elf(image: &ElfImage) -> Result<Vec<u8>, ElfImageError> {
     }
     let shoff = out.len().next_multiple_of(8);
     out.resize(shoff, 0);
-    let (shdrs, shstrtab) = section_headers(image, &offsets, shoff);
+    let (shdrs, shstrtab) = section_headers(image, &offsets, tls_off, shoff);
     out.extend_from_slice(&shstrtab);
     let sh_at = out.len().next_multiple_of(8);
     out.resize(sh_at, 0);
@@ -139,11 +146,11 @@ pub fn write_elf(image: &ElfImage) -> Result<Vec<u8>, ElfImageError> {
             align: Elf64::PAGE,
         });
     }
-    if let Some(t) = image.tls {
+    if let (Some(t), Some(offset)) = (image.tls, tls_off) {
         phdrs.push(Elf64Phdr {
             kind: PT_TLS,
             flags: PF_R,
-            offset: tls_offset(image, &offsets, t),
+            offset,
             vaddr: t.vaddr,
             paddr: t.vaddr,
             filesz: t.filesz,
@@ -190,23 +197,26 @@ pub fn write_elf(image: &ElfImage) -> Result<Vec<u8>, ElfImageError> {
     Ok(out)
 }
 
-/// One section header per segment (its file bytes, then a `.bss`-like
-/// `SHT_NOBITS` tail when `memsz` is larger), `.tdata` / `.tbss` for
-/// the TLS template, and `.shstrtab` last; with the name table at
-/// file offset `shstrtab_off`.
-/// The file offset of the TLS template, inside the segment holding it.
-fn tls_offset(image: &ElfImage, offsets: &[u64], t: TlsTemplate) -> u64 {
+/// The file offset of the TLS template, whose initialised bytes lie in
+/// the file bytes of the segment holding it.
+fn tls_offset(image: &ElfImage, offsets: &[u64], t: TlsTemplate) -> Result<u64, ElfImageError> {
     image
         .segments
         .iter()
         .zip(offsets)
-        .find(|(s, _)| (s.vaddr..s.vaddr + s.memsz).contains(&t.vaddr))
-        .map_or(0, |(s, &off)| off + (t.vaddr - s.vaddr))
+        .find(|(s, _)| s.vaddr <= t.vaddr && t.vaddr + t.filesz <= s.vaddr + s.bytes.len() as u64)
+        .map(|(s, &off)| off + (t.vaddr - s.vaddr))
+        .ok_or(ElfImageError::TlsOutsideSegments)
 }
 
+/// One section header per segment (its file bytes, then a `.bss`-like
+/// `SHT_NOBITS` tail when `memsz` is larger), `.tdata` / `.tbss` for
+/// the TLS template at file offset `tls_off`, and `.shstrtab` last;
+/// with the name table at file offset `shstrtab_off`.
 fn section_headers(
     image: &ElfImage,
     offsets: &[u64],
+    tls_off: Option<u64>,
     shstrtab_off: usize,
 ) -> (Vec<Elf64Shdr>, Vec<u8>) {
     let mut names = vec![0u8];
@@ -255,9 +265,8 @@ fn section_headers(
             out.push(header(n, SHT_NOBITS, flags, addr, off + filesz, size, 16));
         }
     }
-    if let Some(t) = image.tls {
+    if let (Some(t), Some(off)) = (image.tls, tls_off) {
         let flags = SHF_ALLOC | SHF_WRITE | SHF_TLS;
-        let off = tls_offset(image, offsets, t);
         if t.filesz > 0 {
             out.push(header(
                 name(".tdata"),
@@ -394,6 +403,18 @@ mod tests {
         assert_eq!(shdrs[5].kind, SHT_NOBITS);
     }
 
+    /// The template's initialised bytes must be file bytes of one
+    /// segment; past them there is nothing to point `PT_TLS` at.
+    #[test]
+    fn a_template_outside_the_file_bytes_is_refused() {
+        let mut image = sample();
+        image.tls.as_mut().unwrap().vaddr = Elf64::IMAGE_BASE + Elf64::PAGE + 0x238;
+        assert_eq!(
+            write_elf(&image).unwrap_err(),
+            ElfImageError::TlsOutsideSegments
+        );
+    }
+
     #[test]
     fn a_segment_off_its_page_phase_is_refused() {
         let mut image = sample();
@@ -405,6 +426,7 @@ mod tests {
         // a segment whose phase is behind the file end moves a page on
         let mut image = sample();
         image.segments[1].vaddr = Elf64::IMAGE_BASE + Elf64::PAGE + 0x100;
+        image.tls = None;
         let bytes = write_elf(&image).unwrap();
         let data = Elf64Phdr::parse(&bytes[64 + 56..]).unwrap();
         assert_eq!(data.offset, Elf64::PAGE + 0x100);

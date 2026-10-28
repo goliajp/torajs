@@ -145,6 +145,7 @@
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
+use torajs_link::format::MachO;
 use torajs_link::link_config::{ElidableSite, Guard, GuardedStub, SiteShape};
 
 use crate::cmd_build_synthesize::USER_MAIN_SYM;
@@ -287,9 +288,9 @@ pub(crate) fn guarded_stubs() -> Vec<GuardedStub> {
     };
     out.extend(SYMBOL_STUBS.iter().map(|(sym, writers, fam_id)| {
         let (bytes, relocs) = if PTR_RETURNING.contains(sym) {
-            crate::cmd_build_dispatch_stubs::reject_stub_body_ptr(*fam_id)
+            crate::cmd_build_dispatch_stubs::reject_stub_body_ptr::<MachO>(*fam_id)
         } else {
-            crate::cmd_build_dispatch_stubs::reject_stub_body(*fam_id)
+            crate::cmd_build_dispatch_stubs::reject_stub_body::<MachO>(*fam_id)
         };
         GuardedStub {
             sym: (*sym).to_string(),

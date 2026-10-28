@@ -39,7 +39,7 @@ use crate::ssa_lower::declare_intrinsic;
 /// `InstKind::GlobalRef(...)` — ADRP+ADD, zero calls — resolved by
 /// the linker's member defined-extern table, which indexes DATA
 /// symbols alongside text ones.
-pub(crate) const STR_UNDEF_CELL_SYM: &str = "___TORAJS_STR_UNDEF_CELL";
+pub(crate) use crate::ssa::STR_UNDEF_CELL_SYM;
 
 pub(crate) struct StrBIds {
     pub str_slice: FuncId,

@@ -1,8 +1,8 @@
 //! A runtime archive member in words every object format can speak:
 //! sections by ordinal and kind, relocations by what they patch and
-//! what they point at, symbols by where they live. Each format's
-//! reader translates its own tables into these records; the link
-//! stages that are not about one format read nothing else.
+//! what they point at, symbols by where they live. The ELF reader
+//! translates its tables into these records and the ELF link reads
+//! nothing else; the Mach-O link still reads its own rows directly.
 
 use core::fmt::Debug;
 
@@ -165,9 +165,6 @@ pub trait MemberObject<'a>: Sized {
     /// Every section in ordinal order.
     fn section_records(&self) -> Vec<SectionRecord<'_>>;
 
-    /// The ordinal of the section holding the member's code.
-    fn text_ordinal(&self) -> Option<u32>;
-
     /// The relocations of section `ordinal` in table order; empty when
     /// it has none. A relocation outside [`RelocKind`] is an error
     /// that names it.
@@ -175,8 +172,4 @@ pub trait MemberObject<'a>: Sized {
 
     /// Every symbol table row, the null row left out.
     fn symbol_records(&self) -> Result<Vec<SymbolRecord<'_>>, Self::Error>;
-
-    /// Append the file bytes of section `ordinal` to `buf`; nothing for
-    /// a section without any.
-    fn section_payload_into(&self, ordinal: u32, buf: &mut Vec<u8>);
 }

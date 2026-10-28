@@ -25,7 +25,7 @@ const SUBSTR_INLINE_BIT: u32 = offset_of!(HeapHeader, flags) as u32 * 8;
 const TAG_FIELD: (u32, u32, u32) = (1, 32, 15);
 const _: () = assert!(offset_of!(HeapHeader, type_tag) == 4);
 const _: () = assert!(Tag::Str as u16 == 0);
-const DROP_SYM: &str = "___torajs_value_drop_heap";
+pub(super) const DROP_SYM: &str = "___torajs_value_drop_heap";
 
 pub(super) enum Fix {
     Cbnz(Gpr),

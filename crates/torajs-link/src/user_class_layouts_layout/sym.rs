@@ -9,33 +9,34 @@ use super::types::{
     OUTER_CHILD_OFFSETS_PTR_OFFSET_IN_ENTRY, OUTER_FIELD_META_PTR_OFFSET_IN_ENTRY,
     OUTER_METHOD_TABLE_PTR_OFFSET_IN_ENTRY, UserClassLayoutsLayout,
 };
+use crate::format::ObjectFormat;
 use crate::link_config::UserClassLayoutEntry;
 use crate::macho::write::chained_fixups_starts::RebaseTarget;
 use crate::resolve::SymTable;
 
 /// Register `__torajs_class_layouts` + `__torajs_n_class_layouts` →
 /// vaddr into the effective sym table.
-pub fn apply_user_class_layouts_overrides(
+pub fn apply_user_class_layouts_overrides<F: ObjectFormat>(
     layout: &UserClassLayoutsLayout,
     sym_table: &mut SymTable,
 ) {
     if layout.total_size == 0 {
         return;
     }
-    sym_table.insert(CLASS_LAYOUTS_SYM.into(), layout.outer_vaddr);
-    sym_table.insert(N_CLASS_LAYOUTS_SYM.into(), layout.count_vaddr);
+    sym_table.insert(F::c_symbol(CLASS_LAYOUTS_SYM), layout.outer_vaddr);
+    sym_table.insert(F::c_symbol(N_CLASS_LAYOUTS_SYM), layout.count_vaddr);
 }
 
 /// Sym names to flag as link-defined so the worklist closure doesn't
 /// report them as unresolved externs.
-pub fn user_class_layouts_extra_defined_syms(
+pub fn user_class_layouts_extra_defined_syms<F: ObjectFormat>(
     class_layouts: &[UserClassLayoutEntry],
     force_emit_globals: bool,
 ) -> std::collections::BTreeSet<String> {
     let mut out = std::collections::BTreeSet::new();
     if !class_layouts.is_empty() || force_emit_globals {
-        out.insert(CLASS_LAYOUTS_SYM.into());
-        out.insert(N_CLASS_LAYOUTS_SYM.into());
+        out.insert(F::c_symbol(CLASS_LAYOUTS_SYM));
+        out.insert(F::c_symbol(N_CLASS_LAYOUTS_SYM));
     }
     out
 }

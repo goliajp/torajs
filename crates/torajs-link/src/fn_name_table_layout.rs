@@ -37,6 +37,7 @@
 //! migrated to `__DATA_CONST`. `SG_READ_ONLY` keeps the runtime
 //! view of the table immutable.
 
+use crate::format::ObjectFormat;
 use crate::macho::write::chained_fixups_starts::RebaseTarget;
 use crate::resolve::SymTable;
 use crate::user_strings_layout::UserStringsLayout;
@@ -253,18 +254,22 @@ pub fn build_fn_name_table_payload(
 
 /// Register the table + count sym names with their final vaddrs in
 /// the effective sym table so the runtime helper's externs resolve.
-pub fn apply_fn_name_table_overrides(layout: &FnNameTableLayout, sym_table: &mut SymTable) {
+pub fn apply_fn_name_table_overrides<F: ObjectFormat>(
+    layout: &FnNameTableLayout,
+    sym_table: &mut SymTable,
+) {
     if layout.total_size == 0 {
         // Empty + !force_emit case — nothing to register.
         return;
     }
-    // Triple underscore — mirrors the strtab byte sequence Rust emits
-    // for `extern "C" static __torajs_fn_name_table` (Mach-O leading-`_`
-    // convention). The member reloc encoder consults sym_table with
-    // the strtab key directly, so the key here must match too. See
-    // `fn_name_table_extra_defined_syms` doc for the worklist symmetry.
-    sym_table.insert("___torajs_fn_name_table".into(), layout.table_vaddr);
-    sym_table.insert("___torajs_fn_name_table_count".into(), layout.count_vaddr);
+    // the format's spelling of Rust's `extern "C" static
+    // __torajs_fn_name_table`: the member reloc encoder consults the
+    // table with the strtab key directly
+    sym_table.insert(F::c_symbol("__torajs_fn_name_table"), layout.table_vaddr);
+    sym_table.insert(
+        F::c_symbol("__torajs_fn_name_table_count"),
+        layout.count_vaddr,
+    );
 }
 
 /// Sym names to flag as link-defined in the worklist closure (so
@@ -273,22 +278,16 @@ pub fn apply_fn_name_table_overrides(layout: &FnNameTableLayout, sym_table: &mut
 /// `user_vtables_extra_defined_syms` pattern) so the worklist
 /// closure can extend `extra` before the actual layout is computed.
 /// Empty when `fn_name_globals` is empty.
-pub fn fn_name_table_extra_defined_syms(
+pub fn fn_name_table_extra_defined_syms<F: ObjectFormat>(
     fn_name_globals: &[crate::link_config::UserFnNameEntry],
     force_emit_globals: bool,
 ) -> std::collections::BTreeSet<String> {
     let mut s = std::collections::BTreeSet::new();
     if !fn_name_globals.is_empty() || force_emit_globals {
-        // Triple underscore = Mach-O leading-`_` convention applied
-        // to Rust's `extern "C" static __torajs_fn_name_table`. The
-        // worklist closure compares against the strtab byte sequence
-        // verbatim (no prefix-stripping), and Rust adds the leading
-        // `_` on Apple platforms — see `rewrite_extern_relocs` in
-        // `crates/torajs-cli/src/cmd_build.rs` for the symmetric
-        // codegen-side rewrite that fixes up `extern fn` reloc
-        // targets so they line up with strtab too.
-        s.insert("___torajs_fn_name_table".to_string());
-        s.insert("___torajs_fn_name_table_count".to_string());
+        // the worklist closure compares against the strtab bytes
+        // verbatim, so the names are the format's spelling
+        s.insert(F::c_symbol("__torajs_fn_name_table"));
+        s.insert(F::c_symbol("__torajs_fn_name_table_count"));
     }
     s
 }

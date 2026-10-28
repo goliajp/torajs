@@ -19,6 +19,7 @@
 
 use torajs_codegen::CompiledFunction;
 use torajs_core::ssa::{FuncId, Module, THEN_TWINS_TABLE, Type};
+use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{
     UserClassLayoutEntry, UserClassNameEntry, UserDataGlobalEntry, UserFnNameEntry,
     UserStringEntry, UserStringKind, UserVtableEntry,
@@ -137,11 +138,11 @@ pub(crate) fn build_data_globals(ssa_module: &Module) -> Vec<UserDataGlobalEntry
 ///
 /// A row whose twin column the judgment drops points it at a reject
 /// stub appended to `funcs` ([`crate::cmd_build_twin_rows`]).
-pub(crate) fn build_class_layout_entries(
+pub(crate) fn build_class_layout_entries<F: ObjectFormat>(
     ssa_module: &Module,
     funcs: &mut Vec<CompiledFunction>,
 ) -> Vec<UserClassLayoutEntry> {
-    let twins = crate::cmd_build_twin_rows::twin_replacements(ssa_module, funcs);
+    let twins = crate::cmd_build_twin_rows::twin_replacements::<F>(ssa_module, funcs);
     ssa_module
         .class_layouts
         .iter()

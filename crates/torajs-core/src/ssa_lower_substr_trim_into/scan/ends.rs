@@ -9,8 +9,8 @@ use super::{bin, cmp, cond_br, load, store};
 use crate::ssa::{BinOp, BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
-/// `__TORAJS_LATIN1_TRIM_WS` in torajs-str: `1` at TAB..CR, SP, NBSP.
-const WS_TABLE_SYM: &str = "___TORAJS_LATIN1_TRIM_WS";
+// `__TORAJS_LATIN1_TRIM_WS` in torajs-str: `1` at TAB..CR, SP, NBSP
+use crate::ssa::LATIN1_TRIM_WS_SYM as WS_TABLE_SYM;
 
 /// Both ends of the Latin-1 run `[base, base + len)` scanned from `at`:
 /// the offset the leading walk stopped at, the end the trailing walk
