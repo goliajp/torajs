@@ -7,6 +7,7 @@ use crate::ssa::{InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 
 pub(crate) mod join_arm;
+mod nullish_lhs;
 
 impl LowerCtx<'_> {
     /// M1.5 — `a && b` with short-circuit. Layout:
@@ -35,25 +36,9 @@ impl LowerCtx<'_> {
         left: ExprId,
         right: ExprId,
     ) -> Operand {
-        // S138 — statically-falsy lhs short-circuit. If lhs is typed
-        // Type::Null / Type::Undefined (e.g. literal `null`, `undefined`,
-        // or a call returning Null), `lhs && rhs` returns lhs without
-        // evaluating rhs per §13.13. We still lower lhs to preserve any
-        // side-effects (function call returning null), then return its
-        // value; rhs is skipped entirely. Pairs with check.rs's
-        // nullish-lhs LAnd arm so the result type matches lhs.
-        if matches!(
-            self.expr_types.get(&left),
-            Some(crate::check::Type::Null) | Some(crate::check::Type::Undefined)
-        ) {
-            // the checker types the whole `&&` Any when the rhs is
-            // Any, so the lhs value boxes by its own type: a void
-            // call's `undefined` must not wear the null tag
-            let a = self.lower_expr(left);
-            if self.result_is_any(eid) && self.operand_ty(&a) != Type::Any {
-                return self.box_to_any_from_expr(left, a);
-            }
-            return a;
+        // S138 — statically-falsy lhs (see `nullish_lhs`)
+        if let Some(v) = self.lower_nullish_lhs_logic(eid, left, right, true) {
+            return v;
         }
         // Cluster #4 — `o[k] &&= v` fingerprint: evaluate (and
         // coerce) the shared key once up front; both the guard read
@@ -185,18 +170,9 @@ impl LowerCtx<'_> {
     /// V3-18 m1.g — JS spec §13.13: `a || b` returns `a` if truthy,
     /// otherwise `b`. Mirror of `&&`.
     pub(crate) fn lower_logical_or(&mut self, eid: ExprId, left: ExprId, right: ExprId) -> Operand {
-        // S138 — statically-falsy lhs short-circuit. If lhs is typed
-        // Type::Null / Type::Undefined, `lhs || rhs` is equivalent to
-        // `rhs` per §13.13 (ToBoolean(null/undef) = false → eval rhs).
-        // Pairs with check.rs's nullish-lhs LOr arm so the result type
-        // matches rhs. Side-effects: lhs is still lowered (in case it's
-        // a Call returning Null, e.g. `f(): null` followed by `|| x`).
-        if matches!(
-            self.expr_types.get(&left),
-            Some(crate::check::Type::Null) | Some(crate::check::Type::Undefined)
-        ) {
-            let _ = self.lower_expr(left);
-            return self.lower_expr(right);
+        // S138 — statically-falsy lhs (see `nullish_lhs`)
+        if let Some(v) = self.lower_nullish_lhs_logic(eid, left, right, false) {
+            return v;
         }
         // Cluster #4 — `o[k] ||= v` fingerprint (see the `&&` arm).
         // RFC 20260915 — the shared obj / index children lower once
