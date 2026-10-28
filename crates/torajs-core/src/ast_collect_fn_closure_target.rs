@@ -110,8 +110,7 @@ impl FnToClosureCollector<'_> {
     /// with other values the return goes through the closure lane once
     /// the checker types one of those values `any`
     /// (`check_monomorph::any_ret`), and a named function returned
-    /// there answers its fn object (a method row mixes with the other
-    /// rows of its vtable slot, [`mixed_slot_rows`]). Where it does not,
+    /// there answers its fn object. Where it does not,
     /// the bare address returned may still cross into a slot that holds
     /// fn objects (`g?.(c)` boxed into `any`), which finds the object
     /// at run time by the address.
