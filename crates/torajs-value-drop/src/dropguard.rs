@@ -57,7 +57,10 @@ const PROVISIONAL_SLACK: usize = 64 << 10;
 /// Stack kept free below the floor for the deferral loop and the
 /// bounded nesting under it, and for the argument block the kernel
 /// puts above the outermost frame.
-#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+#[cfg(all(
+    target_arch = "aarch64",
+    any(target_vendor = "apple", target_os = "linux")
+))]
 const MARGIN_MAX: usize = 2 << 20;
 
 /// How far a release run from the loop may nest before its own
@@ -180,7 +183,10 @@ fn stack_ptr() -> usize {
 /// the stack limit and whose top the frame chain ends at. Both are
 /// read without a libSystem import: every import is a bind that
 /// every artifact pays for at launch.
-#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+#[cfg(all(
+    target_arch = "aarch64",
+    any(target_vendor = "apple", target_os = "linux")
+))]
 fn compute_floor() -> usize {
     // an unreadable limit leaves the floor at zero: nothing is deferred
     let Ok(size) = torajs_syscall::stack_limit() else {
@@ -190,9 +196,13 @@ fn compute_floor() -> usize {
     (outermost_frame() + (size / 4).min(MARGIN_MAX)).saturating_sub(size)
 }
 
-/// Only arm64 Mach-O artifacts are linked; elsewhere nothing is
-/// deferred.
-#[cfg(not(all(target_vendor = "apple", target_arch = "aarch64")))]
+/// Only arm64 artifacts are linked (Mach-O, and the static Linux ELF,
+/// whose `_start` is entered with a zero frame pointer that ends the
+/// chain the same way); elsewhere nothing is deferred.
+#[cfg(not(all(
+    target_arch = "aarch64",
+    any(target_vendor = "apple", target_os = "linux")
+)))]
 fn compute_floor() -> usize {
     0
 }
@@ -201,7 +211,10 @@ fn compute_floor() -> usize {
 /// hundred bytes below the top of its stack. Each record's first
 /// word is its caller's record, which lies above it; the chain ends
 /// at zero.
-#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
+#[cfg(all(
+    target_arch = "aarch64",
+    any(target_vendor = "apple", target_os = "linux")
+))]
 fn outermost_frame() -> usize {
     let mut fp: usize;
     unsafe {
