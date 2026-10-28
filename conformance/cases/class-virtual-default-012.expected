@@ -1,0 +1,10 @@
+Btrue:undefined:- Bfalse:object:5 Btrue:undefined:-
+Btrue:undefined:- Bfalse:object:0.25
+Btrue:undefined:- Bfalse:object:0 Bfalse:object:2
+Btrue:undefined:- Bfalse:function:1.5
+Bfalse:object:0 Bfalse:object:NaN Bfalse:object:1 Bfalse:function:1.5
+A1.5 A2 A2 A3
+A1.5 A-1 A2
+Btrue:undefined:- Bfalse:object:-1 Btrue:undefined:-
+Btrue:undefined:- Bfalse:object:8 Btrue:undefined:-
+1 0

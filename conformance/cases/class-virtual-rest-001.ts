@@ -61,3 +61,11 @@ const e: D = new E();
 const f: D = new F();
 console.log(e.t(), e.t(0), e.t(undefined, 3, NaN), e.t(-0.5, 0.25));
 console.log(f.t(), f.t(0), f.t(undefined, 3), new D().t());
+// a bound method value, and the any lane with a prefix before the rest
+const sumOfB = b.sum.bind(b);
+console.log(sumOfB(), sumOfB(2.5, 0, -1));
+const tagOfC = c.tag.bind(c, "pre");
+console.log(tagOfC(), tagOfC("x", "y"));
+console.log(anyB.tag("h"), anyB.tag("h", "x", "y"), anyB.tag("h", ...["p", "q", "r"]));
+const anyE: any = new E();
+console.log(anyE.t(), anyE.t(0.5, 1, 2), anyE.t(undefined, NaN));
