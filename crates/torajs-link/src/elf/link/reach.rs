@@ -1,0 +1,234 @@
+//! Which sections of which members the artifact carries: the closure
+//! of the user functions' references over the members' relocations,
+//! one section at a time, the granularity `-ffunction-sections` with
+//! `--gc-sections` gives ld. A name a member leaves undefined resolves
+//! to the link's own definitions first (user functions, baked tables),
+//! then to the first archive defining it; a global a member defines
+//! resolves by name too, so every member reads the same winner.
+
+use std::collections::{BTreeSet, HashSet};
+
+use torajs_codegen::reloc::{CallTarget, RelocKind as UserRelocKind};
+
+use super::ElfLinkError;
+use super::pool::{Pool, SymRef};
+use super::user::{UserNames, elf_spelling};
+use crate::format::Elf64;
+use crate::link_config::LinkConfig;
+use crate::member_record::{
+    MemberObject, RelocKind, RelocRecord, RelocTarget, SectionKind, SymbolPlace, SymbolScope,
+};
+
+/// What a GOT slot holds the address of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SymKey<'a> {
+    /// A name resolved through the link's definitions and the pool.
+    Named(&'a [u8]),
+    /// A member's own local symbol.
+    Local(SymRef),
+}
+
+pub struct Live<'a> {
+    /// `(member, ordinal)` in pull order.
+    pub sections: Vec<(u32, u32)>,
+    set: HashSet<(u32, u32)>,
+    /// `(name, size, align)` of each tentative definition, once.
+    pub commons: Vec<(&'a [u8], u64, u64)>,
+    common_set: HashSet<&'a [u8]>,
+    /// Each GOT slot the members ask for, once, in first-use order.
+    pub got: Vec<(SymKey<'a>, i64)>,
+    got_set: HashSet<(SymKey<'a>, i64)>,
+    /// Weak references no definition answers; they read as 0.
+    pub weak_undefined: HashSet<&'a [u8]>,
+    unresolved: BTreeSet<String>,
+    work: Vec<(u32, u32)>,
+}
+
+impl<'a> Live<'a> {
+    pub fn has_kind(&self, pool: &Pool<'a>, kind: SectionKind) -> bool {
+        self.sections
+            .iter()
+            .any(|&(m, o)| pool.section(m, o).is_some_and(|s| s.kind == kind))
+    }
+
+    fn pull(&mut self, pool: &Pool<'a>, member: u32, ordinal: u32) -> Result<(), ElfLinkError> {
+        if !self.set.insert((member, ordinal)) {
+            return Ok(());
+        }
+        let unsupported = |section: String| ElfLinkError::UnsupportedSection {
+            member: pool.member_name(member),
+            section,
+        };
+        let s = pool
+            .section(member, ordinal)
+            .ok_or_else(|| unsupported(format!("#{ordinal}")))?;
+        let name = String::from_utf8_lossy(s.name).into_owned();
+        match s.kind {
+            SectionKind::NonAlloc | SectionKind::Unwind | SectionKind::TlvDescriptors => {
+                return Err(unsupported(name));
+            }
+            _ => {}
+        }
+        // nothing runs these before the entry
+        if s.name.starts_with(b".init_array") || s.name.starts_with(b".fini_array") {
+            return Err(unsupported(name));
+        }
+        self.sections.push((member, ordinal));
+        self.work.push((member, ordinal));
+        Ok(())
+    }
+
+    /// Pull what the definition `r` lives in.
+    fn take(&mut self, pool: &Pool<'a>, r: SymRef) -> Result<(), ElfLinkError> {
+        let s = pool.symbol(r);
+        match s.place {
+            SymbolPlace::Section { ordinal, .. } => self.pull(pool, r.member, ordinal),
+            SymbolPlace::Common { size, align } => {
+                if self.common_set.insert(s.name) {
+                    self.commons.push((s.name, size, align.max(1)));
+                }
+                Ok(())
+            }
+            SymbolPlace::Absolute(_) | SymbolPlace::Undefined => Ok(()),
+        }
+    }
+
+    /// A member's reference to `name`, defined nowhere in the member.
+    fn name_ref(
+        &mut self,
+        pool: &Pool<'a>,
+        user: &UserNames,
+        name: &'a [u8],
+        weak: bool,
+    ) -> Result<(), ElfLinkError> {
+        if user.for_member(name) {
+            return Ok(());
+        }
+        match pool.find(name) {
+            Some(r) => self.take(pool, r),
+            None if weak => {
+                self.weak_undefined.insert(name);
+                Ok(())
+            }
+            None => {
+                self.unresolved
+                    .insert(String::from_utf8_lossy(name).into_owned());
+                Ok(())
+            }
+        }
+    }
+
+    fn reloc(
+        &mut self,
+        pool: &Pool<'a>,
+        user: &UserNames,
+        member: u32,
+        r: &RelocRecord,
+    ) -> Result<(), ElfLinkError> {
+        let key = match r.target {
+            RelocTarget::Section(ordinal) => {
+                self.pull(pool, member, ordinal)?;
+                None
+            }
+            RelocTarget::Symbol(row) => {
+                let sr = SymRef { member, row };
+                let s = pool.symbol(sr);
+                match (s.place, s.scope) {
+                    (SymbolPlace::Undefined, scope) => {
+                        self.name_ref(pool, user, s.name, scope == SymbolScope::Weak)?;
+                        Some(SymKey::Named(s.name))
+                    }
+                    (_, SymbolScope::Local) => {
+                        self.take(pool, sr)?;
+                        Some(SymKey::Local(sr))
+                    }
+                    // a global, wherever referenced from, is its winner
+                    (_, _) => {
+                        self.name_ref(pool, user, s.name, false)?;
+                        Some(SymKey::Named(s.name))
+                    }
+                }
+            }
+        };
+        if let (Some(key), RelocKind::GotPageHi21 | RelocKind::GotPageLo12) = (key, r.kind)
+            && self.got_set.insert((key, r.addend))
+        {
+            self.got.push((key, r.addend));
+        }
+        Ok(())
+    }
+
+    fn drain(&mut self, pool: &Pool<'a>, user: &UserNames) -> Result<(), ElfLinkError> {
+        while let Some((member, ordinal)) = self.work.pop() {
+            let relocs = pool.members[member as usize]
+                .obj
+                .reloc_records(ordinal)
+                .map_err(|err| ElfLinkError::Member {
+                    archive: 0,
+                    member: pool.member_name(member),
+                    err,
+                })?;
+            for r in &relocs {
+                self.reloc(pool, user, member, r)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The closure of `cfg`'s user functions over `pool`.
+pub fn reach<'a>(
+    cfg: &LinkConfig<Elf64>,
+    pool: &Pool<'a>,
+    user: &UserNames,
+) -> Result<Live<'a>, ElfLinkError> {
+    let mut live = Live {
+        sections: Vec::new(),
+        set: HashSet::new(),
+        commons: Vec::new(),
+        common_set: HashSet::new(),
+        got: Vec::new(),
+        got_set: HashSet::new(),
+        weak_undefined: HashSet::new(),
+        unresolved: BTreeSet::new(),
+        work: Vec::new(),
+    };
+    if !user.for_user(&cfg.entry) {
+        return Err(ElfLinkError::Unresolved(vec![cfg.entry.clone()]));
+    }
+    for f in &cfg.funcs {
+        for r in &f.relocs {
+            let name = match &r.kind {
+                UserRelocKind::CallSite {
+                    target: CallTarget::Func(_),
+                } => continue,
+                UserRelocKind::CallSite {
+                    target: CallTarget::Extern(name),
+                } => name,
+                UserRelocKind::Page21 { target_sym }
+                | UserRelocKind::PageOff12 { target_sym }
+                | UserRelocKind::AbsPtr64 { target_sym } => target_sym,
+            };
+            if user.for_user(name) {
+                continue;
+            }
+            let bytes = name.as_bytes();
+            match pool
+                .find(bytes)
+                .or_else(|| elf_spelling(bytes).and_then(|n| pool.find(n)))
+            {
+                Some(r) => live.take(pool, r)?,
+                None => {
+                    live.unresolved.insert(name.clone());
+                }
+            }
+        }
+    }
+    live.drain(pool, user)?;
+    if !live.unresolved.is_empty() {
+        return Err(ElfLinkError::Unresolved(
+            live.unresolved.into_iter().collect(),
+        ));
+    }
+    Ok(live)
+}

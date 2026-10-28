@@ -198,7 +198,8 @@ fn live_with_roots(
         mark(fid, &mut live, &mut stack);
     }
     for (i, f) in funcs.iter().enumerate() {
-        if f.name.starts_with("___torajs_") {
+        // the Mach-O spelling and the ELF one
+        if f.name.starts_with("___torajs_") || f.name.starts_with("__torajs_") {
             mark(i, &mut live, &mut stack);
         }
     }

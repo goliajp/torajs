@@ -131,6 +131,33 @@ impl<'a> MemberObject<'a> for ElfMemberObj<'a> {
     }
 
     fn symbol_records(&self) -> Result<Vec<SymbolRecord<'_>>, ElfMemberError> {
+        self.symbol_table()
+    }
+
+    fn section_payload_into(&self, ordinal: u32, buf: &mut Vec<u8>) {
+        if let Ok(bytes) = self.payload(ordinal) {
+            buf.extend_from_slice(bytes);
+        }
+    }
+}
+
+impl<'a> ElfMemberObj<'a> {
+    /// [`MemberObject::section_records`] by ordinal, section 0 `None`,
+    /// borrowing the member's bytes rather than the object.
+    pub(crate) fn section_table(&self) -> Vec<Option<SectionRecord<'a>>> {
+        let mut out = vec![None];
+        out.extend(
+            self.sections()
+                .iter()
+                .skip(1)
+                .map(|s| Some(section_record(s))),
+        );
+        out
+    }
+
+    /// [`MemberObject::symbol_records`], borrowing the member's bytes:
+    /// row `i + 1` of the table is `symbols[i]`.
+    pub(crate) fn symbol_table(&self) -> Result<Vec<SymbolRecord<'a>>, ElfMemberError> {
         self.symbols()?
             .into_iter()
             .zip(1u32..)
@@ -164,11 +191,5 @@ impl<'a> MemberObject<'a> for ElfMemberObj<'a> {
                 })
             })
             .collect()
-    }
-
-    fn section_payload_into(&self, ordinal: u32, buf: &mut Vec<u8>) {
-        if let Ok(bytes) = self.payload(ordinal) {
-            buf.extend_from_slice(bytes);
-        }
     }
 }

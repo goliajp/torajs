@@ -10,6 +10,8 @@ pub use crate::member_record::{
     SymbolRecord, SymbolScope,
 };
 
+use crate::link_config::LinkConfig;
+
 /// Constants of an executable format that the layout and the writer
 /// read. A new format is a new unit type implementing this trait.
 pub trait ObjectFormat: Copy + Default + core::fmt::Debug + 'static {
@@ -21,6 +23,11 @@ pub trait ObjectFormat: Copy + Default + core::fmt::Debug + 'static {
     const SYMBOL_PREFIX: &'static str;
     /// A member object file of a runtime archive, in this format.
     type MemberObj<'a>: MemberObject<'a>;
+    /// Why a link in this format fails.
+    type LinkError: core::fmt::Debug;
+    /// Link `cfg` into the bytes of an executable, for a process that
+    /// exits once they are written.
+    fn link_for_exit(cfg: LinkConfig<Self>) -> Result<Vec<u8>, Self::LinkError>;
 }
 
 /// 64-bit Mach-O as Apple Silicon macOS loads it.
@@ -40,6 +47,11 @@ impl ObjectFormat for MachO {
     const IMAGE_BASE: u64 = 0x1_0000_0000;
     const SYMBOL_PREFIX: &'static str = "_";
     type MemberObj<'a> = crate::macho::read::member_obj::MemberObj<'a>;
+    type LinkError = crate::archive_link::ArchiveLayoutError;
+    #[inline]
+    fn link_for_exit(cfg: LinkConfig<Self>) -> Result<Vec<u8>, Self::LinkError> {
+        crate::macho::write::archive_emit::link_to_exec_for_exit(cfg)
+    }
 }
 
 /// 64-bit little-endian ELF as an AArch64 Linux kernel loads it,
@@ -56,6 +68,10 @@ impl ObjectFormat for Elf64 {
     const IMAGE_BASE: u64 = 0x40_0000;
     const SYMBOL_PREFIX: &'static str = "";
     type MemberObj<'a> = crate::elf::read::member_obj::ElfMemberObj<'a>;
+    type LinkError = crate::elf::link::ElfLinkError;
+    fn link_for_exit(cfg: LinkConfig<Self>) -> Result<Vec<u8>, Self::LinkError> {
+        crate::elf::link::link_elf(&cfg)
+    }
 }
 
 #[cfg(test)]

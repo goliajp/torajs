@@ -139,7 +139,12 @@ impl<'a> Targets<'a> {
     ) -> Self {
         let mut by_name = HashMap::with_capacity(funcs.len());
         for (i, f) in funcs.iter().enumerate() {
-            by_name.entry(f.name.as_str()).or_insert(i);
+            // a declaration slot has no bytes and no address; a
+            // reference to its name is a reference to the runtime's
+            // definition, under a format whose names carry no prefix
+            if !f.bytes.is_empty() {
+                by_name.entry(f.name.as_str()).or_insert(i);
+            }
         }
         Targets {
             by_name,

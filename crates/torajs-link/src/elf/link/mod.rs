@@ -1,0 +1,222 @@
+//! Linking a program against an ELF runtime image into a static
+//! AArch64 Linux executable: read the members, pull the sections the
+//! program reaches, lay the segments out, resolve every relocation
+//! against the final addresses, write the file.
+
+mod layout;
+mod patch;
+mod pool;
+mod reach;
+mod start;
+mod syms;
+mod tables;
+mod user;
+
+use torajs_elf::{PF_R, PF_W, PF_X};
+use torajs_rtimage::image::{Image, ImageError};
+
+use crate::elf::read::member_obj::ElfMemberError;
+use crate::elf::write::image::{ElfImage, ElfImageError, Segment, TlsTemplate, write_elf};
+use crate::format::Elf64;
+use crate::isa_arm64::PageOff12Misaligned;
+use crate::link_config::LinkConfig;
+use crate::member_record::{MemberObject, SectionKind};
+use crate::resolve::{SymLookup, apply_relocs};
+use layout::Seg;
+use pool::Pool;
+use syms::Syms;
+
+#[derive(Debug)]
+pub enum ElfLinkError {
+    Image(ImageError),
+    Member {
+        archive: usize,
+        member: String,
+        err: ElfMemberError,
+    },
+    /// Names nothing defines, sorted.
+    Unresolved(Vec<String>),
+    /// A reached section the link does not place (debug info, unwind
+    /// tables, an `.init_array`).
+    UnsupportedSection {
+        member: String,
+        section: String,
+    },
+    SiteOutOfRange {
+        site: u32,
+        size: usize,
+    },
+    BranchOutOfRange {
+        site: u64,
+        target: u64,
+    },
+    Misaligned(PageOff12Misaligned),
+    /// A thread-local relocation to something outside the block.
+    TlsWithoutBlock {
+        site: u64,
+    },
+    Write(ElfImageError),
+}
+
+impl std::fmt::Display for ElfLinkError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ElfLinkError::Unresolved(names) => {
+                writeln!(f, "{} undefined symbol(s):", names.len())?;
+                for n in names {
+                    writeln!(f, "  {n}")?;
+                }
+                Ok(())
+            }
+            other => write!(f, "{other:?}"),
+        }
+    }
+}
+
+/// Link `cfg` into the bytes of an `ET_EXEC`.
+pub fn link_elf(cfg: &LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
+    let image = Image::parse(&cfg.image).map_err(ElfLinkError::Image)?;
+    let pool = Pool::read(&image)?;
+    let user = user::UserNames::collect(cfg);
+    let live = reach::reach(cfg, &pool, &user)?;
+    let layout = layout::place(cfg, &pool, &live);
+    if std::env::var_os("TORAJS_ELF_LINK_DIAG").is_some() {
+        dump(&pool, &live, &layout);
+    }
+    let syms = Syms::new(cfg, &pool, &layout, &live);
+
+    let mut text = vec![0u8; layout.text_len as usize];
+    let mut ro = vec![0u8; layout.ro_len as usize];
+    let mut rw = vec![0u8; layout.rw_file_len as usize];
+
+    let entry = syms
+        .vaddr(&cfg.entry)
+        .ok_or_else(|| ElfLinkError::Unresolved(vec![cfg.entry.clone()]))?;
+    let start_vaddr = layout.text_vaddr + layout.start_off;
+    let start = start::start_bytes(start_vaddr, entry, layout.tcb_vaddr);
+    text[layout.start_off as usize..][..start.len()].copy_from_slice(&start);
+
+    for (f, off) in apply_relocs(&cfg.funcs, &layout.fn_vaddrs, &syms)
+        .iter()
+        .zip(&layout.fn_offs)
+    {
+        if let Some(off) = off {
+            text[*off as usize..][..f.bytes.len()].copy_from_slice(&f.bytes);
+        }
+    }
+
+    for &(m, o) in &live.sections {
+        let placed = layout.sections[&(m, o)];
+        let section = pool.section(m, o).expect("live sections exist");
+        if !section.has_file_bytes {
+            continue;
+        }
+        let member = &pool.members[m as usize];
+        let bad = |err| ElfLinkError::Member {
+            archive: 0,
+            member: pool.member_name(m),
+            err,
+        };
+        let payload = member.obj.payload(o).map_err(bad)?;
+        let relocs = member.obj.reloc_records(o).map_err(bad)?;
+        let into = match placed.seg {
+            Seg::Text => &mut text,
+            Seg::Ro => &mut ro,
+            Seg::Rw => &mut rw,
+        };
+        let bytes = &mut into[placed.off as usize..][..payload.len()];
+        bytes.copy_from_slice(payload);
+        let mut resolve = |r: &_| syms.target(m, r);
+        patch::apply(
+            bytes,
+            layout.vaddr(placed),
+            &relocs,
+            layout.tls.as_ref(),
+            &mut resolve,
+        )?;
+    }
+    debug_assert!(live.sections.iter().all(|&(m, o)| {
+        pool.section(m, o)
+            .is_some_and(|s| s.kind != SectionKind::NonAlloc)
+    }));
+
+    let tables = tables::table_bytes(cfg, &layout.tables, &layout.fn_vaddrs);
+    ro[layout.tables_off as usize..][..tables.len()].copy_from_slice(&tables);
+    for (key, i) in &layout.got {
+        let v = syms
+            .key(key.0)
+            .ok_or_else(|| ElfLinkError::Unresolved(vec![format!("{:?}", key.0)]))?
+            .wrapping_add(key.1 as u64);
+        ro[(layout.got_off + i * 8) as usize..][..8].copy_from_slice(&v.to_le_bytes());
+    }
+
+    let image = ElfImage {
+        entry: start_vaddr,
+        segments: vec![
+            Segment {
+                name: ".text",
+                vaddr: layout.text_vaddr,
+                bytes: text,
+                memsz: layout.text_len,
+                flags: PF_R | PF_X,
+            },
+            Segment {
+                name: ".rodata",
+                vaddr: layout.ro_vaddr,
+                bytes: ro,
+                memsz: layout.ro_len,
+                flags: PF_R,
+            },
+            Segment {
+                name: ".data",
+                vaddr: layout.rw_vaddr,
+                bytes: rw,
+                memsz: layout.rw_memsz,
+                flags: PF_R | PF_W,
+            },
+        ],
+        tls: layout.tls.map(|t| TlsTemplate {
+            vaddr: t.tmpl_vaddr,
+            filesz: t.filesz,
+            memsz: t.memsz,
+            align: t.align,
+        }),
+    };
+    write_elf(&image).map_err(ElfLinkError::Write)
+}
+
+/// `TORAJS_ELF_LINK_DIAG=1`: every placed section, user function and
+/// link-defined symbol with its address, to stderr.
+fn dump(pool: &Pool<'_>, live: &reach::Live<'_>, layout: &layout::Layout<'_>) {
+    for &(m, o) in &live.sections {
+        let s = pool.section(m, o).expect("live sections exist");
+        eprintln!(
+            "{:#x} {:>8} {:?} {} {}",
+            layout.section_vaddr(m, o).unwrap_or(0),
+            s.size,
+            s.kind,
+            pool.member_name(m),
+            String::from_utf8_lossy(s.name)
+        );
+    }
+    for (name, v) in &layout.syms {
+        eprintln!("{v:#x} sym {name}");
+    }
+    for (i, v) in layout.fn_vaddrs.iter().enumerate() {
+        if *v != 0 {
+            eprintln!("{v:#x} fn #{i}");
+        }
+    }
+    eprintln!(
+        "text {:#x}+{:#x} ro {:#x}+{:#x} rw {:#x}+{:#x}/{:#x} tcb {:#x} tls {:?}",
+        layout.text_vaddr,
+        layout.text_len,
+        layout.ro_vaddr,
+        layout.ro_len,
+        layout.rw_vaddr,
+        layout.rw_file_len,
+        layout.rw_memsz,
+        layout.tcb_vaddr,
+        layout.tls
+    );
+}
