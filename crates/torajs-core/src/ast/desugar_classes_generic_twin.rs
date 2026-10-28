@@ -89,7 +89,7 @@ pub(in crate::ast) fn mint_generic_twin(
     });
     // a body that reads `arguments` mints one too: its argv twin hosts
     // the boxed calls whose count the mono's folded answer misses
-    if !reads_receiver && !has_lossy_param(cloner.ast, tables, params, false) && !reads_arguments {
+    if !reads_receiver && !has_lossy_param(cloner.ast, tables, params) && !reads_arguments {
         neutralize_clone(&mut cloner);
         return;
     }

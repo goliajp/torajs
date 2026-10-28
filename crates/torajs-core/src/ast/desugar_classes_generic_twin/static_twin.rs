@@ -47,7 +47,7 @@ pub(in crate::ast) fn mint_static_generic_twin(
     let mut cloner = BodyCloner::new(ast);
     let cloned_body = cloner.clone_stmts(body);
     let reads_this = rebind_this_sites(&mut cloner);
-    if !reads_this && !has_lossy_param(cloner.ast, tables, params, true) {
+    if !reads_this && !has_lossy_param(cloner.ast, tables, params) {
         neutralize_clone(&mut cloner);
         return;
     }

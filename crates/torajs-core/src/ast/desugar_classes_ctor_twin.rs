@@ -187,11 +187,11 @@ pub(in crate::ast) fn close_real_parents_over_chain(
 /// Number / Bool literal default is exempt — the adapter
 /// materializes that default from the same `undefined`; any other
 /// default is an expression the adapter cannot replay, so it counts
-/// like a lossy slot and the twin evaluates it. An instance method's
-/// `number` without a default stays out: a method read as a value
-/// already seeds its number parameters F64. A static method has no
-/// such seed (`num_width::method_value` walks `__cm_` bodies only),
-/// so its integer-valued `number` slot is an I64 and counts. A
+/// like a lossy slot and the twin evaluates it. A `number` slot counts
+/// too: an F64 slot holds a number or undefined and nothing else, so
+/// `null`, a string or a boolean handed over through `any` would be
+/// converted where the twin binds it as passed (§10.2.1.3), and a
+/// static method's integer-valued `number` slot is an I64 besides. A
 /// struct-typed slot counts too: the mono body reads it through the
 /// layout, which only a fitting struct cell has, and the adapter
 /// sends every other argument — an array, a Proxy, a `3` — to the
@@ -204,16 +204,10 @@ pub(in crate::ast) fn close_real_parents_over_chain(
 /// `null`, `undefined` or another kind of value, which the twin binds
 /// as passed (§10.2.1.3). So does a function-typed slot, which holds a
 /// bare function pointer no value handed over through `any` is.
-pub(super) fn has_lossy_param(
-    ast: &Ast,
-    tables: &TypeAliasTables,
-    params: &[Param],
-    is_static: bool,
-) -> bool {
+pub(super) fn has_lossy_param(ast: &Ast, tables: &TypeAliasTables, params: &[Param]) -> bool {
     params.iter().any(|p| match p.default {
         None => match p.type_ann.as_deref() {
-            Some("boolean" | "i64" | "i32") => true,
-            Some("number") => is_static,
+            Some("boolean" | "i64" | "i32" | "number") => true,
             // the receiver head carries the class's own annotation
             // and is the mono adapter's env, not an argv slot
             // a typed rest is collected argument by argument, and an
