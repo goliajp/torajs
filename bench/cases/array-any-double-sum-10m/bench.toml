@@ -1,0 +1,4 @@
+# array-any-double-sum-1m at 10x the iterations, same programs. At 1e6
+# bun's time still includes its JIT warming up the loop, so the 1m ratio
+# favours tr; this size reads both sides' steady-state per-element cost.
+args = "10000000 100"
