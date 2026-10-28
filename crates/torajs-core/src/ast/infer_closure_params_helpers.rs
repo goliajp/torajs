@@ -20,6 +20,7 @@ use std::collections::HashMap;
 use super::infer_closure_params::{AnnScopes, Collisions, module_and_scopes};
 use super::infer_closure_params_apply::body_returns_value;
 use super::infer_return_ann;
+use crate::ast::infer_closure_hints::chain_return_hints;
 use crate::ast::infer_closure_lets::collect_let_anns;
 use crate::ast::{Ast, ExprId, Stmt};
 use crate::num_width::{fn_type_canon, split_fn_type};
@@ -261,7 +262,7 @@ pub(super) fn build_ann_table(ast: &Ast) -> (AnnScopes, HashMap<String, String>)
             &mut closure_hints,
         );
     }
-    (anns, closure_hints)
+    (anns, chain_return_hints(ast, closure_hints))
 }
 
 /// `(fn_param_pos_anns, fn_type_params, fn_user_param_count,

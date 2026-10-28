@@ -97,3 +97,43 @@ pub(super) fn seed_return_hints(
         }
     }
 }
+
+/// A lifted closure a hint types hands the hint's return on to the
+/// arrows it returns in turn: `function mk(): () => F { return () =>
+/// (x) => x + 1 }` types the inner `x` from `F`, one level per round.
+pub(super) fn chain_return_hints(
+    ast: &Ast,
+    mut closure_hints: std::collections::HashMap<String, String>,
+) -> std::collections::HashMap<String, String> {
+    let bodies: std::collections::HashMap<&str, &[Stmt]> = (ast.stmts.iter())
+        .filter_map(|s| match s {
+            Stmt::FnDecl {
+                name,
+                body,
+                return_type: None,
+                ..
+            } => Some((name.as_str(), body.as_slice())),
+            _ => None,
+        })
+        .collect();
+    let mut work: Vec<String> = closure_hints.keys().cloned().collect();
+    while let Some(f) = work.pop() {
+        let Some(body) = bodies.get(f.as_str()) else {
+            continue;
+        };
+        let hint = &closure_hints[&f];
+        let Some((_, ret)) = super::infer_closure_params_helpers::project_fn_type_ann(ast, hint)
+        else {
+            continue;
+        };
+        let mut inner = std::collections::HashMap::new();
+        seed_return_hints(ast, body, &ret, &mut inner);
+        for (g, ann) in inner {
+            if !closure_hints.contains_key(&g) {
+                closure_hints.insert(g.clone(), ann);
+                work.push(g);
+            }
+        }
+    }
+    closure_hints
+}
