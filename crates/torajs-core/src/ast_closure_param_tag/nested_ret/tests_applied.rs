@@ -86,3 +86,21 @@ fn a_rebound_function_keys_no_call() {
         assert_eq!(ann.starts_with("__cls("), marks_use, "{rebind}: {ann}");
     }
 }
+
+#[test]
+fn a_parameter_a_choice_joins_with_the_cell_is_marked() {
+    for (body, marks) in [
+        ("const q = p ?? mix(false)(); return q(1);", true),
+        ("return (c ? p : mix(false)())(1);", true),
+        ("return (p || mix(true)())(1);", true),
+        ("return (c ? p : inc)(1);", false),
+    ] {
+        let g = format!(
+            "function g(p: ((x: number) => number) | null, c: boolean): number {{ {body} }}\n\
+             console.log(g(null, true), g(inc, false));\n"
+        );
+        let ast = pass_output(&format!("{HEAD}{MIX}{g}"));
+        let ann = param_ann(&ast, "g");
+        assert_eq!(ann.contains("__cls("), marks, "{body}: {ann}");
+    }
+}

@@ -50,6 +50,7 @@
 
 mod children;
 pub(crate) mod defaults;
+mod join_arms;
 mod nested_ret;
 mod shape;
 pub(crate) mod slot_bind;
@@ -195,10 +196,12 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
         changed |= nested_rets.round(&mut ret_marked);
         // member calls, and the backward round: what reaches a marked
         // slot from the calling frame carries the closure shape too
-        // (see the member sibling)
+        // (see the member sibling), as does a parameter a choice joins
+        // with a cell (see the join_arms sibling)
         let shaped = |e| is_closure_shaped(ast, e, &closure_idents, &bound, &ret_marked);
         let (ms, rs) = sites.round(ast, &fn_params, &fn_returns, &marked, &shaped);
-        for m in ms {
+        let js = join_arms::join_arm_marks(ast, &fn_params, &shaped);
+        for m in ms.into_iter().chain(js) {
             changed |= marked.insert(m);
         }
         for r in rs {
