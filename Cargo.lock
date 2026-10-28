@@ -1756,7 +1756,6 @@ version = "0.1.0"
 dependencies = [
  "torajs-bench",
  "torajs-io",
- "torajs-mutex",
  "torajs-syscall",
 ]
 

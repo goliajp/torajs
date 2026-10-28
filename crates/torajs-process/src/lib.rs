@@ -26,7 +26,7 @@
 //! order. The exit flushes it last.
 
 use core::ffi::{c_char, c_void};
-use torajs_mutex::Mutex;
+use core::sync::atomic::{AtomicI32, AtomicPtr, Ordering};
 #[cfg(target_os = "macos")]
 use torajs_syscall::sysno::O_RDONLY;
 #[cfg(target_os = "macos")]
@@ -224,12 +224,10 @@ fn env_find(name: &[u8]) -> Option<(*const u8, usize)> {
     if name.is_empty() {
         return None;
     }
-    let envp_addr = ENVP_STATE.lock();
-    if *envp_addr == 0 {
+    let envp = ENVP.load(Ordering::Acquire) as *const *const u8;
+    if envp.is_null() {
         return None;
     }
-    let envp = *envp_addr as *const *const u8;
-    drop(envp_addr);
     let mut i: usize = 0;
     loop {
         let entry: *const u8 = unsafe { *envp.add(i) };
@@ -262,7 +260,7 @@ fn env_find(name: &[u8]) -> Option<(*const u8, usize)> {
 }
 
 /// `process.env.NAME` — owned Str or NULL. Scans the `envp` block the
-/// kernel passes to `main` (captured in `ENVP_STATE` by
+/// kernel passes to `main` (captured in `ENVP` by
 /// `__torajs_argv_init`), avoiding the libc `getenv` / `_NSGetEnviron`
 /// dyld dep.
 ///
@@ -333,13 +331,17 @@ pub unsafe extern "C" fn __torajs_process_platform() -> *mut u8 {
     unsafe { alloc_str(p) }
 }
 
-/// Stored `(argc, argv)` captured at LLVM-emitted `main` entry.
-static ARGV_STATE: Mutex<(i32, usize)> = Mutex::new((0, 0));
+/// `argc` and `argv` captured at LLVM-emitted `main` entry. Written
+/// once, before any reader: `ARGV` is stored first and `ARGC`
+/// published after it, so a reader that loads `ARGC` with acquire
+/// sees the matching `argv` (and a count of 0 before the entry ran).
+static ARGC: AtomicI32 = AtomicI32::new(0);
+static ARGV: AtomicPtr<*mut c_char> = AtomicPtr::new(core::ptr::null_mut());
 
-/// Stored `envp` pointer captured at LLVM-emitted `main` entry, used
-/// by `__torajs_process_getenv` to walk environment without pulling
+/// The `envp` pointer captured at LLVM-emitted `main` entry, used by
+/// `__torajs_process_getenv` to walk the environment without pulling
 /// `_NSGetEnviron` / libc `getenv` into the user binary.
-static ENVP_STATE: Mutex<usize> = Mutex::new(0);
+static ENVP: AtomicPtr<*mut c_char> = AtomicPtr::new(core::ptr::null_mut());
 
 /// `__torajs_argv_init(argc, argv, envp)` — main-entry plumbing.
 /// Native exec ABI passes `(argc, argv, envp [, apple])` on the
@@ -358,15 +360,10 @@ pub unsafe extern "C" fn __torajs_argv_init(
     envp: *mut *mut c_char,
 ) {
     #[cfg(torajs_census)]
-    census::ENTRY_TICKS.store(census::now(), core::sync::atomic::Ordering::Relaxed);
-    {
-        let mut state = ARGV_STATE.lock();
-        *state = (argc, argv as usize);
-    }
-    {
-        let mut e = ENVP_STATE.lock();
-        *e = envp as usize;
-    }
+    census::ENTRY_TICKS.store(census::now(), Ordering::Relaxed);
+    ARGV.store(argv, Ordering::Relaxed);
+    ARGC.store(argc, Ordering::Release);
+    ENVP.store(envp, Ordering::Release);
 }
 
 /// `process.argv` → fresh Array<Str>. The executable path fills both
@@ -377,11 +374,8 @@ pub unsafe extern "C" fn __torajs_argv_init(
 /// If `__torajs_argv_init` ran, the `argv` block it captured must still be live.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_process_argv() -> *mut u8 {
-    let (argc, argv_addr) = {
-        let state = ARGV_STATE.lock();
-        (state.0, state.1)
-    };
-    let argv = argv_addr as *mut *mut c_char;
+    let argc = ARGC.load(Ordering::Acquire);
+    let argv = ARGV.load(Ordering::Relaxed);
     let mut out = unsafe { __torajs_arr_alloc(argc as u64 + 1) };
     for i in 0..argc {
         let cstr = unsafe { argv.add(i as usize).read() };
