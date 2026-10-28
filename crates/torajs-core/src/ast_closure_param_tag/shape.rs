@@ -97,20 +97,25 @@ fn closure_shape(
     }
 }
 
-/// A call hands back a closure cell: the callee is a ret-marked
-/// function, or a call of one whose closures all return cells
-/// (`mk()()`, keyed as the nested return lane keys it), or the call
-/// reads an element out of a slot.
+/// A call hands back a closure cell: its callee does (see
+/// [`callee_marked`]), or the call reads an element out of a slot.
 fn call_shaped(
     ast: &Ast,
     (eid, callee): (ExprId, ExprId),
     ret_marked: &HashSet<String>,
     slot_reads: Option<&HashSet<ExprId>>,
 ) -> bool {
-    let marked = |f: &ExprId, key: fn(&str) -> String| matches!(ast.get_expr(*f), Expr::Ident(n) if ret_marked.contains(&key(n)));
-    let by_callee = match ast.get_expr(callee) {
-        Expr::Call { callee: inner, .. } => marked(inner, super::nested_ret::applied_key),
-        _ => marked(&callee, str::to_string),
+    callee_marked(ast, callee, ret_marked)
+        || (slot_reads.is_some() && crate::check::face_slots::elem_source(ast, eid).is_some())
+}
+
+/// A call through `callee` hands back a closure cell: `callee` names a
+/// ret-marked function, or is a call of a function whose closures all
+/// return cells (`mk()()`, keyed as the nested return lane keys it).
+pub(super) fn callee_marked(ast: &Ast, callee: ExprId, ret_marked: &HashSet<String>) -> bool {
+    let (named, key): (ExprId, fn(&str) -> String) = match ast.get_expr(callee) {
+        Expr::Call { callee: inner, .. } => (*inner, super::nested_ret::applied_key),
+        _ => (callee, str::to_string),
     };
-    by_callee || (slot_reads.is_some() && crate::check::face_slots::elem_source(ast, eid).is_some())
+    matches!(ast.get_expr(named), Expr::Ident(n) if ret_marked.contains(&key(n)))
 }

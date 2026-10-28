@@ -25,6 +25,9 @@ pub(super) struct Flow {
     /// the `const` a closure literal initializes, when the program
     /// holds that literal nowhere else
     init_of: HashMap<ExprId, String>,
+    /// names something other than a top-level function declaration
+    /// binds: a by-name read of one may reach that binding instead
+    local: HashSet<String>,
 }
 
 impl Flow {
@@ -35,6 +38,7 @@ impl Flow {
             written: HashSet::new(),
             captured: HashSet::new(),
             init_of: HashMap::new(),
+            local: local_names(ast),
         };
         let mut held: HashMap<ExprId, usize> = HashMap::new();
         let mut count = |c: ExprId| {
@@ -138,17 +142,29 @@ impl Flow {
     /// name, like a class method, is reached some way this pass does
     /// not see), and each read either applies it that deep or is the
     /// literal initializing a `const` every read of which does.
+    ///
+    /// One read short of that counts too, for a `() => F` return: what
+    /// `f()()` hands out is the innermost function, and every place
+    /// that value lands reads it by its repr once the call is keyed by
+    /// [`super::applied_key`]. That key names exactly one call of what
+    /// `f` returns, so a deeper return (`() => () => F`, read as
+    /// `f()()()`) has no key for its innermost value and stays as is.
     pub(super) fn ret_closed(&self, f: &str, depth: usize) -> bool {
+        let keyed = depth == 3 && self.top_level(f);
         let rs = self.reads(f);
         !rs.is_empty()
             && !self.captured.contains(f)
             && rs.iter().all(|e| match self.init_of.get(e) {
                 Some(c) => self.only_called(c, depth),
-                // `f()()` of a `() => F` return hands out the innermost
-                // function, which every consumer reads by its repr once
-                // the nested lane keys that call
-                None => self.applied(*e) >= depth || (depth == 3 && self.applied(*e) == 2),
+                None => self.applied(*e) >= depth || (keyed && self.applied(*e) == 2),
             })
+    }
+
+    /// A by-name read of `f` reaches the top-level function `f`: no
+    /// parameter, local binding or nested declaration anywhere shares
+    /// the name.
+    pub(super) fn top_level(&self, f: &str) -> bool {
+        !self.local.contains(f)
     }
 
     /// A parameter the program never rebinds: no assignment or update
@@ -175,21 +191,12 @@ pub(super) fn body_consts(
     }
     let mut stack: Vec<&Stmt> = body.iter().collect();
     while let Some(s) = stack.pop() {
-        let name = match s {
-            Stmt::LetDecl { name, .. } | Stmt::UsingDecl { name, .. } => Some(name),
-            Stmt::ForOf { var_name, .. } | Stmt::ForOfSplitIter { var_name, .. } => Some(var_name),
-            Stmt::Try { catch_param, .. } => catch_param.as_ref(),
-            Stmt::YieldInto { var, .. } => Some(var),
-            Stmt::FnDecl { name, .. } | Stmt::ClassDecl { name, .. } => {
-                *decls.entry(name.as_str()).or_default() += 1;
-                continue;
-            }
-            _ => None,
-        };
-        if let Some(n) = name {
+        if let Some(n) = bound_name(s) {
             *decls.entry(n.as_str()).or_default() += 1;
         }
-        push_child_stmts(s, &mut stack);
+        if !matches!(s, Stmt::FnDecl { .. } | Stmt::ClassDecl { .. }) {
+            push_child_stmts(s, &mut stack);
+        }
     }
     body.iter()
         .filter_map(|s| match s {
@@ -228,4 +235,46 @@ pub(super) fn read_only_at(ast: &Ast, body: &[Stmt], n: &str, at: &[ExprId]) -> 
         visit_expr_children(ast, e, &mut |c| roots.push(c));
     }
     true
+}
+
+/// The name `s` binds in the scope it sits in.
+fn bound_name(s: &Stmt) -> Option<&String> {
+    match s {
+        Stmt::LetDecl { name, .. } | Stmt::UsingDecl { name, .. } => Some(name),
+        Stmt::ForOf { var_name, .. } | Stmt::ForOfSplitIter { var_name, .. } => Some(var_name),
+        Stmt::Try { catch_param, .. } => catch_param.as_ref(),
+        Stmt::YieldInto { var, .. } => Some(var),
+        Stmt::FnDecl { name, .. } | Stmt::ClassDecl { name, .. } => Some(name),
+        _ => None,
+    }
+}
+
+/// Every name bound anywhere but by a top-level function declaration:
+/// parameters, declarations, loop and catch variables, and functions
+/// declared inside a body or a block.
+fn local_names(ast: &Ast) -> HashSet<String> {
+    let mut top: HashSet<*const Stmt> = HashSet::new();
+    let mut heads: Vec<&Stmt> = ast.stmts.iter().collect();
+    while let Some(s) = heads.pop() {
+        match s {
+            Stmt::Multi(inner) => heads.extend(inner),
+            Stmt::ExportDecl { inner: Some(i), .. } => heads.push(i),
+            Stmt::FnDecl { .. } => {
+                top.insert(s);
+            }
+            _ => {}
+        }
+    }
+    let mut local = HashSet::new();
+    let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
+    while let Some(s) = stack.pop() {
+        if let Stmt::FnDecl { params, .. } = s {
+            local.extend(params.iter().map(|p| p.name.clone()));
+        }
+        if let Some(n) = bound_name(s).filter(|_| !top.contains(&(s as *const Stmt))) {
+            local.insert(n.clone());
+        }
+        push_child_stmts(s, &mut stack);
+    }
+    local
 }

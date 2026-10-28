@@ -38,7 +38,7 @@ fn a_non_fn_return_is_left_alone() {
     assert_eq!(depth("__cls()->(__fn(number)->(number))"), 2);
 }
 
-fn pass_output(src: &str) -> Ast {
+pub(super) fn pass_output(src: &str) -> Ast {
     let toks = crate::lexer::tokenize(src).expect("lex");
     let mut ast = crate::parser::parse(src, &toks).expect("parse");
     crate::ast::lift_arrow_fns(&mut ast);
@@ -59,24 +59,24 @@ fn decl<'a>(ast: &'a Ast, f: &str) -> &'a Stmt {
     panic!("no decl {f}")
 }
 
-fn ret_ann(ast: &Ast, f: &str) -> String {
+pub(super) fn ret_ann(ast: &Ast, f: &str) -> String {
     match decl(ast, f) {
         Stmt::FnDecl { return_type, .. } => return_type.clone().expect("annotated decl"),
         _ => unreachable!(),
     }
 }
 
-fn param_ann(ast: &Ast, f: &str) -> String {
+pub(super) fn param_ann(ast: &Ast, f: &str) -> String {
     match decl(ast, f) {
         Stmt::FnDecl { params, .. } => params[0].type_ann.clone().expect("param ann"),
         _ => unreachable!(),
     }
 }
 
-const HEAD: &str = "const f: (x: number) => number = (x) => x + 1;\n\
+pub(super) const HEAD: &str = "const f: (x: number) => number = (x) => x + 1;\n\
                     function inc(x: number): number { return x + 10; }\n";
 const BARE: &str = "__cls()->(__fn(number)->(number))";
-const CLS: &str = "__cls()->(__cls(number)->(number))";
+pub(super) const CLS: &str = "__cls()->(__cls(number)->(number))";
 
 #[test]
 fn a_returned_literal_relaying_a_closure_retags_the_inner_return() {
@@ -143,7 +143,7 @@ fn a_top_level_const_read_only_by_returns_fills_the_slot() {
     assert_eq!(ret_ann(&ast, "via"), CLS);
 }
 
-const MIX: &str = "function mix(b: boolean): () => (x: number) => number {\n\
+pub(super) const MIX: &str = "function mix(b: boolean): () => (x: number) => number {\n\
                    if (b) return () => f;\n  return () => inc;\n}\n";
 
 #[test]
@@ -159,24 +159,6 @@ fn mixed_closures_whose_value_escapes_keep_their_reprs() {
     let tail = "const g: () => (x: number) => number = mix(false);\nconsole.log(g()(1));\n";
     let ast = pass_output(&format!("{HEAD}{MIX}{tail}"));
     assert_eq!(ret_ann(&ast, "mix"), BARE);
-}
-
-#[test]
-fn mixed_closures_whose_innermost_function_escapes_answer_cells() {
-    // what `mix(b)()` hands out lands where a cell is read as one: a
-    // const re-reprs to it, a parameter is marked, a callback dispatches
-    // on its repr
-    for tail in [
-        "const h: (x: number) => number = mix(false)();\nconsole.log(h(1));\n",
-        "console.log([1].map(mix(false)()));\n",
-        "function use(p: (x: number) => number) { return p(1); }\nuse(mix(true)());\n",
-    ] {
-        let ast = pass_output(&format!("{HEAD}{MIX}{tail}"));
-        assert_eq!(ret_ann(&ast, "mix"), CLS, "{tail}");
-    }
-    let tail = "function use(p: (x: number) => number) { return p(1); }\nuse(mix(true)());\n";
-    let ast = pass_output(&format!("{HEAD}{MIX}{tail}"));
-    assert!(param_ann(&ast, "use").starts_with("__cls("));
 }
 
 #[test]
@@ -211,7 +193,7 @@ const MIX_ARROW: &str = "const mixA = (b: boolean): (() => (x: number) => number
                          if (b) return () => f;\n  return () => inc;\n};\n";
 
 /// The closure repr a return spelling gives the function it hands back.
-fn inner_cls(ann: &str) -> bool {
+pub(super) fn inner_cls(ann: &str) -> bool {
     split(ann).is_some_and(|(_, _, _, r)| split(r).is_some_and(|(_, m, _, _)| m == "__cls"))
 }
 

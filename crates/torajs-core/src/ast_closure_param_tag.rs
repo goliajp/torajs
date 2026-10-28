@@ -283,8 +283,8 @@ fn mark_closure_returns(
 }
 
 /// One round of [`tag_closure_arg_params`]'s fixpoint: a `let` bound
-/// to a ret-marked fn's call result holds a closure. True when it
-/// added one.
+/// to a call that hands back a closure cell (a ret-marked fn's call,
+/// or a keyed `mk()()`) holds a closure. True when it added one.
 fn mark_ret_lets(
     ast: &Ast,
     ret_marked: &HashSet<String>,
@@ -295,8 +295,7 @@ fn mark_ret_lets(
     while let Some(s) = stack.pop() {
         if let Stmt::LetDecl { name, init, .. } = s
             && let Expr::Call { callee, .. } = ast.get_expr(*init)
-            && let Expr::Ident(f) = ast.get_expr(*callee)
-            && ret_marked.contains(f)
+            && shape::callee_marked(ast, *callee, ret_marked)
             && closure_idents.insert(name.clone())
         {
             changed = true;

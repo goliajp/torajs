@@ -23,14 +23,28 @@
 //! When they differ (`if (b) return () => f; return () => inc`), the
 //! slot's closures are ret-marked together — the plain one then hands
 //! back `inc` through its forwarder — but only when the slot is read
-//! nowhere but by calls applying it down to a non-function result. The
-//! annotations the pass aligns are the only ones those values meet
-//! then; a value that escapes into a binding, field, element or
-//! parameter typed by its own annotation would meet a bare-lane
-//! spelling there, so such a slot keeps the reprs it has. A
-//! function-typed slot that never holds a function returning a closure
-//! is untouched, so `xs.map(cb)` and every number-returning callback
-//! keep their direct lane.
+//! nowhere but by calls applying it down to a non-function result, or,
+//! for a return slot, one call short of that. The annotations the pass
+//! aligns are the only ones those values meet in the first case. In
+//! the second, `mix(b)()` hands out the innermost function, and once
+//! every closure the slot holds answers a cell, that call is keyed
+//! ([`applied_key`]) so each place the value lands reads it as a cell:
+//! a call argument marks its parameter, an unannotated binding joins
+//! the closure-holding names, and an annotated one takes the repr the
+//! call returns. A read that hands out the `() => F` value itself
+//! (into a binding, field, element or parameter typed by its own
+//! annotation) would meet a bare-lane spelling there, so such a slot
+//! keeps the reprs it has. Both arms then answer cells, `mix(false)()`
+//! included: with the two kept apart, the value one call hands out
+//! would be a cell or a bare pointer depending on the arm, and no one
+//! spelling reads both. A function-typed slot that never holds a
+//! function returning a closure is untouched, so `xs.map(cb)` and
+//! every number-returning callback keep their direct lane.
+//!
+//! Every slot is found by name. A name some parameter, local binding
+//! or nested declaration also binds may reach that binding instead of
+//! the top-level function, so such a name keys no call and hands no
+//! const or parameter the closures of the function's slot.
 
 mod ann;
 mod flow;
@@ -69,6 +83,9 @@ pub(crate) struct NestedRets {
     slots: Vec<Delivery>,
     /// the declared return of every function, `None` when unannotated
     rets: HashMap<String, Option<String>>,
+    /// the functions whose `f()()` a call site may key: no other
+    /// binding shares the name
+    keyed: HashSet<String>,
 }
 
 impl NestedRets {
@@ -90,7 +107,8 @@ impl NestedRets {
                     rets.insert(name.clone(), return_type.clone());
                     slots.extend(ret_slot(ast, &flow, fn_returns, s));
                     // a member call hands arguments the by-name calls miss
-                    for (i, p) in params.iter().enumerate().filter(|_| !member_entry(name)) {
+                    let by_name = !member_entry(name) && flow.top_level(name);
+                    for (i, p) in params.iter().enumerate().filter(|_| by_name) {
                         if let Some(ann) = p.type_ann.as_deref().filter(|a| nested(a))
                             && flow.fixed_param(&p.name)
                             && let Some(lits) = args(ast, &flow, name, i)
@@ -115,7 +133,7 @@ impl NestedRets {
                         lits: vec![l],
                         closed: flow.only_called(name, depth(ann)),
                     }),
-                    None => via_call.extend(callee_fn(ast, *init).map(|f| (*init, f))),
+                    None => via_call.extend(callee_fn(ast, &flow, *init).map(|f| (*init, f))),
                 },
                 _ => {}
             }
@@ -137,7 +155,13 @@ impl NestedRets {
             .collect();
         slots.extend(via);
         slots.retain(|d| !d.lits.is_empty() && d.lits.iter().all(|l| rets.contains_key(l)));
-        NestedRets { slots, rets }
+        let keyed = (slots.iter())
+            .filter_map(|d| match &d.slot {
+                Slot::Ret(f) if flow.top_level(f) => Some(f.clone()),
+                _ => None,
+            })
+            .collect();
+        NestedRets { slots, rets, keyed }
     }
 
     /// One round of the marking fixpoint: the closures delivered into
@@ -148,6 +172,7 @@ impl NestedRets {
         // of what the function returns hands one back
         for d in &self.slots {
             if let Slot::Ret(f) = &d.slot
+                && self.keyed.contains(f)
                 && d.lits.iter().all(|l| ret_marked.contains(l))
             {
                 changed |= ret_marked.insert(applied_key(f));
@@ -264,11 +289,11 @@ pub(crate) fn applied_key(f: &str) -> String {
     format!("{f}()")
 }
 
-/// The function `e` calls by name.
-fn callee_fn(ast: &Ast, e: ExprId) -> Option<String> {
+/// The top-level function `e` calls by name.
+fn callee_fn(ast: &Ast, flow: &Flow, e: ExprId) -> Option<String> {
     match ast.get_expr(e) {
         Expr::Call { callee, .. } => match ast.get_expr(*callee) {
-            Expr::Ident(f) => Some(f.clone()),
+            Expr::Ident(f) if flow.top_level(f) => Some(f.clone()),
             _ => None,
         },
         _ => None,
@@ -296,3 +321,5 @@ fn args(ast: &Ast, flow: &Flow, f: &str, i: usize) -> Option<Vec<String>> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_applied;
