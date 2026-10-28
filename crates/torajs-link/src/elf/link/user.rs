@@ -7,7 +7,10 @@
 //! runtime: the tables, and the functions marked `exported`. Under a
 //! format without a symbol prefix a program function can carry a
 //! runtime definition's exact name (`__torajs_math_maxarr`), and a
-//! member naming that definition must still reach the runtime's.
+//! member naming that definition must still reach the runtime's. The
+//! same holds for the program's top-level bindings, laid out as data
+//! globals under their source names: a binding named `pow` is not the
+//! C library's `pow` a runtime member calls.
 
 use std::collections::HashSet;
 
@@ -23,12 +26,20 @@ use crate::user_regex_baked_layout::user_regex_baked_extra_defined_syms;
 use crate::user_strings_layout::user_strings_extra_defined_syms;
 use crate::user_vtables_layout::user_vtables_extra_defined_syms;
 
+/// The names of the program's data globals, which only the program
+/// itself reads.
+pub fn data_global_names(cfg: &LinkConfig<Elf64>) -> impl Iterator<Item = Vec<u8>> + '_ {
+    user_data_globals_extra_defined_syms(&cfg.data_globals)
+        .into_iter()
+        .map(String::into_bytes)
+}
+
 pub struct UserNames {
-    /// Every definition of the program's: the functions with bytes
-    /// and the tables.
+    /// Every definition of the program's: the functions with bytes,
+    /// the tables and the data globals.
     own: HashSet<Vec<u8>>,
     /// The ones a member can reach: the exported functions and the
-    /// tables.
+    /// tables, not the data globals.
     faces: HashSet<Vec<u8>>,
 }
 
@@ -37,7 +48,6 @@ impl UserNames {
         let tables: HashSet<Vec<u8>> = user_strings_extra_defined_syms(&cfg.strings)
             .into_iter()
             .chain(user_vtables_extra_defined_syms(&cfg.vtable_globals))
-            .chain(user_data_globals_extra_defined_syms(&cfg.data_globals))
             .chain(user_class_layouts_extra_defined_syms::<Elf64>(
                 &cfg.class_layouts,
                 cfg.force_emit_class_layouts_globals,
@@ -60,6 +70,7 @@ impl UserNames {
         let defined = cfg.funcs.iter().filter(|f| !f.bytes.is_empty());
         let mut own = tables.clone();
         own.extend(defined.clone().map(|f| f.name.clone().into_bytes()));
+        own.extend(data_global_names(cfg));
         let mut faces = tables;
         faces.extend(
             defined
@@ -89,7 +100,7 @@ mod tests {
 
     use super::UserNames;
     use crate::format::Elf64;
-    use crate::link_config::LinkConfig;
+    use crate::link_config::{LinkConfig, UserDataGlobalEntry};
     use crate::resolve::SymTable;
 
     fn f(name: &str, exported: bool) -> CompiledFunction {
@@ -121,7 +132,11 @@ mod tests {
             guarded_stubs: Vec::new(),
             image: torajs_rtimage::image::build(&[]).unwrap().into(),
             strings: Vec::new(),
-            data_globals: Vec::new(),
+            data_globals: vec![UserDataGlobalEntry {
+                sym: "pow".into(),
+                size: 8,
+                align_log2: 3,
+            }],
             vtable_globals: Vec::new(),
             class_layouts: Vec::new(),
             force_emit_class_layouts_globals: true,
@@ -136,5 +151,8 @@ mod tests {
         assert!(names.for_user("__torajs_math_maxarr"));
         assert!(names.for_member(b"__torajs_obj_alloc"));
         assert!(names.for_member(b"__torajs_class_layouts"));
+        // a top-level binding named like a C function is the program's
+        assert!(!names.for_member(b"pow"));
+        assert!(names.for_user("pow"));
     }
 }

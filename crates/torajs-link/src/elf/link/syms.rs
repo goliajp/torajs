@@ -3,7 +3,7 @@
 //! globals, the members' definitions by name (first archive wins),
 //! commons, and 0 for a weak reference nothing defines.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::ElfLinkError;
 use super::layout::Layout;
@@ -26,6 +26,8 @@ pub struct Syms<'l, 'a> {
     user_fns: HashMap<&'l [u8], u64>,
     /// The exported ones, what a member's reference can land on.
     face_fns: HashMap<&'l [u8], u64>,
+    /// The data globals, which a member's reference never lands on.
+    data_globals: HashSet<&'l [u8]>,
 }
 
 impl<'l, 'a> Syms<'l, 'a> {
@@ -46,12 +48,14 @@ impl<'l, 'a> Syms<'l, 'a> {
             .filter(|(f, _)| f.exported)
             .map(|(f, v)| (f.name.as_bytes(), *v))
             .collect();
+        let data_globals = cfg.data_globals.iter().map(|g| g.sym.as_bytes()).collect();
         Syms {
             pool,
             layout,
             live,
             user_fns,
             face_fns,
+            data_globals,
         }
     }
 
@@ -72,6 +76,9 @@ impl<'l, 'a> Syms<'l, 'a> {
     fn face(&self, name: &[u8]) -> Option<u64> {
         if let Some(v) = self.face_fns.get(name) {
             return Some(*v);
+        }
+        if self.data_globals.contains(name) {
+            return None;
         }
         self.layout
             .syms
