@@ -152,6 +152,15 @@ pub(crate) fn try_lower(
         }
         return Some(result);
     }
+    if let Some(r) = fn_against_cell(ctx, (a, a_ty), (b, b_ty)) {
+        return Some(match op {
+            AstBinOp::Neq => {
+                let not = InstKind::BinOp(SsaBinOp::Xor, r, Operand::ConstBool(true));
+                Operand::Value(ctx.f.append_inst(ctx.cur_block, not, Type::Bool, None))
+            }
+            _ => r,
+        });
+    }
     let numeric = |t: Type| matches!(t, Type::I64 | Type::F64);
     // Pointer-shaped: strings, heap objects, the null literal,
     // and Any. Nullable<T> (check.rs notion) erases to the
@@ -192,4 +201,54 @@ pub(crate) fn try_lower(
         return Some(Operand::ConstBool(answer));
     }
     None
+}
+
+/// `f === c` for a bare function `f` against a fn object `c`: the
+/// same function when `f` is the address whose canonical cell `c` is,
+/// or the same absent value (the two reprs spell null and undefined
+/// alike). A bare address and a cell never compare equal as words, so
+/// the cell lookup runs only when the words differ.
+fn fn_against_cell(
+    ctx: &mut LowerCtx,
+    (a, a_ty): (Operand, Type),
+    (b, b_ty): (Operand, Type),
+) -> Option<Operand> {
+    let (f, c) = match (a_ty, b_ty) {
+        (Type::FnSig(_), Type::Closure(_)) => (a, b),
+        (Type::Closure(_), Type::FnSig(_)) => (b, a),
+        _ => return None,
+    };
+    use crate::ssa::{IPred, Terminator};
+    let slot = ctx.alloca_in_entry(Type::Bool, Some("__fneq"));
+    let raw = ctx.cmp(IPred::Eq, f, c);
+    ctx.f
+        .append_void(ctx.cur_block, InstKind::Store(raw, Operand::Value(slot), 0));
+    let look = ctx.f.add_block();
+    let after = ctx.f.add_block();
+    ctx.f.set_term(
+        ctx.cur_block,
+        Terminator::CondBr {
+            cond: raw,
+            then_blk: after,
+            else_blk: look,
+        },
+    );
+    ctx.cur_block = look;
+    let lookup = InstKind::Call(ctx.intrinsics.fnprops_cell, vec![f]);
+    let cell = Operand::Value(ctx.f.append_inst(ctx.cur_block, lookup, Type::Ptr, None));
+    let same = ctx.cmp(IPred::Eq, cell, c);
+    let bound = ctx.cmp(IPred::Ne, cell, Operand::ConstPtrNull);
+    let hit = InstKind::BinOp(SsaBinOp::And, same, bound);
+    let hit = Operand::Value(ctx.f.append_inst(ctx.cur_block, hit, Type::Bool, None));
+    ctx.f
+        .append_void(ctx.cur_block, InstKind::Store(hit, Operand::Value(slot), 0));
+    ctx.f.set_term(ctx.cur_block, Terminator::Br(after));
+    ctx.cur_block = after;
+    let load = InstKind::Load(Type::Bool, Operand::Value(slot), 0);
+    Some(Operand::Value(ctx.f.append_inst(
+        ctx.cur_block,
+        load,
+        Type::Bool,
+        None,
+    )))
 }

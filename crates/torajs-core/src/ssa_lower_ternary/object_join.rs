@@ -34,7 +34,10 @@ pub(super) fn class_or_null(
 /// `undefined` arm as the width's undefined cell (`null` is the null
 /// pointer already). Answers the arm values and the slot's repr — the
 /// first object arm's; every reader goes by the declared type, which
-/// both pointers satisfy.
+/// both pointers satisfy. A function against a nullish arm (`c ? f :
+/// undefined`, joined to `F | undefined`) takes the function arm's
+/// repr the same way, whose undefined cell is the one an optional `F`
+/// parameter tests for.
 pub(super) fn declared(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
@@ -46,7 +49,8 @@ pub(super) fn declared(
         T::Nullable(t) => &**t,
         t => t,
     };
-    if !matches!(inner, T::Struct(_) | T::ClassRef(_)) {
+    let callable = matches!(inner, T::Function(..));
+    if !callable && !matches!(inner, T::Struct(_) | T::ClassRef(_)) {
         return None;
     }
     let (bt, be) = (
@@ -60,7 +64,14 @@ pub(super) fn declared(
     let (then_nullish, else_nullish) = (nullish(bt), nullish(be));
     let (then_undef, else_undef) = (*bt == T::Undefined, *be == T::Undefined);
     let (tt, et) = (ctx.operand_ty(&then_val), ctx.operand_ty(&else_val));
-    let arm_fits = |nullish: bool, ty: &Type| nullish || matches!(ty, Type::Obj(_));
+    let arm_fits = |nullish: bool, ty: &Type| {
+        nullish
+            || if callable {
+                matches!(ty, Type::FnSig(_) | Type::Closure(_))
+            } else {
+                matches!(ty, Type::Obj(_))
+            }
+    };
     if !arm_fits(then_nullish, &tt) || !arm_fits(else_nullish, &et) {
         return None;
     }
@@ -73,7 +84,7 @@ pub(super) fn declared(
         ctx.cur_block = *end;
         let cell = ctx
             .str_undef_sentinel_for(res)
-            .expect("an object slot spells undefined with the generic cell");
+            .expect("an object or function slot spells undefined with a cell");
         *end = ctx.cur_block;
         cell
     };

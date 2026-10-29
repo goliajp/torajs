@@ -11,12 +11,18 @@
 //! the lowering stores each arm's pointer as it is (an `undefined` arm
 //! as the slot's undefined cell), and every class instance let in is
 //! noted like one assigned there directly.
+//!
+//! A function slot (`F | undefined`) takes a function arm the same
+//! way: `return b ? f : undefined` from a function declared to return
+//! `F | undefined` hands back the function itself, whose calls keep
+//! their typed lane, not an `any` box of every face.
 
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, DiagPush, Type};
 
 /// `to` when `value` is a conditional whose branches joined to `any`
-/// and each fits the object type `to`; otherwise `value_ty`.
+/// and each fits the object or function type `to`; otherwise
+/// `value_ty`.
 pub(super) fn declared_join(
     checker: &mut Checker,
     ast: &Ast,
@@ -40,7 +46,10 @@ pub(super) fn declared_join(
         Type::Nullable(t) => (true, &**t),
         t => (false, t),
     };
-    if !matches!(inner, Type::Struct(_) | Type::ClassRef(_)) {
+    if !matches!(
+        inner,
+        Type::Struct(_) | Type::ClassRef(_) | Type::Function(..)
+    ) {
         return value_ty;
     }
     for b in [then_branch, else_branch] {
@@ -51,6 +60,11 @@ pub(super) fn declared_join(
         let fits = match (&bt, inner) {
             (Type::Undefined | Type::Null, _) => nullable,
             (Type::Any | Type::Never, _) => false,
+            // a function slot is called by its own face: a function of
+            // another face (an `any` parameter or return, an arm the
+            // callback admit widens) stays on the boxed join, where
+            // every call through the slot takes the boxed entry
+            (_, Type::Function(..)) => bt == *inner,
             // a class slot reads its own offsets: only an instance of
             // the class or of one below it is laid out that way, as a
             // direct initializer is held to
