@@ -27,7 +27,7 @@ pub(crate) fn walk_half_slots(
     for (b, block) in func.blocks.iter().enumerate() {
         let (bs, be) = (blocks.start[b], blocks.end[b]);
         open.block = b as u32;
-        for v in blocks.live_out[b].iter().filter(|&v| keep(v)) {
+        for &v in blocks.live_out.of(b).iter().filter(|&&v| keep(v)) {
             open.open(v, 2 * be + 1);
         }
         visit_terminator_operands(&block.term, |v| {

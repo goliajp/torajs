@@ -246,7 +246,7 @@ fn extend_intervals_loop_aware(
     for b in 0..blocks.start.len() {
         let start = blocks.start[b].saturating_sub(1);
         let end = blocks.end[b];
-        for v in blocks.live_in[b].iter() {
+        for &v in blocks.live_in.of(b) {
             if let Some(it) = out[v as usize].as_mut() {
                 it.start = it.start.min(start);
                 if !is_param[v as usize] {
@@ -254,7 +254,7 @@ fn extend_intervals_loop_aware(
                 }
             }
         }
-        for v in blocks.live_out[b].iter() {
+        for &v in blocks.live_out.of(b) {
             if let Some(it) = out[v as usize].as_mut() {
                 it.end = it.end.max(end);
             }

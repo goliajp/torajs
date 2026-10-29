@@ -16,7 +16,6 @@
 //! terminator. Interval extension and copy coalescing both read the
 //! result.
 
-use super::id_hash::HashMap;
 use super::{Function, Terminator, visit_terminator_values, visit_value_operands};
 
 /// Per-block liveness, index-aligned with `func.blocks`.
@@ -26,20 +25,19 @@ pub struct BlockLiveness {
     pub start: Vec<u32>,
     /// Global slot of the block's terminator.
     pub end: Vec<u32>,
-    pub live_in: Vec<ValueSet>,
-    pub live_out: Vec<ValueSet>,
+    pub live_in: BlockSets,
+    pub live_out: BlockSets,
 }
 
-/// A set of value ids, stored as its members in ascending order.
-#[derive(Clone, Default)]
-pub struct ValueSet {
-    members: Vec<u32>,
-}
+/// One set of value ids per block, all in one buffer: the sets are
+/// filled a few members at a time, and a growing vector per block
+/// would cost an allocation per doubling.
+pub struct BlockSets(Csr);
 
-impl ValueSet {
-    /// The members, ascending.
-    pub fn iter(&self) -> impl Iterator<Item = u32> + '_ {
-        self.members.iter().copied()
+impl BlockSets {
+    /// The members of block `b`'s set, ascending.
+    pub fn of(&self, b: usize) -> &[u32] {
+        self.0.get(b)
     }
 }
 
@@ -108,9 +106,11 @@ impl Scan {
 fn scan(func: &Function) -> Scan {
     let n = func.blocks.len();
     // BlockId may be non-contiguous, so map it to a position.
-    let pos: HashMap<u32, u32> = (func.blocks.iter().enumerate())
-        .map(|(i, b)| (b.id.0, i as u32))
-        .collect();
+    let ids = (func.blocks.iter()).map(|b| b.id.0 as usize + 1).max();
+    let mut pos = vec![u32::MAX; ids.unwrap_or(0)];
+    for (i, b) in func.blocks.iter().enumerate() {
+        pos[b.id.0 as usize] = i as u32;
+    }
     let mut s = Scan {
         start: vec![0; n],
         end: vec![0; n],
@@ -135,7 +135,11 @@ fn scan(func: &Function) -> Scan {
         s.end[i] = cursor;
         cursor += 1;
 
-        let mut edge = |t: u32| s.edges.extend(pos.get(&t).map(|&succ| (succ, b)));
+        let mut edge = |t: u32| {
+            if let Some(&succ) = pos.get(t as usize).filter(|&&p| p != u32::MAX) {
+                s.edges.push((succ, b));
+            }
+        };
         match &block.term {
             Terminator::Br(t) => edge(t.0),
             Terminator::CondBr {
@@ -158,8 +162,9 @@ pub fn compute_block_liveness(func: &Function) -> BlockLiveness {
     let uses = Csr::group(values, &s.uses);
     let defs = Csr::group(values, &s.defs);
 
-    let mut live_in = vec![ValueSet::default(); n];
-    let mut live_out = vec![ValueSet::default(); n];
+    // `(block, value)` pairs, grouped by block at the end
+    let mut live_in: Vec<(u32, u32)> = Vec::new();
+    let mut live_out: Vec<(u32, u32)> = Vec::new();
     // per block, the last value marked live-in / live-out / defined
     let mut in_mark = vec![u32::MAX; n];
     let mut out_mark = vec![u32::MAX; n];
@@ -177,12 +182,12 @@ pub fn compute_block_liveness(func: &Function) -> BlockLiveness {
                 continue;
             }
             in_mark[b] = v;
-            live_in[b].members.push(v);
+            live_in.push((b as u32, v));
             for &p in preds.get(b) {
                 let p_ = p as usize;
                 if out_mark[p_] != v {
                     out_mark[p_] = v;
-                    live_out[p_].members.push(v);
+                    live_out.push((p, v));
                 }
                 if def_mark[p_] != v && in_mark[p_] != v {
                     work.push(p);
@@ -194,8 +199,8 @@ pub fn compute_block_liveness(func: &Function) -> BlockLiveness {
     BlockLiveness {
         start: s.start,
         end: s.end,
-        live_in,
-        live_out,
+        live_in: BlockSets(Csr::group(n, &live_in)),
+        live_out: BlockSets(Csr::group(n, &live_out)),
     }
 }
 

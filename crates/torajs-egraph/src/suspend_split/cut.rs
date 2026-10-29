@@ -94,8 +94,8 @@ pub(super) fn cut_points(f: &mut Function, frame: ValueId) -> Vec<Point> {
     let live = compute_block_liveness(f);
     for p in &mut points {
         let l = position(f, p.landing);
-        p.cross = (live.live_in[l].iter())
-            .map(ValueId)
+        p.cross = (live.live_in.of(l).iter())
+            .map(|&v| ValueId(v))
             .filter(|&v| v != frame)
             .collect();
     }

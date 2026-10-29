@@ -139,8 +139,8 @@ fn path_exploration_matches_the_dense_fix_point() {
         let got = compute_block_liveness(&func);
         let (live_in, live_out) = dense_fix_point(&func);
         for b in 0..func.blocks.len() {
-            let gi: Vec<u32> = got.live_in[b].iter().collect();
-            let go: Vec<u32> = got.live_out[b].iter().collect();
+            let gi: Vec<u32> = got.live_in.of(b).to_vec();
+            let go: Vec<u32> = got.live_out.of(b).to_vec();
             assert_eq!(gi, live_in[b].iter().copied().collect::<Vec<_>>());
             assert_eq!(go, live_out[b].iter().copied().collect::<Vec<_>>());
             seen_in += gi.len();
