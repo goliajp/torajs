@@ -1,14 +1,41 @@
-//! Which file a relative or absolute import specifier names: the path
-//! join, Bun's extension and `index` probing order, and the extensions
-//! tr compiles.
+//! Which file an import specifier names: the path join for relative
+//! and absolute specifiers, `node_modules` packages and `#` imports
+//! through `torajs-resolve` over the real file system, and the
+//! extensions tr compiles.
 
 use std::path::{Component, Path, PathBuf};
-use torajs_resolve::{Specifier, resolve_file};
+use torajs_resolve::{FileSystem, Module, ResolveError, Resolver, Specifier};
 
-/// Resolve a relative or absolute import specifier against the
-/// importer's directory, probing extensions and `index` files in Bun's
-/// order ([`resolve_file`]: `./a.b` finds `a.b.ts`, `./x.js` finds
-/// `x.ts`, `./d` finds `d/index.ts`). Always canonicalizes — the
+/// The `exports` / `imports` conditions a package entry is matched
+/// against, besides `default`: Bun 1.4.4 matches `bun`, `node` and
+/// `import` (not `module`, `module-sync` or `require`), and tr keys
+/// on its own name first.
+const CONDITIONS: &[&str] = &["torajs", "bun", "node", "import"];
+
+/// The file system as the build host sees it; symbolic links are
+/// followed (the found file is canonicalized after).
+struct HostFs;
+
+impl FileSystem for HostFs {
+    fn is_file(&self, path: &str) -> bool {
+        Path::new(path).is_file()
+    }
+
+    fn is_dir(&self, path: &str) -> bool {
+        Path::new(path).is_dir()
+    }
+
+    fn read_file(&self, path: &str) -> Option<String> {
+        std::fs::read_to_string(path).ok()
+    }
+}
+
+/// Resolve an import specifier against the importer's directory: a
+/// relative or absolute one probing extensions, `package.json` `"main"`
+/// and `index` files in Bun's order ([`Resolver::load_path`]: `./a.b`
+/// finds `a.b.ts`, `./x.js` finds `x.ts`, `./d` finds `d/index.ts`),
+/// a package through `node_modules` and `"exports"`, a `#` one
+/// through the enclosing package's `"imports"`. Always canonicalizes — the
 /// canonical form is the visited-set key, so two different relative
 /// spellings of the same file resolve to the same node and the cycle
 /// check fires once.
@@ -28,19 +55,29 @@ pub(super) fn resolve_path(base_dir: &Path, source: &str) -> Result<PathBuf, Str
 /// [`resolve_path`] with "no file at any probed path" as `Ok(None)`,
 /// apart from the specifiers that name a file tr cannot load.
 pub(super) fn find_module_file(base_dir: &Path, source: &str) -> Result<Option<PathBuf>, String> {
+    let resolver = Resolver::new(&HostFs, CONDITIONS);
     let mut joined: PathBuf = match Specifier::parse(source) {
         Ok(Specifier::Relative(rel)) => lexical(&base_dir.join(rel)),
         Ok(Specifier::Absolute(abs)) => lexical(Path::new(abs)),
-        Ok(Specifier::Builtin(name)) => {
+        Ok(Specifier::Builtin(name)) => return Err(builtin_unsupported(source, name)),
+        Ok(Specifier::Url(_)) => {
             return Err(format!(
-                "import {source}: built-in module node:{name} is not supported yet"
+                "import {source}: URL specifiers are not supported yet"
             ));
         }
-        Ok(Specifier::Hash(_) | Specifier::Url(_) | Specifier::Bare { .. }) => {
-            return Err(format!(
-                "import {source}: only relative and absolute specifiers resolve to files; \
-                 node_modules packages, tsconfig `paths`, `#` imports and URLs are not supported yet"
-            ));
+        Ok(spec @ (Specifier::Hash(_) | Specifier::Bare { .. })) => {
+            let from = utf8(base_dir, source)?;
+            let found = if matches!(spec, Specifier::Hash(_)) {
+                resolver.resolve_hash(source, from)
+            } else {
+                resolver.resolve_package(source, from)
+            };
+            return match found {
+                Ok(Module::File(file)) => compiled(source, PathBuf::from(file)).map(Some),
+                Ok(Module::Builtin(name)) => Err(builtin_unsupported(source, &name)),
+                Err(ResolveError::ModuleNotFound { .. }) => Ok(None),
+                Err(e) => Err(format!("import {source}: {e}")),
+            };
         }
         Err(e) => return Err(format!("import {source}: {e}")),
     };
@@ -49,13 +86,24 @@ pub(super) fn find_module_file(base_dir: &Path, source: &str) -> Result<Option<P
     if matches!(source.rsplit('/').next(), Some("" | "." | "..")) {
         joined.push("");
     }
-    let joined = joined
-        .to_str()
-        .ok_or_else(|| format!("import {source}: {} is not UTF-8", joined.display()))?;
-    let Some(found) = resolve_file(joined, |p| Path::new(p).is_file()) else {
+    let Some(found) = resolver.load_path(utf8(&joined, source)?) else {
         return Ok(None);
     };
-    let found = PathBuf::from(found);
+    compiled(source, PathBuf::from(found)).map(Some)
+}
+
+fn utf8<'p>(path: &'p Path, source: &str) -> Result<&'p str, String> {
+    path.to_str()
+        .ok_or_else(|| format!("import {source}: {} is not UTF-8", path.display()))
+}
+
+fn builtin_unsupported(source: &str, name: &str) -> String {
+    format!("import {source}: built-in module node:{name} is not supported yet")
+}
+
+/// The canonical path of a found file tr compiles; a file of another
+/// kind is an error naming it.
+fn compiled(source: &str, found: PathBuf) -> Result<PathBuf, String> {
     if let Some(ext) = uncompiled_extension(&found) {
         return Err(format!(
             "import {source}: {} is a .{ext} file; tr does not load .{ext} modules yet \
@@ -65,7 +113,6 @@ pub(super) fn find_module_file(base_dir: &Path, source: &str) -> Result<Option<P
     }
     found
         .canonicalize()
-        .map(Some)
         .map_err(|e| format!("canonicalize {}: {e}", found.display()))
 }
 

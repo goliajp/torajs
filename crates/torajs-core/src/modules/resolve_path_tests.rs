@@ -108,3 +108,56 @@ fn specifiers_that_name_no_file() {
         assert!(!is_builtin_module_source(s), "{s}");
     }
 }
+
+#[test]
+fn packages_resolve_through_node_modules_by_their_real_path() {
+    let disk = Disk::new(
+        "pkg",
+        &[
+            "src/p/package.json",
+            "src/p/index.js",
+            "app/package.json",
+            "app/lib/a.ts",
+            "app/m.tsx",
+        ],
+    );
+    let write = |f: &str, text: &str| std::fs::write(disk.0.join(f), text).unwrap();
+    write("src/p/package.json", r#"{"exports": "./index.js"}"#);
+    write(
+        "app/package.json",
+        r##"{"imports": {"#a": "./lib/a.js", "#m": "./m.tsx", "#fs": "node:fs"}}"##,
+    );
+    std::fs::create_dir_all(disk.0.join("app/node_modules")).unwrap();
+    std::os::unix::fs::symlink(disk.0.join("src/p"), disk.0.join("app/node_modules/p")).unwrap();
+    let lib = disk.0.join("app/lib");
+    // the symlink is followed: the module is the file at its real path
+    assert_eq!(
+        resolve_path(&lib, "p").unwrap(),
+        disk.0.join("src/p/index.js")
+    );
+    assert_eq!(
+        resolve_path(&lib, "#a").unwrap(),
+        disk.0.join("app/lib/a.ts")
+    );
+    assert!(
+        resolve_path(&lib, "#m")
+            .unwrap_err()
+            .contains("is a .tsx file")
+    );
+    assert!(
+        resolve_path(&lib, "#fs")
+            .unwrap_err()
+            .contains("node:fs is not supported")
+    );
+    assert!(
+        resolve_path(&lib, "p/x")
+            .unwrap_err()
+            .contains("not defined by \"exports\"")
+    );
+    assert!(
+        resolve_path(&lib, "#zz")
+            .unwrap_err()
+            .contains("not defined")
+    );
+    assert_eq!(find_module_file(&lib, "nope"), Ok(None));
+}

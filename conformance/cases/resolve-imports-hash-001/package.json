@@ -1,0 +1,9 @@
+{
+  "name": "hash-case",
+  "imports": {
+    "#util": "./util/index.js",
+    "#lib/*": "./lib/*.mjs",
+    "#cond": { "require": "./cond-require.ts", "bun": "./cond-bun.ts", "default": "./cond-default.ts" },
+    "#dep": "dep"
+  }
+}

@@ -1,5 +1,7 @@
 target/
 node_modules/
+# multi-file conformance cases carry their own package trees
+!conformance/cases/**/node_modules/
 *.swp
 .DS_Store
 
