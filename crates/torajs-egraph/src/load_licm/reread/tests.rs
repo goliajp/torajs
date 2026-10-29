@@ -276,3 +276,64 @@ fn a_frame_cell_literal_is_tracked() {
     // an address into the cell other than its inline slots escapes
     assert_eq!(promoted(48), 0);
 }
+
+/// `store_loop` over an array the header discipline drops: the entry
+/// appends one element with `push_any` tag `tag`, and the cold arm
+/// hands the array to `cold`, so the owned planner takes the loop.
+fn owned_loop_of(tag: i64, body: Vec<Inst>, cold: &str, exit: Vec<Inst>) -> Module {
+    let read = call(PUSH, vec![v(0), Operand::ConstI64(0)]);
+    let mut m = store_loop(heap_entry(), body, read);
+    m.funcs[PUSH as usize].name = cold.into();
+    m.funcs.push(decl("__torajs_arr_push_any"));
+    let push = call(4, vec![v(0), Operand::ConstI64(tag), Operand::ConstI64(0)]);
+    m.funcs[3].blocks[0].insts.push(push);
+    m.funcs[3].blocks[5].insts = exit;
+    m
+}
+
+fn owned_loop(body: Vec<Inst>, cold: &str, exit: Vec<Inst>) -> Module {
+    owned_loop_of(3, body, cold, exit)
+}
+
+#[test]
+fn an_owned_array_is_read_again_after_a_call_that_may_run_script() {
+    let mut m = owned_loop(vec![], "__torajs_arr_get_any_tag", vec![]);
+    let s = reread(&mut m);
+    assert_eq!((s.cells_promoted, s.rereads_placed), (2, 1));
+    let f = &m.funcs[3];
+    assert_eq!(loads(&f.blocks[1], 8) + loads(&f.blocks[2], 32), 0);
+    assert_eq!((loads(&f.blocks[3], 8), loads(&f.blocks[3], 32)), (1, 1));
+    // a call that writes no header leaves the cells as they were
+    let mut m = owned_loop(vec![], "__torajs_arr_get_any_value", vec![]);
+    let s = reread(&mut m);
+    assert_eq!((s.cells_promoted, s.rereads_placed), (2, 0));
+    // a release after the loop does not reach it
+    let exit = vec![mk(None, InstKind::RcDecAny(v(0)))];
+    let mut m = owned_loop(vec![], "__torajs_arr_get_any_tag", exit);
+    assert_eq!(reread(&mut m).cells_promoted, 2);
+    // an array that holds a string is not one of numbers
+    let mut m = owned_loop_of(4, vec![], "__torajs_arr_get_any_tag", vec![]);
+    assert_eq!(reread(&mut m).cells_promoted, 0);
+}
+
+#[test]
+fn an_owned_array_another_pointer_may_reach_keeps_the_loads() {
+    let tag = "__torajs_arr_get_any_tag";
+    // stored as a value, it may come back through any pointer
+    let keep = mk(None, InstKind::Store(v(0), v(9), 0));
+    let mut m = owned_loop(vec![keep], tag, vec![]);
+    assert_eq!(reread(&mut m).cells_promoted, 0);
+    // a store through a pointer that may be the array
+    let poke = || mk(None, InstKind::Store(Operand::ConstI64(1), v(9), 8));
+    let mut m = owned_loop(vec![poke()], tag, vec![]);
+    assert_eq!(reread(&mut m).cells_promoted, 0);
+    // a frame slot is never an array header
+    let mut m = owned_loop(vec![poke()], tag, vec![]);
+    let slot = mk(Some(9), InstKind::Alloca(Type::I64));
+    m.funcs[3].blocks[0].insts.insert(0, slot);
+    assert_eq!(reread(&mut m).cells_promoted, 2);
+    // a release inside the loop
+    let free = mk(None, InstKind::RcDecAny(v(0)));
+    let mut m = owned_loop(vec![free], tag, vec![]);
+    assert_eq!(reread(&mut m).cells_promoted, 0);
+}
