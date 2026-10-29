@@ -8,6 +8,7 @@
 //! interface is expected: the refusal is the conservative answer, a
 //! row read through the wrong signature is not.
 
+mod anon;
 mod class_row;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -71,6 +72,9 @@ pub(super) struct IfacePlan {
     /// class → its data members of another type stored otherwise
     /// than the interface's (`class_row::Fit::Retyped`)
     pub retyped: BTreeMap<String, Vec<String>>,
+    /// the fields of an object type written in place, which the
+    /// interface is declared under its synthetic name for (`anon`)
+    pub declare: Option<Vec<(crate::ast::PropKey, String)>>,
 }
 
 /// A top-level function's type parameters, parameters and return
@@ -86,39 +90,8 @@ pub(super) fn plan(ast: &Ast) -> Vec<IfacePlan> {
     // a loose row asks the assignability lattice, which consults the
     // witness table: the one a previous compile left must not answer
     super::admit::install(ast);
-    let mut decls = Decls {
-        fns: HashMap::new(),
-        class_fields: HashMap::new(),
-    };
-    let mut ifaces: Vec<(&str, Vec<Member>)> = Vec::new();
-    for s in crate::ast::toplevel_stmts_flat(ast) {
-        match s {
-            Stmt::FnDecl {
-                name,
-                type_params,
-                params,
-                return_type,
-                ..
-            } => {
-                decls
-                    .fns
-                    .insert(name, (type_params, params, return_type.as_deref()));
-            }
-            Stmt::TypeDecl {
-                name,
-                type_params,
-                fields,
-            } if type_params.is_empty() => {
-                if ast.class_parents.contains_key(name) {
-                    decls.class_fields.insert(name, fields);
-                } else if let Some(ms) = members_of(ast, name, fields) {
-                    ifaces.push((name, ms));
-                }
-            }
-            _ => {}
-        }
-    }
     let eq = crate::ast::vtable_slot::ann_eq::AnnEq::new(ast);
+    let (decls, ifaces, mut written) = declarations(ast, &eq);
     let mut classes: Vec<&str> = decls.class_fields.keys().copied().collect();
     classes.sort();
     let mut out = Vec::new();
@@ -155,9 +128,15 @@ pub(super) fn plan(ast: &Ast) -> Vec<IfacePlan> {
             .iter()
             .any(|m| matches!(m.kind, MemberKind::Method { .. }));
         let plain = plain_classes(&decls, &classes, &members, &rows, &loose);
+        // a written type every class of which reads at its own offsets
+        // keeps the plain field loads it has always had
+        let declare = written.remove(&iface);
+        if declare.is_some() && rows.keys().all(|c| plain.contains(c)) {
+            continue;
+        }
         let lit_faces = lit_row(&members);
         out.push(IfacePlan {
-            iface: iface.to_string(),
+            iface,
             members,
             lit_faces,
             classes: rows,
@@ -165,9 +144,66 @@ pub(super) fn plan(ast: &Ast) -> Vec<IfacePlan> {
             plain,
             loose: loose.into_keys().collect(),
             retyped,
+            declare,
         });
     }
     out
+}
+
+/// The interfaces to plan, as members: each object type declaration
+/// and each object type written in place that none declares (with its
+/// fields, `anon`); and the declarations the rows read.
+type Ifaces = Vec<(String, Vec<Member>)>;
+type Written = HashMap<String, Vec<(crate::ast::PropKey, String)>>;
+
+fn declarations<'a>(
+    ast: &'a Ast,
+    eq: &crate::ast::vtable_slot::ann_eq::AnnEq<'_>,
+) -> (Decls<'a>, Ifaces, Written) {
+    let mut decls = Decls {
+        fns: HashMap::new(),
+        class_fields: HashMap::new(),
+    };
+    let mut ifaces: Vec<(String, Vec<Member>)> = Vec::new();
+    let mut declared: Vec<&[(crate::ast::PropKey, String)]> = Vec::new();
+    for s in crate::ast::toplevel_stmts_flat(ast) {
+        match s {
+            Stmt::FnDecl {
+                name,
+                type_params,
+                params,
+                return_type,
+                ..
+            } => {
+                decls
+                    .fns
+                    .insert(name, (type_params, params, return_type.as_deref()));
+            }
+            Stmt::TypeDecl {
+                name,
+                type_params,
+                fields,
+            } if type_params.is_empty() => {
+                if ast.class_parents.contains_key(name) {
+                    decls.class_fields.insert(name, fields);
+                } else {
+                    declared.push(fields);
+                    if let Some(ms) = members_of(ast, name, fields) {
+                        ifaces.push((name.clone(), ms));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut written = HashMap::new();
+    for a in anon::candidates(ast, eq, &declared) {
+        if let Some(ms) = members_of(ast, &a.name, &a.fields) {
+            ifaces.push((a.name.clone(), ms));
+            written.insert(a.name, a.fields);
+        }
+    }
+    (decls, ifaces, written)
 }
 
 /// The members of an object type declaration, or `None` when one of

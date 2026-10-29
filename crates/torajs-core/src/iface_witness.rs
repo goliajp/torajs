@@ -159,6 +159,17 @@ pub fn synthesize_iface_witnesses(ast: &mut crate::ast::Ast) {
         ast.iface_slots = slots;
         return;
     }
+    // appended like the thunks below: an alias is read from anywhere in
+    // the program, and no top-level statement moves
+    for p in &plans {
+        if let Some(fields) = &p.declare {
+            ast.stmts.push(crate::ast::Stmt::TypeDecl {
+                name: p.iface.clone(),
+                type_params: Vec::new(),
+                fields: fields.clone(),
+            });
+        }
+    }
     let tables = crate::check_pipeline::collect_type_alias_tables(ast);
     let mut appended = Vec::new();
     for p in plans {
