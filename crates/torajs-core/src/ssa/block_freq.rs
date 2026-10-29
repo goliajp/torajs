@@ -55,21 +55,40 @@ pub fn block_freqs(func: &Function) -> Vec<u64> {
     let dom = DominatorTree::compute(func);
     let loops = LoopAnalysis::compute(func, &dom);
 
-    let mut preds: Vec<Vec<BlockId>> = vec![Vec::new(); n];
+    // `(target, source)` per edge in block order, grouped by target into
+    // one buffer: a vector per block would cost an allocation each
+    let mut edges: Vec<(u32, BlockId)> = Vec::new();
     for b in &func.blocks {
         match &b.term {
-            Terminator::Br(t) => preds[t.0 as usize].push(b.id),
+            Terminator::Br(t) => edges.push((t.0, b.id)),
             Terminator::CondBr {
                 then_blk, else_blk, ..
             } => {
-                preds[then_blk.0 as usize].push(b.id);
+                edges.push((then_blk.0, b.id));
                 if else_blk != then_blk {
-                    preds[else_blk.0 as usize].push(b.id);
+                    edges.push((else_blk.0, b.id));
                 }
             }
             Terminator::Ret(_) | Terminator::Unreachable => {}
         }
     }
+    let mut pred_at = vec![0u32; n + 1];
+    for &(t, _) in &edges {
+        pred_at[t as usize + 1] += 1;
+    }
+    for i in 0..n {
+        pred_at[i + 1] += pred_at[i];
+    }
+    let mut fill = pred_at.clone();
+    let mut pred_list = vec![BlockId(0); edges.len()];
+    for &(t, from) in &edges {
+        pred_list[fill[t as usize] as usize] = from;
+        fill[t as usize] += 1;
+    }
+    let preds = |b: BlockId| {
+        let i = b.0 as usize;
+        &pred_list[pred_at[i] as usize..pred_at[i + 1] as usize]
+    };
     // only a conditional branch has a cold arm
     let branches = (func.blocks.iter()).any(|b| matches!(b.term, Terminator::CondBr { .. }));
     let edge_odds: HashMap<(BlockId, BlockId), f64> = match branches {
@@ -88,7 +107,7 @@ pub fn block_freqs(func: &Function) -> Vec<u64> {
         odds[b.0 as usize] = match dom.immediate_dominator(b) {
             None => 1.0,
             Some(d) => {
-                let inflow = preds[b.0 as usize]
+                let inflow = preds(b)
                     .iter()
                     .filter(|p| dom.is_reachable(**p))
                     .map(|p| odds[p.0 as usize] * edge_odds.get(&(*p, b)).copied().unwrap_or(1.0))
