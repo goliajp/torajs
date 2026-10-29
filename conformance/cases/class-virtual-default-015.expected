@@ -1,0 +1,18 @@
+A false
+A true
+A false
+A true
+A false | A true
+A true | A false | A true
+B boolean false
+B false
+B boolean true
+B false
+B boolean false
+B boolean true
+B boolean false | B boolean true
+B undefined undefined | B boolean false | B boolean true
+H 1 undefined undefined
+H 2 boolean false
+H 3 boolean true
+G 4 true | G 5 false

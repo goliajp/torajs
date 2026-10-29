@@ -31,11 +31,17 @@ pub(super) fn stubs_by_method(table: &Table<'_>) -> HashMap<String, Vec<String>>
 /// binds the pad's boolean literal, the value the call site padded it
 /// with before the slot moved; `None` when the pad holds no such
 /// literal, and the position keeps the pad.
-pub(super) fn arrival(ast: &Ast, p: &Param, pad: Pad, i: usize, fixed: bool) -> Option<Binds> {
+pub(super) fn arrival(
+    ast: &Ast,
+    p: &Param,
+    pad: Pad,
+    i: usize,
+    fixed: impl FnOnce() -> bool,
+) -> Option<Binds> {
     if spells_undefined(p) {
         return Some(Binds::Arrived);
     }
-    if !fixed {
+    if !fixed() {
         return Some(Binds::Held);
     }
     match ast.get_expr(pad?.get(i)?.default?) {
@@ -90,13 +96,13 @@ mod tests {
                 ..param("boolean")
             },
         ];
-        let at = |i| arrival(&ast, &param("boolean"), Some(&pad), i, true);
+        let at = |i| arrival(&ast, &param("boolean"), Some(&pad), i, || true);
         assert!(matches!(at(0), Some(Binds::Pad(true))));
         assert!(at(1).is_none());
         assert!(at(2).is_none());
-        let num = arrival(&ast, &param("number"), Some(&pad), 1, true);
+        let num = arrival(&ast, &param("number"), Some(&pad), 1, || true);
         assert!(matches!(num, Some(Binds::Arrived)));
-        let plain = arrival(&ast, &param("boolean"), None, 0, false);
+        let plain = arrival(&ast, &param("boolean"), None, 0, || false);
         assert!(matches!(plain, Some(Binds::Held)));
     }
 }

@@ -47,7 +47,7 @@ use std::collections::HashMap;
 
 use super::super::super::super::apply_args::same_literal;
 use super::super::super::super::apply_args_materialize as materialize;
-use super::super::super::super::{Ast, ExprId, Param, Stmt};
+use super::super::super::super::{Ast, Expr, ExprId, GEN_METHOD_PREFIX, Param, Stmt};
 use super::super::split_rest;
 use crate::ast::arguments_object_walkers::body_has_any_arguments_touch;
 use bind::{Binds, build_row};
@@ -57,10 +57,9 @@ mod bind;
 mod held;
 mod pad;
 
-/// Every top-level declaration's parameters and whether its call can
-/// be handed on unchanged (not when the body suspends, or reads
-/// `arguments`), by name.
-type Table<'a> = HashMap<&'a str, (&'a [Param], bool)>;
+/// Every top-level declaration's parameters, body and whether it is a
+/// generator, by name.
+type Table<'a> = HashMap<&'a str, (&'a [Param], &'a [Stmt], bool)>;
 
 /// The parameters of the stub a call through a slot is padded from.
 type Pad<'a> = Option<&'a [Param]>;
@@ -101,23 +100,45 @@ fn table(ast: &Ast) -> Table<'_> {
                 body,
                 is_generator,
                 ..
-            } => {
-                let fixed = *is_generator
-                    || ast.async_fns.contains(name)
-                    || ast.async_generator_fns.contains(name)
-                    || body_has_any_arguments_touch(ast, body);
-                Some((name.as_str(), (params.as_slice(), fixed)))
-            }
+            } => Some((
+                name.as_str(),
+                (params.as_slice(), body.as_slice(), *is_generator),
+            )),
             _ => None,
         })
         .collect()
+}
+
+/// Whether the row's call cannot be handed on unchanged: its body
+/// suspends (a generator method's is the `function*` its forwarder
+/// returns, `return __cm_gen_C__m(this, …)`), or reads `arguments`.
+/// Scans the body, so only a row that would be held asks.
+fn fixed(ast: &Ast, table: &Table<'_>, r: &str) -> bool {
+    let (_, body, is_generator) = table[r];
+    is_generator
+        || ast.async_fns.contains(r)
+        || ast.async_generator_fns.contains(r)
+        || forwards_to_generator(ast, body)
+        || body_has_any_arguments_touch(ast, body)
+}
+
+/// A generator method's forwarder ends in the call that makes its
+/// generator object.
+fn forwards_to_generator(ast: &Ast, body: &[Stmt]) -> bool {
+    let Some(Stmt::Return(Some(e))) = body.last() else {
+        return false;
+    };
+    let Expr::Call { callee, .. } = ast.get_expr(*e) else {
+        return false;
+    };
+    matches!(ast.get_expr(*callee), Expr::Ident(n) if n.starts_with(GEN_METHOD_PREFIX))
 }
 
 /// Every row to touch, with the parameters it moves.
 fn plan(ast: &Ast) -> Vec<(String, RowMoves)> {
     let table = table(ast);
     // only a method default the call site supplies can disagree
-    let pads = table.iter().any(|(n, (ps, _))| {
+    let pads = table.iter().any(|(n, (ps, _, _))| {
         n.starts_with("__cm_")
             && ps
                 .iter()
@@ -157,7 +178,7 @@ fn row_moves(ast: &Ast, table: &Table<'_>, r: &str, moved: &[usize], pad: Pad) -
         .filter_map(|(i, p)| {
             let binds = match p.default {
                 _ if stub => Binds::Spelling,
-                None => arrival(ast, p, pad, i, table[r].1)?,
+                None => arrival(ast, p, pad, i, || fixed(ast, table, r))?,
                 Some(d) if carries(ast, d) => Binds::Default(d),
                 Some(_) => Binds::Spelling,
             };
@@ -168,7 +189,7 @@ fn row_moves(ast: &Ast, table: &Table<'_>, r: &str, moved: &[usize], pad: Pad) -
 
 /// A declaration's parameters past its leading `__this`.
 fn user_params<'a>(table: &Table<'a>, name: &str) -> Option<&'a [Param]> {
-    let (ps, _) = *table.get(name)?;
+    let (ps, _, _) = *table.get(name)?;
     (ps.first()?.name == "__this").then(|| &ps[1..])
 }
 
@@ -206,7 +227,7 @@ fn plan_root(
         let required: Vec<&String> = (rows.iter().zip(&lists))
             .filter_map(|(r, ps)| ps[i].default.is_none().then_some(r))
             .collect();
-        let bound = |r: &&String| arrival(ast, &head[i], pad, i, table[r.as_str()].1).is_some();
+        let bound = |r: &&String| arrival(ast, &head[i], pad, i, || fixed(ast, table, r)).is_some();
         if required.len() == lists.len() || !required.iter().all(bound) {
             continue;
         }
@@ -256,7 +277,6 @@ fn same_default(ast: &Ast, a: Option<ExprId>, b: Option<ExprId>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ast::Expr;
 
     /// `class A { t(x: <ty> = a) }` + `class B extends A { t(x: <ty> = b) }`
     /// with the dispatcher stub the desugar mints for them.

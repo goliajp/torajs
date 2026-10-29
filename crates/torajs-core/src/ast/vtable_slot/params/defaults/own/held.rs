@@ -46,43 +46,20 @@ struct Twin {
 /// Give each touched declaration its new parameters and its guards,
 /// and each held one its twin.
 pub(super) fn install(ast: &mut Ast, mut rows: HashMap<String, RowEdit>) {
-    let held: Vec<String> = (rows.iter())
-        .filter(|(_, e)| e.2.is_some())
-        .map(|(n, _)| n.clone())
-        .collect();
-    for n in held {
-        let Some(ps) = final_params(ast, &n, &rows[&n].0) else {
-            continue;
-        };
-        let carriers = rows[&n].2.as_ref().map_or(Vec::new(), |t| t.0.clone());
-        let fwd = forward(ast, &twin_name(&n), &ps, &carriers);
-        rows.get_mut(&n).map(|e| e.1.splice(0..0, fwd));
-    }
+    // the guards and the hand-on add expressions while the body is edited
+    let mut stmts = std::mem::take(&mut ast.stmts);
     let mut twins = Vec::new();
-    install_in(&mut ast.stmts, &ast.exprs, &mut rows, &mut twins);
+    install_in(&mut stmts, ast, &mut rows, &mut twins);
+    ast.stmts = stmts;
     for t in twins {
         mint(ast, t);
     }
 }
 
+/// `__cmheld_<C>__<m>` for the row `__cm_<C>__<m>`.
 fn twin_name(row: &str) -> String {
-    format!("__cmheld_{}", row.strip_prefix("__cm_").unwrap_or(row))
-}
-
-/// The row's parameters once its edit is applied.
-fn final_params(ast: &Ast, name: &str, edit: &[(usize, Param)]) -> Option<Vec<Param>> {
-    let mut ps = super::super::super::super::super::toplevel_stmts_flat(ast)
-        .into_iter()
-        .find_map(|s| match s {
-            Stmt::FnDecl {
-                name: n, params, ..
-            } if n == name => Some(params.clone()),
-            _ => None,
-        })?;
-    for (pi, p) in edit {
-        *ps.get_mut(*pi)? = p.clone();
-    }
-    Some(ps)
+    let own = (row.strip_prefix("__cm_")).expect("a held row is a class method's");
+    format!("__cmheld_{own}")
 }
 
 /// `if (<carrier> === undefined) return <twin>(…every parameter);`,
@@ -119,13 +96,13 @@ fn forward(ast: &mut Ast, twin: &str, ps: &[Param], carriers: &[String]) -> Vec<
 
 fn install_in(
     stmts: &mut [Stmt],
-    exprs: &[Expr],
+    ast: &mut Ast,
     rows: &mut HashMap<String, RowEdit>,
     twins: &mut Vec<Twin>,
 ) {
     for s in stmts {
         match s {
-            Stmt::Multi(inner) => install_in(inner, exprs, rows, twins),
+            Stmt::Multi(inner) => install_in(inner, ast, rows, twins),
             Stmt::FnDecl {
                 name,
                 type_params,
@@ -135,15 +112,17 @@ fn install_in(
                 span,
                 ..
             } => {
-                let Some((ps, head, twin)) = rows.remove(name.as_str()) else {
+                let Some((ps, mut head, twin)) = rows.remove(name.as_str()) else {
                     continue;
                 };
                 for (pi, p) in ps {
                     params[pi] = p;
                 }
-                if let Some((_, twin_head)) = twin {
+                if let Some((carriers, twin_head)) = twin {
                     let mut held = body.clone();
-                    materialize::splice_guards(&mut held, twin_head, 0, exprs);
+                    materialize::splice_guards(&mut held, twin_head, 0, &ast.exprs);
+                    let fwd = forward(ast, &twin_name(name), params, &carriers);
+                    head.splice(0..0, fwd);
                     twins.push(Twin {
                         name: twin_name(name),
                         type_params: type_params.clone(),
@@ -153,7 +132,7 @@ fn install_in(
                         body: held,
                     });
                 }
-                materialize::splice_guards(body, head, 0, exprs);
+                materialize::splice_guards(body, head, 0, &ast.exprs);
             }
             _ => {}
         }
