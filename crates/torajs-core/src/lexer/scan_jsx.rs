@@ -337,18 +337,30 @@ mod tests {
 
     #[test]
     fn generator_type_parameters_stay_type_parameters() {
-        for src in ["const g = function* <T>(xs: T[]) {}", "async function* <T>(x: T) {}"] {
+        for src in [
+            "const g = function* <T>(xs: T[]) {}",
+            "async function* <T>(x: T) {}",
+        ] {
             let t = toks(src);
             assert!(t.contains(&Token::Lt), "{src}: {t:?}");
-            assert!(!t.iter().any(|x| matches!(x, Token::JsxIdent(_))), "{src}: {t:?}");
+            assert!(
+                !t.iter().any(|x| matches!(x, Token::JsxIdent(_))),
+                "{src}: {t:?}"
+            );
         }
     }
 
     #[test]
     fn comments_are_skipped_when_telling_type_parameters_apart() {
-        for src in ["const f = <T /*c*/,>(x: T) => x", "const f = <T // c\n,>(x: T) => x"] {
+        for src in [
+            "const f = <T /*c*/,>(x: T) => x",
+            "const f = <T // c\n,>(x: T) => x",
+        ] {
             let t = toks(src);
-            assert!(!t.iter().any(|x| matches!(x, Token::JsxIdent(_))), "{src}: {t:?}");
+            assert!(
+                !t.iter().any(|x| matches!(x, Token::JsxIdent(_))),
+                "{src}: {t:?}"
+            );
         }
     }
 
