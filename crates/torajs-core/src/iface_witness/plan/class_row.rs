@@ -85,7 +85,7 @@ pub(super) fn class_row(
                     None if m.optional && !has_accessor(ast, c, &m.key) => {
                         (Body::DynGet, Body::DynSet)
                     }
-                    None => return None,
+                    None => accessor_faces(ast, d, eq, c, m)?,
                 };
                 row.push((get_face(&m.key), i, get));
                 row.push((set_face(&m.key), i, set));
@@ -104,6 +104,58 @@ fn declarer(ast: &Ast, d: &Decls<'_>, c: &str, key: &str) -> Option<String> {
         let name = format!("__cm_{x}__{key}");
         if d.fns.contains_key(name.as_str()) {
             return Some(name);
+        }
+        hops = hops.checked_sub(1)?;
+        cur = ast.class_parents.get(&x).cloned().flatten();
+    }
+    None
+}
+
+/// The faces of a data member `c` declares as an accessor whose getter
+/// answers the interface's type: the get face reads the member, which
+/// runs the getter; the set face writes it through the setter when one
+/// takes that type, and through the instance's dynamic properties
+/// otherwise, where §10.1.9.2 finds the accessor and its missing
+/// setter. `None` when no getter is declared, or its return is not
+/// the interface's type as annotated.
+fn accessor_faces(
+    ast: &Ast,
+    d: &Decls<'_>,
+    eq: &crate::ast::vtable_slot::ann_eq::AnnEq<'_>,
+    c: &str,
+    m: &Member,
+) -> Option<(Body, Body)> {
+    let get = accessor_fn(ast, &ast.accessor_getters, c, &m.key)?;
+    let (_, _, ret) = d.fns.get(get.as_str())?;
+    if !eq.same(ret.map(str::trim)?, &m.ann) {
+        return None;
+    }
+    let typed_set = accessor_fn(ast, &ast.accessor_setters, c, &m.key)
+        .and_then(|s| d.fns.get(s.as_str()).map(|f| f.1))
+        .and_then(|ps| ps.get(1)?.type_ann.as_deref())
+        .is_some_and(|a| eq.same(a, &m.ann));
+    let set = if typed_set {
+        Body::FieldSet
+    } else {
+        Body::DynSet
+    };
+    Some((Body::FieldGet, set))
+}
+
+/// The accessor face `faces` records for `key` on `c` or its nearest
+/// ancestor declaring one.
+fn accessor_fn(
+    ast: &Ast,
+    faces: &std::collections::HashMap<(String, crate::ast::PropKey), String>,
+    c: &str,
+    key: &str,
+) -> Option<String> {
+    let k = crate::ast::PropKey::from(key);
+    let mut cur = Some(c.to_string());
+    let mut hops = ast.class_parents.len() + 1;
+    while let Some(x) = cur {
+        if let Some(f) = faces.get(&(x.clone(), k.clone())) {
+            return Some(f.clone());
         }
         hops = hops.checked_sub(1)?;
         cur = ast.class_parents.get(&x).cloned().flatten();
