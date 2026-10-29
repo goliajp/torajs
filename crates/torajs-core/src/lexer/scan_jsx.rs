@@ -55,6 +55,7 @@ impl Jsx {
         rbrace_closed_block: bool,
     ) -> bool {
         !self.follows(out)
+            && !generator_head(out)
             && opens_element(bytes, i, out.last().map(|s| &s.token), rbrace_closed_block)
     }
 
@@ -96,6 +97,16 @@ impl Jsx {
         }
         Ok(())
     }
+}
+
+/// `function*` (or `async function*`) just ended: the `<` after it
+/// starts the generator's type parameters, not an element, though `*`
+/// is a token after which an expression may start.
+fn generator_head(out: &[Spanned]) -> bool {
+    matches!(
+        out,
+        [.., p, s] if p.token == Token::Function && s.token == Token::Star
+    )
 }
 
 /// Does the `<` at `i` open a JSX element? Only where an expression can
@@ -274,11 +285,26 @@ fn tag_step(
     Ok(())
 }
 
+/// Skips white space and comments, as TypeScript's look-ahead does
+/// when it tells a type parameter list from an element.
 fn skip_ws(bytes: &[u8], mut p: usize) -> usize {
-    while p < bytes.len() && matches!(bytes[p], b' ' | b'\t' | 0x0B | 0x0C | b'\r' | b'\n') {
-        p += 1;
+    loop {
+        while p < bytes.len() && matches!(bytes[p], b' ' | b'\t' | 0x0B | 0x0C | b'\r' | b'\n') {
+            p += 1;
+        }
+        match bytes.get(p..p + 2) {
+            Some(b"//") => {
+                while p < bytes.len() && !matches!(bytes[p], b'\n' | b'\r') {
+                    p += 1;
+                }
+            }
+            Some(b"/*") => match bytes[p + 2..].windows(2).position(|w| w == b"*/") {
+                Some(k) => p += k + 4,
+                None => return bytes.len(),
+            },
+            _ => return p,
+        }
     }
-    p
 }
 
 fn word_end(bytes: &[u8], mut p: usize) -> usize {
@@ -307,6 +333,23 @@ mod tests {
 
     fn text(s: &str) -> Token {
         Token::JsxText(s.to_string())
+    }
+
+    #[test]
+    fn generator_type_parameters_stay_type_parameters() {
+        for src in ["const g = function* <T>(xs: T[]) {}", "async function* <T>(x: T) {}"] {
+            let t = toks(src);
+            assert!(t.contains(&Token::Lt), "{src}: {t:?}");
+            assert!(!t.iter().any(|x| matches!(x, Token::JsxIdent(_))), "{src}: {t:?}");
+        }
+    }
+
+    #[test]
+    fn comments_are_skipped_when_telling_type_parameters_apart() {
+        for src in ["const f = <T /*c*/,>(x: T) => x", "const f = <T // c\n,>(x: T) => x"] {
+            let t = toks(src);
+            assert!(!t.iter().any(|x| matches!(x, Token::JsxIdent(_))), "{src}: {t:?}");
+        }
     }
 
     #[test]
