@@ -383,7 +383,7 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
         cache.dir().display(),
         cache_record.entries_found,
         cache_record.check,
-        cache_record.checked_cell
+        cache_record.checked_cells
     );
     let (rows, calibration) = passes::Passes {
         cases: &cases,

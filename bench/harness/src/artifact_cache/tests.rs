@@ -106,7 +106,7 @@ fn spot_check_keeps_a_matching_cache_and_empties_a_stale_one() {
     let rec = spot_check(&cache, &cases, &runners, &t.0, 7).unwrap();
     assert_eq!(rec.check, Check::Match);
     assert_eq!(rec.check_seed, 7);
-    assert_eq!(rec.checked_cell.as_deref(), Some("k × cp"));
+    assert_eq!(rec.checked_cells, ["k × cp"]);
     assert!(cache.lookup(&k).is_some());
 
     // an entry the compiler no longer makes
@@ -117,6 +117,7 @@ fn spot_check_keeps_a_matching_cache_and_empties_a_stale_one() {
     assert_eq!(
         rec.check,
         Check::MismatchCleared {
+            cell: "k × cp".into(),
             cached: sha256_hex(b"older bytes"),
             rebuilt: Some(sha256_hex(b"source bytes")),
         }
@@ -153,4 +154,53 @@ fn spot_check_builds_at_the_fixed_cell_path() {
         std::fs::read_to_string(&build).unwrap(),
         build.to_string_lossy()
     );
+}
+
+/// Inputs outside the key (SDK, linker, toolchain revision) move one
+/// toolchain at a time: a stale runner is caught whichever cell the seed
+/// picks for the others, and its staleness empties every runner's entries.
+#[test]
+fn spot_check_checks_every_caching_runner() {
+    let t = TempDir::new("each");
+    let good = copy_runner(true);
+    let stale = Runner {
+        name: "cq".into(),
+        compile: Some("/bin/cp -f {src} {out}".into()),
+        ..copy_runner(true)
+    };
+    let uncached = Runner {
+        name: "cr".into(),
+        compile: Some("/usr/bin/false {src} {out}".into()),
+        ..copy_runner(false)
+    };
+    let a = case_in(&t.0, "same bytes");
+    let runners = [uncached, good, stale];
+    for seed in 0..8 {
+        let cache = Cache::new(t.0.join(format!("cache-{seed}")));
+        let art = t.0.join("art");
+        std::fs::write(&art, "same bytes").unwrap();
+        cache
+            .store(&key_for(&a, &runners[1], &t.0), &art, 1.0)
+            .unwrap();
+        let ok = spot_check(&cache, std::slice::from_ref(&a), &runners, &t.0, seed).unwrap();
+        assert_eq!(ok.check, Check::Match);
+        assert_eq!(ok.checked_cells, ["k × cp"]);
+
+        std::fs::write(&art, "older bytes").unwrap();
+        cache
+            .store(&key_for(&a, &runners[2], &t.0), &art, 1.0)
+            .unwrap();
+        let rec = spot_check(&cache, std::slice::from_ref(&a), &runners, &t.0, seed).unwrap();
+        assert_eq!(rec.entries_found, 2);
+        assert_eq!(rec.checked_cells, ["k × cp", "k × cq"], "seed {seed}");
+        assert_eq!(
+            rec.check,
+            Check::MismatchCleared {
+                cell: "k × cq".into(),
+                cached: sha256_hex(b"older bytes"),
+                rebuilt: Some(sha256_hex(b"same bytes")),
+            }
+        );
+        assert!(!cache.dir().exists());
+    }
 }

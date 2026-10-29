@@ -8,11 +8,12 @@
 //! every run.
 //!
 //! The key trusts that the compiler is deterministic and that nothing
-//! outside the key (headers, SDK, environment) moved. Every run checks
-//! that before any entry is used: one cached cell, picked from the run's
-//! seed, is compiled again, and a digest that differs from the cached one
-//! empties the whole cache, so the run goes on cold and no reading in it
-//! rests on a cached binary.
+//! outside the key (headers, SDK, linker, deployment target, toolchain
+//! revision) moved. Those inputs differ per toolchain, so every run checks
+//! each caching runner before any entry is used: one of that runner's
+//! cached cells, picked from the run's seed, is compiled again, and any
+//! digest that differs from the cached one empties the whole cache, so the
+//! run goes on cold and no reading in it rests on a cached binary.
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -165,11 +166,12 @@ impl Cache {
 #[derive(Debug, Serialize)]
 pub struct CacheRecord {
     pub dir: String,
-    /// Picks the cell the spot check compiles again.
+    /// Picks the cell the spot check compiles again for each runner.
     pub check_seed: u64,
     /// Cells of this run that had an entry before the check.
     pub entries_found: usize,
-    pub checked_cell: Option<String>,
+    /// One cell per runner with entries, in the order they were checked.
+    pub checked_cells: Vec<String>,
     pub check: Check,
     /// Rows of this run built from a cached artifact.
     pub hits: usize,
@@ -181,16 +183,18 @@ pub enum Check {
     /// Nothing cached for this run's cells: nothing to check.
     NoEntry,
     Match,
-    /// The rebuilt artifact differs from the cached one (or the rebuild
-    /// failed): the cache was emptied before any entry was used.
+    /// The rebuilt artifact of `cell` differs from the cached one (or the
+    /// rebuild failed): the cache was emptied before any entry was used.
     MismatchCleared {
+        cell: String,
         cached: String,
         rebuilt: Option<String>,
     },
 }
 
-/// Compiles one cached cell again, picked by `seed`, and empties the cache
-/// when the result differs from the entry. Runs before any entry is used.
+/// Compiles one cached cell of each caching runner again, picked by
+/// `seed`, and empties the cache when any result differs from its entry.
+/// Runs before any entry is used.
 pub fn spot_check(
     cache: &Cache,
     cases: &[Case],
@@ -198,34 +202,63 @@ pub fn spot_check(
     workspace: &Path,
     seed: u64,
 ) -> Result<CacheRecord> {
-    let mut found = Vec::new();
-    for r in runners.iter().filter(|r| r.cache) {
+    let mut record = CacheRecord {
+        dir: cache.dir().to_string_lossy().to_string(),
+        check_seed: seed,
+        entries_found: 0,
+        checked_cells: Vec::new(),
+        check: Check::NoEntry,
+        hits: 0,
+    };
+    let mut picks = Vec::new();
+    for (ri, r) in runners.iter().enumerate().filter(|(_, r)| r.cache) {
         let Some(version) = r.detect_version(workspace) else {
             continue;
         };
+        let mut found = Vec::new();
         for c in cases {
             let src = crate::runner::resolve_src(&c.dir, &r.src_filename);
             if let Some(key) = CellKey::of(r, c, &src, workspace, &version)
                 && let Some(hit) = cache.lookup(&key)
             {
-                found.push((c, r, src, hit));
+                found.push((c, src, hit));
             }
         }
+        record.entries_found += found.len();
+        if !found.is_empty() {
+            let mixed = seed
+                .wrapping_add(ri as u64)
+                .wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            picks.push((r, found.swap_remove((mixed >> 32) as usize % found.len())));
+        }
     }
-    let mut record = CacheRecord {
-        dir: cache.dir().to_string_lossy().to_string(),
-        check_seed: seed,
-        entries_found: found.len(),
-        checked_cell: None,
-        check: Check::NoEntry,
-        hits: 0,
-    };
-    if found.is_empty() {
-        return Ok(record);
+    for (r, (c, src, hit)) in picks {
+        let cell = format!("{} × {}", c.name, r.name);
+        record.checked_cells.push(cell.clone());
+        let rebuilt = rebuild(cache, c, r, &src, workspace)?;
+        if rebuilt.as_deref() != Some(hit.sha256.as_str()) {
+            cache.clear()?;
+            record.check = Check::MismatchCleared {
+                cell,
+                cached: hit.sha256,
+                rebuilt,
+            };
+            return Ok(record);
+        }
+        record.check = Check::Match;
     }
-    let pick = (seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32) as usize % found.len();
-    let (c, r, src, hit) = &found[pick];
-    record.checked_cell = Some(format!("{} × {}", c.name, r.name));
+    Ok(record)
+}
+
+/// Compiles `c` with `r` at the cell's fixed build path; the digest of
+/// what it wrote, `None` when the compile failed.
+fn rebuild(
+    cache: &Cache,
+    c: &Case,
+    r: &Runner,
+    src: &Path,
+    workspace: &Path,
+) -> Result<Option<String>> {
     let out = cache.build_path(&crate::bench::out_name(&c.name, &r.name))?;
     let ctx = TemplateContext {
         src: src.to_string_lossy().to_string(),
@@ -234,19 +267,9 @@ pub fn spot_check(
         workspace: workspace.to_string_lossy().to_string(),
     };
     let template = r.compile.as_ref().expect("a cached runner compiles");
-    let rebuilt = crate::bench::compile_once(&ctx.substitute(template))
+    Ok(crate::bench::compile_once(&ctx.substitute(template))
         .then(|| std::fs::read(&out).ok().map(|b| sha256_hex(&b)))
-        .flatten();
-    if rebuilt.as_deref() == Some(hit.sha256.as_str()) {
-        record.check = Check::Match;
-    } else {
-        cache.clear()?;
-        record.check = Check::MismatchCleared {
-            cached: hit.sha256.clone(),
-            rebuilt,
-        };
-    }
-    Ok(record)
+        .flatten())
 }
 
 #[cfg(test)]
