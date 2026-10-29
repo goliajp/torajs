@@ -300,9 +300,9 @@ pub(crate) fn try_lower(
             }
             return Some(Operand::Value(cmp));
         }
-        // RFC 20260710 C2a/C2b — fn-typed slots (Str-shaped oddball)
-        // and refcounted pointer slots (generic Tag::Undefined cell)
-        // join the sentinel-capable set.
+        // RFC 20260710 C2a/C2b — fn-typed slots and refcounted
+        // pointer slots (both the generic Tag::Undefined cell) join
+        // the sentinel-capable set.
         if !matches!(val_ty, Type::Str | Type::Substr | Type::FnSig(_))
             && !val_ty.spells_undef_with_generic_cell()
         {

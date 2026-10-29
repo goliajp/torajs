@@ -36,17 +36,19 @@ pub fn parse_program(
 /// the first appended Stmt in `target.stmts` (caller can drain from
 /// there to extract just the new section).
 ///
-/// Used by `modules::resolve_imports` to merge an imported file's AST
-/// into the main file's AST without an ExprId remap pass — every Expr
-/// landed via `add_expr`, which mints a fresh u32 from the current
-/// `exprs.len()`, so values originating in the imported file are
-/// already indexed correctly within the merged arena.
+/// Used by [`parse`] and by the desugars that inject a helper's source
+/// (the async driver, the generator and for-of helpers,
+/// `Array.fromAsync`, `DisposableStack`) to merge that AST into the
+/// program's without an ExprId remap pass; module files go through
+/// [`parse_into_as`], which shares this body. Every Expr landed via
+/// `add_expr`, which mints a fresh u32 from the current `exprs.len()`,
+/// so values originating in the merged source are already indexed
+/// correctly within the arena.
 ///
 /// The Parser-internal `desugar_id` counter is seeded with the current
 /// arena length so any temp-name minting (`__step_<n>`, etc.) emitted
-/// by parse-time desugars in the imported file can't collide with
-/// names already minted while parsing the main file (or any earlier
-/// imported file).
+/// by parse-time desugars in the merged source can't collide with
+/// names already minted while parsing earlier sources.
 pub fn parse_into(source: &str, tokens: &[Spanned], target: &mut Ast) -> Result<usize, String> {
     parse_into_eval(source, tokens, target, false, false)
 }

@@ -35,9 +35,10 @@ use crate::ssa_lower::LowerCtx;
 ///   value beside a top-level function, whose join boxes both arms,
 ///   or a cell beside a top-level function, which the join turns into
 ///   its cell. `??`, `||` and `&&` join in the left's slot.
-/// - `null` / `undefined` literal — nothing to dispatch directly, and a
-///   FnSig slot spells `undefined` with the Str cell, which no closure
-///   slot the binding's value moves into reads as `undefined`.
+/// - `null` / `undefined` literal — nothing to dispatch directly, so a
+///   code-address slot buys nothing; the closure slot spells
+///   `undefined` with the same generic cell a FnSig slot does, and it
+///   also holds a closure the binding is later given.
 pub(super) fn init_yields_closure_cell(ctx: &LowerCtx, init: ExprId) -> bool {
     match ctx.ast.get_expr(init) {
         Expr::Closure { .. } => true,

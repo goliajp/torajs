@@ -206,7 +206,8 @@ fn init_holds_cell(
     let calls_cell_fn = matches!(ast.get_expr(peeled), Expr::Call { callee, .. }
         if matches!(ast.get_expr(*callee), Expr::Ident(f) if cell_fns.contains(f.as_str())));
     // a `null` / `undefined` init leaves nothing to dispatch directly,
-    // and a FnSig slot's `undefined` is not a closure slot's
+    // so a code-address slot buys nothing (both slots spell `undefined`
+    // with the same generic cell)
     let nullish = matches!(ast.get_expr(peeled), Expr::Null)
         || matches!(ast.get_expr(peeled), Expr::Ident(n) if n == "undefined");
     // an alias of a binding whose slot already holds a cell

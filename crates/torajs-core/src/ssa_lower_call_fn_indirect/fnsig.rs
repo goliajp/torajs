@@ -7,8 +7,9 @@ use crate::ssa_lower::LowerCtx;
 
 /// A FnSig callee value (`mk()(x)`, `none()!(x)`): the direct
 /// CallIndirect, behind the nullish test when the value may be
-/// `undefined` or `null`, which a FnSig slot spells with the Str cell
-/// and NULL (§13.3.6.1 throws a TypeError on calling either).
+/// `undefined` or `null`, which a FnSig slot spells with the generic
+/// undefined cell and NULL (§13.3.6.1 throws a TypeError on calling
+/// either).
 pub(super) fn emit_value_callee(
     ctx: &mut LowerCtx<'_>,
     (eid, callee): (ExprId, ExprId),
