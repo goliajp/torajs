@@ -9,3 +9,5 @@ detect = "/opt/homebrew/opt/llvm/bin/clang --version"
 src_filename = "main.c"
 compile = "/opt/homebrew/opt/llvm/bin/clang -O3 -march=native -std=c17 -isysroot /Library/Developer/CommandLineTools/SDKs/MacOSX.sdk {src} -o {out}"
 run = "{out}"
+# artifact kept across runs, keyed by source, compiler version and command
+cache = true

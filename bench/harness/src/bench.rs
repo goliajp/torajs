@@ -1,6 +1,7 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::path::Path;
 
+use crate::artifact_cache::{Cache, CellKey};
 use crate::case::Case;
 use crate::exec::{PER_EXEC_TIMEOUT, spawn_output_bounded};
 use crate::hyperfine::hyperfine_one;
@@ -29,19 +30,15 @@ pub(crate) fn out_name(case: &str, runner: &str) -> String {
     name
 }
 
-/// Hex-encoded SHA-256 of a file's contents, via the in-house
-/// `torajs_crypto::sha2::sha256` (no external dep).
 fn file_sha256_hex(path: &Path) -> Option<String> {
-    let bytes = std::fs::read(path).ok()?;
-    let digest = torajs_crypto::sha2::sha256(&bytes);
-    let mut hex = String::with_capacity(64);
-    for b in digest {
-        use std::fmt::Write;
-        let _ = write!(hex, "{b:02x}");
-    }
-    Some(hex)
+    Some(crate::artifact_cache::sha256_hex(
+        &std::fs::read(path).ok()?,
+    ))
 }
 
+/// Pass 1 compiles (or takes a cached comparator artifact); passes 2+
+/// reuse the artifact pass 1 left at `{out}` and its compile_ms, since
+/// source and compiler do not change within one harness invocation.
 pub fn run_one(
     case: &Case,
     runner: &Runner,
@@ -49,6 +46,7 @@ pub fn run_one(
     workspace: &Path,
     cached_compile_ms: Option<f64>,
     pass: usize,
+    cache: Option<&Cache>,
 ) -> Result<RunOutcome> {
     let src_path = crate::runner::resolve_src(&case.dir, &runner.src_filename);
     if !src_path.exists() {
@@ -79,86 +77,56 @@ pub fn run_one(
     };
 
     let mut outcome = RunOutcome::new(&case.name, &runner.name);
+    let key = cache.and_then(|_| CellKey::of(runner, case, &src_path, workspace, &version));
     outcome.runtime_version = Some(version);
 
     if let Some(compile_template) = &runner.compile {
-        let compile_cmd = ctx.substitute(compile_template);
-        let compile_env: Vec<(String, String)> = Vec::new();
-
-        // Compile must run at least once per pass to produce the
-        // artifact that the run-side timing executes. The compile_ms
-        // METRIC, however, is deterministic across passes (source +
-        // compiler unchanged within a single bench-harness invocation),
-        // so on passes 2+ we skip hyperfine's repeated compile
-        // measurements and just produce the artifact via one
-        // `exec_capture_status` invocation, reusing the first-pass
-        // compile_ms. Saves (warmup + runs) compile invocations per
-        // (case, runner) per pass — the dominant savings on
-        // `--runs N` runs (hardev bench B4).
-        match exec_capture_status(&compile_cmd, &compile_env) {
-            Ok(()) => {}
-            Err(CompileError::NotYetImplemented(stderr)) => {
-                outcome.status = Status::Skipped;
-                outcome.error = Some(stderr);
-                return Ok(outcome);
-            }
-            Err(CompileError::Real(msg)) => {
-                outcome.status = Status::Failed;
-                outcome.error = Some(format!("compile failed: {msg}"));
-                return Ok(outcome);
-            }
+        let build_path = match (cache, &key) {
+            (Some(c), Some(_)) => c.build_path(&out_name(&case.name, &runner.name))?,
+            _ => out_path.clone(),
+        };
+        let compile_cmd = TemplateContext {
+            src: ctx.src.clone(),
+            out: build_path.to_string_lossy().to_string(),
+            case: ctx.case.clone(),
+            workspace: ctx.workspace.clone(),
         }
-        if let Some(cached) = cached_compile_ms {
-            outcome.compile_ms = Some(cached);
-        } else {
-            match hyperfine_one(
-                &compile_cmd,
-                case.compile_warmup,
-                case.compile_runs,
-                &compile_env,
-            ) {
-                Ok(stats) => outcome.compile_ms = Some(stats.median_ms),
-                Err(e) => {
-                    outcome.status = Status::Failed;
-                    outcome.error = Some(format!("hyperfine compile: {e:#}"));
-                    return Ok(outcome);
-                }
-            }
-        }
-        if cached_compile_ms.is_none()
-            && let Some(switch) = &runner.phases_env
-        {
-            outcome.compile_phases_ms = crate::phases::compile_phases(&compile_cmd, switch);
+        .substitute(compile_template);
+        let reused = cached_compile_ms.is_some() && out_path.is_file();
+        let hit = match (reused, cache, &key) {
+            (false, Some(c), Some(k)) => c.lookup(k),
+            _ => None,
+        };
+        let first = cached_compile_ms.is_none();
+        if reused {
+            outcome.compile_ms = cached_compile_ms;
+        } else if let Some(hit) = hit {
+            std::fs::copy(&hit.bin, &out_path)
+                .with_context(|| format!("copying cached {}", hit.bin.display()))?;
+            outcome.compile_ms = Some(hit.compile_ms);
+            outcome.cached = true;
+        } else if !compile(case, runner, &compile_cmd, first, &mut outcome) {
+            return Ok(outcome);
+        } else if build_path != out_path {
+            std::fs::copy(&build_path, &out_path)
+                .with_context(|| format!("copying {}", build_path.display()))?;
         }
         // Compile produced an artifact at {out}; capture its byte size.
         if let Ok(meta) = std::fs::metadata(&out_path) {
             outcome.artifact_bytes = Some(meta.len());
             outcome.artifact_sha256 = file_sha256_hex(&out_path);
         }
-        if cached_compile_ms.is_none()
-            && let Some(shape) = crate::macho::shape_of(&out_path)
+        if first
+            && !outcome.cached
+            && let (Some(c), Some(k), Some(ms)) = (cache, &key, outcome.compile_ms)
         {
+            c.store(k, &out_path, ms)?;
+        }
+        if first && let Some(shape) = crate::macho::shape_of(&out_path) {
             outcome.artifact_segments = Some(shape.segments);
             outcome.artifact_sections = Some(shape.sections);
             outcome.artifact_symbols = shape.symbols;
         }
-        // CRITICAL — clean up `bun build --compile`'s scratch cache
-        // files (`.HEX-NNNN.bun-build`). They land in cwd regardless
-        // of --outfile, no env var redirects them. Across a full
-        // `bench-harness run` they pile up by the thousand (one
-        // saturated test session left 11,724 files / 688 GB on disk).
-        // Any temp artifact a tool produces is cleaned up at the
-        // same boundary that generated it. Best-effort glob — failures don't fail the
-        // bench step.
-        let _ = std::fs::read_dir(".").map(|entries| {
-            for entry in entries.flatten() {
-                let name = entry.file_name();
-                let s = name.to_string_lossy();
-                if s.starts_with('.') && s.ends_with(".bun-build") {
-                    let _ = std::fs::remove_file(entry.path());
-                }
-            }
-        });
     }
 
     let run_cmd = with_args(&ctx.substitute(&runner.run), &case.args);
@@ -172,6 +140,74 @@ pub fn run_one(
         &mut outcome,
     );
     Ok(outcome)
+}
+
+/// Builds the artifact at `{out}` and, on the first pass, times the
+/// compile. `false` = the row is finished (skipped or failed).
+fn compile(
+    case: &Case,
+    runner: &Runner,
+    compile_cmd: &str,
+    first: bool,
+    outcome: &mut RunOutcome,
+) -> bool {
+    let compile_env: Vec<(String, String)> = Vec::new();
+    match exec_capture_status(compile_cmd, &compile_env) {
+        Ok(()) => {}
+        Err(CompileError::NotYetImplemented(stderr)) => {
+            outcome.status = Status::Skipped;
+            outcome.error = Some(stderr);
+            return false;
+        }
+        Err(CompileError::Real(msg)) => {
+            outcome.status = Status::Failed;
+            outcome.error = Some(format!("compile failed: {msg}"));
+            return false;
+        }
+    }
+    if !first {
+        remove_bun_build_scratch();
+        return true;
+    }
+    match hyperfine_one(
+        compile_cmd,
+        case.compile_warmup,
+        case.compile_runs,
+        &compile_env,
+    ) {
+        Ok(stats) => outcome.compile_ms = Some(stats.median_ms),
+        Err(e) => {
+            outcome.status = Status::Failed;
+            outcome.error = Some(format!("hyperfine compile: {e:#}"));
+            return false;
+        }
+    }
+    if let Some(switch) = &runner.phases_env {
+        outcome.compile_phases_ms = crate::phases::compile_phases(compile_cmd, switch);
+    }
+    remove_bun_build_scratch();
+    true
+}
+
+/// `bun build --compile` leaves `.HEX-NNNN.bun-build` scratch files in
+/// cwd whatever --outfile says, and no env var moves them; across a full
+/// run they pile up by the thousand (one session left 11,724 files /
+/// 688 GB), so they go at the boundary that made them.
+fn remove_bun_build_scratch() {
+    let _ = std::fs::read_dir(".").map(|entries| {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let s = name.to_string_lossy();
+            if s.starts_with('.') && s.ends_with(".bun-build") {
+                let _ = std::fs::remove_file(entry.path());
+            }
+        }
+    });
+}
+
+/// Runs one compile command once, untimed; `true` when it succeeded.
+pub(crate) fn compile_once(cmd: &str) -> bool {
+    exec_capture_status(cmd, &[]).is_ok()
 }
 
 /// hardev bench B2b — artifact-only pass: compile ONCE (no hyperfine,

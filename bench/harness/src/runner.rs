@@ -18,6 +18,9 @@ pub struct Runner {
     /// Environment variable that makes the compiler print its phase
     /// timings to stderr (`phase <indent><label> <ms>` lines).
     pub phases_env: Option<String>,
+    /// Keep this runner's artifacts across runs (`artifact_cache`).
+    #[serde(default)]
+    pub cache: bool,
 }
 
 impl Runner {

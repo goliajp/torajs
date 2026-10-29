@@ -28,6 +28,8 @@ pub struct Report {
     /// Sizes of the compiler that built the `torajs` rows, read when the
     /// report is opened.
     pub toolchain: Toolchain,
+    /// What the comparator artifact cache did this run; `None` when off.
+    pub artifact_cache: Option<crate::artifact_cache::CacheRecord>,
     pub rows: Vec<RunOutcome>,
 }
 
@@ -94,6 +96,7 @@ impl Report {
             pass_order_seed: 0,
             calibration: Vec::new(),
             toolchain: Toolchain::read(bench_dir.parent().context("bench_dir has no parent")?),
+            artifact_cache: None,
             rows: Vec::new(),
         })
     }
@@ -105,10 +108,10 @@ impl Report {
     pub fn print_table(&self) {
         println!();
         println!(
-            "{:<22} {:<14} {:>12} {:>12} {:>10} {:>11} {:<8}",
-            "case", "runtime", "compile_ms", "run_ms", "stddev", "size", "status"
+            "{:<22} {:<14} {:>12} {:<6} {:>12} {:>10} {:>11} {:<8}",
+            "case", "runtime", "compile_ms", "cache", "run_ms", "stddev", "size", "status"
         );
-        println!("{}", "-".repeat(92));
+        println!("{}", "-".repeat(99));
         for r in &self.rows {
             let cms = r
                 .compile_ms
@@ -131,9 +134,10 @@ impl Report {
                 Status::Skipped => "skip",
                 Status::Failed => "fail",
             };
+            let cache = if r.cached { "cached" } else { "" };
             println!(
-                "{:<22} {:<14} {:>12} {:>12} {:>10} {:>11} {:<8}",
-                r.case, r.runtime, cms, rms, std, size, status
+                "{:<22} {:<14} {:>12} {:<6} {:>12} {:>10} {:>11} {:<8}",
+                r.case, r.runtime, cms, cache, rms, std, size, status
             );
         }
         // print errors / skip reasons below the table

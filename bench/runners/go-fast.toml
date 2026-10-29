@@ -12,3 +12,5 @@ detect = "/opt/homebrew/bin/go version"
 src_filename = "main.go"
 compile = "/usr/bin/env GOARM64=v8.7,lse,crypto /opt/homebrew/bin/go build -o {out} {src}"
 run = "{out}"
+# artifact kept across runs, keyed by source, compiler version and command
+cache = true

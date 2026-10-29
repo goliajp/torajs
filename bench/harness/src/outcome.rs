@@ -24,6 +24,9 @@ pub struct RunOutcome {
     /// unchanged). `None` for interpreted runners and for result
     /// files written before this field existed.
     pub artifact_sha256: Option<String>,
+    /// The artifact and compile_ms came from the artifact cache, not
+    /// from a compile in this run.
+    pub cached: bool,
     pub stdout_match: Option<bool>,
     pub error: Option<String>,
     /// The run step's raw wall-clock samples (ms), every pass

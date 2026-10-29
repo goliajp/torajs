@@ -18,3 +18,5 @@ detect = "rustup run stable rustc --version"
 src_filename = "main.rs"
 compile = "rustup run stable rustc -C opt-level=3 -C codegen-units=1 -C lto=fat -C target-cpu=native {src} -o {out}"
 run = "{out}"
+# artifact kept across runs, keyed by source, compiler version and command
+cache = true

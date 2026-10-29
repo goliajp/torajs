@@ -1,4 +1,5 @@
 mod aggregate;
+mod artifact_cache;
 mod bench;
 mod case;
 mod compare;
@@ -17,6 +18,7 @@ mod rusage;
 mod rusage_darwin;
 mod score;
 mod threads;
+mod usage;
 mod version_check;
 
 use anyhow::{Context, Result};
@@ -29,65 +31,6 @@ fn bench_root() -> PathBuf {
         .parent()
         .expect("harness has parent dir")
         .to_path_buf()
-}
-
-fn print_usage() {
-    println!("bench-harness — torajs cross-runtime benchmark harness");
-    println!();
-    println!("USAGE:");
-    println!("    bench-harness <COMMAND> [args]");
-    println!();
-    println!("COMMANDS:");
-    println!("    list                          list cases and runners (with detected versions)");
-    println!("    run [case ...]                run all cases (or the named ones)");
-    println!(
-        "                                  default runtimes: torajs · torajs-run · rust · rust-fast ·"
-    );
-    println!(
-        "                                  c · c-fast · go · go-fast · bun-aot · bun-aot-fast ·"
-    );
-    println!("                                  bun-jsc · node-v8 · deno-aot · deno-v8");
-    println!("        --all                     also include python (several times slower alone)");
-    println!("        --runtime r1,r2           explicit comma-separated runtime list (overrides");
-    println!("                                  both --all and the default set)");
-    println!("        --head-sha SHA            stamp results with this source id (the runner's");
-    println!("                                  own git HEAD names its CHECKOUT, a different");
-    println!("                                  thing whenever the tree arrived by rsync)");
-    println!(
-        "        --runs N                  N full interleaved passes; row = median run_ms + MAD"
-    );
-    println!("        --seed N                  replay a run's per-pass shuffle order");
-    println!(
-        "        --self                    per-commit fast path: torajs runtimes only (~3-4×;"
-    );
-    println!("                                  phase-close must still run the default matrix)");
-    println!(
-        "        --vs <baseline.json>      artifact-precheck: skip timed runs if every torajs"
-    );
-    println!(
-        "                                  artifact is byte-identical to baseline (else full run)"
-    );
-    println!("        --no-save                 don't write results/<file>.json");
-    println!();
-    println!(
-        "    compare <base> <cur>          machine regression verdict (artifact_bytes hard gate +"
-    );
-    println!(
-        "                                  noise-aware run_ms); exit 1 on unjustified regression"
-    );
-    println!(
-        "        --allow-artifact-delta c:r  justify intended per-case artifact_bytes change(s)"
-    );
-    println!();
-    println!(
-        "    score <result.json>           per-category weighted geomean of torajs / comparator"
-    );
-    println!(
-        "                                  run_ms, sourced from bench/categories.toml (catches"
-    );
-    println!("                                  category-coverage drift; flags unmapped cases)");
-    println!();
-    println!("    --help, -h                    print this help");
 }
 
 /// Default `bench-harness run` runtime set — the **AOT-mode-only**
@@ -150,12 +93,12 @@ fn main() -> ExitCode {
             Err(e) => fatal(e),
         },
         None | Some("--help") | Some("-h") => {
-            print_usage();
+            usage::print_usage();
             ExitCode::SUCCESS
         }
         Some(other) => {
             eprintln!("error: unknown command `{other}`");
-            print_usage();
+            usage::print_usage();
             ExitCode::from(2)
         }
     }
@@ -431,6 +374,15 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
         )?,
         None => None,
     };
+    let cache = artifact_cache::Cache::new(workspace.join(artifact_cache::DIR));
+    let mut cache_record = artifact_cache::spot_check(&cache, &cases, &runners, workspace, seed)?;
+    eprintln!(
+        "→ artifact cache {}: {} entries, spot check {:?} on {:?}",
+        cache.dir().display(),
+        cache_record.entries_found,
+        cache_record.check,
+        cache_record.checked_cell
+    );
     let (rows, calibration) = passes::Passes {
         cases: &cases,
         runners: &runners,
@@ -439,9 +391,12 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
         workspace,
         seed,
         calibration_bin,
+        cache: Some(&cache),
     }
     .run()?;
     report.calibration = calibration;
+    cache_record.hits = rows.iter().filter(|r| r.cached).count();
+    report.artifact_cache = Some(cache_record);
     let mut all_ok = machine_probe::clean_run(&report.calibration);
     for outcome in rows {
         if !outcome.is_ok() {

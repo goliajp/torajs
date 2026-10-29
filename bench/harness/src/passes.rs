@@ -56,6 +56,7 @@ pub struct Passes<'a> {
     /// Run command of the compiled calibration binary, args included;
     /// `None` skips calibration.
     pub calibration_bin: Option<String>,
+    pub cache: Option<&'a crate::artifact_cache::Cache>,
 }
 
 /// Compiles the calibration program with the `c` runner's own compile
@@ -106,8 +107,8 @@ impl Passes<'_> {
         let ncell = self.cases.len() * nr;
         let mut acc: Vec<Vec<RunOutcome>> = (0..ncell).map(|_| Vec::new()).collect();
         // Compile is deterministic across passes for the same (case,
-        // runner), so passes 2+ reuse the first accepted compile_ms; the
-        // compile itself still runs to produce the artifact.
+        // runner), so passes 2+ reuse the first accepted compile_ms and
+        // the artifact pass 1 left in `work_dir`.
         let mut compile_cache: Vec<Option<f64>> = vec![None; ncell];
         let mut probe = match &self.calibration_bin {
             Some(b) => Some(Probe::new(b.clone())?),
@@ -148,6 +149,7 @@ impl Passes<'_> {
                         self.workspace,
                         compile_cache[idx],
                         pass,
+                        self.cache,
                     )?;
                     let (Some(p), Some(pre)) = (probe.as_mut(), before) else {
                         break outcome;

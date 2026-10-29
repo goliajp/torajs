@@ -1,0 +1,66 @@
+//! `bench-harness --help`.
+
+pub fn print_usage() {
+    println!("bench-harness — torajs cross-runtime benchmark harness");
+    println!();
+    println!("USAGE:");
+    println!("    bench-harness <COMMAND> [args]");
+    println!();
+    println!("COMMANDS:");
+    println!("    list                          list cases and runners (with detected versions)");
+    println!("    run [case ...]                run all cases (or the named ones)");
+    println!(
+        "                                  default runtimes: torajs · torajs-run · rust · rust-fast ·"
+    );
+    println!(
+        "                                  c · c-fast · go · go-fast · bun-aot · bun-aot-fast ·"
+    );
+    println!("                                  bun-jsc · node-v8 · deno-aot · deno-v8");
+    println!("        --all                     also include python (several times slower alone)");
+    println!("        --runtime r1,r2           explicit comma-separated runtime list (overrides");
+    println!("                                  both --all and the default set)");
+    println!("        --head-sha SHA            stamp results with this source id (the runner's");
+    println!("                                  own git HEAD names its CHECKOUT, a different");
+    println!("                                  thing whenever the tree arrived by rsync)");
+    println!(
+        "        --runs N                  N full interleaved passes; row = median run_ms + MAD"
+    );
+    println!("        --seed N                  replay a run's per-pass shuffle order");
+    println!(
+        "        --self                    per-commit fast path: torajs runtimes only (~3-4×;"
+    );
+    println!("                                  phase-close must still run the default matrix)");
+    println!(
+        "        --vs <baseline.json>      artifact-precheck: skip timed runs if every torajs"
+    );
+    println!(
+        "                                  artifact is byte-identical to baseline (else full run)"
+    );
+    println!("        --no-save                 don't write results/<file>.json");
+    println!(
+        "    comparator artifacts (runners with `cache = true`) are kept in <workspace>/{}",
+        crate::artifact_cache::DIR
+    );
+    println!("    keyed by source sha256 + compiler version line + compile command; each run");
+    println!("    recompiles one cached cell (seeded) and empties the cache on a digest mismatch");
+    println!();
+    println!(
+        "    compare <base> <cur>          machine regression verdict (artifact_bytes hard gate +"
+    );
+    println!(
+        "                                  noise-aware run_ms); exit 1 on unjustified regression"
+    );
+    println!(
+        "        --allow-artifact-delta c:r  justify intended per-case artifact_bytes change(s)"
+    );
+    println!();
+    println!(
+        "    score <result.json>           per-category weighted geomean of torajs / comparator"
+    );
+    println!(
+        "                                  run_ms, sourced from bench/categories.toml (catches"
+    );
+    println!("                                  category-coverage drift; flags unmapped cases)");
+    println!();
+    println!("    --help, -h                    print this help");
+}
