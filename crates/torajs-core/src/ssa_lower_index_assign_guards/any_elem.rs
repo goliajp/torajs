@@ -10,7 +10,7 @@ use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 /// §10.4.2.1 refusal of a store into one live index: not writable, or
 /// a hole on a non-extensible cell (`(arr, idx) -> refused`).
-const INDEX_REFUSES_STORE: &str = "__torajs_arr_index_refuses_store";
+pub(super) const INDEX_REFUSES_STORE: &str = "__torajs_arr_index_refuses_store";
 /// The accessor pair behind an index, or null (`(arr, idx) -> pair`).
 const INDEX_ACCESSOR: &str = "__torajs_arr_index_accessor";
 

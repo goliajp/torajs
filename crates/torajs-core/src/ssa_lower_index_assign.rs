@@ -239,25 +239,16 @@ impl<'a> LowerCtx<'a> {
         let transfers = self.expr_transfers_ownership(value);
         let (v, transfers) = self.coerce_elem_store(elem_ty, value, v, transfers);
         let moved_from = self.take_slot_move(eid, elem_ty, &v, &v_raw, !split && !transfers);
-        let move_in = moved_from.is_some();
-        let join_blk =
-            self.emit_index_bounds_guard(&arr_val, &idx_val, &v, elem_ty, transfers, move_in);
-        // The slot's +1 lands inside the in-bounds write block — the
-        // OOB path stores nothing and must not mint a stake.
-        if !transfers && !elem_ty.is_copy() && !move_in {
-            self.emit_rc_inc(v);
-        }
-        let guarded_blk = self.emit_integrity_guard_then_move(&arr_val, &idx_val, moved_from);
-        // A clean header (the common arm) has no hole shadow either —
-        // the hole bit is one of the bits the guard just tested — so
-        // the store goes straight to the join; only the guarded arm
-        // asks the revive question after its store.
-        self.emit_typed_slot_store(arr_val, idx_val, is_non_deque, elem_ty, v);
-        let fast = self.cur_block;
-        self.f.set_term(fast, Terminator::Br(join_blk));
-        self.cur_block = guarded_blk;
-        self.emit_typed_slot_store(arr_val, idx_val, is_non_deque, elem_ty, v);
-        self.emit_hole_revive_branch(&arr_val, &idx_val, join_blk);
+        let release = self.refusal_releases(eid, &v, transfers, split);
+        let store = crate::ssa_lower_index_assign_guards::TypedStore {
+            arr_val,
+            idx_val,
+            v,
+            elem_ty,
+            transfers,
+            is_non_deque,
+        };
+        self.emit_typed_store_arms(store, moved_from, release);
         if let Some((expando_blk, _join_unused, raw)) = expando_arm {
             self.emit_nonintegral_index_expando_store(expando_blk, raw, value, &v_raw, &arr_val);
         }
@@ -326,14 +317,14 @@ impl<'a> LowerCtx<'a> {
     /// the join block both paths branch to. `v` is the W4-coerced
     /// value — the grow arm mints its own slot stake (mirror of the
     /// in-bounds arm's) and hands the kernel the raw 8-byte form.
-    fn emit_index_bounds_guard(
+    pub(crate) fn emit_index_bounds_guard(
         &mut self,
         arr_val: &Operand,
         idx_val: &Operand,
         v: &Operand,
         elem_ty: Type,
         transfers: bool,
-        move_in: bool,
+        (move_in, release): (bool, bool),
     ) -> BlockId {
         let len = self.f.append_inst(
             self.cur_block,
@@ -380,19 +371,9 @@ impl<'a> LowerCtx<'a> {
             }
             _ => self.raw_slot_arg(*v),
         };
-        self.f.append_void(
-            self.cur_block,
-            InstKind::Call(
-                self.intrinsics.arr_typed_set_grow,
-                vec![
-                    *arr_val,
-                    *idx_val,
-                    raw_v,
-                    crate::ssa_lower_index_undef::typed_hole_raw(elem_ty),
-                ],
-            ),
-        );
-        self.emit_throw_check(None);
+        let hole = crate::ssa_lower_index_undef::typed_hole_raw(elem_ty);
+        let refused = (release && !elem_ty.is_copy()).then_some((*v, elem_ty));
+        self.emit_typed_grow_call(vec![*arr_val, *idx_val, raw_v, hole], refused);
         // a moving store hands the slot the binding's stake: the kernel
         // kept the minted one, so the binding's own goes here
         if move_in {

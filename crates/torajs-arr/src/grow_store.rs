@@ -25,6 +25,9 @@ unsafe extern "C" {
     /// normally; the caller's `emit_throw_check` propagates).
     fn __torajs_throw_range_error(msg: *const u8);
 
+    /// Cross-tier — torajs-throw catchable TypeError (returns normally).
+    fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
+
     /// Cross-tier — universal heap value dropper (NaN-box safe; the
     /// cell gate skips immediates).
     fn __torajs_value_drop_heap(p: *mut c_void);
@@ -88,6 +91,11 @@ pub(crate) unsafe fn typed_grow_store(arr: *mut u8, i: u64, raw: u64, hole: u64)
 /// elements so the stake never leaks). `hole` is the raw word the gap
 /// below `i` takes ([`typed_hole_raw`] of the element type).
 ///
+/// - a non-extensible array (`preventExtensions` / `seal` /
+///   `freeze`) — every such index is a new property, which
+///   OrdinarySet refuses (§10.1.9.2 step 3 via CreateDataProperty):
+///   a TypeError, checked before the two below because it holds for
+///   any key.
 /// - `i < 0` — RangeError (a negative index is a string-keyed
 ///   property per ES; that lane is a recorded boundary).
 /// - `i >= ARR_DENSE_LIMIT` — RangeError, same sparse-storage
@@ -98,6 +106,55 @@ pub(crate) unsafe fn typed_grow_store(arr: *mut u8, i: u64, raw: u64, hole: u64)
 /// for a pending throw after return.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_arr_typed_set_grow(arr: *mut u8, i: i64, v: i64, hole: i64) {
+    unsafe {
+        if refuses_new_index(arr) {
+            if (*(arr as *const torajs_rc::HeapHeader)).arr_elem_kind() == torajs_rc::ARR_KIND_HEAP
+            {
+                __torajs_value_drop_heap(v as *mut c_void);
+            }
+            __torajs_throw_type_error(c"Attempted to assign to readonly property.".as_ptr());
+            return;
+        }
+        typed_set_grow(arr, i, v, hole);
+    }
+}
+
+/// [`__torajs_arr_typed_set_grow`] for sloppy code, which discards a
+/// refused [[Set]] (§13.15.2): on a non-extensible array it stores
+/// nothing, keeps `v` (whether the caller's stake is released depends
+/// on who else holds the assignment's value) and answers 1; otherwise
+/// it is the strict kernel and answers 0.
+///
+/// # Safety
+/// As [`__torajs_arr_typed_set_grow`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_arr_typed_set_grow_soft(
+    arr: *mut u8,
+    i: i64,
+    v: i64,
+    hole: i64,
+) -> i64 {
+    unsafe {
+        if refuses_new_index(arr) {
+            return 1;
+        }
+        typed_set_grow(arr, i, v, hole);
+    }
+    0
+}
+
+/// Whether [[DefineOwnProperty]] refuses an index at or past the end:
+/// a non-extensible array has no new property to add, and one whose
+/// `length` is not writable cannot grow it (§10.4.2.1 step 1.f).
+///
+/// # Safety
+/// `arr` is a live heap cell.
+unsafe fn refuses_new_index(arr: *mut u8) -> bool {
+    let locked = torajs_rc::FLAG_NON_EXTENSIBLE | torajs_rc::FLAG_ARR_LENGTH_RO;
+    unsafe { (*(arr as *const torajs_rc::HeapHeader)).flags & locked != 0 }
+}
+
+unsafe fn typed_set_grow(arr: *mut u8, i: i64, v: i64, hole: i64) {
     unsafe {
         let is_heap_kind =
             (*(arr as *const torajs_rc::HeapHeader)).arr_elem_kind() == torajs_rc::ARR_KIND_HEAP;

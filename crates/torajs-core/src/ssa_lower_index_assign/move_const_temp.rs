@@ -200,8 +200,9 @@ impl LowerCtx<'_> {
         arr_val: &Operand,
         idx_val: &Operand,
         moved_from: Option<String>,
+        refused: crate::ssa_lower_index_assign_guards::Refused,
     ) -> BlockId {
-        let guarded = self.emit_index_integrity_guard(arr_val, idx_val);
+        let guarded = self.emit_index_integrity_guard(arr_val, idx_val, refused);
         if let Some(info) = moved_from.and_then(|s| self.locals.get_mut(&s)) {
             info.moved = true;
         }

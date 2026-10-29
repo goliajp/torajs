@@ -43,8 +43,10 @@ const ARRAY_ENTRIES: &[&str] = &[
     "__torajs_arr_mark_kind",
     "__torajs_arr_null_check",
     "__torajs_arr_index_check_store",
+    "__torajs_arr_index_refuses_store",
     "__torajs_arr_index_revive_idx",
     "__torajs_arr_typed_set_grow",
+    "__torajs_arr_typed_set_grow_soft",
     "__torajs_arr_set_length_validate",
 ];
 const ARRAY_DROP_PREFIX: &str = "__torajs_arr_drop";

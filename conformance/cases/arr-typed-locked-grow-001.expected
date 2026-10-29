@@ -1,0 +1,27 @@
+seal past end true
+seal at length true
+seal in bounds stored
+seal push true
+prevent past end true
+prevent in bounds stored
+freeze past end true
+freeze in bounds true
+string past end true
+string in bounds stored
+boolean past end true
+object past end true
+object in bounds true
+hole true
+live index stored
+grown 0 stored
+grown 1 stored
+grown 2 true
+grown 3 true
+1000
+[ 0, 1, 2, 3, 4 ]
+[ 7, 2 ] [ 1, 8 ] [ 1, 2 ] [ "w", "y" ] [ true ] [
+  {
+    v: 1,
+  }
+] [ 1, empty item, 6 ] [ 0, 10, 2 x empty items ]
+2 2 2 2 1 1 4

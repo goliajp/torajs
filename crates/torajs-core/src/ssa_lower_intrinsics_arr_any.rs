@@ -126,6 +126,13 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
     let _ = decl!("__torajs_arr_typed_nonint_f64", [Ptr, F64], F64);
     let _ = decl!("__torajs_arr_typed_nonint_str", [Ptr, F64], Str);
     let _ = decl!("__torajs_arr_typed_nonint_any", [Ptr, F64, I64], Any);
+    // the sloppy twin of `arr_typed_set_grow`, resolved by name in
+    // `ssa_lower_index_assign_guards`
+    let _ = decl!(
+        "__torajs_arr_typed_set_grow_soft",
+        [Ptr, I64, I64, I64],
+        I64
+    );
     // A string's read at a key its index view does not answer
     // (`ssa_lower_index_nonintegral::emit_str_keyed_read`).
     let _ = decl!("__torajs_str_index_keyed", [Ptr, F64], Substr);

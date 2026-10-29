@@ -21,6 +21,29 @@ pub(crate) use any_elem::declare;
 /// bit N sits at bit 48+N of the I64 load.
 const FLAGS_SHIFT: u32 = 48;
 
+/// One typed element store: the receiver and index, the fitted value,
+/// whether that value's stake transfers to the slot, and the slot
+/// addressing.
+pub(crate) struct TypedStore {
+    pub(crate) arr_val: Operand,
+    pub(crate) idx_val: Operand,
+    pub(crate) v: Operand,
+    pub(crate) elem_ty: Type,
+    pub(crate) transfers: bool,
+    pub(crate) is_non_deque: bool,
+}
+
+/// Where a sloppy store the integrity guard refuses goes instead: the
+/// store's join, with the value whose slot stake it releases when
+/// `release` (the stake is the assignment's own only when its value
+/// is discarded or was minted for the slot).
+pub(crate) struct Refused {
+    pub(crate) join: BlockId,
+    pub(crate) v: Operand,
+    pub(crate) elem_ty: Type,
+    pub(crate) release: bool,
+}
+
 impl<'a> LowerCtx<'a> {
     /// §10.4.2.1 — refuse a store into a non-writable index (an
     /// explicit `writable: false` shadow, or any index of a frozen
@@ -37,6 +60,7 @@ impl<'a> LowerCtx<'a> {
         &mut self,
         arr_val: &Operand,
         idx_val: &Operand,
+        refused: Refused,
     ) -> BlockId {
         let mask = ((torajs_rc::FLAG_ARR_EXOTIC_INDEX
             | torajs_rc::FLAG_FROZEN
@@ -77,22 +101,190 @@ impl<'a> LowerCtx<'a> {
             },
         );
         self.cur_block = check_blk;
-        self.f.append_void(
-            check_blk,
-            InstKind::Call(
-                self.intrinsics.arr_index_check_store,
-                vec![*arr_val, *idx_val],
-            ),
-        );
-        // The kernel ARMS the TypeError (the `obj_check_not_frozen`
-        // shape); this diverts to the user's handler before the slot
-        // is written. The guarded arm is left open for the caller: it
-        // stores on its own and then asks the hole-revive question,
-        // which the clean arm never has to.
-        self.emit_throw_check(None);
+        if self.sloppy_refusals() {
+            self.emit_index_refusal_skip(arr_val, idx_val, refused);
+        } else {
+            self.f.append_void(
+                check_blk,
+                InstKind::Call(
+                    self.intrinsics.arr_index_check_store,
+                    vec![*arr_val, *idx_val],
+                ),
+            );
+            // The kernel ARMS the TypeError (the `obj_check_not_frozen`
+            // shape); this diverts to the user's handler before the
+            // slot is written.
+            self.emit_throw_check(None);
+        }
+        // The guarded arm is left open for the caller: it stores on its
+        // own and then asks the hole-revive question, which the clean
+        // arm never has to.
         let guarded = self.cur_block;
         self.cur_block = cont_blk;
         guarded
+    }
+
+    /// The typed store's arms after its value is fitted: the bounds
+    /// guard (out of range grows through the kernel), the slot's stake,
+    /// the integrity guard, and the two in-range stores. `release` is
+    /// [`Self::refusal_releases`]'s answer. Leaves `cur_block` on the
+    /// join.
+    pub(crate) fn emit_typed_store_arms(
+        &mut self,
+        s: TypedStore,
+        moved_from: Option<String>,
+        release: bool,
+    ) {
+        let TypedStore {
+            arr_val,
+            idx_val,
+            v,
+            elem_ty,
+            transfers,
+            is_non_deque,
+        } = s;
+        let move_in = moved_from.is_some();
+        let join_blk = self.emit_index_bounds_guard(
+            &arr_val,
+            &idx_val,
+            &v,
+            elem_ty,
+            transfers,
+            (move_in, release),
+        );
+        // The slot's +1 lands inside the in-bounds write block — the
+        // OOB path stores nothing and must not mint a stake.
+        if !transfers && !elem_ty.is_copy() && !move_in {
+            self.emit_rc_inc(v);
+        }
+        let refused = Refused {
+            join: join_blk,
+            v,
+            elem_ty,
+            release,
+        };
+        let guarded_blk =
+            self.emit_integrity_guard_then_move(&arr_val, &idx_val, moved_from, refused);
+        // A clean header (the common arm) has no hole shadow either —
+        // the hole bit is one of the bits the guard just tested — so
+        // the store goes straight to the join; only the guarded arm
+        // asks the revive question after its store.
+        self.emit_typed_slot_store(arr_val, idx_val, is_non_deque, elem_ty, v);
+        let fast = self.cur_block;
+        self.f.set_term(fast, Terminator::Br(join_blk));
+        self.cur_block = guarded_blk;
+        self.emit_typed_slot_store(arr_val, idx_val, is_non_deque, elem_ty, v);
+        self.emit_hole_revive_branch(&arr_val, &idx_val, join_blk);
+    }
+
+    /// Whether this function's typed element stores take the sloppy
+    /// refusal arms: sloppy code, in a program that spells a way to
+    /// lock an index (in any other no store is ever refused).
+    fn sloppy_refusals(&self) -> bool {
+        crate::ssa_lower_set_flavor::cur_fn_is_sloppy(self)
+            && self.ast.accessor_field_names.may_refuse_index_store()
+    }
+
+    /// Whether a refused store releases the stake its slot would have
+    /// taken. A fresh value is the slot's to keep, and the assignment
+    /// answers it borrowed from there; once sloppy code can refuse the
+    /// store, an answer somebody reads (`r = (a[i] = {})`) needs a
+    /// stake of its own, so it is minted here (an index that is not an
+    /// integer has minted it already) and the refused arm releases the
+    /// slot's.
+    pub(crate) fn refusal_releases(
+        &mut self,
+        eid: ExprId,
+        v: &Operand,
+        transfers: bool,
+        split: bool,
+    ) -> bool {
+        if !transfers || split || self.discarded_stmt_expr == Some(eid) {
+            return true;
+        }
+        if !self.sloppy_refusals() {
+            return false;
+        }
+        crate::ssa_lower_index_assign::mint_index_assign_value(self, eid, v);
+        true
+    }
+
+    /// The typed store's out-of-range arm: grow-as-holes through the
+    /// kernel of the function's goal. A non-extensible array refuses
+    /// the new index; the strict kernel releases the value and raises,
+    /// the soft one stores nothing and answers so, and `refused` names
+    /// the stake this arm then releases (none when the assignment's
+    /// value still holds it).
+    pub(crate) fn emit_typed_grow_call(
+        &mut self,
+        args: Vec<Operand>,
+        refused: Option<(Operand, Type)>,
+    ) {
+        if !self.sloppy_refusals() {
+            let strict = self.intrinsics.arr_typed_set_grow;
+            self.f
+                .append_void(self.cur_block, InstKind::Call(strict, args));
+            self.emit_throw_check(None);
+            return;
+        }
+        let soft = self.fn_table["__torajs_arr_typed_set_grow_soft"];
+        let r = self
+            .f
+            .append_inst(self.cur_block, InstKind::Call(soft, args), Type::I64, None);
+        self.emit_throw_check(None);
+        let Some((v, ty)) = refused else {
+            return;
+        };
+        let hit = self.cmp(IPred::Ne, Operand::Value(r), Operand::ConstI64(0));
+        let drop_blk = self.f.add_block();
+        let after = self.f.add_block();
+        let cur = self.cur_block;
+        self.f.set_term(
+            cur,
+            Terminator::CondBr {
+                cond: hit,
+                then_blk: drop_blk,
+                else_blk: after,
+            },
+        );
+        self.cur_block = drop_blk;
+        self.emit_drop_value(v, ty);
+        let db = self.cur_block;
+        self.f.set_term(db, Terminator::Br(after));
+        self.cur_block = after;
+    }
+
+    /// Sloppy code discards a refused [[Set]] (§13.15.2 PutValue): the
+    /// store is skipped and the assignment still answers its value.
+    /// Leaves `cur_block` on the store arm.
+    fn emit_index_refusal_skip(&mut self, arr_val: &Operand, idx_val: &Operand, refused: Refused) {
+        let leg = self.fn_table[any_elem::INDEX_REFUSES_STORE];
+        let r = self.f.append_inst(
+            self.cur_block,
+            InstKind::Call(leg, vec![*arr_val, *idx_val]),
+            Type::I32,
+            None,
+        );
+        let hit = self.cmp(IPred::Ne, Operand::Value(r), Operand::ConstI32(0));
+        let skip_blk = self.f.add_block();
+        let store_blk = self.f.add_block();
+        let cur = self.cur_block;
+        self.f.set_term(
+            cur,
+            Terminator::CondBr {
+                cond: hit,
+                then_blk: skip_blk,
+                else_blk: store_blk,
+            },
+        );
+        self.cur_block = skip_blk;
+        // the stake the slot would have taken
+        if refused.release && !refused.elem_ty.is_copy() {
+            self.emit_drop_value(refused.v, refused.elem_ty);
+        }
+        let sb = self.cur_block;
+        self.f.set_term(sb, Terminator::Br(refused.join));
+        self.cur_block = store_blk;
     }
 
     /// The typed slot store itself: the head-aware byte offset, the
