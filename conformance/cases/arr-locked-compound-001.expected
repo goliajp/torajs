@@ -1,0 +1,22 @@
+a+= TypeError
+a++ TypeError
+--a TypeError
+a??= no throw
+a||= no throw
+a&&= TypeError
+a**= TypeError
+a oob+= TypeError
+b+= no throw
+b oob++ TypeError
+n= TypeError
+n+= TypeError
+n++ TypeError
+n ok no throw
+m+= TypeError
+m++ TypeError
+m oob++ TypeError
+s+= TypeError
+d= TypeError
+d++ TypeError
+d ok no throw
+[ 1, 2 ] [ 1, "st" ] [ 2, 2, 3 ] [ 1, 2 ] [ "x" ] [ 9, 2, 3 ]
