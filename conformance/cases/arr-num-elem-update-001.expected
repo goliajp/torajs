@@ -1,0 +1,19 @@
+frozen post TypeError
+frozen pre TypeError
+frozen past end TypeError
+frozen dec TypeError
+writable 1.5
+minus zero post true
+minus zero pre 0
+read-only TypeError
+past end post NaN
+past end pre NaN
+fraction NaN
+fraction again NaN
+hole NaN
+sealed in 1
+sealed past end TypeError
+[ 1, 2 ] [ 2.5, 0, 3 ] [ 2, 2 ] [ 24999, 24999, 24999, 24999 ]
+[ 1, 2, 2 x empty items, NaN, empty item, NaN ] 7 NaN
+[ 1, NaN, 3 ]
+NaN [ NaN, 1 ] true [ NaN ] false

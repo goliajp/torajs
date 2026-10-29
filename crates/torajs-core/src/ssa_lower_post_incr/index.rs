@@ -69,6 +69,9 @@ pub(super) fn lower_index(
             ctx, eid, index, boxed, step,
         );
     }
+    if matches!(elem_ty, Type::I64 | Type::I32 | Type::F64) {
+        return lower_number_elem(ctx, eid, (arr_val, is_non_deque), index, elem_ty, step);
+    }
     let idx_val = ctx.lower_index_operand(index);
     let (offset_base, offset) = ctx.emit_arr_slot_byte_offset(arr_val, idx_val, 8, is_non_deque);
     let cur_block = ctx.cur_block;
@@ -95,4 +98,59 @@ pub(super) fn lower_index(
     } else {
         Operand::Value(old)
     }
+}
+
+/// The step of a number element (§13.4.2.1 / §13.4.4.1): the read and
+/// the write are the element read and the element store an assignment
+/// takes, so an index past the end reads `undefined` (NaN after the
+/// step) and grows the array, an index that is not an integer names a
+/// property, and a non-writable index or a locked array refuses the
+/// write the way `xs[i] = v` does. The postfix answer is ToNumeric of
+/// the old value: the undefined sentinel a hole or an index past the
+/// end reads answers a plain NaN, every other value (a -0 included) is
+/// answered as read.
+fn lower_number_elem(
+    ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    (arr_val, is_non_deque): (Operand, bool),
+    index: ExprId,
+    elem_ty: Type,
+    step: Step,
+) -> Operand {
+    let (idx_val, nonint) = crate::ssa_lower_index_nonintegral::lower_typed_read_index(ctx, index);
+    let old = crate::ssa_lower_index::lower_typed_index_checked(
+        ctx,
+        arr_val,
+        idx_val,
+        is_non_deque,
+        elem_ty,
+        false,
+        nonint,
+        false,
+    );
+    let (one, op) = incr_op_one(elem_ty, step.is_inc);
+    let new_v = InstKind::BinOp(op, old, one);
+    let new_v = Operand::Value(ctx.f.append_inst(ctx.cur_block, new_v, elem_ty, None));
+    // the answer of a postfix step is ToNumber(old): a hole or an index
+    // past the end reads the undefined sentinel, which must answer NaN,
+    // and `old - 0` is folded to `old` before FPCR.DN could clean it
+    let old = if elem_ty == Type::F64 && !step.is_prefix {
+        ctx.canon_f64_away_from_sentinel(old)
+    } else {
+        old
+    };
+    let expando_arm = ctx.emit_nonintegral_store_split(nonint);
+    let store = crate::ssa_lower_index_assign_guards::TypedStore {
+        arr_val,
+        idx_val,
+        v: new_v,
+        elem_ty,
+        transfers: false,
+        is_non_deque,
+    };
+    ctx.emit_typed_store_arms(store, None, true);
+    if let Some((expando_blk, _join_unused, raw)) = expando_arm {
+        ctx.emit_nonintegral_index_expando_store(expando_blk, raw, eid, &new_v, &arr_val);
+    }
+    if step.is_prefix { new_v } else { old }
 }
