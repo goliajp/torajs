@@ -106,9 +106,9 @@ impl LowerCtx<'_> {
             // RegExp / Date / BigInt / FnSig / ...) lower to a single
             // pointer at codegen, so ToBoolean per spec §7.1.2 is a
             // nullish check: NULL (JS null) and the slot type's
-            // immortal undefined sentinel (RFC 20260710 C2a FnSig →
-            // Str-shaped oddball; C2b Obj/Arr/Closure → the generic
-            // Tag::Undefined cell) are the two falsy pointers;
+            // immortal undefined sentinel (the generic Tag::Undefined
+            // cell for Obj / Arr / Closure / FnSig) are the two falsy
+            // pointers;
             // everything else is a live object → true. Two inline
             // cmps + and, zero calls. Slot types with no sentinel
             // yet (Symbol / RegExp / Date / ...) keep the plain

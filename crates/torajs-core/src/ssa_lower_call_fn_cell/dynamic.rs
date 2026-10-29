@@ -2,7 +2,7 @@
 //! while compiling: the function a pointer points at is only found at
 //! run time, by its code address.
 
-use crate::ssa::{BlockId, FuncId, IPred, InstKind, Operand, SigId, Terminator, Type, ValueId};
+use crate::ssa::{BlockId, FuncId, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
 /// The fn object (+1) of the top-level function `op`, a bare code
@@ -43,7 +43,7 @@ pub(crate) fn dynamic_fn_value_cell_borrowed(
     let ty = ty.unwrap_or(Type::Closure(sig));
     let slot = ctx.alloca_in_entry(ty, Some("__dyn_fncell"));
     let join_blk = ctx.f.add_block();
-    absent_into(ctx, sig, ty, op, slot, join_blk);
+    absent_into(ctx, ty, op, slot, join_blk);
     let lookup = InstKind::Call(ctx.intrinsics.fnprops_cell, vec![op]);
     let bound = ctx.f.append_inst(ctx.cur_block, lookup, ty, None);
     let store = InstKind::Store(Operand::Value(bound), Operand::Value(slot), 0);
@@ -82,35 +82,21 @@ pub(crate) fn dynamic_fn_value_cell_borrowed(
 }
 
 /// Settle the two values of a plain function slot that are no
-/// function, straight to `join`: `null` stores as itself, and the
-/// plain slot's undefined cell as the closure slot's own. Leaves
-/// `cur_block` on the path of a function.
-fn absent_into(
-    ctx: &mut LowerCtx<'_>,
-    sig: SigId,
-    ty: Type,
-    op: Operand,
-    slot: ValueId,
-    join: BlockId,
-) {
-    let null = InstKind::Store(Operand::ConstPtrNull, Operand::Value(slot), 0);
-    ctx.f.append_void(ctx.cur_block, null);
-    let is_null = ctx.cmp(IPred::Eq, op, Operand::ConstPtrNull);
-    let undef_chk = ctx.f.add_block();
-    branch(ctx, is_null, join, undef_chk);
-    ctx.cur_block = undef_chk;
-    let fn_undef = (ctx.str_undef_sentinel_for(Type::FnSig(sig)))
-        .expect("a plain function slot spells undefined with a cell");
-    let is_undef = ctx.cmp(IPred::Eq, op, fn_undef);
-    let undef_blk = ctx.f.add_block();
-    let fn_blk = ctx.f.add_block();
-    branch(ctx, is_undef, undef_blk, fn_blk);
-    ctx.cur_block = undef_blk;
-    let cell = (ctx.str_undef_sentinel_for(ty))
-        .expect("a closure slot spells undefined with the generic cell");
-    let store = InstKind::Store(cell, Operand::Value(slot), 0);
+/// function, straight to `join`, each as itself: a plain slot and a
+/// closure slot spell `null` and `undefined` alike (NULL and the
+/// generic undefined cell). Leaves `cur_block` on the path of a
+/// function.
+fn absent_into(ctx: &mut LowerCtx<'_>, ty: Type, op: Operand, slot: ValueId, join: BlockId) {
+    let store = InstKind::Store(op, Operand::Value(slot), 0);
     ctx.f.append_void(ctx.cur_block, store);
-    ctx.f.set_term(ctx.cur_block, Terminator::Br(join));
+    let is_null = ctx.cmp(IPred::Eq, op, Operand::ConstPtrNull);
+    let undef = (ctx.str_undef_sentinel_for(ty))
+        .expect("a closure slot spells undefined with the generic cell");
+    let is_undef = ctx.cmp(IPred::Eq, op, undef);
+    let or = InstKind::BinOp(crate::ssa::BinOp::Or, is_null, is_undef);
+    let nullish = ctx.f.append_inst(ctx.cur_block, or, Type::Bool, None);
+    let fn_blk = ctx.f.add_block();
+    branch(ctx, Operand::Value(nullish), join, fn_blk);
     ctx.cur_block = fn_blk;
 }
 

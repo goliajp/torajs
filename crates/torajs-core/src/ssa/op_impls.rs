@@ -191,7 +191,8 @@ impl Type {
     ///
     /// Excluded, each for a reason of its own: `Str` and `Substr`
     /// have their own family oddballs (`str_undef_sentinel_for`),
-    /// `FnSig` borrows the Str one (it is Copy, no rc traffic),
+    /// `FnSig` holds this cell too but is Copy (no drop station, no
+    /// heap walk behind it, so none of the consumers above apply),
     /// `Any` carries the answer in its tag, and the scalar slots
     /// have no address to hand out.
     ///

@@ -24,12 +24,12 @@ pub(super) fn emit_value_callee(
         ctx.expr_types.get(&value),
         Some(crate::check::Type::Nullable(_))
     ) {
-        let raiser = ctx.intrinsics.str_null_check;
+        let raiser = ctx.intrinsics.heap_nullish_check;
         crate::ssa_lower_nullable_guard_emit::emit_inline_nullish_guard(
             ctx,
             &callee_op,
             raiser,
-            &[crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM],
+            &[crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM],
         );
     }
     emit_fnsig_callee(ctx, eid, callee_op, sig_id, args)

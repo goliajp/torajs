@@ -95,11 +95,10 @@ unsafe extern "C" {
     /// `u64` entry count placed immediately after the entries.
     static __torajs_fn_name_table_count: u64;
     fn __torajs_io_putc_out(c: i32) -> i32;
-    // torajs-str — RFC 20260710 C2a: a Nullable fn-typed slot holds
-    // NULL (JS null) or the immortal undefined sentinel alongside
-    // real fn addresses; print/ToString must not render those as
-    // [Function].
-    fn __torajs_str_is_undef(p: *const u8) -> i64;
+    // torajs-rc — a Nullable fn-typed slot holds NULL (JS null) or the
+    // generic immortal undefined cell alongside real fn addresses;
+    // print/ToString must not render those as [Function].
+    fn __torajs_is_undef_cell(p: *const u8) -> i64;
     /// torajs-str — ASCII bytes verbatim; past the longest Str, a RangeError
     fn __torajs_str_alloc_ascii(src: *const u8, len: i64) -> *mut u8;
     /// torajs-str — fresh Str decoded from WTF-8 bytes.
@@ -253,7 +252,7 @@ pub unsafe extern "C" fn __torajs_fn_print_inline(fn_addr: u64) {
         emit_bytes(b"null");
         return;
     }
-    if unsafe { __torajs_str_is_undef(fn_addr as *const u8) } != 0 {
+    if unsafe { __torajs_is_undef_cell(fn_addr as *const u8) } != 0 {
         emit_bytes(b"undefined");
         return;
     }
@@ -287,9 +286,9 @@ pub extern "C" fn __torajs_fn_print_anonymous() {
 /// console multi-arg join path). Returns an owned Str:
 ///
 /// - `0` (JS null) → a fresh pooled "null".
-/// - the undefined sentinel → the sentinel cell itself (Str-shaped,
-///   payload "undefined", `FLAG_STATIC_LITERAL` → the caller's drop
-///   is a no-op).
+/// - the undefined cell → the Str undefined sentinel (payload
+///   "undefined", `FLAG_STATIC_LITERAL` → the caller's drop is a
+///   no-op).
 /// - a real fn address → fresh `[Function: <name>]` /
 ///   `[Function (anonymous)]` per the name-table lookup.
 ///
@@ -301,7 +300,7 @@ pub unsafe extern "C" fn __torajs_fnsig_to_str(fn_addr: u64) -> *mut u8 {
     if fn_addr == 0 {
         return unsafe { alloc_str(b"null") };
     }
-    if unsafe { __torajs_str_is_undef(fn_addr as *const u8) } != 0 {
+    if unsafe { __torajs_is_undef_cell(fn_addr as *const u8) } != 0 {
         return unsafe { __torajs_str_undef() };
     }
     let mut name_len: u32 = 0;
@@ -391,7 +390,7 @@ pub unsafe extern "C" fn __torajs_fn_source_str(fn_addr: u64) -> *mut u8 {
     if fn_addr == 0 {
         return unsafe { alloc_str(b"null") };
     }
-    if unsafe { __torajs_str_is_undef(fn_addr as *const u8) } != 0 {
+    if unsafe { __torajs_is_undef_cell(fn_addr as *const u8) } != 0 {
         return unsafe { __torajs_str_undef() };
     }
     let mut src_len: u32 = 0;

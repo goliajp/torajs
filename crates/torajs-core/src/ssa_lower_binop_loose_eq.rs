@@ -125,7 +125,7 @@ pub(crate) fn try_lower(
             }
             return Some(v);
         }
-        if is_heap_ref(&ptr_ty) {
+        if is_heap_ref(&ptr_ty) || matches!(ptr_ty, Type::FnSig(_)) {
             // RFC 20260722 chunk C — a sentinel-capable slot
             // (Obj/Arr/Closure/FnSig) has TWO nullish reprs: NULL
             // (JS null) and the generic undefined cell (Nullable
@@ -334,8 +334,9 @@ fn ensure_anyv(ctx: &mut LowerCtx<'_>, v: Operand, ty: Type) -> Operand {
 /// Heap-pointer SSA types whose loose-eq-vs-nullish is a runtime
 /// `ptr == null` icmp (chunk 618). `Str` rides along — the 591
 /// convention stores undefined in a Str slot as NULL, and
-/// `undefined == null` is true. FnSig stays out (raw fn addresses
-/// are never null; the checker doesn't admit the pair yet).
+/// `undefined == null` is true. FnSig stays out of the set (a bare
+/// function is no object to compare by identity or ToPrimitive);
+/// its nullish compare is taken beside it.
 /// Heap-object SSA types whose same-type loose-eq is pointer
 /// identity and whose primitive mixes walk ToPrimitive (blade 3).
 /// Str/Substr stay out (string bucket — byte equality), BigInt

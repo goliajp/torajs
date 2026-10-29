@@ -12,11 +12,12 @@ pub(crate) fn undef_cell_sym(slot_ty: Type) -> Option<&'static str> {
     Some(match slot_ty {
         Type::Str => STR_UNDEF_CELL_SYM,
         Type::Substr => SUBSTR_UNDEF_CELL_SYM,
-        // RFC 20260710 C2a — a fn-typed slot is Copy (no rc/drop
-        // traffic), so the Str-shaped oddball serves as its
-        // undefined repr directly: eq compares the address,
-        // print/ToString consult the identity probe.
-        Type::FnSig(_) => STR_UNDEF_CELL_SYM,
+        // A bare function slot spells undefined as a closure slot
+        // does, so the two cross into each other unchanged: the
+        // default of an optional `F` parameter is built for the
+        // closure slot and lands in whichever one the parameter is.
+        // The slot is Copy and the cell immortal, so no rc traffic.
+        Type::FnSig(_) => UNDEF_CELL_SYM,
         // RFC 20260710 C2b — refcounted pointer slots take the
         // generic Tag::Undefined cell: the drop stations guard
         // on it (nullish, not just NULL), strict-eq compares

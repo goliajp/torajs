@@ -235,6 +235,12 @@ fn lower_by_ssa_type_inner(ctx: &mut LowerCtx<'_>, expr: ExprId, v: Operand, ty:
             let live = static_type_name(t);
             return crate::ssa_lower_typeof_runtime::emit_heap_typeof_runtime(ctx, v, live);
         }
+        // a bare function slot holds the same two absent values as a
+        // closure slot; it only stays out of the family above because
+        // it is Copy
+        Type::FnSig(_) if crate::ssa_lower_nullable_guard::is_undefable_heap_source(ctx, expr) => {
+            return crate::ssa_lower_typeof_runtime::emit_heap_typeof_runtime(ctx, v, "function");
+        }
         Type::Symbol => "symbol",
         Type::BigInt => "bigint",
         Type::Closure(_) | Type::FnSig(_) => "function",

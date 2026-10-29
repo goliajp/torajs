@@ -8,7 +8,7 @@ use crate::ssa::{IPred, SigId};
 /// evaluating the arguments, any other is called through its own
 /// signature (the checker checked the arguments against it) and the
 /// result boxed. A FnSig slot spells `null` as NULL and `undefined` as
-/// the Str undefined cell.
+/// the generic undefined cell.
 pub(super) fn lower(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
@@ -18,7 +18,7 @@ pub(super) fn lower(
 ) -> Operand {
     let res_slot = ctx.alloca_in_entry(Type::Any, Some("__optcall_fn"));
     let is_null = ctx.cmp(IPred::Eq, v, Operand::ConstPtrNull);
-    let undef_sym = crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM.to_string();
+    let undef_sym = crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM.to_string();
     let undef = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::GlobalRef(undef_sym),
