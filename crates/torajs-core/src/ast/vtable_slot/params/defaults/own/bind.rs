@@ -14,9 +14,15 @@ pub(super) enum Binds {
     /// Nothing: a required parameter takes whatever arrived,
     /// `undefined` included.
     Arrived,
-    /// The pad's literal, when a required parameter's slot cannot
-    /// spell the `undefined` that arrived (`super::pad::arrival`).
+    /// The pad's literal, when a required parameter's slot cannot spell
+    /// the `undefined` that arrived and the row's call cannot be handed
+    /// on to a twin (`super::pad::arrival`).
     Pad(bool),
+    /// Nothing, where a required parameter's slot cannot spell the
+    /// `undefined` that arrived: the row narrows a carrier that holds a
+    /// value, and one that holds `undefined` enters the row's held twin
+    /// (`super::held`), whose binding holds the carrier's box.
+    Held,
     /// Nothing, and no narrowing: a stub never runs, and an optional
     /// parameter already reads as its carrier.
     Spelling,
@@ -24,10 +30,14 @@ pub(super) enum Binds {
 
 /// One row's new parameters and the guards its body starts with, in
 /// parameter order. A parameter without a default to bind (a stub's,
-/// an optional one's) only takes the carrier's spelling.
+/// an optional one's) only takes the carrier's spelling. A row with a
+/// held parameter also gets its twin's head: the same guards, with the
+/// held bindings initialized from the carrier read as `any`.
 pub(super) fn build_row(ast: &mut Ast, moves: RowMoves) -> RowEdit {
     let mut params = Vec::with_capacity(moves.len());
     let mut head: Vec<Stmt> = Vec::new();
+    let mut twin: Vec<Stmt> = Vec::new();
+    let mut held = Vec::new();
     for (pi, mut p, binds) in moves {
         let ann = p.type_ann.clone().filter(|t| t.trim() != "any");
         let spelled = ann
@@ -36,22 +46,38 @@ pub(super) fn build_row(ast: &mut Ast, moves: RowMoves) -> RowEdit {
         // a required parameter stays one: it counts toward the
         // method's `length` (the parameters before the first default
         // or rest)
-        if !matches!(binds, Binds::Arrived | Binds::Pad(_)) {
+        if !matches!(binds, Binds::Arrived | Binds::Pad(_) | Binds::Held) {
             p.default = Some(implicit_optional_default(ast, Some(&spelled)));
         }
         p.type_ann = Some(spelled);
-        match binds {
-            Binds::Default(d) => bind_default(ast, &mut p, ann, Some(d), &mut head),
-            Binds::Arrived => bind_default(ast, &mut p, ann, None, &mut head),
-            Binds::Pad(b) => {
-                let d = ast.add_expr(Expr::Bool(b));
-                bind_default(ast, &mut p, ann, Some(d), &mut head)
+        let d = match binds {
+            Binds::Default(d) => Some(d),
+            Binds::Pad(b) => Some(ast.add_expr(Expr::Bool(b))),
+            Binds::Arrived | Binds::Held | Binds::Spelling => None,
+        };
+        if !matches!(binds, Binds::Spelling) {
+            let n = head.len();
+            bind_default(ast, &mut p, ann, d, &mut head);
+            twin.extend(head[n..].iter().cloned());
+            if matches!(binds, Binds::Held)
+                && head.len() > n
+                && let Some(Stmt::LetDecl { init, .. }) = twin.last_mut()
+            {
+                // the cast to `any` converts nothing: a `boolean`
+                // binding initialized from it holds the box
+                // (`crate::check_stmt_let_decl::any_scalar_slot`)
+                let read = ast.add_expr(Expr::Ident(p.name.clone()));
+                *init = ast.add_expr(Expr::As {
+                    expr: read,
+                    ty_ann: "any".to_string(),
+                });
+                held.push(p.name.clone());
             }
-            Binds::Spelling => {}
         }
         params.push((pi, p));
     }
-    (params, head)
+    let twin = (!held.is_empty()).then_some((held, twin));
+    (params, head, twin)
 }
 
 /// Guard the carrier with the row's own default, if it has one, then

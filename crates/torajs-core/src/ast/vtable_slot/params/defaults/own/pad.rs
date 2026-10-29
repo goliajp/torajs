@@ -24,12 +24,19 @@ pub(super) fn stubs_by_method(table: &Table<'_>) -> HashMap<String, Vec<String>>
 /// What a required row's `p` at position `i` binds when a call sends
 /// it `undefined`: that `undefined`, where the declared type's slot
 /// spells one. A Bool slot does not (`as boolean` would read it
-/// `false`), so there the row binds the pad's boolean literal, the
-/// value the call site padded it with before the slot moved; `None`
-/// when the pad holds no such literal, and the position keeps the pad.
-pub(super) fn arrival(ast: &Ast, p: &Param, pad: Pad, i: usize) -> Option<Binds> {
+/// `false`), so there the row is held: an `undefined` that arrived
+/// enters its held twin. A row whose call cannot be handed on unchanged
+/// (`fixed`: a generator's or an async function's `return` settles it
+/// a step late, and a handed-on call changes `arguments`) instead
+/// binds the pad's boolean literal, the value the call site padded it
+/// with before the slot moved; `None` when the pad holds no such
+/// literal, and the position keeps the pad.
+pub(super) fn arrival(ast: &Ast, p: &Param, pad: Pad, i: usize, fixed: bool) -> Option<Binds> {
     if spells_undefined(p) {
         return Some(Binds::Arrived);
+    }
+    if !fixed {
+        return Some(Binds::Held);
     }
     match ast.get_expr(pad?.get(i)?.default?) {
         Expr::Bool(b) => Some(Binds::Pad(*b)),
@@ -69,7 +76,7 @@ mod tests {
     }
 
     #[test]
-    fn a_bool_slot_binds_the_pads_literal() {
+    fn a_bool_slot_is_held_unless_the_call_is_fixed() {
         let mut ast = Ast::default();
         let t = ast.add_expr(Expr::Bool(true));
         let n = ast.add_expr(Expr::Number(6.0));
@@ -83,11 +90,13 @@ mod tests {
                 ..param("boolean")
             },
         ];
-        let at = |i| arrival(&ast, &param("boolean"), Some(&pad), i);
+        let at = |i| arrival(&ast, &param("boolean"), Some(&pad), i, true);
         assert!(matches!(at(0), Some(Binds::Pad(true))));
         assert!(at(1).is_none());
         assert!(at(2).is_none());
-        let num = arrival(&ast, &param("number"), Some(&pad), 1);
+        let num = arrival(&ast, &param("number"), Some(&pad), 1, true);
         assert!(matches!(num, Some(Binds::Arrived)));
+        let plain = arrival(&ast, &param("boolean"), None, 0, false);
+        assert!(matches!(plain, Some(Binds::Held)));
     }
 }

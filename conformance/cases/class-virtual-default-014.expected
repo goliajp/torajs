@@ -1,0 +1,22 @@
+B undefined true undefined undefined:undefined f true dflt
+B boolean false false boolean:false f true false
+B boolean false true boolean:true t false true
+B undefined true undefined undefined:undefined f true dflt
+B boolean false false boolean:false f true false | B boolean false true boolean:true t false true
+B undefined true undefined | B true false undefined | B false false 1.5
+B none | B no | B yes
+A true | A true
+B undefined true undefined undefined:undefined f true dflt | B boolean false true boolean:true t false true
+C boolean false | C boolean true
+D undefined undefined C boolean false | D boolean true C boolean true
+B undefined true undefined undefined:undefined f true dflt | B boolean false false boolean:false f true false
+B undefined true undefined undefined:undefined f true dflt
+4 1 1
+F boolean true 1 | F boolean false 2
+F undefined undefined 3 | F boolean false 4 | F boolean true 5
+F.q boolean true
+F.q undefined undefined
+2 11
+F undefined undefined 12 | F boolean true 13
+H undefined undefined | H boolean true | H boolean true
+H undefined undefined | H boolean true

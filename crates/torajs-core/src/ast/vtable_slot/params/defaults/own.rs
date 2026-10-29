@@ -30,7 +30,7 @@
 //! (an override `t(x: number)` called as `b.t()` through a base whose
 //! `t(x = 6)` it replaces sees `x` undefined), narrowed into the
 //! declared type's own spelling of `undefined` (a Bool slot has none,
-//! so it binds the pad's value, [`pad::arrival`]). Rows whose defaults
+//! so that entry runs a held twin of the row, [`held`]). Rows whose defaults
 //! agree keep the pad and their narrow parameters. A slot the rows'
 //! shapes disagree about is the join's
 //! ([`super::super::plan_one_root`]), and a default that may not move
@@ -47,16 +47,20 @@ use std::collections::HashMap;
 
 use super::super::super::super::apply_args::same_literal;
 use super::super::super::super::apply_args_materialize as materialize;
-use super::super::super::super::{Ast, Expr, ExprId, Param, Stmt};
+use super::super::super::super::{Ast, ExprId, Param, Stmt};
 use super::super::split_rest;
+use crate::ast::arguments_object_walkers::body_has_any_arguments_touch;
 use bind::{Binds, build_row};
 use pad::{arrival, stubs_by_method};
 
 mod bind;
+mod held;
 mod pad;
 
-/// Every top-level declaration's parameters, by name.
-type Table<'a> = HashMap<&'a str, &'a [Param]>;
+/// Every top-level declaration's parameters and whether its call can
+/// be handed on unchanged (not when the body suspends, or reads
+/// `arguments`), by name.
+type Table<'a> = HashMap<&'a str, (&'a [Param], bool)>;
 
 /// The parameters of the stub a call through a slot is padded from.
 type Pad<'a> = Option<&'a [Param]>;
@@ -65,9 +69,13 @@ type Pad<'a> = Option<&'a [Param]>;
 /// body binds)`.
 type RowMoves = Vec<(usize, Param, Binds)>;
 
-/// One row's new parameters by index, and the guards its body starts
-/// with.
-type RowEdit = (Vec<(usize, Param)>, Vec<Stmt>);
+/// One row's new parameters by index, the guards its body starts
+/// with, and a held row's carriers with its twin's guards.
+type RowEdit = (
+    Vec<(usize, Param)>,
+    Vec<Stmt>,
+    Option<(Vec<String>, Vec<Stmt>)>,
+);
 
 /// Move the defaults a slot's rows disagree about into the rows.
 pub fn move_disagreeing_defaults(ast: &mut Ast) {
@@ -79,7 +87,7 @@ pub fn move_disagreeing_defaults(ast: &mut Ast) {
         rows.insert(name, build_row(ast, moves));
     }
     if !rows.is_empty() {
-        install(&mut ast.stmts, &ast.exprs, &mut rows);
+        held::install(ast, rows);
     }
 }
 
@@ -87,7 +95,19 @@ fn table(ast: &Ast) -> Table<'_> {
     super::super::super::super::toplevel_stmts_flat(ast)
         .into_iter()
         .filter_map(|s| match s {
-            Stmt::FnDecl { name, params, .. } => Some((name.as_str(), params.as_slice())),
+            Stmt::FnDecl {
+                name,
+                params,
+                body,
+                is_generator,
+                ..
+            } => {
+                let fixed = *is_generator
+                    || ast.async_fns.contains(name)
+                    || ast.async_generator_fns.contains(name)
+                    || body_has_any_arguments_touch(ast, body);
+                Some((name.as_str(), (params.as_slice(), fixed)))
+            }
             _ => None,
         })
         .collect()
@@ -97,7 +117,7 @@ fn table(ast: &Ast) -> Table<'_> {
 fn plan(ast: &Ast) -> Vec<(String, RowMoves)> {
     let table = table(ast);
     // only a method default the call site supplies can disagree
-    let pads = table.iter().any(|(n, ps)| {
+    let pads = table.iter().any(|(n, (ps, _))| {
         n.starts_with("__cm_")
             && ps
                 .iter()
@@ -137,7 +157,7 @@ fn row_moves(ast: &Ast, table: &Table<'_>, r: &str, moved: &[usize], pad: Pad) -
         .filter_map(|(i, p)| {
             let binds = match p.default {
                 _ if stub => Binds::Spelling,
-                None => arrival(ast, p, pad, i)?,
+                None => arrival(ast, p, pad, i, table[r].1)?,
                 Some(d) if carries(ast, d) => Binds::Default(d),
                 Some(_) => Binds::Spelling,
             };
@@ -148,7 +168,7 @@ fn row_moves(ast: &Ast, table: &Table<'_>, r: &str, moved: &[usize], pad: Pad) -
 
 /// A declaration's parameters past its leading `__this`.
 fn user_params<'a>(table: &Table<'a>, name: &str) -> Option<&'a [Param]> {
-    let ps = *table.get(name)?;
+    let (ps, _) = *table.get(name)?;
     (ps.first()?.name == "__this").then(|| &ps[1..])
 }
 
@@ -183,8 +203,11 @@ fn plan_root(
     })?;
     let mut moved = Vec::new();
     for i in first..width {
-        let required = lists.iter().filter(|ps| ps[i].default.is_none()).count();
-        if required == lists.len() || required > 0 && arrival(ast, &head[i], pad, i).is_none() {
+        let required: Vec<&String> = (rows.iter().zip(&lists))
+            .filter_map(|(r, ps)| ps[i].default.is_none().then_some(r))
+            .collect();
+        let bound = |r: &&String| arrival(ast, &head[i], pad, i, table[r.as_str()].1).is_some();
+        if required.len() == lists.len() || !required.iter().all(bound) {
             continue;
         }
         moved.push(i);
@@ -230,30 +253,10 @@ fn same_default(ast: &Ast, a: Option<ExprId>, b: Option<ExprId>) -> bool {
     }
 }
 
-/// Give each touched declaration its new parameters and its guards.
-fn install(stmts: &mut [Stmt], exprs: &[Expr], rows: &mut HashMap<String, RowEdit>) {
-    for s in stmts {
-        match s {
-            Stmt::Multi(inner) => install(inner, exprs, rows),
-            Stmt::FnDecl {
-                name, params, body, ..
-            } => {
-                let Some((ps, head)) = rows.remove(name.as_str()) else {
-                    continue;
-                };
-                for (pi, p) in ps {
-                    params[pi] = p;
-                }
-                materialize::splice_guards(body, head, 0, exprs);
-            }
-            _ => {}
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ast::Expr;
 
     /// `class A { t(x: <ty> = a) }` + `class B extends A { t(x: <ty> = b) }`
     /// with the dispatcher stub the desugar mints for them.
@@ -343,6 +346,34 @@ mod tests {
                 if name == "__cm_B__t" && params[1].default.is_none())
         });
         assert!(required);
+    }
+
+    #[test]
+    fn a_required_boolean_override_hands_an_undefined_to_its_twin() {
+        let mut ast = chain("boolean", 1.0, 0.0);
+        for s in &mut ast.stmts {
+            if let Stmt::FnDecl { name, params, .. } = s
+                && name == "__cm_B__t"
+            {
+                params[1].default = None;
+            }
+        }
+        move_disagreeing_defaults(&mut ast);
+        // the row: the hand-on, then the typed narrowing
+        let row = ("__dflt_x".to_string(), "__nullable(boolean)".to_string(), 2);
+        assert_eq!(shape(&ast, "__cm_B__t"), row);
+        let hands_on = ast.stmts.iter().any(|s| {
+            matches!(s, Stmt::FnDecl { name, body, .. }
+                if name == "__cm_B__t" && matches!(&body[0], Stmt::If { then_branch, .. }
+                    if matches!(**then_branch, Stmt::Return(Some(_)))))
+        });
+        assert!(hands_on);
+        // the twin: only the binding that holds the box
+        let twin = ("__dflt_x".to_string(), "__nullable(boolean)".to_string(), 1);
+        assert_eq!(shape(&ast, "__cmheld_B__t"), twin);
+        // a defaulted row has no twin
+        assert!(!ast.stmts.iter().any(|s| matches!(s,
+            Stmt::FnDecl { name, .. } if name == "__cmheld_A__t")));
     }
 
     #[test]
