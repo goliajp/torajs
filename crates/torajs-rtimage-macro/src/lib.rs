@@ -9,12 +9,15 @@
 //! target's archives instead: each name gets the `__<TRIPLE>` suffix
 //! (upper case, `-` as `_`) the build script gives that target's paths.
 //!
-//! Dependency tracking: the expansion also names every archive in an
-//! unused `include_bytes!`, which puts the file in rustc's dep-info
-//! (cargo rebuilds the crate when an archive changes) without
-//! embedding it — an unused `const _` is evaluated, not emitted.
+//! Dependency tracking: every archive is registered with
+//! `proc_macro::tracked::path`, which puts the file in rustc's dep-info
+//! (cargo rebuilds the crate when an archive changes). An unused
+//! `const _ = include_bytes!(..)` would do the same but stores each
+//! archive's bytes in the crate metadata, gigabytes for the runtime.
 
-use proc_macro::{Literal, TokenStream};
+#![feature(proc_macro_tracked_path)]
+
+use proc_macro::{Literal, TokenStream, TokenTree, tracked};
 use torajs_rtimage::macro_args::{env_path, literal_args};
 
 #[proc_macro]
@@ -30,11 +33,8 @@ pub fn runtime_image(input: TokenStream) -> TokenStream {
     let image = torajs_rtimage::image::build_reachable(&borrowed)
         .unwrap_or_else(|e| panic!("runtime_image!: {e:?}"));
 
-    let mut src = String::from("{\n");
     for p in &paths {
-        src.push_str(&format!("const _: &[u8] = include_bytes!({p:?});\n"));
+        tracked::path(p);
     }
-    src.push_str(&format!("{}\n}}", Literal::byte_string(&image)));
-    src.parse()
-        .expect("runtime_image!: generated expression parses")
+    TokenTree::Literal(Literal::byte_string(&image)).into()
 }

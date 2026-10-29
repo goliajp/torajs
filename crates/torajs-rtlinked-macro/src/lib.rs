@@ -21,14 +21,17 @@
 //! the `__<TRIPLE>` suffix (upper case, `-` as `_`) under which the
 //! build script publishes that target's archives.
 //!
-//! Every archive is also named in an unused `include_bytes!`, so the
-//! embedding crate rebuilds when one changes.
+//! Every archive is also registered with `proc_macro::tracked::path`,
+//! so the embedding crate rebuilds when one changes; an unused
+//! `include_bytes!` would also store the archive in crate metadata.
+
+#![feature(proc_macro_tracked_path)]
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::SystemTime;
 
-use proc_macro::{Literal, TokenStream};
+use proc_macro::{Literal, TokenStream, TokenTree, tracked};
 use torajs_link::elf::read::image::build_elf_image;
 use torajs_link::rtlinked_build::build_rtlinked_image;
 use torajs_link::rtlinked_format::SEGMENT_ALIGN;
@@ -105,6 +108,13 @@ fn parse_base(lit: &str) -> u64 {
     parsed.unwrap_or_else(|e| panic!("runtime_linked_image!: base {lit}: {e}"))
 }
 
+/// Puts every archive in the embedding crate's dep-info.
+fn track(paths: &[String]) {
+    for p in paths {
+        tracked::path(p);
+    }
+}
+
 #[proc_macro]
 pub fn runtime_linked_image(input: TokenStream) -> TokenStream {
     let (triple, lits) = literal_args(input, "runtime_linked_image!");
@@ -120,16 +130,13 @@ pub fn runtime_linked_image(input: TokenStream) -> TokenStream {
     let image = build_rtlinked_image(&runtime, base)
         .unwrap_or_else(|e| panic!("runtime_linked_image!: {e:?}"));
 
-    let mut src = String::from("{\n");
-    for p in &paths {
-        src.push_str(&format!("const _: &[u8] = include_bytes!({p:?});\n"));
-    }
-    src.push_str(&format!(
-        "#[repr(C, align({SEGMENT_ALIGN}))]\nstruct Aligned([u8; {}]);\n\
+    track(&paths);
+    let src = format!(
+        "{{\n#[repr(C, align({SEGMENT_ALIGN}))]\nstruct Aligned([u8; {}]);\n\
          static IMAGE: Aligned = Aligned(*{});\n&IMAGE.0\n}}",
         image.len(),
         Literal::byte_string(&image),
-    ));
+    );
     src.parse()
         .expect("runtime_linked_image!: generated expression parses")
 }
@@ -153,11 +160,6 @@ pub fn runtime_image(input: TokenStream) -> TokenStream {
         Format::Elf64 => elf_image(&paths, "runtime_image!"),
     };
 
-    let mut src = String::from("{\n");
-    for p in &paths {
-        src.push_str(&format!("const _: &[u8] = include_bytes!({p:?});\n"));
-    }
-    src.push_str(&format!("{}\n}}", Literal::byte_string(&image)));
-    src.parse()
-        .expect("runtime_image!: generated expression parses")
+    track(&paths);
+    TokenTree::Literal(Literal::byte_string(&image)).into()
 }
