@@ -51,14 +51,56 @@ use crate::liveness_blocks::BlockLiveness;
 type Segments = Vec<(u32, u32)>;
 
 mod segments;
-use segments::{Live, NONE, any_inside, live_segments, overlaps, union};
+use segments::{Live, NONE, any_inside, live_segments, merge_into, overlaps, union_into};
 
+/// `start..end` of a list in one of [`Lists`]' buffers.
+type Span = (u32, u32);
+
+/// A class of two or more values; its first member leads it.
+#[derive(Clone, Copy)]
 struct Class {
-    members: Vec<u32>,
-    segs: Segments,
+    members: Span,
+    segs: Span,
     hull: Interval,
     /// Write half-slots of the members' defs, ascending.
+    defs: Span,
+}
+
+/// The lists of every class, each kind in one buffer: a merge appends
+/// the merged lists and leaves the two it replaced behind, unless they
+/// end the buffer, so the buffers grow by doubling rather than every
+/// merge allocating three lists.
+#[derive(Default)]
+struct Lists {
+    members: Vec<u32>,
+    segs: Segments,
     defs: Vec<u32>,
+}
+
+/// Append `new` to `buf` and return its span, first dropping the tail
+/// of `buf` that only the replaced spans `old` occupy.
+fn replace_tail<T: std::marker::Copy>(buf: &mut Vec<T>, old: [Option<Span>; 2], new: &[T]) -> Span {
+    let mut end = buf.len() as u32;
+    for _ in 0..2 {
+        for &(s, e) in old.iter().flatten() {
+            if e == end && s < e {
+                end = s;
+            }
+        }
+    }
+    buf.truncate(end as usize);
+    buf.extend_from_slice(new);
+    (end, buf.len() as u32)
+}
+
+/// A class as the merge test reads it: a merged class, or a candidate
+/// standing alone, read off the walk's lists in place.
+#[derive(Clone, Copy)]
+struct View<'a> {
+    members: &'a [u32],
+    segs: &'a [(u32, u32)],
+    hull: Interval,
+    defs: &'a [u32],
 }
 
 /// A copy candidate `w = copy v`; `exact` when `w` holds exactly the
@@ -74,6 +116,7 @@ struct Copy {
 pub(crate) struct Classes {
     leader_of: HashMap<u32, u32>,
     classes: HashMap<u32, Class>,
+    members: Vec<u32>,
 }
 
 impl Classes {
@@ -86,7 +129,7 @@ impl Classes {
     ) {
         for (&leader, class) in &self.classes {
             let mut weight: u64 = 0;
-            for &m in &class.members {
+            for &m in self.members_of(class) {
                 weight = weight.saturating_add(weights.remove(&m).unwrap_or(0));
                 intervals.remove(&m);
             }
@@ -97,7 +140,35 @@ impl Classes {
 
     /// Every class, as its leader and its members (the leader included).
     pub(crate) fn iter(&self) -> impl Iterator<Item = (u32, &[u32])> {
-        (self.classes.iter()).map(|(&l, c)| (l, c.members.as_slice()))
+        (self.classes.iter()).map(|(&l, c)| (l, self.members_of(c)))
+    }
+
+    fn members_of(&self, c: &Class) -> &[u32] {
+        &self.members[c.members.0 as usize..c.members.1 as usize]
+    }
+
+    /// The classes `owned` lists in `lists`, keyed by leader.
+    fn of(owned: Vec<Class>, lists: &Lists) -> Classes {
+        let size = |c: &Class| (c.members.1 - c.members.0) as usize;
+        let mut leader_of: HashMap<u32, u32> = HashMap::default();
+        leader_of.reserve(owned.iter().map(size).sum());
+        let mut classes: HashMap<u32, Class> = HashMap::default();
+        classes.reserve(owned.len());
+        let mut members: Vec<u32> = Vec::with_capacity(owned.iter().map(size).sum());
+        for c in owned {
+            let at = members.len() as u32;
+            let list = &lists.members[c.members.0 as usize..c.members.1 as usize];
+            members.extend_from_slice(list);
+            let leader = list[0];
+            leader_of.extend(list.iter().map(|&m| (m, leader)));
+            let span = (at, members.len() as u32);
+            classes.insert(leader, Class { members: span, ..c });
+        }
+        Classes {
+            leader_of,
+            classes,
+            members,
+        }
     }
 
     /// The value whose home `v` shares: its class leader, or itself.
@@ -146,39 +217,54 @@ pub(crate) fn build_copy_classes(
             cands += 1;
         }
     }
-    let mut live = live_segments(func, blocks, &slot, cands as usize);
+    let live = live_segments(func, blocks, &slot, cands as usize);
 
-    let mut leader_of: HashMap<u32, u32> = HashMap::default();
-    let mut classes: HashMap<u32, Class> = HashMap::default();
-    let root = |leader_of: &HashMap<u32, u32>, v: u32| *leader_of.get(&v).unwrap_or(&v);
+    // per value, the leader of the class it has joined (NONE: alone);
+    // per candidate, the class it leads
+    let mut lead = vec![NONE; func.values.len()];
+    let mut owned: Vec<Option<Class>> = vec![None; cands as usize];
+    let mut lists = Lists::default();
+    // a merge builds its lists here before they move into `lists`
+    let mut scratch = Lists::default();
+    let root = |lead: &[u32], v: u32| match lead[v as usize] {
+        NONE => v,
+        l => l,
+    };
     for Copy { w, v, exact } in copies {
-        let (rw, rv) = (root(&leader_of, w), root(&leader_of, v));
+        let (rw, rv) = (root(&lead, w), root(&lead, v));
         if rw == rv {
             continue;
         }
-        let a = classes
-            .remove(&rw)
-            .unwrap_or_else(|| singleton(rw, &slot, &mut live, intervals));
-        let b = classes
-            .remove(&rv)
-            .unwrap_or_else(|| singleton(rv, &slot, &mut live, intervals));
-        if mergeable(&a, &b, exact && live_ok, call_sites) {
-            let from = a.members.len();
-            let merged = merge(a, b);
-            // the members `a` brought already answer `rw`
-            leader_of.insert(rw, rw);
-            for &m in &merged.members[from..] {
-                leader_of.insert(m, rw);
-            }
-            classes.insert(rw, merged);
-        } else {
-            classes.insert(rw, a);
-            classes.insert(rv, b);
+        let (iw, iv) = (slot[rw as usize] as usize, slot[rv as usize] as usize);
+        let (alone_w, alone_v) = ([rw], [rv]);
+        let (cw, cv) = (owned[iw], owned[iv]);
+        let a = view(cw, &lists, &live, intervals, iw, &alone_w);
+        let b = view(cv, &lists, &live, intervals, iv, &alone_v);
+        if !mergeable(a, b, exact && live_ok, call_sites) {
+            continue;
         }
+        let hull = joint_hull(a, b);
+        union_into(a.segs, b.segs, &mut scratch.segs);
+        merge_into(a.defs, b.defs, &mut scratch.defs);
+        scratch.members.clear();
+        scratch.members.extend_from_slice(a.members);
+        let from = scratch.members.len();
+        scratch.members.extend_from_slice(b.members);
+        // the members `a` brought already answer `rw`
+        lead[rw as usize] = rw;
+        for &m in &scratch.members[from..] {
+            lead[m as usize] = rw;
+        }
+        let old = |f: fn(&Class) -> Span| [cw.map(|c| f(&c)), cv.map(|c| f(&c))];
+        owned[iv] = None;
+        owned[iw] = Some(Class {
+            members: replace_tail(&mut lists.members, old(|c| c.members), &scratch.members),
+            segs: replace_tail(&mut lists.segs, old(|c| c.segs), &scratch.segs),
+            hull,
+            defs: replace_tail(&mut lists.defs, old(|c| c.defs), &scratch.defs),
+        });
     }
-    classes.retain(|_, c| c.members.len() > 1);
-    leader_of.retain(|_, l| classes.contains_key(l));
-    Classes { leader_of, classes }
+    Classes::of(owned.into_iter().flatten().collect(), &lists)
 }
 
 /// Every `w = copy v` (or a `ptrtoint` / `inttoptr`, or a widening of
@@ -230,17 +316,33 @@ fn collect_copies(
     copies
 }
 
-fn singleton(v: u32, slot: &[u32], live: &mut Live, intervals: &HashMap<u32, Interval>) -> Class {
-    let i = slot[v as usize] as usize;
-    Class {
-        members: vec![v],
-        segs: std::mem::take(&mut live.segs[i]),
-        hull: intervals[&v],
-        defs: std::mem::take(&mut live.defs[i]),
+/// Candidate `i`'s class: the one it leads, or itself alone.
+fn view<'a>(
+    owned: Option<Class>,
+    lists: &'a Lists,
+    live: &'a Live,
+    intervals: &HashMap<u32, Interval>,
+    i: usize,
+    alone: &'a [u32; 1],
+) -> View<'a> {
+    let at = |s: Span| s.0 as usize..s.1 as usize;
+    match owned {
+        Some(c) => View {
+            members: &lists.members[at(c.members)],
+            segs: &lists.segs[at(c.segs)],
+            hull: c.hull,
+            defs: &lists.defs[at(c.defs)],
+        },
+        None => View {
+            members: alone,
+            segs: live.segs(i),
+            hull: intervals[&alone[0]],
+            defs: live.defs(i),
+        },
     }
 }
 
-fn joint_hull(a: &Class, b: &Class) -> Interval {
+fn joint_hull(a: View, b: View) -> Interval {
     Interval {
         start: a.hull.start.min(b.hull.start),
         end: a.hull.end.max(b.hull.end),
@@ -253,32 +355,15 @@ fn joint_hull(a: &Class, b: &Class) -> Interval {
 /// copy as its only def may join while live together with the source:
 /// it holds the source's value until a member of `b` is written, so no
 /// such write may fall where `a` is live.
-fn mergeable(a: &Class, b: &Class, exact: bool, call_sites: &[u32]) -> bool {
+fn mergeable(a: View, b: View, exact: bool, call_sites: &[u32]) -> bool {
     let newly_crossing = crosses_call(joint_hull(a, b), call_sites)
         && !crosses_call(a.hull, call_sites)
         && !crosses_call(b.hull, call_sites);
     if newly_crossing {
         return false;
     }
-    !overlaps(&a.segs, &b.segs)
-        || (exact && a.members.len() == 1 && a.defs.len() == 1 && !any_inside(&b.defs, &a.segs))
-}
-
-/// Merge two classes [`mergeable`] accepted.
-fn merge(a: Class, b: Class) -> Class {
-    let hull = joint_hull(&a, &b);
-    let segs = union(&a.segs, &b.segs);
-    let mut defs = a.defs;
-    defs.extend(b.defs);
-    defs.sort_unstable();
-    let mut members = a.members;
-    members.extend(b.members);
-    Class {
-        members,
-        segs,
-        hull,
-        defs,
-    }
+    !overlaps(a.segs, b.segs)
+        || (exact && a.members.len() == 1 && a.defs.len() == 1 && !any_inside(b.defs, a.segs))
 }
 
 #[cfg(test)]
