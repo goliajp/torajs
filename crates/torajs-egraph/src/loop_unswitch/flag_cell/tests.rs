@@ -258,3 +258,5 @@ fn the_loop_kept_for_set_bits_is_not_copied_for_its_width_test() {
         1
     );
 }
+
+mod multi;
