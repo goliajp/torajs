@@ -29,15 +29,16 @@ pub(crate) fn missing(params: &[Type], supplied: usize) -> Option<usize> {
     }
     // 424-01 — an optional trailing param (`(p?: number) =>`,
     // spelled Nullable) also binds undefined when the call omits it
-    // (§10.2.1.4). Only the Nullable shapes that MATERIALIZE as Any
-    // may take the ANY_UNDEF pad (`nullable_inner_boxes`'s scalar
-    // set); a pointer-shaped Nullable slot carries a per-type
-    // sentinel instead and keeps the strict-arity error (recorded
-    // residual).
+    // (§10.2.1.4). The Nullable shapes that MATERIALIZE as Any take
+    // the ANY_UNDEF pad (`nullable_inner_boxes`'s scalar set); an
+    // optional function parameter takes the undefined cell its slot
+    // spells undefined with (the lowering pad picks it by the slot's
+    // type). Other pointer-shaped Nullable slots keep the
+    // strict-arity error (recorded residual).
     let trailing_all_padable = params[supplied..].iter().all(|t| {
         matches!(t, Type::Any)
             || matches!(t, Type::Nullable(inner)
-                if matches!(inner.as_ref(), Type::Number | Type::Boolean))
+                if matches!(inner.as_ref(), Type::Number | Type::Boolean | Type::Function(..)))
     });
     trailing_all_padable.then_some(params.len() - supplied)
 }

@@ -188,7 +188,7 @@ pub(crate) fn emit(
         argv.truncate(ps.len() - hidden_off);
     }
     target = maybe_swap_math_sum_precise(ctx, target, &argv);
-    pad_trailing_undef(ctx, eid, &mut argv);
+    pad_trailing_undef(ctx, eid, param_tys.as_deref().unwrap_or(&[]), &mut argv);
     let coerce_owned = coerce_args(ctx, target, headless, args, &mut argv);
     // The coerce-minted temps live across the callee too.
     let coerce_toks: Vec<usize> = coerce_owned

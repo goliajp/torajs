@@ -179,7 +179,7 @@ pub(crate) fn try_lower(
     // already the full arity — a variadic row filled its own gap
     // above, where the tail's position told it how wide the gap was.
     if tail_at.is_none() {
-        crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &mut argv);
+        crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &param_tys, &mut argv);
     }
     if slot_argc {
         let n = crate::ssa_lower_call_terminal_headless::user_argc(ctx, eid, args.len());

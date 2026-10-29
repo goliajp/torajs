@@ -156,7 +156,7 @@ pub(crate) fn emit_closure_callee_with_this(
     }
     // T-28 — missing trailing Any args pad with ANY_UNDEF (see
     // pad_trailing_undef doc; short argv = garbage-register reads).
-    crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &mut argv);
+    crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &user_params, &mut argv);
     // Chunk 569 — args SHARE: no consume (the historical consume
     // orphaned live-binding stakes); owned temps release after.
     let result = if !recv_gated {

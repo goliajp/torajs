@@ -120,7 +120,10 @@ pub(crate) fn try_lower(
     // left there (`x.f(1)` on `f(x, y)` printed `object null` for one
     // row and a garbage any-tag for the next). owned_temps is built
     // first so its indices still address real arguments.
-    crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &mut arg_ops);
+    let param_tys = sig_id
+        .map(|sig| ctx.fn_sigs[sig.0 as usize].0.clone())
+        .unwrap_or_default();
+    crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &param_tys, &mut arg_ops);
     // S2.42's twin, one lane over. This one also handed every argument
     // verbatim while its siblings route through the `arg_conv`
     // contract, so an i64 reaching an unannotated (`any`) parameter
@@ -131,15 +134,12 @@ pub(crate) fn try_lower(
     let slot_argc = slot_carries_argc(ctx, &owners[0], method_name);
     let user_at = 1 + usize::from(slot_argc);
     let coerce_owned = match sig_id {
-        Some(sig) => {
-            let param_tys = ctx.fn_sigs[sig.0 as usize].0.clone();
-            crate::ssa_lower_call_terminal_coerce::coerce_args_by_param_tys(
-                ctx,
-                param_tys.get(user_at..).unwrap_or(&[]),
-                args.get(1..).unwrap_or(&[]),
-                arg_ops.get_mut(1..).unwrap_or(&mut []),
-            )
-        }
+        Some(_) => crate::ssa_lower_call_terminal_coerce::coerce_args_by_param_tys(
+            ctx,
+            param_tys.get(user_at..).unwrap_or(&[]),
+            args.get(1..).unwrap_or(&[]),
+            arg_ops.get_mut(1..).unwrap_or(&mut []),
+        ),
         None => Vec::new(),
     };
     if slot_argc {

@@ -174,7 +174,7 @@ fn native_call(
             &mut temps.coerce,
         ));
     }
-    crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &mut argv);
+    crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, user_params, &mut argv);
     let result = if ret_ty == Type::Void {
         ctx.f
             .append_void(ctx.cur_block, InstKind::Call(target, argv));

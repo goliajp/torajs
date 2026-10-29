@@ -216,7 +216,7 @@ pub(crate) fn try_lower_with_this(
     // recorded arity_pad_count); without the pad the CallIndirect
     // argv is shorter than env_first_sig and the callee reads
     // garbage registers (RC-4 arguments-object SIGSEGV).
-    crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &mut argv);
+    crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &user_params, &mut argv);
     let result = if needs_this || !gate_reachable {
         // Statically promoted, or no promoted closure exists in the
         // whole program — the single-path emit, exactly as before

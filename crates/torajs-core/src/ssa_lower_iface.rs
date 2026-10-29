@@ -156,10 +156,10 @@ pub(crate) fn emit_face_call(
     let fid = *ctx.fn_table.get(&lit_thunk(iface, face))?;
     let sig = *ctx.fn_sig_ids.get(&fid)?;
     let ret_ty = ctx.f_ret_type_hint(fid);
-    if let Some(eid) = eid {
-        crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &mut argv);
-    }
     let param_tys = ctx.fn_sigs[sig.0 as usize].0.clone();
+    if let Some(eid) = eid {
+        crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &param_tys, &mut argv);
+    }
     let n = args.len().min(argv.len().saturating_sub(1));
     let coerced = crate::ssa_lower_call_terminal_coerce::coerce_args_by_param_tys(
         ctx,

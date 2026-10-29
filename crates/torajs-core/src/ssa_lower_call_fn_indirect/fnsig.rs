@@ -84,7 +84,7 @@ pub(crate) fn emit_fnsig_callee(
         .collect();
     // T-28 — missing trailing Any args pad with ANY_UNDEF (see
     // pad_trailing_undef doc; short argv = garbage-register reads).
-    crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &mut argv);
+    crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &target_params, &mut argv);
     if ret_ty == Type::Void {
         ctx.f.append_void(
             ctx.cur_block,

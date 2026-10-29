@@ -85,7 +85,7 @@ pub(super) fn try_lower_local_fnsig(
     }
     // T-28 — missing trailing Any args pad with ANY_UNDEF (see
     // pad_trailing_undef doc; short argv = garbage-register reads).
-    crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &mut argv);
+    crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &target_params, &mut argv);
     let ret_ty = ctx.fn_sigs[sig_id.0 as usize].1;
     if ret_ty == Type::Void {
         ctx.f.append_void(
