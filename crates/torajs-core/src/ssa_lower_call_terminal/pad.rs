@@ -1,7 +1,7 @@
 //! The `undefined` values a call pads its missing trailing arguments
 //! with.
 
-use crate::ast::ExprId;
+use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -26,19 +26,43 @@ pub(crate) fn pad_trailing_undef(
         _ => return,
     };
     match params.len().checked_sub(pad_n) {
-        Some(from) => {
-            for &p in &params[from..] {
-                let v = undef_for(ctx, p);
+        Some(_) => pad_undef_tail(ctx, params, pad_n, argv),
+        None => {
+            // with no parameter list only the ANY_UNDEF box can be
+            // spelled; a pointer slot handed it would read the box's
+            // bits as an address
+            assert!(
+                !pads_pointer_slot(ctx, eid, pad_n),
+                "ssa-lower: a call pads an optional pointer parameter of a callee with no known signature"
+            );
+            for _ in 0..pad_n {
+                let v = any_undef(ctx);
                 argv.push(v);
             }
         }
-        None => pad_undef_n(ctx, pad_n, argv),
+    }
+}
+
+/// Push `undefined` for each of the last `n` of `params`, each in its
+/// slot's representation ([`undef_for`]) — for arms that find the
+/// missing count themselves (struct-method dispatch reads it in
+/// `try_lower`; a rest-taking sibling call pads the fixed positions
+/// before its packed tail).
+pub(crate) fn pad_undef_tail(
+    ctx: &mut LowerCtx<'_>,
+    params: &[Type],
+    n: usize,
+    argv: &mut Vec<Operand>,
+) {
+    for &p in &params[params.len() - n..] {
+        let v = undef_for(ctx, p);
+        argv.push(v);
     }
 }
 
 /// `undefined` in the representation of a parameter of type `p`: a
 /// pointer slot that spells it with an undefined cell (an optional
-/// `F` parameter, bare-function or closure) takes that cell, as an
+/// function, string, array or object parameter) takes that cell, as an
 /// explicit `undefined` argument does (`emit_arg_conv`); every other
 /// slot takes the ANY_UNDEF box.
 fn undef_for(ctx: &mut LowerCtx<'_>, p: Type) -> Operand {
@@ -46,16 +70,22 @@ fn undef_for(ctx: &mut LowerCtx<'_>, p: Type) -> Operand {
         .unwrap_or_else(|| any_undef(ctx))
 }
 
-/// Emit `n` ANY_UNDEF boxes onto `argv` — the count-known half of
-/// [`pad_trailing_undef`], for arms that resolve the pad count from
-/// `arity_pad_count` themselves before dropping the call ExprId
-/// (struct-method dispatch resolves it in `try_lower`; its emit
-/// helpers are shared with fixed-arity accessor callers that pad 0).
-pub(crate) fn pad_undef_n(ctx: &mut LowerCtx<'_>, n: usize, argv: &mut Vec<Operand>) {
-    for _ in 0..n {
-        let v = any_undef(ctx);
-        argv.push(v);
-    }
+/// Whether the checker's view of the callee leaves one of the call's
+/// `pad_n` missing positions to a pointer-shaped optional parameter.
+fn pads_pointer_slot(ctx: &LowerCtx<'_>, eid: ExprId, pad_n: usize) -> bool {
+    use crate::check::Type as T;
+    let Expr::Call { callee, args } = ctx.ast.get_expr(eid) else {
+        return false;
+    };
+    let Some(T::Function(ps, _)) = ctx.expr_types.get(callee) else {
+        return false;
+    };
+    ps.iter().skip(args.len()).take(pad_n).any(|t| {
+        matches!(t, T::Nullable(inner) if matches!(
+            inner.as_ref(),
+            T::Function(..) | T::String | T::Array(_) | T::Struct(_) | T::ClassRef(_)
+        ))
+    })
 }
 
 fn any_undef(ctx: &mut LowerCtx<'_>) -> Operand {

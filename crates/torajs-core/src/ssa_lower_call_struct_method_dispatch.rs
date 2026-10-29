@@ -370,8 +370,8 @@ fn emit_closure_call(
         args,
         &mut site.argv[fixed..],
     );
-    let pad_n = call.and_then(|c| ctx.arity_pad_count.get(&c).copied());
-    crate::ssa_lower_call_terminal::pad_undef_n(ctx, pad_n.unwrap_or(0), &mut site.argv);
+    let pad_n = call.map_or(0, |c| ctx.arity_pad_count.get(&c).copied().unwrap_or(0));
+    crate::ssa_lower_call_terminal::pad_undef_tail(ctx, &user_params, pad_n, &mut site.argv);
     let result = finish_closure_call(ctx, site);
     for (op, ty) in coerce_owned {
         ctx.emit_drop_value(op, ty);

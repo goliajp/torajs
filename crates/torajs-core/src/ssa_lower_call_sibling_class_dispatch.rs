@@ -157,10 +157,10 @@ pub(crate) fn try_lower(
     );
     if let Some(n) = tail_at {
         // The missing fixed positions sit BETWEEN the given arguments
-        // and the tail, so they are filled before it is packed. The
-        // checker only admitted the short call because every one of
-        // them is `Any` — an undefined box is what fits.
-        crate::ssa_lower_call_terminal::pad_undef_n(ctx, n - tail_from, &mut arg_ops);
+        // and the tail (`param_tys[n + 1]`, past the receiver), so each
+        // takes its parameter's undefined before the tail is packed.
+        let fixed = &param_tys[..n + 1];
+        crate::ssa_lower_call_terminal::pad_undef_tail(ctx, fixed, n - tail_from, &mut arg_ops);
         let (op, temp) = crate::ssa_lower_call_sibling_rest::pack(
             ctx,
             &args[tail_from..],

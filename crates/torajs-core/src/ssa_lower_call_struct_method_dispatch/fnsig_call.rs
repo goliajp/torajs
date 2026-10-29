@@ -44,7 +44,7 @@ pub(super) fn emit_fnsig_call(
     let coerce_owned = crate::ssa_lower_call_terminal_coerce::coerce_args_by_param_tys(
         ctx, &params, args, &mut argv,
     );
-    crate::ssa_lower_call_terminal::pad_undef_n(ctx, pad_n, &mut argv);
+    crate::ssa_lower_call_terminal::pad_undef_tail(ctx, &params, pad_n, &mut argv);
     let result = if ret_ty == Type::Void {
         ctx.f.append_void(
             ctx.cur_block,

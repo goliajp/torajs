@@ -36,7 +36,7 @@
 mod pad;
 mod str_split;
 
-pub(crate) use pad::{pad_trailing_undef, pad_undef_n};
+pub(crate) use pad::{pad_trailing_undef, pad_undef_tail};
 
 use crate::ast::ExprId;
 use crate::ssa::{BinOp, FuncId, InstKind, Operand, Type};
