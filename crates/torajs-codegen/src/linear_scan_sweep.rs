@@ -12,6 +12,7 @@ use crate::linear_scan_calls::CallCosts;
 use crate::live_ranges::{LazyRanges, LiveRanges};
 use crate::liveness::Interval;
 use crate::reg::{Fpr, Gpr, Reg, aapcs64};
+use crate::value_map::ValueMap;
 
 /// Mutable Linear-Scan sweep state. The free pool is split four ways
 /// (caller / callee × GPR / FPR) so a call-crossing value can be
@@ -20,7 +21,7 @@ use crate::reg::{Fpr, Gpr, Reg, aapcs64};
 /// to values that never outlive a call.
 pub(crate) struct Sweep<'a> {
     /// Final ValueId → register map being built.
-    pub(crate) by_value: HashMap<u32, Reg>,
+    pub(crate) by_value: ValueMap<Reg>,
     /// (ValueId, interval, reg) of every live value that HOLDS a pool
     /// register; two values hold one register when neither is live
     /// where the other is (`share`). Vec — N ≤ pool size times
@@ -128,7 +129,7 @@ impl<'a> Sweep<'a> {
         let switches = crate::switches::get();
         let n = switches.pool;
         Sweep {
-            by_value: HashMap::default(),
+            by_value: ValueMap::with_ids(0),
             active: Vec::new(),
             holders: [0; 64],
             saved_holders: [0; 64],

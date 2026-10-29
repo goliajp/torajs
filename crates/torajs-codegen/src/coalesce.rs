@@ -177,7 +177,7 @@ impl Classes {
     }
 
     /// Give every member its leader's final home.
-    pub(crate) fn fan_out(&self, by_value: &mut HashMap<u32, crate::reg::Reg>) {
+    pub(crate) fn fan_out(&self, by_value: &mut crate::value_map::ValueMap<crate::reg::Reg>) {
         for (&m, &leader) in &self.leader_of {
             if m != leader {
                 let reg = by_value[&leader];

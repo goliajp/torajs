@@ -9,6 +9,7 @@ use torajs_core::ssa::{Function, Type};
 
 use crate::liveness::Interval;
 use crate::reg::{Reg, aapcs64};
+use crate::value_map::ValueMap;
 
 /// One value's AAPCS64 §5.4.2 lane: an argument register, or a stack
 /// slot when its register class is exhausted. Stack slots number in
@@ -102,7 +103,7 @@ pub(crate) fn ret_lane_free(
     reg: Reg,
     ret_interval: Interval,
     intervals: &HashMap<u32, Interval>,
-    by_value: &HashMap<u32, Reg>,
+    by_value: &ValueMap<Reg>,
 ) -> bool {
     !func.params.iter().any(|p| {
         by_value.get(&p.0) == Some(&reg)
@@ -124,7 +125,7 @@ type ParamEntries = (Vec<(Reg, Reg)>, Vec<(u32, Reg)>);
 /// `(arg_reg → callee_reg | SpillGpr)` shape regardless of victim.
 pub(crate) fn param_entries(
     func: &Function,
-    by_value: &HashMap<u32, Reg>,
+    by_value: &ValueMap<Reg>,
     param_arg_reg: &HashMap<u32, Reg>,
     stack_params: &HashMap<u32, u32>,
 ) -> ParamEntries {

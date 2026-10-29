@@ -76,10 +76,9 @@ pub struct Assignment {
 }
 
 impl Assignment {
-    /// Build an `Assignment` from already-decided pieces. Used by
-    /// alternate allocators (`linear_scan::allocate_linear_scan`)
-    /// so they can produce the same opaque struct without exposing
-    /// the private maps.
+    /// Build an `Assignment` from already-decided pieces, the homes
+    /// keyed by value id (tests build theirs this way).
+    #[cfg(test)]
     pub(crate) fn from_parts(
         by_value: HashMap<u32, Reg>,
         alloca_offsets: HashMap<u32, u32>,
@@ -87,11 +86,33 @@ impl Assignment {
         total_spill_bytes: u32,
         has_calls: bool,
     ) -> Self {
-        let size = by_value.keys().max().map_or(0, |&v| v as usize + 1);
-        let mut homes = vec![None; size];
+        let mut homes = Vec::new();
         for (v, r) in by_value {
+            if homes.len() <= v as usize {
+                homes.resize(v as usize + 1, None);
+            }
             homes[v as usize] = Some(r);
         }
+        Self::from_homes(
+            homes,
+            alloca_offsets,
+            raw_alloca_bytes,
+            total_spill_bytes,
+            has_calls,
+        )
+    }
+
+    /// Build an `Assignment` from already-decided pieces, `homes[v]`
+    /// the home of value `v`. The allocator
+    /// (`linear_scan::allocate_linear_scan`) produces the opaque struct
+    /// this way without exposing the private maps.
+    pub(crate) fn from_homes(
+        homes: Vec<Option<Reg>>,
+        alloca_offsets: HashMap<u32, u32>,
+        raw_alloca_bytes: u32,
+        total_spill_bytes: u32,
+        has_calls: bool,
+    ) -> Self {
         Assignment {
             homes,
             alloca_offsets,

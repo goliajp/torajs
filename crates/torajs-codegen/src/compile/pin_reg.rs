@@ -243,7 +243,7 @@ pub(crate) fn copy_fixed<'a>(
 /// Home each pinned value in its register and take it out of the sweep.
 pub(crate) fn home_pinned(
     pinned: &[(u32, Gpr)],
-    by_value: &mut HashMap<u32, Reg>,
+    by_value: &mut crate::value_map::ValueMap<Reg>,
     order: &mut Vec<u32>,
 ) {
     if pinned.is_empty() {

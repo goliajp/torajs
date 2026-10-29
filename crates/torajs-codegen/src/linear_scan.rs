@@ -48,6 +48,7 @@ use crate::liveness::compute_liveness;
 use crate::reg::{Gpr, Reg, aapcs64};
 use crate::regalloc::{Assignment, collect_ret_value_ids};
 use crate::spill_weight::compute_spill_weights_with;
+use crate::value_map::ValueMap;
 
 /// Linear-Scan register allocator with call-crossing awareness and
 /// stack spill (see module docs).
@@ -91,6 +92,7 @@ pub(crate) fn allocate_linear_scan_reserving(
     let ranges = LazyRanges::new(func, &blocks, &intervals, &classes);
     let call_costs = CallCosts::new(&call_sites, &call_rarity, &units);
     let mut sweep = Sweep::new(next_alloca_offset, weights, call_costs, ranges, reserved);
+    sweep.by_value = ValueMap::with_ids(func.values.len());
     sweep.unspillable = crate::vec_homes::vector_values(func, &classes);
     sweep.log = crate::linear_scan_dump::wanted(func);
     sweep.alloca_slots = alloca_offsets;
@@ -234,8 +236,8 @@ pub(crate) fn allocate_linear_scan_reserving(
     let (param_entry_moves, stack_param_entry_loads) =
         param_entries(func, &sweep.by_value, &param_arg_reg, &stack_params);
 
-    let mut assignment = Assignment::from_parts(
-        sweep.by_value,
+    let mut assignment = Assignment::from_homes(
+        sweep.by_value.into_slots(),
         alloca_offsets,
         next_alloca_offset,
         total_spill_bytes,

@@ -25,7 +25,7 @@ impl Sweep<'_> {
         // per pool register, the union of the ranges of the values in it
         let mut held: Vec<Vec<(u32, u32)>> = vec![Vec::new(); 64];
         let mut buf = Vec::new();
-        for (&v, &reg) in &self.by_value {
+        for (v, reg) in self.by_value.iter() {
             if let Some(k) = slot(reg).filter(|_| is_callee(reg)) {
                 LiveRanges::union_from_into(&held[k], self.ranges.of(v), 0, &mut buf);
                 std::mem::swap(&mut held[k], &mut buf);
