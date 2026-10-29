@@ -11,10 +11,12 @@
 //! | [`pattern_key_compare`] | ordering of `*` pattern keys | Node `PATTERN_KEY_COMPARE` |
 //! | [`url_path_to_file_path`] | a resolved target to a file path | WHATWG URL + Node `fileURLToPath` (POSIX) |
 //! | [`resolve_file`] | extension and `index` probing | Bun's resolver |
+//! | [`Resolver`] | packages in `node_modules`, self-reference, `#` imports, `"main"` | Node `PACKAGE_RESOLVE`, `LOOKUP_PACKAGE_SCOPE`; Bun where they differ |
 //! | [`PackageJson`], [`json`] | an order-preserving `package.json` reader | RFC 8259, `JSON.parse` key order |
 //!
-//! Anything that needs a file system takes it from the caller: here only
-//! [`resolve_file`], through an `is_file` callback.
+//! Anything that needs a file system takes it from the caller:
+//! [`resolve_file`] through an `is_file` callback, [`Resolver`] through
+//! a [`FileSystem`].
 //!
 //! # Example
 //!
@@ -39,6 +41,7 @@ extern crate alloc;
 
 mod error;
 pub mod json;
+mod package;
 mod package_json;
 mod path;
 mod segment;
@@ -46,8 +49,12 @@ mod specifier;
 mod target;
 
 pub use error::ResolveError;
+pub use package::{FileSystem, Module, Resolver};
 pub use package_json::{PackageJson, PackageType};
-pub use path::{EXTENSIONS, resolve_file, rewritten_extensions, url_path_to_file_path};
+pub use path::{
+    EXTENSIONS, MAIN_FIELD_EXTENSIONS, NODE_MODULES_EXTENSIONS, resolve_file, rewritten_extensions,
+    url_path_to_file_path,
+};
 pub use specifier::{
     BUILTINS, SCHEME_ONLY_BUILTINS, Specifier, Subpath, is_builtin, is_builtin_without_scheme,
 };

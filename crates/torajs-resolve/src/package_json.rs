@@ -1,6 +1,6 @@
 //! The `package.json` fields resolution reads.
 
-use crate::json::{self, JsonError, Value};
+use crate::json::{self, JsonError, Object, Value};
 
 /// The `"type"` field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +16,15 @@ pub enum PackageType {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackageJson {
     root: Value,
+}
+
+impl Default for PackageJson {
+    /// `{}`: every field absent.
+    fn default() -> Self {
+        PackageJson {
+            root: Value::Object(Object::default()),
+        }
+    }
 }
 
 impl PackageJson {

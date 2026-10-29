@@ -17,4 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `resolve_file`, `EXTENSIONS` and `rewritten_extensions` (Bun's probing
   order).
 - `PackageJson` and the order-preserving `json` reader.
-- `ResolveError` with Node error codes.
+- `ResolveError` with Node error codes, including `ModuleNotFound`.
+- `Resolver` over a caller's `FileSystem`: packages through
+  `node_modules` (`resolve_package`, with self-reference), `#` imports
+  (`resolve_hash`), and files and directories with `package.json`
+  `"main"` (`load_path`); `NODE_MODULES_EXTENSIONS` and
+  `MAIN_FIELD_EXTENSIONS` (Bun's probing orders).
+- `PackageJson` implements `Default`.

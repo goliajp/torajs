@@ -16,6 +16,9 @@ parts that need one take it from the caller.
   finding `./x.ts`
 - read `package.json` with object key order preserved, which condition
   matching depends on
+- find a package in `node_modules` from the importing directory upward,
+  a package's own name (self-reference) and a `#` specifier's package
+  scope, over a file system the caller implements (`FileSystem`)
 
 ## Usage
 
@@ -45,6 +48,13 @@ places; the crate follows the implementation:
 
 - an array target skips a `null` entry instead of returning it;
 - empty path segments in a target (`./a//b`) are accepted.
+
+Where Bun and Node differ, the crate takes Bun's behaviour, which runs
+more programs: a `node_modules/<name>` directory without `"exports"`
+that has no file for the request does not end the search, a
+`package.json` that is not JSON reads as absent, and `"main"` and
+`index` are probed with extensions (in a JavaScript-first order inside
+`node_modules`).
 
 An `"imports"` target of the form `node:<name>` resolves to the builtin.
 Node rejects it as an invalid target; Bun accepts it.

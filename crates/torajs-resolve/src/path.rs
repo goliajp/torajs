@@ -59,10 +59,21 @@ pub fn url_path_to_file_path(path: &str) -> Result<String, ResolveError> {
 }
 
 /// The suffixes Bun appends to a path that does not name a file, in the
-/// order it tries them. Checked against Bun 1.4.4.
+/// order it tries them outside `node_modules`. Checked against Bun 1.4.4.
 pub const EXTENSIONS: &[&str] = &[
     ".tsx", ".jsx", ".mts", ".ts", ".mjs", ".js", ".cts", ".cjs", ".json",
 ];
+
+/// The same suffixes in the order Bun tries them for a path inside a
+/// `node_modules` directory. Checked against Bun 1.4.4.
+pub const NODE_MODULES_EXTENSIONS: &[&str] = &[
+    ".mjs", ".jsx", ".mts", ".js", ".cjs", ".tsx", ".ts", ".cts", ".json",
+];
+
+/// The suffixes Bun appends to a `package.json` `"main"` that names no
+/// file, for the file and for its `index`; `.mjs` and `.mts` are not
+/// tried. Checked against Bun 1.4.4.
+pub const MAIN_FIELD_EXTENSIONS: &[&str] = &[".js", ".cjs", ".cts", ".tsx", ".ts", ".jsx", ".json"];
 
 /// The TypeScript sources Bun tries in place of a JavaScript extension
 /// (`./x.js` written for the emitted file, `./x.ts` on disk).
@@ -85,8 +96,10 @@ pub fn rewritten_extensions(ext: &str) -> &'static [&'static str] {
 ///
 /// A `path` ending in `/` names a directory and goes straight to step 4.
 /// `is_file` is the caller's file system; it must answer `false` for
-/// directories. Reading a directory's own `package.json` is not done
-/// here.
+/// directories. A directory's own `package.json` and the `node_modules`
+/// order are not looked at here; [`Resolver::load_path`] does both.
+///
+/// [`Resolver::load_path`]: crate::Resolver::load_path
 ///
 /// ```
 /// use torajs_resolve::resolve_file;
@@ -96,30 +109,52 @@ pub fn rewritten_extensions(ext: &str) -> &'static [&'static str] {
 /// assert_eq!(resolve_file("src/d", is_file).as_deref(), Some("src/d/index.tsx"));
 /// ```
 pub fn resolve_file(path: &str, mut is_file: impl FnMut(&str) -> bool) -> Option<String> {
-    let mut probe = |base: &str, ext: &str| {
-        let mut c = String::with_capacity(base.len() + ext.len());
-        c.push_str(base);
-        c.push_str(ext);
-        is_file(&c).then_some(c)
-    };
-    if !path.ends_with('/') {
-        if let Some(hit) = probe(path, "") {
-            return Some(hit);
-        }
-        if let Some(hit) = EXTENSIONS.iter().find_map(|e| probe(path, e)) {
-            return Some(hit);
-        }
-        if let Some((stem, ext)) = split_extension(path)
-            && let Some(hit) = rewritten_extensions(ext)
-                .iter()
-                .find_map(|e| probe(stem, e))
-        {
-            return Some(hit);
-        }
+    probe_file(path, EXTENSIONS, &mut is_file)
+        .or_else(|| probe_index(path, EXTENSIONS, &mut is_file))
+}
+
+fn probe(base: &str, ext: &str, is_file: &mut impl FnMut(&str) -> bool) -> Option<String> {
+    let mut c = String::with_capacity(base.len() + ext.len());
+    c.push_str(base);
+    c.push_str(ext);
+    is_file(&c).then_some(c)
+}
+
+/// Steps 1–3 of [`resolve_file`] with `extensions` for step 2; nothing
+/// for a `path` ending in `/`.
+pub(crate) fn probe_file(
+    path: &str,
+    extensions: &[&str],
+    is_file: &mut impl FnMut(&str) -> bool,
+) -> Option<String> {
+    if path.ends_with('/') {
+        return None;
     }
+    probe(path, "", is_file)
+        .or_else(|| extensions.iter().find_map(|e| probe(path, e, is_file)))
+        .or_else(|| probe_rewritten(path, is_file))
+}
+
+/// Step 3 of [`resolve_file`] alone.
+pub(crate) fn probe_rewritten(
+    path: &str,
+    is_file: &mut impl FnMut(&str) -> bool,
+) -> Option<String> {
+    let (stem, ext) = split_extension(path)?;
+    rewritten_extensions(ext)
+        .iter()
+        .find_map(|e| probe(stem, e, is_file))
+}
+
+/// Step 4 of [`resolve_file`] with `extensions`.
+pub(crate) fn probe_index(
+    path: &str,
+    extensions: &[&str],
+    is_file: &mut impl FnMut(&str) -> bool,
+) -> Option<String> {
     let mut index = String::from(path.trim_end_matches('/'));
     index.push_str("/index");
-    EXTENSIONS.iter().find_map(|e| probe(&index, e))
+    extensions.iter().find_map(|e| probe(&index, e, is_file))
 }
 
 /// Split the extension (`.js`) off the last path segment, if it has one

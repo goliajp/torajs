@@ -42,6 +42,14 @@ pub enum ResolveError {
         /// The name after `node:` that no builtin has.
         name: String,
     },
+    /// `ERR_MODULE_NOT_FOUND`: no `node_modules` package has the name, or
+    /// the file a package entry points to does not exist.
+    ModuleNotFound {
+        /// The specifier as written.
+        specifier: String,
+        /// The directory resolution started from.
+        from: String,
+    },
     /// `ERR_INVALID_FILE_URL_PATH`
     InvalidFileUrlPath {
         /// The URL path that has no file path.
@@ -61,6 +69,7 @@ impl ResolveError {
             ResolveError::PackagePathNotExported { .. } => "ERR_PACKAGE_PATH_NOT_EXPORTED",
             ResolveError::PackageImportNotDefined { .. } => "ERR_PACKAGE_IMPORT_NOT_DEFINED",
             ResolveError::UnknownBuiltinModule { .. } => "ERR_UNKNOWN_BUILTIN_MODULE",
+            ResolveError::ModuleNotFound { .. } => "ERR_MODULE_NOT_FOUND",
             ResolveError::InvalidFileUrlPath { .. } => "ERR_INVALID_FILE_URL_PATH",
         }
     }
@@ -89,6 +98,9 @@ impl fmt::Display for ResolveError {
             }
             ResolveError::UnknownBuiltinModule { name } => {
                 write!(f, "no such built-in module: node:{name}")
+            }
+            ResolveError::ModuleNotFound { specifier, from } => {
+                write!(f, "cannot find module \"{specifier}\" from {from}")
             }
             ResolveError::InvalidFileUrlPath { path, reason } => {
                 write!(f, "invalid file URL path \"{path}\": {reason}")
