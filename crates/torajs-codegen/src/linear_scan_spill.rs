@@ -71,14 +71,20 @@ impl Sweep<'_> {
         if self.holders[k] == 0 || self.holders[k] >= MAX_HOLDERS || self.saved_holders[k] > 0 {
             return false;
         }
-        if self.unions[k].is_none() {
-            let mut u: Vec<(u32, u32)> = Vec::new();
+        if self.union_ok & (1 << k) == 0 {
+            let (mut u, mut buf) = (
+                std::mem::take(&mut self.unions[k]),
+                std::mem::take(&mut self.union_buf),
+            );
+            u.clear();
             for &(v, _, _) in self.active.iter().filter(|e| e.2 == reg) {
-                u = LiveRanges::union_from(&u, self.ranges.of(v), self.at);
+                LiveRanges::union_from_into(&u, self.ranges.of(v), self.at, &mut buf);
+                std::mem::swap(&mut u, &mut buf);
             }
-            self.unions[k] = Some(u);
+            (self.unions[k], self.union_buf) = (u, buf);
+            self.union_ok |= 1 << k;
         }
-        let union = self.unions[k].as_deref().unwrap_or_default();
+        let union = &self.unions[k];
         let mine = self.ranges.of(vid);
         let free = !mine.is_empty() && !LiveRanges::intersect(union, mine);
         if free && self.log {
@@ -168,7 +174,7 @@ impl Sweep<'_> {
                     self.deactivate(i);
                 }
                 // the union still holds the leavers' ranges
-                self.unions[slot(reg).expect("a pool register")] = None;
+                self.union_ok &= !(1 << slot(reg).expect("a pool register"));
                 reg
             }
             _ => {

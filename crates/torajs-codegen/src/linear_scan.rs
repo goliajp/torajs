@@ -107,8 +107,9 @@ pub(crate) fn allocate_linear_scan_reserving(
 
     // Sweep every interval (params + inst/alloca results) by start;
     // ties broken by ValueId to keep the sweep deterministic.
-    let mut order: Vec<u32> = intervals.keys().copied().collect();
-    order.sort_by_key(|v| (intervals[v].start, *v));
+    let mut keyed: Vec<(u32, u32)> = intervals.iter().map(|(&v, it)| (it.start, v)).collect();
+    keyed.sort_unstable();
+    let mut order: Vec<u32> = keyed.into_iter().map(|(_, v)| v).collect();
     crate::compile::pin_reg::home_pinned(&pinned, &mut sweep.by_value, &mut order);
 
     for vid in order {

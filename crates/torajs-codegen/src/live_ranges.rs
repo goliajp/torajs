@@ -229,10 +229,16 @@ impl LiveRanges {
 
     /// The sorted union of `a` and `b`, overlapping and adjacent ranges
     /// merged, without the ranges of `a` that end before half-slot
-    /// `from`.
-    pub(crate) fn union_from(a: &[(u32, u32)], b: &[(u32, u32)], from: u32) -> Vec<(u32, u32)> {
+    /// `from`, into `out` (cleared first).
+    pub(crate) fn union_from_into(
+        a: &[(u32, u32)],
+        b: &[(u32, u32)],
+        from: u32,
+        out: &mut Vec<(u32, u32)>,
+    ) {
         let a = &a[a.partition_point(|&(_, hi)| hi < from)..];
-        let mut out: Vec<(u32, u32)> = Vec::with_capacity(a.len() + b.len());
+        out.clear();
+        out.reserve(a.len() + b.len());
         let (mut i, mut j) = (0, 0);
         while i < a.len() || j < b.len() {
             let next = if j == b.len() || (i < a.len() && a[i] < b[j]) {
@@ -247,7 +253,6 @@ impl LiveRanges {
                 _ => out.push(next),
             }
         }
-        out
     }
 
     /// Whether `a` and `b` share a half-slot.

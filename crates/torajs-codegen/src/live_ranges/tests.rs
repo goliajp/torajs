@@ -152,17 +152,20 @@ fn live_across_needs_both_halves_of_the_slot() {
     assert!(!LiveRanges::live_across(&[], 0));
 }
 
+fn union_from(a: &[(u32, u32)], b: &[(u32, u32)], from: u32) -> Vec<(u32, u32)> {
+    let mut out = vec![(99, 99)];
+    LiveRanges::union_from_into(a, b, from, &mut out);
+    out
+}
+
 #[test]
 fn union_from_merges_and_drops_what_ends_before_from() {
     let a = [(0, 3), (6, 8), (12, 14)];
     let b = [(4, 5), (9, 10), (20, 21)];
     // (0, 3) ends before 5; (4, 5) is b's and stays; 6-8 and 9-10 touch
-    assert_eq!(
-        LiveRanges::union_from(&a, &b, 5),
-        vec![(4, 10), (12, 14), (20, 21)]
-    );
-    assert_eq!(LiveRanges::union_from(&[], &b, 0), b.to_vec());
-    assert_eq!(LiveRanges::union_from(&a, &[], 100), Vec::new());
+    assert_eq!(union_from(&a, &b, 5), vec![(4, 10), (12, 14), (20, 21)]);
+    assert_eq!(union_from(&[], &b, 0), b.to_vec());
+    assert_eq!(union_from(&a, &[], 100), Vec::new());
 }
 
 /// Every pool register is held: `v1` and twenty `k`s live from bb0 to

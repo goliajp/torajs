@@ -24,9 +24,11 @@ impl Sweep<'_> {
         }
         // per pool register, the union of the ranges of the values in it
         let mut held: Vec<Vec<(u32, u32)>> = vec![Vec::new(); 64];
+        let mut buf = Vec::new();
         for (&v, &reg) in &self.by_value {
             if let Some(k) = slot(reg).filter(|_| is_callee(reg)) {
-                held[k] = LiveRanges::union_from(&held[k], self.ranges.of(v), 0);
+                LiveRanges::union_from_into(&held[k], self.ranges.of(v), 0, &mut buf);
+                std::mem::swap(&mut held[k], &mut buf);
             }
         }
         let mut kept = Vec::with_capacity(self.caller_crossing.len());
@@ -44,7 +46,8 @@ impl Sweep<'_> {
                 continue;
             };
             let k = slot(home).expect("a pool register");
-            held[k] = LiveRanges::union_from(&held[k], mine, 0);
+            LiveRanges::union_from_into(&held[k], mine, 0, &mut buf);
+            std::mem::swap(&mut held[k], &mut buf);
             match home {
                 Reg::Gpr(g) => self.used_callee_gpr_mask |= 1 << g.idx(),
                 Reg::Fpr(f) => self.used_callee_fpr_mask |= 1 << f.idx(),

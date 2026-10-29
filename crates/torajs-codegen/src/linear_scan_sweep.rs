@@ -35,10 +35,15 @@ pub(crate) struct Sweep<'a> {
     /// Per register (`slot`): how many entries of `active` hold it, how
     /// many of those are saved around calls, and, once a share has
     /// asked, the union of their live ranges from `at` on (holders
-    /// that expired end before it, so they are left in).
+    /// that expired end before it, so they are left in): `unions[k]`
+    /// holds one while bit `k` of `union_ok` is set. A union that
+    /// lapses keeps its buffer for the next.
     pub(crate) holders: [u8; 64],
     pub(crate) saved_holders: [u8; 64],
-    pub(crate) unions: Vec<Option<Vec<(u32, u32)>>>,
+    pub(crate) unions: Vec<Vec<(u32, u32)>>,
+    pub(crate) union_ok: u64,
+    /// The buffer a union is rebuilt into before it swaps in.
+    pub(crate) union_buf: Vec<(u32, u32)>,
     /// Half-slot where the value being placed starts: no later arrival
     /// is live before it.
     pub(crate) at: u32,
@@ -127,7 +132,9 @@ impl<'a> Sweep<'a> {
             active: Vec::new(),
             holders: [0; 64],
             saved_holders: [0; 64],
-            unions: vec![None; 64],
+            unions: vec![Vec::new(); 64],
+            union_ok: 0,
+            union_buf: Vec::new(),
             at: 0,
             ranges,
             free_caller_gpr: pool(&aapcs64::CALLER_SAVED_SCRATCH, n),
@@ -160,8 +167,10 @@ impl<'a> Sweep<'a> {
         self.active.push((vid, interval, reg));
         self.holders[k] += 1;
         self.saved_holders[k] += u8::from(self.saved.contains(&vid));
-        if let Some(u) = self.unions[k].take() {
-            self.unions[k] = Some(LiveRanges::union_from(&u, self.ranges.of(vid), self.at));
+        if self.union_ok & (1 << k) != 0 {
+            let u = &self.unions[k];
+            LiveRanges::union_from_into(u, self.ranges.of(vid), self.at, &mut self.union_buf);
+            std::mem::swap(&mut self.unions[k], &mut self.union_buf);
         }
     }
 
@@ -174,7 +183,7 @@ impl<'a> Sweep<'a> {
         self.holders[k] -= 1;
         self.saved_holders[k] -= u8::from(self.saved.contains(&vid));
         if self.holders[k] == 0 {
-            self.unions[k] = None;
+            self.union_ok &= !(1 << k);
         }
         self.holders[k] == 0
     }
