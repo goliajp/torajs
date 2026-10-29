@@ -9,7 +9,8 @@ use std::collections::VecDeque;
 use torajs_core::ssa::id_hash::{HashMap, HashSet};
 
 use crate::linear_scan_calls::CallCosts;
-use crate::live_ranges::{LazyRanges, LiveRanges};
+use crate::linear_scan_holders::Piece;
+use crate::live_ranges::LazyRanges;
 use crate::liveness::Interval;
 use crate::reg::{Fpr, Gpr, Reg, aapcs64};
 use crate::value_map::ValueMap;
@@ -24,32 +25,32 @@ pub(crate) struct Sweep<'a> {
     pub(crate) by_value: ValueMap<Reg>,
     /// (ValueId, interval, reg) of every live value that HOLDS a pool
     /// register; two values hold one register when neither is live
-    /// where the other is (`share`). Vec — N ≤ pool size times
-    /// `MAX_HOLDERS`, linear scan beats tree maintenance. A spilled
-    /// value never enters (`activate`) and a victim leaves as it
-    /// spills: it holds no register, so `expire`
-    /// releases nothing for it and the victim scan skips it — keeping
-    /// it only made both scans O(live values), which a 65k-element
-    /// array literal (every element live to the final stores) turned
-    /// into a quadratic sweep (555-01).
+    /// where the other is (`share`). Its order breaks ties between
+    /// registers (`by_first`), so entries leave by swap-remove only. A
+    /// spilled value never enters (`activate`) and a victim leaves as
+    /// it spills: it holds no register — keeping it would make the
+    /// sweep O(live values), which a 65k-element array literal (every
+    /// element live to the final stores) turned quadratic (555-01).
     pub(crate) active: Vec<(u32, Interval, Reg)>,
     /// Per register (`slot`): how many entries of `active` hold it, how
     /// many of those are saved around calls, and, once a share has
-    /// asked, the union of their live ranges from `at` on (holders
+    /// asked, their live ranges from `at` on, each naming its holder (holders
     /// that expired end before it, so they are left in): `unions[k]`
     /// holds one while bit `k` of `union_ok` is set. A union that
     /// lapses keeps its buffer for the next.
     pub(crate) holders: [u8; 64],
     pub(crate) saved_holders: [u8; 64],
-    pub(crate) unions: Vec<Vec<(u32, u32)>>,
+    pub(crate) unions: Vec<Vec<Piece>>,
     pub(crate) union_ok: u64,
     /// The buffer a union is rebuilt into before it swaps in.
-    pub(crate) union_buf: Vec<(u32, u32)>,
+    pub(crate) union_buf: Vec<Piece>,
+    /// The buffer the holders leaving a register are listed in.
+    pub(crate) leaver_buf: Vec<(u32, u32)>,
     /// Half-slot where the value being placed starts: no later arrival
     /// is live before it.
     pub(crate) at: u32,
     /// Where each value is live inside its interval (`live_ranges`).
-    pub(crate) ranges: LazyRanges<'a>,
+    pub(crate) ranges: &'a LazyRanges<'a>,
     pub(crate) free_caller_gpr: VecDeque<Gpr>,
     pub(crate) free_callee_gpr: VecDeque<Gpr>,
     pub(crate) free_caller_fpr: VecDeque<Fpr>,
@@ -123,7 +124,7 @@ impl<'a> Sweep<'a> {
         spill_base: u32,
         weights: HashMap<u32, u64>,
         call_costs: CallCosts,
-        ranges: LazyRanges<'a>,
+        ranges: &'a LazyRanges<'a>,
         reserved: &[Gpr],
     ) -> Self {
         let switches = crate::switches::get();
@@ -136,6 +137,7 @@ impl<'a> Sweep<'a> {
             unions: vec![Vec::new(); 64],
             union_ok: 0,
             union_buf: Vec::new(),
+            leaver_buf: Vec::new(),
             at: 0,
             ranges,
             free_caller_gpr: pool(&aapcs64::CALLER_SAVED_SCRATCH, n),
@@ -169,9 +171,7 @@ impl<'a> Sweep<'a> {
         self.holders[k] += 1;
         self.saved_holders[k] += u8::from(self.saved.contains(&vid));
         if self.union_ok & (1 << k) != 0 {
-            let u = &self.unions[k];
-            LiveRanges::union_from_into(u, self.ranges.of(vid), self.at, &mut self.union_buf);
-            std::mem::swap(&mut self.unions[k], &mut self.union_buf);
+            self.join_union(k, vid, interval.end);
         }
     }
 

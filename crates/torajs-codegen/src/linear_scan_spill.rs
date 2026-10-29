@@ -3,31 +3,15 @@
 //! dead wherever it is live, or the holders it would meet go to stack
 //! slots, or the arrival does.
 
+use crate::linear_scan_holders::{clear_mask, meet, pool_mask};
 use crate::linear_scan_sweep::{MAX_HOLDERS, Sweep, slot};
-use crate::live_ranges::LiveRanges;
 use crate::liveness::Interval;
-use crate::reg::{Reg, aapcs64};
+use crate::reg::Reg;
 
 /// Whether `reg` is in the asked pool: the arrival's register class,
 /// callee-saved or caller-saved.
 fn in_pool(reg: Reg, is_fp: bool, callee: bool) -> bool {
-    match reg {
-        Reg::Gpr(g) if !is_fp && callee => aapcs64::CALLEE_SAVED_SCRATCH.contains(&g),
-        Reg::Gpr(g) if !is_fp => aapcs64::CALLER_SAVED_SCRATCH.contains(&g),
-        Reg::Fpr(f) if is_fp && callee => aapcs64::FP_CALLEE_SAVED_SCRATCH.contains(&f),
-        Reg::Fpr(f) if is_fp => aapcs64::FP_CALLER_SAVED_SCRATCH.contains(&f),
-        _ => false,
-    }
-}
-
-/// Whether `reg` is a register of the arrival's class that may be
-/// cleared for it: callee-saved only when `callee_only`.
-fn clearable(reg: Reg, is_fp: bool, callee_only: bool) -> bool {
-    match reg {
-        Reg::Gpr(g) => !is_fp && (!callee_only || aapcs64::CALLEE_SAVED_SCRATCH.contains(&g)),
-        Reg::Fpr(f) => is_fp && (!callee_only || aapcs64::FP_CALLEE_SAVED_SCRATCH.contains(&f)),
-        Reg::SpillGpr(_) | Reg::SpillFpr(_) => false,
-    }
+    slot(reg).is_some_and(|k| pool_mask(is_fp, callee) & (1 << k) != 0)
 }
 
 impl Sweep<'_> {
@@ -46,14 +30,17 @@ impl Sweep<'_> {
         if mine.is_empty() {
             return None;
         }
-        let mut seen = 0u64;
-        for i in 0..self.active.len() {
+        // the pool's registers by first holder, until one fits
+        let mut todo = pool_mask(is_fp, callee);
+        let mut i = 0;
+        while todo != 0 && i < self.active.len() {
             let reg = self.active[i].2;
             let k = slot(reg).expect("a pool register");
-            if !in_pool(reg, is_fp, callee) || seen & (1 << k) != 0 {
+            i += 1;
+            if todo & (1 << k) == 0 {
                 continue;
             }
-            seen |= 1 << k;
+            todo &= !(1 << k);
             if self.sharable(vid, reg) {
                 return Some(reg);
             }
@@ -71,22 +58,9 @@ impl Sweep<'_> {
         if self.holders[k] == 0 || self.holders[k] >= MAX_HOLDERS || self.saved_holders[k] > 0 {
             return false;
         }
-        if self.union_ok & (1 << k) == 0 {
-            let (mut u, mut buf) = (
-                std::mem::take(&mut self.unions[k]),
-                std::mem::take(&mut self.union_buf),
-            );
-            u.clear();
-            for &(v, _, _) in self.active.iter().filter(|e| e.2 == reg) {
-                LiveRanges::union_from_into(&u, self.ranges.of(v), self.at, &mut buf);
-                std::mem::swap(&mut u, &mut buf);
-            }
-            (self.unions[k], self.union_buf) = (u, buf);
-            self.union_ok |= 1 << k;
-        }
-        let union = &self.unions[k];
+        self.build_union(k);
         let mine = self.ranges.of(vid);
-        let free = !mine.is_empty() && !LiveRanges::intersect(union, mine);
+        let free = !mine.is_empty() && !meet(&self.unions[k], mine, |_| true);
         if free && self.log {
             eprintln!("  share %{vid} -> {reg:?}");
         }
@@ -138,11 +112,11 @@ impl Sweep<'_> {
         is_fp: bool,
         callee_only: bool,
     ) -> Reg {
-        let mine: Vec<(u32, u32)> = match self.share {
-            true => self.ranges.of(new_vid).to_vec(),
-            false => Vec::new(),
+        let mine = match self.share {
+            true => self.ranges.of(new_vid),
+            false => &[],
         };
-        let best = self.cheapest_clear(&mine, is_fp, callee_only);
+        let best = self.cheapest_clear(mine, is_fp, callee_only);
         let new_weight = self.weights.get(&new_vid).copied().unwrap_or(0);
         let pinned = self.unspillable.contains(&new_vid);
         assert!(
@@ -159,10 +133,13 @@ impl Sweep<'_> {
                     || cost < new_weight
                     || (cost == new_weight && end > new_interval.end as i64) =>
             {
+                let k = slot(reg).expect("a pool register");
+                let mut out = std::mem::take(&mut self.leaver_buf);
+                self.leavers(k, mine, &mut out);
                 let mut i = 0;
                 while i < self.active.len() {
                     let (vid, _, r) = self.active[i];
-                    if r != reg || !self.leaves(vid, &mine) {
+                    if r != reg || !out.iter().any(|&(v, _)| v == vid) {
                         i += 1;
                         continue;
                     }
@@ -173,8 +150,9 @@ impl Sweep<'_> {
                     self.by_value.insert(vid, spill(off));
                     self.deactivate(i);
                 }
+                self.leaver_buf = out;
                 // the union still holds the leavers' ranges
-                self.union_ok &= !(1 << slot(reg).expect("a pool register"));
+                self.union_ok &= !(1 << k);
                 reg
             }
             _ => {
@@ -194,53 +172,33 @@ impl Sweep<'_> {
     /// whose leavers may not spill, or that would keep `MAX_HOLDERS`
     /// holders besides the arrival, is never chosen.
     pub(crate) fn cheapest_clear(
-        &self,
+        &mut self,
         mine: &[(u32, u32)],
         is_fp: bool,
         callee_only: bool,
     ) -> Option<(Reg, u64, i64)> {
-        // per register: summed leaver weight, furthest leaver end,
-        // leavers, and whether a leaver may not spill
-        let mut acc = [(0u64, -1i64, 0u8, false); 64];
-        let (mut seen, mut order) = (0u64, Vec::new());
-        for &(v, it, reg) in &self.active {
-            if !clearable(reg, is_fp, callee_only) {
-                continue;
-            }
-            let k = slot(reg).expect("a pool register");
-            if seen & (1 << k) == 0 {
-                seen |= 1 << k;
-                order.push(reg);
-            }
-            if !self.leaves(v, mine) {
-                continue;
-            }
-            let a = &mut acc[k];
-            a.0 =
-                a.0.saturating_add(self.weights.get(&v).copied().unwrap_or(0));
-            a.1 = a.1.max(it.end as i64);
-            a.2 += 1;
-            a.3 |= self.unspillable.contains(&v);
-        }
+        let (keys, n) = self.by_first(clear_mask(is_fp, callee_only));
+        let mut out = std::mem::take(&mut self.leaver_buf);
         let mut best: Option<(Reg, u64, i64)> = None;
-        for reg in order {
-            let k = slot(reg).unwrap();
-            let (cost, end, leavers, pinned) = acc[k];
-            if pinned || self.holders[k] - leavers >= MAX_HOLDERS {
+        for &key in &keys[..n] {
+            let (k, reg) = ((key & 63) as usize, self.active[(key >> 6) as usize].2);
+            self.leavers(k, mine, &mut out);
+            // summed leaver weight, furthest leaver end, and whether a
+            // leaver may not spill
+            let (mut cost, mut end, mut pinned) = (0u64, -1i64, false);
+            for &(v, e) in &out {
+                cost = cost.saturating_add(self.weights.get(&v).copied().unwrap_or(0));
+                end = end.max(e as i64);
+                pinned |= self.unspillable.contains(&v);
+            }
+            if pinned || self.holders[k] - out.len() as u8 >= MAX_HOLDERS {
                 continue;
             }
             if best.is_none_or(|(_, c, e)| cost < c || (cost == c && end > e)) {
                 best = Some((reg, cost, end));
             }
         }
+        self.leaver_buf = out;
         best
-    }
-
-    /// Whether holder `vid` has to leave its register for an arrival
-    /// live on `mine`: it meets the arrival somewhere, or is saved
-    /// around calls (its reload after a call would land on the
-    /// arrival). With sharing off every holder leaves.
-    fn leaves(&self, vid: u32, mine: &[(u32, u32)]) -> bool {
-        !self.share || self.saved.contains(&vid) || LiveRanges::intersect(self.ranges.of(vid), mine)
     }
 }

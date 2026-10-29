@@ -91,7 +91,7 @@ pub(crate) fn allocate_linear_scan_reserving(
     classes.fold_into(&mut intervals, &mut weights);
     let ranges = LazyRanges::new(func, &blocks, &intervals, &classes);
     let call_costs = CallCosts::new(&call_sites, &call_rarity, &units);
-    let mut sweep = Sweep::new(next_alloca_offset, weights, call_costs, ranges, reserved);
+    let mut sweep = Sweep::new(next_alloca_offset, weights, call_costs, &ranges, reserved);
     sweep.by_value = ValueMap::with_ids(func.values.len());
     sweep.unspillable = crate::vec_homes::vector_values(func, &classes);
     sweep.log = crate::linear_scan_dump::wanted(func);

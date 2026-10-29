@@ -101,12 +101,13 @@ impl Sweep<'_> {
         // eviction is priced only when the weight does not decide
         let save = self.call_costs.save_cost(interval);
         let weight = self.weights.get(&vid).copied().unwrap_or(0);
-        let cheapest_clear = || {
-            self.cheapest_clear(self.ranges.of(vid), is_fp, true)
+        let ranges = self.ranges;
+        let cheapest_clear = |s: &mut Self| {
+            s.cheapest_clear(ranges.of(vid), is_fp, true)
                 .map_or(u64::MAX, |(_, cost, _)| cost)
         };
         if save < weight
-            && save < cheapest_clear()
+            && save < cheapest_clear(self)
             && let Some(r) = self.take_caller(is_fp)
         {
             self.save_around_calls(vid);

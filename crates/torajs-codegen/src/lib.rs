@@ -29,6 +29,7 @@ pub mod linear_scan;
 mod linear_scan_alloc;
 mod linear_scan_calls;
 mod linear_scan_dump;
+mod linear_scan_holders;
 mod linear_scan_lanes;
 mod linear_scan_rehome;
 mod linear_scan_spill;
