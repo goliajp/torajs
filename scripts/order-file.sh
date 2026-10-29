@@ -130,11 +130,17 @@ generate)
             RUSTFLAGS="-Zunstable-options -A linker_messages --cfg=torajs_panic_runtime_active -C instrument-coverage" \
             cargo build --release --target "$target" -p torajs-cli
     done
+    # which functions a build executes depends on std's random HashMap keys (a rehash runs or
+    # not), so every instrumented build runs with them fixed or two generates differ
+    cc -O2 -dynamiclib -o "$work/fixed-entropy.dylib" scripts/fixed-entropy.c
     n=0
     for dir in bench/cases/*/; do
         src=$(basename "$dir")
         "$rel/tr" build "$dir/main.ts" -o "$work/release" > /dev/null
-        LLVM_PROFILE_FILE="$work/p.profraw" "$cov/tr" build "$dir/main.ts" -o "$work/cov" > /dev/null
+        DYLD_INSERT_LIBRARIES="$work/fixed-entropy.dylib" LLVM_PROFILE_FILE="$work/p.profraw" \
+            "$cov/tr" build "$dir/main.ts" -o "$work/cov" > /dev/null 2> "$work/cov.err"
+        grep -q '^fixed-entropy active$' "$work/cov.err" ||
+            { cat "$work/cov.err" >&2; echo "order-file: fixed-entropy.dylib was not inserted into $cov/tr" >&2; exit 1; }
         cmp -s "$work/release" "$work/cov" ||
             { echo "order-file: the instrumented tr builds $src differently from $rel/tr" >&2; exit 1; }
         "$tools/llvm-profdata" merge -sparse -o "$work/p.profdata" "$work/p.profraw"
