@@ -53,7 +53,7 @@ pub(super) struct Low32 {
 }
 
 impl Low32 {
-    pub(super) fn plan(func: &Function, uses: &HashMap<ValueId, u32>) -> Self {
+    pub(super) fn plan(func: &Function, uses: &super::brfuse::Uses) -> Self {
         // every shrink needs an FpToInt32 or a `shl _, 32` to exist
         let seeded = func.blocks.iter().flat_map(|b| &b.insts).any(|i| {
             matches!(
@@ -141,7 +141,7 @@ fn emit_sxtw(bytes: &mut Vec<u8>, inst: &Inst, x: &Operand, alloc: &Assignment) 
 
 /// The x of `shl t, x, 32; ashr r, t, 32` at the head of `insts`, when
 /// `t` has that one def and that one use.
-fn sext_pair(insts: &[Inst], defs: &Defs, uses: &HashMap<ValueId, u32>) -> Option<Operand> {
+fn sext_pair(insts: &[Inst], defs: &Defs, uses: &super::brfuse::Uses) -> Option<Operand> {
     let InstKind::BinOp(BinOp::AShr, Operand::Value(t), Operand::ConstI64(32)) = insts[1].kind
     else {
         return None;

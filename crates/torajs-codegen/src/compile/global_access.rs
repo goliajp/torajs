@@ -110,17 +110,21 @@ fn access_through(func: &Function, kind: &InstKind) -> Option<ValueId> {
 
 pub(super) fn plan(
     func: &Function,
-    uses: &HashMap<ValueId, u32>,
+    uses: &super::brfuse::Uses,
     aligned8: &HashSet<String>,
 ) -> GlobalAccesses {
     // a value defined more than once may hold something other than the
     // address at an access, so only a single definition folds
-    let mut defs: HashMap<ValueId, u32> = HashMap::default();
+    let mut defs = vec![0u32; func.values.len()];
     let mut refs: HashMap<ValueId, ((u32, u32), &str)> = HashMap::default();
     for block in &func.blocks {
         for (ii, inst) in block.insts.iter().enumerate() {
             if let Some(r) = inst.result {
-                *defs.entry(r).or_default() += 1;
+                let i = r.0 as usize;
+                if defs.len() <= i {
+                    defs.resize(i + 1, 0);
+                }
+                defs[i] += 1;
             }
             if let (InstKind::GlobalRef(sym), Some(r)) = (&inst.kind, inst.result)
                 && aligned8.contains(sym)
@@ -130,7 +134,7 @@ pub(super) fn plan(
             }
         }
     }
-    refs.retain(|r, _| defs[r] == 1);
+    refs.retain(|r, _| defs[r.0 as usize] == 1);
     let mut out = GlobalAccesses::default();
     if refs.is_empty() {
         return out;

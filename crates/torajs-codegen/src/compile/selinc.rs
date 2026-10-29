@@ -81,7 +81,7 @@ fn increment_base(kind: &InstKind) -> Option<&Operand> {
     }
 }
 
-pub(crate) fn fusible_select_incs(func: &Function, uses: &HashMap<ValueId, u32>) -> SelectIncs {
+pub(crate) fn fusible_select_incs(func: &Function, uses: &super::brfuse::Uses) -> SelectIncs {
     let mut plans = HashMap::default();
     let mut absorbed = HashSet::default();
 
@@ -158,7 +158,7 @@ fn fused_predicate(
     block_id: u32,
     select_idx: usize,
     cond_vid: &ValueId,
-    uses: &HashMap<ValueId, u32>,
+    uses: &super::brfuse::Uses,
 ) -> Option<(FusedCmp, u8)> {
     if select_idx < 2 {
         return None;
@@ -197,7 +197,7 @@ fn mask_test(
     pred: IPred,
     lhs: &Operand,
     rhs: &Operand,
-    uses: &HashMap<ValueId, u32>,
+    uses: &super::brfuse::Uses,
 ) -> Option<(Operand, Operand)> {
     let (IPred::Eq | IPred::Ne, Operand::Value(a), Operand::ConstI64(0)) = (pred, lhs, rhs) else {
         return None;

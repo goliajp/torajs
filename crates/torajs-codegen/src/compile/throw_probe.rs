@@ -39,7 +39,7 @@ pub(super) fn is_throw_probe(g: &Inst, l: &Inst, test: &Inst, c: ValueId) -> boo
 pub(crate) fn probes(
     func: &Function,
     plan: &ThrowRegPlan,
-    uses: &HashMap<ValueId, u32>,
+    uses: &super::brfuse::Uses,
 ) -> HashMap<u32, usize> {
     let mut out = HashMap::default();
     let once = |v: Option<ValueId>| v.is_some_and(|v| uses.get(&v) == Some(&1));

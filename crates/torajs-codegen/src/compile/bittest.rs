@@ -13,9 +13,7 @@
 //! further away compiles again without these fusions (see
 //! `compile_function_with`).
 
-use torajs_core::ssa::id_hash::HashMap;
-
-use torajs_core::ssa::{BinOp, Block, BlockId, IPred, InstKind, Operand, ValueId};
+use torajs_core::ssa::{BinOp, Block, BlockId, IPred, InstKind, Operand};
 
 use super::brfuse::{FusedCmp, FusedSelPred, invert_ipred};
 use super::operand::materialize_operand_gpr;
@@ -50,7 +48,7 @@ pub(crate) fn pick(
     pred: IPred,
     lhs: &Operand,
     rhs: &Operand,
-    uses: &HashMap<ValueId, u32>,
+    uses: &super::brfuse::Uses,
 ) -> Option<(Operand, [u32; 2])> {
     let (IPred::Eq | IPred::Ne, Operand::Value(a)) = (pred, lhs) else {
         return None;

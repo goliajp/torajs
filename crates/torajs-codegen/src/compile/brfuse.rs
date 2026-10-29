@@ -45,9 +45,15 @@ pub(crate) struct FusedCmp {
 
 /// Use counts over every inst operand + terminator operand — shared by
 /// the CondBr and Select fuse pickers (single-use gates).
-pub(super) fn count_uses(func: &Function) -> HashMap<ValueId, u32> {
-    let mut uses: HashMap<ValueId, u32> = HashMap::default();
-    let mut bump = |v: ValueId| *uses.entry(v).or_insert(0) += 1;
+pub(super) fn count_uses(func: &Function) -> Uses {
+    let mut uses = Uses(vec![0; func.values.len()]);
+    let mut bump = |v: ValueId| {
+        let i = v.0 as usize;
+        if uses.0.len() <= i {
+            uses.0.resize(i + 1, 0);
+        }
+        uses.0[i] += 1;
+    };
     for block in &func.blocks {
         for inst in &block.insts {
             visit_value_operands(&inst.kind, &mut bump);
@@ -64,12 +70,27 @@ pub(super) fn count_uses(func: &Function) -> HashMap<ValueId, u32> {
     uses
 }
 
+/// By value id, how many operands read it; the fuse pickers ask per
+/// instruction, too often for a hash lookup.
+pub(crate) struct Uses(Vec<u32>);
+
+impl Uses {
+    /// The use count of `v`, `None` when nothing reads it.
+    pub(crate) fn get(&self, v: &ValueId) -> Option<&u32> {
+        self.0.get(v.0 as usize).filter(|&&n| n > 0)
+    }
+
+    pub(crate) fn contains_key(&self, v: &ValueId) -> bool {
+        self.get(v).is_some()
+    }
+}
+
 /// Map of block id → the tail ICmp its CondBr absorbs. The inst-emit
 /// loop skips these compares; `emit_fused_condbr` re-emits them fused.
 /// `bit_tests` admits the TBZ / TBNZ form (bittest.rs).
 pub(crate) fn fusible_cmps(
     func: &Function,
-    uses: &HashMap<ValueId, u32>,
+    uses: &Uses,
     bit_tests: bool,
 ) -> HashMap<u32, FusedCmp> {
     let mut fused = HashMap::default();
@@ -157,7 +178,7 @@ pub(crate) struct FusedSelCmp {
 ///     GPR scratches, a different register file.
 pub(crate) fn fusible_select_cmps(
     func: &Function,
-    uses: &HashMap<ValueId, u32>,
+    uses: &Uses,
     alloc: &Assignment,
 ) -> HashMap<(u32, u32), FusedSelCmp> {
     let mut fused = HashMap::default();

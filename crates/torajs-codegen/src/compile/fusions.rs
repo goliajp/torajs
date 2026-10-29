@@ -6,7 +6,7 @@
 
 use torajs_core::ssa::id_hash::{HashMap, HashSet};
 
-use torajs_core::ssa::{Block, Function, Inst, InstKind, Operand, ValueId};
+use torajs_core::ssa::{Block, Function, Inst, InstKind, Operand};
 
 use super::ModuleFacts;
 use super::brfuse::{self, FusedCmp, FusedSelCmp};
@@ -155,7 +155,7 @@ impl Fusions {
     }
 }
 
-fn dead_refs(func: &Function, uses: &HashMap<ValueId, u32>) -> HashSet<(u32, u32)> {
+fn dead_refs(func: &Function, uses: &super::brfuse::Uses) -> HashSet<(u32, u32)> {
     let mut out = HashSet::default();
     for block in &func.blocks {
         for (ii, inst) in block.insts.iter().enumerate() {

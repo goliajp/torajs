@@ -15,8 +15,10 @@ pub struct Assignment {
     /// and slot it lives in for its entire lifetime. Spilled values
     /// carry a `Reg::SpillGpr(off)` / `Reg::SpillFpr(off)` whose
     /// `off` is sp-relative (already includes the alloca region
-    /// offset; see `linear_scan::allocate_linear_scan`).
-    by_value: HashMap<u32, Reg>,
+    /// offset; see `linear_scan::allocate_linear_scan`). Indexed by
+    /// value id: the emitters ask once per operand, too often for a
+    /// hash lookup.
+    homes: Vec<Option<Reg>>,
     /// Map from each `Alloca`/`AllocaBytes` result `ValueId` to its
     /// byte offset within the frame's alloca region. Slot 0 lives at
     /// `sp+0`, slot 1 at `sp+slot0_size`, etc.
@@ -85,8 +87,13 @@ impl Assignment {
         total_spill_bytes: u32,
         has_calls: bool,
     ) -> Self {
+        let size = by_value.keys().max().map_or(0, |&v| v as usize + 1);
+        let mut homes = vec![None; size];
+        for (v, r) in by_value {
+            homes[v as usize] = Some(r);
+        }
         Assignment {
-            by_value,
+            homes,
             alloca_offsets,
             widened: HashSet::default(),
             raw_alloca_bytes,
@@ -118,9 +125,7 @@ impl Assignment {
 
     /// Lookup the register for a `ValueId`. Panics if unallocated.
     pub fn of(&self, vid: ValueId) -> Reg {
-        *self
-            .by_value
-            .get(&vid.0)
+        (self.homes.get(vid.0 as usize).copied().flatten())
             .unwrap_or_else(|| panic!("ValueId({}) not allocated", vid.0))
     }
 
@@ -130,14 +135,17 @@ impl Assignment {
     pub(crate) fn with_homes(&self, homes: &[(u32, Reg)]) -> Assignment {
         let mut out = self.clone();
         for &(v, r) in homes {
-            out.by_value.insert(v, r);
+            if out.homes.len() <= v as usize {
+                out.homes.resize(v as usize + 1, None);
+            }
+            out.homes[v as usize] = Some(r);
         }
         out
     }
 
     /// `true` if `vid` has a register assigned.
     pub fn contains(&self, vid: ValueId) -> bool {
-        self.by_value.contains_key(&vid.0)
+        self.homes.get(vid.0 as usize).is_some_and(Option::is_some)
     }
 
     /// Byte offset of `vid`'s alloca slot from sp (after prologue
