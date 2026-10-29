@@ -109,13 +109,12 @@ fn oracle_inputs(src: &Path) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
     while i < out.len() {
         let base = out[i].0.parent().unwrap_or(Path::new(".")).to_path_buf();
         for spec in relative_specifiers(&out[i].1) {
-            let Some(dep) = resolve_relative(&base, &spec) else {
-                continue;
-            };
-            if !seen.contains(&dep) {
-                seen.push(dep.clone());
-                let bytes = read(&dep)?;
-                out.push((dep, bytes));
+            for dep in resolve_relative(&base, &spec) {
+                if !seen.contains(&dep) {
+                    seen.push(dep.clone());
+                    let bytes = read(&dep)?;
+                    out.push((dep, bytes));
+                }
             }
         }
         i += 1;
@@ -156,15 +155,20 @@ fn relative_specifiers(src: &[u8]) -> Vec<String> {
     out
 }
 
-fn resolve_relative(base: &Path, spec: &str) -> Option<PathBuf> {
+/// The files `spec` can name from `base`: the path itself when it is a
+/// file, else every suffixed sibling that exists. bun picks one of the
+/// suffixed files by its own order, so taking them all keeps the key
+/// right whichever it picks (`k.ts` beside `k.tsx` loads `k.tsx`).
+fn resolve_relative(base: &Path, spec: &str) -> Vec<PathBuf> {
     let p = base.join(spec);
     if p.is_file() {
-        return Some(p);
+        return vec![p];
     }
-    ["ts", "cts", "mts", "js", "tsx", "jsx"]
+    ["tsx", "jsx", "mts", "ts", "mjs", "js", "cts", "cjs", "json"]
         .iter()
         .map(|ext| base.join(format!("{spec}.{ext}")))
-        .find(|p| p.is_file())
+        .filter(|p| p.is_file())
+        .collect()
 }
 
 fn content_hash(inputs: &[(PathBuf, Vec<u8>)]) -> String {
