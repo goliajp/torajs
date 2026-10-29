@@ -57,6 +57,9 @@ pub(crate) fn collect_cases(dir: &Path) -> Vec<Case> {
     let mut paths: Vec<PathBuf> = entries.filter_map(|e| e.ok().map(|x| x.path())).collect();
     paths.sort();
     let mut out = Vec::new();
+    // a name is a case's identity in reports and filters, and
+    // `foo.ts` beside `foo.tsx` would also share `foo.expected`
+    let mut named: std::collections::HashMap<String, PathBuf> = std::collections::HashMap::new();
     for p in paths {
         // A directory is one multi-file case named after it: bun and
         // tr both run `<dir>/main.ts`, which imports its siblings, and
@@ -77,6 +80,13 @@ pub(crate) fn collect_cases(dir: &Path) -> Vec<Case> {
         } else {
             continue;
         };
+        if let Some(prev) = named.insert(name.clone(), src.clone()) {
+            die(&format!(
+                "case name {name} is taken by both {} and {}",
+                prev.display(),
+                src.display()
+            ));
+        }
         let text = match std::fs::read_to_string(&src) {
             Ok(text) => text,
             Err(e) => die(&format!("read {}: {e}", src.display())),
