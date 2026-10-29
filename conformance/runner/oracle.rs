@@ -161,7 +161,7 @@ fn resolve_relative(base: &Path, spec: &str) -> Option<PathBuf> {
     if p.is_file() {
         return Some(p);
     }
-    ["ts", "cts", "mts", "js"]
+    ["ts", "cts", "mts", "js", "tsx", "jsx"]
         .iter()
         .map(|ext| base.join(format!("{spec}.{ext}")))
         .find(|p| p.is_file())

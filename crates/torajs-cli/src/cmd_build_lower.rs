@@ -4,7 +4,7 @@
 use std::process::ExitCode;
 
 use crate::ast_pipeline;
-use crate::util::{base_dir_for, read_source, sloppy_goal_for};
+use crate::util::{base_dir_for, dialect_of, read_source, sloppy_goal_for};
 use torajs_core::ssa::Module;
 use torajs_core::{check, lexer, modules, parser, ssa_lower};
 use torajs_link::phase_timer::PhaseTimer;
@@ -91,7 +91,8 @@ fn check_program(
     requests: &std::collections::HashSet<String>,
     t: &mut PhaseTimer,
 ) -> Result<(torajs_core::ast::Ast, check::CheckArtifacts, Vec<String>), ExitCode> {
-    let mut ast = parser::parse_program(src, tokens, sloppy_goal).map_err(|e| {
+    let dialect = dialect_of(Some(std::path::Path::new(input)));
+    let mut ast = parser::parse_program(src, tokens, sloppy_goal, dialect).map_err(|e| {
         eprintln!("parse error: {e}");
         ExitCode::from(1)
     })?;

@@ -46,6 +46,8 @@ mod class_private_dup;
 mod class_self_heritage;
 mod cursor;
 mod delete_expr;
+mod dialect;
+pub use dialect::Dialect;
 mod destr_defaults;
 mod destr_emit;
 mod destr_helpers;
@@ -58,7 +60,7 @@ mod dstr_assign_step;
 mod entry;
 mod enum_decl;
 mod void_expr;
-pub use entry::{parse, parse_into, parse_into_eval, parse_program};
+pub use entry::{parse, parse_into, parse_into_as, parse_into_eval, parse_program};
 mod expr_entry;
 mod expr_prec;
 mod expr_prec_short_circuit;
@@ -370,6 +372,9 @@ struct Parser<'a> {
     /// `await` is an IdentifierReference wherever that reading parses
     /// (§13.1.1): `await(x)` calls a function named `await`.
     script_goal: bool,
+    /// The file's grammar; [`Dialect::Tsx`] changes what a `<` at a
+    /// unary position opens.
+    dialect: Dialect,
     /// P-SURF S2.37 — name of the class whose STATIC member body we
     /// are currently inside, or None elsewhere. While set, `this`
     /// mints `Ident(<ClassName>)` directly: per ES §15.7.14 a static

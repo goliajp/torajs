@@ -248,6 +248,7 @@ impl<'a> Parser<'a> {
             await_allowed: self.await_allowed,
             await_reserved: self.await_reserved,
             script_goal: self.script_goal,
+            dialect: self.dialect,
         };
         let result = sub.parse_expr()?;
         // Tokens vec ends with Token::Eof; anything before

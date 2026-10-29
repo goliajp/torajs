@@ -45,8 +45,8 @@ impl FileSystem for HostFs {
 /// check fires once.
 ///
 /// The file found is the answer even when tr cannot compile it: a
-/// `.tsx` beside a `.ts` of the same stem is an error naming the
-/// `.tsx`, not a silent fall-through to the `.ts`.
+/// `.json` found first is an error naming the `.json`, not a silent
+/// fall-through to a later candidate.
 pub(super) fn resolve_path(base_dir: &Path, source: &str) -> Result<PathBuf, String> {
     find_module_file(base_dir, source)?.ok_or_else(|| {
         format!(
@@ -114,7 +114,7 @@ fn compiled(source: &str, found: PathBuf) -> Result<PathBuf, String> {
     if let Some(ext) = uncompiled_extension(&found) {
         return Err(format!(
             "import {source}: {} is a .{ext} file; tr does not load .{ext} modules yet \
-             (it compiles .ts, .mts, .js and .mjs)",
+             (it compiles .ts, .mts, .tsx, .js, .mjs and .jsx)",
             found.display()
         ));
     }
@@ -143,15 +143,14 @@ fn lexical(path: &Path) -> PathBuf {
 }
 
 /// The extension of a resolved file tr does not compile as an ES
-/// module. Bun loads `.tsx` / `.jsx` as JSX, `.cts` / `.cjs` as
-/// CommonJS, `.json` and `.txt` as data; tr parses none of those
-/// forms yet, and parsing them as TypeScript would be silently wrong
-/// (`<a>b</a>/g` is a cast compared with a regex there, a JSX element
-/// divided by `g` in a `.tsx`). An extensionless file is JavaScript to
-/// Bun as well.
+/// module. Bun loads `.cts` / `.cjs` as CommonJS, `.json` and `.txt`
+/// as data; tr parses none of those forms yet. A `.tsx` / `.jsx` file
+/// compiles under the TSX dialect, which refuses a JSX element rather
+/// than reading `<a>b</a>/g` as a cast compared with a regex. An
+/// extensionless file is JavaScript to Bun as well.
 fn uncompiled_extension(path: &Path) -> Option<&str> {
     let ext = path.extension()?.to_str()?;
-    (!matches!(ext, "ts" | "mts" | "js" | "mjs")).then_some(ext)
+    (!matches!(ext, "ts" | "mts" | "tsx" | "js" | "mjs" | "jsx")).then_some(ext)
 }
 
 #[cfg(test)]

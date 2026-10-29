@@ -1,10 +1,11 @@
 //! Stateless utility fns extracted from `main.rs` during the
 //! file-size known-debt sweep (cli/main.rs 1228 → < 500 LOC). None
-//! of these depend on torajs-core or on any other module — they're
-//! pure stdlib helpers used across the cmd_* sub-modules.
+//! of these depend on any other module of this crate — they're
+//! helpers used across the cmd_* sub-modules.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use torajs_core::parser::Dialect;
 
 /// Format a byte count as a human-friendly MB / GB string (used by
 /// `tr cache size` reporting).
@@ -59,6 +60,12 @@ pub(crate) fn rand_suffix() -> String {
 /// always-strict module goal.
 pub(crate) fn sloppy_goal_for(file_arg: &str) -> bool {
     file_arg.ends_with(".cts")
+}
+
+/// The grammar the entry file's extension picks: `.tsx` / `.jsx` parse
+/// under the TSX dialect, stdin and every other extension as TypeScript.
+pub(crate) fn dialect_of(entry: Option<&Path>) -> Dialect {
+    entry.map_or(Dialect::Ts, Dialect::of_path)
 }
 
 /// Read source from a path or `-` for stdin. Mirrors common Unix-CLI

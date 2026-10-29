@@ -111,7 +111,7 @@ pub(super) fn seed_candidates(
 ///   specifiers, absolute paths are not module code we bake;
 /// - it resolves to an existing file ([`find_module_file`], which
 ///   probes extensions and `index` files in bun's order). A file tr
-///   cannot load yet (`.tsx`, `.json`, ...) is a candidate that
+///   cannot load yet (`.cts`, `.json`, ...) is a candidate that
 ///   rejects with that reason;
 /// - a speculative parse succeeds (the file may be any bytes — a
 ///   candidate must not turn the build into a parse error). A file

@@ -233,7 +233,7 @@ fn pipeline(
         return ExitCode::SUCCESS;
     }
 
-    let mut ast = match parser::parse_program(src, &tokens, sloppy_goal) {
+    let mut ast = match parser::parse_program(src, &tokens, sloppy_goal, util::dialect_of(entry)) {
         Ok(a) => a,
         Err(e) => {
             eprintln!("parse error: {e}");

@@ -90,7 +90,8 @@ pub(super) fn speculative_probe(path: &Path) -> Option<Result<Ast, String>> {
         Err(e) => return Some(Err(format!("lex: {e}"))),
     };
     let mut probe = Ast::default();
-    if let Err(e) = parser::parse_into(&src, &tokens, &mut probe) {
+    if let Err(e) = parser::parse_into_as(&src, &tokens, &mut probe, parser::Dialect::of_path(path))
+    {
         return Some(Err(format!("parse: {e}")));
     }
     if let Some(msg) = crate::ast::early_label_errors_in(&probe.stmts, &probe.exprs) {

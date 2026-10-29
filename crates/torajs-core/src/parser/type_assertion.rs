@@ -12,6 +12,9 @@ impl Parser<'_> {
         let start = self.pos;
         let lt_at = self.at();
         self.pos += 1;
+        if self.dialect == Dialect::Tsx {
+            return self.parse_tsx_angle(lt_at);
+        }
         if matches!(self.peek(), Token::Const)
             && matches!(
                 self.tokens.get(self.pos + 1).map(|t| &t.token),
@@ -36,6 +39,29 @@ impl Parser<'_> {
         }
         let expr = self.parse_unary()?;
         Ok(self.add_expr_at(start, Expr::As { expr, ty_ann }))
+    }
+
+    /// The `<` of a `.tsx` / `.jsx` file, `self.pos` past it. TypeScript
+    /// reads it as a generic arrow only when the first parameter is
+    /// followed by `,`, `extends` or `=` (`<T,>(x: T) => x`), which JSX
+    /// cannot start; everything else is a JSX element, which tr does not
+    /// parse yet, and never the `<T>expr` assertion.
+    fn parse_tsx_angle(&mut self, lt_at: u32) -> Result<ExprId, String> {
+        let generic_shape = matches!(self.peek(), Token::Ident(_))
+            && matches!(
+                self.tokens.get(self.pos + 1).map(|t| &t.token),
+                Some(Token::Comma | Token::Extends | Token::Eq)
+            );
+        if generic_shape && let Some(names) = self.try_generic_arrow_params() {
+            let arrow = self.parse_arrow_fn()?;
+            self.erase_type_params(arrow, &names);
+            return Ok(arrow);
+        }
+        Err(format!(
+            "JSX is not supported yet at {lt_at}: in a .tsx / .jsx file this `<` opens a \
+             JSX element (a type assertion is written `expr as T` there, a generic arrow \
+             `<T,>(x: T) => x`)"
+        ))
     }
 
     /// After the `<`: a type parameter list (`T`, `T extends C`,
@@ -217,5 +243,54 @@ mod tests {
     fn assertion_of_a_parenthesized_operand_stays_an_assertion() {
         let ast = parse("const c: any = 5; const n = <number>(c);").unwrap();
         assert_eq!(casts(&ast), vec!["number".to_string()]);
+    }
+
+    fn parse_tsx(src: &str) -> Result<crate::ast::Ast, String> {
+        let tokens = crate::lexer::tokenize(src).map_err(|e| format!("lex: {e}"))?;
+        crate::parser::parse_program(src, &tokens, false, crate::parser::Dialect::Tsx)
+    }
+
+    #[test]
+    fn tsx_generic_arrows_spelled_apart_from_jsx_parse() {
+        for src in [
+            "const k = <T,>(o: T) => o;",
+            "const k = <T extends object>(o: T) => o;",
+            "const k = <T = string>(o: T) => o;",
+            "const k = <T, U>(o: T, u: U) => o;",
+        ] {
+            let ast = parse_tsx(src).unwrap();
+            assert!(casts(&ast).is_empty(), "{src}");
+            assert!(arrow_param_anns(&ast).iter().all(Option::is_none), "{src}");
+        }
+    }
+
+    #[test]
+    fn tsx_refuses_what_would_be_jsx() {
+        for src in [
+            "const c: any = 1; const s = <string>c;",
+            "const a = <const>[1, 2];",
+            "const k = <T>(o: T) => o;",
+            "type a = any; const y = <a>b</a>/g;",
+            "const e = <br />;",
+        ] {
+            let err = parse_tsx(src).unwrap_err();
+            assert!(err.starts_with("JSX is not supported yet"), "{src}: {err}");
+        }
+        // a closing tag or JSX text the TS lexer cannot read stops the
+        // file before the parser sees the `<`: still refused, never run
+        for src in ["const e = <div>hi</div>;", "const e = <p>don't</p>;"] {
+            let err = parse_tsx(src).unwrap_err();
+            assert!(err.starts_with("lex: "), "{src}: {err}");
+        }
+        // the same text in a `.ts` stays an assertion
+        let tokens = crate::lexer::tokenize("const c: any = 1; const s = <string>c;").unwrap();
+        let ast = crate::parser::parse_program(
+            "const c: any = 1; const s = <string>c;",
+            &tokens,
+            false,
+            crate::parser::Dialect::Ts,
+        )
+        .unwrap();
+        assert_eq!(casts(&ast), vec!["string".to_string()]);
     }
 }

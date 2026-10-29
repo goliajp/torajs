@@ -67,8 +67,12 @@ pub(crate) fn collect_cases(dir: &Path) -> Vec<Case> {
                 continue;
             }
             (file_name(&p, |p| p.file_name()), main_ts)
-        } else if p.extension().is_some_and(|e| e == "ts" || e == "cts") {
-            // `.cts` rides the sloppy script goal on both sides
+        } else if p
+            .extension()
+            .is_some_and(|e| e == "ts" || e == "cts" || e == "tsx" || e == "jsx")
+        {
+            // `.cts` rides the sloppy script goal on both sides, `.tsx` /
+            // `.jsx` the TSX dialect
             (file_name(&p, |p| p.file_stem()), p)
         } else {
             continue;

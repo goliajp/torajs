@@ -19,9 +19,14 @@ pub fn parse(source: &str, tokens: &[Spanned]) -> Result<Ast, String> {
 /// [`parse`] for a whole program of a known goal. Under the Script goal
 /// the top level reads `await` as a name wherever that reading parses
 /// (§13.1.1); a program of the Module goal parses as [`parse`] does.
-pub fn parse_program(source: &str, tokens: &[Spanned], script_goal: bool) -> Result<Ast, String> {
+pub fn parse_program(
+    source: &str,
+    tokens: &[Spanned],
+    script_goal: bool,
+    dialect: Dialect,
+) -> Result<Ast, String> {
     let mut ast = Ast::default();
-    parse_goal(source, tokens, &mut ast, false, false, script_goal)?;
+    parse_goal(source, tokens, &mut ast, false, false, script_goal, dialect)?;
     Ok(ast)
 }
 
@@ -44,6 +49,17 @@ pub fn parse_program(source: &str, tokens: &[Spanned], script_goal: bool) -> Res
 /// imported file).
 pub fn parse_into(source: &str, tokens: &[Spanned], target: &mut Ast) -> Result<usize, String> {
     parse_into_eval(source, tokens, target, false, false)
+}
+
+/// [`parse_into`] for a module file, whose extension picks its
+/// [`Dialect`].
+pub fn parse_into_as(
+    source: &str,
+    tokens: &[Spanned],
+    target: &mut Ast,
+    dialect: Dialect,
+) -> Result<usize, String> {
+    parse_goal(source, tokens, target, false, false, false, dialect)
 }
 
 /// Eval-source variant of [`parse_into`], carrying the two facts about
@@ -70,7 +86,15 @@ pub fn parse_into_eval(
     super_prop_ok: bool,
     strict: bool,
 ) -> Result<usize, String> {
-    parse_goal(source, tokens, target, super_prop_ok, strict, false)
+    parse_goal(
+        source,
+        tokens,
+        target,
+        super_prop_ok,
+        strict,
+        false,
+        Dialect::Ts,
+    )
 }
 
 fn parse_goal(
@@ -80,6 +104,7 @@ fn parse_goal(
     super_prop_ok: bool,
     strict: bool,
     script_goal: bool,
+    dialect: Dialect,
 ) -> Result<usize, String> {
     // Which `__`-prefixed names did the PROGRAM spell? Recorded from
     // the token stream, before the parser starts minting Ident nodes
@@ -173,6 +198,7 @@ fn parse_goal(
         // name for `ast::triage_await_idents` to judge by goal.
         await_reserved: false,
         script_goal,
+        dialect,
     };
     let result = p.parse_program();
     // Private `#x` references parse to `__privu_<site>__<raw>`

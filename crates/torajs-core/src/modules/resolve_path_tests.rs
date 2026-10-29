@@ -74,13 +74,14 @@ fn directories_and_absolute_paths() {
 
 #[test]
 fn an_uncompiled_hit_is_an_error_not_a_fall_through() {
-    let disk = Disk::new("kind", &["v.tsx", "v.ts", "c.cts", "j.json", "t.txt"]);
-    for (source, ext) in [
-        ("./v", ".tsx"),
-        ("./c", ".cts"),
-        ("./j", ".json"),
-        ("./t.txt", ".txt"),
-    ] {
+    let disk = Disk::new(
+        "kind",
+        &["v.tsx", "v.ts", "c.cts", "j.json", "t.txt", "x.jsx"],
+    );
+    // a `.tsx` / `.jsx` hit compiles, under the TSX dialect
+    assert_eq!(disk.resolve("./v").unwrap(), "v.tsx");
+    assert_eq!(disk.resolve("./x").unwrap(), "x.jsx");
+    for (source, ext) in [("./c", ".cts"), ("./j", ".json"), ("./t.txt", ".txt")] {
         let err = disk.resolve(source).unwrap_err();
         assert!(err.contains(&format!("is a {ext} file")), "{source}: {err}");
     }
@@ -139,11 +140,7 @@ fn packages_resolve_through_node_modules_by_their_real_path() {
         resolve_path(&lib, "#a").unwrap(),
         disk.0.join("app/lib/a.ts")
     );
-    assert!(
-        resolve_path(&lib, "#m")
-            .unwrap_err()
-            .contains("is a .tsx file")
-    );
+    assert_eq!(resolve_path(&lib, "#m").unwrap(), disk.0.join("app/m.tsx"));
     assert!(
         resolve_path(&lib, "#fs")
             .unwrap_err()

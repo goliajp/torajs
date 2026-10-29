@@ -110,7 +110,13 @@ pub(super) fn load_lib_section(
     // a class rename can split rows that a same-named entry class
     // merged into (see `class_rename`'s module doc).
     let table_snap = deconflict::snapshot_class_tables(ast);
-    let lib_offset = parser::parse_into(&src_text, &tokens, ast).map_err(|e| {
+    let lib_offset = parser::parse_into_as(
+        &src_text,
+        &tokens,
+        ast,
+        parser::Dialect::of_path(target_path),
+    )
+    .map_err(|e| {
         format!(
             "module resolution failure (SyntaxError): import {} parse: {e}",
             target_path.display()
