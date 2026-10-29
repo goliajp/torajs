@@ -7,10 +7,14 @@ use std::path::{Component, Path, PathBuf};
 use torajs_resolve::{FileSystem, Module, ResolveError, Resolver, Specifier};
 
 /// The `exports` / `imports` conditions a package entry is matched
-/// against, besides `default`: Bun 1.4.4 matches `bun`, `node` and
-/// `import` (not `module`, `module-sync` or `require`), and tr keys
-/// on its own name first.
-const CONDITIONS: &[&str] = &["torajs", "bun", "node", "import"];
+/// against, besides `default`; a conditions object is tried in its own
+/// key order, so the order here does not matter. tr keys on its own
+/// name, and on `node`, `import` and `module-sync` as Node 26 and
+/// Deno 2.9 do (Node's packages documentation, "Conditional exports":
+/// `module-sync` matches whether the package is loaded through
+/// `import`, `import()` or `require()`). `bun` is kept as Bun 1.4.4
+/// matches it; Bun does not match `module-sync`.
+const CONDITIONS: &[&str] = &["torajs", "bun", "node", "import", "module-sync"];
 
 /// The file system as the build host sees it; symbolic links are
 /// followed (the found file is canonicalized after).

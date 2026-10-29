@@ -161,3 +161,40 @@ fn packages_resolve_through_node_modules_by_their_real_path() {
     );
     assert_eq!(find_module_file(&lib, "nope"), Ok(None));
 }
+
+// Node's packages documentation, "Conditional exports": `module-sync`
+// matches whether the package is loaded through `import`, `import()`
+// or `require()`, and the keys of a conditions object are tried in
+// the order they are written, earlier entries first
+#[test]
+fn module_sync_is_matched_in_key_order() {
+    let disk = Disk::new(
+        "msync",
+        &[
+            "node_modules/first/package.json",
+            "node_modules/first/sync.js",
+            "node_modules/first/def.js",
+            "node_modules/after/package.json",
+            "node_modules/after/imp.js",
+            "node_modules/after/sync.js",
+            "node_modules/skip/package.json",
+            "node_modules/skip/sync.js",
+        ],
+    );
+    let write = |f: &str, text: &str| std::fs::write(disk.0.join(f), text).unwrap();
+    write(
+        "node_modules/first/package.json",
+        r#"{"exports": {"module-sync": "./sync.js", "default": "./def.js"}}"#,
+    );
+    write(
+        "node_modules/after/package.json",
+        r#"{"exports": {"import": "./imp.js", "module-sync": "./sync.js"}}"#,
+    );
+    write(
+        "node_modules/skip/package.json",
+        r#"{"exports": {"types": "./t.d.ts", "module": "./m.js", "module-sync": "./sync.js"}}"#,
+    );
+    assert_eq!(disk.resolve("first").unwrap(), "node_modules/first/sync.js");
+    assert_eq!(disk.resolve("after").unwrap(), "node_modules/after/imp.js");
+    assert_eq!(disk.resolve("skip").unwrap(), "node_modules/skip/sync.js");
+}
