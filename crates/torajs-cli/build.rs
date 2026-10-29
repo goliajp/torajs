@@ -1,8 +1,8 @@
 //! Re-export the runtime staticlib paths torajs-core's build script
 //! publishes (`DEP_TORAJS_RUNTIME_<NAME>_STATICLIB_PATH`) as rustc env
 //! vars of this crate, under the names `runtime_staticlib_envs!` lists,
-//! so `runtime_linked_image!` reads the same archives the runtime image
-//! in torajs-core was built from.
+//! so `runtime_image!` and `runtime_linked_image!` read the archives
+//! torajs-core's build script produced.
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");

@@ -14,8 +14,10 @@
 #
 # NOTE: `-Cpanic=immediate-abort` is NOT a reason — it was dropped in
 # A4.1 (+19% perf regression; release-build.sh forbids re-adding it).
-# The language/edition layer is already stable-compatible: zero
-# unconditional #![feature], edition 2024 + &raw mut + #[global_allocator].
+# Two more unconditional feature gates outside the panic runtime:
+# `optimize_attribute` (six runtime crates) and `proc_macro_tracked_path`
+# (torajs-rtimage-macro, torajs-rtlinked-macro: the runtime archives are
+# tracked as build inputs without embedding them in crate metadata).
 #
 # Pinned to a specific nightly date so all developers + CI use the
 # identical toolchain. To bump: `rustup toolchain install

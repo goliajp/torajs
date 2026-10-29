@@ -90,7 +90,9 @@ if [ -n "${EXTRA_TARGETS// /}" ]; then
     done
 fi
 
-cargo build --workspace --release --target "$TARGET" "$@"
+# torajs-rtimage-test embeds the unstripped runtime image for torajs-link's
+# tests only; nothing shipped links it, so the production build skips it
+cargo build --workspace --exclude torajs-rtimage-test --release --target "$TARGET" "$@"
 
 # the function order tr was linked with must still name tr's functions,
 # or the hot code is spread over the whole text segment again
