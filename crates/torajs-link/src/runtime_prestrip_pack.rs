@@ -171,7 +171,7 @@ mod tests {
     /// inside the member, and the tables of entries are 8-aligned.
     #[test]
     fn prestripped_members_name_only_their_own_bytes() {
-        let original = torajs_core::staticlibs::TORAJS_RUNTIME_IMAGE;
+        let original = torajs_rtimage_test::TORAJS_RUNTIME_IMAGE;
         let pre = crate::runtime_prestrip::prestrip_image(original).unwrap();
         let merged = merge_archive_indexes(&pre).unwrap();
         let mut members = 0;

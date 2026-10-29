@@ -16,7 +16,7 @@ use torajs_rtimage::member_name::MemberName;
 use torajs_rtimage::prune::nameable_by_program;
 
 fn original() -> &'static [u8] {
-    torajs_core::staticlibs::TORAJS_RUNTIME_IMAGE
+    torajs_rtimage_test::TORAJS_RUNTIME_IMAGE
 }
 
 fn stripped() -> &'static [u8] {

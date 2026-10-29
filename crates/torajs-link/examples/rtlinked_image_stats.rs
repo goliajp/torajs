@@ -38,7 +38,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let runtime = match args.as_slice() {
         [dir, rs] => image_from_dir(dir, rs),
-        [] => torajs_core::staticlibs::TORAJS_RUNTIME_IMAGE.to_vec(),
+        [] => torajs_rtimage_test::TORAJS_RUNTIME_IMAGE.to_vec(),
         _ => panic!("usage: rtlinked_image_stats [staticlib_dir staticlibs.rs]"),
     };
     println!("runtime image (unlinked): {} bytes", runtime.len());

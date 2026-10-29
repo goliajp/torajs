@@ -400,7 +400,7 @@ mod tests {
                 })
                 .collect()
         };
-        let image = prestrip_image(torajs_core::staticlibs::TORAJS_RUNTIME_IMAGE).unwrap();
+        let image = prestrip_image(torajs_rtimage_test::TORAJS_RUNTIME_IMAGE).unwrap();
         let merged = merge_archive_indexes(&image).unwrap();
         let (mut checked, mut foreign, mut indexed) = (0, 0, 0);
         for a in 0..merged.archive_count() {

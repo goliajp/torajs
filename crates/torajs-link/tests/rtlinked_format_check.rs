@@ -21,7 +21,7 @@ const W_TLV: usize = 24 + 4 * 23;
 fn runtime_blob() -> &'static [u8] {
     static BLOB: OnceLock<Vec<u8>> = OnceLock::new();
     BLOB.get_or_init(|| {
-        build_rtlinked_image(torajs_core::staticlibs::TORAJS_RUNTIME_IMAGE, BASE)
+        build_rtlinked_image(torajs_rtimage_test::TORAJS_RUNTIME_IMAGE, BASE)
             .expect("build the embedded runtime")
     })
 }

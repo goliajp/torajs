@@ -1,31 +1,21 @@
-//! The embedded runtime image + compiler-source fingerprint, both
+//! The runtime staticlib list + compiler-source fingerprint, both
 //! derived from `build.rs` env vars at compile time. Split out of
 //! `lib.rs` so the crate root stays a pure module scaffold; `lib.rs`
-//! re-exports both constants.
+//! re-exports both.
 
-/// The runtime image torajs-link's tests link against (tr embeds the
-/// one torajs-cli builds from the same archives, further stripped to
-/// the atoms a program can reach): every Layer-1+ Rust sub-crate's `lib<name>.a`
-/// (as produced by `cargo build -p <crate>` in the active profile),
-/// preprocessed by `torajs_rtimage::image::build_reachable` into the
-/// flat layout the linker reads without parsing — only the members a
-/// program can pull, the merged first-archive-wins symbol index
-/// sorted.
+/// Expands to `$m!($($arg,)* "TORAJS_<NAME>_STATICLIB_PATH", ...)` with
+/// every runtime staticlib in link search order, so each image built
+/// from the archives reads them in one order. The env vars are the
+/// paths `build.rs` sets for this crate and publishes to dependents'
+/// build scripts as `DEP_TORAJS_RUNTIME_*`; a crate expanding this
+/// re-exports them under the same names.
 ///
-/// The proc macro runs inside THIS crate's compilation, which cargo's
-/// dep graph schedules AFTER every sub-crate finishes building (and
-/// thus AFTER each `lib<name>.a` is fully written to
-/// `target/<profile>/`). Reading each path from a build-script-emitted
-/// env var (`TORAJS_<NAME>_STATICLIB_PATH`) instead of an OUT_DIR copy
-/// avoids the build.rs race where the script can run BEFORE the
-/// staticlib artifact is finalized — embedding a stale copy into `tr`.
-/// See `build.rs` for the full rationale. The expansion also names
-/// every archive in rustc's dep-info, so a sub-crate edit rebuilds
-/// this crate exactly as the direct `include_bytes!` did before.
+/// `runtime_staticlib_envs!(target = "<triple>"; $m ...)` passes
+/// `target = "<triple>"` first, which makes `$m` read the archives
+/// `build.rs` published for that extra target.
 ///
 /// Adding a new sub-crate is a single line here + a single line in
-/// `build.rs`'s `STATICLIBS` list — no other change needed for the
-/// link wiring to pick it up.
+/// `build.rs`'s `STATICLIBS` list.
 ///
 /// The allocator override has to be searched first. Every
 /// `libtorajs_*.a` bundles its own copy of `core`, and that copy
@@ -45,17 +35,6 @@
 /// in the shipped binary. The crate's own comment asserted "this
 /// staticlib resolves first"; with the in-house linker that was never
 /// true.
-#[cfg(feature = "runtime-image")]
-pub static TORAJS_RUNTIME_IMAGE: &[u8] =
-    crate::runtime_staticlib_envs!(torajs_rtimage_macro::runtime_image);
-
-/// Expands to `$m!($($arg,)* "TORAJS_<NAME>_STATICLIB_PATH", ...)` with
-/// every runtime staticlib in link search order, so each image built
-/// from the archives reads them in the one order documented above.
-///
-/// `runtime_staticlib_envs!(target = "<triple>"; $m ...)` passes
-/// `target = "<triple>"` first, which makes `$m` read the archives
-/// `build.rs` published for that extra target.
 #[macro_export]
 macro_rules! runtime_staticlib_envs {
     (target = $t:literal; $($m:ident)::+ $(, $arg:literal)*) => {

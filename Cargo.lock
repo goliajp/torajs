@@ -1544,7 +1544,6 @@ dependencies = [
  "torajs-regexp-lane",
  "torajs-regexp-protocol",
  "torajs-resolve",
- "torajs-rtimage-macro",
  "torajs-str",
  "torajs-structmeta",
  "torajs-syscall",
@@ -1645,6 +1644,7 @@ dependencies = [
  "torajs-macho",
  "torajs-obj",
  "torajs-rtimage",
+ "torajs-rtimage-test",
 ]
 
 [[package]]
@@ -1817,6 +1817,14 @@ name = "torajs-rtimage-macro"
 version = "0.1.0"
 dependencies = [
  "torajs-rtimage",
+]
+
+[[package]]
+name = "torajs-rtimage-test"
+version = "0.1.0"
+dependencies = [
+ "torajs-core",
+ "torajs-rtimage-macro",
 ]
 
 [[package]]

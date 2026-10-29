@@ -50,12 +50,11 @@ CLI invokes.
 
 ## Embedded staticlib chain
 
-At `tr build` time the in-house linker reads the runtime image
-(the Rust staticlibs preprocessed at compile time of `torajs-core`
-— see `TORAJS_RUNTIME_IMAGE` in `staticlibs.rs`, built by
-`torajs-rtimage-macro` from the paths `build.rs` emits). The embed
-exists only with the `runtime-image` feature on, which `torajs-cli`
-enables; without it the crate builds without the runtime staticlibs.
+At `tr build` time the in-house linker reads the runtime image: the
+Rust staticlibs, preprocessed when `torajs-cli` is compiled from the
+paths this crate's `build.rs` publishes, in the order
+`runtime_staticlib_envs!` in `staticlibs.rs` lists them. This crate
+itself embeds no runtime staticlib.
 
 ## License
 

@@ -27,7 +27,7 @@ const RET: u32 = 0xD65F_03C0;
 fn runtime_blob() -> &'static [u8] {
     static BLOB: OnceLock<Vec<u8>> = OnceLock::new();
     BLOB.get_or_init(|| {
-        build_rtlinked_image(torajs_core::staticlibs::TORAJS_RUNTIME_IMAGE, BASE)
+        build_rtlinked_image(torajs_rtimage_test::TORAJS_RUNTIME_IMAGE, BASE)
             .expect("build the embedded runtime")
     })
 }
@@ -168,7 +168,7 @@ fn user_tables_are_read_through_their_got_slots() {
 
 #[test]
 fn runtime_build_is_deterministic() {
-    let again = build_rtlinked_image(torajs_core::staticlibs::TORAJS_RUNTIME_IMAGE, BASE).unwrap();
+    let again = build_rtlinked_image(torajs_rtimage_test::TORAJS_RUNTIME_IMAGE, BASE).unwrap();
     assert!(again == runtime_blob(), "two builds differ");
 }
 

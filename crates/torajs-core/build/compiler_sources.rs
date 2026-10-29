@@ -146,7 +146,7 @@ pub(crate) const COMPILER_SOURCE_FILES: &[&str] = &[
     "src/lexer.rs",
     "src/ast.rs",
     "src/modules.rs",
-    // staticlibs.rs's runtime_image! list controls which sub-crate
+    // staticlibs.rs's runtime_staticlib_envs! list controls which sub-crate
     // staticlibs the user binary links. Adding / removing entries
     // changes linkage; must invalidate cache.
     "src/staticlibs.rs",

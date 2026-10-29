@@ -143,7 +143,7 @@ mod tests {
     /// relocs decode to, in order.
     #[test]
     fn the_image_stores_what_the_relocs_decode_to() {
-        let image = prestrip_image(torajs_core::staticlibs::TORAJS_RUNTIME_IMAGE).unwrap();
+        let image = prestrip_image(torajs_rtimage_test::TORAJS_RUNTIME_IMAGE).unwrap();
         let merged = merge_archive_indexes(&image).unwrap();
         let (mut members, mut stored, mut decoded, mut edges) = (0, 0, 0, 0);
         for a in 0..merged.archive_count() {

@@ -14,18 +14,7 @@ links = "torajs_runtime"
 [lib]
 path = "src/lib.rs"
 
-[features]
-# Embeds the runtime staticlibs (`TORAJS_RUNTIME_IMAGE`) for
-# torajs-link's tests; tr links the stripped image torajs-cli builds.
-# Off for the host build a proc macro reaches through torajs-link:
-# under `--target`, the runtime archives only exist for the target, and
-# the host copy of this crate has no use for them.
-runtime-image = ["dep:torajs-rtimage-macro"]
-
 [dependencies]
-# Builds the runtime image out of the staticlibs below at this crate's
-# compile time (staticlibs.rs).
-torajs-rtimage-macro = { path = "../torajs-rtimage-macro", optional = true }
 # v0.7-A2 metal-tier allocator. TLAB layout constants are read at
 # `tr build` time so SSA lowering can emit inline TLAB.pop / push at
 # user-binary alloc/free call sites.

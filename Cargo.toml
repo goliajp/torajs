@@ -55,6 +55,7 @@ members = [
     "crates/torajs-obj",
     "crates/torajs-rtimage",
     "crates/torajs-rtimage-macro",
+    "crates/torajs-rtimage-test",
     "crates/torajs-rtlinked-macro",
     "crates/torajs-runload",
     "crates/torajs-link",

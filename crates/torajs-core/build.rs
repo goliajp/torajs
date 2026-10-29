@@ -32,7 +32,7 @@ use compiler_sources::COMPILER_SOURCE_FILES;
 /// `__torajs_*` symbols to the final `tr build` user binary. New
 /// sub-crates added during the architecture rewrite go in this
 /// list, with a matching one-line entry in `staticlibs.rs`'s
-/// `runtime_image!` call naming `"TORAJS_<NAME>_STATICLIB_PATH"` and
+/// `runtime_staticlib_envs!` naming `"TORAJS_<NAME>_STATICLIB_PATH"` and
 /// a `[dependencies]` entry in this package's Cargo.toml.
 const STATICLIBS: &[&str] = &[
     "torajs_syscall",         // Layer-0: aarch64/x86_64 raw syscall trampoline (v0.7-A1)

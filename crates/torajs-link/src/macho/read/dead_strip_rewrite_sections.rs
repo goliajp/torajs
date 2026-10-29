@@ -493,7 +493,7 @@ mod tests {
         use crate::archives_merge::merge_archive_indexes;
         use crate::dead_strip_reach_build::build_member_reach;
         use crate::dead_strip_repack::eligible_sections;
-        let original = torajs_core::staticlibs::TORAJS_RUNTIME_IMAGE;
+        let original = torajs_rtimage_test::TORAJS_RUNTIME_IMAGE;
         let pre = crate::runtime_prestrip::prestrip_image(original).unwrap();
         let (mut checked, mut multi, mut reordered) = (0, 0, 0);
         for (image, dead_at) in [

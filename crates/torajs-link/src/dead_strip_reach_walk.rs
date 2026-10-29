@@ -240,7 +240,7 @@ mod tests {
     /// name resolves to.
     #[test]
     fn every_row_lands_where_its_name_does() {
-        let image = prestrip_image(torajs_core::staticlibs::TORAJS_RUNTIME_IMAGE).unwrap();
+        let image = prestrip_image(torajs_rtimage_test::TORAJS_RUNTIME_IMAGE).unwrap();
         let merged = merge_archive_indexes(&image).unwrap();
         let members = (0..merged.archive_count())
             .flat_map(|a| (0..merged.member_count(a)).map(move |m| (a, m)))
