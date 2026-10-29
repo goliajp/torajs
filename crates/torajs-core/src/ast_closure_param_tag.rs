@@ -193,7 +193,7 @@ pub fn tag_closure_arg_params(ast: &mut Ast) {
             (&closure_idents, &bound),
             &mut ret_marked,
         );
-        changed |= mark_ret_lets(ast, &ret_marked, &mut closure_idents);
+        changed |= mark_closure_lets(ast, &ret_marked, &mut closure_idents);
         changed |= nested_rets.round(&mut ret_marked);
         // member calls, and the backward round: what reaches a marked
         // slot from the calling frame carries the closure shape too
@@ -286,25 +286,40 @@ fn mark_closure_returns(
     changed
 }
 
-/// One round of [`tag_closure_arg_params`]'s fixpoint: a `let` bound
-/// to a call that hands back a closure cell (a ret-marked fn's call,
-/// or a keyed `mk()()`) holds a closure. True when it added one.
-fn mark_ret_lets(
+/// One round of [`tag_closure_arg_params`]'s fixpoint: a binding
+/// bound or assigned to a call that hands back a closure cell (a
+/// ret-marked fn's call, or a keyed `mk()()`), or to a binding that
+/// holds one (`let v: F | undefined = dbl` and `v = dbl` copy `dbl`'s
+/// cell), holds a closure. True when it added one.
+fn mark_closure_lets(
     ast: &Ast,
     ret_marked: &HashSet<String>,
     closure_idents: &mut HashSet<String>,
 ) -> bool {
+    let holds_cell = |e: ExprId, held: &HashSet<String>| match ast.get_expr(e) {
+        Expr::Call { callee, .. } => shape::callee_marked(ast, *callee, ret_marked),
+        Expr::Ident(n) => held.contains(n),
+        _ => false,
+    };
     let mut changed = false;
     let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
     while let Some(s) = stack.pop() {
         if let Stmt::LetDecl { name, init, .. } = s
-            && let Expr::Call { callee, .. } = ast.get_expr(*init)
-            && shape::callee_marked(ast, *callee, ret_marked)
+            && holds_cell(*init, closure_idents)
             && closure_idents.insert(name.clone())
         {
             changed = true;
         }
         push_child_stmts(s, &mut stack);
+    }
+    for e in &ast.exprs {
+        if let Expr::Assign { target, value } = e
+            && let Expr::Ident(n) = ast.get_expr(*target)
+            && holds_cell(*value, closure_idents)
+            && closure_idents.insert(n.clone())
+        {
+            changed = true;
+        }
     }
     changed
 }
