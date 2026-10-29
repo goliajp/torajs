@@ -85,13 +85,13 @@ pub(super) fn collect_decl_names(stmts: &[Stmt], out: &mut HashSet<String>) {
 /// a requested module, minus the link).
 pub(super) fn speculative_probe(path: &Path) -> Option<Result<Ast, String>> {
     let src = std::fs::read_to_string(path).ok()?;
-    let tokens = match lexer::tokenize(&src) {
+    let dialect = parser::Dialect::of_path(path);
+    let tokens = match lexer::tokenize_as(&src, false, dialect) {
         Ok(t) => t,
         Err(e) => return Some(Err(format!("lex: {e}"))),
     };
     let mut probe = Ast::default();
-    if let Err(e) = parser::parse_into_as(&src, &tokens, &mut probe, parser::Dialect::of_path(path))
-    {
+    if let Err(e) = parser::parse_into_as(&src, &tokens, &mut probe, dialect) {
         return Some(Err(format!("parse: {e}")));
     }
     if let Some(msg) = crate::ast::early_label_errors_in(&probe.stmts, &probe.exprs) {

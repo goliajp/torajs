@@ -57,6 +57,17 @@ pub(super) fn scan_star(bytes: &[u8], i: &mut u32, out: &mut Vec<Spanned>, start
     }
 }
 
+/// `/` / `/=` where the `/` cannot start a regex literal or a comment.
+pub(super) fn scan_div(bytes: &[u8], i: &mut u32, out: &mut Vec<Spanned>, start: u32) {
+    *i += 1;
+    if peek(bytes, *i) == Some(b'=') {
+        *i += 1;
+        emit(out, Token::SlashEq, start, *i);
+    } else {
+        emit(out, Token::Slash, start, *i);
+    }
+}
+
 /// `%` / `%=`.
 pub(super) fn scan_percent(bytes: &[u8], i: &mut u32, out: &mut Vec<Spanned>, start: u32) {
     *i += 1;

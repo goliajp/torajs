@@ -97,6 +97,9 @@ pub(super) fn regex_context(prev: Option<&Token>) -> bool {
 pub(super) enum BraceKind {
     Block,
     Expr,
+    /// a JSX `{}` container: an expression whose `}` hands the lexer
+    /// back to the enclosing element
+    JsxExpr,
 }
 
 /// Does a `{` after `prev` open a BLOCK (a statement body, a class
@@ -122,6 +125,8 @@ pub(super) enum BraceKind {
 pub(super) fn block_brace_opens(prev: Option<&Token>, enclosing: Option<BraceKind>) -> BraceKind {
     match prev {
         None => BraceKind::Block,
+        // `<a b={{ x: 1 }} />`: an object literal, not a nested block
+        Some(Token::LBrace) if enclosing == Some(BraceKind::JsxExpr) => BraceKind::Expr,
         Some(
             Token::RParen
             | Token::FatArrow
@@ -136,7 +141,10 @@ pub(super) fn block_brace_opens(prev: Option<&Token>, enclosing: Option<BraceKin
             | Token::Gt
             | Token::RBracket,
         ) => BraceKind::Block,
-        Some(Token::Colon) => enclosing.unwrap_or(BraceKind::Block),
+        Some(Token::Colon) => match enclosing {
+            None | Some(BraceKind::Block) => BraceKind::Block,
+            Some(BraceKind::Expr | BraceKind::JsxExpr) => BraceKind::Expr,
+        },
         Some(_) => BraceKind::Expr,
     }
 }

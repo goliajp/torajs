@@ -214,12 +214,7 @@ fn pipeline(
     // had the Script-goal stream all along; nothing but the eval channel
     // was reaching it, because a whole program used to be a module by
     // assumption.
-    let lex = if sloppy_goal {
-        lexer::tokenize_script
-    } else {
-        lexer::tokenize
-    };
-    let tokens = match lex(src) {
+    let tokens = match lexer::tokenize_as(src, sloppy_goal, util::dialect_of(entry)) {
         Ok(t) => t,
         Err(e) => {
             eprintln!("lex error: {e}");

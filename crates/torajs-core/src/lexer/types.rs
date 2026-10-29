@@ -214,6 +214,16 @@ pub enum Token {
     Gt,
     LtEq,
     GtEq,
+    /// JSX (`.tsx` / `.jsx` only): a name part inside a tag — an
+    /// IdentifierName that may also contain `-`.
+    JsxIdent(String),
+    /// JSX child text between tags and containers, as written.
+    JsxText(String),
+    /// JSX attribute string contents without the quotes, as written
+    /// (no escapes in JSX strings).
+    JsxString(String),
+    /// JSX `</` opening a closing tag.
+    LtSlash,
     Eof,
 }
 

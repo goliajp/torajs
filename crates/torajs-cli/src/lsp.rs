@@ -140,6 +140,14 @@ fn publish_diagnostics(
     Ok(())
 }
 
+/// The grammar a document's extension picks; a non-file Uri reads as
+/// TypeScript.
+fn dialect_of_uri(uri: &Uri) -> torajs_core::parser::Dialect {
+    uri_to_file_path(uri).map_or(torajs_core::parser::Dialect::Ts, |p| {
+        torajs_core::parser::Dialect::of_path(&p)
+    })
+}
+
 /// `file://` Uri → filesystem path. lsp-types ≥ 0.96 replaced the
 /// `url` crate's `Url` (which had `to_file_path`) with a thin
 /// `fluent_uri` newtype that only exposes raw components, so the
@@ -182,11 +190,12 @@ fn uri_to_file_path(uri: &Uri) -> Option<PathBuf> {
 fn compute_diagnostics(uri: &Uri, text: &str) -> Vec<Diagnostic> {
     // A panic in lex/parse/desugar must not take the server down.
     let computation = std::panic::AssertUnwindSafe(|| {
-        let tokens = match torajs_core::lexer::tokenize(text) {
+        let dialect = dialect_of_uri(uri);
+        let tokens = match torajs_core::lexer::tokenize_as(text, false, dialect) {
             Ok(t) => t,
             Err(e) => return vec![error_at_origin(format!("lex error: {e}"))],
         };
-        let mut ast = match torajs_core::parser::parse(text, &tokens) {
+        let mut ast = match torajs_core::parser::parse_program(text, &tokens, false, dialect) {
             Ok(a) => a,
             Err(e) => return vec![error_at_origin(format!("parse error: {e}"))],
         };
@@ -390,7 +399,9 @@ fn handle_request(
             };
             let uri = p.text_document_position_params.text_document.uri;
             let pos = p.text_document_position_params.position;
-            let hover = docs.get(&uri).and_then(|text| compute_hover(text, pos));
+            let hover = docs
+                .get(&uri)
+                .and_then(|text| compute_hover(&uri, text, pos));
             Response::new_ok(req.id, hover)
         }
         "textDocument/definition" => {
@@ -439,10 +450,11 @@ fn send_err(
 /// inferred type from the side table that `collect_types_and_errors`
 /// populates as it walks. Returns None when the position doesn't
 /// land on any typed Expr.
-fn compute_hover(text: &str, pos: Position) -> Option<Hover> {
+fn compute_hover(uri: &Uri, text: &str, pos: Position) -> Option<Hover> {
     let computation = std::panic::AssertUnwindSafe(|| {
-        let tokens = torajs_core::lexer::tokenize(text).ok()?;
-        let mut ast = torajs_core::parser::parse(text, &tokens).ok()?;
+        let dialect = dialect_of_uri(uri);
+        let tokens = torajs_core::lexer::tokenize_as(text, false, dialect).ok()?;
+        let mut ast = torajs_core::parser::parse_program(text, &tokens, false, dialect).ok()?;
         ast.source = text.to_string();
         ast.warm_newline_cache();
         // No cross-file resolution + no desugars on the hover path;

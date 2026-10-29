@@ -98,7 +98,8 @@ pub(super) fn load_lib_section(
     // §16.2.1.5); the resolver's own marker composes the reject the
     // CLI's `import error:` prefix makes recognizable. A file that
     // cannot be READ is the host's error and keeps its plain message.
-    let tokens = lexer::tokenize(&src_text).map_err(|e| {
+    let dialect = parser::Dialect::of_path(target_path);
+    let tokens = lexer::tokenize_as(&src_text, false, dialect).map_err(|e| {
         format!(
             "module resolution failure (SyntaxError): import {} lex: {e}",
             target_path.display()
@@ -110,13 +111,7 @@ pub(super) fn load_lib_section(
     // a class rename can split rows that a same-named entry class
     // merged into (see `class_rename`'s module doc).
     let table_snap = deconflict::snapshot_class_tables(ast);
-    let lib_offset = parser::parse_into_as(
-        &src_text,
-        &tokens,
-        ast,
-        parser::Dialect::of_path(target_path),
-    )
-    .map_err(|e| {
+    let lib_offset = parser::parse_into_as(&src_text, &tokens, ast, dialect).map_err(|e| {
         format!(
             "module resolution failure (SyntaxError): import {} parse: {e}",
             target_path.display()

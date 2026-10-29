@@ -246,7 +246,8 @@ mod tests {
     }
 
     fn parse_tsx(src: &str) -> Result<crate::ast::Ast, String> {
-        let tokens = crate::lexer::tokenize(src).map_err(|e| format!("lex: {e}"))?;
+        let tokens = crate::lexer::tokenize_as(src, false, crate::parser::Dialect::Tsx)
+            .map_err(|e| format!("lex: {e}"))?;
         crate::parser::parse_program(src, &tokens, false, crate::parser::Dialect::Tsx)
     }
 
@@ -272,15 +273,13 @@ mod tests {
             "const k = <T>(o: T) => o;",
             "type a = any; const y = <a>b</a>/g;",
             "const e = <br />;",
+            // JSX text and closing tags the TS lexer cannot read: the
+            // Tsx lexer reads them, and the parser refuses the element
+            "const e = <div>hi</div>;",
+            "const e = <p>don't</p>;",
         ] {
             let err = parse_tsx(src).unwrap_err();
             assert!(err.starts_with("JSX is not supported yet"), "{src}: {err}");
-        }
-        // a closing tag or JSX text the TS lexer cannot read stops the
-        // file before the parser sees the `<`: still refused, never run
-        for src in ["const e = <div>hi</div>;", "const e = <p>don't</p>;"] {
-            let err = parse_tsx(src).unwrap_err();
-            assert!(err.starts_with("lex: "), "{src}: {err}");
         }
         // the same text in a `.ts` stays an assertion
         let tokens = crate::lexer::tokenize("const c: any = 1; const s = <string>c;").unwrap();

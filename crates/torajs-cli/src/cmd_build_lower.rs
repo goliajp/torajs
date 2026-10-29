@@ -18,12 +18,8 @@ pub(crate) fn lower_to_ssa(input: &str) -> Result<Module, ExitCode> {
     // annexB §B.1.3 — Script-only, and the goal is knowable here (same
     // extension mapping the AST bit is stamped from, a few lines down).
     let sloppy_goal = sloppy_goal_for(input);
-    let lex = if sloppy_goal {
-        lexer::tokenize_script
-    } else {
-        lexer::tokenize
-    };
-    let tokens = lex(&src).map_err(|e| {
+    let dialect = dialect_of(Some(std::path::Path::new(input)));
+    let tokens = lexer::tokenize_as(&src, sloppy_goal, dialect).map_err(|e| {
         eprintln!("lex error: {e}");
         ExitCode::from(1)
     })?;

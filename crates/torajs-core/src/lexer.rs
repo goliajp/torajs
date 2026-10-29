@@ -7,6 +7,7 @@
 pub(crate) mod legacy_octal;
 mod scan;
 mod scan_ident;
+mod scan_jsx;
 mod scan_number;
 mod scan_ops;
 mod scan_slash;
@@ -16,10 +17,11 @@ pub(crate) mod util;
 
 pub use types::{Span, Spanned, TemplatePart, Token};
 
+use crate::dialect::Dialect;
 use util::{BraceKind, advance, emit, peek};
 
 pub fn tokenize(src: &str) -> Result<Vec<Spanned>, String> {
-    tokenize_goal(src, false)
+    tokenize_as(src, false, Dialect::Ts)
 }
 
 /// Script-goal token stream — annexB §B.1.3 HTML-like comments
@@ -29,10 +31,18 @@ pub fn tokenize(src: &str) -> Result<Vec<Spanned>, String> {
 /// `tokenize` above; the eval / dynamic-Function channel parses
 /// script code and enters here.
 pub fn tokenize_script(src: &str) -> Result<Vec<Spanned>, String> {
-    tokenize_goal(src, true)
+    tokenize_as(src, true, Dialect::Ts)
 }
 
-fn tokenize_goal(src: &str, html_comments: bool) -> Result<Vec<Spanned>, String> {
+/// The token stream of a source file whose goal and extension are
+/// known: `html_comments` as [`tokenize_script`] reads them, and under
+/// [`Dialect::Tsx`] a `<` where an expression can start opens a JSX
+/// element (`lexer/scan_jsx.rs`).
+pub fn tokenize_as(
+    src: &str,
+    html_comments: bool,
+    dialect: Dialect,
+) -> Result<Vec<Spanned>, String> {
     let bytes = src.as_bytes();
     let len = bytes.len() as u32;
     let mut out = Vec::new();
@@ -58,6 +68,8 @@ fn tokenize_goal(src: &str, html_comments: bool) -> Result<Vec<Spanned>, String>
     // recent `)` popped, read by the `{` right after it.
     let mut paren_fn_heads: Vec<Option<bool>> = Vec::new();
     let mut last_rparen_fn: Option<bool> = None;
+    let tsx = dialect == Dialect::Tsx;
+    let mut jsx = scan_jsx::Jsx::new();
 
     skip_hashbang(bytes, &mut i, len);
 
@@ -132,8 +144,12 @@ fn tokenize_goal(src: &str, html_comments: bool) -> Result<Vec<Spanned>, String>
                 emit(&mut out, Token::LBrace, start, advance(&mut i));
             }
             b'}' => {
-                rbrace_closed_block = brace_kinds.pop() != Some(BraceKind::Expr);
+                let kind = brace_kinds.pop();
+                rbrace_closed_block = matches!(kind, None | Some(BraceKind::Block));
                 emit(&mut out, Token::RBrace, start, advance(&mut i));
+                if kind == Some(BraceKind::JsxExpr) {
+                    jsx.resume(bytes, &mut i, &mut out, &mut brace_kinds)?;
+                }
             }
             b'[' => emit(&mut out, Token::LBracket, start, advance(&mut i)),
             b']' => emit(&mut out, Token::RBracket, start, advance(&mut i)),
@@ -155,6 +171,10 @@ fn tokenize_goal(src: &str, html_comments: bool) -> Result<Vec<Spanned>, String>
                     emit(&mut out, Token::Question, start, advance(&mut i));
                 }
             }
+            // a `/` right after a JSX element divides it
+            b'/' if jsx.follows(&out) && !matches!(peek(bytes, i + 1), Some(b'/' | b'*')) => {
+                scan_ops::scan_div(bytes, &mut i, &mut out, start)
+            }
             b'/' => {
                 scan_slash::scan_slash(bytes, &mut i, &mut out, start, len, rbrace_closed_block)?
             }
@@ -162,6 +182,9 @@ fn tokenize_goal(src: &str, html_comments: bool) -> Result<Vec<Spanned>, String>
             b'&' => scan_ops::scan_amp(bytes, &mut i, &mut out, start),
             b'|' => scan_ops::scan_pipe(bytes, &mut i, &mut out, start),
             b'^' => emit(&mut out, Token::Caret, start, advance(&mut i)),
+            b'<' if tsx && jsx.opens(bytes, i, &out, rbrace_closed_block) => {
+                jsx.open(bytes, &mut i, &mut out, &mut brace_kinds)?
+            }
             b'<' => scan_ops::scan_lt(bytes, &mut i, &mut out, start),
             b'>' => scan_ops::scan_gt(bytes, &mut i, &mut out, start),
             b'=' => scan_ops::scan_eq(bytes, &mut i, &mut out, start),
