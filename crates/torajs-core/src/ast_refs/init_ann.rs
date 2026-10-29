@@ -176,9 +176,14 @@ pub fn objlit_literal_inlobj_ann(ast: &Ast, init: ExprId) -> Option<String> {
         let head_ok = chars
             .next()
             .is_some_and(|c| c.is_ascii_alphabetic() || c == '_' || c == '$');
+        // an accessor rides under its parser key (`__getter_v`), its
+        // body lifted as a receiver-first method like any other
+        let accessor = (fname.starts_with("__getter_") || fname.starts_with("__setter_"))
+            && matches!(ast.get_expr(*val), Expr::Closure { fn_name, .. }
+                if ast.fnexpr_recv_fns.contains(fn_name));
         if !head_ok
             || !chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
-            || fname.starts_with("__")
+            || (fname.starts_with("__") && !accessor)
         {
             return None;
         }
