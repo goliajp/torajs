@@ -80,3 +80,46 @@ fn a_redone_cell_takes_the_cached_artifact_into_a_new_file() {
     assert_eq!(std::fs::read_to_string(&out).unwrap(), SCRIPT);
     assert_eq!(std::fs::read_to_string(&keep).unwrap(), "stale");
 }
+
+/// Pass 1's artifact at `{out}`: runs like the source, differs in bytes.
+fn pass1_out(work: &Path) -> std::path::PathBuf {
+    let out = work.join(out_name("k", "cp"));
+    std::fs::write(&out, format!("{SCRIPT}# pass 1\n")).unwrap();
+    std::fs::set_permissions(&out, std::fs::Permissions::from_mode(0o755)).unwrap();
+    out
+}
+
+/// tr and bun are not cached: passes 2+ build `{out}` again, so a link
+/// that differs between passes still reaches the cross-pass digest check.
+#[test]
+fn an_uncached_runner_builds_again_on_later_passes() {
+    let t = TempDir::new("pass2-uncached");
+    let cache = Cache::new(t.0.join("cache"));
+    let (r, c) = (script_runner(false), script_case(&t.0));
+    let out = pass1_out(&t.0);
+
+    let o = run_one(&c, &r, &t.0, &t.0, Some(5.0), 2, Some(&cache)).unwrap();
+    assert_eq!(o.status, Status::Ok, "{:?}", o.error);
+    assert!(!o.cached);
+    assert_eq!(o.compile_ms, Some(5.0));
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), SCRIPT);
+    assert_eq!(
+        o.artifact_sha256.as_deref(),
+        Some(crate::artifact_cache::sha256_hex(SCRIPT.as_bytes()).as_str())
+    );
+    assert!(!cache.dir().exists(), "an uncached runner stores nothing");
+}
+
+#[test]
+fn a_cached_comparator_keeps_pass_1_artifact() {
+    let t = TempDir::new("pass2-cached");
+    let cache = Cache::new(t.0.join("cache"));
+    let (r, c) = (script_runner(true), script_case(&t.0));
+    let out = pass1_out(&t.0);
+    let before = std::fs::read_to_string(&out).unwrap();
+
+    let o = run_one(&c, &r, &t.0, &t.0, Some(5.0), 2, Some(&cache)).unwrap();
+    assert_eq!(o.status, Status::Ok, "{:?}", o.error);
+    assert_eq!(o.compile_ms, Some(5.0));
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), before);
+}

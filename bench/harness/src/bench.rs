@@ -36,9 +36,10 @@ fn file_sha256_hex(path: &Path) -> Option<String> {
     ))
 }
 
-/// Pass 1 compiles (or takes a cached comparator artifact); passes 2+
-/// reuse the artifact pass 1 left at `{out}` and its compile_ms, since
-/// source and compiler do not change within one harness invocation.
+/// Pass 1 compiles (or takes a cached comparator artifact) and times the
+/// compile; passes 2+ reuse that compile_ms, since source and compiler do
+/// not change within one harness invocation. A cached comparator also
+/// reuses pass 1's artifact; every other runner compiles again, untimed.
 pub fn run_one(
     case: &Case,
     runner: &Runner,
@@ -92,22 +93,27 @@ pub fn run_one(
             workspace: ctx.workspace.clone(),
         }
         .substitute(compile_template);
-        let reused = cached_compile_ms.is_some() && out_path.is_file();
+        // Only cached comparators keep pass 1's artifact. Every other
+        // runner builds `{out}` again each pass, so the cross-pass digest
+        // check in `aggregate` still sees a nondeterministic link.
+        let reused = key.is_some() && cached_compile_ms.is_some() && out_path.is_file();
         let hit = match (reused, cache, &key) {
             (false, Some(c), Some(k)) => c.lookup(k),
             _ => None,
         };
         let first = cached_compile_ms.is_none();
-        if reused {
-            outcome.compile_ms = cached_compile_ms;
-        } else if let Some(hit) = hit {
+        outcome.compile_ms = cached_compile_ms;
+        if let Some(hit) = hit {
             replace_with_copy(&hit.bin, &out_path)?;
             outcome.compile_ms = Some(hit.compile_ms);
             outcome.cached = true;
-        } else if !compile(case, runner, &compile_cmd, first, &mut outcome) {
-            return Ok(outcome);
-        } else if build_path != out_path {
-            replace_with_copy(&build_path, &out_path)?;
+        } else if !reused {
+            if !compile(case, runner, &compile_cmd, first, &mut outcome) {
+                return Ok(outcome);
+            }
+            if build_path != out_path {
+                replace_with_copy(&build_path, &out_path)?;
+            }
         }
         // Compile produced an artifact at {out}; capture its byte size.
         if let Ok(meta) = std::fs::metadata(&out_path) {

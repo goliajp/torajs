@@ -106,9 +106,9 @@ impl Passes<'_> {
         let nr = self.runners.len();
         let ncell = self.cases.len() * nr;
         let mut acc: Vec<Vec<RunOutcome>> = (0..ncell).map(|_| Vec::new()).collect();
-        // Compile is deterministic across passes for the same (case,
-        // runner), so passes 2+ reuse the first accepted compile_ms and
-        // the artifact pass 1 left in `work_dir`.
+        // compile_ms does not change across passes for the same (case,
+        // runner), so passes 2+ reuse the first accepted one; which
+        // runners also reuse pass 1's artifact is up to `run_one`.
         let mut compile_cache: Vec<Option<f64>> = vec![None; ncell];
         let mut probe = match &self.calibration_bin {
             Some(b) => Some(Probe::new(b.clone())?),
