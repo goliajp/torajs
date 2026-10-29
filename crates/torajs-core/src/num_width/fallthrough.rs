@@ -45,6 +45,7 @@ pub(super) fn seed_and_walk_fn(
             a.seed_any_face(pk, ann, holders);
         }
     }
+    a.getter_result_edges(name);
     if let Some(r) = return_type {
         let rk = a.keys.ret(name);
         a.seed_any_face(rk, r, !widen_clone);

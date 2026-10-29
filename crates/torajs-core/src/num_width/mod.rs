@@ -46,6 +46,7 @@ mod escape;
 mod escape_propagate;
 mod fallthrough;
 mod fnsig;
+mod getter_reads;
 mod hidden_any;
 mod hidden_any_calls;
 mod hidden_any_containers;
