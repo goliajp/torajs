@@ -359,6 +359,7 @@ fn hash_imports() {
         ("/r/node_modules/p/package.json", "{}"),
         ("/r/node_modules/p/index.js", "import '#a';"),
         ("/r/sub/package.json", r#"{"name": "sub"}"#),
+        ("/r/bad/package.json", "{ broken"),
     ];
     let file = |s: &str| Module::File(s.to_string());
     assert_eq!(hash(&disk, "#a", "/r/src"), Ok(file("/r/src/a.ts")));
@@ -384,6 +385,9 @@ fn hash_imports() {
         hash(&disk, "#a", "/r/sub"),
         Err("ERR_PACKAGE_IMPORT_NOT_DEFINED")
     );
+    // bun 1.4.4: a package.json that is not JSON reads as absent, and the
+    // scope is the next one up
+    assert_eq!(hash(&disk, "#a", "/r/bad"), Ok(file("/r/src/a.ts")));
     // a scope never crosses a node_modules directory
     assert_eq!(
         hash(&disk, "#a", "/r/node_modules/p"),

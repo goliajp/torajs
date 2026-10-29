@@ -23,4 +23,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`resolve_hash`), and files and directories with `package.json`
   `"main"` (`load_path`); `NODE_MODULES_EXTENSIONS` and
   `MAIN_FIELD_EXTENSIONS` (Bun's probing orders).
-- `PackageJson` implements `Default`.
+- `Module`, what `Resolver` resolves a specifier to (non-exhaustive).

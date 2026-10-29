@@ -31,7 +31,8 @@ pub trait FileSystem {
 }
 
 /// What a specifier resolved to.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Module {
     /// A file path built from the starting directory.
     File(String),
@@ -205,8 +206,7 @@ impl<'a, F: FileSystem + ?Sized> Resolver<'a, F> {
             if last_segment(d) == "node_modules" {
                 return None;
             }
-            if let Some(text) = self.fs.read_file(&join(d, "package.json")) {
-                let pkg = PackageJson::parse(&text).unwrap_or_default();
+            if let Some(pkg) = self.package_json(d) {
                 return Some((String::from(d), pkg));
             }
             dir = parent(d);
