@@ -87,7 +87,6 @@ pub fn check_with_arity(ast: &Ast) -> Result<CheckArtifacts, String> {
 /// A round can ask for bindings to be retyped `any`
 /// ([`hidden_any::settle`]).
 pub fn check_with_arity_warn(ast: &Ast) -> Result<(CheckArtifacts, Vec<String>), String> {
-    crate::iface_witness::begin_compile();
     let (artifacts, warnings, census) = hidden_any::settle(
         ast,
         check_round(ast, &HashSet::new(), &ShadowedNames::default(), false)?,
@@ -112,6 +111,7 @@ fn check_round(
     shadowed: &ShadowedNames,
     then_open: bool,
 ) -> Result<Round, String> {
+    crate::iface_witness::begin_round();
     let mut c = fixpoint_hidden(ast, hidden, shadowed, then_open);
     // typed 覆盖率读数(`TORAJS_TYPED_CENSUS=1` 下才打)。在错误分支
     // 提前返回**之前**算 —— 一次被拒的编译同样要有读数,否则 `refused`

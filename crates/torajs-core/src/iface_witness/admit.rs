@@ -5,10 +5,13 @@
 //!
 //! The assignability lattice is a set of pure functions over the type
 //! tables, called from every slot comparison in the checker; the table
-//! and the notes ride beside them for the duration of a compile instead
-//! of being threaded through each of those call sites. The table is
-//! written once per checker run, from the AST the run checks; the notes
-//! gather over every run of one compile (`begin_compile` clears them).
+//! and the notes ride beside them for the duration of a check round
+//! instead of being threaded through each of those call sites. The
+//! table is written once per checker run, from the AST the run checks;
+//! the notes gather over every run of one round, its mono pass included
+//! (`begin_round` clears them). A round that retypes bindings `any`
+//! checks a program the earlier rounds did not, so what they let flow
+//! says nothing about the program that lowers.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -16,7 +19,7 @@ use std::rc::Rc;
 
 use crate::check::Type;
 
-/// What the checker let through, over one compile.
+/// What the checker let through, over one round.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Flows {
     /// (interface, class): an instance of the class was admitted where
@@ -37,7 +40,7 @@ pub(crate) fn install(ast: &crate::ast::Ast) {
     TABLE.with(|t| *t.borrow_mut() = Rc::new(ast.iface_slots.clone()));
 }
 
-pub(crate) fn begin_compile() {
+pub(crate) fn begin_round() {
     FLOWS.with(|f| *f.borrow_mut() = Flows::default());
 }
 
