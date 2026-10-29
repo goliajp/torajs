@@ -79,7 +79,9 @@ pub(super) fn find_module_file(base_dir: &Path, source: &str) -> Result<Option<P
             return match found {
                 Ok(Module::File(file)) => compiled(source, PathBuf::from(file)).map(Some),
                 Ok(Module::Builtin(name)) => Err(builtin_unsupported(source, &name)),
-                Ok(other) => Err(format!("import {source}: resolved to {other:?}, not supported yet")),
+                Ok(other) => Err(format!(
+                    "import {source}: resolved to {other:?}, not supported yet"
+                )),
                 Err(ResolveError::ModuleNotFound { .. }) => Ok(None),
                 Err(e) => Err(format!("import {source}: {e}")),
             };
