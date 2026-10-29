@@ -101,15 +101,13 @@ pub fn run_one(
         if reused {
             outcome.compile_ms = cached_compile_ms;
         } else if let Some(hit) = hit {
-            std::fs::copy(&hit.bin, &out_path)
-                .with_context(|| format!("copying cached {}", hit.bin.display()))?;
+            replace_with_copy(&hit.bin, &out_path)?;
             outcome.compile_ms = Some(hit.compile_ms);
             outcome.cached = true;
         } else if !compile(case, runner, &compile_cmd, first, &mut outcome) {
             return Ok(outcome);
         } else if build_path != out_path {
-            std::fs::copy(&build_path, &out_path)
-                .with_context(|| format!("copying {}", build_path.display()))?;
+            replace_with_copy(&build_path, &out_path)?;
         }
         // Compile produced an artifact at {out}; capture its byte size.
         if let Ok(meta) = std::fs::metadata(&out_path) {
@@ -140,6 +138,21 @@ pub fn run_one(
         &mut outcome,
     );
     Ok(outcome)
+}
+
+/// Puts a new copy of `from` at `to`. `to` is unlinked first: when a busy
+/// probe redoes a cell, `to` is the binary that just ran, and copying over
+/// it rewrites that same vnode (O_TRUNC), so the kernel's cached code
+/// signature no longer matches the bytes and the next exec is SIGKILLed.
+pub(crate) fn replace_with_copy(from: &Path, to: &Path) -> Result<()> {
+    match std::fs::remove_file(to) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e).with_context(|| format!("removing {}", to.display())),
+    }
+    std::fs::copy(from, to)
+        .with_context(|| format!("copying {} to {}", from.display(), to.display()))?;
+    Ok(())
 }
 
 /// Builds the artifact at `{out}` and, on the first pass, times the
@@ -314,3 +327,6 @@ pub(crate) fn preview(s: &str) -> String {
         s.to_string()
     }
 }
+
+#[cfg(test)]
+mod tests;

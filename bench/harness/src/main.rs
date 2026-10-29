@@ -17,6 +17,8 @@ mod rusage;
 #[cfg(target_os = "macos")]
 mod rusage_darwin;
 mod score;
+#[cfg(test)]
+mod testdir;
 mod threads;
 mod usage;
 mod version_check;
