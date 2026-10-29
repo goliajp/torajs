@@ -88,6 +88,17 @@ pub(super) fn regex_context(prev: Option<&Token>) -> bool {
     )
 }
 
+/// What a `{` opened, as far as the `}` closing it is concerned: the
+/// end of a statement (`/` after it starts a regex literal) or the end
+/// of an expression (an object literal or a function expression's
+/// body — `/` after it is division).
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub(super) enum BraceKind {
+    Block,
+    Expr,
+}
+
 /// Does a `{` after `prev` open a BLOCK (a statement body, a class
 /// body, a function body) rather than an object literal? The lexer
 /// keeps the answer on a stack so that the `}` closing it can say
@@ -105,12 +116,12 @@ pub(super) fn regex_context(prev: Option<&Token>) -> bool {
 /// `class A {`, `extends B {`, `static {`; a `>` closing a TS type
 /// argument list and a `]` closing an array type are the same
 /// position). A `:` is a block after a label or a `case` and an
-/// object literal inside one — `enclosing_is_block` tells which side
+/// object literal inside one — `enclosing` tells which side
 /// the enclosing brace is on. Everything else (`=` `(` `[` `,` `?`
 /// `return` …) is an object literal.
-pub(super) fn block_brace_opens(prev: Option<&Token>, enclosing_is_block: Option<bool>) -> bool {
+pub(super) fn block_brace_opens(prev: Option<&Token>, enclosing: Option<BraceKind>) -> BraceKind {
     match prev {
-        None => true,
+        None => BraceKind::Block,
         Some(
             Token::RParen
             | Token::FatArrow
@@ -124,9 +135,9 @@ pub(super) fn block_brace_opens(prev: Option<&Token>, enclosing_is_block: Option
             | Token::Ident(_)
             | Token::Gt
             | Token::RBracket,
-        ) => true,
-        Some(Token::Colon) => enclosing_is_block.unwrap_or(true),
-        Some(_) => false,
+        ) => BraceKind::Block,
+        Some(Token::Colon) => enclosing.unwrap_or(BraceKind::Block),
+        Some(_) => BraceKind::Expr,
     }
 }
 

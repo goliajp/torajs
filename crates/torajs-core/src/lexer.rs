@@ -8,6 +8,7 @@ pub(crate) mod legacy_octal;
 mod scan;
 mod scan_ident;
 mod scan_number;
+mod scan_ops;
 mod scan_slash;
 mod scan_template;
 mod types;
@@ -15,7 +16,7 @@ pub(crate) mod util;
 
 pub use types::{Span, Spanned, TemplatePart, Token};
 
-use util::{advance, emit, peek};
+use util::{BraceKind, advance, emit, peek};
 
 pub fn tokenize(src: &str) -> Result<Vec<Spanned>, String> {
     tokenize_goal(src, false)
@@ -42,11 +43,11 @@ fn tokenize_goal(src: &str, html_comments: bool) -> Result<Vec<Spanned>, String>
     // that contains one), never mid-expression, which keeps `a --> b`
     // meaning postfix-decrement-then-greater.
     let mut fresh_line = true;
-    // §12.9 — which `{`s open a block (true) and which an object
-    // literal, so the `}` closing one can say whether a `/` after it
-    // is a regex literal; `rbrace_closed_block` is that answer for
+    // §12.9 — which `{`s open a block and which an object literal,
+    // so the `}` closing one can say whether a `/` after it is a
+    // regex literal; `rbrace_closed_block` is that answer for
     // the most recent `}` (read only when `}` is the previous token).
-    let mut brace_kinds: Vec<bool> = Vec::new();
+    let mut brace_kinds: Vec<BraceKind> = Vec::new();
     let mut rbrace_closed_block = false;
     // The `(` stack's function-head entries: `Some(v)` when the `(`
     // opened a `function` parameter list, `v` = whether a `/` after
@@ -123,62 +124,22 @@ fn tokenize_goal(src: &str, html_comments: bool) -> Result<Vec<Spanned>, String>
                 // A function body: the `}` follows the function's own
                 // position, not the `)` before it.
                 let kind = match (prev, last_rparen_fn) {
-                    (Some(Token::RParen), Some(v)) => v,
+                    (Some(Token::RParen), Some(true)) => BraceKind::Block,
+                    (Some(Token::RParen), Some(false)) => BraceKind::Expr,
                     _ => util::block_brace_opens(prev, brace_kinds.last().copied()),
                 };
                 brace_kinds.push(kind);
                 emit(&mut out, Token::LBrace, start, advance(&mut i));
             }
             b'}' => {
-                rbrace_closed_block = brace_kinds.pop().unwrap_or(true);
+                rbrace_closed_block = brace_kinds.pop() != Some(BraceKind::Expr);
                 emit(&mut out, Token::RBrace, start, advance(&mut i));
             }
             b'[' => emit(&mut out, Token::LBracket, start, advance(&mut i)),
             b']' => emit(&mut out, Token::RBracket, start, advance(&mut i)),
-            b'+' => {
-                i += 1;
-                if peek(bytes, i) == Some(b'+') {
-                    i += 1;
-                    emit(&mut out, Token::PlusPlus, start, i);
-                } else if peek(bytes, i) == Some(b'=') {
-                    i += 1;
-                    emit(&mut out, Token::PlusEq, start, i);
-                } else {
-                    emit(&mut out, Token::Plus, start, i);
-                }
-            }
-            b'-' => {
-                i += 1;
-                if peek(bytes, i) == Some(b'-') {
-                    i += 1;
-                    emit(&mut out, Token::MinusMinus, start, i);
-                } else if peek(bytes, i) == Some(b'=') {
-                    i += 1;
-                    emit(&mut out, Token::MinusEq, start, i);
-                } else {
-                    emit(&mut out, Token::Minus, start, i);
-                }
-            }
-            b'*' => {
-                i += 1;
-                /* V3-01 — `**` exponent operator (and its compound
-                 * assign `**=`). JS spec: right-associative,
-                 * precedence higher than mul / div / mod. */
-                if peek(bytes, i) == Some(b'*') {
-                    i += 1;
-                    if peek(bytes, i) == Some(b'=') {
-                        i += 1;
-                        emit(&mut out, Token::StarStarEq, start, i);
-                    } else {
-                        emit(&mut out, Token::StarStar, start, i);
-                    }
-                } else if peek(bytes, i) == Some(b'=') {
-                    i += 1;
-                    emit(&mut out, Token::StarEq, start, i);
-                } else {
-                    emit(&mut out, Token::Star, start, i);
-                }
-            }
+            b'+' => scan_ops::scan_plus(bytes, &mut i, &mut out, start),
+            b'-' => scan_ops::scan_minus(bytes, &mut i, &mut out, start),
+            b'*' => scan_ops::scan_star(bytes, &mut i, &mut out, start),
             b'~' => emit(&mut out, Token::Tilde, start, advance(&mut i)),
             b'?' => {
                 // `?` (ternary), `??` (nullish coalescing), `?.`
@@ -197,49 +158,14 @@ fn tokenize_goal(src: &str, html_comments: bool) -> Result<Vec<Spanned>, String>
             b'/' => {
                 scan_slash::scan_slash(bytes, &mut i, &mut out, start, len, rbrace_closed_block)?
             }
-            b'%' => {
-                i += 1;
-                if peek(bytes, i) == Some(b'=') {
-                    i += 1;
-                    emit(&mut out, Token::PercentEq, start, i);
-                } else {
-                    emit(&mut out, Token::Percent, start, i);
-                }
-            }
-            b'&' => {
-                i += 1;
-                if peek(bytes, i) == Some(b'&') {
-                    i += 1;
-                    emit(&mut out, Token::AmpAmp, start, i);
-                } else {
-                    emit(&mut out, Token::Amp, start, i);
-                }
-            }
-            b'|' => {
-                i += 1;
-                if peek(bytes, i) == Some(b'|') {
-                    i += 1;
-                    emit(&mut out, Token::PipePipe, start, i);
-                } else {
-                    emit(&mut out, Token::Pipe, start, i);
-                }
-            }
+            b'%' => scan_ops::scan_percent(bytes, &mut i, &mut out, start),
+            b'&' => scan_ops::scan_amp(bytes, &mut i, &mut out, start),
+            b'|' => scan_ops::scan_pipe(bytes, &mut i, &mut out, start),
             b'^' => emit(&mut out, Token::Caret, start, advance(&mut i)),
-            b'<' => {
-                i += 1;
-                if peek(bytes, i) == Some(b'=') {
-                    i += 1;
-                    emit(&mut out, Token::LtEq, start, i);
-                } else if peek(bytes, i) == Some(b'<') {
-                    i += 1;
-                    emit(&mut out, Token::ShlShl, start, i);
-                } else {
-                    emit(&mut out, Token::Lt, start, i);
-                }
-            }
-            b'>' => scan_gt(bytes, &mut i, &mut out, start),
-            b'=' => scan_eq(bytes, &mut i, &mut out, start),
-            b'!' => scan_bang(bytes, &mut i, &mut out, start),
+            b'<' => scan_ops::scan_lt(bytes, &mut i, &mut out, start),
+            b'>' => scan_ops::scan_gt(bytes, &mut i, &mut out, start),
+            b'=' => scan_ops::scan_eq(bytes, &mut i, &mut out, start),
+            b'!' => scan_ops::scan_bang(bytes, &mut i, &mut out, start),
             b'"' | b'\'' => scan::scan_string(bytes, &mut i, &mut out, start, len)?,
             b'`' => scan_template::scan_template(bytes, &mut i, &mut out, start, len)?,
             b'#' if scan_ident::ident_start_at(bytes, i + 1) => {
@@ -366,68 +292,4 @@ fn is_whitespace_cp(cp: u32) -> bool {
         | 0x3000                // IDEOGRAPHIC SPACE
         | 0xFEFF // ZWNBSP
     )
-}
-
-/// `>` / `>=` / `>>` / `>>>` — greater-than family. Right-shift arms
-/// (`>>` / `>>>`) require an extra peek; `>=` and bare `>` are the
-/// same shape as `+=` / `+`.
-fn scan_gt(bytes: &[u8], i: &mut u32, out: &mut Vec<Spanned>, start: u32) {
-    *i += 1;
-    if peek(bytes, *i) == Some(b'=') {
-        *i += 1;
-        emit(out, Token::GtEq, start, *i);
-    } else if peek(bytes, *i) == Some(b'>') {
-        *i += 1;
-        if peek(bytes, *i) == Some(b'>') {
-            *i += 1;
-            emit(out, Token::ShrShrShr, start, *i);
-        } else {
-            emit(out, Token::ShrShr, start, *i);
-        }
-    } else {
-        emit(out, Token::Gt, start, *i);
-    }
-}
-
-/// `=` / `==` / `===` / `=>` — assignment / equality / arrow. Three-
-/// wide arms (`===`) require an extra peek; the fat-arrow arm (`=>`)
-/// keeps parser-side arrow-function detection off the operator hot
-/// path.
-fn scan_eq(bytes: &[u8], i: &mut u32, out: &mut Vec<Spanned>, start: u32) {
-    *i += 1;
-    if peek(bytes, *i) == Some(b'=') {
-        *i += 1;
-        if peek(bytes, *i) == Some(b'=') {
-            *i += 1;
-            emit(out, Token::EqEqEq, start, *i);
-        } else {
-            // V3-18 m3 — `==` IsLooselyEqual per §7.2.13. Restored
-            // from "out-of-scope" 2026-05-10 (test262 100% bar).
-            // Emits a new Token::EqEq → BinOp::LooseEq.
-            emit(out, Token::EqEq, start, *i);
-        }
-    } else if peek(bytes, *i) == Some(b'>') {
-        *i += 1;
-        emit(out, Token::FatArrow, start, *i);
-    } else {
-        emit(out, Token::Eq, start, *i);
-    }
-}
-
-/// `!` / `!=` / `!==` — logical not + non-equality.
-fn scan_bang(bytes: &[u8], i: &mut u32, out: &mut Vec<Spanned>, start: u32) {
-    *i += 1;
-    if peek(bytes, *i) == Some(b'=') {
-        *i += 1;
-        if peek(bytes, *i) == Some(b'=') {
-            *i += 1;
-            emit(out, Token::BangEqEq, start, *i);
-        } else {
-            // V3-18 m3 — `!=` is `!IsLooselyEqual`.
-            emit(out, Token::BangEq, start, *i);
-        }
-    } else {
-        // Unary logical not — used as `!cond`. M1.5.
-        emit(out, Token::Bang, start, *i);
-    }
 }
