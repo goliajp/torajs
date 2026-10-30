@@ -52,8 +52,8 @@ pub(crate) fn try_accessor_read(
         // a setter with no getter is still an accessor property whose
         // [[Get]] is undefined, so the read answers undefined (§10.1.8.1
         // step 6), not a missing member
-        let setter_name = format!("__setter_{name}");
-        if fields.iter().any(|(fname, _)| *fname == setter_name) {
+        let mut setters = fields.iter().map(|(f, _)| f.strip_prefix("__setter_"));
+        if setters.any(|p| p.is_some_and(|p| p == name)) {
             if deleted_read(checker, name, &Type::Undefined) {
                 return Some(Ok(Type::Any));
             }

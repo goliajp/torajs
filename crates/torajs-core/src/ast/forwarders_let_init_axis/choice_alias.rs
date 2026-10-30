@@ -10,42 +10,16 @@ use std::collections::{HashMap, HashSet};
 /// The declarations a `const` alias stands for where a choice reads
 /// that alias as an arm (`const a: F = half; c ? a : mk()()`), or a
 /// call hands it on as an argument (`id(a)`, whose parameter may box
-/// it into `any`) or an `any` slot takes it, through any chain of such aliases (`const b = a`):
-/// the join or the box turns the alias into its function's cell, so
-/// the forwarder has to exist. Keyed by name across the program; a
-/// spare forwarder is never called.
+/// it into `any`) or an `any` slot takes it, through any chain of such
+/// aliases (`const b = a`): the join or the box turns the alias into
+/// its function's cell, so the forwarder has to exist. Keyed by name
+/// across the program; a spare forwarder is never called.
 pub(crate) fn choice_alias_targets(ast: &Ast, fn_sigs: &FnSigSnapshot) -> HashSet<String> {
-    let mut arms: HashSet<&str> = HashSet::new();
-    for e in &ast.exprs {
-        if let Expr::Call { args, .. } | Expr::OptCall { args, .. } = e {
-            for &a in args {
-                if let Expr::Ident(n) = ast.get_expr(a) {
-                    arms.insert(n);
-                }
-            }
-        }
-    }
-    for (i, e) in ast.exprs.iter().enumerate() {
-        let choice = matches!(
-            e,
-            Expr::Ternary { .. }
-                | Expr::Nullish { .. }
-                | Expr::BinOp {
-                    op: crate::ast::BinOp::LAnd | crate::ast::BinOp::LOr,
-                    ..
-                }
-        );
-        if choice {
-            for leaf in leaves(ast, ExprId(i as u32)) {
-                if let Expr::Ident(n) = ast.get_expr(leaf) {
-                    arms.insert(n);
-                }
-            }
-        }
-    }
-    // an arm no `const` anywhere names is no alias: most programs stop
-    // here, before any per-body reading
+    // a name no `const` anywhere binds, by an initializer that can
+    // answer a name, is no alias: most programs stop here, before any
+    // per-body reading
     let mut consts_anywhere: HashSet<&str> = HashSet::new();
+    let mut arms: HashSet<&str> = HashSet::new();
     let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
     while let Some(s) = stack.pop() {
         if let Stmt::LetDecl {
@@ -57,17 +31,39 @@ pub(crate) fn choice_alias_targets(ast: &Ast, fn_sigs: &FnSigSnapshot) -> HashSe
             ..
         } = s
         {
-            if !*mutable {
+            let init_e = ast.get_expr(*init);
+            let passes = matches!(
+                init_e,
+                Expr::Ident(_) | Expr::Sequence { .. } | Expr::As { .. }
+            );
+            if !*mutable && (passes || is_choice(init_e)) {
                 consts_anywhere.insert(name);
             }
             // an `any` slot boxes what it is initialized with
             if (*is_var || type_ann.as_deref().is_some_and(|a| a.trim() == "any"))
-                && let Expr::Ident(n) = ast.get_expr(*init)
+                && let Expr::Ident(n) = init_e
             {
                 arms.insert(n);
             }
         }
         crate::ast_closure_param_tag::push_child_stmts(s, &mut stack);
+    }
+    if consts_anywhere.is_empty() {
+        return HashSet::new();
+    }
+    let mut arm = |e: ExprId| {
+        if let Expr::Ident(n) = ast.get_expr(e)
+            && consts_anywhere.contains(n.as_str())
+        {
+            arms.insert(n);
+        }
+    };
+    for (i, e) in ast.exprs.iter().enumerate() {
+        if let Expr::Call { args, .. } | Expr::OptCall { args, .. } = e {
+            args.iter().for_each(|&a| arm(a));
+        } else if is_choice(e) {
+            leaves(ast, ExprId(i as u32)).into_iter().for_each(&mut arm);
+        }
     }
     arms.retain(|n| consts_anywhere.contains(n));
     let mut out = HashSet::new();
@@ -88,6 +84,18 @@ pub(crate) fn choice_alias_targets(ast: &Ast, fn_sigs: &FnSigSnapshot) -> HashSe
         }
     }
     out
+}
+
+fn is_choice(e: &Expr) -> bool {
+    matches!(
+        e,
+        Expr::Ternary { .. }
+            | Expr::Nullish { .. }
+            | Expr::BinOp {
+                op: crate::ast::BinOp::LAnd | crate::ast::BinOp::LOr,
+                ..
+            }
+    )
 }
 
 fn leaves(ast: &Ast, e: ExprId) -> Vec<ExprId> {
