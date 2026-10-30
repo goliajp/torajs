@@ -16,9 +16,13 @@ use crate::ssa_lower_module_metadata_vtables::row_body;
 
 /// Whether the call of `method` on `recv` takes this lane: the
 /// receiver is an ambiguous view, the rows it may hold answer `method`
-/// in more than one shape (a method whose signature does not involve
-/// the instance's arguments stays one typed slot call), and the
+/// with more than one signature (a method whose signature does not
+/// involve the instance's arguments stays one typed slot call), and the
 /// method's name is one the any lane can look up ([`dispatchable`]).
+///
+/// The signatures are compared by SSA type past the receiver, not by
+/// register: a boolean, a string and a boxed value all travel in a
+/// general register, each encoded its own way.
 pub(crate) fn applies(ctx: &LowerCtx<'_>, recv: ExprId, method: &str) -> bool {
     if !ctx.ambiguous_recv(recv) || !dispatchable(method) {
         return false;
@@ -28,14 +32,14 @@ pub(crate) fn applies(ctx: &LowerCtx<'_>, recv: ExprId, method: &str) -> bool {
         return false;
     };
     let body = |r: &str| row_body(ctx.ast, ctx.fn_table, r, method);
-    let shapes: HashSet<String> = (ctx.proofs.views().held_rows(view))
+    let sigs: HashSet<Vec<Type>> = (ctx.proofs.views().held_rows(view))
         .filter_map(body)
         .filter_map(|f| {
             let (params, ret) = &ctx.fn_sigs[ctx.fn_sig_ids.get(&f)?.0 as usize];
-            Some(params.iter().chain([ret]).map(abi_class).collect())
+            Some(params.iter().skip(1).chain([ret]).copied().collect())
         })
         .collect();
-    shapes.len() > 1
+    sigs.len() > 1
 }
 
 /// How a value of this type is passed: in a float register, in a
