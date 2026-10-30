@@ -207,6 +207,18 @@ fn lower_one_plus_op(
     arg0: ExprId,
     arg_op: Operand,
 ) -> Operand {
+    // a bare function settles as its fn object (fresh), the value a
+    // promise of a function holds; an `F | undefined` repr's nullish
+    // values come out as themselves
+    let (arg_op, fn_minted) = match ctx.operand_ty(&arg_op) {
+        Type::FnSig(sig) => {
+            let cell =
+                crate::ssa_lower_call_fn_cell::fn_value_cell(ctx, Type::Closure(sig), arg0, arg_op);
+            (cell, true)
+        }
+        _ => (arg_op, false),
+    };
+    let shares = !fn_minted && !ctx.expr_transfers_ownership(arg0);
     let arg_ty = ctx.operand_ty(&arg_op);
     // §27.2.4.7.1 steps 1-2 — PromiseResolve on a native promise
     // answers the SAME object only when `x.constructor` is %Promise%.
@@ -224,7 +236,7 @@ fn lower_one_plus_op(
     // REPR_ANY stamp pair itself, so the pass-through can never be
     // stamped over.
     if matches!(arg_ty, Type::Promise | Type::Any) && method == "resolve" {
-        if !ctx.expr_transfers_ownership(arg0) {
+        if shares {
             ctx.emit_owned_result_inc(arg_op, arg_ty);
         }
         let boxed = if arg_ty == Type::Any {
@@ -255,7 +267,7 @@ fn lower_one_plus_op(
     if method == "resolve"
         && (typed_shape_has_then(ctx, arg0, &arg_ty) || resolves_untyped(ctx, eid))
     {
-        if !ctx.expr_transfers_ownership(arg0) {
+        if shares {
             ctx.emit_owned_result_inc(arg_op, arg_ty);
         }
         let boxed = ctx.box_to_any_from_expr(arg0, arg_op);
@@ -311,7 +323,7 @@ fn lower_one_plus_op(
     } else {
         (arg_op, arg_ty, false)
     };
-    if is_heap && !minted && !ctx.expr_transfers_ownership(arg0) {
+    if is_heap && !minted && shares {
         ctx.emit_owned_result_inc(arg_op, arg_ty);
     }
     // RFC 20260720-anylane-promise-methods knife 1 — the repr stamp

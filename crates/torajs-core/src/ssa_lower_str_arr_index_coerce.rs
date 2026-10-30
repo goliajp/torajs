@@ -49,7 +49,12 @@ pub(crate) fn coerce_needle(
     // Boxing hands it to the needle-Any arm, which compares by tag,
     // so there is one rule for "can these be equal" instead of a
     // per-type-pair table maintained here.
-    if !same_compare_family(elem_ty, needle_ty) {
+    // an `any` element compares by tag: a function needle boxes as its
+    // fn object, and a slot's undefined cell as the undefined it is
+    let any_elem_box = elem_ty == Type::Any
+        && (matches!(needle_ty, Type::FnSig(_))
+            || crate::ssa_lower_nullable_guard::holds_undef_cell(ctx, needle_eid, needle_ty));
+    if any_elem_box || !same_compare_family(elem_ty, needle_ty) {
         let boxed = ctx.box_to_any_from_expr(needle_eid, needle_raw);
         return Ok((boxed, Type::Any));
     }
