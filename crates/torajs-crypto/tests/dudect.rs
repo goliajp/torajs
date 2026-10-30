@@ -21,6 +21,7 @@ use torajs_crypto::Aead;
 use torajs_crypto::chacha20poly1305::ChaCha20Poly1305;
 use torajs_crypto::cpu::{CpuFeatures, Feature};
 use torajs_crypto::gcm::Aes128Gcm;
+use torajs_crypto::x25519::x25519;
 
 /// Calls per measurement, so one sample spans many timer ticks.
 const BATCH: usize = 8;
@@ -311,4 +312,28 @@ fn chacha_key() {
     assert_ct(seal_key("chacha-key", 32, |k| {
         ChaCha20Poly1305::new(k.try_into().unwrap(), CpuFeatures::compile_time())
     }));
+}
+
+/// X25519 under a secret scalar: class 0 a fixed scalar, class 1 a random
+/// one, both against the same public key.
+#[test]
+#[ignore = "timing measurement; run on an idle machine"]
+fn x25519_scalar() {
+    let mut peer = [0u8; 32];
+    Rng(7).fill(&mut peer);
+    let mut fixed = [0u8; 32];
+    Rng(42).fill(&mut fixed);
+    assert_ct(run::<32>(
+        "x25519-scalar",
+        |class, rng, buf| {
+            if class == 0 {
+                *buf = fixed;
+            } else {
+                rng.fill(buf);
+            }
+        },
+        |k| {
+            black_box(x25519(k, &peer).unwrap());
+        },
+    ));
 }

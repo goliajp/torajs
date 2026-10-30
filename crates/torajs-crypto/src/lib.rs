@@ -21,6 +21,7 @@
 //! | [`aead`] | the [`Aead`] trait, [`AeadError`](aead::AeadError), nonce and tag lengths |
 //! | [`gcm`] | AES-128 / 192 / 256-GCM (NIST SP 800-38D) |
 //! | [`chacha20poly1305`] | ChaCha20-Poly1305 (RFC 8439) |
+//! | [`x25519`] | X25519 Diffie-Hellman (RFC 7748) |
 //! | [`rand`] | the [`EntropySource`](rand::EntropySource) trait callers implement |
 //! | [`cpu`] | [`CpuFeatures`](cpu::CpuFeatures), the hardware capabilities a caller vouches for, and [`with_data_independent_timing`](cpu::with_data_independent_timing) |
 //!
@@ -112,6 +113,7 @@ pub mod rand;
 pub mod sha2;
 #[cfg(test)]
 mod testutil;
+pub mod x25519;
 
 pub use aead::Aead;
 pub use digest::Digest;
