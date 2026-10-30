@@ -437,14 +437,10 @@ pub struct Ast {
     /// `class CP extends Promise`) reads through the ordinary
     /// member-get chain walk.
     pub builtin_class_parents: std::collections::HashMap<String, String>,
-    /// Type arguments written at a call site, by the ExprId of the
-    /// call. `new Box<number>()` states what `T` is; the rewrite to
-    /// the synthesized factory turns it into a plain call, and there
-    /// is nowhere on a call to carry them, so they are recorded here
-    /// and read back by generic inference. Without it a class whose
-    /// type parameter appears only in its field types could not be
-    /// instantiated at all — inference is argument-driven, and that
-    /// call has no arguments to drive it.
+    /// Type arguments written at a call site, by the call's ExprId:
+    /// the factory rewrite of `new Box<number>()` leaves a plain call
+    /// with nowhere to carry them, and argument-driven inference
+    /// cannot recover a `T` that only field types spell.
     pub call_type_args: std::collections::HashMap<ExprId, Vec<String>>,
     /// Heritage type arguments by SUBCLASS name, as written —
     /// `class Sub extends Box<number>` records `Sub → ["number"]`.
@@ -455,9 +451,10 @@ pub struct Ast {
     /// parent extended with NO written arguments substitutes `any`,
     /// matching the transpiled-JS behavior bun runs).
     pub class_parent_type_args: std::collections::HashMap<String, Vec<String>>,
-    /// Each class instance's type-argument annotations by mono name
-    /// (`__new_Box$$_f64` → `["f64"]`); see `vtable_slot::instance`.
+    /// Type-argument annotations by mono name (`__new_Box$$_f64` → `["f64"]`).
     pub mono_type_args: std::collections::HashMap<String, Vec<String>>,
+    /// `__cm_<C>__<m>` bodies standing for an abstract declaration.
+    pub abstract_methods: std::collections::HashSet<String>,
     /// 刀 3 (RFC 20260815-fn-value-rest-spread) — top-level binding
     /// names whose init is a REST-fn value (`const g = tail` where
     /// `tail` declares `...args`), recorded at the forwarder wrap.

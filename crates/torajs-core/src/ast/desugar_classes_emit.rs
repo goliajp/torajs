@@ -162,10 +162,8 @@ fn maybe_rewrite_async_method_body(
 }
 
 /// Emit `__cm_<C>__<M>` FnDecls for the instance methods of one
-/// class. Abstract methods get a defensive `throw 7777` trap body
-/// (unreachable on well-typed programs since dispatch overrides
-/// route to concrete subclasses; the trap is just a safety net for
-/// codegen). Accessor methods (get/set) get a `_get` / `_set`
+/// class. Abstract methods get a `throw 7777` trap body, unreachable
+/// on well-typed programs. Accessor methods (get/set) get a `_get` / `_set`
 /// suffix and an entry in the accessor record vectors so the
 /// dispatch maps in check.rs / ssa_lower can recover the synth
 /// name from the user-written `c.prop` / `c.prop = v`.
@@ -204,8 +202,10 @@ pub(in crate::ast) fn emit_class_instance_methods(
             params.extend(m.params.iter().cloned());
             let trap_eid = ast.add_expr(Expr::Number(7777.0));
             let trap_body = vec![Stmt::Throw(trap_eid)];
+            let name = format!("__cm_{cname}__{}", mangle_key(&m.name));
+            ast.abstract_methods.insert(name.clone());
             appended.push(Stmt::FnDecl {
-                name: format!("__cm_{cname}__{}", mangle_key(&m.name)),
+                name,
                 type_params: fn_tp.clone(),
                 params,
                 return_type: rewrite_this_in_ann(&m.return_type, this_ann),
