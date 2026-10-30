@@ -21,8 +21,9 @@
 //! number, boolean, string or `any` answer (`by_name::answer`). An
 //! accessor, a generator or async body, a method with a mangled or
 //! internal name, a parameter that may carry an `undefined` sentinel,
-//! and a body some row laid out otherwise also runs as its own (no
-//! check could send it elsewhere) keep `this` a view.
+//! a parameter with no box of its own (a bare function value), and a
+//! body some row laid out otherwise also runs as its own (no check
+//! could send it elsewhere) keep `this` a view.
 
 use crate::ast;
 use crate::ssa::{BinOp, IPred, InstKind, Operand, Terminator, Type};
@@ -85,7 +86,17 @@ fn plain_method(ctx: &LowerCtx<'_>, name: &str, params: &[ast::Param]) -> Option
             || ctx.num_f64_slots.param_takes_undef_sentinel(name, &p.name)
             || p.default.is_some()
     });
+    // the by-name call boxes every parameter as it is, and a bare
+    // function value or an inline struct has no box of its own
+    let boxed_ok = (ctx.f.params.iter().skip(1)).all(|p| {
+        let ty = ctx.f.value_type(*p);
+        matches!(
+            ty,
+            Type::I64 | Type::I32 | Type::F64 | Type::Bool | Type::Ptr
+        ) || ty.is_refcounted()
+    });
     let plain = crate::ssa_lower_call_vtable_dispatch::by_name::dispatchable(&m)
+        && boxed_ok
         && !accessor
         && ret_ok
         && !undef_param
