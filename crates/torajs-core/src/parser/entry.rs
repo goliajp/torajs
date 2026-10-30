@@ -213,6 +213,10 @@ fn parse_goal(
         Ok(r)
     });
     *target = p.ast;
+    if dialect == Dialect::Tsx {
+        let pragmas = crate::ast::collect_jsx_pragmas(source, tokens);
+        target.jsx_pragmas.extend(pragmas);
+    }
     if result.is_ok() {
         labelled_fn::unwrap_labelled_fn_decls(target, stmt_offset, id_offset as usize);
         crate::ast::ret_written::record_written_returns(target, stmt_offset, id_offset as usize);

@@ -1578,6 +1578,9 @@ pub struct Ast {
     /// The source offset of the first JSX element the parser built, so
     /// the gate that refuses JSX reads one field instead of the arena.
     pub jsx_at: Option<u32>,
+    /// The `@jsx*` comments of the `.tsx` / `.jsx` file being parsed,
+    /// read by the JSX desugar and cleared with `jsx_at`.
+    pub jsx_pragmas: Vec<String>,
     /// RFC 20260912-global-var-cell — the names a script's top level
     /// declares with `var` (hoisted and escape-hatch forms alike),
     /// recorded by `var_hoist` under the script goal. §16.1.7 makes

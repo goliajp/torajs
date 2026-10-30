@@ -204,6 +204,23 @@ fn lowering_refuses_the_tree_at_the_element() {
 }
 
 #[test]
+fn pragmas_come_from_comments_only() {
+    let src = "#!/usr/bin/env tr\n// @jsxRuntime classic\nconst s = \"/* @jsx no */\";\n\
+               const e = <a /* @jsx h */ />; /** @jsxFrag F */";
+    let ast = parse_tsx(src).unwrap();
+    assert_eq!(
+        ast.jsx_pragmas,
+        [" @jsxRuntime classic", " @jsx h ", "* @jsxFrag F "]
+    );
+    assert!(
+        parse_as("// @jsx h", Dialect::Ts)
+            .unwrap()
+            .jsx_pragmas
+            .is_empty()
+    );
+}
+
+#[test]
 fn ts_reads_the_same_text_as_before() {
     let src = "const c: any = 1; const s = <string>c; const t = a < b && c > d;";
     let ast = parse_as(src, Dialect::Ts).unwrap();
