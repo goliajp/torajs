@@ -123,6 +123,19 @@ pub(super) fn arg_admitted(
     ) {
         return true;
     }
+    // an optional or nullable callback slot takes every callback its
+    // function face takes (a value-returning arrow into `f?: () => void`)
+    if let Type::Nullable(inner) = param_ty
+        && crate::check_type_of_call_callback_subtype::matches_resolved(
+            inner,
+            arg_ty,
+            &checker.class_structs,
+            &checker.aliases,
+            &checker.generic_alias_decls,
+        )
+    {
+        return true;
+    }
     if container_admitted(checker, ast, eid, callee, i, param_ty, arg_ty, arg_id) {
         return true;
     }
