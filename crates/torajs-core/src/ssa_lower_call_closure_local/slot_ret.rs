@@ -23,6 +23,13 @@ pub(super) fn ret_face(ctx: &LowerCtx<'_>, eid: ExprId, user_sig_id: crate::ssa:
     }
 }
 
+/// Does call `eid` read what a function in a `=> void` slot hands
+/// back? The checker typed it `any`, and only the boxed entry returns
+/// the value: the native one is called as returning nothing.
+pub(crate) fn reads_void_face(ctx: &LowerCtx<'_>, eid: ExprId, sig: crate::ssa::SigId) -> bool {
+    ctx.fn_sigs[sig.0 as usize].1 == Type::Void && ctx.ast.face_slots.ret_any.contains(&eid)
+}
+
 /// The call's result in the representation its checker type names.
 pub(crate) fn settle(ctx: &mut LowerCtx<'_>, eid: ExprId, op: Operand) -> Operand {
     if !ctx.ast.face_slots.ret_any.contains(&eid) || ctx.operand_ty(&op) == Type::Any {

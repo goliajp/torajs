@@ -198,6 +198,6 @@ pub(super) fn call_ret_face(checker: &mut Checker, eid: ExprId, ret: Type) -> Ty
         return ret;
     }
     checker.widen_ret_any.insert(eid);
-    checker.fn_slot_ret_any.insert(eid);
+    checker.fn_slot_ret.any.insert(eid);
     Type::Any
 }

@@ -21,7 +21,7 @@
 //! marks it ([`crate::check::FnSlot`]); a name the scopes do not hold
 //! resolves to a top-level declaration. A property or return slot of
 //! the census (`ast::face_slots`) is read the same way ([`prop_ret`]).
-//! A call typed `any` here is recorded in `fn_slot_ret_any`, which
+//! A call typed `any` here is recorded in `fn_slot_ret.any`, which
 //! lowering reads by `ExprId` (`ssa_lower_call_closure_local::slot_ret`).
 
 use std::collections::{HashMap, HashSet};
@@ -35,6 +35,7 @@ mod call_store;
 mod joined;
 pub(crate) mod method_args;
 mod prop_ret;
+mod void_face;
 
 /// What a census slot holds: the binding the callee resolves to, or the
 /// stores of a property or return slot, already collected.
@@ -42,6 +43,18 @@ enum Held<'a> {
     Let(&'a str, ExprId),
     Param(&'a str, String),
     Stores(Option<Vec<(String, ExprId)>>),
+}
+
+/// The census verdicts of one checker run.
+#[derive(Default)]
+pub(crate) struct SlotRet {
+    /// The calls typed `any`.
+    pub(crate) any: HashSet<ExprId>,
+    kept: HashMap<String, bool>,
+    /// The calls in statement position: nothing reads their answer.
+    pub(crate) discarded: HashSet<ExprId>,
+    /// The statement-position call being typed, if any.
+    pub(crate) stmt_call: Option<ExprId>,
 }
 
 /// The type of call `eid` through `callee`, whose type declares
@@ -53,6 +66,9 @@ pub(super) fn call_ret_face(
     callee: ExprId,
     ret: Type,
 ) -> Type {
+    if ret == Type::Void {
+        return void_face::ret_face(checker, ast, eid, callee);
+    }
     if checker.widen_ret_declared
         || matches!(ret, Type::Void | Type::Never | Type::Undefined | Type::Any)
     {
@@ -83,7 +99,7 @@ pub(super) fn call_ret_face(
             None => return ret,
         },
     };
-    let kept = match checker.fn_slot_kept.get(&key) {
+    let kept = match checker.fn_slot_ret.kept.get(&key) {
         Some(k) => *k,
         None => {
             let stores = match held {
@@ -97,7 +113,7 @@ pub(super) fn call_ret_face(
                         .iter()
                         .all(|(slot, e)| returns_declared(checker, ast, slot, *e, &ret))
             });
-            checker.fn_slot_kept.insert(key, k);
+            checker.fn_slot_ret.kept.insert(key, k);
             k
         }
     };
@@ -105,7 +121,7 @@ pub(super) fn call_ret_face(
         return ret;
     }
     checker.widen_ret_any.insert(eid);
-    checker.fn_slot_ret_any.insert(eid);
+    checker.fn_slot_ret.any.insert(eid);
     Type::Any
 }
 

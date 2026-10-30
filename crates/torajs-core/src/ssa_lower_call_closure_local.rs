@@ -81,6 +81,7 @@ pub(crate) fn try_lower_with_this(
         || global_variadic_value_binding(ctx, callee_name)
         || global_fnsig_mismatch_binding(ctx, callee_name)
         || any_into_obj_slot(ctx, args, user_sig_id)
+        || slot_ret::reads_void_face(ctx, eid, user_sig_id)
     {
         if this_arg.is_some() {
             return None;

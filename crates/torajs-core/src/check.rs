@@ -303,8 +303,7 @@ pub(crate) struct Checker {
     pub(crate) hidden_any_args: std::collections::HashSet<ExprId>,
     /// The calls through a census fn slot typed `any`, and the verdict
     /// per slot (`check_type_of_call::fn_slot_ret`).
-    pub(crate) fn_slot_ret_any: std::collections::HashSet<ExprId>,
-    pub(crate) fn_slot_kept: HashMap<String, bool>,
+    pub(crate) fn_slot_ret: crate::check_type_of_call::fn_slot_ret::SlotRet,
     /// An immutable fn-typed binding whose initializer has another face
     /// than its annotation, keyed by the initializer: the annotation the
     /// slot takes instead, spelled in the value's face

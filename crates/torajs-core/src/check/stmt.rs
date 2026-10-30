@@ -249,7 +249,14 @@ impl Checker {
     /// (execution is certain here, unlike expression-level assigns;
     /// see check_assign_narrow.rs).
     fn check_stmt_expr(&mut self, ast: &Ast, eid: ExprId) {
-        match self.type_of(ast, eid) {
+        // a body checked while this call is typed restores it on exit
+        let outer = self.fn_slot_ret.stmt_call;
+        if matches!(ast.get_expr(eid), Expr::Call { .. }) {
+            self.fn_slot_ret.stmt_call = Some(eid);
+        }
+        let t = self.type_of(ast, eid);
+        self.fn_slot_ret.stmt_call = outer;
+        match t {
             Err(e) => self.errors.push_err(e),
             Ok(t) => {
                 // an assertion function (`asserts v is T`) narrows its

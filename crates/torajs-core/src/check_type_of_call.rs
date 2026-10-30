@@ -26,7 +26,7 @@ mod any_widen_ret;
 mod arity_wedges;
 mod callback_slot_throw;
 pub(crate) mod fn_face;
-mod fn_slot_ret;
+pub(crate) mod fn_slot_ret;
 mod general;
 mod hof_elem_params;
 mod opt_args;

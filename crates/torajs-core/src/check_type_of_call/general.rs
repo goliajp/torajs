@@ -74,7 +74,10 @@ pub(crate) fn general_call(
     // free; annotation-mismatch rejects stay loud (Undefined admits
     // exactly where undefined does). Builtin wedges that answer
     // Void directly don't route through here and keep their shape.
-    let ret = if *ret == Type::Void {
+    // A call through a `=> void` slot that may hold a valued function
+    // answers that value (`fn_slot_ret`).
+    let void_face = *ret == Type::Void;
+    let ret = if void_face {
         Box::new(Type::Undefined)
     } else {
         ret
@@ -155,6 +158,7 @@ pub(crate) fn general_call(
     if boxed_entry {
         return Ok(super::any_struct_slot::call_ret_face(checker, eid, *ret));
     }
-    let ret = super::fn_slot_ret::call_ret_face(checker, ast, eid, *callee, *ret);
+    let ret = if void_face { Type::Void } else { *ret };
+    let ret = super::fn_slot_ret::call_ret_face(checker, ast, eid, *callee, ret);
     Ok(super::any_widen_ret::call_ret_face(checker, ast, eid, ret))
 }
