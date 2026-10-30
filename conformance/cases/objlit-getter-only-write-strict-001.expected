@@ -1,0 +1,9 @@
+true TypeError
+rhs a
+true 1
+true 1
+1
+true TypeError
+true 3
+caught 2 0
+rhs,t0,t1,t2 a

@@ -25,10 +25,15 @@ pub(crate) fn try_lower(
 ) -> Option<Operand> {
     let slot = format!("__setter_{field}");
     let layout = &ctx.struct_layouts[sid.0 as usize];
-    let (idx, ty) = layout
+    let Some((idx, ty)) = layout
         .iter()
         .enumerate()
-        .find_map(|(i, (fname, fty))| (*fname == slot).then_some((i, *fty)))?;
+        .find_map(|(i, (fname, fty))| (*fname == slot).then_some((i, *fty)))
+    else {
+        let getter = format!("__getter_{field}");
+        let getter_only = layout.iter().any(|(n, _)| *n == getter);
+        return getter_only.then(|| lower_getter_only(ctx, eid, obj_val, field, value));
+    };
     let Type::Closure(sig_id) = ty else {
         return None;
     };
@@ -95,4 +100,42 @@ fn store_if_gone(ctx: &mut LowerCtx<'_>, obj_val: Operand, field: &str, op: Oper
     ctx.f.set_term(blk, Terminator::Br(done));
     ctx.cur_block = gone.own_blk;
     done
+}
+
+/// `o.p = v` where the literal declared `get p()` and no setter:
+/// §10.1.9.2 OrdinarySetWithOwnDescriptor step 3 answers false
+/// (the accessor's [[Set]] is undefined), and §6.2.5.6 PutValue turns
+/// that false into a TypeError in strict code only. The literal's own
+/// type carries the accessor, so the answer is known here: strict code
+/// raises after the rhs evaluates, sloppy code evaluates the rhs and
+/// writes nothing. The assignment's value is the rhs either way.
+fn lower_getter_only(
+    ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    obj_val: Operand,
+    field: &str,
+    value: ExprId,
+) -> Operand {
+    let op = ctx.lower_expr(value);
+    let deleted = crate::ssa_lower_member_obj_field::deleted_accessor::reaches(ctx, field);
+    let done = deleted.then(|| store_if_gone(ctx, obj_val, field, op));
+    let transfers = ctx.expr_transfers_ownership(value);
+    let ty = ctx.operand_ty(&op);
+    if !crate::ssa_lower_set_flavor::cur_fn_is_sloppy(ctx) {
+        // the throw makes the value unobservable: an owned rhs drops
+        // before the raise, and the fall-through is never reached
+        if transfers && ty.is_refcounted() {
+            ctx.emit_drop_value(op, ty);
+        }
+        let raiser = ctx.intrinsics.throw_readonly_assign;
+        let blk = ctx.cur_block;
+        ctx.f.append_void(blk, InstKind::Call(raiser, vec![]));
+        ctx.emit_throw_check(None);
+    }
+    if let Some(done) = done {
+        let blk = ctx.cur_block;
+        ctx.f.set_term(blk, Terminator::Br(done));
+        ctx.cur_block = done;
+    }
+    crate::ssa_lower_assign_member::finish_assign_value(ctx, eid, op, ty, transfers)
 }

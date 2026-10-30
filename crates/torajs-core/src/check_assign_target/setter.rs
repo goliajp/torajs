@@ -17,8 +17,8 @@ use crate::ast::PropKey;
 /// `aliases` for a structurally-equal entry is what lets a plain `{a:1}`
 /// reach a same-layout class's accessor (RFC §2.1).
 ///
-/// Assigning to a getter-only accessor is rejected here rather than
-/// silently writing a data field that doesn't exist.
+/// A getter-only accessor admits the write: its runtime answer is a
+/// TypeError (strict) or nothing (sloppy), never a data field.
 pub(super) fn try_objlit_setter(
     checker: &mut Checker,
     ast: &Ast,
@@ -33,11 +33,12 @@ pub(super) fn try_objlit_setter(
     let setter_name = format!("__setter_{field}");
     let setter = fields.iter().find(|(n, _)| *n == setter_name);
     let Some((setter_key, setter_ty @ Type::Function(..))) = setter else {
+        // §10.1.9.2 step 3 / §6.2.5.6: the write answers false, which
+        // strict code turns into a TypeError and sloppy code ignores;
+        // the lowering emits that answer, the expression is the rhs
         let getter_name = format!("__getter_{field}");
         if fields.iter().any(|(n, _)| *n == getter_name) {
-            return Err(format!(
-                "cannot assign to `{field}`: it is a getter-only accessor"
-            ));
+            return checker.type_of(ast, value).map(Some);
         }
         return Ok(None);
     };
