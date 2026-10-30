@@ -100,7 +100,7 @@ fn check_program(
     ast.generator_twin_requests = requests.clone();
     // Goal-triage gates that must beat the resolver's diagnostics —
     // see ast_pipeline.rs.
-    ast_pipeline::run_pre_resolve_gates(&mut ast).map_err(|()| ExitCode::from(1))?;
+    ast_pipeline::run_pre_resolve_gates(&mut ast).map_err(ExitCode::from)?;
     t.tick("parse");
     let base_dir = base_dir_for(input);
     let entry = (input != "-").then(|| std::path::Path::new(input));

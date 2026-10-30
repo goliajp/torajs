@@ -246,8 +246,8 @@ fn pipeline(
     ast.generator_twin_requests = requests.clone();
     // Goal-triage gates that must beat the resolver's diagnostics —
     // see ast_pipeline.rs.
-    if ast_pipeline::run_pre_resolve_gates(&mut ast).is_err() {
-        return ExitCode::from(1);
+    if let Err(code) = ast_pipeline::run_pre_resolve_gates(&mut ast) {
+        return ExitCode::from(code);
     }
     // K.2 — resolve cross-file imports BEFORE the desugar pipeline so
     // imported decls go through the same downstream passes (class

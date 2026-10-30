@@ -10,7 +10,7 @@ use torajs_core::ast;
 /// These stayed copy-pasted in `tr run` and `tr build` when the
 /// 31-pass chain got a home, for one reason: the gates return
 /// `ExitCode` from one caller and `Err(ExitCode)` from the other. So
-/// this reports the failure as `Err(())` — having already printed the
+/// this reports the failure as its exit code — having already printed the
 /// diagnostics, which the two spelled identically — and each caller
 /// wraps it in its own shape. The pass list itself, the thing a new
 /// pass would have to be added to twice, is now written once.
@@ -23,53 +23,59 @@ use torajs_core::ast;
 /// gate used to guarantee before the goal bit moved post-parse).
 /// The delete triage has no resolver-facing face and stays in the
 /// prelude with the other raw-AST gates.
-pub(crate) fn run_pre_resolve_gates(ast: &mut ast::Ast) -> Result<(), ()> {
+pub(crate) fn run_pre_resolve_gates(ast: &mut ast::Ast) -> Result<(), u8> {
+    // JSX parses but does not lower: the exit-3 "not yet supported"
+    // contract, ahead of every pass that would have to walk it
+    if let Err(msg) = ast::reject_jsx(ast, 0) {
+        eprintln!("not yet supported: {msg}");
+        return Err(3);
+    }
     // `yield`-as-identifier goal triage (§12.7.2) — the parser
     // admitted the sites, strict raises the SyntaxError here, sloppy
     // keeps the identifiers as parsed.
     if let Some(msg) = ast::triage_yield_idents(ast) {
         eprintln!("parse error: {msg}");
-        return Err(());
+        return Err(1);
     }
     // `await`-as-identifier goal triage (§13.1.1) — the yield gate's
     // sibling, judged on the goal axis alone: the word is reserved in
     // module code and an ordinary name in a Script, strict or not.
     if let Some(msg) = ast::triage_await_idents(ast) {
         eprintln!("parse error: {msg}");
-        return Err(());
+        return Err(1);
     }
     // §12.7.2 strict-only future reserved words, goal half — same
     // reason it sits with the yield gate rather than in the prelude.
     if let Some(msg) = ast::triage_strict_reserved_idents(ast) {
         eprintln!("parse error: {msg}");
-        return Err(());
+        return Err(1);
     }
     // annexB §B.1.1 / §B.1.2 legacy octal, goal half — the lexer gave
     // every site its sloppy value, strict raises the SyntaxError here.
     if let Some(msg) = ast::triage_legacy_octal(ast) {
         eprintln!("parse error: {msg}");
-        return Err(());
+        return Err(1);
     }
     // annexB §B.3.2 / §B.3.4 function declarations, goal half — the
     // parser refused the sites it could already see were strict; a
     // module makes the rest of them SyntaxErrors too.
     if let Some(msg) = ast::triage_annexb_fn_decls(ast) {
         eprintln!("parse error: {msg}");
-        return Err(());
+        return Err(1);
     }
     // annexB §B.3.5 for-in initializers, goal half — the parser
     // refused the heads it could already see were strict; a module
     // makes the rest of them SyntaxErrors too.
     if let Some(msg) = ast::triage_annexb_forin_init(ast) {
         eprintln!("parse error: {msg}");
-        return Err(());
+        return Err(1);
     }
     // §15.1.2 duplicate parameters, goal half — the parser refused
     // the lists it could already see were strict; a module makes
     // every remaining one strict code too.
     if let Some(msg) = ast::triage_duplicate_params(ast) {
         eprintln!("parse error: {msg}");
-        return Err(());
+        return Err(1);
     }
     // §16.2.3 duplicate ExportedNames — same reason it sits here: the
     // duplicate-export cases point their `from` clause at the file
@@ -77,7 +83,7 @@ pub(crate) fn run_pre_resolve_gates(ast: &mut ast::Ast) -> Result<(), ()> {
     // otherwise answer before the SyntaxError does.
     if let Some(msg) = ast::triage_duplicate_exports(ast) {
         eprintln!("parse error: {msg}");
-        return Err(());
+        return Err(1);
     }
     // §16.2.1.1 — a module's top level is one lexical scope: `var f;
     // function f() {}` is an early SyntaxError there (a Script's
@@ -88,7 +94,7 @@ pub(crate) fn run_pre_resolve_gates(ast: &mut ast::Ast) -> Result<(), ()> {
         && let Some(msg) = torajs_core::ast_early_redecl::module_top_level_redecl(&ast.stmts)
     {
         eprintln!("parse error: {msg}");
-        return Err(());
+        return Err(1);
     }
     // §16.1.1 / §16.2.1.1 — `new.target` in global code (arrows
     // included) is an early error; a function's own body binds its
@@ -97,7 +103,7 @@ pub(crate) fn run_pre_resolve_gates(ast: &mut ast::Ast) -> Result<(), ()> {
         eprintln!(
             "parse error: `new.target` is only valid inside a function body, not in global code (ES §16.1.1)"
         );
-        return Err(());
+        return Err(1);
     }
     Ok(())
 }

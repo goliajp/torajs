@@ -11,7 +11,7 @@ use super::*;
 impl<'a> Parser<'a> {
     pub(super) fn parse_postfix(&mut self) -> Result<ExprId, String> {
         let start_pos = self.pos;
-        let mut node = self.parse_primary()?;
+        let mut node = self.parse_primary_or_jsx()?;
         // §13.3 OptionalChain early error — once a `?.` link joins
         // the chain, a tagged template anywhere in its tail is a
         // SyntaxError (a parenthesized chain resets: the paren is a

@@ -117,6 +117,8 @@ pub(super) fn load_lib_section(
             target_path.display()
         )
     })?;
+    crate::ast::reject_jsx(ast, lib_expr_offset)
+        .map_err(|e| format!("import {}: {e}", target_path.display()))?;
     let table_delta = deconflict::diff_class_tables(ast, &table_snap);
     // A lib expression's recorded span indexes the LIB file's text,
     // but every span consumer slices the MAIN file's `ast.source`

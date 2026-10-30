@@ -104,6 +104,7 @@ pub(crate) use type_ann::union_combine;
 mod await_ident;
 mod dstr_assign_slot;
 mod if_block;
+mod jsx;
 mod parse_stmt;
 mod parse_yield;
 mod primary;

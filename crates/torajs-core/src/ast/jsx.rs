@@ -9,8 +9,25 @@ mod text;
 
 pub use text::{clean_jsx_text, decode_jsx};
 
-use super::ExprId;
+use super::{Ast, Expr, ExprId};
 use torajs_wtf8::Wtf8Buf;
+
+/// Refuses a program holding JSX: the parser builds the tree, nothing
+/// lowers it yet. Looks at the arena's expressions from `from` on (a
+/// module parsed into an existing arena starts past the entry's) and
+/// names the first element in source order.
+pub fn reject_jsx(ast: &Ast, from: usize) -> Result<(), String> {
+    let first = (from..ast.exprs.len())
+        .filter(|&i| matches!(ast.exprs[i], Expr::Jsx(_)))
+        .map(|i| ast.expr_spans.get(i).map_or(0, |s| s.start))
+        .min();
+    match first {
+        None => Ok(()),
+        Some(at) => Err(format!(
+            "JSX is not supported yet at {at}: the element parses, but nothing lowers it"
+        )),
+    }
+}
 
 /// `<name attrs>children</name>`, `<name attrs />`, or a fragment
 /// `<>children</>` (no name, no attributes).
