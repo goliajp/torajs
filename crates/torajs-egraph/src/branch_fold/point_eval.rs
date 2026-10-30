@@ -41,9 +41,11 @@ use crate::interval::transfer::{self, AbsVal, NumFact};
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
 
+mod defs;
 mod last_def;
 mod len;
 mod succ;
+use defs::PointDefs;
 pub(crate) use succ::successors;
 /// A program point: `(block index, inst index)`. Operand reads of the
 /// instruction at `inst_idx` see defs strictly before it; a block's
@@ -59,7 +61,7 @@ pub(crate) struct PointEval<'a> {
     dom: &'a DominatorTree,
     la: &'a LoopAnalysis,
     /// Every def site of every value, in layout order.
-    pub(super) defs: HashMap<ValueId, Vec<Point>>,
+    pub(super) defs: PointDefs,
     /// Built on the first read of a value some def loads as an array
     /// length: most functions evaluated never read one.
     len: OnceCell<LenCells>,
@@ -86,16 +88,13 @@ impl<'a> PointEval<'a> {
         names: &'a [String],
         seed: Option<&'a HashMap<ValueId, NumFact>>,
     ) -> Self {
-        let mut defs: HashMap<ValueId, Vec<Point>> = HashMap::default();
+        let defs = PointDefs::of(func);
         let mut len_loads: HashSet<ValueId> = HashSet::default();
-        for (bi, block) in func.blocks.iter().enumerate() {
-            for (ii, inst) in block.insts.iter().enumerate() {
-                if let Some(r) = inst.result {
-                    defs.entry(r).or_default().push((bi, ii));
-                    if is_len_load(&inst.kind) {
-                        len_loads.insert(r);
-                    }
-                }
+        for inst in func.blocks.iter().flat_map(|b| &b.insts) {
+            if let Some(r) = inst.result
+                && is_len_load(&inst.kind)
+            {
+                len_loads.insert(r);
             }
         }
         Self {
@@ -119,7 +118,7 @@ impl<'a> PointEval<'a> {
 
     /// The one def site of `v`, when it has exactly one.
     pub(crate) fn single_def(&self, v: ValueId) -> Option<Point> {
-        match self.defs.get(&v)?.as_slice() {
+        match self.defs.get(v) {
             [p] => Some(*p),
             _ => None,
         }
@@ -200,8 +199,7 @@ impl<'a> PointEval<'a> {
     }
 
     fn eval_value_uncached(&self, v: ValueId, point: Point) -> Option<NumFact> {
-        let sites = self.defs.get(&v)?;
-        let last = self.unique_last_def(sites, point)?;
+        let last = self.unique_last_def(self.defs.get(v), point)?;
         let inst = &self.func.blocks[last.0].insts[last.1];
         self.eval_def_inst(&inst.kind, inst.result?, last)
     }
