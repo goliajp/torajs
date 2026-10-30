@@ -22,6 +22,7 @@ mod testdir;
 mod threads;
 mod usage;
 mod version_check;
+mod version_probe;
 
 use anyhow::{Context, Result};
 use std::env;
@@ -404,8 +405,7 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
     }
     .run()?;
     report.calibration = calibration;
-    cache_record.hits = rows.iter().filter(|r| r.cached).count();
-    cache_record.rejected_hits = rows.iter().filter(|r| r.cache_rejected.is_some()).count();
+    cache_record.count_rows(&rows);
     report.artifact_cache = Some(cache_record);
     let mut all_ok = machine_probe::clean_run(&report.calibration);
     for outcome in rows {

@@ -58,23 +58,29 @@ pub fn run_one(
         ));
     }
 
-    // a runner the cache check covered keeps the version it was checked
-    // under; one it did not cover never looks an entry up
-    let checked = cache.and_then(|c| c.version(&runner.name).map(|v| (c.cache, v.to_string())));
-    let version = match checked.as_ref().map(|(_, v)| v.clone()) {
-        Some(v) => v,
-        None => match runner.detect_version(workspace) {
-            Some(v) => v,
-            None => {
-                return Ok(RunOutcome::skip(
-                    &case.name,
-                    &runner.name,
-                    format!("{} not detected", runner.name),
-                ));
-            }
-        },
+    // the version is read again before every cell: a comparator that
+    // upgraded during the run builds this cell with the new one
+    let detected = match cache {
+        Some(c) => c.detect(runner, workspace),
+        None => runner.detect_version(workspace),
     };
-    let cache = checked.map(|(c, _)| c);
+    let Some(version) = detected else {
+        return Ok(RunOutcome::skip(
+            &case.name,
+            &runner.name,
+            format!("{} not detected", runner.name),
+        ));
+    };
+    let mut outcome = RunOutcome::new(&case.name, &runner.name);
+    // only a runner the cache check covered, still at the version it was
+    // checked under, looks an entry up or stores one
+    let at_check = cache.and_then(|c| c.version(&runner.name));
+    if at_check.is_some_and(|v| v != version) {
+        outcome.version_at_check = at_check.map(str::to_string);
+    }
+    let cache = cache
+        .filter(|_| at_check == Some(version.as_str()))
+        .map(|c| c.cache);
 
     let out_path = work_dir.join(out_name(&case.name, &runner.name));
     let ctx = TemplateContext {
@@ -84,7 +90,6 @@ pub fn run_one(
         workspace: workspace.to_string_lossy().to_string(),
     };
 
-    let mut outcome = RunOutcome::new(&case.name, &runner.name);
     let key = cache.and_then(|_| CellKey::of(runner, case, &src_path, workspace, &version));
     outcome.runtime_version = Some(version);
 

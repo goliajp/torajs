@@ -240,10 +240,10 @@ fn a_runner_the_check_did_not_cover_never_takes_an_entry() {
     assert_eq!(o.runtime_version.as_deref(), Some("cp-1.0"));
 }
 
-/// A checked runner keeps the version the check keyed it by: a version
-/// command that answers differently later does not change the key.
+/// A version command whose binary is unchanged since the check is not
+/// asked again: the row keeps the version the check keyed it by.
 #[test]
-fn a_checked_runner_is_not_detected_again() {
+fn a_checked_runner_with_the_same_binary_is_not_asked_again() {
     let t = TempDir::new("redetect");
     let cache = Cache::new(t.0.join("cache"));
     let version = t.0.join("version");
@@ -259,9 +259,74 @@ fn a_checked_runner_is_not_detected_again() {
         .unwrap();
     let ch = checked(&cache, &c, &r, &t.0);
 
+    // `/bin/cat` did not change, so the command, failing now, is not run
     std::fs::remove_file(&version).unwrap();
     let o = run_one(&c, &r, &t.0, &t.0, None, 1, Some(&ch)).unwrap();
     assert_eq!(o.status, Status::Ok, "{:?}", o.error);
     assert!(o.cached);
     assert_eq!(o.runtime_version.as_deref(), Some("cp-1.0"));
+    assert_eq!(o.version_at_check, None);
+}
+
+/// A version script put in place by rename, as an upgrade replaces a
+/// binary.
+fn version_script(dir: &Path, version: &str) -> std::path::PathBuf {
+    let p = dir.join("ver.sh");
+    let tmp = dir.join("ver.sh.tmp");
+    std::fs::write(&tmp, format!("#!/bin/sh\necho {version}\n")).unwrap();
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::rename(&tmp, &p).unwrap();
+    p
+}
+
+/// A comparator upgraded after the check: the row carries the version
+/// that built it, and the cell neither takes the entry stored under the
+/// old version nor stores one under the new.
+#[test]
+fn a_version_that_moved_during_the_run_bypasses_the_cache() {
+    let t = TempDir::new("moved");
+    let cache = Cache::new(t.0.join("cache"));
+    let r = Runner {
+        detect: version_script(&t.0, "cp-1.0").to_string_lossy().to_string(),
+        ..script_runner(true)
+    };
+    let c = script_case(&t.0);
+    let src = c.dir.join("main.c");
+    let old = CellKey::of(&r, &c, &src, &t.0, "cp-1.0").unwrap();
+    cache.store("k × cp", &old, &src, 4.0).unwrap();
+    let (ch, mut rec) = crate::artifact_cache::prepare(
+        &cache,
+        std::slice::from_ref(&c),
+        std::slice::from_ref(&r),
+        &t.0,
+        0,
+    )
+    .unwrap();
+    assert_eq!(
+        format!("{:?}", rec.runners[0].check),
+        r#"Match { cell: "k × cp" }"#
+    );
+
+    version_script(&t.0, "cp-2.0");
+    let work = t.0.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let o = run_one(&c, &r, &work, &t.0, None, 1, Some(&ch)).unwrap();
+    assert_eq!(o.status, Status::Ok, "{:?}", o.error);
+    assert!(!o.cached);
+    assert_eq!(o.cache_rejected, None);
+    assert_eq!(o.runtime_version.as_deref(), Some("cp-2.0"));
+    assert_eq!(o.version_at_check.as_deref(), Some("cp-1.0"));
+    assert_ne!(o.compile_ms, Some(4.0), "compile_ms is this run's");
+    let out = work.join(out_name("k", "cp"));
+    assert_eq!(std::fs::read_to_string(out).unwrap(), SCRIPT);
+
+    let new = CellKey::of(&r, &c, &src, &t.0, "cp-2.0").unwrap();
+    assert!(cache.lookup(&new).is_none(), "nothing stored under cp-2.0");
+    let kept = cache
+        .lookup(&old)
+        .expect("the cp-1.0 entry is left as it was");
+    assert_eq!(kept.compile_ms, 4.0);
+
+    rec.count_rows(std::slice::from_ref(&o));
+    assert_eq!((rec.hits, rec.rejected_hits, rec.version_moved), (0, 0, 1));
 }

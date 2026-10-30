@@ -31,6 +31,10 @@ pub struct RunOutcome {
     /// did not have the digest recorded when the entry was stored: the
     /// entry was removed and the cell compiled instead.
     pub cache_rejected: Option<CacheRejected>,
+    /// The version the cache check keyed this runner by, when the
+    /// runner's version at this cell was another one: the cell neither
+    /// looked an entry up nor stored one.
+    pub version_at_check: Option<String>,
     pub stdout_match: Option<bool>,
     pub error: Option<String>,
     /// The run step's raw wall-clock samples (ms), every pass

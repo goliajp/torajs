@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use super::{Cache, CellKey, Hit, cell_name, remove_entry, sha256_hex};
 use crate::case::Case;
 use crate::runner::{Runner, TemplateContext, resolve_src};
+use crate::version_probe::VersionProbe;
 
 /// What the run's cache did, written into the results file.
 #[derive(Debug, Serialize)]
@@ -32,6 +33,18 @@ pub struct CacheRecord {
     /// Rows whose entry's file, copied, did not have the recorded digest:
     /// the entry was removed and the cell compiled.
     pub rejected_hits: usize,
+    /// Rows whose runner had another version than the check keyed it
+    /// by: they neither looked an entry up nor stored one.
+    pub version_moved: usize,
+}
+
+impl CacheRecord {
+    /// Counts what the run's rows did with the cache.
+    pub fn count_rows(&mut self, rows: &[crate::outcome::RunOutcome]) {
+        self.hits = rows.iter().filter(|r| r.cached).count();
+        self.rejected_hits = rows.iter().filter(|r| r.cache_rejected.is_some()).count();
+        self.version_moved = rows.iter().filter(|r| r.version_at_check.is_some()).count();
+    }
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -68,10 +81,11 @@ pub enum Check {
 }
 
 /// The cache as a run may use it: only the runners `prepare` checked,
-/// under the version it detected for them.
+/// and only while each still has the version it detected for them.
 pub struct Checked<'a> {
     pub cache: &'a Cache,
     versions: HashMap<String, String>,
+    probe: VersionProbe,
 }
 
 impl Checked<'_> {
@@ -79,6 +93,11 @@ impl Checked<'_> {
     /// did not check that runner.
     pub fn version(&self, runner: &str) -> Option<&str> {
         self.versions.get(runner).map(String::as_str)
+    }
+
+    /// `runner`'s version as of now (`VersionProbe`).
+    pub fn detect(&self, runner: &Runner, workspace: &Path) -> Option<String> {
+        self.probe.detect(runner, workspace)
     }
 }
 
@@ -104,8 +123,9 @@ pub fn prepare<'a>(
     let mut per_runner = Vec::new();
     let mut checks = Vec::new();
     let mut versions = HashMap::new();
+    let probe = VersionProbe::default();
     for r in runners.iter().filter(|r| r.cache) {
-        let Some(version) = r.detect_version(workspace) else {
+        let Some(version) = probe.detect(r, workspace) else {
             checks.push(RunnerCheck {
                 runner: r.name.clone(),
                 entries_found: 0,
@@ -133,8 +153,14 @@ pub fn prepare<'a>(
         runners: checks,
         hits: 0,
         rejected_hits: 0,
+        version_moved: 0,
     };
-    Ok((Checked { cache, versions }, record))
+    let checked = Checked {
+        cache,
+        versions,
+        probe,
+    };
+    Ok((checked, record))
 }
 
 /// The cells of `r` that cache, keyed under `version`.
