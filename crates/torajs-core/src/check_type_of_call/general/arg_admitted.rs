@@ -232,14 +232,23 @@ fn any_into_scalar_param(ast: &Ast, callee: &ExprId, param_ty: &Type, arg_ty: &T
 
 /// An array of one function type into a parameter typed an array of
 /// another that a binding would take (`useG(fs)`): one array under both
-/// element types (`check::face_slots::record_array_flow`).
+/// element types (`check::face_slots::record_array_flow`). The element
+/// faces pair as a callback argument's do, so a value-returning
+/// function fits a `=> void` element: a call through an element of
+/// another face rides the boxed entry.
 fn fn_array_into_fn_array_param(checker: &Checker, param_ty: &Type, arg_ty: &Type) -> bool {
+    let tables = (
+        &checker.class_structs,
+        &checker.aliases,
+        &checker.generic_alias_decls,
+    );
+    let (Type::Array(p), Type::Array(a)) = (param_ty, arg_ty) else {
+        return false;
+    };
     crate::check::face_slots::fn_arrays(param_ty, arg_ty)
-        && crate::check_assignable::is_assignable_to_resolved(
-            param_ty,
-            arg_ty,
-            &checker.class_structs,
-            &checker.aliases,
-            &checker.generic_alias_decls,
-        )
+        && (crate::check_assignable::is_assignable_to_resolved(
+            param_ty, arg_ty, tables.0, tables.1, tables.2,
+        ) || crate::check_type_of_call_callback_subtype::matches_resolved(
+            p, a, tables.0, tables.1, tables.2,
+        ))
 }
