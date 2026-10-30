@@ -1,4 +1,4 @@
-use anyhow::{Context, Result};
+use anyhow::Result;
 use std::path::Path;
 
 use crate::artifact_cache::{Cache, CellKey, Checked, Hit};
@@ -8,6 +8,8 @@ pub use crate::outcome::{CacheRejected, RunOutcome, Status};
 use crate::runner::{Runner, TemplateContext};
 use exec_compile::{CompileError, exec_capture_status};
 pub use exec_compile::{artifact_only, compile_once};
+pub(crate) use replace::replace_with_copy;
+use replace::{read_with_mode, replace_with_bytes};
 
 /// The run command with the case's arguments appended.
 fn with_args(cmd: &str, args: &[String]) -> String {
@@ -116,8 +118,10 @@ pub fn run_one(
         };
         let first = cached_compile_ms.is_none();
         outcome.compile_ms = cached_compile_ms;
-        if let (Some(hit), Some(c), Some(k)) = (hit, cache, &key) {
-            take_hit(c, k, hit, &out_path, &mut outcome)?;
+        if let (Some(hit), Some(c), Some(k)) = (hit, cache, &key)
+            && !take_hit(c, k, hit, &out_path, &mut outcome)?
+        {
+            return Ok(outcome);
         }
         if !outcome.cached && !reused {
             if !compile(case, runner, &compile_cmd, first, &mut outcome) {
@@ -164,47 +168,44 @@ pub fn run_one(
     Ok(outcome)
 }
 
-/// Copies a hit's artifact to `{out}` and takes it only when the copy has
-/// the digest recorded with the entry: the spot check reads one entry's
-/// file per runner, and the bytes of every other entry are first read
-/// here. A copy that differs, or that cannot be made, removes the entry
-/// and leaves the row uncached, so the caller compiles.
+/// Copies a hit's artifact to `{out}` and takes it only when the bytes
+/// read from the entry have the digest recorded with it: the spot check
+/// reads one entry's file per runner, and the bytes of every other entry
+/// are first read here. An entry that cannot be read, or whose bytes
+/// differ, is removed and the row left uncached, so the caller compiles.
+/// `{out}` that cannot be written fails the row, as after a compile, and
+/// keeps the entry. `false` = the row is finished.
 fn take_hit(
     cache: &Cache,
     key: &CellKey,
     hit: Hit,
     out_path: &Path,
     outcome: &mut RunOutcome,
-) -> Result<()> {
-    let copied = replace_with_copy(&hit.bin, out_path)
+) -> Result<bool> {
+    let read = read_with_mode(&hit.bin);
+    let copied = read
+        .as_ref()
         .ok()
-        .and_then(|()| file_sha256_hex(out_path));
-    if copied.as_deref() == Some(hit.sha256.as_str()) {
-        outcome.compile_ms = Some(hit.compile_ms);
-        outcome.cached = true;
-    } else {
-        cache.remove(key)?;
-        outcome.cache_rejected = Some(CacheRejected {
-            recorded: hit.sha256,
-            copied,
-        });
+        .map(|(bytes, _)| crate::artifact_cache::sha256_hex(bytes));
+    match read {
+        Ok((bytes, mode)) if copied.as_deref() == Some(hit.sha256.as_str()) => {
+            if let Err(e) = replace_with_bytes(&bytes, mode, out_path) {
+                outcome.status = Status::Failed;
+                outcome.error = Some(format!("{e:#}"));
+                return Ok(false);
+            }
+            outcome.compile_ms = Some(hit.compile_ms);
+            outcome.cached = true;
+        }
+        _ => {
+            cache.remove(key)?;
+            outcome.cache_rejected = Some(CacheRejected {
+                recorded: hit.sha256,
+                copied,
+            });
+        }
     }
-    Ok(())
-}
-
-/// Puts a new copy of `from` at `to`. `to` is unlinked first: when a busy
-/// probe redoes a cell, `to` is the binary that just ran, and copying over
-/// it rewrites that same vnode (O_TRUNC), so the kernel's cached code
-/// signature no longer matches the bytes and the next exec is SIGKILLed.
-pub(crate) fn replace_with_copy(from: &Path, to: &Path) -> Result<()> {
-    match std::fs::remove_file(to) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e).with_context(|| format!("removing {}", to.display())),
-    }
-    std::fs::copy(from, to)
-        .with_context(|| format!("copying {} to {}", from.display(), to.display()))?;
-    Ok(())
+    Ok(true)
 }
 
 /// Builds the artifact at `{out}` and, on the first pass, times the
@@ -279,5 +280,6 @@ pub(crate) fn preview(s: &str) -> String {
 }
 
 mod exec_compile;
+mod replace;
 #[cfg(test)]
 mod tests;
