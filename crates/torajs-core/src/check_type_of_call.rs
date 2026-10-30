@@ -57,6 +57,7 @@ pub(crate) fn check(
     callee: &ExprId,
     args: &Vec<ExprId>,
 ) -> Result<Type, String> {
+    let callee = &fn_slot_ret::asserted::method_callee(checker, ast, eid, *callee);
     let ty = routes(checker, ast, eid, callee, args)?;
     hof_elem_params::record(checker, ast, *callee, args);
     crate::check_stmt_let_decl::held_any::face_class::check_call(checker, ast, *callee, args)?;

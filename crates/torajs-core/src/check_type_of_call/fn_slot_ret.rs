@@ -31,7 +31,7 @@ use crate::check::{Checker, FnSlot, Type};
 use crate::check_type_ann::resolve_type_ann_full;
 use joined::joined_slot;
 
-mod asserted;
+pub(crate) mod asserted;
 mod call_store;
 pub(crate) mod cast_face;
 mod joined;
@@ -57,6 +57,10 @@ pub(crate) struct SlotRet {
     pub(crate) discarded: HashSet<ExprId>,
     /// The statement-position call being typed, if any.
     pub(crate) stmt_call: Option<ExprId>,
+    /// The calls through a face asserted on a typed method or field
+    /// read that is that member's own face, keyed to the member read
+    /// they call as (`asserted::method_callee`).
+    pub(crate) asserted_methods: HashMap<ExprId, ExprId>,
 }
 
 /// A `=> void` callback `cb` whose answer an array method keeps

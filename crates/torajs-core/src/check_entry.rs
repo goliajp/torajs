@@ -164,6 +164,10 @@ fn check_round(
     if crate::check_type_of_call_callback_subtype::void_widen::seen() {
         mono.mono_ast.void_slot_value_fns.clear();
     }
+    crate::check_type_of_call::fn_slot_ret::asserted::strip(
+        &mut mono.mono_ast,
+        &c.fn_slot_ret.asserted_methods,
+    );
     mono.mono_ast.face_slots = std::mem::take(&mut c.face_slots);
     mono.mono_ast.face_slots.ret_any = std::mem::take(&mut c.fn_slot_ret.any);
     mono.mono_ast.number_dicts = c.unions.number_dicts();

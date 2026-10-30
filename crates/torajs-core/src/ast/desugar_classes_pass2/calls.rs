@@ -30,8 +30,13 @@ pub(super) fn rewrite_method_call(
     args_clone: Vec<ExprId>,
     t: &Pass2Tables<'_>,
 ) {
+    // A type asserted on the read (`(c.m as F)()`) keeps the Reference
+    // (§13.2.10): the call is the method call when the face is the
+    // method's own, which the checker decides on the recorded original.
+    let member_id = asserted_member(ast, callee_id);
+    let asserted = member_id != callee_id;
     // Look at what the callee is pointing at.
-    if let Expr::Member { obj, name } = &ast.exprs[callee_id.0 as usize] {
+    if let Expr::Member { obj, name } = &ast.exprs[member_id.0 as usize] {
         let m_name = name.clone();
         let obj_id = *obj;
         if let Some(owners) = t.method_owners.get(&m_name) {
@@ -77,6 +82,7 @@ pub(super) fn rewrite_method_call(
                         callee_id,
                         obj_id,
                         &args_clone,
+                        asserted,
                     );
                     let mangled = format!("__cm_{}__{m_name}", owners[0]);
                     let new_callee = ast.add_expr(Expr::Ident(mangled));
@@ -95,6 +101,7 @@ pub(super) fn rewrite_method_call(
                     callee_id,
                     obj_id,
                     &args_clone,
+                    asserted,
                 );
                 let mangled = format!("__dispatch_{m_name}");
                 let new_callee = ast.add_expr(Expr::Ident(mangled));
@@ -108,5 +115,21 @@ pub(super) fn rewrite_method_call(
             }
             // else: sibling collision — leave Member call AS-IS.
         }
+    }
+}
+
+/// The member read under the assertions of `callee` when at least one
+/// asserts a type (not only `!`); `callee` itself otherwise.
+fn asserted_member(ast: &Ast, callee: ExprId) -> ExprId {
+    let mut e = callee;
+    let mut asserted = false;
+    while let Expr::As { expr, ty_ann } = &ast.exprs[e.0 as usize] {
+        asserted |= ty_ann != "__nonnull__";
+        e = *expr;
+    }
+    if asserted && matches!(ast.exprs[e.0 as usize], Expr::Member { .. }) {
+        e
+    } else {
+        callee
     }
 }

@@ -37,14 +37,16 @@ use crate::check::{Checker, Type};
 /// Record the original member-call shape of a name-based class-method
 /// rewrite (hop 1 above). Called by `desugar_classes` just before it
 /// overwrites `ast.exprs[call_idx]` with the mangled-ident call. The
-/// alt node's callee still points at the intact `Expr::Member` node;
-/// its args are the original user args (receiver not prepended).
+/// alt node's callee still points at the intact `Expr::Member` node
+/// (or at the assertion on it, when `asserted`); its args are the
+/// original user args (receiver not prepended).
 pub(crate) fn record_speculative_rewrite(
     ast: &mut Ast,
     call_idx: usize,
     callee_id: ExprId,
     obj_id: ExprId,
     args: &[ExprId],
+    asserted: bool,
 ) {
     let recv_is_this = matches!(&ast.exprs[obj_id.0 as usize], Expr::This)
         || matches!(&ast.exprs[obj_id.0 as usize], Expr::Ident(n) if n == "__this");
@@ -59,7 +61,12 @@ pub(crate) fn record_speculative_rewrite(
         // super call.
         ast.cm_this_static_calls
             .insert(ExprId(call_idx as u32), callee_id);
-        return;
+        // a type asserted on the read (`(this.m as F)()`) is the method
+        // call only when the face is the method's own, which the checker
+        // decides on the original
+        if !asserted {
+            return;
+        }
     }
     let alt = ast.add_expr(Expr::Call {
         callee: callee_id,
@@ -116,6 +123,10 @@ impl Checker {
         args: &[ExprId],
     ) -> Option<Result<Type, String>> {
         let &alt_id = ast.speculative_cm_rewrites.get(&eid)?;
+        if !self.asserted_face_is_own(ast, alt_id) {
+            self.demoted_cm_rewrites.insert(eid, alt_id);
+            return Some(self.type_of(ast, alt_id));
+        }
         let &recv_eid = args.first()?;
         // Primitive literals (`(3).toString()` / `true.toString()` /
         // `10n.toString()` / `"hi".toString()`) are pure-typed like
@@ -203,6 +214,27 @@ impl Checker {
         }
         self.demoted_cm_rewrites.insert(eid, alt_id);
         Some(self.type_of(ast, alt_id))
+    }
+
+    /// Over the original call `alt` of a rewrite whose callee asserts a
+    /// type on the method read (`(c.m as F)()`), is the asserted face
+    /// the face the read has? True when nothing is asserted.
+    fn asserted_face_is_own(&mut self, ast: &Ast, alt: ExprId) -> bool {
+        let Expr::Call { callee, .. } = ast.get_expr(alt) else {
+            return true;
+        };
+        let mut member = *callee;
+        let mut asserted = false;
+        while let Expr::As { expr, ty_ann } = ast.get_expr(member) {
+            asserted |= ty_ann != "__nonnull__";
+            member = *expr;
+        }
+        if !asserted {
+            return true;
+        }
+        let face = self.type_of(ast, *callee);
+        let own = self.type_of(ast, member);
+        matches!((face, own), (Ok(f @ Type::Function(..)), Ok(o)) if f == o)
     }
 
     /// True iff the receiver's field-name sequence equals some generic
