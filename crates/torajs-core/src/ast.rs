@@ -428,7 +428,7 @@ pub use inject_promise_finally::inject_promise_finally;
 pub use interface_extends::flatten_interface_extends;
 pub use jsx::{
     JsxAttr, JsxAttrValue, JsxChild, JsxConfig, JsxElement, JsxName, JsxOrigin, JsxStr,
-    clean_jsx_text, collect_jsx_pragmas, decode_jsx, desugar_jsx, reject_jsx,
+    clean_jsx_text, collect_jsx_pragmas, decode_jsx, desugar_jsx,
 };
 pub use let_owned_elems::analyze_let_owned_elems;
 pub use lift_arrow_fns::lift_arrow_fns;

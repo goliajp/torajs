@@ -1,6 +1,6 @@
 use crate::ast::{
     Ast, Expr, ExprId, JsxAttr, JsxAttrValue, JsxChild, JsxElement, JsxName, clean_jsx_text,
-    desugar_jsx, reject_jsx,
+    desugar_jsx,
 };
 use crate::parser::Dialect;
 
@@ -195,12 +195,12 @@ fn malformed_elements_are_refused() {
 }
 
 #[test]
-fn lowering_refuses_the_tree_at_the_element() {
-    let ast = parse_tsx("const a = 1;\nconst e = <br />;").unwrap();
-    let err = reject_jsx(&ast).unwrap_err();
+fn lowering_refuses_the_tree_without_the_classic_runtime() {
+    let mut ast = parse_tsx("const a = 1;\nconst e = <br />; /* @jsx h */").unwrap();
+    let err = desugar_jsx(&mut ast, 0).unwrap_err();
     assert!(err.starts_with("JSX is not supported yet at 23:"), "{err}");
-    let ast = parse_tsx("const a = <T,>(o: T) => o;").unwrap();
-    assert!(reject_jsx(&ast).is_ok());
+    let mut ast = parse_tsx("const a = <T,>(o: T) => o;").unwrap();
+    assert!(desugar_jsx(&mut ast, 0).is_ok());
 }
 
 #[test]

@@ -28,5 +28,26 @@ fn a_user_written_callback_return_is_not_contextual() {
     assert_eq!(contextual_ret_fns(src), 0);
 }
 
+/// The pre-resolve gates' exit status over a `.tsx` source.
+fn tsx_gate(src: &str) -> Result<(), u8> {
+    let d = torajs_core::dialect::Dialect::Tsx;
+    let tokens = lexer::tokenize_as(src, false, d).expect("fixture lexes");
+    let mut ast = parser::parse_program(src, &tokens, false, d).expect("fixture parses");
+    super::run_pre_resolve_gates(&mut ast)
+}
+
+#[test]
+fn jsx_without_the_classic_runtime_stays_unsupported() {
+    assert_eq!(tsx_gate("/** @jsx h */ const e = <a />;"), Err(3));
+    assert_eq!(
+        tsx_gate("/** @jsxRuntime automatic */ const e = <a />;"),
+        Err(3)
+    );
+    assert_eq!(
+        tsx_gate("/** @jsxRuntime classic */ const e = <a />;"),
+        Ok(())
+    );
+}
+
 mod iface;
 mod reduce_acc;

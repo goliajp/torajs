@@ -16,17 +16,6 @@ pub use text::{clean_jsx_text, decode_jsx};
 use super::{Ast, ExprId};
 use torajs_wtf8::Wtf8Buf;
 
-/// Refuses a program holding JSX: the parser builds the tree, nothing
-/// lowers it yet. Names the first element in source order.
-pub fn reject_jsx(ast: &Ast) -> Result<(), String> {
-    match ast.jsx_at {
-        None => Ok(()),
-        Some(at) => Err(format!(
-            "JSX is not supported yet at {at}: the element parses, but nothing lowers it"
-        )),
-    }
-}
-
 /// What a desugared JSX call was written as: the element's name
 /// (none for a fragment), and whether it named an intrinsic element
 /// (passed as a string) rather than a component value.
