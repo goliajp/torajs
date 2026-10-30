@@ -33,7 +33,7 @@
 
 use crate::ast::PropKey;
 use crate::ast::{Ast, Expr, ExprId};
-use crate::check::{Checker, DiagPush, Type};
+use crate::check::{Checker, DiagPush, StructFields, Type};
 
 /// A class instance is a struct; these two arms just never said so.
 ///
@@ -267,39 +267,53 @@ fn try_match_assign(
                 "Object.assign target must be a struct, got {target_ty:?}"
             )));
         };
-        let sinks = own_property_sink_types((&*checker, ast), t_fields);
-        for (i, src_id) in args[1..].iter().enumerate() {
-            let source_ty = match checker.type_of(ast, *src_id) {
-                Ok(t) => unwrap_class(checker, t),
-                Err(e) => return Some(Err(e)),
-            };
-            let Type::Struct(s_fields) = &source_ty else {
-                return Some(Err(format!(
-                    "Object.assign source[{i}] must be a struct, got {source_ty:?}"
-                )));
-            };
-            for (key, read_ty) in own_property_types(s_fields) {
-                let Some((_, accepts)) = sinks.iter().find(|(k, _)| *k == key) else {
-                    return Some(Err(format!(
-                        "Object.assign source[{i}] has property `{}`, which the target struct has no slot for; target={target_ty:?}",
-                        key.lossy()
-                    )));
-                };
-                // A get-only target property accepts nothing — the write
-                // is a strict-mode TypeError (ES §10.1.9), which SSA-lower
-                // emits. It is a RUNTIME throw, so it must typecheck.
-                let Some(write_ty) = accepts else { continue };
-                if *write_ty != read_ty {
-                    return Some(Err(format!(
-                        "Object.assign source[{i}] property `{}` is {read_ty:?}, but the target takes {write_ty:?}",
-                        key.lossy()
-                    )));
-                }
-            }
-        }
-        return Some(Ok(target_ty));
+        return Some(
+            check_struct_sources(checker, ast, &args[1..], &target_ty, t_fields)
+                .map(|()| target_ty),
+        );
     }
     None
+}
+
+/// Each source of an `Object.assign` onto a struct target `target_ty`
+/// (fields `t_fields`): every property a source enumerates must land
+/// on a target property that takes its type.
+fn check_struct_sources(
+    checker: &mut Checker,
+    ast: &Ast,
+    sources: &[ExprId],
+    target_ty: &Type,
+    t_fields: &StructFields,
+) -> Result<(), String> {
+    let sinks = own_property_sink_types((&*checker, ast), t_fields);
+    for (i, src_id) in sources.iter().enumerate() {
+        let source_ty = checker.type_of(ast, *src_id)?;
+        let source_ty = unwrap_class(checker, source_ty);
+        let Type::Struct(s_fields) = &source_ty else {
+            return Err(format!(
+                "Object.assign source[{i}] must be a struct, got {source_ty:?}"
+            ));
+        };
+        for (key, read_ty) in own_property_types(s_fields) {
+            let Some((_, accepts)) = sinks.iter().find(|(k, _)| *k == key) else {
+                return Err(format!(
+                    "Object.assign source[{i}] has property `{}`, which the target struct has no slot for; target={target_ty:?}",
+                    key.lossy()
+                ));
+            };
+            // A get-only target property accepts nothing — the write
+            // is a strict-mode TypeError (ES §10.1.9), which SSA-lower
+            // emits. It is a RUNTIME throw, so it must typecheck.
+            let Some(write_ty) = accepts else { continue };
+            if *write_ty != read_ty {
+                return Err(format!(
+                    "Object.assign source[{i}] property `{}` is {read_ty:?}, but the target takes {write_ty:?}",
+                    key.lossy()
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The own properties a struct's layout enumerates, in declaration

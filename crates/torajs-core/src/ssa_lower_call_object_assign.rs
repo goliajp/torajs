@@ -149,9 +149,25 @@ pub(crate) fn try_lower(
     let Type::Obj(t_sid) = target_ty else {
         panic!("ssa-lower: Object.assign target must be a struct, got {target_ty:?}");
     };
+    assign_struct_sources(ctx, &args[1..], target_op, t_sid);
+    // RFC 20260705 owned-result invariant: ES answers the target;
+    // the pass-through result carries its own ref (dedicated path,
+    // bypasses integrity's lower_noop).
+    ctx.emit_owned_result_inc(target_op, target_ty);
+    Some(target_op)
+}
+
+/// Each source onto a struct target, property by property: a source
+/// getter answers its value, a target setter receives it.
+fn assign_struct_sources(
+    ctx: &mut LowerCtx<'_>,
+    sources: &[ExprId],
+    target_op: Operand,
+    t_sid: crate::ssa::StructId,
+) {
     let t_layout = ctx.struct_layouts[t_sid.0 as usize].clone();
     let sinks = own_prop_sinks(&t_layout);
-    for src_eid in &args[1..] {
+    for src_eid in sources {
         let source_op = ctx.lower_expr(*src_eid);
         let src_ty = ctx.operand_ty(&source_op);
         let Type::Obj(s_sid) = src_ty else {
@@ -230,11 +246,6 @@ pub(crate) fn try_lower(
         // (`Object.assign(t, { a: 1 })`) is released here
         ctx.release_owned_temp(*src_eid, &source_op);
     }
-    // RFC 20260705 owned-result invariant: ES answers the target;
-    // the pass-through result carries its own ref (dedicated path,
-    // bypasses integrity's lower_noop).
-    ctx.emit_owned_result_inc(target_op, target_ty);
-    Some(target_op)
 }
 
 /// One `anyv_assign` call per source onto the any-lane walk target. A
