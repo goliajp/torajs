@@ -1,0 +1,16 @@
+0 ok 2.5!
+0 ok 1.5!
+0 TypeError cannot read string through the field `v: f64`
+0 TypeError cannot read string through the field `v: f64`
+0 ok 3.5!
+1 ok 2.5!
+1 ok 1.5!
+1 TypeError cannot return string from function returning `number`
+1 TypeError cannot return string from function returning `number`
+1 ok 3.5!
+2 ok 2.5!
+2 ok 1.5!
+2 TypeError cannot return string from function returning `number`
+2 TypeError cannot return string from function returning `number`
+2 ok 3.5!
+after
