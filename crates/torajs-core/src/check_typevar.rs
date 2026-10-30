@@ -129,7 +129,7 @@ pub(crate) fn unify_typevar(
                         other => unify_typevar(elem, other, subst, parents)?,
                     }
                 }
-                return unify_typevar(p_ret, a_ret, subst, parents);
+                return unify_ret(p_ret, a_ret, subst, parents);
             }
             // TS function-type compatibility — an actual that
             // accepts FEWER parameters than the pattern provides is
@@ -150,7 +150,7 @@ pub(crate) fn unify_typevar(
             for (pa, aa) in p_args.iter().zip(a_args.iter()) {
                 unify_typevar(pa, aa, subst, parents)?;
             }
-            unify_typevar(p_ret, a_ret, subst, parents)
+            unify_ret(p_ret, a_ret, subst, parents)
         }
         (Type::Struct(p_fields), Type::Struct(a_fields)) => {
             if p_fields.len() != a_fields.len() {
@@ -205,6 +205,21 @@ pub(crate) fn unify_typevar(
         (a, b) if a == b => Ok(()),
         (a, b) => Err(format!("expected {a:?}, got {b:?}")),
     }
+}
+
+/// A function type's return slot. A `void` return in the pattern takes
+/// a callback returning anything and binds nothing from it: the callee
+/// discards the result (TS assignability of any return type to void).
+fn unify_ret(
+    p_ret: &Type,
+    a_ret: &Type,
+    subst: &mut HashMap<String, Type>,
+    parents: &HashMap<String, Option<String>>,
+) -> Result<(), String> {
+    if matches!(p_ret, Type::Void) {
+        return Ok(());
+    }
+    unify_typevar(p_ret, a_ret, subst, parents)
 }
 
 /// Replace every `TypeVar(name)` inside `ty` with the binding from `subst`.
