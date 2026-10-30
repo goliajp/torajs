@@ -78,3 +78,18 @@ try {
 } catch (err) {
   console.log("caught", err instanceof TypeError);
 }
+
+// a class method and a nested declaration take the same call
+class C {
+  m(...xs: number[]) {
+    console.log(xs.length, typeof xs[1]);
+  }
+}
+new C().m(...mixed);
+function outer() {
+  function inner(...xs: number[]) {
+    console.log(xs.length, typeof xs[1]);
+  }
+  inner(...mixed);
+}
+outer();
