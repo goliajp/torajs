@@ -84,6 +84,11 @@ pub(crate) fn synthesize(
     }
 }
 
+/// The body a void entry named `entry` calls, by name.
+pub(crate) fn body_of(entry: &str) -> Option<&str> {
+    entry.strip_prefix(PREFIX)
+}
+
 /// The void entry minted for `name`, if it has one.
 pub(crate) fn entry_of(
     ast: &Ast,

@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use crate::ssa::{FuncId, InstKind, Module, Operand, StructId, Type};
 use crate::ssa_lower::CLOSURE_CAP_BASE_OFF;
+use crate::ssa_lower_boxed_entry::void_entry;
 
 use super::Scan;
 /// Per lifted closure, the `(type, boxed)` of each env capture slot,
@@ -15,7 +16,9 @@ pub(crate) type EnvLayouts = HashMap<FuncId, Vec<(Type, bool)>>;
 
 /// The env layouts from lowering's capture side channel, keyed by
 /// the function that reads each env: an any-widened clone of a lifted
-/// body enters with the original's env (`clone_origin`).
+/// body enters with the original's env (`clone_origin`), and so does
+/// a body's void entry, which is the `fn_addr` its cells are built
+/// with.
 pub(crate) fn env_layouts(
     module: &Module,
     captures: &HashMap<String, Vec<(String, Type, bool)>>,
@@ -26,7 +29,10 @@ pub(crate) fn env_layouts(
         .iter()
         .enumerate()
         .filter_map(|(i, f)| {
-            let origin = clone_origin.get(&f.name).unwrap_or(&f.name);
+            let origin = match clone_origin.get(&f.name) {
+                Some(o) => o.as_str(),
+                None => void_entry::body_of(&f.name).unwrap_or(&f.name),
+            };
             let caps = captures.get(origin)?;
             Some((
                 FuncId(i as u32),

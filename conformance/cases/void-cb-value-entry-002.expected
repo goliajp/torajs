@@ -1,0 +1,7 @@
+function 1 true true
+faces 1,2,3
+box P1,P111 111
+kept k1,k2 2
+arg 7,8,2,3
+cap cs
+ran async
