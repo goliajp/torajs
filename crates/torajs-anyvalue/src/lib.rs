@@ -294,6 +294,7 @@ mod set_like;
 mod set_like_ops;
 mod str_iterator;
 mod str_match_custom;
+mod struct_accessor_chain;
 mod struct_error_msg;
 mod struct_field_ffi;
 mod struct_field_set;

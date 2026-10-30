@@ -341,6 +341,38 @@ pub unsafe extern "C" fn __torajs_struct_accessor_method_find_flags(
     }
 }
 
+/// A CLASS accessor row's `__cmany_` twin by the property it stands
+/// for — the body to run when the receiver is NOT an instance of the
+/// declaring class (a dynobj that inherits the accessor through
+/// `Object.create(instance)`): the twin reads `this` through GetV,
+/// where the mono adapter reads the owning class's field offsets.
+/// NULL when the class declares no such accessor or the body minted
+/// no twin (a this-free body, which any receiver may run as mono).
+///
+/// # Safety
+/// `layout` / `name` as in [`__torajs_struct_accessor_method_find`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_struct_accessor_twin_find(
+    layout: *const StructLayoutEntry,
+    name: *const u8,
+    name_len: u32,
+    kind: u8,
+) -> *const core::ffi::c_void {
+    if layout.is_null() || name.is_null() {
+        return core::ptr::null();
+    }
+    let Some(kind) = AccessorKind::from_raw(kind) else {
+        return core::ptr::null();
+    };
+    // SAFETY: caller contract above.
+    let entry = unsafe { &*layout };
+    let prop = unsafe { core::slice::from_raw_parts(name, name_len as usize) };
+    match entry.find_accessor_method_meta(prop, kind) {
+        Some(m) => m.twin,
+        None => core::ptr::null(),
+    }
+}
+
 /// Enumerate side — the record count for the register-time method
 /// reification walk (`__torajs_anyv_class_register`, RFC
 /// 20260717-class-first-class-value knife B). NULL layout answers 0.
@@ -577,6 +609,25 @@ mod tests {
             assert!(
                 __torajs_struct_accessor_method_find(p, NAME_GETTER_B.as_ptr(), 10, 0).is_null()
             );
+        }
+    }
+
+    #[test]
+    fn accessor_twin_find_answers_the_row_twin_per_half() {
+        const TWIN_G: *const core::ffi::c_void = 0xC000usize as *const _;
+        let mut img = accessor_image();
+        img.methods[0].twin = TWIN_G;
+        let e = two_method_entry(&img);
+        let p = &e as *const StructLayoutEntry;
+        unsafe {
+            assert_eq!(
+                __torajs_struct_accessor_twin_find(p, b"b".as_ptr(), 1, 0),
+                TWIN_G
+            );
+            // The setter row minted no twin (a this-free body).
+            assert!(__torajs_struct_accessor_twin_find(p, b"b".as_ptr(), 1, 1).is_null());
+            assert!(__torajs_struct_accessor_twin_find(p, b"x".as_ptr(), 1, 0).is_null());
+            assert!(__torajs_struct_accessor_twin_find(p, b"b".as_ptr(), 1, 7).is_null());
         }
     }
 

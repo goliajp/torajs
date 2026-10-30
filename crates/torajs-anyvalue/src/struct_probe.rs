@@ -391,6 +391,10 @@ pub unsafe extern "C" fn __torajs_any_accessor_get(
         {
             return crate::proxy::get(as_void_ptr(proxy), key, recv);
         }
+        // A struct accessor up a dynobj's (or re-parented struct's) chain.
+        if let Some(v) = crate::struct_accessor_chain::chain_get(recv, key) {
+            return v;
+        }
         if cell_tag != Tag::Obj as u16 {
             // An accessor the receiver's family carries — the third
             // shape that answers the sentinel with a zero value
