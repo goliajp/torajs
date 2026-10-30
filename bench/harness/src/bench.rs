@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use std::path::Path;
 
-use crate::artifact_cache::{Cache, CellKey, Hit};
+use crate::artifact_cache::{Cache, CellKey, Checked, Hit};
 use crate::case::Case;
 use crate::exec::{PER_EXEC_TIMEOUT, spawn_output_bounded};
 use crate::hyperfine::hyperfine_one;
@@ -47,7 +47,7 @@ pub fn run_one(
     workspace: &Path,
     cached_compile_ms: Option<f64>,
     pass: usize,
-    cache: Option<&Cache>,
+    cache: Option<&Checked>,
 ) -> Result<RunOutcome> {
     let src_path = crate::runner::resolve_src(&case.dir, &runner.src_filename);
     if !src_path.exists() {
@@ -58,16 +58,23 @@ pub fn run_one(
         ));
     }
 
-    let version = match runner.detect_version(workspace) {
+    // a runner the cache check covered keeps the version it was checked
+    // under; one it did not cover never looks an entry up
+    let checked = cache.and_then(|c| c.version(&runner.name).map(|v| (c.cache, v.to_string())));
+    let version = match checked.as_ref().map(|(_, v)| v.clone()) {
         Some(v) => v,
-        None => {
-            return Ok(RunOutcome::skip(
-                &case.name,
-                &runner.name,
-                format!("{} not detected", runner.name),
-            ));
-        }
+        None => match runner.detect_version(workspace) {
+            Some(v) => v,
+            None => {
+                return Ok(RunOutcome::skip(
+                    &case.name,
+                    &runner.name,
+                    format!("{} not detected", runner.name),
+                ));
+            }
+        },
     };
+    let cache = checked.map(|(c, _)| c);
 
     let out_path = work_dir.join(out_name(&case.name, &runner.name));
     let ctx = TemplateContext {

@@ -118,14 +118,14 @@ fn spot_check_keeps_a_matching_entry_and_clears_a_stale_one() {
     let cases = [c];
     let runners = [r];
 
-    let empty = prepare(&cache, &cases, &runners, &t.0, 7).unwrap();
+    let empty = prepare(&cache, &cases, &runners, &t.0, 7).unwrap().1;
     assert_eq!(empty.entries_found, 0);
     assert_eq!(empty.runners.len(), 1);
     assert_eq!(empty.runners[0].check, Check::NoEntry);
 
     // an entry equal to what the compiler makes now
     store_bytes(&cache, &t.0, "k × cp", &k, "source bytes");
-    let rec = prepare(&cache, &cases, &runners, &t.0, 7).unwrap();
+    let rec = prepare(&cache, &cases, &runners, &t.0, 7).unwrap().1;
     assert_eq!(rec.check_seed, 7);
     assert_eq!(rec.entries_found, 1);
     assert_eq!(
@@ -138,7 +138,7 @@ fn spot_check_keeps_a_matching_entry_and_clears_a_stale_one() {
 
     // an entry the compiler no longer makes
     store_bytes(&cache, &t.0, "k × cp", &k, "older bytes");
-    let rec = prepare(&cache, &cases, &runners, &t.0, 7).unwrap();
+    let rec = prepare(&cache, &cases, &runners, &t.0, 7).unwrap().1;
     assert_eq!(
         rec.runners[0].check,
         Check::MismatchCleared {
@@ -156,7 +156,7 @@ fn spot_check_keeps_a_matching_entry_and_clears_a_stale_one() {
     store_bytes(&cache, &t.0, "k × cp", &k, "source bytes");
     let bin = cache.lookup(&k).unwrap().bin;
     std::fs::write(&bin, "source bytes, altered").unwrap();
-    let rec = prepare(&cache, &cases, &runners, &t.0, 7).unwrap();
+    let rec = prepare(&cache, &cases, &runners, &t.0, 7).unwrap().1;
     assert_eq!(
         rec.runners[0].check,
         Check::MismatchCleared {
@@ -190,7 +190,7 @@ fn spot_check_builds_at_the_fixed_cell_path() {
         .unwrap();
     store_bytes(&cache, &t.0, "k × cp", &k, &build.to_string_lossy());
 
-    let rec = prepare(&cache, &[c], &[r], &t.0, 3).unwrap();
+    let rec = prepare(&cache, &[c], &[r], &t.0, 3).unwrap().1;
     assert!(matches!(rec.runners[0].check, Check::Match { .. }));
     assert_eq!(
         std::fs::read_to_string(&build).unwrap(),
@@ -240,7 +240,7 @@ fn a_stale_runner_is_cleared_alone() {
                 "older",
             );
         }
-        let rec = prepare(&cache, &cases, &runners, &t.0, seed).unwrap();
+        let rec = prepare(&cache, &cases, &runners, &t.0, seed).unwrap().1;
         assert_eq!(rec.entries_found, 4);
         assert_eq!(rec.runners.len(), 2, "the uncached runner is not checked");
         assert_eq!(rec.runners[0].runner, "cp");
@@ -265,7 +265,7 @@ fn a_stale_runner_is_cleared_alone() {
             assert!(cache.lookup(&key_for(c, &runners[1], &t.0)).is_some());
             assert!(cache.lookup(&key_for(c, &runners[2], &t.0)).is_none());
         }
-        let again = prepare(&cache, &cases, &runners, &t.0, seed).unwrap();
+        let again = prepare(&cache, &cases, &runners, &t.0, seed).unwrap().1;
         assert_eq!(again.entries_found, 2);
         assert!(matches!(again.runners[0].check, Check::Match { .. }));
         assert_eq!(again.runners[1].check, Check::NoEntry);
@@ -322,7 +322,9 @@ fn eviction_drops_outgrown_keys_of_the_runs_cells_only() {
         .iter()
         .map(|k| dir_bytes(&cache.dir().join(k.digest())))
         .sum();
-    let rec = prepare(&cache, std::slice::from_ref(&a), &[r], &t.0, 1).unwrap();
+    let rec = prepare(&cache, std::slice::from_ref(&a), &[r], &t.0, 1)
+        .unwrap()
+        .1;
     assert_eq!(rec.evicted_entries, 4);
     assert_eq!(rec.evicted_bytes, bytes);
     for k in gone {

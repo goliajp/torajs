@@ -56,7 +56,7 @@ pub struct Passes<'a> {
     /// Run command of the compiled calibration binary, args included;
     /// `None` skips calibration.
     pub calibration_bin: Option<String>,
-    pub cache: Option<&'a crate::artifact_cache::Cache>,
+    pub cache: Option<&'a crate::artifact_cache::Checked<'a>>,
 }
 
 /// Compiles the calibration program with the `c` runner's own compile

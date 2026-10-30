@@ -377,7 +377,8 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
         None => None,
     };
     let cache = artifact_cache::Cache::new(workspace.join(artifact_cache::DIR));
-    let mut cache_record = artifact_cache::prepare(&cache, &cases, &runners, workspace, seed)?;
+    let (checked, mut cache_record) =
+        artifact_cache::prepare(&cache, &cases, &runners, workspace, seed)?;
     eprintln!(
         "→ artifact cache {}: evicted {} ({} bytes), {} entries",
         cache.dir().display(),
@@ -399,7 +400,7 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
         workspace,
         seed,
         calibration_bin,
-        cache: Some(&cache),
+        cache: Some(&checked),
     }
     .run()?;
     report.calibration = calibration;

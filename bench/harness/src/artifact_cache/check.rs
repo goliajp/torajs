@@ -24,7 +24,8 @@ pub struct CacheRecord {
     pub evicted_bytes: u64,
     /// Cells of this run that had an entry when the check began.
     pub entries_found: usize,
-    /// One per detected caching runner, in runner order.
+    /// One per caching runner: those not detected first, then the
+    /// checked ones in runner order.
     pub runners: Vec<RunnerCheck>,
     /// Rows of this run built from a cached artifact.
     pub hits: usize,
@@ -44,6 +45,9 @@ pub struct RunnerCheck {
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Check {
+    /// The version command failed: no entry of this runner is looked up
+    /// in this run, even if a later detection succeeds.
+    NotDetected,
     /// Nothing cached for this runner's cells: nothing to check.
     NoEntry,
     /// The rebuilt artifact of `cell` equals the cached one.
@@ -63,6 +67,21 @@ pub enum Check {
     },
 }
 
+/// The cache as a run may use it: only the runners `prepare` checked,
+/// under the version it detected for them.
+pub struct Checked<'a> {
+    pub cache: &'a Cache,
+    versions: HashMap<String, String>,
+}
+
+impl Checked<'_> {
+    /// The version `prepare` keyed `runner`'s cells by; `None` when it
+    /// did not check that runner.
+    pub fn version(&self, runner: &str) -> Option<&str> {
+        self.versions.get(runner).map(String::as_str)
+    }
+}
+
 struct Cell<'a> {
     case: &'a Case,
     src: PathBuf,
@@ -75,18 +94,26 @@ struct Cell<'a> {
 /// Eviction goes first so that the entries a check can clear are exactly
 /// the run's current ones, and so that the disk is freed before the
 /// rebuilds write theirs.
-pub fn prepare(
-    cache: &Cache,
+pub fn prepare<'a>(
+    cache: &'a Cache,
     cases: &[Case],
     runners: &[Runner],
     workspace: &Path,
     seed: u64,
-) -> Result<CacheRecord> {
+) -> Result<(Checked<'a>, CacheRecord)> {
     let mut per_runner = Vec::new();
+    let mut undetected = Vec::new();
+    let mut versions = HashMap::new();
     for r in runners.iter().filter(|r| r.cache) {
         let Some(version) = r.detect_version(workspace) else {
+            undetected.push(RunnerCheck {
+                runner: r.name.clone(),
+                entries_found: 0,
+                check: Check::NotDetected,
+            });
             continue;
         };
+        versions.insert(r.name.clone(), version.clone());
         let cells: Vec<Cell> = cases
             .iter()
             .filter_map(|c| {
@@ -104,7 +131,7 @@ pub fn prepare(
         evicted_entries,
         evicted_bytes,
         entries_found: 0,
-        runners: Vec::new(),
+        runners: undetected,
         hits: 0,
         rejected_hits: 0,
     };
@@ -148,7 +175,7 @@ pub fn prepare(
             check,
         });
     }
-    Ok(record)
+    Ok((Checked { cache, versions }, record))
 }
 
 /// Removes every entry whose cell is one of this run's under a key other

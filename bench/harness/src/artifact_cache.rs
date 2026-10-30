@@ -25,7 +25,7 @@ use crate::case::Case;
 use crate::runner::{Runner, TemplateContext};
 
 mod check;
-pub use check::{CacheRecord, prepare};
+pub use check::{CacheRecord, Checked, prepare};
 
 /// Cache location under the workspace: inside `target/`, so it survives
 /// rsync of the tree (which excludes `target/`) and is never tracked.
