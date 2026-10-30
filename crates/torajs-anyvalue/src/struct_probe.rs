@@ -235,48 +235,49 @@ unsafe fn invoke_getter(recv: *mut c_void, acc: StructAccessor) -> AnyValue {
 /// the write mirror of blade 5's read). `value` is BORROWED into the
 /// call, like every boxed-entry argv slot; the caller keeps its stake.
 ///
-/// Answers `true` when the property is an accessor and the write is
+/// Answers `Some` when the property is an accessor and the write is
 /// resolved:
 ///
-/// * a setter runs with the value as its argument;
-/// * a GET-ONLY property throws (ES §10.1.9 / §6.2.5.6 — an assignment
-///   whose [[Set]] is undefined fails, and a module is strict, so the
-///   failure is a TypeError, not a silent no-op; bun agrees).
+/// * `Some(true)`: a setter ran with the value as its argument;
+/// * `Some(false)`: a GET-ONLY property refused (ES §10.1.9.2 step 3,
+///   its [[Set]] is undefined). With `throw_on_refusal` (strict code,
+///   §6.2.5.6) the TypeError is recorded; sloppy code and Reflect.set
+///   only see the refusal.
 ///
-/// `false` = not an accessor at all — the caller keeps its own answer
+/// `None` = not an accessor at all — the caller keeps its own answer
 /// for a data field (a typed struct through `any` cannot grow a
 /// property; that is RFC 20260714-struct-dynamic-props).
 ///
 /// # Safety
 /// `obj` is a live `Tag::Obj` cell; `name` points at `name_len` bytes.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_struct_accessor_set(
+pub(crate) unsafe fn struct_accessor_set(
     obj: *mut c_void,
     name: *const u8,
     name_len: u32,
     value: AnyValue,
-) -> bool {
+    throw_on_refusal: bool,
+) -> Option<bool> {
     unsafe {
         if obj.is_null() || name.is_null() {
-            return false;
+            return None;
         }
         // A re-parented instance's class accessors are off its chain;
         // the caller's inherited-set walk finds the user chain's own.
         if crate::member_get_layout::obj_user_proto_raised(obj) {
-            return false;
+            return None;
         }
         let prop = core::slice::from_raw_parts(name, name_len as usize);
         if let Some(acc) = resolve(obj, prop, KIND_SETTER) {
             invoke_setter(obj, acc, value);
-            return true;
+            return Some(true);
         }
-        if resolve(obj, prop, KIND_GETTER).is_some() {
+        resolve(obj, prop, KIND_GETTER)?;
+        if throw_on_refusal {
             __torajs_throw_type_error(
                 c"Attempted to assign to readonly property.".as_ptr() as *const core::ffi::c_char
             );
-            return true;
         }
-        false
+        Some(false)
     }
 }
 

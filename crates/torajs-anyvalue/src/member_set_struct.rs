@@ -65,11 +65,18 @@ pub(crate) unsafe fn set_obj_member(
     unsafe {
         let k = torajs_rc::str_wtf8::StrWtf8::of(key);
         let value_anyv = __torajs_anyv_box_from_pair(tag as i64, value as i64);
-        if crate::struct_probe::__torajs_struct_accessor_set(ptr, k.as_ptr(), k.len(), value_anyv) {
+        let accessor = crate::struct_probe::struct_accessor_set(
+            ptr,
+            k.as_ptr(),
+            k.len(),
+            value_anyv,
+            throw_on_refusal,
+        );
+        if let Some(ran) = accessor {
             // The setter borrowed the value out of argv; the write
             // path owns the payload it was handed.
             drop_payload(tag, value);
-            return Some(1);
+            return Some(i64::from(ran));
         }
         // A declared field redefined as an accessor keeps its pair in
         // the sidecar (`struct_probe::declared_accessor_sidecar`): the
