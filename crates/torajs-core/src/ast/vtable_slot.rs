@@ -219,7 +219,7 @@ pub(crate) fn slot_groups_by_name(ast: &Ast) -> Vec<(String, HashMap<String, Vec
     let mut decls: Vec<String> = super::toplevel_stmts_flat(ast)
         .into_iter()
         .filter_map(|s| match s {
-            Stmt::FnDecl { name, .. } => Some(name.clone()),
+            Stmt::FnDecl { name, .. } if name.starts_with("__cm_") => Some(name.clone()),
             _ => None,
         })
         .collect();
