@@ -130,7 +130,9 @@ pub(crate) fn table_body(
 /// (`<key>_get` / `<key>_set`) is read and written through its own lanes,
 /// which keep the typed slot call.
 pub(crate) fn by_name_member(ast: &crate::ast::Ast, m: &str) -> bool {
-    !ast.accessor_slots.contains(m) && dispatchable(m)
+    let face = ast.accessor_slots.contains(m);
+    let key = (m.strip_suffix("_get").or_else(|| m.strip_suffix("_set"))).filter(|_| face);
+    dispatchable(key.unwrap_or(m))
 }
 
 /// Whether the any lane looks the method `method` up as written: not
@@ -162,6 +164,21 @@ pub(crate) fn emit(
     ctx.release_owned_temp(recv, &boxed);
     ctx.emit_throw_check_owned(None, Operand::Value(v), Type::Any);
     answer(ctx, v, ret_ty)
+}
+
+/// An accessor read's owned `any` answer `v` (the any lane's [[Get]]
+/// of `key`) as a value of `ret_ty`, the getter's return type: the same
+/// checked crossing as a by-name call's ([`answer`]). A heap type has
+/// no checked crossing here, its layout not being one the view can
+/// vouch for, so it stops the build rather than unbox unchecked bits.
+pub(crate) fn view_answer(ctx: &mut LowerCtx<'_>, v: ValueId, ret_ty: Type, key: &str) -> Operand {
+    match ret_ty {
+        Type::F64 | Type::I64 | Type::Bool | Type::Str | Type::Any => answer(ctx, v, ret_ty),
+        _ => panic!(
+            "ssa-lower: the getter `{key}` read through a generic view answers {ret_ty:?}, \
+             which no checked cast brings back from the any lane"
+        ),
+    }
 }
 
 /// A by-name call's owned `any` answer `v` as a value of `ret_ty`, the

@@ -67,6 +67,24 @@ pub(crate) fn find(
     })
 }
 
+/// Whether the face read or written through `recv` goes by name, as
+/// the any lane's [[Get]] / [[Set]]: `recv` is a view whose rows answer
+/// the slot with other types than `fid`, the body the static class
+/// resolves to (`by_name::applies`, which stops the build when the face
+/// cannot go by name).
+pub(crate) fn by_name(
+    ctx: &LowerCtx<'_>,
+    slot: Option<&AccessorSlot>,
+    recv: ExprId,
+    fid: FuncId,
+) -> bool {
+    let Some(slot) = slot else {
+        return false;
+    };
+    let site = ctx.fn_sig_ids.get(&fid).copied();
+    crate::ssa_lower_call_vtable_dispatch::by_name_applies(ctx, recv, &slot.name, site)
+}
+
 /// Call the face through the slot. `fid` is the body the static class
 /// resolves to (its specialization for a generic declarer): every row
 /// of the slot shares its signature once the slot joins have run.

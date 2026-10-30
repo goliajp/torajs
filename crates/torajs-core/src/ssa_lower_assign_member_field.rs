@@ -40,6 +40,15 @@ pub(crate) fn try_lower_setter_call(
             ctx.fn_table.get(mono).copied()?
         }
     };
+    let slot = accessor_slot::find(ctx, &cls_key, field, "_set");
+    if accessor_slot::by_name(ctx, slot.as_ref(), obj, fid) {
+        // the any lane's [[Set]] calls the setter of the instance the
+        // view holds, with the value boxed
+        let boxed = ctx.box_to_any(obj_val);
+        return Some(crate::ssa_lower_assign_member_any::lower_dynobj_assign(
+            ctx, eid, boxed, field, value, &None, false,
+        ));
+    }
     let mut holds = crate::ssa_lower::call_hold::Holds::default();
     holds.take(ctx, obj, obj_val);
     let v = ctx.lower_expr(value);
@@ -51,7 +60,6 @@ pub(crate) fn try_lower_setter_call(
     let mut owned: Vec<(Operand, Type)> = Vec::new();
     let args = setter_args(ctx, fid, &hit.fn_name, obj_val, (value, v), &mut owned);
     let recv = obj_val;
-    let slot = accessor_slot::find(ctx, &cls_key, field, "_set");
     let call = move |ctx: &mut LowerCtx<'_>| {
         if let Some(slot) = &slot {
             accessor_slot::emit_call(ctx, slot, obj, fid, &hit.fn_name, args);
