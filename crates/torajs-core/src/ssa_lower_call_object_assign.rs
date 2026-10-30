@@ -149,11 +149,17 @@ pub(crate) fn try_lower(
     let Type::Obj(t_sid) = target_ty else {
         panic!("ssa-lower: Object.assign target must be a struct, got {target_ty:?}");
     };
-    assign_struct_sources(ctx, &args[1..], target_op, t_sid);
     // RFC 20260705 owned-result invariant: ES answers the target;
     // the pass-through result carries its own ref (dedicated path,
-    // bypasses integrity's lower_noop).
-    ctx.emit_owned_result_inc(target_op, target_ty);
+    // bypasses integrity's lower_noop). An owned temp target hands its
+    // reference to the answer, and is released if a source throws.
+    let owned = ctx.owned_temp_ty(args[0], &target_op).is_some();
+    let parked = owned.then(|| ctx.push_throw_temp(target_op, target_ty));
+    assign_struct_sources(ctx, &args[1..], target_op, t_sid);
+    match parked {
+        Some(t) => ctx.pop_throw_temp(t),
+        None => ctx.emit_owned_result_inc(target_op, target_ty),
+    }
     Some(target_op)
 }
 
