@@ -74,21 +74,25 @@ pub(crate) fn fn_choice_owned_cell(
     static_fn_value_cell(ctx, expected, e, op)
 }
 
-/// The fn object of the bare function `op`, lowered from `e`,
-/// borrowed from its `__fncell_*` slot: the one function a `const`
-/// alias names is its canonical cell, and any other pointer finds its
-/// cell by the address at run time.
-pub(crate) fn borrowed_fn_value_cell(ctx: &mut LowerCtx<'_>, e: ExprId, op: Operand) -> Operand {
+/// The bare function `op`, lowered from `e` when it has a source,
+/// boxed into `any` as its fn object, borrowed: the one function a
+/// `const` alias names is its canonical cell, and any other pointer
+/// finds its cell by the address at run time. The nullish values of
+/// an `F | undefined` slot box as the `null` and `undefined` they are.
+pub(crate) fn box_fn_value(ctx: &mut LowerCtx<'_>, e: Option<ExprId>, op: Operand) -> Operand {
     let mut leaves: Vec<(String, String)> = Vec::new();
-    if static_fn_leaves(ctx, e, &mut leaves)
+    if let Some(e) = e
+        && static_fn_leaves(ctx, e, &mut leaves)
         && let [(_, shell)] = leaves.as_slice()
         && let Some(&fid) = ctx.fn_table.get(shell.as_str())
     {
         let shell = shell.clone();
         let ty = crate::ssa_lower_closure::closure_value_ty(ctx, &shell);
-        return crate::ssa_lower_closure_canonical::canonical_cell(ctx, &shell, fid, ty);
+        let cell = crate::ssa_lower_closure_canonical::canonical_cell(ctx, &shell, fid, ty);
+        return ctx.box_to_any(cell);
     }
-    dynamic::dynamic_fn_value_cell_borrowed(ctx, None, op)
+    let cell = dynamic::dynamic_fn_value_cell_borrowed(ctx, None, op);
+    ctx.box_heap_slot_or_undef(cell)
 }
 
 /// Is `e` a static choice of top-level functions with forwarder

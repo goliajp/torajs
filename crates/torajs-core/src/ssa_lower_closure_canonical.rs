@@ -263,7 +263,7 @@ impl LowerCtx<'_> {
         if matches!(ty, Type::FnSig(_)) {
             let cell =
                 crate::ssa_lower_call_fn_cell::dynamic::dynamic_fn_value_cell(self, None, val);
-            return self.box_to_any(cell);
+            return self.box_heap_slot_or_undef(cell);
         }
         if is_borrow && ty.is_refcounted() {
             self.emit_rc_inc(val);

@@ -470,6 +470,11 @@ impl<'a> LowerCtx<'a> {
                     (Operand::ConstI64(0), Operand::ConstI64(0))
                 }
             }
+            // a bare function enters as its fn object
+            Type::FnSig(_) => {
+                let boxed = crate::ssa_lower_call_fn_cell::box_fn_value(self, eid, val);
+                self.pack_any_elem(boxed, Type::Any, eid)
+            }
             other => panic!(
                 "not yet supported: lower_array_any_literal element type {other:?} \
                  (T-10.d will add F64 + boxed-primitive coverage)"
