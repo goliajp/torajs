@@ -239,7 +239,12 @@ pub(crate) fn check_member(
 
 /// Whether a field typed `field_ty` takes a value typed `value_ty`. A
 /// fn-typed field takes what a fn-typed binding takes: a `=> void`
-/// field holds a value-returning function, whose result its calls drop.
+/// field holds a value-returning function, whose result its calls drop,
+/// and a function declaring more `any` or optional parameters than the
+/// field's type. A function field is a closure slot, so every value in
+/// it is entered with the call's argument count, and the parameters past
+/// it bind `undefined`; a value of another face joins the field census
+/// (`record_field_assign` below), as a binding's joins its own.
 fn field_admits(checker: &Checker, field_ty: &Type, value_ty: &Type) -> bool {
     let tables = (
         &checker.class_structs,
