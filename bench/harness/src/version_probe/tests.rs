@@ -76,7 +76,10 @@ fn a_bare_program_is_found_on_the_path() {
     let (a, b) = (t.0.join("a"), t.0.join("b"));
     std::fs::create_dir_all(&a).unwrap();
     std::fs::create_dir_all(&b).unwrap();
+    // execvp passes over a file it cannot execute
+    std::fs::write(a.join("bun"), "").unwrap();
     std::fs::write(b.join("bun"), "").unwrap();
+    std::fs::set_permissions(b.join("bun"), std::fs::Permissions::from_mode(0o755)).unwrap();
     let path = std::env::join_paths([&a, &b]).unwrap();
     assert_eq!(
         resolve(&parts("bun --version"), Some(&path), None),

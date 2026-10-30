@@ -7,6 +7,9 @@
 //! with the identity of the binary it describes (canonical path, device,
 //! inode, size, mtime) and asked again only when that identity moves. A
 //! runner whose binary cannot be located is asked every time.
+//!
+//! A version manager's shim (mise, asdf, volta) stays the same file when
+//! the tool behind it upgrades, so through a shim an upgrade is not seen.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -116,13 +119,20 @@ fn resolve(parts: &[String], path: Option<&OsStr>, rustup_home: Option<&Path>) -
     }
 }
 
+/// The program as execvp finds it: a name with a slash is taken as is,
+/// a bare name is the first executable file of that name on `path`.
 fn lookup(program: &str, path: Option<&OsStr>) -> Option<PathBuf> {
     if program.contains('/') {
         return Some(PathBuf::from(program));
     }
     std::env::split_paths(path?)
         .map(|d| d.join(program))
-        .find(|p| p.is_file())
+        .find(|p| is_executable_file(p))
+}
+
+fn is_executable_file(p: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
 #[cfg(test)]
