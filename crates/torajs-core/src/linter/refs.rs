@@ -168,6 +168,11 @@ pub(crate) fn count_refs_stmt(ast: &Ast, s: &Stmt, refs: &mut HashMap<String, us
 
 pub(super) fn count_refs_expr(ast: &Ast, eid: ExprId, refs: &mut HashMap<String, usize>) {
     match ast.get_expr(eid) {
+        Expr::Jsx(el) => {
+            for e in el.child_exprs() {
+                count_refs_expr(ast, e, refs);
+            }
+        }
         Expr::Elision => {}
         Expr::Ident(name) => {
             *refs.entry(name.clone()).or_insert(0) += 1;

@@ -45,6 +45,7 @@ impl<'a> BodyCloner<'a> {
     pub(crate) fn clone_expr(&mut self, old: ExprId) -> ExprId {
         let e = self.ast.get_expr(old).clone();
         let cloned = match e {
+            Expr::Jsx(el) => Expr::Jsx(Box::new(el.map_exprs(|e| self.clone_expr(e)))),
             // Leaves — no child ExprId to rewrite.
             Expr::Ident(_)
             | Expr::String(_)

@@ -65,6 +65,8 @@ pub(super) fn binding_written_through(ast: &Ast, name: &str) -> bool {
     fn expr_writes(ast: &Ast, eid: ExprId, x: &str) -> bool {
         let is_x = |e: ExprId| matches!(ast.get_expr(e), Expr::Ident(n) if n == x);
         match ast.get_expr(eid) {
+            // an element hands its props to code not walked here
+            Expr::Jsx(_) => true,
             Expr::Call { callee, args } => {
                 if let Expr::Member { obj, name } = ast.get_expr(*callee)
                     && is_x(*obj)

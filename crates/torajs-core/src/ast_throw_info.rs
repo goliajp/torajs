@@ -104,6 +104,11 @@ impl Scan<'_> {
         let ast = self.ast;
         self.code_write |= keyed::spells_reflect_set(ast, eid);
         match ast.get_expr(eid) {
+            // an element is built by a factory call, which may throw
+            Expr::Jsx(el) => {
+                self.direct = true;
+                el.child_exprs().into_iter().for_each(|e| self.expr(e));
+            }
             Expr::Elision => {}
             Expr::Call { callee, args } => {
                 crate::ast_throw_info_call::scan_call(self, *callee, args);

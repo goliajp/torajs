@@ -324,6 +324,7 @@ fn rename_in_expr(ast: &mut Ast, eid: ExprId, old: &str, new: &str) {
         Arrow,
     }
     let kids = match &mut ast.exprs[eid.0 as usize] {
+        Expr::Jsx(el) => Kids::Many(el.child_exprs()),
         Expr::Ident(n) => {
             if n == old {
                 *n = new.to_string();

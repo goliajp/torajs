@@ -287,6 +287,11 @@ fn closures_in_stmt(ast: &Ast, s: &Stmt, out: &mut Vec<String>) {
 
 fn closures_in_expr(ast: &Ast, eid: ExprId, out: &mut Vec<String>) {
     match ast.get_expr(eid) {
+        Expr::Jsx(el) => {
+            for e in el.child_exprs() {
+                closures_in_expr(ast, e, out);
+            }
+        }
         Expr::Closure { fn_name, .. } => out.push(fn_name.clone()),
         Expr::ArrowFn { body, .. } => {
             for s in body {

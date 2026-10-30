@@ -7,6 +7,11 @@ use super::{Census, Scope};
 impl Census<'_> {
     pub(super) fn expr(&mut self, eid: ExprId) {
         match self.ast.get_expr(eid) {
+            Expr::Jsx(el) => {
+                for e in el.child_exprs() {
+                    self.expr(e);
+                }
+            }
             Expr::New {
                 class_name, args, ..
             } => {

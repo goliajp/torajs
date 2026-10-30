@@ -32,6 +32,7 @@
 //! as ssa_lower's panic-hook contract.
 
 mod fmt_expr;
+mod fmt_jsx;
 mod fmt_stmt;
 mod fmt_stmt_decls;
 mod fmt_stmt_sigs;

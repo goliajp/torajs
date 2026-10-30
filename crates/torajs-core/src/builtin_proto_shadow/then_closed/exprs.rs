@@ -25,6 +25,8 @@ pub(super) fn expr_opening(
     types: Option<&HashMap<ExprId, Type>>,
 ) -> Option<Opening> {
     match e {
+        // an element is built by a factory call this proof cannot see
+        Expr::Jsx(_) => open("jsx", "a JSX element"),
         Expr::Ident(n) => ident_opening(n, vetted.contains(&eid)),
         Expr::String(s) => s.as_wtf8().as_str().and_then(string_opening),
         Expr::Member { obj, name } | Expr::OptChain { obj, name } => {

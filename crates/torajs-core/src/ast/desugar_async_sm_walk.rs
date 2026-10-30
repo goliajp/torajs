@@ -13,6 +13,11 @@ use super::{Ast, Expr, ExprId, Stmt};
 /// to that function, not to the one being moved.
 pub(crate) fn visit_expr_children(ast: &Ast, eid: ExprId, f: &mut impl FnMut(ExprId)) {
     match ast.get_expr(eid) {
+        Expr::Jsx(el) => {
+            for e in el.child_exprs() {
+                f(e);
+            }
+        }
         Expr::Ident(_)
         | Expr::String(_)
         | Expr::Number(_)

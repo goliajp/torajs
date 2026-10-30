@@ -151,6 +151,11 @@ pub(crate) fn captures_any(ast: &Ast, eid: ExprId, names: &[&str]) -> bool {
 
 fn collect_closure_captures_in_expr(ast: &Ast, eid: ExprId, out: &mut ClosureScan) {
     match ast.get_expr(eid) {
+        Expr::Jsx(el) => {
+            for e in el.child_exprs() {
+                collect_closure_captures_in_expr(ast, e, out);
+            }
+        }
         Expr::Closure { fn_name, captures } => {
             for c in captures {
                 out.captures.insert(c.clone());

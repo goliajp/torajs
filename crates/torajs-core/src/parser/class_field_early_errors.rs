@@ -121,6 +121,10 @@ fn expr_contains_inner(
         return true;
     }
     match ast.get_expr(eid) {
+        Expr::Jsx(el) => el
+            .child_exprs()
+            .into_iter()
+            .any(|e| expr_contains_inner(ast, e, sym, hit)),
         Expr::Ident(_)
         | Expr::NewTarget
         | Expr::String(_)

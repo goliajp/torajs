@@ -56,6 +56,12 @@ pub(super) fn check_hoist_eval_order(p: &Parser, stmt: &Stmt) -> Result<(), Stri
 /// evaluate, an assignment writes after its value evaluates).
 fn expr_events(ast: &Ast, eid: ExprId, evs: &mut Vec<Ev>) {
     match ast.get_expr(eid) {
+        Expr::Jsx(el) => {
+            for e in el.child_exprs() {
+                expr_events(ast, e, evs);
+            }
+            evs.push(Ev::SideEffect);
+        }
         Expr::Ident(n) => {
             if n.starts_with("__yx_") {
                 evs.push(Ev::Temp(n.clone()));

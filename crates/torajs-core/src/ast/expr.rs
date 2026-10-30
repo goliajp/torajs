@@ -272,6 +272,9 @@ pub enum Expr {
         /// `++x` (answer the new value) vs `x++` (the old one).
         is_prefix: bool,
     },
+    /// A JSX element or fragment (`.tsx` / `.jsx` only). Parsed into a
+    /// tree; nothing past the parser lowers it yet.
+    Jsx(Box<JsxElement>),
 }
 
 #[derive(Debug, Clone)]

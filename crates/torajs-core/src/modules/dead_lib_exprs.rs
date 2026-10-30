@@ -236,6 +236,11 @@ fn mark_expr(ast: &Ast, eid: ExprId, live: &mut [bool]) {
     }
     *slot = true;
     match ast.get_expr(eid) {
+        Expr::Jsx(el) => {
+            for e in el.child_exprs() {
+                mark_expr(ast, e, live);
+            }
+        }
         Expr::Ident(_)
         | Expr::String(_)
         | Expr::Number(_)

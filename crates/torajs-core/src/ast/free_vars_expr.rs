@@ -11,10 +11,11 @@ use super::free_vars::{Bound, FreeSink};
 use super::free_vars::{is_global_name, walk_stmt};
 use super::free_vars_decls::walk_param_defaults;
 use super::free_vars_hoisted_names::{hoist_list_names, hoist_var_names};
-use super::{Ast, Expr, ExprId};
+use super::{Ast, Expr, ExprId, JsxElement};
 
 pub(super) fn walk_expr(ast: &Ast, eid: ExprId, bound: &mut Bound<'_>, out: &mut dyn FreeSink) {
     match ast.get_expr(eid) {
+        Expr::Jsx(el) => walk_jsx(ast, el, bound, out),
         Expr::Elision => {}
         Expr::Ident(name) => {
             if is_global_name(name) && !bound.rebound_globals.iter().any(|g| g == name) {
@@ -209,5 +210,12 @@ pub(super) fn walk_expr(ast: &Ast, eid: ExprId, bound: &mut Bound<'_>, out: &mut
             }
         }
         Expr::PostIncr { target, .. } => walk_expr(ast, *target, bound, out),
+    }
+}
+
+/// Every expression a JSX element holds, in source order.
+fn walk_jsx(ast: &Ast, el: &JsxElement, bound: &mut Bound<'_>, out: &mut dyn FreeSink) {
+    for e in el.child_exprs() {
+        walk_expr(ast, e, bound, out);
     }
 }

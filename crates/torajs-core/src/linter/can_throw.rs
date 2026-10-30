@@ -121,6 +121,8 @@ pub(super) fn stmt_can_throw(ast: &Ast, s: &Stmt) -> bool {
 
 pub(super) fn expr_can_throw(ast: &Ast, eid: ExprId) -> bool {
     match ast.get_expr(eid) {
+        // an element is built by a factory call, which may throw
+        Expr::Jsx(_) => true,
         Expr::Elision => false,
         Expr::Call { .. }
         | Expr::OptCall { .. }

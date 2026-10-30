@@ -386,6 +386,11 @@ impl<'a> Pairing<'a> {
         }
         let exprs: &'a [Expr] = self.exprs;
         match &exprs[eid.0 as usize] {
+            Expr::Jsx(el) => {
+                for e in el.child_exprs() {
+                    self.walk_expr(e, cur);
+                }
+            }
             Expr::Ident(n) => {
                 if n == self.name {
                     self.record_use(eid, cur);

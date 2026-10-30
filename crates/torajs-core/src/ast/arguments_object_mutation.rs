@@ -302,6 +302,10 @@ fn loop_var_hit(ast: &Ast, var: &str, body: &Stmt, params: &[String], what: MutS
 
 fn expr_walk(ast: &Ast, eid: ExprId, params: &[String], what: MutScan) -> bool {
     match ast.get_expr(eid) {
+        Expr::Jsx(el) => el
+            .child_exprs()
+            .into_iter()
+            .any(|e| expr_walk(ast, e, params, what)),
         Expr::Assign { target, value } => {
             is_write_target_hit(ast, *target, params, what)
                 || expr_walk(ast, *target, params, what)

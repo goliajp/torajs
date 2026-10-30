@@ -273,6 +273,8 @@ fn rrp_stmt_safe(ast: &Ast, s: &Stmt, x_name: &str) -> bool {
 
 fn rrp_expr_safe(ast: &Ast, eid: ExprId, x_name: &str) -> bool {
     match ast.get_expr(eid) {
+        // an element keeps what it is handed
+        Expr::Jsx(_) => false,
         Expr::Elision => true,
         // A bare X flows: into a call argument (`console.log(m)` —
         // which is exactly how the print face reads the exec shape),

@@ -32,6 +32,11 @@ use crate::ast::ExprId;
 /// key their AST-lifetime sets without cloning.
 pub(crate) fn collect<'a>(ast: &'a Ast, eid: ExprId, out: &mut Vec<&'a str>) {
     match ast.get_expr(eid) {
+        Expr::Jsx(el) => {
+            for e in el.child_exprs() {
+                collect(ast, e, out);
+            }
+        }
         Expr::Closure { captures, .. } => {
             out.extend(captures.iter().map(|c| c.as_str()));
         }

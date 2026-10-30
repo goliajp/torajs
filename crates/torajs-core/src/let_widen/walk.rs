@@ -209,6 +209,11 @@ impl Walker<'_> {
     pub(super) fn walk_expr(&mut self, id: ExprId) {
         let ast = self.ast;
         match ast.get_expr(id) {
+            Expr::Jsx(el) => {
+                for e in el.child_exprs() {
+                    self.walk_expr(e);
+                }
+            }
             Expr::Ident(_)
             | Expr::String(_)
             | Expr::Number(_)

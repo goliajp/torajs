@@ -19,6 +19,7 @@ pub(super) enum Shape {
 
 pub(super) fn shape(ast: &Ast, eid: ExprId) -> Shape {
     match ast.get_expr(eid) {
+        Expr::Jsx(el) => Shape::Ordered(el.child_exprs()),
         Expr::Ident(_)
         | Expr::String(_)
         | Expr::Number(_)

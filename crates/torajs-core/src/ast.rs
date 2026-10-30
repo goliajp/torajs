@@ -253,6 +253,7 @@ mod inject_builtin_classes_message;
 mod inject_builtin_classes_reach;
 mod inject_disposable_stack;
 mod inject_promise_finally;
+mod jsx;
 mod legacy_octal_sites;
 mod let_owned_elems;
 mod let_owned_elems_alias;
@@ -425,6 +426,9 @@ pub use inject_builtin_classes::inject_builtin_classes;
 pub use inject_disposable_stack::inject_disposable_stack;
 pub use inject_promise_finally::inject_promise_finally;
 pub use interface_extends::flatten_interface_extends;
+pub use jsx::{
+    JsxAttr, JsxAttrValue, JsxChild, JsxElement, JsxName, JsxStr, clean_jsx_text, decode_jsx,
+};
 pub use let_owned_elems::analyze_let_owned_elems;
 pub use lift_arrow_fns::lift_arrow_fns;
 pub(crate) use lift_arrow_fns::{

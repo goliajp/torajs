@@ -137,6 +137,8 @@ fn sfi_stmt_x_safe(ast: &Ast, s: &Stmt, x_name: &str, shape: XShape<'_>) -> bool
 /// shape we can't analyze cleanly returns false.
 fn sfi_expr_x_safe(ast: &Ast, eid: ExprId, x_name: &str, shape: XShape<'_>) -> bool {
     match ast.get_expr(eid) {
+        // an element keeps what it is handed
+        Expr::Jsx(_) => false,
         Expr::Elision => true,
         Expr::Ident(n) => n != x_name,
         Expr::Index { obj, index } => {

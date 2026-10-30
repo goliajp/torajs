@@ -1,0 +1,149 @@
+//! JSX element trees (`.tsx` / `.jsx`), shaped after the ESTree JSX
+//! extension: an element or fragment, its attributes, and its
+//! children. Nested elements, attribute and child expressions are
+//! ordinary arena expressions, so an element inside an element is an
+//! `Expr::Jsx` of its own.
+
+mod entities;
+mod text;
+
+pub use text::{clean_jsx_text, decode_jsx};
+
+use super::ExprId;
+use torajs_wtf8::Wtf8Buf;
+
+/// `<name attrs>children</name>`, `<name attrs />`, or a fragment
+/// `<>children</>` (no name, no attributes).
+#[derive(Debug, Clone)]
+pub struct JsxElement {
+    pub name: Option<JsxName>,
+    pub attrs: Vec<JsxAttr>,
+    pub children: Vec<JsxChild>,
+    pub self_closing: bool,
+}
+
+/// An element name: `div`, `svg:rect`, or `a.b.c`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum JsxName {
+    Ident(String),
+    Namespaced {
+        ns: String,
+        name: String,
+    },
+    /// `a.b.c`: the object name, then each property in order.
+    Member(Vec<String>),
+}
+
+impl std::fmt::Display for JsxName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            JsxName::Ident(s) => f.write_str(s),
+            JsxName::Namespaced { ns, name } => write!(f, "{ns}:{name}"),
+            JsxName::Member(parts) => f.write_str(&parts.join(".")),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum JsxAttr {
+    /// `name`, `name="v"`, `name={e}`, `name=<el/>`; a `ns:name`
+    /// spelling keeps the namespace.
+    Named {
+        ns: Option<String>,
+        name: String,
+        value: Option<JsxAttrValue>,
+    },
+    /// `{...e}`
+    Spread(ExprId),
+}
+
+#[derive(Debug, Clone)]
+pub enum JsxAttrValue {
+    Str(JsxStr),
+    /// `{e}`; an empty container `{}` is a syntax error here
+    Container(ExprId),
+    /// an element or fragment written as the value
+    Element(ExprId),
+}
+
+#[derive(Debug, Clone)]
+pub enum JsxChild {
+    Text(JsxStr),
+    /// `{e}`, or an empty container `{}` / `{/* c */}` (`None`)
+    Container(Option<ExprId>),
+    /// `{...e}`
+    Spread(ExprId),
+    Element(ExprId),
+}
+
+/// JSX text or an attribute string: `value` has its HTML character
+/// references decoded, `raw` is the source spelling.
+#[derive(Debug, Clone)]
+pub struct JsxStr {
+    pub value: Wtf8Buf,
+    pub raw: String,
+}
+
+impl JsxElement {
+    /// Every expression the element holds directly: spread and
+    /// container expressions, and nested elements, in source order.
+    pub fn child_exprs(&self) -> Vec<ExprId> {
+        let mut out = Vec::new();
+        for a in &self.attrs {
+            match a {
+                JsxAttr::Spread(e)
+                | JsxAttr::Named {
+                    value: Some(JsxAttrValue::Container(e) | JsxAttrValue::Element(e)),
+                    ..
+                } => out.push(*e),
+                JsxAttr::Named { .. } => {}
+            }
+        }
+        for c in &self.children {
+            match c {
+                JsxChild::Container(Some(e)) | JsxChild::Spread(e) | JsxChild::Element(e) => {
+                    out.push(*e)
+                }
+                JsxChild::Text(_) | JsxChild::Container(None) => {}
+            }
+        }
+        out
+    }
+
+    /// The element with every expression it holds directly replaced
+    /// by `f` of it, visited in [`Self::child_exprs`] order.
+    pub fn map_exprs(&self, mut f: impl FnMut(ExprId) -> ExprId) -> JsxElement {
+        let attrs = self
+            .attrs
+            .iter()
+            .map(|a| match a {
+                JsxAttr::Spread(e) => JsxAttr::Spread(f(*e)),
+                JsxAttr::Named { ns, name, value } => JsxAttr::Named {
+                    ns: ns.clone(),
+                    name: name.clone(),
+                    value: value.as_ref().map(|v| match v {
+                        JsxAttrValue::Str(s) => JsxAttrValue::Str(s.clone()),
+                        JsxAttrValue::Container(e) => JsxAttrValue::Container(f(*e)),
+                        JsxAttrValue::Element(e) => JsxAttrValue::Element(f(*e)),
+                    }),
+                },
+            })
+            .collect();
+        let children = self
+            .children
+            .iter()
+            .map(|c| match c {
+                JsxChild::Text(s) => JsxChild::Text(s.clone()),
+                JsxChild::Container(e) => JsxChild::Container(e.map(&mut f)),
+                JsxChild::Spread(e) => JsxChild::Spread(f(*e)),
+                JsxChild::Element(e) => JsxChild::Element(f(*e)),
+            })
+            .collect();
+        JsxElement {
+            name: self.name.clone(),
+            attrs,
+            children,
+            self_closing: self.self_closing,
+        }
+    }
+}
