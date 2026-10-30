@@ -32,11 +32,13 @@ use torajs_core::ssa::{
 use super::live;
 use super::web::{Defs, LaneDef, Plan, classify, single_defs};
 use crate::anynum::expand::is_number_node;
-use crate::float_demote::cfg::{remap_term_operand, retarget_edge, successors, term_operand_value};
+use crate::float_demote::cfg::{remap_term_operand, retarget_edge, term_operand_value};
 use crate::float_demote::push_value;
 use crate::int_entry::region::{FastCopy, cells_of, clone_blocks, entry_value};
 use crate::rc_peephole::visit_value_operands;
 use crate::slot_forward::rewrite_operands;
+
+mod exits;
 
 #[derive(Clone, Copy)]
 pub(super) struct Lanes {
@@ -401,76 +403,6 @@ impl Install<'_> {
             }
             if !dropped {
                 return;
-            }
-        }
-    }
-
-    /// A block on an edge into the slow part: the web cells the
-    /// target reads are boxed back, every copied value it reads is
-    /// written to its own id.
-    /// `live`: the values live into `target`, in id order.
-    fn side_exit(&self, func: &mut Function, target: BlockId, live: &[ValueId]) -> BlockId {
-        let mut insts: Vec<Inst> = Vec::new();
-        for &v in live {
-            if let Some(l) = self.lanes.get(&v) {
-                let boxed = self.rebox(func, *l, &mut insts);
-                insts.push(mk(v, InstKind::Copy(Type::Any, val(boxed))));
-            } else if let Some(fresh) = self.copy.values.get(&v) {
-                let ty = func.values[v.0 as usize].ty;
-                insts.push(mk(v, InstKind::Copy(ty, val(*fresh))));
-            }
-        }
-        let id = func.add_block();
-        func.blocks[id.0 as usize].insts = insts;
-        func.blocks[id.0 as usize].term = Terminator::Br(target);
-        id
-    }
-
-    /// Out cells for the loop cells read after the loop, stored on
-    /// every edge leaving either copy for a reader; the readers read them.
-    fn write_out(&self, func: &mut Function) {
-        let plan = self.plan;
-        let out: Vec<(ValueId, ValueId)> = plan
-            .out
-            .iter()
-            .map(|c| {
-                let ty = func.values[c.0 as usize].ty;
-                (*c, push_value(&mut func.values, ty))
-            })
-            .collect();
-        let to_out: HashMap<ValueId, Operand> = out.iter().map(|(c, o)| (*c, val(*o))).collect();
-        for b in &plan.readers {
-            let block = &mut func.blocks[b.0 as usize];
-            for inst in block.insts.iter_mut() {
-                rewrite_operands(&mut inst.kind, &to_out);
-            }
-            let term = std::mem::replace(&mut block.term, Terminator::Unreachable);
-            block.term = remap_term_operand(term, &to_out);
-        }
-        let mut inside: HashSet<BlockId> = self.region.clone();
-        inside.extend(self.copy.blocks.values().copied());
-        let reach = crate::cfg_edit::reaching(func, &plan.readers, &inside);
-        let mut leaving: Vec<(BlockId, bool)> = plan.region.iter().map(|b| (*b, false)).collect();
-        leaving.extend(plan.fast.iter().map(|b| (self.copy.blocks[b], true)));
-        for (b, fast) in leaving {
-            let targets: Vec<BlockId> = successors(&func.blocks[b.0 as usize].term)
-                .filter(|t| !inside.contains(t) && reach.contains(t))
-                .collect();
-            for target in targets {
-                let mut insts: Vec<Inst> = Vec::new();
-                for (c, o) in &out {
-                    let ty = func.values[c.0 as usize].ty;
-                    let from = match (fast, self.lanes.get(c), self.copy.values.get(c)) {
-                        (true, Some(l), _) => val(self.rebox(func, *l, &mut insts)),
-                        (true, None, Some(fresh)) => val(*fresh),
-                        _ => val(*c),
-                    };
-                    insts.push(mk(*o, InstKind::Copy(ty, from)));
-                }
-                let exit = func.add_block();
-                func.blocks[exit.0 as usize].insts = insts;
-                func.blocks[exit.0 as usize].term = Terminator::Br(target);
-                retarget_edge(&mut func.blocks[b.0 as usize].term, target, exit);
             }
         }
     }
