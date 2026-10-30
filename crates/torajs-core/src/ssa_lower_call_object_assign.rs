@@ -170,6 +170,10 @@ fn assign_struct_sources(
     for src_eid in sources {
         let source_op = ctx.lower_expr(*src_eid);
         let src_ty = ctx.operand_ty(&source_op);
+        if src_ty == Type::Any {
+            any_source_onto_struct(ctx, *src_eid, source_op, target_op);
+            continue;
+        }
         let Type::Obj(s_sid) = src_ty else {
             panic!("ssa-lower: Object.assign source must be a struct, got {src_ty:?}");
         };
@@ -260,27 +264,52 @@ fn assign_any_sources(
     let parked = target_is_fresh.then(|| ctx.push_throw_temp(*walk_target, Type::Any));
     for src_eid in sources {
         let s_raw = ctx.lower_expr(*src_eid);
-        let s_ty = ctx.operand_ty(&s_raw);
-        let (s_op, we_boxed) = if matches!(s_ty, Type::Any) {
-            (s_raw, false)
-        } else {
-            if !ctx.expr_transfers_ownership(*src_eid) && s_ty.is_refcounted() {
-                ctx.emit_rc_inc(s_raw);
-            }
-            (ctx.box_to_any(s_raw), true)
-        };
-        ctx.f.append_void(
-            ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.anyv_assign, vec![*walk_target, s_op]),
-        );
-        if we_boxed {
-            ctx.emit_drop_value(s_op, Type::Any);
-        } else {
-            ctx.release_owned_temp(*src_eid, &s_op);
-        }
-        ctx.emit_throw_check(None);
+        assign_any_source(ctx, *src_eid, s_raw, walk_target);
     }
     if let Some(t) = parked {
         ctx.pop_throw_temp(t);
     }
+}
+
+/// An `any` source onto a struct target: its keys are known only at run
+/// time, so the walk [[Set]]s each onto a view of the target, which
+/// keeps a value a slot cannot hold in that slot's sidecar.
+fn any_source_onto_struct(
+    ctx: &mut LowerCtx<'_>,
+    src_eid: ExprId,
+    source: Operand,
+    target: Operand,
+) {
+    let view = ctx.box_to_any(target);
+    assign_any_source(ctx, src_eid, source, &view);
+}
+
+/// One `anyv_assign` call copying the lowered source `s_raw` (of
+/// expression `src_eid`) onto `walk_target`; the source is released
+/// once the kernel, which only borrows it, returns.
+fn assign_any_source(
+    ctx: &mut LowerCtx<'_>,
+    src_eid: ExprId,
+    s_raw: Operand,
+    walk_target: &Operand,
+) {
+    let s_ty = ctx.operand_ty(&s_raw);
+    let (s_op, we_boxed) = if matches!(s_ty, Type::Any) {
+        (s_raw, false)
+    } else {
+        if !ctx.expr_transfers_ownership(src_eid) && s_ty.is_refcounted() {
+            ctx.emit_rc_inc(s_raw);
+        }
+        (ctx.box_to_any(s_raw), true)
+    };
+    ctx.f.append_void(
+        ctx.cur_block,
+        InstKind::Call(ctx.intrinsics.anyv_assign, vec![*walk_target, s_op]),
+    );
+    if we_boxed {
+        ctx.emit_drop_value(s_op, Type::Any);
+    } else {
+        ctx.release_owned_temp(src_eid, &s_op);
+    }
+    ctx.emit_throw_check(None);
 }

@@ -289,6 +289,11 @@ fn check_struct_sources(
     for (i, src_id) in sources.iter().enumerate() {
         let source_ty = checker.type_of(ast, *src_id)?;
         let source_ty = unwrap_class(checker, source_ty);
+        // an `any` source's keys are known only at run time: the
+        // lowering walks them onto the target through [[Set]]
+        if source_ty == Type::Any {
+            continue;
+        }
         let Type::Struct(s_fields) = &source_ty else {
             return Err(format!(
                 "Object.assign source[{i}] must be a struct, got {source_ty:?}"
@@ -305,7 +310,9 @@ fn check_struct_sources(
             // is a strict-mode TypeError (ES §10.1.9), which SSA-lower
             // emits. It is a RUNTIME throw, so it must typecheck.
             let Some(write_ty) = accepts else { continue };
-            if *write_ty != read_ty {
+            // an `any` value is written through [[Set]]: what the
+            // slot cannot hold stays in the field's sidecar
+            if *write_ty != read_ty && read_ty != Type::Any {
                 return Err(format!(
                     "Object.assign source[{i}] property `{}` is {read_ty:?}, but the target takes {write_ty:?}",
                     key.lossy()
