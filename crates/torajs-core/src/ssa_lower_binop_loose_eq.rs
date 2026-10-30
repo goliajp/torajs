@@ -340,12 +340,6 @@ fn ensure_anyv(ctx: &mut LowerCtx<'_>, v: Operand, ty: Type) -> Operand {
     Operand::Value(b)
 }
 
-/// Heap-pointer SSA types whose loose-eq-vs-nullish is a runtime
-/// `ptr == null` icmp (chunk 618). `Str` rides along — the 591
-/// convention stores undefined in a Str slot as NULL, and
-/// `undefined == null` is true. FnSig stays out of the set (a bare
-/// function is no object to compare by identity or ToPrimitive);
-/// its nullish compare is taken beside it.
 /// Heap-object SSA types whose same-type loose-eq is pointer
 /// identity and whose primitive mixes walk ToPrimitive (blade 3).
 /// Str/Substr stay out (string bucket — byte equality), BigInt
@@ -355,6 +349,13 @@ fn is_heap_obj(ty: &Type) -> bool {
     is_heap_ref(ty) && !matches!(ty, Type::Str | Type::Substr | Type::BigInt | Type::Ptr)
 }
 
+/// Heap-pointer SSA types whose loose-eq-vs-nullish is a runtime
+/// `ptr == null` icmp (chunk 618). `Str` rides along — the 591
+/// convention stores undefined in a Str slot as NULL, and
+/// `undefined == null` is true. FnSig stays out of the set: a bare
+/// function is a code address, not a heap pointer. Its nullish compare
+/// is taken beside it, and against an `any` it boxes as its fn object
+/// (`ensure_anyv`), which the ladder compares as the object it is.
 fn is_heap_ref(ty: &Type) -> bool {
     matches!(
         ty,

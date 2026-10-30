@@ -289,7 +289,10 @@ pub(crate) fn js_loose_eq_supported(l: &Type, r: &Type) -> bool {
     // the runtime ladder (`__torajs_anyv_loose_eq`) resolves every
     // §7.2.14 tag pair at runtime. Void never holds a value, so it
     // stays out; a function operand boxes as its fn object, which the
-    // ladder compares as the object it is.
+    // ladder compares as the object it is. A function against a typed
+    // primitive (`f == 1`, neither side any) is still refused below: a
+    // known limitation, as no typed lowering walks ToPrimitive on a
+    // function (§7.2.14 steps 11-12) yet.
     if matches!(l, Type::Any) || matches!(r, Type::Any) {
         let ladder_ok = |t: &Type| !matches!(t, Type::Void | Type::Rest(..));
         return ladder_ok(l) && ladder_ok(r);
