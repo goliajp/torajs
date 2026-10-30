@@ -33,6 +33,7 @@ use joined::joined_slot;
 
 mod asserted;
 mod call_store;
+pub(crate) mod cast_face;
 mod joined;
 pub(crate) mod method_args;
 mod prop_ret;

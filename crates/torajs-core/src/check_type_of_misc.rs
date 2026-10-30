@@ -389,6 +389,14 @@ pub(crate) fn check_as(
         }
         _ => false,
     };
+    // the same deeper in: an element, a field, a union member
+    let fn_face_unknown = fn_face_unknown
+        || crate::check_type_of_call::fn_slot_ret::cast_face::reads_unpromised(
+            checker,
+            ast,
+            &target,
+            (expr, &inner_ty),
+        );
     // a literal cast to a struct type is stored in that type's layout
     crate::check_assignable::cast_in_declared_order(checker, ast, &target, expr, inner_ty)?;
     if fn_face_unknown {

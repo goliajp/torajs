@@ -71,6 +71,12 @@ pub(crate) fn returns_nothing(actual: &Type) -> bool {
     }
 }
 
+/// Note a read that may meet such a value: a value of any kind cast
+/// to a face whose calls read a return (`cast_face`).
+pub(crate) fn widen() {
+    WIDENED.with(|w| w.set(true));
+}
+
 /// Did this round admit such a value?
 pub(crate) fn seen() -> bool {
     WIDENED.with(Cell::get)
