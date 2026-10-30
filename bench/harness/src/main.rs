@@ -377,14 +377,20 @@ fn run_cmd(bench_dir: &Path, args: &[String]) -> Result<bool> {
         None => None,
     };
     let cache = artifact_cache::Cache::new(workspace.join(artifact_cache::DIR));
-    let mut cache_record = artifact_cache::spot_check(&cache, &cases, &runners, workspace, seed)?;
+    let mut cache_record = artifact_cache::prepare(&cache, &cases, &runners, workspace, seed)?;
     eprintln!(
-        "→ artifact cache {}: {} entries, spot check {:?} on {:?}",
+        "→ artifact cache {}: evicted {} ({} bytes), {} entries",
         cache.dir().display(),
+        cache_record.evicted_entries,
+        cache_record.evicted_bytes,
         cache_record.entries_found,
-        cache_record.check,
-        cache_record.checked_cells
     );
+    for r in &cache_record.runners {
+        eprintln!(
+            "  {}: {} entries, spot check {:?}",
+            r.runner, r.entries_found, r.check
+        );
+    }
     let (rows, calibration) = passes::Passes {
         cases: &cases,
         runners: &runners,

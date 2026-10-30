@@ -69,7 +69,9 @@ fn a_redone_cell_takes_the_cached_artifact_into_a_new_file() {
     let cache = Cache::new(t.0.join("cache"));
     let (r, c) = (script_runner(true), script_case(&t.0));
     let key = CellKey::of(&r, &c, &c.dir.join("main.c"), &t.0, "cp-1.0").unwrap();
-    cache.store(&key, &c.dir.join("main.c"), 4.0).unwrap();
+    cache
+        .store("cell", &key, &c.dir.join("main.c"), 4.0)
+        .unwrap();
     let keep = t.0.join("keep");
     let out = stale_out(&t.0, &keep);
 

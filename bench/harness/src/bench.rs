@@ -124,7 +124,8 @@ pub fn run_one(
             && !outcome.cached
             && let (Some(c), Some(k), Some(ms)) = (cache, &key, outcome.compile_ms)
         {
-            c.store(k, &out_path, ms)?;
+            let cell = crate::artifact_cache::cell_name(&case.name, &runner.name);
+            c.store(&cell, k, &out_path, ms)?;
         }
         if first && let Some(shape) = crate::macho::shape_of(&out_path) {
             outcome.artifact_segments = Some(shape.segments);

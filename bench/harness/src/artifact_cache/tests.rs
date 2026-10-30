@@ -1,3 +1,4 @@
+use super::check::Check;
 use super::*;
 use crate::testdir::TempDir;
 
@@ -72,7 +73,7 @@ fn miss_then_store_then_hit() {
 
     let art = t.0.join("art");
     std::fs::write(&art, b"binary").unwrap();
-    cache.store(&k, &art, 12.5).unwrap();
+    cache.store("k × cp", &k, &art, 12.5).unwrap();
     let hit = cache.lookup(&k).expect("stored entry is found");
     assert_eq!(hit.compile_ms, 12.5);
     assert_eq!(hit.sha256, sha256_hex(b"binary"));
@@ -85,8 +86,30 @@ fn miss_then_store_then_hit() {
     assert!(cache.lookup(&other).is_none());
 }
 
+fn named_case(root: &Path, name: &str, src: &str) -> Case {
+    let dir = root.join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    Case {
+        name: name.into(),
+        ..case_in(&dir, src)
+    }
+}
+
+fn store_bytes(cache: &Cache, t: &Path, cell: &str, k: &CellKey, bytes: &str) {
+    let art = t.join("art");
+    std::fs::write(&art, bytes).unwrap();
+    cache.store(cell, k, &art, 1.0).unwrap();
+}
+
+fn dir_bytes(entry: &Path) -> u64 {
+    std::fs::read_dir(entry)
+        .unwrap()
+        .map(|f| f.unwrap().metadata().unwrap().len())
+        .sum()
+}
+
 #[test]
-fn spot_check_keeps_a_matching_cache_and_empties_a_stale_one() {
+fn spot_check_keeps_a_matching_entry_and_clears_a_stale_one() {
     let t = TempDir::new("check");
     let cache = Cache::new(t.0.join("cache"));
     let r = copy_runner(true);
@@ -95,34 +118,36 @@ fn spot_check_keeps_a_matching_cache_and_empties_a_stale_one() {
     let cases = [c];
     let runners = [r];
 
-    let empty = spot_check(&cache, &cases, &runners, &t.0, 7).unwrap();
-    assert_eq!(empty.check, Check::NoEntry);
+    let empty = prepare(&cache, &cases, &runners, &t.0, 7).unwrap();
     assert_eq!(empty.entries_found, 0);
+    assert_eq!(empty.runners.len(), 1);
+    assert_eq!(empty.runners[0].check, Check::NoEntry);
 
     // an entry equal to what the compiler makes now
-    let good = t.0.join("good");
-    std::fs::write(&good, "source bytes").unwrap();
-    cache.store(&k, &good, 3.0).unwrap();
-    let rec = spot_check(&cache, &cases, &runners, &t.0, 7).unwrap();
-    assert_eq!(rec.check, Check::Match);
+    store_bytes(&cache, &t.0, "k × cp", &k, "source bytes");
+    let rec = prepare(&cache, &cases, &runners, &t.0, 7).unwrap();
     assert_eq!(rec.check_seed, 7);
-    assert_eq!(rec.checked_cells, ["k × cp"]);
+    assert_eq!(rec.entries_found, 1);
+    assert_eq!(
+        rec.runners[0].check,
+        Check::Match {
+            cell: "k × cp".into()
+        }
+    );
     assert!(cache.lookup(&k).is_some());
 
     // an entry the compiler no longer makes
-    let stale = t.0.join("stale");
-    std::fs::write(&stale, "older bytes").unwrap();
-    cache.store(&k, &stale, 3.0).unwrap();
-    let rec = spot_check(&cache, &cases, &runners, &t.0, 7).unwrap();
+    store_bytes(&cache, &t.0, "k × cp", &k, "older bytes");
+    let rec = prepare(&cache, &cases, &runners, &t.0, 7).unwrap();
     assert_eq!(
-        rec.check,
+        rec.runners[0].check,
         Check::MismatchCleared {
             cell: "k × cp".into(),
             cached: sha256_hex(b"older bytes"),
             rebuilt: Some(sha256_hex(b"source bytes")),
+            cleared: 1,
         }
     );
-    assert!(!cache.dir().exists());
     assert!(cache.lookup(&k).is_none());
 }
 
@@ -144,12 +169,10 @@ fn spot_check_builds_at_the_fixed_cell_path() {
     let build = cache
         .build_path(&crate::bench::out_name("k", "cp"))
         .unwrap();
-    let art = t.0.join("art");
-    std::fs::write(&art, build.to_string_lossy().as_bytes()).unwrap();
-    cache.store(&k, &art, 1.0).unwrap();
+    store_bytes(&cache, &t.0, "k × cp", &k, &build.to_string_lossy());
 
-    let rec = spot_check(&cache, &[c], &[r], &t.0, 3).unwrap();
-    assert_eq!(rec.check, Check::Match);
+    let rec = prepare(&cache, &[c], &[r], &t.0, 3).unwrap();
+    assert!(matches!(rec.runners[0].check, Check::Match { .. }));
     assert_eq!(
         std::fs::read_to_string(&build).unwrap(),
         build.to_string_lossy()
@@ -157,10 +180,11 @@ fn spot_check_builds_at_the_fixed_cell_path() {
 }
 
 /// Inputs outside the key (SDK, linker, toolchain revision) move one
-/// toolchain at a time: a stale runner is caught whichever cell the seed
-/// picks for the others, and its staleness empties every runner's entries.
+/// toolchain at a time, and the key holds the command line, so a stale
+/// runner is caught whichever cell the seed picks and only its own
+/// entries go: the other runner's entries still hit.
 #[test]
-fn spot_check_checks_every_caching_runner() {
+fn a_stale_runner_is_cleared_alone() {
     let t = TempDir::new("each");
     let good = copy_runner(true);
     let stale = Runner {
@@ -173,34 +197,119 @@ fn spot_check_checks_every_caching_runner() {
         compile: Some("/usr/bin/false {src} {out}".into()),
         ..copy_runner(false)
     };
-    let a = case_in(&t.0, "same bytes");
+    let a = named_case(&t.0, "a", "a bytes");
+    let b = named_case(&t.0, "b", "b bytes");
     let runners = [uncached, good, stale];
+    let cases = [a, b];
     for seed in 0..8 {
         let cache = Cache::new(t.0.join(format!("cache-{seed}")));
-        let art = t.0.join("art");
-        std::fs::write(&art, "same bytes").unwrap();
-        cache
-            .store(&key_for(&a, &runners[1], &t.0), &art, 1.0)
-            .unwrap();
-        let ok = spot_check(&cache, std::slice::from_ref(&a), &runners, &t.0, seed).unwrap();
-        assert_eq!(ok.check, Check::Match);
-        assert_eq!(ok.checked_cells, ["k × cp"]);
-
-        std::fs::write(&art, "older bytes").unwrap();
-        cache
-            .store(&key_for(&a, &runners[2], &t.0), &art, 1.0)
-            .unwrap();
-        let rec = spot_check(&cache, std::slice::from_ref(&a), &runners, &t.0, seed).unwrap();
-        assert_eq!(rec.entries_found, 2);
-        assert_eq!(rec.checked_cells, ["k × cp", "k × cq"], "seed {seed}");
-        assert_eq!(
-            rec.check,
-            Check::MismatchCleared {
-                cell: "k × cq".into(),
-                cached: sha256_hex(b"older bytes"),
-                rebuilt: Some(sha256_hex(b"same bytes")),
-            }
+        for c in &cases {
+            let src = format!("{} bytes", c.name);
+            let cell = |r: &Runner| crate::artifact_cache::cell_name(&c.name, &r.name);
+            store_bytes(
+                &cache,
+                &t.0,
+                &cell(&runners[1]),
+                &key_for(c, &runners[1], &t.0),
+                &src,
+            );
+            store_bytes(
+                &cache,
+                &t.0,
+                &cell(&runners[2]),
+                &key_for(c, &runners[2], &t.0),
+                "older",
+            );
+        }
+        let rec = prepare(&cache, &cases, &runners, &t.0, seed).unwrap();
+        assert_eq!(rec.entries_found, 4);
+        assert_eq!(rec.runners.len(), 2, "the uncached runner is not checked");
+        assert_eq!(rec.runners[0].runner, "cp");
+        assert!(
+            matches!(rec.runners[0].check, Check::Match { .. }),
+            "seed {seed}"
         );
-        assert!(!cache.dir().exists());
+        match &rec.runners[1].check {
+            Check::MismatchCleared {
+                cached,
+                rebuilt,
+                cleared,
+                ..
+            } => {
+                assert_eq!(*cached, sha256_hex(b"older"));
+                assert!(rebuilt.is_some());
+                assert_eq!(*cleared, 2);
+            }
+            other => panic!("seed {seed}: {other:?}"),
+        }
+        for c in &cases {
+            assert!(cache.lookup(&key_for(c, &runners[1], &t.0)).is_some());
+            assert!(cache.lookup(&key_for(c, &runners[2], &t.0)).is_none());
+        }
+        let again = prepare(&cache, &cases, &runners, &t.0, seed).unwrap();
+        assert_eq!(again.entries_found, 2);
+        assert!(matches!(again.runners[0].check, Check::Match { .. }));
+        assert_eq!(again.runners[1].check, Check::NoEntry);
     }
+}
+
+/// Entries of a run's cell under an outgrown key go before the check;
+/// the current entry and every entry of a cell outside the run stay.
+#[test]
+fn eviction_drops_outgrown_keys_of_the_runs_cells_only() {
+    let t = TempDir::new("evict");
+    let cache = Cache::new(t.0.join("cache"));
+    let r = copy_runner(true);
+    let a = named_case(&t.0, "a", "a bytes");
+    let outside = named_case(&t.0, "z", "z bytes");
+    let current = key_for(&a, &r, &t.0);
+    store_bytes(&cache, &t.0, "a × cp", &current, "a bytes");
+
+    let old_version = CellKey {
+        version: "cp-0.9".into(),
+        ..current.clone()
+    };
+    let old_source = CellKey {
+        src_sha256: sha256_hex(b"older source"),
+        ..current.clone()
+    };
+    let old_cmd = CellKey {
+        cmd: format!("{} -O1", current.cmd),
+        ..current.clone()
+    };
+    store_bytes(&cache, &t.0, "a × cp", &old_version, "v");
+    store_bytes(&cache, &t.0, "a × cp", &old_source, "s");
+    store_bytes(&cache, &t.0, "a × cp", &old_cmd, "c");
+    // written before entries named their cell: recognised by command line
+    let legacy = CellKey {
+        version: "cp-0.8".into(),
+        ..current.clone()
+    };
+    store_bytes(&cache, &t.0, "a × cp", &legacy, "l");
+    let legacy_meta = cache.dir().join(legacy.digest()).join("meta.json");
+    let mut v: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&legacy_meta).unwrap()).unwrap();
+    v.as_object_mut().unwrap().remove("cell");
+    std::fs::write(&legacy_meta, serde_json::to_vec(&v).unwrap()).unwrap();
+    // a cell this run does not have, under a key that is not current
+    let other = CellKey {
+        version: "cp-0.9".into(),
+        ..key_for(&outside, &r, &t.0)
+    };
+    store_bytes(&cache, &t.0, "z × cp", &other, "z");
+
+    let gone = [&old_version, &old_source, &old_cmd, &legacy];
+    let bytes: u64 = gone
+        .iter()
+        .map(|k| dir_bytes(&cache.dir().join(k.digest())))
+        .sum();
+    let rec = prepare(&cache, std::slice::from_ref(&a), &[r], &t.0, 1).unwrap();
+    assert_eq!(rec.evicted_entries, 4);
+    assert_eq!(rec.evicted_bytes, bytes);
+    for k in gone {
+        assert!(!cache.dir().join(k.digest()).exists(), "{k:?}");
+    }
+    assert!(cache.lookup(&current).is_some());
+    assert!(cache.lookup(&other).is_some());
+    assert!(matches!(rec.runners[0].check, Check::Match { .. }));
 }

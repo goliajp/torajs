@@ -1,0 +1,195 @@
+//! What each run does to the cache before it uses any entry: drop the
+//! entries its cells have outgrown, then compile one cached cell of each
+//! caching runner again.
+
+use anyhow::Result;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use super::{Cache, CellKey, Hit, cell_name, remove_entry, sha256_hex};
+use crate::case::Case;
+use crate::runner::{Runner, TemplateContext, resolve_src};
+
+/// What the run's cache did, written into the results file.
+#[derive(Debug, Serialize)]
+pub struct CacheRecord {
+    pub dir: String,
+    /// Picks the cell the spot check compiles again for each runner.
+    pub check_seed: u64,
+    /// Entries removed before the check: their cell is one of this run's,
+    /// under a key it no longer has (compiler version, source or command
+    /// line moved).
+    pub evicted_entries: usize,
+    pub evicted_bytes: u64,
+    /// Cells of this run that had an entry when the check began.
+    pub entries_found: usize,
+    /// One per detected caching runner, in runner order.
+    pub runners: Vec<RunnerCheck>,
+    /// Rows of this run built from a cached artifact.
+    pub hits: usize,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct RunnerCheck {
+    pub runner: String,
+    /// Cells of this run that had an entry of this runner.
+    pub entries_found: usize,
+    pub check: Check,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Check {
+    /// Nothing cached for this runner's cells: nothing to check.
+    NoEntry,
+    /// The rebuilt artifact of `cell` equals the cached one.
+    Match { cell: String },
+    /// The rebuilt artifact of `cell` differs from the cached one (or the
+    /// rebuild failed): this runner's `cleared` entries for the run's
+    /// cells were removed before any was used.
+    MismatchCleared {
+        cell: String,
+        cached: String,
+        rebuilt: Option<String>,
+        cleared: usize,
+    },
+}
+
+struct Cell<'a> {
+    case: &'a Case,
+    src: PathBuf,
+    key: CellKey,
+}
+
+/// Evicts outgrown entries, then spot-checks every caching runner; runs
+/// before any entry is used.
+///
+/// Eviction goes first so that the entries a check can clear are exactly
+/// the run's current ones, and so that the disk is freed before the
+/// rebuilds write theirs.
+pub fn prepare(
+    cache: &Cache,
+    cases: &[Case],
+    runners: &[Runner],
+    workspace: &Path,
+    seed: u64,
+) -> Result<CacheRecord> {
+    let mut per_runner = Vec::new();
+    for r in runners.iter().filter(|r| r.cache) {
+        let Some(version) = r.detect_version(workspace) else {
+            continue;
+        };
+        let cells: Vec<Cell> = cases
+            .iter()
+            .filter_map(|c| {
+                let src = resolve_src(&c.dir, &r.src_filename);
+                let key = CellKey::of(r, c, &src, workspace, &version)?;
+                Some(Cell { case: c, src, key })
+            })
+            .collect();
+        per_runner.push((r, cells));
+    }
+    let (evicted_entries, evicted_bytes) = evict(cache, &per_runner)?;
+    let mut record = CacheRecord {
+        dir: cache.dir().to_string_lossy().to_string(),
+        check_seed: seed,
+        evicted_entries,
+        evicted_bytes,
+        entries_found: 0,
+        runners: Vec::new(),
+        hits: 0,
+    };
+    for (ri, (r, cells)) in per_runner.iter().enumerate() {
+        let found: Vec<(&Cell, Hit)> = cells
+            .iter()
+            .filter_map(|c| cache.lookup(&c.key).map(|h| (c, h)))
+            .collect();
+        record.entries_found += found.len();
+        let check = if found.is_empty() {
+            Check::NoEntry
+        } else {
+            let mixed = seed
+                .wrapping_add(ri as u64)
+                .wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            let (cell, hit) = &found[(mixed >> 32) as usize % found.len()];
+            let name = cell_name(&cell.case.name, &r.name);
+            let rebuilt = rebuild(cache, cell.case, r, &cell.src, workspace)?;
+            if rebuilt.as_deref() == Some(hit.sha256.as_str()) {
+                Check::Match { cell: name }
+            } else {
+                for (c, _) in &found {
+                    cache.remove(&c.key)?;
+                }
+                Check::MismatchCleared {
+                    cell: name,
+                    cached: hit.sha256.clone(),
+                    rebuilt,
+                    cleared: found.len(),
+                }
+            }
+        };
+        record.runners.push(RunnerCheck {
+            runner: r.name.clone(),
+            entries_found: found.len(),
+            check,
+        });
+    }
+    Ok(record)
+}
+
+/// Removes every entry whose cell is one of this run's under a key other
+/// than the cell's current one; the count and bytes removed. Entries of
+/// cells outside the run are kept: a run of one segment, or a filtered
+/// run, must not empty what the other segments use. The cache therefore
+/// holds at most one entry per cell that runs.
+fn evict(cache: &Cache, per_runner: &[(&Runner, Vec<Cell>)]) -> Result<(usize, u64)> {
+    let mut current: HashMap<String, &CellKey> = HashMap::new();
+    let mut by_cmd: HashMap<&str, String> = HashMap::new();
+    for (r, cells) in per_runner {
+        for c in cells {
+            let name = cell_name(&c.case.name, &r.name);
+            by_cmd.insert(&c.key.cmd, name.clone());
+            current.insert(name, &c.key);
+        }
+    }
+    let (mut n, mut bytes) = (0, 0);
+    for (path, meta) in cache.entries()? {
+        let Some(meta) = meta else {
+            continue;
+        };
+        let cell = meta
+            .cell
+            .clone()
+            .or_else(|| by_cmd.get(meta.key.cmd.as_str()).cloned());
+        if let Some(key) = cell.and_then(|c| current.get(&c).copied())
+            && *key != meta.key
+        {
+            bytes += remove_entry(&path)?;
+            n += 1;
+        }
+    }
+    Ok((n, bytes))
+}
+
+/// Compiles `c` with `r` at the cell's fixed build path; the digest of
+/// what it wrote, `None` when the compile failed.
+fn rebuild(
+    cache: &Cache,
+    c: &Case,
+    r: &Runner,
+    src: &Path,
+    workspace: &Path,
+) -> Result<Option<String>> {
+    let out = cache.build_path(&crate::bench::out_name(&c.name, &r.name))?;
+    let ctx = TemplateContext {
+        src: src.to_string_lossy().to_string(),
+        out: out.to_string_lossy().to_string(),
+        case: c.name.clone(),
+        workspace: workspace.to_string_lossy().to_string(),
+    };
+    let template = r.compile.as_ref().expect("a cached runner compiles");
+    Ok(crate::bench::compile_once(&ctx.substitute(template))
+        .then(|| std::fs::read(&out).ok().map(|b| sha256_hex(&b)))
+        .flatten())
+}

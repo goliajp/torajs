@@ -42,7 +42,10 @@ pub fn print_usage() {
         crate::artifact_cache::DIR
     );
     println!("    keyed by source sha256 + compiler version line + compile command; each run");
-    println!("    recompiles one cached cell (seeded) and empties the cache on a digest mismatch");
+    println!(
+        "    first drops entries of its cells under outgrown keys, then recompiles one cached"
+    );
+    println!("    cell (seeded) per runner and drops that runner's entries on a digest mismatch");
     println!();
     println!(
         "    compare <base> <cur>          machine regression verdict (artifact_bytes hard gate +"
