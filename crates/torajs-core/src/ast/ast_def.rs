@@ -1031,6 +1031,8 @@ pub struct Ast {
     /// `struct_escape::objlit_recv`. The construction site stamps
     /// `FLAG_CLOSURE_ANY_RECEIVER`.
     pub objlit_any_recv_fns: std::collections::HashSet<String>,
+    /// Arena length `struct_escape::objlit_recv` has looked through.
+    pub objlit_recv_scanned: usize,
     /// Function-expression inits of function-local bindings used only
     /// as `.bind` receivers, given `__this: any` before the lift; the
     /// lifted closure in each slot joins `fnexpr_recv_fns` after it.

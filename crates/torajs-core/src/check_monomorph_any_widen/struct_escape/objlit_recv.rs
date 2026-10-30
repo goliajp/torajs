@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use super::closure::{mint_one, mintable};
 use super::{is_twin, twin_clone_params};
-use crate::ast::{Ast, Expr, ExprId, NameRead, Stmt, body_reads};
+use crate::ast::{Ast, Expr, ExprId, NameRead, Param, Stmt, body_reads};
 use crate::check::Checker;
 use crate::check_monomorph::WorkItem;
 use crate::ssa_lower_generics_monomorph::Generics;
@@ -36,12 +36,21 @@ pub(in crate::check_monomorph_any_widen) fn run(
     mono_decls: &mut Vec<Stmt>,
     retired: &HashSet<String>,
 ) -> bool {
-    // every nominal accessor takes the receiver-first mark
-    if owned_ast.fnexpr_recv_fns.is_empty() {
+    // a nominal literal lists its accessor slots among its method fields
+    let accessor_slot = |f: &String| f.starts_with("__getter_") || f.starts_with("__setter_");
+    if !owned_ast
+        .objlit_method_fields
+        .values()
+        .any(|fs| fs.iter().any(accessor_slot))
+    {
         return false;
     }
+    // the fixpoint only appends to the arena, and every literal it
+    // appends is checked by the time this runs: one look at each node
+    let from = owned_ast.objlit_recv_scanned;
+    owned_ast.objlit_recv_scanned = owned_ast.exprs.len();
     let mut minted = false;
-    for (name, reads) in nominal_accessors(owned_ast) {
+    for (name, reads) in nominal_accessors(owned_ast, from) {
         if !reads {
             owned_ast.objlit_any_recv_fns.insert(name);
             continue;
@@ -64,13 +73,13 @@ pub(in crate::check_monomorph_any_widen) fn run(
     minted
 }
 
-/// The lifted closures, in arena order, standing in an object
-/// literal's `__getter_<p>` / `__setter_<p>` slot whose `__this` is the
-/// literal's nominal struct, each with whether its body reads it.
-fn nominal_accessors(ast: &Ast) -> Vec<(String, bool)> {
-    let mut out: Vec<(String, bool)> = Vec::new();
-    let mut seen: HashSet<&str> = HashSet::new();
-    for e in &ast.exprs {
+/// The lifted closures, in arena order from node `from` on, standing in
+/// an object literal's `__getter_<p>` / `__setter_<p>` slot whose
+/// `__this` is the literal's nominal struct, each with whether its
+/// body reads it.
+fn nominal_accessors(ast: &Ast, from: usize) -> Vec<(String, bool)> {
+    let mut names: Vec<&str> = Vec::new();
+    for e in &ast.exprs[from.min(ast.exprs.len())..] {
         let Expr::ObjectLit { fields } = e else {
             continue;
         };
@@ -78,39 +87,45 @@ fn nominal_accessors(ast: &Ast) -> Vec<(String, bool)> {
             if !(key.starts_with("__getter_") || key.starts_with("__setter_")) {
                 continue;
             }
-            let Expr::Closure { fn_name, .. } = ast.get_expr(*v) else {
-                continue;
-            };
-            if is_twin(fn_name) || seen.contains(fn_name.as_str()) {
-                continue;
-            }
-            if let Some(reads) = nominal_receiver_read(ast, fn_name) {
-                seen.insert(fn_name.as_str());
-                out.push((fn_name.clone(), reads));
+            if let Expr::Closure { fn_name, .. } = ast.get_expr(*v)
+                && !is_twin(fn_name)
+                && !names.contains(&fn_name.as_str())
+            {
+                names.push(fn_name);
             }
         }
     }
-    out
-}
-
-/// Whether the lifted body `name` reads its `__this`, when that
-/// parameter is typed by an object literal's nominal struct.
-fn nominal_receiver_read(ast: &Ast, name: &str) -> Option<bool> {
-    ast.stmts.iter().find_map(|s| match s {
-        Stmt::FnDecl {
-            name: n,
-            params,
-            body,
-            ..
-        } if n == name => params
-            .iter()
-            .any(|p| {
-                p.name == "__this"
-                    && p.type_ann
-                        .as_deref()
-                        .is_some_and(|a| a.starts_with("__ObjLit_"))
-            })
-            .then(|| body_reads(ast, body, "__this") != NameRead::No),
-        _ => None,
-    })
+    if names.is_empty() {
+        return Vec::new();
+    }
+    let mut decls: HashMap<&str, (&[Param], &[Stmt])> = HashMap::new();
+    for s in &ast.stmts {
+        if let Stmt::FnDecl {
+            name, params, body, ..
+        } = s
+            && names.contains(&name.as_str())
+        {
+            decls.insert(name, (params, body));
+        }
+    }
+    names
+        .into_iter()
+        .filter_map(|n| {
+            let (params, body) = decls.get(n)?;
+            params
+                .iter()
+                .any(|p| {
+                    p.name == "__this"
+                        && p.type_ann
+                            .as_deref()
+                            .is_some_and(|a| a.starts_with("__ObjLit_"))
+                })
+                .then(|| {
+                    (
+                        n.to_string(),
+                        body_reads(ast, body, "__this") != NameRead::No,
+                    )
+                })
+        })
+        .collect()
 }
