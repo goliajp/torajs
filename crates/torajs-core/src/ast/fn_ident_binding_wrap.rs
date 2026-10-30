@@ -159,12 +159,14 @@ pub fn escaping_fn_aliases(
 /// A module's function declaration can land under a synthetic spelling
 /// too — the re-export alias `__reex_*`, the deconflict mangle
 /// `__m<k>_*` — and a later request binds its own spelling to it
-/// (`const __reex_b = __reex_a`); both are the user's function.
+/// (`const __reex_b = __reex_a`); both are the user's function. So is
+/// the declaration a `Function(...)` call lands as (`__dynfn_*`).
 pub(super) fn relayable_target(g: &str) -> bool {
     !g.starts_with("__")
         || g.starts_with("__sm_")
         || g.starts_with(crate::ast::VALUE_ENTRY)
         || g.starts_with("__reex_")
+        || g.starts_with("__dynfn_")
         || g.strip_prefix("__m").is_some_and(|r| {
             let digits = r.bytes().take_while(u8::is_ascii_digit).count();
             digits > 0 && r.as_bytes().get(digits) == Some(&b'_')
