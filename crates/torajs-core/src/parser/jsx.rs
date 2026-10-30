@@ -72,6 +72,7 @@ impl Parser<'_> {
                 self_closing,
             }
         };
+        self.ast.jsx_at = Some(self.ast.jsx_at.map_or(lt_at, |a| a.min(lt_at)));
         Ok(self.add_expr_at(start, Expr::Jsx(Box::new(el))))
     }
 

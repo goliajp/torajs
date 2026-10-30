@@ -1575,6 +1575,9 @@ pub struct Ast {
     /// walk for every program; `with` is sloppy-goal-only and rare, so
     /// the flag buys the common case out of it entirely.
     pub has_with_stmt: bool,
+    /// The source offset of the first JSX element the parser built, so
+    /// the gate that refuses JSX reads one field instead of the arena.
+    pub jsx_at: Option<u32>,
     /// RFC 20260912-global-var-cell — the names a script's top level
     /// declares with `var` (hoisted and escape-hatch forms alike),
     /// recorded by `var_hoist` under the script goal. §16.1.7 makes

@@ -26,7 +26,7 @@ use torajs_core::ast;
 pub(crate) fn run_pre_resolve_gates(ast: &mut ast::Ast) -> Result<(), u8> {
     // JSX parses but does not lower: the exit-3 "not yet supported"
     // contract, ahead of every pass that would have to walk it
-    if let Err(msg) = ast::reject_jsx(ast, 0) {
+    if let Err(msg) = ast::reject_jsx(ast) {
         eprintln!("not yet supported: {msg}");
         return Err(3);
     }

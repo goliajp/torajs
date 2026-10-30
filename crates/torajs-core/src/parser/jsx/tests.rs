@@ -197,10 +197,10 @@ fn malformed_elements_are_refused() {
 #[test]
 fn lowering_refuses_the_tree_at_the_element() {
     let ast = parse_tsx("const a = 1;\nconst e = <br />;").unwrap();
-    let err = reject_jsx(&ast, 0).unwrap_err();
+    let err = reject_jsx(&ast).unwrap_err();
     assert!(err.starts_with("JSX is not supported yet at 23:"), "{err}");
     let ast = parse_tsx("const a = <T,>(o: T) => o;").unwrap();
-    assert!(reject_jsx(&ast, 0).is_ok());
+    assert!(reject_jsx(&ast).is_ok());
 }
 
 #[test]

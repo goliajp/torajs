@@ -111,14 +111,16 @@ pub(super) fn load_lib_section(
     // a class rename can split rows that a same-named entry class
     // merged into (see `class_rename`'s module doc).
     let table_snap = deconflict::snapshot_class_tables(ast);
+    // the entry's own JSX was refused before the resolver ran
+    let entry_jsx_at = ast.jsx_at.take();
     let lib_offset = parser::parse_into_as(&src_text, &tokens, ast, dialect).map_err(|e| {
         format!(
             "module resolution failure (SyntaxError): import {} parse: {e}",
             target_path.display()
         )
     })?;
-    crate::ast::reject_jsx(ast, lib_expr_offset)
-        .map_err(|e| format!("import {}: {e}", target_path.display()))?;
+    crate::ast::reject_jsx(ast).map_err(|e| format!("import {}: {e}", target_path.display()))?;
+    ast.jsx_at = entry_jsx_at;
     let table_delta = deconflict::diff_class_tables(ast, &table_snap);
     // A lib expression's recorded span indexes the LIB file's text,
     // but every span consumer slices the MAIN file's `ast.source`
