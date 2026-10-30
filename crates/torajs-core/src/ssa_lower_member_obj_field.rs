@@ -202,7 +202,7 @@ fn try_accessor_getter(
     if accessor_slot::by_name(ctx, slot.as_ref(), obj, fid) {
         let mut holds = crate::ssa_lower::call_hold::Holds::default();
         holds.take(ctx, obj, obj_val);
-        let Operand::Value(got) = exotic_read::emit_get(ctx, obj_val, name) else {
+        let Operand::Value(got) = exotic_read::foreign::view_get(ctx, obj_val, name) else {
             unreachable!("a kernel call answers a value")
         };
         let v = crate::ssa_lower_call_vtable_dispatch::by_name::view_answer(ctx, got, ret_ty, name);
