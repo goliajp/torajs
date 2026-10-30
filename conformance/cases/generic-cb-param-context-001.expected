@@ -1,0 +1,15 @@
+ab 1 2
+ab 2 2
+2
+3
+LIT 0
+LIT 1
+mk 0
+mk 2
+outer 7 0
+outer 7 1
+outer s 0
+outer s 1
+n10 3
+14 2
+n24

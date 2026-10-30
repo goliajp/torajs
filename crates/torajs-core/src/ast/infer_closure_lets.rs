@@ -290,7 +290,7 @@ pub(super) fn field_ann_of(ast: &Ast, ann: &str, fname: &str) -> Option<String> 
 
 /// Field name → annotation for an object type named by `ann`, whether
 /// it is a `TypeDecl` name or an inline object type.
-fn resolve_object_field_anns(
+pub(super) fn resolve_object_field_anns(
     ast: &Ast,
     ann: &str,
 ) -> Option<std::collections::HashMap<PropKey, String>> {

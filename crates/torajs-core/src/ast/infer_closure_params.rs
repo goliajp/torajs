@@ -193,9 +193,10 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
                 None => (&fn_param_pos_anns, &fn_type_params),
             };
             if let Some(callee_anns) = pos_anns.get(fname) {
+                let call = ExprId(i as u32);
                 apply_user_fn_callee_hint(
                     ast,
-                    ExprId(i as u32),
+                    (call, Some(ann_scopes.at(ast, call))),
                     &args,
                     &closure_args,
                     callee_anns,

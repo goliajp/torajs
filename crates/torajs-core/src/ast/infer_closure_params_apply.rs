@@ -202,6 +202,10 @@ fn seed_user_params(params: &mut [Param], anns: &[String], rest_open: bool) {
                 None => break,
             },
         };
+        // an empty spelling is a position the target leaves open
+        if ann.is_empty() {
+            continue;
+        }
         if p.type_ann.is_none() || (from_rest && rest_open) {
             p.type_ann = Some(ann);
         }

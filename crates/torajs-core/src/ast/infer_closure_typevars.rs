@@ -11,22 +11,31 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::infer_closure_lets::resolve_object_field_anns;
+use super::infer_closure_params::Anns;
 use super::infer_closure_params::infer_lit_ann;
 use super::infer_closure_params_helpers::seed_container_arg_hints;
 use super::scalar_alias_spell::type_words;
-use super::{Ast, ExprId, Stmt};
+use super::{Ast, Expr, ExprId, Stmt};
 use crate::num_width::{fn_type_canon, split_fn_type};
 use crate::ssa_lower_generics_monomorph::substitute_in_ann;
 
 /// A param whose annotation is exactly one bare typevar name and
 /// whose arg is a literal shape pins that typevar to the literal's
-/// annotation (`x: T` + `21` → `T` → "number"). A type argument the
+/// annotation (`x: T` + `21` → `T` → "number"), and so does a bare
+/// name whose binding the site sees with an annotation (`x: T` + `s`,
+/// `s: string`): TS infers a type argument from the arguments that are
+/// not contextually typed before it types the arrows among them. A
+/// spelling naming some declared type parameter does not pin: that
+/// binding is in a generic body, and the lifted closure the hint lands
+/// on sees none of its type parameters. A type argument the
 /// call writes out (`g<number>(..)`) pins its parameter before any of
 /// that, unless it names a type parameter some declaration binds
 /// (`hof<U>(..)` inside `outer<U>`): that is the caller's own
 /// parameter, out of scope in the lifted closure the hint lands on.
-/// Anything fancier (typed idents, nested generic positions,
-/// closure-param back-inference) is left unresolved — the caller
+/// The same holds one level into an object literal argument, field by
+/// field. Anything fancier (deeper generic positions, closure-param
+/// back-inference) is left unresolved — the caller
 /// projects no spelling that still mentions an unresolved typevar.
 pub(super) fn resolve_call_site_typevars(
     ast: &Ast,
@@ -34,32 +43,53 @@ pub(super) fn resolve_call_site_typevars(
     type_params: &[String],
     pos_anns: &[Option<String>],
     args: &[ExprId],
+    anns: Option<Anns<'_>>,
 ) -> Vec<(String, String)> {
+    let bound = bound_type_params(ast);
     let mut subst: Vec<(String, String)> = match ast.call_type_args.get(&call) {
-        Some(written) => {
-            let bound = bound_type_params(ast);
-            type_params
-                .iter()
-                .zip(written)
-                .filter(|(_, a)| !type_words(a).any(|w| bound.contains(w)))
-                .map(|(tp, a)| (tp.clone(), a.clone()))
-                .collect()
-        }
+        Some(written) => type_params
+            .iter()
+            .zip(written)
+            .filter(|(_, a)| !type_words(a).any(|w| bound.contains(w)))
+            .map(|(tp, a)| (tp.clone(), a.clone()))
+            .collect(),
         None => Vec::new(),
     };
-    for (i, arg) in args.iter().enumerate() {
-        let Some(Some(pann)) = pos_anns.get(i) else {
+    // the positions spelled as one bare type parameter: an argument's
+    // own, or a field of an object literal argument (`o: { v: T; .. }`
+    // + `{ v: 5, .. }`)
+    let mut bare: Vec<(&str, ExprId)> = Vec::new();
+    for (pann, arg) in pos_anns.iter().zip(args) {
+        let Some(pann) = pann.as_deref().map(str::trim) else {
             continue;
         };
-        let pann = pann.trim();
-        if !type_params.iter().any(|tp| tp == pann) {
+        if type_params.iter().any(|tp| tp == pann) {
+            bare.push((pann, *arg));
+        } else if let Expr::ObjectLit { fields } = ast.get_expr(*arg)
+            && let Some(field_anns) = resolve_object_field_anns(ast, pann)
+        {
+            for (key, value) in fields {
+                if let Some(fann) = field_anns.get(key)
+                    && let Some(tp) = type_params.iter().find(|tp| *tp == fann.trim())
+                {
+                    bare.push((tp, *value));
+                }
+            }
+        }
+    }
+    for (tp, arg) in bare {
+        if subst.iter().any(|(from, _)| from == tp) {
             continue;
         }
-        if subst.iter().any(|(from, _)| from == pann) {
-            continue;
-        }
-        if let Some(lit_ann) = infer_lit_ann(ast, *arg) {
-            subst.push((pann.to_string(), lit_ann));
+        let named = || match (ast.get_expr(arg), anns) {
+            (Expr::Ident(n), Some(anns)) => anns
+                .get(n)
+                .filter(|a| !type_words(a).any(|w| bound.contains(w)))
+                .cloned(),
+            _ => None,
+        };
+        if let Some(ann) = infer_lit_ann(ast, arg).or_else(named) {
+            subst.push((tp.to_string(), ann));
         }
     }
     subst
@@ -136,28 +166,37 @@ pub(super) struct UserFnHintSinks<'a> {
 /// is not projected, but the others still are: a parameter's contextual
 /// type does not wait on a type parameter only the return mentions
 /// (a contextually typed function expression in TS — `hof<T>(f: (n:
-/// number) => T)` types `n` as `number` and infers `T` from the body).
-/// Parameters are projected up to the first one that mentions an
-/// unresolved typevar; with the return unresolved, only parameters.
+/// number) => T)` types `n` as `number` and infers `T` from the body),
+/// nor on one another parameter mentions (`(x: T, i: number) => void`
+/// still types `i` as `number`). An open position is left unseeded
+/// (an empty spelling, which the apply walk skips); with any position
+/// or the return open, only parameters are seeded.
 pub(super) fn apply_user_fn_callee_hint(
     ast: &Ast,
-    call: ExprId,
+    (call, anns): (ExprId, Option<Anns<'_>>),
     args: &[ExprId],
     closure_args: &[(usize, String)],
     pos_anns: &[Option<String>],
     tps: Option<&[String]>,
     sinks: UserFnHintSinks<'_>,
 ) {
-    let subst = tps.map(|tps| resolve_call_site_typevars(ast, call, tps, pos_anns, args));
+    let subst = tps.map(|tps| resolve_call_site_typevars(ast, call, tps, pos_anns, args, anns));
+    let subst = subst.as_deref();
+    let mut sinks = sinks;
     // A container literal at an argument position carries that
     // position's declared type inward; the arrows inside it are not
-    // themselves the argument.
+    // themselves the argument. The declared type may mention the
+    // callee's type parameters (`o: { v: T; cb: (x: T) => void }`), so
+    // its spellings take the same substitution and open-position rule.
     for (arg_idx, arg) in args.iter().enumerate() {
         if let Some(Some(pann)) = pos_anns.get(arg_idx) {
-            seed_container_arg_hints(ast, pann, *arg, sinks.updates);
+            let mut hints = HashMap::new();
+            seed_container_arg_hints(ast, &subst_ann(pann, subst), *arg, &mut hints);
+            for (fn_name, (param_anns, ret_ann)) in hints {
+                sinks.seed(fn_name, param_anns, ret_ann, tps);
+            }
         }
     }
-    let subst = subst.as_deref();
     for (arg_idx, fn_name) in closure_args {
         let Some(Some(pann)) = pos_anns.get(*arg_idx) else {
             continue;
@@ -168,19 +207,37 @@ pub(super) fn apply_user_fn_callee_hint(
         let Some((param_spellings, ret_spelling)) = split_fn_type(&canon) else {
             continue;
         };
-        let mut param_anns = subst_anns(&param_spellings, subst);
+        let param_anns = subst_anns(&param_spellings, subst);
         let ret_ann = subst_ann(ret_spelling, subst);
+        sinks.seed(fn_name.clone(), param_anns, ret_ann, tps);
+    }
+}
+
+impl UserFnHintSinks<'_> {
+    /// Seed one lifted closure with the spellings its target gives it,
+    /// leaving open what still mentions one of the callee's type
+    /// parameters `tps`.
+    fn seed(
+        &mut self,
+        fn_name: String,
+        mut param_anns: Vec<String>,
+        ret_ann: String,
+        tps: Option<&[String]>,
+    ) {
         if let Some(tps) = tps {
-            let open_param = param_anns.iter().position(|a| mentions_any_word(a, tps));
-            if open_param.is_some() || mentions_any_word(&ret_ann, tps) {
-                param_anns.truncate(open_param.unwrap_or(param_anns.len()));
-                if !param_anns.is_empty() {
-                    sinks.param_only.insert(fn_name.clone(), param_anns);
+            let open = |a: &str| mentions_any_word(a, tps);
+            if param_anns.iter().any(|a| open(a)) || open(&ret_ann) {
+                param_anns
+                    .iter_mut()
+                    .filter(|a| open(a))
+                    .for_each(String::clear);
+                if param_anns.iter().any(|a| !a.is_empty()) {
+                    self.param_only.insert(fn_name, param_anns);
                 }
-                continue;
+                return;
             }
         }
-        sinks.updates.insert(fn_name.clone(), (param_anns, ret_ann));
+        self.updates.insert(fn_name, (param_anns, ret_ann));
     }
 }
 

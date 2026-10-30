@@ -86,7 +86,7 @@ pub(super) fn seed_method_cb_anns(
     let tps = (!tps.is_empty()).then_some(tps.as_slice());
     apply_user_fn_callee_hint(
         ast,
-        site.call,
+        (site.call, None),
         site.args,
         site.closure_args,
         &pos_anns,
