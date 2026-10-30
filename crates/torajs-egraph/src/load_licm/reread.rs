@@ -32,11 +32,6 @@
 //! throws them away. A loop whose header has more than one way in from
 //! outside gets a preheader block of its own.
 //!
-//! An array the alias model drops but the function owns throughout
-//! (`owned`) gets the same cells on weaker terms: every call in the
-//! loop but the few that run no script code and write no header is a
-//! kernel, and the loop may store through no pointer that could be it.
-//!
 //! `TORAJS_LOAD_REREAD_OFF=1` skips, `TORAJS_LOAD_REREAD_STATS=1` counts.
 
 use crate::id_hash::{HashMap, HashSet};
@@ -48,15 +43,11 @@ use torajs_core::ssa::{
 use crate::interval::elem::ArrayClasses;
 use crate::interval::elem_header::HeaderClasses;
 use crate::slot_forward::{resolve, rewrite_operands};
-use callees::Callees;
-use owned::{Owned, OwnedArrays, apart_bases, owned_arrays, released_before};
-use plan::{ARR_WORD_OFF, Mode, Word, flag_masks, plan, word_load};
+use plan::{ARR_WORD_OFF, Word, flag_masks, header_kernel, plan, word_load};
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
 
-mod callees;
 mod cfg;
-mod owned;
 mod plan;
 #[cfg(test)]
 mod tests;
@@ -79,163 +70,71 @@ pub(crate) fn reread_header_words(
     classes: &mut HeaderClasses,
 ) -> LoadRereadStats {
     let names = crate::interval::module_names(known, module);
-    let callees = Callees::new(&names);
-    let no_skip = HashSet::default();
     let mut stats = LoadRereadStats::default();
     for (i, func) in module.funcs.iter_mut().enumerate() {
         if func.is_declaration() {
             continue;
         }
-        let classes = classes.of(i, func, &names);
-        let owned = owned_arrays(func, &callees, classes.map_or(&no_skip, |c| &c.live));
-        let tracked = classes.filter(|c| !c.live.is_empty());
-        if tracked.is_some() || !owned.arrays.is_empty() {
-            promote_fn(func, tracked, &owned, &callees, &mut stats);
+        if let Some(classes) = classes.of(i, func, &names)
+            && !classes.live.is_empty()
+        {
+            promote_fn(func, classes, &names, &mut stats);
         }
     }
     stats
 }
 
-/// An owned array as the planner sees it: its copies form its class.
-fn owned_classes(o: &Owned) -> ArrayClasses {
-    ArrayClasses {
-        class: o.ptrs.iter().map(|&p| (p, o.root)).collect(),
-        base: HashMap::default(),
-        live: [o.root].into_iter().collect(),
-    }
-}
-
-/// The analyses a function's loops share, each built the first time a
-/// loop asks: before any loop is rewritten, but for `apart` and `uses`,
-/// which no rewrite of another loop changes.
-#[derive(Default)]
-struct Lazy {
-    masks: Option<HashMap<ValueId, Vec<(BlockId, i64)>>>,
-    owned_cls: Vec<Option<ArrayClasses>>,
-    apart: Option<HashSet<ValueId>>,
-    uses: Option<cfg::ReadUses>,
-}
-
 fn promote_fn(
     func: &mut Function,
-    tracked: Option<&ArrayClasses>,
-    owned: &OwnedArrays,
-    callees: &Callees,
+    classes: &ArrayClasses,
+    names: &[String],
     stats: &mut LoadRereadStats,
 ) {
     let dom = DominatorTree::compute(func);
-    let la = LoopAnalysis::compute(func, &dom);
+    let mut loops = LoopAnalysis::compute(func, &dom).loops().to_vec();
     // outer first; a loop inside one promoted for A was rewritten with it
-    let mut order: Vec<usize> = (0..la.loops().len()).collect();
-    order.sort_by_key(|&i| std::cmp::Reverse(la.loops()[i].body.len()));
-    let mut roots: Vec<(ValueId, Option<usize>)> = tracked
-        .map(|c| c.live.iter().map(|&v| (v, None)).collect())
-        .unwrap_or_default();
-    roots.sort_by_key(|v| v.0.0);
-    roots.extend(
-        owned
-            .arrays
-            .iter()
-            .enumerate()
-            .map(|(i, o)| (o.root, Some(i))),
-    );
+    loops.sort_by_key(|l| std::cmp::Reverse(l.body.len()));
     let mut def_block: HashMap<ValueId, BlockId> = HashMap::default();
-    if let Some(c) = tracked {
-        for (bi, block) in func.blocks.iter().enumerate() {
-            for r in block.insts.iter().filter_map(|i| i.result) {
-                if c.live.contains(&r) {
-                    def_block.insert(r, BlockId(bi as u32));
-                }
+    for (bi, block) in func.blocks.iter().enumerate() {
+        for inst in &block.insts {
+            if let Some(r) = inst.result {
+                def_block.insert(r, BlockId(bi as u32));
             }
         }
     }
-    let mut lazy = Lazy {
-        owned_cls: owned.arrays.iter().map(|_| None).collect(),
-        ..Lazy::default()
-    };
+    let masks = flag_masks(func);
+    let mut roots: Vec<ValueId> = classes.live.iter().copied().collect();
+    roots.sort_by_key(|v| v.0);
     let mut done: HashMap<ValueId, HashSet<BlockId>> = HashMap::default();
-    for &li in &order {
-        let lp = &la.loops()[li];
+    for lp in &loops {
         if dom.immediate_dominator(lp.header).is_none() {
             continue;
         }
-        let mut sets: Option<(HashSet<BlockId>, Vec<BlockId>)> = None;
-        for &(a, oi) in &roots {
+        let body: HashSet<BlockId> = lp.body.iter().copied().collect();
+        let mut blocks = lp.body.clone();
+        blocks.sort_by_key(|b| b.0);
+        for &a in &roots {
             if done.get(&a).is_some_and(|d| d.contains(&lp.header)) {
                 continue;
             }
-            let root_blk = match oi {
-                Some(i) => owned.arrays[i].root_blk,
-                None => match def_block.get(&a) {
-                    Some(&b) => b,
-                    None => continue,
-                },
-            };
-            if !dom.dominates(root_blk, lp.header) {
-                continue;
-            }
-            let (body, blocks) = sets.get_or_insert_with(|| {
-                let mut blocks = lp.body.clone();
-                blocks.sort_by_key(|b| b.0);
-                (blocks.iter().copied().collect(), blocks)
-            });
-            if body.contains(&root_blk) {
-                continue;
-            }
-            let (cls, mode) = match (oi, tracked) {
-                (None, Some(c)) => (c, Mode::Tracked),
-                (None, None) => continue,
-                (Some(i), _) => {
-                    let o = &owned.arrays[i];
-                    if released_before(func, o, root_blk, lp.header) {
-                        continue;
-                    }
-                    let apart = lazy.apart.get_or_insert_with(|| apart_bases(func, owned));
-                    let cls = lazy.owned_cls[i].get_or_insert_with(|| owned_classes(o));
-                    (&*cls, Mode::Owned { o, apart })
-                }
-            };
-            let masks = lazy.masks.get_or_insert_with(|| flag_masks(func));
-            let Some(p) = plan(func, blocks, a, cls, callees, masks, mode) else {
+            let Some(&root_blk) = def_block.get(&a) else {
                 continue;
             };
-            // an owned array's kernel on every trip re-reads each word
-            // as often as the loop read it: nothing to gain
-            if oi.is_some() && on_every_trip(func, &dom, blocks, lp.header, &p.kernels) {
+            if body.contains(&root_blk) || !dom.dominates(root_blk, lp.header) {
                 continue;
             }
-            let uses = lazy.uses.get_or_insert_with(|| cfg::ReadUses::new(func));
+            let Some(cells) = plan(func, &blocks, &body, a, classes, names, &masks) else {
+                continue;
+            };
             let site = Site {
-                blocks,
-                body,
+                blocks: &blocks,
                 header: lp.header,
-                pre: cfg::preheader(func, lp.header, body, stats),
-                uses,
+                pre: cfg::preheader(func, lp.header, &body, stats),
             };
-            promote(func, &site, a, &p.cells, cls, &p.kernels, stats);
+            promote(func, &site, a, &cells, classes, names, stats);
             done.entry(a).or_default().extend(blocks.iter().copied());
         }
     }
-}
-
-/// Whether one of `kernels` runs on every trip round the loop: its
-/// block dominates each block that jumps back to `header`.
-fn on_every_trip(
-    func: &Function,
-    dom: &DominatorTree,
-    blocks: &[BlockId],
-    header: BlockId,
-    kernels: &[(BlockId, usize)],
-) -> bool {
-    if kernels.is_empty() {
-        return false;
-    }
-    let latches: Vec<BlockId> = (blocks.iter().copied())
-        .filter(|l| cfg::jumps_to(&func.blocks[l.0 as usize].term, header))
-        .collect();
-    kernels
-        .iter()
-        .any(|(k, _)| latches.iter().all(|l| dom.dominates(*k, *l)))
 }
 
 fn inst(result: Option<ValueId>, kind: InstKind) -> Inst {
@@ -246,26 +145,21 @@ fn inst(result: Option<ValueId>, kind: InstKind) -> Inst {
     }
 }
 
-/// One promoted loop: the blocks of its body (in order and as a set),
-/// its header, the preheader the first reads go to, and the uses of
-/// the function's reads.
+/// One promoted loop: the blocks of its body, its header and the
+/// preheader the first reads go to.
 struct Site<'b> {
     blocks: &'b [BlockId],
-    body: &'b HashSet<BlockId>,
     header: BlockId,
     pre: BlockId,
-    uses: &'b cfg::ReadUses,
 }
 
-/// `kernels`: the (block, index) of each call after which the words
-/// are read again.
 fn promote(
     func: &mut Function,
     site: &Site,
     a: ValueId,
     words: &[Word],
     classes: &ArrayClasses,
-    kernels: &[(BlockId, usize)],
+    names: &[String],
     stats: &mut LoadRereadStats,
 ) {
     let fresh = |func: &mut Function, ty: Type| {
@@ -307,20 +201,18 @@ fn promote(
         };
         cells.iter().find(|(x, _)| *x == w).map(|(x, c)| (x.ty, *c))
     };
-    let mut reads: Vec<(ValueId, BlockId, usize)> = Vec::new();
+    let mut reads: HashMap<ValueId, (BlockId, usize)> = HashMap::default();
     let mut rereads: HashMap<BlockId, Vec<usize>> = HashMap::default();
-    let mut next = kernels.iter().peekable();
     for &b in site.blocks {
         for (i, x) in func.blocks[b.0 as usize].insts.iter().enumerate() {
-            let kernel = next.next_if_eq(&&(b, i)).is_some();
             if let (Some(r), Some(_)) = (x.result, cell_of(&x.kind)) {
-                reads.push((r, b, i));
-            } else if kernel {
+                reads.insert(r, (b, i));
+            } else if header_kernel(&x.kind, a, classes, names) {
                 rereads.entry(b).or_default().push(i);
             }
         }
     }
-    let direct = cfg::direct_reads(func, site.header, site.body, &reads, &rereads, site.uses);
+    let direct = cfg::direct_reads(func, site.header, &reads, &rereads);
     let read_into = |func: &mut Function, out: &mut Vec<Inst>| {
         let mut word: Option<ValueId> = None;
         for &(w, c) in &cells {
@@ -349,12 +241,10 @@ fn promote(
     read_into(func, &mut head);
     func.blocks[site.pre.0 as usize].insts.extend(head);
     let mut replace: HashMap<ValueId, Operand> = HashMap::default();
-    let mut next = kernels.iter().peekable();
     for &b in site.blocks {
         let old = std::mem::take(&mut func.blocks[b.0 as usize].insts);
         let mut out = Vec::with_capacity(old.len());
-        for (ix, i) in old.into_iter().enumerate() {
-            let kernel = next.next_if_eq(&&(b, ix)).is_some();
+        for i in old {
             if flags_cached && i.result.is_some_and(|r| flag_loads.contains(&r)) {
                 continue;
             }
@@ -370,6 +260,7 @@ fn promote(
                 }
                 continue;
             }
+            let kernel = header_kernel(&i.kind, a, classes, names);
             out.push(i);
             if kernel {
                 read_into(func, &mut out);
@@ -378,15 +269,8 @@ fn promote(
         }
         func.blocks[b.0 as usize].insts = out;
     }
-    // only the blocks that use a replaced read change
-    let mut touched: Vec<BlockId> = (replace.keys())
-        .flat_map(|r| site.uses.of(*r).into_iter().flatten().copied())
-        .collect();
-    touched.sort_by_key(|b| b.0);
-    touched.dedup();
     if !replace.is_empty() {
-        for &b in &touched {
-            let block = &mut func.blocks[b.0 as usize];
+        for block in func.blocks.iter_mut() {
             for inst in block.insts.iter_mut() {
                 rewrite_operands(&mut inst.kind, &replace);
             }
