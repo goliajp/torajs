@@ -12,17 +12,23 @@
 //! as the slot's undefined cell), and every class instance let in is
 //! noted like one assigned there directly.
 //!
-//! A function slot (`F | undefined`) takes a function arm the same
-//! way: `return b ? f : undefined` from a function declared to return
-//! `F | undefined` hands back the function itself, whose calls keep
-//! their typed lane, not an `any` box of every face.
+//! A function against `undefined` already joins to the function or
+//! undefined (`unify_ternary`), declared position or not. A function
+//! slot (`F | undefined`) keeps that join only when the function arm's
+//! face is `F` itself: `return b ? f : undefined` from a function
+//! declared to return `F | undefined` hands back the function, whose
+//! calls keep their typed lane. An arm of another face (an `any`
+//! parameter or return, an arm the callback admit widens) turns the
+//! join back into `any`, where every call through the slot takes the
+//! boxed entry.
 
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, DiagPush, Type};
 
-/// `to` when `value` is a conditional whose branches joined to `any`
-/// and each fits the object or function type `to`; otherwise
-/// `value_ty`.
+/// `to` when `value` is a conditional whose branches joined to `any`,
+/// or to a function or undefined, and each fits the object or function
+/// type `to`; `any` for a function-or-undefined join under a function
+/// slot of another face; otherwise `value_ty`.
 pub(super) fn declared_join(
     checker: &mut Checker,
     ast: &Ast,
@@ -30,7 +36,8 @@ pub(super) fn declared_join(
     value: ExprId,
     value_ty: Type,
 ) -> Type {
-    if value_ty != Type::Any {
+    let fn_join = matches!(&value_ty, Type::Nullable(f) if matches!(**f, Type::Function(..)));
+    if value_ty != Type::Any && !fn_join {
         return value_ty;
     }
     let Expr::Ternary {
@@ -46,10 +53,8 @@ pub(super) fn declared_join(
         Type::Nullable(t) => (true, &**t),
         t => (false, t),
     };
-    if !matches!(
-        inner,
-        Type::Struct(_) | Type::ClassRef(_) | Type::Function(..)
-    ) {
+    let fn_slot = matches!(inner, Type::Function(..));
+    if !fn_slot && !matches!(inner, Type::Struct(_) | Type::ClassRef(_)) {
         return value_ty;
     }
     for b in [then_branch, else_branch] {
@@ -86,6 +91,10 @@ pub(super) fn declared_join(
             ),
         };
         if !fits {
+            if fn_join && fn_slot && nullable {
+                checker.expr_types.insert(value, Type::Any);
+                return Type::Any;
+            }
             return value_ty;
         }
     }

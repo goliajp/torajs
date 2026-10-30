@@ -36,6 +36,12 @@ pub(crate) fn unify_ternary(t: &Type, e: &Type) -> Option<Type> {
         return Some(Type::Any);
     }
     match (t, e) {
+        // a function against `undefined` is the function or nothing
+        // (`b ? g : undefined`), the type `F | undefined` spells: its
+        // slot holds the fn pointer or the undefined sentinel
+        (Type::Undefined, f @ Type::Function(..)) | (f @ Type::Function(..), Type::Undefined) => {
+            Some(Type::Nullable(Box::new(f.clone())))
+        }
         // S2.27 (RFC 20260727-dstr-assignment 刀 5) — an Undefined
         // branch against any other type widens to Any, the S129-1
         // shape (ssa-lower boxes both branches into the shared

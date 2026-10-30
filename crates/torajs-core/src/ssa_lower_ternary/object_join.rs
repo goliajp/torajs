@@ -35,9 +35,9 @@ pub(super) fn class_or_null(
 /// pointer already). Answers the arm values and the slot's repr — the
 /// first object arm's; every reader goes by the declared type, which
 /// both pointers satisfy. A function against a nullish arm (`c ? f :
-/// undefined`, joined to `F | undefined`) takes the function arm's
-/// repr the same way, whose undefined cell is the one an optional `F`
-/// parameter tests for.
+/// undefined`, which the checker joins to `F | undefined` in any
+/// position) takes the function arm's repr the same way, whose
+/// undefined cell is the one an optional `F` parameter tests for.
 pub(super) fn declared(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
