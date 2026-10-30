@@ -30,7 +30,7 @@ use torajs_core::ssa::{
 };
 
 use super::live;
-use super::web::{Defs, LaneDef, Plan, classify, single_defs};
+use super::web::{Defs, LaneDef, Plan, classify};
 use crate::anynum::expand::is_number_node;
 use crate::float_demote::cfg::{remap_term_operand, retarget_edge, term_operand_value};
 use crate::float_demote::push_value;
@@ -69,14 +69,35 @@ struct Install<'p> {
     defs: HashMap<ValueId, InstKind>,
     /// the copy's id of a web cell → the cell
     fresh_web: HashMap<ValueId, ValueId>,
+    /// the cells a block before the install, outside the loop, stores
+    stored_outside: HashSet<ValueId>,
+    /// the blocks before the install: every block from here on is one
+    /// the install made
+    outside: usize,
 }
 
-pub(super) fn apply(func: &mut Function, plan: &Plan, cells: &HashSet<ValueId>) {
-    let live = live::live_in(func);
+pub(super) fn apply(
+    func: &mut Function,
+    plan: &Plan,
+    cells: &HashSet<ValueId>,
+    mut defs: HashMap<ValueId, InstKind>,
+) {
+    // a side exit writes back only lanes and the fast part's own values
+    let own: Vec<ValueId> = plan
+        .fast
+        .iter()
+        .flat_map(|b| func.blocks[b.0 as usize].insts.iter())
+        .filter_map(|inst| inst.result)
+        .collect();
+    let live = live::live_in(func, &own);
     let outside = func.blocks.len();
-    let mut defs: HashMap<ValueId, InstKind> = single_defs(func, cells)
-        .into_iter()
-        .map(|(v, k)| (v, k.clone()))
+    let region: HashSet<BlockId> = plan.region.iter().copied().collect();
+    let stored_outside: HashSet<ValueId> = func
+        .blocks
+        .iter()
+        .filter(|b| !region.contains(&b.id))
+        .flat_map(|b| b.insts.iter())
+        .filter_map(|i| i.result.filter(|r| cells.contains(r)))
         .collect();
     let copy = clone_blocks(func, &plan.fast);
     let fresh_cells: HashSet<ValueId> = cells
@@ -108,13 +129,15 @@ pub(super) fn apply(func: &mut Function, plan: &Plan, cells: &HashSet<ValueId>) 
     let ins = Install {
         plan,
         web: plan.web.iter().copied().collect(),
-        region: plan.region.iter().copied().collect(),
+        region,
         copy,
         lanes,
         defs,
         fresh_web,
+        stored_outside,
+        outside,
     };
-    let seed = ins.build_seed(func, cells, outside);
+    let seed = ins.build_seed(func, cells);
     for bi in 0..outside {
         if !ins.region.contains(&BlockId(bi as u32)) {
             retarget_edge(&mut func.blocks[bi].term, plan.header, seed);
@@ -211,18 +234,11 @@ impl Install<'_> {
         s
     }
 
-    /// Whether a block before the loop stores the cell.
-    fn stored_outside(&self, func: &Function, outside: usize, cell: ValueId) -> bool {
-        (0..outside)
-            .filter(|bi| !self.region.contains(&BlockId(*bi as u32)))
-            .any(|bi| func.blocks[bi].insts.iter().any(|i| i.result == Some(cell)))
-    }
-
     /// The seed block every entering edge is pointed at: the copy's
     /// cells and the lanes take their entry values, a cell entered
     /// with an unknown `any` is tested, and the chain falls through
     /// into the copy's header.
-    fn build_seed(&self, func: &mut Function, cells: &HashSet<ValueId>, outside: usize) -> BlockId {
+    fn build_seed(&self, func: &mut Function, cells: &HashSet<ValueId>) -> BlockId {
         let seed = func.add_block();
         let mut insts: Vec<Inst> = Vec::new();
         let mut dynamic: Vec<(ValueId, Operand)> = Vec::new();
@@ -230,7 +246,7 @@ impl Install<'_> {
             entry_value(func, &self.region, self.plan.header, c, cells).unwrap_or(Operand::Value(c))
         };
         for c in cells_of(func, &self.plan.fast, cells) {
-            if self.web.contains(&c) || !self.stored_outside(func, outside, c) {
+            if self.web.contains(&c) || !self.stored_outside.contains(&c) {
                 continue;
             }
             let ty = func.values[c.0 as usize].ty;
@@ -241,7 +257,7 @@ impl Install<'_> {
         for &c in &self.plan.web {
             let l = self.lanes[&c];
             // a cell only the loop stores holds nothing on the way in
-            if !self.stored_outside(func, outside, c) {
+            if !self.stored_outside.contains(&c) {
                 let zero = LaneDef::Const {
                     i: 0,
                     f: 0.0,
@@ -367,11 +383,12 @@ impl Install<'_> {
     }
 
     /// The boxes the lanes replaced have no reader left; a bit cast
-    /// feeding one goes with it.
+    /// feeding one goes with it. Only a block the install made reads a
+    /// value the copy defines.
     fn drop_dead_boxes(&self, func: &mut Function, cells: &HashSet<ValueId>) {
         loop {
             let mut used: HashSet<ValueId> = HashSet::default();
-            for block in &func.blocks {
+            for block in &func.blocks[self.outside..] {
                 for inst in &block.insts {
                     visit_value_operands(&inst.kind, |v| {
                         used.insert(v);

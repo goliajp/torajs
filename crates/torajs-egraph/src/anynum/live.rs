@@ -1,8 +1,12 @@
-//! Backward liveness over a function: the values live into each
-//! block. A side exit writes back what its target reads.
+//! Backward liveness over a function, of a chosen set of values: the
+//! ones of them live into each block. A side exit writes back what its
+//! target reads, and the only values it can write back are the ones
+//! the fast part defines; tracking those alone keeps one round of a
+//! function with many loops linear in the function, where a bit per
+//! value of the function made it quadratic.
 //!
-//! One bit per value and block: a block's reads before its own writes
-//! and its writes are taken once, and the rounds only or words
+//! One bit per tracked value and block: a block's reads before its own
+//! writes and its writes are taken once, and the rounds only or words
 //! together until nothing changes.
 
 use torajs_core::ssa::{BlockId, Function, ValueId};
@@ -13,17 +17,19 @@ use crate::rc_peephole::visit_value_operands;
 pub(super) struct LiveIn {
     words: usize,
     bits: Vec<u64>,
+    /// the tracked values, in id order: bit k stands for `ids[k]`
+    ids: Vec<ValueId>,
 }
 
 impl LiveIn {
-    /// The values live into `b`, in id order.
+    /// The tracked values live into `b`, in id order.
     pub(super) fn of(&self, b: BlockId) -> Vec<ValueId> {
         let row = &self.bits[b.0 as usize * self.words..][..self.words];
         let mut out = Vec::new();
         for (wi, &word) in row.iter().enumerate() {
             let mut w = word;
             while w != 0 {
-                out.push(ValueId((wi * 64) as u32 + w.trailing_zeros()));
+                out.push(self.ids[wi * 64 + w.trailing_zeros() as usize]);
                 w &= w - 1;
             }
         }
@@ -31,12 +37,23 @@ impl LiveIn {
     }
 }
 
-/// Live-in sets of a function whose block ids are their indices.
-pub(super) fn live_in(func: &Function) -> LiveIn {
-    let words = func.values.len().div_ceil(64);
+/// Live-in sets of `of` in a function whose block ids are their indices.
+pub(super) fn live_in(func: &Function, of: &[ValueId]) -> LiveIn {
+    let mut ids = of.to_vec();
+    ids.sort_by_key(|v| v.0);
+    ids.dedup();
+    let mut index = vec![u32::MAX; func.values.len()];
+    for (k, v) in ids.iter().enumerate() {
+        index[v.0 as usize] = k as u32;
+    }
+    let words = ids.len().div_ceil(64);
     let n = func.blocks.len();
-    let set = |row: &mut [u64], v: ValueId| row[v.0 as usize / 64] |= 1 << (v.0 % 64);
-    let has = |row: &[u64], v: ValueId| row[v.0 as usize / 64] & (1 << (v.0 % 64)) != 0;
+    let bit = |v: ValueId| match index[v.0 as usize] {
+        u32::MAX => None,
+        k => Some(k as usize),
+    };
+    let set = |row: &mut [u64], k: usize| row[k / 64] |= 1 << (k % 64);
+    let has = |row: &[u64], k: usize| row[k / 64] & (1 << (k % 64)) != 0;
     // per block: what it reads before writing, and what it writes
     let mut reads = vec![0u64; n * words];
     let mut writes = vec![0u64; n * words];
@@ -45,23 +62,25 @@ pub(super) fn live_in(func: &Function) -> LiveIn {
         let w = &mut writes[bi * words..][..words];
         for inst in &block.insts {
             visit_value_operands(&inst.kind, |v| {
-                if !has(w, v) {
-                    set(r, v);
+                if let Some(k) = bit(v)
+                    && !has(w, k)
+                {
+                    set(r, k);
                 }
             });
-            if let Some(d) = inst.result {
-                set(w, d);
+            if let Some(k) = inst.result.and_then(bit) {
+                set(w, k);
             }
         }
-        if let Some(v) = term_operand_value(&block.term)
-            && !has(w, v)
+        if let Some(k) = term_operand_value(&block.term).and_then(bit)
+            && !has(w, k)
         {
-            set(r, v);
+            set(r, k);
         }
     }
     let mut bits = reads.clone();
     let mut out = vec![0u64; words];
-    let mut changed = true;
+    let mut changed = words > 0;
     while changed {
         changed = false;
         for bi in (0..n).rev() {
@@ -82,7 +101,7 @@ pub(super) fn live_in(func: &Function) -> LiveIn {
             }
         }
     }
-    LiveIn { words, bits }
+    LiveIn { words, bits, ids }
 }
 
 #[cfg(test)]
@@ -153,7 +172,8 @@ mod tests {
                 .collect(),
             current_origin: None,
         };
-        let live = live_in(&f);
+        let all: Vec<ValueId> = (0..f.values.len() as u32).map(ValueId).collect();
+        let live = live_in(&f, &all);
         let ids = |b: u32| -> Vec<u32> { live.of(BlockId(b)).iter().map(|v| v.0).collect() };
         assert_eq!(ids(0), vec![3]);
         assert_eq!(ids(1), vec![0, 3]);

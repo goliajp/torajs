@@ -31,6 +31,7 @@ pub mod inc_sink;
 mod live;
 pub mod motion_facts;
 mod number_facts;
+mod plan_defs;
 mod preds;
 pub mod rc_fold;
 mod retain_walk;
@@ -114,7 +115,8 @@ fn version_loops(func: &mut Function, stats: &mut AnyNumStats) {
                 }
                 match web::plan_loop(func, l, &dom, &cells, &defs) {
                     web::Verdict::Plan(plan) => {
-                        found = Some(plan);
+                        let plan_defs = plan_defs::plan_defs(func, &plan, &defs, &cells);
+                        found = Some((plan, plan_defs));
                         break;
                     }
                     web::Verdict::Skipped => stats.skipped += 1,
@@ -123,7 +125,7 @@ fn version_loops(func: &mut Function, stats: &mut AnyNumStats) {
             }
             // the loops a next round would plan: unseen, and clear of
             // what this install versions
-            let more = found.as_ref().is_some_and(|plan: &web::Plan| {
+            let more = found.as_ref().is_some_and(|(plan, _)| {
                 let versioned: HashSet<BlockId> = plan.region.iter().copied().collect();
                 rest.any(|l| {
                     open(l, &taken)
@@ -133,10 +135,10 @@ fn version_loops(func: &mut Function, stats: &mut AnyNumStats) {
             });
             (found, more)
         };
-        let Some(plan) = plan else {
+        let Some((plan, plan_defs)) = plan else {
             return;
         };
-        apply::apply(func, &plan, &cells);
+        apply::apply(func, &plan, &cells, plan_defs);
         stats.loops_versioned += 1;
         stats.cells_unboxed += plan.web.len() as u32;
         if !more {
