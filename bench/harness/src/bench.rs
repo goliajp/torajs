@@ -67,14 +67,18 @@ pub fn run_one(
         Some(c) => c.detect(runner, workspace),
         None => runner.detect_version(workspace),
     };
-    let Some(version) = detected else {
-        return Ok(RunOutcome::skip(
-            &case.name,
-            &runner.name,
-            format!("{} not detected", runner.name),
-        ));
-    };
     let mut outcome = RunOutcome::new(&case.name, &runner.name);
+    // every external runner was detected before the run started, so a
+    // failure here is a fault of this cell, not a missing comparator;
+    // skipping it would drop the cell from the run without a trace
+    let Some(version) = detected else {
+        outcome.status = Status::Failed;
+        outcome.error = Some(format!(
+            "version probe failed: `{}` did not answer",
+            runner.detect
+        ));
+        return Ok(outcome);
+    };
     // only a runner the cache check covered, still at the version it was
     // checked under, looks an entry up or stores one
     let at_check = cache.and_then(|c| c.version(&runner.name));
