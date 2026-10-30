@@ -11,26 +11,23 @@
 
 use std::collections::HashMap;
 
-use super::instance::InstanceRoots;
 use crate::ast::Ast;
 
 /// `parent`'s type-argument annotations for an instance of `c` minted
 /// under `anns` (`c`'s own type params, in order). An argument that
 /// passes one of `c`'s params straight through keeps its lane
 /// spelling (`f64`, `__cls(`), so an identity heritage names the
-/// same instance as the row's own suffix; any other argument is
-/// spelled the way a call site's instance would be. Empty when
+/// same instance as the row's own suffix; any other argument is the
+/// written heritage argument substituted (`parent_subst`) and spelled
+/// by `canon` the way a call site's instance would be. Empty when
 /// `parent` takes no type params.
 pub(crate) fn parent_anns(
-    roots: &InstanceRoots<'_>,
+    ast: &Ast,
+    canon: &dyn Fn(&str) -> String,
     c: &str,
     parent: &str,
     anns: &[String],
 ) -> Vec<String> {
-    let ast = roots.ast();
-    let Some(ptps) = ast.class_type_params.get(parent).filter(|t| !t.is_empty()) else {
-        return Vec::new();
-    };
     let tps = ast.class_type_params.get(c).map_or(&[][..], Vec::as_slice);
     let written = ast.class_parent_type_args.get(c);
     let subst: Vec<(String, String)> = tps
@@ -38,14 +35,14 @@ pub(crate) fn parent_anns(
         .zip(anns)
         .map(|(tp, a)| (tp.clone(), super::instance::lane_free(a)))
         .collect();
-    (0..ptps.len())
-        .map(|i| {
+    crate::ast::accessor_lookup::parent_subst(ast, c, parent, &subst)
+        .into_iter()
+        .enumerate()
+        .map(|(i, (_, arg))| {
             let raw = written.and_then(|w| w.get(i)).map_or("any", String::as_str);
             match tps.iter().position(|tp| tp == raw) {
                 Some(j) if j < anns.len() => anns[j].clone(),
-                _ => roots.canon(&crate::check_type_ann_substitute::ann_substitute(
-                    raw, &subst,
-                )),
+                _ => canon(&arg),
             }
         })
         .collect()
@@ -125,9 +122,9 @@ mod tests {
     }
 
     fn up(ast: &Ast, c: &str, anns: &[&str]) -> Vec<String> {
-        let roots = InstanceRoots::new(ast);
+        let roots = super::super::instance::InstanceRoots::new(ast);
         let anns: Vec<String> = anns.iter().map(|a| a.to_string()).collect();
-        parent_anns(&roots, c, "Box", &anns)
+        parent_anns(ast, &|a| roots.canon(a), c, "Box", &anns)
     }
 
     #[test]

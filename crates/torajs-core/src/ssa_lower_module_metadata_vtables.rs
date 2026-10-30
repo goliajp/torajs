@@ -126,7 +126,8 @@ impl RowCtx<'_> {
             }
             cur = self.ast.class_parents.get(&name).and_then(|p| p.clone());
             if let Some(p) = &cur {
-                anns = anns.map(|a| heritage::parent_anns(&self.roots, &name, p, &a));
+                let canon = |a: &str| self.roots.canon(a);
+                anns = anns.map(|a| heritage::parent_anns(self.ast, &canon, &name, p, &a));
             }
             depth += 1;
         }

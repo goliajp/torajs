@@ -59,10 +59,6 @@ impl<'a> InstanceRoots<'a> {
         }
     }
 
-    pub(crate) fn ast(&self) -> &'a Ast {
-        self.ast
-    }
-
     /// The population of `mono`, a body or factory declared by class
     /// `c` (bare, or carrying the `$$` suffix it was minted under).
     ///

@@ -228,7 +228,6 @@ pub(crate) fn process_one_generic(
         };
         let mono_name = cache[&(name.clone(), arg_anns.clone())].clone();
         owned_ast.mirror_ret_written(&name, &mono_name);
-        crate::ast::vtable_slot::instance::record(owned_ast, &name, &mono_name, &arg_anns);
         // RFC 20260810-indirect-argc-abi H1 — a head-less T-31 body's
         // specialization keeps the hidden-argc ABI: mirror the clone
         // into the side table the sig/def/terminal sites key on
@@ -375,9 +374,7 @@ pub(crate) fn process_one_generic(
         // (mono_decls append behind everything).
         generic_fn_names.extend(closure_rename.keys().cloned());
         mono_decls.push(spec_decl);
-        // vtable completeness — a `__new_<C>` instantiation queues
-        // the class's chain-method specializations under the same
-        // suffix (sibling module doc has the full rationale).
+        // vtable completeness (see the sibling module doc)
         vtable_seed::seed_class_chain_methods(
             c,
             owned_ast,
@@ -385,7 +382,6 @@ pub(crate) fn process_one_generic(
             cache,
             worklist,
             &name,
-            type_params.len(),
             &spec_suffix,
             &arg_anns,
             &type_args,
