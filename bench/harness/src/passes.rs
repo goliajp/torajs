@@ -141,8 +141,11 @@ impl Passes<'_> {
                     eprintln!("→ {label}");
                 }
                 let mut tries = 0;
+                // a redo after a rejected hit finds the entry the first try
+                // stored; the row still records the rejection
+                let mut rejected = None;
                 let outcome = loop {
-                    let outcome = bench::run_one(
+                    let mut outcome = bench::run_one(
                         c,
                         r,
                         self.work_dir,
@@ -151,6 +154,8 @@ impl Passes<'_> {
                         pass,
                         self.cache,
                     )?;
+                    rejected = rejected.or(outcome.cache_rejected.take());
+                    outcome.cache_rejected = rejected.clone();
                     let (Some(p), Some(pre)) = (probe.as_mut(), before) else {
                         break outcome;
                     };

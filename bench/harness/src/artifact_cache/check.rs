@@ -28,6 +28,9 @@ pub struct CacheRecord {
     pub runners: Vec<RunnerCheck>,
     /// Rows of this run built from a cached artifact.
     pub hits: usize,
+    /// Rows whose entry's file, copied, did not have the recorded digest:
+    /// the entry was removed and the cell compiled.
+    pub rejected_hits: usize,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -103,6 +106,7 @@ pub fn prepare(
         entries_found: 0,
         runners: Vec::new(),
         hits: 0,
+        rejected_hits: 0,
     };
     for (ri, (r, cells)) in per_runner.iter().enumerate() {
         let found: Vec<(&Cell, Hit)> = cells

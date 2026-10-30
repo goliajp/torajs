@@ -125,3 +125,62 @@ fn a_cached_comparator_keeps_pass_1_artifact() {
     assert_eq!(o.compile_ms, Some(5.0));
     assert_eq!(std::fs::read_to_string(&out).unwrap(), before);
 }
+
+fn named_script_case(root: &Path, name: &str) -> Case {
+    let dir = root.join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    Case {
+        name: name.into(),
+        ..script_case(&dir)
+    }
+}
+
+/// The spot check reads the file of one entry per runner; an entry it
+/// passed over whose file changed after it was stored must not give a
+/// cached row. The row compiles, says why, and stores a fresh entry.
+#[test]
+fn an_unchecked_entry_whose_file_changed_is_not_taken() {
+    let t = TempDir::new("unchecked");
+    let r = script_runner(true);
+    let cases = [named_script_case(&t.0, "a"), named_script_case(&t.0, "b")];
+    let key = |c: &Case| CellKey::of(&r, c, &c.dir.join("main.c"), &t.0, "cp-1.0").unwrap();
+    let altered = format!("{SCRIPT}# altered\n");
+    let sha = |s: &str| crate::artifact_cache::sha256_hex(s.as_bytes());
+    for seed in 0..16 {
+        let cache = Cache::new(t.0.join(format!("cache-{seed}")));
+        for c in &cases {
+            let cell = crate::artifact_cache::cell_name(&c.name, &r.name);
+            cache
+                .store(&cell, &key(c), &c.dir.join("main.c"), 4.0)
+                .unwrap();
+        }
+        let bin = cache.lookup(&key(&cases[1])).unwrap().bin;
+        std::fs::write(&bin, &altered).unwrap();
+        let rec =
+            crate::artifact_cache::prepare(&cache, &cases, std::slice::from_ref(&r), &t.0, seed)
+                .unwrap();
+        if format!("{:?}", rec.runners[0].check) != r#"Match { cell: "a × cp" }"# {
+            continue;
+        }
+        let work = t.0.join(format!("work-{seed}"));
+        std::fs::create_dir_all(&work).unwrap();
+
+        let o = run_one(&cases[1], &r, &work, &t.0, None, 1, Some(&cache)).unwrap();
+        assert_eq!(o.status, Status::Ok, "{:?}", o.error);
+        assert!(!o.cached);
+        assert_eq!(
+            o.cache_rejected,
+            Some(CacheRejected {
+                recorded: sha(SCRIPT),
+                copied: Some(sha(&altered)),
+            })
+        );
+        assert_eq!(o.artifact_sha256, Some(sha(SCRIPT)));
+        let fresh = cache
+            .lookup(&key(&cases[1]))
+            .expect("the compile stores again");
+        assert_eq!(std::fs::read_to_string(&fresh.bin).unwrap(), SCRIPT);
+        return;
+    }
+    panic!("no seed in 0..16 checked the other entry");
+}

@@ -27,6 +27,10 @@ pub struct RunOutcome {
     /// The artifact and compile_ms came from the artifact cache, not
     /// from a compile in this run.
     pub cached: bool,
+    /// The cache had an entry for this cell, but the copy taken from it
+    /// did not have the digest recorded when the entry was stored: the
+    /// entry was removed and the cell compiled instead.
+    pub cache_rejected: Option<CacheRejected>,
     pub stdout_match: Option<bool>,
     pub error: Option<String>,
     /// The run step's raw wall-clock samples (ms), every pass
@@ -66,6 +70,14 @@ pub struct RunOutcome {
     /// were run again; a row that still failed after the last retry
     /// carries the final error in `error`.
     pub retries: Vec<crate::run_step::Retry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct CacheRejected {
+    /// Recorded when the entry was stored.
+    pub recorded: String,
+    /// Of the copy, `None` when it could not be read back.
+    pub copied: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]

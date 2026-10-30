@@ -1,11 +1,11 @@
 use anyhow::{Context, Result};
 use std::path::Path;
 
-use crate::artifact_cache::{Cache, CellKey};
+use crate::artifact_cache::{Cache, CellKey, Hit};
 use crate::case::Case;
 use crate::exec::{PER_EXEC_TIMEOUT, spawn_output_bounded};
 use crate::hyperfine::hyperfine_one;
-pub use crate::outcome::{RunOutcome, Status};
+pub use crate::outcome::{CacheRejected, RunOutcome, Status};
 use crate::runner::{Runner, TemplateContext, split_cmd};
 
 /// The run command with the case's arguments appended.
@@ -103,11 +103,10 @@ pub fn run_one(
         };
         let first = cached_compile_ms.is_none();
         outcome.compile_ms = cached_compile_ms;
-        if let Some(hit) = hit {
-            replace_with_copy(&hit.bin, &out_path)?;
-            outcome.compile_ms = Some(hit.compile_ms);
-            outcome.cached = true;
-        } else if !reused {
+        if let (Some(hit), Some(c), Some(k)) = (hit, cache, &key) {
+            take_hit(c, k, hit, &out_path, &mut outcome)?;
+        }
+        if !outcome.cached && !reused {
             if !compile(case, runner, &compile_cmd, first, &mut outcome) {
                 return Ok(outcome);
             }
@@ -145,6 +144,33 @@ pub fn run_one(
         &mut outcome,
     );
     Ok(outcome)
+}
+
+/// Copies a hit's artifact to `{out}` and takes it only when the copy has
+/// the digest recorded with the entry: the spot check reads one entry's
+/// file per runner, and the bytes of every other entry are first read
+/// here. A copy that differs removes the entry and leaves the row
+/// uncached, so the caller compiles.
+fn take_hit(
+    cache: &Cache,
+    key: &CellKey,
+    hit: Hit,
+    out_path: &Path,
+    outcome: &mut RunOutcome,
+) -> Result<()> {
+    replace_with_copy(&hit.bin, out_path)?;
+    let copied = file_sha256_hex(out_path);
+    if copied.as_deref() == Some(hit.sha256.as_str()) {
+        outcome.compile_ms = Some(hit.compile_ms);
+        outcome.cached = true;
+    } else {
+        cache.remove(key)?;
+        outcome.cache_rejected = Some(CacheRejected {
+            recorded: hit.sha256,
+            copied,
+        });
+    }
+    Ok(())
 }
 
 /// Puts a new copy of `from` at `to`. `to` is unlinked first: when a busy
