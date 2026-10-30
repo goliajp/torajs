@@ -84,6 +84,25 @@ pub(crate) fn populate_vtables(
     push_lit_rows(ast, fn_table, module, n_methods);
 }
 
+/// The body the instances of the class row `row` (`A`, `Box$$_f64`)
+/// run for method `m`: the one its vtable row holds in `m`'s slot,
+/// whether or not `m` has a slot.
+pub(crate) fn row_body(
+    ast: &crate::ast::Ast,
+    fn_table: &HashMap<String, ssa::FuncId>,
+    row: &str,
+    m: &str,
+) -> Option<ssa::FuncId> {
+    let suffix = row.find("$$").map_or("", |i| &row[i..]);
+    let row_ctx = RowCtx {
+        ast,
+        fn_table,
+        roots: InstanceRoots::new(ast),
+        minted: MonoIndex::new(ast),
+    };
+    row_ctx.resolve(row, suffix, heritage::row_anns(ast, row).as_deref(), m)
+}
+
 /// What one class row's slot resolution reads.
 struct RowCtx<'a> {
     ast: &'a crate::ast::Ast,

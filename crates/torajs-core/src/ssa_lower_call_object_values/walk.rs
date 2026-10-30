@@ -19,10 +19,7 @@ use crate::ssa_lower::LowerCtx;
 /// elem type to narrow to and the walker answers its [] directly. A
 /// member a write of the program can shadow answers the sidecar as an
 /// any-lane value (`shadow_read`), which no typed element slot can
-/// carry, so it takes the walk too, which reads the sidecar. So does
-/// an `any` element of a view that may hold an instance laid out
-/// otherwise (`ssa_lower_pass_0_5::generic_views`), where the walk
-/// reads the instance it holds.
+/// carry, so it takes the walk too, which reads the sidecar.
 pub(super) fn runtime_walks(
     ctx: &LowerCtx<'_>,
     props: &[crate::ssa_lower_struct_own_props::OwnProp],
@@ -31,7 +28,6 @@ pub(super) fn runtime_walks(
     props.is_empty()
         || crate::ssa_lower_struct_own_props::some_member_shadowed(ctx, props, recv)
         || !props.iter().all(|p| p.ty() == props[0].ty())
-        || (props[0].ty() == Type::Any && ctx.proofs.ambiguous_view(ctx.expr_types.get(&recv)))
 }
 
 /// Receivers the typed lane hands to the runtime own-values walk

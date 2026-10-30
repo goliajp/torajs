@@ -17,10 +17,8 @@
 
 use std::cell::OnceCell;
 
-use crate::ast::{Ast, PropKey};
-use crate::check::Type;
+use crate::ast::Ast;
 use crate::check_pipeline::{TypeAliasTables, collect_type_alias_tables};
-use crate::check_type_ann::{expand_instantiation_full, resolve_type_ann_full};
 
 /// Record the type-argument annotations a class factory, chain
 /// method or dispatcher instance was minted under, into
@@ -46,6 +44,13 @@ pub(crate) struct Instance {
     args: Vec<String>,
 }
 
+impl Instance {
+    /// The class the instance is keyed at.
+    pub(crate) fn root(&self) -> &str {
+        &self.root
+    }
+}
+
 /// Instance keys over one AST, with the alias tables the argument
 /// spellings are resolved against built once.
 pub(crate) struct InstanceRoots<'a> {
@@ -54,6 +59,10 @@ pub(crate) struct InstanceRoots<'a> {
 }
 
 impl<'a> InstanceRoots<'a> {
+    pub(crate) fn ast(&self) -> &'a Ast {
+        self.ast
+    }
+
     pub(crate) fn new(ast: &'a Ast) -> Self {
         InstanceRoots {
             ast,
@@ -86,60 +95,55 @@ impl<'a> InstanceRoots<'a> {
         self.up_from(c, subst)
     }
 
-    /// The instance a value of the checked class type `name` belongs
-    /// to: a generic instantiation (`Box<any>`, `Loud<number>`) keys
-    /// through its written arguments, a plain class as its row does.
-    pub(crate) fn of_ref(&self, name: &str) -> Instance {
-        let Some((c, args)) = name.strip_suffix('>').and_then(|n| n.split_once('<')) else {
-            return self.of_row(name);
-        };
-        let tps = self
-            .ast
-            .class_type_params
-            .get(c)
-            .map_or(&[][..], Vec::as_slice);
+    /// The instance a value of the checked class type `name` is seen
+    /// as at its own class: `Sub<any>` stays `Sub<any>` rather than
+    /// keying through its heritage, since `Sub`'s own fields are laid
+    /// out by its own arguments. `None` for a class with no type
+    /// parameters, and for arguments that do not match them.
+    pub(crate) fn view(&self, name: &str) -> Option<Instance> {
+        let (c, args) = name.strip_suffix('>')?.split_once('<')?;
+        let tps = self.ast.class_type_params.get(c)?;
         let args = crate::check_type_ann::split_top_pipe(args);
-        if self.ast.mono_type_args.is_empty() || tps.len() != args.len() {
-            return self.of_row(c);
-        }
-        let subst = tps
-            .iter()
-            .zip(args)
-            .map(|(tp, a)| (tp.clone(), lane_free(a)))
-            .collect();
-        self.up_from(c, subst)
-    }
-
-    /// The root's fields as the instance `i` types them, in layout
-    /// order; `None` for a key with no arguments or one that does not
-    /// resolve.
-    pub(crate) fn fields(&self, i: &Instance) -> Option<Vec<(PropKey, Type)>> {
-        if i.args.is_empty() {
+        if self.ast.mono_type_args.is_empty() || tps.is_empty() || tps.len() != args.len() {
             return None;
         }
-        let t = self.tables();
-        let ann = format!("{}<{}>", i.root, i.args.join("|"));
-        match expand_instantiation_full(&ann, &t.aliases, &[], &t.generic_alias_decls)? {
-            Type::Struct(f) => Some(f.to_vec()),
-            _ => None,
-        }
+        Some(self.at_class(c, args.iter().map(|a| lane_free(a)).collect()))
     }
 
-    /// Whether two instances of one root lay some argument out in
-    /// different registers or slots (`Box<number>`'s float against
-    /// `Box<any>`'s boxed value): a body of one entered with the
-    /// other's values reads the wrong bits.
-    pub(crate) fn laid_apart(&self, a: &Instance, b: &Instance) -> bool {
-        a.root == b.root
-            && a.args.len() == b.args.len()
-            && a.args.iter().zip(&b.args).any(|(x, y)| {
-                let t = self.tables();
-                let r = |s: &str| {
-                    resolve_type_ann_full(s, &t.aliases, &[], &t.generic_alias_decls)
-                        .map(|t| repr(&t))
-                };
-                r(x) != r(y)
-            })
+    /// The instance the vtable row `row` is at `c`, a class on its
+    /// chain: its arguments composed up the written heritage as far as
+    /// `c`. `None` when `c` is not on the chain or the row's arguments
+    /// were never recorded.
+    pub(crate) fn row_at(&self, row: &str, c: &str) -> Option<Instance> {
+        let (rc, factory) = match row.split_once("$$") {
+            Some((rc, _)) => (rc, format!("__new_{row}")),
+            None => (row, row.to_string()),
+        };
+        let mut subst = self.own_subst(rc, &factory)?;
+        let mut cur = rc.to_string();
+        for _ in 0..=self.ast.class_parents.len() {
+            if cur == c {
+                return Some(self.at_class(c, subst.into_iter().map(|(_, a)| a).collect()));
+            }
+            let p = self.ast.class_parents.get(&cur)?.clone()?;
+            subst = crate::ast::accessor_lookup::parent_subst(self.ast, &cur, &p, &subst);
+            cur = p;
+        }
+        None
+    }
+
+    /// The instance of class `c` under `args`, keyed at `c` itself.
+    fn at_class(&self, c: &str, args: Vec<String>) -> Instance {
+        let args: Vec<String> = args.iter().map(|a| self.canon(a)).collect();
+        let key = match args.is_empty() {
+            true => c.to_string(),
+            false => format!("{c}<{}>", args.join(",")),
+        };
+        Instance {
+            key,
+            root: c.to_string(),
+            args,
+        }
     }
 
     fn tables(&self) -> &TypeAliasTables {
@@ -198,9 +202,7 @@ impl<'a> InstanceRoots<'a> {
         if a.root != b.root || a.args.is_empty() || a.args.len() != b.args.len() {
             return false;
         }
-        let t = self
-            .tables
-            .get_or_init(|| collect_type_alias_tables(self.ast));
+        let t = self.tables();
         let resolve = |s: &str| {
             crate::check_type_ann::resolve_type_ann_full(s, &t.aliases, &[], &t.generic_alias_decls)
         };
@@ -242,9 +244,7 @@ impl<'a> InstanceRoots<'a> {
     /// the same argument. A spelling that does not resolve (a class,
     /// a type parameter) is its own.
     pub(crate) fn canon(&self, ann: &str) -> String {
-        let t = self
-            .tables
-            .get_or_init(|| collect_type_alias_tables(self.ast));
+        let t = self.tables();
         crate::check_type_ann::resolve_type_ann_full(ann, &t.aliases, &[], &t.generic_alias_decls)
             .map_or_else(
                 || ann.to_string(),
@@ -253,23 +253,9 @@ impl<'a> InstanceRoots<'a> {
     }
 }
 
-/// How a value of `t` sits in a slot or register: a float, a boolean,
-/// a string, a boxed value of any kind, or a pointer to a cell.
-/// `undefined` beside a scalar keeps the scalar's slot (its sentinel).
-pub(crate) fn repr(t: &Type) -> char {
-    match t {
-        Type::Number | Type::Literal(crate::check::Lit::Num(_)) => 'n',
-        Type::Boolean | Type::Literal(crate::check::Lit::Bool(_)) => 'b',
-        Type::String | Type::Literal(crate::check::Lit::Str(_)) => 's',
-        Type::Any | Type::Union(_) => 'a',
-        Type::Nullable(t) => repr(t),
-        _ => 'p',
-    }
-}
-
 /// The TS type a lane annotation spells: the `f64` width of `number`,
 /// the bare-fn repr of a closure type.
-pub(super) fn lane_free(ann: &str) -> String {
+pub(crate) fn lane_free(ann: &str) -> String {
     match ann {
         "f64" => "number".to_string(),
         _ => super::bare_repr(ann),
@@ -395,23 +381,27 @@ mod tests {
     }
 
     #[test]
-    fn a_checked_class_type_keys_through_its_written_arguments() {
+    fn a_view_keys_at_its_own_class() {
         let ast = chain();
         let r = InstanceRoots::new(&ast);
-        assert_eq!(r.of_ref("Box<any>").key, "Box<any>");
-        assert_eq!(r.of_ref("Loud<number>").key, "Box<number>");
-        assert_eq!(r.of_ref("A").key, "Box<number>");
+        assert_eq!(r.view("Box<any>").unwrap().key, "Box<any>");
+        assert_eq!(r.view("Loud<f64>").unwrap().key, "Loud<number>");
+        assert!(r.view("A").is_none());
+        assert!(r.view("Plain").is_none());
     }
 
     #[test]
-    fn instances_lay_apart_only_on_another_repr() {
+    fn a_row_is_seen_at_each_class_of_its_chain() {
         let ast = chain();
         let r = InstanceRoots::new(&ast);
-        let num = r.of_ref("Box<number>");
-        assert!(r.laid_apart(&r.of_ref("Box<any>"), &num));
-        assert!(r.laid_apart(&num, &r.of_ref("Box<string>")));
-        // two widths of `number`, and a subclass of the same instance
-        assert!(!r.laid_apart(&num, &r.of_row("Box$$_f64")));
-        assert!(!r.laid_apart(&num, &r.of_row("A")));
+        assert_eq!(r.row_at("A", "A").unwrap().key, "A");
+        assert_eq!(r.row_at("A", "Box").unwrap().key, "Box<number>");
+        assert_eq!(r.row_at("Box$$_f64", "Box").unwrap().key, "Box<number>");
+        assert!(r.row_at("A", "Loud").is_none());
+        // a row seen at a class is one population with a view of it
+        let any = r.view("Box<any>").unwrap();
+        let num = r.row_at("A", "Box").unwrap();
+        assert!(r.shared(&any, &num));
+        assert!(!r.apart(&any, &num));
     }
 }

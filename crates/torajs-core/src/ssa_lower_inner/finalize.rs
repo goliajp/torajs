@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use crate::ast::{Ast, PropKey};
 use crate::ssa::{self, FuncId, Module, Type};
+use crate::ssa_lower_pass_0_5::generic_views::GenericViews;
 
 /// Interner write-backs + vtable / ClassLayoutMeta emit. Split
 /// 2026-07-03 (fn-debt decomp); body verbatim.
@@ -20,7 +21,7 @@ pub(super) fn finalize_module(
     struct_layouts: Vec<Vec<(PropKey, Type)>>,
     baked_regex_buf: Vec<ssa::BakedRegexEntry>,
     class_name_to_tag: &HashMap<String, u32>,
-    aliases: &HashMap<String, Type>,
+    (aliases, views): (&HashMap<String, Type>, &GenericViews),
     anon_stamp_pool: &crate::ssa_lower_anon_stamp::AnonStampPoolCell,
     struct_layouts_pass15_len: usize,
 ) {
@@ -39,7 +40,15 @@ pub(super) fn finalize_module(
     // callable if every row agrees. Nothing else pins that; the
     // union-find that establishes it (`num_width::slot_abi`) is a
     // different pass with its own idea of which bodies share a slot.
-    crate::ssa_lower_module_metadata_slot_abi::assert_vtable_slot_abi(ast, module, fn_sig_ids);
+    let ret_of = |f| Some(module.signatures[fn_sig_ids.get(&f)?.0 as usize].1);
+    let layouts = &module.struct_layouts;
+    let laid = views.laid(|r| crate::ssa_lower::proofs::row_layout(r, fn_table, ret_of, layouts));
+    crate::ssa_lower_module_metadata_slot_abi::assert_vtable_slot_abi(
+        ast,
+        module,
+        fn_sig_ids,
+        (laid, fn_table),
+    );
     let generic_methods = crate::ssa_lower_module_metadata::populate_class_layouts(
         ast,
         fn_table,

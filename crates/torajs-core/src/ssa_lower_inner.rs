@@ -285,7 +285,7 @@ fn lower_once(
         struct_layouts,
         baked_regex_buf,
         &class_name_to_tag,
-        &aliases,
+        (&aliases, &facts.generic_views),
         &anon_stamp_pool,
         struct_layouts_pass15_len,
     );

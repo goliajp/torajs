@@ -31,7 +31,7 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{BinOp as SsaBinOp, InstKind, Operand, Type};
 use crate::ssa_lower::{LowerCtx, OBJ_VTABLE_OFF};
 
-mod by_name;
+pub(crate) mod by_name;
 mod devirt;
 
 pub(crate) use by_name::{applies as by_name_applies, emit as by_name_emit};

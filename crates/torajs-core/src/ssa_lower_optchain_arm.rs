@@ -174,7 +174,7 @@ fn emit_hit_path(
     };
     // a view that may hold an instance laying the field out in another
     // repr reads it as the any lane does (`generic_views`)
-    let found = found.filter(|_| !ctx.proofs.ambiguous_field(ctx.expr_types.get(&obj), name));
+    let found = found.filter(|_| !ctx.ambiguous_recv_field(obj, name));
     // A name the LAYOUT does not carry is not a miss — the class keeps
     // its methods on the prototype, and an ordinary object is
     // extensible. `a.m` and `a.nosuch` have always answered that

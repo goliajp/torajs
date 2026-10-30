@@ -10,8 +10,7 @@
 //! header word: `FLAG_OBJ_EXOTIC_FIELD` is raised by the redefine and by
 //! nothing an untouched instance ever goes through, so the instances
 //! that were never redefined pay one not-taken branch. A hit runs the
-//! any-lane [[Get]]
-//! (`__torajs_obj_field_get_exotic`) and brings its answer into the
+//! any-lane [[Get]] (`__torajs_obj_field_get_exotic`) and brings its answer into the
 //! slot's type as a checked cast ([`convert`]).
 //!
 //! A refcounted field's read answers OWNED on both arms, so the getter's
@@ -24,6 +23,7 @@ use crate::ssa::{FuncId, IPred, InstKind, Module, Operand, Terminator, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 mod convert;
+pub(crate) mod foreign;
 mod whole;
 pub(crate) use whole::{owned_field_or_any, slot_value};
 
@@ -149,31 +149,6 @@ pub(crate) fn guarded_load(
         ctx.owned_member_reads.insert(eid);
     }
     Some(v)
-}
-
-/// The any-lane [[Get]] of the field `name` (slot at `offset`, type
-/// `field_ty`) on an instance the receiver's type does not pin the
-/// layout of (`ssa_lower_pass_0_5::generic_views`), brought into the
-/// slot's type: owned, or Copy. `None` for a slot no answer can cross
-/// into.
-pub(crate) fn foreign_read(
-    ctx: &mut LowerCtx<'_>,
-    obj: ExprId,
-    obj_val: Operand,
-    (offset, field_ty): (u64, Type),
-    name: &str,
-) -> Option<Operand> {
-    let (conv, shown) = convert::conversion(ctx, Some(obj), name, field_ty)?;
-    let got = emit_get(ctx, obj_val, name);
-    let slot = (obj_val, offset);
-    Some(convert::convert(
-        ctx,
-        &conv,
-        got,
-        field_ty,
-        slot,
-        (name, &shown),
-    ))
 }
 
 /// Before a call through the callable field `name`: the call reads

@@ -248,13 +248,9 @@ fn lower_struct_field(
         return crate::ssa_lower_any_member::lower_any_member_read(ctx, eid, boxed_recv, name);
     };
     let offset = OBJ_HEADER_SIZE + idx as u64 * 8;
-    // a view that may hold an instance laying this field out in
-    // another repr reads it by the instance's own layout
-    // (`ssa_lower_pass_0_5::generic_views`)
-    if ctx.proofs.ambiguous_field(ctx.expr_types.get(&obj), name)
-        && let Some(v) = exotic_read::foreign_read(ctx, obj, obj_val, (offset, field_ty), name)
-    {
-        if field_ty == Type::Any || field_ty.is_refcounted() {
+    let slot = (offset, field_ty);
+    if let Some((v, owned)) = exotic_read::foreign::view_read(ctx, obj, obj_val, slot, name) {
+        if owned {
             ctx.owned_member_reads.insert(eid);
         }
         return v;

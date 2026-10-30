@@ -9,6 +9,10 @@ use std::collections::HashMap;
 
 use crate::ast::vtable_slot::instance::{Instance, InstanceRoots};
 use crate::ssa::{self, Module};
+use crate::ssa_lower_call_vtable_dispatch::by_name::{
+    TableBody, abi_class, dispatchable, table_body,
+};
+use crate::ssa_lower_pass_0_5::generic_views::Laid;
 
 /// A slot index within one population.
 type SlotOf = (usize, String);
@@ -16,10 +20,34 @@ type SlotOf = (usize, String);
 type ShapeOf = (String, String);
 
 /// Each (slot, population) row's first claimant — its shape and body
-/// name — and each population's instance.
+/// name —, each population's instance, each slot's method, and the
+/// program's views of generic instances.
 struct Claimed<'a> {
     rows: &'a HashMap<SlotOf, ShapeOf>,
     instances: &'a HashMap<String, Instance>,
+    methods: Vec<&'a str>,
+    views: &'a Laid,
+    /// Each population's rows.
+    rows_of: HashMap<String, Vec<&'a str>>,
+    ast: &'a crate::ast::Ast,
+    fn_table: &'a HashMap<String, ssa::FuncId>,
+}
+
+impl Claimed<'_> {
+    /// Whether the populations `a` and `b`, laid out apart, never
+    /// meet in one typed call of method `m`: every receiver that holds
+    /// both calls it by name (`GenericViews::kept_apart`), and the any
+    /// lane can look `m` up by its name.
+    fn by_name(&self, a: &str, b: &str, m: &str) -> bool {
+        let rows = [a, b]
+            .into_iter()
+            .flat_map(|p| self.rows_of.get(p).into_iter().flatten());
+        dispatchable(m)
+            && self.views.kept_apart(a, b)
+            && rows
+                .into_iter()
+                .all(|r| table_body(self.ast, self.fn_table, r, m) != TableBody::Lost)
+    }
 }
 
 /// 507-02 — one vtable slot, one ABI, per hierarchy. A
@@ -55,14 +83,17 @@ pub(crate) fn assert_vtable_slot_abi(
     ast: &crate::ast::Ast,
     module: &Module,
     fn_sig_ids: &HashMap<ssa::FuncId, ssa::SigId>,
+    (views, fn_table): (&Laid, &HashMap<String, ssa::FuncId>),
 ) {
     let mut claimed: HashMap<SlotOf, ShapeOf> = HashMap::new();
     let n_methods = ast.method_index.len();
     let roots = InstanceRoots::new(ast);
     let mut instances: HashMap<String, Instance> = HashMap::new();
+    let mut rows_of: HashMap<String, Vec<&str>> = HashMap::new();
     for row in &module.vtable_globals {
         let inst = roots.of_row(&row.class_name);
         let own_root = inst.key.clone();
+        (rows_of.entry(own_root.clone()).or_default()).push(&row.class_name);
         instances.insert(own_root.clone(), inst);
         for (slot, fid) in row.fn_ids.iter().enumerate() {
             let Some(fid) = fid else { continue };
@@ -94,9 +125,18 @@ pub(crate) fn assert_vtable_slot_abi(
             }
         }
     }
+    let mut methods = vec![""; n_methods];
+    for (m, i) in &ast.method_index {
+        methods[*i as usize] = m.as_str();
+    }
     let slots = Claimed {
         rows: &claimed,
         instances: &instances,
+        methods,
+        views,
+        rows_of,
+        ast,
+        fn_table,
     };
     assert_shared_receivers(&roots, &slots);
     assert_dispatch_stub_abi(ast, &roots, module, fn_sig_ids, &slots);
@@ -105,9 +145,8 @@ pub(crate) fn assert_vtable_slot_abi(
 /// Two instances of one generic root are one population again when a
 /// receiver can hold both (`Box<any>` and `Box<number>`): the call
 /// through it is emitted with one row's signature and can land on
-/// the other's. Unless the two lay an argument out apart: every
-/// receiver that can hold both is then an ambiguous view, whose slot
-/// calls dispatch by name (`ssa_lower_pass_0_5::generic_views`).
+/// the other's. Unless every receiver that holds both dispatches the
+/// slot's method by name ([`Claimed::by_name`]).
 fn assert_shared_receivers(roots: &InstanceRoots<'_>, slots: &Claimed<'_>) {
     let mut firsts: Vec<(&SlotOf, &ShapeOf)> = slots.rows.iter().collect();
     firsts.sort();
@@ -119,7 +158,7 @@ fn assert_shared_receivers(roots: &InstanceRoots<'_>, slots: &Claimed<'_>) {
             let (Some(x), Some(y)) = (slots.instances.get(a), slots.instances.get(b)) else {
                 continue;
             };
-            if !roots.shared(x, y) || roots.laid_apart(x, y) {
+            if !roots.shared(x, y) || slots.by_name(a, b, slots.methods[*slot]) {
                 continue;
             }
             panic!(
@@ -177,12 +216,11 @@ fn assert_dispatch_stub_abi(
                 continue;
             }
             let row = slots.instances.get(root);
-            // a row laid out apart from the stub's own instance is
-            // reached only by name, as above
+            // a row whose receivers call the method by name, as above
             if own
                 .as_ref()
                 .zip(row)
-                .is_some_and(|(o, r)| roots.apart(o, r) || roots.laid_apart(o, r))
+                .is_some_and(|(o, r)| roots.apart(o, r) || slots.by_name(&o.key, root, bare))
             {
                 continue;
             }
@@ -206,14 +244,4 @@ fn owns_method(module: &Module, row_name: &str, m: &str) -> bool {
         .unwrap_or(row_name);
     tail.strip_suffix(m)
         .is_some_and(|h| h.ends_with("__") && h.starts_with("__cm_"))
-}
-
-/// How a value of this type is passed: in a float register, in a
-/// general register, or not at all.
-fn abi_class(t: &ssa::Type) -> char {
-    match t {
-        ssa::Type::F64 => 'f',
-        ssa::Type::Void => 'v',
-        _ => 'w',
-    }
 }

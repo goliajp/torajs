@@ -81,11 +81,15 @@ pub(crate) fn getter_may_delete(ctx: &LowerCtx<'_>, props: &[OwnProp]) -> bool {
 }
 
 /// [`some_member_shadowed`] for a receiver of type `ty`; false unless
-/// it is a struct.
+/// it is a struct. A view that may hold a generic instance laid out
+/// otherwise (`ssa_lower_pass_0_5::generic_views`) counts as shadowed.
 pub(crate) fn obj_member_shadowed(ctx: &LowerCtx<'_>, ty: &Type, recv: ExprId) -> bool {
     let Type::Obj(sid) = ty else {
         return false;
     };
+    if ctx.ambiguous_recv(recv) {
+        return true;
+    }
     let props = own_props(&ctx.struct_layouts[sid.0 as usize], ctx.fn_sigs);
     some_member_shadowed(ctx, &props, recv)
 }

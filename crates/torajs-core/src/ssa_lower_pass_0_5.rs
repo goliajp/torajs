@@ -8,12 +8,8 @@
 //! collection that immediately preceded the TypeDecl walks in the
 //! original Pass 0.5 block.
 //!
-//! Extracted from `lower_inner` to drain the ~186-LOC Pass 0.5 region
-//! out of the god-fn (chunk-328 of the lower_inner RFC decomp, after
-//! Pass 0 batches A-D in chunks 323-326). Pure mechanical move: the
-//! returned [`Pass05`] holder hands every binding back to `lower_inner`
-//! by name, substrate codegen is invariant (binary byte-identical with
-//! chunk-326 baseline 59444912).
+//! Extracted from `lower_inner` (chunk 328): the returned [`Pass05`]
+//! holder hands every binding back to `lower_inner` by name.
 
 use crate::ast::{GenericStructDecls, PropKey};
 use std::collections::{HashMap, HashSet};
@@ -193,7 +189,7 @@ pub(crate) fn run(
     );
     arr_layouts.hold_in_place(value_inits.keys().copied());
 
-    Pass05 {
+    let mut out = Pass05 {
         aliases,
         arr_layouts,
         baked_regex_buf,
@@ -208,13 +204,16 @@ pub(crate) fn run(
             twins_unreachable: !dead_twins.is_empty(),
             assigned: Default::default(),
             catch: catch_types,
-            ambiguous_views: generic_views::ambiguous_views(ast, expr_types),
+            generic_views: Default::default(),
         }),
         generic_struct_decls,
         struct_layouts,
         inst_memo,
         class_name_to_tag: class_tags(ast),
-    }
+    };
+    let views = generic_views::generic_views(ast, expr_types, &out);
+    (std::rc::Rc::get_mut(&mut out.facts).expect("fresh")).generic_views = views;
+    out
 }
 
 /// A class field's parsed type, widened by the field's own nominal key:

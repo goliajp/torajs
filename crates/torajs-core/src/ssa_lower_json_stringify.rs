@@ -228,15 +228,7 @@ fn lower_shape(
             };
             composite::lower_arr(ctx, val_op, arr_id, fe_elem, gap, depth)
         }
-        // a view that may hold an instance laid out otherwise walks
-        // the instance it holds (`ssa_lower_pass_0_5::generic_views`)
-        Type::Obj(_) if ctx.proofs.ambiguous_view(fe.as_ref()) => {
-            let boxed = ctx.box_to_any(val_op);
-            let v = emit_any_walk(ctx, boxed, gap, depth);
-            ctx.emit_throw_check(None);
-            v
-        }
-        Type::Obj(sid) => {
+        Type::Obj(sid) if !ctx.ambiguous_type(fe.as_ref()) => {
             let peeled = fe_peel(fe);
             let is_error = fe_is_error_instance(ctx, peeled.as_ref());
             let fe_fields = match peeled {
@@ -245,10 +237,7 @@ fn lower_shape(
             };
             exotic_gate::lower_obj_gated(ctx, val_op, sid, fe_fields, gap, depth, is_error)
         }
-        Type::Ptr => {
-            let p = ctx.intern_string_literal("null");
-            Operand::Value(p)
-        }
+        Type::Ptr => Operand::Value(ctx.intern_string_literal("null")),
         // RFC 20260719-ns-static-value-reify B3b — an any-lane
         // argument has no static shape to unfold, so the walk happens
         // at runtime (same JsonBuilder output path, so a shape both
@@ -288,8 +277,10 @@ fn lower_shape(
         // box into the any-lane walk that already implements them
         // rather than growing a second copy here. Same posture as the
         // `Type::Any` arm above, throw check included — that is what
-        // turns the BigInt TypeError into the caller's catch.
-        Type::BigInt | Type::Symbol => {
+        // turns the BigInt TypeError into the caller's catch. A generic
+        // view that may hold an instance laid out otherwise walks the
+        // instance it holds (`ssa_lower_pass_0_5::generic_views`).
+        Type::BigInt | Type::Symbol | Type::Obj(_) => {
             let boxed = ctx.box_to_any(val_op);
             let v = emit_any_walk(ctx, boxed, gap, depth);
             ctx.emit_throw_check(None);
