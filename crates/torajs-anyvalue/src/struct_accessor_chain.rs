@@ -205,6 +205,10 @@ unsafe fn chain_holder(ptr: *mut c_void, key: *const c_void) -> Option<*mut c_vo
 /// at struct offsets. Only a fitting receiver therefore runs it; any
 /// other answers `None`.
 ///
+/// A recv-first twin adapter drops its env argument, so the holder in
+/// that slot here (where `struct_probe` passes the receiver) is only a
+/// filler; the receiver reaches the body through argv[0].
+///
 /// # Safety
 /// `holder` is the live `Tag::Obj` cell `acc` was resolved from;
 /// `recv` a live receiver; `argv` holds borrowed AnyValues.
