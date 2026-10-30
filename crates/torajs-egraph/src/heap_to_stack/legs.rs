@@ -100,22 +100,35 @@ impl<'a, F: Fn(&Operand) -> Option<ValueId>> Facts<'a, F> {
     /// The fact on entry to block `bi`: it has one predecessor, and
     /// the edge from it is a header test's taken edge, or keeps the
     /// predecessor's fact (narrowed by a test of the same word).
+    ///
+    /// The chain of single predecessors is walked back first and its
+    /// facts settled from the far end, so a long straight run of
+    /// blocks (one per throwing call) costs no stack depth.
     fn at(&mut self, bi: usize) -> Option<Fact> {
-        if let Some(known) = self.memo[bi] {
-            return known;
-        }
-        // a cycle of single-predecessor blocks proves nothing
-        self.memo[bi] = Some(None);
-        let id = self.func.blocks[bi].id;
-        let fact = match self.preds[id.0 as usize].as_slice() {
-            [p] => {
-                let pi = self.index[p];
-                self.edge(pi, id)
+        let mut chain = Vec::new();
+        let mut cur = bi;
+        // a cycle of single-predecessor blocks proves nothing: each
+        // block on the walk reads as factless until it is settled
+        while self.memo[cur].is_none() {
+            self.memo[cur] = Some(None);
+            chain.push(cur);
+            match self.preds[self.func.blocks[cur].id.0 as usize].as_slice() {
+                [p] => cur = self.index[p],
+                _ => break,
             }
-            _ => None,
-        };
-        self.memo[bi] = Some(fact);
-        fact
+        }
+        for &b in chain.iter().rev() {
+            let id = self.func.blocks[b].id;
+            let fact = match self.preds[id.0 as usize].as_slice() {
+                [p] => {
+                    let pi = self.index[p];
+                    self.edge(pi, id)
+                }
+                _ => None,
+            };
+            self.memo[b] = Some(fact);
+        }
+        self.memo[bi].flatten()
     }
 
     fn edge(&mut self, pi: usize, to: BlockId) -> Option<Fact> {
