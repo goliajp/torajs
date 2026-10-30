@@ -1,7 +1,7 @@
 0 ok 2.5!
 0 ok 1.5!
-0 TypeError cannot read string through the field `v: f64`
-0 TypeError cannot read string through the field `v: f64`
+0 TypeError cannot read string through the field `v: number`
+0 TypeError cannot read string through the field `v: number`
 0 ok 3.5!
 1 ok 2.5!
 1 ok 1.5!

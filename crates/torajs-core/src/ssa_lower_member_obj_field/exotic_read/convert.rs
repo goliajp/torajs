@@ -91,7 +91,13 @@ pub(super) fn conversion(
         (None, _) if matches!(field_ty, Type::Closure(_) | Type::FnSig(_)) => {
             "function".to_string()
         }
-        (None, _) => format!("{field_ty:?}").to_lowercase(),
+        // a field typed by a type parameter has no annotation of its own
+        (None, _) => match field_ty {
+            Type::F64 | Type::I64 => "number".to_string(),
+            Type::Bool => "boolean".to_string(),
+            Type::Str => "string".to_string(),
+            _ => format!("{field_ty:?}").to_lowercase(),
+        },
     };
     let conv = match field_ty {
         Type::I64 | Type::F64 => Conv::Number(or_undef),
