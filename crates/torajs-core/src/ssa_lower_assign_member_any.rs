@@ -147,7 +147,15 @@ pub(crate) fn lower_dynobj_assign_value(
             // no-op for non-Arr values.
             ctx.emit_arr_mark_kind(&v_raw);
             ctx.emit_rc_inc(v_raw);
-            (Operand::ConstI64(4), v_raw)
+            // a function slot's undefined cell stores as undefined
+            if crate::ssa_lower_nullable_guard::holds_undef_cell(ctx, value, v_ty) {
+                ctx.heap_slot_tag_value(v_raw)
+            } else {
+                (Operand::ConstI64(4), v_raw)
+            }
+        }
+        Type::FnSig(_) => {
+            crate::ssa_lower_call_fn_cell::fn_value_slot_pair(ctx, value, v_raw, true)
         }
         // 2026-07-16 — an `undefined` literal RHS (`obj.k = undefined`)
         // reaches here as ConstPtrNull; the checker still tagged

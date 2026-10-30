@@ -47,6 +47,9 @@ impl<'a> LowerCtx<'a> {
         {
             return self.tag_value_f64_or_undef(*v_raw);
         }
+        if matches!(v_ty, Type::FnSig(_)) {
+            return crate::ssa_lower_call_fn_cell::fn_value_slot_pair(self, value, *v_raw, true);
+        }
         let transfers = self.expr_transfers_ownership(value);
         // The same reasoning one step further. A POINTER slot's
         // `undefined` is an in-band address rather than a spelling

@@ -95,6 +95,20 @@ pub(crate) fn box_fn_value(ctx: &mut LowerCtx<'_>, e: Option<ExprId>, op: Operan
     ctx.box_heap_slot_or_undef(cell)
 }
 
+/// The `(tag, value)` pair an `any` slot stores for the bare function
+/// `op` lowered from `e`, as [`box_fn_value`] boxes it. `owned` gives
+/// the pair a stake of its own, for a slot the runtime does not share
+/// into.
+pub(crate) fn fn_value_slot_pair(
+    ctx: &mut LowerCtx<'_>,
+    e: ExprId,
+    op: Operand,
+    owned: bool,
+) -> (Operand, Operand) {
+    let boxed = box_fn_value(ctx, Some(e), op);
+    ctx.pack_any_slot_value(&boxed, crate::ssa::Type::Any, owned)
+}
+
 /// Is `e` a static choice of top-level functions with forwarder
 /// shells, the arm a join turns into its canonical cell?
 pub(crate) fn is_static_fn_choice(ctx: &LowerCtx<'_>, e: ExprId) -> bool {

@@ -79,12 +79,19 @@ impl<'a> LowerCtx<'a> {
                 );
                 (Operand::Value(tag_v), Operand::Value(val_v))
             }
+            // a function slot's undefined cell fills as undefined
+            _ if crate::ssa_lower_nullable_guard::holds_undef_cell(self, args[0], v_ty) => {
+                self.heap_slot_tag_value(v_raw)
+            }
             _ if v_ty.is_refcounted() => {
                 // ANY_HEAP value — per-slot ownership comes from
                 // the runtime helper's inc; the caller-side value
                 // reference is untouched here (borrow stays with
                 // the source binding; an owned temp drops below).
                 (Operand::ConstI64(4), v_raw)
+            }
+            Type::FnSig(_) => {
+                crate::ssa_lower_call_fn_cell::fn_value_slot_pair(self, args[0], v_raw, false)
             }
             Type::Ptr => {
                 if matches!(v_raw, Operand::ConstPtrNull) {
