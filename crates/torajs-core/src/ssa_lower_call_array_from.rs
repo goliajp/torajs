@@ -64,8 +64,18 @@ pub(crate) fn try_lower(
     // right trade while nothing can install an iteration hook — and a
     // module that installs one takes the kernel route for every
     // `Array.from`, source shape regardless. Same posture as the
-    // spread lanes (`ssa_lower_array_spread`).
+    // spread lanes (`ssa_lower_array_spread`). A packed spread tail
+    // walks the same cascade without the array-like tail, so it keeps
+    // the throw for a source with no iterator.
+    let spread = ctx.ast.rest_packed_from.contains(&eid);
     if ctx.scans.proto_shadow.iterator_hook_written() {
+        if spread {
+            let arg_op = ctx.lower_expr(args[0]);
+            let boxed = ctx.box_to_any_from_expr(args[0], arg_op);
+            let materialized = crate::ssa_lower_arr_from_any::emit(ctx, boxed);
+            ctx.release_owned_temp(args[0], &arg_op);
+            return Some(materialized);
+        }
         return Some(emit_kernel_route(ctx, args));
     }
     // S275 — widen `== 1 || == 2` to `>= 1`. The 2-arg path below handles
@@ -79,7 +89,6 @@ pub(crate) fn try_lower(
     // rest-parameter call with a source holding the cell died here.
     crate::ssa_lower_nullable_guard::emit_undef_cell_guard(ctx, args[0], &arg_op);
     let arg_ty = ctx.operand_ty(&arg_op);
-    let spread = args.len() == 1 && packed_spread(ctx, eid);
     let src_arr_op = materialize_src(ctx, arg_op, arg_ty, args[0], spread);
     if args.len() == 1 {
         return Some(src_arr_op);
@@ -98,16 +107,6 @@ pub(crate) fn try_lower(
         let _ = ctx.lower_expr(a);
     }
     Some(emit_map_loop(ctx, src_arr_op, args, eid))
-}
-
-/// Is the `Array.from` call `eid` the rest array `apply_rest_args`
-/// built for a spread argument? A packed call's last argument is its
-/// rest array, and only a single spread is spelled as this call; a
-/// written `Array.from(…)` argument sits inside an array literal there.
-fn packed_spread(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
-    ctx.ast.rest_packed_sites.keys().any(|call| {
-        matches!(ctx.ast.get_expr(*call), Expr::Call { args, .. } if args.last() == Some(&eid))
-    })
 }
 
 /// The B6 刀 3 kernel route: box (src, mapFn, thisArg) and call

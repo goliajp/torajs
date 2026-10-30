@@ -170,15 +170,17 @@ pub(crate) fn clone_spec_closures(
 }
 
 /// Carry a closure clone's ExprId-keyed entries onto its ids: the
-/// destructuring groups and the awaits, as the spec body clone does
-/// (the remaining table sweep is a recorded follow-up, kept identical
-/// for both clones), and with `carry` the speculative rewrites.
+/// destructuring groups, the awaits and the packed rest calls, as the
+/// spec body clone does (the remaining table sweep is a recorded
+/// follow-up, kept identical for both clones), and with `carry` the
+/// speculative rewrites.
 fn carry_tables(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)], carry: bool) {
     let groups: Vec<(ExprId, i64)> = (id_map.iter())
         .filter_map(|&(old, new)| owned_ast.ary_destr_groups.get(&old).map(|&n| (new, n)))
         .collect();
     owned_ast.ary_destr_groups.extend(groups);
     crate::check_monomorph_clone_tables::carry_awaits(owned_ast, id_map);
+    crate::check_monomorph_clone_tables::carry_rest_packed(owned_ast, id_map);
     if carry {
         crate::check_monomorph_clone_tables::carry_speculative(owned_ast, id_map);
     }
