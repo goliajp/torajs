@@ -60,7 +60,7 @@ pub(super) fn closure_slot_store_leaves(
                 // the declaration of `g` is its only binding
                 Expr::Ident(g)
                     if is_fn(g)
-                        && super::fn_ident_binding_wrap::relayable_target(g)
+                        && super::fn_ident_binding_wrap::relayable_target(ast, g)
                         && decls.get(g).is_some_and(|d| d.count == 1) =>
                 {
                     fns.push((leaf, g.clone()));

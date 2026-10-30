@@ -117,7 +117,7 @@ pub fn escaping_fn_aliases(
         };
         // `let g = g` re-binds the name this pass would rewrite
         // through; leave that shadow alone.
-        if g == name || !is_fn(g) || !relayable_target(g) {
+        if g == name || !is_fn(g) || !relayable_target(ast, g) {
             return;
         }
         cands.push((*init, name.clone(), g.clone()));
@@ -160,9 +160,10 @@ pub fn escaping_fn_aliases(
 /// too — the re-export alias `__reex_*`, the deconflict mangle
 /// `__m<k>_*` — and a later request binds its own spelling to it
 /// (`const __reex_b = __reex_a`); both are the user's function. So is
-/// the declaration a `Function(...)` call lands as (`__dynfn_*`).
-pub(super) fn relayable_target(g: &str) -> bool {
-    !g.starts_with("__")
+/// the declaration a `Function(...)` call lands as (`__dynfn_*`), and
+/// a `__`-spelled function the source itself declares.
+pub(super) fn relayable_target(ast: &Ast, g: &str) -> bool {
+    !crate::ast::is_synthesized_dunder(ast, g)
         || g.starts_with("__sm_")
         || g.starts_with(crate::ast::VALUE_ENTRY)
         || g.starts_with("__reex_")
