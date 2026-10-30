@@ -29,7 +29,7 @@
 //! returns still owned — matching the boxed-value convention the
 //! dispatcher's callers expect.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::ast::Ast;
 use crate::ssa::{self, FuncId, Module, Type};
@@ -92,7 +92,8 @@ pub(crate) struct BoxedEntryIntrinsics {
 
 /// Walk the lifted closure fns and synthesize one adapter each.
 /// Returns `body fid → (adapter fid, adapter sig)` for the closure
-/// construction sites.
+/// construction sites, and the bodies whose adapter hands a receiver
+/// it cannot bind to the twin ([`receiver_reroutes`]).
 // the lowering tables it reads and the module tables it extends are separate borrows
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn synthesize_boxed_entries(
@@ -109,7 +110,7 @@ pub(crate) fn synthesize_boxed_entries(
     arr_layouts: &crate::ssa::ArrLayouts,
     struct_layouts: &[Vec<(crate::ast::PropKey, Type)>],
     widths: &crate::num_width::WidthTable,
-) -> HashMap<FuncId, (FuncId, ssa::SigId)> {
+) -> (HashMap<FuncId, (FuncId, ssa::SigId)>, HashSet<FuncId>) {
     let mut kins = kin::Kins::new(
         ast,
         class_name_to_tag,
@@ -126,8 +127,9 @@ pub(crate) fn synthesize_boxed_entries(
         arr_layouts,
     });
     let mut entries = HashMap::new();
+    let mut rerouted = HashSet::new();
     if targets.is_empty() {
-        return entries;
+        return (entries, rerouted);
     }
     let ids = declare_coerce_intrinsics(module, fn_table);
     let proto_keys = crate::ssa_lower_checked_cast::plan::ProtoKeyCache::default();
@@ -153,6 +155,9 @@ pub(crate) fn synthesize_boxed_entries(
         // a fn-typed slot is served by the twin alone
         if twin_reroute.is_none() && t.user_tys.iter().any(|ty| matches!(ty, Type::FnSig(_))) {
             continue;
+        }
+        if twin_reroute.is_some() && receiver_reroutes(&t, &slots) {
+            rerouted.insert(t.fid);
         }
         let pair = build_boxed_entry(
             module,
@@ -189,7 +194,7 @@ pub(crate) fn synthesize_boxed_entries(
         );
         entries.insert(t.fid, pair);
     }
-    entries
+    (entries, rerouted)
 }
 
 mod admit;
@@ -239,6 +244,47 @@ fn twin_reroute_of(
         same_face: env_faced(&t.name),
         argc_fixed,
     })
+}
+
+/// Whether the cell of the lifted body `name` is stamped
+/// `FLAG_CLOSURE_ANY_RECEIVER`, so the struct-accessor chain runs it
+/// whatever the receiver: its body is this-free, or it is twinned and
+/// its adapter hands a receiver of another layout to the twin
+/// (`rerouted`). A twinned body whose adapter does not stays unmarked
+/// and keeps refusing a receiver that does not fit.
+pub(crate) fn runs_any_receiver(
+    ast: &Ast,
+    fn_table: &HashMap<String, FuncId>,
+    (entries, rerouted): (&HashMap<FuncId, (FuncId, ssa::SigId)>, &HashSet<FuncId>),
+    name: &str,
+) -> bool {
+    if ast.objlit_thisfree_fns.contains(name) {
+        return true;
+    }
+    let twinned = ast.objlit_twinned_fns.contains(name)
+        && fn_table.get(name).is_some_and(|f| rerouted.contains(f));
+    debug_assert!(
+        !twinned || entries.contains_key(&fn_table[name]),
+        "`{name}` reroutes its receiver without a boxed entry"
+    );
+    twinned
+}
+
+/// Whether a rerouting adapter of `t` hands the twin every receiver
+/// that does not bind to `__this` (user slot 0 of a recv-first body):
+/// that slot is tested (`build_reroute::emit_twin_reroute` probes each
+/// lossy slot), or every call goes to the twin (a fn-typed slot).
+fn receiver_reroutes(t: &targets::BoxedEntryTarget, slots: &[SlotTest]) -> bool {
+    let fn_typed = |ty: &Type| matches!(ty, Type::FnSig(_) | Type::Closure(_));
+    t.recv_slots > 0
+        && !t.user_tys.is_empty()
+        && (t.user_tys.iter().any(fn_typed)
+            || lossy_slot(
+                t.user_tys[0],
+                t.dflt_lits.first().and_then(|d| d.as_ref()),
+                slots[0],
+                t.rest && t.user_tys.len() == 1,
+            ))
 }
 
 fn any_lossy(t: &targets::BoxedEntryTarget, slots: &[SlotTest]) -> bool {

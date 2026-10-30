@@ -45,14 +45,18 @@ pub(in crate::check_monomorph_any_widen) fn run(
     {
         return false;
     }
-    // the fixpoint only appends to the arena, and every literal it
-    // appends is checked by the time this runs: one look at each node
+    // one look at each node: a node before `objlit_recv_scanned` is
+    // never looked at again, nor is a closure skipped below retried.
+    // That rests on two premises: the fixpoint only appends to the
+    // arena, every literal it appends checked by the time this runs;
+    // and a closure's answers here (whether it reads `__this`,
+    // `mintable`, `twin_clone_params`) stay put for the rest of it
     let from = owned_ast.objlit_recv_scanned;
     owned_ast.objlit_recv_scanned = owned_ast.exprs.len();
     let mut minted = false;
     for (name, reads) in nominal_accessors(owned_ast, from) {
         if !reads {
-            owned_ast.objlit_any_recv_fns.insert(name);
+            owned_ast.objlit_thisfree_fns.insert(name);
             continue;
         }
         if !mintable(c, owned_ast, retired, &name) {
@@ -67,7 +71,7 @@ pub(in crate::check_monomorph_any_widen) fn run(
             mono_decls as &mut _,
         );
         mint_one(c, owned_ast, (generics, cache), tables, &name, &params);
-        owned_ast.objlit_any_recv_fns.insert(name);
+        owned_ast.objlit_twinned_fns.insert(name);
         minted = true;
     }
     minted

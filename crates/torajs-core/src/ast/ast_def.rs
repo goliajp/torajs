@@ -1026,11 +1026,13 @@ pub struct Ast {
     /// byte `ACC_KIND_RECV`, so receiver-aware invokers put the
     /// receiver in argv[0].
     pub fnexpr_recv_fns: std::collections::HashSet<String>,
-    /// Object-literal accessor closures (`__closure_N`) whose body runs
-    /// under any receiver: this-free, or twinned by
-    /// `struct_escape::objlit_recv`. The construction site stamps
-    /// `FLAG_CLOSURE_ANY_RECEIVER`.
-    pub objlit_any_recv_fns: std::collections::HashSet<String>,
+    /// Object-literal accessor closures (`__closure_N`) whose body does
+    /// not read its receiver; the construction site stamps
+    /// `FLAG_CLOSURE_ANY_RECEIVER` on each.
+    pub objlit_thisfree_fns: std::collections::HashSet<String>,
+    /// Those that read it and got a twin from `struct_escape::objlit_recv`;
+    /// stamped only when the boxed entry reroutes the receiver to it.
+    pub objlit_twinned_fns: std::collections::HashSet<String>,
     /// Arena length `struct_escape::objlit_recv` has looked through.
     pub objlit_recv_scanned: usize,
     /// Function-expression inits of function-local bindings used only

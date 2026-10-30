@@ -195,7 +195,8 @@ pub(crate) fn alloc_env(
     // while faces only rode the boxed entry at +32; knife 2W's
     // direct calls read +8 and jumped to the image base).
     let mut flags: i32 = i32::from(ctx.ast.fnexpr_recv_fns.contains(fn_name)) << 12;
-    if ctx.ast.objlit_any_recv_fns.contains(fn_name) {
+    let rerouted = (ctx.boxed_entries, &ctx.scans.receiver_rerouted);
+    if crate::ssa_lower_boxed_entry::runs_any_receiver(ctx.ast, ctx.fn_table, rerouted, fn_name) {
         flags |= i32::from(torajs_rc::FLAG_CLOSURE_ANY_RECEIVER);
     }
     // RFC 20260721-builtin-method-reflection 刀 4+9 — fn-flavor bits

@@ -52,13 +52,16 @@ pub(crate) fn declare_intrinsic(
 /// function lowered from the statements, the wrapper, and the strings
 /// both interned (numbered from `string_id_base`), and the holds of the
 /// function lowered from the statements when it stays as lowered.
-/// `frame_result_reprs` is `ModuleScans::frame_result_reprs`.
+/// `frame_result_reprs` and `receiver_rerouted` are those of `ModuleScans`.
 pub(crate) fn synthesize_main(
     stmts: &[&Stmt],
     mut env: MainEnv<'_>,
     string_id_base: usize,
     body: Option<FuncId>,
-    frame_result_reprs: HashMap<FuncId, i64>,
+    (frame_result_reprs, receiver_rerouted): (
+        HashMap<FuncId, i64>,
+        &std::collections::HashSet<FuncId>,
+    ),
 ) -> (
     ssa::Function,
     Option<ssa::Function>,
@@ -74,6 +77,7 @@ pub(crate) fn synthesize_main(
     let mut new_strings: Vec<ssa::StringLiteral> = Vec::new();
     let mut scans = crate::ssa_lower_ctx_state::ModuleScans::of(env.ast, env.expr_types);
     scans.frame_result_reprs = frame_result_reprs;
+    scans.receiver_rerouted = receiver_rerouted.clone();
     let holds = {
         let target = MainTarget {
             f: &mut f,
