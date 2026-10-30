@@ -61,8 +61,8 @@ use crate::id_hash::{HashMap, HashSet};
 use torajs_core::ssa::{FuncId, Function, IPred, InstKind, Module, Operand, Terminator, ValueId};
 
 use crate::rc_peephole::visit_value_operands;
-use crate::slot_forward::{resolve, rewrite_operands};
 
+mod apply;
 mod owners;
 
 const OBJ_ALLOC: &str = "__torajs_obj_alloc";
@@ -140,18 +140,7 @@ pub fn promote_module(module: &mut Module) -> HeapToStackStats {
 }
 
 fn promote_in_function(func: &mut Function, fids: &Fids, stats: &mut HeapToStackStats) {
-    let mut cands: HashMap<ValueId, i64> = HashMap::default();
-    for block in &func.blocks {
-        for inst in &block.insts {
-            if let (InstKind::Call(f, args), Some(r)) = (&inst.kind, inst.result)
-                && *f == fids.alloc
-                && let [Operand::ConstI64(n)] = args.as_slice()
-                && (1..=MAX_BYTES).contains(n)
-            {
-                cands.insert(r, *n);
-            }
-        }
-    }
+    let mut cands = candidates(func, fids.alloc);
     if cands.is_empty() {
         return;
     }
@@ -227,66 +216,24 @@ fn promote_in_function(func: &mut Function, fids: &Fids, stats: &mut HeapToStack
         .into_iter()
         .filter(|(_, c)| cands.contains_key(c))
         .collect();
-    apply(func, &cands, &owner, fids, stats);
+    apply::apply(func, &cands, &owner, fids, stats);
 }
 
-fn apply(
-    func: &mut Function,
-    cands: &HashMap<ValueId, i64>,
-    owner: &HashMap<ValueId, ValueId>,
-    fids: &Fids,
-    stats: &mut HeapToStackStats,
-) {
-    let own = |op: &Operand| match op {
-        Operand::Value(v) => owner.get(v).copied(),
-        _ => None,
-    };
-    let is_cand = |op: &Operand| matches!(op, Operand::Value(v) if cands.contains_key(v));
-    // the candidate itself against anything that does not name it: a
-    // fresh frame cell equals no other pointer; an alias may be null
-    let folds = |a: &Operand, b: &Operand| is_cand(a) && own(b) != own(a);
-    let mut replace: HashMap<ValueId, Operand> = HashMap::default();
-    for block in func.blocks.iter_mut() {
-        block.insts.retain_mut(|inst| match &inst.kind {
-            InstKind::Call(f, args) if *f == fids.alloc => {
-                if let (Some(r), [Operand::ConstI64(n)]) = (inst.result, args.as_slice())
-                    && cands.contains_key(&r)
-                {
-                    inst.kind = InstKind::AllocaBytes(*n as u64);
-                    stats.promoted += 1;
-                }
-                true
+/// `%b = call obj_alloc(N)` with N within the frame budget.
+fn candidates(func: &Function, alloc: FuncId) -> HashMap<ValueId, i64> {
+    let mut cands = HashMap::default();
+    for block in &func.blocks {
+        for inst in &block.insts {
+            if let (InstKind::Call(f, args), Some(r)) = (&inst.kind, inst.result)
+                && *f == alloc
+                && let [Operand::ConstI64(n)] = args.as_slice()
+                && (1..=MAX_BYTES).contains(n)
+            {
+                cands.insert(r, *n);
             }
-            InstKind::Call(_, args) if args.first().is_some_and(|a| own(a).is_some()) => {
-                if let Some(r) = inst.result {
-                    replace.insert(r, Operand::ConstI64(1));
-                }
-                stats.calls_removed += 1;
-                false
-            }
-            InstKind::ICmp(pred, a, b) if folds(a, b) || folds(b, a) => {
-                if let Some(r) = inst.result {
-                    replace.insert(r, Operand::ConstBool(*pred == IPred::Ne));
-                }
-                stats.cmps_folded += 1;
-                false
-            }
-            _ => true,
-        });
-    }
-    if replace.is_empty() {
-        return;
-    }
-    for block in func.blocks.iter_mut() {
-        for inst in block.insts.iter_mut() {
-            rewrite_operands(&mut inst.kind, &replace);
-        }
-        match &mut block.term {
-            Terminator::Ret(Some(op)) => *op = resolve(op, &replace),
-            Terminator::CondBr { cond, .. } => *cond = resolve(cond, &replace),
-            _ => {}
         }
     }
+    cands
 }
 
 /// An 8-byte store at `off` writes some byte of the props word.
