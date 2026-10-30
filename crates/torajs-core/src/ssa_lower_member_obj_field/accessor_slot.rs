@@ -81,6 +81,14 @@ pub(crate) fn emit_call(
     argv: Vec<Operand>,
 ) -> ValueId {
     let sig = ctx.fn_sig_ids[&fid];
+    // through a view that may hold rows answering other types the
+    // typed call fits none of them; that stops the build
+    let by_name =
+        crate::ssa_lower_call_vtable_dispatch::by_name_applies(ctx, recv, &slot.name, Some(sig));
+    assert!(
+        !by_name,
+        "an accessor face goes by name only through its own lane"
+    );
     let ret_ty: Type = ctx.f_ret_type_hint(fid);
     let v =
         crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(ctx, slot.idx, sig, ret_ty, argv);

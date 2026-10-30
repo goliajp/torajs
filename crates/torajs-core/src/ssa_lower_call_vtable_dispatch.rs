@@ -94,7 +94,7 @@ pub(crate) fn try_lower(
             (None, Some(sig), ctx.f_ret_type_hint(base_fid))
         }
     };
-    if direct_fid.is_none() && by_name::applies(ctx, args[0], method_name) {
+    if direct_fid.is_none() && by_name::applies(ctx, args[0], method_name, sig_id) {
         let recv = ctx.lower_expr(args[0]);
         let site = (args[0], recv);
         return Some(by_name::emit(ctx, site, method_name, &args[1..], ret_ty));

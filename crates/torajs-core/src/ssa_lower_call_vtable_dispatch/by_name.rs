@@ -9,22 +9,30 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::ExprId;
-use crate::ssa::{InstKind, Operand, Type, ValueId};
+use crate::ssa::{InstKind, Operand, SigId, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower::proofs::row_sig;
 use crate::ssa_lower_checked_cast::CastSlot;
 
-/// Whether the call of `method` on `recv` takes this lane: the
-/// receiver is an ambiguous view, the rows it may hold answer `method`
+/// Whether the slot call of `method` on `recv`, emitted with the
+/// signature `site`, takes this lane: the receiver is an ambiguous
+/// view, and the rows it may hold, or the call itself, answer `method`
 /// with more than one signature (a method whose signature does not
-/// involve the instance's arguments stays one typed slot call), and the
-/// method's name is one the any lane can look up ([`dispatchable`]).
+/// involve the instance's arguments stays one typed slot call). The
+/// call's own signature counts because a view need not hold a row of
+/// its own instance: a `Box<any>` binding holding only `Box<number>`
+/// rows reaches them all with `Box<any>`'s signature.
 ///
 /// The signatures are compared by SSA type past the receiver, not by
 /// register: a boolean, a string and a boxed value all travel in a
 /// general register, each encoded its own way.
-pub(crate) fn applies(ctx: &LowerCtx<'_>, recv: ExprId, method: &str) -> bool {
-    if !ctx.ambiguous_recv(recv) || !dispatchable(method) {
+///
+/// Loud when the signatures differ but the member cannot go by name
+/// ([`by_name_member`]), or the any lane would find a body other than
+/// the one an instance runs: no typed call fits every row, so the
+/// honest answer is to stop.
+pub(crate) fn applies(ctx: &LowerCtx<'_>, recv: ExprId, method: &str, site: Option<SigId>) -> bool {
+    if !ctx.ambiguous_recv(recv) {
         return false;
     }
     let ty = ctx.expr_types.get(&recv);
@@ -32,8 +40,23 @@ pub(crate) fn applies(ctx: &LowerCtx<'_>, recv: ExprId, method: &str) -> bool {
         return false;
     };
     let sig = |r: &str| row_sig((ctx.ast, ctx.fn_table), r, method, |f| ctx.sig_of(f));
-    let sigs: HashSet<Vec<Type>> = ctx.proofs.views().held_rows(view).filter_map(sig).collect();
-    sigs.len() > 1
+    let mut sigs: HashSet<Vec<Type>> = ctx.proofs.views().held_rows(view).filter_map(sig).collect();
+    if let Some((params, ret)) = site.map(|s| &ctx.fn_sigs[s.0 as usize]) {
+        sigs.insert(params.iter().skip(1).chain([ret]).copied().collect());
+    }
+    if sigs.len() <= 1 {
+        return false;
+    }
+    let lost = (ctx.proofs.views().held_rows(view))
+        .find(|r| table_body(ctx.ast, ctx.fn_table, r, method) == TableBody::Lost);
+    if !by_name_member(ctx.ast, method) || lost.is_some() {
+        panic!(
+            "ssa-lower: a receiver of `{view}` may hold instances whose `{method}` take or \
+             answer other types {sigs:?}, and the any lane cannot reach `{method}` by name{}",
+            lost.map(|r| format!(" on `{r}`")).unwrap_or_default()
+        );
+    }
+    true
 }
 
 /// How a value of this type is passed: in a float register, in a
@@ -98,6 +121,16 @@ pub(crate) fn table_body(
         c = p;
     }
     TableBody::Lost
+}
+
+/// Whether a call of the slot member `m` through an ambiguous view
+/// goes by name: the one judgment every lane reaching a slot through a
+/// view and the slot ABI check (`assert_vtable_slot_abi`) share, so the
+/// check never takes on trust a lane that stays typed. An accessor face
+/// (`<key>_get` / `<key>_set`) is read and written through its own lanes,
+/// which keep the typed slot call.
+pub(crate) fn by_name_member(ast: &crate::ast::Ast, m: &str) -> bool {
+    !ast.accessor_slots.contains(m) && dispatchable(m)
 }
 
 /// Whether the any lane looks the method `method` up as written: not

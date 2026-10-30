@@ -99,8 +99,9 @@ pub(crate) fn try_lower(
             crate::ssa_lower_call_vtable_dispatch::overridden_below(ctx, &cname, &owners)
         });
 
+    let site = ctx.fn_sig_ids.get(&fid).copied();
     if slot.is_some()
-        && crate::ssa_lower_call_vtable_dispatch::by_name_applies(ctx, recv_id, &method_name)
+        && crate::ssa_lower_call_vtable_dispatch::by_name_applies(ctx, recv_id, &method_name, site)
     {
         let ret_ty = ctx.f_ret_type_hint(fid);
         let site = (recv_id, recv_op);

@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use crate::ast::vtable_slot::instance::{Instance, InstanceRoots};
 use crate::ssa::{self, Module};
 use crate::ssa_lower_call_vtable_dispatch::by_name::{
-    TableBody, abi_class, dispatchable, table_body,
+    TableBody, abi_class, by_name_member, table_body,
 };
 use crate::ssa_lower_pass_0_5::generic_views::Laid;
 
@@ -18,12 +18,15 @@ use crate::ssa_lower_pass_0_5::generic_views::Laid;
 type SlotOf = (usize, String);
 /// A slot row's machine shape and the body that set it.
 type ShapeOf = (String, String);
+/// A slot row's signature past the receiver.
+type SigOf = Vec<ssa::Type>;
 
 /// Each (slot, population) row's first claimant — its shape and body
 /// name —, each population's instance, each slot's method, and the
 /// program's views of generic instances.
 struct Claimed<'a> {
     rows: &'a HashMap<SlotOf, ShapeOf>,
+    sigs: &'a HashMap<SlotOf, SigOf>,
     instances: &'a HashMap<String, Instance>,
     methods: Vec<&'a str>,
     views: &'a Laid,
@@ -36,13 +39,14 @@ struct Claimed<'a> {
 impl Claimed<'_> {
     /// Whether the populations `a` and `b`, laid out apart, never
     /// meet in one typed call of method `m`: every receiver that holds
-    /// both calls it by name (`GenericViews::kept_apart`), and the any
-    /// lane can look `m` up by its name.
+    /// both calls it by name (`GenericViews::kept_apart`), and every
+    /// lane reaching `m` through such a receiver goes by name
+    /// ([`by_name_member`]).
     fn by_name(&self, a: &str, b: &str, m: &str) -> bool {
         let rows = [a, b]
             .into_iter()
             .flat_map(|p| self.rows_of.get(p).into_iter().flatten());
-        dispatchable(m)
+        by_name_member(self.ast, m)
             && self.views.kept_apart(a, b)
             && rows
                 .into_iter()
@@ -86,6 +90,7 @@ pub(crate) fn assert_vtable_slot_abi(
     (views, fn_table): (&Laid, &HashMap<String, ssa::FuncId>),
 ) {
     let mut claimed: HashMap<SlotOf, ShapeOf> = HashMap::new();
+    let mut sigs: HashMap<SlotOf, SigOf> = HashMap::new();
     let n_methods = ast.method_index.len();
     let roots = InstanceRoots::new(ast);
     let mut instances: HashMap<String, Instance> = HashMap::new();
@@ -121,6 +126,8 @@ pub(crate) fn assert_vtable_slot_abi(
                 Some(_) => {}
                 None => {
                     claimed.insert((slot, root.clone()), (shape, name.clone()));
+                    let past = params.iter().skip(1).chain([ret]).copied();
+                    sigs.insert((slot, root.clone()), past.collect());
                 }
             }
         }
@@ -131,6 +138,7 @@ pub(crate) fn assert_vtable_slot_abi(
     }
     let slots = Claimed {
         rows: &claimed,
+        sigs: &sigs,
         instances: &instances,
         methods,
         views,
@@ -147,12 +155,18 @@ pub(crate) fn assert_vtable_slot_abi(
 /// through it is emitted with one row's signature and can land on
 /// the other's. Unless every receiver that holds both dispatches the
 /// slot's method by name ([`Claimed::by_name`]).
+///
+/// The rows are compared by SSA type past the receiver, as the call
+/// sites compare them (`by_name::applies`), not by register: a boolean,
+/// a string and a boxed value all travel in a general register, each
+/// encoded its own way, so one read as another is a wrong value with
+/// no shape mismatch to show for it.
 fn assert_shared_receivers(roots: &InstanceRoots<'_>, slots: &Claimed<'_>) {
     let mut firsts: Vec<(&SlotOf, &ShapeOf)> = slots.rows.iter().collect();
     firsts.sort();
-    for (i, ((slot, a), (a_shape, a_name))) in firsts.iter().enumerate() {
-        for ((other_slot, b), (b_shape, b_name)) in &firsts[i + 1..] {
-            if slot != other_slot || a_shape == b_shape {
+    for (i, (ak @ (slot, a), (a_shape, a_name))) in firsts.iter().enumerate() {
+        for (bk @ (other_slot, b), (b_shape, b_name)) in &firsts[i + 1..] {
+            if slot != other_slot || slots.sigs[*ak] == slots.sigs[*bk] {
                 continue;
             }
             let (Some(x), Some(y)) = (slots.instances.get(a), slots.instances.get(b)) else {
@@ -163,7 +177,8 @@ fn assert_shared_receivers(roots: &InstanceRoots<'_>, slots: &Claimed<'_>) {
             }
             panic!(
                 "ssa-lower: vtable slot {slot} is reached by one receiver holding `{a}` or `{b}` — \
-                 `{a_name}` is {a_shape}, `{b_name}` is {b_shape}; one slot, one shape"
+                 `{a_name}` is {a_shape} {:?}, `{b_name}` is {b_shape} {:?}; one slot, one signature",
+                slots.sigs[*ak], slots.sigs[*bk]
             );
         }
     }
