@@ -167,7 +167,8 @@ pub(crate) fn try_match(
                 && matches!(arg_ty, Type::Null | Type::Undefined)
             {
                 nullish_params.push(param_ty);
-            } else if let Err(e) = unify_typevar(param_ty, &arg_ty, &mut subst, &ast.class_parents)
+            } else if let Err(e) =
+                unify_opened(checker, &type_params, param_ty, &arg_ty, &mut subst, ast)
                 && !fn_face::fn_face_into_generic_param(
                     checker,
                     &type_params,
@@ -231,6 +232,23 @@ pub(crate) fn try_match(
     None
 }
 
+/// [`unify_typevar`] over the pair with its nested generic class
+/// references opened ([`nested_ref::open_pair`]).
+fn unify_opened(
+    checker: &Checker,
+    type_params: &[String],
+    param_ty: &Type,
+    arg_ty: &Type,
+    subst: &mut HashMap<String, Type>,
+    ast: &Ast,
+) -> Result<(), String> {
+    match nested_ref::open_pair(checker, type_params, param_ty, arg_ty) {
+        Some((p, a)) => unify_typevar(&p, &a, subst, &ast.class_parents),
+        None => unify_typevar(param_ty, arg_ty, subst, &ast.class_parents),
+    }
+}
+
 mod any_fn_ret;
 mod arg;
+mod nested_ref;
 mod pad;
