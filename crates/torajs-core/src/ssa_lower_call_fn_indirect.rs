@@ -75,7 +75,11 @@ fn try_lower_call_or_closure_callee(
     // last operand's, called with an undefined `this`.
     if !matches!(
         ctx.ast.get_expr(callee),
-        Expr::Call { .. } | Expr::Closure { .. } | Expr::Index { .. } | Expr::Sequence { .. }
+        Expr::Call { .. }
+            | Expr::Closure { .. }
+            | Expr::Index { .. }
+            | Expr::Sequence { .. }
+            | Expr::As { .. }
     ) && !is_choice(ctx, callee)
         && nonnull_inner(ctx, callee).is_none()
     {
@@ -164,7 +168,7 @@ fn try_lower_call_or_closure_callee(
                 // a choice answers a fresh closure when an arm mints one,
                 // an assertion when its operand does (`hs.pop()!(x)`)
                 _ => {
-                    (is_choice(ctx, callee) || nonnull_inner(ctx, callee).is_some())
+                    (is_choice(ctx, callee) || matches!(ctx.ast.get_expr(callee), Expr::As { .. }))
                         && ctx.expr_owned_shape(callee)
                 }
             };
@@ -179,10 +183,13 @@ fn try_lower_call_or_closure_callee(
         }
         Type::FnSig(sig) => Some(emit_value_callee(ctx, (eid, callee), callee_op, sig, args)),
         // a method read off a typed receiver comes out boxed, as does an
-        // element of an array whose element type admits `undefined`
+        // element of an array whose element type admits `undefined`, and
+        // a function face asserted on an `any` value
         Type::Any
-            if matches!(ctx.ast.get_expr(callee), Expr::Sequence { .. })
-                || is_choice(ctx, callee)
+            if matches!(
+                ctx.ast.get_expr(callee),
+                Expr::Sequence { .. } | Expr::As { .. }
+            ) || is_choice(ctx, callee)
                 || nonnull_inner(ctx, callee).is_some() =>
         {
             Some(crate::ssa_lower_any_call::emit(

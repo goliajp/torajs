@@ -83,6 +83,23 @@ impl crate::ssa_lower::LowerCtx<'_> {
                 return self.box_to_any_from_expr(inner, inner_op);
             }
         }
+        // A closure cast through `any` / `unknown` kept its own
+        // representation (`cb as unknown`), and a face cast back from
+        // there (`as () => T`) would call the cell's native entry for a
+        // return it may not hand back: a `=> void` slot's literal enters
+        // through an entry that releases its value. The checker read the
+        // operand as `any`, so it is boxed as an `any` value is, and its
+        // calls take the boxed entry, which answers the body's value. A
+        // bare function pointer has no boxed entry and keeps its face.
+        if matches!(inner_ty, Type::Closure(_))
+            && matches!(self.expr_types.get(&inner), Some(crate::check::Type::Any))
+            && matches!(
+                self.expr_types.get(&eid),
+                Some(crate::check::Type::Function(..))
+            )
+        {
+            return self.box_to_any_from_expr(inner, inner_op);
+        }
         // Unbox direction (b1) — `<Any-valued> as T` must materialize
         // the annotated primitive face. Pre-fix only `number` had an
         // arm; `as string` / `as boolean` / `as bigint` passed the

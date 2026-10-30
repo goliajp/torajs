@@ -31,6 +31,7 @@ use crate::check::{Checker, FnSlot, Type};
 use crate::check_type_ann::resolve_type_ann_full;
 use joined::joined_slot;
 
+mod asserted;
 mod call_store;
 mod joined;
 pub(crate) mod method_args;
@@ -76,6 +77,9 @@ pub(super) fn call_ret_face(
     callee: ExprId,
     ret: Type,
 ) -> Type {
+    if asserted::on_any(checker, ast, eid, callee) {
+        return Type::Any;
+    }
     if ret == Type::Void {
         return void_face::ret_face(checker, ast, eid, callee);
     }
