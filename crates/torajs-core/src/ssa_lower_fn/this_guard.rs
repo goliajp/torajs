@@ -21,9 +21,10 @@
 //! number, boolean, string or `any` answer (`by_name::answer`). An
 //! accessor, a generator or async body, a method with a mangled or
 //! internal name, a parameter that may carry an `undefined` sentinel,
-//! a parameter with no box of its own (a bare function value), and a
-//! body some row laid out otherwise also runs as its own (no check
-//! could send it elsewhere) keep `this` a view.
+//! a rest parameter, a parameter with no box of its own (a bare
+//! function value), a return narrowed to an integer, and a body some
+//! row laid out otherwise also runs as its own (no check could send it
+//! elsewhere) keep `this` a view.
 
 use crate::ast;
 use crate::ssa::{BinOp, IPred, InstKind, Operand, Terminator, Type};
@@ -40,7 +41,8 @@ pub(super) fn enter(ctx: &mut LowerCtx<'_>, name: &str, params: &[ast::Param]) {
         return;
     }
     let base = tail.split_once("$$").map_or(tail, |(b, _)| b);
-    if base.ends_with("__ctor") {
+    let ctor = base.strip_suffix("__ctor");
+    if ctor.is_some_and(|c| ctx.ast.class_parents.contains_key(c)) {
         ctx.proofs.this_exact = true;
         return;
     }
@@ -77,14 +79,19 @@ fn plain_method(ctx: &LowerCtx<'_>, name: &str, params: &[ast::Param]) -> Option
     let accessor = (ast.accessor_getters.values())
         .chain(ast.accessor_setters.values())
         .any(|f| f == base);
+    // an integer-narrowed return would cut a fraction the instance's
+    // own body answers
     let ret_ok = matches!(
         ctx.f.ret,
-        Type::Void | Type::Any | Type::F64 | Type::I64 | Type::Bool | Type::Str
+        Type::Void | Type::Any | Type::F64 | Type::Bool | Type::Str
     ) && !ctx.ret_ann_nullable();
+    // a rest parameter arrives packed, and the by-name call would
+    // hand the packed array over as one argument
     let undef_param = params.iter().skip(1).any(|p| {
         (p.type_ann.as_deref()).is_some_and(|a| a.starts_with("__nullable("))
             || ctx.num_f64_slots.param_takes_undef_sentinel(name, &p.name)
             || p.default.is_some()
+            || p.is_rest
     });
     // the by-name call boxes every parameter as it is, and a bare
     // function value or an inline struct has no box of its own
