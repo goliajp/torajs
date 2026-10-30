@@ -4,10 +4,12 @@
 //! ordinary arena expressions, so an element inside an element is an
 //! `Expr::Jsx` of its own.
 
+mod desugar;
 mod entities;
 mod pragma;
 mod text;
 
+pub use desugar::desugar_jsx;
 pub use pragma::{JsxConfig, collect_jsx_pragmas};
 pub use text::{clean_jsx_text, decode_jsx};
 
@@ -23,6 +25,15 @@ pub fn reject_jsx(ast: &Ast) -> Result<(), String> {
             "JSX is not supported yet at {at}: the element parses, but nothing lowers it"
         )),
     }
+}
+
+/// What a desugared JSX call was written as: the element's name
+/// (none for a fragment), and whether it named an intrinsic element
+/// (passed as a string) rather than a component value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JsxOrigin {
+    pub name: Option<String>,
+    pub intrinsic: bool,
 }
 
 /// `<name attrs>children</name>`, `<name attrs />`, or a fragment

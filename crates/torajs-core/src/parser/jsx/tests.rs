@@ -1,6 +1,6 @@
 use crate::ast::{
     Ast, Expr, ExprId, JsxAttr, JsxAttrValue, JsxChild, JsxElement, JsxName, clean_jsx_text,
-    reject_jsx,
+    desugar_jsx, reject_jsx,
 };
 use crate::parser::Dialect;
 
@@ -218,6 +218,44 @@ fn pragmas_come_from_comments_only() {
             .jsx_pragmas
             .is_empty()
     );
+}
+
+#[test]
+fn classic_elements_become_factory_calls() {
+    let src =
+        "/* @jsxRuntime classic @jsx h.c */ const e = <A.B x y=\"s\" {...p}>t{c}<i />{...q}</A.B>;";
+    let mut ast = parse_tsx(src).unwrap();
+    desugar_jsx(&mut ast, 0).unwrap();
+    assert!(ast.jsx_at.is_none() && ast.jsx_pragmas.is_empty());
+    assert!(!ast.exprs.iter().any(|e| matches!(e, Expr::Jsx(_))));
+    assert_eq!(ast.jsx_origins.len(), 2);
+    let outer = ast
+        .jsx_origins
+        .iter()
+        .find(|(_, o)| o.name.as_deref() == Some("A.B"))
+        .map(|(id, o)| (*id, o.intrinsic))
+        .unwrap();
+    assert!(!outer.1);
+    let Expr::Call { callee, args } = ast.get_expr(outer.0) else {
+        panic!("not a call")
+    };
+    assert!(matches!(ast.get_expr(*callee), Expr::Member { name, .. } if name == "c"));
+    assert!(matches!(ast.get_expr(args[0]), Expr::Member { name, .. } if name == "B"));
+    let Expr::ObjectLit { fields } = ast.get_expr(args[1]) else {
+        panic!("props are not an object")
+    };
+    let keys: Vec<&str> = fields.iter().map(|(k, _)| k.as_str().unwrap()).collect();
+    assert_eq!(keys, ["x", "y", "__spread__"]);
+    assert!(matches!(ast.get_expr(fields[0].1), Expr::Bool(true)));
+    assert_eq!(args.len(), 6);
+    assert!(matches!(ast.get_expr(args[2]), Expr::String(s) if s.as_bytes() == b"t"));
+    assert!(matches!(ast.get_expr(args[3]), Expr::Ident(n) if n == "c"));
+    assert!(matches!(ast.get_expr(args[5]), Expr::Spread { .. }));
+    let Expr::Call { args: inner, .. } = ast.get_expr(args[4]) else {
+        panic!("a nested element is a call")
+    };
+    assert!(matches!(ast.get_expr(inner[0]), Expr::String(s) if s.as_bytes() == b"i"));
+    assert!(matches!(ast.get_expr(inner[1]), Expr::Null));
 }
 
 #[test]

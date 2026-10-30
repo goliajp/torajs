@@ -1576,11 +1576,14 @@ pub struct Ast {
     /// the flag buys the common case out of it entirely.
     pub has_with_stmt: bool,
     /// The source offset of the first JSX element the parser built, so
-    /// the gate that refuses JSX reads one field instead of the arena.
+    /// the JSX desugar reads one field instead of the arena.
     pub jsx_at: Option<u32>,
     /// The `@jsx*` comments of the `.tsx` / `.jsx` file being parsed,
     /// read by the JSX desugar and cleared with `jsx_at`.
     pub jsx_pragmas: Vec<String>,
+    /// The element each desugared JSX call came from, keyed by the
+    /// call's id (the element's own id, rewritten in place).
+    pub jsx_origins: std::collections::HashMap<ExprId, super::JsxOrigin>,
     /// RFC 20260912-global-var-cell — the names a script's top level
     /// declares with `var` (hoisted and escape-hatch forms alike),
     /// recorded by `var_hoist` under the script goal. §16.1.7 makes
