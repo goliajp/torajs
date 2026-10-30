@@ -184,6 +184,16 @@ pub(super) fn emit_do_call(
     r
 }
 
+/// Release a callback result the caller discards (`forEach`): it
+/// arrives owned, whichever lane made the call.
+pub(crate) fn release_discarded(ctx: &mut LowerCtx<'_>, r: ValueId) {
+    let r = Operand::Value(r);
+    let ty = ctx.operand_ty(&r);
+    if !ty.is_copy() {
+        ctx.emit_drop_value(r, ty);
+    }
+}
+
 /// A Map / Set walk hands every argument as a box: a callback with a
 /// boxed entry and a fn-typed parameter past `sig_skip` takes that
 /// entry, which hands the call to the all-`any` twin.

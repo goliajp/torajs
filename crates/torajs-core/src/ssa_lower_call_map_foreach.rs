@@ -208,7 +208,7 @@ pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, s
     // borrows only, the adapter's materialize incs what it stores,
     // so the direct lane's per-iteration transfer inc is skipped.
     if crate::ast::argv_face_callback::lane_takes_argv_face(ctx.ast, cb) {
-        let _ = crate::ssa_lower_call_arr_ho_loop::emit_argv_face_call(
+        let r = crate::ssa_lower_call_arr_ho_loop::emit_argv_face_call(
             ctx,
             &w.fn_val,
             w.fn_ty,
@@ -216,6 +216,7 @@ pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, s
             0,
             3,
         );
+        crate::ssa_lower_call_arr_ho_loop::release_discarded(ctx, r);
         return;
     }
     // The receiver is passed as the 3rd callback arg per spec — a
@@ -233,13 +234,14 @@ pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, s
     let (fn_val, fn_ty) = (w.fn_val, w.fn_ty);
     // a fn-typed parameter meets a box: the boxed entry hands the call
     // to the all-`any` twin
-    let _ = match w.known_fid {
+    let r = match w.known_fid {
         _ if w.boxed_fn => crate::ssa_lower_call_arr_ho_loop::emit_argv_face_call(
             ctx, &fn_val, fn_ty, cb_args, sig_skip, 3,
         ),
         Some(fid) => ctx.call_fn_value_devirt(fid, fn_val, fn_ty, cb_args, sig_skip, 3),
         None => ctx.call_fn_value(fn_val, fn_ty, cb_args, sig_skip, 3),
     };
+    crate::ssa_lower_call_arr_ho_loop::release_discarded(ctx, r);
 }
 
 fn load_i64(ctx: &mut LowerCtx<'_>, slot: ValueId) -> ValueId {

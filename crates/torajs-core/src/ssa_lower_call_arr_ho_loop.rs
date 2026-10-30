@@ -17,7 +17,9 @@ use crate::ssa_lower_arr_hole_gate::TypedGate;
 
 mod dispatch;
 mod methods;
-pub(crate) use dispatch::{boxed_fn_slot, emit_argv_face_call, emit_undef_any_box};
+pub(crate) use dispatch::{
+    boxed_fn_slot, emit_argv_face_call, emit_undef_any_box, release_discarded,
+};
 use dispatch::{cb_args, emit_do_call};
 use methods::{emit_filter, emit_map, emit_map_hole_block, emit_reduce};
 
@@ -396,7 +398,7 @@ pub(crate) fn emit_per_method_body(
         ),
         "forEach" => {
             // §23.1.3.15 step 5.c — Call(cb, thisArg, «kValue, k, O»).
-            let _ = emit_do_call(
+            let r = emit_do_call(
                 ctx,
                 known_fid,
                 fn_val,
@@ -406,6 +408,7 @@ pub(crate) fn emit_per_method_body(
                 3,
                 argv_face,
             );
+            dispatch::release_discarded(ctx, r);
         }
         _ => unreachable!(),
     }
