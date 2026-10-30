@@ -39,6 +39,7 @@ use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type, substitute_typevars};
 use crate::check_monomorph::any_fn_param;
 use crate::check_type_of_call::fn_face;
+use crate::check_type_of_call_callback_subtype::void_widen;
 use crate::check_typevar::{typevar_appears_in_iter, unify_typevar};
 
 /// The substitution the call site *stated*, before any is inferred
@@ -205,6 +206,11 @@ pub(crate) fn try_match(
             }
         }
         fn_face::box_generic_params(checker, ast, name, &faced);
+        for (param_ty, arg_ty) in params.iter().zip(&arg_tys) {
+            if void_widen::returns_nothing(arg_ty) {
+                void_widen::note_bound(&substitute_typevars(param_ty, &subst), arg_ty);
+            }
+        }
         arg::record_objlit_args(checker, ast, &params, args, &subst);
         let resolved_ret = substitute_typevars(&ret, &subst);
         // Record the substitution for the SSA monomorphizer.

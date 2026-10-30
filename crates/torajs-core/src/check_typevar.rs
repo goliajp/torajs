@@ -219,7 +219,12 @@ fn unify_ret(
     if matches!(p_ret, Type::Void) {
         return Ok(());
     }
-    unify_typevar(p_ret, a_ret, subst, parents)
+    unify_typevar(p_ret, a_ret, subst, parents)?;
+    if matches!(a_ret, Type::Void | Type::Undefined) {
+        let bound = crate::check_substitute_typevars::substitute_typevars(p_ret, subst);
+        crate::check_type_of_call_callback_subtype::void_widen::note_ret(&bound, a_ret);
+    }
+    Ok(())
 }
 
 /// Replace every `TypeVar(name)` inside `ty` with the binding from `subst`.

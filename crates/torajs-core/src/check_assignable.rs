@@ -168,7 +168,10 @@ fn deep_inner(
 /// would write that field in a layout the value does not have.
 fn nullable_inners_fit(to: &Type, from: &Type) -> bool {
     match (to, from) {
-        (Type::Function(..), Type::Function(..)) => true,
+        (Type::Function(..), Type::Function(..)) => {
+            crate::check_type_of_call_callback_subtype::void_widen::note(to, from);
+            true
+        }
         (Type::Array(el), Type::Array(_)) => matches!(**el, Type::Any),
         (Type::Struct(tf), Type::Struct(ff)) => ff.starts_with(tf),
         _ => false,

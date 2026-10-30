@@ -1,0 +1,13 @@
+generic [ "g2" ] 2
+generic2 [ "h5" ] 2
+generic {
+  k: "o4",
+} 2
+generic2 s5 2
+generic it0 2
+generic2 [ 5 ] 2
+generic it1 2
+generic2 [ 6 ] 2
+generic it2 2
+generic2 [ 7 ] 2
+total 6 4

@@ -112,6 +112,7 @@ fn check_round(
     then_open: bool,
 ) -> Result<Round, String> {
     crate::iface_witness::begin_round();
+    crate::check_type_of_call_callback_subtype::void_widen::begin_round();
     let mut c = fixpoint_hidden(ast, hidden, shadowed, then_open);
     // typed 覆盖率读数(`TORAJS_TYPED_CENSUS=1` 下才打)。在错误分支
     // 提前返回**之前**算 —— 一次被拒的编译同样要有读数,否则 `refused`
@@ -157,6 +158,11 @@ fn check_round(
         .needs_typed_then_run(&mono.mono_ast, &c.expr_types)
     {
         return check_round(ast, hidden, shadowed, true);
+    }
+    // a void-returning value let into a slot that reads its return
+    // keeps every closure's value-returning entry
+    if crate::check_type_of_call_callback_subtype::void_widen::seen() {
+        mono.mono_ast.void_slot_value_fns.clear();
     }
     mono.mono_ast.face_slots = std::mem::take(&mut c.face_slots);
     mono.mono_ast.face_slots.ret_any = std::mem::take(&mut c.fn_slot_ret.any);

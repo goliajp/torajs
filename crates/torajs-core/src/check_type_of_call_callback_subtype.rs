@@ -27,6 +27,8 @@
 
 use crate::check::{GenericAliasMap, Type};
 
+pub(crate) mod void_widen;
+
 /// [`matches`], but resolving one level of `ClassRef` inside the two
 /// signatures first.
 ///
@@ -86,7 +88,7 @@ pub(crate) fn matches_resolved(
             Box::new(one(ret)),
         )
     };
-    matches_face(&resolve_sig(param_ty), &resolve_sig(arg_ty), true)
+    noted_match(&resolve_sig(param_ty), &resolve_sig(arg_ty), true)
 }
 
 /// Assignment-position face (let / assign / field / array-literal
@@ -99,7 +101,16 @@ pub(crate) fn matches_resolved(
 /// arms keyed on that shape (the Promise.all thenable family,
 /// rotation 355 sweep regression).
 pub(crate) fn matches(param_ty: &Type, arg_ty: &Type) -> bool {
-    matches_face(param_ty, arg_ty, false)
+    noted_match(param_ty, arg_ty, false)
+}
+
+/// [`matches_face`], noting a widened void return when it admits.
+fn noted_match(param_ty: &Type, arg_ty: &Type, call_face: bool) -> bool {
+    let admitted = matches_face(param_ty, arg_ty, call_face);
+    if admitted {
+        void_widen::note(param_ty, arg_ty);
+    }
+    admitted
 }
 
 fn matches_face(param_ty: &Type, arg_ty: &Type, call_face: bool) -> bool {

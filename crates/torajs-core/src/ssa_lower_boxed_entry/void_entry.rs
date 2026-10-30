@@ -8,11 +8,20 @@
 //!
 //! The body keeps its value return: the boxed entry calls it by name,
 //! so a call through `any` still sees the value. What changes
-//! is the native entry the cell is minted with. The literal's only
-//! typed face is the void one (a typed value face cannot reach the
-//! cell: a read through `any` takes the any lane, and a cast keeps the
-//! void call), so `fn_addr` holds `__void_<name>` — the body's
-//! parameters, a call to the body, and the release of what it returned.
+//! is the native entry the cell is minted with: `fn_addr` holds
+//! `__void_<name>` — the body's parameters, a call to the body, and the
+//! release of what it returned.
+//!
+//! That is sound only while no typed call reads a return off the
+//! cell's native entry. A read through `any` takes the boxed entry,
+//! and a cast keeps the void call. TS also lets a `=> void` value into
+//! a `=> any` / `=> unknown` slot; the boxed-entry census routes most
+//! such slots through the boxed entry, but a generic's specialization
+//! (`apply<unknown>(f)` with `apply<R>(g: () => R)`) calls through the
+//! native one. So a check round that admits any such widening clears
+//! `void_slot_value_fns`
+//! (`check_type_of_call_callback_subtype::void_widen`), and the
+//! program keeps every value-returning entry.
 //!
 //! A self-named function expression is left alone: its own name is a
 //! typed value face of the same cell, and a call through it reads
@@ -102,7 +111,10 @@ pub(crate) fn entry_of(
 }
 
 /// The release of one owned `ty`, the way an env slot releases its
-/// capture; `None` when `ty` owns nothing.
+/// capture; `None` when `ty` owns nothing. Must agree with what
+/// `emit_drop_value` does for a value of `ty`: a type it releases that
+/// this answers `None` for leaks, one it leaves alone that this
+/// releases is freed twice.
 fn release_fn(ty: Type, intr: &Intrinsics) -> Option<FuncId> {
     match ty {
         Type::Any => Some(intr.any_box_drop),

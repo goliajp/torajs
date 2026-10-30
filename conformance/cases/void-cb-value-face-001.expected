@@ -1,0 +1,12 @@
+let [ "v2", "w2" ] 3
+unknown {
+  tag: "obj4",
+} zz
+ret s34 a-b
+let [ 0, 0 ] 3
+unknown it0 zz
+let [ 1, 2 ] 3
+unknown it1 zz
+let [ 2, 4 ] 3
+unknown it2 zz
+n 4
