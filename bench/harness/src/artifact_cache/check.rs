@@ -19,7 +19,7 @@ pub struct CacheRecord {
     pub check_seed: u64,
     /// Entries removed before the check: their cell is one of this run's,
     /// under a key it no longer has (compiler version, source or command
-    /// line moved).
+    /// line moved), or their metadata does not parse.
     pub evicted_entries: usize,
     pub evicted_bytes: u64,
     /// Cells of this run that had an entry when the check began.
@@ -102,106 +102,136 @@ pub fn prepare<'a>(
     seed: u64,
 ) -> Result<(Checked<'a>, CacheRecord)> {
     let mut per_runner = Vec::new();
-    let mut undetected = Vec::new();
+    let mut checks = Vec::new();
     let mut versions = HashMap::new();
     for r in runners.iter().filter(|r| r.cache) {
         let Some(version) = r.detect_version(workspace) else {
-            undetected.push(RunnerCheck {
+            checks.push(RunnerCheck {
                 runner: r.name.clone(),
                 entries_found: 0,
                 check: Check::NotDetected,
             });
             continue;
         };
-        versions.insert(r.name.clone(), version.clone());
-        let cells: Vec<Cell> = cases
-            .iter()
-            .filter_map(|c| {
-                let src = resolve_src(&c.dir, &r.src_filename);
-                let key = CellKey::of(r, c, &src, workspace, &version)?;
-                Some(Cell { case: c, src, key })
-            })
-            .collect();
-        per_runner.push((r, cells));
+        per_runner.push((r, cells_of(r, cases, workspace, &version)));
+        versions.insert(r.name.clone(), version);
     }
     let (evicted_entries, evicted_bytes) = evict(cache, &per_runner)?;
-    let mut record = CacheRecord {
+    for (ri, (r, cells)) in per_runner.iter().enumerate() {
+        let pick = seed
+            .wrapping_add(ri as u64)
+            .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+            >> 32;
+        checks.push(check_runner(cache, r, cells, workspace, pick as usize)?);
+    }
+    let record = CacheRecord {
         dir: cache.dir().to_string_lossy().to_string(),
         check_seed: seed,
         evicted_entries,
         evicted_bytes,
-        entries_found: 0,
-        runners: undetected,
+        entries_found: checks.iter().map(|c| c.entries_found).sum(),
+        runners: checks,
         hits: 0,
         rejected_hits: 0,
     };
-    for (ri, (r, cells)) in per_runner.iter().enumerate() {
-        let found: Vec<(&Cell, Hit)> = cells
-            .iter()
-            .filter_map(|c| cache.lookup(&c.key).map(|h| (c, h)))
-            .collect();
-        record.entries_found += found.len();
-        let check = if found.is_empty() {
-            Check::NoEntry
-        } else {
-            let mixed = seed
-                .wrapping_add(ri as u64)
-                .wrapping_mul(0x9E37_79B9_7F4A_7C15);
-            let (cell, hit) = &found[(mixed >> 32) as usize % found.len()];
-            let name = cell_name(&cell.case.name, &r.name);
-            let rebuilt = rebuild(cache, cell.case, r, &cell.src, workspace)?;
-            // the bytes a hit copies are the entry's file, not its recorded
-            // digest, so the file is compared too
-            let on_disk = std::fs::read(&hit.bin).ok().map(|b| sha256_hex(&b));
-            let want = Some(hit.sha256.as_str());
-            if rebuilt.as_deref() == want && on_disk.as_deref() == want {
-                Check::Match { cell: name }
-            } else {
-                for (c, _) in &found {
-                    cache.remove(&c.key)?;
-                }
-                Check::MismatchCleared {
-                    cell: name,
-                    cached: hit.sha256.clone(),
-                    on_disk,
-                    rebuilt,
-                    cleared: found.len(),
-                }
-            }
-        };
-        record.runners.push(RunnerCheck {
-            runner: r.name.clone(),
-            entries_found: found.len(),
-            check,
-        });
-    }
     Ok((Checked { cache, versions }, record))
+}
+
+/// The cells of `r` that cache, keyed under `version`.
+fn cells_of<'c>(r: &Runner, cases: &'c [Case], workspace: &Path, version: &str) -> Vec<Cell<'c>> {
+    cases
+        .iter()
+        .filter_map(|c| {
+            let src = resolve_src(&c.dir, &r.src_filename);
+            let key = CellKey::of(r, c, &src, workspace, version)?;
+            Some(Cell { case: c, src, key })
+        })
+        .collect()
+}
+
+/// Compiles again the cell of `r` that `pick` selects among those with an
+/// entry; when the rebuild or the entry's file differs from the recorded
+/// digest, removes every entry of `cells`.
+fn check_runner(
+    cache: &Cache,
+    r: &Runner,
+    cells: &[Cell],
+    workspace: &Path,
+    pick: usize,
+) -> Result<RunnerCheck> {
+    let found: Vec<(&Cell, Hit)> = cells
+        .iter()
+        .filter_map(|c| cache.lookup(&c.key).map(|h| (c, h)))
+        .collect();
+    let check = if found.is_empty() {
+        Check::NoEntry
+    } else {
+        let (cell, hit) = &found[pick % found.len()];
+        let name = cell_name(&cell.case.name, &r.name);
+        let rebuilt = rebuild(cache, cell.case, r, &cell.src, workspace)?;
+        // the bytes a hit copies are the entry's file, not its recorded
+        // digest, so the file is compared too
+        let on_disk = std::fs::read(&hit.bin).ok().map(|b| sha256_hex(&b));
+        let want = Some(hit.sha256.as_str());
+        if rebuilt.as_deref() == want && on_disk.as_deref() == want {
+            Check::Match { cell: name }
+        } else {
+            for (c, _) in &found {
+                cache.remove(&c.key)?;
+            }
+            Check::MismatchCleared {
+                cell: name,
+                cached: hit.sha256.clone(),
+                on_disk,
+                rebuilt,
+                cleared: found.len(),
+            }
+        }
+    };
+    Ok(RunnerCheck {
+        runner: r.name.clone(),
+        entries_found: found.len(),
+        check,
+    })
 }
 
 /// Removes every entry whose cell is one of this run's under a key other
 /// than the cell's current one; the count and bytes removed. Entries of
 /// cells outside the run are kept: a run of one segment, or a filtered
 /// run, must not empty what the other segments use. The cache therefore
-/// holds at most one entry per cell that runs.
+/// holds at most one entry per cell that runs. An entry whose metadata
+/// does not parse belongs to no cell and goes too.
 fn evict(cache: &Cache, per_runner: &[(&Runner, Vec<Cell>)]) -> Result<(usize, u64)> {
     let mut current: HashMap<String, &CellKey> = HashMap::new();
-    let mut by_cmd: HashMap<&str, String> = HashMap::new();
+    // a command line two cells share names neither: an entry without its
+    // cell recorded is then kept, since it cannot be told which it was
+    let mut by_cmd: HashMap<&str, Option<String>> = HashMap::new();
     for (r, cells) in per_runner {
         for c in cells {
             let name = cell_name(&c.case.name, &r.name);
-            by_cmd.insert(&c.key.cmd, name.clone());
+            by_cmd
+                .entry(&c.key.cmd)
+                .and_modify(|n| {
+                    if n.as_deref() != Some(name.as_str()) {
+                        *n = None;
+                    }
+                })
+                .or_insert_with(|| Some(name.clone()));
             current.insert(name, &c.key);
         }
     }
     let (mut n, mut bytes) = (0, 0);
     for (path, meta) in cache.entries()? {
+        // no lookup can ever use an entry whose metadata does not parse
         let Some(meta) = meta else {
+            bytes += remove_entry(&path)?;
+            n += 1;
             continue;
         };
         let cell = meta
             .cell
             .clone()
-            .or_else(|| by_cmd.get(meta.key.cmd.as_str()).cloned());
+            .or_else(|| by_cmd.get(meta.key.cmd.as_str()).cloned().flatten());
         if let Some(key) = cell.and_then(|c| current.get(&c).copied())
             && *key != meta.key
         {

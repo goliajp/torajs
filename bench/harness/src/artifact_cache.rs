@@ -95,6 +95,9 @@ struct Meta {
     sha256: String,
     /// `case × runner`. Entries written before it was recorded lack it;
     /// their cell is recognised by the compile command line instead.
+    /// Cells with one key share one entry, and it names only the cell
+    /// stored last. When that cell's key moves, eviction removes the entry
+    /// though the others still match it; the cost is one compile each.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cell: Option<String>,
 }

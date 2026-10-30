@@ -305,11 +305,7 @@ fn eviction_drops_outgrown_keys_of_the_runs_cells_only() {
         ..current.clone()
     };
     store_bytes(&cache, &t.0, "a × cp", &legacy, "l");
-    let legacy_meta = cache.dir().join(legacy.digest()).join("meta.json");
-    let mut v: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&legacy_meta).unwrap()).unwrap();
-    v.as_object_mut().unwrap().remove("cell");
-    std::fs::write(&legacy_meta, serde_json::to_vec(&v).unwrap()).unwrap();
+    drop_cell(&cache, &legacy);
     // a cell this run does not have, under a key that is not current
     let other = CellKey {
         version: "cp-0.9".into(),
@@ -333,4 +329,168 @@ fn eviction_drops_outgrown_keys_of_the_runs_cells_only() {
     assert!(cache.lookup(&current).is_some());
     assert!(cache.lookup(&other).is_some());
     assert!(matches!(rec.runners[0].check, Check::Match { .. }));
+}
+
+/// Strips the cell name from an entry, as entries written before it was
+/// recorded lack it.
+fn drop_cell(cache: &Cache, k: &CellKey) {
+    let meta = cache.dir().join(k.digest()).join("meta.json");
+    let mut v: serde_json::Value = serde_json::from_slice(&std::fs::read(&meta).unwrap()).unwrap();
+    v.as_object_mut().unwrap().remove("cell");
+    std::fs::write(&meta, serde_json::to_vec(&v).unwrap()).unwrap();
+}
+
+/// An entry without its cell is recognised by its command line; when two
+/// of the run's runners compile with the same one, it cannot be told
+/// whose it was and stays.
+#[test]
+fn a_cellless_entry_under_a_shared_command_line_is_kept() {
+    let t = TempDir::new("shared-cmd");
+    let cache = Cache::new(t.0.join("cache"));
+    let r = copy_runner(true);
+    let twin = Runner {
+        name: "cq".into(),
+        ..copy_runner(true)
+    };
+    let a = named_case(&t.0, "a", "a bytes");
+    let legacy = CellKey {
+        version: "cp-0.8".into(),
+        ..key_for(&a, &r, &t.0)
+    };
+    store_bytes(&cache, &t.0, "a × cp", &legacy, "l");
+    drop_cell(&cache, &legacy);
+
+    let both = [r.clone(), twin];
+    let rec = prepare(&cache, std::slice::from_ref(&a), &both, &t.0, 1)
+        .unwrap()
+        .1;
+    assert_eq!(rec.evicted_entries, 0);
+    assert!(cache.dir().join(legacy.digest()).exists());
+
+    let rec = prepare(&cache, std::slice::from_ref(&a), &[r], &t.0, 1)
+        .unwrap()
+        .1;
+    assert_eq!(rec.evicted_entries, 1);
+    assert!(!cache.dir().join(legacy.digest()).exists());
+}
+
+/// An entry whose metadata does not parse, or that has none, cannot be
+/// looked up; eviction removes it and counts it.
+#[test]
+fn an_entry_without_readable_metadata_is_evicted() {
+    let t = TempDir::new("bad-meta");
+    let cache = Cache::new(t.0.join("cache"));
+    let r = copy_runner(true);
+    let a = named_case(&t.0, "a", "a bytes");
+    let k = key_for(&a, &r, &t.0);
+    store_bytes(&cache, &t.0, "a × cp", &k, "a bytes");
+    let garbled = cache.dir().join("ab".repeat(32));
+    std::fs::create_dir_all(&garbled).unwrap();
+    std::fs::write(garbled.join("meta.json"), "{not json").unwrap();
+    std::fs::write(garbled.join("artifact"), "x").unwrap();
+    let bare = cache.dir().join("cd".repeat(32));
+    std::fs::create_dir_all(&bare).unwrap();
+    std::fs::write(bare.join("artifact"), "yy").unwrap();
+    let bytes = dir_bytes(&garbled) + dir_bytes(&bare);
+
+    let rec = prepare(&cache, std::slice::from_ref(&a), &[r], &t.0, 1)
+        .unwrap()
+        .1;
+    assert_eq!(rec.evicted_entries, 2);
+    assert_eq!(rec.evicted_bytes, bytes);
+    assert!(!garbled.exists() && !bare.exists());
+    assert!(cache.lookup(&k).is_some());
+}
+
+/// A rebuild that fails proves nothing about the entries: every entry of
+/// that runner for the run's cells goes.
+#[test]
+fn a_failed_rebuild_clears_the_runner() {
+    let t = TempDir::new("rebuild-fails");
+    let cache = Cache::new(t.0.join("cache"));
+    let r = Runner {
+        compile: Some("/usr/bin/false {src} {out}".into()),
+        ..copy_runner(true)
+    };
+    let cases = [
+        named_case(&t.0, "a", "a bytes"),
+        named_case(&t.0, "b", "b bytes"),
+    ];
+    for c in &cases {
+        let cell = cell_name(&c.name, &r.name);
+        store_bytes(&cache, &t.0, &cell, &key_for(c, &r, &t.0), "bytes");
+    }
+    let rec = prepare(&cache, &cases, std::slice::from_ref(&r), &t.0, 5)
+        .unwrap()
+        .1;
+    match &rec.runners[0].check {
+        Check::MismatchCleared {
+            rebuilt, cleared, ..
+        } => {
+            assert_eq!(*rebuilt, None);
+            assert_eq!(*cleared, 2);
+        }
+        other => panic!("{other:?}"),
+    }
+    for c in &cases {
+        assert!(cache.lookup(&key_for(c, &r, &t.0)).is_none());
+    }
+}
+
+/// A runner that fails its check loses the entries of the run's cells
+/// only: those of its cells outside the run were not part of the check.
+#[test]
+fn a_stale_runner_keeps_its_entries_outside_the_run() {
+    let t = TempDir::new("stale-outside");
+    let cache = Cache::new(t.0.join("cache"));
+    let r = copy_runner(true);
+    let a = named_case(&t.0, "a", "a bytes");
+    let z = named_case(&t.0, "z", "z bytes");
+    store_bytes(&cache, &t.0, "a × cp", &key_for(&a, &r, &t.0), "older");
+    store_bytes(&cache, &t.0, "z × cp", &key_for(&z, &r, &t.0), "older");
+
+    let rec = prepare(
+        &cache,
+        std::slice::from_ref(&a),
+        std::slice::from_ref(&r),
+        &t.0,
+        2,
+    )
+    .unwrap()
+    .1;
+    assert!(matches!(
+        rec.runners[0].check,
+        Check::MismatchCleared { cleared: 1, .. }
+    ));
+    assert!(cache.lookup(&key_for(&a, &r, &t.0)).is_none());
+    assert!(cache.lookup(&key_for(&z, &r, &t.0)).is_some());
+}
+
+/// An entry whose file cannot be read fails the check like one whose
+/// bytes changed.
+#[test]
+fn an_unreadable_entry_file_fails_the_check() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = TempDir::new("unreadable");
+    let cache = Cache::new(t.0.join("cache"));
+    let r = copy_runner(true);
+    let c = case_in(&t.0, "source bytes");
+    let k = key_for(&c, &r, &t.0);
+    store_bytes(&cache, &t.0, "k × cp", &k, "source bytes");
+    let bin = cache.lookup(&k).unwrap().bin;
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o000)).unwrap();
+    assert!(std::fs::read(&bin).is_err(), "the test runs as a user");
+
+    let rec = prepare(&cache, &[c], &[r], &t.0, 4).unwrap().1;
+    assert_eq!(
+        rec.runners[0].check,
+        Check::MismatchCleared {
+            cell: "k × cp".into(),
+            cached: sha256_hex(b"source bytes"),
+            on_disk: None,
+            rebuilt: Some(sha256_hex(b"source bytes")),
+            cleared: 1,
+        }
+    );
+    assert!(cache.lookup(&k).is_none());
 }
