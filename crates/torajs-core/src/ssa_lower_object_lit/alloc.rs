@@ -119,11 +119,11 @@ pub(super) fn write_class_tag(
         if !ctx.class_name_to_tag.contains_key(base) {
             return None;
         }
-        Some(
-            ctx.anon_stamp_pool
-                .borrow_mut()
-                .assign_generic(&ctx.f.name, sid, base.to_string()),
-        )
+        Some(ctx.anon_stamp_pool.borrow_mut().assign_generic(
+            (&ctx.f.name, true),
+            sid,
+            base.to_string(),
+        ))
     };
     let tag = match factory_tag.or_else(generic_tag) {
         Some(t) => {

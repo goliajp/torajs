@@ -36,10 +36,12 @@
 pub(crate) mod async_main;
 pub(crate) mod async_setup;
 pub(crate) mod async_wrapper;
+mod body_facts;
 mod fallthrough;
 mod fresh_this;
 pub(crate) mod suspend;
 pub(crate) mod suspend_ret;
+mod this_guard;
 mod undef_params;
 
 use std::collections::HashMap;
@@ -220,7 +222,7 @@ pub(crate) fn lower_fn(
     crate::ssa_lower_tail_call::enter_body(&mut ctx, name, body);
     ctx.emit_gen_env_preamble(name);
 
-    seed_body_facts(&mut ctx, name, params, body);
+    body_facts::seed_body_facts(&mut ctx, name, params, body);
 
     let mut prev: Option<&Stmt> = None;
     for s in body {
@@ -242,31 +244,6 @@ pub(crate) fn lower_fn(
     let holds = std::mem::take(&mut ctx.temps.holds);
 
     (f, new_strings, holds)
-}
-
-/// What the body's statements can rely on before the first is lowered.
-fn seed_body_facts(ctx: &mut LowerCtx<'_>, name: &str, params: &[ast::Param], body: &[Stmt]) {
-    // the captures' annotations, then the parameters', which shadow
-    // them; an iterator method's captures are its wrapper's
-    let site = match ctx.ast.gen_env_methods.get(name) {
-        Some(info) => info.wrapper_fn_name(ctx.ast),
-        None => name.to_string(),
-    };
-    let captured = ctx.closure_capture_facts.get(&site).map(|f| f.anns.clone());
-    let params_anns = params
-        .iter()
-        .filter_map(|p| Some((p.name.clone(), p.type_ann.clone()?)));
-    for (n, a) in captured.into_iter().flatten().chain(params_anns) {
-        if let Some(l) = ctx.locals.get(&n) {
-            ctx.let_anns.insert(l.slot, a);
-        }
-    }
-    crate::ssa_lower_ns_static_alias::seed_captures(ctx, &site);
-    undef_params::seed_undef_sentinel_params(ctx, name, params);
-    fresh_this::seed_fresh_this(ctx, name, params, body);
-    // Mutually recursive closure bindings need each other's boxes open
-    // before the first of them mints.
-    crate::ssa_lower_stmt_let_decl_recursive::hoist_forward_boxes(ctx, body.iter());
 }
 
 /// Param materialize prelude of [`lower_fn`] (chunk 775 extraction):

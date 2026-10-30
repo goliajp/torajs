@@ -62,7 +62,9 @@ pub struct AnonStampPool {
     /// tag off the shared counter; the plain anon row of the sid
     /// stays untouched for plain object literals of that shape.
     generic_rows: Vec<(u32, ssa::StructId, String)>,
-    generic_by_factory: HashMap<String, u32>,
+    /// Each factory's tag, and whether the factory itself has asked
+    /// for it yet (a tag can be asked for before, [`Self::assign_generic`]).
+    generic_by_factory: HashMap<String, (u32, bool)>,
     /// The class-tag lists the boxed adapters' fit tests read; a
     /// generic row of a listed class joins its list once Pass 2 has
     /// minted it (`ssa_lower_boxed_entry::admit_generic_rows`).
@@ -140,14 +142,28 @@ impl AnonStampPool {
 
     /// 404-01 / 405-03 — the tag a generic mono factory's instances
     /// wear (see the field doc). One tag per factory, minted off the
-    /// shared counter on first ask.
-    pub fn assign_generic(&mut self, factory: &str, sid: ssa::StructId, base: String) -> u32 {
-        if let Some(&t) = self.generic_by_factory.get(factory) {
-            return t;
+    /// shared counter on first ask. `by_factory` is false when the ask
+    /// comes before the factory is lowered (`ssa_lower_fn::this_guard`):
+    /// `sid` is then the layout the factory answers, which gives way to
+    /// the one it allocates when the factory itself asks.
+    pub fn assign_generic(
+        &mut self,
+        (factory, by_factory): (&str, bool),
+        sid: ssa::StructId,
+        base: String,
+    ) -> u32 {
+        if let Some((t, asked)) = self.generic_by_factory.get_mut(factory) {
+            if by_factory
+                && !std::mem::replace(asked, true)
+                && let Some(row) = self.generic_rows.iter_mut().find(|r| r.0 == *t)
+            {
+                row.1 = sid;
+            }
+            return *t;
         }
         let tag = self.next_tag;
         self.next_tag = self.next_tag.saturating_add(1);
-        self.generic_by_factory.insert(factory.to_string(), tag);
+        (self.generic_by_factory).insert(factory.to_string(), (tag, by_factory));
         self.generic_rows.push((tag, sid, base));
         tag
     }

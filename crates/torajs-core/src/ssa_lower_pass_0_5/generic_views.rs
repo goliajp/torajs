@@ -97,6 +97,24 @@ impl GenericViews {
         (view.into_iter().flat_map(|v| &v.held)).map(|(i, ..)| self.rows[*i].as_str())
     }
 
+    /// The method bodies whose `this` is a view that may hold another
+    /// instance: their entry check can call the instance's own body by
+    /// name and throw what that throws (`ssa_lower_fn::this_guard`).
+    pub(crate) fn entered_across(&self, ast: &Ast) -> Vec<String> {
+        let views: HashSet<&str> = self.views.iter().map(|v| v.name.as_str()).collect();
+        (ast.stmts.iter())
+            .filter_map(|s| match s {
+                crate::ast::Stmt::FnDecl { name, params, .. } if name.starts_with("__cm_") => {
+                    let this = params.first().filter(|p| p.name == "__this")?;
+                    views
+                        .contains(this.type_ann.as_deref()?)
+                        .then(|| name.clone())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The views compared by the layout each row's instances are
     /// allocated with (`layout_of`, `None` when unknown), computed on
     /// first ask.
