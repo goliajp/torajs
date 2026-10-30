@@ -2,18 +2,22 @@
 //! promise, anywhere inside it.
 //!
 //! A cast moves no function. A typed call through the cast face calls
-//! the function the value put there under that function's own
-//! signature: a `=> void` slot's literal (`[cb] as (() => number[])[]`,
-//! `{ f: cb } as { f: () => number[] }`, also through `as unknown`)
-//! answers nothing. The checker reads such a cast as `any`, whose
-//! calls take the boxed entry, which answers what the body returns.
+//! the function the value put there, in the layout the value gave it:
+//! a `=> void` slot's literal (`cb as () => number[]`,
+//! `[cb] as (() => number[])[]`, `{ f: cb } as { f: () => number[] }`,
+//! also through `as unknown`) is held as a function returning nothing,
+//! and may return a value of another layout than the face's, or
+//! nothing. So such a cast reads `any`: its calls take the boxed
+//! entry, which answers what the body returns, in its own layout, or
+//! `undefined`.
 //!
-//! A value that is of any kind at its source (a binding typed `any`)
-//! was boxed whole, and its cast reads it under the target face, so a
-//! cell in it is called by that face's signature. A `=> void` slot's
-//! literal in it would answer nothing only through its void entry, so
-//! the cast keeps its face and the round drops every void entry
-//! (`void_widen`).
+//! The `any` value may still flow on into a typed binding or parameter
+//! (`const fs: F[] = [cb] as F[]`), whose calls take the cell's native
+//! entry. So the round also drops every void entry (`void_widen`), and
+//! that native entry answers the body's value. A value that was of any
+//! kind at its source (a binding typed `any`) keeps the face, under
+//! which its boxed cells are called, and widens the round the same way
+//! when the face holds a function whose return its calls read.
 
 use std::collections::HashSet;
 
@@ -21,16 +25,17 @@ use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};
 use crate::check_type_of_call_callback_subtype::void_widen;
 
-/// Does a call through some function inside `target` read a return
-/// that the value of `expr` (typed `value`) does not promise at the
-/// same place? A parameter swaps the two: the function a call hands
-/// in through the target face is read by the value's own function.
+/// Does the cast of `expr` (typed `value`) to `target` read `any`: does
+/// a call through some function inside `target` read a return that the
+/// value does not promise at the same place? Such a cast widens the
+/// round. A parameter swaps the two: the function a call hands in
+/// through the target face is read by the value's own function.
 /// Assertions below this one (`[cb] as unknown`) move nothing either,
 /// so the value is read as its source typed it.
 ///
 /// A function face asserted on a value of any kind is left out: its
-/// calls already take the boxed entry.
-pub(crate) fn reads_unpromised(
+/// calls take the boxed entry (`asserted`).
+pub(crate) fn reads_any(
     checker: &Checker,
     ast: &Ast,
     target: &Type,
@@ -58,7 +63,11 @@ pub(crate) fn reads_unpromised(
         }
         return false;
     }
-    walk.reads_unpromised(target, value)
+    let reads = walk.reads_unpromised(target, value);
+    if reads {
+        void_widen::widen();
+    }
+    reads
 }
 
 fn reads(ret: &Type) -> bool {

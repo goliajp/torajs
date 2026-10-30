@@ -371,32 +371,30 @@ pub(crate) fn check_as(
     }
     let target = resolve_type_ann_full(ty_ann, &checker.aliases, &[], &checker.generic_alias_decls)
         .ok_or_else(|| format!("unknown cast target type `{ty_ann}`"))?;
-    // a cast moves no function: a face reading a return the value does
-    // not promise (`f as () => number[]` or `f as () => unknown` of a
-    // `=> void` f) cannot say what its calls return, so the cast reads
-    // `any` (its calls take the boxed entry)
-    let discards = |r: &Type| matches!(r, Type::Void | Type::Undefined);
+    // a cast moves no function: a function face whose parameters the
+    // value does not take cannot say how its calls pass their
+    // arguments, and one reading a return the value does not promise
+    // (`f as () => number[]` of a `=> void` f, also deeper in: an
+    // element, a field, a union member) cannot say what they answer, so
+    // the cast reads `any` (its calls take the boxed entry)
     let fn_face_unknown = match (&target, &inner_ty) {
         (Type::Function(_, to), Type::Function(_, from)) => {
-            let admits = crate::check_assignable::fn_slot_admits(
+            !crate::check_assignable::fn_slot_admits(
                 &target,
                 &inner_ty,
                 &checker.class_structs,
                 &checker.aliases,
                 &checker.generic_alias_decls,
-            );
-            (discards(from) && !discards(to)) || (!admits && from != to)
+            ) && from != to
         }
         _ => false,
     };
-    // the same deeper in: an element, a field, a union member
-    let fn_face_unknown = fn_face_unknown
-        || crate::check_type_of_call::fn_slot_ret::cast_face::reads_unpromised(
-            checker,
-            ast,
-            &target,
-            (expr, &inner_ty),
-        );
+    let fn_face_unknown = crate::check_type_of_call::fn_slot_ret::cast_face::reads_any(
+        checker,
+        ast,
+        &target,
+        (expr, &inner_ty),
+    ) || fn_face_unknown;
     // a literal cast to a struct type is stored in that type's layout
     crate::check_assignable::cast_in_declared_order(checker, ast, &target, expr, inner_ty)?;
     if fn_face_unknown {
