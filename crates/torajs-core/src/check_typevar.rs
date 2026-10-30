@@ -36,11 +36,14 @@ pub(crate) fn unify_typevar(
             // raw-FnSig arguments into boxable closure cells.
             // Fn-typed PATTERNS (`f: (t: T) => U`) don't route here —
             // they decompose structurally below and keep their reprs.
-            let concrete = if matches!(concrete, Type::Function(..)) {
-                &Type::Any
-            } else {
-                concrete
+            // A fn value that may be null (`c ? f : null`) is the same
+            // value with the null pointer beside it: its arms reach the
+            // generic in both reprs just the same.
+            let fn_value = match concrete {
+                Type::Nullable(inner) => matches!(**inner, Type::Function(..)),
+                other => matches!(other, Type::Function(..)),
             };
+            let concrete = if fn_value { &Type::Any } else { concrete };
             if let Some(existing) = subst.get(name) {
                 // `any` absorbs in inference, in BOTH directions (TS
                 // semantics): an Any binding is compatible with every
