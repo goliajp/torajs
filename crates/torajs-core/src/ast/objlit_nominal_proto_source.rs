@@ -27,6 +27,8 @@
 //!   * `Object.setPrototypeOf(x, o)` / `Reflect.setPrototypeOf(x, o)`
 //!     — argument 1;
 //!   * `Object.create(o, …)` — argument 0;
+//!   * `F.prototype = o` — §10.1.13 OrdinaryCreateFromConstructor
+//!     reads it as every `new F` instance's [[Prototype]];
 //!   * `{ __proto__: o }` — §B.3.1 makes the field a [[Prototype]]
 //!     set, which is why the anylane (h) leg already routes the
 //!     CONTAINING literal to the dynobj lane; this leg is about the
@@ -98,6 +100,12 @@ fn prototype_source_names(exprs: &[Expr]) -> HashSet<String> {
                     "get" if args.len() >= 3 => note(&args[0], &mut out),
                     "set" if args.len() >= 4 => note(&args[0], &mut out),
                     _ => {}
+                }
+            }
+            Expr::Assign { target, value } => {
+                if matches!(&exprs[target.0 as usize], Expr::Member { name, .. } if name == "prototype")
+                {
+                    note(value, &mut out);
                 }
             }
             Expr::ObjectLit { fields } => {
