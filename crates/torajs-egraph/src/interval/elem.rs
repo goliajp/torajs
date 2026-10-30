@@ -56,6 +56,7 @@ use torajs_core::ssa::{
 };
 
 use super::elem_alias::classify_values;
+use super::elem_defs::Defs;
 use super::elem_header;
 use super::elem_kernels::*;
 
@@ -146,24 +147,16 @@ pub(super) fn analyze(func: &Function, callee_names: &[String], header: bool) ->
         return None;
     }
 
-    let mut defs: HashMap<ValueId, Vec<&InstKind>> = HashMap::default();
-    for block in &func.blocks {
-        for inst in &block.insts {
-            if let Some(r) = inst.result {
-                defs.entry(r).or_default().push(&inst.kind);
-            }
-        }
-    }
+    let defs = Defs::of(func);
 
     // Roots: a single definition, and it is an allocation.
     let mut roots: Vec<ValueId> = defs
         .iter()
-        .filter(|(_, ds)| ds.len() == 1)
-        .filter(|(_, ds)| match &ds[0] {
-            InstKind::Call(f, _) => ALLOC_CALLS.contains(&name_of(callee_names, *f)),
+        .filter(|(_, ds)| match ds {
+            [InstKind::Call(f, _)] => ALLOC_CALLS.contains(&name_of(callee_names, *f)),
             _ => false,
         })
-        .map(|(v, _)| *v)
+        .map(|(v, _)| v)
         .collect();
     let stack = if header {
         elem_header::frame_cell_roots(func, &defs)

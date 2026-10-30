@@ -23,6 +23,7 @@ use crate::id_hash::{HashMap, HashSet};
 use torajs_core::ssa::{BinOp, Function, InstKind, Module, Operand, Type, ValueId};
 
 use super::elem::{ArrayClasses, array_classes, name_of, val};
+use super::elem_defs::Defs;
 use super::elem_kernels::{ARR_DATA_PTR_OFF, ARR_HEADER_WORD_OFF};
 
 /// The header's size; a frame cell's inline slots start here.
@@ -82,38 +83,30 @@ impl HeaderClasses {
 
 /// Frame-cell array literals: a single `alloca_bytes` def typed as an
 /// array, large enough for the header.
-pub(super) fn frame_cell_roots(
-    func: &Function,
-    defs: &HashMap<ValueId, Vec<&InstKind>>,
-) -> HashSet<ValueId> {
+pub(super) fn frame_cell_roots(func: &Function, defs: &Defs) -> HashSet<ValueId> {
     defs.iter()
         .filter(|(v, ds)| {
-            matches!(ds.as_slice(), [InstKind::AllocaBytes(n)] if *n >= ARR_CELL_SIZE)
-                && matches!(func.value_type(**v), Type::Arr(_))
+            matches!(ds, [InstKind::AllocaBytes(n)] if *n >= ARR_CELL_SIZE)
+                && matches!(func.value_type(*v), Type::Arr(_))
         })
-        .map(|(v, _)| *v)
+        .map(|(v, _)| v)
         .collect()
 }
 
 /// `cell + 40` of a frame cell: its inline data pointer, as (value,
 /// cell) pairs to seed the data-pointer map with.
-pub(super) fn inline_data_ptrs(
-    defs: &HashMap<ValueId, Vec<&InstKind>>,
-    stack: &HashSet<ValueId>,
-) -> Vec<(ValueId, ValueId)> {
-    let mut out: Vec<(ValueId, ValueId)> = defs
-        .iter()
-        .filter_map(|(v, ds)| match ds.as_slice() {
+pub(super) fn inline_data_ptrs(defs: &Defs, stack: &HashSet<ValueId>) -> Vec<(ValueId, ValueId)> {
+    // ascending value id, as the table walks
+    defs.iter()
+        .filter_map(|(v, ds)| match ds {
             [InstKind::BinOp(BinOp::Add, Operand::Value(c), Operand::ConstI64(k))]
                 if *k as u64 == ARR_CELL_SIZE && stack.contains(c) =>
             {
-                Some((*v, *c))
+                Some((v, *c))
             }
             _ => None,
         })
-        .collect();
-    out.sort_by_key(|(v, _)| v.0);
-    out
+        .collect()
 }
 
 /// Whether `kind` is one of the uses this module adds: a frame cell's

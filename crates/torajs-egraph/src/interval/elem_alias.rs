@@ -6,6 +6,7 @@ use crate::id_hash::HashMap;
 use torajs_core::ssa::{BinOp, InstKind, Operand, ValueId};
 
 use super::elem::{name_of, val};
+use super::elem_defs::Defs;
 use super::elem_kernels::*;
 
 pub(super) enum AliasKind {
@@ -23,13 +24,13 @@ pub(super) enum AliasKind {
 pub(super) fn alias_source(
     kind: &InstKind,
     names: &[String],
-    defs: &HashMap<ValueId, Vec<&InstKind>>,
+    defs: &Defs,
 ) -> Option<(ValueId, AliasKind)> {
     let whole_slots = |off: &Operand| match off {
         Operand::ConstI64(k) => *k >= 0,
         Operand::Value(o) => matches!(
-            defs.get(o).map(Vec::as_slice),
-            Some([InstKind::BinOp(BinOp::Shl, _, Operand::ConstI64(3))])
+            defs.get(*o),
+            [InstKind::BinOp(BinOp::Shl, _, Operand::ConstI64(3))]
         ),
         _ => false,
     };
@@ -56,21 +57,20 @@ pub(super) fn alias_source(
 /// `elem::scan_inst`, which kills a class whose alias-producing use did
 /// not land back in the same class.
 pub(super) fn classify_values(
-    defs: &HashMap<ValueId, Vec<&InstKind>>,
+    defs: &Defs,
     roots: &[ValueId],
     names: &[String],
     seed_base: &[(ValueId, ValueId)],
 ) -> (HashMap<ValueId, ValueId>, HashMap<ValueId, ValueId>) {
     let mut class: HashMap<ValueId, ValueId> = roots.iter().map(|r| (*r, *r)).collect();
     let mut base: HashMap<ValueId, ValueId> = seed_base.iter().copied().collect();
-    let mut ordered: Vec<ValueId> = defs.keys().copied().collect();
-    ordered.sort_by_key(|v| v.0);
-    // a value with a def that names no source never joins a class
-    let sourced: Vec<(ValueId, Vec<(ValueId, AliasKind)>)> = ordered
+    // a value with a def that names no source never joins a class;
+    // the table walks in ascending value id
+    let sourced: Vec<(ValueId, Vec<(ValueId, AliasKind)>)> = defs
         .iter()
-        .filter_map(|v| {
-            let srcs = defs[v].iter().map(|d| alias_source(d, names, defs));
-            Some((*v, srcs.collect::<Option<Vec<_>>>()?))
+        .filter_map(|(v, ds)| {
+            let srcs = ds.iter().map(|d| alias_source(d, names, defs));
+            Some((v, srcs.collect::<Option<Vec<_>>>()?))
         })
         .collect();
     let mut moving = true;
