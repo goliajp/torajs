@@ -38,9 +38,7 @@ pub(super) fn check_equality(op: BinOp, l: Type, r: Type) -> Result<Type, String
     if matches!(op, BinOp::Eq | BinOp::Neq) {
         return Ok(Type::Boolean);
     }
-    Err(format!(
-        "strict equality requires same primitive type, got {l:?} and {r:?}"
-    ))
+    Err(format!("loose equality has no rule for {l:?} and {r:?}"))
 }
 
 pub(super) fn check_logical(ast: &Ast, op: BinOp, l: Type, r: Type) -> Result<Type, String> {

@@ -372,6 +372,15 @@ pub(crate) fn js_loose_eq_supported(l: &Type, r: &Type) -> bool {
     if (nullish(l) && function(r)) || (nullish(r) && function(l)) {
         return true;
     }
+    // two function values, either possibly nullish: identity, plus
+    // null == undefined (§7.2.14 steps 1-3)
+    let fn_or_absent = |t: &Type| match t {
+        Type::Nullable(inner) => function(inner),
+        t => function(t),
+    };
+    if fn_or_absent(l) && fn_or_absent(r) {
+        return true;
+    }
     // RFC 20260713-loose-eq-substrate blade 3 — C3: a same-type
     // object pair (§7.2.14 step 1 → IsStrictlyEqual) is pointer
     // identity, mirroring `===`.
