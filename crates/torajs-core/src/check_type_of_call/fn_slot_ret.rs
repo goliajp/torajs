@@ -57,6 +57,16 @@ pub(crate) struct SlotRet {
     pub(crate) stmt_call: Option<ExprId>,
 }
 
+/// A `=> void` callback `cb` whose answer an array method keeps
+/// (`xs.map(cb)`): when the slot may hold a function that returns a
+/// value, `cb` joins `fn_slot_ret.any` and the lane calls it through
+/// the boxed entry, which hands that value back.
+pub(crate) fn void_cb_value(checker: &mut Checker, ast: &Ast, cb: ExprId) {
+    if !checker.widen_ret_declared && void_face::holds_value(checker, ast, cb) {
+        checker.fn_slot_ret.any.insert(cb);
+    }
+}
+
 /// The type of call `eid` through `callee`, whose type declares
 /// return `ret`.
 pub(super) fn call_ret_face(

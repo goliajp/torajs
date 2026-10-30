@@ -45,6 +45,15 @@ pub(crate) fn cb_face(
     method: &str,
     eid: ExprId,
 ) -> (Type, bool) {
+    // a `=> void` callback that may hold a function returning a value
+    // hands it back only through its boxed entry
+    // (`check_type_of_call::fn_slot_ret::void_cb_value`)
+    if method == "map"
+        && matches!(fn_ty, Type::Closure(_))
+        && ctx.ast.face_slots.ret_any.contains(&cb)
+    {
+        return (fn_ty, true);
+    }
     if !any_elems_take_boxed_entry(ctx, cb, fn_ty, src_ty)
         && !any_seed_takes_boxed_entry(ctx, cb, fn_ty, method, eid)
     {

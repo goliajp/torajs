@@ -139,8 +139,12 @@ pub(crate) fn try_match(
         "filter" => Type::Array(elem),
         "some" | "every" => Type::Boolean,
         "findIndex" | "findLastIndex" => Type::Number,
-        // map — every element becomes `undefined`
-        "map" => Type::Array(Box::new(Type::Any)),
+        // map — every element becomes `undefined`, or the value a
+        // `=> void` slot's function returns
+        "map" => {
+            crate::check_type_of_call::fn_slot_ret::void_cb_value(checker, ast, args[0]);
+            Type::Array(Box::new(Type::Any))
+        }
         _ => *elem, // find | findLast — zero-sentinel not-found subset semantics
     };
     Some(Ok(r))

@@ -31,8 +31,10 @@ pub(super) fn emit_map(
     // returns `undefined`: emit the call for side effects, push a
     // boxed ANY_UNDEF per element (dst is Arr<Any> — the dispatch
     // entry maps a Void callback ret to an Any dst elem).
+    // Through the argv face the answer is the box the body's value
+    // came back in, whatever the callback's own sig says.
     let mapped_val = if ctx.callback_ret_ty(fn_ty) == Some(Type::Void) {
-        let _ = emit_do_call(
+        let r = emit_do_call(
             ctx,
             known_fid,
             fn_val,
@@ -42,7 +44,11 @@ pub(super) fn emit_map(
             3,
             argv_face,
         );
-        Operand::Value(emit_undef_any_box(ctx))
+        if argv_face {
+            Operand::Value(r)
+        } else {
+            Operand::Value(emit_undef_any_box(ctx))
+        }
     } else {
         let mapped = emit_do_call(
             ctx,

@@ -34,13 +34,26 @@ pub(super) fn ret_face(checker: &mut Checker, ast: &Ast, eid: ExprId, callee: Ex
         checker.fn_slot_ret.discarded.insert(eid);
         return Type::Undefined;
     }
-    let wide = matches!(checker.expr_types.get(&callee), Some(Type::Function(ps, _))
-        if ps.len() > MAX_BOXED_PARAMS);
-    if wide || checker.fn_slot_ret.discarded.contains(&eid) {
+    if checker.fn_slot_ret.discarded.contains(&eid) || !holds_value(checker, ast, callee) {
         return Type::Undefined;
     }
+    // TS still types the call `void`: a position that takes no `void`
+    // rejects it in the declared run (`check_entry::check_to_fixpoint`)
+    checker.widen_ret_any.insert(eid);
+    checker.fn_slot_ret.any.insert(eid);
+    Type::Any
+}
+
+/// May the `=> void` slot `callee` reads hold a function that returns a
+/// value, which a call reaching the boxed entry hands back?
+pub(super) fn holds_value(checker: &mut Checker, ast: &Ast, callee: ExprId) -> bool {
+    let wide = matches!(checker.expr_types.get(&callee), Some(Type::Function(ps, _))
+        if ps.len() > MAX_BOXED_PARAMS);
+    if wide {
+        return false;
+    }
     let Some((key, slot)) = slot(checker, ast, callee) else {
-        return Type::Undefined;
+        return false;
     };
     let kept = match checker.fn_slot_ret.kept.get(&key) {
         Some(k) => *k,
@@ -59,14 +72,7 @@ pub(super) fn ret_face(checker: &mut Checker, ast: &Ast, eid: ExprId, callee: Ex
             k
         }
     };
-    if kept {
-        return Type::Undefined;
-    }
-    // TS still types the call `void`: a position that takes no `void`
-    // rejects it in the declared run (`check_entry::check_to_fixpoint`)
-    checker.widen_ret_any.insert(eid);
-    checker.fn_slot_ret.any.insert(eid);
-    Type::Any
+    !kept
 }
 
 /// The binding, parameter or census slot `callee` reads, keyed apart

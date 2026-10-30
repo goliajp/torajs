@@ -1,0 +1,10 @@
+[ 2, 4 ]
+[
+  [ 1 ], [ 2 ]
+]
+side 1
+side 2
+[ undefined, undefined ]
+[ "a!", "b!" ]
+q 3
+[ undefined ]
