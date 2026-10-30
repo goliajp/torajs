@@ -209,10 +209,13 @@ pub(super) fn relay_unions(a: &mut Analysis) {
 /// and an f64-possible override's return read back as garbage bits
 /// through the slot (probe: `-this.id` printed 4380426256). Owners
 /// union per hierarchy ROOT — the unrelated declarer's row fills the
-/// same slot with its own body under its own signature.
+/// same slot with its own body under its own signature — and per
+/// instance of a generic root: `Box<number>`'s rows never meet
+/// `Box<string>`'s.
 fn slot_unions(a: &mut Analysis) {
     let mut names: Vec<&String> = a.ast.method_index.keys().collect();
     names.sort();
+    let roots = crate::ast::vtable_slot::instance::InstanceRoots::new(a.ast);
     let mut unions: Vec<(String, String)> = Vec::new();
     for m in names {
         let mut first_by_root: std::collections::HashMap<String, String> =
@@ -228,12 +231,12 @@ fn slot_unions(a: &mut Analysis) {
                 })
                 .collect();
             cms.sort();
-            let root = crate::ast::hierarchy_root(a.ast, c);
             for cm in cms {
+                let root = roots.of(c, cm);
                 match first_by_root.get(&root) {
                     Some(head) => unions.push((head.clone(), cm.clone())),
                     None => {
-                        first_by_root.insert(root.clone(), cm.clone());
+                        first_by_root.insert(root, cm.clone());
                     }
                 }
             }

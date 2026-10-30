@@ -30,6 +30,7 @@ use std::collections::HashMap;
 use super::{Ast, Stmt};
 
 pub(crate) mod ann_eq;
+pub(crate) mod instance;
 mod params;
 pub use params::{join_vtable_slot_params, move_disagreeing_defaults};
 
@@ -207,8 +208,9 @@ fn bare_repr(ann: &str) -> String {
     }
 }
 
-/// Every vtable slot's rows, keyed by method name then hierarchy
-/// root. This IS the population — same method names, same per-class
+/// Every vtable slot's rows, keyed by method name then by the
+/// instance of the hierarchy each row belongs to
+/// ([`instance::InstanceRoots`]). This IS the population — same method names, same per-class
 /// spellings (bare and mono-suffixed), same grouping by root — that
 /// `num_width::slot_abi::slot_unions` unions widths over. It has to
 /// be: that pass is what makes these rows' widths agree, and a slot
@@ -225,6 +227,7 @@ pub(crate) fn slot_groups_by_name(ast: &Ast) -> Vec<(String, HashMap<String, Vec
     classes.sort();
     let mut names: Vec<&String> = ast.method_index.keys().collect();
     names.sort();
+    let roots = instance::InstanceRoots::new(ast);
     let mut out = Vec::new();
     for m in names {
         let mut by_root: HashMap<String, Vec<String>> = HashMap::new();
@@ -238,9 +241,8 @@ pub(crate) fn slot_groups_by_name(ast: &Ast) -> Vec<(String, HashMap<String, Vec
                 })
                 .collect();
             cms.sort();
-            let root = hierarchy_root(ast, c);
             for cm in cms {
-                by_root.entry(root.clone()).or_default().push(cm.clone());
+                by_root.entry(roots.of(c, cm)).or_default().push(cm.clone());
             }
         }
         out.push((m.clone(), by_root));
@@ -471,10 +473,10 @@ mod tests {
     }
 
     #[test]
-    fn a_mono_row_sits_in_its_base_class_chain() {
-        // `hierarchy_root` drops the `$$` tail first, so a
-        // specialization joins with the rows it shares a slot with
-        // rather than forming a chain of its own.
+    fn before_monomorphization_a_suffixed_row_sits_in_its_base_chain() {
+        // No instance has been minted yet (`mono_type_args` is
+        // empty), so the whole chain is one population and a
+        // suffixed row joins the rows it shares a slot with.
         let mut ast = ast_of(
             &[("A", None), ("B", Some("A"))],
             &["f"],

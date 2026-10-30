@@ -7,7 +7,20 @@
 
 use std::collections::HashMap;
 
+use crate::ast::vtable_slot::instance::{Instance, InstanceRoots};
 use crate::ssa::{self, Module};
+
+/// A slot index within one population.
+type SlotOf = (usize, String);
+/// A slot row's machine shape and the body that set it.
+type ShapeOf = (String, String);
+
+/// Each (slot, population) row's first claimant — its shape and body
+/// name — and each population's instance.
+struct Claimed<'a> {
+    rows: &'a HashMap<SlotOf, ShapeOf>,
+    instances: &'a HashMap<String, Instance>,
+}
 
 /// 507-02 — one vtable slot, one ABI, per hierarchy. A
 /// `CallIndirect` through slot `i` is emitted with the signature of a
@@ -43,10 +56,14 @@ pub(crate) fn assert_vtable_slot_abi(
     module: &Module,
     fn_sig_ids: &HashMap<ssa::FuncId, ssa::SigId>,
 ) {
-    let mut claimed: HashMap<(usize, String), (String, String)> = HashMap::new();
+    let mut claimed: HashMap<SlotOf, ShapeOf> = HashMap::new();
     let n_methods = ast.method_index.len();
+    let roots = InstanceRoots::new(ast);
+    let mut instances: HashMap<String, Instance> = HashMap::new();
     for row in &module.vtable_globals {
-        let own_root = crate::ast::hierarchy_root(ast, &row.class_name);
+        let inst = roots.of_row(&row.class_name);
+        let own_root = inst.key.clone();
+        instances.insert(own_root.clone(), inst);
         for (slot, fid) in row.fn_ids.iter().enumerate() {
             let Some(fid) = fid else { continue };
             // an interface slot is reached from receivers of every
@@ -77,7 +94,38 @@ pub(crate) fn assert_vtable_slot_abi(
             }
         }
     }
-    assert_dispatch_stub_abi(module, fn_sig_ids, &claimed);
+    let slots = Claimed {
+        rows: &claimed,
+        instances: &instances,
+    };
+    assert_shared_receivers(&roots, &slots);
+    assert_dispatch_stub_abi(ast, &roots, module, fn_sig_ids, &slots);
+}
+
+/// Two instances of one generic root are one population again when a
+/// receiver can hold both (`Box<any>` and `Box<number>`): the call
+/// through it is emitted with one row's signature and can land on
+/// the other's.
+fn assert_shared_receivers(roots: &InstanceRoots<'_>, slots: &Claimed<'_>) {
+    let mut firsts: Vec<(&SlotOf, &ShapeOf)> = slots.rows.iter().collect();
+    firsts.sort();
+    for (i, ((slot, a), (a_shape, a_name))) in firsts.iter().enumerate() {
+        for ((other_slot, b), (b_shape, b_name)) in &firsts[i + 1..] {
+            if slot != other_slot || a_shape == b_shape {
+                continue;
+            }
+            let (Some(x), Some(y)) = (slots.instances.get(a), slots.instances.get(b)) else {
+                continue;
+            };
+            if !roots.shared(x, y) {
+                continue;
+            }
+            panic!(
+                "ssa-lower: vtable slot {slot} is reached by one receiver holding `{a}` or `{b}` — \
+                 `{a_name}` is {a_shape}, `{b_name}` is {b_shape}; one slot, one shape"
+            );
+        }
+    }
 }
 
 /// 508-06 — the `__dispatch_<M>` stub is the third thing in a slot,
@@ -95,11 +143,15 @@ pub(crate) fn assert_vtable_slot_abi(
 /// Global, not per hierarchy root: a dispatcher forwards to every
 /// owner of the name it was minted for, so one stub answers for all
 /// of them. Measured: silent on the whole case corpus once
-/// `ast::vtable_slot` folds the stub into the return join.
+/// `ast::vtable_slot` folds the stub into the return join. Except
+/// across instances of one generic root: the stub minted for
+/// `Box<number>` only ever forwards to `Box<number>`'s rows.
 fn assert_dispatch_stub_abi(
+    ast: &crate::ast::Ast,
+    roots: &InstanceRoots<'_>,
     module: &Module,
     fn_sig_ids: &HashMap<ssa::FuncId, ssa::SigId>,
-    claimed: &HashMap<(usize, String), (String, String)>,
+    slots: &Claimed<'_>,
 ) {
     for (fid, f) in module.funcs.iter().enumerate() {
         let Some(m) = f.name.strip_prefix("__dispatch_") else {
@@ -113,8 +165,21 @@ fn assert_dispatch_stub_abi(
         // A mono dispatcher (`__dispatch_area$$_number`) answers for
         // the bare name's owners too — the suffix rides the tail.
         let bare = m.split_once("$$").map(|(b, _)| b).unwrap_or(m);
-        for ((_, root), (row_shape, row_name)) in claimed {
+        let own = ast
+            .method_owners
+            .get(bare)
+            .and_then(|o| o.first())
+            .map(|base| roots.instance(base, &f.name));
+        for ((_, root), (row_shape, row_name)) in slots.rows {
             if !owns_method(module, row_name, bare) || *row_shape == shape {
+                continue;
+            }
+            let row = slots.instances.get(root);
+            if own
+                .as_ref()
+                .zip(row)
+                .is_some_and(|(o, r)| roots.apart(o, r))
+            {
                 continue;
             }
             panic!(

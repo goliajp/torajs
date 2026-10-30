@@ -190,7 +190,7 @@ fn seed_subst<'k>(ast: &Ast, cls_key: &'k str) -> Option<(&'k str, Subst)> {
 /// written heritage args are spelled in `c`'s vocabulary, so the
 /// current substitution applies to them first (chains re-spelling
 /// params stay concrete at the receiver).
-fn parent_subst(ast: &Ast, c: &str, parent: &str, subst: &Subst) -> Subst {
+pub(crate) fn parent_subst(ast: &Ast, c: &str, parent: &str, subst: &Subst) -> Subst {
     let Some(ptp) = ast.class_type_params.get(parent).filter(|t| !t.is_empty()) else {
         return Vec::new();
     };
