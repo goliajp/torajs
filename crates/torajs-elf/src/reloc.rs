@@ -1,5 +1,6 @@
-//! `Elf64_Rela` — one 24-byte relocation with an explicit addend — and
-//! the AArch64 relocation types (AAELF64 §5.7).
+//! `Elf64_Rela` — one 24-byte relocation with an explicit addend — the
+//! AArch64 relocation types (AAELF64 §5.7) and the x86-64 ones (System V
+//! x86-64 psABI §4.4).
 //!
 //! ```text
 //!   offset size name
@@ -10,6 +11,9 @@
 
 use crate::error::{ParseError, need};
 use crate::le::{put, u64_at};
+
+mod x86_64;
+pub use x86_64::*;
 
 /// No relocation.
 pub const R_AARCH64_NONE: u32 = 0;
