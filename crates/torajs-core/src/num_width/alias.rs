@@ -160,6 +160,12 @@ impl<'a> Analysis<'a> {
     /// every other annotation). `Item[]` wraps the slot key in `Elem`
     /// per array layer — the *elements* are the instances.
     pub(super) fn alias_ann_union(&mut self, key: SlotKeyId, ann: &str) {
+        self.alias_ann_union_in(key, ann, &mut Vec::new());
+    }
+
+    /// [`Self::alias_ann_union`] inside the registration of the
+    /// instantiation keys `open` (outermost first).
+    fn alias_ann_union_in(&mut self, key: SlotKeyId, ann: &str, open: &mut Vec<String>) {
         let Some((base, depth)) = named_ref(ann) else {
             return;
         };
@@ -179,7 +185,7 @@ impl<'a> Analysis<'a> {
             // Generic instantiation key — register lazily on first
             // sighting; built-ins / unknown heads fall through to the
             // D3 per-slot path.
-            if !(base.contains('<') && self.register_inst_key(&base.to_string())) {
+            if !(base.contains('<') && self.register_inst_key(&base.to_string(), open)) {
                 return;
             }
         }
@@ -225,11 +231,17 @@ impl<'a> Analysis<'a> {
     /// closure terminate. Returns false for non-generic heads and bare
     /// `__alias__` decls (those resolve to their underlying type — no
     /// struct layout, nothing to join).
-    fn register_inst_key(&mut self, key: &String) -> bool {
-        let Some(open) = key.find('<') else {
+    ///
+    /// A field may instantiate a generic in flight with a larger
+    /// argument (`class L<T> { next: L<T[]> }`), whose layers never
+    /// repeat a key: a key longer than one of the same head in `open`
+    /// is that growth, and is left to register when an annotation names
+    /// it on its own.
+    fn register_inst_key(&mut self, key: &String, open: &mut Vec<String>) -> bool {
+        let Some(open_at) = key.find('<') else {
             return false;
         };
-        let Some((tp_names, fields, _)) = self.generic_decls.get(&key[..open]).cloned() else {
+        let Some((tp_names, fields, _)) = self.generic_decls.get(&key[..open_at]).cloned() else {
             return false;
         };
         if fields.len() == 1 && fields[0].0 == "__alias__" {
@@ -238,8 +250,15 @@ impl<'a> Analysis<'a> {
         if self.nominal_aliases.contains(key) {
             return true;
         }
+        let head = &key[..=open_at];
+        if open
+            .iter()
+            .any(|k| k.len() < key.len() && k.starts_with(head))
+        {
+            return false;
+        }
         self.nominal_aliases.insert(key.clone());
-        let args = super::escape::split_inst_args(&key[open + 1..key.len() - 1]);
+        let args = super::escape::split_inst_args(&key[open_at + 1..key.len() - 1]);
         if args.len() != tp_names.len() {
             return true; // malformed spelling; lowering rejects loudly
         }
@@ -247,11 +266,13 @@ impl<'a> Analysis<'a> {
             .into_iter()
             .zip(args.iter().map(|a| a.to_string()))
             .collect();
+        open.push(key.clone());
         for (fname, fann) in &fields {
             let substituted = crate::ssa_lower::substitute_in_ann(fann, &subst);
             let fk = self.keys.field(self.keys.class(key), fname);
-            self.alias_ann_union(fk, &substituted);
+            self.alias_ann_union_in(fk, &substituted, open);
         }
+        open.pop();
         true
     }
 

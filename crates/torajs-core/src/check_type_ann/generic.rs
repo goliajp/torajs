@@ -213,7 +213,11 @@ fn expand_instantiation(
     // back-edge becomes a nominal ClassRef whose name is the
     // full instantiation key (its own canonical ann), resolved
     // lazily one layer per access by resolve_class_ref.
-    if in_flight.contains(name) {
+    // A field may also instantiate its own type with a larger argument
+    // (`class L<T> { next: L<T[]> }`), whose layers never repeat a key:
+    // a key longer than one of the same head already in flight is that
+    // growth, and takes the same lazy back-edge.
+    if in_flight.contains(name) || grows_in_flight(name, open_idx, in_flight) {
         return Some(Type::ClassRef(name.to_string()));
     }
     in_flight.insert(name.to_string());
@@ -235,6 +239,16 @@ fn expand_instantiation(
     in_flight.remove(name);
     let fields = crate::check::StructFields::from(field_tys);
     Some(Type::Struct(fields.with_optional(optional.iter().cloned())))
+}
+
+/// Is `name` (head before `open_idx`) longer than an in-flight key of
+/// the same head? Keys of bounded length repeat, so a layer chain that
+/// never repeats one grows past some key still in flight.
+fn grows_in_flight(name: &str, open_idx: usize, in_flight: &HashSet<String>) -> bool {
+    let head = &name[..=open_idx];
+    in_flight
+        .iter()
+        .any(|k| k.len() < name.len() && k.starts_with(head))
 }
 
 /// Force-expand entry for a generic-instantiation ClassRef key
