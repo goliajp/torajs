@@ -122,7 +122,8 @@ fn foreign_tags(ctx: &LowerCtx<'_>, (name, view): (&str, &str), m: &str) -> Opti
     for row in ctx.proofs.views().held_rows(view) {
         let layout =
             crate::ssa_lower::proofs::row_layout(row, ctx.fn_table, ret_of, ctx.struct_layouts)?;
-        if layout.get(..own.len()) == Some(own.as_slice()) {
+        let alike = layout.get(..own.len()) == Some(own.as_slice());
+        if alike && !ctx.laid_views().sig_apart(view, row) {
             continue;
         }
         let body =

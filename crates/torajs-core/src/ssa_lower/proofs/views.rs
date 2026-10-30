@@ -23,12 +23,36 @@ pub(crate) fn row_layout<'a>(
     }
 }
 
+/// The signature past the receiver of the class row `row`'s body for
+/// `m`, `sig` reading a function's signature.
+pub(crate) fn row_sig<'s>(
+    (ast, fn_table): (
+        &crate::ast::Ast,
+        &std::collections::HashMap<String, crate::ssa::FuncId>,
+    ),
+    row: &str,
+    m: &str,
+    sig: impl Fn(crate::ssa::FuncId) -> Option<&'s (Vec<Type>, Type)>,
+) -> Option<Vec<Type>> {
+    let body = crate::ssa_lower_module_metadata_vtables::row_body(ast, fn_table, row, m)?;
+    let (params, ret) = sig(body)?;
+    Some(params.iter().skip(1).chain([ret]).copied().collect())
+}
+
 impl LowerCtx<'_> {
-    /// The program's views compared by layout.
+    /// The program's views compared by layout and signature.
     pub(crate) fn laid_views(&self) -> &Laid {
         let views: &GenericViews = self.proofs.views();
         let ret_of = |f| self.signatures.get(&f).copied();
-        views.laid(|r| row_layout(r, self.fn_table, ret_of, self.struct_layouts))
+        let layout_of = |r: &str| row_layout(r, self.fn_table, ret_of, self.struct_layouts);
+        views.laid(layout_of, |r, m| {
+            row_sig((self.ast, self.fn_table), r, m, |f| self.sig_of(f))
+        })
+    }
+
+    /// The signature of the function `f`, when interned.
+    pub(crate) fn sig_of(&self, f: crate::ssa::FuncId) -> Option<&(Vec<Type>, Type)> {
+        Some(&self.fn_sigs[self.fn_sig_ids.get(&f)?.0 as usize])
     }
 
     /// The fields a receiver of the checked type `ty` reads by name;

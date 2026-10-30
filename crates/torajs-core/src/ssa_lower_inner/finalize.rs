@@ -42,7 +42,10 @@ pub(super) fn finalize_module(
     // different pass with its own idea of which bodies share a slot.
     let ret_of = |f| Some(module.signatures[fn_sig_ids.get(&f)?.0 as usize].1);
     let layouts = &module.struct_layouts;
-    let laid = views.laid(|r| crate::ssa_lower::proofs::row_layout(r, fn_table, ret_of, layouts));
+    let layout_of = |r: &str| crate::ssa_lower::proofs::row_layout(r, fn_table, ret_of, layouts);
+    let sig = |f| Some(&module.signatures[fn_sig_ids.get(&f)?.0 as usize]);
+    let sig_of = |r: &str, m: &str| crate::ssa_lower::proofs::row_sig((ast, fn_table), r, m, sig);
+    let laid = views.laid(layout_of, sig_of);
     crate::ssa_lower_module_metadata_slot_abi::assert_vtable_slot_abi(
         ast,
         module,

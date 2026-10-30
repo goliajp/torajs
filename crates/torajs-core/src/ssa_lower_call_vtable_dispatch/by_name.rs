@@ -11,8 +11,8 @@ use std::collections::{HashMap, HashSet};
 use crate::ast::ExprId;
 use crate::ssa::{InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower::proofs::row_sig;
 use crate::ssa_lower_checked_cast::CastSlot;
-use crate::ssa_lower_module_metadata_vtables::row_body;
 
 /// Whether the call of `method` on `recv` takes this lane: the
 /// receiver is an ambiguous view, the rows it may hold answer `method`
@@ -31,14 +31,8 @@ pub(crate) fn applies(ctx: &LowerCtx<'_>, recv: ExprId, method: &str) -> bool {
     let Some(view) = ty.and_then(crate::ssa_lower_pass_0_5::generic_views::class_ref) else {
         return false;
     };
-    let body = |r: &str| row_body(ctx.ast, ctx.fn_table, r, method);
-    let sigs: HashSet<Vec<Type>> = (ctx.proofs.views().held_rows(view))
-        .filter_map(body)
-        .filter_map(|f| {
-            let (params, ret) = &ctx.fn_sigs[ctx.fn_sig_ids.get(&f)?.0 as usize];
-            Some(params.iter().skip(1).chain([ret]).copied().collect())
-        })
-        .collect();
+    let sig = |r: &str| row_sig((ctx.ast, ctx.fn_table), r, method, |f| ctx.sig_of(f));
+    let sigs: HashSet<Vec<Type>> = ctx.proofs.views().held_rows(view).filter_map(sig).collect();
     sigs.len() > 1
 }
 

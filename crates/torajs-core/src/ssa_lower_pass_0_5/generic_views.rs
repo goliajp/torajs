@@ -45,6 +45,8 @@ struct View {
     name: String,
     /// The view's class's fields, in layout order.
     fields: Vec<PropKey>,
+    /// The methods the view's class declares or inherits.
+    methods: Vec<String>,
     /// Each row it may hold: its index in `rows`, whether it is the
     /// view's own instance, and its population.
     held: Vec<(usize, bool, String)>,
@@ -59,15 +61,23 @@ pub(crate) struct GenericViews {
     laid: OnceCell<Laid>,
 }
 
-/// The views' rows compared by layout.
+/// The views' rows compared by layout and by their methods'
+/// signatures.
 #[derive(Default)]
 pub(crate) struct Laid {
-    /// Each ambiguous view and the fields it reads by name.
+    /// Each ambiguous view and the fields it reads by name: a view
+    /// whose rows lay some field out otherwise, or that holds instances
+    /// of two or more populations (`InstanceRoots::of_row` keys), whose
+    /// slot calls may then go by name with no field read so
+    /// (`by_name::applies`).
     pub(crate) fields: HashMap<String, HashSet<PropKey>>,
-    /// For each view holding instances of two or more populations
-    /// (`InstanceRoots::of_row` keys): the populations it holds, and
-    /// those it holds an instance of laid out as the view itself.
+    /// For each view holding instances of two or more populations:
+    /// the populations it holds, and those it holds an instance of
+    /// laid out as the view itself.
     holds: Vec<(HashSet<String>, HashSet<String>)>,
+    /// For each view, the rows it holds laid out as one of the view's
+    /// own rows, whose methods take or answer other types.
+    sig_apart: HashMap<String, HashSet<String>>,
 }
 
 impl Laid {
@@ -81,9 +91,21 @@ impl Laid {
             !(held.contains(a) && held.contains(b)) || !(alike.contains(a) && alike.contains(b))
         })
     }
+
+    /// Whether the view `view` holds the row `row` laid out as the
+    /// view itself, but with methods of other signatures.
+    pub(crate) fn sig_apart(&self, view: &str, row: &str) -> bool {
+        (self.sig_apart.get(view)).is_some_and(|r| r.contains(row))
+    }
 }
 
 type Layout<'a> = Option<&'a [(PropKey, ssa::Type)]>;
+/// A row's methods' signatures past the receiver, in the view's
+/// method order (`None` where the row has no body for one).
+type Sigs = Vec<Option<Vec<ssa::Type>>>;
+/// One row a view holds: its layout, whether it is the view's own
+/// instance, its population and its methods' signatures.
+type Held<'a, 'v> = (Layout<'a>, bool, &'v String, Sigs);
 
 impl GenericViews {
     /// Whether no view of the program may hold another instance.
@@ -116,26 +138,35 @@ impl GenericViews {
     }
 
     /// The views compared by the layout each row's instances are
-    /// allocated with (`layout_of`, `None` when unknown), computed on
-    /// first ask.
-    pub(crate) fn laid<'a>(&self, layout_of: impl Fn(&str) -> Layout<'a>) -> &Laid {
+    /// allocated with (`layout_of`, `None` when unknown) and by the
+    /// signature past the receiver of each row's body for a method
+    /// (`sig_of`), computed on first ask.
+    pub(crate) fn laid<'a>(
+        &self,
+        layout_of: impl Fn(&str) -> Layout<'a>,
+        sig_of: impl Fn(&str, &str) -> Option<Vec<ssa::Type>>,
+    ) -> &Laid {
         self.laid.get_or_init(|| {
             let rows = self.rows.iter().filter(|_| !self.views.is_empty());
             let layouts: Vec<Layout<'a>> = rows.map(|r| layout_of(r)).collect();
             let mut out = Laid::default();
             for v in &self.views {
-                let held: Vec<(Layout<'a>, bool, &String)> = v
-                    .held
-                    .iter()
-                    .map(|(i, own, p)| (layouts[*i], *own, p))
+                let sigs = |r: &str| v.methods.iter().map(|m| sig_of(r, m)).collect();
+                let held: Vec<Held<'a, '_>> = (v.held.iter())
+                    .map(|(i, own, p)| (layouts[*i], *own, p, sigs(&self.rows[*i])))
                     .collect();
                 let fields = read_by_name(&held, &v.fields);
                 let populations: HashSet<String> = held.iter().map(|h| h.2.clone()).collect();
-                if populations.len() > 1 {
-                    out.holds.push((populations, alike(&held, v.fields.len())));
-                }
-                if !fields.is_empty() {
+                let n = v.fields.len();
+                let apart = (v.held.iter().zip(&held))
+                    .filter(|(_, h)| !h.1 && signed_apart(&held, h, n))
+                    .map(|((i, ..), _)| self.rows[*i].clone());
+                out.sig_apart.insert(v.name.clone(), apart.collect());
+                if populations.len() > 1 || !fields.is_empty() {
                     out.fields.insert(v.name.clone(), fields);
+                }
+                if populations.len() > 1 {
+                    out.holds.push((populations, alike(&held, n)));
                 }
             }
             out
@@ -143,11 +174,8 @@ impl GenericViews {
     }
 }
 
-pub(crate) fn generic_views(
-    ast: &Ast,
-    expr_types: &HashMap<ExprId, Type>,
-    p: &super::Pass05,
-) -> GenericViews {
+/// The program's views and the rows each may hold.
+pub(crate) fn generic_views(ast: &Ast, expr_types: &HashMap<ExprId, Type>) -> GenericViews {
     if ast.mono_type_args.is_empty() {
         return GenericViews::default();
     }
@@ -184,7 +212,7 @@ pub(crate) fn generic_views(
         let Some(view) = roots.view(n) else {
             continue;
         };
-        let Some(decl) = p.generic_struct_decls.get(view.root()) else {
+        let Some(fields) = generic_fields(ast, view.root()) else {
             continue;
         };
         let held = holds(&roots, &view, &rows);
@@ -193,12 +221,47 @@ pub(crate) fn generic_views(
         }
         out.views.push(View {
             name: n.clone(),
-            fields: decl.1.iter().map(|(k, _)| k.clone()).collect(),
+            fields: fields.iter().map(|(k, _)| k.clone()).collect(),
+            methods: methods(ast, view.root()),
             held,
         });
     }
     out.rows = rows;
     out
+}
+
+/// The methods the class `c` declares or inherits, by the bodies
+/// (`__cm_<C>__<m>`) its chain's classes declare.
+fn methods(ast: &Ast, c: &str) -> Vec<String> {
+    let prefixes: Vec<String> = (chain(ast, c).iter())
+        .map(|c| format!("__cm_{c}__"))
+        .collect();
+    let mut out: Vec<String> = (ast.stmts.iter())
+        .filter_map(|s| match s {
+            crate::ast::Stmt::FnDecl { name, .. } => {
+                Some(name.split_once("$$").map_or(&**name, |p| p.0))
+            }
+            _ => None,
+        })
+        .filter_map(|b| prefixes.iter().find_map(|p| b.strip_prefix(p.as_str())))
+        .filter(|m| *m != "ctor")
+        .map(str::to_string)
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// The fields, in layout order, of the generic class `c`'s declaration.
+fn generic_fields<'a>(ast: &'a Ast, c: &str) -> Option<&'a [(PropKey, String)]> {
+    ast.stmts.iter().find_map(|s| match s {
+        crate::ast::Stmt::TypeDecl {
+            name,
+            type_params,
+            fields,
+        } if name == c && !type_params.is_empty() => Some(fields.as_slice()),
+        _ => None,
+    })
 }
 
 /// The class rows whose instances the program can mint: each class
@@ -237,9 +300,9 @@ fn holds(
 /// The view's fields (in layout order) that its rows do not all lay
 /// out alike; every one when no row of the view's own instance says
 /// how the view itself lays them out.
-fn read_by_name(held: &[(Layout<'_>, bool, &String)], names: &[PropKey]) -> HashSet<PropKey> {
+fn read_by_name(held: &[Held<'_, '_>], names: &[PropKey]) -> HashSet<PropKey> {
     let own = held.iter().any(|h| h.1);
-    let slot = |h: &(Layout<'_>, bool, &String), i: usize| {
+    let slot = |h: &Held<'_, '_>, i: usize| {
         (h.0.and_then(|l| l.get(i)))
             .filter(|(k, _)| *k == names[i])
             .map(|(_, ty)| *ty)
@@ -254,15 +317,34 @@ fn read_by_name(held: &[(Layout<'_>, bool, &String)], names: &[PropKey]) -> Hash
 }
 
 /// The populations of the rows laid out, over the view's `n` fields,
-/// as a row of the view's own instance; every population when no such
-/// row is minted.
-fn alike<'a>(held: &[(Layout<'a>, bool, &String)], n: usize) -> HashSet<String> {
-    let head = |h: &(Layout<'a>, bool, &String)| -> Layout<'a> { h.0.and_then(|l| l.get(..n)) };
-    let own: Vec<_> = held.iter().filter(|h| h.1).filter_map(head).collect();
+/// as a row of the view's own instance, with methods of the same
+/// signatures; every population when no such row is minted.
+fn alike(held: &[Held<'_, '_>], n: usize) -> HashSet<String> {
+    let own = held.iter().any(|h| h.1 && head(h, n).is_some());
     (held.iter())
-        .filter(|h| own.is_empty() || head(h).is_some_and(|p| own.contains(&p)))
+        .filter(|h| !own || own_like(held, h, n, true))
         .map(|h| h.2.clone())
         .collect()
+}
+
+/// The row `h`'s layout over the view's `n` fields.
+fn head<'a>(h: &Held<'a, '_>, n: usize) -> Layout<'a> {
+    h.0.and_then(|l| l.get(..n))
+}
+
+/// Whether the row `h` is laid out, over the view's `n` fields, as one
+/// of the view's own rows, and (when `signed`) answers the same
+/// signatures wherever that row has a body.
+fn own_like(held: &[Held<'_, '_>], h: &Held<'_, '_>, n: usize, signed: bool) -> bool {
+    let same = |o: &Held<'_, '_>| (o.3.iter().zip(&h.3)).all(|(a, b)| a.is_none() || a == b);
+    (held.iter().filter(|o| o.1))
+        .any(|o| head(h, n).is_some() && head(o, n) == head(h, n) && (!signed || same(o)))
+}
+
+/// Whether the row `h` is laid out as one of the view's own rows and
+/// is told apart from them only by its methods' signatures.
+fn signed_apart(held: &[Held<'_, '_>], h: &Held<'_, '_>, n: usize) -> bool {
+    own_like(held, h, n, false) && !own_like(held, h, n, true)
 }
 
 /// The classes of the row `row`'s chain, its own first.

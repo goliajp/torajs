@@ -23,7 +23,7 @@
 
 pub(crate) mod catch;
 mod views;
-pub(crate) use views::row_layout;
+pub(crate) use views::{row_layout, row_sig};
 
 use std::collections::{HashMap, HashSet};
 

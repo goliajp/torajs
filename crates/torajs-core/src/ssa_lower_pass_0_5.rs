@@ -211,7 +211,7 @@ pub(crate) fn run(
         inst_memo,
         class_name_to_tag: class_tags(ast),
     };
-    let views = generic_views::generic_views(ast, expr_types, &out);
+    let views = generic_views::generic_views(ast, expr_types);
     out.may_throw.extend(views.entered_across(ast));
     (std::rc::Rc::get_mut(&mut out.facts).expect("fresh")).generic_views = views;
     out
