@@ -47,6 +47,9 @@ pub mod sysno;
 #[path = "sysno_linux_aarch64.rs"]
 pub mod sysno;
 
+#[cfg(target_os = "linux")]
+mod sysno_linux_common;
+
 #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
 pub mod arch_aarch64_macos;
 
