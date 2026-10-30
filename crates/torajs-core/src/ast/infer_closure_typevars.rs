@@ -25,10 +25,16 @@ use crate::ssa_lower_generics_monomorph::substitute_in_ann;
 /// annotation (`x: T` + `21` → `T` → "number"), and so does a bare
 /// name whose binding the site sees with an annotation (`x: T` + `s`,
 /// `s: string`): TS infers a type argument from the arguments that are
-/// not contextually typed before it types the arrows among them. A
-/// spelling naming some declared type parameter does not pin: that
-/// binding is in a generic body, and the lifted closure the hint lands
-/// on sees none of its type parameters. A type argument the
+/// not contextually typed before it types the arrows among them.
+/// A name's type at the call is its declared type narrowed by the
+/// control flow that reaches the call (`s: string | undefined` under
+/// `if (s !== undefined)` is `string`; `t: string | number` after
+/// `t = 4` is `number`), which this pass does not see, so a name pins
+/// only when no narrowing can change its declared type
+/// ([`unnarrowable`]). Every bare position of a typevar is one of its
+/// inference candidates: the typevar is pinned only when each of them
+/// gives the same spelling; one that gives none (a call, a name that
+/// may be narrowed) leaves it to the checker. A type argument the
 /// call writes out (`g<number>(..)`) pins its parameter before any of
 /// that, unless it names a type parameter some declaration binds
 /// (`hof<U>(..)` inside `outer<U>`): that is the caller's own
@@ -77,22 +83,55 @@ pub(super) fn resolve_call_site_typevars(
             }
         }
     }
+    let mut pins: Vec<(&str, Option<String>)> = Vec::new();
     for (tp, arg) in bare {
         if subst.iter().any(|(from, _)| from == tp) {
             continue;
         }
         let named = || match (ast.get_expr(arg), anns) {
-            (Expr::Ident(n), Some(anns)) => anns
-                .get(n)
-                .filter(|a| !type_words(a).any(|w| bound.contains(w)))
-                .cloned(),
+            (Expr::Ident(n), Some(anns)) => anns.get(n).filter(|a| unnarrowable(a)).cloned(),
             _ => None,
         };
-        if let Some(ann) = infer_lit_ann(ast, arg).or_else(named) {
-            subst.push((tp.to_string(), ann));
+        let ann = infer_lit_ann(ast, arg).or_else(named);
+        match pins.iter_mut().find(|(t, _)| *t == tp) {
+            Some((_, pin)) if *pin != ann => *pin = None,
+            Some(_) => {}
+            None => pins.push((tp, ann)),
         }
     }
+    let pinned = pins
+        .into_iter()
+        .filter_map(|(tp, ann)| Some((tp.to_string(), ann?)));
+    subst.extend(pinned);
     subst
+}
+
+/// Whether a binding declared as `ann` has that type wherever it is
+/// read: a primitive, or an array, `Map` or `Set` of them. A union or
+/// nullable type narrows under a test or an assignment, and an object
+/// or class type under `instanceof` or a type guard (to a subclass,
+/// say), so none of those is the type the binding has at a given read.
+/// A type parameter of an enclosing generic body is no word of this
+/// list either: the lifted closure a pin lands on sees none of them.
+fn unnarrowable(ann: &str) -> bool {
+    let mut words = type_words(ann).peekable();
+    words.peek().is_some()
+        && words.all(|w| {
+            matches!(
+                w,
+                "number"
+                    | "i64"
+                    | "f64"
+                    | "string"
+                    | "boolean"
+                    | "bigint"
+                    | "symbol"
+                    | "Array"
+                    | "ReadonlyArray"
+                    | "Map"
+                    | "Set"
+            )
+        })
 }
 
 /// Every type parameter name a declaration in the program binds.

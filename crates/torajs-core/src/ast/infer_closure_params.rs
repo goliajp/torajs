@@ -217,11 +217,17 @@ pub fn infer_anonymous_closure_params(ast: &mut Ast) {
             continue;
         }
         let this_ann = this_anns.get(&ExprId(i as u32)).map(String::as_str);
-        let obj_ann =
-            resolve_receiver_ann(ast, obj, ann_scopes.at(ast, ExprId(i as u32)), this_ann);
+        let site_anns = ann_scopes.at(ast, ExprId(i as u32));
+        let obj_ann = resolve_receiver_ann(ast, obj, site_anns, this_ann);
         // what no container arm below answers is a call of the method
         // the receiver's type declares
-        let site = MethodSite::new(ExprId(i as u32), obj, &name, &args, &closure_args);
+        let site = MethodSite::new(
+            (ExprId(i as u32), site_anns),
+            obj,
+            &name,
+            &args,
+            &closure_args,
+        );
         let Some(ann) = obj_ann else {
             seed_method_cb_anns(ast, &site, None, lazy.sole(ast), seeds.hint_sinks());
             continue;

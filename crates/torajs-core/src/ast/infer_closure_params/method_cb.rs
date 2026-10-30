@@ -28,12 +28,15 @@
 use super::super::infer_closure_lets::{field_ann_of, lifted_closure_name};
 use super::super::infer_closure_typevars::{UserFnHintSinks, apply_user_fn_callee_hint};
 use super::super::{Ast, Expr, ExprId, PropKey, Stmt, mangle_key};
-use super::SoleBindings;
+use super::{Anns, SoleBindings};
 use crate::num_width::{fn_type_canon, split_fn_type};
 
 /// One `recv.m(args)` site with an arrow among its arguments.
 pub(super) struct MethodSite<'s> {
     call: ExprId,
+    // the bindings the call sees, which may fix a type parameter of a
+    // generic method the way they do one of a generic function
+    anns: Anns<'s>,
     obj: ExprId,
     method: &'s str,
     args: &'s [ExprId],
@@ -42,7 +45,7 @@ pub(super) struct MethodSite<'s> {
 
 impl<'s> MethodSite<'s> {
     pub(super) fn new(
-        call: ExprId,
+        (call, anns): (ExprId, Anns<'s>),
         obj: ExprId,
         method: &'s str,
         args: &'s [ExprId],
@@ -50,6 +53,7 @@ impl<'s> MethodSite<'s> {
     ) -> Self {
         MethodSite {
             call,
+            anns,
             obj,
             method,
             args,
@@ -86,7 +90,7 @@ pub(super) fn seed_method_cb_anns(
     let tps = (!tps.is_empty()).then_some(tps.as_slice());
     apply_user_fn_callee_hint(
         ast,
-        (site.call, None),
+        (site.call, Some(site.anns)),
         site.args,
         site.closure_args,
         &pos_anns,
