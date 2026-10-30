@@ -45,12 +45,16 @@ pub enum Check {
     NoEntry,
     /// The rebuilt artifact of `cell` equals the cached one.
     Match { cell: String },
-    /// The rebuilt artifact of `cell` differs from the cached one (or the
-    /// rebuild failed): this runner's `cleared` entries for the run's
-    /// cells were removed before any was used.
+    /// The rebuilt artifact of `cell`, or the entry's file, differs from
+    /// the digest recorded when the entry was stored (or the rebuild
+    /// failed): this runner's `cleared` entries for the run's cells were
+    /// removed before any was used.
     MismatchCleared {
         cell: String,
+        /// Recorded when the entry was stored.
         cached: String,
+        /// Of the entry's file as found, `None` when unreadable.
+        on_disk: Option<String>,
         rebuilt: Option<String>,
         cleared: usize,
     },
@@ -115,7 +119,11 @@ pub fn prepare(
             let (cell, hit) = &found[(mixed >> 32) as usize % found.len()];
             let name = cell_name(&cell.case.name, &r.name);
             let rebuilt = rebuild(cache, cell.case, r, &cell.src, workspace)?;
-            if rebuilt.as_deref() == Some(hit.sha256.as_str()) {
+            // the bytes a hit copies are the entry's file, not its recorded
+            // digest, so the file is compared too
+            let on_disk = std::fs::read(&hit.bin).ok().map(|b| sha256_hex(&b));
+            let want = Some(hit.sha256.as_str());
+            if rebuilt.as_deref() == want && on_disk.as_deref() == want {
                 Check::Match { cell: name }
             } else {
                 for (c, _) in &found {
@@ -124,6 +132,7 @@ pub fn prepare(
                 Check::MismatchCleared {
                     cell: name,
                     cached: hit.sha256.clone(),
+                    on_disk,
                     rebuilt,
                     cleared: found.len(),
                 }

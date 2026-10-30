@@ -144,6 +144,25 @@ fn spot_check_keeps_a_matching_entry_and_clears_a_stale_one() {
         Check::MismatchCleared {
             cell: "k × cp".into(),
             cached: sha256_hex(b"older bytes"),
+            on_disk: Some(sha256_hex(b"older bytes")),
+            rebuilt: Some(sha256_hex(b"source bytes")),
+            cleared: 1,
+        }
+    );
+    assert!(cache.lookup(&k).is_none());
+
+    // an entry whose file changed after it was stored: the recorded digest
+    // still matches the rebuild, the bytes a hit would copy do not
+    store_bytes(&cache, &t.0, "k × cp", &k, "source bytes");
+    let bin = cache.lookup(&k).unwrap().bin;
+    std::fs::write(&bin, "source bytes, altered").unwrap();
+    let rec = prepare(&cache, &cases, &runners, &t.0, 7).unwrap();
+    assert_eq!(
+        rec.runners[0].check,
+        Check::MismatchCleared {
+            cell: "k × cp".into(),
+            cached: sha256_hex(b"source bytes"),
+            on_disk: Some(sha256_hex(b"source bytes, altered")),
             rebuilt: Some(sha256_hex(b"source bytes")),
             cleared: 1,
         }
