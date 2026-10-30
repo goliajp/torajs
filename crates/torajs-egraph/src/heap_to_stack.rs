@@ -28,14 +28,16 @@
 //!   seams release the expando bag at +24 — admitted only when every
 //!   store into that word is a null constant
 //!
-//! * the field-write guard's slow leg `field_set_exotic(%b, name, ..)`:
-//!   it is reached only under FROZEN / EXOTIC_FIELD, whose only writers
-//!   take the cell as an argument (`obj_freeze`, `obj_flag_exotic_field`),
-//!   which rejects it; the payload it carries escapes as usual, and its
-//!   answer folds to 1, the store the leg would have let through
+//! * the field-write guard's slow leg `field_set_exotic(%b, name, ..)`
+//!   where the guard's test of FROZEN / EXOTIC_FIELD dominates it: the
+//!   bits' other writers take the cell as an argument (`obj_freeze`,
+//!   `obj_flag_exotic_field`), which rejects it; the payload it carries
+//!   escapes as usual, and its answer folds to 1, the store the leg
+//!   would have let through. A set leg outside a guard is itself a
+//!   writer and keeps the cell on the heap (`legs`)
 //!
 //! * the field-read guard's slow leg `field_get_exotic(%b, name)`,
-//!   reached under EXOTIC_FIELD alone: the call goes, leaving the
+//!   under the same test of EXOTIC_FIELD: the call goes, leaving the
 //!   bare slot load behind a header test no writer can make true
 //!
 //! The same allowlist applies to the candidate's aliases through
@@ -63,6 +65,7 @@ use torajs_core::ssa::{FuncId, Function, IPred, InstKind, Module, Operand, Termi
 use crate::rc_peephole::visit_value_operands;
 
 mod apply;
+mod legs;
 mod owners;
 
 const OBJ_ALLOC: &str = "__torajs_obj_alloc";
@@ -156,6 +159,7 @@ fn promote_in_function(func: &mut Function, fids: &Fids, stats: &mut HeapToStack
     };
     let mut props_seam_users: HashSet<ValueId> = HashSet::default();
     let mut props_dirty: HashSet<ValueId> = HashSet::default();
+    let mut legs_seen = false;
     let mark = |op: &Operand, bad: &mut HashSet<ValueId>| bad.extend(own(op));
     for block in &func.blocks {
         for inst in &block.insts {
@@ -189,6 +193,7 @@ fn promote_in_function(func: &mut Function, fids: &Fids, stats: &mut HeapToStack
                     [Operand::Value(_)] if fids.inert.contains(f) => {}
                     [b] if fids.props.contains(f) => props_seam_users.extend(own(b)),
                     [b, rest @ ..] if fids.legs.contains(f) && own(b).is_some() => {
+                        legs_seen = true;
                         rest.iter().for_each(|a| mark(a, &mut bad))
                     }
                     _ => args.iter().for_each(|a| mark(a, &mut bad)),
@@ -203,6 +208,9 @@ fn promote_in_function(func: &mut Function, fids: &Fids, stats: &mut HeapToStack
         }
     }
     bad.extend(props_seam_users.intersection(&props_dirty));
+    if legs_seen {
+        bad.extend(legs::unguarded(func, &fids.legs, &owner));
+    }
     stats.rejected += bad.len() as u32;
     cands.retain(|v, _| !bad.contains(&owner[v]));
     if cands.is_empty() {
@@ -248,7 +256,7 @@ fn is_null(op: &Operand) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use torajs_core::ssa::{Block, BlockId, Inst, Type, ValueInfo};
+    use torajs_core::ssa::{BinOp, Block, BlockId, Inst, Type, ValueInfo};
 
     fn decl(name: &str) -> Function {
         Function {
@@ -355,9 +363,56 @@ mod tests {
         assert!(!insts.iter().any(|i| matches!(i.kind, InstKind::Call(..))));
     }
 
-    /// the field-write leg on the cell itself is never reached (nothing
-    /// passed the cell to a header-bit writer); its answer folds to the
-    /// store it would have let through
+    /// the leg tail behind the header test of `bits`: block 0 branches
+    /// on `(load i32 %b +4 & bits) != 0` to block 1, which holds the
+    /// insts after the cell body, and around it to block 2
+    fn behind_test(mut m: Module, bits: u32) -> Module {
+        let main = &mut m.funcs[5];
+        let tail = main.blocks[0].insts.split_off(9);
+        main.blocks[0].insts.extend([
+            val(10, InstKind::Load(Type::I32, B, 4)),
+            val(
+                11,
+                InstKind::BinOp(
+                    BinOp::And,
+                    Operand::Value(ValueId(10)),
+                    Operand::ConstI32(bits as i32),
+                ),
+            ),
+            val(
+                12,
+                InstKind::ICmp(IPred::Ne, Operand::Value(ValueId(11)), Operand::ConstI32(0)),
+            ),
+        ]);
+        let ret = std::mem::replace(
+            &mut main.blocks[0].term,
+            Terminator::CondBr {
+                cond: Operand::Value(ValueId(12)),
+                then_blk: BlockId(1),
+                else_blk: BlockId(2),
+            },
+        );
+        main.blocks.push(Block {
+            id: BlockId(1),
+            insts: tail,
+            term: ret.clone(),
+        });
+        main.blocks.push(Block {
+            id: BlockId(2),
+            insts: vec![],
+            term: ret,
+        });
+        let i32_info = ValueInfo {
+            ty: Type::I32,
+            name: None,
+        };
+        main.values.resize(13, i32_info);
+        m
+    }
+
+    /// the field-write leg on the cell behind its guard is never reached
+    /// (nothing passed the cell to a header-bit writer); its answer
+    /// folds to the store it would have let through
     fn with_field_leg(payload: Operand) -> Module {
         let leg = vec![
             Operand::ConstPtrNull,
@@ -384,10 +439,10 @@ mod tests {
 
     #[test]
     fn field_set_leg_on_the_cell_folds_to_the_store() {
-        let mut m = with_field_leg(Operand::ConstI64(9));
+        let mut m = behind_test(with_field_leg(Operand::ConstI64(9)), legs::LEG_BITS);
         let stats = promote_module(&mut m);
         assert_eq!((stats.promoted, stats.calls_removed), (1, 4));
-        let insts = &m.funcs[5].blocks[0].insts;
+        let insts = &m.funcs[5].blocks[1].insts;
         assert!(!insts.iter().any(|i| matches!(i.kind, InstKind::Call(..))));
         assert!(insts.iter().any(|i| matches!(
             i.kind,
@@ -397,7 +452,28 @@ mod tests {
 
     #[test]
     fn field_set_leg_carrying_the_cell_as_payload_stays_on_heap() {
-        let mut m = with_field_leg(B);
+        let mut m = behind_test(with_field_leg(B), legs::LEG_BITS);
+        let stats = promote_module(&mut m);
+        assert_eq!((stats.promoted, stats.rejected), (0, 1));
+    }
+
+    /// a set leg no guard dominates — an object literal's any-lane
+    /// store into a slot's sidecar — raises the bit itself, so the
+    /// frame cell would lose the value it parks
+    #[test]
+    fn unguarded_field_set_leg_stays_on_heap() {
+        let mut m = with_field_leg(Operand::ConstI64(9));
+        let stats = promote_module(&mut m);
+        assert_eq!((stats.promoted, stats.rejected), (0, 1));
+    }
+
+    /// a test that also passes on a bit a store can raise does not
+    /// guard the leg
+    #[test]
+    fn field_set_leg_behind_a_wider_test_stays_on_heap() {
+        // torajs_rc::flags::FLAG_OBJ_ABSENT_FIELD, raised by the literal's own store
+        let wider = legs::LEG_BITS | (1 << (11 + 16));
+        let mut m = behind_test(with_field_leg(Operand::ConstI64(9)), wider);
         let stats = promote_module(&mut m);
         assert_eq!((stats.promoted, stats.rejected), (0, 1));
     }
@@ -413,7 +489,7 @@ mod tests {
             name: None,
         };
         m.funcs[5].values.resize(4, i64_info);
-        m
+        behind_test(m, (legs::FLAG_OBJ_EXOTIC_FIELD as u32) << 16)
     }
 
     #[test]
@@ -421,7 +497,7 @@ mod tests {
         let mut m = with_read_leg(Operand::ConstPtrNull);
         let stats = promote_module(&mut m);
         assert_eq!((stats.promoted, stats.calls_removed), (1, 4));
-        let insts = &m.funcs[5].blocks[0].insts;
+        let insts = &m.funcs[5].blocks[1].insts;
         assert!(!insts.iter().any(|i| matches!(i.kind, InstKind::Call(..))));
     }
 
