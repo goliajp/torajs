@@ -379,6 +379,7 @@ fn an_entry_that_cannot_be_copied_is_rejected() {
     let ch = checked(&cache, &c, &r, &t.0);
     let bin = cache.lookup(&key).unwrap().bin;
     std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o000)).unwrap();
+    assert!(std::fs::read(&bin).is_err(), "the test runs as a user");
 
     let work = t.0.join("work");
     std::fs::create_dir_all(&work).unwrap();
@@ -408,6 +409,10 @@ fn a_build_that_cannot_reach_out_fails_its_row() {
     let work = t.0.join("work");
     std::fs::create_dir_all(&work).unwrap();
     std::fs::set_permissions(&work, std::fs::Permissions::from_mode(0o555)).unwrap();
+    assert!(
+        std::fs::write(work.join("probe"), "").is_err(),
+        "the test runs as a user"
+    );
 
     let o = run_one(&c, &r, &work, &t.0, None, 1, Some(&ch)).unwrap();
     std::fs::set_permissions(&work, std::fs::Permissions::from_mode(0o755)).unwrap();
