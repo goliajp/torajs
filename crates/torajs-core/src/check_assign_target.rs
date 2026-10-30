@@ -222,13 +222,7 @@ pub(crate) fn check_member(
     // whole job — the lifted field is already `any`, and the lowerer's
     // field-store walk boxes the stepped Array<Any> into it.
     let _ = pick_ary_destr_lane(checker, ast, None, value, &value_ty);
-    if !is_assignable_to_resolved(
-        &field_ty,
-        &value_ty,
-        &checker.class_structs,
-        &checker.aliases,
-        &checker.generic_alias_decls,
-    ) {
+    if !field_admits(checker, &field_ty, &value_ty) {
         return Err(format!(
             "type mismatch assigning to `{field}`: field is {field_ty:?}, value is {value_ty:?}"
         ));
@@ -241,6 +235,19 @@ pub(crate) fn check_member(
         (value, &value_ty),
     );
     Ok(field_ty)
+}
+
+/// Whether a field typed `field_ty` takes a value typed `value_ty`. A
+/// fn-typed field takes what a fn-typed binding takes: a `=> void`
+/// field holds a value-returning function, whose result its calls drop.
+fn field_admits(checker: &Checker, field_ty: &Type, value_ty: &Type) -> bool {
+    let tables = (
+        &checker.class_structs,
+        &checker.aliases,
+        &checker.generic_alias_decls,
+    );
+    is_assignable_to_resolved(field_ty, value_ty, tables.0, tables.1, tables.2)
+        || crate::check_assignable::fn_slot_admits(field_ty, value_ty, tables.0, tables.1, tables.2)
 }
 
 /// Rotation 373 — the write mirror of the read side's class-instance
