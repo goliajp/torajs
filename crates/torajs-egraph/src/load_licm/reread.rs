@@ -66,19 +66,18 @@ pub struct LoadRereadStats {
 
 pub(crate) fn reread_header_words(
     module: &mut Module,
-    known: Option<&[String]>,
+    names: &[String],
     classes: &mut HeaderClasses,
 ) -> LoadRereadStats {
-    let names = crate::interval::module_names(known, module);
     let mut stats = LoadRereadStats::default();
     for (i, func) in module.funcs.iter_mut().enumerate() {
         if func.is_declaration() {
             continue;
         }
-        if let Some(classes) = classes.of(i, func, &names)
+        if let Some(classes) = classes.of(i, func, names)
             && !classes.live.is_empty()
         {
-            promote_fn(func, classes, &names, &mut stats);
+            promote_fn(func, classes, names, &mut stats);
         }
     }
     stats

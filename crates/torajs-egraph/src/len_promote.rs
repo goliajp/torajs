@@ -72,17 +72,16 @@ const REREAD_CALLS: &[&str] = &[
 
 pub(crate) fn promote_lengths(
     module: &mut Module,
-    known: Option<&[String]>,
+    names: &[String],
     classes: &mut HeaderClasses,
 ) -> LenPromoteStats {
-    let names = crate::interval::module_names(known, module);
     let mut stats = LenPromoteStats::default();
     for (i, func) in module.funcs.iter_mut().enumerate() {
         if func.is_declaration() {
             continue;
         }
-        if let Some(classes) = classes.of(i, func, &names) {
-            promote_fn(func, classes, &names, &mut stats);
+        if let Some(classes) = classes.of(i, func, names) {
+            promote_fn(func, classes, names, &mut stats);
         }
     }
     stats
@@ -372,7 +371,8 @@ mod tests {
 
     fn promote(m: &mut Module) -> LenPromoteStats {
         let mut classes = HeaderClasses::new(m);
-        promote_lengths(m, None, &mut classes)
+        let names = crate::interval::module_names(None, m);
+        promote_lengths(m, &names, &mut classes)
     }
 
     fn decl(name: &str) -> Function {

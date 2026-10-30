@@ -69,17 +69,16 @@ const HEADER_READ_ONLY_CALLS: &[&str] = &[
 
 pub(crate) fn hoist_header_loads(
     module: &mut Module,
-    known: Option<&[String]>,
+    names: &[String],
     classes: &mut HeaderClasses,
 ) -> LoadLicmStats {
-    let names = crate::interval::module_names(known, module);
     let mut stats = LoadLicmStats::default();
     for (i, func) in module.funcs.iter_mut().enumerate() {
         if func.is_declaration() {
             continue;
         }
-        if let Some(classes) = classes.of(i, func, &names) {
-            hoist_fn(func, classes, &names, &mut stats);
+        if let Some(classes) = classes.of(i, func, names) {
+            hoist_fn(func, classes, names, &mut stats);
         }
     }
     stats
@@ -303,7 +302,8 @@ mod tests {
 
     fn hoist(m: &mut Module) -> LoadLicmStats {
         let mut classes = HeaderClasses::new(m);
-        hoist_header_loads(m, None, &mut classes)
+        let names = crate::interval::module_names(None, m);
+        hoist_header_loads(m, &names, &mut classes)
     }
 
     fn decl(name: &str) -> Function {

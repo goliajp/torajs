@@ -3,7 +3,8 @@ use torajs_core::ssa::{Block, FuncId, IPred};
 
 fn reread(m: &mut Module) -> LoadRereadStats {
     let mut classes = HeaderClasses::new(m);
-    reread_header_words(m, None, &mut classes)
+    let names = crate::interval::module_names(None, m);
+    reread_header_words(m, &names, &mut classes)
 }
 
 const ALLOC: u32 = 0;

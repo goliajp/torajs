@@ -16,7 +16,9 @@ use crate::{fconst_hoist, iconst_hoist, len_promote, load_licm};
 /// loop-entry probe would otherwise sit between the preheader and the
 /// header).
 pub(crate) fn array_header_passes(module: &mut Module, cache: Option<&FactCache>) {
-    let names = cache.map(FactCache::names);
+    // none of the three adds, drops or renames a function, so the
+    // module's names are read once for all of them
+    let names = crate::interval::module_names(cache.map(FactCache::names), module);
     // one array-class analysis per function serves all three passes
     let mut classes = HeaderClasses::new(module);
     // Array length word into a register across a loop that stores it
@@ -25,7 +27,7 @@ pub(crate) fn array_header_passes(module: &mut Module, cache: Option<&FactCache>
     // before load_licm, which then sees the loop without the stores.
     // `TORAJS_LEN_PROMOTE_OFF=1` skips (bisect gate).
     gated_pass("LEN_PROMOTE", module, |m| {
-        len_promote::promote_lengths(m, names, &mut classes)
+        len_promote::promote_lengths(m, &names, &mut classes)
     });
     // Array header-field loads out of loops that never write that
     // array's header (allocation-site alias slices, `load_licm`).
@@ -34,7 +36,7 @@ pub(crate) fn array_header_passes(module: &mut Module, cache: Option<&FactCache>
     // otherwise sit between the preheader and the header).
     // `TORAJS_LOAD_LICM_OFF=1` skips (bisect gate).
     gated_pass("LOAD_LICM", module, |m| {
-        load_licm::hoist_header_loads(m, names, &mut classes)
+        load_licm::hoist_header_loads(m, &names, &mut classes)
     });
     // Header words a loop reads but only the typed store's cold-arm
     // kernels write: kept in registers and read again after each
@@ -42,7 +44,7 @@ pub(crate) fn array_header_passes(module: &mut Module, cache: Option<&FactCache>
     // the loops no call naming the array touches.
     // `TORAJS_LOAD_REREAD_OFF=1` skips (bisect gate).
     gated_pass("LOAD_REREAD", module, |m| {
-        load_licm::reread::reread_header_words(m, names, &mut classes)
+        load_licm::reread::reread_header_words(m, &names, &mut classes)
     });
 }
 
