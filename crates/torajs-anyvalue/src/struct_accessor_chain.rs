@@ -192,10 +192,18 @@ unsafe fn chain_holder(ptr: *mut c_void, key: *const c_void) -> Option<*mut c_vo
 /// with itself in the env slot; any other receiver takes the twin
 /// recv-first. A body with no twin runs against the holder only when
 /// the compiler proved it never reads `this`: a twin is also dropped
-/// for a body the super rewrite touched (`mint_generic_twin`), and
-/// that body reads `this` at the holder's class offsets. Such a
-/// receiver answers `None`, a recorded boundary the caller's own
-/// path keeps.
+/// for a body with a static call the twin cannot re-spell
+/// (`mint_generic_twin`), and that body reads `this` at the holder's
+/// class offsets. Such a receiver answers `None`, a recorded boundary
+/// the caller's own path keeps.
+///
+/// An object literal's accessor body types `this` as the literal's
+/// own struct and has no twin. Its boxed entry hands the body a
+/// receiver that fits that layout as it is, copies a dynobj into a
+/// fresh struct (inherited fields read absent, writes land on the
+/// copy) and passes any other cell or a primitive through to be read
+/// at struct offsets. Only a fitting receiver therefore runs it; any
+/// other answers `None`.
 ///
 /// # Safety
 /// `holder` is the live `Tag::Obj` cell `acc` was resolved from;
@@ -212,6 +220,14 @@ unsafe fn invoke(
         let argc = argv.len() as i64;
         match acc {
             StructAccessor::Closure(env) => {
+                if crate::arg_struct_coerce::__torajs_anyv_struct_fits(
+                    recv,
+                    obj_class_tag(holder),
+                    core::ptr::null(),
+                ) == 0
+                {
+                    return None;
+                }
                 let entry = crate::method_call_closure_dispatch::boxed_entry_of(env.cast::<u8>());
                 if entry == 0 {
                     return Some(VALUE_UNDEFINED);
