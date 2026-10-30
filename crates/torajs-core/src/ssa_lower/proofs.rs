@@ -56,6 +56,10 @@ pub(crate) struct ProgramFacts {
     /// What an unannotated catch parameter is inferred to hold, and the
     /// lowering's record that confirms it ([`catch`]).
     pub(crate) catch: catch::CatchFacts,
+    /// Generic class instance types whose receivers may hold an
+    /// instance of another layout
+    /// (`ssa_lower_pass_0_5::generic_views`).
+    pub(crate) ambiguous_views: HashMap<String, HashSet<crate::ast::PropKey>>,
 }
 
 pub(crate) type ProgramFactsRc = std::rc::Rc<ProgramFacts>;
@@ -130,6 +134,28 @@ impl Proofs {
                 &[],
             )
         })
+    }
+
+    /// Whether `ty`, the checked type of a receiver, is a view that
+    /// may hold an instance laid out differently
+    /// (`ssa_lower_pass_0_5::generic_views`).
+    pub(crate) fn ambiguous_view(&self, ty: Option<&crate::check::Type>) -> bool {
+        self.view_fields(ty).is_some()
+    }
+
+    /// Whether such a view reads or writes its field `name` in another
+    /// repr than an instance it may hold.
+    pub(crate) fn ambiguous_field(&self, ty: Option<&crate::check::Type>, name: &str) -> bool {
+        self.view_fields(ty)
+            .is_some_and(|f| f.iter().any(|k| *k == *name))
+    }
+
+    fn view_fields(
+        &self,
+        ty: Option<&crate::check::Type>,
+    ) -> Option<&HashSet<crate::ast::PropKey>> {
+        let n = crate::ssa_lower_pass_0_5::generic_views::class_ref(ty?)?;
+        self.facts.ambiguous_views.get(n)
     }
 
     /// See [`ProgramFacts::nonint_reads_run_code`].

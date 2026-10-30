@@ -228,6 +228,14 @@ fn lower_shape(
             };
             composite::lower_arr(ctx, val_op, arr_id, fe_elem, gap, depth)
         }
+        // a view that may hold an instance laid out otherwise walks
+        // the instance it holds (`ssa_lower_pass_0_5::generic_views`)
+        Type::Obj(_) if ctx.proofs.ambiguous_view(fe.as_ref()) => {
+            let boxed = ctx.box_to_any(val_op);
+            let v = emit_any_walk(ctx, boxed, gap, depth);
+            ctx.emit_throw_check(None);
+            v
+        }
         Type::Obj(sid) => {
             let peeled = fe_peel(fe);
             let is_error = fe_is_error_instance(ctx, peeled.as_ref());

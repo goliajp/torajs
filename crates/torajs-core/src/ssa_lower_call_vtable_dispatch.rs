@@ -31,8 +31,10 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{BinOp as SsaBinOp, InstKind, Operand, Type};
 use crate::ssa_lower::{LowerCtx, OBJ_VTABLE_OFF};
 
+mod by_name;
 mod devirt;
 
+pub(crate) use by_name::{applies as by_name_applies, emit as by_name_emit};
 use devirt::devirt_target;
 pub(crate) use devirt::overridden_below;
 
@@ -92,6 +94,11 @@ pub(crate) fn try_lower(
             (None, Some(sig), ctx.f_ret_type_hint(base_fid))
         }
     };
+    if direct_fid.is_none() && by_name::applies(ctx, args[0], method_name) {
+        let recv = ctx.lower_expr(args[0]);
+        let site = (args[0], recv);
+        return Some(by_name::emit(ctx, site, method_name, &args[1..], ret_ty));
+    }
     // every body the slot resolves to is a user method
     let mut holds = crate::ssa_lower::call_hold::Holds::default();
     // the owned temps below release after the call; a throw in a later

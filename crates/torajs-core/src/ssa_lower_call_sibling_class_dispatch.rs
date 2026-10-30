@@ -99,6 +99,19 @@ pub(crate) fn try_lower(
             crate::ssa_lower_call_vtable_dispatch::overridden_below(ctx, &cname, &owners)
         });
 
+    if slot.is_some()
+        && crate::ssa_lower_call_vtable_dispatch::by_name_applies(ctx, recv_id, &method_name)
+    {
+        let ret_ty = ctx.f_ret_type_hint(fid);
+        let site = (recv_id, recv_op);
+        return Some(crate::ssa_lower_call_vtable_dispatch::by_name_emit(
+            ctx,
+            site,
+            &method_name,
+            args,
+            ret_ty,
+        ));
+    }
     let param_tys: Vec<Type> = match ctx.fn_sig_ids.get(&fid).copied() {
         Some(sig_id) => ctx.fn_sigs[sig_id.0 as usize].0.clone(),
         None => Vec::new(),

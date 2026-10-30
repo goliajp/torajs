@@ -105,7 +105,9 @@ pub(crate) fn assert_vtable_slot_abi(
 /// Two instances of one generic root are one population again when a
 /// receiver can hold both (`Box<any>` and `Box<number>`): the call
 /// through it is emitted with one row's signature and can land on
-/// the other's.
+/// the other's. Unless the two lay an argument out apart: every
+/// receiver that can hold both is then an ambiguous view, whose slot
+/// calls dispatch by name (`ssa_lower_pass_0_5::generic_views`).
 fn assert_shared_receivers(roots: &InstanceRoots<'_>, slots: &Claimed<'_>) {
     let mut firsts: Vec<(&SlotOf, &ShapeOf)> = slots.rows.iter().collect();
     firsts.sort();
@@ -117,7 +119,7 @@ fn assert_shared_receivers(roots: &InstanceRoots<'_>, slots: &Claimed<'_>) {
             let (Some(x), Some(y)) = (slots.instances.get(a), slots.instances.get(b)) else {
                 continue;
             };
-            if !roots.shared(x, y) {
+            if !roots.shared(x, y) || roots.laid_apart(x, y) {
                 continue;
             }
             panic!(
@@ -175,10 +177,12 @@ fn assert_dispatch_stub_abi(
                 continue;
             }
             let row = slots.instances.get(root);
+            // a row laid out apart from the stub's own instance is
+            // reached only by name, as above
             if own
                 .as_ref()
                 .zip(row)
-                .is_some_and(|(o, r)| roots.apart(o, r))
+                .is_some_and(|(o, r)| roots.apart(o, r) || roots.laid_apart(o, r))
             {
                 continue;
             }

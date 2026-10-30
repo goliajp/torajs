@@ -151,6 +151,31 @@ pub(crate) fn guarded_load(
     Some(v)
 }
 
+/// The any-lane [[Get]] of the field `name` (slot at `offset`, type
+/// `field_ty`) on an instance the receiver's type does not pin the
+/// layout of (`ssa_lower_pass_0_5::generic_views`), brought into the
+/// slot's type: owned, or Copy. `None` for a slot no answer can cross
+/// into.
+pub(crate) fn foreign_read(
+    ctx: &mut LowerCtx<'_>,
+    obj: ExprId,
+    obj_val: Operand,
+    (offset, field_ty): (u64, Type),
+    name: &str,
+) -> Option<Operand> {
+    let (conv, shown) = convert::conversion(ctx, Some(obj), name, field_ty)?;
+    let got = emit_get(ctx, obj_val, name);
+    let slot = (obj_val, offset);
+    Some(convert::convert(
+        ctx,
+        &conv,
+        got,
+        field_ty,
+        slot,
+        (name, &shown),
+    ))
+}
+
 /// Before a call through the callable field `name`: the call reads
 /// the field (§13.3.6.1 step 1), so a getter installed there runs, and
 /// its answer must be the closure the typed call then invokes from the

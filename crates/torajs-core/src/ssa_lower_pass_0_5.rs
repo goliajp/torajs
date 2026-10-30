@@ -19,6 +19,7 @@ use crate::ast::{GenericStructDecls, PropKey};
 use std::collections::{HashMap, HashSet};
 
 pub(crate) mod arr_head_census;
+pub(crate) mod generic_views;
 pub(crate) mod live_field_census;
 pub(crate) mod value_class_census;
 pub use value_class_census::queries::{value_class_inits, value_class_names, value_class_verdicts};
@@ -210,7 +211,6 @@ pub(crate) fn run(
         }
     }
 
-    let class_name_to_tag = class_tags(ast);
     let value_inits = value_class_census::value_sids(
         &value_class_names,
         &aliases,
@@ -235,11 +235,12 @@ pub(crate) fn run(
             twins_unreachable: !dead_twins.is_empty(),
             assigned: Default::default(),
             catch: catch_types,
+            ambiguous_views: generic_views::ambiguous_views(ast, expr_types),
         }),
         generic_struct_decls,
         struct_layouts,
         inst_memo,
-        class_name_to_tag,
+        class_name_to_tag: class_tags(ast),
     }
 }
 

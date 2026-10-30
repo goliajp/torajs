@@ -17,8 +17,10 @@
 
 use std::cell::OnceCell;
 
-use crate::ast::Ast;
+use crate::ast::{Ast, PropKey};
+use crate::check::Type;
 use crate::check_pipeline::{TypeAliasTables, collect_type_alias_tables};
+use crate::check_type_ann::{expand_instantiation_full, resolve_type_ann_full};
 
 /// Record the type-argument annotations a class factory, chain
 /// method or dispatcher instance was minted under, into
@@ -73,15 +75,82 @@ impl<'a> InstanceRoots<'a> {
 
     /// [`Self::of`], with the root and arguments kept apart.
     pub(crate) fn instance(&self, c: &str, mono: &str) -> Instance {
-        let ast = self.ast;
-        let Some(mut subst) = self.own_subst(c, mono) else {
-            let root = super::hierarchy_root(ast, c);
+        let Some(subst) = self.own_subst(c, mono) else {
+            let root = super::hierarchy_root(self.ast, c);
             return Instance {
                 key: root.clone(),
                 root,
                 args: Vec::new(),
             };
         };
+        self.up_from(c, subst)
+    }
+
+    /// The instance a value of the checked class type `name` belongs
+    /// to: a generic instantiation (`Box<any>`, `Loud<number>`) keys
+    /// through its written arguments, a plain class as its row does.
+    pub(crate) fn of_ref(&self, name: &str) -> Instance {
+        let Some((c, args)) = name.strip_suffix('>').and_then(|n| n.split_once('<')) else {
+            return self.of_row(name);
+        };
+        let tps = self
+            .ast
+            .class_type_params
+            .get(c)
+            .map_or(&[][..], Vec::as_slice);
+        let args = crate::check_type_ann::split_top_pipe(args);
+        if self.ast.mono_type_args.is_empty() || tps.len() != args.len() {
+            return self.of_row(c);
+        }
+        let subst = tps
+            .iter()
+            .zip(args)
+            .map(|(tp, a)| (tp.clone(), lane_free(a)))
+            .collect();
+        self.up_from(c, subst)
+    }
+
+    /// The root's fields as the instance `i` types them, in layout
+    /// order; `None` for a key with no arguments or one that does not
+    /// resolve.
+    pub(crate) fn fields(&self, i: &Instance) -> Option<Vec<(PropKey, Type)>> {
+        if i.args.is_empty() {
+            return None;
+        }
+        let t = self.tables();
+        let ann = format!("{}<{}>", i.root, i.args.join("|"));
+        match expand_instantiation_full(&ann, &t.aliases, &[], &t.generic_alias_decls)? {
+            Type::Struct(f) => Some(f.to_vec()),
+            _ => None,
+        }
+    }
+
+    /// Whether two instances of one root lay some argument out in
+    /// different registers or slots (`Box<number>`'s float against
+    /// `Box<any>`'s boxed value): a body of one entered with the
+    /// other's values reads the wrong bits.
+    pub(crate) fn laid_apart(&self, a: &Instance, b: &Instance) -> bool {
+        a.root == b.root
+            && a.args.len() == b.args.len()
+            && a.args.iter().zip(&b.args).any(|(x, y)| {
+                let t = self.tables();
+                let r = |s: &str| {
+                    resolve_type_ann_full(s, &t.aliases, &[], &t.generic_alias_decls)
+                        .map(|t| repr(&t))
+                };
+                r(x) != r(y)
+            })
+    }
+
+    fn tables(&self) -> &TypeAliasTables {
+        self.tables
+            .get_or_init(|| collect_type_alias_tables(self.ast))
+    }
+
+    /// `c`'s instance under `subst` (its type params bound), composed
+    /// up the written heritage to the root.
+    fn up_from(&self, c: &str, mut subst: Vec<(String, String)>) -> Instance {
+        let ast = self.ast;
         let mut cur = c.to_string();
         let mut hops = ast.class_parents.len() + 1;
         while let Some(p) = ast.class_parents.get(&cur).and_then(|p| p.clone()) {
@@ -181,6 +250,20 @@ impl<'a> InstanceRoots<'a> {
                 || ann.to_string(),
                 |ty| crate::check_type_to_ann::type_to_ann(&ty),
             )
+    }
+}
+
+/// How a value of `t` sits in a slot or register: a float, a boolean,
+/// a string, a boxed value of any kind, or a pointer to a cell.
+/// `undefined` beside a scalar keeps the scalar's slot (its sentinel).
+pub(crate) fn repr(t: &Type) -> char {
+    match t {
+        Type::Number | Type::Literal(crate::check::Lit::Num(_)) => 'n',
+        Type::Boolean | Type::Literal(crate::check::Lit::Bool(_)) => 'b',
+        Type::String | Type::Literal(crate::check::Lit::Str(_)) => 's',
+        Type::Any | Type::Union(_) => 'a',
+        Type::Nullable(t) => repr(t),
+        _ => 'p',
     }
 }
 
@@ -309,5 +392,26 @@ mod tests {
         let r = InstanceRoots::new(&pre);
         assert_eq!(r.of("A", "__cm_A__get"), "Box");
         assert_eq!(r.of("Box", "__cm_Box__get$$_f64"), "Box");
+    }
+
+    #[test]
+    fn a_checked_class_type_keys_through_its_written_arguments() {
+        let ast = chain();
+        let r = InstanceRoots::new(&ast);
+        assert_eq!(r.of_ref("Box<any>").key, "Box<any>");
+        assert_eq!(r.of_ref("Loud<number>").key, "Box<number>");
+        assert_eq!(r.of_ref("A").key, "Box<number>");
+    }
+
+    #[test]
+    fn instances_lay_apart_only_on_another_repr() {
+        let ast = chain();
+        let r = InstanceRoots::new(&ast);
+        let num = r.of_ref("Box<number>");
+        assert!(r.laid_apart(&r.of_ref("Box<any>"), &num));
+        assert!(r.laid_apart(&num, &r.of_ref("Box<string>")));
+        // two widths of `number`, and a subclass of the same instance
+        assert!(!r.laid_apart(&num, &r.of_row("Box$$_f64")));
+        assert!(!r.laid_apart(&num, &r.of_row("A")));
     }
 }

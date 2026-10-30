@@ -162,7 +162,10 @@ pub(crate) fn try_lower(
     // A struct member a write of the program can shadow is read live
     // too, as `Object.values` reads it: a getter the walk runs may
     // delete or hide a later member.
-    let live = crate::ssa_lower_struct_own_props::obj_member_shadowed(ctx, &arg_ty, args[0]);
+    // So is a view that may hold an instance laid out otherwise
+    // (`ssa_lower_pass_0_5::generic_views`).
+    let live = crate::ssa_lower_struct_own_props::obj_member_shadowed(ctx, &arg_ty, args[0])
+        || ctx.proofs.ambiguous_view(ctx.expr_types.get(&args[0]));
     let (arg_op, arg_ty) = if ctx.own_keys_walk_at_runtime(&arg_ty) || live {
         (ctx.box_to_any(arg_op), Type::Any)
     } else {

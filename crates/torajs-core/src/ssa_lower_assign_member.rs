@@ -250,6 +250,15 @@ fn lower_obj_assign(
     // accessors — box the receiver and ride the any-member set lane,
     // whose runtime tail owns the +24 expando dict and the accessor
     // dispatch (getter-only throws the same readonly TypeError there).
+    // a view that may hold an instance laying this field out in
+    // another repr writes it by the instance's own layout
+    // (`ssa_lower_pass_0_5::generic_views`)
+    if ctx.proofs.ambiguous_field(ctx.expr_types.get(&obj), field) {
+        let boxed = ctx.box_to_any(obj_val);
+        return crate::ssa_lower_assign_member_any::lower_dynobj_assign(
+            ctx, eid, boxed, field, value, &None, false,
+        );
+    }
     if !ctx.struct_layouts[sid.0 as usize]
         .iter()
         .any(|(n, _)| n == field)
