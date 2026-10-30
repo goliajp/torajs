@@ -268,33 +268,11 @@ pub fn resolve_imports(
             ns_star_feed,
         );
     }
-
-    types_lane::inject_ambient_classes(ast, &mut st);
-    module_scope::mark_foreign_reads(ast, &st, &entry_seed);
-    // §16.2.1.5/.6 post-BFS judgment + final assembly + dead-copy
-    // sweep — see `splice::settle_and_splice`.
-    splice::settle_and_splice(
-        ast,
-        &st.graph,
-        st.injections_by_path,
-        &dyn_table,
-        &st.ns,
-        &st.ambiguous_locals,
-        &entry_seed,
-        &st.ledger.nested,
-        &st.dyn_eval_bodies,
-        &st.entry_self_bindings,
-    )?;
-    // The namespace read lands on whatever spelling the field claimed,
-    // which may be a repeat's alias binding — so it goes first, and
-    // the alias follow carries the new references to the binding.
-    namespace_objlit::read_through_namespace(ast);
-    repeat_request::follow_aliases(ast, &st.repeat_aliases);
-    types_lane::inject_type_aliases(ast, &st.type_aliases, &st.landed_by_path);
-    Ok(st.closure_files)
+    assemble::assemble(ast, st, &entry_seed, &dyn_table)
 }
 
 mod ambient_class;
+mod assemble;
 mod dead_lib_exprs;
 mod deconflict;
 mod default_binding;
