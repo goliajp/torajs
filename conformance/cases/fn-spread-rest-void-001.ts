@@ -46,3 +46,17 @@ const v: any = () => {
 t(v);
 t(v, v);
 t(...held, v);
+
+// a `=> void` array parameter may push a function returning nothing,
+// and a reader typed by the caller's element sees what it returns
+function pushes(fs: (() => void)[]) {
+  fs.push(() => {});
+}
+const fs2: (() => string)[] = [() => "x"];
+pushes(fs2);
+console.log(fs2.length, fs2[0]().length);
+try {
+  console.log(fs2[1]().length);
+} catch (e) {
+  console.log("caught", e instanceof TypeError);
+}
