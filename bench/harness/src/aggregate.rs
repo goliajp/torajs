@@ -115,6 +115,20 @@ pub fn aggregate(outcomes: Vec<RunOutcome>) -> RunOutcome {
         .flat_map(|o| o.retries.iter().cloned())
         .collect();
 
+    // a pass after the first can meet the cache too: one whose `{out}`
+    // went missing looks an entry up, and a comparator can upgrade
+    // between passes
+    base.cache_rejected = outcomes.iter().find_map(|o| o.cache_rejected.clone());
+    base.version_at_check = outcomes.iter().find_map(|o| o.version_at_check.clone());
+    let mut versions: Vec<&str> = Vec::new();
+    for v in outcomes.iter().filter_map(|o| o.runtime_version.as_deref()) {
+        if !versions.contains(&v) {
+            versions.push(v);
+        }
+    }
+    // every version that built a pass, in pass order
+    base.runtime_version = (!versions.is_empty()).then(|| versions.join(" | "));
+
     // surface the first error if the aggregate failed; clear it otherwise
     base.error = if base.status == Status::Failed {
         outcomes.iter().find_map(|o| o.error.clone())
@@ -122,4 +136,44 @@ pub fn aggregate(outcomes: Vec<RunOutcome>) -> RunOutcome {
         None
     };
     base
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::outcome::CacheRejected;
+
+    fn pass(version: &str) -> RunOutcome {
+        RunOutcome {
+            runtime_version: Some(version.into()),
+            ..RunOutcome::new("k", "cp")
+        }
+    }
+
+    #[test]
+    fn a_later_pass_s_cache_rejection_reaches_the_row() {
+        let rejected = CacheRejected {
+            recorded: "a".into(),
+            copied: Some("b".into()),
+        };
+        let second = RunOutcome {
+            cache_rejected: Some(rejected.clone()),
+            ..pass("cp-1.0")
+        };
+        let row = aggregate(vec![pass("cp-1.0"), second, pass("cp-1.0")]);
+        assert_eq!(row.cache_rejected, Some(rejected));
+        assert_eq!(row.runtime_version.as_deref(), Some("cp-1.0"));
+        assert_eq!(aggregate(vec![pass("cp-1.0"); 2]).cache_rejected, None);
+    }
+
+    #[test]
+    fn a_version_that_moved_between_passes_is_kept() {
+        let moved = RunOutcome {
+            version_at_check: Some("cp-1.0".into()),
+            ..pass("cp-2.0")
+        };
+        let row = aggregate(vec![pass("cp-1.0"), moved.clone(), moved]);
+        assert_eq!(row.runtime_version.as_deref(), Some("cp-1.0 | cp-2.0"));
+        assert_eq!(row.version_at_check.as_deref(), Some("cp-1.0"));
+    }
 }
