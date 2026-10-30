@@ -47,6 +47,14 @@ fn jsx_without_the_classic_runtime_stays_unsupported() {
         tsx_gate("/** @jsxRuntime classic */ const e = <a />;"),
         Ok(())
     );
+    assert_eq!(
+        tsx_gate("/** @jsxRuntime classic */ class C { m() { return <this.Row />; } }"),
+        Err(3)
+    );
+    assert_eq!(
+        tsx_gate("/** @jsxRuntime classic */ const e = <a __proto__={null} />;"),
+        Err(3)
+    );
 }
 
 mod iface;

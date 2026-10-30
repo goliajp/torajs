@@ -26,6 +26,9 @@ pub fn desugar_jsx(ast: &mut Ast, from: usize) -> Result<(), String> {
             "JSX is not supported yet at {at}: the element parses, but nothing lowers it"
         ));
     }
+    if let Some(why) = unsupported(ast, from, &cfg) {
+        return Err(format!("JSX is not supported yet at {at}: {why}"));
+    }
     for i in from..ast.exprs.len() {
         if let Expr::Jsx(el) = &ast.exprs[i] {
             let el = (**el).clone();
@@ -40,6 +43,29 @@ pub fn desugar_jsx(ast: &mut Ast, from: usize) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Forms the rewrite cannot place yet. A `this` built here has not
+/// passed the parser's own handling (a generator method's receiver, a
+/// static member's class), so it would read the wrong value; and a
+/// `__proto__` attribute sets the props' prototype (§B.3.1), which a
+/// plain key does not. Both are refused rather than lowered wrong.
+fn unsupported(ast: &Ast, from: usize, cfg: &JsxConfig) -> Option<&'static str> {
+    if cfg.factory[0] == "this" || cfg.fragment[0] == "this" {
+        return Some("a factory read off `this` is not lowered");
+    }
+    for e in &ast.exprs[from..] {
+        let Expr::Jsx(el) = e else { continue };
+        if matches!(&el.name, Some(JsxName::Member(p)) if p[0] == "this") {
+            return Some("a member tag read off `this` is not lowered");
+        }
+        let proto =
+            |a: &JsxAttr| matches!(a, JsxAttr::Named { ns: None, name, .. } if name == "__proto__");
+        if el.attrs.iter().any(proto) {
+            return Some("a `__proto__` attribute is not lowered");
+        }
+    }
+    None
 }
 
 /// A lowercase name, or one holding `-` or a namespace, is an
