@@ -13,7 +13,7 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    BinOp, BlockId, FuncId, Function, IPred, InstKind, Operand, Terminator, Type, ValueId,
+    BinOp, BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, Terminator, Type, ValueId,
 };
 
 use crate::phi_promote::cfg_preds;
@@ -27,11 +27,12 @@ pub(super) const FLAG_OBJ_EXOTIC_FIELD: u16 = 1 << 15;
 pub(super) const LEG_BITS: u32 = ((FLAG_FROZEN | FLAG_OBJ_EXOTIC_FIELD) as u32) << 16;
 
 /// On entry to a block: the group's header holds one of `bits`, as
-/// the test of the loaded header `word` found it.
+/// the test of the loaded header `word` (masked to `masked`) found it.
 #[derive(Clone, Copy)]
 struct Fact {
     group: ValueId,
     word: ValueId,
+    masked: ValueId,
     bits: u32,
 }
 
@@ -46,19 +47,24 @@ pub(super) fn unguarded(
         _ => None,
     };
     let mut out = HashSet::default();
-    let mut facts = Facts::new(func, &own);
+    let mut facts = None;
     for (bi, block) in func.blocks.iter().enumerate() {
-        let mut fact = facts.at(bi);
+        // the fact on entry, once a leg in this block asks for it
+        let mut fact = None;
         for inst in &block.insts {
             match &inst.kind {
                 InstKind::Call(f, args) if legs.contains(f) => {
-                    if let Some(g) = args.first().and_then(own)
-                        && !fact.is_some_and(|ft| ft.group == g && ft.bits & LEG_BITS == ft.bits)
-                    {
+                    let Some(g) = args.first().and_then(own) else {
+                        continue;
+                    };
+                    let ft = *fact.get_or_insert_with(|| {
+                        facts.get_or_insert_with(|| Facts::new(func, &own)).at(bi)
+                    });
+                    if !ft.is_some_and(|ft: Fact| ft.group == g && ft.bits & LEG_BITS == ft.bits) {
                         out.insert(g);
                     }
                 }
-                InstKind::Store(_, ptr, off) if *off < 8 && own(ptr).is_some() => fact = None,
+                InstKind::Store(_, ptr, off) if *off < 8 && own(ptr).is_some() => fact = Some(None),
                 _ => {}
             }
         }
@@ -71,7 +77,6 @@ struct Facts<'a, F> {
     own: &'a F,
     index: HashMap<BlockId, usize>,
     preds: Vec<Vec<BlockId>>,
-    defs: HashMap<ValueId, &'a InstKind>,
     memo: Vec<Option<Option<Fact>>>,
 }
 
@@ -83,18 +88,11 @@ impl<'a, F: Fn(&Operand) -> Option<ValueId>> Facts<'a, F> {
             .enumerate()
             .map(|(i, b)| (b.id, i))
             .collect();
-        let defs = func
-            .blocks
-            .iter()
-            .flat_map(|b| &b.insts)
-            .filter_map(|i| Some((i.result?, &i.kind)))
-            .collect();
         Self {
             func,
             own,
             index,
             preds: cfg_preds(func),
-            defs,
             memo: vec![None; func.blocks.len()],
         }
     }
@@ -129,20 +127,29 @@ impl<'a, F: Fn(&Operand) -> Option<ValueId>> Facts<'a, F> {
         } = &pred.term
             && then_blk != else_blk
         {
-            let test = self
-                .bit_test(cond)
-                .and_then(|(src, k)| self.header_bits(src, k));
+            let test = bit_test(&pred.insts, cond);
             if *then_blk == to
-                && let Some((group, word, bits)) = test
+                && let Some((masked, src, k)) = test
+                && let Some((group, word, bits)) = self.header_bits(&pred.insts, src, k)
             {
-                return Some(Fact { group, word, bits });
+                return Some(Fact {
+                    group,
+                    word,
+                    masked,
+                    bits,
+                });
             }
             let through = self.through(pi)?;
             return match test {
-                Some((_, word, k)) if *else_blk == to && word == through.word => Some(Fact {
-                    bits: through.bits & !k,
-                    ..through
-                }),
+                // every bit of `k` the word holds is clear on this edge
+                Some((_, src, k))
+                    if *else_blk == to && (src == through.word || src == through.masked) =>
+                {
+                    Some(Fact {
+                        bits: through.bits & !k,
+                        ..through
+                    })
+                }
                 _ => Some(through),
             };
         }
@@ -160,40 +167,46 @@ impl<'a, F: Fn(&Operand) -> Option<ValueId>> Facts<'a, F> {
         (!stores).then_some(fact)
     }
 
-    /// `(src & K) != 0` → `(src, K)`.
-    fn bit_test(&self, cond: &Operand) -> Option<(ValueId, u32)> {
-        let Operand::Value(c) = cond else { return None };
-        let InstKind::ICmp(IPred::Ne, Operand::Value(m), Operand::ConstI32(0)) =
-            self.defs.get(c)?
-        else {
-            return None;
-        };
-        match self.defs.get(m)? {
-            InstKind::BinOp(BinOp::And, Operand::Value(src), Operand::ConstI32(k))
-            | InstKind::BinOp(BinOp::And, Operand::ConstI32(k), Operand::Value(src)) => {
-                Some((*src, *k as u32))
-            }
-            _ => None,
-        }
-    }
-
-    /// `src & k` as bits of a group's header word: `src` is the word
-    /// `load i32 %cell +4` itself or that word masked by a constant.
-    /// The group, the word, and the bits `k` keeps of it.
-    fn header_bits(&self, src: ValueId, k: u32) -> Option<(ValueId, ValueId, u32)> {
-        let at_header = |v: &ValueId| match self.defs.get(v)? {
+    /// `src & k` as bits of a group's header word, `src` defined in
+    /// `insts`: the word `load i32 %cell +4` itself, or that word
+    /// masked by a constant. The group, the word, and the bits `k`
+    /// keeps of it.
+    fn header_bits(&self, insts: &[Inst], src: ValueId, k: u32) -> Option<(ValueId, ValueId, u32)> {
+        let at_header = |v: ValueId| match def(insts, v)? {
             InstKind::Load(Type::I32, ptr, 4) => (self.own)(ptr),
             _ => None,
         };
-        if let Some(g) = at_header(&src) {
+        if let Some(g) = at_header(src) {
             return Some((g, src, k));
         }
-        match self.defs.get(&src)? {
-            InstKind::BinOp(BinOp::And, Operand::Value(w), Operand::ConstI32(m))
-            | InstKind::BinOp(BinOp::And, Operand::ConstI32(m), Operand::Value(w)) => {
-                at_header(w).map(|g| (g, *w, k & *m as u32))
-            }
-            _ => None,
-        }
+        let (w, m) = and_const(def(insts, src)?)?;
+        at_header(w).map(|g| (g, w, k & m))
     }
+}
+
+/// `(src & k) != 0` with both instructions in `insts` → the masked
+/// value, `src`, and `k`.
+fn bit_test(insts: &[Inst], cond: &Operand) -> Option<(ValueId, ValueId, u32)> {
+    let Operand::Value(c) = cond else { return None };
+    let InstKind::ICmp(IPred::Ne, Operand::Value(m), Operand::ConstI32(0)) = def(insts, *c)? else {
+        return None;
+    };
+    let (src, k) = and_const(def(insts, *m)?)?;
+    Some((*m, src, k))
+}
+
+/// `v & k` → `(v, k)`.
+fn and_const(kind: &InstKind) -> Option<(ValueId, u32)> {
+    match kind {
+        InstKind::BinOp(BinOp::And, Operand::Value(v), Operand::ConstI32(k))
+        | InstKind::BinOp(BinOp::And, Operand::ConstI32(k), Operand::Value(v)) => {
+            Some((*v, *k as u32))
+        }
+        _ => None,
+    }
+}
+
+/// The instruction of `insts` that defines `v`.
+fn def(insts: &[Inst], v: ValueId) -> Option<&InstKind> {
+    insts.iter().find(|i| i.result == Some(v)).map(|i| &i.kind)
 }
