@@ -239,10 +239,8 @@ unsafe fn invoke_getter(recv: *mut c_void, acc: StructAccessor) -> AnyValue {
 /// resolved:
 ///
 /// * `Some(true)`: a setter ran with the value as its argument;
-/// * `Some(false)`: a GET-ONLY property refused (ES §10.1.9.2 step 3,
-///   its [[Set]] is undefined). With `throw_on_refusal` (strict code,
-///   §6.2.5.6) the TypeError is recorded; sloppy code and Reflect.set
-///   only see the refusal.
+/// * `Some(false)`: a GET-ONLY property refused (§10.1.9.2 step 3); the
+///   TypeError is recorded only with `throw_on_refusal` (§6.2.5.6).
 ///
 /// `None` = not an accessor at all — the caller keeps its own answer
 /// for a data field (a typed struct through `any` cannot grow a

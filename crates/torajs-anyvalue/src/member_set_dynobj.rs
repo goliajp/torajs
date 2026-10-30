@@ -13,6 +13,7 @@ use crate::nanbox::as_void_ptr;
 use crate::member_set::{
     __torajs_dynobj_has, __torajs_throw_type_error, drop_payload, dynobj_set_flavored,
 };
+use crate::member_set_proto_root::{refuse_getter_only, struct_getter_only, virtual_getter_only};
 use crate::nanbox::AnyValue;
 use crate::nanbox_encode::__torajs_anyv_box_from_pair;
 
@@ -170,9 +171,13 @@ pub(crate) unsafe fn inherited_set_walk(
                 });
             }
             let Some(dict) = crate::member_set_proto_root::entry_dict(cell) else {
-                // A shape whose property face this walk does not model
-                // (a struct parent's accessors are a recorded
-                // boundary) — the own-create fall-through stands.
+                // A struct parent's getter-only accessor refuses whatever
+                // the receiver. Its setter half (it needs the original
+                // receiver) and any shape this walk does not model are a
+                // recorded boundary: the own-create fall-through stands.
+                if struct_getter_only(cell, key) {
+                    return Some(refuse_getter_only(tag, value, throw_on_refusal));
+                }
                 break;
             };
             if dict.is_null() || __torajs_dynobj_has(dict, key as *const c_void) == 0 {
@@ -180,13 +185,7 @@ pub(crate) unsafe fn inherited_set_walk(
                 // the same as the chain ending: a builtin prototype's
                 // virtual accessor may.
                 if virtual_getter_only(cell, key) {
-                    drop_payload(tag, value);
-                    if throw_on_refusal {
-                        __torajs_throw_type_error(
-                            c"Attempted to assign to readonly property.".as_ptr(),
-                        );
-                    }
-                    return Some(0);
+                    return Some(refuse_getter_only(tag, value, throw_on_refusal));
                 }
                 level = crate::member_set_proto_root::chain_parent(cell);
                 continue;
@@ -223,23 +222,6 @@ pub(crate) unsafe fn inherited_set_walk(
         }
     }
     None
-}
-
-/// Whether `cell` is a builtin prototype carrying `key` as one of its
-/// virtual accessors (§22.2.6 RegExp's `flags` / flag booleans /
-/// `source`, Map / Set `size`, the buffer views' getters). Every one
-/// is `{ get, set: undefined }`, so §10.1.9.2 step 3.d refuses the
-/// write.
-///
-/// # Safety
-/// `cell` is a live object cell; `key` is a live key cell.
-unsafe fn virtual_getter_only(cell: u64, key: *mut c_void) -> bool {
-    unsafe {
-        let ptag = torajs_rc::builtin_proto::__torajs_builtin_proto_tag_of(cell as *const c_void);
-        ptag >= 0
-            && (key.cast::<u8>().add(4) as *const u16).read() == torajs_rc::Tag::Str as u16
-            && crate::method_support_proto_accessor::live_accessor_mid(ptag, key).is_some()
-    }
 }
 
 /// `Tag::DynObj` receiver — the ordinary own-entry write, plus the

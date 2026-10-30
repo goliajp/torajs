@@ -144,3 +144,57 @@ pub(crate) unsafe fn entry_dict(cell: u64) -> Option<*const c_void> {
     }
     None
 }
+
+/// Whether `cell` is a builtin prototype carrying `key` as one of its
+/// virtual accessors (§22.2.6 RegExp's `flags` / flag booleans /
+/// `source`, Map / Set `size`, the buffer views' getters). Every one
+/// is `{ get, set: undefined }`, so §10.1.9.2 step 3.d refuses the
+/// write.
+///
+/// # Safety
+/// `cell` is a live object cell; `key` is a live key cell.
+pub(crate) unsafe fn virtual_getter_only(cell: u64, key: *mut c_void) -> bool {
+    unsafe {
+        let ptag = torajs_rc::builtin_proto::__torajs_builtin_proto_tag_of(cell as *const c_void);
+        ptag >= 0
+            && (key.cast::<u8>().add(4) as *const u16).read() == torajs_rc::Tag::Str as u16
+            && crate::method_support_proto_accessor::live_accessor_mid(ptag, key).is_some()
+    }
+}
+
+/// Whether `cell` is a struct whose live accessor `key` has a getter
+/// and no setter, so §10.1.9.2 step 3.d refuses the write.
+///
+/// # Safety
+/// `cell` is a live object cell; `key` is a live key cell.
+pub(crate) unsafe fn struct_getter_only(cell: u64, key: *mut c_void) -> bool {
+    use crate::struct_probe::{KIND_GETTER, KIND_SETTER, resolve};
+    let ptr = cell as *mut c_void;
+    unsafe {
+        if ptr.cast::<u8>().add(4).cast::<u16>().read() != Tag::Obj as u16
+            || crate::member_get_layout::obj_user_proto_raised(ptr)
+        {
+            return false;
+        }
+        let k = torajs_rc::str_wtf8::StrWtf8::of(key);
+        let prop = core::slice::from_raw_parts(k.as_ptr(), k.len() as usize);
+        resolve(ptr, prop, KIND_SETTER).is_none() && resolve(ptr, prop, KIND_GETTER).is_some()
+    }
+}
+
+/// A getter-only link's refusal: the payload is spent, and strict code
+/// (§6.2.5.6) records the TypeError. Answers the refused verdict, 0.
+///
+/// # Safety
+/// `(tag, value)` is a payload the caller owns.
+pub(crate) unsafe fn refuse_getter_only(tag: u64, value: u64, throw_on_refusal: bool) -> i64 {
+    unsafe {
+        crate::member_set::drop_payload(tag, value);
+        if throw_on_refusal {
+            crate::member_set::__torajs_throw_type_error(
+                c"Attempted to assign to readonly property.".as_ptr(),
+            );
+        }
+    }
+    0
+}
