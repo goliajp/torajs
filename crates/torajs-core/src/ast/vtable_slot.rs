@@ -209,21 +209,21 @@ pub(crate) fn bare_repr(ann: &str) -> String {
     }
 }
 
-/// Every vtable slot's rows, keyed by method name then by the
-/// instance of the hierarchy each row belongs to
-/// ([`instance::InstanceRoots`]). This IS the population — same method names, same per-class
-/// spellings (bare and mono-suffixed), same grouping by root — that
-/// `num_width::slot_abi::slot_unions` unions widths over. It has to
-/// be: that pass is what makes these rows' widths agree, and a slot
-/// the two passes disagree about is a slot nobody checks.
+/// Every vtable slot's rows, keyed by method name then by the instance
+/// of the hierarchy each row belongs to ([`instance::InstanceRoots`]):
+/// the population `num_width::slot_abi::slot_unions` unions widths
+/// over (same method names, same bare and mono-suffixed spellings). It
+/// has to be: that pass makes these rows' widths agree, and a slot the
+/// two passes disagree about is a slot nobody checks.
 pub(crate) fn slot_groups_by_name(ast: &Ast) -> Vec<(String, HashMap<String, Vec<String>>)> {
-    let decls: Vec<String> = super::toplevel_stmts_flat(ast)
+    let mut decls: Vec<String> = super::toplevel_stmts_flat(ast)
         .into_iter()
         .filter_map(|s| match s {
             Stmt::FnDecl { name, .. } => Some(name.clone()),
             _ => None,
         })
         .collect();
+    decls.sort();
     let mut classes: Vec<&String> = ast.class_parents.keys().collect();
     classes.sort();
     let mut names: Vec<&String> = ast.method_index.keys().collect();
@@ -234,15 +234,11 @@ pub(crate) fn slot_groups_by_name(ast: &Ast) -> Vec<(String, HashMap<String, Vec
         let mut by_root: HashMap<String, Vec<String>> = HashMap::new();
         for c in &classes {
             let prefix = format!("__cm_{c}__{m}");
-            let mut cms: Vec<&String> = decls
-                .iter()
-                .filter(|k| {
-                    k.strip_prefix(prefix.as_str())
-                        .is_some_and(|r| r.is_empty() || r.starts_with("$$"))
-                })
-                .collect();
-            cms.sort();
-            for cm in cms {
+            let rows = decls.iter().filter(|k| {
+                (k.strip_prefix(prefix.as_str()))
+                    .is_some_and(|r| r.is_empty() || r.starts_with("$$"))
+            });
+            for cm in rows {
                 by_root.entry(roots.of(c, cm)).or_default().push(cm.clone());
             }
         }
