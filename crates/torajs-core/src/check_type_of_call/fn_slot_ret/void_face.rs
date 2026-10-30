@@ -60,6 +60,9 @@ pub(super) fn holds_value(checker: &mut Checker, ast: &Ast, callee: ExprId) -> b
         None => {
             let stores = match slot {
                 Slot::Let(n, init) => let_stores(ast, n, init),
+                Slot::Param(n, owner) if settles_executor(ast, &owner, n) => {
+                    Some(assign_stores(ast, n).collect())
+                }
                 Slot::Param(n, owner) => {
                     param_stores(ast, &owner, n).map(|s| s.into_iter().map(|(_, e)| e).collect())
                 }
@@ -73,6 +76,46 @@ pub(super) fn holds_value(checker: &mut Checker, ast: &Ast, callee: ExprId) -> b
         }
     };
     !kept
+}
+
+/// Is `n` one of the first two parameters of the closure literal
+/// `owner` handed straight to `new Promise`? The constructor calls it
+/// with the promise's resolving functions (§27.2.3.1 step 9), and each
+/// of them returns `undefined` on every path (§27.2.1.3.1, §27.2.1.3.2);
+/// only an assignment to the name stores anything else. A
+/// literal that names itself is called by that name too, so it is not
+/// such a closure.
+fn settles_executor(ast: &Ast, owner: &str, n: &str) -> bool {
+    use crate::ast_desugar_builtin_new::promise::context::executor_helper;
+    let params = ast.stmts.iter().find_map(|s| match s {
+        Stmt::FnDecl { name, params, .. } if name == owner => Some(params),
+        _ => None,
+    });
+    let Some(params) = params else {
+        return false;
+    };
+    let at = (params.iter())
+        .filter(|p| !p.name.starts_with("__"))
+        .position(|p| p.name == n);
+    if !at.is_some_and(|i| i < 2) {
+        return false;
+    }
+    let mut site = None;
+    for (i, e) in ast.exprs.iter().enumerate() {
+        match e {
+            Expr::Closure { fn_name, .. } if fn_name == owner => site = Some(ExprId(i as u32)),
+            Expr::Ident(g) if g == owner => return false,
+            _ => {}
+        }
+    }
+    let Some(site) = site else {
+        return false;
+    };
+    ast.exprs.iter().any(|e| {
+        matches!(e, Expr::Call { callee, args }
+            if args.first() == Some(&site)
+                && matches!(ast.get_expr(*callee), Expr::Ident(h) if executor_helper(h).is_some()))
+    })
 }
 
 /// The binding, parameter or census slot `callee` reads, keyed apart
