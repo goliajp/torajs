@@ -12,7 +12,7 @@
 //! | 3     | [`FLAG_ARR_ANY`] (Arr) / [`FLAG_FN_GENERATOR`] (Closure) | disjoint-by-tag |
 //! | 4     | [`FLAG_FROZEN`] | universal |
 //! | 5     | [`FLAG_BUFFERED`] | universal (cycle collector) |
-//! | 6     | NULL_PROTO (torajs-dynobj private, DynObj) / [`FLAG_CLASS_METHOD_THIS_FREE`] (Closure) / [`FLAG_ARR_SPARSE_TAIL`] (Arr) / [`FLAG_OBJ_USER_PROTO`] (Obj) | disjoint-by-tag |
+//! | 6     | NULL_PROTO (torajs-dynobj private, DynObj) / [`FLAG_CLASS_METHOD_THIS_FREE`] / [`FLAG_CLOSURE_ANY_RECEIVER`] (Closure) / [`FLAG_ARR_SPARSE_TAIL`] (Arr) / [`FLAG_OBJ_USER_PROTO`] (Obj) | disjoint-by-tag |
 //! | 7     | [`FLAG_ERROR`] (Obj) / [`FLAG_ARR_LENGTH_RO`] (Arr) / [`FLAG_FN_ASYNC`] (Closure) / KEY_DELETED (torajs-dynobj private, DynObj) | disjoint-by-tag |
 //! | 8     | [`FLAG_NON_EXTENSIBLE`] | universal |
 //! | 9     | [`FLAG_SEALED`] | universal |
@@ -201,6 +201,15 @@ pub const FLAG_CLOSURE_RECV_FIRST: u16 = 1 << 12;
 /// thisArgument. Bit 6 is Tag::Closure-private (disjoint-by-tag
 /// reuse of the DynObj NULL_PROTO bit).
 pub const FLAG_CLASS_METHOD_THIS_FREE: u16 = 1 << 6;
+/// Tag::Closure cell of an object literal's accessor whose body runs
+/// correctly under ANY receiver: it never reads `this`, or its boxed
+/// adapter hands a receiver of another layout to the
+/// receiver-polymorphic twin. Without it the body reads `this` at the
+/// literal's own struct offsets, sound only for a receiver of that
+/// layout. The same bit as [`FLAG_CLASS_METHOD_THIS_FREE`], which marks
+/// runtime-minted class-method faces only (told apart by their native
+/// entry); both say the body may run against any receiver.
+pub const FLAG_CLOSURE_ANY_RECEIVER: u16 = 1 << 6;
 /// `Tag::Arr` cell whose logical `len` exceeds its materialized slot
 /// extent (RFC 20260810-arr-sparse-grow) — `arr.length = N` past the
 /// dense limit writes only the length field (§10.4.2.4 grow is

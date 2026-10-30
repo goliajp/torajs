@@ -198,11 +198,12 @@ unsafe fn chain_holder(ptr: *mut c_void, key: *const c_void) -> Option<*mut c_vo
 /// the caller's own path keeps.
 ///
 /// An object literal's accessor body types `this` as the literal's
-/// own struct and has no twin. Its boxed entry hands the body a
-/// receiver that fits that layout as it is, copies a dynobj into a
-/// fresh struct (inherited fields read absent, writes land on the
-/// copy) and passes any other cell or a primitive through to be read
-/// at struct offsets. Only a fitting receiver therefore runs it; any
+/// own struct. One marked `FLAG_CLOSURE_ANY_RECEIVER` runs under any
+/// receiver: it is this-free, or its boxed entry hands a receiver of
+/// another layout to its receiver-polymorphic twin. An unmarked one
+/// (no twin could be cut) has an entry that copies a dynobj into a
+/// fresh struct and passes any other cell or a primitive through to
+/// be read at struct offsets, so only a fitting receiver runs it; any
 /// other answers `None`.
 ///
 /// A recv-first twin adapter drops its env argument, so the holder in
@@ -224,11 +225,13 @@ unsafe fn invoke(
         let argc = argv.len() as i64;
         match acc {
             StructAccessor::Closure(env) => {
-                if crate::arg_struct_coerce::__torajs_anyv_struct_fits(
-                    recv,
-                    obj_class_tag(holder),
-                    core::ptr::null(),
-                ) == 0
+                let flags = env.cast::<u8>().add(6).cast::<u16>().read();
+                if flags & torajs_rc::FLAG_CLOSURE_ANY_RECEIVER == 0
+                    && crate::arg_struct_coerce::__torajs_anyv_struct_fits(
+                        recv,
+                        obj_class_tag(holder),
+                        core::ptr::null(),
+                    ) == 0
                 {
                     return None;
                 }

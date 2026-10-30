@@ -116,41 +116,68 @@ pub(super) fn mint(
 ) -> bool {
     let mut minted = false;
     for name in names {
-        let twin = twin_name(&name);
-        if retired.contains(&name)
-            || c.globals.contains_key(&twin)
-            || !c.globals.contains_key(&name)
-            || writes_typed_outer_binding(c, owned_ast, &name)
-        {
+        if !mintable(c, owned_ast, retired, &name) {
             continue;
         }
         let Some(params) = widenable_target(c, owned_ast, &name, recv).map(|t| t.params) else {
             continue;
         };
-        // the twin is checked at the original's construction site, whose
-        // scope (an enclosing body's locals) is gone by now: bind the
-        // capture types recorded there
-        let caps = c.closure_captures.get(&name).cloned().unwrap_or_default();
-        c.scopes
-            .push(caps.into_iter().map(|(n, ty)| (n, captured(ty))).collect());
-        emit_widened_spec(
-            c,
-            owned_ast,
-            generics,
-            cache,
-            worklist,
-            call_retargets,
-            mono_decls,
-            &name,
-            &twin,
-            &inner_suffix(&name),
-            &all_any(&params),
-            RetFace::Any,
+        let tables = (
+            worklist as &mut _,
+            call_retargets as &mut _,
+            mono_decls as &mut _,
         );
-        c.scopes.pop();
+        mint_one(c, owned_ast, (generics, cache), tables, &name, &params);
         minted = true;
     }
     minted
+}
+
+/// Emit the twin of lifted closure `name` over its `params`
+/// ([`super::twin_clone_params`]).
+pub(super) fn mint_one(
+    c: &mut Checker,
+    owned_ast: &mut Ast,
+    (generics, cache): (&Generics, &mut HashMap<(String, Vec<String>), String>),
+    (worklist, call_retargets, mono_decls): (
+        &mut VecDeque<WorkItem>,
+        &mut HashMap<ExprId, String>,
+        &mut Vec<Stmt>,
+    ),
+    name: &str,
+    params: &[Param],
+) {
+    // the twin is checked at the original's construction site, whose
+    // scope (an enclosing body's locals) is gone by now: bind the
+    // capture types recorded there
+    let caps = c.closure_captures.get(name).cloned().unwrap_or_default();
+    c.scopes
+        .push(caps.into_iter().map(|(n, ty)| (n, captured(ty))).collect());
+    emit_widened_spec(
+        c,
+        owned_ast,
+        generics,
+        cache,
+        worklist,
+        call_retargets,
+        mono_decls,
+        name,
+        &twin_name(name),
+        &inner_suffix(name),
+        &all_any(params),
+        RetFace::Any,
+    );
+    c.scopes.pop();
+}
+
+/// May lifted closure `name` take a twin now: checked, not a retired
+/// generic original, without one yet, and writing no outer binding
+/// the twin's values cannot go into.
+pub(super) fn mintable(c: &Checker, ast: &Ast, retired: &HashSet<String>, name: &str) -> bool {
+    !retired.contains(name)
+        && !c.globals.contains_key(&twin_name(name))
+        && c.globals.contains_key(name)
+        && !writes_typed_outer_binding(c, ast, name)
 }
 
 /// Does the body of `name` write a binding outside it that cannot take
