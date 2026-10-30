@@ -164,7 +164,13 @@ fn non_any_recv_admitted(ctx: &LowerCtx<'_>, callee: ExprId, obj: &ExprId, name:
         ctx.expr_types.get(obj),
         Some(crate::check::Type::Union(_) | crate::check::Type::Array(_))
     ) && crate::ssa_lower_any_call::callee_slot_is_any(ctx, slot_expr);
+    // a type asserted on the read (`(c.m as F)()`, `(c.m as any as F)()`)
+    // keeps the Reference (§13.2.10), so the call reads the property off
+    // the receiver and calls it with the receiver as `this`; the asserted
+    // face says nothing about the function that is there
+    let asserted = ctx.asserts_type(callee);
     sugar_fn_on_any
+        || asserted
         || object_in_any_slot
         || union_in_any_slot
         || builtin_mv

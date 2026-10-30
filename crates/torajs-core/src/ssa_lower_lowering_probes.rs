@@ -77,6 +77,19 @@ impl<'a> LowerCtx<'a> {
         eid
     }
 
+    /// Does `eid` assert a type (`x as T`, not only `x!`) on the way
+    /// down to what [`Self::peel_as_wrappers`] answers?
+    pub(crate) fn asserts_type(&self, eid: ExprId) -> bool {
+        let mut eid = eid;
+        while let Expr::As { expr, ty_ann } = self.ast.get_expr(eid) {
+            if ty_ann != "__nonnull__" {
+                return true;
+            }
+            eid = *expr;
+        }
+        false
+    }
+
     /// True when an expression's lowered Operand represents a freshly-
     /// allocated owned value the surrounding lowering site must drop.
     /// False for borrow-shaped exprs (Ident / Member / Index / OptChain

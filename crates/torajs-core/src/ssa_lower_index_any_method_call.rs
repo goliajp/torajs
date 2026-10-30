@@ -134,8 +134,12 @@ pub(crate) fn try_lower(
     // receiver. A callee typing as a concrete Function is deliberately
     // NOT admitted: `ops[i](x)` keeps its typed CallIndirect, and its
     // receiver is the separate ABI question the typed lane owns.
+    // A type asserted on the element read (`(fs[0] as F)()`) is
+    // admitted too: the assertion says nothing about the function the
+    // element holds, and only this lane keeps the receiver.
     let callee_dispatches_dynamically =
-        matches!(ctx.expr_types.get(&callee), Some(crate::check::Type::Any));
+        matches!(ctx.expr_types.get(&callee), Some(crate::check::Type::Any))
+            || ctx.asserts_type(callee);
     if !matches!(ctx.expr_types.get(&obj), Some(crate::check::Type::Any))
         && !index_is_symbol_key(ctx, index)
         && !callee_dispatches_dynamically
