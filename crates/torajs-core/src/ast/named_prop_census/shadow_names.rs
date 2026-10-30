@@ -357,7 +357,7 @@ fn verdict<'o>(
         Expr::PostIncr { target, .. } => (write(facts, *target, None), Some(*target)),
         Expr::Delete { expr } => (super::delete_hit::hit(facts, *expr), Some(*expr)),
         Expr::Call { callee, args } | Expr::OptCall { callee, args } => {
-            (call(ast, expr_types, *callee, args), None)
+            (call(ast, expr_types, (id, *callee), args), None)
         }
         Expr::ObjectLit { fields } => (literal(expr_types, facts.optional_number, fields), None),
         _ => (Hit::None, None),

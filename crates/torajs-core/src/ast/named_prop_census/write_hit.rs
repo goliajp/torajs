@@ -148,7 +148,7 @@ pub(super) fn write(
 pub(super) fn call(
     ast: &Ast,
     expr_types: &HashMap<ExprId, Type>,
-    callee: ExprId,
+    (id, callee): (ExprId, ExprId),
     args: &[ExprId],
 ) -> Hit {
     let Expr::Member { obj, name } = ast.get_expr(callee) else {
@@ -181,28 +181,46 @@ pub(super) fn call(
             }
         }
         ("Reflect", "deleteProperty") => super::delete_hit::reflect(ast, args),
-        ("Object", "assign") => assign_sources(ast, expr_types, args.get(1..).unwrap_or(&[])),
+        ("Object", "assign") => {
+            let sources = args.get(1..).unwrap_or(&[]);
+            assign_sources(ast, expr_types, sources, expr_types.get(&id))
+        }
         _ => Hit::None,
     }
 }
 
 /// The fields `Object.assign` copies out of `sources`, each with the
 /// kind of its own value; a source whose fields are not all known
-/// settles for every name.
-fn assign_sources(ast: &Ast, expr_types: &HashMap<ExprId, Type>, sources: &[ExprId]) -> Hit {
+/// settles for every name. An `any` source onto a struct target (the
+/// call answers the target, `answer`) reaches each of the target's own
+/// fields with a value of any kind.
+fn assign_sources(
+    ast: &Ast,
+    expr_types: &HashMap<ExprId, Type>,
+    sources: &[ExprId],
+    answer: Option<&Type>,
+) -> Hit {
     let mut names: Vec<(String, Kind)> = Vec::new();
     for s in sources {
         if matches!(ast.get_expr(*s), Expr::Spread { .. }) {
             return Hit::All(Kind::Unknown);
         }
-        let Some(Type::Struct(fs)) = expr_types.get(s) else {
-            return Hit::All(Kind::Unknown);
+        let fs = match (expr_types.get(s), answer) {
+            (Some(Type::Struct(fs)), _) => fs,
+            (Some(Type::Any), Some(Type::Struct(target))) => target,
+            _ => return Hit::All(Kind::Unknown),
         };
+        let unknown = !matches!(expr_types.get(s), Some(Type::Struct(_)));
         for (k, t) in fs.iter() {
             let Some(k) = k.as_wtf8().as_str() else {
                 return Hit::All(Kind::Unknown);
             };
-            names.push((k.to_string(), kind_of(Some(t))));
+            let kind = if unknown {
+                Kind::Unknown
+            } else {
+                kind_of(Some(t))
+            };
+            names.push((k.to_string(), kind));
         }
     }
     Hit::Names(names)

@@ -1,0 +1,11 @@
+frozen any TypeError
+frozen typed TypeError
+1
+non-extensible any new key TypeError
+non-extensible any old key ok
+5
+getter-only any TypeError
+2
+string:seven
+2
+caught 3 9
