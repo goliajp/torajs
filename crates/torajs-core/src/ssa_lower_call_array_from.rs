@@ -79,7 +79,8 @@ pub(crate) fn try_lower(
     // rest-parameter call with a source holding the cell died here.
     crate::ssa_lower_nullable_guard::emit_undef_cell_guard(ctx, args[0], &arg_op);
     let arg_ty = ctx.operand_ty(&arg_op);
-    let src_arr_op = materialize_src(ctx, arg_op, arg_ty, args[0]);
+    let spread = args.len() == 1 && packed_spread(ctx, eid);
+    let src_arr_op = materialize_src(ctx, arg_op, arg_ty, args[0], spread);
     if args.len() == 1 {
         return Some(src_arr_op);
     }
@@ -97,6 +98,16 @@ pub(crate) fn try_lower(
         let _ = ctx.lower_expr(a);
     }
     Some(emit_map_loop(ctx, src_arr_op, args, eid))
+}
+
+/// Is the `Array.from` call `eid` the rest array `apply_rest_args`
+/// built for a spread argument? A packed call's last argument is its
+/// rest array, and only a single spread is spelled as this call; a
+/// written `Array.from(…)` argument sits inside an array literal there.
+fn packed_spread(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
+    ctx.ast.rest_packed_sites.keys().any(|call| {
+        matches!(ctx.ast.get_expr(*call), Expr::Call { args, .. } if args.last() == Some(&eid))
+    })
 }
 
 /// The B6 刀 3 kernel route: box (src, mapFn, thisArg) and call
@@ -172,12 +183,21 @@ fn emit_kernel_route(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
 /// Materialize `src_arr` from the iter arg per the four accepted shapes
 /// (string / typed Array<T> / Set / array-like `{length: n}` struct).
 /// Other input types panic at SSA lower-time per ES §23.1.2.1 subset.
+/// `spread` is a call `apply_rest_args` spelled for `g(...src)`: that
+/// walk is §13.3.8.1's GetIterator, which throws for a source with no
+/// iterator where §23.1.2.1 step 3 would walk it as an array-like.
 fn materialize_src(
     ctx: &mut LowerCtx<'_>,
     arg_op: Operand,
     arg_ty: Type,
     arg_eid: ExprId,
+    spread: bool,
 ) -> Operand {
+    let walk = if spread {
+        crate::ssa_lower_arr_from_any::emit
+    } else {
+        crate::ssa_lower_arr_from_any::emit_for_array_from
+    };
     if matches!(arg_ty, Type::Str) {
         return ctx.emit_arr_from_string(arg_op, -1).0;
     }
@@ -252,7 +272,7 @@ fn materialize_src(
         // used to mint (it never read the index properties —
         // `Array.from({'0': 41, length: 1})` answered `[undefined]`).
         let boxed = ctx.box_to_any(arg_op);
-        let materialized = crate::ssa_lower_arr_from_any::emit_for_array_from(ctx, boxed);
+        let materialized = walk(ctx, boxed);
         ctx.release_owned_temp(arg_eid, &arg_op);
         return materialized;
     }
@@ -262,7 +282,7 @@ fn materialize_src(
         // the arm below boxes FOR. Which lane it lands in is §7.4.2
         // GetIterator's call at runtime: a user `@@iterator`, else a
         // string / array / collection / class instance.
-        let materialized = crate::ssa_lower_arr_from_any::emit_for_array_from(ctx, arg_op);
+        let materialized = walk(ctx, arg_op);
         ctx.release_owned_temp(arg_eid, &arg_op);
         return materialized;
     }
@@ -275,7 +295,7 @@ fn materialize_src(
         Some(crate::check::Type::Null | crate::check::Type::Undefined)
     ) {
         let boxed = ctx.box_to_any_from_expr(arg_eid, arg_op);
-        let materialized = crate::ssa_lower_arr_from_any::emit_for_array_from(ctx, boxed);
+        let materialized = walk(ctx, boxed);
         ctx.release_owned_temp(arg_eid, &arg_op);
         return materialized;
     }
@@ -290,7 +310,7 @@ fn materialize_src(
         // A nullish source rides the same walk to §23.1.2.1 step 5's
         // RUNTIME TypeError (B6 刀 3, items-is-null-throws).
         let boxed = ctx.box_to_any(arg_op);
-        let materialized = crate::ssa_lower_arr_from_any::emit_for_array_from(ctx, boxed);
+        let materialized = walk(ctx, boxed);
         ctx.release_owned_temp(arg_eid, &arg_op);
         return materialized;
     }
