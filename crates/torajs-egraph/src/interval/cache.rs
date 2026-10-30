@@ -2,18 +2,21 @@
 //!
 //! The analysis is a pure function of a function body and the module's
 //! function names. A later reader of a body no pass has changed since
-//! takes the facts as they are; a changed body is analyzed again, for
-//! the passes in between can make it more precise (a guard float_demote
-//! inserts bounds the values it dominates, a loop ctpop collapsed has
-//! no recurrence left to widen). Each body is fingerprinted when it is
-//! analyzed rather than cloned: a reader hashes the body it holds and
-//! compares. A collision hands a changed body the facts of the old one;
-//! they hold only because every pass keeps facts id-valid (see
+//! takes the facts as they are; for a changed body a reader either
+//! analyzes it again, for the passes in between can make it more
+//! precise (a guard float_demote or frem_guard inserts bounds the values
+//! it dominates, a loop ctpop collapsed has no recurrence left to
+//! widen), or, when they changed no block structure, takes the old
+//! facts, which still hold because every pass keeps them id-valid (see
 //! `interval::run`: a value redefined in place takes a subset of its old
-//! values, a value whose meaning changes loses its fact). The edge
-//! constraints kept beside the facts have no such guarantee: a collision
-//! hands a changed body the old body's ranges, so they rest on the
-//! fingerprint alone.
+//! values, a value whose meaning changes loses its fact). The block
+//! structure is the block count and the count of unreachable
+//! terminators: a guard adds blocks, a ctpop collapse empties the loop's
+//! blocks in place and ends them unreachable. Each body is fingerprinted
+//! when it is analyzed rather than cloned: a reader hashes the body it
+//! holds and compares. The edge constraints kept beside the facts have
+//! no such guarantee: a changed body has edges the old ranges do not
+//! describe, so they are handed out on a matching fingerprint only.
 
 use std::borrow::Cow;
 use std::hash::{Hash, Hasher};
@@ -31,8 +34,9 @@ pub type Seed<'a> = Option<&'a HashMap<ValueId, NumFact>>;
 pub struct FactCache {
     names: Vec<String>,
     /// index-aligned with `Module::funcs`: the fingerprint of the body
-    /// analyzed, `None` for a declaration (no reader asks for one)
-    bodies: Vec<Option<u64>>,
+    /// analyzed and its block structure, `None` for a declaration (no
+    /// reader asks for one)
+    bodies: Vec<Option<(u64, Shape)>>,
     /// index-aligned with `Module::funcs`: the edge constraints the
     /// analysis computed for the body, a pure function of it as well
     edges: Vec<Option<Constraints>>,
@@ -45,7 +49,7 @@ impl FactCache {
         let bodies = module
             .funcs
             .iter()
-            .map(|f| (!f.is_declaration()).then(|| fingerprint(f)))
+            .map(|f| (!f.is_declaration()).then(|| (fingerprint(f), shape(f))))
             .collect();
         FactCache {
             names,
@@ -92,17 +96,27 @@ impl FactCache {
         facts?.get(idx)
     }
 
-    /// [`FactCache::get`], with the edge constraints of the same body.
+    /// `facts`' entry for `module.funcs[idx]`, with the edge
+    /// constraints while the body is the one analyzed; without them
+    /// when passes since changed only its instructions (the facts stay
+    /// sound for it, see `interval::run`); `None` when they added or
+    /// removed blocks or ended some unreachable, which is how a pass
+    /// tightens what analyzing the body again would find (a guard's
+    /// branch, a collapsed loop).
     pub fn get_with_edges<'f>(
         &'f self,
         facts: Option<&'f [HashMap<ValueId, NumFact>]>,
         idx: usize,
         func: &Function,
-    ) -> Option<(&'f HashMap<ValueId, NumFact>, &'f Constraints)> {
-        if !self.is_analyzed(idx, func) {
+    ) -> Option<(&'f HashMap<ValueId, NumFact>, Option<&'f Constraints>)> {
+        let (print, analyzed) = self.bodies.get(idx).copied().flatten()?;
+        if analyzed != shape(func) {
             return None;
         }
-        Some((facts?.get(idx)?, self.edges.get(idx)?.as_ref()?))
+        let edges = (print == fingerprint(func))
+            .then(|| self.edges.get(idx).and_then(Option::as_ref))
+            .flatten();
+        Some((facts?.get(idx)?, edges))
     }
 
     fn is_analyzed(&self, idx: usize, func: &Function) -> bool {
@@ -110,7 +124,7 @@ impl FactCache {
             .get(idx)
             .copied()
             .flatten()
-            .is_some_and(|analyzed| analyzed == fingerprint(func))
+            .is_some_and(|(analyzed, _)| analyzed == fingerprint(func))
     }
 }
 
@@ -123,6 +137,18 @@ pub fn module_names<'a>(known: Option<&'a [String]>, module: &Module) -> Cow<'a,
         Some(n) if n.iter().eq(module.funcs.iter().map(|f| &f.name)) => Cow::Borrowed(n),
         _ => Cow::Owned(module.funcs.iter().map(|f| f.name.clone()).collect()),
     }
+}
+
+/// A body's block count and its count of unreachable terminators.
+type Shape = (usize, usize);
+
+fn shape(func: &Function) -> Shape {
+    let dead = func
+        .blocks
+        .iter()
+        .filter(|b| matches!(b.term, Terminator::Unreachable))
+        .count();
+    (func.blocks.len(), dead)
 }
 
 /// A hash of everything the analysis reads from a body: its parameters,
