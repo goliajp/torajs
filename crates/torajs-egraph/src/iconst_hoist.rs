@@ -24,10 +24,14 @@
 //! on every use (the digit loop's `v * 10` paid `mov x, #10` every
 //! iteration). Late, inside block layout on the analyses it builds,
 //! because the passes before read these constants to recognise their
-//! shapes. Adds, subtracts, shifts and bitwise ops
-//! keep their constants: whole-program judges read them (the boxing
-//! offset added to a double is how a value is proven a number, and
-//! hiding it pulled the dynamic runtime into the link). Blocks that
+//! shapes. So does the one subtract whose constant no immediate holds
+//! and nothing reads after layout: the offset taken off an any value's
+//! bits to decode its double (every element of an `any[]` sum paid a
+//! `mov x, #0x7000000000000`). Adds, the other subtracts, shifts and
+//! bitwise ops keep their constants: the whole-program judges read
+//! the final module (the boxing offset added to a double is how a
+//! value is proven a number, and hiding it pulled the dynamic runtime
+//! into the link). Blocks that
 //! call out are skipped: they are a loop's cold arms (an array's grow
 //! path), and a constant held for them takes a register from the hot
 //! path. A loop that calls out on every iteration is skipped whole,
@@ -37,7 +41,8 @@
 use crate::id_hash::HashMap;
 
 use torajs_core::ssa::{
-    BinOp, Block, Function, Inst, InstKind, Module, Operand, Terminator, Type, ValueId, ValueInfo,
+    BinOp, Block, DOUBLE_ENCODE_OFFSET, Function, Inst, InstKind, Module, Operand, Terminator,
+    Type, ValueId, ValueInfo,
 };
 
 use torajs_core::ssa::dominator::DominatorTree;
@@ -257,9 +262,11 @@ fn rewrite_cmp(kind: &mut InstKind, lookup: &mut dyn FnMut(i64) -> Operand) -> u
     hits
 }
 
-/// Which constant operands of a multiply, divide or remainder codegen
-/// materializes into a register per use: (left, right).
+/// Which constant operands of a multiply, divide or remainder, or of
+/// the subtract that decodes a double, codegen materializes into a
+/// register per use: (left, right).
 fn materialized(op: &BinOp, a: &Operand, b: &Operand) -> (bool, bool) {
+    const DECODE: i64 = DOUBLE_ENCODE_OFFSET as i64;
     match op {
         BinOp::Mul => {
             let free = |o: &Operand| {
@@ -270,6 +277,7 @@ fn materialized(op: &BinOp, a: &Operand, b: &Operand) -> (bool, bool) {
             (paid, paid)
         }
         BinOp::SDiv | BinOp::SRem => (true, true),
+        BinOp::Sub => (false, matches!(b, Operand::ConstI64(DECODE))),
         _ => (false, false),
     }
 }
@@ -447,5 +455,33 @@ mod tests {
             Operand::ConstI64(100_000),
         );
         assert_eq!(hoist_binop_consts(&mut module).consts_hoisted, 0);
+    }
+
+    fn sub_loop(k: i64) -> Module {
+        let mut module = counted_loop(100);
+        module.funcs[0].blocks[2].insts[0].kind =
+            InstKind::BinOp(BinOp::Sub, Operand::Value(ValueId(0)), Operand::ConstI64(k));
+        module
+    }
+
+    #[test]
+    fn the_double_decode_offset_hoists_and_other_subtracts_keep_theirs() {
+        let offset = DOUBLE_ENCODE_OFFSET as i64;
+        let mut module = sub_loop(offset);
+        assert_eq!(hoist_binop_consts(&mut module).consts_hoisted, 1);
+        let f = &module.funcs[0];
+        let minted = f.blocks[0].insts[0].result.unwrap();
+        assert!(matches!(
+            f.blocks[0].insts[0].kind,
+            InstKind::Copy(Type::I64, Operand::ConstI64(c)) if c == offset
+        ));
+        assert!(matches!(
+            f.blocks[2].insts[0].kind,
+            InstKind::BinOp(BinOp::Sub, _, Operand::Value(v)) if v == minted
+        ));
+        for k in [100_000, offset + 1] {
+            let mut module = sub_loop(k);
+            assert_eq!(hoist_binop_consts(&mut module).consts_hoisted, 0, "{k}");
+        }
     }
 }
