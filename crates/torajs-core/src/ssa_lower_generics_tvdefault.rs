@@ -124,6 +124,20 @@ fn rewrite_tvdefault_in_expr(ast: &mut Ast, eid: ExprId, subst: &[(String, Strin
             }
         }
     }
+    // A seed spelled as its annotation's undefined sentinel names the
+    // annotation, which may mention the class's type parameters
+    // (`f: (x: T) => void`); the specialization's seed names the
+    // instantiated one.
+    if let Expr::Ident(name) = ast.get_expr(eid)
+        && let Some(ann) = name.strip_prefix(crate::ast::UNDEF_SLOT_MARKER)
+    {
+        let concrete = crate::ssa_lower_generics_monomorph::substitute_in_ann(ann, subst);
+        if concrete != ann {
+            let marker = format!("{}{concrete}", crate::ast::UNDEF_SLOT_MARKER);
+            ast.exprs[eid.0 as usize] = Expr::Ident(marker);
+        }
+        return;
+    }
     // Recurse into sub-expressions.
     let kind = ast.get_expr(eid).clone();
     match kind {

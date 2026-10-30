@@ -18,7 +18,8 @@ use crate::ssa_lower::LowerCtx;
 /// ("unsupported member call shape") while `const g = c.f; g(3)`
 /// worked, which is the same value reached through a name. For a class
 /// the field read's own recorded type answers it, without re-deriving
-/// the class's shape here.
+/// the class's shape here; an instance of a generic class is the same
+/// question under its instantiated key (`Box<number>`).
 ///
 /// Both arms stay a hashmap lookup, so a miss still costs nothing and
 /// the receiver is not lowered twice. The nominal receiver test is what
@@ -34,7 +35,7 @@ pub(super) fn callable_field_is_variadic(
         check_mod::Type::Struct(fields) => {
             fields.iter().find(|(n, _)| n == name).map(|(_, t)| t)?
         }
-        _ if crate::ssa_lower_member_obj_field::class_name_of_expr(ctx, obj).is_some() => {
+        _ if crate::ssa_lower_member_obj_field::accessor_slot::class_key_of(ctx, obj).is_some() => {
             ctx.expr_types.get(&callee)?
         }
         _ => return None,
