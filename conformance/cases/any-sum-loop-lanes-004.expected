@@ -1,0 +1,28 @@
+first 13.5 number  
+middle 36.25 number  
+last 8.5 number  
+back-to-int 7 number  
+back-to-zero 0 number  +0
+back-to-zero-many 0 number  +0
+neg-zero 0 number  +0
+pos-zero 0 number  +0
+wide 0 number  +0
+nan-after NaN number  
+nan-first NaN number  
+string-after 1.5x2 string  
+undef-after NaN number  
+null-after 4 number  
+int-after 212.5 number  
+pool 500024.5 number  
+break 52 number  
+return 32.5 number  
+threw true 6.5
+inner0 8 number  
+inner1 9 number  
+inner2 7.5 number  
+inner3 8 number  
+inner4 9 number  
+outer 41.5 number  
+two-a 35 number  
+two-b 120 number  
+true true
