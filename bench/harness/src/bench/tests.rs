@@ -330,3 +330,37 @@ fn a_version_that_moved_during_the_run_bypasses_the_cache() {
     rec.count_rows(std::slice::from_ref(&o));
     assert_eq!((rec.hits, rec.rejected_hits, rec.version_moved), (0, 0, 1));
 }
+
+/// A redo after a rejected hit takes the entry the first try stored: the
+/// row is cached and rejected at once, and counts as rejected only.
+#[test]
+fn hits_and_rejected_hits_do_not_overlap() {
+    let t = TempDir::new("count");
+    let cache = Cache::new(t.0.join("cache"));
+    let (r, c) = (script_runner(true), script_case(&t.0));
+    let (_, mut rec) = crate::artifact_cache::prepare(
+        &cache,
+        std::slice::from_ref(&c),
+        std::slice::from_ref(&r),
+        &t.0,
+        0,
+    )
+    .unwrap();
+    let rejected = CacheRejected {
+        recorded: "a".into(),
+        copied: None,
+    };
+    let row = |cached, rejected: Option<CacheRejected>| RunOutcome {
+        cached,
+        cache_rejected: rejected,
+        ..RunOutcome::new("k", "cp")
+    };
+    let rows = [
+        row(true, None),
+        row(true, Some(rejected.clone())),
+        row(false, Some(rejected)),
+        row(false, None),
+    ];
+    rec.count_rows(&rows);
+    assert_eq!((rec.hits, rec.rejected_hits), (1, 2));
+}

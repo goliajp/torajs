@@ -28,7 +28,8 @@ pub struct CacheRecord {
     /// One per caching runner: those not detected first, then the
     /// checked ones in runner order.
     pub runners: Vec<RunnerCheck>,
-    /// Rows of this run built from a cached artifact.
+    /// Rows of this run built from a cached artifact, none of whose
+    /// passes or tries met a rejected one: disjoint from `rejected_hits`.
     pub hits: usize,
     /// Rows whose entry's file, copied, did not have the recorded digest:
     /// the entry was removed and the cell compiled.
@@ -41,7 +42,12 @@ pub struct CacheRecord {
 impl CacheRecord {
     /// Counts what the run's rows did with the cache.
     pub fn count_rows(&mut self, rows: &[crate::outcome::RunOutcome]) {
-        self.hits = rows.iter().filter(|r| r.cached).count();
+        // a redo after a rejection takes the entry the first try stored;
+        // the row counts as rejected only
+        self.hits = rows
+            .iter()
+            .filter(|r| r.cached && r.cache_rejected.is_none())
+            .count();
         self.rejected_hits = rows.iter().filter(|r| r.cache_rejected.is_some()).count();
         self.version_moved = rows.iter().filter(|r| r.version_at_check.is_some()).count();
     }
