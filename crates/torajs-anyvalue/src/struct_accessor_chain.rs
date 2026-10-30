@@ -16,7 +16,7 @@ use core::ffi::c_void;
 use torajs_rc::Tag;
 
 use crate::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr, is_cell};
-use crate::struct_probe::{KIND_GETTER, StructAccessor, resolve};
+use crate::struct_probe::{KIND_GETTER, KIND_SETTER, StructAccessor, resolve};
 
 unsafe extern "C" {
     fn __torajs_struct_layout_lookup(class_tag: u32) -> *const c_void;
@@ -64,6 +64,38 @@ unsafe fn get_on(holder: *mut c_void, key: *const c_void, recv: AnyValue) -> Any
             Some(acc) => invoke(holder, prop, KIND_GETTER, acc, recv, &[]),
             None => VALUE_UNDEFINED,
         }
+    }
+}
+
+/// One link of the §10.1.9.2 set walk that is a struct: `Some(true)`
+/// when its setter ran with `recv` as `this` and `value` (BORROWED)
+/// as the argument, `Some(false)` for a getter-only accessor (the
+/// caller refuses), `None` when the struct carries no live accessor
+/// for `key`.
+///
+/// # Safety
+/// `cell` is a live heap cell; `recv` a live receiver; `key` a live
+/// Str cell; `value` a valid AnyValue.
+pub(crate) unsafe fn link_set(
+    cell: *mut c_void,
+    recv: AnyValue,
+    key: *const c_void,
+    value: AnyValue,
+) -> Option<bool> {
+    unsafe {
+        if cell_tag(cell) != Tag::Obj as u16
+            || crate::member_get_layout::obj_user_proto_raised(cell)
+        {
+            return None;
+        }
+        let k = torajs_rc::str_wtf8::StrWtf8::of(key);
+        let prop = k.as_bytes();
+        if let Some(acc) = resolve(cell, prop, KIND_SETTER) {
+            let out = invoke(cell, prop, KIND_SETTER, acc, recv, &[value]);
+            crate::nanbox_ffi::__torajs_anyv_rc_dec(out);
+            return Some(true);
+        }
+        resolve(cell, prop, KIND_GETTER).map(|_| false)
     }
 }
 

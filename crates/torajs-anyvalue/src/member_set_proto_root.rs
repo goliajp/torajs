@@ -162,26 +162,6 @@ pub(crate) unsafe fn virtual_getter_only(cell: u64, key: *mut c_void) -> bool {
     }
 }
 
-/// Whether `cell` is a struct whose live accessor `key` has a getter
-/// and no setter, so §10.1.9.2 step 3.d refuses the write.
-///
-/// # Safety
-/// `cell` is a live object cell; `key` is a live key cell.
-pub(crate) unsafe fn struct_getter_only(cell: u64, key: *mut c_void) -> bool {
-    use crate::struct_probe::{KIND_GETTER, KIND_SETTER, resolve};
-    let ptr = cell as *mut c_void;
-    unsafe {
-        if ptr.cast::<u8>().add(4).cast::<u16>().read() != Tag::Obj as u16
-            || crate::member_get_layout::obj_user_proto_raised(ptr)
-        {
-            return false;
-        }
-        let k = torajs_rc::str_wtf8::StrWtf8::of(key);
-        let prop = core::slice::from_raw_parts(k.as_ptr(), k.len() as usize);
-        resolve(ptr, prop, KIND_SETTER).is_none() && resolve(ptr, prop, KIND_GETTER).is_some()
-    }
-}
-
 /// A getter-only link's refusal: the payload is spent, and strict code
 /// (§6.2.5.6) records the TypeError. Answers the refused verdict, 0.
 ///

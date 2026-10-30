@@ -13,7 +13,7 @@ use crate::nanbox::as_void_ptr;
 use crate::member_set::{
     __torajs_dynobj_has, __torajs_throw_type_error, drop_payload, dynobj_set_flavored,
 };
-use crate::member_set_proto_root::{refuse_getter_only, struct_getter_only, virtual_getter_only};
+use crate::member_set_proto_root::{refuse_getter_only, virtual_getter_only};
 use crate::nanbox::AnyValue;
 use crate::nanbox_encode::__torajs_anyv_box_from_pair;
 
@@ -171,14 +171,24 @@ pub(crate) unsafe fn inherited_set_walk(
                 });
             }
             let Some(dict) = crate::member_set_proto_root::entry_dict(cell) else {
-                // A struct parent's getter-only accessor refuses whatever
-                // the receiver. Its setter half (it needs the original
-                // receiver) and any shape this walk does not model are a
-                // recorded boundary: the own-create fall-through stands.
-                if struct_getter_only(cell, key) {
-                    return Some(refuse_getter_only(tag, value, throw_on_refusal));
+                // A struct parent's accessor runs its setter with the
+                // ORIGINAL receiver, and a getter-only one refuses. Any
+                // shape this walk does not model is a recorded boundary:
+                // the own-create fall-through stands.
+                let value_anyv = __torajs_anyv_box_from_pair(tag as i64, value as i64);
+                match crate::struct_accessor_chain::link_set(
+                    cell as *mut c_void,
+                    recv,
+                    key,
+                    value_anyv,
+                ) {
+                    Some(true) => {
+                        drop_payload(tag, value);
+                        return Some(1);
+                    }
+                    Some(false) => return Some(refuse_getter_only(tag, value, throw_on_refusal)),
+                    None => break,
                 }
-                break;
             };
             if dict.is_null() || __torajs_dynobj_has(dict, key as *const c_void) == 0 {
                 // Nothing owns the key as an entry HERE, which is not
