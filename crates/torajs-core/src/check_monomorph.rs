@@ -44,6 +44,7 @@ mod unvisited_shells;
 
 use crate::ast::{Ast, ExprId, Param, Stmt};
 use crate::check::{Checker, Type, substitute_typevars};
+use crate::check_monomorph_vtable_seed as vtable_seed;
 use crate::ssa_lower_generics_monomorph::{
     Generics, collect_generics, compute_arg_anns, substitute_in_ann, substitute_in_stmt,
 };
@@ -151,6 +152,7 @@ pub(crate) fn monomorphize_and_check(c: &mut Checker, ast: &Ast) -> MonoOutput {
         worklist.push_back((name, arg_anns, type_args));
     }
 
+    vtable_seed::seed_plain_heirs(c, &owned_ast, &generics, &mut cache, &mut worklist);
     unvisited_shells::check_unvisited_generic_shells(c, &owned_ast, &generics);
     // Seed from the checker's top-level records. Sorted by ExprId so
     // the worklist (and thus mono-decl emission) is deterministic —
@@ -376,7 +378,8 @@ pub(crate) fn process_one_generic(
         // vtable completeness — a `__new_<C>` instantiation queues
         // the class's chain-method specializations under the same
         // suffix (sibling module doc has the full rationale).
-        crate::check_monomorph_vtable_seed::seed_class_chain_methods(
+        vtable_seed::seed_class_chain_methods(
+            c,
             owned_ast,
             generics,
             cache,

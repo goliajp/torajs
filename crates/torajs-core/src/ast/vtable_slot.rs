@@ -30,6 +30,7 @@ use std::collections::HashMap;
 use super::{Ast, Stmt};
 
 pub(crate) mod ann_eq;
+pub(crate) mod heritage;
 pub(crate) mod instance;
 mod params;
 pub use params::{join_vtable_slot_params, move_disagreeing_defaults};
@@ -198,7 +199,7 @@ fn plan_root_rows(
 
 /// A fn type's bare-function spelling for its closure-repr one
 /// (`__cls(` → `__fn(`); any other annotation as it is.
-fn bare_repr(ann: &str) -> String {
+pub(crate) fn bare_repr(ann: &str) -> String {
     if let Some(rest) = ann.strip_prefix("__cls(") {
         format!("__fn({rest}")
     } else if let Some(rest) = ann.strip_prefix("__nullable(__cls(") {

@@ -9,6 +9,8 @@
 
 use std::collections::HashMap;
 
+use crate::ast::vtable_slot::heritage::{self, MonoIndex};
+use crate::ast::vtable_slot::instance::InstanceRoots;
 use crate::ssa::{self, Module, VtableGlobal};
 
 pub(crate) fn populate_vtables(
@@ -52,30 +54,17 @@ pub(crate) fn populate_vtables(
         .map(|c| (c, String::new()))
         .chain(mono_rows)
         .collect();
+    let row_ctx = RowCtx {
+        ast,
+        fn_table,
+        roots: InstanceRoots::new(ast),
+        minted: MonoIndex::new(ast),
+    };
     for (cname, suffix) in rows {
         let mut fn_ids: Vec<Option<ssa::FuncId>> = Vec::with_capacity(n_methods);
+        let row_anns = heritage::row_anns(ast, &cname);
         for &m_name in &methods_by_slot {
-            let mut found: Option<ssa::FuncId> = None;
-            let base_name = cname
-                .split_once("$$")
-                .map(|(b, _)| b.to_string())
-                .unwrap_or_else(|| cname.clone());
-            let mut cur: Option<String> = Some(base_name);
-            let mut depth = 0u32;
-            while let Some(name) = cur {
-                if depth > 64 {
-                    break;
-                }
-                let suffixed = format!("__cm_{name}__{m_name}{suffix}");
-                let bare = format!("__cm_{name}__{m_name}");
-                if let Some(fid) = fn_table.get(&suffixed).or_else(|| fn_table.get(&bare)) {
-                    found = Some(*fid);
-                    break;
-                }
-                cur = ast.class_parents.get(&name).and_then(|p| p.clone());
-                depth += 1;
-            }
-            fn_ids.push(found);
+            fn_ids.push(row_ctx.resolve(&cname, &suffix, row_anns.as_deref(), m_name));
         }
         // a class's witness rows are its own (the thunks are minted
         // per class, inheritance already resolved inside them)
@@ -89,6 +78,60 @@ pub(crate) fn populate_vtables(
         });
     }
     push_lit_rows(ast, fn_table, module, n_methods);
+}
+
+/// What one class row's slot resolution reads.
+struct RowCtx<'a> {
+    ast: &'a crate::ast::Ast,
+    fn_table: &'a HashMap<String, ssa::FuncId>,
+    roots: InstanceRoots<'a>,
+    minted: MonoIndex,
+}
+
+impl RowCtx<'_> {
+    /// The body row `cname` (minted under `suffix` and the type
+    /// arguments `anns`) holds in method `m`'s slot: the deepest
+    /// ancestor, itself included, with its own impl. At each level the
+    /// instance the heritage names comes first — a non-generic
+    /// `A extends Box<number>` row has no suffix of its own to carry
+    /// up — then the row's own suffix, then the bare name (non-generic
+    /// ancestors and overriders).
+    fn resolve(
+        &self,
+        cname: &str,
+        suffix: &str,
+        anns: Option<&[String]>,
+        m: &str,
+    ) -> Option<ssa::FuncId> {
+        let base = cname.split_once("$$").map_or(cname, |(b, _)| b);
+        let mut cur = Some(base.to_string());
+        let mut anns: Option<Vec<String>> = anns.map(<[String]>::to_vec);
+        let mut depth = 0u32;
+        while let Some(name) = cur {
+            if depth > 64 {
+                break;
+            }
+            let bare = format!("__cm_{name}__{m}");
+            let inherited = anns
+                .as_deref()
+                .filter(|a| !a.is_empty())
+                .and_then(|a| self.minted.get(&bare, a))
+                .and_then(|mono| self.fn_table.get(mono));
+            let suffixed = format!("{bare}{suffix}");
+            if let Some(fid) = inherited
+                .or_else(|| self.fn_table.get(&suffixed))
+                .or_else(|| self.fn_table.get(&bare))
+            {
+                return Some(*fid);
+            }
+            cur = self.ast.class_parents.get(&name).and_then(|p| p.clone());
+            if let Some(p) = &cur {
+                anns = anns.map(|a| heritage::parent_anns(&self.roots, &name, p, &a));
+            }
+            depth += 1;
+        }
+        None
+    }
 }
 
 /// One row per object-literal layout that can stand in for an

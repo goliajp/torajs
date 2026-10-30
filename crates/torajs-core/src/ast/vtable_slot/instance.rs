@@ -59,6 +59,10 @@ impl<'a> InstanceRoots<'a> {
         }
     }
 
+    pub(crate) fn ast(&self) -> &'a Ast {
+        self.ast
+    }
+
     /// The population of `mono`, a body or factory declared by class
     /// `c` (bare, or carrying the `$$` suffix it was minted under).
     ///
@@ -172,7 +176,7 @@ impl<'a> InstanceRoots<'a> {
     /// One spelling per TS type: an alias, `Array<T>` and `T[]` name
     /// the same argument. A spelling that does not resolve (a class,
     /// a type parameter) is its own.
-    fn canon(&self, ann: &str) -> String {
+    pub(crate) fn canon(&self, ann: &str) -> String {
         let t = self
             .tables
             .get_or_init(|| collect_type_alias_tables(self.ast));
@@ -186,7 +190,7 @@ impl<'a> InstanceRoots<'a> {
 
 /// The TS type a lane annotation spells: the `f64` width of `number`,
 /// the bare-fn repr of a closure type.
-fn lane_free(ann: &str) -> String {
+pub(super) fn lane_free(ann: &str) -> String {
     match ann {
         "f64" => "number".to_string(),
         _ => super::bare_repr(ann),
