@@ -319,6 +319,10 @@ fn ensure_anyv(ctx: &mut LowerCtx<'_>, v: Operand, ty: Type) -> Operand {
         );
         return Operand::Value(b);
     }
+    // a bare function is its fn object on the ladder
+    if matches!(ty, Type::FnSig(_)) {
+        return crate::ssa_lower_call_fn_cell::box_fn_value(ctx, None, v);
+    }
     // A typed Arr crossing into the anyv ladder must be
     // self-describing — without the kind mark the helper's
     // ToPrimitive join reads elements under the UNSET contract
