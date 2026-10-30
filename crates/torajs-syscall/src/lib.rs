@@ -14,8 +14,9 @@
 //!   syscall stability" disclaimer per takagi's "metal-level
 //!   exploration" framing).
 //! - aarch64 Linux (`svc #0`, number in `x8`, generic syscall table)
-//!   for the static musl target; x86_64 macOS + x86_64 Linux land in
-//!   follow-up sub-steps.
+//!   for the static musl target.
+//! - x86_64 Linux (`syscall`, number in `rax`, x86_64 table). x86_64
+//!   macOS is not covered.
 //!
 //! ## Architecture
 //!
@@ -47,6 +48,10 @@ pub mod sysno;
 #[path = "sysno_linux_aarch64.rs"]
 pub mod sysno;
 
+#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+#[path = "sysno_linux_x86_64.rs"]
+pub mod sysno;
+
 #[cfg(target_os = "linux")]
 mod sysno_linux_common;
 
@@ -62,30 +67,48 @@ pub mod arch_aarch64_linux;
 #[cfg(all(target_arch = "aarch64", target_os = "linux"))]
 pub use arch_aarch64_linux::{syscall0, syscall1, syscall3, syscall6};
 
+#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+pub mod arch_x86_64_linux;
+
+#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+pub use arch_x86_64_linux::{syscall0, syscall1, syscall3, syscall6};
+
 #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
 use arch_aarch64_macos as arch;
 
 #[cfg(all(target_arch = "aarch64", target_os = "linux"))]
 use arch_aarch64_linux as arch;
 
+#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+use arch_x86_64_linux as arch;
+
 // only the runtime staticlib of the static musl target: on a glibc host,
 // or in this crate's own tests, these definitions would displace libc's
 // and leave `__torajs_auxv`, which only the elf link's `_start` defines,
 // unresolved
 #[cfg(all(
-    target_arch = "aarch64",
+    any(target_arch = "aarch64", target_arch = "x86_64"),
     target_os = "linux",
     target_env = "musl",
     torajs_panic_runtime_active
 ))]
 pub mod libc_linux;
 
-#[cfg(all(target_arch = "aarch64", torajs_census))]
+#[cfg(all(
+    any(
+        target_arch = "aarch64",
+        all(target_arch = "x86_64", target_os = "linux")
+    ),
+    torajs_census
+))]
 pub mod census;
 
 // C-ABI exports (`__torajs_syscall_*`) bound at link by the
 // 0-Cargo-deps Layer-0 staticlibs (panic-runtime / abort).
-#[cfg(target_arch = "aarch64")]
+#[cfg(any(
+    target_arch = "aarch64",
+    all(target_arch = "x86_64", target_os = "linux")
+))]
 pub mod extern_api;
 
 pub mod rlimit;
