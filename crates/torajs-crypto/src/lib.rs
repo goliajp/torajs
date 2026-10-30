@@ -99,6 +99,7 @@ extern crate std;
 
 pub mod aead;
 mod aes;
+mod bn;
 mod chacha20;
 pub mod chacha20poly1305;
 pub mod cpu;
