@@ -137,6 +137,20 @@ impl GenericViews {
             .collect()
     }
 
+    /// The program's may-throw facts (`ast_throw_info`), with every
+    /// [`Self::entered_across`] body seeding the fixed point: a caller
+    /// of one, and its callers, check for what its by-name call throws.
+    pub(crate) fn may_throw_fns(
+        &self,
+        ast: &Ast,
+        expr_types: &HashMap<ExprId, Type>,
+        widths: &crate::num_width::WidthTable,
+        names: (&super::live_field_census::Live, bool),
+    ) -> crate::ast_throw_info_fixpoint::ThrowFacts {
+        let entered = self.entered_across(ast);
+        crate::ast_throw_info::compute_may_throw_fns(ast, expr_types, widths, (names, &entered))
+    }
+
     /// The views compared by the layout each row's instances are
     /// allocated with (`layout_of`, `None` when unknown) and by the
     /// signature past the receiver of each row's body for a method

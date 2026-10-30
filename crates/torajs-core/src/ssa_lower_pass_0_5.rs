@@ -48,13 +48,12 @@ pub(crate) fn run(
     let widths = (num_f64_slots, &mono.call_retargets);
     let mut aliases: HashMap<String, Type> = HashMap::new();
     let mut arr_layouts = crate::ssa::ArrLayouts::default();
-    let baked_regex_buf: Vec<BakedRegexEntry> = Vec::new();
     let mut fn_sigs: Vec<(Vec<Type>, Type)> = Vec::new();
     let dead_twins = arr_head_census::unreachable_twin_exprs(ast, expr_types);
     let live = live_field_census::program_live(ast, expr_types, widths, &dead_twins);
+    let generic_views = generic_views::generic_views(ast, expr_types);
     let names = (&live, scans.proto_shadow.hook_written("hasInstance"));
-    let throws =
-        crate::ast_throw_info::compute_may_throw_fns(ast, expr_types, num_f64_slots, names);
+    let throws = generic_views.may_throw_fns(ast, expr_types, num_f64_slots, names);
     let catch_types =
         crate::ast_throw_info::catch_types::infer(ast, expr_types, num_f64_slots, &live, &throws);
     let (may_throw, nonint_reads_run_code) = (throws.may_throw, throws.props_run_code);
@@ -189,10 +188,10 @@ pub(crate) fn run(
     );
     arr_layouts.hold_in_place(value_inits.keys().copied());
 
-    let mut out = Pass05 {
+    Pass05 {
         aliases,
         arr_layouts,
-        baked_regex_buf,
+        baked_regex_buf: Vec::new(),
         fn_sigs,
         may_throw,
         facts: std::rc::Rc::new(crate::ssa_lower::proofs::ProgramFacts {
@@ -204,17 +203,13 @@ pub(crate) fn run(
             twins_unreachable: !dead_twins.is_empty(),
             assigned: Default::default(),
             catch: catch_types,
-            generic_views: Default::default(),
+            generic_views,
         }),
         generic_struct_decls,
         struct_layouts,
         inst_memo,
         class_name_to_tag: class_tags(ast),
-    };
-    let views = generic_views::generic_views(ast, expr_types);
-    out.may_throw.extend(views.entered_across(ast));
-    (std::rc::Rc::get_mut(&mut out.facts).expect("fresh")).generic_views = views;
-    out
+    }
 }
 
 /// A class field's parsed type, widened by the field's own nominal key:

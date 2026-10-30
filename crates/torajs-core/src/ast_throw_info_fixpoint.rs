@@ -59,7 +59,10 @@ pub(crate) fn compute_may_throw_fns(
     ast: &Ast,
     expr_types: &HashMap<ExprId, crate::check::Type>,
     widths: &crate::num_width::WidthTable,
-    (live, has_instance_hook): (&crate::ssa_lower_pass_0_5::live_field_census::Live, bool),
+    ((live, has_instance_hook), entered): (
+        (&crate::ssa_lower_pass_0_5::live_field_census::Live, bool),
+        &[String],
+    ),
 ) -> ThrowFacts {
     let mut decls: Vec<DeclThrow> = Vec::new();
     let assigned_set = assigned_names(ast);
@@ -105,6 +108,10 @@ pub(crate) fn compute_may_throw_fns(
             // boundary, which this scan does not model; the measurement
             // gate keeps every caller's check instead.
             direct |= crate::ssa_lower_checked_cast::gate_on();
+            // a method body whose entry check may call the instance's
+            // own body by name throws what that throws
+            // (`ssa_lower_fn::this_guard`)
+            direct |= entered.contains(name);
             // Rotation 552 (551-04) — a call through a fn-valued let
             // the fixed point cannot resolve is a call to a statically
             // unknown target: conservative may-throw, the same rule
