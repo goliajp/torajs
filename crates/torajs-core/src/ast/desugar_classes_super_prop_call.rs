@@ -118,3 +118,30 @@ pub(super) fn rewrite_dynamic_write(
         args: vec![base, key, value, recv],
     };
 }
+
+/// `(super.m as F)(args)` → `__torajs_super_prop_call(<base>, "m",
+/// <receiver>, [args…])`: the assertion keeps the Reference
+/// (§13.2.10), so the call reads the base with the receiver and
+/// invokes with it, as `super.m(args)` does.
+pub(super) fn rewrite_call_asserted(
+    ast: &mut Ast,
+    cx: &SiteCtx<'_>,
+    call: ExprId,
+    member: ExprId,
+    name: String,
+) {
+    let Expr::Call { args, .. } = ast.get_expr(call) else {
+        return;
+    };
+    let args = args.clone();
+    let key = ast.add_expr(Expr::String(name.into()));
+    let base = cx.base(ast);
+    let recv = cx.receiver(ast);
+    let pack = ast.add_expr(Expr::Array(args));
+    let callee = ast.add_expr(Expr::Ident("__torajs_super_prop_call".to_string()));
+    ast.exprs[call.0 as usize] = Expr::Call {
+        callee,
+        args: vec![base, key, recv, pack],
+    };
+    ast.exprs[member.0 as usize] = Expr::Null;
+}

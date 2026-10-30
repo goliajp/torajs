@@ -177,8 +177,12 @@ pub(super) fn rewrite_sites(
 ) {
     let (parent_name, is_static, dynamic) = (cx.parent_name, cx.is_static, cx.dynamic);
     let deletes = delete_operands(ast);
+    let asserted = found.asserted_calls;
     for site in found.sites {
         match site {
+            SuperPropSite::Read { member, name } if asserted.contains_key(&member) => {
+                call_sites::rewrite_call_asserted(ast, &cx, asserted[&member], member, name);
+            }
             SuperPropSite::Read { member, name } => {
                 // 507-03 — the static accessor call names the owner the
                 // chain had at class-definition time; under a runtime

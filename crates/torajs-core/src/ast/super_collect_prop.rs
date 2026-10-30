@@ -113,6 +113,9 @@ pub(super) enum SuperPropSite {
 pub(super) struct SuperPropSites {
     pub sites: Vec<SuperPropSite>,
     pub markers: Vec<ExprId>,
+    /// The `Read` sites that a call's callee asserts a type on
+    /// (`(super.m as F)(args)`), keyed by the read, to the call.
+    pub asserted_calls: std::collections::HashMap<ExprId, ExprId>,
 }
 
 fn is_marker(ast: &Ast, eid: ExprId) -> bool {
@@ -307,7 +310,12 @@ fn walk_expr(ast: &Ast, eid: ExprId, out: &mut SuperPropSites, stmt_pos: bool) {
                     walk_expr(ast, *index, out, false);
                 }
                 Expr::Member { obj, .. } if is_marker(ast, *obj) => {}
-                _ => walk_expr(ast, *callee, out, false),
+                _ => {
+                    if let Some(read) = asserted_super_read(ast, *callee) {
+                        out.asserted_calls.insert(read, eid);
+                    }
+                    walk_expr(ast, *callee, out, false)
+                }
             }
             for a in args {
                 walk_expr(ast, *a, out, false);
@@ -431,4 +439,16 @@ fn walk_expr(ast: &Ast, eid: ExprId, out: &mut SuperPropSites, stmt_pos: bool) {
         }
         _ => {}
     }
+}
+
+/// The `super.m` read under the assertions of `callee`, when at least
+/// one asserts a type (not only `!`).
+fn asserted_super_read(ast: &Ast, callee: ExprId) -> Option<ExprId> {
+    let (mut read, mut asserted) = (callee, false);
+    while let Expr::As { expr, ty_ann } = ast.get_expr(read) {
+        asserted |= ty_ann != "__nonnull__";
+        read = *expr;
+    }
+    let super_read = matches!(ast.get_expr(read), Expr::Member { obj, .. } if is_marker(ast, *obj));
+    (asserted && super_read).then_some(read)
 }
