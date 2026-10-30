@@ -122,8 +122,13 @@ pub fn run_one(
             if !compile(case, runner, &compile_cmd, first, &mut outcome) {
                 return Ok(outcome);
             }
-            if build_path != out_path {
-                replace_with_copy(&build_path, &out_path)?;
+            // a copy that fails ends this row, not the run
+            if build_path != out_path
+                && let Err(e) = replace_with_copy(&build_path, &out_path)
+            {
+                outcome.status = Status::Failed;
+                outcome.error = Some(format!("{e:#}"));
+                return Ok(outcome);
             }
         }
         // Compile produced an artifact at {out}; capture its byte size.
@@ -161,8 +166,8 @@ pub fn run_one(
 /// Copies a hit's artifact to `{out}` and takes it only when the copy has
 /// the digest recorded with the entry: the spot check reads one entry's
 /// file per runner, and the bytes of every other entry are first read
-/// here. A copy that differs removes the entry and leaves the row
-/// uncached, so the caller compiles.
+/// here. A copy that differs, or that cannot be made, removes the entry
+/// and leaves the row uncached, so the caller compiles.
 fn take_hit(
     cache: &Cache,
     key: &CellKey,
@@ -170,8 +175,9 @@ fn take_hit(
     out_path: &Path,
     outcome: &mut RunOutcome,
 ) -> Result<()> {
-    replace_with_copy(&hit.bin, out_path)?;
-    let copied = file_sha256_hex(out_path);
+    let copied = replace_with_copy(&hit.bin, out_path)
+        .ok()
+        .and_then(|()| file_sha256_hex(out_path));
     if copied.as_deref() == Some(hit.sha256.as_str()) {
         outcome.compile_ms = Some(hit.compile_ms);
         outcome.cached = true;

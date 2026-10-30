@@ -80,7 +80,7 @@ pub struct RunOutcome {
 pub struct CacheRejected {
     /// Recorded when the entry was stored.
     pub recorded: String,
-    /// Of the copy, `None` when it could not be read back.
+    /// Of the copy, `None` when it could not be made or read back.
     pub copied: Option<String>,
 }
 

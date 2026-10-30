@@ -364,3 +364,54 @@ fn hits_and_rejected_hits_do_not_overlap() {
     rec.count_rows(&rows);
     assert_eq!((rec.hits, rec.rejected_hits), (1, 2));
 }
+
+/// An entry whose file cannot be copied is rejected and the cell
+/// compiles; the run goes on.
+#[test]
+fn an_entry_that_cannot_be_copied_is_rejected() {
+    let t = TempDir::new("copy-hit");
+    let cache = Cache::new(t.0.join("cache"));
+    let (r, c) = (script_runner(true), script_case(&t.0));
+    let key = CellKey::of(&r, &c, &c.dir.join("main.c"), &t.0, "cp-1.0").unwrap();
+    cache
+        .store("k × cp", &key, &c.dir.join("main.c"), 4.0)
+        .unwrap();
+    let ch = checked(&cache, &c, &r, &t.0);
+    let bin = cache.lookup(&key).unwrap().bin;
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o000)).unwrap();
+
+    let work = t.0.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    let o = run_one(&c, &r, &work, &t.0, None, 1, Some(&ch)).unwrap();
+    assert_eq!(o.status, Status::Ok, "{:?}", o.error);
+    assert!(!o.cached);
+    let recorded = crate::artifact_cache::sha256_hex(SCRIPT.as_bytes());
+    assert_eq!(
+        o.cache_rejected,
+        Some(CacheRejected {
+            recorded,
+            copied: None,
+        })
+    );
+    let fresh = cache.lookup(&key).expect("the compile stores again");
+    assert_eq!(std::fs::read_to_string(fresh.bin).unwrap(), SCRIPT);
+}
+
+/// A compiled artifact that cannot be copied to `{out}` fails its row;
+/// the run goes on.
+#[test]
+fn a_build_that_cannot_reach_out_fails_its_row() {
+    let t = TempDir::new("copy-build");
+    let cache = Cache::new(t.0.join("cache"));
+    let (r, c) = (script_runner(true), script_case(&t.0));
+    let ch = checked(&cache, &c, &r, &t.0);
+    let work = t.0.join("work");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::set_permissions(&work, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+    let o = run_one(&c, &r, &work, &t.0, None, 1, Some(&ch)).unwrap();
+    std::fs::set_permissions(&work, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(o.status, Status::Failed);
+    let error = o.error.unwrap();
+    assert!(error.starts_with("copying "), "{error}");
+}
