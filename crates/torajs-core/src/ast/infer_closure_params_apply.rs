@@ -54,6 +54,7 @@ pub(super) fn apply_closure_ann_updates(ast: &mut Ast, seeds: &Seeds) {
         return;
     }
     let (stmts, exprs, seeded) = (&mut ast.stmts, &ast.exprs, &mut ast.contextual_ret_fns);
+    let void_slot = &mut ast.void_slot_value_fns;
     let implicit_rest = &ast.implicit_rest_fns;
     for stmt in stmts.iter_mut() {
         if let Stmt::FnDecl {
@@ -74,6 +75,9 @@ pub(super) fn apply_closure_ann_updates(ast: &mut Ast, seeds: &Seeds) {
             let rest_open = implicit_rest.contains(name.as_str());
             if let Some((new_param_anns, new_ret_ann)) = updates.get(name) {
                 seed_user_params(&mut params[user_start..], new_param_anns, rest_open);
+                if return_type.is_none() && new_ret_ann == "void" && body_returns_value(body) {
+                    void_slot.insert(name.clone());
+                }
                 // S2 (RFC 20260810-indirect-argc-abi) — a "void"
                 // hint never seeds onto a value-returning body: TS's
                 // void-return exception says the face IGNORES the

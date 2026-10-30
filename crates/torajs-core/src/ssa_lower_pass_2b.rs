@@ -210,14 +210,24 @@ pub(crate) fn run(
             // fn-expr span (B1b), so the same erased-source
             // intern the Pass 2 rows get applies here.
             let (src_sid, src_len) = crate::ssa_lower_inner::intern_fn_source(module, ast, *span);
-            module.fn_name_globals.push(FnNameEntry {
+            let row = FnNameEntry {
                 fn_id: fid,
                 name: crate::ast::PropKey::from(binding),
                 name_sid,
                 arity,
                 src_sid,
                 src_len,
-            });
+            };
+            // the cell's fn_addr is its void entry when it has one
+            if let Some(entry) =
+                crate::ssa_lower_boxed_entry::void_entry::entry_of(ast, fn_table, name)
+            {
+                module.fn_name_globals.push(FnNameEntry {
+                    fn_id: entry,
+                    ..row.clone()
+                });
+            }
+            module.fn_name_globals.push(row);
         }
     }
 }

@@ -297,6 +297,12 @@ pub struct Ast {
     /// 20260922-any-to-typed-checked-cast, slice S1b). Filled by
     /// `apply_closure_ann_updates` at the one point it writes the seed.
     pub contextual_ret_fns: std::collections::HashSet<String>,
+    /// Lifted closures handed to a `=> void` position whose bodies
+    /// return a value. Every typed call through that position discards
+    /// the result, so the cell's native entry is a void twin that
+    /// releases it (`ssa_lower_void_entry`). Filled by
+    /// `apply_closure_ann_updates`.
+    pub void_slot_value_fns: std::collections::HashSet<String>,
     /// Each function's source span (start, end) → whether the program
     /// wrote its return type, as opposed to the compiler inferring it.
     /// Filled at parse by `ast::ret_written`; read through

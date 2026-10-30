@@ -254,14 +254,17 @@ pub(crate) fn init_env_header(
     fid: crate::ssa::FuncId,
     fn_name: &str,
 ) {
+    // a literal in a `=> void` position enters through its void entry
+    let entry = crate::ssa_lower_boxed_entry::void_entry::entry_of(ctx.ast, ctx.fn_table, fn_name);
+    let entry = entry.unwrap_or(fid);
     let lifted_sig_id = *ctx
         .fn_sig_ids
-        .get(&fid)
+        .get(&entry)
         .expect("lifted closure has interned signature");
     let cur_block = ctx.cur_block;
     let fn_addr_v = ctx.f.append_inst(
         cur_block,
-        InstKind::FnAddr(fid),
+        InstKind::FnAddr(entry),
         Type::FnSig(lifted_sig_id),
         None,
     );

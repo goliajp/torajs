@@ -216,6 +216,7 @@ use fit_tag::{SlotTest, lossy_slot};
 mod relay;
 mod targets;
 use targets::{TargetTables, collect_boxed_targets};
+pub(crate) mod void_entry;
 
 /// Some user slot of `t` an argument may not cross as it is.
 /// The twin a target's lossy or fixed-count calls are rerouted to, when

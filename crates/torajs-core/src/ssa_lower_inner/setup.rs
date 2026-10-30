@@ -93,6 +93,15 @@ pub(super) fn build_intrinsics_and_boxed_entries(
         struct_layouts,
         widths,
     );
+    crate::ssa_lower_boxed_entry::void_entry::synthesize(
+        ast,
+        module,
+        fn_table,
+        fn_sigs,
+        fn_sig_ids,
+        arr_layouts,
+        &intrinsics,
+    );
     // the owned tail copies clone the adapters just built
     scans.tail_own = crate::ssa_lower_tail_call::own::declare(
         ast,
