@@ -50,6 +50,35 @@ pub(crate) unsafe fn chain_get(recv: AnyValue, key: *const c_void) -> Option<Any
     }
 }
 
+/// `target.[[Get]](key, receiver)` (§28.1.6 Reflect.get) when the
+/// accessor that answers is a struct's — the target's own or one up
+/// its chain — run against `receiver`. `None` when no struct accessor
+/// answers `key` on `target` (the caller keeps its own answer).
+///
+/// # Safety
+/// `target` / `receiver` are AnyValues; `key` is a live Str or Symbol
+/// key cell.
+pub(crate) unsafe fn get_with_receiver(
+    target: AnyValue,
+    key: *const c_void,
+    receiver: AnyValue,
+) -> Option<AnyValue> {
+    unsafe {
+        if !is_cell(target) || cell_tag(key as *mut c_void) != Tag::Str as u16 {
+            return None;
+        }
+        let ptr = as_void_ptr(target);
+        let holder = if cell_tag(ptr) == Tag::Obj as u16
+            && crate::struct_probe::struct_accessor_key(ptr, key)
+        {
+            ptr
+        } else {
+            chain_holder(ptr, key)?
+        };
+        Some(get_on(holder, key, receiver))
+    }
+}
+
 /// The getter half of `holder`'s accessor run against `recv`; a
 /// set-only accessor answers `undefined`. Owned.
 ///

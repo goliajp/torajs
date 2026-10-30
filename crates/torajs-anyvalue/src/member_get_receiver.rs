@@ -21,15 +21,10 @@ unsafe extern "C" {
 /// answer is converted from the walk's borrow before boxing, and a
 /// getter's return carries its own reference.
 ///
-/// Boundary (recorded, not silently wrong): a STRUCT-lane accessor —
-/// one declared on a class, resolved through the struct layout rather
-/// than through an AccessorPair cell — is invoked against the object
-/// that owns the layout, so a differing receiver does not reach it.
-/// That lane reads the getter out of the receiver's own class
-/// metadata; handing it a receiver of another shape would not be a
-/// different `this`, it would be a different getter. The dynobj lane,
-/// which is every object literal and everything `Object.defineProperty`
-/// builds, takes the receiver.
+/// A STRUCT-lane accessor — one declared on a class, resolved through
+/// the struct layout rather than through an AccessorPair cell — takes
+/// a differing receiver through its `__cmany_` twin
+/// ([`crate::struct_accessor_chain::get_with_receiver`]).
 ///
 /// # Safety
 /// `target` and `receiver` are AnyValues; `key` is a live Str or
@@ -46,6 +41,12 @@ pub unsafe extern "C" fn __torajs_any_member_get_with_receiver(
             let pair_bits = crate::member_get_value::__torajs_any_member_get_value(target, key);
             if pair_bits != 0 && receiver != target {
                 return __torajs_accessor_invoke_getter(pair_bits as *const c_void, receiver);
+            }
+            if receiver != target
+                && let Some(v) =
+                    crate::struct_accessor_chain::get_with_receiver(target, key, receiver)
+            {
+                return v;
             }
             return crate::struct_probe::__torajs_any_accessor_get(target, key, pair_bits);
         }
