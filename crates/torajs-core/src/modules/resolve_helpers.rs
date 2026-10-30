@@ -153,12 +153,13 @@ pub(super) fn queue_nested_import(
     named: Vec<NamedImport>,
     default: Option<String>,
     namespace: Option<String>,
+    conditions: &[&str],
 ) -> Result<(), String> {
     if is_builtin_module_source(source) {
         return Ok(());
     }
     check_k2_form(source, &default, &namespace, &named)?;
-    let path = resolve_path(dir, source)?;
+    let path = resolve_path(dir, source, conditions)?;
     work.push_back(WorkItem::clause(path, named, default, namespace));
     Ok(())
 }
@@ -194,11 +195,12 @@ pub(super) fn queue_reexport(
     default_alias: &Option<String>,
     ns: Option<&mut NsAccum>,
     ledger: &mut RequestLedger<'_>,
+    conditions: &[&str],
 ) -> Result<(), String> {
     if is_builtin_module_source(lib_source) {
         return Ok(());
     }
-    let path = resolve_path(target_dir, lib_source)?;
+    let path = resolve_path(target_dir, lib_source, conditions)?;
     if lib_named.is_empty() {
         // `export {} from "m"` — nothing to forward, but m is still a
         // requested module (§16.2.2.5): it loads and evaluates.
@@ -328,11 +330,12 @@ pub(super) fn queue_side_effect_reexport(
     lib_named: &[NamedImport],
     lib_source: &str,
     ledger: &mut RequestLedger<'_>,
+    conditions: &[&str],
 ) -> Result<(), String> {
     if is_builtin_module_source(lib_source) {
         return Ok(());
     }
-    let path = resolve_path(target_dir, lib_source)?;
+    let path = resolve_path(target_dir, lib_source, conditions)?;
     work.push_back(WorkItem::side_effect(path.clone()));
     queue_indirect_export_checks(work, &path, lib_named, &HashSet::new(), ledger);
     Ok(())

@@ -85,10 +85,14 @@ pub(super) fn seed_candidates(
     ast: &Ast,
     base_dir: &Path,
     work: &mut VecDeque<WorkItem>,
+    conditions: &[&str],
 ) -> DynTable {
     let mut table: DynTable = Vec::new();
     if ast.dyn_import_present {
-        for (k, (lit, probe)) in collect_candidates(ast, base_dir).into_iter().enumerate() {
+        for (k, (lit, probe)) in collect_candidates(ast, base_dir, conditions)
+            .into_iter()
+            .enumerate()
+        {
             let target = match probe {
                 Ok(path) => {
                     let ns_name = format!("__dyn_ns_c{k}");
@@ -127,8 +131,12 @@ pub(super) fn seed_candidates(
 /// - its UNMANGLABLE names don't collide with the entry's reserved
 ///   names or an earlier candidate's injected face (see module doc);
 ///   every other collision deconflicts at walk time.
-fn collect_candidates(ast: &Ast, base_dir: &Path) -> Vec<(String, Result<PathBuf, String>)> {
-    let mut reserved = entry_reserved_names(ast, base_dir);
+fn collect_candidates(
+    ast: &Ast,
+    base_dir: &Path,
+    conditions: &[&str],
+) -> Vec<(String, Result<PathBuf, String>)> {
+    let mut reserved = entry_reserved_names(ast, base_dir, conditions);
     let mut seen_lits: HashSet<&str> = HashSet::new();
     let mut seen_paths: HashSet<PathBuf> = HashSet::new();
     let mut out: Vec<(String, Result<PathBuf, String>)> = Vec::new();
@@ -142,7 +150,7 @@ fn collect_candidates(ast: &Ast, base_dir: &Path) -> Vec<(String, Result<PathBuf
         if !seen_lits.insert(lit) {
             continue;
         }
-        let path = match find_module_file(base_dir, lit) {
+        let path = match find_module_file(base_dir, lit, conditions) {
             Ok(Some(path)) => path,
             Ok(None) => continue,
             Err(msg) => {

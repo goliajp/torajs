@@ -7,15 +7,16 @@ use std::path::{Component, Path, PathBuf};
 use torajs_resolve::{FileSystem, Module, ResolveError, Resolver, Specifier};
 
 /// The `exports` / `imports` conditions a package entry is matched
-/// against, besides `default`; a conditions object is tried in its own
-/// key order, so the order here does not matter. tr keys on its own
+/// against, besides `default`, when the command line names no others
+/// (`--conditions` adds to these); a conditions object is tried in its
+/// own key order, so the order here does not matter. tr keys on its own
 /// name, and on `node`, `import` and `module-sync` as Node 26 and
 /// Deno 2.9 do (Node's packages documentation, "Conditional exports":
 /// `module-sync` matches whether the package is loaded through
 /// `import`, `import()` or `require()`). `bun` is not matched: a
 /// package's bun-only branch targets the Bun runtime, so tr takes the
 /// package's other branches, ending at `default`.
-const CONDITIONS: &[&str] = &["torajs", "node", "import", "module-sync"];
+pub const DEFAULT_CONDITIONS: &[&str] = &["torajs", "node", "import", "module-sync"];
 
 /// The file system as the build host sees it; symbolic links are
 /// followed (the found file is canonicalized after).
@@ -45,11 +46,19 @@ impl FileSystem for HostFs {
 /// spellings of the same file resolve to the same node and the cycle
 /// check fires once.
 ///
+/// `conditions` are the ones a package's `exports` / `imports` entry is
+/// matched against ([`DEFAULT_CONDITIONS`] and any the command line
+/// added).
+///
 /// The file found is the answer even when tr cannot compile it: a
 /// `.json` found first is an error naming the `.json`, not a silent
 /// fall-through to a later candidate.
-pub(super) fn resolve_path(base_dir: &Path, source: &str) -> Result<PathBuf, String> {
-    find_module_file(base_dir, source)?.ok_or_else(|| {
+pub(super) fn resolve_path(
+    base_dir: &Path,
+    source: &str,
+    conditions: &[&str],
+) -> Result<PathBuf, String> {
+    find_module_file(base_dir, source, conditions)?.ok_or_else(|| {
         format!(
             "import path not found: {source} (resolved against {})",
             base_dir.display()
@@ -59,8 +68,12 @@ pub(super) fn resolve_path(base_dir: &Path, source: &str) -> Result<PathBuf, Str
 
 /// [`resolve_path`] with "no file at any probed path" as `Ok(None)`,
 /// apart from the specifiers that name a file tr cannot load.
-pub(super) fn find_module_file(base_dir: &Path, source: &str) -> Result<Option<PathBuf>, String> {
-    let resolver = Resolver::new(&HostFs, CONDITIONS);
+pub(super) fn find_module_file(
+    base_dir: &Path,
+    source: &str,
+    conditions: &[&str],
+) -> Result<Option<PathBuf>, String> {
+    let resolver = Resolver::new(&HostFs, conditions);
     let mut joined: PathBuf = match Specifier::parse(source) {
         Ok(Specifier::Relative(rel)) => lexical(&base_dir.join(rel)),
         Ok(Specifier::Absolute(abs)) => lexical(Path::new(abs)),

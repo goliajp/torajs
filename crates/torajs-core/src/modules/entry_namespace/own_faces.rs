@@ -22,6 +22,7 @@ pub(super) fn entry_own_faces(
     ast: &mut Ast,
     entry_path: &Path,
     fn_defaults: bool,
+    conditions: &[&str],
 ) -> Result<Vec<(String, String)>, String> {
     let definition_default = ast.stmts.iter().any(|s| match s {
         Stmt::ExportDecl {
@@ -96,7 +97,9 @@ pub(super) fn entry_own_faces(
         else {
             continue;
         };
-        if is_builtin_module_source(source) || resolve_path(entry_dir, source)? != entry_path {
+        if is_builtin_module_source(source)
+            || resolve_path(entry_dir, source, conditions)? != entry_path
+        {
             continue;
         }
         for (orig, face) in named {

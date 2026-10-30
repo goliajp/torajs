@@ -29,8 +29,9 @@ pub(super) fn bind_entry_self_imports(
     named: Vec<NamedImport>,
     default_alias: Option<String>,
     st: &mut super::resolve_state::ResolveState,
+    conditions: &[&str],
 ) -> Result<(Vec<NamedImport>, Option<String>), String> {
-    let own = entry_own_faces(ast, entry_path, false)?;
+    let own = entry_own_faces(ast, entry_path, false, conditions)?;
     let local_of = |face: &str| own.iter().find(|(f, _)| f == face).map(|(_, l)| l.clone());
     let mut rest: Vec<NamedImport> = Vec::new();
     for (orig, alias) in named {
@@ -111,6 +112,7 @@ pub(super) fn claim_entry_namespace(
     tables: &mut super::ns_tables::NsTables,
     work: &mut VecDeque<WorkItem>,
     ledgers: &mut LedgerState,
+    conditions: &[&str],
 ) -> Result<(), String> {
     if !tables.accums.contains_key(alias) {
         tables.order.push(alias.to_string());
@@ -120,7 +122,7 @@ pub(super) fn claim_entry_namespace(
     }
     // exported name → the entry's own local binding (an own face an
     // `export … from "./self"` clause re-spells is claimed here too)
-    let faces = entry_own_faces(ast, entry_path, true)?;
+    let faces = entry_own_faces(ast, entry_path, true, conditions)?;
     let own: HashMap<String, String> = faces.iter().cloned().collect();
     let acc = tables.accums.get_mut(alias).expect("inserted above");
     for (face, local) in &faces {
@@ -146,7 +148,7 @@ pub(super) fn claim_entry_namespace(
         if is_builtin_module_source(source) {
             continue;
         }
-        let at_self = resolve_path(entry_dir, source)? == entry_path;
+        let at_self = resolve_path(entry_dir, source, conditions)? == entry_path;
         match star {
             Some(star) => {
                 if !at_self {
@@ -181,6 +183,7 @@ pub(super) fn claim_entry_namespace(
                 &no_default,
                 Some(&mut *acc),
                 &mut ledgers.ledger(entry_path),
+                conditions,
             )?,
         }
     }
@@ -195,6 +198,7 @@ pub(super) fn claim_entry_namespace(
             &no_default,
             &no_own,
             Some(&mut *acc),
+            conditions,
         )?;
     }
     Ok(())

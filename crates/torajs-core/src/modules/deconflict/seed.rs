@@ -49,6 +49,7 @@ impl SeedNames {
 pub(in crate::modules) fn seed_seen_names(
     ast: &crate::ast::Ast,
     base_dir: &std::path::Path,
+    conditions: &[&str],
 ) -> SeedNames {
     let mut seed = SeedNames {
         hard: HashSet::new(),
@@ -63,7 +64,7 @@ pub(in crate::modules) fn seed_seen_names(
                 namespace,
                 ..
             } => {
-                let path = crate::modules::resolve_path(base_dir, source).ok();
+                let path = crate::modules::resolve_path(base_dir, source, conditions).ok();
                 for (orig, alias) in named {
                     let n = alias.clone().unwrap_or_else(|| orig.clone());
                     seed.reserve(n, path.as_deref());

@@ -31,7 +31,15 @@ pub(super) fn inject_side_effect_stmt(
     } = s
     {
         req.ledger.import_clause(&source, &named, &default);
-        queue_nested_import(work, target_dir, &source, named, default, namespace)?;
+        queue_nested_import(
+            work,
+            target_dir,
+            &source,
+            named,
+            default,
+            namespace,
+            req.conditions,
+        )?;
         return Ok(());
     }
     if let Stmt::ExportDecl {
@@ -44,7 +52,15 @@ pub(super) fn inject_side_effect_stmt(
         // A star re-export binds nothing, but the module it names
         // still has to be evaluated — §16.2.1.5 walks every requested
         // module of the module being evaluated, star clauses included.
-        return queue_nested_import(work, target_dir, star_source, Vec::new(), None, None);
+        return queue_nested_import(
+            work,
+            target_dir,
+            star_source,
+            Vec::new(),
+            None,
+            None,
+            req.conditions,
+        );
     }
     if let Stmt::ExportDecl {
         inner: None,
@@ -58,7 +74,14 @@ pub(super) fn inject_side_effect_stmt(
         // face anyone can see, but m is a requested module
         // (§16.2.2.5) that evaluates, and every name the clause
         // forwards still has to resolve (§16.2.1.6.4 step 9).
-        return queue_side_effect_reexport(work, target_dir, named, src, &mut req.ledger);
+        return queue_side_effect_reexport(
+            work,
+            target_dir,
+            named,
+            src,
+            &mut req.ledger,
+            req.conditions,
+        );
     }
     let stmt = if let Stmt::ExportDecl {
         inner: Some(boxed), ..

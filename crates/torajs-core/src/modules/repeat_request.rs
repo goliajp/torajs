@@ -34,6 +34,7 @@ pub(super) fn align_and_filter(
     mut namespace_alias: Option<String>,
     side_effect_only: bool,
     st: &mut super::resolve_state::ResolveState,
+    conditions: &[&str],
 ) -> Result<Option<super::resolve_helpers::ImportRequest>, String> {
     if side_effect_only && entry_path == Some(target_path) {
         return Ok(None);
@@ -48,6 +49,7 @@ pub(super) fn align_and_filter(
             named,
             default_alias,
             st,
+            conditions,
         )?;
         if named.is_empty() && default_alias.is_none() && namespace_alias.is_none() {
             return Ok(None);
@@ -63,6 +65,7 @@ pub(super) fn align_and_filter(
             &mut st.ns,
             &mut st.work,
             &mut st.ledger,
+            conditions,
         )?;
         namespace_alias = None;
         if named.is_empty() && default_alias.is_none() {

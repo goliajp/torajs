@@ -1,4 +1,4 @@
-use super::{find_module_file, resolve_path};
+use super::{DEFAULT_CONDITIONS, find_module_file, resolve_path};
 use crate::modules::is_builtin_module_source;
 use std::path::PathBuf;
 
@@ -20,7 +20,7 @@ impl Disk {
     }
 
     fn resolve(&self, source: &str) -> Result<String, String> {
-        resolve_path(&self.0, source).map(|p| {
+        resolve_path(&self.0, source, DEFAULT_CONDITIONS).map(|p| {
             p.strip_prefix(&self.0)
                 .unwrap()
                 .to_string_lossy()
@@ -58,7 +58,7 @@ fn directories_and_absolute_paths() {
     assert_eq!(disk.resolve("./e/.").unwrap(), "e/index.ts");
     assert_eq!(disk.resolve("./e/d/..").unwrap(), "e/index.ts");
     assert_eq!(
-        resolve_path(&disk.0.join("e"), ".").unwrap(),
+        resolve_path(&disk.0.join("e"), ".", DEFAULT_CONDITIONS).unwrap(),
         disk.0.join("e/index.ts")
     );
     assert_eq!(disk.resolve("./d/inner").unwrap(), "d/inner.mts");
@@ -67,8 +67,8 @@ fn directories_and_absolute_paths() {
     assert_eq!(disk.resolve(&abs).unwrap(), "d/index.ts");
     // two spellings of one file meet at one canonical path
     assert_eq!(
-        resolve_path(&disk.0.join("d"), "../m.mjs").unwrap(),
-        resolve_path(&disk.0, "./m").unwrap()
+        resolve_path(&disk.0.join("d"), "../m.mjs", DEFAULT_CONDITIONS).unwrap(),
+        resolve_path(&disk.0, "./m", DEFAULT_CONDITIONS).unwrap()
     );
 }
 
@@ -90,8 +90,11 @@ fn an_uncompiled_hit_is_an_error_not_a_fall_through() {
             .unwrap_err()
             .starts_with("import path not found")
     );
-    assert_eq!(find_module_file(&disk.0, "./missing"), Ok(None));
-    assert!(find_module_file(&disk.0, "./c").is_err());
+    assert_eq!(
+        find_module_file(&disk.0, "./missing", DEFAULT_CONDITIONS),
+        Ok(None)
+    );
+    assert!(find_module_file(&disk.0, "./c", DEFAULT_CONDITIONS).is_err());
 }
 
 #[test]
@@ -133,30 +136,33 @@ fn packages_resolve_through_node_modules_by_their_real_path() {
     let lib = disk.0.join("app/lib");
     // the symlink is followed: the module is the file at its real path
     assert_eq!(
-        resolve_path(&lib, "p").unwrap(),
+        resolve_path(&lib, "p", DEFAULT_CONDITIONS).unwrap(),
         disk.0.join("src/p/index.js")
     );
     assert_eq!(
-        resolve_path(&lib, "#a").unwrap(),
+        resolve_path(&lib, "#a", DEFAULT_CONDITIONS).unwrap(),
         disk.0.join("app/lib/a.ts")
     );
-    assert_eq!(resolve_path(&lib, "#m").unwrap(), disk.0.join("app/m.tsx"));
+    assert_eq!(
+        resolve_path(&lib, "#m", DEFAULT_CONDITIONS).unwrap(),
+        disk.0.join("app/m.tsx")
+    );
     assert!(
-        resolve_path(&lib, "#fs")
+        resolve_path(&lib, "#fs", DEFAULT_CONDITIONS)
             .unwrap_err()
             .contains("node:fs is not supported")
     );
     assert!(
-        resolve_path(&lib, "p/x")
+        resolve_path(&lib, "p/x", DEFAULT_CONDITIONS)
             .unwrap_err()
             .contains("not defined by \"exports\"")
     );
     assert!(
-        resolve_path(&lib, "#zz")
+        resolve_path(&lib, "#zz", DEFAULT_CONDITIONS)
             .unwrap_err()
             .contains("not defined")
     );
-    assert_eq!(find_module_file(&lib, "nope"), Ok(None));
+    assert_eq!(find_module_file(&lib, "nope", DEFAULT_CONDITIONS), Ok(None));
 }
 
 // Node's packages documentation, "Conditional exports": `module-sync`
@@ -194,4 +200,59 @@ fn module_sync_is_matched_in_key_order() {
     assert_eq!(disk.resolve("first").unwrap(), "node_modules/first/sync.js");
     assert_eq!(disk.resolve("after").unwrap(), "node_modules/after/imp.js");
     assert_eq!(disk.resolve("skip").unwrap(), "node_modules/skip/sync.js");
+}
+
+// `--conditions` adds names to the set a conditions object is matched
+// against; the object's own key order still decides, as in Bun and
+// Node: an added condition written after `import` loses to it, and
+// one written before it wins
+#[test]
+fn added_conditions_match_in_key_order() {
+    let disk = Disk::new(
+        "conds",
+        &[
+            "node_modules/p/package.json",
+            "node_modules/p/dev.js",
+            "node_modules/p/imp.js",
+            "node_modules/p/def.js",
+            "package.json",
+            "hdev.ts",
+            "hdef.ts",
+        ],
+    );
+    let write = |f: &str, text: &str| std::fs::write(disk.0.join(f), text).unwrap();
+    write(
+        "node_modules/p/package.json",
+        r#"{"exports": {
+            ".": {"dev": "./dev.js", "import": "./imp.js"},
+            "./late": {"import": "./imp.js", "dev": "./dev.js"},
+            "./nested": {"dev": {"other": "./imp.js", "default": "./dev.js"}, "default": "./def.js"}
+        }}"#,
+    );
+    write(
+        "package.json",
+        r##"{"imports": {"#h": {"dev": "./hdev.ts", "default": "./hdef.ts"}}}"##,
+    );
+    let mut dev = DEFAULT_CONDITIONS.to_vec();
+    dev.push("dev");
+    let at = |source: &str, conditions: &[&str]| {
+        resolve_path(&disk.0, source, conditions)
+            .unwrap()
+            .strip_prefix(&disk.0)
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    };
+    assert_eq!(at("p", DEFAULT_CONDITIONS), "node_modules/p/imp.js");
+    assert_eq!(at("p", &dev), "node_modules/p/dev.js");
+    assert_eq!(at("p/late", &dev), "node_modules/p/imp.js");
+    assert_eq!(at("p/nested", DEFAULT_CONDITIONS), "node_modules/p/def.js");
+    assert_eq!(at("p/nested", &dev), "node_modules/p/dev.js");
+    // `#` imports match under the same set
+    assert_eq!(at("#h", DEFAULT_CONDITIONS), "hdef.ts");
+    assert_eq!(at("#h", &dev), "hdev.ts");
+    // an added name is one condition: `other,dev` is not split
+    let mut joined = DEFAULT_CONDITIONS.to_vec();
+    joined.push("other,dev");
+    assert_eq!(at("p", &joined), "node_modules/p/imp.js");
 }

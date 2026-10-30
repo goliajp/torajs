@@ -46,7 +46,11 @@ impl ReservedNames {
     }
 }
 
-pub(super) fn entry_reserved_names(ast: &Ast, base_dir: &Path) -> ReservedNames {
+pub(super) fn entry_reserved_names(
+    ast: &Ast,
+    base_dir: &Path,
+    conditions: &[&str],
+) -> ReservedNames {
     let mut names = ReservedNames {
         hard: HashSet::new(),
         by_path: std::collections::HashMap::new(),
@@ -70,7 +74,7 @@ pub(super) fn entry_reserved_names(ast: &Ast, base_dir: &Path) -> ReservedNames 
             ..
         } = s
         {
-            let path = resolve_path(base_dir, source).ok();
+            let path = resolve_path(base_dir, source, conditions).ok();
             for (orig, alias) in named {
                 let n = alias.clone().unwrap_or_else(|| orig.clone());
                 names.reserve_binding(n, path.as_deref());

@@ -22,7 +22,10 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     ) {
         println!("tr build — AOT via codegen + obj + link");
         println!();
-        println!("USAGE: tr build <input.ts> -o <output> [--no-strip] [--target <triple>]");
+        println!(
+            "USAGE: tr build <input.ts> -o <output> [--no-strip] [--target <triple>] \
+             [--conditions <name>]..."
+        );
         println!();
         println!("  --target     the triple to link for (default: the host's; supported:");
         println!(
@@ -31,6 +34,12 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         );
         println!("  --no-strip   keep the runtime's symbols in the artifact's symbol table");
         println!("               (default strips them; user functions always stay)");
+        println!("  --conditions a package exports / imports condition to match besides");
+        println!(
+            "               the defaults ({}); repeat for more, also as",
+            torajs_core::modules::DEFAULT_CONDITIONS.join(", ")
+        );
+        println!("               --conditions=<name>");
         return ExitCode::SUCCESS;
     }
 
@@ -38,8 +47,19 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     let mut output: Option<&str> = None;
     let mut no_strip = false;
     let mut target: Option<&str> = None;
+    let mut conditions: Vec<String> = Vec::new();
     let mut i = 0;
     while i < args.len() {
+        if let Some(name) = crate::conditions_arg::take_condition(args, &mut i) {
+            match name {
+                Ok(name) => conditions.push(name),
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::from(2);
+                }
+            }
+            continue;
+        }
         match args[i].as_str() {
             "--no-strip" => {
                 no_strip = true;
@@ -97,9 +117,10 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     };
     // the one place the format turns from a value into a type
+    let conditions = crate::conditions_arg::with_defaults(&conditions);
     match target.format {
-        Format::MachO => build::<MachO>(input, output, no_strip, image),
-        Format::Elf64 => build::<Elf64>(input, output, no_strip, image),
+        Format::MachO => build::<MachO>(input, output, no_strip, image, &conditions),
+        Format::Elf64 => build::<Elf64>(input, output, no_strip, image, &conditions),
     }
 }
 
@@ -108,9 +129,10 @@ fn build<F: ObjectFormat>(
     output: &str,
     no_strip: bool,
     image: &'static [u8],
+    conditions: &[&str],
 ) -> ExitCode {
     let mut t = PhaseTimer::start(0);
-    let ssa_module = match lower_to_ssa(input) {
+    let ssa_module = match lower_to_ssa(input, conditions) {
         Ok(m) => m,
         Err(code) => return code,
     };

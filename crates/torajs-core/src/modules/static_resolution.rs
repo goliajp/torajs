@@ -193,6 +193,7 @@ pub(super) fn seed_entry_requests(
     ast: &Ast,
     base_dir: &Path,
     work: &mut VecDeque<WorkItem>,
+    conditions: &[&str],
 ) -> Result<EntrySeed, String> {
     let entry_expr_len = ast.exprs.len();
     let mut requests: Vec<StaticRequest> = Vec::new();
@@ -204,7 +205,7 @@ pub(super) fn seed_entry_requests(
                 source,
                 type_only: true,
                 ..
-            } => super::types_lane::queue_types(work, base_dir, source)?,
+            } => super::types_lane::queue_types(work, base_dir, source, conditions)?,
             // erased whole: `export type { … } from` requests nothing
             Stmt::ExportDecl {
                 type_only: true, ..
@@ -252,6 +253,7 @@ pub(super) fn seed_entry_requests(
                     named.clone(),
                     default.clone(),
                     namespace.clone(),
+                    conditions,
                 )?;
             }
             Stmt::ExportDecl {
@@ -259,7 +261,15 @@ pub(super) fn seed_entry_requests(
                 source: Some(star_source),
                 ..
             } => {
-                queue_nested_import(work, base_dir, star_source, Vec::new(), None, None)?;
+                queue_nested_import(
+                    work,
+                    base_dir,
+                    star_source,
+                    Vec::new(),
+                    None,
+                    None,
+                    conditions,
+                )?;
             }
             Stmt::ExportDecl {
                 star: None,
@@ -270,7 +280,7 @@ pub(super) fn seed_entry_requests(
                 // `export {} from "m"` binds nothing, but §16.2.2.5
                 // ModuleRequests still lists m — it loads (and its
                 // parse errors are this program's) and evaluates.
-                queue_nested_import(work, base_dir, src, Vec::new(), None, None)?;
+                queue_nested_import(work, base_dir, src, Vec::new(), None, None, conditions)?;
             }
             Stmt::ExportDecl {
                 star: None,
@@ -293,7 +303,15 @@ pub(super) fn seed_entry_requests(
                     }
                     requests.push((face.to_string(), binding));
                 }
-                queue_nested_import(work, base_dir, src, nested_named, default_binding, None)?;
+                queue_nested_import(
+                    work,
+                    base_dir,
+                    src,
+                    nested_named,
+                    default_binding,
+                    None,
+                    conditions,
+                )?;
             }
             _ => {}
         }

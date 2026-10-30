@@ -72,6 +72,9 @@ pub(super) struct LibRequest<'a> {
     /// This walk runs the module body (see `LaneShape::evaluate`):
     /// its non-declaration statements inject in source order.
     pub(super) evaluate: bool,
+    /// The `exports` / `imports` conditions the walk's nested requests
+    /// resolve under (see `resolve_imports`).
+    pub(super) conditions: &'a [&'a str],
 }
 
 /// Side-effect imports forward whole statements, nested imports /
@@ -96,7 +99,7 @@ pub(super) fn walk_lib_stmt(
         ..
     } = &s
     {
-        return super::types_lane::queue_types(work, target_dir, source);
+        return super::types_lane::queue_types(work, target_dir, source, req.conditions);
     }
     // Side-effect-only import — see [`inject_side_effect_stmt`].
     if req.side_effect_only {
@@ -111,7 +114,15 @@ pub(super) fn walk_lib_stmt(
             ..
         } => {
             req.ledger.import_clause(&source, &named, &default);
-            queue_nested_import(work, target_dir, &source, named, default, namespace)?;
+            queue_nested_import(
+                work,
+                target_dir,
+                &source,
+                named,
+                default,
+                namespace,
+                req.conditions,
+            )?;
         }
         Stmt::ExportDecl {
             inner: None,
@@ -202,6 +213,7 @@ pub(super) fn walk_lib_stmt(
                 req.default_alias,
                 req.own_exports,
                 req.ns.as_deref_mut(),
+                req.conditions,
             )?;
         }
         Stmt::ExportDecl {
@@ -220,6 +232,7 @@ pub(super) fn walk_lib_stmt(
                 req.default_alias,
                 req.ns.as_deref_mut(),
                 &mut req.ledger,
+                req.conditions,
             )?;
         }
         Stmt::ExportDecl { inner: None, .. } => {

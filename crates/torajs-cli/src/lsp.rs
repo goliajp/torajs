@@ -212,8 +212,12 @@ fn compute_diagnostics(uri: &Uri, text: &str) -> Vec<Diagnostic> {
             .as_ref()
             .and_then(|p| p.parent().map(PathBuf::from))
             .unwrap_or_else(|| PathBuf::from("."));
-        if let Err(e) = torajs_core::modules::resolve_imports(&mut ast, &base_dir, entry.as_deref())
-        {
+        if let Err(e) = torajs_core::modules::resolve_imports(
+            &mut ast,
+            &base_dir,
+            entry.as_deref(),
+            torajs_core::modules::DEFAULT_CONDITIONS,
+        ) {
             return vec![error_at_origin(format!("import error: {e}"))];
         }
 

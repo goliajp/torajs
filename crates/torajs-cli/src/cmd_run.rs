@@ -18,15 +18,16 @@ use torajs_link::format::MachO;
 use torajs_link::link_to_exec_with_archives;
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
-    let path = match args.first() {
-        Some(p) => p.as_str(),
-        None => {
-            eprintln!("error: missing file argument (use `-` for stdin)");
+    let (conditions, path, argv) = match split_args(args) {
+        Ok(split) => split,
+        Err(e) => {
+            eprintln!("error: {e}");
             return ExitCode::from(2);
         }
     };
 
-    let ssa_module = match lower_to_ssa(path) {
+    let conditions = crate::conditions_arg::with_defaults(&conditions);
+    let ssa_module = match lower_to_ssa(path, &conditions) {
         Ok(m) => m,
         Err(code) => return code,
     };
@@ -78,7 +79,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     }
 
     let status = Command::new(&target_path)
-        .args(&args[1..])
+        .args(argv)
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
@@ -105,5 +106,45 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             eprintln!("exec {}: {e}", target_path.display());
             ExitCode::from(1)
         }
+    }
+}
+
+/// `tr run`'s own arguments: the `--conditions` flags, which go before
+/// the file, and the file. What follows the file is the program's own
+/// argv and passes through as written.
+fn split_args(args: &[String]) -> Result<(Vec<String>, &str, &[String]), String> {
+    let mut conditions: Vec<String> = Vec::new();
+    let mut i = 0;
+    while let Some(name) = crate::conditions_arg::take_condition(args, &mut i) {
+        conditions.push(name?);
+    }
+    let path = args
+        .get(i)
+        .ok_or("missing file argument (use `-` for stdin)")?;
+    Ok((conditions, path.as_str(), &args[i + 1..]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::split_args;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    // a `--conditions` after the file is the program's, not tr's
+    #[test]
+    fn flags_after_the_file_reach_the_program() {
+        let a = args(&["--conditions=dev", "f.ts", "--conditions", "x"]);
+        let (conditions, path, argv) = split_args(&a).unwrap();
+        assert_eq!(conditions, ["dev"]);
+        assert_eq!(path, "f.ts");
+        assert_eq!(argv, ["--conditions", "x"]);
+    }
+
+    #[test]
+    fn a_missing_file_or_condition_name_is_an_error() {
+        assert!(split_args(&args(&["--conditions", "dev"])).is_err());
+        assert!(split_args(&args(&["--conditions"])).is_err());
     }
 }

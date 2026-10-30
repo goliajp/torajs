@@ -34,11 +34,12 @@ pub(in crate::modules) fn queue_star_reexport(
     default_alias: &Option<String>,
     own_exports: &HashSet<String>,
     ns: Option<&mut NsAccum>,
+    conditions: &[&str],
 ) -> Result<(), String> {
     if is_builtin_module_source(lib_source) {
         return Ok(());
     }
-    let path = resolve_path(target_dir, lib_source)?;
+    let path = resolve_path(target_dir, lib_source, conditions)?;
     match star {
         ExportStar::AsNamespace(exported) => {
             // One namespace load per importer-visible spelling
