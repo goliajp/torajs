@@ -74,6 +74,23 @@ pub(crate) fn fn_choice_owned_cell(
     static_fn_value_cell(ctx, expected, e, op)
 }
 
+/// The fn object of the bare function `op`, lowered from `e`,
+/// borrowed from its `__fncell_*` slot: the one function a `const`
+/// alias names is its canonical cell, and any other pointer finds its
+/// cell by the address at run time.
+pub(crate) fn borrowed_fn_value_cell(ctx: &mut LowerCtx<'_>, e: ExprId, op: Operand) -> Operand {
+    let mut leaves: Vec<(String, String)> = Vec::new();
+    if static_fn_leaves(ctx, e, &mut leaves)
+        && let [(_, shell)] = leaves.as_slice()
+        && let Some(&fid) = ctx.fn_table.get(shell.as_str())
+    {
+        let shell = shell.clone();
+        let ty = crate::ssa_lower_closure::closure_value_ty(ctx, &shell);
+        return crate::ssa_lower_closure_canonical::canonical_cell(ctx, &shell, fid, ty);
+    }
+    dynamic::dynamic_fn_value_cell_borrowed(ctx, None, op)
+}
+
 /// Is `e` a static choice of top-level functions with forwarder
 /// shells, the arm a join turns into its canonical cell?
 pub(crate) fn is_static_fn_choice(ctx: &LowerCtx<'_>, e: ExprId) -> bool {

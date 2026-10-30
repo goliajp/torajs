@@ -125,6 +125,12 @@ impl<'a> LowerCtx<'a> {
         if let Some(cell) = crate::ssa_lower_closure_canonical::named_fn_cell(self, eid, val_ty) {
             return self.box_to_any(cell);
         }
+        // any other bare function (a `const` aliasing one, a call that
+        // answers one) is its fn object too
+        if matches!(val_ty, Type::FnSig(_)) {
+            let cell = crate::ssa_lower_call_fn_cell::borrowed_fn_value_cell(self, eid, val);
+            return self.box_to_any(cell);
+        }
         self.box_to_any(val)
     }
 

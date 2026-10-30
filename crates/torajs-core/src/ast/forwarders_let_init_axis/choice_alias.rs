@@ -8,12 +8,23 @@ use crate::ast::{Ast, Expr, ExprId, Stmt};
 use std::collections::{HashMap, HashSet};
 
 /// The declarations a `const` alias stands for where a choice reads
-/// that alias as an arm (`const a: F = half; c ? a : mk()()`), through
-/// any chain of such aliases (`const b = a`): the join turns the arm
-/// into its function's cell, so the forwarder has to exist. Keyed by
-/// name across the program; a spare forwarder is never called.
+/// that alias as an arm (`const a: F = half; c ? a : mk()()`), or a
+/// call hands it on as an argument (`id(a)`, whose parameter may box
+/// it into `any`) or an `any` slot takes it, through any chain of such aliases (`const b = a`):
+/// the join or the box turns the alias into its function's cell, so
+/// the forwarder has to exist. Keyed by name across the program; a
+/// spare forwarder is never called.
 pub(crate) fn choice_alias_targets(ast: &Ast, fn_sigs: &FnSigSnapshot) -> HashSet<String> {
     let mut arms: HashSet<&str> = HashSet::new();
+    for e in &ast.exprs {
+        if let Expr::Call { args, .. } | Expr::OptCall { args, .. } = e {
+            for &a in args {
+                if let Expr::Ident(n) = ast.get_expr(a) {
+                    arms.insert(n);
+                }
+            }
+        }
+    }
     for (i, e) in ast.exprs.iter().enumerate() {
         let choice = matches!(
             e,
@@ -38,12 +49,23 @@ pub(crate) fn choice_alias_targets(ast: &Ast, fn_sigs: &FnSigSnapshot) -> HashSe
     let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
     while let Some(s) = stack.pop() {
         if let Stmt::LetDecl {
-            mutable: false,
+            mutable,
             name,
+            init,
+            type_ann,
+            is_var,
             ..
         } = s
         {
-            consts_anywhere.insert(name);
+            if !*mutable {
+                consts_anywhere.insert(name);
+            }
+            // an `any` slot boxes what it is initialized with
+            if (*is_var || type_ann.as_deref().is_some_and(|a| a.trim() == "any"))
+                && let Expr::Ident(n) = ast.get_expr(*init)
+            {
+                arms.insert(n);
+            }
         }
         crate::ast_closure_param_tag::push_child_stmts(s, &mut stack);
     }
@@ -52,12 +74,17 @@ pub(crate) fn choice_alias_targets(ast: &Ast, fn_sigs: &FnSigSnapshot) -> HashSe
     if arms.is_empty() {
         return out;
     }
-    for s in crate::ast::toplevel_stmts_flat(ast) {
-        if let Stmt::FnDecl { body, .. } = s {
-            let consts = const_aliases(body);
-            for n in &arms {
-                alias_targets(ast, fn_sigs, &consts, n, &mut Vec::new(), &mut out);
-            }
+    let bodies = crate::ast::toplevel_stmts_flat(ast)
+        .into_iter()
+        .filter_map(|s| match s {
+            Stmt::FnDecl { body, .. } => Some(body.as_slice()),
+            _ => None,
+        })
+        .chain([ast.stmts.as_slice()]);
+    for body in bodies {
+        let consts = const_aliases(body);
+        for n in &arms {
+            alias_targets(ast, fn_sigs, &consts, n, &mut Vec::new(), &mut out);
         }
     }
     out
