@@ -156,7 +156,9 @@ linear plan").
 | `JSON.stringify(value, replacer, indent)` indent-aware emission | post-v1.0 polish | parsed but not pretty — emits compact form |
 | Array of fully-mixed types (tuple) | (not in v1.0 path) | needs T-10 Type::Any; revisit post-v1.0 |
 | Function statement hoisting (nested `function` inside blocks) | post-v1.0 polish | not started |
-| Decorators / JSX | roadmap | not started |
+| Decorators | roadmap | not started |
+| JSX (`.tsx` / `.jsx`), classic runtime | roadmap | supported when the file says `/** @jsxRuntime classic */`: elements compile to calls of the `@jsx` factory (default `React.createElement`, fragments `@jsxFrag`, default `React.Fragment`) and are type-checked against its signature |
+| JSX, automatic runtime (bun's default) | roadmap | not started — a file with JSX and no classic pragma exits 3 |
 
 ## Differences from bun (intentional)
 
