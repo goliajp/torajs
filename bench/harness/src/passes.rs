@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 
-use crate::bench::{self, RunOutcome};
+use crate::bench::{self, CacheRejected, RunOutcome};
 use crate::case::Case;
 use crate::machine_probe::{CELL_REDOS, Probe, REDO_PAUSE, Reading, is_clean};
 use crate::report::Calibration;
@@ -141,8 +141,6 @@ impl Passes<'_> {
                     eprintln!("→ {label}");
                 }
                 let mut tries = 0;
-                // a redo after a rejected hit finds the entry the first try
-                // stored; the row still records the rejection
                 let mut rejected = None;
                 let outcome = loop {
                     let mut outcome = bench::run_one(
@@ -154,8 +152,7 @@ impl Passes<'_> {
                         pass,
                         self.cache,
                     )?;
-                    rejected = rejected.or(outcome.cache_rejected.take());
-                    outcome.cache_rejected = rejected.clone();
+                    keep_rejection(&mut rejected, &mut outcome);
                     let (Some(p), Some(pre)) = (probe.as_mut(), before) else {
                         break outcome;
                     };
@@ -214,6 +211,15 @@ impl Passes<'_> {
         }
         Ok((rows, calibration))
     }
+}
+
+/// A redo after a rejected hit finds the entry the first try stored; the
+/// row still records the first try's rejection.
+fn keep_rejection(earlier: &mut Option<CacheRejected>, outcome: &mut RunOutcome) {
+    if earlier.is_none() {
+        *earlier = outcome.cache_rejected.take();
+    }
+    outcome.cache_rejected = earlier.clone();
 }
 
 /// One pass's probe readings as they come.
@@ -296,5 +302,61 @@ mod tests {
         sorted.sort_unstable();
         assert_eq!(sorted, (0..46).collect::<Vec<_>>());
         assert_ne!(Shuffle(44 | 1).order(46), a);
+    }
+
+    /// The first try rejects an entry whose file changed after the check
+    /// and stores a fresh one; the redo takes that one, and the row keeps
+    /// the rejection.
+    #[test]
+    fn a_redo_after_a_rejected_hit_keeps_the_rejection() {
+        use crate::artifact_cache::{Cache, CellKey, prepare};
+        let t = crate::testdir::TempDir::new("redo-rejected");
+        let src = t.0.join("main.c");
+        std::fs::write(&src, "#!/bin/sh\necho hi\n").unwrap();
+        let c = Case {
+            name: "k".into(),
+            dir: t.0.clone(),
+            expected_stdout: "hi\n".into(),
+            run_warmup: 0,
+            run_runs: 1,
+            compile_warmup: 0,
+            compile_runs: 1,
+            tolerance: 0,
+            args: Vec::new(),
+        };
+        let r = Runner {
+            name: "cp".into(),
+            detect: "/bin/echo cp-1.0".into(),
+            src_filename: "main.c".into(),
+            compile: Some("/bin/cp {src} {out}".into()),
+            run: "/bin/sh {out}".into(),
+            phases_env: None,
+            cache: true,
+        };
+        let cache = Cache::new(t.0.join("cache"));
+        let key = CellKey::of(&r, &c, &src, &t.0, "cp-1.0").unwrap();
+        cache.store("k × cp", &key, &src, 4.0).unwrap();
+        let (ch, mut rec) = prepare(
+            &cache,
+            std::slice::from_ref(&c),
+            std::slice::from_ref(&r),
+            &t.0,
+            0,
+        )
+        .unwrap();
+        std::fs::write(cache.lookup(&key).unwrap().bin, "altered").unwrap();
+
+        let mut rejected = None;
+        let mut tries = Vec::new();
+        for _ in 0..2 {
+            let mut o = bench::run_one(&c, &r, &t.0, &t.0, None, 1, Some(&ch)).unwrap();
+            keep_rejection(&mut rejected, &mut o);
+            tries.push(o);
+        }
+        assert!(!tries[0].cached && tries[0].cache_rejected.is_some());
+        assert!(tries[1].cached, "the redo takes the fresh entry");
+        assert_eq!(tries[1].cache_rejected, tries[0].cache_rejected);
+        rec.count_rows(&tries[1..]);
+        assert_eq!((rec.hits, rec.rejected_hits), (0, 1));
     }
 }
