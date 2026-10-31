@@ -307,15 +307,26 @@ neither by `der` nor by certificate parsing (see above).
 SHA-224, Ed25519 and P-521 signatures, RSA-PSS-restricted public keys and
 RSA moduli above 4096 bits are not yet supported. Out of scope
 altogether: CRL and OCSP revocation checking, Certificate Transparency,
-certificate policies and policy constraints, `emailAddress` attributes
-of the subject under `rfc822Name` constraints, comparing `directoryName`
-name constraints (they fail closed), matching host names against the
-subject common name, matching issuers by key identifier, checking
-wildcards against the public suffix list, and the certificate profile
-rules an issuer must follow but path validation does not need (which
-extensions must or must not be critical, required key identifiers,
-serial number form, CA/Browser Forum rules on the subject common name and
-on subscriber keys).
+certificate policies and policy constraints, and `emailAddress`
+attributes of the subject under `rfc822Name` constraints.
+
+Known differences from what x509-limbo expects, by kind, with what
+BoringSSL (which bun uses) and rustls/webpki do:
+
+| kind | here | BoringSSL | rustls/webpki |
+|---|---|---|---|
+| trust anchor that is expired, lacks basic constraints, has inconsistent CA extensions, or carries a critical AKI, SKI or unknown extension (6 cases) | accepted: only the anchor's subject, key and name constraints are used | refuses | accepts |
+| trust anchor with non-critical basic constraints, an extended key usage, or an RSA modulus that is not a multiple of 8 bits (3) | accepted | accepts | accepts |
+| RSA key below 2048 bits in the root (1) or the end entity (1) | accepted: signatures verify with 1024 to 4096 bits; a floor belongs to the TLS policy | accepts | refuses the root's signatures, accepts the end entity |
+| P-192 or DSA end-entity key (2) | the chain is accepted; the key is not supported, so a TLS handshake signed with it fails | accepts | accepts |
+| key identifiers, serial number form, the subject common name, CA/Browser Forum extended key usage rules, the public suffix list, extension criticality and other profile rules, `_` in a `dNSName`, a leading-dot `dNSName` constraint, an RSA end-entity modulus that is not a multiple of 8 bits (37) | not checked, accepted | accepts | accepts |
+| CA certificate (2) or `keyCertSign` (1) in the end entity | accepted | accepts | refuses a CA, accepts `keyCertSign` |
+| `directoryName` constraint that permits the subject (1) | refused: directory names are not compared, so any `directoryName` constraint fails closed | accepts | refuses |
+
+The trust anchor checks of the first row are left to whoever loads the
+trusted roots, which can drop such roots before they become anchors. The
+last row is a compatibility gap with BoringSSL. Each case is listed in
+the x509-limbo results under Testing.
 
 ## Testing
 
@@ -358,6 +369,30 @@ duplicates, unrelated and malformed entries, missing issuers, the
 validity boundaries, extended key usage, a wrong anchor key, depth and
 budget limits, anchor name constraints, a CA certificate as the end
 entity, and the error a malformed intermediate gives.
+
+It also runs over the x509-limbo corpus
+(https://github.com/C2SP/x509-limbo, Apache-2.0). The 183 server cases
+outside the `bettertls` namespace, which is generated name-constraint
+data, are vendored in `tests/data/limbo/limbo-subset.json` with the
+license in `tests/data/limbo/LICENSE`, and run on every test run. The
+full corpus (41.8 MB, file SHA-256
+`611e337b9fb477b927bae65434650692cb9d2070ff5b05f975d0403510acd4de`,
+taken on 2026-11-01 from the main branch at
+`1080e565f26e544bbe9cf99953be8a57c08e7e20`) is not vendored; an ignored
+test reads it from the path in `LIMBO_JSON`. Cases for client
+certificates, CRLs, live network chains and ML-DSA are out of scope,
+which leaves 9755. Of those, every case that expects success is accepted
+except 1, and every case that expects failure is refused except 53; all
+54 are listed in `tests/limbo/known.rs` with the reason, and the run fails
+if any other case differs from its expectation, a listed one starts to
+match it, or a listed one is no longer in the corpus. The 1 refused is a
+`directoryName` constraint that would permit the subject. The 53 accepted
+are the kinds in the table under Non-goals: trust anchor requirements
+(9), RSA keys below 2048 bits (2), P-192 and DSA end-entity keys (2),
+rules this crate does not enforce (37), and a CA certificate or
+`keyCertSign` in the end entity (3); three of them are expected the other
+way by a conflicting case in the corpus (`rfc5280::eku::ee-without-eku`,
+`webpki::nc::permitted-dns-match-noncritical`, `rfc5280::ca-as-leaf`).
 
 Signature verification runs over Project Wycheproof vectors, building the
 `AlgorithmIdentifier` from each test group and taking the group's
