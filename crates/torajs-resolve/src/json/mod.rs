@@ -4,15 +4,19 @@
 //! (Node's `PACKAGE_TARGET_RESOLVE` step 2.b), so objects keep their
 //! entries as a list. A duplicated key keeps the position of its first
 //! occurrence and the value of its last, which is what `JSON.parse` gives.
+//!
+//! The reader accepts what ECMA-262 `JSON.parse` accepts: strings may
+//! hold unpaired surrogates ([`JsonString`]), and nesting has no depth
+//! limit — neither parsing nor dropping a [`Value`] recurses.
 
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
-/// Nesting deeper than this is rejected instead of recursing further.
-pub const MAX_DEPTH: usize = 512;
-
 /// A parsed JSON value.
+///
+/// Parsing and dropping do not recurse; the derived `Clone`, `PartialEq`
+/// and `Debug` do, so they are bounded by the stack on deep documents.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Value {
     /// `null`
@@ -22,7 +26,7 @@ pub enum Value {
     /// A number, kept as its source text.
     Number(String),
     /// A string with escapes decoded.
-    String(String),
+    String(JsonString),
     /// An array.
     Array(Vec<Value>),
     /// An object, in insertion order.
@@ -30,10 +34,10 @@ pub enum Value {
 }
 
 impl Value {
-    /// The string, if this is a string.
+    /// The string, if this is a string without unpaired surrogates.
     pub fn as_str(&self) -> Option<&str> {
         match self {
-            Value::String(s) => Some(s),
+            Value::String(s) => s.as_str(),
             _ => None,
         }
     }
@@ -47,16 +51,43 @@ impl Value {
     }
 }
 
+/// Dropping is iterative, which is also why a `Value` cannot be
+/// destructured by move; match on a reference instead.
+impl Drop for Value {
+    fn drop(&mut self) {
+        // the children of a deep document are dropped from a heap
+        // worklist, not by recursing once per level
+        let mut pending = Vec::new();
+        self.take_children(&mut pending);
+        while let Some(mut v) = pending.pop() {
+            v.take_children(&mut pending);
+        }
+    }
+}
+
+impl Value {
+    fn take_children(&mut self, out: &mut Vec<Value>) {
+        match self {
+            Value::Array(items) => out.append(items),
+            Value::Object(o) => out.extend(o.entries.drain(..).map(|(_, v)| v)),
+            _ => {}
+        }
+    }
+}
+
 /// A JSON object whose entries keep their insertion order.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Object {
-    entries: Vec<(String, Value)>,
+    entries: Vec<(JsonString, Value)>,
 }
 
 impl Object {
     /// The value under `key`.
     pub fn get(&self, key: &str) -> Option<&Value> {
-        self.entries.iter().find(|(k, _)| k == key).map(|(_, v)| v)
+        self.entries
+            .iter()
+            .find(|(k, _)| k.as_wtf8_bytes() == key.as_bytes())
+            .map(|(_, v)| v)
     }
 
     /// Whether `key` is present.
@@ -65,13 +96,13 @@ impl Object {
     }
 
     /// The entries in insertion order.
-    pub fn iter(&self) -> impl Iterator<Item = (&str, &Value)> {
-        self.entries.iter().map(|(k, v)| (k.as_str(), v))
+    pub fn iter(&self) -> impl Iterator<Item = (&JsonString, &Value)> {
+        self.entries.iter().map(|(k, v)| (k, v))
     }
 
     /// The keys in insertion order.
-    pub fn keys(&self) -> impl Iterator<Item = &str> {
-        self.entries.iter().map(|(k, _)| k.as_str())
+    pub fn keys(&self) -> impl Iterator<Item = &JsonString> {
+        self.entries.iter().map(|(k, _)| k)
     }
 
     /// The number of distinct keys.
@@ -84,7 +115,7 @@ impl Object {
         self.entries.is_empty()
     }
 
-    fn insert(&mut self, key: String, value: Value) {
+    fn insert(&mut self, key: JsonString, value: Value) {
         match self.entries.iter_mut().find(|(k, _)| *k == key) {
             Some(slot) => slot.1 = value,
             None => self.entries.push((key, value)),
@@ -104,15 +135,10 @@ pub enum JsonErrorKind {
     InvalidNumber,
     /// A malformed escape sequence.
     InvalidEscape,
-    /// A `\u` escape names a surrogate that has no partner; such a string
-    /// has no UTF-8 form.
-    LoneSurrogate,
     /// A raw control character inside a string.
     ControlCharacter,
     /// Non-whitespace after the top-level value.
     TrailingCharacters,
-    /// Nesting deeper than [`MAX_DEPTH`].
-    TooDeep,
 }
 
 /// A JSON syntax error and the byte offset where it was found.
@@ -141,10 +167,8 @@ impl fmt::Display for JsonError {
             JsonErrorKind::UnexpectedByte => "unexpected character",
             JsonErrorKind::InvalidNumber => "invalid number",
             JsonErrorKind::InvalidEscape => "invalid escape sequence",
-            JsonErrorKind::LoneSurrogate => "unpaired surrogate escape",
             JsonErrorKind::ControlCharacter => "control character in string",
             JsonErrorKind::TrailingCharacters => "unexpected data after the value",
-            JsonErrorKind::TooDeep => "nesting too deep",
         };
         write!(f, "{what} at byte {}", self.offset)
     }
@@ -163,17 +187,14 @@ impl core::error::Error for JsonError {}
 ///
 /// # Errors
 ///
-/// A [`JsonError`] for text that is not one RFC 8259 JSON value, for a
-/// `\u` escape naming an unpaired surrogate, and for nesting deeper than
-/// [`MAX_DEPTH`].
+/// A [`JsonError`] for text that is not one RFC 8259 JSON value.
 pub fn parse(text: &str) -> Result<Value, JsonError> {
     let mut p = Parser {
         text,
         src: text.as_bytes(),
         pos: 0,
     };
-    p.skip_ws();
-    let v = p.value(0)?;
+    let v = p.value()?;
     p.skip_ws();
     if p.pos != p.src.len() {
         return Err(p.err(JsonErrorKind::TrailingCharacters));
@@ -182,7 +203,9 @@ pub fn parse(text: &str) -> Result<Value, JsonError> {
 }
 
 mod parser;
+mod string;
 use parser::Parser;
+pub use string::JsonString;
 
 #[cfg(test)]
 mod tests;

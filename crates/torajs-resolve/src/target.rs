@@ -11,7 +11,7 @@
 //!   prints a deprecation warning).
 
 use crate::ResolveError;
-use crate::json::{Object, Value};
+use crate::json::{JsonString, Object, Value};
 use crate::segment::has_forbidden_segment;
 use crate::specifier::is_url;
 use alloc::string::{String, ToString};
@@ -144,7 +144,7 @@ fn is_main_sugar(exports: &Value) -> Result<bool, ResolveError> {
         Value::Object(map) => {
             let mut sugar = None;
             for key in map.keys() {
-                let this = key.is_empty() || !key.starts_with('.');
+                let this = key.as_wtf8_bytes().first() != Some(&b'.');
                 match sugar {
                     None => sugar = Some(this),
                     Some(s) if s != this => {
@@ -182,6 +182,8 @@ fn match_subpath_map(
     }
     let mut best: Option<(&str, &Value, &str)> = None;
     for (key, target) in map.iter() {
+        // a key with an unpaired surrogate matches no request
+        let Some(key) = key.as_str() else { continue };
         let Some(star) = key.find('*') else { continue };
         let trailer = &key[star + 1..];
         if request.starts_with(&key[..star])
@@ -238,7 +240,9 @@ pub fn pattern_key_compare(a: &str, b: &str) -> Ordering {
 
 fn target_resolve(target: &Value, ctx: &Ctx<'_>) -> Result<Outcome, ResolveError> {
     match target {
-        Value::String(s) => target_string(s, ctx).map(Outcome::Found),
+        // a target ends up as a URL, and URL parsing replaces unpaired
+        // surrogates with U+FFFD
+        Value::String(s) => target_string(&s.to_string_lossy(), ctx).map(Outcome::Found),
         Value::Array(items) => {
             let mut last: Result<Outcome, ResolveError> = Ok(Outcome::Undefined);
             for item in items {
@@ -257,12 +261,17 @@ fn target_resolve(target: &Value, ctx: &Ctx<'_>) -> Result<Outcome, ResolveError
             }
         }
         Value::Object(map) => {
-            if map.keys().any(is_array_index) {
+            if map
+                .keys()
+                .filter_map(JsonString::as_str)
+                .any(is_array_index)
+            {
                 return Err(ResolveError::InvalidPackageConfig {
                     reason: "\"exports\" cannot contain numeric property keys",
                 });
             }
             for (cond, value) in map.iter() {
+                let Some(cond) = cond.as_str() else { continue };
                 if cond == "default" || ctx.conditions.contains(&cond) {
                     match target_resolve(value, ctx)? {
                         Outcome::Undefined => {}

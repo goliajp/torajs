@@ -247,3 +247,17 @@ fn pattern_key_order() {
     // the empty key Node starts its search from loses to every pattern
     assert_eq!(pattern_key_compare("", "./*"), Ordering::Greater);
 }
+
+#[test]
+fn unpaired_surrogates() {
+    // a key holding one matches no request and is no condition; the rest
+    // of the object still resolves
+    let e = r#"{"./\ud800*": "./bad/*.js", "./*": "./ok/*.js"}"#;
+    assert_eq!(exp(e, "./x", &[]), path("./ok/x.js"));
+    assert_eq!(
+        exp(r#"{"\ud800": "./bad.js", "default": "./d.js"}"#, ".", &[]),
+        path("./d.js")
+    );
+    // a target holding one reads with U+FFFD in its place
+    assert_eq!(exp(r#""./\ud800.js""#, ".", &[]), path("./\u{fffd}.js"));
+}

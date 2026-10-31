@@ -16,7 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `url_path_to_file_path`.
 - `resolve_file`, `EXTENSIONS` and `rewritten_extensions` (Bun's probing
   order).
-- `PackageJson` and the order-preserving `json` reader.
+- `PackageJson` and the order-preserving `json` reader, which accepts what
+  ECMA-262 `JSON.parse` accepts: strings are `JsonString` (WTF-8, so an
+  unpaired `\u` surrogate escape is kept), and nesting depth is unlimited
+  (neither parsing nor dropping a `Value` recurses).
 - `ResolveError` with Node error codes, including `ModuleNotFound`.
 - `Resolver` over a caller's `FileSystem`: packages through
   `node_modules` (`resolve_package`, with self-reference), `#` imports
