@@ -1,6 +1,8 @@
 //! AArch64 under the Apple ARM64 function calling convention (AAPCS64
 //! with Apple's platform deviations).
 
+mod regs;
+
 use super::Isa;
 use crate::reg::{Fpr, Gpr};
 

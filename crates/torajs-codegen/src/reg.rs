@@ -1,118 +1,59 @@
-//! AArch64 register file.
+//! Register handles shared by the allocator and the emitters.
 //!
-//! Modeled per ARM ARM DDI 0487 §C1.2 + Apple's ARM64 Function Calling
-//! Convention. We track GPRs and FPRs separately because the
-//! instruction encoding namespaces them distinctly (Xn/Wn for ints,
-//! Vn/Dn/Sn for floats); register #31 is overloaded as either SP or
-//! XZR depending on instruction context — we model SP as its own
-//! sentinel variant so the encoder can be context-explicit.
+//! [`Gpr`] and [`Fpr`] are physical register numbers in the target's
+//! integer and floating-point register files; each ISA module names
+//! them (`isa::arm64` for AArch64). Integer and floating-point
+//! registers are tracked separately because the encodings namespace
+//! them distinctly.
 
-/// General-purpose 64-bit registers `x0..x30` (31 entries) + `sp` /
-/// `xzr` sentinels.
+/// A register of the target's integer register file, by physical
+/// number.
 ///
-/// Instruction-encoding index is `as u8` for `X0..X30`. Use `Self::SP`
-/// or `Self::XZR` when the instruction context needs the #31 slot —
-/// callers must know which (e.g. ADD encodes #31 as SP if `sf=1,
-/// shift=00, imm12=0` else XZR; see ARM ARM C5.1.5).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
-#[allow(dead_code)]
-pub enum Gpr {
-    X0 = 0,
-    X1 = 1,
-    X2 = 2,
-    X3 = 3,
-    X4 = 4,
-    X5 = 5,
-    X6 = 6,
-    X7 = 7,
-    X8 = 8,
-    X9 = 9,
-    X10 = 10,
-    X11 = 11,
-    X12 = 12,
-    X13 = 13,
-    X14 = 14,
-    X15 = 15,
-    X16 = 16,
-    X17 = 17,
-    /// Reserved on Apple platforms (Apple ARM64 ABI §3.2.6).
-    X18 = 18,
-    X19 = 19,
-    X20 = 20,
-    X21 = 21,
-    X22 = 22,
-    X23 = 23,
-    X24 = 24,
-    X25 = 25,
-    X26 = 26,
-    X27 = 27,
-    X28 = 28,
-    /// Frame pointer per AAPCS64.
-    X29 = 29,
-    /// Link register per AAPCS64.
-    X30 = 30,
-    /// Stack pointer (encoded as register #31 in SP-context instructions).
-    SP = 31,
-    /// Zero register (encoded as register #31 in non-SP-context).
-    XZR = 32,
-}
+/// On AArch64, numbers 0..=30 are `X0..X30`; register #31 is
+/// overloaded as SP or XZR depending on instruction context, so the
+/// two get numbers 31 and 32 and both encode as 31 (ARM ARM C5.1.5).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Gpr(u8);
 
 impl Gpr {
+    pub(crate) const fn new(n: u8) -> Self {
+        Gpr(n)
+    }
+
+    pub(crate) const fn number(self) -> u8 {
+        self.0
+    }
+
     /// 5-bit instruction-encoding index. SP and XZR both map to 31.
     pub const fn idx(self) -> u32 {
-        match self {
-            Gpr::SP | Gpr::XZR => 31,
-            other => other as u32,
+        match self.0 {
+            31 | 32 => 31,
+            n => n as u32,
         }
     }
 }
 
-/// SIMD/FP 128-bit registers `v0..v31`. The same register slot is
-/// addressable as `B/H/S/D/Q` (8/16/32/64/128-bit views); torajs uses
-/// the 64-bit `D` view for `f64` arithmetic. The encoding index 0..31
+/// A register of the target's floating-point / SIMD register file, by
+/// physical number.
+///
+/// On AArch64 these are the 128-bit `v0..v31`. The same register slot
+/// is addressable as `B/H/S/D/Q` (8/16/32/64/128-bit views); torajs
+/// uses the 64-bit `D` view for `f64` arithmetic. The encoding index
 /// is shared across views.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
-#[allow(dead_code)]
-pub enum Fpr {
-    V0 = 0,
-    V1 = 1,
-    V2 = 2,
-    V3 = 3,
-    V4 = 4,
-    V5 = 5,
-    V6 = 6,
-    V7 = 7,
-    V8 = 8,
-    V9 = 9,
-    V10 = 10,
-    V11 = 11,
-    V12 = 12,
-    V13 = 13,
-    V14 = 14,
-    V15 = 15,
-    V16 = 16,
-    V17 = 17,
-    V18 = 18,
-    V19 = 19,
-    V20 = 20,
-    V21 = 21,
-    V22 = 22,
-    V23 = 23,
-    V24 = 24,
-    V25 = 25,
-    V26 = 26,
-    V27 = 27,
-    V28 = 28,
-    V29 = 29,
-    V30 = 30,
-    V31 = 31,
-}
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Fpr(u8);
 
 impl Fpr {
+    pub(crate) const fn new(n: u8) -> Self {
+        Fpr(n)
+    }
+
+    pub(crate) const fn number(self) -> u8 {
+        self.0
+    }
+
     pub const fn idx(self) -> u32 {
-        self as u32
+        self.0 as u32
     }
 }
 
