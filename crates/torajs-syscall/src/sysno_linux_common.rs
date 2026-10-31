@@ -15,10 +15,11 @@ pub const FUTEX_WAIT: i32 = 0;
 pub const FUTEX_WAKE: i32 = 1;
 pub const FUTEX_PRIVATE_FLAG: i32 = 128;
 
-/// `clock_gettime` clocks: the wall clock, and the clock counting from
-/// boot including suspend, which `/proc/<pid>/stat` start times are
-/// measured on.
+/// `clock_gettime` clocks: the wall clock, the clock that is never set
+/// back with it, and the clock counting from boot including suspend,
+/// which `/proc/<pid>/stat` start times are measured on.
 pub const CLOCK_REALTIME: i32 = 0;
+pub const CLOCK_MONOTONIC: i32 = 1;
 pub const CLOCK_BOOTTIME: i32 = 7;
 
 /// Clock ticks per second in `/proc` times (`USER_HZ`), fixed by the
