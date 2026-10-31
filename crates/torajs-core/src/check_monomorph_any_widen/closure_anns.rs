@@ -10,7 +10,10 @@
 //! parameter or a sniffed return kept from the original would convert
 //! each value (ToNumber turns `"a"` into NaN). Those slots answer `any`
 //! in the clone; the slots read off anything else keep their type
-//! ([`taint`]), and a written annotation stays a checked cast.
+//! ([`taint`]). A return the program wrote on such a closure answers
+//! `any` too unless the body still returns that type
+//! (`taint::written_ret`), as the widened call's own declared return
+//! does; a written parameter annotation stays.
 
 use std::collections::HashMap;
 

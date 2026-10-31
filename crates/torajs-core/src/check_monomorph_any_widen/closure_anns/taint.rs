@@ -25,11 +25,12 @@ use crate::ast::desugar_async_sm_walk::visit_expr_children;
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 
 mod walk;
+mod written_ret;
 use walk::Walk;
 
 /// What the clone resets on one closure: the seeded parameter
-/// positions (counting the `__env` head) and whether the inferred
-/// return answers `any`; and the closure's signature once reset,
+/// positions (counting the `__env` head) and whether the return
+/// answers `any`; and the closure's signature once reset,
 /// spelled `__fn(P|..)->(R)` like the desugar's own.
 pub(super) struct Reset {
     pub(super) params: Vec<usize>,
@@ -49,6 +50,8 @@ struct Built<'a> {
     ret_inferred: bool,
     /// The inferred return came from the position, not the body.
     ret_seeded: bool,
+    /// The program wrote the return and the body returns a value.
+    ret_written: bool,
     /// The positions it is handed to; a written binding annotation is
     /// a position that reads nothing.
     sites: Vec<Option<(ExprId, usize)>>,
@@ -115,7 +118,7 @@ pub(super) fn plan(
 }
 
 /// The signature closure `cl` has once `params` and, with `ret`, its
-/// inferred return answer `any`. An unwritten return of a body that
+/// return answer `any`. An unwritten return of a body that
 /// returns no value is `void`.
 fn sig_of(cl: &Built<'_>, params: &[usize], ret: bool) -> String {
     let rty = match cl.return_type {
@@ -149,8 +152,9 @@ pub(super) fn type_slots(name: &str, params: &[Param]) -> Vec<usize> {
         .collect()
 }
 
-/// The seeded positions `cl` resets, and whether its inferred return
-/// answers `any`.
+/// The seeded positions `cl` resets, and whether its return answers
+/// `any`: an inferred one read off a tainted name, a written one the
+/// body no longer returns once the positions reset.
 fn reset_of(
     ast: &Ast,
     cl: &Built<'_>,
@@ -169,10 +173,12 @@ fn reset_of(
     } else {
         cl.seeded.clone()
     };
-    let ret = cl.ret_inferred
-        && (!params_reset.is_empty()
-            || cl.captures.iter().any(|c| tainted.contains(c))
-            || (cl.ret_seeded && !placed_clean));
+    let reads_tainted = !params_reset.is_empty() || cl.captures.iter().any(|c| tainted.contains(c));
+    let ret = (cl.ret_inferred && (reads_tainted || (cl.ret_seeded && !placed_clean)))
+        || (cl.ret_written
+            && reads_tainted
+            && !(cl.return_type)
+                .is_some_and(|w| written_ret::kept(ast, cl.params, &params_reset, cl.body, w)));
     (params_reset, ret)
 }
 
@@ -294,9 +300,9 @@ fn lifted_decl<'a>(ast: &'a Ast, name: &str) -> Option<Decl<'a>> {
 
 fn built<'a>(ast: &Ast, name: String, decl: Decl<'a>, walk: &Walk) -> Built<'a> {
     let (params, return_type, span, body) = decl;
-    let ret_inferred = return_type.is_some_and(|r| r != "any" && r != "void")
-        && !ast.fn_ret_written(&name, span)
+    let typed_value_ret = return_type.is_some_and(|r| r != "any" && r != "void")
         && crate::ast::body_has_value_return(body);
+    let written = ast.fn_ret_written(&name, span);
     Built {
         params,
         return_type,
@@ -307,7 +313,8 @@ fn built<'a>(ast: &Ast, name: String, decl: Decl<'a>, walk: &Walk) -> Built<'a> 
             .get(&name)
             .cloned()
             .unwrap_or_default(),
-        ret_inferred,
+        ret_inferred: typed_value_ret && !written,
+        ret_written: typed_value_ret && written,
         ret_seeded: ast.contextual_ret_fns.contains(&name),
         sites: walk.sites.get(&name).cloned().unwrap_or_default(),
         name,
@@ -385,5 +392,22 @@ mod tests {
         // and keeps its type, but returns what it captured
         let nested = "function f(xs: number[]) { return xs.map(x => [1].map(y => x + y)[0]); }";
         assert_eq!(resets(nested), vec![(vec![], true), (vec![1], true)]);
+    }
+
+    #[test]
+    fn a_written_return_the_reset_body_no_longer_returns_answers_any() {
+        let id = "function f(xs: number[]) { return xs.map((x): number => x); }";
+        assert_eq!(resets(id), vec![(vec![1], true)]);
+        let constant = "function f(xs: number[]) { return xs.map((x): number => 1); }";
+        assert_eq!(resets(constant), vec![(vec![1], false)]);
+        let capture = "function f(xs: number[]) { const g = (): number => xs[0]; return g(); }";
+        assert_eq!(resets(capture), vec![(vec![], true)]);
+        let lit = "function f(xs: number[]) { return [1].map((x): number => x).join() + xs[0]; }";
+        assert_eq!(resets(lit), vec![]);
+        // arithmetic past a number answers a Number or throws, whatever x is
+        let product = "function f(xs: number[]) { return xs.map((x): number => x * 2); }";
+        assert_eq!(resets(product), vec![(vec![1], false)]);
+        let concat = "function f(xs: number[]) { return xs.map((x): number => x + 1); }";
+        assert_eq!(resets(concat), vec![(vec![1], true)]);
     }
 }
