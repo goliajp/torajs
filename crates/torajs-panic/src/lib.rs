@@ -67,17 +67,27 @@ unsafe extern "C" {
 }
 
 /// `backtrace(3)` where no libc provides it (static musl has none):
-/// the return addresses of the AAPCS64 frame records chained from
-/// `x29`, this function's own first. The target keeps a frame record
-/// in every non-leaf function and `_start` is entered with `x29` zero,
-/// which ends the chain; a record outside the main thread's stack, or
-/// one not above the last, ends it too.
+/// the return addresses of the frame records chained from the frame
+/// pointer, this function's own first. An AAPCS64 record (`x29`) and
+/// a SysV x86-64 one (`rbp`, as `push rbp; mov rbp, rsp` leaves it)
+/// have the same shape: the caller's record, then the return address.
+/// The target keeps a frame record in every non-leaf function and
+/// `_start` is entered with the frame pointer zero, which ends the
+/// chain; a record outside the main thread's stack, or one not above
+/// the last, ends it too.
 #[cfg(all(target_os = "linux", target_env = "musl", torajs_panic_runtime_active))]
 #[inline(never)]
 unsafe fn backtrace(frames: *mut *mut c_void, size: c_int) -> c_int {
     let top = unsafe { __torajs_auxv } as usize;
     let mut fp: usize;
-    unsafe { core::arch::asm!("mov {}, x29", out(reg) fp, options(nomem, nostack)) };
+    #[cfg(target_arch = "aarch64")]
+    unsafe {
+        core::arch::asm!("mov {}, x29", out(reg) fp, options(nomem, nostack))
+    };
+    #[cfg(target_arch = "x86_64")]
+    unsafe {
+        core::arch::asm!("mov {}, rbp", out(reg) fp, options(nomem, nostack))
+    };
     let mut n = 0;
     while n < size && fp != 0 && fp.is_multiple_of(16) && fp + 16 <= top {
         let (next, lr) = unsafe { (*(fp as *const usize), *((fp + 8) as *const usize)) };

@@ -57,9 +57,12 @@ const PROVISIONAL_SLACK: usize = 64 << 10;
 /// Stack kept free below the floor for the deferral loop and the
 /// bounded nesting under it, and for the argument block the kernel
 /// puts above the outermost frame.
-#[cfg(all(
-    target_arch = "aarch64",
-    any(target_vendor = "apple", target_os = "linux")
+#[cfg(any(
+    all(
+        target_arch = "aarch64",
+        any(target_vendor = "apple", target_os = "linux")
+    ),
+    all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
 ))]
 const MARGIN_MAX: usize = 2 << 20;
 
@@ -183,9 +186,12 @@ fn stack_ptr() -> usize {
 /// the stack limit and whose top the frame chain ends at. Both are
 /// read without a libSystem import: every import is a bind that
 /// every artifact pays for at launch.
-#[cfg(all(
-    target_arch = "aarch64",
-    any(target_vendor = "apple", target_os = "linux")
+#[cfg(any(
+    all(
+        target_arch = "aarch64",
+        any(target_vendor = "apple", target_os = "linux")
+    ),
+    all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
 ))]
 fn compute_floor() -> usize {
     // an unreadable limit leaves the floor at zero: nothing is deferred
@@ -207,15 +213,23 @@ fn compute_floor() -> usize {
 /// then grows the main stack with no set end, while qemu-user maps its
 /// guest stack at a fixed 8 MiB whatever the limit says. 8 MiB is the
 /// default limit of both, and a floor set too high only defers early.
-#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+#[cfg(any(
+    all(target_arch = "aarch64", target_os = "linux"),
+    all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
+))]
 const UNLIMITED_STACK: u64 = 8 << 20;
 
-/// Only arm64 artifacts are linked (Mach-O, and the static Linux ELF,
-/// whose `_start` is entered with a zero frame pointer that ends the
-/// chain the same way); elsewhere nothing is deferred.
-#[cfg(not(all(
-    target_arch = "aarch64",
-    any(target_vendor = "apple", target_os = "linux")
+/// Artifacts are linked for arm64 Mach-O and for static Linux ELF on
+/// arm64 and x86-64 (musl), whose `_start` is entered with a zero
+/// frame pointer that ends the chain the same way; elsewhere nothing
+/// is deferred. An x86-64 glibc host keeps no frame record in its
+/// prebuilt std or libc, so the chain cannot be walked there.
+#[cfg(not(any(
+    all(
+        target_arch = "aarch64",
+        any(target_vendor = "apple", target_os = "linux")
+    ),
+    all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
 )))]
 fn compute_floor() -> usize {
     0
@@ -224,15 +238,23 @@ fn compute_floor() -> usize {
 /// The outermost record on the calling thread's frame chain, a few
 /// hundred bytes below the top of its stack. Each record's first
 /// word is its caller's record, which lies above it; the chain ends
-/// at zero.
-#[cfg(all(
-    target_arch = "aarch64",
-    any(target_vendor = "apple", target_os = "linux")
+/// at zero. The record pointer is `x29` on arm64 and `rbp` on x86-64.
+#[cfg(any(
+    all(
+        target_arch = "aarch64",
+        any(target_vendor = "apple", target_os = "linux")
+    ),
+    all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
 ))]
 fn outermost_frame() -> usize {
     let mut fp: usize;
+    #[cfg(target_arch = "aarch64")]
     unsafe {
         core::arch::asm!("mov {}, x29", out(reg) fp, options(nomem, nostack, preserves_flags));
+    }
+    #[cfg(target_arch = "x86_64")]
+    unsafe {
+        core::arch::asm!("mov {}, rbp", out(reg) fp, options(nomem, nostack, preserves_flags));
     }
     loop {
         let next = unsafe { (fp as *const usize).read() };
@@ -409,6 +431,14 @@ mod tests {
         assert_eq!(S.len.load(Relaxed), 0);
     }
 
+    // where no chain is walked the floor is zero, outside any stack
+    #[cfg(any(
+        all(
+            target_arch = "aarch64",
+            any(target_vendor = "apple", target_os = "linux")
+        ),
+        all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
+    ))]
     #[test]
     fn floor_lies_inside_the_stack() {
         let lim = compute_floor();
