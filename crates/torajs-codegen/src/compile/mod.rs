@@ -91,6 +91,7 @@ mod throw_reg_tests;
 use torajs_core::ssa::Function;
 
 use crate::frame::FrameLayout;
+use crate::isa::{Arm64, Isa};
 use crate::reg::{Fpr, Gpr};
 use crate::regalloc::Assignment;
 use crate::reloc::Reloc;
@@ -120,24 +121,24 @@ pub use refs::{
 };
 pub use str_append::StrAppendLit;
 
-/// Operand scratch GPRs — sub-modules use these to materialize int
+/// Operand scratch GPRs, the ISA's reserved ones — sub-modules use these to materialize int
 /// constants (`materialize_const_i64`) and arrange operands.
-pub(crate) const OP_SCRATCH_LHS: Gpr = Gpr::X9;
-pub(crate) const OP_SCRATCH_RHS: Gpr = Gpr::X10;
+pub(crate) const OP_SCRATCH_LHS: Gpr = Arm64::RESERVED_OP_SCRATCH[0];
+pub(crate) const OP_SCRATCH_RHS: Gpr = Arm64::RESERVED_OP_SCRATCH[1];
 /// Tertiary GPR scratch for compound ops (e.g. SREM = SDIV+MSUB).
-pub(crate) const OP_SCRATCH_TMP: Gpr = Gpr::X11;
+pub(crate) const OP_SCRATCH_TMP: Gpr = Arm64::RESERVED_OP_SCRATCH[2];
 /// LS-3 spill-result scratch (GPR). When `Assignment::def_gpr`
 /// returns `(scratch, Some(off))`, the emitter writes its result
 /// into `OP_SCRATCH_RESULT_GPR` and then `STR scratch, [SP, #off]`.
-/// Reserved out of `CALLER_SAVED_SCRATCH` (X12) so the allocator
+/// A reserved scratch (`Isa::RESERVED_OP_SCRATCH`), so the allocator
 /// never hands it to a live SSA value.
-pub(crate) const OP_SCRATCH_RESULT_GPR: Gpr = Gpr::X12;
+pub(crate) const OP_SCRATCH_RESULT_GPR: Gpr = Arm64::RESERVED_OP_SCRATCH[3];
 /// FPR scratches for FP-side operand materialization.
-pub(crate) const FP_SCRATCH_LHS: Fpr = Fpr::V16;
-pub(crate) const FP_SCRATCH_RHS: Fpr = Fpr::V17;
+pub(crate) const FP_SCRATCH_LHS: Fpr = Arm64::FP_RESERVED_OP_SCRATCH[0];
+pub(crate) const FP_SCRATCH_RHS: Fpr = Arm64::FP_RESERVED_OP_SCRATCH[1];
 /// LS-3 spill-result scratch (FPR). Mirror of `OP_SCRATCH_RESULT_GPR`
-/// for f64 defs. Reserved out of `FP_CALLER_SAVED_SCRATCH` (V18).
-pub(crate) const FP_SCRATCH_RESULT: Fpr = Fpr::V18;
+/// for f64 defs, from `Isa::FP_RESERVED_OP_SCRATCH`.
+pub(crate) const FP_SCRATCH_RESULT: Fpr = Arm64::FP_RESERVED_OP_SCRATCH[2];
 
 /// Every runtime definition the generated code names by itself, not
 /// through an SSA declaration. Spelled the way Mach-O spells a C name,
