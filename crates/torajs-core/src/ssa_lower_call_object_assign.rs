@@ -62,8 +62,18 @@ pub(crate) fn try_lower(
     if args.is_empty() {
         return None;
     }
-    let target_op = ctx.lower_expr(args[0]);
-    let target_ty = ctx.operand_ty(&target_op);
+    let mut target_op = ctx.lower_expr(args[0]);
+    let mut target_ty = ctx.operand_ty(&target_op);
+    // `o as any` lowers to the cell itself, but the program asked for
+    // the any lane: §20.1.2.1 [[Set]]s each source key, and a value
+    // the layout slot cannot spell, or a key the layout lacks, goes
+    // where the runtime's [[Set]] puts it
+    if matches!(target_ty, Type::Obj(_))
+        && matches!(ctx.ast.get_expr(args[0]), Expr::As { ty_ann, .. } if ty_ann == "any")
+    {
+        target_op = ctx.box_to_any(target_op);
+        target_ty = Type::Any;
+    }
     // `any` target — the checker green-lit the runtime §20.1.2.1
     // walk; one anyv_assign call per source keeps last-source-wins
     // in write order. Sources box to any (borrow shapes take +1 via
