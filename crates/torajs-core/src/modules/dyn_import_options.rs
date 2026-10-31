@@ -16,7 +16,10 @@ const JSON_FLAG: &str = "__json";
 // [[Get]] — a proxy's traps see exactly that sequence. `type: "json"`
 // is the one attribute the host supports, as in the static `with`
 // clause (AllImportAttributesSupported); any other entry rejects once
-// every value has been read and checked.
+// every value has been read and checked. `type` itself is a supported
+// key, so another value of it is a module type the host cannot load —
+// a failure of the load that comes after the key check, so an
+// unsupported key is the one reported when both are present.
 const HELPER_SRC: &str = r#"
 function __torajs_dyn_import_options(__opts: any): boolean {
   if (__opts === undefined) return false;
@@ -30,6 +33,7 @@ function __torajs_dyn_import_options(__opts: any): boolean {
   }
   const __keys: any = Reflect.ownKeys(__with);
   let __first: any = undefined;
+  let __type: any = undefined;
   let __json: boolean = false;
   for (let __i: number = 0; __i < __keys.length; __i++) {
     const __k: any = __keys[__i];
@@ -40,14 +44,17 @@ function __torajs_dyn_import_options(__opts: any): boolean {
     if (typeof __v !== "string") {
       throw new TypeError("import attribute '" + __k + "' must be a string");
     }
-    if (__k === "type" && __v === "json") {
+    if (__k !== "type") {
+      if (__first === undefined) __first = "import attribute '" + __k + "'";
+    } else if (__v === "json") {
       __json = true;
-    } else if (__first === undefined) {
-      __first = __k;
+    } else {
+      __type = "module type '" + __v + "'";
     }
   }
+  if (__first === undefined) __first = __type;
   if (__first !== undefined) {
-    throw new TypeError("import attribute '" + __first + "' is not supported");
+    throw new TypeError(__first + " is not supported");
   }
   return __json;
 }

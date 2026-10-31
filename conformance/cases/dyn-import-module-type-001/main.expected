@@ -1,0 +1,4 @@
+json ok [ 1 ]
+css reject TypeError module type 'css' is not supported
+key reject TypeError import attribute 'mode' is not supported
+both reject TypeError import attribute 'mode' is not supported
