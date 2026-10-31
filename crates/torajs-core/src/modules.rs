@@ -92,13 +92,25 @@ use work_item::WorkItem;
 /// "./self"`, or a lib's `export { x } from "./entry"`) evaluates
 /// nothing extra — the entry IS the program — where a lib walk would
 /// splice a second copy of its whole body in front of it.
+///
+/// `conditions` are the `exports` / `imports` conditions a package
+/// entry is matched against: [`DEFAULT_CONDITIONS`] plus any the
+/// command line added.
 pub fn resolve_imports(
     ast: &mut Ast,
     base_dir: &Path,
     entry: Option<&Path>,
+    conditions: &[&str],
 ) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
-    let mut st = resolve_state::ResolveState::new(ast, base_dir);
-    let (entry_seed, dyn_table) = seed_requests(ast, base_dir, entry, &mut st.work, &mut st.graph)?;
+    let mut st = resolve_state::ResolveState::new(ast, base_dir, conditions);
+    let (entry_seed, dyn_table) = seed_requests(
+        ast,
+        base_dir,
+        entry,
+        &mut st.work,
+        &mut st.graph,
+        conditions,
+    )?;
     // The dynamic-import candidates are the worklist's tail (one per
     // `dyn_roots` entry) — held back until the static closure drains.
     let mut dyn_work = st
@@ -117,7 +129,7 @@ pub fn resolve_imports(
     }) = pop_phased(&mut st.work, &mut dyn_work, &mut static_phase)
     {
         if types_only {
-            types_lane::walk_types(ast, &mut st, &target_path, base_dir)?;
+            types_lane::walk_types(ast, &mut st, &target_path, base_dir, conditions)?;
             continue;
         }
         // Repeat-visit alignment + per-path filter + mangle-memory
@@ -132,6 +144,7 @@ pub fn resolve_imports(
                 namespace_alias,
                 side_effect_only,
                 &mut st,
+                conditions,
             )?
         else {
             continue;
@@ -232,6 +245,7 @@ pub fn resolve_imports(
                 .filter(|_| target_path.canonicalize().ok() != entry_seed.entry_path)
                 .map(|a| st.dyn_eval_bodies.entry(a.clone()).or_default()),
             evaluate,
+            conditions,
         };
 
         let mut injections = st
@@ -242,7 +256,7 @@ pub fn resolve_imports(
         let inject_mark = injections.len();
         let landed = st.landed_by_path.entry(target_path.clone()).or_default();
         for (s, orig) in lib_section.into_iter().zip(orig_names) {
-            types_lane::note_type_aliases(&mut st.type_aliases, &target_dir, &s);
+            types_lane::note_type_aliases(&mut st.type_aliases, &target_dir, &s, conditions);
             let before = injections.len();
             walk_lib_stmt(ast, &mut st.work, &target_dir, &mut injections, s, &mut req)?;
             if let Some(orig) = orig {
@@ -268,33 +282,11 @@ pub fn resolve_imports(
             ns_star_feed,
         );
     }
-
-    types_lane::inject_ambient_classes(ast, &mut st);
-    module_scope::mark_foreign_reads(ast, &st, &entry_seed);
-    // §16.2.1.5/.6 post-BFS judgment + final assembly + dead-copy
-    // sweep — see `splice::settle_and_splice`.
-    splice::settle_and_splice(
-        ast,
-        &st.graph,
-        st.injections_by_path,
-        &dyn_table,
-        &st.ns,
-        &st.ambiguous_locals,
-        &entry_seed,
-        &st.ledger.nested,
-        &st.dyn_eval_bodies,
-        &st.entry_self_bindings,
-    )?;
-    // The namespace read lands on whatever spelling the field claimed,
-    // which may be a repeat's alias binding — so it goes first, and
-    // the alias follow carries the new references to the binding.
-    namespace_objlit::read_through_namespace(ast);
-    repeat_request::follow_aliases(ast, &st.repeat_aliases);
-    types_lane::inject_type_aliases(ast, &st.type_aliases, &st.landed_by_path);
-    Ok(st.closure_files)
+    assemble::assemble(ast, st, &entry_seed, &dyn_table)
 }
 
 mod ambient_class;
+mod assemble;
 mod dead_lib_exprs;
 mod deconflict;
 mod default_binding;
@@ -323,6 +315,7 @@ use inject_export::{decl_name, inject_bare_exported_decl, inject_export_inner};
 use lib_walk::{LibRequest, walk_lib_stmt};
 use load_lib::{load_lib_section, pop_phased, seed_requests};
 use resolve_helpers::{NsAccum, queue_reexport, queue_star_reexport};
+pub use resolve_path::DEFAULT_CONDITIONS;
 use resolve_path::resolve_path;
 
 fn check_k2_form(

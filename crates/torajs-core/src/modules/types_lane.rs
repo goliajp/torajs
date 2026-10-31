@@ -31,9 +31,10 @@ pub(super) fn queue_types(
     work: &mut std::collections::VecDeque<WorkItem>,
     dir: &Path,
     source: &str,
+    conditions: &[&str],
 ) -> Result<(), String> {
     if !is_builtin_module_source(source) {
-        work.push_back(WorkItem::types(resolve_path(dir, source)?));
+        work.push_back(WorkItem::types(resolve_path(dir, source, conditions)?));
     }
     Ok(())
 }
@@ -45,6 +46,7 @@ pub(super) fn walk_types(
     st: &mut ResolveState,
     path: &Path,
     base_dir: &Path,
+    conditions: &[&str],
 ) -> Result<(), String> {
     if !st
         .injected_names
@@ -67,15 +69,15 @@ pub(super) fn walk_types(
     for s in lib_section {
         let (decl, exported) = match s {
             Stmt::ImportDecl { ref source, .. } => {
-                note_type_aliases(&mut st.type_aliases, &target_dir, &s);
-                queue_types(&mut st.work, &target_dir, source)?;
+                note_type_aliases(&mut st.type_aliases, &target_dir, &s, conditions);
+                queue_types(&mut st.work, &target_dir, source, conditions)?;
                 continue;
             }
             Stmt::ExportDecl {
                 source: Some(source),
                 ..
             } => {
-                queue_types(&mut st.work, &target_dir, &source)?;
+                queue_types(&mut st.work, &target_dir, &source, conditions)?;
                 continue;
             }
             Stmt::ExportDecl {
@@ -130,7 +132,12 @@ pub(super) fn walk_types(
 /// class reaches the program under whatever spelling its value walk
 /// landed it (a hidden dependency lands mangled), so even the
 /// unaliased import may need one ([`inject_type_aliases`]).
-pub(super) fn note_type_aliases(out: &mut Vec<(PathBuf, String, String)>, dir: &Path, s: &Stmt) {
+pub(super) fn note_type_aliases(
+    out: &mut Vec<(PathBuf, String, String)>,
+    dir: &Path,
+    s: &Stmt,
+    conditions: &[&str],
+) {
     let Stmt::ImportDecl {
         source,
         named,
@@ -144,7 +151,7 @@ pub(super) fn note_type_aliases(out: &mut Vec<(PathBuf, String, String)>, dir: &
     if is_builtin_module_source(source) {
         return;
     }
-    let Ok(path) = resolve_path(dir, source) else {
+    let Ok(path) = resolve_path(dir, source, conditions) else {
         return;
     };
     let types = type_named.iter().chain(named.iter().filter(|_| *type_only));

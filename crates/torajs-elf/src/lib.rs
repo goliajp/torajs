@@ -3,9 +3,10 @@
 //! The constants and fixed-size records of the System V ABI's object
 //! file format (`Elf64_Ehdr`, `Elf64_Phdr`, `Elf64_Shdr`, `Elf64_Sym`,
 //! `Elf64_Rela`)
-//! and the AArch64 relocation types of the Arm "ELF for the Arm 64-bit
-//! Architecture" (AAELF64), spelled field-for-field so a reader or
-//! writer can be audited against `<elf.h>`. Records decode from and
+//! and the relocation types of AArch64 (the Arm "ELF for the Arm 64-bit
+//! Architecture", AAELF64) and x86-64 (the System V x86-64 psABI),
+//! spelled field-for-field so a reader or writer can be audited against
+//! `<elf.h>`. Records decode from and
 //! encode to their little-endian on-disk form, every `parse` failing
 //! with the same [`ParseError`]; nothing here knows about
 //! any particular reader, writer or linker.
@@ -39,8 +40,8 @@ mod le;
 
 pub use error::ParseError;
 pub use header::{
-    EI_CLASS, EI_DATA, EI_NIDENT, EI_VERSION, ELFCLASS64, ELFDATA2LSB, ELFMAG, EM_AARCH64, ET_EXEC,
-    ET_REL, EV_CURRENT, Elf64Ehdr,
+    EI_CLASS, EI_DATA, EI_NIDENT, EI_VERSION, ELFCLASS64, ELFDATA2LSB, ELFMAG, EM_AARCH64,
+    EM_X86_64, ET_EXEC, ET_REL, EV_CURRENT, Elf64Ehdr,
 };
 pub use program::{Elf64Phdr, PF_R, PF_W, PF_X, PT_GNU_STACK, PT_LOAD, PT_NULL, PT_TLS};
 pub use reloc::*;

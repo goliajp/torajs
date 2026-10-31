@@ -86,14 +86,14 @@ pub(super) struct ResolveState {
 }
 
 impl ResolveState {
-    pub(super) fn new(ast: &Ast, base_dir: &Path) -> Self {
+    pub(super) fn new(ast: &Ast, base_dir: &Path, conditions: &[&str]) -> Self {
         ResolveState {
             closure_files: Vec::new(),
             injected_names: HashMap::new(),
             closure_paths: HashSet::new(),
             work: VecDeque::new(),
             graph: ModuleGraph::default(),
-            seen_names: deconflict::seed_seen_names(ast, base_dir),
+            seen_names: deconflict::seed_seen_names(ast, base_dir, conditions),
             mangled_by_path: HashMap::new(),
             hidden_by_path: HashMap::new(),
             mangle_seq: 0,
@@ -108,15 +108,19 @@ impl ResolveState {
             default_bound_as: HashMap::new(),
             ledger: static_resolution::LedgerState::default(),
             dyn_eval_bodies: HashMap::new(),
-            type_aliases: entry_type_aliases(ast, base_dir),
+            type_aliases: entry_type_aliases(ast, base_dir, conditions),
         }
     }
 }
 
-fn entry_type_aliases(ast: &Ast, base_dir: &Path) -> Vec<(PathBuf, String, String)> {
+fn entry_type_aliases(
+    ast: &Ast,
+    base_dir: &Path,
+    conditions: &[&str],
+) -> Vec<(PathBuf, String, String)> {
     let mut out = Vec::new();
     for s in &ast.stmts {
-        super::types_lane::note_type_aliases(&mut out, base_dir, s);
+        super::types_lane::note_type_aliases(&mut out, base_dir, s, conditions);
     }
     out
 }

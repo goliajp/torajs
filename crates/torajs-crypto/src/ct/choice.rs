@@ -39,6 +39,21 @@ impl Choice {
         black_box(self.0) == 1
     }
 
+    /// True when `a == b`, computed without a comparison instruction.
+    // the P-256 field code (next step) is the first user outside tests
+    #[cfg_attr(not(test), allow(dead_code))]
+    #[inline]
+    pub(crate) fn from_eq<T: Word>(a: T, b: T) -> Choice {
+        !Choice::from_nonzero_u64(Sealed::widen(a) ^ Sealed::widen(b))
+    }
+
+    /// True when `x != 0`: `x | -x` has its top bit set exactly then.
+    #[inline]
+    fn from_nonzero_u64(x: u64) -> Choice {
+        let x = black_box(x);
+        Choice::from_bit(((x | x.wrapping_neg()) >> 63) as u8)
+    }
+
     #[inline]
     fn mask<T: Word>(self) -> T {
         T::mask_from_bit(self.0)
@@ -76,8 +91,12 @@ impl BitOr for Choice {
 }
 
 mod sealed {
-    pub trait Sealed {}
+    pub trait Sealed {
+        fn widen(self) -> u64;
+    }
 }
+
+use sealed::Sealed;
 
 /// An unsigned integer that can be selected and wiped in constant time.
 ///
@@ -93,7 +112,12 @@ pub trait Word: Copy + sealed::Sealed {
 
 macro_rules! word {
     ($($t:ty),*) => {$(
-        impl sealed::Sealed for $t {}
+        impl Sealed for $t {
+            #[inline]
+            fn widen(self) -> u64 {
+                self as u64
+            }
+        }
         impl Word for $t {
             const ZERO: $t = 0;
             #[inline]
@@ -150,6 +174,18 @@ pub fn ct_eq(a: &[u8], b: &[u8]) -> Choice {
     Choice::from_bit(nonzero ^ 1)
 }
 
+/// Compares two word slices; like [`ct_eq`], only the lengths are public.
+pub(crate) fn ct_eq_words<T: Word>(a: &[T], b: &[T]) -> Choice {
+    if a.len() != b.len() {
+        return Choice::FALSE;
+    }
+    let mut acc = 0u64;
+    for (&x, &y) in a.iter().zip(b) {
+        acc |= Sealed::widen(x) ^ Sealed::widen(y);
+    }
+    !Choice::from_nonzero_u64(acc)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,6 +203,26 @@ mod tests {
         }
         assert!(!ct_eq(&a, &a[..39]).reveal());
         assert!(ct_eq(&[], &[]).reveal());
+    }
+
+    #[test]
+    fn word_eq_detects_any_single_bit_difference() {
+        let a = [0x0123_4567_89ab_cdefu64; 6];
+        assert!(ct_eq_words(&a, &a).reveal());
+        for i in 0..a.len() {
+            for bit in 0..64 {
+                let mut b = a;
+                b[i] ^= 1 << bit;
+                assert!(!ct_eq_words(&a, &b).reveal(), "word {i} bit {bit}");
+                assert!(!Choice::from_eq(a[i], b[i]).reveal());
+            }
+            assert!(Choice::from_eq(a[i], a[i]).reveal());
+        }
+        assert!(!ct_eq_words(&a, &a[..5]).reveal());
+        assert!(ct_eq_words::<u32>(&[], &[]).reveal());
+        assert!(Choice::from_eq(0u8, 0).reveal());
+        assert!(!Choice::from_eq(0u8, 0x80).reveal());
+        assert!(!Choice::from_eq(0u64, 1 << 63).reveal());
     }
 
     #[test]

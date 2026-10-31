@@ -12,107 +12,8 @@ use super::resolve_helpers::{NsAccum, queue_reexport, queue_star_reexport};
 use super::static_resolution::LedgerState;
 use super::{NamedImport, WorkItem, is_builtin_module_source, resolve_path};
 
-/// The entry's own export faces, in source order: exported name → the
-/// entry's own local binding. Its `export default <expr>` has no
-/// binding of its own, so it becomes one here (`__nsdefault_entry`,
-/// evaluated in place). An `export … from "./self"` clause naming one
-/// of these faces is one more face of the same binding; a clause
-/// forwarding from elsewhere is not the entry's own and is left out.
-/// `fn_defaults`: whether a default that is a function or class
-/// definition is claimed too — the namespace lane reads it after
-/// the definition ran, but a named self-import of it is hoisted
-/// (`f()` ahead of the `export default function`), which a binding
-/// evaluated in place cannot give; that lane leaves it out.
-fn entry_own_faces(
-    ast: &mut Ast,
-    entry_path: &Path,
-    fn_defaults: bool,
-) -> Result<Vec<(String, String)>, String> {
-    let definition_default = ast.stmts.iter().any(|s| match s {
-        Stmt::ExportDecl {
-            inner: None,
-            default_expr: Some(eid),
-            ..
-        } => {
-            matches!(ast.get_expr(*eid), Expr::ArrowFn { .. })
-                || matches!(ast.get_expr(*eid), Expr::Ident(n) if n.starts_with("__ClassExpr_"))
-        }
-        _ => false,
-    });
-    let claim_default = fn_defaults || !definition_default;
-    let mut own: Vec<(String, String)> = Vec::new();
-    for s in ast.stmts.iter_mut() {
-        match s {
-            Stmt::ExportDecl { inner: Some(d), .. } => {
-                if let Some(n) = super::inject_export::decl_name(d) {
-                    own.push((n.clone(), n));
-                }
-            }
-            Stmt::ExportDecl {
-                inner: None,
-                default_expr: Some(_),
-                ..
-            } if !claim_default => {}
-            Stmt::ExportDecl {
-                inner: None,
-                default_expr: Some(eid),
-                ..
-            } => {
-                own.push(("default".into(), ENTRY_DEFAULT.into()));
-                // `any`: the namespace literal at the program's head
-                // reads it as a global cell whatever the initializer
-                // (`export default null` has no slot shape to infer)
-                *s = Stmt::LetDecl {
-                    mutable: false,
-                    name: ENTRY_DEFAULT.to_string(),
-                    type_ann: Some("any".to_string()),
-                    init: *eid,
-                    is_var: false,
-                };
-            }
-            Stmt::LetDecl { name, .. } if name == ENTRY_DEFAULT => {
-                own.push(("default".into(), ENTRY_DEFAULT.into()));
-            }
-            Stmt::ExportDecl {
-                inner: None,
-                named,
-                source: None,
-                type_only: false,
-                ..
-            } => {
-                for (local, face) in named.iter() {
-                    let face = face.as_deref().unwrap_or(local);
-                    own.push((face.to_string(), local.clone()));
-                }
-            }
-            _ => {}
-        }
-    }
-    let entry_dir = entry_path.parent().unwrap_or(entry_path);
-    let mut at_self: Vec<(String, String)> = Vec::new();
-    for s in &ast.stmts {
-        let Stmt::ExportDecl {
-            inner: None,
-            named,
-            star: None,
-            source: Some(source),
-            ..
-        } = s
-        else {
-            continue;
-        };
-        if is_builtin_module_source(source) || resolve_path(entry_dir, source)? != entry_path {
-            continue;
-        }
-        for (orig, face) in named {
-            if let Some((_, local)) = own.iter().find(|(f, _)| f == orig) {
-                at_self.push((face.as_deref().unwrap_or(orig).to_string(), local.clone()));
-            }
-        }
-    }
-    own.extend(at_self);
-    Ok(own)
-}
+mod own_faces;
+use own_faces::entry_own_faces;
 
 /// `import { x as y } from "./self"` / `import d from "./self"` — the
 /// import binding IS the entry's own binding (§16.2.1 an import
@@ -128,8 +29,9 @@ pub(super) fn bind_entry_self_imports(
     named: Vec<NamedImport>,
     default_alias: Option<String>,
     st: &mut super::resolve_state::ResolveState,
+    conditions: &[&str],
 ) -> Result<(Vec<NamedImport>, Option<String>), String> {
-    let own = entry_own_faces(ast, entry_path, false)?;
+    let own = entry_own_faces(ast, entry_path, false, conditions)?;
     let local_of = |face: &str| own.iter().find(|(f, _)| f == face).map(|(_, l)| l.clone());
     let mut rest: Vec<NamedImport> = Vec::new();
     for (orig, alias) in named {
@@ -210,6 +112,7 @@ pub(super) fn claim_entry_namespace(
     tables: &mut super::ns_tables::NsTables,
     work: &mut VecDeque<WorkItem>,
     ledgers: &mut LedgerState,
+    conditions: &[&str],
 ) -> Result<(), String> {
     if !tables.accums.contains_key(alias) {
         tables.order.push(alias.to_string());
@@ -219,7 +122,7 @@ pub(super) fn claim_entry_namespace(
     }
     // exported name → the entry's own local binding (an own face an
     // `export … from "./self"` clause re-spells is claimed here too)
-    let faces = entry_own_faces(ast, entry_path, true)?;
+    let faces = entry_own_faces(ast, entry_path, true, conditions)?;
     let own: HashMap<String, String> = faces.iter().cloned().collect();
     let acc = tables.accums.get_mut(alias).expect("inserted above");
     for (face, local) in &faces {
@@ -245,7 +148,7 @@ pub(super) fn claim_entry_namespace(
         if is_builtin_module_source(source) {
             continue;
         }
-        let at_self = resolve_path(entry_dir, source)? == entry_path;
+        let at_self = resolve_path(entry_dir, source, conditions)? == entry_path;
         match star {
             Some(star) => {
                 if !at_self {
@@ -280,6 +183,7 @@ pub(super) fn claim_entry_namespace(
                 &no_default,
                 Some(&mut *acc),
                 &mut ledgers.ledger(entry_path),
+                conditions,
             )?,
         }
     }
@@ -294,6 +198,7 @@ pub(super) fn claim_entry_namespace(
             &no_default,
             &no_own,
             Some(&mut *acc),
+            conditions,
         )?;
     }
     Ok(())

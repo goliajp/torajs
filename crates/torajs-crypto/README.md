@@ -10,6 +10,8 @@ allocator.
   AArch64 path on the AES and PMULL instructions and an x86-64 path on
   AES-NI and PCLMULQDQ
 - ChaCha20-Poly1305 (RFC 8439), with an AArch64 NEON keystream
+- X25519 Diffie-Hellman (RFC 7748), a constant-time Montgomery ladder that
+  rejects low-order peer keys
 - constant-time comparison and selection, and a wiping routine for secrets
 - an `EntropySource` trait for callers to supply randomness
 - a `CpuFeatures` value for callers to supply detected CPU capabilities
@@ -87,7 +89,8 @@ All buffers are provided by the caller. Nothing allocates.
 - Tag verification (`Hmac::verify`, `Hmac::verify_truncated`, AEAD `open`)
   compares in constant time. A failed `open` overwrites the caller's buffer
   with zeros, so unauthenticated plaintext never reaches the caller.
-- Types that hold key material (`Hmac`, `Hkdf`, the AEAD key types) wipe
+- Types that hold key material (`Hmac`, `Hkdf`, the AEAD key types, the
+  X25519 `SecretKey` and `SharedSecret`) wipe
   it on drop with volatile writes, so the wipe is not optimized away.
   Named stack buffers that hold keystream or GHASH state are wiped the same
   way; copies of registers the compiler spills to the stack are not.
@@ -116,9 +119,12 @@ contains no unsafe code.
 
 Unit tests cover the FIPS 180-4 examples, all RFC 4231 HMAC test cases and
 all RFC 5869 SHA-256 HKDF test cases, the FIPS 197 AES examples, the
-SP 800-38D GCM examples and the RFC 8439 ChaCha20 / Poly1305 / AEAD examples.
-`tests/wycheproof.rs` and `tests/wycheproof_aead.rs` run the Project
-Wycheproof HMAC, HKDF, AES-GCM and ChaCha20-Poly1305 vectors (the JSON files
+SP 800-38D GCM examples, the RFC 8439 ChaCha20 / Poly1305 / AEAD examples,
+and the RFC 7748 X25519 vectors (single-call, iterated 1 and 1000 times, and
+the Diffie-Hellman example; the one-million-iteration vector is an ignored
+test). `tests/wycheproof.rs`, `tests/wycheproof_aead.rs` and
+`tests/wycheproof_x25519.rs` run the Project Wycheproof HMAC, HKDF, AES-GCM,
+ChaCha20-Poly1305 and X25519 vectors (the JSON files
 under `tests/data` come from Project Wycheproof and are licensed under
 Apache-2.0); AES-GCM and ChaCha20-Poly1305 vectors run on both the portable
 and the hardware path. A unit test compares the two AES-GCM paths on 100 000

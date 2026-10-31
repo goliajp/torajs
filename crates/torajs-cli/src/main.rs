@@ -56,6 +56,7 @@ mod cmd_debug;
 mod cmd_fmt;
 mod cmd_lint;
 mod cmd_run;
+mod conditions_arg;
 #[cfg(test)]
 mod fnexpr_this_escape_tests;
 #[cfg(test)]
@@ -252,7 +253,8 @@ fn pipeline(
     // K.2 — resolve cross-file imports BEFORE the desugar pipeline so
     // imported decls go through the same downstream passes (class
     // desugar, arrow lift, etc.) as same-file decls.
-    if let Err(e) = modules::resolve_imports(&mut ast, base_dir, entry) {
+    if let Err(e) = modules::resolve_imports(&mut ast, base_dir, entry, modules::DEFAULT_CONDITIONS)
+    {
         eprintln!("import error: {e}");
         return ExitCode::from(1);
     }

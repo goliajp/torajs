@@ -7,4 +7,5 @@
 mod choice;
 pub mod zeroize;
 
+pub(crate) use choice::ct_eq_words;
 pub use choice::{Choice, Word, cmov, ct_eq, ct_select};

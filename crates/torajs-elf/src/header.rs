@@ -45,6 +45,8 @@ pub const ET_REL: u16 = 1;
 pub const ET_EXEC: u16 = 2;
 /// `e_machine`: Arm 64-bit.
 pub const EM_AARCH64: u16 = 183;
+/// `e_machine`: AMD x86-64.
+pub const EM_X86_64: u16 = 62;
 
 /// `Elf64_Ehdr`, field for field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

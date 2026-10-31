@@ -73,7 +73,13 @@ fn the_automatic_runtime_needs_its_import_source() {
     let mut ast = parser::parse_program(src, &tokens, false, d).expect("fixture parses");
     ast.source = src.to_string();
     super::run_pre_resolve_gates(&mut ast).expect("the element lowers");
-    let err = torajs_core::modules::resolve_imports(&mut ast, &dir, Some(&entry)).unwrap_err();
+    let err = torajs_core::modules::resolve_imports(
+        &mut ast,
+        &dir,
+        Some(&entry),
+        torajs_core::modules::DEFAULT_CONDITIONS,
+    )
+    .unwrap_err();
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(err.contains("react/jsx-dev-runtime"), "{err}");
 }

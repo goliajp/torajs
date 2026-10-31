@@ -3,8 +3,8 @@
 **0-dep raw syscall stubs for torajs user binary.**
 
 Direct OS syscalls so the AOT-emitted user binary can avoid linking
-`libSystem.dylib` / `libc.so` entirely. Currently covers aarch64
-macOS.
+`libSystem.dylib` / `libc.so` entirely. Covers aarch64 macOS, aarch64
+Linux and x86_64 Linux.
 
 ## Why "metal"
 

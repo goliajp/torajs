@@ -23,6 +23,7 @@ pub(super) fn seed_requests(
     entry: Option<&Path>,
     work: &mut VecDeque<WorkItem>,
     graph: &mut ModuleGraph,
+    conditions: &[&str],
 ) -> Result<
     (
         super::static_resolution::EntrySeed,
@@ -30,11 +31,12 @@ pub(super) fn seed_requests(
     ),
     String,
 > {
-    let mut entry_seed = super::static_resolution::seed_entry_requests(ast, base_dir, work)?;
+    let mut entry_seed =
+        super::static_resolution::seed_entry_requests(ast, base_dir, work, conditions)?;
     entry_seed.entry_path = entry.and_then(|p| p.canonicalize().ok());
     entry_seed.static_roots = graph.edges_since(work, 0);
     let static_len = work.len();
-    let dyn_table = super::dyn_import::seed_candidates(ast, base_dir, work);
+    let dyn_table = super::dyn_import::seed_candidates(ast, base_dir, work, conditions);
     entry_seed.dyn_roots = work
         .iter()
         .skip(static_len)

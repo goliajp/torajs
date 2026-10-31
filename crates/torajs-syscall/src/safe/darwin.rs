@@ -219,3 +219,76 @@ pub unsafe fn getdirentries64(fd: i32, buf: &mut [u8], basep: &mut i64) -> Resul
     };
     decode(n).map(|x| x as usize)
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::safe::*;
+
+    /// A touched page given back with `MADV_FREE_REUSABLE` is still
+    /// mapped and writable after `MADV_FREE_REUSE`; an unmapped range
+    /// is refused.
+    #[test]
+    fn madvise_reusable_then_reuse_keeps_the_mapping_writable() {
+        let len = 16384;
+        let p = mmap_anon_rw(len).expect("mmap");
+        unsafe {
+            *p = 0x11;
+            madvise(p, len, MADV_FREE_REUSABLE).expect("madvise reusable");
+            madvise(p, len, MADV_FREE_REUSE).expect("madvise reuse");
+            *p.add(len - 1) = 0x22;
+            assert_eq!(*p.add(len - 1), 0x22);
+            munmap(p, len).expect("munmap");
+            assert!(madvise(p, len, MADV_FREE_REUSABLE).is_err());
+        }
+    }
+
+    #[test]
+    fn fs_getdirentries_decodes_known_entry() {
+        // mkdir + create one marker file, then list via getdirentries64
+        // and decode records using the DIRENT_* offsets — this is the
+        // direct guard against a wrong struct-dirent layout.
+        let dir = format!("/tmp/__torajs_syscall_ls_{}\0", getpid());
+        let db = dir.as_bytes().as_ptr();
+        let _ = unsafe { rmdir(db) };
+        unsafe { mkdir(db, MKDIR_DEFAULT_MODE) }.expect("mkdir ls");
+        let file = format!("/tmp/__torajs_syscall_ls_{}/marker.txt\0", getpid());
+        let fb = file.as_bytes().as_ptr();
+        let fd = unsafe { open_mode(fb, O_WRONLY | O_CREAT | O_TRUNC, 0o644) }.expect("marker");
+        close(fd).expect("close marker");
+
+        let dfd = unsafe { open(db, O_RDONLY) }.expect("open dir");
+        let mut buf = [0u8; 4096];
+        let mut basep: i64 = 0;
+        let nbytes =
+            unsafe { getdirentries64(dfd, &mut buf, &mut basep) }.expect("getdirentries64");
+        assert!(nbytes > 0, "empty directory read");
+        close(dfd).expect("close dir");
+
+        let mut found = false;
+        let mut off = 0usize;
+        while off < nbytes {
+            let reclen = u16::from_ne_bytes(
+                buf[off + DIRENT_D_RECLEN_OFFSET..off + DIRENT_D_RECLEN_OFFSET + 2]
+                    .try_into()
+                    .unwrap(),
+            ) as usize;
+            let namlen = u16::from_ne_bytes(
+                buf[off + DIRENT_D_NAMLEN_OFFSET..off + DIRENT_D_NAMLEN_OFFSET + 2]
+                    .try_into()
+                    .unwrap(),
+            ) as usize;
+            let name = &buf[off + DIRENT_D_NAME_OFFSET..off + DIRENT_D_NAME_OFFSET + namlen];
+            if name == b"marker.txt" {
+                found = true;
+            }
+            if reclen == 0 {
+                break;
+            }
+            off += reclen;
+        }
+        assert!(found, "marker.txt not decoded from directory listing");
+
+        unsafe { unlink(fb) }.expect("unlink marker");
+        unsafe { rmdir(db) }.expect("rmdir ls");
+    }
+}

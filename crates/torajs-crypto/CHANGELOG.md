@@ -35,3 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   constructors take a `CpuFeatures`; on AArch64 with AES and PMULL, and on
   x86-64 with AES-NI, PCLMULQDQ and SSSE3, the hardware path is used,
   otherwise bitsliced AES and a table-free GHASH.
+- `x25519`: X25519 (RFC 7748) with `SecretKey` (`generate`, `from_bytes`,
+  `public_key`, `agree`), `SharedSecret`, the `x25519` function and the
+  `LowOrderPoint` error for peer keys that give an all-zero secret. Both
+  key types are wiped on drop.

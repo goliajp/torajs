@@ -9,7 +9,9 @@ use torajs_core::ssa::Module;
 use torajs_core::{check, lexer, modules, parser, ssa_lower};
 use torajs_link::phase_timer::PhaseTimer;
 
-pub(crate) fn lower_to_ssa(input: &str) -> Result<Module, ExitCode> {
+/// `conditions` are the package `exports` / `imports` conditions the
+/// imports resolve under (`conditions_arg::with_defaults`).
+pub(crate) fn lower_to_ssa(input: &str, conditions: &[&str]) -> Result<Module, ExitCode> {
     let mut t = PhaseTimer::start(1);
     let src = read_source(input).map_err(|e| {
         eprintln!("error: {e}");
@@ -30,8 +32,15 @@ pub(crate) fn lower_to_ssa(input: &str) -> Result<Module, ExitCode> {
     // for. The set only grows and is bounded by the generators.
     let mut requests = std::collections::HashSet::new();
     let (ast, artifacts, warnings) = loop {
-        let (ast, artifacts, warnings) =
-            check_program(input, &src, &tokens, sloppy_goal, &requests, &mut t)?;
+        let (ast, artifacts, warnings) = check_program(
+            input,
+            &src,
+            &tokens,
+            sloppy_goal,
+            &requests,
+            conditions,
+            &mut t,
+        )?;
         let asked = &artifacts.5.mono_ast.generator_twin_requests;
         if asked.is_subset(&requests) {
             break (ast, artifacts, warnings);
@@ -85,6 +94,7 @@ fn check_program(
     tokens: &[lexer::Spanned],
     sloppy_goal: bool,
     requests: &std::collections::HashSet<String>,
+    conditions: &[&str],
     t: &mut PhaseTimer,
 ) -> Result<(torajs_core::ast::Ast, check::CheckArtifacts, Vec<String>), ExitCode> {
     let dialect = dialect_of(Some(std::path::Path::new(input)));
@@ -104,7 +114,7 @@ fn check_program(
     t.tick("parse");
     let base_dir = base_dir_for(input);
     let entry = (input != "-").then(|| std::path::Path::new(input));
-    modules::resolve_imports(&mut ast, &base_dir, entry).map_err(|e| {
+    modules::resolve_imports(&mut ast, &base_dir, entry, conditions).map_err(|e| {
         eprintln!("import error: {e}");
         ExitCode::from(1)
     })?;

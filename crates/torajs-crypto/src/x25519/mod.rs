@@ -1,0 +1,224 @@
+//! X25519 Diffie-Hellman (RFC 7748).
+//!
+//! ```
+//! use torajs_crypto::rand::{EntropyError, EntropySource};
+//! use torajs_crypto::x25519::SecretKey;
+//!
+//! # struct Counter(u8);
+//! # impl EntropySource for Counter {
+//! #     fn fill(&mut self, buf: &mut [u8]) -> Result<(), EntropyError> {
+//! #         for b in buf {
+//! #             self.0 = self.0.wrapping_add(1);
+//! #             *b = self.0;
+//! #         }
+//! #         Ok(())
+//! #     }
+//! # }
+//! # let mut rng = Counter(0);
+//! let alice = SecretKey::generate(&mut rng).unwrap();
+//! let bob = SecretKey::generate(&mut rng).unwrap();
+//! let k1 = alice.agree(&bob.public_key()).unwrap();
+//! let k2 = bob.agree(&alice.public_key()).unwrap();
+//! assert_eq!(k1.as_bytes(), k2.as_bytes());
+//! ```
+//!
+//! The scalar multiplication is a Montgomery ladder of 255 steps with one
+//! constant-time conditional swap per step; the scalar never decides a
+//! branch or an index. Peer public keys are decoded as RFC 7748 §5 says:
+//! the top bit is ignored and values of p or more are reduced. A peer key
+//! of low order gives an all-zero shared secret, which [`x25519`] and
+//! [`SecretKey::agree`] reject with [`LowOrderPoint`] (RFC 7748 §6.1).
+#![forbid(unsafe_code)]
+
+mod field;
+#[cfg(test)]
+mod tests;
+
+use core::fmt;
+
+use crate::ct::zeroize::zeroize;
+use crate::ct::{Choice, ct_eq};
+use crate::rand::{EntropyError, EntropySource};
+use field::Fe;
+
+/// Length in bytes of scalars, u-coordinates and shared secrets.
+pub const KEY_LEN: usize = 32;
+
+/// The u-coordinate of the base point, 9.
+const BASE_POINT: [u8; KEY_LEN] = {
+    let mut b = [0u8; KEY_LEN];
+    b[0] = 9;
+    b
+};
+
+/// (A - 2) / 4 for the curve constant A = 486662.
+const A24: u32 = 121_665;
+
+/// The peer's public key is a point of low order, so the shared secret
+/// would be all zeros.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LowOrderPoint;
+
+impl fmt::Display for LowOrderPoint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("X25519 public key is a low-order point")
+    }
+}
+
+impl core::error::Error for LowOrderPoint {}
+
+/// An X25519 private key. Wiped on drop.
+pub struct SecretKey([u8; KEY_LEN]);
+
+impl fmt::Debug for SecretKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SecretKey")
+    }
+}
+
+impl Drop for SecretKey {
+    fn drop(&mut self) {
+        zeroize(&mut self.0);
+    }
+}
+
+impl SecretKey {
+    /// Draws a new key from `rng`.
+    ///
+    /// # Errors
+    ///
+    /// [`EntropyError`] when the source fails; nothing is kept from it.
+    pub fn generate(rng: &mut impl EntropySource) -> Result<Self, EntropyError> {
+        let mut key = SecretKey([0; KEY_LEN]);
+        rng.fill(&mut key.0)?;
+        Ok(key)
+    }
+
+    /// Wraps 32 bytes as a key. Any value is accepted: the bits RFC 7748
+    /// clamps are fixed when the key is used, not here.
+    pub fn from_bytes(bytes: [u8; KEY_LEN]) -> Self {
+        SecretKey(bytes)
+    }
+
+    /// Returns the public key, the key times the base point.
+    pub fn public_key(&self) -> [u8; KEY_LEN] {
+        ladder(&self.0, &BASE_POINT)
+    }
+
+    /// Computes the shared secret with a peer's public key.
+    ///
+    /// # Errors
+    ///
+    /// [`LowOrderPoint`] when `peer` has low order and the result would be
+    /// all zeros.
+    pub fn agree(&self, peer: &[u8; KEY_LEN]) -> Result<SharedSecret, LowOrderPoint> {
+        x25519(&self.0, peer).map(SharedSecret)
+    }
+}
+
+/// The output of a Diffie-Hellman exchange. Wiped on drop.
+pub struct SharedSecret([u8; KEY_LEN]);
+
+impl fmt::Debug for SharedSecret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SharedSecret")
+    }
+}
+
+impl Drop for SharedSecret {
+    fn drop(&mut self) {
+        zeroize(&mut self.0);
+    }
+}
+
+impl SharedSecret {
+    /// The 32 secret bytes, to be fed to a key derivation function.
+    pub fn as_bytes(&self) -> &[u8; KEY_LEN] {
+        &self.0
+    }
+}
+
+/// The X25519 function of RFC 7748 §5: `scalar` (clamped here) times the
+/// point with u-coordinate `u`.
+///
+/// # Errors
+///
+/// [`LowOrderPoint`] when the result is all zeros, which happens exactly
+/// when `u` is a point of low order. The check runs in constant time.
+pub fn x25519(scalar: &[u8; KEY_LEN], u: &[u8; KEY_LEN]) -> Result<[u8; KEY_LEN], LowOrderPoint> {
+    let mut out = ladder(scalar, u);
+    if ct_eq(&out, &[0; KEY_LEN]).reveal() {
+        zeroize(&mut out);
+        return Err(LowOrderPoint);
+    }
+    Ok(out)
+}
+
+/// Loads the clamped scalar as four little-endian words, shifted left by
+/// one so the top word's top bit is scalar bit 254, the first bit the
+/// ladder consumes (bit 255 is cleared by clamping).
+fn clamped_words(scalar: &[u8; KEY_LEN]) -> [u64; 4] {
+    let mut k = *scalar;
+    k[0] &= 248;
+    k[31] &= 127;
+    k[31] |= 64;
+    let mut w = [0u64; 4];
+    for (word, chunk) in w.iter_mut().zip(k.as_chunks::<8>().0) {
+        *word = u64::from_le_bytes(*chunk);
+    }
+    zeroize(&mut k);
+    [
+        (w[3] << 1) | (w[2] >> 63),
+        (w[2] << 1) | (w[1] >> 63),
+        (w[1] << 1) | (w[0] >> 63),
+        w[0] << 1,
+    ]
+}
+
+/// The Montgomery ladder of RFC 7748 §5, without the low-order check.
+fn ladder(scalar: &[u8; KEY_LEN], u: &[u8; KEY_LEN]) -> [u8; KEY_LEN] {
+    // most significant word first; each step takes the top bit of k[0]
+    // and shifts the whole 256-bit value left by one
+    let mut k = clamped_words(scalar);
+    let x1 = Fe::from_bytes(u);
+    let (mut x2, mut z2) = (Fe::ONE, Fe::ZERO);
+    let (mut x3, mut z3) = (x1, Fe::ONE);
+    let mut swap = 0u8;
+    for _ in 0..255 {
+        let bit = (k[0] >> 63) as u8;
+        k = [
+            (k[0] << 1) | (k[1] >> 63),
+            (k[1] << 1) | (k[2] >> 63),
+            (k[2] << 1) | (k[3] >> 63),
+            k[3] << 1,
+        ];
+        swap ^= bit;
+        let c = Choice::from_bit(swap);
+        Fe::cswap(c, &mut x2, &mut x3);
+        Fe::cswap(c, &mut z2, &mut z3);
+        swap = bit;
+
+        let a = x2.add(z2);
+        let aa = a.square();
+        let b = x2.sub(z2);
+        let bb = b.square();
+        let e = aa.sub(bb);
+        let c = x3.add(z3);
+        let d = x3.sub(z3);
+        let da = d.mul(a);
+        let cb = c.mul(b);
+        x3 = da.add(cb).square();
+        z3 = x1.mul(da.sub(cb).square());
+        x2 = aa.mul(bb);
+        z2 = e.mul(aa.add(e.mul_small(A24)));
+    }
+    let c = Choice::from_bit(swap);
+    Fe::cswap(c, &mut x2, &mut x3);
+    Fe::cswap(c, &mut z2, &mut z3);
+    let out = x2.mul(z2.invert()).to_bytes();
+    zeroize(&mut k);
+    for fe in [&mut x2, &mut z2, &mut x3, &mut z3] {
+        zeroize(&mut fe.0);
+    }
+    out
+}
