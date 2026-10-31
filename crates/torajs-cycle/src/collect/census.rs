@@ -1,6 +1,7 @@
 //! Collector counters, present only under `--cfg torajs_census`: how
 //! often it ran, how many roots it walked, and how long in counter
-//! ticks (`cntvct_el0`, frequency reported alongside).
+//! ticks (`cntvct_el0`, frequency reported alongside; on x86-64 the
+//! TSC, whose rate user space cannot read, so no frequency line).
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
@@ -15,12 +16,21 @@ unsafe extern "C" {
     fn __torajs_census_emit(name: *const u8, len: usize, value: u64);
 }
 
+#[cfg(target_arch = "aarch64")]
 pub fn now() -> u64 {
     let t: u64;
     unsafe { core::arch::asm!("mrs {}, cntvct_el0", out(reg) t, options(nomem, nostack)) };
     t
 }
 
+#[cfg(target_arch = "x86_64")]
+pub fn now() -> u64 {
+    let (lo, hi): (u32, u32);
+    unsafe { core::arch::asm!("rdtsc", out("eax") lo, out("edx") hi, options(nomem, nostack)) };
+    (u64::from(hi) << 32) | u64::from(lo)
+}
+
+#[cfg(target_arch = "aarch64")]
 fn freq() -> u64 {
     let f: u64;
     unsafe { core::arch::asm!("mrs {}, cntfrq_el0", out(reg) f, options(nomem, nostack)) };
@@ -55,5 +65,6 @@ pub unsafe extern "C" fn __torajs_cycle_census_dump() {
     emit(b"cycle.parked_envs", PARKED_ENVS.load(Ordering::Relaxed));
     emit(b"cycle.ticks", TICKS.load(Ordering::Relaxed));
     emit(b"cycle.max_ticks", MAX_TICKS.load(Ordering::Relaxed));
+    #[cfg(target_arch = "aarch64")]
     emit(b"cycle.tick_hz", freq());
 }

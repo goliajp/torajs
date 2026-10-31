@@ -124,10 +124,20 @@ mod census {
 
     pub static ENTRY_TICKS: AtomicU64 = AtomicU64::new(0);
 
+    #[cfg(target_arch = "aarch64")]
     pub fn now() -> u64 {
         let t: u64;
         unsafe { core::arch::asm!("mrs {}, cntvct_el0", out(reg) t, options(nomem, nostack)) };
         t
+    }
+
+    /// The TSC. User space cannot read its rate, so no `tick_hz` line
+    /// goes with it.
+    #[cfg(target_arch = "x86_64")]
+    pub fn now() -> u64 {
+        let (lo, hi): (u32, u32);
+        unsafe { core::arch::asm!("rdtsc", out("eax") lo, out("edx") hi, options(nomem, nostack)) };
+        (u64::from(hi) << 32) | u64::from(lo)
     }
 
     fn emit(name: &[u8], v: u64) {
@@ -136,10 +146,15 @@ mod census {
 
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_process_census_dump() {
+        #[cfg(target_arch = "aarch64")]
         let f: u64;
-        unsafe { core::arch::asm!("mrs {}, cntfrq_el0", out(reg) f, options(nomem, nostack)) };
+        #[cfg(target_arch = "aarch64")]
+        unsafe {
+            core::arch::asm!("mrs {}, cntfrq_el0", out(reg) f, options(nomem, nostack))
+        };
         emit(b"process.entry_ticks", ENTRY_TICKS.load(Ordering::Relaxed));
         emit(b"process.exit_ticks", now());
+        #[cfg(target_arch = "aarch64")]
         emit(b"process.tick_hz", f);
     }
 }
