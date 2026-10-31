@@ -22,15 +22,20 @@ struct Project(PathBuf);
 
 impl Project {
     fn new(tag: &str, src: &str, dts: Option<&str>) -> Project {
+        let mut files = vec![("node_modules/pkg/index.js", INDEX_JS), ("main.ts", src)];
+        files.extend(dts.map(|d| ("node_modules/pkg/index.d.ts", d)));
+        Project::with(tag, &files)
+    }
+
+    /// A fresh directory holding `files` as (relative path, contents).
+    fn with(tag: &str, files: &[(&str, &str)]) -> Project {
         let dir = std::env::temp_dir().join(format!("tr-dts-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let pkg = dir.join("node_modules/pkg");
-        std::fs::create_dir_all(&pkg).unwrap();
-        std::fs::write(pkg.join("index.js"), INDEX_JS).unwrap();
-        if let Some(dts) = dts {
-            std::fs::write(pkg.join("index.d.ts"), dts).unwrap();
+        for (f, text) in files {
+            let p = dir.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
         }
-        std::fs::write(dir.join("main.ts"), src).unwrap();
         Project(dir)
     }
 
@@ -126,4 +131,146 @@ fn a_missing_argument_the_declaration_requires_is_a_type_error() {
         .check()
         .unwrap_err();
     assert!(err.contains("expected 1 argument(s)"), "{err}");
+}
+
+// tsc reads no JavaScript file it has a declaration file for, nor any
+// call in one: the module's own calls, and another JavaScript module's,
+// are not held to the declaration
+const SELF_JS: &str = "export function greet(name) { return \"hello \" + (name ?? \"world\"); }\n\
+                       export const hello = () => greet();\n\
+                       export const one = () => greet(1);\n\
+                       export function inner() { return greet() + greet(2); }\n";
+const SELF_DTS: &str = "export declare function greet(name: string): string;\n\
+                        export declare const hello: () => string;\n";
+const OTHER_JS: &str = "import { greet } from \"pkg\";\n\
+                        export const other = () => greet() + greet(3);\n";
+
+#[test]
+fn a_call_in_a_javascript_module_is_not_held_to_the_declaration() {
+    let main = "import { hello, one, inner } from \"pkg\";\n\
+                import { other } from \"./other.js\";\n\
+                console.log(hello(), one(), inner(), other());\n";
+    let files = [
+        ("node_modules/pkg/index.js", SELF_JS),
+        ("node_modules/pkg/index.d.ts", SELF_DTS),
+        ("other.js", OTHER_JS),
+        ("main.ts", main),
+    ];
+    assert_eq!(Project::with("selfjs", &files).check(), Ok(()));
+    // the same call in TypeScript source still is
+    let main = "import { greet } from \"pkg\";\nconsole.log(greet());\n";
+    let files = [
+        ("node_modules/pkg/index.js", SELF_JS),
+        ("node_modules/pkg/index.d.ts", SELF_DTS),
+        ("main.ts", main),
+    ];
+    let err = Project::with("selfts", &files).check().unwrap_err();
+    assert!(err.contains("expected 1 argument(s) to `greet`"), "{err}");
+}
+
+#[test]
+fn a_javascript_entry_is_not_held_to_the_declaration() {
+    let files = [
+        ("node_modules/pkg/index.js", SELF_JS),
+        ("node_modules/pkg/index.d.ts", SELF_DTS),
+        (
+            "main.js",
+            "import { greet } from \"pkg\";\nconsole.log(greet(), greet(1));\n",
+        ),
+    ];
+    let p = Project::with("jsentry", &files);
+    let entry = p.0.join("main.js");
+    let src = std::fs::read_to_string(&entry).unwrap();
+    let tokens = lexer::tokenize(&src).unwrap();
+    let mut ast = parser::parse(&src, &tokens).unwrap();
+    ast.source = src.clone();
+    ast.warm_newline_cache();
+    torajs_core::modules::resolve_imports(
+        &mut ast,
+        &p.0,
+        Some(Path::new(&entry)),
+        torajs_core::modules::DEFAULT_CONDITIONS,
+    )
+    .unwrap();
+    super::super::run_ast_prelude(&mut ast).unwrap();
+    super::super::run_ast_desugar_pipeline(&mut ast).unwrap();
+    assert!(torajs_core::check::check_with_arity(&ast).is_ok());
+}
+
+const ADD_JS: &str = "export function add(a, b) { return a + b; }\n";
+const ADD_DTS: &str = "export declare function add(a: number, b: number): number;\n";
+
+fn add_project(tag: &str, main: &str) -> Project {
+    let files = [
+        ("node_modules/pkg/index.js", ADD_JS),
+        ("node_modules/pkg/index.d.ts", ADD_DTS),
+        ("main.ts", main),
+    ];
+    Project::with(tag, &files)
+}
+
+#[test]
+fn a_spread_argument_ends_the_check() {
+    for (i, main) in [
+        "import { add } from \"pkg\";\nconst pair: [number, number] = [1, 2];\nconsole.log(add(...pair));\n",
+        "import { add } from \"pkg\";\nconst xs = [1, 2];\nconsole.log(add(...xs));\n",
+        "import { add } from \"pkg\";\nconst xs = [2];\nconsole.log(add(1, ...xs));\n",
+        "import { add } from \"pkg\";\nfunction h(xs: number[]) { return add(...xs); }\nconsole.log(h([1, 2]));\n",
+        "import { add } from \"pkg\";\nfunction h(...xs: number[]) { return add(...xs); }\nconsole.log(h(1, 2));\n",
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_eq!(add_project(&format!("spread{i}"), main).check(), Ok(()), "{main}");
+    }
+}
+
+#[test]
+fn an_extra_argument_reads_as_it_does_for_a_typescript_function() {
+    let declared = add_project(
+        "extra",
+        "import { add } from \"pkg\";\nconsole.log(add(1, 2, 3));\n",
+    )
+    .check();
+    let local = add_project(
+        "extralocal",
+        "function add(a: number, b: number): number { return a + b; }\nconsole.log(add(1, 2, 3));\n",
+    )
+    .check();
+    assert_eq!(declared, local);
+}
+
+// a type the declaration file declares names the same type for an
+// importer that it names declared in the importer itself
+const OPTIONS_DTS: &str = "export type Options = { loud: boolean };\n\
+                           export declare function f(x: number): string;\n";
+
+#[test]
+fn an_imported_declared_type_types_as_a_local_one() {
+    // the entry's expressions come first in the arena, the same in both
+    let entry_types = |tag: &str, main: &str, dts: Option<&str>| {
+        let p = Project::new(tag, main, dts);
+        let n = parser::parse(main, &lexer::tokenize(main).unwrap())
+            .unwrap()
+            .exprs
+            .len() as u32;
+        let (_, types) = torajs_core::check::check_with_types(&p.ast().unwrap()).unwrap();
+        let mut types: Vec<_> = types.into_iter().filter(|(e, _)| e.0 < n).collect();
+        types.sort_by_key(|(e, _)| e.0);
+        format!("{types:?}")
+    };
+    let body = "import { f } from \"pkg\";\n\
+                const o: Options = { loud: true };\n\
+                console.log(o.loud, f(1));\n";
+    let imported = entry_types(
+        "opts",
+        &format!("import type {{ Options }} from \"pkg\";\n{body}"),
+        Some(OPTIONS_DTS),
+    );
+    let local = entry_types(
+        "optslocal",
+        &format!("type Options = {{ loud: boolean }};\n{body}"),
+        None,
+    );
+    assert_eq!(imported, local);
 }

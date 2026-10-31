@@ -3,7 +3,7 @@
 //!
 //! A declared type changes no value and no binding. The checker holds
 //! a call of a declared function to the declared signature, as tsc
-//! does (`Ast::declared_fn_faces`); everything else, the lowering
+//! does (`Ast::declared_faces`); everything else, the lowering
 //! included, reads the module exactly as it reads it without the file.
 //! The file's type declarations join the module's exports, so an
 //! importer can name them.
@@ -17,8 +17,9 @@
 //! Which file declares a module, of TypeScript's `bundler` order: the
 //! `"types"` / `"typings"` of a package without `"exports"` whose main
 //! entry the module is, else the module's sibling `.d.ts` / `.d.mts`
-//! / `.d.cts`. The `types` export condition, `@types` packages and
-//! `typesVersions` are not read yet.
+//! / `.d.cts`. A package whose `"exports"` has a `types` condition has
+//! none here: tsc reads the file the condition names, not resolved yet,
+//! nor are `@types` packages and `typesVersions`.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -30,6 +31,13 @@ mod locate;
 mod primitive;
 pub(super) use locate::declaration_for;
 use primitive::primitive_only;
+
+/// Whether `path` is a JavaScript module, one tsc checks no call in.
+pub(super) fn is_javascript(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| matches!(e, "js" | "mjs" | "cjs" | "jsx"))
+}
 
 /// A module's declared types, by the name of the declaration in the
 /// module, as annotations.
@@ -81,7 +89,7 @@ pub(super) fn land_faces(
         };
         for (local, face) in faces {
             if let Some(name) = landed.get(local) {
-                (ast.declared_fn_faces).insert(name.clone(), face.clone());
+                (ast.declared_faces.fns).insert(name.clone(), face.clone());
             }
         }
     }
@@ -212,7 +220,8 @@ impl Reader {
             Stmt::TypeDecl { .. } => {
                 self.types = true;
                 Ok(())
-            }            _ => Err("a statement a declaration file reader does not carry".into()),
+            }
+            _ => Err("a statement a declaration file reader does not carry".into()),
         }
     }
 }

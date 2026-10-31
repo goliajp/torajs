@@ -163,10 +163,8 @@ fn method_sig(c: &Checker, ast: &Ast, m: &str) -> Option<Type> {
 }
 
 /// A call through `callee`, a held function binding or a method read
-/// through a held class binding: each argument against its parameter,
-/// and a missing one where the parameter does not take `undefined`, as
-/// a typed callee's call is checked. Extra arguments are dropped there
-/// and here alike; a rest parameter ends the check.
+/// through a held class binding, held to its parameters
+/// ([`check_params`]).
 pub(crate) fn check_call(
     c: &mut Checker,
     ast: &Ast,
@@ -190,6 +188,22 @@ pub(crate) fn check_call(
     let Some((Type::Function(params, _), args)) = callee_face(c, ast, callee, args) else {
         return Ok(());
     };
+    check_params(c, ast, &params, args, "")
+}
+
+/// Each argument of a call against its parameter, and a missing one
+/// where the parameter does not take `undefined`, as a typed callee's
+/// call is checked; `to` names the callee in a message. Extra arguments
+/// are dropped there and here alike. A spread argument, a rest
+/// parameter or one that names a type parameter ends the check: no
+/// single argument meets each parameter past it.
+pub(super) fn check_params(
+    c: &Checker,
+    ast: &Ast,
+    params: &[Type],
+    args: &[ExprId],
+    to: &str,
+) -> Result<(), String> {
     for (i, p) in params.iter().enumerate() {
         if matches!(p, Type::Rest(_)) || generic(p) {
             return Ok(());
@@ -199,15 +213,18 @@ pub(crate) fn check_call(
                 continue;
             }
             return Err(format!(
-                "expected {} argument(s), got {}",
+                "expected {} argument(s){to}, got {}",
                 params.len(),
                 args.len()
             ));
         };
+        if matches!(ast.get_expr(arg), Expr::Spread { .. }) {
+            return Ok(());
+        }
         if let Some(t) = shown(c, ast, arg)
             && !fits(c, p, &t)
         {
-            return Err(format!("argument {i}: expected {p:?}, got {t:?}"));
+            return Err(format!("argument {i}{to}: expected {p:?}, got {t:?}"));
         }
     }
     Ok(())

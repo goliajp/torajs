@@ -31,6 +31,9 @@ pub(super) fn seed_requests(
     ),
     String,
 > {
+    if !entry.is_some_and(super::declaration::is_javascript) {
+        ast.declared_faces.typescript_source(0..ast.exprs.len());
+    }
     let mut entry_seed =
         super::static_resolution::seed_entry_requests(ast, base_dir, work, conditions)?;
     entry_seed.entry_path = entry.and_then(|p| p.canonicalize().ok());
@@ -135,6 +138,10 @@ pub(super) fn load_lib_section(
     })?;
     crate::ast::desugar_jsx(ast, lib_expr_offset, lib_offset, &src_text)
         .map_err(|e| format!("import {}: {e}", target_path.display()))?;
+    if !super::declaration::is_javascript(target_path) {
+        ast.declared_faces
+            .typescript_source(lib_expr_offset..ast.exprs.len());
+    }
     ast.jsx_at = entry_jsx_at;
     ast.jsx_pragmas = entry_pragmas;
     let table_delta = deconflict::diff_class_tables(ast, &table_snap);

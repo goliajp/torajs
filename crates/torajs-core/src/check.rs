@@ -170,10 +170,6 @@ pub(crate) struct Checker {
     /// Built by [`crate::check_private_name`], whose module doc says
     /// what the set means and why a member list cannot answer it.
     pub(crate) declared_privates: std::collections::HashSet<String>,
-    /// The signature a declaration file gives each top-level function
-    /// it types (`Ast::declared_fn_faces`), resolved: a call is held to
-    /// it (`check_stmt_let_decl::held_any::declared_face`).
-    pub(crate) declared_faces: HashMap<String, Type>,
     pub(crate) globals: HashMap<String, Type>,
     /// For each top-level binding registered from a spelling the
     /// checker synthesized (no annotation written), that spelling: the
