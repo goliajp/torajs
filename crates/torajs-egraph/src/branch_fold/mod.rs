@@ -229,7 +229,6 @@ fn edge_range(src: &Sources<'_>, v: ValueId, bi: usize) -> Option<NumFact> {
     src.pe
         .edges()
         .inherited(src.func.blocks[bi].id, src.dom)
-        .into_iter()
         .filter_map(|c| match c {
             Constraint::Range(w, f) if w == v => Some(f),
             _ => None,
