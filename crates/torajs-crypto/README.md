@@ -17,8 +17,10 @@ allocator.
   public keys (uncompressed and compressed) checked against the curve
 - P-256 ECDSA verification (FIPS 186-5) of signatures in strict DER or the
   fixed-length `r || s` form, with DER encoding of signatures
-- P-384 Diffie-Hellman and ECDSA verification, the same API and the same
-  generic arithmetic as P-256
+- P-256 ECDSA signing with RFC 6979 nonces hedged with caller-supplied
+  randomness (RFC 6979 §3.6), constant-time in the private key and nonce
+- P-384 Diffie-Hellman, ECDSA signing and ECDSA verification, the same API
+  and the same generic arithmetic as P-256
 - RSASSA-PKCS1-v1_5 and RSASSA-PSS signature verification (RFC 8017) with
   SHA-256, SHA-384 or SHA-512 (PSS: MGF1 over the same hash, salt length
   given by the caller), for 1024- to 4096-bit moduli, on the stack
@@ -138,7 +140,11 @@ test), and P-256 multiples of the generator (the NIST point-multiplication
 vectors, `[n - 1]G = -G`, `[n]G` at infinity) with SEC1 round trips and
 rejections, the RFC 6979 P-256 / SHA-256 signature, and one rejection test
 per kind of non-DER signature encoding, and the same checks on P-384 against
-values computed independently, and RSA PKCS#1 v1.5 signatures under
+values computed independently, ECDSA signing against the RFC 6979 A.2.5
+(P-256 / SHA-256) and A.2.6 (P-384 / SHA-384) nonces and signatures for
+"sample" and "test", a signature with additional data computed
+independently, a nonce that gives `s = 0` and must be replaced, and
+sign-then-verify round trips over random keys and digests, and RSA PKCS#1 v1.5 signatures under
 1024-, 1031- and 4095-bit keys made independently, with rejections of
 signatures of the wrong length or not below the modulus, and RSA-PSS
 signatures made with OpenSSL under 1025- and 1031-bit keys (salts of 0 to

@@ -1,9 +1,10 @@
 //! Elliptic-curve Diffie-Hellman (SEC1 v2 §3.3.1, NIST SP 800-56A) and
-//! ECDSA signature verification (FIPS 186-5 §6.4.2) on P-256 (secp256r1).
+//! ECDSA signing and verification (FIPS 186-5 §6.4) on P-256 (secp256r1).
 //!
 //! ```
 //! use torajs_crypto::p256::{PublicKey, SecretKey};
 //! use torajs_crypto::rand::{EntropyError, EntropySource};
+//! use torajs_crypto::sha2::sha256;
 //!
 //! # struct Counter(u8);
 //! # impl EntropySource for Counter {
@@ -24,6 +25,11 @@
 //! let k1 = alice.agree(&PublicKey::from_sec1(&to_alice).unwrap());
 //! let k2 = bob.agree(&PublicKey::from_sec1(&to_bob).unwrap());
 //! assert_eq!(k1.as_bytes(), k2.as_bytes());
+//!
+//! // ECDSA over a SHA-256 digest
+//! let digest = sha256(b"message");
+//! let sig = alice.sign(&digest, &mut rng).unwrap();
+//! assert!(alice.public_key().verify(&digest, &sig).is_ok());
 //! ```
 //!
 //! Points are added with complete projective formulas, so no input takes a
@@ -37,14 +43,18 @@
 //! [`PublicKey::verify`] checks a [`Signature`] read from strict DER
 //! ([`Signature::from_der`]) or from the fixed-length `r || s` form
 //! ([`Signature::from_bytes`]) against a digest the caller computed.
+//! [`SecretKey::sign`] makes one with an RFC 6979 nonce over HMAC-SHA-256,
+//! hedged with 32 bytes from the caller's entropy source.
 #![forbid(unsafe_code)]
 
 mod ecdsa;
 mod params;
 #[cfg(test)]
+mod sign_tests;
+#[cfg(test)]
 mod tests;
 
-use params::P256;
+pub(crate) use params::P256;
 
 pub use ecdsa::{InvalidSignature, MAX_DER_LEN, Signature};
 

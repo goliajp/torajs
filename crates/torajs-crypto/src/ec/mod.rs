@@ -1,15 +1,18 @@
 //! Arithmetic on short Weierstrass curves `y^2 = x^3 - 3x + b` over a
 //! prime field with `p = 3 mod 4`, generic over the curve constants: point
 //! addition and doubling, SEC1 point encoding, constant-time scalar
-//! multiplication, and ECDSA verification with its DER signature encoding.
+//! multiplication, and ECDSA signing (with RFC 6979 nonces) and verification
+//! with its DER signature encoding.
 #![forbid(unsafe_code)]
 
 pub(crate) mod der;
 pub(crate) mod keys;
 pub(crate) mod mul;
 pub(crate) mod point;
+pub(crate) mod rfc6979;
 pub(crate) mod sec1;
 pub(crate) mod sig;
+pub(crate) mod sign;
 pub(crate) mod signature;
 
 use core::fmt;

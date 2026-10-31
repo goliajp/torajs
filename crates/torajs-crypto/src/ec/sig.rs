@@ -29,7 +29,7 @@ pub(crate) fn decode_scalar<C: Curve<N>, const N: usize>(be: &[u8]) -> Option<[u
 /// The integer formed by the leftmost `64 N` bits of `digest`, or by all
 /// of a shorter digest (bits2int of FIPS 186-5 §6.4.2 for an order of
 /// exactly `64 N` bits). It may be `n` or more.
-fn digest_int<const N: usize>(digest: &[u8]) -> [u64; N] {
+pub(crate) fn digest_int<const N: usize>(digest: &[u8]) -> [u64; N] {
     let used = &digest[..digest.len().min(8 * N)];
     let mut e = [0u64; N];
     for (i, &b) in used.iter().rev().enumerate() {

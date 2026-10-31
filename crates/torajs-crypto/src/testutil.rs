@@ -12,3 +12,27 @@ pub(crate) fn unhex(s: &str) -> Vec<u8> {
 pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| std::format!("{b:02x}")).collect()
 }
+
+/// A deterministic xorshift entropy source for tests.
+pub(crate) struct TestRng(pub(crate) u64);
+
+impl crate::rand::EntropySource for TestRng {
+    fn fill(&mut self, buf: &mut [u8]) -> Result<(), crate::rand::EntropyError> {
+        for b in buf {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            *b = self.0 as u8;
+        }
+        Ok(())
+    }
+}
+
+/// An entropy source that always fails.
+pub(crate) struct BrokenRng;
+
+impl crate::rand::EntropySource for BrokenRng {
+    fn fill(&mut self, _: &mut [u8]) -> Result<(), crate::rand::EntropyError> {
+        Err(crate::rand::EntropyError)
+    }
+}

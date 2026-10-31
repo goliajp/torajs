@@ -58,6 +58,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SharedSecret`, `Signature` (`from_der`, `from_bytes`, `to_der`,
   `to_bytes`), `ELEMENT_LEN`, `UNCOMPRESSED_LEN`, `MAX_DER_LEN`, and the
   `InvalidPublicKey` / `InvalidSecretKey` / `InvalidSignature` errors.
+- `p256`, `p384`: ECDSA signing (FIPS 186-5) with `SecretKey::sign` over a
+  caller-computed digest. Nonces follow RFC 6979 over HMAC-SHA-256
+  (P-256) or HMAC-SHA-384 (P-384), with 32 bytes from the caller's
+  `EntropySource` as the additional data of §3.6; the private key and the
+  nonce are used only in constant-time code, and `s` is not normalized.
 - `rsa`: RSA public keys (`PublicKey::new` from the big-endian modulus and
   exponent, `modulus_len`) and RSASSA-PKCS1-v1_5 verification
   (`PublicKey::verify_pkcs1v15`, RFC 8017 §8.2.2) over SHA-256, SHA-384 or
