@@ -19,4 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `patch_rel32`.
 - 64- and 32-bit moves: `mov_rr`, `mov32_rr`, `mov32_ri`, `mov_ri32`,
   `movabs`, `mov_rm`, `mov_mr`, `mov32_rm`, `mov32_mr`; and `lea_rm`.
+- Immediate, 16-bit and 8-bit stores and widening loads: `mov_mi32`,
+  `mov32_mi`, `mov16_mr`, `mov8_mr`, `movzx8_rm`, `movzx16_rm`,
+  `movsxd_rr`, `movsxd_rm`.
 - `no_std` without `alloc`; no dependencies; no `unsafe`.

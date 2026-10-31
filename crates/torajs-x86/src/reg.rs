@@ -81,6 +81,13 @@ impl Gpr {
     pub const fn ext(self) -> bool {
         self as u8 >= 8
     }
+
+    /// Whether the register, used as an 8-bit operand, needs a REX
+    /// prefix to mean `spl` / `bpl` / `sil` / `dil` rather than
+    /// `ah` / `ch` / `dh` / `bh` (Intel SDM Vol. 2A, §3.4.1.1).
+    pub(crate) const fn byte_needs_rex(self) -> bool {
+        matches!(self, Gpr::Rsp | Gpr::Rbp | Gpr::Rsi | Gpr::Rdi)
+    }
 }
 
 /// An SSE register, numbered by its hardware encoding.
@@ -290,6 +297,13 @@ mod tests {
                 assert_eq!(Index::new(g).map(Index::gpr), Some(g));
             }
         }
+    }
+
+    #[test]
+    fn only_spl_bpl_sil_dil_need_rex_as_bytes() {
+        let need: [bool; 16] = Gpr::ALL.map(Gpr::byte_needs_rex);
+        assert_eq!(need.iter().filter(|&&b| b).count(), 4);
+        assert!(need[4] && need[5] && need[6] && need[7]);
     }
 
     #[test]

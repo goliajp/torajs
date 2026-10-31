@@ -40,7 +40,8 @@ mod reg;
 
 pub use insn::{Insn, patch_rel32};
 pub use int_mov::{
-    lea_rm, mov_mr, mov_ri32, mov_rm, mov_rr, mov32_mr, mov32_ri, mov32_rm, mov32_rr, movabs,
+    lea_rm, mov_mi32, mov_mr, mov_ri32, mov_rm, mov_rr, mov8_mr, mov16_mr, mov32_mi, mov32_mr,
+    mov32_ri, mov32_rm, mov32_rr, movabs, movsxd_rm, movsxd_rr, movzx8_rm, movzx16_rm,
 };
 pub use mem::Mem;
 pub use reg::{Cond, Gpr, Index, Scale, Xmm};
