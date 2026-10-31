@@ -13,9 +13,11 @@ extern crate torajs_microtask as _;
 extern crate torajs_value_drop as _;
 
 /// Deeper than an undeferred release fits in the thread's stack.
+#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
 const FRAMES: usize = 100_000;
 
 /// The main thread's stack size: the floor is placed by it.
+#[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
 const STACK: usize = 8 << 20;
 
 #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
