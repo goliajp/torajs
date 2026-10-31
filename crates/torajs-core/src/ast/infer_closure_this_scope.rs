@@ -61,7 +61,16 @@ pub(super) fn seed_this_assign_hints(
                 if !matches!(ast.get_expr(*obj), Expr::Ident(n) if n == "__this") {
                     continue;
                 }
-                if let Some(ann) = field_ann_of(ast, this_ann, name) {
+                // the receiver of a generic class's own constructor and
+                // methods (`G<T>`) spells the field with the parameter
+                // the lifted arrow then names (`check_pipeline::closure_tps`)
+                let generic = || {
+                    crate::ast_throw_info::obj_cast::instance_fields(ast, this_ann)?
+                        .into_iter()
+                        .find(|(k, _)| *k == name.as_str())
+                        .map(|(_, a)| a)
+                };
+                if let Some(ann) = field_ann_of(ast, this_ann, name).or_else(generic) {
                     closure_hints.insert(fn_name, ann);
                 }
             }
