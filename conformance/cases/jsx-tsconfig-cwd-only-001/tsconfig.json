@@ -1,0 +1,4 @@
+{
+  // not the working directory's config, so not read for jsx
+  "compilerOptions": { "jsx": "react", "jsxFactory": "h" },
+}
