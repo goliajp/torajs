@@ -14,9 +14,10 @@ returning the encoded bytes as a fixed-size value.
   `R_X86_64_PC32` relocation; `Insn::rel32_at` and
   `Insn::rel32_addend` hand both back, and `patch_rel32` resolves the
   field in place
-- covers integer moves, arithmetic, logic, shifts, control flow and
+- covers integer moves, arithmetic, logic, shifts, control flow,
   scalar double-precision SSE (`addsd_xx`, `cvttsd2si_rx`,
-  `roundsd_xxi`, …), nothing above the x86-64-v2 level
+  `roundsd_xxi`, …) and 128-bit SIMD (`paddq_xx`, `pcmpgtq_xx`,
+  `cmppd_xxi`, `pshufd_xxi`, …), nothing above the x86-64-v2 level
 
 ## License
 

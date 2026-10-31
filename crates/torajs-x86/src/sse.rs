@@ -58,6 +58,8 @@ macro_rules! sse_rm {
     };
 }
 
+pub(crate) use sse_rm;
+
 /// The rounding control of `roundsd` / `roundpd`, the instruction's
 /// imm8 (Intel SDM Vol. 2B, ROUNDPD, Table 4-18). Every mode but
 /// [`Round::Current`] suppresses the precision exception.
