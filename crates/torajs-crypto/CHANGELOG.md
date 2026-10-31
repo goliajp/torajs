@@ -52,3 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `MAX_DER_LEN` and the `InvalidSignature` error. BER encodings, negative
   or redundantly padded integers, trailing bytes, and `r` or `s` outside
   `[1, n - 1]` are rejected.
+- `p384`: P-384 (secp384r1) with the API of `p256`: `PublicKey`
+  (`from_sec1`, `to_sec1_uncompressed`, `verify`), `SecretKey`
+  (`generate`, `from_bytes`, `to_bytes`, `public_key`, `agree`),
+  `SharedSecret`, `Signature` (`from_der`, `from_bytes`, `to_der`,
+  `to_bytes`), `ELEMENT_LEN`, `UNCOMPRESSED_LEN`, `MAX_DER_LEN`, and the
+  `InvalidPublicKey` / `InvalidSecretKey` / `InvalidSignature` errors.

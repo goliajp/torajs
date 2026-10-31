@@ -17,6 +17,8 @@ allocator.
   public keys (uncompressed and compressed) checked against the curve
 - P-256 ECDSA verification (FIPS 186-5) of signatures in strict DER or the
   fixed-length `r || s` form, with DER encoding of signatures
+- P-384 Diffie-Hellman and ECDSA verification, the same API and the same
+  generic arithmetic as P-256
 - constant-time comparison and selection, and a wiping routine for secrets
 - an `EntropySource` trait for callers to supply randomness
 - a `CpuFeatures` value for callers to supply detected CPU capabilities
@@ -95,7 +97,7 @@ All buffers are provided by the caller. Nothing allocates.
   compares in constant time. A failed `open` overwrites the caller's buffer
   with zeros, so unauthenticated plaintext never reaches the caller.
 - Types that hold key material (`Hmac`, `Hkdf`, the AEAD key types, the
-  X25519 and P-256 `SecretKey` and `SharedSecret`) wipe
+  X25519, P-256 and P-384 `SecretKey` and `SharedSecret`) wipe
   it on drop with volatile writes, so the wipe is not optimized away.
   Named stack buffers that hold keystream or GHASH state are wiped the same
   way; copies of registers the compiler spills to the stack are not.
@@ -130,11 +132,13 @@ the Diffie-Hellman example; the one-million-iteration vector is an ignored
 test), and P-256 multiples of the generator (the NIST point-multiplication
 vectors, `[n - 1]G = -G`, `[n]G` at infinity) with SEC1 round trips and
 rejections, the RFC 6979 P-256 / SHA-256 signature, and one rejection test
-per kind of non-DER signature encoding. `tests/wycheproof.rs`,
+per kind of non-DER signature encoding, and the same checks on P-384 against
+values computed independently. `tests/wycheproof.rs`,
 `tests/wycheproof_aead.rs`, `tests/wycheproof_x25519.rs` and
 `tests/wycheproof_ec.rs` run the Project Wycheproof HMAC, HKDF, AES-GCM,
-ChaCha20-Poly1305, X25519, P-256 ECDH (`ecpoint` encoding) and P-256 ECDSA
-with SHA-256 (DER and P1363 signatures) vectors (the JSON files
+ChaCha20-Poly1305, X25519, P-256 and P-384 ECDH (`ecpoint` encoding), and
+P-256 ECDSA with SHA-256 and P-384 ECDSA with SHA-384 (DER and P1363
+signatures) vectors (the JSON files
 under `tests/data` come from Project Wycheproof and are licensed under
 Apache-2.0); AES-GCM and ChaCha20-Poly1305 vectors run on both the portable
 and the hardware path. A unit test compares the two AES-GCM paths on 100 000

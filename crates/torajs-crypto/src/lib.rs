@@ -23,6 +23,7 @@
 //! | [`chacha20poly1305`] | ChaCha20-Poly1305 (RFC 8439) |
 //! | [`x25519`] | X25519 Diffie-Hellman (RFC 7748) |
 //! | [`p256`] | P-256 (secp256r1) Diffie-Hellman, SEC1 public keys, ECDSA verification (DER and fixed-length signatures) |
+//! | [`p384`] | P-384 (secp384r1), the same API as [`p256`] |
 //! | [`rand`] | the [`EntropySource`](rand::EntropySource) trait callers implement |
 //! | [`cpu`] | [`CpuFeatures`](cpu::CpuFeatures), the hardware capabilities a caller vouches for, and [`with_data_independent_timing`](cpu::with_data_independent_timing) |
 //!
@@ -112,6 +113,7 @@ pub mod gcm;
 pub mod hkdf;
 pub mod hmac;
 pub mod p256;
+pub mod p384;
 mod poly1305;
 pub mod rand;
 pub mod sha2;

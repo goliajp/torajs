@@ -2,8 +2,8 @@
 
 use std::hint::black_box;
 
-use torajs_crypto::p256;
 use torajs_crypto::x25519::x25519;
+use torajs_crypto::{p256, p384};
 
 use crate::harness::{Rng, assert_ct, run};
 
@@ -53,6 +53,32 @@ fn p256_scalar() {
         |class, rng, buf| *buf = if class == 0 { fixed } else { key(rng) },
         |k| {
             let secret = p256::SecretKey::from_bytes(k).unwrap();
+            black_box(secret.agree(&peer));
+        },
+    ));
+}
+
+/// P-384 Diffie-Hellman under a secret key, the same shape as
+/// [`p256_scalar`].
+#[test]
+#[ignore = "timing measurement; run on an idle machine"]
+fn p384_scalar() {
+    let key = |rng: &mut Rng| loop {
+        let mut b = [0u8; 48];
+        rng.fill(&mut b);
+        if p384::SecretKey::from_bytes(&b).is_ok() {
+            return b;
+        }
+    };
+    let peer = p384::SecretKey::from_bytes(&key(&mut Rng(7)))
+        .unwrap()
+        .public_key();
+    let fixed = key(&mut Rng(42));
+    assert_ct(run::<48>(
+        "p384-scalar",
+        |class, rng, buf| *buf = if class == 0 { fixed } else { key(rng) },
+        |k| {
+            let secret = p384::SecretKey::from_bytes(k).unwrap();
             black_box(secret.agree(&peer));
         },
     ));

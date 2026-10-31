@@ -1,0 +1,55 @@
+//! Elliptic-curve Diffie-Hellman (SEC1 v2 §3.3.1, NIST SP 800-56A) and
+//! ECDSA signature verification (FIPS 186-5 §6.4.2) on P-384 (secp384r1).
+//!
+//! The API is the one of [`p256`](crate::p256) with 48-byte elements:
+//!
+//! ```
+//! use torajs_crypto::p384::{PublicKey, SecretKey, Signature};
+//! use torajs_crypto::rand::{EntropyError, EntropySource};
+//! use torajs_crypto::sha2::sha384;
+//!
+//! # struct Counter(u8);
+//! # impl EntropySource for Counter {
+//! #     fn fill(&mut self, buf: &mut [u8]) -> Result<(), EntropyError> {
+//! #         for b in buf {
+//! #             self.0 = self.0.wrapping_add(1);
+//! #             *b = self.0;
+//! #         }
+//! #         Ok(())
+//! #     }
+//! # }
+//! # let mut rng = Counter(0);
+//! let alice = SecretKey::generate(&mut rng).unwrap();
+//! let bob = SecretKey::generate(&mut rng).unwrap();
+//! let to_bob = alice.public_key().to_sec1_uncompressed();
+//! let to_alice = bob.public_key().to_sec1_uncompressed();
+//! let k1 = alice.agree(&PublicKey::from_sec1(&to_alice).unwrap());
+//! let k2 = bob.agree(&PublicKey::from_sec1(&to_bob).unwrap());
+//! assert_eq!(k1.as_bytes(), k2.as_bytes());
+//!
+//! // a DER signature from a certificate or a TLS CertificateVerify
+//! # let der = [0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01];
+//! let sig = Signature::from_der(&der).unwrap();
+//! assert!(alice.public_key().verify(&sha384(b"message"), &sig).is_err());
+//! ```
+//!
+//! Points are added with complete projective formulas and the scalar
+//! multiplication is the constant-time 4-bit fixed window shared with
+//! P-256. [`PublicKey::from_sec1`] rejects coordinates of `p` or more,
+//! points off the curve and the point at infinity, so a [`PublicKey`]
+//! always lies in the prime-order group. [`PublicKey::verify`] checks a
+//! [`Signature`] read from strict DER ([`Signature::from_der`]) or from the
+//! fixed-length `r || s` form ([`Signature::from_bytes`]) against a digest
+//! the caller computed, usually with SHA-384.
+#![forbid(unsafe_code)]
+
+mod ecdsa;
+mod params;
+#[cfg(test)]
+mod tests;
+
+use params::P384;
+
+pub use ecdsa::{InvalidSignature, MAX_DER_LEN, Signature};
+
+crate::ec::keys::curve_keys!(P384, 6, 48, "P-384");
