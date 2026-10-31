@@ -63,6 +63,7 @@ pub(crate) fn migrate(cloner: &mut BodyCloner<'_>) {
     }
 
     copy_map!(fn_expr_self_names);
+    copy_map!(super_static_sites);
     copy_map!(dstr_default_names);
     copy_map!(ary_destr_groups);
     copy_map!(iter_destr_srcs);

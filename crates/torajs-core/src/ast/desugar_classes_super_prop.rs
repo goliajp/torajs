@@ -64,6 +64,7 @@
 //! orphan `__superbase__` survives in the arena for later
 //! arena-scanning passes to trip over (rotation 333 blade 7 posture).
 
+use super::desugar_classes_generic_twin::SuperFace;
 use super::desugar_classes_super::ClassIndexEntry;
 use super::desugar_classes_super_prop_call as call_sites;
 use super::desugar_classes_super_prop_mint::{SiteCtx, accessor_fn, nearest_declaring_shape};
@@ -205,6 +206,7 @@ pub(super) fn rewrite_sites(
                         vec![ast.add_expr(Expr::This)]
                     };
                     ast.exprs[member.0 as usize] = Expr::Call { callee, args };
+                    cx.record_static(ast, member, &name, SuperFace::Get);
                 } else if deletes.contains(&member) {
                     // §13.5.1.2 step 4.b — recorded for the lowering,
                     // which no longer sees the `__superbase__` marker.
@@ -283,6 +285,7 @@ pub(super) fn rewrite_sites(
                         vec![this, value]
                     };
                     ast.exprs[assign.0 as usize] = Expr::Call { callee, args };
+                    cx.record_static(ast, assign, &name, SuperFace::Set);
                 } else if dynamic {
                     // Rotation 628 — under a runtime base the write
                     // takes the §9.1.9 kernel: the base's LIVE chain

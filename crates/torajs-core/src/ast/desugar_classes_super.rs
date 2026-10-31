@@ -288,6 +288,21 @@ pub(super) fn rewrite_super_method_calls(ast: &mut Ast, class_index: &[ClassInde
                 callee,
                 args: new_args,
             };
+            if owner.is_some() {
+                super::desugar_classes_super_prop_mint::SiteCtx {
+                    parent_name: parent.as_deref(),
+                    cname,
+                    is_static: false,
+                    dynamic: false,
+                    this_receiver: false,
+                }
+                .record_static(
+                    ast,
+                    eid,
+                    &m_name,
+                    super::desugar_classes_generic_twin::SuperFace::Call,
+                );
+            }
         }
         super::desugar_classes_super_static::rewrite_static_super_calls(
             ast,

@@ -22,8 +22,8 @@
 //! mono answers for one argument count, and the twin, on the argv
 //! face, hosts every boxed call that passes another.
 //!
-//! Ledger: a dropped mint (receiver-free probe miss, or a super
-//! call in the body — see `restore_dynamic_calls`) neutralizes its
+//! Ledger: a dropped mint (receiver-free probe miss, or a static
+//! call no restore entry answers — see `restore_dynamic_calls`) neutralizes its
 //! cloned subtree to `Expr::Uninit` leaves. Plain "unreferenced
 //! arena garbage" is NOT inert enough: stmts-walk passes never see
 //! it, but whole-arena walks do — `lift_arrow_fns` (`for i in
@@ -41,6 +41,8 @@ use crate::check_pipeline::TypeAliasTables;
 
 mod static_twin;
 pub(in crate::ast) use static_twin::mint_static_generic_twin;
+mod super_site;
+pub(crate) use super_site::{SuperFace, SuperStaticSite};
 
 /// The desugared method a twin is minted from.
 pub(in crate::ast) struct TwinSource<'s> {
@@ -102,11 +104,12 @@ pub(in crate::ast) fn mint_generic_twin(
     // is a GetV + call (a DynObj receiver's own `m` must shadow the
     // class method). Restore the member-call shape at every
     // this-receiver rewrite site (`cm_this_static_calls` kept the
-    // intact Member callee). A static form with NO restore entry is
-    // the super rewrite — static binding is CORRECT there (§13.3.7.3
+    // intact Member callee). An instance super site is the super
+    // rewrite's — static binding is CORRECT there (§13.3.7.3
     // HomeObject, receiver-independent) but the mono target's ClassRef
-    // receiver param still rejects `any`, so such a method minting no
-    // twin is the recorded RFC residue (super-route follow-up blade).
+    // receiver param rejects `any`, so the twin takes the receiver-aware
+    // super kernel instead (`super_site`). A static form with no restore
+    // entry at all drops the mint.
     if !restore_dynamic_calls(&mut cloner, params, body) {
         neutralize_clone(&mut cloner);
         return;
@@ -142,8 +145,7 @@ pub(super) fn neutralize_clone(cloner: &mut BodyCloner<'_>) {
 /// Rewrite every cloned static-dispatch call back to its member-call
 /// shape (see the call-site comment in [`mint_generic_twin`]). `true`
 /// = every static form restored; `false` = a form with no restore
-/// entry (the super rewrite) — the caller neutralizes the clone and
-/// drops the mint.
+/// entry — the caller neutralizes the clone and drops the mint.
 pub(super) fn restore_dynamic_calls(
     cloner: &mut BodyCloner<'_>,
     params: &[Param],
@@ -201,6 +203,13 @@ pub(super) fn restore_dynamic_calls(
                     callee: alt_callee,
                     args: alt_args,
                 };
+                drop_static_callee(cloner.ast, callee);
+                continue;
+            }
+            if let Some(site) = cloner.ast.super_static_sites.get(&id).cloned()
+                && super_site::restore(cloner.ast, id, &args, &site)
+            {
+                drop_static_callee(cloner.ast, callee);
                 continue;
             }
             return false;
@@ -212,8 +221,18 @@ pub(super) fn restore_dynamic_calls(
             callee: member,
             args: user_args,
         };
+        drop_static_callee(cloner.ast, callee);
     }
     true
+}
+
+/// Neutralize the static callee a restore just unhooked. Left as a
+/// live `Ident(__cm_…)` no call names, it reads as a value escape to
+/// every whole-arena census of the method's uses: the vtable-slot argc
+/// tier then kept the whole slot off and its rows answered their
+/// declared count for `arguments.length`.
+fn drop_static_callee(ast: &mut Ast, callee: crate::ast::ExprId) {
+    ast.exprs[callee.0 as usize] = Expr::Uninit;
 }
 
 /// Is the member call's receiver a bare name the method neither takes

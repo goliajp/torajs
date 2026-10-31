@@ -5,6 +5,7 @@
 //! out under the 500-line file rule when the update / optional-call
 //! arms landed (rotation 628); bodies verbatim.
 
+use super::desugar_classes_generic_twin::{SuperFace, SuperStaticSite};
 use super::desugar_classes_super::ClassIndexEntry;
 use super::{AccessorKind, Ast, ClassMethod, Expr, ExprId};
 
@@ -98,6 +99,24 @@ impl<'a> SiteCtx<'a> {
         } else {
             ast.add_expr(Expr::This)
         }
+    }
+
+    /// Record `call`, a statically bound instance super site, for the
+    /// twin mint to re-spell. A static, runtime-base or unit-class
+    /// context never binds one statically off `<Parent>.prototype`.
+    pub(super) fn record_static(&self, ast: &mut Ast, call: ExprId, name: &str, face: SuperFace) {
+        if self.is_static || self.dynamic || ast.eval_unit_classes.contains(self.cname) {
+            return;
+        }
+        let Some(parent) = self.parent_name else {
+            return;
+        };
+        let site = SuperStaticSite {
+            parent: parent.to_string(),
+            name: name.to_string(),
+            face,
+        };
+        ast.super_static_sites.insert(call, site);
     }
 
     /// A unit class's `this`: in static context the parser's static
