@@ -1,4 +1,4 @@
-//! The cell calls compile/cell.rs recognizes, opened inline: a pop
+//! The cell calls [`super::cell`] recognizes, opened inline: a pop
 //! from or a push onto the size class row of the thread cache, with the
 //! plain call as the slow arm.
 

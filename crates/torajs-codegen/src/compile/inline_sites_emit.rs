@@ -1,4 +1,4 @@
-//! The inline sites of compile/inline_sites.rs as code: each call one
+//! The inline sites of [`super::inline_sites`] as code: each call one
 //! of them recognizes, opened at the site.
 
 use super::inline_sites::{promise_then_emit, str_append_substr_emit};

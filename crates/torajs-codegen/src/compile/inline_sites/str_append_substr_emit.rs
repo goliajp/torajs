@@ -1,4 +1,4 @@
-//! The substring append compile/inline_sites/str_append_substr.rs
+//! The substring append [`super::str_append_substr`]
 //! recognizes, opened inline: a short view copied into the slack of a
 //! cell this reference alone holds, with the plain call as the slow arm.
 

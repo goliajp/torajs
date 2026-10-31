@@ -210,8 +210,8 @@ fn scalar_module(twice: bool) -> Module {
     m
 }
 
-/// Whether `w` holds a `mov x26, <any>`.
-fn moves_into_x26(w: &[u32]) -> bool {
+/// Whether `w` holds a `mov` into `S0` from any register.
+fn moves_into_s0(w: &[u32]) -> bool {
     let mov = mov_x_reg(S0, Gpr::X0);
     w.iter().any(|i| i & 0xFFE0_FFFF == mov)
 }
@@ -223,7 +223,7 @@ fn a_scalar_bumped_by_one_is_one_add_in_its_register() {
     // `%t` reads the register before the bump
     let five = add_imm(Gpr::X0, S0, 5);
     assert!(w.iter().any(|i| i & 0xFFFF_FFE0 == five), "{w:08x?}");
-    assert!(!moves_into_x26(&w), "{w:08x?}");
+    assert!(!moves_into_s0(&w), "{w:08x?}");
 }
 
 #[test]
@@ -249,12 +249,12 @@ fn an_entry_loads_a_scalar_straight_into_its_register_and_stores_it_back() {
     f.blocks[0].insts.insert(4, inst(back));
     let w = words(&m, ENTRY);
     let at = |i: &u32| i & 0xFFFF_FC1F;
-    let ldr26 = at(&ldr_x_imm12(S0, Gpr::X0, 40));
-    assert!(w.iter().any(|i| at(i) == ldr26), "{w:08x?}");
-    assert!(!moves_into_x26(&w), "{w:08x?}");
-    // the store back reads x26 (STR is LDR with bit 22 clear)
-    let str26 = ldr_x_imm12(S0, Gpr::X0, 40) & !(1 << 22);
-    assert!(w.iter().any(|i| at(i) == at(&str26)), "{w:08x?}");
+    let ldr_s0 = at(&ldr_x_imm12(S0, Gpr::X0, 40));
+    assert!(w.iter().any(|i| at(i) == ldr_s0), "{w:08x?}");
+    assert!(!moves_into_s0(&w), "{w:08x?}");
+    // the store back reads `S0` (STR is LDR with bit 22 clear)
+    let str_s0 = ldr_x_imm12(S0, Gpr::X0, 40) & !(1 << 22);
+    assert!(w.iter().any(|i| at(i) == at(&str_s0)), "{w:08x?}");
 }
 
 fn inst(kind: InstKind) -> torajs_core::ssa::Inst {
@@ -269,13 +269,13 @@ fn inst(kind: InstKind) -> torajs_core::ssa::Inst {
 fn a_scalar_value_read_again_is_moved_into_the_register() {
     let w = words(&scalar_module(true), BODY);
     assert!(!w.contains(&add_imm(S0, S0, 1)), "{w:08x?}");
-    assert!(moves_into_x26(&w), "{w:08x?}");
+    assert!(moves_into_s0(&w), "{w:08x?}");
 }
 
 #[test]
 fn a_read_used_past_a_fused_bump_is_copied_out_before_it() {
     // `%r = pinned s0`, `%c = copy %r`, `%n = %r + 1`, `pin_set s0, %n`,
-    // ret `%c`: the copy leaves x26 before the add writes it
+    // ret `%c`: the copy leaves `S0` before the add writes it
     let mut f = Function::new(".L__cm_P__e.pin", Type::I64);
     f.add_param(Type::Obj(StructId(0)), "p");
     let b = f.add_block();

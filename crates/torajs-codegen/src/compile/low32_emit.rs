@@ -1,4 +1,4 @@
-//! The shrunk instructions of compile/low32.rs as code.
+//! The shrunk instructions of [`super::low32`] as code.
 
 use torajs_core::ssa::{Inst, Operand};
 

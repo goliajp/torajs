@@ -1,4 +1,4 @@
-//! A fused compare-and-branch (compile/brfuse.rs picks them) as code:
+//! A fused compare-and-branch ([`super::brfuse`] picks them) as code:
 //! `cmp; b.cond`, or `cbz` / `cbnz` on a compare against zero.
 
 use torajs_core::ssa::{BlockId, IPred, Operand};

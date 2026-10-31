@@ -1,4 +1,4 @@
-//! The planned folds of compile/global_access.rs as code: `ADRP` into
+//! The planned folds of [`super::global_access`] as code: `ADRP` into
 //! the address's register, and each access carrying the page offset.
 
 use torajs_core::ssa::{Inst, InstKind, Operand, Type};

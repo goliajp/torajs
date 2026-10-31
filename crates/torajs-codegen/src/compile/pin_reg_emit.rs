@@ -1,4 +1,4 @@
-//! The code of the pinned registers (compile/pin_reg.rs): an entry's
+//! The code of the pinned registers ([`super::pin_reg`]): an entry's
 //! loads after its prologue, and a `pin_set` into a scalar's register.
 
 use torajs_arr::layout::{ARR_DATA_PTR_OFF, ARR_LEN_OFF};

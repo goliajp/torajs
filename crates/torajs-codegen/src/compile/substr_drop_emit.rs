@@ -1,4 +1,4 @@
-//! The substring release compile/substr_drop.rs recognizes, opened
+//! The substring release [`super::substr_drop`] recognizes, opened
 //! inline: a view or its parent loses one reference, and the last one
 //! takes the plain call.
 

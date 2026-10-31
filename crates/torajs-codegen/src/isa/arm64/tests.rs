@@ -150,3 +150,45 @@ fn fpr_field_is_its_number() {
     assert_eq!(Fpr::V8.idx(), 8);
     assert_eq!(Fpr::V31.idx(), 31);
 }
+
+#[test]
+fn every_pooled_gpr_is_a_general_register_whose_field_is_its_number() {
+    // masks shift by `number()`; SP (31) or XZR (32) in a pool would
+    // land on the wrong bit, or encode as the other one
+    let pools: [&[Gpr]; 5] = [
+        Arm64::ARG_RET,
+        Arm64::RESERVED_OP_SCRATCH,
+        Arm64::CALLER_SAVED_SCRATCH,
+        Arm64::CALLEE_SAVED_SCRATCH,
+        Arm64::PIN_SCALARS,
+    ];
+    let single = [Arm64::THROW_REG, Arm64::PIN_LEN, Arm64::PIN_DATA];
+    for r in pools.iter().flat_map(|p| p.iter()).chain(&single) {
+        assert!(r.number() < 31, "{r:?}");
+        assert_eq!(r.number(), r.idx() as u8, "{r:?}");
+    }
+}
+
+#[test]
+fn every_pooled_fpr_field_is_its_number() {
+    // v31 is a real register, so the bound is the 32-bit mask
+    let pools: [&[Fpr]; 4] = [
+        Arm64::FP_ARG_RET,
+        Arm64::FP_RESERVED_OP_SCRATCH,
+        Arm64::FP_CALLER_SAVED_SCRATCH,
+        Arm64::FP_CALLEE_SAVED_SCRATCH,
+    ];
+    for v in pools.iter().flat_map(|p| p.iter()) {
+        assert!(v.number() < 32, "{v:?}");
+        assert_eq!(v.number(), v.idx() as u8, "{v:?}");
+    }
+}
+
+// every role `compile` indexes: lhs, rhs, tmp, result / lhs, rhs, result
+const _: () = assert!(Arm64::RESERVED_OP_SCRATCH.len() >= 4);
+const _: () = assert!(Arm64::FP_RESERVED_OP_SCRATCH.len() >= 3);
+
+#[test]
+fn pin_scalars_are_x26_then_x25() {
+    assert_eq!(Arm64::PIN_SCALARS, &[Gpr::X26, Gpr::X25]);
+}

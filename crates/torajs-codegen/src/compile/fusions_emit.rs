@@ -1,4 +1,4 @@
-//! The inst loop's question to the fusions of compile/fusions.rs, as
+//! The inst loop's question to the fusions of [`super::fusions`], as
 //! code: an instruction of a fused group emits the group, one absorbed
 //! into a neighbour emits nothing.
 

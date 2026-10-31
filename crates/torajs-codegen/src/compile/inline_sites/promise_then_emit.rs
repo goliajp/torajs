@@ -1,4 +1,4 @@
-//! The pending-source `then` compile/inline_sites/promise_then.rs
+//! The pending-source `then` [`super::promise_then`]
 //! recognizes, opened inline: the derived cell off the thread cache row
 //! and its stores, with the plain call as the slow arm.
 

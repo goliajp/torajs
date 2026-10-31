@@ -1,5 +1,5 @@
 //! A block's opening: the frame and parameter moves at the
-//! shrink-wrap save point (compile/landing.rs decides which block
+//! shrink-wrap save point ([`super::landing`] decides which block
 //! that is).
 
 use torajs_core::ssa::Block;

@@ -1,4 +1,4 @@
-//! The short-literal append compile/str_append.rs recognizes, opened
+//! The short-literal append [`super::str_append`] recognizes, opened
 //! inline: the literal written into the slack of a cell this reference
 //! alone holds, and the plain call for everything else.
 

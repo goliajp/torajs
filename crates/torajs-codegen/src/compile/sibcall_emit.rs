@@ -1,4 +1,4 @@
-//! A planned sibling call (compile/sibcall.rs) as code: the argument
+//! A planned sibling call ([`super::sibcall`]) as code: the argument
 //! setup, the epilogue and the branch to the callee.
 
 use super::call_args::pass_args;

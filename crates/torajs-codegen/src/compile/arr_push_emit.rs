@@ -1,4 +1,4 @@
-//! The push compile/arr_push.rs recognizes, opened inline: the lock
+//! The push [`super::arr_push`] recognizes, opened inline: the lock
 //! bits, the spare capacity, the slot store and the length bump.
 
 use core::mem::offset_of;

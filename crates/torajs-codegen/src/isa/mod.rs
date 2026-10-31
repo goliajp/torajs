@@ -29,6 +29,10 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// result bound for a spill slot. A live SSA value never sits in
     /// one, so writing a constant or a spilled result there cannot
     /// clobber another value.
+    ///
+    /// The emitters take the roles by index: `[0]` the left operand,
+    /// `[1]` the right operand, `[2]` a temporary, `[3]` the result
+    /// staged for a spill slot. At least four entries.
     const RESERVED_OP_SCRATCH: &'static [Gpr];
 
     /// Integer registers a callee may clobber, apart from the reserved
@@ -46,7 +50,9 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// one also carries the `f64` return value. Caller-saved.
     const FP_ARG_RET: &'static [Fpr];
 
-    /// Floating-point counterpart of [`Isa::RESERVED_OP_SCRATCH`].
+    /// Floating-point counterpart of [`Isa::RESERVED_OP_SCRATCH`], by
+    /// index: `[0]` the left operand, `[1]` the right operand, `[2]` the
+    /// result staged for a spill slot. At least three entries.
     const FP_RESERVED_OP_SCRATCH: &'static [Fpr];
 
     /// Floating-point counterpart of [`Isa::CALLER_SAVED_SCRATCH`].
