@@ -15,10 +15,10 @@
 //! | [`verify_signature`] | ECDSA, RSASSA-PKCS1-v1_5 and RSASSA-PSS verification from a DER `AlgorithmIdentifier` and `SubjectPublicKeyInfo` |
 //! | [`ServerName`], [`DnsName`] | the name a client expects, and [`Cert::verify_is_valid_for_name`] to match it (RFC 9525 §6) |
 //! | [`NameConstraints`] | the name constraints extension and its check over a certificate's names (RFC 5280 §4.2.1.10) |
+//! | [`TrustAnchor`] | a trusted subject name, public key and optional name constraints (RFC 5280 §6.1.1 (d)) |
+//! | [`Verifier`] | certification path building and validation for TLS server certificates, with work limits set by a [`Budget`] |
 //! | [`UnixTime`] | seconds since the Unix epoch, parsed from `UTCTime` and `GeneralizedTime` as RFC 5280 §4.1.2.5 profiles them |
 //! | [`Error`] | why an input was rejected |
-//!
-//! Path validation builds on these and is not part of this version.
 //!
 //! # Example
 //!
@@ -47,6 +47,8 @@
 #[cfg(test)]
 extern crate std;
 
+mod anchor;
+mod budget;
 mod cert;
 pub mod der;
 mod error;
@@ -56,9 +58,13 @@ pub mod oid;
 mod signature;
 mod spki;
 mod time;
+mod verify;
 
+pub use anchor::TrustAnchor;
+pub use budget::Budget;
 pub use cert::Cert;
 pub use error::Error;
 pub use name::{DnsName, NameConstraints, ServerName};
 pub use signature::verify_signature;
 pub use time::UnixTime;
+pub use verify::{MAX_PATH_INTERMEDIATES, Verifier};

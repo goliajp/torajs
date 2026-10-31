@@ -2,7 +2,7 @@
 
 use super::{GeneralName, dns, general_names, ip, read_general_name};
 use crate::der::{Reader, Tag};
-use crate::{Cert, Error};
+use crate::{Budget, Cert, Error};
 
 /// A decoded name constraints extension, which a CA certificate uses to
 /// limit the names of every certificate below it.
@@ -103,8 +103,9 @@ impl<'a> NameConstraints<'a> {
     ///
     /// The `critical` flag of the extension is not consulted: a
     /// constraint the crate cannot apply fails closed either way. Each
-    /// comparison of a name with a base takes one from `budget`, which a
-    /// path verifier shares across a whole path to bound its work.
+    /// comparison of a name with a base takes one from the name constraint
+    /// comparisons of `budget`, which a path verifier shares across a
+    /// whole path to bound its work; the other limits are not touched.
     ///
     /// # Errors
     ///
@@ -112,10 +113,10 @@ impl<'a> NameConstraints<'a> {
     ///   constraint, or is of a type the crate cannot compare.
     /// - [`Error::MalformedDnsIdentifier`] for a `dNSName` entry that is
     ///   not a valid DNS name, when there are `dNSName` constraints.
-    /// - [`Error::MaximumNameConstraintComparisonsExceeded`] when
-    ///   `budget` runs out.
+    /// - [`Error::MaximumNameConstraintComparisonsExceeded`] when the
+    ///   comparisons of `budget` run out.
     /// - [`Error::BadDer`] for a malformed subject alternative name.
-    pub fn check(&self, cert: &Cert<'_>, budget: &mut usize) -> Result<(), Error> {
+    pub fn check(&self, cert: &Cert<'_>, budget: &mut Budget) -> Result<(), Error> {
         // an empty Name is two bytes: SEQUENCE, length 0
         if cert.subject().len() > 2 {
             self.check_name(GeneralName::Directory, budget)?;
@@ -128,7 +129,7 @@ impl<'a> NameConstraints<'a> {
         Ok(())
     }
 
-    fn check_name(&self, name: GeneralName<'_>, budget: &mut usize) -> Result<(), Error> {
+    fn check_name(&self, name: GeneralName<'_>, budget: &mut Budget) -> Result<(), Error> {
         if let Some(permitted) = self.permitted {
             let mut same_type = false;
             let mut inside = false;
@@ -162,11 +163,9 @@ fn compare(
     name: GeneralName<'_>,
     base: GeneralName<'_>,
     excluded: bool,
-    budget: &mut usize,
+    budget: &mut Budget,
 ) -> Result<Option<bool>, Error> {
-    *budget = budget
-        .checked_sub(1)
-        .ok_or(Error::MaximumNameConstraintComparisonsExceeded)?;
+    budget.spend_name_constraint_comparison()?;
     Ok(match (name, base) {
         (GeneralName::Dns(name), GeneralName::Dns(base)) => {
             if !dns::is_valid(name, dns::Role::Presented) {

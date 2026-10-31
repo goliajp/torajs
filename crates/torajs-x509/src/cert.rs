@@ -82,6 +82,12 @@ impl<'a> Cert<'a> {
     /// - [`Error::UnsupportedCriticalExtension`] for a critical extension
     ///   the crate does not process.
     pub fn parse(der: &'a [u8]) -> Result<Self, Error> {
+        Self::parse_with(der, false)
+    }
+
+    // a trust anchor's critical extensions are not processed (RFC 5280
+    // §6.1.1 (d) takes only its name, key and, optionally, constraints)
+    pub(crate) fn parse_with(der: &'a [u8], ignore_critical: bool) -> Result<Self, Error> {
         let (tbs_value, tbs, outer_alg, signature) = Reader::read_all(der, |r| {
             r.read_sequence(|r| {
                 let (tbs_value, tbs) = r.read_encoded(Tag::SEQUENCE)?;
@@ -123,12 +129,14 @@ impl<'a> Cert<'a> {
                 name_constraints: None,
                 extended_key_usage: None,
             };
-            r.read_optional_explicit(3, |r| r.read_sequence(|r| cert.read_extensions(r)))?;
+            r.read_optional_explicit(3, |r| {
+                r.read_sequence(|r| cert.read_extensions(r, ignore_critical))
+            })?;
             Ok(cert)
         })
     }
 
-    fn read_extensions(&mut self, r: &mut Reader<'a>) -> Result<(), Error> {
+    fn read_extensions(&mut self, r: &mut Reader<'a>, ignore_critical: bool) -> Result<(), Error> {
         let mut seen = [0u128; 2];
         while !r.is_empty() {
             let (id, critical, value) = r.read_sequence(|r| {
@@ -148,7 +156,9 @@ impl<'a> Cert<'a> {
                 oid::BASIC_CONSTRAINTS => &mut self.basic_constraints,
                 oid::NAME_CONSTRAINTS => &mut self.name_constraints,
                 oid::EXTENDED_KEY_USAGE => &mut self.extended_key_usage,
-                _ if critical => return Err(Error::UnsupportedCriticalExtension),
+                _ if critical && !ignore_critical => {
+                    return Err(Error::UnsupportedCriticalExtension);
+                }
                 _ => continue,
             };
             *slot = Some(value);

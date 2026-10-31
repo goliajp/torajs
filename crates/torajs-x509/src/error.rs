@@ -64,6 +64,33 @@ pub enum Error {
     NameConstraintViolation,
     /// Name constraint checking used up its comparison budget.
     MaximumNameConstraintComparisonsExceeded,
+    /// No path leads from the certificate to a trust anchor: no anchor or
+    /// intermediate certificate has the issuer's name as its subject.
+    UnknownIssuer,
+    /// The current time is after a certificate's `notAfter`.
+    CertExpired,
+    /// The current time is before a certificate's `notBefore`.
+    CertNotValidYet,
+    /// A certificate that issued another one in the path is not a CA
+    /// certificate: it has no basic constraints extension, or `cA` is not
+    /// set (RFC 5280 §6.1.4 (k)).
+    EndEntityUsedAsCa,
+    /// A certificate that issued another one in the path has a key usage
+    /// extension without `keyCertSign` (RFC 5280 §6.1.4 (n)).
+    IssuerNotCertSigner,
+    /// A certificate in the path has an extended key usage extension
+    /// without `id-kp-serverAuth`.
+    RequiredEkuNotFound,
+    /// More intermediate certificates follow a CA certificate in the path
+    /// than its `pathLenConstraint` allows (RFC 5280 §4.2.1.9).
+    PathLenConstraintViolated,
+    /// Every path from the certificate to a trust anchor is longer than the
+    /// verifier's maximum depth.
+    MaximumPathDepthExceeded,
+    /// Path building used up its budget of signature verifications.
+    MaximumSignatureChecksExceeded,
+    /// Path building used up its budget of steps.
+    MaximumPathBuildCallsExceeded,
 }
 
 impl fmt::Display for Error {
@@ -93,6 +120,16 @@ impl fmt::Display for Error {
             Error::MaximumNameConstraintComparisonsExceeded => {
                 "too many name constraint comparisons"
             }
+            Error::UnknownIssuer => "unknown issuer",
+            Error::CertExpired => "certificate expired",
+            Error::CertNotValidYet => "certificate not valid yet",
+            Error::EndEntityUsedAsCa => "end-entity certificate used as a CA certificate",
+            Error::IssuerNotCertSigner => "issuer key usage does not allow certificate signing",
+            Error::RequiredEkuNotFound => "extended key usage does not allow server authentication",
+            Error::PathLenConstraintViolated => "path length constraint violated",
+            Error::MaximumPathDepthExceeded => "maximum path depth exceeded",
+            Error::MaximumSignatureChecksExceeded => "too many signature checks",
+            Error::MaximumPathBuildCallsExceeded => "too many path building steps",
         })
     }
 }

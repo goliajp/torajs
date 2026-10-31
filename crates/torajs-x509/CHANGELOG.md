@@ -54,3 +54,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Error::MalformedDnsIdentifier`, `Error::MalformedNameConstraint`,
   `Error::NameConstraintViolation`,
   `Error::MaximumNameConstraintComparisonsExceeded`.
+- `TrustAnchor` (non-exhaustive; `new`, `from_cert_der`, `subject`,
+  `spki`, `name_constraints`, `not_after`).
+- `Verifier` (`new`, `with_budget`, `with_max_depth`, `verify_chain`,
+  `verify_server_cert`) and `MAX_PATH_INTERMEDIATES`: depth-first path
+  building from a server certificate to a trust anchor, checking validity
+  periods, basic constraints and path lengths, key usage, server
+  authentication in extended key usage, name constraints and signatures.
+- `Budget` (`new`, `signatures`, `build_chain_calls`,
+  `name_constraint_comparisons`, `Default`): limits on the work of one
+  validation.
+- `Error::UnknownIssuer`, `Error::CertExpired`, `Error::CertNotValidYet`,
+  `Error::EndEntityUsedAsCa`, `Error::IssuerNotCertSigner`,
+  `Error::RequiredEkuNotFound`, `Error::PathLenConstraintViolated`,
+  `Error::MaximumPathDepthExceeded`,
+  `Error::MaximumSignatureChecksExceeded`,
+  `Error::MaximumPathBuildCallsExceeded`.

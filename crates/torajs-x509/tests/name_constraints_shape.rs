@@ -7,7 +7,7 @@ use names::{
     BUDGET, EMPTY_SUBJECT, OK, Outcome, VIOLATION, cert, check, directory, dns, ip, nc, san,
     subtrees, tlv,
 };
-use torajs_x509::{Cert, Error, NameConstraints};
+use torajs_x509::{Budget, Cert, Error, NameConstraints};
 
 #[test]
 fn ip_constraints() {
@@ -213,11 +213,14 @@ fn comparisons_are_budgeted() {
     // each name: three permitted bases, then one excluded
     let mut budget = BUDGET;
     assert_eq!(c.check(&leaf, &mut budget), OK);
-    assert_eq!(BUDGET - budget, 8);
-    let mut budget = 8;
+    let spent = BUDGET.name_constraint_comparisons() - budget.name_constraint_comparisons();
+    assert_eq!(spent, 8);
+    // the other limits are not touched
+    assert_eq!((budget.signatures(), budget.build_chain_calls()), (0, 0));
+    let mut budget = Budget::new(0, 0, 8);
     assert_eq!(c.check(&leaf, &mut budget), OK);
-    assert_eq!(budget, 0);
-    let mut budget = 7;
+    assert_eq!(budget.name_constraint_comparisons(), 0);
+    let mut budget = Budget::new(0, 0, 7);
     assert_eq!(
         c.check(&leaf, &mut budget),
         Err(Error::MaximumNameConstraintComparisonsExceeded)

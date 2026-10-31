@@ -5,7 +5,7 @@
 
 #![allow(dead_code)] // each test file uses part of the helpers
 
-use torajs_x509::{Cert, Error, NameConstraints};
+use torajs_x509::{Budget, Cert, Error, NameConstraints};
 
 const LEAF: &[u8] = include_bytes!("../data/certs/leaf.der");
 const ID_CE_SAN: &[u8] = &[0x55, 0x1d, 0x11];
@@ -72,7 +72,7 @@ pub fn cert(subject: Option<&[u8]>, san: Option<&[u8]>) -> Vec<u8> {
     tlv(0x30, &cert)
 }
 
-pub const BUDGET: usize = 1000;
+pub const BUDGET: Budget = Budget::new(0, 0, 1000);
 
 pub fn subtrees(tag: u8, bases: &[Vec<u8>]) -> Vec<u8> {
     let trees: Vec<u8> = bases.iter().flat_map(|b| tlv(0x30, b)).collect();

@@ -1,10 +1,10 @@
 # torajs-x509
 
-X.509 building blocks for `no_std` Rust with no allocator and no unsafe
-code. The only dependency is `torajs-crypto`, which provides the hashes
+X.509 certificate path validation for TLS server certificates, for
+`no_std` Rust with no allocator and no unsafe code. The only dependency is `torajs-crypto`, which provides the hashes
 and the signature arithmetic.
 
-This version contains the lowest layers of an X.509 certificate verifier:
+The crate contains:
 
 - `der`: a zero-copy reader for the Distinguished Encoding Rules
   (X.690 §10). It reads one TLV at a time and returns sub-slices of the
@@ -31,6 +31,9 @@ This version contains the lowest layers of an X.509 certificate verifier:
   a client expects, and whether a certificate carries it.
 - `NameConstraints`: the name constraints extension and its check over
   the names of a certificate.
+- `TrustAnchor`, `Verifier` and `Budget`: certification path building and
+  validation from a server certificate to a set of trust anchors, with
+  limits on the work one validation may do.
 
 ## Certificate parsing
 
@@ -50,8 +53,8 @@ not depend on the rest of a path:
 | the whole input | no bytes after the certificate, after `tbsCertificate` or inside any field (`TrailingData`) |
 
 Signatures, validity periods, basic constraints, key usage and name
-constraints are applied along a path during path validation, which a
-later version adds. The `ext` decoders:
+constraints are applied along a path during path validation (see below).
+The `ext` decoders:
 
 - `BasicConstraints`: `cA` (an explicit `FALSE`, which DER omits, is
   accepted because certificates in use carry it) and `pathLenConstraint`
@@ -141,6 +144,77 @@ comparison of a name with a base takes one from the caller's budget;
 `MaximumNameConstraintComparisonsExceeded` stops the check when it runs
 out.
 
+## Path validation
+
+`TrustAnchor::from_cert_der` takes the subject, public key and name
+constraints of a trusted certificate; it parses like `Cert::parse` but
+ignores critical extensions it does not process, since only those three
+fields are used (RFC 5280 §6.1.1 (d)). It also keeps the certificate's
+`notAfter`, which path validation does not read, so that whoever loads a
+set of trusted roots can leave out the expired ones; `TrustAnchor::new`
+builds an anchor from the three parts. `Verifier::new(&anchors)` then
+checks a server certificate:
+
+```rust,ignore
+let leaf = Cert::parse(leaf_der)?;
+let name = ServerName::try_from("example.com")?;
+Verifier::new(&anchors).verify_server_cert(&leaf, &intermediates, &name, now)?;
+```
+
+`intermediates` are the DER certificates the peer sent, in any order;
+unused ones are ignored, and a malformed one is a candidate refused with
+its parse error, as in rustls/webpki. Paths are built depth first,
+trying anchors before intermediates, and the first valid path is
+accepted. A certificate is a candidate issuer of another when its subject
+equals the other's issuer byte for byte; a candidate with the subject and
+key of a certificate already in the path is skipped, which breaks loops.
+
+| certificate | checked |
+|---|---|
+| end entity | `notBefore ≤ now ≤ notAfter`; `id-kp-serverAuth` listed if extended key usage is present; the name, by `verify_is_valid_for_name`. Basic constraints and key usage are not read |
+| each intermediate | `notBefore ≤ now ≤ notAfter`; basic constraints present with `cA` (else `EndEntityUsedAsCa`); `pathLenConstraint`, when present, at least the number of non-self-issued intermediates below it; `keyCertSign` if key usage is present (else `IssuerNotCertSigner`); `id-kp-serverAuth` if extended key usage is present; its name constraints over the certificates below it |
+| trust anchor | its name constraints over the whole path; nothing else: its validity period, basic constraints, key usage and extended key usage are not read, as in rustls/webpki |
+| every link | the child's signature under the issuer's key, by `verify_signature` |
+
+Name constraints apply to every certificate below the constraining one
+except self-issued intermediates (RFC 5280 §6.1.3 (b)), and to both the
+subject and each subject alternative name entry. Extended key usage is
+required to list `id-kp-serverAuth` wherever it is present, the end
+entity and every intermediate alike, as in Go and rustls/webpki; a
+certificate without the extension is not restricted.
+
+A CA certificate, or one whose key usage has `keyCertSign`, is accepted
+as the end entity, as BoringSSL (and so bun) and Go accept it;
+rustls/webpki refuses both, and OpenSSL refuses the second. Whether the
+end entity's key usage allows `digitalSignature`, which a TLS 1.3 server
+key needs, is for the caller or the TLS layer to check: path validation
+does not know how the key will be used.
+
+Depth is limited to 6 intermediates by default (`with_max_depth`),
+counting only non-self-issued ones as RFC 5280 counts path lengths; a
+path never holds more than `MAX_PATH_INTERMEDIATES` (8) intermediates in
+all, since the path is a fixed array on the stack. The work of one call
+is bounded by a `Budget`: by default 100 signature verifications, 200 000
+path building steps and 250 000 name constraint comparisons, the limits
+of rustls/webpki. Running out ends the search with
+`MaximumSignatureChecksExceeded`, `MaximumPathBuildCallsExceeded` or
+`MaximumNameConstraintComparisonsExceeded`.
+
+In practice the signature limit binds first: a path is extended only past
+a candidate whose signature verified, so one call takes at most the
+signature limit plus one building steps (101 by default), never near the
+200 000 allowed. Each step parses every certificate in `intermediates`
+again and compares its subject, so the work of a call also grows with how
+many intermediates the peer sent and how large they are; the TLS layer
+has to limit the size of the Certificate message it accepts.
+
+When no path is valid, the error is the first one met in depth-first
+order that is not `UnknownIssuer`, or `UnknownIssuer` if every refusal
+was. A candidate issuer that passes its own checks but has nothing above
+it also counts as `UnknownIssuer`, so a path that reaches a missing
+issuer halfway reports `UnknownIssuer` unless some other candidate was
+refused for a reason of its own.
+
 ## Usage
 
 ```rust
@@ -211,8 +285,8 @@ malformed or non-matching signature gives `InvalidSignatureForPublicKey`.
 ## Design
 
 The crate performs no I/O, has no global state and never reads a clock.
-The current time, when a later version needs it to check validity
-periods, is a `UnixTime` passed in by the caller.
+The current time, which path validation needs to check validity periods,
+is a `UnixTime` passed in by the caller.
 
 Time parsing follows RFC 5280 §4.1.2.5:
 
@@ -230,12 +304,18 @@ neither by `der` nor by certificate parsing (see above).
 
 ## Non-goals of this version
 
-Path validation comes in a later version, and so may SHA-224, Ed25519
-and P-521 signatures, RSA-PSS-restricted public keys and RSA moduli above
-4096 bits, which are not yet supported. Out of scope altogether: CRL and
-OCSP revocation checking, Certificate Transparency, certificate policies,
-comparing `directoryName` name constraints (they fail closed), and
-matching host names against the subject common name.
+SHA-224, Ed25519 and P-521 signatures, RSA-PSS-restricted public keys and
+RSA moduli above 4096 bits are not yet supported. Out of scope
+altogether: CRL and OCSP revocation checking, Certificate Transparency,
+certificate policies and policy constraints, `emailAddress` attributes
+of the subject under `rfc822Name` constraints, comparing `directoryName`
+name constraints (they fail closed), matching host names against the
+subject common name, matching issuers by key identifier, checking
+wildcards against the public suffix list, and the certificate profile
+rules an issuer must follow but path validation does not need (which
+extensions must or must not be critical, required key identifiers,
+serial number form, CA/Browser Forum rules on the subject common name and
+on subscriber keys).
 
 ## Testing
 
@@ -271,6 +351,13 @@ result) covering both `dNSName` base forms, wildcard entries against
 permitted and excluded subtrees, IP ranges of both families, masks that
 are not prefixes, `directoryName` and other types failing closed, the
 structural rules of the extension and the comparison budget.
+
+Path validation runs over the OpenSSL-made root, intermediate and
+leaves: a valid chain and name, intermediates in any order with
+duplicates, unrelated and malformed entries, missing issuers, the
+validity boundaries, extended key usage, a wrong anchor key, depth and
+budget limits, anchor name constraints, a CA certificate as the end
+entity, and the error a malformed intermediate gives.
 
 Signature verification runs over Project Wycheproof vectors, building the
 `AlgorithmIdentifier` from each test group and taking the group's
