@@ -72,12 +72,12 @@ pub struct FrameLayout {
     /// alloca + spill region bytes, 16-byte aligned per AAPCS64
     /// sp-alignment. The callee-save area is stacked above this.
     pub alloca_bytes: u32,
-    /// Bitmask of the callee-saved GPRs (`Gpr::idx`) this function
+    /// Bitmask of the callee-saved GPRs (`Gpr::number`) this function
     /// must save/restore — the subset of `Arm64::CALLEE_SAVED_SCRATCH`
     /// the allocator handed to call-crossing values. 0 for leaf /
     /// non-crossing functions.
     pub callee_saved_gpr_mask: u32,
-    /// Bitmask of the callee-saved FPRs (`Fpr::idx`, from
+    /// Bitmask of the callee-saved FPRs (`Fpr::number`, from
     /// `Arm64::FP_CALLEE_SAVED_SCRATCH`) this function must
     /// save/restore (D-form, low 64 bits — AAPCS64 §5.1.2).
     pub callee_saved_fpr_mask: u32,
@@ -110,7 +110,7 @@ impl FrameLayout {
     }
 
     /// Build a frame layout including a callee-save area. `gpr_mask` /
-    /// `fpr_mask` are the `Gpr::idx` / `Fpr::idx` bitmasks of the
+    /// `fpr_mask` are the `Gpr::number` / `Fpr::number` bitmasks of the
     /// callee-saved registers the allocator used for call-crossing
     /// values.
     pub fn with_callee_saved(
@@ -161,12 +161,12 @@ impl FrameLayout {
         let gprs: Vec<Gpr> = Arm64::CALLEE_SAVED_SCRATCH
             .iter()
             .copied()
-            .filter(|g| self.callee_saved_gpr_mask & (1 << g.idx()) != 0)
+            .filter(|g| self.callee_saved_gpr_mask & (1 << g.number()) != 0)
             .collect();
         let fprs: Vec<Fpr> = Arm64::FP_CALLEE_SAVED_SCRATCH
             .iter()
             .copied()
-            .filter(|v| self.callee_saved_fpr_mask & (1 << v.idx()) != 0)
+            .filter(|v| self.callee_saved_fpr_mask & (1 << v.number()) != 0)
             .collect();
         let mut off = self.alloca_bytes;
         for pair in gprs.chunks(2) {
@@ -441,20 +441,20 @@ mod tests {
 
     #[test]
     fn callee_saved_mask_makes_frame_non_trivial() {
-        let f = FrameLayout::with_callee_saved(0, 1 << Gpr::X19.idx(), 0, true);
+        let f = FrameLayout::with_callee_saved(0, 1 << Gpr::X19.number(), 0, true);
         assert!(!f.is_trivial());
     }
 
     #[test]
     fn frame_size_stacks_callee_saves_above_alloca() {
         // 1 GPR (8 bytes) + alloca 16 → 24 → rounds to 32.
-        let f = FrameLayout::with_callee_saved(16, 1 << Gpr::X19.idx(), 0, true);
+        let f = FrameLayout::with_callee_saved(16, 1 << Gpr::X19.number(), 0, true);
         assert_eq!(f.alloca_bytes, 16);
         assert_eq!(f.frame_size(), 32);
         // 2 GPRs (16 bytes) + no alloca → 16.
         let f = FrameLayout::with_callee_saved(
             0,
-            (1 << Gpr::X19.idx()) | (1 << Gpr::X20.idx()),
+            (1 << Gpr::X19.number()) | (1 << Gpr::X20.number()),
             0,
             true,
         );
@@ -466,7 +466,7 @@ mod tests {
     /// 16-byte SUB; epilogue restores then releases.
     #[test]
     fn prologue_epilogue_saves_two_callee_gprs() {
-        let mask = (1 << Gpr::X19.idx()) | (1 << Gpr::X20.idx());
+        let mask = (1 << Gpr::X19.number()) | (1 << Gpr::X20.number());
         let frame = FrameLayout::with_callee_saved(0, mask, 0, true);
 
         let mut prologue = Vec::new();
@@ -505,7 +505,7 @@ mod tests {
         // alloca 16, one GPR (X19), one FPR (V8). cs_bytes = 16,
         // total = align16(16 + 16) = 32.
         let frame =
-            FrameLayout::with_callee_saved(16, 1 << Gpr::X19.idx(), 1 << Fpr::V8.idx(), true);
+            FrameLayout::with_callee_saved(16, 1 << Gpr::X19.number(), 1 << Fpr::V8.number(), true);
         assert_eq!(frame.frame_size(), 32);
 
         let mut prologue = Vec::new();

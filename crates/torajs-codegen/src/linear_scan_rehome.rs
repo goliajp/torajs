@@ -50,8 +50,8 @@ impl Sweep<'_> {
             LiveRanges::union_from_into(&held[k], mine, 0, &mut buf);
             std::mem::swap(&mut held[k], &mut buf);
             match home {
-                Reg::Gpr(g) => self.used_callee_gpr_mask |= 1 << g.idx(),
-                Reg::Fpr(f) => self.used_callee_fpr_mask |= 1 << f.idx(),
+                Reg::Gpr(g) => self.used_callee_gpr_mask |= 1 << g.number(),
+                Reg::Fpr(f) => self.used_callee_fpr_mask |= 1 << f.number(),
                 Reg::SpillGpr(_) | Reg::SpillFpr(_) => {}
             }
             self.by_value.insert(vid, home);
@@ -66,12 +66,12 @@ impl Sweep<'_> {
         let mask = self.used_callee_gpr_mask;
         let used = Arm64::CALLEE_SAVED_SCRATCH
             .iter()
-            .filter(move |g| mask & (1 << g.idx()) != 0);
+            .filter(move |g| mask & (1 << g.number()) != 0);
         let pair = (mask.count_ones() % 2 == 1)
             .then(|| {
                 self.free_callee_gpr
                     .iter()
-                    .find(|g| mask & (1 << g.idx()) == 0)
+                    .find(|g| mask & (1 << g.number()) == 0)
             })
             .flatten();
         used.chain(pair).map(|&g| Reg::Gpr(g))
@@ -82,7 +82,7 @@ impl Sweep<'_> {
         let mask = self.used_callee_fpr_mask;
         Arm64::FP_CALLEE_SAVED_SCRATCH
             .iter()
-            .filter(move |f| mask & (1 << f.idx()) != 0)
+            .filter(move |f| mask & (1 << f.number()) != 0)
             .map(|&f| Reg::Fpr(f))
     }
 }

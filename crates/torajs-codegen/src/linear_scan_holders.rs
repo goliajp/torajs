@@ -26,7 +26,7 @@ pub(crate) struct Piece {
 const fn gprs(regs: &[Gpr]) -> u64 {
     let (mut m, mut i) = (0u64, 0);
     while i < regs.len() {
-        m |= 1 << regs[i].idx();
+        m |= 1 << regs[i].number();
         i += 1;
     }
     m
@@ -35,7 +35,7 @@ const fn gprs(regs: &[Gpr]) -> u64 {
 const fn fprs(regs: &[Fpr]) -> u64 {
     let (mut m, mut i) = (0u64, 0);
     while i < regs.len() {
-        m |= 1 << (32 + regs[i].idx());
+        m |= 1 << (32 + regs[i].number());
         i += 1;
     }
     m

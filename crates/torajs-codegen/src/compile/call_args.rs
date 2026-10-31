@@ -254,7 +254,7 @@ mod tests {
         pass_args(&mut bytes, &args, &alloc, None);
         let mut regs = [u64::MAX; 16];
         for (i, &g) in homes.iter().enumerate() {
-            regs[g.idx() as usize] = i as u64;
+            regs[g.number() as usize] = i as u64;
         }
         for w in bytes.chunks(4) {
             let w = u32::from_le_bytes(w.try_into().unwrap());
@@ -263,7 +263,7 @@ mod tests {
                 .flat_map(|&d| GPRS.iter().map(move |&s| (d, s)))
                 .find(|&(d, s)| mov_x_reg(d, s) == w)
                 .unwrap_or_else(|| panic!("not a register move: {w:08x}"));
-            regs[d.idx() as usize] = regs[s.idx() as usize];
+            regs[d.number() as usize] = regs[s.number() as usize];
         }
         regs[..homes.len()].to_vec()
     }
@@ -304,7 +304,7 @@ mod tests {
                 .flat_map(|&d| GPRS.iter().map(move |&s| (d, s)))
                 .find(|&(d, s)| mov_x_reg(d, s) == w)
                 .unwrap();
-            regs[d.idx() as usize] = regs[s.idx() as usize];
+            regs[d.number() as usize] = regs[s.number() as usize];
         }
         assert_eq!(&regs[..3], &[0, 0, 1]);
     }

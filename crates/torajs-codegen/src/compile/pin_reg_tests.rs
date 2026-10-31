@@ -163,7 +163,7 @@ fn a_cluster_with_scalars_reserves_and_saves_their_registers_too() {
         [Arm64::PIN_LEN, Arm64::PIN_DATA, Gpr::X26]
     );
     let saved = [Arm64::PIN_LEN, Arm64::PIN_DATA, Gpr::X26, Gpr::X25];
-    let mask = saved.iter().fold(0u32, |m, g| m | (1 << g.idx()));
+    let mask = saved.iter().fold(0u32, |m, g| m | (1 << g.number()));
     assert_eq!(plan.role(ENTRY).saved_mask(), mask);
     assert_eq!(home(PinWord::Scalar(0)), Arm64::PIN_SCALARS[0]);
     assert_eq!(home(PinWord::Scalar(1)), Gpr::X25);
@@ -177,7 +177,7 @@ fn a_cluster_without_scalars_keeps_the_two_registers() {
         plan.role(BODY).reserved(),
         [Arm64::PIN_LEN, Arm64::PIN_DATA]
     );
-    let mask = (1 << Arm64::PIN_LEN.idx()) | (1 << Arm64::PIN_DATA.idx());
+    let mask = (1 << Arm64::PIN_LEN.number()) | (1 << Arm64::PIN_DATA.number());
     assert_eq!(plan.role(ENTRY).saved_mask(), mask);
 }
 

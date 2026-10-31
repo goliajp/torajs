@@ -1,5 +1,6 @@
 //! Integer data-processing — moves, arithmetic, logic, shifts, compare.
 
+use crate::isa::arm64::Enc;
 use crate::reg::Gpr;
 
 /// MOVZ Xd, #imm16, LSL #(hw*16) — move 16-bit immediate into Rd with

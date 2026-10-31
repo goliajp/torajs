@@ -109,7 +109,7 @@ pub(super) fn compile_with_role(
         zeroed: guarded,
         ..FrameLayout::with_callee_saved(
             alloc.total_frame_bytes(),
-            alloc.used_callee_gpr_mask | guarded.map_or(0, |g| 1 << g.idx()) | pin.saved_mask(),
+            alloc.used_callee_gpr_mask | guarded.map_or(0, |g| 1 << g.number()) | pin.saved_mask(),
             alloc.used_callee_fpr_mask,
             alloc.has_calls,
         )

@@ -41,11 +41,11 @@ pub struct Assignment {
     /// `true` if any `Call` / `CallIndirect` inst is present —
     /// triggers FP/LR save in the prologue (`FrameLayout.uses_calls`).
     pub has_calls: bool,
-    /// Bitmask (`Gpr::idx`) of callee-saved GPRs the allocator handed
+    /// Bitmask (`Gpr::number`) of callee-saved GPRs the allocator handed
     /// to call-crossing values — the frame must save/restore each.
     /// 0 for leaf / non-crossing functions.
     pub used_callee_gpr_mask: u32,
-    /// Bitmask (`Fpr::idx`) of callee-saved FPRs used for call-crossing
+    /// Bitmask (`Fpr::number`) of callee-saved FPRs used for call-crossing
     /// f64 values (mirrors `used_callee_gpr_mask`).
     pub used_callee_fpr_mask: u32,
     /// Entry moves for params whose live interval crosses a call: the

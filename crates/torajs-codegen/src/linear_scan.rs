@@ -573,7 +573,7 @@ mod tests {
         assert_eq!(alloc.of(v0), Reg::Gpr(Gpr::X19));
         assert_eq!(alloc.of(v1), Reg::Gpr(Gpr::X13));
         assert_eq!(alloc.of(v2), Reg::Gpr(Gpr::X0));
-        assert_eq!(alloc.used_callee_gpr_mask, 1 << Gpr::X19.idx());
+        assert_eq!(alloc.used_callee_gpr_mask, 1 << Gpr::X19.number());
     }
 
     /// Param consumed AFTER a call at inst slot 0 (the post-inline /

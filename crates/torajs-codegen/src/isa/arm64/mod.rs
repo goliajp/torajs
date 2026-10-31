@@ -3,6 +3,8 @@
 
 mod regs;
 
+pub use regs::Enc;
+
 use super::Isa;
 use crate::reg::{Fpr, Gpr};
 

@@ -1,6 +1,7 @@
 //! Floating-point (D-form) — arithmetic, compare, GPR↔FPR move,
 //! int↔fp convert.
 
+use crate::isa::arm64::Enc;
 use crate::reg::{Fpr, Gpr};
 
 /// FADD Dd, Dn, Dm — f64 add. ARM ARM C6.2.96. Base = 0x1E60_2800.

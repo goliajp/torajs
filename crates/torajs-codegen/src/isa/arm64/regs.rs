@@ -80,6 +80,29 @@ impl Fpr {
     pub const V31: Fpr = Fpr::new(31);
 }
 
+/// The 5-bit field an AArch64 instruction encodes a register in.
+pub trait Enc {
+    fn idx(self) -> u32;
+}
+
+/// `X0..X30` encode as their number; register #31 is SP or XZR
+/// depending on the instruction, so both encode as 31 (ARM ARM C5.1.5).
+impl Enc for Gpr {
+    fn idx(self) -> u32 {
+        match self.number() {
+            31 | 32 => 31,
+            n => n as u32,
+        }
+    }
+}
+
+/// `V0..V31` encode as their number in every view (`B/H/S/D/Q`).
+impl Enc for Fpr {
+    fn idx(self) -> u32 {
+        self.number() as u32
+    }
+}
+
 impl fmt::Debug for Gpr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.number() {

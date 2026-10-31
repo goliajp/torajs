@@ -159,11 +159,11 @@ impl Sweep<'_> {
         if is_fp {
             self.free_callee_fpr
                 .front()
-                .is_some_and(|f| self.used_callee_fpr_mask & (1 << f.idx()) == 0)
+                .is_some_and(|f| self.used_callee_fpr_mask & (1 << f.number()) == 0)
         } else {
             self.free_callee_gpr
                 .front()
-                .is_some_and(|g| self.used_callee_gpr_mask & (1 << g.idx()) == 0)
+                .is_some_and(|g| self.used_callee_gpr_mask & (1 << g.number()) == 0)
         }
     }
 

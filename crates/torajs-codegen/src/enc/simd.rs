@@ -1,5 +1,6 @@
 //! 128-bit vector (Q-form) moves, loads and stores.
 
+use crate::isa::arm64::Enc;
 use crate::reg::{Fpr, Gpr};
 
 /// LDR Qt, [Xn, #imm12] — load 128 bits, unsigned offset scaled by

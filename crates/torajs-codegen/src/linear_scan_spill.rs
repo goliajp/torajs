@@ -82,7 +82,7 @@ impl Sweep<'_> {
             && self.free_callee_gpr.contains(&g)
         {
             self.free_callee_gpr.retain(|&f| f != g);
-            self.used_callee_gpr_mask |= 1 << g.idx();
+            self.used_callee_gpr_mask |= 1 << g.number();
             return Some(reg);
         }
         if self.claim(reg) || self.sharable(vid, reg) {

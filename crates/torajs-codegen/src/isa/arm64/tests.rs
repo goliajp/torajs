@@ -1,4 +1,4 @@
-use super::Arm64;
+use super::{Arm64, Enc};
 use crate::isa::Isa;
 use crate::reg::{Fpr, Gpr};
 
@@ -128,4 +128,25 @@ fn fp_scratch_skips_callee_saved() {
             "{v:?} should not be in caller-saved scratch"
         );
     }
+}
+
+#[test]
+fn gpr_field_is_its_number() {
+    assert_eq!(Gpr::X0.idx(), 0);
+    assert_eq!(Gpr::X9.idx(), 9);
+    assert_eq!(Gpr::X29.idx(), 29);
+    assert_eq!(Gpr::X30.idx(), 30);
+}
+
+#[test]
+fn sp_and_xzr_both_encode_as_31() {
+    assert_eq!(Gpr::SP.idx(), 31);
+    assert_eq!(Gpr::XZR.idx(), 31);
+}
+
+#[test]
+fn fpr_field_is_its_number() {
+    assert_eq!(Fpr::V0.idx(), 0);
+    assert_eq!(Fpr::V8.idx(), 8);
+    assert_eq!(Fpr::V31.idx(), 31);
 }

@@ -408,9 +408,9 @@ mod tests {
         let alloc = allocate_linear_scan(&func);
         let saves = &alloc.vec_call_saves[&2];
         let mut regs: Vec<Fpr> = saves.iter().map(|s| s.0).collect();
-        regs.sort_by_key(|f| f.idx());
+        regs.sort_by_key(|f| f.number());
         let mut want = vec![vec_home(&alloc, a), vec_home(&alloc, c)];
-        want.sort_by_key(|f| f.idx());
+        want.sort_by_key(|f| f.number());
         assert_eq!(regs, want);
         let (s0, s1) = (saves[0].1, saves[1].1);
         assert!(s0.is_multiple_of(16) && s1.is_multiple_of(16));

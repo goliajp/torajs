@@ -362,6 +362,7 @@ mod tests {
         build_alloca_store_dyn_load_dyn_42, build_alloca_store_load_42, words_to_le_bytes,
     };
     use crate::enc;
+    use crate::isa::arm64::Enc;
     use crate::reg::Gpr;
 
     /// Canonical S3-A2 acceptance fixture:

@@ -5,6 +5,7 @@
 //! `torajs-cli::cmd_build_synthesize`). Nothing in the compiled body
 //! of a program touches a system register.
 
+use crate::isa::arm64::Enc;
 use crate::reg::Gpr;
 
 /// FPCR — Floating-point Control Register. `op0=3, op1=3, CRn=4,

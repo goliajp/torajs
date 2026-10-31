@@ -85,7 +85,7 @@ impl PinRole {
     /// The callee-saved registers the frame saves for the role.
     pub(crate) fn saved_mask(self) -> u32 {
         match self {
-            PinRole::Entry(..) => (self.reserved().iter()).fold(0, |m, g| m | (1 << g.idx())),
+            PinRole::Entry(..) => (self.reserved().iter()).fold(0, |m, g| m | (1 << g.number())),
             PinRole::None | PinRole::Inner(_) => 0,
         }
     }
