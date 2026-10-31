@@ -151,14 +151,8 @@ pub fn resolve_imports(
             continue;
         };
 
-        let (mut lib_section, lib_expr_offset, target_dir, table_delta) = load_lib_section(
-            ast,
-            &target_path,
-            base_dir,
-            &mut st.closure_paths,
-            &mut st.closure_files,
-            &mut st.declared_faces,
-        )?;
+        let (mut lib_section, lib_expr_offset, target_dir, table_delta) =
+            st.load_walked(ast, &target_path, base_dir)?;
 
         deconflict::mangle_colliding_import_bindings(
             ast,
@@ -331,7 +325,7 @@ mod types_lane;
 mod work_item;
 use inject_export::{decl_name, inject_bare_exported_decl, inject_export_inner};
 use lib_walk::{LibRequest, walk_lib_stmt};
-use load_lib::{load_lib_section, pop_phased, seed_requests};
+use load_lib::{pop_phased, seed_requests};
 use resolve_helpers::{NsAccum, queue_reexport, queue_star_reexport};
 pub use resolve_path::DEFAULT_CONDITIONS;
 use resolve_path::resolve_path;

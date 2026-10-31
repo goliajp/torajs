@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use super::graph::ModuleGraph;
+use super::resolve_state::ResolveState;
 use super::{WorkItem, deconflict};
 
 /// Seed every root request onto the worklist: the entry's static
@@ -83,6 +84,26 @@ pub(super) fn pop_phased(
         work.append(dyn_work);
     }
     pop_next(work)
+}
+
+impl ResolveState {
+    /// The section a value walk loads ([`load_lib_section`]), with this
+    /// walk's compile-closure tables.
+    pub(super) fn load_walked(
+        &mut self,
+        ast: &mut Ast,
+        target_path: &Path,
+        base_dir: &Path,
+    ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
+        load_lib_section(
+            ast,
+            target_path,
+            base_dir,
+            &mut self.closure_paths,
+            &mut self.closure_files,
+            &mut self.declared_faces,
+        )
+    }
 }
 
 /// Read, tokenize, and parse one module file into the shared arena,
