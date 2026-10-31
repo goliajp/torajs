@@ -46,7 +46,10 @@
 //! is a silently missing property. Every uncertain shape answers
 //! false.**
 
+mod callee;
+
 use super::{Ast, BinOp, Expr, ExprId, Stmt, UnaryOp};
+use callee::regex_result_callee;
 
 /// Record the `.match` / `.exec` callee ExprIds whose result provably
 /// has no exec-shape reader. `ssa_lower_call_str_regex_methods` and
@@ -60,22 +63,6 @@ pub fn analyze_regex_result_props(ast: &mut Ast) {
     let mut found: std::collections::HashSet<ExprId> = std::collections::HashSet::new();
     rrp_walk_stmts(ast, &ast.stmts, &mut found);
     ast.regex_result_props_unread = found;
-}
-
-/// The `.match` / `.exec` callee id of `init`, when `init` is such a
-/// call. `matchAll` is deliberately absent: its elements are separate
-/// arrays produced by the iterator, not this call's result.
-fn regex_result_callee(ast: &Ast, init: ExprId) -> Option<ExprId> {
-    let Expr::Call { callee, .. } = ast.get_expr(init) else {
-        return None;
-    };
-    let Expr::Member { name, .. } = ast.get_expr(*callee) else {
-        return None;
-    };
-    match name.as_str() {
-        "match" | "exec" => Some(*callee),
-        _ => None,
-    }
 }
 
 fn rrp_walk_stmts(ast: &Ast, stmts: &[Stmt], found: &mut std::collections::HashSet<ExprId>) {

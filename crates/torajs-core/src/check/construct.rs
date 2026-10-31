@@ -107,6 +107,7 @@ impl Checker {
         // the pre-pass.
         crate::check_pipeline::pass_0_register_type_aliases(self, ast);
         crate::check_type_ann::check_dict_sites(self, ast);
+        crate::check_stmt_let_decl::held_any::declared_face::resolve(self, ast);
         crate::check_pipeline::pass_1_hoist_fn_signatures(self, ast);
         crate::check_pipeline::pass_2_register_globals_and_check_stmts(self, ast);
     }

@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 
 use super::static_resolution::RequestLedger;
-use super::{NamedImport, WorkItem, check_k2_form, is_builtin_module_source, resolve_path};
+use super::{NamedImport, WorkItem, is_builtin_module_source, resolve_path};
 
 mod star_reexport;
 pub(super) use star_reexport::queue_star_reexport;
@@ -158,7 +158,6 @@ pub(super) fn queue_nested_import(
     if is_builtin_module_source(source) {
         return Ok(());
     }
-    check_k2_form(source, &default, &namespace, &named)?;
     let path = resolve_path(dir, source, conditions)?;
     work.push_back(WorkItem::clause(path, named, default, namespace));
     Ok(())

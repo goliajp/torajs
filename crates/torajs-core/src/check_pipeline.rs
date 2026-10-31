@@ -224,7 +224,6 @@ pub(crate) fn collect_type_alias_tables(ast: &Ast) -> TypeAliasTables {
 ///   start of the optional tail (JS spec — defaults must be
 ///   trailing).
 pub(crate) fn pass_1_hoist_fn_signatures(c: &mut Checker, ast: &Ast) {
-    crate::check_stmt_let_decl::held_any::declared_face::resolve(c, ast);
     for stmt in &ast.stmts {
         if let Stmt::FnDecl {
             name,

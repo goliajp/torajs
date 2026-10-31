@@ -70,9 +70,9 @@ mod class;
 mod expr;
 mod scope;
 
-use super::annexb_names::{block_nested_fn_names, own_fn_names, param_names};
+use super::annexb_names::param_names;
 use super::{Ast, ExprId, Stmt};
-use scope::{add_class_names, block_scope, let_const_names, shadowing, var_names};
+use scope::{block_scope, let_const_names, shadowing};
 use std::collections::{HashMap, HashSet};
 
 /// Name → whether the binding shadows a class or builtin of that name
@@ -153,19 +153,6 @@ impl Census<'_> {
             self.expr(d);
         }
         self.scopes.pop();
-    }
-
-    fn body_scope(&self, body: &[Stmt], params: &[super::Param]) -> Scope {
-        let mut names = own_fn_names(body);
-        if !self.strict && !self.ast.body_says_use_strict(body) {
-            names.extend(block_nested_fn_names(body));
-        }
-        names.extend(param_names(params));
-        names.extend(let_const_names(body));
-        var_names(body, &mut names);
-        let mut scope = shadowing(names);
-        add_class_names(body, &mut scope);
-        scope
     }
 
     /// A block's own bindings, plus `extra` (a catch parameter).

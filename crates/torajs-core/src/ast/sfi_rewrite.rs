@@ -1,27 +1,21 @@
 //! T-22 Stmt::ForOfSplitIter — body rewriters that fold split-iter
 //! `i` / `v` synthesis sites into the existing user-named `x` binding.
 //!
-//! Chunk 347 — extracted from ast.rs. Caller path
-//! `crate::ast::sfi_rewrite::sfi_rewrite_body` (the wrapper) is
-//! used by the SFI desugar pass elsewhere in ast.rs (line ~5231).
-//! The two recursive walkers (`sfi_rewrite_stmt` + `sfi_rewrite_expr`)
-//! stay sibling-private.
+//! Chunk 347 — extracted from ast.rs. The SFI desugar pass calls
+//! `crate::ast::sfi_rewrite::sfi_rewrite_stmt` on the loop body;
+//! `sfi_rewrite_expr` stays sibling-private.
 
 use super::{Ast, Expr, ExprId, Stmt, SwitchCase};
 use crate::ast::PropKey;
 
 /// X-references match this exact shape.
-pub(super) fn sfi_rewrite_body(
+pub(super) fn sfi_rewrite_stmt(
     ast: &mut Ast,
-    body: &Stmt,
+    s: &Stmt,
     x_name: &str,
     i_name: &str,
     v_name: &str,
 ) -> Stmt {
-    sfi_rewrite_stmt(ast, body, x_name, i_name, v_name)
-}
-
-fn sfi_rewrite_stmt(ast: &mut Ast, s: &Stmt, x_name: &str, i_name: &str, v_name: &str) -> Stmt {
     match s {
         Stmt::Expr(eid) => Stmt::Expr(sfi_rewrite_expr(ast, *eid, x_name, i_name, v_name)),
         Stmt::Throw(eid) => Stmt::Throw(sfi_rewrite_expr(ast, *eid, x_name, i_name, v_name)),

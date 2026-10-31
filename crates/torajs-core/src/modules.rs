@@ -323,19 +323,6 @@ use resolve_helpers::{NsAccum, queue_reexport, queue_star_reexport};
 pub use resolve_path::DEFAULT_CONDITIONS;
 use resolve_path::resolve_path;
 
-fn check_k2_form(
-    _source: &str,
-    _default: &Option<String>,
-    _namespace: &Option<String>,
-    _named: &[(String, Option<String>)],
-) -> Result<(), String> {
-    // All four import forms (named / default / namespace / side-effect)
-    // are now lifted through P13-S1/S2/S3. Bare named exports `export { a }
-    // from "./b"` (re-export, no inner) remain rejected at the lib walk
-    // (the P13-S4 surface); other rejects live at parse sites.
-    Ok(())
-}
-
 /// True for module sources that map to runtime built-ins instead of
 /// user files — the one list both the resolver and
 /// `ast::desugar_builtin_imports` read. A Node builtin outside it is

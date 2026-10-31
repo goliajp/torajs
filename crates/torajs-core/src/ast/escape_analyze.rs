@@ -3,9 +3,9 @@
 //!
 //! Pub entry `escape_analyze_array_literals` records qualifying
 //! `let X = [...]` ExprIds in `ast.stack_array_literals`; ssa_lower
-//! emits them as stack alloca + STATIC_LITERAL flag. Five private
+//! emits them as stack alloca + STATIC_LITERAL flag. Four private
 //! walkers (`eal_walk_stmts`, `eal_recurse_into`, `eal_stmt_safe`,
-//! `eal_expr_safe`, `eal_expr_uses_x`) implement the safety check.
+//! `eal_expr_safe`) implement the safety check.
 
 use super::{Ast, Expr, ExprId, Stmt};
 
@@ -189,7 +189,7 @@ fn eal_stmt_safe(ast: &Ast, s: &Stmt, x_name: &str) -> bool {
         Stmt::Throw(eid) => eal_expr_safe(ast, *eid, x_name),
         Stmt::Yield(eid) | Stmt::YieldInto { value: eid, .. } => {
             // yield emits the value to the caller — escape.
-            !eal_expr_uses_x(ast, *eid, x_name)
+            eal_expr_safe(ast, *eid, x_name)
         }
         Stmt::Return(Some(eid)) => {
             // X returned → escape (any reference at all). We use the
@@ -398,8 +398,4 @@ fn eal_expr_safe(ast: &Ast, eid: ExprId, x_name: &str) -> bool {
         | Expr::Uninit
         | Expr::Regex { .. } => true,
     }
-}
-
-fn eal_expr_uses_x(ast: &Ast, eid: ExprId, x_name: &str) -> bool {
-    !eal_expr_safe(ast, eid, x_name)
 }

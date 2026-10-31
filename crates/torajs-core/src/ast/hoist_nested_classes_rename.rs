@@ -5,7 +5,10 @@
 //! arena in place; ArrowFn bodies are taken out and re-seated so the
 //! arena borrow never overlaps the recursion.
 
+mod class_bodies;
+
 use super::*;
+use class_bodies::rename_in_bodies;
 
 /// Whether a class about to be hoisted under `old_name` must take
 /// the collision rename. Collision domain: everything visible at top
@@ -288,29 +291,6 @@ pub(super) fn rename_in_class_bodies(ast: &mut Ast, s: &mut Stmt, old: &str, new
         return;
     };
     rename_in_bodies(ast, ctor, methods, static_methods, static_init, old, new);
-}
-
-fn rename_in_bodies(
-    ast: &mut Ast,
-    ctor: &mut Option<ClassCtor>,
-    methods: &mut [ClassMethod],
-    static_methods: &mut [ClassMethod],
-    static_init: &mut [StaticInit],
-    old: &str,
-    new: &str,
-) {
-    if let Some(c) = ctor {
-        rename_in_stmts(ast, &mut c.body, old, new);
-    }
-    for m in methods.iter_mut().chain(static_methods.iter_mut()) {
-        rename_in_stmts(ast, &mut m.body, old, new);
-    }
-    for si in static_init {
-        match si {
-            StaticInit::Field(f) => rename_in_expr(ast, f.init, old, new),
-            StaticInit::Block(v) => rename_in_stmts(ast, v, old, new),
-        }
-    }
 }
 
 fn rename_in_expr(ast: &mut Ast, eid: ExprId, old: &str, new: &str) {

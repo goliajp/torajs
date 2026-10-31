@@ -25,7 +25,10 @@
 //! declaration or class, a binding that may shadow a parameter)
 //! answers "hit".
 
+mod subtree;
+
 use super::{Ast, Expr, ExprId, Stmt};
+use subtree::subtree_has_ident;
 
 /// Which question the shared walk below is answering.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -402,15 +405,5 @@ fn expr_walk(ast: &Ast, eid: ExprId, params: &[String], what: MutScan) -> bool {
         | Expr::OptCall { .. } => super::desugar_with::walk::expr_children(ast, eid)
             .into_iter()
             .any(|c| expr_walk(ast, c, params, what)),
-    }
-}
-
-/// Whether an identifier `pred` accepts appears anywhere under `eid`.
-fn subtree_has_ident(ast: &Ast, eid: ExprId, pred: &dyn Fn(&str) -> bool) -> bool {
-    match ast.get_expr(eid) {
-        Expr::Ident(n) => pred(n),
-        _ => super::desugar_with::walk::expr_children(ast, eid)
-            .into_iter()
-            .any(|c| subtree_has_ident(ast, c, pred)),
     }
 }
