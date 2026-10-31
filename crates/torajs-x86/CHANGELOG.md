@@ -22,4 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Immediate, 16-bit and 8-bit stores and widening loads: `mov_mi32`,
   `mov32_mi`, `mov16_mr`, `mov8_mr`, `movzx8_rm`, `movzx16_rm`,
   `movsxd_rr`, `movsxd_rm`.
+- Integer arithmetic: `add`, `sub` and `cmp` as `_rr`, `_ri` (the
+  sign-extended imm8 and the accumulator forms picked when shorter),
+  `_rm` and `_mr` in 64 and 32 bits, plus `cmp_mi` / `cmp32_mi`;
+  `test_rr`, `test_ri`, `test_mr`; `imul_rr`, `imul_rri`; `neg_r`;
+  `cqo`, `cdq`; `idiv_r`, `div_r`; each with a 32-bit `…32_…` form.
 - `no_std` without `alloc`; no dependencies; no `unsafe`.

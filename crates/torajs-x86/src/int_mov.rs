@@ -1,27 +1,8 @@
 //! Integer moves, loads, stores and `lea`.
 
 use crate::insn::{Builder, Insn};
-use crate::mem::{Mem, Op, Rm, encode};
+use crate::mem::{Mem, Op, Rm, encode, op, rm, rr};
 use crate::reg::Gpr;
-
-const fn op(w: bool, opcode: &[u8]) -> Op<'_> {
-    Op {
-        prefix: 0,
-        w,
-        byte_rex: false,
-        opcode,
-    }
-}
-
-/// `opcode reg, r/m` with a register r/m.
-const fn rr(op: Op<'_>, reg: Gpr, rm: Gpr) -> Insn {
-    encode(op, reg.enc(), Rm::Reg(rm.enc())).finish()
-}
-
-/// `opcode reg, r/m` with a memory r/m.
-const fn rm(op: Op<'_>, reg: Gpr, m: Mem) -> Insn {
-    encode(op, reg.enc(), Rm::Mem(m)).finish()
-}
 
 /// `mov dst, src`, 64-bit. `REX.W + 89 /r` MOV r/m64, r64.
 pub const fn mov_rr(dst: Gpr, src: Gpr) -> Insn {

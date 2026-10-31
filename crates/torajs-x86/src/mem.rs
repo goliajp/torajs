@@ -11,7 +11,7 @@
 //!   means "no base"), so a zero displacement goes out as `disp8 = 0`;
 //! - a displacement in `-128..=127` takes one byte, any other four.
 
-use crate::insn::Builder;
+use crate::insn::{Builder, Insn};
 use crate::reg::{Gpr, Index, Scale};
 
 /// The base of a memory operand.
@@ -156,6 +156,31 @@ pub(crate) const fn encode(op: Op<'_>, reg: u8, rm: Rm) -> Builder {
         }
     }
     b
+}
+
+/// An [`Op`] with no prefix and no byte-register REX.
+pub(crate) const fn op(w: bool, opcode: &[u8]) -> Op<'_> {
+    Op {
+        prefix: 0,
+        w,
+        byte_rex: false,
+        opcode,
+    }
+}
+
+/// `opcode reg, r/m` with a register r/m.
+pub(crate) const fn rr(op: Op<'_>, reg: Gpr, rm: Gpr) -> Insn {
+    encode(op, reg.enc(), Rm::Reg(rm.enc())).finish()
+}
+
+/// `opcode reg, r/m` with a memory r/m.
+pub(crate) const fn rm(op: Op<'_>, reg: Gpr, m: Mem) -> Insn {
+    encode(op, reg.enc(), Rm::Mem(m)).finish()
+}
+
+/// `opcode /digit` with a register r/m, no immediate.
+pub(crate) const fn ext_r(op: Op<'_>, digit: u8, g: Gpr) -> Builder {
+    encode(op, digit, Rm::Reg(g.enc()))
 }
 
 #[cfg(test)]
