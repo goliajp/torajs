@@ -35,4 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Control flow: `jmp_rel32`, `jcc_rel32` and `call_rel32` (field
   pre-filled with the `-4` addend), `jmp_r`, `call_r`, `ret`, `push_r`,
   `pop_r`, `nop` (the recommended 1- to 9-byte forms), `ud2`, `int3`.
+- Scalar double-precision SSE: `movsd_xm`, `movsd_mx`, `movsd_xx`,
+  `movapd_xx`, `movq_xr`, `movq_rx`; `addsd`, `subsd`, `mulsd`,
+  `divsd`, `sqrtsd`, `ucomisd`, `andpd`, `andnpd`, `orpd` and `xorpd`,
+  each as `_xx` and `_xm`; `cvttsd2si_rx`, `cvttsd2si32_rx`,
+  `cvtsi2sd_xr`, `cvtsi2sd32_xr`; `roundsd_xxi` (SSE4.1) with the
+  rounding control `Round`.
 - `no_std` without `alloc`; no dependencies; no `unsafe`.

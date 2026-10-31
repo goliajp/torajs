@@ -12,8 +12,8 @@
 //! Volume 2.
 //!
 //! Names read `<mnemonic>[<width>]_<operands>`: the operand letters
-//! are `r` (register), `m` (memory, a [`Mem`]) and `i` (immediate), in
-//! Intel operand order, and an absent width means 64-bit. A digit after
+//! are `r` (general-purpose register), `x` (SSE register, an [`Xmm`]),
+//! `m` (memory, a [`Mem`]) and `i` (immediate), in Intel operand order, and an absent width means 64-bit. A digit after
 //! the mnemonic is the operand width, except in `movzx8_rm` and
 //! `movzx16_rm`, where it is the width of the source (the destination
 //! is always 32-bit, zero-extended to 64); a digit after the operand
@@ -39,6 +39,11 @@
 //!   `cmovcc_rr` `cmovcc_rm`; each also in 32 bits; and `setcc8_r`
 //! - control flow: `jmp_rel32` `jcc_rel32` `call_rel32` `jmp_r`
 //!   `call_r` `ret` `push_r` `pop_r` `nop` (1 to 9 bytes) `ud2` `int3`
+//! - scalar double: `movsd_xm` `movsd_mx` `movsd_xx` `movapd_xx`
+//!   `movq_xr` `movq_rx`; `addsd` `subsd` `mulsd` `divsd` `sqrtsd`
+//!   `ucomisd` `andpd` `andnpd` `orpd` `xorpd`, each `_xx` and `_xm`;
+//!   `cvttsd2si_rx` `cvttsd2si32_rx` `cvtsi2sd_xr` `cvtsi2sd32_xr`;
+//!   `roundsd_xxi` with a [`Round`] mode
 //!
 //! A rip-relative field comes pre-filled with the addend of an
 //! `R_X86_64_PC32` relocation, the convention of LLVM and the GNU
@@ -69,6 +74,7 @@ mod int_logic;
 mod int_mov;
 mod mem;
 mod reg;
+mod sse;
 
 pub use ctrl::{
     call_r, call_rel32, int3, jcc_rel32, jmp_r, jmp_rel32, nop, pop_r, push_r, ret, ud2,
@@ -95,3 +101,9 @@ pub use int_mov::{
 };
 pub use mem::Mem;
 pub use reg::{Cond, Gpr, Index, Scale, Xmm};
+pub use sse::{
+    Round, addsd_xm, addsd_xx, andnpd_xm, andnpd_xx, andpd_xm, andpd_xx, cvtsi2sd_xr,
+    cvtsi2sd32_xr, cvttsd2si_rx, cvttsd2si32_rx, divsd_xm, divsd_xx, movapd_xx, movq_rx, movq_xr,
+    movsd_mx, movsd_xm, movsd_xx, mulsd_xm, mulsd_xx, orpd_xm, orpd_xx, roundsd_xxi, sqrtsd_xm,
+    sqrtsd_xx, subsd_xm, subsd_xx, ucomisd_xm, ucomisd_xx, xorpd_xm, xorpd_xx,
+};
