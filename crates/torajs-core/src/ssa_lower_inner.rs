@@ -339,6 +339,17 @@ fn register_toplevel_globals(
         inst_memo,
         num_f64_slots,
     );
+    // the deferred instantiations the program names, laid out before
+    // the pass-1.5 snapshot of the layouts
+    crate::ssa_lower_parse_type::fill_named(
+        expr_types,
+        aliases,
+        arr_layouts,
+        fn_sigs,
+        generic_struct_decls,
+        struct_layouts,
+        inst_memo,
+    );
     let mut data_globals_out: Vec<ssa::DataGlobal> = globals
         .iter()
         .map(|(name, ty)| ssa::DataGlobal {

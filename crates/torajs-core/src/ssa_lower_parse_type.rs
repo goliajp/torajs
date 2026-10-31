@@ -14,7 +14,7 @@ mod inst_memo;
 mod keyword;
 mod markers;
 pub(crate) use absent::{nullable_inner_boxes, slot_is_any};
-pub(crate) use inst_memo::InstMemo;
+pub(crate) use inst_memo::{InstMemo, fill_named};
 use keyword::parse_keyword;
 
 use crate::ssa::Type;
