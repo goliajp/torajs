@@ -17,3 +17,4 @@
 mod aead;
 mod dh;
 mod harness;
+mod sign;
