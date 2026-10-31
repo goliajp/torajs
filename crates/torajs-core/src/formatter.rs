@@ -228,6 +228,22 @@ mod tests {
     }
 
     #[test]
+    fn import_attributes_print_as_source() {
+        let src = "import d from \"./a.json\" with { \"type\": \"json\" };\n\
+                   export {} from \"./a.json\" with { type: \"json\" };\n";
+        let out = fmt(src);
+        assert!(
+            out.contains("import d from './a.json' with { type: 'json' }"),
+            "{out}"
+        );
+        assert!(
+            out.contains("export {  } from \"./a.json\" with { type: 'json' }"),
+            "{out}"
+        );
+        assert_eq!(fmt(&out), out, "fmt is not idempotent");
+    }
+
+    #[test]
     fn idempotent_round_trip() {
         let src = "let x:i64=1\nfunction id<T>(v:T):T{return v}\nid<i64>(x)\n";
         let one = fmt(src);

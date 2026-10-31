@@ -10,7 +10,7 @@
 /// literal whose content is a legal identifier; non-ident strings
 /// (`obj["a-b"]`, `obj["1"]`, `obj[""]`) stay as Index so the
 /// existing Array / String paths handle them.
-pub(super) fn is_identifier_name(s: &str) -> bool {
+pub(crate) fn is_identifier_name(s: &str) -> bool {
     let bytes = s.as_bytes();
     if bytes.is_empty() {
         return false;

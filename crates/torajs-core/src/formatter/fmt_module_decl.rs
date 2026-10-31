@@ -2,6 +2,8 @@
 //! declarations, invoked from the `fmt_stmt` dispatcher.
 
 use crate::ast::{ExportStar, ExprId, Stmt};
+use crate::parser::type_ann_helpers::is_identifier_name;
+use torajs_wtf8::Wtf8Buf;
 
 use super::Formatter;
 
@@ -133,7 +135,13 @@ impl<'a> Formatter<'a> {
             if i > 0 {
                 self.write(", ");
             }
-            self.write(&format!("{key:?}: {value:?}"));
+            if is_identifier_name(key) {
+                self.write(key);
+            } else {
+                self.fmt_string_lit(&Wtf8Buf::from(key.as_str()));
+            }
+            self.write(": ");
+            self.fmt_string_lit(&Wtf8Buf::from(value.as_str()));
         }
         self.write(" }");
     }
@@ -169,7 +177,7 @@ impl<'a> Formatter<'a> {
             }
             return;
         }
-        if !named.is_empty() || !type_named.is_empty() {
+        if !named.is_empty() || !type_named.is_empty() || source.is_some() {
             self.fmt_specifiers(named, type_named);
             if let Some(src) = source {
                 self.write(" from \"");
