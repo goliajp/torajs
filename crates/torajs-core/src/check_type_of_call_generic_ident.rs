@@ -200,6 +200,13 @@ pub(crate) fn try_match(
                     subst.insert(tp.clone(), Type::Any);
                     continue;
                 }
+                // no argument passed reaches it (`mk<T>(): T[]` called as
+                // `mk()`): TS infers `unknown`, a value of no known type,
+                // which the any lane is
+                if !typevar_appears_in_iter(&params[..args.len().min(params.len())], tp) {
+                    subst.insert(tp.clone(), Type::Any);
+                    continue;
+                }
                 return Some(Err(format!(
                     "could not infer type parameter `{tp}` for `{name}`"
                 )));
