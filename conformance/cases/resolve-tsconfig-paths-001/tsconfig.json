@@ -1,0 +1,22 @@
+{
+  // tsconfig.json is JSON with comments and trailing commas
+  "compilerOptions": {
+    "strict": true,
+    // a string holding comment markers is not a comment
+    "outDir": "./out//x /* kept */",
+    /* exact keys, `*` patterns, and an array of fallbacks */
+    "paths": {
+      "@/*": ["./src/*"],
+      "lib/*": ["./a/*"],
+      "lib/sub/*": ["./b/*"],
+      "lib/sub/exact": ["./c/exact.ts"],
+      "fb/*": ["./missing/*", "./present/*"],
+      "dup": ["./local-dup.ts"],
+      "pkgmiss": ["./nope.ts"],
+      "s/*.js": ["./src/*.ts"],
+      "q/*": ["./a/*"],
+      "q/*.lib": ["./b/*.ts"],
+      "/virtual/*": ["./src/*"],
+    },
+  },
+}

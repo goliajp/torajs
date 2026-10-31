@@ -102,6 +102,7 @@ pub fn resolve_imports(
     entry: Option<&Path>,
     conditions: &[&str],
 ) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+    tsconfig::reset();
     let mut st = resolve_state::ResolveState::new(ast, base_dir, conditions);
     let (entry_seed, dyn_table) = seed_requests(
         ast,
@@ -310,6 +311,7 @@ mod resolve_path;
 mod resolve_state;
 pub(crate) mod splice;
 mod static_resolution;
+mod tsconfig;
 mod types_lane;
 mod work_item;
 use inject_export::{decl_name, inject_bare_exported_decl, inject_export_inner};

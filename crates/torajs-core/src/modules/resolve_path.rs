@@ -36,7 +36,9 @@ impl FileSystem for HostFs {
     }
 }
 
-/// Resolve an import specifier against the importer's directory: a
+/// Resolve an import specifier against the importer's directory: one
+/// that is neither relative nor a builtin first through the nearest
+/// `tsconfig.json`'s `paths` ([`super::tsconfig`]), then a
 /// relative or absolute one probing extensions, `package.json` `"main"`
 /// and `index` files in Bun's order ([`Resolver::load_path`]: `./a.b`
 /// finds `a.b.ts`, `./x.js` finds `x.ts`, `./d` finds `d/index.ts`),
@@ -74,7 +76,16 @@ pub(super) fn find_module_file(
     conditions: &[&str],
 ) -> Result<Option<PathBuf>, String> {
     let resolver = Resolver::new(&HostFs, conditions);
-    let mut joined: PathBuf = match Specifier::parse(source) {
+    let spec = Specifier::parse(source);
+    // Bun maps every specifier but a relative one or a builtin through
+    // `paths`, before `node_modules` and `#` imports
+    let bare = matches!(spec, Ok(Specifier::Bare { .. }));
+    if !matches!(spec, Ok(Specifier::Relative(_) | Specifier::Builtin(_)))
+        && let Some(found) = super::tsconfig::mapped(base_dir, source, bare, &resolver)?
+    {
+        return compiled(source, PathBuf::from(found)).map(Some);
+    }
+    let mut joined: PathBuf = match spec {
         Ok(Specifier::Relative(rel)) => lexical(&base_dir.join(rel)),
         Ok(Specifier::Absolute(abs)) => lexical(Path::new(abs)),
         Ok(Specifier::Builtin(name)) => return Err(builtin_unsupported(source, name)),
@@ -113,7 +124,7 @@ pub(super) fn find_module_file(
     compiled(source, PathBuf::from(found)).map(Some)
 }
 
-fn utf8<'p>(path: &'p Path, source: &str) -> Result<&'p str, String> {
+pub(super) fn utf8<'p>(path: &'p Path, source: &str) -> Result<&'p str, String> {
     path.to_str()
         .ok_or_else(|| format!("import {source}: {} is not UTF-8", path.display()))
 }
@@ -140,7 +151,7 @@ fn compiled(source: &str, found: PathBuf) -> Result<PathBuf, String> {
 /// `path` with `.` segments dropped and each `..` taking off the
 /// segment before it, without asking the file system (Bun and Node
 /// join specifiers this way: `./a/../b` needs no directory `a`).
-fn lexical(path: &Path) -> PathBuf {
+pub(super) fn lexical(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for c in path.components() {
         match c {
