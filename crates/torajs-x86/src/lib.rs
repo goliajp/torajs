@@ -18,6 +18,8 @@
 //! `movzx16_rm`, where it is the width of the source (the destination
 //! is always 32-bit, zero-extended to 64); a digit after the operand
 //! letters, as in `mov_ri32` and `mov_mi32`, is the immediate's width.
+//! `rel32` names a pc-relative target field, and `cc` in a name takes a
+//! [`Cond`] as the first argument.
 //! A 32-bit form that writes a register zeroes its upper half, as the
 //! hardware does.
 //!
@@ -35,6 +37,8 @@
 //! - logic: `and` `or` `xor` like `add`; `not_r`; `shl` `shr` `sar`
 //!   as `_ri` and `_rcl`; `bsf_rr` `bsr_rr` `popcnt_rr`; `bt_ri`;
 //!   `cmovcc_rr` `cmovcc_rm`; each also in 32 bits; and `setcc8_r`
+//! - control flow: `jmp_rel32` `jcc_rel32` `call_rel32` `jmp_r`
+//!   `call_r` `ret` `push_r` `pop_r` `nop` (1 to 9 bytes) `ud2` `int3`
 //!
 //! A rip-relative field comes pre-filled with the addend of an
 //! `R_X86_64_PC32` relocation, the convention of LLVM and the GNU
@@ -58,6 +62,7 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs, missing_debug_implementations)]
 
+mod ctrl;
 mod insn;
 mod int_arith;
 mod int_logic;
@@ -65,6 +70,9 @@ mod int_mov;
 mod mem;
 mod reg;
 
+pub use ctrl::{
+    call_r, call_rel32, int3, jcc_rel32, jmp_r, jmp_rel32, nop, pop_r, push_r, ret, ud2,
+};
 pub use insn::{Insn, patch_rel32};
 pub use int_arith::{
     add_mr, add_ri, add_rm, add_rr, add32_mr, add32_ri, add32_rm, add32_rr, cdq, cmp_mi, cmp_mr,

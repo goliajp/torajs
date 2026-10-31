@@ -32,4 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one-byte-shorter `D1` form for a count of 1) and by cl (`_rcl`);
   `bsf_rr`, `bsr_rr`, `popcnt_rr` (x86-64-v2); `bt_ri`; `cmovcc_rr`,
   `cmovcc_rm`; each with a 32-bit form; and `setcc8_r`.
+- Control flow: `jmp_rel32`, `jcc_rel32` and `call_rel32` (field
+  pre-filled with the `-4` addend), `jmp_r`, `call_r`, `ret`, `push_r`,
+  `pop_r`, `nop` (the recommended 1- to 9-byte forms), `ud2`, `int3`.
 - `no_std` without `alloc`; no dependencies; no `unsafe`.
