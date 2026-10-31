@@ -50,8 +50,10 @@ pub(in super::super) fn inherited(
     let mut scope = Scope::new(func, dom, &constraints, block_defs);
     let preds = reachable_preds(func, dom);
     let merges = {
+        // a value no entry names gathers nothing at any block
         let mut cells: Vec<ValueId> = block_defs.iter().flatten().copied().collect();
         cells.extend_from_slice(&watched);
+        scope.retain_named(&mut cells);
         let mut entered_from = vec![false; n];
         for ps in preds.per_block().filter(|ps| ps.len() >= 2) {
             for &p in ps {
@@ -168,6 +170,15 @@ impl<'a> Scope<'a> {
             }
         }
         scope
+    }
+
+    /// Keep the values some recorded entry speaks of.
+    fn retain_named(&self, values: &mut Vec<ValueId>) {
+        let mut named = vec![false; self.func.values.len()];
+        for e in &self.entries {
+            named[e.c.value().0 as usize] = true;
+        }
+        values.retain(|v| named[v.0 as usize]);
     }
 
     /// Record `c`, set at reachable block `a`'s entry at position `pos`.
