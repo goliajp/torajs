@@ -18,6 +18,38 @@ pub(crate) enum RetFace {
     Any,
 }
 
+impl RetFace {
+    /// The clone's return annotation, off the original's `declared`. A
+    /// value-escape clone erases a TypeVar return annotation (the
+    /// AST-side `__T`, one of `type_params`) to `any` too: the clone
+    /// has no type params to bind it.
+    pub(super) fn ann(
+        self,
+        type_params: Option<&Vec<String>>,
+        declared: Option<String>,
+    ) -> Option<String> {
+        match (&declared, self) {
+            (_, RetFace::Any) => Some("any".to_string()),
+            (Some(rt), RetFace::EraseTypeVar) if type_params.is_some_and(|t| t.contains(rt)) => {
+                Some("any".to_string())
+            }
+            _ => declared,
+        }
+    }
+
+    /// The clone's registered return type, off the original's `rty`.
+    /// The value-escape channel erases a TypeVar return: the clone's
+    /// body re-infers under `any` params, and a leftover TypeVar face
+    /// would re-reject the binding's call.
+    pub(super) fn ty(self, rty: Box<Type>) -> Box<Type> {
+        match self {
+            RetFace::Any => Box::new(Type::Any),
+            RetFace::EraseTypeVar if matches!(*rty, Type::TypeVar(_)) => Box::new(Type::Any),
+            _ => rty,
+        }
+    }
+}
+
 /// What a widened param slot becomes: the array channel rewrites
 /// `Array(Any)`-admitted params to `any[]`; the scalar channel (both
 /// the value-escape TypeVar erase and the r380 `Any`-arg-into-
