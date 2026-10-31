@@ -202,8 +202,10 @@ pub fn parse(text: &str) -> Result<Value, JsonError> {
     Ok(v)
 }
 
+mod jsonc;
 mod parser;
 mod string;
+pub use jsonc::parse_jsonc;
 use parser::Parser;
 pub use string::JsonString;
 

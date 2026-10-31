@@ -27,3 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `"main"` (`load_path`); `NODE_MODULES_EXTENSIONS` and
   `MAIN_FIELD_EXTENSIONS` (Bun's probing orders).
 - `Module`, what `Resolver` resolves a specifier to (non-exhaustive).
+- `Tsconfig` (`extends`, `compilerOptions.paths` and, as written,
+  `compilerOptions.baseUrl` from a `tsconfig.json` / `jsconfig.json`),
+  `TsconfigPaths` (an exact key first, then the `*` key with the longest
+  prefix, then the longest suffix), and `json::parse_jsonc` (comments,
+  trailing commas and a leading byte order mark).

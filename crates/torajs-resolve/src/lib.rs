@@ -13,6 +13,7 @@
 //! | [`resolve_file`] | extension and `index` probing | Bun's resolver |
 //! | [`Resolver`] | packages in `node_modules`, self-reference, `#` imports, `"main"` | Node `PACKAGE_RESOLVE`, `LOOKUP_PACKAGE_SCOPE`; Bun where they differ |
 //! | [`PackageJson`], [`json`] | an order-preserving `package.json` reader | RFC 8259, `JSON.parse` key order |
+//! | [`Tsconfig`] | `compilerOptions.paths` and `extends` from a `tsconfig.json` | TypeScript `paths`; Bun where they differ |
 //!
 //! Anything that needs a file system takes it from the caller:
 //! [`resolve_file`] through an `is_file` callback, [`Resolver`] through
@@ -47,6 +48,7 @@ mod path;
 mod segment;
 mod specifier;
 mod target;
+mod tsconfig_paths;
 
 pub use error::ResolveError;
 pub use package::{FileSystem, Module, Resolver};
@@ -59,3 +61,4 @@ pub use specifier::{
     BUILTINS, SCHEME_ONLY_BUILTINS, Specifier, Subpath, is_builtin, is_builtin_without_scheme,
 };
 pub use target::{Resolved, pattern_key_compare, resolve_exports, resolve_imports};
+pub use tsconfig_paths::{Tsconfig, TsconfigPaths};

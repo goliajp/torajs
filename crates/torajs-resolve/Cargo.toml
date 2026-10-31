@@ -1,6 +1,6 @@
 [package]
 name = "torajs-resolve"
-description = "Dependency-free no_std module specifier resolution: Node's ESM resolution algorithm for package.json \"exports\" and \"imports\", specifier and builtin classification, an order-preserving package.json reader, and Bun's file-extension probing order. The file system is supplied by the caller."
+description = "Dependency-free no_std module specifier resolution: Node's ESM resolution algorithm for package.json \"exports\" and \"imports\", specifier and builtin classification, an order-preserving package.json reader, tsconfig.json \"paths\" mapping, and Bun's file-extension probing order. The file system is supplied by the caller."
 keywords = ["resolver", "esm", "package-json", "exports", "no-std"]
 categories = ["development-tools", "no-std", "parser-implementations"]
 readme = "README.md"
