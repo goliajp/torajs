@@ -23,44 +23,17 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use torajs_resolve::{PackageJson, Resolver};
-
 use crate::ast::{Ast, Stmt};
 use crate::{lexer, parser};
+
+mod locate;
+mod primitive;
+pub(super) use locate::declaration_for;
+use primitive::primitive_only;
 
 /// A module's declared types, by the name of the declaration in the
 /// module, as annotations.
 pub(super) type Faces = HashMap<String, String>;
-
-/// The declaration file of the JavaScript module `js`, if it has one.
-pub(super) fn declaration_for(js: &Path) -> Option<PathBuf> {
-    let ext = match js.extension()?.to_str()? {
-        "js" => "d.ts",
-        "mjs" => "d.mts",
-        "cjs" => "d.cts",
-        _ => return None,
-    };
-    package_types(js).or_else(|| Some(js.with_extension(ext)).filter(|p| p.is_file()))
-}
-
-/// The `"types"` of the nearest package, when `js` is its main entry
-/// and the package has no `"exports"`.
-fn package_types(js: &Path) -> Option<PathBuf> {
-    let dir = js
-        .ancestors()
-        .skip(1)
-        .find(|d| d.join("package.json").is_file())?;
-    let text = std::fs::read_to_string(dir.join("package.json")).ok()?;
-    let pkg = PackageJson::parse(&text).ok()?;
-    let types = pkg.types()?;
-    if pkg.exports().is_some() {
-        return None;
-    }
-    let fs = super::resolve_path::HostFs;
-    let main = Resolver::new(&fs, &[]).load_path(&format!("{}/", dir.to_str()?))?;
-    let same = Path::new(&main).canonicalize().ok()? == js.canonicalize().ok()?;
-    same.then(|| dir.join(types))
-}
 
 /// The faces the declaration file of `js` gives the declarations of
 /// `lib`, the module's statements, whose exports the file's type
@@ -242,32 +215,6 @@ impl Reader {
             }            _ => Err("a statement a declaration file reader does not carry".into()),
         }
     }
-}
-
-/// Whether the annotation `ann` names no type but a primitive one: a
-/// named type would resolve against the importer's own declarations,
-/// not the declaration file's.
-fn primitive_only(ann: &str) -> bool {
-    const KNOWN: &[&str] = &[
-        "number",
-        "string",
-        "boolean",
-        "bigint",
-        "symbol",
-        "any",
-        "unknown",
-        "void",
-        "undefined",
-        "null",
-        "never",
-        "__fn",
-        "__rest",
-        "__nullable",
-    ];
-    !ann.contains(['"', '\'', '`'])
-        && ann
-            .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
-            .all(|w| w.is_empty() || KNOWN.contains(&w))
 }
 
 /// The faces `faces` (by export name) by the name of the declaration of
