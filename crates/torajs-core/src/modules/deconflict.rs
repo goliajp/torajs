@@ -312,6 +312,8 @@ pub(super) use decl_shape::{is_class_decl, rename_top_decl, top_value_decl_name}
 mod seed;
 pub(super) use seed::{SeedNames, extend_seen_with_lib, seed_seen_names};
 mod alias_rename;
+mod import_bindings;
+pub(super) use import_bindings::mangle_colliding_import_bindings;
 mod class_rename;
 pub(super) use class_rename::{
     LibTableDelta, diff_class_tables, snapshot_class_tables, type_param_shadows,

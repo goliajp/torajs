@@ -136,6 +136,24 @@ pub(crate) fn carry_rest_packed(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]
     }
 }
 
+/// A call's stated type arguments, onto its clone with this body's
+/// type parameters substituted (`new L<T[]>(...)` in `L<number>`'s
+/// specialization states `L<number[]>`).
+pub(crate) fn carry_type_args(
+    owned_ast: &mut Ast,
+    id_map: &[(ExprId, ExprId)],
+    subst: &[(String, String)],
+) {
+    for &(old, new) in id_map {
+        if let Some(spellings) = owned_ast.call_type_args.get(&old) {
+            let spelled = (spellings.iter())
+                .map(|a| crate::ssa_lower::substitute_in_ann(a, subst))
+                .collect();
+            owned_ast.call_type_args.insert(new, spelled);
+        }
+    }
+}
+
 /// The alt node of a speculative rewrite is no node of the cloned
 /// body: rebuild it over the clone's own receiver and arguments. A body
 /// the program's own check walked (a lifted closure, a plain function's
@@ -194,9 +212,9 @@ pub(crate) fn check_clone(
     let (rename, closure_ids) = crate::check_monomorph_closures::clone_spec_closures(
         c,
         owned_ast,
-        suffix,
-        id_map,
+        (suffix, id_map),
         (subst, true),
+        None,
     );
     carry_speculative(owned_ast, id_map);
     let saved_spec_body = std::mem::replace(&mut c.checking_spec_body, true);

@@ -48,7 +48,8 @@ pub(super) fn hof_result_ann(
 /// when it has one (the seed only has to fit it), else the seed's
 /// type. `None` — no seed, an annotation the sniff cannot spell, or no
 /// legible seed — keeps the caller's element type, the seedless
-/// overloads' `T`.
+/// overloads' `T`. A callback typed `(prev: any, ..) => any` binds `U`
+/// to `any` whatever the seed: the accumulator is whatever it returns.
 pub(super) fn reduce_result_ann(
     exprs: &[Expr],
     args: &[ExprId],
@@ -58,10 +59,17 @@ pub(super) fn reduce_result_ann(
     if args.len() < 2 {
         return None;
     }
-    let acc = match exprs.get(args[0].0 as usize)? {
-        Expr::Closure { fn_name, .. } => fn_sigs.get(fn_name).and_then(|s| first_param_ann(s)),
+    let sig = match exprs.get(args[0].0 as usize)? {
+        Expr::Closure { fn_name, .. } => fn_sigs.get(fn_name),
         _ => None,
     };
+    if sig.is_some_and(|s| {
+        (s.starts_with("__fn(any|") || s.starts_with("__fn(any)"))
+            && fn_ann_ret_raw(s) == Some("any")
+    }) {
+        return Some("any".to_string());
+    }
+    let acc = sig.and_then(|s| first_param_ann(s));
     match acc {
         Some(u) => simple_ann(&u),
         None => seed.and_then(|u| simple_ann(&u)),
@@ -126,9 +134,13 @@ pub(super) fn callback_ret_ann(
 /// `__fn(P|..)->(R)` → `R`, for a simple `R` only: a composite `R` has
 /// no `R[]` spelling this sniff can safely mint.
 fn fn_ann_ret(ann: &str) -> Option<String> {
+    simple_ann(fn_ann_ret_raw(ann)?)
+}
+
+fn fn_ann_ret_raw(ann: &str) -> Option<&str> {
     let rest = ann.strip_prefix("__fn(")?;
     let close = crate::type_ann_fnsig::close_paren(rest)?;
-    simple_ann(crate::type_ann_fnsig::ret_of_tail(&rest[close + 1..])?)
+    crate::type_ann_fnsig::ret_of_tail(&rest[close + 1..])
 }
 
 fn simple_ann(ret: &str) -> Option<String> {
@@ -146,14 +158,19 @@ mod tests {
     /// `reduce(cb, seed)` where the callback's accumulator parameter is
     /// annotated `acc` (or not), against a seed typed `seed`.
     fn reduce(acc: Option<&str>, seed: Option<&str>) -> Option<String> {
+        reduce_sig(acc.map(|a| format!("__fn({a}|number)->(any)")), seed)
+    }
+
+    /// `reduce(cb, seed)` where the callback's signature is `sig`.
+    fn reduce_sig(sig: Option<String>, seed: Option<&str>) -> Option<String> {
         let cb = Expr::Closure {
             fn_name: "__cb".into(),
             captures: Vec::new(),
         };
         let exprs = [cb, Expr::Number(0.0)];
         let mut sigs = HashMap::new();
-        if let Some(a) = acc {
-            sigs.insert("__cb".to_string(), format!("__fn({a}|number)->(any)"));
+        if let Some(s) = sig {
+            sigs.insert("__cb".to_string(), s);
         }
         super::reduce_result_ann(
             &exprs,
@@ -174,5 +191,28 @@ mod tests {
         // type: the seed's narrower one is not the answer
         assert_eq!(reduce(Some("__union(number|string)"), Some("string")), None);
         assert_eq!(reduce(None, None), None);
+    }
+
+    #[test]
+    fn an_any_to_any_callback_answers_any_whatever_the_seed() {
+        let sig = |s: &str| Some(s.to_string());
+        assert_eq!(
+            reduce_sig(sig("__fn(any|number)->(any)"), Some("number")).as_deref(),
+            Some("any")
+        );
+        assert_eq!(
+            reduce_sig(sig("__fn(any)->(any)"), Some("number")).as_deref(),
+            Some("any")
+        );
+        // an any accumulator that returns a typed value is not the rule:
+        // the seed decides, as with no annotation
+        assert_eq!(
+            reduce_sig(sig("__fn(any|number)->(number)"), Some("number")).as_deref(),
+            Some("number")
+        );
+        assert_eq!(
+            reduce_sig(sig("__fn(number|any)->(any)"), Some("string")).as_deref(),
+            Some("number")
+        );
     }
 }

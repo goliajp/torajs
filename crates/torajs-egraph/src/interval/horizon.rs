@@ -57,6 +57,12 @@ impl Horizon {
         (Self { counters }, t)
     }
 
+    /// Whether `cell` is a counter, whose cap reads the facts of its
+    /// inits.
+    pub(super) fn is_counter(&self, cell: ValueId) -> bool {
+        self.counters.contains_key(&cell)
+    }
+
     /// `v`, the next fact of `cell`, capped when `cell` is a counter.
     pub(super) fn cap(&self, cell: ValueId, v: AbsVal, state: &super::State) -> AbsVal {
         match self.counters.get(&cell) {

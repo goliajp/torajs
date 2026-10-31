@@ -35,6 +35,19 @@ pub(in crate::check_monomorph_any_widen) struct Twinnable {
 /// The `any`-alias devirtualization asks it too, to keep on the `any`
 /// lane only calls whose target this lane will twin.
 pub(crate) fn twin_clone_params(ast: &Ast, target: &str, recv: bool) -> Option<Vec<Param>> {
+    clone_params(ast, target, recv, false)
+}
+
+/// [`twin_clone_params`] with a receiver head, for an object literal's
+/// accessor body: one that reads `arguments` also carries its argv
+/// pointer, right before `__this` (`arguments_object_objlit_argv`). The
+/// twin keeps the pointer, so its adapter feeds it as the original's
+/// does and the cloned body builds its arguments object from it.
+pub(crate) fn objlit_accessor_twin_params(ast: &Ast, target: &str) -> Option<Vec<Param>> {
+    clone_params(ast, target, true, true)
+}
+
+fn clone_params(ast: &Ast, target: &str, recv: bool, argv_head: bool) -> Option<Vec<Param>> {
     let (params, type_params, is_generator) = ast.stmts.iter().find_map(|s| match s {
         Stmt::FnDecl {
             name,
@@ -54,8 +67,14 @@ pub(crate) fn twin_clone_params(ast: &Ast, target: &str, recv: bool) -> Option<V
     );
     let params = params[usize::from(lifted)..].to_vec();
     let implicit_generic = !lifted && params.iter().any(|p| !p.is_rest && p.type_ann.is_none());
+    let argv_head = usize::from(
+        argv_head
+            && lifted
+            && params.first().is_some_and(|p| p.name == "__torajs_argv")
+            && params.get(1).is_some_and(|p| p.name == "__this"),
+    );
     let recv_head = usize::from(
-        recv && params.first().is_some_and(|p| p.name == "__this")
+        recv && params.get(argv_head).is_some_and(|p| p.name == "__this")
             && if lifted {
                 ast.fnexpr_recv_fns.contains(target)
             } else {
@@ -67,18 +86,22 @@ pub(crate) fn twin_clone_params(ast: &Ast, target: &str, recv: bool) -> Option<V
         && !is_generator
         && (!ast.async_generator_fns.contains(target)
             || crate::ast::minted_generator_any_twin(ast, target).is_some())
-        && params[recv_head + factory_argv..].iter().all(|p| {
-            !matches!(
-                p.name.as_str(),
-                "__env" | "__this" | "__torajs_argv" | crate::ast::GEN_ARGV_PARAM
-            ) && p.name != crate::ast::new_target_param::NEW_TARGET
-        });
+        && params[argv_head + recv_head + factory_argv..]
+            .iter()
+            .all(|p| {
+                !matches!(
+                    p.name.as_str(),
+                    "__env" | "__this" | "__torajs_argv" | crate::ast::GEN_ARGV_PARAM
+                ) && p.name != crate::ast::new_target_param::NEW_TARGET
+            });
     plain.then_some(params)
 }
 
 /// The target `target` when this lane can twin it
 /// ([`twin_clone_params`]), declaring at least one non-rest struct,
-/// string, array, `number`, `boolean` or function-typed parameter. A body on the
+/// string, array, `number`, `boolean` or function-typed parameter, or a
+/// rest whose elements are typed (the adapter's rest probe hands a
+/// tail that does not fit to the twin). A body on the
 /// hidden-argc tier counts only the parameters it may read: one it
 /// never reads binds whatever the call hands it unseen.
 pub(in crate::check_monomorph_any_widen) fn widenable_target(
@@ -114,7 +137,10 @@ pub(in crate::check_monomorph_any_widen) fn widenable_target(
     let shaped = anns().any(|ann| {
         struct_shaped_ann(ann, &c.aliases, &c.generic_alias_decls)
             || !headless && str_or_arr_ann(ann, &c.aliases, &c.generic_alias_decls)
-    });
+    }) || !headless
+        && params[recv_head..]
+            .last()
+            .is_some_and(super::closure::typed_rest);
     let scalar = !headless
         && anns().any(|ann| {
             matches!(

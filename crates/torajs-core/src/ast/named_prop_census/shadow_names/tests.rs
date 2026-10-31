@@ -219,7 +219,7 @@ fn a_member_kind_is_the_kind_of_the_slot_the_lowering_gives_it() {
             &mut Vec::new(),
             &Default::default(),
             &mut Vec::new(),
-            &mut HashMap::new(),
+            &mut Default::default(),
         );
         assert_eq!(
             SlotKind::of_member(&checked),

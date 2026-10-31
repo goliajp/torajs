@@ -1,6 +1,6 @@
 //! One block of a round of the ascent: evaluate what has to be
-//! evaluated, take the rest from the memo, and hand each cell def's
-//! value to the round's join.
+//! evaluated, take the rest from the memo, and mark the cells a def of
+//! which gave a new value.
 
 use std::cell::Cell;
 
@@ -17,7 +17,7 @@ use super::{lookup, opaque_for, square};
 
 pub(super) struct Walk<'r, 'a> {
     pub(super) func: &'r Function,
-    /// per value, its cell's slot in `contrib`, `u32::MAX` for none
+    /// per value, its cell's slot in `dirty`, `u32::MAX` for none
     pub(super) slot: &'r [u32],
     /// per block, whether a square bound is live in it
     pub(super) squares: &'r [bool],
@@ -26,29 +26,24 @@ pub(super) struct Walk<'r, 'a> {
     /// the merge ranges this round reads
     pub(super) merged: &'r [Option<NumFact>],
     pub(super) state: &'r mut State,
-    /// per cell, the join of the defs this round evaluated
-    pub(super) contrib: &'r mut [Option<AbsVal>],
+    /// per cell, whether a def of it gave a new value
+    pub(super) dirty: &'r mut [bool],
     pub(super) live: &'r mut Live<'a>,
     pub(super) memo: &'r mut Memo,
     /// the roots of the square bounds this round reads
     pub(super) roots: &'r mut Vec<i128>,
 }
 
-impl Walk<'_, '_> {
-    /// Walk block `bid`; whether the state of a single def moved.
+impl<'r> Walk<'r, '_> {
+    /// Walk block `bid`; whether the state of a single def moved. A
+    /// block nothing it reads moved in is skipped: its defs would give
+    /// what they gave.
     pub(super) fn block(&mut self, bid: BlockId) -> bool {
-        let func = self.func;
-        let slot = self.slot;
         let bi = bid.0 as usize;
-        let block = &func.blocks[bi];
         if !self.squares[bi] && self.memo.unmoved(bi) {
-            for (j, ev) in self.memo.cell_defs(bi) {
-                let r = block.insts[j].result.expect("a cell def has a result");
-                let e = self.contrib[slot[r.0 as usize] as usize].get_or_insert(AbsVal::Bottom);
-                *e = e.join(ev);
-            }
             return false;
         }
+        let block = &self.func.blocks[bi];
         let mut changed = false;
         // the block's constraints are entered once an instruction
         // has to be evaluated, with the cell defs before it killed
@@ -59,48 +54,27 @@ impl Walk<'_, '_> {
         }
         for (j, inst) in block.insts.iter().enumerate() {
             let Some(r) = inst.result else { continue };
-            let elem_root = match self.elems.reads.is_empty() {
-                true => None,
-                false => self.elems.reads.get(&r),
-            };
-            let k = slot[r.0 as usize];
-            let ev = match self.memo.reuse(bi, j, &inst.kind, elem_root.is_some()) {
-                // a single def's state is the value it was last given
+            let k = self.slot[r.0 as usize];
+            let reused = self
+                .memo
+                .reuse(bi, j, &inst.kind, self.elem_root(r).is_some());
+            let ev = match reused {
+                // a single def's state is the value it was last given,
+                // and a cell def's value is already in its join
                 Some(_) if k == u32::MAX => continue,
-                Some(ev) => ev,
-                None => {
-                    if !entered {
-                        self.live.enter(bid, self.merged);
-                        for d in block.insts[..j].iter().filter_map(|i| i.result) {
-                            if slot[d.0 as usize] != u32::MAX {
-                                self.live.kill(d);
-                            }
-                        }
-                        entered = true;
-                    }
-                    let ty = func.values[r.0 as usize].ty;
-                    let (ev, read) = eval_at(&inst.kind, ty, self.state, self.live);
-                    // The load of a tracked element answers with the
-                    // element point rather than the opaque default.
-                    // Only for numeric results — a pointer element
-                    // carries no interval and no consumer wants one.
-                    let ev = match elem_root {
-                        Some(root) if matches!(ty, Type::I64 | Type::F64) => {
-                            self.elem_state.get(root).copied().unwrap_or(AbsVal::Bottom)
-                        }
-                        _ => ev,
-                    };
-                    self.memo.record(bi, j, ev, read);
-                    ev
-                }
+                Some(_) => None,
+                None => Some(self.eval(bid, j, &mut entered)),
             };
             if k != u32::MAX {
-                let e = self.contrib[k as usize].get_or_insert(AbsVal::Bottom);
-                *e = e.join(ev);
                 if entered {
                     self.live.kill(r);
                 }
-            } else if self.state.get(&r) != Some(&ev) {
+                if let Some((_, true)) = ev {
+                    self.dirty[k as usize] = true;
+                }
+            } else if let Some((ev, _)) = ev
+                && self.state.get(&r) != Some(&ev)
+            {
                 self.state.insert(r, ev);
                 self.memo.moved(r);
                 changed = true;
@@ -108,6 +82,46 @@ impl Walk<'_, '_> {
         }
         self.memo.walked(bi);
         changed
+    }
+
+    /// The element point `r` loads, when it loads a tracked one.
+    fn elem_root(&self, r: ValueId) -> Option<&'r ValueId> {
+        match self.elems.reads.is_empty() {
+            true => None,
+            false => self.elems.reads.get(&r),
+        }
+    }
+
+    /// Evaluate instruction `j` of block `bid`, entering the block's
+    /// constraints first unless `entered`, and record the value; it,
+    /// and whether it is other than the last one.
+    fn eval(&mut self, bid: BlockId, j: usize, entered: &mut bool) -> (AbsVal, bool) {
+        let func = self.func;
+        let block = &func.blocks[bid.0 as usize];
+        let inst = &block.insts[j];
+        let r = inst.result.expect("an evaluated instruction has a result");
+        if !*entered {
+            self.live.enter(bid, self.merged);
+            for d in block.insts[..j].iter().filter_map(|i| i.result) {
+                if self.slot[d.0 as usize] != u32::MAX {
+                    self.live.kill(d);
+                }
+            }
+            *entered = true;
+        }
+        let ty = func.values[r.0 as usize].ty;
+        let (ev, read) = eval_at(&inst.kind, ty, self.state, self.live);
+        // The load of a tracked element answers with the element point
+        // rather than the opaque default. Only for numeric results — a
+        // pointer element carries no interval and no consumer wants one.
+        let ev = match self.elem_root(r) {
+            Some(root) if matches!(ty, Type::I64 | Type::F64) => {
+                self.elem_state.get(root).copied().unwrap_or(AbsVal::Bottom)
+            }
+            _ => ev,
+        };
+        let new = self.memo.record(bid.0 as usize, j, ev, read);
+        (ev, new)
     }
 }
 

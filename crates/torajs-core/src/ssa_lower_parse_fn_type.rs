@@ -10,7 +10,7 @@
 use crate::ast::{GenericStructDecls, PropKey};
 use std::collections::HashMap;
 
-use crate::ssa::{self, Type};
+use crate::ssa::Type;
 use crate::ssa_lower::intern_fn_sig;
 use crate::ssa_lower_parse_type::parse_type;
 
@@ -30,7 +30,7 @@ pub(crate) fn try_parse_fn_type(
     fn_sigs: &mut Vec<(Vec<Type>, Type)>,
     generic_struct_decls: &GenericStructDecls,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    inst_memo: &mut HashMap<String, ssa::StructId>,
+    inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
 ) -> Option<Type> {
     let rest = s.strip_prefix("__fn(")?;
     let bytes = rest.as_bytes();

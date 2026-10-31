@@ -22,6 +22,7 @@
 //! sweep re-tightens bounds the refinement can recover (the
 //! `i <= 1e6` loop-counter shape).
 
+mod ascent;
 mod cache;
 mod def_shapes;
 mod edge;
@@ -53,6 +54,7 @@ use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{Function, Module, Type, ValueId};
 
+use ascent::{Cells, step_elems};
 use def_shapes::def_shapes;
 use live::Live;
 use lookup::lookup;
@@ -61,7 +63,6 @@ use refine::Constraints;
 use state::State;
 use torajs_core::ssa::dominator::DominatorTree;
 use walk::Walk;
-use widen::step;
 
 /// Ascending rounds that widen through the thresholds; past it a
 /// growing bound jumps straight to its sentinel, so the ascent still
@@ -155,26 +156,9 @@ pub fn analyze_function_in(
     for p in &func.params {
         state.insert(*p, opaque_for(func.values[p.0 as usize].ty));
     }
-
-    // each cell's slot in the per-round join, a flat table
-    let mut cell_ids: Vec<ValueId> = cells.iter().copied().collect();
-    cell_ids.sort_unstable_by_key(|v| v.0);
-    let mut slot = vec![u32::MAX; func.values.len()];
-    for (k, c) in cell_ids.iter().enumerate() {
-        slot[c.0 as usize] = k as u32;
-    }
-    // per cell, the join of the defs this round evaluated (none for a
-    // cell no reached block writes)
-    let mut contrib: Vec<Option<AbsVal>> = vec![None; cell_ids.len()];
-
     let mut live = Live::new(&inherited, func.values.len());
-    let mut memo = Memo::new(
-        func,
-        &inherited,
-        &merges,
-        |v| slot[v.0 as usize] != u32::MAX,
-        |v| elems.reads.contains_key(&v),
-    );
+    let mut memo = Memo::new(func, &inherited, &merges, |v| elems.reads.contains_key(&v));
+    let mut cells = Cells::new(&cells, func, &memo, &horizon);
     let squares = inherited.square_blocks();
     let mut stable_since = None;
     // the merge ranges, indexed like the joins of `merges`
@@ -198,13 +182,13 @@ pub fn analyze_function_in(
 
         let mut walk = Walk {
             func,
-            slot: &slot,
+            slot: &cells.slot,
             squares: &squares,
             elems: &elems,
             elem_state: &elem_state,
             merged: &merged,
             state: &mut state,
-            contrib: &mut contrib,
+            dirty: &mut cells.dirty,
             live: &mut live,
             memo: &mut memo,
             roots: &mut roots,
@@ -213,47 +197,9 @@ pub fn analyze_function_in(
             changed |= walk.block(bid);
         }
 
-        for (root, ws) in &elems.writes {
-            let new = ws
-                .iter()
-                .fold(AbsVal::Bottom, |acc, op| acc.join(lookup(op, &state, &[])));
-            let old = elem_state.get(root).copied().unwrap_or(AbsVal::Bottom);
-            let next = step(old, new, narrowing, round, thresholds);
-            if next != old {
-                elem_state.insert(*root, next);
-                memo.elems_moved();
-                changed = true;
-            }
-        }
-        // every cell steps from the same state: a counter's cap reads
-        // its init cells, so updating in place would let map order
-        // decide which of them it sees
-        let stepped: Vec<(ValueId, AbsVal)> = contrib
-            .iter_mut()
-            .zip(&cell_ids)
-            .filter_map(|(c, &cell)| {
-                let new = c.take()?;
-                let old = state.get(&cell).copied().unwrap_or(AbsVal::Bottom);
-                let next = step(old, new, narrowing, round, thresholds);
-                let capped = horizon.cap(cell, next, &state);
-                // past the threshold budget a counter whose cap still
-                // moves takes the uncapped bound: the cap follows an init
-                // that is itself growing, one horizon a round, and two
-                // counters seeding each other would climb toward the end
-                // of i64 that way for thousands of rounds
-                let next = if narrowing || round < MAX_ASCEND || capped == old {
-                    capped
-                } else {
-                    next
-                };
-                (next != old).then_some((cell, next))
-            })
-            .collect();
-        for (cell, next) in stepped {
-            state.insert(cell, next);
-            memo.moved(cell);
-            changed = true;
-        }
+        let at = (narrowing, round, thresholds);
+        changed |= step_elems(&elems, &mut elem_state, &state, &mut memo, at);
+        changed |= cells.step(&mut state, &mut memo, &horizon, at);
 
         match (narrowing, changed) {
             (false, false) => stable_since = Some(round),

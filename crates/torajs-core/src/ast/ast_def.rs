@@ -309,6 +309,15 @@ pub struct Ast {
     /// releases it (`ssa_lower_void_entry`). Filled by
     /// `apply_closure_ann_updates`.
     pub void_slot_value_fns: std::collections::HashSet<String>,
+    /// Lifted closures whose parameter annotations were seeded from the
+    /// position they were passed to (a builtin callback slot, a
+    /// fn-typed parameter), by closure name: the seeded parameter
+    /// indices, counting the `__env` head. The seed is read off the
+    /// surrounding function's parameter types, so a clone of that
+    /// function with a parameter widened to `any` resets these slots
+    /// (`check_monomorph_any_widen::closure_anns`). Filled by
+    /// `apply_closure_ann_updates`.
+    pub inferred_closure_params: std::collections::BTreeMap<String, Vec<usize>>,
     /// Each function's source span (start, end) → whether the program
     /// wrote its return type, as opposed to the compiler inferring it.
     /// Filled at parse by `ast::ret_written`; read through

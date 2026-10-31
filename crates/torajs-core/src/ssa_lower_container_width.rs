@@ -108,6 +108,11 @@ fn ty_reaches(
             if seen.contains(&s) {
                 return false;
             }
+            // a layout not written yet is a generic instantiation still
+            // being expanded or deferred: a nominal sid, like a cycle
+            if struct_layouts[s.0 as usize].is_empty() {
+                return true;
+            }
             seen.push(s);
             struct_layouts[s.0 as usize]
                 .clone()

@@ -19,7 +19,8 @@ use super::nullish_skip_cond;
 /// (recursive same-sid children route through `value_drop_heap`) and
 /// the T-26 cycle-collector hooks for class sids.
 pub(super) fn emit_drop_obj(ctx: &mut LowerCtx, val: Operand, sid: crate::ssa::StructId) {
-    if ctx.drop_inline_stack.contains(&sid.0) {
+    // a deferred generic instantiation has no layout to walk yet
+    if ctx.drop_inline_stack.contains(&sid.0) || ctx.inst_memo.is_deferred(sid) {
         ctx.f.append_void(
             ctx.cur_block,
             InstKind::Call(ctx.intrinsics.value_drop_heap, vec![val]),

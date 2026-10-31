@@ -8,7 +8,7 @@ use crate::ast::{GenericStructDecls, PropKey};
 use std::collections::HashMap;
 
 use crate::check_type_ann::split_top_pipe;
-use crate::ssa::{self, Type};
+use crate::ssa::Type;
 use crate::ssa_lower::substitute_in_ann;
 
 use super::{parse_struct_field_type, parse_type};
@@ -22,7 +22,7 @@ pub(super) fn parse_generic(
     fn_sigs: &mut Vec<(Vec<Type>, Type)>,
     generic_struct_decls: &GenericStructDecls,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    inst_memo: &mut HashMap<String, ssa::StructId>,
+    inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
 ) -> Option<Type> {
     let head = &s[..open_idx];
     if let Some((tp_names, fields, plain_optional_members)) =
@@ -82,22 +82,10 @@ pub(super) fn parse_generic(
                 inst_memo,
             ));
         }
-        // Reserve-first with a persistent memo (mirror of the
-        // non-generic V3-05 phase-1 reserved-sid scheme, and of
-        // the checker's in-flight ClassRef back-edge). A recursive
-        // alias (`type Rec<T> = { next: Rec<T> | null }`) mentions
-        // its own key while its fields are being parsed — the memo
-        // hit closes that back-edge on the reserved sid instead of
-        // recursing forever. The memo lives for the whole lower()
-        // so every mention of one key shares one nominal sid
-        // (instantiations are no longer structurally interned —
-        // nominal identity per key, rustc-style).
-        if let Some(sid) = inst_memo.get(s) {
-            return Some(Type::Obj(*sid));
-        }
-        let id = ssa::StructId(struct_layouts.len() as u32);
-        struct_layouts.push(Vec::new());
-        inst_memo.insert(s.to_string(), id);
+        let id = match inst_memo.claim(s, open_idx, struct_layouts) {
+            Ok(id) => id,
+            Err(sid) => return Some(Type::Obj(sid)),
+        };
         let mut layout: Vec<(PropKey, Type)> = Vec::with_capacity(fields.len());
         for (fname, fann) in &fields {
             let substituted = substitute_in_ann(fann, &subst);
@@ -130,6 +118,7 @@ pub(super) fn parse_generic(
             );
             layout.push((fname.clone(), fty));
         }
+        inst_memo.leave();
         struct_layouts[id.0 as usize] = layout;
         return Some(Type::Obj(id));
     }

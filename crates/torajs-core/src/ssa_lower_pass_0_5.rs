@@ -34,7 +34,7 @@ pub(crate) struct Pass05 {
     pub facts: crate::ssa_lower::proofs::ProgramFactsRc,
     pub generic_struct_decls: GenericStructDecls,
     pub struct_layouts: Vec<Vec<(PropKey, Type)>>,
-    pub inst_memo: HashMap<String, ssa::StructId>,
+    pub inst_memo: crate::ssa_lower_parse_type::InstMemo,
     pub class_name_to_tag: HashMap<String, u32>,
 }
 
@@ -64,7 +64,7 @@ pub(crate) fn run(
 
     let mut generic_struct_decls: GenericStructDecls = HashMap::new();
     let mut struct_layouts: Vec<Vec<(PropKey, Type)>> = std::mem::take(&mut module.struct_layouts);
-    let mut inst_memo: HashMap<String, ssa::StructId> = HashMap::new();
+    let mut inst_memo = crate::ssa_lower_parse_type::InstMemo::default();
     let mut class_sids: HashMap<String, ssa::StructId> = HashMap::new();
     for stmt in &ast.stmts {
         if let Stmt::TypeDecl {

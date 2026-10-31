@@ -160,6 +160,18 @@ pub(super) fn rename_class_artifacts(
     rewrite_anns(ast, lib_section, lib_expr_offset, &ClassRename { old, new });
 }
 
+/// The word substitution of one spelling over every annotation in the
+/// lib, for a renamed binding that is not a class decl of the lib.
+pub(super) fn rename_in_anns(
+    ast: &mut Ast,
+    lib_section: &mut [Stmt],
+    lib_expr_offset: usize,
+    old: &str,
+    new: &str,
+) {
+    rewrite_anns(ast, lib_section, lib_expr_offset, &ClassRename { old, new });
+}
+
 /// The class rename's ann face: the word substitution, skipping a
 /// decl whose own type parameter is spelled like the class.
 struct ClassRename<'a> {

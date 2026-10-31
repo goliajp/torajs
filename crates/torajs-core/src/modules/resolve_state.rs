@@ -41,6 +41,9 @@ pub(super) struct ResolveState {
     /// hidden-mangled export must re-inject bare, not trip the
     /// requested-collision reject (see `deconflict_lib_section`).
     pub(super) hidden_by_path: HashMap<PathBuf, HashMap<String, String>>,
+    /// Per path, the lib's own import bindings the census of names
+    /// moved (see `deconflict::mangle_colliding_import_bindings`).
+    pub(super) import_mangles_by_path: HashMap<PathBuf, HashMap<String, String>>,
     pub(super) mangle_seq: usize,
     /// Per path, each declaration's own name → the spelling it first
     /// landed under (see `repeat_request::bind_repeat_decls`).
@@ -100,6 +103,7 @@ impl ResolveState {
             seen_names: deconflict::seed_seen_names(ast, base_dir, conditions),
             mangled_by_path: HashMap::new(),
             hidden_by_path: HashMap::new(),
+            import_mangles_by_path: HashMap::new(),
             mangle_seq: 0,
             landed_by_path: HashMap::new(),
             ambient_classes: Vec::new(),

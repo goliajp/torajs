@@ -1,0 +1,11 @@
+s 3 1 1
+true 0 0
+true true
+L {
+  v: [ "s" ],
+  next: null,
+}
+L {
+  v: [ 2 ],
+  next: null,
+}

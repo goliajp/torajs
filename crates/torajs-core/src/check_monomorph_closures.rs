@@ -46,6 +46,9 @@ pub(crate) use prune::prune_unresolved_captures;
 /// re-check, so its records are unreliable), and lowering reads the
 /// same fresh ExprIds the retargets then land on.
 ///
+/// With `resets` (an any-widened clone) each closure clone resets the
+/// slots it inferred from the widened parameters before that check.
+///
 /// Returns the original-name → clone-name map, whose keys the caller
 /// feeds to the lower-side skip set, and the clones' id pairs. With
 /// `carry` (a generic specialization) each clone carries its
@@ -60,9 +63,9 @@ pub(crate) use prune::prune_unresolved_captures;
 pub(crate) fn clone_spec_closures(
     c: &mut Checker,
     owned_ast: &mut Ast,
-    spec_suffix: &str,
-    spec_body_id_map: &[(ExprId, ExprId)],
+    (spec_suffix, spec_body_id_map): (&str, &[(ExprId, ExprId)]),
     (subst, carry): (&[(String, String)], bool),
+    resets: Option<&crate::check_monomorph_any_widen::Resets>,
 ) -> (HashMap<String, String>, Vec<(ExprId, ExprId)>) {
     let mut rename: HashMap<String, String> = HashMap::new();
     let mut clone_ids: Vec<(ExprId, ExprId)> = Vec::new();
@@ -120,12 +123,18 @@ pub(crate) fn clone_spec_closures(
         if let Some(t) = c.globals.get(&orig).cloned() {
             c.globals.insert(clone_name.clone(), t);
         }
+        let mut return_type = return_type.as_ref().map(|rt| substitute_in_ann(rt, subst));
+        // an any-widened clone's resets land before the check below,
+        // which would otherwise read the original's inferred slots
+        if let Some(r) = resets {
+            r.apply(c, (&orig, &clone_name), &mut new_params, &mut return_type);
+        }
 
         let clone_decl = Stmt::FnDecl {
             name: clone_name,
             type_params: Vec::new(),
             params: new_params,
-            return_type: return_type.as_ref().map(|rt| substitute_in_ann(rt, subst)),
+            return_type,
             body: new_body,
             is_generator,
             span,
@@ -260,6 +269,9 @@ fn find_lifted_decl(ast: &Ast, name: &str) -> Option<LiftedDecl> {
 /// `FLAG_FN_ASYNC`, receiver-first), the pass-2B `.name` registry,
 /// and the checker's full-arguments value type.
 pub(crate) fn mirror_name_keyed_tables(ast: &mut Ast, orig: &str, clone: &str) {
+    if let Some(v) = ast.inferred_closure_params.get(orig).cloned() {
+        ast.inferred_closure_params.insert(clone.to_string(), v);
+    }
     if let Some(v) = ast.closure_self_names.get(orig).cloned() {
         ast.closure_self_names.insert(clone.to_string(), v);
     }

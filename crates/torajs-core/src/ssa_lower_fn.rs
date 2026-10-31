@@ -68,7 +68,7 @@ pub(crate) fn lower_fn(
     baked_regex_buf: &mut Vec<BakedRegexEntry>,
     fn_sigs: &mut Vec<(Vec<Type>, Type)>,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    inst_memo: &mut HashMap<String, ssa::StructId>,
+    inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
     generic_struct_decls: &GenericStructDecls,
     string_id_base: usize,
     closure_captures: &mut HashMap<String, Vec<(String, Type, bool)>>,
@@ -265,7 +265,7 @@ fn setup_fn_params(
     fn_sigs: &mut Vec<(Vec<Type>, Type)>,
     generic_struct_decls: &GenericStructDecls,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    inst_memo: &mut HashMap<String, ssa::StructId>,
+    inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
     num_f64_slots: &crate::num_width::WidthTable,
 ) -> (
     Vec<(String, ValueId, Type)>,

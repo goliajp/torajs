@@ -55,6 +55,7 @@ pub(super) fn apply_closure_ann_updates(ast: &mut Ast, seeds: &Seeds) {
     }
     let (stmts, exprs, seeded) = (&mut ast.stmts, &ast.exprs, &mut ast.contextual_ret_fns);
     let void_slot = &mut ast.void_slot_value_fns;
+    let inferred = &mut ast.inferred_closure_params;
     let implicit_rest = &ast.implicit_rest_fns;
     for stmt in stmts.iter_mut() {
         if let Stmt::FnDecl {
@@ -73,8 +74,13 @@ pub(super) fn apply_closure_ann_updates(ast: &mut Ast, seeds: &Seeds) {
                 0
             };
             let rest_open = implicit_rest.contains(name.as_str());
+            let mut seeded_at: Vec<usize> = Vec::new();
             if let Some((new_param_anns, new_ret_ann)) = updates.get(name) {
-                seed_user_params(&mut params[user_start..], new_param_anns, rest_open);
+                seeded_at.extend(seed_user_params(
+                    &mut params[user_start..],
+                    new_param_anns,
+                    rest_open,
+                ));
                 if return_type.is_none() && new_ret_ann == "void" && body_returns_value(body) {
                     void_slot.insert(name.clone());
                 }
@@ -145,7 +151,17 @@ pub(super) fn apply_closure_ann_updates(ast: &mut Ast, seeds: &Seeds) {
                 }
             }
             if let Some(new_param_anns) = param_only_updates.get(name) {
-                seed_user_params(&mut params[user_start..], new_param_anns, rest_open);
+                seeded_at.extend(seed_user_params(
+                    &mut params[user_start..],
+                    new_param_anns,
+                    rest_open,
+                ));
+            }
+            if !seeded_at.is_empty() {
+                let at = inferred.entry(name.clone()).or_default();
+                at.extend(seeded_at.into_iter().map(|i| i + user_start));
+                at.sort_unstable();
+                at.dedup();
             }
             // srcArray-slot view promotion — a user-annotated
             // `{elem}[]` / `Array<{elem}>` on the spec srcArray slot
@@ -178,7 +194,10 @@ pub(super) fn apply_closure_ann_updates(ast: &mut Ast, seeds: &Seeds) {
 /// how a declared rest param is spelled. A target with plain params at
 /// that position would type the rest as a tuple, which has no spelling
 /// here, so it keeps `any[]`.
-fn seed_user_params(params: &mut [Param], anns: &[String], rest_open: bool) {
+///
+/// Answers the positions it filled.
+fn seed_user_params(params: &mut [Param], anns: &[String], rest_open: bool) -> Vec<usize> {
+    let mut filled = Vec::new();
     let rest_arr = |a: &str| {
         a.strip_prefix("__rest(")
             .and_then(|r| r.strip_suffix(')'))
@@ -212,8 +231,10 @@ fn seed_user_params(params: &mut [Param], anns: &[String], rest_open: bool) {
         }
         if p.type_ann.is_none() || (from_rest && rest_open) {
             p.type_ann = Some(ann);
+            filled.push(i);
         }
     }
+    filled
 }
 
 /// True when any statement in `body` (recursing through control-flow

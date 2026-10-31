@@ -9,12 +9,13 @@
 //! substitution monomorphization uses) and the scalar type alias
 //! inline (the whole program, a type-grammar-aware substitution).
 //!
-//! Shadowing: both callers DECLINE the rewrite when some decl declares
-//! a type parameter spelled like the name, so by the time this walk
-//! runs no ann can mean anything but the one type. The per-decl
-//! `skips` keeps the same posture defensively anyway — a skipped
+//! Shadowing: the class rename and the alias inline DECLINE the
+//! rewrite when some decl declares a type parameter spelled like the
+//! name. A lib's renamed import binding cannot decline (its spelling
+//! collides), so it leans on the per-decl `skips` — a skipped
 //! signature under a shadowing type param is exactly what the source
-//! meant.
+//! meant — and refuses the program when an arena annotation, which
+//! carries no enclosing decl, names the spelling.
 
 use crate::ast::{Ast, Expr, Stmt};
 

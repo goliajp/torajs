@@ -194,8 +194,13 @@ pub(super) fn resolve_internal_marker(
         return Some(Some(Type::Any));
     }
     // V3-18 P2.4.c.2 — inline obj type `__inlobj(name1:T1|name2:T2|...)`
-    // decoded in resolve_inlobj.
-    if let Some(rest) = name.strip_prefix("__inlobj(") {
+    // decoded in resolve_inlobj. `__struct(` is the same shape spelled
+    // back from a checker type (a type argument substituted into a
+    // generic class's field seed).
+    if let Some(rest) = name
+        .strip_prefix("__inlobj(")
+        .or_else(|| name.strip_prefix("__struct("))
+    {
         return Some(resolve_inlobj(
             rest,
             aliases,

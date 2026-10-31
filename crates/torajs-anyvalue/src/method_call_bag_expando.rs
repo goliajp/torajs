@@ -73,6 +73,10 @@ pub(crate) fn bag_probed_tag(tag: u16) -> bool {
 /// `ptr` is a live heap cell whose header carries `tag`; `name_str`
 /// is NULL or a live Str cell; `argv`/`argc` follow the boxed-adapter
 /// convention.
+// inlined into each of its two callers: an outlined copy grows the
+// dispatcher of every program that links it, not only the ones that
+// reach the struct own-entry call
+#[inline(always)]
 pub(crate) unsafe fn bag_expando_method(
     recv: AnyValue,
     ptr: *mut c_void,
@@ -166,6 +170,8 @@ pub(crate) unsafe fn bag_expando_method(
 /// # Safety
 /// `props` is a live dynobj whose entry under `key` is an accessor
 /// pair; `argv` holds `argc` live slots.
+// inlined like its caller, for the same reason
+#[inline(always)]
 unsafe fn accessor_callee(
     props: *const c_void,
     key: *const c_void,

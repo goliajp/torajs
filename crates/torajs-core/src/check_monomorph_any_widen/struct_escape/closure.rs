@@ -7,8 +7,8 @@
 //! a [[Get]] on whatever `s` holds, so `f(null)` throws a TypeError and
 //! `f(42)` answers `undefined`. A lifted body already wears the
 //! `__env` face the adapter calls with, so the twin is one clone,
-//! `<closure>$$anyws`, with every non-rest parameter `any` and its
-//! return `any`, checked at the original's construction site with the
+//! `<closure>$$anyws`, with every non-rest parameter `any`, a typed
+//! rest `any[]` and its return `any`, checked at the original's construction site with the
 //! capture types recorded there and reading the original's env layout
 //! (551-03, `widen_clone_origin`). The mono adapter tests each slot and
 //! hands a non-fitting call to the twin's adapter
@@ -57,14 +57,26 @@ pub(in crate::check_monomorph_any_widen) fn inner_suffix(owner: &str) -> String 
     format!("$$anywsc_{owner}")
 }
 
-/// The all-`any` widen plan of a twin: every non-rest user slot.
+/// The all-`any` widen plan of a twin: every non-rest user slot, and a
+/// rest whose elements are typed, as `any[]`: §10.2.11 binds the rest
+/// to an array of the arguments as passed.
 pub(in crate::check_monomorph_any_widen) fn all_any(params: &[Param]) -> Vec<(usize, WidenTarget)> {
     params
         .iter()
         .enumerate()
-        .filter(|(_, p)| !p.is_rest)
-        .map(|(i, _)| (i, WidenTarget::Scalar))
+        .filter_map(|(i, p)| match p.is_rest {
+            false => Some((i, WidenTarget::Scalar)),
+            true => typed_rest(p).then_some((i, WidenTarget::Arr)),
+        })
         .collect()
+}
+
+/// A rest parameter whose annotation types its elements.
+pub(in crate::check_monomorph_any_widen) fn typed_rest(p: &Param) -> bool {
+    p.is_rest
+        && p.type_ann
+            .as_deref()
+            .is_some_and(|a| !matches!(a.trim(), "any[]" | "Array<any>"))
 }
 
 /// Mint the twin of every lifted closure that may be called through
@@ -127,14 +139,21 @@ pub(super) fn mint(
             call_retargets as &mut _,
             mono_decls as &mut _,
         );
-        mint_one(c, owned_ast, (generics, cache), tables, &name, &params);
+        mint_one(
+            c,
+            owned_ast,
+            (generics, cache),
+            tables,
+            &name,
+            &all_any(&params),
+        );
         minted = true;
     }
     minted
 }
 
-/// Emit the twin of lifted closure `name` over its `params`
-/// ([`super::twin_clone_params`]).
+/// Emit the twin of lifted closure `name`, widening the slots of
+/// `plan` (indices into its [`super::twin_clone_params`]).
 pub(super) fn mint_one(
     c: &mut Checker,
     owned_ast: &mut Ast,
@@ -145,7 +164,7 @@ pub(super) fn mint_one(
         &mut Vec<Stmt>,
     ),
     name: &str,
-    params: &[Param],
+    plan: &[(usize, WidenTarget)],
 ) {
     // the twin is checked at the original's construction site, whose
     // scope (an enclosing body's locals) is gone by now: bind the
@@ -164,7 +183,7 @@ pub(super) fn mint_one(
         name,
         &twin_name(name),
         &inner_suffix(name),
-        &all_any(params),
+        plan,
         RetFace::Any,
     );
     c.scopes.pop();
@@ -174,10 +193,15 @@ pub(super) fn mint_one(
 /// generic original, without one yet, and writing no outer binding
 /// the twin's values cannot go into.
 pub(super) fn mintable(c: &Checker, ast: &Ast, retired: &HashSet<String>, name: &str) -> bool {
+    untwinned(c, retired, name) && !writes_typed_outer_binding(c, ast, name)
+}
+
+/// Is lifted closure `name` checked, not a retired generic original,
+/// and without a twin yet?
+pub(super) fn untwinned(c: &Checker, retired: &HashSet<String>, name: &str) -> bool {
     !retired.contains(name)
         && !c.globals.contains_key(&twin_name(name))
         && c.globals.contains_key(name)
-        && !writes_typed_outer_binding(c, ast, name)
 }
 
 /// Does the body of `name` write a binding outside it that cannot take
@@ -188,6 +212,12 @@ pub(super) fn mintable(c: &Checker, ast: &Ast, retired: &HashSet<String>, name: 
 /// takes what its own assignments compute: one that may store an `any`
 /// element as it is was retyped `any` (`num_width::hidden_any`).
 fn writes_typed_outer_binding(c: &Checker, ast: &Ast, name: &str) -> bool {
+    !typed_outer_writes(c, ast, name).is_empty()
+}
+
+/// The bindings outside the body of `name` it writes that cannot take
+/// the twin's values ([`writes_typed_outer_binding`]).
+pub(super) fn typed_outer_writes(c: &Checker, ast: &Ast, name: &str) -> Vec<String> {
     let caps = c.closure_captures.get(name);
     let takes_twin_values = |w: &String| {
         matches!(
@@ -197,12 +227,12 @@ fn writes_typed_outer_binding(c: &Checker, ast: &Ast, name: &str) -> bool {
             Some(Type::Any | Type::Number | Type::String | Type::Boolean)
         )
     };
-    ast.stmts.iter().any(|s| {
-        matches!(s, Stmt::FnDecl { name: n, .. } if n == name)
-            && !crate::ast::free_vars_write::outer_writes(ast, s)
-                .iter()
-                .all(takes_twin_values)
-    })
+    ast.stmts
+        .iter()
+        .filter(|s| matches!(s, Stmt::FnDecl { name: n, .. } if n == name))
+        .flat_map(|s| crate::ast::free_vars_write::outer_writes(ast, s))
+        .filter(|w| !takes_twin_values(w))
+        .collect()
 }
 
 fn captured(ty: Type) -> LocalInfo {
@@ -221,14 +251,21 @@ pub(in crate::check_monomorph_any_widen) fn loose_values(
     ast: &Ast,
     prefix: &str,
 ) -> Vec<String> {
-    let callees: HashSet<ExprId> = ast
-        .exprs
-        .iter()
-        .filter_map(|e| match e {
-            Expr::Call { callee, .. } => Some(*callee),
-            _ => None,
-        })
-        .collect();
+    let mut callees: HashSet<ExprId> = HashSet::new();
+    // a name called with a spread of an `any` value hands its boxed entry
+    // the iterated values, which a typed rest cannot all hold
+    let mut spread_callees: Vec<&str> = Vec::new();
+    for e in &ast.exprs {
+        let Expr::Call { callee, args } = e else {
+            continue;
+        };
+        callees.insert(*callee);
+        if let Expr::Ident(n) = ast.get_expr(*callee)
+            && args.iter().any(|a| any_spread(c, ast, *a))
+        {
+            spread_callees.push(n);
+        }
+    }
     // names read anywhere other than as a callee, and names a typed call
     // hands an `any` argument for an object parameter through the boxed
     // entry (`check_type_of_call::any_struct_slot`); a name shared by
@@ -242,6 +279,7 @@ pub(in crate::check_monomorph_any_widen) fn loose_values(
             _ => None,
         })
         .chain(c.any_struct_arg_callees.keys().map(String::as_str))
+        .chain(spread_callees)
         .collect();
     let mut bound: HashMap<ExprId, (String, Option<String>)> = HashMap::new();
     crate::ast::walk_stmts(&ast.stmts, &mut |s| {
@@ -277,6 +315,13 @@ pub(in crate::check_monomorph_any_widen) fn loose_values(
         }
     }
     out
+}
+
+/// Is argument `a` a spread of a value the checker did not type as an
+/// array of typed elements?
+fn any_spread(c: &Checker, ast: &Ast, a: ExprId) -> bool {
+    matches!(ast.get_expr(a), Expr::Spread { expr }
+        if !matches!(c.expr_types.get(expr), Some(Type::Array(el)) if **el != Type::Any))
 }
 
 /// Does the binding annotation `ann` declare exactly the parameter

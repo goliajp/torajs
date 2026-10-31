@@ -33,11 +33,13 @@ use crate::ssa_lower_generics_monomorph::Generics;
 /// A widen site's target fn name and the (param index, target) pairs it widens.
 type WidenSite = (String, Vec<(usize, WidenTarget)>);
 
+mod closure_anns;
 mod faces;
 mod lifted;
 mod mirror;
 mod stmt_escape;
 pub(crate) mod struct_escape;
+pub(crate) use closure_anns::{Resets, widened_closure_sigs};
 use lifted::check_lifted_spec;
 use mirror::mirror_clone_tables;
 pub(crate) use stmt_escape::record_stmt_expr_escapes;
@@ -309,7 +311,11 @@ fn emit_widened_spec(
     let visible: Vec<usize> = (head..new_params.len())
         .filter(|&j| {
             new_params[j].name != "__torajs_argv"
-                || !crate::check_stmt_fn_decl::argv_slot_hidden(fn_name, &params[head..])
+                || !crate::check_stmt_fn_decl::argv_slot_hidden_in(
+                    owned_ast,
+                    fn_name,
+                    &params[head..],
+                )
         })
         .collect();
     for (i, target) in idxs {
@@ -317,6 +323,10 @@ fn emit_widened_spec(
             new_params[j].type_ann = Some(target.ann().to_string());
         }
     }
+    let widened: Vec<usize> = (idxs.iter())
+        .filter_map(|(i, _)| visible.get(*i).copied())
+        .collect();
+    let resets = Resets::plan(owned_ast, &new_params, &new_body, &widened);
     // a clone of a body that suspends over a frame suspends too: it
     // carries the same awaits and has no exception wrap of its own
     if owned_ast.async_ssa.fns.contains(fn_name) {
@@ -332,19 +342,7 @@ fn emit_widened_spec(
         c.widen_clone_origin
             .insert(mono_name.to_string(), fn_name.to_string());
     }
-    // Value-escape clone: a TypeVar return ANN (the AST-side `__T`)
-    // erases to `any` too — the spec has no type params to bind it.
-    let new_return_type = match (&new_return_type, ret) {
-        (_, RetFace::Any) => Some("any".to_string()),
-        (Some(rt), RetFace::EraseTypeVar)
-            if c.generic_type_params
-                .get(fn_name)
-                .is_some_and(|tvs| tvs.contains(rt)) =>
-        {
-            Some("any".to_string())
-        }
-        _ => new_return_type,
-    };
+    let new_return_type = ret.ann(c.generic_type_params.get(fn_name), new_return_type);
     if let Some(Type::Function(ptys, rty)) = c.globals.get(fn_name).cloned() {
         let mut spec_ptys = ptys;
         for (i, target) in idxs {
@@ -352,16 +350,10 @@ fn emit_widened_spec(
                 *t = target.ty();
             }
         }
-        // The value-escape channel also erases a TypeVar RETURN (the
-        // clone's body re-infers under any params; a leftover TypeVar
-        // face would re-reject the binding's call).
-        let rty = match ret {
-            RetFace::Any => Box::new(Type::Any),
-            RetFace::EraseTypeVar if matches!(*rty, Type::TypeVar(_)) => Box::new(Type::Any),
-            _ => rty,
-        };
-        c.globals
-            .insert(mono_name.to_string(), Type::Function(spec_ptys, rty));
+        c.globals.insert(
+            mono_name.to_string(),
+            Type::Function(spec_ptys, ret.ty(rty)),
+        );
     }
     if let Some(d) = c.fn_defaults.get(fn_name).cloned() {
         c.fn_defaults.insert(mono_name.to_string(), d);
@@ -382,7 +374,13 @@ fn emit_widened_spec(
     // keys are NOT retired into `generic_fn_names`: the original fn
     // still lowers, so its closures' original construction sites stay
     // live — retiring them would break the typed callers.
-    let (renamed, _) = clone_spec_closures(c, owned_ast, suffix, &id_map, (&no_subst, false));
+    let (renamed, _) = clone_spec_closures(
+        c,
+        owned_ast,
+        (suffix, &id_map),
+        (&no_subst, false),
+        Some(&resets),
+    );
     (owned_ast.any_widen_clones).extend(renamed.into_values().chain([mono_name.into()]));
     if lifted {
         owned_ast.stmts.push(spec_decl.clone());

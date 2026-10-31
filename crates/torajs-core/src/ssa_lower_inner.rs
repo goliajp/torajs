@@ -311,7 +311,7 @@ fn register_toplevel_globals(
     fn_sigs: &mut Vec<(Vec<Type>, Type)>,
     generic_struct_decls: &GenericStructDecls,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    inst_memo: &mut HashMap<String, ssa::StructId>,
+    inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
     num_f64_slots: &crate::num_width::WidthTable,
     module: &mut Module,
 ) -> HashMap<String, Type> {
@@ -338,6 +338,17 @@ fn register_toplevel_globals(
         struct_layouts,
         inst_memo,
         num_f64_slots,
+    );
+    // the deferred instantiations the program names, laid out before
+    // the pass-1.5 snapshot of the layouts
+    crate::ssa_lower_parse_type::fill_named(
+        expr_types,
+        aliases,
+        arr_layouts,
+        fn_sigs,
+        generic_struct_decls,
+        struct_layouts,
+        inst_memo,
     );
     let mut data_globals_out: Vec<ssa::DataGlobal> = globals
         .iter()

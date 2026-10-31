@@ -22,7 +22,7 @@ pub(crate) struct MainEnv<'a> {
     pub(crate) baked_regex_buf: &'a mut Vec<BakedRegexEntry>,
     pub(crate) fn_sigs: &'a mut Vec<(Vec<Type>, Type)>,
     pub(crate) struct_layouts: &'a mut Vec<Vec<(PropKey, Type)>>,
-    pub(crate) inst_memo: &'a mut HashMap<String, ssa::StructId>,
+    pub(crate) inst_memo: &'a mut crate::ssa_lower_parse_type::InstMemo,
     pub(crate) generic_struct_decls: &'a GenericStructDecls,
     pub(crate) closure_captures: &'a mut HashMap<String, Vec<(String, Type, bool)>>,
     pub(crate) closure_capture_facts:
