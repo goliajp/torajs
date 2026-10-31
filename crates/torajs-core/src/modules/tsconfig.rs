@@ -192,10 +192,14 @@ pub struct JsxOptions {
 /// `extends` chain that sets it. Bun 1.4.4 reads these from the
 /// working directory only: not from a parent of it, and not from the
 /// config nearest each file. `None` when `dir` holds no config.
+///
+/// An empty `dir` names the working directory without asking for its
+/// path: on macOS `getcwd` alone costs about ten times the two failed
+/// `stat`s that find no config there, and no config is the common case.
 pub fn jsx_options(dir: &Path) -> Option<JsxOptions> {
     let file = config_in(dir)?;
     let mut out = JsxOptions {
-        file: file.clone(),
+        file: file.canonicalize().unwrap_or_else(|_| file.clone()),
         ..JsxOptions::default()
     };
     walk_extends(&file, |_, parsed| {

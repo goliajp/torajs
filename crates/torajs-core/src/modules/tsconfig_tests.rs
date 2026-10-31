@@ -302,7 +302,8 @@ fn jsx_options_come_from_the_directory_itself_and_its_extends_chain() {
         ],
     );
     let o = jsx_options(&disk.0).unwrap();
-    assert_eq!(disk.rel(&o.file), "tsconfig.json");
+    let file = disk.0.join("tsconfig.json").canonicalize().unwrap();
+    assert_eq!(o.file, file);
     assert_eq!(o.jsx.as_deref(), Some("react"));
     assert_eq!(o.factory.as_deref(), Some("h"));
     assert_eq!(o.fragment.as_deref(), Some("F"));

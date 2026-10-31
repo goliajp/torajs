@@ -20,6 +20,7 @@
 //! `--production` and `NODE_ENV` not development, `NODE_ENV=production`
 //! alone no longer enough.
 
+use std::path::Path;
 use torajs_core::ast::{JsxConfig, JsxRuntime};
 use torajs_core::modules::tsconfig::{JsxOptions, jsx_options};
 
@@ -41,9 +42,7 @@ enum Mode {
 /// directory and under its `NODE_ENV`.
 pub(crate) fn jsx_base(cmd: Command) -> JsxConfig {
     let mut cfg = JsxConfig::default();
-    let options = std::env::current_dir()
-        .ok()
-        .and_then(|dir| jsx_options(&dir));
+    let options = jsx_options(Path::new(""));
     let mode = options.as_ref().and_then(|o| apply(&mut cfg, o));
     let env = std::env::var("NODE_ENV").ok();
     cfg.production = production(cmd, options.is_some(), mode, env.as_deref());
