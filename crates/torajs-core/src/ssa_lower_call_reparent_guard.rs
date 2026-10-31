@@ -27,12 +27,11 @@
 //! the name.
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
+use crate::ssa::{InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 
-/// `FLAG_OBJ_USER_PROTO` in the u32 header word at +4 (the u16 flags
-/// are its high half).
-const USER_PROTO_BIT: i32 = (torajs_rc::FLAG_OBJ_USER_PROTO as i32) << 16;
+mod guard;
+use guard::{Guard, split_on_guard};
 
 /// Lower call `eid` under the guard when it is a speculative
 /// class-method rewrite on a class-typed receiver in a program that can
@@ -59,9 +58,9 @@ pub(crate) fn try_lower(
         && matches!(ctx.operand_ty(&recv), Type::Obj(sid)
             if !ctx.struct_layouts[sid.0 as usize].iter().any(|(k, _)| k == name.as_str()));
     if !matches!(ctx.operand_ty(&recv), Type::Obj(_)) || !(ctx.ast.program_reparents || shadow) {
-        // Not a class instance after all, or nothing to test — hand
+        // not a class instance after all, or nothing to test: hand
         // the lowered receiver to the dispatcher so it is still
-        // evaluated once.
+        // evaluated once
         ctx.redispatch_lowered = Some((recv_eid, recv));
         return None;
     }
@@ -146,15 +145,6 @@ pub(crate) fn guarded_setter(
     ctx.emit_throw_check(None);
     store_and_join(ctx, None, Operand::ConstI64(0), join_blk);
     ctx.cur_block = join_blk;
-}
-
-/// What sends a call off the static path: a raised
-/// `FLAG_OBJ_USER_PROTO` (`reparent`), an own property of the name
-/// `shadow` in the instance's expando dict.
-#[derive(Clone, Copy)]
-struct Guard<'n> {
-    reparent: bool,
-    shadow: Option<&'n str>,
 }
 
 /// Split on `guard` over `recv`: `static_arm` lowers the class's own
@@ -246,120 +236,6 @@ fn method_call_shape(
         Some(crate::check::Type::Struct(_) | crate::check::Type::ClassRef(_))
     )
     .then(|| (*obj, name.clone(), args.to_vec()))
-}
-
-/// Branch on `guard` over struct `recv`: `(taken, clear, join)`.
-/// Leaves `cur_block` terminated.
-fn split_on_guard(
-    ctx: &mut LowerCtx<'_>,
-    recv: &Operand,
-    guard: Guard<'_>,
-) -> (
-    crate::ssa::BlockId,
-    crate::ssa::BlockId,
-    crate::ssa::BlockId,
-) {
-    let (dyn_blk, static_blk, join_blk) = (ctx.f.add_block(), ctx.f.add_block(), ctx.f.add_block());
-    if guard.reparent {
-        let next = match guard.shadow {
-            Some(_) => ctx.f.add_block(),
-            None => static_blk,
-        };
-        let hit = user_proto_raised(ctx, recv);
-        cond_br(ctx, hit, dyn_blk, next);
-        ctx.cur_block = next;
-    }
-    if let Some(name) = guard.shadow {
-        own_key_branch(ctx, recv, name, dyn_blk, static_blk);
-    }
-    (dyn_blk, static_blk, join_blk)
-}
-
-fn cond_br(
-    ctx: &mut LowerCtx<'_>,
-    cond: Operand,
-    then_blk: crate::ssa::BlockId,
-    else_blk: crate::ssa::BlockId,
-) {
-    let cb = ctx.cur_block;
-    ctx.f.set_term(
-        cb,
-        Terminator::CondBr {
-            cond,
-            then_blk,
-            else_blk,
-        },
-    );
-}
-
-/// Branch to `hit` when struct `recv` holds an own `name` in its
-/// expando dict, else to `miss`: a cell with no dict holds none.
-fn own_key_branch(
-    ctx: &mut LowerCtx<'_>,
-    recv: &Operand,
-    name: &str,
-    hit: crate::ssa::BlockId,
-    miss: crate::ssa::BlockId,
-) {
-    let props = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Load(Type::Ptr, *recv, crate::ssa_lower::OBJ_PROPS_OFF),
-        Type::Ptr,
-        None,
-    );
-    let some = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::ICmp(IPred::Ne, Operand::Value(props), Operand::ConstPtrNull),
-        Type::Bool,
-        None,
-    );
-    let ask = ctx.f.add_block();
-    cond_br(ctx, Operand::Value(some), ask, miss);
-    ctx.cur_block = ask;
-    let key = ctx.intern_string_literal(name);
-    let has = ctx.f.append_inst(
-        ask,
-        InstKind::Call(
-            ctx.intrinsics.dynobj_has,
-            vec![Operand::Value(props), Operand::Value(key)],
-        ),
-        Type::I32,
-        None,
-    );
-    let own = ctx.f.append_inst(
-        ask,
-        InstKind::ICmp(IPred::Ne, Operand::Value(has), Operand::ConstI32(0)),
-        Type::Bool,
-        None,
-    );
-    cond_br(ctx, Operand::Value(own), hit, miss);
-}
-
-/// Whether struct `recv` carries `FLAG_OBJ_USER_PROTO`.
-fn user_proto_raised(ctx: &mut LowerCtx<'_>, recv: &Operand) -> Operand {
-    let hdr = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Load(Type::I32, *recv, 4),
-        Type::I32,
-        None,
-    );
-    let masked = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::BinOp(
-            crate::ssa::BinOp::And,
-            Operand::Value(hdr),
-            Operand::ConstI32(USER_PROTO_BIT),
-        ),
-        Type::I32,
-        None,
-    );
-    let hit = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::ICmp(IPred::Ne, Operand::Value(masked), Operand::ConstI32(0)),
-        Type::Bool,
-        None,
-    );
-    Operand::Value(hit)
 }
 
 /// The any lane's OWNED answer `v`, fitted to the static call's result
