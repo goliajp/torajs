@@ -73,6 +73,8 @@ pub(super) struct Layouts<'a> {
     /// The verdicts given, by the written member: the read member,
     /// whether `number | undefined` counted, and the answer.
     asked: RefCell<Verdicts>,
+    /// Whether some layout holds a member, by its name.
+    held: RefCell<HashMap<String, bool>>,
 }
 
 impl<'a> Layouts<'a> {
@@ -89,7 +91,18 @@ impl<'a> Layouts<'a> {
         Layouts {
             sets,
             asked: RefCell::default(),
+            held: RefCell::default(),
         }
+    }
+
+    /// Whether some layout holds the member `written`.
+    fn holds(&self, written: &str) -> bool {
+        if let Some(h) = self.held.borrow().get(written) {
+            return *h;
+        }
+        let h = self.sets.iter().any(|s| s.member(written).is_some());
+        self.held.borrow_mut().insert(written.to_string(), h);
+        h
     }
 
     /// Whether every layout holding the member `written` declares
@@ -181,10 +194,12 @@ impl Facts<'_, '_> {
 /// sum is one again; an f64 slot holds any number. A product or a
 /// negation could make -0, which no integer slot holds. An accessor
 /// standing at the member takes the write itself, so the slot never
-/// sees it.
+/// sees it. A member no layout holds is an own property the write
+/// creates, which may shadow a method of the receiver's class.
 pub(super) fn steps_itself(f: &Facts<'_, '_>, value: ExprId, recv: ExprId, written: &str) -> bool {
     !f.unknown(written)
         && f.layouts().declare_number(written, written, true)
+        && f.layouts().holds(written)
         && stepped(f, value, recv, written)
 }
 

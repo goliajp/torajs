@@ -16,6 +16,15 @@
 //! that operand parked in `redispatch_lowered`, so the receiver is not
 //! evaluated twice. Each branch lowers the remaining arguments itself
 //! — only one of them runs. The two answers meet in an entry slot.
+//!
+//! The same split serves an own property that shadows the method: a
+//! write through the any lane (`(c as any).m = 5`, `Object.assign` with
+//! an `m` key) or a definer can give the instance an own `m` in its
+//! expando dict, and §10.1.8.1 [[Get]] then answers it before the
+//! prototype's method. Only a program whose writes can reach the name
+//! (`AccessorFieldNames::may_own`) tests it: an instance with no
+//! expando dict pays one not-taken branch, one with a dict asks it for
+//! the name.
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
@@ -34,21 +43,37 @@ pub(crate) fn try_lower(
     callee: ExprId,
     args: &[ExprId],
 ) -> Option<Operand> {
-    if !ctx.ast.program_reparents {
+    let fields = &ctx.ast.accessor_field_names;
+    if !ctx.ast.program_reparents && !fields.may_own_any() {
         return None;
     }
     let (recv_eid, name, user_args) = method_call_shape(ctx, eid, callee, args)?;
+    let shadow = ctx.ast.accessor_field_names.may_own(&name);
+    if !ctx.ast.program_reparents && !shadow {
+        return None;
+    }
     let recv = ctx.lower_expr(recv_eid);
-    if !matches!(ctx.operand_ty(&recv), Type::Obj(_)) {
-        // Not a class instance after all — hand the lowered receiver
-        // to the dispatcher so it is still evaluated once.
+    // a layout field of the name is no method: its read answers
+    // through the field's own guard
+    let shadow = shadow
+        && matches!(ctx.operand_ty(&recv), Type::Obj(sid)
+            if !ctx.struct_layouts[sid.0 as usize].iter().any(|(k, _)| k == name.as_str()));
+    if !matches!(ctx.operand_ty(&recv), Type::Obj(_)) || !(ctx.ast.program_reparents || shadow) {
+        // Not a class instance after all, or nothing to test — hand
+        // the lowered receiver to the dispatcher so it is still
+        // evaluated once.
         ctx.redispatch_lowered = Some((recv_eid, recv));
         return None;
     }
     let owned_recv = recv;
+    let guard = Guard {
+        reparent: ctx.ast.program_reparents,
+        shadow: shadow.then_some(name.as_str()),
+    };
     Some(split_join(
         ctx,
         &recv,
+        guard,
         |ctx| {
             ctx.redispatch_lowered = Some((recv_eid, recv));
             crate::ssa_lower_call::dispatch(ctx, eid, callee, args)
@@ -80,7 +105,11 @@ pub(crate) fn guarded_getter(
     static_read: impl FnOnce(&mut LowerCtx<'_>) -> Operand,
 ) -> Operand {
     let recv = obj_val;
-    split_join(ctx, &obj_val, static_read, |ctx| {
+    let guard = Guard {
+        reparent: true,
+        shadow: None,
+    };
+    split_join(ctx, &obj_val, guard, static_read, |ctx| {
         let boxed = ctx.box_to_any(recv);
         crate::ssa_lower_any_member::lower_any_member_read(ctx, eid, boxed, name)
     })
@@ -97,7 +126,11 @@ pub(crate) fn guarded_setter(
     v: Operand,
     static_call: impl FnOnce(&mut LowerCtx<'_>),
 ) {
-    let (dyn_blk, static_blk, join_blk) = split_on_user_proto(ctx, &obj_val);
+    let guard = Guard {
+        reparent: true,
+        shadow: None,
+    };
+    let (dyn_blk, static_blk, join_blk) = split_on_guard(ctx, &obj_val, guard);
     ctx.cur_block = static_blk;
     static_call(ctx);
     store_and_join(ctx, None, Operand::ConstI64(0), join_blk);
@@ -115,16 +148,26 @@ pub(crate) fn guarded_setter(
     ctx.cur_block = join_blk;
 }
 
-/// Split on `recv`'s `FLAG_OBJ_USER_PROTO`: `static_arm` lowers the
-/// class's own answer, `dyn_arm` the any lane's OWNED Any, fitted to
-/// the static answer's type; the two meet in an entry slot.
+/// What sends a call off the static path: a raised
+/// `FLAG_OBJ_USER_PROTO` (`reparent`), an own property of the name
+/// `shadow` in the instance's expando dict.
+#[derive(Clone, Copy)]
+struct Guard<'n> {
+    reparent: bool,
+    shadow: Option<&'n str>,
+}
+
+/// Split on `guard` over `recv`: `static_arm` lowers the class's own
+/// answer, `dyn_arm` the any lane's OWNED Any, fitted to the static
+/// answer's type; the two meet in an entry slot.
 fn split_join(
     ctx: &mut LowerCtx<'_>,
     recv: &Operand,
+    guard: Guard<'_>,
     static_arm: impl FnOnce(&mut LowerCtx<'_>) -> Operand,
     dyn_arm: impl FnOnce(&mut LowerCtx<'_>) -> Operand,
 ) -> Operand {
-    let (dyn_blk, static_blk, join_blk) = split_on_user_proto(ctx, recv);
+    let (dyn_blk, static_blk, join_blk) = split_on_guard(ctx, recv, guard);
     ctx.cur_block = static_blk;
     let static_r = static_arm(ctx);
     let ty = ctx.operand_ty(&static_r);
@@ -205,16 +248,95 @@ fn method_call_shape(
     .then(|| (*obj, name.clone(), args.to_vec()))
 }
 
-/// Branch on `FLAG_OBJ_USER_PROTO` of struct `recv`: `(raised, clear,
-/// join)`. Leaves `cur_block` terminated.
-fn split_on_user_proto(
+/// Branch on `guard` over struct `recv`: `(taken, clear, join)`.
+/// Leaves `cur_block` terminated.
+fn split_on_guard(
     ctx: &mut LowerCtx<'_>,
     recv: &Operand,
+    guard: Guard<'_>,
 ) -> (
     crate::ssa::BlockId,
     crate::ssa::BlockId,
     crate::ssa::BlockId,
 ) {
+    let (dyn_blk, static_blk, join_blk) = (ctx.f.add_block(), ctx.f.add_block(), ctx.f.add_block());
+    if guard.reparent {
+        let next = match guard.shadow {
+            Some(_) => ctx.f.add_block(),
+            None => static_blk,
+        };
+        let hit = user_proto_raised(ctx, recv);
+        cond_br(ctx, hit, dyn_blk, next);
+        ctx.cur_block = next;
+    }
+    if let Some(name) = guard.shadow {
+        own_key_branch(ctx, recv, name, dyn_blk, static_blk);
+    }
+    (dyn_blk, static_blk, join_blk)
+}
+
+fn cond_br(
+    ctx: &mut LowerCtx<'_>,
+    cond: Operand,
+    then_blk: crate::ssa::BlockId,
+    else_blk: crate::ssa::BlockId,
+) {
+    let cb = ctx.cur_block;
+    ctx.f.set_term(
+        cb,
+        Terminator::CondBr {
+            cond,
+            then_blk,
+            else_blk,
+        },
+    );
+}
+
+/// Branch to `hit` when struct `recv` holds an own `name` in its
+/// expando dict, else to `miss`: a cell with no dict holds none.
+fn own_key_branch(
+    ctx: &mut LowerCtx<'_>,
+    recv: &Operand,
+    name: &str,
+    hit: crate::ssa::BlockId,
+    miss: crate::ssa::BlockId,
+) {
+    let props = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::Load(Type::Ptr, *recv, crate::ssa_lower::OBJ_PROPS_OFF),
+        Type::Ptr,
+        None,
+    );
+    let some = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::ICmp(IPred::Ne, Operand::Value(props), Operand::ConstPtrNull),
+        Type::Bool,
+        None,
+    );
+    let ask = ctx.f.add_block();
+    cond_br(ctx, Operand::Value(some), ask, miss);
+    ctx.cur_block = ask;
+    let key = ctx.intern_string_literal(name);
+    let has = ctx.f.append_inst(
+        ask,
+        InstKind::Call(
+            ctx.intrinsics.dynobj_has,
+            vec![Operand::Value(props), Operand::Value(key)],
+        ),
+        Type::I32,
+        None,
+    );
+    let own = ctx.f.append_inst(
+        ask,
+        InstKind::ICmp(IPred::Ne, Operand::Value(has), Operand::ConstI32(0)),
+        Type::Bool,
+        None,
+    );
+    cond_br(ctx, Operand::Value(own), hit, miss);
+}
+
+/// Whether struct `recv` carries `FLAG_OBJ_USER_PROTO`.
+fn user_proto_raised(ctx: &mut LowerCtx<'_>, recv: &Operand) -> Operand {
     let hdr = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Load(Type::I32, *recv, 4),
@@ -237,17 +359,7 @@ fn split_on_user_proto(
         Type::Bool,
         None,
     );
-    let (dyn_blk, static_blk, join_blk) = (ctx.f.add_block(), ctx.f.add_block(), ctx.f.add_block());
-    let cb = ctx.cur_block;
-    ctx.f.set_term(
-        cb,
-        Terminator::CondBr {
-            cond: Operand::Value(hit),
-            then_blk: dyn_blk,
-            else_blk: static_blk,
-        },
-    );
-    (dyn_blk, static_blk, join_blk)
+    Operand::Value(hit)
 }
 
 /// The any lane's OWNED answer `v`, fitted to the static call's result

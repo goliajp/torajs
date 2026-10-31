@@ -72,6 +72,20 @@ impl AccessorFieldNames {
         self.shadowed.shadow.may(name) || (!f64_slot && self.shadowed.shadow_number.may(name))
     }
 
+    /// Whether a write of the program can give an instance an own
+    /// property `name` that no layout slot holds, shadowing a method of
+    /// its class: a write through the any lane of a value of any kind,
+    /// or a definer.
+    pub fn may_own(&self, name: &str) -> bool {
+        self.may_shadow(name, false) || self.may(name)
+    }
+
+    /// Whether [`AccessorFieldNames::may_own`] answers yes for some name.
+    pub fn may_own_any(&self) -> bool {
+        let none = |r: &Reach| matches!(r, Reach::None);
+        self.reaches_any() || !none(&self.shadowed.shadow) || !none(&self.shadowed.shadow_number)
+    }
+
     /// [`AccessorFieldNames::may`] as it will answer once
     /// [`AccessorFieldNames::settle_key_reads`] has run over
     /// `expr_types`, for a pass that runs before.
