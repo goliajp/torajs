@@ -84,5 +84,6 @@ fn the_automatic_runtime_needs_its_import_source() {
     assert!(err.contains("react/jsx-dev-runtime"), "{err}");
 }
 
+mod dts;
 mod iface;
 mod reduce_acc;

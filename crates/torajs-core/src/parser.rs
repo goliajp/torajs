@@ -35,6 +35,7 @@ use crate::ast::{
 };
 use crate::lexer::{self, Spanned, Token};
 
+mod ambient;
 mod arrow_fn;
 mod asi_ends;
 mod class_element_name;
@@ -98,9 +99,8 @@ mod parse_let_decl;
 mod parse_postfix;
 mod single_stmt_judge;
 pub(crate) mod tagged_template;
+pub(crate) use self::{tagged_template::TEMPLATE_OBJECT_CALLEE, type_ann::union_combine};
 use parse_class_member_field::FieldMarker;
-pub(crate) use tagged_template::TEMPLATE_OBJECT_CALLEE;
-pub(crate) use type_ann::union_combine;
 mod await_ident;
 mod dstr_assign_slot;
 mod if_block;

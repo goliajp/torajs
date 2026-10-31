@@ -215,6 +215,7 @@ fn scan_stmts(ast: &Ast, s: &Stmt, in_loop: bool, g: &Guarded, out: &mut Scan) {
         | Stmt::Continue(_)
         | Stmt::Throw(_)
         | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
         | Stmt::Return(_)
         | Stmt::Yield(_)
         | Stmt::YieldInto { .. }

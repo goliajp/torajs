@@ -171,6 +171,9 @@ impl fmt::Debug for Sha256 {
 }
 
 impl sealed::Sealed for Sha256 {
+    // 2.16.840.1.101.3.4.2.1
+    const OID: &'static [u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01];
+
     fn wipe(&mut self) {
         zeroize(&mut self.h);
         zeroize(&mut self.buf);

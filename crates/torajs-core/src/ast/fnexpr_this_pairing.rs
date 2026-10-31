@@ -290,7 +290,7 @@ impl<'a> Pairing<'a> {
             Stmt::FnDecl {
                 name, params, body, ..
             } => self.walk_fn_decl(name, params, body),
-            Stmt::TypeDecl { .. } | Stmt::ImportDecl { .. } => {}
+            Stmt::TypeDecl { .. } | Stmt::AmbientDecl { .. } | Stmt::ImportDecl { .. } => {}
             // Classes are desugared before the fn-expr knives run; a
             // surviving ClassDecl would hide uses from this walk, so
             // its presence voids the census outright.

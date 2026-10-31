@@ -114,6 +114,7 @@ pub(super) fn stmt_can_throw(ast: &Ast, s: &Stmt) -> bool {
         | Stmt::Continue(_)
         | Stmt::FnDecl { .. }
         | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
         | Stmt::ClassDecl { .. }
         | Stmt::ImportDecl { .. } => false,
     }

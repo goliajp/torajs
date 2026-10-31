@@ -13,9 +13,10 @@
 //! an odd number of GPRs, the next one: the save then joins its
 //! neighbour's STP / LDP and adds no instruction.
 
+use crate::isa::{Arm64, Isa};
 use crate::linear_scan_sweep::{Sweep, slot};
 use crate::live_ranges::LiveRanges;
-use crate::reg::{Reg, aapcs64};
+use crate::reg::Reg;
 
 impl Sweep<'_> {
     pub(crate) fn rehome_saved(&mut self) {
@@ -63,7 +64,7 @@ impl Sweep<'_> {
     /// odd, the first one of the pool it does not.
     fn gpr_homes(&self) -> impl Iterator<Item = Reg> + '_ {
         let mask = self.used_callee_gpr_mask;
-        let used = aapcs64::CALLEE_SAVED_SCRATCH
+        let used = Arm64::CALLEE_SAVED_SCRATCH
             .iter()
             .filter(move |g| mask & (1 << g.idx()) != 0);
         let pair = (mask.count_ones() % 2 == 1)
@@ -79,7 +80,7 @@ impl Sweep<'_> {
     /// The callee-saved FPRs the frame saves (each is saved alone).
     fn fpr_homes(&self) -> impl Iterator<Item = Reg> + '_ {
         let mask = self.used_callee_fpr_mask;
-        aapcs64::FP_CALLEE_SAVED_SCRATCH
+        Arm64::FP_CALLEE_SAVED_SCRATCH
             .iter()
             .filter(move |f| mask & (1 << f.idx()) != 0)
             .map(|&f| Reg::Fpr(f))
@@ -88,8 +89,8 @@ impl Sweep<'_> {
 
 fn is_callee(reg: Reg) -> bool {
     match reg {
-        Reg::Gpr(g) => aapcs64::CALLEE_SAVED_SCRATCH.contains(&g),
-        Reg::Fpr(f) => aapcs64::FP_CALLEE_SAVED_SCRATCH.contains(&f),
+        Reg::Gpr(g) => Arm64::CALLEE_SAVED_SCRATCH.contains(&g),
+        Reg::Fpr(f) => Arm64::FP_CALLEE_SAVED_SCRATCH.contains(&f),
         Reg::SpillGpr(_) | Reg::SpillFpr(_) => false,
     }
 }
@@ -100,8 +101,9 @@ fn fits(held: &[Vec<(u32, u32)>], reg: Reg, mine: &[(u32, u32)]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use crate::isa::{Arm64, Isa};
     use crate::linear_scan::allocate_linear_scan;
-    use crate::reg::{Reg, aapcs64};
+    use crate::reg::Reg;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, THROW_ACTIVE_SYM,
         Terminator, Type, ValueId, ValueInfo,
@@ -195,7 +197,7 @@ mod tests {
         let Reg::Gpr(g) = a.of(ValueId(0)) else {
             panic!("{:?}", a.of(ValueId(0)));
         };
-        assert!(aapcs64::CALLEE_SAVED_SCRATCH.contains(&g), "{g:?}");
+        assert!(Arm64::CALLEE_SAVED_SCRATCH.contains(&g), "{g:?}");
         assert!(a.call_saves.values().all(|s| s.is_empty()));
         assert_eq!(a.used_callee_gpr_mask.count_ones(), 2);
     }

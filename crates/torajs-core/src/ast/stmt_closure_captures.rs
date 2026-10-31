@@ -184,6 +184,7 @@ pub(crate) fn collect_stmt<'a>(ast: &'a Ast, s: &'a Stmt, out: &mut Vec<&'a str>
         Stmt::FnDecl { .. }
         | Stmt::ClassDecl { .. }
         | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
         | Stmt::ImportDecl { .. }
         | Stmt::Break(_)
         | Stmt::Continue(_) => {}

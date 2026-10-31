@@ -102,6 +102,7 @@ pub fn resolve_imports(
     entry: Option<&Path>,
     conditions: &[&str],
 ) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+    tsconfig::reset();
     let mut st = resolve_state::ResolveState::new(ast, base_dir, conditions);
     let (entry_seed, dyn_table) = seed_requests(
         ast,
@@ -156,6 +157,7 @@ pub fn resolve_imports(
             base_dir,
             &mut st.closure_paths,
             &mut st.closure_files,
+            &mut st.declared_faces,
         )?;
 
         deconflict::mangle_colliding_import_bindings(
@@ -163,13 +165,9 @@ pub fn resolve_imports(
             &mut lib_section,
             lib_expr_offset,
             &target_dir,
+            &target_path,
             conditions,
-            &st.seen_names,
-            &st.landed_by_path,
-            st.import_mangles_by_path
-                .entry(target_path.clone())
-                .or_default(),
-            &mut st.mangle_seq,
+            &mut st,
         )?;
         let (evaluate, defer_body) = repeat_request::evaluation_role(
             &mut st.injected_names,
@@ -301,6 +299,7 @@ pub fn resolve_imports(
 mod ambient_class;
 mod assemble;
 mod dead_lib_exprs;
+mod declaration;
 mod deconflict;
 mod default_binding;
 mod dyn_import;
@@ -312,6 +311,7 @@ mod export_faces;
 mod graph;
 mod inject_export;
 mod lib_walk;
+mod load_json;
 mod load_lib;
 mod module_scope;
 mod namespace_objlit;
@@ -322,6 +322,7 @@ mod resolve_path;
 mod resolve_state;
 pub(crate) mod splice;
 mod static_resolution;
+mod tsconfig;
 mod types_lane;
 mod work_item;
 use inject_export::{decl_name, inject_bare_exported_decl, inject_export_inner};
@@ -330,19 +331,6 @@ use load_lib::{load_lib_section, pop_phased, seed_requests};
 use resolve_helpers::{NsAccum, queue_reexport, queue_star_reexport};
 pub use resolve_path::DEFAULT_CONDITIONS;
 use resolve_path::resolve_path;
-
-fn check_k2_form(
-    _source: &str,
-    _default: &Option<String>,
-    _namespace: &Option<String>,
-    _named: &[(String, Option<String>)],
-) -> Result<(), String> {
-    // All four import forms (named / default / namespace / side-effect)
-    // are now lifted through P13-S1/S2/S3. Bare named exports `export { a }
-    // from "./b"` (re-export, no inner) remain rejected at the lib walk
-    // (the P13-S4 surface); other rejects live at parse sites.
-    Ok(())
-}
 
 /// True for module sources that map to runtime built-ins instead of
 /// user files — the one list both the resolver and

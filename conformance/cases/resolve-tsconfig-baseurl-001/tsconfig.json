@@ -1,0 +1,9 @@
+{
+  // paths targets are relative to baseUrl, not to this directory
+  "compilerOptions": {
+    "baseUrl": "./src",
+    "paths": {
+      "@/*": ["lib/*"],
+    },
+  },
+}

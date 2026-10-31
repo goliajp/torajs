@@ -25,7 +25,10 @@
 //! declaration or class, a binding that may shadow a parameter)
 //! answers "hit".
 
+mod subtree;
+
 use super::{Ast, Expr, ExprId, Stmt};
+use subtree::subtree_has_ident;
 
 /// Which question the shared walk below is answering.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -282,9 +285,11 @@ fn stmt_walk(ast: &Ast, s: &Stmt, params: &[String], what: MutScan) -> bool {
                     .as_ref()
                     .is_some_and(|fb| stmts_walk(ast, fb, params, what))
         }
-        Stmt::Break(_) | Stmt::Continue(_) | Stmt::TypeDecl { .. } | Stmt::ImportDecl { .. } => {
-            false
-        }
+        Stmt::Break(_)
+        | Stmt::Continue(_)
+        | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
+        | Stmt::ImportDecl { .. } => false,
         // A nested declaration is lifted out before this pass; one
         // still here may read the parameters or `arguments` itself.
         Stmt::FnDecl { .. } | Stmt::ClassDecl { .. } | Stmt::ExportDecl { .. } => true,
@@ -400,15 +405,5 @@ fn expr_walk(ast: &Ast, eid: ExprId, params: &[String], what: MutScan) -> bool {
         | Expr::OptCall { .. } => super::desugar_with::walk::expr_children(ast, eid)
             .into_iter()
             .any(|c| expr_walk(ast, c, params, what)),
-    }
-}
-
-/// Whether an identifier `pred` accepts appears anywhere under `eid`.
-fn subtree_has_ident(ast: &Ast, eid: ExprId, pred: &dyn Fn(&str) -> bool) -> bool {
-    match ast.get_expr(eid) {
-        Expr::Ident(n) => pred(n),
-        _ => super::desugar_with::walk::expr_children(ast, eid)
-            .into_iter()
-            .any(|c| subtree_has_ident(ast, c, pred)),
     }
 }

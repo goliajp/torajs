@@ -28,8 +28,10 @@ use super::free_vars_hoisted_names::hoist_var_names;
 use super::{Ast, Expr, ExprId, Param, StaticInit, Stmt};
 use std::collections::HashMap;
 
+mod arrow;
 mod globals;
 mod heritage;
+pub(super) use arrow::arrow_frames;
 pub(super) use globals::{not_rebound, shadowed_globals_by_arrow};
 pub(super) use heritage::rebound_heritages;
 
@@ -109,23 +111,6 @@ pub(super) fn for_init_names(init: Option<&Stmt>, out: &mut Vec<String>) {
 /// An absent key means no frame around it binds anything.
 pub(super) fn chains_by_arrow(ast: &Ast, roots: &[&[Stmt]]) -> HashMap<ExprId, Vec<String>> {
     walk(ast, roots).out
-}
-
-/// What a function expression's body list sits inside: the frames
-/// around it (`around`, from [`chains_by_arrow`]), its self-name, its
-/// parameters and its body's `var`s.
-pub(super) fn arrow_frames(
-    ast: &Ast,
-    around: Option<&Vec<String>>,
-    eid: ExprId,
-    body: &[Stmt],
-) -> Vec<String> {
-    let mut out = around.cloned().unwrap_or_default();
-    out.extend(ast.fn_expr_self_names.get(&eid).cloned());
-    if let Expr::ArrowFn { params, .. } = &ast.exprs[eid.0 as usize] {
-        fn_names(params, body, &mut out);
-    }
-    out
 }
 
 /// A nested function declaration, by name and source range.
@@ -371,6 +356,7 @@ impl Walk<'_> {
             Stmt::Break(_)
             | Stmt::Continue(_)
             | Stmt::TypeDecl { .. }
+            | Stmt::AmbientDecl { .. }
             | Stmt::ImportDecl { .. } => {}
         }
     }

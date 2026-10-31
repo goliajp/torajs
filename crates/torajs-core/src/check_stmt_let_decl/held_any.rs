@@ -16,6 +16,7 @@
 //! type for the TypeScript rules (`face`), so `const t: string = s` is
 //! refused as tsc refuses it.
 
+pub(crate) mod declared_face;
 pub(crate) mod face;
 pub(crate) mod face_class;
 #[cfg(test)]
@@ -45,6 +46,9 @@ pub(crate) struct HeldAny {
     /// the declared type of every read of a binding that holds one and
     /// is typed `any` for the lowering
     pub(crate) reads: HashMap<ExprId, Type>,
+    /// the signature a declaration file gives each top-level function
+    /// it types (`Ast::declared_faces`), resolved (`declared_face`)
+    pub(crate) declared: HashMap<String, Type>,
     /// every expression read as the receiver of a member access
     receivers: Option<HashSet<ExprId>>,
     /// every expression in the callee position of a call

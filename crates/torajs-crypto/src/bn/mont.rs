@@ -1,7 +1,8 @@
 //! Montgomery arithmetic modulo an odd `N`-limb modulus.
 //!
 //! Limbs are little-endian (`[0]` is the least significant word). Every
-//! operation takes and returns values below the modulus; the modulus and
+//! operation takes and returns values below the modulus (`mul` also takes
+//! one operand below `R`, see its documentation); the modulus and
 //! the exponent of [`Mont::pow_const`] are public, every other operand may
 //! be secret and never decides a branch or an index.
 #![forbid(unsafe_code)]
@@ -109,6 +110,10 @@ impl<const N: usize> Mont<N> {
     /// `a b R^-1 mod p`, coarsely integrated operand scanning (CIOS): each
     /// word of `b` is multiplied in and one word of the modulus multiple is
     /// shifted out before the next, so the accumulator stays `N + 2` words.
+    ///
+    /// The product is also exact when one operand is any value below `R`
+    /// and the other is below `p`: the result before the final subtraction
+    /// is `(a b + m p) / R` with `m < R`, still below `2 p`.
     pub(crate) fn mul(&self, a: &[u64; N], b: &[u64; N]) -> [u64; N] {
         let p = &self.modulus;
         let mut t = [0u64; N];
@@ -127,7 +132,7 @@ impl<const N: usize> Mont<N> {
             }
             let (s, c2) = adc(s, c, 0);
             t[N - 1] = s;
-            // t < 2p after every round, so the extra word is 0 or 1
+            // t < a + p < 2R after every round, so the extra word is 0 or 1
             hi = top + c2;
         }
         self.reduce_once(&mut t, hi);

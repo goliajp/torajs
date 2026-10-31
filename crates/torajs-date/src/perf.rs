@@ -34,16 +34,40 @@ static ORIGIN_MS: AtomicU64 = AtomicU64::new(0);
 
 /// The generic timer's virtual count (`CNTVCT_EL0`): monotonic, and
 /// never set back with the wall clock.
+#[cfg(target_arch = "aarch64")]
 fn ticks() -> u64 {
     let t: u64;
     unsafe { core::arch::asm!("mrs {}, cntvct_el0", out(reg) t, options(nomem, nostack)) };
     t
 }
 
+#[cfg(target_arch = "aarch64")]
 fn tick_hz() -> u64 {
     let f: u64;
     unsafe { core::arch::asm!("mrs {}, cntfrq_el0", out(reg) f, options(nomem, nostack)) };
     f
+}
+
+/// Nanoseconds on `CLOCK_MONOTONIC`. The TSC's rate is not exposed to
+/// user space and need not be constant, and the runtime does not look
+/// up vDSO symbols, so the clock is read through the syscall.
+#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+fn ticks() -> u64 {
+    let mut ts = [0i64; 2];
+    unsafe {
+        torajs_syscall::syscall3(
+            torajs_syscall::sysno::SYS_CLOCK_GETTIME,
+            torajs_syscall::sysno::CLOCK_MONOTONIC as i64,
+            ts.as_mut_ptr() as i64,
+            0,
+        )
+    };
+    ts[0] as u64 * 1_000_000_000 + ts[1] as u64
+}
+
+#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+fn tick_hz() -> u64 {
+    1_000_000_000
 }
 
 fn wall_ms() -> f64 {

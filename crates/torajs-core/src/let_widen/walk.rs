@@ -156,7 +156,7 @@ impl Walker<'_> {
                 self.shadow(name);
                 self.walk_named_fn(name, params, body);
             }
-            Stmt::TypeDecl { .. } => {}
+            Stmt::TypeDecl { .. } | Stmt::AmbientDecl { .. } => {}
             Stmt::ClassDecl {
                 static_init,
                 ctor,

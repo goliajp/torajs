@@ -17,10 +17,10 @@ use torajs_core::ssa::{BlockId, Terminator};
 
 use super::landing::Landing;
 use super::operand::{self, materialize_operand_fpr, materialize_operand_gpr};
-use super::throw_reg::THROW_REG;
 use super::{OP_SCRATCH_LHS, bittest, brfuse, write_u32};
 use crate::enc::{b_imm26, brk_imm16, cbnz_x, cbz_x, mov_d_reg, mov_x_reg, movz_imm, ret};
 use crate::frame::FrameLayout;
+use crate::isa::{Arm64, Isa};
 use crate::reg::{Fpr, Gpr};
 use crate::regalloc::Assignment;
 
@@ -213,7 +213,7 @@ pub(super) fn emit_terminator(
             }
             frame.emit_epilogue(bytes);
             if throw.signal {
-                write_u32(bytes, movz_imm(THROW_REG, 1, 0));
+                write_u32(bytes, movz_imm(Arm64::THROW_REG, 1, 0));
             }
             write_u32(bytes, ret(Gpr::X30));
         }
@@ -255,7 +255,7 @@ pub(super) fn emit_terminator(
             // cond is a Value, the allocator already placed it in a
             // register and materialize_operand_gpr is a fast lookup.
             let cond_reg = if throw.probe {
-                THROW_REG
+                Arm64::THROW_REG
             } else {
                 operand::materialize_operand_gpr(bytes, cond, OP_SCRATCH_LHS, alloc)
             };

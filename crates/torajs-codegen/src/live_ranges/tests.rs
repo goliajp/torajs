@@ -1,8 +1,9 @@
 use super::LiveRanges;
 use crate::coalesce::{Classes, build_copy_classes};
+use crate::isa::{Arm64, Isa};
 use crate::linear_scan::allocate_linear_scan;
 use crate::liveness::compute_liveness;
-use crate::reg::{Reg, aapcs64};
+use crate::reg::Reg;
 use crate::regalloc::collect_ret_value_ids;
 use torajs_core::ssa::id_hash::HashMap;
 use torajs_core::ssa::{
@@ -240,7 +241,7 @@ fn a_value_in_a_hole_shares_the_holders_register_when_the_pools_are_full() {
     assert!(matches!(home, Reg::Gpr(_)), "{home:?}");
     assert_eq!(alloc.of(ValueId(22)), home);
     assert_eq!(
-        aapcs64::CALLER_SAVED_SCRATCH.len() + aapcs64::CALLEE_SAVED_SCRATCH.len(),
+        Arm64::CALLER_SAVED_SCRATCH.len() + Arm64::CALLEE_SAVED_SCRATCH.len(),
         21,
         "the shape fills every pool register exactly"
     );

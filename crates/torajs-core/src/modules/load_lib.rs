@@ -7,7 +7,7 @@
 use crate::ast::{self, Ast, Stmt};
 use crate::lexer;
 use crate::parser;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use super::graph::ModuleGraph;
@@ -31,6 +31,9 @@ pub(super) fn seed_requests(
     ),
     String,
 > {
+    if !entry.is_some_and(super::declaration::is_javascript) {
+        ast.declared_faces.typescript_source(0..ast.exprs.len());
+    }
     let mut entry_seed =
         super::static_resolution::seed_entry_requests(ast, base_dir, work, conditions)?;
     entry_seed.entry_path = entry.and_then(|p| p.canonicalize().ok());
@@ -92,7 +95,17 @@ pub(super) fn load_lib_section(
     base_dir: &Path,
     closure_paths: &mut HashSet<PathBuf>,
     closure_files: &mut Vec<(PathBuf, Vec<u8>)>,
+    declared_faces: &mut HashMap<PathBuf, super::declaration::Faces>,
 ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
+    if target_path.extension().is_some_and(|e| e == "json") {
+        return super::load_json::load_json_section(
+            ast,
+            target_path,
+            base_dir,
+            closure_paths,
+            closure_files,
+        );
+    }
     let src_text = std::fs::read_to_string(target_path)
         .map_err(|e| format!("import {}: {e}", target_path.display()))?;
     // A requested module that fails to parse is a SyntaxError of the
@@ -125,6 +138,10 @@ pub(super) fn load_lib_section(
     })?;
     crate::ast::desugar_jsx(ast, lib_expr_offset, lib_offset, &src_text)
         .map_err(|e| format!("import {}: {e}", target_path.display()))?;
+    if !super::declaration::is_javascript(target_path) {
+        ast.declared_faces
+            .typescript_source(lib_expr_offset..ast.exprs.len());
+    }
     ast.jsx_at = entry_jsx_at;
     ast.jsx_pragmas = entry_pragmas;
     let table_delta = deconflict::diff_class_tables(ast, &table_snap);
@@ -188,6 +205,17 @@ pub(super) fn load_lib_section(
             "module resolution failure (SyntaxError): import {} parse: {msg}",
             target_path.display()
         ));
+    }
+    let mut lib_section = lib_section;
+    let faces = super::declaration::faces_for(
+        ast,
+        &mut lib_section,
+        target_path,
+        closure_paths,
+        closure_files,
+    );
+    if !faces.is_empty() {
+        declared_faces.insert(target_path.to_path_buf(), faces);
     }
     Ok((lib_section, lib_expr_offset, target_dir, table_delta))
 }

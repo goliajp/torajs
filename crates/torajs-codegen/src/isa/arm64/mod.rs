@@ -1,0 +1,136 @@
+//! AArch64 under the Apple ARM64 function calling convention (AAPCS64
+//! with Apple's platform deviations).
+
+mod regs;
+
+use super::Isa;
+use crate::reg::{Fpr, Gpr};
+
+#[derive(Copy, Clone, Default, Debug)]
+pub struct Arm64;
+
+impl Isa for Arm64 {
+    /// x0..x7; x0 holds the integer / pointer return value.
+    const ARG_RET: &'static [Gpr] = &[
+        Gpr::X0,
+        Gpr::X1,
+        Gpr::X2,
+        Gpr::X3,
+        Gpr::X4,
+        Gpr::X5,
+        Gpr::X6,
+        Gpr::X7,
+    ];
+
+    /// X9-X11 back `OP_SCRATCH_{LHS,RHS,TMP}` in `compile`; X12 is
+    /// `OP_SCRATCH_RESULT_GPR`: when a def's allocator slot is a
+    /// `Reg::SpillGpr(off)`, the emitter writes the result into X12
+    /// then STR X12, [SP, #off]. X12 must stay out of the allocator
+    /// pool, or a live SSA value could alias it at the moment the
+    /// STR-spill executes.
+    const RESERVED_OP_SCRATCH: &'static [Gpr] = &[Gpr::X9, Gpr::X10, Gpr::X11, Gpr::X12];
+
+    /// Per AAPCS64 §6.1.1 these are *temporary* registers.
+    ///
+    /// X13-X15, then X8 and the argument registers X7..X1: X9-X12 are
+    /// `RESERVED_OP_SCRATCH`, X0 is the return lane, and X16/X17
+    /// (IP0/IP1) are conservatively excluded because the static linker
+    /// may clobber them in a branch-island veneer (Apple ARM64 ABI
+    /// §3.2.4). An argument register is only ever written by a call's
+    /// argument setup, which places every lane as one parallel copy
+    /// (`compile::call_args`), so a value there that dies at the call
+    /// is read before it is overwritten. A parameter that stays in its
+    /// argument register holds it for its whole interval
+    /// (`Sweep::claim`).
+    const CALLER_SAVED_SCRATCH: &'static [Gpr] = &[
+        Gpr::X13,
+        Gpr::X14,
+        Gpr::X15,
+        Gpr::X8,
+        Gpr::X7,
+        Gpr::X6,
+        Gpr::X5,
+        Gpr::X4,
+        Gpr::X3,
+        Gpr::X2,
+        Gpr::X1,
+    ];
+
+    /// AAPCS64 §6.1.1 guarantees these survive a call; the frame saves
+    /// the used subset in its callee-save area (`frame::FrameLayout`).
+    /// X19-X28 are the full callee-saved GPR range; X18 is
+    /// platform-reserved (Apple ARM64 ABI §3.2.6) and X29/X30 are
+    /// FP/LR (saved by the standard prologue STP).
+    const CALLEE_SAVED_SCRATCH: &'static [Gpr] = &[
+        Gpr::X19,
+        Gpr::X20,
+        Gpr::X21,
+        Gpr::X22,
+        Gpr::X23,
+        Gpr::X24,
+        Gpr::X25,
+        Gpr::X26,
+        Gpr::X27,
+        Gpr::X28,
+    ];
+
+    /// v0..v7; `v0` (`d0`) holds the f64 return value.
+    const FP_ARG_RET: &'static [Fpr] = &[
+        Fpr::V0,
+        Fpr::V1,
+        Fpr::V2,
+        Fpr::V3,
+        Fpr::V4,
+        Fpr::V5,
+        Fpr::V6,
+        Fpr::V7,
+    ];
+
+    /// - `V16` = `FP_SCRATCH_LHS`,
+    /// - `V17` = `FP_SCRATCH_RHS`,
+    /// - `V18` = `FP_SCRATCH_RESULT` (when a def's allocator slot is
+    ///   `Reg::SpillFpr(off)`, the emitter writes into V18 then
+    ///   `STR d18, [SP, #off]`).
+    const FP_RESERVED_OP_SCRATCH: &'static [Fpr] = &[Fpr::V16, Fpr::V17, Fpr::V18];
+
+    /// `v8..v15` are callee-saved (low 64 bits only — AAPCS64 §5.1.2);
+    /// `v19..v31` are caller-saved and available to the allocator.
+    const FP_CALLER_SAVED_SCRATCH: &'static [Fpr] = &[
+        Fpr::V19,
+        Fpr::V20,
+        Fpr::V21,
+        Fpr::V22,
+        Fpr::V23,
+        Fpr::V24,
+        Fpr::V25,
+        Fpr::V26,
+        Fpr::V27,
+        Fpr::V28,
+        Fpr::V29,
+        Fpr::V30,
+        Fpr::V31,
+    ];
+
+    /// AAPCS64 §5.1.2 makes only the *low 64 bits* of V8-V15
+    /// callee-saved. torajs uses the D (64-bit) view exclusively for
+    /// `f64`, so a D-form save/restore preserves everything it touches.
+    const FP_CALLEE_SAVED_SCRATCH: &'static [Fpr] = &[
+        Fpr::V8,
+        Fpr::V9,
+        Fpr::V10,
+        Fpr::V11,
+        Fpr::V12,
+        Fpr::V13,
+        Fpr::V14,
+        Fpr::V15,
+    ];
+
+    const THROW_REG: Gpr = Gpr::X21;
+
+    const PIN_LEN: Gpr = Gpr::X27;
+    const PIN_DATA: Gpr = Gpr::X28;
+    const PIN_SCALARS: &'static [Gpr] = &[Gpr::X26, Gpr::X25];
+}
+
+#[cfg(test)]
+mod tests;

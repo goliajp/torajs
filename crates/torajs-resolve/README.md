@@ -16,6 +16,10 @@ parts that need one take it from the caller.
   finding `./x.ts`
 - read `package.json` with object key order preserved, which condition
   matching depends on
+- read `tsconfig.json` / `jsconfig.json` (JSON with comments and trailing
+  commas) and map a specifier through `compilerOptions.paths`: an exact
+  key first, then the `*` key with the longest prefix, then the longest
+  suffix; `baseUrl` is reported as written but not applied
 - find a package in `node_modules` from the importing directory upward,
   a package's own name (self-reference) and a `#` specifier's package
   scope, over a file system the caller implements (`FileSystem`)

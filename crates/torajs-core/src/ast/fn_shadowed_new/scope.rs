@@ -1,9 +1,9 @@
 //! The names each kind of scope binds, as the census reads them.
 
-use super::super::Stmt;
-use super::super::annexb_names::own_fn_names;
+use super::super::annexb_names::{block_nested_fn_names, own_fn_names, param_names};
 use super::super::desugar_with::walk::stmt_children_ref;
-use super::Scope;
+use super::super::{Param, Stmt};
+use super::{Census, Scope};
 use std::collections::HashSet;
 
 pub(super) fn shadowing(names: HashSet<String>) -> Scope {
@@ -76,4 +76,19 @@ pub(super) fn block_scope(list: &[Stmt]) -> Scope {
     let mut scope = shadowing(names);
     add_class_names(list, &mut scope);
     scope
+}
+
+impl Census<'_> {
+    pub(super) fn body_scope(&self, body: &[Stmt], params: &[Param]) -> Scope {
+        let mut names = own_fn_names(body);
+        if !self.strict && !self.ast.body_says_use_strict(body) {
+            names.extend(block_nested_fn_names(body));
+        }
+        names.extend(param_names(params));
+        names.extend(let_const_names(body));
+        var_names(body, &mut names);
+        let mut scope = shadowing(names);
+        add_class_names(body, &mut scope);
+        scope
+    }
 }

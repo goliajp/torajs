@@ -86,6 +86,12 @@ if [ -n "${EXTRA_TARGETS// /}" ]; then
         # exact and leaves the linker only the TLSLE relocations
         *-linux-musl) tflags=" -Z tls-model=local-exec" ;;
         esac
+        case "$t" in
+        # the runtime walks the rbp chain (backtrace, the release-deferral
+        # floor), which needs a frame record in every non-leaf function;
+        # rustc omits the frame pointer on x86-64 unless told otherwise
+        x86_64-*) tflags="$tflags -C force-frame-pointers=yes" ;;
+        esac
         RUSTFLAGS="$RUSTFLAGS$tflags" cargo build --release --target "$t" "${RUNTIME_PKGS[@]}"
     done
 fi

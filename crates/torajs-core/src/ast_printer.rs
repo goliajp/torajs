@@ -18,9 +18,11 @@
 
 mod decls;
 mod expr;
+mod fn_decl;
 
 use decls::{fmt_fields, print_class_decl};
 pub(crate) use expr::print_expr;
+use fn_decl::print_fn_decl;
 
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 
@@ -227,6 +229,12 @@ pub(crate) fn print_stmt(ast: &Ast, s: &Stmt, indent: usize) {
                 "{pad}TypeDecl {name}{} = {{ {} }}",
                 fmt_type_params(type_params),
                 fmt_fields(fields)
+            );
+        }
+        Stmt::AmbientDecl { name, type_ann } => {
+            println!(
+                "{pad}AmbientDecl {name}: {}",
+                type_ann.as_deref().unwrap_or("?")
             );
         }
         Stmt::Return(maybe) => match maybe {
@@ -453,30 +461,5 @@ fn print_try(
         for s in fb {
             print_stmt(ast, s, indent + 2);
         }
-    }
-}
-
-/// `Stmt::FnDecl` arm — header line (name + type params + params +
-/// return type) then the body stmts one indent deeper.
-// mirrors the fields of Stmt::FnDecl
-#[allow(clippy::too_many_arguments)]
-fn print_fn_decl(
-    ast: &Ast,
-    pad: &str,
-    name: &str,
-    type_params: &[String],
-    params: &[Param],
-    return_type: &Option<String>,
-    body: &[Stmt],
-    indent: usize,
-) {
-    let ret = return_type.clone().unwrap_or_else(|| "void".into());
-    println!(
-        "{pad}FnDecl {name}{}({}): {ret}",
-        fmt_type_params(type_params),
-        fmt_params(params)
-    );
-    for s in body {
-        print_stmt(ast, s, indent + 1);
     }
 }

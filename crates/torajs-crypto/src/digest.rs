@@ -7,6 +7,10 @@ pub(crate) mod sealed {
         /// Overwrites the internal state with zeros. Used when the state
         /// was keyed (HMAC) and must not outlive its owner.
         fn wipe(&mut self);
+
+        /// The contents octets of the DER encoding of the algorithm's
+        /// object identifier, without the tag and length bytes.
+        const OID: &'static [u8];
     }
 }
 

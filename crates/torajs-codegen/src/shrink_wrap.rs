@@ -25,7 +25,8 @@ use torajs_core::ssa::id_hash::{HashMap, HashSet};
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::{BlockId, Function, InstKind, Operand, Terminator, visit_value_operands};
 
-use crate::reg::{Reg, aapcs64};
+use crate::isa::{Arm64, Isa};
+use crate::reg::Reg;
 use crate::regalloc::{Assignment, inst_emits_bl};
 
 pub(crate) struct ShrinkWrap {
@@ -178,8 +179,8 @@ fn read_from(block: &torajs_core::ssa::Block, i: usize, p: u32) -> bool {
 
 fn frame_home(r: Reg) -> bool {
     match r {
-        Reg::Gpr(g) => aapcs64::CALLEE_SAVED_SCRATCH.contains(&g),
-        Reg::Fpr(f) => aapcs64::FP_CALLEE_SAVED_SCRATCH.contains(&f),
+        Reg::Gpr(g) => Arm64::CALLEE_SAVED_SCRATCH.contains(&g),
+        Reg::Fpr(f) => Arm64::FP_CALLEE_SAVED_SCRATCH.contains(&f),
         Reg::SpillGpr(_) | Reg::SpillFpr(_) => true,
     }
 }

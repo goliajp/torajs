@@ -200,6 +200,8 @@ impl Checker {
                 crate::check_stmt_fn_decl::check(self, ast, name, params, body);
                 self.flush_assign_narrows();
             }
+            // the module loader consumes every one
+            Stmt::AmbientDecl { .. } => {}
             Stmt::TypeDecl { .. } => {
                 // Already handled in pass 0; re-encountering it during the
                 // body walk is a no-op. (No nested type decls — top-level

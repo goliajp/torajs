@@ -29,15 +29,15 @@ impl<'a> Parser<'a> {
             self.pos += 1;
             return Ok(Stmt::Block(Vec::new()));
         }
-        if let Some(r) = self.try_parse_debugger() {
-            return r;
-        }
         // §16.2 ModuleItem — `import` / `export` DECLARATIONS are
         // reachable only from a module's top level, never from a
         // statement body. `parser/module_item.rs` owns that rule,
         // the ImportCall carve-out, and why a depth counter answers
         // "am I at the top level" without a flag per nesting site.
-        if let Some(r) = self.try_parse_module_item() {
+        if let Some(r) = (self.try_parse_debugger())
+            .or_else(|| self.try_parse_ambient_head())
+            .or_else(|| self.try_parse_module_item())
+        {
             return r;
         }
         if matches!(self.peek(), Token::LBrace) {

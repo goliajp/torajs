@@ -18,7 +18,7 @@
 //!     register.
 //!
 //! Register contract (all outside the allocator's pools — see
-//! `reg::aapcs64`): GPR scratches X9-X12; FPR V0-V3 (accumulators),
+//! `isa::Arm64`): GPR scratches X9-X12; FPR V0-V3 (accumulators),
 //! V4 (IV lane pair), V5 (weight), V6 (step2), V7 (step8), V16-V18
 //! (cnt / rolling IV / udot scratches). V0-V7 may home NON-crossing
 //! params, so `regalloc::inst_emits_bl` marks this inst a clobber
@@ -192,8 +192,9 @@ mod tests {
     use super::*;
     use crate::compile::compile_function;
     use crate::enc;
+    use crate::isa::{Arm64, Isa};
     use crate::linear_scan::allocate_linear_scan;
-    use crate::reg::{Reg, aapcs64};
+    use crate::reg::Reg;
     use torajs_core::ssa::{
         Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId, ValueInfo,
     };
@@ -325,7 +326,7 @@ mod tests {
         let alloc = allocate_linear_scan(&func);
         match alloc.of(param) {
             Reg::Fpr(f) => assert!(
-                aapcs64::FP_CALLEE_SAVED_SCRATCH.contains(&f),
+                Arm64::FP_CALLEE_SAVED_SCRATCH.contains(&f),
                 "param must relocate to a callee-saved FPR, got {f:?}"
             ),
             Reg::SpillFpr(_) => {}

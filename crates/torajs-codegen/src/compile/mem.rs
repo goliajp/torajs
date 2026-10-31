@@ -466,7 +466,7 @@ mod tests {
         assert!(
             !words
                 .iter()
-                .any(|w| (w & 0xFF80_0000) == 0xF900_0000 && (w >> 5) & 0x1F == Gpr::SP as u32),
+                .any(|w| (w & 0xFF80_0000) == 0xF900_0000 && (w >> 5) & 0x1F == Gpr::SP.idx()),
             "no scaled-immediate access off SP"
         );
     }

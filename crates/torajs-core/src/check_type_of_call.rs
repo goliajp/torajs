@@ -61,6 +61,11 @@ pub(crate) fn check(
     let ty = routes(checker, ast, eid, callee, args)?;
     hof_elem_params::record(checker, ast, *callee, args);
     crate::check_stmt_let_decl::held_any::face_class::check_call(checker, ast, *callee, args)?;
+    if !checker.held_any.declared.is_empty() {
+        crate::check_stmt_let_decl::held_any::declared_face::check_args(
+            checker, ast, *callee, args,
+        )?;
+    }
     Ok(ty)
 }
 

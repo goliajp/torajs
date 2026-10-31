@@ -20,7 +20,7 @@ pub const DEFAULT_CONDITIONS: &[&str] = &["torajs", "node", "import", "module-sy
 
 /// The file system as the build host sees it; symbolic links are
 /// followed (the found file is canonicalized after).
-struct HostFs;
+pub(super) struct HostFs;
 
 impl FileSystem for HostFs {
     fn is_file(&self, path: &str) -> bool {
@@ -36,7 +36,9 @@ impl FileSystem for HostFs {
     }
 }
 
-/// Resolve an import specifier against the importer's directory: a
+/// Resolve an import specifier against the importer's directory: one
+/// that is neither relative nor a builtin first through the nearest
+/// `tsconfig.json`'s `paths` ([`super::tsconfig`]), then a
 /// relative or absolute one probing extensions, `package.json` `"main"`
 /// and `index` files in Bun's order ([`Resolver::load_path`]: `./a.b`
 /// finds `a.b.ts`, `./x.js` finds `x.ts`, `./d` finds `d/index.ts`),
@@ -51,7 +53,7 @@ impl FileSystem for HostFs {
 /// added).
 ///
 /// The file found is the answer even when tr cannot compile it: a
-/// `.json` found first is an error naming the `.json`, not a silent
+/// `.cts` found first is an error naming the `.cts`, not a silent
 /// fall-through to a later candidate.
 pub(super) fn resolve_path(
     base_dir: &Path,
@@ -74,7 +76,16 @@ pub(super) fn find_module_file(
     conditions: &[&str],
 ) -> Result<Option<PathBuf>, String> {
     let resolver = Resolver::new(&HostFs, conditions);
-    let mut joined: PathBuf = match Specifier::parse(source) {
+    let spec = Specifier::parse(source);
+    // Bun maps every specifier but a relative one or a builtin through
+    // `paths`, before `node_modules` and `#` imports
+    let bare = matches!(spec, Ok(Specifier::Bare { .. }));
+    if !matches!(spec, Ok(Specifier::Relative(_) | Specifier::Builtin(_)))
+        && let Some(found) = super::tsconfig::mapped(base_dir, source, bare, &resolver)?
+    {
+        return compiled(source, PathBuf::from(found)).map(Some);
+    }
+    let mut joined: PathBuf = match spec {
         Ok(Specifier::Relative(rel)) => lexical(&base_dir.join(rel)),
         Ok(Specifier::Absolute(abs)) => lexical(Path::new(abs)),
         Ok(Specifier::Builtin(name)) => return Err(builtin_unsupported(source, name)),
@@ -113,7 +124,7 @@ pub(super) fn find_module_file(
     compiled(source, PathBuf::from(found)).map(Some)
 }
 
-fn utf8<'p>(path: &'p Path, source: &str) -> Result<&'p str, String> {
+pub(super) fn utf8<'p>(path: &'p Path, source: &str) -> Result<&'p str, String> {
     path.to_str()
         .ok_or_else(|| format!("import {source}: {} is not UTF-8", path.display()))
 }
@@ -140,7 +151,7 @@ fn compiled(source: &str, found: PathBuf) -> Result<PathBuf, String> {
 /// `path` with `.` segments dropped and each `..` taking off the
 /// segment before it, without asking the file system (Bun and Node
 /// join specifiers this way: `./a/../b` needs no directory `a`).
-fn lexical(path: &Path) -> PathBuf {
+pub(super) fn lexical(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for c in path.components() {
         match c {
@@ -157,14 +168,15 @@ fn lexical(path: &Path) -> PathBuf {
 }
 
 /// The extension of a resolved file tr does not compile as an ES
-/// module. Bun loads `.cts` / `.cjs` as CommonJS, `.json` and `.txt`
-/// as data; tr parses none of those forms yet. A `.tsx` / `.jsx` file
+/// module. Bun loads `.cts` / `.cjs` as CommonJS and `.txt` as data;
+/// tr parses neither form yet. A `.json` file is a JSON module
+/// (`load_json`). A `.tsx` / `.jsx` file
 /// compiles under the TSX dialect, which refuses a JSX element rather
 /// than reading `<a>b</a>/g` as a cast compared with a regex. An
 /// extensionless file is JavaScript to Bun as well.
 fn uncompiled_extension(path: &Path) -> Option<&str> {
     let ext = path.extension()?.to_str()?;
-    (!matches!(ext, "ts" | "mts" | "tsx" | "js" | "mjs" | "jsx")).then_some(ext)
+    (!matches!(ext, "ts" | "mts" | "tsx" | "js" | "mjs" | "jsx" | "json")).then_some(ext)
 }
 
 #[cfg(test)]

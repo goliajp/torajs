@@ -1,6 +1,7 @@
 //! Test-only reference arithmetic on little-endian limb vectors
-//! (schoolbook product, bit-by-bit shift-and-subtract reduction) and a
-//! randomized comparison of [`Mont`] against it.
+//! (schoolbook product, bit-by-bit shift-and-subtract reduction), shared
+//! by the [`Mont`] and `Nat` tests, and a randomized comparison of [`Mont`]
+//! against it.
 
 use super::Mont;
 use std::vec;
@@ -29,7 +30,7 @@ fn sub_in_place(a: &mut [u64], b: &[u64]) {
     }
 }
 
-fn slow_mod(x: &[u64], p: &[u64]) -> Vec<u64> {
+pub(super) fn slow_mod(x: &[u64], p: &[u64]) -> Vec<u64> {
     let mut pp = p.to_vec();
     pp.push(0);
     let mut r = vec![0u64; p.len() + 1];
@@ -48,7 +49,7 @@ fn slow_mod(x: &[u64], p: &[u64]) -> Vec<u64> {
     r
 }
 
-fn schoolbook(a: &[u64], b: &[u64]) -> Vec<u64> {
+pub(super) fn schoolbook(a: &[u64], b: &[u64]) -> Vec<u64> {
     let mut r = vec![0u64; a.len() + b.len()];
     for (i, &ai) in a.iter().enumerate() {
         let mut c = 0u128;
@@ -91,10 +92,10 @@ pub(super) fn check_mul<const N: usize>(m: &Mont<N>, a: &[u64; N], b: &[u64; N],
     );
 }
 
-struct XorShift(u64);
+pub(super) struct XorShift(pub(super) u64);
 
 impl XorShift {
-    fn next(&mut self) -> u64 {
+    pub(super) fn next(&mut self) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;

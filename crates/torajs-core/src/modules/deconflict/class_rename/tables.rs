@@ -34,7 +34,9 @@ pub(in crate::modules) fn snapshot_class_tables(ast: &Ast) -> ClassTableSnapshot
 
 /// Which rows the lib's parse added (`*_new`) or overwrote
 /// (`*_changed`, remembering the entry's original value so the
-/// rename can restore it).
+/// rename can restore it). A section built without a parse (a JSON
+/// module) has the empty delta.
+#[derive(Default)]
 pub(in crate::modules) struct LibTableDelta {
     explicit_new: HashSet<String>,
     synth_new: HashSet<String>,

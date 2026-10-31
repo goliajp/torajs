@@ -8,14 +8,15 @@ use torajs_core::ssa::{Block, BlockId, Function, InstKind, Operand, Terminator};
 use super::ModuleFacts;
 use super::landing::Landing;
 use super::terminator::{BranchFixup, BranchKind, Fixups};
-use super::throw_reg::{Role, THROW_REG};
+use super::throw_reg::Role;
 use super::throw_reg_zero::Zeroing;
 use super::write_u32;
 use crate::enc::{b_imm26, movz_imm};
 use crate::frame::FrameLayout;
+use crate::isa::{Arm64, Isa};
 
 fn zero(bytes: &mut Vec<u8>) {
-    write_u32(bytes, movz_imm(THROW_REG, 0, 0));
+    write_u32(bytes, movz_imm(Arm64::THROW_REG, 0, 0));
 }
 
 /// What the block loop of `compile` does for the throw register: open

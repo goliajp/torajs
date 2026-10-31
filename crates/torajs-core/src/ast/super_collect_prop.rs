@@ -36,7 +36,10 @@
 //! (rotation 333 blade 7): later arena-scanning passes must not trip
 //! over an orphan `__superbase__`.
 
+mod asserted;
+
 use super::{Ast, Expr, ExprId, Stmt};
+use asserted::asserted_super_read;
 
 pub(super) const SUPER_BASE_MARKER: &str = "__superbase__";
 
@@ -239,7 +242,10 @@ pub(super) fn collect_superprop_in_stmt(ast: &Ast, s: &Stmt, out: &mut SuperProp
             walk_expr(ast, *elem_expr, out, false);
             collect_superprop_in_stmt(ast, body, out);
         }
-        Stmt::FnDecl { .. } | Stmt::TypeDecl { .. } | Stmt::ClassDecl { .. } => {}
+        Stmt::FnDecl { .. }
+        | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
+        | Stmt::ClassDecl { .. } => {}
         Stmt::ImportDecl { .. } => {}
         Stmt::ExportDecl { inner, .. } => {
             if let Some(inner) = inner {
@@ -439,16 +445,4 @@ fn walk_expr(ast: &Ast, eid: ExprId, out: &mut SuperPropSites, stmt_pos: bool) {
         }
         _ => {}
     }
-}
-
-/// The `super.m` read under the assertions of `callee`, when at least
-/// one asserts a type (not only `!`).
-fn asserted_super_read(ast: &Ast, callee: ExprId) -> Option<ExprId> {
-    let (mut read, mut asserted) = (callee, false);
-    while let Expr::As { expr, ty_ann } = ast.get_expr(read) {
-        asserted |= ty_ann != "__nonnull__";
-        read = *expr;
-    }
-    let super_read = matches!(ast.get_expr(read), Expr::Member { obj, .. } if is_marker(ast, *obj));
-    (asserted && super_read).then_some(read)
 }

@@ -2,7 +2,7 @@ use super::*;
 use alloc::vec;
 
 fn s(x: &str) -> Value {
-    Value::String(String::from(x))
+    Value::String(JsonString::from(x))
 }
 
 #[test]
@@ -30,7 +30,7 @@ fn object_order_and_duplicates() {
 #[test]
 fn nested() {
     let v = parse(r#"[{"x":[]},{}]"#).unwrap();
-    let Value::Array(items) = v else { panic!() };
+    let Value::Array(items) = &v else { panic!() };
     assert_eq!(items.len(), 2);
     assert_eq!(items[1], Value::Object(Object::default()));
     assert_eq!(
@@ -49,8 +49,7 @@ fn errors() {
     assert_eq!(kind("1."), JsonErrorKind::InvalidNumber);
     assert_eq!(kind("-"), JsonErrorKind::InvalidNumber);
     assert_eq!(kind("\"\\x\""), JsonErrorKind::InvalidEscape);
-    assert_eq!(kind("\"\\ud800\""), JsonErrorKind::LoneSurrogate);
-    assert_eq!(kind("\"\\udc00\""), JsonErrorKind::LoneSurrogate);
+    assert_eq!(kind("\"\\ud800\\u12\""), JsonErrorKind::InvalidEscape);
     assert_eq!(kind("\"a\nb\""), JsonErrorKind::ControlCharacter);
     assert_eq!(kind("{\"a\" 1}"), JsonErrorKind::UnexpectedByte);
     assert_eq!(kind("[1"), JsonErrorKind::UnexpectedEnd);
@@ -58,10 +57,52 @@ fn errors() {
     assert_eq!(kind("'a'"), JsonErrorKind::UnexpectedByte);
 }
 
+/// The WTF-8 bytes of the string `text` parses to.
+fn wtf8(text: &str) -> Vec<u8> {
+    match parse(text).unwrap() {
+        Value::String(ref s) => s.as_wtf8_bytes().to_vec(),
+        other => panic!("{other:?}"),
+    }
+}
+
 #[test]
-fn depth_limit() {
-    let ok = "[".repeat(MAX_DEPTH) + &"]".repeat(MAX_DEPTH);
-    assert!(parse(&ok).is_ok());
-    let deep = "[".repeat(MAX_DEPTH + 1) + &"]".repeat(MAX_DEPTH + 1);
-    assert_eq!(parse(&deep).unwrap_err().kind(), JsonErrorKind::TooDeep);
+fn unpaired_surrogates_are_kept() {
+    // JSON.parse('"\\ud800"').length === 1, as are the other three
+    assert_eq!(wtf8(r#""\ud800""#), b"\xed\xa0\x80");
+    assert_eq!(wtf8(r#""\udc00x""#), b"\xed\xb0\x80x");
+    // a high surrogate before a non-surrogate escape stays unpaired and
+    // the escape after it still decodes
+    assert_eq!(wtf8(r#""\ud800\u0041""#), b"\xed\xa0\x80A");
+    // low then high is two unpaired units, never a pair
+    assert_eq!(wtf8(r#""\udc00\ud800""#), b"\xed\xb0\x80\xed\xa0\x80");
+    // an escaped pair is one supplementary character
+    assert_eq!(wtf8(r#""\ud83d\ude00""#), "😀".as_bytes());
+    let v = parse(r#"{"\ud800": "\udfff"}"#).unwrap();
+    let (k, val) = v.as_object().unwrap().iter().next().unwrap();
+    assert_eq!(k.as_str(), None);
+    assert_eq!(k.to_string_lossy(), "\u{fffd}");
+    assert_eq!(val.as_str(), None);
+    assert!(v.as_object().unwrap().get("\u{fffd}").is_none());
+}
+
+#[test]
+fn nesting_has_no_depth_limit() {
+    let n = 1_000_000;
+    let deep = "[".repeat(n) + &"]".repeat(n);
+    let mut v = parse(&deep).unwrap();
+    let mut depth = 1;
+    while let Value::Array(items) = &mut v {
+        let Some(inner) = items.pop() else { break };
+        v = inner;
+        depth += 1;
+    }
+    assert_eq!(depth, n);
+    let deep_obj = "{\"a\":".repeat(n) + "1" + &"}".repeat(n);
+    assert!(parse(&deep_obj).is_ok());
+    assert_eq!(
+        parse(&("[".repeat(n) + &"]".repeat(n - 1)))
+            .unwrap_err()
+            .kind(),
+        JsonErrorKind::UnexpectedEnd
+    );
 }

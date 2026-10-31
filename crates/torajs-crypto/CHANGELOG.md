@@ -39,3 +39,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `public_key`, `agree`), `SharedSecret`, the `x25519` function and the
   `LowOrderPoint` error for peer keys that give an all-zero secret. Both
   key types are wiped on drop.
+- `p256`: P-256 (secp256r1) Diffie-Hellman with `PublicKey` (`from_sec1`
+  for uncompressed and compressed SEC1 points, `to_sec1_uncompressed`),
+  `SecretKey` (`generate`, `from_bytes`, `to_bytes`, `public_key`,
+  `agree`), `SharedSecret`, and the `InvalidPublicKey` / `InvalidSecretKey`
+  errors. Public keys off the curve, with a coordinate of `p` or more, or
+  at infinity are rejected when decoded; the secret key and shared secret
+  are wiped on drop.
+- `p256`: ECDSA verification (FIPS 186-5) with `PublicKey::verify` over a
+  caller-computed digest, `Signature` (`from_der` for strict DER,
+  `from_bytes` for the fixed-length `r || s` form, `to_der`, `to_bytes`),
+  `MAX_DER_LEN` and the `InvalidSignature` error. BER encodings, negative
+  or redundantly padded integers, trailing bytes, and `r` or `s` outside
+  `[1, n - 1]` are rejected.
+- `p384`: P-384 (secp384r1) with the API of `p256`: `PublicKey`
+  (`from_sec1`, `to_sec1_uncompressed`, `verify`), `SecretKey`
+  (`generate`, `from_bytes`, `to_bytes`, `public_key`, `agree`),
+  `SharedSecret`, `Signature` (`from_der`, `from_bytes`, `to_der`,
+  `to_bytes`), `ELEMENT_LEN`, `UNCOMPRESSED_LEN`, `MAX_DER_LEN`, and the
+  `InvalidPublicKey` / `InvalidSecretKey` / `InvalidSignature` errors.
+- `rsa`: RSA public keys (`PublicKey::new` from the big-endian modulus and
+  exponent, `modulus_len`) and RSASSA-PKCS1-v1_5 verification
+  (`PublicKey::verify_pkcs1v15`, RFC 8017 §8.2.2) over SHA-256, SHA-384 or
+  SHA-512, with `MIN_MODULUS_BITS`, `MAX_MODULUS_BITS` and the
+  `InvalidPublicKey` / `InvalidSignature` errors. Moduli must be odd and
+  1024 to 4096 bits, exponents odd and from 3 to 2^64 - 1; a signature
+  must be exactly the modulus length and below the modulus, and the
+  recovered encoded message is compared whole with the expected one.
+  RSASSA-PSS verification (`PublicKey::verify_pss`, RFC 8017 §8.1.2) with
+  MGF1 over the message hash and a salt length given by the caller (no
+  detection of the salt length).

@@ -13,7 +13,7 @@ use crate::enc::{
     fsub_d, logical_imm, lsl_imm, lslv_reg, lsr_imm, lsrv_reg, mov_d_reg, msub_reg, mul_reg,
     orr_imm, orr_reg, rbit_reg, sdiv_reg, sub_imm, sub_reg,
 };
-use crate::reg::aapcs64;
+use crate::isa::{Arm64, Isa};
 use crate::regalloc::Assignment;
 use crate::reloc::{CallTarget, Reloc, RelocKind};
 
@@ -238,8 +238,8 @@ pub fn emit_binop(
             let rhs_reg =
                 materialize_operand_fpr(bytes, rhs, FP_SCRATCH_RHS, OP_SCRATCH_RHS, alloc);
 
-            let d0 = aapcs64::FP_ARG_RET[0];
-            let d1 = aapcs64::FP_ARG_RET[1];
+            let d0 = Arm64::FP_ARG_RET[0];
+            let d1 = Arm64::FP_ARG_RET[1];
             // a parameter last read here may still be in d0: move it out first
             let rhs_reg = if rhs_reg == d0 && lhs_reg != d0 {
                 write_u32(bytes, mov_d_reg(FP_SCRATCH_RHS, d0));

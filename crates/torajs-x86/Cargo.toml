@@ -1,0 +1,19 @@
+[package]
+name = "torajs-x86"
+description = "x86-64 instruction encoder: one `const fn` per instruction form, returning the encoded bytes as a fixed-size value, with REX, ModRM, SIB and the rsp / r12 / rbp / r13 / rip special cases handled inside. `no_std`, no allocator, 0 dependencies."
+keywords = ["x86-64", "assembler", "encoder", "codegen", "no-std"]
+categories = ["development-tools", "no-std", "no-std::no-alloc", "encoding"]
+readme = "README.md"
+documentation = "https://docs.rs/torajs-x86"
+rust-version = "1.85"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

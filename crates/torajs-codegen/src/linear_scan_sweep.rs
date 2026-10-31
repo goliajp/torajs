@@ -8,11 +8,12 @@
 use std::collections::VecDeque;
 use torajs_core::ssa::id_hash::{HashMap, HashSet};
 
+use crate::isa::{Arm64, Isa};
 use crate::linear_scan_calls::CallCosts;
 use crate::linear_scan_holders::Piece;
 use crate::live_ranges::LazyRanges;
 use crate::liveness::Interval;
-use crate::reg::{Fpr, Gpr, Reg, aapcs64};
+use crate::reg::{Fpr, Gpr, Reg};
 use crate::value_map::ValueMap;
 
 /// Mutable Linear-Scan sweep state. The free pool is split four ways
@@ -140,13 +141,13 @@ impl<'a> Sweep<'a> {
             leaver_buf: Vec::new(),
             at: 0,
             ranges,
-            free_caller_gpr: pool(&aapcs64::CALLER_SAVED_SCRATCH, n),
-            free_callee_gpr: pool(&aapcs64::CALLEE_SAVED_SCRATCH, n)
+            free_caller_gpr: pool(Arm64::CALLER_SAVED_SCRATCH, n),
+            free_callee_gpr: pool(Arm64::CALLEE_SAVED_SCRATCH, n)
                 .into_iter()
                 .filter(|g| !reserved.contains(g))
                 .collect(),
-            free_caller_fpr: pool(&aapcs64::FP_CALLER_SAVED_SCRATCH, n),
-            free_callee_fpr: pool(&aapcs64::FP_CALLEE_SAVED_SCRATCH, n),
+            free_caller_fpr: pool(Arm64::FP_CALLER_SAVED_SCRATCH, n),
+            free_callee_fpr: pool(Arm64::FP_CALLEE_SAVED_SCRATCH, n),
             next_spill_offset: spill_base,
             used_callee_gpr_mask: 0,
             used_callee_fpr_mask: 0,
@@ -220,16 +221,16 @@ impl<'a> Sweep<'a> {
     pub(crate) fn release(&mut self, reg: Reg) {
         match reg {
             Reg::Gpr(g) => {
-                if aapcs64::CALLER_SAVED_SCRATCH.contains(&g) {
+                if Arm64::CALLER_SAVED_SCRATCH.contains(&g) {
                     self.free_caller_gpr.push_front(g);
-                } else if aapcs64::CALLEE_SAVED_SCRATCH.contains(&g) {
+                } else if Arm64::CALLEE_SAVED_SCRATCH.contains(&g) {
                     self.free_callee_gpr.push_front(g);
                 }
             }
             Reg::Fpr(f) => {
-                if aapcs64::FP_CALLER_SAVED_SCRATCH.contains(&f) {
+                if Arm64::FP_CALLER_SAVED_SCRATCH.contains(&f) {
                     self.free_caller_fpr.push_front(f);
-                } else if aapcs64::FP_CALLEE_SAVED_SCRATCH.contains(&f) {
+                } else if Arm64::FP_CALLEE_SAVED_SCRATCH.contains(&f) {
                     self.free_callee_fpr.push_front(f);
                 }
             }

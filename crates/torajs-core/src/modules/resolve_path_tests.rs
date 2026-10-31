@@ -81,7 +81,9 @@ fn an_uncompiled_hit_is_an_error_not_a_fall_through() {
     // a `.tsx` / `.jsx` hit compiles, under the TSX dialect
     assert_eq!(disk.resolve("./v").unwrap(), "v.tsx");
     assert_eq!(disk.resolve("./x").unwrap(), "x.jsx");
-    for (source, ext) in [("./c", ".cts"), ("./j", ".json"), ("./t.txt", ".txt")] {
+    // a `.json` hit is a JSON module
+    assert_eq!(disk.resolve("./j").unwrap(), "j.json");
+    for (source, ext) in [("./c", ".cts"), ("./t.txt", ".txt")] {
         let err = disk.resolve(source).unwrap_err();
         assert!(err.contains(&format!("is a {ext} file")), "{source}: {err}");
     }

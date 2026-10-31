@@ -7,9 +7,10 @@ use torajs_core::ssa::id_hash::HashSet;
 use torajs_core::ssa::{FuncId, Function, Module, Type};
 
 use super::pin_reg::{PinPlan, PinRole};
-use super::throw_reg::{self, Role, ThrowRegPlan};
+use super::throw_reg::{Role, ThrowRegPlan};
 use super::{CompiledFunction, InlineSites, emit_body, global_access, sibcall};
 use crate::frame::FrameLayout;
+use crate::isa::{Arm64, Isa};
 use crate::regalloc::Assignment;
 
 /// Production entry: the module's function `id`, compiled with the
@@ -31,7 +32,7 @@ pub fn compile_function_at_with_loops(
 ) -> (CompiledFunction, Vec<(u32, u32)>) {
     let role = facts.throw_reg.role(id);
     let pin = facts.pin.role(id);
-    let mut reserved = [throw_reg::THROW_REG; 5];
+    let mut reserved = [Arm64::THROW_REG; 5];
     let pinned = pin.reserved();
     reserved[1..=pinned.len()].copy_from_slice(pinned);
     let reserved = &reserved[usize::from(!role.reads)..=pinned.len()];
@@ -102,7 +103,7 @@ pub(super) fn compile_with_role(
     // functions, so this matches the pre-callee-save layout
     // byte-for-byte; call-crossing functions get the callee-save area
     // above the spill region (offsets unchanged — see `FrameLayout`).
-    let guarded = role.guards.then_some(throw_reg::THROW_REG);
+    let guarded = role.guards.then_some(Arm64::THROW_REG);
     let frame = FrameLayout {
         zeroed: guarded,
         ..FrameLayout::with_callee_saved(

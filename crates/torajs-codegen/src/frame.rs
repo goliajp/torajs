@@ -42,7 +42,8 @@ use crate::enc::{
     add_imm, add_imm_lsl12, ldp_post_index, ldp_x_off, movz_imm, stp_pre_index, stp_x_off, sub_imm,
     sub_imm_lsl12,
 };
-use crate::reg::{Fpr, Gpr, aapcs64};
+use crate::isa::{Arm64, Isa};
+use crate::reg::{Fpr, Gpr};
 
 /// Largest byte offset a signed-offset STP / LDP pair encodes (imm7 × 8).
 const PAIR_OFF_MAX: u32 = 504;
@@ -72,12 +73,12 @@ pub struct FrameLayout {
     /// sp-alignment. The callee-save area is stacked above this.
     pub alloca_bytes: u32,
     /// Bitmask of the callee-saved GPRs (`Gpr::idx`) this function
-    /// must save/restore — the subset of `aapcs64::CALLEE_SAVED_SCRATCH`
+    /// must save/restore — the subset of `Arm64::CALLEE_SAVED_SCRATCH`
     /// the allocator handed to call-crossing values. 0 for leaf /
     /// non-crossing functions.
     pub callee_saved_gpr_mask: u32,
     /// Bitmask of the callee-saved FPRs (`Fpr::idx`, from
-    /// `aapcs64::FP_CALLEE_SAVED_SCRATCH`) this function must
+    /// `Arm64::FP_CALLEE_SAVED_SCRATCH`) this function must
     /// save/restore (D-form, low 64 bits — AAPCS64 §5.1.2).
     pub callee_saved_fpr_mask: u32,
     /// True if the function makes any calls (any `BL`/`BLR` site) —
@@ -157,12 +158,12 @@ impl FrameLayout {
     /// neighbouring GPRs share an STP / LDP while the pair's offset
     /// fits the instruction, everything else takes single STR / LDR.
     fn emit_callee_saves(&self, bytes: &mut Vec<u8>, restore: bool) {
-        let gprs: Vec<Gpr> = aapcs64::CALLEE_SAVED_SCRATCH
+        let gprs: Vec<Gpr> = Arm64::CALLEE_SAVED_SCRATCH
             .iter()
             .copied()
             .filter(|g| self.callee_saved_gpr_mask & (1 << g.idx()) != 0)
             .collect();
-        let fprs: Vec<Fpr> = aapcs64::FP_CALLEE_SAVED_SCRATCH
+        let fprs: Vec<Fpr> = Arm64::FP_CALLEE_SAVED_SCRATCH
             .iter()
             .copied()
             .filter(|v| self.callee_saved_fpr_mask & (1 << v.idx()) != 0)

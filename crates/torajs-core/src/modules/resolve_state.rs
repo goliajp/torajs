@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use super::graph::ModuleGraph;
-use super::{WorkItem, deconflict, ns_tables, static_resolution};
+use super::{WorkItem, declaration, deconflict, ns_tables, static_resolution};
 
 pub(super) struct ResolveState {
     pub(super) closure_files: Vec<(PathBuf, Vec<u8>)>,
@@ -86,6 +86,10 @@ pub(super) struct ResolveState {
     /// the ones a type-only import names and no value walk landed are
     /// injected for their shape (`types_lane::inject_ambient_classes`).
     pub(super) ambient_classes: Vec<(PathBuf, String, Stmt)>,
+    /// Per JavaScript module, the type its declaration file gives each
+    /// of its declarations, by the declaration's own name
+    /// (`declaration::faces_for`).
+    pub(super) declared_faces: HashMap<PathBuf, declaration::Faces>,
 }
 
 impl ResolveState {
@@ -103,6 +107,7 @@ impl ResolveState {
             mangle_seq: 0,
             landed_by_path: HashMap::new(),
             ambient_classes: Vec::new(),
+            declared_faces: HashMap::new(),
             repeat_aliases: Vec::new(),
             entry_self_bindings: HashSet::new(),
             injections_by_path: HashMap::new(),

@@ -132,7 +132,7 @@ impl Walker<'_> {
                 self.shadow(name);
                 self.walk_fn_body(Some(name), params, body);
             }
-            Stmt::TypeDecl { .. } => {}
+            Stmt::TypeDecl { .. } | Stmt::AmbientDecl { .. } => {}
             Stmt::ClassDecl {
                 static_init,
                 ctor,

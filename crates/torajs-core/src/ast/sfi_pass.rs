@@ -131,7 +131,7 @@ fn rewrite_sfi_walk_list(ast: &mut Ast, stmts: &mut Vec<Stmt>, ctx: &mut SplitFo
         ctx.counter += 1;
         let v_name = format!("__sfi_v_{id}");
         let new_body =
-            crate::ast::sfi_rewrite::sfi_rewrite_body(ast, &body_box, &x_name, &i_name, &v_name);
+            crate::ast::sfi_rewrite::sfi_rewrite_stmt(ast, &body_box, &x_name, &i_name, &v_name);
         // The counter is the original loop's own binding, scoped to the
         // loop: once `X[I]` is gone, a body that never reads `I` needs
         // no counter at all (it cost a loop-carried slot per part).

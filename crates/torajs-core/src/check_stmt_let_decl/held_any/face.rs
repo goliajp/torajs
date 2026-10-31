@@ -8,7 +8,9 @@
 //! runtime semantics, so it stays a compile-time error. [`face`] answers
 //! the declared type of a read, and what an operator, a member read or
 //! a call makes of one; the checks that compare a value with a slot ask
-//! it whenever the value is typed `any`.
+//! it whenever the value is typed `any`. A call of a function a
+//! declaration file types has the declared return type the same way
+//! (`super::declared_face`).
 
 use super::face_class::member_face;
 use crate::ast::{Ast, BinOp, Expr, ExprId, UnaryOp};
@@ -18,11 +20,15 @@ use crate::check::{Checker, DiagPush, Type};
 /// `any` only because it reads a held value; `None` when it has no other.
 pub(crate) fn face(c: &Checker, ast: &Ast, eid: ExprId) -> Option<Type> {
     let reads = &c.held_any.reads;
+    let declared = !c.held_any.declared.is_empty();
     // a read typed before its scope was complete (the hoist pre-pass)
     // may have resolved to another binding and left a stale entry: only
     // a value the checker still types `any` reads a held one
-    if reads.is_empty() || c.expr_types.get(&eid) != Some(&Type::Any) {
+    if (reads.is_empty() && !declared) || c.expr_types.get(&eid) != Some(&Type::Any) {
         return None;
+    }
+    if declared && let Some(t) = super::declared_face::call_face(c, ast, eid) {
+        return Some(t);
     }
     if let Some(t) = reads.get(&eid) {
         return Some(t.clone());

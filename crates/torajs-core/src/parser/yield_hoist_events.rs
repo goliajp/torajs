@@ -278,6 +278,7 @@ fn stmt_events(ast: &Ast, s: &Stmt, evs: &mut Vec<Ev>) {
         Stmt::FnDecl { .. }
         | Stmt::ClassDecl { .. }
         | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
         | Stmt::ImportDecl { .. }
         | Stmt::Break(_)
         | Stmt::Continue(_) => {}

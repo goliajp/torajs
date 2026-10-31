@@ -16,7 +16,10 @@
 //! re-enter this check when they parse, and MethodDefinition bodies
 //! bind their own `arguments`.
 
+mod computed_keys;
+
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
+use computed_keys::class_computed_keys_of;
 
 /// The symbol a Contains walk (§8.5.1 / §8.4.1) looks for. Both share
 /// the recursion — pierce arrows, stop at anything that binds its own
@@ -318,25 +321,9 @@ fn stmt_contains_inner(
         // carry no expressions.
         Stmt::FnDecl { .. }
         | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
         | Stmt::ImportDecl { .. }
         | Stmt::Break(_)
         | Stmt::Continue(_) => false,
     }
-}
-
-/// The computed-key expressions the class `decl_id` declares, in arena
-/// order so a walk that records what it meets stays deterministic.
-fn class_computed_keys_of(ast: &Ast, decl_id: u32) -> Vec<ExprId> {
-    let mut keys: Vec<ExprId> = ast
-        .class_computed_keys
-        .iter()
-        .filter(|((_, sentinel), _)| {
-            ast.class_computed_owner
-                .get(sentinel)
-                .is_some_and(|ids| ids.contains(&decl_id))
-        })
-        .map(|(_, &k)| k)
-        .collect();
-    keys.sort_by_key(|k| k.0);
-    keys
 }

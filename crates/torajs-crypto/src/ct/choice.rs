@@ -40,8 +40,6 @@ impl Choice {
     }
 
     /// True when `a == b`, computed without a comparison instruction.
-    // the P-256 field code (next step) is the first user outside tests
-    #[cfg_attr(not(test), allow(dead_code))]
     #[inline]
     pub(crate) fn from_eq<T: Word>(a: T, b: T) -> Choice {
         !Choice::from_nonzero_u64(Sealed::widen(a) ^ Sealed::widen(b))

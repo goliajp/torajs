@@ -12,6 +12,16 @@ allocator.
 - ChaCha20-Poly1305 (RFC 8439), with an AArch64 NEON keystream
 - X25519 Diffie-Hellman (RFC 7748), a constant-time Montgomery ladder that
   rejects low-order peer keys
+- P-256 Diffie-Hellman (SEC1, NIST SP 800-56A): complete projective point
+  formulas, a constant-time fixed-window scalar multiplication, and SEC1
+  public keys (uncompressed and compressed) checked against the curve
+- P-256 ECDSA verification (FIPS 186-5) of signatures in strict DER or the
+  fixed-length `r || s` form, with DER encoding of signatures
+- P-384 Diffie-Hellman and ECDSA verification, the same API and the same
+  generic arithmetic as P-256
+- RSASSA-PKCS1-v1_5 and RSASSA-PSS signature verification (RFC 8017) with
+  SHA-256, SHA-384 or SHA-512 (PSS: MGF1 over the same hash, salt length
+  given by the caller), for 1024- to 4096-bit moduli, on the stack
 - constant-time comparison and selection, and a wiping routine for secrets
 - an `EntropySource` trait for callers to supply randomness
 - a `CpuFeatures` value for callers to supply detected CPU capabilities
@@ -90,7 +100,7 @@ All buffers are provided by the caller. Nothing allocates.
   compares in constant time. A failed `open` overwrites the caller's buffer
   with zeros, so unauthenticated plaintext never reaches the caller.
 - Types that hold key material (`Hmac`, `Hkdf`, the AEAD key types, the
-  X25519 `SecretKey` and `SharedSecret`) wipe
+  X25519, P-256 and P-384 `SecretKey` and `SharedSecret`) wipe
   it on drop with volatile writes, so the wipe is not optimized away.
   Named stack buffers that hold keystream or GHASH state are wiped the same
   way; copies of registers the compiler spills to the stack are not.
@@ -114,6 +124,8 @@ contains no unsafe code.
   execution attacks.
 - Legacy algorithms (MD5, SHA-1).
 - Runtime CPU feature detection; that belongs to the caller.
+- RSA signing, RSA encryption (OAEP or PKCS#1 v1.5) and RSA key
+  generation; the crate verifies RSA signatures only.
 
 ## Testing
 
@@ -122,18 +134,34 @@ all RFC 5869 SHA-256 HKDF test cases, the FIPS 197 AES examples, the
 SP 800-38D GCM examples, the RFC 8439 ChaCha20 / Poly1305 / AEAD examples,
 and the RFC 7748 X25519 vectors (single-call, iterated 1 and 1000 times, and
 the Diffie-Hellman example; the one-million-iteration vector is an ignored
-test). `tests/wycheproof.rs`, `tests/wycheproof_aead.rs` and
-`tests/wycheproof_x25519.rs` run the Project Wycheproof HMAC, HKDF, AES-GCM,
-ChaCha20-Poly1305 and X25519 vectors (the JSON files
-under `tests/data` come from Project Wycheproof and are licensed under
-Apache-2.0); AES-GCM and ChaCha20-Poly1305 vectors run on both the portable
-and the hardware path. A unit test compares the two AES-GCM paths on 100 000
-random inputs, another the two ChaCha20 keystreams on every length up to
-1100 bytes and some longer ones. Build
-with `RUSTFLAGS="--cfg torajs_crypto_portable"` to test the portable code on
+test), and P-256 multiples of the generator (the NIST point-multiplication
+vectors, `[n - 1]G = -G`, `[n]G` at infinity) with SEC1 round trips and
+rejections, the RFC 6979 P-256 / SHA-256 signature, and one rejection test
+per kind of non-DER signature encoding, and the same checks on P-384 against
+values computed independently, and RSA PKCS#1 v1.5 signatures under
+1024-, 1031- and 4095-bit keys made independently, with rejections of
+signatures of the wrong length or not below the modulus, and RSA-PSS
+signatures made with OpenSSL under 1025- and 1031-bit keys (salts of 0 to
+62 bytes, SHA-256, SHA-384 and SHA-512), with rejections of a wrong salt
+length, of an encoded message one bit too long and of a masked data block
+with a bit set above the encoded message length. `tests/wycheproof.rs`,
+`tests/wycheproof_aead.rs`, `tests/wycheproof_x25519.rs`,
+`tests/wycheproof_ec.rs`, `tests/wycheproof_rsa.rs` and
+`tests/wycheproof_rsa_pss.rs` run the Project Wycheproof HMAC, HKDF,
+AES-GCM, ChaCha20-Poly1305, X25519, P-256 and P-384 ECDH (`ecpoint`
+encoding), P-256 ECDSA with SHA-256 and P-384 ECDSA with SHA-384 (DER and
+P1363 signatures), RSA PKCS#1 v1.5 (2048-, 3072- and 4096-bit keys with
+SHA-256, SHA-384 and SHA-512) and RSA-PSS (2048-, 3072- and 4096-bit keys,
+MGF1 over the message hash, the eight `rsa_pss_*_mgf1_*` files) vectors (the
+JSON files under `tests/data` come from Project Wycheproof and are licensed
+under Apache-2.0); AES-GCM and ChaCha20-Poly1305 vectors run on both the
+portable and the hardware path. A unit test compares the two AES-GCM paths
+on 100 000 random inputs, another the two ChaCha20 keystreams on every
+length up to 1100 bytes and some longer ones. Build with
+`RUSTFLAGS="--cfg torajs_crypto_portable"` to test the portable code on
 hardware that would otherwise take an accelerated path.
 
-Two ignored test files hold measurements: `tests/dudect.rs` (statistical
+Two ignored test targets hold measurements: `tests/dudect/` (statistical
 constant-time checks after dudect) and `tests/throughput.rs` (sealing 16 KiB
 records).
 

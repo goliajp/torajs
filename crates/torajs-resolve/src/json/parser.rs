@@ -1,6 +1,6 @@
-//! The recursive-descent reader behind [`parse`](super::parse).
+//! The reader behind [`parse`](super::parse).
 
-use super::{JsonError, JsonErrorKind, MAX_DEPTH, Object, Value};
+use super::{JsonError, JsonErrorKind, JsonString, Object, Value};
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -9,6 +9,36 @@ pub(super) struct Parser<'a> {
     /// `text` as bytes
     pub(super) src: &'a [u8],
     pub(super) pos: usize,
+}
+
+/// An array or object whose closer has not been read yet; an object
+/// holds the key of the member whose value is being read.
+enum Open {
+    Array(Vec<Value>),
+    Object(Object, JsonString),
+}
+
+impl Open {
+    /// Add a finished member; answers the byte that closes `self`.
+    fn push(&mut self, v: Value) -> u8 {
+        match self {
+            Open::Array(items) => {
+                items.push(v);
+                b']'
+            }
+            Open::Object(obj, key) => {
+                obj.insert(core::mem::take(key), v);
+                b'}'
+            }
+        }
+    }
+
+    fn close(self) -> Value {
+        match self {
+            Open::Array(items) => Value::Array(items),
+            Open::Object(obj, _) => Value::Object(obj),
+        }
+    }
 }
 
 impl Parser<'_> {
@@ -40,14 +70,66 @@ impl Parser<'_> {
         }
     }
 
-    pub(super) fn value(&mut self, depth: usize) -> Result<Value, JsonError> {
-        match self.peek() {
-            None => Err(self.err(JsonErrorKind::UnexpectedEnd)),
-            Some(b'{') => self.object(depth + 1),
-            Some(b'[') => self.array(depth + 1),
-            Some(b'"') => self.string().map(Value::String),
-            Some(b'-' | b'0'..=b'9') => self.number(),
-            Some(_) => self.literal(),
+    /// One value. Open arrays and objects wait on a heap stack, so the
+    /// nesting depth is bounded by memory, not by the call stack.
+    pub(super) fn value(&mut self) -> Result<Value, JsonError> {
+        let mut open: Vec<Open> = Vec::new();
+        loop {
+            self.skip_ws();
+            let mut done = match self.peek() {
+                None => return Err(self.err(JsonErrorKind::UnexpectedEnd)),
+                Some(b'{') => {
+                    self.pos += 1;
+                    self.skip_ws();
+                    if self.peek() == Some(b'}') {
+                        self.pos += 1;
+                        Value::Object(Object::default())
+                    } else {
+                        let key = self.key()?;
+                        open.push(Open::Object(Object::default(), key));
+                        continue;
+                    }
+                }
+                Some(b'[') => {
+                    self.pos += 1;
+                    self.skip_ws();
+                    if self.peek() == Some(b']') {
+                        self.pos += 1;
+                        Value::Array(Vec::new())
+                    } else {
+                        open.push(Open::Array(Vec::new()));
+                        continue;
+                    }
+                }
+                Some(b'"') => Value::String(self.string()?),
+                Some(b'-' | b'0'..=b'9') => self.number()?,
+                Some(_) => self.literal()?,
+            };
+            // fold the finished value into the innermost open container,
+            // closing containers for as long as their closer follows
+            loop {
+                let Some(mut top) = open.pop() else {
+                    return Ok(done);
+                };
+                let close = top.push(done);
+                self.skip_ws();
+                match self.peek() {
+                    Some(b',') => {
+                        self.pos += 1;
+                        if let Open::Object(_, key) = &mut top {
+                            self.skip_ws();
+                            *key = self.key()?;
+                        }
+                        open.push(top);
+                        break;
+                    }
+                    Some(c) if c == close => {
+                        self.pos += 1;
+                        done = top.close();
+                    }
+                    _ => return Err(self.err(self.end_or(JsonErrorKind::UnexpectedByte))),
+                }
+            }
         }
     }
 
@@ -65,64 +147,15 @@ impl Parser<'_> {
         Err(self.err(JsonErrorKind::UnexpectedByte))
     }
 
-    fn object(&mut self, depth: usize) -> Result<Value, JsonError> {
-        if depth > MAX_DEPTH {
-            return Err(self.err(JsonErrorKind::TooDeep));
+    /// A member's key and the `:` after it.
+    fn key(&mut self) -> Result<JsonString, JsonError> {
+        if self.peek() != Some(b'"') {
+            return Err(self.err(self.end_or(JsonErrorKind::UnexpectedByte)));
         }
-        self.pos += 1;
-        let mut obj = Object::default();
+        let key = self.string()?;
         self.skip_ws();
-        if self.peek() == Some(b'}') {
-            self.pos += 1;
-            return Ok(Value::Object(obj));
-        }
-        loop {
-            self.skip_ws();
-            if self.peek() != Some(b'"') {
-                return Err(self.err(self.end_or(JsonErrorKind::UnexpectedByte)));
-            }
-            let key = self.string()?;
-            self.skip_ws();
-            self.expect(b':')?;
-            self.skip_ws();
-            let v = self.value(depth)?;
-            obj.insert(key, v);
-            self.skip_ws();
-            match self.peek() {
-                Some(b',') => self.pos += 1,
-                Some(b'}') => {
-                    self.pos += 1;
-                    return Ok(Value::Object(obj));
-                }
-                _ => return Err(self.err(self.end_or(JsonErrorKind::UnexpectedByte))),
-            }
-        }
-    }
-
-    fn array(&mut self, depth: usize) -> Result<Value, JsonError> {
-        if depth > MAX_DEPTH {
-            return Err(self.err(JsonErrorKind::TooDeep));
-        }
-        self.pos += 1;
-        let mut items = Vec::new();
-        self.skip_ws();
-        if self.peek() == Some(b']') {
-            self.pos += 1;
-            return Ok(Value::Array(items));
-        }
-        loop {
-            self.skip_ws();
-            items.push(self.value(depth)?);
-            self.skip_ws();
-            match self.peek() {
-                Some(b',') => self.pos += 1,
-                Some(b']') => {
-                    self.pos += 1;
-                    return Ok(Value::Array(items));
-                }
-                _ => return Err(self.err(self.end_or(JsonErrorKind::UnexpectedByte))),
-            }
-        }
+        self.expect(b':')?;
+        Ok(key)
     }
 
     fn end_or(&self, kind: JsonErrorKind) -> JsonErrorKind {
@@ -188,44 +221,28 @@ impl Parser<'_> {
         Ok(n)
     }
 
-    fn unicode_escape(&mut self) -> Result<char, JsonError> {
-        let at = self.pos;
+    /// The code point of a `\u` escape. A high surrogate joins a low
+    /// surrogate escape right after it; any other surrogate stays
+    /// unpaired, as `JSON.parse` keeps it.
+    fn unicode_escape(&mut self) -> Result<u32, JsonError> {
         let hi = self.hex4()?;
-        let cp = match hi {
-            0xD800..=0xDBFF => {
-                if !self.src[self.pos..].starts_with(b"\\u") {
-                    return Err(JsonError {
-                        kind: JsonErrorKind::LoneSurrogate,
-                        offset: at,
-                    });
-                }
-                self.pos += 2;
-                let lo = self.hex4()?;
-                if !(0xDC00..=0xDFFF).contains(&lo) {
-                    return Err(JsonError {
-                        kind: JsonErrorKind::LoneSurrogate,
-                        offset: at,
-                    });
-                }
-                0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00)
+        if !(0xD800..=0xDBFF).contains(&hi) {
+            return Ok(hi);
+        }
+        let mark = self.pos;
+        if self.src[self.pos..].starts_with(b"\\u") {
+            self.pos += 2;
+            if let Ok(lo @ 0xDC00..=0xDFFF) = self.hex4() {
+                return Ok(0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00));
             }
-            0xDC00..=0xDFFF => {
-                return Err(JsonError {
-                    kind: JsonErrorKind::LoneSurrogate,
-                    offset: at,
-                });
-            }
-            _ => hi,
-        };
-        char::from_u32(cp).ok_or(JsonError {
-            kind: JsonErrorKind::InvalidEscape,
-            offset: at,
-        })
+            self.pos = mark;
+        }
+        Ok(hi)
     }
 
-    fn string(&mut self) -> Result<String, JsonError> {
+    fn string(&mut self) -> Result<JsonString, JsonError> {
         self.pos += 1;
-        let mut out = String::new();
+        let mut out = JsonString::default();
         loop {
             let run = self.pos;
             while let Some(c) = self.peek() {
@@ -257,13 +274,14 @@ impl Parser<'_> {
                         Some(b't') => '\t',
                         Some(b'u') => {
                             self.pos += 1;
-                            out.push(self.unicode_escape()?);
+                            let cp = self.unicode_escape()?;
+                            out.push_code_point(cp);
                             continue;
                         }
                         Some(_) => return Err(self.err(JsonErrorKind::InvalidEscape)),
                     };
                     self.pos += 1;
-                    out.push(c);
+                    out.push_code_point(u32::from(c));
                 }
                 Some(_) => return Err(self.err(JsonErrorKind::ControlCharacter)),
             }

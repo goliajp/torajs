@@ -33,6 +33,7 @@ pub(super) fn stmt_opening(s: &Stmt) -> Option<Opening> {
             .or_else(|| inner.as_deref().and_then(one)),
         Stmt::ImportDecl { .. }
         | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
         | Stmt::Expr(_)
         | Stmt::Break(_)
         | Stmt::Continue(_)
