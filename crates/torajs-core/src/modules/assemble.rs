@@ -7,13 +7,22 @@ use std::path::PathBuf;
 
 use super::{dyn_import, resolve_state, static_resolution};
 
-/// Answers the files the walk visited.
+/// Every file a walk visited, with its bytes.
+pub(super) type ClosureFiles = Vec<(PathBuf, Vec<u8>)>;
+
+/// Answers the files the walk visited and whether it wants the
+/// import-time module bodies on (`dyn_body::DynBodies::wanted`), or
+/// `None` for a walk that took them on and ended with them off
+/// (`dyn_body::ended_off`).
 pub(super) fn assemble(
     ast: &mut Ast,
     mut st: resolve_state::ResolveState,
     entry_seed: &static_resolution::EntrySeed,
     dyn_table: &dyn_import::DynTable,
-) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+) -> Result<Option<(ClosureFiles, bool)>, String> {
+    if super::dyn_body::ended_off(&st) {
+        return Ok(None);
+    }
     super::types_lane::inject_ambient_classes(ast, &mut st);
     super::module_scope::mark_foreign_reads(ast, &st, entry_seed);
     // §16.2.1.5/.6 post-BFS judgment + final assembly + dead-copy
@@ -27,7 +36,7 @@ pub(super) fn assemble(
         &st.ambiguous_locals,
         entry_seed,
         &st.ledger.nested,
-        &st.dyn_eval_bodies,
+        &st.dyn_bodies,
         &st.entry_self_bindings,
     )?;
     // The namespace read lands on whatever spelling the field claimed,
@@ -37,5 +46,5 @@ pub(super) fn assemble(
     super::repeat_request::follow_aliases(ast, &st.repeat_aliases);
     super::types_lane::inject_type_aliases(ast, &st.type_aliases, &st.landed_by_path);
     super::declaration::land_faces(ast, &st.declared_faces, &st.landed_by_path);
-    Ok(st.closure_files)
+    Ok(Some((st.closure_files, st.dyn_bodies.wanted())))
 }

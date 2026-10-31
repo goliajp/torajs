@@ -55,7 +55,7 @@ pub(super) fn blocks_move(ast: &Ast, params: &[Param], body: &[Stmt]) -> bool {
 /// Does the statement hold a suspend point — an await read, or a `for
 /// await` (whose steps await without spelling one; a body whose only
 /// awaits are those loops' still moves, RFC 20260915 blade 4)?
-fn stmt_suspends(ast: &Ast, s: &Stmt) -> bool {
+pub(crate) fn stmt_suspends(ast: &Ast, s: &Stmt) -> bool {
     super::desugar_async_sm::stmt_has_await(ast, s)
         || matches!(s, Stmt::ForOf { is_await: true, .. })
         || walk::stmt_children_ref(s)

@@ -10,36 +10,25 @@
 //! absolute path so cyclic imports terminate naturally.
 //!
 //! Subset boundary (P13 sub-step ship chain progressively lifts these):
-//!   - `import { a, b as c } from "./y"`     — supported (K.2 baseline)
-//!   - `import x from "./y"`                  — supported (P13-S1; pairs with
-//!     `export default <expr>`)
-//!   - `import * as ns from "./y"`            — supported (P13-S2; lib's
-//!     every value export injects
-//!     under its original name and a
-//!     synthetic `let ns = { … }`
-//!     object literal lands after)
-//!   - `import "./y"`                         — supported (P13-S3; lib's
-//!     top-level stmts inject in
-//!     source order, no symbols
-//!     bound on the importer side)
-//!   - `export { a, b } from "./y"`           — supported (P13-S4; lib b's
-//!     re-export pushes a nested BFS
-//!     load of y with the request
-//!     translated through the lib's
-//!     optional alias clause)
-//!   - `export * from "./y"`                  — supported; a star preserves
-//!     names, so the importer's own
-//!     request forwards to y minus
-//!     whatever b exports itself, and
-//!     a namespace request walks y
-//!     into the SAME namespace
+//!   - `import { a, b as c } from "./y"` — supported (K.2 baseline)
+//!   - `import x from "./y"` — supported (P13-S1; pairs with `export
+//!     default <expr>`)
+//!   - `import * as ns from "./y"` — supported (P13-S2; lib's every
+//!     value export injects under its original name and a synthetic
+//!     `let ns = { … }` object literal lands after)
+//!   - `import "./y"` — supported (P13-S3; lib's top-level stmts inject
+//!     in source order, no symbols bound on the importer side)
+//!   - `export { a, b } from "./y"` — supported (P13-S4; lib b's
+//!     re-export pushes a nested BFS load of y with the request
+//!     translated through the lib's optional alias clause)
+//!   - `export * from "./y"` — supported; a star preserves names, so the
+//!     importer's own request forwards to y minus whatever b exports
+//!     itself, and a namespace request walks y into the SAME namespace
 //!     accumulator
-//!   - `export * as ns from "./y"`            — supported; exposes exactly one
-//!     name, whose value is y's
-//!     namespace object
-//!   - `export { a, b }` (inline, no source)  — rejected (no module
-//!     relationship; a plain re-bind
-//!     of in-scope names; out of K.2
+//!   - `export * as ns from "./y"` — supported; exposes exactly one
+//!     name, whose value is y's namespace object
+//!   - `export { a, b }` (inline, no source) — rejected (no module
+//!     relationship; a plain re-bind of in-scope names; out of K.2
 //!     scope)
 //!
 //! Behaviour notes:
@@ -102,8 +91,19 @@ pub fn resolve_imports(
     entry: Option<&Path>,
     conditions: &[&str],
 ) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+    dyn_body::resolve(ast, |ast, off| walk(ast, base_dir, entry, conditions, off))
+}
+
+/// One whole resolution, `dyn_off` as `dyn_body::resolve` passes it.
+fn walk(
+    ast: &mut Ast,
+    base_dir: &Path,
+    entry: Option<&Path>,
+    conditions: &[&str],
+    dyn_off: bool,
+) -> Result<Option<(assemble::ClosureFiles, bool)>, String> {
     tsconfig::reset();
-    let mut st = resolve_state::ResolveState::new(ast, base_dir, conditions);
+    let mut st = resolve_state::ResolveState::new(ast, base_dir, conditions, dyn_off);
     let (entry_seed, dyn_table) = seed_requests(
         ast,
         base_dir,
@@ -166,15 +166,18 @@ pub fn resolve_imports(
                 .or_default(),
             &mut st.mangle_seq,
         )?;
-        let (evaluate, defer_body) = repeat_request::evaluation_role(
-            &mut st.injected_names,
+        let dyn_body::Role {
+            evaluate,
+            defer_body,
+            collect,
+        } = dyn_body::evaluation_role(
+            &mut st,
+            ast,
+            &lib_section,
             &target_path,
-            entry_seed.entry_path.as_deref(),
+            &entry_seed,
             side_effect_only,
-            st.static_phase,
-            namespace_alias
-                .as_ref()
-                .is_some_and(|a| entry_seed.dyn_roots.iter().any(|(_, n)| n == a)),
+            &namespace_alias,
         );
         // §16.2.1.10 ns `default` field, and §16.2.1.5 the evaluating
         // walk's own `export default <expr>` — see `default_binding.rs`.
@@ -243,15 +246,7 @@ pub fn resolve_imports(
                 aliases: &mut st.repeat_aliases,
             },
             ledger: st.ledger.ledger(&target_path),
-            // A candidate that is the entry itself has no body to run at
-            // its import: the entry IS the program, already evaluating
-            // (§16.2.1.5.3 — an `import()` of a module in that status
-            // hands back its namespace without a second evaluation).
-            deferred: namespace_alias
-                .as_ref()
-                .filter(|_| defer_body)
-                .filter(|_| target_path.canonicalize().ok() != entry_seed.entry_path)
-                .map(|a| st.dyn_eval_bodies.entry(a.clone()).or_default()),
+            deferred: st.dyn_bodies.slot(collect, &target_path),
             evaluate,
             conditions,
         };
@@ -299,6 +294,7 @@ mod dead_lib_exprs;
 mod declaration;
 mod deconflict;
 mod default_binding;
+mod dyn_body;
 mod dyn_import;
 mod dyn_import_dispatcher;
 mod dyn_import_eval;

@@ -61,11 +61,11 @@ pub(super) struct LibRequest<'a> {
     /// and indirect exports, judged after the BFS like the entry's
     /// (see [`RequestLedger`]).
     pub(super) ledger: RequestLedger<'a>,
-    /// A dynamic-import candidate's walk collects its non-declaration
-    /// top-level statements here instead of dropping them: the
-    /// dispatcher runs them — once, in a job, an abrupt completion
-    /// rejecting the promise — when the `import()` is evaluated
-    /// (§16.2.1.5.3; `dyn_import_dispatcher::synth_eval_fn`). A
+    /// A walk of a module only an `import()` reaches collects its
+    /// non-declaration top-level statements here instead of dropping
+    /// them: the dispatcher runs them — once, in a job, an abrupt
+    /// completion rejecting the promise — when the `import()` is
+    /// evaluated (§16.2.1.5.3; `dyn_import_eval`, `dyn_body`). A
     /// static request's walk injects them in place instead (see
     /// `evaluate`).
     pub(super) deferred: Option<&'a mut Vec<Stmt>>,

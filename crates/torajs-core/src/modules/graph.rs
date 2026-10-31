@@ -87,6 +87,16 @@ impl ModuleGraph {
         seen
     }
 
+    /// Depth-first post-order from one module: what it requests,
+    /// transitively, before itself — the order §16.2.1.5.3 runs the
+    /// bodies of an `import()` target's graph in.
+    pub(super) fn post_order_from(&self, root: &PathBuf) -> Vec<PathBuf> {
+        let mut seen: HashSet<PathBuf> = HashSet::new();
+        let mut order: Vec<PathBuf> = Vec::new();
+        self.visit(root, &mut seen, &mut order);
+        order
+    }
+
     fn visit(&self, node: &PathBuf, seen: &mut HashSet<PathBuf>, order: &mut Vec<PathBuf>) {
         if !seen.insert(node.clone()) {
             return;

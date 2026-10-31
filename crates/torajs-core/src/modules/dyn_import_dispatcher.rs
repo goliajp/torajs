@@ -39,7 +39,8 @@ use super::dyn_import_options::{
 ///
 /// The dispatcher plus, per loadable candidate, its evaluation
 /// function and the state object that memoizes it
-/// ([`synth_eval_fn`]); the caller splices all of them.
+/// ([`synth_eval_fn`], which takes its `deps` from `deps`, `None` with
+/// the import-time module bodies off); the caller splices all of them.
 pub(super) fn synth_dispatcher(
     ast: &mut Ast,
     table: &[(String, DynTarget)],
@@ -47,6 +48,7 @@ pub(super) fn synth_dispatcher(
     eval_bodies: &HashMap<String, Vec<Stmt>>,
     ns_fields: &HashMap<String, Vec<(String, String)>>,
     shared: &HashMap<String, String>,
+    deps: Option<&HashMap<String, Vec<String>>>,
 ) -> Vec<Stmt> {
     let mut out: Vec<Stmt> = Vec::new();
     let mut body: Vec<Stmt> = Vec::new();
@@ -116,7 +118,8 @@ pub(super) fn synth_dispatcher(
             .get(ns_name.as_str())
             .filter(|earlier| !poisoned.contains(earlier.as_str()))
             .map(String::as_str);
-        let eval_name = synth_eval_fn(ast, &mut out, ns_name, stmts, fields, shared_alias);
+        let deps = deps.map(|d| d.get(ns_name.as_str()).map_or(&[][..], Vec::as_slice));
+        let eval_name = synth_eval_fn(ast, &mut out, ns_name, stmts, fields, shared_alias, deps);
         let promise_ident = ast.add_expr(Expr::Ident("Promise".to_string()));
         ast.synth_global_refs.insert(promise_ident);
         let resolve = ast.add_expr(Expr::Member {
