@@ -325,6 +325,7 @@ pub(crate) mod stmt_nested_lists;
 mod super_collect;
 mod super_collect_prop;
 mod super_home_dynamic;
+mod super_home_rebound;
 mod switch_tdz_flag;
 mod tdz_reads;
 mod this_param;

@@ -42,7 +42,7 @@ use crate::check_pipeline::TypeAliasTables;
 mod static_twin;
 pub(in crate::ast) use static_twin::mint_static_generic_twin;
 mod super_site;
-pub(crate) use super_site::{SuperFace, SuperStaticSite};
+pub(crate) use super_site::{SuperFace, SuperStaticSite, SuperStaticSites};
 
 /// The desugared method a twin is minted from.
 pub(in crate::ast) struct TwinSource<'s> {
@@ -167,52 +167,12 @@ pub(super) fn restore_dynamic_calls(
             continue;
         }
         let Some(member) = cloner.ast.cm_this_static_calls.get(&id).copied() else {
-            // Knife 3c (RFC 20260804-fn-this-channel) — a receiver
-            // that was not `this` at rewrite time (a typed receiver,
-            // or a STATIC body's `this` already minted to the class
-            // name) recorded its intact member-call shape as a
-            // speculative-demote alt instead. The alt Call was
-            // migrated alongside the clone, so restoring is copying
-            // its shape over the static-dispatch node (its Member
-            // callee's `obj` is the cloned receiver read — for a
-            // static-this site, the `__this` the mint just wrote).
-            if let Some(alt) = cloner.ast.speculative_cm_rewrites.get(&id).copied() {
-                let Expr::Call {
-                    callee: alt_callee,
-                    args: alt_args,
-                } = cloner.ast.get_expr(alt).clone()
-                else {
-                    return false;
-                };
-                // The twin retypes only what flows from its receiver
-                // and its parameters. A receiver the method never
-                // binds — a module-level `let g = new Box()` read from
-                // the body — keeps its static class in the twin too,
-                // and the member-call shape has no lane for a typed
-                // receiver (every lane past the static one expects
-                // `any`): `class K { m() { this.x; return g.get() } }`
-                // died in lowering with "unsupported member call
-                // shape", and so did every generator body doing the
-                // same, since `__Gen_<f>.next` always reads `this`.
-                // Static dispatch is exactly right for such a
-                // receiver, so the rewrite stands.
-                if receiver_keeps_static_type(cloner.ast, alt_callee, params, body) {
-                    continue;
-                }
-                cloner.ast.exprs[id.0 as usize] = Expr::Call {
-                    callee: alt_callee,
-                    args: alt_args,
-                };
-                drop_static_callee(cloner.ast, callee);
-                continue;
+            match restore_unrecorded(cloner, id, &args, params, body) {
+                Some(true) => drop_static_callee(cloner.ast, callee),
+                Some(false) => {}
+                None => return false,
             }
-            if let Some(site) = cloner.ast.super_static_sites.get(&id).cloned()
-                && super_site::restore(cloner.ast, id, &args, &site)
-            {
-                drop_static_callee(cloner.ast, callee);
-                continue;
-            }
-            return false;
+            continue;
         };
         // Pass 2 prepended the receiver; the intact Member callee's
         // own `obj` (cloned alongside it) carries the receiver read.
@@ -224,6 +184,59 @@ pub(super) fn restore_dynamic_calls(
         drop_static_callee(cloner.ast, callee);
     }
     true
+}
+
+/// A static form `cm_this_static_calls` holds no member shape for.
+/// `Some(true)` = re-spelled (the caller drops the static callee),
+/// `Some(false)` = the static call stands, `None` = nothing restores
+/// it.
+fn restore_unrecorded(
+    cloner: &mut BodyCloner<'_>,
+    id: crate::ast::ExprId,
+    args: &[crate::ast::ExprId],
+    params: &[Param],
+    body: &[Stmt],
+) -> Option<bool> {
+    // Knife 3c (RFC 20260804-fn-this-channel) — a receiver
+    // that was not `this` at rewrite time (a typed receiver,
+    // or a STATIC body's `this` already minted to the class
+    // name) recorded its intact member-call shape as a
+    // speculative-demote alt instead. The alt Call was
+    // migrated alongside the clone, so restoring is copying
+    // its shape over the static-dispatch node (its Member
+    // callee's `obj` is the cloned receiver read — for a
+    // static-this site, the `__this` the mint just wrote).
+    if let Some(alt) = cloner.ast.speculative_cm_rewrites.get(&id).copied() {
+        let Expr::Call {
+            callee: alt_callee,
+            args: alt_args,
+        } = cloner.ast.get_expr(alt).clone()
+        else {
+            return None;
+        };
+        // The twin retypes only what flows from its receiver
+        // and its parameters. A receiver the method never
+        // binds — a module-level `let g = new Box()` read from
+        // the body — keeps its static class in the twin too,
+        // and the member-call shape has no lane for a typed
+        // receiver (every lane past the static one expects
+        // `any`): `class K { m() { this.x; return g.get() } }`
+        // died in lowering with "unsupported member call
+        // shape", and so did every generator body doing the
+        // same, since `__Gen_<f>.next` always reads `this`.
+        // Static dispatch is exactly right for such a
+        // receiver, so the rewrite stands.
+        if receiver_keeps_static_type(cloner.ast, alt_callee, params, body) {
+            return Some(false);
+        }
+        cloner.ast.exprs[id.0 as usize] = Expr::Call {
+            callee: alt_callee,
+            args: alt_args,
+        };
+        return Some(true);
+    }
+    let site = cloner.ast.super_static_sites.get(&id).cloned()?;
+    super_site::restore(cloner.ast, id, args, &site).then_some(true)
 }
 
 /// Neutralize the static callee a restore just unhooked. Left as a

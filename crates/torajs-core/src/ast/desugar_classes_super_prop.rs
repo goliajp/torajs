@@ -64,20 +64,20 @@
 //! orphan `__superbase__` survives in the arena for later
 //! arena-scanning passes to trip over (rotation 333 blade 7 posture).
 
-use super::desugar_classes_generic_twin::SuperFace;
 use super::desugar_classes_super::ClassIndexEntry;
 use super::desugar_classes_super_prop_call as call_sites;
-use super::desugar_classes_super_prop_mint::{SiteCtx, accessor_fn, nearest_declaring_shape};
+use super::desugar_classes_super_prop_mint::{SiteCtx, nearest_declaring_shape};
 use super::super_collect_prop::{
     SuperPropSite, SuperPropSites, collect_superprop_in_expr, collect_superprop_in_stmt,
     delete_operands,
 };
-use super::{Ast, Expr, StaticInit};
+use super::{Ast, ClassMethod, Expr, ExprId, StaticInit};
 
 pub(super) fn rewrite_super_prop_sites(
     ast: &mut Ast,
     class_index: &[ClassIndexEntry],
-    dynamic: bool,
+    dynamic_all: bool,
+    rebound: &[String],
 ) {
     for (_, cname, _tp, parent, _, static_inits, ctor, methods, static_methods, _) in class_index {
         // Instance context: ctor body (field inits are folded in) +
@@ -105,6 +105,9 @@ pub(super) fn rewrite_super_prop_sites(
                 collect_superprop_in_stmt(ast, s, &mut inst);
             }
         }
+        // a constructor mints no receiver-polymorphic method twin, so
+        // its static sites stay off the twin's side table
+        let ctor_sites: Vec<ExprId> = inst.sites.iter().filter_map(static_site_key).collect();
         for m in methods {
             for s in &m.body {
                 collect_superprop_in_stmt(ast, s, &mut inst);
@@ -115,6 +118,7 @@ pub(super) fn rewrite_super_prop_sites(
         // there is the builtin prototype, which this lane's kernels
         // cannot read a method off in the first place, so re-spelling
         // it would only move an already-recorded failure.
+        let dynamic = dynamic_all || rebound.contains(cname);
         let dyn_here = dynamic && !ast.exotic_parent.contains_key(cname);
         rewrite_sites(
             ast,
@@ -128,6 +132,9 @@ pub(super) fn rewrite_super_prop_sites(
             },
             inst,
         );
+        for id in ctor_sites {
+            ast.super_static_sites.remove(&id);
+        }
 
         // Static context: super base = the <Parent> class object, or
         // %Function.prototype% for a base class (§10.2.4: the static
@@ -139,22 +146,7 @@ pub(super) fn rewrite_super_prop_sites(
         // static methods' — rotation 628; before it only the method
         // bodies were walked and `static { v = super.x }` reached the
         // checker as an unknown ident.
-        let mut stat = SuperPropSites::default();
-        for m in static_methods {
-            for s in &m.body {
-                collect_superprop_in_stmt(ast, s, &mut stat);
-            }
-        }
-        for si in static_inits {
-            match si {
-                StaticInit::Field(sf) => collect_superprop_in_expr(ast, sf.init, &mut stat),
-                StaticInit::Block(stmts) => {
-                    for s in stmts {
-                        collect_superprop_in_stmt(ast, s, &mut stat);
-                    }
-                }
-            }
-        }
+        let stat = static_context_sites(ast, static_methods, static_inits);
         rewrite_sites(
             ast,
             class_index,
@@ -198,15 +190,7 @@ pub(super) fn rewrite_sites(
                     nearest_declaring_shape(class_index, parent_name, &name, is_static)
                 };
                 if let Some(d) = decl.filter(|d| d.has_getter) {
-                    let callee =
-                        ast.add_expr(Expr::Ident(accessor_fn(is_static, &d.owner, &name, "_get")));
-                    let args = if is_static {
-                        Vec::new()
-                    } else {
-                        vec![ast.add_expr(Expr::This)]
-                    };
-                    ast.exprs[member.0 as usize] = Expr::Call { callee, args };
-                    cx.record_static(ast, member, &name, SuperFace::Get);
+                    cx.static_accessor_call(ast, member, (&d.owner, &name), None);
                 } else if deletes.contains(&member) {
                     // §13.5.1.2 step 4.b — recorded for the lowering,
                     // which no longer sees the `__superbase__` marker.
@@ -276,16 +260,7 @@ pub(super) fn rewrite_sites(
                 };
                 if stmt_pos && decl.as_ref().is_some_and(|d| d.has_setter) {
                     let owner = decl.unwrap().owner;
-                    let callee =
-                        ast.add_expr(Expr::Ident(accessor_fn(is_static, &owner, &name, "_set")));
-                    let args = if is_static {
-                        vec![value]
-                    } else {
-                        let this = ast.add_expr(Expr::This);
-                        vec![this, value]
-                    };
-                    ast.exprs[assign.0 as usize] = Expr::Call { callee, args };
-                    cx.record_static(ast, assign, &name, SuperFace::Set);
+                    cx.static_accessor_call(ast, assign, (&owner, &name), Some(value));
                 } else if dynamic {
                     // Rotation 628 — under a runtime base the write
                     // takes the §9.1.9 kernel: the base's LIVE chain
@@ -338,5 +313,41 @@ pub(super) fn rewrite_sites(
     }
     for m in found.markers {
         ast.exprs[m.0 as usize] = Expr::Null;
+    }
+}
+
+/// The super sites of a class's static context: its static methods,
+/// static blocks and static field initializers.
+fn static_context_sites(
+    ast: &Ast,
+    static_methods: &[ClassMethod],
+    static_inits: &[StaticInit],
+) -> SuperPropSites {
+    let mut stat = SuperPropSites::default();
+    for m in static_methods {
+        for s in &m.body {
+            collect_superprop_in_stmt(ast, s, &mut stat);
+        }
+    }
+    for si in static_inits {
+        match si {
+            StaticInit::Field(sf) => collect_superprop_in_expr(ast, sf.init, &mut stat),
+            StaticInit::Block(stmts) => {
+                for s in stmts {
+                    collect_superprop_in_stmt(ast, s, &mut stat);
+                }
+            }
+        }
+    }
+    stat
+}
+
+/// The node a static name site is recorded under
+/// (`SiteCtx::record_static`).
+fn static_site_key(site: &SuperPropSite) -> Option<ExprId> {
+    match site {
+        SuperPropSite::Read { member, .. } => Some(*member),
+        SuperPropSite::AssignName { assign, .. } => Some(*assign),
+        _ => None,
     }
 }

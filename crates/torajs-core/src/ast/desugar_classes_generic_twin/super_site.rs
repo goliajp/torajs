@@ -8,10 +8,11 @@
 //! parameter is the owner class, which the twin's `any` receiver
 //! cannot pass. The twin therefore takes the same reference through
 //! the receiver-aware super kernels the computed forms already use,
-//! off the base `<Parent>.prototype` the static name forms read: the
+//! off the base the static name forms read (`SiteCtx::base`): the
 //! accessor or method still runs with the twin's receiver as `this`,
 //! and reads it through GetV.
 
+use crate::ast::desugar_classes_super_prop_mint::SiteCtx;
 use crate::ast::{Ast, Expr, ExprId};
 
 /// Which face of the super reference the static call stands for.
@@ -25,10 +26,19 @@ pub(crate) enum SuperFace {
     Call,
 }
 
+/// `call ExprId → site` for every instance super reference the super
+/// rewrites bound statically; the twin mint re-spells each as the
+/// receiver-aware super kernel. Ordered rather than hashed: a hash
+/// table here would draw one more `RandomState` per program and move
+/// the keys of every hash table built after it.
+pub(crate) type SuperStaticSites = std::collections::BTreeMap<ExprId, SuperStaticSite>;
+
 /// One statically bound instance super site, recorded by the rewrite
 /// that minted its `__cm_` call.
 #[derive(Debug, Clone)]
 pub(crate) struct SuperStaticSite {
+    /// The class whose method holds the site.
+    pub(crate) home: String,
     /// The class the HomeObject's prototype is (the direct parent).
     pub(crate) parent: String,
     /// The property name the reference names.
@@ -48,11 +58,14 @@ pub(super) fn restore(ast: &mut Ast, id: ExprId, args: &[ExprId], site: &SuperSt
         (SuperFace::Set, &[v]) => Some(v),
         _ => return false,
     };
-    let parent = ast.add_expr(Expr::Ident(site.parent.clone()));
-    let base = ast.add_expr(Expr::Member {
-        obj: parent,
-        name: "prototype".to_string(),
-    });
+    let base = SiteCtx {
+        parent_name: Some(&site.parent),
+        cname: &site.home,
+        is_static: false,
+        dynamic: false,
+        this_receiver: false,
+    }
+    .base(ast);
     let key = ast.add_expr(Expr::String(site.name.clone().into()));
     let (kernel, kargs) = match (site.face, value) {
         (SuperFace::Set, Some(v)) => ("__torajs_super_prop_set", vec![base, key, v, recv]),

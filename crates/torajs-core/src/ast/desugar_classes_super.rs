@@ -186,14 +186,32 @@ pub(super) fn rewrite_super_ctor_calls(ast: &mut Ast, class_index: &[ClassIndexE
     }
 }
 
+/// Pass 1.6 and Pass 1.7 — `super.m(args)` and the SuperProperty
+/// forms, read off one base spelling per class.
+pub(super) fn rewrite_super_member_sites(ast: &mut Ast, class_index: &[ClassIndexEntry]) {
+    let rebound = super::super_home_rebound::classes_with_rebound_parent(ast, class_index);
+    let dyn_home = rewrite_super_method_calls(ast, class_index, &rebound);
+    super::desugar_classes_super_prop::rewrite_super_prop_sites(
+        ast,
+        class_index,
+        dyn_home,
+        &rebound,
+    );
+}
+
 /// Answers the super base spelling this pass used, so Pass 1.7 can
 /// use the same one: `true` = the runtime `[[HomeObject]].[[Prototype]]`
 /// read, `false` = the static parent (see `super_home_dynamic`). The
 /// two passes must not mix spellings within one program, so the
 /// judgment is made once, here, before either of them mutates the
-/// arena.
-pub(super) fn rewrite_super_method_calls(ast: &mut Ast, class_index: &[ClassIndexEntry]) -> bool {
-    let dynamic = super::super_home_dynamic::program_mutates_prototypes(ast);
+/// arena. A class in `rebound` (`super_home_rebound`) takes the
+/// runtime base whatever the program-wide answer is.
+fn rewrite_super_method_calls(
+    ast: &mut Ast,
+    class_index: &[ClassIndexEntry],
+    rebound: &[String],
+) -> bool {
+    let dynamic_all = super::super_home_dynamic::program_mutates_prototypes(ast);
     // V3-18 wedge — Pass 1.6: rewrite `super.<m>(args)` (encoded
     // as a Call to ident `__supercall__<m>`) inside each subclass's
     // method bodies into `__cm_<Parent>__<m>(__this, args)`. Walks
@@ -220,18 +238,21 @@ pub(super) fn rewrite_super_method_calls(ast: &mut Ast, class_index: &[ClassInde
             },
         };
         let parent_name = &parent_name;
+        let dynamic = dynamic_all || rebound.contains(cname);
         let mut sites: Vec<(ExprId, String, Vec<ExprId>)> = Vec::new();
         if let Some(c) = ctor.as_ref() {
             for s in &c.body {
                 collect_supercall_in_stmt(ast, s, &mut sites);
             }
         }
+        // a constructor mints no receiver-polymorphic method twin
+        let in_ctor = sites.len();
         for m in methods {
             for s in &m.body {
                 collect_supercall_in_stmt(ast, s, &mut sites);
             }
         }
-        for (eid, m_name, args) in sites {
+        for (i, (eid, m_name, args)) in sites.into_iter().enumerate() {
             // S2.12 — `super.m()` names the nearest ancestor that
             // declares `m`, not necessarily the direct parent. Walking
             // up from the parent is what `class C extends B extends A`
@@ -253,16 +274,7 @@ pub(super) fn rewrite_super_method_calls(ast: &mut Ast, class_index: &[ClassInde
             let builtin_route =
                 owner.is_none() && builtin_heritage_root(ast, class_index, parent_name);
             if dynamic && !builtin_route {
-                let site = super::desugar_classes_super_prop_mint::SiteCtx::runtime(cname, false);
-                let base = site.base(ast);
-                let key = ast.add_expr(Expr::String(m_name.into()));
-                let recv = site.receiver(ast);
-                let pack = ast.add_expr(Expr::Array(args));
-                let kernel = ast.add_expr(Expr::Ident("__torajs_super_prop_call".to_string()));
-                ast.exprs[eid.0 as usize] = Expr::Call {
-                    callee: kernel,
-                    args: vec![base, key, recv, pack],
-                };
+                runtime_supercall(ast, cname, eid, m_name, args);
                 continue;
             }
             // Rotation 371 — no user ancestor declares `m` and the
@@ -281,27 +293,13 @@ pub(super) fn rewrite_super_method_calls(ast: &mut Ast, class_index: &[ClassInde
                 None => ast.add_expr(Expr::Ident(format!("__cm_{parent_name}__{m_name}"))),
             };
             let this_id = ast.add_expr(Expr::This);
-            let mut new_args = Vec::with_capacity(args.len() + 1);
-            new_args.push(this_id);
-            new_args.extend(args);
+            let new_args = std::iter::once(this_id).chain(args).collect();
             ast.exprs[eid.0 as usize] = Expr::Call {
                 callee,
                 args: new_args,
             };
-            if owner.is_some() {
-                super::desugar_classes_super_prop_mint::SiteCtx {
-                    parent_name: parent.as_deref(),
-                    cname,
-                    is_static: false,
-                    dynamic: false,
-                    this_receiver: false,
-                }
-                .record_static(
-                    ast,
-                    eid,
-                    &m_name,
-                    super::desugar_classes_generic_twin::SuperFace::Call,
-                );
+            if owner.is_some() && i >= in_ctor {
+                record_static_supercall(ast, (cname, parent.as_deref()), eid, &m_name);
             }
         }
         super::desugar_classes_super_static::rewrite_static_super_calls(
@@ -312,7 +310,45 @@ pub(super) fn rewrite_super_method_calls(ast: &mut Ast, class_index: &[ClassInde
             dynamic,
         );
     }
-    dynamic
+    dynamic_all
+}
+
+/// `super.m(args)` at `eid` as the receiver-aware get-then-call
+/// kernel off the base read when the site runs.
+fn runtime_supercall(ast: &mut Ast, cname: &str, eid: ExprId, m_name: String, args: Vec<ExprId>) {
+    let site = super::desugar_classes_super_prop_mint::SiteCtx::runtime(cname, false);
+    let base = site.base(ast);
+    let key = ast.add_expr(Expr::String(m_name.into()));
+    let recv = site.receiver(ast);
+    let pack = ast.add_expr(Expr::Array(args));
+    let kernel = ast.add_expr(Expr::Ident("__torajs_super_prop_call".to_string()));
+    ast.exprs[eid.0 as usize] = Expr::Call {
+        callee: kernel,
+        args: vec![base, key, recv, pack],
+    };
+}
+
+/// Record the static `__cm_` call a method's `super.m(…)` became, for
+/// the receiver-polymorphic twin to re-spell.
+fn record_static_supercall(
+    ast: &mut Ast,
+    (cname, parent): (&str, Option<&str>),
+    eid: ExprId,
+    m_name: &str,
+) {
+    super::desugar_classes_super_prop_mint::SiteCtx {
+        parent_name: parent,
+        cname,
+        is_static: false,
+        dynamic: false,
+        this_receiver: false,
+    }
+    .record_static(
+        ast,
+        eid,
+        m_name,
+        super::desugar_classes_generic_twin::SuperFace::Call,
+    );
 }
 
 /// True when `start`'s heritage chain roots in a name outside the

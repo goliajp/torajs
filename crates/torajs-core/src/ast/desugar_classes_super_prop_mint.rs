@@ -101,6 +101,32 @@ impl<'a> SiteCtx<'a> {
         }
     }
 
+    /// `super.x` (`value` = `None`) or a statement-position
+    /// `super.x = value` at `node` as the direct call of `owner`'s
+    /// getter / setter, recorded for the twin mint.
+    pub(super) fn static_accessor_call(
+        &self,
+        ast: &mut Ast,
+        node: ExprId,
+        (owner, name): (&str, &str),
+        value: Option<ExprId>,
+    ) {
+        let (suffix, face) = match value {
+            Some(_) => ("_set", SuperFace::Set),
+            None => ("_get", SuperFace::Get),
+        };
+        let callee = ast.add_expr(Expr::Ident(accessor_fn(
+            self.is_static,
+            owner,
+            name,
+            suffix,
+        )));
+        let this = (!self.is_static).then(|| ast.add_expr(Expr::This));
+        let args = this.into_iter().chain(value).collect();
+        ast.exprs[node.0 as usize] = Expr::Call { callee, args };
+        self.record_static(ast, node, name, face);
+    }
+
     /// Record `call`, a statically bound instance super site, for the
     /// twin mint to re-spell. A static, runtime-base or unit-class
     /// context never binds one statically off `<Parent>.prototype`.
@@ -112,6 +138,7 @@ impl<'a> SiteCtx<'a> {
             return;
         };
         let site = SuperStaticSite {
+            home: self.cname.to_string(),
             parent: parent.to_string(),
             name: name.to_string(),
             face,
