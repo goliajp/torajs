@@ -40,6 +40,9 @@ pub(crate) struct StructExpandoIds {
     pub obj_field_delete: FuncId,
     /// HasProperty past a struct cell that lacks a declared member.
     pub struct_lacks_in: FuncId,
+    /// `c.m(args…)` with the instance's own expando `m` as the callee
+    /// (obj, method id, name Str, argv, argc) → owned Any.
+    pub own_method_call: FuncId,
 }
 
 pub(crate) fn declare(
@@ -88,6 +91,13 @@ pub(crate) fn declare(
             "__torajs_struct_lacks_in",
             &[Type::I64, Type::I64, Type::Ptr, Type::Ptr],
             Type::I64,
+        ),
+        own_method_call: declare_intrinsic(
+            module,
+            fn_table,
+            "__torajs_struct_own_method_call",
+            &[Type::Ptr, Type::I64, Type::Ptr, Type::Ptr, Type::I64],
+            Type::Any,
         ),
     }
 }

@@ -26,7 +26,10 @@
 //! prototype's method. Only a program whose writes can reach the name
 //! (`AccessorFieldNames::may_own`) tests it: an instance with no
 //! expando dict pays one not-taken branch, one with a dict asks it for
-//! the name.
+//! the name. When nothing else can send the call off, a hit calls that
+//! entry through its own runtime entry rather than the any lane's
+//! method dispatcher, whose unknown-name id would keep every builtin
+//! family's dispatch arm in the artifact.
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Terminator, Type};
@@ -90,14 +93,22 @@ pub(crate) fn try_lower(
             crate::ssa_lower_call::dispatch(ctx, eid, callee, args)
         },
         |ctx| {
-            let boxed = ctx.box_to_any(owned_recv);
-            let r = crate::ssa_lower_any_method_call::emit_any_method_call(
-                ctx,
-                boxed,
-                &name,
-                Operand::ConstPtrNull,
-                &user_args,
-            );
+            let r = if guard.own_entry_only() {
+                let packed = crate::ssa_lower_any_method_call::pack_any_argv(ctx, &user_args);
+                let argv = Operand::Value(packed.argv);
+                let r = guard::own_entry_call(ctx, owned_recv, &name, argv, user_args.len());
+                packed.release(ctx);
+                r
+            } else {
+                let boxed = ctx.box_to_any(owned_recv);
+                crate::ssa_lower_any_method_call::emit_any_method_call(
+                    ctx,
+                    boxed,
+                    &name,
+                    Operand::ConstPtrNull,
+                    &user_args,
+                )
+            };
             ctx.release_owned_temp(recv_eid, &owned_recv);
             ctx.emit_throw_check_owned(None, Operand::Value(r), Type::Any);
             Operand::Value(r)

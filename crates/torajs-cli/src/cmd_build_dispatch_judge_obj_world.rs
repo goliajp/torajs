@@ -41,7 +41,7 @@ use torajs_rc::any_method_family as fam;
 /// be a fallback trigger: it would kill the judgment for the empty
 /// program too. `SYNTH_ERROR_FNS` in the judge is what keeps that
 /// per-program tax off; it cannot retire while ToString is here.)
-pub(crate) const COERCION_PREFIXES: [&str; 58] = [
+pub(crate) const COERCION_PREFIXES: [&str; 59] = [
     "__torajs_anyv_to_number",
     // `x++` / `x--` run ToNumeric in the kernel (`eval++` asks for valueOf).
     "__torajs_anyv_incr_",
@@ -155,6 +155,10 @@ pub(crate) const COERCION_PREFIXES: [&str; 58] = [
     // prototype with [[Get]] (§10.1.8.1 step 3), whose getter runs on
     // the instance and may be a borrowed builtin method unit.
     "__torajs_obj_deleted_member_get",
+    // a typed method call answered by the instance's own expando entry:
+    // the entry may be a borrowed builtin method unit, and an entry the
+    // arguments removed falls back to the struct arm.
+    "__torajs_struct_own_method_call",
 ];
 
 /// What a hit keeps — see [`COERCION_PREFIXES`]. Shared truth with

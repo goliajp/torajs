@@ -18,6 +18,43 @@ pub(super) struct Guard<'n> {
     pub(super) shadow: Option<&'n str>,
 }
 
+impl Guard<'_> {
+    /// Whether only an own property can send the call off: the taken
+    /// branch then calls that entry (`own_entry_call`), not the any
+    /// lane's method dispatcher.
+    pub(super) fn own_entry_only(&self) -> bool {
+        !self.reparent && self.shadow.is_some()
+    }
+}
+
+/// `recv.name(argv…)` with struct `recv`'s own expando entry `name` as
+/// the callee and `recv` as `this`; `argv` holds `argc` borrowed
+/// boxes. Answers the OWNED Any.
+pub(super) fn own_entry_call(
+    ctx: &mut LowerCtx<'_>,
+    recv: Operand,
+    name: &str,
+    argv: Operand,
+    argc: usize,
+) -> crate::ssa::ValueId {
+    let name_str = ctx.intern_string_literal(name);
+    ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::Call(
+            ctx.intrinsics.struct_expando.own_method_call,
+            vec![
+                recv,
+                Operand::ConstI64(torajs_rc::any_method_id(name)),
+                Operand::Value(name_str),
+                argv,
+                Operand::ConstI64(argc as i64),
+            ],
+        ),
+        Type::Any,
+        None,
+    )
+}
+
 /// Branch on `guard` over struct `recv`: `(taken, clear, join)`.
 /// Leaves `cur_block` terminated.
 pub(super) fn split_on_guard(

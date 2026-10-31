@@ -12,7 +12,7 @@
 //! code serves both branches, so a guarded call site adds the test,
 //! the boxing and one runtime call.
 
-use super::guard::{Guard, split_on_guard};
+use super::guard::{Guard, own_entry_call, split_on_guard};
 use super::{fit_any_result, store_and_join};
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Terminator, Type};
@@ -90,7 +90,7 @@ pub(super) fn lower(
     let slot = (ty != Type::Void).then(|| ctx.alloca_in_entry(ty, Some("__reparent_r")));
     store_and_join(ctx, slot, static_r, join_blk);
     ctx.cur_block = dyn_blk;
-    let any_r = any_lane_call(ctx, recv, name, &held);
+    let any_r = any_lane_call(ctx, recv, name, &held, guard);
     ctx.release_owned_temp(recv_eid, &recv);
     ctx.emit_throw_check_owned(None, any_r, Type::Any);
     let fitted = fit_any_result(ctx, any_r, ty);
@@ -131,11 +131,17 @@ fn kept_answer(ctx: &mut LowerCtx<'_>, recv: &Operand, guard: Guard<'_>) -> Oper
     ))
 }
 
-/// `recv.name(held…)` through the any lane: the receiver and each
-/// held value boxed into a stack argv, the runtime method dispatcher
-/// called once. Answers its OWNED Any.
-fn any_lane_call(ctx: &mut LowerCtx<'_>, recv: Operand, name: &str, held: &[Held]) -> Operand {
-    let boxed_recv = ctx.box_to_any(recv);
+/// `recv.name(held…)` through the any lane: each held value boxed
+/// into a stack argv, then the instance's own entry called
+/// (`own_entry_only`) or the runtime method dispatcher. Answers its
+/// OWNED Any.
+fn any_lane_call(
+    ctx: &mut LowerCtx<'_>,
+    recv: Operand,
+    name: &str,
+    held: &[Held],
+    guard: Guard<'_>,
+) -> Operand {
     let argc = held.len();
     let argv = ctx.f.append_inst(
         crate::ssa::BlockId(0),
@@ -162,6 +168,12 @@ fn any_lane_call(ctx: &mut LowerCtx<'_>, recv: Operand, name: &str, held: &[Held
         );
         packed.push_slot(ctx, slot);
     }
+    if guard.own_entry_only() {
+        let r = own_entry_call(ctx, recv, name, Operand::Value(argv), argc);
+        packed.release(ctx);
+        return Operand::Value(r);
+    }
+    let boxed_recv = ctx.box_to_any(recv);
     let name_str = ctx.intern_string_literal(name);
     let r = ctx.f.append_inst(
         ctx.cur_block,
