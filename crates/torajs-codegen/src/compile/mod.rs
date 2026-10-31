@@ -107,7 +107,10 @@ pub use cast::{
 pub use cell::CellOps;
 pub use cmp::{emit_fcmp, emit_icmp};
 pub use ctpop_range_sum::emit_ctpop_range_sum;
-pub use in_module::{ModuleFacts, compile_function_at, compile_function_at_with_loops};
+pub use in_module::ModuleFacts;
+#[cfg(test)]
+pub(crate) use in_module::compile_function_at;
+pub(crate) use in_module::compile_function_at_with_loops;
 pub use inline_sites::InlineSites;
 pub(crate) use loop_ranges::EmittedBody;
 pub use mem::{
@@ -174,13 +177,16 @@ pub struct CompiledFunction {
 /// flowing into i64 params (substr / parseInt-with-fractional-radix
 /// etc.); without that table, mismatched-type Calls silently send
 /// the raw f64 bits into the int reg lane.
-pub fn compile_function<I: Isa>(func: &Function) -> CompiledFunction {
+pub(crate) fn compile_function<I: Isa>(func: &Function) -> CompiledFunction {
     compile_function_in::<I>(func, &ModuleFacts::default())
 }
 
 /// [`compile_function`] with the module's facts, for a function
 /// outside the module's call graph (no throw register role).
-pub fn compile_function_in<I: Isa>(func: &Function, facts: &ModuleFacts) -> CompiledFunction {
+pub(crate) fn compile_function_in<I: Isa>(
+    func: &Function,
+    facts: &ModuleFacts,
+) -> CompiledFunction {
     compile_function_with::<I>(
         func,
         crate::linear_scan::allocate_linear_scan_with::<I>(func, facts.inline),
@@ -190,7 +196,7 @@ pub fn compile_function_in<I: Isa>(func: &Function, facts: &ModuleFacts) -> Comp
 
 /// Compile one SSA Function to aarch64 bytes using a pre-computed
 /// register assignment.
-pub fn compile_function_with<I: Isa>(
+pub(crate) fn compile_function_with<I: Isa>(
     func: &Function,
     alloc: Assignment,
     facts: &ModuleFacts,

@@ -96,8 +96,7 @@ mod tests {
     use crate::format::{MachO, ObjectFormat};
     use crate::link_config::LinkConfig;
     use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
-    use torajs_codegen::compile_function;
-    use torajs_codegen::isa::Arm64;
+    use torajs_codegen::isa::{Arm64, Isa};
     use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
@@ -231,14 +230,14 @@ mod tests {
             "seam.o",
             &torajs_obj::write_object(std::slice::from_ref(&seam)),
         );
-        let default_arm = compile_function::<Arm64>(&make_ret_const_fn("_probe_arm", 7));
+        let default_arm = Arm64::compile_function(&make_ret_const_fn("_probe_arm", 7));
         let default_a = build_short_name_archive(
             "arm.o",
             &torajs_obj::write_object(std::slice::from_ref(&default_arm)),
         );
 
         let main_cf = fn_calls_externs("_main", &["_probe_seam"]);
-        let user_arm = compile_function::<Arm64>(&make_ret_const_fn("_probe_arm", 42));
+        let user_arm = Arm64::compile_function(&make_ret_const_fn("_probe_arm", 42));
         let cfg = probe_cfg(vec![main_cf, user_arm], vec![seam_a, default_a]);
 
         let bytes = crate::macho::write::archive_emit::link_to_exec_with_archives(&cfg)
@@ -275,15 +274,15 @@ mod tests {
             "seam.o",
             &torajs_obj::write_object(std::slice::from_ref(&seam)),
         );
-        let default_arm = compile_function::<Arm64>(&make_ret_const_fn("_probe_arm", 7));
-        let other = compile_function::<Arm64>(&make_ret_const_fn("_probe_other", 9));
+        let default_arm = Arm64::compile_function(&make_ret_const_fn("_probe_arm", 7));
+        let other = Arm64::compile_function(&make_ret_const_fn("_probe_other", 9));
         let default_a =
             build_short_name_archive("arm.o", &torajs_obj::write_object(&[default_arm, other]));
 
         // _main pulls BOTH the seam and (via _probe_other) the
         // default-arm member.
         let main_cf = fn_calls_externs("_main", &["_probe_seam", "_probe_other"]);
-        let user_arm = compile_function::<Arm64>(&make_ret_const_fn("_probe_arm", 42));
+        let user_arm = Arm64::compile_function(&make_ret_const_fn("_probe_arm", 42));
         let cfg = probe_cfg(vec![main_cf, user_arm], vec![seam_a, default_a]);
 
         let bytes = crate::macho::write::archive_emit::link_to_exec_with_archives(&cfg)

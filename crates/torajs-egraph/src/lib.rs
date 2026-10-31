@@ -158,7 +158,7 @@ fn egraph_functions(module: &mut Module) {
 ///
 /// This is the canonical integration entry point for the `tr build` /
 /// `tr run` new-pipeline drivers; they call this between
-/// `ssa_lower::lower_with_arity` and `torajs_codegen::compile_function`.
+/// `ssa_lower::lower_with_arity` and `torajs_codegen::isa::Isa::compile_module_function`.
 pub fn transform_module(mut module: Module) -> Module {
     // the analyses kept for an earlier module's functions are of no
     // use to this one

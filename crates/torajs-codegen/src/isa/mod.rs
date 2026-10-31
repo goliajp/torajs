@@ -9,8 +9,9 @@ pub mod arm64;
 
 pub use arm64::Arm64;
 
-use torajs_core::ssa::Function;
+use torajs_core::ssa::{FuncId, Function};
 
+use crate::CompiledFunction;
 use crate::compile::pin_reg::PinRole;
 use crate::compile::throw_reg::Role;
 use crate::compile::{EmittedBody, ModuleFacts};
@@ -118,6 +119,26 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
         frame: &FrameLayout,
         roles: (Role, PinRole),
     ) -> EmittedBody;
+
+    /// Function `id` of the module `facts` describe, compiled for this
+    /// target, with the byte ranges `[start, end)` of its loops,
+    /// shortest first.
+    ///
+    /// This and [`Isa::compile_function`] are the crate's only compile
+    /// entries: each target implements them, rather than a default body
+    /// or a public generic function, so the allocator is instantiated
+    /// here and the helpers it calls stay private to this crate, where
+    /// they can be inlined.
+    fn compile_module_function(
+        func: &Function,
+        id: FuncId,
+        facts: &ModuleFacts,
+    ) -> (CompiledFunction, Vec<(u32, u32)>);
+
+    /// `func` compiled for this target on its own, outside any module:
+    /// no cross-function signatures, so a call passes its arguments in
+    /// the lanes of their own types.
+    fn compile_function(func: &Function) -> CompiledFunction;
 }
 
 const fn gpr_mask(regs: &[Gpr]) -> u64 {

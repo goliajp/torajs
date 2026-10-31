@@ -5,13 +5,14 @@ mod regs;
 
 pub use regs::Enc;
 
-use torajs_core::ssa::Function;
+use torajs_core::ssa::{FuncId, Function};
 
 use super::Isa;
+use crate::CompiledFunction;
 use crate::compile::body_emit::emit_body;
 use crate::compile::pin_reg::PinRole;
 use crate::compile::throw_reg::Role;
-use crate::compile::{EmittedBody, ModuleFacts};
+use crate::compile::{EmittedBody, ModuleFacts, compile_function, compile_function_at_with_loops};
 use crate::frame::FrameLayout;
 use crate::reg::{Fpr, Gpr};
 use crate::regalloc::Assignment;
@@ -158,6 +159,18 @@ impl Isa for Arm64 {
             .or_else(|| emit_body(func, alloc, facts, frame, roles, (false, false)))
             .or_else(|| emit_body(func, alloc, facts, frame, roles, (false, true)))
             .expect("with long conditional branches every displacement fits")
+    }
+
+    fn compile_module_function(
+        func: &Function,
+        id: FuncId,
+        facts: &ModuleFacts,
+    ) -> (CompiledFunction, Vec<(u32, u32)>) {
+        compile_function_at_with_loops::<Self>(func, id, facts)
+    }
+
+    fn compile_function(func: &Function) -> CompiledFunction {
+        compile_function::<Self>(func)
     }
 }
 

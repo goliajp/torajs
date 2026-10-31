@@ -1,7 +1,7 @@
 //! High-level Mach-O object builder.
 //!
 //! Translates a `&[CompiledFunction]` (the per-function output of
-//! `torajs_codegen::compile_function`) into a complete Mach-O 64
+//! `Isa::compile_function`) into a complete Mach-O 64
 //! `MH_OBJECT` byte stream that downstream tools (`otool` / Apple
 //! `ld` / torajs-link #8) can consume.
 //!
@@ -319,8 +319,7 @@ pub fn write_object(funcs: &[CompiledFunction]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use torajs_codegen::compile_function;
-    use torajs_codegen::isa::Arm64;
+    use torajs_codegen::isa::{Arm64, Isa};
     use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_core::ssa::{
         BinOp, Block, BlockId, FuncId, Function, Inst, InstKind, Operand, Terminator, Type,
@@ -368,7 +367,7 @@ mod tests {
     #[test]
     fn write_object_one_plus_two_byte_equal_reference() {
         let func = build_one_plus_two_with_underscore();
-        let compiled = compile_function::<Arm64>(&func);
+        let compiled = Arm64::compile_function(&func);
         assert!(compiled.relocs.is_empty());
         assert_eq!(compiled.bytes.len(), 12);
 
@@ -467,7 +466,7 @@ mod tests {
         // total = header (32) + segment (72) + section (80) +
         //         symtab (24) + text + nsyms * 16 + strsize
         let func = build_one_plus_two_with_underscore();
-        let compiled = compile_function::<Arm64>(&func);
+        let compiled = Arm64::compile_function(&func);
         let obj = write_object(std::slice::from_ref(&compiled));
 
         let header_size = MachHeader64::SIZE as u32;
@@ -492,7 +491,7 @@ mod tests {
         // form that's far easier to debug if a future change shifts
         // a section.
         let func = build_one_plus_two_with_underscore();
-        let compiled = compile_function::<Arm64>(&func);
+        let compiled = Arm64::compile_function(&func);
         let obj = write_object(std::slice::from_ref(&compiled));
 
         // mach_header_64.ncmds @ 16..20
@@ -621,8 +620,8 @@ mod tests {
     ///   * sym[0] = `_foo` @ offset 0, sym[1] = `_caller` @ offset 12
     #[test]
     fn write_object_caller_calls_foo_translates_callsite_reloc() {
-        let foo = compile_function::<Arm64>(&build_foo_returns_7());
-        let caller = compile_function::<Arm64>(&build_caller_calls_foo(FuncId(0)));
+        let foo = Arm64::compile_function(&build_foo_returns_7());
+        let caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
 
         assert!(foo.relocs.is_empty(), "_foo is a leaf, has no relocs");
         assert_eq!(foo.bytes.len(), 12);
@@ -741,7 +740,7 @@ mod tests {
         // for the writer-level test: write_object's contract is to
         // translate whatever `Reloc`s it receives, not to police
         // how they were produced.
-        let mut caller = compile_function::<Arm64>(&build_caller_calls_foo(FuncId(0)));
+        let mut caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
         // Replace the existing CallSite/Func reloc with an
         // Extern one targeting "_libm_fmod" (a name codegen would
         // legitimately emit for FRem).
@@ -788,7 +787,7 @@ mod tests {
     /// emitted `.o` is bit-reproducible across runs.
     #[test]
     fn write_object_externs_dedup_and_lex_sort() {
-        let mut caller = compile_function::<Arm64>(&build_caller_calls_foo(FuncId(0)));
+        let mut caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
         caller.relocs.clear();
         // Order chosen so insertion != sorted order; "_bar" should
         // come before "_zzz" in the resulting undef partition.
@@ -849,7 +848,7 @@ mod tests {
     /// `.o`, by spec).
     #[test]
     fn write_object_page21_and_abs_ptr64_translate_to_undef_sym() {
-        let mut caller = compile_function::<Arm64>(&build_caller_calls_foo(FuncId(0)));
+        let mut caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
         caller.relocs.clear();
         // Page21 + PageOff12 pair for a string literal reference;
         // Apple convention is that the ADRP and ADD share one
@@ -958,8 +957,8 @@ mod tests {
     fn otool_accepts_emitted_multi_fn_object() {
         use std::process::Command;
 
-        let foo = compile_function::<Arm64>(&build_foo_returns_7());
-        let caller = compile_function::<Arm64>(&build_caller_calls_foo(FuncId(0)));
+        let foo = Arm64::compile_function(&build_foo_returns_7());
+        let caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
         let obj = write_object(&[foo, caller]);
 
         // /tmp on macOS is a symlink to /private/tmp — write to the

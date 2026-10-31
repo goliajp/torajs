@@ -14,9 +14,9 @@ use crate::frame::FrameLayout;
 use crate::isa::Isa;
 use crate::regalloc::Assignment;
 
-/// Production entry: the module's function `id`, compiled with the
-/// module's facts.
-pub fn compile_function_at<I: Isa>(
+/// [`compile_function_at_with_loops`] without the loop ranges.
+#[cfg(test)]
+pub(crate) fn compile_function_at<I: Isa>(
     func: &Function,
     id: FuncId,
     facts: &ModuleFacts,
@@ -30,7 +30,7 @@ pub fn compile_function_at<I: Isa>(
 /// mini, Apple Silicon, one loop (objlit-optional-field-1m) ran 12-14%
 /// slower straddling such a boundary, one (collatz) did not; the
 /// readings are with the linker's `LOOP_REGION`).
-pub fn compile_function_at_with_loops<I: Isa>(
+pub(crate) fn compile_function_at_with_loops<I: Isa>(
     func: &Function,
     id: FuncId,
     facts: &ModuleFacts,

@@ -53,13 +53,17 @@ use crate::value_map::ValueMap;
 
 /// Linear-Scan register allocator with call-crossing awareness and
 /// stack spill (see module docs).
-pub fn allocate_linear_scan<I: Isa>(func: &Function) -> Assignment {
+#[cfg(test)]
+pub(crate) fn allocate_linear_scan<I: Isa>(func: &Function) -> Assignment {
     allocate_linear_scan_with::<I>(func, InlineSites::default())
 }
 
-/// [`allocate_linear_scan`] for a function whose intrinsic calls
+/// The allocator for a function whose intrinsic calls
 /// `compile` opens inline: those sites call only on their slow arm.
-pub fn allocate_linear_scan_with<I: Isa>(func: &Function, inline: InlineSites) -> Assignment {
+pub(crate) fn allocate_linear_scan_with<I: Isa>(
+    func: &Function,
+    inline: InlineSites,
+) -> Assignment {
     allocate_linear_scan_reserving::<I>(func, inline, &[])
 }
 

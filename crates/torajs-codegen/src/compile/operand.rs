@@ -206,6 +206,8 @@ pub fn materialize_const_i64(bytes: &mut Vec<u8>, dst: Gpr, value: i64) {
 
 /// A copy the allocator coalesced: both sides share one home, spill
 /// slot included, so it emits nothing.
+// left to the inliner it stays out of line once the allocator is generic
+#[inline(always)]
 pub(crate) fn copy_emits_nothing(inst: &torajs_core::ssa::Inst, alloc: &Assignment) -> bool {
     use torajs_core::ssa::{InstKind, Type};
     match (&inst.kind, inst.result) {
