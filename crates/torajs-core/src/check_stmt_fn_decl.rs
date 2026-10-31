@@ -95,7 +95,7 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, name: &str, params: &[Para
     // promoted declaration, rotation 627) carries it at position 1
     // and is called directly, so it strips like a ctor's; a `__cm_`
     // method's slot at the same position stays.
-    let params: &[Param] = if argv_slot_hidden_in(ast, name, params) {
+    let params: &[Param] = if argv_slot_hidden(name, params) {
         checker
             .declare(
                 "__torajs_argv".to_string(),
@@ -193,19 +193,6 @@ pub(crate) fn argv_slot_hidden(name: &str, params: &[Param]) -> bool {
     params.first().is_some_and(|p| p.name == "__torajs_argv")
         || (name.ends_with("__ctor") && params.iter().any(|p| p.name == "__torajs_argv"))
         || (!name.starts_with("__cm_") && params.get(1).is_some_and(|p| p.name == "__torajs_argv"))
-}
-
-/// [`argv_slot_hidden`], plus a `__cm_` method on the this-first argv
-/// lane: it is reached by direct calls, which no more spell the slot
-/// than a static twin's do. A method on the method-value face keeps
-/// the slot visible.
-pub(crate) fn argv_slot_hidden_in(ast: &Ast, name: &str, params: &[Param]) -> bool {
-    argv_slot_hidden(name, params) || {
-        let template = name.split_once("$$").map_or(name, |(t, _)| t);
-        template.starts_with("__cm_")
-            && params.get(1).is_some_and(|p| p.name == "__torajs_argv")
-            && ast.this_first_argv_fns.get(template) == Some(&1)
-    }
 }
 
 #[cfg(test)]

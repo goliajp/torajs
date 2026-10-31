@@ -209,17 +209,15 @@ impl Constraints {
     /// Constraints set at the entry of `b` and of every block up its
     /// idom chain, nearest first, with no regard to defs in between:
     /// sound only for constraints on single-def values.
-    pub fn inherited(&self, b: BlockId, dom: &DominatorTree) -> Vec<Constraint> {
-        let mut out: Vec<Constraint> = Vec::new();
-        let mut cur = b;
-        loop {
-            out.extend_from_slice(self.at(cur));
-            match dom.immediate_dominator(cur) {
-                Some(p) if p != cur => cur = p,
-                _ => break,
-            }
-        }
-        out
+    pub fn inherited<'a>(
+        &'a self,
+        b: BlockId,
+        dom: &'a DominatorTree,
+    ) -> impl Iterator<Item = Constraint> + 'a {
+        std::iter::successors(Some(b), move |&cur| {
+            dom.immediate_dominator(cur).filter(|p| *p != cur)
+        })
+        .flat_map(move |cur| self.at(cur).iter().copied())
     }
 }
 

@@ -10,7 +10,7 @@ mod generic;
 mod literal;
 mod markers;
 pub(crate) use dict::{ann_text, check_dict_sites, unknown_type};
-pub(crate) use generic::expand_instantiation_full;
+pub(crate) use generic::{expand_instantiation_full, grows_from};
 pub(crate) use literal::{literal_marker, precise_decl_fields, widen_literal_types};
 pub(crate) use markers::{split_top_pipe, strip_nullable};
 use std::collections::HashMap;

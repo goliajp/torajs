@@ -104,6 +104,21 @@ pub(crate) fn rewrite_tvdefault_in_stmt(ast: &mut Ast, s: &Stmt, subst: &[(Strin
     }
 }
 
+/// The seed a field typed by a type parameter starts from, for the
+/// type argument `ann`.
+fn tvdefault_seed(ann: &str) -> Expr {
+    match ann {
+        "number" | "i64" => Expr::Number(0.0),
+        "f64" => Expr::Number(0.5), // forces fract() != 0 → ConstF64
+        "boolean" => Expr::Bool(false),
+        "string" => Expr::String(String::new().into()),
+        // any other type argument seeds as a field declared with that
+        // type does (`number[]`, an object type)
+        _ if ann.ends_with("[]") => Expr::Ident(format!("{}{ann}", crate::ast::UNDEF_SLOT_MARKER)),
+        _ => crate::ast::default_init_for_type(ann),
+    }
+}
+
 fn rewrite_tvdefault_in_expr(ast: &mut Ast, eid: ExprId, subst: &[(String, String)]) {
     // First detect the marker; rewrite in place if found.
     if let Expr::Ident(name) = ast.get_expr(eid)
@@ -112,19 +127,7 @@ fn rewrite_tvdefault_in_expr(ast: &mut Ast, eid: ExprId, subst: &[(String, Strin
         // Find the substituted concrete type for this TypeVar.
         for (tp_name, ann) in subst {
             if tp_name == tv {
-                let new_expr = match ann.as_str() {
-                    "number" | "i64" => Expr::Number(0.0),
-                    "f64" => Expr::Number(0.5), // forces fract() != 0 → ConstF64
-                    "boolean" => Expr::Bool(false),
-                    "string" => Expr::String(String::new().into()),
-                    // any other type argument seeds as a field declared
-                    // with that type does (`number[]`, an object type)
-                    _ if ann.ends_with("[]") => {
-                        Expr::Ident(format!("{}{ann}", crate::ast::UNDEF_SLOT_MARKER))
-                    }
-                    _ => crate::ast::default_init_for_type(ann),
-                };
-                ast.exprs[eid.0 as usize] = new_expr;
+                ast.exprs[eid.0 as usize] = tvdefault_seed(ann);
                 return;
             }
         }

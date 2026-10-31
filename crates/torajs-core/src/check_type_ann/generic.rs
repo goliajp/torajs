@@ -241,14 +241,39 @@ fn expand_instantiation(
     Some(Type::Struct(fields.with_optional(optional.iter().cloned())))
 }
 
-/// Is `name` (head before `open_idx`) longer than an in-flight key of
-/// the same head? Keys of bounded length repeat, so a layer chain that
+/// Does `name` (head before `open_idx`) grow past an in-flight key of
+/// the same head? Keys of bounded size repeat, so a layer chain that
 /// never repeats one grows past some key still in flight.
 fn grows_in_flight(name: &str, open_idx: usize, in_flight: &HashSet<String>) -> bool {
+    in_flight.iter().any(|k| grows_from(name, open_idx, k))
+}
+
+/// Is `name` (head before `open_idx`) an instantiation of `prior`'s
+/// class whose type arguments strictly contain one of `prior`'s
+/// (`L<number[]>` from `L<number>`)? A field instantiating its own
+/// class with an unrelated, merely longer argument (`P<string>` inside
+/// `P<number>`) is a key of its own, not growth.
+pub(crate) fn grows_from(name: &str, open_idx: usize, prior: &str) -> bool {
     let head = &name[..=open_idx];
-    in_flight
-        .iter()
-        .any(|k| k.len() < name.len() && k.starts_with(head))
+    if prior == name || !prior.starts_with(head) || !prior.ends_with('>') {
+        return false;
+    }
+    let olds = split_top_pipe(&prior[open_idx + 1..prior.len() - 1]);
+    let news = split_top_pipe(&name[open_idx + 1..name.len() - 1]);
+    news.iter()
+        .map(|a| a.trim())
+        .any(|a| (olds.iter().map(|o| o.trim())).any(|o| a.len() > o.len() && contains_term(a, o)))
+}
+
+/// Does `term` occur in `ann` as a whole type, not inside a longer
+/// name (`number` in `number[]`, not `T` in `Tree`)?
+fn contains_term(ann: &str, term: &str) -> bool {
+    let ident = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    ann.match_indices(term).any(|(i, _)| {
+        let before = ann[..i].chars().next_back();
+        let after = ann[i + term.len()..].chars().next();
+        !before.is_some_and(ident) && !after.is_some_and(ident)
+    })
 }
 
 /// Force-expand entry for a generic-instantiation ClassRef key

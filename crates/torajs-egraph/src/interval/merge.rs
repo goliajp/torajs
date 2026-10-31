@@ -58,11 +58,12 @@ impl Merges {
         for v in block_defs.iter().flatten() {
             defined[v.0 as usize] = true;
         }
+        // a block's defs are sorted (`def_shapes`)
         let at_end = |p: usize| {
             let defs = &block_defs[p];
             inherited(p)
                 .iter()
-                .filter(move |c| !c.killed_by(|v| defs.contains(&v)))
+                .filter(move |c| !c.killed_by(|v| defs.binary_search_by_key(&v.0, |d| d.0).is_ok()))
         };
         // per value, how many of a merge's predecessors name it at their
         // end, and the predecessor that counted it last
@@ -70,13 +71,25 @@ impl Merges {
         let mut counted = vec![usize::MAX; values];
         let mut turn = 0;
         let mut joins = Vec::new();
+        // one merge's predecessors' end lists: the `i`th is
+        // `ends[end_at[i]..end_at[i + 1]]`
+        let mut ends: Vec<Constraint> = Vec::new();
+        let mut end_at: Vec<usize> = Vec::new();
         for (bi, ps) in preds.per_block().enumerate() {
             if ps.len() < 2 {
                 continue;
             }
+            ends.clear();
+            end_at.clear();
+            end_at.push(0);
             for &p in ps {
+                ends.extend(at_end(p));
+                end_at.push(ends.len());
+            }
+            let end = |i: usize| &ends[end_at[i]..end_at[i + 1]];
+            for i in 0..ps.len() {
                 turn += 1;
-                for c in at_end(p) {
+                for c in end(i) {
                     let v = c.value().0 as usize;
                     if counted[v] != turn {
                         counted[v] = turn;
@@ -84,27 +97,21 @@ impl Merges {
                     }
                 }
             }
-            let mut cells: Vec<ValueId> = at_end(ps[0])
+            let mut cells: Vec<ValueId> = end(0)
+                .iter()
                 .map(Constraint::value)
                 .filter(|v| defined[v.0 as usize] && named[v.0 as usize] == ps.len())
                 .collect();
-            for &p in ps {
-                for c in at_end(p) {
-                    named[c.value().0 as usize] = 0;
-                }
+            for c in &ends {
+                named[c.value().0 as usize] = 0;
             }
             cells.sort_by_key(|v| v.0);
             cells.dedup();
-            if cells.is_empty() {
-                continue;
-            }
-            let at_end: Vec<Vec<Constraint>> =
-                ps.iter().map(|&p| at_end(p).copied().collect()).collect();
             for cell in cells {
                 joins.push(Join {
                     block: BlockId(bi as u32),
                     cell,
-                    per_pred: at_end.iter().map(|cs| reads_of(cs, cell)).collect(),
+                    per_pred: (0..ps.len()).map(|i| reads_of(end(i), cell)).collect(),
                 });
             }
         }

@@ -158,13 +158,9 @@ fn walk(
             &mut lib_section,
             lib_expr_offset,
             &target_dir,
+            &target_path,
             conditions,
-            &st.seen_names,
-            &st.landed_by_path,
-            st.import_mangles_by_path
-                .entry(target_path.clone())
-                .or_default(),
-            &mut st.mangle_seq,
+            &mut st,
         )?;
         let dyn_body::Role {
             evaluate,

@@ -33,13 +33,10 @@ impl InstMemo {
         self.sids.iter()
     }
 
-    /// Is `key` (head before `open_idx`) longer than an in-flight key
-    /// of the same head?
+    /// Does `key` (head before `open_idx`) grow past an in-flight key
+    /// of the same head ([`crate::check_type_ann::grows_from`])?
     fn grows(&self, key: &str, open_idx: usize) -> bool {
-        let head = &key[..=open_idx];
-        self.in_flight
-            .iter()
-            .any(|k| k.len() < key.len() && k.starts_with(head))
+        (self.in_flight.iter()).any(|k| crate::check_type_ann::grows_from(key, open_idx, k))
     }
 
     pub(crate) fn is_deferred(&self, sid: StructId) -> bool {

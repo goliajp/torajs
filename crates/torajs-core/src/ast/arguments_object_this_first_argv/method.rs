@@ -9,13 +9,12 @@ use super::super::{Ast, Expr, Param, Stmt};
 use super::{has_spread_call_site, name_only_called_directly};
 
 /// The `__cm_` methods the argc tier admits (head width 1), outside
-/// the excluded set and the ones the static face already answers,
-/// each with whether its body reads argument values (the argv tier).
+/// the excluded set and the ones the static face already answers.
 pub(super) fn collect_method_argc(
     ast: &Ast,
     excluded: &std::collections::HashSet<String>,
     static_argv: &std::collections::HashMap<String, usize>,
-) -> Vec<(String, bool)> {
+) -> Vec<String> {
     let bars = MethodBars::of(ast);
     ast.stmts
         .iter()
@@ -30,7 +29,7 @@ pub(super) fn collect_method_argc(
                 && !static_argv.contains_key(name)
                 && method_admits(ast, &bars, name, params, body) =>
             {
-                Some((name.clone(), body_has_non_length_arguments_touch(ast, body)))
+                Some(name.clone())
             }
             _ => None,
         })
@@ -80,7 +79,7 @@ const PROTOCOL_METHODS: [&str; 7] = [
 ];
 
 /// A single-owner `__cm_` method takes the argc tier when its body
-/// reads `arguments`, it has at least one direct call
+/// reads only `arguments.length`, it has at least one direct call
 /// (`__cm_C__m(recv, …)`) and every other use of the name is one too,
 /// and no lane that calls by the declared signature can reach it.
 /// Requiring a direct call keeps it disjoint from the method argv
@@ -97,7 +96,7 @@ fn method_admits(
     {
         return false;
     }
-    if !body_has_arguments_length(ast, body) && !body_has_non_length_arguments_touch(ast, body) {
+    if !body_has_arguments_length(ast, body) || body_has_non_length_arguments_touch(ast, body) {
         return false;
     }
     if params

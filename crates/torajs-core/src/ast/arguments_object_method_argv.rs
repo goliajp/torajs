@@ -27,11 +27,9 @@
 //!   `__dispatch_<M>` and vtable lanes call by the old signature
 //!   (matched by exact `__cm_<C>__<M>` construction over the known
 //!   class names).
-//! - **no rest / destructured params** — apply_rest reshapes the same
-//!   param list; keep the two reshapes from composing (same defense as
-//!   the static face). A default composes: no call site pads this fn
-//!   (it has none), the adapter hands a missing slot `undefined`, and
-//!   the body's own default applies.
+//! - **no default / rest / destructured params** — apply_default /
+//!   apply_rest reshape the same param list; keep the two reshapes
+//!   from composing (same defense as the static face).
 //! - **≤ 5 user params** — `__this` + argc + argv + user must fit
 //!   MAX_BOXED_PARAMS (8) or the adapter synthesis skips the fn and
 //!   every dynamic call turns into a TypeError.
@@ -127,9 +125,9 @@ pub(super) fn old_signature_lane(ast: &Ast) -> std::collections::HashSet<String>
 /// Generator factories (`__cm_gen_*`) carry `__genrecv` first, not
 /// `__this` — the first-param test excludes them. `user.len() > 5`
 /// would not fit `__this` + argc + argv + user inside
-/// MAX_BOXED_PARAMS, and a rest / destructured row is one
-/// `apply_rest_args` reshapes too (keep the two reshapes from
-/// composing).
+/// MAX_BOXED_PARAMS, and a default / rest / destructured row is one
+/// `apply_default_args` / `apply_rest_args` reshapes too (keep the
+/// two reshapes from composing).
 pub(super) fn decl_admits(ast: &Ast, params: &[super::Param], body: &[Stmt]) -> bool {
     if params.first().map(|p| p.name.as_str()) != Some("__this") {
         return false;
@@ -143,5 +141,5 @@ pub(super) fn decl_admits(ast: &Ast, params: &[super::Param], body: &[Stmt]) -> 
     }
     !user
         .iter()
-        .any(|p| p.is_rest || p.name.starts_with("__param_destr_"))
+        .any(|p| p.default.is_some() || p.is_rest || p.name.starts_with("__param_destr_"))
 }

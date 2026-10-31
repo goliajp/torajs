@@ -119,7 +119,7 @@ pub(crate) fn param_has_default(ast: &Ast, name: &str, i: usize) -> bool {
             let user = &params[usize::from(params.first().is_some_and(|p| p.name == "__env"))..];
             // `i` counts the caller-visible params, which leave out
             // a hidden argv slot
-            let hidden = crate::check_stmt_fn_decl::argv_slot_hidden_in(ast, name, user);
+            let hidden = crate::check_stmt_fn_decl::argv_slot_hidden(name, user);
             user.iter()
                 .filter(|p| !(hidden && p.name == "__torajs_argv"))
                 .nth(i)

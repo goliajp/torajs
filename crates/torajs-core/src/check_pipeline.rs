@@ -24,6 +24,7 @@ use crate::check_type_ann::{
 };
 use std::collections::HashMap;
 
+mod closure_tps;
 mod synth_spelling;
 use synth_spelling::synthesized_spelling;
 
@@ -224,6 +225,7 @@ pub(crate) fn collect_type_alias_tables(ast: &Ast) -> TypeAliasTables {
 ///   start of the optional tail (JS spec — defaults must be
 ///   trailing).
 pub(crate) fn pass_1_hoist_fn_signatures(c: &mut Checker, ast: &Ast) {
+    let mut tps = None;
     for stmt in &ast.stmts {
         if let Stmt::FnDecl {
             name,
@@ -248,10 +250,9 @@ pub(crate) fn pass_1_hoist_fn_signatures(c: &mut Checker, ast: &Ast) {
             // machinery reads that face (`arguments-method-value-argv`
             // went red when the strip was widened to every shape).
             let stripped: Vec<Param>;
-            // A one-slot this-first body on the argv lane (a static
-            // twin or a promoted declaration, rotation 627) strips
-            // like a ctor: it is called directly.
-            if crate::check_stmt_fn_decl::argv_slot_hidden_in(ast, name, user_params) {
+            // A one-slot this-first body on the argv lane (a static twin
+            // or a promoted declaration) strips like a ctor.
+            if crate::check_stmt_fn_decl::argv_slot_hidden(name, user_params) {
                 stripped = user_params
                     .iter()
                     .filter(|p| p.name != "__torajs_argv")
@@ -264,7 +265,7 @@ pub(crate) fn pass_1_hoist_fn_signatures(c: &mut Checker, ast: &Ast) {
                 user_params,
                 return_type,
                 &c.aliases,
-                type_params,
+                closure_tps::of(ast, &mut tps, (is_closure, name), type_params),
                 &c.generic_alias_decls,
             ) {
                 Ok(ty) => {

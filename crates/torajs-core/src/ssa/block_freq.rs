@@ -99,9 +99,10 @@ pub fn block_freqs(func: &Function) -> Vec<u64> {
     };
 
     // In reverse postorder a block's forward predecessors come first.
-    // Its odds are the mass its incoming edges carry, capped by its
-    // immediate dominator's; a predecessor not yet visited (a back
-    // edge) leaves the cap.
+    // Its odds are the mass its forward edges carry, capped by its
+    // immediate dominator's. A predecessor not yet visited sends a back
+    // edge, whose mass the loop level already counts: a loop entered
+    // only through a cold arm runs at that arm's odds per iteration.
     let mut odds = vec![f64::NAN; n];
     for &b in dom.reverse_postorder() {
         odds[b.0 as usize] = match dom.immediate_dominator(b) {
@@ -109,15 +110,10 @@ pub fn block_freqs(func: &Function) -> Vec<u64> {
             Some(d) => {
                 let inflow = preds(b)
                     .iter()
-                    .filter(|p| dom.is_reachable(**p))
+                    .filter(|p| dom.is_reachable(**p) && !odds[p.0 as usize].is_nan())
                     .map(|p| odds[p.0 as usize] * edge_odds.get(&(*p, b)).copied().unwrap_or(1.0))
                     .sum::<f64>();
-                let cap = odds[d.0 as usize];
-                if inflow.is_nan() {
-                    cap
-                } else {
-                    cap.min(inflow)
-                }
+                odds[d.0 as usize].min(inflow)
             }
         };
     }
@@ -616,6 +612,28 @@ mod tests {
             block(4, vec![], RET),
         ]);
         assert_eq!(block_freqs(&f), vec![1024, 16, 256, 256, 1024]);
+    }
+
+    #[test]
+    fn a_loop_entered_through_a_cold_edge_scales_from_its_odds() {
+        // the guard's calling arm is the loop header 1 itself; the back
+        // edge from 2 adds nothing to the header's share
+        let f = func(vec![
+            block(0, flag_guard(1), cond_br(3, 1, 3)),
+            block(1, vec![call()], cond_br(100, 2, 3)),
+            block(2, vec![], br(1)),
+            block(3, vec![], RET),
+        ]);
+        assert_eq!(block_freqs(&f), vec![1024, 256, 256, 1024]);
+        // the same loop entered through the warm arm runs in full
+        let f = func(vec![
+            block(0, flag_guard(1), cond_br(3, 3, 1)),
+            block(1, vec![], cond_br(100, 2, 4)),
+            block(2, vec![], br(1)),
+            block(3, vec![call()], br(4)),
+            block(4, vec![], RET),
+        ]);
+        assert_eq!(block_freqs(&f), vec![1024, 16384, 16384, 16, 1024]);
     }
 
     #[test]

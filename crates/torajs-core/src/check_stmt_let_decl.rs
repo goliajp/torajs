@@ -43,6 +43,7 @@ use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, DiagPush, LocalInfo, Type, face_slots};
 use crate::check_stmt_let_decl_destr_lane::pick_ary_destr_lane;
 use crate::check_stmt_let_decl_selfref::{SelfRef, predeclare_self_ref_closure};
+use crate::check_type_of_call_generic_ident::context::type_of_raw_ann;
 use empty_array::check_empty_array_ann;
 use fresh_map::{map_ty_from_type_args, record_fresh_map_ty};
 
@@ -62,8 +63,8 @@ pub(crate) fn check(
             None => return,
         }
     } else {
-        let typed = if type_ann.is_some() {
-            checker.type_of_raw(ast, init)
+        let typed = if let Some(ann) = type_ann {
+            type_of_raw_ann(checker, ast, init, ann)
         } else {
             checker
                 .type_of(ast, init)

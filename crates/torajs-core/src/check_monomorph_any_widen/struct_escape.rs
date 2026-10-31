@@ -24,8 +24,7 @@
 //! untouched and still serves every fitting call.
 //!
 //! Two decls per shell. `<f>$$anyws` is the function cloned with every
-//! non-rest parameter `any`, a typed rest `any[]`, and its return
-//! `any`: the body re-types
+//! non-rest parameter `any` and its return `any`: the body re-types
 //! under `any`, and a declared `: number` would otherwise cast the
 //! `undefined` an array answers for `x` into a number. `<shell>$$anyws`
 //! is a relay shell over it on the same `__env` face, so the mono
@@ -191,16 +190,14 @@ fn mint_shell_twin(
     let Some(span) = span else {
         return;
     };
-    // the target twin's own face: every slot `any`, a rest slot `any[]`
-    // when its elements are typed (`closure::all_any`), else as the
-    // target spelled it (the shell forwards it as a spread)
+    // the target twin's own face: every slot `any`, a rest slot as the
+    // target spelled it (the shell forwards it as a spread of the same
+    // element type)
     let user: Vec<Param> = target_params
         .iter()
         .map(|p| Param {
             name: p.name.clone(),
-            type_ann: if closure::typed_rest(p) {
-                Some("any[]".to_string())
-            } else if p.is_rest {
+            type_ann: if p.is_rest {
                 p.type_ann.clone()
             } else {
                 Some("any".to_string())

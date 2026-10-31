@@ -99,9 +99,7 @@ fn clone_params(ast: &Ast, target: &str, recv: bool, argv_head: bool) -> Option<
 
 /// The target `target` when this lane can twin it
 /// ([`twin_clone_params`]), declaring at least one non-rest struct,
-/// string, array, `number`, `boolean` or function-typed parameter, or a
-/// rest whose elements are typed (the adapter's rest probe hands a
-/// tail that does not fit to the twin). A body on the
+/// string, array, `number`, `boolean` or function-typed parameter. A body on the
 /// hidden-argc tier counts only the parameters it may read: one it
 /// never reads binds whatever the call hands it unseen.
 pub(in crate::check_monomorph_any_widen) fn widenable_target(
@@ -137,10 +135,7 @@ pub(in crate::check_monomorph_any_widen) fn widenable_target(
     let shaped = anns().any(|ann| {
         struct_shaped_ann(ann, &c.aliases, &c.generic_alias_decls)
             || !headless && str_or_arr_ann(ann, &c.aliases, &c.generic_alias_decls)
-    }) || !headless
-        && params[recv_head..]
-            .last()
-            .is_some_and(super::closure::typed_rest);
+    });
     let scalar = !headless
         && anns().any(|ann| {
             matches!(

@@ -20,30 +20,38 @@ use std::path::Path;
 
 use crate::ast::ann_rewrite::{AnnRewrite, rewrite_anns};
 use crate::ast::{Ast, Stmt};
+use crate::modules::resolve_state::ResolveState;
 use crate::ssa_lower_generics_monomorph::substitute_in_ann;
 
-use super::SeedNames;
 use super::class_rename::{rename_in_anns, type_param_shadows};
 use super::refs::{rebinds_elsewhere, rewrite_lib_ref_sites, rewrite_lib_refs};
 
 /// Mangle each import binding of the lib whose spelling another
-/// binding already holds. `memory` keeps the spelling stable across
-/// the lib's re-parses (one request per visit), so a repeat clause
-/// asks for the landing the first one made. `landed` answers, per
-/// dependency path, the spelling each of its decls landed under — an
-/// import of the very decl that holds the spelling is that binding.
-#[allow(clippy::too_many_arguments)]
+/// binding already holds. The lib's entry in
+/// `st.import_mangles_by_path` keeps the spelling stable across the
+/// lib's re-parses (one request per visit), so a repeat clause asks
+/// for the landing the first one made. `st.landed_by_path` answers,
+/// per dependency path, the spelling each of its decls landed under —
+/// an import of the very decl that holds the spelling is that binding.
 pub(in crate::modules) fn mangle_colliding_import_bindings(
     ast: &mut Ast,
     lib_section: &mut [Stmt],
     lib_expr_offset: usize,
     target_dir: &Path,
+    target_path: &Path,
     conditions: &[&str],
-    seed: &SeedNames,
-    landed: &HashMap<std::path::PathBuf, HashMap<String, String>>,
-    memory: &mut HashMap<String, String>,
-    mangle_seq: &mut usize,
+    st: &mut ResolveState,
 ) -> Result<(), String> {
+    let ResolveState {
+        seen_names: seed,
+        landed_by_path: landed,
+        import_mangles_by_path,
+        mangle_seq,
+        ..
+    } = st;
+    let memory = import_mangles_by_path
+        .entry(target_path.to_path_buf())
+        .or_default();
     let mut blind: HashMap<String, String> = HashMap::new();
     let mut sites: HashMap<String, String> = HashMap::new();
     for i in 0..lib_section.len() {
@@ -87,13 +95,17 @@ pub(in crate::modules) fn mangle_colliding_import_bindings(
                     .and_then(|l| l.get(o))
                     .is_some_and(|l| *l == b)
             });
-            let collides = memory.contains_key(&b)
-                || seed.hard.contains(&b)
-                || seed
-                    .reserved
-                    .get(&b)
-                    .is_some_and(|p| Some(p) != path.as_ref());
-            if !collides || same_landing {
+            let held = memory.contains_key(&b) || seed.hard.contains(&b);
+            let reserved_elsewhere = seed
+                .reserved
+                .get(&b)
+                .is_some_and(|p| Some(p) != path.as_ref());
+            // the entry's import of the spelling may resolve to this very
+            // binding through the library's own `export { b }` (reached by
+            // an `export *` chain), so a reservation alone does not set them
+            // apart there
+            let reserved_apart = reserved_elsewhere && !reexports_as_itself(lib_section, &b);
+            if !(held || reserved_apart) || same_landing {
                 continue;
             }
             if let Some(ann) = ambiguous_ann(ast, lib_section, lib_expr_offset, &b) {
@@ -226,6 +238,17 @@ fn rename_binding(s: &mut Stmt, binding: &str, mangled: &str) {
             *slot = Some(mangled.to_string());
         }
     }
+}
+
+/// Does the library export binding `b` under its own spelling
+/// (`export { b }` or `export { b as b }`)?
+fn reexports_as_itself(lib_section: &[Stmt], b: &str) -> bool {
+    lib_section.iter().any(|s| {
+        matches!(s, Stmt::ExportDecl { named, .. }
+        if named.iter().any(|(local, exported)| {
+            local == b && exported.as_deref().is_none_or(|e| e == b)
+        }))
+    })
 }
 
 #[cfg(test)]

@@ -14,9 +14,11 @@
 //! implies for one value do not meet — and what two feasible paths
 //! disagree on is widened to the hull, never picked from one side.
 
-use crate::id_hash::{HashMap, HashSet};
+use crate::id_hash::HashMap;
 
 use torajs_core::ssa::{BinOp, BlockId, Function, InstKind, Operand, Terminator, Type, ValueId};
+
+use tables::BlockTables;
 
 use super::SingleDefs;
 use super::edge::edge_constraints;
@@ -31,6 +33,8 @@ type Path = Option<Vec<Constraint>>;
 /// Copy chains and cells nest (`a || b || c`); past this the value is
 /// left undecided.
 const DEPTH: u32 = 8;
+
+mod tables;
 
 /// The entry constraints collected so far and how deep the walk is.
 #[derive(Clone, Copy)]
@@ -51,11 +55,9 @@ impl Walk<'_> {
 pub(super) struct Logic<'a> {
     func: &'a Function,
     defs: &'a SingleDefs<'a>,
-    preds: Vec<Vec<BlockId>>,
-    /// per block: the multi-def values it writes
-    cell_defs: Vec<HashSet<ValueId>>,
-    /// per block: each cell's last def, `Some(op)` when it is a copy
-    last_def: Vec<HashMap<ValueId, Option<Operand>>>,
+    /// per block: its predecessors, and each cell it writes with the
+    /// cell's last def there
+    blocks: BlockTables,
     /// defining block of every single-def value, by value id
     home: Vec<BlockId>,
     /// per block: its predecessor when it has exactly one
@@ -64,40 +66,17 @@ pub(super) struct Logic<'a> {
 
 impl<'a> Logic<'a> {
     pub(super) fn new(func: &'a Function, defs: &'a SingleDefs<'a>) -> Self {
-        let n = func.blocks.len();
-        let mut preds: Vec<Vec<BlockId>> = vec![Vec::new(); n];
-        let mut cell_defs: Vec<HashSet<ValueId>> = vec![HashSet::default(); n];
-        let mut last_def: Vec<HashMap<ValueId, Option<Operand>>> = vec![HashMap::default(); n];
+        let blocks = BlockTables::new(func, |v| defs.contains_key(&v));
         let mut home: Vec<BlockId> = vec![BlockId(u32::MAX); func.values.len()];
         for block in &func.blocks {
-            let bi = block.id.0 as usize;
-            match &block.term {
-                Terminator::Br(t) => preds[t.0 as usize].push(block.id),
-                Terminator::CondBr {
-                    then_blk, else_blk, ..
-                } => {
-                    preds[then_blk.0 as usize].push(block.id);
-                    preds[else_blk.0 as usize].push(block.id);
-                }
-                _ => {}
-            }
-            for inst in &block.insts {
-                let Some(r) = inst.result else { continue };
+            for r in block.insts.iter().filter_map(|i| i.result) {
                 if defs.contains_key(&r) {
                     home[r.0 as usize] = block.id;
-                    continue;
                 }
-                cell_defs[bi].insert(r);
-                let copied = match &inst.kind {
-                    InstKind::Copy(_, op) | InstKind::Identity(op) => Some(*op),
-                    _ => None,
-                };
-                last_def[bi].insert(r, copied);
             }
         }
-        let sole_pred = preds
-            .iter()
-            .map(|ps| match ps.as_slice() {
+        let sole_pred = (0..func.blocks.len())
+            .map(|b| match blocks.preds(b) {
                 [p] => Some(p.0 as usize),
                 _ => None,
             })
@@ -105,9 +84,7 @@ impl<'a> Logic<'a> {
         Self {
             func,
             defs,
-            preds,
-            cell_defs,
-            last_def,
+            blocks,
             home,
             sole_pred,
         }
@@ -136,7 +113,7 @@ impl<'a> Logic<'a> {
                 }
                 let bi = block.id.0 as usize;
                 for (target, taken) in [(*then_blk, true), (*else_blk, false)] {
-                    if self.preds[target.0 as usize].len() != 1 {
+                    if self.blocks.preds(target.0 as usize).len() != 1 {
                         continue;
                     }
                     let walk = Walk {
@@ -150,7 +127,7 @@ impl<'a> Logic<'a> {
                     for c in cs {
                         // a cell the branching block rewrites is read
                         // fresh at the target
-                        if self.cell_defs[bi].contains(&c.value()) || entry.contains(&c) {
+                        if self.blocks.writes(bi, c.value()) || entry.contains(&c) {
                             continue;
                         }
                         entry.push(c);
@@ -271,25 +248,25 @@ impl<'a> Logic<'a> {
     /// operand being `v` implies.
     fn cell(&self, x: ValueId, v: bool, at: BlockId, walk: Walk<'_>) -> Path {
         let ai = at.0 as usize;
-        if self.cell_defs[ai].contains(&x) || self.preds[ai].is_empty() {
+        if self.blocks.writes(ai, x) || self.blocks.preds(ai).is_empty() {
             return Some(Vec::new());
         }
         if self.decided_against(x, v, at) {
             return None;
         }
         let mut paths: Vec<Vec<Constraint>> = Vec::new();
-        for &p in &self.preds[ai] {
+        for &p in self.blocks.preds(ai) {
             let pi = p.0 as usize;
             // a predecessor without a def hands down an older one
-            let Some(def) = self.last_def[pi].get(&x) else {
+            let Some(def) = self.blocks.last_def(pi, x) else {
                 return Some(Vec::new());
             };
             let learned = match def {
-                Some(op) => self.truth(op, v, p, walk.deeper()),
+                Some(op) => self.truth(&op, v, p, walk.deeper()),
                 None => Some(Vec::new()),
             };
             let Some(learned) = learned else { continue };
-            let survives = |c: &Constraint| !self.cell_defs[pi].contains(&c.value());
+            let survives = |c: &Constraint| !self.blocks.writes(pi, c.value());
             let mut cs: Vec<Constraint> = walk.entry[pi].iter().copied().filter(survives).collect();
             cs.extend(learned.into_iter().filter(survives));
             if !contradictory(&cs) {
@@ -304,7 +281,7 @@ impl<'a> Logic<'a> {
     /// `x` is fixed to `!v` at `at`'s entry: its sole predecessor
     /// branched on `x` and this is the other edge.
     fn decided_against(&self, x: ValueId, v: bool, at: BlockId) -> bool {
-        let &[p] = self.preds[at.0 as usize].as_slice() else {
+        let &[p] = self.blocks.preds(at.0 as usize) else {
             return false;
         };
         let Terminator::CondBr {

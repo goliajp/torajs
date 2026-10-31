@@ -71,6 +71,8 @@ pub(crate) struct FnToClosureCollector<'a> {
     /// keeps identity across wrap sites, so `===` faces still agree.
     pub(crate) fn_type_params: &'a HashMap<String, Vec<String>>,
     pub(crate) struct_field_anns: &'a HashMap<String, HashMap<PropKey, String>>,
+    /// Type alias names that spell a union (`type C = string | (() => R)`).
+    pub(crate) union_aliases: &'a HashSet<String>,
     /// Generic TypeDecl snapshots (name → (type params, fields with
     /// the params still spelled inside)) — chunk 795: the wrap axes
     /// resolve `Box<() => number>` instantiations by word-boundary

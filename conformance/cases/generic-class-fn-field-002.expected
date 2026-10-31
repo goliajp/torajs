@@ -1,0 +1,8 @@
+each 1
+each y
+g z
+each 2
+h true
+h false
+h false
+[ 3, 3 ] s+s
