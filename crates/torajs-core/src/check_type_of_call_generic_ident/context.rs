@@ -48,16 +48,16 @@ pub(crate) fn type_of_raw_ann(
 }
 
 /// Records `expected` as the type `eid`'s position asks for, when `eid`
-/// is a call.
+/// calls a generic function.
 fn expect(checker: &mut Checker, ast: &Ast, eid: ExprId, expected: &Type) {
-    if matches!(ast.get_expr(eid), Expr::Call { .. }) && !names_typevar(expected) {
+    if generic_call(checker, ast, eid) && !names_typevar(expected) {
         checker.call_context.insert(eid, expected.clone());
     }
 }
 
 /// [`expect`] with the type an annotation spells.
 fn expect_ann(checker: &mut Checker, ast: &Ast, eid: ExprId, ann: &str) {
-    if !matches!(ast.get_expr(eid), Expr::Call { .. }) {
+    if !generic_call(checker, ast, eid) {
         return;
     }
     let resolved = crate::check_type_ann::resolve_type_ann_decl(
@@ -69,6 +69,15 @@ fn expect_ann(checker: &mut Checker, ast: &Ast, eid: ExprId, ann: &str) {
     if let Some(t) = resolved {
         expect(checker, ast, eid, &t);
     }
+}
+
+/// Whether `eid` calls a function by a name [`super::try_match`] infers
+/// type arguments for.
+fn generic_call(checker: &Checker, ast: &Ast, eid: ExprId) -> bool {
+    let Expr::Call { callee, .. } = ast.get_expr(eid) else {
+        return false;
+    };
+    matches!(ast.get_expr(*callee), Expr::Ident(n) if checker.generic_type_params.contains_key(n))
 }
 
 /// Binds each of `type_params` that `subst` leaves unbound from the
