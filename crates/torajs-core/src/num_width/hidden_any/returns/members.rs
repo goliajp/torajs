@@ -76,6 +76,39 @@ impl Graph<'_> {
         }
     }
 
+    /// Whether member `f` of a value of type `t` is a field declared a
+    /// scalar on some arm. The walk asks only of a read the checker
+    /// types `any`, and such a read of a scalar field is one the
+    /// checker retyped: an any-lane write of the program can leave the
+    /// field holding a value of any kind.
+    pub(super) fn field_retyped(&self, a: &Analysis<'_>, (t, f): (&Type, &str)) -> bool {
+        let scalar = |t: &Type| {
+            matches!(
+                t,
+                Type::Number | Type::String | Type::Boolean | Type::Literal(_)
+            )
+        };
+        match t {
+            Type::Struct(fs) => fs
+                .iter()
+                .any(|(k, t)| k == f && (scalar(t) || matches!(t, Type::Nullable(n) if scalar(n)))),
+            Type::ClassRef(c) => {
+                let fields = &self.lookups(a).fields;
+                let mut cur = Some(c.split('<').next().unwrap_or(c));
+                while let Some(k) = cur {
+                    if let Some(ann) = fields.get(&(k.to_string(), f.to_string())) {
+                        return lookups::scalar(ann).is_some();
+                    }
+                    cur = a.ast.class_parents.get(k).and_then(|p| p.as_deref());
+                }
+                false
+            }
+            Type::Nullable(t) => self.field_retyped(a, (t, f)),
+            Type::Union(ts) => ts.iter().any(|t| self.field_retyped(a, (t, f))),
+            _ => false,
+        }
+    }
+
     /// Does class `c`, or a class it extends, declare a field or an
     /// accessor `f`?
     fn member_in_chain(&self, a: &Analysis<'_>, (c, f): (&str, &str)) -> bool {

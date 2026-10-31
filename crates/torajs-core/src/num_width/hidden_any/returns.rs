@@ -163,9 +163,13 @@ impl Graph<'_> {
                         Receiver::Traced => go(*obj, Read::Members, from),
                         Receiver::Unknown => true,
                     },
+                    // a declared scalar field the checker reads as
+                    // `any`: an any-lane write may leave it holding a
+                    // value of another kind (`mistyped_read`)
                     Some(t) => {
                         let at = from.len();
-                        let hit = self.field_spelled_any(a, (t, name), from);
+                        let hit = self.field_spelled_any(a, (t, name), from)
+                            || self.field_retyped(a, (t, name));
                         self.hands_on((sc.fn_name, read), &from[at..]);
                         hit
                     }
