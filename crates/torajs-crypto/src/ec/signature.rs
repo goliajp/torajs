@@ -1,0 +1,125 @@
+//! The public ECDSA verification types of one curve, generated into the
+//! curve's `ecdsa` submodule by [`curve_signature!`].
+#![forbid(unsafe_code)]
+
+/// Generates `MAX_DER_LEN`, `InvalidSignature`, `Signature` and
+/// `PublicKey::verify` for `$curve` with `$limbs`-limb scalars; the parent
+/// module holds the [`curve_keys!`](super::keys::curve_keys) items. `$bits`
+/// is the bit length of the group order.
+macro_rules! curve_signature {
+    ($curve:ident, $limbs:literal, $bits:literal, $name:literal) => {
+        use core::fmt;
+
+        use super::{ELEMENT_LEN, PublicKey};
+        use $crate::ec::{Curve, der, sig};
+
+        /// Upper bound on the length of a DER-encoded [`Signature`]: the sequence
+        /// header and two integers of up to `ELEMENT_LEN + 1` bytes with their
+        /// headers.
+        pub const MAX_DER_LEN: usize = 2 + 2 * (3 + ELEMENT_LEN);
+
+        /// The signature was rejected: it is not strict DER or not
+        /// `2 * ELEMENT_LEN` bytes, `r` or `s` lies outside `[1, n - 1]`, or it
+        /// does not match the public key and digest. The cases share one error.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct InvalidSignature;
+
+        impl fmt::Display for InvalidSignature {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(concat!("invalid ", $name, " signature"))
+            }
+        }
+
+        impl core::error::Error for InvalidSignature {}
+
+        /// An ECDSA signature `(r, s)` with both values in `[1, n - 1]`. Public
+        /// data.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct Signature {
+            // big-endian
+            r: [u8; ELEMENT_LEN],
+            s: [u8; ELEMENT_LEN],
+        }
+
+        impl Signature {
+            /// Reads the IEEE P1363 form used by WebCrypto: `r || s`, each
+            /// `ELEMENT_LEN` big-endian bytes.
+            ///
+            /// # Errors
+            ///
+            /// [`InvalidSignature`] when `r` or `s` is zero or not below `n`.
+            pub fn from_bytes(bytes: &[u8; 2 * ELEMENT_LEN]) -> Result<Self, InvalidSignature> {
+                let (r, s) = bytes.split_at(ELEMENT_LEN);
+                Self::from_parts(r, s)
+            }
+
+            /// The IEEE P1363 form, `r || s`.
+            pub fn to_bytes(&self) -> [u8; 2 * ELEMENT_LEN] {
+                let mut out = [0u8; 2 * ELEMENT_LEN];
+                out[..ELEMENT_LEN].copy_from_slice(&self.r);
+                out[ELEMENT_LEN..].copy_from_slice(&self.s);
+                out
+            }
+
+            /// Reads the DER `ECDSA-Sig-Value` (`SEQUENCE { r INTEGER, s INTEGER }`,
+            /// SEC1 v2 §C.5), the form of TLS 1.3 CertificateVerify and X.509.
+            ///
+            /// # Errors
+            ///
+            /// [`InvalidSignature`] for any BER that is not DER (long or
+            /// indefinite lengths where the short form fits, redundant leading
+            /// zeros), negative integers, other tags, bytes after the sequence,
+            /// and `r` or `s` that is zero or not below `n`.
+            pub fn from_der(der: &[u8]) -> Result<Self, InvalidSignature> {
+                let (r, s) = der::decode(der, ELEMENT_LEN).ok_or(InvalidSignature)?;
+                Self::from_parts(r, s)
+            }
+
+            /// Writes the DER encoding to `out` and returns the part written, at
+            /// most [`MAX_DER_LEN`] bytes.
+            pub fn to_der<'a>(&self, out: &'a mut [u8; MAX_DER_LEN]) -> &'a [u8] {
+                let n = der::encode(&self.r, &self.s, out);
+                &out[..n]
+            }
+
+            /// Big-endian magnitudes of at most `ELEMENT_LEN` bytes each.
+            fn from_parts(r: &[u8], s: &[u8]) -> Result<Self, InvalidSignature> {
+                let mut out = Signature {
+                    r: [0; ELEMENT_LEN],
+                    s: [0; ELEMENT_LEN],
+                };
+                out.r[ELEMENT_LEN - r.len()..].copy_from_slice(r);
+                out.s[ELEMENT_LEN - s.len()..].copy_from_slice(s);
+                for v in [&out.r, &out.s] {
+                    sig::decode_scalar::<$curve, $limbs>(v).ok_or(InvalidSignature)?;
+                }
+                Ok(out)
+            }
+        }
+
+        impl PublicKey {
+            /// Verifies an ECDSA signature over `digest`, the already-hashed
+            #[doc = concat!("message. The leftmost ", stringify!($bits), " bits of a longer digest are used and a")]
+            /// shorter one is taken whole (FIPS 186-5 §6.4.2); the value is
+            /// reduced mod `n`.
+            ///
+            /// Signatures, digests and public keys are public; verification makes
+            /// no constant-time claim.
+            ///
+            /// # Errors
+            ///
+            /// [`InvalidSignature`] when the signature does not match.
+            pub fn verify(&self, digest: &[u8], sig: &Signature) -> Result<(), InvalidSignature> {
+                let order = &$curve::ORDER;
+                // the range of r and s was checked when the signature was built
+                let (r, _) = order.decode_be(&sig.r);
+                let (s, _) = order.decode_be(&sig.s);
+                sig::verify(&self.point(), digest, &r, &s)
+                    .then_some(())
+                    .ok_or(InvalidSignature)
+            }
+        }
+    };
+}
+
+pub(crate) use curve_signature;

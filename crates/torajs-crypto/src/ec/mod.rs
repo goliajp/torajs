@@ -5,10 +5,12 @@
 #![forbid(unsafe_code)]
 
 pub(crate) mod der;
+pub(crate) mod keys;
 pub(crate) mod mul;
 pub(crate) mod point;
 pub(crate) mod sec1;
 pub(crate) mod sig;
+pub(crate) mod signature;
 
 use core::fmt;
 
