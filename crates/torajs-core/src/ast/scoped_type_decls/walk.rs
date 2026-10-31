@@ -64,7 +64,10 @@ impl Hoist {
                     self.expr(ast, *e, env);
                 }
             }
-            Stmt::Break(_) | Stmt::Continue(_) | Stmt::ImportDecl { .. } => {}
+            Stmt::Break(_)
+            | Stmt::Continue(_)
+            | Stmt::ImportDecl { .. }
+            | Stmt::AmbientDecl { .. } => {}
         }
     }
 

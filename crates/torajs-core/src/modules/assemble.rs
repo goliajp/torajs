@@ -36,5 +36,6 @@ pub(super) fn assemble(
     super::namespace_objlit::read_through_namespace(ast);
     super::repeat_request::follow_aliases(ast, &st.repeat_aliases);
     super::types_lane::inject_type_aliases(ast, &st.type_aliases, &st.landed_by_path);
+    super::declaration::land_faces(ast, &st.declared_faces, &st.landed_by_path);
     Ok(st.closure_files)
 }

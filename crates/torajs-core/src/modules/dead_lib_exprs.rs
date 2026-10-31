@@ -225,7 +225,11 @@ fn mark_stmt(ast: &Ast, s: &Stmt, live: &mut [bool]) {
                 mark_expr(ast, *e, live);
             }
         }
-        Stmt::Break(_) | Stmt::Continue(_) | Stmt::TypeDecl { .. } | Stmt::ImportDecl { .. } => {}
+        Stmt::Break(_)
+        | Stmt::Continue(_)
+        | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
+        | Stmt::ImportDecl { .. } => {}
     }
 }
 

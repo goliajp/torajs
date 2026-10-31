@@ -140,6 +140,14 @@ impl<'a> Parser<'a> {
                 && (self.has_newline_before(self.pos)
                     || matches!(self.peek(), Token::RBrace | Token::Eof));
             if matches!(self.peek(), Token::Semi | Token::Comma) || asi_terminates {
+                if self.dialect == Dialect::Dts {
+                    let type_ann = Some(type_ann.unwrap_or_else(|| "any".into()));
+                    decls.push(Stmt::AmbientDecl { name, type_ann });
+                    if self.next_declarator()? {
+                        continue;
+                    }
+                    break;
+                }
                 if !mutable {
                     return Err(format!(
                         "`const {name}` requires an initializer at {}",

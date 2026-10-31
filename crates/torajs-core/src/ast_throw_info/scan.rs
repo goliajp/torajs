@@ -369,6 +369,7 @@ impl<'a> Scan<'a> {
             // into FnDecls each get their own throw-info pass
             Stmt::FnDecl { .. }
             | Stmt::TypeDecl { .. }
+            | Stmt::AmbientDecl { .. }
             | Stmt::ClassDecl { .. }
             | Stmt::ImportDecl { .. } => {}
             Stmt::ExportDecl { inner, .. } => {

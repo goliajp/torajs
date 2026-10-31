@@ -281,7 +281,10 @@ fn closures_in_stmt(ast: &Ast, s: &Stmt, out: &mut Vec<String>) {
                 closures_in_stmt(ast, inner, out);
             }
         }
-        Stmt::TypeDecl { .. } | Stmt::ClassDecl { .. } | Stmt::ImportDecl { .. } => {}
+        Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
+        | Stmt::ClassDecl { .. }
+        | Stmt::ImportDecl { .. } => {}
     }
 }
 

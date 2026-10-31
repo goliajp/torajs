@@ -157,6 +157,7 @@ pub fn resolve_imports(
             base_dir,
             &mut st.closure_paths,
             &mut st.closure_files,
+            &mut st.declared_faces,
         )?;
 
         let (evaluate, defer_body) = repeat_request::evaluation_role(
@@ -289,6 +290,7 @@ pub fn resolve_imports(
 mod ambient_class;
 mod assemble;
 mod dead_lib_exprs;
+mod declaration;
 mod deconflict;
 mod default_binding;
 mod dyn_import;

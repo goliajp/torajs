@@ -243,6 +243,13 @@ pub struct Ast {
     /// marked read (or write target) as an unresolvable Reference
     /// before any lexical lookup. Filled by `modules::module_scope`.
     pub module_foreign_reads: std::collections::HashSet<ExprId>,
+    /// The type a JavaScript module's declaration file gives each of
+    /// its exported top-level declarations, by the name the declaration
+    /// landed under, as the annotation spells it. It types nothing: the
+    /// checker holds a call of one to the declared signature, as tsc
+    /// does, and the lowering never reads it. Filled by
+    /// `modules::declaration`.
+    pub declared_fn_faces: std::collections::HashMap<String, String>,
     /// RFC 20260810 — writes to a fn-expression's own self-name
     /// (§15.5.5: an immutable function-env binding; a strict-mode
     /// write — module code always is — raises TypeError at run time,

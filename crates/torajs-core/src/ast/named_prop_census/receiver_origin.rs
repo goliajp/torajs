@@ -283,7 +283,8 @@ impl<'n> Binding<'n> {
             | Stmt::Throw(_)
             | Stmt::Return(_)
             | Stmt::Yield(_)
-            | Stmt::TypeDecl { .. } => {}
+            | Stmt::TypeDecl { .. }
+            | Stmt::AmbientDecl { .. } => {}
         }
     }
 }

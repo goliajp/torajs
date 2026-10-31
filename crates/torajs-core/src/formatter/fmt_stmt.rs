@@ -178,6 +178,9 @@ impl<'a> Formatter<'a> {
                 type_params,
                 fields,
             } => self.fmt_type_decl(name, type_params, fields),
+            Stmt::AmbientDecl { .. } => {
+                unreachable!("only the declaration-file dialect parses an ambient declaration")
+            }
             Stmt::ClassDecl {
                 name,
                 decl_id: _,

@@ -35,6 +35,7 @@ use crate::ast::{
 };
 use crate::lexer::{self, Spanned, Token};
 
+mod ambient;
 mod arrow_fn;
 mod asi_ends;
 mod class_element_name;

@@ -125,14 +125,12 @@ impl<'a> Parser<'a> {
                 self.ast.async_fns.insert(name.clone());
             }
         }
-        // V3-18 wedge — TS overload signature: `function f(...): R;`
-        // (no body, terminated by `;`). Type-only; the runtime impl
-        // is the trailing same-named declaration. Discard by
-        // returning an empty Block — the real FnDecl follows.
-        if matches!(self.peek(), Token::Semi) {
-            self.pos += 1;
+        // an overload signature, or a declaration file's declaration
+        if let Some(s) =
+            self.fn_signature_only(&name, &type_params, &params, return_type.as_deref())
+        {
             self.in_generator = saved_gen;
-            return Ok(Stmt::Block(Vec::new()));
+            return Ok(s);
         }
         // body must be a block
         match self.peek() {

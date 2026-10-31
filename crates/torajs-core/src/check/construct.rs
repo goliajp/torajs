@@ -30,6 +30,7 @@ impl Checker {
             tdz_reads: std::collections::HashSet::new(),
             proto_shadow: Default::default(),
             declared_privates: Default::default(),
+            declared_faces: HashMap::new(),
             cross_type_widened: std::collections::HashSet::new(),
             shadowed_reads: Default::default(),
             held_any: Default::default(),

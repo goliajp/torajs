@@ -267,6 +267,7 @@ fn rename_in_stmt(ast: &mut Ast, s: &mut Stmt, old: &str, new: &str) {
         | Stmt::Break(_)
         | Stmt::Continue(_)
         | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
         | Stmt::ImportDecl { .. } => {}
     }
 }

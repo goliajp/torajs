@@ -229,6 +229,12 @@ pub(crate) fn print_stmt(ast: &Ast, s: &Stmt, indent: usize) {
                 fmt_fields(fields)
             );
         }
+        Stmt::AmbientDecl { name, type_ann } => {
+            println!(
+                "{pad}AmbientDecl {name}: {}",
+                type_ann.as_deref().unwrap_or("?")
+            );
+        }
         Stmt::Return(maybe) => match maybe {
             Some(eid) => {
                 println!("{pad}Return");

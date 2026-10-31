@@ -213,6 +213,7 @@ pub(crate) fn visit_stmt_exprs(s: &Stmt, f: &mut impl FnMut(ExprId)) {
         Stmt::Break(_)
         | Stmt::Continue(_)
         | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
         | Stmt::ImportDecl { .. }
         | Stmt::FnDecl { .. }
         | Stmt::ClassDecl { .. } => {}

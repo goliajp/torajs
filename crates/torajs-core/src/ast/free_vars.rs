@@ -374,7 +374,7 @@ pub(super) fn walk_stmt(ast: &Ast, s: &Stmt, bound: &mut Bound<'_>, out: &mut dy
             finally_body,
         } => walk_try(ast, body, catch_param, catch_body, finally_body, bound, out),
         Stmt::FnDecl { params, body, .. } => walk_fn_decl(ast, params, body, bound, out),
-        Stmt::TypeDecl { .. } => {}
+        Stmt::TypeDecl { .. } | Stmt::AmbientDecl { .. } => {}
         Stmt::ClassDecl {
             name,
             decl_id,

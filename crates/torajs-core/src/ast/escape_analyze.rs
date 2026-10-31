@@ -277,6 +277,7 @@ fn eal_stmt_safe(ast: &Ast, s: &Stmt, x_name: &str) -> bool {
         }
         Stmt::FnDecl { .. }
         | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
         | Stmt::ClassDecl { .. }
         | Stmt::ImportDecl { .. } => true,
         Stmt::ExportDecl { inner, .. } => inner

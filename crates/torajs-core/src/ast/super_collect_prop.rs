@@ -239,7 +239,10 @@ pub(super) fn collect_superprop_in_stmt(ast: &Ast, s: &Stmt, out: &mut SuperProp
             walk_expr(ast, *elem_expr, out, false);
             collect_superprop_in_stmt(ast, body, out);
         }
-        Stmt::FnDecl { .. } | Stmt::TypeDecl { .. } | Stmt::ClassDecl { .. } => {}
+        Stmt::FnDecl { .. }
+        | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
+        | Stmt::ClassDecl { .. } => {}
         Stmt::ImportDecl { .. } => {}
         Stmt::ExportDecl { inner, .. } => {
             if let Some(inner) = inner {

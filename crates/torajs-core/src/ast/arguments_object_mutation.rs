@@ -282,9 +282,11 @@ fn stmt_walk(ast: &Ast, s: &Stmt, params: &[String], what: MutScan) -> bool {
                     .as_ref()
                     .is_some_and(|fb| stmts_walk(ast, fb, params, what))
         }
-        Stmt::Break(_) | Stmt::Continue(_) | Stmt::TypeDecl { .. } | Stmt::ImportDecl { .. } => {
-            false
-        }
+        Stmt::Break(_)
+        | Stmt::Continue(_)
+        | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
+        | Stmt::ImportDecl { .. } => false,
         // A nested declaration is lifted out before this pass; one
         // still here may read the parameters or `arguments` itself.
         Stmt::FnDecl { .. } | Stmt::ClassDecl { .. } | Stmt::ExportDecl { .. } => true,

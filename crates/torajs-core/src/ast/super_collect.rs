@@ -136,7 +136,10 @@ pub(super) fn collect_supercall_in_stmt(
             collect_supercall_in_expr(ast, *elem_expr, out);
             collect_supercall_in_stmt(ast, body, out);
         }
-        Stmt::FnDecl { .. } | Stmt::TypeDecl { .. } | Stmt::ClassDecl { .. } => {}
+        Stmt::FnDecl { .. }
+        | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
+        | Stmt::ClassDecl { .. } => {}
         Stmt::ImportDecl { .. } => {}
         Stmt::ExportDecl { inner, .. } => {
             if let Some(inner) = inner {
@@ -358,7 +361,10 @@ pub(super) fn collect_super_in_stmt(ast: &Ast, s: &Stmt, out: &mut Vec<(ExprId, 
             collect_super_in_expr(ast, *elem_expr, out);
             collect_super_in_stmt(ast, body, out);
         }
-        Stmt::FnDecl { .. } | Stmt::TypeDecl { .. } | Stmt::ClassDecl { .. } => {}
+        Stmt::FnDecl { .. }
+        | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
+        | Stmt::ClassDecl { .. } => {}
         Stmt::ImportDecl { .. } => {}
         Stmt::ExportDecl { inner, .. } => {
             if let Some(inner) = inner {

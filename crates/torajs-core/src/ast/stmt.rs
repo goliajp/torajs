@@ -380,6 +380,17 @@ pub enum Stmt {
         /// `type` modifier (erased); `named` holds the rest.
         type_named: Vec<(String, Option<String>)>,
     },
+    /// A value a declaration file declares without defining it:
+    /// `declare function f(x: number): string;`, `declare const n:
+    /// number;`. Only the declaration-file dialect parses one, and the
+    /// module loader consumes every one, so no pass after it meets one.
+    /// `type_ann` is the declared type (a function's signature in the
+    /// `(x: number) => string` encoding); `None` for a signature that
+    /// no annotation spells yet (one with type parameters).
+    AmbientDecl {
+        name: String,
+        type_ann: Option<String>,
+    },
 }
 
 /// §16.2.3 ExportFromClause — the `*` head of `export * from "m"`.

@@ -16,6 +16,7 @@
 //! type for the TypeScript rules (`face`), so `const t: string = s` is
 //! refused as tsc refuses it.
 
+pub(crate) mod declared_face;
 pub(crate) mod face;
 pub(crate) mod face_class;
 #[cfg(test)]

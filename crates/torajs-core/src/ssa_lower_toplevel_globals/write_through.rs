@@ -239,7 +239,7 @@ pub(super) fn binding_written_through(ast: &Ast, name: &str) -> bool {
             Stmt::ExportDecl { inner, .. } => {
                 inner.as_deref().is_some_and(|s| stmt_writes(ast, s, x))
             }
-            Stmt::TypeDecl { .. } | Stmt::ImportDecl { .. } => false,
+            Stmt::TypeDecl { .. } | Stmt::AmbientDecl { .. } | Stmt::ImportDecl { .. } => false,
         }
     }
     ast.stmts.iter().any(|s| stmt_writes(ast, s, name))

@@ -272,6 +272,6 @@ pub(super) fn stmt_writes(ast: &Ast, s: &Stmt, q: &Query<'_>) -> bool {
             .iter()
             .any(|m| m.body.iter().any(|s| stmt_writes(ast, s, q))),
         Stmt::ExportDecl { inner, .. } => inner.as_deref().is_some_and(|s| stmt_writes(ast, s, q)),
-        Stmt::TypeDecl { .. } | Stmt::ImportDecl { .. } => false,
+        Stmt::TypeDecl { .. } | Stmt::AmbientDecl { .. } | Stmt::ImportDecl { .. } => false,
     }
 }

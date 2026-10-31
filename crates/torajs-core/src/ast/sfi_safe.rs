@@ -124,6 +124,7 @@ fn sfi_stmt_x_safe(ast: &Ast, s: &Stmt, x_name: &str, shape: XShape<'_>) -> bool
         Stmt::YieldInto { value, .. } => sfi_expr_x_safe(ast, *value, x_name, shape),
         Stmt::FnDecl { .. }
         | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
         | Stmt::ClassDecl { .. }
         | Stmt::ImportDecl { .. } => true,
         Stmt::ExportDecl { inner, .. } => inner

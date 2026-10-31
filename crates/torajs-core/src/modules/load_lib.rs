@@ -7,7 +7,7 @@
 use crate::ast::{self, Ast, Stmt};
 use crate::lexer;
 use crate::parser;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use super::graph::ModuleGraph;
@@ -92,6 +92,7 @@ pub(super) fn load_lib_section(
     base_dir: &Path,
     closure_paths: &mut HashSet<PathBuf>,
     closure_files: &mut Vec<(PathBuf, Vec<u8>)>,
+    declared_faces: &mut HashMap<PathBuf, super::declaration::Faces>,
 ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
     if target_path.extension().is_some_and(|e| e == "json") {
         return super::load_json::load_json_section(
@@ -197,6 +198,17 @@ pub(super) fn load_lib_section(
             "module resolution failure (SyntaxError): import {} parse: {msg}",
             target_path.display()
         ));
+    }
+    let mut lib_section = lib_section;
+    let faces = super::declaration::faces_for(
+        ast,
+        &mut lib_section,
+        target_path,
+        closure_paths,
+        closure_files,
+    );
+    if !faces.is_empty() {
+        declared_faces.insert(target_path.to_path_buf(), faces);
     }
     Ok((lib_section, lib_expr_offset, target_dir, table_delta))
 }

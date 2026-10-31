@@ -371,6 +371,7 @@ impl Walk<'_> {
             Stmt::Break(_)
             | Stmt::Continue(_)
             | Stmt::TypeDecl { .. }
+            | Stmt::AmbientDecl { .. }
             | Stmt::ImportDecl { .. } => {}
         }
     }

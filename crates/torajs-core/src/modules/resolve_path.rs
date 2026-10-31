@@ -20,7 +20,7 @@ pub const DEFAULT_CONDITIONS: &[&str] = &["torajs", "node", "import", "module-sy
 
 /// The file system as the build host sees it; symbolic links are
 /// followed (the found file is canonicalized after).
-struct HostFs;
+pub(super) struct HostFs;
 
 impl FileSystem for HostFs {
     fn is_file(&self, path: &str) -> bool {

@@ -105,11 +105,11 @@ pub(crate) fn check_receiver(
 
 /// The type a value has for the TypeScript rules: its [`face`], or
 /// what the checker typed it.
-fn shown(c: &Checker, ast: &Ast, eid: ExprId) -> Option<Type> {
+pub(super) fn shown(c: &Checker, ast: &Ast, eid: ExprId) -> Option<Type> {
     face(c, ast, eid).or_else(|| c.expr_types.get(&eid).cloned())
 }
 
-fn fits(c: &Checker, slot: &Type, value: &Type) -> bool {
+pub(super) fn fits(c: &Checker, slot: &Type, value: &Type) -> bool {
     is_assignable_to_resolved(
         slot,
         value,
@@ -215,7 +215,7 @@ pub(crate) fn check_call(
 
 /// Whether `t` names a type parameter anywhere: a generic signature
 /// has no single type to hold an argument to.
-fn generic(t: &Type) -> bool {
+pub(super) fn generic(t: &Type) -> bool {
     match t {
         Type::TypeVar(_) => true,
         Type::Array(i)

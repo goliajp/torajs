@@ -197,6 +197,7 @@ fn sfi_rewrite_stmt(ast: &mut Ast, s: &Stmt, x_name: &str, i_name: &str, v_name:
         },
         Stmt::FnDecl { .. }
         | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
         | Stmt::ClassDecl { .. }
         | Stmt::ImportDecl { .. }
         | Stmt::ExportDecl { .. } => s.clone(),

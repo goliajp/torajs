@@ -62,6 +62,7 @@ pub(super) fn walk_types(
         base_dir,
         &mut st.closure_paths,
         &mut st.closure_files,
+        &mut st.declared_faces,
     )?;
     let (bare, other_faces) = collect_bare_exports(&lib_section, &HashSet::new(), false);
     let mut out = st.injections_by_path.remove(path).unwrap_or_default();

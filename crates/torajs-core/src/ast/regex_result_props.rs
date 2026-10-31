@@ -263,6 +263,7 @@ fn rrp_stmt_safe(ast: &Ast, s: &Stmt, x_name: &str) -> bool {
         // other binding of the same name.
         Stmt::FnDecl { .. }
         | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
         | Stmt::ClassDecl { .. }
         | Stmt::ImportDecl { .. } => true,
         Stmt::ExportDecl { inner, .. } => inner

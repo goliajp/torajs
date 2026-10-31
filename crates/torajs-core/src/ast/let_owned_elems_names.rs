@@ -193,6 +193,7 @@ fn names_in_stmt(s: &Stmt, names: &mut AliasNames) {
         | Stmt::Throw(_)
         | Stmt::Break(_)
         | Stmt::Continue(_)
-        | Stmt::TypeDecl { .. } => {}
+        | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. } => {}
     }
 }

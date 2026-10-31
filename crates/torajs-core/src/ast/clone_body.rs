@@ -336,7 +336,7 @@ impl<'a> BodyCloner<'a> {
                 is_generator: *is_generator,
                 span: *span,
             },
-            Stmt::TypeDecl { .. } | Stmt::ImportDecl { .. } => s.clone(),
+            Stmt::TypeDecl { .. } | Stmt::AmbientDecl { .. } | Stmt::ImportDecl { .. } => s.clone(),
             Stmt::ClassDecl { .. } => self.clone_class_decl(s),
             Stmt::Return(e) => Stmt::Return(e.map(|e| self.clone_expr(e))),
             Stmt::Yield(e) => Stmt::Yield(self.clone_expr(*e)),

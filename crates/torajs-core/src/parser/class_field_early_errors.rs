@@ -318,6 +318,7 @@ fn stmt_contains_inner(
         // carry no expressions.
         Stmt::FnDecl { .. }
         | Stmt::TypeDecl { .. }
+        | Stmt::AmbientDecl { .. }
         | Stmt::ImportDecl { .. }
         | Stmt::Break(_)
         | Stmt::Continue(_) => false,
