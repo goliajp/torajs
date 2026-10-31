@@ -87,13 +87,17 @@ pub(in crate::modules) fn mangle_colliding_import_bindings(
                     .and_then(|l| l.get(o))
                     .is_some_and(|l| *l == b)
             });
-            let collides = memory.contains_key(&b)
-                || seed.hard.contains(&b)
-                || seed
-                    .reserved
-                    .get(&b)
-                    .is_some_and(|p| Some(p) != path.as_ref());
-            if !collides || same_landing {
+            let held = memory.contains_key(&b) || seed.hard.contains(&b);
+            let reserved_elsewhere = seed
+                .reserved
+                .get(&b)
+                .is_some_and(|p| Some(p) != path.as_ref());
+            // the entry's import of the spelling may resolve to this very
+            // binding through the library's own `export { b }` (reached by
+            // an `export *` chain), so a reservation alone does not set them
+            // apart there
+            let reserved_apart = reserved_elsewhere && !reexports_as_itself(lib_section, &b);
+            if !(held || reserved_apart) || same_landing {
                 continue;
             }
             if let Some(ann) = ambiguous_ann(ast, lib_section, lib_expr_offset, &b) {
@@ -226,6 +230,17 @@ fn rename_binding(s: &mut Stmt, binding: &str, mangled: &str) {
             *slot = Some(mangled.to_string());
         }
     }
+}
+
+/// Does the library export binding `b` under its own spelling
+/// (`export { b }` or `export { b as b }`)?
+fn reexports_as_itself(lib_section: &[Stmt], b: &str) -> bool {
+    lib_section.iter().any(|s| {
+        matches!(s, Stmt::ExportDecl { named, .. }
+        if named.iter().any(|(local, exported)| {
+            local == b && exported.as_deref().is_none_or(|e| e == b)
+        }))
+    })
 }
 
 #[cfg(test)]
