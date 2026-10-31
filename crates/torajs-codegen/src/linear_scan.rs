@@ -38,6 +38,7 @@ use torajs_core::ssa::{Function, InstKind, Operand};
 
 use crate::coalesce::build_copy_classes;
 use crate::compile::InlineSites;
+use crate::isa::{Arm64, Isa};
 use crate::linear_scan_calls::{
     CallCosts, FrameScan, collect_call_saves, crosses_call, crosses_call_from_entry, scan_frame,
 };
@@ -45,7 +46,7 @@ use crate::linear_scan_lanes::{param_entries, param_lanes, ret_lane_free};
 use crate::linear_scan_sweep::Sweep;
 use crate::live_ranges::LazyRanges;
 use crate::liveness::compute_liveness;
-use crate::reg::{Gpr, Reg, aapcs64};
+use crate::reg::{Gpr, Reg};
 use crate::regalloc::{Assignment, collect_ret_value_ids};
 use crate::spill_weight::compute_spill_weights_with;
 use crate::value_map::ValueMap;
@@ -199,9 +200,9 @@ pub(crate) fn allocate_linear_scan_reserving(
                 continue;
             }
             let reg = if is_fp {
-                Reg::Fpr(aapcs64::FP_ARG_RET[0])
+                Reg::Fpr(Arm64::FP_ARG_RET[0])
             } else {
-                Reg::Gpr(aapcs64::ARG_RET[0])
+                Reg::Gpr(Arm64::ARG_RET[0])
             };
             // That lane belongs to the first param too — see
             // `ret_lane_free` for why the sweep can't see the clash.
@@ -813,8 +814,8 @@ mod tests {
             match alloc.of(ValueId(i)) {
                 Reg::Gpr(g) => assert!(
                     g == Gpr::X0
-                        || aapcs64::CALLER_SAVED_SCRATCH.contains(&g)
-                        || aapcs64::CALLEE_SAVED_SCRATCH.contains(&g),
+                        || Arm64::CALLER_SAVED_SCRATCH.contains(&g)
+                        || Arm64::CALLEE_SAVED_SCRATCH.contains(&g),
                     "v{i} got unexpected GPR {g:?}"
                 ),
                 Reg::SpillGpr(off) => spill_offsets.push(off),
@@ -980,8 +981,8 @@ mod tests {
             match alloc.of(ValueId(i)) {
                 Reg::Fpr(f) => assert!(
                     f == Fpr::V0
-                        || aapcs64::FP_CALLER_SAVED_SCRATCH.contains(&f)
-                        || aapcs64::FP_CALLEE_SAVED_SCRATCH.contains(&f),
+                        || Arm64::FP_CALLER_SAVED_SCRATCH.contains(&f)
+                        || Arm64::FP_CALLEE_SAVED_SCRATCH.contains(&f),
                     "v{i} got unexpected FPR {f:?}"
                 ),
                 Reg::SpillFpr(off) => spill_offsets.push(off),
@@ -1145,7 +1146,7 @@ mod tests {
         for i in 0..n {
             let reg = alloc.of(ValueId(i));
             let Reg::Gpr(g) = reg else { continue };
-            if !aapcs64::CALLER_SAVED_SCRATCH.contains(&g) {
+            if !Arm64::CALLER_SAVED_SCRATCH.contains(&g) {
                 continue;
             }
             saved_regs += 1;
@@ -1219,7 +1220,7 @@ mod tests {
         };
         let a = allocate_linear_scan(&func);
         match a.of(v1) {
-            Reg::Gpr(g) => assert!(aapcs64::CALLEE_SAVED_SCRATCH.contains(&g), "{g:?}"),
+            Reg::Gpr(g) => assert!(Arm64::CALLEE_SAVED_SCRATCH.contains(&g), "{g:?}"),
             other => panic!("{other:?}"),
         }
     }

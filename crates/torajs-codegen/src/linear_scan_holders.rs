@@ -9,8 +9,9 @@
 //! evicts every holder the arrival meets), so those ranges stay sorted
 //! and disjoint without merging.
 
+use crate::isa::{Arm64, Isa};
 use crate::linear_scan_sweep::{Sweep, slot};
-use crate::reg::{Fpr, Gpr, aapcs64};
+use crate::reg::{Fpr, Gpr};
 
 /// One live range of a register's holder, with the holder and the end
 /// of its interval.
@@ -40,10 +41,10 @@ const fn fprs(regs: &[Fpr]) -> u64 {
     m
 }
 
-const CALLER_GPR: u64 = gprs(&aapcs64::CALLER_SAVED_SCRATCH);
-const CALLEE_GPR: u64 = gprs(&aapcs64::CALLEE_SAVED_SCRATCH);
-const CALLER_FPR: u64 = fprs(&aapcs64::FP_CALLER_SAVED_SCRATCH);
-const CALLEE_FPR: u64 = fprs(&aapcs64::FP_CALLEE_SAVED_SCRATCH);
+const CALLER_GPR: u64 = gprs(Arm64::CALLER_SAVED_SCRATCH);
+const CALLEE_GPR: u64 = gprs(Arm64::CALLEE_SAVED_SCRATCH);
+const CALLER_FPR: u64 = fprs(Arm64::FP_CALLER_SAVED_SCRATCH);
+const CALLEE_FPR: u64 = fprs(Arm64::FP_CALLEE_SAVED_SCRATCH);
 const ALL_GPR: u64 = 0xffff_ffff;
 const ALL_FPR: u64 = !ALL_GPR;
 

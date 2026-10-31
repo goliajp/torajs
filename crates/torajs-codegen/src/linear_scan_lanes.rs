@@ -7,8 +7,9 @@ use torajs_core::ssa::id_hash::HashMap;
 
 use torajs_core::ssa::{Function, Type};
 
+use crate::isa::{Arm64, Isa};
 use crate::liveness::Interval;
-use crate::reg::{Reg, aapcs64};
+use crate::reg::Reg;
 use crate::value_map::ValueMap;
 
 /// One value's AAPCS64 §5.4.2 lane: an argument register, or a stack
@@ -35,9 +36,9 @@ pub(crate) fn classify_lanes(is_fp_seq: impl Iterator<Item = bool>) -> Vec<ArgLa
     is_fp_seq
         .map(|is_fp| {
             let (idx, exhausted) = if is_fp {
-                (&mut fpr_idx, aapcs64::FP_ARG_RET.len())
+                (&mut fpr_idx, Arm64::FP_ARG_RET.len())
             } else {
-                (&mut gpr_idx, aapcs64::ARG_RET.len())
+                (&mut gpr_idx, Arm64::ARG_RET.len())
             };
             if *idx >= exhausted {
                 let j = stack_slot;
@@ -45,9 +46,9 @@ pub(crate) fn classify_lanes(is_fp_seq: impl Iterator<Item = bool>) -> Vec<ArgLa
                 return ArgLane::Stack(j);
             }
             let lane = if is_fp {
-                ArgLane::Reg(Reg::Fpr(aapcs64::FP_ARG_RET[*idx]))
+                ArgLane::Reg(Reg::Fpr(Arm64::FP_ARG_RET[*idx]))
             } else {
-                ArgLane::Reg(Reg::Gpr(aapcs64::ARG_RET[*idx]))
+                ArgLane::Reg(Reg::Gpr(Arm64::ARG_RET[*idx]))
             };
             *idx += 1;
             lane

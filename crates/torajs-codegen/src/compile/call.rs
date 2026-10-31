@@ -22,7 +22,8 @@ use super::call_args::pass_args;
 use super::operand::materialize_operand_gpr;
 use super::{OP_SCRATCH_LHS, write_u32};
 use crate::enc::{bl_imm26, blr_reg, mov_d_reg, mov_x_reg};
-use crate::reg::{Fpr, Gpr, Reg, aapcs64};
+use crate::isa::{Arm64, Isa};
+use crate::reg::{Fpr, Gpr, Reg};
 use crate::regalloc::Assignment;
 use crate::reloc::{CallTarget, Reloc, RelocKind};
 
@@ -89,7 +90,7 @@ pub fn emit_call_indirect(
     // by the argument setup: park it first.
     let parked = match fn_ptr {
         Operand::Value(v) if alloc.contains(*v) => match alloc.of(*v) {
-            Reg::Gpr(g) if aapcs64::ARG_RET.contains(&g) => {
+            Reg::Gpr(g) if Arm64::ARG_RET.contains(&g) => {
                 write_u32(bytes, mov_x_reg(Gpr::X12, g));
                 Some(Gpr::X12)
             }

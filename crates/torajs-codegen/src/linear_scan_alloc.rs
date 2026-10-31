@@ -225,8 +225,9 @@ impl Sweep<'_> {
 
 #[cfg(test)]
 mod tests {
+    use crate::isa::{Arm64, Isa};
     use crate::linear_scan::allocate_linear_scan;
-    use crate::reg::{Reg, aapcs64};
+    use crate::reg::Reg;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, FuncId, Function, Inst, InstKind, Operand, Terminator, Type,
         ValueId, ValueInfo,
@@ -283,7 +284,7 @@ mod tests {
         let Reg::Gpr(g) = a.of(v1) else {
             panic!("{:?}", a.of(v1));
         };
-        assert!(aapcs64::CALLER_SAVED_SCRATCH.contains(&g), "{g:?}");
+        assert!(Arm64::CALLER_SAVED_SCRATCH.contains(&g), "{g:?}");
         assert!(a.call_saves.values().all(|s| s.is_empty()));
     }
 }
