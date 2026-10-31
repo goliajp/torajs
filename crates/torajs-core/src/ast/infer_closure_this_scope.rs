@@ -49,28 +49,7 @@ pub(super) fn seed_this_assign_hints(
     for s in body {
         match s {
             Stmt::Expr(e) => {
-                let Expr::Assign { target, value } = ast.get_expr(*e) else {
-                    continue;
-                };
-                let Some(fn_name) = lifted_closure_name(ast, *value) else {
-                    continue;
-                };
-                let Expr::Member { obj, name } = ast.get_expr(*target) else {
-                    continue;
-                };
-                if !matches!(ast.get_expr(*obj), Expr::Ident(n) if n == "__this") {
-                    continue;
-                }
-                // the receiver of a generic class's own constructor and
-                // methods (`G<T>`) spells the field with the parameter
-                // the lifted arrow then names (`check_pipeline::closure_tps`)
-                let generic = || {
-                    crate::ast_throw_info::obj_cast::instance_fields(ast, this_ann)?
-                        .into_iter()
-                        .find(|(k, _)| *k == name.as_str())
-                        .map(|(_, a)| a)
-                };
-                if let Some(ann) = field_ann_of(ast, this_ann, name).or_else(generic) {
+                if let Some((fn_name, ann)) = this_assign_hint(ast, *e, this_ann) {
                     closure_hints.insert(fn_name, ann);
                 }
             }
@@ -116,6 +95,31 @@ pub(super) fn seed_this_assign_hints(
             _ => {}
         }
     }
+}
+
+/// `__this.<field> = <lifted arrow>`: the arrow's name and the field's
+/// annotation.
+fn this_assign_hint(ast: &Ast, e: ExprId, this_ann: &str) -> Option<(String, String)> {
+    let Expr::Assign { target, value } = ast.get_expr(e) else {
+        return None;
+    };
+    let fn_name = lifted_closure_name(ast, *value)?;
+    let Expr::Member { obj, name } = ast.get_expr(*target) else {
+        return None;
+    };
+    if !matches!(ast.get_expr(*obj), Expr::Ident(n) if n == "__this") {
+        return None;
+    }
+    // the receiver of a generic class's own constructor and methods
+    // (`G<T>`) spells the field with the parameter the lifted arrow then
+    // names (`check_pipeline::closure_tps`)
+    let generic = || {
+        crate::ast_throw_info::obj_cast::instance_fields(ast, this_ann)?
+            .into_iter()
+            .find(|(k, _)| *k == name.as_str())
+            .map(|(_, a)| a)
+    };
+    Some((fn_name, field_ann_of(ast, this_ann, name).or_else(generic)?))
 }
 
 /// The class `__this` names at each call reached through it, answered

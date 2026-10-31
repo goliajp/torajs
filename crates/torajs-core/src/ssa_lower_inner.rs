@@ -357,17 +357,24 @@ fn register_toplevel_globals(
             ty: *ty,
         })
         .collect();
-    // RFC 20260717-namedfn-canonical-cell chunk 1 — one hidden
-    // zero-init slot per forwarder fn; `ssa_lower_closure`'s
-    // canonical arm lazily mints THE fn-object cell into it so every
-    // named-fn value site answers the same singleton (ES identity).
-    // Deliberately NOT in `globals`: no user-name resolution and no
-    // exit drop — the fn object lives for the program, bun-equal.
-    // Chunk 2 extends the same singleton scheme to the naked
-    // accessor-face mint (fns the forwarder collector doesn't
-    // rewrite — nested `__nested___top_*` lifts): one
-    // `__fncell_naked_*` slot per FnDecl, 8 zero-init bytes each,
-    // lazily minted only if a face ever evaluates.
+    push_fncell_slots(ast, &mut data_globals_out);
+    data_globals_out.sort_by(|a, b| a.name.cmp(&b.name));
+    module.data_globals = data_globals_out;
+    globals
+}
+
+/// RFC 20260717-namedfn-canonical-cell chunk 1 — one hidden
+/// zero-init slot per forwarder fn; `ssa_lower_closure`'s
+/// canonical arm lazily mints THE fn-object cell into it so every
+/// named-fn value site answers the same singleton (ES identity).
+/// Deliberately NOT in `globals`: no user-name resolution and no
+/// exit drop — the fn object lives for the program, bun-equal.
+/// Chunk 2 extends the same singleton scheme to the naked
+/// accessor-face mint (fns the forwarder collector doesn't
+/// rewrite — nested `__nested___top_*` lifts): one
+/// `__fncell_naked_*` slot per FnDecl, 8 zero-init bytes each,
+/// lazily minted only if a face ever evaluates.
+fn push_fncell_slots(ast: &Ast, data_globals_out: &mut Vec<ssa::DataGlobal>) {
     for stmt in &ast.stmts {
         if let crate::ast::Stmt::FnDecl { name, .. } = stmt {
             // Rotation 599 — `__fwdrecv_` shells get the same per-name
@@ -386,7 +393,4 @@ fn register_toplevel_globals(
             }
         }
     }
-    data_globals_out.sort_by(|a, b| a.name.cmp(&b.name));
-    module.data_globals = data_globals_out;
-    globals
 }
