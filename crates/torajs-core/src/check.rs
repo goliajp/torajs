@@ -397,14 +397,14 @@ pub(crate) struct Checker {
     /// member-call` ExprIds (single decision point — see cm_demote.rs).
     pub demoted_cm_rewrites: HashMap<ExprId, ExprId>,
     /// Chunk 702 — array literals whose Array<Any> type came from a
-    /// let-decl annotation (contextual typing walker,
-    /// check_stmt_let_decl::apply_contextual_array_ann). Lowering
-    /// mints the FLAG_ARR_ANY flavor for exactly these; it must NOT
-    /// key off `expr_types == Array<Any>` alone — the T-10.c
-    /// infer-widen shapes (e.g. `["a", undefined]`) share that type
-    /// but are deliberately taken by the typed lane (Str undefined
-    /// sentinel slots).
+    /// let-decl annotation (`apply_contextual_array_ann`). Lowering
+    /// mints the FLAG_ARR_ANY flavor for exactly these, not for every
+    /// `Array<Any>`: the T-10.c infer-widen shapes (`["a", undefined]`)
+    /// share that type but take the typed lane (Str undefined slots).
     pub contextual_any_literals: std::collections::HashSet<ExprId>,
+    /// The type a call's position expects (annotated binding, assigned
+    /// slot, parameter, return), for the type parameters it binds.
+    pub(crate) call_context: HashMap<ExprId, Type>,
     /// RFC 20260714-dstr-residual blade 3 — the array-destructuring
     /// groups (`ast.ary_destr_groups`) whose source is not a statically
     /// indexable container, mapped to their step budget. Only the

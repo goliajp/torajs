@@ -60,6 +60,7 @@ impl Checker {
             unions: Default::default(),
             demoted_cm_rewrites: HashMap::new(),
             contextual_any_literals: std::collections::HashSet::new(),
+            call_context: HashMap::new(),
             iter_destr_srcs: HashMap::new(),
             undeclared_reads: std::collections::HashMap::new(),
             self_name_active: None,

@@ -24,6 +24,7 @@ use crate::ast::{Ast, ExprId};
 use crate::check::{Checker, DiagPush, Type};
 use crate::check_assignable::is_assignable_to_resolved;
 use crate::check_stmt_let_decl::held_any::face;
+use crate::check_type_of_call_generic_ident::context::type_of_raw_in;
 
 pub(crate) fn check(checker: &mut Checker, ast: &Ast, maybe_expr: Option<ExprId>) {
     let Some(expected) = checker.expected_return.clone() else {
@@ -34,7 +35,7 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, maybe_expr: Option<ExprId>
     };
     let actual = match maybe_expr {
         None => Type::Void,
-        Some(eid) => match checker.type_of_raw(ast, eid) {
+        Some(eid) => match type_of_raw_in(checker, ast, eid, &expected) {
             Ok(t) => t,
             Err(e) => {
                 checker.errors.push_err(e);

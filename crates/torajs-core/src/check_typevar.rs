@@ -277,3 +277,30 @@ pub(crate) fn bind_unbound_to_any(ty: &Type, subst: &mut HashMap<String, Type>) 
 pub(crate) fn typevar_appears_in_iter(tys: &[Type], name: &str) -> bool {
     tys.iter().any(|t| typevar_appears_in(t, name))
 }
+
+/// Binds each type parameter no argument bound and the call has no
+/// other source for to `any`, or names the first that must be inferred
+/// but cannot. A parameter the signature never mentions cannot matter
+/// (TS infers `unknown` and admits the call): desugar threads a generic
+/// class's parameters onto its statics, which never name them. One no
+/// passed argument reaches (`mk<T>(): T[]` called as `mk()` with no
+/// expected type) is `unknown` too, a value of no known type, which
+/// the any lane is.
+pub(crate) fn bind_uninferable<'a>(
+    type_params: &'a [String],
+    (params, passed): (&[Type], &[Type]),
+    ret: &Type,
+    subst: &mut HashMap<String, Type>,
+) -> Result<(), &'a str> {
+    for tp in type_params {
+        if subst.contains_key(tp) {
+            continue;
+        }
+        let in_sig = typevar_appears_in_iter(params, tp) || typevar_appears_in(ret, tp);
+        if in_sig && typevar_appears_in_iter(passed, tp) {
+            return Err(tp);
+        }
+        subst.insert(tp.clone(), Type::Any);
+    }
+    Ok(())
+}

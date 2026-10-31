@@ -6,6 +6,7 @@ use super::arg_admitted::arg_admitted;
 use crate::ast::{Ast, ExprId};
 use crate::check::{Checker, Type};
 use crate::check_stmt_let_decl::held_any::face as held_face;
+use crate::check_type_of_call_generic_ident::context::type_of_in;
 
 /// Checks every argument against its parameter. `Some(boxed)` says
 /// whether the call rides the callee's boxed entry; `None` means a
@@ -25,7 +26,7 @@ pub(super) fn check(
     let is_class_method = crate::check_type_of_call_dispatch_flags::derive(ast, callee);
     let mut boxed_entry = false;
     for (i, (param_ty, arg_id)) in params.iter().zip(args.iter()).enumerate() {
-        let arg_ty = checker.type_of(ast, *arg_id)?;
+        let arg_ty = type_of_in(checker, ast, *arg_id, param_ty)?;
         let arg_ty =
             crate::check_assignable::in_declared_order(checker, ast, param_ty, *arg_id, arg_ty);
         let arg_ty = crate::check_type_of_call::source_array_param::face_view(

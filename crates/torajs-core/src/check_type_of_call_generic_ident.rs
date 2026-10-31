@@ -40,7 +40,7 @@ use crate::check::{Checker, Type, substitute_typevars};
 use crate::check_monomorph::any_fn_param;
 use crate::check_type_of_call::fn_face;
 use crate::check_type_of_call_callback_subtype::void_widen;
-use crate::check_typevar::{typevar_appears_in_iter, unify_typevar};
+use crate::check_typevar::unify_typevar;
 
 /// The substitution the call site *stated*, before any is inferred
 /// from the arguments. `new Box<number>()` says what `T` is, and
@@ -185,32 +185,17 @@ pub(crate) fn try_match(
         for param_ty in unbound {
             crate::check_typevar::bind_unbound_to_any(param_ty, &mut subst);
         }
-        // Validate every type-param was bound. A param the SIGNATURE
-        // never mentions cannot be inferred and cannot matter — bind
-        // it `any` (TS infers `unknown` there and admits the call).
-        // The shape ships on every generic class's statics: desugar
-        // threads the class's params onto `__sm_<C>__<m>` whether or
-        // not the static mentions them (a static referencing a class
-        // type param is a TS error, so it never does).
-        for tp in &type_params {
-            if !subst.contains_key(tp) {
-                if !typevar_appears_in_iter(&params, tp)
-                    && !crate::check_typevar::typevar_appears_in(&ret, tp)
-                {
-                    subst.insert(tp.clone(), Type::Any);
-                    continue;
-                }
-                // no argument passed reaches it (`mk<T>(): T[]` called as
-                // `mk()`): TS infers `unknown`, a value of no known type,
-                // which the any lane is
-                if !typevar_appears_in_iter(&params[..args.len().min(params.len())], tp) {
-                    subst.insert(tp.clone(), Type::Any);
-                    continue;
-                }
-                return Some(Err(format!(
-                    "could not infer type parameter `{tp}` for `{name}`"
-                )));
-            }
+        context::bind(checker, ast, (eid, &type_params, &ret), &mut subst);
+        let passed = &params[..args.len().min(params.len())];
+        if let Err(tp) = crate::check_typevar::bind_uninferable(
+            &type_params,
+            (&params, passed),
+            &ret,
+            &mut subst,
+        ) {
+            return Some(Err(format!(
+                "could not infer type parameter `{tp}` for `{name}`"
+            )));
         }
         fn_face::box_generic_params(checker, ast, name, &faced);
         for (param_ty, arg_ty) in params.iter().zip(&arg_tys) {
@@ -263,5 +248,6 @@ fn unify_opened(
 
 mod any_fn_ret;
 mod arg;
+pub(crate) mod context;
 mod nested_ref;
 mod pad;
