@@ -9,9 +9,16 @@ use torajs_core::ssa::Module;
 use torajs_core::{check, lexer, modules, parser, ssa_lower};
 use torajs_link::phase_timer::PhaseTimer;
 
-/// `conditions` are the package `exports` / `imports` conditions the
-/// imports resolve under (`conditions_arg::with_defaults`).
-pub(crate) fn lower_to_ssa(input: &str, conditions: &[&str]) -> Result<Module, ExitCode> {
+/// What the command line sets for the front half.
+pub(crate) struct Front<'a> {
+    /// The package `exports` / `imports` conditions the imports
+    /// resolve under (`conditions_arg::with_defaults`).
+    pub conditions: &'a [&'a str],
+    /// What every file's JSX pragmas start from (`jsx_base`).
+    pub jsx: torajs_core::ast::JsxConfig,
+}
+
+pub(crate) fn lower_to_ssa(input: &str, front: &Front) -> Result<Module, ExitCode> {
     let mut t = PhaseTimer::start(1);
     let src = read_source(input).map_err(|e| {
         eprintln!("error: {e}");
@@ -32,15 +39,8 @@ pub(crate) fn lower_to_ssa(input: &str, conditions: &[&str]) -> Result<Module, E
     // for. The set only grows and is bounded by the generators.
     let mut requests = std::collections::HashSet::new();
     let (ast, artifacts, warnings) = loop {
-        let (ast, artifacts, warnings) = check_program(
-            input,
-            &src,
-            &tokens,
-            sloppy_goal,
-            &requests,
-            conditions,
-            &mut t,
-        )?;
+        let (ast, artifacts, warnings) =
+            check_program(input, &src, &tokens, sloppy_goal, &requests, front, &mut t)?;
         let asked = &artifacts.5.mono_ast.generator_twin_requests;
         if asked.is_subset(&requests) {
             break (ast, artifacts, warnings);
@@ -94,7 +94,7 @@ fn check_program(
     tokens: &[lexer::Spanned],
     sloppy_goal: bool,
     requests: &std::collections::HashSet<String>,
-    conditions: &[&str],
+    front: &Front,
     t: &mut PhaseTimer,
 ) -> Result<(torajs_core::ast::Ast, check::CheckArtifacts, Vec<String>), ExitCode> {
     let dialect = dialect_of(Some(std::path::Path::new(input)));
@@ -108,13 +108,14 @@ fn check_program(
     // extension (bun mapping: `.cts` = CommonJS sloppy).
     ast.sloppy_script_goal = sloppy_goal;
     ast.generator_twin_requests = requests.clone();
+    ast.jsx_base = front.jsx.clone();
     // Goal-triage gates that must beat the resolver's diagnostics —
     // see ast_pipeline.rs.
     ast_pipeline::run_pre_resolve_gates(&mut ast).map_err(ExitCode::from)?;
     t.tick("parse");
     let base_dir = base_dir_for(input);
     let entry = (input != "-").then(|| std::path::Path::new(input));
-    modules::resolve_imports(&mut ast, &base_dir, entry, conditions).map_err(|e| {
+    modules::resolve_imports(&mut ast, &base_dir, entry, front.conditions).map_err(|e| {
         eprintln!("import error: {e}");
         ExitCode::from(1)
     })?;

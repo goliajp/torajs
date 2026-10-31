@@ -1595,6 +1595,9 @@ pub struct Ast {
     /// The `@jsx*` comments of the `.tsx` / `.jsx` file being parsed,
     /// read by the JSX desugar and cleared with `jsx_at`.
     pub jsx_pragmas: Vec<String>,
+    /// What every file's JSX pragmas start from: the command line's
+    /// choice of the automatic runtime's form.
+    pub jsx_base: super::JsxConfig,
     /// The element each desugared JSX call came from, keyed by the
     /// call's id (the element's own id, rewritten in place).
     pub jsx_origins: std::collections::HashMap<ExprId, super::JsxOrigin>,

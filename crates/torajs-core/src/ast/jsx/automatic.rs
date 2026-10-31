@@ -1,8 +1,13 @@
-//! JSX under the automatic runtime, in the development form that
-//! `bun run` and `bun build --compile` both emit (TypeScript's
-//! `react-jsxdev`): an element is
+//! JSX under the automatic runtime. The development form, which
+//! `bun run` and `bun build --compile` both emit by default
+//! (TypeScript's `react-jsxdev`), makes an element
 //! `jsxDEV(tag, props, key, isStaticChildren, source, self)` with
 //! `jsxDEV` and `Fragment` imported from `<source>/jsx-dev-runtime`.
+//! The production form (`react-jsx`, bun under `NODE_ENV=production`
+//! or `--production`) makes it `jsx(tag, props)` or, with static
+//! children, `jsxs(tag, props)`, the key a third argument only when
+//! one is written, imported with `Fragment` from
+//! `<source>/jsx-runtime`.
 //!
 //! - props hold every attribute but the key, then the children as
 //!   the last field: none adds no field, one child that is not a
@@ -37,6 +42,8 @@ use crate::parser::class_field_early_errors::stmt_walk;
 struct Bindings<'s> {
     source: &'s str,
     dev: Option<String>,
+    jsx: Option<String>,
+    jsxs: Option<String>,
     fragment: Option<String>,
     create: Option<String>,
 }
@@ -57,6 +64,13 @@ impl Bindings<'_> {
 
     fn dev(&mut self) -> String {
         Self::name(self.source, &mut self.dev, "jsxDEV")
+    }
+
+    fn jsx(&mut self, is_static: bool) -> String {
+        match is_static {
+            true => Self::name(self.source, &mut self.jsxs, "jsxs"),
+            false => Self::name(self.source, &mut self.jsx, "jsx"),
+        }
     }
 
     fn fragment(&mut self) -> String {
@@ -89,6 +103,8 @@ pub(super) fn desugar_automatic(
     let mut b = Bindings {
         source,
         dev: None,
+        jsx: None,
+        jsxs: None,
         fragment: None,
         create: None,
     };
@@ -99,7 +115,8 @@ pub(super) fn desugar_automatic(
             let call = match key_attr(&el.attrs) {
                 Some(key) => {
                     let id = ExprId(i as u32);
-                    dev_call(ast, &mut b, &el, key, span, top.contains(&id))
+                    let top_level = top.contains(&id);
+                    runtime_call(ast, cfg, &mut b, &el, key, span, top_level)
                 }
                 None => create_call(ast, &mut b, &el, span),
             };
@@ -107,13 +124,24 @@ pub(super) fn desugar_automatic(
         }
     }
     let mut imports = Vec::new();
-    let dev_named: Vec<(String, Option<String>)> = [("jsxDEV", b.dev), ("Fragment", b.fragment)]
-        .into_iter()
-        .filter_map(|(name, local)| local.map(|l| (name.to_string(), Some(l))))
-        .collect();
-    if !dev_named.is_empty() {
-        let from = format!("{}/jsx-dev-runtime", cfg.import_source);
-        imports.push(import_decl(dev_named, from));
+    let named: Vec<(String, Option<String>)> = [
+        ("jsxDEV", b.dev),
+        ("jsx", b.jsx),
+        ("jsxs", b.jsxs),
+        ("Fragment", b.fragment),
+    ]
+    .into_iter()
+    .filter_map(|(name, local)| local.map(|l| (name.to_string(), Some(l))))
+    .collect();
+    if !named.is_empty() {
+        let module = match cfg.production {
+            true => "jsx-runtime",
+            false => "jsx-dev-runtime",
+        };
+        imports.push(import_decl(
+            named,
+            format!("{}/{module}", cfg.import_source),
+        ));
     }
     if let Some(local) = b.create {
         let named = vec![("createElement".to_string(), Some(local))];
@@ -147,15 +175,17 @@ fn key_attr(attrs: &[JsxAttr]) -> Option<Option<usize>> {
     }
 }
 
-fn dev_call(
+/// The runtime call of an element whose key, if written, comes before
+/// every spread.
+fn runtime_call(
     ast: &mut Ast,
+    cfg: &JsxConfig,
     b: &mut Bindings,
     el: &JsxElement,
     key: Option<usize>,
     span: Span,
     top_level: bool,
 ) -> Expr {
-    let callee = add(ast, Expr::Ident(b.dev()), span);
     let tag = match &el.name {
         None => add(ast, Expr::Ident(b.fragment()), span),
         Some(n) => tag_expr(ast, n, span),
@@ -175,9 +205,17 @@ fn dev_call(
     }
     let props = add(ast, Expr::ObjectLit { fields }, span);
     let key = match key.map(|k| &el.attrs[k]) {
-        Some(JsxAttr::Named { value, .. }) => attr_value(ast, value.as_ref(), span),
-        _ => undefined(ast, span),
+        Some(JsxAttr::Named { value, .. }) => Some(attr_value(ast, value.as_ref(), span)),
+        _ => None,
     };
+    if cfg.production {
+        let callee = add(ast, Expr::Ident(b.jsx(is_static)), span);
+        let mut args = vec![tag, props];
+        args.extend(key);
+        return Expr::Call { callee, args };
+    }
+    let callee = add(ast, Expr::Ident(b.dev()), span);
+    let key = key.unwrap_or_else(|| undefined(ast, span));
     let is_static = add(ast, Expr::Bool(is_static), span);
     let source = undefined(ast, span);
     let this = if top_level {

@@ -23,7 +23,7 @@ pub fn desugar_jsx(ast: &mut Ast, from: usize, stmt_at: usize, source: &str) -> 
     let Some(at) = ast.jsx_at.take() else {
         return Ok(());
     };
-    let cfg = JsxConfig::from_comments(&pragmas);
+    let cfg = JsxConfig::from_comments(&ast.jsx_base, &pragmas);
     if let Some(why) = unsupported(ast, from, &cfg) {
         return Err(format!("JSX is not supported yet at {at}: {why}"));
     }

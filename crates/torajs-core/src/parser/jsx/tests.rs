@@ -356,6 +356,29 @@ fn automatic_elements_become_dev_runtime_calls() {
 }
 
 #[test]
+fn production_elements_become_jsx_and_jsxs_calls() {
+    let src = "const a = <a key=\"k\">{c}</a>; const b = <b>{c}{d}</b>; const f = <>{c}</>;";
+    let mut ast = parse_tsx(src).unwrap();
+    ast.jsx_base.production = true;
+    desugar_jsx(&mut ast, 0, 0, src).unwrap();
+    let Stmt::ImportDecl { source, named, .. } = &ast.stmts[0] else {
+        panic!("no import")
+    };
+    assert_eq!(source, "react/jsx-runtime");
+    let names: Vec<&str> = named.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, ["jsx", "jsxs", "Fragment"]);
+    // a written key is the third argument, and only then is there one
+    let (callee, args) = call_of(&ast, Some("a"));
+    assert_eq!(callee, "_jsx");
+    assert!(args.len() == 3 && matches!(ast.get_expr(args[2]), Expr::String(_)));
+    let (callee, args) = call_of(&ast, Some("b"));
+    assert_eq!((callee.as_str(), args.len()), ("_jsxs", 2));
+    let (callee, args) = call_of(&ast, None);
+    assert_eq!((callee.as_str(), args.len()), ("_jsx", 2));
+    assert!(is_ident(&ast, args[0], "_Fragment"));
+}
+
+#[test]
 fn ts_reads_the_same_text_as_before() {
     let src = "const c: any = 1; const s = <string>c; const t = a < b && c > d;";
     let ast = parse_as(src, Dialect::Ts).unwrap();

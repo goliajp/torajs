@@ -10,7 +10,8 @@ use crate::lexer::Spanned;
 /// `@jsxFrag a.b` the fragment, each a dotted name path. Any other
 /// file lowers through the automatic runtime, imported from
 /// `@jsxImportSource` (default `react`); there `@jsx` and `@jsxFrag`
-/// are ignored, as TypeScript and bun do.
+/// are ignored, as TypeScript and bun do. A file's pragmas start from
+/// a base the command line sets ([`JsxConfig::default`] otherwise).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JsxConfig {
     /// `None` when no `@jsxRuntime` pragma names a runtime this reads;
@@ -19,6 +20,21 @@ pub struct JsxConfig {
     pub factory: Vec<String>,
     pub fragment: Vec<String>,
     pub import_source: String,
+    /// The automatic runtime's production form (`jsx` / `jsxs` from
+    /// `<source>/jsx-runtime`) instead of its development form
+    pub production: bool,
+}
+
+impl Default for JsxConfig {
+    fn default() -> JsxConfig {
+        JsxConfig {
+            runtime: None,
+            factory: vec!["React".into(), "createElement".into()],
+            fragment: vec!["React".into(), "Fragment".into()],
+            import_source: "react".into(),
+            production: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,16 +48,11 @@ impl JsxConfig {
         self.runtime == Some(JsxRuntime::Classic)
     }
 
-    /// The configuration the comments of one file spell, in source
-    /// order; a later pragma of a kind replaces an earlier one, and a
-    /// factory that is not a dotted name is ignored.
-    pub fn from_comments(comments: &[String]) -> JsxConfig {
-        let mut cfg = JsxConfig {
-            runtime: None,
-            factory: vec!["React".into(), "createElement".into()],
-            fragment: vec!["React".into(), "Fragment".into()],
-            import_source: "react".into(),
-        };
+    /// `base` with what the comments of one file spell over it, in
+    /// source order; a later pragma of a kind replaces an earlier one,
+    /// and a factory that is not a dotted name is ignored.
+    pub fn from_comments(base: &JsxConfig, comments: &[String]) -> JsxConfig {
+        let mut cfg = base.clone();
         for c in comments {
             let mut rest = c.as_str();
             while let Some(at) = rest.find('@') {
@@ -140,7 +151,8 @@ mod tests {
     use super::*;
 
     fn cfg(cs: &[&str]) -> JsxConfig {
-        JsxConfig::from_comments(&cs.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+        let cs: Vec<String> = cs.iter().map(|s| s.to_string()).collect();
+        JsxConfig::from_comments(&JsxConfig::default(), &cs)
     }
 
     #[test]
