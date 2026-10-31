@@ -78,6 +78,7 @@ macro_rules! group1 {
         }
     };
 }
+pub(crate) use group1;
 
 group1!("add", "ADD", 0, "01", "03", "05",
     add_rr add_ri add_rm add_mr, add32_rr add32_ri add32_rm add32_mr);

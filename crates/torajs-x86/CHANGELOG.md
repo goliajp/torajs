@@ -27,4 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `_rm` and `_mr` in 64 and 32 bits, plus `cmp_mi` / `cmp32_mi`;
   `test_rr`, `test_ri`, `test_mr`; `imul_rr`, `imul_rri`; `neg_r`;
   `cqo`, `cdq`; `idiv_r`, `div_r`; each with a 32-bit `…32_…` form.
+- Logic: `and`, `or` and `xor` in the same eight forms as `add`;
+  `not_r`; `shl`, `shr` and `sar` by an immediate (`_ri`, the
+  one-byte-shorter `D1` form for a count of 1) and by cl (`_rcl`);
+  `bsf_rr`, `bsr_rr`, `popcnt_rr` (x86-64-v2); `bt_ri`; `cmovcc_rr`,
+  `cmovcc_rm`; each with a 32-bit form; and `setcc8_r`.
 - `no_std` without `alloc`; no dependencies; no `unsafe`.

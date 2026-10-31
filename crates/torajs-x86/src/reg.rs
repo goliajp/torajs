@@ -251,7 +251,8 @@ impl Cond {
         Cond::ALL[(self as u8 ^ 1) as usize]
     }
 
-    const ALL: [Cond; 16] = [
+    /// Every condition, in `tttn` order.
+    pub(crate) const ALL: [Cond; 16] = [
         Cond::O,
         Cond::No,
         Cond::B,

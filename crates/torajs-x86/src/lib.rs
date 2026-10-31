@@ -32,6 +32,9 @@
 //!   `test_mr` (and 32-bit), `imul_rr` `imul_rri` (and 32-bit),
 //!   `neg_r` `neg32_r`, `cqo` `cdq`, `idiv_r` `idiv32_r` `div_r`
 //!   `div32_r`
+//! - logic: `and` `or` `xor` like `add`; `not_r`; `shl` `shr` `sar`
+//!   as `_ri` and `_rcl`; `bsf_rr` `bsr_rr` `popcnt_rr`; `bt_ri`;
+//!   `cmovcc_rr` `cmovcc_rm`; each also in 32 bits; and `setcc8_r`
 //!
 //! A rip-relative field comes pre-filled with the addend of an
 //! `R_X86_64_PC32` relocation, the convention of LLVM and the GNU
@@ -57,6 +60,7 @@
 
 mod insn;
 mod int_arith;
+mod int_logic;
 mod int_mov;
 mod mem;
 mod reg;
@@ -68,6 +72,14 @@ pub use int_arith::{
     idiv_r, idiv32_r, imul_rr, imul_rri, imul32_rr, imul32_rri, neg_r, neg32_r, sub_mr, sub_ri,
     sub_rm, sub_rr, sub32_mr, sub32_ri, sub32_rm, sub32_rr, test_mr, test_ri, test_rr, test32_mr,
     test32_ri, test32_rr,
+};
+pub use int_logic::{
+    and_mr, and_ri, and_rm, and_rr, and32_mr, and32_ri, and32_rm, and32_rr, bsf_rr, bsf32_rr,
+    bsr_rr, bsr32_rr, bt_ri, bt32_ri, cmovcc_rm, cmovcc_rr, cmovcc32_rm, cmovcc32_rr, not_r,
+    not32_r, or_mr, or_ri, or_rm, or_rr, or32_mr, or32_ri, or32_rm, or32_rr, popcnt_rr,
+    popcnt32_rr, sar_rcl, sar_ri, sar32_rcl, sar32_ri, setcc8_r, shl_rcl, shl_ri, shl32_rcl,
+    shl32_ri, shr_rcl, shr_ri, shr32_rcl, shr32_ri, xor_mr, xor_ri, xor_rm, xor_rr, xor32_mr,
+    xor32_ri, xor32_rm, xor32_rr,
 };
 pub use int_mov::{
     lea_rm, mov_mi32, mov_mr, mov_ri32, mov_rm, mov_rr, mov8_mr, mov16_mr, mov32_mi, mov32_mr,
