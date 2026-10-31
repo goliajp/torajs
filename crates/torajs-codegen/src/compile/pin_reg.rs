@@ -16,18 +16,13 @@
 //!   back the caller's. It makes no sibling call, which would skip that
 //!   restore.
 
-use torajs_arr::layout::{ARR_DATA_PTR_OFF, ARR_LEN_OFF};
 use torajs_core::ssa::{
     BinOp, FuncId, Function, InstKind, Module, Operand, PinWord, Terminator, Type, ValueId,
     visit_value_operands,
 };
 
-use super::operand::materialize_operand_gpr;
-use super::write_u32;
-use crate::enc::{ldr_x_imm12, mov_x_reg};
 use crate::isa::{Arm64, Isa};
 use crate::reg::{Gpr, Reg};
-use crate::regalloc::Assignment;
 use std::borrow::Cow;
 use torajs_core::ssa::id_hash::{HashMap, HashSet};
 
@@ -98,22 +93,6 @@ impl PinRole {
     pub(crate) fn is_entry(self) -> bool {
         matches!(self, PinRole::Entry(..))
     }
-
-    /// An entry's loads, after the prologue: the field into x28, then
-    /// its length into x27 and its data pointer over the field.
-    pub(crate) fn emit_entry_loads(self, bytes: &mut Vec<u8>) {
-        if let PinRole::Entry(off, _) = self {
-            write_u32(bytes, ldr_x_imm12(Arm64::PIN_DATA, Gpr::X0, off));
-            write_u32(
-                bytes,
-                ldr_x_imm12(Arm64::PIN_LEN, Arm64::PIN_DATA, ARR_LEN_OFF as u32),
-            );
-            write_u32(
-                bytes,
-                ldr_x_imm12(Arm64::PIN_DATA, Arm64::PIN_DATA, ARR_DATA_PTR_OFF as u32),
-            );
-        }
-    }
 }
 
 /// The register a `Pinned` value of `word` lives in.
@@ -122,15 +101,6 @@ pub(crate) fn home(word: PinWord) -> Gpr {
         PinWord::Len => Arm64::PIN_LEN,
         PinWord::Data => Arm64::PIN_DATA,
         PinWord::Scalar(k) => Arm64::PIN_SCALARS[k as usize],
-    }
-}
-
-/// `pin_set <word>, %v`: the value into the scalar's register.
-pub(crate) fn emit_pin_set(bytes: &mut Vec<u8>, word: PinWord, v: &Operand, alloc: &Assignment) {
-    let home = home(word);
-    let src = materialize_operand_gpr(bytes, v, home, alloc);
-    if src != home {
-        write_u32(bytes, mov_x_reg(home, src));
     }
 }
 

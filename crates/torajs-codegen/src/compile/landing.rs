@@ -17,9 +17,7 @@ use torajs_core::ssa::id_hash::HashMap;
 
 use torajs_core::ssa::{Block, BlockId, Function, Terminator};
 
-use super::entry::emit_param_entry_moves;
 use super::operand::copy_emits_nothing;
-use crate::frame::FrameLayout;
 use crate::regalloc::Assignment;
 use crate::shrink_wrap::ShrinkWrap;
 
@@ -190,7 +188,7 @@ pub(super) fn resolve_forwarded_target(
 /// The assignment `block` runs with, and whether it runs frameless
 /// ahead of the shrink-wrap save point; None at the save point, which
 /// opens the frame and runs with `alloc`.
-fn block_alloc<'a>(
+pub(super) fn block_alloc<'a>(
     shrink: &'a Option<ShrinkWrap>,
     block: BlockId,
     alloc: &'a Assignment,
@@ -199,27 +197,6 @@ fn block_alloc<'a>(
         Some(sw) if sw.save == block => None,
         Some(sw) if sw.pre.contains(&block.0) => Some((&sw.pre_alloc, true)),
         _ => Some((alloc, false)),
-    }
-}
-
-/// The register assignment and frame a block runs under, opening the
-/// frame where shrink-wrapping put its save point: the blocks ahead of
-/// it run frameless (see shrink_wrap.rs).
-pub(super) fn open_block<'a>(
-    bytes: &mut Vec<u8>,
-    block: &Block,
-    shrink: &'a Option<ShrinkWrap>,
-    alloc: &'a Assignment,
-    frame: &'a FrameLayout,
-    frameless: &'a FrameLayout,
-) -> (&'a Assignment, &'a FrameLayout) {
-    match block_alloc(shrink, block.id, alloc) {
-        Some((alloc, pre)) => (alloc, if pre { frameless } else { frame }),
-        None => {
-            frame.emit_prologue(bytes);
-            emit_param_entry_moves(bytes, alloc);
-            (alloc, frame)
-        }
     }
 }
 

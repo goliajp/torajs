@@ -115,7 +115,7 @@ pub(super) fn emit_plain(
         InstKind::ThrowSignal => {}
         // the value is already in the register its cluster entry loaded
         InstKind::Pinned(_) => {}
-        InstKind::PinSet(word, v) => super::pin_reg::emit_pin_set(bytes, *word, v, alloc),
+        InstKind::PinSet(word, v) => super::pin_reg_emit::emit_pin_set(bytes, *word, v, alloc),
         InstKind::Suspend(..) => {
             unreachable!("suspend reached aarch64 emit: the suspend split pass did not run")
         }
@@ -204,7 +204,7 @@ fn emit_saved(
         return None;
     }
     // likewise an intrinsic whose common case opens inline
-    if super::inline_sites::try_emit_saved(bytes, relocs, func, inst, alloc, &saves, facts) {
+    if super::inline_sites_emit::try_emit_saved(bytes, relocs, func, inst, alloc, &saves, facts) {
         return None;
     }
     let kept = call_carry::take(bytes, carry, inst, alloc, &saves);

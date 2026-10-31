@@ -6,9 +6,10 @@
 use torajs_core::ssa::id_hash::HashSet;
 use torajs_core::ssa::{FuncId, Function, Module, Type};
 
+use super::body_emit::emit_body;
 use super::pin_reg::{PinPlan, PinRole};
 use super::throw_reg::{Role, ThrowRegPlan};
-use super::{CompiledFunction, InlineSites, emit_body, global_access, sibcall};
+use super::{CompiledFunction, InlineSites, global_access, sibcall};
 use crate::frame::FrameLayout;
 use crate::isa::{Arm64, Isa};
 use crate::regalloc::Assignment;

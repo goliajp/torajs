@@ -23,43 +23,57 @@
 //! tied to any one InstKind family.
 
 mod arr_push;
+mod arr_push_emit;
 mod binop;
 mod bittest;
 mod block_insts;
+mod body_emit;
 mod box_any;
 mod brfuse;
+mod brfuse_emit;
 mod call;
 mod call_args;
 mod call_carry;
 mod cast;
 mod cell;
+mod cell_emit;
 mod cmp;
 mod cond_flags;
 mod ctpop_range_sum;
 mod entry;
 mod fusions;
+mod fusions_emit;
 mod global_access;
+mod global_access_emit;
 mod in_module;
 mod inline_sites;
+mod inline_sites_emit;
 mod inst;
 mod landing;
+mod landing_emit;
 mod loop_ranges;
 mod low32;
+mod low32_emit;
 mod mem;
 mod operand;
 pub(crate) mod pin_reg;
+mod pin_reg_emit;
 mod rc;
 mod rc_dec;
 mod refs;
 mod selinc;
 mod sibcall;
+mod sibcall_emit;
 mod sibcall_escape;
 mod sibcall_shape;
 pub(crate) mod slot;
 mod store_pair;
 mod str_append;
+mod str_append_emit;
 mod substr_drop;
+mod substr_drop_emit;
 mod terminator;
+mod terminator_plan;
 mod throw_probe;
 mod throw_reg;
 mod throw_reg_emit;
@@ -74,16 +88,13 @@ pub(crate) mod test_fixtures;
 #[cfg(test)]
 mod throw_reg_tests;
 
-use torajs_core::ssa::{Function, id_hash::HashMap};
-
-use throw_reg::Role;
+use torajs_core::ssa::Function;
 
 use crate::frame::FrameLayout;
 use crate::reg::{Fpr, Gpr};
 use crate::regalloc::Assignment;
 use crate::reloc::Reloc;
-use entry::open_frame;
-use terminator::{BranchFixup, BranchKind, Fixups, emit_terminator};
+use terminator::{BranchFixup, BranchKind, Fixups};
 
 pub use binop::{emit_binop, emit_ctpop, emit_cttz, emit_neg};
 pub use call::{emit_call, emit_call_indirect};
@@ -108,10 +119,6 @@ pub use refs::{
     emit_boxed_entry_addr, emit_fn_addr, emit_global_ref, emit_static_str_ref, emit_string_ref,
 };
 pub use str_append::StrAppendLit;
-
-/// Code offset a non-fall-through block is padded to. Function
-/// starts are 64-aligned by the linker, so this is absolute.
-const BRANCH_TARGET_ALIGN: usize = 16;
 
 /// Operand scratch GPRs — sub-modules use these to materialize int
 /// constants (`materialize_const_i64`) and arrange operands.
@@ -187,115 +194,6 @@ pub fn compile_function_with(
     facts: &ModuleFacts,
 ) -> CompiledFunction {
     in_module::compile_with_role(func, alloc, facts, Default::default()).0
-}
-
-/// The function's code, relocations and loop byte ranges; None when a
-/// branch landed out of its reach (a bit test, or `far` left short).
-fn emit_body(
-    func: &Function,
-    alloc: &Assignment,
-    facts: &ModuleFacts,
-    frame: &FrameLayout,
-    (role, pin): (Role, pin_reg::PinRole),
-    (bit_tests, far): (bool, bool),
-) -> Option<loop_ranges::EmittedBody> {
-    let mut bytes: Vec<u8> = Vec::new();
-    let mut relocs: Vec<Reloc> = Vec::new();
-    let mut fixups = Fixups::new(far);
-
-    // each block's start offset, for the branch-fixup pass's displacements
-    let mut block_byte_starts: HashMap<u32, u32> =
-        HashMap::with_capacity_and_hasher(func.blocks.len(), Default::default());
-
-    let shrink = open_frame(&mut bytes, func, alloc, frame, pin);
-    let frameless = FrameLayout::leaf_no_spill();
-
-    let fusions = fusions::Fusions::of(func, alloc, facts, role, bit_tests);
-
-    // Where each branch lands, shared by the terminator emit (fall-
-    // through elision needs the next block's final identity) and the
-    // branch-fixup pass below.
-    let landing = landing::Landing::of(func, alloc, &shrink);
-
-    // A block no predecessor falls into starts on a 16-byte fetch
-    // boundary, unless it is cold. The pad sits after an unconditional
-    // branch or a return, so it never runs.
-    let mut falls_in = true;
-    // slot index of the block's first inst, numbered as in liveness
-    let mut block_slot: u32 = 0;
-    let emitted = landing.emitted(&func.blocks);
-    let mut throws = throw_reg_emit::BlockHooks::of(func, facts, role, frame, &landing);
-    for (bi, block) in func.blocks.iter().enumerate() {
-        if !emitted[bi] {
-            block_slot += block.insts.len() as u32 + 1;
-            continue;
-        }
-        if !falls_in && !alloc.is_cold(bi) {
-            while !bytes.len().is_multiple_of(BRANCH_TARGET_ALIGN) {
-                write_u32(&mut bytes, crate::enc::nop());
-            }
-        }
-        let start = bytes.len();
-        block_byte_starts.insert(block.id.0, start as u32);
-        let (alloc, frame) =
-            landing::open_block(&mut bytes, block, &shrink, alloc, frame, &frameless);
-        if throws.open(&mut bytes, &mut fixups, block, frame, start) {
-            block_slot += block.insts.len() as u32 + 1;
-            falls_in = false;
-            continue;
-        }
-        let probe = fusions.reads_throw_reg(block.id.0);
-        let fused = fusions.cmp_of(block.id.0).filter(|_| !probe);
-        let sib = sibcall::plan(func, block, &landing.blocks_by_id, alloc, facts, role)
-            .filter(|_| !pin.is_entry());
-        let body = sib.as_ref().map_or(block.insts.len(), |s| s.at);
-        let at = (block, body, block_slot);
-        block_insts::emit_block_insts(
-            &mut bytes,
-            &mut relocs,
-            func,
-            at,
-            alloc,
-            facts,
-            &fusions,
-            &throws,
-        );
-        block_slot += block.insts.len() as u32 + 1;
-        if let Some(s) = &sib {
-            sibcall::emit(&mut bytes, &mut relocs, s, alloc, facts, frame);
-            falls_in = false;
-            continue;
-        }
-        // The layout successor's final identity — a branch resolving
-        // there is a fall-through and needs no B (the next emitted
-        // block, or the empty-forwarder chain it heads, is about to
-        // emit).
-        let next = terminator::Next {
-            here: block.id,
-            resolved: (bi + 1..func.blocks.len())
-                .find(|&k| emitted[k])
-                .map(|k| landing.resolve(func.blocks[k].id)),
-        };
-        assert!(!landing.is_hollow(block.id) || bytes.len() == start);
-        emit_terminator(
-            &mut bytes,
-            &mut fixups,
-            &block.term,
-            frame,
-            alloc,
-            fused,
-            &landing,
-            next,
-            terminator::ThrowExit {
-                probe,
-                signal: role.signals && throw_reg::has_signal(block),
-            },
-        );
-        falls_in = terminator::falls_through(&block.term, &landing, next);
-    }
-
-    let patched = terminator::patch_all(&mut bytes, &fixups, &landing, &block_byte_starts);
-    patched.then(|| loop_ranges::emitted(func, bytes, relocs, &block_byte_starts))
 }
 
 pub(crate) fn write_u32(bytes: &mut Vec<u8>, word: u32) {
