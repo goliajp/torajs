@@ -322,7 +322,7 @@ mod resolve_path;
 mod resolve_state;
 pub(crate) mod splice;
 mod static_resolution;
-mod tsconfig;
+pub mod tsconfig;
 mod types_lane;
 mod work_item;
 use inject_export::{decl_name, inject_bare_exported_decl, inject_export_inner};

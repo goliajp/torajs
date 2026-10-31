@@ -11,7 +11,7 @@ mod pragma;
 mod text;
 
 pub use desugar::desugar_jsx;
-pub use pragma::{JsxConfig, collect_jsx_pragmas};
+pub use pragma::{JsxConfig, JsxRuntime, collect_jsx_pragmas};
 pub use text::{clean_jsx_text, decode_jsx};
 
 use super::{Ast, ExprId};

@@ -9,6 +9,9 @@
 //! the directory of the file declaring `paths`. A bare specifier that
 //! `paths` does not resolve is looked up under `baseUrl` before
 //! `node_modules`.
+//!
+//! The JSX options are read from the working directory's config
+//! instead ([`jsx_options`]).
 
 use super::resolve_path::{lexical, utf8};
 use std::cell::RefCell;
@@ -91,11 +94,7 @@ fn nearest(dir: &Path) -> Option<Rc<Declared>> {
     if let Some(hit) = NEAREST.with(|m| m.borrow().get(dir).cloned()) {
         return hit;
     }
-    let found = match ["tsconfig.json", "jsconfig.json"]
-        .iter()
-        .map(|name| dir.join(name))
-        .find(|p| p.is_file())
-    {
+    let found = match config_in(dir) {
         Some(config) => declared(&config).map(Rc::new),
         None => dir.parent().and_then(nearest),
     };
@@ -103,13 +102,43 @@ fn nearest(dir: &Path) -> Option<Rc<Declared>> {
     found
 }
 
+/// The config file `dir` itself holds: `tsconfig.json`, else
+/// `jsconfig.json`.
+fn config_in(dir: &Path) -> Option<PathBuf> {
+    ["tsconfig.json", "jsconfig.json"]
+        .iter()
+        .map(|name| dir.join(name))
+        .find(|p| p.is_file())
+}
+
 /// What `config` declares, a field it leaves out taken from the file
-/// it `extends`. Bun follows only an `extends` that is a path to the
-/// file itself (`./base.json`, not `./base`, a package name or an
-/// array). A config that is not JSON with comments is reported and
-/// read as declaring nothing, as Bun does.
+/// it `extends`.
 fn declared(config: &Path) -> Option<Declared> {
     let mut out = Declared::default();
+    walk_extends(config, |dir, parsed| {
+        if out.paths.is_none()
+            && let Some(paths) = parsed.paths()
+        {
+            out.paths = Some((dir.to_path_buf(), paths.clone()));
+        }
+        if out.base_url.is_none()
+            && let Some(base) = parsed.base_url()
+        {
+            let named = lexical(&dir.join(base));
+            out.base_url = Some(named.canonicalize().unwrap_or(named));
+        }
+        out.paths.is_some() && out.base_url.is_some()
+    });
+    (out.paths.is_some() || out.base_url.is_some()).then_some(out)
+}
+
+/// Hands `each` the directory and contents of `config`, then of the
+/// file it `extends`, and so on, until `each` returns true or the
+/// chain ends. Bun follows only an `extends` that is a path to the
+/// file itself (`./base.json`, not `./base`, a package name or an
+/// array). A config that is not JSON with comments is reported once
+/// and ends the chain, as Bun reads it as declaring nothing.
+fn walk_extends(config: &Path, mut each: impl FnMut(&Path, &Tsconfig) -> bool) {
     let mut seen: Vec<PathBuf> = Vec::new();
     let mut next = Some(config.to_path_buf());
     while let Some(config) = next.take() {
@@ -136,18 +165,7 @@ fn declared(config: &Path) -> Option<Declared> {
         let Some(dir) = config.parent() else {
             break;
         };
-        if out.paths.is_none()
-            && let Some(paths) = parsed.paths()
-        {
-            out.paths = Some((dir.to_path_buf(), paths.clone()));
-        }
-        if out.base_url.is_none()
-            && let Some(base) = parsed.base_url()
-        {
-            let named = lexical(&dir.join(base));
-            out.base_url = Some(named.canonicalize().unwrap_or(named));
-        }
-        if out.paths.is_some() && out.base_url.is_some() {
+        if each(dir, &parsed) {
             break;
         }
         next = parsed
@@ -156,7 +174,47 @@ fn declared(config: &Path) -> Option<Declared> {
             .map(|b| lexical(&dir.join(b)))
             .filter(|b| b.is_file());
     }
-    (out.paths.is_some() || out.base_url.is_some()).then_some(out)
+}
+
+/// The `compilerOptions.jsx*` options of one config, as written.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct JsxOptions {
+    /// the config file the options were read from
+    pub file: PathBuf,
+    pub jsx: Option<String>,
+    pub factory: Option<String>,
+    pub fragment: Option<String>,
+    pub import_source: Option<String>,
+}
+
+/// The JSX options of the config in `dir` itself (`tsconfig.json`,
+/// else `jsconfig.json`), each taken from the first file along its
+/// `extends` chain that sets it. Bun 1.4.4 reads these from the
+/// working directory only: not from a parent of it, and not from the
+/// config nearest each file. `None` when `dir` holds no config.
+pub fn jsx_options(dir: &Path) -> Option<JsxOptions> {
+    let file = config_in(dir)?;
+    let mut out = JsxOptions {
+        file: file.clone(),
+        ..JsxOptions::default()
+    };
+    walk_extends(&file, |_, parsed| {
+        let fields = [
+            (&mut out.jsx, parsed.jsx()),
+            (&mut out.factory, parsed.jsx_factory()),
+            (&mut out.fragment, parsed.jsx_fragment_factory()),
+            (&mut out.import_source, parsed.jsx_import_source()),
+        ];
+        let mut all = true;
+        for (slot, value) in fields {
+            if slot.is_none() {
+                *slot = value.map(String::from);
+            }
+            all &= slot.is_some();
+        }
+        all
+    });
+    Some(out)
 }
 
 #[cfg(test)]
