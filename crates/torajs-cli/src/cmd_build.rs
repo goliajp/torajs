@@ -9,9 +9,10 @@
 use std::process::ExitCode;
 
 use crate::cmd_build_link_config::build_link_config;
+use torajs_codegen::isa::{self, Arm64};
 use torajs_link::format::{Elf64, MachO, ObjectFormat};
 use torajs_link::phase_timer::PhaseTimer;
-use torajs_link::target::{Format, Target};
+use torajs_link::target::{Format, Isa, Target};
 
 use crate::cmd_build_lower::{Front, lower_to_ssa};
 
@@ -123,19 +124,24 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         );
         return ExitCode::from(2);
     };
-    // the one place the format turns from a value into a type
+    // the one place the instruction set and the format turn from values
+    // into types
     let conditions = crate::conditions_arg::with_defaults(&conditions);
     let front = Front {
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(production),
     };
-    match target.format {
-        Format::MachO => build::<MachO>(input, output, no_strip, image, &front),
-        Format::Elf64 => build::<Elf64>(input, output, no_strip, image, &front),
+    match (target.isa, target.format) {
+        (Isa::Aarch64, Format::MachO) => {
+            build::<MachO, Arm64>(input, output, no_strip, image, &front)
+        }
+        (Isa::Aarch64, Format::Elf64) => {
+            build::<Elf64, Arm64>(input, output, no_strip, image, &front)
+        }
     }
 }
 
-fn build<F: ObjectFormat>(
+fn build<F: ObjectFormat, I: isa::Isa>(
     input: &str,
     output: &str,
     no_strip: bool,
@@ -153,7 +159,7 @@ fn build<F: ObjectFormat>(
     let ssa_module = torajs_egraph::transform_module(ssa_module);
     t.tick("egraph");
 
-    let cfg = build_link_config::<F>(&ssa_module, image, true, !no_strip);
+    let cfg = build_link_config::<F, I>(&ssa_module, image, true, !no_strip);
     t.tick("build_link_config");
 
     let bytes = match F::link_for_exit(cfg) {

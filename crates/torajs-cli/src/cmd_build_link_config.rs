@@ -16,7 +16,7 @@ use crate::cmd_build_synthesize::{
 };
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::isa::Arm64;
+use torajs_codegen::isa::Isa;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_codegen::{ModuleFacts, compile_function_at_with_loops};
 use torajs_core::ssa::{FuncId, Module, THEN_TWINS_TABLE};
@@ -25,7 +25,7 @@ use torajs_link::link_config::{LinkConfig, UserLoops};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_link::resolve::SymTable;
 
-/// Compile each SSA function to aarch64 bytes + per-fn reloc table.
+/// Compile each SSA function to `I`'s machine code + per-fn reloc table.
 ///
 /// The synthesized top-level wrapper ssa_lower emits as "main" needs
 /// to surface as the Apple Silicon `_main` entry — renamed after
@@ -44,7 +44,7 @@ use torajs_link::resolve::SymTable;
 /// so the link layer resolves through the archive symbol table
 /// (`___torajs_*` with Apple's `_` prefix). Mirrors how LLVM/clang
 /// distinguishes external declarations from internal definitions.
-fn compile_module_funcs<F: ObjectFormat>(
+fn compile_module_funcs<F: ObjectFormat, I: Isa>(
     ssa_module: &Module,
 ) -> (Vec<CompiledFunction>, Arc<UserLoops>) {
     // Indexed by FuncId, like the `funcs` vec below.
@@ -66,8 +66,7 @@ fn compile_module_funcs<F: ObjectFormat>(
                     exported: false,
                 }
             } else {
-                let (cf, loops) =
-                    compile_function_at_with_loops::<Arm64>(f, FuncId(i as u32), &facts);
+                let (cf, loops) = compile_function_at_with_loops::<I>(f, FuncId(i as u32), &facts);
                 if !loops.is_empty() {
                     looped.push((i, loops));
                 }
@@ -115,14 +114,14 @@ fn reads_process_args(funcs: &[CompiledFunction]) -> bool {
     })
 }
 
-pub(crate) fn build_link_config<F: ObjectFormat>(
+pub(crate) fn build_link_config<F: ObjectFormat, I: Isa>(
     ssa_module: &Module,
     image: &'static [u8],
     dead_strip: bool,
     strip_member_symbols: bool,
 ) -> LinkConfig<F> {
     let mut t = PhaseTimer::start(1);
-    let (mut funcs, user_loops) = compile_module_funcs::<F>(ssa_module);
+    let (mut funcs, user_loops) = compile_module_funcs::<F, I>(ssa_module);
     t.tick("compile_module_funcs");
     // S2-5 blade 2b: stub the arms of the families the program never enters (dispatch judge);
     // TORAJS_DISPATCH_STUB_ALL / _OFF / _NS, TORAJS_LINK_STUB_FORCE=<sym,…> force (diagnostics).
