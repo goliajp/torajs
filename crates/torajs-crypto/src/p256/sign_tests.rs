@@ -1,6 +1,10 @@
-use super::{MAX_DER_LEN, PublicKey, SecretKey, Signature};
+use super::{MAX_DER_LEN, P256, PublicKey, SecretKey, Signature};
+use crate::ec::Curve;
+use crate::ec::mul::scalar_mul_affine;
+use crate::ec::point::Projective;
+use crate::ec::sign::sign_with_nonces;
 use crate::rand::{EntropyError, EntropySource};
-use crate::sha2::sha256;
+use crate::sha2::{sha256, sha512};
 use crate::testutil::{BrokenRng, TestRng, unhex};
 
 /// The RFC 6979 A.2.5 key.
@@ -55,9 +59,57 @@ fn additional_data_vector() {
 }
 
 #[test]
+fn digest_not_the_scalar_length() {
+    // HMAC-SHA-256 nonces over digests longer and shorter than n (RFC 6979
+    // §2.3.2 bits2int, §2.3.4 bits2octets), from independent implementations
+    let d = key();
+    let q = d.public_key();
+    let sha1_sample = unhex("8151325dcdbae9e0ff95f9f9658432dbedfdb209");
+    let cases = [
+        (
+            &sha512(b"sample")[..],
+            "962705d612647b04822c6060f31270f4b4cd703f6ba8fc1308c2a562ee600fc0",
+            "af713dc0b1a1423422198a0edbce3b096f25c8e47d80988880ff472e579ab61f",
+        ),
+        (
+            &sha1_sample[..],
+            "3eb8ddc0ac1950f0b92a1456308bc78543a8a76fee7e30cb95dd85ec5c92a6a6",
+            "d959bae95c09890e31b848da6acb2b43e78ca545858900b67743ef3650061ef6",
+        ),
+    ];
+    for (h, r, s) in cases {
+        let sig = d.sign_with_extra(h, None);
+        assert_eq!(sig, p1363(r, s), "{}", h.len());
+        assert_eq!(q.verify(h, &sig), Ok(()));
+    }
+}
+
+#[test]
+fn zero_s_takes_the_next_nonce() {
+    let order = &P256::ORDER;
+    let d = [7u64, 0, 0, 0];
+    let (k1, k2) = ([11u64, 0, 0, 0], [13u64, 0, 0, 0]);
+    // with e = -r1 d, the first nonce gives s = e + r1 d = 0
+    let (x, _) = scalar_mul_affine(&Projective::<P256, 4>::GENERATOR, &k1);
+    let r1 = order.leave_mont(&order.enter_mont(&P256::FIELD.leave_mont(&x)));
+    let r1d = order.mul(&r1, &order.enter_mont(&d));
+    let e = order.sub(&[0; 4], &r1d);
+    let mut calls = 0;
+    let sig = sign_with_nonces::<P256, 4>(&d, &e, |k| {
+        // a zero candidate (out of range) is skipped as well
+        *k = [[0; 4], k1, k2][calls];
+        calls += 1;
+    });
+    assert_eq!(calls, 3);
+    let expect = sign_with_nonces::<P256, 4>(&d, &e, |k| *k = k2);
+    assert_eq!(sig, expect);
+    assert_ne!(sig.1, [0; 4]);
+}
+
+#[test]
 fn sign_then_verify() {
     let mut rng = TestRng(0x9e37_79b9_7f4a_7c15);
-    for i in 0..200 {
+    for i in 0..1000 {
         let d = SecretKey::generate(&mut rng).unwrap();
         let q = d.public_key();
         // short, exact and long digests

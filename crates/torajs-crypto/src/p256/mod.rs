@@ -54,7 +54,7 @@ mod sign_tests;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use params::P256;
+use params::P256;
 
 pub use ecdsa::{InvalidSignature, MAX_DER_LEN, Signature};
 

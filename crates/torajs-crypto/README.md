@@ -142,15 +142,16 @@ rejections, the RFC 6979 P-256 / SHA-256 signature, and one rejection test
 per kind of non-DER signature encoding, and the same checks on P-384 against
 values computed independently, ECDSA signing against the RFC 6979 A.2.5
 (P-256 / SHA-256) and A.2.6 (P-384 / SHA-384) nonces and signatures for
-"sample" and "test", a signature with additional data computed
-independently, a nonce that gives `s = 0` and must be replaced, and
-sign-then-verify round trips over random keys and digests, and RSA PKCS#1 v1.5 signatures under
-1024-, 1031- and 4095-bit keys made independently, with rejections of
-signatures of the wrong length or not below the modulus, and RSA-PSS
-signatures made with OpenSSL under 1025- and 1031-bit keys (salts of 0 to
-62 bytes, SHA-256, SHA-384 and SHA-512), with rejections of a wrong salt
-length, of an encoded message one bit too long and of a masked data block
-with a bit set above the encoded message length. `tests/wycheproof.rs`,
+"sample" and "test", signatures over digests longer and shorter than the
+group order and with additional data computed independently, a nonce that
+gives `s = 0` and must be replaced, and sign-then-verify round trips over
+random keys and digests, and RSA PKCS#1 v1.5 signatures under 1024-, 1031-
+and 4095-bit keys made independently, with rejections of signatures of the
+wrong length or not below the modulus, and RSA-PSS signatures made with
+OpenSSL under 1025- and 1031-bit keys (salts of 0 to 62 bytes, SHA-256,
+SHA-384 and SHA-512), with rejections of a wrong salt length, of an encoded
+message one bit too long and of a masked data block with a bit set above the
+encoded message length. `tests/wycheproof.rs`,
 `tests/wycheproof_aead.rs`, `tests/wycheproof_x25519.rs`,
 `tests/wycheproof_ec.rs`, `tests/wycheproof_rsa.rs` and
 `tests/wycheproof_rsa_pss.rs` run the Project Wycheproof HMAC, HKDF,

@@ -111,34 +111,3 @@ fn try_sign<C: Curve<N>, const N: usize>(
     }
     (r, s)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{reduce, sign_with_nonces};
-    use crate::ec::Curve;
-    use crate::ec::mul::scalar_mul_affine;
-    use crate::ec::point::Projective;
-    use crate::p256::P256;
-
-    #[test]
-    fn zero_s_takes_the_next_nonce() {
-        let order = &P256::ORDER;
-        let d = [7u64, 0, 0, 0];
-        let (k1, k2) = ([11u64, 0, 0, 0], [13u64, 0, 0, 0]);
-        // with e = -r1 d, the first nonce gives s = e + r1 d = 0
-        let (x, _) = scalar_mul_affine(&Projective::<P256, 4>::GENERATOR, &k1);
-        let r1 = reduce::<P256, 4>(&P256::FIELD.leave_mont(&x));
-        let r1d = order.mul(&r1, &order.enter_mont(&d));
-        let e = order.sub(&[0; 4], &r1d);
-        let mut calls = 0;
-        let sig = sign_with_nonces::<P256, 4>(&d, &e, |k| {
-            // a zero candidate (out of range) is skipped as well
-            *k = [[0; 4], k1, k2][calls];
-            calls += 1;
-        });
-        assert_eq!(calls, 3);
-        let expect = sign_with_nonces::<P256, 4>(&d, &e, |k| *k = k2);
-        assert_eq!(sig, expect);
-        assert_ne!(sig.1, [0; 4]);
-    }
-}
