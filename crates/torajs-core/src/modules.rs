@@ -158,6 +158,19 @@ pub fn resolve_imports(
             &mut st.closure_files,
         )?;
 
+        deconflict::mangle_colliding_import_bindings(
+            ast,
+            &mut lib_section,
+            lib_expr_offset,
+            &target_dir,
+            conditions,
+            &st.seen_names,
+            &st.landed_by_path,
+            st.import_mangles_by_path
+                .entry(target_path.clone())
+                .or_default(),
+            &mut st.mangle_seq,
+        )?;
         let (evaluate, defer_body) = repeat_request::evaluation_role(
             &mut st.injected_names,
             &target_path,
