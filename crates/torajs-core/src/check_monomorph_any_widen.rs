@@ -118,6 +118,15 @@ pub(crate) fn run(
             call_retargets,
             mono_decls,
             generic_fn_names,
+        ) || struct_escape::objlit_recv::run(
+            c,
+            owned_ast,
+            generics,
+            cache,
+            worklist,
+            call_retargets,
+            mono_decls,
+            generic_fn_names,
         );
         if !moved && worklist.is_empty() {
             break;

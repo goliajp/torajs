@@ -23,11 +23,14 @@
 //! zero is the case that needs it, and it is what the guarded index
 //! read leaves behind: the length guard settles the upper bound of
 //! `xs[i]` and never the lower, so that compare is emitted and is
-//! always false. The facts are the pipeline's own run of the analysis
-//! for a body no pass has changed since; a changed body is analyzed
-//! again, because the passes in between can tighten it (the guards
-//! float_demote inserts, the loops ctpop collapses) and the values they
-//! minted have no fact of their own (`interval::FactCache`).
+//! always false. The facts are the pipeline's own run of the analysis,
+//! taken as they are when the passes since changed only the body's
+//! instructions: they stay sound for it, and the values a pass minted
+//! after it, with no fact of their own, are left to the other sources.
+//! A body whose block structure a pass changed (a guard float_demote or
+//! frem_guard inserts, a loop ctpop collapses into unreachable blocks)
+//! is analyzed again, for that is how those passes tighten it
+//! (`interval::FactCache`).
 //!
 //! The fourth is the branch-edge constraints the lattice itself uses
 //! for instruction results but never applies to a value's own fact: a
@@ -90,8 +93,8 @@ pub fn fold_branches(
 }
 
 /// The pipeline's facts for a body, with the edge constraints they
-/// were computed under.
-type PipelineSeed<'a> = Option<(&'a HashMap<ValueId, NumFact>, &'a Constraints)>;
+/// were computed under while the body is unchanged.
+type PipelineSeed<'a> = Option<(&'a HashMap<ValueId, NumFact>, Option<&'a Constraints>)>;
 
 fn fold_in_function(
     func: &mut Function,
@@ -101,7 +104,8 @@ fn fold_in_function(
 ) {
     let dom = DominatorTree::compute(func);
     let la = LoopAnalysis::compute(func, &dom);
-    let pe = PointEval::new(func, &dom, &la, fns, seed.map(|s| s.0)).with_edges(seed.map(|s| s.1));
+    let pe =
+        PointEval::new(func, &dom, &la, fns, seed.map(|s| s.0)).with_edges(seed.and_then(|s| s.1));
     let src = Sources {
         func,
         la: &la,
@@ -538,10 +542,39 @@ mod tests {
         assert!(ranges > 0, "the loop guard constrains its edges");
         let (mut seeded, mut fresh) = (f.clone(), f.clone());
         let (mut s1, mut s2) = (BranchFoldStats::default(), BranchFoldStats::default());
-        fold_in_function(&mut seeded, &[], Some((&a.facts, &a.edges)), &mut s1);
+        fold_in_function(&mut seeded, &[], Some((&a.facts, Some(&a.edges))), &mut s1);
         fold_in_function(&mut fresh, &[], None, &mut s2);
         assert_eq!(s1, s2);
         assert_eq!(seeded, fresh);
+    }
+
+    /// A body whose instructions changed since the analysis still gets
+    /// its facts, but not the edge ranges of the body that was
+    /// analyzed; one with a block added gets neither.
+    #[test]
+    fn a_changed_body_keeps_its_facts_and_drops_its_edges() {
+        let mut m = Module {
+            funcs: vec![popcount_guarded(false)],
+            ..Default::default()
+        };
+        let (facts, cache) = crate::interval::run::analyze_gated(&m).expect("analysis on");
+        let (f0, e0) = cache
+            .get_with_edges(Some(facts.as_slice()), 0, &m.funcs[0])
+            .expect("seed");
+        assert!(std::ptr::eq(f0, &facts[0]));
+        assert!(e0.is_some(), "an unchanged body has its edges");
+        m.funcs[0].blocks[8].term = Terminator::Ret(None);
+        let (f1, e1) = cache
+            .get_with_edges(Some(facts.as_slice()), 0, &m.funcs[0])
+            .expect("seed");
+        assert!(std::ptr::eq(f1, &facts[0]));
+        assert!(e1.is_none(), "a changed body has none");
+        m.funcs[0].add_block();
+        assert!(
+            cache
+                .get_with_edges(Some(facts.as_slice()), 0, &m.funcs[0])
+                .is_none()
+        );
     }
 
     #[test]

@@ -1026,6 +1026,15 @@ pub struct Ast {
     /// byte `ACC_KIND_RECV`, so receiver-aware invokers put the
     /// receiver in argv[0].
     pub fnexpr_recv_fns: std::collections::HashSet<String>,
+    /// Object-literal accessor closures (`__closure_N`) whose body does
+    /// not read its receiver; the construction site stamps
+    /// `FLAG_CLOSURE_ANY_RECEIVER` on each.
+    pub objlit_thisfree_fns: std::collections::HashSet<String>,
+    /// Those that read it and got a twin from `struct_escape::objlit_recv`;
+    /// stamped only when the boxed entry reroutes the receiver to it.
+    pub objlit_twinned_fns: std::collections::HashSet<String>,
+    /// Arena length `struct_escape::objlit_recv` has looked through.
+    pub objlit_recv_scanned: usize,
     /// Function-expression inits of function-local bindings used only
     /// as `.bind` receivers, given `__this: any` before the lift; the
     /// lifted closure in each slot joins `fnexpr_recv_fns` after it.
@@ -1203,14 +1212,13 @@ pub struct Ast {
     /// The face collectors are unaffected (they run before the pad).
     pub default_padded_argc: std::collections::HashMap<ExprId, usize>,
     /// Call ExprId → how many FIXED parameters the source filled,
-    /// for calls `apply_rest_args` packed. The pack rewrites the
-    /// arena node to `f(fixed…, [tail])`, so by lowering time the
-    /// arg list is one slot wide past the prefix whatever the source
-    /// wrote; the true count is this number plus the packed array's
-    /// runtime length (a spread tail has no static length at all).
-    /// `gr(1, 2)` on `function gr(...xs) { arguments.length }`
-    /// answered 1 — the packed list's width.
+    /// for calls `apply_rest_args` packed to `f(fixed…, [tail])`: the
+    /// true argument count is this number plus the packed array's
+    /// runtime length (`arguments.length` reads it).
     pub rest_packed_sites: std::collections::HashMap<ExprId, usize>,
+    /// The `Array.from(src)` calls `apply_rest_args` spells for a
+    /// single spread tail `f(...src)`: §13.3.8.1's GetIterator walk.
+    pub rest_packed_from: std::collections::HashSet<ExprId>,
     /// The `src[j]` reads `apply_spread_args` mints when it expands a
     /// trailing spread against a fixed-arity callee. They occupy an
     /// argument position but are not expressions the program wrote:

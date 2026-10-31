@@ -142,6 +142,7 @@ pub(crate) fn run(
         promise_thunks,
         class_drop_fids,
         boxed_entries,
+        &scans.receiver_rerouted,
     );
 
     // Pass 2B (T-15.g.5): lower lifted-closure bodies. Delegated to

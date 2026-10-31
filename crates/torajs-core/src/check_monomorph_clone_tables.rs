@@ -118,6 +118,22 @@ pub(crate) fn carry(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]) {
         .collect();
     owned_ast.field_default_objlits.extend(owners);
     carry_optchain(owned_ast, id_map);
+    carry_rest_packed(owned_ast, id_map);
+}
+
+/// `rest_packed_sites` / `rest_packed_from` — a cloned body reproduces
+/// its packed rest calls, and a clone that lost the marks reads the
+/// packed tail as a written array: the checker widens no rest slot for
+/// it and `Array.from` walks a spread source as an array-like.
+pub(crate) fn carry_rest_packed(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]) {
+    for &(old, new) in id_map {
+        if let Some(&given) = owned_ast.rest_packed_sites.get(&old) {
+            owned_ast.rest_packed_sites.insert(new, given);
+        }
+        if owned_ast.rest_packed_from.contains(&old) {
+            owned_ast.rest_packed_from.insert(new);
+        }
+    }
 }
 
 /// The alt node of a speculative rewrite is no node of the cloned

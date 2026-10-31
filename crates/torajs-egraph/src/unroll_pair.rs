@@ -58,7 +58,7 @@ mod tests;
 
 use crate::id_hash::{HashMap, HashSet};
 
-use torajs_core::ssa::{BlockId, Module, Operand, ValueId};
+use torajs_core::ssa::{BinOp, BlockId, Function, InstKind, Module, Operand, ValueId};
 
 use crate::interval::NumFact;
 
@@ -89,6 +89,10 @@ pub fn pair_module(
             continue;
         }
         crate::branch_fold::sweep_unreachable_blocks(func);
+        // both plans start from the loop's one fdiv
+        if !has_fdiv(func) {
+            continue;
+        }
         // a paired loop's second copy is a new header the analysis
         // would list next round; a header once handled is not retaken
         let mut done: HashSet<BlockId> = HashSet::default();
@@ -111,6 +115,13 @@ pub fn pair_module(
         }
     }
     stats
+}
+
+fn has_fdiv(func: &Function) -> bool {
+    func.blocks
+        .iter()
+        .flat_map(|b| &b.insts)
+        .any(|i| matches!(i.kind, InstKind::BinOp(BinOp::FDiv, ..)))
 }
 
 /// One loop the rewrite takes.

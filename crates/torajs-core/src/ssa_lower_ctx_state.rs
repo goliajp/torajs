@@ -58,6 +58,9 @@ pub(crate) struct ModuleScans {
     /// The owned copies tail calls through a held callee enter
     /// (`ssa_lower_tail_call::own`), declared after the boxed adapters.
     pub(crate) tail_own: crate::ssa_lower_tail_call::own::TailOwn,
+    /// The lifted bodies whose boxed adapter hands a receiver of another
+    /// layout to the twin (`ssa_lower_boxed_entry::synthesize_boxed_entries`).
+    pub(crate) receiver_rerouted: std::collections::HashSet<crate::ssa::FuncId>,
 }
 
 impl ModuleScans {
@@ -80,6 +83,7 @@ impl ModuleScans {
             frame_result_reprs: HashMap::new(),
             sentinel_sets: std::cell::OnceCell::new(),
             tail_own: Default::default(),
+            receiver_rerouted: Default::default(),
         }
     }
 }

@@ -51,6 +51,7 @@ pub(crate) fn run(
     promise_thunks: &crate::ssa_lower_promise_thunk::PromiseThunks,
     class_drop_fids: &std::collections::HashMap<u32, crate::ssa::FuncId>,
     boxed_entries: &HashMap<FuncId, (FuncId, ssa::SigId)>,
+    receiver_rerouted: &std::collections::HashSet<FuncId>,
 ) {
     // No early return on an empty body: the link entry calls
     // `_main_user` unconditionally, so a comment-only / declaration-
@@ -103,8 +104,13 @@ pub(crate) fn run(
         class_drop_fids,
         boxed_entries,
     };
-    let (main_fn, wrapper, new_strings, holds) =
-        synthesize_main(&top_level, env, string_id_base, body, frame_result_reprs);
+    let (main_fn, wrapper, new_strings, holds) = synthesize_main(
+        &top_level,
+        env,
+        string_id_base,
+        body,
+        (frame_result_reprs, receiver_rerouted),
+    );
     for s in new_strings {
         module.strings.push(s);
     }

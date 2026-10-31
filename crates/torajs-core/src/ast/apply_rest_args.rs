@@ -205,10 +205,12 @@ pub fn apply_rest_args(ast: &mut Ast) {
                     obj: array_id,
                     name: "from".into(),
                 });
-                ast.add_expr(Expr::Call {
+                let from = ast.add_expr(Expr::Call {
                     callee: from_id,
                     args: vec![src],
-                })
+                });
+                ast.rest_packed_from.insert(from);
+                from
             } else {
                 ast.add_expr(Expr::Array(rest_elems))
             };

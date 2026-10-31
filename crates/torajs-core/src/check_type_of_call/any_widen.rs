@@ -153,7 +153,11 @@ pub(super) fn arr_any_into_typed_arr_param(
     let crate::ast::Expr::Ident(n) = ast.get_expr(*callee) else {
         return false;
     };
-    let Some(n) = clonable_callee(checker, ast, n, i) else {
+    // the array `apply_rest_args` packed for a rest parameter is that
+    // parameter's whole value, and an `any[]` rest is what the clone
+    // then declares
+    let rest_ok = ast.rest_packed_sites.contains_key(&eid);
+    let Some(n) = clonable_callee_slot(checker, ast, n, i, rest_ok) else {
         return false;
     };
     record_widen_site(checker, eid, &n, i, WidenTarget::Arr);
@@ -206,6 +210,18 @@ pub(super) fn record_widen_site(
 /// the `__env` head, which the clone lane serves through the same
 /// path the hand-spelled `(x: any) => …` closure takes today.
 pub(super) fn clonable_callee(checker: &Checker, ast: &Ast, n: &str, i: usize) -> Option<String> {
+    clonable_callee_slot(checker, ast, n, i, false)
+}
+
+/// [`clonable_callee`], where `rest_ok` also lets the widened slot be
+/// a rest parameter.
+fn clonable_callee_slot(
+    checker: &Checker,
+    ast: &Ast,
+    n: &str,
+    i: usize,
+    rest_ok: bool,
+) -> Option<String> {
     let (name, lifted) = match lifted_closure_alias(checker, ast, n) {
         Some(f) => (f, true),
         None if checker.closure_fn_names.contains(n) => return None,
@@ -215,7 +231,7 @@ pub(super) fn clonable_callee(checker: &Checker, ast: &Ast, n: &str, i: usize) -
         .generic_type_params
         .get(&name)
         .is_none_or(|tp| tp.is_empty());
-    (!generic && widenable_fn_decl(ast, &name, i, lifted)).then_some(name)
+    (!generic && widenable_fn_decl(ast, &name, i, lifted, rest_ok)).then_some(name)
 }
 
 /// 551-03 — the lifted decl behind a top-level `const` closure
@@ -285,7 +301,13 @@ fn lifted_closure_alias(checker: &Checker, ast: &Ast, name: &str) -> Option<Stri
 /// AST slot `i + 1` (the head is what `check_pipeline` skips when it
 /// builds the closure's fn type). A plain decl must not carry the
 /// head, a lifted one must.
-pub(super) fn widenable_fn_decl(ast: &Ast, name: &str, i: usize, lifted: bool) -> bool {
+pub(super) fn widenable_fn_decl(
+    ast: &Ast,
+    name: &str,
+    i: usize,
+    lifted: bool,
+    rest_ok: bool,
+) -> bool {
     let slot = i + usize::from(lifted);
     ast.stmts.iter().any(|s| {
         matches!(s, crate::ast::Stmt::FnDecl { name: n, type_params, is_generator, params, .. }
@@ -300,6 +322,8 @@ pub(super) fn widenable_fn_decl(ast: &Ast, name: &str, i: usize, lifted: bool) -
                 // already serves — spelling the widened slot `any` by
                 // hand next to a `...rest` param works today, which is
                 // exactly what the clone produces.
-                && params.get(slot).is_some_and(|p| !p.is_rest))
+                // A rest slot widens only to `any[]`, for a call whose
+                // tail is already packed into that one array.
+                && params.get(slot).is_some_and(|p| !p.is_rest || rest_ok))
     })
 }

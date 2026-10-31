@@ -1,12 +1,11 @@
 //! Which outer loops the rewrite takes, and the regions it names.
 
-use crate::id_hash::{HashMap, HashSet};
+use crate::id_hash::HashSet;
 
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::{LoopAnalysis, NaturalLoop};
 use torajs_core::ssa::{
     BinOp, BlockId, Function, IPred, InstKind, Operand, Terminator, Type, ValueId,
-    visit_value_operands,
 };
 
 use super::chain::{inner_chain, inner_exit, pre_chain};
@@ -17,65 +16,31 @@ use super::masked_vec::packing;
 use super::retire::exit_cells;
 use super::{MAX_STEP, MIN_LANES, Plan};
 
-pub(super) struct Ctx {
-    pub preds: HashMap<BlockId, Vec<BlockId>>,
-    /// Every def site of each value.
-    pub defs: HashMap<ValueId, Vec<(BlockId, usize)>>,
-    pub uses: HashMap<ValueId, u32>,
-}
+mod cfg;
+use cfg::context;
+pub(super) use cfg::{Ctx, blk, successors, term_value};
 
 pub(super) fn find_plan(func: &Function, done: &HashSet<BlockId>) -> Option<Plan> {
     let dom = DominatorTree::compute(func);
     let la = LoopAnalysis::compute(func, &dom);
+    // every plan is an outer loop around exactly one inner loop
+    let nested = |l: &NaturalLoop| {
+        la.loops()
+            .iter()
+            .any(|o| o.header != l.header && l.contains(&o.header))
+    };
+    if !la
+        .loops()
+        .iter()
+        .any(|l| !done.contains(&l.header) && nested(l))
+    {
+        return None;
+    }
     let ctx = context(func);
     la.loops()
         .iter()
         .filter(|l| !done.contains(&l.header))
         .find_map(|l| plan_loop(func, &la, l, &ctx))
-}
-
-fn context(func: &Function) -> Ctx {
-    let mut ctx = Ctx {
-        preds: HashMap::default(),
-        defs: HashMap::default(),
-        uses: HashMap::default(),
-    };
-    for block in &func.blocks {
-        for s in successors(&block.term) {
-            ctx.preds.entry(s).or_default().push(block.id);
-        }
-        for (i, inst) in block.insts.iter().enumerate() {
-            if let Some(r) = inst.result {
-                ctx.defs.entry(r).or_default().push((block.id, i));
-            }
-            visit_value_operands(&inst.kind, |v| *ctx.uses.entry(v).or_insert(0) += 1);
-        }
-        if let Some(v) = term_value(&block.term) {
-            *ctx.uses.entry(v).or_insert(0) += 1;
-        }
-    }
-    ctx
-}
-
-pub(super) fn successors(term: &Terminator) -> Vec<BlockId> {
-    match term {
-        Terminator::Br(t) => vec![*t],
-        Terminator::CondBr {
-            then_blk, else_blk, ..
-        } => vec![*then_blk, *else_blk],
-        Terminator::Ret(_) | Terminator::Unreachable => vec![],
-    }
-}
-
-pub(super) fn term_value(term: &Terminator) -> Option<ValueId> {
-    match term {
-        Terminator::CondBr {
-            cond: Operand::Value(v),
-            ..
-        }
-        | Terminator::Ret(Some(Operand::Value(v))) => Some(*v),
-        _ => None,
-    }
 }
 
 fn plan_loop(func: &Function, la: &LoopAnalysis, l: &NaturalLoop, ctx: &Ctx) -> Option<Plan> {
@@ -197,10 +162,6 @@ fn complete(func: &Function, ctx: &Ctx, mut plan: Plan) -> Option<Plan> {
     plan.packing = plan.masked.then(|| packing(func, &plan, ctx)).flatten();
     plan.lanes = lane_count(func, &plan);
     wrap_ok(&plan).then_some(plan)
-}
-
-pub(super) fn blk(func: &Function, b: BlockId) -> &torajs_core::ssa::Block {
-    &func.blocks[b.0 as usize]
 }
 
 /// The header's exit test as `iv <pred> bound` with `pred` `Slt`/`Sle`.

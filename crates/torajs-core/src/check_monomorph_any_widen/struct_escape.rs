@@ -63,6 +63,7 @@ pub(crate) mod escaped_cb;
 mod factory;
 mod generic_shell;
 mod named_cb;
+pub(super) mod objlit_recv;
 mod pair;
 mod target;
 mod typed_sites;
