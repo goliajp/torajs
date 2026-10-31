@@ -117,7 +117,12 @@ fn rewrite_tvdefault_in_expr(ast: &mut Ast, eid: ExprId, subst: &[(String, Strin
                     "f64" => Expr::Number(0.5), // forces fract() != 0 → ConstF64
                     "boolean" => Expr::Bool(false),
                     "string" => Expr::String(String::new().into()),
-                    _ => Expr::Number(0.0),
+                    // any other type argument seeds as a field declared
+                    // with that type does (`number[]`, an object type)
+                    _ if ann.ends_with("[]") => {
+                        Expr::Ident(format!("{}{ann}", crate::ast::UNDEF_SLOT_MARKER))
+                    }
+                    _ => crate::ast::default_init_for_type(ann),
                 };
                 ast.exprs[eid.0 as usize] = new_expr;
                 return;
