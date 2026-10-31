@@ -201,7 +201,7 @@ fn compute_diagnostics(uri: &Uri, text: &str) -> Vec<Diagnostic> {
         };
         ast.source = text.to_string();
         ast.warm_newline_cache();
-        if let Err(e) = torajs_core::ast::desugar_jsx(&mut ast, 0) {
+        if let Err(e) = torajs_core::ast::desugar_jsx(&mut ast, 0, 0, text) {
             return vec![error_at_origin(e)];
         }
 

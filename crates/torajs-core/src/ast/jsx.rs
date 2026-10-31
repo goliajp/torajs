@@ -4,6 +4,7 @@
 //! ordinary arena expressions, so an element inside an element is an
 //! `Expr::Jsx` of its own.
 
+mod automatic;
 mod desugar;
 mod entities;
 mod pragma;

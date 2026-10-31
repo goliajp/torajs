@@ -158,7 +158,7 @@ linear plan").
 | Function statement hoisting (nested `function` inside blocks) | post-v1.0 polish | not started |
 | Decorators | roadmap | not started |
 | JSX (`.tsx` / `.jsx`), classic runtime | roadmap | supported when the file says `/** @jsxRuntime classic */`: elements compile to calls of the `@jsx` factory (default `React.createElement`, fragments `@jsxFrag`, default `React.Fragment`) and are type-checked against its signature |
-| JSX, automatic runtime (bun's default) | roadmap | not started — a file with JSX and no classic pragma exits 3 |
+| JSX, automatic runtime (bun's default) | roadmap | development form supported, as `bun run` and `bun build --compile` emit it: without `@jsxRuntime classic`, elements compile to `jsxDEV(type, props, key, isStaticChildren, source, self)` with `jsxDEV` / `Fragment` imported from `<source>/jsx-dev-runtime`, `<source>` being `@jsxImportSource` or `react`; a key after a spread falls back to `createElement` from `<source>`. Differs from bun: `self` is always `undefined` (bun passes the `this` of the element's position, which is the receiver inside a method). Not yet: the production form (`jsx` / `jsxs`), reading `jsx` / `jsxImportSource` from tsconfig, and `react` itself, whose runtime is CommonJS |
 
 ## Differences from bun (intentional)
 

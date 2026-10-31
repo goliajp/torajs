@@ -1,9 +1,11 @@
-//! JSX under the classic runtime: every element becomes a call of the
-//! file's factory, `F(tag, props | null, ...children)`, rewritten in
-//! place so the checker and lowering only ever see an ordinary call
-//! and type it off the factory's signature. The rules are Babel's and
-//! esbuild's classic transform.
+//! JSX lowering: every element becomes an ordinary call, rewritten in
+//! place so the checker and lowering only ever see a call and type it
+//! off the callee's signature. Under the classic runtime the call is
+//! the file's factory, `F(tag, props | null, ...children)`, by Babel's
+//! and esbuild's classic transform; the automatic runtime is in
+//! [`super::automatic`].
 
+use super::automatic::desugar_automatic;
 use super::{
     Ast, ExprId, JsxAttr, JsxAttrValue, JsxChild, JsxConfig, JsxElement, JsxName, JsxOrigin,
     clean_jsx_text,
@@ -12,37 +14,42 @@ use crate::ast::{Expr, PropKey};
 use crate::lexer::Span;
 
 /// Rewrites every JSX element parsed at or after `from` into its
-/// factory call. A file that holds JSX without `@jsxRuntime classic`
-/// is refused: the automatic runtime is not lowered yet, and reading
-/// the file as classic would call a factory it never asked for.
-pub fn desugar_jsx(ast: &mut Ast, from: usize) -> Result<(), String> {
+/// runtime call. The automatic runtime's imports go in at statement
+/// `stmt_at`, the first statement of the file the elements came
+/// from; `source` is that file's text, which the imported bindings'
+/// names are kept out of.
+pub fn desugar_jsx(ast: &mut Ast, from: usize, stmt_at: usize, source: &str) -> Result<(), String> {
     let pragmas = std::mem::take(&mut ast.jsx_pragmas);
     let Some(at) = ast.jsx_at.take() else {
         return Ok(());
     };
     let cfg = JsxConfig::from_comments(&pragmas);
-    if !cfg.classic {
-        return Err(format!(
-            "JSX is not supported yet at {at}: the element parses, but nothing lowers it"
-        ));
-    }
     if let Some(why) = unsupported(ast, from, &cfg) {
         return Err(format!("JSX is not supported yet at {at}: {why}"));
+    }
+    if !cfg.classic() {
+        desugar_automatic(ast, &cfg, from, stmt_at, source);
+        return Ok(());
     }
     for i in from..ast.exprs.len() {
         if let Expr::Jsx(el) = &ast.exprs[i] {
             let el = (**el).clone();
-            let id = ExprId(i as u32);
             let call = element_call(ast, &cfg, &el, ast.expr_spans[i]);
-            let origin = JsxOrigin {
-                name: el.name.as_ref().map(|n| n.to_string()),
-                intrinsic: el.name.as_ref().is_some_and(is_intrinsic),
-            };
-            ast.exprs[i] = call;
-            ast.jsx_origins.insert(id, origin);
+            replace_element(ast, i, &el, call);
         }
     }
     Ok(())
+}
+
+/// Puts `call` where the element at arena slot `i` was, remembering
+/// what the element was written as.
+pub(super) fn replace_element(ast: &mut Ast, i: usize, el: &JsxElement, call: Expr) {
+    let origin = JsxOrigin {
+        name: el.name.as_ref().map(|n| n.to_string()),
+        intrinsic: el.name.as_ref().is_some_and(is_intrinsic),
+    };
+    ast.exprs[i] = call;
+    ast.jsx_origins.insert(ExprId(i as u32), origin);
 }
 
 /// Forms the rewrite cannot place yet. A `this` built here has not
@@ -51,7 +58,7 @@ pub fn desugar_jsx(ast: &mut Ast, from: usize) -> Result<(), String> {
 /// `__proto__` attribute sets the props' prototype (§B.3.1), which a
 /// plain key does not. Both are refused rather than lowered wrong.
 fn unsupported(ast: &Ast, from: usize, cfg: &JsxConfig) -> Option<&'static str> {
-    if cfg.factory[0] == "this" || cfg.fragment[0] == "this" {
+    if cfg.classic() && (cfg.factory[0] == "this" || cfg.fragment[0] == "this") {
         return Some("a factory read off `this` is not lowered");
     }
     for e in &ast.exprs[from..] {
@@ -78,7 +85,7 @@ fn is_intrinsic(name: &JsxName) -> bool {
     }
 }
 
-fn add(ast: &mut Ast, e: Expr, span: Span) -> ExprId {
+pub(super) fn add(ast: &mut Ast, e: Expr, span: Span) -> ExprId {
     let id = ast.add_expr(e);
     ast.set_expr_span(id, span);
     id
@@ -109,38 +116,67 @@ fn element_call(ast: &mut Ast, cfg: &JsxConfig, el: &JsxElement, span: Span) -> 
     let callee = path_expr(ast, &cfg.factory, span);
     let tag = match &el.name {
         None => path_expr(ast, &cfg.fragment, span),
-        Some(n) if is_intrinsic(n) => add(ast, Expr::String(n.to_string().into()), span),
-        Some(JsxName::Member(parts)) => path_expr(ast, parts, span),
-        Some(n) => add(ast, Expr::Ident(n.to_string()), span),
+        Some(n) => tag_expr(ast, n, span),
     };
     let props = props_expr(ast, &el.attrs, span);
     let mut args = vec![tag, props];
-    for c in &el.children {
-        match c {
-            JsxChild::Text(s) => {
-                if let Some(text) = clean_jsx_text(&s.value) {
-                    args.push(add(ast, Expr::String(text), span));
-                }
-            }
-            JsxChild::Container(None) => {}
-            JsxChild::Container(Some(e)) | JsxChild::Element(e) => args.push(*e),
-            JsxChild::Spread(e) => match ast.get_expr(*e) {
-                // the parser's static-spread fold, for the same reason
-                Expr::Array(els) => args.extend(els.clone()),
-                _ => args.push(add(ast, Expr::Spread { expr: *e }, span)),
-            },
-        }
-    }
+    args.extend(child_exprs(ast, &el.children, span).0);
     Expr::Call { callee, args }
 }
 
-/// `null` for a tag without attributes, otherwise an object literal
-/// in attribute order: a bare attribute is `true`, a string is its
-/// decoded value, `{...e}` spreads.
-fn props_expr(ast: &mut Ast, attrs: &[JsxAttr], span: Span) -> ExprId {
+/// An intrinsic element's name as a string, otherwise the value the
+/// name reads.
+pub(super) fn tag_expr(ast: &mut Ast, name: &JsxName, span: Span) -> ExprId {
+    match name {
+        n if is_intrinsic(n) => add(ast, Expr::String(n.to_string().into()), span),
+        JsxName::Member(parts) => path_expr(ast, parts, span),
+        n => add(ast, Expr::Ident(n.to_string()), span),
+    }
+}
+
+/// The children as a list of values: folded text, each container's
+/// and nested element's expression, and a `{...e}` as a spread
+/// element. The flag says whether any child was a spread.
+pub(super) fn child_exprs(ast: &mut Ast, children: &[JsxChild], span: Span) -> (Vec<ExprId>, bool) {
+    let mut out = Vec::new();
+    let mut spread = false;
+    for c in children {
+        match c {
+            JsxChild::Text(s) => {
+                if let Some(text) = clean_jsx_text(&s.value) {
+                    out.push(add(ast, Expr::String(text), span));
+                }
+            }
+            JsxChild::Container(None) => {}
+            JsxChild::Container(Some(e)) | JsxChild::Element(e) => out.push(*e),
+            JsxChild::Spread(e) => {
+                spread = true;
+                match ast.get_expr(*e) {
+                    // the parser's static-spread fold, for the same reason
+                    Expr::Array(els) => out.extend(els.clone()),
+                    _ => out.push(add(ast, Expr::Spread { expr: *e }, span)),
+                }
+            }
+        }
+    }
+    (out, spread)
+}
+
+/// `null` for a tag without attributes, otherwise the object literal
+/// of [`prop_fields`].
+pub(super) fn props_expr(ast: &mut Ast, attrs: &[JsxAttr], span: Span) -> ExprId {
     if attrs.is_empty() {
         return add(ast, Expr::Null, span);
     }
+    let attrs: Vec<&JsxAttr> = attrs.iter().collect();
+    let fields = prop_fields(ast, &attrs, span);
+    add(ast, Expr::ObjectLit { fields }, span)
+}
+
+/// The attributes as object-literal fields, in attribute order: a
+/// bare attribute is `true`, a string is its decoded value, `{...e}`
+/// spreads.
+pub(super) fn prop_fields(ast: &mut Ast, attrs: &[&JsxAttr], span: Span) -> Vec<(PropKey, ExprId)> {
     let mut fields: Vec<(PropKey, ExprId)> = Vec::with_capacity(attrs.len());
     for a in attrs {
         match a {
@@ -150,14 +186,19 @@ fn props_expr(ast: &mut Ast, attrs: &[JsxAttr], span: Span) -> ExprId {
                     Some(ns) => format!("{ns}:{name}"),
                     None => name.clone(),
                 };
-                let v = match value {
-                    None => add(ast, Expr::Bool(true), span),
-                    Some(JsxAttrValue::Str(s)) => add(ast, Expr::String(s.value.clone()), span),
-                    Some(JsxAttrValue::Container(e) | JsxAttrValue::Element(e)) => *e,
-                };
+                let v = attr_value(ast, value.as_ref(), span);
                 fields.push((key.into(), v));
             }
         }
     }
-    add(ast, Expr::ObjectLit { fields }, span)
+    fields
+}
+
+/// A bare attribute is `true`, a string its decoded value.
+pub(super) fn attr_value(ast: &mut Ast, value: Option<&JsxAttrValue>, span: Span) -> ExprId {
+    match value {
+        None => add(ast, Expr::Bool(true), span),
+        Some(JsxAttrValue::Str(s)) => add(ast, Expr::String(s.value.clone()), span),
+        Some(JsxAttrValue::Container(e) | JsxAttrValue::Element(e)) => *e,
+    }
 }

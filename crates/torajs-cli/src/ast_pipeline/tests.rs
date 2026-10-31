@@ -37,11 +37,11 @@ fn tsx_gate(src: &str) -> Result<(), u8> {
 }
 
 #[test]
-fn jsx_without_the_classic_runtime_stays_unsupported() {
-    assert_eq!(tsx_gate("/** @jsx h */ const e = <a />;"), Err(3));
+fn jsx_lowers_through_either_runtime() {
+    assert_eq!(tsx_gate("/** @jsx h */ const e = <a />;"), Ok(()));
     assert_eq!(
         tsx_gate("/** @jsxRuntime automatic */ const e = <a />;"),
-        Err(3)
+        Ok(())
     );
     assert_eq!(
         tsx_gate("/** @jsxRuntime classic */ const e = <a />;"),
@@ -51,10 +51,31 @@ fn jsx_without_the_classic_runtime_stays_unsupported() {
         tsx_gate("/** @jsxRuntime classic */ class C { m() { return <this.Row />; } }"),
         Err(3)
     );
+    assert_eq!(tsx_gate("class C { m() { return <this.Row />; } }"), Err(3));
     assert_eq!(
         tsx_gate("/** @jsxRuntime classic */ const e = <a __proto__={null} />;"),
         Err(3)
     );
+}
+
+/// A file with JSX and no runtime pragma imports `react`; where no
+/// `react` resolves, that is the resolver's loud error, never a
+/// silent fall back to the classic factory.
+#[test]
+fn the_automatic_runtime_needs_its_import_source() {
+    let dir = std::env::temp_dir().join(format!("tr-jsx-auto-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let entry = dir.join("main.tsx");
+    let src = "console.log(<div />);\n";
+    std::fs::write(&entry, src).unwrap();
+    let d = torajs_core::dialect::Dialect::Tsx;
+    let tokens = lexer::tokenize_as(src, false, d).expect("fixture lexes");
+    let mut ast = parser::parse_program(src, &tokens, false, d).expect("fixture parses");
+    ast.source = src.to_string();
+    super::run_pre_resolve_gates(&mut ast).expect("the element lowers");
+    let err = torajs_core::modules::resolve_imports(&mut ast, &dir, Some(&entry)).unwrap_err();
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(err.contains("react/jsx-dev-runtime"), "{err}");
 }
 
 mod iface;
