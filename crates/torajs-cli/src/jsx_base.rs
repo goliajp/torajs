@@ -13,11 +13,12 @@
 //! Which form of the automatic runtime: `NODE_ENV=production` picks the
 //! production form and `NODE_ENV=development` (or set but empty) the
 //! development form, any other value or none leaving it to
-//! `tr build --production`; `react-jsx` turns that default to
-//! production, and `tr build` under `react-jsxdev` takes the
-//! production form only with `--production` (and `NODE_ENV` not
-//! development). `tr run` under `react-jsx` always takes the
-//! production form.
+//! `tr build --production`. `react-jsx` turns that default to
+//! production, and `tr run` under it always takes the production form.
+//! Otherwise, when the working directory holds a config at all (even
+//! `{}`), `tr build` takes the production form only with
+//! `--production` and `NODE_ENV` not development, `NODE_ENV=production`
+//! alone no longer enough.
 
 use torajs_core::ast::{JsxConfig, JsxRuntime};
 use torajs_core::modules::tsconfig::{JsxOptions, jsx_options};
@@ -40,12 +41,12 @@ enum Mode {
 /// directory and under its `NODE_ENV`.
 pub(crate) fn jsx_base(cmd: Command) -> JsxConfig {
     let mut cfg = JsxConfig::default();
-    let mode = std::env::current_dir()
+    let options = std::env::current_dir()
         .ok()
-        .and_then(|dir| jsx_options(&dir))
-        .and_then(|o| apply(&mut cfg, &o));
+        .and_then(|dir| jsx_options(&dir));
+    let mode = options.as_ref().and_then(|o| apply(&mut cfg, o));
     let env = std::env::var("NODE_ENV").ok();
-    cfg.production = production(cmd, mode, env.as_deref());
+    cfg.production = production(cmd, options.is_some(), mode, env.as_deref());
     cfg
 }
 
@@ -91,15 +92,15 @@ fn apply(cfg: &mut JsxConfig, o: &JsxOptions) -> Option<Mode> {
     mode
 }
 
-fn production(cmd: Command, mode: Option<Mode>, node_env: Option<&str>) -> bool {
-    match (cmd, mode) {
-        (Command::Run, Some(Mode::ReactJsx)) => true,
-        (Command::Run, _) => by_env(node_env, false),
-        (Command::Build { .. }, Some(Mode::ReactJsx)) => by_env(node_env, true),
-        (Command::Build { production }, Some(Mode::ReactJsxDev)) => {
-            production && by_env(node_env, true)
-        }
-        (Command::Build { production }, _) => by_env(node_env, production),
+/// Whether the automatic runtime takes its production form; `config`
+/// is whether the working directory holds a config file.
+fn production(cmd: Command, config: bool, mode: Option<Mode>, node_env: Option<&str>) -> bool {
+    let react_jsx = mode == Some(Mode::ReactJsx);
+    match cmd {
+        Command::Run => react_jsx || by_env(node_env, false),
+        Command::Build { .. } if react_jsx => by_env(node_env, true),
+        Command::Build { production } if config => production && by_env(node_env, true),
+        Command::Build { production } => by_env(node_env, production),
     }
 }
 

@@ -3,10 +3,11 @@ use std::path::PathBuf;
 use torajs_core::ast::{JsxConfig, JsxRuntime};
 use torajs_core::modules::tsconfig::JsxOptions;
 
-/// bun 1.4.4 on macOS, per `jsx` mode: whether `bun run`, `bun build
-/// --compile` and `bun build --compile --production` lower to the
-/// production form (P) or the development form (D), with `NODE_ENV`
-/// unset, empty, `development`, `production` and `test`.
+/// bun 1.4.4 on macOS, per working directory (no config; a config
+/// with no `jsx`, as `{}`; `react-jsx`; `react-jsxdev`): whether `bun
+/// run`, `bun build --compile` and `bun build --compile --production`
+/// lower to the production form (P) or the development form (D), with
+/// `NODE_ENV` unset, empty, `development`, `production` and `test`.
 #[test]
 fn production_form_matches_bun() {
     let envs = [
@@ -16,34 +17,34 @@ fn production_form_matches_bun() {
         Some("production"),
         Some("test"),
     ];
-    let table: [(Option<Mode>, [&str; 3]); 3] = [
-        (None, ["DDDPD", "DDDPD", "PDDPP"]),
-        (Some(Mode::ReactJsx), ["PPPPP", "PDDPP", "PDDPP"]),
-        (Some(Mode::ReactJsxDev), ["DDDPD", "DDDDD", "PDDPP"]),
+    let table: [(bool, Option<Mode>, [&str; 3]); 4] = [
+        (false, None, ["DDDPD", "DDDPD", "PDDPP"]),
+        (true, None, ["DDDPD", "DDDDD", "PDDPP"]),
+        (true, Some(Mode::ReactJsx), ["PPPPP", "PDDPP", "PDDPP"]),
+        (true, Some(Mode::ReactJsxDev), ["DDDPD", "DDDDD", "PDDPP"]),
     ];
     let cmds = [
         Command::Run,
         Command::Build { production: false },
         Command::Build { production: true },
     ];
-    for (mode, rows) in table {
+    for (config, mode, rows) in table {
         for (cmd, row) in cmds.iter().zip(rows) {
             for (env, want) in envs.iter().zip(row.chars()) {
-                let got = if production(*cmd, mode, *env) {
+                let got = if production(*cmd, config, mode, *env) {
                     'P'
                 } else {
                     'D'
                 };
-                assert_eq!(got, want, "{mode:?} {cmd:?} NODE_ENV={env:?}");
+                assert_eq!(got, want, "{config} {mode:?} {cmd:?} NODE_ENV={env:?}");
             }
         }
     }
     // the classic runtime has no forms; the flag is kept as without a mode
-    for env in envs {
-        let cmd = Command::Build { production: true };
+    for (cmd, env) in cmds.iter().flat_map(|c| envs.iter().map(move |e| (*c, *e))) {
         assert_eq!(
-            production(cmd, Some(Mode::React), env),
-            production(cmd, None, env)
+            production(cmd, true, Some(Mode::React), env),
+            production(cmd, true, None, env)
         );
     }
 }
