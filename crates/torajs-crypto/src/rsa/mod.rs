@@ -1,5 +1,5 @@
-//! RSA signature verification: RSASSA-PKCS1-v1_5 (RFC 8017 §8.2.2) over
-//! SHA-256, SHA-384 or SHA-512.
+//! RSA signature verification: RSASSA-PKCS1-v1_5 (RFC 8017 §8.2.2) and
+//! RSASSA-PSS (RFC 8017 §8.1.2) over SHA-256, SHA-384 or SHA-512.
 //!
 //! ```
 //! use torajs_crypto::rsa::{InvalidSignature, PublicKey};
@@ -31,6 +31,13 @@
 //!     key.verify_pkcs1v15::<Sha256>(&sha256(b"abd"), &signature),
 //!     Err(InvalidSignature),
 //! );
+//!
+//! // PSS takes the salt length too (TLS 1.3: the hash length); a PKCS#1
+//! // v1.5 signature is not a PSS one
+//! assert_eq!(
+//!     key.verify_pss::<Sha256>(&sha256(b"abc"), 32, &signature),
+//!     Err(InvalidSignature),
+//! );
 //! # Ok::<(), InvalidSignature>(())
 //! ```
 //!
@@ -43,6 +50,9 @@
 #![forbid(unsafe_code)]
 
 mod pkcs1v15;
+mod pss;
+#[cfg(test)]
+mod pss_tests;
 #[cfg(test)]
 mod tests;
 
@@ -157,6 +167,32 @@ impl PublicKey {
         sig: &[u8],
     ) -> Result<(), InvalidSignature> {
         pkcs1v15::verify::<D>(self, digest.as_ref(), sig)
+    }
+
+    /// Verifies an RSASSA-PSS signature (RFC 8017 §8.1.2) over the already
+    /// computed hash `digest` of the message, with MGF1 over the same hash
+    /// and a salt of exactly `salt_len` bytes.
+    ///
+    /// The salt length is not guessed from the signature: the caller
+    /// states it (TLS 1.3 requires the hash length, RFC 8446 §4.2.3; an
+    /// X.509 `RSASSA-PSS-params` carries it). Parameters whose mask hash
+    /// differs from the message hash, or whose trailer field is not `0xbc`,
+    /// are not supported. The signature must be exactly
+    /// [`modulus_len`](Self::modulus_len) bytes and below the modulus, and
+    /// the encoded message is `modBits - 1` bits long, as RFC 8017 §8.1.2
+    /// prescribes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InvalidSignature`] when the signature does not verify,
+    /// including when `salt_len` is too large for the modulus.
+    pub fn verify_pss<D: Digest>(
+        &self,
+        digest: &D::Output,
+        salt_len: usize,
+        sig: &[u8],
+    ) -> Result<(), InvalidSignature> {
+        pss::verify::<D>(self, digest.as_ref(), salt_len, sig)
     }
 
     /// `s^e mod n` as `k` big-endian bytes in `out`, for a signature `sig`

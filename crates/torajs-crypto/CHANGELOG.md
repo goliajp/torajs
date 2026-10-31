@@ -66,3 +66,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   1024 to 4096 bits, exponents odd and from 3 to 2^64 - 1; a signature
   must be exactly the modulus length and below the modulus, and the
   recovered encoded message is compared whole with the expected one.
+  RSASSA-PSS verification (`PublicKey::verify_pss`, RFC 8017 §8.1.2) with
+  MGF1 over the message hash and a salt length given by the caller (no
+  detection of the salt length).

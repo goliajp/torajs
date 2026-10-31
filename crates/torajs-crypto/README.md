@@ -19,8 +19,9 @@ allocator.
   fixed-length `r || s` form, with DER encoding of signatures
 - P-384 Diffie-Hellman and ECDSA verification, the same API and the same
   generic arithmetic as P-256
-- RSASSA-PKCS1-v1_5 signature verification (RFC 8017) with SHA-256,
-  SHA-384 or SHA-512, for 1024- to 4096-bit moduli, on the stack
+- RSASSA-PKCS1-v1_5 and RSASSA-PSS signature verification (RFC 8017) with
+  SHA-256, SHA-384 or SHA-512 (PSS: MGF1 over the same hash, salt length
+  given by the caller), for 1024- to 4096-bit moduli, on the stack
 - constant-time comparison and selection, and a wiping routine for secrets
 - an `EntropySource` trait for callers to supply randomness
 - a `CpuFeatures` value for callers to supply detected CPU capabilities
@@ -139,20 +140,25 @@ rejections, the RFC 6979 P-256 / SHA-256 signature, and one rejection test
 per kind of non-DER signature encoding, and the same checks on P-384 against
 values computed independently, and RSA PKCS#1 v1.5 signatures under
 1024-, 1031- and 4095-bit keys made independently, with rejections of
-signatures of the wrong length or not below the modulus.
-`tests/wycheproof.rs`, `tests/wycheproof_aead.rs`,
-`tests/wycheproof_x25519.rs`, `tests/wycheproof_ec.rs` and
-`tests/wycheproof_rsa.rs` run the Project Wycheproof HMAC, HKDF, AES-GCM,
-ChaCha20-Poly1305, X25519, P-256 and P-384 ECDH (`ecpoint` encoding),
-P-256 ECDSA with SHA-256 and P-384 ECDSA with SHA-384 (DER and P1363
-signatures), and RSA PKCS#1 v1.5 (2048-, 3072- and 4096-bit keys with
-SHA-256, SHA-384 and SHA-512) vectors (the JSON files
-under `tests/data` come from Project Wycheproof and are licensed under
-Apache-2.0); AES-GCM and ChaCha20-Poly1305 vectors run on both the portable
-and the hardware path. A unit test compares the two AES-GCM paths on 100 000
-random inputs, another the two ChaCha20 keystreams on every length up to
-1100 bytes and some longer ones. Build
-with `RUSTFLAGS="--cfg torajs_crypto_portable"` to test the portable code on
+signatures of the wrong length or not below the modulus, and RSA-PSS
+signatures made with OpenSSL under 1025- and 1031-bit keys (salts of 0 to
+62 bytes, SHA-256, SHA-384 and SHA-512), with rejections of a wrong salt
+length, of an encoded message one bit too long and of a masked data block
+with a bit set above the encoded message length. `tests/wycheproof.rs`,
+`tests/wycheproof_aead.rs`, `tests/wycheproof_x25519.rs`,
+`tests/wycheproof_ec.rs`, `tests/wycheproof_rsa.rs` and
+`tests/wycheproof_rsa_pss.rs` run the Project Wycheproof HMAC, HKDF,
+AES-GCM, ChaCha20-Poly1305, X25519, P-256 and P-384 ECDH (`ecpoint`
+encoding), P-256 ECDSA with SHA-256 and P-384 ECDSA with SHA-384 (DER and
+P1363 signatures), RSA PKCS#1 v1.5 (2048-, 3072- and 4096-bit keys with
+SHA-256, SHA-384 and SHA-512) and RSA-PSS (2048-, 3072- and 4096-bit keys,
+MGF1 over the message hash, the eight `rsa_pss_*_mgf1_*` files) vectors (the
+JSON files under `tests/data` come from Project Wycheproof and are licensed
+under Apache-2.0); AES-GCM and ChaCha20-Poly1305 vectors run on both the
+portable and the hardware path. A unit test compares the two AES-GCM paths
+on 100 000 random inputs, another the two ChaCha20 keystreams on every
+length up to 1100 bytes and some longer ones. Build with
+`RUSTFLAGS="--cfg torajs_crypto_portable"` to test the portable code on
 hardware that would otherwise take an accelerated path.
 
 Two ignored test targets hold measurements: `tests/dudect/` (statistical
