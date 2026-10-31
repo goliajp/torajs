@@ -13,3 +13,5 @@ console.log(first(nums), first(mixed), typeof first(mixed));
 console.log(firstPlusLen(nums), firstPlusLen(mixed));
 console.log(total(nums), total(mixed));
 console.log(sorted(nums), sorted(mixed));
+const typed: number[] = [3, 1, 2];
+console.log(sum(typed), first(typed), firstPlusLen(typed), total(typed), sorted(typed));

@@ -39,7 +39,7 @@ mod lifted;
 mod mirror;
 mod stmt_escape;
 pub(crate) mod struct_escape;
-pub(crate) use closure_anns::widened_closure_sigs;
+pub(crate) use closure_anns::{Resets, widened_closure_sigs};
 use lifted::check_lifted_spec;
 use mirror::mirror_clone_tables;
 pub(crate) use stmt_escape::record_stmt_expr_escapes;
@@ -319,6 +319,10 @@ fn emit_widened_spec(
             new_params[j].type_ann = Some(target.ann().to_string());
         }
     }
+    let widened: Vec<usize> = (idxs.iter())
+        .filter_map(|(i, _)| visible.get(*i).copied())
+        .collect();
+    let resets = Resets::plan(owned_ast, &new_params, &new_body, &widened);
     // a clone of a body that suspends over a frame suspends too: it
     // carries the same awaits and has no exception wrap of its own
     if owned_ast.async_ssa.fns.contains(fn_name) {
@@ -366,8 +370,13 @@ fn emit_widened_spec(
     // keys are NOT retired into `generic_fn_names`: the original fn
     // still lowers, so its closures' original construction sites stay
     // live — retiring them would break the typed callers.
-    let (renamed, _) = clone_spec_closures(c, owned_ast, suffix, &id_map, (&no_subst, false));
-    closure_anns::reset(c, owned_ast, &renamed);
+    let (renamed, _) = clone_spec_closures(
+        c,
+        owned_ast,
+        (suffix, &id_map),
+        (&no_subst, false),
+        Some(&resets),
+    );
     (owned_ast.any_widen_clones).extend(renamed.into_values().chain([mono_name.into()]));
     if lifted {
         owned_ast.stmts.push(spec_decl.clone());

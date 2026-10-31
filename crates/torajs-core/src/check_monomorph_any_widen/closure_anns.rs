@@ -4,145 +4,91 @@
 //! A closure the original body builds takes the parameter types its
 //! position seeds (`xs.reduce((s, x) => s + x, 0)` under `xs: number[]`
 //! types `x: number`) and a return type sniffed from the captures it
-//! reads (`() => xs[0]` returns `number`). Both are read off the
-//! original's typed parameters. The widened clone binds those
-//! parameters as passed, so the same closures see whatever the `any`
-//! elements hold: a seeded parameter or a sniffed return kept from the
-//! original would convert each value (ToNumber turns `"a"` into NaN).
-//! The clone's closures therefore answer `any` in every slot the
-//! program did not write; a written annotation stays a checked cast.
+//! reads (`() => xs[0]` returns `number`). Where those are read off the
+//! parameters the clone widens, the clone binds them as passed, so the
+//! same closures see whatever the `any` elements hold: a seeded
+//! parameter or a sniffed return kept from the original would convert
+//! each value (ToNumber turns `"a"` into NaN). Those slots answer `any`
+//! in the clone; the slots read off anything else keep their type
+//! ([`taint`]), and a written annotation stays a checked cast.
 
 use std::collections::HashMap;
 
 use crate::ast::{Ast, Param, Stmt};
 use crate::check::{Checker, Type};
 
-/// Reset the inferred slots of every closure clone `renamed` names
-/// (original → clone), in its declaration and its registered signature.
-pub(super) fn reset(c: &mut Checker, ast: &mut Ast, renamed: &HashMap<String, String>) {
-    for clone in renamed.values() {
-        reset_one(c, ast, clone);
-    }
-}
+mod taint;
 
-fn reset_one(c: &mut Checker, ast: &mut Ast, clone: &str) {
-    let seeded = ast.inferred_closure_params.get(clone).cloned();
-    let Some(at) = ast
-        .stmts
-        .iter()
-        .position(|s| matches!(s, Stmt::FnDecl { name, .. } if name == clone))
-    else {
-        return;
-    };
-    let ret_any = {
-        let Stmt::FnDecl {
-            return_type,
-            body,
-            span,
-            ..
-        } = &ast.stmts[at]
-        else {
+/// The resets of the closures one widened body builds, by original
+/// closure name.
+pub(crate) struct Resets(HashMap<String, taint::Reset>);
+
+impl Resets {
+    /// The resets for `body` when the parameters at decl positions
+    /// `widened` of `params` bind as passed.
+    pub(crate) fn plan(ast: &Ast, params: &[Param], body: &[Stmt], widened: &[usize]) -> Self {
+        let names: Vec<String> = (widened.iter())
+            .filter_map(|&j| params.get(j).map(|p| p.name.clone()))
+            .collect();
+        Resets(taint::plan(ast, params, body, &names))
+    }
+
+    /// Reset the clone `clone` of closure `orig` in its declaration
+    /// parts and its registered signature. Runs before the clone's
+    /// first check, so that check already reads the reset slots.
+    pub(crate) fn apply(
+        &self,
+        c: &mut Checker,
+        (orig, clone): (&str, &str),
+        params: &mut [Param],
+        return_type: &mut Option<String>,
+    ) {
+        let Some(r) = self.0.get(orig) else {
             return;
         };
-        return_type
-            .as_deref()
-            .is_some_and(|r| r != "any" && r != "void")
-            && !ast.fn_ret_written(clone, *span)
-            && crate::ast::body_has_value_return(body)
-    };
-    if seeded.is_none() && !ret_any {
-        return;
-    }
-    let Stmt::FnDecl {
-        params,
-        return_type,
-        ..
-    } = &mut ast.stmts[at]
-    else {
-        return;
-    };
-    let slots = type_slots(clone, params);
-    let mut reset_slots: Vec<(usize, bool)> = Vec::new();
-    for &j in seeded.iter().flatten() {
-        let Some(p) = params.get_mut(j) else {
-            continue;
-        };
-        p.type_ann = Some(if p.is_rest { "any[]" } else { "any" }.to_string());
-        if let Some(i) = slots.iter().position(|&k| k == j) {
-            reset_slots.push((i, p.is_rest));
-        }
-    }
-    if ret_any {
-        *return_type = Some("any".to_string());
-    }
-    if let Some(Type::Function(ptys, rty)) = c.globals.get_mut(clone) {
-        for (i, rest) in reset_slots {
-            if let Some(t) = ptys.get_mut(i) {
-                *t = if rest {
-                    Type::Rest(Box::new(Type::Any))
-                } else {
-                    Type::Any
-                };
+        let slots = taint::type_slots(clone, params);
+        let mut reset_slots: Vec<(usize, bool)> = Vec::new();
+        for &j in &r.params {
+            let Some(p) = params.get_mut(j) else {
+                continue;
+            };
+            p.type_ann = Some(if p.is_rest { "any[]" } else { "any" }.to_string());
+            if let Some(i) = slots.iter().position(|&k| k == j) {
+                reset_slots.push((i, p.is_rest));
             }
         }
-        if ret_any {
-            **rty = Type::Any;
+        if r.ret {
+            *return_type = Some("any".to_string());
+        }
+        if let Some(Type::Function(ptys, rty)) = c.globals.get_mut(clone) {
+            for (i, rest) in reset_slots {
+                if let Some(t) = ptys.get_mut(i) {
+                    *t = if rest {
+                        Type::Rest(Box::new(Type::Any))
+                    } else {
+                        Type::Any
+                    };
+                }
+            }
+            if r.ret {
+                **rty = Type::Any;
+            }
         }
     }
-}
-
-/// The declaration's parameter positions in the order its signature
-/// lists them: past the `__env` head, and past a hidden argv slot.
-fn type_slots(name: &str, params: &[Param]) -> Vec<usize> {
-    let head = usize::from(params.first().is_some_and(|p| p.name == "__env"));
-    let hidden = crate::check_stmt_fn_decl::argv_slot_hidden(name, &params[head..]);
-    (head..params.len())
-        .filter(|&j| params[j].name != "__torajs_argv" || !hidden)
-        .collect()
 }
 
 /// The signatures the return sniff of a widened call reads for the
-/// closures the callee builds: a seeded parameter and an inferred
-/// return answer `any`, as the clone's closures will
-/// ([`reset`]). Spelled `__fn(P|..)->(R)` like the desugar's own.
-pub(crate) fn widened_closure_sigs(ast: &Ast) -> HashMap<String, String> {
-    let mut sigs = HashMap::new();
-    if ast.inferred_closure_params.is_empty() {
-        return sigs;
-    }
-    for s in &ast.stmts {
-        let Stmt::FnDecl {
-            name,
-            params,
-            return_type,
-            body,
-            span,
-            ..
-        } = s
-        else {
-            continue;
-        };
-        let Some(seeded) = ast.inferred_closure_params.get(name) else {
-            continue;
-        };
-        let ret = match return_type {
-            Some(r) if ast.fn_ret_written(name, *span) => r.clone(),
-            _ if !crate::ast::body_has_value_return(body) => "void".to_string(),
-            _ => "any".to_string(),
-        };
-        let mut anns = Vec::new();
-        for j in type_slots(name, params) {
-            let p = &params[j];
-            match &p.type_ann {
-                _ if seeded.contains(&j) => anns.push(if p.is_rest { "any[]" } else { "any" }),
-                Some(a) => anns.push(a.as_str()),
-                None => anns.push("any"),
-            }
-        }
-        sigs.insert(
-            name.clone(),
-            crate::type_ann_fnsig::fn_type_ann("__fn", &anns.join("|"), &ret),
-        );
-    }
-    sigs
+/// closures `body` builds, once the parameters at decl positions
+/// `widened` of `params` bind as passed: the slots the clone resets
+/// answer `any`, as the clone's closures will ([`Resets::apply`]).
+pub(crate) fn widened_closure_sigs(
+    ast: &Ast,
+    params: &[Param],
+    body: &[Stmt],
+    widened: &[usize],
+) -> HashMap<String, String> {
+    let resets = Resets::plan(ast, params, body, widened);
+    (resets.0.into_iter())
+        .map(|(name, r)| (name, r.sig))
+        .collect()
 }

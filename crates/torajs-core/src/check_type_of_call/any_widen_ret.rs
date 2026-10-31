@@ -14,8 +14,8 @@
 //! The sniff gets no callee signatures: `function wrap(s: string) {
 //! return id(s) }` must not read `id`'s typed return, since `id`
 //! called from the clone is retargeted the same way. It does read the
-//! closures the body builds, as the clone builds them: every slot the
-//! program did not annotate answers `any`.
+//! closures the body builds, as the clone builds them: a slot inferred
+//! from a widened param answers `any`.
 
 use crate::ast::{Ast, ExprId, Stmt};
 use crate::check::{Checker, Type};
@@ -59,7 +59,9 @@ pub(super) fn call_ret_face(checker: &mut Checker, ast: &Ast, eid: ExprId, ret: 
             p.type_ann = Some(target.ann().to_string());
         }
     }
-    let closures = crate::check_monomorph_any_widen::widened_closure_sigs(ast);
+    let widened: Vec<usize> = idxs.iter().map(|(i, _)| i + head).collect();
+    let closures =
+        crate::check_monomorph_any_widen::widened_closure_sigs(ast, &params, body, &widened);
     let kept = crate::ast::infer_return_ann(&ast.exprs, body, &params, &closures)
         .and_then(|ann| {
             resolve_type_ann_full(&ann, &checker.aliases, &[], &checker.generic_alias_decls)

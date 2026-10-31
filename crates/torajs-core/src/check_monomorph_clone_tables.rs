@@ -194,9 +194,9 @@ pub(crate) fn check_clone(
     let (rename, closure_ids) = crate::check_monomorph_closures::clone_spec_closures(
         c,
         owned_ast,
-        suffix,
-        id_map,
+        (suffix, id_map),
         (subst, true),
+        None,
     );
     carry_speculative(owned_ast, id_map);
     let saved_spec_body = std::mem::replace(&mut c.checking_spec_body, true);
