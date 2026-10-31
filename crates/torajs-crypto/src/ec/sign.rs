@@ -1,7 +1,7 @@
 //! ECDSA signature generation (FIPS 186-5 §6.4.1) with RFC 6979 nonces.
 //!
 //! The private key and the nonce never decide a branch or an index: the
-//! nonce is multiplied by the constant-time [`scalar_mul`](super::mul::scalar_mul),
+//! nonce is multiplied by the constant-time [`Curve::mul_base`],
 //! inverted by Fermat's little theorem with a fixed exponent, and every
 //! intermediate that depends on them is wiped. The only data-dependent
 //! decisions are the rejections of RFC 6979 §3.2 step h (a candidate
@@ -11,8 +11,7 @@
 #![forbid(unsafe_code)]
 
 use super::Curve;
-use super::mul::scalar_mul_affine;
-use super::point::Projective;
+use super::mul::into_affine;
 use super::rfc6979::Nonces;
 use super::sig::digest_int;
 use crate::Digest;
@@ -94,7 +93,7 @@ fn try_sign<C: Curve<N>, const N: usize>(
     k: &[u64; N],
 ) -> ([u64; N], [u64; N]) {
     let order = &C::ORDER;
-    let (mut px, mut py) = scalar_mul_affine(&Projective::<C, N>::GENERATOR, k);
+    let (mut px, mut py) = into_affine(C::mul_base(k));
     // x < p < 2^(64 N), reduced mod n like the digest
     let r = reduce::<C, N>(&C::FIELD.leave_mont(&px));
     // k^-1 in Montgomery form; a plain operand times it is plain

@@ -12,6 +12,7 @@ use core::marker::PhantomData;
 
 use super::Curve;
 use crate::ct::Choice;
+use crate::ct::zeroize::zeroize;
 
 /// A point of curve `C`; coordinates in Montgomery form.
 #[derive(Clone, Copy, Debug)]
@@ -122,11 +123,10 @@ impl<C: Curve<N>, const N: usize> Projective<C, N> {
     /// `-self` when `c` is true, `self` otherwise.
     pub(crate) fn neg(&self, c: Choice) -> Self {
         let f = &C::FIELD;
-        let minus_y = f.sub(&[0; N], &self.y);
-        Projective {
-            y: f.select(c, &minus_y, &self.y),
-            ..*self
-        }
+        let mut minus_y = f.sub(&[0; N], &self.y);
+        let y = f.select(c, &minus_y, &self.y);
+        zeroize(&mut minus_y);
+        Projective { y, ..*self }
     }
 
     /// `a` when `c` is true, `b` otherwise; every coordinate is read.

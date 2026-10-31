@@ -37,7 +37,7 @@
 //! ```
 //!
 //! Points are added with complete projective formulas and the scalar
-//! multiplication is the constant-time 4-bit fixed window shared with
+//! multiplication is the constant-time 5-bit signed window shared with
 //! P-256. [`PublicKey::from_sec1`] rejects coordinates of `p` or more,
 //! points off the curve and the point at infinity, so a [`PublicKey`]
 //! always lies in the prime-order group. [`PublicKey::verify`] checks a

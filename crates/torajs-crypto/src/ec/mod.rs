@@ -39,6 +39,13 @@ pub(crate) trait Curve<const N: usize>: Copy + fmt::Debug {
     const SQRT_EXP: [u64; N] = plus_one_quarter(&Self::FIELD.modulus);
     /// `n - 2`, the exponent of inversion modulo the group order.
     const ORDER_INV_EXP: [u64; N] = minus_two(&Self::ORDER.modulus);
+
+    /// `[k] G` for a secret scalar `k` below `2^(64 N)`, in constant time.
+    /// The default is the variable-base multiplication; a curve with a
+    /// precomputed table of generator multiples overrides it.
+    fn mul_base(k: &[u64; N]) -> point::Projective<Self, N> {
+        mul::scalar_mul(&point::Projective::GENERATOR, k)
+    }
 }
 
 /// `p - 2` for an odd `p > 2`.

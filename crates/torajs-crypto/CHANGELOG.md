@@ -74,3 +74,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   RSASSA-PSS verification (`PublicKey::verify_pss`, RFC 8017 §8.1.2) with
   MGF1 over the message hash and a salt length given by the caller (no
   detection of the salt length).
+
+### Changed
+
+- `p256`, `p384`: scalar multiplication uses 5-bit signed (Booth) windows
+  over a 16-entry table instead of 4-bit unsigned windows, still reading
+  every table entry for each window.

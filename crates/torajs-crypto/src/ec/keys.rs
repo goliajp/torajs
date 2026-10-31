@@ -13,7 +13,7 @@ macro_rules! curve_keys {
 
         use $crate::ct::zeroize::zeroize;
         use $crate::ec::Curve;
-        use $crate::ec::mul::scalar_mul_affine;
+        use $crate::ec::mul::{into_affine, scalar_mul};
         use $crate::ec::point::Projective;
         use $crate::ec::sec1;
         use $crate::rand::{EntropyError, EntropySource};
@@ -169,7 +169,7 @@ macro_rules! curve_keys {
             /// The public key, the scalar times the generator.
             pub fn public_key(&self) -> PublicKey {
                 // d is in [1, n - 1], so the product is never the point at infinity
-                let (x, y) = scalar_mul_affine(&Point::GENERATOR, &self.d);
+                let (x, y) = into_affine($curve::mul_base(&self.d));
                 PublicKey { x, y }
             }
 
@@ -179,7 +179,7 @@ macro_rules! curve_keys {
             /// prime order `n` and `d` is in `[1, n - 1]`, so the product is never
             /// the point at infinity.
             pub fn agree(&self, peer: &PublicKey) -> SharedSecret {
-                let (mut x, mut y) = scalar_mul_affine(&peer.point(), &self.d);
+                let (mut x, mut y) = into_affine(scalar_mul(&peer.point(), &self.d));
                 let mut plain = $curve::FIELD.leave_mont(&x);
                 let mut out = [0u8; ELEMENT_LEN];
                 $curve::FIELD.encode_be(&plain, &mut out);

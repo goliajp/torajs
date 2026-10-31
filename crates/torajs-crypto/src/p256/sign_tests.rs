@@ -1,6 +1,6 @@
 use super::{MAX_DER_LEN, P256, PublicKey, SecretKey, Signature};
 use crate::ec::Curve;
-use crate::ec::mul::scalar_mul_affine;
+use crate::ec::mul::{into_affine, scalar_mul};
 use crate::ec::point::Projective;
 use crate::ec::sign::sign_with_nonces;
 use crate::rand::{EntropyError, EntropySource};
@@ -90,7 +90,7 @@ fn zero_s_takes_the_next_nonce() {
     let d = [7u64, 0, 0, 0];
     let (k1, k2) = ([11u64, 0, 0, 0], [13u64, 0, 0, 0]);
     // with e = -r1 d, the first nonce gives s = e + r1 d = 0
-    let (x, _) = scalar_mul_affine(&Projective::<P256, 4>::GENERATOR, &k1);
+    let (x, _) = into_affine(scalar_mul(&Projective::<P256, 4>::GENERATOR, &k1));
     let r1 = order.leave_mont(&order.enter_mont(&P256::FIELD.leave_mont(&x)));
     let r1d = order.mul(&r1, &order.enter_mont(&d));
     let e = order.sub(&[0; 4], &r1d);

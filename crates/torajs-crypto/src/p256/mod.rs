@@ -33,8 +33,8 @@
 //! ```
 //!
 //! Points are added with complete projective formulas, so no input takes a
-//! special-case path. The scalar multiplication is a 4-bit fixed window
-//! that reads its whole table for every window through masked selects; the
+//! special-case path. The scalar multiplication uses 5-bit signed windows
+//! and reads its whole table for every window through masked selects; the
 //! secret scalar never decides a branch or an index. Public keys are
 //! checked when decoded: [`PublicKey::from_sec1`] rejects coordinates of
 //! `p` or more, points off the curve and the point at infinity, so a
