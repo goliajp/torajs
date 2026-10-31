@@ -1,5 +1,5 @@
 use crate::ast::{
-    Ast, Expr, ExprId, JsxAttr, JsxAttrValue, JsxChild, JsxElement, JsxName, clean_jsx_text,
+    Ast, Expr, ExprId, JsxAttr, JsxAttrValue, JsxChild, JsxElement, JsxName, Stmt, clean_jsx_text,
     desugar_jsx,
 };
 use crate::parser::Dialect;
@@ -195,12 +195,15 @@ fn malformed_elements_are_refused() {
 }
 
 #[test]
-fn lowering_refuses_the_tree_without_the_classic_runtime() {
-    let mut ast = parse_tsx("const a = 1;\nconst e = <br />; /* @jsx h */").unwrap();
-    let err = desugar_jsx(&mut ast, 0).unwrap_err();
+fn lowering_refuses_the_forms_it_cannot_place() {
+    let mut ast = parse_tsx("const a = 1;\nconst e = <this.R />; /* @jsx h */").unwrap();
+    let err = desugar_jsx(&mut ast, 0, 0, "").unwrap_err();
     assert!(err.starts_with("JSX is not supported yet at 23:"), "{err}");
+    let mut ast = parse_tsx("const e = <a __proto__={null} />;").unwrap();
+    assert!(desugar_jsx(&mut ast, 0, 0, "").is_err());
     let mut ast = parse_tsx("const a = <T,>(o: T) => o;").unwrap();
-    assert!(desugar_jsx(&mut ast, 0).is_ok());
+    assert!(desugar_jsx(&mut ast, 0, 0, "").is_ok());
+    assert_eq!(ast.stmts.len(), 1);
 }
 
 #[test]
@@ -225,7 +228,7 @@ fn classic_elements_become_factory_calls() {
     let src =
         "/* @jsxRuntime classic @jsx h.c */ const e = <A.B x y=\"s\" {...p}>t{c}<i />{...q}</A.B>;";
     let mut ast = parse_tsx(src).unwrap();
-    desugar_jsx(&mut ast, 0).unwrap();
+    desugar_jsx(&mut ast, 0, 0, src).unwrap();
     assert!(ast.jsx_at.is_none() && ast.jsx_pragmas.is_empty());
     assert!(!ast.exprs.iter().any(|e| matches!(e, Expr::Jsx(_))));
     assert_eq!(ast.jsx_origins.len(), 2);
@@ -256,6 +259,123 @@ fn classic_elements_become_factory_calls() {
     };
     assert!(matches!(ast.get_expr(inner[0]), Expr::String(s) if s.as_bytes() == b"i"));
     assert!(matches!(ast.get_expr(inner[1]), Expr::Null));
+}
+
+/// The arguments of the call that replaced the element written as
+/// `name` (`None` for a fragment), and the callee's name.
+fn call_of(ast: &Ast, name: Option<&str>) -> (String, Vec<ExprId>) {
+    let id = ast
+        .jsx_origins
+        .iter()
+        .find(|(_, o)| o.name.as_deref() == name)
+        .map(|(id, _)| *id)
+        .expect("a lowered element");
+    let Expr::Call { callee, args } = ast.get_expr(id) else {
+        panic!("not a call")
+    };
+    let Expr::Ident(callee) = ast.get_expr(*callee) else {
+        panic!("callee is not a name")
+    };
+    (callee.clone(), args.clone())
+}
+
+fn prop_keys(ast: &Ast, props: ExprId) -> Vec<String> {
+    let Expr::ObjectLit { fields } = ast.get_expr(props) else {
+        panic!("props are not an object")
+    };
+    fields
+        .iter()
+        .map(|(k, _)| k.as_str().unwrap().to_string())
+        .collect()
+}
+
+fn is_ident(ast: &Ast, e: ExprId, name: &str) -> bool {
+    matches!(ast.get_expr(e), Expr::Ident(n) if n == name)
+}
+
+#[test]
+fn automatic_elements_become_dev_runtime_calls() {
+    let src = "/** @jsxImportSource ./rt */ let _jsxDEV = 0;\n\
+               const a = <A key=\"k\" x {...p}>t<i /></A>;\n\
+               const b = <B {...p} key=\"k\">{c}</B>;\n\
+               const f = <>{...q}</>;";
+    let mut ast = parse_tsx(src).unwrap();
+    desugar_jsx(&mut ast, 0, 0, src).unwrap();
+    assert!(!ast.exprs.iter().any(|e| matches!(e, Expr::Jsx(_))));
+    let imports: Vec<_> = ast.stmts[..2]
+        .iter()
+        .map(|s| match s {
+            Stmt::ImportDecl { named, source, .. } => (source.as_str(), named.as_slice()),
+            s => panic!("not an import: {s:?}"),
+        })
+        .collect();
+    // the file spells `_jsxDEV`, so the binding takes the next name
+    let dev = |n: &str, l: &str| (n.to_string(), Some(l.to_string()));
+    assert_eq!(imports[0].0, "./rt/jsx-dev-runtime");
+    assert_eq!(
+        imports[0].1,
+        [dev("jsxDEV", "_jsxDEV2"), dev("Fragment", "_Fragment")]
+    );
+    assert_eq!(imports[1].0, "./rt");
+    assert_eq!(imports[1].1, [dev("createElement", "_createElement")]);
+
+    let (callee, args) = call_of(&ast, Some("A"));
+    assert_eq!(callee, "_jsxDEV2");
+    assert_eq!(args.len(), 6);
+    assert_eq!(prop_keys(&ast, args[1]), ["x", "__spread__", "children"]);
+    assert!(matches!(ast.get_expr(args[2]), Expr::String(s) if s.as_bytes() == b"k"));
+    assert!(matches!(ast.get_expr(args[3]), Expr::Bool(true)));
+    // top-level code passes `undefined` as `self`, whatever `this` is there
+    assert!(is_ident(&ast, args[4], "undefined") && is_ident(&ast, args[5], "undefined"));
+
+    let (callee, args) = call_of(&ast, Some("B"));
+    assert_eq!(callee, "_createElement");
+    assert_eq!(prop_keys(&ast, args[1]), ["__spread__", "key"]);
+    assert!(args.len() == 3 && is_ident(&ast, args[2], "c"));
+
+    let (callee, args) = call_of(&ast, None);
+    assert_eq!(callee, "_jsxDEV2");
+    assert!(is_ident(&ast, args[0], "_Fragment"));
+    assert!(is_ident(&ast, args[2], "undefined"));
+    assert!(matches!(ast.get_expr(args[3]), Expr::Bool(true)));
+
+    // one child is the value itself, and none adds no field
+    let src = "const a = <a>{c}</a>; const b = <b />;";
+    let mut ast = parse_tsx(src).unwrap();
+    desugar_jsx(&mut ast, 0, 0, src).unwrap();
+    let (_, args) = call_of(&ast, Some("a"));
+    assert_eq!(prop_keys(&ast, args[1]), ["children"]);
+    assert!(matches!(ast.get_expr(args[3]), Expr::Bool(false)));
+    let (_, args) = call_of(&ast, Some("b"));
+    assert!(prop_keys(&ast, args[1]).is_empty());
+    let Stmt::ImportDecl { source, named, .. } = &ast.stmts[0] else {
+        panic!("no import")
+    };
+    assert_eq!(source, "react/jsx-dev-runtime");
+    assert_eq!(named.len(), 1);
+}
+
+#[test]
+fn production_elements_become_jsx_and_jsxs_calls() {
+    let src = "const a = <a key=\"k\">{c}</a>; const b = <b>{c}{d}</b>; const f = <>{c}</>;";
+    let mut ast = parse_tsx(src).unwrap();
+    ast.jsx_base.production = true;
+    desugar_jsx(&mut ast, 0, 0, src).unwrap();
+    let Stmt::ImportDecl { source, named, .. } = &ast.stmts[0] else {
+        panic!("no import")
+    };
+    assert_eq!(source, "react/jsx-runtime");
+    let names: Vec<&str> = named.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, ["jsx", "jsxs", "Fragment"]);
+    // a written key is the third argument, and only then is there one
+    let (callee, args) = call_of(&ast, Some("a"));
+    assert_eq!(callee, "_jsx");
+    assert!(args.len() == 3 && matches!(ast.get_expr(args[2]), Expr::String(_)));
+    let (callee, args) = call_of(&ast, Some("b"));
+    assert_eq!((callee.as_str(), args.len()), ("_jsxs", 2));
+    let (callee, args) = call_of(&ast, None);
+    assert_eq!((callee.as_str(), args.len()), ("_jsx", 2));
+    assert!(is_ident(&ast, args[0], "_Fragment"));
 }
 
 #[test]

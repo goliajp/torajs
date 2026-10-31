@@ -13,7 +13,7 @@ use torajs_link::format::{Elf64, MachO, ObjectFormat};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_link::target::{Format, Target};
 
-use crate::cmd_build_lower::lower_to_ssa;
+use crate::cmd_build_lower::{Front, lower_to_ssa};
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
     if matches!(
@@ -24,7 +24,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         println!();
         println!(
             "USAGE: tr build <input.ts> -o <output> [--no-strip] [--target <triple>] \
-             [--conditions <name>]..."
+             [--conditions <name>]... [--production]"
         );
         println!();
         println!("  --target     the triple to link for (default: the host's; supported:");
@@ -40,12 +40,15 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             torajs_core::modules::DEFAULT_CONDITIONS.join(", ")
         );
         println!("               --conditions=<name>");
+        println!("  --production lower JSX to the automatic runtime's production form");
+        println!("               (`NODE_ENV`, when production or development, decides instead)");
         return ExitCode::SUCCESS;
     }
 
     let mut input: Option<&str> = None;
     let mut output: Option<&str> = None;
     let mut no_strip = false;
+    let mut production = false;
     let mut target: Option<&str> = None;
     let mut conditions: Vec<String> = Vec::new();
     let mut i = 0;
@@ -63,6 +66,10 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         match args[i].as_str() {
             "--no-strip" => {
                 no_strip = true;
+                i += 1;
+            }
+            "--production" => {
+                production = true;
                 i += 1;
             }
             "--target" => {
@@ -118,9 +125,13 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     };
     // the one place the format turns from a value into a type
     let conditions = crate::conditions_arg::with_defaults(&conditions);
+    let front = Front {
+        conditions: &conditions,
+        jsx: crate::jsx_base::jsx_base(production),
+    };
     match target.format {
-        Format::MachO => build::<MachO>(input, output, no_strip, image, &conditions),
-        Format::Elf64 => build::<Elf64>(input, output, no_strip, image, &conditions),
+        Format::MachO => build::<MachO>(input, output, no_strip, image, &front),
+        Format::Elf64 => build::<Elf64>(input, output, no_strip, image, &front),
     }
 }
 
@@ -129,10 +140,10 @@ fn build<F: ObjectFormat>(
     output: &str,
     no_strip: bool,
     image: &'static [u8],
-    conditions: &[&str],
+    front: &Front,
 ) -> ExitCode {
     let mut t = PhaseTimer::start(0);
-    let ssa_module = match lower_to_ssa(input, conditions) {
+    let ssa_module = match lower_to_ssa(input, front) {
         Ok(m) => m,
         Err(code) => return code,
     };

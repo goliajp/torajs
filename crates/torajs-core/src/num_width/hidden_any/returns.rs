@@ -145,32 +145,7 @@ impl Graph<'_> {
             // a field or element of a value the program types holds what
             // that type declares
             Expr::Member { obj, name } | Expr::OptChain { obj, name } => {
-                match a.expr_types.get(obj) {
-                    // a receiver the checker types `any` whose classes
-                    // the walk cannot name may hold a member of any kind
-                    Some(Type::Any) => match self.receiver(a, sc, *obj) {
-                        Receiver::Classes(u) => {
-                            let at = from.len();
-                            let hit = self.field_spelled_any(a, (&u, name), from);
-                            self.hands_on((sc.fn_name, read), &from[at..]);
-                            hit | go(*obj, Read::Members, from)
-                        }
-                        Receiver::Builtin(arms) => self.differs_any(
-                            (sc.fn_name, read),
-                            declared.as_ref(),
-                            builtins::member(&arms, name, false),
-                        ),
-                        Receiver::Traced => go(*obj, Read::Members, from),
-                        Receiver::Unknown => true,
-                    },
-                    Some(t) => {
-                        let at = from.len();
-                        let hit = self.field_spelled_any(a, (t, name), from);
-                        self.hands_on((sc.fn_name, read), &from[at..]);
-                        hit
-                    }
-                    None => false,
-                }
+                self.read_spelled_any((a, sc), (*obj, name), (read, declared.as_ref()), from, seen)
             }
             Expr::Index { obj, index } | Expr::OptIndex { obj, index } => {
                 match a.expr_types.get(obj) {

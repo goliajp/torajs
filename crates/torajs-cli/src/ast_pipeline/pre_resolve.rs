@@ -24,9 +24,12 @@ use torajs_core::ast;
 /// The delete triage has no resolver-facing face and stays in the
 /// prelude with the other raw-AST gates.
 pub(crate) fn run_pre_resolve_gates(ast: &mut ast::Ast) -> Result<(), u8> {
-    // JSX becomes factory calls ahead of every pass that would have to
-    // walk it; a runtime other than classic keeps the exit-3 contract
-    if let Err(msg) = ast::desugar_jsx(ast, 0) {
+    // JSX becomes runtime calls ahead of every pass that would have to
+    // walk it; a form it cannot lower yet keeps the exit-3 contract
+    let source = std::mem::take(&mut ast.source);
+    let jsx = ast::desugar_jsx(ast, 0, 0, &source);
+    ast.source = source;
+    if let Err(msg) = jsx {
         eprintln!("not yet supported: {msg}");
         return Err(3);
     }

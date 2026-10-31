@@ -1,0 +1,3 @@
+jsxDEV("main", {id: "m", children: ["jsxDEV(fn Row, {n: 0}, \"r0\", false, undefined, undefined)", "jsxDEV(fn Row, {n: 1}, \"r1\", false, undefined, undefined)"]}, undefined, false, undefined, undefined)
+jsxDEV("Fragment", {children: "jsxDEV(\"div\", {}, undefined, false, undefined, undefined)"}, undefined, false, undefined, undefined)
+mine jsxDEV("i", {}, undefined, false, undefined, undefined)

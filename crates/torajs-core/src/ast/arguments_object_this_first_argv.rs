@@ -58,7 +58,9 @@
 //!   it would trade a fold for a runtime channel and gain nothing.
 //! - **rest and defaults on constructors only** — the one-slot
 //!   heads' sites were never audited against `apply_rest_args`'s
-//!   packing or the default padding. A constructor takes both:
+//!   packing or the default padding (one exception: a method twin
+//!   that reads only the count, [`admits_one_slot`]). A constructor
+//!   takes both:
 //!   `apply_default_args` pads past the injected argv pointer
 //!   (`collect_fn_defaults`) and the terminal counts the
 //!   source-written arguments (`default_padded_argc`); a packed
@@ -75,7 +77,8 @@
 //!   names the `__forward_` relay).
 //!
 //! **Which one-slot heads.** The twins (`ast.smany_twins`), the
-//! promoted declarations (`ast.this_param_fns`), and — on the argc
+//! promoted declarations (`ast.this_param_fns`), a defaulted method
+//! twin (`ast.cmany_twins`) that reads only the count, and — on the argc
 //! tier only — a single-owner `__cm_` method whose body reads nothing
 //! but `arguments.length` ([`method_admits`]). A method that some
 //! `super.m` / vtable / `__dispatch_` lane can name is excluded: every
@@ -110,11 +113,7 @@ pub(super) fn collect_this_first_argv(
     slot_argc: &[String],
 ) -> ThisFirstTiers {
     let mut out = ThisFirstTiers::default();
-    let one_slot: std::collections::HashSet<&String> = ast
-        .smany_twins
-        .values()
-        .chain(ast.this_param_fns.iter())
-        .collect();
+    let one_slot = one_slot_heads(ast);
     for s in &ast.stmts {
         let Stmt::FnDecl {
             name, params, body, ..
@@ -133,7 +132,7 @@ pub(super) fn collect_this_first_argv(
             continue;
         };
         let rest = params.last().is_some_and(|p| p.is_rest);
-        if !is_ctor && params.iter().any(|p| p.is_rest || p.default.is_some()) {
+        if !is_ctor && !admits_one_slot(ast, name, params, body) {
             continue;
         }
         // Declared parameters are fine on this lane: a direct super
@@ -174,6 +173,32 @@ pub(super) fn collect_this_first_argv(
             .map(|n| (n, 1)),
     );
     out
+}
+
+/// The declarations with a one-slot head (`__this`) this face may
+/// take, besides the methods `collect_method_argc` answers.
+fn one_slot_heads(ast: &Ast) -> std::collections::HashSet<&String> {
+    (ast.smany_twins.values())
+        .chain(ast.this_param_fns.iter())
+        .chain(ast.cmany_twins.values())
+        .collect()
+}
+
+/// A one-slot head's own terms: no rest and no default parameter,
+/// except that a method twin (`__cmany_`) reading nothing but
+/// `arguments.length` keeps its defaults. The method-value face
+/// (`arguments_object_method_argv`) takes every other twin that reads
+/// `arguments` and refuses a defaulted one, which then fell to its
+/// declared count; the boxed adapter feeds the twin's hidden argc the
+/// count the caller wrote and pads only the parameter values.
+fn admits_one_slot(ast: &Ast, name: &str, params: &[super::Param], body: &[Stmt]) -> bool {
+    if params.iter().any(|p| p.is_rest) {
+        return false;
+    }
+    if !params.iter().any(|p| p.default.is_some()) {
+        return !name.starts_with("__cmany_");
+    }
+    name.starts_with("__cmany_") && !body_has_non_length_arguments_touch(ast, body)
 }
 
 /// The head a this-first declaration carries. The synthetic head

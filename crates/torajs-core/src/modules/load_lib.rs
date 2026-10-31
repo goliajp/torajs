@@ -132,7 +132,7 @@ pub(super) fn load_lib_section(
             target_path.display()
         )
     })?;
-    crate::ast::desugar_jsx(ast, lib_expr_offset)
+    crate::ast::desugar_jsx(ast, lib_expr_offset, lib_offset, &src_text)
         .map_err(|e| format!("import {}: {e}", target_path.display()))?;
     ast.jsx_at = entry_jsx_at;
     ast.jsx_pragmas = entry_pragmas;

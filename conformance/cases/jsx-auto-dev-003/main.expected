@@ -1,0 +1,2 @@
+{"type":"ul","props":{"className":"list","children":[{"type":"li","props":{"children":"a"},"key":"a","isStaticChildren":false},{"type":"li","props":{"children":"b"},"key":"b","isStaticChildren":false}]},"key":null,"isStaticChildren":false}
+{"type":"react.fragment","props":{"children":"only"},"key":null,"isStaticChildren":false}

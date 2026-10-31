@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
 
 use crate::cmd_build_link_config::build_link_config;
-use crate::cmd_build_lower::lower_to_ssa;
+use crate::cmd_build_lower::{Front, lower_to_ssa};
 use crate::runtime_image::TORAJS_RUNTIME_IMAGE;
 use crate::util::rand_suffix;
 use torajs_link::format::MachO;
@@ -27,7 +27,11 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     };
 
     let conditions = crate::conditions_arg::with_defaults(&conditions);
-    let ssa_module = match lower_to_ssa(path, &conditions) {
+    let front = Front {
+        conditions: &conditions,
+        jsx: crate::jsx_base::jsx_base(false),
+    };
+    let ssa_module = match lower_to_ssa(path, &front) {
         Ok(m) => m,
         Err(code) => return code,
     };

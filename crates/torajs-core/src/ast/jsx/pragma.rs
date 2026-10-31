@@ -5,27 +5,54 @@
 
 use crate::lexer::Spanned;
 
-/// How the file's JSX lowers. Only the classic runtime is read:
-/// `/** @jsxRuntime classic */` turns it on, `@jsx a.b` names the
-/// element factory and `@jsxFrag a.b` the fragment, each a dotted
-/// name path.
+/// How the file's JSX lowers. `/** @jsxRuntime classic */` picks the
+/// classic runtime, where `@jsx a.b` names the element factory and
+/// `@jsxFrag a.b` the fragment, each a dotted name path. Any other
+/// file lowers through the automatic runtime, imported from
+/// `@jsxImportSource` (default `react`); there `@jsx` and `@jsxFrag`
+/// are ignored, as TypeScript and bun do. A file's pragmas start from
+/// a base the command line sets ([`JsxConfig::default`] otherwise).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JsxConfig {
-    pub classic: bool,
+    /// `None` when no `@jsxRuntime` pragma names a runtime this reads;
+    /// the file then takes the automatic runtime
+    pub runtime: Option<JsxRuntime>,
     pub factory: Vec<String>,
     pub fragment: Vec<String>,
+    pub import_source: String,
+    /// The automatic runtime's production form (`jsx` / `jsxs` from
+    /// `<source>/jsx-runtime`) instead of its development form
+    pub production: bool,
+}
+
+impl Default for JsxConfig {
+    fn default() -> JsxConfig {
+        JsxConfig {
+            runtime: None,
+            factory: vec!["React".into(), "createElement".into()],
+            fragment: vec!["React".into(), "Fragment".into()],
+            import_source: "react".into(),
+            production: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum JsxRuntime {
+    Classic,
+    Automatic,
 }
 
 impl JsxConfig {
-    /// The configuration the comments of one file spell, in source
-    /// order; a later pragma of a kind replaces an earlier one, and a
-    /// factory that is not a dotted name is ignored.
-    pub fn from_comments(comments: &[String]) -> JsxConfig {
-        let mut cfg = JsxConfig {
-            classic: false,
-            factory: vec!["React".into(), "createElement".into()],
-            fragment: vec!["React".into(), "Fragment".into()],
-        };
+    pub fn classic(&self) -> bool {
+        self.runtime == Some(JsxRuntime::Classic)
+    }
+
+    /// `base` with what the comments of one file spell over it, in
+    /// source order; a later pragma of a kind replaces an earlier one,
+    /// and a factory that is not a dotted name is ignored.
+    pub fn from_comments(base: &JsxConfig, comments: &[String]) -> JsxConfig {
+        let mut cfg = base.clone();
         for c in comments {
             let mut rest = c.as_str();
             while let Some(at) = rest.find('@') {
@@ -37,7 +64,12 @@ impl JsxConfig {
                 let after = after.trim_start_matches([' ', '\t', '\r', '\n', '*']);
                 let value = &after[..after.find(char::is_whitespace).unwrap_or(after.len())];
                 match word {
-                    "jsxRuntime" => cfg.classic = value == "classic",
+                    "jsxRuntime" => match value {
+                        "classic" => cfg.runtime = Some(JsxRuntime::Classic),
+                        "automatic" => cfg.runtime = Some(JsxRuntime::Automatic),
+                        _ => {}
+                    },
+                    "jsxImportSource" if !value.is_empty() => cfg.import_source = value.into(),
                     "jsx" => {
                         if let Some(p) = dotted_path(value) {
                             cfg.factory = p;
@@ -119,25 +151,43 @@ mod tests {
     use super::*;
 
     fn cfg(cs: &[&str]) -> JsxConfig {
-        JsxConfig::from_comments(&cs.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+        let cs: Vec<String> = cs.iter().map(|s| s.to_string()).collect();
+        JsxConfig::from_comments(&JsxConfig::default(), &cs)
     }
 
     #[test]
     fn reads_runtime_factory_and_fragment() {
         let c = cfg(&["* @jsxRuntime classic ", "* @jsx h ", " @jsxFrag Frag"]);
-        assert!(c.classic);
+        assert!(c.classic());
         assert_eq!(c.factory, ["h"]);
         assert_eq!(c.fragment, ["Frag"]);
         let c = cfg(&[" @jsxRuntime classic @jsx o.f "]);
-        assert!(c.classic);
+        assert!(c.classic());
         assert_eq!(c.factory, ["o", "f"]);
         assert_eq!(c.fragment, ["React", "Fragment"]);
     }
 
     #[test]
     fn needs_the_classic_runtime_and_a_dotted_factory() {
-        assert!(!cfg(&[" @jsx h "]).classic);
-        assert!(!cfg(&[" @jsxRuntime automatic "]).classic);
+        assert!(!cfg(&[" @jsx h "]).classic());
+        assert!(!cfg(&[" @jsxRuntime automatic "]).classic());
         assert_eq!(cfg(&["@jsx 1x"]).factory, ["React", "createElement"]);
+    }
+
+    #[test]
+    fn reads_the_import_source() {
+        let c = cfg(&[" @jsx h "]);
+        assert_eq!((c.runtime, c.import_source.as_str()), (None, "react"));
+        let c = cfg(&["* @jsxImportSource ./rt "]);
+        assert_eq!(c.import_source, "./rt");
+        let c = cfg(&[" @jsxRuntime automatic @jsx h @jsxImportSource preact"]);
+        assert_eq!(c.runtime, Some(JsxRuntime::Automatic));
+        assert_eq!(c.import_source, "preact");
+        // classic stays classic whatever the import source says
+        let c = cfg(&[" @jsxRuntime classic @jsxImportSource preact"]);
+        assert!(c.classic());
+        // an unknown runtime name leaves the runtime unset
+        assert_eq!(cfg(&[" @jsxRuntime bogus "]).runtime, None);
+        assert_eq!(cfg(&[" @jsxImportSource "]).import_source, "react");
     }
 }

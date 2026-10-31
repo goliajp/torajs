@@ -14,16 +14,27 @@
 //! Shape: the receiver is lowered ONCE ahead of the split; the static
 //! branch re-enters the ordinary dispatcher for the same call with
 //! that operand parked in `redispatch_lowered`, so the receiver is not
-//! evaluated twice. Each branch lowers the remaining arguments itself
-//! — only one of them runs. The two answers meet in an entry slot.
+//! evaluated twice. The arguments are evaluated once ahead of the
+//! branch and shared (`held`); where some lane lowers an argument
+//! against its parameter's type, each branch lowers them itself — only
+//! one of them runs. The two answers meet in an entry slot.
+//!
+//! The same split serves an own property that shadows the method: a
+//! write through the any lane (`(c as any).m = 5`, `Object.assign` with
+//! an `m` key) or a definer can give the instance an own `m` in its
+//! expando dict, and §10.1.8.1 [[Get]] then answers it before the
+//! prototype's method. Only a program whose writes can reach the name
+//! (`AccessorFieldNames::may_own`) tests it: an instance with no
+//! expando dict pays one not-taken branch, one with a dict asks it for
+//! the name.
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
+use crate::ssa::{InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 
-/// `FLAG_OBJ_USER_PROTO` in the u32 header word at +4 (the u16 flags
-/// are its high half).
-const USER_PROTO_BIT: i32 = (torajs_rc::FLAG_OBJ_USER_PROTO as i32) << 16;
+mod guard;
+mod held;
+use guard::{Guard, split_on_guard};
 
 /// Lower call `eid` under the guard when it is a speculative
 /// class-method rewrite on a class-typed receiver in a program that can
@@ -34,21 +45,46 @@ pub(crate) fn try_lower(
     callee: ExprId,
     args: &[ExprId],
 ) -> Option<Operand> {
-    if !ctx.ast.program_reparents {
+    let fields = &ctx.ast.accessor_field_names;
+    if !ctx.ast.program_reparents && !fields.may_own_any() {
         return None;
     }
     let (recv_eid, name, user_args) = method_call_shape(ctx, eid, callee, args)?;
+    let shadow = ctx.ast.accessor_field_names.may_own(&name);
+    if !ctx.ast.program_reparents && !shadow {
+        return None;
+    }
     let recv = ctx.lower_expr(recv_eid);
-    if !matches!(ctx.operand_ty(&recv), Type::Obj(_)) {
-        // Not a class instance after all — hand the lowered receiver
-        // to the dispatcher so it is still evaluated once.
+    // a layout field of the name is no method: its read answers
+    // through the field's own guard
+    let shadow = shadow
+        && matches!(ctx.operand_ty(&recv), Type::Obj(sid)
+            if !ctx.struct_layouts[sid.0 as usize].iter().any(|(k, _)| k == name.as_str()));
+    if !matches!(ctx.operand_ty(&recv), Type::Obj(_)) || !(ctx.ast.program_reparents || shadow) {
+        // not a class instance after all, or nothing to test: hand
+        // the lowered receiver to the dispatcher so it is still
+        // evaluated once
         ctx.redispatch_lowered = Some((recv_eid, recv));
         return None;
     }
     let owned_recv = recv;
+    let guard = Guard {
+        reparent: ctx.ast.program_reparents,
+        shadow: shadow.then_some(name.as_str()),
+    };
+    if held::worth_holding(ctx, &user_args) {
+        return Some(held::lower(
+            ctx,
+            (eid, callee, args),
+            (recv_eid, recv),
+            (&name, &user_args),
+            guard,
+        ));
+    }
     Some(split_join(
         ctx,
         &recv,
+        guard,
         |ctx| {
             ctx.redispatch_lowered = Some((recv_eid, recv));
             crate::ssa_lower_call::dispatch(ctx, eid, callee, args)
@@ -80,7 +116,11 @@ pub(crate) fn guarded_getter(
     static_read: impl FnOnce(&mut LowerCtx<'_>) -> Operand,
 ) -> Operand {
     let recv = obj_val;
-    split_join(ctx, &obj_val, static_read, |ctx| {
+    let guard = Guard {
+        reparent: true,
+        shadow: None,
+    };
+    split_join(ctx, &obj_val, guard, static_read, |ctx| {
         let boxed = ctx.box_to_any(recv);
         crate::ssa_lower_any_member::lower_any_member_read(ctx, eid, boxed, name)
     })
@@ -97,7 +137,11 @@ pub(crate) fn guarded_setter(
     v: Operand,
     static_call: impl FnOnce(&mut LowerCtx<'_>),
 ) {
-    let (dyn_blk, static_blk, join_blk) = split_on_user_proto(ctx, &obj_val);
+    let guard = Guard {
+        reparent: true,
+        shadow: None,
+    };
+    let (dyn_blk, static_blk, join_blk) = split_on_guard(ctx, &obj_val, guard);
     ctx.cur_block = static_blk;
     static_call(ctx);
     store_and_join(ctx, None, Operand::ConstI64(0), join_blk);
@@ -115,16 +159,17 @@ pub(crate) fn guarded_setter(
     ctx.cur_block = join_blk;
 }
 
-/// Split on `recv`'s `FLAG_OBJ_USER_PROTO`: `static_arm` lowers the
-/// class's own answer, `dyn_arm` the any lane's OWNED Any, fitted to
-/// the static answer's type; the two meet in an entry slot.
+/// Split on `guard` over `recv`: `static_arm` lowers the class's own
+/// answer, `dyn_arm` the any lane's OWNED Any, fitted to the static
+/// answer's type; the two meet in an entry slot.
 fn split_join(
     ctx: &mut LowerCtx<'_>,
     recv: &Operand,
+    guard: Guard<'_>,
     static_arm: impl FnOnce(&mut LowerCtx<'_>) -> Operand,
     dyn_arm: impl FnOnce(&mut LowerCtx<'_>) -> Operand,
 ) -> Operand {
-    let (dyn_blk, static_blk, join_blk) = split_on_user_proto(ctx, recv);
+    let (dyn_blk, static_blk, join_blk) = split_on_guard(ctx, recv, guard);
     ctx.cur_block = static_blk;
     let static_r = static_arm(ctx);
     let ty = ctx.operand_ty(&static_r);
@@ -203,51 +248,6 @@ fn method_call_shape(
         Some(crate::check::Type::Struct(_) | crate::check::Type::ClassRef(_))
     )
     .then(|| (*obj, name.clone(), args.to_vec()))
-}
-
-/// Branch on `FLAG_OBJ_USER_PROTO` of struct `recv`: `(raised, clear,
-/// join)`. Leaves `cur_block` terminated.
-fn split_on_user_proto(
-    ctx: &mut LowerCtx<'_>,
-    recv: &Operand,
-) -> (
-    crate::ssa::BlockId,
-    crate::ssa::BlockId,
-    crate::ssa::BlockId,
-) {
-    let hdr = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Load(Type::I32, *recv, 4),
-        Type::I32,
-        None,
-    );
-    let masked = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::BinOp(
-            crate::ssa::BinOp::And,
-            Operand::Value(hdr),
-            Operand::ConstI32(USER_PROTO_BIT),
-        ),
-        Type::I32,
-        None,
-    );
-    let hit = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::ICmp(IPred::Ne, Operand::Value(masked), Operand::ConstI32(0)),
-        Type::Bool,
-        None,
-    );
-    let (dyn_blk, static_blk, join_blk) = (ctx.f.add_block(), ctx.f.add_block(), ctx.f.add_block());
-    let cb = ctx.cur_block;
-    ctx.f.set_term(
-        cb,
-        Terminator::CondBr {
-            cond: Operand::Value(hit),
-            then_blk: dyn_blk,
-            else_blk: static_blk,
-        },
-    );
-    (dyn_blk, static_blk, join_blk)
 }
 
 /// The any lane's OWNED answer `v`, fitted to the static call's result

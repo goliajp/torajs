@@ -1,0 +1,9 @@
+main self=undefined
+p self=undefined
+nav self=undefined
+div self=this card
+span self=this card
+li self=this card
+b self=class Card
+em self=this lit
+div self=this other

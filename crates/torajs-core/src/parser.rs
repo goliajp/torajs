@@ -119,6 +119,7 @@ mod ret_throw_try;
 mod stmt_contains;
 mod strict_directive;
 mod strict_reserved;
+mod this_expr;
 mod try_parse_for_of;
 mod type_ann;
 mod type_ann_fn;

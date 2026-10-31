@@ -14,7 +14,7 @@ use crate::ast::PropKey;
 mod ops;
 pub use ops::{BinOp, UnaryOp};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ExprId(pub u32);
 
 #[derive(Debug, Clone)]

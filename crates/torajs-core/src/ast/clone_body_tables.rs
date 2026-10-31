@@ -19,6 +19,33 @@
 use super::clone_body::BodyCloner;
 use crate::ast::ExprId;
 
+/// Copy every hit of the ExprId-keyed `table` to the cloned ids. An
+/// empty table costs one check.
+macro_rules! copy_map {
+    ($cloner:ident, $pairs:ident, $table:ident) => {
+        if !$cloner.ast.$table.is_empty() {
+            for (old, new) in &$pairs {
+                if let Some(v) = $cloner.ast.$table.get(old).cloned() {
+                    $cloner.ast.$table.insert(*new, v);
+                }
+            }
+        }
+    };
+}
+
+/// The set form of `copy_map`.
+macro_rules! copy_set {
+    ($cloner:ident, $pairs:ident, $($table:ident).+) => {
+        if !$cloner.ast.$($table).+.is_empty() {
+            for (old, new) in &$pairs {
+                if $cloner.ast.$($table).+.contains(old) {
+                    $cloner.ast.$($table).+.insert(*new);
+                }
+            }
+        }
+    };
+}
+
 pub(crate) fn migrate(cloner: &mut BodyCloner<'_>) {
     // ExprId-valued tables first — may extend cloner.map.
     // Clone order (new ids are minted in sequence), not hash order:
@@ -43,69 +70,51 @@ pub(crate) fn migrate(cloner: &mut BodyCloner<'_>) {
     let mut pairs: Vec<(ExprId, ExprId)> = cloner.map.iter().map(|(o, n)| (*o, *n)).collect();
     pairs.sort_unstable_by_key(|(_, n)| n.0);
 
-    macro_rules! copy_map {
-        ($table:ident) => {
-            for (old, new) in &pairs {
-                if let Some(v) = cloner.ast.$table.get(old).cloned() {
-                    cloner.ast.$table.insert(*new, v);
-                }
-            }
-        };
-    }
-    macro_rules! copy_set {
-        ($($table:ident).+) => {
-            for (old, new) in &pairs {
-                if cloner.ast.$($table).+.contains(old) {
-                    cloner.ast.$($table).+.insert(*new);
-                }
-            }
-        };
-    }
-
-    copy_map!(fn_expr_self_names);
-    copy_map!(dstr_default_names);
-    copy_map!(ary_destr_groups);
-    copy_map!(iter_destr_srcs);
-    copy_set!(dstr_deferred_rest);
-    copy_map!(undeclared_reads);
-    copy_set!(module_foreign_reads);
-    copy_set!(self_name_writes);
-    copy_set!(const_writes);
-    copy_set!(tdz_reads);
-    copy_set!(with_fallthrough_idents);
-    copy_set!(spliced_uninit_inits);
-    copy_map!(call_type_args);
-    copy_map!(regex_parse_errors);
-    copy_map!(objlit_computed_accessors);
-    copy_map!(gen_fn_exprs);
-    copy_set!(objlit_method_exprs);
-    copy_set!(objlit_shorthand_proto_exprs);
-    copy_set!(objlit_cover_init_exprs);
-    copy_set!(objlit_dup_proto_exprs);
-    copy_set!(arrlit_trailing_comma_after_rest);
-    copy_set!(dstr_default_member_loads);
-    copy_set!(index_spelled_props);
-    copy_set!(await_value_reads);
-    copy_set!(fn_expr_exprs);
-    copy_set!(template_str_calls);
+    copy_map!(cloner, pairs, fn_expr_self_names);
+    copy_map!(cloner, pairs, super_static_sites);
+    copy_map!(cloner, pairs, dstr_default_names);
+    copy_map!(cloner, pairs, ary_destr_groups);
+    copy_map!(cloner, pairs, iter_destr_srcs);
+    copy_set!(cloner, pairs, dstr_deferred_rest);
+    copy_map!(cloner, pairs, undeclared_reads);
+    copy_set!(cloner, pairs, module_foreign_reads);
+    copy_set!(cloner, pairs, self_name_writes);
+    copy_set!(cloner, pairs, const_writes);
+    copy_set!(cloner, pairs, tdz_reads);
+    copy_set!(cloner, pairs, with_fallthrough_idents);
+    copy_set!(cloner, pairs, spliced_uninit_inits);
+    copy_map!(cloner, pairs, call_type_args);
+    copy_map!(cloner, pairs, regex_parse_errors);
+    copy_map!(cloner, pairs, objlit_computed_accessors);
+    copy_map!(cloner, pairs, gen_fn_exprs);
+    copy_set!(cloner, pairs, objlit_method_exprs);
+    copy_set!(cloner, pairs, objlit_shorthand_proto_exprs);
+    copy_set!(cloner, pairs, objlit_cover_init_exprs);
+    copy_set!(cloner, pairs, objlit_dup_proto_exprs);
+    copy_set!(cloner, pairs, arrlit_trailing_comma_after_rest);
+    copy_set!(cloner, pairs, dstr_default_member_loads);
+    copy_set!(cloner, pairs, index_spelled_props);
+    copy_set!(cloner, pairs, await_value_reads);
+    copy_set!(cloner, pairs, fn_expr_exprs);
+    copy_set!(cloner, pairs, template_str_calls);
     // Its neighbour above marks the same `String(sub)` node from the
     // other side, and the two have to travel together: `desugar_with`
     // clones a value expression per guard arm, so a NESTED `with` sees
     // the clone rather than the original. Without this the clone is
     // just a name spelled `String`, and the outer object answers it.
-    copy_set!(synth_global_refs);
-    copy_set!(fnexpr_recv_faces);
-    copy_set!(fnexpr_recv_foreign_uses);
-    copy_set!(fn_shadowed_new);
-    copy_set!(fnexpr_bind_local_inits);
-    copy_set!(async_fn_value_exprs);
-    copy_set!(async_sm_value_exprs);
-    copy_set!(async_ssa.value_exprs);
-    copy_set!(async_ssa.return_calls);
+    copy_set!(cloner, pairs, synth_global_refs);
+    copy_set!(cloner, pairs, fnexpr_recv_faces);
+    copy_set!(cloner, pairs, fnexpr_recv_foreign_uses);
+    copy_set!(cloner, pairs, fn_shadowed_new);
+    copy_set!(cloner, pairs, fnexpr_bind_local_inits);
+    copy_set!(cloner, pairs, async_fn_value_exprs);
+    copy_set!(cloner, pairs, async_sm_value_exprs);
+    copy_set!(cloner, pairs, async_ssa.value_exprs);
+    copy_set!(cloner, pairs, async_ssa.return_calls);
     // the async desugar's own settle calls: a cloned body's are its
     // own too, and never reach a user's replacement of the static
-    copy_set!(synth_promise_static_calls);
-    copy_set!(await_yield_values);
+    copy_set!(cloner, pairs, synth_promise_static_calls);
+    copy_set!(cloner, pairs, await_yield_values);
     // The value names another expr of the same body: a cloned origin
     // gets the clone's id, one outside the clone keeps its own.
     for (old, new) in &pairs {
@@ -122,19 +131,19 @@ pub(crate) fn migrate(cloner: &mut BodyCloner<'_>) {
             cloner.ast.optchain_calls.insert(*new, base);
         }
     }
-    copy_set!(stack_array_literals);
-    copy_set!(paren_optchains);
-    copy_set!(paren_optchain_calls);
-    copy_set!(regex_result_props_unread);
-    copy_map!(regex_exec_record_callees);
-    copy_map!(eval_var_sites);
-    copy_set!(escaped_use_strict);
-    copy_set!(new_target_fn_exprs);
-    copy_set!(implicit_rest_arrows);
-    copy_set!(param_destr_inits);
-    copy_set!(spread_filled_args);
-    copy_map!(rest_packed_sites);
-    copy_set!(rest_packed_from);
+    copy_set!(cloner, pairs, stack_array_literals);
+    copy_set!(cloner, pairs, paren_optchains);
+    copy_set!(cloner, pairs, paren_optchain_calls);
+    copy_set!(cloner, pairs, regex_result_props_unread);
+    copy_map!(cloner, pairs, regex_exec_record_callees);
+    copy_map!(cloner, pairs, eval_var_sites);
+    copy_set!(cloner, pairs, escaped_use_strict);
+    copy_set!(cloner, pairs, new_target_fn_exprs);
+    copy_set!(cloner, pairs, implicit_rest_arrows);
+    copy_set!(cloner, pairs, param_destr_inits);
+    copy_set!(cloner, pairs, spread_filled_args);
+    copy_map!(cloner, pairs, rest_packed_sites);
+    copy_set!(cloner, pairs, rest_packed_from);
 }
 
 fn resolve_value(cloner: &mut BodyCloner<'_>, v: ExprId) -> ExprId {
