@@ -1,47 +1,72 @@
 //! The dead instructions a fold leaves: the compare it decided and
 //! the operand chain only that compare read.
 
-use crate::id_hash::HashMap;
-
-use torajs_core::ssa::{Function, InstKind, Operand, Terminator, ValueId, visit_value_operands};
+use torajs_core::ssa::{Function, InstKind, Operand, Terminator, visit_value_operands};
 
 /// Remove pure instructions whose results are no longer read
-/// anywhere (the folded compares and their operand chains). Fixpoint
-/// loop — removing a compare frees its operands.
+/// anywhere (the folded compares and their operand chains). Removing
+/// one frees its operands: a value whose last reader went has its pure
+/// defs removed in turn, until no reader goes.
 pub(super) fn sweep_dead_insts(func: &mut Function) -> u32 {
-    let mut removed = 0u32;
-    loop {
-        let mut uses: HashMap<ValueId, u32> = HashMap::default();
-        let mut bump = |v: ValueId| *uses.entry(v).or_insert(0) += 1;
-        for block in &func.blocks {
-            for inst in &block.insts {
-                visit_value_operands(&inst.kind, &mut bump);
-            }
-            match &block.term {
-                Terminator::Ret(Some(Operand::Value(v))) => bump(*v),
-                Terminator::CondBr {
-                    cond: Operand::Value(v),
-                    ..
-                } => bump(*v),
-                _ => {}
-            }
-        }
-        let mut changed = false;
-        for block in func.blocks.iter_mut() {
-            block.insts.retain(|inst| {
-                let dead = matches!(inst.result, Some(r) if !uses.contains_key(&r))
-                    && is_removable(&inst.kind);
-                if dead {
-                    removed += 1;
-                    changed = true;
+    const NONE: u32 = u32::MAX;
+    let mut uses = vec![0u32; func.values.len()];
+    // per value its last removable def, and per instruction (numbered
+    // across the blocks in order) the removable def of the same value
+    // before it: each value's removable defs as a chain
+    let mut last = vec![NONE; func.values.len()];
+    let mut prev: Vec<u32> = Vec::new();
+    let mut kinds: Vec<&InstKind> = Vec::new();
+    for block in &func.blocks {
+        for inst in &block.insts {
+            visit_value_operands(&inst.kind, |v| uses[v.0 as usize] += 1);
+            let at = kinds.len() as u32;
+            kinds.push(&inst.kind);
+            prev.push(match inst.result {
+                Some(r) if is_removable(&inst.kind) => {
+                    std::mem::replace(&mut last[r.0 as usize], at)
                 }
-                !dead
+                _ => NONE,
             });
         }
-        if !changed {
-            return removed;
+        if let Terminator::Ret(Some(Operand::Value(v)))
+        | Terminator::CondBr {
+            cond: Operand::Value(v),
+            ..
+        } = &block.term
+        {
+            uses[v.0 as usize] += 1;
         }
     }
+    let mut work: Vec<usize> = (0..last.len())
+        .filter(|&v| last[v] != NONE && uses[v] == 0)
+        .collect();
+    let mut dead = vec![false; kinds.len()];
+    let mut removed = 0u32;
+    while let Some(v) = work.pop() {
+        let mut i = last[v];
+        while i != NONE {
+            if !std::mem::replace(&mut dead[i as usize], true) {
+                removed += 1;
+                visit_value_operands(kinds[i as usize], |w| {
+                    uses[w.0 as usize] -= 1;
+                    if uses[w.0 as usize] == 0 {
+                        work.push(w.0 as usize);
+                    }
+                });
+            }
+            i = prev[i as usize];
+        }
+    }
+    if removed > 0 {
+        let mut i = 0;
+        for block in func.blocks.iter_mut() {
+            block.insts.retain(|_| {
+                i += 1;
+                !dead[i - 1]
+            });
+        }
+    }
+    removed
 }
 
 /// Side-effect-free kinds safe to drop when unused. Calls, memory
