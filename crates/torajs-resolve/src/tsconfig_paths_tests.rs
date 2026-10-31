@@ -122,3 +122,32 @@ fn jsonc_text_and_errors() {
     let err = Tsconfig::parse(r#"{"compilerOptions":{"paths":{"@x":["./x.ts"]"#).unwrap_err();
     assert_eq!(err.kind(), JsonErrorKind::UnexpectedEnd);
 }
+
+#[test]
+fn reads_the_jsx_options_as_written() {
+    let cfg = Tsconfig::parse(
+        r#"{ // jsonc
+        "compilerOptions": {"jsx": "React-JSX", "jsxFactory": "1bad",
+            "jsxFragmentFactory": "a.F", "jsxImportSource": "",},}"#,
+    )
+    .unwrap();
+    assert_eq!(cfg.jsx(), Some("React-JSX"));
+    assert_eq!(cfg.jsx_factory(), Some("1bad"));
+    assert_eq!(cfg.jsx_fragment_factory(), Some("a.F"));
+    assert_eq!(cfg.jsx_import_source(), Some(""));
+}
+
+#[test]
+fn a_jsx_option_that_is_not_a_string_is_absent() {
+    let cfg = Tsconfig::parse(
+        r#"{"compilerOptions": {"jsx": 5, "jsxFactory": ["h"],
+            "jsxFragmentFactory": null, "jsxImportSource": {}}}"#,
+    )
+    .unwrap();
+    assert_eq!(cfg.jsx(), None);
+    assert_eq!(cfg.jsx_factory(), None);
+    assert_eq!(cfg.jsx_fragment_factory(), None);
+    assert_eq!(cfg.jsx_import_source(), None);
+    // only under compilerOptions
+    assert_eq!(Tsconfig::parse(r#"{"jsx": "react"}"#).unwrap().jsx(), None);
+}
