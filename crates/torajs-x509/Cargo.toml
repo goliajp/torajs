@@ -1,0 +1,24 @@
+[package]
+name = "torajs-x509"
+description = "Dependency-free no_std X.509 building blocks: a strict zero-copy DER reader and RFC 5280 UTCTime / GeneralizedTime parsing. No allocator, no unsafe code."
+keywords = ["x509", "der", "asn1", "pki", "no-std"]
+categories = ["cryptography", "encoding", "no-std", "no-std::no-alloc", "parser-implementations"]
+readme = "README.md"
+documentation = "https://docs.rs/torajs-x509"
+license = "MIT OR Apache-2.0"
+rust-version = "1.88"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints.rust]
+warnings = "deny"
+missing_docs = "deny"
+missing_debug_implementations = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

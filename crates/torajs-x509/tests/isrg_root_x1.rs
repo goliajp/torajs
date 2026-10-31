@@ -1,0 +1,97 @@
+//! Walks the outer structure of a real certificate, ISRG Root X1 (SHA-256
+//! fingerprint 96:BC:EC:06:26:49:76:F3:74:60:77:9A:CF:28:C5:A7:CF:E8:A3:C0:
+//! AA:E1:1A:8F:FC:EE:05:C0:BD:DF:08:C6).
+
+use torajs_x509::der::{Reader, Tag};
+use torajs_x509::{Error, UnixTime};
+
+const CERT: &[u8] = include_bytes!("data/isrg-root-x1.der");
+
+// sha256WithRSAEncryption, 1.2.840.113549.1.1.11
+const SHA256_WITH_RSA: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b];
+
+struct Outline<'a> {
+    tbs: &'a [u8],
+    version: u64,
+    serial: &'a [u8],
+    not_before: UnixTime,
+    not_after: UnixTime,
+    signature: &'a [u8],
+}
+
+fn algorithm<'a>(r: &mut Reader<'a>) -> Result<&'a [u8], Error> {
+    r.read_sequence(|r| {
+        let oid = r.read_oid()?;
+        r.read_null()?;
+        Ok(oid)
+    })
+}
+
+fn outline(cert: &[u8]) -> Result<Outline<'_>, Error> {
+    Reader::read_all(cert, |r| {
+        r.read_sequence(|r| {
+            let (tbs_value, tbs) = r.read_encoded(Tag::SEQUENCE)?;
+            let (version, serial, validity) = Reader::read_all(tbs_value, |r| {
+                let version = r.read_explicit(0, |r| r.read_u64())?;
+                let serial = r.read_nonnegative_integer()?;
+                assert_eq!(algorithm(r)?, SHA256_WITH_RSA);
+                r.read(Tag::SEQUENCE)?; // issuer
+                let validity = r.read_sequence(|r| Ok((r.read_time()?, r.read_time()?)))?;
+                r.read(Tag::SEQUENCE)?; // subject
+                r.read(Tag::SEQUENCE)?; // subjectPublicKeyInfo
+                assert!(r.read_optional(Tag::context_primitive(1))?.is_none());
+                assert!(r.read_optional(Tag::context_primitive(2))?.is_none());
+                assert!(
+                    r.read_optional_explicit(3, |r| r.read(Tag::SEQUENCE))?
+                        .is_some()
+                );
+                Ok((version, serial, validity))
+            })?;
+            assert_eq!(algorithm(r)?, SHA256_WITH_RSA);
+            let signature = r.read_bit_string_bytes()?;
+            Ok(Outline {
+                tbs,
+                version,
+                serial,
+                not_before: validity.0,
+                not_after: validity.1,
+                signature,
+            })
+        })
+    })
+}
+
+#[test]
+fn validity_matches_openssl() {
+    // `openssl x509 -noout -dates`:
+    //   notBefore=Jun  4 11:04:38 2015 GMT
+    //   notAfter=Jun  4 11:04:38 2035 GMT
+    let o = outline(CERT).unwrap();
+    assert_eq!(o.not_before, UnixTime::from_secs(1_433_415_878));
+    assert_eq!(o.not_after, UnixTime::from_secs(2_064_567_878));
+}
+
+#[test]
+fn outer_structure() {
+    let o = outline(CERT).unwrap();
+    assert_eq!(CERT.len(), 1391);
+    // tbsCertificate starts after the 4-byte outer header and spans 855 bytes
+    assert_eq!(o.tbs, &CERT[4..4 + 855]);
+    assert_eq!(o.version, 2);
+    assert_eq!(
+        o.serial,
+        &[
+            0x82, 0x10, 0xcf, 0xb0, 0xd2, 0x40, 0xe3, 0x59, 0x44, 0x63, 0xe0, 0xbb, 0x63, 0x82,
+            0x8b, 0x00
+        ]
+    );
+    assert_eq!(o.signature.len(), 512);
+}
+
+#[test]
+fn truncated_or_extended_certificate_is_rejected() {
+    assert_eq!(outline(&CERT[..CERT.len() - 1]).err(), Some(Error::BadDer));
+    let mut extended = CERT.to_vec();
+    extended.push(0);
+    assert_eq!(outline(&extended).err(), Some(Error::TrailingData));
+}

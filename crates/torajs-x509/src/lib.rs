@@ -1,0 +1,45 @@
+//! Dependency-free X.509 building blocks for `no_std` targets.
+//!
+//! The crate has no dependencies, never allocates and never reads a clock:
+//! the current time is a [`UnixTime`] value passed in by the caller.
+//!
+//! # Contents
+//!
+//! | item | contents |
+//! |---|---|
+//! | [`der`] | a strict zero-copy DER reader (X.690 §10) |
+//! | [`UnixTime`] | seconds since the Unix epoch, parsed from `UTCTime` and `GeneralizedTime` as RFC 5280 §4.1.2.5 profiles them |
+//! | [`Error`] | why an input was rejected |
+//!
+//! Certificate parsing, path validation and host-name matching build on
+//! these and are not part of this version.
+//!
+//! # Example
+//!
+//! ```
+//! use torajs_x509::UnixTime;
+//! use torajs_x509::der::{Reader, Tag};
+//!
+//! // Validity ::= SEQUENCE { notBefore UTCTime, notAfter GeneralizedTime }
+//! let mut input = vec![0x30, 0x20, 0x17, 0x0d];
+//! input.extend_from_slice(b"490101000000Z");
+//! input.extend_from_slice(&[0x18, 0x0f]);
+//! input.extend_from_slice(b"20500101000000Z");
+//!
+//! let (not_before, not_after) = Reader::read_all(&input, |r| {
+//!     r.read_sequence(|r| Ok((r.read_time()?, r.read_time()?)))
+//! })
+//! .unwrap();
+//! assert_eq!(not_before, UnixTime::from_secs(2_493_072_000));
+//! assert_eq!(not_after, UnixTime::from_secs(2_524_608_000));
+//! ```
+
+#![no_std]
+#![forbid(unsafe_code)]
+
+pub mod der;
+mod error;
+mod time;
+
+pub use error::Error;
+pub use time::UnixTime;
