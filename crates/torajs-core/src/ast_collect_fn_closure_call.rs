@@ -6,6 +6,7 @@
 
 use crate::ast::{Expr, ExprId, is_fn_like_ann};
 use crate::ast_collect_fn_closure::FnToClosureCollector;
+use std::collections::HashSet;
 
 mod any_recv;
 
@@ -74,6 +75,7 @@ impl<'a> FnToClosureCollector<'a> {
                     None => true,
                     Some(a) => {
                         a.trim() == "any"
+                            || union_slot(self.union_aliases, a)
                             || (is_fn_like_ann(a) && a.contains("__rest("))
                             // Generic-param axis: a param annotated
                             // with one of the callee's own TypeVars
@@ -431,4 +433,14 @@ impl<'a> FnToClosureCollector<'a> {
             }
         }
     }
+}
+
+/// Whether a parameter annotated `ann` (directly or through one of the
+/// `union_aliases`, with or without type arguments) is a union, whose
+/// slot holds any value boxed: a function passed there is its function
+/// object (`type C = string | ((p: P) => R)`).
+pub(crate) fn union_slot(union_aliases: &HashSet<String>, ann: &str) -> bool {
+    let ann = ann.trim();
+    let head = ann.split_once('<').map_or(ann, |(h, _)| h);
+    ann.starts_with("__union(") || (!union_aliases.is_empty() && union_aliases.contains(head))
 }

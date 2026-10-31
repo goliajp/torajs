@@ -16,6 +16,8 @@ use super::{Ast, Expr, ExprId, GenericStructDecls, Param, PropKey, Stmt, is_fn_l
 // Decl synthesis lives in the sibling (402-01 file split); the
 // re-export keeps both callers' `forwarders_object::` paths intact.
 pub(super) use super::forwarders_object_synth::synthesize_forwarder_decls;
+use crate::ast_collect_fn_closure_call::union_slot;
+use std::collections::HashSet;
 
 /// P3.closure-in-struct-field — rewrites TypeDecl / ClassDecl field
 /// types from `__fn(P)->(R)` (parser's internal form of `(P)=>R`) to
@@ -141,6 +143,7 @@ fn snapshot_type_field_anns(
 ) -> (
     std::collections::HashMap<String, std::collections::HashMap<PropKey, String>>,
     GenericStructDecls,
+    HashSet<String>,
 ) {
     let mut struct_field_anns = std::collections::HashMap::new();
     let mut generic_field_anns = std::collections::HashMap::new();
@@ -158,12 +161,35 @@ fn snapshot_type_field_anns(
             }
         }
     }
-    (struct_field_anns, generic_field_anns)
+    let union_aliases = union_aliases(&struct_field_anns);
+    (struct_field_anns, generic_field_anns, union_aliases)
+}
+
+/// The aliases naming a union, directly or through other aliases
+/// (`type C = D` over `type D = string | (() => R)`); a generic one
+/// (`type G<X> = X | (() => X)`) is listed by its head.
+fn union_aliases(
+    struct_field_anns: &std::collections::HashMap<
+        String,
+        std::collections::HashMap<PropKey, String>,
+    >,
+) -> HashSet<String> {
+    let alias_of = |n: &String| struct_field_anns[n].get(&PropKey::from("__alias__"));
+    let mut out: HashSet<String> = HashSet::new();
+    loop {
+        let grown: Vec<String> = (struct_field_anns.keys())
+            .filter(|n| !out.contains(*n))
+            .filter(|n| alias_of(n).is_some_and(|a| union_slot(&out, a)))
+            .cloned()
+            .collect();
+        if grown.is_empty() {
+            return out;
+        }
+        out.extend(grown);
+    }
 }
 
 pub fn synthesize_fn_to_closure_forwarders(ast: &mut Ast) {
-    use std::collections::HashSet;
-
     let (mut fn_sigs, existing_forwarders, fn_type_params) = snapshot_fn_sigs(ast);
     let block_scoped = super::namedfn_rebound_scope::refuse_rebound_names(ast, &mut fn_sigs);
     // 424-04 — census the fn-typed bindings whose store faces
@@ -183,7 +209,7 @@ pub fn synthesize_fn_to_closure_forwarders(ast: &mut Ast) {
         return;
     }
 
-    let (struct_field_anns, generic_field_anns) = snapshot_type_field_anns(ast);
+    let (struct_field_anns, generic_field_anns, union_aliases) = snapshot_type_field_anns(ast);
 
     // RFC 20260806 — which builtin methods this module might patch.
     // A patched one stands down to the any-lane, so a fn-name
@@ -259,6 +285,7 @@ pub fn synthesize_fn_to_closure_forwarders(ast: &mut Ast) {
         fn_sigs: &fn_sigs,
         fn_type_params: &fn_type_params,
         struct_field_anns: &struct_field_anns,
+        union_aliases: &union_aliases,
         generic_field_anns: &generic_field_anns,
         any_bindings: &any_bindings,
         new_init_bindings: &new_init_bindings,
