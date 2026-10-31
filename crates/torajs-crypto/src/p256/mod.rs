@@ -1,5 +1,5 @@
-//! Elliptic-curve Diffie-Hellman on P-256 (secp256r1; SEC1 v2 §3.3.1,
-//! NIST SP 800-56A).
+//! Elliptic-curve Diffie-Hellman (SEC1 v2 §3.3.1, NIST SP 800-56A) and
+//! ECDSA signature verification (FIPS 186-5 §6.4.2) on P-256 (secp256r1).
 //!
 //! ```
 //! use torajs_crypto::p256::{PublicKey, SecretKey};
@@ -33,8 +33,13 @@
 //! checked when decoded: [`PublicKey::from_sec1`] rejects coordinates of
 //! `p` or more, points off the curve and the point at infinity, so a
 //! [`PublicKey`] always lies in the prime-order group.
+//!
+//! [`PublicKey::verify`] checks a [`Signature`] read from strict DER
+//! ([`Signature::from_der`]) or from the fixed-length `r || s` form
+//! ([`Signature::from_bytes`]) against a digest the caller computed.
 #![forbid(unsafe_code)]
 
+mod ecdsa;
 mod params;
 #[cfg(test)]
 mod tests;
@@ -48,6 +53,8 @@ use crate::ec::point::Projective;
 use crate::ec::sec1;
 use crate::rand::{EntropyError, EntropySource};
 use params::P256;
+
+pub use ecdsa::{InvalidSignature, MAX_DER_LEN, Signature};
 
 type Point = Projective<P256, 4>;
 

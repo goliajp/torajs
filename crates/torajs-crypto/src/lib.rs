@@ -22,7 +22,7 @@
 //! | [`gcm`] | AES-128 / 192 / 256-GCM (NIST SP 800-38D) |
 //! | [`chacha20poly1305`] | ChaCha20-Poly1305 (RFC 8439) |
 //! | [`x25519`] | X25519 Diffie-Hellman (RFC 7748) |
-//! | [`p256`] | P-256 (secp256r1) Diffie-Hellman, SEC1 public keys |
+//! | [`p256`] | P-256 (secp256r1) Diffie-Hellman, SEC1 public keys, ECDSA verification (DER and fixed-length signatures) |
 //! | [`rand`] | the [`EntropySource`](rand::EntropySource) trait callers implement |
 //! | [`cpu`] | [`CpuFeatures`](cpu::CpuFeatures), the hardware capabilities a caller vouches for, and [`with_data_independent_timing`](cpu::with_data_independent_timing) |
 //!

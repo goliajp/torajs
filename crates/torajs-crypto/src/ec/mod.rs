@@ -1,12 +1,14 @@
 //! Arithmetic on short Weierstrass curves `y^2 = x^3 - 3x + b` over a
 //! prime field with `p = 3 mod 4`, generic over the curve constants: point
-//! addition and doubling, SEC1 point encoding and constant-time scalar
-//! multiplication.
+//! addition and doubling, SEC1 point encoding, constant-time scalar
+//! multiplication, and ECDSA verification with its DER signature encoding.
 #![forbid(unsafe_code)]
 
+pub(crate) mod der;
 pub(crate) mod mul;
 pub(crate) mod point;
 pub(crate) mod sec1;
+pub(crate) mod sig;
 
 use core::fmt;
 
@@ -30,6 +32,8 @@ pub(crate) trait Curve<const N: usize>: Copy + fmt::Debug {
     /// `(p + 1) / 4`, the exponent that gives a square root when
     /// `p = 3 mod 4`.
     const SQRT_EXP: [u64; N] = plus_one_quarter(&Self::FIELD.modulus);
+    /// `n - 2`, the exponent of inversion modulo the group order.
+    const ORDER_INV_EXP: [u64; N] = minus_two(&Self::ORDER.modulus);
 }
 
 /// `p - 2` for an odd `p > 2`.

@@ -15,6 +15,8 @@ allocator.
 - P-256 Diffie-Hellman (SEC1, NIST SP 800-56A): complete projective point
   formulas, a constant-time fixed-window scalar multiplication, and SEC1
   public keys (uncompressed and compressed) checked against the curve
+- P-256 ECDSA verification (FIPS 186-5) of signatures in strict DER or the
+  fixed-length `r || s` form, with DER encoding of signatures
 - constant-time comparison and selection, and a wiping routine for secrets
 - an `EntropySource` trait for callers to supply randomness
 - a `CpuFeatures` value for callers to supply detected CPU capabilities
@@ -127,10 +129,12 @@ and the RFC 7748 X25519 vectors (single-call, iterated 1 and 1000 times, and
 the Diffie-Hellman example; the one-million-iteration vector is an ignored
 test), and P-256 multiples of the generator (the NIST point-multiplication
 vectors, `[n - 1]G = -G`, `[n]G` at infinity) with SEC1 round trips and
-rejections. `tests/wycheproof.rs`, `tests/wycheproof_aead.rs`,
-`tests/wycheproof_x25519.rs` and `tests/wycheproof_ec.rs` run the Project
-Wycheproof HMAC, HKDF, AES-GCM, ChaCha20-Poly1305, X25519 and P-256 ECDH
-(`ecpoint` encoding) vectors (the JSON files
+rejections, the RFC 6979 P-256 / SHA-256 signature, and one rejection test
+per kind of non-DER signature encoding. `tests/wycheproof.rs`,
+`tests/wycheproof_aead.rs`, `tests/wycheproof_x25519.rs` and
+`tests/wycheproof_ec.rs` run the Project Wycheproof HMAC, HKDF, AES-GCM,
+ChaCha20-Poly1305, X25519, P-256 ECDH (`ecpoint` encoding) and P-256 ECDSA
+with SHA-256 (DER and P1363 signatures) vectors (the JSON files
 under `tests/data` come from Project Wycheproof and are licensed under
 Apache-2.0); AES-GCM and ChaCha20-Poly1305 vectors run on both the portable
 and the hardware path. A unit test compares the two AES-GCM paths on 100 000

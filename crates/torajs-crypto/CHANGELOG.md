@@ -46,3 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   errors. Public keys off the curve, with a coordinate of `p` or more, or
   at infinity are rejected when decoded; the secret key and shared secret
   are wiped on drop.
+- `p256`: ECDSA verification (FIPS 186-5) with `PublicKey::verify` over a
+  caller-computed digest, `Signature` (`from_der` for strict DER,
+  `from_bytes` for the fixed-length `r || s` form, `to_der`, `to_bytes`),
+  `MAX_DER_LEN` and the `InvalidSignature` error. BER encodings, negative
+  or redundantly padded integers, trailing bytes, and `r` or `s` outside
+  `[1, n - 1]` are rejected.
