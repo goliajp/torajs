@@ -25,18 +25,19 @@ use torajs_core::ssa::{
 use super::operand::materialize_operand_gpr;
 use super::write_u32;
 use crate::enc::{ldr_x_imm12, mov_x_reg};
+use crate::isa::{Arm64, Isa};
 use crate::reg::{Gpr, Reg};
 use crate::regalloc::Assignment;
 use std::borrow::Cow;
 use torajs_core::ssa::id_hash::{HashMap, HashSet};
 
-pub(crate) const PIN_LEN: Gpr = Gpr::X27;
-pub(crate) const PIN_DATA: Gpr = Gpr::X28;
-/// The registers of a cluster's scalars, by `PinWord::Scalar` index.
-pub(crate) const PIN_SCALARS: [Gpr; 2] = [Gpr::X26, Gpr::X25];
-
 /// Every pinned register, in the order the roles reserve them.
-const PINNED: [Gpr; 4] = [PIN_LEN, PIN_DATA, PIN_SCALARS[0], PIN_SCALARS[1]];
+const PINNED: [Gpr; 4] = [
+    Arm64::PIN_LEN,
+    Arm64::PIN_DATA,
+    Arm64::PIN_SCALARS[0],
+    Arm64::PIN_SCALARS[1],
+];
 
 /// A role's `u8` is the number of the cluster's scalars.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -102,11 +103,14 @@ impl PinRole {
     /// its length into x27 and its data pointer over the field.
     pub(crate) fn emit_entry_loads(self, bytes: &mut Vec<u8>) {
         if let PinRole::Entry(off, _) = self {
-            write_u32(bytes, ldr_x_imm12(PIN_DATA, Gpr::X0, off));
-            write_u32(bytes, ldr_x_imm12(PIN_LEN, PIN_DATA, ARR_LEN_OFF as u32));
+            write_u32(bytes, ldr_x_imm12(Arm64::PIN_DATA, Gpr::X0, off));
             write_u32(
                 bytes,
-                ldr_x_imm12(PIN_DATA, PIN_DATA, ARR_DATA_PTR_OFF as u32),
+                ldr_x_imm12(Arm64::PIN_LEN, Arm64::PIN_DATA, ARR_LEN_OFF as u32),
+            );
+            write_u32(
+                bytes,
+                ldr_x_imm12(Arm64::PIN_DATA, Arm64::PIN_DATA, ARR_DATA_PTR_OFF as u32),
             );
         }
     }
@@ -115,9 +119,9 @@ impl PinRole {
 /// The register a `Pinned` value of `word` lives in.
 pub(crate) fn home(word: PinWord) -> Gpr {
     match word {
-        PinWord::Len => PIN_LEN,
-        PinWord::Data => PIN_DATA,
-        PinWord::Scalar(k) => PIN_SCALARS[k as usize],
+        PinWord::Len => Arm64::PIN_LEN,
+        PinWord::Data => Arm64::PIN_DATA,
+        PinWord::Scalar(k) => Arm64::PIN_SCALARS[k as usize],
     }
 }
 
@@ -221,7 +225,7 @@ fn fused_sets(func: &Function) -> Vec<(u32, Gpr)> {
 /// The pinned values of `func` when the pool holds back the pinned
 /// registers, which only a cluster member's does.
 pub(crate) fn pinned_homes(func: &Function, reserved: &[Gpr]) -> Vec<(u32, Gpr)> {
-    match reserved.contains(&PIN_LEN) {
+    match reserved.contains(&Arm64::PIN_LEN) {
         true => pinned_values(func),
         false => Vec::new(),
     }

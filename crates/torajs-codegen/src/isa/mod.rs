@@ -56,4 +56,21 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// save covers whatever width the convention preserves for an
     /// `f64`.
     const FP_CALLEE_SAVED_SCRATCH: &'static [Fpr];
+
+    /// Callee-saved integer register in which a user function hands a
+    /// pending throw back to its caller, so the probe after a call
+    /// tests one register.
+    const THROW_REG: Gpr;
+
+    /// Callee-saved integer register a pin cluster keeps its pinned
+    /// array's length in.
+    const PIN_LEN: Gpr;
+
+    /// Callee-saved integer register a pin cluster keeps its pinned
+    /// array's data pointer in.
+    const PIN_DATA: Gpr;
+
+    /// Callee-saved integer registers of a pin cluster's scalars, by
+    /// `PinWord::Scalar` index.
+    const PIN_SCALARS: &'static [Gpr];
 }

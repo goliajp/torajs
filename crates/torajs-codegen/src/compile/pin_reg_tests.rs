@@ -1,6 +1,7 @@
-use super::pin_reg::{PIN_DATA, PIN_LEN, PIN_SCALARS, PinRole, home};
+use super::pin_reg::{PinRole, home};
 use super::{ModuleFacts, compile_function_at};
 use crate::enc::{add_imm, ldr_x_imm12, mov_x_reg};
+use crate::isa::{Arm64, Isa};
 use crate::reg::{Gpr, Reg};
 use torajs_core::ssa::{
     BinOp, FuncId, Function, IPred, InstKind, Module, Operand, PinRegs, PinWord, StructId,
@@ -102,9 +103,9 @@ fn an_entry_loads_the_two_words_from_its_receiver_and_calls_its_body() {
     let m = module();
     let w = words(&m, ENTRY);
     let loads = [
-        ldr_x_imm12(PIN_DATA, Gpr::X0, OFF as u32),
-        ldr_x_imm12(PIN_LEN, PIN_DATA, 8),
-        ldr_x_imm12(PIN_DATA, PIN_DATA, 32),
+        ldr_x_imm12(Arm64::PIN_DATA, Gpr::X0, OFF as u32),
+        ldr_x_imm12(Arm64::PIN_LEN, Arm64::PIN_DATA, 8),
+        ldr_x_imm12(Arm64::PIN_DATA, Arm64::PIN_DATA, 32),
     ];
     let at = (w.windows(3))
         .position(|s| s == loads)
@@ -125,7 +126,7 @@ fn an_entry_loads_the_two_words_from_its_receiver_and_calls_its_body() {
 fn a_body_reads_the_registers_and_gives_no_other_value_them() {
     let m = module();
     let f = &m.funcs[BODY.0 as usize];
-    let reserved = [PIN_LEN, PIN_DATA];
+    let reserved = [Arm64::PIN_LEN, Arm64::PIN_DATA];
     let a = crate::linear_scan::allocate_linear_scan_reserving(f, Default::default(), &reserved);
     for (i, _) in f.values.iter().enumerate() {
         let v = torajs_core::ssa::ValueId(i as u32);
@@ -133,8 +134,8 @@ fn a_body_reads_the_registers_and_gives_no_other_value_them() {
             continue;
         }
         let want = match i {
-            1 => Some(PIN_LEN),
-            2 => Some(PIN_DATA),
+            1 => Some(Arm64::PIN_LEN),
+            2 => Some(Arm64::PIN_DATA),
             _ => None,
         };
         match (a.of(v), want) {
@@ -157,11 +158,14 @@ fn a_cluster_with_scalars_reserves_and_saves_their_registers_too() {
     let plan = ModuleFacts::of(&m).pin;
     assert_eq!(plan.role(ENTRY), PinRole::Entry(OFF as u32, 2));
     assert_eq!(plan.role(BODY), PinRole::Inner(1));
-    assert_eq!(plan.role(BODY).reserved(), [PIN_LEN, PIN_DATA, Gpr::X26]);
-    let saved = [PIN_LEN, PIN_DATA, Gpr::X26, Gpr::X25];
+    assert_eq!(
+        plan.role(BODY).reserved(),
+        [Arm64::PIN_LEN, Arm64::PIN_DATA, Gpr::X26]
+    );
+    let saved = [Arm64::PIN_LEN, Arm64::PIN_DATA, Gpr::X26, Gpr::X25];
     let mask = saved.iter().fold(0u32, |m, g| m | (1 << g.idx()));
     assert_eq!(plan.role(ENTRY).saved_mask(), mask);
-    assert_eq!(home(PinWord::Scalar(0)), PIN_SCALARS[0]);
+    assert_eq!(home(PinWord::Scalar(0)), Arm64::PIN_SCALARS[0]);
     assert_eq!(home(PinWord::Scalar(1)), Gpr::X25);
 }
 
@@ -169,8 +173,11 @@ fn a_cluster_with_scalars_reserves_and_saves_their_registers_too() {
 fn a_cluster_without_scalars_keeps_the_two_registers() {
     let plan = ModuleFacts::of(&module()).pin;
     assert_eq!(plan.role(BODY), PinRole::Inner(0));
-    assert_eq!(plan.role(BODY).reserved(), [PIN_LEN, PIN_DATA]);
-    let mask = (1 << PIN_LEN.idx()) | (1 << PIN_DATA.idx());
+    assert_eq!(
+        plan.role(BODY).reserved(),
+        [Arm64::PIN_LEN, Arm64::PIN_DATA]
+    );
+    let mask = (1 << Arm64::PIN_LEN.idx()) | (1 << Arm64::PIN_DATA.idx());
     assert_eq!(plan.role(ENTRY).saved_mask(), mask);
 }
 

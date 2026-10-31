@@ -124,6 +124,12 @@ impl Isa for Arm64 {
         Fpr::V14,
         Fpr::V15,
     ];
+
+    const THROW_REG: Gpr = Gpr::X21;
+
+    const PIN_LEN: Gpr = Gpr::X27;
+    const PIN_DATA: Gpr = Gpr::X28;
+    const PIN_SCALARS: &'static [Gpr] = &[Gpr::X26, Gpr::X25];
 }
 
 #[cfg(test)]

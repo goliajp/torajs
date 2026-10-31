@@ -60,9 +60,6 @@ use torajs_core::ssa::{Block, FuncId, Function, InstKind, Module, Terminator};
 
 use super::throw_probe::ProbedCalls;
 use super::throw_reg_lax::{self, LaxCall};
-use crate::reg::Gpr;
-
-pub(crate) const THROW_REG: Gpr = Gpr::X21;
 
 const THROW_TAKE: &str = "__torajs_throw_take";
 
