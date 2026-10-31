@@ -80,3 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `p256`, `p384`: scalar multiplication uses 5-bit signed (Booth) windows
   over a 16-entry table instead of 4-bit unsigned windows, still reading
   every table entry for each window.
+- `p256`: multiples of the generator (`SecretKey::public_key`,
+  `SecretKey::sign` and the `[u1] G` half of `PublicKey::verify`) use a
+  comb over a precomputed table of 352 affine points (22 KiB) with 6-bit
+  signed windows, reading the whole 32-entry table for each window.

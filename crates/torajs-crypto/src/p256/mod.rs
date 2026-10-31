@@ -33,12 +33,15 @@
 //! ```
 //!
 //! Points are added with complete projective formulas, so no input takes a
-//! special-case path. The scalar multiplication uses 5-bit signed windows
-//! and reads its whole table for every window through masked selects; the
-//! secret scalar never decides a branch or an index. Public keys are
-//! checked when decoded: [`PublicKey::from_sec1`] rejects coordinates of
-//! `p` or more, points off the curve and the point at infinity, so a
-//! [`PublicKey`] always lies in the prime-order group.
+//! special-case path. Multiples of the generator (key generation and
+//! signing) use a comb over a precomputed table of 352 affine points
+//! (22 KiB) with 6-bit signed windows; other points use 5-bit signed
+//! windows over a 16-entry table built per call. Every lookup reads its
+//! whole table through masked selects; the secret scalar never decides a
+//! branch or an index. Public keys are checked when decoded:
+//! [`PublicKey::from_sec1`] rejects coordinates of `p` or more, points off
+//! the curve and the point at infinity, so a [`PublicKey`] always lies in
+//! the prime-order group.
 //!
 //! [`PublicKey::verify`] checks a [`Signature`] read from strict DER
 //! ([`Signature::from_der`]) or from the fixed-length `r || s` form
@@ -51,6 +54,10 @@ mod ecdsa;
 mod params;
 #[cfg(test)]
 mod sign_tests;
+mod table;
+mod table_data;
+#[cfg(test)]
+mod table_tests;
 #[cfg(test)]
 mod tests;
 

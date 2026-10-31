@@ -3,9 +3,9 @@
 //!
 //! Addition and doubling are the complete formulas for `a = -3` of Renes,
 //! Costello and Batina, "Complete addition formulas for prime order
-//! elliptic curves" (2015), Algorithms 4 and 6. They hold for every pair
-//! of inputs, the point at infinity and `P + P` and `P + (-P)` included,
-//! so no operation looks at its operands to pick a formula.
+//! elliptic curves" (2015), Algorithms 4, 5 (mixed) and 6. They hold for
+//! every pair of inputs, the point at infinity and `P + P` and `P + (-P)`
+//! included, so no operation looks at its operands to pick a formula.
 #![forbid(unsafe_code)]
 
 use core::marker::PhantomData;
@@ -68,6 +68,43 @@ impl<C: Curve<N>, const N: usize> Projective<C, N> {
         let x3 = f.add(&t1, &x3);
         let y3 = f.mul(b, &y3);
         let t2 = f.add(&t2, &f.add(&t2, &t2));
+        let y3 = f.sub(&f.sub(&y3, &t2), &t0);
+        let y3 = f.add(&y3, &f.add(&y3, &y3));
+        let t0 = f.sub(&f.add(&t0, &f.add(&t0, &t0)), &t2);
+        let t1 = f.mul(&t4, &y3);
+        let t2 = f.mul(&t0, &y3);
+        let y3 = f.add(&f.mul(&x3, &z3), &t2);
+        let x3 = f.sub(&f.mul(&t3, &x3), &t1);
+        let z3 = f.add(&f.mul(&t4, &z3), &f.mul(&t3, &t0));
+        Projective {
+            x: x3,
+            y: y3,
+            z: z3,
+            curve: PhantomData,
+        }
+    }
+
+    /// `self + (x2, y2)` for an affine point (Montgomery form), Algorithm 5
+    /// (11 multiplications, 2 by `b`): Algorithm 4 with `Z2 = 1`. Complete
+    /// for every `self`; the affine operand cannot be the point at
+    /// infinity, and a caller that may hold none selects `self` instead.
+    pub(crate) fn add_affine(&self, x2: &[u64; N], y2: &[u64; N]) -> Self {
+        let f = &C::FIELD;
+        let b = &C::B;
+        let (x1, y1, z1) = (&self.x, &self.y, &self.z);
+        let t0 = f.mul(x1, x2);
+        let t1 = f.mul(y1, y2);
+        let t3 = f.mul(&f.add(x1, y1), &f.add(x2, y2));
+        let t3 = f.sub(&t3, &f.add(&t0, &t1));
+        let t4 = f.add(&f.mul(y2, z1), y1);
+        let y3 = f.add(&f.mul(x2, z1), x1);
+        let z3 = f.mul(b, z1);
+        let x3 = f.sub(&y3, &z3);
+        let x3 = f.add(&x3, &f.add(&x3, &x3));
+        let z3 = f.sub(&t1, &x3);
+        let x3 = f.add(&t1, &x3);
+        let y3 = f.mul(b, &y3);
+        let t2 = f.add(z1, &f.add(z1, z1));
         let y3 = f.sub(&f.sub(&y3, &t2), &t0);
         let y3 = f.add(&y3, &f.add(&y3, &y3));
         let t0 = f.sub(&f.add(&t0, &f.add(&t0, &t0)), &t2);

@@ -2,12 +2,11 @@
 //!
 //! Digests, signatures and public keys are public, so verification
 //! branches on them and makes no constant-time claim. It still computes
-//! `[u1] G + [u2] Q` with two calls of the constant-time [`scalar_mul`]
-//! and one complete addition: that reuses the audited code and its
-//! complete formulas, which are correct for every input, at about twice
-//! the cost of one multiplication. A joint (Shamir) variable-time ladder
-//! would be faster and is new code to get right; it belongs with the
-//! precomputed generator table.
+//! `[u1] G + [u2] Q` with the constant-time [`Curve::mul_base`] and
+//! [`scalar_mul`] and one complete addition, reusing the audited code and
+//! its complete formulas, which are correct for every input. With a
+//! generator table `[u1] G` costs a fraction of `[u2] Q`, so a joint
+//! (Shamir) ladder would save little more than the doublings it shares.
 #![forbid(unsafe_code)]
 
 use super::Curve;
@@ -58,7 +57,7 @@ pub(crate) fn verify<C: Curve<N>, const N: usize>(
     // also where e is reduced mod n
     let u1 = order.mul(&e, &w);
     let u2 = order.mul(r, &w);
-    let p = scalar_mul(&Projective::GENERATOR, &u1).add(&scalar_mul(q, &u2));
+    let p = C::mul_base(&u1).add(&scalar_mul(q, &u2));
     let f = &C::FIELD;
     if f.is_zero(&p.z).reveal() {
         return false;

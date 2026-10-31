@@ -13,8 +13,10 @@ allocator.
 - X25519 Diffie-Hellman (RFC 7748), a constant-time Montgomery ladder that
   rejects low-order peer keys
 - P-256 Diffie-Hellman (SEC1, NIST SP 800-56A): complete projective point
-  formulas, a constant-time fixed-window scalar multiplication, and SEC1
-  public keys (uncompressed and compressed) checked against the curve
+  formulas, constant-time scalar multiplication (a comb over a 22 KiB
+  precomputed table for the generator, signed 5-bit windows for other
+  points), and SEC1 public keys (uncompressed and compressed) checked
+  against the curve
 - P-256 ECDSA verification (FIPS 186-5) of signatures in strict DER or the
   fixed-length `r || s` form, with DER encoding of signatures
 - P-256 ECDSA signing with RFC 6979 nonces hedged with caller-supplied
