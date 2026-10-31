@@ -74,6 +74,9 @@ pub(super) struct ResolveState {
     /// ExprId.
     pub(super) default_bound_as: HashMap<PathBuf, String>,
     pub(super) ledger: static_resolution::LedgerState,
+    /// Whether the entry's static closure is still being walked —
+    /// [`super::load_lib::pop_phased`] clears it once that drains.
+    pub(super) static_phase: bool,
     /// Module-evaluation statements per dynamic-import candidate,
     /// keyed by its `__dyn_ns_c<k>` alias — see `LibRequest::deferred`.
     pub(super) dyn_eval_bodies: HashMap<String, Vec<Stmt>>,
@@ -116,6 +119,7 @@ impl ResolveState {
             ambiguous_locals: HashSet::new(),
             default_bound_as: HashMap::new(),
             ledger: static_resolution::LedgerState::default(),
+            static_phase: true,
             dyn_eval_bodies: HashMap::new(),
             type_aliases: entry_type_aliases(ast, base_dir, conditions),
         }

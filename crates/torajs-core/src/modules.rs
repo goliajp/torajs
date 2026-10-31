@@ -117,7 +117,6 @@ pub fn resolve_imports(
     let mut dyn_work = st
         .work
         .split_off(st.work.len() - entry_seed.dyn_roots.len());
-    let mut static_phase = true;
 
     while let Some(WorkItem {
         path: target_path,
@@ -127,7 +126,7 @@ pub fn resolve_imports(
         namespace_alias,
         ns_star_feed,
         types_only,
-    }) = pop_phased(&mut st.work, &mut dyn_work, &mut static_phase)
+    }) = pop_phased(&mut st.work, &mut dyn_work, &mut st.static_phase)
     {
         if types_only {
             types_lane::walk_types(ast, &mut st, &target_path, base_dir, conditions)?;
@@ -172,7 +171,7 @@ pub fn resolve_imports(
             &target_path,
             entry_seed.entry_path.as_deref(),
             side_effect_only,
-            static_phase,
+            st.static_phase,
             namespace_alias
                 .as_ref()
                 .is_some_and(|a| entry_seed.dyn_roots.iter().any(|(_, n)| n == a)),
