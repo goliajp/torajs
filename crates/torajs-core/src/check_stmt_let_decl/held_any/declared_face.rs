@@ -59,7 +59,24 @@ pub(crate) fn check_args(
     let Some((name, Type::Function(params, _))) = declared(c, ast, callee) else {
         return Ok(());
     };
-    check_params(c, ast, params, args, &format!(" to `{name}`"))
+    check_params(
+        c,
+        ast,
+        params,
+        args,
+        &format!(" to `{}`", spelled(ast, name)),
+    )
+}
+
+/// The name a namespace import reads the declaration `local` under
+/// (`Ast::namespace_bindings`), which differs from `local` where the
+/// module merge renamed a colliding declaration; `local` otherwise.
+fn spelled<'a>(ast: &'a Ast, local: &'a str) -> &'a str {
+    (ast.namespace_bindings.values().flatten())
+        .filter(|(_, l)| l == local)
+        .map(|(export, _)| export.as_str())
+        .min()
+        .unwrap_or(local)
 }
 
 /// The declared return type of the call `eid` of a declared function;

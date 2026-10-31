@@ -169,6 +169,19 @@ fn a_call_in_a_javascript_module_is_not_held_to_the_declaration() {
 }
 
 #[test]
+fn a_refusal_names_the_declaration_as_the_source_spells_it() {
+    // the entry's own `greet` makes the merge rename the package's
+    let main = "import * as p from \"pkg\";\nconst greet = 1;\nconsole.log(p.greet(), greet);\n";
+    let files = [
+        ("node_modules/pkg/index.js", SELF_JS),
+        ("node_modules/pkg/index.d.ts", SELF_DTS),
+        ("main.ts", main),
+    ];
+    let err = Project::with("spelled", &files).check().unwrap_err();
+    assert!(err.contains("expected 1 argument(s) to `greet`"), "{err}");
+}
+
+#[test]
 fn a_javascript_entry_is_not_held_to_the_declaration() {
     let files = [
         ("node_modules/pkg/index.js", SELF_JS),
@@ -209,19 +222,35 @@ fn add_project(tag: &str, main: &str) -> Project {
     Project::with(tag, &files)
 }
 
+// A spread the desugar expands into single arguments never reaches the
+// check. These do: the callee is a function value (a function
+// declaration is wrapped for the runtime spread lane), the call is not
+// the statement's first evaluation (nothing hoists its source), and
+// the source is not an array (nothing indexes it).
 #[test]
 fn a_spread_argument_ends_the_check() {
+    let files = |main| {
+        [
+            (
+                "node_modules/pkg/index.js",
+                "export const add = (a, b) => a + b;\n",
+            ),
+            (
+                "node_modules/pkg/index.d.ts",
+                "export declare const add: (a: number, b: number) => number;\n",
+            ),
+            ("main.ts", main),
+        ]
+    };
     for (i, main) in [
-        "import { add } from \"pkg\";\nconst pair: [number, number] = [1, 2];\nconsole.log(add(...pair));\n",
-        "import { add } from \"pkg\";\nconst xs = [1, 2];\nconsole.log(add(...xs));\n",
-        "import { add } from \"pkg\";\nconst xs = [2];\nconsole.log(add(1, ...xs));\n",
-        "import { add } from \"pkg\";\nfunction h(xs: number[]) { return add(...xs); }\nconsole.log(h([1, 2]));\n",
-        "import { add } from \"pkg\";\nfunction h(...xs: number[]) { return add(...xs); }\nconsole.log(h(1, 2));\n",
+        "import { add } from \"pkg\";\nconst s = new Set([1, 2]);\nconsole.log(0, add(...s));\n",
+        "import { add } from \"pkg\";\nconst xs: any = JSON.parse(\"[1, 2]\");\nconsole.log(0, add(...xs));\n",
     ]
     .iter()
     .enumerate()
     {
-        assert_eq!(add_project(&format!("spread{i}"), main).check(), Ok(()), "{main}");
+        let p = Project::with(&format!("spread{i}"), &files(main));
+        assert_eq!(p.check(), Ok(()), "{main}");
     }
 }
 
@@ -273,4 +302,76 @@ fn an_imported_declared_type_types_as_a_local_one() {
         None,
     );
     assert_eq!(imported, local);
+}
+
+// tsc maps the declaration path through `typesVersions`, which is not
+// read here: a package that has it is read as undeclared
+#[test]
+fn a_package_with_types_versions_is_not_held_to_its_types() {
+    let files = |pkg: &'static str| {
+        [
+            ("node_modules/pkg/package.json", pkg),
+            ("node_modules/pkg/index.js", SELF_JS),
+            ("node_modules/pkg/index.d.ts", SELF_DTS),
+            (
+                "node_modules/pkg/ts5/index.d.ts",
+                "export declare function greet(name?: string): string;\n",
+            ),
+            (
+                "main.ts",
+                "import { greet } from \"pkg\";\nconsole.log(greet());\n",
+            ),
+        ]
+    };
+    let versioned =
+        r#"{"main": "index.js", "types": "index.d.ts", "typesVersions": {"*": {"*": ["ts5/*"]}}}"#;
+    assert_eq!(Project::with("tv", &files(versioned)).check(), Ok(()));
+    let plain = r#"{"main": "index.js", "types": "index.d.ts"}"#;
+    let err = Project::with("tvplain", &files(plain)).check().unwrap_err();
+    assert!(err.contains("expected 1 argument(s)"), "{err}");
+}
+
+#[test]
+fn a_call_in_an_imported_typescript_module_is_held_to_the_declaration() {
+    let files = [
+        ("node_modules/pkg/index.js", SELF_JS),
+        ("node_modules/pkg/index.d.ts", SELF_DTS),
+        (
+            "helper.ts",
+            "import { greet } from \"pkg\";\nexport const h = () => greet();\n",
+        ),
+        (
+            "main.ts",
+            "import { h } from \"./helper.ts\";\nconsole.log(h());\n",
+        ),
+    ];
+    let err = Project::with("tslib", &files).check().unwrap_err();
+    assert!(err.contains("expected 1 argument(s)"), "{err}");
+}
+
+// the async and generator desugars move a body into a state machine;
+// its calls are still the ones the source wrote
+#[test]
+fn a_call_in_a_suspending_body_is_held_to_the_declaration() {
+    for (i, body) in [
+        "async function f() { return greet(); }\nf().then((s) => console.log(s));\n",
+        "async function f() { await 0; return greet(); }\nf().then((s) => console.log(s));\n",
+        "function* f() { yield 0; yield greet(); }\nfor (const s of f()) console.log(s);\n",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let main = format!("import {{ greet }} from \"pkg\";\n{body}");
+        let files = [
+            ("node_modules/pkg/index.js", SELF_JS),
+            ("node_modules/pkg/index.d.ts", SELF_DTS),
+            ("main.ts", main.as_str()),
+        ];
+        let err = Project::with(&format!("async{i}"), &files).check();
+        assert!(
+            err.as_ref()
+                .is_err_and(|e| e.contains("expected 1 argument(s)")),
+            "{body}: {err:?}"
+        );
+    }
 }

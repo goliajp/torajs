@@ -158,3 +158,23 @@ fn each_javascript_extension_has_its_own_sibling() {
     assert_eq!(disk.declaration("b.ts"), None);
     assert_eq!(disk.declaration("c.js"), None);
 }
+
+#[test]
+fn types_versions_leave_the_package_undeclared() {
+    let disk = Disk::new(
+        "versions",
+        &[
+            (
+                "node_modules/p/package.json",
+                r#"{"main": "index.js", "types": "index.d.ts", "typesVersions": {"*": {"*": ["ts5/*"]}}}"#,
+            ),
+            ("node_modules/p/index.js", ""),
+            ("node_modules/p/index.d.ts", ""),
+            ("node_modules/p/ts5/index.d.ts", ""),
+            ("node_modules/p/other.js", ""),
+            ("node_modules/p/other.d.ts", ""),
+        ],
+    );
+    assert_eq!(disk.declaration("node_modules/p/index.js"), None);
+    assert_eq!(disk.declaration("node_modules/p/other.js"), None);
+}

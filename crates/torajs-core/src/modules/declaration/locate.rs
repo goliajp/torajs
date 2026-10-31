@@ -17,9 +17,11 @@ pub(in crate::modules) fn declaration_for(js: &Path) -> Option<PathBuf> {
     let Some((dir, pkg)) = package(js) else {
         return sibling();
     };
-    // tsc reads the file a `types` condition names, which is not
-    // resolved here; the sibling may be another file
-    if pkg.exports().is_some_and(names_types) {
+    // tsc reads the file a `types` condition names, or the one
+    // `typesVersions` maps a path to, neither resolved here; the
+    // sibling may be another file
+    let versioned = (pkg.value().as_object()).is_some_and(|o| o.get("typesVersions").is_some());
+    if versioned || pkg.exports().is_some_and(names_types) {
         return None;
     }
     package_types(js, dir, &pkg).or_else(sibling)

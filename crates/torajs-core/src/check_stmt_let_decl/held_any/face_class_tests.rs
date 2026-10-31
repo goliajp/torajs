@@ -104,3 +104,14 @@ fn a_generic_signature_holds_no_argument_to_one_type() {
          f(new G());\n",
     );
 }
+
+// no single argument meets each parameter past a spread: the second
+// parameter here is met by the tuple's second element, as tsc reads it
+#[test]
+fn a_spread_argument_ends_a_held_call_check() {
+    accepted(
+        "function add(a: number, b: number): number { return a + b }\n\
+         function f(v: any) { const g: (a: number, b: number) => number = v; \
+         const t: [number, number] = [1, 2]; console.log(g(...t)) }\nf(add);\n",
+    );
+}
