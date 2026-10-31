@@ -158,14 +158,19 @@ mod tests {
     /// `reduce(cb, seed)` where the callback's accumulator parameter is
     /// annotated `acc` (or not), against a seed typed `seed`.
     fn reduce(acc: Option<&str>, seed: Option<&str>) -> Option<String> {
+        reduce_sig(acc.map(|a| format!("__fn({a}|number)->(any)")), seed)
+    }
+
+    /// `reduce(cb, seed)` where the callback's signature is `sig`.
+    fn reduce_sig(sig: Option<String>, seed: Option<&str>) -> Option<String> {
         let cb = Expr::Closure {
             fn_name: "__cb".into(),
             captures: Vec::new(),
         };
         let exprs = [cb, Expr::Number(0.0)];
         let mut sigs = HashMap::new();
-        if let Some(a) = acc {
-            sigs.insert("__cb".to_string(), format!("__fn({a}|number)->(any)"));
+        if let Some(s) = sig {
+            sigs.insert("__cb".to_string(), s);
         }
         super::reduce_result_ann(
             &exprs,
@@ -186,5 +191,28 @@ mod tests {
         // type: the seed's narrower one is not the answer
         assert_eq!(reduce(Some("__union(number|string)"), Some("string")), None);
         assert_eq!(reduce(None, None), None);
+    }
+
+    #[test]
+    fn an_any_to_any_callback_answers_any_whatever_the_seed() {
+        let sig = |s: &str| Some(s.to_string());
+        assert_eq!(
+            reduce_sig(sig("__fn(any|number)->(any)"), Some("number")).as_deref(),
+            Some("any")
+        );
+        assert_eq!(
+            reduce_sig(sig("__fn(any)->(any)"), Some("number")).as_deref(),
+            Some("any")
+        );
+        // an any accumulator that returns a typed value is not the rule:
+        // the seed decides, as with no annotation
+        assert_eq!(
+            reduce_sig(sig("__fn(any|number)->(number)"), Some("number")).as_deref(),
+            Some("number")
+        );
+        assert_eq!(
+            reduce_sig(sig("__fn(number|any)->(any)"), Some("string")).as_deref(),
+            Some("number")
+        );
     }
 }
