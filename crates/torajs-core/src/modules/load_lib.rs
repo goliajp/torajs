@@ -93,6 +93,15 @@ pub(super) fn load_lib_section(
     closure_paths: &mut HashSet<PathBuf>,
     closure_files: &mut Vec<(PathBuf, Vec<u8>)>,
 ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
+    if target_path.extension().is_some_and(|e| e == "json") {
+        return super::load_json::load_json_section(
+            ast,
+            target_path,
+            base_dir,
+            closure_paths,
+            closure_files,
+        );
+    }
     let src_text = std::fs::read_to_string(target_path)
         .map_err(|e| format!("import {}: {e}", target_path.display()))?;
     // A requested module that fails to parse is a SyntaxError of the

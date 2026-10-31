@@ -51,7 +51,7 @@ impl FileSystem for HostFs {
 /// added).
 ///
 /// The file found is the answer even when tr cannot compile it: a
-/// `.json` found first is an error naming the `.json`, not a silent
+/// `.cts` found first is an error naming the `.cts`, not a silent
 /// fall-through to a later candidate.
 pub(super) fn resolve_path(
     base_dir: &Path,
@@ -157,14 +157,15 @@ fn lexical(path: &Path) -> PathBuf {
 }
 
 /// The extension of a resolved file tr does not compile as an ES
-/// module. Bun loads `.cts` / `.cjs` as CommonJS, `.json` and `.txt`
-/// as data; tr parses none of those forms yet. A `.tsx` / `.jsx` file
+/// module. Bun loads `.cts` / `.cjs` as CommonJS and `.txt` as data;
+/// tr parses neither form yet. A `.json` file is a JSON module
+/// (`load_json`). A `.tsx` / `.jsx` file
 /// compiles under the TSX dialect, which refuses a JSX element rather
 /// than reading `<a>b</a>/g` as a cast compared with a regex. An
 /// extensionless file is JavaScript to Bun as well.
 fn uncompiled_extension(path: &Path) -> Option<&str> {
     let ext = path.extension()?.to_str()?;
-    (!matches!(ext, "ts" | "mts" | "tsx" | "js" | "mjs" | "jsx")).then_some(ext)
+    (!matches!(ext, "ts" | "mts" | "tsx" | "js" | "mjs" | "jsx" | "json")).then_some(ext)
 }
 
 #[cfg(test)]

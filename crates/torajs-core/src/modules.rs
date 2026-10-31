@@ -299,6 +299,7 @@ mod export_faces;
 mod graph;
 mod inject_export;
 mod lib_walk;
+mod load_json;
 mod load_lib;
 mod module_scope;
 mod namespace_objlit;
