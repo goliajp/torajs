@@ -21,7 +21,7 @@ pub(super) fn parse_struct(
     fn_sigs: &mut Vec<(Vec<Type>, Type)>,
     generic_struct_decls: &GenericStructDecls,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    inst_memo: &mut HashMap<String, ssa::StructId>,
+    inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
 ) -> Type {
     let mut fields: Vec<(PropKey, Type)> = Vec::new();
     // One splitter for this encoding, shared with the checker
@@ -69,7 +69,7 @@ pub(super) fn parse_cls(
     fn_sigs: &mut Vec<(Vec<Type>, Type)>,
     generic_struct_decls: &GenericStructDecls,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    inst_memo: &mut HashMap<String, ssa::StructId>,
+    inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
 ) -> Type {
     let bytes = rest.as_bytes();
     let mut depth: i32 = 1;

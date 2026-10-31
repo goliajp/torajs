@@ -55,7 +55,7 @@ pub(super) fn lower(
     baked_regex_buf: &mut Vec<BakedRegexEntry>,
     fn_sigs: &mut Vec<(Vec<Type>, Type)>,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    inst_memo: &mut HashMap<String, ssa::StructId>,
+    inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
     generic_struct_decls: &GenericStructDecls,
     closure_captures: &mut HashMap<String, Vec<(String, Type, bool)>>,
     closure_capture_facts: &mut HashMap<String, crate::ssa_lower_closure_order::CaptureFacts>,

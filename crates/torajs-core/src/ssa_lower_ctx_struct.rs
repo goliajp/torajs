@@ -101,7 +101,7 @@ pub(crate) struct LowerCtx<'a> {
     /// recursive alias closes its back-edge on the in-flight sid
     /// instead of recursing forever; persistent across the whole
     /// lower() so every mention of one key shares one sid.
-    pub(crate) inst_memo: &'a mut HashMap<String, ssa::StructId>,
+    pub(crate) inst_memo: &'a mut crate::ssa_lower_parse_type::InstMemo,
     /// M3.4 — generic struct decls indexed by name. Used by parse_type
     /// to instantiate `Foo<arg|...>` annotations in let-decl / fn-arg /
     /// closure-construction sites.

@@ -22,7 +22,7 @@ pub(super) fn parse_generic(
     fn_sigs: &mut Vec<(Vec<Type>, Type)>,
     generic_struct_decls: &GenericStructDecls,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    inst_memo: &mut HashMap<String, ssa::StructId>,
+    inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
 ) -> Option<Type> {
     let head = &s[..open_idx];
     if let Some((tp_names, fields, plain_optional_members)) =
@@ -93,7 +93,7 @@ pub(super) fn parse_generic(
         // (instantiations are no longer structurally interned —
         // nominal identity per key, rustc-style).
         if let Some(sid) = inst_memo.get(s) {
-            return Some(Type::Obj(*sid));
+            return Some(Type::Obj(sid));
         }
         let id = ssa::StructId(struct_layouts.len() as u32);
         struct_layouts.push(Vec::new());

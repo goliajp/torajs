@@ -10,12 +10,14 @@ use std::collections::HashMap;
 
 mod absent;
 mod generic;
+mod inst_memo;
 mod keyword;
 mod markers;
 pub(crate) use absent::{nullable_inner_boxes, slot_is_any};
+pub(crate) use inst_memo::InstMemo;
 use keyword::parse_keyword;
 
-use crate::ssa::{self, Type};
+use crate::ssa::Type;
 use crate::ssa_lower::intern_arr_layout;
 
 /// The annotation of an optional `number` member, as the parser spells
@@ -60,7 +62,7 @@ pub(crate) fn parse_struct_field_type(
     fn_sigs: &mut Vec<(Vec<Type>, Type)>,
     generic_struct_decls: &GenericStructDecls,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    inst_memo: &mut HashMap<String, ssa::StructId>,
+    inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
 ) -> Type {
     if plain_optional && ann == OPTIONAL_NUMBER_ANN {
         return Type::F64;
@@ -89,7 +91,7 @@ pub(crate) fn parse_type(
     fn_sigs: &mut Vec<(Vec<Type>, Type)>,
     generic_struct_decls: &GenericStructDecls,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    inst_memo: &mut HashMap<String, ssa::StructId>,
+    inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
 ) -> Type {
     let s = match ann {
         Some(s) => s,
@@ -322,7 +324,7 @@ fn parse_arr_suffix(
     fn_sigs: &mut Vec<(Vec<Type>, Type)>,
     generic_struct_decls: &GenericStructDecls,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    inst_memo: &mut HashMap<String, ssa::StructId>,
+    inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
 ) -> Type {
     let elem = parse_type(
         Some(elem_ann),

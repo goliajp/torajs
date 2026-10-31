@@ -49,7 +49,7 @@ pub(crate) fn collect_toplevel_globals(
     fn_sigs: &mut Vec<(Vec<Type>, Type)>,
     generic_struct_decls: &GenericStructDecls,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    inst_memo: &mut HashMap<String, crate::ssa::StructId>,
+    inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
     num_f64_slots: &crate::num_width::WidthTable,
 ) -> HashMap<String, Type> {
     let binding_refs = crate::ast_refs::toplevel_binding_refs(ast);

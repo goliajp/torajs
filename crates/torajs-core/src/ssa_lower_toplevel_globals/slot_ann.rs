@@ -57,7 +57,7 @@ pub(super) fn slot_ty_from_ann(
     fn_sigs: &mut Vec<(Vec<Type>, Type)>,
     generic_struct_decls: &GenericStructDecls,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    inst_memo: &mut HashMap<String, crate::ssa::StructId>,
+    inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
     num_f64_slots: &crate::num_width::WidthTable,
 ) -> Option<Type> {
     let parsed = parse_type(
