@@ -3,7 +3,7 @@
 //! AA:E1:1A:8F:FC:EE:05:C0:BD:DF:08:C6).
 
 use torajs_x509::der::{Reader, Tag};
-use torajs_x509::{Error, UnixTime};
+use torajs_x509::{Error, UnixTime, verify_signature};
 
 const CERT: &[u8] = include_bytes!("data/isrg-root-x1.der");
 
@@ -16,6 +16,8 @@ struct Outline<'a> {
     serial: &'a [u8],
     not_before: UnixTime,
     not_after: UnixTime,
+    spki: &'a [u8],
+    signature_algorithm: &'a [u8],
     signature: &'a [u8],
 }
 
@@ -31,23 +33,25 @@ fn outline(cert: &[u8]) -> Result<Outline<'_>, Error> {
     Reader::read_all(cert, |r| {
         r.read_sequence(|r| {
             let (tbs_value, tbs) = r.read_encoded(Tag::SEQUENCE)?;
-            let (version, serial, validity) = Reader::read_all(tbs_value, |r| {
+            let (version, serial, validity, spki) = Reader::read_all(tbs_value, |r| {
                 let version = r.read_explicit(0, |r| r.read_u64())?;
                 let serial = r.read_nonnegative_integer()?;
                 assert_eq!(algorithm(r)?, SHA256_WITH_RSA);
                 r.read(Tag::SEQUENCE)?; // issuer
                 let validity = r.read_sequence(|r| Ok((r.read_time()?, r.read_time()?)))?;
                 r.read(Tag::SEQUENCE)?; // subject
-                r.read(Tag::SEQUENCE)?; // subjectPublicKeyInfo
+                let (_, spki) = r.read_encoded(Tag::SEQUENCE)?;
                 assert!(r.read_optional(Tag::context_primitive(1))?.is_none());
                 assert!(r.read_optional(Tag::context_primitive(2))?.is_none());
                 assert!(
                     r.read_optional_explicit(3, |r| r.read(Tag::SEQUENCE))?
                         .is_some()
                 );
-                Ok((version, serial, validity))
+                Ok((version, serial, validity, spki))
             })?;
+            let before = r.remaining();
             assert_eq!(algorithm(r)?, SHA256_WITH_RSA);
+            let signature_algorithm = &before[..before.len() - r.remaining().len()];
             let signature = r.read_bit_string_bytes()?;
             Ok(Outline {
                 tbs,
@@ -55,6 +59,8 @@ fn outline(cert: &[u8]) -> Result<Outline<'_>, Error> {
                 serial,
                 not_before: validity.0,
                 not_after: validity.1,
+                spki,
+                signature_algorithm,
                 signature,
             })
         })
@@ -94,4 +100,19 @@ fn truncated_or_extended_certificate_is_rejected() {
     let mut extended = CERT.to_vec();
     extended.push(0);
     assert_eq!(outline(&extended).err(), Some(Error::TrailingData));
+}
+
+#[test]
+fn self_signature_verifies() {
+    let o = outline(CERT).unwrap();
+    assert_eq!(
+        verify_signature(o.signature_algorithm, o.spki, o.tbs, o.signature),
+        Ok(())
+    );
+    let mut tbs = o.tbs.to_vec();
+    tbs[100] ^= 1;
+    assert_eq!(
+        verify_signature(o.signature_algorithm, o.spki, &tbs, o.signature),
+        Err(Error::InvalidSignatureForPublicKey)
+    );
 }

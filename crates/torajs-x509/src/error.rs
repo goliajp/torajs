@@ -18,6 +18,18 @@ pub enum Error {
     BadDerTime,
     /// Bytes are left over after a value that must fill its input.
     TrailingData,
+    /// A signature algorithm, or its parameters, outside the set the crate
+    /// verifies with (see [`verify_signature`](crate::verify_signature)).
+    UnsupportedSignatureAlgorithm,
+    /// A `SubjectPublicKeyInfo` whose key type, curve, parameters or size
+    /// the crate does not verify with, or whose key value is not a valid
+    /// key of its type (a point off the curve, an even RSA modulus).
+    UnsupportedPublicKey,
+    /// The signature algorithm does not apply to the public key: ECDSA
+    /// with an RSA key, or RSA with an elliptic-curve key.
+    UnsupportedSignatureAlgorithmForPublicKey,
+    /// The signature is malformed or does not verify under the public key.
+    InvalidSignatureForPublicKey,
 }
 
 impl fmt::Display for Error {
@@ -26,6 +38,12 @@ impl fmt::Display for Error {
             Error::BadDer => "invalid DER encoding",
             Error::BadDerTime => "invalid DER time value",
             Error::TrailingData => "trailing data after a DER value",
+            Error::UnsupportedSignatureAlgorithm => "unsupported signature algorithm",
+            Error::UnsupportedPublicKey => "unsupported or invalid public key",
+            Error::UnsupportedSignatureAlgorithmForPublicKey => {
+                "signature algorithm does not apply to the public key"
+            }
+            Error::InvalidSignatureForPublicKey => "invalid signature for the public key",
         })
     }
 }

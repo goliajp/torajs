@@ -1,0 +1,60 @@
+//! Object identifiers the crate recognizes, as the contents octets of their
+//! DER encoding (no tag, no length), so they compare byte for byte with the
+//! output of [`Reader::read_oid`](crate::der::Reader::read_oid).
+//!
+//! ```
+//! use torajs_x509::der::Reader;
+//! use torajs_x509::oid;
+//!
+//! let encoded = [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
+//! let id = Reader::read_all(&encoded, |r| r.read_oid()).unwrap();
+//! assert_eq!(id, oid::SECP256R1);
+//! ```
+
+/// `id-ecPublicKey`, 1.2.840.10045.2.1 (RFC 5480 §2.1.1).
+pub const EC_PUBLIC_KEY: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
+
+/// `secp256r1` (P-256), 1.2.840.10045.3.1.7 (RFC 5480 §2.1.1.1).
+pub const SECP256R1: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
+
+/// `secp384r1` (P-384), 1.3.132.0.34 (RFC 5480 §2.1.1.1).
+pub const SECP384R1: &[u8] = &[0x2b, 0x81, 0x04, 0x00, 0x22];
+
+/// `rsaEncryption`, 1.2.840.113549.1.1.1 (RFC 3279 §2.3.1).
+pub const RSA_ENCRYPTION: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
+
+/// `id-RSASSA-PSS`, 1.2.840.113549.1.1.10 (RFC 4055 §3.1).
+pub const RSASSA_PSS: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0a];
+
+/// `id-mgf1`, 1.2.840.113549.1.1.8 (RFC 4055 §2.2).
+pub const MGF1: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x08];
+
+/// `sha256WithRSAEncryption`, 1.2.840.113549.1.1.11 (RFC 4055 §5).
+pub const SHA256_WITH_RSA_ENCRYPTION: &[u8] =
+    &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b];
+
+/// `sha384WithRSAEncryption`, 1.2.840.113549.1.1.12 (RFC 4055 §5).
+pub const SHA384_WITH_RSA_ENCRYPTION: &[u8] =
+    &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0c];
+
+/// `sha512WithRSAEncryption`, 1.2.840.113549.1.1.13 (RFC 4055 §5).
+pub const SHA512_WITH_RSA_ENCRYPTION: &[u8] =
+    &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0d];
+
+/// `ecdsa-with-SHA256`, 1.2.840.10045.4.3.2 (RFC 5758 §3.2).
+pub const ECDSA_WITH_SHA256: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
+
+/// `ecdsa-with-SHA384`, 1.2.840.10045.4.3.3 (RFC 5758 §3.2).
+pub const ECDSA_WITH_SHA384: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x03];
+
+/// `ecdsa-with-SHA512`, 1.2.840.10045.4.3.4 (RFC 5758 §3.2).
+pub const ECDSA_WITH_SHA512: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x04];
+
+/// `id-sha256`, 2.16.840.1.101.3.4.2.1 (RFC 4055 §2.1).
+pub const SHA256: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01];
+
+/// `id-sha384`, 2.16.840.1.101.3.4.2.2 (RFC 4055 §2.1).
+pub const SHA384: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02];
+
+/// `id-sha512`, 2.16.840.1.101.3.4.2.3 (RFC 4055 §2.1).
+pub const SHA512: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03];

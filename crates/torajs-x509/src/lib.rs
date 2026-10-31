@@ -1,13 +1,16 @@
-//! Dependency-free X.509 building blocks for `no_std` targets.
+//! X.509 building blocks for `no_std` targets.
 //!
-//! The crate has no dependencies, never allocates and never reads a clock:
-//! the current time is a [`UnixTime`] value passed in by the caller.
+//! The crate depends only on `torajs-crypto` (for hashing and signature
+//! verification), never allocates and never reads a clock: the current
+//! time is a [`UnixTime`] value passed in by the caller.
 //!
 //! # Contents
 //!
 //! | item | contents |
 //! |---|---|
 //! | [`der`] | a strict zero-copy DER reader (X.690 §10) |
+//! | [`oid`] | the object identifiers the crate recognizes |
+//! | [`verify_signature`] | ECDSA, RSASSA-PKCS1-v1_5 and RSASSA-PSS verification from a DER `AlgorithmIdentifier` and `SubjectPublicKeyInfo` |
 //! | [`UnixTime`] | seconds since the Unix epoch, parsed from `UTCTime` and `GeneralizedTime` as RFC 5280 §4.1.2.5 profiles them |
 //! | [`Error`] | why an input was rejected |
 //!
@@ -37,9 +40,17 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+// unit tests read vector files; the shared json reader names `std` paths
+#[cfg(test)]
+extern crate std;
+
 pub mod der;
 mod error;
+pub mod oid;
+mod signature;
+mod spki;
 mod time;
 
 pub use error::Error;
+pub use signature::verify_signature;
 pub use time::UnixTime;
