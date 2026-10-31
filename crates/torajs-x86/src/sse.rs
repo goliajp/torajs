@@ -3,6 +3,11 @@
 //! conversion, rounding, and the bitwise operations used on a scalar's
 //! sign and on masks.
 //!
+//! A scalar instruction that writes an xmm register (the arithmetic,
+//! `sqrtsd`, `cvtsi2sd`, `roundsd`, `movsd_xx`) replaces only its low
+//! 64 bits and keeps the upper half, so it depends on the destination's
+//! previous value; `movsd_xm` and `movq_xr` zero the upper half.
+//!
 //! An `xmm, xmm/mN` instruction comes as `_xx` (register source) and
 //! `_xm` (memory source). A legacy-SSE memory operand of 128 bits
 //! faults unless it is 16-byte aligned; the scalar forms read 64 bits
@@ -129,8 +134,9 @@ sse_rm!(sqrtsd_xx sqrtsd_xm, "sqrtsd", "qword", 0xF2, [0x0F, 0x51],
     "F2 0F 51 /r", "SQRTSD xmm1, xmm2/m64", " The upper half of `dst` is kept.", "");
 sse_rm!(ucomisd_xx ucomisd_xm, "ucomisd", "qword", 0x66, [0x0F, 0x2E],
     "66 0F 2E /r", "UCOMISD xmm1, xmm2/m64",
-    " Compares the low doubles into ZF, PF and CF, read as unsigned (`B` is `<`, `A` is `>`, \
-    `E` is `==`); unordered sets all three, so `P` means a NaN operand.",
+    " Compares the low doubles into ZF, PF and CF, read as unsigned. Unordered sets all three, so \
+    `B` is `<` or unordered, `E` is `==` or unordered, and only the `A` / `AE` side is false \
+    when an operand is NaN; `P` means a NaN operand.",
     "");
 
 const fn cvt_rx(w: bool, dst: Gpr, src: Xmm) -> Insn {

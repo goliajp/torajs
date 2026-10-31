@@ -22,6 +22,19 @@ fn movsd_forms() {
         movsd_mx(Mem::base(R13), Xmm15).as_bytes(),
         [0xF2, 0x45, 0x0F, 0x11, 0x7D, 0x00]
     );
+    // REX.R, REX.X and REX.B together, with the r13 base's forced disp8
+    let ix = crate::reg::Index::new(R12).unwrap();
+    assert_eq!(
+        movsd_xm(Xmm15, Mem::base_index(R13, ix, crate::reg::Scale::X8, 0)).as_bytes(),
+        [0xF2, 0x47, 0x0F, 0x10, 0x7C, 0xE5, 0x00]
+    );
+    // the 66 prefix ahead of REX, rip-relative
+    let i = andpd_xm(Xmm9, Mem::rip(0));
+    assert_eq!(
+        i.as_bytes(),
+        [0x66, 0x44, 0x0F, 0x54, 0x0D, 0xFC, 0xFF, 0xFF, 0xFF]
+    );
+    assert_eq!((i.rel32_at(), i.rel32_addend()), (Some(5), Some(-4)));
     assert_eq!(movsd_xx(Xmm1, Xmm2).as_bytes(), [0xF2, 0x0F, 0x10, 0xCA]);
     assert_eq!(
         movapd_xx(Xmm8, Xmm0).as_bytes(),

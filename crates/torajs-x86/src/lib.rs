@@ -13,10 +13,13 @@
 //!
 //! Names read `<mnemonic>[<width>]_<operands>`: the operand letters
 //! are `r` (general-purpose register), `x` (SSE register, an [`Xmm`]),
-//! `m` (memory, a [`Mem`]) and `i` (immediate), in Intel operand order, and an absent width means 64-bit. A digit after
-//! the mnemonic is the operand width, except in `movzx8_rm` and
-//! `movzx16_rm`, where it is the width of the source (the destination
-//! is always 32-bit, zero-extended to 64); a digit after the operand
+//! `m` (memory, a [`Mem`]) and `i` (immediate), in Intel operand
+//! order, and an absent width means 64-bit. A digit after the mnemonic
+//! is the operand width, except in `movzx8_rm` and `movzx16_rm`, where
+//! it is the width of the source (the destination is always 32-bit,
+//! zero-extended to 64), and in the integer / double conversions
+//! (`cvttsd2si32_rx`, `cvtsi2sd32_xr`), where it is the width of the
+//! integer operand, source or destination; a digit after the operand
 //! letters, as in `mov_ri32` and `mov_mi32`, is the immediate's width.
 //! `rel32` names a pc-relative target field, and `cc` in a name takes a
 //! [`Cond`] as the first argument.
