@@ -358,6 +358,7 @@ impl<'a> BodyCloner<'a> {
                 star,
                 type_only,
                 type_named,
+                attributes,
             } => Stmt::ExportDecl {
                 inner: inner.as_ref().map(|i| Box::new(self.clone_stmt(i))),
                 named: named.clone(),
@@ -366,6 +367,7 @@ impl<'a> BodyCloner<'a> {
                 star: star.clone(),
                 type_only: *type_only,
                 type_named: type_named.clone(),
+                attributes: attributes.clone(),
             },
         }
     }

@@ -346,6 +346,8 @@ pub enum Stmt {
         /// `import { type A, B }` — the specifiers carrying their own
         /// `type` modifier (erased); `named` holds the rest.
         type_named: Vec<(String, Option<String>)>,
+        /// §16.2.2 WithClause entries in source order.
+        attributes: Vec<(String, String)>,
     },
     /// Phase K.1 — `export` declaration. Single-file mode strips the
     /// modifier from a wrapped declaration; K.2 will record the export
@@ -384,6 +386,8 @@ pub enum Stmt {
         /// `export { type A, B }` — the specifiers carrying their own
         /// `type` modifier (erased); `named` holds the rest.
         type_named: Vec<(String, Option<String>)>,
+        /// §16.2.2 WithClause entries of an ExportFromClause.
+        attributes: Vec<(String, String)>,
     },
     /// A value a declaration file declares without defining it:
     /// `declare function f(x: number): string;`, `declare const n:

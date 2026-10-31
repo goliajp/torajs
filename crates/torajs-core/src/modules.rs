@@ -152,7 +152,7 @@ pub fn resolve_imports(
         };
 
         let (mut lib_section, lib_expr_offset, target_dir, table_delta) =
-            st.load_walked(ast, &target_path, base_dir)?;
+            st.load_walked(ast, &target_path, base_dir, conditions)?;
 
         deconflict::mangle_colliding_import_bindings(
             ast,

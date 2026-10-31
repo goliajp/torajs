@@ -10,28 +10,9 @@ use crate::ast::{Ast, BinOp, Expr, Param, Stmt};
 use std::collections::{HashMap, HashSet};
 
 use super::dyn_import::{DISPATCHER_NAME, DynTarget};
-use super::dyn_import_options::{OPTIONS_HELPER, synth_options_helper};
-
-/// `if (<cond>) throw new SyntaxError(<reason>)` — the dispatcher's
-/// catch turns it into the §16.2.1.5 promise reject.
-fn push_syntax_error_arm(
-    ast: &mut Ast,
-    body: &mut Vec<Stmt>,
-    cond: crate::ast::ExprId,
-    reason: String,
-) {
-    let msg = ast.add_expr(Expr::String(reason.into()));
-    let err = ast.add_expr(Expr::New {
-        class_name: "SyntaxError".to_string(),
-        args: vec![msg],
-        type_args: Vec::new(),
-    });
-    body.push(Stmt::If {
-        cond,
-        then_branch: Box::new(Stmt::Throw(err)),
-        else_branch: None,
-    });
-}
+use super::dyn_import_options::{
+    push_json_request_arm, push_syntax_error_arm, synth_options_check,
+};
 
 /// Synthesize the dispatcher FnDecl:
 ///
@@ -39,7 +20,7 @@ fn push_syntax_error_arm(
 /// function __torajs_dyn_import(__spec: any, __opts: any): any {
 ///   try {
 ///     const __s: any = String(__spec);
-///     __torajs_dyn_import_options(__opts);
+///     const __json: any = __torajs_dyn_import_options(__opts);
 ///     if (__s === "<lit_0>") return Promise.resolve(__dyn_ns_c0);
 ///     ...
 ///     throw new TypeError("Failed to resolve module specifier '" + __s + "'");
@@ -85,14 +66,9 @@ pub(super) fn synth_dispatcher(
         init: s_init,
         is_var: false,
     });
-    out.extend(synth_options_helper(ast));
-    let helper = ast.add_expr(Expr::Ident(OPTIONS_HELPER.to_string()));
-    let opts_ident = ast.add_expr(Expr::Ident("__opts".to_string()));
-    let check = ast.add_expr(Expr::Call {
-        callee: helper,
-        args: vec![opts_ident],
-    });
-    body.push(Stmt::Expr(check));
+    let (helper_fn, check) = synth_options_check(ast);
+    out.extend(helper_fn);
+    body.push(check);
     // Per candidate: if (__s === "<lit>") return Promise.resolve(<ns>);
     for (lit, target) in table {
         let s_ref = ast.add_expr(Expr::Ident("__s".to_string()));
@@ -107,7 +83,7 @@ pub(super) fn synth_dispatcher(
                 push_syntax_error_arm(ast, &mut body, cond, reason.clone());
                 continue;
             }
-            DynTarget::Namespace(ns) if poisoned.contains(ns.as_str()) => {
+            DynTarget::Namespace { ns, .. } if poisoned.contains(ns.as_str()) => {
                 push_syntax_error_arm(
                     ast,
                     &mut body,
@@ -118,7 +94,12 @@ pub(super) fn synth_dispatcher(
                 );
                 continue;
             }
-            DynTarget::Namespace(ns) => ns,
+            DynTarget::Namespace { ns, json } => {
+                if !json {
+                    push_json_request_arm(ast, &mut body, lit);
+                }
+                ns
+            }
         };
         // if (__s === "<lit>") return Promise.resolve(undefined).then(() => __dyn_eval_c<k>());
         // — the module body evaluates in a job (§16.2.1.5.3 runs it

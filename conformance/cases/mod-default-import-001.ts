@@ -6,7 +6,6 @@
 //   supported in K.2`
 //
 // Substrate fix (P13-S1):
-// - modules.rs `check_k2_form` allows default
 // - modules.rs WorkItem carries the importer's default alias
 // - lib walk converts `ExportDecl { default_expr: Some(eid) }` into a
 //   synthetic `let <importer-alias> = <expr>` for injection

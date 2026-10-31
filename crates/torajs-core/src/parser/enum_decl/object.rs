@@ -129,6 +129,7 @@ impl Parser<'_> {
                 star: None,
                 type_only: false,
                 type_named: Vec::new(),
+                attributes: Vec::new(),
             }
         } else {
             decl

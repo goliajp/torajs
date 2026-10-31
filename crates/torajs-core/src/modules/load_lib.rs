@@ -35,6 +35,7 @@ pub(super) fn seed_requests(
     if !entry.is_some_and(super::declaration::is_javascript) {
         ast.declared_faces.typescript_source(0..ast.exprs.len());
     }
+    super::load_json::json_requests::check(&ast.stmts, base_dir, conditions)?;
     let mut entry_seed =
         super::static_resolution::seed_entry_requests(ast, base_dir, work, conditions)?;
     entry_seed.entry_path = entry.and_then(|p| p.canonicalize().ok());
@@ -87,22 +88,25 @@ pub(super) fn pop_phased(
 }
 
 impl ResolveState {
-    /// The section a value walk loads ([`load_lib_section`]), with this
-    /// walk's compile-closure tables.
+    /// The section a value walk loads ([`load_lib_section`]), its
+    /// `type: "json"` requests checked (`json_requests::check`).
     pub(super) fn load_walked(
         &mut self,
         ast: &mut Ast,
         target_path: &Path,
         base_dir: &Path,
+        conditions: &[&str],
     ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
-        load_lib_section(
+        let loaded = load_lib_section(
             ast,
             target_path,
             base_dir,
             &mut self.closure_paths,
             &mut self.closure_files,
             &mut self.declared_faces,
-        )
+        )?;
+        super::load_json::json_requests::check(&loaded.0, &loaded.2, conditions)?;
+        Ok(loaded)
     }
 }
 

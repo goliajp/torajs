@@ -41,7 +41,7 @@ impl<'a> Parser<'a> {
                 _ => unreachable!(),
             };
             self.pos += 1;
-            self.expect_decl_end("an import declaration")?;
+            let attributes = self.expect_decl_end("an import declaration", true)?;
             return Ok(Stmt::ImportDecl {
                 default,
                 namespace,
@@ -49,6 +49,7 @@ impl<'a> Parser<'a> {
                 source,
                 type_only: false,
                 type_named: Vec::new(),
+                attributes,
             });
         }
         // import-defer proposal — `import defer * as ns from "..."`.
@@ -202,7 +203,7 @@ impl<'a> Parser<'a> {
             }
         };
         self.pos += 1;
-        self.expect_decl_end("an import declaration")?;
+        let attributes = self.expect_decl_end("an import declaration", true)?;
         Ok(Stmt::ImportDecl {
             default,
             namespace,
@@ -210,6 +211,7 @@ impl<'a> Parser<'a> {
             source,
             type_only,
             type_named,
+            attributes,
         })
     }
 
@@ -242,6 +244,7 @@ impl<'a> Parser<'a> {
                 star: None,
                 type_only: false,
                 type_named: Vec::new(),
+                attributes: Vec::new(),
             });
         }
         let type_only = self.export_type_head();
@@ -303,7 +306,7 @@ impl<'a> Parser<'a> {
                     self.at()
                 ));
             }
-            self.expect_decl_end("an export declaration")?;
+            let attributes = self.expect_decl_end("an export declaration", source.is_some())?;
             return Ok(Stmt::ExportDecl {
                 inner: None,
                 named,
@@ -312,6 +315,7 @@ impl<'a> Parser<'a> {
                 star: None,
                 type_only,
                 type_named,
+                attributes,
             });
         }
         // `export <decl>` — modifier on a function / class / type / let
@@ -326,6 +330,7 @@ impl<'a> Parser<'a> {
             star: None,
             type_only: false,
             type_named: Vec::new(),
+            attributes: Vec::new(),
         })
     }
 
@@ -344,7 +349,7 @@ impl<'a> Parser<'a> {
         };
         self.expect_ident_keyword("from")?;
         let source = self.expect_module_source()?;
-        self.expect_decl_end("an export declaration")?;
+        let attributes = self.expect_decl_end("an export declaration", true)?;
         Ok(Stmt::ExportDecl {
             inner: None,
             named: Vec::new(),
@@ -353,6 +358,7 @@ impl<'a> Parser<'a> {
             star: Some(star),
             type_only,
             type_named: Vec::new(),
+            attributes,
         })
     }
 }

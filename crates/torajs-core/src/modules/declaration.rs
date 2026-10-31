@@ -281,6 +281,7 @@ fn exported(s: Stmt) -> Stmt {
         star: None,
         type_only: false,
         type_named: Vec::new(),
+        attributes: Vec::new(),
     }
 }
 

@@ -5,24 +5,23 @@ use super::*;
 
 impl<'a> Parser<'a> {
     /// §16.2.2 WithClause — `with { type: "json" }` after a module
-    /// source. The attributes select how the host reads the module, so
-    /// nothing here can act on them until there is more than one module
-    /// type to select; what matters now is that the clause belongs to
-    /// the declaration. Read as a statement it became a `with` block,
-    /// and once `expect_decl_end` started guarding the tail it became a
-    /// SyntaxError — both wrong for source every engine accepts.
+    /// source, answered as its `(key, value)` entries in source order
+    /// (empty when there is no clause). Read as a statement it became
+    /// a `with` block, and once `expect_decl_end` started guarding the
+    /// tail it became a SyntaxError — both wrong for source every
+    /// engine accepts.
     ///
     /// A repeated AttributeKey is an early error (§16.2.2 static
     /// semantics), and the key may be spelled as a string literal.
-    pub(super) fn parse_with_clause(&mut self) -> Result<(), String> {
+    pub(super) fn parse_with_clause(&mut self) -> Result<Vec<(String, String)>, String> {
         if !matches!(self.peek(), Token::Ident(s) if s == "with") {
-            return Ok(());
+            return Ok(Vec::new());
         }
         if !matches!(self.tokens[self.pos + 1].token, Token::LBrace) {
-            return Ok(());
+            return Ok(Vec::new());
         }
         self.pos += 2; // consume `with` `{`
-        let mut keys: Vec<String> = Vec::new();
+        let mut attributes: Vec<(String, String)> = Vec::new();
         while !matches!(self.peek(), Token::RBrace) {
             let key = match self.peek() {
                 Token::Ident(n) => n.clone(),
@@ -48,13 +47,12 @@ impl<'a> Parser<'a> {
                 },
             };
             self.pos += 1;
-            if keys.contains(&key) {
+            if attributes.iter().any(|(k, _)| *k == key) {
                 return Err(format!(
                     "duplicate import attribute `{key}` at {}",
                     self.at()
                 ));
             }
-            keys.push(key.clone());
             if !matches!(self.peek(), Token::Colon) {
                 return Err(format!(
                     "expected `:` after an import-attribute key, got {:?} at {}",
@@ -73,18 +71,7 @@ impl<'a> Parser<'a> {
                 }
             };
             self.pos += 1;
-            // §16.2.2 leaves the attribute's MEANING to the host, and
-            // `type` is the one key with a defined effect: it selects
-            // how the module is read. tr reads every module as source,
-            // so a `type` it cannot honour has to say so — swallowing
-            // the clause would answer a JSON file parsed as
-            // TypeScript, which is the quiet kind of wrong.
-            if key == "type" {
-                return Err(format!(
-                    "`type: \"{value}\"` module records are not yet supported at {}",
-                    self.at()
-                ));
-            }
+            attributes.push((key, value));
             if matches!(self.peek(), Token::Comma) {
                 self.pos += 1;
             } else {
@@ -100,21 +87,34 @@ impl<'a> Parser<'a> {
         }
         self.pos += 1;
         // AllImportAttributesSupported: a key the host does not support
-        // is a SyntaxError of the importing module, and tr supports
-        // none — ignoring the clause would read the module under
-        // semantics its author did not ask for.
-        if let Some(key) = keys.first() {
+        // is a SyntaxError of the importing module, and `type` is the
+        // only one tr supports — ignoring another would read the module
+        // under semantics its author did not ask for.
+        if let Some((key, _)) = attributes.iter().find(|(k, _)| k != "type") {
             return Err(format!(
                 "SyntaxError: AllImportAttributesSupported fails on import attribute `{key}` at {}",
                 self.at()
             ));
         }
-        Ok(())
+        // §16.2.2 leaves the attribute's MEANING to the host, and `type`
+        // selects how the module is read. tr reads a module as source
+        // or, under `type: "json"`, as a JSON document; any other type
+        // it cannot honour has to say so — swallowing it would answer
+        // that file read as TypeScript, which is the quiet kind of
+        // wrong. The keys are checked first, as import() checks them.
+        if let Some((_, value)) = attributes.iter().find(|(_, v)| v != "json") {
+            return Err(format!(
+                "SyntaxError: module type \"{value}\" is not supported at {}",
+                self.at()
+            ));
+        }
+        Ok(attributes)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::ast::Stmt;
     use crate::lexer::tokenize;
     use crate::parser::parse;
 
@@ -151,5 +151,40 @@ mod tests {
         let src = "import \"./m\" with {};";
         let tokens = tokenize(src).expect("tokenize");
         assert!(parse(src, &tokens).is_ok());
+    }
+
+    #[test]
+    fn a_json_type_is_kept_on_the_declaration() {
+        let src = "import d from \"./m\" with { \"type\": \"json\" };\n\
+                   export * from \"./n\" with { type: \"json\" };";
+        let tokens = tokenize(src).expect("tokenize");
+        let ast = parse(src, &tokens).expect("parse");
+        let json = vec![("type".to_string(), "json".to_string())];
+        assert!(
+            matches!(&ast.stmts[0], Stmt::ImportDecl { attributes, .. } if *attributes == json)
+        );
+        assert!(
+            matches!(&ast.stmts[1], Stmt::ExportDecl { attributes, .. } if *attributes == json)
+        );
+    }
+
+    #[test]
+    fn another_type_is_refused() {
+        let e = parse_err("import d from \"./m\" with { type: \"css\" };");
+        assert!(
+            e.contains("SyntaxError: module type \"css\" is not supported"),
+            "{e}"
+        );
+    }
+
+    #[test]
+    fn an_unsupported_key_is_reported_before_the_type() {
+        let e = parse_err("import d from \"./m\" with { type: \"css\", mode: \"x\" };");
+        assert!(e.contains("import attribute `mode`"), "{e}");
+    }
+
+    #[test]
+    fn a_local_export_takes_no_clause() {
+        parse_err("const a = 1; export { a } with { type: \"json\" };");
     }
 }

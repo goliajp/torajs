@@ -85,14 +85,18 @@ impl<'a> Formatter<'a> {
                 source,
                 type_only,
                 type_named,
-            } => self.fmt_import_decl(
-                default.as_deref(),
-                namespace.as_deref(),
-                named,
-                source,
-                *type_only,
-                type_named,
-            ),
+                attributes,
+            } => {
+                self.fmt_import_decl(
+                    default.as_deref(),
+                    namespace.as_deref(),
+                    named,
+                    source,
+                    *type_only,
+                    type_named,
+                );
+                self.fmt_with_clause(attributes);
+            }
             Stmt::ExportDecl {
                 inner,
                 named,
@@ -101,17 +105,37 @@ impl<'a> Formatter<'a> {
                 star,
                 type_only,
                 type_named,
-            } => self.fmt_export_decl(
-                inner.as_deref(),
-                named,
-                *default_expr,
-                source.as_deref(),
-                star.as_ref(),
-                *type_only,
-                type_named,
-            ),
+                attributes,
+            } => {
+                self.fmt_export_decl(
+                    inner.as_deref(),
+                    named,
+                    *default_expr,
+                    source.as_deref(),
+                    star.as_ref(),
+                    *type_only,
+                    type_named,
+                );
+                self.fmt_with_clause(attributes);
+            }
             _ => {}
         }
+    }
+
+    /// ` with { type: "json" }` after a module source; nothing when
+    /// the declaration carries no attribute.
+    fn fmt_with_clause(&mut self, attributes: &[(String, String)]) {
+        if attributes.is_empty() {
+            return;
+        }
+        self.write(" with { ");
+        for (i, (key, value)) in attributes.iter().enumerate() {
+            if i > 0 {
+                self.write(", ");
+            }
+            self.write(&format!("{key:?}: {value:?}"));
+        }
+        self.write(" }");
     }
 
     #[allow(clippy::too_many_arguments)]
