@@ -65,12 +65,12 @@ fn encode_be_rejects_a_short_buffer() {
 fn cmp_ignores_length() {
     let a = nat(&[5, 0, 0]);
     let b = nat(&[5]);
-    assert_eq!(a.cmp(&b), Ordering::Equal);
-    assert_eq!(nat(&[0, 1]).cmp(&nat(&[u64::MAX])), Ordering::Greater);
-    assert_eq!(nat(&[u64::MAX]).cmp(&nat(&[0, 1, 0])), Ordering::Less);
-    assert_eq!(nat(&[1, 2]).cmp(&nat(&[2, 1])), Ordering::Greater);
-    assert_eq!(Nat::ZERO.cmp(&nat(&[0, 0])), Ordering::Equal);
-    assert_eq!(Nat::ZERO.cmp(&nat(&[1])), Ordering::Less);
+    assert_eq!(a.cmp_value(&b), Ordering::Equal);
+    assert_eq!(nat(&[0, 1]).cmp_value(&nat(&[u64::MAX])), Ordering::Greater);
+    assert_eq!(nat(&[u64::MAX]).cmp_value(&nat(&[0, 1, 0])), Ordering::Less);
+    assert_eq!(nat(&[1, 2]).cmp_value(&nat(&[2, 1])), Ordering::Greater);
+    assert_eq!(Nat::ZERO.cmp_value(&nat(&[0, 0])), Ordering::Equal);
+    assert_eq!(Nat::ZERO.cmp_value(&nat(&[1])), Ordering::Less);
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn random_moduli_match_reference() {
             let a = below(&mut rng, &mv, j % 4 == 1 || j % 4 == 3);
             let b = below(&mut rng, &mv, j % 4 >= 2);
             let prod = m.mont_mul(&nat(&a), &nat(&b));
-            assert_eq!(prod.cmp(&m.m), Ordering::Less, "reduced, len {len}");
+            assert_eq!(prod.cmp_value(&m.m), Ordering::Less, "reduced, len {len}");
             let mut shifted = vec![0u64; len];
             shifted.extend_from_slice(&prod.limbs[..len]);
             assert_eq!(

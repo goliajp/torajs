@@ -5,9 +5,7 @@
 
 mod limb;
 mod mont;
-// the RSA public-key code (next step) is the first user outside tests
-#[cfg_attr(not(test), allow(dead_code))]
-mod nat;
+pub(crate) mod nat;
 
 pub(crate) use mont::Mont;
 

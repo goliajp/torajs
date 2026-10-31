@@ -19,6 +19,8 @@ allocator.
   fixed-length `r || s` form, with DER encoding of signatures
 - P-384 Diffie-Hellman and ECDSA verification, the same API and the same
   generic arithmetic as P-256
+- RSASSA-PKCS1-v1_5 signature verification (RFC 8017) with SHA-256,
+  SHA-384 or SHA-512, for 1024- to 4096-bit moduli, on the stack
 - constant-time comparison and selection, and a wiping routine for secrets
 - an `EntropySource` trait for callers to supply randomness
 - a `CpuFeatures` value for callers to supply detected CPU capabilities
@@ -121,6 +123,8 @@ contains no unsafe code.
   execution attacks.
 - Legacy algorithms (MD5, SHA-1).
 - Runtime CPU feature detection; that belongs to the caller.
+- RSA signing, RSA encryption (OAEP or PKCS#1 v1.5) and RSA key
+  generation; the crate verifies RSA signatures only.
 
 ## Testing
 
@@ -133,12 +137,16 @@ test), and P-256 multiples of the generator (the NIST point-multiplication
 vectors, `[n - 1]G = -G`, `[n]G` at infinity) with SEC1 round trips and
 rejections, the RFC 6979 P-256 / SHA-256 signature, and one rejection test
 per kind of non-DER signature encoding, and the same checks on P-384 against
-values computed independently. `tests/wycheproof.rs`,
-`tests/wycheproof_aead.rs`, `tests/wycheproof_x25519.rs` and
-`tests/wycheproof_ec.rs` run the Project Wycheproof HMAC, HKDF, AES-GCM,
-ChaCha20-Poly1305, X25519, P-256 and P-384 ECDH (`ecpoint` encoding), and
+values computed independently, and RSA PKCS#1 v1.5 signatures under
+1024-, 1031- and 4095-bit keys made independently, with rejections of
+signatures of the wrong length or not below the modulus.
+`tests/wycheproof.rs`, `tests/wycheproof_aead.rs`,
+`tests/wycheproof_x25519.rs`, `tests/wycheproof_ec.rs` and
+`tests/wycheproof_rsa.rs` run the Project Wycheproof HMAC, HKDF, AES-GCM,
+ChaCha20-Poly1305, X25519, P-256 and P-384 ECDH (`ecpoint` encoding),
 P-256 ECDSA with SHA-256 and P-384 ECDSA with SHA-384 (DER and P1363
-signatures) vectors (the JSON files
+signatures), and RSA PKCS#1 v1.5 (2048-, 3072- and 4096-bit keys with
+SHA-256, SHA-384 and SHA-512) vectors (the JSON files
 under `tests/data` come from Project Wycheproof and are licensed under
 Apache-2.0); AES-GCM and ChaCha20-Poly1305 vectors run on both the portable
 and the hardware path. A unit test compares the two AES-GCM paths on 100 000

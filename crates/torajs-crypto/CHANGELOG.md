@@ -58,3 +58,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SharedSecret`, `Signature` (`from_der`, `from_bytes`, `to_der`,
   `to_bytes`), `ELEMENT_LEN`, `UNCOMPRESSED_LEN`, `MAX_DER_LEN`, and the
   `InvalidPublicKey` / `InvalidSecretKey` / `InvalidSignature` errors.
+- `rsa`: RSA public keys (`PublicKey::new` from the big-endian modulus and
+  exponent, `modulus_len`) and RSASSA-PKCS1-v1_5 verification
+  (`PublicKey::verify_pkcs1v15`, RFC 8017 §8.2.2) over SHA-256, SHA-384 or
+  SHA-512, with `MIN_MODULUS_BITS`, `MAX_MODULUS_BITS` and the
+  `InvalidPublicKey` / `InvalidSignature` errors. Moduli must be odd and
+  1024 to 4096 bits, exponents odd and from 3 to 2^64 - 1; a signature
+  must be exactly the modulus length and below the modulus, and the
+  recovered encoded message is compared whole with the expected one.

@@ -77,8 +77,14 @@ impl Nat {
         }
     }
 
-    /// Compares the values, whatever the lengths.
-    pub(crate) fn cmp(&self, other: &Nat) -> Ordering {
+    /// True when the value is odd.
+    pub(crate) fn is_odd(&self) -> bool {
+        self.limbs[0] & 1 == 1
+    }
+
+    /// Compares the values, whatever the lengths. Not `Ord::cmp`: `==`
+    /// also compares the lengths, so an `Ord` impl would disagree with it.
+    pub(crate) fn cmp_value(&self, other: &Nat) -> Ordering {
         // limbs past either length are zero, so the full arrays compare
         // like the values
         self.limbs.iter().rev().cmp(other.limbs.iter().rev())

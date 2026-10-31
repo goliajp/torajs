@@ -233,7 +233,7 @@ impl Core {
 }
 
 macro_rules! sha512_family {
-    ($name:ident, $iv:expr, $len:expr, $oneshot:ident, $doc:literal) => {
+    ($name:ident, $iv:expr, $len:expr, $oid_last:expr, $oneshot:ident, $doc:literal) => {
         #[doc = concat!("Streaming ", $doc, ".")]
         #[derive(Clone)]
         pub struct $name(Core);
@@ -251,6 +251,8 @@ macro_rules! sha512_family {
         }
 
         impl sealed::Sealed for $name {
+            const OID: &'static [u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, $oid_last];
+
             fn wipe(&mut self) {
                 self.0.wipe();
             }
@@ -287,8 +289,9 @@ macro_rules! sha512_family {
     };
 }
 
-sha512_family!(Sha512, H512, 64, sha512, "SHA-512");
-sha512_family!(Sha384, H384, 48, sha384, "SHA-384");
+// 2.16.840.1.101.3.4.2.3 and .2
+sha512_family!(Sha512, H512, 64, 0x03, sha512, "SHA-512");
+sha512_family!(Sha384, H384, 48, 0x02, sha384, "SHA-384");
 
 #[cfg(test)]
 mod tests {
