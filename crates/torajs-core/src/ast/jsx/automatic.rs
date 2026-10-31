@@ -15,13 +15,13 @@
 //!   `createElement(tag, props, ...children)`, imported from
 //!   `<source>` itself
 //! - `source` is `undefined`, as bun passes it
-//! - `self` is `undefined` too. bun passes the `this` of the
-//!   element's position; that is `undefined` at module top level and
-//!   the receiver inside a method, and a `this` built after the parse
-//!   would miss the parser's own handling of it (a generator method's
-//!   receiver, a static member's class). So an element inside a
-//!   method hands its runtime `undefined` where bun hands the
-//!   receiver.
+//! - `self` is the `this` of the element's position, as bun passes
+//!   it: the receiver inside a method, the parser's reading of a
+//!   `this` token where the element opens (so a generator method's
+//!   receiver and a static member's class come out as that token
+//!   would). An element in the file's own code, outside every
+//!   function but an arrow, passes `undefined` as bun does, whatever
+//!   that `this` evaluates to there.
 
 use super::desugar::{
     add, attr_value, child_exprs, prop_fields, props_expr, replace_element, tag_expr,
@@ -29,6 +29,7 @@ use super::desugar::{
 use super::{Ast, ExprId, JsxAttr, JsxConfig, JsxElement};
 use crate::ast::{Expr, Stmt};
 use crate::lexer::Span;
+use crate::parser::class_field_early_errors::stmt_walk;
 
 /// The local names the injected imports bind, each minted the first
 /// time an element needs it, spelled so the file's own text never
@@ -76,6 +77,15 @@ pub(super) fn desugar_automatic(
     stmt_at: usize,
     source: &str,
 ) {
+    let mut top = std::collections::HashSet::new();
+    for s in &ast.stmts[stmt_at..] {
+        stmt_walk(ast, s, &mut |e| {
+            if e.0 as usize >= from && matches!(ast.exprs[e.0 as usize], Expr::Jsx(_)) {
+                top.insert(e);
+            }
+            false
+        });
+    }
     let mut b = Bindings {
         source,
         dev: None,
@@ -87,7 +97,10 @@ pub(super) fn desugar_automatic(
             let el = (**el).clone();
             let span = ast.expr_spans[i];
             let call = match key_attr(&el.attrs) {
-                Some(key) => dev_call(ast, &mut b, &el, key, span),
+                Some(key) => {
+                    let id = ExprId(i as u32);
+                    dev_call(ast, &mut b, &el, key, span, top.contains(&id))
+                }
                 None => create_call(ast, &mut b, &el, span),
             };
             replace_element(ast, i, &el, call);
@@ -140,6 +153,7 @@ fn dev_call(
     el: &JsxElement,
     key: Option<usize>,
     span: Span,
+    top_level: bool,
 ) -> Expr {
     let callee = add(ast, Expr::Ident(b.dev()), span);
     let tag = match &el.name {
@@ -166,7 +180,11 @@ fn dev_call(
     };
     let is_static = add(ast, Expr::Bool(is_static), span);
     let source = undefined(ast, span);
-    let this = undefined(ast, span);
+    let this = if top_level {
+        undefined(ast, span)
+    } else {
+        el.this
+    };
     Expr::Call {
         callee,
         args: vec![tag, props, key, is_static, source, this],

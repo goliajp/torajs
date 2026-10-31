@@ -34,6 +34,11 @@ pub struct JsxElement {
     pub attrs: Vec<JsxAttr>,
     pub children: Vec<JsxChild>,
     pub self_closing: bool,
+    /// The `this` of the element's position, parsed as a `this` token
+    /// there would be; the automatic runtime passes it as `self`. It
+    /// is not one of [`Self::child_exprs`]: nothing reads it until the
+    /// element is desugared.
+    pub this: ExprId,
 }
 
 /// An element name: `div`, `svg:rect`, or `a.b.c`.
@@ -158,6 +163,7 @@ impl JsxElement {
             attrs,
             children,
             self_closing: self.self_closing,
+            this: self.this,
         }
     }
 }

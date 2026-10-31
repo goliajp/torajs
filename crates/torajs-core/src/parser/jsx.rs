@@ -21,6 +21,7 @@ impl Parser<'_> {
     /// past it.
     pub(super) fn parse_jsx_element(&mut self, start: usize) -> Result<ExprId, String> {
         let lt_at = self.tokens[start].span.start;
+        let this = self.this_expr();
         let el = if matches!(self.peek(), Token::Gt) {
             self.pos += 1;
             let children = self.parse_jsx_children(lt_at)?;
@@ -36,6 +37,7 @@ impl Parser<'_> {
                 attrs: Vec::new(),
                 children,
                 self_closing: false,
+                this,
             }
         } else {
             let name = self.parse_jsx_name()?;
@@ -70,6 +72,7 @@ impl Parser<'_> {
                 attrs,
                 children,
                 self_closing,
+                this,
             }
         };
         self.ast.jsx_at = Some(self.ast.jsx_at.map_or(lt_at, |a| a.min(lt_at)));

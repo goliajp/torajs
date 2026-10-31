@@ -325,6 +325,7 @@ fn automatic_elements_become_dev_runtime_calls() {
     assert_eq!(prop_keys(&ast, args[1]), ["x", "__spread__", "children"]);
     assert!(matches!(ast.get_expr(args[2]), Expr::String(s) if s.as_bytes() == b"k"));
     assert!(matches!(ast.get_expr(args[3]), Expr::Bool(true)));
+    // top-level code passes `undefined` as `self`, whatever `this` is there
     assert!(is_ident(&ast, args[4], "undefined") && is_ident(&ast, args[5], "undefined"));
 
     let (callee, args) = call_of(&ast, Some("B"));
