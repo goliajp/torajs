@@ -44,3 +44,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Error::UnsupportedCertVersion`, `Error::SignatureAlgorithmMismatch`,
   `Error::UnsupportedCriticalExtension`, `Error::MalformedExtensions`,
   `Error::EmptyEkuExtension`.
+- `ServerName` (non-exhaustive: `DnsName`, `IpAddress`), `DnsName`
+  (`as_str`, `TryFrom<&str>`) and `Cert::verify_is_valid_for_name`:
+  host-name and IP address matching against the subject alternative name,
+  without falling back to the subject common name.
+- `NameConstraints` (`from_der`, `check`): `dNSName` and `iPAddress`
+  constraints; `directoryName` and other types fail closed.
+- `Error::InvalidDnsName`, `Error::CertNotValidForName`,
+  `Error::MalformedDnsIdentifier`, `Error::MalformedNameConstraint`,
+  `Error::NameConstraintViolation`,
+  `Error::MaximumNameConstraintComparisonsExceeded`.

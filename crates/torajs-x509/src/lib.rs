@@ -13,11 +13,12 @@
 //! | [`Cert`] | an X.509 v3 certificate parsed in place (RFC 5280 §4.1) |
 //! | [`ext`] | decoders for basic constraints, key usage and extended key usage |
 //! | [`verify_signature`] | ECDSA, RSASSA-PKCS1-v1_5 and RSASSA-PSS verification from a DER `AlgorithmIdentifier` and `SubjectPublicKeyInfo` |
+//! | [`ServerName`], [`DnsName`] | the name a client expects, and [`Cert::verify_is_valid_for_name`] to match it (RFC 9525 §6) |
+//! | [`NameConstraints`] | the name constraints extension and its check over a certificate's names (RFC 5280 §4.2.1.10) |
 //! | [`UnixTime`] | seconds since the Unix epoch, parsed from `UTCTime` and `GeneralizedTime` as RFC 5280 §4.1.2.5 profiles them |
 //! | [`Error`] | why an input was rejected |
 //!
-//! Path validation and host-name matching build on these and are not part
-//! of this version.
+//! Path validation builds on these and is not part of this version.
 //!
 //! # Example
 //!
@@ -50,6 +51,7 @@ mod cert;
 pub mod der;
 mod error;
 pub mod ext;
+mod name;
 pub mod oid;
 mod signature;
 mod spki;
@@ -57,5 +59,6 @@ mod time;
 
 pub use cert::Cert;
 pub use error::Error;
+pub use name::{DnsName, NameConstraints, ServerName};
 pub use signature::verify_signature;
 pub use time::UnixTime;

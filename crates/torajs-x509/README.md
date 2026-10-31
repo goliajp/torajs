@@ -27,6 +27,10 @@ This version contains the lowest layers of an X.509 certificate verifier:
   slices of its DER encoding.
 - `ext`: decoders for the basic constraints, key usage and extended key
   usage extensions.
+- `ServerName`, `DnsName` and `Cert::verify_is_valid_for_name`: the name
+  a client expects, and whether a certificate carries it.
+- `NameConstraints`: the name constraints extension and its check over
+  the names of a certificate.
 
 ## Certificate parsing
 
@@ -45,8 +49,8 @@ not depend on the rest of a path:
 | repeated extensions | any `id-ce` (2.5.29) or `id-pe` (1.3.6.1.5.5.7.1) extension with a last arc below 128 (every standard one) appearing twice gives `MalformedExtensions`; other extensions are ignored and not compared, so parsing time stays linear in the certificate size |
 | the whole input | no bytes after the certificate, after `tbsCertificate` or inside any field (`TrailingData`) |
 
-Signatures, validity periods, basic constraints, key usage, name
-constraints and host names are checked during path validation, which a
+Signatures, validity periods, basic constraints, key usage and name
+constraints are applied along a path during path validation, which a
 later version adds. The `ext` decoders:
 
 - `BasicConstraints`: `cA` (an explicit `FALSE`, which DER omits, is
@@ -58,6 +62,84 @@ later version adds. The `ext` decoders:
   `EmptyEkuExtension`). `server_auth` looks for `id-kp-serverAuth` only;
   `anyExtendedKeyUsage` does not count, as in rustls/webpki and BoringSSL
   (Go counts it).
+
+## Server names
+
+`ServerName::try_from(&str)` reads an IPv4 or IPv6 literal (without
+brackets) or else a DNS name. `DnsName` accepts:
+
+| rule | accepted | refused |
+|---|---|---|
+| characters | ASCII letters, digits, `-`, `_` | anything else, including every non-ASCII character: an internationalized name is given as its A-label (`xn--…`) |
+| labels | 1 to 63 characters, not starting or ending with `-` | empty labels (`a..b`, a leading dot) |
+| length | up to 253 characters, plus one optional trailing dot | longer names |
+| last label | not all digits | `192.0.2.1`, `example.123`, so that an address is never read as a DNS name |
+| wildcards | — | `*` anywhere |
+
+`_` is outside the RFC 1123 letter-digit-hyphen rule; it is accepted
+because certificates in use carry it and Go, BoringSSL and rustls/webpki
+accept it. Two `DnsName`s are equal when they differ only in ASCII case
+or a trailing dot.
+
+## Host-name matching
+
+`Cert::verify_is_valid_for_name` looks only at the subject alternative
+name extension (RFC 9525 §6):
+
+| reference | matches | does not match |
+|---|---|---|
+| DNS name | a `dNSName` entry equal to it ignoring ASCII case and its trailing dot | an `iPAddress` entry, the subject common name |
+| DNS name | `*.example.com` for exactly one label in place of `*` (`www.example.com`) | `example.com`, `a.b.example.com`; `*.com` (a wildcard needs two labels after it); `w*.example.com`, `*w.…`, `www.*.example.com`, `*.*.…` (the wildcard must be the whole leftmost label) |
+| IP address | an `iPAddress` entry of the same family, byte for byte | the other family: `192.0.2.1` and `::ffff:192.0.2.1` do not match each other; a `dNSName` spelling the address |
+
+A-labels are compared as ASCII; nothing is decoded. Entries are read in
+order and the first match is accepted, so entries after it are not read.
+Malformed `dNSName` entries and entries of other types are skipped. A
+certificate without the extension, or with no matching entry, gives
+`CertNotValidForName`; an empty or malformed extension, an entry whose
+identifier is not one of the nine `GeneralName` forms of RFC 5280
+§4.2.1.6 (`[0]`, `[3]`, `[4]` and `[5]` constructed, `[1]`, `[2]`, `[6]`,
+`[7]` and `[8]` primitive), or an `iPAddress` entry that is neither 4 nor
+16 bytes, read before a match, gives `BadDer`.
+
+The subject common name is never used (RFC 9525 §6.1, as in Go and
+rustls/webpki). bun and Node fall back to it for a certificate with no
+DNS or IP entry, so such a certificate, which the CA/Browser Forum rules
+no longer allow, is accepted there and refused here.
+
+## Name constraints
+
+`NameConstraints::from_der` decodes the extension value and checks every
+subtree; `NameConstraints::check(&cert, &mut budget)` checks the
+certificate's subject (when not empty) and each subject alternative name
+entry against it. A name is compared only with bases of its own type; it
+must be inside some permitted subtree of its type, when there are any, and
+inside no excluded subtree.
+
+| type | what is done |
+|---|---|
+| `dNSName` | `example.com` covers itself and every name below it by whole labels (not `badexample.com`); `.example.com` covers only the names below it; an empty base covers every name; ASCII case is ignored. A wildcard entry is permitted only when every name it can stand for is, and excluded when any of them is: `*.example.com` falls under an exclusion of `bad.example.com` (CVE-2025-61727). A malformed entry gives `MalformedDnsIdentifier` |
+| `iPAddress` | the address under the base's mask; an address of the other family is outside the range. The mask must be a CIDR prefix, and the base 8 or 32 bytes |
+| `directoryName` | not compared: any `directoryName` base, permitted or excluded, makes every directory name fail, the non-empty subject included |
+| any other type | a name of the same type as a base fails |
+
+An empty subject is not a directory name here, so `directoryName`
+constraints do not apply to it (rustls/webpki checks it against them as
+well). An `emailAddress` attribute in the subject is not checked against
+`rfc822Name` constraints, as in rustls/webpki; RFC 5280 §4.2.1.10 asks
+for it, and it is a non-goal of this version. A base or an entry whose
+identifier is not one of the nine `GeneralName` forms gives `BadDer`.
+
+A constraint that cannot be applied fails closed whether or not the
+extension is critical, which satisfies RFC 5280 §4.2.1.10 ("process the
+constraint or reject the certificate"). `from_der` refuses, with
+`MalformedNameConstraint`, an extension with neither list, an empty list,
+`minimum` or `maximum` present, a `dNSName` base that is not a DNS name
+(optionally with a leading dot, never with `*` or a trailing dot), and an
+`iPAddress` base of another length or a mask that is not a prefix. Each
+comparison of a name with a base takes one from the caller's budget;
+`MaximumNameConstraintComparisonsExceeded` stops the check when it runs
+out.
 
 ## Usage
 
@@ -148,12 +230,12 @@ neither by `der` nor by certificate parsing (see above).
 
 ## Non-goals of this version
 
-Path validation and host-name matching come in later versions, and so
-may SHA-224, Ed25519 and P-521 signatures,
-RSA-PSS-restricted public keys and RSA moduli above 4096 bits, which are
-not yet supported. Out of scope altogether: CRL and OCSP revocation
-checking, Certificate Transparency, certificate policies, `directoryName`
-name constraints, and matching host names against the subject common name.
+Path validation comes in a later version, and so may SHA-224, Ed25519
+and P-521 signatures, RSA-PSS-restricted public keys and RSA moduli above
+4096 bits, which are not yet supported. Out of scope altogether: CRL and
+OCSP revocation checking, Certificate Transparency, certificate policies,
+comparing `directoryName` name constraints (they fail closed), and
+matching host names against the subject common name.
 
 ## Testing
 
@@ -178,6 +260,17 @@ assembled in the tests from the leaf's fields cover the version field,
 unique identifiers, an empty extension list, `critical` written out, and
 repeated extensions under `id-ce`, `id-pe` and elsewhere. The extension
 decoders are also run over hand-encoded values.
+
+Server names, host-name matching and name constraints run over
+certificates assembled in the tests with chosen subjects and subject
+alternative names: tables of (presented name, reference name, result)
+covering the RFC 9525 / RFC 6125 wildcard rules, ASCII case, trailing
+dots, A-labels, malformed entries and IPv4 against IPv4-mapped IPv6
+addresses; and tables of (permitted bases, excluded bases, presented name,
+result) covering both `dNSName` base forms, wildcard entries against
+permitted and excluded subtrees, IP ranges of both families, masks that
+are not prefixes, `directoryName` and other types failing closed, the
+structural rules of the extension and the comparison budget.
 
 Signature verification runs over Project Wycheproof vectors, building the
 `AlgorithmIdentifier` from each test group and taking the group's

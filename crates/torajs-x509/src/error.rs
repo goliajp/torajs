@@ -45,6 +45,25 @@ pub enum Error {
     /// An extended key usage extension with no key purpose (RFC 5280
     /// §4.2.1.12 requires at least one).
     EmptyEkuExtension,
+    /// A string given as a server name is neither an IP address literal
+    /// nor a valid DNS name (see [`DnsName`](crate::DnsName)).
+    InvalidDnsName,
+    /// The certificate does not name the server (RFC 9525 §6).
+    CertNotValidForName,
+    /// A `dNSName` entry of a certificate is not a valid DNS name, where
+    /// name constraints need to compare it.
+    MalformedDnsIdentifier,
+    /// A name constraints extension breaks RFC 5280 §4.2.1.10: no
+    /// subtree list, an empty one, `minimum` or `maximum` present, a
+    /// malformed `dNSName` base, or an `iPAddress` base whose mask is not
+    /// a CIDR prefix.
+    MalformedNameConstraint,
+    /// A name of a certificate falls outside the permitted subtrees or
+    /// inside the excluded subtrees of a name constraint, or is of a type
+    /// the crate cannot compare with a constraint of the same type.
+    NameConstraintViolation,
+    /// Name constraint checking used up its comparison budget.
+    MaximumNameConstraintComparisonsExceeded,
 }
 
 impl fmt::Display for Error {
@@ -66,6 +85,14 @@ impl fmt::Display for Error {
             Error::UnsupportedCriticalExtension => "unsupported critical extension",
             Error::MalformedExtensions => "malformed certificate extensions",
             Error::EmptyEkuExtension => "empty extended key usage extension",
+            Error::InvalidDnsName => "invalid DNS name",
+            Error::CertNotValidForName => "certificate is not valid for the server name",
+            Error::MalformedDnsIdentifier => "malformed DNS name in a certificate",
+            Error::MalformedNameConstraint => "malformed name constraints extension",
+            Error::NameConstraintViolation => "name constraint violation",
+            Error::MaximumNameConstraintComparisonsExceeded => {
+                "too many name constraint comparisons"
+            }
         })
     }
 }
