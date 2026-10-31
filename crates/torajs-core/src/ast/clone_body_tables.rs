@@ -45,18 +45,22 @@ pub(crate) fn migrate(cloner: &mut BodyCloner<'_>) {
 
     macro_rules! copy_map {
         ($table:ident) => {
-            for (old, new) in &pairs {
-                if let Some(v) = cloner.ast.$table.get(old).cloned() {
-                    cloner.ast.$table.insert(*new, v);
+            if !cloner.ast.$table.is_empty() {
+                for (old, new) in &pairs {
+                    if let Some(v) = cloner.ast.$table.get(old).cloned() {
+                        cloner.ast.$table.insert(*new, v);
+                    }
                 }
             }
         };
     }
     macro_rules! copy_set {
         ($($table:ident).+) => {
-            for (old, new) in &pairs {
-                if cloner.ast.$($table).+.contains(old) {
-                    cloner.ast.$($table).+.insert(*new);
+            if !cloner.ast.$($table).+.is_empty() {
+                for (old, new) in &pairs {
+                    if cloner.ast.$($table).+.contains(old) {
+                        cloner.ast.$($table).+.insert(*new);
+                    }
                 }
             }
         };
