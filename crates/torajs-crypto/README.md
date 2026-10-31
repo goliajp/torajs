@@ -133,7 +133,7 @@ random inputs, another the two ChaCha20 keystreams on every length up to
 with `RUSTFLAGS="--cfg torajs_crypto_portable"` to test the portable code on
 hardware that would otherwise take an accelerated path.
 
-Two ignored test files hold measurements: `tests/dudect.rs` (statistical
+Two ignored test targets hold measurements: `tests/dudect/` (statistical
 constant-time checks after dudect) and `tests/throughput.rs` (sealing 16 KiB
 records).
 
