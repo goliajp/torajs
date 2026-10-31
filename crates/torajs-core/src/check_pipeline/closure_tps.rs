@@ -33,7 +33,7 @@ pub(super) fn of<'a>(
 /// directly or through closures it constructs, that declaration's
 /// type parameters.
 pub(super) fn closure_type_params(ast: &Ast) -> HashMap<String, Vec<String>> {
-    let mut constructs: HashMap<&str, Vec<String>> = HashMap::new();
+    let mut bodies: HashMap<&str, &[Stmt]> = HashMap::new();
     let mut generic: Vec<(&str, &Vec<String>)> = Vec::new();
     for s in &ast.stmts {
         if let Stmt::FnDecl {
@@ -43,28 +43,36 @@ pub(super) fn closure_type_params(ast: &Ast) -> HashMap<String, Vec<String>> {
             ..
         } = s
         {
-            let mut out = Vec::new();
-            for st in body {
-                visit_stmt_exprs(st, &mut |e| closures_in(ast, e, &mut out));
-            }
-            constructs.insert(name, out);
+            bodies.insert(name, body);
             if !type_params.is_empty() {
                 generic.push((name, type_params));
             }
         }
     }
+    // only the bodies a generic declaration reaches are walked, each
+    // once: a program without generics walks none
+    let mut constructs: HashMap<&str, Vec<String>> = HashMap::new();
     let mut tps: HashMap<String, Vec<String>> = HashMap::new();
     for (decl, params) in generic {
         let mut stack: Vec<&str> = vec![decl];
         while let Some(d) = stack.pop() {
-            for c in constructs.get(d).into_iter().flatten() {
+            let made = constructs.entry(d).or_insert_with(|| {
+                let mut out = Vec::new();
+                for st in bodies.get(d).copied().unwrap_or_default() {
+                    visit_stmt_exprs(st, &mut |e| closures_in(ast, e, &mut out));
+                }
+                out
+            });
+            for c in made.iter() {
                 let seen = tps.entry(c.clone()).or_default();
                 let fresh: Vec<&String> = params.iter().filter(|p| !seen.contains(p)).collect();
                 if fresh.is_empty() {
                     continue;
                 }
                 seen.extend(fresh.into_iter().cloned());
-                stack.push(c.as_str());
+                if let Some((k, _)) = bodies.get_key_value(c.as_str()) {
+                    stack.push(*k);
+                }
             }
         }
     }
