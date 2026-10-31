@@ -40,6 +40,22 @@ pub(crate) trait Curve<const N: usize>: Copy + fmt::Debug {
     /// `n - 2`, the exponent of inversion modulo the group order.
     const ORDER_INV_EXP: [u64; N] = minus_two(&Self::ORDER.modulus);
 
+    /// `a^-1 mod p` for a Montgomery-form `a` (zero gives zero), in
+    /// Montgomery form and constant time. The default raises `a` to
+    /// [`Curve::INV_EXP`] bit by bit; a curve overrides it with a fixed
+    /// addition chain for the same exponent. A new curve that keeps the
+    /// default puts `Mont::pow_const` back on the constant-time audit list,
+    /// which today has no copy of it on a secret path.
+    fn field_inv(a: &[u64; N]) -> [u64; N] {
+        Self::FIELD.pow_const(a, &Self::INV_EXP)
+    }
+
+    /// `a^-1 mod n` for a Montgomery-form `a` (zero gives zero); see
+    /// [`Curve::field_inv`], with [`Curve::ORDER_INV_EXP`].
+    fn order_inv(a: &[u64; N]) -> [u64; N] {
+        Self::ORDER.pow_const(a, &Self::ORDER_INV_EXP)
+    }
+
     /// `[k] G` for a secret scalar `k` below `2^(64 N)`, in constant time.
     /// The default is the variable-base multiplication; a curve with a
     /// precomputed table of generator multiples overrides it.

@@ -51,6 +51,9 @@
 #![forbid(unsafe_code)]
 
 mod ecdsa;
+mod inv;
+#[cfg(test)]
+mod inv_tests;
 mod params;
 #[cfg(test)]
 mod sign_tests;

@@ -2,7 +2,7 @@
 //!
 //! The private key and the nonce never decide a branch or an index: the
 //! nonce is multiplied by the constant-time [`Curve::mul_base`],
-//! inverted by Fermat's little theorem with a fixed exponent, and every
+//! inverted by [`Curve::order_inv`] (a fixed exponent), and every
 //! intermediate that depends on them is wiped. The only data-dependent
 //! decisions are the rejections of RFC 6979 §3.2 step h (a candidate
 //! outside `[1, n - 1]`, or `r = 0` or `s = 0`), each of which happens
@@ -98,7 +98,7 @@ fn try_sign<C: Curve<N>, const N: usize>(
     let r = reduce::<C, N>(&C::FIELD.leave_mont(&px));
     // k^-1 in Montgomery form; a plain operand times it is plain
     let mut km = order.enter_mont(k);
-    let mut kinv = order.pow_const(&km, &C::ORDER_INV_EXP);
+    let mut kinv = C::order_inv(&km);
     let mut dm = order.enter_mont(d);
     let mut rd = order.mul(&r, &dm);
     let mut sum = order.add(e, &rd);

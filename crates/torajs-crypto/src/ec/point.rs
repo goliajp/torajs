@@ -181,7 +181,7 @@ impl<C: Curve<N>, const N: usize> Projective<C, N> {
     /// The point at infinity (`Z = 0`) gives `(0, 0)`.
     pub(crate) fn to_affine(self) -> ([u64; N], [u64; N]) {
         let f = &C::FIELD;
-        let zinv = f.pow_const(&self.z, &C::INV_EXP);
+        let zinv = C::field_inv(&self.z);
         (f.mul(&self.x, &zinv), f.mul(&self.y, &zinv))
     }
 

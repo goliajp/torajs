@@ -84,3 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SecretKey::sign` and the `[u1] G` half of `PublicKey::verify`) use a
   comb over a precomputed table of 352 affine points (22 KiB) with 6-bit
   signed windows, reading the whole 32-entry table for each window.
+- `p256`, `p384`: inversion modulo the field prime (converting a result
+  point to affine coordinates) and modulo the group order (the ECDSA
+  `k^-1` and `s^-1`) follows a fixed addition chain for `p - 2` and
+  `n - 2` instead of a square-and-multiply over every exponent bit; the
+  sequence of operations is still the same for every input.

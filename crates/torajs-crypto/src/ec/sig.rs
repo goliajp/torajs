@@ -51,7 +51,7 @@ pub(crate) fn verify<C: Curve<N>, const N: usize>(
     let order = &C::ORDER;
     let e = digest_int::<N>(digest);
     // s^-1 in Montgomery form
-    let w = order.pow_const(&order.enter_mont(s), &C::ORDER_INV_EXP);
+    let w = C::order_inv(&order.enter_mont(s));
     // a plain operand times a Montgomery-form one is the plain product;
     // any e below 2^(64 N) is a valid operand (see Mont::mul), so this is
     // also where e is reduced mod n
