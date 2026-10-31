@@ -39,3 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `public_key`, `agree`), `SharedSecret`, the `x25519` function and the
   `LowOrderPoint` error for peer keys that give an all-zero secret. Both
   key types are wiped on drop.
+- `p256`: P-256 (secp256r1) Diffie-Hellman with `PublicKey` (`from_sec1`
+  for uncompressed and compressed SEC1 points, `to_sec1_uncompressed`),
+  `SecretKey` (`generate`, `from_bytes`, `to_bytes`, `public_key`,
+  `agree`), `SharedSecret`, and the `InvalidPublicKey` / `InvalidSecretKey`
+  errors. Public keys off the curve, with a coordinate of `p` or more, or
+  at infinity are rejected when decoded; the secret key and shared secret
+  are wiped on drop.
