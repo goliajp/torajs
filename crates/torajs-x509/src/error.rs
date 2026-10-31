@@ -30,6 +30,21 @@ pub enum Error {
     UnsupportedSignatureAlgorithmForPublicKey,
     /// The signature is malformed or does not verify under the public key.
     InvalidSignatureForPublicKey,
+    /// A certificate whose version is not 3. TLS 1.3 requires X.509v3
+    /// (RFC 8446 §4.4.2.2).
+    UnsupportedCertVersion,
+    /// The `signature` field inside `tbsCertificate` differs from the
+    /// outer `signatureAlgorithm` (RFC 5280 §4.1.1.2).
+    SignatureAlgorithmMismatch,
+    /// An extension marked critical that the crate does not process
+    /// (RFC 5280 §4.2).
+    UnsupportedCriticalExtension,
+    /// The extensions are malformed as a whole: an extension under
+    /// `id-ce` or `id-pe` appearing twice (RFC 5280 §4.2).
+    MalformedExtensions,
+    /// An extended key usage extension with no key purpose (RFC 5280
+    /// §4.2.1.12 requires at least one).
+    EmptyEkuExtension,
 }
 
 impl fmt::Display for Error {
@@ -44,6 +59,13 @@ impl fmt::Display for Error {
                 "signature algorithm does not apply to the public key"
             }
             Error::InvalidSignatureForPublicKey => "invalid signature for the public key",
+            Error::UnsupportedCertVersion => "unsupported certificate version",
+            Error::SignatureAlgorithmMismatch => {
+                "inner and outer signature algorithms of the certificate differ"
+            }
+            Error::UnsupportedCriticalExtension => "unsupported critical extension",
+            Error::MalformedExtensions => "malformed certificate extensions",
+            Error::EmptyEkuExtension => "empty extended key usage extension",
         })
     }
 }

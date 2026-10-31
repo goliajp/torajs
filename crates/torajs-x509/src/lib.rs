@@ -10,12 +10,14 @@
 //! |---|---|
 //! | [`der`] | a strict zero-copy DER reader (X.690 §10) |
 //! | [`oid`] | the object identifiers the crate recognizes |
+//! | [`Cert`] | an X.509 v3 certificate parsed in place (RFC 5280 §4.1) |
+//! | [`ext`] | decoders for basic constraints, key usage and extended key usage |
 //! | [`verify_signature`] | ECDSA, RSASSA-PKCS1-v1_5 and RSASSA-PSS verification from a DER `AlgorithmIdentifier` and `SubjectPublicKeyInfo` |
 //! | [`UnixTime`] | seconds since the Unix epoch, parsed from `UTCTime` and `GeneralizedTime` as RFC 5280 §4.1.2.5 profiles them |
 //! | [`Error`] | why an input was rejected |
 //!
-//! Certificate parsing, path validation and host-name matching build on
-//! these and are not part of this version.
+//! Path validation and host-name matching build on these and are not part
+//! of this version.
 //!
 //! # Example
 //!
@@ -44,13 +46,16 @@
 #[cfg(test)]
 extern crate std;
 
+mod cert;
 pub mod der;
 mod error;
+pub mod ext;
 pub mod oid;
 mod signature;
 mod spki;
 mod time;
 
+pub use cert::Cert;
 pub use error::Error;
 pub use signature::verify_signature;
 pub use time::UnixTime;

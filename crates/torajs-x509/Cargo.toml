@@ -1,6 +1,6 @@
 [package]
 name = "torajs-x509"
-description = "no_std X.509 building blocks: a strict zero-copy DER reader, RFC 5280 UTCTime / GeneralizedTime parsing, and ECDSA / RSA signature verification from DER algorithm identifiers and public keys. No allocator, no unsafe code."
+description = "no_std X.509 building blocks: a strict zero-copy DER reader, RFC 5280 UTCTime / GeneralizedTime parsing, ECDSA / RSA signature verification from DER algorithm identifiers and public keys, and in-place X.509 v3 certificate parsing. No allocator, no unsafe code."
 keywords = ["x509", "der", "asn1", "pki", "no-std"]
 categories = ["cryptography", "encoding", "no-std", "no-std::no-alloc", "parser-implementations"]
 readme = "README.md"

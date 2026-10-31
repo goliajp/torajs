@@ -3,7 +3,8 @@
 //! AA:E1:1A:8F:FC:EE:05:C0:BD:DF:08:C6).
 
 use torajs_x509::der::{Reader, Tag};
-use torajs_x509::{Error, UnixTime, verify_signature};
+use torajs_x509::ext::{BasicConstraints, KeyUsage};
+use torajs_x509::{Cert, Error, UnixTime, verify_signature};
 
 const CERT: &[u8] = include_bytes!("data/isrg-root-x1.der");
 
@@ -114,5 +115,45 @@ fn self_signature_verifies() {
     assert_eq!(
         verify_signature(o.signature_algorithm, o.spki, &tbs, o.signature),
         Err(Error::InvalidSignatureForPublicKey)
+    );
+}
+
+#[test]
+fn cert_parse_matches_the_walk() {
+    // offsets from `openssl asn1parse -inform DER -in isrg-root-x1.der -i`
+    let c = Cert::parse(CERT).unwrap();
+    let o = outline(CERT).unwrap();
+    assert_eq!(c.tbs(), o.tbs);
+    assert_eq!(c.tbs(), &CERT[4..859]);
+    // the INTEGER contents keep the sign octet that the walk strips
+    assert_eq!(c.serial()[0], 0);
+    assert_eq!(&c.serial()[1..], o.serial);
+    assert_eq!(c.signature_algorithm(), &CERT[32..47]);
+    assert_eq!(c.signature_algorithm(), &CERT[859..874]);
+    assert_eq!(c.issuer(), &CERT[47..128]);
+    assert_eq!(c.subject(), &CERT[160..241]);
+    assert_eq!((c.not_before(), c.not_after()), (o.not_before, o.not_after));
+    assert_eq!(c.spki(), o.spki);
+    assert_eq!(c.spki(), &CERT[241..791]);
+    assert_eq!(c.signature(), o.signature);
+    // `openssl x509 -noout -ext keyUsage,basicConstraints`:
+    //   X509v3 Key Usage: critical
+    //       Certificate Sign, CRL Sign
+    //   X509v3 Basic Constraints: critical
+    //       CA:TRUE
+    assert_eq!(c.key_usage(), Some(&CERT[807..811]));
+    let ku = KeyUsage::from_der(c.key_usage().unwrap()).unwrap();
+    assert!(ku.key_cert_sign() && ku.is_set(6) && !ku.digital_signature());
+    assert_eq!(c.basic_constraints(), Some(&CERT[823..828]));
+    let bc = BasicConstraints::from_der(c.basic_constraints().unwrap()).unwrap();
+    assert!(bc.is_ca());
+    assert_eq!(bc.path_len_constraint(), None);
+    // the subject key identifier is non-critical and dropped
+    assert_eq!(c.extended_key_usage(), None);
+    assert_eq!(c.subject_alt_name(), None);
+    assert_eq!(c.name_constraints(), None);
+    assert_eq!(
+        verify_signature(c.signature_algorithm(), c.spki(), c.tbs(), c.signature()),
+        Ok(())
     );
 }

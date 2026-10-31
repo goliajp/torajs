@@ -58,3 +58,24 @@ pub const SHA384: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02
 
 /// `id-sha512`, 2.16.840.1.101.3.4.2.3 (RFC 4055 §2.1).
 pub const SHA512: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03];
+
+/// `id-ce-keyUsage`, 2.5.29.15 (RFC 5280 §4.2.1.3).
+pub const KEY_USAGE: &[u8] = &[0x55, 0x1d, 0x0f];
+
+/// `id-ce-subjectAltName`, 2.5.29.17 (RFC 5280 §4.2.1.6).
+pub const SUBJECT_ALT_NAME: &[u8] = &[0x55, 0x1d, 0x11];
+
+/// `id-ce-basicConstraints`, 2.5.29.19 (RFC 5280 §4.2.1.9).
+pub const BASIC_CONSTRAINTS: &[u8] = &[0x55, 0x1d, 0x13];
+
+/// `id-ce-nameConstraints`, 2.5.29.30 (RFC 5280 §4.2.1.10).
+pub const NAME_CONSTRAINTS: &[u8] = &[0x55, 0x1d, 0x1e];
+
+/// `id-ce-extKeyUsage`, 2.5.29.37 (RFC 5280 §4.2.1.12).
+pub const EXTENDED_KEY_USAGE: &[u8] = &[0x55, 0x1d, 0x25];
+
+/// `anyExtendedKeyUsage`, 2.5.29.37.0 (RFC 5280 §4.2.1.12).
+pub const ANY_EXTENDED_KEY_USAGE: &[u8] = &[0x55, 0x1d, 0x25, 0x00];
+
+/// `id-kp-serverAuth`, 1.3.6.1.5.5.7.3.1 (RFC 5280 §4.2.1.12).
+pub const KP_SERVER_AUTH: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01];

@@ -23,6 +23,41 @@ This version contains the lowest layers of an X.509 certificate verifier:
 - `verify_signature`: checks a signature given the DER
   `AlgorithmIdentifier`, the DER `SubjectPublicKeyInfo`, the signed bytes
   and the signature, as a certificate carries them.
+- `Cert`: an X.509 v3 certificate parsed in place, as a fixed set of
+  slices of its DER encoding.
+- `ext`: decoders for the basic constraints, key usage and extended key
+  usage extensions.
+
+## Certificate parsing
+
+`Cert::parse` checks the structure of a certificate and the rules that do
+not depend on the rest of a path:
+
+| field | what is checked |
+|---|---|
+| version | only v3 (RFC 8446 §4.4.2.2 requires X.509v3 in TLS 1.3); v1 and v2 give `UnsupportedCertVersion` |
+| `serialNumber` | an `INTEGER`, kept as encoded; sign and length are not checked, as certificates in use break both rules of RFC 5280 §4.1.2.2 |
+| `signature` | must equal the outer `signatureAlgorithm` byte for byte (RFC 5280 §4.1.1.2), else `SignatureAlgorithmMismatch`; the algorithm itself is checked when the signature is verified |
+| issuer, subject | kept as their whole DER encoding |
+| validity | `UTCTime` or `GeneralizedTime`, either for any date, as rustls/webpki and Go accept; RFC 5280 §4.1.2.5 makes the choice by year a rule for the issuing CA |
+| `issuerUniqueID`, `subjectUniqueID` | skipped |
+| extensions | an empty list is accepted (Go and webpki accept it; RFC 5280 forbids it to issuers); `critical` written out as `FALSE` is accepted; key usage, subject alternative name, basic constraints, name constraints and extended key usage are kept; any other extension is ignored when non-critical and gives `UnsupportedCriticalExtension` when critical (RFC 5280 §4.2) |
+| repeated extensions | any `id-ce` (2.5.29) or `id-pe` (1.3.6.1.5.5.7.1) extension with a last arc below 128 (every standard one) appearing twice gives `MalformedExtensions`; other extensions are ignored and not compared, so parsing time stays linear in the certificate size |
+| the whole input | no bytes after the certificate, after `tbsCertificate` or inside any field (`TrailingData`) |
+
+Signatures, validity periods, basic constraints, key usage, name
+constraints and host names are checked during path validation, which a
+later version adds. The `ext` decoders:
+
+- `BasicConstraints`: `cA` (an explicit `FALSE`, which DER omits, is
+  accepted because certificates in use carry it) and `pathLenConstraint`
+  up to 2^64 - 1.
+- `KeyUsage`: the nine named bits; bits past `decipherOnly` and trailing
+  zero bits (which DER removes) are accepted.
+- `ExtendedKeyUsage`: a non-empty list of key purposes (an empty one gives
+  `EmptyEkuExtension`). `server_auth` looks for `id-kp-serverAuth` only;
+  `anyExtendedKeyUsage` does not count, as in rustls/webpki and BoringSSL
+  (Go counts it).
 
 ## Usage
 
@@ -108,13 +143,13 @@ Time parsing follows RFC 5280 §4.1.2.5:
 - Moments before 1970-01-01T00:00:00Z are rejected with `BadDerTime`
   rather than clamped to zero.
 
-The rule that dates from 1950 to 2049 must use `UTCTime` belongs to
-certificate parsing and is not enforced by `der` itself.
+The rule that dates from 1950 to 2049 must use `UTCTime` is not enforced,
+neither by `der` nor by certificate parsing (see above).
 
 ## Non-goals of this version
 
-Certificate parsing, path validation and host-name matching come in later
-versions, and so may SHA-224, Ed25519 and P-521 signatures,
+Path validation and host-name matching come in later versions, and so
+may SHA-224, Ed25519 and P-521 signatures,
 RSA-PSS-restricted public keys and RSA moduli above 4096 bits, which are
 not yet supported. Out of scope altogether: CRL and OCSP revocation
 checking, Certificate Transparency, certificate policies, `directoryName`
@@ -127,7 +162,22 @@ lengths, negative and padded integers, BER booleans, unused bits, trailing
 bytes), the RFC 5280 time forms and their boundaries, and a walk over a
 real certificate (ISRG Root X1, `tests/data/isrg-root-x1.der`) whose
 validity dates are compared with the output of `openssl x509 -dates`
-and whose self-signature is checked with `verify_signature`.
+and whose self-signature is checked with `verify_signature`. `Cert::parse`
+is checked field by field against that walk and the offsets printed by
+`openssl asn1parse`.
+
+Certificate parsing also runs over certificates made with OpenSSL (the
+commands are in `tests/data/certs/gen.sh`): a root, an intermediate and a
+leaf, each checked field by field and by its signature against its
+issuer's key; a leaf without `serverAuth`, one with an empty extended key
+usage, one with an unknown critical and one with an unknown non-critical
+extension; a version 1 certificate; a certificate with extended key usage
+twice; and one whose inner and outer signature algorithms differ. Validity
+periods in both `UTCTime` and `GeneralizedTime` are covered. Certificates
+assembled in the tests from the leaf's fields cover the version field,
+unique identifiers, an empty extension list, `critical` written out, and
+repeated extensions under `id-ce`, `id-pe` and elsewhere. The extension
+decoders are also run over hand-encoded values.
 
 Signature verification runs over Project Wycheproof vectors, building the
 `AlgorithmIdentifier` from each test group and taking the group's
