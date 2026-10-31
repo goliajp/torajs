@@ -1,16 +1,14 @@
 //! `compilerOptions.paths` from the `tsconfig.json` nearest each
 //! importing file, read the way Bun reads it: from the importer's
 //! directory upward, the first directory holding a `tsconfig.json` (or
-//! else a `jsconfig.json`) decides, and when that file declares no
-//! `paths`, directly or through `extends`, nothing is mapped even if a
-//! parent directory's file declares some. Targets are relative to the
-//! directory of the file that declares them.
+//! else a `jsconfig.json`) decides, and when that file declares neither
+//! `paths` nor `baseUrl`, directly or through `extends`, nothing is
+//! mapped even if a parent directory's file declares some.
 //!
-//! `baseUrl` is not applied. Where it would change which file an import
-//! names, the import is an error rather than a silently different file:
-//! a `paths` hit when `baseUrl` is not the directory declaring `paths`,
-//! and a bare specifier `paths` does not resolve that names a file under
-//! `baseUrl`.
+//! `paths` targets are relative to `baseUrl` when one is set, else to
+//! the directory of the file declaring `paths`. A bare specifier that
+//! `paths` does not resolve is looked up under `baseUrl` before
+//! `node_modules`.
 
 use super::resolve_path::{lexical, utf8};
 use std::cell::RefCell;
@@ -24,25 +22,8 @@ use torajs_resolve::{FileSystem, Resolver, Tsconfig, TsconfigPaths};
 struct Declared {
     /// `paths` and the directory of the file declaring them
     paths: Option<(PathBuf, TsconfigPaths)>,
-    base_url: Option<BaseUrl>,
-}
-
-struct BaseUrl {
     /// the directory `baseUrl` names
-    dir: PathBuf,
-    /// the file that sets it
-    config: PathBuf,
-}
-
-impl BaseUrl {
-    fn unread(&self, source: &str, why: &str) -> String {
-        format!(
-            "import {source}: {} sets compilerOptions.baseUrl, which tr does not read yet; \
-             {why} (baseUrl is {})",
-            self.config.display(),
-            self.dir.display()
-        )
-    }
+    base_url: Option<PathBuf>,
 }
 
 thread_local! {
@@ -78,13 +59,11 @@ fn first_found<F: FileSystem>(
 }
 
 /// The file `source`, imported from a file in `base_dir`, names
-/// through the nearest config's `paths`: the targets of the best
-/// matching key in order, each probed for extensions and `index`
-/// files, the first found winning. `None` when no key matches or no
-/// target is found, so resolution goes on as if there were no `paths`;
-/// an error where the config's `baseUrl` would change the answer.
-/// `bare` says `source` is a package-style specifier, which Bun also
-/// looks up under `baseUrl`.
+/// through the nearest config: the targets of the best matching
+/// `paths` key in order, each probed for extensions and `index` files,
+/// the first found winning; then, for a package-style (`bare`)
+/// specifier, the file it names under `baseUrl`. `None` when neither
+/// finds a file, so resolution goes on to `node_modules`.
 pub(super) fn mapped<F: FileSystem>(
     base_dir: &Path,
     source: &str,
@@ -96,31 +75,14 @@ pub(super) fn mapped<F: FileSystem>(
     };
     if let Some((dir, paths)) = &declared.paths {
         let targets: Vec<String> = paths.candidates(source).collect();
-        let found = first_found(dir, &targets, source, resolver)?;
-        // Bun joins the targets to baseUrl; only a different answer is an error
-        if let Some(base) = &declared.base_url
-            && base.dir != *dir
-        {
-            let bun = first_found(&base.dir, &targets, source, resolver)?;
-            if bun != found {
-                return Err(base.unread(
-                    source,
-                    &format!(
-                        "Bun takes these paths targets relative to baseUrl, not to {}",
-                        dir.display()
-                    ),
-                ));
-            }
-        }
-        if found.is_some() {
-            return Ok(found);
+        let root = declared.base_url.as_ref().unwrap_or(dir);
+        if let Some(found) = first_found(root, &targets, source, resolver)? {
+            return Ok(Some(found));
         }
     }
     if bare && let Some(base) = &declared.base_url {
-        let joined = lexical(&base.dir.join(source));
-        if let Some(found) = resolver.load_path(utf8(&joined, source)?) {
-            return Err(base.unread(source, &format!("Bun resolves this import to {found}")));
-        }
+        let joined = lexical(&base.join(source));
+        return Ok(resolver.load_path(utf8(&joined, source)?));
     }
     Ok(None)
 }
@@ -183,10 +145,7 @@ fn declared(config: &Path) -> Option<Declared> {
             && let Some(base) = parsed.base_url()
         {
             let named = lexical(&dir.join(base));
-            out.base_url = Some(BaseUrl {
-                dir: named.canonicalize().unwrap_or(named),
-                config: config.clone(),
-            });
+            out.base_url = Some(named.canonicalize().unwrap_or(named));
         }
         if out.paths.is_some() && out.base_url.is_some() {
             break;

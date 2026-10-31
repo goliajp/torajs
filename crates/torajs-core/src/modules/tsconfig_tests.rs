@@ -152,7 +152,7 @@ fn a_config_that_is_not_json_is_ignored() {
 const PKG_Q: &str = r#"{"main": "index.js"}"#;
 
 #[test]
-fn base_url_that_would_change_the_file_is_an_error() {
+fn base_url_is_read_as_bun_reads_it() {
     let disk = Disk::new(
         "baseurl",
         &[
@@ -187,6 +187,7 @@ fn base_url_that_would_change_the_file_is_an_error() {
                 r#"{"extends": "./cfg/base.json", "compilerOptions": {"paths": {"@/*": ["./*"]}}}"#,
             ),
             ("inherited/x.ts", ""),
+            ("inherited/cfg/x.ts", ""),
             (
                 "star/tsconfig.json",
                 r#"{"compilerOptions": {"baseUrl": "./src", "paths": {"*": ["types/*"]}}}"#,
@@ -195,24 +196,26 @@ fn base_url_that_would_change_the_file_is_an_error() {
             ("star/node_modules/q/index.js", ""),
         ],
     );
-    let e = disk.resolve("moved", "@/x").unwrap_err();
-    assert!(e.contains("does not read yet"), "{e}");
-    // baseUrl naming the directory that declares paths changes nothing
+    // paths targets are relative to baseUrl, not to the declaring directory
+    assert_eq!(disk.resolve("moved", "@/x").unwrap(), "moved/src/x.ts");
     assert_eq!(disk.resolve("same", "@/x").unwrap(), "same/src/x.ts");
     assert_eq!(
         disk.resolve("same", "q").unwrap(),
         "same/node_modules/q/index.js"
     );
-    // a bare specifier found under baseUrl, even with a package of the name
-    assert!(disk.resolve("bare", "foo").unwrap_err().contains("baseUrl"));
+    // a bare specifier found under baseUrl wins over a package of the name
+    assert_eq!(disk.resolve("bare", "foo").unwrap(), "bare/src/foo.ts");
     assert_eq!(
         disk.resolve("bare", "q").unwrap(),
         "bare/node_modules/q/index.js"
     );
-    // set by the extended file, in another directory than paths
-    assert!(disk.resolve("inherited", "@/x").is_err());
-    // a key that matches with no target found under either directory
-    // falls through to node_modules, as Bun does
+    // baseUrl set by the extended file is relative to that file
+    assert_eq!(
+        disk.resolve("inherited", "@/x").unwrap(),
+        "inherited/cfg/x.ts"
+    );
+    // a key that matches with no target found under baseUrl falls
+    // through to node_modules, as Bun does
     assert_eq!(
         disk.resolve("star", "q").unwrap(),
         "star/node_modules/q/index.js"
