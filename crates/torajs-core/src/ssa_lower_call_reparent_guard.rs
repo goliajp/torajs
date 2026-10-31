@@ -14,8 +14,10 @@
 //! Shape: the receiver is lowered ONCE ahead of the split; the static
 //! branch re-enters the ordinary dispatcher for the same call with
 //! that operand parked in `redispatch_lowered`, so the receiver is not
-//! evaluated twice. Each branch lowers the remaining arguments itself
-//! — only one of them runs. The two answers meet in an entry slot.
+//! evaluated twice. The arguments are evaluated once ahead of the
+//! branch and shared (`held`); where some lane lowers an argument
+//! against its parameter's type, each branch lowers them itself — only
+//! one of them runs. The two answers meet in an entry slot.
 //!
 //! The same split serves an own property that shadows the method: a
 //! write through the any lane (`(c as any).m = 5`, `Object.assign` with
@@ -31,6 +33,7 @@ use crate::ssa::{InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 
 mod guard;
+mod held;
 use guard::{Guard, split_on_guard};
 
 /// Lower call `eid` under the guard when it is a speculative
@@ -69,6 +72,15 @@ pub(crate) fn try_lower(
         reparent: ctx.ast.program_reparents,
         shadow: shadow.then_some(name.as_str()),
     };
+    if held::worth_holding(ctx, &user_args) {
+        return Some(held::lower(
+            ctx,
+            (eid, callee, args),
+            (recv_eid, recv),
+            (&name, &user_args),
+            guard,
+        ));
+    }
     Some(split_join(
         ctx,
         &recv,
