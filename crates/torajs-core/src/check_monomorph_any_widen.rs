@@ -33,11 +33,13 @@ use crate::ssa_lower_generics_monomorph::Generics;
 /// A widen site's target fn name and the (param index, target) pairs it widens.
 type WidenSite = (String, Vec<(usize, WidenTarget)>);
 
+mod closure_anns;
 mod faces;
 mod lifted;
 mod mirror;
 mod stmt_escape;
 pub(crate) mod struct_escape;
+pub(crate) use closure_anns::widened_closure_sigs;
 use lifted::check_lifted_spec;
 use mirror::mirror_clone_tables;
 pub(crate) use stmt_escape::record_stmt_expr_escapes;
@@ -383,6 +385,7 @@ fn emit_widened_spec(
     // still lowers, so its closures' original construction sites stay
     // live — retiring them would break the typed callers.
     let (renamed, _) = clone_spec_closures(c, owned_ast, suffix, &id_map, (&no_subst, false));
+    closure_anns::reset(c, owned_ast, &renamed);
     (owned_ast.any_widen_clones).extend(renamed.into_values().chain([mono_name.into()]));
     if lifted {
         owned_ast.stmts.push(spec_decl.clone());

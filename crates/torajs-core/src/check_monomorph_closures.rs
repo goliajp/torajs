@@ -260,6 +260,9 @@ fn find_lifted_decl(ast: &Ast, name: &str) -> Option<LiftedDecl> {
 /// `FLAG_FN_ASYNC`, receiver-first), the pass-2B `.name` registry,
 /// and the checker's full-arguments value type.
 pub(crate) fn mirror_name_keyed_tables(ast: &mut Ast, orig: &str, clone: &str) {
+    if let Some(v) = ast.inferred_closure_params.get(orig).cloned() {
+        ast.inferred_closure_params.insert(clone.to_string(), v);
+    }
     if let Some(v) = ast.closure_self_names.get(orig).cloned() {
         ast.closure_self_names.insert(clone.to_string(), v);
     }

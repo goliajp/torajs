@@ -48,7 +48,8 @@ pub(super) fn hof_result_ann(
 /// when it has one (the seed only has to fit it), else the seed's
 /// type. `None` — no seed, an annotation the sniff cannot spell, or no
 /// legible seed — keeps the caller's element type, the seedless
-/// overloads' `T`.
+/// overloads' `T`. A callback typed `(prev: any, ..) => any` binds `U`
+/// to `any` whatever the seed: the accumulator is whatever it returns.
 pub(super) fn reduce_result_ann(
     exprs: &[Expr],
     args: &[ExprId],
@@ -58,10 +59,17 @@ pub(super) fn reduce_result_ann(
     if args.len() < 2 {
         return None;
     }
-    let acc = match exprs.get(args[0].0 as usize)? {
-        Expr::Closure { fn_name, .. } => fn_sigs.get(fn_name).and_then(|s| first_param_ann(s)),
+    let sig = match exprs.get(args[0].0 as usize)? {
+        Expr::Closure { fn_name, .. } => fn_sigs.get(fn_name),
         _ => None,
     };
+    if sig.is_some_and(|s| {
+        (s.starts_with("__fn(any|") || s.starts_with("__fn(any)"))
+            && fn_ann_ret_raw(s) == Some("any")
+    }) {
+        return Some("any".to_string());
+    }
+    let acc = sig.and_then(|s| first_param_ann(s));
     match acc {
         Some(u) => simple_ann(&u),
         None => seed.and_then(|u| simple_ann(&u)),
@@ -126,9 +134,13 @@ pub(super) fn callback_ret_ann(
 /// `__fn(P|..)->(R)` → `R`, for a simple `R` only: a composite `R` has
 /// no `R[]` spelling this sniff can safely mint.
 fn fn_ann_ret(ann: &str) -> Option<String> {
+    simple_ann(fn_ann_ret_raw(ann)?)
+}
+
+fn fn_ann_ret_raw(ann: &str) -> Option<&str> {
     let rest = ann.strip_prefix("__fn(")?;
     let close = crate::type_ann_fnsig::close_paren(rest)?;
-    simple_ann(crate::type_ann_fnsig::ret_of_tail(&rest[close + 1..])?)
+    crate::type_ann_fnsig::ret_of_tail(&rest[close + 1..])
 }
 
 fn simple_ann(ret: &str) -> Option<String> {
