@@ -252,7 +252,7 @@ pub(crate) fn pass_1_hoist_fn_signatures(c: &mut Checker, ast: &Ast) {
             let stripped: Vec<Param>;
             // A one-slot this-first body on the argv lane (a static twin
             // or a promoted declaration) strips like a ctor.
-            if crate::check_stmt_fn_decl::argv_slot_hidden_in(ast, name, user_params) {
+            if crate::check_stmt_fn_decl::argv_slot_hidden(name, user_params) {
                 stripped = user_params
                     .iter()
                     .filter(|p| p.name != "__torajs_argv")

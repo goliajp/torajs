@@ -78,9 +78,9 @@
 //!
 //! **Which one-slot heads.** The twins (`ast.smany_twins`), the
 //! promoted declarations (`ast.this_param_fns`), a defaulted method
-//! twin (`ast.cmany_twins`) that reads only the count, and a
-//! single-owner `__cm_` method whose body reads `arguments` — on the
-//! argv tier too when it reads values ([`method_admits`]). A method that some
+//! twin (`ast.cmany_twins`) that reads only the count, and — on the argc
+//! tier only — a single-owner `__cm_` method whose body reads nothing
+//! but `arguments.length` ([`method_admits`]). A method that some
 //! `super.m` / vtable / `__dispatch_` lane can name is excluded: every
 //! override sharing a vtable slot has to share a signature (admitting
 //! one answers `vtable slot 0 of hierarchy \`P\` holds two different
@@ -166,13 +166,12 @@ pub(super) fn collect_this_first_argv(
             out.argv.insert(name.clone(), head);
         }
     }
-    for (name, reads_values) in collect_method_argc(ast, excluded, static_argv) {
-        if reads_values {
-            out.argv.insert(name.clone(), 1);
-        }
-        out.argc.insert(name, 1);
-    }
-    out.argc.extend(slot_argc.iter().cloned().map(|n| (n, 1)));
+    out.argc.extend(
+        collect_method_argc(ast, excluded, static_argv)
+            .into_iter()
+            .chain(slot_argc.iter().cloned())
+            .map(|n| (n, 1)),
+    );
     out
 }
 

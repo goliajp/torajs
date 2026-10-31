@@ -311,11 +311,7 @@ fn emit_widened_spec(
     let visible: Vec<usize> = (head..new_params.len())
         .filter(|&j| {
             new_params[j].name != "__torajs_argv"
-                || !crate::check_stmt_fn_decl::argv_slot_hidden_in(
-                    owned_ast,
-                    fn_name,
-                    &params[head..],
-                )
+                || !crate::check_stmt_fn_decl::argv_slot_hidden(fn_name, &params[head..])
         })
         .collect();
     for (i, target) in idxs {
