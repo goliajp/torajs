@@ -6,7 +6,6 @@
 use torajs_core::ssa::id_hash::HashSet;
 use torajs_core::ssa::{FuncId, Function, Module, Type};
 
-use super::body_emit::emit_body;
 use super::pin_reg::{PinPlan, PinRole};
 use super::throw_reg::{Role, ThrowRegPlan};
 use super::{CompiledFunction, InlineSites, global_access, sibcall};
@@ -114,14 +113,7 @@ pub(super) fn compile_with_role(
             alloc.has_calls,
         )
     };
-    // a TBZ / TBNZ that cannot reach its target: emit again without
-    // them; a conditional branch that cannot (a body past 1 MiB): emit
-    // again with every one in the long form
-    let roles = (role, pin);
-    let (bytes, relocs, loops) = emit_body(func, &alloc, facts, &frame, roles, (true, false))
-        .or_else(|| emit_body(func, &alloc, facts, &frame, roles, (false, false)))
-        .or_else(|| emit_body(func, &alloc, facts, &frame, roles, (false, true)))
-        .expect("with long conditional branches every displacement fits");
+    let (bytes, relocs, loops) = Arm64::emit_function(func, &alloc, facts, &frame, (role, pin));
     let compiled = CompiledFunction {
         name: func.name.clone(),
         bytes,

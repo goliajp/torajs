@@ -27,7 +27,7 @@ mod arr_push_emit;
 mod binop;
 mod bittest;
 mod block_insts;
-mod body_emit;
+pub(crate) mod body_emit;
 mod box_any;
 mod brfuse;
 mod brfuse_emit;
@@ -75,7 +75,7 @@ mod substr_drop_emit;
 mod terminator;
 mod terminator_plan;
 mod throw_probe;
-mod throw_reg;
+pub(crate) mod throw_reg;
 mod throw_reg_emit;
 mod throw_reg_lax;
 mod throw_reg_zero;
@@ -109,6 +109,7 @@ pub use cmp::{emit_fcmp, emit_icmp};
 pub use ctpop_range_sum::emit_ctpop_range_sum;
 pub use in_module::{ModuleFacts, compile_function_at, compile_function_at_with_loops};
 pub use inline_sites::InlineSites;
+pub(crate) use loop_ranges::EmittedBody;
 pub use mem::{
     emit_alloca, emit_load, emit_load_dyn, emit_load_dyn_scaled8, emit_load_u8_dyn,
     emit_load_u16_dyn, emit_store, emit_store_dyn, emit_store_dyn_scaled8,

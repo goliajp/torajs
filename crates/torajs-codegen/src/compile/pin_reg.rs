@@ -36,7 +36,7 @@ const PINNED: [Gpr; 4] = [
 
 /// A role's `u8` is the number of the cluster's scalars.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum PinRole {
+pub enum PinRole {
     #[default]
     None,
     Inner(u8),

@@ -7,7 +7,7 @@ use torajs_core::ssa::{BlockId, Function, Terminator};
 use crate::reloc::Reloc;
 
 /// A function's emitted code, its relocations and its loop byte ranges.
-pub(super) type EmittedBody = (Vec<u8>, Vec<Reloc>, Vec<(u32, u32)>);
+pub(crate) type EmittedBody = (Vec<u8>, Vec<Reloc>, Vec<(u32, u32)>);
 
 /// `bytes` and `relocs` of `func`, emitted with its blocks starting at
 /// `block_byte_starts`, with the byte ranges of its loops.

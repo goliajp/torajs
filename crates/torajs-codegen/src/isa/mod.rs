@@ -1,14 +1,22 @@
 //! Target instruction-set descriptions.
 //!
 //! The register allocator, frame builder and emitters read every
-//! register-pool decision through [`Isa`]; each target supplies one
+//! register-pool decision through [`Isa`], and a function's code comes
+//! from its [`Isa::emit_function`]; each target supplies one
 //! implementation. AArch64 ([`Arm64`]) is the only one today.
 
 pub mod arm64;
 
 pub use arm64::Arm64;
 
+use torajs_core::ssa::Function;
+
+use crate::compile::pin_reg::PinRole;
+use crate::compile::throw_reg::Role;
+use crate::compile::{EmittedBody, ModuleFacts};
+use crate::frame::FrameLayout;
 use crate::reg::{Fpr, Gpr};
+use crate::regalloc::Assignment;
 
 /// Register classes of one target's calling convention, as the
 /// allocator and frame builder consume them.
@@ -79,4 +87,53 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// Callee-saved integer registers of a pin cluster's scalars, by
     /// `PinWord::Scalar` index.
     const PIN_SCALARS: &'static [Gpr];
+
+    /// The allocator's register slots of [`Isa::CALLER_SAVED_SCRATCH`]:
+    /// bit `n` for integer register `n`.
+    ///
+    /// This and the three masks after it are derived from the pools
+    /// above; an implementation must not override them, or the
+    /// allocator's slots stop matching the registers it hands out.
+    const CALLER_GPR_MASK: u64 = gpr_mask(Self::CALLER_SAVED_SCRATCH);
+
+    /// The allocator's register slots of [`Isa::CALLEE_SAVED_SCRATCH`].
+    const CALLEE_GPR_MASK: u64 = gpr_mask(Self::CALLEE_SAVED_SCRATCH);
+
+    /// The allocator's register slots of
+    /// [`Isa::FP_CALLER_SAVED_SCRATCH`]: bit `32 + n` for floating-point
+    /// register `n`.
+    const CALLER_FPR_MASK: u64 = fpr_mask(Self::FP_CALLER_SAVED_SCRATCH);
+
+    /// The allocator's register slots of [`Isa::FP_CALLEE_SAVED_SCRATCH`].
+    const CALLEE_FPR_MASK: u64 = fpr_mask(Self::FP_CALLEE_SAVED_SCRATCH);
+
+    /// The code of `func` under its register assignment and frame, with
+    /// its relocations and the byte ranges `[start, end)` of its loops,
+    /// shortest first. `roles` are the function's throw register and pin
+    /// roles in its module.
+    fn emit_function(
+        func: &Function,
+        alloc: &Assignment,
+        facts: &ModuleFacts,
+        frame: &FrameLayout,
+        roles: (Role, PinRole),
+    ) -> EmittedBody;
+}
+
+const fn gpr_mask(regs: &[Gpr]) -> u64 {
+    let (mut m, mut i) = (0u64, 0);
+    while i < regs.len() {
+        m |= 1 << regs[i].number();
+        i += 1;
+    }
+    m
+}
+
+const fn fpr_mask(regs: &[Fpr]) -> u64 {
+    let (mut m, mut i) = (0u64, 0);
+    while i < regs.len() {
+        m |= 1 << (32 + regs[i].number());
+        i += 1;
+    }
+    m
 }

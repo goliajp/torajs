@@ -11,7 +11,6 @@
 
 use crate::isa::{Arm64, Isa};
 use crate::linear_scan_sweep::{Sweep, slot};
-use crate::reg::{Fpr, Gpr};
 
 /// One live range of a register's holder, with the holder and the end
 /// of its interval.
@@ -23,28 +22,10 @@ pub(crate) struct Piece {
     end: u32,
 }
 
-const fn gprs(regs: &[Gpr]) -> u64 {
-    let (mut m, mut i) = (0u64, 0);
-    while i < regs.len() {
-        m |= 1 << regs[i].number();
-        i += 1;
-    }
-    m
-}
-
-const fn fprs(regs: &[Fpr]) -> u64 {
-    let (mut m, mut i) = (0u64, 0);
-    while i < regs.len() {
-        m |= 1 << (32 + regs[i].number());
-        i += 1;
-    }
-    m
-}
-
-const CALLER_GPR: u64 = gprs(Arm64::CALLER_SAVED_SCRATCH);
-const CALLEE_GPR: u64 = gprs(Arm64::CALLEE_SAVED_SCRATCH);
-const CALLER_FPR: u64 = fprs(Arm64::FP_CALLER_SAVED_SCRATCH);
-const CALLEE_FPR: u64 = fprs(Arm64::FP_CALLEE_SAVED_SCRATCH);
+const CALLER_GPR: u64 = Arm64::CALLER_GPR_MASK;
+const CALLEE_GPR: u64 = Arm64::CALLEE_GPR_MASK;
+const CALLER_FPR: u64 = Arm64::CALLER_FPR_MASK;
+const CALLEE_FPR: u64 = Arm64::CALLEE_FPR_MASK;
 const ALL_GPR: u64 = 0xffff_ffff;
 const ALL_FPR: u64 = !ALL_GPR;
 

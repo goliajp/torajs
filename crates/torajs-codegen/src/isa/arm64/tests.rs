@@ -192,3 +192,26 @@ const _: () = assert!(Arm64::FP_RESERVED_OP_SCRATCH.len() >= 3);
 fn pin_scalars_are_x26_then_x25() {
     assert_eq!(Arm64::PIN_SCALARS, &[Gpr::X26, Gpr::X25]);
 }
+
+#[test]
+fn pool_masks_name_each_pool_register_once() {
+    let masks = [
+        Arm64::CALLER_GPR_MASK,
+        Arm64::CALLEE_GPR_MASK,
+        Arm64::CALLER_FPR_MASK,
+        Arm64::CALLEE_FPR_MASK,
+    ];
+    let lens = [
+        Arm64::CALLER_SAVED_SCRATCH.len(),
+        Arm64::CALLEE_SAVED_SCRATCH.len(),
+        Arm64::FP_CALLER_SAVED_SCRATCH.len(),
+        Arm64::FP_CALLEE_SAVED_SCRATCH.len(),
+    ];
+    for (m, n) in masks.into_iter().zip(lens) {
+        assert_eq!(m.count_ones() as usize, n);
+    }
+    assert_eq!(Arm64::CALLER_GPR_MASK & Arm64::CALLEE_GPR_MASK, 0);
+    assert_eq!(Arm64::CALLER_FPR_MASK & Arm64::CALLEE_FPR_MASK, 0);
+    assert_eq!((Arm64::CALLER_GPR_MASK | Arm64::CALLEE_GPR_MASK) >> 32, 0);
+    assert_eq!((Arm64::CALLER_FPR_MASK | Arm64::CALLEE_FPR_MASK) as u32, 0);
+}

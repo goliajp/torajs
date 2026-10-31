@@ -21,7 +21,7 @@ const BRANCH_TARGET_ALIGN: usize = 16;
 
 /// The function's code, relocations and loop byte ranges; None when a
 /// branch landed out of its reach (a bit test, or `far` left short).
-pub(super) fn emit_body(
+pub(crate) fn emit_body(
     func: &Function,
     alloc: &Assignment,
     facts: &ModuleFacts,
