@@ -1,6 +1,6 @@
 //! Statement AST types (chunk 431), extracted verbatim from ast.rs:
 //! - SwitchCase / Stmt — the statement tree
-//! - ExportStar — the `*` head of an `export * from` clause
+//! - ExportStar — the `*` head of an `export * from` clause (`stmt/export_star.rs`)
 //!
 //! The class-declaration payloads `Stmt::ClassDecl` carries (ClassCtor
 //! / ClassMethod / AccessorKind / Visibility / StaticField /
@@ -11,7 +11,9 @@
 
 use super::*;
 
+mod export_star;
 mod gen_params;
+pub use export_star::ExportStar;
 pub(crate) use gen_params::{GEN_ARGV_PARAM, GEN_METHOD_PREFIX, GEN_RECV_PARAM};
 
 /// One arm of a `switch` statement. `value` is the case label (must
@@ -394,20 +396,4 @@ pub enum Stmt {
         name: String,
         type_ann: Option<String>,
     },
-}
-
-/// §16.2.3 ExportFromClause — the `*` head of `export * from "m"`.
-/// Kept out of `named` because the two clauses answer different
-/// questions: `named` lists the names this module hands on, the star
-/// says "whatever `m` hands on".
-#[derive(Debug, Clone, PartialEq)]
-pub enum ExportStar {
-    /// `export * from "m"` — every named export of `m` except
-    /// `default` becomes a named export here, under its own name. A
-    /// name this module exports itself shadows the star's.
-    All,
-    /// `export * as ns from "m"` — `m`'s namespace object becomes one
-    /// named export, spelled `ns`. `default` is NOT skipped here: the
-    /// namespace object is the export, not its members.
-    AsNamespace(String),
 }

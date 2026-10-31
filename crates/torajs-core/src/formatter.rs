@@ -33,6 +33,7 @@
 
 mod fmt_expr;
 mod fmt_jsx;
+mod fmt_module_decl;
 mod fmt_stmt;
 mod fmt_stmt_decls;
 mod fmt_stmt_sigs;

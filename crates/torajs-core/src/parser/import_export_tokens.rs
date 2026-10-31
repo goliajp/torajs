@@ -9,6 +9,8 @@
 
 use super::*;
 
+mod import_attributes;
+
 impl Parser<'_> {
     /// §16.2.3 ModuleExportName — a plain identifier, the reserved
     /// word `default`, or a string literal. The bool answers whether
