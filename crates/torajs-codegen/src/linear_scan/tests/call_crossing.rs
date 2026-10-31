@@ -45,7 +45,7 @@ fn param_kept_in_arg_register_is_not_shared() {
         }],
         current_origin: None,
     };
-    let a = allocate_linear_scan(&func);
+    let a = allocate_linear_scan::<Arm64>(&func);
     assert_eq!(a.of(p1), Reg::Gpr(Gpr::X1));
     for v in 2..2 + n {
         assert_ne!(a.of(ValueId(v)), Reg::Gpr(Gpr::X1), "v{v}");
@@ -126,7 +126,7 @@ fn crossing_values_past_the_callee_pool_are_saved_around_calls() {
         ],
         current_origin: None,
     };
-    let alloc = allocate_linear_scan(&func);
+    let alloc = allocate_linear_scan::<Arm64>(&func);
     let mut saved_regs = 0;
     for i in 0..n {
         let reg = alloc.of(ValueId(i));
@@ -203,7 +203,7 @@ fn value_live_into_a_block_that_opens_with_a_call_crosses_it() {
         ],
         current_origin: None,
     };
-    let a = allocate_linear_scan(&func);
+    let a = allocate_linear_scan::<Arm64>(&func);
     match a.of(v1) {
         Reg::Gpr(g) => assert!(Arm64::CALLEE_SAVED_SCRATCH.contains(&g), "{g:?}"),
         other => panic!("{other:?}"),

@@ -4,11 +4,12 @@
 
 use torajs_core::ssa::block_freq::ENTRY_FREQ;
 
+use crate::isa::Isa;
 use crate::linear_scan_sweep::Sweep;
 use crate::liveness::Interval;
 use crate::reg::Reg;
 
-impl Sweep<'_> {
+impl<I: Isa> Sweep<'_, I> {
     /// Home an instruction or alloca result that is not pinned to a
     /// lane, and record it as active.
     pub(crate) fn alloc_value(
@@ -280,7 +281,7 @@ mod tests {
             ],
             current_origin: None,
         };
-        let a = allocate_linear_scan(&func);
+        let a = allocate_linear_scan::<Arm64>(&func);
         let Reg::Gpr(g) = a.of(v1) else {
             panic!("{:?}", a.of(v1));
         };

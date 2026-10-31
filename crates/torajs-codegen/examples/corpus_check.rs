@@ -41,6 +41,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use torajs_codegen::compile_function;
+use torajs_codegen::isa::Arm64;
 use torajs_core::{check, lexer, parser, ssa_lower};
 
 fn main() {
@@ -84,7 +85,7 @@ fn run_single(path: &Path) {
     let mut total_bytes: usize = 0;
     for f in &module.funcs {
         n += 1;
-        let cf = compile_function(f);
+        let cf = compile_function::<Arm64>(f);
         total_bytes += cf.bytes.len();
     }
     // Plain newline so the parent can parse the success line.

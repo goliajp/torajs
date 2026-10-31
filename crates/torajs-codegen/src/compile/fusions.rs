@@ -108,6 +108,7 @@ fn dead_refs(func: &Function, uses: &super::brfuse::Uses) -> HashSet<(u32, u32)>
 #[cfg(test)]
 mod tests {
     use super::super::compile_function;
+    use crate::isa::Arm64;
     use torajs_core::ssa::{Function, InstKind, Operand, Terminator, Type};
 
     /// ADRP, any register and page.
@@ -136,7 +137,7 @@ mod tests {
     #[test]
     fn an_address_nothing_reads_emits_nothing() {
         let words = |f: &Function| -> Vec<u32> {
-            compile_function(f)
+            compile_function::<Arm64>(f)
                 .bytes
                 .as_chunks::<4>()
                 .0

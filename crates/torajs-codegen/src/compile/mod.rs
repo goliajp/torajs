@@ -174,28 +174,28 @@ pub struct CompiledFunction {
 /// flowing into i64 params (substr / parseInt-with-fractional-radix
 /// etc.); without that table, mismatched-type Calls silently send
 /// the raw f64 bits into the int reg lane.
-pub fn compile_function(func: &Function) -> CompiledFunction {
-    compile_function_in(func, &ModuleFacts::default())
+pub fn compile_function<I: Isa>(func: &Function) -> CompiledFunction {
+    compile_function_in::<I>(func, &ModuleFacts::default())
 }
 
 /// [`compile_function`] with the module's facts, for a function
 /// outside the module's call graph (no throw register role).
-pub fn compile_function_in(func: &Function, facts: &ModuleFacts) -> CompiledFunction {
-    compile_function_with(
+pub fn compile_function_in<I: Isa>(func: &Function, facts: &ModuleFacts) -> CompiledFunction {
+    compile_function_with::<I>(
         func,
-        crate::linear_scan::allocate_linear_scan_with(func, facts.inline),
+        crate::linear_scan::allocate_linear_scan_with::<I>(func, facts.inline),
         facts,
     )
 }
 
 /// Compile one SSA Function to aarch64 bytes using a pre-computed
 /// register assignment.
-pub fn compile_function_with(
+pub fn compile_function_with<I: Isa>(
     func: &Function,
     alloc: Assignment,
     facts: &ModuleFacts,
 ) -> CompiledFunction {
-    in_module::compile_with_role(func, alloc, facts, Default::default()).0
+    in_module::compile_with_role::<I>(func, alloc, facts, Default::default()).0
 }
 
 pub(crate) fn write_u32(bytes: &mut Vec<u8>, word: u32) {
@@ -238,7 +238,7 @@ mod tests {
     #[test]
     fn one_plus_two_byte_equal_reference() {
         let func = build_one_plus_two();
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
 
         let expected = words_to_le_bytes(&[0xD280_0029, 0x9100_0920, 0xD65F_03C0]);
         assert_eq!(
@@ -257,7 +257,7 @@ mod tests {
     #[test]
     fn one_plus_two_emits_exactly_12_bytes() {
         let func = build_one_plus_two();
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         assert_eq!(compiled.bytes.len(), 12, "3 instructions × 4 bytes");
     }
 
@@ -280,7 +280,7 @@ mod tests {
             }],
             current_origin: None,
         };
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[crate::enc::brk_imm16(0xFD)]);
         assert_eq!(compiled.bytes, expected);
     }
@@ -320,7 +320,7 @@ mod tests {
             ],
             current_origin: None,
         };
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
 
         // block 0 @ 0:  (B elided — block 1 is the fall-through)
         // block 1 @ 0:  MOVZ x9, #1
@@ -394,7 +394,7 @@ mod tests {
             ],
             current_origin: None,
         };
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
 
         // block 0 @ 0:  MOVZ x9, #1            (materialize cond=true)
         //               CBZ  x9, +28           (layout flip: then is
@@ -447,6 +447,7 @@ mod tests {
     #[test]
     fn ls_spill_end_to_end_byte_stream_has_str_and_ldr() {
         use crate::enc;
+        use crate::isa::Arm64;
         use crate::linear_scan::allocate_linear_scan;
         use torajs_core::ssa::{
             BinOp, Block, BlockId, FuncId, Function, Inst, InstKind, Operand, Terminator, Type,
@@ -493,14 +494,14 @@ mod tests {
             }],
             current_origin: None,
         };
-        let alloc = allocate_linear_scan(&func);
+        let alloc = allocate_linear_scan::<Arm64>(&func);
         assert!(
             alloc.total_spill_bytes > 0,
             "fixture must overflow pool — got {} spill bytes",
             alloc.total_spill_bytes
         );
 
-        let compiled = compile_function_with(&func, alloc, &ModuleFacts::default());
+        let compiled = compile_function_with::<Arm64>(&func, alloc, &ModuleFacts::default());
 
         // Frame carves 16-rounded (alloca + spill) and saves FP/LR.
         assert!(

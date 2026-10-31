@@ -45,6 +45,7 @@ mod tests {
         // it in a single-member archive, and confirm
         // `build_archive_index` extracts the sym.
         use torajs_codegen::compile_function;
+        use torajs_codegen::isa::Arm64;
         use torajs_core::ssa::{
             BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
             ValueInfo,
@@ -71,7 +72,7 @@ mod tests {
             }],
             current_origin: None,
         };
-        let cf = compile_function(&f);
+        let cf = compile_function::<Arm64>(&f);
         let obj_bytes = write_object(std::slice::from_ref(&cf));
 
         let archive = build_short_name_archive("foo.o", &obj_bytes);

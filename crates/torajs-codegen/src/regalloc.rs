@@ -308,6 +308,7 @@ pub(crate) fn require_fpr(reg: Reg) -> Fpr {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::isa::Arm64;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
         ValueInfo,
@@ -339,7 +340,7 @@ mod tests {
     #[test]
     fn one_plus_two_allocates_v0_to_x0() {
         let func = build_one_plus_two();
-        let alloc = crate::linear_scan::allocate_linear_scan(&func);
+        let alloc = crate::linear_scan::allocate_linear_scan::<Arm64>(&func);
         let v0 = ValueId(0);
         assert_eq!(alloc.of(v0), Reg::Gpr(Gpr::X0));
         assert!(alloc.contains(v0));
@@ -367,7 +368,7 @@ mod tests {
             }],
             current_origin: None,
         };
-        let alloc = crate::linear_scan::allocate_linear_scan(&func);
+        let alloc = crate::linear_scan::allocate_linear_scan::<Arm64>(&func);
         assert_eq!(alloc.of(x), Reg::Gpr(Gpr::X0));
     }
 
@@ -409,7 +410,7 @@ mod tests {
             }],
             current_origin: None,
         };
-        let alloc = crate::linear_scan::allocate_linear_scan(&func);
+        let alloc = crate::linear_scan::allocate_linear_scan::<Arm64>(&func);
         assert_eq!(alloc.of(a), Reg::Gpr(Gpr::X0));
         assert_eq!(alloc.of(b), Reg::Fpr(Fpr::V0));
         assert_eq!(alloc.of(c), Reg::Gpr(Gpr::X1));
@@ -442,7 +443,7 @@ mod tests {
             }],
             current_origin: None,
         };
-        let alloc = crate::linear_scan::allocate_linear_scan(&func);
+        let alloc = crate::linear_scan::allocate_linear_scan::<Arm64>(&func);
         assert_eq!(alloc.of(v0), Reg::Fpr(Fpr::V0));
     }
 }

@@ -236,7 +236,7 @@ fn full_pools(v1_read_in_bb1: bool) -> Function {
 #[test]
 fn a_value_in_a_hole_shares_the_holders_register_when_the_pools_are_full() {
     let f = full_pools(false);
-    let alloc = allocate_linear_scan(&f);
+    let alloc = allocate_linear_scan::<Arm64>(&f);
     let home = alloc.of(ValueId(1));
     assert!(matches!(home, Reg::Gpr(_)), "{home:?}");
     assert_eq!(alloc.of(ValueId(22)), home);
@@ -250,7 +250,7 @@ fn a_value_in_a_hole_shares_the_holders_register_when_the_pools_are_full() {
 #[test]
 fn a_value_live_with_every_holder_does_not_share() {
     let f = full_pools(true);
-    let alloc = allocate_linear_scan(&f);
+    let alloc = allocate_linear_scan::<Arm64>(&f);
     assert_ne!(alloc.of(ValueId(22)), alloc.of(ValueId(1)));
 }
 

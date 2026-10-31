@@ -305,6 +305,7 @@ mod tests {
     use torajs_codegen::CompiledFunction;
     use torajs_codegen::compile_function;
     use torajs_codegen::frame::FrameLayout;
+    use torajs_codegen::isa::Arm64;
     use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
@@ -403,7 +404,7 @@ mod tests {
     #[test]
     fn empty_archives_byte_equal_to_baseline() {
         use crate::macho::write::exec::link_to_exec;
-        let main_fn = compile_function(&make_ret_const_fn("_main", 42));
+        let main_fn = compile_function::<Arm64>(&make_ret_const_fn("_main", 42));
         let cfg = LinkConfig {
             format: crate::format::MachO,
             user_loops: Default::default(),
@@ -445,7 +446,7 @@ mod tests {
         use std::process::Command;
 
         // _foo: `fn _foo() -> i64 { 7 }` via codegen.
-        let foo_cf = compile_function(&make_ret_const_fn("_foo", 7));
+        let foo_cf = compile_function::<Arm64>(&make_ret_const_fn("_foo", 7));
         let archive = build_short_name_archive(
             "a.o",
             &torajs_obj::write_object(std::slice::from_ref(&foo_cf)),
@@ -517,7 +518,7 @@ mod tests {
         use std::process::Command;
 
         // archive_b: _bar leaf returning 7 (via codegen).
-        let bar_cf = compile_function(&make_ret_const_fn("_bar", 7));
+        let bar_cf = compile_function::<Arm64>(&make_ret_const_fn("_bar", 7));
         let archive_b = build_short_name_archive(
             "b.o",
             &torajs_obj::write_object(std::slice::from_ref(&bar_cf)),
@@ -844,7 +845,7 @@ mod tests {
             exported: false,
         };
 
-        let foo_cf = compile_function(&make_ret_const_fn("_foo", 7));
+        let foo_cf = compile_function::<Arm64>(&make_ret_const_fn("_foo", 7));
         let archive = build_short_name_archive(
             "a.o",
             &torajs_obj::write_object(std::slice::from_ref(&foo_cf)),
@@ -892,7 +893,7 @@ mod tests {
     fn nm_reports_integrated_member_symbol() {
         use std::process::Command;
 
-        let foo_cf = compile_function(&make_ret_const_fn("_foo", 7));
+        let foo_cf = compile_function::<Arm64>(&make_ret_const_fn("_foo", 7));
         let archive = build_short_name_archive(
             "a.o",
             &torajs_obj::write_object(std::slice::from_ref(&foo_cf)),

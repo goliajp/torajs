@@ -1,4 +1,5 @@
 use super::*;
+use crate::isa::Arm64;
 use crate::reg::{Fpr, Gpr};
 use torajs_core::ssa::{
     BinOp, Block, BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, Terminator, Type,
@@ -33,7 +34,7 @@ fn ls_one_plus_two_returns_x0() {
         }],
         current_origin: None,
     };
-    let alloc = allocate_linear_scan(&func);
+    let alloc = allocate_linear_scan::<Arm64>(&func);
     assert_eq!(alloc.of(v0), Reg::Gpr(Gpr::X0));
 }
 
@@ -61,7 +62,7 @@ fn ls_ninth_param_gets_stack_entry_load() {
         }],
         current_origin: None,
     };
-    let alloc = allocate_linear_scan(&func);
+    let alloc = allocate_linear_scan::<Arm64>(&func);
     assert_eq!(alloc.stack_param_entry_loads.len(), 1);
     let (slot, dst) = alloc.stack_param_entry_loads[0];
     assert_eq!(slot, 0);
@@ -95,7 +96,7 @@ fn ls_nine_arg_call_reserves_outgoing_area() {
         }],
         current_origin: None,
     };
-    let alloc = allocate_linear_scan(&func);
+    let alloc = allocate_linear_scan::<Arm64>(&func);
     // one overflow slot, 16-aligned → 16 bytes of outgoing area
     // baked into the frame below every alloca/spill offset.
     assert!(alloc.raw_alloca_bytes >= 16);
@@ -120,7 +121,7 @@ fn ls_single_param_in_x0() {
         }],
         current_origin: None,
     };
-    let alloc = allocate_linear_scan(&func);
+    let alloc = allocate_linear_scan::<Arm64>(&func);
     assert_eq!(alloc.of(x), Reg::Gpr(Gpr::X0));
 }
 
@@ -156,7 +157,7 @@ fn ls_mixed_params_separate_lanes() {
         }],
         current_origin: None,
     };
-    let alloc = allocate_linear_scan(&func);
+    let alloc = allocate_linear_scan::<Arm64>(&func);
     assert_eq!(alloc.of(a), Reg::Gpr(Gpr::X0));
     assert_eq!(alloc.of(b), Reg::Fpr(Fpr::V0));
     assert_eq!(alloc.of(c), Reg::Gpr(Gpr::X1));
@@ -225,7 +226,7 @@ fn ls_reuses_register_after_expiry() {
         }],
         current_origin: None,
     };
-    let alloc = allocate_linear_scan(&func);
+    let alloc = allocate_linear_scan::<Arm64>(&func);
     // All three should land in X13 (first scratch after LS-3
     // reserved X12) because each expires before the next claim.
     assert_eq!(alloc.of(v0), Reg::Gpr(Gpr::X13));

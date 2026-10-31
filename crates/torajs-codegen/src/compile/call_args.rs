@@ -6,6 +6,7 @@ use torajs_core::ssa::{Operand, Type};
 use super::operand::{materialize_operand_fpr, materialize_operand_gpr, operand_is_f64};
 use super::{FP_SCRATCH_LHS, FP_SCRATCH_RHS, OP_SCRATCH_LHS, OP_SCRATCH_TMP, write_u32};
 use crate::enc::{fcvtzs_x_d, mov_d_reg, mov_x_reg, scvtf_d_x};
+use crate::isa::Arm64;
 use crate::linear_scan_lanes::{ArgLane, classify_lanes};
 use crate::reg::Reg;
 use crate::regalloc::Assignment;
@@ -22,7 +23,7 @@ fn expected_f64(i: usize, arg: &Operand, alloc: &Assignment, param_types: Option
 
 fn arg_lanes(args: &[Operand], alloc: &Assignment, param_types: Option<&[Type]>) -> Vec<ArgLane> {
     let fp = args.iter().enumerate();
-    classify_lanes(fp.map(|(i, arg)| expected_f64(i, arg, alloc, param_types)))
+    classify_lanes::<Arm64>(fp.map(|(i, arg)| expected_f64(i, arg, alloc, param_types)))
 }
 
 /// Does some argument travel on the stack?

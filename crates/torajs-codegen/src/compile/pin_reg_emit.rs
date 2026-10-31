@@ -32,7 +32,7 @@ impl PinRole {
 
 /// `pin_set <word>, %v`: the value into the scalar's register.
 pub(crate) fn emit_pin_set(bytes: &mut Vec<u8>, word: PinWord, v: &Operand, alloc: &Assignment) {
-    let home = home(word);
+    let home = home::<Arm64>(word);
     let src = materialize_operand_gpr(bytes, v, home, alloc);
     if src != home {
         write_u32(bytes, mov_x_reg(home, src));

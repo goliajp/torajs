@@ -166,6 +166,7 @@ pub(super) fn plan(
 #[cfg(test)]
 mod tests {
     use super::super::{ModuleFacts, compile_function_in};
+    use crate::isa::Arm64;
     use crate::reloc::RelocKind;
     use torajs_core::ssa::{
         BinOp, Function, Inst, InstKind, Operand, THROW_ACTIVE_SYM, Terminator, Type, ValueId,
@@ -186,7 +187,7 @@ mod tests {
 
     /// The word each PageOff12 reloc of `f` sits on.
     fn compile(f: &Function) -> Vec<u32> {
-        let c = compile_function_in(f, &facts());
+        let c = compile_function_in::<Arm64>(f, &facts());
         let words: Vec<u32> = c
             .bytes
             .as_chunks::<4>()
@@ -235,7 +236,7 @@ mod tests {
 
     #[test]
     fn accesses_sharing_an_address_share_its_page() {
-        let c = compile_function_in(&load_of("g64", Type::I64, 2), &facts());
+        let c = compile_function_in::<Arm64>(&load_of("g64", Type::I64, 2), &facts());
         let lo12 = compile(&load_of("g64", Type::I64, 2));
         assert_eq!(lo12.len(), 2);
         assert!(lo12.iter().all(|w| is(*w, LDR_X_IMM)), "{lo12:x?}");

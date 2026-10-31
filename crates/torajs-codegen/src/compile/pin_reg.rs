@@ -21,18 +21,10 @@ use torajs_core::ssa::{
     visit_value_operands,
 };
 
-use crate::isa::{Arm64, Isa};
+use crate::isa::Isa;
 use crate::reg::{Gpr, Reg};
 use std::borrow::Cow;
 use torajs_core::ssa::id_hash::{HashMap, HashSet};
-
-/// Every pinned register, in the order the roles reserve them.
-const PINNED: [Gpr; 4] = [
-    Arm64::PIN_LEN,
-    Arm64::PIN_DATA,
-    Arm64::PIN_SCALARS[0],
-    Arm64::PIN_SCALARS[1],
-];
 
 /// A role's `u8` is the number of the cluster's scalars.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -74,18 +66,23 @@ impl PinPlan {
 }
 
 impl PinRole {
-    /// The registers no value of the function may take.
-    pub(crate) fn reserved(self) -> &'static [Gpr] {
-        match self {
-            PinRole::None => &[],
-            PinRole::Inner(n) | PinRole::Entry(_, n) => &PINNED[..2 + n as usize],
-        }
+    /// The registers no value of the function may take: the pinned
+    /// array's length and data pointer, then the cluster's scalars.
+    pub(crate) fn reserved<I: Isa>(self) -> impl Iterator<Item = Gpr> {
+        let (words, scalars) = match self {
+            PinRole::None => (0, 0),
+            PinRole::Inner(n) | PinRole::Entry(_, n) => (2, n as usize),
+        };
+        // slicing, not take(): more scalars than the ISA pins is a bug
+        let scalars = I::PIN_SCALARS[..scalars].iter().copied();
+        let words = [I::PIN_LEN, I::PIN_DATA].into_iter().take(words);
+        words.chain(scalars)
     }
 
     /// The callee-saved registers the frame saves for the role.
-    pub(crate) fn saved_mask(self) -> u32 {
+    pub(crate) fn saved_mask<I: Isa>(self) -> u32 {
         match self {
-            PinRole::Entry(..) => (self.reserved().iter()).fold(0, |m, g| m | (1 << g.number())),
+            PinRole::Entry(..) => (self.reserved::<I>()).fold(0, |m, g| m | (1 << g.number())),
             PinRole::None | PinRole::Inner(_) => 0,
         }
     }
@@ -96,11 +93,11 @@ impl PinRole {
 }
 
 /// The register a `Pinned` value of `word` lives in.
-pub(crate) fn home(word: PinWord) -> Gpr {
+pub(crate) fn home<I: Isa>(word: PinWord) -> Gpr {
     match word {
-        PinWord::Len => Arm64::PIN_LEN,
-        PinWord::Data => Arm64::PIN_DATA,
-        PinWord::Scalar(k) => Arm64::PIN_SCALARS[k as usize],
+        PinWord::Len => I::PIN_LEN,
+        PinWord::Data => I::PIN_DATA,
+        PinWord::Scalar(k) => I::PIN_SCALARS[k as usize],
     }
 }
 
@@ -110,12 +107,12 @@ pub(crate) fn home(word: PinWord) -> Gpr {
 /// value only a `pin_set` right after it reads (`fused_sets`). Each
 /// such value has one def, and none of them is coalesced with a copy,
 /// so nothing else is written to the register.
-fn pinned_values(func: &Function) -> Vec<(u32, Gpr)> {
+fn pinned_values<I: Isa>(func: &Function) -> Vec<(u32, Gpr)> {
     let insts = || func.blocks.iter().flat_map(|b| &b.insts);
     let mut out: Vec<(u32, Gpr)> = (insts())
         .filter_map(|i| match (&i.kind, i.result) {
             (InstKind::Pinned(w @ (PinWord::Len | PinWord::Data)), Some(r)) => {
-                Some((r.0, home(*w)))
+                Some((r.0, home::<I>(*w)))
             }
             _ => None,
         })
@@ -141,10 +138,10 @@ fn pinned_values(func: &Function) -> Vec<(u32, Gpr)> {
         }
     }
     out.extend((insts()).filter_map(|i| match (&i.kind, i.result) {
-        (InstKind::Pinned(w @ PinWord::Scalar(_)), Some(r)) => Some((r.0, home(*w))),
+        (InstKind::Pinned(w @ PinWord::Scalar(_)), Some(r)) => Some((r.0, home::<I>(*w))),
         _ => None,
     }));
-    out.extend(fused_sets(func));
+    out.extend(fused_sets::<I>(func));
     out
 }
 
@@ -155,7 +152,7 @@ fn pinned_values(func: &Function) -> Vec<(u32, Gpr)> {
 /// defined in the scalar's register and the `pin_set` moves nothing
 /// (`pos = pos + 1` is one `add x26, x26, #1`). A read of the scalar
 /// that the def consumes is dead past the `pin_set`, a write of it.
-fn fused_sets(func: &Function) -> Vec<(u32, Gpr)> {
+fn fused_sets<I: Isa>(func: &Function) -> Vec<(u32, Gpr)> {
     let mut uses: HashMap<ValueId, u32> = HashMap::default();
     let mut defs: HashMap<ValueId, u32> = HashMap::default();
     for block in &func.blocks {
@@ -186,7 +183,7 @@ fn fused_sets(func: &Function) -> Vec<(u32, Gpr)> {
         );
         let int = matches!(func.value_type(r), Type::I64 | Type::I32);
         if *v == r && one && int && uses.get(&r) == Some(&1) && defs.get(&r) == Some(&1) {
-            out.push((r.0, home(*w)));
+            out.push((r.0, home::<I>(*w)));
         }
     }
     out
@@ -194,9 +191,9 @@ fn fused_sets(func: &Function) -> Vec<(u32, Gpr)> {
 
 /// The pinned values of `func` when the pool holds back the pinned
 /// registers, which only a cluster member's does.
-pub(crate) fn pinned_homes(func: &Function, reserved: &[Gpr]) -> Vec<(u32, Gpr)> {
-    match reserved.contains(&Arm64::PIN_LEN) {
-        true => pinned_values(func),
+pub(crate) fn pinned_homes<I: Isa>(func: &Function, reserved: &[Gpr]) -> Vec<(u32, Gpr)> {
+    match reserved.contains(&I::PIN_LEN) {
+        true => pinned_values::<I>(func),
         false => Vec::new(),
     }
 }

@@ -302,6 +302,7 @@ mod tests {
     use super::super::compile_function;
     use super::super::test_fixtures::{build_binop_const, build_fp_binop_const, words_to_le_bytes};
     use crate::enc;
+    use crate::isa::Arm64;
     use crate::reg::{Fpr, Gpr};
     use torajs_core::ssa::BinOp;
 
@@ -309,7 +310,7 @@ mod tests {
     /// the 4-word reference matches.
     fn assert_binop_4word(name: &str, op: BinOp, lhs: i64, rhs: i64, op_word: u32) {
         let func = build_binop_const(name, op, lhs, rhs);
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[
             enc::movz_imm(Gpr::X9, lhs as u16, 0),
             enc::movz_imm(Gpr::X10, rhs as u16, 0),
@@ -329,7 +330,7 @@ mod tests {
     #[test]
     fn five_minus_three_uses_imm12_form() {
         let func = build_binop_const("sub", BinOp::Sub, 5, 3);
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[
             enc::movz_imm(Gpr::X9, 5, 0),
             enc::sub_imm(Gpr::X0, Gpr::X9, 3),
@@ -360,7 +361,7 @@ mod tests {
     #[test]
     fn two_times_three_uses_lsl_form() {
         let func = build_binop_const("mul", BinOp::Mul, 2, 3);
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[
             enc::movz_imm(Gpr::X9, 3, 0),
             enc::lsl_imm(Gpr::X0, Gpr::X9, 1),
@@ -413,7 +414,7 @@ mod tests {
         form: fn(Gpr, Gpr, (u32, u32, u32)) -> u32,
     ) {
         let func = build_binop_const(name, op, a, b);
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[
             enc::movz_imm(Gpr::X9, a as u16, 0),
             form(Gpr::X0, Gpr::X9, enc::logical_imm(b as u64).unwrap()),
@@ -438,7 +439,7 @@ mod tests {
     #[test]
     fn one_shl_three_uses_imm_form() {
         let func = build_binop_const("shl", BinOp::Shl, 1, 3);
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[
             enc::movz_imm(Gpr::X9, 1, 0),
             enc::lsl_imm(Gpr::X0, Gpr::X9, 3),
@@ -450,7 +451,7 @@ mod tests {
     #[test]
     fn sixteen_ashr_two_uses_imm_form() {
         let func = build_binop_const("ashr", BinOp::AShr, 16, 2);
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[
             enc::movz_imm(Gpr::X9, 16, 0),
             enc::asr_imm(Gpr::X0, Gpr::X9, 2),
@@ -462,7 +463,7 @@ mod tests {
     #[test]
     fn sixteen_lshr_two_uses_imm_form() {
         let func = build_binop_const("lshr", BinOp::LShr, 16, 2);
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[
             enc::movz_imm(Gpr::X9, 16, 0),
             enc::lsr_imm(Gpr::X0, Gpr::X9, 2),
@@ -488,7 +489,7 @@ mod tests {
     #[test]
     fn ten_rem_three_compound() {
         let func = build_binop_const("ten_rem_three", BinOp::SRem, 10, 3);
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[
             enc::movz_imm(Gpr::X9, 10, 0),
             enc::movz_imm(Gpr::X10, 3, 0),
@@ -513,7 +514,7 @@ mod tests {
     fn fp_rem_5_mod_3_byte_equal_and_records_extern_reloc() {
         use crate::reloc::{CallTarget, RelocKind};
         let func = build_fp_binop_const("fp_rem_5_mod_3", BinOp::FRem, 5.0, 3.0);
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         // 5.0_f64.to_bits() = 0x4014_0000_0000_0000 (q3 = 0x4014)
         // 3.0_f64.to_bits() = 0x4008_0000_0000_0000 (q3 = 0x4008)
         let expected = words_to_le_bytes(&[
@@ -566,7 +567,7 @@ mod tests {
     #[test]
     fn fp_mul_two_point_five_times_two_returns_d0() {
         let func = build_fp_binop_const("fp_mul_25_times_2", BinOp::FMul, 2.5, 2.0);
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
 
         // 2.5_f64.to_bits() = 0x4004_0000_0000_0000 (q3 = 0x4004)
         // 2.0_f64.to_bits() = 0x4000_0000_0000_0000 (q3 = 0x4000)

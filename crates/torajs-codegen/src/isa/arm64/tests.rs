@@ -194,6 +194,12 @@ fn pin_scalars_are_x26_then_x25() {
 }
 
 #[test]
+#[should_panic]
+fn a_cluster_with_more_scalars_than_registers_panics() {
+    let _ = crate::compile::pin_reg::PinRole::Inner(3).reserved::<Arm64>();
+}
+
+#[test]
 fn pool_masks_name_each_pool_register_once() {
     let masks = [
         Arm64::CALLER_GPR_MASK,

@@ -306,6 +306,7 @@ mod tests {
     use super::*;
     use crate::resolve::SymTable;
     use torajs_codegen::compile_function;
+    use torajs_codegen::isa::Arm64;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
         ValueInfo,
@@ -339,7 +340,7 @@ mod tests {
 
     #[test]
     fn compute_layout_pin_known_offsets() {
-        let main = compile_function(&build_main_returns_42());
+        let main = compile_function::<Arm64>(&build_main_returns_42());
         let cfg = LinkConfig {
             format: crate::format::MachO,
             user_loops: Default::default(),
@@ -409,7 +410,7 @@ mod tests {
 
     #[test]
     fn link_to_exec_produces_expected_total_size() {
-        let main = compile_function(&build_main_returns_42());
+        let main = compile_function::<Arm64>(&build_main_returns_42());
         let cfg = LinkConfig {
             format: crate::format::MachO,
             user_loops: Default::default(),
@@ -440,7 +441,7 @@ mod tests {
 
     #[test]
     fn link_to_exec_header_filetype_is_execute() {
-        let main = compile_function(&build_main_returns_42());
+        let main = compile_function::<Arm64>(&build_main_returns_42());
         let cfg = LinkConfig {
             format: crate::format::MachO,
             user_loops: Default::default(),
@@ -480,7 +481,7 @@ mod tests {
 
     #[test]
     fn link_to_exec_text_payload_lands_at_text_file_offset() {
-        let main = compile_function(&build_main_returns_42());
+        let main = compile_function::<Arm64>(&build_main_returns_42());
         let cfg = LinkConfig {
             format: crate::format::MachO,
             user_loops: Default::default(),
@@ -520,7 +521,7 @@ mod tests {
     fn otool_accepts_emitted_minimal_executable() {
         use std::process::Command;
 
-        let main = compile_function(&build_main_returns_42());
+        let main = compile_function::<Arm64>(&build_main_returns_42());
         let cfg = LinkConfig {
             format: crate::format::MachO,
             user_loops: Default::default(),
@@ -655,7 +656,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         use std::process::Command;
 
-        let main = compile_function(&build_main_returns_42());
+        let main = compile_function::<Arm64>(&build_main_returns_42());
         let cfg = LinkConfig {
             format: crate::format::MachO,
             user_loops: Default::default(),

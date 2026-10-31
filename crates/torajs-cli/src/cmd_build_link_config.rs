@@ -16,6 +16,7 @@ use crate::cmd_build_synthesize::{
 };
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
+use torajs_codegen::isa::Arm64;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_codegen::{ModuleFacts, compile_function_at_with_loops};
 use torajs_core::ssa::{FuncId, Module, THEN_TWINS_TABLE};
@@ -65,7 +66,8 @@ fn compile_module_funcs<F: ObjectFormat>(
                     exported: false,
                 }
             } else {
-                let (cf, loops) = compile_function_at_with_loops(f, FuncId(i as u32), &facts);
+                let (cf, loops) =
+                    compile_function_at_with_loops::<Arm64>(f, FuncId(i as u32), &facts);
                 if !loops.is_empty() {
                     looped.push((i, loops));
                 }

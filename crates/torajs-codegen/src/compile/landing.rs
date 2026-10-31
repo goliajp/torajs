@@ -204,6 +204,7 @@ pub(super) fn block_alloc<'a>(
 mod tests {
     use super::super::{ModuleFacts, compile_function_with};
     use super::*;
+    use crate::isa::Arm64;
     use crate::reg::{Gpr, Reg};
     use torajs_core::ssa::{IPred, Inst, InstKind, Operand, Type};
 
@@ -262,7 +263,7 @@ mod tests {
     #[test]
     fn no_branch_lands_on_a_branch() {
         let (f, alloc) = join();
-        let bytes = compile_function_with(&f, alloc, &ModuleFacts::default()).bytes;
+        let bytes = compile_function_with::<Arm64>(&f, alloc, &ModuleFacts::default()).bytes;
         let words: Vec<u32> = (bytes.as_chunks::<4>().0.iter())
             .map(|c| u32::from_le_bytes(*c))
             .collect();
@@ -315,7 +316,7 @@ mod tests {
         let landing = Landing::of(&f, &alloc, &None);
         assert!(landing.is_hollow(b1) && landing.is_hollow(b2));
         assert_eq!(landing.emitted(&f.blocks), vec![true; 4]);
-        let bytes = compile_function_with(&f, alloc, &ModuleFacts::default()).bytes;
+        let bytes = compile_function_with::<Arm64>(&f, alloc, &ModuleFacts::default()).bytes;
         assert!(!bytes.is_empty());
     }
 

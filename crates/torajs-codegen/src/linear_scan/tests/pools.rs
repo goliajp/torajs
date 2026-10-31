@@ -60,7 +60,7 @@ fn ls_separate_regs_when_intervals_overlap() {
         }],
         current_origin: None,
     };
-    let alloc = allocate_linear_scan(&func);
+    let alloc = allocate_linear_scan::<Arm64>(&func);
     // v0 crosses the v1 call (its value is reused at the post-call
     // add) → callee-saved X19; v1 is that call's own result and
     // dies at the add with no intervening call → caller-saved X13;
@@ -115,7 +115,7 @@ fn ls_param_crossing_leading_call_relocated() {
         ],
         current_origin: None,
     };
-    let alloc = allocate_linear_scan(&func);
+    let alloc = allocate_linear_scan::<Arm64>(&func);
     let preg = alloc.of(p0);
     assert_ne!(
         preg,
@@ -185,7 +185,7 @@ fn ls_separate_pools_for_int_and_fp() {
         }],
         current_origin: None,
     };
-    let alloc = allocate_linear_scan(&func);
+    let alloc = allocate_linear_scan::<Arm64>(&func);
     assert_eq!(alloc.of(v0), Reg::Gpr(Gpr::X13));
     assert_eq!(alloc.of(v1), Reg::Fpr(Fpr::V19));
     assert_eq!(alloc.of(v2), Reg::Gpr(Gpr::X0));
@@ -231,7 +231,7 @@ fn ls_preserves_alloca_offsets_and_has_calls() {
         }],
         current_origin: None,
     };
-    let alloc = allocate_linear_scan(&func);
+    let alloc = allocate_linear_scan::<Arm64>(&func);
     assert_eq!(alloc.alloca_offset_of(v0), 0);
     assert_eq!(alloc.raw_alloca_bytes, 16);
     assert!(alloc.has_calls);

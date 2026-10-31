@@ -134,6 +134,7 @@ mod tests {
     use super::super::compile_function;
     use super::super::test_fixtures::words_to_le_bytes;
     use crate::enc;
+    use crate::isa::Arm64;
     use crate::reg::Gpr;
     use crate::reloc::RelocKind;
     use torajs_core::ssa::{
@@ -193,7 +194,7 @@ mod tests {
             }],
             current_origin: None,
         };
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
 
         let expected = words_to_le_bytes(&[
             enc::adrp(Gpr::X13, 0),

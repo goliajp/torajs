@@ -44,11 +44,12 @@ pub(crate) fn widened_loads(func: &Function) -> HashSet<u32> {
 mod tests {
     use crate::compile::compile_function;
     use crate::enc;
+    use crate::isa::Arm64;
     use crate::reg::Gpr;
     use torajs_core::ssa::{BinOp, Function, InstKind, Operand, Terminator, Type};
 
     fn words(f: &Function) -> Vec<u32> {
-        compile_function(f)
+        compile_function::<Arm64>(f)
             .bytes
             .as_chunks::<4>()
             .0

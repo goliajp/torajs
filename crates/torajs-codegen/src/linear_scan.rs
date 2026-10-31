@@ -38,7 +38,7 @@ use torajs_core::ssa::{Function, InstKind, Operand};
 
 use crate::coalesce::build_copy_classes;
 use crate::compile::InlineSites;
-use crate::isa::{Arm64, Isa};
+use crate::isa::Isa;
 use crate::linear_scan_calls::{
     CallCosts, FrameScan, collect_call_saves, crosses_call, crosses_call_from_entry, scan_frame,
 };
@@ -53,21 +53,21 @@ use crate::value_map::ValueMap;
 
 /// Linear-Scan register allocator with call-crossing awareness and
 /// stack spill (see module docs).
-pub fn allocate_linear_scan(func: &Function) -> Assignment {
-    allocate_linear_scan_with(func, InlineSites::default())
+pub fn allocate_linear_scan<I: Isa>(func: &Function) -> Assignment {
+    allocate_linear_scan_with::<I>(func, InlineSites::default())
 }
 
 /// [`allocate_linear_scan`] for a function whose intrinsic calls
 /// `compile` opens inline: those sites call only on their slow arm.
-pub fn allocate_linear_scan_with(func: &Function, inline: InlineSites) -> Assignment {
-    allocate_linear_scan_reserving(func, inline, &[])
+pub fn allocate_linear_scan_with<I: Isa>(func: &Function, inline: InlineSites) -> Assignment {
+    allocate_linear_scan_reserving::<I>(func, inline, &[])
 }
 
 /// [`allocate_linear_scan_with`] that hands `reserved` to no value
 /// (the throw register of a function that reads it, compile/throw_reg.rs;
 /// the pinned registers of a cluster member, compile/pin_reg.rs). A
 /// `Pinned` value lives in its register.
-pub(crate) fn allocate_linear_scan_reserving(
+pub(crate) fn allocate_linear_scan_reserving<I: Isa>(
     func: &Function,
     inline: InlineSites,
     reserved: &[Gpr],
@@ -82,17 +82,17 @@ pub(crate) fn allocate_linear_scan_reserving(
         call_sites,
         call_rarity,
     } = scan_frame(func, inline);
-    let (param_arg_reg, stack_params) = param_lanes(func);
+    let (param_arg_reg, stack_params) = param_lanes::<I>(func);
 
     let widened = crate::zext_load::widened_loads(func);
-    let pinned = crate::compile::pin_reg::pinned_homes(func, reserved);
+    let pinned = crate::compile::pin_reg::pinned_homes::<I>(func, reserved);
     let fixed = crate::compile::pin_reg::copy_fixed(&ret_vids, &pinned);
     let classes = build_copy_classes(func, &intervals, &blocks, &fixed, &call_sites, &widened);
     let (mut weights, units) = compute_spill_weights_with(func, inline, &alloca_offsets);
     classes.fold_into(&mut intervals, &mut weights);
     let ranges = LazyRanges::new(func, &blocks, &intervals, &classes);
     let call_costs = CallCosts::new(&call_sites, &call_rarity, &units);
-    let mut sweep = Sweep::new(next_alloca_offset, weights, call_costs, &ranges, reserved);
+    let mut sweep = Sweep::<I>::new(next_alloca_offset, weights, call_costs, &ranges, reserved);
     sweep.by_value = ValueMap::with_ids(func.values.len());
     sweep.unspillable = crate::vec_homes::vector_values(func, &classes);
     sweep.log = crate::linear_scan_dump::wanted(func);
@@ -200,9 +200,9 @@ pub(crate) fn allocate_linear_scan_reserving(
                 continue;
             }
             let reg = if is_fp {
-                Reg::Fpr(Arm64::FP_ARG_RET[0])
+                Reg::Fpr(I::FP_ARG_RET[0])
             } else {
-                Reg::Gpr(Arm64::ARG_RET[0])
+                Reg::Gpr(I::ARG_RET[0])
             };
             // That lane belongs to the first param too — see
             // `ret_lane_free` for why the sweep can't see the clash.

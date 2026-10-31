@@ -231,7 +231,7 @@ mod tests {
     /// displacement -88.
     #[test]
     fn canned_vector_loop_body_appears_verbatim() {
-        let compiled = compile_function(&range_sum_func(0, 100, 0));
+        let compiled = compile_function::<Arm64>(&range_sum_func(0, 100, 0));
 
         let mut body: Vec<u8> = Vec::new();
         emit_group(&mut body, Fpr::V4, Fpr::V0);
@@ -266,7 +266,7 @@ mod tests {
     /// step + bound check) must also be present for the trip%8 rest.
     #[test]
     fn canned_tail_loop_present() {
-        let compiled = compile_function(&range_sum_func(0, 100, 0));
+        let compiled = compile_function::<Arm64>(&range_sum_func(0, 100, 0));
         let mut tail: Vec<u8> = Vec::new();
         for w in [
             enc::fmov_d_from_x(Fpr::V16, Gpr::X9),
@@ -323,7 +323,7 @@ mod tests {
             }],
             current_origin: None,
         };
-        let alloc = allocate_linear_scan(&func);
+        let alloc = allocate_linear_scan::<Arm64>(&func);
         match alloc.of(param) {
             Reg::Fpr(f) => assert!(
                 Arm64::FP_CALLEE_SAVED_SCRATCH.contains(&f),

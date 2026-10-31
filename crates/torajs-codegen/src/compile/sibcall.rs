@@ -115,6 +115,7 @@ pub(super) fn plan<'a>(
 mod tests {
     use super::super::{ModuleFacts, compile_function_in};
     use crate::enc::{blr_reg, br_reg};
+    use crate::isa::Arm64;
     use crate::reg::Gpr;
     use crate::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_core::ssa::{
@@ -137,7 +138,7 @@ mod tests {
     }
 
     fn compile(f: &Function) -> (Vec<u32>, Vec<Reloc>) {
-        let c = compile_function_in(f, &facts());
+        let c = compile_function_in::<Arm64>(f, &facts());
         let w = (c.bytes.as_chunks::<4>().0.iter())
             .map(|w| u32::from_le_bytes(*w))
             .collect();

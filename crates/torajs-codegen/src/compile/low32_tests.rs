@@ -1,4 +1,5 @@
 use super::super::compile_function;
+use crate::isa::Arm64;
 use torajs_core::ssa::{
     BinOp, BlockId, Function, IPred, InstKind, Operand, Terminator, Type, ValueId,
 };
@@ -11,7 +12,7 @@ const ASR32: (u32, u32) = (0xFFFF_FC00, 0x9360_FC00);
 const FJCVTZS: (u32, u32) = (0xFFFF_FC00, 0x1E7E_0000);
 
 fn count(f: &Function, (mask, base): (u32, u32)) -> usize {
-    compile_function(f)
+    compile_function::<Arm64>(f)
         .bytes
         .as_chunks::<4>()
         .0

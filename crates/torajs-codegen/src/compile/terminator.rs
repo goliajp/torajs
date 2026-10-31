@@ -283,6 +283,7 @@ pub(super) fn emit_terminator(
 mod tests {
     use super::super::compile_function;
     use crate::enc::{nop, ret};
+    use crate::isa::Arm64;
     use crate::reg::Gpr;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, IPred, Inst, InstKind, Operand, Terminator, Type, ValueId,
@@ -339,7 +340,7 @@ mod tests {
             ],
             current_origin: None,
         };
-        let bytes = compile_function(&func).bytes;
+        let bytes = compile_function::<Arm64>(&func).bytes;
         let words: Vec<u32> = bytes
             .chunks(4)
             .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
@@ -409,7 +410,7 @@ mod tests {
             ],
             current_origin: None,
         };
-        compile_function(&func)
+        compile_function::<Arm64>(&func)
             .bytes
             .chunks(4)
             .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
@@ -486,7 +487,7 @@ mod tests {
             blocks,
             current_origin: None,
         };
-        compile_function(&func)
+        compile_function::<Arm64>(&func)
             .bytes
             .chunks(4)
             .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
@@ -603,7 +604,7 @@ mod tests {
             blocks,
             current_origin: None,
         };
-        let words: Vec<u32> = compile_function(&func)
+        let words: Vec<u32> = compile_function::<Arm64>(&func)
             .bytes
             .chunks(4)
             .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
@@ -643,7 +644,7 @@ mod tests {
         }
         f.set_term(b1, Terminator::Ret(Some(Operand::Value(v))));
         f.set_term(b2, Terminator::Ret(Some(Operand::ConstI64(0))));
-        let bytes = compile_function(&f).bytes;
+        let bytes = compile_function::<Arm64>(&f).bytes;
         let words: Vec<u32> = (bytes.as_chunks::<4>().0.iter())
             .map(|c| u32::from_le_bytes(*c))
             .collect();

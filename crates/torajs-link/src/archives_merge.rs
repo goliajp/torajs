@@ -311,6 +311,7 @@ mod tests {
         AR_HEADER_SIZE, AR_MAGIC, build_archive_index, parse_archive,
     };
     use torajs_codegen::compile_function;
+    use torajs_codegen::isa::Arm64;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
         ValueInfo,
@@ -375,7 +376,7 @@ mod tests {
     /// going through the real `codegen → obj → ar` chain so the
     /// member is a genuine Mach-O the parser must walk in full.
     fn wrap_fn_in_archive(member_name: &str, f: &Function) -> Vec<u8> {
-        let cf = compile_function(f);
+        let cf = compile_function::<Arm64>(f);
         let obj_bytes = write_object(std::slice::from_ref(&cf));
         build_short_name_archive(member_name, &obj_bytes)
     }
@@ -384,7 +385,7 @@ mod tests {
     /// member_idx is wired through correctly when there's more
     /// than one member.
     fn wrap_two_fns_in_archive(member_name: &str, a: &Function, b: &Function) -> Vec<u8> {
-        let cfs = [compile_function(a), compile_function(b)];
+        let cfs = [compile_function::<Arm64>(a), compile_function::<Arm64>(b)];
         let obj_bytes = write_object(&cfs);
         build_short_name_archive(member_name, &obj_bytes)
     }

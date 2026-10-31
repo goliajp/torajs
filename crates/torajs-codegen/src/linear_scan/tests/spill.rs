@@ -56,7 +56,7 @@ fn ls_spills_when_gpr_pool_exhausted() {
         }],
         current_origin: None,
     };
-    let alloc = allocate_linear_scan(&func);
+    let alloc = allocate_linear_scan::<Arm64>(&func);
 
     // The substantive invariants under spill:
     //   1. No panic.
@@ -153,7 +153,7 @@ fn ls_spills_self_when_new_arrival_has_furthest_end() {
         }],
         current_origin: None,
     };
-    let alloc = allocate_linear_scan(&func);
+    let alloc = allocate_linear_scan::<Arm64>(&func);
 
     let total_vals = n + (n - 1);
     let mut spill_offsets: Vec<u32> = Vec::new();
@@ -229,7 +229,7 @@ fn ls_spills_when_fpr_pool_exhausted() {
         }],
         current_origin: None,
     };
-    let alloc = allocate_linear_scan(&func);
+    let alloc = allocate_linear_scan::<Arm64>(&func);
 
     let total_vals = n + (n - 1);
     let mut spill_offsets: Vec<u32> = Vec::new();

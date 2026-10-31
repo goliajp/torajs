@@ -362,6 +362,7 @@ mod tests {
         build_alloca_store_dyn_load_dyn_42, build_alloca_store_load_42, words_to_le_bytes,
     };
     use crate::enc;
+    use crate::isa::Arm64;
     use crate::isa::arm64::Enc;
     use crate::reg::Gpr;
 
@@ -442,7 +443,7 @@ mod tests {
             }],
             current_origin: None,
         };
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let words: Vec<u32> = compiled
             .bytes
             .as_chunks::<4>()
@@ -565,7 +566,7 @@ mod tests {
                 }],
                 current_origin: None,
             };
-            let compiled = compile_function(&func);
+            let compiled = compile_function::<Arm64>(&func);
             // the alloca's address folds into the access: `[SP, #0]`
             let zero_store = enc::str_x_imm12(Gpr::XZR, Gpr::SP, 0).to_le_bytes();
             assert!(
@@ -584,7 +585,7 @@ mod tests {
     #[test]
     fn alloca_store_load_42_byte_equal() {
         let func = build_alloca_store_load_42();
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
 
         let expected = words_to_le_bytes(&[
             enc::stp_pre_index(Gpr::X29, Gpr::X30, Gpr::SP, -16),
@@ -627,7 +628,7 @@ mod tests {
     #[test]
     fn alloca_storedyn_loaddyn_42_byte_equal() {
         let func = build_alloca_store_dyn_load_dyn_42();
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
 
         let expected = words_to_le_bytes(&[
             // prologue
@@ -666,6 +667,7 @@ mod tests {
     #[test]
     fn a_spilled_alloca_address_is_recomputed_not_stored() {
         use super::super::{ModuleFacts, OP_SCRATCH_LHS, compile_function_with};
+        use crate::isa::Arm64;
         use crate::linear_scan::allocate_linear_scan;
         use crate::reg::Reg;
         use torajs_core::ssa::{Function, InstKind, Operand, Terminator, Type};
@@ -676,8 +678,8 @@ mod tests {
         let a = func.append_inst(b, InstKind::AllocaBytes(8), Type::Ptr, None);
         let p = func.append_inst(b, InstKind::PtrToInt(Operand::Value(a)), Type::I64, None);
         func.set_term(b, Terminator::Ret(Some(Operand::Value(p))));
-        let alloc = allocate_linear_scan(&func).with_homes(&[(a.0, Reg::SpillGpr(4096))]);
-        let w: Vec<u32> = compile_function_with(&func, alloc, &ModuleFacts::default())
+        let alloc = allocate_linear_scan::<Arm64>(&func).with_homes(&[(a.0, Reg::SpillGpr(4096))]);
+        let w: Vec<u32> = compile_function_with::<Arm64>(&func, alloc, &ModuleFacts::default())
             .bytes
             .as_chunks::<4>()
             .0
@@ -692,7 +694,7 @@ mod tests {
     }
 
     fn words(f: &torajs_core::ssa::Function) -> Vec<u32> {
-        compile_function(f)
+        compile_function::<Arm64>(f)
             .bytes
             .as_chunks::<4>()
             .0

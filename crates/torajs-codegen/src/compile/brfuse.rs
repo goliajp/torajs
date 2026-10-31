@@ -239,6 +239,7 @@ pub(crate) fn invert_ipred(pred: IPred) -> IPred {
 mod tests {
     use super::super::compile_function;
     use super::*;
+    use crate::isa::Arm64;
     use torajs_core::ssa::{Block, BlockId, Inst, Type, ValueInfo};
 
     /// b0: %0 = zext(true); %1 = icmp(pred, %0, rhs); CondBr(%1, b1, b2)
@@ -311,7 +312,7 @@ mod tests {
         let fused = fusible_cmps(&func, &count_uses(&func), true);
         assert_eq!(fused.len(), 1);
         assert!(fused.contains_key(&0));
-        let words = words_of(&compile_function(&func).bytes);
+        let words = words_of(&compile_function::<Arm64>(&func).bytes);
         assert!(!words.iter().any(|w| is_cset(*w)), "cset must be gone");
         assert_eq!(
             words.iter().filter(|w| (*w >> 24) == 0x54).count(),
@@ -381,7 +382,7 @@ mod tests {
         let func = fcmp_condbr_func(torajs_core::ssa::FPred::Ogt);
         let fused = fusible_cmps(&func, &count_uses(&func), true);
         assert_eq!(fused.len(), 1, "FCmp CondBr must fuse (mandelbrot D3)");
-        let words = words_of(&compile_function(&func).bytes);
+        let words = words_of(&compile_function::<Arm64>(&func).bytes);
         assert!(!words.iter().any(|w| is_cset(*w)), "cset must be gone");
         assert_eq!(
             words.iter().filter(|w| (*w >> 24) == 0x54).count(),
@@ -401,7 +402,7 @@ mod tests {
     fn second_use_keeps_the_cset_form() {
         let func = icmp_condbr_func(IPred::Sgt, Operand::ConstI64(5), true);
         assert!(fusible_cmps(&func, &count_uses(&func), true).is_empty());
-        let words = words_of(&compile_function(&func).bytes);
+        let words = words_of(&compile_function::<Arm64>(&func).bytes);
         assert!(words.iter().any(|w| is_cset(*w)), "cset must remain");
     }
 
@@ -409,7 +410,7 @@ mod tests {
     fn eq_zero_fuses_to_cbz_without_cmp() {
         let func = icmp_condbr_func(IPred::Eq, Operand::ConstI64(0), false);
         assert_eq!(fusible_cmps(&func, &count_uses(&func), true).len(), 1);
-        let words = words_of(&compile_function(&func).bytes);
+        let words = words_of(&compile_function::<Arm64>(&func).bytes);
         assert!(!words.iter().any(|w| is_cset(*w)));
         // no CMP-immediate either — the value branches directly. The
         // then-target is the fall-through block, so the layout flip
@@ -427,7 +428,7 @@ mod tests {
         func.blocks[0].insts[1].kind =
             InstKind::ICmp(IPred::Uge, Operand::ConstI64(0), Operand::Value(ValueId(0)));
         assert_eq!(fusible_cmps(&func, &count_uses(&func), true).len(), 1);
-        let words = words_of(&compile_function(&func).bytes);
+        let words = words_of(&compile_function::<Arm64>(&func).bytes);
         // `0 >=u v` is `v == 0`; the then-target falls through, so the
         // flipped `0 <u v` branches to the else with CBNZ
         assert!(words.iter().any(|w| (*w >> 24) == 0xB5), "cbnz present");
@@ -438,7 +439,7 @@ mod tests {
     #[test]
     fn eq_i32_zero_fuses_to_the_w_form_cbz() {
         let func = icmp_condbr_func(IPred::Eq, Operand::ConstI32(0), false);
-        let words = words_of(&compile_function(&func).bytes);
+        let words = words_of(&compile_function::<Arm64>(&func).bytes);
         // an I32 value's high half is not canonical: CBNZ Wt, not Xt,
         // and no W-form CMP against a materialized zero
         assert!(words.iter().any(|w| (*w >> 24) == 0x35), "cbnz w present");
@@ -449,7 +450,7 @@ mod tests {
     #[test]
     fn eq_null_ptr_fuses_to_the_x_form_cbz() {
         let func = icmp_condbr_func(IPred::Eq, Operand::ConstPtrNull, false);
-        let words = words_of(&compile_function(&func).bytes);
+        let words = words_of(&compile_function::<Arm64>(&func).bytes);
         assert!(words.iter().any(|w| (*w >> 24) == 0xB5), "cbnz x present");
         assert!(!words.iter().any(|w| (*w >> 24) == 0x54), "no b.cond");
         // no CMP, register or immediate form
@@ -487,7 +488,7 @@ mod tests {
             ],
             current_origin: None,
         };
-        let words = words_of(&compile_function(&func).bytes);
+        let words = words_of(&compile_function::<Arm64>(&func).bytes);
         assert!(
             !words.iter().any(|w| (*w >> 26) == 0b000101),
             "unconditional B must be elided"

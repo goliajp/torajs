@@ -94,7 +94,7 @@ fn module() -> Module {
 }
 
 fn words(m: &Module, f: FuncId) -> Vec<u32> {
-    let c = compile_function_at(&m.funcs[f.0 as usize], f, &ModuleFacts::of(m));
+    let c = compile_function_at::<Arm64>(&m.funcs[f.0 as usize], f, &ModuleFacts::of(m));
     (c.bytes.as_chunks::<4>().0.iter())
         .map(|w| u32::from_le_bytes(*w))
         .collect()
@@ -129,7 +129,11 @@ fn a_body_reads_the_registers_and_gives_no_other_value_them() {
     let m = module();
     let f = &m.funcs[BODY.0 as usize];
     let reserved = [Arm64::PIN_LEN, Arm64::PIN_DATA];
-    let a = crate::linear_scan::allocate_linear_scan_reserving(f, Default::default(), &reserved);
+    let a = crate::linear_scan::allocate_linear_scan_reserving::<Arm64>(
+        f,
+        Default::default(),
+        &reserved,
+    );
     for (i, _) in f.values.iter().enumerate() {
         let v = torajs_core::ssa::ValueId(i as u32);
         if !a.contains(v) {
@@ -161,23 +165,22 @@ fn a_cluster_with_scalars_reserves_and_saves_their_registers_too() {
     assert_eq!(plan.role(ENTRY), PinRole::Entry(OFF as u32, 2));
     assert_eq!(plan.role(BODY), PinRole::Inner(1));
     let saved = [Arm64::PIN_LEN, Arm64::PIN_DATA, S0, S1];
-    assert_eq!(plan.role(BODY).reserved(), &saved[..3]);
+    let reserved: Vec<_> = plan.role(BODY).reserved::<Arm64>().collect();
+    assert_eq!(reserved, &saved[..3]);
     let mask = saved.iter().fold(0u32, |m, g| m | (1 << g.number()));
-    assert_eq!(plan.role(ENTRY).saved_mask(), mask);
-    assert_eq!(home(PinWord::Scalar(0)), S0);
-    assert_eq!(home(PinWord::Scalar(1)), S1);
+    assert_eq!(plan.role(ENTRY).saved_mask::<Arm64>(), mask);
+    assert_eq!(home::<Arm64>(PinWord::Scalar(0)), S0);
+    assert_eq!(home::<Arm64>(PinWord::Scalar(1)), S1);
 }
 
 #[test]
 fn a_cluster_without_scalars_keeps_the_two_registers() {
     let plan = ModuleFacts::of(&module()).pin;
     assert_eq!(plan.role(BODY), PinRole::Inner(0));
-    assert_eq!(
-        plan.role(BODY).reserved(),
-        [Arm64::PIN_LEN, Arm64::PIN_DATA]
-    );
+    let reserved: Vec<_> = plan.role(BODY).reserved::<Arm64>().collect();
+    assert_eq!(reserved, [Arm64::PIN_LEN, Arm64::PIN_DATA]);
     let mask = (1 << Arm64::PIN_LEN.number()) | (1 << Arm64::PIN_DATA.number());
-    assert_eq!(plan.role(ENTRY).saved_mask(), mask);
+    assert_eq!(plan.role(ENTRY).saved_mask::<Arm64>(), mask);
 }
 
 /// `body(p)`: `%r = pinned s0`, `%t = %r + 5`, `%n = %r + 1`,

@@ -128,6 +128,7 @@ mod tests {
     use super::super::compile_function;
     use super::*;
     use crate::enc::{self, cond};
+    use crate::isa::Arm64;
     use torajs_core::ssa::{BinOp, Block, BlockId, Function, IPred, Terminator, Type, ValueInfo};
 
     const CMP_ZERO_MASK: u32 = 0xFFFF_FC1F;
@@ -213,7 +214,7 @@ mod tests {
     }
 
     fn words(func: &Function) -> Vec<u32> {
-        compile_function(func)
+        compile_function::<Arm64>(func)
             .bytes
             .as_chunks::<4>()
             .0

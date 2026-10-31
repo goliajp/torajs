@@ -279,6 +279,7 @@ mod tests {
     use super::super::compile_function;
     use super::*;
     use crate::enc;
+    use crate::isa::Arm64;
     use torajs_core::ssa::{
         Block, BlockId, Function, Inst, InstKind, Terminator, Type, ValueId, ValueInfo,
     };
@@ -306,7 +307,8 @@ mod tests {
     #[test]
     fn copy_const_i64_emits_movz_into_its_home() {
         // %0 = copy i64 #5; ret %0 → MOVZ x0,#5 / RET
-        let compiled = compile_function(&copy_ret_fixture(Type::I64, Operand::ConstI64(5)));
+        let compiled =
+            compile_function::<Arm64>(&copy_ret_fixture(Type::I64, Operand::ConstI64(5)));
         let expected: Vec<u8> = [enc::movz_imm(Gpr::X0, 5, 0), enc::ret(Gpr::X30)]
             .iter()
             .flat_map(|w| w.to_le_bytes())
@@ -318,7 +320,8 @@ mod tests {
     fn copy_const_f64_rides_fpr_path() {
         // %0 = copy f64 #1.5; ret %0 — 1.5 bits = 0x3FF8 << 48:
         // MOVZ x9,#0x3FF8,lsl#48 / FMOV d16,x9 / FMOV d0,d16 / RET
-        let compiled = compile_function(&copy_ret_fixture(Type::F64, Operand::ConstF64(1.5)));
+        let compiled =
+            compile_function::<Arm64>(&copy_ret_fixture(Type::F64, Operand::ConstF64(1.5)));
         let expected: Vec<u8> = [
             enc::movz_imm(Gpr::X9, 0x3FF8, 3),
             enc::fmov_d_from_x(Fpr::V16, Gpr::X9),
@@ -335,7 +338,8 @@ mod tests {
     fn copy_const_f64_zero_moves_from_the_zero_register() {
         // +0.0: FMOV d16,xzr, no MOVZ; -0.0 keeps the MOVZ (sign bit)
         let words = |c: f64| -> Vec<u32> {
-            let compiled = compile_function(&copy_ret_fixture(Type::F64, Operand::ConstF64(c)));
+            let compiled =
+                compile_function::<Arm64>(&copy_ret_fixture(Type::F64, Operand::ConstF64(c)));
             (compiled.bytes.as_chunks::<4>().0.iter())
                 .map(|c| u32::from_le_bytes(*c))
                 .collect()
