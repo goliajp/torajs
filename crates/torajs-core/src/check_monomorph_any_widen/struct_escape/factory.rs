@@ -107,7 +107,8 @@ pub(super) fn run(
     }
 }
 
-/// The twin's parameters: every non-rest one `any`, one the program
+/// The twin's parameters: every non-rest one `any` (a typed rest
+/// `any[]`), one the program
 /// annotated with a class among them. The annotation converts nothing
 /// (§10.2.1.3 binds the argument as it is), so an instance of another
 /// class, or an object that is no instance at all, is the twin's to

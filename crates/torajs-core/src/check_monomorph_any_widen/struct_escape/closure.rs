@@ -7,8 +7,8 @@
 //! a [[Get]] on whatever `s` holds, so `f(null)` throws a TypeError and
 //! `f(42)` answers `undefined`. A lifted body already wears the
 //! `__env` face the adapter calls with, so the twin is one clone,
-//! `<closure>$$anyws`, with every non-rest parameter `any` and its
-//! return `any`, checked at the original's construction site with the
+//! `<closure>$$anyws`, with every non-rest parameter `any`, a typed
+//! rest `any[]` and its return `any`, checked at the original's construction site with the
 //! capture types recorded there and reading the original's env layout
 //! (551-03, `widen_clone_origin`). The mono adapter tests each slot and
 //! hands a non-fitting call to the twin's adapter
@@ -57,14 +57,26 @@ pub(in crate::check_monomorph_any_widen) fn inner_suffix(owner: &str) -> String 
     format!("$$anywsc_{owner}")
 }
 
-/// The all-`any` widen plan of a twin: every non-rest user slot.
+/// The all-`any` widen plan of a twin: every non-rest user slot, and a
+/// rest whose elements are typed, as `any[]`: §10.2.11 binds the rest
+/// to an array of the arguments as passed.
 pub(in crate::check_monomorph_any_widen) fn all_any(params: &[Param]) -> Vec<(usize, WidenTarget)> {
     params
         .iter()
         .enumerate()
-        .filter(|(_, p)| !p.is_rest)
-        .map(|(i, _)| (i, WidenTarget::Scalar))
+        .filter_map(|(i, p)| match p.is_rest {
+            false => Some((i, WidenTarget::Scalar)),
+            true => typed_rest(p).then_some((i, WidenTarget::Arr)),
+        })
         .collect()
+}
+
+/// A rest parameter whose annotation types its elements.
+pub(in crate::check_monomorph_any_widen) fn typed_rest(p: &Param) -> bool {
+    p.is_rest
+        && p.type_ann
+            .as_deref()
+            .is_some_and(|a| !matches!(a.trim(), "any[]" | "Array<any>"))
 }
 
 /// Mint the twin of every lifted closure that may be called through
@@ -239,14 +251,21 @@ pub(in crate::check_monomorph_any_widen) fn loose_values(
     ast: &Ast,
     prefix: &str,
 ) -> Vec<String> {
-    let callees: HashSet<ExprId> = ast
-        .exprs
-        .iter()
-        .filter_map(|e| match e {
-            Expr::Call { callee, .. } => Some(*callee),
-            _ => None,
-        })
-        .collect();
+    let mut callees: HashSet<ExprId> = HashSet::new();
+    // a name called with a spread of an `any` value hands its boxed entry
+    // the iterated values, which a typed rest cannot all hold
+    let mut spread_callees: Vec<&str> = Vec::new();
+    for e in &ast.exprs {
+        let Expr::Call { callee, args } = e else {
+            continue;
+        };
+        callees.insert(*callee);
+        if let Expr::Ident(n) = ast.get_expr(*callee)
+            && args.iter().any(|a| any_spread(c, ast, *a))
+        {
+            spread_callees.push(n);
+        }
+    }
     // names read anywhere other than as a callee, and names a typed call
     // hands an `any` argument for an object parameter through the boxed
     // entry (`check_type_of_call::any_struct_slot`); a name shared by
@@ -260,6 +279,7 @@ pub(in crate::check_monomorph_any_widen) fn loose_values(
             _ => None,
         })
         .chain(c.any_struct_arg_callees.keys().map(String::as_str))
+        .chain(spread_callees)
         .collect();
     let mut bound: HashMap<ExprId, (String, Option<String>)> = HashMap::new();
     crate::ast::walk_stmts(&ast.stmts, &mut |s| {
@@ -295,6 +315,13 @@ pub(in crate::check_monomorph_any_widen) fn loose_values(
         }
     }
     out
+}
+
+/// Is argument `a` a spread of a value the checker did not type as an
+/// array of typed elements?
+fn any_spread(c: &Checker, ast: &Ast, a: ExprId) -> bool {
+    matches!(ast.get_expr(a), Expr::Spread { expr }
+        if !matches!(c.expr_types.get(expr), Some(Type::Array(el)) if **el != Type::Any))
 }
 
 /// Does the binding annotation `ann` declare exactly the parameter
