@@ -12,6 +12,23 @@ use std::collections::HashMap;
 use crate::ast::desugar_async_sm_walk::{visit_expr_children, visit_stmt_exprs};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
+/// The type parameters `name`'s signature is spelled in: its own, or,
+/// for a lifted closure some generic body constructs, that body's,
+/// which shadow a same-named alias outside it (`type T = string`).
+/// `cache` holds [`closure_type_params`], computed on first need.
+pub(super) fn of<'a>(
+    ast: &Ast,
+    cache: &'a mut Option<HashMap<String, Vec<String>>>,
+    (is_closure, name): (bool, &str),
+    own: &'a [String],
+) -> &'a [String] {
+    if !is_closure {
+        return own;
+    }
+    let tps = cache.get_or_insert_with(|| closure_type_params(ast));
+    tps.get(name).map_or(own, Vec::as_slice)
+}
+
 /// For every lifted closure some generic declaration constructs,
 /// directly or through closures it constructs, that declaration's
 /// type parameters.

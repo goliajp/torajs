@@ -225,7 +225,7 @@ pub(crate) fn collect_type_alias_tables(ast: &Ast) -> TypeAliasTables {
 ///   start of the optional tail (JS spec — defaults must be
 ///   trailing).
 pub(crate) fn pass_1_hoist_fn_signatures(c: &mut Checker, ast: &Ast) {
-    let mut closure_tps: Option<HashMap<String, Vec<String>>> = None;
+    let mut tps = None;
     for stmt in &ast.stmts {
         if let Stmt::FnDecl {
             name,
@@ -250,9 +250,8 @@ pub(crate) fn pass_1_hoist_fn_signatures(c: &mut Checker, ast: &Ast) {
             // machinery reads that face (`arguments-method-value-argv`
             // went red when the strip was widened to every shape).
             let stripped: Vec<Param>;
-            // A one-slot this-first body on the argv lane (a static
-            // twin or a promoted declaration, rotation 627) strips
-            // like a ctor: it is called directly.
+            // A one-slot this-first body on the argv lane (a static twin
+            // or a promoted declaration) strips like a ctor.
             if crate::check_stmt_fn_decl::argv_slot_hidden_in(ast, name, user_params) {
                 stripped = user_params
                     .iter()
@@ -261,28 +260,14 @@ pub(crate) fn pass_1_hoist_fn_signatures(c: &mut Checker, ast: &Ast) {
                     .collect();
                 user_params = &stripped;
             }
-            let mut built = build_fn_type_full(
+            match build_fn_type_full(
                 name,
                 user_params,
                 return_type,
                 &c.aliases,
-                type_params,
+                closure_tps::of(ast, &mut tps, (is_closure, name), type_params),
                 &c.generic_alias_decls,
-            );
-            if built.is_err() && is_closure {
-                let tps = closure_tps.get_or_insert_with(|| closure_tps::closure_type_params(ast));
-                if let Some(tps) = tps.get(name) {
-                    built = build_fn_type_full(
-                        name,
-                        user_params,
-                        return_type,
-                        &c.aliases,
-                        tps,
-                        &c.generic_alias_decls,
-                    );
-                }
-            }
-            match built {
+            ) {
                 Ok(ty) => {
                     if c.globals.contains_key(name) {
                         c.errors
