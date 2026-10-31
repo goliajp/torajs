@@ -2,10 +2,14 @@
 //! back: a method by its declaration, a field or getter by its
 //! annotation.
 
-use super::lookups;
+use std::collections::HashSet;
+
+use super::receivers::Receiver;
+use super::{Read, builtins, lookups};
+use crate::ast::ExprId;
 use crate::check::Type;
-use crate::num_width::Analysis;
 use crate::num_width::hidden_any::{Graph, Node};
+use crate::num_width::{Analysis, Scope};
 
 impl Graph<'_> {
     /// Whether a call of method `name` on a receiver of type `recv`
@@ -73,6 +77,47 @@ impl Graph<'_> {
                 (ts.iter()).fold(false, |h, t| self.field_spelled_any(a, (t, f), from) | h)
             }
             _ => false,
+        }
+    }
+
+    /// [`Graph::spelled_any`] of a member read `obj.name`.
+    pub(super) fn read_spelled_any(
+        &self,
+        (a, sc): (&Analysis<'_>, &Scope),
+        (obj, name): (ExprId, &str),
+        (read, declared): (Read, Option<&Type>),
+        from: &mut Vec<Node>,
+        seen: &mut HashSet<(ExprId, Read)>,
+    ) -> bool {
+        match a.expr_types.get(&obj) {
+            // a receiver the checker types `any` whose classes
+            // the walk cannot name may hold a member of any kind
+            Some(Type::Any) => match self.receiver(a, sc, obj) {
+                Receiver::Classes(u) => {
+                    let at = from.len();
+                    let hit = self.field_spelled_any(a, (&u, name), from);
+                    self.hands_on((sc.fn_name, read), &from[at..]);
+                    hit | self.spelled_any((a, sc), obj, Read::Members, from, seen)
+                }
+                Receiver::Builtin(arms) => self.differs_any(
+                    (sc.fn_name, read),
+                    declared,
+                    builtins::member(&arms, name, false),
+                ),
+                Receiver::Traced => self.spelled_any((a, sc), obj, Read::Members, from, seen),
+                Receiver::Unknown => true,
+            },
+            // a declared scalar field the checker reads as
+            // `any`: an any-lane write may leave it holding a
+            // value of another kind (`mistyped_read`)
+            Some(t) => {
+                let at = from.len();
+                let hit =
+                    self.field_spelled_any(a, (t, name), from) || self.field_retyped(a, (t, name));
+                self.hands_on((sc.fn_name, read), &from[at..]);
+                hit
+            }
+            None => false,
         }
     }
 
