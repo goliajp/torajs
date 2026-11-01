@@ -69,8 +69,8 @@ pub(in crate::modules) fn walk_roles(
 /// the `import()` — unless a static walk already ran it, when the
 /// second answer is `false` and the candidate collects nothing
 /// (§16.2.1.5.3: an evaluated module is not evaluated again). A walk
-/// of an `import defer` group collects the body for the group's
-/// evaluation the first time any walk reaches the module (a side-effect
+/// of an `import defer` group collects the body for the module's own
+/// evaluation the first time any walk reaches it (a side-effect
 /// walk is only ever the first: the request filter drops the others).
 fn evaluation_role(
     injected_names: &mut HashMap<PathBuf, HashSet<String>>,

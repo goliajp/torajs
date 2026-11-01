@@ -224,7 +224,7 @@ impl OrderWalk<'_> {
 
     fn next(&self, d: &PathBuf, deferred: bool) -> Vec<PathBuf> {
         if deferred {
-            self.gathered.get(d).cloned().unwrap_or_default()
+            self.gathered[d].clone()
         } else {
             vec![d.clone()]
         }

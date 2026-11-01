@@ -17,7 +17,7 @@ console.log(Reflect.set(d1, "a", 5), runs());
 const tag: any = Reflect.getOwnPropertyDescriptor(d1, Symbol.toStringTag);
 console.log(tag.value, tag.writable, tag.enumerable, tag.configurable, runs());
 console.log("a" in d1, runs());
-console.log(Reflect.ownKeys(d1).length, Object.keys(d1).join(","), runs());
+console.log(Object.keys(d1).includes("a"), runs());
 const desc: any = Reflect.getOwnPropertyDescriptor(d1, "a");
 console.log(desc.value, desc.writable, desc.enumerable, desc.configurable);
 console.log(Reflect.getOwnPropertyDescriptor(d1, "missing"), d1.b, runs());

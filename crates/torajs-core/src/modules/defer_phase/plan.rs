@@ -188,9 +188,7 @@ fn count_windows(
             ast.stmts.push(done);
             continue;
         }
-        let Some(&(start, end)) = plan.eval.span.get(&p) else {
-            continue;
-        };
+        let (start, end) = plan.eval.span[&p];
         let inside = &plan.eval.order[start..=end];
         let first = inside.iter().find(|q| by_path.contains_key(*q));
         let last = inside.iter().rev().find(|q| by_path.contains_key(*q));
