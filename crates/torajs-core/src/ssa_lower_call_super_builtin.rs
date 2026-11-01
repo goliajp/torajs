@@ -16,6 +16,11 @@ use crate::ssa_lower::LowerCtx;
 /// The desugar's callee prefix, `__superbuiltin__<m>`.
 pub(crate) const PREFIX: &str = "__superbuiltin__";
 
+/// The callee the desugar mints for `super.m()`.
+pub(crate) fn callee(m: &str) -> String {
+    format!("{PREFIX}{m}")
+}
+
 /// Try to lower a super-builtin call. `Some` when the callee is the
 /// desugar's `__superbuiltin__` ident.
 pub(crate) fn try_lower(
