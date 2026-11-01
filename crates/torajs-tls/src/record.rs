@@ -6,6 +6,7 @@
 //!
 //! ```
 //! use torajs_crypto::cpu::CpuFeatures;
+//! use torajs_tls::Error;
 //! use torajs_tls::record::{ContentType, HEADER_LEN, RecordCipher, RecordHeader};
 //!
 //! let (key, iv) = ([0x11; 16], [0x22; 12]);
@@ -18,7 +19,7 @@
 //! buf[HEADER_LEN..HEADER_LEN + 5].copy_from_slice(b"hello");
 //! let len = sender.seal(ContentType::ApplicationData, &mut buf, 5, 0)?;
 //!
-//! let header = RecordHeader::parse(buf.first_chunk().unwrap())?;
+//! let header = RecordHeader::parse(buf.first_chunk().ok_or(Error::DecodeError)?)?;
 //! assert_eq!(header.record_len(), len);
 //! let opened = receiver.open(&mut buf[..len])?;
 //! assert_eq!(opened.content_type(), ContentType::ApplicationData);

@@ -98,3 +98,18 @@ fn each_error_names_its_alert_and_reason() {
     reasons.dedup();
     assert_eq!(reasons.len(), table.len(), "two errors share a reason");
 }
+
+#[test]
+fn public_types_are_send_and_sync() {
+    fn check<T: Send + Sync>() {}
+    check::<Alert>();
+    check::<AlertDescription>();
+    check::<AlertLevel>();
+    check::<Error>();
+    check::<torajs_tls::codec::Reader<'static>>();
+    check::<torajs_tls::codec::Writer<'static>>();
+    check::<torajs_tls::record::ContentType>();
+    check::<torajs_tls::record::RecordHeader>();
+    check::<torajs_tls::record::RecordCipher>();
+    check::<torajs_tls::record::Opened>();
+}

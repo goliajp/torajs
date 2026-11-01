@@ -20,12 +20,13 @@
 //! # Example
 //!
 //! ```
+//! use torajs_tls::Error;
 //! use torajs_tls::codec::Reader;
 //! use torajs_tls::record::{ContentType, RecordHeader};
 //!
 //! // the start of a ClientHello record
 //! let bytes = [0x16, 0x03, 0x01, 0x00, 0x04, 0x01, 0x00, 0x00, 0x00];
-//! let header = RecordHeader::parse(bytes.first_chunk().unwrap())?;
+//! let header = RecordHeader::parse(bytes.first_chunk().ok_or(Error::DecodeError)?)?;
 //! header.check_plaintext()?;
 //! assert_eq!(header.content_type(), ContentType::Handshake);
 //!
