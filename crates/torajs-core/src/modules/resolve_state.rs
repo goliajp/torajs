@@ -112,7 +112,7 @@ impl ResolveState {
     /// the module `by`; a module importers read apart loses the faces an
     /// earlier one gave it. A JavaScript importer reads none.
     pub(super) fn note_declaration(&mut self, path: &Path, by: &super::work_item::Requester) {
-        if !by.javascript && self.declarations.note(path, &by.dir) {
+        if !by.javascript && self.declarations.note(path, &by.dir, by.real) {
             self.declared_faces.remove(path);
         }
     }
@@ -147,6 +147,7 @@ impl ResolveState {
             walked: super::work_item::Requester {
                 dir: base_dir.to_path_buf(),
                 javascript,
+                real: false,
             },
             repeat_aliases: Vec::new(),
             entry_self_bindings: HashSet::new(),

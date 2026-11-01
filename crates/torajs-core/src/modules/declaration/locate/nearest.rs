@@ -22,7 +22,9 @@ use super::{Lookup, manifest};
 /// importer's search goes up through the same directories.
 #[derive(Default)]
 pub(in crate::modules) struct Cache {
-    searched: HashMap<(PathBuf, String, String, PathBuf), Lookup>,
+    /// keyed by where a search starts to read: the importers below one
+    /// directory with a `node_modules` and none nearer share one search
+    searched: HashMap<(PathBuf, String, String, Option<PathBuf>), Lookup>,
     manifests: HashMap<PathBuf, Option<Result<PackageJson, ()>>>,
     real: HashMap<PathBuf, Option<PathBuf>>,
     dirs: HashMap<PathBuf, bool>,
@@ -35,13 +37,26 @@ impl Cache {
     /// imported from the directory `from`, which the runtime found in
     /// `dir`.
     pub(super) fn nearest(&mut self, dir: &Path, name: &str, subpath: &str, from: &Path) -> Lookup {
-        let key = (dir.into(), name.into(), subpath.into(), from.into());
+        let Some(from) = self.real(from) else {
+            return Lookup::Opaque;
+        };
+        let start = self.first_modules(&from);
+        let key = (dir.into(), name.into(), subpath.into(), start);
         if let Some(l) = self.searched.get(&key) {
             return l.clone();
         }
-        let l = self.search(dir, name, subpath, from);
+        let l = self.search(dir, name, subpath, key.3.as_deref());
         self.searched.insert(key, l.clone());
         l
+    }
+
+    /// The first directory from `from` up that has a `node_modules` and
+    /// is not one: no directory below it changes what the search reads.
+    fn first_modules(&mut self, from: &Path) -> Option<PathBuf> {
+        let mut ups =
+            (from.ancestors()).filter(|d| d.file_name().is_none_or(|n| n != "node_modules"));
+        ups.find(|up| self.is_dir(up.join("node_modules")))
+            .map(Path::to_path_buf)
     }
 
     /// The real path of `path`, `None` when it does not resolve.
@@ -51,12 +66,22 @@ impl Cache {
             .clone()
     }
 
+    /// Take `path` as its own real path, without asking the file system.
+    pub(in crate::modules) fn known_real(&mut self, path: &Path) {
+        if !self.real.contains_key(path) {
+            let real = Some(path.to_path_buf());
+            self.real.insert(path.to_path_buf(), real);
+        }
+    }
+
     fn is_dir(&mut self, path: PathBuf) -> bool {
         *self.dirs.entry(path).or_insert_with_key(|p| p.is_dir())
     }
 
-    fn search(&mut self, dir: &Path, name: &str, subpath: &str, from: &Path) -> Lookup {
-        let Some(from) = self.real(from) else {
+    /// The search from `from` up, the real directory [`Self::first_modules`]
+    /// gives; `None` when there is none.
+    fn search(&mut self, dir: &Path, name: &str, subpath: &str, from: Option<&Path>) -> Lookup {
+        let Some(from) = from else {
             return Lookup::Opaque;
         };
         let types = match name.strip_prefix('@') {

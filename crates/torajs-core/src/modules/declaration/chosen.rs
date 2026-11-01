@@ -53,8 +53,8 @@ impl Chosen {
     /// directory `from`; true when this reads it with a file whose faces
     /// differ from before. A directory is read again once an import
     /// there names the module by a specifier its last reading did not
-    /// have.
-    pub(in crate::modules) fn note(&mut self, js: &Path, from: &Path) -> bool {
+    /// have. `real` says `from` is its own real path.
+    pub(in crate::modules) fn note(&mut self, js: &Path, from: &Path, real: bool) -> bool {
         if !is_javascript(js) {
             return false;
         }
@@ -62,6 +62,9 @@ impl Chosen {
         let key = (js.to_path_buf(), from.to_path_buf());
         if self.read.insert(key, asked.len()) == Some(asked.len()) {
             return false;
+        }
+        if real {
+            self.cache.known_real(from);
         }
         let reading = declaration_for(js, from, &asked, &mut self.cache);
         let all = self.by_module.entry(js.to_path_buf()).or_default();

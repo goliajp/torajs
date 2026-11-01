@@ -54,6 +54,9 @@ pub(super) struct WorkItem {
 pub(super) struct Requester {
     pub(super) dir: PathBuf,
     pub(super) javascript: bool,
+    /// whether `dir` is its own real path: the directory of a module,
+    /// whose path the resolver canonicalized
+    pub(super) real: bool,
 }
 
 impl Requester {
@@ -62,6 +65,7 @@ impl Requester {
         Requester {
             dir: path.parent().unwrap_or(dir).to_path_buf(),
             javascript: super::declaration::is_javascript(path),
+            real: path.parent().is_some(),
         }
     }
 }

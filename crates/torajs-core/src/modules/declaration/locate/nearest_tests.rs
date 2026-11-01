@@ -185,3 +185,40 @@ fn a_path_reads_typescript_source_beside_the_file_first() {
     assert_eq!(disk.declaration("lib.js", &["./lib.js"]), None);
     assert_eq!(disk.declaration("m.mjs", &["./m.mjs"]), None);
 }
+
+#[test]
+fn importers_that_share_a_search_read_what_each_reads_alone() {
+    let _disk = Disk::new(
+        "attypesshare",
+        &[
+            ("node_modules/q/package.json", r#"{"main": "index.js"}"#),
+            ("node_modules/q/index.js", ""),
+            ("node_modules/@types/q/index.d.ts", ""),
+            ("app/sub/node_modules/@types/q/index.d.ts", ""),
+            ("app/a/b/m.ts", ""),
+            ("app/sub/c/m.ts", ""),
+        ],
+    );
+    let root = std::env::temp_dir().join(format!("torajs-dts-attypesshare-{}", std::process::id()));
+    let root = root.canonicalize().unwrap();
+    let js = root.join("node_modules/q/index.js");
+    let asked = ["q".to_string()];
+    let read = |cache: &mut super::Cache, from: &str| {
+        let r = super::super::declaration_for(&js, &root.join(from), &asked, cache);
+        let at = r.file.map(|f| f.strip_prefix(&root).unwrap().to_path_buf());
+        at.map(|f| f.to_string_lossy().into_owned())
+    };
+    let shared = &mut super::Cache::default();
+    for from in ["app/a/b", "app/sub/c", "app/a", "app/sub", "app", ""] {
+        let alone = read(&mut super::Cache::default(), from);
+        assert_eq!(read(shared, from), alone, "from {from:?}");
+    }
+    assert_eq!(
+        read(shared, "app/sub/c").as_deref(),
+        Some("app/sub/node_modules/@types/q/index.d.ts")
+    );
+    assert_eq!(
+        read(shared, "app/a/b").as_deref(),
+        Some("node_modules/@types/q/index.d.ts")
+    );
+}
