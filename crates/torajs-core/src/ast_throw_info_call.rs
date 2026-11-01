@@ -183,6 +183,16 @@ fn scan_ident_callee(sc: &mut Scan<'_>, callee: ExprId, name: &str, args: &[Expr
     if name == "__torajs_in_op" || name == "__torajs_priv_in_op" {
         sc.direct = true;
     }
+    // The private brand kernels the class desugar mints raise a
+    // TypeError: the check when the receiver has no such element yet
+    // (§7.3.31, a base constructor reaching a subclass method before
+    // `super()` returned), the install on a second add (§7.3.33).
+    // Without this bit a method whose only raise is `this.#m()` is
+    // judged never-throwing and a caller that calls it statically
+    // drops the pending throw.
+    if name == crate::ast::private_brand::CHECK || name == crate::ast::private_brand::INSTALL {
+        sc.direct = true;
+    }
     // RFC 20260805 blade 1 — the driver's intrinsic PromiseResolve
     // reads a thenable's `then` (user code), so it may throw.
     if name == crate::ssa_lower_call_await_resolve::NAME {
