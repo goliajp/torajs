@@ -346,8 +346,9 @@ The test runner loads each case's trusted roots with
 TLS client loads its root store, so the six cases whose root BoringSSL
 refuses (expired, no basic constraints, `cA` with a key usage lacking
 `keyCertSign`, an unknown critical extension, a critical authority or
-subject key identifier) are refused and match the corpus. The last row is a compatibility gap with BoringSSL. Each case is listed in
-the x509-limbo results under Testing.
+subject key identifier) are refused and match the corpus. The last row
+is a compatibility gap with BoringSSL. Each case is listed in the
+x509-limbo results under Testing.
 
 ## Testing
 

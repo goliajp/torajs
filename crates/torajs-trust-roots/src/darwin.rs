@@ -74,6 +74,9 @@ pub enum Error {
     /// `SecTrustSettingsCopyCertificates` failed with this status for a
     /// domain, other than for having no trust settings.
     Status(i32),
+    /// A certificate of a domain's trust settings has no DER encoding, so
+    /// a setting that refuses it could not be applied.
+    Certificate,
 }
 
 impl fmt::Display for Error {
@@ -82,6 +85,7 @@ impl fmt::Display for Error {
             Error::Open => f.write_str("cannot open the Security framework"),
             Error::Symbol => f.write_str("a Security framework symbol is missing"),
             Error::Status(s) => write!(f, "SecTrustSettingsCopyCertificates failed: {s}"),
+            Error::Certificate => f.write_str("a trusted certificate has no DER encoding"),
         }
     }
 }
@@ -202,7 +206,10 @@ impl Api {
 /// # Errors
 ///
 /// [`Error::Open`] or [`Error::Symbol`] when the frameworks cannot be
-/// used, [`Error::Status`] when a domain's certificates cannot be listed.
+/// used, [`Error::Status`] when a domain's certificates cannot be listed,
+/// [`Error::Certificate`] when one of them cannot be read. Any of these
+/// fails the whole load rather than dropping a domain, since a dropped
+/// domain could have refused a root that a later one trusts.
 pub fn load() -> Result<DerSet, Error> {
     let api = Api::resolve()?;
     let mut merge = Merge::new();
@@ -218,11 +225,16 @@ pub fn load() -> Result<DerSet, Error> {
         }
         let certs = Owned(certs, &api);
         for cert in api.array(&certs) {
+            // an unreadable certificate fails the load: skipping it would let
+            // a later domain trust a root this domain refuses
             let Some(data) = api.certificate_der(cert) else {
-                continue;
+                return Err(Error::Certificate);
             };
             let der = api.bytes(&data);
-            if der.is_empty() || merge.is_decided(der) {
+            if der.is_empty() {
+                return Err(Error::Certificate);
+            }
+            if merge.is_decided(der) {
                 continue;
             }
             merge.offer(der, api.settings(cert, domain));

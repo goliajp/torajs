@@ -6,6 +6,10 @@
 //! framework is opened with `dlopen` on first use, so a program that never
 //! loads roots does not load the framework either.
 //!
+//! On macOS the crate resolves exactly eight Security / CoreFoundation
+//! symbols. They are the complete approved exception set for system
+//! frameworks; adding one needs a new approval.
+//!
 //! Certificates come out as DER bytes, deduplicated, in the order first
 //! found. Nothing here parses them: a PEM block whose base64 decodes is
 //! passed on even if it is not a certificate, and the caller is expected
