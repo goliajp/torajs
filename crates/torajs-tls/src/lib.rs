@@ -1,0 +1,54 @@
+//! TLS 1.3 (RFC 8446) for `no_std` targets, without I/O.
+//!
+//! The crate reads and writes bytes in buffers the caller owns; it never
+//! opens a socket, reads a clock, draws random numbers or detects CPU
+//! features on its own, and never allocates. The cryptographic
+//! primitives come from `torajs-crypto`; which hardware instructions they
+//! may use is the [`CpuFeatures`](torajs_crypto::cpu::CpuFeatures) value
+//! the caller passes in.
+//!
+//! This release holds the layers under the handshake:
+//!
+//! | item | contents |
+//! |---|---|
+//! | [`codec`] | `uint8` / `uint16` / `uint24` and length-prefixed vectors of the presentation language (§3), read with [`codec::Reader`] and written with [`codec::Writer`] |
+//! | [`record`] | record headers and length limits (§5.1, §5.2), and [`record::RecordCipher`], which protects and opens records in place under one traffic key (§5.2–§5.4) |
+//! | [`Alert`], [`AlertDescription`], [`AlertLevel`] | alert messages (§6) |
+//! | [`Error`] | why an operation failed, and with [`Error::alert`] the alert to send for it |
+//! | [`MIN_BUFFER_LEN`] | the size of a buffer that holds any record a peer may send |
+//!
+//! # Example
+//!
+//! ```
+//! use torajs_tls::codec::Reader;
+//! use torajs_tls::record::{ContentType, RecordHeader};
+//!
+//! // the start of a ClientHello record
+//! let bytes = [0x16, 0x03, 0x01, 0x00, 0x04, 0x01, 0x00, 0x00, 0x00];
+//! let header = RecordHeader::parse(bytes.first_chunk().unwrap())?;
+//! header.check_plaintext()?;
+//! assert_eq!(header.content_type(), ContentType::Handshake);
+//!
+//! let mut r = Reader::new(&bytes[5..header.record_len()]);
+//! assert_eq!(r.read_u8()?, 1); // client_hello
+//! assert_eq!(r.read_u24_prefixed()?, b"");
+//! r.finish()?;
+//! # Ok::<(), torajs_tls::Error>(())
+//! ```
+
+#![no_std]
+#![forbid(unsafe_code)]
+
+mod alert;
+pub mod codec;
+mod error;
+pub mod record;
+
+pub use alert::{Alert, AlertDescription, AlertLevel};
+pub use error::Error;
+pub use record::MIN_BUFFER_LEN;
+
+// the README's examples compile and run with the crate's doctests
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

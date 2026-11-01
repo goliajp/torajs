@@ -47,6 +47,7 @@ members = [
     "crates/torajs-codec-hex",
     "crates/torajs-crypto",
     "crates/torajs-x509",
+    "crates/torajs-tls",
     "crates/torajs-trust-roots",
     "crates/torajs-resolve",
     "crates/torajs-bench",

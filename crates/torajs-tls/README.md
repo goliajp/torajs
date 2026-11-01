@@ -1,0 +1,116 @@
+# torajs-tls
+
+TLS 1.3 ([RFC 8446](https://www.rfc-editor.org/rfc/rfc8446)) for
+`no_std` Rust, without I/O, without an allocator and without unsafe code.
+The crate reads and writes bytes in buffers the caller owns; moving those
+bytes over a socket, a pipe or an event loop is the caller's job. The
+only dependency is `torajs-crypto`, which provides the AEAD ciphers.
+
+This release holds the layers under the handshake:
+
+- `codec`: the presentation language of RFC 8446 §3 on the wire.
+  `Reader` reads `uint8`, `uint16`, `uint24`, fixed-length fields and
+  vectors with a one-, two- or three-byte length prefix out of a borrowed
+  input, without copying. `Writer` writes them into a caller's buffer and
+  fills in a vector's length prefix after its content. A failed read or
+  write leaves the cursor where it was.
+- `record`: record headers (`RecordHeader`), the length limits of §5.1
+  and §5.2, and `RecordCipher`, which protects and opens records in place
+  under one traffic key with AES-128-GCM, AES-256-GCM or
+  ChaCha20-Poly1305 (§5.2–§5.4).
+- `Alert`, `AlertLevel` and `AlertDescription`: alert messages (§6).
+- `Error`: why an operation failed; `Error::alert` gives the alert to
+  send to the peer for it.
+
+## Usage
+
+```rust
+use torajs_crypto::cpu::CpuFeatures;
+use torajs_tls::record::{ContentType, HEADER_LEN, RecordCipher, RecordHeader};
+use torajs_tls::{Alert, Error, MIN_BUFFER_LEN};
+
+/// Opens the next protected record at the front of `incoming`.
+/// Returns how many bytes it took, or `None` when the record is not
+/// complete yet.
+fn read_record(rx: &mut RecordCipher, incoming: &mut [u8]) -> Result<Option<usize>, Error> {
+    let Some(head) = incoming.first_chunk() else {
+        return Ok(None);
+    };
+    let header = RecordHeader::parse(head)?;
+    if incoming.len() < header.record_len() {
+        return Ok(None);
+    }
+    let opened = rx.open(&mut incoming[..header.record_len()])?;
+    let content = &incoming[opened.range()];
+    if opened.content_type() == ContentType::Alert {
+        let _alert = Alert::parse(content)?;
+    }
+    Ok(Some(header.record_len()))
+}
+
+fn main() -> Result<(), Error> {
+    let cpu = CpuFeatures::compile_time();
+    let mut tx = RecordCipher::chacha20_poly1305(&[1; 32], &[2; 12], cpu);
+    let mut rx = RecordCipher::chacha20_poly1305(&[1; 32], &[2; 12], cpu);
+
+    // the content goes after the room left for the header
+    let mut buf = [0u8; MIN_BUFFER_LEN];
+    buf[HEADER_LEN..HEADER_LEN + 4].copy_from_slice(b"ping");
+    let len = tx.seal(ContentType::ApplicationData, &mut buf, 4, 0)?;
+    assert_eq!(read_record(&mut rx, &mut buf[..len])?, Some(len));
+    Ok(())
+}
+```
+
+A buffer of `MIN_BUFFER_LEN` (5 + 2^14 + 256) bytes holds any record a
+conforming peer may send.
+
+## Record layer
+
+| rule | RFC 8446 | error (alert) |
+|---|---|---|
+| unknown record content type | §5 | `UnexpectedContentType` (`unexpected_message`) |
+| fragment over 2^14 + 256 bytes | §5.2 | `RecordOverflow` (`record_overflow`) |
+| unprotected fragment over 2^14 bytes | §5.1 | `RecordOverflow` (`record_overflow`) |
+| decrypted `TLSInnerPlaintext` over 2^14 + 1 bytes | §5.4 | `RecordOverflow` (`record_overflow`) |
+| `legacy_record_version` | §5.1 | not checked, but authenticated as part of the header |
+| outer type of a protected record other than `application_data` | §5.2 | `UnexpectedContentType` (`unexpected_message`) |
+| authentication failure, or a fragment shorter than a tag | §5.2 | `BadRecordMac` (`bad_record_mac`) |
+| decrypted record with no non-zero byte | §5.4 | `MissingContentType` (`unexpected_message`) |
+| protected `change_cipher_spec`, or an unknown inner type | §5 | `UnexpectedContentType` (`unexpected_message`) |
+| empty handshake fragment | §5.1 | `EmptyHandshakeFragment` (`unexpected_message`) |
+| sequence number reaching 2^64 - 1 | §5.3 | `SequenceExhausted` (close without an alert) |
+
+The per-record nonce is the IV XORed with the 64-bit sequence number,
+left-padded with zeros (§5.3); the additional data is the 5-byte record
+header (§5.2). The sequence number moves on only when a record is sealed
+or opened successfully. Padding is stripped by scanning from the end, so
+the time `open` takes depends on the padding length, as §5.4 allows.
+
+## Security model
+
+- Keys are wiped when a `RecordCipher` is dropped: the IV here, the AEAD
+  key by `torajs-crypto`. `Debug` on a `RecordCipher` prints the algorithm
+  and the sequence number only.
+- When authentication fails, the decrypted bytes are overwritten with
+  zeros before `open` returns, so no unauthenticated plaintext reaches
+  the caller. Which check failed is not told apart.
+- Hardware instructions are used only when the `CpuFeatures` value the
+  caller passes vouches for them; `CpuFeatures::portable()` forces the
+  portable code.
+
+## Not in this release
+
+The handshake: key schedule, client state machine, certificate
+verification (through `torajs-x509`), HelloRetryRequest, KeyUpdate and
+the session API. TLS 1.2 and earlier, 0-RTT, and record size limits
+negotiated by extension (RFC 8449) are not planned.
+
+## License
+
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+at your option.
