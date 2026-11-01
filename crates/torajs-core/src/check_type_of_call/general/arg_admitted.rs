@@ -64,11 +64,16 @@ pub(super) fn arg_admitted(
     let written =
         crate::check_assignable::class_crossing::written_param(checker, ast, *callee, param_ty);
     let class_param = written.as_ref().unwrap_or(param_ty);
-    if let Some(fits) = crate::check_assignable::class_crossing::methods_fit(
-        class_param,
-        arg_ty,
-        &checker.class_structs,
-    ) {
+    let base_this = is_class_method
+        && i == 0
+        && crate::check_type_of_call::this_return::base_receiver(ast, param_ty, arg_ty);
+    if !base_this
+        && let Some(fits) = crate::check_assignable::class_crossing::methods_fit(
+            class_param,
+            arg_ty,
+            &checker.class_structs,
+        )
+    {
         return fits;
     }
     // admitted or not below, the note only widens what a call through

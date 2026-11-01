@@ -60,3 +60,14 @@ fn below(ast: &Ast, sub: &str, sup: &str) -> bool {
     .take(parents.len())
     .any(|a| a == sup)
 }
+
+/// Whether a method of class `param` receives `arg`, a strict ancestor
+/// of it, as its receiver: a base class body calling a method only a
+/// subclass declares (`this.f()` in the base constructor) runs it on an
+/// instance of that subclass.
+pub(in crate::check_type_of_call) fn base_receiver(ast: &Ast, param: &Type, arg: &Type) -> bool {
+    match (param, arg) {
+        (Type::ClassRef(p), Type::ClassRef(a)) => below(ast, class_name(p), class_name(a)),
+        _ => false,
+    }
+}
