@@ -47,6 +47,9 @@ pub enum Error {
     /// An unprotected `change_cipher_spec` record whose fragment is not
     /// the single byte 0x01 (§5).
     BadChangeCipherSpec,
+    /// The `verify_data` of a received `Finished` message is wrong
+    /// (§4.4.4).
+    BadFinished,
     /// The sequence number of a record key reached 2^64 - 1 (§5.3). No
     /// further record can be protected or opened under that key; the
     /// connection must be closed without an alert.
@@ -79,6 +82,7 @@ impl Error {
             | Error::BadChangeCipherSpec => AlertDescription::UnexpectedMessage,
             Error::RecordOverflow => AlertDescription::RecordOverflow,
             Error::BadRecordMac => AlertDescription::BadRecordMac,
+            Error::BadFinished => AlertDescription::DecryptError,
             Error::SequenceExhausted => return None,
             Error::MessageTooLong | Error::BufferTooSmall => AlertDescription::InternalError,
         })
@@ -95,6 +99,7 @@ impl fmt::Display for Error {
             Error::MissingContentType => "decrypted record has no content type",
             Error::EmptyFragment => "empty non-application-data record",
             Error::BadChangeCipherSpec => "change_cipher_spec record other than the single byte 1",
+            Error::BadFinished => "finished verify_data does not match",
             Error::SequenceExhausted => "record sequence number exhausted",
             Error::MessageTooLong => "message too long for its length field",
             Error::BufferTooSmall => "buffer too small",

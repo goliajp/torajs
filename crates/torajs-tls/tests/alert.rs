@@ -143,6 +143,7 @@ fn each_error_names_its_alert_and_reason() {
         (Error::MissingContentType, Some(10)),
         (Error::EmptyFragment, Some(10)),
         (Error::BadChangeCipherSpec, Some(10)),
+        (Error::BadFinished, Some(51)),
         (Error::SequenceExhausted, None),
         (Error::MessageTooLong, Some(80)),
         (Error::BufferTooSmall, Some(80)),

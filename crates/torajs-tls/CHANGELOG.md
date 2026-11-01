@@ -23,6 +23,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `fragment_len`, `record_len`); `RecordCipher` (`aes_128_gcm`,
   `aes_256_gcm`, `chacha20_poly1305`, `sequence_number`, `seal`, `open`);
   `Opened` (`content_type`, `range`).
+- `key_schedule`: `HashAlgorithm` (sealed; `Sha256`, `Sha384`),
+  `MAX_HASH_LEN`, `EarlySecret` (`new`, `as_bytes`,
+  `into_handshake_secret`), `HandshakeSecret` (`as_bytes`,
+  `client_handshake_traffic_secret`, `server_handshake_traffic_secret`,
+  `into_master_secret`), `MasterSecret` (`as_bytes`,
+  `client_application_traffic_secret`,
+  `server_application_traffic_secret`, `exporter_master_secret`,
+  `resumption_master_secret`), `TrafficSecret` (`as_bytes`, `next`,
+  `traffic_key`, `finished_key`), `TrafficKey` (`algorithm`, `key`, `iv`,
+  `record_cipher`), `FinishedKey` (`as_bytes`, `verify_data`, `verify`)
+  and `Secret` (`as_bytes`).
+- `record::AeadAlgorithm` (non-exhaustive, `key_len`).
 - `Alert` (`LEN`, `new`, `fatal`, `parse`, `encode`, `level`,
   `description`), `AlertLevel` and `AlertDescription` (non-exhaustive,
   conversions from and to `u8`, `Display` with the RFC 8446 names; codes
@@ -32,5 +44,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Error` (non-exhaustive: `DecodeError`, `UnexpectedContentType`,
   `RecordOverflow`, `BadRecordMac`, `MissingContentType`,
   `EmptyFragment`, `BadChangeCipherSpec`, `SequenceExhausted`,
-  `MessageTooLong`, `BufferTooSmall`) and `Error::alert`.
+  `BadFinished`, `MessageTooLong`, `BufferTooSmall`) and
+  `Error::alert`.
 - Dependency on `torajs-crypto`.

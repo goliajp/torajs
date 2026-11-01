@@ -1,6 +1,6 @@
 [package]
 name = "torajs-tls"
-description = "Sans-I/O TLS 1.3 (RFC 8446) for no_std: wire-format codecs, the record layer with in-place AES-GCM and ChaCha20-Poly1305 protection, and alerts. No allocator, no unsafe code; every buffer belongs to the caller."
+description = "Sans-I/O TLS 1.3 (RFC 8446) for no_std: wire-format codecs, the record layer with in-place AES-GCM and ChaCha20-Poly1305 protection, the key schedule, and alerts. No allocator, no unsafe code; every buffer belongs to the caller."
 keywords = ["tls", "tls13", "rfc8446", "sans-io", "no-std"]
 categories = ["cryptography", "network-programming", "no-std", "no-std::no-alloc", "parser-implementations"]
 readme = "README.md"

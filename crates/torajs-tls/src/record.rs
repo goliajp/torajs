@@ -33,6 +33,35 @@ mod header;
 pub use cipher::{Opened, RecordCipher};
 pub use header::{ContentType, RecordHeader};
 
+/// The AEAD that protects records, chosen by the cipher suite (§B.4).
+///
+/// ```
+/// use torajs_tls::record::AeadAlgorithm;
+///
+/// assert_eq!(AeadAlgorithm::Aes256Gcm.key_len(), 32);
+/// ```
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AeadAlgorithm {
+    /// AES-128-GCM, for `TLS_AES_128_GCM_SHA256`.
+    Aes128Gcm,
+    /// AES-256-GCM, for `TLS_AES_256_GCM_SHA384`.
+    Aes256Gcm,
+    /// ChaCha20-Poly1305, for `TLS_CHACHA20_POLY1305_SHA256`.
+    ChaCha20Poly1305,
+}
+
+impl AeadAlgorithm {
+    /// Length of the key in bytes.
+    #[must_use]
+    pub const fn key_len(self) -> usize {
+        match self {
+            AeadAlgorithm::Aes128Gcm => 16,
+            AeadAlgorithm::Aes256Gcm | AeadAlgorithm::ChaCha20Poly1305 => 32,
+        }
+    }
+}
+
 /// Length of a record header: type, legacy version and length.
 pub const HEADER_LEN: usize = 5;
 
