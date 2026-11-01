@@ -169,33 +169,17 @@ pub fn resolve_imports(
             conditions,
             &mut st,
         )?;
-        let (evaluate, defer_body) = repeat_request::evaluation_role(
-            &mut st.injected_names,
+        let ((evaluate, defer_body), repeat_default_field, orig_names) = repeat_request::walk_roles(
+            &mut st,
+            &entry_seed,
             &target_path,
-            entry_seed.entry_path.as_deref(),
-            side_effect_only,
-            static_phase,
-            namespace_alias
-                .as_ref()
-                .is_some_and(|a| entry_seed.dyn_roots.iter().any(|(_, n)| n == a)),
-        );
-        // §16.2.1.10 ns `default` field, and §16.2.1.5 the evaluating
-        // walk's own `export default <expr>` — see `default_binding.rs`.
-        let repeat_default_field = default_binding::settle_walk_default(
             &lib_section,
             &namespace_alias,
             &mut default_alias,
-            &mut st.default_bound_as,
-            &target_path,
+            side_effect_only,
+            static_phase,
             ns_star_feed,
-            evaluate,
         );
-        // Each statement's declaration name before the census renames
-        // it — what `repeat_request::bind_repeat_decls` keys on.
-        let orig_names: Vec<Option<String>> = lib_section
-            .iter()
-            .map(deconflict::top_value_decl_name)
-            .collect();
         let (want, rename, bare_exports, own_exports, demangle, hidden, other_faces) =
             deconflict::prep_lib_request(
                 ast,

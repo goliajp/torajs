@@ -277,6 +277,51 @@ fn record_ns_walk(
     }
 }
 
+/// What a walk is, read before it starts: whether it runs the module
+/// body ([`evaluation_role`]), the namespace `default` field it owes
+/// (§16.2.1.10 ns `default` field, and §16.2.1.5 the evaluating walk's
+/// own `export default <expr>` — see `default_binding.rs`), and each
+/// statement's declaration name before the census renames it — what
+/// [`bind_repeat_decls`] keys on.
+// the request fields plus the resolver state
+#[allow(clippy::too_many_arguments)]
+pub(super) fn walk_roles(
+    st: &mut super::resolve_state::ResolveState,
+    entry_seed: &super::static_resolution::EntrySeed,
+    target_path: &Path,
+    lib_section: &[Stmt],
+    namespace_alias: &Option<String>,
+    default_alias: &mut Option<String>,
+    side_effect_only: bool,
+    static_phase: bool,
+    ns_star_feed: bool,
+) -> ((bool, bool), Option<String>, Vec<Option<String>>) {
+    let (evaluate, defer_body) = evaluation_role(
+        &mut st.injected_names,
+        target_path,
+        entry_seed.entry_path.as_deref(),
+        side_effect_only,
+        static_phase,
+        namespace_alias
+            .as_ref()
+            .is_some_and(|a| entry_seed.dyn_roots.iter().any(|(_, n)| n == a)),
+    );
+    let repeat_default_field = default_binding::settle_walk_default(
+        lib_section,
+        namespace_alias,
+        default_alias,
+        &mut st.default_bound_as,
+        target_path,
+        ns_star_feed,
+        evaluate,
+    );
+    let orig_names: Vec<Option<String>> = lib_section
+        .iter()
+        .map(super::deconflict::top_value_decl_name)
+        .collect();
+    ((evaluate, defer_body), repeat_default_field, orig_names)
+}
+
 /// §16.2.1.5 — which walk runs a module's body. The first request of
 /// the entry's static closure to reach it does (`__eval` joins the
 /// path's ledger, and a later side-effect request filters to
@@ -285,7 +330,7 @@ fn record_ns_walk(
 /// the `import()` — unless a static walk already ran it, when the
 /// second answer is `false` and the candidate collects nothing
 /// (§16.2.1.5.3: an evaluated module is not evaluated again).
-pub(super) fn evaluation_role(
+fn evaluation_role(
     injected_names: &mut HashMap<PathBuf, HashSet<String>>,
     target_path: &Path,
     entry_path: Option<&Path>,
