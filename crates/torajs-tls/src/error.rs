@@ -41,8 +41,9 @@ pub enum Error {
     /// A decrypted record with no non-zero byte, so no content type
     /// (§5.4).
     MissingContentType,
-    /// A handshake record with an empty fragment (§5.1).
-    EmptyHandshakeFragment,
+    /// A handshake, alert or `change_cipher_spec` record with an empty
+    /// fragment (§5, §5.1). Only application data may be empty.
+    EmptyFragment,
     /// The sequence number of a record key reached 2^64 - 1 (§5.3). No
     /// further record can be protected or opened under that key; the
     /// connection must be closed without an alert.
@@ -60,14 +61,18 @@ impl Error {
     ///
     /// Errors caused by the caller ([`Error::MessageTooLong`],
     /// [`Error::BufferTooSmall`]) map to `internal_error`;
-    /// [`Error::SequenceExhausted`] maps to `None`.
+    /// [`Error::SequenceExhausted`] maps to `None`. When
+    /// [`RecordCipher::seal`](crate::record::RecordCipher::seal) refuses a
+    /// record with [`Error::UnexpectedContentType`] or
+    /// [`Error::EmptyFragment`], the caller broke the rule, and the alert
+    /// names the rule.
     #[must_use]
     pub const fn alert(&self) -> Option<AlertDescription> {
         Some(match self {
             Error::DecodeError => AlertDescription::DecodeError,
-            Error::UnexpectedContentType
-            | Error::MissingContentType
-            | Error::EmptyHandshakeFragment => AlertDescription::UnexpectedMessage,
+            Error::UnexpectedContentType | Error::MissingContentType | Error::EmptyFragment => {
+                AlertDescription::UnexpectedMessage
+            }
             Error::RecordOverflow => AlertDescription::RecordOverflow,
             Error::BadRecordMac => AlertDescription::BadRecordMac,
             Error::SequenceExhausted => return None,
@@ -84,7 +89,7 @@ impl fmt::Display for Error {
             Error::RecordOverflow => "record longer than the protocol allows",
             Error::BadRecordMac => "record failed authentication",
             Error::MissingContentType => "decrypted record has no content type",
-            Error::EmptyHandshakeFragment => "empty handshake record",
+            Error::EmptyFragment => "empty non-application-data record",
             Error::SequenceExhausted => "record sequence number exhausted",
             Error::MessageTooLong => "message too long for its length field",
             Error::BufferTooSmall => "buffer too small",

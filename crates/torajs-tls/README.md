@@ -77,21 +77,29 @@ conforming peer may send.
 | outer type of a protected record other than `application_data` | §5.2 | `UnexpectedContentType` (`unexpected_message`) |
 | authentication failure, or a fragment shorter than a tag | §5.2 | `BadRecordMac` (`bad_record_mac`) |
 | decrypted record with no non-zero byte | §5.4 | `MissingContentType` (`unexpected_message`) |
-| protected `change_cipher_spec`, or an unknown inner type | §5 | `UnexpectedContentType` (`unexpected_message`) |
-| empty handshake fragment | §5.1 | `EmptyHandshakeFragment` (`unexpected_message`) |
+| inner type other than `alert`, `handshake` or `application_data` | §5 | `UnexpectedContentType` (`unexpected_message`) |
+| empty handshake, alert or `change_cipher_spec` fragment | §5, §5.1 | `EmptyFragment` (`unexpected_message`) |
 | sequence number reaching 2^64 - 1 | §5.3 | `SequenceExhausted` (close without an alert) |
+
+`RecordCipher::seal` holds the caller to the same content-type rules:
+it refuses `change_cipher_spec`, which is never protected, and empty
+content of any type but application data, and writes nothing then.
 
 The per-record nonce is the IV XORed with the 64-bit sequence number,
 left-padded with zeros (§5.3); the additional data is the 5-byte record
 header (§5.2). The sequence number moves on only when a record is sealed
-or opened successfully. Padding is stripped by scanning from the end, so
-the time `open` takes depends on the padding length, as §5.4 allows.
+or opened successfully. After a record fails authentication the
+`RecordCipher` stays closed and every later `open` returns `BadRecordMac`
+without decrypting, since §5.2 requires the connection to end. Padding is
+stripped by scanning from the end, so the time `open` takes depends on
+the padding length, as §5.4 allows.
 
 ## Security model
 
 - Keys are wiped when a `RecordCipher` is dropped: the IV here, the AEAD
-  key by `torajs-crypto`. `Debug` on a `RecordCipher` prints the algorithm
-  and the sequence number only.
+  key by `torajs-crypto`; the per-record nonce is wiped after each use.
+  `Debug` on a `RecordCipher` prints the algorithm, the sequence number
+  and whether the cipher is closed.
 - When authentication fails, the decrypted bytes are overwritten with
   zeros before `open` returns, so no unauthenticated plaintext reaches
   the caller. Which check failed is not told apart.

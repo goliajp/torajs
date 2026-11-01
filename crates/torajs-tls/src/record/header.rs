@@ -130,8 +130,8 @@ impl RecordHeader {
     /// # Errors
     ///
     /// [`Error::RecordOverflow`] when the fragment exceeds
-    /// [`MAX_PLAINTEXT_LEN`]; [`Error::EmptyHandshakeFragment`] for a
-    /// handshake record with an empty fragment.
+    /// [`MAX_PLAINTEXT_LEN`]; [`Error::EmptyFragment`] for an empty
+    /// fragment of any type but application data.
     pub fn check_plaintext(&self) -> Result<(), Error> {
         if self.fragment_len() > MAX_PLAINTEXT_LEN {
             return Err(Error::RecordOverflow);
@@ -174,8 +174,8 @@ impl RecordHeader {
 
 /// Zero-length fragments are allowed for application data only (§5.1).
 pub(super) fn check_fragment(content_type: ContentType, len: usize) -> Result<(), Error> {
-    if len == 0 && content_type == ContentType::Handshake {
-        return Err(Error::EmptyHandshakeFragment);
+    if len == 0 && content_type != ContentType::ApplicationData {
+        return Err(Error::EmptyFragment);
     }
     Ok(())
 }

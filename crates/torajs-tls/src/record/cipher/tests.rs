@@ -55,7 +55,7 @@ fn the_last_sequence_number_is_never_used() {
 }
 
 #[test]
-fn a_failed_open_does_not_use_up_the_sequence_number() {
+fn a_failed_open_closes_the_cipher() {
     let (mut sender, mut receiver) = pair_at(7);
     let mut buf = [0u8; 64];
     buf[HEADER_LEN..HEADER_LEN + 2].copy_from_slice(b"hi");
@@ -66,8 +66,9 @@ fn a_failed_open_does_not_use_up_the_sequence_number() {
     buf[HEADER_LEN] ^= 1;
     assert_eq!(receiver.open(&mut buf[..len]), Err(Error::BadRecordMac));
     assert_eq!(receiver.sequence_number(), 7);
+    // the intact record no longer opens, and is left as it was
     buf = good;
-    let opened = receiver.open(&mut buf[..len]).unwrap();
-    assert_eq!(&buf[opened.range()], b"hi");
-    assert_eq!(receiver.sequence_number(), 8);
+    assert_eq!(receiver.open(&mut buf[..len]), Err(Error::BadRecordMac));
+    assert_eq!(buf, good);
+    assert_eq!(receiver.sequence_number(), 7);
 }

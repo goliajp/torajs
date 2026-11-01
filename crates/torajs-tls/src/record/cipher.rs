@@ -46,12 +46,17 @@ enum Engine {
 /// the AEAD key, the IV and the record sequence number (§5.2, §5.3).
 ///
 /// The sequence number starts at 0 and goes up by one with every record
-/// sealed or opened successfully. The IV is wiped on drop, the AEAD key by its own
-/// type; `Debug` prints the algorithm and the sequence number only.
+/// sealed or opened successfully. After a record fails authentication the
+/// cipher stays closed: RFC 8446 §5.2 requires the connection to end, so
+/// every later [`open`](RecordCipher::open) fails without decrypting.
+///
+/// The IV is wiped on drop, the AEAD key by its own type; `Debug` prints
+/// the algorithm, the sequence number and whether the cipher is closed.
 pub struct RecordCipher {
     engine: Engine,
     iv: [u8; NONCE_LEN],
     seq: u64,
+    failed: bool,
 }
 
 impl fmt::Debug for RecordCipher {
@@ -64,6 +69,7 @@ impl fmt::Debug for RecordCipher {
         f.debug_struct("RecordCipher")
             .field("aead", &aead)
             .field("seq", &self.seq)
+            .field("failed", &self.failed)
             .finish_non_exhaustive()
     }
 }
@@ -100,6 +106,7 @@ impl RecordCipher {
             engine,
             iv: *iv,
             seq: 0,
+            failed: false,
         }
     }
 
@@ -135,11 +142,14 @@ impl RecordCipher {
     /// `application_data`. Returns the length of the record, which starts
     /// at `record[0]`.
     ///
-    /// The protocol rules on what may be sent, such as no empty handshake
-    /// fragment and no protected `change_cipher_spec`, are the caller's.
+    /// The content-type rules are the same as those [`open`](Self::open)
+    /// enforces on the peer's records.
     ///
     /// # Errors
     ///
+    /// [`Error::UnexpectedContentType`] for `change_cipher_spec`, which is
+    /// never protected (§5); [`Error::EmptyFragment`] for empty content of
+    /// any type but application data (§5.1);
     /// [`Error::MessageTooLong`] when the content and the padding together
     /// exceed [`MAX_PLAINTEXT_LEN`]; [`Error::BufferTooSmall`] when the
     /// record does not fit in `record`; [`Error::SequenceExhausted`] when
@@ -151,6 +161,10 @@ impl RecordCipher {
         content_len: usize,
         padding_len: usize,
     ) -> Result<usize, Error> {
+        if content_type == ContentType::ChangeCipherSpec {
+            return Err(Error::UnexpectedContentType);
+        }
+        check_fragment(content_type, content_len)?;
         let inner_len = content_len
             .checked_add(padding_len)
             .filter(|&n| n <= MAX_PLAINTEXT_LEN)
@@ -159,7 +173,7 @@ impl RecordCipher {
         let record_len = HEADER_LEN + inner_len + TAG_LEN;
         let record = record.get_mut(..record_len).ok_or(Error::BufferTooSmall)?;
         let header = RecordHeader::new(ContentType::ApplicationData, inner_len + TAG_LEN)?;
-        let nonce = self.nonce()?;
+        let mut nonce = self.nonce()?;
 
         let (head, fragment) = record.split_at_mut(HEADER_LEN);
         head.copy_from_slice(&header.encode());
@@ -171,6 +185,7 @@ impl RecordCipher {
             Engine::Aes256Gcm(k) => k.seal(&nonce, head, inner),
             Engine::ChaCha20Poly1305(k) => k.seal(&nonce, head, inner),
         };
+        zeroize(&mut nonce);
         // a record is far below every AEAD length limit
         tag_out.copy_from_slice(&tag.map_err(|_| Error::MessageTooLong)?);
         self.seq += 1;
@@ -187,19 +202,23 @@ impl RecordCipher {
     /// # Errors
     ///
     /// - [`Error::UnexpectedContentType`]: the outer type is not
-    ///   `application_data`, or the inner type is unknown or
-    ///   `change_cipher_spec`.
+    ///   `application_data`, or the inner type is not `alert`,
+    ///   `handshake` or `application_data`.
     /// - [`Error::RecordOverflow`]: the fragment exceeds
     ///   [`MAX_CIPHERTEXT_LEN`](super::MAX_CIPHERTEXT_LEN), or the decrypted `TLSInnerPlaintext`
     ///   would exceed 2^14 + 1 bytes.
     /// - [`Error::DecodeError`]: `record` is shorter than its header says.
     /// - [`Error::BadRecordMac`]: the fragment is shorter than a tag, or
     ///   authentication fails; the bytes before the tag are then
-    ///   overwritten with zeros.
+    ///   overwritten with zeros. After a failed authentication every later
+    ///   call returns this error without touching `record`.
     /// - [`Error::MissingContentType`]: the decrypted bytes are all zero.
-    /// - [`Error::EmptyHandshakeFragment`]: an empty handshake content.
+    /// - [`Error::EmptyFragment`]: an empty handshake or alert content.
     /// - [`Error::SequenceExhausted`]: the key has opened 2^64 - 1 records.
     pub fn open(&mut self, record: &mut [u8]) -> Result<Opened, Error> {
+        if self.failed {
+            return Err(Error::BadRecordMac);
+        }
         let head = *record
             .first_chunk::<HEADER_LEN>()
             .ok_or(Error::DecodeError)?;
@@ -216,14 +235,18 @@ impl RecordCipher {
         if inner.len() > MAX_INNER_LEN {
             return Err(Error::RecordOverflow);
         }
-        let nonce = self.nonce()?;
+        let mut nonce = self.nonce()?;
 
         let opened = match &self.engine {
             Engine::Aes128Gcm(k) => k.open(&nonce, &head, inner, tag),
             Engine::Aes256Gcm(k) => k.open(&nonce, &head, inner, tag),
             Engine::ChaCha20Poly1305(k) => k.open(&nonce, &head, inner, tag),
         };
-        opened.map_err(|_| Error::BadRecordMac)?;
+        zeroize(&mut nonce);
+        if opened.is_err() {
+            self.failed = true;
+            return Err(Error::BadRecordMac);
+        }
         self.seq += 1;
 
         let content_len = inner
@@ -231,8 +254,8 @@ impl RecordCipher {
             .rposition(|&b| b != 0)
             .ok_or(Error::MissingContentType)?;
         let content_type = match ContentType::try_from(inner[content_len])? {
-            ContentType::ChangeCipherSpec => return Err(Error::UnexpectedContentType),
-            other => other,
+            t @ (ContentType::Alert | ContentType::Handshake | ContentType::ApplicationData) => t,
+            _ => return Err(Error::UnexpectedContentType),
         };
         check_fragment(content_type, content_len)?;
         Ok(Opened {

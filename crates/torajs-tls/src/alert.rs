@@ -1,6 +1,7 @@
 //! Alert messages (RFC 8446 §6).
 
 use core::fmt;
+use core::hash::{Hash, Hasher};
 
 use crate::error::Error;
 
@@ -13,9 +14,9 @@ macro_rules! alert_descriptions {
         /// [`AlertDescription::Unknown`]. RFC 8446 §6 has unknown
         /// descriptions treated as error alerts.
         ///
-        /// [`From<u8>`] never returns `Unknown` for a named code, so two
-        /// values read from the wire compare equal exactly when their codes
-        /// do.
+        /// Equality and hashing are by code. An `Unknown` carrying a named
+        /// code, which [`From<u8>`] never produces, equals the named
+        /// variant.
         ///
         /// ```
         /// use torajs_tls::AlertDescription;
@@ -23,10 +24,11 @@ macro_rules! alert_descriptions {
         /// assert_eq!(AlertDescription::from(50), AlertDescription::DecodeError);
         /// assert_eq!(u8::from(AlertDescription::BadRecordMac), 20);
         /// assert_eq!(AlertDescription::from(255), AlertDescription::Unknown(255));
+        /// assert_eq!(AlertDescription::Unknown(20), AlertDescription::BadRecordMac);
         /// assert_eq!(AlertDescription::CloseNotify.to_string(), "close_notify");
         /// ```
         #[non_exhaustive]
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        #[derive(Clone, Copy, Debug)]
         pub enum AlertDescription {
             $($(#[$doc])* $variant,)*
             /// A code RFC 8446 does not name.
@@ -121,11 +123,27 @@ alert_descriptions! {
     NoApplicationProtocol = 120, "no_application_protocol";
 }
 
+impl PartialEq for AlertDescription {
+    fn eq(&self, other: &Self) -> bool {
+        u8::from(*self) == u8::from(*other)
+    }
+}
+
+impl Eq for AlertDescription {}
+
+impl Hash for AlertDescription {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        u8::from(*self).hash(state);
+    }
+}
+
 /// The `AlertLevel` of an alert (RFC 8446 §6).
 ///
 /// TLS 1.3 conveys severity by the description, not the level: every
 /// alert other than `close_notify` and `user_canceled` is an error alert
 /// whatever level it carries. The level is kept for completeness.
+///
+/// Equality and hashing are by code, as for [`AlertDescription`].
 ///
 /// ```
 /// use torajs_tls::AlertLevel;
@@ -133,9 +151,10 @@ alert_descriptions! {
 /// assert_eq!(AlertLevel::from(2), AlertLevel::Fatal);
 /// assert_eq!(u8::from(AlertLevel::Warning), 1);
 /// assert_eq!(AlertLevel::from(7), AlertLevel::Unknown(7));
+/// assert_eq!(AlertLevel::Unknown(2), AlertLevel::Fatal);
 /// ```
 #[non_exhaustive]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug)]
 pub enum AlertLevel {
     /// `warning(1)`.
     Warning,
@@ -162,6 +181,20 @@ impl From<AlertLevel> for u8 {
             AlertLevel::Fatal => 2,
             AlertLevel::Unknown(code) => code,
         }
+    }
+}
+
+impl PartialEq for AlertLevel {
+    fn eq(&self, other: &Self) -> bool {
+        u8::from(*self) == u8::from(*other)
+    }
+}
+
+impl Eq for AlertLevel {}
+
+impl Hash for AlertLevel {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        u8::from(*self).hash(state);
     }
 }
 

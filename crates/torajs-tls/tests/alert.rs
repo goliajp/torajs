@@ -1,5 +1,7 @@
 //! Alert codes (RFC 8446 §6) and the alert each error sends.
 
+use std::collections::HashSet;
+
 use torajs_tls::{Alert, AlertDescription, AlertLevel, Error};
 
 /// Every description RFC 8446 §6 names, with its code.
@@ -41,12 +43,12 @@ fn every_code_round_trips() {
         assert_eq!(u8::from(d), code);
         match NAMED.iter().find(|(c, _)| *c == code) {
             Some((_, name)) => {
-                assert_ne!(d, AlertDescription::Unknown(code));
+                assert!(!matches!(d, AlertDescription::Unknown(_)), "{code}");
                 assert_eq!(d.to_string(), *name);
                 named += 1;
             }
             None => {
-                assert_eq!(d, AlertDescription::Unknown(code));
+                assert!(matches!(d, AlertDescription::Unknown(c) if c == code));
                 assert_eq!(d.to_string(), format!("unknown({code})"));
             }
         }
@@ -58,6 +60,33 @@ fn every_code_round_trips() {
         );
     }
     assert_eq!(named, NAMED.len());
+}
+
+#[test]
+fn alert_codes_compare_by_code() {
+    let mut set = HashSet::new();
+    for code in 0..=u8::MAX {
+        let unknown = AlertDescription::Unknown(code);
+        assert_eq!(unknown, AlertDescription::from(code));
+        assert!(set.insert(AlertDescription::from(code)));
+        // the same code hashes alike whichever variant carries it
+        assert!(!set.insert(unknown), "{code}");
+        assert_eq!(AlertLevel::Unknown(code), AlertLevel::from(code));
+    }
+    assert_eq!(
+        AlertDescription::Unknown(20),
+        AlertDescription::BadRecordMac
+    );
+    assert_ne!(
+        AlertDescription::Unknown(21),
+        AlertDescription::BadRecordMac
+    );
+    let levels: HashSet<_> = [AlertLevel::Unknown(2), AlertLevel::Fatal].into();
+    assert_eq!(levels.len(), 1);
+    assert_eq!(
+        Alert::new(AlertLevel::Unknown(2), AlertDescription::Unknown(20)),
+        Alert::fatal(AlertDescription::BadRecordMac)
+    );
 }
 
 #[test]
@@ -81,7 +110,7 @@ fn each_error_names_its_alert_and_reason() {
         (Error::RecordOverflow, Some(22)),
         (Error::BadRecordMac, Some(20)),
         (Error::MissingContentType, Some(10)),
-        (Error::EmptyHandshakeFragment, Some(10)),
+        (Error::EmptyFragment, Some(10)),
         (Error::SequenceExhausted, None),
         (Error::MessageTooLong, Some(80)),
         (Error::BufferTooSmall, Some(80)),

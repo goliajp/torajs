@@ -142,7 +142,10 @@ impl<'a> Writer<'a> {
             .and_then(|()| body(self))
             .and_then(|()| {
                 let len = self.len - start - W;
-                let prefix = len.to_be_bytes();
+                // u64 holds any W-byte prefix whatever the width of usize
+                let prefix = u64::try_from(len)
+                    .map_err(|_| Error::MessageTooLong)?
+                    .to_be_bytes();
                 let (high, low) = prefix.split_at(prefix.len() - W);
                 if high.iter().any(|&b| b != 0) {
                     return Err(Error::MessageTooLong);
