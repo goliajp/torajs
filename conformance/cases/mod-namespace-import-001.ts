@@ -5,9 +5,6 @@
 //   not supported in K.2`
 //
 // Substrate fix (P13-S2):
-// - check_k2_form drops the namespace reject (modules.rs now allows
-//   all four import shapes; bare `export { a } from "./b"` re-export
-//   stays gated as the P13-S4 surface)
 // - WorkItem carries `namespace_alias: Option<String>` through BFS
 // - Lib walk injects every value export under its original name (no
 //   `want` filter, no rename) and accumulates them into a names list

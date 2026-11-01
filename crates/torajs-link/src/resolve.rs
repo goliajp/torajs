@@ -217,7 +217,7 @@ impl<'a> Targets<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use torajs_codegen::compile_function;
+    use torajs_codegen::isa::{Arm64, Isa};
     use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_core::ssa::{
         BinOp, Block, BlockId, FuncId, Function, Inst, InstKind, Operand, Terminator, Type,
@@ -283,8 +283,8 @@ mod tests {
     /// complement. BL opcode 0x94000000 patched → 0x97FFFFF6.
     #[test]
     fn apply_relocs_patches_bl_displacement_in_place() {
-        let foo = compile_function(&build_foo_returns_7());
-        let caller = compile_function(&build_caller_calls_foo(FuncId(0)));
+        let foo = Arm64::compile_function(&build_foo_returns_7());
+        let caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
 
         // Confirm pre-patch state: BL site at caller[8..12] is
         // the unpatched 0x94000000 instruction word.
@@ -321,7 +321,7 @@ mod tests {
     /// displacement, and patches in place.
     #[test]
     fn apply_relocs_resolves_extern_call() {
-        let mut caller = compile_function(&build_caller_calls_foo(FuncId(0)));
+        let mut caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
         // Replace the FuncId reloc with an Extern one targeting
         // _libm_fmod.
         caller.relocs.clear();
@@ -359,7 +359,7 @@ mod tests {
         // Build a leaf function whose bytes we'll hand-pack: ADRP
         // at offset 0, ADD at offset 4, RET at offset 8. The two
         // reloc kinds attach to the matching offsets.
-        let mut caller = compile_function(&build_caller_calls_foo(FuncId(0)));
+        let mut caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
         // Overwrite the body to be a 12-byte sequence carrying an
         // ADRP + ADD + RET. We only care that apply_relocs touches
         // the right bytes; the body shape is contrived.
@@ -419,7 +419,7 @@ mod tests {
     /// shadowed by an accidental staticlib symbol export.
     #[test]
     fn apply_relocs_defined_function_wins_over_sym_table() {
-        let mut caller = compile_function(&build_caller_calls_foo(FuncId(0)));
+        let mut caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
         // Replace the FuncId reloc with a Page21 targeting "_foo"
         // — same name as the defined callee.
         caller.bytes = vec![
@@ -434,7 +434,7 @@ mod tests {
             },
         });
 
-        let foo = compile_function(&build_foo_returns_7());
+        let foo = Arm64::compile_function(&build_foo_returns_7());
 
         // Defined _foo at page 0x100000, _caller at 0x200000.
         // sym_table also lists "_foo" at a bogus 0xDEAD_PAGE —
@@ -466,7 +466,7 @@ mod tests {
     /// the target's full virtual address, little-endian.
     #[test]
     fn apply_relocs_writes_unsigned64_data_slot() {
-        let mut caller = compile_function(&build_caller_calls_foo(FuncId(0)));
+        let mut caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
         // 8-byte zero-filled data slot followed by a RET (not
         // executable, just shape).
         caller.bytes = vec![
@@ -507,7 +507,7 @@ mod tests {
     /// is named; otherwise the name goes to the table.
     #[test]
     fn declaration_slots_answer_their_name_only_under_all() {
-        let mut decl = compile_function(&build_foo_returns_7());
+        let mut decl = Arm64::compile_function(&build_foo_returns_7());
         decl.name = "__torajs_decl".into();
         decl.bytes.clear();
         decl.relocs.clear();
@@ -527,8 +527,8 @@ mod tests {
     #[test]
     fn fn_addr_aliases_resolve_off_the_vaddr_table() {
         let funcs = [
-            compile_function(&build_foo_returns_7()),
-            compile_function(&build_caller_calls_foo(FuncId(0))),
+            Arm64::compile_function(&build_foo_returns_7()),
+            Arm64::compile_function(&build_caller_calls_foo(FuncId(0))),
         ];
         let fn_vaddrs = [0x10_0000, 0x10_0020];
         let mut sym = SymTable::new();
@@ -547,7 +547,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "unresolved symbol")]
     fn apply_relocs_panics_on_unresolved_extern() {
-        let mut caller = compile_function(&build_caller_calls_foo(FuncId(0)));
+        let mut caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
         caller.relocs.clear();
         caller.relocs.push(Reloc {
             byte_offset: 8,
@@ -567,7 +567,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "fn_vaddrs must have one entry per CompiledFunction")]
     fn apply_relocs_panics_on_vaddr_count_mismatch() {
-        let foo = compile_function(&build_foo_returns_7());
+        let foo = Arm64::compile_function(&build_foo_returns_7());
         let _ = apply_relocs(
             std::slice::from_ref(&foo),
             &[],

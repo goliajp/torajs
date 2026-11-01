@@ -63,4 +63,12 @@ impl Curve<6> for P384 {
         0xdd8002263969a840,
         0x2b78abc25a15c5e9,
     ];
+
+    fn field_inv(a: &[u64; 6]) -> [u64; 6] {
+        super::inv::field_inv(&Self::FIELD, a)
+    }
+
+    fn order_inv(a: &[u64; 6]) -> [u64; 6] {
+        super::inv::order_inv(&Self::ORDER, a)
+    }
 }

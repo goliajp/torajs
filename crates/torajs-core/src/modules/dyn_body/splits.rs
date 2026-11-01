@@ -1,0 +1,114 @@
+//! Whether a module below an `import()` target can wait for it with
+//! nothing observable moving ([`splits`]), and whether a body a plain
+//! function can host runs anything ([`runs_anything`]).
+
+use crate::ast::desugar_async_sm_gate::stmt_suspends;
+use crate::ast::{Ast, Stmt};
+
+/// Whether a module only an `import()` reaches splits: its function
+/// declarations land at the top level and initialize at program start,
+/// every other statement waits in its evaluation function. That moves
+/// nothing observable only when the functions are all it declares —
+/// §16.2.1.6.4 InitializeEnvironment instantiates them before any
+/// module body runs anyway, and the waiting statements then read
+/// nothing but imports and those functions. So the module splits when
+/// - its top level declares no value besides functions: no `let` /
+///   `const` / `var` / class / `using`, no destructuring or multi-name
+///   declaration, no `export default` but of an anonymous function
+///   definition (import and re-export clauses, local export lists and
+///   type-level declarations bind no value of its own). A named one is
+///   parsed as an expression whose name binds only inside it, so a
+///   body statement calling that name would throw where it never ran
+/// - no other statement binds a `var` at any depth outside a function
+///   (in the evaluation function it would bind there)
+/// - no statement holds a top-level `await` or `for await` (a plain
+///   function cannot host it)
+pub(in crate::modules) fn splits(ast: &Ast, lib_section: &[Stmt]) -> bool {
+    lib_section.iter().all(|s| match s {
+        Stmt::ImportDecl { .. } | Stmt::AmbientDecl { .. } => true,
+        Stmt::ExportDecl { inner: Some(d), .. } => declares_no_value(d),
+        Stmt::ExportDecl {
+            default_expr: Some(e),
+            ..
+        } => {
+            (ast.fn_expr_exprs.contains(e) || ast.gen_fn_exprs.contains_key(e))
+                && !ast.fn_expr_self_names.contains_key(e)
+        }
+        Stmt::ExportDecl { .. } => true,
+        Stmt::LetDecl { .. } | Stmt::ClassDecl { .. } | Stmt::UsingDecl { .. } | Stmt::Multi(_) => {
+            false
+        }
+        other => declares_no_value(other) || (!binds_var(other) && !stmt_suspends(ast, other)),
+    })
+}
+
+fn declares_no_value(s: &Stmt) -> bool {
+    matches!(
+        s,
+        Stmt::FnDecl { .. } | Stmt::TypeDecl { .. } | Stmt::AmbientDecl { .. }
+    )
+}
+
+/// Whether an evaluation function built from `stmts` runs any of
+/// them: a body holding a suspend point (`await`, `for await`) is not
+/// hosted by a plain function and keeps the drop.
+pub(in crate::modules) fn runs_anything(ast: &Ast, stmts: &[Stmt]) -> bool {
+    !stmts.is_empty() && !stmts.iter().any(|s| stmt_suspends(ast, s))
+}
+
+/// A `var` anywhere in the statement, outside a nested function.
+fn binds_var(s: &Stmt) -> bool {
+    matches!(s, Stmt::LetDecl { is_var: true, .. })
+        || crate::ast::desugar_with::walk::stmt_children_ref(s)
+            .into_iter()
+            .any(binds_var)
+}
+
+#[cfg(test)]
+mod tests {
+    fn splits(src: &str) -> bool {
+        let tokens = crate::lexer::tokenize(src).expect("tokenize");
+        let ast = crate::parser::parse(src, &tokens).expect("parse");
+        super::splits(&ast, &ast.stmts)
+    }
+
+    #[test]
+    fn functions_imports_and_statements_split() {
+        let src = "import { a } from \"./a.ts\";\n\
+                   export * from \"./b.ts\";\n\
+                   export { c } from \"./c.ts\";\n\
+                   function f() { var q = 1; return q; }\n\
+                   export function g() { return f(); }\n\
+                   export default function () { return 2; }\n\
+                   console.log(a, g());\n\
+                   if (a) { let y = 1; console.log(y); }\n";
+        assert!(splits(src));
+    }
+
+    #[test]
+    fn any_other_value_declaration_keeps_the_module_whole() {
+        for src in [
+            "const k = 1;\nconsole.log(k);\n",
+            "let n = 0;\n",
+            "var r = 1;\n",
+            "const a = 1, b = 2;\n",
+            "const { p } = { p: 1 };\n",
+            "class C {}\n",
+            "export let v = 0;\n",
+            "export class D {}\n",
+            "export default 1 + 2;\n",
+            "export default () => 1;\n",
+            "export default function foo() { return 1; }\nfoo();\n",
+            "export default function* gen() {}\n",
+        ] {
+            assert!(!splits(src), "{src}");
+        }
+    }
+
+    #[test]
+    fn a_var_below_a_statement_keeps_the_module_whole() {
+        assert!(!splits("if (true) { var q = 5; }\n"));
+        assert!(!splits("for (var i = 0; i < 3; i++) {}\n"));
+        assert!(splits("for (let i = 0; i < 3; i++) {}\n"));
+    }
+}

@@ -3,10 +3,8 @@
 // ToString(specifier): a non-object options value or `with` value, a
 // non-string attribute value, or a getter throw rejects the promise.
 // The `with` object is read as EnumerableOwnProperties — symbol keys
-// and non-enumerable keys are skipped without a [[Get]]. tr supports
-// no import attribute, so any entry rejects with a TypeError
-// (AllImportAttributesSupported); bun loads `type: "json"` as a JSON
-// module, which is why `main.expected` pins that one line.
+// and non-enumerable keys are skipped without a [[Get]]. `type:
+// "json"` naming a source module fails its load, a SyntaxError.
 const log: string[] = [];
 function show(tag: string, p: Promise<any>): Promise<void> {
   return p.then((m: any) => { console.log(tag, "ok", m.default); },

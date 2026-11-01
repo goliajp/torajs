@@ -7,7 +7,7 @@ use torajs_core::ssa::id_hash::HashMap;
 
 use torajs_core::ssa::{Function, Type};
 
-use crate::isa::{Arm64, Isa};
+use crate::isa::Isa;
 use crate::liveness::Interval;
 use crate::reg::Reg;
 use crate::value_map::ValueMap;
@@ -29,16 +29,16 @@ pub(crate) enum ArgLane {
 /// value past its class's 8 registers takes the next stack slot
 /// (stages C.14/C.17 — every stack arg is 8-byte-sized here, so the
 /// two collapse to one slot counter).
-pub(crate) fn classify_lanes(is_fp_seq: impl Iterator<Item = bool>) -> Vec<ArgLane> {
+pub(crate) fn classify_lanes<I: Isa>(is_fp_seq: impl Iterator<Item = bool>) -> Vec<ArgLane> {
     let mut gpr_idx = 0usize;
     let mut fpr_idx = 0usize;
     let mut stack_slot = 0u32;
     is_fp_seq
         .map(|is_fp| {
             let (idx, exhausted) = if is_fp {
-                (&mut fpr_idx, Arm64::FP_ARG_RET.len())
+                (&mut fpr_idx, I::FP_ARG_RET.len())
             } else {
-                (&mut gpr_idx, Arm64::ARG_RET.len())
+                (&mut gpr_idx, I::ARG_RET.len())
             };
             if *idx >= exhausted {
                 let j = stack_slot;
@@ -46,9 +46,9 @@ pub(crate) fn classify_lanes(is_fp_seq: impl Iterator<Item = bool>) -> Vec<ArgLa
                 return ArgLane::Stack(j);
             }
             let lane = if is_fp {
-                ArgLane::Reg(Reg::Fpr(Arm64::FP_ARG_RET[*idx]))
+                ArgLane::Reg(Reg::Fpr(I::FP_ARG_RET[*idx]))
             } else {
-                ArgLane::Reg(Reg::Gpr(Arm64::ARG_RET[*idx]))
+                ArgLane::Reg(Reg::Gpr(I::ARG_RET[*idx]))
             };
             *idx += 1;
             lane
@@ -59,7 +59,7 @@ pub(crate) fn classify_lanes(is_fp_seq: impl Iterator<Item = bool>) -> Vec<ArgLa
 /// AAPCS64 param lanes for the sweep — register params as
 /// `vid → Reg`, stack params (past the 8-per-class registers) as
 /// `vid → stack slot index`.
-pub(crate) fn param_lanes(func: &Function) -> (HashMap<u32, Reg>, HashMap<u32, u32>) {
+pub(crate) fn param_lanes<I: Isa>(func: &Function) -> (HashMap<u32, Reg>, HashMap<u32, u32>) {
     let is_fp_seq = func.params.iter().map(|p| {
         let ty = func
             .values
@@ -70,7 +70,7 @@ pub(crate) fn param_lanes(func: &Function) -> (HashMap<u32, Reg>, HashMap<u32, u
     });
     let mut regs: HashMap<u32, Reg> = HashMap::default();
     let mut stack: HashMap<u32, u32> = HashMap::default();
-    for (lane, &param) in classify_lanes(is_fp_seq).into_iter().zip(&func.params) {
+    for (lane, &param) in classify_lanes::<I>(is_fp_seq).into_iter().zip(&func.params) {
         match lane {
             ArgLane::Reg(r) => {
                 regs.insert(param.0, r);

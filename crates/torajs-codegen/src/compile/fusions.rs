@@ -6,49 +6,46 @@
 
 use torajs_core::ssa::id_hash::{HashMap, HashSet};
 
-use torajs_core::ssa::{Block, Function, Inst, InstKind, Operand};
+use torajs_core::ssa::{Function, InstKind};
 
 use super::ModuleFacts;
 use super::brfuse::{self, FusedCmp, FusedSelCmp};
-use super::cmp;
 use super::global_access::{self, GlobalAccesses};
 use super::low32::Low32;
 use super::selinc::{self, SelectIncs};
 use super::store_pair::{self, StorePair};
 use super::throw_probe;
 use super::throw_reg::Role;
-use crate::reg::Reg;
 use crate::regalloc::Assignment;
-use crate::reloc::Reloc;
 
 pub(super) struct Fusions {
     /// Block-tail single-use ICmp + CondBr pairs fuse into cmp+b.cond
     /// (or cbz/cbnz) — the inst loop skips the compare, the terminator
     /// emits it. See compile/brfuse.rs.
-    cmps: HashMap<u32, FusedCmp>,
-    select_cmps: HashMap<(u32, u32), FusedSelCmp>,
+    pub(super) cmps: HashMap<u32, FusedCmp>,
+    pub(super) select_cmps: HashMap<(u32, u32), FusedSelCmp>,
     /// `select c, (x+1), x` collapses into one CSINC, absorbing the ADD
     /// (and the ICmp behind it, which the ADD used to keep out of
     /// fusible_select_cmps' adjacency window). See compile/selinc.rs.
-    select_incs: SelectIncs,
+    pub(super) select_incs: SelectIncs,
     /// Adjacent stores into neighbouring words, keyed by the first;
     /// the second is absorbed. See compile/store_pair.rs.
-    store_pairs: HashMap<(u32, u32), StorePair>,
+    pub(super) store_pairs: HashMap<(u32, u32), StorePair>,
     /// `global_ref` / string / fn address materializations whose value
     /// no instruction or terminator reads (an inlined constructor's
     /// unused `new.target` name): an ADRP + ADD each, for nothing.
-    dead_refs: HashSet<(u32, u32)>,
+    pub(super) dead_refs: HashSet<(u32, u32)>,
     /// 8-byte loads and stores through a symbol address nothing else
     /// reads, which fold the address's low half. See
     /// compile/global_access.rs.
-    globals: GlobalAccesses,
+    pub(super) globals: GlobalAccesses,
     /// Blocks whose tail probe of the pending-throw flag reads x21
     /// instead, by the index of the first instruction it absorbs. See
     /// compile/throw_reg.rs.
-    throw_probes: HashMap<u32, usize>,
+    pub(super) throw_probes: HashMap<u32, usize>,
     /// int32s whose upper half nothing reads, and the `shl 32; ashr 32`
     /// pairs that shrink. See compile/low32.rs.
-    low32: Low32,
+    pub(super) low32: Low32,
 }
 
 impl Fusions {
@@ -86,73 +83,6 @@ impl Fusions {
     pub(super) fn cmp_of(&self, block: u32) -> Option<&FusedCmp> {
         self.cmps.get(&block)
     }
-
-    /// True when instruction `ii` of `block` was handled here (emitted
-    /// as its fused group, or absorbed into one); false when the
-    /// caller emits it on its own.
-    pub(super) fn emit(
-        &self,
-        bytes: &mut Vec<u8>,
-        relocs: &mut Vec<Reloc>,
-        block: &Block,
-        ii: usize,
-        inst: &Inst,
-        alloc: &Assignment,
-    ) -> bool {
-        let (b, i) = (block.id.0, ii as u32);
-        if self.throw_probes.get(&b).is_some_and(|&first| ii >= first) {
-            return true; // the terminator branches on x21 instead
-        }
-        if self.dead_refs.contains(&(b, i)) || self.globals.absorbed(b, i) {
-            return true;
-        }
-        if self.low32.emit(bytes, (b, i), inst, alloc) {
-            return true;
-        }
-        if let Some(sym) = self.globals.paged_sym(b, i) {
-            global_access::emit_paged(bytes, relocs, inst, sym, alloc);
-            return true;
-        }
-        if let Some(acc) = self.globals.access(b, i) {
-            global_access::emit(bytes, relocs, inst, acc, alloc);
-            return true;
-        }
-        if let Some(fc) = self.cmps.get(&b) {
-            let tail = block.insts.len() - 1;
-            if ii == tail || (fc.bits.is_some() && ii + 1 == tail) {
-                return true; // the CondBr emits this compare (and AND) fused
-            }
-        }
-        if self.select_cmps.contains_key(&(b, i)) || self.select_incs.absorbed(b, i) {
-            return true; // the next Select or a CSINC downstream emits it fused
-        }
-        if let Some(plan) = self.select_incs.plan(b, i) {
-            cmp::emit_select_inc(bytes, inst, plan, alloc);
-            return true;
-        }
-        if let Some(pair) = self.store_pairs.get(&(b, i)) {
-            store_pair::emit(bytes, pair, alloc);
-            return true;
-        }
-        if ii > 0 && self.store_pairs.contains_key(&(b, i - 1)) {
-            return true; // the store before emitted this one as its pair
-        }
-        if let InstKind::Select(ty, _, then_op, else_op) = &inst.kind
-            && ii > 0
-            && let Some(fc) = self.select_cmps.get(&(b, i - 1))
-        {
-            cmp::emit_select_fused(bytes, inst, ty, fc, then_op, else_op, alloc);
-            return true;
-        }
-        if let (InstKind::ZExtI32ToI64(Operand::Value(src)), Some(r)) = (&inst.kind, inst.result)
-            && alloc.widened.contains(&r.0)
-            && matches!(alloc.of(r), Reg::Gpr(_))
-            && alloc.of(r) == alloc.of(*src)
-        {
-            return true; // the load's register already holds it widened
-        }
-        false
-    }
 }
 
 fn dead_refs(func: &Function, uses: &super::brfuse::Uses) -> HashSet<(u32, u32)> {
@@ -178,6 +108,7 @@ fn dead_refs(func: &Function, uses: &super::brfuse::Uses) -> HashSet<(u32, u32)>
 #[cfg(test)]
 mod tests {
     use super::super::compile_function;
+    use crate::isa::Arm64;
     use torajs_core::ssa::{Function, InstKind, Operand, Terminator, Type};
 
     /// ADRP, any register and page.
@@ -206,7 +137,7 @@ mod tests {
     #[test]
     fn an_address_nothing_reads_emits_nothing() {
         let words = |f: &Function| -> Vec<u32> {
-            compile_function(f)
+            compile_function::<Arm64>(f)
                 .bytes
                 .as_chunks::<4>()
                 .0

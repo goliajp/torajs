@@ -1,9 +1,8 @@
-//! What a repeat visit of an already-walked path remembers — split
-//! from `resolve_imports` when the 426 knives pushed it past the
-//! 200-line limit. The parent drives the BFS; this file answers how
-//! a request aligns itself to the walks that came before it (the
-//! dyn-namespace field shortcut, the mangle-memory realignment) and
-//! what a namespace walk leaves behind for the next one.
+//! What a repeat visit of an already-walked path remembers. The
+//! parent drives the BFS; this file answers how a request aligns
+//! itself to the walks that came before it (the dyn-namespace field
+//! shortcut, the mangle-memory realignment) and what a namespace walk
+//! leaves behind for the next one.
 
 use crate::ast::{Ast, Stmt};
 use std::collections::HashMap;
@@ -17,7 +16,7 @@ mod shared_ns;
 mod walk_role;
 pub(super) use follow_aliases::{follow_aliases, rebound};
 use shared_ns::share_repeat_namespace;
-pub(super) use walk_role::walk_roles;
+pub(super) use walk_role::{evaluation_role, walk_roles};
 
 /// The whole pre-walk alignment for one dequeued request: the
 /// repeat-visit shortcuts, the per-path injected-state filter, and
@@ -86,6 +85,7 @@ pub(super) fn align_and_filter(
         &mut st.injections_by_path,
     );
     share_repeat_namespace(target_path, &mut namespace_alias, st);
+    st.dyn_bodies.note_request(target_path, side_effect_only);
     let Some((mut named, default_alias, namespace_alias, side_effect_only)) = filter_request(
         st.injected_names
             .entry(target_path.to_path_buf())

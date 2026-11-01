@@ -167,11 +167,12 @@ pub(super) fn emit(bytes: &mut Vec<u8>, p: &StorePair, alloc: &Assignment) {
 mod tests {
     use super::super::compile_function;
     use crate::enc;
+    use crate::isa::Arm64;
     use crate::reg::Gpr;
     use torajs_core::ssa::{Function, InstKind, Operand, Terminator, Type};
 
     fn words(f: &Function) -> Vec<u32> {
-        compile_function(f)
+        compile_function::<Arm64>(f)
             .bytes
             .as_chunks::<4>()
             .0

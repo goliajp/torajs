@@ -252,6 +252,7 @@ mod tests {
     use super::*;
     use crate::compile::compile_function;
     use crate::enc;
+    use crate::isa::Arm64;
     use crate::linear_scan::allocate_linear_scan;
     use torajs_core::ssa::{BinOp, FuncId, Function, InstKind, Terminator, Type};
 
@@ -301,7 +302,7 @@ mod tests {
     #[test]
     fn lane_ops_emit_q_forms_in_order() {
         let (func, [p, a, c, s, k, o, r, q]) = lanes_func();
-        let alloc = allocate_linear_scan(&func);
+        let alloc = allocate_linear_scan::<Arm64>(&func);
         let fpr = |v: ValueId| vec_home(&alloc, v);
         let gpr = |v: ValueId| match alloc.of(v) {
             Reg::Gpr(g) => g,
@@ -318,7 +319,7 @@ mod tests {
             enc::umov_x_d(gpr(q), fpr(o), 0),
             enc::orr_reg(gpr(q), gpr(q), OP_SCRATCH_TMP),
         ];
-        let got = words(&compile_function(&func).bytes);
+        let got = words(&compile_function::<Arm64>(&func).bytes);
         let mut at = 0;
         for w in expect {
             at += got[at..]
@@ -342,8 +343,8 @@ mod tests {
         let o = vec_inst(&mut f, VecInst::BinOp(VecOp::Or, val(z), val(n)), V);
         let r = vec_inst(&mut f, VecInst::Reduce(VecOp::Or, val(o)), Type::I64);
         f.set_term(blk, Terminator::Ret(Some(val(r))));
-        let alloc = allocate_linear_scan(&f);
-        let got = words(&compile_function(&f).bytes);
+        let alloc = allocate_linear_scan::<Arm64>(&f);
+        let got = words(&compile_function::<Arm64>(&f).bytes);
         assert!(got.contains(&enc::movi_2d_zero(vec_home(&alloc, z))));
         assert!(!got.contains(&enc::movi_2d_zero(vec_home(&alloc, n))));
     }
@@ -367,7 +368,7 @@ mod tests {
         let k = vec_inst(&mut f, VecInst::BinOp(VecOp::And, val(m), val(s)), V);
         let r = vec_inst(&mut f, VecInst::Reduce(VecOp::Add, val(k)), Type::I64);
         f.set_term(blk, Terminator::Ret(Some(val(r))));
-        let alloc = allocate_linear_scan(&f);
+        let alloc = allocate_linear_scan::<Arm64>(&f);
         let fpr = |v: ValueId| vec_home(&alloc, v);
         let gpr = |v: ValueId| match alloc.of(v) {
             Reg::Gpr(g) => g,
@@ -381,7 +382,7 @@ mod tests {
             enc::ins_d1_x(fpr(s), gpr(b)),
             enc::and_v16b(fpr(k), fpr(m), fpr(s)),
         ];
-        let got = words(&compile_function(&f).bytes);
+        let got = words(&compile_function::<Arm64>(&f).bytes);
         let mut at = 0;
         for w in expect {
             at += got[at..]
@@ -405,12 +406,12 @@ mod tests {
         };
         // between the loads and their use
         func.blocks[0].insts.insert(2, call);
-        let alloc = allocate_linear_scan(&func);
+        let alloc = allocate_linear_scan::<Arm64>(&func);
         let saves = &alloc.vec_call_saves[&2];
         let mut regs: Vec<Fpr> = saves.iter().map(|s| s.0).collect();
-        regs.sort_by_key(|f| f.idx());
+        regs.sort_by_key(|f| f.number());
         let mut want = vec![vec_home(&alloc, a), vec_home(&alloc, c)];
-        want.sort_by_key(|f| f.idx());
+        want.sort_by_key(|f| f.number());
         assert_eq!(regs, want);
         let (s0, s1) = (saves[0].1, saves[1].1);
         assert!(s0.is_multiple_of(16) && s1.is_multiple_of(16));
@@ -439,11 +440,11 @@ mod tests {
         let insts = &mut func.blocks[0].insts;
         let tail: Vec<Inst> = insts.drain(8..).collect();
         insts.splice(3..3, tail);
-        let alloc = allocate_linear_scan(&func);
+        let alloc = allocate_linear_scan::<Arm64>(&func);
         let spilled = |f: &ValueId| matches!(alloc.of(*f), Reg::SpillFpr(_));
         assert!(floats.iter().any(spilled));
         assert!(matches!(alloc.of(s), Reg::Fpr(_)));
-        compile_function(&func);
+        compile_function::<Arm64>(&func);
     }
 
     /// The call sits in an arm the vector is dead on: its hull crosses
@@ -480,10 +481,10 @@ mod tests {
         let reduce = InstKind::Vec(VecInst::Reduce(VecOp::Add, val(a)));
         let r = f.append_inst(b2, reduce, Type::I64, None);
         f.set_term(b2, Terminator::Ret(Some(val(r))));
-        let alloc = allocate_linear_scan(&f);
+        let alloc = allocate_linear_scan::<Arm64>(&f);
         assert!(matches!(alloc.of(a), Reg::Fpr(_)));
         assert!(alloc.vec_call_saves.get(&2).is_none_or(Vec::is_empty));
-        compile_function(&f);
+        compile_function::<Arm64>(&f);
     }
 
     fn f64_value(f: &mut Function, kind: InstKind) -> ValueId {

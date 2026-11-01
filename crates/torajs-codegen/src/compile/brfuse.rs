@@ -15,16 +15,12 @@
 use torajs_core::ssa::id_hash::HashMap;
 
 use torajs_core::ssa::{
-    BlockId, FPred, Function, IPred, InstKind, Operand, Terminator, Type, ValueId,
-    visit_value_operands,
+    FPred, Function, IPred, InstKind, Operand, Terminator, Type, ValueId, visit_value_operands,
 };
 
 use crate::reg::Reg;
 
-use super::cmp::{emit_int_nzcv, fpred_to_cond, ipred_to_cond};
-use super::operand::{compare_fpr, is_f64_zero, materialize_operand_gpr};
-use super::{BranchFixup, BranchKind, Fixups, OP_SCRATCH_LHS, write_u32};
-use crate::enc::{b_cond_imm19, b_imm26, cb_w, cbnz_x, cbz_x};
+use super::operand::is_f64_zero;
 use crate::regalloc::Assignment;
 
 /// One compare picked to emit inside its block's CondBr — integer or
@@ -239,90 +235,12 @@ pub(crate) fn invert_ipred(pred: IPred) -> IPred {
     }
 }
 
-/// Emit the fused form of `CondBr { cond: <tail icmp/fcmp>, .. }`.
-///
-/// `invert` branches on the compare's logical negation (the layout-
-/// driven flip: then-target falls through, so the taken edge is the
-/// else-target). Integer predicates invert in the predicate domain
-/// (`invert_ipred`, exact — no NaN cases). Float predicates invert in
-/// the condition-code domain: AArch64 defines cond bit 0 as the
-/// logical negation of the tested condition (b.<cc^1> takes exactly
-/// when b.<cc> would not), and that holds for every NZCV state FCMP
-/// can produce *including unordered* — so `!(a > b)` lands on b.LE,
-/// which does take on NaN, matching the SSA CondBr semantics of a
-/// false compare. A ConstI32 zero in the `cbz`/`cbnz` fold takes the
-/// W form, which reads only the half an I32 value keeps.
-///
-/// `else_blk: None` = the else-target is the fall-through block; the
-/// trailing unconditional B is skipped.
-pub(crate) fn emit_fused_condbr(
-    bytes: &mut Vec<u8>,
-    fixups: &mut Fixups,
-    fc: &FusedCmp,
-    invert: bool,
-    then_blk: BlockId,
-    else_blk: Option<BlockId>,
-    alloc: &Assignment,
-) {
-    let int_pred = match fc.pred {
-        FusedSelPred::Int(p) => Some(if invert { invert_ipred(p) } else { p }),
-        FusedSelPred::Float(_) => None,
-    };
-    let zero = super::store_pair::is_zero;
-    // (value, zero, branch when the value is zero); `0 >=u v` holds
-    // exactly when `v == 0`, `0 <u v` exactly when it is not
-    let zero_test = match (int_pred, &fc.lhs, &fc.rhs) {
-        _ if fc.test => None,
-        (Some(p @ (IPred::Eq | IPred::Ne)), Operand::Value(_), z) if zero(z) => {
-            Some((fc.lhs, *z, p == IPred::Eq))
-        }
-        (Some(p @ (IPred::Eq | IPred::Ne | IPred::Uge | IPred::Ult)), z, Operand::Value(_))
-            if zero(z) =>
-        {
-            Some((fc.rhs, *z, matches!(p, IPred::Eq | IPred::Uge)))
-        }
-        _ => None,
-    };
-    if let Some((val, z, on_zero)) = zero_test {
-        let rt = materialize_operand_gpr(bytes, &val, OP_SCRATCH_LHS, alloc);
-        // branch to then_blk when the cond holds: eq → value == 0 → CBZ
-        let x = if on_zero { cbz_x(rt, 0) } else { cbnz_x(rt, 0) };
-        let narrow = matches!(z, Operand::ConstI32(_));
-        fixups.cond_branch(bytes, if narrow { cb_w(x) } else { x }, then_blk);
-    } else {
-        let cond = match (int_pred, fc.pred) {
-            (Some(p), _) => {
-                emit_int_nzcv(bytes, fc, alloc);
-                ipred_to_cond(p)
-            }
-            (None, FusedSelPred::Float(p)) => {
-                // The terminator owns both FP scratches here — unlike
-                // the Select fuse there are no value arms to clobber,
-                // so a ConstF64 operand may ride its GPR carrier into
-                // V16/V17 freely.
-                compare_fpr(bytes, &fc.lhs, &fc.rhs, alloc);
-                fpred_to_cond(p) ^ (invert as u8)
-            }
-            (None, FusedSelPred::Int(_)) => unreachable!("int_pred is Some for Int"),
-        };
-        fixups.cond_branch(bytes, b_cond_imm19(cond, 0), then_blk);
-    }
-    if let Some(else_blk) = else_blk {
-        let b_site = bytes.len() as u32;
-        fixups.push(BranchFixup {
-            site_byte_offset: b_site,
-            target_block: else_blk,
-            kind: BranchKind::Imm26,
-        });
-        write_u32(bytes, b_imm26(0));
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::compile_function;
     use super::*;
-    use torajs_core::ssa::{Block, Inst, Type, ValueInfo};
+    use crate::isa::Arm64;
+    use torajs_core::ssa::{Block, BlockId, Inst, Type, ValueInfo};
 
     /// b0: %0 = zext(true); %1 = icmp(pred, %0, rhs); CondBr(%1, b1, b2)
     /// b1/b2: materialize + ret. `extra_use` adds a second consumer of
@@ -394,7 +312,7 @@ mod tests {
         let fused = fusible_cmps(&func, &count_uses(&func), true);
         assert_eq!(fused.len(), 1);
         assert!(fused.contains_key(&0));
-        let words = words_of(&compile_function(&func).bytes);
+        let words = words_of(&compile_function::<Arm64>(&func).bytes);
         assert!(!words.iter().any(|w| is_cset(*w)), "cset must be gone");
         assert_eq!(
             words.iter().filter(|w| (*w >> 24) == 0x54).count(),
@@ -464,7 +382,7 @@ mod tests {
         let func = fcmp_condbr_func(torajs_core::ssa::FPred::Ogt);
         let fused = fusible_cmps(&func, &count_uses(&func), true);
         assert_eq!(fused.len(), 1, "FCmp CondBr must fuse (mandelbrot D3)");
-        let words = words_of(&compile_function(&func).bytes);
+        let words = words_of(&compile_function::<Arm64>(&func).bytes);
         assert!(!words.iter().any(|w| is_cset(*w)), "cset must be gone");
         assert_eq!(
             words.iter().filter(|w| (*w >> 24) == 0x54).count(),
@@ -484,7 +402,7 @@ mod tests {
     fn second_use_keeps_the_cset_form() {
         let func = icmp_condbr_func(IPred::Sgt, Operand::ConstI64(5), true);
         assert!(fusible_cmps(&func, &count_uses(&func), true).is_empty());
-        let words = words_of(&compile_function(&func).bytes);
+        let words = words_of(&compile_function::<Arm64>(&func).bytes);
         assert!(words.iter().any(|w| is_cset(*w)), "cset must remain");
     }
 
@@ -492,7 +410,7 @@ mod tests {
     fn eq_zero_fuses_to_cbz_without_cmp() {
         let func = icmp_condbr_func(IPred::Eq, Operand::ConstI64(0), false);
         assert_eq!(fusible_cmps(&func, &count_uses(&func), true).len(), 1);
-        let words = words_of(&compile_function(&func).bytes);
+        let words = words_of(&compile_function::<Arm64>(&func).bytes);
         assert!(!words.iter().any(|w| is_cset(*w)));
         // no CMP-immediate either — the value branches directly. The
         // then-target is the fall-through block, so the layout flip
@@ -510,7 +428,7 @@ mod tests {
         func.blocks[0].insts[1].kind =
             InstKind::ICmp(IPred::Uge, Operand::ConstI64(0), Operand::Value(ValueId(0)));
         assert_eq!(fusible_cmps(&func, &count_uses(&func), true).len(), 1);
-        let words = words_of(&compile_function(&func).bytes);
+        let words = words_of(&compile_function::<Arm64>(&func).bytes);
         // `0 >=u v` is `v == 0`; the then-target falls through, so the
         // flipped `0 <u v` branches to the else with CBNZ
         assert!(words.iter().any(|w| (*w >> 24) == 0xB5), "cbnz present");
@@ -521,7 +439,7 @@ mod tests {
     #[test]
     fn eq_i32_zero_fuses_to_the_w_form_cbz() {
         let func = icmp_condbr_func(IPred::Eq, Operand::ConstI32(0), false);
-        let words = words_of(&compile_function(&func).bytes);
+        let words = words_of(&compile_function::<Arm64>(&func).bytes);
         // an I32 value's high half is not canonical: CBNZ Wt, not Xt,
         // and no W-form CMP against a materialized zero
         assert!(words.iter().any(|w| (*w >> 24) == 0x35), "cbnz w present");
@@ -532,7 +450,7 @@ mod tests {
     #[test]
     fn eq_null_ptr_fuses_to_the_x_form_cbz() {
         let func = icmp_condbr_func(IPred::Eq, Operand::ConstPtrNull, false);
-        let words = words_of(&compile_function(&func).bytes);
+        let words = words_of(&compile_function::<Arm64>(&func).bytes);
         assert!(words.iter().any(|w| (*w >> 24) == 0xB5), "cbnz x present");
         assert!(!words.iter().any(|w| (*w >> 24) == 0x54), "no b.cond");
         // no CMP, register or immediate form
@@ -570,7 +488,7 @@ mod tests {
             ],
             current_origin: None,
         };
-        let words = words_of(&compile_function(&func).bytes);
+        let words = words_of(&compile_function::<Arm64>(&func).bytes);
         assert!(
             !words.iter().any(|w| (*w >> 26) == 0b000101),
             "unconditional B must be elided"

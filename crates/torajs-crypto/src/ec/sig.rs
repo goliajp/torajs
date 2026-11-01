@@ -2,12 +2,11 @@
 //!
 //! Digests, signatures and public keys are public, so verification
 //! branches on them and makes no constant-time claim. It still computes
-//! `[u1] G + [u2] Q` with two calls of the constant-time [`scalar_mul`]
-//! and one complete addition: that reuses the audited code and its
-//! complete formulas, which are correct for every input, at about twice
-//! the cost of one multiplication. A joint (Shamir) variable-time ladder
-//! would be faster and is new code to get right; it belongs with the
-//! precomputed generator table.
+//! `[u1] G + [u2] Q` with the constant-time [`Curve::mul_base`] and
+//! [`scalar_mul`] and one complete addition, reusing the audited code and
+//! its complete formulas, which are correct for every input. With a
+//! generator table `[u1] G` costs a fraction of `[u2] Q`, so a joint
+//! (Shamir) ladder would save little more than the doublings it shares.
 #![forbid(unsafe_code)]
 
 use super::Curve;
@@ -29,7 +28,7 @@ pub(crate) fn decode_scalar<C: Curve<N>, const N: usize>(be: &[u8]) -> Option<[u
 /// The integer formed by the leftmost `64 N` bits of `digest`, or by all
 /// of a shorter digest (bits2int of FIPS 186-5 §6.4.2 for an order of
 /// exactly `64 N` bits). It may be `n` or more.
-fn digest_int<const N: usize>(digest: &[u8]) -> [u64; N] {
+pub(crate) fn digest_int<const N: usize>(digest: &[u8]) -> [u64; N] {
     let used = &digest[..digest.len().min(8 * N)];
     let mut e = [0u64; N];
     for (i, &b) in used.iter().rev().enumerate() {
@@ -52,13 +51,13 @@ pub(crate) fn verify<C: Curve<N>, const N: usize>(
     let order = &C::ORDER;
     let e = digest_int::<N>(digest);
     // s^-1 in Montgomery form
-    let w = order.pow_const(&order.enter_mont(s), &C::ORDER_INV_EXP);
+    let w = C::order_inv(&order.enter_mont(s));
     // a plain operand times a Montgomery-form one is the plain product;
     // any e below 2^(64 N) is a valid operand (see Mont::mul), so this is
     // also where e is reduced mod n
     let u1 = order.mul(&e, &w);
     let u2 = order.mul(r, &w);
-    let p = scalar_mul(&Projective::GENERATOR, &u1).add(&scalar_mul(q, &u2));
+    let p = C::mul_base(&u1).add(&scalar_mul(q, &u2));
     let f = &C::FIELD;
     if f.is_zero(&p.z).reveal() {
         return false;

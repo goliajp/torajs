@@ -58,6 +58,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SharedSecret`, `Signature` (`from_der`, `from_bytes`, `to_der`,
   `to_bytes`), `ELEMENT_LEN`, `UNCOMPRESSED_LEN`, `MAX_DER_LEN`, and the
   `InvalidPublicKey` / `InvalidSecretKey` / `InvalidSignature` errors.
+- `p256`, `p384`: ECDSA signing (FIPS 186-5) with `SecretKey::sign` over a
+  caller-computed digest. Nonces follow RFC 6979 over HMAC-SHA-256
+  (P-256) or HMAC-SHA-384 (P-384), with 32 bytes from the caller's
+  `EntropySource` as the additional data of §3.6; the private key and the
+  nonce are used only in constant-time code, and `s` is not normalized.
 - `rsa`: RSA public keys (`PublicKey::new` from the big-endian modulus and
   exponent, `modulus_len`) and RSASSA-PKCS1-v1_5 verification
   (`PublicKey::verify_pkcs1v15`, RFC 8017 §8.2.2) over SHA-256, SHA-384 or
@@ -69,3 +74,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   RSASSA-PSS verification (`PublicKey::verify_pss`, RFC 8017 §8.1.2) with
   MGF1 over the message hash and a salt length given by the caller (no
   detection of the salt length).
+
+### Changed
+
+- `p256`, `p384`: scalar multiplication uses 5-bit signed (Booth) windows
+  over a 16-entry table instead of 4-bit unsigned windows, still reading
+  every table entry for each window.
+- `p256`: multiples of the generator (`SecretKey::public_key`,
+  `SecretKey::sign` and the `[u1] G` half of `PublicKey::verify`) use a
+  comb over a precomputed table of 352 affine points (22 KiB) with 6-bit
+  signed windows, reading the whole 32-entry table for each window.
+- `p256`, `p384`: inversion modulo the field prime (converting a result
+  point to affine coordinates) and modulo the group order (the ECDSA
+  `k^-1` and `s^-1`) follows a fixed addition chain for `p - 2` and
+  `n - 2` instead of a square-and-multiply over every exponent bit; the
+  sequence of operations is still the same for every input.

@@ -33,6 +33,7 @@
 
 mod fmt_expr;
 mod fmt_jsx;
+mod fmt_module_decl;
 mod fmt_stmt;
 mod fmt_stmt_decls;
 mod fmt_stmt_sigs;
@@ -224,6 +225,22 @@ mod tests {
         assert!(out.contains("function add(a: i64, b: i64): i64"));
         assert!(out.contains("return a + b"));
         assert!(out.contains("add(1, 2)"));
+    }
+
+    #[test]
+    fn import_attributes_print_as_source() {
+        let src = "import d from \"./a.json\" with { \"type\": \"json\" };\n\
+                   export {} from \"./a.json\" with { type: \"json\" };\n";
+        let out = fmt(src);
+        assert!(
+            out.contains("import d from './a.json' with { type: 'json' }"),
+            "{out}"
+        );
+        assert!(
+            out.contains("export {  } from \"./a.json\" with { type: 'json' }"),
+            "{out}"
+        );
+        assert_eq!(fmt(&out), out, "fmt is not idempotent");
     }
 
     #[test]

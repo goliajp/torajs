@@ -8,6 +8,7 @@ use super::pin_reg::PinRole;
 use super::{FP_SCRATCH_LHS, OP_SCRATCH_LHS, slot, write_u32};
 use crate::enc::{mov_d_reg, mov_x_reg};
 use crate::frame::FrameLayout;
+use crate::isa::Arm64;
 use crate::reg::Reg;
 use crate::regalloc::Assignment;
 use crate::shrink_wrap::ShrinkWrap;
@@ -76,7 +77,7 @@ pub(super) fn open_frame(
     let shrink = if frame.is_trivial() || pin.is_entry() {
         None
     } else {
-        crate::shrink_wrap::plan(func, alloc)
+        crate::shrink_wrap::plan::<Arm64>(func, alloc)
     };
     if shrink.is_none() {
         frame.emit_prologue(bytes);

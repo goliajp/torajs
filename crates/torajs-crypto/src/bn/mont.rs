@@ -144,6 +144,24 @@ impl<const N: usize> Mont<N> {
         self.mul(a, a)
     }
 
+    /// `a^(2^k)` in Montgomery form: `k` squarings in a row, for a public
+    /// count `k`. Addition chains for fixed exponents are built from these
+    /// runs and [`Mont::mul`].
+    pub(crate) fn sq_n(&self, a: &[u64; N], k: u32) -> [u64; N] {
+        let mut r = *a;
+        for _ in 0..k {
+            r = self.sq(&r);
+        }
+        r
+    }
+
+    /// `a^(2^k) b` in Montgomery form, one step of an addition chain:
+    /// shift the exponent built so far left by `k` bits and add the
+    /// exponent of `b`.
+    pub(crate) fn sq_n_mul(&self, a: &[u64; N], k: u32, b: &[u64; N]) -> [u64; N] {
+        self.mul(&self.sq_n(a, k), b)
+    }
+
     /// `a + b mod p`.
     pub(crate) fn add(&self, a: &[u64; N], b: &[u64; N]) -> [u64; N] {
         let mut s = [0u64; N];

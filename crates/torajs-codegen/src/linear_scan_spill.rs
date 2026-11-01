@@ -3,6 +3,7 @@
 //! dead wherever it is live, or the holders it would meet go to stack
 //! slots, or the arrival does.
 
+use crate::isa::Isa;
 use crate::linear_scan_holders::{clear_mask, meet, pool_mask};
 use crate::linear_scan_sweep::{MAX_HOLDERS, Sweep, slot};
 use crate::liveness::Interval;
@@ -10,11 +11,11 @@ use crate::reg::Reg;
 
 /// Whether `reg` is in the asked pool: the arrival's register class,
 /// callee-saved or caller-saved.
-fn in_pool(reg: Reg, is_fp: bool, callee: bool) -> bool {
-    slot(reg).is_some_and(|k| pool_mask(is_fp, callee) & (1 << k) != 0)
+fn in_pool<I: Isa>(reg: Reg, is_fp: bool, callee: bool) -> bool {
+    slot(reg).is_some_and(|k| pool_mask::<I>(is_fp, callee) & (1 << k) != 0)
 }
 
-impl Sweep<'_> {
+impl<I: Isa> Sweep<'_, I> {
     /// A register of the asked pool (callee-saved or caller-saved, of
     /// the arrival's class) every holder of which is dead wherever `vid`
     /// is live, the first such in the order the active set first names
@@ -31,7 +32,7 @@ impl Sweep<'_> {
             return None;
         }
         // the pool's registers by first holder, until one fits
-        let mut todo = pool_mask(is_fp, callee);
+        let mut todo = pool_mask::<I>(is_fp, callee);
         let mut i = 0;
         while todo != 0 && i < self.active.len() {
             let reg = self.active[i].2;
@@ -74,7 +75,7 @@ impl Sweep<'_> {
             return None;
         }
         let reg = *self.by_value.get(self.hints.get(&vid)?)?;
-        if !(in_pool(reg, is_fp, true) || !crossing && in_pool(reg, is_fp, false)) {
+        if !(in_pool::<I>(reg, is_fp, true) || !crossing && in_pool::<I>(reg, is_fp, false)) {
             return None;
         }
         // the hinted value died where `vid` starts: its register is free
@@ -82,7 +83,7 @@ impl Sweep<'_> {
             && self.free_callee_gpr.contains(&g)
         {
             self.free_callee_gpr.retain(|&f| f != g);
-            self.used_callee_gpr_mask |= 1 << g.idx();
+            self.used_callee_gpr_mask |= 1 << g.number();
             return Some(reg);
         }
         if self.claim(reg) || self.sharable(vid, reg) {
@@ -177,7 +178,7 @@ impl Sweep<'_> {
         is_fp: bool,
         callee_only: bool,
     ) -> Option<(Reg, u64, i64)> {
-        let (keys, n) = self.by_first(clear_mask(is_fp, callee_only));
+        let (keys, n) = self.by_first(clear_mask::<I>(is_fp, callee_only));
         let mut out = std::mem::take(&mut self.leaver_buf);
         let mut best: Option<(Reg, u64, i64)> = None;
         for &key in &keys[..n] {

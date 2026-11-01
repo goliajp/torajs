@@ -5,7 +5,6 @@
 //   supported in K.2`
 //
 // Substrate fix (P13-S3):
-// - check_k2_form drops the named-empty + default-none reject
 // - WorkItem carries a `side_effect_only` flag
 // - Lib walk under the flag injects every non-ImportDecl top-level
 //   stmt (including bare expressions, classes, lets) in source order

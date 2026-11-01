@@ -64,7 +64,7 @@ use super::throw_reg_lax::{self, LaxCall};
 const THROW_TAKE: &str = "__torajs_throw_take";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct Role {
+pub struct Role {
     pub(crate) signals: bool,
     pub(crate) reads: bool,
     pub(crate) guards: bool,

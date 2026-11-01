@@ -1,5 +1,6 @@
 //! Loads + stores — imm12-scaled, register-indexed, and pair forms.
 
+use crate::isa::arm64::Enc;
 use crate::reg::Gpr;
 
 /// LDR Xt, [Xn, #imm12] — load 64-bit, unsigned offset, scaled by 8.

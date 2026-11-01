@@ -6,6 +6,7 @@ use torajs_core::ssa::{Operand, Type};
 use super::operand::{materialize_operand_fpr, materialize_operand_gpr, operand_is_f64};
 use super::{FP_SCRATCH_LHS, FP_SCRATCH_RHS, OP_SCRATCH_LHS, OP_SCRATCH_TMP, write_u32};
 use crate::enc::{fcvtzs_x_d, mov_d_reg, mov_x_reg, scvtf_d_x};
+use crate::isa::Arm64;
 use crate::linear_scan_lanes::{ArgLane, classify_lanes};
 use crate::reg::Reg;
 use crate::regalloc::Assignment;
@@ -22,7 +23,7 @@ fn expected_f64(i: usize, arg: &Operand, alloc: &Assignment, param_types: Option
 
 fn arg_lanes(args: &[Operand], alloc: &Assignment, param_types: Option<&[Type]>) -> Vec<ArgLane> {
     let fp = args.iter().enumerate();
-    classify_lanes(fp.map(|(i, arg)| expected_f64(i, arg, alloc, param_types)))
+    classify_lanes::<Arm64>(fp.map(|(i, arg)| expected_f64(i, arg, alloc, param_types)))
 }
 
 /// Does some argument travel on the stack?
@@ -254,7 +255,7 @@ mod tests {
         pass_args(&mut bytes, &args, &alloc, None);
         let mut regs = [u64::MAX; 16];
         for (i, &g) in homes.iter().enumerate() {
-            regs[g.idx() as usize] = i as u64;
+            regs[g.number() as usize] = i as u64;
         }
         for w in bytes.chunks(4) {
             let w = u32::from_le_bytes(w.try_into().unwrap());
@@ -263,7 +264,7 @@ mod tests {
                 .flat_map(|&d| GPRS.iter().map(move |&s| (d, s)))
                 .find(|&(d, s)| mov_x_reg(d, s) == w)
                 .unwrap_or_else(|| panic!("not a register move: {w:08x}"));
-            regs[d.idx() as usize] = regs[s.idx() as usize];
+            regs[d.number() as usize] = regs[s.number() as usize];
         }
         regs[..homes.len()].to_vec()
     }
@@ -304,7 +305,7 @@ mod tests {
                 .flat_map(|&d| GPRS.iter().map(move |&s| (d, s)))
                 .find(|&(d, s)| mov_x_reg(d, s) == w)
                 .unwrap();
-            regs[d.idx() as usize] = regs[s.idx() as usize];
+            regs[d.number() as usize] = regs[s.number() as usize];
         }
         assert_eq!(&regs[..3], &[0, 0, 1]);
     }

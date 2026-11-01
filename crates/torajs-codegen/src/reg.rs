@@ -7,11 +7,8 @@
 //! them distinctly.
 
 /// A register of the target's integer register file, by physical
-/// number.
-///
-/// On AArch64, numbers 0..=30 are `X0..X30`; register #31 is
-/// overloaded as SP or XZR depending on instruction context, so the
-/// two get numbers 31 and 32 and both encode as 31 (ARM ARM C5.1.5).
+/// number. How an instruction encodes it is the ISA's business
+/// (`isa::arm64::Enc` for AArch64).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Gpr(u8);
 
@@ -23,14 +20,6 @@ impl Gpr {
     pub(crate) const fn number(self) -> u8 {
         self.0
     }
-
-    /// 5-bit instruction-encoding index. SP and XZR both map to 31.
-    pub const fn idx(self) -> u32 {
-        match self.0 {
-            31 | 32 => 31,
-            n => n as u32,
-        }
-    }
 }
 
 /// A register of the target's floating-point / SIMD register file, by
@@ -38,8 +27,7 @@ impl Gpr {
 ///
 /// On AArch64 these are the 128-bit `v0..v31`. The same register slot
 /// is addressable as `B/H/S/D/Q` (8/16/32/64/128-bit views); torajs
-/// uses the 64-bit `D` view for `f64` arithmetic. The encoding index
-/// is shared across views.
+/// uses the 64-bit `D` view for `f64` arithmetic.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Fpr(u8);
 
@@ -50,10 +38,6 @@ impl Fpr {
 
     pub(crate) const fn number(self) -> u8 {
         self.0
-    }
-
-    pub const fn idx(self) -> u32 {
-        self.0 as u32
     }
 }
 
@@ -123,27 +107,6 @@ impl Reg {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn idx_matches_repr() {
-        assert_eq!(Gpr::X0.idx(), 0);
-        assert_eq!(Gpr::X9.idx(), 9);
-        assert_eq!(Gpr::X29.idx(), 29);
-        assert_eq!(Gpr::X30.idx(), 30);
-    }
-
-    #[test]
-    fn sp_and_xzr_both_encode_as_31() {
-        assert_eq!(Gpr::SP.idx(), 31);
-        assert_eq!(Gpr::XZR.idx(), 31);
-    }
-
-    #[test]
-    fn fpr_idx_matches_repr() {
-        assert_eq!(Fpr::V0.idx(), 0);
-        assert_eq!(Fpr::V8.idx(), 8);
-        assert_eq!(Fpr::V31.idx(), 31);
-    }
 
     #[test]
     fn reg_spill_variants_carry_offset() {

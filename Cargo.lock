@@ -1913,6 +1913,13 @@ name = "torajs-wtf8"
 version = "0.1.0"
 
 [[package]]
+name = "torajs-x509"
+version = "0.1.0"
+dependencies = [
+ "torajs-crypto",
+]
+
+[[package]]
 name = "torajs-x86"
 version = "0.1.0"
 

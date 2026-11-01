@@ -14,6 +14,8 @@ use torajs_wtf8::Wtf8Buf;
 use super::deconflict;
 use crate::ast::{Ast, Expr, ExprId, PropKey, Stmt, UnaryOp};
 
+pub(super) mod json_requests;
+
 /// [`load_lib_section`](super::load_lib::load_lib_section) for a
 /// `.json` file, answering the same four parts.
 pub(super) fn load_json_section(
@@ -23,16 +25,7 @@ pub(super) fn load_json_section(
     closure_paths: &mut HashSet<PathBuf>,
     closure_files: &mut Vec<(PathBuf, Vec<u8>)>,
 ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
-    let src =
-        std::fs::read(target_path).map_err(|e| format!("import {}: {e}", target_path.display()))?;
-    // the host decodes the file as UTF-8 first: a BOM goes, bad bytes become U+FFFD
-    let text = String::from_utf8_lossy(&src);
-    let value = json::parse(text.strip_prefix('\u{feff}').unwrap_or(&text)).map_err(|e| {
-        format!(
-            "module resolution failure (SyntaxError): import {} parse: {e}",
-            target_path.display()
-        )
-    })?;
+    let (src, value) = read_document(target_path)?;
     let lib_expr_offset = ast.exprs.len();
     let default = literal(ast, &value);
     if closure_paths.insert(target_path.to_path_buf()) {
@@ -50,6 +43,7 @@ pub(super) fn load_json_section(
         star: None,
         type_only: false,
         type_named: Vec::new(),
+        attributes: Vec::new(),
     }];
     Ok((
         section,
@@ -57,6 +51,21 @@ pub(super) fn load_json_section(
         target_dir,
         deconflict::LibTableDelta::default(),
     ))
+}
+
+/// The bytes of a `.json` module file and the document they hold; an
+/// invalid document is ParseJSONModule's SyntaxError.
+pub(super) fn read_document(path: &Path) -> Result<(Vec<u8>, Value), String> {
+    let src = std::fs::read(path).map_err(|e| format!("import {}: {e}", path.display()))?;
+    // the host decodes the file as UTF-8 first: a BOM goes, bad bytes become U+FFFD
+    let text = String::from_utf8_lossy(&src);
+    let value = json::parse(text.strip_prefix('\u{feff}').unwrap_or(&text)).map_err(|e| {
+        format!(
+            "module resolution failure (SyntaxError): import {} parse: {e}",
+            path.display()
+        )
+    })?;
+    Ok((src, value))
 }
 
 /// The literal expression that evaluates to `v`, as `JSON.parse` would

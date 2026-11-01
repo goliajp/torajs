@@ -28,6 +28,9 @@
 //!   literal in the source (`'./a' + '_b.js'` concatenation) is not
 //!   in the table — the call rejects. Prefix-directory scanning
 //!   (webpack's ContextModule) is the follow-up that would widen this.
+//! - A `.json` file is a candidate only through a literal spelled as
+//!   an `import()` specifier; one reached through a binding
+//!   (`const p = "./d.json"; import(p)`) is not in the table.
 //! - A candidate whose UNMANGLABLE names (see [`unmanglable_names`])
 //!   collide with the entry's own top-level names, its imports, or an
 //!   earlier candidate's injected face is DROPPED (rejects at
@@ -63,7 +66,9 @@ pub(super) const DISPATCHER_NAME: &str = "__torajs_dyn_import";
 pub(super) enum DynTarget {
     /// The candidate loaded: resolve with its `__dyn_ns_c<k>`
     /// namespace (unless the link poisoned it — `poisoned_candidates`).
-    Namespace(String),
+    /// A source module (`json: false`) asked for with `type: "json"`
+    /// rejects instead.
+    Namespace { ns: String, json: bool },
     /// The file exists but is not module code tr compiles — ParseModule
     /// failed (§16.2.1.6 HostLoadImportedModule; a lex / parse error or
     /// a §16.2.1.1 top-level early error): reject with a SyntaxError
@@ -96,12 +101,11 @@ pub(super) fn seed_candidates(
             let target = match probe {
                 Ok(path) => {
                     let ns_name = format!("__dyn_ns_c{k}");
+                    let json = path.extension().is_some_and(|e| e == "json");
                     work.push_back(WorkItem::namespace(path, ns_name.clone()));
-                    DynTarget::Namespace(ns_name)
+                    DynTarget::Namespace { ns: ns_name, json }
                 }
-                Err(msg) => {
-                    DynTarget::SyntaxError(format!("module '{lit}' failed to parse: {msg}"))
-                }
+                Err(msg) => DynTarget::SyntaxError(format!("module '{lit}' failed to load: {msg}")),
             };
             table.push((lit, target));
         }
@@ -113,12 +117,17 @@ pub(super) fn seed_candidates(
 /// resolve to loadable module files. Must run BEFORE the BFS pops any
 /// lib (the arena then only holds the entry's expressions).
 ///
+/// A `.json` file is a candidate only when its literal is spelled as
+/// some `import()` call's specifier argument: any string naming a data
+/// file (`readFileSync("./data.json")`) would otherwise compile the
+/// whole document into the program.
+///
 /// A candidate is accepted when:
 /// - the literal is relative (`./` / `../`) — bare names are package
 ///   specifiers, absolute paths are not module code we bake;
 /// - it resolves to an existing file ([`find_module_file`], which
 ///   probes extensions and `index` files in bun's order). A file tr
-///   cannot load yet (`.cts`, and `.json` through `import()`, ...) is
+///   cannot load yet (`.cts`, an invalid `.json` document, ...) is
 ///   a candidate that rejects with that reason;
 /// - a speculative parse succeeds (the file may be any bytes — a
 ///   candidate must not turn the build into a parse error). A file
@@ -127,7 +136,9 @@ pub(super) fn seed_candidates(
 ///   (`Err(reason)` here, `DynTarget::SyntaxError` in the table) —
 ///   §16.2.1.6 HostLoadImportedModule's failed ParseModule, which a
 ///   miss's TypeError would misname (test262 `eval-script-code-
-///   target`: a Script-only body imported as a module);
+///   target`: a Script-only body imported as a module). One whose own
+///   `type: "json"` request reaches a source file rejects the same way
+///   (the load fails, as `json_requests::check` fails it on a walk);
 /// - its UNMANGLABLE names don't collide with the entry's reserved
 ///   names or an earlier candidate's injected face (see module doc);
 ///   every other collision deconflicts at walk time.
@@ -140,6 +151,7 @@ fn collect_candidates(
     let mut seen_lits: HashSet<&str> = HashSet::new();
     let mut seen_paths: HashSet<PathBuf> = HashSet::new();
     let mut out: Vec<(String, Result<PathBuf, String>)> = Vec::new();
+    let specifiers = import_call_specifiers(ast);
     for e in &ast.exprs {
         let Expr::String(lit) = e else { continue };
         // A specifier with a lone surrogate names no file.
@@ -151,15 +163,13 @@ fn collect_candidates(
             continue;
         }
         let path = match find_module_file(base_dir, lit, conditions) {
+            // a JSON module injects only its default binding, under a
+            // minted name, so it has no face to reserve
             Ok(Some(path)) if path.extension().is_some_and(|e| e == "json") => {
-                out.push((
-                    lit.to_string(),
-                    Err(format!(
-                        "import {lit}: {} is a .json file; tr loads a JSON module \
-                         only through a static import yet",
-                        path.display()
-                    )),
-                ));
+                if specifiers.contains(lit) && seen_paths.insert(path.clone()) {
+                    let doc = super::load_json::read_document(&path).map(|_| path);
+                    out.push((lit.to_string(), doc));
+                }
                 continue;
             }
             Ok(Some(path)) => path,
@@ -182,6 +192,12 @@ fn collect_candidates(
             }
             None => continue,
         };
+        let dir = path.parent().unwrap_or(base_dir);
+        if let Err(msg) = super::load_json::json_requests::check(&probe.stmts, dir, conditions) {
+            seen_paths.insert(path);
+            out.push((lit.to_string(), Err(msg)));
+            continue;
+        }
         if unmanglable_names(&probe)
             .iter()
             .any(|n| reserved.blocks(n, &path))
@@ -211,6 +227,25 @@ fn collect_candidates(
         }
         seen_paths.insert(path.clone());
         out.push((lit.to_string(), Ok(path)));
+    }
+    out
+}
+
+/// The string literals spelled directly as an `import()` specifier.
+fn import_call_specifiers(ast: &Ast) -> HashSet<&str> {
+    let mut out = HashSet::new();
+    for e in &ast.exprs {
+        let Expr::Call { callee, args } = e else {
+            continue;
+        };
+        if !matches!(&ast.exprs[callee.0 as usize], Expr::Ident(n) if n == DISPATCHER_NAME) {
+            continue;
+        }
+        if let Some(Expr::String(lit)) = args.first().map(|a| &ast.exprs[a.0 as usize])
+            && let Some(lit) = lit.as_str()
+        {
+            out.insert(lit);
+        }
     }
     out
 }
@@ -247,3 +282,6 @@ fn unmanglable_names(probe: &Ast) -> HashSet<String> {
     }
     out
 }
+
+#[cfg(test)]
+mod tests;

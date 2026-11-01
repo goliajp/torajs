@@ -3,8 +3,19 @@
 
 mod regs;
 
+pub use regs::Enc;
+
+use torajs_core::ssa::{FuncId, Function};
+
 use super::Isa;
+use crate::CompiledFunction;
+use crate::compile::body_emit::emit_body;
+use crate::compile::pin_reg::PinRole;
+use crate::compile::throw_reg::Role;
+use crate::compile::{EmittedBody, ModuleFacts, compile_function, compile_function_at_with_loops};
+use crate::frame::FrameLayout;
 use crate::reg::{Fpr, Gpr};
+use crate::regalloc::Assignment;
 
 #[derive(Copy, Clone, Default, Debug)]
 pub struct Arm64;
@@ -130,6 +141,37 @@ impl Isa for Arm64 {
     const PIN_LEN: Gpr = Gpr::X27;
     const PIN_DATA: Gpr = Gpr::X28;
     const PIN_SCALARS: &'static [Gpr] = &[Gpr::X26, Gpr::X25];
+
+    // compile_with_role is the only caller: inlined there, the retry
+    // keeps the shape it had before it moved here
+    #[inline(always)]
+    fn emit_function(
+        func: &Function,
+        alloc: &Assignment,
+        facts: &ModuleFacts,
+        frame: &FrameLayout,
+        roles: (Role, PinRole),
+    ) -> EmittedBody {
+        // a TBZ / TBNZ that cannot reach its target: emit again without
+        // them; a conditional branch that cannot (a body past 1 MiB): emit
+        // again with every one in the long form
+        emit_body(func, alloc, facts, frame, roles, (true, false))
+            .or_else(|| emit_body(func, alloc, facts, frame, roles, (false, false)))
+            .or_else(|| emit_body(func, alloc, facts, frame, roles, (false, true)))
+            .expect("with long conditional branches every displacement fits")
+    }
+
+    fn compile_module_function(
+        func: &Function,
+        id: FuncId,
+        facts: &ModuleFacts,
+    ) -> (CompiledFunction, Vec<(u32, u32)>) {
+        compile_function_at_with_loops::<Self>(func, id, facts)
+    }
+
+    fn compile_function(func: &Function) -> CompiledFunction {
+        compile_function::<Self>(func)
+    }
 }
 
 #[cfg(test)]

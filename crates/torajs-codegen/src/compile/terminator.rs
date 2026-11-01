@@ -17,7 +17,8 @@ use torajs_core::ssa::{BlockId, Terminator};
 
 use super::landing::Landing;
 use super::operand::{self, materialize_operand_fpr, materialize_operand_gpr};
-use super::{OP_SCRATCH_LHS, bittest, brfuse, write_u32};
+use super::terminator_plan::{Next, cond_plan};
+use super::{OP_SCRATCH_LHS, bittest, brfuse, brfuse_emit, write_u32};
 use crate::enc::{b_imm26, brk_imm16, cbnz_x, cbz_x, mov_d_reg, mov_x_reg, movz_imm, ret};
 use crate::frame::FrameLayout;
 use crate::isa::{Arm64, Isa};
@@ -32,14 +33,6 @@ pub(super) enum BranchKind {
     Imm19,
     /// TBZ / TBNZ — 14-bit signed displacement at bits 18-5 (±32 KiB).
     Imm14,
-}
-
-/// The block being emitted, and the final identity of the block whose
-/// code follows it.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct Next {
-    pub(super) here: BlockId,
-    pub(super) resolved: Option<BlockId>,
 }
 
 /// What the terminator does with the throw register
@@ -248,7 +241,9 @@ pub(super) fn emit_terminator(
                     return;
                 }
                 let trailing = trailing.then_some(other);
-                brfuse::emit_fused_condbr(bytes, fixups, fc, invert, br_target, trailing, alloc);
+                brfuse_emit::emit_fused_condbr(
+                    bytes, fixups, fc, invert, br_target, trailing, alloc,
+                );
                 return;
             }
             // Materialize the Bool cond into a GPR scratch. If the
@@ -284,57 +279,11 @@ pub(super) fn emit_terminator(
     }
 }
 
-/// How a CondBr to `then_blk` / `else_blk` branches: whether on the
-/// inverted condition, the (branch target, other successor) pair, and
-/// whether a trailing B to the other successor follows.
-fn cond_plan(
-    landing: &Landing,
-    next: Next,
-    then_blk: BlockId,
-    else_blk: BlockId,
-) -> (bool, (BlockId, BlockId), bool) {
-    let to_else = landing.resolve(else_blk);
-    let else_falls = Some(to_else) == next.resolved;
-    // Layout-driven flip: when the then-target is the fall-through
-    // block, branch on the inverted predicate to the else-target
-    // instead — the hot successor (loop bodies sit right after their
-    // header) runs on the not-taken path and the trailing B disappears.
-    let then_falls = !else_falls && Some(landing.resolve(then_blk)) == next.resolved;
-    let trailing = !then_falls && !else_falls;
-    // With no fall-through, a loop's back edge (to this block or to a
-    // block on the path into it) takes the conditional branch and the
-    // trailing B, run once on the way out, takes the exit: an iteration
-    // pays one branch.
-    let back_on_else = trailing
-        && landing.goes_back(next.here, else_blk)
-        && !landing.goes_back(next.here, then_blk);
-    let invert = then_falls || back_on_else;
-    let pair = if invert {
-        (else_blk, then_blk)
-    } else {
-        (then_blk, else_blk)
-    };
-    (invert, pair, trailing)
-}
-
-/// `true` iff `term` can hand control to the next block in layout
-/// without a branch — the same fall-through tests `emit_terminator`
-/// uses to elide or flip its branches.
-pub(super) fn falls_through(term: &Terminator, landing: &Landing, next: Next) -> bool {
-    let lands_next = |t: &BlockId| Some(landing.resolve(*t)) == next.resolved;
-    match term {
-        Terminator::Ret(_) | Terminator::Unreachable => false,
-        Terminator::Br(t) => lands_next(t),
-        Terminator::CondBr {
-            then_blk, else_blk, ..
-        } => lands_next(then_blk) || lands_next(else_blk),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::compile_function;
     use crate::enc::{nop, ret};
+    use crate::isa::Arm64;
     use crate::reg::Gpr;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, IPred, Inst, InstKind, Operand, Terminator, Type, ValueId,
@@ -391,7 +340,7 @@ mod tests {
             ],
             current_origin: None,
         };
-        let bytes = compile_function(&func).bytes;
+        let bytes = compile_function::<Arm64>(&func).bytes;
         let words: Vec<u32> = bytes
             .chunks(4)
             .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
@@ -461,7 +410,7 @@ mod tests {
             ],
             current_origin: None,
         };
-        compile_function(&func)
+        compile_function::<Arm64>(&func)
             .bytes
             .chunks(4)
             .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
@@ -538,7 +487,7 @@ mod tests {
             blocks,
             current_origin: None,
         };
-        compile_function(&func)
+        compile_function::<Arm64>(&func)
             .bytes
             .chunks(4)
             .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
@@ -655,7 +604,7 @@ mod tests {
             blocks,
             current_origin: None,
         };
-        let words: Vec<u32> = compile_function(&func)
+        let words: Vec<u32> = compile_function::<Arm64>(&func)
             .bytes
             .chunks(4)
             .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
@@ -695,7 +644,7 @@ mod tests {
         }
         f.set_term(b1, Terminator::Ret(Some(Operand::Value(v))));
         f.set_term(b2, Terminator::Ret(Some(Operand::ConstI64(0))));
-        let bytes = compile_function(&f).bytes;
+        let bytes = compile_function::<Arm64>(&f).bytes;
         let words: Vec<u32> = (bytes.as_chunks::<4>().0.iter())
             .map(|c| u32::from_le_bytes(*c))
             .collect();

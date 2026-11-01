@@ -74,9 +74,15 @@ pub(super) struct ResolveState {
     /// ExprId.
     pub(super) default_bound_as: HashMap<PathBuf, String>,
     pub(super) ledger: static_resolution::LedgerState,
-    /// Module-evaluation statements per dynamic-import candidate,
-    /// keyed by its `__dyn_ns_c<k>` alias — see `LibRequest::deferred`.
-    pub(super) dyn_eval_bodies: HashMap<String, Vec<Stmt>>,
+    /// Whether the entry's static closure is still being walked —
+    /// [`super::load_lib::pop_phased`] clears it once that drains.
+    pub(super) static_phase: bool,
+    /// The module bodies an `import()` runs — see `dyn_body`.
+    pub(super) dyn_bodies: super::dyn_body::DynBodies,
+    /// Every module a walk reached before the static closure drained:
+    /// its body runs at program start, never at an `import()`
+    /// (`dyn_body::evaluation_role`).
+    pub(super) runs_at_startup: HashSet<PathBuf>,
     /// The `import defer` groups — see `defer_phase`.
     pub(super) defer: super::defer_phase::DeferState,
     /// Type imports seen in any walked module, as (source path,
@@ -95,7 +101,7 @@ pub(super) struct ResolveState {
 }
 
 impl ResolveState {
-    pub(super) fn new(ast: &Ast, base_dir: &Path, conditions: &[&str]) -> Self {
+    pub(super) fn new(ast: &Ast, base_dir: &Path, conditions: &[&str], dyn_off: bool) -> Self {
         ResolveState {
             closure_files: Vec::new(),
             injected_names: HashMap::new(),
@@ -118,7 +124,9 @@ impl ResolveState {
             ambiguous_locals: HashSet::new(),
             default_bound_as: HashMap::new(),
             ledger: static_resolution::LedgerState::default(),
-            dyn_eval_bodies: HashMap::new(),
+            static_phase: true,
+            dyn_bodies: super::dyn_body::DynBodies::new(dyn_off),
+            runs_at_startup: HashSet::new(),
             defer: Default::default(),
             type_aliases: entry_type_aliases(ast, base_dir, conditions),
         }

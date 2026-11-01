@@ -28,18 +28,8 @@
 use torajs_core::ssa::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    Function, Inst, InstKind, Module, Operand, THROW_ACTIVE_SYM, Type, ValueId, WEAKREF_ACTIVE_SYM,
+    Function, InstKind, Module, Operand, THROW_ACTIVE_SYM, Type, ValueId, WEAKREF_ACTIVE_SYM,
 };
-
-use super::operand::{materialize_operand_fpr, materialize_operand_gpr, operand_is_f64};
-use super::{
-    FP_SCRATCH_LHS, FP_SCRATCH_RESULT, OP_SCRATCH_LHS, OP_SCRATCH_RESULT_GPR, OP_SCRATCH_RHS,
-    write_def_spill_fpr, write_def_spill_gpr, write_u32,
-};
-use crate::enc::{adrp, ldr_d_imm12, ldr_x_imm12, str_d_imm12, str_x_imm12};
-use crate::reg::Gpr;
-use crate::regalloc::Assignment;
-use crate::reloc::{Reloc, RelocKind};
 
 /// The planned folds of one function: the `GlobalRef`s that emit
 /// nothing, the ones that emit only their page, and the accesses that
@@ -54,8 +44,8 @@ pub(super) struct GlobalAccesses {
 /// A folded access: its symbol, and the address whose register holds
 /// the page already, if one does.
 pub(super) struct Access {
-    sym: String,
-    page: Option<ValueId>,
+    pub(super) sym: String,
+    pub(super) page: Option<ValueId>,
 }
 
 impl GlobalAccesses {
@@ -173,109 +163,10 @@ pub(super) fn plan(
     out
 }
 
-/// A paged address: `ADRP` alone into the address's register.
-pub(super) fn emit_paged(
-    bytes: &mut Vec<u8>,
-    relocs: &mut Vec<Reloc>,
-    inst: &Inst,
-    sym: &str,
-    alloc: &Assignment,
-) {
-    let r = inst.result.expect("GlobalRef must have result");
-    let (dst, spill_off) = alloc.def_gpr(r, OP_SCRATCH_RESULT_GPR);
-    emit_page(bytes, relocs, dst, sym);
-    write_def_spill_gpr(bytes, spill_off, dst);
-}
-
-/// The register holding the page an access reads through: the paged
-/// address's, or `fresh` after an `ADRP` into it.
-fn page_base(
-    bytes: &mut Vec<u8>,
-    relocs: &mut Vec<Reloc>,
-    acc: &Access,
-    fresh: Gpr,
-    alloc: &Assignment,
-) -> Gpr {
-    match acc.page {
-        Some(p) => materialize_operand_gpr(bytes, &Operand::Value(p), fresh, alloc),
-        None => {
-            emit_page(bytes, relocs, fresh, &acc.sym);
-            fresh
-        }
-    }
-}
-
-/// `ADRP base, page(sym)` with its `Page21` reloc; the access that
-/// follows carries the `PageOff12`.
-fn emit_page(bytes: &mut Vec<u8>, relocs: &mut Vec<Reloc>, base: Gpr, sym: &str) {
-    relocs.push(Reloc {
-        byte_offset: bytes.len() as u32,
-        kind: RelocKind::Page21 {
-            target_sym: sym.to_string(),
-        },
-    });
-    write_u32(bytes, adrp(base, 0));
-}
-
-fn emit_access(bytes: &mut Vec<u8>, relocs: &mut Vec<Reloc>, word: u32, sym: &str) {
-    relocs.push(Reloc {
-        byte_offset: bytes.len() as u32,
-        kind: RelocKind::PageOff12 {
-            target_sym: sym.to_string(),
-        },
-    });
-    write_u32(bytes, word);
-}
-
-/// Emit a planned access: the address page into a base register (or
-/// the paged address's own), then the load or store with the page
-/// offset as its immediate. Register choices mirror `emit_load` /
-/// `emit_store`.
-pub(super) fn emit(
-    bytes: &mut Vec<u8>,
-    relocs: &mut Vec<Reloc>,
-    inst: &Inst,
-    acc: &Access,
-    alloc: &Assignment,
-) {
-    let sym = acc.sym.as_str();
-    match &inst.kind {
-        InstKind::Load(ty, _, _) => {
-            let vid = inst.result.expect("Load must have result");
-            if *ty == Type::F64 {
-                let (dst, spill_off) = alloc.def_fpr(vid, FP_SCRATCH_RESULT);
-                let base = page_base(bytes, relocs, acc, OP_SCRATCH_LHS, alloc);
-                emit_access(bytes, relocs, ldr_d_imm12(dst, base, 0), sym);
-                write_def_spill_fpr(bytes, spill_off, dst);
-            } else {
-                let (dst, spill_off) = alloc.def_gpr(vid, OP_SCRATCH_RESULT_GPR);
-                let base = page_base(bytes, relocs, acc, dst, alloc);
-                emit_access(bytes, relocs, ldr_x_imm12(dst, base, 0), sym);
-                write_def_spill_gpr(bytes, spill_off, dst);
-            }
-        }
-        InstKind::Store(val, _, _) => {
-            let word = if super::store_pair::zero_word(val) {
-                let base = page_base(bytes, relocs, acc, OP_SCRATCH_RHS, alloc);
-                str_x_imm12(Gpr::XZR, base, 0)
-            } else if operand_is_f64(val, alloc) {
-                let rs = materialize_operand_fpr(bytes, val, FP_SCRATCH_LHS, OP_SCRATCH_LHS, alloc);
-                let base = page_base(bytes, relocs, acc, OP_SCRATCH_RHS, alloc);
-                str_d_imm12(rs, base, 0)
-            } else {
-                let rs = materialize_operand_gpr(bytes, val, OP_SCRATCH_LHS, alloc);
-                let base = page_base(bytes, relocs, acc, OP_SCRATCH_RHS, alloc);
-                str_x_imm12(rs, base, 0)
-            };
-            emit_access(bytes, relocs, word, sym);
-        }
-        _ => unreachable!("global_access plans only loads and stores"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::{ModuleFacts, compile_function_in};
+    use crate::isa::Arm64;
     use crate::reloc::RelocKind;
     use torajs_core::ssa::{
         BinOp, Function, Inst, InstKind, Operand, THROW_ACTIVE_SYM, Terminator, Type, ValueId,
@@ -296,7 +187,7 @@ mod tests {
 
     /// The word each PageOff12 reloc of `f` sits on.
     fn compile(f: &Function) -> Vec<u32> {
-        let c = compile_function_in(f, &facts());
+        let c = compile_function_in::<Arm64>(f, &facts());
         let words: Vec<u32> = c
             .bytes
             .as_chunks::<4>()
@@ -345,7 +236,7 @@ mod tests {
 
     #[test]
     fn accesses_sharing_an_address_share_its_page() {
-        let c = compile_function_in(&load_of("g64", Type::I64, 2), &facts());
+        let c = compile_function_in::<Arm64>(&load_of("g64", Type::I64, 2), &facts());
         let lo12 = compile(&load_of("g64", Type::I64, 2));
         assert_eq!(lo12.len(), 2);
         assert!(lo12.iter().all(|w| is(*w, LDR_X_IMM)), "{lo12:x?}");

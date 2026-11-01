@@ -1,0 +1,318 @@
+//! Which walk of a module collects the body statements an `import()`
+//! runs, and where they wait. A module the entry's static closure
+//! reaches runs its body at program start; one only an `import()`
+//! reaches runs it when that import is evaluated (§16.2.1.5.3) — the
+//! candidate itself in its `__dyn_eval_c<k>`, a module below it in a
+//! `__dyn_eval_m<j>` of its own that the candidate calls first.
+//!
+//! All of it hangs on one switch for the whole program,
+//! [`DynBodies::enabled`]: it is on only when nothing past the static
+//! closure but the entry runs more than function declarations at
+//! program start — no module a side-effect clause (`import "./x"`,
+//! `import {} from "./x"`) requested past it, which ran in place
+//! there, and none that does not [`splits`], the candidates included,
+//! whose declarations initialize there, and none an `import defer`
+//! group walked, whose body waits for its namespace's first read
+//! (`defer_phase`). Such a module may set state a
+//! waiting body reads, read state one sets, or print around it, so
+//! moving bodies to the import reorders them against it. No bound
+//! smaller than the program holds: two candidates' graphs share every
+//! static module, so state passes from a module below one candidate to
+//! one below another through it, and a candidate below another
+//! candidate is called from that one's import. A module that splits
+//! declares only functions, which §16.2.1.6.4 instantiates before any
+//! body runs, so with the switch on the function declarations land at
+//! program start as the spec has them and nothing else runs there.
+//!
+//! The switch is known only once a walk is over ([`resolve`]); the
+//! first takes it off and records what decides it. With it off every
+//! path is the one the build before the import-time bodies took:
+//! - a candidate's walk collects its declaration-free statements, any
+//!   other collects nothing: no module is collected for itself, and a
+//!   module walked earlier (statically, or by a side-effect clause)
+//!   does not keep a candidate from collecting ([`evaluation_role`])
+//! - every candidate runs the statements it collected, a side-effect
+//!   clause having requested it or not ([`DynBodies::candidate_bodies`])
+//! - no `__dyn_eval_m<j>` is built and no candidate calls another
+//!   one's or a module's evaluation function (`splice`)
+//! - a candidate's evaluation function is built as before: its body is
+//!   dropped for a top-level `await` only, and its memo has no done or
+//!   re-entered state (`dyn_import_eval::synth_eval_fn`)
+//!
+//! Deviations left with the switch on:
+//! - a candidate's own declarations initialize at program start; only
+//!   its declaration-free statements wait (`dyn_import_eval`)
+//! - a candidate's namespace request of a module an earlier namespace
+//!   walk already reached binds the fields that walk recorded without
+//!   walking it (`repeat_request::align_repeat_request`): with two
+//!   candidates that both `export *` from x, evaluating only the second
+//!   never runs x's body
+//! - each memo of a cycle keeps its own error, where §16.2.1.6.1.3
+//!   gives the whole strongly connected component one
+//!   `[[EvaluationError]]`
+
+use crate::ast::{Ast, Stmt};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use super::resolve_state::ResolveState;
+use super::static_resolution::EntrySeed;
+
+mod splits;
+pub(super) use splits::{runs_anything, splits};
+
+/// The statements that wait for an `import()`.
+#[derive(Default)]
+pub(super) struct DynBodies {
+    /// Per dynamic-import candidate, keyed by its `__dyn_ns_c<k>` alias.
+    by_candidate: HashMap<String, Vec<Stmt>>,
+    /// Per module only an `import()` reaches and that is no candidate
+    /// itself, in the order the walk first met them.
+    by_module: Vec<(PathBuf, Vec<Stmt>)>,
+    /// Every module a walk collected statements of, for a candidate or
+    /// for itself: no later walk collects it as a module of its own.
+    collected: HashSet<PathBuf>,
+    /// Every module a side-effect clause requested, whether or not the
+    /// request was walked (`repeat_request::align_and_filter`).
+    side_effect_requested: HashSet<PathBuf>,
+    /// Every module first walked past the static closure that runs more
+    /// than functions at program start: a side-effect walk ran it in
+    /// place, or it does not [`splits`], candidates included; or one an
+    /// `import defer` group walked.
+    startup_effects: HashSet<PathBuf>,
+    /// The walk takes the switch off from the first request.
+    off: bool,
+}
+
+/// Where one walk sends its declaration-free statements.
+pub(super) enum Collect {
+    /// In place (an evaluating static walk) or nowhere.
+    None,
+    Candidate(String),
+    Module,
+    /// The module's own body in an `import defer` group
+    /// (`defer_phase::body_slot`).
+    Waiting,
+}
+
+pub(super) struct Role {
+    pub(super) evaluate: bool,
+    pub(super) defer_body: bool,
+    pub(super) collect: Collect,
+}
+
+impl DynBodies {
+    pub(super) fn new(off: bool) -> Self {
+        DynBodies {
+            off,
+            ..Default::default()
+        }
+    }
+
+    /// The switch every import-time body hangs on (module doc). It only
+    /// turns off as the walk goes, so a walk that ends with it on took
+    /// every decision with it on.
+    pub(super) fn enabled(&self) -> bool {
+        !self.off && self.startup_effects.is_empty()
+    }
+
+    /// The switch the program wants, read off a walk that took it off.
+    pub(super) fn wanted(&self) -> bool {
+        self.startup_effects.is_empty()
+    }
+
+    /// The list a walk with this role collects into
+    /// (`LibRequest::deferred`).
+    pub(super) fn slot(&mut self, collect: Collect, path: &Path) -> Option<&mut Vec<Stmt>> {
+        match collect {
+            Collect::None | Collect::Waiting => None,
+            Collect::Candidate(alias) => {
+                self.collected.insert(path.to_path_buf());
+                Some(self.by_candidate.entry(alias).or_default())
+            }
+            Collect::Module => {
+                self.collected.insert(path.to_path_buf());
+                self.by_module.push((path.to_path_buf(), Vec::new()));
+                self.by_module.last_mut().map(|(_, body)| body)
+            }
+        }
+    }
+
+    pub(super) fn note_request(&mut self, path: &Path, side_effect_only: bool) {
+        if side_effect_only {
+            self.side_effect_requested.insert(path.to_path_buf());
+        }
+    }
+
+    /// The collected modules whose bodies wait for an `import()`, the
+    /// switch on: never one a side-effect clause requested — the first
+    /// such request that passed the ledger ran it in place (a
+    /// side-effect walk never collects, and a collecting walk leaves no
+    /// `__eval` to turn it away).
+    pub(super) fn deferred_modules(&self) -> impl Iterator<Item = &(PathBuf, Vec<Stmt>)> {
+        self.by_module
+            .iter()
+            .filter(|(p, _)| !self.side_effect_requested.contains(p))
+    }
+
+    /// Per candidate alias, the statements its evaluation function runs.
+    /// With the switch on, none for one a side-effect clause requested,
+    /// whose walk ran its body in place at program start (§16.2.1.5.3:
+    /// evaluated once).
+    pub(super) fn candidate_bodies(
+        &self,
+        dyn_roots: &[(PathBuf, String)],
+    ) -> HashMap<String, Vec<Stmt>> {
+        let mut out = self.by_candidate.clone();
+        if self.enabled() {
+            for (path, alias) in dyn_roots {
+                if self.side_effect_requested.contains(path) {
+                    out.remove(alias);
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Runs `walk` — the whole resolution, told whether the switch starts
+/// off, answering its files and [`DynBodies::wanted`] — with it off,
+/// then again from the entry as parsed with it on only when that walk
+/// wants it on: a program the switch stays off for is walked once. A
+/// second walk that fails fails the build; the first walk's answer is
+/// the one known wrong for this program.
+pub(super) fn resolve<T>(
+    ast: &mut Ast,
+    mut walk: impl FnMut(&mut Ast, bool) -> Result<Option<(T, bool)>, String>,
+) -> Result<T, String> {
+    // only an `import()` leads a walk past the static closure
+    let parsed = ast.dyn_import_present.then(|| ast.clone());
+    // `ended_off` holds only for a walk that started on
+    let (off_files, wanted) = walk(ast, true)?.expect("a walk that starts off ends off");
+    let Some(parsed) = parsed.filter(|_| wanted) else {
+        return Ok(off_files);
+    };
+    *ast = parsed;
+    Ok(walk(ast, false)?
+        .expect("a walk the switch was wanted on for ends on")
+        .0)
+}
+
+/// Whether a walk that started with the switch on ended with it off,
+/// its paths then neither the off nor the on ones. Never, as [`resolve`]
+/// starts one only after an off walk that recorded no startup effect,
+/// and the on walk visits a subset of what the off walk did, in the
+/// same order: a walk queues import declarations and re-export clauses
+/// whatever it does with the other statements, and only a static walk
+/// writes the `__eval` that keeps a later request out. The on walk may
+/// visit less: a `Collect::Module` walk defers its body, so its hidden
+/// declarations land, and a later request of a name one landed under
+/// is dropped by `filter_request`. The argument needs this direction:
+/// an input [`evaluation_role`] records an effect from that the off
+/// walk never met, the on walk never meets either.
+pub(super) fn ended_off(st: &ResolveState) -> bool {
+    !st.dyn_bodies.off && !st.dyn_bodies.enabled()
+}
+
+/// [`super::repeat_request::evaluation_role`] plus the walk that
+/// collects a body for an `import()`. A candidate that is the entry
+/// itself has no body to run at its import: the entry IS the program,
+/// already evaluating (§16.2.1.5.3).
+///
+/// Every walk past the static closure first records whether its module
+/// runs more than functions at program start
+/// (`DynBodies::startup_effects`). With the switch off, a candidate's
+/// walk collects its statements and no other walk does. With it on, a
+/// module first met once the static closure drained, that no candidate
+/// names and no walk collected before, collects on its first
+/// non-side-effect walk when [`splits`] holds, and writes no `__eval`;
+/// a side-effect walk of one turns the switch off. A candidate's walk
+/// does not collect a
+/// module an earlier walk collected as its own, but calls that one's
+/// evaluation function (`splice::candidate_deps`). A walk of an
+/// `import defer` group (`deferred_group`) collects the module's own
+/// body on its first walk, the switch on or off.
+// the request fields plus the resolver state
+#[allow(clippy::too_many_arguments)]
+pub(super) fn evaluation_role(
+    st: &mut ResolveState,
+    ast: &Ast,
+    lib_section: &[Stmt],
+    target_path: &Path,
+    entry_seed: &EntrySeed,
+    side_effect_only: bool,
+    namespace_alias: &Option<String>,
+    deferred_group: bool,
+) -> Role {
+    let dyn_candidate = namespace_alias
+        .as_ref()
+        .is_some_and(|a| entry_seed.dyn_roots.iter().any(|(_, n)| n == a));
+    let (evaluate, defer_body) = super::repeat_request::evaluation_role(
+        &mut st.injected_names,
+        target_path,
+        entry_seed.entry_path.as_deref(),
+        side_effect_only,
+        st.static_phase,
+        dyn_candidate,
+        deferred_group,
+    );
+    if st.static_phase {
+        st.runs_at_startup.insert(target_path.to_path_buf());
+    }
+    // a system call: only the walks of an `import()` ask
+    let is_entry = || target_path.canonicalize().ok() == entry_seed.entry_path;
+    // already in: a static module
+    if !st.static_phase
+        && !st.runs_at_startup.contains(target_path)
+        && (side_effect_only || st.defer.walking.is_some() || !splits(ast, lib_section))
+        && !is_entry()
+    {
+        st.dyn_bodies
+            .startup_effects
+            .insert(target_path.to_path_buf());
+    }
+    let bodies = &st.dyn_bodies;
+    let collect = if deferred_group {
+        if defer_body {
+            Collect::Waiting
+        } else {
+            Collect::None
+        }
+    } else if !bodies.enabled() {
+        if defer_body && !is_entry() {
+            namespace_alias
+                .clone()
+                .map_or(Collect::None, Collect::Candidate)
+        } else {
+            Collect::None
+        }
+    // a static side-effect walk already ran it (its ledger holds `__se`,
+    // not `__eval`)
+    } else if defer_body
+        && !st.runs_at_startup.contains(target_path)
+        && !bodies.by_module.iter().any(|(p, _)| p == target_path)
+        && !is_entry()
+    {
+        namespace_alias
+            .clone()
+            .map_or(Collect::None, Collect::Candidate)
+    } else if !st.static_phase
+        && !dyn_candidate
+        && !st.runs_at_startup.contains(target_path)
+        && !entry_seed.dyn_roots.iter().any(|(p, _)| p == target_path)
+        && !bodies.collected.contains(target_path)
+        && !is_entry()
+    {
+        // the switch held past the record above: no side-effect walk,
+        // and the module splits
+        Collect::Module
+    } else {
+        Collect::None
+    };
+    let defer_body = defer_body || matches!(collect, Collect::Module);
+    Role {
+        evaluate,
+        defer_body,
+        collect,
+    }
+}

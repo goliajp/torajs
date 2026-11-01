@@ -368,6 +368,7 @@ fn mergeable(a: View, b: View, exact: bool, call_sites: &[u32]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use crate::isa::Arm64;
     use crate::linear_scan::allocate_linear_scan;
     use crate::reg::Reg;
     use torajs_core::ssa::{
@@ -437,7 +438,7 @@ mod tests {
     }
 
     fn home(f: &Function, n: u32) -> Reg {
-        allocate_linear_scan(f).of(ValueId(n))
+        allocate_linear_scan::<Arm64>(f).of(ValueId(n))
     }
 
     /// `i = 0; do { j = i + 1 } while (j < 10)` after φ destruction:
@@ -489,7 +490,7 @@ mod tests {
                 Terminator::Ret(Some(v(4))),
             )],
         );
-        let a = allocate_linear_scan(&f);
+        let a = allocate_linear_scan::<Arm64>(&f);
         assert_ne!(a.of(ValueId(1)), a.of(ValueId(2)));
     }
 
@@ -529,7 +530,7 @@ mod tests {
         let kind = InstKind::BinOp(BinOp::FAdd, v(r.0), v(x.0));
         let t = f.append_inst(b, kind, Type::F64, None);
         f.set_term(b, Terminator::Ret(Some(v(t.0))));
-        let alloc = allocate_linear_scan(&f);
+        let alloc = allocate_linear_scan::<Arm64>(&f);
         assert!(matches!(alloc.of(w), Reg::Fpr(_)));
         assert_ne!(alloc.of(w), alloc.of(x));
     }
@@ -568,7 +569,7 @@ mod tests {
                 ),
             ],
         );
-        let a = allocate_linear_scan(&f);
+        let a = allocate_linear_scan::<Arm64>(&f);
         assert_eq!(a.of(ValueId(1)), a.of(ValueId(2)));
         assert_eq!(a.of(ValueId(1)), a.of(ValueId(3)));
     }
@@ -617,7 +618,7 @@ mod tests {
             &[],
             vec![block(0, insts, Terminator::Ret(Some(v(acc))))],
         );
-        let alloc = allocate_linear_scan(&f);
+        let alloc = allocate_linear_scan::<Arm64>(&f);
         assert_eq!(alloc.of(ValueId(a)), alloc.of(ValueId(b)));
         assert!(
             (1..=n).any(|i| matches!(alloc.of(ValueId(i)), Reg::SpillGpr(_))),

@@ -1,22 +1,27 @@
 //! A function compiled as one of its module's: what its codegen reads
 //! of the module around it, the throw register role the module gives
-//! it (compile/throw_reg.rs), which reserves x21 out of its register
-//! pool and guards its frame, and its pin role (compile/pin_reg.rs).
+//! it (compile/throw_reg.rs), which reserves the ISA's throw register
+//! out of its register pool and guards its frame, and its pin role
+//! (compile/pin_reg.rs).
 
 use torajs_core::ssa::id_hash::HashSet;
 use torajs_core::ssa::{FuncId, Function, Module, Type};
 
 use super::pin_reg::{PinPlan, PinRole};
 use super::throw_reg::{Role, ThrowRegPlan};
-use super::{CompiledFunction, InlineSites, emit_body, global_access, sibcall};
+use super::{CompiledFunction, InlineSites, global_access, sibcall};
 use crate::frame::FrameLayout;
-use crate::isa::{Arm64, Isa};
+use crate::isa::Isa;
 use crate::regalloc::Assignment;
 
-/// Production entry: the module's function `id`, compiled with the
-/// module's facts.
-pub fn compile_function_at(func: &Function, id: FuncId, facts: &ModuleFacts) -> CompiledFunction {
-    compile_function_at_with_loops(func, id, facts).0
+/// [`compile_function_at_with_loops`] without the loop ranges.
+#[cfg(test)]
+pub(crate) fn compile_function_at<I: Isa>(
+    func: &Function,
+    id: FuncId,
+    facts: &ModuleFacts,
+) -> CompiledFunction {
+    compile_function_at_with_loops::<I>(func, id, facts).0
 }
 
 /// [`compile_function_at`], with the byte ranges `[start, end)` of the
@@ -25,19 +30,25 @@ pub fn compile_function_at(func: &Function, id: FuncId, facts: &ModuleFacts) -> 
 /// mini, Apple Silicon, one loop (objlit-optional-field-1m) ran 12-14%
 /// slower straddling such a boundary, one (collatz) did not; the
 /// readings are with the linker's `LOOP_REGION`).
-pub fn compile_function_at_with_loops(
+pub(crate) fn compile_function_at_with_loops<I: Isa>(
     func: &Function,
     id: FuncId,
     facts: &ModuleFacts,
 ) -> (CompiledFunction, Vec<(u32, u32)>) {
     let role = facts.throw_reg.role(id);
     let pin = facts.pin.role(id);
-    let mut reserved = [Arm64::THROW_REG; 5];
-    let pinned = pin.reserved();
-    reserved[1..=pinned.len()].copy_from_slice(pinned);
-    let reserved = &reserved[usize::from(!role.reads)..=pinned.len()];
-    let alloc = crate::linear_scan::allocate_linear_scan_reserving(func, facts.inline, reserved);
-    compile_with_role(func, alloc, facts, (role, pin))
+    // the throw register, then the pinned ones: at most two words and
+    // two scalars
+    let mut reserved = [I::THROW_REG; 5];
+    let mut n = 1;
+    for g in pin.reserved::<I>() {
+        reserved[n] = g;
+        n += 1;
+    }
+    let reserved = &reserved[usize::from(!role.reads)..n];
+    let alloc =
+        crate::linear_scan::allocate_linear_scan_reserving::<I>(func, facts.inline, reserved);
+    compile_with_role::<I>(func, alloc, facts, (role, pin))
 }
 
 /// What a function's codegen reads of the module around it.
@@ -65,9 +76,11 @@ pub struct ModuleFacts {
     /// access through one may carry the page offset as its scaled
     /// immediate (compile/global_access.rs).
     pub(crate) aligned8_syms: HashSet<String>,
-    /// Which functions hand a throw back in x21, and which read it.
+    /// Which functions hand a throw back in the ISA's throw register,
+    /// and which read it.
     pub(crate) throw_reg: ThrowRegPlan,
-    /// Which functions find a pinned field's words in x27 / x28.
+    /// Which functions find a pinned field's words in the ISA's pin
+    /// registers.
     pub(crate) pin: PinPlan,
 }
 
@@ -92,7 +105,7 @@ impl ModuleFacts {
     }
 }
 
-pub(super) fn compile_with_role(
+pub(super) fn compile_with_role<I: Isa>(
     func: &Function,
     alloc: Assignment,
     facts: &ModuleFacts,
@@ -103,24 +116,19 @@ pub(super) fn compile_with_role(
     // functions, so this matches the pre-callee-save layout
     // byte-for-byte; call-crossing functions get the callee-save area
     // above the spill region (offsets unchanged — see `FrameLayout`).
-    let guarded = role.guards.then_some(Arm64::THROW_REG);
+    let guarded = role.guards.then_some(I::THROW_REG);
     let frame = FrameLayout {
         zeroed: guarded,
         ..FrameLayout::with_callee_saved(
             alloc.total_frame_bytes(),
-            alloc.used_callee_gpr_mask | guarded.map_or(0, |g| 1 << g.idx()) | pin.saved_mask(),
+            alloc.used_callee_gpr_mask
+                | guarded.map_or(0, |g| 1 << g.number())
+                | pin.saved_mask::<I>(),
             alloc.used_callee_fpr_mask,
             alloc.has_calls,
         )
     };
-    // a TBZ / TBNZ that cannot reach its target: emit again without
-    // them; a conditional branch that cannot (a body past 1 MiB): emit
-    // again with every one in the long form
-    let roles = (role, pin);
-    let (bytes, relocs, loops) = emit_body(func, &alloc, facts, &frame, roles, (true, false))
-        .or_else(|| emit_body(func, &alloc, facts, &frame, roles, (false, false)))
-        .or_else(|| emit_body(func, &alloc, facts, &frame, roles, (false, true)))
-        .expect("with long conditional branches every displacement fits");
+    let (bytes, relocs, loops) = I::emit_function(func, &alloc, facts, &frame, (role, pin));
     let compiled = CompiledFunction {
         name: func.name.clone(),
         bytes,

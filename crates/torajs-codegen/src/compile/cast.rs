@@ -157,6 +157,7 @@ mod tests {
     use super::super::compile_function;
     use super::super::test_fixtures::words_to_le_bytes;
     use crate::enc;
+    use crate::isa::Arm64;
     use crate::reg::{Fpr, Gpr};
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
@@ -229,7 +230,7 @@ mod tests {
             }],
             current_origin: None,
         };
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
 
         // 1.5: 0x3FF8_0000_0000_0000   2.5: 0x4004_0000_0000_0000
         // v0 (FAdd result) → V19 (first scratch FPR after LS-3
@@ -259,7 +260,7 @@ mod tests {
             Type::F64,
             InstKind::SiToFp(Operand::ConstI64(42)),
         );
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[
             enc::movz_imm(Gpr::X9, 42, 0),
             enc::scvtf_d_x(Fpr::V0, Gpr::X9),
@@ -276,7 +277,7 @@ mod tests {
             Type::I64,
             InstKind::ZExtBoolToI64(Operand::ConstBool(true)),
         );
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[
             enc::movz_imm(Gpr::X9, 1, 0),
             enc::and_imm_one(Gpr::X0, Gpr::X9),
@@ -293,7 +294,7 @@ mod tests {
             Type::I64,
             InstKind::ZExtI32ToI64(Operand::ConstI32(42)),
         );
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[
             enc::movz_imm(Gpr::X9, 42, 0),
             enc::mov_w_reg(Gpr::X0, Gpr::X9),
@@ -310,7 +311,7 @@ mod tests {
             Type::I64,
             InstKind::PtrToInt(Operand::ConstPtrNull),
         );
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         // ConstPtrNull → materialize 0 → MOVZ x9, #0 → MOV x0, x9
         let expected = words_to_le_bytes(&[
             enc::movz_imm(Gpr::X9, 0, 0),

@@ -6,6 +6,7 @@ use torajs_core::ssa::id_hash::HashMap;
 use torajs_core::ssa::{Function, InstKind};
 
 use crate::compile::InlineSites;
+use crate::isa::Isa;
 use crate::linear_scan_sweep::Sweep;
 use crate::live_ranges::LiveRanges;
 use crate::liveness::Interval;
@@ -127,8 +128,8 @@ type Saves<R> = HashMap<u32, Vec<(R, u32)>>;
 /// register with values live in the holes of its interval
 /// (`Sweep::share`), and a reload after a call in a hole would land on
 /// the one live there.
-pub(crate) fn collect_call_saves(
-    sweep: &mut Sweep<'_>,
+pub(crate) fn collect_call_saves<I: Isa>(
+    sweep: &mut Sweep<'_, I>,
     intervals: &HashMap<u32, Interval>,
     call_sites: &[u32],
 ) -> (Saves<Reg>, Saves<Fpr>) {

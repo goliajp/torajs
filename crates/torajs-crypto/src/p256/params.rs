@@ -4,6 +4,7 @@
 
 use crate::bn::Mont;
 use crate::ec::Curve;
+use crate::ec::point::Projective;
 
 /// The curve P-256.
 #[derive(Clone, Copy, Debug)]
@@ -50,4 +51,16 @@ impl Curve<4> for P256 {
         0xd2e88688dd21f325,
         0x8571ff1825885d85,
     ];
+
+    fn field_inv(a: &[u64; 4]) -> [u64; 4] {
+        super::inv::field_inv(&Self::FIELD, a)
+    }
+
+    fn order_inv(a: &[u64; 4]) -> [u64; 4] {
+        super::inv::order_inv(&Self::ORDER, a)
+    }
+
+    fn mul_base(k: &[u64; 4]) -> Projective<Self, 4> {
+        super::table::mul_base(k)
+    }
 }

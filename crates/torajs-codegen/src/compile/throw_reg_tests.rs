@@ -1,6 +1,7 @@
 use super::throw_reg::Role;
 use super::{ModuleFacts, compile_function_at};
 use crate::enc::{movz_imm, ret};
+use crate::isa::Arm64;
 use crate::reg::Gpr;
 use crate::reloc::{CallTarget, Reloc, RelocKind};
 use torajs_core::ssa::{
@@ -178,7 +179,7 @@ fn module() -> Module {
 
 fn compiled(m: &Module, f: FuncId) -> (Vec<u32>, Vec<Reloc>) {
     let facts = ModuleFacts::of(m);
-    let c = compile_function_at(&m.funcs[f.0 as usize], f, &facts);
+    let c = compile_function_at::<Arm64>(&m.funcs[f.0 as usize], f, &facts);
     let w = (c.bytes.as_chunks::<4>().0.iter())
         .map(|w| u32::from_le_bytes(*w))
         .collect();

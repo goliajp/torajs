@@ -1,45 +1,50 @@
 //! Which walk of a module runs its body, read before the walk starts.
 
-use crate::ast::Stmt;
+use crate::ast::{Ast, Stmt};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::super::default_binding;
+use super::super::dyn_body::Role;
 
 /// What a walk is, read before it starts: whether it runs the module
-/// body ([`evaluation_role`]), the namespace `default` field it owes
-/// (§16.2.1.10 ns `default` field, and §16.2.1.5 the evaluating walk's
-/// own `export default <expr>` — see `default_binding.rs`), and each
-/// statement's declaration name before the census renames it — what
+/// body and where a body it defers goes (`dyn_body::evaluation_role`),
+/// the namespace `default` field it owes (§16.2.1.10 ns `default`
+/// field, and §16.2.1.5 the evaluating walk's own `export default
+/// <expr>` — see `default_binding.rs`), and each statement's
+/// declaration name before the census renames it — what
 /// [`super::bind_repeat_decls`] keys on.
 // the request fields plus the resolver state
 #[allow(clippy::too_many_arguments)]
 pub(in crate::modules) fn walk_roles(
     st: &mut super::super::resolve_state::ResolveState,
+    ast: &Ast,
     entry_seed: &super::super::static_resolution::EntrySeed,
     target_path: &Path,
     lib_section: &[Stmt],
     namespace_alias: &Option<String>,
     default_alias: &mut Option<String>,
     side_effect_only: bool,
-    static_phase: bool,
     ns_star_feed: bool,
-) -> ((bool, bool), Option<String>, Vec<Option<String>>) {
+) -> (Role, Option<String>, Vec<Option<String>>) {
     let dyn_alias = namespace_alias
         .as_ref()
         .filter(|a| entry_seed.dyn_roots.iter().any(|(_, n)| n == *a));
     // a body an `import()` candidate already holds evaluates through its
     // eval fn, a deferred namespace's included (`defer_phase::land`)
     let held_by_dyn = st.defer.dyn_owned.contains_key(target_path);
-    let (evaluate, defer_body) = evaluation_role(
-        &mut st.injected_names,
+    let deferred_group = st.defer.walking.is_some() && !held_by_dyn;
+    let role = super::super::dyn_body::evaluation_role(
+        st,
+        ast,
+        lib_section,
         target_path,
-        entry_seed.entry_path.as_deref(),
+        entry_seed,
         side_effect_only,
-        static_phase,
-        dyn_alias.is_some(),
-        st.defer.walking.is_some() && !held_by_dyn,
+        namespace_alias,
+        deferred_group,
     );
+    let (evaluate, defer_body) = (role.evaluate, role.defer_body);
     if let Some(alias) = dyn_alias.filter(|_| defer_body) {
         st.defer
             .dyn_owned
@@ -58,7 +63,7 @@ pub(in crate::modules) fn walk_roles(
         .iter()
         .map(super::super::deconflict::top_value_decl_name)
         .collect();
-    ((evaluate, defer_body), repeat_default_field, orig_names)
+    (role, repeat_default_field, orig_names)
 }
 
 /// §16.2.1.5 — which walk runs a module's body. The first request of
@@ -72,7 +77,7 @@ pub(in crate::modules) fn walk_roles(
 /// of an `import defer` group collects the body for the module's own
 /// evaluation the first time any walk reaches it (a side-effect
 /// walk is only ever the first: the request filter drops the others).
-fn evaluation_role(
+pub(in crate::modules) fn evaluation_role(
     injected_names: &mut HashMap<PathBuf, HashSet<String>>,
     target_path: &Path,
     entry_path: Option<&Path>,

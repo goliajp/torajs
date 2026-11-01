@@ -9,6 +9,8 @@
 
 use super::*;
 
+mod import_attributes;
+
 impl Parser<'_> {
     /// §16.2.3 ModuleExportName — a plain identifier, the reserved
     /// word `default`, or a string literal. The bool answers whether
@@ -126,15 +128,24 @@ impl Parser<'_> {
     /// LineTerminator for ASI to insert the semicolon itself. So
     /// `export * from "m" null;` is a SyntaxError rather than two
     /// statements — the tolerant reading silently accepted source no
-    /// engine does.
-    pub(super) fn expect_decl_end(&mut self, what: &str) -> Result<(), String> {
-        self.parse_with_clause()?;
+    /// engine does. A declaration with a FromClause (`from_clause`)
+    /// may carry a WithClause first, whose entries are the answer.
+    pub(super) fn expect_decl_end(
+        &mut self,
+        what: &str,
+        from_clause: bool,
+    ) -> Result<Vec<(String, String)>, String> {
+        let attributes = if from_clause {
+            self.parse_with_clause()?
+        } else {
+            Vec::new()
+        };
         if matches!(self.peek(), Token::Semi) {
             self.pos += 1;
-            return Ok(());
+            return Ok(attributes);
         }
         if matches!(self.peek(), Token::Eof | Token::RBrace) || self.has_newline_before(self.pos) {
-            return Ok(());
+            return Ok(attributes);
         }
         Err(format!(
             "expected `;` or a line break after {what}, got {:?} at {}",

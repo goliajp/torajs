@@ -4,8 +4,9 @@
 #![forbid(unsafe_code)]
 
 use super::params::P256;
+use crate::sha2::Sha256;
 
-crate::ec::signature::curve_signature!(P256, 4, 256, "P-256");
+crate::ec::signature::curve_signature!(P256, 4, 256, "P-256", Sha256, "SHA-256");
 
 #[cfg(test)]
 mod tests {

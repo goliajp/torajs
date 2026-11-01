@@ -10,36 +10,25 @@
 //! absolute path so cyclic imports terminate naturally.
 //!
 //! Subset boundary (P13 sub-step ship chain progressively lifts these):
-//!   - `import { a, b as c } from "./y"`     — supported (K.2 baseline)
-//!   - `import x from "./y"`                  — supported (P13-S1; pairs with
-//!     `export default <expr>`)
-//!   - `import * as ns from "./y"`            — supported (P13-S2; lib's
-//!     every value export injects
-//!     under its original name and a
-//!     synthetic `let ns = { … }`
-//!     object literal lands after)
-//!   - `import "./y"`                         — supported (P13-S3; lib's
-//!     top-level stmts inject in
-//!     source order, no symbols
-//!     bound on the importer side)
-//!   - `export { a, b } from "./y"`           — supported (P13-S4; lib b's
-//!     re-export pushes a nested BFS
-//!     load of y with the request
-//!     translated through the lib's
-//!     optional alias clause)
-//!   - `export * from "./y"`                  — supported; a star preserves
-//!     names, so the importer's own
-//!     request forwards to y minus
-//!     whatever b exports itself, and
-//!     a namespace request walks y
-//!     into the SAME namespace
+//!   - `import { a, b as c } from "./y"` — supported (K.2 baseline)
+//!   - `import x from "./y"` — supported (P13-S1; pairs with `export
+//!     default <expr>`)
+//!   - `import * as ns from "./y"` — supported (P13-S2; lib's every
+//!     value export injects under its original name and a synthetic
+//!     `let ns = { … }` object literal lands after)
+//!   - `import "./y"` — supported (P13-S3; lib's top-level stmts inject
+//!     in source order, no symbols bound on the importer side)
+//!   - `export { a, b } from "./y"` — supported (P13-S4; lib b's
+//!     re-export pushes a nested BFS load of y with the request
+//!     translated through the lib's optional alias clause)
+//!   - `export * from "./y"` — supported; a star preserves names, so the
+//!     importer's own request forwards to y minus whatever b exports
+//!     itself, and a namespace request walks y into the SAME namespace
 //!     accumulator
-//!   - `export * as ns from "./y"`            — supported; exposes exactly one
-//!     name, whose value is y's
-//!     namespace object
-//!   - `export { a, b }` (inline, no source)  — rejected (no module
-//!     relationship; a plain re-bind
-//!     of in-scope names; out of K.2
+//!   - `export * as ns from "./y"` — supported; exposes exactly one
+//!     name, whose value is y's namespace object
+//!   - `export { a, b }` (inline, no source) — rejected (no module
+//!     relationship; a plain re-bind of in-scope names; out of K.2
 //!     scope)
 //!
 //! Behaviour notes:
@@ -102,8 +91,19 @@ pub fn resolve_imports(
     entry: Option<&Path>,
     conditions: &[&str],
 ) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+    dyn_body::resolve(ast, |ast, off| walk(ast, base_dir, entry, conditions, off))
+}
+
+/// One whole resolution, `dyn_off` as `dyn_body::resolve` passes it.
+fn walk(
+    ast: &mut Ast,
+    base_dir: &Path,
+    entry: Option<&Path>,
+    conditions: &[&str],
+    dyn_off: bool,
+) -> Result<Option<(assemble::ClosureFiles, bool)>, String> {
     tsconfig::reset();
-    let mut st = resolve_state::ResolveState::new(ast, base_dir, conditions);
+    let mut st = resolve_state::ResolveState::new(ast, base_dir, conditions, dyn_off);
     let (entry_seed, dyn_table) = seed_requests(
         ast,
         base_dir,
@@ -117,7 +117,6 @@ pub fn resolve_imports(
     let mut dyn_work = st
         .work
         .split_off(st.work.len() - entry_seed.dyn_roots.len());
-    let mut static_phase = true;
 
     while let Some(WorkItem {
         path: target_path,
@@ -128,7 +127,7 @@ pub fn resolve_imports(
         ns_star_feed,
         types_only,
         ..
-    }) = pop_phased(&mut st, &mut dyn_work, &mut static_phase)
+    }) = pop_phased(&mut st, &mut dyn_work)
     {
         if types_only {
             types_lane::walk_types(ast, &mut st, &target_path, base_dir, conditions)?;
@@ -152,14 +151,8 @@ pub fn resolve_imports(
             continue;
         };
 
-        let (mut lib_section, lib_expr_offset, target_dir, table_delta) = load_lib_section(
-            ast,
-            &target_path,
-            base_dir,
-            &mut st.closure_paths,
-            &mut st.closure_files,
-            &mut st.declared_faces,
-        )?;
+        let (mut lib_section, lib_expr_offset, target_dir, table_delta) =
+            st.load_walked(ast, &target_path, base_dir, conditions)?;
 
         deconflict::mangle_colliding_import_bindings(
             ast,
@@ -170,17 +163,22 @@ pub fn resolve_imports(
             conditions,
             &mut st,
         )?;
-        let ((evaluate, defer_body), repeat_default_field, orig_names) = repeat_request::walk_roles(
+        let (role, repeat_default_field, orig_names) = repeat_request::walk_roles(
             &mut st,
+            ast,
             &entry_seed,
             &target_path,
             &lib_section,
             &namespace_alias,
             &mut default_alias,
             side_effect_only,
-            static_phase,
             ns_star_feed,
         );
+        let dyn_body::Role {
+            evaluate,
+            defer_body,
+            collect,
+        } = role;
         let (want, rename, bare_exports, own_exports, demangle, hidden, other_faces) =
             deconflict::prep_lib_request(
                 ast,
@@ -233,11 +231,9 @@ pub fn resolve_imports(
             ledger: st.ledger.ledger(&target_path),
             deferred: defer_phase::body_slot(
                 &mut st.defer,
-                &mut st.dyn_eval_bodies,
-                &namespace_alias,
-                defer_body,
+                &mut st.dyn_bodies,
+                collect,
                 &target_path,
-                &entry_seed.entry_path,
             ),
             evaluate,
             conditions,
@@ -287,8 +283,10 @@ mod declaration;
 mod deconflict;
 mod default_binding;
 mod defer_phase;
+mod dyn_body;
 mod dyn_import;
 mod dyn_import_dispatcher;
+mod dyn_import_eval;
 mod dyn_import_options;
 mod dyn_import_poison;
 mod entry_namespace;
@@ -312,7 +310,7 @@ mod types_lane;
 mod work_item;
 use inject_export::{decl_name, inject_bare_exported_decl, inject_export_inner};
 use lib_walk::{LibRequest, walk_lib_stmt};
-use load_lib::{load_lib_section, pop_phased, seed_requests};
+use load_lib::{pop_phased, seed_requests};
 use resolve_helpers::{NsAccum, queue_reexport, queue_star_reexport};
 pub use resolve_path::DEFAULT_CONDITIONS;
 use resolve_path::resolve_path;

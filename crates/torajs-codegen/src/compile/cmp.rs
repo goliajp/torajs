@@ -347,6 +347,7 @@ mod tests {
     use super::super::test_fixtures::{build_fcmp_const, build_icmp_const, words_to_le_bytes};
     use super::*;
     use crate::enc;
+    use crate::isa::Arm64;
     use crate::reg::{Fpr, Gpr};
     use torajs_core::ssa::{Function, InstKind, Terminator};
 
@@ -355,7 +356,7 @@ mod tests {
     /// scratch register.
     fn assert_icmp_4word(name: &str, pred: IPred, lhs: i64, rhs: i64, expected_cond: u8) {
         let func = build_icmp_const(name, pred, lhs, rhs);
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[
             enc::movz_imm(Gpr::X9, lhs as u16, 0),
             enc::cmp_imm(Gpr::X9, rhs as u16),
@@ -373,7 +374,7 @@ mod tests {
     #[test]
     fn icmp_large_const_keeps_reg_form() {
         let func = build_icmp_const("icmp_eq_5_5000", IPred::Eq, 5, 5000);
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[
             enc::movz_imm(Gpr::X9, 5, 0),
             enc::movz_imm(Gpr::X10, 5000, 0),
@@ -404,7 +405,7 @@ mod tests {
                 enc::cset_cond(Gpr::X0, cond::EQ),
                 enc::ret(Gpr::X30),
             ]);
-            assert_eq!(compile_function(&func).bytes, expected, "{rhs:?}");
+            assert_eq!(compile_function::<Arm64>(&func).bytes, expected, "{rhs:?}");
         }
     }
 
@@ -435,7 +436,7 @@ mod tests {
                 None,
             );
             f.blocks[0].term = Terminator::Ret(Some(Operand::Value(s)));
-            let words: Vec<u32> = compile_function(&f)
+            let words: Vec<u32> = compile_function::<Arm64>(&f)
                 .bytes
                 .chunks(4)
                 .map(|w| u32::from_le_bytes(w.try_into().unwrap()))
@@ -499,7 +500,7 @@ mod tests {
         expected_cond: u8,
     ) {
         let func = build_fcmp_const(name, pred, lhs, rhs);
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[
             enc::movz_imm(Gpr::X9, lhs_q3, 3),
             enc::fmov_d_from_x(Fpr::V16, Gpr::X9),
@@ -608,7 +609,7 @@ mod tests {
     #[test]
     fn fcmp_one_two_ne_three_byte_equal() {
         let func = build_fcmp_const("fcmp_one_2_3", FPred::One, 2.0, 3.0);
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[
             enc::movz_imm(Gpr::X9, 0x4000, 3),
             enc::fmov_d_from_x(Fpr::V16, Gpr::X9),
@@ -719,7 +720,7 @@ mod tests {
     }
 
     fn select_words(func: &torajs_core::ssa::Function) -> Vec<u32> {
-        compile_function(func)
+        compile_function::<Arm64>(func)
             .bytes
             .as_chunks::<4>()
             .0

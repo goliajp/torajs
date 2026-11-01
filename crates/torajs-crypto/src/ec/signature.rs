@@ -1,17 +1,21 @@
-//! The public ECDSA verification types of one curve, generated into the
-//! curve's `ecdsa` submodule by [`curve_signature!`].
+//! The public ECDSA types of one curve, generated into the curve's
+//! `ecdsa` submodule by [`curve_signature!`].
 #![forbid(unsafe_code)]
 
-/// Generates `MAX_DER_LEN`, `InvalidSignature`, `Signature` and
-/// `PublicKey::verify` for `$curve` with `$limbs`-limb scalars; the parent
-/// module holds the [`curve_keys!`](super::keys::curve_keys) items. `$bits`
-/// is the bit length of the group order.
+/// Generates `MAX_DER_LEN`, `InvalidSignature`, `Signature`,
+/// `PublicKey::verify` and `SecretKey::sign` for `$curve` with
+/// `$limbs`-limb scalars; the parent module holds the
+/// [`curve_keys!`](super::keys::curve_keys) items. `$bits` is the bit
+/// length of the group order; the signing nonces use HMAC over `$hash`,
+/// named `$hash_name` in the docs.
 macro_rules! curve_signature {
-    ($curve:ident, $limbs:literal, $bits:literal, $name:literal) => {
+    ($curve:ident, $limbs:literal, $bits:literal, $name:literal, $hash:ty, $hash_name:literal) => {
         use core::fmt;
 
-        use super::{ELEMENT_LEN, PublicKey};
-        use $crate::ec::{Curve, der, sig};
+        use super::{ELEMENT_LEN, PublicKey, SecretKey};
+        use $crate::ct::zeroize::zeroize;
+        use $crate::ec::{Curve, der, sig, sign};
+        use $crate::rand::{EntropyError, EntropySource};
 
         /// Upper bound on the length of a DER-encoded [`Signature`]: the sequence
         /// header and two integers of up to `ELEMENT_LEN + 1` bytes with their
@@ -117,6 +121,52 @@ macro_rules! curve_signature {
                 sig::verify(&self.point(), digest, &r, &s)
                     .then_some(())
                     .ok_or(InvalidSignature)
+            }
+        }
+
+        impl SecretKey {
+            /// Signs `digest`, the already-hashed message, with ECDSA (FIPS 186-5
+            /// §6.4.1). The digest is read as in [`PublicKey::verify`].
+            ///
+            #[doc = concat!("The nonce is derived by RFC 6979 with HMAC-", $hash_name, " from the key and")]
+            /// the digest, with 32 bytes from `rng` mixed in as the additional
+            /// data of §3.6: a broken or repeating source still gives distinct
+            /// nonces for distinct digests, and fresh bytes keep the nonce from
+            /// being a fixed function of the inputs, which fault attacks on
+            /// purely deterministic signing exploit. `s` is not normalized to the
+            /// lower half of the range.
+            ///
+            /// The private key and the nonce take part only in constant-time
+            /// code.
+            ///
+            /// # Errors
+            ///
+            /// [`EntropyError`] when the source fails; nothing is signed.
+            pub fn sign(
+                &self,
+                digest: &[u8],
+                rng: &mut impl EntropySource,
+            ) -> Result<Signature, EntropyError> {
+                let mut extra = [0u8; 32];
+                let filled = rng.fill(&mut extra);
+                let sig = filled.map(|()| self.sign_with_extra(digest, Some(&extra)));
+                zeroize(&mut extra);
+                sig
+            }
+
+            /// Signs `digest` with RFC 6979 nonces and `extra` as the additional
+            /// data `k'`; with `None` this is the deterministic signature of
+            #[doc = concat!("RFC 6979 §3.2 when the message hash is ", $hash_name, ".")]
+            pub(crate) fn sign_with_extra(&self, digest: &[u8], extra: Option<&[u8]>) -> Signature {
+                let order = &$curve::ORDER;
+                let (r, s) = sign::sign::<$curve, $hash, $limbs>(&self.d, digest, extra);
+                let mut out = Signature {
+                    r: [0; ELEMENT_LEN],
+                    s: [0; ELEMENT_LEN],
+                };
+                order.encode_be(&r, &mut out.r);
+                order.encode_be(&s, &mut out.s);
+                out
             }
         }
     };

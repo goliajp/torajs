@@ -9,9 +9,8 @@
 //! evicts every holder the arrival meets), so those ranges stay sorted
 //! and disjoint without merging.
 
-use crate::isa::{Arm64, Isa};
+use crate::isa::Isa;
 use crate::linear_scan_sweep::{Sweep, slot};
-use crate::reg::{Fpr, Gpr};
 
 /// One live range of a register's holder, with the holder and the end
 /// of its interval.
@@ -23,49 +22,27 @@ pub(crate) struct Piece {
     end: u32,
 }
 
-const fn gprs(regs: &[Gpr]) -> u64 {
-    let (mut m, mut i) = (0u64, 0);
-    while i < regs.len() {
-        m |= 1 << regs[i].idx();
-        i += 1;
-    }
-    m
-}
-
-const fn fprs(regs: &[Fpr]) -> u64 {
-    let (mut m, mut i) = (0u64, 0);
-    while i < regs.len() {
-        m |= 1 << (32 + regs[i].idx());
-        i += 1;
-    }
-    m
-}
-
-const CALLER_GPR: u64 = gprs(Arm64::CALLER_SAVED_SCRATCH);
-const CALLEE_GPR: u64 = gprs(Arm64::CALLEE_SAVED_SCRATCH);
-const CALLER_FPR: u64 = fprs(Arm64::FP_CALLER_SAVED_SCRATCH);
-const CALLEE_FPR: u64 = fprs(Arm64::FP_CALLEE_SAVED_SCRATCH);
 const ALL_GPR: u64 = 0xffff_ffff;
 const ALL_FPR: u64 = !ALL_GPR;
 
 /// Slots of the asked pool: the arrival's register class, callee-saved
 /// or caller-saved.
-pub(crate) fn pool_mask(is_fp: bool, callee: bool) -> u64 {
+pub(crate) fn pool_mask<I: Isa>(is_fp: bool, callee: bool) -> u64 {
     match (is_fp, callee) {
-        (false, true) => CALLEE_GPR,
-        (false, false) => CALLER_GPR,
-        (true, true) => CALLEE_FPR,
-        (true, false) => CALLER_FPR,
+        (false, true) => I::CALLEE_GPR_MASK,
+        (false, false) => I::CALLER_GPR_MASK,
+        (true, true) => I::CALLEE_FPR_MASK,
+        (true, false) => I::CALLER_FPR_MASK,
     }
 }
 
 /// Slots of the arrival's class that may be cleared for it:
 /// callee-saved only when `callee_only`.
-pub(crate) fn clear_mask(is_fp: bool, callee_only: bool) -> u64 {
+pub(crate) fn clear_mask<I: Isa>(is_fp: bool, callee_only: bool) -> u64 {
     match (is_fp, callee_only) {
-        (false, true) => CALLEE_GPR,
+        (false, true) => I::CALLEE_GPR_MASK,
         (false, false) => ALL_GPR,
-        (true, true) => CALLEE_FPR,
+        (true, true) => I::CALLEE_FPR_MASK,
         (true, false) => ALL_FPR,
     }
 }
@@ -117,7 +94,7 @@ pub(crate) fn meet(
     false
 }
 
-impl Sweep<'_> {
+impl<I: Isa> Sweep<'_, I> {
     /// The slots of `mask` the active set holds, in the order it first
     /// names them: `keys[..n]`, each `index << 6 | slot` with `index`
     /// the first entry of `active` that holds it.

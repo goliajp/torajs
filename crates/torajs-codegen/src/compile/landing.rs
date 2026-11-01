@@ -17,9 +17,7 @@ use torajs_core::ssa::id_hash::HashMap;
 
 use torajs_core::ssa::{Block, BlockId, Function, Terminator};
 
-use super::entry::emit_param_entry_moves;
 use super::operand::copy_emits_nothing;
-use crate::frame::FrameLayout;
 use crate::regalloc::Assignment;
 use crate::shrink_wrap::ShrinkWrap;
 
@@ -190,7 +188,7 @@ pub(super) fn resolve_forwarded_target(
 /// The assignment `block` runs with, and whether it runs frameless
 /// ahead of the shrink-wrap save point; None at the save point, which
 /// opens the frame and runs with `alloc`.
-fn block_alloc<'a>(
+pub(super) fn block_alloc<'a>(
     shrink: &'a Option<ShrinkWrap>,
     block: BlockId,
     alloc: &'a Assignment,
@@ -202,31 +200,11 @@ fn block_alloc<'a>(
     }
 }
 
-/// The register assignment and frame a block runs under, opening the
-/// frame where shrink-wrapping put its save point: the blocks ahead of
-/// it run frameless (see shrink_wrap.rs).
-pub(super) fn open_block<'a>(
-    bytes: &mut Vec<u8>,
-    block: &Block,
-    shrink: &'a Option<ShrinkWrap>,
-    alloc: &'a Assignment,
-    frame: &'a FrameLayout,
-    frameless: &'a FrameLayout,
-) -> (&'a Assignment, &'a FrameLayout) {
-    match block_alloc(shrink, block.id, alloc) {
-        Some((alloc, pre)) => (alloc, if pre { frameless } else { frame }),
-        None => {
-            frame.emit_prologue(bytes);
-            emit_param_entry_moves(bytes, alloc);
-            (alloc, frame)
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::{ModuleFacts, compile_function_with};
     use super::*;
+    use crate::isa::Arm64;
     use crate::reg::{Gpr, Reg};
     use torajs_core::ssa::{IPred, Inst, InstKind, Operand, Type};
 
@@ -285,7 +263,7 @@ mod tests {
     #[test]
     fn no_branch_lands_on_a_branch() {
         let (f, alloc) = join();
-        let bytes = compile_function_with(&f, alloc, &ModuleFacts::default()).bytes;
+        let bytes = compile_function_with::<Arm64>(&f, alloc, &ModuleFacts::default()).bytes;
         let words: Vec<u32> = (bytes.as_chunks::<4>().0.iter())
             .map(|c| u32::from_le_bytes(*c))
             .collect();
@@ -338,7 +316,7 @@ mod tests {
         let landing = Landing::of(&f, &alloc, &None);
         assert!(landing.is_hollow(b1) && landing.is_hollow(b2));
         assert_eq!(landing.emitted(&f.blocks), vec![true; 4]);
-        let bytes = compile_function_with(&f, alloc, &ModuleFacts::default()).bytes;
+        let bytes = compile_function_with::<Arm64>(&f, alloc, &ModuleFacts::default()).bytes;
         assert!(!bytes.is_empty());
     }
 

@@ -1,5 +1,5 @@
 //! Elliptic-curve Diffie-Hellman (SEC1 v2 §3.3.1, NIST SP 800-56A) and
-//! ECDSA signature verification (FIPS 186-5 §6.4.2) on P-384 (secp384r1).
+//! ECDSA signing and verification (FIPS 186-5 §6.4) on P-384 (secp384r1).
 //!
 //! The API is the one of [`p256`](crate::p256) with 48-byte elements:
 //!
@@ -31,20 +31,30 @@
 //! # let der = [0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01];
 //! let sig = Signature::from_der(&der).unwrap();
 //! assert!(alice.public_key().verify(&sha384(b"message"), &sig).is_err());
+//!
+//! let sig = alice.sign(&sha384(b"message"), &mut rng).unwrap();
+//! assert!(alice.public_key().verify(&sha384(b"message"), &sig).is_ok());
 //! ```
 //!
 //! Points are added with complete projective formulas and the scalar
-//! multiplication is the constant-time 4-bit fixed window shared with
+//! multiplication is the constant-time 5-bit signed window shared with
 //! P-256. [`PublicKey::from_sec1`] rejects coordinates of `p` or more,
 //! points off the curve and the point at infinity, so a [`PublicKey`]
 //! always lies in the prime-order group. [`PublicKey::verify`] checks a
 //! [`Signature`] read from strict DER ([`Signature::from_der`]) or from the
 //! fixed-length `r || s` form ([`Signature::from_bytes`]) against a digest
-//! the caller computed, usually with SHA-384.
+//! the caller computed, usually with SHA-384. [`SecretKey::sign`] makes one
+//! with an RFC 6979 nonce over HMAC-SHA-384, hedged with 32 bytes from the
+//! caller's entropy source.
 #![forbid(unsafe_code)]
 
 mod ecdsa;
+mod inv;
+#[cfg(test)]
+mod inv_tests;
 mod params;
+#[cfg(test)]
+mod sign_tests;
 #[cfg(test)]
 mod tests;
 

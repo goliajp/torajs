@@ -1,0 +1,57 @@
+[tbs]
+version = EXPLICIT:0,INTEGER:2
+serial = INTEGER:5
+alg = SEQUENCE:sha256
+issuer = SEQUENCE:issuer
+validity = SEQUENCE:validity
+subject = SEQUENCE:subject
+spki = SEQUENCE:spki
+ext = EXPLICIT:3,SEQUENCE:exts
+
+[sha256]
+oid = OID:ecdsa-with-SHA256
+
+[sha384]
+oid = OID:ecdsa-with-SHA384
+
+[issuer]
+rdn = SET:issuer_rdn
+[issuer_rdn]
+cn = SEQUENCE:issuer_cn
+[issuer_cn]
+oid = OID:commonName
+v = UTF8:Test Intermediate
+
+[subject]
+rdn = SET:subject_rdn
+[subject_rdn]
+cn = SEQUENCE:subject_cn
+[subject_cn]
+oid = OID:commonName
+v = UTF8:leaf.example.com
+
+[validity]
+nb = UTCTIME:260101000000Z
+na = UTCTIME:270101000000Z
+
+[spki]
+alg = SEQUENCE:ec
+key = FORMAT:HEX,BITSTRING:${ENV::POINT}
+[ec]
+oid = OID:id-ecPublicKey
+curve = OID:prime256v1
+
+[exts]
+e1 = SEQUENCE:eku
+e2 = SEQUENCE:${ENV::SECOND}
+
+[eku]
+oid = OID:extendedKeyUsage
+v = OCTWRAP,SEQUENCE:eku_v
+[eku_v]
+p = OID:serverAuth
+
+[ku]
+oid = OID:keyUsage
+crit = BOOLEAN:TRUE
+v = OCTWRAP,FORMAT:BITLIST,BITSTRING:0

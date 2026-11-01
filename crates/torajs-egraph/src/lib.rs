@@ -158,7 +158,8 @@ fn egraph_functions(module: &mut Module) {
 ///   `EgraphPass` still runs.
 ///
 /// The integration entry point of the `tr build` / `tr run` drivers, called
-/// between `ssa_lower::lower_with_arity` and `torajs_codegen::compile_function`.
+/// between `ssa_lower::lower_with_arity` and
+/// `torajs_codegen::isa::Isa::compile_module_function`.
 pub fn transform_module(mut module: Module) -> Module {
     // analyses kept for an earlier module's functions are of no use here
     torajs_core::ssa::dominator::forget_kept_analyses();

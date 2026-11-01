@@ -25,7 +25,7 @@ use torajs_core::ssa::id_hash::{HashMap, HashSet};
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::{BlockId, Function, InstKind, Operand, Terminator, visit_value_operands};
 
-use crate::isa::{Arm64, Isa};
+use crate::isa::Isa;
 use crate::reg::Reg;
 use crate::regalloc::{Assignment, inst_emits_bl};
 
@@ -38,7 +38,7 @@ pub(crate) struct ShrinkWrap {
     pub pre_alloc: Assignment,
 }
 
-pub(crate) fn plan(func: &Function, alloc: &Assignment) -> Option<ShrinkWrap> {
+pub(crate) fn plan<I: Isa>(func: &Function, alloc: &Assignment) -> Option<ShrinkWrap> {
     if !alloc.stack_param_entry_loads.is_empty() || func.blocks.len() < 2 {
         return None;
     }
@@ -54,14 +54,14 @@ pub(crate) fn plan(func: &Function, alloc: &Assignment) -> Option<ShrinkWrap> {
         .collect();
     // an entry that needs the frame is the save point already: no
     // dominator tree to build
-    if needs_frame(&func.blocks[0], alloc, &arrivals) {
+    if needs_frame::<I>(&func.blocks[0], alloc, &arrivals) {
         return None;
     }
     let dom = DominatorTree::compute(func);
     let needs: Vec<BlockId> = func
         .blocks
         .iter()
-        .filter(|b| dom.is_reachable(b.id) && needs_frame(b, alloc, &arrivals))
+        .filter(|b| dom.is_reachable(b.id) && needs_frame::<I>(b, alloc, &arrivals))
         .map(|b| b.id)
         .collect();
     let save = needs
@@ -105,12 +105,12 @@ pub(crate) fn plan(func: &Function, alloc: &Assignment) -> Option<ShrinkWrap> {
     })
 }
 
-fn needs_frame(
+fn needs_frame<I: Isa>(
     block: &torajs_core::ssa::Block,
     alloc: &Assignment,
     arrivals: &HashMap<u32, Reg>,
 ) -> bool {
-    let framed = |v: torajs_core::ssa::ValueId| alloc.contains(v) && frame_home(alloc.of(v));
+    let framed = |v: torajs_core::ssa::ValueId| alloc.contains(v) && frame_home::<I>(alloc.of(v));
     let mut hit = false;
     for inst in &block.insts {
         if inst_emits_bl(&inst.kind)
@@ -177,10 +177,10 @@ fn read_from(block: &torajs_core::ssa::Block, i: usize, p: u32) -> bool {
     hit || term_reads == Some(p)
 }
 
-fn frame_home(r: Reg) -> bool {
+fn frame_home<I: Isa>(r: Reg) -> bool {
     match r {
-        Reg::Gpr(g) => Arm64::CALLEE_SAVED_SCRATCH.contains(&g),
-        Reg::Fpr(f) => Arm64::FP_CALLEE_SAVED_SCRATCH.contains(&f),
+        Reg::Gpr(g) => I::CALLEE_SAVED_SCRATCH.contains(&g),
+        Reg::Fpr(f) => I::FP_CALLEE_SAVED_SCRATCH.contains(&f),
         Reg::SpillGpr(_) | Reg::SpillFpr(_) => true,
     }
 }
@@ -212,6 +212,7 @@ fn successors(term: &Terminator) -> impl Iterator<Item = BlockId> {
 mod tests {
     use super::*;
     use crate::enc::cmp_imm;
+    use crate::isa::Arm64;
     use crate::linear_scan::allocate_linear_scan;
     use crate::reg::Gpr;
     use torajs_core::ssa::{BinOp, Block, FuncId, IPred, Inst, Type, ValueId, ValueInfo};
@@ -285,12 +286,12 @@ mod tests {
     #[test]
     fn base_case_runs_before_the_prologue() {
         let func = countdown(false);
-        let alloc = allocate_linear_scan(&func);
-        let sw = plan(&func, &alloc).expect("the recursive arm is the save point");
+        let alloc = allocate_linear_scan::<Arm64>(&func);
+        let sw = plan::<Arm64>(&func, &alloc).expect("the recursive arm is the save point");
         assert_eq!(sw.save, BlockId(2));
         assert_eq!(sw.pre, HashSet::from_iter([0, 1]));
         assert_eq!(sw.pre_alloc.of(ValueId(0)), Reg::Gpr(Gpr::X0));
-        let compiled = crate::compile::compile_function(&func);
+        let compiled = crate::compile::compile_function::<Arm64>(&func);
         let first = u32::from_le_bytes(compiled.bytes[..4].try_into().unwrap());
         assert_eq!(
             first,
@@ -355,20 +356,20 @@ mod tests {
         rec.insts
             .push(inst(8, InstKind::BinOp(BinOp::Add, v(4), v(6))));
         rec.term = Terminator::Ret(Some(v(8)));
-        let alloc = allocate_linear_scan(&func);
+        let alloc = allocate_linear_scan::<Arm64>(&func);
         assert_eq!(
             alloc.of(ValueId(7)),
             Reg::Gpr(Gpr::X0),
             "the shape under test"
         );
-        let sw = plan(&func, &alloc).expect("the base case needs no frame");
+        let sw = plan::<Arm64>(&func, &alloc).expect("the base case needs no frame");
         assert_eq!(sw.save, BlockId(2));
     }
 
     #[test]
     fn a_call_in_the_entry_keeps_the_prologue_there() {
         let func = countdown(true);
-        let alloc = allocate_linear_scan(&func);
-        assert!(plan(&func, &alloc).is_none());
+        let alloc = allocate_linear_scan::<Arm64>(&func);
+        assert!(plan::<Arm64>(&func, &alloc).is_none());
     }
 }

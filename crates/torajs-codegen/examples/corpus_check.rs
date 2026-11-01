@@ -1,5 +1,5 @@
 //! Corpus runner — feed every `conformance/cases/*.ts` fixture's SSA
-//! Functions through `torajs_codegen::compile_function` and tally
+//! Functions through `Isa::compile_function` and tally
 //! the per-fixture outcome (OK / pipeline-failed / codegen-panicked).
 //!
 //! Written for *gap discovery* while torajs-codegen was still
@@ -39,8 +39,7 @@ use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-
-use torajs_codegen::compile_function;
+use torajs_codegen::isa::{Arm64, Isa};
 use torajs_core::{check, lexer, parser, ssa_lower};
 
 fn main() {
@@ -84,7 +83,7 @@ fn run_single(path: &Path) {
     let mut total_bytes: usize = 0;
     for f in &module.funcs {
         n += 1;
-        let cf = compile_function(f);
+        let cf = Arm64::compile_function(f);
         total_bytes += cf.bytes.len();
     }
     // Plain newline so the parent can parse the success line.

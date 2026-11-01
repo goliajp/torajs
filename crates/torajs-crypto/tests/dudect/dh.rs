@@ -58,6 +58,30 @@ fn p256_scalar() {
     ));
 }
 
+/// P-256 key generation, the fixed-base multiplication through the
+/// precomputed table: class 0 a fixed private key, class 1 a random one.
+/// Decoding the key is timed too.
+#[test]
+#[ignore = "timing measurement; run on an idle machine"]
+fn p256_keygen() {
+    let key = |rng: &mut Rng| loop {
+        let mut b = [0u8; 32];
+        rng.fill(&mut b);
+        if p256::SecretKey::from_bytes(&b).is_ok() {
+            return b;
+        }
+    };
+    let fixed = key(&mut Rng(42));
+    assert_ct(run::<32>(
+        "p256-keygen",
+        |class, rng, buf| *buf = if class == 0 { fixed } else { key(rng) },
+        |k| {
+            let secret = p256::SecretKey::from_bytes(k).unwrap();
+            black_box(secret.public_key());
+        },
+    ));
+}
+
 /// P-384 Diffie-Hellman under a secret key, the same shape as
 /// [`p256_scalar`].
 #[test]

@@ -1,6 +1,7 @@
 //! Control flow + condition codes — branches, returns, conditional
 //! set, breakpoint, PC-relative page address.
 
+use crate::isa::arm64::Enc;
 use crate::reg::Gpr;
 
 /// AArch64 4-bit condition codes (ARM ARM C1.2.4). Used by CSET,

@@ -1,0 +1,137 @@
+//! The error type shared by every module of the crate.
+
+use core::fmt;
+
+/// Why an input was rejected.
+///
+/// New variants are added as the crate grows, so matching on this type
+/// needs a wildcard arm.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Error {
+    /// The input is not valid DER: a malformed tag or length, a length past
+    /// the end of the input, a non-minimal encoding, an unexpected tag, or a
+    /// value outside what its type allows.
+    BadDer,
+    /// A UTCTime or GeneralizedTime value is malformed or names a moment
+    /// before 1970-01-01T00:00:00Z.
+    BadDerTime,
+    /// Bytes are left over after a value that must fill its input.
+    TrailingData,
+    /// A signature algorithm, or its parameters, outside the set the crate
+    /// verifies with (see [`verify_signature`](crate::verify_signature)).
+    UnsupportedSignatureAlgorithm,
+    /// A `SubjectPublicKeyInfo` whose key type, curve, parameters or size
+    /// the crate does not verify with, or whose key value is not a valid
+    /// key of its type (a point off the curve, an even RSA modulus).
+    UnsupportedPublicKey,
+    /// The signature algorithm does not apply to the public key: ECDSA
+    /// with an RSA key, or RSA with an elliptic-curve key.
+    UnsupportedSignatureAlgorithmForPublicKey,
+    /// The signature is malformed or does not verify under the public key.
+    InvalidSignatureForPublicKey,
+    /// A certificate whose version is not 3. TLS 1.3 requires X.509v3
+    /// (RFC 8446 §4.4.2.2).
+    UnsupportedCertVersion,
+    /// The `signature` field inside `tbsCertificate` differs from the
+    /// outer `signatureAlgorithm` (RFC 5280 §4.1.1.2).
+    SignatureAlgorithmMismatch,
+    /// An extension marked critical that the crate does not process
+    /// (RFC 5280 §4.2).
+    UnsupportedCriticalExtension,
+    /// The extensions are malformed as a whole: an extension under
+    /// `id-ce` or `id-pe` appearing twice (RFC 5280 §4.2).
+    MalformedExtensions,
+    /// An extended key usage extension with no key purpose (RFC 5280
+    /// §4.2.1.12 requires at least one).
+    EmptyEkuExtension,
+    /// A string given as a server name is neither an IP address literal
+    /// nor a valid DNS name (see [`DnsName`](crate::DnsName)).
+    InvalidDnsName,
+    /// The certificate does not name the server (RFC 9525 §6).
+    CertNotValidForName,
+    /// A `dNSName` entry of a certificate is not a valid DNS name, where
+    /// name constraints need to compare it.
+    MalformedDnsIdentifier,
+    /// A name constraints extension breaks RFC 5280 §4.2.1.10: no
+    /// subtree list, an empty one, `minimum` or `maximum` present, a
+    /// malformed `dNSName` base, or an `iPAddress` base whose mask is not
+    /// a CIDR prefix.
+    MalformedNameConstraint,
+    /// A name of a certificate falls outside the permitted subtrees or
+    /// inside the excluded subtrees of a name constraint, or is of a type
+    /// the crate cannot compare with a constraint of the same type.
+    NameConstraintViolation,
+    /// Name constraint checking used up its comparison budget.
+    MaximumNameConstraintComparisonsExceeded,
+    /// No path leads from the certificate to a trust anchor: no anchor or
+    /// intermediate certificate has the issuer's name as its subject.
+    UnknownIssuer,
+    /// The current time is after a certificate's `notAfter`.
+    CertExpired,
+    /// The current time is before a certificate's `notBefore`.
+    CertNotValidYet,
+    /// A certificate that issued another one in the path is not a CA
+    /// certificate: it has no basic constraints extension, or `cA` is not
+    /// set (RFC 5280 §6.1.4 (k)).
+    EndEntityUsedAsCa,
+    /// A certificate that issued another one in the path has a key usage
+    /// extension without `keyCertSign` (RFC 5280 §6.1.4 (n)).
+    IssuerNotCertSigner,
+    /// A certificate in the path has an extended key usage extension
+    /// without `id-kp-serverAuth`.
+    RequiredEkuNotFound,
+    /// More intermediate certificates follow a CA certificate in the path
+    /// than its `pathLenConstraint` allows (RFC 5280 §4.2.1.9).
+    PathLenConstraintViolated,
+    /// Every path from the certificate to a trust anchor is longer than the
+    /// verifier's maximum depth.
+    MaximumPathDepthExceeded,
+    /// Path building used up its budget of signature verifications.
+    MaximumSignatureChecksExceeded,
+    /// Path building used up its budget of steps.
+    MaximumPathBuildCallsExceeded,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Error::BadDer => "invalid DER encoding",
+            Error::BadDerTime => "invalid DER time value",
+            Error::TrailingData => "trailing data after a DER value",
+            Error::UnsupportedSignatureAlgorithm => "unsupported signature algorithm",
+            Error::UnsupportedPublicKey => "unsupported or invalid public key",
+            Error::UnsupportedSignatureAlgorithmForPublicKey => {
+                "signature algorithm does not apply to the public key"
+            }
+            Error::InvalidSignatureForPublicKey => "invalid signature for the public key",
+            Error::UnsupportedCertVersion => "unsupported certificate version",
+            Error::SignatureAlgorithmMismatch => {
+                "inner and outer signature algorithms of the certificate differ"
+            }
+            Error::UnsupportedCriticalExtension => "unsupported critical extension",
+            Error::MalformedExtensions => "malformed certificate extensions",
+            Error::EmptyEkuExtension => "empty extended key usage extension",
+            Error::InvalidDnsName => "invalid DNS name",
+            Error::CertNotValidForName => "certificate is not valid for the server name",
+            Error::MalformedDnsIdentifier => "malformed DNS name in a certificate",
+            Error::MalformedNameConstraint => "malformed name constraints extension",
+            Error::NameConstraintViolation => "name constraint violation",
+            Error::MaximumNameConstraintComparisonsExceeded => {
+                "too many name constraint comparisons"
+            }
+            Error::UnknownIssuer => "unknown issuer",
+            Error::CertExpired => "certificate expired",
+            Error::CertNotValidYet => "certificate not valid yet",
+            Error::EndEntityUsedAsCa => "end-entity certificate used as a CA certificate",
+            Error::IssuerNotCertSigner => "issuer key usage does not allow certificate signing",
+            Error::RequiredEkuNotFound => "extended key usage does not allow server authentication",
+            Error::PathLenConstraintViolated => "path length constraint violated",
+            Error::MaximumPathDepthExceeded => "maximum path depth exceeded",
+            Error::MaximumSignatureChecksExceeded => "too many signature checks",
+            Error::MaximumPathBuildCallsExceeded => "too many path building steps",
+        })
+    }
+}
+
+impl core::error::Error for Error {}

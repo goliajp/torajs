@@ -1,4 +1,4 @@
-use super::Arm64;
+use super::{Arm64, Enc};
 use crate::isa::Isa;
 use crate::reg::{Fpr, Gpr};
 
@@ -128,4 +128,96 @@ fn fp_scratch_skips_callee_saved() {
             "{v:?} should not be in caller-saved scratch"
         );
     }
+}
+
+#[test]
+fn gpr_field_is_its_number() {
+    assert_eq!(Gpr::X0.idx(), 0);
+    assert_eq!(Gpr::X9.idx(), 9);
+    assert_eq!(Gpr::X29.idx(), 29);
+    assert_eq!(Gpr::X30.idx(), 30);
+}
+
+#[test]
+fn sp_and_xzr_both_encode_as_31() {
+    assert_eq!(Gpr::SP.idx(), 31);
+    assert_eq!(Gpr::XZR.idx(), 31);
+}
+
+#[test]
+fn fpr_field_is_its_number() {
+    assert_eq!(Fpr::V0.idx(), 0);
+    assert_eq!(Fpr::V8.idx(), 8);
+    assert_eq!(Fpr::V31.idx(), 31);
+}
+
+#[test]
+fn every_pooled_gpr_is_a_general_register_whose_field_is_its_number() {
+    // masks shift by `number()`; SP (31) or XZR (32) in a pool would
+    // land on the wrong bit, or encode as the other one
+    let pools: [&[Gpr]; 5] = [
+        Arm64::ARG_RET,
+        Arm64::RESERVED_OP_SCRATCH,
+        Arm64::CALLER_SAVED_SCRATCH,
+        Arm64::CALLEE_SAVED_SCRATCH,
+        Arm64::PIN_SCALARS,
+    ];
+    let single = [Arm64::THROW_REG, Arm64::PIN_LEN, Arm64::PIN_DATA];
+    for r in pools.iter().flat_map(|p| p.iter()).chain(&single) {
+        assert!(r.number() < 31, "{r:?}");
+        assert_eq!(r.number(), r.idx() as u8, "{r:?}");
+    }
+}
+
+#[test]
+fn every_pooled_fpr_field_is_its_number() {
+    // v31 is a real register, so the bound is the 32-bit mask
+    let pools: [&[Fpr]; 4] = [
+        Arm64::FP_ARG_RET,
+        Arm64::FP_RESERVED_OP_SCRATCH,
+        Arm64::FP_CALLER_SAVED_SCRATCH,
+        Arm64::FP_CALLEE_SAVED_SCRATCH,
+    ];
+    for v in pools.iter().flat_map(|p| p.iter()) {
+        assert!(v.number() < 32, "{v:?}");
+        assert_eq!(v.number(), v.idx() as u8, "{v:?}");
+    }
+}
+
+// every role `compile` indexes: lhs, rhs, tmp, result / lhs, rhs, result
+const _: () = assert!(Arm64::RESERVED_OP_SCRATCH.len() >= 4);
+const _: () = assert!(Arm64::FP_RESERVED_OP_SCRATCH.len() >= 3);
+
+#[test]
+fn pin_scalars_are_x26_then_x25() {
+    assert_eq!(Arm64::PIN_SCALARS, &[Gpr::X26, Gpr::X25]);
+}
+
+#[test]
+#[should_panic]
+fn a_cluster_with_more_scalars_than_registers_panics() {
+    let _ = crate::compile::pin_reg::PinRole::Inner(3).reserved::<Arm64>();
+}
+
+#[test]
+fn pool_masks_name_each_pool_register_once() {
+    let masks = [
+        Arm64::CALLER_GPR_MASK,
+        Arm64::CALLEE_GPR_MASK,
+        Arm64::CALLER_FPR_MASK,
+        Arm64::CALLEE_FPR_MASK,
+    ];
+    let lens = [
+        Arm64::CALLER_SAVED_SCRATCH.len(),
+        Arm64::CALLEE_SAVED_SCRATCH.len(),
+        Arm64::FP_CALLER_SAVED_SCRATCH.len(),
+        Arm64::FP_CALLEE_SAVED_SCRATCH.len(),
+    ];
+    for (m, n) in masks.into_iter().zip(lens) {
+        assert_eq!(m.count_ones() as usize, n);
+    }
+    assert_eq!(Arm64::CALLER_GPR_MASK & Arm64::CALLEE_GPR_MASK, 0);
+    assert_eq!(Arm64::CALLER_FPR_MASK & Arm64::CALLEE_FPR_MASK, 0);
+    assert_eq!((Arm64::CALLER_GPR_MASK | Arm64::CALLEE_GPR_MASK) >> 32, 0);
+    assert_eq!((Arm64::CALLER_FPR_MASK | Arm64::CALLEE_FPR_MASK) as u32, 0);
 }

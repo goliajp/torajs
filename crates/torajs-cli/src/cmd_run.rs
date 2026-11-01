@@ -14,6 +14,7 @@ use crate::cmd_build_link_config::build_link_config;
 use crate::cmd_build_lower::{Front, lower_to_ssa};
 use crate::runtime_image::TORAJS_RUNTIME_IMAGE;
 use crate::util::rand_suffix;
+use torajs_codegen::isa::Arm64;
 use torajs_link::format::MachO;
 use torajs_link::link_to_exec_with_archives;
 
@@ -43,7 +44,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     // them (crash triage builds with `tr build --no-strip`), and leaving
     // them out takes the per-member symbol listing and the whole member
     // string table off every run
-    let cfg = build_link_config::<MachO>(&ssa_module, TORAJS_RUNTIME_IMAGE, false, true);
+    let cfg = build_link_config::<MachO, Arm64>(&ssa_module, TORAJS_RUNTIME_IMAGE, false, true);
 
     let bytes = match link_to_exec_with_archives(&cfg) {
         Ok(b) => b,

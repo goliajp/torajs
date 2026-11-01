@@ -112,6 +112,7 @@ pub(crate) fn emit_condbr(
 mod tests {
     use super::super::compile_function;
     use super::*;
+    use crate::isa::Arm64;
     use torajs_core::ssa::{Function, Terminator, Type};
 
     #[test]
@@ -175,7 +176,7 @@ mod tests {
     }
 
     fn words(f: &Function) -> Vec<u32> {
-        let bytes = compile_function(f).bytes;
+        let bytes = compile_function::<Arm64>(f).bytes;
         let words = bytes.as_chunks::<4>().0.iter();
         words.map(|c| u32::from_le_bytes(*c)).collect()
     }

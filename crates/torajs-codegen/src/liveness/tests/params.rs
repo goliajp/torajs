@@ -5,6 +5,7 @@
 //! call must keep its argument register.
 
 use super::*;
+use crate::isa::Arm64;
 use crate::linear_scan::allocate_linear_scan;
 use crate::reg::{Gpr, Reg};
 use torajs_core::ssa::{Block, BlockId, FuncId, Inst, Type, ValueInfo};
@@ -45,7 +46,7 @@ fn call(result: u32, args: Vec<Operand>) -> Inst {
 }
 
 fn moves_from(f: &Function, arg: Gpr) -> bool {
-    let alloc = allocate_linear_scan(f);
+    let alloc = allocate_linear_scan::<Arm64>(f);
     alloc
         .param_entry_moves
         .iter()
@@ -66,7 +67,7 @@ fn a_param_read_only_by_the_first_call_keeps_its_register() {
         )],
     );
     assert_eq!(compute_intervals(&f)[&0], Interval { start: 0, end: 0 });
-    let alloc = allocate_linear_scan(&f);
+    let alloc = allocate_linear_scan::<Arm64>(&f);
     assert_eq!(alloc.of(ValueId(0)), Reg::Gpr(Gpr::X0));
     assert!(alloc.param_entry_moves.is_empty());
     assert_eq!(alloc.used_callee_gpr_mask, 0);
@@ -156,7 +157,7 @@ fn only_the_param_read_after_a_call_is_relocated() {
             Terminator::Ret(None),
         )],
     );
-    let alloc = allocate_linear_scan(&f);
+    let alloc = allocate_linear_scan::<Arm64>(&f);
     assert_eq!(alloc.of(ValueId(0)), Reg::Gpr(Gpr::X0));
     let moved: Vec<Reg> = alloc
         .param_entry_moves

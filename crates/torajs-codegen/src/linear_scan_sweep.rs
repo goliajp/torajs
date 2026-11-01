@@ -6,9 +6,10 @@
 //! and drives this.
 
 use std::collections::VecDeque;
+use std::marker::PhantomData;
 use torajs_core::ssa::id_hash::{HashMap, HashSet};
 
-use crate::isa::{Arm64, Isa};
+use crate::isa::Isa;
 use crate::linear_scan_calls::CallCosts;
 use crate::linear_scan_holders::Piece;
 use crate::live_ranges::LazyRanges;
@@ -21,7 +22,7 @@ use crate::value_map::ValueMap;
 /// restricted to callee-saved registers — the ones AAPCS64 §6.1.1
 /// guarantees survive a `BL`. Caller-saved registers are handed only
 /// to values that never outlive a call.
-pub(crate) struct Sweep<'a> {
+pub(crate) struct Sweep<'a, I> {
     /// Final ValueId → register map being built.
     pub(crate) by_value: ValueMap<Reg>,
     /// (ValueId, interval, reg) of every live value that HOLDS a pool
@@ -59,7 +60,7 @@ pub(crate) struct Sweep<'a> {
     /// sp-relative offset of the next spill slot (grows by 8; all
     /// spilled values are 64-bit GPR or D-form FPR).
     pub(crate) next_spill_offset: u32,
-    /// `Gpr::idx` / `Fpr::idx` bitmasks of the callee-saved registers
+    /// `Gpr::number` / `Fpr::number` bitmasks of the callee-saved registers
     /// actually handed out — the frame saves/restores exactly these.
     pub(crate) used_callee_gpr_mask: u32,
     pub(crate) used_callee_fpr_mask: u32,
@@ -97,6 +98,7 @@ pub(crate) struct Sweep<'a> {
     /// A value whose definition costs a move unless it lands where
     /// another one is, keyed to that one (`linear_scan_alloc`).
     pub(crate) hints: HashMap<u32, u32>,
+    isa: PhantomData<I>,
 }
 
 /// Most values that hold one register at a time: finding a register to
@@ -107,8 +109,8 @@ pub(crate) const MAX_HOLDERS: u8 = 32;
 /// `holders` index of a pool register.
 pub(crate) fn slot(reg: Reg) -> Option<usize> {
     match reg {
-        Reg::Gpr(g) => Some(g.idx() as usize),
-        Reg::Fpr(f) => Some(32 + f.idx() as usize),
+        Reg::Gpr(g) => Some(g.number() as usize),
+        Reg::Fpr(f) => Some(32 + f.number() as usize),
         Reg::SpillGpr(_) | Reg::SpillFpr(_) => None,
     }
 }
@@ -117,7 +119,7 @@ fn pool<R: Copy>(regs: &[R], n: usize) -> VecDeque<R> {
     regs.iter().take(n).copied().collect()
 }
 
-impl<'a> Sweep<'a> {
+impl<'a, I: Isa> Sweep<'a, I> {
     /// `TORAJS_REGALLOC_POOL=<n>` keeps the first `n` registers of each
     /// of the four pools, so that sharing and spilling run everywhere
     /// (a test surface for both).
@@ -141,13 +143,13 @@ impl<'a> Sweep<'a> {
             leaver_buf: Vec::new(),
             at: 0,
             ranges,
-            free_caller_gpr: pool(Arm64::CALLER_SAVED_SCRATCH, n),
-            free_callee_gpr: pool(Arm64::CALLEE_SAVED_SCRATCH, n)
+            free_caller_gpr: pool(I::CALLER_SAVED_SCRATCH, n),
+            free_callee_gpr: pool(I::CALLEE_SAVED_SCRATCH, n)
                 .into_iter()
                 .filter(|g| !reserved.contains(g))
                 .collect(),
-            free_caller_fpr: pool(Arm64::FP_CALLER_SAVED_SCRATCH, n),
-            free_callee_fpr: pool(Arm64::FP_CALLEE_SAVED_SCRATCH, n),
+            free_caller_fpr: pool(I::FP_CALLER_SAVED_SCRATCH, n),
+            free_callee_fpr: pool(I::FP_CALLEE_SAVED_SCRATCH, n),
             next_spill_offset: spill_base,
             used_callee_gpr_mask: 0,
             used_callee_fpr_mask: 0,
@@ -161,6 +163,7 @@ impl<'a> Sweep<'a> {
             share: !switches.share_off,
             save_calls: !switches.call_save_off,
             log: false,
+            isa: PhantomData,
         }
     }
 
@@ -221,16 +224,16 @@ impl<'a> Sweep<'a> {
     pub(crate) fn release(&mut self, reg: Reg) {
         match reg {
             Reg::Gpr(g) => {
-                if Arm64::CALLER_SAVED_SCRATCH.contains(&g) {
+                if I::CALLER_SAVED_SCRATCH.contains(&g) {
                     self.free_caller_gpr.push_front(g);
-                } else if Arm64::CALLEE_SAVED_SCRATCH.contains(&g) {
+                } else if I::CALLEE_SAVED_SCRATCH.contains(&g) {
                     self.free_callee_gpr.push_front(g);
                 }
             }
             Reg::Fpr(f) => {
-                if Arm64::FP_CALLER_SAVED_SCRATCH.contains(&f) {
+                if I::FP_CALLER_SAVED_SCRATCH.contains(&f) {
                     self.free_caller_fpr.push_front(f);
-                } else if Arm64::FP_CALLEE_SAVED_SCRATCH.contains(&f) {
+                } else if I::FP_CALLEE_SAVED_SCRATCH.contains(&f) {
                     self.free_callee_fpr.push_front(f);
                 }
             }
@@ -251,14 +254,14 @@ impl<'a> Sweep<'a> {
     /// Pop a callee-saved GPR and record it in the used-mask.
     pub(crate) fn take_callee_gpr(&mut self) -> Option<Gpr> {
         let g = self.free_callee_gpr.pop_front()?;
-        self.used_callee_gpr_mask |= 1 << g.idx();
+        self.used_callee_gpr_mask |= 1 << g.number();
         Some(g)
     }
 
     /// Pop a callee-saved FPR and record it in the used-mask.
     pub(crate) fn take_callee_fpr(&mut self) -> Option<Fpr> {
         let f = self.free_callee_fpr.pop_front()?;
-        self.used_callee_fpr_mask |= 1 << f.idx();
+        self.used_callee_fpr_mask |= 1 << f.number();
         Some(f)
     }
 

@@ -1,14 +1,23 @@
 //! Target instruction-set descriptions.
 //!
 //! The register allocator, frame builder and emitters read every
-//! register-pool decision through [`Isa`]; each target supplies one
+//! register-pool decision through [`Isa`], and a function's code comes
+//! from its [`Isa::emit_function`]; each target supplies one
 //! implementation. AArch64 ([`Arm64`]) is the only one today.
 
 pub mod arm64;
 
 pub use arm64::Arm64;
 
+use torajs_core::ssa::{FuncId, Function};
+
+use crate::CompiledFunction;
+use crate::compile::pin_reg::PinRole;
+use crate::compile::throw_reg::Role;
+use crate::compile::{EmittedBody, ModuleFacts};
+use crate::frame::FrameLayout;
 use crate::reg::{Fpr, Gpr};
+use crate::regalloc::Assignment;
 
 /// Register classes of one target's calling convention, as the
 /// allocator and frame builder consume them.
@@ -29,6 +38,10 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// result bound for a spill slot. A live SSA value never sits in
     /// one, so writing a constant or a spilled result there cannot
     /// clobber another value.
+    ///
+    /// The emitters take the roles by index: `[0]` the left operand,
+    /// `[1]` the right operand, `[2]` a temporary, `[3]` the result
+    /// staged for a spill slot. At least four entries.
     const RESERVED_OP_SCRATCH: &'static [Gpr];
 
     /// Integer registers a callee may clobber, apart from the reserved
@@ -46,7 +59,9 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// one also carries the `f64` return value. Caller-saved.
     const FP_ARG_RET: &'static [Fpr];
 
-    /// Floating-point counterpart of [`Isa::RESERVED_OP_SCRATCH`].
+    /// Floating-point counterpart of [`Isa::RESERVED_OP_SCRATCH`], by
+    /// index: `[0]` the left operand, `[1]` the right operand, `[2]` the
+    /// result staged for a spill slot. At least three entries.
     const FP_RESERVED_OP_SCRATCH: &'static [Fpr];
 
     /// Floating-point counterpart of [`Isa::CALLER_SAVED_SCRATCH`].
@@ -73,4 +88,73 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// Callee-saved integer registers of a pin cluster's scalars, by
     /// `PinWord::Scalar` index.
     const PIN_SCALARS: &'static [Gpr];
+
+    /// The allocator's register slots of [`Isa::CALLER_SAVED_SCRATCH`]:
+    /// bit `n` for integer register `n`.
+    ///
+    /// This and the three masks after it are derived from the pools
+    /// above; an implementation must not override them, or the
+    /// allocator's slots stop matching the registers it hands out.
+    const CALLER_GPR_MASK: u64 = gpr_mask(Self::CALLER_SAVED_SCRATCH);
+
+    /// The allocator's register slots of [`Isa::CALLEE_SAVED_SCRATCH`].
+    const CALLEE_GPR_MASK: u64 = gpr_mask(Self::CALLEE_SAVED_SCRATCH);
+
+    /// The allocator's register slots of
+    /// [`Isa::FP_CALLER_SAVED_SCRATCH`]: bit `32 + n` for floating-point
+    /// register `n`.
+    const CALLER_FPR_MASK: u64 = fpr_mask(Self::FP_CALLER_SAVED_SCRATCH);
+
+    /// The allocator's register slots of [`Isa::FP_CALLEE_SAVED_SCRATCH`].
+    const CALLEE_FPR_MASK: u64 = fpr_mask(Self::FP_CALLEE_SAVED_SCRATCH);
+
+    /// The code of `func` under its register assignment and frame, with
+    /// its relocations and the byte ranges `[start, end)` of its loops,
+    /// shortest first. `roles` are the function's throw register and pin
+    /// roles in its module.
+    fn emit_function(
+        func: &Function,
+        alloc: &Assignment,
+        facts: &ModuleFacts,
+        frame: &FrameLayout,
+        roles: (Role, PinRole),
+    ) -> EmittedBody;
+
+    /// Function `id` of the module `facts` describe, compiled for this
+    /// target, with the byte ranges `[start, end)` of its loops,
+    /// shortest first.
+    ///
+    /// This and [`Isa::compile_function`] are the crate's only compile
+    /// entries: each target implements them, rather than a default body
+    /// or a public generic function, so the allocator is instantiated
+    /// here and the helpers it calls stay private to this crate, where
+    /// they can be inlined.
+    fn compile_module_function(
+        func: &Function,
+        id: FuncId,
+        facts: &ModuleFacts,
+    ) -> (CompiledFunction, Vec<(u32, u32)>);
+
+    /// `func` compiled for this target on its own, outside any module:
+    /// no cross-function signatures, so a call passes its arguments in
+    /// the lanes of their own types.
+    fn compile_function(func: &Function) -> CompiledFunction;
+}
+
+const fn gpr_mask(regs: &[Gpr]) -> u64 {
+    let (mut m, mut i) = (0u64, 0);
+    while i < regs.len() {
+        m |= 1 << regs[i].number();
+        i += 1;
+    }
+    m
+}
+
+const fn fpr_mask(regs: &[Fpr]) -> u64 {
+    let (mut m, mut i) = (0u64, 0);
+    while i < regs.len() {
+        m |= 1 << (32 + regs[i].number());
+        i += 1;
+    }
+    m
 }

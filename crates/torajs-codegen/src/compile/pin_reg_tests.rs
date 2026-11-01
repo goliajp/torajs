@@ -11,6 +11,8 @@ use torajs_core::ssa::{
 const ENTRY: FuncId = FuncId(0);
 const BODY: FuncId = FuncId(1);
 const OFF: u64 = 32;
+const S0: Gpr = Arm64::PIN_SCALARS[0];
+const S1: Gpr = Arm64::PIN_SCALARS[1];
 
 /// `entry(p) = body(p)`, probing the throw flag after the call.
 fn entry() -> Function {
@@ -92,7 +94,7 @@ fn module() -> Module {
 }
 
 fn words(m: &Module, f: FuncId) -> Vec<u32> {
-    let c = compile_function_at(&m.funcs[f.0 as usize], f, &ModuleFacts::of(m));
+    let c = compile_function_at::<Arm64>(&m.funcs[f.0 as usize], f, &ModuleFacts::of(m));
     (c.bytes.as_chunks::<4>().0.iter())
         .map(|w| u32::from_le_bytes(*w))
         .collect()
@@ -127,7 +129,11 @@ fn a_body_reads_the_registers_and_gives_no_other_value_them() {
     let m = module();
     let f = &m.funcs[BODY.0 as usize];
     let reserved = [Arm64::PIN_LEN, Arm64::PIN_DATA];
-    let a = crate::linear_scan::allocate_linear_scan_reserving(f, Default::default(), &reserved);
+    let a = crate::linear_scan::allocate_linear_scan_reserving::<Arm64>(
+        f,
+        Default::default(),
+        &reserved,
+    );
     for (i, _) in f.values.iter().enumerate() {
         let v = torajs_core::ssa::ValueId(i as u32);
         if !a.contains(v) {
@@ -158,27 +164,23 @@ fn a_cluster_with_scalars_reserves_and_saves_their_registers_too() {
     let plan = ModuleFacts::of(&m).pin;
     assert_eq!(plan.role(ENTRY), PinRole::Entry(OFF as u32, 2));
     assert_eq!(plan.role(BODY), PinRole::Inner(1));
-    assert_eq!(
-        plan.role(BODY).reserved(),
-        [Arm64::PIN_LEN, Arm64::PIN_DATA, Gpr::X26]
-    );
-    let saved = [Arm64::PIN_LEN, Arm64::PIN_DATA, Gpr::X26, Gpr::X25];
-    let mask = saved.iter().fold(0u32, |m, g| m | (1 << g.idx()));
-    assert_eq!(plan.role(ENTRY).saved_mask(), mask);
-    assert_eq!(home(PinWord::Scalar(0)), Arm64::PIN_SCALARS[0]);
-    assert_eq!(home(PinWord::Scalar(1)), Gpr::X25);
+    let saved = [Arm64::PIN_LEN, Arm64::PIN_DATA, S0, S1];
+    let reserved: Vec<_> = plan.role(BODY).reserved::<Arm64>().collect();
+    assert_eq!(reserved, &saved[..3]);
+    let mask = saved.iter().fold(0u32, |m, g| m | (1 << g.number()));
+    assert_eq!(plan.role(ENTRY).saved_mask::<Arm64>(), mask);
+    assert_eq!(home::<Arm64>(PinWord::Scalar(0)), S0);
+    assert_eq!(home::<Arm64>(PinWord::Scalar(1)), S1);
 }
 
 #[test]
 fn a_cluster_without_scalars_keeps_the_two_registers() {
     let plan = ModuleFacts::of(&module()).pin;
     assert_eq!(plan.role(BODY), PinRole::Inner(0));
-    assert_eq!(
-        plan.role(BODY).reserved(),
-        [Arm64::PIN_LEN, Arm64::PIN_DATA]
-    );
-    let mask = (1 << Arm64::PIN_LEN.idx()) | (1 << Arm64::PIN_DATA.idx());
-    assert_eq!(plan.role(ENTRY).saved_mask(), mask);
+    let reserved: Vec<_> = plan.role(BODY).reserved::<Arm64>().collect();
+    assert_eq!(reserved, [Arm64::PIN_LEN, Arm64::PIN_DATA]);
+    let mask = (1 << Arm64::PIN_LEN.number()) | (1 << Arm64::PIN_DATA.number());
+    assert_eq!(plan.role(ENTRY).saved_mask::<Arm64>(), mask);
 }
 
 /// `body(p)`: `%r = pinned s0`, `%t = %r + 5`, `%n = %r + 1`,
@@ -211,20 +213,20 @@ fn scalar_module(twice: bool) -> Module {
     m
 }
 
-/// Whether `w` holds a `mov x26, <any>`.
-fn moves_into_x26(w: &[u32]) -> bool {
-    let mov = mov_x_reg(Gpr::X26, Gpr::X0);
+/// Whether `w` holds a `mov` into `S0` from any register.
+fn moves_into_s0(w: &[u32]) -> bool {
+    let mov = mov_x_reg(S0, Gpr::X0);
     w.iter().any(|i| i & 0xFFE0_FFFF == mov)
 }
 
 #[test]
 fn a_scalar_bumped_by_one_is_one_add_in_its_register() {
     let w = words(&scalar_module(false), BODY);
-    assert!(w.contains(&add_imm(Gpr::X26, Gpr::X26, 1)), "{w:08x?}");
+    assert!(w.contains(&add_imm(S0, S0, 1)), "{w:08x?}");
     // `%t` reads the register before the bump
-    let five = add_imm(Gpr::X0, Gpr::X26, 5);
+    let five = add_imm(Gpr::X0, S0, 5);
     assert!(w.iter().any(|i| i & 0xFFFF_FFE0 == five), "{w:08x?}");
-    assert!(!moves_into_x26(&w), "{w:08x?}");
+    assert!(!moves_into_s0(&w), "{w:08x?}");
 }
 
 #[test]
@@ -250,12 +252,12 @@ fn an_entry_loads_a_scalar_straight_into_its_register_and_stores_it_back() {
     f.blocks[0].insts.insert(4, inst(back));
     let w = words(&m, ENTRY);
     let at = |i: &u32| i & 0xFFFF_FC1F;
-    let ldr26 = at(&ldr_x_imm12(Gpr::X26, Gpr::X0, 40));
-    assert!(w.iter().any(|i| at(i) == ldr26), "{w:08x?}");
-    assert!(!moves_into_x26(&w), "{w:08x?}");
-    // the store back reads x26 (STR is LDR with bit 22 clear)
-    let str26 = ldr_x_imm12(Gpr::X26, Gpr::X0, 40) & !(1 << 22);
-    assert!(w.iter().any(|i| at(i) == at(&str26)), "{w:08x?}");
+    let ldr_s0 = at(&ldr_x_imm12(S0, Gpr::X0, 40));
+    assert!(w.iter().any(|i| at(i) == ldr_s0), "{w:08x?}");
+    assert!(!moves_into_s0(&w), "{w:08x?}");
+    // the store back reads `S0` (STR is LDR with bit 22 clear)
+    let str_s0 = ldr_x_imm12(S0, Gpr::X0, 40) & !(1 << 22);
+    assert!(w.iter().any(|i| at(i) == at(&str_s0)), "{w:08x?}");
 }
 
 fn inst(kind: InstKind) -> torajs_core::ssa::Inst {
@@ -269,14 +271,14 @@ fn inst(kind: InstKind) -> torajs_core::ssa::Inst {
 #[test]
 fn a_scalar_value_read_again_is_moved_into_the_register() {
     let w = words(&scalar_module(true), BODY);
-    assert!(!w.contains(&add_imm(Gpr::X26, Gpr::X26, 1)), "{w:08x?}");
-    assert!(moves_into_x26(&w), "{w:08x?}");
+    assert!(!w.contains(&add_imm(S0, S0, 1)), "{w:08x?}");
+    assert!(moves_into_s0(&w), "{w:08x?}");
 }
 
 #[test]
 fn a_read_used_past_a_fused_bump_is_copied_out_before_it() {
     // `%r = pinned s0`, `%c = copy %r`, `%n = %r + 1`, `pin_set s0, %n`,
-    // ret `%c`: the copy leaves x26 before the add writes it
+    // ret `%c`: the copy leaves `S0` before the add writes it
     let mut f = Function::new(".L__cm_P__e.pin", Type::I64);
     f.add_param(Type::Obj(StructId(0)), "p");
     let b = f.add_block();
@@ -294,8 +296,8 @@ fn a_read_used_past_a_fused_bump_is_copied_out_before_it() {
     let mut m = scalar_module(false);
     m.funcs[BODY.0 as usize] = f;
     let w = words(&m, BODY);
-    let bump = w.iter().position(|i| *i == add_imm(Gpr::X26, Gpr::X26, 1));
-    let out = mov_x_reg(Gpr::X0, Gpr::X26) & 0xFFFF_FFE0;
+    let bump = w.iter().position(|i| *i == add_imm(S0, S0, 1));
+    let out = mov_x_reg(Gpr::X0, S0) & 0xFFFF_FFE0;
     let copy = w.iter().position(|i| i & 0xFFFF_FFE0 == out);
     assert!(
         matches!((copy, bump), (Some(c), Some(a)) if c < a),

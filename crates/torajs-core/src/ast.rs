@@ -75,7 +75,7 @@ mod delete_bare_name;
 mod desugar_async;
 mod desugar_async_nested_fns;
 mod desugar_async_sm;
-mod desugar_async_sm_gate;
+pub(crate) mod desugar_async_sm_gate;
 mod desugar_async_sm_lift;
 mod desugar_async_sm_methods;
 mod desugar_async_sm_rewrite;

@@ -7,6 +7,7 @@
 use torajs_core::ssa::id_hash::HashMap;
 use torajs_core::ssa::{Function, ValueId};
 
+use crate::isa::Isa;
 use crate::linear_scan_calls::{crosses_call, crosses_call_from_entry};
 use crate::linear_scan_sweep::Sweep;
 use crate::liveness::Interval;
@@ -15,10 +16,10 @@ pub(crate) fn wanted(func: &Function) -> bool {
     (crate::switches::get().dump.as_deref()).is_some_and(|s| s == "*" || func.name.contains(s))
 }
 
-pub(crate) fn dump(
+pub(crate) fn dump<I: Isa>(
     func: &Function,
     intervals: &HashMap<u32, Interval>,
-    sweep: &Sweep<'_>,
+    sweep: &Sweep<'_, I>,
     call_sites: &[u32],
 ) {
     let mut order: Vec<u32> = intervals.keys().copied().collect();

@@ -222,7 +222,7 @@ impl<'a> Formatter<'a> {
     }
 
     /// Single-quoted string literal with escape folding.
-    fn fmt_string_lit(&mut self, s: &torajs_wtf8::Wtf8) {
+    pub(super) fn fmt_string_lit(&mut self, s: &torajs_wtf8::Wtf8) {
         self.write("'");
         for cp in s.code_points() {
             match char::from_u32(cp) {

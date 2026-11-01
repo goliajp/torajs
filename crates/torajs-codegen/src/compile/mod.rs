@@ -23,45 +23,59 @@
 //! tied to any one InstKind family.
 
 mod arr_push;
+mod arr_push_emit;
 mod binop;
 mod bittest;
 mod block_insts;
+pub(crate) mod body_emit;
 mod box_any;
 mod brfuse;
+mod brfuse_emit;
 mod call;
 mod call_args;
 mod call_carry;
 mod cast;
 mod cell;
+mod cell_emit;
 mod cmp;
 mod cond_flags;
 mod ctpop_range_sum;
 mod entry;
 mod fusions;
+mod fusions_emit;
 mod global_access;
+mod global_access_emit;
 mod in_module;
 mod inline_sites;
+mod inline_sites_emit;
 mod inst;
 mod landing;
+mod landing_emit;
 mod loop_ranges;
 mod low32;
+mod low32_emit;
 mod mem;
 mod operand;
 pub(crate) mod pin_reg;
+mod pin_reg_emit;
 mod rc;
 mod rc_dec;
 mod refs;
 mod selinc;
 mod sibcall;
+mod sibcall_emit;
 mod sibcall_escape;
 mod sibcall_shape;
 pub(crate) mod slot;
 mod store_pair;
 mod str_append;
+mod str_append_emit;
 mod substr_drop;
+mod substr_drop_emit;
 mod terminator;
+mod terminator_plan;
 mod throw_probe;
-mod throw_reg;
+pub(crate) mod throw_reg;
 mod throw_reg_emit;
 mod throw_reg_lax;
 mod throw_reg_zero;
@@ -74,16 +88,14 @@ pub(crate) mod test_fixtures;
 #[cfg(test)]
 mod throw_reg_tests;
 
-use torajs_core::ssa::{Function, id_hash::HashMap};
-
-use throw_reg::Role;
+use torajs_core::ssa::Function;
 
 use crate::frame::FrameLayout;
+use crate::isa::{Arm64, Isa};
 use crate::reg::{Fpr, Gpr};
 use crate::regalloc::Assignment;
 use crate::reloc::Reloc;
-use entry::open_frame;
-use terminator::{BranchFixup, BranchKind, Fixups, emit_terminator};
+use terminator::{BranchFixup, BranchKind, Fixups};
 
 pub use binop::{emit_binop, emit_ctpop, emit_cttz, emit_neg};
 pub use call::{emit_call, emit_call_indirect};
@@ -95,8 +107,12 @@ pub use cast::{
 pub use cell::CellOps;
 pub use cmp::{emit_fcmp, emit_icmp};
 pub use ctpop_range_sum::emit_ctpop_range_sum;
-pub use in_module::{ModuleFacts, compile_function_at, compile_function_at_with_loops};
+pub use in_module::ModuleFacts;
+#[cfg(test)]
+pub(crate) use in_module::compile_function_at;
+pub(crate) use in_module::compile_function_at_with_loops;
 pub use inline_sites::InlineSites;
+pub(crate) use loop_ranges::EmittedBody;
 pub use mem::{
     emit_alloca, emit_load, emit_load_dyn, emit_load_dyn_scaled8, emit_load_u8_dyn,
     emit_load_u16_dyn, emit_store, emit_store_dyn, emit_store_dyn_scaled8,
@@ -109,28 +125,24 @@ pub use refs::{
 };
 pub use str_append::StrAppendLit;
 
-/// Code offset a non-fall-through block is padded to. Function
-/// starts are 64-aligned by the linker, so this is absolute.
-const BRANCH_TARGET_ALIGN: usize = 16;
-
-/// Operand scratch GPRs — sub-modules use these to materialize int
+/// Operand scratch GPRs, the ISA's reserved ones — sub-modules use these to materialize int
 /// constants (`materialize_const_i64`) and arrange operands.
-pub(crate) const OP_SCRATCH_LHS: Gpr = Gpr::X9;
-pub(crate) const OP_SCRATCH_RHS: Gpr = Gpr::X10;
+pub(crate) const OP_SCRATCH_LHS: Gpr = Arm64::RESERVED_OP_SCRATCH[0];
+pub(crate) const OP_SCRATCH_RHS: Gpr = Arm64::RESERVED_OP_SCRATCH[1];
 /// Tertiary GPR scratch for compound ops (e.g. SREM = SDIV+MSUB).
-pub(crate) const OP_SCRATCH_TMP: Gpr = Gpr::X11;
+pub(crate) const OP_SCRATCH_TMP: Gpr = Arm64::RESERVED_OP_SCRATCH[2];
 /// LS-3 spill-result scratch (GPR). When `Assignment::def_gpr`
 /// returns `(scratch, Some(off))`, the emitter writes its result
 /// into `OP_SCRATCH_RESULT_GPR` and then `STR scratch, [SP, #off]`.
-/// Reserved out of `CALLER_SAVED_SCRATCH` (X12) so the allocator
+/// A reserved scratch (`Isa::RESERVED_OP_SCRATCH`), so the allocator
 /// never hands it to a live SSA value.
-pub(crate) const OP_SCRATCH_RESULT_GPR: Gpr = Gpr::X12;
+pub(crate) const OP_SCRATCH_RESULT_GPR: Gpr = Arm64::RESERVED_OP_SCRATCH[3];
 /// FPR scratches for FP-side operand materialization.
-pub(crate) const FP_SCRATCH_LHS: Fpr = Fpr::V16;
-pub(crate) const FP_SCRATCH_RHS: Fpr = Fpr::V17;
+pub(crate) const FP_SCRATCH_LHS: Fpr = Arm64::FP_RESERVED_OP_SCRATCH[0];
+pub(crate) const FP_SCRATCH_RHS: Fpr = Arm64::FP_RESERVED_OP_SCRATCH[1];
 /// LS-3 spill-result scratch (FPR). Mirror of `OP_SCRATCH_RESULT_GPR`
-/// for f64 defs. Reserved out of `FP_CALLER_SAVED_SCRATCH` (V18).
-pub(crate) const FP_SCRATCH_RESULT: Fpr = Fpr::V18;
+/// for f64 defs, from `Isa::FP_RESERVED_OP_SCRATCH`.
+pub(crate) const FP_SCRATCH_RESULT: Fpr = Arm64::FP_RESERVED_OP_SCRATCH[2];
 
 /// Every runtime definition the generated code names by itself, not
 /// through an SSA declaration. Spelled the way Mach-O spells a C name,
@@ -165,137 +177,31 @@ pub struct CompiledFunction {
 /// flowing into i64 params (substr / parseInt-with-fractional-radix
 /// etc.); without that table, mismatched-type Calls silently send
 /// the raw f64 bits into the int reg lane.
-pub fn compile_function(func: &Function) -> CompiledFunction {
-    compile_function_in(func, &ModuleFacts::default())
+pub(crate) fn compile_function<I: Isa>(func: &Function) -> CompiledFunction {
+    compile_function_in::<I>(func, &ModuleFacts::default())
 }
 
 /// [`compile_function`] with the module's facts, for a function
 /// outside the module's call graph (no throw register role).
-pub fn compile_function_in(func: &Function, facts: &ModuleFacts) -> CompiledFunction {
-    compile_function_with(
+pub(crate) fn compile_function_in<I: Isa>(
+    func: &Function,
+    facts: &ModuleFacts,
+) -> CompiledFunction {
+    compile_function_with::<I>(
         func,
-        crate::linear_scan::allocate_linear_scan_with(func, facts.inline),
+        crate::linear_scan::allocate_linear_scan_with::<I>(func, facts.inline),
         facts,
     )
 }
 
 /// Compile one SSA Function to aarch64 bytes using a pre-computed
 /// register assignment.
-pub fn compile_function_with(
+pub(crate) fn compile_function_with<I: Isa>(
     func: &Function,
     alloc: Assignment,
     facts: &ModuleFacts,
 ) -> CompiledFunction {
-    in_module::compile_with_role(func, alloc, facts, Default::default()).0
-}
-
-/// The function's code, relocations and loop byte ranges; None when a
-/// branch landed out of its reach (a bit test, or `far` left short).
-fn emit_body(
-    func: &Function,
-    alloc: &Assignment,
-    facts: &ModuleFacts,
-    frame: &FrameLayout,
-    (role, pin): (Role, pin_reg::PinRole),
-    (bit_tests, far): (bool, bool),
-) -> Option<loop_ranges::EmittedBody> {
-    let mut bytes: Vec<u8> = Vec::new();
-    let mut relocs: Vec<Reloc> = Vec::new();
-    let mut fixups = Fixups::new(far);
-
-    // each block's start offset, for the branch-fixup pass's displacements
-    let mut block_byte_starts: HashMap<u32, u32> =
-        HashMap::with_capacity_and_hasher(func.blocks.len(), Default::default());
-
-    let shrink = open_frame(&mut bytes, func, alloc, frame, pin);
-    let frameless = FrameLayout::leaf_no_spill();
-
-    let fusions = fusions::Fusions::of(func, alloc, facts, role, bit_tests);
-
-    // Where each branch lands, shared by the terminator emit (fall-
-    // through elision needs the next block's final identity) and the
-    // branch-fixup pass below.
-    let landing = landing::Landing::of(func, alloc, &shrink);
-
-    // A block no predecessor falls into starts on a 16-byte fetch
-    // boundary, unless it is cold. The pad sits after an unconditional
-    // branch or a return, so it never runs.
-    let mut falls_in = true;
-    // slot index of the block's first inst, numbered as in liveness
-    let mut block_slot: u32 = 0;
-    let emitted = landing.emitted(&func.blocks);
-    let mut throws = throw_reg_emit::BlockHooks::of(func, facts, role, frame, &landing);
-    for (bi, block) in func.blocks.iter().enumerate() {
-        if !emitted[bi] {
-            block_slot += block.insts.len() as u32 + 1;
-            continue;
-        }
-        if !falls_in && !alloc.is_cold(bi) {
-            while !bytes.len().is_multiple_of(BRANCH_TARGET_ALIGN) {
-                write_u32(&mut bytes, crate::enc::nop());
-            }
-        }
-        let start = bytes.len();
-        block_byte_starts.insert(block.id.0, start as u32);
-        let (alloc, frame) =
-            landing::open_block(&mut bytes, block, &shrink, alloc, frame, &frameless);
-        if throws.open(&mut bytes, &mut fixups, block, frame, start) {
-            block_slot += block.insts.len() as u32 + 1;
-            falls_in = false;
-            continue;
-        }
-        let probe = fusions.reads_throw_reg(block.id.0);
-        let fused = fusions.cmp_of(block.id.0).filter(|_| !probe);
-        let sib = sibcall::plan(func, block, &landing.blocks_by_id, alloc, facts, role)
-            .filter(|_| !pin.is_entry());
-        let body = sib.as_ref().map_or(block.insts.len(), |s| s.at);
-        let at = (block, body, block_slot);
-        block_insts::emit_block_insts(
-            &mut bytes,
-            &mut relocs,
-            func,
-            at,
-            alloc,
-            facts,
-            &fusions,
-            &throws,
-        );
-        block_slot += block.insts.len() as u32 + 1;
-        if let Some(s) = &sib {
-            sibcall::emit(&mut bytes, &mut relocs, s, alloc, facts, frame);
-            falls_in = false;
-            continue;
-        }
-        // The layout successor's final identity — a branch resolving
-        // there is a fall-through and needs no B (the next emitted
-        // block, or the empty-forwarder chain it heads, is about to
-        // emit).
-        let next = terminator::Next {
-            here: block.id,
-            resolved: (bi + 1..func.blocks.len())
-                .find(|&k| emitted[k])
-                .map(|k| landing.resolve(func.blocks[k].id)),
-        };
-        assert!(!landing.is_hollow(block.id) || bytes.len() == start);
-        emit_terminator(
-            &mut bytes,
-            &mut fixups,
-            &block.term,
-            frame,
-            alloc,
-            fused,
-            &landing,
-            next,
-            terminator::ThrowExit {
-                probe,
-                signal: role.signals && throw_reg::has_signal(block),
-            },
-        );
-        falls_in = terminator::falls_through(&block.term, &landing, next);
-    }
-
-    let patched = terminator::patch_all(&mut bytes, &fixups, &landing, &block_byte_starts);
-    patched.then(|| loop_ranges::emitted(func, bytes, relocs, &block_byte_starts))
+    in_module::compile_with_role::<I>(func, alloc, facts, Default::default()).0
 }
 
 pub(crate) fn write_u32(bytes: &mut Vec<u8>, word: u32) {
@@ -338,7 +244,7 @@ mod tests {
     #[test]
     fn one_plus_two_byte_equal_reference() {
         let func = build_one_plus_two();
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
 
         let expected = words_to_le_bytes(&[0xD280_0029, 0x9100_0920, 0xD65F_03C0]);
         assert_eq!(
@@ -357,7 +263,7 @@ mod tests {
     #[test]
     fn one_plus_two_emits_exactly_12_bytes() {
         let func = build_one_plus_two();
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         assert_eq!(compiled.bytes.len(), 12, "3 instructions × 4 bytes");
     }
 
@@ -380,7 +286,7 @@ mod tests {
             }],
             current_origin: None,
         };
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[crate::enc::brk_imm16(0xFD)]);
         assert_eq!(compiled.bytes, expected);
     }
@@ -420,7 +326,7 @@ mod tests {
             ],
             current_origin: None,
         };
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
 
         // block 0 @ 0:  (B elided — block 1 is the fall-through)
         // block 1 @ 0:  MOVZ x9, #1
@@ -494,7 +400,7 @@ mod tests {
             ],
             current_origin: None,
         };
-        let compiled = compile_function(&func);
+        let compiled = compile_function::<Arm64>(&func);
 
         // block 0 @ 0:  MOVZ x9, #1            (materialize cond=true)
         //               CBZ  x9, +28           (layout flip: then is
@@ -547,6 +453,7 @@ mod tests {
     #[test]
     fn ls_spill_end_to_end_byte_stream_has_str_and_ldr() {
         use crate::enc;
+        use crate::isa::Arm64;
         use crate::linear_scan::allocate_linear_scan;
         use torajs_core::ssa::{
             BinOp, Block, BlockId, FuncId, Function, Inst, InstKind, Operand, Terminator, Type,
@@ -593,14 +500,14 @@ mod tests {
             }],
             current_origin: None,
         };
-        let alloc = allocate_linear_scan(&func);
+        let alloc = allocate_linear_scan::<Arm64>(&func);
         assert!(
             alloc.total_spill_bytes > 0,
             "fixture must overflow pool — got {} spill bytes",
             alloc.total_spill_bytes
         );
 
-        let compiled = compile_function_with(&func, alloc, &ModuleFacts::default());
+        let compiled = compile_function_with::<Arm64>(&func, alloc, &ModuleFacts::default());
 
         // Frame carves 16-rounded (alloca + spill) and saves FP/LR.
         assert!(

@@ -1,0 +1,26 @@
+[package]
+name = "torajs-x509"
+description = "no_std X.509 path validation for TLS server certificates: a strict zero-copy DER reader, in-place X.509 v3 certificate parsing, ECDSA / RSA signature verification, host-name matching, name constraints and budgeted path building to caller-supplied trust anchors. No allocator, no unsafe code."
+keywords = ["x509", "der", "asn1", "pki", "no-std"]
+categories = ["cryptography", "encoding", "no-std", "no-std::no-alloc", "parser-implementations"]
+readme = "README.md"
+include = ["/src/", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
+documentation = "https://docs.rs/torajs-x509"
+license = "MIT OR Apache-2.0"
+rust-version = "1.88"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+torajs-crypto = { path = "../torajs-crypto", version = "0.1.0" }
+
+[lints.rust]
+warnings = "deny"
+missing_docs = "deny"
+missing_debug_implementations = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

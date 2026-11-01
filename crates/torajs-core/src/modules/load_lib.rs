@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use super::graph::ModuleGraph;
+use super::resolve_state::ResolveState;
 use super::{WorkItem, deconflict};
 
 /// Seed every root request onto the worklist: the entry's static
@@ -34,6 +35,7 @@ pub(super) fn seed_requests(
     if !entry.is_some_and(super::declaration::is_javascript) {
         ast.declared_faces.typescript_source(0..ast.exprs.len());
     }
+    super::load_json::json_requests::check(&ast.stmts, base_dir, conditions)?;
     let mut entry_seed =
         super::static_resolution::seed_entry_requests(ast, base_dir, work, conditions)?;
     entry_seed.entry_path = entry.and_then(|p| p.canonicalize().ok());
@@ -70,7 +72,7 @@ pub(super) fn pop_next(work: &mut VecDeque<WorkItem>) -> Option<WorkItem> {
 
 /// [`pop_next`] over the entry's static closure first; the dynamic-
 /// import candidates join the worklist only once it drains. Every
-/// module walked while `*static_phase` holds is statically reachable
+/// module walked while `ResolveState::static_phase` holds is statically reachable
 /// from the entry, so its body runs at program start
 /// (`repeat_request::evaluation_role`); one first met after that
 /// belongs to an `import()` alone.
@@ -82,20 +84,42 @@ pub(super) fn pop_next(work: &mut VecDeque<WorkItem>) -> Option<WorkItem> {
 pub(super) fn pop_phased(
     st: &mut super::resolve_state::ResolveState,
     dyn_work: &mut VecDeque<WorkItem>,
-    static_phase: &mut bool,
 ) -> Option<WorkItem> {
     loop {
         if st.work.is_empty() {
-            *static_phase = false;
+            st.static_phase = false;
             st.work.append(&mut st.defer.held);
             if st.work.is_empty() {
                 st.work.append(dyn_work);
             }
         }
         let item = pop_next(&mut st.work)?;
-        if let Some(item) = super::defer_phase::admit(st, item, *static_phase) {
+        if let Some(item) = super::defer_phase::admit(st, item) {
             return Some(item);
         }
+    }
+}
+
+impl ResolveState {
+    /// The section a value walk loads ([`load_lib_section`]), its
+    /// `type: "json"` requests checked (`json_requests::check`).
+    pub(super) fn load_walked(
+        &mut self,
+        ast: &mut Ast,
+        target_path: &Path,
+        base_dir: &Path,
+        conditions: &[&str],
+    ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
+        let loaded = load_lib_section(
+            ast,
+            target_path,
+            base_dir,
+            &mut self.closure_paths,
+            &mut self.closure_files,
+            &mut self.declared_faces,
+        )?;
+        super::load_json::json_requests::check(&loaded.0, &loaded.2, conditions)?;
+        Ok(loaded)
     }
 }
 

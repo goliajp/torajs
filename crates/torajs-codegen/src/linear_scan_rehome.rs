@@ -13,12 +13,12 @@
 //! an odd number of GPRs, the next one: the save then joins its
 //! neighbour's STP / LDP and adds no instruction.
 
-use crate::isa::{Arm64, Isa};
+use crate::isa::Isa;
 use crate::linear_scan_sweep::{Sweep, slot};
 use crate::live_ranges::LiveRanges;
 use crate::reg::Reg;
 
-impl Sweep<'_> {
+impl<I: Isa> Sweep<'_, I> {
     pub(crate) fn rehome_saved(&mut self) {
         if self.caller_crossing.is_empty() || !self.share {
             return;
@@ -27,7 +27,7 @@ impl Sweep<'_> {
         let mut held: Vec<Vec<(u32, u32)>> = vec![Vec::new(); 64];
         let mut buf = Vec::new();
         for (v, reg) in self.by_value.iter() {
-            if let Some(k) = slot(reg).filter(|_| is_callee(reg)) {
+            if let Some(k) = slot(reg).filter(|_| is_callee::<I>(reg)) {
                 LiveRanges::union_from_into(&held[k], self.ranges.of(v), 0, &mut buf);
                 std::mem::swap(&mut held[k], &mut buf);
             }
@@ -50,8 +50,8 @@ impl Sweep<'_> {
             LiveRanges::union_from_into(&held[k], mine, 0, &mut buf);
             std::mem::swap(&mut held[k], &mut buf);
             match home {
-                Reg::Gpr(g) => self.used_callee_gpr_mask |= 1 << g.idx(),
-                Reg::Fpr(f) => self.used_callee_fpr_mask |= 1 << f.idx(),
+                Reg::Gpr(g) => self.used_callee_gpr_mask |= 1 << g.number(),
+                Reg::Fpr(f) => self.used_callee_fpr_mask |= 1 << f.number(),
                 Reg::SpillGpr(_) | Reg::SpillFpr(_) => {}
             }
             self.by_value.insert(vid, home);
@@ -64,14 +64,14 @@ impl Sweep<'_> {
     /// odd, the first one of the pool it does not.
     fn gpr_homes(&self) -> impl Iterator<Item = Reg> + '_ {
         let mask = self.used_callee_gpr_mask;
-        let used = Arm64::CALLEE_SAVED_SCRATCH
+        let used = I::CALLEE_SAVED_SCRATCH
             .iter()
-            .filter(move |g| mask & (1 << g.idx()) != 0);
+            .filter(move |g| mask & (1 << g.number()) != 0);
         let pair = (mask.count_ones() % 2 == 1)
             .then(|| {
                 self.free_callee_gpr
                     .iter()
-                    .find(|g| mask & (1 << g.idx()) == 0)
+                    .find(|g| mask & (1 << g.number()) == 0)
             })
             .flatten();
         used.chain(pair).map(|&g| Reg::Gpr(g))
@@ -80,17 +80,17 @@ impl Sweep<'_> {
     /// The callee-saved FPRs the frame saves (each is saved alone).
     fn fpr_homes(&self) -> impl Iterator<Item = Reg> + '_ {
         let mask = self.used_callee_fpr_mask;
-        Arm64::FP_CALLEE_SAVED_SCRATCH
+        I::FP_CALLEE_SAVED_SCRATCH
             .iter()
-            .filter(move |f| mask & (1 << f.idx()) != 0)
+            .filter(move |f| mask & (1 << f.number()) != 0)
             .map(|&f| Reg::Fpr(f))
     }
 }
 
-fn is_callee(reg: Reg) -> bool {
+fn is_callee<I: Isa>(reg: Reg) -> bool {
     match reg {
-        Reg::Gpr(g) => Arm64::CALLEE_SAVED_SCRATCH.contains(&g),
-        Reg::Fpr(f) => Arm64::FP_CALLEE_SAVED_SCRATCH.contains(&f),
+        Reg::Gpr(g) => I::CALLEE_SAVED_SCRATCH.contains(&g),
+        Reg::Fpr(f) => I::FP_CALLEE_SAVED_SCRATCH.contains(&f),
         Reg::SpillGpr(_) | Reg::SpillFpr(_) => false,
     }
 }
@@ -193,7 +193,7 @@ mod tests {
             ],
             current_origin: None,
         };
-        let a = allocate_linear_scan(&func);
+        let a = allocate_linear_scan::<Arm64>(&func);
         let Reg::Gpr(g) = a.of(ValueId(0)) else {
             panic!("{:?}", a.of(ValueId(0)));
         };

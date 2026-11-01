@@ -31,13 +31,14 @@ use std::path::{Path, PathBuf};
 use crate::ast::Stmt;
 
 use super::WorkItem;
+use super::dyn_body::{Collect, DynBodies};
 use super::resolve_state::ResolveState;
 
 mod helper;
 mod land;
 mod plan;
 pub(super) use land::{land_groups, link_dyn_candidates};
-pub(super) use plan::plan;
+pub(super) use plan::{Plan, plan};
 
 /// One module named by a deferred request: its deferred namespace object.
 pub(super) struct Group {
@@ -87,17 +88,13 @@ impl DeferState {
 /// static phase, joins the group already open for its module (one
 /// deferred namespace object per module), or opens a group and walks
 /// the module under the group's namespace alias.
-pub(super) fn admit(
-    st: &mut ResolveState,
-    mut item: WorkItem,
-    static_phase: bool,
-) -> Option<WorkItem> {
+pub(super) fn admit(st: &mut ResolveState, mut item: WorkItem) -> Option<WorkItem> {
     let d = &mut st.defer;
     if !item.deferred {
         d.walking = item.group;
         return Some(item);
     }
-    if static_phase {
+    if st.static_phase {
         d.held.push_back(item);
         return None;
     }
@@ -137,41 +134,30 @@ pub(super) fn join_walk_group(d: &DeferState, work: &mut VecDeque<WorkItem>, mar
 }
 
 /// Where a walk's evaluation statements go instead of program start: the
-/// module's [`Waiting`] body during a group's walk, or a dynamic-import
-/// candidate's (keyed by its alias). A candidate that is the entry itself
-/// has no body to run at its import: the entry IS the program, already
-/// evaluating (§16.2.1.5.3 — an `import()` of a module in that status
-/// hands back its namespace without a second evaluation).
+/// module's [`Waiting`] body during a group's walk, or the list
+/// [`DynBodies::slot`] answers for an `import()`.
 pub(super) fn body_slot<'a>(
     d: &'a mut DeferState,
-    dyn_bodies: &'a mut HashMap<String, Vec<Stmt>>,
-    namespace_alias: &Option<String>,
-    defer_body: bool,
+    dyn_bodies: &'a mut DynBodies,
+    collect: Collect,
     target_path: &Path,
-    entry_path: &Option<PathBuf>,
 ) -> Option<&'a mut Vec<Stmt>> {
-    if !defer_body {
-        return None;
+    if !matches!(collect, Collect::Waiting) {
+        return dyn_bodies.slot(collect, target_path);
     }
-    if d.walking.is_some() {
-        let DeferState {
-            waiting,
-            waiting_of,
-            ..
-        } = d;
-        let k = *waiting_of
-            .entry(target_path.to_path_buf())
-            .or_insert_with(|| {
-                waiting.push(Waiting {
-                    path: target_path.to_path_buf(),
-                    body: Vec::new(),
-                });
-                waiting.len() - 1
+    let DeferState {
+        waiting,
+        waiting_of,
+        ..
+    } = d;
+    let k = *waiting_of
+        .entry(target_path.to_path_buf())
+        .or_insert_with(|| {
+            waiting.push(Waiting {
+                path: target_path.to_path_buf(),
+                body: Vec::new(),
             });
-        return Some(&mut waiting[k].body);
-    }
-    namespace_alias
-        .as_ref()
-        .filter(|_| target_path.canonicalize().ok() != *entry_path)
-        .map(|a| dyn_bodies.entry(a.clone()).or_default())
+            waiting.len() - 1
+        });
+    Some(&mut waiting[k].body)
 }
