@@ -73,7 +73,7 @@ pub(in crate::check_monomorph_any_widen) fn run(
     let from = owned_ast.objlit_recv_scanned;
     owned_ast.objlit_recv_scanned = owned_ast.exprs.len();
     let mut minted = false;
-    for (name, reads, accessor) in nominal_members(owned_ast, from) {
+    for (name, reads, accessor) in nominal_members(owned_ast, &c.expr_types, from) {
         if !reads {
             if accessor {
                 owned_ast.objlit_thisfree_fns.insert(name);
@@ -119,7 +119,11 @@ pub(in crate::check_monomorph_any_widen) fn run(
 /// whose `__this` is the literal's nominal struct, each with whether its
 /// body reads it and whether it is an accessor. A method no path hands
 /// another receiver ([`RecvGate`]) is left out.
-fn nominal_members(ast: &Ast, from: usize) -> Vec<(String, bool, bool)> {
+fn nominal_members(
+    ast: &Ast,
+    types: &HashMap<ExprId, Type>,
+    from: usize,
+) -> Vec<(String, bool, bool)> {
     let mut gate: Option<RecvGate> = None;
     let mut seen: HashSet<&str> = HashSet::new();
     let mut names: Vec<(&str, bool)> = Vec::new();
@@ -134,8 +138,7 @@ fn nominal_members(ast: &Ast, from: usize) -> Vec<(String, bool, bool)> {
             let accessor = key.starts_with("__getter_") || key.starts_with("__setter_");
             if is_twin(fn_name)
                 || (!accessor
-                    && !(gate.get_or_insert_with(|| RecvGate::new(ast)))
-                        .may_rebind(&key.to_string_lossy_owned()))
+                    && !(gate.get_or_insert_with(|| RecvGate::new(ast, types))).may_rebind(key))
                 || !seen.insert(fn_name)
             {
                 continue;
