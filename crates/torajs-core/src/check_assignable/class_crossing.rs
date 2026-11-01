@@ -21,10 +21,17 @@ use crate::check::Type;
 mod demote;
 pub(crate) use demote::{alt_method, held, misses_body, stale};
 
-/// The method names each class declares itself, and the class tree.
+/// The members each class declares itself, and the class tree.
 #[derive(Debug, Default)]
 pub struct Table {
+    /// methods, accessors, and the method under `[Symbol.iterator]`
+    /// (spelled `__sym_Symbol_iterator__`; every other symbol key is
+    /// installed at run time, under no name a check can compare)
+    members: HashMap<String, HashSet<String>>,
+    /// the methods among them a call can name
     methods: HashMap<String, HashSet<String>>,
+    /// members declared `private` or `protected`, by declaring class
+    hidden: HashMap<String, HashSet<String>>,
     parents: HashMap<String, Option<String>>,
     /// classes below a builtin (`extends Error`), whose inherited
     /// members this table does not list
@@ -35,8 +42,10 @@ pub struct Table {
 struct Notes {
     /// target class → the classes whose instances were admitted there
     crossings: BTreeMap<String, BTreeSet<String>>,
-    /// (target, source, method): a refusal for a missing method
-    missing: BTreeSet<(String, String, String)>,
+    /// (target, source, member, separate): a refusal for a member the
+    /// source lacks, or (`separate`) declares apart from the target's
+    /// private or protected one
+    missing: BTreeSet<(String, String, String, bool)>,
 }
 
 thread_local! {
@@ -67,6 +76,10 @@ fn build(ast: &crate::ast::Ast) -> Table {
         .chain(ast.accessor_setters.values())
         .collect();
     let mut methods: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut members: HashMap<String, HashSet<String>> = HashMap::new();
+    let enter = |to: &mut HashMap<String, HashSet<String>>, c: &str, m: &str| {
+        to.entry(c.to_string()).or_default().insert(m.to_string());
+    };
     for s in &ast.stmts {
         let crate::ast::Stmt::FnDecl { name, .. } = s else {
             continue;
@@ -77,11 +90,29 @@ fn build(ast: &crate::ast::Ast) -> Table {
         if accessors.contains(name) {
             continue;
         }
-        if let Some((c, m)) = split_class_method(ast, rest) {
-            methods
-                .entry(c.to_string())
-                .or_default()
-                .insert(m.to_string());
+        match split_class_method(ast, rest) {
+            Some((c, m, true)) => {
+                enter(&mut methods, c, m);
+                enter(&mut members, c, m);
+            }
+            Some((c, m, false)) => enter(&mut members, c, m),
+            None => {}
+        }
+    }
+    let class_key = |(c, k): &(String, crate::ast::PropKey)| {
+        let k = crate::ast::mangle_key(k).into_owned();
+        ast.class_parents.contains_key(c).then(|| (c.clone(), k))
+    };
+    let faces = (ast.accessor_getters.keys()).chain(ast.accessor_setters.keys());
+    for (c, k) in faces.filter_map(class_key) {
+        enter(&mut members, &c, &k);
+    }
+    let mut hidden: HashMap<String, HashSet<String>> = HashMap::new();
+    for (key, vis) in &ast.member_visibility {
+        if *vis != crate::ast::Visibility::Public
+            && let Some((c, k)) = class_key(key)
+        {
+            enter(&mut hidden, &c, &k);
         }
     }
     let builtin_below = (ast.class_parents.keys())
@@ -89,23 +120,35 @@ fn build(ast: &crate::ast::Ast) -> Table {
         .cloned()
         .collect();
     Table {
+        members,
         methods,
+        hidden,
         parents: ast.class_parents.clone(),
         builtin_below,
     }
 }
 
-/// `<class>__<method>` split at the class the program declares; a name
-/// the any lane cannot look up as written (internal `__` names, mangled
-/// computed keys) is no member a structural check can ask for.
-fn split_class_method<'a>(ast: &crate::ast::Ast, rest: &'a str) -> Option<(&'a str, &'a str)> {
+/// `<class>__<method>` split at the class the program declares, and
+/// whether a call can name the method as written. The method under
+/// `[Symbol.iterator]` is a member a structural check asks for, but
+/// no call names it; other internal `__` names and twins are neither.
+fn split_class_method<'a>(
+    ast: &crate::ast::Ast,
+    rest: &'a str,
+) -> Option<(&'a str, &'a str, bool)> {
     let mut from = 0;
     while let Some(at) = rest[from..].find("__") {
         let (c, m) = (&rest[..from + at], &rest[from + at + 2..]);
         if ast.class_parents.contains_key(c) {
+            if m.contains("$$") {
+                return None;
+            }
+            if m == "__sym_Symbol_iterator__" {
+                return Some((c, m, false));
+            }
             let plain =
                 m != "ctor" && crate::ssa_lower_call_vtable_dispatch::by_name::dispatchable(m);
-            return (plain && !m.contains("__") && !m.contains("$$")).then_some((c, m));
+            return (plain && !m.contains("__")).then_some((c, m, true));
         }
         from += at + 2;
     }
@@ -172,20 +215,46 @@ pub(crate) fn methods_fit(
     let has = |m: &str| {
         OBJECT_PROTO.contains(&m)
             || chain(&table.parents, from)
-                .any(|c| table.methods.get(c).is_some_and(|ms| ms.contains(m)))
+                .any(|c| table.members.get(c).is_some_and(|ms| ms.contains(m)))
             || field(m)
     };
     let mut wanted: Vec<&String> = chain(&table.parents, to)
-        .filter_map(|c| table.methods.get(c))
+        .filter_map(|c| table.members.get(c))
         .flatten()
         .collect();
     wanted.sort();
-    let missing = wanted.into_iter().find(|m| !has(m))?;
+    let refused = match wanted.into_iter().find(|m| !has(m)) {
+        Some(m) => (m.clone(), false),
+        None => (separate_hidden(&table, (to, from), class_structs)?, true),
+    };
     NOTES.with(|n| {
-        let note = (to.to_string(), from.to_string(), missing.clone());
+        let note = (to.to_string(), from.to_string(), refused.0, refused.1);
         n.borrow_mut().missing.insert(note);
     });
     Some(false)
+}
+
+/// A member declared `private` or `protected` in one of the two chains
+/// and not by a class both share, which the other class has too (the
+/// target always has its own): a class type is nominal in such a member.
+fn separate_hidden(
+    table: &Table,
+    (to, from): (&str, &str),
+    class_structs: &HashMap<String, Type>,
+) -> Option<String> {
+    let in_chain = |of: &str, c: &str| chain(&table.parents, of).any(|a| a == c);
+    let to_has = |k: &str| {
+        let declares = |c: &str| table.members.get(c).is_some_and(|ms| ms.contains(k));
+        let field = |fs: &[(crate::ast::PropKey, Type)]| fs.iter().any(|(f, _)| f == k);
+        chain(&table.parents, to).any(declares)
+            || matches!(class_structs.get(to), Some(Type::Struct(fs)) if field(fs))
+    };
+    let mut found: Vec<&String> = (table.hidden.iter())
+        .filter(|(c, _)| in_chain(to, c) != in_chain(from, c))
+        .flat_map(|(c, ks)| ks.iter().filter(move |k| in_chain(to, c) || to_has(k)))
+        .collect();
+    found.sort();
+    found.first().map(|k| k.to_string())
 }
 
 /// Note an admitted pairing that lets an instance of one class stand
@@ -216,11 +285,29 @@ pub(crate) fn note(to: &Type, from: &Type) {
 pub(crate) fn missing_lines() -> Vec<String> {
     NOTES.with(|n| {
         (n.borrow().missing.iter())
-            .map(|(to, from, m)| {
-                format!("type error: property `{m}` is missing in class `{from}` but required in class `{to}`")
+            .map(|(to, from, m, separate)| {
+                let m = shown(m);
+                if *separate {
+                    format!(
+                        "type error: class `{from}` is not assignable to class `{to}`: they have separate declarations of a private or protected property `{m}`"
+                    )
+                } else {
+                    format!(
+                        "type error: property `{m}` is missing in class `{from}` but required in class `{to}`"
+                    )
+                }
             })
             .collect()
     })
+}
+
+/// A member as the program spells it: `[Symbol.iterator]` for the
+/// method under that well-known symbol.
+fn shown(m: &str) -> String {
+    match m.strip_prefix("__sym_").and_then(|r| r.strip_suffix("__")) {
+        Some(chain) => format!("[{}]", chain.replace('_', ".")),
+        None => m.to_string(),
+    }
 }
 
 /// Hand the round's crossings to the AST the lowering reads.
@@ -280,6 +367,58 @@ mod tests {
             "class Q { x = 1; toString(): string { return \"q\"; } }\n\
              class P { x = 1; }\nconst q: Q = new P();\n",
         );
+    }
+
+    #[test]
+    fn an_accessor_the_target_declares_is_a_member() {
+        // TS2741: `total` is missing in `P`
+        refused(
+            "class G { x = 1; get total(): number { return 1; } }\n\
+             class P { x = 1; }\nconst g: G = new P();\n",
+        );
+        refused(
+            "class G { x = 1; set total(v: number) {} }\n\
+             class P { x = 1; }\nconst g: G = new P();\n",
+        );
+        accepted(
+            "class G { x = 1; get total(): number { return 1; } }\n\
+             class P { x = 1; get total(): number { return 2; } }\nconst g: G = new P();\n",
+        );
+        accepted(
+            "class G { x = 1; get total(): number { return 1; } }\n\
+             class P { x = 1; total = 2; }\nconst g: G = new P();\n",
+        );
+    }
+
+    #[test]
+    fn the_method_under_symbol_iterator_is_a_member() {
+        // TS2741: `[Symbol.iterator]` is missing in `P`
+        let src = format!(
+            "{N}class G {{ x = 1; [Symbol.iterator]() {{}} }}\n\
+             class P {{ x = 1; }}\nconst g: G = new P();\n"
+        );
+        let err = check_src(&src).expect_err("must be refused");
+        let line = "property `[Symbol.iterator]` is missing in class `P` but required in class `G`";
+        assert!(err.contains(line), "{err}");
+    }
+
+    #[test]
+    fn a_private_or_protected_member_is_nominal() {
+        // TS2322: separate declarations of a private property
+        refused("class G { private x = 1; }\nclass P { private x = 1; }\nconst g: G = new P();\n");
+        refused(
+            "class G { protected x = 1; }\nclass P { protected x = 1; }\nconst g: G = new P();\n",
+        );
+        // TS2322: private in one type but not in the other
+        refused("class G { x = 1; }\nclass P { private x = 1; }\nconst g: G = new P();\n");
+        refused("class G { private x = 1; }\nclass P { x = 1; }\nconst g: G = new P();\n");
+        // one declaration both share, and a private member only the
+        // source has
+        accepted(
+            "class B { private x = 1; }\nclass G extends B { y = 1; }\n\
+             class P extends B { y = 2; }\nconst g: G = new P();\n",
+        );
+        accepted("class G { y = 1; }\nclass P { y = 1; private z = 2; }\nconst g: G = new P();\n");
     }
 
     #[test]
