@@ -17,6 +17,9 @@
 //! (`ssa_lower_boxed_entry::twin_adapter_of`). A receiver of the
 //! literal's own layout still runs the typed body.
 //!
+//! A method no path hands another receiver keeps no twin
+//! ([`super::recv_gate`]).
+//!
 //! A body reading `arguments` keeps its argv pointer in the twin. A
 //! body storing into an outer binding of a type the twin's `any`
 //! values cannot go into (`string[]`, a `Map`) widens its receiver
@@ -34,6 +37,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use super::closure::{all_any, mint_one, outer_binding_ty, typed_outer_writes, untwinned};
 use super::is_twin;
+use super::recv_gate::RecvGate;
 use super::target::objlit_accessor_twin_params;
 use crate::ast::desugar_with::walk::{expr_children, stmt_exprs};
 use crate::ast::{Ast, Expr, ExprId, NameRead, Param, Stmt, body_reads, walk_stmts};
@@ -113,21 +117,30 @@ pub(in crate::check_monomorph_any_widen) fn run(
 /// The lifted closures, in arena order from node `from` on, standing in
 /// an object literal's method or `__getter_<p>` / `__setter_<p>` slot
 /// whose `__this` is the literal's nominal struct, each with whether its
-/// body reads it and whether it is an accessor.
+/// body reads it and whether it is an accessor. A method no path hands
+/// another receiver ([`RecvGate`]) is left out.
 fn nominal_members(ast: &Ast, from: usize) -> Vec<(String, bool, bool)> {
+    let mut gate: Option<RecvGate> = None;
+    let mut seen: HashSet<&str> = HashSet::new();
     let mut names: Vec<(&str, bool)> = Vec::new();
     for e in &ast.exprs[from.min(ast.exprs.len())..] {
         let Expr::ObjectLit { fields } = e else {
             continue;
         };
         for (key, v) in fields {
+            let Expr::Closure { fn_name, .. } = ast.get_expr(*v) else {
+                continue;
+            };
             let accessor = key.starts_with("__getter_") || key.starts_with("__setter_");
-            if let Expr::Closure { fn_name, .. } = ast.get_expr(*v)
-                && !is_twin(fn_name)
-                && !names.iter().any(|(n, _)| n == fn_name)
+            if is_twin(fn_name)
+                || (!accessor
+                    && !(gate.get_or_insert_with(|| RecvGate::new(ast)))
+                        .may_rebind(&key.to_string_lossy_owned()))
+                || !seen.insert(fn_name)
             {
-                names.push((fn_name, accessor));
+                continue;
             }
+            names.push((fn_name, accessor));
         }
     }
     if names.is_empty() {
@@ -138,7 +151,7 @@ fn nominal_members(ast: &Ast, from: usize) -> Vec<(String, bool, bool)> {
         if let Stmt::FnDecl {
             name, params, body, ..
         } = s
-            && names.iter().any(|(n, _)| n == name)
+            && seen.contains(name.as_str())
         {
             decls.insert(name, (params, body));
         }

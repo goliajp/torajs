@@ -66,6 +66,7 @@ pub(super) mod loose;
 mod named_cb;
 pub(super) mod objlit_recv;
 mod pair;
+mod recv_gate;
 mod target;
 mod typed_sites;
 use crate::ast::{Ast, Expr, ExprId, Param, ShellFace, Stmt};
