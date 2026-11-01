@@ -3,9 +3,10 @@
 //! (`Ast::deferred_inits`) is in its dead zone until then.
 //!
 //! The binding keeps its typed top-level slot; this pass gives it a
-//! runtime initialised-flag, `__dyninit_<x>`, declared `false` at the
-//! program's head and set right after the initializing write in the
-//! candidate's evaluation function. Every other reference to the
+//! runtime initialised-flag, `__dyninit_<x>` under a name nothing else
+//! spells (`flag_name`), declared `false` at the program's head and
+//! set right after the initializing write in the candidate's
+//! evaluation function. Every other reference to the
 //! binding goes through it (`flag ? undefined : <raise>`, the guard
 //! `closure_tdz_flag` mints) — anywhere in the program, by scope and
 //! not by spelling — except what follows the initializing write in
@@ -18,18 +19,10 @@ use crate::ast::desugar_generators_tdz_flag::rewrite_site;
 use crate::ast::desugar_with::walk::{stmt_children, stmt_children_ref, stmt_exprs};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
+mod flag_name;
 mod sites;
+use flag_name::FlagNames;
 use sites::Sites;
-
-impl Ast {
-    /// Whether `target` is the binding a candidate's initialization at
-    /// its import writes ([`Ast::init_writes`]).
-    pub(crate) fn is_init_write_target(&self, target: ExprId) -> bool {
-        self.init_writes
-            .iter()
-            .any(|w| matches!(self.get_expr(*w), Expr::Assign { target: t, .. } if *t == target))
-    }
-}
 
 pub fn flag_dyn_init_tdz(ast: &mut Ast) {
     if ast.deferred_inits.is_empty() {
@@ -49,6 +42,7 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
     writes.sort();
     let mut stmts = std::mem::take(&mut ast.stmts);
     let mut flags: Vec<String> = Vec::new();
+    let mut names = FlagNames::of(ast, &stmts);
     for (name, write, init) in writes {
         assert_eq!(
             ast.deferred_inits.get(&name),
@@ -60,13 +54,16 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
             name: &name,
             out: Vec::new(),
         };
-        let found = stmts.iter().any(|s| top(&mut sites, s, write));
+        // every top-level statement, not only those up to the write
+        let found = stmts
+            .iter()
+            .fold(false, |met, s| top(&mut sites, s, write) || met);
         assert!(
             found,
             "dyn_init_tdz: no evaluation function writes `{name}`"
         );
         let sites = sites.out;
-        let flag = format!("__dyninit_{name}");
+        let flag = names.fresh(&name);
         for site in sites {
             rewrite_site(ast, site, &name, &flag);
         }

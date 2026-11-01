@@ -58,6 +58,17 @@ pub(crate) fn check(
     if let Some(r) = write_outside_lookup(checker, ast, target, &name, value) {
         return r;
     }
+    // a dynamic-import candidate's initialization at its import: the
+    // declaration typed this same initializer under its own rules
+    if ast.init_write_targets.contains(&target)
+        && let Some(ty) = checker
+            .lookup(&name)
+            .map(|i| i.ty.clone())
+            .or_else(|| checker.globals.get(&name).cloned())
+    {
+        checker.undeclared_reads.remove(&target);
+        return Ok(ty);
+    }
     if checker.lookup(&name).is_none()
         && let Some(global_ty) = checker.globals.get(&name).cloned()
     {
@@ -168,9 +179,7 @@ pub(crate) fn check(
         checker.self_name_writes.insert(target);
         return checker.type_of(ast, value);
     }
-    // a dynamic-import candidate's `const` initialized at its import
-    // (`Ast::init_writes`) takes that one write
-    if !info.mutable && !ast.is_init_write_target(target) {
+    if !info.mutable {
         // Band B (`docs/language-spec/ch1-type-runtime-boundary.md`
         // §4, row "spec defines a runtime error"): §6.2.5.6 PutValue
         // reaches §9.1.1.1.5 SetMutableBinding, whose step 5 forces

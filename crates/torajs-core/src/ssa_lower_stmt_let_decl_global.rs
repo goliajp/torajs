@@ -43,6 +43,18 @@ pub(crate) fn try_lower_global_let(
     if ctx.scope_stack.len() > 1 {
         return false;
     }
+    lower_global_init(ctx, name, type_ann, init)
+}
+
+/// The store a top-level data global's initialization makes, wherever
+/// it runs: at the declaration, or in a dynamic-import candidate's
+/// evaluation function (`Ast::deferred_inits`).
+pub(crate) fn lower_global_init(
+    ctx: &mut LowerCtx,
+    name: &str,
+    type_ann: Option<&String>,
+    init: ExprId,
+) -> bool {
     let Some(slot_ty) = ctx.globals.get(name).copied() else {
         return false;
     };

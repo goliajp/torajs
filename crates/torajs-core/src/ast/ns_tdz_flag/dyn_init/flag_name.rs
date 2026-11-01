@@ -1,0 +1,120 @@
+//! The name of each binding's dead-zone flag: one nothing in the
+//! program spells yet. A binding of that name anywhere would shadow
+//! the flag at a guard, or redeclare it at the top level.
+
+use std::collections::HashSet;
+
+use crate::ast::desugar_with::walk::stmt_children_ref;
+use crate::ast::{Ast, Expr, Param, StaticInit, Stmt};
+
+const PREFIX: &str = "__dyninit_";
+
+pub(super) struct FlagNames(HashSet<String>);
+
+impl FlagNames {
+    /// Every name the program reads or binds: the identifiers of the
+    /// arena (arrow bodies included) and the declarations of `stmts`.
+    pub(super) fn of(ast: &Ast, stmts: &[Stmt]) -> Self {
+        let mut taken = HashSet::new();
+        for e in &ast.exprs {
+            match e {
+                Expr::Ident(n) => {
+                    taken.insert(n.clone());
+                }
+                Expr::ArrowFn { params, body, .. } => function(params, body, &mut taken),
+                _ => {}
+            }
+        }
+        for s in stmts {
+            declared(s, &mut taken);
+        }
+        FlagNames(taken)
+    }
+
+    pub(super) fn fresh(&mut self, name: &str) -> String {
+        let base = format!("{PREFIX}{name}");
+        let mut cand = base.clone();
+        let mut n = 0usize;
+        while !self.0.insert(cand.clone()) {
+            n += 1;
+            cand = format!("{base}${n}");
+        }
+        cand
+    }
+}
+
+impl Ast {
+    /// Whether `n` is a name the dead-zone guard of a binding
+    /// initialized at its import reads: the binding's flag (spelled
+    /// [`FlagNames::fresh`]'s way), or the `ReferenceError` factory the
+    /// guard raises through.
+    pub(crate) fn is_dyn_init_guard_name(&self, n: &str) -> bool {
+        if self.deferred_inits.is_empty() {
+            return false;
+        }
+        if n == "__new_ReferenceError" {
+            return true;
+        }
+        let Some(rest) = n.strip_prefix(PREFIX) else {
+            return false;
+        };
+        let binding = match rest.rsplit_once('$') {
+            Some((b, k)) if !k.is_empty() && k.bytes().all(|c| c.is_ascii_digit()) => b,
+            _ => rest,
+        };
+        self.deferred_inits.contains_key(binding)
+    }
+}
+
+fn function(params: &[Param], body: &[Stmt], out: &mut HashSet<String>) {
+    out.extend(params.iter().map(|p| p.name.clone()));
+    for s in body {
+        declared(s, out);
+    }
+}
+
+fn declared(s: &Stmt, out: &mut HashSet<String>) {
+    match s {
+        Stmt::LetDecl { name, .. }
+        | Stmt::UsingDecl { name, .. }
+        | Stmt::ForOf { var_name: name, .. }
+        | Stmt::ForOfSplitIter { var_name: name, .. }
+        | Stmt::Try {
+            catch_param: Some(name),
+            ..
+        } => {
+            out.insert(name.clone());
+        }
+        Stmt::FnDecl {
+            name, params, body, ..
+        } => {
+            out.insert(name.clone());
+            function(params, body, out);
+        }
+        Stmt::ClassDecl {
+            name,
+            ctor,
+            methods,
+            static_methods,
+            static_init,
+            ..
+        } => {
+            out.insert(name.clone());
+            if let Some(c) = ctor {
+                function(&c.params, &c.body, out);
+            }
+            for m in methods.iter().chain(static_methods) {
+                function(&m.params, &m.body, out);
+            }
+            for i in static_init {
+                if let StaticInit::Block(b) = i {
+                    function(&[], b, out);
+                }
+            }
+        }
+        _ => {}
+    }
+    for c in stmt_children_ref(s) {
+        declared(c, out);
+    }
+}

@@ -23,7 +23,7 @@
 //! the same single-owner contract `pin_logical_assign_key` /
 //! `unpin_logical_assign_key` use for the coerced key.
 
-use crate::ast::{BinOp, Expr, ExprId};
+use crate::ast::{BinOp, Expr, ExprId, Stmt};
 use crate::ssa::Operand;
 use crate::ssa_lower::LowerCtx;
 
@@ -183,6 +183,19 @@ pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId, target: ExprId, value: Expr
 
 fn lower_by_target(ctx: &mut LowerCtx, eid: ExprId, target: ExprId, value: ExprId) -> Operand {
     match ctx.ast.get_expr(target).clone() {
+        // a dynamic-import candidate's initialization at its import is
+        // the declaration's own store, made where the write stands
+        Expr::Ident(name) if ctx.ast.init_writes.contains(&eid) => {
+            let ann = declared_ann(&ctx.ast.stmts, &name, value);
+            let stored = crate::ssa_lower_stmt_let_decl_global::lower_global_init(
+                ctx,
+                &name,
+                ann.as_ref(),
+                value,
+            );
+            assert!(stored, "init write: `{name}` has no global slot");
+            Operand::ConstI64(0)
+        }
         Expr::Ident(name) => {
             // K.3 module-level data global + local-binding
             // assign (4-layer coercion: F64←I64 / Any←val
@@ -212,4 +225,24 @@ fn lower_by_target(ctx: &mut LowerCtx, eid: ExprId, target: ExprId, value: ExprI
         }
         other => panic!("ssa-lower: unsupported assign target: {other:?}"),
     }
+}
+
+/// The top-level declaration of `name` whose initializer is `init`:
+/// its annotation, when it has one.
+fn declared_ann(list: &[Stmt], name: &str, init: ExprId) -> Option<String> {
+    fn find<'a>(list: &'a [Stmt], name: &str, init: ExprId) -> Option<&'a Option<String>> {
+        list.iter().find_map(|s| match s {
+            Stmt::LetDecl {
+                name: n,
+                init: i,
+                type_ann,
+                ..
+            } if n == name && *i == init => Some(type_ann),
+            Stmt::Multi(v) => find(v, name, init),
+            _ => None,
+        })
+    }
+    find(list, name, init)
+        .unwrap_or_else(|| panic!("init write: no top-level declaration of `{name}`"))
+        .clone()
 }
