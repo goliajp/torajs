@@ -1,44 +1,17 @@
-//! AAPCS64 stack frame protocol.
+//! The stack frame layout a function's prologue carves, the same for
+//! every target.
 //!
-//! The layout lives here; the prologue and epilogue that carve it are
-//! the ISA's (`crate::isa::arm64::frame`).
+//! The layout lives here; each ISA emits the prologue and epilogue
+//! that carve it (`crate::isa::arm64::frame`,
+//! `crate::isa::x86_64::frame`). A frame that allocates nothing, makes
+//! no call and saves no register is trivial: it emits neither, and the
+//! body runs in the caller's frame.
 //!
-//! S1-S2: leaf-function-only — no Alloca, no calls, no spills, no
-//! callee-save touched. For such fns the prologue / epilogue are
-//! empty and the body runs in the caller's frame.
-//!
-//! S3-A2: Alloca lands. When the function has any `Alloca` /
-//! `AllocaBytes`, we carve a 16-aligned region below saved FP/LR:
-//!
-//! ```text
-//!   high addr
-//!   ┌───────────────────────────┐  ← caller sp
-//!   │  saved x29 (frame ptr)    │
-//!   │  saved x30 (link reg)     │
-//!   ├───────────────────────────┤  ← new x29 (frame ptr) ↓
-//!   │  alloca region            │  ← `alloca_bytes` (16-aligned)
-//!   └───────────────────────────┘  ← new sp
-//!   low addr
-//! ```
-//!
-//! Prologue:
-//!   STP x29, x30, [sp, #-16]!     # save FP+LR, sp -= 16
-//!   MOV x29, sp                   # FP = sp = saved-FP/LR location
-//!   SUB sp, sp, #alloca_bytes     # carve alloca region (if > 0)
-//!
-//! Epilogue (reverse, runs immediately before RET):
-//!   ADD sp, sp, #alloca_bytes     # release alloca region
-//!   LDP x29, x30, [sp], #16       # restore FP+LR, sp += 16
-//!   RET                           # (emitted by emit_terminator)
-//!
-//! Slot addressing: the K-th alloca's byte offset is its cumulative
-//! position in the alloca region (slot 0 at `sp+0`, slot 1 at
-//! `sp+slot0_size`, etc). `regalloc::Assignment::alloca_offset_of`
-//! reports this offset.
-//!
-//! Spill slots / callee-save register handling lands in S3-B+ along
-//! with full Linear Scan; this S3-A2 implementation only covers the
-//! Alloca-region carve-out.
+//! Otherwise the frame keeps a frame record (saved frame pointer and
+//! return address, the frame pointer pointing at it) and, below it,
+//! the callee-save area and the spill + alloca region, the stack
+//! pointer left 16-aligned. A spill or alloca slot is addressed as
+//! `sp + offset`, its offset from `regalloc::Assignment`.
 
 use crate::reg::Gpr;
 
@@ -48,13 +21,13 @@ use crate::reg::Gpr;
 ///
 /// ```text
 ///   ┌───────────────────────────┐  ← caller sp
-///   │  saved x29 / x30          │  STP, sp -= 16  → new x29
+///   │  frame record             │  → new frame pointer
 ///   ├───────────────────────────┤
 ///   │  callee-save area         │  offsets [alloca_bytes, +cs_bytes)
 ///   ├───────────────────────────┤
 ///   │  spill region             │  ┐ offsets [0, alloca_bytes); the
 ///   │  alloca region            │  ┘ SSA-visible spill/alloca offsets
-///   └───────────────────────────┘  ← new sp   SUB sp, #frame_size
+///   └───────────────────────────┘  ← new sp, frame_size below
 /// ```
 ///
 /// The callee-save area sits *above* the alloca/spill region so the
@@ -63,20 +36,19 @@ use crate::reg::Gpr;
 /// allocation happened to need.
 #[derive(Debug, Clone, Copy)]
 pub struct FrameLayout {
-    /// alloca + spill region bytes, 16-byte aligned per AAPCS64
-    /// sp-alignment. The callee-save area is stacked above this.
+    /// alloca + spill region bytes, 16-aligned to keep the stack
+    /// pointer aligned. The callee-save area is stacked above this.
     pub alloca_bytes: u32,
     /// Bitmask of the callee-saved GPRs (`Gpr::number`) this function
-    /// must save/restore — the subset of `Arm64::CALLEE_SAVED_SCRATCH`
-    /// the allocator handed to call-crossing values. 0 for leaf /
-    /// non-crossing functions.
+    /// must save/restore — the subset of the ISA's
+    /// `CALLEE_SAVED_SCRATCH` the allocator handed to call-crossing
+    /// values. 0 for leaf / non-crossing functions.
     pub callee_saved_gpr_mask: u32,
-    /// Bitmask of the callee-saved FPRs (`Fpr::number`, from
-    /// `Arm64::FP_CALLEE_SAVED_SCRATCH`) this function must
-    /// save/restore (D-form, low 64 bits — AAPCS64 §5.1.2).
+    /// Bitmask of the callee-saved FPRs (`Fpr::number`, from the ISA's
+    /// `FP_CALLEE_SAVED_SCRATCH`) this function must save/restore, 8
+    /// bytes each: the part of the register the convention preserves.
     pub callee_saved_fpr_mask: u32,
-    /// True if the function makes any calls (any `BL`/`BLR` site) —
-    /// forces FP/LR save in the prologue.
+    /// True if the function makes any call — forces the frame record.
     pub uses_calls: bool,
     /// The prologue ends by zeroing this register, which the
     /// callee-save area saves (the throw register of a guarded reader,
@@ -85,8 +57,7 @@ pub struct FrameLayout {
 }
 
 impl FrameLayout {
-    /// Trivial layout — no alloca, no calls, no callee-saves. S1-S2
-    /// default.
+    /// Trivial layout — no alloca, no calls, no callee-saves.
     pub const fn leaf_no_spill() -> Self {
         Self {
             alloca_bytes: 0,

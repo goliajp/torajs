@@ -42,7 +42,7 @@ mod throw_reg_tests;
 use torajs_core::ssa::Function;
 
 use crate::frame::FrameLayout;
-use crate::isa::Isa;
+use crate::isa::Complete;
 use crate::isa::arm64::{binop, rc_dec};
 use crate::regalloc::Assignment;
 use crate::reloc::Reloc;
@@ -52,6 +52,8 @@ pub use in_module::ModuleFacts;
 #[cfg(test)]
 pub(crate) use in_module::compile_function_at;
 pub(crate) use in_module::compile_function_at_with_loops;
+#[cfg(test)]
+pub(crate) use in_module::compile_with_role;
 pub use inline_sites::InlineSites;
 pub(crate) use loop_ranges::EmittedBody;
 pub use str_append::StrAppendLit;
@@ -89,13 +91,13 @@ pub struct CompiledFunction {
 /// flowing into i64 params (substr / parseInt-with-fractional-radix
 /// etc.); without that table, mismatched-type Calls silently send
 /// the raw f64 bits into the int reg lane.
-pub(crate) fn compile_function<I: Isa>(func: &Function) -> CompiledFunction {
+pub(crate) fn compile_function<I: Complete>(func: &Function) -> CompiledFunction {
     compile_function_in::<I>(func, &ModuleFacts::default())
 }
 
 /// [`compile_function`] with the module's facts, for a function
 /// outside the module's call graph (no throw register role).
-pub(crate) fn compile_function_in<I: Isa>(
+pub(crate) fn compile_function_in<I: Complete>(
     func: &Function,
     facts: &ModuleFacts,
 ) -> CompiledFunction {
@@ -108,12 +110,14 @@ pub(crate) fn compile_function_in<I: Isa>(
 
 /// Compile one SSA Function to aarch64 bytes using a pre-computed
 /// register assignment.
-pub(crate) fn compile_function_with<I: Isa>(
+pub(crate) fn compile_function_with<I: Complete>(
     func: &Function,
     alloc: Assignment,
     facts: &ModuleFacts,
 ) -> CompiledFunction {
-    in_module::compile_with_role::<I>(func, alloc, facts, Default::default()).0
+    let Ok((compiled, _)) =
+        in_module::compile_with_role::<I>(func, alloc, facts, Default::default());
+    compiled
 }
 
 #[cfg(test)]

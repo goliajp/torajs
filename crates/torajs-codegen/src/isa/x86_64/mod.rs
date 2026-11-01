@@ -1,0 +1,162 @@
+//! x86-64 under the System V AMD64 calling convention (System V
+//! Application Binary Interface, AMD64 Architecture Processor
+//! Supplement, §3.2).
+//!
+//! The register pools, the frame and the terminators are in place; the
+//! emitters cover no SSA instruction yet, so [`X86_64::emit_function`]
+//! reports a function that has one as [`Unsupported`], and the target
+//! is not [`Complete`](super::Complete).
+
+mod body;
+mod frame;
+#[cfg(test)]
+mod frame_tests;
+mod regs;
+#[cfg(test)]
+mod tests;
+
+use torajs_core::ssa::{BlockId, Function, TargetFacts};
+
+use super::Isa;
+use crate::compile::pin_reg::PinRole;
+use crate::compile::throw_reg::Role;
+use crate::compile::{EmittedBody, ModuleFacts};
+use crate::frame::FrameLayout;
+use crate::reg::{Fpr, Gpr};
+use crate::regalloc::Assignment;
+
+#[derive(Copy, Clone, Default, Debug)]
+pub struct X86_64;
+
+/// What the x86-64 emitters do not cover yet, and where it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unsupported {
+    /// Instruction `index` of block `block`.
+    Inst { block: BlockId, index: usize },
+    /// The operand of block `block`'s terminator: a constant, or a value
+    /// in a spill slot.
+    TermOperand { block: BlockId },
+    /// A parameter that arrives on the stack, or that moves into a spill
+    /// slot on entry.
+    ParamEntry,
+    /// A pin cluster's entry loads.
+    PinEntry,
+    /// A function that signals a throw through the throw register or
+    /// reads one back after a call.
+    ThrowRole,
+}
+
+#[cfg(test)]
+impl X86_64 {
+    /// `func` compiled on its own, outside any module, or the first
+    /// thing in it the emitters do not cover.
+    pub(crate) fn compile_function(
+        func: &Function,
+    ) -> Result<crate::CompiledFunction, Unsupported> {
+        let alloc = crate::linear_scan::allocate_linear_scan_with::<Self>(func, Default::default());
+        let facts = ModuleFacts::default();
+        crate::compile::compile_with_role::<Self>(func, alloc, &facts, Default::default())
+            .map(|(c, _)| c)
+    }
+}
+
+// Nothing arrives in, or leaves through, a register outside the pools
+// the allocator knows; rax, rcx and rdx are reserved scratch and also
+// the return and third and fourth argument registers, which the
+// allocator moves out of (see `Isa`). The throw and pin registers
+// come out of the callee-saved pool, and no pool holds a return
+// register.
+const _: () = {
+    use super::{fpr_mask, gpr_mask};
+    let reserved = gpr_mask(X86_64::RESERVED_OP_SCRATCH);
+    let callee = gpr_mask(X86_64::CALLEE_SAVED_SCRATCH);
+    assert!(reserved & gpr_mask(X86_64::CALLER_SAVED_SCRATCH) == 0);
+    assert!(reserved & callee == 0);
+    assert!(gpr_mask(X86_64::CALLER_SAVED_SCRATCH) & callee == 0);
+    assert!(gpr_mask(X86_64::ARG) & callee == 0);
+    let fp_reserved = fpr_mask(X86_64::FP_RESERVED_OP_SCRATCH);
+    assert!(fp_reserved & fpr_mask(X86_64::FP_CALLER_SAVED_SCRATCH) == 0);
+    assert!(fpr_mask(X86_64::FP_ARG) & fp_reserved == 0);
+    assert!(fpr_mask(&[X86_64::FP_RET]) & fp_reserved == 0);
+    let roles = gpr_mask(&[X86_64::THROW_REG, X86_64::PIN_LEN, X86_64::PIN_DATA]);
+    assert!(roles & callee == roles);
+    let ret = gpr_mask(&[X86_64::RET]);
+    assert!(ret & (gpr_mask(X86_64::CALLER_SAVED_SCRATCH) | callee) == 0);
+    let fp_ret = fpr_mask(&[X86_64::FP_RET]);
+    let fp_pools =
+        fpr_mask(X86_64::FP_CALLER_SAVED_SCRATCH) | fpr_mask(X86_64::FP_CALLEE_SAVED_SCRATCH);
+    assert!(fp_ret & fp_pools == 0);
+};
+
+impl Isa for X86_64 {
+    /// rdi, rsi, rdx, rcx, r8, r9 (§3.2.3).
+    const ARG: &'static [Gpr] = &[Gpr::RDI, Gpr::RSI, Gpr::RDX, Gpr::RCX, Gpr::R8, Gpr::R9];
+
+    const RET: Gpr = Gpr::RAX;
+
+    /// rax and rdx are the fixed operands of division and of the wide
+    /// multiply, cl the count of a variable shift; r11 stages a result
+    /// bound for a spill slot.
+    const RESERVED_OP_SCRATCH: &'static [Gpr] = &[Gpr::RAX, Gpr::RCX, Gpr::RDX, Gpr::R11];
+
+    /// r10, then the argument registers that are not reserved scratch.
+    const CALLER_SAVED_SCRATCH: &'static [Gpr] = &[Gpr::R10, Gpr::R9, Gpr::R8, Gpr::RSI, Gpr::RDI];
+
+    /// rbx, rbp, rsp and r12-r15 are preserved across a call (§3.2.1);
+    /// rbp is the frame pointer. r15 and r13 first: r14 and rbx hold a
+    /// pin cluster's words and r12 the throw register when a function
+    /// has those roles, which take them out of its pool.
+    const CALLEE_SAVED_SCRATCH: &'static [Gpr] =
+        &[Gpr::R15, Gpr::R13, Gpr::R14, Gpr::RBX, Gpr::R12];
+
+    /// xmm0-xmm7 (§3.2.3).
+    const FP_ARG: &'static [Fpr] = &[
+        Fpr::XMM0,
+        Fpr::XMM1,
+        Fpr::XMM2,
+        Fpr::XMM3,
+        Fpr::XMM4,
+        Fpr::XMM5,
+        Fpr::XMM6,
+        Fpr::XMM7,
+    ];
+
+    const FP_RET: Fpr = Fpr::XMM0;
+
+    const FP_RESERVED_OP_SCRATCH: &'static [Fpr] = &[Fpr::XMM13, Fpr::XMM14, Fpr::XMM15];
+
+    const FP_CALLER_SAVED_SCRATCH: &'static [Fpr] =
+        &[Fpr::XMM8, Fpr::XMM9, Fpr::XMM10, Fpr::XMM11, Fpr::XMM12];
+
+    /// System V preserves no xmm register across a call (§3.2.1).
+    const FP_CALLEE_SAVED_SCRATCH: &'static [Fpr] = &[];
+
+    /// Never a base register, so the SIB byte r12 needs as one is never
+    /// paid.
+    const THROW_REG: Gpr = Gpr::R12;
+
+    const PIN_LEN: Gpr = Gpr::R14;
+    const PIN_DATA: Gpr = Gpr::RBX;
+    const PIN_SCALARS: &'static [Gpr] = &[];
+
+    // SSE has no default-NaN mode: an operation on one NaN returns it
+    const FACTS: TargetFacts = TargetFacts {
+        pin_scalars: 0,
+        fp_default_nan: false,
+    };
+
+    type Unsupported = Unsupported;
+
+    fn emit_function(
+        func: &Function,
+        alloc: &Assignment,
+        _facts: &ModuleFacts,
+        frame: &FrameLayout,
+        (role, pin): (Role, PinRole),
+    ) -> Result<EmittedBody, Unsupported> {
+        if role.signals || role.reads {
+            return Err(Unsupported::ThrowRole);
+        }
+        body::emit(func, alloc, frame, pin.is_entry())
+    }
+}

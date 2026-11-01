@@ -11,6 +11,7 @@ pub(crate) type EmittedBody = (Vec<u8>, Vec<Reloc>, Vec<(u32, u32)>);
 
 /// `bytes` and `relocs` of `func`, emitted with its blocks starting at
 /// `block_byte_starts`, with the byte ranges of its loops.
+#[inline(always)]
 pub(crate) fn emitted(
     func: &Function,
     bytes: Vec<u8>,

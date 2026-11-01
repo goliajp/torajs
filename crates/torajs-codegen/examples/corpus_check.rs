@@ -39,7 +39,7 @@ use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use torajs_codegen::isa::{Arm64, Isa};
+use torajs_codegen::isa::{Arm64, Complete, Isa};
 use torajs_core::{check, lexer, parser, ssa_lower};
 
 fn main() {

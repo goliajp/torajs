@@ -11,12 +11,12 @@ use super::pin_reg::{PinPlan, PinRole};
 use super::throw_reg::{Role, ThrowRegPlan};
 use super::{CompiledFunction, InlineSites, global_access, sibcall};
 use crate::frame::FrameLayout;
-use crate::isa::Isa;
+use crate::isa::{Complete, Isa};
 use crate::regalloc::Assignment;
 
 /// [`compile_function_at_with_loops`] without the loop ranges.
 #[cfg(test)]
-pub(crate) fn compile_function_at<I: Isa>(
+pub(crate) fn compile_function_at<I: Complete>(
     func: &Function,
     id: FuncId,
     facts: &ModuleFacts,
@@ -30,7 +30,7 @@ pub(crate) fn compile_function_at<I: Isa>(
 /// mini, Apple Silicon, one loop (objlit-optional-field-1m) ran 12-14%
 /// slower straddling such a boundary, one (collatz) did not; the
 /// readings are with the linker's `LOOP_REGION`).
-pub(crate) fn compile_function_at_with_loops<I: Isa>(
+pub(crate) fn compile_function_at_with_loops<I: Complete>(
     func: &Function,
     id: FuncId,
     facts: &ModuleFacts,
@@ -48,7 +48,8 @@ pub(crate) fn compile_function_at_with_loops<I: Isa>(
     let reserved = &reserved[usize::from(!role.reads)..n];
     let alloc =
         crate::linear_scan::allocate_linear_scan_reserving::<I>(func, facts.inline, reserved);
-    compile_with_role::<I>(func, alloc, facts, (role, pin))
+    let Ok(compiled) = compile_with_role::<I>(func, alloc, facts, (role, pin));
+    compiled
 }
 
 /// What a function's codegen reads of the module around it.
@@ -105,12 +106,12 @@ impl ModuleFacts {
     }
 }
 
-pub(super) fn compile_with_role<I: Isa>(
+pub(crate) fn compile_with_role<I: Isa>(
     func: &Function,
     alloc: Assignment,
     facts: &ModuleFacts,
     (role, pin): (Role, PinRole),
-) -> (CompiledFunction, Vec<(u32, u32)>) {
+) -> Result<(CompiledFunction, Vec<(u32, u32)>), I::Unsupported> {
     // Frame carves alloca + spill + callee-save area in one sp
     // adjustment. `used_callee_*_mask` is 0 for leaf / non-crossing
     // functions, so this matches the pre-callee-save layout
@@ -128,7 +129,7 @@ pub(super) fn compile_with_role<I: Isa>(
             alloc.has_calls,
         )
     };
-    let (bytes, relocs, loops) = I::emit_function(func, &alloc, facts, &frame, (role, pin));
+    let (bytes, relocs, loops) = I::emit_function(func, &alloc, facts, &frame, (role, pin))?;
     let compiled = CompiledFunction {
         name: func.name.clone(),
         bytes,
@@ -136,5 +137,5 @@ pub(super) fn compile_with_role<I: Isa>(
         frame,
         exported: false,
     };
-    (compiled, loops)
+    Ok((compiled, loops))
 }

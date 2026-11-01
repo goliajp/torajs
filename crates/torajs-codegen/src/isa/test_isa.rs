@@ -4,10 +4,9 @@
 //! target-neutral allocator and shrink-wrap planner only; it emits no
 //! code.
 
-use torajs_core::ssa::{FuncId, Function, TargetFacts};
+use torajs_core::ssa::{Function, TargetFacts};
 
 use super::{Arm64, Isa};
-use crate::CompiledFunction;
 use crate::compile::pin_reg::PinRole;
 use crate::compile::throw_reg::Role;
 use crate::compile::{EmittedBody, ModuleFacts};
@@ -56,25 +55,15 @@ impl Isa for TestIsa {
     const PIN_SCALARS: &'static [Gpr] = Arm64::PIN_SCALARS;
     const FACTS: TargetFacts = Arm64::FACTS;
 
+    type Unsupported = core::convert::Infallible;
+
     fn emit_function(
         _: &Function,
         _: &Assignment,
         _: &ModuleFacts,
         _: &FrameLayout,
         _: (Role, PinRole),
-    ) -> EmittedBody {
-        unreachable!("allocator-only test target")
-    }
-
-    fn compile_module_function(
-        _: &Function,
-        _: FuncId,
-        _: &ModuleFacts,
-    ) -> (CompiledFunction, Vec<(u32, u32)>) {
-        unreachable!("allocator-only test target")
-    }
-
-    fn compile_function(_: &Function) -> CompiledFunction {
+    ) -> Result<EmittedBody, Self::Unsupported> {
         unreachable!("allocator-only test target")
     }
 }

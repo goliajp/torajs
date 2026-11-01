@@ -3,13 +3,17 @@
 //! The register allocator, frame builder and emitters read every
 //! register-pool decision through [`Isa`], and a function's code comes
 //! from its [`Isa::emit_function`]; each target supplies one
-//! implementation. AArch64 ([`Arm64`]) is the only one today.
+//! implementation. A target whose emitters cover every SSA instruction
+//! also implements [`Complete`], the compile entries a build calls:
+//! AArch64 ([`Arm64`]) does; x86-64 ([`X86_64`]) does not yet.
 
 pub mod arm64;
 #[cfg(test)]
 pub(crate) mod test_isa;
+pub mod x86_64;
 
 pub use arm64::Arm64;
+pub use x86_64::X86_64;
 
 use torajs_core::ssa::{FuncId, Function, TargetFacts};
 
@@ -141,6 +145,10 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     const ARG_IN_RESERVED: bool = gpr_mask(Self::ARG) & gpr_mask(Self::RESERVED_OP_SCRATCH) != 0
         || fpr_mask(Self::FP_ARG) & fpr_mask(Self::FP_RESERVED_OP_SCRATCH) != 0;
 
+    /// What [`Isa::emit_function`] reports for a function it cannot emit
+    /// yet; `Infallible` for a target that emits every function.
+    type Unsupported: core::fmt::Debug;
+
     /// The code of `func` under its register assignment and frame, with
     /// its relocations and the byte ranges `[start, end)` of its loops,
     /// shortest first. `roles` are the function's throw register and pin
@@ -151,17 +159,20 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
         facts: &ModuleFacts,
         frame: &FrameLayout,
         roles: (Role, PinRole),
-    ) -> EmittedBody;
+    ) -> Result<EmittedBody, Self::Unsupported>;
+}
 
+/// A target whose emitters cover every SSA instruction, with the compile
+/// entries a build calls.
+///
+/// These are the crate's only compile entries: each target implements
+/// them, rather than a default body or a public generic function, so
+/// the allocator is instantiated here and the helpers it calls stay
+/// private to this crate, where they can be inlined.
+pub trait Complete: Isa<Unsupported = core::convert::Infallible> {
     /// Function `id` of the module `facts` describe, compiled for this
     /// target, with the byte ranges `[start, end)` of its loops,
     /// shortest first.
-    ///
-    /// This and [`Isa::compile_function`] are the crate's only compile
-    /// entries: each target implements them, rather than a default body
-    /// or a public generic function, so the allocator is instantiated
-    /// here and the helpers it calls stay private to this crate, where
-    /// they can be inlined.
     fn compile_module_function(
         func: &Function,
         id: FuncId,

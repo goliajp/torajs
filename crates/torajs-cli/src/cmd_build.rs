@@ -141,7 +141,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     }
 }
 
-fn build<F: ObjectFormat, I: isa::Isa>(
+fn build<F: ObjectFormat, I: isa::Complete>(
     input: &str,
     output: &str,
     no_strip: bool,

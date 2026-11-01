@@ -32,6 +32,22 @@ pub const fn jcc_rel32(c: Cond) -> Insn {
     rel32(&[0x0F, 0x80 | c.code()])
 }
 
+/// `jmp rel8`, `rel` bytes from the end of the instruction. `EB cb`
+/// JMP rel8.
+pub const fn jmp_rel8(rel: i8) -> Insn {
+    let mut b = Builder::new();
+    b.bytes(&[0xEB, rel as u8]);
+    b.finish()
+}
+
+/// `j<c> rel8`, `rel` bytes from the end of the instruction. `70+cc cb`
+/// Jcc rel8.
+pub const fn jcc_rel8(c: Cond, rel: i8) -> Insn {
+    let mut b = Builder::new();
+    b.bytes(&[0x70 | c.code(), rel as u8]);
+    b.finish()
+}
+
 /// `call rel32`. `E8 cd` CALL rel32.
 pub const fn call_rel32() -> Insn {
     rel32(&[0xE8])
@@ -131,6 +147,23 @@ mod tests {
         for c in Cond::ALL {
             assert_eq!(jcc_rel32(c).as_bytes()[1], 0x80 | c.code());
         }
+    }
+
+    #[test]
+    fn rel8_forms_carry_their_displacement() {
+        assert_eq!(jmp_rel8(0).as_bytes(), [0xEB, 0x00]);
+        assert_eq!(jmp_rel8(127).as_bytes(), [0xEB, 0x7F]);
+        assert_eq!(jmp_rel8(-128).as_bytes(), [0xEB, 0x80]);
+        assert_eq!(jmp_rel8(-2).as_bytes(), [0xEB, 0xFE]);
+        assert_eq!(jcc_rel8(Cond::E, 5).as_bytes(), [0x74, 0x05]);
+        assert_eq!(jcc_rel8(Cond::Ne, -3).as_bytes(), [0x75, 0xFD]);
+        assert_eq!(jcc_rel8(Cond::G, 0x10).as_bytes(), [0x7F, 0x10]);
+        for c in Cond::ALL {
+            let i = jcc_rel8(c, 1);
+            assert_eq!(i.as_bytes(), [0x70 | c.code(), 0x01]);
+            assert_eq!(i.rel32_at(), None);
+        }
+        assert_eq!(jmp_rel8(1).rel32_at(), None);
     }
 
     #[test]
