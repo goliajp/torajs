@@ -46,7 +46,7 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
     // every top-level statement, not only those up to the write
     let (mut found, found_writes, at) = Sites::new(ast, &names, &write_ids).walk(&stmts);
     // a namespace literal's field over one is a cell (`flag_ns_tdz`)
-    let cells = super::deferred_cell_fields(ast, &stmts);
+    let cells = super::deferred_cell_fields(ast);
     for sites in found.iter_mut() {
         sites.retain(|s| !matches!(s, Site::Read(e) if cells.contains(e)));
     }
@@ -172,7 +172,7 @@ fn dead_zone_bindings(ast: &Ast) -> (Vec<(String, ExprId, ExprId)>, Vec<String>)
 }
 
 /// Puts each write's flag set right after it.
-pub(super) fn set_after(s: &mut Stmt, sets: &mut HashMap<ExprId, Stmt>) {
+pub(crate) fn set_after(s: &mut Stmt, sets: &mut HashMap<ExprId, Stmt>) {
     if let Stmt::Expr(e) = s
         && let Some(set) = sets.remove(e)
     {

@@ -25,11 +25,14 @@
 //! (`dyn_init`) for its other references; a namespace literal that
 //! exists before that import (an `import defer` namespace's ordinary
 //! object, built at program start) gets this flag over it, set right
-//! after the initializing write ([`deferred_cell_fields`]).
+//! after the initializing write ([`deferred_cell_fields`]), and so does
+//! one an evaluation function builds, the flag then declared at the
+//! program's head.
 
 use std::collections::{HashMap, HashSet};
 
 mod dyn_init;
+pub(crate) use dyn_init::set_after;
 pub use dyn_init::{flag_dyn_init_tdz, is_dyn_init_raise_fn};
 
 use super::closure_tdz_flag::{at, at_mut, flat_paths, wrap};
@@ -41,7 +44,7 @@ use super::{Ast, Expr, ExprId, Stmt};
 pub const NS_INIT_FLAG_PREFIX: &str = "__nsinit_";
 
 pub fn flag_ns_tdz(ast: &mut Ast) {
-    if ast.namespace_bindings.is_empty() {
+    if ast.namespace_bindings.is_empty() && ast.deferred_inits.is_empty() {
         return;
     }
     let mut paths: Vec<Vec<usize>> = Vec::new();
@@ -83,9 +86,10 @@ pub fn flag_ns_tdz(ast: &mut Ast) {
             }
         }
     }
+    let nested = nested_fields(ast, &wanted);
     // a binding initialized at its import is set where its write runs
     let mut at_write: HashMap<ExprId, Stmt> = HashMap::new();
-    for (_, local) in &wanted {
+    for local in wanted.iter().map(|(_, l)| l).chain(&nested) {
         let flag = format!("{NS_INIT_FLAG_PREFIX}{local}");
         let target = ast.add_expr(Expr::Ident(flag));
         let value = ast.add_expr(Expr::Bool(true));
@@ -103,28 +107,50 @@ pub fn flag_ns_tdz(ast: &mut Ast) {
         if at_write.is_empty() {
             break;
         }
-        dyn_init::set_after(s, &mut at_write);
+        set_after(s, &mut at_write);
     }
     assert!(
         at_write.is_empty(),
         "flag_ns_tdz: an initializing write has no place"
     );
     for (i, local) in wanted {
-        let init = ast.add_expr(Expr::Bool(false));
-        let decl = Stmt::LetDecl {
-            mutable: true,
-            name: format!("{NS_INIT_FLAG_PREFIX}{local}"),
-            type_ann: Some("boolean".into()),
-            init,
-            is_var: false,
-        };
+        let decl = flag_decl(ast, &local);
         wrap(at_mut(&mut ast.stmts, &paths[i]), |s| vec![decl, s]);
+    }
+    let heads: Vec<Stmt> = nested.iter().map(|l| flag_decl(ast, l)).collect();
+    ast.stmts.splice(0..0, heads);
+}
+
+/// The bindings a namespace literal an evaluation function builds has a
+/// field over that no top-level literal names: their flags are declared
+/// at the program's head.
+fn nested_fields(ast: &Ast, wanted: &[(usize, String)]) -> Vec<String> {
+    let mut nested: Vec<String> = deferred_cell_fields(ast)
+        .into_iter()
+        .filter_map(|v| match ast.get_expr(v) {
+            Expr::Ident(n) if !wanted.iter().any(|(_, w)| w == n) => Some(n.clone()),
+            _ => None,
+        })
+        .collect();
+    nested.sort();
+    nested.dedup();
+    nested
+}
+
+/// `let __nsinit_<local>: boolean = false`
+fn flag_decl(ast: &mut Ast, local: &str) -> Stmt {
+    Stmt::LetDecl {
+        mutable: true,
+        name: format!("{NS_INIT_FLAG_PREFIX}{local}"),
+        type_ann: Some("boolean".into()),
+        init: ast.add_expr(Expr::Bool(false)),
+        is_var: false,
     }
 }
 
 /// The initializing write of a binding whose initialization waits for
 /// its import (`Ast::init_writes`).
-fn init_write(ast: &Ast, name: &str) -> Option<ExprId> {
+pub(crate) fn init_write(ast: &Ast, name: &str) -> Option<ExprId> {
     if !ast.deferred_inits.contains_key(name) {
         return None;
     }
@@ -134,33 +160,24 @@ fn init_write(ast: &Ast, name: &str) -> Option<ExprId> {
     })
 }
 
-/// The fields of a top-level namespace literal over a binding whose
-/// initialization waits for its import. The literal exists before that
-/// import, so the field is a cell over the binding (`ns_live_exports`)
-/// that answers its dead zone off this pass's flag (§10.4.6.8 →
-/// §9.1.1.1.6), not a read of the binding where the literal is built:
-/// `dyn_init` leaves these reads unguarded, and the lowering must not
-/// fall back to a copy for one (`try_emit_ns_binding_field`).
-pub(crate) fn deferred_cell_fields(ast: &Ast, stmts: &[Stmt]) -> HashSet<ExprId> {
-    let mut out = HashSet::new();
+/// The fields of a namespace literal over a binding whose
+/// initialization waits for its import. The literal may be built
+/// before that import (a top-level one), or by another module's
+/// evaluation function while the binding's own is still running (an
+/// import cycle), so the field is a cell over the binding
+/// (`ns_live_exports`) that answers its dead zone off this pass's flag
+/// (§10.4.6.8 → §9.1.1.1.6), not a read of the binding where the
+/// literal is built: `dyn_init` leaves these reads unguarded, and the
+/// lowering must not fall back to a copy for one
+/// (`try_emit_ns_binding_field`).
+pub(crate) fn deferred_cell_fields(ast: &Ast) -> HashSet<ExprId> {
     if ast.deferred_inits.is_empty() {
-        return out;
+        return HashSet::new();
     }
-    for s in super::stmts_flat(stmts) {
-        let Stmt::LetDecl { name, init, .. } = s else {
-            continue;
-        };
-        if !ast.namespace_bindings.contains_key(name) {
-            continue;
-        }
-        let Expr::ObjectLit { fields } = ast.get_expr(*init) else {
-            continue;
-        };
-        out.extend(fields.iter().map(|(_, v)| *v).filter(|v| {
-            ast.ns_binding_fields.contains(v)
-                && matches!(ast.get_expr(*v), Expr::Ident(n)
-                    if ast.deferred_inits.contains_key(n) && !ast.deferred_vars.contains(n))
-        }));
-    }
-    out
+    (ast.ns_binding_fields.iter().copied())
+        .filter(|v| {
+            matches!(ast.get_expr(*v), Expr::Ident(n)
+                if ast.deferred_inits.contains_key(n) && !ast.deferred_vars.contains(n))
+        })
+        .collect()
 }

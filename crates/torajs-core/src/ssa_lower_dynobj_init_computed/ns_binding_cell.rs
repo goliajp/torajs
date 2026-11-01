@@ -11,13 +11,11 @@ impl LowerCtx<'_> {
     pub(super) fn ns_binding_cell(&self, fval_eid: ExprId) -> Option<(String, i64)> {
         let cell = self.homed_ns_binding(fval_eid);
         // the copy reads the binding where the literal is built; a
-        // top-level literal's field over one initialized at its import
-        // has that read left unguarded, so only a cell answers its dead
-        // zone
+        // literal's field over one initialized at its import has that
+        // read left unguarded, so only a cell answers its dead zone
         debug_assert!(
             cell.is_some()
-                || !crate::ast::ns_tdz_flag::deferred_cell_fields(self.ast, &self.ast.stmts)
-                    .contains(&fval_eid),
+                || !crate::ast::ns_tdz_flag::deferred_cell_fields(self.ast).contains(&fval_eid),
             "ssa-lower: a namespace field over a binding initialized at its import \
              fell back to a copy"
         );
