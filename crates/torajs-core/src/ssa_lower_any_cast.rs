@@ -197,7 +197,48 @@ impl crate::ssa_lower::LowerCtx<'_> {
                 return Operand::Value(cell);
             }
         }
-        inner_op
+        self.class_face(eid, inner, inner_op)
+    }
+
+    /// An object read through another object type (an interface) and
+    /// asserted to be an instance of a class wears that class's layout,
+    /// so its members are read at the class's offsets and its methods
+    /// dispatch on the class. The pointer is the same object, borrowed
+    /// as the inner expression's is.
+    fn class_face(&mut self, eid: ExprId, inner: ExprId, inner_op: Operand) -> Operand {
+        let class = |t: Option<&crate::check::Type>| match t {
+            Some(crate::check::Type::ClassRef(c)) if self.ast.class_parents.contains_key(c) => {
+                Some(c.clone())
+            }
+            _ => None,
+        };
+        let (Some(c), None) = (
+            class(self.expr_types.get(&eid)),
+            class(self.expr_types.get(&inner)),
+        ) else {
+            return inner_op;
+        };
+        let (Type::Obj(from), Some(&Type::Obj(to))) =
+            (self.operand_ty(&inner_op), self.aliases.get(&c))
+        else {
+            return inner_op;
+        };
+        if from == to {
+            return inner_op;
+        }
+        let raw = self.f.append_inst(
+            self.cur_block,
+            InstKind::PtrToInt(inner_op),
+            Type::I64,
+            None,
+        );
+        let v = (self.f).append_inst(
+            self.cur_block,
+            InstKind::IntToPtr(Operand::Value(raw)),
+            Type::Obj(to),
+            None,
+        );
+        Operand::Value(v)
     }
 
     /// Whether the checker typed `e` as `Nullable(Number)`, which
