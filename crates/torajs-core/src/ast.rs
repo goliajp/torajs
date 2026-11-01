@@ -277,7 +277,7 @@ mod nested_fns_top;
 mod nested_fns_walk;
 pub(crate) mod new_target_param;
 mod ns_alias;
-mod ns_tdz_flag;
+pub(crate) mod ns_tdz_flag;
 pub(crate) mod objlit_nominal;
 mod objlit_nominal_anylane;
 mod objlit_nominal_degraded;

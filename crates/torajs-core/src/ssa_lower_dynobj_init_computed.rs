@@ -18,9 +18,11 @@ use crate::ast::PropKey;
 use std::collections::HashSet;
 use torajs_wtf8::Wtf8;
 
-use crate::ast::{Expr, ExprId};
+use crate::ast::ExprId;
 use crate::ssa::{InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
+
+mod ns_binding_cell;
 
 /// Where §10.2.9's name goes for one computed field's value —
 /// which cell owns the entry table the own `name` descriptor lands
@@ -357,22 +359,9 @@ impl LowerCtx<'_> {
         fname: &Wtf8,
         fval_eid: ExprId,
     ) -> bool {
-        if !self.ast.ns_binding_fields.contains(&fval_eid) {
-            return false;
-        }
-        let Expr::Ident(local) = self.ast.get_expr(fval_eid) else {
+        let Some((local, kind)) = self.ns_binding_cell(fval_eid) else {
             return false;
         };
-        let Some(slot_ty) = self.globals.get(local).cloned() else {
-            return false;
-        };
-        let Some(kind) = crate::ssa_lower_stmt_let_decl_global::global_cell_kind(&slot_ty) else {
-            return false;
-        };
-        if !crate::ast_refs::ns_live_exports(self.ast).contains(local) {
-            return false;
-        }
-        let local = local.clone();
         let key = self.intern_string_literal(fname);
         let ptr = self.f.append_inst(
             self.cur_block,

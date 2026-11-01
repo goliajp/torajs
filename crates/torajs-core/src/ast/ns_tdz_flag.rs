@@ -136,7 +136,9 @@ fn init_write(ast: &Ast, name: &str) -> Option<ExprId> {
 /// initialization waits for its import. The literal exists before that
 /// import, so the field is a cell over the binding (`ns_live_exports`)
 /// that answers its dead zone off this pass's flag (§10.4.6.8 →
-/// §9.1.1.1.6), not a read of the binding where the literal is built.
+/// §9.1.1.1.6), not a read of the binding where the literal is built:
+/// `dyn_init` leaves these reads unguarded, and the lowering must not
+/// fall back to a copy for one (`try_emit_ns_binding_field`).
 pub(crate) fn deferred_cell_fields(ast: &Ast, stmts: &[Stmt]) -> HashSet<ExprId> {
     let mut out = HashSet::new();
     if ast.deferred_inits.is_empty() {
