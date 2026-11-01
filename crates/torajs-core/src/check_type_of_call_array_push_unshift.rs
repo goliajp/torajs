@@ -95,7 +95,15 @@ pub(crate) fn try_match(
         let admitted = inner == Type::Any
             || aty == Type::Any
             || crate::check_assignable::is_assignable_to(&inner, &aty)
-            || crate::iface_witness::class_admit(&inner, &aty) == Some(true);
+            || crate::iface_witness::class_admit(&inner, &aty) == Some(true)
+            || crate::check_assignable::class_crossing::class_pair(&inner, &aty)
+                && crate::check_assignable::is_assignable_to_resolved(
+                    &inner,
+                    &aty,
+                    &checker.class_structs,
+                    &checker.aliases,
+                    &checker.generic_alias_decls,
+                );
         if !admitted {
             return Some(Err(format!(
                 "Array.{m_name} arg {i}: expected element type {:?}, got {aty:?}",

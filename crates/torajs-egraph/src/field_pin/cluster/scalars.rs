@@ -81,7 +81,7 @@ pub(super) fn held(
             PinScalar::Global { .. } => None,
         })
         .collect();
-    let alloc = (module.funcs.iter().position(|f| f.name == OBJ_ALLOC)).map(|i| FuncId(i as u32));
+    let alloc = crate::func_ids::find(module, OBJ_ALLOC);
     let clash = members.iter().any(|m| {
         let f = &module.funcs[m.0 as usize];
         foreign(f, fact.sid, &fields, &recv[m], alloc)

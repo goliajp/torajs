@@ -34,7 +34,7 @@ mod plan;
 mod settle;
 mod widen;
 
-pub(crate) use admit::{begin_round, class_admit, install, note_flow};
+pub(crate) use admit::{begin_round, class_admit, classes_behind, iface_name, install, note_flow};
 pub(crate) use settle::settle;
 
 use std::collections::{BTreeSet, HashMap};

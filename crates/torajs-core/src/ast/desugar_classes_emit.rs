@@ -204,6 +204,9 @@ pub(in crate::ast) fn emit_class_instance_methods(
             let trap_body = vec![Stmt::Throw(trap_eid)];
             let name = format!("__cm_{cname}__{}", mangle_key(&m.name));
             ast.abstract_methods.insert(name.clone());
+            if super::lift_arrow_fns::returns_this(&m.return_type) {
+                ast.this_returns.insert(name.clone());
+            }
             appended.push(Stmt::FnDecl {
                 name,
                 type_params: fn_tp.clone(),
@@ -284,6 +287,12 @@ pub(in crate::ast) fn emit_class_instance_methods(
             span: m.span,
         };
         super::desugar_classes_generic_twin::mint_generic_twin(ast, tables, src, appended);
+        if m.accessor_kind.is_none()
+            && super::lift_arrow_fns::returns_this(&m.return_type)
+            && return_type == rewrite_this_in_ann(&m.return_type, this_ann)
+        {
+            ast.this_returns.insert(fn_name.clone());
+        }
         appended.push(Stmt::FnDecl {
             name: fn_name,
             type_params: fn_tp,

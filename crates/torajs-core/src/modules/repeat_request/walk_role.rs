@@ -1,0 +1,104 @@
+//! Which walk of a module runs its body, read before the walk starts.
+
+use crate::ast::{Ast, Stmt};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use super::super::default_binding;
+use super::super::dyn_body::Role;
+
+/// What a walk is, read before it starts: whether it runs the module
+/// body and where a body it defers goes (`dyn_body::evaluation_role`),
+/// the namespace `default` field it owes (§16.2.1.10 ns `default`
+/// field, and §16.2.1.5 the evaluating walk's own `export default
+/// <expr>` — see `default_binding.rs`), and each statement's
+/// declaration name before the census renames it — what
+/// [`super::bind_repeat_decls`] keys on.
+// the request fields plus the resolver state
+#[allow(clippy::too_many_arguments)]
+pub(in crate::modules) fn walk_roles(
+    st: &mut super::super::resolve_state::ResolveState,
+    ast: &Ast,
+    entry_seed: &super::super::static_resolution::EntrySeed,
+    target_path: &Path,
+    lib_section: &[Stmt],
+    namespace_alias: &Option<String>,
+    default_alias: &mut Option<String>,
+    side_effect_only: bool,
+    ns_star_feed: bool,
+) -> (Role, Option<String>, Vec<Option<String>>) {
+    let dyn_alias = namespace_alias
+        .as_ref()
+        .filter(|a| entry_seed.dyn_roots.iter().any(|(_, n)| n == *a));
+    // a body an `import()` candidate already holds evaluates through its
+    // eval fn, a deferred namespace's included (`defer_phase::land`)
+    let held_by_dyn = st.defer.dyn_owned.contains_key(target_path);
+    let deferred_group = st.defer.walking.is_some() && !held_by_dyn;
+    let role = super::super::dyn_body::evaluation_role(
+        st,
+        ast,
+        lib_section,
+        target_path,
+        entry_seed,
+        side_effect_only,
+        namespace_alias,
+        deferred_group,
+    );
+    let (evaluate, defer_body) = (role.evaluate, role.defer_body);
+    if let Some(alias) = dyn_alias.filter(|_| defer_body) {
+        st.defer
+            .dyn_owned
+            .insert(target_path.to_path_buf(), alias.clone());
+    }
+    let repeat_default_field = default_binding::settle_walk_default(
+        lib_section,
+        namespace_alias,
+        default_alias,
+        &mut st.default_bound_as,
+        target_path,
+        ns_star_feed,
+        evaluate,
+    );
+    let orig_names: Vec<Option<String>> = lib_section
+        .iter()
+        .map(super::super::deconflict::top_value_decl_name)
+        .collect();
+    (role, repeat_default_field, orig_names)
+}
+
+/// §16.2.1.5 — which walk runs a module's body. The first request of
+/// the entry's static closure to reach it does (`__eval` joins the
+/// path's ledger, and a later side-effect request filters to
+/// nothing); a side-effect walk already ran it (`__se`); the entry is
+/// the program itself. A dynamic-import candidate defers its body to
+/// the `import()` — unless a static walk already ran it, when the
+/// second answer is `false` and the candidate collects nothing
+/// (§16.2.1.5.3: an evaluated module is not evaluated again). A walk
+/// of an `import defer` group collects the body for the module's own
+/// evaluation the first time any walk reaches it (a side-effect
+/// walk is only ever the first: the request filter drops the others).
+pub(in crate::modules) fn evaluation_role(
+    injected_names: &mut HashMap<PathBuf, HashSet<String>>,
+    target_path: &Path,
+    entry_path: Option<&Path>,
+    side_effect_only: bool,
+    static_phase: bool,
+    dyn_candidate: bool,
+    deferred_group: bool,
+) -> (bool, bool) {
+    let ledger = injected_names.entry(target_path.to_path_buf()).or_default();
+    if dyn_candidate {
+        return (false, !ledger.contains("__eval"));
+    }
+    if deferred_group {
+        let first =
+            side_effect_only || (!ledger.contains("__se") && ledger.insert("__eval".into()));
+        return (false, first);
+    }
+    let evaluate = static_phase
+        && !side_effect_only
+        && entry_path != Some(target_path)
+        && !ledger.contains("__se")
+        && ledger.insert("__eval".into());
+    (evaluate, false)
+}

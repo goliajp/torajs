@@ -38,4 +38,10 @@ pub(super) struct NsTables {
     /// Discovery order of the aliases, for
     /// `materialize_pending_namespaces`.
     pub(super) order: Vec<String>,
+    /// `(later, first)`: a later static namespace alias of a module
+    /// whose object already exists under `first`
+    /// (`repeat_request::share_repeat_namespace`). Its reads follow
+    /// `first` like a repeat alias's, but `later` is the importer's
+    /// own import binding, so module scope never counts it foreign.
+    pub(super) shared: Vec<(String, String)>,
 }

@@ -178,11 +178,7 @@ pub fn elide_rc_pairs(module: &mut Module) -> RcPeepholeStats {
 }
 
 pub(crate) fn find_func(module: &Module, name: &str) -> Option<u32> {
-    module
-        .funcs
-        .iter()
-        .position(|f| f.name == name)
-        .map(|i| i as u32)
+    crate::func_ids::find(module, name).map(|f| f.0)
 }
 
 /// Whole-function escape analysis over stack slots. A slot stays

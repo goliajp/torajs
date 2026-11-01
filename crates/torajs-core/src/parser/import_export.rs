@@ -49,6 +49,7 @@ impl<'a> Parser<'a> {
                 source,
                 type_only: false,
                 type_named: Vec::new(),
+                deferred: false,
                 attributes,
             });
         }
@@ -57,13 +58,9 @@ impl<'a> Parser<'a> {
         // the very next token is `*` at the head of the clause;
         // `import defer from "./x"` keeps `defer` as a plain default
         // binding name (test262 valid-default-binding-named-defer).
-        // Deferred evaluation is layered — this parse accepts the
-        // form and the module resolves EAGERLY through the normal
-        // namespace lane; the laziness itself waits for a lazy
-        // module-init substrate (roadmap phase, not dropped scope).
-        if matches!(self.peek(), Token::Ident(n) if n == "defer")
-            && matches!(self.tokens[self.pos + 1].token, Token::Star)
-        {
+        let deferred = matches!(self.peek(), Token::Ident(n) if n == "defer")
+            && matches!(self.tokens[self.pos + 1].token, Token::Star);
+        if deferred {
             self.pos += 1; // consume `defer`
         }
         let type_only = self.import_type_head();
@@ -211,6 +208,7 @@ impl<'a> Parser<'a> {
             source,
             type_only,
             type_named,
+            deferred,
             attributes,
         })
     }

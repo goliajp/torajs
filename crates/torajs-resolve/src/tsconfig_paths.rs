@@ -1,13 +1,14 @@
-//! `tsconfig.json` / `jsconfig.json` `compilerOptions.paths`: which
-//! targets a specifier maps to.
+//! `tsconfig.json` / `jsconfig.json`: which targets a specifier maps
+//! to through `compilerOptions.paths`, and the JSX options.
 
 use crate::json::{JsonError, Value, parse_jsonc};
 use alloc::string::String;
 use alloc::vec::Vec;
 
 /// The parts of a `tsconfig.json` (or `jsconfig.json`) that module
-/// resolution reads: `extends`, `compilerOptions.paths` and
-/// `compilerOptions.baseUrl`.
+/// resolution and the JSX transform read: `extends`,
+/// `compilerOptions.paths`, `compilerOptions.baseUrl` and the four
+/// `compilerOptions.jsx*` options.
 ///
 /// [`candidates`](TsconfigPaths::candidates) does not apply `baseUrl`;
 /// it is kept as written so a caller can tell when it moves the
@@ -27,6 +28,10 @@ pub struct Tsconfig {
     extends: Option<String>,
     paths: Option<TsconfigPaths>,
     base_url: Option<String>,
+    jsx: Option<String>,
+    jsx_factory: Option<String>,
+    jsx_fragment_factory: Option<String>,
+    jsx_import_source: Option<String>,
 }
 
 impl Tsconfig {
@@ -34,8 +39,8 @@ impl Tsconfig {
     /// commas ([`parse_jsonc`]).
     ///
     /// A field of the wrong type reads as absent: `extends` that is not
-    /// a string (an array included), `baseUrl` that is not a string,
-    /// `paths` that is not an object. In
+    /// a string (an array included), `baseUrl` or a `jsx*` option that
+    /// is not a string, `paths` that is not an object. In
     /// `paths`, a key with more than one `*` and a value that is not an
     /// array are left out, and so are array items that are not strings
     /// or hold more than one `*`.
@@ -60,14 +65,20 @@ impl Tsconfig {
             .map(|o| {
                 TsconfigPaths::from_entries(o.iter().filter_map(|(k, v)| Some((k.as_str()?, v))))
             });
-        let base_url = options
-            .and_then(|o| o.get("baseUrl"))
-            .and_then(Value::as_str)
-            .map(String::from);
+        let string = |key: &str| {
+            options
+                .and_then(|o| o.get(key))
+                .and_then(Value::as_str)
+                .map(String::from)
+        };
         Ok(Tsconfig {
             extends,
             paths,
-            base_url,
+            base_url: string("baseUrl"),
+            jsx: string("jsx"),
+            jsx_factory: string("jsxFactory"),
+            jsx_fragment_factory: string("jsxFragmentFactory"),
+            jsx_import_source: string("jsxImportSource"),
         })
     }
 
@@ -86,6 +97,39 @@ impl Tsconfig {
     /// of this file.
     pub fn base_url(&self) -> Option<&str> {
         self.base_url.as_deref()
+    }
+
+    /// `compilerOptions.jsx` as written (`"react"`, `"react-jsx"`,
+    /// `"preserve"`, ...); what a value means is left to the caller.
+    ///
+    /// ```
+    /// use torajs_resolve::Tsconfig;
+    /// let cfg = Tsconfig::parse(r#"{"compilerOptions": {
+    ///     "jsx": "react", "jsxFactory": "h", "jsxFragmentFactory": "Fragment",
+    ///     "jsxImportSource": "preact"
+    /// }}"#).unwrap();
+    /// assert_eq!(cfg.jsx(), Some("react"));
+    /// assert_eq!(cfg.jsx_factory(), Some("h"));
+    /// assert_eq!(cfg.jsx_fragment_factory(), Some("Fragment"));
+    /// assert_eq!(cfg.jsx_import_source(), Some("preact"));
+    /// ```
+    pub fn jsx(&self) -> Option<&str> {
+        self.jsx.as_deref()
+    }
+
+    /// `compilerOptions.jsxFactory` as written.
+    pub fn jsx_factory(&self) -> Option<&str> {
+        self.jsx_factory.as_deref()
+    }
+
+    /// `compilerOptions.jsxFragmentFactory` as written.
+    pub fn jsx_fragment_factory(&self) -> Option<&str> {
+        self.jsx_fragment_factory.as_deref()
+    }
+
+    /// `compilerOptions.jsxImportSource` as written.
+    pub fn jsx_import_source(&self) -> Option<&str> {
+        self.jsx_import_source.as_deref()
     }
 }
 

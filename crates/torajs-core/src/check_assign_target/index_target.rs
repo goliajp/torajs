@@ -117,8 +117,13 @@ pub(crate) fn check_index(
     };
     let elem_ty = (**elem).clone();
     let value_ty = checker.type_of(ast, value)?;
+    // the element as the program wrote it, which names its class
+    let written = match &raw_obj_ty {
+        Type::Array(e) => e,
+        _ => elem,
+    };
     if !is_assignable_to_resolved(
-        &elem_ty,
+        written,
         &value_ty,
         &checker.class_structs,
         &checker.aliases,

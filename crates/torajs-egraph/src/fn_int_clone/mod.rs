@@ -86,7 +86,7 @@ pub(crate) struct Affine {
 
 pub fn clone_functions(module: &mut Module) -> FnIntCloneStats {
     let mut stats = FnIntCloneStats::default();
-    let mark = module.funcs.iter().position(|f| f.name == MARK_ARGUMENTS);
+    let mark = crate::func_ids::find(module, MARK_ARGUMENTS).map(|f| f.0 as usize);
     // no source name is a local label, so only clones can collide
     let mut names: HashSet<String> = HashSet::default();
     let mut budget = MODULE_INST_BUDGET;

@@ -48,6 +48,12 @@ impl JsxConfig {
         self.runtime == Some(JsxRuntime::Classic)
     }
 
+    /// `s` split into the parts of a dotted name (`React.createElement`),
+    /// the form a factory takes; `None` when a part is not an identifier.
+    pub fn dotted_name(s: &str) -> Option<Vec<String>> {
+        dotted_path(s)
+    }
+
     /// `base` with what the comments of one file spell over it, in
     /// source order; a later pragma of a kind replaces an earlier one,
     /// and a factory that is not a dotted name is ignored.

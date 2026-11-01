@@ -428,7 +428,7 @@ pub use inject_disposable_stack::inject_disposable_stack;
 pub use inject_promise_finally::inject_promise_finally;
 pub use interface_extends::flatten_interface_extends;
 pub use jsx::{
-    JsxAttr, JsxAttrValue, JsxChild, JsxConfig, JsxElement, JsxName, JsxOrigin, JsxStr,
+    JsxAttr, JsxAttrValue, JsxChild, JsxConfig, JsxElement, JsxName, JsxOrigin, JsxRuntime, JsxStr,
     clean_jsx_text, collect_jsx_pragmas, decode_jsx, desugar_jsx,
 };
 pub use let_owned_elems::analyze_let_owned_elems;

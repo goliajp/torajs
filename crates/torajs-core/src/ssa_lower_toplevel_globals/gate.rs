@@ -98,6 +98,13 @@ pub(super) fn slot_type_supported(
             // (§16.2.1.5.3), and its only reader and writer is the
             // candidate's `__dyn_eval_c<k>` — a named fn.
             || name.starts_with("__dyn_memo_")
+            // …and the import defer records and namespace objects: a
+            // waiting module's `__defer_memo_<u>` holds its status and is
+            // read by the evaluation functions of the modules importing
+            // it, and an `import()` candidate's eval fn reads both its
+            // record and its `__defer_src_<k>` namespace object.
+            || name.starts_with("__defer_memo_")
+            || name.starts_with("__defer_src_")
             || crate::ssa_lower_inner::body_passes_fn_name::strip_module_mangle(name) != name
             // …and the ES5 class binding (rotation 417): the name is
             // minted, but what it holds is the user's class, and the

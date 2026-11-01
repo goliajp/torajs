@@ -42,8 +42,13 @@
 //! in `fn_table`) so the caller falls through to the next arm.
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{InstKind, Operand, Type};
+use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
+
+mod crossing;
+mod declaring;
+
+pub(crate) use declaring::declaring_class_fn;
 
 pub(crate) fn try_lower(
     ctx: &mut LowerCtx<'_>,
@@ -54,7 +59,7 @@ pub(crate) fn try_lower(
     let Expr::Member { obj, name } = ctx.ast.get_expr(callee) else {
         return None;
     };
-    if !ctx.ast.method_owners.contains_key(name) {
+    if !lane_takes(ctx, name) {
         return None;
     }
     let recv_id = *obj;
@@ -100,6 +105,17 @@ pub(crate) fn try_lower(
         });
 
     let site = ctx.fn_sig_ids.get(&fid).copied();
+    let crossing = crossing::plan(ctx, slot.is_some(), &cname, &method_name, (&fn_name, fid));
+    if let Some(crossing::Plan::ByName) = crossing {
+        let site = (recv_id, recv_op);
+        return Some(crossing::by_name(
+            ctx,
+            (&cname, &method_name),
+            site,
+            args,
+            fid,
+        ));
+    }
     if slot.is_some()
         && crate::ssa_lower_call_vtable_dispatch::by_name_applies(ctx, recv_id, &method_name, site)
     {
@@ -200,7 +216,6 @@ pub(crate) fn try_lower(
         argv.insert(1, Operand::ConstI64(n as i64));
     }
     let ret_ty = ctx.f_ret_type_hint(fid);
-    let cur_block = ctx.cur_block;
     let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied()) {
         (Some(idx), Some(sig_id)) => (
             crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(ctx, idx, sig_id, ret_ty, argv),
@@ -213,11 +228,7 @@ pub(crate) fn try_lower(
                         .contains(&format!("__cm_{o}__{method_name}"))
             }) || ctx.may_throw_fns.contains(&fn_name),
         ),
-        _ => (
-            ctx.f
-                .append_inst(cur_block, InstKind::Call(fid, argv), ret_ty, None),
-            ctx.may_throw_fns.contains(&fn_name),
-        ),
+        _ => crossing::call(ctx, crossing, (&fn_name, fid), argv, ret_ty),
     };
     if may_throw {
         ctx.emit_throw_check(None);
@@ -235,25 +246,10 @@ pub(crate) fn try_lower(
     Some(Operand::Value(v))
 }
 
-/// The `__cm_<C>__<M>` a receiver of static class `cname` would run:
-/// the first class along its ancestor chain that declares `method`.
-///
-/// The receiver's own class is not always the answer. A subclass that
-/// inherits the method declares no `__cm_` of its own, and this lane
-/// only ever sees a name several unrelated classes declare — so
-/// `Derived extends Base` reaches `Base`'s body while an unrelated
-/// `Point` with the same method name reaches its own.
-///
-/// Shared with the Object.prototype arm ahead of this one, which has
-/// to decline exactly the calls this lane claims.
-pub(crate) fn declaring_class_fn(ctx: &LowerCtx<'_>, cname: &str, method: &str) -> Option<String> {
-    let mut cur = Some(cname.to_string());
-    while let Some(c) = cur {
-        let fn_name = format!("__cm_{c}__{method}");
-        if ctx.fn_table.contains_key(&fn_name) {
-            return Some(fn_name);
-        }
-        cur = ctx.ast.class_parents.get(&c).cloned().flatten();
-    }
-    None
+/// Whether this lane resolves `.name(…)` on a class-typed receiver: a
+/// name several classes declare, or, once some class takes another
+/// class's instances, a single owner's name the checker kept in member
+/// shape for a receiver that may hold one of them.
+pub(crate) fn lane_takes(ctx: &LowerCtx<'_>, name: &str) -> bool {
+    ctx.ast.method_owners.contains_key(name) || !ctx.ast.class_crossings.is_empty()
 }

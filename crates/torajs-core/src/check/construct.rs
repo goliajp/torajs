@@ -95,6 +95,7 @@ impl Checker {
         self.proto_shadow.carry_then_seed(&seed);
         self.declared_privates = crate::check_private_name::declared_private_names(ast);
         crate::iface_witness::install(ast);
+        crate::check_assignable::class_crossing::install(ast);
         // RFC 20260804-mutable-let-widen — cross-family reassigned
         // mutable lets type `any` from declaration (same shared-set
         // architecture; the lowerer recomputes from its own snapshot).

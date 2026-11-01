@@ -42,6 +42,7 @@ impl<'a> Formatter<'a> {
         source: &str,
         type_only: bool,
         type_named: &[(String, Option<String>)],
+        deferred: bool,
     ) {
         self.write_indent();
         self.write(if type_only { "import type " } else { "import " });
@@ -54,7 +55,7 @@ impl<'a> Formatter<'a> {
             if wrote_clause {
                 self.write(", ");
             }
-            self.write("* as ");
+            self.write(if deferred { "defer * as " } else { "* as " });
             self.write(ns);
             wrote_clause = true;
         }
@@ -87,6 +88,7 @@ impl<'a> Formatter<'a> {
                 source,
                 type_only,
                 type_named,
+                deferred,
                 attributes,
             } => {
                 self.fmt_import_decl(
@@ -96,6 +98,7 @@ impl<'a> Formatter<'a> {
                     source,
                     *type_only,
                     type_named,
+                    *deferred,
                 );
                 self.fmt_with_clause(attributes);
             }

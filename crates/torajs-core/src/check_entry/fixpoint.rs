@@ -74,6 +74,9 @@ fn has_errors(c: &Checker) -> bool {
 /// keep a null narrow (`Narrows::capture_kept`): a closure body first
 /// checked against a capture's declared `T | null` and failed, and the
 /// next run types that capture at the narrow.
+/// The class crossings a run notes gather over the round; a run whose
+/// method calls were typed before a crossing they reach was noted is
+/// run again (`class_crossing::stale`).
 fn fixpoint_with(
     ast: &Ast,
     widen_ret_declared: bool,
@@ -101,12 +104,15 @@ fn fixpoint_with(
         // `as` cast of this run's types does not clear
         let then = c.proto_shadow.needs_typed_then_run(ast, &c.expr_types);
         let kept = &c.narrows.capture_wanted;
+        // a crossing noted after a call it reaches was typed
+        let crossed = crate::check_assignable::class_crossing::stale(ast, &c);
         if found.is_subset(&c.cross_type_widened)
             && !retypes
             && !c.face_slot_reads.stale
             && !exec
             && !then
             && kept.is_empty()
+            && !crossed
         {
             // no read answers otherwise under the grown set: a run
             // seeded with it would type the program the same

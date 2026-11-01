@@ -66,7 +66,7 @@ impl LowerCtx<'_> {
 
     /// Whether a receiver of the checked type `ty` is an ambiguous view.
     pub(crate) fn ambiguous_type(&self, ty: Option<&crate::check::Type>) -> bool {
-        self.type_view(ty).is_some()
+        self.type_view(ty).is_some() || self.crossed_type(ty, None)
     }
 
     /// [`Self::type_view`] of the receiver `recv`. A `this` the body
@@ -89,7 +89,7 @@ impl LowerCtx<'_> {
 
     /// Whether the receiver `recv` is an ambiguous view.
     pub(crate) fn ambiguous_recv(&self, recv: ExprId) -> bool {
-        self.recv_view(recv).is_some()
+        self.recv_view(recv).is_some() || self.crossed_recv(recv, None)
     }
 
     /// Whether the receiver `recv` reads or writes its field `name` by
@@ -97,6 +97,7 @@ impl LowerCtx<'_> {
     pub(crate) fn ambiguous_recv_field(&self, recv: ExprId, name: &str) -> bool {
         self.recv_view(recv)
             .is_some_and(|f| f.iter().any(|k| *k == *name))
+            || self.crossed_recv(recv, Some(name))
     }
 }
 

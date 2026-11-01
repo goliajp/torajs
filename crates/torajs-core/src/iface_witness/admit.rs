@@ -61,6 +61,24 @@ fn iface(table: &super::IfaceSlots, t: &Type) -> Option<String> {
     }
 }
 
+/// The interface the object type `t` is, by name.
+pub(crate) fn iface_name(t: &Type) -> Option<String> {
+    let table = table();
+    (!table.types.is_empty()).then(|| iface(&table, t))?
+}
+
+/// The classes whose instances a value of the interface `t` may be:
+/// every class that fills its rows. Empty when `t` is no interface.
+pub(crate) fn classes_behind(t: &Type) -> Vec<String> {
+    let table = table();
+    if table.types.is_empty() {
+        return Vec::new();
+    }
+    let ws = iface(&table, t).and_then(|i| table.witnesses.get(&i));
+    ws.map(|ws| ws.iter().cloned().collect())
+        .unwrap_or_default()
+}
+
 /// `Some(true)` when `to` is an interface whose rows `from`, a class
 /// instance, fills (both as the checker wrote them, unresolved); `None`
 /// leaves the pairing to the structural rules, which admit a class

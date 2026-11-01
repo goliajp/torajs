@@ -6,6 +6,7 @@ use crate::ast::{Ast, Stmt};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
+use super::defer_phase::{DeferState, Plan, link_dyn_candidates};
 use super::dyn_body::{self, DynBodies};
 use super::dyn_import;
 use super::dyn_import_dispatcher;
@@ -34,7 +35,15 @@ pub(super) fn settle_and_splice(
     nested: &[static_resolution::NestedRequest],
     dyn_bodies: &DynBodies,
     entry_self_bindings: &HashSet<String>,
+    defer: &super::defer_phase::DeferState,
 ) -> Result<(), String> {
+    // an `import defer` namespace binding lands with its group, after
+    // the judgment
+    let bound: HashSet<String> = entry_self_bindings
+        .iter()
+        .cloned()
+        .chain(defer.aliases())
+        .collect();
     let lib_poisoned = static_resolution::finalize(
         ast,
         entry_seed,
@@ -43,7 +52,7 @@ pub(super) fn settle_and_splice(
         &injections_by_path,
         &ns.accums,
         ambiguous_locals,
-        entry_self_bindings,
+        &bound,
     )?;
     let entry_expr_len = entry_seed.entry_expr_len;
     assemble_and_splice(
@@ -55,7 +64,8 @@ pub(super) fn settle_and_splice(
         ambiguous_locals,
         &lib_poisoned,
         dyn_bodies,
-        &entry_seed.dyn_roots,
+        defer,
+        entry_seed,
     );
     dead_lib_exprs::sweep(ast, entry_expr_len);
     Ok(())
@@ -79,61 +89,111 @@ pub(super) fn assemble_and_splice(
     ambiguous_locals: &HashSet<String>,
     lib_poisoned: &HashSet<String>,
     dyn_bodies: &DynBodies,
-    dyn_roots: &[(PathBuf, String)],
+    defer: &DeferState,
+    entry_seed: &static_resolution::EntrySeed,
 ) {
+    let plan = (!defer.is_empty()).then(|| {
+        let entry = &entry_seed.entry_path;
+        super::defer_phase::plan(ast, defer, graph, &mut injections_by_path, entry)
+    });
+    let order = match &plan {
+        Some(p) => p.eval.order.clone(),
+        None => graph.evaluation_order(),
+    };
     let mut injections: Vec<Stmt> = Vec::new();
     // where each module's own statements begin — a module's namespace
     // object goes in front of them (`materialize_pending_namespaces`)
     let mut section_start: HashMap<PathBuf, usize> = HashMap::new();
-    for path in graph.evaluation_order() {
+    for path in order {
         if let Some(stmts) = injections_by_path.remove(&path) {
             section_start.insert(path, injections.len());
             injections.extend(stmts);
         }
     }
     if ast.dyn_import_present {
-        let mut poisoned = dyn_import_poison::poisoned_candidates(
-            dyn_table,
-            &ns.accums,
-            &injections,
-            ambiguous_locals,
-        );
-        // A candidate whose graph carries an unresolvable lib
-        // ImportEntry (§16.2.1.6.4 step 7) rejects the same way.
-        poisoned.extend(lib_poisoned.iter().cloned());
-        // Each candidate's sorted export list — from its BFS accum, or
-        // (a repeat request of an already-walked module) from the
-        // fields remembered per path.
-        let mut dyn_ns_fields: HashMap<String, Vec<(String, String)>> = HashMap::new();
-        for (alias, acc) in &ns.accums {
-            if alias.starts_with("__dyn_ns_") {
-                dyn_ns_fields.insert(alias.clone(), sorted_exports(acc.fields()));
-            }
-        }
-        for (alias, fields) in &ns.dyn_ns_repeat {
-            dyn_ns_fields.insert(alias.clone(), sorted_exports(fields));
-        }
-        let (candidate_bodies, deps) = import_time_bodies(
+        let dispatcher = dyn_dispatcher(
             ast,
             &mut injections,
-            dyn_bodies,
-            dyn_table,
-            &poisoned,
-            graph,
-            dyn_roots,
+            DispatchInputs {
+                dyn_table,
+                ns,
+                ambiguous_locals,
+                lib_poisoned,
+                dyn_bodies,
+                graph,
+                plan: plan.as_ref(),
+                dyn_roots: &entry_seed.dyn_roots,
+            },
         );
-        injections.extend(dyn_import_dispatcher::synth_dispatcher(
-            ast,
-            dyn_table,
-            &poisoned,
-            &candidate_bodies,
-            &dyn_ns_fields,
-            &ns.dyn_ns_shared,
-            deps.as_ref(),
-        ));
+        injections.extend(dispatcher);
     }
     materialize_pending_namespaces(ast, &mut injections, ns, &section_start);
+    if let Some(plan) = &plan {
+        super::defer_phase::land_groups(ast, &mut injections, defer, plan, graph, ns);
+    }
     splice_injections(ast, injections);
+}
+
+/// What the dyn-import dispatcher is built from.
+struct DispatchInputs<'a> {
+    dyn_table: &'a [(String, dyn_import::DynTarget)],
+    ns: &'a NsTables,
+    ambiguous_locals: &'a HashSet<String>,
+    lib_poisoned: &'a HashSet<String>,
+    dyn_bodies: &'a DynBodies,
+    graph: &'a ModuleGraph,
+    /// The `import defer` plan, when the program defers a module: a
+    /// candidate of a waiting module evaluates it through its unit.
+    plan: Option<&'a Plan>,
+    dyn_roots: &'a [(PathBuf, String)],
+}
+
+/// The dyn-import dispatcher, with the 426-01 poison verdicts computed
+/// over every injection the walk made; the module evaluation functions
+/// the import-time bodies need land in `injections` first.
+fn dyn_dispatcher(ast: &mut Ast, injections: &mut Vec<Stmt>, d: DispatchInputs) -> Vec<Stmt> {
+    let mut poisoned = dyn_import_poison::poisoned_candidates(
+        d.dyn_table,
+        &d.ns.accums,
+        injections,
+        d.ambiguous_locals,
+    );
+    // A candidate whose graph carries an unresolvable lib
+    // ImportEntry (§16.2.1.6.4 step 7) rejects the same way.
+    poisoned.extend(d.lib_poisoned.iter().cloned());
+    // Each candidate's sorted export list — from its BFS accum, or
+    // (a repeat request of an already-walked module) from the
+    // fields remembered per path.
+    let mut dyn_ns_fields: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    for (alias, acc) in &d.ns.accums {
+        if alias.starts_with("__dyn_ns_") {
+            dyn_ns_fields.insert(alias.clone(), sorted_exports(acc.fields()));
+        }
+    }
+    for (alias, fields) in &d.ns.dyn_ns_repeat {
+        dyn_ns_fields.insert(alias.clone(), sorted_exports(fields));
+    }
+    let (mut candidate_bodies, deps) = import_time_bodies(
+        ast,
+        injections,
+        d.dyn_bodies,
+        d.dyn_table,
+        &poisoned,
+        d.graph,
+        d.dyn_roots,
+    );
+    if let Some(plan) = d.plan {
+        candidate_bodies = link_dyn_candidates(ast, plan, d.dyn_roots, &candidate_bodies);
+    }
+    dyn_import_dispatcher::synth_dispatcher(
+        ast,
+        d.dyn_table,
+        &poisoned,
+        &candidate_bodies,
+        &dyn_ns_fields,
+        &d.ns.dyn_ns_shared,
+        deps.as_ref(),
+    )
 }
 
 /// Per candidate alias, the evaluation functions it calls first.

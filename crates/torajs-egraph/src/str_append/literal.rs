@@ -84,13 +84,7 @@ pub(super) struct LiteralForms {
 
 impl LiteralForms {
     pub fn find(module: &Module) -> Self {
-        let find = |name: &str| {
-            module
-                .funcs
-                .iter()
-                .position(|f| f.name == name)
-                .map(|i| FuncId(i as u32))
-        };
+        let find = |name: &str| crate::func_ids::find(module, name);
         Self {
             concat: find(CONCAT_NAME),
             prepend: find(PREPEND_NAME),

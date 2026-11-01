@@ -174,11 +174,11 @@ impl<'a> Logic<'a> {
     /// What the compare `kind` being `v` in block `at` says: the edge
     /// ranges, and the bound a square test puts on its root.
     fn compare(&self, kind: &InstKind, v: bool, at: BlockId) -> Vec<Constraint> {
-        let mut cs = edge_constraints(kind, v, self.defs).unwrap_or_default();
-        let at = at.0 as usize;
+        let mut cs = Vec::new();
+        edge_constraints(kind, v, self.defs, &mut cs);
         cs.extend(square_edge(
             self.func,
-            at,
+            at.0 as usize,
             kind,
             v,
             self.defs,

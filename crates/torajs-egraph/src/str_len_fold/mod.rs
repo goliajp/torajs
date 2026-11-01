@@ -52,11 +52,7 @@ pub struct StrLenFoldStats {
 
 pub fn fold_checks(module: &mut Module) -> StrLenFoldStats {
     let mut stats = StrLenFoldStats::default();
-    let concat = module
-        .funcs
-        .iter()
-        .position(|f| f.name == "__torajs_str_concat")
-        .map(|i| FuncId(i as u32));
+    let concat = crate::func_ids::find(module, "__torajs_str_concat");
     let lens: Vec<u32> = module.strings.iter().map(|s| s.length).collect();
     for func in module.funcs.iter_mut() {
         if !func.is_declaration() {

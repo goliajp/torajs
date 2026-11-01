@@ -38,6 +38,8 @@ pub(super) struct Cells {
     moved: Vec<bool>,
     /// per cell, it is a counter, whose cap reads other cells
     counter: Vec<bool>,
+    /// the cells a step moved and where to, kept between rounds
+    stepped: Vec<(ValueId, AbsVal)>,
 }
 
 impl Cells {
@@ -81,6 +83,7 @@ impl Cells {
             defs: at.into_iter().map(|(_, i)| i).collect(),
             dirty: vec![true; n],
             moved: vec![false; n],
+            stepped: Vec::new(),
         }
     }
 
@@ -104,7 +107,7 @@ impl Cells {
         horizon: &Horizon,
         (narrowing, round, thresholds): (bool, usize, &[i128]),
     ) -> bool {
-        let mut stepped: Vec<(ValueId, AbsVal)> = Vec::new();
+        let mut stepped = std::mem::take(&mut self.stepped);
         for k in 0..self.ids.len() {
             if !(narrowing || self.dirty[k] || self.moved[k] || self.counter[k]) {
                 continue;
@@ -133,10 +136,11 @@ impl Cells {
             }
         }
         let moved = !stepped.is_empty();
-        for (cell, next) in stepped {
+        for (cell, next) in stepped.drain(..) {
             state.insert(cell, next);
             memo.moved(cell);
         }
+        self.stepped = stepped;
         moved
     }
 }

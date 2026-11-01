@@ -11,7 +11,9 @@
 //! program start — no module a side-effect clause (`import "./x"`,
 //! `import {} from "./x"`) requested past it, which ran in place
 //! there, and none that does not [`splits`], the candidates included,
-//! whose declarations initialize there. Such a module may set state a
+//! whose declarations initialize there, and none an `import defer`
+//! group walked, whose body waits for its namespace's first read
+//! (`defer_phase`). Such a module may set state a
 //! waiting body reads, read state one sets, or print around it, so
 //! moving bodies to the import reorders them against it. No bound
 //! smaller than the program holds: two candidates' graphs share every
@@ -75,7 +77,8 @@ pub(super) struct DynBodies {
     side_effect_requested: HashSet<PathBuf>,
     /// Every module first walked past the static closure that runs more
     /// than functions at program start: a side-effect walk ran it in
-    /// place, or it does not [`splits`], candidates included.
+    /// place, or it does not [`splits`], candidates included; or one an
+    /// `import defer` group walked.
     startup_effects: HashSet<PathBuf>,
     /// The walk takes the switch off from the first request.
     off: bool,
@@ -87,6 +90,9 @@ pub(super) enum Collect {
     None,
     Candidate(String),
     Module,
+    /// The module's own body in an `import defer` group
+    /// (`defer_phase::body_slot`).
+    Waiting,
 }
 
 pub(super) struct Role {
@@ -119,9 +125,11 @@ impl DynBodies {
     /// deferred`), with a candidate's initializations once the switch is on.
     pub(super) fn slot(&mut self, collect: Collect, path: &Path) -> Option<Deferred<'_>> {
         let inits = matches!(collect, Collect::Candidate(_)) && self.enabled();
-        (self.collected).extend((!matches!(collect, Collect::None)).then(|| path.to_path_buf()));
+        (self.collected).extend(
+            matches!(collect, Collect::Candidate(_) | Collect::Module).then(|| path.to_path_buf()),
+        );
         let stmts = match collect {
-            Collect::None => return None,
+            Collect::None | Collect::Waiting => return None,
             Collect::Candidate(alias) => self.by_candidate.entry(alias).or_default(),
             Collect::Module => {
                 self.by_module.push((path.to_path_buf(), Vec::new()));
@@ -222,7 +230,11 @@ pub(super) fn ended_off(st: &ResolveState) -> bool {
 /// a side-effect walk of one turns the switch off. A candidate's walk
 /// does not collect a
 /// module an earlier walk collected as its own, but calls that one's
-/// evaluation function (`splice::candidate_deps`).
+/// evaluation function (`splice::candidate_deps`). A walk of an
+/// `import defer` group (`deferred_group`) collects the module's own
+/// body on its first walk, the switch on or off.
+// the request fields plus the resolver state
+#[allow(clippy::too_many_arguments)]
 pub(super) fn evaluation_role(
     st: &mut ResolveState,
     ast: &Ast,
@@ -231,6 +243,7 @@ pub(super) fn evaluation_role(
     entry_seed: &EntrySeed,
     side_effect_only: bool,
     namespace_alias: &Option<String>,
+    deferred_group: bool,
 ) -> Role {
     let dyn_candidate = namespace_alias
         .as_ref()
@@ -242,6 +255,7 @@ pub(super) fn evaluation_role(
         side_effect_only,
         st.static_phase,
         dyn_candidate,
+        deferred_group,
     );
     if st.static_phase {
         st.runs_at_startup.insert(target_path.to_path_buf());
@@ -251,7 +265,9 @@ pub(super) fn evaluation_role(
     // already in: a static module
     if !st.static_phase
         && !st.runs_at_startup.contains(target_path)
-        && (side_effect_only || !splits(ast, lib_section, dyn_candidate))
+        && (side_effect_only
+            || st.defer.walking.is_some()
+            || !splits(ast, lib_section, dyn_candidate))
         && !is_entry()
     {
         st.dyn_bodies
@@ -259,7 +275,13 @@ pub(super) fn evaluation_role(
             .insert(target_path.to_path_buf());
     }
     let bodies = &st.dyn_bodies;
-    let collect = if !bodies.enabled() {
+    let collect = if deferred_group {
+        if defer_body {
+            Collect::Waiting
+        } else {
+            Collect::None
+        }
+    } else if !bodies.enabled() {
         if defer_body && !is_entry() {
             namespace_alias
                 .clone()

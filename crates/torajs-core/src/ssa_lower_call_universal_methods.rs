@@ -74,7 +74,7 @@ pub(crate) fn try_lower(
     // both of them answer "[object Object]". Decline on exactly the
     // pair of conditions that lane requires, so the two cannot
     // disagree about who owns the call.
-    if ctx.ast.method_owners.contains_key(&m_name)
+    if crate::ssa_lower_call_sibling_class_dispatch::lane_takes(ctx, &m_name)
         && let Some(cname) = crate::ssa_lower_member_obj_field::class_name_of_expr(ctx, recv_id)
         && crate::ssa_lower_call_sibling_class_dispatch::declaring_class_fn(ctx, &cname, &m_name)
             .is_some()

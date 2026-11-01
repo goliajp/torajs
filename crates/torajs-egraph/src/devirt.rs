@@ -273,11 +273,7 @@ fn sig_matches(module: &Module, target: FuncId, sig: SigId) -> bool {
 /// single-target sites are touched).
 pub fn devirtualize_module(module: &mut Module) -> DevirtStats {
     let mut stats = DevirtStats::default();
-    let obj_alloc = module
-        .funcs
-        .iter()
-        .position(|f| f.name == OBJ_ALLOC)
-        .map(|i| FuncId(i as u32));
+    let obj_alloc = crate::func_ids::find(module, OBJ_ALLOC);
     for f_idx in 0..module.funcs.len() {
         if module.funcs[f_idx].is_declaration() {
             continue;

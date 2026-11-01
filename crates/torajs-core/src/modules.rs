@@ -161,36 +161,22 @@ fn walk(
             conditions,
             &mut st,
         )?;
+        let (role, repeat_default_field, orig_names) = repeat_request::walk_roles(
+            &mut st,
+            ast,
+            &entry_seed,
+            &target_path,
+            &lib_section,
+            &namespace_alias,
+            &mut default_alias,
+            side_effect_only,
+            ns_star_feed,
+        );
         let dyn_body::Role {
             evaluate,
             defer_body,
             collect,
-        } = dyn_body::evaluation_role(
-            &mut st,
-            ast,
-            &lib_section,
-            &target_path,
-            &entry_seed,
-            side_effect_only,
-            &namespace_alias,
-        );
-        // §16.2.1.10 ns `default` field, and §16.2.1.5 the evaluating
-        // walk's own `export default <expr>` — see `default_binding.rs`.
-        let repeat_default_field = default_binding::settle_walk_default(
-            &lib_section,
-            &namespace_alias,
-            &mut default_alias,
-            &mut st.default_bound_as,
-            &target_path,
-            ns_star_feed,
-            evaluate,
-        );
-        // Each statement's declaration name before the census renames
-        // it — what `repeat_request::bind_repeat_decls` keys on.
-        let orig_names: Vec<Option<String>> = lib_section
-            .iter()
-            .map(deconflict::top_value_decl_name)
-            .collect();
+        } = role;
         let (want, rename, bare_exports, own_exports, demangle, hidden, other_faces) =
             deconflict::prep_lib_request(
                 ast,
@@ -241,7 +227,12 @@ fn walk(
                 aliases: &mut st.repeat_aliases,
             },
             ledger: st.ledger.ledger(&target_path),
-            deferred: st.dyn_bodies.slot(collect, &target_path),
+            deferred: defer_phase::body_slot(
+                &mut st.defer,
+                &mut st.dyn_bodies,
+                collect,
+                &target_path,
+            ),
             evaluate,
             conditions,
         };
@@ -289,6 +280,7 @@ mod dead_lib_exprs;
 mod declaration;
 mod deconflict;
 mod default_binding;
+mod defer_phase;
 mod dyn_body;
 mod dyn_import;
 mod dyn_import_dispatcher;
@@ -311,7 +303,7 @@ mod resolve_path;
 mod resolve_state;
 pub(crate) mod splice;
 mod static_resolution;
-mod tsconfig;
+pub mod tsconfig;
 mod types_lane;
 mod work_item;
 use inject_export::{decl_name, inject_bare_exported_decl, inject_export_inner};

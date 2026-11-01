@@ -10,7 +10,9 @@ use std::path::Path;
 use super::static_resolution::RequestLedger;
 use super::{NamedImport, WorkItem, is_builtin_module_source, resolve_path};
 
+mod queue;
 mod star_reexport;
+pub(super) use queue::{queue_bare_request, queue_nested_import};
 pub(super) use star_reexport::queue_star_reexport;
 
 /// Field accumulator for one namespace alias (`import * as ns from …`).
@@ -140,27 +142,6 @@ pub(super) fn filter_request(
 /// for and the spelling it lands under (`alias ?? orig`).
 fn named_key(orig: &str, alias: Option<&str>) -> String {
     format!("{orig}\u{1}{}", alias.unwrap_or(orig))
-}
-
-/// Queue one `import` request for the BFS resolver. Built-in module
-/// sources (`fs`, `node:fs`, ...) skip filesystem resolution —
-/// `desugar_builtin_imports` rewrites their imported names into
-/// namespace-method calls before downstream passes run.
-pub(super) fn queue_nested_import(
-    work: &mut VecDeque<WorkItem>,
-    dir: &Path,
-    source: &str,
-    named: Vec<NamedImport>,
-    default: Option<String>,
-    namespace: Option<String>,
-    conditions: &[&str],
-) -> Result<(), String> {
-    if is_builtin_module_source(source) {
-        return Ok(());
-    }
-    let path = resolve_path(dir, source, conditions)?;
-    work.push_back(WorkItem::clause(path, named, default, namespace));
-    Ok(())
 }
 
 /// P13-S4 — `export { a, b as c } from "./other"` re-export.

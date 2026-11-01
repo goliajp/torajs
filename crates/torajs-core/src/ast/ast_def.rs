@@ -476,6 +476,9 @@ pub struct Ast {
     pub mono_type_args: std::collections::HashMap<String, Vec<String>>,
     /// `__cm_<C>__<m>` bodies standing for an abstract declaration.
     pub abstract_methods: std::collections::HashSet<String>,
+    /// `__cm_<C>__<m>` / `__dispatch_<m>` bodies declared to return `this`
+    /// (or `this | null`): a call answers the receiver's own class.
+    pub this_returns: std::collections::HashSet<String>,
     /// 刀 3 (RFC 20260815-fn-value-rest-spread) — top-level binding
     /// names whose init is a REST-fn value (`const g = tail` where
     /// `tail` declares `...args`), recorded at the forwarder wrap.
@@ -574,6 +577,14 @@ pub struct Ast {
     /// loads `vtable_ptr[method_index] -> fn_ptr` and `CallIndirect`s.
     /// Indices are sorted by method name so codegen is reproducible.
     pub method_index: std::collections::HashMap<String, u32>,
+    /// Class → the classes whose instances the checker admitted where
+    /// its instances are expected, neither below the other
+    /// (`check_assignable::class_crossing`).
+    pub class_crossings: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
+    /// The checker's table of each class's own methods, built on the
+    /// first check of this AST (`check_assignable::class_crossing`).
+    pub class_method_table:
+        std::cell::OnceCell<std::rc::Rc<crate::check_assignable::class_crossing::Table>>,
     /// Interface witness slots, after the `method_index` ones
     /// (`crate::iface_witness`).
     pub iface_slots: crate::iface_witness::IfaceSlots,

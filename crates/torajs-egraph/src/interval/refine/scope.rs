@@ -21,6 +21,7 @@
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::{BlockId, Function, ValueId, visit_value_operands};
 
+use super::super::lists::Lists;
 use super::super::merge::{Inherited, Merges, reachable_preds};
 use super::super::square::SquareBound;
 use super::{Constraint, Constraints};
@@ -42,9 +43,8 @@ pub(in super::super) fn inherited(
 ) -> (Merges, Inherited, Constraints) {
     let n = func.blocks.len();
     if (0..n).all(|b| constraints.at(BlockId(b as u32)).is_empty()) {
-        let merges = Merges::none();
-        let inherited = merges.inherited(vec![Vec::new(); n]);
-        return (merges, inherited, constraints);
+        let inherited = Merges::none().inherited(Lists::empty(n));
+        return (Merges::none(), inherited, constraints);
     }
     let watched = square_values(func, &constraints);
     let mut scope = Scope::new(func, dom, &constraints, block_defs);
@@ -66,7 +66,7 @@ pub(in super::super) fn inherited(
             }
             entered_from[b]
         });
-        Merges::collect(&preds, |p| &at_pred[p], block_defs, func.values.len())
+        Merges::collect(&preds, |p| at_pred.get(p), block_defs, func.values.len())
     };
     for (b, c) in merges.placeholders() {
         constraints.add(b, c);
@@ -225,11 +225,8 @@ impl<'a> Scope<'a> {
     /// values for (returning true), the constraints naming one of them
     /// that hold at `b`'s entry, nearest edge first; an empty list for
     /// every other block.
-    fn holding_each(
-        &mut self,
-        mut values: impl FnMut(usize, &mut Vec<ValueId>) -> bool,
-    ) -> Vec<Vec<Constraint>> {
-        let mut out = vec![Vec::new(); self.func.blocks.len()];
+    fn holding_each(&mut self, mut values: impl FnMut(usize, &mut Vec<ValueId>) -> bool) -> Lists {
+        let mut out = Lists::empty(self.func.blocks.len());
         let Some(&root) = self.dom.reverse_postorder().first() else {
             return out;
         };
@@ -271,7 +268,10 @@ impl<'a> Scope<'a> {
                         (std::cmp::Reverse(e.rank), e.pos)
                     };
                     ids.sort_unstable_by_key(key);
-                    out[b.0 as usize] = ids.iter().map(|&id| self.entries[id as usize].c).collect();
+                    out.set(
+                        b.0 as usize,
+                        ids.iter().map(|&id| self.entries[id as usize].c),
+                    );
                 }
             }
             match self.dom.children(b).get(*next) {

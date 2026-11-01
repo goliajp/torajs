@@ -41,12 +41,7 @@ pub struct FrameArrDropStats {
 
 pub fn guard_frame_arr_drops(module: &mut Module) -> FrameArrDropStats {
     let mut stats = FrameArrDropStats::default();
-    let Some(drop) = module
-        .funcs
-        .iter()
-        .position(|f| f.name == DROP)
-        .map(|i| FuncId(i as u32))
-    else {
+    let Some(drop) = crate::func_ids::find(module, DROP) else {
         return stats;
     };
     for func in module.funcs.iter_mut() {

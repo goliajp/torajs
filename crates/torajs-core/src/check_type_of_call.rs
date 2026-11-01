@@ -43,6 +43,7 @@ mod route_namespace_trailing;
 mod route_str_arr_trailing;
 mod source_array_param;
 mod spread_objlits;
+mod this_return;
 pub(crate) mod union_callee;
 
 pub(crate) use opt_args::check_opt_args;
@@ -59,6 +60,7 @@ pub(crate) fn check(
 ) -> Result<Type, String> {
     let callee = &fn_slot_ret::asserted::method_callee(checker, ast, eid, *callee);
     let ty = routes(checker, ast, eid, callee, args)?;
+    let ty = this_return::narrow(checker, ast, *callee, args, ty);
     hof_elem_params::record(checker, ast, *callee, args);
     crate::check_stmt_let_decl::held_any::face_class::check_call(checker, ast, *callee, args)?;
     if !checker.held_any.declared.is_empty() {

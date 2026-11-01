@@ -60,6 +60,25 @@ pub(super) fn arg_admitted(
     if let Some(fits) = crate::iface_witness::class_admit(param_ty, arg_ty) {
         return fits;
     }
+    // an array method's element parameter, as the receiver names it
+    let written =
+        crate::check_assignable::class_crossing::written_param(checker, ast, *callee, param_ty);
+    let class_param = written.as_ref().unwrap_or(param_ty);
+    let base_this = is_class_method
+        && i == 0
+        && crate::check_type_of_call::this_return::base_receiver(ast, param_ty, arg_ty);
+    if !base_this
+        && let Some(fits) = crate::check_assignable::class_crossing::methods_fit(
+            class_param,
+            arg_ty,
+            &checker.class_structs,
+        )
+    {
+        return fits;
+    }
+    // admitted or not below, the note only widens what a call through
+    // the parameter's class guards against
+    crate::check_assignable::class_crossing::note(class_param, arg_ty, &checker.class_structs);
     if nullable_into_defaulted_param(ast, callee, i, param_ty, arg_ty) {
         return true;
     }

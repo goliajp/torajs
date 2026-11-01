@@ -47,6 +47,12 @@ pub(crate) fn rewrite_this_in_ann(ann: &Option<String>, this_ann: &str) -> Optio
     Some(a.to_string())
 }
 
+/// Whether a method's written return annotation is `this` (or
+/// `this | null`), which [`rewrite_this_in_ann`] pins to the class.
+pub(crate) fn returns_this(ann: &Option<String>) -> bool {
+    matches!(ann.as_deref(), Some("this" | "__nullable(this)"))
+}
+
 /// True iff `owner` is `target_ancestor` or any ancestor of `target_ancestor`.
 /// Used by the override-detection check.
 pub(crate) fn method_owner_is_in_chain(

@@ -1,4 +1,4 @@
-use torajs_core::ssa::{FuncId, InstKind, Module};
+use torajs_core::ssa::{InstKind, Module};
 
 use crate::frame_cell_clean::FrameCellCleanStats;
 use crate::fresh_cell::FreshCellStats;
@@ -114,11 +114,7 @@ fn forward_frame_cells(module: &mut Module, promoted: &[bool]) -> FrameCellRound
     let on = |key: &str| std::env::var(format!("TORAJS_{key}_OFF")).as_deref() != Ok("1");
     let (clean_on, slotfwd_on) = (on("FRAME_CELL_CLEAN"), on("SLOTFWD"));
     let (mem2reg_on, fresh_on) = (on("MEM2REG"), on("FRESH_CELL"));
-    let alloc = module
-        .funcs
-        .iter()
-        .position(|f| f.name == "__torajs_obj_alloc")
-        .map(|i| FuncId(i as u32));
+    let alloc = crate::func_ids::find(module, "__torajs_obj_alloc");
     let mut st = FrameCellRoundsStats::default();
     for (func, &promoted) in module.funcs.iter_mut().zip(promoted) {
         if func.is_declaration() || !promoted {

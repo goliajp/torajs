@@ -91,11 +91,7 @@ pub fn eliminate_self_tail_calls(module: &mut Module) -> SelfTailCallStats {
 }
 
 fn find_func(module: &Module, name: &str) -> Option<FuncId> {
-    module
-        .funcs
-        .iter()
-        .position(|f| f.name == name)
-        .map(|i| FuncId(i as u32))
+    crate::func_ids::find(module, name)
 }
 
 /// `(env, argc)` param pair check: params[0] named `__env` (ptr) and

@@ -8,16 +8,16 @@ use torajs_core::ssa::{FPred, IPred, InstKind, Operand, ValueId};
 use super::refine::{Constraint, Rel};
 use super::transfer::{NEG_INF, NumFact, POS_INF, op_const_int};
 
-/// Constraints implied by taking (`taken`) / not taking the branch
-/// guarded by `kind`.
+/// Appends to `out` the constraints implied by taking (`taken`) / not
+/// taking the branch guarded by `kind`.
 pub(super) fn edge_constraints(
     kind: &InstKind,
     taken: bool,
     defs: &SingleDefs<'_>,
-) -> Option<Vec<Constraint>> {
+    out: &mut Vec<Constraint>,
+) {
     match kind {
         InstKind::ICmp(pred, a, b) => {
-            let mut out = Vec::new();
             if let (Operand::Value(v), Some(k)) = (a, op_const_int(b)) {
                 if let Some(r) = icmp_range(*pred, taken, k, false) {
                     out.push(Constraint::Range(*v, r));
@@ -37,7 +37,6 @@ pub(super) fn edge_constraints(
             if let (Operand::Value(x), Operand::Value(y)) = (a, b) {
                 out.extend(rel_pair(*pred, taken, *x, *y, false));
             }
-            (!out.is_empty()).then_some(out)
         }
         // an ordered compare between two values, one of them the f64
         // image of an i64: both relate, and so does the i64 itself.
@@ -47,38 +46,34 @@ pub(super) fn edge_constraints(
             if int_pred(*pred).is_some()
                 && (under_sitofp(*x, defs).is_some() || under_sitofp(*y, defs).is_some()) =>
         {
-            let pred = int_pred(*pred)?;
-            let mut out = rel_pair(pred, taken, *x, *y, true);
+            let Some(pred) = int_pred(*pred) else { return };
+            out.extend(rel_pair(pred, taken, *x, *y, true));
             if let Some(ix) = under_sitofp(*x, defs) {
-                out.extend(rel_pair(pred, taken, ix, *y, true).into_iter().take(1));
+                out.extend(rel_pair(pred, taken, ix, *y, true).take(1));
             }
             if let Some(iy) = under_sitofp(*y, defs) {
-                out.extend(rel_pair(pred, taken, *x, iy, true).into_iter().skip(1));
+                out.extend(rel_pair(pred, taken, *x, iy, true).skip(1));
             }
-            (!out.is_empty()).then_some(out)
         }
         // fcmp une/one (v, 0) taken — or oeq not taken — proves the
         // value nonzero (W3 C3; ±0 both compare equal to 0, so the
         // nonzero edge excludes the whole zero class).
-        InstKind::FCmp(pred, a, b) if fcmp_nonzero_edge(*pred, taken) => {
-            let v = match (a, b) {
-                (Operand::Value(v), z) if op_const_int(z) == Some(0) => Some(*v),
-                (z, Operand::Value(v)) if op_const_int(z) == Some(0) => Some(*v),
-                _ => None,
-            }?;
-            Some(vec![Constraint::NonZero(v)])
-        }
+        InstKind::FCmp(pred, a, b) if fcmp_nonzero_edge(*pred, taken) => match (a, b) {
+            (Operand::Value(v), z) | (z, Operand::Value(v)) if op_const_int(z) == Some(0) => {
+                out.push(Constraint::NonZero(*v));
+            }
+            _ => {}
+        },
         // fcmp oeq (frem n, 2), 0 — true edge proves n even
         InstKind::FCmp(FPred::Oeq, Operand::Value(r), z) if taken && op_const_int(z) == Some(0) => {
             if let Some(InstKind::BinOp(torajs_core::ssa::BinOp::FRem, Operand::Value(n), two)) =
                 defs.get(r)
                 && op_const_int(two) == Some(2)
             {
-                return Some(vec![Constraint::Even(*n)]);
+                out.push(Constraint::Even(*n));
             }
-            None
         }
-        _ => None,
+        _ => {}
     }
 }
 
@@ -113,9 +108,9 @@ pub(super) fn rel_pair(
     x: ValueId,
     y: ValueId,
     via_sitofp: bool,
-) -> Vec<Constraint> {
+) -> impl Iterator<Item = Constraint> {
     let Some(of_x) = edge_rel(pred, taken) else {
-        return Vec::new();
+        return [None, None].into_iter().flatten();
     };
     let of_y = match of_x {
         Rel::Lt => Some(Rel::Gt),
@@ -126,19 +121,19 @@ pub(super) fn rel_pair(
         // `x` below `y` leaves `y` above a value of unknown sign
         Rel::Below => None,
     };
-    let mut out = vec![Constraint::Rel {
+    let of_x = Constraint::Rel {
         value: x,
         rel: of_x,
         bound: y,
         via_sitofp,
-    }];
-    out.extend(of_y.map(|rel| Constraint::Rel {
+    };
+    let of_y = of_y.map(|rel| Constraint::Rel {
         value: y,
         rel,
         bound: x,
         via_sitofp,
-    }));
-    out
+    });
+    [Some(of_x), of_y].into_iter().flatten()
 }
 
 /// What `value <pred> bound` says of `value` on the edge.

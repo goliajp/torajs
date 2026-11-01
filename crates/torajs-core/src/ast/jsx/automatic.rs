@@ -158,6 +158,7 @@ fn import_decl(named: Vec<(String, Option<String>)>, source: String) -> Stmt {
         source,
         type_only: false,
         type_named: Vec::new(),
+        deferred: false,
         attributes: Vec::new(),
     }
 }

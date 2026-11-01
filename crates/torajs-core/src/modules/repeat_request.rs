@@ -5,14 +5,18 @@
 //! leaves behind for the next one.
 
 use crate::ast::{Ast, Stmt};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use super::resolve_helpers::{NsAccum, filter_request};
 use super::{NamedImport, default_binding};
 
 mod follow_aliases;
+mod shared_ns;
+mod walk_role;
 pub(super) use follow_aliases::{follow_aliases, rebound};
+use shared_ns::share_repeat_namespace;
+pub(super) use walk_role::{evaluation_role, walk_roles};
 
 /// The whole pre-walk alignment for one dequeued request: the
 /// repeat-visit shortcuts, the per-path injected-state filter, and
@@ -80,13 +84,12 @@ pub(super) fn align_and_filter(
         &st.default_bound_as,
         &mut st.injections_by_path,
     );
+    share_repeat_namespace(target_path, &mut namespace_alias, st);
     st.dyn_bodies.note_request(target_path, side_effect_only);
-    let entry = st
-        .injected_names
-        .entry(target_path.to_path_buf())
-        .or_default();
     let Some((mut named, default_alias, namespace_alias, side_effect_only)) = filter_request(
-        entry,
+        st.injected_names
+            .entry(target_path.to_path_buf())
+            .or_default(),
         named,
         default_alias,
         namespace_alias,
@@ -200,7 +203,12 @@ pub(super) fn close_walk(
     st.graph.record(
         target_path.to_path_buf(),
         st.graph.edges_since(&st.work, work_mark),
+        st.graph.eval_edges_since(&st.work, work_mark),
     );
+    if let Some(steps) = super::graph::ModuleGraph::defer_steps_since(&st.work, work_mark) {
+        st.graph.record_steps(target_path.to_path_buf(), steps);
+    }
+    super::defer_phase::join_walk_group(&st.defer, &mut st.work, work_mark);
     st.injections_by_path
         .insert(target_path.to_path_buf(), injections);
     record_ns_walk(
@@ -244,34 +252,6 @@ fn record_ns_walk(
             .entry(target_path.to_path_buf())
             .or_insert_with(|| alias.clone());
     }
-}
-
-/// §16.2.1.5 — which walk runs a module's body. The first request of
-/// the entry's static closure to reach it does (`__eval` joins the
-/// path's ledger, and a later side-effect request filters to
-/// nothing); a side-effect walk already ran it (`__se`); the entry is
-/// the program itself. A dynamic-import candidate defers its body to
-/// the `import()` — unless a static walk already ran it, when the
-/// second answer is `false` and the candidate collects nothing
-/// (§16.2.1.5.3: an evaluated module is not evaluated again).
-pub(super) fn evaluation_role(
-    injected_names: &mut HashMap<PathBuf, HashSet<String>>,
-    target_path: &Path,
-    entry_path: Option<&Path>,
-    side_effect_only: bool,
-    static_phase: bool,
-    dyn_candidate: bool,
-) -> (bool, bool) {
-    let ledger = injected_names.entry(target_path.to_path_buf()).or_default();
-    if dyn_candidate {
-        return (false, !ledger.contains("__eval"));
-    }
-    let evaluate = static_phase
-        && !side_effect_only
-        && entry_path != Some(target_path)
-        && !ledger.contains("__se")
-        && ledger.insert("__eval".into());
-    (evaluate, false)
 }
 
 /// §16.2.1 — a module's declaration is ONE binding however many

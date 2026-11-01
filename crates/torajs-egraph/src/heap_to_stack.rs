@@ -116,13 +116,7 @@ struct Fids {
 
 pub fn promote_module(module: &mut Module) -> HeapToStackStats {
     let mut stats = HeapToStackStats::default();
-    let fid = |name: &str| {
-        module
-            .funcs
-            .iter()
-            .position(|f| f.name == name)
-            .map(|i| FuncId(i as u32))
-    };
+    let fid = |name: &str| crate::func_ids::find(module, name);
     let Some(alloc) = fid(OBJ_ALLOC) else {
         return stats;
     };

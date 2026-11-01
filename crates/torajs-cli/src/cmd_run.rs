@@ -30,7 +30,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     let conditions = crate::conditions_arg::with_defaults(&conditions);
     let front = Front {
         conditions: &conditions,
-        jsx: crate::jsx_base::jsx_base(false),
+        jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Run),
     };
     let ssa_module = match lower_to_ssa(path, &front, Arm64::FACTS) {
         Ok(m) => m,

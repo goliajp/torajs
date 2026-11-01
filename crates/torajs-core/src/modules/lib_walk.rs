@@ -11,7 +11,6 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 
 use super::inject_export::Landings;
-use super::resolve_helpers::queue_nested_import;
 use super::static_resolution::RequestLedger;
 use super::{
     NsAccum, WorkItem, decl_name, inject_bare_exported_decl, inject_export_inner, queue_reexport,
@@ -19,7 +18,9 @@ use super::{
 };
 
 mod defer_init;
+mod import_clause;
 mod side_effect;
+use import_clause::walk_import_clause;
 use side_effect::inject_side_effect_stmt;
 
 /// Everything the walk needs about the request that reached this lib:
@@ -126,24 +127,7 @@ fn walk_value_stmt(
     req: &mut LibRequest<'_>,
 ) -> Result<(), String> {
     match s {
-        Stmt::ImportDecl {
-            source,
-            named,
-            default,
-            namespace,
-            ..
-        } => {
-            req.ledger.import_clause(&source, &named, &default);
-            queue_nested_import(
-                work,
-                target_dir,
-                &source,
-                named,
-                default,
-                namespace,
-                req.conditions,
-            )?;
-        }
+        s @ Stmt::ImportDecl { .. } => walk_import_clause(work, target_dir, s, req)?,
         Stmt::ExportDecl {
             inner: None,
             default_expr: Some(eid),

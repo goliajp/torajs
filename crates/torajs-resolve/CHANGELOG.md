@@ -32,3 +32,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `TsconfigPaths` (an exact key first, then the `*` key with the longest
   prefix, then the longest suffix), and `json::parse_jsonc` (comments,
   trailing commas and a leading byte order mark).
+- `Tsconfig::jsx`, `jsx_factory`, `jsx_fragment_factory` and
+  `jsx_import_source`: the `compilerOptions.jsx*` options as written.

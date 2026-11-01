@@ -267,3 +267,53 @@ fn an_extends_loop_through_a_link_ends() {
     super::reset();
     assert!(disk.resolve("", "@x").is_err());
 }
+
+#[test]
+fn jsx_options_come_from_the_directory_itself_and_its_extends_chain() {
+    use super::jsx_options;
+    let disk = Disk::new(
+        "jsx",
+        &[
+            (
+                "tsconfig.json",
+                r#"{ // jsonc
+                "extends": "./cfg/base.json",
+                "compilerOptions": {"jsx": "react", "jsxFactory": "h",},}"#,
+            ),
+            (
+                "cfg/base.json",
+                r#"{"compilerOptions": {"jsx": "react-jsx", "jsxFactory": "zz",
+                    "jsxFragmentFactory": "F", "jsxImportSource": "preact"}}"#,
+            ),
+            (
+                "both/tsconfig.json",
+                r#"{"compilerOptions": {"jsx": "react"}}"#,
+            ),
+            (
+                "both/jsconfig.json",
+                r#"{"compilerOptions": {"jsx": "react-jsx"}}"#,
+            ),
+            (
+                "js/jsconfig.json",
+                r#"{"compilerOptions": {"jsx": "preserve"}}"#,
+            ),
+            ("bad/tsconfig.json", r#"{"compilerOptions": {"jsx": "#),
+            ("sub/a.ts", ""),
+        ],
+    );
+    let o = jsx_options(&disk.0).unwrap();
+    let file = disk.0.join("tsconfig.json").canonicalize().unwrap();
+    assert_eq!(o.file, file);
+    assert_eq!(o.jsx.as_deref(), Some("react"));
+    assert_eq!(o.factory.as_deref(), Some("h"));
+    assert_eq!(o.fragment.as_deref(), Some("F"));
+    assert_eq!(o.import_source.as_deref(), Some("preact"));
+    // a parent's config does not apply
+    assert_eq!(jsx_options(&disk.0.join("sub")), None);
+    let o = jsx_options(&disk.0.join("both")).unwrap();
+    assert_eq!(o.jsx.as_deref(), Some("react"));
+    let o = jsx_options(&disk.0.join("js")).unwrap();
+    assert_eq!(o.jsx.as_deref(), Some("preserve"));
+    let o = jsx_options(&disk.0.join("bad")).unwrap();
+    assert_eq!((o.jsx, o.factory), (None, None));
+}

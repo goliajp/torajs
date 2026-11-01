@@ -32,7 +32,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::graph::ModuleGraph;
-use super::resolve_helpers::{NsAccum, queue_nested_import};
+use super::resolve_helpers::{NsAccum, queue_bare_request, queue_nested_import};
 use super::{NamedImport, WorkItem, is_builtin_module_source};
 use std::collections::VecDeque;
 
@@ -215,6 +215,7 @@ pub(super) fn seed_entry_requests(
                 named,
                 default,
                 namespace,
+                deferred,
                 ..
             } => {
                 // Every declared import binding is immutable in the
@@ -253,6 +254,7 @@ pub(super) fn seed_entry_requests(
                     named.clone(),
                     default.clone(),
                     namespace.clone(),
+                    *deferred,
                     conditions,
                 )?;
             }
@@ -261,15 +263,7 @@ pub(super) fn seed_entry_requests(
                 source: Some(star_source),
                 ..
             } => {
-                queue_nested_import(
-                    work,
-                    base_dir,
-                    star_source,
-                    Vec::new(),
-                    None,
-                    None,
-                    conditions,
-                )?;
+                queue_bare_request(work, base_dir, star_source, conditions)?;
             }
             Stmt::ExportDecl {
                 star: None,
@@ -280,7 +274,7 @@ pub(super) fn seed_entry_requests(
                 // `export {} from "m"` binds nothing, but §16.2.2.5
                 // ModuleRequests still lists m — it loads (and its
                 // parse errors are this program's) and evaluates.
-                queue_nested_import(work, base_dir, src, Vec::new(), None, None, conditions)?;
+                queue_bare_request(work, base_dir, src, conditions)?;
             }
             Stmt::ExportDecl {
                 star: None,
@@ -310,6 +304,7 @@ pub(super) fn seed_entry_requests(
                     nested_named,
                     default_binding,
                     None,
+                    false,
                     conditions,
                 )?;
             }

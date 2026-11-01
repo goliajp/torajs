@@ -60,13 +60,7 @@ pub struct MapFindCseStats {
 
 pub fn share_map_finds(module: &mut Module) -> MapFindCseStats {
     let mut stats = MapFindCseStats::default();
-    let find = |name: &str| {
-        module
-            .funcs
-            .iter()
-            .position(|f| f.name == name)
-            .map(|i| FuncId(i as u32))
-    };
+    let find = |name: &str| crate::func_ids::find(module, name);
     let (Some(find_fid), Some(set_fid)) = (find(FIND), find(SET)) else {
         return stats;
     };

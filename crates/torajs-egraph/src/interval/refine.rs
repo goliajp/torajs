@@ -184,9 +184,7 @@ impl Constraints {
                 if preds[target.0 as usize] != 1 {
                     continue;
                 }
-                if let Some(cs) = edge_constraints(kind, taken, defs) {
-                    at_entry[target.0 as usize].extend(cs);
-                }
+                edge_constraints(kind, taken, defs, &mut at_entry[target.0 as usize]);
                 at_entry[target.0 as usize]
                     .extend(square_edge(func, bi, kind, taken, defs, &sole_pred));
             }
@@ -313,7 +311,6 @@ mod tests {
         let (x, y) = (ValueId(1), ValueId(2));
         let rels = |pred, taken| -> Vec<(ValueId, Rel, ValueId)> {
             rel_pair(pred, taken, x, y, false)
-                .into_iter()
                 .map(|c| match c {
                     Constraint::Rel {
                         value, rel, bound, ..

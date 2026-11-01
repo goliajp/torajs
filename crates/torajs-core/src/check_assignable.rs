@@ -53,6 +53,9 @@ fn deep_inner(
         return fits;
     }
     let from_r = resolve_class_ref(from, class_structs, aliases, generic_aliases);
+    if let Some(fits) = class_crossing::methods_fit(to, from, class_structs) {
+        return fits;
+    }
     if Type::optional_into_required(&to_r, &from_r) {
         return false;
     }
@@ -278,6 +281,7 @@ fn shallow_inner(to: &Type, from: &Type) -> bool {
     false
 }
 
+pub(crate) mod class_crossing;
 mod declared_order;
 mod flow;
 mod fn_slot;
