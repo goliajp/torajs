@@ -45,7 +45,8 @@ that decides a certificate wins. Within a domain, no trust settings or an
 empty settings array means trusted; otherwise the first usage constraint
 for TLS server authentication with a `kSecTrustSettingsResult` of
 `TrustRoot` / `TrustAsRoot` trusts and one of `Deny` refuses.
-`trust_settings` holds this decision as plain functions.
+`trust_settings` holds this decision apart from the framework calls, so
+it is tested on every platform.
 
 The crate resolves eight symbols, the complete set it is allowed:
 `SecTrustSettingsCopyCertificates`, `SecTrustSettingsCopyTrustSettings`,
@@ -56,6 +57,18 @@ empty is refused, whatever it says. On a stock system every certificate of
 the system domain has an empty array and the user and admin domains are
 empty, so this refuses nothing there; a root a user or administrator
 explicitly marked as trusted is refused too.
+
+## Security model
+
+- `unsafe` is denied crate-wide and allowed only in `darwin`, around
+  `dlopen`, `dlsym` and the eight framework calls; each CoreFoundation
+  object it copies is released once, when dropped.
+- A macOS load fails as a whole when a domain cannot be listed or one of
+  its certificates cannot be read, rather than skipping it: a skipped
+  domain could hide a `Deny` that a later domain's trust would override.
+- File contents are untrusted: PEM blocks that do not decode are skipped,
+  and the decoded bytes are not interpreted. Whether each one is a usable
+  root is for the X.509 parser to decide.
 
 ## Non-goals
 

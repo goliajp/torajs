@@ -13,8 +13,9 @@
 //! user and admin domains are empty.
 //!
 //! ```no_run
-//! let roots = torajs_trust_roots::darwin::load().unwrap();
+//! let roots = torajs_trust_roots::darwin::load()?;
 //! assert!(!roots.is_empty());
+//! # Ok::<(), torajs_trust_roots::darwin::Error>(())
 //! ```
 
 // the eight Security / CoreFoundation symbols below are the complete
@@ -25,7 +26,7 @@ use core::ffi::{CStr, c_char, c_void};
 use core::fmt;
 
 use crate::DerSet;
-use crate::trust_settings::{Decision, Merge, Settings, decide};
+use crate::trust_settings::{Decision, Merge, Settings};
 
 type CFTypeRef = *const c_void;
 type CFIndex = isize;
@@ -185,17 +186,17 @@ impl Api {
         // SAFETY: a live SecCertificate and a valid out pointer
         let status = unsafe { (self.copy_trust_settings)(cert, domain, &mut out) };
         if status == ERR_SEC_ITEM_NOT_FOUND {
-            return decide(Settings::Absent);
+            return Settings::Absent.decide();
         }
         if status != 0 || out.is_null() {
-            return decide(Settings::Unread);
+            return Settings::Unread.decide();
         }
         let array = Owned(out, self);
         // SAFETY: a live CFArray
         if unsafe { (self.array_count)(array.0) } == 0 {
-            decide(Settings::Constraints(&[]))
+            Settings::Constraints(&[]).decide()
         } else {
-            decide(Settings::Unread)
+            Settings::Unread.decide()
         }
     }
 }

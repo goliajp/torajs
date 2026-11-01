@@ -22,12 +22,12 @@
 //! `Deny` that was never read cannot be overridden by a later domain.
 //!
 //! ```
-//! use torajs_trust_roots::trust_settings::{Constraint, Decision, Merge, Settings, decide};
+//! use torajs_trust_roots::trust_settings::{Constraint, Merge, RESULT_DENY, Settings};
 //!
-//! let deny = [Constraint::new(true, Some(3))];
+//! let deny = [Constraint::tls_server(Some(RESULT_DENY))];
 //! let mut merge = Merge::new();
-//! merge.offer(b"root", decide(Settings::Constraints(&deny))); // user domain
-//! merge.offer(b"root", decide(Settings::Absent)); // system domain
+//! merge.offer(b"root", Settings::Constraints(&deny).decide()); // user domain
+//! merge.offer(b"root", Settings::Absent.decide()); // system domain
 //! assert!(merge.into_trusted().is_empty());
 //! ```
 
@@ -49,13 +49,23 @@ pub struct Constraint {
 }
 
 impl Constraint {
-    /// A constraint that does or does not apply to TLS server
-    /// authentication (it names no policy, or the SSL policy), with its
-    /// raw `kSecTrustSettingsResult` value, `None` when absent.
+    /// A constraint that applies to TLS server authentication (it names
+    /// no policy, or the SSL policy), with its raw
+    /// `kSecTrustSettingsResult` value, `None` when absent.
     #[must_use]
-    pub const fn new(applies_to_tls: bool, result: Option<i64>) -> Self {
+    pub const fn tls_server(result: Option<i64>) -> Self {
         Constraint {
-            applies_to_tls,
+            applies_to_tls: true,
+            result,
+        }
+    }
+
+    /// A constraint for some other policy, which the decision passes
+    /// over, with its raw `kSecTrustSettingsResult` value.
+    #[must_use]
+    pub const fn other_policy(result: Option<i64>) -> Self {
+        Constraint {
+            applies_to_tls: false,
             result,
         }
     }
@@ -84,25 +94,27 @@ pub enum Decision {
     Undecided,
 }
 
-/// Decides one domain's settings for a certificate.
-#[must_use]
-pub fn decide(settings: Settings<'_>) -> Decision {
-    let constraints = match settings {
-        Settings::Absent => return Decision::Trust,
-        Settings::Unread => return Decision::Deny,
-        Settings::Constraints(c) => c,
-    };
-    if constraints.is_empty() {
-        return Decision::Trust;
-    }
-    for c in constraints.iter().filter(|c| c.applies_to_tls) {
-        match c.result.unwrap_or(RESULT_TRUST_ROOT) {
-            RESULT_TRUST_ROOT | RESULT_TRUST_AS_ROOT => return Decision::Trust,
-            RESULT_DENY => return Decision::Deny,
-            _ => {}
+impl Settings<'_> {
+    /// What these settings, in one domain, say about the certificate.
+    #[must_use]
+    pub fn decide(self) -> Decision {
+        let constraints = match self {
+            Settings::Absent => return Decision::Trust,
+            Settings::Unread => return Decision::Deny,
+            Settings::Constraints(c) => c,
+        };
+        if constraints.is_empty() {
+            return Decision::Trust;
         }
+        for c in constraints.iter().filter(|c| c.applies_to_tls) {
+            match c.result.unwrap_or(RESULT_TRUST_ROOT) {
+                RESULT_TRUST_ROOT | RESULT_TRUST_AS_ROOT => return Decision::Trust,
+                RESULT_DENY => return Decision::Deny,
+                _ => {}
+            }
+        }
+        Decision::Undecided
     }
-    Decision::Undecided
 }
 
 /// The decisions of the domains, offered in order user, admin, system;
@@ -152,21 +164,27 @@ impl Merge {
 
 #[cfg(test)]
 mod tests {
-    use super::{Constraint, Decision, Merge, Settings, decide};
+    use super::{Constraint, Decision, Merge, Settings};
     use std::vec::Vec;
 
     fn of(constraints: &[(bool, Option<i64>)]) -> Decision {
         let c: Vec<Constraint> = constraints
             .iter()
-            .map(|&(tls, r)| Constraint::new(tls, r))
+            .map(|&(tls, r)| {
+                if tls {
+                    Constraint::tls_server(r)
+                } else {
+                    Constraint::other_policy(r)
+                }
+            })
             .collect();
-        decide(Settings::Constraints(&c))
+        Settings::Constraints(&c).decide()
     }
 
     #[test]
     fn one_domain() {
-        assert_eq!(decide(Settings::Absent), Decision::Trust);
-        assert_eq!(decide(Settings::Unread), Decision::Deny);
+        assert_eq!(Settings::Absent.decide(), Decision::Trust);
+        assert_eq!(Settings::Unread.decide(), Decision::Deny);
         assert_eq!(of(&[]), Decision::Trust);
         assert_eq!(of(&[(true, None)]), Decision::Trust);
         assert_eq!(of(&[(true, Some(1))]), Decision::Trust);
@@ -191,12 +209,12 @@ mod tests {
         // user: a denied, b undecided, c unread
         m.offer(b"a", Decision::Deny);
         m.offer(b"b", Decision::Undecided);
-        m.offer(b"c", decide(Settings::Unread));
+        m.offer(b"c", Settings::Unread.decide());
         // admin: d trusted
         m.offer(b"d", Decision::Trust);
         // system: all four absent from settings, plus e
         for der in [&b"a"[..], b"b", b"c", b"d", b"e"] {
-            m.offer(der, decide(Settings::Absent));
+            m.offer(der, Settings::Absent.decide());
         }
         assert!(m.is_decided(b"a") && !m.is_decided(b"f"));
         let trusted = m.into_trusted();

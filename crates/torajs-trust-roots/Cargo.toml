@@ -4,6 +4,7 @@ description = "no_std loading of the platform's trusted root certificates as DER
 keywords = ["x509", "pem", "root-certificates", "tls", "no-std"]
 categories = ["cryptography", "no-std", "os"]
 readme = "README.md"
+include = ["/src/", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
 license = "MIT OR Apache-2.0"
 rust-version = "1.88"
 publish = false

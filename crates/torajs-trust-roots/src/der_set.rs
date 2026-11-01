@@ -82,12 +82,37 @@ impl DerSet {
     }
 }
 
+impl IntoIterator for DerSet {
+    type Item = Box<[u8]>;
+    type IntoIter = alloc::vec::IntoIter<Box<[u8]>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.items.into_iter()
+    }
+}
+
 impl<'a> IntoIterator for &'a DerSet {
     type Item = &'a [u8];
     type IntoIter = Iter<'a>;
 
     fn into_iter(self) -> Iter<'a> {
         self.iter()
+    }
+}
+
+impl<'a> Extend<&'a [u8]> for DerSet {
+    fn extend<I: IntoIterator<Item = &'a [u8]>>(&mut self, iter: I) {
+        for der in iter {
+            self.insert(der);
+        }
+    }
+}
+
+impl<'a> FromIterator<&'a [u8]> for DerSet {
+    fn from_iter<I: IntoIterator<Item = &'a [u8]>>(iter: I) -> Self {
+        let mut set = DerSet::new();
+        set.extend(iter);
+        set
     }
 }
 
@@ -114,6 +139,7 @@ impl core::iter::FusedIterator for Iter<'_> {}
 #[cfg(test)]
 mod tests {
     use super::DerSet;
+    use std::boxed::Box;
     use std::vec::Vec;
 
     #[test]
@@ -129,5 +155,26 @@ mod tests {
         );
         assert!(set.contains(b"ab"));
         assert!(!set.contains(b"b"));
+    }
+
+    #[test]
+    fn collect_and_extend() {
+        let mut set: DerSet = [&b"b"[..], b"a", b"b"].into_iter().collect();
+        set.extend([&b"a"[..], b"c"]);
+        assert_eq!(set.iter().collect::<Vec<_>>(), [&b"b"[..], b"a", b"c"]);
+        let owned: Vec<_> = set.into_iter().collect();
+        assert_eq!(owned, [&b"b"[..], b"a", b"c"].map(Box::<[u8]>::from));
+    }
+
+    #[test]
+    fn public_types_are_send_and_sync() {
+        fn check<T: Send + Sync>() {}
+        check::<DerSet>();
+        check::<super::Iter<'_>>();
+        check::<crate::FsError>();
+        check::<crate::trust_settings::Merge>();
+        check::<crate::trust_settings::Settings<'_>>();
+        #[cfg(target_os = "macos")]
+        check::<crate::darwin::Error>();
     }
 }
