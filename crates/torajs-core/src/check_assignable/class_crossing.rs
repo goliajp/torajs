@@ -6,11 +6,14 @@
 //! checked here, since a class keeps its methods out of the instance
 //! layout the struct rule compares — a `P` without `N`'s `m` is refused
 //! the way a missing field is.
-//! The notes gather over one check round, like the interface witness
-//! flows beside them.
+//! Every admitted crossing is noted, so that a call of `m` through an
+//! `N`-typed receiver can tell the classes whose instances may stand
+//! behind it, each of which runs its own `m`. The notes gather over one
+//! check round, like the interface witness flows beside them, and the
+//! round that lowers settles them into `Ast::class_crossings`.
 
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::check::Type;
@@ -27,6 +30,8 @@ struct Table {
 
 #[derive(Debug, Default)]
 struct Notes {
+    /// target class → the classes whose instances were admitted there
+    crossings: BTreeMap<String, BTreeSet<String>>,
     /// (target, source, method): a refusal for a missing method
     missing: BTreeSet<(String, String, String)>,
 }
@@ -171,6 +176,27 @@ pub(crate) fn methods_fit(
     Some(false)
 }
 
+/// Note an admitted pairing that lets an instance of one class stand
+/// where another's is expected; arrays and nullables are peeled
+/// pairwise first.
+pub(crate) fn note(to: &Type, from: &Type) {
+    match (to, from) {
+        (Type::Array(t), Type::Array(f)) | (Type::Nullable(t), Type::Nullable(f)) => {
+            return note(t, f);
+        }
+        (Type::Nullable(t), f) => return note(t, f),
+        _ => {}
+    }
+    let table = TABLE.with(|t| t.borrow().clone());
+    if let Some((to, from)) = crossing(&table, to, from) {
+        NOTES.with(|n| {
+            let mut n = n.borrow_mut();
+            let sources = n.crossings.entry(to.to_string()).or_default();
+            sources.insert(from.to_string());
+        });
+    }
+}
+
 /// The lines naming each method whose absence refused a crossing.
 pub(crate) fn missing_lines() -> Vec<String> {
     NOTES.with(|n| {
@@ -180,6 +206,11 @@ pub(crate) fn missing_lines() -> Vec<String> {
             })
             .collect()
     })
+}
+
+/// Hand the round's crossings to the AST the lowering reads.
+pub(crate) fn settle(ast: &mut crate::ast::Ast) {
+    ast.class_crossings = NOTES.with(|n| n.borrow().crossings.clone());
 }
 
 #[cfg(test)]

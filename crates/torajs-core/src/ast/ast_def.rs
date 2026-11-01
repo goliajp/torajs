@@ -577,6 +577,10 @@ pub struct Ast {
     /// loads `vtable_ptr[method_index] -> fn_ptr` and `CallIndirect`s.
     /// Indices are sorted by method name so codegen is reproducible.
     pub method_index: std::collections::HashMap<String, u32>,
+    /// Class → the classes whose instances the checker admitted where
+    /// its instances are expected, neither below the other
+    /// (`check_assignable::class_crossing`).
+    pub class_crossings: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
     /// Interface witness slots, after the `method_index` ones
     /// (`crate::iface_witness`).
     pub iface_slots: crate::iface_witness::IfaceSlots,

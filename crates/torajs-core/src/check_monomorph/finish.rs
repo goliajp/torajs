@@ -162,6 +162,7 @@ fn hand_over(
     if let Err(e) = crate::iface_witness::settle(owned_ast) {
         crate::check::DiagPush::push_err(&mut c.errors, e);
     }
+    crate::check_assignable::class_crossing::settle(owned_ast);
     // the width analysis below already asks which fields an accessor
     // can reach
     crate::ast::AccessorFieldNames::settle_key_reads(owned_ast, &c.expr_types);

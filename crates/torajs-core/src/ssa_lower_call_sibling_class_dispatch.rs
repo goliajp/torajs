@@ -42,8 +42,10 @@
 //! in `fn_table`) so the caller falls through to the next arm.
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{InstKind, Operand, Type};
+use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
+
+mod crossing;
 
 pub(crate) fn try_lower(
     ctx: &mut LowerCtx<'_>,
@@ -100,6 +102,17 @@ pub(crate) fn try_lower(
         });
 
     let site = ctx.fn_sig_ids.get(&fid).copied();
+    let crossing = crossing::plan(ctx, slot.is_some(), &cname, &method_name, (&fn_name, fid));
+    if let Some(crossing::Plan::ByName) = crossing {
+        let site = (recv_id, recv_op);
+        return Some(crossing::by_name(
+            ctx,
+            (&cname, &method_name),
+            site,
+            args,
+            fid,
+        ));
+    }
     if slot.is_some()
         && crate::ssa_lower_call_vtable_dispatch::by_name_applies(ctx, recv_id, &method_name, site)
     {
@@ -200,7 +213,6 @@ pub(crate) fn try_lower(
         argv.insert(1, Operand::ConstI64(n as i64));
     }
     let ret_ty = ctx.f_ret_type_hint(fid);
-    let cur_block = ctx.cur_block;
     let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied()) {
         (Some(idx), Some(sig_id)) => (
             crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(ctx, idx, sig_id, ret_ty, argv),
@@ -213,11 +225,7 @@ pub(crate) fn try_lower(
                         .contains(&format!("__cm_{o}__{method_name}"))
             }) || ctx.may_throw_fns.contains(&fn_name),
         ),
-        _ => (
-            ctx.f
-                .append_inst(cur_block, InstKind::Call(fid, argv), ret_ty, None),
-            ctx.may_throw_fns.contains(&fn_name),
-        ),
+        _ => crossing::call(ctx, crossing, (&fn_name, fid), argv, ret_ty),
     };
     if may_throw {
         ctx.emit_throw_check(None);

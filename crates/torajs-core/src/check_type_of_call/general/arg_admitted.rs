@@ -67,6 +67,9 @@ pub(super) fn arg_admitted(
     ) {
         return fits;
     }
+    // admitted or not below, the note only widens what a call through
+    // the parameter's class guards against
+    crate::check_assignable::class_crossing::note(param_ty, arg_ty);
     if nullable_into_defaulted_param(ast, callee, i, param_ty, arg_ty) {
         return true;
     }
