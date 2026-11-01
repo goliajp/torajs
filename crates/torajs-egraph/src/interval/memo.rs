@@ -178,6 +178,16 @@ impl Memo {
         }
     }
 
+    /// The stamp of the latest move.
+    pub(super) fn now(&self) -> u32 {
+        self.now
+    }
+
+    /// The fact of `v` moved after stamp `at`.
+    pub(super) fn moved_since(&self, v: ValueId, at: u32) -> bool {
+        self.moved_at[v.0 as usize] > at
+    }
+
     /// Some element point moved.
     pub(super) fn elems_moved(&mut self) {
         self.elems_at = tick(&mut self.now);
