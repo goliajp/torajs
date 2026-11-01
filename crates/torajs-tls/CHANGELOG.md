@@ -44,7 +44,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   getters), `DnsName` (`new`, `TryFrom<&str>`, `as_str`, `AsRef<str>`,
   `Copy`, `Display`; `Eq` and `Hash` ignore ASCII case) and
   `ClientHello` (`new`, `config`, `random`, `legacy_session_id`,
-  `x25519_public_key`, `encode`, `encode_record`).
+  `x25519_public_key`, `encode`, `encode_record`, `retry`, which checks
+  a `HelloRetryRequest` and writes the second `ClientHello`, and
+  `agree`, which checks a `ServerHello` and computes the shared secret).
+- `client`: `ServerHelloMessage` (`parse`; `ServerHello` and
+  `HelloRetryRequest` variants), `ServerHello` (`random`,
+  `legacy_session_id_echo`, `cipher_suite`, `key_share`),
+  `HelloRetryRequest` (`legacy_session_id_echo`, `cipher_suite`,
+  `selected_group`, `cookie`), `KeyShare` (`group`, `key_exchange`) and
+  `SharedSecret` (`as_bytes`; wiped on drop).
+- `key_schedule::Transcript` (`new`, `Default`, `Clone`, `after_retry`,
+  `update`, `hash`).
 - `NamedGroup` (non-exhaustive: `Secp256r1`, `X25519`) and
   `SignatureScheme` (non-exhaustive: ECDSA P-256 / P-384, RSA-PSS and
   PKCS #1 v1.5 with SHA-256, SHA-384 and SHA-512), each with `DEFAULT`,
@@ -69,6 +79,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `RecordOverflow`, `BadRecordMac`, `MissingContentType`,
   `EmptyFragment`, `BadChangeCipherSpec`, `SequenceExhausted`,
   `BadFinished`, `MessageTooLong`, `BufferTooSmall`,
-  `InvalidServerName`, `InvalidConfig`, `EntropyFailed`) and
+  `InvalidServerName`, `InvalidConfig`, `EntropyFailed`,
+  `UnexpectedMessage`, `IllegalParameter`, `UnsupportedExtension`,
+  `MissingExtension`, `ProtocolVersion`, `Downgrade`) and
   `Error::alert`.
 - Dependency on `torajs-crypto`.

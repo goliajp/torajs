@@ -69,6 +69,32 @@ pub enum Error {
     InvalidConfig,
     /// The caller's entropy source failed.
     EntropyFailed,
+    /// A handshake message that may not come at this point: a message
+    /// other than `ServerHello` where one is expected, or a second
+    /// `HelloRetryRequest` (§4.1.4).
+    UnexpectedMessage,
+    /// A field of a server's message holds a value the protocol forbids
+    /// there (§4.1.3, §4.1.4, §4.2): a `legacy_session_id_echo` other than
+    /// the one sent, a cipher suite or group that was not offered, a
+    /// `HelloRetryRequest` that would not change the `ClientHello`, a
+    /// malformed or invalid key share, a non-null compression method, a
+    /// version other than TLS 1.3 in `supported_versions`, an extension listed twice, or an extension
+    /// the client sends but that does not belong in this message.
+    IllegalParameter,
+    /// A server's message carries an extension the client did not offer
+    /// (§4.2).
+    UnsupportedExtension,
+    /// A `ServerHello` without a `key_share`, which a client that offers
+    /// no pre-shared key needs (§4.2.8, §9.2).
+    MissingExtension,
+    /// The server chose TLS 1.2 or earlier: its `ServerHello` has no
+    /// `supported_versions` extension (§4.2.1). This crate speaks only
+    /// TLS 1.3.
+    ProtocolVersion,
+    /// A `ServerHello` for TLS 1.2 or earlier whose `Random` ends with the
+    /// downgrade sentinel of §4.1.3: something between client and server
+    /// removed TLS 1.3 from the offer.
+    Downgrade,
 }
 
 impl Error {
@@ -99,6 +125,11 @@ impl Error {
             | Error::InvalidConfig
             | Error::EntropyFailed => return None,
             Error::MessageTooLong | Error::BufferTooSmall => AlertDescription::InternalError,
+            Error::UnexpectedMessage => AlertDescription::UnexpectedMessage,
+            Error::IllegalParameter | Error::Downgrade => AlertDescription::IllegalParameter,
+            Error::UnsupportedExtension => AlertDescription::UnsupportedExtension,
+            Error::MissingExtension => AlertDescription::MissingExtension,
+            Error::ProtocolVersion => AlertDescription::ProtocolVersion,
         })
     }
 }
@@ -120,6 +151,12 @@ impl fmt::Display for Error {
             Error::InvalidServerName => "server name not allowed in server_name",
             Error::InvalidConfig => "client configuration cannot be encoded",
             Error::EntropyFailed => "entropy source failed",
+            Error::UnexpectedMessage => "handshake message not allowed here",
+            Error::IllegalParameter => "server message field holds a forbidden value",
+            Error::UnsupportedExtension => "server sent an extension that was not offered",
+            Error::MissingExtension => "server hello has no key_share",
+            Error::ProtocolVersion => "server chose a version before TLS 1.3",
+            Error::Downgrade => "server hello carries the TLS 1.3 downgrade sentinel",
         })
     }
 }

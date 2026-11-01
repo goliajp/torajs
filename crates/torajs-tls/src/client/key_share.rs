@@ -1,0 +1,133 @@
+//! The client's key shares and the (EC)DHE shared secret (§4.2.8, §7.4).
+
+use core::fmt;
+
+use torajs_crypto::ct::zeroize::zeroize;
+use torajs_crypto::hmac::Hmac;
+use torajs_crypto::rand::{EntropyError, EntropySource};
+use torajs_crypto::sha2::Sha256;
+use torajs_crypto::{p256, x25519};
+
+use crate::error::Error;
+
+/// Length of the seed the P-256 key is derived from.
+const SEED_LEN: usize = 32;
+
+/// `info` of the derivation of the P-256 key from its seed; a counter
+/// byte follows it.
+const P256_INFO: &[u8] = b"torajs-tls client p256 key share";
+
+/// The (EC)DHE shared secret of the handshake (§7.4): 32 bytes for both
+/// X25519 and P-256, the input to
+/// [`EarlySecret::into_handshake_secret`](crate::key_schedule::EarlySecret::into_handshake_secret).
+/// Wiped on drop; `Debug` prints only the type.
+pub struct SharedSecret {
+    bytes: [u8; 32],
+}
+
+impl SharedSecret {
+    /// The secret's bytes.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
+impl fmt::Debug for SharedSecret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SharedSecret").finish_non_exhaustive()
+    }
+}
+
+impl Drop for SharedSecret {
+    fn drop(&mut self) {
+        zeroize(&mut self.bytes);
+    }
+}
+
+/// The private keys drawn for one connection: the X25519 key the first
+/// `ClientHello` offers, with its public key, and the seed of the P-256
+/// key that a `HelloRetryRequest` may ask for.
+///
+/// Drawing the P-256 key's seed up front keeps every use of the entropy
+/// source in [`ClientHello::new`](super::ClientHello::new); deriving the
+/// key from it only on a retry saves the scalar multiplication on the
+/// common path.
+pub(super) struct KeyShares {
+    x25519: x25519::SecretKey,
+    x25519_public: [u8; x25519::KEY_LEN],
+    p256_seed: [u8; SEED_LEN],
+}
+
+impl Drop for KeyShares {
+    fn drop(&mut self) {
+        zeroize(&mut self.p256_seed);
+    }
+}
+
+impl KeyShares {
+    /// Draws the X25519 key, then the P-256 seed.
+    pub(super) fn generate(entropy: &mut impl EntropySource) -> Result<Self, EntropyError> {
+        let x25519 = x25519::SecretKey::generate(entropy)?;
+        let mut shares = KeyShares {
+            x25519_public: x25519.public_key(),
+            x25519,
+            p256_seed: [0; SEED_LEN],
+        };
+        entropy.fill(&mut shares.p256_seed)?;
+        Ok(shares)
+    }
+
+    pub(super) const fn x25519_public(&self) -> &[u8; x25519::KEY_LEN] {
+        &self.x25519_public
+    }
+
+    /// The P-256 private key: the first candidate
+    /// `HKDF-Expand(HKDF-Extract(salt = "", IKM = seed), P256_INFO || i, 32)`,
+    /// for `i` = 0, 1, ..., over SHA-256, that is a scalar in `[1, n - 1]`
+    /// read big-endian. A candidate fails with probability below 2^-32.
+    pub(super) fn p256_key(&self) -> p256::SecretKey {
+        let mut prk = Hmac::<Sha256>::mac(&[], &self.p256_seed);
+        let mut counter = 0u8;
+        let key = loop {
+            // one block of HKDF-Expand: T(1) = HMAC(PRK, info || 0x01)
+            let mut candidate = Hmac::<Sha256>::new(&prk)
+                .chain(P256_INFO)
+                .chain(&[counter, 1])
+                .finish();
+            let key = p256::SecretKey::from_bytes(&candidate);
+            zeroize(&mut candidate);
+            if let Ok(key) = key {
+                break key;
+            }
+            counter = counter.wrapping_add(1);
+        };
+        zeroize(&mut prk);
+        key
+    }
+
+    /// X25519 with the server's public value (§7.4.2).
+    pub(super) fn agree_x25519(&self, peer: &[u8]) -> Result<SharedSecret, Error> {
+        let peer: &[u8; x25519::KEY_LEN] = peer.try_into().map_err(|_| Error::IllegalParameter)?;
+        let shared = self
+            .x25519
+            .agree(peer)
+            .map_err(|_| Error::IllegalParameter)?;
+        Ok(SharedSecret {
+            bytes: *shared.as_bytes(),
+        })
+    }
+}
+
+/// P-256 ECDH with the server's public value (§7.4.2), which must be an
+/// uncompressed point (§4.2.8.2).
+pub(super) fn agree_p256(key: &p256::SecretKey, peer: &[u8]) -> Result<SharedSecret, Error> {
+    if peer.len() != p256::UNCOMPRESSED_LEN || peer.first() != Some(&4) {
+        return Err(Error::IllegalParameter);
+    }
+    let peer = p256::PublicKey::from_sec1(peer).map_err(|_| Error::IllegalParameter)?;
+    let shared = key.agree(&peer);
+    Ok(SharedSecret {
+        bytes: *shared.as_bytes(),
+    })
+}

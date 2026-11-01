@@ -24,16 +24,24 @@ client's first message:
   traffic secrets and the record key and IV derived from them (§7.3)
   for a `Suite` whose hash is the schedule's, so an AEAD cannot be paired
   with the wrong hash,
-  `Finished` keys and `verify_data` (§4.4.4), and the next generation of
-  an application traffic secret after a `KeyUpdate` (§7.2).
+  `Finished` keys and `verify_data` (§4.4.4), the next generation of
+  an application traffic secret after a `KeyUpdate` (§7.2), and
+  `Transcript`, the running transcript hash, with the synthetic
+  `message_hash` that stands for the first `ClientHello` after a
+  `HelloRetryRequest` (§4.4.1).
 - `client`: `ClientConfig` (server name, ALPN protocols, cipher suites,
   signature schemes, middlebox compatibility mode), `DnsName` (a host
   name checked for `server_name`) and `ClientHello`, which draws the
-  `Random`, the `legacy_session_id` and an X25519 key share from the
-  caller's entropy source and writes the message, or the record that
-  carries it, into the caller's buffer (§4.1.2). It offers TLS 1.3 only,
-  the groups X25519 and P-256 with an X25519 key share, and no
-  pre-shared key.
+  `Random`, the `legacy_session_id`, an X25519 key share and the seed of
+  a P-256 key from the caller's entropy source and writes the message,
+  or the record that carries it, into the caller's buffer (§4.1.2). It
+  offers TLS 1.3 only, the groups X25519 and P-256 with an X25519 key
+  share, and no pre-shared key. `ServerHelloMessage` parses the server's
+  reply, a `ServerHello` or a `HelloRetryRequest` (§4.1.3, §4.1.4);
+  `ClientHello::retry` checks a `HelloRetryRequest` and writes the second
+  `ClientHello`, and `ClientHello::agree` checks a `ServerHello` and
+  computes the X25519 or P-256 `SharedSecret` the handshake secret is
+  extracted from.
 - `CipherSuite`, `NamedGroup` and `SignatureScheme`: the cipher suites
   (§B.4), key exchange groups (§4.2.7) and signature schemes (§4.2.3)
   this crate implements, and their code points.
@@ -148,10 +156,11 @@ the padding length, as §5.4 allows.
 
 ## Not in this release
 
-The rest of the handshake: client state machine after the
-`ClientHello`, certificate verification
-(through `torajs-x509`), HelloRetryRequest, the KeyUpdate message and
-the session API. TLS 1.2 and earlier, 0-RTT, and record size limits
+The rest of the handshake: the client state machine that drives the
+messages after the `ServerHello` (including the dummy
+`change_cipher_spec` of the compatibility mode), certificate
+verification (through `torajs-x509`), the KeyUpdate message and the
+session API. TLS 1.2 and earlier, 0-RTT, and record size limits
 negotiated by extension (RFC 8449) are not planned.
 
 ## License

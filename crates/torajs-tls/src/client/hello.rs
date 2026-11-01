@@ -3,51 +3,40 @@
 use core::fmt;
 
 use torajs_crypto::rand::EntropySource;
-use torajs_crypto::x25519;
+use torajs_crypto::{p256, x25519};
 
-use super::ClientConfig;
+use super::key_share::KeyShares;
+use super::{ClientConfig, RANDOM_LEN, TLS12, TLS13, ext};
+use crate::cipher_suite::CipherSuite;
 use crate::codec::Writer;
 use crate::error::Error;
 use crate::record::{ContentType, HEADER_LEN, MAX_PLAINTEXT_LEN, RecordHeader};
 use crate::registry::NamedGroup;
 
-/// Length of `Random` and of the compatibility `legacy_session_id`.
-const RANDOM_LEN: usize = 32;
+mod reply;
 
 /// `client_hello` (§4).
 const CLIENT_HELLO: u8 = 1;
-/// `legacy_version` of the `ClientHello` (§4.1.2) and of every record but
-/// the one that carries it.
-const TLS12: u16 = 0x0303;
 /// `legacy_record_version` of the record carrying an initial
 /// `ClientHello` (§5.1).
 const TLS10: u16 = 0x0301;
-const TLS13: u16 = 0x0304;
 
-/// Extension types (§4.2).
-mod ext {
-    pub(super) const SERVER_NAME: u16 = 0;
-    pub(super) const SUPPORTED_GROUPS: u16 = 10;
-    pub(super) const SIGNATURE_ALGORITHMS: u16 = 13;
-    pub(super) const ALPN: u16 = 16;
-    pub(super) const SUPPORTED_VERSIONS: u16 = 43;
-    pub(super) const KEY_SHARE: u16 = 51;
-}
-
-/// A client's first `ClientHello`: the configuration and the random values
-/// drawn for it, the `Random`, the `legacy_session_id` and the X25519
-/// private key whose public key is the one key share offered.
+/// A client's `ClientHello`: the configuration and the random values
+/// drawn for it, the `Random`, the `legacy_session_id`, the X25519
+/// private key whose public key is the one key share offered, and the
+/// seed of a P-256 key for a `HelloRetryRequest` that asks for one.
 ///
 /// The random values are drawn once, when the value is made, so encoding
-/// it again gives the same bytes. The private key is wiped on drop, and
-/// `Debug` prints only the configuration.
+/// it again gives the same bytes. The private keys and the seed are wiped
+/// on drop, and `Debug` prints only the configuration.
 ///
 /// The message offers TLS 1.3 alone, the groups X25519 and P-256 with an
 /// X25519 key share, and no pre-shared key. Its extensions come in this
 /// order: `server_name` (when the configuration has a name),
 /// `supported_groups`, `key_share`, `supported_versions`,
 /// `signature_algorithms`, and `application_layer_protocol_negotiation`
-/// (when it has protocols).
+/// (when it has protocols). The server's reply is checked and answered by
+/// [`retry`](Self::retry) and [`agree`](Self::agree).
 ///
 /// ```
 /// use torajs_crypto::rand::{EntropyError, EntropySource};
@@ -75,11 +64,28 @@ pub struct ClientHello<'a> {
     config: ClientConfig<'a>,
     random: [u8; RANDOM_LEN],
     session_id: [u8; RANDOM_LEN],
-    x25519: x25519::SecretKey,
+    shares: KeyShares,
+    retry: Option<Retry>,
+}
+
+/// What a `HelloRetryRequest` settled (§4.1.4).
+struct Retry {
+    cipher_suite: CipherSuite,
+    /// The group of the second `ClientHello`'s key share.
+    group: NamedGroup,
+    /// The key of that share, when the group is P-256.
+    p256: Option<p256::SecretKey>,
+}
+
+/// What the second `ClientHello` changes (§4.1.2): its key share, when
+/// the server asked for a P-256 one, and the cookie it echoes.
+struct Changes<'c> {
+    p256_public: Option<[u8; p256::UNCOMPRESSED_LEN]>,
+    cookie: Option<&'c [u8]>,
 }
 
 // `random` and `session_id` go out in the clear, so they are not wiped;
-// the private key wipes itself
+// the key shares wipe themselves
 impl fmt::Debug for ClientHello<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ClientHello")
@@ -91,7 +97,8 @@ impl fmt::Debug for ClientHello<'_> {
 impl<'a> ClientHello<'a> {
     /// Draws the `Random`, then the `legacy_session_id` when the
     /// middlebox compatibility mode is on, then the X25519 private key,
-    /// from `entropy`, in that order.
+    /// then the 32-byte seed of the P-256 key, from `entropy`, in that
+    /// order. The X25519 public key is computed here, once.
     ///
     /// # Errors
     ///
@@ -103,14 +110,15 @@ impl<'a> ClientHello<'a> {
             if config.middlebox_compatibility() {
                 entropy.fill(&mut session_id)?;
             }
-            x25519::SecretKey::generate(entropy)
+            KeyShares::generate(entropy)
         });
-        let x25519 = drawn.map_err(|_| Error::EntropyFailed)?;
+        let shares = drawn.map_err(|_| Error::EntropyFailed)?;
         Ok(ClientHello {
             config,
             random,
             session_id,
-            x25519,
+            shares,
+            retry: None,
         })
     }
 
@@ -140,13 +148,15 @@ impl<'a> ClientHello<'a> {
 
     /// The public key of the X25519 key share.
     #[must_use]
-    pub fn x25519_public_key(&self) -> [u8; x25519::KEY_LEN] {
-        self.x25519.public_key()
+    pub const fn x25519_public_key(&self) -> [u8; x25519::KEY_LEN] {
+        *self.shares.x25519_public()
     }
 
-    /// Writes the handshake message (`Handshake` carrying the
-    /// `ClientHello`, §4) at the start of `out` and returns its length.
-    /// These are the bytes the transcript hash covers.
+    /// Writes the first `ClientHello` as a handshake message (`Handshake`
+    /// carrying the `ClientHello`, §4) at the start of `out` and returns
+    /// its length. These are the bytes the transcript hash covers. The
+    /// message is the same after [`retry`](Self::retry), which writes the
+    /// second one itself.
     ///
     /// # Errors
     ///
@@ -154,16 +164,13 @@ impl<'a> ClientHello<'a> {
     /// [`Error::MessageTooLong`] when the extensions exceed their
     /// two-byte length prefix. `out` may be partly written then.
     pub fn encode(&self, out: &mut [u8]) -> Result<usize, Error> {
-        let mut w = Writer::new(out);
-        w.put_u8(CLIENT_HELLO)?;
-        w.put_u24_prefixed(|w| self.body(w))?;
-        Ok(w.len())
+        self.encode_message(None, out)
     }
 
-    /// Writes the message as an unprotected handshake record, with record
-    /// version 0x0301 as §5.1 allows for an initial `ClientHello`, and
-    /// returns the record's length. The message itself is
-    /// `out[HEADER_LEN..len]`.
+    /// Writes the first `ClientHello` as an unprotected handshake record,
+    /// with record version 0x0301 as §5.1 allows for an initial
+    /// `ClientHello`, and returns the record's length. The message itself
+    /// is `out[HEADER_LEN..len]`.
     ///
     /// # Errors
     ///
@@ -183,7 +190,18 @@ impl<'a> ClientHello<'a> {
         Ok(HEADER_LEN + len)
     }
 
-    fn body(&self, w: &mut Writer<'_>) -> Result<(), Error> {
+    fn encode_message(
+        &self,
+        changes: Option<&Changes<'_>>,
+        out: &mut [u8],
+    ) -> Result<usize, Error> {
+        let mut w = Writer::new(out);
+        w.put_u8(CLIENT_HELLO)?;
+        w.put_u24_prefixed(|w| self.body(w, changes))?;
+        Ok(w.len())
+    }
+
+    fn body(&self, w: &mut Writer<'_>, changes: Option<&Changes<'_>>) -> Result<(), Error> {
         w.put_u16(TLS12)?;
         w.put_bytes(&self.random)?;
         w.put_u8_prefixed(|w| w.put_bytes(self.legacy_session_id()))?;
@@ -195,10 +213,10 @@ impl<'a> ClientHello<'a> {
         })?;
         // legacy_compression_methods: only "null"
         w.put_u8_prefixed(|w| w.put_u8(0))?;
-        w.put_u16_prefixed(|w| self.extensions(w))
+        w.put_u16_prefixed(|w| self.extensions(w, changes))
     }
 
-    fn extensions(&self, w: &mut Writer<'_>) -> Result<(), Error> {
+    fn extensions(&self, w: &mut Writer<'_>, changes: Option<&Changes<'_>>) -> Result<(), Error> {
         if let Some(name) = self.config.server_name() {
             extension(w, ext::SERVER_NAME, |w| {
                 // ServerNameList with one HostName (RFC 6066 §3)
@@ -215,10 +233,15 @@ impl<'a> ClientHello<'a> {
                     .try_for_each(|g| w.put_u16(g.code()))
             })
         })?;
+        let (group, public): (NamedGroup, &[u8]) =
+            match changes.and_then(|c| c.p256_public.as_ref()) {
+                Some(p256_public) => (NamedGroup::Secp256r1, p256_public),
+                None => (NamedGroup::X25519, self.shares.x25519_public()),
+            };
         extension(w, ext::KEY_SHARE, |w| {
             w.put_u16_prefixed(|w| {
-                w.put_u16(NamedGroup::X25519.code())?;
-                w.put_u16_prefixed(|w| w.put_bytes(&self.x25519_public_key()))
+                w.put_u16(group.code())?;
+                w.put_u16_prefixed(|w| w.put_bytes(public))
             })
         })?;
         extension(w, ext::SUPPORTED_VERSIONS, |w| {
@@ -232,6 +255,11 @@ impl<'a> ClientHello<'a> {
                     .try_for_each(|s| w.put_u16(s.code()))
             })
         })?;
+        if let Some(cookie) = changes.and_then(|c| c.cookie) {
+            extension(w, ext::COOKIE, |w| {
+                w.put_u16_prefixed(|w| w.put_bytes(cookie))
+            })?;
+        }
         if !self.config.alpn().is_empty() {
             extension(w, ext::ALPN, |w| {
                 w.put_u16_prefixed(|w| {

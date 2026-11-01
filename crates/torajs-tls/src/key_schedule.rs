@@ -24,7 +24,9 @@
 //! which exists only for the suites whose hash is the schedule's, so a
 //! key schedule cannot make keys for a suite of the other hash.
 //! Transcript hashes are passed in as computed by the caller over the
-//! handshake messages (§4.4.1).
+//! handshake messages (§4.4.1), for which [`Transcript`] keeps the
+//! running hash, including the synthetic `message_hash` that replaces the
+//! first `ClientHello` after a `HelloRetryRequest`.
 //!
 //! Every secret is wiped when dropped, and `Debug` prints only the type.
 //!
@@ -61,6 +63,7 @@
 mod secret;
 mod suite;
 mod traffic;
+mod transcript;
 
 use torajs_crypto::Digest;
 use torajs_crypto::sha2::{Sha256, Sha384};
@@ -69,6 +72,7 @@ pub use secret::Secret;
 use secret::labels;
 pub use suite::Suite;
 pub use traffic::{FinishedKey, TrafficKey, TrafficSecret};
+pub use transcript::Transcript;
 
 /// A hash TLS 1.3 runs its key schedule with: [`Sha256`] or [`Sha384`].
 ///

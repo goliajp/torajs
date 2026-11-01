@@ -6,12 +6,8 @@
 
 mod common;
 
-use std::collections::VecDeque;
-
-use common::{hex, hex_array};
-use torajs_crypto::rand::{EntropyError, EntropySource};
+use common::{Script, filter_u16_list, hex, hex_array, join, split};
 use torajs_tls::client::{ClientConfig, ClientHello, DnsName};
-use torajs_tls::codec::Reader;
 use torajs_tls::record::HEADER_LEN;
 use torajs_tls::{CipherSuite, Error, NamedGroup, SignatureScheme};
 
@@ -32,98 +28,8 @@ const TRACE_HELLO_AS_SENT: &str = "\
     003300260024001d002099381de560e4bd43d23d8e435a7dbafeb3c06e51c13cae4d5413691e\
     529aaf2c002b0003020304000d0012001004030503080408050806040105010601";
 
-/// Hands out fixed bytes in order and records the size of every request.
-struct Script {
-    bytes: VecDeque<u8>,
-    requests: Vec<usize>,
-    fail_at: Option<usize>,
-}
-
-impl Script {
-    fn new(parts: &[&[u8]]) -> Self {
-        Script {
-            bytes: parts.concat().into(),
-            requests: Vec::new(),
-            fail_at: None,
-        }
-    }
-}
-
-impl EntropySource for Script {
-    fn fill(&mut self, buf: &mut [u8]) -> Result<(), EntropyError> {
-        if self.fail_at == Some(self.requests.len()) {
-            return Err(EntropyError);
-        }
-        self.requests.push(buf.len());
-        for b in buf {
-            *b = self.bytes.pop_front().ok_or(EntropyError)?;
-        }
-        Ok(())
-    }
-}
-
-/// One extension of a `ClientHello`: its type and its data.
-type Ext = (u16, Vec<u8>);
-
-/// Splits a `ClientHello` handshake message into the part before the
-/// extensions and the extensions.
-fn split(message: &[u8]) -> (Vec<u8>, Vec<Ext>) {
-    let mut r = Reader::new(message);
-    assert_eq!(r.read_u8().unwrap(), 1);
-    let body = r.read_u24_prefixed().unwrap();
-    r.finish().unwrap();
-    let mut r = Reader::new(body);
-    r.read_bytes(2 + 32).unwrap();
-    r.read_u8_prefixed().unwrap();
-    r.read_u16_prefixed().unwrap();
-    r.read_u8_prefixed().unwrap();
-    let head_len = body.len() - r.remaining();
-    let mut exts = Reader::new(r.read_u16_prefixed().unwrap());
-    r.finish().unwrap();
-    let mut out = Vec::new();
-    while !exts.is_empty() {
-        let ty = exts.read_u16().unwrap();
-        out.push((ty, exts.read_u16_prefixed().unwrap().to_vec()));
-    }
-    (body[..head_len].to_vec(), out)
-}
-
-/// The inverse of [`split`].
-fn join(head: &[u8], exts: &[Ext]) -> Vec<u8> {
-    let mut ext_bytes = Vec::new();
-    for (ty, data) in exts {
-        ext_bytes.extend_from_slice(&ty.to_be_bytes());
-        ext_bytes.extend_from_slice(&(data.len() as u16).to_be_bytes());
-        ext_bytes.extend_from_slice(data);
-    }
-    let mut body = head.to_vec();
-    body.extend_from_slice(&(ext_bytes.len() as u16).to_be_bytes());
-    body.extend_from_slice(&ext_bytes);
-    let mut message = vec![1];
-    message.extend_from_slice(&(body.len() as u32).to_be_bytes()[1..]);
-    message.extend_from_slice(&body);
-    message
-}
-
-/// Keeps the two-byte entries of a `uint16`-prefixed list that `keep`
-/// accepts; returns the new list and the dropped entries.
-fn filter_u16_list(data: &[u8], keep: impl Fn(u16) -> bool) -> (Vec<u8>, Vec<u16>) {
-    let mut r = Reader::new(data);
-    let list = r.read_u16_prefixed().unwrap();
-    r.finish().unwrap();
-    let (mut kept, mut dropped) = (Vec::new(), Vec::new());
-    for pair in list.chunks(2) {
-        let code = u16::from_be_bytes([pair[0], pair[1]]);
-        if keep(code) {
-            kept.extend_from_slice(pair);
-        } else {
-            dropped.push(code);
-        }
-    }
-    let mut out = (kept.len() as u16).to_be_bytes().to_vec();
-    out.extend_from_slice(&kept);
-    (out, dropped)
-}
+/// The P-256 seed drawn after the X25519 key; §3 never uses it.
+const P256_SEED: [u8; 32] = [0x5e; 32];
 
 fn trace_config() -> ClientConfig<'static> {
     ClientConfig::new()
@@ -132,9 +38,9 @@ fn trace_config() -> ClientConfig<'static> {
 }
 
 fn trace_hello() -> ClientHello<'static> {
-    let mut entropy = Script::new(&[&hex(CLIENT_RANDOM), &hex(CLIENT_X25519_PRIVATE)]);
+    let mut entropy = Script::new(&[&hex(CLIENT_RANDOM), &hex(CLIENT_X25519_PRIVATE), &P256_SEED]);
     let hello = ClientHello::new(trace_config(), &mut entropy).unwrap();
-    assert_eq!(entropy.requests, [32, 32]);
+    assert_eq!(entropy.requests, [32, 32, 32]);
     assert!(entropy.bytes.is_empty());
     hello
 }
@@ -226,10 +132,10 @@ fn middlebox_compatibility_draws_a_session_id() {
     let random = [0x11; 32];
     let session_id = [0x22; 32];
     let key = hex(CLIENT_X25519_PRIVATE);
-    let mut entropy = Script::new(&[&random, &session_id, &key]);
+    let mut entropy = Script::new(&[&random, &session_id, &key, &P256_SEED]);
     let config = trace_config().with_middlebox_compatibility(true);
     let hello = ClientHello::new(config, &mut entropy).unwrap();
-    assert_eq!(entropy.requests, [32, 32, 32]);
+    assert_eq!(entropy.requests, [32, 32, 32, 32]);
     assert_eq!(hello.random(), &random);
     assert_eq!(hello.legacy_session_id(), session_id);
     assert_eq!(hello.x25519_public_key(), hex_array(CLIENT_X25519_PUBLIC));
@@ -253,9 +159,9 @@ fn trace_len() -> usize {
 
 #[test]
 fn a_failing_entropy_source_fails_the_hello() {
-    for (compat, draws) in [(false, 2), (true, 3)] {
+    for (compat, draws) in [(false, 3), (true, 4)] {
         for fail_at in 0..draws {
-            let mut entropy = Script::new(&[&[0x33; 96]]);
+            let mut entropy = Script::new(&[&[0x33; 128]]);
             entropy.fail_at = Some(fail_at);
             let config = ClientConfig::new().with_middlebox_compatibility(compat);
             let err = ClientHello::new(config, &mut entropy).unwrap_err();
@@ -291,7 +197,7 @@ fn small_buffers_are_refused() {
 }
 
 fn hello_with(config: ClientConfig<'_>) -> Vec<u8> {
-    let hello = ClientHello::new(config, &mut Script::new(&[&[0x44; 96]])).unwrap();
+    let hello = ClientHello::new(config, &mut Script::new(&[&[0x44; 128]])).unwrap();
     let mut out = vec![0u8; 1 << 17];
     let len = hello.encode(&mut out).unwrap();
     out.truncate(len);
@@ -356,12 +262,12 @@ fn bad_alpn_lists_are_refused() {
     let mut full = refs[..255].to_vec();
     full.push(&last);
     let config = ClientConfig::new().with_alpn(&full).unwrap();
-    let hello = ClientHello::new(config, &mut Script::new(&[&[0x44; 96]])).unwrap();
+    let hello = ClientHello::new(config, &mut Script::new(&[&[0x44; 128]])).unwrap();
     let mut out = vec![0u8; 1 << 17];
     assert_eq!(hello.encode(&mut out), Err(Error::MessageTooLong));
     // a message that fits its own prefixes but not one record
     let config = ClientConfig::new().with_alpn(&refs[..80]).unwrap();
-    let hello = ClientHello::new(config, &mut Script::new(&[&[0x44; 96]])).unwrap();
+    let hello = ClientHello::new(config, &mut Script::new(&[&[0x44; 128]])).unwrap();
     let len = hello.encode(&mut out).unwrap();
     assert!(len > 1 << 14);
     assert_eq!(hello.encode_record(&mut out), Err(Error::MessageTooLong));
