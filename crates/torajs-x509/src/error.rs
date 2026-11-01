@@ -39,6 +39,12 @@ pub enum Error {
     /// An extension marked critical that the crate does not process
     /// (RFC 5280 §4.2).
     UnsupportedCriticalExtension,
+    /// An authority key identifier extension marked critical, which RFC
+    /// 5280 §4.2.1.1 forbids.
+    CriticalAuthorityKeyIdentifier,
+    /// A subject key identifier extension marked critical, which RFC 5280
+    /// §4.2.1.2 forbids.
+    CriticalSubjectKeyIdentifier,
     /// The extensions are malformed as a whole: an extension under
     /// `id-ce` or `id-pe` appearing twice (RFC 5280 §4.2).
     MalformedExtensions,
@@ -75,9 +81,16 @@ pub enum Error {
     /// certificate: it has no basic constraints extension, or `cA` is not
     /// set (RFC 5280 §6.1.4 (k)).
     EndEntityUsedAsCa,
-    /// A certificate that issued another one in the path has a key usage
-    /// extension without `keyCertSign` (RFC 5280 §6.1.4 (n)).
+    /// A certificate that issued another one in the path, or one loaded as
+    /// a trusted root, has a key usage extension without `keyCertSign`
+    /// (RFC 5280 §6.1.4 (n)).
     IssuerNotCertSigner,
+    /// A certificate loaded as a trusted root has no basic constraints
+    /// extension (RFC 5280 §4.2.1.9 requires it in CA certificates).
+    RootMissingBasicConstraints,
+    /// A certificate loaded as a trusted root has basic constraints without
+    /// `cA` set.
+    RootNotCa,
     /// A certificate in the path has an extended key usage extension
     /// without `id-kp-serverAuth`.
     RequiredEkuNotFound,
@@ -110,6 +123,8 @@ impl fmt::Display for Error {
                 "inner and outer signature algorithms of the certificate differ"
             }
             Error::UnsupportedCriticalExtension => "unsupported critical extension",
+            Error::CriticalAuthorityKeyIdentifier => "critical authority key identifier extension",
+            Error::CriticalSubjectKeyIdentifier => "critical subject key identifier extension",
             Error::MalformedExtensions => "malformed certificate extensions",
             Error::EmptyEkuExtension => "empty extended key usage extension",
             Error::InvalidDnsName => "invalid DNS name",
@@ -125,6 +140,8 @@ impl fmt::Display for Error {
             Error::CertNotValidYet => "certificate not valid yet",
             Error::EndEntityUsedAsCa => "end-entity certificate used as a CA certificate",
             Error::IssuerNotCertSigner => "issuer key usage does not allow certificate signing",
+            Error::RootMissingBasicConstraints => "trusted root has no basic constraints extension",
+            Error::RootNotCa => "trusted root is not a CA certificate",
             Error::RequiredEkuNotFound => "extended key usage does not allow server authentication",
             Error::PathLenConstraintViolated => "path length constraint violated",
             Error::MaximumPathDepthExceeded => "maximum path depth exceeded",

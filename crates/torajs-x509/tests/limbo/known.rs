@@ -5,7 +5,6 @@
 
 use std::collections::BTreeMap;
 
-const ANCHOR_FILTERED: &str = "a trust anchor contributes only its subject, key and name constraints; BoringSSL refuses this root, rustls/webpki accepts it, and loading trusted roots is where such roots are to be left out";
 const ANCHOR: &str = "a trust anchor contributes only its subject, key and name constraints; BoringSSL and rustls/webpki accept it too";
 const WEAK_RSA_ROOT: &str =
     "webpki requires RSA >= 2048 for signatures; this crate verifies 1024..=4096 as BoringSSL does";
@@ -30,12 +29,6 @@ const DIRECTORY_NC: &str = "directoryName constraints are not compared and fail 
 
 pub fn deviations() -> BTreeMap<&'static str, &'static str> {
     [
-        ("rfc5280::aki::critical-aki", ANCHOR_FILTERED),
-        ("rfc5280::ski::critical-ski", ANCHOR_FILTERED),
-        ("rfc5280::validity::expired-root", ANCHOR_FILTERED),
-        ("rfc5280::unknown-critical-extension-root", ANCHOR_FILTERED),
-        ("rfc5280::root-missing-basic-constraints", ANCHOR_FILTERED),
-        ("rfc5280::root-inconsistent-ca-extensions", ANCHOR_FILTERED),
         ("rfc5280::root-non-critical-basic-constraints", ANCHOR),
         ("webpki::eku::root-has-eku", ANCHOR),
         ("webpki::forbidden-rsa-not-divisible-by-8-in-root", ANCHOR),

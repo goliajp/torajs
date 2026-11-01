@@ -1,5 +1,6 @@
 //! Trust anchors (RFC 5280 §6.1.1 (d)).
 
+use crate::ext::{BasicConstraints, KeyUsage};
 use crate::{Cert, Error, UnixTime};
 
 /// A trusted public key and the name it certifies under, where every
@@ -12,6 +13,9 @@ use crate::{Cert, Error, UnixTime};
 /// §6.1.1 takes the anchor as an input to the algorithm). The end of the
 /// validity period is kept so that whoever loads a set of trusted roots
 /// can leave out the expired ones; path validation does not read it.
+/// [`from_root_cert_der`](Self::from_root_cert_der) is the stricter
+/// constructor for loading a root store: it refuses the roots BoringSSL
+/// refuses as anchors.
 ///
 /// ```
 /// use torajs_x509::{Error, TrustAnchor};
@@ -61,6 +65,58 @@ impl<'a> TrustAnchor<'a> {
     /// [`Error::UnsupportedCriticalExtension`].
     pub fn from_cert_der(der: &'a [u8]) -> Result<Self, Error> {
         let cert = Cert::parse_with(der, true)?;
+        Ok(TrustAnchor {
+            subject: cert.subject(),
+            spki: cert.spki(),
+            name_constraints: cert.name_constraints(),
+            not_after: Some(cert.not_after()),
+        })
+    }
+
+    /// Takes a certificate from a store of trusted roots, refusing the
+    /// roots that cannot stand as a CA at `now`, as BoringSSL refuses
+    /// them as trust anchors:
+    ///
+    /// - the certificate fails [`Cert::parse`], which also refuses an
+    ///   unknown critical extension and a critical authority or subject
+    ///   key identifier;
+    /// - `now` is after its `notAfter`;
+    /// - it has no basic constraints extension, or `cA` is not set;
+    /// - it has a key usage extension without `keyCertSign`.
+    ///
+    /// `notBefore` is not compared with `now`: a store is loaded once and
+    /// used for a long time, and path validation, which reads the anchor
+    /// only for its name, key and constraints, would not catch a root
+    /// that becomes valid later either way.
+    ///
+    /// # Errors
+    ///
+    /// - The errors of [`Cert::parse`], among them
+    ///   [`Error::UnsupportedCriticalExtension`],
+    ///   [`Error::CriticalAuthorityKeyIdentifier`] and
+    ///   [`Error::CriticalSubjectKeyIdentifier`].
+    /// - [`Error::CertExpired`] when `now` is after `notAfter`.
+    /// - [`Error::RootMissingBasicConstraints`] or [`Error::RootNotCa`].
+    /// - [`Error::IssuerNotCertSigner`] for a key usage without
+    ///   `keyCertSign`.
+    /// - [`Error::BadDer`] or [`Error::TrailingData`] for malformed basic
+    ///   constraints or key usage.
+    pub fn from_root_cert_der(der: &'a [u8], now: UnixTime) -> Result<Self, Error> {
+        let cert = Cert::parse(der)?;
+        if now > cert.not_after() {
+            return Err(Error::CertExpired);
+        }
+        let bc = cert
+            .basic_constraints()
+            .ok_or(Error::RootMissingBasicConstraints)?;
+        if !BasicConstraints::from_der(bc)?.is_ca() {
+            return Err(Error::RootNotCa);
+        }
+        if let Some(ku) = cert.key_usage()
+            && !KeyUsage::from_der(ku)?.key_cert_sign()
+        {
+            return Err(Error::IssuerNotCertSigner);
+        }
         Ok(TrustAnchor {
             subject: cert.subject(),
             spki: cert.spki(),

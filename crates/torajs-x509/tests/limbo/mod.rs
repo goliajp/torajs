@@ -58,24 +58,35 @@ pub fn run_all(doc: &Json) -> Vec<Outcome> {
         .collect()
 }
 
-fn run(case: &Json) -> Result<(), String> {
-    let debug = |e: Error| format!("{e:?}");
-    let roots: Vec<Vec<u8>> = pem_list(case.get("trusted_certs"));
-    let inters: Vec<Vec<u8>> = pem_list(case.get("untrusted_intermediates"));
-    let leaf_der = pem(case.get("peer_certificate").str());
-    // an anchor the crate cannot read is one the caller could not load
-    let anchors: Vec<TrustAnchor<'_>> = roots
-        .iter()
-        .filter_map(|r| TrustAnchor::from_cert_der(r).ok())
-        .collect();
-    let inter_refs: Vec<&[u8]> = inters.iter().map(Vec::as_slice).collect();
-    let now = match field(case, "validation_time") {
+/// The trusted roots of a case, DER-encoded.
+pub fn trusted_certs(case: &Json) -> Vec<Vec<u8>> {
+    pem_list(case.get("trusted_certs"))
+}
+
+/// The validation time of a case, or the current time when it names none.
+pub fn validation_time(case: &Json) -> UnixTime {
+    match field(case, "validation_time") {
         Some(t) => iso_time(t.str()),
         None => {
             let secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
             UnixTime::from_secs(secs.as_secs())
         }
-    };
+    }
+}
+
+fn run(case: &Json) -> Result<(), String> {
+    let debug = |e: Error| format!("{e:?}");
+    let roots = trusted_certs(case);
+    let inters: Vec<Vec<u8>> = pem_list(case.get("untrusted_intermediates"));
+    let leaf_der = pem(case.get("peer_certificate").str());
+    let now = validation_time(case);
+    // trusted roots are loaded as a TLS client loads its root store: a
+    // root refused there never becomes an anchor
+    let anchors: Vec<TrustAnchor<'_>> = roots
+        .iter()
+        .filter_map(|r| TrustAnchor::from_root_cert_der(r, now).ok())
+        .collect();
+    let inter_refs: Vec<&[u8]> = inters.iter().map(Vec::as_slice).collect();
     let mut verifier = Verifier::new(&anchors);
     if let Some(depth) = field(case, "max_chain_depth") {
         verifier = verifier.with_max_depth(depth.num() as usize);
