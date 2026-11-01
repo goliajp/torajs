@@ -205,6 +205,9 @@ pub(super) fn close_walk(
         st.graph.edges_since(&st.work, work_mark),
         st.graph.eval_edges_since(&st.work, work_mark),
     );
+    if let Some(steps) = super::graph::ModuleGraph::defer_steps_since(&st.work, work_mark) {
+        st.graph.record_steps(target_path.to_path_buf(), steps);
+    }
     super::defer_phase::join_walk_group(&st.defer, &mut st.work, work_mark);
     st.injections_by_path
         .insert(target_path.to_path_buf(), injections);

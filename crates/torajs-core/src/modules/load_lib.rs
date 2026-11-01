@@ -50,6 +50,7 @@ pub(super) fn seed_requests(
         })
         .collect();
     graph.roots = graph.eval_edges_since(work, 0);
+    graph.root_steps = ModuleGraph::defer_steps_since(work, 0).unwrap_or_default();
     Ok((entry_seed, dyn_table))
 }
 
@@ -75,17 +76,21 @@ pub(super) fn pop_next(work: &mut VecDeque<WorkItem>) -> Option<WorkItem> {
 /// belongs to an `import()` alone.
 ///
 /// An `import defer` request met during the static phase is held back
-/// with them (`defer_phase::admit`) and joins ahead of them.
+/// (`defer_phase::admit`), and its walks drain before the candidates
+/// join: a candidate of a module a deferred namespace reaches then finds
+/// the module's body already waiting there.
 pub(super) fn pop_phased(
     st: &mut super::resolve_state::ResolveState,
     dyn_work: &mut VecDeque<WorkItem>,
     static_phase: &mut bool,
 ) -> Option<WorkItem> {
     loop {
-        if st.work.is_empty() && *static_phase {
+        if st.work.is_empty() {
             *static_phase = false;
             st.work.append(&mut st.defer.held);
-            st.work.append(dyn_work);
+            if st.work.is_empty() {
+                st.work.append(dyn_work);
+            }
         }
         let item = pop_next(&mut st.work)?;
         if let Some(item) = super::defer_phase::admit(st, item, *static_phase) {

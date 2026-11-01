@@ -1,18 +1,21 @@
-//! The two runtime helpers every `import defer` program carries, parsed
+//! The runtime helpers every `import defer` program carries, parsed
 //! from source into the program's arena.
 
 use crate::ast::{Ast, Stmt};
 
 const HELPER_SRC: &str = r#"
-function __torajs_defer_eval(__m: any, __run: any): void {
+function __torajs_defer_eval(__m: any, __run: any, __read: boolean): void {
   if (__m.state === 2) {
     return;
   }
   if (__m.state === 3) {
     throw __m.err;
   }
-  if (__m.state === 1 || __m.blocked) {
-    throw new TypeError("a deferred module was read while it is evaluating");
+  if (__read && !__torajs_defer_ready(__m)) {
+    throw new TypeError("a deferred module was read while a module it reaches is evaluating");
+  }
+  if (__m.state === 1) {
+    return;
   }
   __m.state = 1;
   try {
@@ -23,6 +26,19 @@ function __torajs_defer_eval(__m: any, __run: any): void {
     throw __e;
   }
   __m.state = 2;
+}
+
+function __torajs_defer_ready(__m: any): boolean {
+  if (__m.blocked > 0) {
+    return false;
+  }
+  const __r: any[] = __m.reach;
+  for (let __i = 0; __i < __r.length; __i++) {
+    if (__r[__i].state === 1) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function __torajs_defer_ns(__m: any, __ns: any, __run: any): any {
@@ -46,39 +62,39 @@ function __torajs_defer_ns(__m: any, __ns: any, __run: any): any {
       if (__like(__k)) {
         return Reflect.get(__o, __k, __r);
       }
-      __torajs_defer_eval(__m, __run);
+      __torajs_defer_eval(__m, __run, true);
       return __ns[__k];
     },
     getOwnPropertyDescriptor(__o: any, __k: any): any {
       if (__like(__k)) {
         return Reflect.getOwnPropertyDescriptor(__o, __k);
       }
-      __torajs_defer_eval(__m, __run);
+      __torajs_defer_eval(__m, __run, true);
       return Reflect.getOwnPropertyDescriptor(__ns, __k);
     },
     defineProperty(__o: any, __k: any, __d: any): boolean {
       if (__like(__k)) {
         return Reflect.defineProperty(__o, __k, __d);
       }
-      __torajs_defer_eval(__m, __run);
+      __torajs_defer_eval(__m, __run, true);
       return Reflect.defineProperty(__ns, __k, __d);
     },
     has(__o: any, __k: any): boolean {
       if (__like(__k)) {
         return Reflect.has(__o, __k);
       }
-      __torajs_defer_eval(__m, __run);
+      __torajs_defer_eval(__m, __run, true);
       return Reflect.has(__ns, __k);
     },
     deleteProperty(__o: any, __k: any): boolean {
       if (__like(__k)) {
         return Reflect.deleteProperty(__o, __k);
       }
-      __torajs_defer_eval(__m, __run);
+      __torajs_defer_eval(__m, __run, true);
       return Reflect.deleteProperty(__ns, __k);
     },
     ownKeys(__o: any): any {
-      __torajs_defer_eval(__m, __run);
+      __torajs_defer_eval(__m, __run, true);
       return Reflect.ownKeys(__o);
     },
     set(): boolean {

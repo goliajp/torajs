@@ -6,6 +6,7 @@ use crate::ast::{Ast, Stmt};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
+use super::defer_phase::link_dyn_candidates;
 use super::dyn_import;
 use super::dyn_import_dispatcher;
 use super::dyn_import_poison;
@@ -62,7 +63,7 @@ pub(super) fn settle_and_splice(
         &lib_poisoned,
         dyn_eval_bodies,
         defer,
-        &entry_seed.entry_path,
+        entry_seed,
     );
     dead_lib_exprs::sweep(ast, entry_expr_len);
     Ok(())
@@ -87,20 +88,30 @@ pub(super) fn assemble_and_splice(
     lib_poisoned: &HashSet<String>,
     dyn_eval_bodies: &HashMap<String, Vec<Stmt>>,
     defer: &super::defer_phase::DeferState,
-    entry_path: &Option<PathBuf>,
+    entry_seed: &static_resolution::EntrySeed,
 ) {
-    let async_groups = super::defer_phase::return_async_bodies(ast, defer, &mut injections_by_path);
+    let plan = (!defer.is_empty()).then(|| {
+        let entry = &entry_seed.entry_path;
+        super::defer_phase::plan(ast, defer, graph, &mut injections_by_path, entry)
+    });
+    let order = match &plan {
+        Some(p) => p.eval.order.clone(),
+        None => graph.evaluation_order(),
+    };
     let mut injections: Vec<Stmt> = Vec::new();
     // where each module's own statements begin — a module's namespace
     // object goes in front of them (`materialize_pending_namespaces`)
     let mut section_start: HashMap<PathBuf, usize> = HashMap::new();
-    for path in graph.evaluation_order() {
+    for path in order {
         if let Some(stmts) = injections_by_path.remove(&path) {
             section_start.insert(path, injections.len());
             injections.extend(stmts);
         }
     }
     if ast.dyn_import_present {
+        let linked = plan
+            .as_ref()
+            .map(|p| link_dyn_candidates(ast, p, &entry_seed.dyn_roots, dyn_eval_bodies));
         let dispatcher = dyn_dispatcher(
             ast,
             &injections,
@@ -108,20 +119,14 @@ pub(super) fn assemble_and_splice(
             ns,
             ambiguous_locals,
             lib_poisoned,
-            dyn_eval_bodies,
+            linked.as_ref().unwrap_or(dyn_eval_bodies),
         );
         injections.extend(dispatcher);
     }
     materialize_pending_namespaces(ast, &mut injections, ns, &section_start);
-    super::defer_phase::land_groups(
-        ast,
-        &mut injections,
-        defer,
-        &async_groups,
-        graph,
-        ns,
-        entry_path,
-    );
+    if let Some(plan) = &plan {
+        super::defer_phase::land_groups(ast, &mut injections, defer, plan, graph, ns);
+    }
     splice_injections(ast, injections);
 }
 
