@@ -70,10 +70,11 @@ pub(crate) fn try_lower(
     // point has already lowered (or consumed a parked) receiver, so it
     // must re-park the operand for the next dispatcher; dropping it
     // would re-evaluate a side-effecting receiver downstream.
-    let Type::Obj(_sid) = recv_ty else {
+    let boxed = recv_ty == Type::Any;
+    if !boxed && !matches!(recv_ty, Type::Obj(_)) {
         ctx.redispatch_lowered = Some((recv_id, recv_op));
         return None;
-    };
+    }
 
     // RFC 20260715-nominal-class-identity — dispatch on the receiver's
     // NAME. The layout id is shared by every same-shaped class (and by
@@ -91,6 +92,25 @@ pub(crate) fn try_lower(
         ctx.redispatch_lowered = Some((recv_id, recv_op));
         return None;
     };
+    // a receiver of a class type the lowering holds in an any (a cast
+    // of a map's value, `(m.get(k) as N).m()`) is no layout a typed
+    // call reads: the call goes by name, and finds the instance's own
+    // member, whichever class it was made from; a name the lane cannot
+    // reach (a private name) goes on to the next dispatcher
+    if boxed && crossing::lane_reaches(ctx.ast, &method_name) {
+        let site = (recv_id, recv_op);
+        return Some(crossing::by_name(
+            ctx,
+            (&cname, &method_name),
+            site,
+            args,
+            fid,
+        ));
+    }
+    if boxed {
+        ctx.redispatch_lowered = Some((recv_id, recv_op));
+        return None;
+    }
     // Polymorphic below the static class → the slot; otherwise the
     // resolved body is the only one an instance can be wearing.
     let owners = ctx

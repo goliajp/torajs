@@ -55,6 +55,9 @@ fn note_pair(to: &Type, from: &Type, how: (&HashMap<String, Type>, bool)) {
             return note_pair(t, f, how);
         }
         (Type::Nullable(t), f) => return note_pair(t, f, how),
+        // a cast of a nullable value (`m.get(k) as N`) stands for the
+        // value it holds when it is not null
+        (t, Type::Nullable(f)) => return note_pair(t, f, how),
         _ => {}
     }
     if !class_leaf(to) || !object_leaf(from) {

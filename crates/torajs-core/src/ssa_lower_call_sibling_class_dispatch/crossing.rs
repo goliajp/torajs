@@ -84,13 +84,18 @@ pub(super) fn by_name(
     fid: FuncId,
 ) -> Operand {
     assert!(
-        crate::ssa_lower_call_vtable_dispatch::by_name::by_name_member(ctx.ast, method)
-            || spelled(method),
+        lane_reaches(ctx.ast, method),
         "ssa-lower: a receiver of `{cname}` may hold instances whose `{method}` no typed call \
          reaches, and the any lane cannot reach `{method}` by name"
     );
     let ret_ty = ctx.f_ret_type_hint(fid);
     crate::ssa_lower_call_vtable_dispatch::by_name_emit(ctx, site, method, args, ret_ty)
+}
+
+/// Whether the any lane can call `method` by name: [`by_name`]'s
+/// precondition.
+pub(super) fn lane_reaches(ast: &crate::ast::Ast, method: &str) -> bool {
+    crate::ssa_lower_call_vtable_dispatch::by_name::by_name_member(ast, method) || spelled(method)
 }
 
 /// Whether the any lane finds the member `method` a call names under
