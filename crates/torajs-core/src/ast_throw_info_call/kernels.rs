@@ -42,18 +42,29 @@ pub(super) fn builtin_global_raises(sc: &Scan<'_>, name: &str, args: &[ExprId]) 
     // code out of `may_throw` (an unknown type flags
     // conservatively — a miss is a silent swallow, a false
     // positive is one cold throw-check).
-    if (name == "Number" || name == "String")
-        && args.first().is_some_and(|a| {
-            !matches!(
-                sc.expr_types.get(a),
-                Some(
-                    crate::check::Type::Number
-                        | crate::check::Type::String
-                        | crate::check::Type::Boolean
-                )
+    // The other globals lowered in place that coerce their argument
+    // the same way: `parseInt` (and its radix, §19.2.5), `parseFloat`,
+    // `isNaN`, `isFinite`, `escape`, `unescape` (ToString / ToNumber)
+    // and `Symbol(d)` (ToString, which also refuses a Symbol). A fn
+    // whose only raise was `parseInt(x)` over an object whose
+    // `toString` throws was judged never-throwing, and the RangeError
+    // escaped its caller's `try`.
+    let coerced = match name {
+        "parseInt" => 2,
+        "Number" | "String" | "Symbol" | "parseFloat" | "isNaN" | "isFinite" | "escape"
+        | "unescape" => 1,
+        _ => 0,
+    };
+    if args.iter().take(coerced).any(|a| {
+        !matches!(
+            sc.expr_types.get(a),
+            Some(
+                crate::check::Type::Number
+                    | crate::check::Type::String
+                    | crate::check::Type::Boolean
             )
-        })
-    {
+        )
+    }) {
         return true;
     }
     false
