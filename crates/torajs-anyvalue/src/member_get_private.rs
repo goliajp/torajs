@@ -51,10 +51,10 @@ pub unsafe extern "C" fn __torajs_any_member_get_priv_tag(
     if let Some(proto) = unsafe { crate::private_foreign::foreign_brand_proto(recv, key) } {
         return unsafe { __torajs_any_member_get_tag(proto, key) };
     }
-    // §7.3.31 looks at the object's OWN [[PrivateElements]]: a dynobj
+    // §7.3.31 reads the object's own [[PrivateElements]]: a dynobj
     // carries its private elements as own entries, so one inheriting
     // from an instance (`Object.create(new A())`) or from a class
-    // object has none, whatever its prototype holds.
+    // object has none, whatever its prototype holds
     if let Some((ptr, t)) = recv_cell(recv)
         && t == Tag::DynObj as u16
         && unsafe { __torajs_dynobj_has(ptr, key) } == 0
