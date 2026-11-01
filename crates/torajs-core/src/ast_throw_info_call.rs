@@ -57,7 +57,13 @@ pub(crate) fn scan_call(sc: &mut Scan<'_>, callee: ExprId, args: &[ExprId]) {
         Expr::Index { .. } | Expr::OptChain { .. } | Expr::OptIndex { .. } => {
             sc.direct = true;
         }
-        _ => {}
+        // Every other callee shape (`(h as any)()`, `(c ? f : g)()`,
+        // `(0, f)()`, `(f ?? g)()`) names no function this analysis
+        // can follow, and calling a non-callable value throws a
+        // TypeError (§7.3.14 Call), so it may throw.
+        _ => {
+            sc.direct = true;
+        }
     }
     sc.expr(reflect_set.unwrap_or(callee));
     for a in args {
