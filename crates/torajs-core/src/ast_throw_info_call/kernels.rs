@@ -11,7 +11,7 @@ use crate::ast_throw_info::Scan;
 /// A builtin global the lowering lowers in place whose kernel can raise
 /// for these arguments.
 pub(super) fn builtin_global_raises(sc: &Scan<'_>, name: &str, args: &[ExprId]) -> bool {
-    // P7.4-a-b — `BigInt(x)` throws a real RangeError on a
+    // `BigInt(x)` throws a real RangeError on a
     // non-integer / non-finite argument (runtime_bigint.c →
     // __torajs_throw_range_error). Conservatively flag every
     // BigInt() call as may-throw: such calls are rare and
@@ -72,7 +72,7 @@ pub(super) fn builtin_global_raises(sc: &Scan<'_>, name: &str, args: &[ExprId]) 
 
 /// A synthetic kernel a desugar mints, which may leave a pending throw.
 pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
-    // RFC 20260718-error-message-own-prop 刀 3 — the
+    // The
     // no-super ReferenceError raiser the class desugar
     // appends to super-less derived ctors records a pending
     // throw; without this bit the ctor (and its factory /
@@ -82,7 +82,7 @@ pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
     if name == "__torajs_this_binding_throw" || name.contains("_subclass_super") {
         return true;
     }
-    // RFC 20260820-ctor-return-override — §10.2.2 step 13.c:
+    // §10.2.2 step 13.c:
     // the pick records a TypeError when a DERIVED constructor
     // answers a non-object. Without this bit the ctor, its
     // factory and the `new` site are all judged
@@ -102,7 +102,7 @@ pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
     if name == "__torajs_arguments_callee" {
         return true;
     }
-    // Rotation 297 — the parser's synthetic relational calls
+    // The parser's synthetic relational calls
     // throw: `in` records a §13.10.1 step-5 TypeError on a
     // non-Object rhs, and the `#x in o` brand check does the
     // same. Without this bit a fn whose ONLY throw source is
@@ -140,12 +140,12 @@ pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
     if name.starts_with(crate::ssa_lower_call_super_builtin::PREFIX) {
         return true;
     }
-    // RFC 20260805 blade 1 — the driver's intrinsic PromiseResolve
+    // The driver's intrinsic PromiseResolve
     // reads a thenable's `then` (user code), so it may throw.
     if name == crate::ssa_lower_call_await_resolve::NAME {
         return true;
     }
-    // RFC 20260912-global-var-cell knife 5 — a Script inside
+    // A Script inside
     // a function: its preflight kernels record §16.1.7's
     // SyntaxError / TypeError and its declare kernels the
     // DefinePropertyOrThrow one. Without this bit the

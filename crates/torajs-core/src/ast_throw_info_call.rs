@@ -10,7 +10,7 @@ use crate::ast_throw_info::Scan;
 
 mod kernels;
 
-/// `Expr::Call` arm of [`Scan::expr`] (chunk 773 extraction) — the
+/// `Expr::Call` arm of [`Scan::expr`] — the
 /// callee-shape dispatch deciding between named-target recording
 /// and the conservative may-throw bit, plus the callback-argument
 /// closure recording.
@@ -18,13 +18,13 @@ pub(crate) fn scan_call(sc: &mut Scan<'_>, callee: ExprId, args: &[ExprId]) {
     let reflect_set = sc.reflect_set_call(callee, args);
     match sc.ast.get_expr(callee) {
         Expr::Ident(name) => scan_ident_callee(sc, callee, name, args),
-        // RC-4 arguments-object — IIFE: the callee closure is its
+        // IIFE: the callee closure is its
         // own lifted FnDecl; record the lifted name so the fixed-
         // point propagates its throw bit into this fn. Before this
         // arm the IIFE call fell out of the analysis entirely, so
         // a throw inside `(function () { throw x; })()` nested in
         // a named fn was swallowed at the caller's caller (the
-        // caller's emit_throw_check was M4.3.b-skipped).
+        // caller's emit_throw_check was pruned as never-throwing).
         Expr::Closure { fn_name, .. } => sc.record(fn_name),
         // Chained call `f(0)(5)` / direct arrow-IIFE — the target
         // is statically unknown: conservative may-throw (mirrors
@@ -32,7 +32,7 @@ pub(crate) fn scan_call(sc: &mut Scan<'_>, callee: ExprId, args: &[ExprId]) {
         Expr::Call { .. } | Expr::ArrowFn { .. } => {
             sc.direct = true;
         }
-        // Chunk 701 — method calls: many method lowerings bottom
+        // Method calls: many method lowerings bottom
         // out in runtime helpers that record pending throws
         // (kind-mismatch mutators / any_to_typed / JSON.parse /
         // index-assign OOB / any member dispatch — 68 in-body
@@ -44,7 +44,7 @@ pub(crate) fn scan_call(sc: &mut Scan<'_>, callee: ExprId, args: &[ExprId]) {
         // an over-narrow one is a single cold throw-check —
         // exemption is the safe direction). Pure-arithmetic hot
         // fns (fib / gcd / mandelbrot) have no method calls and
-        // keep the M4.3.b skip.
+        // keep the never-throwing pruning.
         Expr::Member { obj, .. } => {
             let exempt = matches!(sc.ast.get_expr(*obj), Expr::Ident(n) if n == "console")
                 || math_on_primitives(sc, callee, *obj, args);
@@ -67,7 +67,7 @@ pub(crate) fn scan_call(sc: &mut Scan<'_>, callee: ExprId, args: &[ExprId]) {
     }
     sc.expr(reflect_set.unwrap_or(callee));
     for a in args {
-        // RC-4 replace A1_T4 — a closure literal passed as a
+        // A closure literal passed as a
         // call argument is a callback the callee invokes
         // (stdlib protocols: replace / map / forEach / ...);
         // record its lifted FnDecl name so its throw bit
@@ -148,12 +148,12 @@ fn math_on_primitives(sc: &Scan<'_>, callee: ExprId, obj: ExprId, args: &[ExprId
         })
 }
 
-/// Rotation 625 — a spread over a source the checker does not type as
+/// A spread over a source the checker does not type as
 /// one of the static-iterable shapes runs the §7.4.2 iteration
 /// protocol at runtime: `GetIterator` reads and calls
 /// `[Symbol.iterator]`, then `next` — user code, any of which may
 /// throw, and the lowering checks right after. A named fn whose only
-/// raise was that one was M4.3.b-skipped at its caller: `constructor()
+/// raise was that one was pruned as never-throwing at its caller: `constructor()
 /// { super(...bad) }` with a throwing `[Symbol.iterator]` unwound the
 /// ctor body, the factory's check was elided, and `new C()` completed
 /// as if nothing had happened (the test262
