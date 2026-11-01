@@ -9,9 +9,9 @@
 //!
 //! The table holds for as long as the pipeline only appends functions:
 //! no pass removes, reorders or renames one, or puts a function of
-//! another name in an existing slot. A found entry is still checked
-//! against the name asked for, so two names sharing a hash read the
-//! list instead.
+//! another name in an existing slot; [`appending`] tells a reader it
+//! may count on that. A found entry is still checked against the name
+//! asked for, so two names sharing a hash read the list instead.
 //!
 //! [`transform_module`]: crate::transform_module
 
@@ -52,6 +52,12 @@ impl Drop for Scope {
     fn drop(&mut self) {
         TABLE.with_borrow_mut(|t| *t = None);
     }
+}
+
+/// Whether a pipeline is running on this thread, so functions are only
+/// ever appended to its module.
+pub(crate) fn appending() -> bool {
+    TABLE.with_borrow(Option::is_some)
 }
 
 fn hash(name: &str) -> u64 {

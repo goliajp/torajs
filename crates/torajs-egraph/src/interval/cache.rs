@@ -131,12 +131,19 @@ impl FactCache {
 /// `module`'s function names, index-aligned with `Module::funcs`:
 /// `known` itself when it still spells them, a fresh copy otherwise.
 /// Comparing costs no allocation; copying a module's names (the
-/// runtime's declarations included) costs one per function.
+/// runtime's declarations included) costs one per function. Inside the
+/// pipeline, which only appends functions (`func_ids`), names read off
+/// the same module still spell them while the count is the same.
 pub fn module_names<'a>(known: Option<&'a [String]>, module: &Module) -> Cow<'a, [String]> {
     match known {
-        Some(n) if n.iter().eq(module.funcs.iter().map(|f| &f.name)) => Cow::Borrowed(n),
+        Some(n) if spells(n, module) => Cow::Borrowed(n),
         _ => Cow::Owned(module.funcs.iter().map(|f| f.name.clone()).collect()),
     }
+}
+
+fn spells(names: &[String], module: &Module) -> bool {
+    names.len() == module.funcs.len()
+        && (crate::func_ids::appending() || names.iter().eq(module.funcs.iter().map(|f| &f.name)))
 }
 
 /// A body's block count and its count of unreachable terminators.
