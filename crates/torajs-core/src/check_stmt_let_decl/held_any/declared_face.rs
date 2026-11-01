@@ -59,13 +59,8 @@ pub(crate) fn check_args(
     let Some((name, Type::Function(params, _))) = declared(c, ast, callee) else {
         return Ok(());
     };
-    check_params(
-        c,
-        ast,
-        params,
-        args,
-        &format!(" to `{}`", spelled(ast, name)),
-    )
+    let name = (ast.declared_faces.spelled(callee)).unwrap_or_else(|| spelled(ast, name));
+    check_params(c, ast, params, args, &format!(" to `{name}`"))
 }
 
 /// The name a namespace import reads the declaration `local` under

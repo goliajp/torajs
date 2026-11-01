@@ -33,7 +33,8 @@ pub(super) fn seed_requests(
     String,
 > {
     if !entry.is_some_and(super::declaration::is_javascript) {
-        ast.declared_faces.typescript_source(0..ast.exprs.len());
+        let exprs = 0..ast.exprs.len();
+        (ast.declared_faces).typescript_source(exprs, &ast.exprs, &ast.stmts);
     }
     super::load_json::json_requests::check(&ast.stmts, base_dir, conditions)?;
     let mut entry_seed =
@@ -164,8 +165,8 @@ pub(super) fn load_lib_section(
     crate::ast::desugar_jsx(ast, lib_expr_offset, lib_offset, &src_text)
         .map_err(|e| format!("import {}: {e}", target_path.display()))?;
     if !super::declaration::is_javascript(target_path) {
-        ast.declared_faces
-            .typescript_source(lib_expr_offset..ast.exprs.len());
+        let exprs = lib_expr_offset..ast.exprs.len();
+        (ast.declared_faces).typescript_source(exprs, &ast.exprs, &ast.stmts[lib_offset..]);
     }
     ast.jsx_at = entry_jsx_at;
     ast.jsx_pragmas = entry_pragmas;

@@ -6,6 +6,8 @@ use std::path::{Path, PathBuf};
 
 use torajs_core::{lexer, parser};
 
+mod spelled;
+
 // the module's own bodies type nothing (`any` in, `any` out), so each
 // refusal below comes from the declaration file alone
 const INDEX_JS: &str = "export const k = JSON.parse(\"41\");\n\
@@ -165,19 +167,6 @@ fn a_call_in_a_javascript_module_is_not_held_to_the_declaration() {
         ("main.ts", main),
     ];
     let err = Project::with("selfts", &files).check().unwrap_err();
-    assert!(err.contains("expected 1 argument(s) to `greet`"), "{err}");
-}
-
-#[test]
-fn a_refusal_names_the_declaration_as_the_source_spells_it() {
-    // the entry's own `greet` makes the merge rename the package's
-    let main = "import * as p from \"pkg\";\nconst greet = 1;\nconsole.log(p.greet(), greet);\n";
-    let files = [
-        ("node_modules/pkg/index.js", SELF_JS),
-        ("node_modules/pkg/index.d.ts", SELF_DTS),
-        ("main.ts", main),
-    ];
-    let err = Project::with("spelled", &files).check().unwrap_err();
     assert!(err.contains("expected 1 argument(s) to `greet`"), "{err}");
 }
 
