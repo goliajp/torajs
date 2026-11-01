@@ -19,10 +19,14 @@ use crate::ssa_lower::LowerCtx;
 impl LowerCtx<'_> {
     /// Whether a receiver of the checked type `ty` reads its field
     /// `name` (any field, for `None`) by name.
+    #[inline]
     pub(super) fn crossed_type(&self, ty: Option<&crate::check::Type>, name: Option<&str>) -> bool {
-        if self.ast.class_crossings.is_empty() {
-            return false;
-        }
+        !self.ast.class_crossings.is_empty() && self.crossed_class(ty, name)
+    }
+
+    /// [`Self::crossed_type`] in a program with some crossing.
+    #[inline(never)]
+    fn crossed_class(&self, ty: Option<&crate::check::Type>, name: Option<&str>) -> bool {
         let Some(c) = ty.and_then(crate::ssa_lower_pass_0_5::generic_views::class_ref) else {
             return false;
         };
@@ -54,7 +58,11 @@ impl LowerCtx<'_> {
 
     /// [`Self::crossed_type`] of the receiver `recv`, its own `this` in
     /// a body excepted.
+    #[inline]
     pub(super) fn crossed_recv(&self, recv: ExprId, name: Option<&str>) -> bool {
+        if self.ast.class_crossings.is_empty() {
+            return false;
+        }
         let this = match self.ast.get_expr(recv) {
             Expr::This => true,
             Expr::Ident(n) => n == "__this",

@@ -100,8 +100,12 @@ fn object_source(
 ) -> Option<String> {
     let name = match from {
         Type::ClassRef(n) => n.clone(),
-        Type::Struct(_) if !class_structs.values().any(|s| s == from) => {
-            crate::iface_witness::iface_name(from)?
+        Type::Struct(_) => {
+            let name = crate::iface_witness::iface_name(from)?;
+            if class_structs.values().any(|s| s == from) {
+                return None;
+            }
+            name
         }
         _ => return None,
     };
