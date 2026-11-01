@@ -2,6 +2,7 @@
 //! catch that binds `any` boxes the pending throw
 //! (`__torajs_anyv_box_from_pair`), a typed one takes its raw bits.
 
+use torajs_codegen::isa::{Arm64, Isa};
 use torajs_core::ssa::{InstKind, Module};
 use torajs_core::{check, lexer, parser, ssa_lower};
 
@@ -16,7 +17,7 @@ fn lower(src: &str) -> Module {
     crate::ast_pipeline::run_ast_prelude(&mut ast).expect("prelude");
     crate::ast_pipeline::run_ast_desugar_pipeline(&mut ast).expect("desugar");
     let artifacts = check::check_with_arity(&ast).expect("fixture checks");
-    ssa_lower::lower_with_arity(&ast, &artifacts)
+    ssa_lower::lower_with_arity(&ast, &artifacts, Arm64::FACTS)
 }
 
 /// Whether `func` boxes a value into `any` from a (tag, value) pair.

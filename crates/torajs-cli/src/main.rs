@@ -83,10 +83,9 @@ mod value_class_lower_tests;
 #[cfg(test)]
 mod widen_ret_tests;
 
-use std::env;
-use std::path::Path;
-use std::process::ExitCode;
+use std::{env, path::Path, process::ExitCode};
 
+use torajs_codegen::isa::{Arm64, Isa};
 use torajs_core::{check, lexer, modules, parser, ssa, ssa_lower};
 
 use cmd_cache::run_cache_subcmd;
@@ -294,7 +293,7 @@ fn pipeline(
     }
 
     if matches!(stage, Stage::Ssa) {
-        ssa_lower::lower_with_arity(&ast, &artifacts).print();
+        ssa_lower::lower_with_arity(&ast, &artifacts, Arm64::FACTS).print();
     }
     ExitCode::SUCCESS
 }

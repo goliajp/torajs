@@ -3,6 +3,7 @@
 //! calls the typed body or its any-widened clone. The program has no
 //! boxed adapter, so the split stands on its own.
 
+use torajs_codegen::isa::{Arm64, Isa};
 use torajs_core::ssa::{InstKind, Module};
 use torajs_core::{check, lexer, parser, ssa_lower};
 
@@ -14,7 +15,7 @@ fn lower(src: &str) -> Module {
     crate::ast_pipeline::run_ast_prelude(&mut ast).expect("prelude");
     crate::ast_pipeline::run_ast_desugar_pipeline(&mut ast).expect("desugar");
     let artifacts = check::check_with_arity(&ast).expect("fixture checks");
-    ssa_lower::lower_with_arity(&ast, &artifacts)
+    ssa_lower::lower_with_arity(&ast, &artifacts, Arm64::FACTS)
 }
 
 /// The names of every function `caller` calls directly.

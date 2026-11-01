@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use torajs_codegen::isa::{Arm64, Isa};
 use torajs_core::ssa::Module;
 use torajs_core::{check, lexer, parser, ssa_lower};
 
@@ -41,7 +42,7 @@ fn lower(src: &str) -> Module {
     crate::ast_pipeline::run_ast_prelude(&mut ast).expect("prelude");
     crate::ast_pipeline::run_ast_desugar_pipeline(&mut ast).expect("desugar");
     let artifacts = check::check_with_arity(&ast).expect("fixture checks");
-    ssa_lower::lower_with_arity(&ast, &artifacts)
+    ssa_lower::lower_with_arity(&ast, &artifacts, Arm64::FACTS)
 }
 
 /// The tables that list `name`.

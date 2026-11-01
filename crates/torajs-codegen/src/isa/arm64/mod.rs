@@ -50,7 +50,7 @@ mod vec;
 
 pub use regs::Enc;
 
-use torajs_core::ssa::{FuncId, Function};
+use torajs_core::ssa::{FuncId, Function, TargetFacts};
 
 use super::Isa;
 use crate::CompiledFunction;
@@ -254,6 +254,12 @@ impl Isa for Arm64 {
     const PIN_LEN: Gpr = Gpr::X27;
     const PIN_DATA: Gpr = Gpr::X28;
     const PIN_SCALARS: &'static [Gpr] = &[Gpr::X26, Gpr::X25];
+
+    // tr build's entry wrapper sets FPCR.DN before the program runs
+    const FACTS: TargetFacts = TargetFacts {
+        pin_scalars: Self::PIN_SCALARS.len() as u8,
+        fp_default_nan: true,
+    };
 
     // compile_with_role is the only caller: inlined there, the retry
     // keeps the shape it had before it moved here

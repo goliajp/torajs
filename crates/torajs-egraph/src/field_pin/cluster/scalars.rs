@@ -56,8 +56,9 @@ pub(super) enum Slot {
     Global(String),
 }
 
-/// The scalars of `fact` its `members` keep in registers, at most two,
-/// in their order; the `k`th is `PinWord::Scalar(k)`. None when
+/// The scalars of `fact` its `members` keep in registers, at most the
+/// target's `pin_scalars`, in their order; the `k`th is
+/// `PinWord::Scalar(k)`. None when
 /// something the members reach enters the cluster again; no field when
 /// a member reaches one on a cell `foreign` finds; a global only while
 /// it holds on the module as it is now (`globals::kept`). `quiet` names
@@ -92,7 +93,7 @@ pub(super) fn held(
                 (kept(module, members, quiet, sym, *ty)).then(|| (Slot::Global(sym.clone()), *ty))
             }
         })
-        .take(2)
+        .take(module.target.pin_scalars as usize)
         .collect()
 }
 

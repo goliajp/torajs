@@ -34,7 +34,8 @@ pub(crate) mod proofs;
 pub(crate) mod push_recv_hold;
 
 use crate::ast::{Ast, ExprId};
-use crate::ssa::{InstKind, Module, Operand, Type, ValueId};
+use crate::check::CheckArtifacts;
+use crate::ssa::{InstKind, Module, Operand, TargetFacts, Type, ValueId};
 pub(crate) use crate::ssa_lower_ctx_struct::LowerCtx;
 pub(crate) use crate::ssa_lower_deep_clone::deep_clone_stmt;
 pub(crate) use crate::ssa_lower_env_drop_and_ret_ty::{effective_ret_ty, synthesize_env_drop};
@@ -185,8 +186,9 @@ pub(crate) type CallRetargets = HashMap<ExprId, String>;
 /// T-28 — lower with the per-Call arity-pad map. Pads missing trailing
 /// args with ANY_UNDEF Any-box operands at the call site for fns whose
 /// trailing missing params are Type::Any. ssa_lower's Expr::Call arm
-/// reads this and emits the padding before invoking the callee.
-pub fn lower_with_arity(_ast: &Ast, artifacts: &crate::check::CheckArtifacts) -> Module {
+/// reads this and emits the padding before invoking the callee. The
+/// module records `target`.
+pub fn lower_with_arity(_ast: &Ast, artifacts: &CheckArtifacts, target: TargetFacts) -> Module {
     let (
         _generic_call_sites,
         expr_types,
@@ -203,6 +205,7 @@ pub fn lower_with_arity(_ast: &Ast, artifacts: &crate::check::CheckArtifacts) ->
         contextual_any,
         mono,
         global_spellings,
+        target,
     )
 }
 

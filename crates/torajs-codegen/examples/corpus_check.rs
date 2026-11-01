@@ -75,7 +75,7 @@ fn run_single(path: &Path) {
         let head = e.lines().next().unwrap_or(&e).to_string();
         panic!("PIPELINE check: {head}")
     });
-    let module = ssa_lower::lower_with_arity(&ast, &artifacts);
+    let module = ssa_lower::lower_with_arity(&ast, &artifacts, Arm64::FACTS);
 
     // Compile every fn; the first one that panics aborts us — that
     // panic message is what the parent buckets.

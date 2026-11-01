@@ -1,5 +1,4 @@
-//! `lower_inner` — top-level lowering driver extracted from `ssa_lower.rs`
-//! chunk 369.
+//! `lower_inner` — the top-level lowering driver.
 //!
 //! Invoked once per compile from `ssa_lower::lower_with_arity`. Runs the
 //! whole SSA lowering pipeline in order:
@@ -24,15 +23,9 @@
 //!      T-24 / T-26.C vtable + ClassLayoutMeta emit (see
 //!      [`crate::ssa_lower_module_metadata`]).
 //!
-//! Called through `crate::ssa_lower::lower_with_arity` — the sibling only
-//! exposes `pub(crate) fn lower_inner`; downstream ordering knobs stay
-//! private to this module.
-//!
-//! 2026-07-03 fn-debt decomp: Passes 2 / 3 / 2B / 2.5 →
-//! [`body_passes`] (dir submodule); mono+num-width / intrinsic
-//! batches / top-level globals / module finalize become file-local
-//! sub-fns below; env-drop+class-drop+promise+signatures live in
-//! [`callable_infra`].
+//! Passes 2 / 3 / 2B / 2.5 live in [`body_passes`], the env-drop,
+//! class-drop, promise and signature setup in [`callable_infra`], and
+//! the remaining steps in the sub-fns below.
 
 pub(crate) mod body_passes;
 pub(crate) mod body_passes_fn_name;
@@ -54,7 +47,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::ast::Ast;
 use crate::check_monomorph::MonoOutput;
-use crate::ssa::{self, FuncId, Module, Type};
+use crate::ssa::{self, FuncId, Module, TargetFacts, Type};
 use crate::ssa_lower_closure_order::CaptureFacts;
 use crate::ssa_lower_fn::async_setup;
 use crate::ssa_lower_pass_0_5;
@@ -66,6 +59,7 @@ pub(crate) fn lower_inner(
     contextual_any: &std::collections::HashSet<crate::ast::ExprId>,
     mono: &MonoOutput,
     global_spellings: &HashMap<String, String>,
+    target: TargetFacts,
 ) -> Module {
     // A value class the finished SSA contradicts leaves the set, and
     // the whole module lowers again with its arrays holding cells: the
@@ -80,6 +74,7 @@ pub(crate) fn lower_inner(
             mono,
             global_spellings,
             &held_as_cells,
+            target,
         );
         if disagree.is_empty() {
             return module;
@@ -103,18 +98,18 @@ fn lower_once(
     mono: &MonoOutput,
     global_spellings: &HashMap<String, String>,
     held: &HashSet<String>,
+    target: TargetFacts,
 ) -> (Module, Vec<String>) {
-    // Monomorphization and the W1 num-width analysis ran at the end of
-    // the check pipeline (check_monomorph.rs, check_monomorph/finish.rs)
-    // — specializations are already appended and type-checked, demoted
-    // member-call shapes already restored, and the width table was
-    // built over this AST with these retargets.
+    // the checker already specialized this AST and built its width table
     let ast: &Ast = &mono.mono_ast;
     let call_retargets = &mono.call_retargets;
     let generic_fn_names = &mono.generic_fn_names;
     let num_f64_slots = &mono.widths;
 
-    let mut module = Module::default();
+    let mut module = Module {
+        target,
+        ..Module::default()
+    };
     let mut fn_table: HashMap<String, FuncId> = HashMap::new();
     let (init_a, init_b, init_c, init_d) =
         declare_intrinsic_batches(&mut module, &mut fn_table, ast);

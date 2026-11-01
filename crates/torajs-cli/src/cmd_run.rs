@@ -14,7 +14,7 @@ use crate::cmd_build_link_config::build_link_config;
 use crate::cmd_build_lower::{Front, lower_to_ssa};
 use crate::runtime_image::TORAJS_RUNTIME_IMAGE;
 use crate::util::rand_suffix;
-use torajs_codegen::isa::Arm64;
+use torajs_codegen::isa::{Arm64, Isa};
 use torajs_link::format::MachO;
 use torajs_link::link_to_exec_with_archives;
 
@@ -32,7 +32,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(false),
     };
-    let ssa_module = match lower_to_ssa(path, &front) {
+    let ssa_module = match lower_to_ssa(path, &front, Arm64::FACTS) {
         Ok(m) => m,
         Err(code) => return code,
     };

@@ -1,5 +1,7 @@
 use super::*;
-use torajs_core::ssa::{ArrId, Block, BlockId, Inst, PinScalar, StructId, Terminator, ValueInfo};
+use torajs_core::ssa::{
+    ArrId, Block, BlockId, Inst, PinScalar, StructId, TargetFacts, Terminator, ValueInfo,
+};
 
 const OFF: u64 = 32;
 
@@ -69,6 +71,11 @@ fn module(calls: &[(u32, bool)]) -> Module {
             quiet: vec![],
             scalars: vec![],
         }],
+        // two scalar registers, as aarch64 has
+        target: TargetFacts {
+            pin_scalars: 2,
+            fp_default_nan: true,
+        },
         ..Default::default()
     }
 }

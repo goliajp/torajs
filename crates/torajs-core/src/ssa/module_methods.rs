@@ -16,9 +16,11 @@ mod baked;
 mod pin_facts;
 #[cfg(test)]
 mod string_literal_tests;
+mod target;
 
 pub use baked::{BakedDfa, BakedRegexEntry};
 pub use pin_facts::{PinFact, PinRegs, PinScalar, PinWord};
+pub use target::TargetFacts;
 
 #[derive(Debug, Clone, Default)]
 pub struct Module {
@@ -120,6 +122,8 @@ pub struct Module {
     pub pins: Vec<PinFact>,
     /// The cluster members given the pinned registers (`PinRegs`).
     pub pin_regs: PinRegs,
+    /// The target the module is lowered for.
+    pub target: TargetFacts,
 }
 
 #[derive(Debug, Clone)]

@@ -46,7 +46,7 @@ pub use module_class_layouts::{ClassLayoutMeta, FieldMetaSpec, MethodMetaSpec, f
 pub use module_extras::{LOCAL_LABEL_PREFIX, THEN_TWINS_TABLE, demo_fib40, is_local_label};
 pub use module_methods::{
     BakedDfa, BakedRegexEntry, DataGlobal, FnNameEntry, Module, PinFact, PinRegs, PinScalar,
-    PinWord, StringLiteral, VtableGlobal,
+    PinWord, StringLiteral, TargetFacts, VtableGlobal,
 };
 pub use op_impls::{BinOp, FPred, IPred, Operand};
 pub use suspend::{SuspendFn, SuspendKind, SuspendLane, SuspendRuntime};
