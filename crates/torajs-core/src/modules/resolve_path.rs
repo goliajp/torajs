@@ -69,21 +69,29 @@ pub(super) fn resolve_path(
 }
 
 /// [`resolve_path`] with "no file at any probed path" as `Ok(None)`,
-/// apart from the specifiers that name a file tr cannot load.
+/// apart from the specifiers that name a file tr cannot load. A file
+/// found is recorded with the specifier (`declaration::asked`).
 pub(super) fn find_module_file(
     base_dir: &Path,
     source: &str,
     conditions: &[&str],
 ) -> Result<Option<PathBuf>, String> {
+    let found = find(base_dir, source, conditions);
+    if let Ok(Some(file)) = &found {
+        super::declaration::asked::note(base_dir, source, file);
+    }
+    found
+}
+
+fn find(base_dir: &Path, source: &str, conditions: &[&str]) -> Result<Option<PathBuf>, String> {
     let resolver = Resolver::new(&HostFs, conditions);
     let spec = Specifier::parse(source);
     // Bun maps every specifier but a relative one or a builtin through
     // `paths`, before `node_modules` and `#` imports
-    let bare = matches!(spec, Ok(Specifier::Bare { .. }));
     if !matches!(spec, Ok(Specifier::Relative(_) | Specifier::Builtin(_)))
-        && let Some(found) = super::tsconfig::mapped(base_dir, source, bare, &resolver)?
+        && let Some(found) = super::tsconfig::mapped(base_dir, source)?
     {
-        return compiled(source, PathBuf::from(found)).map(Some);
+        return compiled(source, PathBuf::from(&found.file)).map(Some);
     }
     let mut joined: PathBuf = match spec {
         Ok(Specifier::Relative(rel)) => lexical(&base_dir.join(rel)),

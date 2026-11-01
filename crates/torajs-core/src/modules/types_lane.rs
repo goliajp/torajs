@@ -14,7 +14,6 @@ use crate::ast::{Ast, PropKey, Stmt};
 
 use super::export_faces::collect_bare_exports;
 use super::inject_export::rename_decl;
-use super::load_lib::load_lib_section;
 use super::resolve_state::ResolveState;
 use super::work_item::WorkItem;
 use super::{is_builtin_module_source, resolve_path};
@@ -56,14 +55,7 @@ pub(super) fn walk_types(
     {
         return Ok(());
     }
-    let (lib_section, _, target_dir, _) = load_lib_section(
-        ast,
-        path,
-        base_dir,
-        &mut st.closure_paths,
-        &mut st.closure_files,
-        &mut st.declared_faces,
-    )?;
+    let (lib_section, _, target_dir, _) = st.load_section(ast, path, base_dir)?;
     let (bare, other_faces) = collect_bare_exports(&lib_section, &HashSet::new(), false);
     let mut out = st.injections_by_path.remove(path).unwrap_or_default();
     let ledger = st.injected_names.entry(path.to_path_buf()).or_default();

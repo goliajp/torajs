@@ -211,8 +211,8 @@ fn successors(term: &Terminator) -> impl Iterator<Item = BlockId> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::enc::cmp_imm;
     use crate::isa::Arm64;
+    use crate::isa::arm64::enc::cmp_imm;
     use crate::linear_scan::allocate_linear_scan;
     use crate::reg::Gpr;
     use torajs_core::ssa::{BinOp, Block, FuncId, IPred, Inst, Type, ValueId, ValueInfo};

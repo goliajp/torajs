@@ -8,29 +8,45 @@
 //! or one declaration of which can hold a cell that reaches others,
 //! counts as releasing.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::ast::Stmt;
 use crate::ast::stmt_nested_lists::for_each_nested_list;
 use crate::check::Type as CT;
 use crate::ssa::Type;
-use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower::{LocalInfo, LowerCtx};
 
-pub(super) fn leaf_names(ctx: &LowerCtx<'_>, frame: &[&Stmt]) -> HashSet<String> {
+/// The leaf names of one frame, asked name by name: the frame's own
+/// declarations are read once, the parameter slots and the module
+/// globals where they are already kept.
+pub(super) struct LeafNames<'a> {
+    frame: HashMap<String, bool>,
+    locals: &'a HashMap<String, LocalInfo>,
+    globals: &'a HashMap<String, Type>,
+}
+
+impl LeafNames<'_> {
+    /// Some declaration names `n`, and every one is a leaf slot.
+    pub(super) fn contains(&self, n: &str) -> bool {
+        let decls = [
+            self.frame.get(n).copied(),
+            self.locals.get(n).map(|i| leaf_slot(i.ty)),
+            self.globals.get(n).map(|t| leaf_slot(*t)),
+        ];
+        decls.iter().any(Option::is_some) && decls.iter().all(|d| d.is_none_or(|ok| ok))
+    }
+}
+
+pub(super) fn leaf_names<'a>(ctx: &'a LowerCtx<'_>, frame: &[&Stmt]) -> LeafNames<'a> {
     let mut seen: HashMap<String, bool> = HashMap::new();
     for s in frame {
         walk(ctx, s, &mut seen);
     }
-    for (name, info) in ctx.locals.iter() {
-        *seen.entry(name.clone()).or_insert(true) &= leaf_slot(info.ty);
+    LeafNames {
+        frame: seen,
+        locals: &ctx.locals,
+        globals: ctx.globals,
     }
-    for (name, ty) in ctx.globals.iter() {
-        *seen.entry(name.clone()).or_insert(true) &= leaf_slot(*ty);
-    }
-    seen.into_iter()
-        .filter(|(_, ok)| *ok)
-        .map(|(n, _)| n)
-        .collect()
 }
 
 fn leaf_slot(t: Type) -> bool {

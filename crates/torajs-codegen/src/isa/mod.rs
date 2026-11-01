@@ -9,7 +9,7 @@ pub mod arm64;
 
 pub use arm64::Arm64;
 
-use torajs_core::ssa::{FuncId, Function};
+use torajs_core::ssa::{FuncId, Function, TargetFacts};
 
 use crate::CompiledFunction;
 use crate::compile::pin_reg::PinRole;
@@ -88,6 +88,11 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// Callee-saved integer registers of a pin cluster's scalars, by
     /// `PinWord::Scalar` index.
     const PIN_SCALARS: &'static [Gpr];
+
+    /// What lowering and the e-graph know of this target; the lower
+    /// entry writes it into the module. `pin_scalars` is the length of
+    /// [`Isa::PIN_SCALARS`].
+    const FACTS: TargetFacts;
 
     /// The allocator's register slots of [`Isa::CALLER_SAVED_SCRATCH`]:
     /// bit `n` for integer register `n`.

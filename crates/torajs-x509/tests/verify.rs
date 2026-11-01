@@ -30,7 +30,9 @@ fn chain(
     inters: &[&[u8]],
     now: UnixTime,
 ) -> Result<(), Error> {
-    verifier.verify_chain(&Cert::parse(leaf).unwrap(), inters, now)
+    verifier
+        .verify_chain(&Cert::parse(leaf).unwrap(), inters, now)
+        .map(|_| ())
 }
 
 #[test]
@@ -65,16 +67,19 @@ fn valid_chain_and_name() {
     let ok = ServerName::try_from("leaf.example.com").unwrap();
     let other = ServerName::try_from("other.example.com").unwrap();
     assert_eq!(
-        v.verify_server_cert(&leaf, &[INTER], &ok, mid_2026()),
+        v.verify_server_cert(&leaf, &[INTER], &ok, mid_2026())
+            .map(|_| ()),
         Ok(())
     );
     assert_eq!(
-        v.verify_server_cert(&leaf, &[INTER], &other, mid_2026()),
+        v.verify_server_cert(&leaf, &[INTER], &other, mid_2026())
+            .map(|_| ()),
         Err(Error::CertNotValidForName)
     );
     // the chain is checked before the name
     assert_eq!(
-        v.verify_server_cert(&leaf, &[], &other, mid_2026()),
+        v.verify_server_cert(&leaf, &[], &other, mid_2026())
+            .map(|_| ()),
         Err(Error::UnknownIssuer)
     );
 }

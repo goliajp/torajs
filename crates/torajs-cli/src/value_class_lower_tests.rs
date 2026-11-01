@@ -4,6 +4,7 @@
 //! any disagreement, so an array still holding `Token` in place at the
 //! end is the SSA's agreement with the census.
 
+use torajs_codegen::isa::{Arm64, Isa};
 use torajs_core::{check, ssa, ssa_lower};
 
 use crate::value_class_census_tests::{BASE, BOXED, classes, desugared};
@@ -17,7 +18,7 @@ fn admitted_and_lowered(src: &str) {
         "{src}\n{:?}",
         ssa_lower::value_class_verdicts(&artifacts)
     );
-    let m = ssa_lower::lower_with_arity(&ast, &artifacts);
+    let m = ssa_lower::lower_with_arity(&ast, &artifacts, Arm64::FACTS);
     // a disagreement lowers the module again with the class out
     assert!(
         (0..m.arr_layouts.len()).any(|i| matches!(m.arr_layouts[i], ssa::Type::Inline(_))),

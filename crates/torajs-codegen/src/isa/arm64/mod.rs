@@ -1,21 +1,134 @@
 //! AArch64 under the Apple ARM64 function calling convention (AAPCS64
 //! with Apple's platform deviations).
 
+mod arr_push_emit;
+pub(crate) mod binop;
+pub(crate) mod bittest;
+mod block_insts;
+mod body_emit;
+mod box_any;
+mod brfuse_emit;
+mod call;
+pub(crate) mod call_args;
+mod call_carry;
+mod cast;
+mod cell_emit;
+mod cmp;
+mod cond_flags;
+mod ctpop_range_sum;
+pub mod enc;
+mod entry;
+mod frame;
+mod fusions_emit;
+mod global_access_emit;
+mod inline_sites {
+    use crate::compile::inline_sites::str_append_substr;
+
+    pub(super) mod promise_then_emit;
+    pub(super) mod str_append_substr_emit;
+}
+mod inline_sites_emit;
+mod inst;
+mod landing_emit;
+mod low32_emit;
+mod mem;
+pub(crate) mod operand;
+mod pin_reg_emit;
+mod rc;
+pub(crate) mod rc_dec;
+mod refs;
 mod regs;
+pub(crate) mod selinc;
+mod sibcall_emit;
+pub(crate) mod slot;
+pub(crate) mod store_pair;
+mod str_append_emit;
+mod substr_drop_emit;
+mod terminator;
+mod throw_reg_emit;
+mod vec;
 
 pub use regs::Enc;
 
-use torajs_core::ssa::{FuncId, Function};
+use torajs_core::ssa::{FuncId, Function, TargetFacts};
 
 use super::Isa;
 use crate::CompiledFunction;
-use crate::compile::body_emit::emit_body;
 use crate::compile::pin_reg::PinRole;
 use crate::compile::throw_reg::Role;
 use crate::compile::{EmittedBody, ModuleFacts, compile_function, compile_function_at_with_loops};
+use crate::compile::{
+    brfuse, cell, fusions, global_access, landing, loop_ranges, low32, pin_reg, sibcall,
+    str_append, substr_drop, terminator_plan, throw_reg, throw_reg_zero,
+};
+#[cfg(test)]
+use crate::compile::{compile_function_with, test_fixtures};
 use crate::frame::FrameLayout;
 use crate::reg::{Fpr, Gpr};
 use crate::regalloc::Assignment;
+use body_emit::emit_body;
+use terminator::{BranchFixup, BranchKind, Fixups};
+
+pub use binop::{emit_binop, emit_ctpop, emit_cttz, emit_neg};
+pub use call::{emit_call, emit_call_indirect};
+pub use cast::{
+    emit_bitcast_f64_to_i64, emit_bitcast_i64_to_f64, emit_fp_to_int32, emit_fp_to_si,
+    emit_int_to_ptr, emit_ptr_to_int, emit_si_to_fp, emit_trunc_i64_to_bool, emit_zext_bool_to_i64,
+    emit_zext_i32_to_i64,
+};
+pub use cmp::{emit_fcmp, emit_icmp};
+pub use ctpop_range_sum::emit_ctpop_range_sum;
+pub use mem::{
+    emit_alloca, emit_load, emit_load_dyn, emit_load_dyn_scaled8, emit_load_u8_dyn,
+    emit_load_u16_dyn, emit_store, emit_store_dyn, emit_store_dyn_scaled8,
+};
+pub use operand::{
+    emit_copy, materialize_const_i64, materialize_operand_fpr, materialize_operand_gpr,
+};
+pub use refs::{
+    emit_boxed_entry_addr, emit_fn_addr, emit_global_ref, emit_static_str_ref, emit_string_ref,
+};
+
+/// Operand scratch GPRs, the ISA's reserved ones — sub-modules use these to materialize int
+/// constants (`materialize_const_i64`) and arrange operands.
+pub(crate) const OP_SCRATCH_LHS: Gpr = Arm64::RESERVED_OP_SCRATCH[0];
+pub(crate) const OP_SCRATCH_RHS: Gpr = Arm64::RESERVED_OP_SCRATCH[1];
+/// Tertiary GPR scratch for compound ops (e.g. SREM = SDIV+MSUB).
+pub(crate) const OP_SCRATCH_TMP: Gpr = Arm64::RESERVED_OP_SCRATCH[2];
+/// LS-3 spill-result scratch (GPR). When `Assignment::def_gpr`
+/// returns `(scratch, Some(off))`, the emitter writes its result
+/// into `OP_SCRATCH_RESULT_GPR` and then `STR scratch, [SP, #off]`.
+/// A reserved scratch (`Isa::RESERVED_OP_SCRATCH`), so the allocator
+/// never hands it to a live SSA value.
+pub(crate) const OP_SCRATCH_RESULT_GPR: Gpr = Arm64::RESERVED_OP_SCRATCH[3];
+/// FPR scratches for FP-side operand materialization.
+pub(crate) const FP_SCRATCH_LHS: Fpr = Arm64::FP_RESERVED_OP_SCRATCH[0];
+pub(crate) const FP_SCRATCH_RHS: Fpr = Arm64::FP_RESERVED_OP_SCRATCH[1];
+/// LS-3 spill-result scratch (FPR). Mirror of `OP_SCRATCH_RESULT_GPR`
+/// for f64 defs, from `Isa::FP_RESERVED_OP_SCRATCH`.
+pub(crate) const FP_SCRATCH_RESULT: Fpr = Arm64::FP_RESERVED_OP_SCRATCH[2];
+
+pub(crate) fn write_u32(bytes: &mut Vec<u8>, word: u32) {
+    bytes.extend_from_slice(&word.to_le_bytes());
+}
+
+/// LS-3 def-side spill: if `spill_off` is `Some(off)`, emit
+/// `STR scratch, [SP, #off]` — the result of the just-emitted
+/// instruction was written into `scratch` because the SSA value's
+/// allocator slot is a `Reg::SpillGpr`. No-op when the value lives
+/// in a real GPR (`spill_off == None`).
+pub(crate) fn write_def_spill_gpr(bytes: &mut Vec<u8>, spill_off: Option<u32>, scratch: Gpr) {
+    if let Some(off) = spill_off {
+        slot::sp_str_x(bytes, scratch, off);
+    }
+}
+
+/// FPR-class mirror of [`write_def_spill_gpr`].
+pub(crate) fn write_def_spill_fpr(bytes: &mut Vec<u8>, spill_off: Option<u32>, scratch: Fpr) {
+    if let Some(off) = spill_off {
+        slot::sp_str_d(bytes, scratch, off);
+    }
+}
 
 #[derive(Copy, Clone, Default, Debug)]
 pub struct Arm64;
@@ -141,6 +254,12 @@ impl Isa for Arm64 {
     const PIN_LEN: Gpr = Gpr::X27;
     const PIN_DATA: Gpr = Gpr::X28;
     const PIN_SCALARS: &'static [Gpr] = &[Gpr::X26, Gpr::X25];
+
+    // tr build's entry wrapper sets FPCR.DN before the program runs
+    const FACTS: TargetFacts = TargetFacts {
+        pin_scalars: Self::PIN_SCALARS.len() as u8,
+        fp_default_nan: true,
+    };
 
     // compile_with_role is the only caller: inlined there, the retry
     // keeps the shape it had before it moved here

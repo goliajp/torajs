@@ -107,3 +107,26 @@ fn p384_scalar() {
         },
     ));
 }
+
+/// P-384 key generation through the generator table, the same shape as
+/// [`p256_keygen`].
+#[test]
+#[ignore = "timing measurement; run on an idle machine"]
+fn p384_keygen() {
+    let key = |rng: &mut Rng| loop {
+        let mut b = [0u8; 48];
+        rng.fill(&mut b);
+        if p384::SecretKey::from_bytes(&b).is_ok() {
+            return b;
+        }
+    };
+    let fixed = key(&mut Rng(42));
+    assert_ct(run::<48>(
+        "p384-keygen",
+        |class, rng, buf| *buf = if class == 0 { fixed } else { key(rng) },
+        |k| {
+            let secret = p384::SecretKey::from_bytes(k).unwrap();
+            black_box(secret.public_key());
+        },
+    ));
+}

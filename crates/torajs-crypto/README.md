@@ -22,7 +22,8 @@ allocator.
 - P-256 ECDSA signing with RFC 6979 nonces hedged with caller-supplied
   randomness (RFC 6979 §3.6), constant-time in the private key and nonce
 - P-384 Diffie-Hellman, ECDSA signing and ECDSA verification, the same API
-  and the same generic arithmetic as P-256
+  and the same generic arithmetic as P-256 (the generator comb over a
+  33 KiB table)
 - RSASSA-PKCS1-v1_5 and RSASSA-PSS signature verification (RFC 8017) with
   SHA-256, SHA-384 or SHA-512 (PSS: MGF1 over the same hash, salt length
   given by the caller), for 1024- to 4096-bit moduli, on the stack

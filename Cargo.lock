@@ -1873,6 +1873,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-tls"
+version = "0.1.0"
+dependencies = [
+ "torajs-crypto",
+]
+
+[[package]]
+name = "torajs-trust-roots"
+version = "0.1.0"
+
+[[package]]
 name = "torajs-ucd"
 version = "0.1.0"
 dependencies = [

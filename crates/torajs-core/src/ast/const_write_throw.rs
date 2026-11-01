@@ -52,13 +52,15 @@ pub fn rewrite_const_writes_in_functions(ast: &mut Ast) {
 
 /// The names an assignment or an increment / decrement writes: the only
 /// writes the rewrite takes, and it adds none, so a `const` whose name
-/// is not here has nothing to rewrite.
+/// is not here has nothing to rewrite. A candidate's initialization at
+/// its import (`Ast::init_writes`) is not a write to a `const`.
 type Written = HashSet<String>;
 
 fn written_names(ast: &Ast) -> Written {
     let mut out = HashSet::new();
-    for e in &ast.exprs {
+    for (i, e) in ast.exprs.iter().enumerate() {
         if let Expr::Assign { target, .. } | Expr::PostIncr { target, .. } = e
+            && !ast.init_writes.contains(&ExprId(i as u32))
             && let Expr::Ident(n) = ast.get_expr(*target)
         {
             out.insert(n.clone());

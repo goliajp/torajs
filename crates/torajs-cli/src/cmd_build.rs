@@ -149,7 +149,7 @@ fn build<F: ObjectFormat, I: isa::Isa>(
     front: &Front,
 ) -> ExitCode {
     let mut t = PhaseTimer::start(0);
-    let ssa_module = match lower_to_ssa(input, front) {
+    let ssa_module = match lower_to_ssa(input, front, I::FACTS) {
         Ok(m) => m,
         Err(code) => return code,
     };

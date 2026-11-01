@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use crate::ast_pipeline;
 use crate::util::{base_dir_for, dialect_of, read_source, sloppy_goal_for};
-use torajs_core::ssa::Module;
+use torajs_core::ssa::{Module, TargetFacts};
 use torajs_core::{check, lexer, modules, parser, ssa_lower};
 use torajs_link::phase_timer::PhaseTimer;
 
@@ -18,7 +18,11 @@ pub(crate) struct Front<'a> {
     pub jsx: torajs_core::ast::JsxConfig,
 }
 
-pub(crate) fn lower_to_ssa(input: &str, front: &Front) -> Result<Module, ExitCode> {
+pub(crate) fn lower_to_ssa(
+    input: &str,
+    front: &Front,
+    target: TargetFacts,
+) -> Result<Module, ExitCode> {
     let mut t = PhaseTimer::start(1);
     let src = read_source(input).map_err(|e| {
         eprintln!("error: {e}");
@@ -77,7 +81,7 @@ pub(crate) fn lower_to_ssa(input: &str, front: &Front) -> Result<Module, ExitCod
         std::process::exit(3);
     }));
     let lower_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        ssa_lower::lower_with_arity(&ast, &artifacts)
+        ssa_lower::lower_with_arity(&ast, &artifacts, target)
     }));
     std::panic::set_hook(prev_hook);
     t.tick("ssa_lower");

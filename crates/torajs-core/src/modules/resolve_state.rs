@@ -98,10 +98,36 @@ pub(super) struct ResolveState {
     /// of its declarations, by the declaration's own name
     /// (`declaration::faces_for`).
     pub(super) declared_faces: HashMap<PathBuf, declaration::Faces>,
+    /// The declaration file each JavaScript module is read with.
+    pub(super) declarations: declaration::Chosen,
+    /// The JavaScript modules last loaded while no declaration file was
+    /// known for them (`assemble::declare_late`).
+    pub(super) undeclared: HashSet<PathBuf>,
+    /// The module last walked, the entry at first.
+    pub(super) walked: super::work_item::Requester,
 }
 
 impl ResolveState {
-    pub(super) fn new(ast: &Ast, base_dir: &Path, conditions: &[&str], dyn_off: bool) -> Self {
+    /// Read the declaration file of the module `path` for the imports of
+    /// the module `by`; a module importers read apart loses the faces an
+    /// earlier one gave it. A JavaScript importer reads none.
+    pub(super) fn note_declaration(&mut self, path: &Path, by: &super::work_item::Requester) {
+        if !by.javascript && self.declarations.note(path, &by.dir, by.real) {
+            self.declared_faces.remove(path);
+        }
+    }
+
+    pub(super) fn new(
+        ast: &Ast,
+        base_dir: &Path,
+        entry: Option<&Path>,
+        conditions: &[&str],
+        dyn_off: bool,
+    ) -> Self {
+        // the entry's imports resolve first, as `seed_requests` queues them
+        let javascript = entry.is_some_and(declaration::is_javascript);
+        declaration::asked::forget();
+        declaration::asked::walking(javascript);
         ResolveState {
             closure_files: Vec::new(),
             injected_names: HashMap::new(),
@@ -116,6 +142,13 @@ impl ResolveState {
             landed_by_path: HashMap::new(),
             ambient_classes: Vec::new(),
             declared_faces: HashMap::new(),
+            declarations: declaration::Chosen::default(),
+            undeclared: HashSet::new(),
+            walked: super::work_item::Requester {
+                dir: base_dir.to_path_buf(),
+                javascript,
+                real: false,
+            },
             repeat_aliases: Vec::new(),
             entry_self_bindings: HashSet::new(),
             injections_by_path: HashMap::new(),

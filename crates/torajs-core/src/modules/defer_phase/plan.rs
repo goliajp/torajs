@@ -23,6 +23,11 @@ pub(in crate::modules) struct Unit {
     /// The units whose status decides whether this one is ready: the
     /// waiting modules it reaches through any request, itself included.
     pub(super) reach: Vec<usize>,
+    /// The memos of the `import()` candidates it reaches whose body a
+    /// candidate's walk collected (`DeferState::dyn_owned`): one
+    /// evaluating there (state 1 in either kind of memo) is not ready
+    /// either.
+    pub(super) dyn_reach: Vec<String>,
     /// How many of the module evaluations it reaches are running when
     /// the program starts (the entry's).
     pub(super) blocked: u32,
@@ -99,7 +104,7 @@ pub(in crate::modules) fn plan(
         }
     }
     for u in 0..plan.units.len() {
-        count_windows(ast, &mut plan, u, graph, by_path, entry_path);
+        count_windows(ast, &mut plan, u, graph, &d.dyn_owned, by_path, entry_path);
     }
     plan
 }
@@ -109,6 +114,7 @@ fn unit(path: PathBuf, waiting: Option<usize>) -> Unit {
         path,
         waiting,
         reach: Vec::new(),
+        dyn_reach: Vec::new(),
         blocked: 0,
     }
 }
@@ -161,6 +167,7 @@ fn count_windows(
     plan: &mut Plan,
     u: usize,
     graph: &ModuleGraph,
+    dyn_owned: &HashMap<PathBuf, String>,
     by_path: &mut HashMap<PathBuf, Vec<Stmt>>,
     entry_path: &Option<PathBuf>,
 ) {
@@ -175,6 +182,10 @@ fn count_windows(
         match plan.waiting_unit(&p) {
             Some(v) => reach.push(v),
             None => running.push(p.clone()),
+        }
+        if let Some(alias) = dyn_owned.get(&p) {
+            let suffix = alias.trim_start_matches("__dyn_ns_");
+            plan.units[u].dyn_reach.push(format!("__dyn_memo_{suffix}"));
         }
         todo.extend(graph.requests(&p).iter().cloned());
     }

@@ -9,6 +9,7 @@
 //! - classify_init_alias — alias-vs-share init classification
 
 use super::*;
+use std::collections::HashSet;
 
 impl Checker {
     pub(crate) fn declare(&mut self, name: String, info: LocalInfo) -> Result<(), String> {
@@ -140,28 +141,22 @@ impl Checker {
     ) {
         // For each scope frame and binding, compute newly-moved-in-branch
         // (post.moved && !pre.moved) for each side, then join.
+        // a binding neither side left moved stays as it was, so a frame
+        // with none is skipped
         for (scope_idx, pre_scope) in pre.iter().enumerate() {
+            let then_set = moved_in(Some(then_post), scope_idx);
+            // absent else = implicit empty path that didn't move
+            let else_set = moved_in(else_post, scope_idx);
+            if then_set.is_empty() && else_set.is_empty() {
+                continue;
+            }
             for (name, pre_moved) in pre_scope {
                 if *pre_moved {
                     // Already moved before the if; nothing changes.
                     continue;
                 }
-                let then_moved = then_post.get(scope_idx).is_some_and(|s| {
-                    s.iter()
-                        .find(|(n, _)| n == name)
-                        .map(|(_, m)| *m)
-                        .unwrap_or(false)
-                });
-                let else_moved = match else_post {
-                    Some(es) => es.get(scope_idx).is_some_and(|s| {
-                        s.iter()
-                            .find(|(n, _)| n == name)
-                            .map(|(_, m)| *m)
-                            .unwrap_or(false)
-                    }),
-                    // Absent else = implicit empty path that didn't move.
-                    None => false,
-                };
+                let then_moved = then_set.contains(name.as_str());
+                let else_moved = else_set.contains(name.as_str());
                 let then_lives = !then_div;
                 let else_lives = match else_post {
                     Some(_) => !else_div,
@@ -275,4 +270,16 @@ impl Checker {
             _ => false,
         }
     }
+}
+
+/// The names a branch's post-state snapshot holds moved in frame `i`.
+fn moved_in(post: Option<&[Vec<(String, bool)>]>, i: usize) -> HashSet<&str> {
+    post.and_then(|p| p.get(i))
+        .map(|s| {
+            s.iter()
+                .filter(|(_, m)| *m)
+                .map(|(n, _)| n.as_str())
+                .collect()
+        })
+        .unwrap_or_default()
 }

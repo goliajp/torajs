@@ -33,6 +33,9 @@ use crate::check_stmt_let_decl::fn_face_slot::{
 use crate::check_stmt_let_decl::held_any::face::check_store;
 use crate::check_type_of_call_generic_ident::context::type_of_in;
 
+mod outside;
+use outside::write_outside_lookup;
+
 pub(crate) fn check(
     checker: &mut Checker,
     ast: &Ast,
@@ -57,6 +60,22 @@ pub(crate) fn check(
     // bun threw — which is the failure mode this ordering exists for.
     if let Some(r) = write_outside_lookup(checker, ast, target, &name, value) {
         return r;
+    }
+    // a dynamic-import candidate's initialization at its import: the
+    // declaration typed this same initializer under its own rules
+    if ast.init_write_targets.contains(&target)
+        && let Some(ty) = checker
+            .lookup(&name)
+            .map(|i| i.ty.clone())
+            .or_else(|| checker.globals.get(&name).cloned())
+    {
+        assert_eq!(
+            ast.deferred_inits.get(&name),
+            Some(&value),
+            "the initializing write of `{name}` writes its declaration's initializer"
+        );
+        checker.undeclared_reads.remove(&target);
+        return Ok(ty);
     }
     if checker.lookup(&name).is_none()
         && let Some(global_ty) = checker.globals.get(&name).cloned()
@@ -213,31 +232,6 @@ pub(crate) fn check(
     checker.assign_narrow_demote(&name, &value_ty);
     checker.mark_unmoved(&name);
     Ok(target_ty)
-}
-
-/// The two write targets decided before either resolution arm: the
-/// ES5 lane's class-scope binding (`__cci<N>_<C>`, a runtime
-/// TypeError like the fn-expression self-name), and a target the
-/// module resolver judged unresolvable in its own module
-/// (`Ast::module_foreign_reads` — §16.2.1.6: PutValue on an
-/// unresolvable Reference in module code raises ReferenceError at run
-/// time, whatever the flat top level would resolve the name to).
-fn write_outside_lookup(
-    checker: &mut Checker,
-    ast: &Ast,
-    target: ExprId,
-    name: &str,
-    value: ExprId,
-) -> Option<Result<Type, String>> {
-    if crate::ast::capturing_classes::is_es5_inner_class_binding(name) {
-        checker.self_name_writes.insert(target);
-        return Some(checker.type_of(ast, value));
-    }
-    if ast.module_foreign_reads.contains(&target) {
-        checker.undeclared_reads.insert(target, name.to_string());
-        return Some(checker.type_of(ast, value));
-    }
-    None
 }
 
 /// Does the slot `name`, declared `target_ty`, take a store of

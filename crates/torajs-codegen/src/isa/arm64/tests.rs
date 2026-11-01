@@ -191,6 +191,10 @@ const _: () = assert!(Arm64::FP_RESERVED_OP_SCRATCH.len() >= 3);
 #[test]
 fn pin_scalars_are_x26_then_x25() {
     assert_eq!(Arm64::PIN_SCALARS, &[Gpr::X26, Gpr::X25]);
+    assert_eq!(
+        (Arm64::FACTS.pin_scalars, Arm64::FACTS.fp_default_nan),
+        (2, true)
+    );
 }
 
 #[test]

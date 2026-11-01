@@ -65,7 +65,7 @@ pub(crate) fn check(
     crate::check_stmt_let_decl::held_any::face_class::check_call(checker, ast, *callee, args)?;
     if !checker.held_any.declared.is_empty() {
         crate::check_stmt_let_decl::held_any::declared_face::check_args(
-            checker, ast, *callee, args,
+            checker, ast, eid, *callee, args,
         )?;
     }
     Ok(ty)

@@ -35,7 +35,7 @@ use torajs_core::ssa::{
 /// nothing, the ones that emit only their page, and the accesses that
 /// fold the page offset, each keyed by (block id, inst index).
 #[derive(Default)]
-pub(super) struct GlobalAccesses {
+pub(crate) struct GlobalAccesses {
     absorbed: HashSet<(u32, u32)>,
     paged: HashMap<(u32, u32), String>,
     accesses: HashMap<(u32, u32), Access>,
@@ -43,21 +43,21 @@ pub(super) struct GlobalAccesses {
 
 /// A folded access: its symbol, and the address whose register holds
 /// the page already, if one does.
-pub(super) struct Access {
-    pub(super) sym: String,
-    pub(super) page: Option<ValueId>,
+pub(crate) struct Access {
+    pub(crate) sym: String,
+    pub(crate) page: Option<ValueId>,
 }
 
 impl GlobalAccesses {
-    pub(super) fn absorbed(&self, b: u32, i: u32) -> bool {
+    pub(crate) fn absorbed(&self, b: u32, i: u32) -> bool {
         self.absorbed.contains(&(b, i))
     }
 
-    pub(super) fn paged_sym(&self, b: u32, i: u32) -> Option<&str> {
+    pub(crate) fn paged_sym(&self, b: u32, i: u32) -> Option<&str> {
         self.paged.get(&(b, i)).map(String::as_str)
     }
 
-    pub(super) fn access(&self, b: u32, i: u32) -> Option<&Access> {
+    pub(crate) fn access(&self, b: u32, i: u32) -> Option<&Access> {
         self.accesses.get(&(b, i))
     }
 }

@@ -18,21 +18,21 @@ const APPEND_LIT_NAME: &str = "__torajs_str_append_lit";
 /// The module's consuming short-literal append.
 #[derive(Debug, Clone, Copy)]
 pub struct StrAppendLit {
-    pub(super) func: FuncId,
+    pub(crate) func: FuncId,
 }
 
 /// What the site needs of the literal, decoded from its immediates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Lit {
-    pub(super) bits: u64,
-    pub(super) meta: u64,
-    pub(super) units: u32,
-    pub(super) latin1: bool,
-    pub(super) ascii: bool,
+    pub(crate) bits: u64,
+    pub(crate) meta: u64,
+    pub(crate) units: u32,
+    pub(crate) latin1: bool,
+    pub(crate) ascii: bool,
 }
 
 impl Lit {
-    pub(super) fn bytes(self) -> u32 {
+    pub(crate) fn bytes(self) -> u32 {
         self.units << u32::from(!self.latin1)
     }
 
@@ -40,7 +40,7 @@ impl Lit {
     /// masked the cell's own ASCII mark out of it: grown, of the
     /// literal's width, and nothing else — no `.rodata` literal, no
     /// view, no inline substring.
-    pub(super) fn expected_flags(self) -> u16 {
+    pub(crate) fn expected_flags(self) -> u16 {
         STR_FLAG_HAS_CAPACITY | if self.latin1 { STR_FLAG_IS_LATIN1 } else { 0 }
     }
 }
@@ -62,7 +62,7 @@ impl StrAppendLit {
         })
     }
 
-    /// The literal of a call [`super::str_append_emit::try_emit`] opens inline.
+    /// The literal of a call [`crate::isa::arm64::str_append_emit::try_emit`] opens inline.
     pub(crate) fn literal(self, kind: &InstKind) -> Option<Lit> {
         let InstKind::Call(fid, args) = kind else {
             return None;

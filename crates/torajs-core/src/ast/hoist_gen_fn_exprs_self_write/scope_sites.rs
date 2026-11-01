@@ -51,7 +51,7 @@ fn is_sn(ast: &Ast, eid: ExprId, sn: &str) -> bool {
 /// Does this statement list declare `sn` as its own binding (a
 /// `var` anywhere in it, or a let / function / class at its top,
 /// a `Multi` group counting as the top)?
-pub(super) fn list_declares(list: &[Stmt], sn: &str) -> bool {
+pub(in crate::ast) fn list_declares(list: &[Stmt], sn: &str) -> bool {
     let mut vars: Vec<String> = Vec::new();
     hoist_var_names(list, &mut vars);
     vars.iter().any(|v| v == sn)

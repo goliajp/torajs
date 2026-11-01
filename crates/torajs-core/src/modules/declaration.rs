@@ -14,12 +14,10 @@
 //! TypeScript would give the module types, but nothing here can say
 //! which, and a missing declaration is never an error.
 //!
-//! Which file declares a module, of TypeScript's `bundler` order: the
-//! `"types"` / `"typings"` of a package without `"exports"` whose main
-//! entry the module is, else the module's sibling `.d.ts` / `.d.mts`
-//! / `.d.cts`. A package whose `"exports"` has a `types` condition has
-//! none here: tsc reads the file the condition names, not resolved yet,
-//! nor are `@types` packages and `typesVersions`.
+//! Which file declares a module is read as tsc reads it, per specifier
+//! that names it (`asked`, `locate`). A module its specifiers read apart
+//! has no faces, and only the types all its files declare alike
+//! (`Chosen`).
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -27,9 +25,13 @@ use std::path::{Path, PathBuf};
 use crate::ast::{Ast, Stmt};
 use crate::{lexer, parser};
 
+pub(super) mod asked;
+mod chosen;
 mod locate;
 mod primitive;
-pub(super) use locate::declaration_for;
+mod read;
+pub(super) use chosen::{Chosen, Declaration};
+use locate::declaration_for;
 use primitive::primitive_only;
 
 /// Whether `path` is a JavaScript module, one tsc checks no call in.
@@ -43,35 +45,41 @@ pub(super) fn is_javascript(path: &Path) -> bool {
 /// module, as annotations.
 pub(super) type Faces = HashMap<String, String>;
 
-/// The faces the declaration file of `js` gives the declarations of
-/// `lib`, the module's statements, whose exports the file's type
+/// The faces the declaration file of a module gives the declarations
+/// of `lib`, the module's statements, whose exports the file's type
 /// declarations join. Empty, and `lib` untouched, when there is no file
-/// or this reader does not understand it.
+/// or this reader does not understand it; empty when the file's faces
+/// hold no call.
 pub(super) fn faces_for(
     ast: &mut Ast,
     lib: &mut Vec<Stmt>,
-    js: &Path,
+    declaration: Option<Declaration<'_>>,
     closure_paths: &mut HashSet<PathBuf>,
     closure_files: &mut Vec<(PathBuf, Vec<u8>)>,
 ) -> Faces {
-    let Some(dts) = declaration_for(js) else {
+    let Some(Declaration {
+        file: dts,
+        faces,
+        read,
+    }) = declaration
+    else {
         return Faces::new();
     };
-    let Ok(text) = std::fs::read_to_string(&dts) else {
-        return Faces::new();
-    };
-    let declared = read_declarations(&text);
     // a file read as absent still keys the build: a fix to it changes
     // what the program means
-    if closure_paths.insert(dts.clone()) {
-        closure_files.push((dts, text.as_bytes().to_vec()));
+    if closure_paths.insert(dts.to_path_buf()) {
+        closure_files.push((dts.to_path_buf(), read.text.as_bytes().to_vec()));
     }
-    let Ok(declared) = declared else {
+    let Ok(declared) = &read.declared else {
         return Faces::new();
     };
-    let faces = by_local(lib, declared.faces);
+    let faces = if faces {
+        by_local(lib, declared.faces.clone())
+    } else {
+        Faces::new()
+    };
     if declared.types {
-        lib.extend(type_decls(ast, &text).into_iter().map(exported));
+        lib.extend(type_decls(ast, &read.text).into_iter().map(exported));
     }
     faces
 }
@@ -105,13 +113,15 @@ pub(super) struct Declared {
 }
 
 /// Parse the declaration file `text` apart from the program's arena,
-/// so a file read as absent leaves no trace in it.
-pub(super) fn read_declarations(text: &str) -> Result<Declared, String> {
+/// so a file read as absent leaves no trace in it: the arena, and the
+/// file's statements.
+fn parse_apart(text: &str) -> Result<(Ast, Vec<Stmt>), String> {
     let dialect = parser::Dialect::Dts;
     let tokens = lexer::tokenize_as(text, false, dialect)?;
     let mut scratch = Ast::default();
     let at = parser::parse_into_as(text, &tokens, &mut scratch, dialect)?;
-    declared(scratch.stmts.drain(at..).collect())
+    let stmts = scratch.stmts.split_off(at);
+    Ok((scratch, stmts))
 }
 
 /// The type declarations of the declaration file `text`, parsed into the

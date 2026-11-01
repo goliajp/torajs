@@ -103,7 +103,7 @@ fn walk(
     dyn_off: bool,
 ) -> Result<Option<(assemble::ClosureFiles, bool)>, String> {
     tsconfig::reset();
-    let mut st = resolve_state::ResolveState::new(ast, base_dir, conditions, dyn_off);
+    let mut st = resolve_state::ResolveState::new(ast, base_dir, entry, conditions, dyn_off);
     let (entry_seed, dyn_table) = seed_requests(
         ast,
         base_dir,
@@ -114,9 +114,7 @@ fn walk(
     )?;
     // The dynamic-import candidates are the worklist's tail (one per
     // `dyn_roots` entry) — held back until the static closure drains.
-    let mut dyn_work = st
-        .work
-        .split_off(st.work.len() - entry_seed.dyn_roots.len());
+    let mut dyn_work = (st.work).split_off(st.work.len() - entry_seed.dyn_roots.len());
 
     while let Some(WorkItem {
         path: target_path,
@@ -127,7 +125,7 @@ fn walk(
         ns_star_feed,
         types_only,
         ..
-    }) = pop_phased(&mut st, &mut dyn_work)
+    }) = st.pop_request(&mut dyn_work)
     {
         if types_only {
             types_lane::walk_types(ast, &mut st, &target_path, base_dir, conditions)?;
@@ -310,7 +308,7 @@ mod types_lane;
 mod work_item;
 use inject_export::{decl_name, inject_bare_exported_decl, inject_export_inner};
 use lib_walk::{LibRequest, walk_lib_stmt};
-use load_lib::{pop_phased, seed_requests};
+use load_lib::seed_requests;
 use resolve_helpers::{NsAccum, queue_reexport, queue_star_reexport};
 pub use resolve_path::DEFAULT_CONDITIONS;
 use resolve_path::resolve_path;

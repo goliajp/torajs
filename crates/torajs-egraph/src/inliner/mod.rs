@@ -53,9 +53,11 @@ mod splice;
 mod splice2;
 mod splice2_emit;
 mod stats;
+mod units;
 
 use crate::cost::{Cost, cost_of_kind};
 use torajs_core::ssa::{FuncId, Function, InstKind, Module, Operand, ValueId};
+use units::{never_inlined, suspends};
 
 /// `(block index, site index, callee, call args, call result)` of one
 /// call site the inliner splices
@@ -170,6 +172,11 @@ pub enum SkipReason {
     /// is re-entered through its own frame, which a splice into the
     /// caller would not have. Such a function still inlines others.
     Suspends,
+    /// The callee is the dead-zone raise of the bindings a dynamic
+    /// import initializes (`torajs_core::ast::is_dyn_init_raise_fn`):
+    /// every site is the cold arm of a guard, and spliced in, each
+    /// would carry the error's construction and throw.
+    RaiseUnit,
 }
 
 /// Sum `cost_of_kind` over every instruction in every block of `func`.
@@ -186,30 +193,6 @@ pub fn callee_body_cost(func: &Function) -> Cost {
         }
     }
     total
-}
-
-/// Whether `func` parks anywhere (an `InstKind::Suspend` in its body).
-fn suspends(func: &Function) -> bool {
-    (func.blocks.iter().flat_map(|b| &b.insts)).any(|i| matches!(i.kind, InstKind::Suspend(..)))
-}
-
-/// Why a direct call of `callee_id` stays a call whatever the budget:
-/// there is no body, it parks, or it is a unit kept whole on purpose.
-fn never_inlined(module: &Module, callee_id: FuncId, parks: &[bool]) -> Option<SkipReason> {
-    let callee = &module.funcs[callee_id.0 as usize];
-    if callee.is_declaration() {
-        Some(SkipReason::CalleeIsDeclaration)
-    } else if parks[callee_id.0 as usize] {
-        Some(SkipReason::Suspends)
-    } else if callee.name == torajs_core::ast::CLASS_PROLOGUE_FN {
-        Some(SkipReason::LinkJudgedUnit)
-    } else if callee.name.starts_with(torajs_core::ssa::TAIL_COPY_PREFIX) {
-        Some(SkipReason::TailUnit)
-    } else if module.class_drop_fns.contains(&callee_id) {
-        Some(SkipReason::ClassDropUnit)
-    } else {
-        None
-    }
 }
 
 /// Classify every `InstKind::Call` site in `module.funcs[caller_idx]`

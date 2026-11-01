@@ -89,10 +89,13 @@ pub(crate) fn collect_toplevel_globals(
             // path: the checker registers it Any (annotation wins),
             // so named-fn reads expect a boxed slot, not a folded
             // scalar.
+            // A candidate's binding initialized at its import takes
+            // that store in a slot (reads may still fold the literal).
             if init_is_inline_literal
                 && !*mutable
                 && type_ann.as_deref() != Some("any")
                 && !ns_live.contains(name)
+                && !ast.deferred_inits.contains_key(name)
             {
                 continue;
             }

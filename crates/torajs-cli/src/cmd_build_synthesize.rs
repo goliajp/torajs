@@ -20,10 +20,11 @@
 //! user-main rename pass.
 
 use torajs_codegen::CompiledFunction;
-use torajs_codegen::enc::{
-    add_imm, b_imm26, bl_imm26, mrs_fpcr, msr_fpcr, orr_imm_bit, ret as enc_ret, str_x_imm12,
-};
 use torajs_codegen::frame::FrameLayout;
+use torajs_codegen::isa::arm64::enc::{
+    add_imm, b_imm26, bl_imm26, ldp_post_index, mrs_fpcr, msr_fpcr, orr_imm_bit, ret as enc_ret,
+    stp_pre_index, str_x_imm12,
+};
 use torajs_codegen::reg::Gpr;
 use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 use torajs_link::format::ObjectFormat;
@@ -132,9 +133,7 @@ pub(crate) fn synthesize_main_argv_wrapper<F: ObjectFormat>(init_argv: bool) -> 
     //   full word: 1010 1001 1011 1010 0111 1011 1111 1101 = 0xA9BA7BFD
     // Easier to hand-pick the matching pre-index pattern. Use enc::
     // stp_pre_index when available; otherwise inline the constant.
-    bytes.extend_from_slice(
-        &torajs_codegen::enc::stp_pre_index(Gpr::X29, Gpr::X30, Gpr::SP, -48).to_le_bytes(),
-    );
+    bytes.extend_from_slice(&stp_pre_index(Gpr::X29, Gpr::X30, Gpr::SP, -48).to_le_bytes());
     // mov x29, sp  =  add x29, sp, #0
     bytes.extend_from_slice(&add_imm(Gpr::X29, Gpr::SP, 0).to_le_bytes());
     // str x0, [sp, #16]  / str x1, [sp, #24]
@@ -149,9 +148,7 @@ pub(crate) fn synthesize_main_argv_wrapper<F: ObjectFormat>(init_argv: bool) -> 
     let user_main_bl_off = bytes.len() as u32;
     bytes.extend_from_slice(&bl_imm26(0).to_le_bytes());
     // ldp x29, x30, [sp], #48  — post-index frame release
-    bytes.extend_from_slice(
-        &torajs_codegen::enc::ldp_post_index(Gpr::X29, Gpr::X30, Gpr::SP, 48).to_le_bytes(),
-    );
+    bytes.extend_from_slice(&ldp_post_index(Gpr::X29, Gpr::X30, Gpr::SP, 48).to_le_bytes());
     // ret x30
     bytes.extend_from_slice(&enc_ret(Gpr::X30).to_le_bytes());
     CompiledFunction {
@@ -195,15 +192,11 @@ pub(crate) fn synthesize_main_argv_wrapper<F: ObjectFormat>(init_argv: bool) -> 
 fn synthesize_main_plain_wrapper() -> CompiledFunction {
     let mut bytes = Vec::with_capacity(32);
     push_fpcr_default_nan(&mut bytes);
-    bytes.extend_from_slice(
-        &torajs_codegen::enc::stp_pre_index(Gpr::X29, Gpr::X30, Gpr::SP, -16).to_le_bytes(),
-    );
+    bytes.extend_from_slice(&stp_pre_index(Gpr::X29, Gpr::X30, Gpr::SP, -16).to_le_bytes());
     bytes.extend_from_slice(&add_imm(Gpr::X29, Gpr::SP, 0).to_le_bytes());
     let user_main_bl_off = bytes.len() as u32;
     bytes.extend_from_slice(&bl_imm26(0).to_le_bytes());
-    bytes.extend_from_slice(
-        &torajs_codegen::enc::ldp_post_index(Gpr::X29, Gpr::X30, Gpr::SP, 16).to_le_bytes(),
-    );
+    bytes.extend_from_slice(&ldp_post_index(Gpr::X29, Gpr::X30, Gpr::SP, 16).to_le_bytes());
     bytes.extend_from_slice(&enc_ret(Gpr::X30).to_le_bytes());
     CompiledFunction {
         name: ENTRY_SYM.to_string(),

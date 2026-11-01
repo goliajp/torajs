@@ -1,0 +1,1 @@
+{ "name": "app", "type": "module", "imports": { "#lib": "./src/lib.js" } }

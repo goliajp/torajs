@@ -33,7 +33,8 @@ pub(super) fn seed_requests(
     String,
 > {
     if !entry.is_some_and(super::declaration::is_javascript) {
-        ast.declared_faces.typescript_source(0..ast.exprs.len());
+        let exprs = 0..ast.exprs.len();
+        (ast.declared_faces).typescript_source(exprs, &ast.exprs, &ast.stmts);
     }
     super::load_json::json_requests::check(&ast.stmts, base_dir, conditions)?;
     let mut entry_seed =
@@ -101,6 +102,20 @@ pub(super) fn pop_phased(
 }
 
 impl ResolveState {
+    /// The next request ([`pop_phased`]), the module's declaration file
+    /// read for its requester: the module last walked, which stamps the
+    /// requests it queued (`work_item::stamp_from`).
+    pub(super) fn pop_request(&mut self, dyn_work: &mut VecDeque<WorkItem>) -> Option<WorkItem> {
+        super::work_item::stamp_from(&mut self.work, &self.walked);
+        super::work_item::stamp_from(dyn_work, &self.walked);
+        let w = pop_phased(self, dyn_work)?;
+        let by = w.from.clone().unwrap_or_else(|| self.walked.clone());
+        self.note_declaration(&w.path, &by);
+        self.walked = super::work_item::Requester::of(&w.path, &self.walked.dir);
+        super::declaration::asked::walking(self.walked.javascript);
+        Some(w)
+    }
+
     /// The section a value walk loads ([`load_lib_section`]), its
     /// `type: "json"` requests checked (`json_requests::check`).
     pub(super) fn load_walked(
@@ -110,27 +125,49 @@ impl ResolveState {
         base_dir: &Path,
         conditions: &[&str],
     ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
-        let loaded = load_lib_section(
+        let loaded = self.load_section(ast, target_path, base_dir)?;
+        super::load_json::json_requests::check(&loaded.0, &loaded.2, conditions)?;
+        Ok(loaded)
+    }
+
+    /// [`load_lib_section`] with the module's declaration file as now
+    /// known, noting a JavaScript module loaded without one.
+    pub(super) fn load_section(
+        &mut self,
+        ast: &mut Ast,
+        path: &Path,
+        base_dir: &Path,
+    ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
+        let declaration = self.declarations.file(path);
+        if super::declaration::is_javascript(path) {
+            if declaration.is_some() {
+                self.undeclared.remove(path);
+            } else {
+                self.undeclared.insert(path.to_path_buf());
+            }
+        }
+        load_lib_section(
             ast,
-            target_path,
+            path,
             base_dir,
+            declaration,
             &mut self.closure_paths,
             &mut self.closure_files,
             &mut self.declared_faces,
-        )?;
-        super::load_json::json_requests::check(&loaded.0, &loaded.2, conditions)?;
-        Ok(loaded)
+        )
     }
 }
 
 /// Read, tokenize, and parse one module file into the shared arena,
 /// recording it for the compile-closure cache key; answers the
 /// drained lib section, the arena offset its expressions start at,
-/// and the directory its own imports resolve against.
+/// and the directory its own imports resolve against. `declaration` is
+/// the module's declaration file.
 pub(super) fn load_lib_section(
     ast: &mut Ast,
     target_path: &Path,
     base_dir: &Path,
+    declaration: Option<super::declaration::Declaration<'_>>,
     closure_paths: &mut HashSet<PathBuf>,
     closure_files: &mut Vec<(PathBuf, Vec<u8>)>,
     declared_faces: &mut HashMap<PathBuf, super::declaration::Faces>,
@@ -177,8 +214,8 @@ pub(super) fn load_lib_section(
     crate::ast::desugar_jsx(ast, lib_expr_offset, lib_offset, &src_text)
         .map_err(|e| format!("import {}: {e}", target_path.display()))?;
     if !super::declaration::is_javascript(target_path) {
-        ast.declared_faces
-            .typescript_source(lib_expr_offset..ast.exprs.len());
+        let exprs = lib_expr_offset..ast.exprs.len();
+        (ast.declared_faces).typescript_source(exprs, &ast.exprs, &ast.stmts[lib_offset..]);
     }
     ast.jsx_at = entry_jsx_at;
     ast.jsx_pragmas = entry_pragmas;
@@ -248,7 +285,7 @@ pub(super) fn load_lib_section(
     let faces = super::declaration::faces_for(
         ast,
         &mut lib_section,
-        target_path,
+        declaration,
         closure_paths,
         closure_files,
     );

@@ -6,6 +6,7 @@
 //! `any`. TS still types such a call by the declared return, so every
 //! program it rejects on that type stays rejected here.
 
+use torajs_codegen::isa::{Arm64, Isa};
 use torajs_core::ast::Ast;
 use torajs_core::ssa::{InstKind, Module, Type};
 use torajs_core::{check, lexer, parser, ssa_lower};
@@ -30,7 +31,7 @@ fn check_err(src: &str) -> String {
 fn lower(src: &str) -> Module {
     let ast = desugared(src);
     let artifacts = check::check_with_arity(&ast).expect("fixture checks");
-    ssa_lower::lower_with_arity(&ast, &artifacts)
+    ssa_lower::lower_with_arity(&ast, &artifacts, Arm64::FACTS)
 }
 
 /// The return type of every lowered function whose name starts with

@@ -1,8 +1,9 @@
 # torajs-x509
 
 X.509 certificate path validation for TLS server certificates, for
-`no_std` Rust with no allocator and no unsafe code. The only dependency is `torajs-crypto`, which provides the hashes
-and the signature arithmetic.
+`no_std` Rust with no allocator and no unsafe code. The only dependency
+is `torajs-crypto`, which provides the hashes and the signature
+arithmetic.
 
 The crate contains:
 
@@ -33,7 +34,43 @@ The crate contains:
   the names of a certificate.
 - `TrustAnchor`, `Verifier` and `Budget`: certification path building and
   validation from a server certificate to a set of trust anchors, with
-  limits on the work one validation may do.
+  limits on the work one validation may do; a valid path comes back as a
+  `VerifiedPath`.
+
+## Usage
+
+```rust
+use torajs_x509::{Cert, Error, ServerName, TrustAnchor, UnixTime, Verifier};
+
+/// Loads the platform's roots once, at start-up.
+fn load_roots(ders: &[Vec<u8>], now: UnixTime) -> Vec<TrustAnchor<'_>> {
+    // expired, non-CA and malformed roots are left out
+    ders.iter()
+        .filter_map(|der| TrustAnchor::from_root_cert_der(der, now).ok())
+        .collect()
+}
+
+/// Checks the certificates a TLS server sent, end entity first.
+fn check_server(
+    roots: &[TrustAnchor<'_>],
+    chain: &[&[u8]],
+    host: &str,
+    now: UnixTime,
+) -> Result<(), Error> {
+    let (leaf, intermediates) = chain.split_first().ok_or(Error::BadDer)?;
+    let leaf = Cert::parse(leaf)?;
+    let name = ServerName::try_from(host)?;
+    let path = Verifier::new(roots).verify_server_cert(&leaf, intermediates, &name, now)?;
+    // the path found: end entity, intermediates in order, anchor
+    let _depth = path.intermediates().len();
+    Ok(())
+}
+```
+
+`now` is the caller's clock as seconds since the Unix epoch
+(`UnixTime::from_secs`). The crate reads no clock, opens no file and
+never allocates; the roots come from the caller (the platform's store, a
+bundled list, or a single pinned root).
 
 ## Certificate parsing
 
@@ -48,7 +85,7 @@ not depend on the rest of a path:
 | issuer, subject | kept as their whole DER encoding |
 | validity | `UTCTime` or `GeneralizedTime`, either for any date, as rustls/webpki and Go accept; RFC 5280 §4.1.2.5 makes the choice by year a rule for the issuing CA |
 | `issuerUniqueID`, `subjectUniqueID` | skipped |
-| extensions | an empty list is accepted (Go and webpki accept it; RFC 5280 forbids it to issuers); `critical` written out as `FALSE` is accepted; key usage, subject alternative name, basic constraints, name constraints and extended key usage are kept; any other extension is ignored when non-critical and gives `UnsupportedCriticalExtension` when critical (RFC 5280 §4.2) |
+| extensions | an empty list is accepted (Go and webpki accept it; RFC 5280 forbids it to issuers); `critical` written out as `FALSE` is accepted; key usage, subject alternative name, basic constraints, name constraints and extended key usage are kept; any other extension is ignored when non-critical; when critical, an authority or subject key identifier gives `CriticalAuthorityKeyIdentifier` / `CriticalSubjectKeyIdentifier` (RFC 5280 §4.2.1.1, §4.2.1.2 forbid it) and anything else `UnsupportedCriticalExtension` (RFC 5280 §4.2) |
 | repeated extensions | any `id-ce` (2.5.29) or `id-pe` (1.3.6.1.5.5.7.1) extension with a last arc below 128 (every standard one) appearing twice gives `MalformedExtensions`; other extensions are ignored and not compared, so parsing time stays linear in the certificate size |
 | the whole input | no bytes after the certificate, after `tbsCertificate` or inside any field (`TrailingData`) |
 
@@ -152,14 +189,31 @@ ignores critical extensions it does not process, since only those three
 fields are used (RFC 5280 §6.1.1 (d)). It also keeps the certificate's
 `notAfter`, which path validation does not read, so that whoever loads a
 set of trusted roots can leave out the expired ones; `TrustAnchor::new`
-builds an anchor from the three parts. `Verifier::new(&anchors)` then
-checks a server certificate:
+builds an anchor from the three parts.
 
-```rust,ignore
-let leaf = Cert::parse(leaf_der)?;
-let name = ServerName::try_from("example.com")?;
-Verifier::new(&anchors).verify_server_cert(&leaf, &intermediates, &name, now)?;
-```
+`TrustAnchor::from_root_cert_der(der, now)` is the constructor for
+loading a store of trusted roots, such as the platform's. It refuses the
+roots that BoringSSL refuses as trust anchors, each with its own error:
+
+| root | error |
+|---|---|
+| fails `Cert::parse`: version other than 3, malformed, or a critical extension the crate does not process | the parse error, among them `UnsupportedCriticalExtension` |
+| a critical authority key identifier | `CriticalAuthorityKeyIdentifier` |
+| a critical subject key identifier | `CriticalSubjectKeyIdentifier` |
+| `now` after `notAfter` | `CertExpired` |
+| no basic constraints extension | `RootMissingBasicConstraints` |
+| basic constraints without `cA` | `RootNotCa` |
+| a key usage extension without `keyCertSign` | `IssuerNotCertSigner` |
+
+`now` is the caller's time at loading. `notBefore` is not compared: a
+store is loaded once and used for a long time. A root left out here is
+one no path can end at, so validation then fails with `UnknownIssuer`.
+
+`Verifier::new(&anchors)` then checks a server certificate with
+`verify_server_cert(&leaf, &intermediates, &name, now)` (see Usage), or
+without the name with `verify_chain`. Both return the `VerifiedPath`
+found: the end entity, the intermediates from its issuer upwards, and the
+trust anchor.
 
 `intermediates` are the DER certificates the peer sent, in any order;
 unused ones are ignored, and a malformed one is a candidate refused with
@@ -173,7 +227,7 @@ key of a certificate already in the path is skipped, which breaks loops.
 |---|---|
 | end entity | `notBefore ≤ now ≤ notAfter`; `id-kp-serverAuth` listed if extended key usage is present; the name, by `verify_is_valid_for_name`. Basic constraints and key usage are not read |
 | each intermediate | `notBefore ≤ now ≤ notAfter`; basic constraints present with `cA` (else `EndEntityUsedAsCa`); `pathLenConstraint`, when present, at least the number of non-self-issued intermediates below it; `keyCertSign` if key usage is present (else `IssuerNotCertSigner`); `id-kp-serverAuth` if extended key usage is present; its name constraints over the certificates below it |
-| trust anchor | its name constraints over the whole path; nothing else: its validity period, basic constraints, key usage and extended key usage are not read, as in rustls/webpki |
+| trust anchor | its name constraints over the whole path; nothing else: its validity period, basic constraints, key usage and extended key usage are not read, as in rustls/webpki (`from_root_cert_der` checks some of them once, at loading) |
 | every link | the child's signature under the issuer's key, by `verify_signature` |
 
 Name constraints apply to every certificate below the constraining one
@@ -214,26 +268,6 @@ was. A candidate issuer that passes its own checks but has nothing above
 it also counts as `UnknownIssuer`, so a path that reaches a missing
 issuer halfway reports `UnknownIssuer` unless some other candidate was
 refused for a reason of its own.
-
-## Usage
-
-```rust
-use torajs_x509::UnixTime;
-use torajs_x509::der::Reader;
-
-// Validity ::= SEQUENCE { notBefore UTCTime, notAfter GeneralizedTime }
-let mut input = vec![0x30, 0x20, 0x17, 0x0d];
-input.extend_from_slice(b"490101000000Z");
-input.extend_from_slice(&[0x18, 0x0f]);
-input.extend_from_slice(b"20500101000000Z");
-
-let (not_before, not_after) = Reader::read_all(&input, |r| {
-    r.read_sequence(|r| Ok((r.read_time()?, r.read_time()?)))
-})
-.unwrap();
-assert_eq!(not_before, UnixTime::from_secs(2_493_072_000));
-assert_eq!(not_after, UnixTime::from_secs(2_524_608_000));
-```
 
 ## Signature verification
 
@@ -302,20 +336,63 @@ Time parsing follows RFC 5280 §4.1.2.5:
 The rule that dates from 1950 to 2049 must use `UTCTime` is not enforced,
 neither by `der` nor by certificate parsing (see above).
 
-## Non-goals of this version
+## Security model
 
-SHA-224, Ed25519 and P-521 signatures, RSA-PSS-restricted public keys and
-RSA moduli above 4096 bits are not yet supported. Out of scope
-altogether: CRL and OCSP revocation checking, Certificate Transparency,
-certificate policies and policy constraints, and `emailAddress`
-attributes of the subject under `rfc822Name` constraints.
+- Every input is untrusted. Certificates, extensions and keys are read
+  through the DER reader, which checks each length against the input
+  left and refuses anything that is not DER; a malformed input gives an
+  `Error`, and `Cert::parse` copies nothing.
+- `#![forbid(unsafe_code)]`, no allocation, no global state, no I/O and
+  no clock. The time is the caller's: a wrong clock makes expired
+  certificates valid.
+- The work of one validation is bounded by a `Budget` (100 signature
+  verifications, 200 000 path building steps, 250 000 name constraint
+  comparisons by default) and the path by `MAX_PATH_INTERMEDIATES`, on
+  the stack. Each step parses the peer's intermediates again, so the TLS
+  layer must also bound the size of the Certificate message.
+- Anything the crate cannot apply fails closed: an unknown critical
+  extension refuses the certificate (except in a trust anchor built with
+  `TrustAnchor::from_cert_der`, which ignores it as described above), and
+  a name constraint of a type it
+  does not compare (`directoryName`, `uniformResourceIdentifier`,
+  `rfc822Name`, others) refuses every name of that type.
+- Only certificates and public keys are processed, all public data, so
+  the code is not written to run in constant time.
+- Policy is the caller's: a minimum RSA modulus size, the pairing of
+  curves and hashes that TLS 1.3 requires (RFC 8446 §4.2.3), whether the
+  end entity's key usage allows `digitalSignature`, and revocation.
+- Tests run over x509-limbo, Project Wycheproof and certificates made
+  with OpenSSL (see Testing). The parsers have not been fuzzed.
 
-Known differences from what x509-limbo expects, by kind, with what
-BoringSSL (which bun uses) and rustls/webpki do:
+## Non-goals
+
+Not done by this crate, with what happens instead:
+
+- CRL and OCSP revocation checking, and Certificate Transparency: a
+  revoked or unlogged certificate is accepted.
+- Certificate policies and policy constraints: not read; a critical
+  policy extension gives `UnsupportedCriticalExtension`.
+- Comparing `directoryName` name constraints: any such constraint fails
+  every subject it would apply to. `emailAddress` attributes of the
+  subject are not checked against `rfc822Name` constraints.
+- The subject common name as a host name: only the subject alternative
+  name is matched (RFC 9525 §6.1), so a certificate with no DNS or IP
+  entry fails with `CertNotValidForName`, where bun and Node fall back to
+  the common name.
+- Ed25519, P-521 and SHA-224 signatures, keys identified by
+  `id-RSASSA-PSS`, and RSA moduli above 4096 bits:
+  `UnsupportedSignatureAlgorithm` or `UnsupportedPublicKey`. MD5 and SHA-1
+  are refused by design.
+- Matching issuers by authority and subject key identifiers: issuers are
+  found by subject name, byte for byte.
+
+### Known differences from x509-limbo
+
+The kinds of case where the result differs from what x509-limbo expects,
+with what BoringSSL (which bun uses) and rustls/webpki do:
 
 | kind | here | BoringSSL | rustls/webpki |
 |---|---|---|---|
-| trust anchor that is expired, lacks basic constraints, has inconsistent CA extensions, or carries a critical AKI, SKI or unknown extension (6 cases) | accepted: only the anchor's subject, key and name constraints are used | refuses | accepts |
 | trust anchor with non-critical basic constraints, an extended key usage, or an RSA modulus that is not a multiple of 8 bits (3) | accepted | accepts | accepts |
 | RSA key below 2048 bits in the root (1) or the end entity (1) | accepted: signatures verify with 1024 to 4096 bits; a floor belongs to the TLS policy | accepts | refuses the root's signatures, accepts the end entity |
 | P-192 or DSA end-entity key (2) | the chain is accepted; the key is not supported, so a TLS handshake signed with it fails | accepts | accepts |
@@ -323,10 +400,14 @@ BoringSSL (which bun uses) and rustls/webpki do:
 | CA certificate (2) or `keyCertSign` (1) in the end entity | accepted | accepts | refuses a CA, accepts `keyCertSign` |
 | `directoryName` constraint that permits the subject (1) | refused: directory names are not compared, so any `directoryName` constraint fails closed | accepts | refuses |
 
-The trust anchor checks of the first row are left to whoever loads the
-trusted roots, which can drop such roots before they become anchors. The
-last row is a compatibility gap with BoringSSL. Each case is listed in
-the x509-limbo results under Testing.
+The test runner loads each case's trusted roots with
+`TrustAnchor::from_root_cert_der` at the case's validation time, as a
+TLS client loads its root store, so the six cases whose root BoringSSL
+refuses (expired, no basic constraints, `cA` with a key usage lacking
+`keyCertSign`, an unknown critical extension, a critical authority or
+subject key identifier) are refused and match the corpus. The last row
+is a compatibility gap with BoringSSL. Each case is listed in the
+x509-limbo results under Testing.
 
 ## Testing
 
@@ -368,7 +449,10 @@ leaves: a valid chain and name, intermediates in any order with
 duplicates, unrelated and malformed entries, missing issuers, the
 validity boundaries, extended key usage, a wrong anchor key, depth and
 budget limits, anchor name constraints, a CA certificate as the end
-entity, and the error a malformed intermediate gives.
+entity, and the error a malformed intermediate gives. Loading roots with
+`from_root_cert_der` is tested on each refusal over assembled
+certificates, at the `notAfter` boundary, and on the roots of the six
+x509-limbo cases above, each with its expected error.
 
 It also runs over the x509-limbo corpus
 (https://github.com/C2SP/x509-limbo, Apache-2.0). The 183 server cases
@@ -382,13 +466,13 @@ taken on 2026-11-01 from the main branch at
 test reads it from the path in `LIMBO_JSON`. Cases for client
 certificates, CRLs, live network chains and ML-DSA are out of scope,
 which leaves 9755. Of those, every case that expects success is accepted
-except 1, and every case that expects failure is refused except 53; all
-54 are listed in `tests/limbo/known.rs` with the reason, and the run fails
+except 1, and every case that expects failure is refused except 47; all
+48 are listed in `tests/limbo/known.rs` with the reason, and the run fails
 if any other case differs from its expectation, a listed one starts to
 match it, or a listed one is no longer in the corpus. The 1 refused is a
-`directoryName` constraint that would permit the subject. The 53 accepted
-are the kinds in the table under Non-goals: trust anchor requirements
-(9), RSA keys below 2048 bits (2), P-192 and DSA end-entity keys (2),
+`directoryName` constraint that would permit the subject. The 47 accepted
+are the kinds in the table under Known differences from x509-limbo:
+trust anchor requirements (3), RSA keys below 2048 bits (2), P-192 and DSA end-entity keys (2),
 rules this crate does not enforce (37), and a CA certificate or
 `keyCertSign` in the end entity (3); three of them are expected the other
 way by a conflicting case in the corpus (`rfc5280::eku::ee-without-eku`,

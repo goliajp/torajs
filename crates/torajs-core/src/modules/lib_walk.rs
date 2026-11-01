@@ -17,6 +17,7 @@ use super::{
     queue_star_reexport,
 };
 
+mod defer_init;
 mod import_clause;
 mod side_effect;
 use import_clause::walk_import_clause;
@@ -68,8 +69,9 @@ pub(super) struct LibRequest<'a> {
     /// completion rejecting the promise — when the `import()` is
     /// evaluated (§16.2.1.5.3; `dyn_import_eval`, `dyn_body`). A
     /// static request's walk injects them in place instead (see
-    /// `evaluate`).
-    pub(super) deferred: Option<&'a mut Vec<Stmt>>,
+    /// `evaluate`). A candidate's declarations land as usual, and with
+    /// the switch on their initializations wait here too (`defer_init`).
+    pub(super) deferred: Option<super::dyn_body::Deferred<'a>>,
     /// This walk runs the module body (see `LaneShape::evaluate`):
     /// its non-declaration statements inject in source order.
     pub(super) evaluate: bool,
@@ -106,6 +108,24 @@ pub(super) fn walk_lib_stmt(
     if req.side_effect_only {
         return inject_side_effect_stmt(work, target_dir, injections, s, req);
     }
+    let waiting = defer_init::waiting_init(ast, &req.deferred, &s);
+    let before = injections.len();
+    walk_value_stmt(ast, work, target_dir, injections, s, req)?;
+    if let (Some(init), Some(deferred)) = (waiting, req.deferred.as_mut()) {
+        defer_init::defer(ast, &injections[before..], init, deferred);
+    }
+    Ok(())
+}
+
+/// One statement of a walk that is not a side-effect walk.
+fn walk_value_stmt(
+    ast: &mut Ast,
+    work: &mut VecDeque<WorkItem>,
+    target_dir: &Path,
+    injections: &mut Vec<Stmt>,
+    s: Stmt,
+    req: &mut LibRequest<'_>,
+) -> Result<(), String> {
     match s {
         s @ Stmt::ImportDecl { .. } => walk_import_clause(work, target_dir, s, req)?,
         Stmt::ExportDecl {
@@ -231,9 +251,9 @@ pub(super) fn walk_lib_stmt(
             // and stays with the decl lane.
             if !matches!(other, Stmt::Multi(_))
                 && decl_name(&other).is_none()
-                && let Some(deferred) = req.deferred.as_deref_mut()
+                && let Some(deferred) = req.deferred.as_mut()
             {
-                deferred.push(other);
+                deferred.stmts.push(other);
                 return Ok(());
             }
             if req.evaluate && decl_name(&other).is_none() {

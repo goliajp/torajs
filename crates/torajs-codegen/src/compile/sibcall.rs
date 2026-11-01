@@ -41,27 +41,27 @@ use torajs_core::ssa::id_hash::HashMap;
 use torajs_core::ssa::{Block, FuncId, Function, InstKind, Operand};
 
 use super::ModuleFacts;
-use super::call_args::has_stack_lane;
 use super::sibcall_shape::Shape;
 use super::throw_reg::Role;
+use crate::isa::arm64::call_args::has_stack_lane;
 use crate::regalloc::Assignment;
 
 pub(super) const ARITH_PAIR: &str = "__torajs_anyv_arith_pair";
 
-pub(super) enum Target<'a> {
+pub(crate) enum Target<'a> {
     Func(FuncId),
     Ptr(&'a Operand),
 }
 
-pub(super) struct Sibling<'a> {
+pub(crate) struct Sibling<'a> {
     /// index of the call in the block; what follows it is not emitted
-    pub(super) at: usize,
-    pub(super) target: Target<'a>,
-    pub(super) args: &'a [Operand],
+    pub(crate) at: usize,
+    pub(crate) target: Target<'a>,
+    pub(crate) args: &'a [Operand],
 }
 
 /// The block's sibling call, if it has one.
-pub(super) fn plan<'a>(
+pub(crate) fn plan<'a>(
     func: &Function,
     block: &'a Block,
     blocks_by_id: &HashMap<u32, &Block>,
@@ -114,8 +114,8 @@ pub(super) fn plan<'a>(
 #[cfg(test)]
 mod tests {
     use super::super::{ModuleFacts, compile_function_in};
-    use crate::enc::{blr_reg, br_reg};
     use crate::isa::Arm64;
+    use crate::isa::arm64::enc::{blr_reg, br_reg};
     use crate::reg::Gpr;
     use crate::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_core::ssa::{

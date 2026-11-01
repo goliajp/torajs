@@ -11,7 +11,7 @@ use super::tdz_reads::collect_bound_names;
 use super::{Ast, Expr, ExprId, Param, Stmt};
 
 mod rewrite;
-pub(super) use rewrite::rewrite_site;
+pub(super) use rewrite::{dead_copy, rewrite_sites};
 
 /// Entry — settle the closure reads of every binding `body` declares.
 pub(super) fn flag_closure_reads(ast: &mut Ast, body: &mut Vec<Stmt>) {
@@ -75,9 +75,7 @@ fn flag_list(
         }
         *counter += 1;
         let flag = format!("__tdz{}_{name}", *counter);
-        for site in sites {
-            rewrite_site(ast, site, &name, &flag);
-        }
+        rewrite_sites(ast, sites, &name, &flag);
         flagged.push((j, flag));
     }
     // Back to front, so earlier indices stay valid; the flag

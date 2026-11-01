@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to `torajs-tls` are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- `codec`: `Reader` (`new`, `remaining`, `is_empty`, `finish`,
+  `read_bytes`, `read_array`, `read_u8`, `read_u16`, `read_u24`,
+  `read_u8_prefixed`, `read_u16_prefixed`, `read_u24_prefixed`) and
+  `Writer` (`new`, `len`, `is_empty`, `written`, `put_bytes`, `put_u8`,
+  `put_u16`, `put_u24`, `put_u8_prefixed`, `put_u16_prefixed`,
+  `put_u24_prefixed`).
+- `record`: `HEADER_LEN`, `MAX_PLAINTEXT_LEN`, `MAX_CIPHERTEXT_LEN`,
+  `MIN_BUFFER_LEN` (also at the crate root); `ContentType`
+  (non-exhaustive, `TryFrom<u8>`, `From<ContentType> for u8`);
+  `RecordHeader` (`new`, `with_legacy_version`, `parse`,
+  `check_plaintext`, `encode`, `content_type`, `legacy_version`,
+  `fragment_len`, `record_len`); `RecordCipher` (`aes_128_gcm`,
+  `aes_256_gcm`, `chacha20_poly1305`, `sequence_number`, `seal`, `open`);
+  `Opened` (`content_type`, `range`).
+- `Alert` (`LEN`, `new`, `fatal`, `parse`, `encode`, `level`,
+  `description`), `AlertLevel` and `AlertDescription` (non-exhaustive,
+  conversions from and to `u8`, equality and hashing by code, `Display`
+  with the RFC 8446 names).
+- `Error` (non-exhaustive: `DecodeError`, `UnexpectedContentType`,
+  `RecordOverflow`, `BadRecordMac`, `MissingContentType`,
+  `EmptyFragment`, `SequenceExhausted`, `MessageTooLong`,
+  `BufferTooSmall`) and `Error::alert`.
+- Dependency on `torajs-crypto`.

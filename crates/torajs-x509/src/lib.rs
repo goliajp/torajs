@@ -16,7 +16,7 @@
 //! | [`ServerName`], [`DnsName`] | the name a client expects, and [`Cert::verify_is_valid_for_name`] to match it (RFC 9525 §6) |
 //! | [`NameConstraints`] | the name constraints extension and its check over a certificate's names (RFC 5280 §4.2.1.10) |
 //! | [`TrustAnchor`] | a trusted subject name, public key and optional name constraints (RFC 5280 §6.1.1 (d)) |
-//! | [`Verifier`] | certification path building and validation for TLS server certificates, with work limits set by a [`Budget`] |
+//! | [`Verifier`] | certification path building and validation for TLS server certificates, with work limits set by a [`Budget`]; a valid path comes back as a [`VerifiedPath`] |
 //! | [`UnixTime`] | seconds since the Unix epoch, parsed from `UTCTime` and `GeneralizedTime` as RFC 5280 §4.1.2.5 profiles them |
 //! | [`Error`] | why an input was rejected |
 //!
@@ -24,7 +24,7 @@
 //!
 //! ```
 //! use torajs_x509::UnixTime;
-//! use torajs_x509::der::{Reader, Tag};
+//! use torajs_x509::der::Reader;
 //!
 //! // Validity ::= SEQUENCE { notBefore UTCTime, notAfter GeneralizedTime }
 //! let mut input = vec![0x30, 0x20, 0x17, 0x0d];
@@ -34,10 +34,10 @@
 //!
 //! let (not_before, not_after) = Reader::read_all(&input, |r| {
 //!     r.read_sequence(|r| Ok((r.read_time()?, r.read_time()?)))
-//! })
-//! .unwrap();
+//! })?;
 //! assert_eq!(not_before, UnixTime::from_secs(2_493_072_000));
 //! assert_eq!(not_after, UnixTime::from_secs(2_524_608_000));
+//! # Ok::<(), torajs_x509::Error>(())
 //! ```
 
 #![no_std]
@@ -67,4 +67,9 @@ pub use error::Error;
 pub use name::{DnsName, NameConstraints, ServerName};
 pub use signature::verify_signature;
 pub use time::UnixTime;
-pub use verify::{MAX_PATH_INTERMEDIATES, Verifier};
+pub use verify::{Intermediates, MAX_PATH_INTERMEDIATES, VerifiedPath, Verifier};
+
+// the README's examples compile and run with the crate's doctests
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

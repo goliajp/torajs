@@ -27,10 +27,8 @@ use super::{Ast, Expr, Stmt, UnaryOp};
 
 mod scope_sites;
 
-pub(super) use scope_sites::ctor_field_inits;
-use scope_sites::{
-    Site, collect_expr_fns_only, collect_stmt, collect_stmt_fns_only, list_declares,
-};
+use scope_sites::{Site, collect_expr_fns_only, collect_stmt, collect_stmt_fns_only};
+pub(super) use scope_sites::{ctor_field_inits, list_declares};
 
 /// Rewrite every write to `sn` inside `body`; answers how many.
 pub(crate) fn rewrite_self_name_writes(
@@ -89,7 +87,11 @@ pub(super) fn rewrite_writes_inside_functions_of_for(ast: &mut Ast, s: &Stmt, na
 }
 
 fn apply_const_sites(ast: &mut Ast, sites: &[Site], name: &str) {
+    // a candidate's initialization at its import is the `const`'s own
     for site in sites {
+        if ast.init_writes.contains(&site.eid) {
+            continue;
+        }
         let read = match site.value {
             Some(rhs) => {
                 let ident = ast.add_expr(Expr::Ident(name.to_string()));

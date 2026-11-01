@@ -9,15 +9,15 @@ use torajs_mmalloc::size_class::bucket_for;
 /// size class, a `{head, len}` stack of free blocks linked through
 /// the blocks, which every sized allocation pops first and every
 /// sized free pushes first.
-pub(super) const TLAB_SYM: &str = "___torajs_core_tlab";
+pub(crate) const TLAB_SYM: &str = "___torajs_core_tlab";
 const ALLOC_NAME: &str = "__torajs_obj_alloc";
 const FREE_NAME: &str = "__torajs_obj_drop_sized";
 
 /// The module's two object-cell intrinsics.
 #[derive(Debug, Clone, Copy)]
 pub struct CellOps {
-    pub(super) alloc: FuncId,
-    pub(super) free: FuncId,
+    pub(crate) alloc: FuncId,
+    pub(crate) free: FuncId,
 }
 
 impl CellOps {
@@ -44,7 +44,7 @@ impl CellOps {
     }
 
     /// The size class of the cell `kind` allocates or frees, when it
-    /// is a call [`super::cell_emit::try_emit`] opens inline.
+    /// is a call [`crate::isa::arm64::cell_emit::try_emit`] opens inline.
     pub(crate) fn inline_class(self, kind: &InstKind) -> Option<u32> {
         let InstKind::Call(fid, args) = kind else {
             return None;

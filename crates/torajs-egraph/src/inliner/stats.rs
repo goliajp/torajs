@@ -51,6 +51,8 @@ pub struct InlinerStats {
     pub skipped_class_drop_unit: u32,
     /// Sites rejected by `SkipReason::Suspends`.
     pub skipped_suspends: u32,
+    /// Sites rejected by `SkipReason::RaiseUnit`.
+    pub skipped_raise_unit: u32,
     /// Indirect call sites observed. Tracked separately from
     /// `candidates` because at Phase 0 they are categorically out of
     /// scope rather than a per-site cost-benefit miss.
@@ -112,6 +114,10 @@ impl InlinerStats {
                     SkipReason::Suspends => {
                         self.candidates += 1;
                         self.skipped_suspends += 1;
+                    }
+                    SkipReason::RaiseUnit => {
+                        self.candidates += 1;
+                        self.skipped_raise_unit += 1;
                     }
                 },
             }

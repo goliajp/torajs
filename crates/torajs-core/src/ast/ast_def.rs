@@ -1397,6 +1397,14 @@ pub struct Ast {
     /// candidate collection and `__torajs_dyn_import` dispatcher
     /// synthesis, so a program without dynamic import pays nothing.
     pub dyn_import_present: bool,
+    /// Initializers of a dynamic-import candidate's single-name `let` / `const`, by landed
+    /// name, run when the import is evaluated (§16.2.1.5.3); the declaration keeps one for
+    /// its type and only reserves the slot, and the binding is dead until its write runs.
+    pub deferred_inits: std::collections::HashMap<String, ExprId>,
+    /// The `Assign` of each such initialization: the one write a `const` takes.
+    pub init_writes: std::collections::HashSet<ExprId>,
+    /// The target `Ident` of each write in [`Ast::init_writes`].
+    pub init_write_targets: std::collections::HashSet<ExprId>,
     /// Byte range of each class declaration (`class` keyword through
     /// the body's closing brace), keyed by class name. Feeds the
     /// §20.2.3.5 class-constructor toString source: the class-register

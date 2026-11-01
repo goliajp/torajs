@@ -7,8 +7,9 @@
 //! use torajs_x509::oid;
 //!
 //! let encoded = [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
-//! let id = Reader::read_all(&encoded, |r| r.read_oid()).unwrap();
+//! let id = Reader::read_all(&encoded, |r| r.read_oid())?;
 //! assert_eq!(id, oid::SECP256R1);
+//! # Ok::<(), torajs_x509::Error>(())
 //! ```
 
 /// `id-ecPublicKey`, 1.2.840.10045.2.1 (RFC 5480 §2.1.1).
@@ -59,6 +60,9 @@ pub const SHA384: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02
 /// `id-sha512`, 2.16.840.1.101.3.4.2.3 (RFC 4055 §2.1).
 pub const SHA512: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03];
 
+/// `id-ce-subjectKeyIdentifier`, 2.5.29.14 (RFC 5280 §4.2.1.2).
+pub const SUBJECT_KEY_IDENTIFIER: &[u8] = &[0x55, 0x1d, 0x0e];
+
 /// `id-ce-keyUsage`, 2.5.29.15 (RFC 5280 §4.2.1.3).
 pub const KEY_USAGE: &[u8] = &[0x55, 0x1d, 0x0f];
 
@@ -70,6 +74,9 @@ pub const BASIC_CONSTRAINTS: &[u8] = &[0x55, 0x1d, 0x13];
 
 /// `id-ce-nameConstraints`, 2.5.29.30 (RFC 5280 §4.2.1.10).
 pub const NAME_CONSTRAINTS: &[u8] = &[0x55, 0x1d, 0x1e];
+
+/// `id-ce-authorityKeyIdentifier`, 2.5.29.35 (RFC 5280 §4.2.1.1).
+pub const AUTHORITY_KEY_IDENTIFIER: &[u8] = &[0x55, 0x1d, 0x23];
 
 /// `id-ce-extKeyUsage`, 2.5.29.37 (RFC 5280 §4.2.1.12).
 pub const EXTENDED_KEY_USAGE: &[u8] = &[0x55, 0x1d, 0x25];

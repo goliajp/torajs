@@ -36,16 +36,19 @@
 //! assert!(alice.public_key().verify(&sha384(b"message"), &sig).is_ok());
 //! ```
 //!
-//! Points are added with complete projective formulas and the scalar
-//! multiplication is the constant-time 5-bit signed window shared with
-//! P-256. [`PublicKey::from_sec1`] rejects coordinates of `p` or more,
-//! points off the curve and the point at infinity, so a [`PublicKey`]
-//! always lies in the prime-order group. [`PublicKey::verify`] checks a
-//! [`Signature`] read from strict DER ([`Signature::from_der`]) or from the
-//! fixed-length `r || s` form ([`Signature::from_bytes`]) against a digest
-//! the caller computed, usually with SHA-384. [`SecretKey::sign`] makes one
-//! with an RFC 6979 nonce over HMAC-SHA-384, hedged with 32 bytes from the
-//! caller's entropy source.
+//! Points are added with complete projective formulas, and both scalar
+//! multiplications are the constant-time ones of P-256: multiples of the
+//! generator use a comb over a precomputed table of 352 affine points (33
+//! KiB) with 6-bit signed windows, other points 5-bit signed windows over a
+//! 16-entry table built per call. [`PublicKey::from_sec1`] rejects
+//! coordinates of `p` or more, points off the curve and the point at
+//! infinity, so a [`PublicKey`] always lies in the prime-order group.
+//! [`PublicKey::verify`] checks a [`Signature`] read from strict DER
+//! ([`Signature::from_der`]) or from the fixed-length `r || s` form
+//! ([`Signature::from_bytes`]) against a digest the caller computed,
+//! usually with SHA-384. [`SecretKey::sign`] makes one with an RFC 6979
+//! nonce over HMAC-SHA-384, hedged with 32 bytes from the caller's entropy
+//! source.
 #![forbid(unsafe_code)]
 
 mod ecdsa;
@@ -55,6 +58,9 @@ mod inv_tests;
 mod params;
 #[cfg(test)]
 mod sign_tests;
+mod table_data;
+#[cfg(test)]
+mod table_tests;
 #[cfg(test)]
 mod tests;
 

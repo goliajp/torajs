@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 use crate::ast::Stmt;
 
 use super::WorkItem;
-use super::dyn_body::{Collect, DynBodies};
+use super::dyn_body::{Collect, Deferred, DynBodies};
 use super::resolve_state::ResolveState;
 
 mod helper;
@@ -141,7 +141,7 @@ pub(super) fn body_slot<'a>(
     dyn_bodies: &'a mut DynBodies,
     collect: Collect,
     target_path: &Path,
-) -> Option<&'a mut Vec<Stmt>> {
+) -> Option<Deferred<'a>> {
     if !matches!(collect, Collect::Waiting) {
         return dyn_bodies.slot(collect, target_path);
     }
@@ -159,5 +159,8 @@ pub(super) fn body_slot<'a>(
             });
             waiting.len() - 1
         });
-    Some(&mut waiting[k].body)
+    Some(Deferred {
+        stmts: &mut waiting[k].body,
+        inits: false,
+    })
 }

@@ -30,8 +30,8 @@ pub struct PinRegs {
 /// but a direct call (no address taken, no vtable row). `quiet` are the
 /// functions that name a member but never run (a method row's adapter
 /// while no name wakes the rows). `scalars` are the slots the cluster
-/// could keep in a register while it runs, most accessed first, at
-/// most two.
+/// could keep in a register while it runs, most accessed first; the
+/// e-graph keeps at most `TargetFacts::pin_scalars` of them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PinFact {
     pub sid: StructId,

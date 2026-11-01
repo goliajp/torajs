@@ -2,8 +2,11 @@
 //! secp384r1), as little-endian 64-bit limbs.
 #![forbid(unsafe_code)]
 
+use super::table_data::{ROUNDS, TABLE, TABLES};
 use crate::bn::Mont;
 use crate::ec::Curve;
+use crate::ec::comb;
+use crate::ec::point::Projective;
 
 /// The curve P-384.
 #[derive(Clone, Copy, Debug)]
@@ -70,5 +73,9 @@ impl Curve<6> for P384 {
 
     fn order_inv(a: &[u64; 6]) -> [u64; 6] {
         super::inv::order_inv(&Self::ORDER, a)
+    }
+
+    fn mul_base(k: &[u64; 6]) -> Projective<Self, 6> {
+        comb::mul_base::<Self, 6, TABLES, ROUNDS>(&TABLE, k)
     }
 }

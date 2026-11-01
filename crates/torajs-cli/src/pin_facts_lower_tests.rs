@@ -2,6 +2,7 @@
 //! a cluster of a class's methods runs (`Module::pins`), read off the
 //! lowered SSA of the parser fixtures and the tokenizer bench source.
 
+use torajs_codegen::isa::{Arm64, Isa};
 use torajs_core::ast::Ast;
 use torajs_core::ssa::{FuncId, Module};
 use torajs_core::{check, lexer, parser, ssa_lower};
@@ -17,7 +18,7 @@ fn lower(src: &str) -> Module {
     crate::ast_pipeline::run_ast_prelude(&mut ast).expect("prelude");
     crate::ast_pipeline::run_ast_desugar_pipeline(&mut ast).expect("desugar");
     let artifacts = check::check_with_arity(&ast).expect("fixture checks");
-    ssa_lower::lower_with_arity(&ast, &artifacts)
+    ssa_lower::lower_with_arity(&ast, &artifacts, Arm64::FACTS)
 }
 
 /// A pin as its class, its field, its cluster's method names, its

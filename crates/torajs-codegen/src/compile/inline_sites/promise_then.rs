@@ -32,7 +32,7 @@ const THEN_NAMES: [(&str, u8); 2] = [
 #[derive(Debug, Clone, Copy)]
 pub struct PromiseThen {
     funcs: [Option<FuncId>; 2],
-    pub(super) row_off: i32,
+    pub(crate) row_off: i32,
 }
 
 impl PromiseThen {
@@ -63,10 +63,10 @@ impl PromiseThen {
         })
     }
 
-    /// The reaction kind and the repr word of a call [`super::promise_then_emit::try_emit`]
+    /// The reaction kind and the repr word of a call [`crate::isa::arm64::inline_sites::promise_then_emit::try_emit`]
     /// opens: a plain handler (no `any` parameter) on a source and a
     /// handler in registers or slots, with a result.
-    pub(super) fn site(self, inst: &Inst) -> Option<(u8, i64)> {
+    pub(crate) fn site(self, inst: &Inst) -> Option<(u8, i64)> {
         let InstKind::Call(fid, args) = &inst.kind else {
             return None;
         };
@@ -83,7 +83,7 @@ impl PromiseThen {
         }
     }
 
-    /// Whether [`super::promise_then_emit::try_emit`] opens the call `kind` inline.
+    /// Whether [`crate::isa::arm64::inline_sites::promise_then_emit::try_emit`] opens the call `kind` inline.
     pub(crate) fn matches(self, kind: &InstKind) -> bool {
         let InstKind::Call(fid, args) = kind else {
             return false;

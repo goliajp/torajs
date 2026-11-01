@@ -57,7 +57,6 @@ mod inv_tests;
 mod params;
 #[cfg(test)]
 mod sign_tests;
-mod table;
 mod table_data;
 #[cfg(test)]
 mod table_tests;

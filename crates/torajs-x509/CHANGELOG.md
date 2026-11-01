@@ -61,6 +61,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   building from a server certificate to a trust anchor, checking validity
   periods, basic constraints and path lengths, key usage, server
   authentication in extended key usage, name constraints and signatures.
+- `VerifiedPath` (`end_entity`, `intermediates`, `anchor`) and its
+  `Intermediates` iterator: `verify_chain` and `verify_server_cert` return
+  the path they found, so that a caller reporting the chain need not
+  build it again.
+- `TrustAnchor::from_root_cert_der`: an anchor from a certificate of a
+  root store, refusing expired roots, roots without basic constraints or
+  `cA`, roots whose key usage lacks `keyCertSign`, and roots with an
+  unknown critical extension or a critical key identifier.
+- `Error::CriticalAuthorityKeyIdentifier`,
+  `Error::CriticalSubjectKeyIdentifier` (also from `Cert::parse`, which
+  gave `UnsupportedCriticalExtension` for these before),
+  `Error::RootMissingBasicConstraints`, `Error::RootNotCa`.
+- `oid`: `SUBJECT_KEY_IDENTIFIER`, `AUTHORITY_KEY_IDENTIFIER`.
 - `Budget` (`new`, `signatures`, `build_chain_calls`,
   `name_constraint_comparisons`, `Default`): limits on the work of one
   validation.

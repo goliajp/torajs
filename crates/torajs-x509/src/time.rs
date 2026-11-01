@@ -12,9 +12,10 @@ use crate::Error;
 /// ```
 /// use torajs_x509::UnixTime;
 ///
-/// let t = UnixTime::from_generalized_time(b"20500101000000Z").unwrap();
+/// let t = UnixTime::from_generalized_time(b"20500101000000Z")?;
 /// assert_eq!(t, UnixTime::from_secs(2_524_608_000));
 /// assert_eq!(t.as_secs(), 2_524_608_000);
+/// # Ok::<(), torajs_x509::Error>(())
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct UnixTime(u64);

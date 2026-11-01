@@ -77,6 +77,21 @@ pub(in crate::modules) fn land_groups(
             .collect();
         let list = Expr::Array(items);
         head.push(set_memo(ast, &memo_name(u), "reach", list));
+        // the candidates' memos exist once the dispatcher has landed;
+        // none is evaluating before an `import()` runs
+        for dm in &unit.dyn_reach {
+            let reach = ident(ast, &memo_name(u));
+            let reach = ast.add_expr(Expr::Member {
+                obj: reach,
+                name: "reach".to_string(),
+            });
+            let callee = ast.add_expr(Expr::Member {
+                obj: reach,
+                name: "push".to_string(),
+            });
+            let args = vec![ident(ast, dm)];
+            injections.push(Stmt::Expr(ast.add_expr(Expr::Call { callee, args })));
+        }
     }
     for g in &d.groups {
         let at = injections

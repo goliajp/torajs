@@ -2,8 +2,10 @@
 //! secp256r1), as little-endian 64-bit limbs.
 #![forbid(unsafe_code)]
 
+use super::table_data::{ROUNDS, TABLE, TABLES};
 use crate::bn::Mont;
 use crate::ec::Curve;
+use crate::ec::comb;
 use crate::ec::point::Projective;
 
 /// The curve P-256.
@@ -61,6 +63,6 @@ impl Curve<4> for P256 {
     }
 
     fn mul_base(k: &[u64; 4]) -> Projective<Self, 4> {
-        super::table::mul_base(k)
+        comb::mul_base::<Self, 4, TABLES, ROUNDS>(&TABLE, k)
     }
 }

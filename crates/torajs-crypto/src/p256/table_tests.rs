@@ -1,8 +1,8 @@
 use super::params::{N, P256};
-use super::table::mul_base;
 use super::table_data::{ROUNDS, TABLE};
 use super::*;
 use crate::ct::Choice;
+use crate::ec::Curve;
 use crate::ec::mul::{booth, scalar_mul, window};
 use crate::rand::EntropySource;
 use crate::testutil::TestRng;
@@ -141,13 +141,13 @@ fn mul_base_matches_scalar_mul() {
     }
     for k in &cases {
         assert_eq!(
-            affine(&mul_base(k)),
+            affine(&P256::mul_base(k)),
             affine(&scalar_mul(&g, k)),
             "k = {k:x?}"
         );
     }
     // [n]G and [0]G are infinity; [n - 1]G = -G
-    assert_eq!(affine(&mul_base(&N)), None);
-    assert_eq!(affine(&mul_base(&[0; 4])), None);
-    assert_eq!(affine(&mul_base(&nm1)), affine(&g.neg(Choice::TRUE)));
+    assert_eq!(affine(&P256::mul_base(&N)), None);
+    assert_eq!(affine(&P256::mul_base(&[0; 4])), None);
+    assert_eq!(affine(&P256::mul_base(&nm1)), affine(&g.neg(Choice::TRUE)));
 }

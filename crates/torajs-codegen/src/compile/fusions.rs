@@ -12,44 +12,44 @@ use super::ModuleFacts;
 use super::brfuse::{self, FusedCmp, FusedSelCmp};
 use super::global_access::{self, GlobalAccesses};
 use super::low32::Low32;
-use super::selinc::{self, SelectIncs};
-use super::store_pair::{self, StorePair};
 use super::throw_probe;
 use super::throw_reg::Role;
+use crate::isa::arm64::selinc::{self, SelectIncs};
+use crate::isa::arm64::store_pair::{self, StorePair};
 use crate::regalloc::Assignment;
 
-pub(super) struct Fusions {
+pub(crate) struct Fusions {
     /// Block-tail single-use ICmp + CondBr pairs fuse into cmp+b.cond
     /// (or cbz/cbnz) — the inst loop skips the compare, the terminator
     /// emits it. See compile/brfuse.rs.
-    pub(super) cmps: HashMap<u32, FusedCmp>,
-    pub(super) select_cmps: HashMap<(u32, u32), FusedSelCmp>,
+    pub(crate) cmps: HashMap<u32, FusedCmp>,
+    pub(crate) select_cmps: HashMap<(u32, u32), FusedSelCmp>,
     /// `select c, (x+1), x` collapses into one CSINC, absorbing the ADD
     /// (and the ICmp behind it, which the ADD used to keep out of
     /// fusible_select_cmps' adjacency window). See compile/selinc.rs.
-    pub(super) select_incs: SelectIncs,
+    pub(crate) select_incs: SelectIncs,
     /// Adjacent stores into neighbouring words, keyed by the first;
     /// the second is absorbed. See compile/store_pair.rs.
-    pub(super) store_pairs: HashMap<(u32, u32), StorePair>,
+    pub(crate) store_pairs: HashMap<(u32, u32), StorePair>,
     /// `global_ref` / string / fn address materializations whose value
     /// no instruction or terminator reads (an inlined constructor's
     /// unused `new.target` name): an ADRP + ADD each, for nothing.
-    pub(super) dead_refs: HashSet<(u32, u32)>,
+    pub(crate) dead_refs: HashSet<(u32, u32)>,
     /// 8-byte loads and stores through a symbol address nothing else
     /// reads, which fold the address's low half. See
     /// compile/global_access.rs.
-    pub(super) globals: GlobalAccesses,
+    pub(crate) globals: GlobalAccesses,
     /// Blocks whose tail probe of the pending-throw flag reads x21
     /// instead, by the index of the first instruction it absorbs. See
     /// compile/throw_reg.rs.
-    pub(super) throw_probes: HashMap<u32, usize>,
+    pub(crate) throw_probes: HashMap<u32, usize>,
     /// int32s whose upper half nothing reads, and the `shl 32; ashr 32`
     /// pairs that shrink. See compile/low32.rs.
-    pub(super) low32: Low32,
+    pub(crate) low32: Low32,
 }
 
 impl Fusions {
-    pub(super) fn of(
+    pub(crate) fn of(
         func: &Function,
         alloc: &Assignment,
         facts: &ModuleFacts,
@@ -75,12 +75,12 @@ impl Fusions {
     }
 
     /// Whether the terminator of `block` branches on x21.
-    pub(super) fn reads_throw_reg(&self, block: u32) -> bool {
+    pub(crate) fn reads_throw_reg(&self, block: u32) -> bool {
         self.throw_probes.contains_key(&block)
     }
 
     /// The compare the terminator of `block` emits fused.
-    pub(super) fn cmp_of(&self, block: u32) -> Option<&FusedCmp> {
+    pub(crate) fn cmp_of(&self, block: u32) -> Option<&FusedCmp> {
         self.cmps.get(&block)
     }
 }

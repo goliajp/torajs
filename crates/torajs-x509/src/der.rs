@@ -12,9 +12,9 @@
 //! let input = [0x30, 0x06, 0x02, 0x01, 0x05, 0x01, 0x01, 0xff];
 //! let (n, flag) = Reader::read_all(&input, |r| {
 //!     r.read_sequence(|r| Ok((r.read_u64()?, r.read_bool()?)))
-//! })
-//! .unwrap();
+//! })?;
 //! assert_eq!((n, flag), (5, true));
+//! # Ok::<(), torajs_x509::Error>(())
 //! ```
 
 mod primitive;

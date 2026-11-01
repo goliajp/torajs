@@ -1,6 +1,6 @@
 // CODEGEN: gen_p256_table.py
 //! The precomputed multiples of the P-256 generator for
-//! [`mul_base`](super::table::mul_base), generated offline: table `j`,
+//! [`mul_base`](crate::ec::comb::mul_base), generated offline: table `j`,
 //! entry `i - 1` is `[i 2^(24 j)] G` for `i` in `1..=32`, as affine
 //! coordinates in Montgomery form. Do not edit by hand.
 #![forbid(unsafe_code)]

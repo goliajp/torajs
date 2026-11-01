@@ -79,8 +79,12 @@ impl<'a> Cert<'a> {
     /// - [`Error::SignatureAlgorithmMismatch`] when the two signature
     ///   algorithms differ.
     /// - [`Error::MalformedExtensions`] for a repeated extension.
-    /// - [`Error::UnsupportedCriticalExtension`] for a critical extension
-    ///   the crate does not process.
+    /// - [`Error::CriticalAuthorityKeyIdentifier`] or
+    ///   [`Error::CriticalSubjectKeyIdentifier`] for a key identifier
+    ///   extension marked critical, which RFC 5280 §4.2.1.1 and §4.2.1.2
+    ///   forbid.
+    /// - [`Error::UnsupportedCriticalExtension`] for any other critical
+    ///   extension the crate does not process.
     pub fn parse(der: &'a [u8]) -> Result<Self, Error> {
         Self::parse_with(der, false)
     }
@@ -156,6 +160,12 @@ impl<'a> Cert<'a> {
                 oid::BASIC_CONSTRAINTS => &mut self.basic_constraints,
                 oid::NAME_CONSTRAINTS => &mut self.name_constraints,
                 oid::EXTENDED_KEY_USAGE => &mut self.extended_key_usage,
+                oid::AUTHORITY_KEY_IDENTIFIER if critical && !ignore_critical => {
+                    return Err(Error::CriticalAuthorityKeyIdentifier);
+                }
+                oid::SUBJECT_KEY_IDENTIFIER if critical && !ignore_critical => {
+                    return Err(Error::CriticalSubjectKeyIdentifier);
+                }
                 _ if critical && !ignore_critical => {
                     return Err(Error::UnsupportedCriticalExtension);
                 }

@@ -9,15 +9,15 @@ use super::landing::Landing;
 /// The block being emitted, and the final identity of the block whose
 /// code follows it.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Next {
-    pub(super) here: BlockId,
-    pub(super) resolved: Option<BlockId>,
+pub(crate) struct Next {
+    pub(crate) here: BlockId,
+    pub(crate) resolved: Option<BlockId>,
 }
 
 /// How a CondBr to `then_blk` / `else_blk` branches: whether on the
 /// inverted condition, the (branch target, other successor) pair, and
 /// whether a trailing B to the other successor follows.
-pub(super) fn cond_plan(
+pub(crate) fn cond_plan(
     landing: &Landing,
     next: Next,
     then_blk: BlockId,
@@ -50,7 +50,7 @@ pub(super) fn cond_plan(
 /// `true` iff `term` can hand control to the next block in layout
 /// without a branch — the same fall-through tests `emit_terminator`
 /// uses to elide or flip its branches.
-pub(super) fn falls_through(term: &Terminator, landing: &Landing, next: Next) -> bool {
+pub(crate) fn falls_through(term: &Terminator, landing: &Landing, next: Next) -> bool {
     let lands_next = |t: &BlockId| Some(landing.resolve(*t)) == next.resolved;
     match term {
         Terminator::Ret(_) | Terminator::Unreachable => false,

@@ -86,9 +86,9 @@ pub(super) fn inject_side_effect_stmt(
     // an `import defer` group runs the module's evaluation later
     if decl_name(&stmt).is_none()
         && !matches!(stmt, Stmt::Multi(_))
-        && let Some(deferred) = req.deferred.as_deref_mut()
+        && let Some(deferred) = req.deferred.as_mut()
     {
-        deferred.push(stmt);
+        deferred.stmts.push(stmt);
         return Ok(());
     }
     injections.push(stmt);

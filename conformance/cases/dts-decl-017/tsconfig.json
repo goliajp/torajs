@@ -1,0 +1,1 @@
+{"compilerOptions":{"module":"esnext","moduleResolution":"bundler","noEmit":true,"strict":true,"types":[],"paths":{"@app/*":["./src/*"]}},"files":["main.ts"]}

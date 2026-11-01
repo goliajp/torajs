@@ -2,6 +2,7 @@
 //! declared param still types an assignment, and only a slot that can
 //! hold such a closure is called through the boxed entry.
 
+use torajs_codegen::isa::{Arm64, Isa};
 use torajs_core::ast::Ast;
 use torajs_core::ssa::{InstKind, Module};
 use torajs_core::{check, lexer, parser, ssa_lower};
@@ -27,7 +28,7 @@ fn check_err(src: &str) -> String {
 fn boxed_calls(src: &str) -> usize {
     let ast = desugared(src);
     let artifacts = check::check_with_arity(&ast).expect("fixture checks");
-    let m: Module = ssa_lower::lower_with_arity(&ast, &artifacts);
+    let m: Module = ssa_lower::lower_with_arity(&ast, &artifacts, Arm64::FACTS);
     let main = m.funcs.iter().find(|f| f.name == "main").expect("main");
     main.blocks
         .iter()
