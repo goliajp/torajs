@@ -16,6 +16,7 @@ pub(super) fn assemble(
 ) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
     super::types_lane::inject_ambient_classes(ast, &mut st);
     super::module_scope::mark_foreign_reads(ast, &st, entry_seed);
+    st.repeat_aliases.append(&mut st.ns.shared);
     // §16.2.1.5/.6 post-BFS judgment + final assembly + dead-copy
     // sweep — see `splice::settle_and_splice`.
     super::splice::settle_and_splice(
