@@ -1,6 +1,5 @@
 //! Injection splice — the final "prepend the resolver's output to the
-//! entry" step and its span-reset walk, split from `modules.rs` when
-//! the 423-01 deconflict wiring pushed it past the 500-line limit.
+//! entry" step and its span-reset walk.
 
 use crate::ast::{Ast, Stmt};
 use std::collections::{HashMap, HashSet};
@@ -8,14 +7,13 @@ use std::path::PathBuf;
 
 use super::defer_phase::{DeferState, Plan, link_dyn_candidates};
 use super::dyn_body::{self, DynBodies};
-use super::dyn_import;
-use super::dyn_import_dispatcher;
-use super::dyn_import_eval;
-use super::dyn_import_poison;
+use super::dyn_import_poison::Poisoned;
 use super::graph::ModuleGraph;
 use super::namespace_objlit::{materialize_pending_namespaces, sorted_exports};
 use super::ns_tables::NsTables;
-use super::{dead_lib_exprs, static_resolution};
+use super::{
+    dead_lib_exprs, dyn_import, dyn_import_dispatcher, dyn_import_eval, static_resolution,
+};
 
 /// The resolver's whole tail in one call, extracted so
 /// `resolve_imports` stays under its function budget: the §16.2.1.5/.6
@@ -44,7 +42,7 @@ pub(super) fn settle_and_splice(
         .cloned()
         .chain(defer.aliases())
         .collect();
-    let lib_poisoned = static_resolution::finalize(
+    let link_failing = static_resolution::finalize(
         ast,
         entry_seed,
         graph,
@@ -62,7 +60,7 @@ pub(super) fn settle_and_splice(
         dyn_table,
         ns,
         ambiguous_locals,
-        &lib_poisoned,
+        link_failing,
         dyn_bodies,
         defer,
         entry_seed,
@@ -71,13 +69,10 @@ pub(super) fn settle_and_splice(
     Ok(())
 }
 
-/// The resolver's final assembly, moved from `resolve_imports` when
-/// its function budget ran out: order the per-path injections by
-/// dependency post-order (§16.2.1.5), append the dyn-import
-/// dispatcher (426-01 poison verdicts computed here — after every
-/// injection is known — joined by the nested-ledger verdicts
-/// `finalize` handed over), materialize the pending namespace objects,
-/// inline the dyn-ns object literals, and splice the lot into the
+/// The resolver's final assembly: order the per-path injections by dependency post-order
+/// (§16.2.1.5), append the dyn-import dispatcher (poison verdicts computed here, after every
+/// injection is known, joined by the modules whose link `finalize` failed), materialize the
+/// pending namespace objects, inline the dyn-ns object literals, and splice the lot into the
 /// entry.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn assemble_and_splice(
@@ -87,7 +82,7 @@ pub(super) fn assemble_and_splice(
     dyn_table: &[(String, dyn_import::DynTarget)],
     ns: &NsTables,
     ambiguous_locals: &HashSet<String>,
-    lib_poisoned: &HashSet<String>,
+    link_failing: HashSet<PathBuf>,
     dyn_bodies: &DynBodies,
     defer: &DeferState,
     entry_seed: &static_resolution::EntrySeed,
@@ -110,6 +105,15 @@ pub(super) fn assemble_and_splice(
             injections.extend(stmts);
         }
     }
+    let poisoned = Poisoned::new(
+        dyn_table,
+        &ns.accums,
+        &injections,
+        ambiguous_locals,
+        link_failing,
+        graph,
+        &entry_seed.dyn_roots,
+    );
     if ast.dyn_import_present {
         let dispatcher = dyn_dispatcher(
             ast,
@@ -117,8 +121,7 @@ pub(super) fn assemble_and_splice(
             DispatchInputs {
                 dyn_table,
                 ns,
-                ambiguous_locals,
-                lib_poisoned,
+                poisoned: &poisoned,
                 dyn_bodies,
                 graph,
                 plan: plan.as_ref(),
@@ -129,7 +132,7 @@ pub(super) fn assemble_and_splice(
     }
     materialize_pending_namespaces(ast, &mut injections, ns, &section_start);
     if let Some(plan) = &plan {
-        super::defer_phase::land_groups(ast, &mut injections, defer, plan, graph, ns);
+        super::defer_phase::land_groups(ast, &mut injections, defer, plan, graph, ns, &poisoned);
     }
     splice_injections(ast, injections);
 }
@@ -138,8 +141,7 @@ pub(super) fn assemble_and_splice(
 struct DispatchInputs<'a> {
     dyn_table: &'a [(String, dyn_import::DynTarget)],
     ns: &'a NsTables,
-    ambiguous_locals: &'a HashSet<String>,
-    lib_poisoned: &'a HashSet<String>,
+    poisoned: &'a Poisoned,
     dyn_bodies: &'a DynBodies,
     graph: &'a ModuleGraph,
     /// The `import defer` plan, when the program defers a module: a
@@ -148,19 +150,9 @@ struct DispatchInputs<'a> {
     dyn_roots: &'a [(PathBuf, String)],
 }
 
-/// The dyn-import dispatcher, with the 426-01 poison verdicts computed
-/// over every injection the walk made; the module evaluation functions
-/// the import-time bodies need land in `injections` first.
+/// The dyn-import dispatcher; the module evaluation functions the
+/// import-time bodies need land in `injections` first.
 fn dyn_dispatcher(ast: &mut Ast, injections: &mut Vec<Stmt>, d: DispatchInputs) -> Vec<Stmt> {
-    let mut poisoned = dyn_import_poison::poisoned_candidates(
-        d.dyn_table,
-        &d.ns.accums,
-        injections,
-        d.ambiguous_locals,
-    );
-    // A candidate whose graph carries an unresolvable lib
-    // ImportEntry (§16.2.1.6.4 step 7) rejects the same way.
-    poisoned.extend(d.lib_poisoned.iter().cloned());
     // Each candidate's sorted export list — from its BFS accum, or
     // (a repeat request of an already-walked module) from the
     // fields remembered per path.
@@ -178,7 +170,7 @@ fn dyn_dispatcher(ast: &mut Ast, injections: &mut Vec<Stmt>, d: DispatchInputs) 
         injections,
         d.dyn_bodies,
         d.dyn_table,
-        &poisoned,
+        d.poisoned,
         d.graph,
         d.dyn_roots,
     );
@@ -188,7 +180,7 @@ fn dyn_dispatcher(ast: &mut Ast, injections: &mut Vec<Stmt>, d: DispatchInputs) 
     dyn_import_dispatcher::synth_dispatcher(
         ast,
         d.dyn_table,
-        &poisoned,
+        d.poisoned,
         &candidate_bodies,
         &dyn_ns_fields,
         &d.ns.dyn_ns_shared,
@@ -210,7 +202,7 @@ fn import_time_bodies(
     injections: &mut Vec<Stmt>,
     dyn_bodies: &DynBodies,
     dyn_table: &[(String, dyn_import::DynTarget)],
-    poisoned: &HashSet<String>,
+    poisoned: &Poisoned,
     graph: &ModuleGraph,
     dyn_roots: &[(PathBuf, String)],
 ) -> (HashMap<String, Vec<Stmt>>, Option<CandidateDeps>) {
@@ -218,15 +210,18 @@ fn import_time_bodies(
     if !dyn_bodies.enabled() {
         return (candidate_bodies, None);
     }
-    let module_evals =
-        dyn_import_eval::synth_module_evals(ast, injections, dyn_bodies.deferred_modules());
+    // a module whose link fails never evaluates: its body may read a name never bound
+    let below = dyn_bodies
+        .deferred_modules()
+        .filter(|(p, _)| !poisoned.link_fails(p));
+    let module_evals = dyn_import_eval::synth_module_evals(ast, injections, below);
     let live: HashSet<String> = dyn_table
         .iter()
         .filter_map(|(_, t)| match t {
             dyn_import::DynTarget::Namespace { ns, .. } => Some(ns),
             dyn_import::DynTarget::SyntaxError(_) => None,
         })
-        .filter(|ns| !poisoned.contains(ns.as_str()))
+        .filter(|ns| poisoned.mints_eval(ns))
         .filter(|ns| {
             candidate_bodies
                 .get(ns.as_str())

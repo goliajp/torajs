@@ -23,10 +23,10 @@ pub(in crate::modules) struct Unit {
     /// The units whose status decides whether this one is ready: the
     /// waiting modules it reaches through any request, itself included.
     pub(super) reach: Vec<usize>,
-    /// The memos of the `import()` candidates it reaches whose body a
-    /// candidate's walk collected (`DeferState::dyn_owned`): one
-    /// evaluating there (state 1 in either kind of memo) is not ready
-    /// either.
+    /// The `import()` candidates (their namespace aliases) whose walk
+    /// collected the body of a module it reaches
+    /// (`DeferState::dyn_owned`): one evaluating there (state 1 in
+    /// either kind of memo) is not ready either.
     pub(super) dyn_reach: Vec<String>,
     /// How many of the module evaluations it reaches are running when
     /// the program starts (the entry's).
@@ -184,8 +184,7 @@ fn count_windows(
             None => running.push(p.clone()),
         }
         if let Some(alias) = dyn_owned.get(&p) {
-            let suffix = alias.trim_start_matches("__dyn_ns_");
-            plan.units[u].dyn_reach.push(format!("__dyn_memo_{suffix}"));
+            plan.units[u].dyn_reach.push(alias.clone());
         }
         todo.extend(graph.requests(&p).iter().cloned());
     }

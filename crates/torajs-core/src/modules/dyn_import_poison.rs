@@ -7,10 +7,11 @@
 use crate::ast::{Ast, Stmt};
 use crate::{lexer, parser};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::decl_name;
 use super::dyn_import::DynTarget;
+use super::graph::ModuleGraph;
 use super::resolve_helpers::NsAccum;
 
 /// 426-01 — candidates whose namespace depends on a re-export binding
@@ -30,7 +31,7 @@ use super::resolve_helpers::NsAccum;
 /// spelling from different modules (§16.2.1.6.3 "ambiguous", the
 /// t262 instn-iee-err-ambiguous-import family): same ResolveExport
 /// verdict, same SyntaxError reject.
-pub(super) fn poisoned_candidates(
+fn poisoned_candidates(
     table: &[(String, DynTarget)],
     ns_accums: &HashMap<String, NsAccum>,
     injections: &[Stmt],
@@ -58,6 +59,89 @@ pub(super) fn poisoned_candidates(
         })
         .cloned()
         .collect()
+}
+
+/// The modules whose own link fails, and every candidate whose graph
+/// reaches one of them.
+#[derive(Default)]
+pub(super) struct Poisoned {
+    aliases: HashSet<String>,
+    /// Every module whose link fails: its graph reaches a module whose
+    /// own link does.
+    failing: HashSet<PathBuf>,
+}
+
+impl Poisoned {
+    /// `failing` holds the modules with an ImportEntry or an indirect
+    /// export that does not resolve (`static_resolution::finalize`);
+    /// a candidate whose namespace names an unresolved or ambiguous
+    /// binding ([`poisoned_candidates`]) fails its own module's link.
+    /// §16.2.1.6.4 links a module's whole graph, deferred requests
+    /// included, so a module fails whenever its graph reaches one of
+    /// those, whether or not an `import()` names it.
+    // the dispatcher's tables, each owned by a different stage
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn new(
+        table: &[(String, DynTarget)],
+        ns_accums: &HashMap<String, NsAccum>,
+        injections: &[Stmt],
+        ambiguous_locals: &HashSet<String>,
+        mut failing: HashSet<PathBuf>,
+        graph: &ModuleGraph,
+        dyn_roots: &[(PathBuf, String)],
+    ) -> Self {
+        let own = poisoned_candidates(table, ns_accums, injections, ambiguous_locals);
+        failing.extend(
+            dyn_roots
+                .iter()
+                .filter(|(_, alias)| own.contains(alias))
+                .map(|(path, _)| path.clone()),
+        );
+        let failing = reaching(graph, failing);
+        let aliases = dyn_roots
+            .iter()
+            .filter(|(root, _)| failing.contains(root))
+            .map(|(_, alias)| alias.clone())
+            .collect();
+        Poisoned { aliases, failing }
+    }
+
+    /// Whether the dispatcher mints a candidate's evaluation function
+    /// and the state object that memoizes it (`__dyn_eval_<k>`,
+    /// `__dyn_memo_<k>`): every candidate whose link does not fail. A
+    /// poisoned one answers the SyntaxError reject and has neither, so
+    /// no other synthesized statement may name them.
+    pub(super) fn mints_eval(&self, alias: &str) -> bool {
+        !self.aliases.contains(alias)
+    }
+
+    /// Whether linking `path` fails: its graph reaches a module whose
+    /// own link fails.
+    pub(super) fn link_fails(&self, path: &Path) -> bool {
+        self.failing.contains(path)
+    }
+}
+
+/// Every module whose requests, deferred ones included, reach one of
+/// `failing` (those included). Every module that requests anything is
+/// in the evaluation order.
+fn reaching(graph: &ModuleGraph, mut failing: HashSet<PathBuf>) -> HashSet<PathBuf> {
+    let modules = if failing.is_empty() {
+        Vec::new()
+    } else {
+        graph.evaluation_order()
+    };
+    loop {
+        let more: Vec<&PathBuf> = modules
+            .iter()
+            .filter(|p| !failing.contains(*p))
+            .filter(|p| graph.requests(p).iter().any(|r| failing.contains(r)))
+            .collect();
+        if more.is_empty() {
+            return failing;
+        }
+        failing.extend(more.into_iter().cloned());
+    }
 }
 
 fn reex_backed(acc: &NsAccum) -> bool {

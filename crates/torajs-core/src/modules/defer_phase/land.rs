@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use crate::ast::{Ast, Expr, Stmt};
 
+use super::super::dyn_import_poison::Poisoned;
 use super::super::graph::ModuleGraph;
 use super::super::namespace_objlit::{namespace_objlit_expr, sorted_exports};
 use super::super::ns_tables::NsTables;
@@ -27,6 +28,11 @@ use super::plan::Plan;
 /// requests eagerly, in request order (§16.2.1.5.3.1 step 11; one
 /// already evaluating is a cycle and is skipped, step 11.c.v), then
 /// runs the module's statements.
+///
+/// A module whose body a poisoned `import()` candidate collected is
+/// never evaluated through it: that candidate's link fails, as does the
+/// link of every graph that reaches the module (`Poisoned::new`), and
+/// the dispatcher mints no evaluation function or memo to name.
 pub(in crate::modules) fn land_groups(
     ast: &mut Ast,
     injections: &mut Vec<Stmt>,
@@ -34,26 +40,37 @@ pub(in crate::modules) fn land_groups(
     plan: &Plan,
     graph: &ModuleGraph,
     ns: &NsTables,
+    poisoned: &Poisoned,
 ) {
     if d.groups.is_empty() {
         return;
     }
+    let dyn_owner = |p: &std::path::PathBuf| {
+        d.dyn_owned
+            .get(p)
+            .filter(|alias| poisoned.mints_eval(alias))
+    };
     let mut head = parse_helpers(ast);
     for (u, unit) in plan.units.iter().enumerate() {
         let mut body: Vec<Stmt> = Vec::new();
         match unit.waiting {
+            // a module whose link fails never evaluates, and its body may
+            // read an import binding that never materialized: its unit is
+            // reached only from units that fail with it, or through an
+            // alias that holds `undefined`
+            Some(_) if poisoned.link_fails(&unit.path) => {}
             Some(k) => {
                 for r in graph.eval_requests(&unit.path) {
                     if let Some(v) = plan.waiting_unit(r) {
                         body.push(Stmt::Expr(eval_call(ast, v, false)));
-                    } else if let Some(alias) = d.dyn_owned.get(r) {
+                    } else if let Some(alias) = dyn_owner(r) {
                         body.push(Stmt::Expr(dyn_eval_call(ast, alias)));
                     }
                 }
                 body.extend(d.waiting[k].body.iter().cloned());
             }
             None => {
-                if let Some(alias) = d.dyn_owned.get(&unit.path) {
+                if let Some(alias) = dyn_owner(&unit.path) {
                     body.push(Stmt::Expr(dyn_eval_call(ast, alias)));
                 }
             }
@@ -79,7 +96,8 @@ pub(in crate::modules) fn land_groups(
         head.push(set_memo(ast, &memo_name(u), "reach", list));
         // the candidates' memos exist once the dispatcher has landed;
         // none is evaluating before an `import()` runs
-        for dm in &unit.dyn_reach {
+        for alias in unit.dyn_reach.iter().filter(|a| poisoned.mints_eval(a)) {
+            let suffix = alias.trim_start_matches("__dyn_ns_");
             let reach = ident(ast, &memo_name(u));
             let reach = ast.add_expr(Expr::Member {
                 obj: reach,
@@ -89,22 +107,32 @@ pub(in crate::modules) fn land_groups(
                 obj: reach,
                 name: "push".to_string(),
             });
-            let args = vec![ident(ast, dm)];
+            let args = vec![ident(ast, &format!("__dyn_memo_{suffix}"))];
             injections.push(Stmt::Expr(ast.add_expr(Expr::Call { callee, args })));
         }
     }
+    // a group whose module fails to link is imported only from modules
+    // that fail with it and never evaluate, so nothing that runs reads
+    // its namespace, and the fields its first walk recorded may name
+    // bindings that never materialized: its importers' declarations
+    // still land and name the binding, which holds `undefined`
     for g in &d.groups {
         let at = injections
             .iter()
             .position(|s| matches!(s, Stmt::LetDecl { name, .. } if *name == g.src));
-        let src = match at {
-            Some(i) => injections.remove(i),
-            None => mint_src(ast, &g.src, ns.fields_by_path.get(&g.root)),
-        };
-        head.push(src);
-        let u = plan.unit_of[&g.root];
+        let walked = at.map(|i| injections.remove(i));
+        let fails = poisoned.link_fails(&g.root);
+        if !fails {
+            let fields = ns.fields_by_path.get(&g.root);
+            head.push(walked.unwrap_or_else(|| mint_src(ast, &g.src, fields)));
+        }
         for alias in &g.aliases {
-            head.push(alias_decl(ast, alias, u, &g.src));
+            let init = if fails {
+                ident(ast, "undefined")
+            } else {
+                defer_ns_call(ast, plan.unit_of[&g.root], &g.src)
+            };
+            head.push(any_const(alias, init));
         }
     }
     injections.splice(0..0, head);
@@ -217,15 +245,19 @@ fn memo_decl(ast: &mut Ast, memo: &str, blocked: u32) -> Stmt {
     }
 }
 
-/// `const <alias>: any = __torajs_defer_ns(<memo>, <src>, <body>);`
-fn alias_decl(ast: &mut Ast, alias: &str, u: usize, src: &str) -> Stmt {
+/// `__torajs_defer_ns(<memo>, <src>, <body>)`
+fn defer_ns_call(ast: &mut Ast, u: usize, src: &str) -> crate::ast::ExprId {
     let callee = ident(ast, "__torajs_defer_ns");
     let args = vec![
         ident(ast, &memo_name(u)),
         ident(ast, src),
         ident(ast, &body_name(u)),
     ];
-    let init = ast.add_expr(Expr::Call { callee, args });
+    ast.add_expr(Expr::Call { callee, args })
+}
+
+/// `const <alias>: any = <init>;`
+fn any_const(alias: &str, init: crate::ast::ExprId) -> Stmt {
     Stmt::LetDecl {
         mutable: false,
         name: alias.to_string(),

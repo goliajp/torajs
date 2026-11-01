@@ -7,13 +7,14 @@
 //! there.
 
 use crate::ast::{Ast, BinOp, Expr, Param, Stmt};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::dyn_import::{DISPATCHER_NAME, DynTarget};
 use super::dyn_import_eval::synth_eval_fn;
 use super::dyn_import_options::{
     push_json_request_arm, push_syntax_error_arm, synth_options_check,
 };
+use super::dyn_import_poison::Poisoned;
 
 /// Synthesize the dispatcher FnDecl:
 ///
@@ -44,7 +45,7 @@ use super::dyn_import_options::{
 pub(super) fn synth_dispatcher(
     ast: &mut Ast,
     table: &[(String, DynTarget)],
-    poisoned: &HashSet<String>,
+    poisoned: &Poisoned,
     eval_bodies: &HashMap<String, Vec<Stmt>>,
     ns_fields: &HashMap<String, Vec<(String, String)>>,
     shared: &HashMap<String, String>,
@@ -86,7 +87,7 @@ pub(super) fn synth_dispatcher(
                 push_syntax_error_arm(ast, &mut body, cond, reason.clone());
                 continue;
             }
-            DynTarget::Namespace { ns, .. } if poisoned.contains(ns.as_str()) => {
+            DynTarget::Namespace { ns, .. } if !poisoned.mints_eval(ns) => {
                 push_syntax_error_arm(
                     ast,
                     &mut body,
@@ -116,7 +117,7 @@ pub(super) fn synth_dispatcher(
         let fields = ns_fields.get(ns_name.as_str()).cloned().unwrap_or_default();
         let shared_alias = shared
             .get(ns_name.as_str())
-            .filter(|earlier| !poisoned.contains(earlier.as_str()))
+            .filter(|earlier| poisoned.mints_eval(earlier))
             .map(String::as_str);
         let deps = deps.map(|d| d.get(ns_name.as_str()).map_or(&[][..], Vec::as_slice));
         let eval_name = synth_eval_fn(ast, &mut out, ns_name, stmts, fields, shared_alias, deps);

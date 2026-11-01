@@ -324,9 +324,9 @@ pub(super) fn seed_entry_requests(
 /// Post-BFS judgment on everything the seed and the walks recorded:
 /// every static request must have resolved ([`check`]) — the
 /// entry's own, and every lib request the entry's static clauses can
-/// reach; a lib request only a dynamic candidate reaches poisons
-/// that candidate (returned, for the dispatcher's SyntaxError
-/// reject) — and every entry-side write to an import binding
+/// reach; a lib request only a dynamic candidate reaches fails the
+/// link of the module that made it (returned: `Poisoned` fails every
+/// graph that reaches one) — and every entry-side write to an import binding
 /// rewrites into its runtime TypeError
 /// ([`reject_import_binding_writes`]).
 // separate resolver result tables, each owned by a different stage
@@ -340,7 +340,7 @@ pub(super) fn finalize(
     ns_accums: &HashMap<String, NsAccum>,
     ambiguous_locals: &HashSet<String>,
     entry_self_bindings: &HashSet<String>,
-) -> Result<HashSet<String>, String> {
+) -> Result<HashSet<PathBuf>, String> {
     let mut declared: HashSet<String> = HashSet::new();
     for stmts in injections_by_path.values() {
         super::dyn_import_poison::collect_decl_names(stmts, &mut declared);
@@ -352,7 +352,7 @@ pub(super) fn finalize(
         verdict(face, binding)?;
     }
     let static_reach = graph.reachable(&seed.static_roots);
-    let mut poisoned: HashSet<String> = HashSet::new();
+    let mut failing: HashSet<PathBuf> = HashSet::new();
     for r in nested {
         let Err(e) = verdict(&r.face, &r.binding) else {
             continue;
@@ -360,17 +360,10 @@ pub(super) fn finalize(
         if static_reach.contains(&r.requester) {
             return Err(e);
         }
-        for (root, ns) in &seed.dyn_roots {
-            if graph
-                .reachable(std::slice::from_ref(root))
-                .contains(&r.requester)
-            {
-                poisoned.insert(ns.clone());
-            }
-        }
+        failing.insert(r.requester.clone());
     }
     reject_import_binding_writes(ast, &seed.import_bindings, 0..seed.entry_expr_len);
-    Ok(poisoned)
+    Ok(failing)
 }
 
 /// §16.2.1.6.2/.3 — one static request, judged after the BFS
