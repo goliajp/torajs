@@ -112,6 +112,7 @@ fn check_round(
     then_open: bool,
 ) -> Result<Round, String> {
     crate::iface_witness::begin_round();
+    crate::check_assignable::class_crossing::begin_round();
     crate::check_type_of_call_callback_subtype::void_widen::begin_round();
     let mut c = fixpoint_hidden(ast, hidden, shadowed, then_open);
     // typed 覆盖率读数(`TORAJS_TYPED_CENSUS=1` 下才打)。在错误分支
@@ -134,7 +135,12 @@ fn check_round(
             if let Some(line) = &census {
                 eprintln!("{line}");
             }
-            return Err(error_messages.join("\n"));
+            let missing = crate::check_assignable::class_crossing::missing_lines();
+            return Err(error_messages
+                .into_iter()
+                .chain(missing)
+                .collect::<Vec<_>>()
+                .join("\n"));
         }
         Vec::new()
     };
