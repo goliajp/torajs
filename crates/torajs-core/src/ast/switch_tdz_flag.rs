@@ -33,7 +33,7 @@ use std::collections::HashSet;
 
 use super::closure_tdz_flag::{at, at_mut, flat_paths, wrap};
 use super::desugar_generators_tdz_flag::{
-    Site, collect_sites_expr, collect_sites_stmt, rewrite_site,
+    Site, collect_sites_expr, collect_sites_stmt, rewrite_sites,
 };
 use super::tdz_reads::collect_bound_names;
 use super::{Ast, Expr, Stmt, SwitchCase};
@@ -100,9 +100,7 @@ pub(super) fn flag_case_block(
             }
             *counter += 1;
             let flag = format!("__tdzs{}_{name}", *counter);
-            for site in sites {
-                rewrite_site(ast, site, &name, &flag);
-            }
+            rewrite_sites(ast, sites, &name, &flag);
             flagged.push((ci, k, flag));
         }
     }

@@ -1,0 +1,22 @@
+top true
+side
+top 2
+list
+local grow true
+local cat true
+list
+side
+local 9,1,2 a1
+list
+gen grow true
+gen bump true
+list
+side
+gen 9,1 2
+list
+switch grow true
+switch 1,2
+list
+async grow true
+list
+async 9,1,2

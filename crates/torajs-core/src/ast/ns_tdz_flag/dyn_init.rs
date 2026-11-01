@@ -63,7 +63,7 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
     let write_ids: Vec<ExprId> = writes.iter().map(|w| w.1).collect();
     let mut stmts = std::mem::take(&mut ast.stmts);
     // every top-level statement, not only those up to the write
-    let (found, at) = Sites::new(ast, &names, &write_ids).walk(&stmts);
+    let (found, found_writes, at) = Sites::new(ast, &names, &write_ids).walk(&stmts);
     let mut fresh = FlagNames::of(ast, &stmts);
     let raise = fresh.fresh_raise();
     // one counter per evaluation function, named after its first write
@@ -73,19 +73,31 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
             counters.push((init.top, fresh.fresh(&names[i])));
         }
     }
-    let mut sets: HashMap<ExprId, Stmt> = HashMap::new();
-    for (((name, write), sites), init) in names.iter().zip(&write_ids).zip(found).zip(&at) {
-        let counter = counters.iter().find(|(t, _)| *t == init.top);
-        let gate = Gate {
-            counter: &counter
+    let gates: Vec<Gate<'_>> = at
+        .iter()
+        .map(|init| Gate {
+            counter: &counters
+                .iter()
+                .find(|(t, _)| *t == init.top)
                 .expect("dyn_init_tdz: a write's function has no first write")
                 .1,
             ordinal: init.ordinal,
             raise: &raise,
-        };
+        })
+        .collect();
+    for (i, sites) in found.into_iter().enumerate() {
         for site in sites {
-            guard::rewrite(ast, site, name, &gate);
+            guard::rewrite(ast, site, &names[i], &gates[i]);
         }
+    }
+    // a write's dead arm evaluates a copy of its right-hand side, so
+    // every site inside it is rewritten before the copy is made: the
+    // reads and updates above, then the writes innermost first
+    for (i, site) in found_writes.into_iter().rev() {
+        guard::rewrite(ast, site, &names[i], &gates[i]);
+    }
+    let mut sets: HashMap<ExprId, Stmt> = HashMap::new();
+    for ((write, init), gate) in write_ids.iter().zip(&at).zip(&gates) {
         let target = ast.add_expr(Expr::Ident(gate.counter.to_string()));
         let value = ast.add_expr(Expr::Number(f64::from(init.ordinal)));
         sets.insert(

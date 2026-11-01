@@ -81,7 +81,7 @@ pub(super) fn rewrite(ast: &mut Ast, site: Site, name: &str, gate: &Gate<'_>) {
         Site::Read(eid) => (eid, None),
         // the right-hand side is evaluated before the PutValue that
         // throws (§13.15.2 step 1.f): the dead arm evaluates its own
-        // copy
+        // copy, taken once the sites inside it are rewritten
         Site::Write { assign, value } => {
             let mut cloner = BodyCloner::new(ast);
             let copy = cloner.clone_expr(value);

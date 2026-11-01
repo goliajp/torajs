@@ -54,7 +54,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::desugar_generators_tdz_flag::{
-    Site, collect_sites_expr, collect_sites_stmt, rewrite_site,
+    Site, collect_sites_expr, collect_sites_stmt, rewrite_sites,
 };
 use super::{Ast, Expr, ExprId, Stmt};
 use crate::ast_refs::{idents_in_expr, idents_in_stmt};
@@ -140,9 +140,7 @@ fn flag_list(ast: &mut Ast, stmts: &mut Vec<Stmt>, counter: &mut usize) {
         }
         *counter += 1;
         let flag = format!("__tdzc{}_{name}", *counter);
-        for site in sites {
-            rewrite_site(ast, site, &name, &flag);
-        }
+        rewrite_sites(ast, sites, &name, &flag);
         decls.push((j, flag.clone()));
         heads.push((first, flag));
     }

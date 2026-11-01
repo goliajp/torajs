@@ -20,7 +20,20 @@ fn guard(ast: &mut Ast, name: &str, flag: &str) -> ExprId {
     })
 }
 
-pub(in crate::ast) fn rewrite_site(ast: &mut Ast, site: Site, name: &str, flag: &str) {
+/// Every site of one binding, `sites` in walk order. A write's dead
+/// arm evaluates a copy of its right-hand side, so the sites inside it
+/// are rewritten before the copy is made: the reads and updates first,
+/// then the writes innermost first.
+pub(in crate::ast) fn rewrite_sites(ast: &mut Ast, sites: Vec<Site>, name: &str, flag: &str) {
+    let (writes, rest): (Vec<Site>, Vec<Site>) = sites
+        .into_iter()
+        .partition(|s| matches!(s, Site::Write { .. }));
+    for site in rest.into_iter().chain(writes.into_iter().rev()) {
+        rewrite_site(ast, site, name, flag);
+    }
+}
+
+fn rewrite_site(ast: &mut Ast, site: Site, name: &str, flag: &str) {
     match site {
         Site::Read(eid) => {
             let left = guard(ast, name, flag);

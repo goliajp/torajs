@@ -27,11 +27,14 @@ pub(super) struct Sites<'a> {
     ran: u32,
     at: Vec<Option<Init>>,
     out: Vec<Vec<Site>>,
+    writes_out: Vec<(usize, Site)>,
 }
 
-/// Where a binding is initialized: the top-level statement (its
-/// evaluation function) and the write's 1-based place among that
-/// function's writes, which run in that order.
+/// each name's reads and updates, all writes in walk order, the inits
+type Found = (Vec<Vec<Site>>, Vec<(usize, Site)>, Vec<Init>);
+
+/// Where a binding is initialized: its evaluation function (a top-level
+/// statement) and the write's 1-based place among that function's writes.
 #[derive(Clone, Copy)]
 pub(super) struct Init {
     pub(super) top: usize,
@@ -49,6 +52,7 @@ impl<'a> Sites<'a> {
             ran: 0,
             at: vec![None; names.len()],
             out: names.iter().map(|_| Vec::new()).collect(),
+            writes_out: Vec::new(),
         }
     }
 
@@ -56,7 +60,7 @@ impl<'a> Sites<'a> {
     /// top-level statements: a deferred declaration's initializer is
     /// skipped (it runs at the write), and what follows a write in the
     /// evaluation function holding it runs initialized.
-    pub(super) fn walk(mut self, stmts: &[Stmt]) -> (Vec<Vec<Site>>, Vec<Init>) {
+    pub(super) fn walk(mut self, stmts: &[Stmt]) -> Found {
         for s in stmts {
             self.top(s);
         }
@@ -68,7 +72,7 @@ impl<'a> Sites<'a> {
             };
             at.push(*a);
         }
-        (self.out, at)
+        (self.out, self.writes_out, at)
     }
 
     fn top(&mut self, s: &Stmt) {
@@ -261,10 +265,11 @@ impl<'a> Sites<'a> {
                 }
             }
             (Expr::Assign { value, .. }, Some(i)) => {
-                self.out[i].push(Site::Write {
+                let site = Site::Write {
                     assign: eid,
                     value: *value,
-                });
+                };
+                self.writes_out.push((i, site));
                 self.expr(*value);
             }
             (
