@@ -6,14 +6,18 @@
 //! what a namespace walk leaves behind for the next one.
 
 use crate::ast::{Ast, Stmt};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use super::resolve_helpers::{NsAccum, filter_request};
 use super::{NamedImport, default_binding};
 
 mod follow_aliases;
+mod shared_ns;
+mod walk_role;
 pub(super) use follow_aliases::{follow_aliases, rebound};
+use shared_ns::share_repeat_namespace;
+pub(super) use walk_role::walk_roles;
 
 /// The whole pre-walk alignment for one dequeued request: the
 /// repeat-visit shortcuts, the per-path injected-state filter, and
@@ -136,42 +140,6 @@ pub(super) fn align_repeat_request(
     );
 }
 
-/// §16.2.1.10 GetModuleNamespace answers one object per module: a
-/// later `import * as b` of a path whose namespace object already
-/// exists under `a` reads that object by reference. Without this the
-/// `__namespace` sentinel filters the request away and `b` is never
-/// bound — a module importing its own namespace under a spelling the
-/// deconflict pass moved (`__m<k>_ns`) failed to compile.
-fn share_repeat_namespace(
-    target_path: &Path,
-    namespace_alias: &mut Option<String>,
-    st: &mut super::resolve_state::ResolveState,
-) {
-    let Some(alias) = namespace_alias.as_deref() else {
-        return;
-    };
-    let walked = st
-        .injected_names
-        .get(target_path)
-        .is_some_and(|l| l.contains("__namespace"));
-    let Some(first) = st.ns.alias_by_path.get(target_path).filter(|_| walked) else {
-        return;
-    };
-    // a candidate's object is bound inside its eval fn, not at the top;
-    // a deferred namespace's own object is minted when filtered
-    // (`defer_phase::land_groups`)
-    if first == alias
-        || first.starts_with("__dyn_ns_")
-        || alias.starts_with("__dyn_ns_")
-        || alias.starts_with("__defer_src_")
-    {
-        return;
-    }
-    let first = first.clone();
-    st.ns.shared.push((alias.to_string(), first));
-    *namespace_alias = None;
-}
-
 /// A named request that ALIASES its binding follows this path's
 /// mangle memory: the source-side decl an earlier walk renamed
 /// re-mangles to the same spelling, and the alias is what the
@@ -281,89 +249,6 @@ fn record_ns_walk(
             .entry(target_path.to_path_buf())
             .or_insert_with(|| alias.clone());
     }
-}
-
-/// What a walk is, read before it starts: whether it runs the module
-/// body ([`evaluation_role`]), the namespace `default` field it owes
-/// (§16.2.1.10 ns `default` field, and §16.2.1.5 the evaluating walk's
-/// own `export default <expr>` — see `default_binding.rs`), and each
-/// statement's declaration name before the census renames it — what
-/// [`bind_repeat_decls`] keys on.
-// the request fields plus the resolver state
-#[allow(clippy::too_many_arguments)]
-pub(super) fn walk_roles(
-    st: &mut super::resolve_state::ResolveState,
-    entry_seed: &super::static_resolution::EntrySeed,
-    target_path: &Path,
-    lib_section: &[Stmt],
-    namespace_alias: &Option<String>,
-    default_alias: &mut Option<String>,
-    side_effect_only: bool,
-    static_phase: bool,
-    ns_star_feed: bool,
-) -> ((bool, bool), Option<String>, Vec<Option<String>>) {
-    let (evaluate, defer_body) = evaluation_role(
-        &mut st.injected_names,
-        target_path,
-        entry_seed.entry_path.as_deref(),
-        side_effect_only,
-        static_phase,
-        namespace_alias
-            .as_ref()
-            .is_some_and(|a| entry_seed.dyn_roots.iter().any(|(_, n)| n == a)),
-        st.defer.walking.is_some(),
-    );
-    let repeat_default_field = default_binding::settle_walk_default(
-        lib_section,
-        namespace_alias,
-        default_alias,
-        &mut st.default_bound_as,
-        target_path,
-        ns_star_feed,
-        evaluate,
-    );
-    let orig_names: Vec<Option<String>> = lib_section
-        .iter()
-        .map(super::deconflict::top_value_decl_name)
-        .collect();
-    ((evaluate, defer_body), repeat_default_field, orig_names)
-}
-
-/// §16.2.1.5 — which walk runs a module's body. The first request of
-/// the entry's static closure to reach it does (`__eval` joins the
-/// path's ledger, and a later side-effect request filters to
-/// nothing); a side-effect walk already ran it (`__se`); the entry is
-/// the program itself. A dynamic-import candidate defers its body to
-/// the `import()` — unless a static walk already ran it, when the
-/// second answer is `false` and the candidate collects nothing
-/// (§16.2.1.5.3: an evaluated module is not evaluated again). A walk
-/// of an `import defer` group collects the body for the group's
-/// evaluation the first time any walk reaches the module (a side-effect
-/// walk is only ever the first: the request filter drops the others).
-fn evaluation_role(
-    injected_names: &mut HashMap<PathBuf, HashSet<String>>,
-    target_path: &Path,
-    entry_path: Option<&Path>,
-    side_effect_only: bool,
-    static_phase: bool,
-    dyn_candidate: bool,
-    deferred_group: bool,
-) -> (bool, bool) {
-    let ledger = injected_names.entry(target_path.to_path_buf()).or_default();
-    if dyn_candidate {
-        return (false, !ledger.contains("__eval"));
-    }
-    if deferred_group {
-        let first =
-            side_effect_only || (!ledger.contains("__se") && ledger.insert("__eval".into()));
-        return (false, first);
-    }
-    let evaluate = static_phase
-        && !side_effect_only
-        && entry_path != Some(target_path)
-        && !ledger.contains("__se")
-        && ledger.insert("__eval".into());
-    (evaluate, false)
 }
 
 /// §16.2.1 — a module's declaration is ONE binding however many
