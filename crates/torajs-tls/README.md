@@ -20,9 +20,13 @@ This release holds the layers under the handshake state machine:
   ChaCha20-Poly1305 (§5.2–§5.4).
 - `key_schedule`: the key schedule of §7.1 over SHA-256 or SHA-384, one
   type per stage (`EarlySecret` → `HandshakeSecret` → `MasterSecret`),
-  traffic secrets and the record key and IV derived from them (§7.3),
+  traffic secrets and the record key and IV derived from them (§7.3)
+  for a `Suite` whose hash is the schedule's, so an AEAD cannot be paired
+  with the wrong hash,
   `Finished` keys and `verify_data` (§4.4.4), and the next generation of
   an application traffic secret after a `KeyUpdate` (§7.2).
+- `CipherSuite`: `TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384` and
+  `TLS_CHACHA20_POLY1305_SHA256` (§B.4) and their code points.
 - `Alert`, `AlertLevel` and `AlertDescription`: alert messages (§6).
 - `Error`: why an operation failed; `Error::alert` gives the alert to
   send to the peer for it.
@@ -107,10 +111,13 @@ the padding length, as §5.4 allows.
 
 ## Security model
 
-- Every secret of the key schedule is wiped when it is dropped, and
-  moving to the next stage drops the previous one. Intermediate values
-  (HMAC states and outputs, `derived` salts) are wiped before the
-  function that made them returns. `Debug` on a secret prints only its
+- Every secret of the key schedule is wiped when it is dropped. Moving
+  to the next stage, and to the next generation of a traffic secret,
+  takes the previous value by value and wipes it once the next one is
+  derived. A Rust move is a byte copy, so a copy the compiler made on the
+  stack before that point (for example while passing the value along) is
+  not wiped by this crate. Intermediate values (HMAC states and outputs,
+  `derived` salts) are wiped before the function that made them returns. `Debug` on a secret prints only its
   type name; on a `TrafficKey`, the AEAD.
 - A received `Finished.verify_data` is compared in time that does not
   depend on where it differs.
@@ -121,7 +128,10 @@ the padding length, as §5.4 allows.
   and whether the cipher is closed.
 - When authentication fails, the decrypted bytes are overwritten with
   zeros before `open` returns, so no unauthenticated plaintext reaches
-  the caller. Which check failed is not told apart.
+  the caller. Which check failed is not told apart. A record that
+  authenticates but is refused for its content (no content type, an
+  inner type other than the three allowed, an empty handshake or alert)
+  is overwritten with zeros the same way.
 - Hardware instructions are used only when the `CpuFeatures` value the
   caller passes vouches for them; `CpuFeatures::portable()` forces the
   portable code.

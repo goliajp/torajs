@@ -211,8 +211,7 @@ impl RecordCipher {
     ///   would exceed 2^14 + 1 bytes.
     /// - [`Error::DecodeError`]: `record` is shorter than its header says.
     /// - [`Error::BadRecordMac`]: the fragment is shorter than a tag, or
-    ///   authentication fails; in the second case the bytes before the tag
-    ///   are overwritten with zeros.
+    ///   authentication fails.
     /// - [`Error::MissingContentType`]: the decrypted bytes are all zero.
     /// - [`Error::EmptyFragment`]: an empty handshake or alert content.
     /// - [`Error::SequenceExhausted`]: the key has opened 2^64 - 1 records.
@@ -221,7 +220,10 @@ impl RecordCipher {
     /// three errors on the decrypted content (`UnexpectedContentType` for
     /// the inner type, `MissingContentType`, `EmptyFragment`) close the
     /// cipher: every later call returns [`Error::BadRecordMac`] without
-    /// touching `record`.
+    /// touching `record`. After a failed authentication and after the
+    /// three errors on the decrypted content, the bytes between the
+    /// header and the tag are overwritten with zeros, so no plaintext of a
+    /// refused record reaches the caller.
     pub fn open(&mut self, record: &mut [u8]) -> Result<Opened, Error> {
         if self.failed {
             return Err(Error::BadRecordMac);
@@ -266,21 +268,32 @@ impl RecordCipher {
         };
         opened.map_err(|_| Error::BadRecordMac)?;
         self.seq += 1;
-
-        let content_len = inner
-            .iter()
-            .rposition(|&b| b != 0)
-            .ok_or(Error::MissingContentType)?;
-        let content_type = match ContentType::try_from(inner[content_len])? {
-            t @ (ContentType::Alert | ContentType::Handshake | ContentType::ApplicationData) => t,
-            _ => return Err(Error::UnexpectedContentType),
-        };
-        check_fragment(content_type, content_len)?;
-        Ok(Opened {
-            content_type,
-            content_len,
-        })
+        let parsed = parse_inner(inner);
+        if parsed.is_err() {
+            // a refused record hands no plaintext to the caller, as when
+            // authentication fails
+            zeroize(inner);
+        }
+        parsed
     }
+}
+
+/// Finds the content type and the content of a decrypted
+/// `TLSInnerPlaintext` (§5.4), and checks both.
+fn parse_inner(inner: &[u8]) -> Result<Opened, Error> {
+    let content_len = inner
+        .iter()
+        .rposition(|&b| b != 0)
+        .ok_or(Error::MissingContentType)?;
+    let content_type = match ContentType::try_from(inner[content_len])? {
+        t @ (ContentType::Alert | ContentType::Handshake | ContentType::ApplicationData) => t,
+        _ => return Err(Error::UnexpectedContentType),
+    };
+    check_fragment(content_type, content_len)?;
+    Ok(Opened {
+        content_type,
+        content_len,
+    })
 }
 
 #[cfg(test)]

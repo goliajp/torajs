@@ -185,3 +185,34 @@ fn outer_framing_rules() {
     let odd = RecordHeader::parse(&[0x15, 0xfe, 0xfd, 0, 2]).unwrap();
     assert_eq!(odd.legacy_version(), 0xfefd);
 }
+
+/// A record refused for its decrypted content leaves no plaintext in the
+/// caller's buffer, as a record that fails authentication does.
+#[test]
+fn refused_content_is_wiped_like_a_failed_tag() {
+    let secret = [0x5a, 0x5a, 0x5a];
+    let cases: [(Vec<u8>, Error); 3] = [
+        (
+            [&secret[..], &[0x14]].concat(),
+            Error::UnexpectedContentType,
+        ),
+        (
+            [&secret[..], &[0x99, 0]].concat(),
+            Error::UnexpectedContentType,
+        ),
+        (vec![0x16, 0, 0], Error::EmptyFragment),
+    ];
+    for (inner, err) in cases {
+        let mut rec = raw_record(&inner);
+        let len = rec.len();
+        assert_eq!(cipher().open(&mut rec).unwrap_err(), err);
+        assert!(
+            rec[HEADER_LEN..len - 16].iter().all(|&b| b == 0),
+            "{inner:?}"
+        );
+    }
+    // the same bytes in an accepted record stay in place
+    let mut rec = raw_record(&[0x5a, 0x5a, 0x5a, 0x17]);
+    let opened = cipher().open(&mut rec).unwrap();
+    assert_eq!(rec[opened.range()], secret);
+}

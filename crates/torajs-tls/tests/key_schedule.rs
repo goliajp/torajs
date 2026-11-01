@@ -10,8 +10,9 @@ use common::{hex, hex_array};
 use torajs_crypto::Digest;
 use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::sha2::{Sha256, Sha384};
+use torajs_tls::CipherSuite;
 use torajs_tls::Error;
-use torajs_tls::key_schedule::{EarlySecret, HandshakeSecret, MasterSecret, TrafficSecret};
+use torajs_tls::key_schedule::{EarlySecret, HandshakeSecret, MasterSecret, Suite, TrafficSecret};
 use torajs_tls::record::{AeadAlgorithm, ContentType};
 
 include!("data/rfc8448_s3.rs");
@@ -74,7 +75,7 @@ fn handshake_traffic_secrets_and_keys() {
         (&client, CLIENT_HS_KEY, CLIENT_HS_IV),
         (&server, SERVER_HS_KEY, SERVER_HS_IV),
     ] {
-        let tk = secret.traffic_key(AeadAlgorithm::Aes128Gcm);
+        let tk = secret.traffic_key(Suite::AES_128_GCM_SHA256);
         assert_eq!(tk.algorithm(), AeadAlgorithm::Aes128Gcm);
         assert_eq!(tk.key(), hex(key));
         assert_eq!(tk.iv(), &hex_array(iv));
@@ -100,7 +101,7 @@ fn application_traffic_and_master_derived_secrets() {
         (&client, CLIENT_AP_KEY, CLIENT_AP_IV),
         (&server, SERVER_AP_KEY, SERVER_AP_IV),
     ] {
-        let tk = secret.traffic_key(AeadAlgorithm::Aes128Gcm);
+        let tk = secret.traffic_key(Suite::AES_128_GCM_SHA256);
         assert_eq!(tk.key(), hex(key));
         assert_eq!(tk.iv(), &hex_array(iv));
     }
@@ -164,7 +165,7 @@ fn derived_keys_open_the_trace_records() {
     let hs = handshake();
     let server = hs.server_handshake_traffic_secret(&hex_array(HELLO_HASH));
     let mut rx = server
-        .traffic_key(AeadAlgorithm::Aes128Gcm)
+        .traffic_key(Suite::AES_128_GCM_SHA256)
         .record_cipher(CpuFeatures::compile_time());
     let mut rec = hex(SERVER_HS_RECORD);
     let opened = rx.open(&mut rec).unwrap();
@@ -173,7 +174,7 @@ fn derived_keys_open_the_trace_records() {
 
     let client = master().client_application_traffic_secret(&hex_array(SERVER_FINISHED_HASH));
     let mut rx = client
-        .traffic_key(AeadAlgorithm::Aes128Gcm)
+        .traffic_key(Suite::AES_128_GCM_SHA256)
         .record_cipher(CpuFeatures::portable());
     let mut rec = hex(CLIENT_APPDATA_RECORD);
     let opened = rx.open(&mut rec).unwrap();
@@ -191,10 +192,11 @@ fn key_update_generations() {
         c1.as_bytes(),
         hex("fcdfcc72725aaee48bf64e4fd8b749cdbdbab39d90da0b26e2245ca6ea167207")
     );
-    let tk = c1.traffic_key(AeadAlgorithm::Aes128Gcm);
+    let tk = c1.traffic_key(Suite::AES_128_GCM_SHA256);
     assert_eq!(tk.key(), hex("3879d82f5f14056e623f2ce5bfc66fce"));
     assert_eq!(tk.iv(), &hex_array("5dfb2c5938c3379b6cc5d1f2"));
-    assert_ne!(c1.next().as_bytes(), c1.as_bytes());
+    let c1_bytes = c1.as_bytes().to_vec();
+    assert_ne!(c1.next().as_bytes(), c1_bytes);
 }
 
 /// A whole SHA-384 schedule with fixed inputs (shared secret 0x01..0x30,
@@ -311,7 +313,7 @@ fn sha384_schedule() {
 
 fn check384(secret: &TrafficSecret<Sha384>, bytes: &str, key: &str, iv: &str, finished: &str) {
     assert_eq!(secret.as_bytes(), hex(bytes));
-    let tk = secret.traffic_key(AeadAlgorithm::Aes256Gcm);
+    let tk = secret.traffic_key(Suite::AES_256_GCM_SHA384);
     assert_eq!(tk.key(), hex(key));
     assert_eq!(tk.iv(), &hex_array(iv));
     assert_eq!(secret.finished_key().as_bytes(), hex(finished));
@@ -320,14 +322,17 @@ fn check384(secret: &TrafficSecret<Sha384>, bytes: &str, key: &str, iv: &str, fi
 #[test]
 fn key_lengths_follow_the_aead() {
     let s = handshake().client_handshake_traffic_secret(&hex_array(HELLO_HASH));
-    for (aead, len) in [
-        (AeadAlgorithm::Aes128Gcm, 16),
-        (AeadAlgorithm::Aes256Gcm, 32),
-        (AeadAlgorithm::ChaCha20Poly1305, 32),
+    for (suite, aead, len) in [
+        (Suite::AES_128_GCM_SHA256, AeadAlgorithm::Aes128Gcm, 16),
+        (
+            Suite::CHACHA20_POLY1305_SHA256,
+            AeadAlgorithm::ChaCha20Poly1305,
+            32,
+        ),
     ] {
-        let tk = s.traffic_key(aead);
+        let tk = s.traffic_key(suite);
         assert_eq!((tk.algorithm(), tk.key().len()), (aead, len));
-        assert_eq!(aead.key_len(), len);
+        assert_eq!((suite.aead(), aead.key_len()), (aead, len));
         // the IV does not depend on the AEAD; the key's length is part of
         // its HkdfLabel, so only the AES-128 key is the trace's
         assert_eq!(tk.iv(), &hex_array(CLIENT_HS_IV));
@@ -346,11 +351,75 @@ fn key_lengths_follow_the_aead() {
 }
 
 #[test]
+fn suites_pair_each_aead_with_its_hash() {
+    let all = [
+        (
+            CipherSuite::Aes128GcmSha256,
+            0x1301,
+            AeadAlgorithm::Aes128Gcm,
+            32,
+        ),
+        (
+            CipherSuite::Aes256GcmSha384,
+            0x1302,
+            AeadAlgorithm::Aes256Gcm,
+            48,
+        ),
+        (
+            CipherSuite::ChaCha20Poly1305Sha256,
+            0x1303,
+            AeadAlgorithm::ChaCha20Poly1305,
+            32,
+        ),
+    ];
+    for (suite, code, aead, hash_len) in all {
+        assert_eq!((suite.code(), u16::from(suite)), (code, code));
+        assert_eq!(CipherSuite::from_code(code), Some(suite));
+        assert_eq!((suite.aead(), suite.hash_len()), (aead, hash_len));
+        let s256 = Suite::<Sha256>::from_cipher_suite(suite);
+        let s384 = Suite::<Sha384>::from_cipher_suite(suite);
+        assert_eq!(
+            (s256.is_some(), s384.is_some()),
+            (hash_len == 32, hash_len == 48)
+        );
+        if let Some(s) = s256 {
+            assert_eq!(CipherSuite::from(s), suite);
+        }
+        if let Some(s) = s384 {
+            assert_eq!(s.cipher_suite(), suite);
+        }
+    }
+    for code in [0x0000, 0x1300, 0x1304, 0x1305, 0x130a, 0xc02f] {
+        assert_eq!(CipherSuite::from_code(code), None);
+    }
+    assert_eq!(
+        CipherSuite::DEFAULT
+            .iter()
+            .map(|s| s.code())
+            .collect::<Vec<_>>(),
+        [0x1301, 0x1303, 0x1302]
+    );
+    assert_eq!(
+        Suite::AES_128_GCM_SHA256.cipher_suite(),
+        CipherSuite::Aes128GcmSha256
+    );
+    assert_eq!(Suite::AES_256_GCM_SHA384.aead(), AeadAlgorithm::Aes256Gcm);
+    assert_eq!(
+        format!("{:?}", Suite::CHACHA20_POLY1305_SHA256),
+        "Suite(ChaCha20Poly1305Sha256)"
+    );
+    assert_eq!(
+        CipherSuite::Aes256GcmSha384.to_string(),
+        "TLS_AES_256_GCM_SHA384"
+    );
+}
+
+#[test]
 fn debug_output_names_types_only() {
     let hs = handshake();
     let hello_hash = hex_array(HELLO_HASH);
     let traffic = hs.client_handshake_traffic_secret(&hello_hash);
-    let key = traffic.traffic_key(AeadAlgorithm::ChaCha20Poly1305);
+    let key = traffic.traffic_key(Suite::CHACHA20_POLY1305_SHA256);
     let printed = [
         format!("{:?}", EarlySecret::<Sha256>::new()),
         format!("{hs:?}"),
@@ -381,4 +450,6 @@ fn public_types_are_send_and_sync() {
     check::<torajs_tls::key_schedule::TrafficKey>();
     check::<torajs_tls::key_schedule::Secret<Sha256>>();
     check::<AeadAlgorithm>();
+    check::<CipherSuite>();
+    check::<Suite<Sha384>>();
 }

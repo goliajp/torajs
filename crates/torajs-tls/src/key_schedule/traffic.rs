@@ -6,7 +6,7 @@ use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::ct::zeroize::zeroize;
 use torajs_crypto::hmac::Hmac;
 
-use super::{HashAlgorithm, Secret, debug_type_name};
+use super::{HashAlgorithm, Secret, Suite, debug_type_name, labels};
 use crate::error::Error;
 use crate::record::{AeadAlgorithm, RecordCipher};
 
@@ -33,32 +33,45 @@ impl<H: HashAlgorithm> TrafficSecret<H> {
     /// The next generation of an application traffic secret, used after a
     /// `KeyUpdate` (§7.2):
     /// `HKDF-Expand-Label(., "traffic upd", "", Hash.length)`.
+    ///
+    /// The current generation is consumed and wiped, as §7.2 asks once
+    /// its keys are no longer needed; derive its [`TrafficKey`] first.
+    /// Only application traffic secrets have further generations. The
+    /// type does not tell a handshake traffic secret apart, so keeping
+    /// `next` away from those is the job of the handshake state machine.
     #[must_use]
-    pub fn next(&self) -> Self {
-        TrafficSecret(self.0.expand_label_secret(b"traffic upd", b""))
+    pub fn next(self) -> Self {
+        TrafficSecret(self.0.expand_label_secret(&labels::TRAFFIC_UPD, None))
     }
 
-    /// The record key and IV for `aead` (§7.3):
+    /// The record key and IV for `suite` (§7.3):
     /// `HKDF-Expand-Label(., "key", "", key_length)` and
     /// `HKDF-Expand-Label(., "iv", "", iv_length)`.
     #[must_use]
-    pub fn traffic_key(&self, aead: AeadAlgorithm) -> TrafficKey {
-        let mut key = match aead {
-            AeadAlgorithm::Aes128Gcm => KeyBytes::Aes128Gcm([0; 16]),
-            AeadAlgorithm::Aes256Gcm => KeyBytes::Aes256Gcm([0; 32]),
-            AeadAlgorithm::ChaCha20Poly1305 => KeyBytes::ChaCha20Poly1305([0; 32]),
+    pub fn traffic_key(&self, suite: Suite<H>) -> TrafficKey {
+        let mut tk = TrafficKey {
+            key: match suite.aead() {
+                AeadAlgorithm::Aes128Gcm => KeyBytes::Aes128Gcm([0; 16]),
+                AeadAlgorithm::Aes256Gcm => KeyBytes::Aes256Gcm([0; 32]),
+                AeadAlgorithm::ChaCha20Poly1305 => KeyBytes::ChaCha20Poly1305([0; 32]),
+            },
+            iv: [0; NONCE_LEN],
         };
-        self.0.expand_label(b"key", b"", key.as_mut());
-        let mut iv = [0; NONCE_LEN];
-        self.0.expand_label(b"iv", b"", &mut iv);
-        TrafficKey { key, iv }
+        match &mut tk.key {
+            KeyBytes::Aes128Gcm(k) => self.0.expand_label(&labels::KEY, k),
+            KeyBytes::Aes256Gcm(k) | KeyBytes::ChaCha20Poly1305(k) => {
+                self.0.expand_label(&labels::KEY, k);
+            }
+        }
+        self.0.expand_label(&labels::IV, &mut tk.iv);
+        tk
     }
 
     /// `finished_key`: `HKDF-Expand-Label(., "finished", "", Hash.length)`
     /// (§4.4.4).
     #[must_use]
     pub fn finished_key(&self) -> FinishedKey<H> {
-        FinishedKey(self.0.expand_label_secret(b"finished", b""))
+        FinishedKey(self.0.expand_label_secret(&labels::FINISHED, None))
     }
 }
 

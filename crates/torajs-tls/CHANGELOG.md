@@ -31,16 +31,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `client_application_traffic_secret`,
   `server_application_traffic_secret`, `exporter_master_secret`,
   `resumption_master_secret`), `TrafficSecret` (`as_bytes`, `next`,
-  `traffic_key`, `finished_key`), `TrafficKey` (`algorithm`, `key`, `iv`,
+  which consumes the current generation, `traffic_key`, `finished_key`),
+  `Suite` (`AES_128_GCM_SHA256` and `CHACHA20_POLY1305_SHA256` for
+  SHA-256, `AES_256_GCM_SHA384` for SHA-384, `from_cipher_suite`,
+  `cipher_suite`, `aead`; `traffic_key` takes one, so a suite of the
+  other hash does not compile), `TrafficKey` (`algorithm`, `key`, `iv`,
   `record_cipher`), `FinishedKey` (`as_bytes`, `verify_data`, `verify`)
   and `Secret` (`as_bytes`).
+- `CipherSuite` (non-exhaustive: `Aes128GcmSha256`, `Aes256GcmSha384`,
+  `ChaCha20Poly1305Sha256`; `DEFAULT`, `code`, `from_code`, `aead`,
+  `hash_len`, `From<CipherSuite> for u16`, `Display` with the IANA
+  names).
 - `record::AeadAlgorithm` (non-exhaustive, `key_len`).
 - `Alert` (`LEN`, `new`, `fatal`, `parse`, `encode`, `level`,
   `description`), `AlertLevel` and `AlertDescription` (non-exhaustive,
   conversions from and to `u8`, `Display` with the RFC 8446 names; codes
   RFC 8446 does not name are held by `UnknownLevel` / `UnknownDescription`,
   which only the `u8` conversion makes, so equality is equality of codes
-  and the named variants work as `match` patterns).
+  and the named variants work as `match` patterns). A code a later
+  release gives a name to converts to that named variant instead of
+  `Unknown`, so the result of `From<u8>` for that code changes in a
+  minor release; code that matches on `Unknown` for a specific code
+  should compare the `u8` value instead.
 - `Error` (non-exhaustive: `DecodeError`, `UnexpectedContentType`,
   `RecordOverflow`, `BadRecordMac`, `MissingContentType`,
   `EmptyFragment`, `BadChangeCipherSpec`, `SequenceExhausted`,
