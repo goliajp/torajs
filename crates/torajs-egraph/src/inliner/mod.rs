@@ -173,7 +173,7 @@ pub enum SkipReason {
     /// caller would not have. Such a function still inlines others.
     Suspends,
     /// The callee is the dead-zone raise of the bindings a dynamic
-    /// import initializes (`torajs_core::ast::DYN_INIT_RAISE_FN`):
+    /// import initializes (`torajs_core::ast::is_dyn_init_raise_fn`):
     /// every site is the cold arm of a guard, and spliced in, each
     /// would carry the error's construction and throw.
     RaiseUnit,

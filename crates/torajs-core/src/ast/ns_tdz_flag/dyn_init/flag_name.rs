@@ -12,9 +12,15 @@ use crate::ast::{Ast, Expr, Param, StaticInit, Stmt};
 const PREFIX: &str = "__dyninit_";
 /// The one function every guard of a binding initialized at its
 /// import raises through, numbered past a name the program spells;
-/// `$` keeps it apart from any counter's spelling. The inliner keeps
-/// it a call.
-pub const DYN_INIT_RAISE_FN: &str = "__dyninit$raise";
+/// `$` keeps it apart from any counter's spelling.
+const DYN_INIT_RAISE_FN: &str = "__dyninit$raise";
+
+/// Whether `name` spells the function the dead-zone guards raise
+/// through, numbered or not; the inliner keeps a call to it a call.
+/// A name that merely starts the same way is someone else's.
+pub fn is_dyn_init_raise_fn(name: &str) -> bool {
+    numbered(name, DYN_INIT_RAISE_FN)
+}
 
 pub(super) struct FlagNames(HashSet<String>);
 
@@ -141,5 +147,20 @@ fn declared(s: &Stmt, out: &mut HashSet<String>) {
     }
     for c in stmt_children_ref(s) {
         declared(c, out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_dyn_init_raise_fn;
+
+    #[test]
+    fn raise_fn_is_the_whole_name() {
+        assert!(is_dyn_init_raise_fn("__dyninit$raise"));
+        assert!(is_dyn_init_raise_fn("__dyninit$raise$12"));
+        assert!(!is_dyn_init_raise_fn("__dyninit$raiseAdd"));
+        assert!(!is_dyn_init_raise_fn("__dyninit$raise$"));
+        assert!(!is_dyn_init_raise_fn("__dyninit$raise$1x"));
+        assert!(!is_dyn_init_raise_fn("__dyninit$rais"));
     }
 }

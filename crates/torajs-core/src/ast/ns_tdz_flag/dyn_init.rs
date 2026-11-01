@@ -25,8 +25,8 @@ use crate::ast::{Ast, Expr, ExprId, Stmt};
 mod flag_name;
 mod guard;
 mod sites;
-pub use flag_name::DYN_INIT_RAISE_FN;
 use flag_name::FlagNames;
+pub use flag_name::is_dyn_init_raise_fn;
 use guard::Gate;
 use sites::Sites;
 
