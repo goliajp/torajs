@@ -51,10 +51,15 @@ pub unsafe extern "C" fn __torajs_any_member_get_priv_tag(
     if let Some(proto) = unsafe { crate::private_foreign::foreign_brand_proto(recv, key) } {
         return unsafe { __torajs_any_member_get_tag(proto, key) };
     }
+    // §7.3.31 looks at the object's OWN [[PrivateElements]]: a dynobj
+    // carries its private elements as own entries, so one inheriting
+    // from an instance (`Object.create(new A())`) or from a class
+    // object has none, whatever its prototype holds.
     if let Some((ptr, t)) = recv_cell(recv)
         && t == Tag::DynObj as u16
-        && unsafe { class_object_lacks_private(ptr, key) }
+        && unsafe { __torajs_dynobj_has(ptr, key) } == 0
     {
+        unsafe { throw_private(LACKS_PRIVATE) };
         return AnySlotTag::Undef as u64;
     }
     let tag = unsafe { __torajs_any_member_get_tag(recv, key) };
@@ -106,16 +111,13 @@ pub unsafe extern "C" fn __torajs_any_member_get_priv_tag(
                 !props.is_null() && __torajs_dynobj_has(props, key) != 0
             }
         },
-        Some((ptr, t)) if t == Tag::DynObj as u16 => unsafe { __torajs_dynobj_has(ptr, key) != 0 },
+        // a dynobj without the own entry threw above
+        Some((_, t)) if t == Tag::DynObj as u16 => true,
         // Primitives / other cell shapes never carry a private brand.
         _ => false,
     };
     if !declared {
-        unsafe {
-            throw_private(
-                c"cannot read private member from an object whose class did not declare it",
-            )
-        };
+        unsafe { throw_private(LACKS_PRIVATE) };
     }
     tag
 }
@@ -135,10 +137,13 @@ pub(crate) unsafe fn class_object_lacks_private(obj: *mut c_void, key: *const c_
         if !crate::construct::is_class_ctor_cell(obj) || __torajs_dynobj_has(obj, key) != 0 {
             return false;
         }
-        throw_private(c"cannot read private member from an object whose class did not declare it");
+        throw_private(LACKS_PRIVATE);
         true
     }
 }
+
+const LACKS_PRIVATE: &core::ffi::CStr =
+    c"cannot read private member from an object whose class did not declare it";
 
 unsafe fn throw_private(msg: &core::ffi::CStr) {
     unsafe { __torajs_throw_type_error(msg.as_ptr()) }
