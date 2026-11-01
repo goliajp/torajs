@@ -68,3 +68,8 @@ pub use name::{DnsName, NameConstraints, ServerName};
 pub use signature::verify_signature;
 pub use time::UnixTime;
 pub use verify::{Intermediates, MAX_PATH_INTERMEDIATES, VerifiedPath, Verifier};
+
+// the README's examples compile and run with the crate's doctests
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

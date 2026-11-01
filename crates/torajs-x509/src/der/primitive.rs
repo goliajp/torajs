@@ -5,6 +5,21 @@ use crate::{Error, UnixTime};
 
 /// The contents of a `BIT STRING`: whole bytes plus the count of unused
 /// low bits in the last byte, which DER requires to be zero.
+///
+/// ```
+/// use torajs_x509::Error;
+/// use torajs_x509::der::Reader;
+///
+/// // BIT STRING of 7 bits, 1000000
+/// let bits = Reader::read_all(&[0x03, 0x02, 0x01, 0x80], Reader::read_bit_string)?;
+/// assert_eq!((bits.unused_bits(), bits.bytes()), (1, &[0x80][..]));
+/// // a set unused bit is BER, not DER
+/// assert_eq!(
+///     Reader::read_all(&[0x03, 0x02, 0x01, 0x81], Reader::read_bit_string),
+///     Err(Error::BadDer)
+/// );
+/// # Ok::<(), Error>(())
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct BitString<'a> {
     unused_bits: u8,

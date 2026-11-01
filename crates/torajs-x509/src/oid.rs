@@ -7,8 +7,9 @@
 //! use torajs_x509::oid;
 //!
 //! let encoded = [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
-//! let id = Reader::read_all(&encoded, |r| r.read_oid()).unwrap();
+//! let id = Reader::read_all(&encoded, |r| r.read_oid())?;
 //! assert_eq!(id, oid::SECP256R1);
+//! # Ok::<(), torajs_x509::Error>(())
 //! ```
 
 /// `id-ecPublicKey`, 1.2.840.10045.2.1 (RFC 5480 §2.1.1).

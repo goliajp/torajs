@@ -6,6 +6,19 @@ use core::fmt;
 ///
 /// New variants are added as the crate grows, so matching on this type
 /// needs a wildcard arm.
+///
+/// ```
+/// use torajs_x509::{Error, UnixTime};
+///
+/// let err = UnixTime::from_utc_time(b"491231235960Z").unwrap_err();
+/// assert_eq!(err, Error::BadDerTime);
+/// assert_eq!(err.to_string(), "invalid DER time value");
+/// let retry = match err {
+///     Error::CertExpired | Error::CertNotValidYet => true,
+///     _ => false,
+/// };
+/// assert!(!retry);
+/// ```
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Error {

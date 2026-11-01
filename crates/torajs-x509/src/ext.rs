@@ -6,12 +6,26 @@
 //! encoding of the extension's own type.
 //!
 //! ```
-//! use torajs_x509::ext::BasicConstraints;
+//! use torajs_x509::ext::{BasicConstraints, ExtendedKeyUsage, KeyUsage};
+//! use torajs_x509::oid;
 //!
 //! // BasicConstraints ::= SEQUENCE { cA TRUE, pathLenConstraint 0 }
-//! let bc = BasicConstraints::from_der(&[0x30, 0x06, 0x01, 0x01, 0xff, 0x02, 0x01, 0x00]).unwrap();
+//! let bc = BasicConstraints::from_der(&[0x30, 0x06, 0x01, 0x01, 0xff, 0x02, 0x01, 0x00])?;
 //! assert!(bc.is_ca());
 //! assert_eq!(bc.path_len_constraint(), Some(0));
+//!
+//! // KeyUsage ::= BIT STRING { keyCertSign, cRLSign }
+//! let ku = KeyUsage::from_der(&[0x03, 0x02, 0x01, 0x06])?;
+//! assert!(ku.key_cert_sign() && ku.is_set(KeyUsage::CRL_SIGN));
+//! assert!(!ku.digital_signature());
+//!
+//! // ExtKeyUsageSyntax ::= SEQUENCE { id-kp-serverAuth }
+//! let mut der = vec![0x30, 0x0a, 0x06, 0x08];
+//! der.extend_from_slice(oid::KP_SERVER_AUTH);
+//! let eku = ExtendedKeyUsage::from_der(&der)?;
+//! assert!(eku.server_auth());
+//! assert_eq!(eku.purposes().collect::<Vec<_>>(), [oid::KP_SERVER_AUTH]);
+//! # Ok::<(), torajs_x509::Error>(())
 //! ```
 
 use crate::der::{Reader, Tag};

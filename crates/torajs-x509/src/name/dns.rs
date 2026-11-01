@@ -24,13 +24,14 @@ use crate::Error;
 /// ```
 /// use torajs_x509::{DnsName, Error};
 ///
-/// let name = DnsName::try_from("Example.COM.").unwrap();
-/// assert_eq!(name, DnsName::try_from("example.com").unwrap());
+/// let name = DnsName::try_from("Example.COM.")?;
+/// assert_eq!(name, DnsName::try_from("example.com")?);
 /// assert_eq!(name.as_str(), "Example.COM.");
 /// assert_eq!(DnsName::try_from("*.example.com"), Err(Error::InvalidDnsName));
 /// assert_eq!(DnsName::try_from("a..b"), Err(Error::InvalidDnsName));
 /// assert_eq!(DnsName::try_from("bücher.de"), Err(Error::InvalidDnsName));
 /// assert_eq!(DnsName::try_from("192.0.2.1"), Err(Error::InvalidDnsName));
+/// # Ok::<(), torajs_x509::Error>(())
 /// ```
 #[derive(Clone, Copy, Debug)]
 pub struct DnsName<'a>(&'a str);

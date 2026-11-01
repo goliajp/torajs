@@ -7,6 +7,18 @@ const CONSTRUCTED: u8 = 0x20;
 pub(super) const HIGH_TAG_NUMBER: u8 = 0x1f;
 
 /// An identifier octet: class, constructed bit and a tag number below 31.
+///
+/// ```
+/// use torajs_x509::der::{Reader, Tag};
+///
+/// // [0] EXPLICIT INTEGER 2, the version field of a v3 certificate
+/// assert_eq!(Tag::context_constructed(0).as_u8(), 0xa0);
+/// let mut r = Reader::new(&[0xa0, 0x03, 0x02, 0x01, 0x02]);
+/// assert!(r.peek(Tag::context_constructed(0)));
+/// let version = r.read_explicit(0, |r| r.read_u64())?;
+/// assert_eq!(version, 2);
+/// # Ok::<(), torajs_x509::Error>(())
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Tag(u8);
 
