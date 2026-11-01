@@ -188,11 +188,33 @@ fn crossing<'a>(table: &Table, to: &'a Type, from: &'a Type) -> Option<(&'a str,
 /// pairing to the structural rules. Arrays and nullables are peeled
 /// pairwise first. A field of the method's name (`m = () => …`) in
 /// `from`'s layout (`class_structs`) is the member.
+#[inline]
 pub(crate) fn methods_fit(
     to: &Type,
     from: &Type,
     class_structs: &HashMap<String, Type>,
 ) -> Option<bool> {
+    if !class_leaf(to) || !class_leaf(from) {
+        return None;
+    }
+    pair_methods_fit(to, from, class_structs)
+}
+
+/// Whether `t` is a class type under arrays and nullables: every other
+/// pairing (the overwhelming share the assignability rules ask about)
+/// leaves the class tests below on this one look.
+#[inline]
+fn class_leaf(mut t: &Type) -> bool {
+    loop {
+        match t {
+            Type::Array(i) | Type::Nullable(i) => t = i,
+            Type::ClassRef(_) => return true,
+            _ => return false,
+        }
+    }
+}
+
+fn pair_methods_fit(to: &Type, from: &Type, class_structs: &HashMap<String, Type>) -> Option<bool> {
     match (to, from) {
         (Type::Array(t), Type::Array(f)) | (Type::Nullable(t), Type::Nullable(f)) => {
             return methods_fit(t, f, class_structs);
@@ -260,7 +282,14 @@ fn separate_hidden(
 /// Note an admitted pairing that lets an instance of one class stand
 /// where another's is expected; arrays and nullables are peeled
 /// pairwise first.
+#[inline]
 pub(crate) fn note(to: &Type, from: &Type) {
+    if class_leaf(to) && class_leaf(from) {
+        note_pair(to, from);
+    }
+}
+
+fn note_pair(to: &Type, from: &Type) {
     match (to, from) {
         (Type::Array(t), Type::Array(f)) | (Type::Nullable(t), Type::Nullable(f)) => {
             return note(t, f);
