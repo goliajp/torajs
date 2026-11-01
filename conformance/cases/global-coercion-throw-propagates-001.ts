@@ -37,6 +37,12 @@ for (const [name, f] of cases) {
 
 try { pi(bad); console.log("no throw"); } catch (e) { console.log("direct", e instanceof RangeError); }
 try { sy(bad); console.log("no throw"); } catch (e) { console.log("direct", e instanceof RangeError); }
+try { piRadix(bad); console.log("no throw"); } catch (e) { console.log("direct piRadix", e instanceof RangeError); }
+try { pf(bad); console.log("no throw"); } catch (e) { console.log("direct pf", e instanceof RangeError); }
+try { nn(bad); console.log("no throw"); } catch (e) { console.log("direct nn", e instanceof RangeError); }
+try { fi(bad); console.log("no throw"); } catch (e) { console.log("direct fi", e instanceof RangeError); }
+try { es(bad); console.log("no throw"); } catch (e) { console.log("direct es", e instanceof RangeError); }
+try { ue(bad); console.log("no throw"); } catch (e) { console.log("direct ue", e instanceof RangeError); }
 try { sySym(Symbol("s")); console.log("no throw"); } catch (e) { console.log("symbol", e instanceof TypeError); }
 console.log(pi("12"), nn(3), sy("ok"));
 console.log("end");
