@@ -2,8 +2,9 @@
 //! the injected statements go into the program in dependency order,
 //! and the bindings that point across modules are settled.
 
-use crate::ast::Ast;
-use std::path::PathBuf;
+use crate::ast::{Ast, Stmt};
+use crate::{lexer, parser};
+use std::path::{Path, PathBuf};
 
 use super::{dyn_import, resolve_state, static_resolution};
 
@@ -23,6 +24,11 @@ pub(super) fn assemble(
     if super::dyn_body::ended_off(&st) {
         return Ok(None);
     }
+    // every import is read now: the specifiers recorded are spent, and
+    // a module read apart gives up the types its files disagree on
+    super::declaration::asked::forget();
+    declare_late(ast, &mut st)?;
+    st.declarations.retract_types(&mut st.injections_by_path);
     super::types_lane::inject_ambient_classes(ast, &mut st);
     super::module_scope::mark_foreign_reads(ast, &st, entry_seed);
     // §16.2.1.5/.6 post-BFS judgment + final assembly + dead-copy
@@ -47,4 +53,62 @@ pub(super) fn assemble(
     super::types_lane::inject_type_aliases(ast, &st.type_aliases, &st.landed_by_path);
     super::declaration::land_faces(ast, &st.declared_faces, &st.landed_by_path);
     Ok(Some((st.closure_files, st.dyn_bodies.wanted())))
+}
+
+/// The type declarations and faces of each JavaScript module whose
+/// declaration file no walk read: a JavaScript importer reads none, and
+/// a later TypeScript importer asking only for names already injected
+/// walks nothing. Read once every importer has named the module, so the
+/// file is the one every walk would have read and its faces count only
+/// when the files its importers read give it the same ones.
+///
+/// The module was loaded already: its statements are read again apart
+/// from the program's arena, whose tables keyed by a class's name a
+/// second reading would write over.
+fn declare_late(ast: &mut Ast, st: &mut resolve_state::ResolveState) -> Result<(), String> {
+    let mut late: Vec<PathBuf> = (st.undeclared.iter())
+        .filter(|p| st.declarations.file(p).is_some())
+        .cloned()
+        .collect();
+    late.sort();
+    for path in late {
+        let mut lib = module_statements(&path)?;
+        let faces = super::declaration::faces_for(
+            ast,
+            &mut lib,
+            st.declarations.file(&path),
+            &mut st.closure_paths,
+            &mut st.closure_files,
+        );
+        if !faces.is_empty() {
+            st.declared_faces.insert(path.clone(), faces);
+        }
+        let claimed = st.injected_names.entry(path.clone()).or_default();
+        let out = st.injections_by_path.entry(path).or_default();
+        // a JavaScript module declares no type itself: each one here
+        // is its declaration file's
+        for s in lib {
+            if let Stmt::ExportDecl {
+                inner: Some(inner), ..
+            } = s
+                && let Stmt::TypeDecl { name, .. } = &*inner
+                && claimed.insert(super::types_lane::type_key(name))
+            {
+                out.push(*inner);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The top-level statements of the module at `path`, parsed into an
+/// arena of their own: only the names they declare and export are read.
+fn module_statements(path: &Path) -> Result<Vec<Stmt>, String> {
+    let at = |e: String| format!("import {}: {e}", path.display());
+    let text = std::fs::read_to_string(path).map_err(|e| at(e.to_string()))?;
+    let dialect = parser::Dialect::of_path(path);
+    let tokens = lexer::tokenize_as(&text, false, dialect).map_err(at)?;
+    let mut scratch = Ast::default();
+    let first = parser::parse_into_as(&text, &tokens, &mut scratch, dialect).map_err(at)?;
+    Ok(scratch.stmts.split_off(first))
 }

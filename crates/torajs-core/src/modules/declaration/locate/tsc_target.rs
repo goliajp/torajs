@@ -1,5 +1,5 @@
 //! The declaration file tsc reads for a subpath of a package's
-//! `"exports"`.
+//! `"exports"`, or a specifier of its `"imports"`.
 //!
 //! tsc under `moduleResolution: bundler` picks the key as Node does,
 //! then walks the target with the conditions `import` and `types` (and
@@ -9,7 +9,8 @@
 //! Node, a target whose file is missing or that is invalid does not
 //! end the walk: the next matching condition is tried. A `types@<range>` condition is
 //! matched against tsc's own version, which this reader does not
-//! know, so it reads as opaque.
+//! know, so it reads as opaque. An `"imports"` target may also name a
+//! package, which is read as that bare specifier.
 
 use std::path::{Path, PathBuf};
 
@@ -28,6 +29,8 @@ enum Walk {
     Stop,
     /// nothing here; the walk goes on
     Next,
+    /// an `"imports"` target naming a package: this bare specifier
+    Bare(String),
 }
 
 /// What tsc reads for `subpath` (`.`, `./x`) of the `"exports"` value
@@ -35,15 +38,37 @@ enum Walk {
 pub(super) fn declared_through(dir: &Path, exports: &Value, subpath: &str) -> Lookup {
     let walk = match exports {
         Value::Object(o) if dotted(o) => match keyed(o, subpath) {
-            Some((target, rest, pattern)) => walk(dir, target, &rest, pattern),
+            Some((target, rest, pattern)) => walk(dir, target, &rest, pattern, false),
             None => Walk::Stop,
         },
-        _ if subpath == "." => walk(dir, exports, "", false),
+        _ if subpath == "." => walk(dir, exports, "", false, false),
         _ => Walk::Stop,
     };
     match walk {
         Walk::Read(l) => l,
-        Walk::Stop | Walk::Next => Lookup::Missing,
+        Walk::Stop | Walk::Next | Walk::Bare(_) => Lookup::Missing,
+    }
+}
+
+/// What tsc reads for the specifier `specifier` (`#x`) of the
+/// `"imports"` value `imports` of the package in `dir`, or `Err` with
+/// the bare specifier its target names a package by.
+pub(super) fn declared_imported(
+    dir: &Path,
+    imports: &Value,
+    specifier: &str,
+) -> Result<Lookup, String> {
+    let Value::Object(o) = imports else {
+        return Ok(Lookup::Missing);
+    };
+    let walk = match keyed(o, specifier) {
+        Some((target, rest, pattern)) => walk(dir, target, &rest, pattern, true),
+        None => Walk::Stop,
+    };
+    match walk {
+        Walk::Read(l) => Ok(l),
+        Walk::Bare(s) => Err(s),
+        Walk::Stop | Walk::Next => Ok(Lookup::Missing),
     }
 }
 
@@ -78,10 +103,10 @@ fn keyed<'a>(exports: &'a Object, subpath: &str) -> Option<(&'a Value, String, b
     })
 }
 
-fn walk(dir: &Path, target: &Value, fill: &str, pattern: bool) -> Walk {
+fn walk(dir: &Path, target: &Value, fill: &str, pattern: bool, imports: bool) -> Walk {
     match target {
         Value::String(s) => match s.as_str() {
-            Some(t) => read_target(dir, t, fill, pattern),
+            Some(t) => read_target(dir, t, fill, pattern, imports),
             None => Walk::Stop,
         },
         Value::Object(o) => {
@@ -93,7 +118,7 @@ fn walk(dir: &Path, target: &Value, fill: &str, pattern: bool) -> Walk {
                     return Walk::Read(Lookup::Opaque);
                 }
                 if TSC_CONDITIONS.contains(&k) {
-                    match walk(dir, v, fill, pattern) {
+                    match walk(dir, v, fill, pattern, imports) {
                         Walk::Next => {}
                         w => return w,
                     }
@@ -103,7 +128,7 @@ fn walk(dir: &Path, target: &Value, fill: &str, pattern: bool) -> Walk {
         }
         Value::Array(vs) => {
             for v in vs {
-                match walk(dir, v, fill, pattern) {
+                match walk(dir, v, fill, pattern, imports) {
                     Walk::Next => {}
                     w => return w,
                 }
@@ -116,12 +141,19 @@ fn walk(dir: &Path, target: &Value, fill: &str, pattern: bool) -> Walk {
 }
 
 /// A string target, as tsc reads it.
-fn read_target(dir: &Path, target: &str, fill: &str, pattern: bool) -> Walk {
+fn read_target(dir: &Path, target: &str, fill: &str, pattern: bool, imports: bool) -> Walk {
     let bad = |p: &str| (p.split('/')).any(|s| matches!(s, "." | ".." | "node_modules"));
     // tsc passes over an invalid target to the next one, as it does a
     // missing file
     let Some(inner) = target.strip_prefix("./") else {
-        return Walk::Next;
+        if !imports || target.starts_with(['.', '/']) || target.contains(':') {
+            return Walk::Next;
+        }
+        return Walk::Bare(if pattern {
+            target.replace('*', fill)
+        } else {
+            format!("{target}{fill}")
+        });
     };
     if (!pattern && !fill.is_empty() && !target.ends_with('/')) || bad(inner) || bad(fill) {
         return Walk::Next;

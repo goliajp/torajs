@@ -34,17 +34,36 @@ pub(super) struct WorkItem {
     /// module is not requested for evaluation, but its exported type
     /// declarations must reach the checker (see `types_lane`).
     pub(super) types_only: bool,
-    /// The directory of the module that requested it, once the walk
-    /// that queued it ends (`stamp_from`).
-    pub(super) from: Option<PathBuf>,
+    /// The module that requested it, once the walk that queued it ends
+    /// (`stamp_from`).
+    pub(super) from: Option<Requester>,
+}
+
+/// What a request's declaration reading needs of the module that queued
+/// it: the directory its specifiers resolve from, and whether it is
+/// JavaScript, whose imports tsc reads no declaration for.
+#[derive(Clone)]
+pub(super) struct Requester {
+    pub(super) dir: PathBuf,
+    pub(super) javascript: bool,
+}
+
+impl Requester {
+    /// The module at `path`; its directory is `dir` when it has none.
+    pub(super) fn of(path: &Path, dir: &Path) -> Self {
+        Requester {
+            dir: path.parent().unwrap_or(dir).to_path_buf(),
+            javascript: super::declaration::is_javascript(path),
+        }
+    }
 }
 
 /// Stamp the requests queued since the last stamp, the unstamped tail
-/// of `work` (requests only join at the back), with the directory `dir`
-/// of the module that queued them.
-pub(super) fn stamp_from(work: &mut VecDeque<WorkItem>, dir: &Path) {
+/// of `work` (requests only join at the back), with the module `by`
+/// that queued them.
+pub(super) fn stamp_from(work: &mut VecDeque<WorkItem>, by: &Requester) {
     for w in work.iter_mut().rev().take_while(|w| w.from.is_none()) {
-        w.from = Some(dir.to_path_buf());
+        w.from = Some(by.clone());
     }
 }
 

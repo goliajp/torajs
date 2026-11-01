@@ -16,7 +16,7 @@
 //!
 //! Which file declares a module is read as tsc reads it, per specifier
 //! that names it (`asked`, `locate`). A module its specifiers read apart
-//! has no faces; its type declarations come from the first file
+//! has no faces, and only the types all its files declare alike
 //! (`Chosen`).
 
 use std::collections::{HashMap, HashSet};

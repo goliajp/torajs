@@ -10,12 +10,12 @@
 //! `paths` does not resolve is looked up under `baseUrl` before
 //! `node_modules`.
 
-use super::resolve_path::{lexical, utf8};
+use super::resolve_path::{HostFs, lexical, utf8};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use torajs_resolve::{FileSystem, Resolver, Tsconfig, TsconfigPaths};
+use torajs_resolve::{Resolver, Specifier, Tsconfig, TsconfigPaths};
 
 /// What the nearest config and the files it extends declare.
 #[derive(Default)]
@@ -26,12 +26,43 @@ struct Declared {
     base_url: Option<PathBuf>,
 }
 
+/// How the nearest config led a specifier to its file, as tsc reads
+/// the same mapping for declarations.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Via {
+    /// a `paths` target spelled as the file's own name, extension and
+    /// all: tsc takes that file as it is and reads nothing beside it
+    Spelled,
+    /// a `paths` target naming the file but for its extension, or
+    /// `baseUrl` joined with the specifier naming the file with or
+    /// without it: tsc reads beside the file, as for a path specifier
+    File,
+    /// a `paths` target or `baseUrl` naming this directory, the file
+    /// read from its manifest or index
+    Dir(PathBuf),
+    /// any other way (an extension rewritten)
+    Other,
+}
+
+/// The file a specifier names through the nearest config.
+#[derive(Debug)]
+pub(super) struct Mapped {
+    /// as the runtime names it
+    pub(super) file: String,
+    pub(super) via: Via,
+}
+
+type MappedCache = HashMap<(PathBuf, String), Option<Rc<Mapped>>>;
+
 thread_local! {
     /// Per directory, what applies to a file in it. Filled on demand
     /// and cleared when a build starts resolving, so an edited config
     /// is read again by the next build in the same process.
     static NEAREST: RefCell<HashMap<PathBuf, Option<Rc<Declared>>>> =
         RefCell::new(HashMap::new());
+    /// Per importing directory and specifier, what [`mapped`] answered;
+    /// cleared with `NEAREST`.
+    static MAPPED: RefCell<MappedCache> = RefCell::new(HashMap::new());
     /// The configs already reported as not JSON with comments, kept
     /// across [`reset`] so one that is read again is not reported twice.
     static WARNED: RefCell<HashSet<PathBuf>> = RefCell::new(HashSet::new());
@@ -40,51 +71,64 @@ thread_local! {
 /// Forget every config read so far.
 pub(super) fn reset() {
     NEAREST.with(|m| m.borrow_mut().clear());
-}
-
-/// The first of `targets`, joined to `dir`, that names a file.
-fn first_found<F: FileSystem>(
-    dir: &Path,
-    targets: &[String],
-    source: &str,
-    resolver: &Resolver<'_, F>,
-) -> Result<Option<String>, String> {
-    for target in targets {
-        let joined = lexical(&dir.join(target));
-        if let Some(found) = resolver.load_path(utf8(&joined, source)?) {
-            return Ok(Some(found));
-        }
-    }
-    Ok(None)
+    MAPPED.with(|m| m.borrow_mut().clear());
 }
 
 /// The file `source`, imported from a file in `base_dir`, names
-/// through the nearest config: the targets of the best matching
-/// `paths` key in order, each probed for extensions and `index` files,
-/// the first found winning; then, for a package-style (`bare`)
-/// specifier, the file it names under `baseUrl`. `None` when neither
-/// finds a file, so resolution goes on to `node_modules`.
-pub(super) fn mapped<F: FileSystem>(
-    base_dir: &Path,
-    source: &str,
-    bare: bool,
-    resolver: &Resolver<'_, F>,
-) -> Result<Option<String>, String> {
+/// through the nearest config, and how: the targets of the best
+/// matching `paths` key in order, each probed for extensions and
+/// `index` files, the first found winning; then, for a package-style
+/// (bare) specifier, the file it names under `baseUrl`. `None` when
+/// neither finds a file, so resolution goes on to `node_modules`.
+pub(super) fn mapped(base_dir: &Path, source: &str) -> Result<Option<Rc<Mapped>>, String> {
+    let key = (base_dir.to_path_buf(), source.to_string());
+    if let Some(hit) = MAPPED.with(|m| m.borrow().get(&key).cloned()) {
+        return Ok(hit);
+    }
+    let found = map(base_dir, source)?.map(Rc::new);
+    MAPPED.with(|m| m.borrow_mut().insert(key, found.clone()));
+    Ok(found)
+}
+
+fn map(base_dir: &Path, source: &str) -> Result<Option<Mapped>, String> {
     let Some(declared) = nearest(base_dir) else {
         return Ok(None);
     };
+    let resolver = Resolver::new(&HostFs, &[]);
     if let Some((dir, paths)) = &declared.paths {
-        let targets: Vec<String> = paths.candidates(source).collect();
         let root = declared.base_url.as_ref().unwrap_or(dir);
-        if let Some(found) = first_found(root, &targets, source, resolver)? {
-            return Ok(Some(found));
+        for target in paths.candidates(source) {
+            let joined = lexical(&root.join(target));
+            if let Some(file) = resolver.load_path(utf8(&joined, source)?) {
+                let via = via(&joined, &file, Via::Spelled);
+                return Ok(Some(Mapped { file, via }));
+            }
         }
     }
+    let bare = matches!(Specifier::parse(source), Ok(Specifier::Bare { .. }));
     if bare && let Some(base) = &declared.base_url {
         let joined = lexical(&base.join(source));
-        return Ok(resolver.load_path(utf8(&joined, source)?));
+        let found = resolver.load_path(utf8(&joined, source)?);
+        // tsc swaps a JavaScript extension the specifier spells under
+        // `baseUrl`, as it does for a relative one
+        return Ok(found.map(|file| Mapped {
+            via: via(&joined, &file, Via::File),
+            file,
+        }));
     }
     Ok(None)
+}
+
+/// How the path `joined` led to the file `file`: `exact` when it names
+/// the file itself.
+fn via(joined: &Path, file: &str, exact: Via) -> Via {
+    let rest = joined.to_str().and_then(|j| file.strip_prefix(j));
+    match rest {
+        Some("") => exact,
+        Some(r) if r.strip_prefix('.').is_some_and(|e| !e.contains(['.', '/'])) => Via::File,
+        _ if joined.is_dir() => Via::Dir(joined.to_path_buf()),
+        _ => Via::Other,
+    }
 }
 
 fn nearest(dir: &Path) -> Option<Rc<Declared>> {

@@ -103,7 +103,7 @@ fn walk(
     dyn_off: bool,
 ) -> Result<Option<(assemble::ClosureFiles, bool)>, String> {
     tsconfig::reset();
-    let mut st = resolve_state::ResolveState::new(ast, base_dir, conditions, dyn_off);
+    let mut st = resolve_state::ResolveState::new(ast, base_dir, entry, conditions, dyn_off);
     let (entry_seed, dyn_table) = seed_requests(
         ast,
         base_dir,

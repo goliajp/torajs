@@ -30,7 +30,9 @@ impl Project {
         Project::with(tag, &files)
     }
 
-    /// A fresh directory holding `files` as (relative path, contents).
+    /// A fresh directory holding `files` as (relative path, contents),
+    /// by its canonical path as `tr` names the entry's directory (the
+    /// temporary directory can sit behind a link).
     fn with(tag: &str, files: &[(&str, &str)]) -> Project {
         let dir = std::env::temp_dir().join(format!("tr-dts-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -39,7 +41,7 @@ impl Project {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, text).unwrap();
         }
-        Project(dir)
+        Project(dir.canonicalize().unwrap())
     }
 
     /// The program `tr check` checks.

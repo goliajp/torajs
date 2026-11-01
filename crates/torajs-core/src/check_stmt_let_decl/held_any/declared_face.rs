@@ -48,11 +48,12 @@ fn declared<'a>(c: &'a Checker, ast: &Ast, callee: ExprId) -> Option<(&'a str, &
     top_level.then_some((name.as_str(), t))
 }
 
-/// A call through `callee` with `args`, held to the declared signature
-/// ([`check_params`]).
+/// The call `eid` through `callee` with `args`, held to the declared
+/// signature ([`check_params`]) with the arguments as written.
 pub(crate) fn check_args(
     c: &Checker,
     ast: &Ast,
+    eid: ExprId,
     callee: ExprId,
     args: &[ExprId],
 ) -> Result<(), String> {
@@ -60,7 +61,32 @@ pub(crate) fn check_args(
         return Ok(());
     };
     let name = (ast.declared_faces.spelled(callee)).unwrap_or_else(|| spelled(ast, name));
-    check_params(c, ast, params, args, &format!(" to `{name}`"))
+    let to = format!(" to `{name}`");
+    match written(ast, eid, args) {
+        (args, None) => check_params(c, ast, params, &args, &to),
+        // a spread tail stands for arguments of unknown number
+        (args, Some(known)) => check_params(c, ast, &params[..known.min(params.len())], &args, &to),
+    }
+}
+
+/// The arguments the call `eid` was written with, where the module's
+/// own function has a rest parameter whose tail the call now passes
+/// packed (`Ast::rest_packed_sites`): the given prefix, then the tail's
+/// elements. The prefix stops short of the padding a call short of it
+/// took on. With a spread tail, the count of arguments known before it.
+fn written(ast: &Ast, eid: ExprId, args: &[ExprId]) -> (Vec<ExprId>, Option<usize>) {
+    let (Some(&given), Some(&tail)) = (ast.rest_packed_sites.get(&eid), args.last()) else {
+        return (args.to_vec(), None);
+    };
+    let mut out = args[..given.min(args.len())].to_vec();
+    if ast.rest_packed_from.contains(&tail) {
+        return (out, Some(given));
+    }
+    // a tail written empty is a call of the empty array's helper
+    if let Expr::Array(elems) = ast.get_expr(tail) {
+        out.extend(elems);
+    }
+    (out, None)
 }
 
 /// The name a namespace import reads the declaration `local` under

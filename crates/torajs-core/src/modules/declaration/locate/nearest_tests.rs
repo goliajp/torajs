@@ -135,3 +135,53 @@ fn what_is_not_read_here_leaves_the_module_undeclared() {
     assert_eq!(disk.declaration("node_modules/p/index.js", &["p"]), None);
     assert_eq!(disk.declaration("local/index.js", &["./local"]), None);
 }
+
+#[test]
+fn a_package_outside_node_modules_reads_its_manifest_where_tsc_meets_it() {
+    const MANIFEST: &str = r#"{"main": "dist/index.js", "types": "types/index.d.ts"}"#;
+    let disk = Disk::new(
+        "linked",
+        &[
+            ("packages/lib/package.json", MANIFEST),
+            ("packages/lib/dist/index.js", ""),
+            ("packages/lib/dist/index.d.ts", ""),
+            ("packages/lib/types/index.d.ts", ""),
+            ("mapped/lib/package.json", MANIFEST),
+            ("mapped/lib/dist/index.js", ""),
+            ("mapped/lib/dist/index.d.ts", ""),
+            ("mapped/lib/types/index.d.ts", ""),
+            ("loose/index.js", ""),
+            ("loose/index.d.ts", ""),
+        ],
+    );
+    // a workspace package linked into `node_modules`: the runtime runs
+    // the link's target, and tsc reads the manifest's `"types"`
+    disk.link("node_modules/lib", "packages/lib");
+    assert_eq!(
+        disk.declaration("packages/lib/dist/index.js", &["lib"])
+            .as_deref(),
+        Some("packages/lib/types/index.d.ts")
+    );
+    // a package tsc does not meet from the importer (reached by no
+    // mapping this reader sees), and a file in no package, declare
+    // nothing here
+    assert_eq!(disk.declaration("mapped/lib/dist/index.js", &["lib"]), None);
+    assert_eq!(disk.declaration("loose/index.js", &["loose"]), None);
+}
+
+#[test]
+fn a_path_reads_typescript_source_beside_the_file_first() {
+    let disk = Disk::new(
+        "tsfirst",
+        &[
+            ("lib.js", ""),
+            ("lib.ts", ""),
+            ("lib.d.ts", ""),
+            ("m.mjs", ""),
+            ("m.mts", ""),
+            ("m.d.mts", ""),
+        ],
+    );
+    assert_eq!(disk.declaration("lib.js", &["./lib.js"]), None);
+    assert_eq!(disk.declaration("m.mjs", &["./m.mjs"]), None);
+}

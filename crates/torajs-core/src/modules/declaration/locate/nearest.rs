@@ -8,46 +8,82 @@
 //! resolved. `typesVersions` is not read: a package with it and no
 //! `"exports"` declares nothing this reader takes.
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use torajs_resolve::PackageJson;
 
 use super::tsc_target::{declaration_at, declaration_named, declared_through};
 use super::{Lookup, manifest};
 
-/// What tsc reads for `subpath` (`.`, `./x`) of the package `name`,
-/// imported from the directory `from`, which the runtime found in
-/// `dir`.
-pub(super) fn nearest(dir: &Path, name: &str, subpath: &str, from: &Path) -> Lookup {
-    let Ok(from) = from.canonicalize() else {
-        return Lookup::Opaque;
-    };
-    let types = match name.strip_prefix('@') {
-        Some(scoped) => scoped.replacen('/', "__", 1),
-        None => name.to_string(),
-    };
-    let own = dir.canonicalize().ok();
-    let mut met = false;
-    let mut found = Lookup::Missing;
-    let ups = (from.ancestors()).filter(|d| d.file_name().is_none_or(|n| n != "node_modules"));
-    for up in ups {
-        let modules = up.join("node_modules");
-        for pkg in [modules.join(name), modules.join("@types").join(&types)] {
-            if !pkg.is_dir() {
-                continue;
+/// What one build has read so far: each search's answer, and each
+/// package's manifest (`Err` for one that does not parse).
+#[derive(Default)]
+pub(in crate::modules) struct Cache {
+    searched: HashMap<(PathBuf, String, String, PathBuf), Lookup>,
+    manifests: HashMap<PathBuf, Option<Result<PackageJson, ()>>>,
+}
+
+impl Cache {
+    /// What tsc reads for `subpath` (`.`, `./x`) of the package `name`,
+    /// imported from the directory `from`, which the runtime found in
+    /// `dir`.
+    pub(super) fn nearest(&mut self, dir: &Path, name: &str, subpath: &str, from: &Path) -> Lookup {
+        let key = (dir.into(), name.into(), subpath.into(), from.into());
+        if let Some(l) = self.searched.get(&key) {
+            return l.clone();
+        }
+        let l = self.search(dir, name, subpath, from);
+        self.searched.insert(key, l.clone());
+        l
+    }
+
+    fn search(&mut self, dir: &Path, name: &str, subpath: &str, from: &Path) -> Lookup {
+        let Ok(from) = from.canonicalize() else {
+            return Lookup::Opaque;
+        };
+        let types = match name.strip_prefix('@') {
+            Some(scoped) => scoped.replacen('/', "__", 1),
+            None => name.to_string(),
+        };
+        let own = dir.canonicalize().ok();
+        let mut met = false;
+        let mut found = Lookup::Missing;
+        let ups = (from.ancestors()).filter(|d| d.file_name().is_none_or(|n| n != "node_modules"));
+        for up in ups {
+            let modules = up.join("node_modules");
+            for pkg in [modules.join(name), modules.join("@types").join(&types)] {
+                if !pkg.is_dir() {
+                    continue;
+                }
+                met |= pkg.canonicalize().ok() == own;
+                if found == Lookup::Missing {
+                    found = match self.manifest(&pkg) {
+                        Some(Err(())) => Lookup::Opaque,
+                        m => in_package(&pkg, m.and_then(|m| m.ok()), subpath),
+                    };
+                }
             }
-            met |= pkg.canonicalize().ok() == own;
-            if found == Lookup::Missing {
-                found = match manifest(&pkg) {
-                    None if pkg.join("package.json").is_file() => Lookup::Opaque,
-                    m => in_package(&pkg, m.as_ref(), subpath),
-                };
+            // nothing further up changes the answer
+            if met && found != Lookup::Missing {
+                break;
             }
         }
+        // a package tsc does not meet from the importer was reached some
+        // other way
+        if met { found } else { Lookup::Opaque }
     }
-    // a package tsc does not meet from the importer was reached some
-    // other way
-    if met { found } else { Lookup::Opaque }
+
+    fn manifest(&mut self, dir: &Path) -> Option<Result<&PackageJson, ()>> {
+        let m = (self.manifests.entry(dir.to_path_buf())).or_insert_with(|| {
+            let parsed = manifest(dir);
+            match parsed {
+                None if dir.join("package.json").is_file() => Some(Err(())),
+                m => m.map(Ok),
+            }
+        });
+        m.as_ref().map(|m| m.as_ref().map_err(|_| ()))
+    }
 }
 
 /// What tsc reads for `subpath` (`.`, `./x`) of the package in `dir`,

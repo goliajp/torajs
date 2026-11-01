@@ -98,22 +98,34 @@ pub(super) struct ResolveState {
     pub(super) declared_faces: HashMap<PathBuf, declaration::Faces>,
     /// The declaration file each JavaScript module is read with.
     pub(super) declarations: declaration::Chosen,
-    /// The directory of the module last walked, the entry's at first.
-    pub(super) walked_dir: PathBuf,
+    /// The JavaScript modules last loaded while no declaration file was
+    /// known for them (`assemble::declare_late`).
+    pub(super) undeclared: HashSet<PathBuf>,
+    /// The module last walked, the entry at first.
+    pub(super) walked: super::work_item::Requester,
 }
 
 impl ResolveState {
-    /// Read the declaration file of the module `path` for an import in
-    /// the directory `from`; a module importers read apart loses the
-    /// faces an earlier one gave it.
-    pub(super) fn note_declaration(&mut self, path: &Path, from: &Path) {
-        if self.declarations.note(path, from) {
+    /// Read the declaration file of the module `path` for the imports of
+    /// the module `by`; a module importers read apart loses the faces an
+    /// earlier one gave it. A JavaScript importer reads none.
+    pub(super) fn note_declaration(&mut self, path: &Path, by: &super::work_item::Requester) {
+        if !by.javascript && self.declarations.note(path, &by.dir) {
             self.declared_faces.remove(path);
         }
     }
 
-    pub(super) fn new(ast: &Ast, base_dir: &Path, conditions: &[&str], dyn_off: bool) -> Self {
+    pub(super) fn new(
+        ast: &Ast,
+        base_dir: &Path,
+        entry: Option<&Path>,
+        conditions: &[&str],
+        dyn_off: bool,
+    ) -> Self {
+        // the entry's imports resolve first, as `seed_requests` queues them
+        let javascript = entry.is_some_and(declaration::is_javascript);
         declaration::asked::forget();
+        declaration::asked::walking(javascript);
         ResolveState {
             closure_files: Vec::new(),
             injected_names: HashMap::new(),
@@ -129,7 +141,11 @@ impl ResolveState {
             ambient_classes: Vec::new(),
             declared_faces: HashMap::new(),
             declarations: declaration::Chosen::default(),
-            walked_dir: base_dir.to_path_buf(),
+            undeclared: HashSet::new(),
+            walked: super::work_item::Requester {
+                dir: base_dir.to_path_buf(),
+                javascript,
+            },
             repeat_aliases: Vec::new(),
             entry_self_bindings: HashSet::new(),
             injections_by_path: HashMap::new(),

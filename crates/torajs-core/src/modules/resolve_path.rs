@@ -88,11 +88,10 @@ fn find(base_dir: &Path, source: &str, conditions: &[&str]) -> Result<Option<Pat
     let spec = Specifier::parse(source);
     // Bun maps every specifier but a relative one or a builtin through
     // `paths`, before `node_modules` and `#` imports
-    let bare = matches!(spec, Ok(Specifier::Bare { .. }));
     if !matches!(spec, Ok(Specifier::Relative(_) | Specifier::Builtin(_)))
-        && let Some(found) = super::tsconfig::mapped(base_dir, source, bare, &resolver)?
+        && let Some(found) = super::tsconfig::mapped(base_dir, source)?
     {
-        return compiled(source, PathBuf::from(found)).map(Some);
+        return compiled(source, PathBuf::from(&found.file)).map(Some);
     }
     let mut joined: PathBuf = match spec {
         Ok(Specifier::Relative(rel)) => lexical(&base_dir.join(rel)),

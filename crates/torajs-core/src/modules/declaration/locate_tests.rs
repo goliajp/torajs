@@ -17,6 +17,13 @@ impl Disk {
         Disk(dir.canonicalize().unwrap())
     }
 
+    /// Link `link` to the directory `target`, both relative to the root.
+    pub(super) fn link(&self, link: &str, target: &str) {
+        let at = self.0.join(link);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(self.0.join(target), at).unwrap();
+    }
+
     /// The declaration of `js` for the specifiers `asked` written in the
     /// root, when they read one.
     pub(super) fn declaration(&self, js: &str, asked: &[&str]) -> Option<String> {
@@ -27,7 +34,8 @@ impl Disk {
     /// directory `from`, when they read one.
     pub(super) fn declaration_from(&self, js: &str, asked: &[&str], from: &str) -> Option<String> {
         let asked: Vec<String> = asked.iter().map(|s| s.to_string()).collect();
-        let read = declaration_for(&self.0.join(js), &self.0.join(from), &asked);
+        let cache = &mut super::Cache::default();
+        let read = declaration_for(&self.0.join(js), &self.0.join(from), &asked, cache);
         let found = read.file.filter(|_| read.one)?;
         Some(
             found
@@ -228,9 +236,10 @@ fn specifiers_that_read_apart_declare_nothing() {
         disk.declaration(q, &["q"]).as_deref(),
         Some("node_modules/q/t/q.d.ts")
     );
-    // the main entry by its path reads no declaration
+    // the main entry by its path reads none, leaving the module to "q"
     assert_eq!(disk.declaration(q, &["q/lib/i.js"]), None);
-    assert_eq!(disk.declaration(q, &["q", "q/lib/i.js"]), None);
+    let both = disk.declaration(q, &["q", "q/lib/i.js"]);
+    assert_eq!(both.as_deref(), Some("node_modules/q/t/q.d.ts"));
     // a module reached without a specifier seen here
     assert_eq!(disk.declaration(q, &[]), None);
 }

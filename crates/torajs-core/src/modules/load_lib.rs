@@ -90,17 +90,16 @@ pub(super) fn pop_phased(
 
 impl ResolveState {
     /// The next request ([`pop_phased`]), the module's declaration file
-    /// read for the directory of its requester: the module last walked,
-    /// which stamps the requests it queued (`work_item::stamp_from`).
+    /// read for its requester: the module last walked, which stamps the
+    /// requests it queued (`work_item::stamp_from`).
     pub(super) fn pop_request(&mut self, dyn_work: &mut VecDeque<WorkItem>) -> Option<WorkItem> {
-        super::work_item::stamp_from(&mut self.work, &self.walked_dir);
-        super::work_item::stamp_from(dyn_work, &self.walked_dir);
+        super::work_item::stamp_from(&mut self.work, &self.walked);
+        super::work_item::stamp_from(dyn_work, &self.walked);
         let w = pop_phased(&mut self.work, dyn_work, &mut self.static_phase)?;
-        let from = w.from.clone().unwrap_or_else(|| self.walked_dir.clone());
-        self.note_declaration(&w.path, &from);
-        if let Some(dir) = w.path.parent() {
-            self.walked_dir = dir.to_path_buf();
-        }
+        let by = w.from.clone().unwrap_or_else(|| self.walked.clone());
+        self.note_declaration(&w.path, &by);
+        self.walked = super::work_item::Requester::of(&w.path, &self.walked.dir);
+        super::declaration::asked::walking(self.walked.javascript);
         Some(w)
     }
 
@@ -113,17 +112,36 @@ impl ResolveState {
         base_dir: &Path,
         conditions: &[&str],
     ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
-        let loaded = load_lib_section(
+        let loaded = self.load_section(ast, target_path, base_dir)?;
+        super::load_json::json_requests::check(&loaded.0, &loaded.2, conditions)?;
+        Ok(loaded)
+    }
+
+    /// [`load_lib_section`] with the module's declaration file as now
+    /// known, noting a JavaScript module loaded without one.
+    pub(super) fn load_section(
+        &mut self,
+        ast: &mut Ast,
+        path: &Path,
+        base_dir: &Path,
+    ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
+        let declaration = self.declarations.file(path);
+        if super::declaration::is_javascript(path) {
+            if declaration.is_some() {
+                self.undeclared.remove(path);
+            } else {
+                self.undeclared.insert(path.to_path_buf());
+            }
+        }
+        load_lib_section(
             ast,
-            target_path,
+            path,
             base_dir,
-            self.declarations.file(target_path),
+            declaration,
             &mut self.closure_paths,
             &mut self.closure_files,
             &mut self.declared_faces,
-        )?;
-        super::load_json::json_requests::check(&loaded.0, &loaded.2, conditions)?;
-        Ok(loaded)
+        )
     }
 }
 
