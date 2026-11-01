@@ -8,9 +8,10 @@
 //! tag and calls its own body. A program with no crossing never reaches
 //! past the first test here, so its calls stay one direct call.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::ast::method_owner_is_in_chain as at_or_below;
+use crate::check_assignable::class_crossing::held;
 use crate::ssa::{FuncId, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
@@ -27,33 +28,12 @@ pub(super) enum Plan {
     ByName,
 }
 
-/// Every class whose instances a receiver of static class `cname` may
-/// hold: its own and its descendants, and, for each crossing into one
-/// of those, the source class's own — transitively.
-fn held(ast: &crate::ast::Ast, cname: &str) -> BTreeSet<String> {
-    let parents = &ast.class_parents;
-    let mut held = BTreeSet::new();
-    let mut work = vec![cname.to_string()];
-    while let Some(x) = work.pop() {
-        if !held.insert(x.clone()) {
-            continue;
-        }
-        let below = parents.keys().filter(|c| at_or_below(parents, &x, c));
-        work.extend(below.cloned());
-        for (to, from) in &ast.class_crossings {
-            if at_or_below(parents, &x, to) {
-                work.extend(from.iter().cloned());
-            }
-        }
-    }
-    held
-}
-
 /// The plan for `recv.method(…)` whose static class `cname` resolves
 /// it to `fn_name` (`fid`); `None` when every class the receiver may
-/// hold runs that body.
-/// A call through the receiver's vtable slot (`slotted`) already reads
-/// each instance's own row.
+/// hold runs that body, or a call through the receiver's vtable slot
+/// (`slotted`) reaches each instance's own body from its own row.
+/// A class admitted from outside the hierarchy holds no row of `m`'s
+/// type in that slot unless its body has the static one's signature.
 pub(super) fn plan(
     ctx: &LowerCtx<'_>,
     slotted: bool,
@@ -61,7 +41,7 @@ pub(super) fn plan(
     method: &str,
     (fn_name, fid): (&str, FuncId),
 ) -> Option<Plan> {
-    if slotted || ctx.ast.class_crossings.is_empty() {
+    if ctx.ast.class_crossings.is_empty() {
         return None;
     }
     let sig = |f: FuncId| {
@@ -69,8 +49,9 @@ pub(super) fn plan(
         Some((params.get(1..).unwrap_or(&[]).to_vec(), *ret))
     };
     let own_sig = sig(fid);
+    let parents = &ctx.ast.class_parents;
     let mut rows: BTreeMap<String, (FuncId, Vec<u32>)> = BTreeMap::new();
-    for c in held(ctx.ast, cname) {
+    for c in held(parents, &ctx.ast.class_crossings, cname) {
         let body = super::declaring_class_fn(ctx, &c, method);
         if body.as_deref() == Some(fn_name) {
             continue;
@@ -80,12 +61,13 @@ pub(super) fn plan(
         let (Some((f, b)), Some(tag)) = (row, tag) else {
             return Some(Plan::ByName);
         };
-        if own_sig.is_none() || sig(f) != own_sig {
+        let liskov = slotted && at_or_below(parents, cname, &c);
+        if !liskov && (own_sig.is_none() || sig(f) != own_sig) {
             return Some(Plan::ByName);
         }
         rows.entry(b).or_insert((f, Vec::new())).1.push(tag);
     }
-    if rows.is_empty() {
+    if slotted || rows.is_empty() {
         return None;
     }
     let rows = rows.into_iter().map(|(b, (f, tags))| (b, f, tags));

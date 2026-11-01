@@ -209,7 +209,15 @@ impl Checker {
             Type::Struct(fields) => !self.struct_is_generic_class_shape(ast, fields),
             _ => false,
         };
-        if !is_builtin_container_ty(&recv_ty) && !matches!(recv_ty, Type::Any) && !steals_by_shape {
+        // an instance admitted into the receiver's class from another class
+        // may read the member from no method body of the chain
+        let crossed = crate::check_assignable::class_crossing::alt_method(ast, alt_id)
+            .is_some_and(|m| crate::check_assignable::class_crossing::misses_body(&recv_ty, m));
+        if !is_builtin_container_ty(&recv_ty)
+            && !matches!(recv_ty, Type::Any)
+            && !steals_by_shape
+            && !crossed
+        {
             return None;
         }
         self.demoted_cm_rewrites.insert(eid, alt_id);

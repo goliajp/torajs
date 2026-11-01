@@ -56,7 +56,7 @@ pub(crate) fn try_lower(
     let Expr::Member { obj, name } = ctx.ast.get_expr(callee) else {
         return None;
     };
-    if !ctx.ast.method_owners.contains_key(name) {
+    if !lane_takes(ctx, name) {
         return None;
     }
     let recv_id = *obj;
@@ -254,6 +254,14 @@ pub(crate) fn try_lower(
 ///
 /// Shared with the Object.prototype arm ahead of this one, which has
 /// to decline exactly the calls this lane claims.
+/// Whether this lane resolves `.name(…)` on a class-typed receiver: a
+/// name several classes declare, or, once some class takes another
+/// class's instances, a single owner's name the checker kept in member
+/// shape for a receiver that may hold one of them.
+pub(crate) fn lane_takes(ctx: &LowerCtx<'_>, name: &str) -> bool {
+    ctx.ast.method_owners.contains_key(name) || !ctx.ast.class_crossings.is_empty()
+}
+
 pub(crate) fn declaring_class_fn(ctx: &LowerCtx<'_>, cname: &str, method: &str) -> Option<String> {
     let mut cur = Some(cname.to_string());
     while let Some(c) = cur {

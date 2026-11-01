@@ -18,6 +18,9 @@ use std::rc::Rc;
 
 use crate::check::Type;
 
+mod demote;
+pub(crate) use demote::{alt_method, held, misses_body, stale};
+
 /// The method names each class declares itself, and the class tree.
 #[derive(Debug, Default)]
 pub struct Table {
