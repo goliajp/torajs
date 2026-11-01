@@ -48,7 +48,7 @@ fn every_code_round_trips() {
                 named += 1;
             }
             None => {
-                assert!(matches!(d, AlertDescription::Unknown(c) if c == code));
+                assert!(matches!(d, AlertDescription::Unknown(u) if u.code() == code));
                 assert_eq!(d.to_string(), format!("unknown({code})"));
             }
         }
@@ -64,29 +64,59 @@ fn every_code_round_trips() {
 
 #[test]
 fn alert_codes_compare_by_code() {
-    let mut set = HashSet::new();
-    for code in 0..=u8::MAX {
-        let unknown = AlertDescription::Unknown(code);
-        assert_eq!(unknown, AlertDescription::from(code));
-        assert!(set.insert(AlertDescription::from(code)));
-        // the same code hashes alike whichever variant carries it
-        assert!(!set.insert(unknown), "{code}");
-        assert_eq!(AlertLevel::Unknown(code), AlertLevel::from(code));
+    // every code maps to its own value, so derived equality and hashing
+    // are equality and hashing by code
+    let descriptions: HashSet<_> = (0..=u8::MAX).map(AlertDescription::from).collect();
+    assert_eq!(descriptions.len(), 256);
+    let levels: HashSet<_> = (0..=u8::MAX).map(AlertLevel::from).collect();
+    assert_eq!(levels.len(), 256);
+    for a in 0..=u8::MAX {
+        for b in [0, 1, 2, 20, 21, 255] {
+            assert_eq!(
+                AlertDescription::from(a) == AlertDescription::from(b),
+                a == b
+            );
+            assert_eq!(AlertLevel::from(a) == AlertLevel::from(b), a == b);
+        }
     }
     assert_eq!(
-        AlertDescription::Unknown(20),
-        AlertDescription::BadRecordMac
-    );
-    assert_ne!(
-        AlertDescription::Unknown(21),
-        AlertDescription::BadRecordMac
-    );
-    let levels: HashSet<_> = [AlertLevel::Unknown(2), AlertLevel::Fatal].into();
-    assert_eq!(levels.len(), 1);
-    assert_eq!(
-        Alert::new(AlertLevel::Unknown(2), AlertDescription::Unknown(20)),
+        Alert::parse(&[2, 20]).unwrap(),
         Alert::fatal(AlertDescription::BadRecordMac)
     );
+}
+
+#[test]
+fn named_codes_work_as_match_patterns() {
+    const BAD_MAC: AlertDescription = AlertDescription::BadRecordMac;
+    const FATAL: AlertLevel = AlertLevel::Fatal;
+    let kind = |level: AlertLevel, d: AlertDescription| match (level, d) {
+        (FATAL, BAD_MAC) => "fatal mac",
+        (_, BAD_MAC) => "mac",
+        (_, AlertDescription::Unknown(_)) => "unknown",
+        _ => "other",
+    };
+    assert_eq!(
+        kind(AlertLevel::from(2), AlertDescription::from(20)),
+        "fatal mac"
+    );
+    assert_eq!(kind(AlertLevel::from(9), AlertDescription::from(20)), "mac");
+    assert_eq!(
+        kind(AlertLevel::from(2), AlertDescription::from(21)),
+        "unknown"
+    );
+    assert_eq!(
+        kind(AlertLevel::from(2), AlertDescription::from(0)),
+        "other"
+    );
+    // `matches!` and `==` agree on every code
+    for code in 0..=u8::MAX {
+        let d = AlertDescription::from(code);
+        assert_eq!(matches!(d, BAD_MAC), d == BAD_MAC, "{code}");
+        assert_eq!(
+            matches!(d, AlertDescription::Unknown(_)),
+            d.to_string().starts_with("unknown(")
+        );
+    }
 }
 
 #[test]
@@ -95,8 +125,9 @@ fn an_alert_is_exactly_two_bytes() {
     assert_eq!(alert, Alert::fatal(AlertDescription::DecodeError));
     assert_eq!(alert.encode(), [2, 50]);
     let unknown = Alert::parse(&[9, 200]).unwrap();
-    assert_eq!(unknown.level(), AlertLevel::Unknown(9));
-    assert_eq!(unknown.description(), AlertDescription::Unknown(200));
+    assert!(matches!(unknown.level(), AlertLevel::Unknown(u) if u.code() == 9));
+    assert!(matches!(unknown.description(), AlertDescription::Unknown(u) if u.code() == 200));
+    assert_eq!(unknown.encode(), [9, 200]);
     for bad in [&[][..], &[2][..], &[2, 0, 1][..], &[1, 0, 1, 0][..]] {
         assert_eq!(Alert::parse(bad), Err(Error::DecodeError), "{bad:?}");
     }
@@ -111,6 +142,7 @@ fn each_error_names_its_alert_and_reason() {
         (Error::BadRecordMac, Some(20)),
         (Error::MissingContentType, Some(10)),
         (Error::EmptyFragment, Some(10)),
+        (Error::BadChangeCipherSpec, Some(10)),
         (Error::SequenceExhausted, None),
         (Error::MessageTooLong, Some(80)),
         (Error::BufferTooSmall, Some(80)),
@@ -134,6 +166,8 @@ fn public_types_are_send_and_sync() {
     check::<Alert>();
     check::<AlertDescription>();
     check::<AlertLevel>();
+    check::<torajs_tls::UnknownDescription>();
+    check::<torajs_tls::UnknownLevel>();
     check::<Error>();
     check::<torajs_tls::codec::Reader<'static>>();
     check::<torajs_tls::codec::Writer<'static>>();

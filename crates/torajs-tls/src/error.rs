@@ -41,9 +41,12 @@ pub enum Error {
     /// A decrypted record with no non-zero byte, so no content type
     /// (§5.4).
     MissingContentType,
-    /// A handshake, alert or `change_cipher_spec` record with an empty
-    /// fragment (§5, §5.1). Only application data may be empty.
+    /// A handshake or alert record with an empty fragment (§5.1). Only
+    /// application data may be empty.
     EmptyFragment,
+    /// An unprotected `change_cipher_spec` record whose fragment is not
+    /// the single byte 0x01 (§5).
+    BadChangeCipherSpec,
     /// The sequence number of a record key reached 2^64 - 1 (§5.3). No
     /// further record can be protected or opened under that key; the
     /// connection must be closed without an alert.
@@ -70,9 +73,10 @@ impl Error {
     pub const fn alert(&self) -> Option<AlertDescription> {
         Some(match self {
             Error::DecodeError => AlertDescription::DecodeError,
-            Error::UnexpectedContentType | Error::MissingContentType | Error::EmptyFragment => {
-                AlertDescription::UnexpectedMessage
-            }
+            Error::UnexpectedContentType
+            | Error::MissingContentType
+            | Error::EmptyFragment
+            | Error::BadChangeCipherSpec => AlertDescription::UnexpectedMessage,
             Error::RecordOverflow => AlertDescription::RecordOverflow,
             Error::BadRecordMac => AlertDescription::BadRecordMac,
             Error::SequenceExhausted => return None,
@@ -90,6 +94,7 @@ impl fmt::Display for Error {
             Error::BadRecordMac => "record failed authentication",
             Error::MissingContentType => "decrypted record has no content type",
             Error::EmptyFragment => "empty non-application-data record",
+            Error::BadChangeCipherSpec => "change_cipher_spec record other than the single byte 1",
             Error::SequenceExhausted => "record sequence number exhausted",
             Error::MessageTooLong => "message too long for its length field",
             Error::BufferTooSmall => "buffer too small",

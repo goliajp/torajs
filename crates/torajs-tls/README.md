@@ -78,7 +78,8 @@ conforming peer may send.
 | authentication failure, or a fragment shorter than a tag | §5.2 | `BadRecordMac` (`bad_record_mac`) |
 | decrypted record with no non-zero byte | §5.4 | `MissingContentType` (`unexpected_message`) |
 | inner type other than `alert`, `handshake` or `application_data` | §5 | `UnexpectedContentType` (`unexpected_message`) |
-| empty handshake, alert or `change_cipher_spec` fragment | §5, §5.1 | `EmptyFragment` (`unexpected_message`) |
+| empty handshake or alert fragment | §5.1 | `EmptyFragment` (`unexpected_message`) |
+| unprotected `change_cipher_spec` fragment not exactly one byte long | §5 | `BadChangeCipherSpec` (`unexpected_message`) |
 | sequence number reaching 2^64 - 1 | §5.3 | `SequenceExhausted` (close without an alert) |
 
 `RecordCipher::seal` holds the caller to the same content-type rules:
@@ -88,9 +89,14 @@ content of any type but application data, and writes nothing then.
 The per-record nonce is the IV XORed with the 64-bit sequence number,
 left-padded with zeros (§5.3); the additional data is the 5-byte record
 header (§5.2). The sequence number moves on only when a record is sealed
-or opened successfully. After a record fails authentication the
-`RecordCipher` stays closed and every later `open` returns `BadRecordMac`
-without decrypting, since §5.2 requires the connection to end. Padding is
+or opened successfully. Once `open` rejects a record's fragment (shorter
+than a tag, failing authentication, or decrypting to no content type, an
+inner type other than the three allowed, or an empty handshake or alert)
+the `RecordCipher` stays closed and every later `open` returns
+`BadRecordMac` without decrypting, since the connection has to end. An
+incomplete record (`DecodeError`), a wrong outer type and an oversized
+fragment leave it open; the caller still has to close the connection
+after any error but an incomplete record. Padding is
 stripped by scanning from the end, so the time `open` takes depends on
 the padding length, as §5.4 allows.
 

@@ -13,7 +13,7 @@
 //! |---|---|
 //! | [`codec`] | `uint8` / `uint16` / `uint24` and length-prefixed vectors of the presentation language (§3), read with [`codec::Reader`] and written with [`codec::Writer`] |
 //! | [`record`] | record headers and length limits (§5.1, §5.2), and [`record::RecordCipher`], which protects and opens records in place under one traffic key (§5.2–§5.4) |
-//! | [`Alert`], [`AlertDescription`], [`AlertLevel`] | alert messages (§6) |
+//! | [`Alert`], [`AlertDescription`], [`AlertLevel`], [`UnknownDescription`], [`UnknownLevel`] | alert messages (§6) |
 //! | [`Error`] | why an operation failed, and with [`Error::alert`] the alert to send for it |
 //! | [`MIN_BUFFER_LEN`] | the size of a buffer that holds any record a peer may send |
 //!
@@ -45,7 +45,7 @@ pub mod codec;
 mod error;
 pub mod record;
 
-pub use alert::{Alert, AlertDescription, AlertLevel};
+pub use alert::{Alert, AlertDescription, AlertLevel, UnknownDescription, UnknownLevel};
 pub use error::Error;
 pub use record::MIN_BUFFER_LEN;
 

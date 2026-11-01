@@ -46,9 +46,11 @@ enum Engine {
 /// the AEAD key, the IV and the record sequence number (§5.2, §5.3).
 ///
 /// The sequence number starts at 0 and goes up by one with every record
-/// sealed or opened successfully. After a record fails authentication the
-/// cipher stays closed: RFC 8446 §5.2 requires the connection to end, so
-/// every later [`open`](RecordCipher::open) fails without decrypting.
+/// sealed or opened successfully. Once a record's fragment is rejected,
+/// whether it is shorter than a tag, fails authentication, or decrypts to
+/// content RFC 8446 forbids, the cipher stays closed: the connection has to
+/// end (§5.2, §5.4), so every later [`open`](RecordCipher::open) fails with
+/// [`Error::BadRecordMac`] without decrypting.
 ///
 /// The IV is wiped on drop, the AEAD key by its own type; `Debug` prints
 /// the algorithm, the sequence number and whether the cipher is closed.
@@ -209,12 +211,17 @@ impl RecordCipher {
     ///   would exceed 2^14 + 1 bytes.
     /// - [`Error::DecodeError`]: `record` is shorter than its header says.
     /// - [`Error::BadRecordMac`]: the fragment is shorter than a tag, or
-    ///   authentication fails; the bytes before the tag are then
-    ///   overwritten with zeros. After a failed authentication every later
-    ///   call returns this error without touching `record`.
+    ///   authentication fails; in the second case the bytes before the tag
+    ///   are overwritten with zeros.
     /// - [`Error::MissingContentType`]: the decrypted bytes are all zero.
     /// - [`Error::EmptyFragment`]: an empty handshake or alert content.
     /// - [`Error::SequenceExhausted`]: the key has opened 2^64 - 1 records.
+    ///
+    /// A fragment shorter than a tag, a failed authentication, and the
+    /// three errors on the decrypted content (`UnexpectedContentType` for
+    /// the inner type, `MissingContentType`, `EmptyFragment`) close the
+    /// cipher: every later call returns [`Error::BadRecordMac`] without
+    /// touching `record`.
     pub fn open(&mut self, record: &mut [u8]) -> Result<Opened, Error> {
         if self.failed {
             return Err(Error::BadRecordMac);
@@ -229,24 +236,35 @@ impl RecordCipher {
         let fragment = record
             .get_mut(HEADER_LEN..header.record_len())
             .ok_or(Error::DecodeError)?;
-        let (inner, tag) = fragment
-            .split_last_chunk_mut::<TAG_LEN>()
-            .ok_or(Error::BadRecordMac)?;
-        if inner.len() > MAX_INNER_LEN {
+        if fragment.len() > MAX_INNER_LEN + TAG_LEN {
             return Err(Error::RecordOverflow);
         }
         let mut nonce = self.nonce()?;
-
-        let opened = match &self.engine {
-            Engine::Aes128Gcm(k) => k.open(&nonce, &head, inner, tag),
-            Engine::Aes256Gcm(k) => k.open(&nonce, &head, inner, tag),
-            Engine::ChaCha20Poly1305(k) => k.open(&nonce, &head, inner, tag),
-        };
+        let opened = self.open_fragment(&nonce, &head, fragment);
         zeroize(&mut nonce);
         if opened.is_err() {
             self.failed = true;
-            return Err(Error::BadRecordMac);
         }
+        opened
+    }
+
+    /// Opens a fragment that fits the length limits. Every error it
+    /// returns closes the cipher.
+    fn open_fragment(
+        &mut self,
+        nonce: &[u8; NONCE_LEN],
+        head: &[u8; HEADER_LEN],
+        fragment: &mut [u8],
+    ) -> Result<Opened, Error> {
+        let (inner, tag) = fragment
+            .split_last_chunk_mut::<TAG_LEN>()
+            .ok_or(Error::BadRecordMac)?;
+        let opened = match &self.engine {
+            Engine::Aes128Gcm(k) => k.open(nonce, head, inner, tag),
+            Engine::Aes256Gcm(k) => k.open(nonce, head, inner, tag),
+            Engine::ChaCha20Poly1305(k) => k.open(nonce, head, inner, tag),
+        };
+        opened.map_err(|_| Error::BadRecordMac)?;
         self.seq += 1;
 
         let content_len = inner

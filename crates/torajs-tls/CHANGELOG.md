@@ -25,10 +25,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Opened` (`content_type`, `range`).
 - `Alert` (`LEN`, `new`, `fatal`, `parse`, `encode`, `level`,
   `description`), `AlertLevel` and `AlertDescription` (non-exhaustive,
-  conversions from and to `u8`, equality and hashing by code, `Display`
-  with the RFC 8446 names).
+  conversions from and to `u8`, `Display` with the RFC 8446 names; codes
+  RFC 8446 does not name are held by `UnknownLevel` / `UnknownDescription`,
+  which only the `u8` conversion makes, so equality is equality of codes
+  and the named variants work as `match` patterns).
 - `Error` (non-exhaustive: `DecodeError`, `UnexpectedContentType`,
   `RecordOverflow`, `BadRecordMac`, `MissingContentType`,
-  `EmptyFragment`, `SequenceExhausted`, `MessageTooLong`,
-  `BufferTooSmall`) and `Error::alert`.
+  `EmptyFragment`, `BadChangeCipherSpec`, `SequenceExhausted`,
+  `MessageTooLong`, `BufferTooSmall`) and `Error::alert`.
 - Dependency on `torajs-crypto`.
