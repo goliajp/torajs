@@ -49,7 +49,7 @@ pub(super) fn seed_requests(
                 .map(|n| (w.path.clone(), n.clone()))
         })
         .collect();
-    graph.roots = graph.edges_since(work, 0);
+    graph.roots = graph.eval_edges_since(work, 0);
     Ok((entry_seed, dyn_table))
 }
 
@@ -73,16 +73,25 @@ pub(super) fn pop_next(work: &mut VecDeque<WorkItem>) -> Option<WorkItem> {
 /// from the entry, so its body runs at program start
 /// (`repeat_request::evaluation_role`); one first met after that
 /// belongs to an `import()` alone.
+///
+/// An `import defer` request met during the static phase is held back
+/// with them (`defer_phase::admit`) and joins ahead of them.
 pub(super) fn pop_phased(
-    work: &mut VecDeque<WorkItem>,
+    st: &mut super::resolve_state::ResolveState,
     dyn_work: &mut VecDeque<WorkItem>,
     static_phase: &mut bool,
 ) -> Option<WorkItem> {
-    if work.is_empty() && *static_phase {
-        *static_phase = false;
-        work.append(dyn_work);
+    loop {
+        if st.work.is_empty() && *static_phase {
+            *static_phase = false;
+            st.work.append(&mut st.defer.held);
+            st.work.append(dyn_work);
+        }
+        let item = pop_next(&mut st.work)?;
+        if let Some(item) = super::defer_phase::admit(st, item, *static_phase) {
+            return Some(item);
+        }
     }
-    pop_next(work)
 }
 
 /// Read, tokenize, and parse one module file into the shared arena,

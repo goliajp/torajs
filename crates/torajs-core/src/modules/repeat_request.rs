@@ -159,8 +159,14 @@ fn share_repeat_namespace(
     let Some(first) = st.ns.alias_by_path.get(target_path).filter(|_| walked) else {
         return;
     };
-    // a candidate's object is bound inside its eval fn, not at the top
-    if first == alias || first.starts_with("__dyn_ns_") || alias.starts_with("__dyn_ns_") {
+    // a candidate's object is bound inside its eval fn, not at the top;
+    // a deferred namespace's own object is minted when filtered
+    // (`defer_phase::land_groups`)
+    if first == alias
+        || first.starts_with("__dyn_ns_")
+        || alias.starts_with("__dyn_ns_")
+        || alias.starts_with("__defer_src_")
+    {
         return;
     }
     let first = first.clone();
@@ -231,7 +237,9 @@ pub(super) fn close_walk(
     st.graph.record(
         target_path.to_path_buf(),
         st.graph.edges_since(&st.work, work_mark),
+        st.graph.eval_edges_since(&st.work, work_mark),
     );
+    super::defer_phase::join_walk_group(&st.defer, &mut st.work, work_mark);
     st.injections_by_path
         .insert(target_path.to_path_buf(), injections);
     record_ns_walk(
@@ -305,6 +313,7 @@ pub(super) fn walk_roles(
         namespace_alias
             .as_ref()
             .is_some_and(|a| entry_seed.dyn_roots.iter().any(|(_, n)| n == a)),
+        st.defer.walking.is_some(),
     );
     let repeat_default_field = default_binding::settle_walk_default(
         lib_section,
@@ -329,7 +338,10 @@ pub(super) fn walk_roles(
 /// the program itself. A dynamic-import candidate defers its body to
 /// the `import()` — unless a static walk already ran it, when the
 /// second answer is `false` and the candidate collects nothing
-/// (§16.2.1.5.3: an evaluated module is not evaluated again).
+/// (§16.2.1.5.3: an evaluated module is not evaluated again). A walk
+/// of an `import defer` group collects the body for the group's
+/// evaluation the first time any walk reaches the module (a side-effect
+/// walk is only ever the first: the request filter drops the others).
 fn evaluation_role(
     injected_names: &mut HashMap<PathBuf, HashSet<String>>,
     target_path: &Path,
@@ -337,10 +349,16 @@ fn evaluation_role(
     side_effect_only: bool,
     static_phase: bool,
     dyn_candidate: bool,
+    deferred_group: bool,
 ) -> (bool, bool) {
     let ledger = injected_names.entry(target_path.to_path_buf()).or_default();
     if dyn_candidate {
         return (false, !ledger.contains("__eval"));
+    }
+    if deferred_group {
+        let first =
+            side_effect_only || (!ledger.contains("__se") && ledger.insert("__eval".into()));
+        return (false, first);
     }
     let evaluate = static_phase
         && !side_effect_only

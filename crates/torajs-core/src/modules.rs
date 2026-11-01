@@ -127,7 +127,8 @@ pub fn resolve_imports(
         namespace_alias,
         ns_star_feed,
         types_only,
-    }) = pop_phased(&mut st.work, &mut dyn_work, &mut static_phase)
+        ..
+    }) = pop_phased(&mut st, &mut dyn_work, &mut static_phase)
     {
         if types_only {
             types_lane::walk_types(ast, &mut st, &target_path, base_dir, conditions)?;
@@ -230,15 +231,14 @@ pub fn resolve_imports(
                 aliases: &mut st.repeat_aliases,
             },
             ledger: st.ledger.ledger(&target_path),
-            // A candidate that is the entry itself has no body to run at
-            // its import: the entry IS the program, already evaluating
-            // (§16.2.1.5.3 — an `import()` of a module in that status
-            // hands back its namespace without a second evaluation).
-            deferred: namespace_alias
-                .as_ref()
-                .filter(|_| defer_body)
-                .filter(|_| target_path.canonicalize().ok() != entry_seed.entry_path)
-                .map(|a| st.dyn_eval_bodies.entry(a.clone()).or_default()),
+            deferred: defer_phase::body_slot(
+                &mut st.defer,
+                &mut st.dyn_eval_bodies,
+                &namespace_alias,
+                defer_body,
+                &target_path,
+                &entry_seed.entry_path,
+            ),
             evaluate,
             conditions,
         };
@@ -286,6 +286,7 @@ mod dead_lib_exprs;
 mod declaration;
 mod deconflict;
 mod default_binding;
+mod defer_phase;
 mod dyn_import;
 mod dyn_import_dispatcher;
 mod dyn_import_options;

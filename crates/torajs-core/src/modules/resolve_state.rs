@@ -77,6 +77,8 @@ pub(super) struct ResolveState {
     /// Module-evaluation statements per dynamic-import candidate,
     /// keyed by its `__dyn_ns_c<k>` alias — see `LibRequest::deferred`.
     pub(super) dyn_eval_bodies: HashMap<String, Vec<Stmt>>,
+    /// The `import defer` groups — see `defer_phase`.
+    pub(super) defer: super::defer_phase::DeferState,
     /// Type imports seen in any walked module, as (source path,
     /// exported name, local spelling) — see
     /// `types_lane::note_type_aliases`.
@@ -117,6 +119,7 @@ impl ResolveState {
             default_bound_as: HashMap::new(),
             ledger: static_resolution::LedgerState::default(),
             dyn_eval_bodies: HashMap::new(),
+            defer: Default::default(),
             type_aliases: entry_type_aliases(ast, base_dir, conditions),
         }
     }

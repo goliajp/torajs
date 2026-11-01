@@ -344,6 +344,10 @@ pub enum Stmt {
         /// `import { type A, B }` — the specifiers carrying their own
         /// `type` modifier (erased); `named` holds the rest.
         type_named: Vec<(String, Option<String>)>,
+        /// `import defer * as ns` (import-defer proposal): the module
+        /// loads and links with the importer, and evaluates at the first
+        /// string-keyed access to its deferred namespace object.
+        deferred: bool,
     },
     /// Phase K.1 — `export` declaration. Single-file mode strips the
     /// modifier from a wrapped declaration; K.2 will record the export

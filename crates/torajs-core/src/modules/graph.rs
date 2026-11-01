@@ -20,10 +20,16 @@ use super::WorkItem;
 /// are held aside and reassembled here in post-order.
 #[derive(Default)]
 pub(super) struct ModuleGraph {
-    /// Entry-file requests, in the order their clauses appear.
+    /// Entry-file requests, in the order their clauses appear (the
+    /// deferred ones left out).
     pub(super) roots: Vec<PathBuf>,
     /// Requester → requested, in clause order, first walk wins.
     edges: HashMap<PathBuf, Vec<PathBuf>>,
+    /// The same without `import defer` requests: a deferred module is
+    /// loaded with its importer but evaluates when its namespace is
+    /// first read (`defer_phase`), so it is not one of the importer's
+    /// evaluation dependencies.
+    eval_edges: HashMap<PathBuf, Vec<PathBuf>>,
     /// Insertion order of `edges`, so a module the walk reached but
     /// the entry file cannot (only possible through a request the
     /// filter deduplicated away) still gets emitted.
@@ -36,9 +42,19 @@ impl ModuleGraph {
     /// taken, which is exactly that module's request list — so no
     /// caller has to thread its own identity down into the helpers.
     pub(super) fn edges_since(&self, work: &VecDeque<WorkItem>, mark: usize) -> Vec<PathBuf> {
+        Self::requested(work, mark, true)
+    }
+
+    /// [`Self::edges_since`] without the deferred requests.
+    pub(super) fn eval_edges_since(&self, work: &VecDeque<WorkItem>, mark: usize) -> Vec<PathBuf> {
+        Self::requested(work, mark, false)
+    }
+
+    fn requested(work: &VecDeque<WorkItem>, mark: usize, deferred: bool) -> Vec<PathBuf> {
         let mut out: Vec<PathBuf> = Vec::new();
         // a type-only request is erased source, not a module request
-        for WorkItem { path, .. } in work.iter().skip(mark).filter(|w| !w.types_only) {
+        let requests = work.iter().skip(mark).filter(|w| !w.types_only);
+        for WorkItem { path, .. } in requests.filter(|w| deferred || !w.deferred) {
             if !out.contains(path) {
                 out.push(path.clone());
             }
@@ -46,16 +62,18 @@ impl ModuleGraph {
         out
     }
 
-    pub(super) fn record(&mut self, path: PathBuf, deps: Vec<PathBuf>) {
+    pub(super) fn record(&mut self, path: PathBuf, deps: Vec<PathBuf>, eval_deps: Vec<PathBuf>) {
         if !self.edges.contains_key(&path) {
             self.walked.push(path.clone());
         }
         // A second walk of the same module asks for names the first did
         // not, and can therefore reach modules the first never named.
-        let slot = self.edges.entry(path).or_default();
-        for d in deps {
-            if !slot.contains(&d) {
-                slot.push(d);
+        for (map, deps) in [(&mut self.edges, deps), (&mut self.eval_edges, eval_deps)] {
+            let slot = map.entry(path.clone()).or_default();
+            for d in deps {
+                if !slot.contains(&d) {
+                    slot.push(d);
+                }
             }
         }
     }
@@ -68,7 +86,7 @@ impl ModuleGraph {
         let mut order: Vec<PathBuf> = Vec::new();
         let mut seen: HashSet<PathBuf> = HashSet::new();
         for root in self.roots.iter().chain(self.walked.iter()) {
-            self.visit(root, &mut seen, &mut order);
+            Self::visit(&self.eval_edges, root, &mut seen, &mut order);
         }
         order
     }
@@ -82,18 +100,32 @@ impl ModuleGraph {
         let mut seen: HashSet<PathBuf> = HashSet::new();
         let mut order: Vec<PathBuf> = Vec::new();
         for root in roots {
-            self.visit(root, &mut seen, &mut order);
+            Self::visit(&self.edges, root, &mut seen, &mut order);
         }
         seen
     }
 
-    fn visit(&self, node: &PathBuf, seen: &mut HashSet<PathBuf>, order: &mut Vec<PathBuf>) {
+    /// Does `from` evaluate `to` (itself included) through its
+    /// non-deferred requests?
+    pub(super) fn eval_reaches(&self, from: &PathBuf, to: &PathBuf) -> bool {
+        let mut seen: HashSet<PathBuf> = HashSet::new();
+        let mut order: Vec<PathBuf> = Vec::new();
+        Self::visit(&self.eval_edges, from, &mut seen, &mut order);
+        seen.contains(to)
+    }
+
+    fn visit(
+        edges: &HashMap<PathBuf, Vec<PathBuf>>,
+        node: &PathBuf,
+        seen: &mut HashSet<PathBuf>,
+        order: &mut Vec<PathBuf>,
+    ) {
         if !seen.insert(node.clone()) {
             return;
         }
-        if let Some(deps) = self.edges.get(node) {
+        if let Some(deps) = edges.get(node) {
             for d in deps {
-                self.visit(d, seen, order);
+                Self::visit(edges, d, seen, order);
             }
         }
         order.push(node.clone());

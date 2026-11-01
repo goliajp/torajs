@@ -32,7 +32,15 @@ pub(super) fn settle_and_splice(
     nested: &[static_resolution::NestedRequest],
     dyn_eval_bodies: &HashMap<String, Vec<Stmt>>,
     entry_self_bindings: &HashSet<String>,
+    defer: &super::defer_phase::DeferState,
 ) -> Result<(), String> {
+    // an `import defer` namespace binding lands with its group, after
+    // the judgment
+    let bound: HashSet<String> = entry_self_bindings
+        .iter()
+        .cloned()
+        .chain(defer.aliases())
+        .collect();
     let lib_poisoned = static_resolution::finalize(
         ast,
         entry_seed,
@@ -41,7 +49,7 @@ pub(super) fn settle_and_splice(
         &injections_by_path,
         &ns.accums,
         ambiguous_locals,
-        entry_self_bindings,
+        &bound,
     )?;
     let entry_expr_len = entry_seed.entry_expr_len;
     assemble_and_splice(
@@ -53,6 +61,8 @@ pub(super) fn settle_and_splice(
         ambiguous_locals,
         &lib_poisoned,
         dyn_eval_bodies,
+        defer,
+        &entry_seed.entry_path,
     );
     dead_lib_exprs::sweep(ast, entry_expr_len);
     Ok(())
@@ -76,7 +86,10 @@ pub(super) fn assemble_and_splice(
     ambiguous_locals: &HashSet<String>,
     lib_poisoned: &HashSet<String>,
     dyn_eval_bodies: &HashMap<String, Vec<Stmt>>,
+    defer: &super::defer_phase::DeferState,
+    entry_path: &Option<PathBuf>,
 ) {
+    let async_groups = super::defer_phase::return_async_bodies(ast, defer, &mut injections_by_path);
     let mut injections: Vec<Stmt> = Vec::new();
     // where each module's own statements begin — a module's namespace
     // object goes in front of them (`materialize_pending_namespaces`)
@@ -119,6 +132,15 @@ pub(super) fn assemble_and_splice(
         ));
     }
     materialize_pending_namespaces(ast, &mut injections, ns, &section_start);
+    super::defer_phase::land_groups(
+        ast,
+        &mut injections,
+        defer,
+        &async_groups,
+        graph,
+        ns,
+        entry_path,
+    );
     splice_injections(ast, injections);
 }
 

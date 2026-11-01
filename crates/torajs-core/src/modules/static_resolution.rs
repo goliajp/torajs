@@ -215,6 +215,7 @@ pub(super) fn seed_entry_requests(
                 named,
                 default,
                 namespace,
+                deferred,
                 ..
             } => {
                 // Every declared import binding is immutable in the
@@ -253,6 +254,7 @@ pub(super) fn seed_entry_requests(
                     named.clone(),
                     default.clone(),
                     namespace.clone(),
+                    *deferred,
                     conditions,
                 )?;
             }
@@ -268,6 +270,7 @@ pub(super) fn seed_entry_requests(
                     Vec::new(),
                     None,
                     None,
+                    false,
                     conditions,
                 )?;
             }
@@ -280,7 +283,16 @@ pub(super) fn seed_entry_requests(
                 // `export {} from "m"` binds nothing, but §16.2.2.5
                 // ModuleRequests still lists m — it loads (and its
                 // parse errors are this program's) and evaluates.
-                queue_nested_import(work, base_dir, src, Vec::new(), None, None, conditions)?;
+                queue_nested_import(
+                    work,
+                    base_dir,
+                    src,
+                    Vec::new(),
+                    None,
+                    None,
+                    false,
+                    conditions,
+                )?;
             }
             Stmt::ExportDecl {
                 star: None,
@@ -310,6 +322,7 @@ pub(super) fn seed_entry_requests(
                     nested_named,
                     default_binding,
                     None,
+                    false,
                     conditions,
                 )?;
             }

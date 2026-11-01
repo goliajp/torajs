@@ -27,6 +27,7 @@ pub(super) fn inject_side_effect_stmt(
         named,
         default,
         namespace,
+        deferred,
         ..
     } = s
     {
@@ -38,6 +39,7 @@ pub(super) fn inject_side_effect_stmt(
             named,
             default,
             namespace,
+            deferred,
             req.conditions,
         )?;
         return Ok(());
@@ -59,6 +61,7 @@ pub(super) fn inject_side_effect_stmt(
             Vec::new(),
             None,
             None,
+            false,
             req.conditions,
         );
     }
@@ -106,6 +109,14 @@ pub(super) fn inject_side_effect_stmt(
             _ => n,
         })
     {
+        return Ok(());
+    }
+    // an `import defer` group runs the module's evaluation later
+    if decl_name(&stmt).is_none()
+        && !matches!(stmt, Stmt::Multi(_))
+        && let Some(deferred) = req.deferred.as_deref_mut()
+    {
+        deferred.push(stmt);
         return Ok(());
     }
     injections.push(stmt);

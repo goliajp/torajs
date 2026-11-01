@@ -33,6 +33,14 @@ pub(super) struct WorkItem {
     /// module is not requested for evaluation, but its exported type
     /// declarations must reach the checker (see `types_lane`).
     pub(super) types_only: bool,
+    /// `import defer * as ns`: the module loads and links with the
+    /// importer, and evaluates when its deferred namespace is first
+    /// read (see `defer_phase`).
+    pub(super) deferred: bool,
+    /// The deferred namespace whose evaluation runs this module's body:
+    /// the module a deferred request named, or one it requests eagerly
+    /// (`defer_phase::Group`).
+    pub(super) group: Option<usize>,
 }
 
 impl WorkItem {
@@ -54,6 +62,8 @@ impl WorkItem {
             namespace_alias,
             ns_star_feed: false,
             types_only: false,
+            deferred: false,
+            group: None,
         }
     }
 

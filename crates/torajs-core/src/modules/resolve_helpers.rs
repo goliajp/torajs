@@ -146,6 +146,8 @@ fn named_key(orig: &str, alias: Option<&str>) -> String {
 /// sources (`fs`, `node:fs`, ...) skip filesystem resolution —
 /// `desugar_builtin_imports` rewrites their imported names into
 /// namespace-method calls before downstream passes run.
+// one argument per field of the import clause
+#[allow(clippy::too_many_arguments)]
 pub(super) fn queue_nested_import(
     work: &mut VecDeque<WorkItem>,
     dir: &Path,
@@ -153,13 +155,17 @@ pub(super) fn queue_nested_import(
     named: Vec<NamedImport>,
     default: Option<String>,
     namespace: Option<String>,
+    deferred: bool,
     conditions: &[&str],
 ) -> Result<(), String> {
     if is_builtin_module_source(source) {
         return Ok(());
     }
     let path = resolve_path(dir, source, conditions)?;
-    work.push_back(WorkItem::clause(path, named, default, namespace));
+    work.push_back(WorkItem {
+        deferred,
+        ..WorkItem::clause(path, named, default, namespace)
+    });
     Ok(())
 }
 

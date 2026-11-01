@@ -120,7 +120,7 @@ pub(super) fn walk_types(
             }
         }
     }
-    st.graph.record(path.to_path_buf(), Vec::new());
+    st.graph.record(path.to_path_buf(), Vec::new(), Vec::new());
     st.injections_by_path.insert(path.to_path_buf(), out);
     Ok(())
 }

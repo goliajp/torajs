@@ -111,6 +111,7 @@ pub(super) fn walk_lib_stmt(
             named,
             default,
             namespace,
+            deferred,
             ..
         } => {
             req.ledger.import_clause(&source, &named, &default);
@@ -121,6 +122,7 @@ pub(super) fn walk_lib_stmt(
                 named,
                 default,
                 namespace,
+                deferred,
                 req.conditions,
             )?;
         }
