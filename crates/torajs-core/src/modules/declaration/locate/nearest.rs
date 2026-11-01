@@ -16,12 +16,18 @@ use torajs_resolve::PackageJson;
 use super::tsc_target::{declaration_at, declaration_named, declared_through};
 use super::{Lookup, manifest};
 
-/// What one build has read so far: each search's answer, and each
-/// package's manifest (`Err` for one that does not parse).
+/// What one build has read so far: each search's answer, each
+/// package's manifest (`Err` for one that does not parse), and of each
+/// path asked about, its real path and whether it is a directory. Every
+/// importer's search goes up through the same directories.
 #[derive(Default)]
 pub(in crate::modules) struct Cache {
     searched: HashMap<(PathBuf, String, String, PathBuf), Lookup>,
     manifests: HashMap<PathBuf, Option<Result<PackageJson, ()>>>,
+    real: HashMap<PathBuf, Option<PathBuf>>,
+    dirs: HashMap<PathBuf, bool>,
+    /// per package directory and subpath, what [`in_package`] read
+    packaged: HashMap<(PathBuf, String), Lookup>,
 }
 
 impl Cache {
@@ -38,30 +44,41 @@ impl Cache {
         l
     }
 
+    /// The real path of `path`, `None` when it does not resolve.
+    pub(super) fn real(&mut self, path: &Path) -> Option<PathBuf> {
+        (self.real.entry(path.to_path_buf()))
+            .or_insert_with(|| path.canonicalize().ok())
+            .clone()
+    }
+
+    fn is_dir(&mut self, path: PathBuf) -> bool {
+        *self.dirs.entry(path).or_insert_with_key(|p| p.is_dir())
+    }
+
     fn search(&mut self, dir: &Path, name: &str, subpath: &str, from: &Path) -> Lookup {
-        let Ok(from) = from.canonicalize() else {
+        let Some(from) = self.real(from) else {
             return Lookup::Opaque;
         };
         let types = match name.strip_prefix('@') {
             Some(scoped) => scoped.replacen('/', "__", 1),
             None => name.to_string(),
         };
-        let own = dir.canonicalize().ok();
+        let own = self.real(dir);
         let mut met = false;
         let mut found = Lookup::Missing;
         let ups = (from.ancestors()).filter(|d| d.file_name().is_none_or(|n| n != "node_modules"));
         for up in ups {
             let modules = up.join("node_modules");
+            if !self.is_dir(modules.clone()) {
+                continue;
+            }
             for pkg in [modules.join(name), modules.join("@types").join(&types)] {
-                if !pkg.is_dir() {
+                if !self.is_dir(pkg.clone()) {
                     continue;
                 }
-                met |= pkg.canonicalize().ok() == own;
+                met |= self.real(&pkg) == own;
                 if found == Lookup::Missing {
-                    found = match self.manifest(&pkg) {
-                        Some(Err(())) => Lookup::Opaque,
-                        m => in_package(&pkg, m.and_then(|m| m.ok()), subpath),
-                    };
+                    found = self.in_package(pkg, subpath);
                 }
             }
             // nothing further up changes the answer
@@ -72,6 +89,19 @@ impl Cache {
         // a package tsc does not meet from the importer was reached some
         // other way
         if met { found } else { Lookup::Opaque }
+    }
+
+    fn in_package(&mut self, pkg: PathBuf, subpath: &str) -> Lookup {
+        let key = (pkg, subpath.to_string());
+        if let Some(l) = self.packaged.get(&key) {
+            return l.clone();
+        }
+        let l = match self.manifest(&key.0) {
+            Some(Err(())) => Lookup::Opaque,
+            m => in_package(&key.0, m.and_then(|m| m.ok()), subpath),
+        };
+        self.packaged.insert(key, l.clone());
+        l
     }
 
     fn manifest(&mut self, dir: &Path) -> Option<Result<&PackageJson, ()>> {

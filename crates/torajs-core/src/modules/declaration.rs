@@ -29,6 +29,7 @@ pub(super) mod asked;
 mod chosen;
 mod locate;
 mod primitive;
+mod read;
 pub(super) use chosen::{Chosen, Declaration};
 use locate::declaration_for;
 use primitive::primitive_only;
@@ -56,28 +57,29 @@ pub(super) fn faces_for(
     closure_paths: &mut HashSet<PathBuf>,
     closure_files: &mut Vec<(PathBuf, Vec<u8>)>,
 ) -> Faces {
-    let Some(Declaration { file: dts, faces }) = declaration else {
+    let Some(Declaration {
+        file: dts,
+        faces,
+        read,
+    }) = declaration
+    else {
         return Faces::new();
     };
-    let Ok(text) = std::fs::read_to_string(dts) else {
-        return Faces::new();
-    };
-    let declared = read_declarations(&text);
     // a file read as absent still keys the build: a fix to it changes
     // what the program means
     if closure_paths.insert(dts.to_path_buf()) {
-        closure_files.push((dts.to_path_buf(), text.as_bytes().to_vec()));
+        closure_files.push((dts.to_path_buf(), read.text.as_bytes().to_vec()));
     }
-    let Ok(declared) = declared else {
+    let Ok(declared) = &read.declared else {
         return Faces::new();
     };
     let faces = if faces {
-        by_local(lib, declared.faces)
+        by_local(lib, declared.faces.clone())
     } else {
         Faces::new()
     };
     if declared.types {
-        lib.extend(type_decls(ast, &text).into_iter().map(exported));
+        lib.extend(type_decls(ast, &read.text).into_iter().map(exported));
     }
     faces
 }
@@ -111,13 +113,15 @@ pub(super) struct Declared {
 }
 
 /// Parse the declaration file `text` apart from the program's arena,
-/// so a file read as absent leaves no trace in it.
-pub(super) fn read_declarations(text: &str) -> Result<Declared, String> {
+/// so a file read as absent leaves no trace in it: the arena, and the
+/// file's statements.
+fn parse_apart(text: &str) -> Result<(Ast, Vec<Stmt>), String> {
     let dialect = parser::Dialect::Dts;
     let tokens = lexer::tokenize_as(text, false, dialect)?;
     let mut scratch = Ast::default();
     let at = parser::parse_into_as(text, &tokens, &mut scratch, dialect)?;
-    declared(scratch.stmts.drain(at..).collect())
+    let stmts = scratch.stmts.split_off(at);
+    Ok((scratch, stmts))
 }
 
 /// The type declarations of the declaration file `text`, parsed into the

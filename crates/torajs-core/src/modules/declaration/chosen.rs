@@ -15,17 +15,20 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
-use crate::ast::{Ast, PropKey, Stmt};
-use crate::{lexer, parser};
+use crate::ast::Stmt;
 
 use super::locate::Cache;
+use super::read::{Files, Read, Types};
 use super::{asked, declaration_for, is_javascript};
 
-/// A module's declaration file, and whether its faces hold calls.
+/// A module's declaration file, what it says, and whether its faces
+/// hold calls.
 pub(in crate::modules) struct Declaration<'a> {
     pub(in crate::modules) file: &'a Path,
     pub(in crate::modules) faces: bool,
+    pub(in crate::modules) read: &'a Read,
 }
 
 #[derive(Default)]
@@ -42,6 +45,7 @@ pub(in crate::modules) struct Chosen {
     /// reading read
     read: HashMap<(PathBuf, PathBuf), usize>,
     cache: Cache,
+    files: Files,
 }
 
 impl Chosen {
@@ -61,24 +65,38 @@ impl Chosen {
         }
         let reading = declaration_for(js, from, &asked, &mut self.cache);
         let all = self.by_module.entry(js.to_path_buf()).or_default();
+        let before = all.len();
         for f in reading.each {
             if !all.contains(&f) {
                 all.push(f);
             }
         }
+        if let Some(first) = all.iter().flatten().next() {
+            self.files.get(first);
+        }
         if reading.one && all.len() == 1 {
             return false;
         }
-        self.split.insert(js.to_path_buf());
-        !same_faces(all) && self.unlike.insert(js.to_path_buf())
+        // the files compared before are alike, or the module is unlike
+        // already: only the ones new here are compared
+        let since = if self.split.insert(js.to_path_buf()) {
+            0
+        } else {
+            before
+        };
+        !self.unlike.contains(js)
+            && !same_faces(&mut self.files, all, since)
+            && self.unlike.insert(js.to_path_buf())
     }
 
-    /// The declaration file of the module `js`: the first one found.
+    /// The declaration file of the module `js`: the first one found,
+    /// when it reads.
     pub(in crate::modules) fn file(&self, js: &Path) -> Option<Declaration<'_>> {
         let first = self.by_module.get(js)?.iter().flatten().next()?;
         Some(Declaration {
             file: first,
             faces: !self.unlike.contains(js),
+            read: self.files.cached(first)?,
         })
     }
 
@@ -86,12 +104,16 @@ impl Chosen {
     /// type declarations its first file gave it that [`kept_types`]
     /// does not keep. A JavaScript module declares no type itself, so
     /// every type declaration injected for one came from that file.
-    pub(in crate::modules) fn retract_types(&self, injected: &mut HashMap<PathBuf, Vec<Stmt>>) {
+    pub(in crate::modules) fn retract_types(&mut self, injected: &mut HashMap<PathBuf, Vec<Stmt>>) {
         for js in &self.split {
             let Some(stmts) = injected.get_mut(js) else {
                 continue;
             };
-            let kept = kept_types(self.by_module.get(js).map_or(&[], Vec::as_slice));
+            let files = self.by_module.get(js).map_or(&[][..], Vec::as_slice);
+            let read: Vec<Option<Rc<Read>>> = (files.iter())
+                .map(|f| f.as_deref().and_then(|f| self.files.get(f)))
+                .collect();
+            let kept = kept_types(&read);
             // a type renamed apart from a value of its name no longer
             // matches the name its files declare, and goes even when
             // they agree: that only leaves an importer naming it an
@@ -104,22 +126,20 @@ impl Chosen {
     }
 }
 
-/// Whether the declaration files `files` all give the same faces: each
-/// is a file, and they read to the same faces, or all to none this
-/// reader understands. Faces name only primitive types, so their text
-/// is what they mean.
-fn same_faces(files: &[Option<PathBuf>]) -> bool {
-    let faces = |f: &Option<PathBuf>| {
-        let text = std::fs::read_to_string(f.as_deref()?).ok()?;
-        let mut faces = super::read_declarations(&text).map(|d| d.faces).ok();
-        faces.iter_mut().for_each(|f| f.sort());
-        Some(faces)
-    };
-    let Some((first, rest)) = files.split_first() else {
+/// Whether the declaration files `all` from the index `since` on give
+/// the same faces as the first: each is a file, and they read to the
+/// same faces, or all to none this reader understands. Faces name only
+/// primitive types, so their text is what they mean.
+fn same_faces(files: &mut Files, all: &[Option<PathBuf>], since: usize) -> bool {
+    let mut read = |f: &Option<PathBuf>| f.as_deref().and_then(|f| files.get(f));
+    let Some(first) = all.first() else {
         return true;
     };
-    let first = faces(first);
-    first.is_some() && rest.iter().all(|f| faces(f) == first)
+    let Some(first) = read(first) else {
+        return false;
+    };
+    (all[since..].iter())
+        .all(|f| read(f).is_some_and(|r| Rc::ptr_eq(&r, &first) || r.faces == first.faces))
 }
 
 /// The type names that the declaration files `files` all declare
@@ -133,10 +153,10 @@ fn same_faces(files: &[Option<PathBuf>]) -> bool {
 /// files it is imported from would have to be compared as well. The
 /// parser drops `readonly`, so two declarations apart only in it read
 /// alike, as they do everywhere else in this build.
-fn kept_types(files: &[Option<PathBuf>]) -> HashSet<String> {
-    let mut each = Vec::new();
+fn kept_types(files: &[Option<Rc<Read>>]) -> HashSet<String> {
+    let mut each: Vec<&Types> = Vec::new();
     for f in files {
-        let Some(types) = f.as_deref().and_then(types_of) else {
+        let Some(types) = f.as_deref().and_then(|r| r.types.as_ref()) else {
             return HashSet::new();
         };
         each.push(types);
@@ -160,56 +180,6 @@ fn kept_types(files: &[Option<PathBuf>]) -> HashSet<String> {
             return kept;
         }
     }
-}
-
-/// A declaration file's type declarations by name: every declaration
-/// of the name (merged interfaces) as compared, with what the parser
-/// keeps of it apart from the fields (its optional members, its literal
-/// types), and the annotations they hold. `None` when it does not read.
-fn types_of(file: &Path) -> Option<HashMap<String, (String, Vec<String>)>> {
-    let text = std::fs::read_to_string(file).ok()?;
-    let dialect = parser::Dialect::Dts;
-    let tokens = lexer::tokenize_as(&text, false, dialect).ok()?;
-    let mut scratch = Ast::default();
-    let at = parser::parse_into_as(&text, &tokens, &mut scratch, dialect).ok()?;
-    let mut decls = Vec::new();
-    for s in scratch.stmts.drain(at..) {
-        match s {
-            Stmt::ExportDecl {
-                inner: Some(inner), ..
-            } => super::push_types(*inner, &mut decls),
-            s => super::push_types(s, &mut decls),
-        }
-    }
-    let mut out: HashMap<String, (String, Vec<String>)> = HashMap::new();
-    for d in decls {
-        if let Stmt::TypeDecl {
-            name,
-            type_params,
-            fields,
-        } = d
-        {
-            let (shape, anns) = out.entry(name).or_default();
-            shape.push_str(&format!("{type_params:?} {fields:?};"));
-            anns.extend(fields.into_iter().map(|(_, ann)| ann));
-        }
-    }
-    let optional = &scratch.optional_members;
-    for (name, (shape, _)) in out.iter_mut() {
-        let marked = |set: &HashSet<(String, PropKey)>| {
-            let mut keys: Vec<String> = (set.iter())
-                .filter(|(owner, _)| owner == name)
-                .map(|(_, k)| format!("{k:?}"))
-                .collect();
-            keys.sort();
-            keys
-        };
-        let literal = scratch.literal_type_decls.get(name);
-        let all = marked(&optional.all);
-        let plain = marked(&optional.plain);
-        shape.push_str(&format!(" {all:?} {plain:?} {literal:?}"));
-    }
-    Some(out)
 }
 
 /// Whether the annotation `ann` names one of `names`.

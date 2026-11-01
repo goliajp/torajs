@@ -1,6 +1,10 @@
-use super::{Declared, by_local, read_declarations};
+use super::{Declared, by_local, declared, parse_apart};
 use crate::ast::{Ast, Stmt};
 use crate::{lexer, parser};
+
+fn read_declarations(text: &str) -> Result<Declared, String> {
+    declared(parse_apart(text)?.1)
+}
 
 fn parse(src: &str, dialect: parser::Dialect) -> Result<Vec<Stmt>, String> {
     let tokens = lexer::tokenize_as(src, false, dialect)?;

@@ -53,21 +53,20 @@ pub(in crate::modules) fn declaration_for(
     asked: &[String],
     cache: &mut Cache,
 ) -> Reading {
-    let read: Vec<Lookup> = if asked.is_empty() {
-        // a module reached without a specifier this reader saw
+    // a module reached without a specifier this reader saw
+    let mut read = if asked.is_empty() {
         vec![Lookup::Opaque]
     } else {
-        // one file reached through two links is one file
-        let canonical = |l| match l {
-            Lookup::Found(p) => p.canonicalize().map_or(Lookup::Opaque, Lookup::Found),
-            l => l,
-        };
-        asked
-            .iter()
-            .map(|s| canonical(lookup(js, from, s, cache)))
-            .filter(|l| *l != Lookup::Missing)
-            .collect()
+        Vec::new()
     };
+    for s in asked {
+        // one file reached through two links is one file
+        match lookup(js, from, s, cache) {
+            Lookup::Found(p) => read.push(cache.real(&p).map_or(Lookup::Opaque, Lookup::Found)),
+            Lookup::Missing => {}
+            l => read.push(l),
+        }
+    }
     let each: Vec<Option<PathBuf>> = (read.iter())
         .map(|l| match l {
             Lookup::Found(p) => Some(p.clone()),
