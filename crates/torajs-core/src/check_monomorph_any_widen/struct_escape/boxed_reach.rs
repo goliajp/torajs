@@ -18,7 +18,7 @@
 
 use std::collections::HashSet;
 
-use super::closure::loose_values;
+use super::loose::loose_values;
 use super::twin_name;
 use crate::ast::Ast;
 use crate::check::{Checker, DiagPush, Type};
