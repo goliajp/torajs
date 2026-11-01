@@ -40,3 +40,13 @@ console.log(total, arr[0].sum(), arr[1].sum());
 const own = new N();
 own.x = 7;
 console.log(own.sum());
+
+const cast = new P() as N;
+console.log(cast.sum());
+
+class Holder {
+  v: N = new N();
+}
+const h = new Holder();
+h.v = new P();
+console.log(h.v.sum());
