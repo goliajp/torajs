@@ -191,12 +191,9 @@ fn writes_typed_outer_binding(c: &Checker, ast: &Ast, name: &str) -> bool {
 /// The bindings outside the body of `name` it writes that cannot take
 /// the twin's values ([`writes_typed_outer_binding`]).
 pub(super) fn typed_outer_writes(c: &Checker, ast: &Ast, name: &str) -> Vec<String> {
-    let caps = c.closure_captures.get(name);
     let takes_twin_values = |w: &String| {
         matches!(
-            caps.and_then(|cs| cs.iter().find(|(n, _)| n == w))
-                .map(|(_, t)| t)
-                .or_else(|| c.globals.get(w)),
+            outer_binding_ty(c, name, w),
             Some(Type::Any | Type::Number | Type::String | Type::Boolean)
         )
     };
@@ -206,6 +203,15 @@ pub(super) fn typed_outer_writes(c: &Checker, ast: &Ast, name: &str) -> Vec<Stri
         .flat_map(|s| crate::ast::free_vars_write::outer_writes(ast, s))
         .filter(|w| !takes_twin_values(w))
         .collect()
+}
+
+/// The type of the binding `w` outside the body of `name`: a capture
+/// it recorded, or a module global.
+pub(super) fn outer_binding_ty<'c>(c: &'c Checker, name: &str, w: &str) -> Option<&'c Type> {
+    (c.closure_captures.get(name))
+        .and_then(|cs| cs.iter().find(|(n, _)| n == w))
+        .map(|(_, t)| t)
+        .or_else(|| c.globals.get(w))
 }
 
 fn captured(ty: Type) -> LocalInfo {
