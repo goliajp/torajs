@@ -47,6 +47,9 @@ pub(crate) struct SharedPins {
     /// temporaries before the pin hid it: an object cast may rebuild
     /// such a value (`ssa_lower_checked_cast::obj`).
     pub(crate) owned_args: std::collections::HashSet<ExprId>,
+    /// A guarded write's right-hand side → its dead-zone check
+    /// (`Ast::guarded_writes`), parked by [`lower`] for the target lane.
+    pub(crate) store_checks: std::collections::HashMap<ExprId, ExprId>,
 }
 
 /// What one entry point pinned: each shared child's eid, its lowered
@@ -174,11 +177,51 @@ pub(crate) fn unpin(
 /// route to their per-shape sibling lowerers.
 pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId, target: ExprId, value: ExprId) -> Operand {
     let pin = pin_compound_target(ctx, target, value);
+    let guarded = ctx.ast.guarded_writes.get(&eid).copied();
+    if let Some(ok) = guarded {
+        ctx.pins.store_checks.insert(value, ok);
+    }
     let out = lower_by_target(ctx, eid, target, value);
+    assert!(
+        guarded.is_none() || !ctx.pins.store_checks.contains_key(&value),
+        "ssa-lower: a guarded write's lane stored without its dead-zone check"
+    );
     if let Some(pin) = pin {
         unpin(ctx, pin, eid, &out);
     }
     out
+}
+
+/// Run a guarded write's dead-zone check once its right-hand side is
+/// lowered to `rhs` and before its store (§13.15.2 evaluates the
+/// right-hand side in step 1.d, then the PutValue of step 1.e throws).
+/// A right-hand side this site owns is not in any slot yet, so the
+/// throw releases it.
+pub(crate) fn run_store_check(ctx: &mut LowerCtx, value: ExprId, rhs: &Operand) {
+    let Some(ok) = ctx.pins.store_checks.remove(&value) else {
+        return;
+    };
+    let ty = ctx.operand_ty(rhs);
+    let parked =
+        (!ty.is_copy() && ctx.expr_is_fresh_owned(value)).then(|| ctx.push_throw_temp(*rhs, ty));
+    ctx.lower_expr(ok);
+    if let Some(token) = parked {
+        ctx.pop_throw_temp(token);
+    }
+}
+
+/// Every key of `Ast::guarded_writes` must still be a write to a plain
+/// name when lowering starts: a pass that rebuilt such a write under a
+/// new id or another shape would drop its dead-zone check silently.
+pub(crate) fn assert_guarded_writes(ast: &crate::ast::Ast) {
+    for &w in ast.guarded_writes.keys() {
+        assert!(
+            matches!(ast.get_expr(w), Expr::Assign { target, .. }
+                if matches!(ast.get_expr(*target), Expr::Ident(_))),
+            "ssa-lower: guarded write {w:?} is no longer an assignment to a name; \
+             the pass that rewrote it must carry its `Ast::guarded_writes` entry"
+        );
+    }
 }
 
 fn lower_by_target(ctx: &mut LowerCtx, eid: ExprId, target: ExprId, value: ExprId) -> Operand {

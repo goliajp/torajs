@@ -9,7 +9,7 @@
 //! new parser-stage table lands.
 //!
 //! ExprId-VALUED entries (`speculative_cm_rewrites`,
-//! `objlit_computed_keys`): a value inside the cloned domain follows
+//! `objlit_computed_keys`, `guarded_writes`): a value inside the cloned domain follows
 //! the mapping; a value outside it is deep-cloned too — sharing one
 //! id across two bodies is exactly the collision this module exists
 //! to prevent. Those run FIRST: the deep clone extends the mapping,
@@ -64,6 +64,10 @@ pub(crate) fn migrate(cloner: &mut BodyCloner<'_>) {
         if let Some(v) = cloner.ast.cm_this_static_calls.get(old).copied() {
             let v2 = resolve_value(cloner, v);
             cloner.ast.cm_this_static_calls.insert(*new, v2);
+        }
+        if let Some(v) = cloner.ast.guarded_writes.get(old).copied() {
+            let v2 = resolve_value(cloner, v);
+            cloner.ast.guarded_writes.insert(*new, v2);
         }
     }
 

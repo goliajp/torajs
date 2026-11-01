@@ -1,5 +1,4 @@
-//! Per-specialization lifted-closure cloning — RFC
-//! 20260731-mono-closure-clone 刀 1.
+//! Per-specialization lifted-closure cloning.
 //!
 //! A generic fn's body may construct lifted closures (arrows,
 //! fn-exprs, object-literal methods). Before this pass every
@@ -20,9 +19,8 @@
 //! skip set (their only construction sites lived in the generic
 //! body, which never lowers).
 //!
-//! `__forward_*` wrappers stay shared on purpose: they carry zero
-//! captures (no layout to disagree on) and their cell is a spec-
-//! mandated singleton — cloning would break `f === f` identity.
+//! `__forward_*` wrappers stay shared: they carry zero captures and their
+//! cell is a spec-mandated singleton (cloning breaks `f === f`).
 
 use std::collections::{HashMap, VecDeque};
 
@@ -190,6 +188,7 @@ fn carry_tables(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)], carry: bool) {
     owned_ast.ary_destr_groups.extend(groups);
     crate::check_monomorph_clone_tables::carry_awaits(owned_ast, id_map);
     crate::check_monomorph_clone_tables::carry_rest_packed(owned_ast, id_map);
+    crate::check_monomorph_clone_tables::carry_guarded_writes(owned_ast, id_map);
     if carry {
         crate::check_monomorph_clone_tables::carry_speculative(owned_ast, id_map);
     }

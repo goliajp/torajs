@@ -199,6 +199,7 @@ pub fn lower_with_arity(_ast: &Ast, artifacts: &CheckArtifacts, target: TargetFa
         global_spellings,
     ) = artifacts;
     crate::ssa_lower_fn::suspend::assert_every_await_suspends(mono);
+    crate::ssa_lower_assign::assert_guarded_writes(&mono.mono_ast);
     lower_inner(
         expr_types,
         arity_pad_count,

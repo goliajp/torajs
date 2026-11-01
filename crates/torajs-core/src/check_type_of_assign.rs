@@ -34,6 +34,10 @@ pub(crate) fn check(
             // (§13.15.2), so it reads under the narrows the store then
             // retires: `t = t.next` inside `while (t.next !== null)`.
             let ty = crate::check_assign_ident::check(checker, ast, target, name.clone(), value);
+            // the dead-zone check the store runs after the right-hand side
+            if let Some(&ok) = ast.guarded_writes.get(&eid) {
+                checker.type_of(ast, ok)?;
+            }
             // RFC 20260710 C5 — rebinding the receiver invalidates
             // every member-path narrow rooted at it (chunk 789:
             // keys are canonical paths, so "h" kills "h.o.cb" too).

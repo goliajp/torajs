@@ -3,9 +3,10 @@
 //! its evaluation function's writes. The raise is a call to one
 //! top-level function the pass declares for the whole program, typed
 //! `boolean` so the guard is a compare and a branch, and nothing of it
-//! is left to hold once it passes.
+//! is left to hold once it passes. A write keeps its right-hand side in
+//! place and files its check in `Ast::guarded_writes`.
 
-use crate::ast::desugar_generators_tdz_flag::{Site, dead_copy};
+use crate::ast::desugar_generators_tdz_flag::Site;
 use crate::ast::{Ast, BinOp, Expr, ExprId, Param, Stmt};
 
 /// `function <raise>(m: string): boolean { throw __new_ReferenceError(m) }`
@@ -19,16 +20,20 @@ pub(super) fn raise_decl(ast: &mut Ast, raise: &str) -> Stmt {
     Stmt::FnDecl {
         name: raise.to_string(),
         type_params: Vec::new(),
-        params: vec![Param {
-            name: "m".into(),
-            type_ann: Some("string".into()),
-            default: None,
-            is_rest: false,
-        }],
+        params: vec![param("m", "string")],
         return_type: Some("boolean".into()),
         body: vec![Stmt::Throw(err)],
         is_generator: false,
         span: crate::lexer::Span { start: 0, end: 0 },
+    }
+}
+
+fn param(name: &str, ty: &str) -> Param {
+    Param {
+        name: name.into(),
+        type_ann: Some(ty.into()),
+        default: None,
+        is_rest: false,
     }
 }
 
@@ -43,16 +48,17 @@ fn raise_call(ast: &mut Ast, raise: &str, name: &str) -> ExprId {
     })
 }
 
-/// The binding's place among its evaluation function's writes, and
-/// the counter of how many of them have run.
+/// The binding's place among its evaluation function's writes, the
+/// counter of how many of them have run, and the function the guard
+/// raises through.
 pub(super) struct Gate<'a> {
     pub(super) counter: &'a str,
     pub(super) ordinal: u32,
     pub(super) raise: &'a str,
 }
 
-/// `counter >= ordinal || <raise>`, the dead arm preceded by `before`
-fn check(ast: &mut Ast, gate: &Gate<'_>, name: &str, before: Option<ExprId>) -> ExprId {
+/// `counter >= ordinal || <raise>`
+fn check(ast: &mut Ast, gate: &Gate<'_>, name: &str) -> ExprId {
     let counter = ast.add_expr(Expr::Ident(gate.counter.to_string()));
     let ordinal = ast.add_expr(Expr::Number(f64::from(gate.ordinal)));
     let left = ast.add_expr(Expr::BinOp {
@@ -60,11 +66,7 @@ fn check(ast: &mut Ast, gate: &Gate<'_>, name: &str, before: Option<ExprId>) -> 
         left: counter,
         right: ordinal,
     });
-    let raise = gate.raise;
-    let mut right = raise_call(ast, raise, name);
-    if let Some(b) = before {
-        right = ast.add_expr(Expr::Sequence { left: b, right });
-    }
+    let right = raise_call(ast, gate.raise, name);
     ast.add_expr(Expr::BinOp {
         op: BinOp::LOr,
         left,
@@ -72,30 +74,25 @@ fn check(ast: &mut Ast, gate: &Gate<'_>, name: &str, before: Option<ExprId>) -> 
     })
 }
 
-/// The site, in place, becomes `(<check>, <site>)`: the site itself
-/// runs only once the binding is initialized, so its value is the one
-/// it always had. `done` holds the binding's writes already rewritten,
-/// `(node, site)`: a later write's copy keeps only their checks.
-pub(super) fn rewrite(
-    ast: &mut Ast,
-    site: Site,
-    name: &str,
-    gate: &Gate<'_>,
-    done: &mut Vec<(ExprId, ExprId)>,
-) {
-    let (node, before) = match site {
-        Site::Read(eid) => (eid, None),
-        // the right-hand side is evaluated before the PutValue that
-        // throws (§13.15.2 step 1.f): the dead arm evaluates its own
-        // copy, taken once the sites inside it are rewritten
-        Site::Write { assign, value } => (assign, Some(dead_copy(ast, value, done))),
-        Site::Incr { node, .. } => (node, None),
+/// A read or an update, in place, becomes `(<check>, <site>)`: the
+/// site itself runs only once the binding is initialized, so its value
+/// is the one it always had. A write `x = v` stays as it is, its check
+/// filed beside it: the right-hand side runs before the PutValue that
+/// throws (§13.15.2 step 1.e), keeps the place the assignment's
+/// contextual typing reads, and is not copied, so a write nested in it
+/// costs one more check, not a second right-hand side.
+pub(super) fn rewrite(ast: &mut Ast, site: Site, name: &str, gate: &Gate<'_>) {
+    let node = match site {
+        Site::Write { assign, .. } => {
+            let ok = check(ast, gate, name);
+            ast.guarded_writes.insert(assign, ok);
+            return;
+        }
+        Site::Read(eid) => eid,
+        Site::Incr { node, .. } => node,
     };
-    let left = check(ast, gate, name, before);
+    let left = check(ast, gate, name);
     let site = ast.exprs[node.0 as usize].clone();
     let right = ast.add_expr(site);
     ast.exprs[node.0 as usize] = Expr::Sequence { left, right };
-    if before.is_some() {
-        done.push((node, right));
-    }
 }

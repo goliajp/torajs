@@ -96,17 +96,13 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
             raise: &raise,
         })
         .collect();
-    let mut done: Vec<Vec<(ExprId, ExprId)>> = vec![Vec::new(); names.len()];
     for (i, sites) in found.into_iter().enumerate() {
         for site in sites {
-            guard::rewrite(ast, site, &names[i], &gates[i], &mut done[i]);
+            guard::rewrite(ast, site, &names[i], &gates[i]);
         }
     }
-    // a write's dead arm evaluates a copy of its right-hand side, so
-    // every site inside it is rewritten before the copy is made: the
-    // reads and updates above, then the writes innermost first
-    for (i, site) in found_writes.into_iter().rev() {
-        guard::rewrite(ast, site, &names[i], &gates[i], &mut done[i]);
+    for (i, site) in found_writes {
+        guard::rewrite(ast, site, &names[i], &gates[i]);
     }
     let mut sets: HashMap<ExprId, Stmt> = HashMap::new();
     for ((write, init), gate) in write_ids.iter().zip(&at).zip(&gates) {

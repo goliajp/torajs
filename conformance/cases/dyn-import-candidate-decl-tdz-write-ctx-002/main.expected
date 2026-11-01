@@ -1,0 +1,18 @@
+sync
+tag y
+num 2
+threw ReferenceError Cannot access 'o' before initialization.
+num 0
+threw ReferenceError Cannot access 'xs' before initialization.
+num 1
+threw ReferenceError Cannot access 'ns' before initialization.
+tag f
+threw ReferenceError Cannot access 'f' before initialization.
+1 x 0 2 3
+tag y
+num 2
+num 0
+num 1
+tag f
+2 y 1 0 1 6
+ok 2 y 1 1  6
