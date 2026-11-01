@@ -52,11 +52,7 @@ pub(super) fn lower_non_array_source(
             // re-parent, the instance's @@iterator may come from its user
             // chain; the any lane's GetIterator asks the chain.
             // So may one admitted from another class with its own.
-            let crossed = crate::ssa_lower_call_sibling_class_dispatch::crossed_body(
-                ctx,
-                &cname,
-                "__sym_Symbol_iterator__",
-            );
+            let crossed = crossed_body(ctx, &cname, "__sym_Symbol_iterator__");
             if ctx.ast.program_reparents || crossed {
                 let boxed = ctx.box_to_any(src_ptr_op);
                 crate::ssa_lower_for_of_any_iter::lower(ctx, boxed, var_name, body, is_await);
@@ -138,4 +134,22 @@ pub(super) fn lower_non_array_source(
         return true;
     }
     false
+}
+
+/// Whether a receiver of class `cname` may hold an instance admitted
+/// from another class (`Ast::class_crossings`) whose `method` resolves to
+/// another body than `cname`'s, or to none.
+fn crossed_body(ctx: &LowerCtx<'_>, cname: &str, method: &str) -> bool {
+    if ctx.ast.class_crossings.is_empty() {
+        return false;
+    }
+    let own = crate::ssa_lower_call_sibling_class_dispatch::declaring_class_fn(ctx, cname, method);
+    let held = crate::check_assignable::class_crossing::held(
+        &ctx.ast.class_parents,
+        &ctx.ast.class_crossings,
+        cname,
+    );
+    held.iter().any(|c| {
+        crate::ssa_lower_call_sibling_class_dispatch::declaring_class_fn(ctx, c, method) != own
+    })
 }
