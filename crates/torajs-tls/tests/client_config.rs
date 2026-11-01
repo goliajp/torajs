@@ -79,6 +79,28 @@ fn server_names() {
 }
 
 #[test]
+fn names_compare_without_ascii_case() {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    fn hash(n: DnsName<'_>) -> u64 {
+        let mut h = DefaultHasher::new();
+        n.hash(&mut h);
+        h.finish()
+    }
+    let lower = DnsName::new("example.com").unwrap();
+    let mixed = DnsName::try_from("ExAmple.COM.").unwrap();
+    assert_eq!(lower, mixed);
+    assert_eq!(hash(lower), hash(mixed));
+    assert_eq!(mixed.as_str(), "ExAmple.COM");
+    assert_ne!(lower, DnsName::new("example.co").unwrap());
+    assert_ne!(lower, DnsName::new("example.org").unwrap());
+    assert_eq!(DnsName::try_from("::1"), Err(Error::InvalidServerName));
+    let a = ClientConfig::new().with_server_name(lower);
+    assert_eq!(a, ClientConfig::new().with_server_name(mixed));
+}
+
+#[test]
 fn defaults_and_code_points() {
     let c = ClientConfig::default();
     assert_eq!(c, ClientConfig::new());

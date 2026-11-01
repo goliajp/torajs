@@ -10,8 +10,15 @@ use crate::registry::SignatureScheme;
 /// mode of RFC 8446 §D.4.
 ///
 /// The configuration borrows its lists and is `Copy`. Each setter checks
-/// its input, so a `ClientConfig` always encodes to a well-formed
-/// `ClientHello`. The groups are always X25519 and P-256 (see
+/// its own input: no empty or repeated list entries, no ALPN name the
+/// extension cannot carry. The setters do not bound the size of the whole
+/// message, so a long ALPN list can still make
+/// [`ClientHello::encode`](super::ClientHello::encode) fail with
+/// [`Error::MessageTooLong`] when the extensions outgrow their two-byte
+/// length prefix, and
+/// [`ClientHello::encode_record`](super::ClientHello::encode_record) fail
+/// with it when the message is longer than one record (2^14 bytes). The
+/// groups are always X25519 and P-256 (see
 /// [`NamedGroup::DEFAULT`](crate::NamedGroup::DEFAULT)).
 ///
 /// ```
@@ -127,7 +134,10 @@ impl<'a> ClientConfig<'a> {
 
     /// Turns the middlebox compatibility mode (§D.4) on or off. When on,
     /// the `ClientHello` carries a random 32-byte `legacy_session_id`;
-    /// when off, an empty one.
+    /// when off, an empty one. The mode's other half, the dummy
+    /// `change_cipher_spec` record a client sends before its second
+    /// flight, is the job of the handshake state machine, not of this
+    /// value.
     #[must_use]
     pub const fn with_middlebox_compatibility(self, on: bool) -> Self {
         ClientConfig {

@@ -49,9 +49,10 @@ impl<H: HashAlgorithm> Secret<H> {
 
     /// `HKDF-Expand-Label(., label, "", N)` for a key or an IV.
     ///
-    /// `N` is at most `Hash.length`, checked at compile time for every
-    /// instantiation, so the output is a prefix of the first `HKDF-Expand`
-    /// block.
+    /// `N` is at most `Hash.length`, so the output is a prefix of the
+    /// first `HKDF-Expand` block. The check is a const block, evaluated
+    /// when an instantiation is generated (at codegen), not when the
+    /// generic function is type-checked.
     pub(super) fn expand_label<const N: usize>(&self, label: &Label, out: &mut [u8; N]) {
         let length = const {
             assert!(N <= H::OUTPUT_LEN);

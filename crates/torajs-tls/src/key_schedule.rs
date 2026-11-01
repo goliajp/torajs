@@ -82,18 +82,29 @@ mod sealed {
     use torajs_crypto::Digest;
     use torajs_crypto::sha2::{Sha256, Sha384};
 
+    /// Which hash a type is, for matching a cipher suite to it.
+    #[derive(Clone, Copy, Debug)]
+    pub enum HashId {
+        Sha256,
+        Sha384,
+    }
+
     pub trait Sealed {
         /// `Hash.length` as the one-byte length prefix of a hash-valued
         /// `HkdfLabel` context.
         const LEN_PREFIX: &'static [u8; 1];
+        /// The hash this type is.
+        const ID: HashId;
     }
 
     impl Sealed for Sha256 {
         const LEN_PREFIX: &'static [u8; 1] = &[32];
+        const ID: HashId = HashId::Sha256;
     }
 
     impl Sealed for Sha384 {
         const LEN_PREFIX: &'static [u8; 1] = &[48];
+        const ID: HashId = HashId::Sha384;
     }
 
     const _: () = assert!(Sha256::LEN_PREFIX[0] as usize == Sha256::OUTPUT_LEN);

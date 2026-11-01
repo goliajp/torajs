@@ -2,7 +2,6 @@
 
 use core::fmt;
 
-use torajs_crypto::ct::zeroize::zeroize;
 use torajs_crypto::rand::EntropySource;
 use torajs_crypto::x25519;
 
@@ -79,18 +78,13 @@ pub struct ClientHello<'a> {
     x25519: x25519::SecretKey,
 }
 
+// `random` and `session_id` go out in the clear, so they are not wiped;
+// the private key wipes itself
 impl fmt::Debug for ClientHello<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ClientHello")
             .field("config", &self.config)
             .finish_non_exhaustive()
-    }
-}
-
-impl Drop for ClientHello<'_> {
-    fn drop(&mut self) {
-        zeroize(&mut self.random);
-        zeroize(&mut self.session_id);
     }
 }
 
@@ -111,19 +105,13 @@ impl<'a> ClientHello<'a> {
             }
             x25519::SecretKey::generate(entropy)
         });
-        match drawn {
-            Ok(x25519) => Ok(ClientHello {
-                config,
-                random,
-                session_id,
-                x25519,
-            }),
-            Err(_) => {
-                zeroize(&mut random);
-                zeroize(&mut session_id);
-                Err(Error::EntropyFailed)
-            }
-        }
+        let x25519 = drawn.map_err(|_| Error::EntropyFailed)?;
+        Ok(ClientHello {
+            config,
+            random,
+            session_id,
+            x25519,
+        })
     }
 
     /// The configuration the message is made from.

@@ -63,8 +63,9 @@ pub enum Error {
     /// A server name that cannot go in `server_name` (RFC 6066 §3).
     InvalidServerName,
     /// A client configuration that cannot be encoded: an empty list of
-    /// cipher suites or signature schemes, an item listed twice, or a bad
-    /// ALPN protocol name.
+    /// cipher suites or signature schemes, an item listed twice, a bad
+    /// ALPN protocol name, or an ALPN list longer than its two-byte length
+    /// prefix holds.
     InvalidConfig,
     /// The caller's entropy source failed.
     EntropyFailed,

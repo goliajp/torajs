@@ -38,11 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   other hash does not compile), `TrafficKey` (`algorithm`, `key`, `iv`,
   `record_cipher`), `FinishedKey` (`as_bytes`, `verify_data`, `verify`)
   and `Secret` (`as_bytes`).
-- `client`: `ClientConfig` (`new`, `Default`, `with_server_name`,
-  `with_alpn`, `with_cipher_suites`, `with_signature_schemes`,
-  `with_middlebox_compatibility` and their getters), `DnsName` (`new`,
-  `as_str`, `Display`) and `ClientHello` (`new`, `config`, `random`,
-  `legacy_session_id`, `x25519_public_key`, `encode`, `encode_record`).
+- `client`: `ClientConfig` (`new`, `Default`, `Copy`, `Eq`, `Hash`,
+  `with_server_name`, `with_alpn`, `with_cipher_suites`,
+  `with_signature_schemes`, `with_middlebox_compatibility` and their
+  getters), `DnsName` (`new`, `TryFrom<&str>`, `as_str`, `AsRef<str>`,
+  `Copy`, `Display`; `Eq` and `Hash` ignore ASCII case) and
+  `ClientHello` (`new`, `config`, `random`, `legacy_session_id`,
+  `x25519_public_key`, `encode`, `encode_record`).
 - `NamedGroup` (non-exhaustive: `Secp256r1`, `X25519`) and
   `SignatureScheme` (non-exhaustive: ECDSA P-256 / P-384, RSA-PSS and
   PKCS #1 v1.5 with SHA-256, SHA-384 and SHA-512), each with `DEFAULT`,
