@@ -178,7 +178,7 @@ pub fn analyze_function_in(
             &with_roots
         };
         roots.clear();
-        memo.read_merges(&merges, &state, &inherited, &mut merged);
+        memo.read_merges(&merges, &state, &mut merged);
         let mut changed = false;
 
         let mut walk = Walk {
