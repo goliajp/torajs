@@ -15,14 +15,14 @@
 //!   key or assignment, a constructor's `.prototype` assigned), and the
 //!   call finds the method on the prototype with the inheriting object
 //!   as receiver (§10.1.8.1 OrdinaryGet);
-//! - the method value is copied onto another object (`{ ...lit }`,
-//!   `Object.assign`, `Object.values` / `entries` /
+//! - the method value is copied onto another object (`{ ...lit }`, an
+//!   object rest pattern `{ a, ...rest } = lit`, `Object.assign`, `Object.values` / `entries` /
 //!   `getOwnPropertyDescriptor(s)`, any `Reflect` operation);
 //! - a `Proxy` wraps the literal and runs the method with the proxy as
 //!   receiver (§10.5.8 [[Get]]).
 //!
 //! `Object`, `Reflect` and `Proxy` count wherever they are reached: by
-//! name, through `globalThis`, or through a binding holding them
+//! name, through `globalThis` or `global`, or through a binding holding them
 //! (`const O = Object`), in which case any use counts. Of `Object`'s own
 //! operations, only those that can neither copy a method nor set a
 //! prototype leave the methods alone.
@@ -93,11 +93,11 @@ impl RecvGate {
                     ast.get_expr(*target),
                     Expr::Member { name, .. } if name == "prototype" || name == "__proto__"
                 ),
-                Expr::Ident(n) => !objs.contains(&id) && is_global(n),
+                Expr::Ident(n) => (!objs.contains(&id) && is_global(n)) || n == "__torajs_obj_rest",
                 Expr::New { class_name, .. } => class_name == "Proxy",
-                Expr::ObjectLit { fields } => fields
-                    .iter()
-                    .any(|(k, _)| k == "__spread__" || k == "__proto__"),
+                Expr::ObjectLit { fields } => fields.iter().any(|(k, _)| {
+                    k == "__spread__" || k.starts_with("__spread_omit__:") || k == "__proto__"
+                }),
                 _ => false,
             };
         }
@@ -116,17 +116,20 @@ impl RecvGate {
 /// The names whose operations hand an object's methods to another
 /// receiver, or make one object inherit from another.
 fn is_global(name: &str) -> bool {
-    matches!(name, "Object" | "Reflect" | "Proxy" | "globalThis")
+    matches!(
+        name,
+        "Object" | "Reflect" | "Proxy" | "globalThis" | "global"
+    )
 }
 
 /// Which of [`is_global`]'s namespaces expression `e` names: an
-/// identifier, or a member of `globalThis`.
+/// identifier, or a member of `globalThis` / `global`.
 fn global_of(ast: &Ast, e: ExprId) -> Option<&str> {
     match ast.get_expr(e) {
         Expr::Ident(n) if is_global(n) => Some(n),
         Expr::Member { obj, name } | Expr::OptChain { obj, name }
             if is_global(name)
-                && matches!(ast.get_expr(*obj), Expr::Ident(g) if g == "globalThis") =>
+                && matches!(ast.get_expr(*obj), Expr::Ident(g) if g == "globalThis" || g == "global") =>
         {
             Some(name)
         }
