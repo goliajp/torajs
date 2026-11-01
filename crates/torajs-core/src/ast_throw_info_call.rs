@@ -8,6 +8,8 @@
 use crate::ast::{Expr, ExprId};
 use crate::ast_throw_info::Scan;
 
+mod kernels;
+
 /// `Expr::Call` arm of [`Scan::expr`] (chunk 773 extraction) — the
 /// callee-shape dispatch deciding between named-target recording
 /// and the conservative may-throw bit, plus the callback-argument
@@ -96,116 +98,9 @@ fn scan_ident_callee(sc: &mut Scan<'_>, callee: ExprId, name: &str, args: &[Expr
     if matches!(sc.expr_types.get(&callee), Some(crate::check::Type::Any)) {
         sc.direct = true;
     }
-    // P7.4-a-b — `BigInt(x)` throws a real RangeError on a
-    // non-integer / non-finite argument (runtime_bigint.c →
-    // __torajs_throw_range_error). Conservatively flag every
-    // BigInt() call as may-throw: such calls are rare and
-    // never hot-path, so the over-approximation costs at
-    // most one cold-path throw-check while guaranteeing the
-    // RangeError can't be silently swallowed across a fn
-    // boundary. `BigInt` is a global ctor, not user-named,
-    // so it never enters `out` (called user-fn names).
-    if name == "BigInt" {
-        sc.direct = true;
-    }
-    // §19.2.6 — the URI kernels raise URIError on a
-    // malformed input (lone surrogate / bad escape run).
-    // Same conservative posture as BigInt: never hot-path,
-    // one cold throw-check buys "never silently swallowed".
-    if matches!(
-        name,
-        "encodeURI" | "encodeURIComponent" | "decodeURI" | "decodeURIComponent"
-    ) {
-        sc.direct = true;
-    }
-    // `Number(x)` / `String(x)` over an Any/object argument
-    // run OrdinaryToPrimitive at runtime, which records a
-    // pending TypeError when both toString/valueOf answer
-    // objects (§7.1.4 / §7.1.17) or when a user hook throws.
-    // Primitive-typed args take never-throwing typed lanes,
-    // so gate on the arg's static type to keep hot numeric
-    // code out of `may_throw` (an unknown type flags
-    // conservatively — a miss is a silent swallow, a false
-    // positive is one cold throw-check).
-    if (name == "Number" || name == "String")
-        && args.first().is_some_and(|a| {
-            !matches!(
-                sc.expr_types.get(a),
-                Some(
-                    crate::check::Type::Number
-                        | crate::check::Type::String
-                        | crate::check::Type::Boolean
-                )
-            )
-        })
+    if kernels::builtin_global_raises(sc, name, args)
+        || kernels::synthetic_kernel_raises(name, args)
     {
-        sc.direct = true;
-    }
-    // RFC 20260718-error-message-own-prop 刀 3 — the
-    // no-super ReferenceError raiser the class desugar
-    // appends to super-less derived ctors records a pending
-    // throw; without this bit the ctor (and its factory /
-    // `new` site) is judged never-throwing and the pending
-    // throw is silently stranded.
-    // So does an exotic subclass's `super(v)` kernel (the builtin ctor's checks).
-    if name == "__torajs_this_binding_throw" || name.contains("_subclass_super") {
-        sc.direct = true;
-    }
-    // RFC 20260820-ctor-return-override — §10.2.2 step 13.c:
-    // the pick records a TypeError when a DERIVED constructor
-    // answers a non-object. Without this bit the ctor, its
-    // factory and the `new` site are all judged
-    // never-throwing, and the factory's own throw path
-    // (`ret 0`) hands the caller a zero that reads back as an
-    // unknown any tag while the `catch` never runs.
-    if name == "__torajs_ctor_ret_value" {
-        sc.direct = true;
-    }
-    // §10.4.4.6 step 21 — the strict `arguments.callee`
-    // thrower the arguments desugar mints (read / write /
-    // delete positions) ALWAYS records a TypeError; without
-    // this bit a fn whose only throw source is a callee
-    // touch is judged never-throwing, the caller prunes its
-    // check, and the pending throw strands into the next
-    // read (the S10.6_A3_T4 SIGSEGV).
-    if name == "__torajs_arguments_callee" {
-        sc.direct = true;
-    }
-    // Rotation 297 — the parser's synthetic relational calls
-    // throw: `in` records a §13.10.1 step-5 TypeError on a
-    // non-Object rhs, and the `#x in o` brand check does the
-    // same. Without this bit a fn whose ONLY throw source is
-    // a bare `return #x in o` is judged never-throwing, the
-    // caller prunes its check, and the pending throw strands
-    // — poisoning the NEXT checked call into a bogus early
-    // return (probe answered `false` for a receiver that
-    // carries the field).
-    if name == "__torajs_in_op" || name == "__torajs_priv_in_op" {
-        sc.direct = true;
-    }
-    // The private brand kernels the class desugar mints raise a
-    // TypeError: the check when the receiver has no such element yet
-    // (§7.3.31, a base constructor reaching a subclass method before
-    // `super()` returned), the install on a second add (§7.3.33).
-    // Without this bit a method whose only raise is `this.#m()` is
-    // judged never-throwing and a caller that calls it statically
-    // drops the pending throw.
-    if name == crate::ast::private_brand::CHECK || name == crate::ast::private_brand::INSTALL {
-        sc.direct = true;
-    }
-    // RFC 20260805 blade 1 — the driver's intrinsic PromiseResolve
-    // reads a thenable's `then` (user code), so it may throw.
-    if name == crate::ssa_lower_call_await_resolve::NAME {
-        sc.direct = true;
-    }
-    // RFC 20260912-global-var-cell knife 5 — a Script inside
-    // a function: its preflight kernels record §16.1.7's
-    // SyntaxError / TypeError and its declare kernels the
-    // DefinePropertyOrThrow one. Without this bit the
-    // synthesized `__script_<id>` is judged never-throwing,
-    // every caller prunes its check, and the refusal strands
-    // (probe: `try { v() } catch` printed nothing, exit 0).
-    if crate::check_type_of_call_script_decl::is_script_decl_synthetic(name, args.len()) {
         sc.direct = true;
     }
     // bug-327 C2.5 — indirect call through a fn-valued
