@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::path::Path;
 
 use super::LibRequest;
-use crate::modules::resolve_helpers::{queue_nested_import, queue_side_effect_reexport};
+use crate::modules::resolve_helpers::{queue_bare_request, queue_side_effect_reexport};
 use crate::modules::{WorkItem, decl_name};
 
 /// One statement of a side-effect-only (`import "./x"`) lib walk —
@@ -22,27 +22,8 @@ pub(super) fn inject_side_effect_stmt(
     s: Stmt,
     req: &mut LibRequest<'_>,
 ) -> Result<(), String> {
-    if let Stmt::ImportDecl {
-        source,
-        named,
-        default,
-        namespace,
-        deferred,
-        ..
-    } = s
-    {
-        req.ledger.import_clause(&source, &named, &default);
-        queue_nested_import(
-            work,
-            target_dir,
-            &source,
-            named,
-            default,
-            namespace,
-            deferred,
-            req.conditions,
-        )?;
-        return Ok(());
+    if let Stmt::ImportDecl { .. } = s {
+        return super::walk_import_clause(work, target_dir, s, req);
     }
     if let Stmt::ExportDecl {
         inner: None,
@@ -54,16 +35,7 @@ pub(super) fn inject_side_effect_stmt(
         // A star re-export binds nothing, but the module it names
         // still has to be evaluated — §16.2.1.5 walks every requested
         // module of the module being evaluated, star clauses included.
-        return queue_nested_import(
-            work,
-            target_dir,
-            star_source,
-            Vec::new(),
-            None,
-            None,
-            false,
-            req.conditions,
-        );
+        return queue_bare_request(work, target_dir, star_source, req.conditions);
     }
     if let Stmt::ExportDecl {
         inner: None,

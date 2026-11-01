@@ -106,27 +106,7 @@ pub(super) fn walk_lib_stmt(
         return inject_side_effect_stmt(work, target_dir, injections, s, req);
     }
     match s {
-        Stmt::ImportDecl {
-            source,
-            named,
-            default,
-            namespace,
-            deferred,
-            ..
-        } => {
-            req.ledger.import_clause(&source, &named, &default);
-            claim_exported_import_bindings(req, &named, &default, &namespace);
-            queue_nested_import(
-                work,
-                target_dir,
-                &source,
-                named,
-                default,
-                namespace,
-                deferred,
-                req.conditions,
-            )?;
-        }
+        s @ Stmt::ImportDecl { .. } => walk_import_clause(work, target_dir, s, req)?,
         Stmt::ExportDecl {
             inner: None,
             default_expr: Some(eid),
@@ -278,6 +258,40 @@ pub(super) fn walk_lib_stmt(
         }
     }
     Ok(())
+}
+
+/// A nested `import` clause: the request ledger records it, the
+/// namespace object claims the bindings it exports, and its module
+/// request queues.
+fn walk_import_clause(
+    work: &mut VecDeque<WorkItem>,
+    target_dir: &Path,
+    s: Stmt,
+    req: &mut LibRequest<'_>,
+) -> Result<(), String> {
+    let Stmt::ImportDecl {
+        source,
+        named,
+        default,
+        namespace,
+        deferred,
+        ..
+    } = s
+    else {
+        unreachable!("walk_import_clause takes an import declaration");
+    };
+    req.ledger.import_clause(&source, &named, &default);
+    claim_exported_import_bindings(req, &named, &default, &namespace);
+    queue_nested_import(
+        work,
+        target_dir,
+        &source,
+        named,
+        default,
+        namespace,
+        deferred,
+        req.conditions,
+    )
 }
 
 /// §16.2.1.6.2 ParseModule step 10.b — a local export of an import

@@ -82,12 +82,10 @@ pub(super) fn align_and_filter(
         &mut st.injections_by_path,
     );
     share_repeat_namespace(target_path, &mut namespace_alias, st);
-    let entry = st
-        .injected_names
-        .entry(target_path.to_path_buf())
-        .or_default();
     let Some((mut named, default_alias, namespace_alias, side_effect_only)) = filter_request(
-        entry,
+        st.injected_names
+            .entry(target_path.to_path_buf())
+            .or_default(),
         named,
         default_alias,
         namespace_alias,

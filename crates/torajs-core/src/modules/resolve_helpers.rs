@@ -169,6 +169,17 @@ pub(super) fn queue_nested_import(
     Ok(())
 }
 
+/// A request that binds nothing (`export * from "m"`, `export {} from
+/// "m"`): the module still loads and evaluates.
+pub(super) fn queue_bare_request(
+    work: &mut VecDeque<WorkItem>,
+    dir: &Path,
+    source: &str,
+    conditions: &[&str],
+) -> Result<(), String> {
+    queue_nested_import(work, dir, source, Vec::new(), None, None, false, conditions)
+}
+
 /// P13-S4 — `export { a, b as c } from "./other"` re-export.
 /// Translate into a transitive BFS load of `./other` with the lib's
 /// selected names, BUT swap each name's importer-visible alias so

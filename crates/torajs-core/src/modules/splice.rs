@@ -101,35 +101,16 @@ pub(super) fn assemble_and_splice(
         }
     }
     if ast.dyn_import_present {
-        let mut poisoned = dyn_import_poison::poisoned_candidates(
-            dyn_table,
-            &ns.accums,
-            &injections,
-            ambiguous_locals,
-        );
-        // A candidate whose graph carries an unresolvable lib
-        // ImportEntry (§16.2.1.6.4 step 7) rejects the same way.
-        poisoned.extend(lib_poisoned.iter().cloned());
-        // Each candidate's sorted export list — from its BFS accum, or
-        // (a repeat request of an already-walked module) from the
-        // fields remembered per path.
-        let mut dyn_ns_fields: HashMap<String, Vec<(String, String)>> = HashMap::new();
-        for (alias, acc) in &ns.accums {
-            if alias.starts_with("__dyn_ns_") {
-                dyn_ns_fields.insert(alias.clone(), sorted_exports(acc.fields()));
-            }
-        }
-        for (alias, fields) in &ns.dyn_ns_repeat {
-            dyn_ns_fields.insert(alias.clone(), sorted_exports(fields));
-        }
-        injections.extend(dyn_import_dispatcher::synth_dispatcher(
+        let dispatcher = dyn_dispatcher(
             ast,
+            &injections,
             dyn_table,
-            &poisoned,
+            ns,
+            ambiguous_locals,
+            lib_poisoned,
             dyn_eval_bodies,
-            &dyn_ns_fields,
-            &ns.dyn_ns_shared,
-        ));
+        );
+        injections.extend(dispatcher);
     }
     materialize_pending_namespaces(ast, &mut injections, ns, &section_start);
     super::defer_phase::land_groups(
@@ -142,6 +123,44 @@ pub(super) fn assemble_and_splice(
         entry_path,
     );
     splice_injections(ast, injections);
+}
+
+/// The dyn-import dispatcher, with the 426-01 poison verdicts computed
+/// over every injection the walk made.
+fn dyn_dispatcher(
+    ast: &mut Ast,
+    injections: &[Stmt],
+    dyn_table: &[(String, dyn_import::DynTarget)],
+    ns: &NsTables,
+    ambiguous_locals: &HashSet<String>,
+    lib_poisoned: &HashSet<String>,
+    dyn_eval_bodies: &HashMap<String, Vec<Stmt>>,
+) -> Vec<Stmt> {
+    let mut poisoned =
+        dyn_import_poison::poisoned_candidates(dyn_table, &ns.accums, injections, ambiguous_locals);
+    // A candidate whose graph carries an unresolvable lib
+    // ImportEntry (§16.2.1.6.4 step 7) rejects the same way.
+    poisoned.extend(lib_poisoned.iter().cloned());
+    // Each candidate's sorted export list — from its BFS accum, or
+    // (a repeat request of an already-walked module) from the
+    // fields remembered per path.
+    let mut dyn_ns_fields: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    for (alias, acc) in &ns.accums {
+        if alias.starts_with("__dyn_ns_") {
+            dyn_ns_fields.insert(alias.clone(), sorted_exports(acc.fields()));
+        }
+    }
+    for (alias, fields) in &ns.dyn_ns_repeat {
+        dyn_ns_fields.insert(alias.clone(), sorted_exports(fields));
+    }
+    dyn_import_dispatcher::synth_dispatcher(
+        ast,
+        dyn_table,
+        &poisoned,
+        dyn_eval_bodies,
+        &dyn_ns_fields,
+        &ns.dyn_ns_shared,
+    )
 }
 
 /// Prepend the resolver's injected statements to the entry's own.
