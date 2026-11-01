@@ -60,6 +60,11 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
         ast.deferred_inits.len(),
         "dyn_init_tdz: every deferred binding has an initializing write"
     );
+    // a typed `var` has no dead zone (§16.2.1.6.4 binds it at instantiation)
+    writes.retain(|w| !ast.deferred_vars.contains(&w.0));
+    if writes.is_empty() {
+        return;
+    }
     let names: Vec<String> = writes.iter().map(|w| w.0.clone()).collect();
     let write_ids: Vec<ExprId> = writes.iter().map(|w| w.1).collect();
     let mut stmts = std::mem::take(&mut ast.stmts);

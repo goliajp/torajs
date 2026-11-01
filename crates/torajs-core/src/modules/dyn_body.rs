@@ -21,9 +21,9 @@
 //! one below another through it, and a candidate below another
 //! candidate is called from that one's import. A module that splits
 //! declares only functions, which §16.2.1.6.4 instantiates before any
-//! body runs, and a candidate also single-name `let` / `const` whose
-//! initialization waits with its body (`lib_walk::defer_init`): with
-//! the switch on nothing but function declarations runs there.
+//! body runs, and a candidate also single-name `let` / `const` / `var`
+//! whose initialization waits with its body (`lib_walk::defer_init`):
+//! with the switch on nothing but function declarations runs there.
 //!
 //! The switch is known only once a walk is over ([`resolve`]); the
 //! first takes it off and records what decides it. With it off every
@@ -40,16 +40,7 @@
 //!   evaluation function is built as before: its body is dropped for a
 //!   top-level `await` only, its memo has no re-entered state
 //!
-//! Deviations left with the switch on (a candidate's class, `var`,
-//! `using`, or destructuring, multi-name or bare `let` keeps it off):
-//! - a candidate's namespace request of a module an earlier namespace
-//!   walk already reached binds the fields that walk recorded without
-//!   walking it (`repeat_request::align_repeat_request`): with two
-//!   candidates that both `export *` from x, evaluating only the second
-//!   never runs x's body
-//! - each memo of a cycle keeps its own error, where §16.2.1.6.1.3
-//!   gives the whole strongly connected component one
-//!   `[[EvaluationError]]`
+//! What still deviates with the switch on: the `splits` module doc.
 
 use crate::ast::{Ast, Stmt};
 use std::collections::{HashMap, HashSet};

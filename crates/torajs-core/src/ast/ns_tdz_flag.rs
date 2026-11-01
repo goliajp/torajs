@@ -76,6 +76,7 @@ pub fn flag_ns_tdz(ast: &mut Ast) {
             if let Expr::Ident(n) = ast.get_expr(*v)
                 && ast.ns_binding_fields.contains(v)
                 && (decls.get(n).is_some_and(|&j| j > i) || ast.deferred_inits.contains_key(n))
+                && !ast.deferred_vars.contains(n)
                 && !wanted.iter().any(|(_, w)| w == n)
             {
                 wanted.push((i, n.clone()));
@@ -153,7 +154,8 @@ pub(crate) fn deferred_cell_fields(ast: &Ast, stmts: &[Stmt]) -> HashSet<ExprId>
         };
         out.extend(fields.iter().map(|(_, v)| *v).filter(|v| {
             ast.ns_binding_fields.contains(v)
-                && matches!(ast.get_expr(*v), Expr::Ident(n) if ast.deferred_inits.contains_key(n))
+                && matches!(ast.get_expr(*v), Expr::Ident(n)
+                    if ast.deferred_inits.contains_key(n) && !ast.deferred_vars.contains(n))
         }));
     }
     out

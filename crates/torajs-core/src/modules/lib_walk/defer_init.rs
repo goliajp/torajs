@@ -1,4 +1,4 @@
-//! A candidate's `let` / `const` initialized at its `import()`
+//! A candidate's `let` / `const` / `var` initialized at its `import()`
 //! (§16.2.1.5.3): the declaration lands at the top level as before and
 //! the candidate's evaluation function runs the initialization where
 //! the module wrote it.
@@ -29,18 +29,49 @@ pub(super) fn waiting_init(ast: &Ast, deferred: &Option<Deferred<'_>>, s: &Stmt)
 /// type, and `<name> = <init>` waits in the evaluation function at the
 /// declaration's place. A walk that landed none (an earlier request
 /// already did) defers nothing.
-pub(super) fn defer(ast: &mut Ast, pushed: &[Stmt], init: ExprId, deferred: &mut Deferred<'_>) {
-    let Some(name) = pushed.iter().find_map(|s| match s {
-        Stmt::LetDecl {
-            name,
-            init: i,
-            is_var: false,
-            ..
-        } if *i == init => Some(name.clone()),
-        _ => None,
+///
+/// A `var` is initialized to undefined when the module is instantiated
+/// (InitializeEnvironment, §16.2.1.6.4), so one the hoist gives an
+/// `any` slot lands bare and its write is a plain assignment. One that
+/// keeps a typed slot (`keeps_type_early`) is a top-level `let` by the
+/// time the hoist is done with it, and initializes the way a `let`
+/// does, but has no dead zone: a read before the import reads the slot
+/// as a hoisted typed `var` of the main program reads it there
+/// (`Ast::deferred_vars`).
+pub(super) fn defer(ast: &mut Ast, pushed: &mut [Stmt], init: ExprId, deferred: &mut Deferred<'_>) {
+    let Some(decl) = pushed.iter_mut().find(|s| match s {
+        Stmt::LetDecl { init: i, .. } => *i == init,
+        _ => false,
     }) else {
         return;
     };
+    let Stmt::LetDecl {
+        name,
+        type_ann,
+        init: slot_init,
+        is_var,
+        mutable,
+    } = decl
+    else {
+        unreachable!("defer_init: the landed declaration is a LetDecl")
+    };
+    let name = name.clone();
+    let typed = crate::ast::keeps_type_early(ast, type_ann.as_deref(), init);
+    if *is_var && !typed {
+        *slot_init = ast.add_expr(Expr::Uninit);
+        let target = ast.add_expr(Expr::Ident(name));
+        let write = ast.add_expr(Expr::Assign {
+            target,
+            value: init,
+        });
+        deferred.stmts.push(Stmt::Expr(write));
+        return;
+    }
+    if *is_var {
+        *is_var = false;
+        *mutable = true;
+        ast.deferred_vars.insert(name.clone());
+    }
     let target = ast.add_expr(Expr::Ident(name.clone()));
     let write = ast.add_expr(Expr::Assign {
         target,
