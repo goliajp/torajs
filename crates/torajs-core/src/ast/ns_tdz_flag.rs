@@ -22,15 +22,18 @@
 //! imports its own namespace: any other namespace object is built
 //! after the module it names has evaluated. A dynamic-import
 //! candidate's binding initialized at its import has a flag of its own
-//! (`dyn_init`).
+//! (`dyn_init`) for its other references; a namespace literal that
+//! exists before that import (an `import defer` namespace's ordinary
+//! object, built at program start) gets this flag over it, set right
+//! after the initializing write ([`deferred_cell_fields`]).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 mod dyn_init;
 pub use dyn_init::{flag_dyn_init_tdz, is_dyn_init_raise_fn};
 
 use super::closure_tdz_flag::{at, at_mut, flat_paths, wrap};
-use super::{Ast, Expr, Stmt};
+use super::{Ast, Expr, ExprId, Stmt};
 
 /// The flag's spelling: this prefix plus the binding's own name. The
 /// lowering finds a field's flag by this spelling among the promoted
@@ -72,22 +75,37 @@ pub fn flag_ns_tdz(ast: &mut Ast) {
         for (_, v) in fields {
             if let Expr::Ident(n) = ast.get_expr(*v)
                 && ast.ns_binding_fields.contains(v)
-                && decls.get(n).is_some_and(|&j| j > i)
+                && (decls.get(n).is_some_and(|&j| j > i) || ast.deferred_inits.contains_key(n))
                 && !wanted.iter().any(|(_, w)| w == n)
             {
                 wanted.push((i, n.clone()));
             }
         }
     }
+    // a binding initialized at its import is set where its write runs
+    let mut at_write: HashMap<ExprId, Stmt> = HashMap::new();
     for (_, local) in &wanted {
         let flag = format!("{NS_INIT_FLAG_PREFIX}{local}");
         let target = ast.add_expr(Expr::Ident(flag));
         let value = ast.add_expr(Expr::Bool(true));
         let set = Stmt::Expr(ast.add_expr(Expr::Assign { target, value }));
-        wrap(at_mut(&mut ast.stmts, &paths[decls[local]]), |s| {
-            vec![s, set]
-        });
+        match init_write(ast, local) {
+            Some(w) => drop(at_write.insert(w, set)),
+            None => wrap(at_mut(&mut ast.stmts, &paths[decls[local]]), |s| {
+                vec![s, set]
+            }),
+        }
     }
+    for s in ast.stmts.iter_mut() {
+        if at_write.is_empty() {
+            break;
+        }
+        dyn_init::set_after(s, &mut at_write);
+    }
+    assert!(
+        at_write.is_empty(),
+        "flag_ns_tdz: an initializing write has no place"
+    );
     for (i, local) in wanted {
         let init = ast.add_expr(Expr::Bool(false));
         let decl = Stmt::LetDecl {
@@ -99,4 +117,44 @@ pub fn flag_ns_tdz(ast: &mut Ast) {
         };
         wrap(at_mut(&mut ast.stmts, &paths[i]), |s| vec![decl, s]);
     }
+}
+
+/// The initializing write of a binding whose initialization waits for
+/// its import (`Ast::init_writes`).
+fn init_write(ast: &Ast, name: &str) -> Option<ExprId> {
+    if !ast.deferred_inits.contains_key(name) {
+        return None;
+    }
+    ast.init_writes.iter().copied().find(|w| {
+        matches!(ast.get_expr(*w), Expr::Assign { target, .. }
+            if matches!(ast.get_expr(*target), Expr::Ident(n) if n == name))
+    })
+}
+
+/// The fields of a top-level namespace literal over a binding whose
+/// initialization waits for its import. The literal exists before that
+/// import, so the field is a cell over the binding (`ns_live_exports`)
+/// that answers its dead zone off this pass's flag (§10.4.6.8 →
+/// §9.1.1.1.6), not a read of the binding where the literal is built.
+pub(crate) fn deferred_cell_fields(ast: &Ast, stmts: &[Stmt]) -> HashSet<ExprId> {
+    let mut out = HashSet::new();
+    if ast.deferred_inits.is_empty() {
+        return out;
+    }
+    for s in super::stmts_flat(stmts) {
+        let Stmt::LetDecl { name, init, .. } = s else {
+            continue;
+        };
+        if !ast.namespace_bindings.contains_key(name) {
+            continue;
+        }
+        let Expr::ObjectLit { fields } = ast.get_expr(*init) else {
+            continue;
+        };
+        out.extend(fields.iter().map(|(_, v)| *v).filter(|v| {
+            ast.ns_binding_fields.contains(v)
+                && matches!(ast.get_expr(*v), Expr::Ident(n) if ast.deferred_inits.contains_key(n))
+        }));
+    }
+    out
 }

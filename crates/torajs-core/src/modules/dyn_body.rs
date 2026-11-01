@@ -38,7 +38,7 @@
 //!   one's or a module's evaluation function (`splice`)
 //! - a candidate's declarations initialize at program start, and its
 //!   evaluation function is built as before: its body is dropped for a
-//!   top-level `await` only, its memo has no done or re-entered state
+//!   top-level `await` only, its memo has no re-entered state
 //!
 //! Deviations left with the switch on (a candidate's class, `var`,
 //! `using`, or destructuring, multi-name or bare `let` keeps it off):

@@ -19,6 +19,7 @@
 use std::collections::HashMap;
 
 use crate::ast::closure_tdz_flag::wrap;
+use crate::ast::desugar_generators_tdz_flag::Site;
 use crate::ast::desugar_with::walk::stmt_children;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
@@ -63,7 +64,12 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
     let write_ids: Vec<ExprId> = writes.iter().map(|w| w.1).collect();
     let mut stmts = std::mem::take(&mut ast.stmts);
     // every top-level statement, not only those up to the write
-    let (found, found_writes, at) = Sites::new(ast, &names, &write_ids).walk(&stmts);
+    let (mut found, found_writes, at) = Sites::new(ast, &names, &write_ids).walk(&stmts);
+    // a namespace literal's field over one is a cell (`flag_ns_tdz`)
+    let cells = super::deferred_cell_fields(ast, &stmts);
+    for sites in found.iter_mut() {
+        sites.retain(|s| !matches!(s, Site::Read(e) if cells.contains(e)));
+    }
     let mut fresh = FlagNames::of(ast, &stmts);
     let raise = fresh.fresh_raise();
     // one counter per evaluation function, named after its first write
@@ -133,7 +139,7 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
 }
 
 /// Puts each write's flag set right after it.
-fn set_after(s: &mut Stmt, sets: &mut HashMap<ExprId, Stmt>) {
+pub(super) fn set_after(s: &mut Stmt, sets: &mut HashMap<ExprId, Stmt>) {
     if let Stmt::Expr(e) = s
         && let Some(set) = sets.remove(e)
     {

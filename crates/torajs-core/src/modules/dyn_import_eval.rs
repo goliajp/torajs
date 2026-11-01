@@ -59,8 +59,10 @@ use std::path::PathBuf;
 ///
 /// `deps` is `None` with the import-time bodies off
 /// (`dyn_body::DynBodies::enabled`): the function is then the one built
-/// before them — the body dropped only for a top-level `await`, no done
-/// or re-entered state. Otherwise it names the evaluation functions of
+/// before them — the body dropped only for a top-level `await`, no
+/// re-entered state. Its done state is set either way: a deferred
+/// namespace over the candidate reads the memo to tell it evaluating
+/// (`defer_phase`). Otherwise `deps` names the evaluation functions of
 /// the modules below the candidate that wait for an `import()` too, in
 /// dependency post-order (`splice::candidate_deps`): they run first,
 /// inside the candidate's own `try`, so a dependency's throw is the
@@ -87,7 +89,7 @@ pub(super) fn synth_eval_fn(
     out.push(memo.decl(ast, true));
     let mut run_body = dep_calls(ast, deps.unwrap_or_default());
     run_body.extend(stmts);
-    let mut body = memo.run_once(ast, run_body, deps.is_some());
+    let mut body = memo.run_once(ast, run_body);
     if deps.is_some() {
         // re-entered from a dependency cycle: the body has not finished
         let evaluating = memo.state_is(ast, 1.0);
@@ -180,7 +182,7 @@ pub(super) fn synth_module_evals<'a>(
         let memo = Memo(format!("__dyn_memo_m{j}"));
         let eval = format!("__dyn_eval_m{j}");
         out.push(memo.decl(ast, false));
-        let body = memo.run_once(ast, stmts.clone(), true);
+        let body = memo.run_once(ast, stmts.clone());
         out.push(eval_fn(eval.clone(), body));
         names.insert(path.clone(), eval);
     }
@@ -259,13 +261,10 @@ impl Memo {
     }
 
     /// `if (state === 0) { state = 1; try { <run>; state = 3 } catch
-    /// (__e) { state = 2; err = __e } } if (state === 2) throw err;`,
-    /// `state = 3` only when `mark_done`
-    fn run_once(&self, ast: &mut Ast, mut run: Vec<Stmt>, mark_done: bool) -> Vec<Stmt> {
+    /// (__e) { state = 2; err = __e } } if (state === 2) throw err;`
+    fn run_once(&self, ast: &mut Ast, mut run: Vec<Stmt>) -> Vec<Stmt> {
         let mark_running = self.set_state(ast, 1.0);
-        if mark_done {
-            run.push(self.set_state(ast, 3.0));
-        }
+        run.push(self.set_state(ast, 3.0));
         let mark_threw = self.set_state(ast, 2.0);
         let err_target = self.field(ast, "err");
         let e_read = ast.add_expr(Expr::Ident("__e".to_string()));
