@@ -3,18 +3,19 @@
 //! in the parent).
 
 use super::super::arguments_object_walkers::{
-    body_has_arguments_length, body_has_non_length_arguments_touch,
+    body_has_any_arguments_touch, body_has_arguments_length, body_has_non_length_arguments_touch,
 };
 use super::super::{Ast, Expr, Param, Stmt};
 use super::{has_spread_call_site, name_only_called_directly};
 
 /// The `__cm_` methods the argc tier admits (head width 1), outside
-/// the excluded set and the ones the static face already answers.
+/// the excluded set and the ones the static face already answers,
+/// each with whether its body reads argument values (the argv tier).
 pub(super) fn collect_method_argc(
     ast: &Ast,
     excluded: &std::collections::HashSet<String>,
     static_argv: &std::collections::HashMap<String, usize>,
-) -> Vec<String> {
+) -> Vec<(String, bool)> {
     let bars = MethodBars::of(ast);
     ast.stmts
         .iter()
@@ -26,10 +27,9 @@ pub(super) fn collect_method_argc(
                 && !ast.smany_twins.values().any(|t| t == name)
                 && !ast.this_param_fns.contains(name)
                 && !excluded.contains(name)
-                && !static_argv.contains_key(name)
-                && method_admits(ast, &bars, name, params, body) =>
+                && !static_argv.contains_key(name) =>
             {
-                Some(name.clone())
+                method_admits(ast, &bars, name, params, body).map(|values| (name.clone(), values))
             }
             _ => None,
         })
@@ -79,38 +79,46 @@ const PROTOCOL_METHODS: [&str; 7] = [
 ];
 
 /// A single-owner `__cm_` method takes the argc tier when its body
-/// reads only `arguments.length`, it has at least one direct call
+/// reads `arguments`, it has at least one direct call
 /// (`__cm_C__m(recv, …)`) and every other use of the name is one too,
 /// and no lane that calls by the declared signature can reach it.
 /// Requiring a direct call keeps it disjoint from the method argv
-/// face, which admits only methods with no `Ident` at all.
+/// face, which admits only methods with no `Ident` at all. Answers
+/// whether the body reads argument values (the argv tier too).
 fn method_admits(
     ast: &Ast,
     bars: &MethodBars,
     name: &str,
     params: &[Param],
     body: &[Stmt],
-) -> bool {
+) -> Option<bool> {
     if params.first().is_none_or(|p| p.name != "__this")
         || params.get(1).is_some_and(|p| p.name == "__new_target")
     {
-        return false;
+        return None;
     }
-    if !body_has_arguments_length(ast, body) || body_has_non_length_arguments_touch(ast, body) {
-        return false;
+    // one walk turns away the methods that never spell `arguments`;
+    // a spelling only inside `delete` is neither a count nor a value read
+    if !body_has_any_arguments_touch(ast, body) {
+        return None;
+    }
+    let values = body_has_non_length_arguments_touch(ast, body);
+    if !values && !body_has_arguments_length(ast, body) {
+        return None;
     }
     if params
         .iter()
         .any(|p| p.is_rest || p.name.starts_with("__param_destr_"))
     {
-        return false;
+        return None;
     }
     if bars.old_signature.contains(name) || accessor_or_protocol(ast, name) {
-        return false;
+        return None;
     }
     let called = ast.exprs.iter().any(|e| {
         matches!(e, Expr::Call { callee, .. }
             if matches!(ast.get_expr(*callee), Expr::Ident(n) if n == name))
     });
-    called && !has_spread_call_site(ast, name) && name_only_called_directly(ast, name)
+    (called && !has_spread_call_site(ast, name) && name_only_called_directly(ast, name))
+        .then_some(values)
 }

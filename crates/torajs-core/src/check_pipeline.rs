@@ -250,9 +250,10 @@ pub(crate) fn pass_1_hoist_fn_signatures(c: &mut Checker, ast: &Ast) {
             // machinery reads that face (`arguments-method-value-argv`
             // went red when the strip was widened to every shape).
             let stripped: Vec<Param>;
-            // A one-slot this-first body on the argv lane (a static twin
-            // or a promoted declaration) strips like a ctor.
-            if crate::check_stmt_fn_decl::argv_slot_hidden(name, user_params) {
+            // A one-slot this-first body on the argv lane (a static twin,
+            // a promoted declaration, or a single-owner method reached by
+            // direct calls) strips like a ctor.
+            if crate::check_stmt_fn_decl::argv_slot_hidden_in(ast, name, user_params) {
                 stripped = user_params
                     .iter()
                     .filter(|p| p.name != "__torajs_argv")

@@ -262,7 +262,7 @@ fn user_param(ast: &Ast, name: &str, i: usize) -> Option<(String, String)> {
             name: n, params, ..
         } if n == name => {
             let user = &params[usize::from(params.first().is_some_and(|p| p.name == "__env"))..];
-            let hidden = crate::check_stmt_fn_decl::argv_slot_hidden(name, user);
+            let hidden = crate::check_stmt_fn_decl::argv_slot_hidden_in(ast, name, user);
             user.iter()
                 .filter(|p| !(hidden && p.name == "__torajs_argv"))
                 .nth(i)
