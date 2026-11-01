@@ -60,6 +60,14 @@ pub enum Error {
     /// An output buffer given by the caller is too small for what has to
     /// be written into it.
     BufferTooSmall,
+    /// A server name that cannot go in `server_name` (RFC 6066 §3).
+    InvalidServerName,
+    /// A client configuration that cannot be encoded: an empty list of
+    /// cipher suites or signature schemes, an item listed twice, or a bad
+    /// ALPN protocol name.
+    InvalidConfig,
+    /// The caller's entropy source failed.
+    EntropyFailed,
 }
 
 impl Error {
@@ -67,7 +75,9 @@ impl Error {
     ///
     /// Errors caused by the caller ([`Error::MessageTooLong`],
     /// [`Error::BufferTooSmall`]) map to `internal_error`;
-    /// [`Error::SequenceExhausted`] maps to `None`. When
+    /// [`Error::SequenceExhausted`] maps to `None`, and so do the errors
+    /// that come before any message is sent ([`Error::InvalidServerName`],
+    /// [`Error::InvalidConfig`], [`Error::EntropyFailed`]). When
     /// [`RecordCipher::seal`](crate::record::RecordCipher::seal) refuses a
     /// record with [`Error::UnexpectedContentType`] or
     /// [`Error::EmptyFragment`], the caller broke the rule, and the alert
@@ -83,7 +93,10 @@ impl Error {
             Error::RecordOverflow => AlertDescription::RecordOverflow,
             Error::BadRecordMac => AlertDescription::BadRecordMac,
             Error::BadFinished => AlertDescription::DecryptError,
-            Error::SequenceExhausted => return None,
+            Error::SequenceExhausted
+            | Error::InvalidServerName
+            | Error::InvalidConfig
+            | Error::EntropyFailed => return None,
             Error::MessageTooLong | Error::BufferTooSmall => AlertDescription::InternalError,
         })
     }
@@ -103,6 +116,9 @@ impl fmt::Display for Error {
             Error::SequenceExhausted => "record sequence number exhausted",
             Error::MessageTooLong => "message too long for its length field",
             Error::BufferTooSmall => "buffer too small",
+            Error::InvalidServerName => "server name not allowed in server_name",
+            Error::InvalidConfig => "client configuration cannot be encoded",
+            Error::EntropyFailed => "entropy source failed",
         })
     }
 }

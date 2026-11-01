@@ -38,6 +38,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   other hash does not compile), `TrafficKey` (`algorithm`, `key`, `iv`,
   `record_cipher`), `FinishedKey` (`as_bytes`, `verify_data`, `verify`)
   and `Secret` (`as_bytes`).
+- `client`: `ClientConfig` (`new`, `Default`, `with_server_name`,
+  `with_alpn`, `with_cipher_suites`, `with_signature_schemes`,
+  `with_middlebox_compatibility` and their getters), `DnsName` (`new`,
+  `as_str`, `Display`) and `ClientHello` (`new`, `config`, `random`,
+  `legacy_session_id`, `x25519_public_key`, `encode`, `encode_record`).
+- `NamedGroup` (non-exhaustive: `Secp256r1`, `X25519`) and
+  `SignatureScheme` (non-exhaustive: ECDSA P-256 / P-384, RSA-PSS and
+  PKCS #1 v1.5 with SHA-256, SHA-384 and SHA-512), each with `DEFAULT`,
+  `code`, `from_code`, `From<_> for u16` and `Display` with the IANA
+  names.
 - `CipherSuite` (non-exhaustive: `Aes128GcmSha256`, `Aes256GcmSha384`,
   `ChaCha20Poly1305Sha256`; `DEFAULT`, `code`, `from_code`, `aead`,
   `hash_len`, `From<CipherSuite> for u16`, `Display` with the IANA
@@ -56,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Error` (non-exhaustive: `DecodeError`, `UnexpectedContentType`,
   `RecordOverflow`, `BadRecordMac`, `MissingContentType`,
   `EmptyFragment`, `BadChangeCipherSpec`, `SequenceExhausted`,
-  `BadFinished`, `MessageTooLong`, `BufferTooSmall`) and
+  `BadFinished`, `MessageTooLong`, `BufferTooSmall`,
+  `InvalidServerName`, `InvalidConfig`, `EntropyFailed`) and
   `Error::alert`.
 - Dependency on `torajs-crypto`.

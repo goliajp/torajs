@@ -6,7 +6,8 @@ The crate reads and writes bytes in buffers the caller owns; moving those
 bytes over a socket, a pipe or an event loop is the caller's job. The
 only dependency is `torajs-crypto`, which provides the AEAD ciphers.
 
-This release holds the layers under the handshake state machine:
+This release holds the layers under the handshake state machine and the
+client's first message:
 
 - `codec`: the presentation language of RFC 8446 §3 on the wire.
   `Reader` reads `uint8`, `uint16`, `uint24`, fixed-length fields and
@@ -25,8 +26,17 @@ This release holds the layers under the handshake state machine:
   with the wrong hash,
   `Finished` keys and `verify_data` (§4.4.4), and the next generation of
   an application traffic secret after a `KeyUpdate` (§7.2).
-- `CipherSuite`: `TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384` and
-  `TLS_CHACHA20_POLY1305_SHA256` (§B.4) and their code points.
+- `client`: `ClientConfig` (server name, ALPN protocols, cipher suites,
+  signature schemes, middlebox compatibility mode), `DnsName` (a host
+  name checked for `server_name`) and `ClientHello`, which draws the
+  `Random`, the `legacy_session_id` and an X25519 key share from the
+  caller's entropy source and writes the message, or the record that
+  carries it, into the caller's buffer (§4.1.2). It offers TLS 1.3 only,
+  the groups X25519 and P-256 with an X25519 key share, and no
+  pre-shared key.
+- `CipherSuite`, `NamedGroup` and `SignatureScheme`: the cipher suites
+  (§B.4), key exchange groups (§4.2.7) and signature schemes (§4.2.3)
+  this crate implements, and their code points.
 - `Alert`, `AlertLevel` and `AlertDescription`: alert messages (§6).
 - `Error`: why an operation failed; `Error::alert` gives the alert to
   send to the peer for it.
@@ -138,7 +148,8 @@ the padding length, as §5.4 allows.
 
 ## Not in this release
 
-The handshake: client state machine, certificate verification
+The rest of the handshake: client state machine after the
+`ClientHello`, certificate verification
 (through `torajs-x509`), HelloRetryRequest, the KeyUpdate message and
 the session API. TLS 1.2 and earlier, 0-RTT, and record size limits
 negotiated by extension (RFC 8449) are not planned.
