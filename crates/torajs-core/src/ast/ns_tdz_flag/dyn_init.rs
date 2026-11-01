@@ -29,43 +29,18 @@ mod sites;
 use flag_name::FlagNames;
 pub use flag_name::is_dyn_init_raise_fn;
 use guard::Gate;
-use sites::Sites;
+use sites::{Init, Sites};
 
 pub fn flag_dyn_init_tdz(ast: &mut Ast) {
     if ast.deferred_inits.is_empty() {
         return;
     }
-    let mut writes: Vec<(String, ExprId, ExprId)> = ast
-        .init_writes
-        .iter()
-        .filter_map(|w| match ast.get_expr(*w) {
-            Expr::Assign { target, value } => match ast.get_expr(*target) {
-                Expr::Ident(n) => Some((n.clone(), *w, *value)),
-                _ => None,
-            },
-            _ => None,
-        })
-        .collect();
-    writes.sort();
-    for (name, _, init) in &writes {
-        assert_eq!(
-            ast.deferred_inits.get(name),
-            Some(init),
-            "dyn_init_tdz: `{name}` lost its initializing write"
-        );
-    }
-    // the measure: every binding initialized at its import has its write
-    assert_eq!(
-        writes.len(),
-        ast.deferred_inits.len(),
-        "dyn_init_tdz: every deferred binding has an initializing write"
-    );
-    // a typed `var` has no dead zone (§16.2.1.6.4 binds it at instantiation)
-    writes.retain(|w| !ast.deferred_vars.contains(&w.0));
-    if writes.is_empty() {
+    let (writes, unrun) = dead_zone_bindings(ast);
+    if writes.is_empty() && unrun.is_empty() {
         return;
     }
-    let names: Vec<String> = writes.iter().map(|w| w.0.clone()).collect();
+    // the unrun bindings follow the written ones, with no write
+    let names: Vec<String> = writes.iter().map(|w| w.0.clone()).chain(unrun).collect();
     let write_ids: Vec<ExprId> = writes.iter().map(|w| w.1).collect();
     let mut stmts = std::mem::take(&mut ast.stmts);
     // every top-level statement, not only those up to the write
@@ -77,14 +52,27 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
     }
     let mut fresh = FlagNames::of(ast, &stmts);
     let raise = fresh.fresh_raise();
-    // one counter per evaluation function, named after its first write
+    // one counter per evaluation function, named after its first write,
+    // and one no write sets for the bindings whose write never runs
     let mut counters: Vec<(usize, String)> = Vec::new();
-    for (i, init) in at.iter().enumerate() {
-        if init.ordinal == 1 {
+    let mut inits: Vec<Init> = Vec::with_capacity(names.len());
+    for (i, init) in at.into_iter().enumerate() {
+        let init = match init {
+            Some(init) => init,
+            None if i < write_ids.len() => {
+                panic!("dyn_init_tdz: no evaluation function writes `{}`", names[i])
+            }
+            None => Init {
+                top: usize::MAX,
+                ordinal: 1,
+            },
+        };
+        if init.ordinal == 1 && !counters.iter().any(|(t, _)| *t == init.top) {
             counters.push((init.top, fresh.fresh(&names[i])));
         }
+        inits.push(init);
     }
-    let gates: Vec<Gate<'_>> = at
+    let gates: Vec<Gate<'_>> = inits
         .iter()
         .map(|init| Gate {
             counter: &counters
@@ -105,7 +93,7 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
         guard::rewrite(ast, site, &names[i], &gates[i]);
     }
     let mut sets: HashMap<ExprId, Stmt> = HashMap::new();
-    for ((write, init), gate) in write_ids.iter().zip(&at).zip(&gates) {
+    for ((write, init), gate) in write_ids.iter().zip(&inits).zip(&gates) {
         let target = ast.add_expr(Expr::Ident(gate.counter.to_string()));
         let value = ast.add_expr(Expr::Number(f64::from(init.ordinal)));
         sets.insert(
@@ -137,6 +125,50 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
         .collect();
     stmts.splice(0..0, heads);
     ast.stmts = stmts;
+}
+
+/// The bindings with a dead zone: each written one by name with its
+/// write and initializer, sorted, and the unrun ones, sorted. Checks
+/// every deferred binding is one or the other, or a typed `var`.
+fn dead_zone_bindings(ast: &Ast) -> (Vec<(String, ExprId, ExprId)>, Vec<String>) {
+    let mut writes: Vec<(String, ExprId, ExprId)> = ast
+        .init_writes
+        .iter()
+        .map(|w| match ast.get_expr(*w) {
+            Expr::Assign { target, value } => match ast.get_expr(*target) {
+                Expr::Ident(n) => (n.clone(), *w, *value),
+                _ => unreachable!("dyn_init_tdz: an initializing write targets an Ident"),
+            },
+            _ => unreachable!("dyn_init_tdz: an initializing write is an Assign"),
+        })
+        .collect();
+    writes.sort();
+    for (name, _, init) in &writes {
+        assert_eq!(
+            ast.deferred_inits.get(name),
+            Some(init),
+            "dyn_init_tdz: `{name}` lost its initializing write"
+        );
+        assert!(
+            !ast.unrun_inits.contains(name),
+            "dyn_init_tdz: `{name}` both runs and not"
+        );
+    }
+    // the measure: every binding initialized at its import has its write,
+    // or holds it in a body that never runs
+    assert_eq!(
+        writes.len() + ast.unrun_inits.len(),
+        ast.deferred_inits.len(),
+        "dyn_init_tdz: every deferred binding has an initializing write"
+    );
+    // a typed `var` has no dead zone (§16.2.1.6.4 binds it at instantiation)
+    writes.retain(|w| !ast.deferred_vars.contains(&w.0));
+    let mut unrun: Vec<String> = (ast.unrun_inits.iter())
+        .filter(|n| !ast.deferred_vars.contains(*n))
+        .cloned()
+        .collect();
+    unrun.sort();
+    (writes, unrun)
 }
 
 /// Puts each write's flag set right after it.

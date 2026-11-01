@@ -4,7 +4,7 @@
 //! `dyn_import_dispatcher.rs` and `dyn_import.rs` to keep those files
 //! under the size line.
 
-use crate::ast::{Ast, Stmt};
+use crate::ast::{Ast, Expr, Stmt};
 use crate::{lexer, parser};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -119,6 +119,49 @@ impl Poisoned {
     /// own link fails.
     pub(super) fn link_fails(&self, path: &Path) -> bool {
         self.failing.contains(path)
+    }
+
+    /// The modules waiting for an `import()` that run: a module whose
+    /// link fails never evaluates, nor does a candidate that mints no
+    /// evaluation function. Their bodies are dropped, and with them the
+    /// initializing writes they hold (`unrun`).
+    pub(super) fn running_modules<'a>(
+        &self,
+        ast: &mut Ast,
+        modules: impl Iterator<Item = &'a (PathBuf, Vec<Stmt>)>,
+        candidates: &HashMap<String, Vec<Stmt>>,
+    ) -> Vec<&'a (PathBuf, Vec<Stmt>)> {
+        for (_, body) in candidates.iter().filter(|(a, _)| !self.mints_eval(a)) {
+            unrun(ast, body);
+        }
+        let (fail, run): (Vec<_>, Vec<_>) = modules.partition(|(p, _)| self.link_fails(p));
+        for (_, body) in fail {
+            unrun(ast, body);
+        }
+        run
+    }
+}
+
+/// Moves the initializing writes among the statements of a body that
+/// never runs from `Ast::init_writes` to `Ast::unrun_inits`: each
+/// binding stays in its dead zone, and its reads, all in the graph whose
+/// link fails, are dead code.
+fn unrun(ast: &mut Ast, body: &[Stmt]) {
+    for s in body {
+        let Stmt::Expr(w) = s else { continue };
+        if !ast.init_writes.remove(w) {
+            continue;
+        }
+        let Expr::Assign { target, .. } = ast.get_expr(*w) else {
+            unreachable!("an initializing write is an Assign")
+        };
+        let target = *target;
+        ast.init_write_targets.remove(&target);
+        let Expr::Ident(name) = ast.get_expr(target) else {
+            unreachable!("an initializing write targets an Ident")
+        };
+        let name = name.clone();
+        ast.unrun_inits.insert(name);
     }
 }
 

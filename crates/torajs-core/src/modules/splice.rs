@@ -211,10 +211,8 @@ fn import_time_bodies(
         return (candidate_bodies, None);
     }
     // a module whose link fails never evaluates: its body may read a name never bound
-    let below = dyn_bodies
-        .deferred_modules()
-        .filter(|(p, _)| !poisoned.link_fails(p));
-    let module_evals = dyn_import_eval::synth_module_evals(ast, injections, below);
+    let below = poisoned.running_modules(ast, dyn_bodies.deferred_modules(), &candidate_bodies);
+    let module_evals = dyn_import_eval::synth_module_evals(ast, injections, below.into_iter());
     let live: HashSet<String> = dyn_table
         .iter()
         .filter_map(|(_, t)| match t {

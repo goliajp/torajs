@@ -92,6 +92,8 @@ pub fn flag_ns_tdz(ast: &mut Ast) {
         let set = Stmt::Expr(ast.add_expr(Expr::Assign { target, value }));
         match init_write(ast, local) {
             Some(w) => drop(at_write.insert(w, set)),
+            // its write never runs: the field stays in its dead zone
+            None if ast.unrun_inits.contains(local) => {}
             None => wrap(at_mut(&mut ast.stmts, &paths[decls[local]]), |s| {
                 vec![s, set]
             }),

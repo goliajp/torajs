@@ -10,7 +10,6 @@ use crate::ast::free_vars_hoisted_names::hoist_var_names;
 use crate::ast::{Stmt, stmts_flat};
 
 pub(super) struct Scope<'a> {
-    names: &'a [String],
     index: HashMap<&'a str, usize>,
     shadow: Vec<u32>,
     written: Vec<bool>,
@@ -26,7 +25,6 @@ impl<'a> Scope<'a> {
     pub(super) fn new(names: &'a [String]) -> Self {
         let n = names.len();
         Scope {
-            names,
             index: names
                 .iter()
                 .enumerate()
@@ -37,10 +35,6 @@ impl<'a> Scope<'a> {
             written_list: Vec::new(),
             live: n,
         }
-    }
-
-    pub(super) fn name_of(&self, i: usize) -> &str {
-        &self.names[i]
     }
 
     pub(super) fn resolve(&self, n: &str) -> Option<usize> {

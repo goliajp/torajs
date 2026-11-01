@@ -1402,6 +1402,9 @@ pub struct Ast {
     pub deferred_inits: std::collections::HashMap<String, ExprId>,
     /// Those of them that are typed `var`s: no dead zone, read as a hoisted typed `var` reads.
     pub deferred_vars: std::collections::HashSet<String>,
+    /// Those of them whose write is in no evaluation function: the module holding it never
+    /// evaluates, as its link fails (§16.2.1.5.3), so the binding stays in its dead zone.
+    pub unrun_inits: std::collections::HashSet<String>,
     /// The `Assign` of each initialization: the one write a `const` takes.
     pub init_writes: std::collections::HashSet<ExprId>,
     /// The target `Ident` of each write in [`Ast::init_writes`].
