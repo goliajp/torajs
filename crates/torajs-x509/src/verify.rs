@@ -1,9 +1,11 @@
 //! Certification path building and validation for TLS server
 //! certificates (RFC 5280 §6, RFC 9525).
 
+mod path;
 mod search;
 
 use crate::{Budget, Cert, Error, ServerName, TrustAnchor, UnixTime};
+pub use path::{Intermediates, VerifiedPath};
 use search::{check_eku, check_time};
 
 /// Builds and validates certification paths from a server certificate to
@@ -18,16 +20,17 @@ use search::{check_eku, check_time};
 ///     intermediates: &[&[u8]],
 ///     host: &str,
 ///     now: UnixTime,
-/// ) -> Result<(), Error> {
+/// ) -> Result<usize, Error> {
 ///     let leaf = Cert::parse(leaf)?;
 ///     let name = ServerName::try_from(host)?;
-///     Verifier::new(roots).verify_server_cert(&leaf, intermediates, &name, now)
+///     let path = Verifier::new(roots).verify_server_cert(&leaf, intermediates, &name, now)?;
+///     Ok(path.intermediates().len())
 /// }
 ///
 /// let now = UnixTime::from_secs(1_700_000_000);
 /// assert_eq!(check(&[], &[0x30, 0x00], &[], "example.com", now), Err(Error::BadDer));
 /// ```
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Verifier<'t> {
     anchors: &'t [TrustAnchor<'t>],
     budget: Budget,
@@ -69,7 +72,7 @@ impl<'t> Verifier<'t> {
 
     /// Checks that `leaf` chains to a trust anchor for server
     /// authentication at `now`, then that it names `server_name` (see
-    /// [`Cert::verify_is_valid_for_name`]).
+    /// [`Cert::verify_is_valid_for_name`]), and returns the path found.
     ///
     /// # Errors
     ///
@@ -82,13 +85,15 @@ impl<'t> Verifier<'t> {
         intermediates: &[&'a [u8]],
         server_name: &ServerName<'_>,
         now: UnixTime,
-    ) -> Result<(), Error> {
-        self.verify_chain(leaf, intermediates, now)?;
-        leaf.verify_is_valid_for_name(server_name)
+    ) -> Result<VerifiedPath<'a, 't>, Error> {
+        let path = self.verify_chain(leaf, intermediates, now)?;
+        leaf.verify_is_valid_for_name(server_name)?;
+        Ok(path)
     }
 
     /// Checks that `leaf` chains to a trust anchor for server
-    /// authentication at `now`, without looking at its names.
+    /// authentication at `now`, without looking at its names, and returns
+    /// the path found.
     ///
     /// `intermediates` are DER certificates the peer sent, in any order;
     /// any of them may be used or unused. A malformed one is a refused
@@ -139,7 +144,7 @@ impl<'t> Verifier<'t> {
         leaf: &Cert<'a>,
         intermediates: &[&'a [u8]],
         now: UnixTime,
-    ) -> Result<(), Error> {
+    ) -> Result<VerifiedPath<'a, 't>, Error> {
         check_time(leaf, now)?;
         check_eku(leaf)?;
         search::build(

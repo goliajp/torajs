@@ -1,18 +1,18 @@
 //! Depth-first search for a valid path, over a fixed-size path on the
 //! stack.
 
-use super::MAX_PATH_INTERMEDIATES;
+use super::{MAX_PATH_INTERMEDIATES, VerifiedPath};
 use crate::ext::{BasicConstraints, ExtendedKeyUsage, KeyUsage};
 use crate::{Budget, Cert, Error, NameConstraints, TrustAnchor, UnixTime, verify_signature};
 
-pub(super) fn build<'a>(
-    anchors: &[TrustAnchor<'_>],
+pub(super) fn build<'a, 'v>(
+    anchors: &'v [TrustAnchor<'v>],
     max_depth: usize,
     budget: Budget,
     leaf: &Cert<'a>,
     intermediates: &[&'a [u8]],
     now: UnixTime,
-) -> Result<(), Error> {
+) -> Result<VerifiedPath<'a, 'v>, Error> {
     let mut path = Path {
         certs: [None; MAX_PATH_INTERMEDIATES + 1],
         len: 1,
@@ -51,16 +51,16 @@ impl<'a> Path<'a> {
     }
 }
 
-struct Search<'v, 'a> {
+struct Search<'v, 'i, 'a> {
     anchors: &'v [TrustAnchor<'v>],
     max_depth: usize,
-    intermediates: &'v [&'a [u8]],
+    intermediates: &'i [&'a [u8]],
     now: UnixTime,
     budget: Budget,
 }
 
-impl<'a> Search<'_, 'a> {
-    fn extend(&mut self, path: &mut Path<'a>) -> Result<(), Error> {
+impl<'v, 'a> Search<'v, '_, 'a> {
+    fn extend(&mut self, path: &mut Path<'a>) -> Result<VerifiedPath<'a, 'v>, Error> {
         self.budget.spend_build_chain_call()?;
         let child = path.top();
         let mut error = Error::UnknownIssuer;
@@ -69,7 +69,7 @@ impl<'a> Search<'_, 'a> {
                 continue;
             }
             match self.try_anchor(anchor, path) {
-                Ok(()) => return Ok(()),
+                Ok(()) => return Ok(VerifiedPath::new(path.get(0), path.certs, path.len, anchor)),
                 Err(e) => error = keep(error, e)?,
             }
         }
@@ -86,7 +86,7 @@ impl<'a> Search<'_, 'a> {
                 continue;
             }
             match self.try_intermediate(issuer, path) {
-                Ok(()) => return Ok(()),
+                Ok(found) => return Ok(found),
                 Err(e) => error = keep(error, e)?,
             }
         }
@@ -98,7 +98,11 @@ impl<'a> Search<'_, 'a> {
         self.check_name_constraints(anchor.name_constraints(), path)
     }
 
-    fn try_intermediate(&mut self, issuer: Cert<'a>, path: &mut Path<'a>) -> Result<(), Error> {
+    fn try_intermediate(
+        &mut self,
+        issuer: Cert<'a>,
+        path: &mut Path<'a>,
+    ) -> Result<VerifiedPath<'a, 'v>, Error> {
         let self_issued = is_self_issued(&issuer);
         let below = path.counted_intermediates();
         if path.len > MAX_PATH_INTERMEDIATES || below + usize::from(!self_issued) > self.max_depth {
