@@ -291,6 +291,21 @@ mod tests {
     }
 
     #[test]
+    fn a_method_named_with_a_double_underscore_is_a_member() {
+        // TS2741: `a__b` is missing in `P`
+        let g = "class G { x = 1; a__b(): number { return 1; } }\n";
+        refused(&format!("{g}class P {{ x = 1; }}\nconst g: G = new P();\n"));
+        accepted(&format!(
+            "{g}class P {{ x = 1; a__b(): number {{ return 2; }} }}\nconst g: G = new P();\n"
+        ));
+        // `G__a`'s `b` is spelled as `G`'s `a__b` would be
+        refused(
+            "class G { x = 1; }\nclass G__a { x = 1; b(): number { return 1; } }\n\
+             class P { x = 1; }\nconst g: G__a = new P();\n",
+        );
+    }
+
+    #[test]
     fn an_accessor_the_target_declares_is_a_member() {
         // TS2741: `total` is missing in `P`
         refused(

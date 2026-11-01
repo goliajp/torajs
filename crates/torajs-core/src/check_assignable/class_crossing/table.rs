@@ -23,7 +23,7 @@ fn build(ast: &crate::ast::Ast) -> Table {
         to.entry(c.to_string()).or_default().insert(m.to_string());
     };
     for s in &ast.stmts {
-        let crate::ast::Stmt::FnDecl { name, .. } = s else {
+        let crate::ast::Stmt::FnDecl { name, params, .. } = s else {
             continue;
         };
         let Some(rest) = name.strip_prefix("__cm_") else {
@@ -32,7 +32,10 @@ fn build(ast: &crate::ast::Ast) -> Table {
         if accessors.contains(name) {
             continue;
         }
-        match split_class_method(ast, rest) {
+        let split = (params.first())
+            .and_then(|p| declared_split(ast, p, rest))
+            .or_else(|| split_class_method(ast, rest));
+        match split {
             Some((c, m, true)) => {
                 enter(&mut methods, c, m);
                 enter(&mut members, c, m);
@@ -68,6 +71,26 @@ fn build(ast: &crate::ast::Ast) -> Table {
         parents: ast.class_parents.clone(),
         builtin_below,
     }
+}
+
+/// `<class>__<method>` split at the class the method's `__this` names,
+/// for a method the program wrote: a name with `__` inside it
+/// (`a__b`) splits there no other way, `N__a`'s `b` being spelled
+/// alike. A twin or an internal body is left to [`split_class_method`].
+fn declared_split<'a>(
+    ast: &crate::ast::Ast,
+    this: &crate::ast::Param,
+    rest: &'a str,
+) -> Option<(&'a str, &'a str, bool)> {
+    let ann = this.type_ann.as_deref().filter(|_| this.name == "__this")?;
+    let c = ann.split('<').next().unwrap_or(ann);
+    let m = rest.strip_prefix(c)?.strip_prefix("__")?;
+    let c = &rest[..c.len()];
+    let plain = ast.class_parents.contains_key(c)
+        && !m.contains("$$")
+        && m != "ctor"
+        && crate::ssa_lower_call_vtable_dispatch::by_name::dispatchable(m);
+    plain.then_some((c, m, true))
 }
 
 /// `<class>__<method>` split at the class the program declares, and
