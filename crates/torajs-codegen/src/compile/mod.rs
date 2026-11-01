@@ -1,85 +1,36 @@
 //! Function-level compile driver.
 //!
-//! Walks `torajs_core::ssa::Function` once, dispatches each `InstKind`
-//! to the matching aarch64 instruction sequence via `enc::*`, and
-//! emits the little-endian byte stream + any `Reloc` descriptors.
-//!
-//! Split into sub-modules per InstKind family to keep each file (and
-//! its inline test block) under the 500-LOC hard limit:
-//!
-//!   - [`operand`]: `materialize_operand_{gpr,fpr}` +
-//!     `materialize_const_i64` (MOVZ+MOVK quadrant chain). All
-//!     constant-to-register lowering lives here.
-//!   - [`binop`]: `emit_binop` for the full integer + float BinOp
-//!     surface (`BinOp::Add..LShr` + `FAdd..FDiv`).
-//!   - [`cmp`]: `emit_icmp` / `emit_fcmp` lowering ICmp/FCmp to
-//!     CMP/FCMP + CSET with `ipred_to_cond` / `fpred_to_cond` mapping
-//!     tables.
-//!   - [`cast`]: `emit_bitcast_{f64_to_i64,i64_to_f64}` — single FMOV
-//!     between Xn and Dn, no bit conversion.
+//! Allocates registers for one `torajs_core::ssa::Function`, plans
+//! what its code needs (fusions, landing copies, pinned and throw
+//! registers, sibling calls, inline sites) and hands the function to
+//! the target's `Isa::emit_function` for the byte stream and its
+//! `Reloc` descriptors; the AArch64 emitters live in `crate::isa::arm64`.
 //!
 //! S1 baseline test (`fn one_plus_two() -> i64 { 1 + 2 }`) lives here
 //! in `mod tests` because it's a driver-level acceptance test, not
 //! tied to any one InstKind family.
 
-mod arr_push;
-mod arr_push_emit;
-mod binop;
-mod bittest;
-mod block_insts;
-pub(crate) mod body_emit;
-mod box_any;
-mod brfuse;
-mod brfuse_emit;
-mod call;
-mod call_args;
-mod call_carry;
-mod cast;
-mod cell;
-mod cell_emit;
-mod cmp;
-mod cond_flags;
-mod ctpop_range_sum;
-mod entry;
-mod fusions;
-mod fusions_emit;
-mod global_access;
-mod global_access_emit;
+pub(crate) mod arr_push;
+pub(crate) mod brfuse;
+pub(crate) mod cell;
+pub(crate) mod fusions;
+pub(crate) mod global_access;
 mod in_module;
-mod inline_sites;
-mod inline_sites_emit;
-mod inst;
-mod landing;
-mod landing_emit;
-mod loop_ranges;
-mod low32;
-mod low32_emit;
-mod mem;
-mod operand;
+pub(crate) mod inline_sites;
+pub(crate) mod landing;
+pub(crate) mod loop_ranges;
+pub(crate) mod low32;
 pub(crate) mod pin_reg;
-mod pin_reg_emit;
-mod rc;
-mod rc_dec;
-mod refs;
-mod selinc;
-mod sibcall;
-mod sibcall_emit;
+pub(crate) mod sibcall;
 mod sibcall_escape;
 mod sibcall_shape;
-pub(crate) mod slot;
-mod store_pair;
-mod str_append;
-mod str_append_emit;
-mod substr_drop;
-mod substr_drop_emit;
-mod terminator;
-mod terminator_plan;
+pub(crate) mod str_append;
+pub(crate) mod substr_drop;
+pub(crate) mod terminator_plan;
 mod throw_probe;
 pub(crate) mod throw_reg;
-mod throw_reg_emit;
 mod throw_reg_lax;
-mod throw_reg_zero;
-mod vec;
+pub(crate) mod throw_reg_zero;
 
 #[cfg(test)]
 mod pin_reg_tests;
@@ -91,58 +42,19 @@ mod throw_reg_tests;
 use torajs_core::ssa::Function;
 
 use crate::frame::FrameLayout;
-use crate::isa::{Arm64, Isa};
-use crate::reg::{Fpr, Gpr};
+use crate::isa::Isa;
+use crate::isa::arm64::{binop, rc_dec};
 use crate::regalloc::Assignment;
 use crate::reloc::Reloc;
-use terminator::{BranchFixup, BranchKind, Fixups};
 
-pub use binop::{emit_binop, emit_ctpop, emit_cttz, emit_neg};
-pub use call::{emit_call, emit_call_indirect};
-pub use cast::{
-    emit_bitcast_f64_to_i64, emit_bitcast_i64_to_f64, emit_fp_to_int32, emit_fp_to_si,
-    emit_int_to_ptr, emit_ptr_to_int, emit_si_to_fp, emit_trunc_i64_to_bool, emit_zext_bool_to_i64,
-    emit_zext_i32_to_i64,
-};
 pub use cell::CellOps;
-pub use cmp::{emit_fcmp, emit_icmp};
-pub use ctpop_range_sum::emit_ctpop_range_sum;
 pub use in_module::ModuleFacts;
 #[cfg(test)]
 pub(crate) use in_module::compile_function_at;
 pub(crate) use in_module::compile_function_at_with_loops;
 pub use inline_sites::InlineSites;
 pub(crate) use loop_ranges::EmittedBody;
-pub use mem::{
-    emit_alloca, emit_load, emit_load_dyn, emit_load_dyn_scaled8, emit_load_u8_dyn,
-    emit_load_u16_dyn, emit_store, emit_store_dyn, emit_store_dyn_scaled8,
-};
-pub use operand::{
-    emit_copy, materialize_const_i64, materialize_operand_fpr, materialize_operand_gpr,
-};
-pub use refs::{
-    emit_boxed_entry_addr, emit_fn_addr, emit_global_ref, emit_static_str_ref, emit_string_ref,
-};
 pub use str_append::StrAppendLit;
-
-/// Operand scratch GPRs, the ISA's reserved ones — sub-modules use these to materialize int
-/// constants (`materialize_const_i64`) and arrange operands.
-pub(crate) const OP_SCRATCH_LHS: Gpr = Arm64::RESERVED_OP_SCRATCH[0];
-pub(crate) const OP_SCRATCH_RHS: Gpr = Arm64::RESERVED_OP_SCRATCH[1];
-/// Tertiary GPR scratch for compound ops (e.g. SREM = SDIV+MSUB).
-pub(crate) const OP_SCRATCH_TMP: Gpr = Arm64::RESERVED_OP_SCRATCH[2];
-/// LS-3 spill-result scratch (GPR). When `Assignment::def_gpr`
-/// returns `(scratch, Some(off))`, the emitter writes its result
-/// into `OP_SCRATCH_RESULT_GPR` and then `STR scratch, [SP, #off]`.
-/// A reserved scratch (`Isa::RESERVED_OP_SCRATCH`), so the allocator
-/// never hands it to a live SSA value.
-pub(crate) const OP_SCRATCH_RESULT_GPR: Gpr = Arm64::RESERVED_OP_SCRATCH[3];
-/// FPR scratches for FP-side operand materialization.
-pub(crate) const FP_SCRATCH_LHS: Fpr = Arm64::FP_RESERVED_OP_SCRATCH[0];
-pub(crate) const FP_SCRATCH_RHS: Fpr = Arm64::FP_RESERVED_OP_SCRATCH[1];
-/// LS-3 spill-result scratch (FPR). Mirror of `OP_SCRATCH_RESULT_GPR`
-/// for f64 defs, from `Isa::FP_RESERVED_OP_SCRATCH`.
-pub(crate) const FP_SCRATCH_RESULT: Fpr = Arm64::FP_RESERVED_OP_SCRATCH[2];
 
 /// Every runtime definition the generated code names by itself, not
 /// through an SSA declaration. Spelled the way Mach-O spells a C name,
@@ -204,31 +116,11 @@ pub(crate) fn compile_function_with<I: Isa>(
     in_module::compile_with_role::<I>(func, alloc, facts, Default::default()).0
 }
 
-pub(crate) fn write_u32(bytes: &mut Vec<u8>, word: u32) {
-    bytes.extend_from_slice(&word.to_le_bytes());
-}
-
-/// LS-3 def-side spill: if `spill_off` is `Some(off)`, emit
-/// `STR scratch, [SP, #off]` — the result of the just-emitted
-/// instruction was written into `scratch` because the SSA value's
-/// allocator slot is a `Reg::SpillGpr`. No-op when the value lives
-/// in a real GPR (`spill_off == None`).
-pub(crate) fn write_def_spill_gpr(bytes: &mut Vec<u8>, spill_off: Option<u32>, scratch: Gpr) {
-    if let Some(off) = spill_off {
-        slot::sp_str_x(bytes, scratch, off);
-    }
-}
-
-/// FPR-class mirror of [`write_def_spill_gpr`].
-pub(crate) fn write_def_spill_fpr(bytes: &mut Vec<u8>, spill_off: Option<u32>, scratch: Fpr) {
-    if let Some(off) = spill_off {
-        slot::sp_str_d(bytes, scratch, off);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::isa::Arm64;
+    use crate::reg::Gpr;
     use test_fixtures::{build_one_plus_two, words_to_le_bytes};
 
     /// S1 acceptance — `fn one_plus_two() -> i64 { 1 + 2 }` shape
@@ -287,7 +179,7 @@ mod tests {
             current_origin: None,
         };
         let compiled = compile_function::<Arm64>(&func);
-        let expected = words_to_le_bytes(&[crate::enc::brk_imm16(0xFD)]);
+        let expected = words_to_le_bytes(&[crate::isa::arm64::enc::brk_imm16(0xFD)]);
         assert_eq!(compiled.bytes, expected);
     }
 
@@ -333,9 +225,9 @@ mod tests {
         //               AND  x0, x9, #1
         //               RET
         let expected = words_to_le_bytes(&[
-            crate::enc::movz_imm(Gpr::X9, 1, 0),
-            crate::enc::and_imm_one(Gpr::X0, Gpr::X9),
-            crate::enc::ret(Gpr::X30),
+            crate::isa::arm64::enc::movz_imm(Gpr::X9, 1, 0),
+            crate::isa::arm64::enc::and_imm_one(Gpr::X0, Gpr::X9),
+            crate::isa::arm64::enc::ret(Gpr::X30),
         ]);
         assert_eq!(
             compiled.bytes, expected,
@@ -416,17 +308,17 @@ mod tests {
         //               AND  x0, x9, #1
         //               RET
         let expected = words_to_le_bytes(&[
-            crate::enc::movz_imm(Gpr::X9, 1, 0),
-            crate::enc::cbz_x(Gpr::X9, 28),
-            crate::enc::movz_imm(Gpr::X9, 1, 0),
-            crate::enc::and_imm_one(Gpr::X0, Gpr::X9),
-            crate::enc::ret(Gpr::X30),
-            crate::enc::nop(),
-            crate::enc::nop(),
-            crate::enc::nop(),
-            crate::enc::movz_imm(Gpr::X9, 0, 0),
-            crate::enc::and_imm_one(Gpr::X0, Gpr::X9),
-            crate::enc::ret(Gpr::X30),
+            crate::isa::arm64::enc::movz_imm(Gpr::X9, 1, 0),
+            crate::isa::arm64::enc::cbz_x(Gpr::X9, 28),
+            crate::isa::arm64::enc::movz_imm(Gpr::X9, 1, 0),
+            crate::isa::arm64::enc::and_imm_one(Gpr::X0, Gpr::X9),
+            crate::isa::arm64::enc::ret(Gpr::X30),
+            crate::isa::arm64::enc::nop(),
+            crate::isa::arm64::enc::nop(),
+            crate::isa::arm64::enc::nop(),
+            crate::isa::arm64::enc::movz_imm(Gpr::X9, 0, 0),
+            crate::isa::arm64::enc::and_imm_one(Gpr::X0, Gpr::X9),
+            crate::isa::arm64::enc::ret(Gpr::X30),
         ]);
         assert_eq!(
             compiled.bytes, expected,
@@ -452,8 +344,7 @@ mod tests {
     /// the allocator actually issues a SpillGpr.
     #[test]
     fn ls_spill_end_to_end_byte_stream_has_str_and_ldr() {
-        use crate::enc;
-        use crate::isa::Arm64;
+        use crate::isa::arm64::enc;
         use crate::linear_scan::allocate_linear_scan;
         use torajs_core::ssa::{
             BinOp, Block, BlockId, FuncId, Function, Inst, InstKind, Operand, Terminator, Type,

@@ -38,7 +38,7 @@
 //!   svc  #0
 //! ```
 
-use torajs_codegen::enc::{
+use torajs_codegen::isa::arm64::enc::{
     add_imm, add_reg_lsl, b_cond_imm19, b_imm26, bl_imm26, blr_reg, cbnz_x, cmp_reg, cond,
     ldr_x_imm12, mov_x_reg, movk_imm, movz_imm, str_x_imm12,
 };

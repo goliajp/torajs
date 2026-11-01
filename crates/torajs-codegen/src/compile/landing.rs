@@ -17,12 +17,12 @@ use torajs_core::ssa::id_hash::HashMap;
 
 use torajs_core::ssa::{Block, BlockId, Function, Terminator};
 
-use super::operand::copy_emits_nothing;
+use crate::isa::arm64::operand::copy_emits_nothing;
 use crate::regalloc::Assignment;
 use crate::shrink_wrap::ShrinkWrap;
 
-pub(super) struct Landing<'a> {
-    pub(super) blocks_by_id: HashMap<u32, &'a Block>,
+pub(crate) struct Landing<'a> {
+    pub(crate) blocks_by_id: HashMap<u32, &'a Block>,
     blocks: &'a [Block],
     hollow: HashMap<u32, BlockId>,
     /// layout positions of the hollow blocks
@@ -37,7 +37,7 @@ impl<'a> Landing<'a> {
     /// block ahead of the shrink-wrap save point uses the frameless
     /// assignment, and the save point itself opens the frame, so it is
     /// never hollow.
-    pub(super) fn of(func: &'a Function, alloc: &Assignment, shrink: &Option<ShrinkWrap>) -> Self {
+    pub(crate) fn of(func: &'a Function, alloc: &Assignment, shrink: &Option<ShrinkWrap>) -> Self {
         let mut hollow = HashMap::default();
         let mut hollow_at = Vec::new();
         for (at, block) in func.blocks.iter().enumerate() {
@@ -75,7 +75,7 @@ impl<'a> Landing<'a> {
         }
     }
 
-    pub(super) fn is_hollow(&self, block: BlockId) -> bool {
+    pub(crate) fn is_hollow(&self, block: BlockId) -> bool {
         self.hollow.contains_key(&block.0)
     }
 
@@ -86,7 +86,7 @@ impl<'a> Landing<'a> {
     /// its own B cost. Kept, it would stand between that block and the
     /// code after it, so a loop exit laid out behind a hollow latch
     /// could not fall through.
-    pub(super) fn emitted(&self, blocks: &[Block]) -> Vec<bool> {
+    pub(crate) fn emitted(&self, blocks: &[Block]) -> Vec<bool> {
         let mut emitted = vec![true; blocks.len()];
         for &at in &self.hollow_at {
             emitted[at] = at == 0 || self.is_hollow(self.resolve(blocks[at].id));
@@ -99,7 +99,7 @@ impl<'a> Landing<'a> {
     /// degenerate infinite loop) stops it on a hollow block, which is
     /// then emitted: a chain of copies out of a long join is walked to
     /// its end.
-    pub(super) fn resolve(&self, start: BlockId) -> BlockId {
+    pub(crate) fn resolve(&self, start: BlockId) -> BlockId {
         let mut id = start;
         for _ in 0..=self.hollow.len() {
             id = resolve_forwarded_target(&self.blocks_by_id, id);
@@ -188,7 +188,7 @@ pub(super) fn resolve_forwarded_target(
 /// The assignment `block` runs with, and whether it runs frameless
 /// ahead of the shrink-wrap save point; None at the save point, which
 /// opens the frame and runs with `alloc`.
-pub(super) fn block_alloc<'a>(
+pub(crate) fn block_alloc<'a>(
     shrink: &'a Option<ShrinkWrap>,
     block: BlockId,
     alloc: &'a Assignment,

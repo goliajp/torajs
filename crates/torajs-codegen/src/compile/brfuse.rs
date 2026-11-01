@@ -20,7 +20,8 @@ use torajs_core::ssa::{
 
 use crate::reg::Reg;
 
-use super::operand::is_f64_zero;
+use crate::isa::arm64::bittest;
+use crate::isa::arm64::operand::is_f64_zero;
 use crate::regalloc::Assignment;
 
 /// One compare picked to emit inside its block's CondBr — integer or
@@ -41,7 +42,7 @@ pub(crate) struct FusedCmp {
 
 /// Use counts over every inst operand + terminator operand — shared by
 /// the CondBr and Select fuse pickers (single-use gates).
-pub(super) fn count_uses(func: &Function) -> Uses {
+pub(crate) fn count_uses(func: &Function) -> Uses {
     let mut uses = Uses(vec![0; func.values.len()]);
     let mut bump = |v: ValueId| {
         let i = v.0 as usize;
@@ -116,7 +117,7 @@ pub(crate) fn fusible_cmps(
             unreachable!("arm above admits only compares");
         };
         let bit_test = match pred {
-            FusedSelPred::Int(p) if bit_tests => super::bittest::pick(block, p, lhs, rhs, uses),
+            FusedSelPred::Int(p) if bit_tests => bittest::pick(block, p, lhs, rhs, uses),
             _ => None,
         };
         let (lhs, bits) = match bit_test {

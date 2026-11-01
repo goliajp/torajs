@@ -23,7 +23,6 @@
 
 mod coalesce;
 pub mod compile;
-pub mod enc;
 pub mod frame;
 pub mod isa;
 pub mod linear_scan;

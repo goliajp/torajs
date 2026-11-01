@@ -43,8 +43,8 @@ pub(crate) fn widened_loads(func: &Function) -> HashSet<u32> {
 #[cfg(test)]
 mod tests {
     use crate::compile::compile_function;
-    use crate::enc;
     use crate::isa::Arm64;
+    use crate::isa::arm64::enc;
     use crate::reg::Gpr;
     use torajs_core::ssa::{BinOp, Function, InstKind, Operand, Terminator, Type};
 

@@ -28,7 +28,7 @@ use torajs_core::ssa::{
 
 /// What the instruction at one position emits instead.
 #[derive(Clone, Copy)]
-pub(super) enum Shrunk {
+pub(crate) enum Shrunk {
     /// a pair half a later instruction of the group emits
     Absorbed,
     /// `ashr _, 32` emitting `sxtw dst, w(x)`, with x
@@ -43,12 +43,12 @@ pub(super) enum Shrunk {
 /// when the function has nothing to shrink, so `emit` answers without
 /// a lookup.
 #[derive(Default)]
-pub(super) struct Low32 {
-    pub(super) at: Option<HashMap<(u32, u32), Shrunk>>,
+pub(crate) struct Low32 {
+    pub(crate) at: Option<HashMap<(u32, u32), Shrunk>>,
 }
 
 impl Low32 {
-    pub(super) fn plan(func: &Function, uses: &super::brfuse::Uses) -> Self {
+    pub(crate) fn plan(func: &Function, uses: &super::brfuse::Uses) -> Self {
         // every shrink needs an FpToInt32 or a `shl _, 32` to exist
         let seeded = func.blocks.iter().flat_map(|b| &b.insts).any(|i| {
             matches!(

@@ -14,7 +14,7 @@
 use torajs_core::ssa::{FuncId, InstKind, Module, Operand};
 use torajs_str::substr::{SUBSTR_LEN_OFF, SUBSTR_OFFSET_OFF, SUBSTR_PARENT_OFF};
 
-use crate::compile::slot::X_IMM12_MAX;
+use crate::isa::arm64::slot::X_IMM12_MAX;
 
 const APPEND_SUBSTR_NAME: &str = "__torajs_str_append_substr";
 
@@ -32,7 +32,7 @@ const fn max_field_off() -> u32 {
 /// The module's consuming substring append.
 #[derive(Debug, Clone, Copy)]
 pub struct StrAppendSubstr {
-    pub(super) func: FuncId,
+    pub(crate) func: FuncId,
 }
 
 impl StrAppendSubstr {
@@ -52,7 +52,7 @@ impl StrAppendSubstr {
         })
     }
 
-    /// Whether [`super::str_append_substr_emit::try_emit`] opens the call `kind` inline.
+    /// Whether [`crate::isa::arm64::inline_sites::str_append_substr_emit::try_emit`] opens the call `kind` inline.
     pub(crate) fn matches(self, kind: &InstKind) -> bool {
         matches!(
             kind,

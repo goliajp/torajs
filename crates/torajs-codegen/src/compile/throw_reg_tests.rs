@@ -1,7 +1,7 @@
 use super::throw_reg::Role;
 use super::{ModuleFacts, compile_function_at};
-use crate::enc::{movz_imm, ret};
 use crate::isa::Arm64;
+use crate::isa::arm64::enc::{movz_imm, ret};
 use crate::reg::Gpr;
 use crate::reloc::{CallTarget, Reloc, RelocKind};
 use torajs_core::ssa::{

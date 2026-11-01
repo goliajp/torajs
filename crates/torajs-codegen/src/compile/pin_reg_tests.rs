@@ -1,6 +1,6 @@
 use super::pin_reg::{PinRole, home};
 use super::{ModuleFacts, compile_function_at};
-use crate::enc::{add_imm, ldr_x_imm12, mov_x_reg};
+use crate::isa::arm64::enc::{add_imm, ldr_x_imm12, mov_x_reg};
 use crate::isa::{Arm64, Isa};
 use crate::reg::{Gpr, Reg};
 use torajs_core::ssa::{

@@ -2,10 +2,8 @@
 
 use torajs_core::ssa::{InstKind, Module};
 
-pub(super) mod promise_then;
-pub(super) mod promise_then_emit;
-pub(super) mod str_append_substr;
-pub(super) mod str_append_substr_emit;
+pub(crate) mod promise_then;
+pub(crate) mod str_append_substr;
 
 use super::arr_push::ArrPush;
 use super::substr_drop::SubstrDrop;
