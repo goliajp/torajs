@@ -24,4 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   how the user, admin and system trust settings of macOS decide a root.
 - `darwin::load` and `darwin::Error` (macOS only): the trusted roots of
   the three trust domains, through the Security framework opened with
-  `dlopen`.
+  `dlopen`. Each usage constraint of a non-empty trust settings array is
+  read (policy name and result), so a root a user or administrator
+  explicitly trusts is kept; `darwin::Error::Key` when the keys for that
+  reading cannot be created.

@@ -6,7 +6,7 @@
 //! framework is opened with `dlopen` on first use, so a program that never
 //! loads roots does not load the framework either.
 //!
-//! On macOS the crate resolves exactly eight Security / CoreFoundation
+//! On macOS the crate resolves exactly twelve Security / CoreFoundation
 //! symbols. They are the complete approved exception set for system
 //! frameworks; adding one needs a new approval.
 //!

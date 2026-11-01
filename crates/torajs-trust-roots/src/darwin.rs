@@ -6,11 +6,13 @@
 //! when [`load`] runs, not linked: a program that never loads roots never
 //! maps them.
 //!
-//! The eight symbols this module resolves read a trust settings array's
-//! length but not its dictionaries, so a certificate whose array is not
-//! empty is taken as [`Settings::Unread`] and refused. On a stock system
-//! every certificate of the system domain has an empty array, and the
-//! user and admin domains are empty.
+//! Each usage constraint of a trust settings array is read as
+//! security-framework reads it for rustls-native-certs: it applies to TLS
+//! server authentication unless its `kSecTrustSettingsPolicyName` names
+//! another policy than `sslServer`, and its `kSecTrustSettingsResult` is
+//! an integer when present. A null entry in the array, or a result that
+//! is not an integer, makes the settings [`Settings::Unread`], which
+//! refuses the certificate.
 //!
 //! ```no_run
 //! let roots = torajs_trust_roots::darwin::load()?;
@@ -18,15 +20,20 @@
 //! # Ok::<(), torajs_trust_roots::darwin::Error>(())
 //! ```
 
-// the eight Security / CoreFoundation symbols below are the complete
+// the twelve Security / CoreFoundation symbols below are the complete
 // approved exception set; adding one needs a new approval
 #![allow(unsafe_code)]
 
 use core::ffi::{CStr, c_char, c_void};
 use core::fmt;
 
+use alloc::vec::Vec;
+
 use crate::DerSet;
-use crate::trust_settings::{Decision, Merge, Settings};
+use crate::trust_settings::{Constraint, Decision, Merge, Settings};
+
+mod constraint;
+use constraint::Keys;
 
 type CFTypeRef = *const c_void;
 type CFIndex = isize;
@@ -52,6 +59,10 @@ type GetCount = unsafe extern "C" fn(CFTypeRef) -> CFIndex;
 type GetValue = unsafe extern "C" fn(CFTypeRef, CFIndex) -> CFTypeRef;
 type GetBytePtr = unsafe extern "C" fn(CFTypeRef) -> *const u8;
 type Release = unsafe extern "C" fn(CFTypeRef);
+type CreateString = unsafe extern "C" fn(CFTypeRef, *const c_char, u32) -> CFTypeRef;
+type DictionaryGet = unsafe extern "C" fn(CFTypeRef, CFTypeRef) -> CFTypeRef;
+type NumberGet = unsafe extern "C" fn(CFTypeRef, CFIndex, *mut c_void) -> u8;
+type Equal = unsafe extern "C" fn(CFTypeRef, CFTypeRef) -> u8;
 
 struct Api {
     copy_certificates: CopyCertificates,
@@ -62,6 +73,10 @@ struct Api {
     data_ptr: GetBytePtr,
     data_len: GetCount,
     release: Release,
+    create_string: CreateString,
+    dictionary_get: DictionaryGet,
+    number_get: NumberGet,
+    equal: Equal,
 }
 
 /// Why the roots could not be loaded.
@@ -78,6 +93,9 @@ pub enum Error {
     /// A certificate of a domain's trust settings has no DER encoding, so
     /// a setting that refuses it could not be applied.
     Certificate,
+    /// A key for reading the trust settings dictionaries could not be
+    /// created.
+    Key,
 }
 
 impl fmt::Display for Error {
@@ -87,6 +105,7 @@ impl fmt::Display for Error {
             Error::Symbol => f.write_str("a Security framework symbol is missing"),
             Error::Status(s) => write!(f, "SecTrustSettingsCopyCertificates failed: {s}"),
             Error::Certificate => f.write_str("a trusted certificate has no DER encoding"),
+            Error::Key => f.write_str("cannot create a trust settings key"),
         }
     }
 }
@@ -121,8 +140,9 @@ impl Api {
             };
         }
         // SAFETY: each pointer is the named export, whose C prototype in
-        // SecTrustSettings.h, SecCertificate.h, CFArray.h, CFData.h or
-        // CFBase.h is the function type it is cast to
+        // SecTrustSettings.h, SecCertificate.h, CFArray.h, CFData.h,
+        // CFString.h, CFDictionary.h, CFNumber.h or CFBase.h is the
+        // function type it is cast to
         unsafe {
             Ok(Api {
                 copy_certificates: cast!(
@@ -139,6 +159,10 @@ impl Api {
                 data_ptr: cast!(GetBytePtr, sym(cf, c"CFDataGetBytePtr")?),
                 data_len: cast!(GetCount, sym(cf, c"CFDataGetLength")?),
                 release: cast!(Release, sym(cf, c"CFRelease")?),
+                create_string: cast!(CreateString, sym(cf, c"CFStringCreateWithCString")?),
+                dictionary_get: cast!(DictionaryGet, sym(cf, c"CFDictionaryGetValue")?),
+                number_get: cast!(NumberGet, sym(cf, c"CFNumberGetValue")?),
+                equal: cast!(Equal, sym(cf, c"CFEqual")?),
             })
         }
     }
@@ -181,7 +205,7 @@ impl Api {
         }
     }
 
-    fn settings(&self, cert: CFTypeRef, domain: u32) -> Decision {
+    fn settings(&self, cert: CFTypeRef, domain: u32, keys: &Keys<'_>) -> Decision {
         let mut out: CFTypeRef = core::ptr::null();
         // SAFETY: a live SecCertificate and a valid out pointer
         let status = unsafe { (self.copy_trust_settings)(cert, domain, &mut out) };
@@ -192,11 +216,13 @@ impl Api {
             return Settings::Unread.decide();
         }
         let array = Owned(out, self);
-        // SAFETY: a live CFArray
-        if unsafe { (self.array_count)(array.0) } == 0 {
-            Settings::Constraints(&[]).decide()
-        } else {
-            Settings::Unread.decide()
+        let constraints: Option<Vec<Constraint>> = self
+            .array(&array)
+            .map(|dict| self.constraint(dict, keys))
+            .collect();
+        match constraints {
+            Some(c) => Settings::Constraints(&c).decide(),
+            None => Settings::Unread.decide(),
         }
     }
 }
@@ -208,11 +234,13 @@ impl Api {
 ///
 /// [`Error::Open`] or [`Error::Symbol`] when the frameworks cannot be
 /// used, [`Error::Status`] when a domain's certificates cannot be listed,
-/// [`Error::Certificate`] when one of them cannot be read. Any of these
+/// [`Error::Certificate`] when one of them cannot be read, [`Error::Key`]
+/// when the dictionary keys cannot be created. Any of these
 /// fails the whole load rather than dropping a domain, since a dropped
 /// domain could have refused a root that a later one trusts.
 pub fn load() -> Result<DerSet, Error> {
     let api = Api::resolve()?;
+    let keys = api.keys()?;
     let mut merge = Merge::new();
     for domain in DOMAINS {
         let mut certs: CFTypeRef = core::ptr::null();
@@ -238,7 +266,7 @@ pub fn load() -> Result<DerSet, Error> {
             if merge.is_decided(der) {
                 continue;
             }
-            merge.offer(der, api.settings(cert, domain));
+            merge.offer(der, api.settings(cert, domain, &keys));
         }
     }
     Ok(merge.into_trusted())

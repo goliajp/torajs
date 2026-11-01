@@ -48,20 +48,23 @@ for TLS server authentication with a `kSecTrustSettingsResult` of
 `trust_settings` holds this decision apart from the framework calls, so
 it is tested on every platform.
 
-The crate resolves eight symbols, the complete set it is allowed:
+Each constraint is read as security-framework reads it for
+rustls-native-certs: it applies to TLS server authentication unless its
+`kSecTrustSettingsPolicyName` names a policy other than `sslServer`, and
+its `kSecTrustSettingsResult` is read as an integer. A null entry in the
+array, or a result that is not an integer, refuses the certificate.
+
+The crate resolves twelve symbols, the complete set it is allowed:
 `SecTrustSettingsCopyCertificates`, `SecTrustSettingsCopyTrustSettings`,
 `SecCertificateCopyData`, `CFArrayGetCount`, `CFArrayGetValueAtIndex`,
-`CFDataGetBytePtr`, `CFDataGetLength` and `CFRelease`. They do not read the
-dictionaries inside a settings array, so a certificate whose array is not
-empty is refused, whatever it says. On a stock system every certificate of
-the system domain has an empty array and the user and admin domains are
-empty, so this refuses nothing there; a root a user or administrator
-explicitly marked as trusted is refused too.
+`CFDataGetBytePtr`, `CFDataGetLength`, `CFRelease`,
+`CFStringCreateWithCString`, `CFDictionaryGetValue`, `CFNumberGetValue` and
+`CFEqual`.
 
 ## Security model
 
 - `unsafe` is denied crate-wide and allowed only in `darwin`, around
-  `dlopen`, `dlsym` and the eight framework calls; each CoreFoundation
+  `dlopen`, `dlsym` and the twelve framework calls; each CoreFoundation
   object it copies is released once, when dropped.
 - A macOS load fails as a whole when a domain cannot be listed or one of
   its certificates cannot be read, rather than skipping it: a skipped
