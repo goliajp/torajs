@@ -5,6 +5,7 @@
 //! with its DER signature encoding.
 #![forbid(unsafe_code)]
 
+pub(crate) mod comb;
 pub(crate) mod der;
 pub(crate) mod keys;
 pub(crate) mod mul;
