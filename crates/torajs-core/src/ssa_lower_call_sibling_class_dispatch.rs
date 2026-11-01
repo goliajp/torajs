@@ -50,6 +50,19 @@ mod declaring;
 
 pub(crate) use declaring::declaring_class_fn;
 
+/// The receiver's class name, the body `method` resolves to on it, and
+/// that body's id; `None` when any of the three is missing.
+fn resolve(
+    ctx: &LowerCtx<'_>,
+    recv_id: ExprId,
+    method: &str,
+) -> Option<(String, String, crate::ssa::FuncId)> {
+    let cname = crate::ssa_lower_member_obj_field::class_name_of_expr(ctx, recv_id)?;
+    let fn_name = declaring_class_fn(ctx, &cname, method)?;
+    let fid = ctx.fn_table.get(&fn_name).copied()?;
+    Some((cname, fn_name, fid))
+}
+
 pub(crate) fn try_lower(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
@@ -76,40 +89,16 @@ pub(crate) fn try_lower(
         return None;
     }
 
-    // RFC 20260715-nominal-class-identity — dispatch on the receiver's
-    // NAME. The layout id is shared by every same-shaped class (and by
-    // a plain object literal), so a reverse lookup by shape answered
-    // whichever class registered first.
-    let Some(cname) = crate::ssa_lower_member_obj_field::class_name_of_expr(ctx, recv_id) else {
+    // Dispatch on the receiver's NAME: the layout id is shared by every
+    // same-shaped class (and by a plain object literal), so a reverse
+    // lookup by shape answered whichever class registered first.
+    let Some((cname, fn_name, fid)) = resolve(ctx, recv_id, &method_name) else {
         ctx.redispatch_lowered = Some((recv_id, recv_op));
         return None;
     };
-    let Some(fn_name) = declaring_class_fn(ctx, &cname, &method_name) else {
-        ctx.redispatch_lowered = Some((recv_id, recv_op));
-        return None;
-    };
-    let Some(fid) = ctx.fn_table.get(&fn_name).copied() else {
-        ctx.redispatch_lowered = Some((recv_id, recv_op));
-        return None;
-    };
-    // a receiver of a class type the lowering holds in an any (a cast
-    // of a map's value, `(m.get(k) as N).m()`) is no layout a typed
-    // call reads: the call goes by name, and finds the instance's own
-    // member, whichever class it was made from; a name the lane cannot
-    // reach (a private name) goes on to the next dispatcher
-    if boxed && crossing::lane_reaches(ctx.ast, &method_name) {
-        let site = (recv_id, recv_op);
-        return Some(crossing::by_name(
-            ctx,
-            (&cname, &method_name),
-            site,
-            args,
-            fid,
-        ));
-    }
+    // a class-typed receiver held in an any goes by name
     if boxed {
-        ctx.redispatch_lowered = Some((recv_id, recv_op));
-        return None;
+        return crossing::boxed(ctx, (&cname, &method_name), (recv_id, recv_op), args, fid);
     }
     // Polymorphic below the static class → the slot; otherwise the
     // resolved body is the only one an instance can be wearing.
