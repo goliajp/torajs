@@ -1,4 +1,5 @@
-//! The receiver-polymorphic twin of an object literal's accessor.
+//! The receiver-polymorphic twin of an object literal's method or
+//! accessor.
 //!
 //! `{ get g() { return this._v } }` lifts into a closure whose `__this`
 //! is typed by the literal's own nominal struct (`objlit_nominal`), so
@@ -7,6 +8,8 @@
 //! ORIGINAL receiver as `this`, and that receiver need not be the
 //! literal: an object inheriting from it (`Object.create(lit).g`), the
 //! receiver argument of `Reflect.get` / `Reflect.set`, a primitive.
+//! A method reading `this` meets the same receivers through
+//! §10.2.1.2 OrdinaryCallBindThis (`Object.create(mk()).m()`, `.call`).
 //! Such a receiver has no slot at that offset. The twin is the closure
 //! cloned with `__this` (and every other parameter) `any`, reading the
 //! receiver through the generic [[Get]] / [[Set]]; the mono adapter
@@ -45,13 +48,9 @@ pub(in crate::check_monomorph_any_widen) fn run(
     mono_decls: &mut Vec<Stmt>,
     retired: &HashSet<String>,
 ) -> bool {
-    // a nominal literal lists its accessor slots among its method fields
-    let accessor_slot = |f: &String| f.starts_with("__getter_") || f.starts_with("__setter_");
-    if !owned_ast
-        .objlit_method_fields
-        .values()
-        .any(|fs| fs.iter().any(accessor_slot))
-    {
+    // a nominal literal lists its methods and accessor slots among its
+    // method fields
+    if owned_ast.objlit_method_fields.values().all(Vec::is_empty) {
         return false;
     }
     // one look at each node: a node before `objlit_recv_scanned` is
@@ -63,9 +62,11 @@ pub(in crate::check_monomorph_any_widen) fn run(
     let from = owned_ast.objlit_recv_scanned;
     owned_ast.objlit_recv_scanned = owned_ast.exprs.len();
     let mut minted = false;
-    for (name, reads) in nominal_accessors(owned_ast, from) {
+    for (name, reads, accessor) in nominal_members(owned_ast, from) {
         if !reads {
-            owned_ast.objlit_thisfree_fns.insert(name);
+            if accessor {
+                owned_ast.objlit_thisfree_fns.insert(name);
+            }
             continue;
         }
         if !untwinned(c, retired, &name) {
@@ -99,24 +100,22 @@ pub(in crate::check_monomorph_any_widen) fn run(
 }
 
 /// The lifted closures, in arena order from node `from` on, standing in
-/// an object literal's `__getter_<p>` / `__setter_<p>` slot whose
-/// `__this` is the literal's nominal struct, each with whether its
-/// body reads it.
-fn nominal_accessors(ast: &Ast, from: usize) -> Vec<(String, bool)> {
-    let mut names: Vec<&str> = Vec::new();
+/// an object literal's method or `__getter_<p>` / `__setter_<p>` slot
+/// whose `__this` is the literal's nominal struct, each with whether its
+/// body reads it and whether it is an accessor.
+fn nominal_members(ast: &Ast, from: usize) -> Vec<(String, bool, bool)> {
+    let mut names: Vec<(&str, bool)> = Vec::new();
     for e in &ast.exprs[from.min(ast.exprs.len())..] {
         let Expr::ObjectLit { fields } = e else {
             continue;
         };
         for (key, v) in fields {
-            if !(key.starts_with("__getter_") || key.starts_with("__setter_")) {
-                continue;
-            }
+            let accessor = key.starts_with("__getter_") || key.starts_with("__setter_");
             if let Expr::Closure { fn_name, .. } = ast.get_expr(*v)
                 && !is_twin(fn_name)
-                && !names.contains(&fn_name.as_str())
+                && !names.iter().any(|(n, _)| n == fn_name)
             {
-                names.push(fn_name);
+                names.push((fn_name, accessor));
             }
         }
     }
@@ -128,14 +127,14 @@ fn nominal_accessors(ast: &Ast, from: usize) -> Vec<(String, bool)> {
         if let Stmt::FnDecl {
             name, params, body, ..
         } = s
-            && names.contains(&name.as_str())
+            && names.iter().any(|(n, _)| n == name)
         {
             decls.insert(name, (params, body));
         }
     }
     names
         .into_iter()
-        .filter_map(|n| {
+        .filter_map(|(n, accessor)| {
             let (params, body) = decls.get(n)?;
             params
                 .iter()
@@ -149,6 +148,7 @@ fn nominal_accessors(ast: &Ast, from: usize) -> Vec<(String, bool)> {
                     (
                         n.to_string(),
                         body_reads(ast, body, "__this") != NameRead::No,
+                        accessor,
                     )
                 })
         })
