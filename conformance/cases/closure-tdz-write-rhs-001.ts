@@ -37,6 +37,24 @@ function* gen(): Generator<string> {
 }
 for (const v of gen()) console.log("gen", v);
 
+// a write inside a write's right-hand side: the inner write runs its own
+// right-hand side and throws at its PutValue, a read throws where it stands
+function nest(): void {
+  const twice = (): void => { x = (x = side()); };
+  const other = (): void => { x = (y = side() + x); };
+  const add = (): void => { x += (x = side()); };
+  try { twice(); } catch (e) { report("nest twice", e); }
+  try { other(); } catch (e) { report("nest other", e); }
+  try { add(); } catch (e) { report("nest add", e); }
+  let x: number = 5;
+  let y: number = 7;
+  twice();
+  other();
+  add();
+  console.log("nest", x, y);
+}
+nest();
+
 async function later(): Promise<void> {
   const grow = (): void => { arr = list().concat(arr); };
   try { grow(); } catch (e) { report("async grow", e); }

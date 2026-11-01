@@ -13,6 +13,15 @@ gen bump true
 list
 side
 gen 9,1 2
+side
+nest twice true
+side
+nest other true
+nest add true
+side
+side
+side
+nest 3 2
 list
 switch grow true
 switch 1,2

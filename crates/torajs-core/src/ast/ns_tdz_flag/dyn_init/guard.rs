@@ -5,8 +5,7 @@
 //! `boolean` so the guard is a compare and a branch, and nothing of it
 //! is left to hold once it passes.
 
-use crate::ast::clone_body::BodyCloner;
-use crate::ast::desugar_generators_tdz_flag::Site;
+use crate::ast::desugar_generators_tdz_flag::{Site, dead_copy};
 use crate::ast::{Ast, BinOp, Expr, ExprId, Param, Stmt};
 
 /// `function <raise>(m: string): boolean { throw __new_ReferenceError(m) }`
@@ -75,23 +74,28 @@ fn check(ast: &mut Ast, gate: &Gate<'_>, name: &str, before: Option<ExprId>) -> 
 
 /// The site, in place, becomes `(<check>, <site>)`: the site itself
 /// runs only once the binding is initialized, so its value is the one
-/// it always had.
-pub(super) fn rewrite(ast: &mut Ast, site: Site, name: &str, gate: &Gate<'_>) {
+/// it always had. `done` holds the binding's writes already rewritten,
+/// `(node, site)`: a later write's copy keeps only their checks.
+pub(super) fn rewrite(
+    ast: &mut Ast,
+    site: Site,
+    name: &str,
+    gate: &Gate<'_>,
+    done: &mut Vec<(ExprId, ExprId)>,
+) {
     let (node, before) = match site {
         Site::Read(eid) => (eid, None),
         // the right-hand side is evaluated before the PutValue that
         // throws (§13.15.2 step 1.f): the dead arm evaluates its own
         // copy, taken once the sites inside it are rewritten
-        Site::Write { assign, value } => {
-            let mut cloner = BodyCloner::new(ast);
-            let copy = cloner.clone_expr(value);
-            crate::ast::clone_body_tables::migrate(&mut cloner);
-            (assign, Some(copy))
-        }
+        Site::Write { assign, value } => (assign, Some(dead_copy(ast, value, done))),
         Site::Incr { node, .. } => (node, None),
     };
     let left = check(ast, gate, name, before);
     let site = ast.exprs[node.0 as usize].clone();
     let right = ast.add_expr(site);
     ast.exprs[node.0 as usize] = Expr::Sequence { left, right };
+    if before.is_some() {
+        done.push((node, right));
+    }
 }
