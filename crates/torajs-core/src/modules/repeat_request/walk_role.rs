@@ -25,17 +25,26 @@ pub(in crate::modules) fn walk_roles(
     static_phase: bool,
     ns_star_feed: bool,
 ) -> ((bool, bool), Option<String>, Vec<Option<String>>) {
+    let dyn_alias = namespace_alias
+        .as_ref()
+        .filter(|a| entry_seed.dyn_roots.iter().any(|(_, n)| n == *a));
+    // a body an `import()` candidate already holds evaluates through its
+    // eval fn, a deferred namespace's included (`defer_phase::land`)
+    let held_by_dyn = st.defer.dyn_owned.contains_key(target_path);
     let (evaluate, defer_body) = evaluation_role(
         &mut st.injected_names,
         target_path,
         entry_seed.entry_path.as_deref(),
         side_effect_only,
         static_phase,
-        namespace_alias
-            .as_ref()
-            .is_some_and(|a| entry_seed.dyn_roots.iter().any(|(_, n)| n == a)),
-        st.defer.walking.is_some(),
+        dyn_alias.is_some(),
+        st.defer.walking.is_some() && !held_by_dyn,
     );
+    if let Some(alias) = dyn_alias.filter(|_| defer_body) {
+        st.defer
+            .dyn_owned
+            .insert(target_path.to_path_buf(), alias.clone());
+    }
     let repeat_default_field = default_binding::settle_walk_default(
         lib_section,
         namespace_alias,

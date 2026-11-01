@@ -66,6 +66,10 @@ pub(super) struct DeferState {
     pub(super) walking: Option<usize>,
     waiting: Vec<Waiting>,
     waiting_of: HashMap<PathBuf, usize>,
+    /// The modules whose body an `import()` candidate collected (one
+    /// only an `import()` reached before a deferred request did), with
+    /// the candidate's namespace alias.
+    pub(super) dyn_owned: HashMap<PathBuf, String>,
 }
 
 impl DeferState {

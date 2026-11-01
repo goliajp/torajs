@@ -41,13 +41,22 @@ pub(in crate::modules) fn land_groups(
     let mut head = parse_helpers(ast);
     for (u, unit) in plan.units.iter().enumerate() {
         let mut body: Vec<Stmt> = Vec::new();
-        if let Some(k) = unit.waiting {
-            for r in graph.eval_requests(&unit.path) {
-                if let Some(v) = plan.waiting_unit(r) {
-                    body.push(Stmt::Expr(eval_call(ast, v, false)));
+        match unit.waiting {
+            Some(k) => {
+                for r in graph.eval_requests(&unit.path) {
+                    if let Some(v) = plan.waiting_unit(r) {
+                        body.push(Stmt::Expr(eval_call(ast, v, false)));
+                    } else if let Some(alias) = d.dyn_owned.get(r) {
+                        body.push(Stmt::Expr(dyn_eval_call(ast, alias)));
+                    }
+                }
+                body.extend(d.waiting[k].body.iter().cloned());
+            }
+            None => {
+                if let Some(alias) = d.dyn_owned.get(&unit.path) {
+                    body.push(Stmt::Expr(dyn_eval_call(ast, alias)));
                 }
             }
-            body.extend(d.waiting[k].body.iter().cloned());
         }
         head.push(memo_decl(ast, &memo_name(u), unit.blocked));
         head.push(Stmt::FnDecl {
@@ -121,6 +130,18 @@ fn eval_call(ast: &mut Ast, u: usize, read: bool) -> crate::ast::ExprId {
     let read = ast.add_expr(Expr::Bool(read));
     let args = vec![ident(ast, &memo_name(u)), ident(ast, &body_name(u)), read];
     ast.add_expr(Expr::Call { callee, args })
+}
+
+/// `__dyn_eval_<k>()` — an `import()` candidate's memoized evaluation
+/// (`dyn_import_dispatcher::synth_eval_fn`), which throws the error it
+/// stored.
+fn dyn_eval_call(ast: &mut Ast, alias: &str) -> crate::ast::ExprId {
+    let suffix = alias.trim_start_matches("__dyn_ns_");
+    let callee = ident(ast, &format!("__dyn_eval_{suffix}"));
+    ast.add_expr(Expr::Call {
+        callee,
+        args: Vec::new(),
+    })
 }
 
 /// `let <src> = { … }` over the fields a module's first namespace walk
