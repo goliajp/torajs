@@ -73,7 +73,7 @@ pub(super) fn pass_args(
 ) {
     let lanes = arg_lanes(args, alloc, param_types);
     // Stack lanes first: their materializes read arbitrary homes
-    // (which may include an ARG_RET register a later reg-lane move
+    // (which may include an ARG register a later reg-lane move
     // would overwrite), while the stores themselves only touch the
     // outgoing area at [sp, #j*8] — carved into this frame's bottom by
     // `allocate_linear_scan`, so sp does not move.

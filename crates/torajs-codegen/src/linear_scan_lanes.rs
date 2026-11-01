@@ -1,7 +1,7 @@
-//! AAPCS64 lane bookkeeping for the linear-scan sweep — which register
-//! each parameter arrives in, and whether the return value may be
-//! parked in the lane it shares with the first parameter, and the moves
-//! that bring each parameter from its lane to its final home.
+//! Lane bookkeeping for the linear-scan sweep — which register each
+//! parameter arrives in, whether the return value may be parked in the
+//! return register, and the moves that bring each parameter from its
+//! lane to its final home.
 
 use torajs_core::ssa::id_hash::HashMap;
 
@@ -12,8 +12,8 @@ use crate::liveness::Interval;
 use crate::reg::Reg;
 use crate::value_map::ValueMap;
 
-/// One value's AAPCS64 §5.4.2 lane: an argument register, or a stack
-/// slot when its register class is exhausted. Stack slots number in
+/// One value's argument lane: an argument register, or a stack slot
+/// when its register class is exhausted. Stack slots number in
 /// declaration order at 8 bytes each, based at the call-moment SP —
 /// both sides classify the same sequence with [`classify_lanes`], so
 /// caller stores and callee loads agree by construction.
@@ -24,11 +24,11 @@ pub(crate) enum ArgLane {
     Stack(u32),
 }
 
-/// Classify a parameter / argument sequence into AAPCS64 lanes:
-/// ints/ptrs consume `ARG_RET` in order, floats `FP_ARG_RET`; each
-/// value past its class's 8 registers takes the next stack slot
-/// (stages C.14/C.17 — every stack arg is 8-byte-sized here, so the
-/// two collapse to one slot counter).
+/// Classify a parameter / argument sequence into lanes: ints/ptrs
+/// consume `I::ARG` in order, floats `I::FP_ARG`; each value past its
+/// class's `I::ARG.len()` / `I::FP_ARG.len()` registers takes the next
+/// stack slot (every stack arg is 8-byte-sized here, so the two classes
+/// share one slot counter).
 pub(crate) fn classify_lanes<I: Isa>(is_fp_seq: impl Iterator<Item = bool>) -> Vec<ArgLane> {
     let mut gpr_idx = 0usize;
     let mut fpr_idx = 0usize;
@@ -36,9 +36,9 @@ pub(crate) fn classify_lanes<I: Isa>(is_fp_seq: impl Iterator<Item = bool>) -> V
     is_fp_seq
         .map(|is_fp| {
             let (idx, exhausted) = if is_fp {
-                (&mut fpr_idx, I::FP_ARG_RET.len())
+                (&mut fpr_idx, I::FP_ARG.len())
             } else {
-                (&mut gpr_idx, I::ARG_RET.len())
+                (&mut gpr_idx, I::ARG.len())
             };
             if *idx >= exhausted {
                 let j = stack_slot;
@@ -46,9 +46,9 @@ pub(crate) fn classify_lanes<I: Isa>(is_fp_seq: impl Iterator<Item = bool>) -> V
                 return ArgLane::Stack(j);
             }
             let lane = if is_fp {
-                ArgLane::Reg(Reg::Fpr(I::FP_ARG_RET[*idx]))
+                ArgLane::Reg(Reg::Fpr(I::FP_ARG[*idx]))
             } else {
-                ArgLane::Reg(Reg::Gpr(I::ARG_RET[*idx]))
+                ArgLane::Reg(Reg::Gpr(I::ARG[*idx]))
             };
             *idx += 1;
             lane
@@ -56,8 +56,8 @@ pub(crate) fn classify_lanes<I: Isa>(is_fp_seq: impl Iterator<Item = bool>) -> V
         .collect()
 }
 
-/// AAPCS64 param lanes for the sweep — register params as
-/// `vid → Reg`, stack params (past the 8-per-class registers) as
+/// Param lanes for the sweep — register params as `vid → Reg`, stack
+/// params (past their class's `I::ARG` / `I::FP_ARG` registers) as
 /// `vid → stack slot index`.
 pub(crate) fn param_lanes<I: Isa>(func: &Function) -> (HashMap<u32, Reg>, HashMap<u32, u32>) {
     let is_fp_seq = func.params.iter().map(|p| {
@@ -83,35 +83,53 @@ pub(crate) fn param_lanes<I: Isa>(func: &Function) -> (HashMap<u32, Reg>, HashMa
     (regs, stack)
 }
 
-/// Whether the return value may be parked directly in `reg` — X0 or
-/// V0, the ABI sink `emit_terminator::Ret` reads from.
+/// Whether the return value may be parked directly in `reg` — the
+/// ISA's `RET` or `FP_RET`, the ABI sink `emit_terminator::Ret` reads
+/// from.
 ///
-/// That lane is also the FIRST PARAM's. A param that doesn't cross a
-/// call stays in its arg register and is never pushed onto `active`,
-/// and neither is a return value parked here, so the sweep cannot see
-/// the clash on its own: X0 would hold both the incoming argument and
-/// the outgoing result. A callee-free body that reads its parameter
-/// after the result is first written then reads the result instead —
-/// `leaf_count(parents)` over a widened `number[]` put `count = 0` on
-/// top of `parents`, and the next element read dereferenced 0.
+/// Never when `reg` is a reserved scratch register: the emitters
+/// overwrite those between any two instructions.
+///
+/// On AArch64 that lane is also the FIRST PARAM's. A param that doesn't
+/// cross a call stays in its arg register and is never pushed onto
+/// `active`, and neither is a return value parked here, so the sweep
+/// cannot see the clash on its own: X0 would hold both the incoming
+/// argument and the outgoing result. A callee-free body that reads its
+/// parameter after the result is first written then reads the result
+/// instead — `leaf_count(parents)` over a widened `number[]` put
+/// `count = 0` on top of `parents`, and the next element read
+/// dereferenced 0.
 ///
 /// `false` sends the value through the general allocator instead;
-/// `emit_terminator::Ret` moves it into X0/V0 at the actual ret, and
-/// its `if src != X0/V0 { mov }` is idempotent, so a value the
-/// allocator happens to place there still costs nothing.
-pub(crate) fn ret_lane_free(
+/// `emit_terminator::Ret` moves it into the return register at the
+/// actual ret, and that move is skipped when the source already is the
+/// return register, so a value the allocator happens to place there
+/// still costs nothing.
+pub(crate) fn ret_lane_free<I: Isa>(
     func: &Function,
     reg: Reg,
     ret_interval: Interval,
     intervals: &HashMap<u32, Interval>,
     by_value: &ValueMap<Reg>,
 ) -> bool {
-    !func.params.iter().any(|p| {
-        by_value.get(&p.0) == Some(&reg)
-            && intervals
-                .get(&p.0)
-                .is_some_and(|pi| pi.start <= ret_interval.end && ret_interval.start <= pi.end)
-    })
+    !reserved_scratch::<I>(reg)
+        && !func.params.iter().any(|p| {
+            by_value.get(&p.0) == Some(&reg)
+                && intervals
+                    .get(&p.0)
+                    .is_some_and(|pi| pi.start <= ret_interval.end && ret_interval.start <= pi.end)
+        })
+}
+
+/// Whether `reg` is one of the ISA's reserved scratch registers, which
+/// the emitters may overwrite at any instruction: no value can stay in
+/// one.
+pub(crate) fn reserved_scratch<I: Isa>(reg: Reg) -> bool {
+    match reg {
+        Reg::Gpr(g) => I::RESERVED_OP_SCRATCH.contains(&g),
+        Reg::Fpr(f) => I::FP_RESERVED_OP_SCRATCH.contains(&f),
+        Reg::SpillGpr(_) | Reg::SpillFpr(_) => false,
+    }
 }
 
 /// Register moves `(arg_reg, home)` and stack loads `(slot, home)` that
@@ -143,7 +161,7 @@ pub(crate) fn param_entries(
         }
         let arg_reg = *param_arg_reg
             .get(&vid)
-            .expect("param must have an AAPCS64 arg register");
+            .expect("param must have an ABI arg register");
         if final_reg != arg_reg {
             param_entry_moves.push((arg_reg, final_reg));
         }

@@ -24,8 +24,11 @@ pub(super) fn open_block<'a>(
     match block_alloc(shrink, block.id, alloc) {
         Some((alloc, pre)) => (alloc, if pre { frameless } else { frame }),
         None => {
+            let sw = shrink
+                .as_ref()
+                .expect("only a save point opens the frame here");
             frame.emit_prologue(bytes);
-            emit_param_entry_moves(bytes, alloc);
+            emit_param_entry_moves(bytes, &sw.entry_moves);
             (alloc, frame)
         }
     }

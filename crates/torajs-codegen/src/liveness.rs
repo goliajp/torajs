@@ -74,8 +74,8 @@
 //! that reads it. A param read last before the first call therefore
 //! ends there and keeps its argument register instead of taking a
 //! callee-saved one. The reads that are not operands all happen while
-//! the param is still in its argument register: the cluster entry's
-//! x27 / x28 loads right after the prologue, and the frameless blocks
+//! the param is still in its argument register: the pin cluster's
+//! entry loads right after the prologue, and the frameless blocks
 //! ahead of a shrink-wrap save point, which `shrink_wrap` keeps from
 //! writing a relocated param's register.
 
@@ -136,8 +136,8 @@ pub fn compute_liveness(func: &Function) -> (HashMap<u32, Interval>, BlockLivene
     // Params are live from before any inst executes — model that as
     // index 0. Any subsequent use will extend `end` past 0; a param
     // that's never used keeps `end == 0` (immediately dead, but the
-    // allocator still needs an AAPCS64 arg-lane register for the
-    // call-frame entry).
+    // allocator still needs its arg-lane register for the call-frame
+    // entry).
     for &p in &func.params {
         out[p.0 as usize] = Some(Interval { start: 0, end: 0 });
     }

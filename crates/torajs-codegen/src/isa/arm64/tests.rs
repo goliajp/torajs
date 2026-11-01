@@ -3,9 +3,9 @@ use crate::isa::Isa;
 use crate::reg::{Fpr, Gpr};
 
 #[test]
-fn arg_ret_covers_x0_x7() {
-    assert_eq!(Arm64::ARG_RET[0], Gpr::X0);
-    assert_eq!(Arm64::ARG_RET[7], Gpr::X7);
+fn args_cover_x0_x7() {
+    assert_eq!(Arm64::ARG[0], Gpr::X0);
+    assert_eq!(Arm64::ARG[7], Gpr::X7);
 }
 
 #[test]
@@ -40,7 +40,7 @@ fn caller_saved_pool_excludes_x0_scratch_and_ip() {
         &Arm64::CALLER_SAVED_SCRATCH[..3],
         &[Gpr::X13, Gpr::X14, Gpr::X15]
     );
-    for r in &Arm64::ARG_RET[1..] {
+    for r in &Arm64::ARG[1..] {
         assert!(Arm64::CALLER_SAVED_SCRATCH.contains(r), "{r:?}");
     }
 }
@@ -85,9 +85,15 @@ fn caller_and_callee_pools_are_disjoint() {
 }
 
 #[test]
-fn fp_arg_ret_covers_v0_v7() {
-    assert_eq!(Arm64::FP_ARG_RET[0], Fpr::V0);
-    assert_eq!(Arm64::FP_ARG_RET[7], Fpr::V7);
+fn fp_args_cover_v0_v7() {
+    assert_eq!(Arm64::FP_ARG[0], Fpr::V0);
+    assert_eq!(Arm64::FP_ARG[7], Fpr::V7);
+}
+
+#[test]
+fn returns_ride_the_first_argument_lanes() {
+    assert_eq!(Arm64::RET, Arm64::ARG[0]);
+    assert_eq!(Arm64::FP_RET, Arm64::FP_ARG[0]);
 }
 
 #[test]
@@ -156,7 +162,7 @@ fn every_pooled_gpr_is_a_general_register_whose_field_is_its_number() {
     // masks shift by `number()`; SP (31) or XZR (32) in a pool would
     // land on the wrong bit, or encode as the other one
     let pools: [&[Gpr]; 5] = [
-        Arm64::ARG_RET,
+        Arm64::ARG,
         Arm64::RESERVED_OP_SCRATCH,
         Arm64::CALLER_SAVED_SCRATCH,
         Arm64::CALLEE_SAVED_SCRATCH,
@@ -173,7 +179,7 @@ fn every_pooled_gpr_is_a_general_register_whose_field_is_its_number() {
 fn every_pooled_fpr_field_is_its_number() {
     // v31 is a real register, so the bound is the 32-bit mask
     let pools: [&[Fpr]; 4] = [
-        Arm64::FP_ARG_RET,
+        Arm64::FP_ARG,
         Arm64::FP_RESERVED_OP_SCRATCH,
         Arm64::FP_CALLER_SAVED_SCRATCH,
         Arm64::FP_CALLEE_SAVED_SCRATCH,

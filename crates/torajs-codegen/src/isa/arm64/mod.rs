@@ -135,7 +135,7 @@ pub struct Arm64;
 
 impl Isa for Arm64 {
     /// x0..x7; x0 holds the integer / pointer return value.
-    const ARG_RET: &'static [Gpr] = &[
+    const ARG: &'static [Gpr] = &[
         Gpr::X0,
         Gpr::X1,
         Gpr::X2,
@@ -199,7 +199,7 @@ impl Isa for Arm64 {
     ];
 
     /// v0..v7; `v0` (`d0`) holds the f64 return value.
-    const FP_ARG_RET: &'static [Fpr] = &[
+    const FP_ARG: &'static [Fpr] = &[
         Fpr::V0,
         Fpr::V1,
         Fpr::V2,
@@ -248,6 +248,9 @@ impl Isa for Arm64 {
         Fpr::V14,
         Fpr::V15,
     ];
+
+    const RET: Gpr = Gpr::X0;
+    const FP_RET: Fpr = Fpr::V0;
 
     const THROW_REG: Gpr = Gpr::X21;
 

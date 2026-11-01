@@ -48,11 +48,12 @@ pub struct Assignment {
     /// Bitmask (`Fpr::number`) of callee-saved FPRs used for call-crossing
     /// f64 values (mirrors `used_callee_gpr_mask`).
     pub used_callee_fpr_mask: u32,
-    /// Entry moves for params whose live interval crosses a call: the
-    /// AAPCS64 arg register is caller-saved and would be clobbered, so
-    /// the allocator relocates the param to a callee-saved register
-    /// (or a spill slot) and records `(arg_reg, dst)` here. The
-    /// compiler emits these right after the prologue, before the body.
+    /// Entry moves for params whose live interval crosses a call, or
+    /// that arrive in a reserved scratch register: the arg register
+    /// would be clobbered, so the allocator relocates the param to a
+    /// callee-saved register (or a spill slot) and records
+    /// `(arg_reg, dst)` here. The compiler emits these right after the
+    /// prologue, before the body.
     pub param_entry_moves: Vec<(Reg, Reg)>,
     /// Entry loads for stack params (the 9th+ argument of a register
     /// class arrives in the caller's outgoing area, not a register):
@@ -225,14 +226,14 @@ impl Assignment {
     }
 }
 
-/// `true` iff the instruction is a call clobber site: a `BL`, or a
+/// `true` iff the instruction is a call clobber site: a call, or a
 /// canned loop clobbering the same registers (`ssa::lowers_to_call`
-/// lists them). Every one makes the prologue save FP/LR.
+/// lists them). Every one makes the prologue save the frame record.
 pub(crate) fn inst_emits_bl(kind: &InstKind) -> bool {
     torajs_core::ssa::lowers_to_call(kind)
 }
 
-/// How often a call site's `bl` actually runs, as a divisor of its
+/// How often a call site actually calls, as a divisor of its
 /// slot frequency: a release calls only on its slow arm (the last
 /// reference, or a cell that may need buffering as a cycle root), a
 /// cell allocation or free only when the thread cache's row is empty
@@ -273,15 +274,10 @@ fn type_size_bytes(ty: &Type) -> u32 {
     }
 }
 
-/// Collect every `ValueId` referenced as a ret target across all
-/// blocks (multi-block functions can have multiple `Ret(Some(...))`
-/// sites — each branch path produces its own ret value).
-///
-/// All such values share the AAPCS64 ret register slot because they
-/// are mutually exclusive at runtime: only one Ret fires per
-/// function invocation, so they can share one physical register
-/// (x0 for int/ptr, v0 for F64). Within-block aliasing is not a concern under SSA
-/// single-assignment semantics + per-block control-flow boundary.
+/// Every `ValueId` a `Ret(Some(..))` returns, across all blocks. They
+/// share the ISA's return register (`I::RET` for int / ptr,
+/// `I::FP_RET` for F64): only one Ret fires per invocation, and SSA
+/// single assignment rules out aliasing within a block.
 pub(crate) fn collect_ret_value_ids(func: &Function) -> HashSet<u32> {
     let mut out = HashSet::default();
     for block in &func.blocks {

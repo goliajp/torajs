@@ -90,7 +90,7 @@ pub fn emit_call_indirect(
     // by the argument setup: park it first.
     let parked = match fn_ptr {
         Operand::Value(v) if alloc.contains(*v) => match alloc.of(*v) {
-            Reg::Gpr(g) if Arm64::ARG_RET.contains(&g) => {
+            Reg::Gpr(g) if Arm64::ARG.contains(&g) => {
                 write_u32(bytes, mov_x_reg(Gpr::X12, g));
                 Some(Gpr::X12)
             }

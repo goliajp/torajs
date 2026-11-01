@@ -8,6 +8,7 @@ use torajs_core::ssa::{
 
 mod call_crossing;
 mod pools;
+mod reserved_lanes;
 mod spill;
 
 /// One-inst baseline: `fn f() -> i64 { 1 + 2 }`. v0 is the ret
@@ -39,7 +40,7 @@ fn ls_one_plus_two_returns_x0() {
 }
 
 /// Stack params: `fn nine(a..i) -> i64 { i }` — the 9th int param
-/// has no ARG_RET lane; the allocator hands it a home and records
+/// has no ARG lane; the allocator hands it a home and records
 /// an entry load from incoming slot 0.
 #[test]
 fn ls_ninth_param_gets_stack_entry_load() {

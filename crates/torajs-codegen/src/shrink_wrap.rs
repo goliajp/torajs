@@ -10,7 +10,12 @@
 //! The blocks the save point does not dominate run before it; they
 //! are emitted with a bare `ret`. A param the allocator relocated out
 //! of its argument register (the entry move the prologue is followed
-//! by) is read from that argument register there instead.
+//! by) is read from that argument register there instead. A param that
+//! arrives in a reserved scratch register cannot stay there, since the
+//! frameless blocks use reserved scratch as the emitters' temporaries:
+//! one move, first thing on entry, carries it into a caller-saved pool
+//! register those blocks leave alone, and the save point's entry move
+//! reads it from there.
 //!
 //! The save point is taken only when the blocks before it can never
 //! run after it: every predecessor of the save point runs before it,
@@ -26,6 +31,7 @@ use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::{BlockId, Function, InstKind, Operand, Terminator, visit_value_operands};
 
 use crate::isa::Isa;
+use crate::linear_scan_lanes::reserved_scratch;
 use crate::reg::Reg;
 use crate::regalloc::{Assignment, inst_emits_bl};
 
@@ -34,15 +40,23 @@ pub(crate) struct ShrinkWrap {
     pub save: BlockId,
     /// Blocks that run before the prologue (by id).
     pub pre: HashSet<u32>,
-    /// `alloc` with each relocated param homed in its argument register.
+    /// `alloc` with each relocated param homed where it arrives: its
+    /// argument register, or the register `stage_moves` carried it to.
     pub pre_alloc: Assignment,
+    /// `(arg_reg, staging_reg)` moves emitted on entry ahead of every
+    /// block, one per param arriving in reserved scratch. Their targets
+    /// are no param's register, so the moves run in any order.
+    pub stage_moves: Vec<(Reg, Reg)>,
+    /// `alloc.param_entry_moves` as the save point runs them: a staged
+    /// param moves from its staging register.
+    pub entry_moves: Vec<(Reg, Reg)>,
 }
 
 pub(crate) fn plan<I: Isa>(func: &Function, alloc: &Assignment) -> Option<ShrinkWrap> {
     if !alloc.stack_param_entry_loads.is_empty() || func.blocks.len() < 2 {
         return None;
     }
-    let arrivals: HashMap<u32, Reg> = func
+    let mut arrivals: HashMap<u32, Reg> = func
         .params
         .iter()
         .filter(|p| alloc.contains(**p))
@@ -89,6 +103,11 @@ pub(crate) fn plan<I: Isa>(func: &Function, alloc: &Assignment) -> Option<Shrink
             }
         }
     }
+    let stage_moves = if I::ARG_IN_RESERVED {
+        stage_reserved_arrivals::<I>(func, alloc, &pre, &mut arrivals)?
+    } else {
+        Vec::new()
+    };
     let clobbers_arrival = func
         .blocks
         .iter()
@@ -97,12 +116,72 @@ pub(crate) fn plan<I: Isa>(func: &Function, alloc: &Assignment) -> Option<Shrink
     if clobbers_arrival {
         return None;
     }
+    let entry_moves = alloc
+        .param_entry_moves
+        .iter()
+        .map(|&(src, dst)| {
+            let staged = stage_moves.iter().find(|(from, _)| *from == src);
+            (staged.map_or(src, |&(_, to)| to), dst)
+        })
+        .collect();
     let homes: Vec<(u32, Reg)> = arrivals.into_iter().collect();
     Some(ShrinkWrap {
         save,
         pre,
         pre_alloc: alloc.with_homes(&homes),
+        stage_moves,
+        entry_moves,
     })
+}
+
+/// Re-point each arrival in a reserved scratch register at a caller-saved
+/// pool register and return the moves that carry the params there. A
+/// staging register is no param's arrival register or home, and no
+/// value defined before the save point is homed in it, so nothing ahead
+/// of the save point writes it and no move clobbers another's source.
+/// None when a class's pool has no such register left.
+fn stage_reserved_arrivals<I: Isa>(
+    func: &Function,
+    alloc: &Assignment,
+    pre: &HashSet<u32>,
+    arrivals: &mut HashMap<u32, Reg>,
+) -> Option<Vec<(Reg, Reg)>> {
+    if !arrivals.values().any(|r| reserved_scratch::<I>(*r)) {
+        return Some(Vec::new());
+    }
+    let mut taken: Vec<Reg> = arrivals.values().copied().collect();
+    let homes = func.params.iter().copied().chain(
+        func.blocks
+            .iter()
+            .filter(|b| pre.contains(&b.id.0))
+            .flat_map(|b| b.insts.iter().filter_map(|i| i.result)),
+    );
+    taken.extend(homes.filter(|v| alloc.contains(*v)).map(|v| alloc.of(v)));
+    let mut moves = Vec::new();
+    for p in &func.params {
+        let Some(&src) = arrivals.get(&p.0) else {
+            continue;
+        };
+        if !reserved_scratch::<I>(src) {
+            continue;
+        }
+        let free = |r: &Reg| !taken.contains(r);
+        let to = match src {
+            Reg::Gpr(_) => I::CALLER_SAVED_SCRATCH
+                .iter()
+                .map(|g| Reg::Gpr(*g))
+                .find(free),
+            Reg::Fpr(_) => I::FP_CALLER_SAVED_SCRATCH
+                .iter()
+                .map(|f| Reg::Fpr(*f))
+                .find(free),
+            Reg::SpillGpr(_) | Reg::SpillFpr(_) => unreachable!("a param arrives in a register"),
+        }?;
+        taken.push(to);
+        moves.push((src, to));
+        arrivals.insert(p.0, to);
+    }
+    Some(moves)
 }
 
 fn needs_frame<I: Isa>(
@@ -142,9 +221,10 @@ fn needs_frame<I: Isa>(
 /// itself must not read the param either — the allocator never hands an
 /// inst a result register equal to one of its operands, and emitters
 /// rely on that. The usual case is a base case returning a fresh value
-/// in x0 / d0, the first param's own register. Reads are judged by SSA
-/// index: a fusion that emits an absorbed inst's operand reads at a
-/// later inst must read them before it writes its result register.
+/// in the return register, on some targets the first param's own one.
+/// Reads are judged by SSA index: a fusion that emits an absorbed
+/// inst's operand reads at a later inst must read them before it
+/// writes its result register.
 fn block_clobbers_arrival(
     block: &torajs_core::ssa::Block,
     alloc: &Assignment,
@@ -371,5 +451,152 @@ mod tests {
         let func = countdown(true);
         let alloc = allocate_linear_scan::<Arm64>(&func);
         assert!(plan::<Arm64>(&func, &alloc).is_none());
+    }
+
+    /// `f(a, n) { if (n < 2) return n; return f(n - 1) + n + a }` under
+    /// a convention whose second argument register, x10, is reserved
+    /// scratch: the frameless entry and base case read `n`, which the
+    /// emitters' temporaries would overwrite in x10.
+    #[test]
+    fn a_param_arriving_in_reserved_scratch_is_staged_ahead_of_the_frameless_blocks() {
+        use crate::isa::test_isa::TestIsa;
+        use crate::linear_scan_lanes::reserved_scratch;
+        let mut func = countdown(false);
+        func.params.insert(0, ValueId(6));
+        func.values
+            .extend([Type::I64, Type::I64, Type::I64].map(|ty| ValueInfo { ty, name: None }));
+        let rec = &mut func.blocks[2];
+        rec.insts
+            .push(inst(8, InstKind::BinOp(BinOp::Add, v(4), v(6))));
+        rec.term = Terminator::Ret(Some(v(8)));
+        let alloc = allocate_linear_scan::<TestIsa>(&func);
+        let (n, a) = (ValueId(0), ValueId(6));
+        let x10 = Reg::Gpr(Gpr::X10);
+        assert!(
+            alloc.param_entry_moves.contains(&(x10, alloc.of(n))),
+            "the shape under test: {:?}",
+            alloc.param_entry_moves
+        );
+        let sw = plan::<TestIsa>(&func, &alloc).expect("the recursive arm is the save point");
+        assert_eq!(sw.save, BlockId(2));
+        assert_eq!(sw.pre, HashSet::from_iter([0, 1]));
+        let [(from, to)] = sw.stage_moves[..] else {
+            panic!("one staging move: {:?}", sw.stage_moves)
+        };
+        assert_eq!(from, x10);
+        assert!(!reserved_scratch::<TestIsa>(to), "{to:?}");
+        assert!(
+            matches!(to, Reg::Gpr(g) if TestIsa::CALLER_SAVED_SCRATCH.contains(&g)),
+            "{to:?}"
+        );
+        // no other param's register, and no frameless value's home
+        assert_ne!(to, Reg::Gpr(Gpr::X0));
+        if alloc.contains(ValueId(1)) {
+            assert_ne!(to, alloc.of(ValueId(1)));
+        }
+        assert_eq!(sw.pre_alloc.of(n), to);
+        assert_eq!(sw.pre_alloc.of(a), Reg::Gpr(Gpr::X0));
+        let mut entry_moves = sw.entry_moves.clone();
+        entry_moves.sort_by_key(|(s, _)| format!("{s:?}"));
+        let mut want = vec![(Reg::Gpr(Gpr::X0), alloc.of(a)), (to, alloc.of(n))];
+        want.sort_by_key(|(s, _)| format!("{s:?}"));
+        assert_eq!(entry_moves, want);
+    }
+
+    /// `f(n, x, y: f64) { if (n < 2) return y + 1; return f(n - 1, x, y) + y }`
+    /// under a convention whose second floating-point argument
+    /// register, v17, is reserved scratch: the frameless base case reads
+    /// `y` there.
+    #[test]
+    fn an_fp_param_arriving_in_reserved_scratch_is_staged_in_an_fp_register() {
+        use crate::isa::test_isa::TestIsa;
+        use crate::linear_scan_lanes::reserved_scratch;
+        use crate::reg::Fpr;
+        let ty = [
+            Type::I64,
+            Type::Bool,
+            Type::I64,
+            Type::F64,
+            Type::F64,
+            Type::F64,
+            Type::F64,
+            Type::F64,
+        ];
+        let (x, y) = (ValueId(6), ValueId(7));
+        let func = Function {
+            name: "f".into(),
+            params: vec![ValueId(0), x, y],
+            ret: Type::F64,
+            values: ty
+                .into_iter()
+                .map(|ty| ValueInfo { ty, name: None })
+                .collect(),
+            blocks: vec![
+                Block {
+                    id: BlockId(0),
+                    insts: vec![inst(
+                        1,
+                        InstKind::ICmp(IPred::Slt, v(0), Operand::ConstI64(2)),
+                    )],
+                    term: Terminator::CondBr {
+                        cond: v(1),
+                        then_blk: BlockId(1),
+                        else_blk: BlockId(2),
+                    },
+                },
+                Block {
+                    id: BlockId(1),
+                    insts: vec![inst(
+                        5,
+                        InstKind::BinOp(BinOp::FAdd, v(7), Operand::ConstF64(1.0)),
+                    )],
+                    term: Terminator::Ret(Some(v(5))),
+                },
+                Block {
+                    id: BlockId(2),
+                    insts: vec![
+                        inst(2, InstKind::BinOp(BinOp::Sub, v(0), Operand::ConstI64(1))),
+                        inst(3, InstKind::Call(FuncId(0), vec![v(2), v(6), v(7)])),
+                        inst(4, InstKind::BinOp(BinOp::FAdd, v(3), v(7))),
+                    ],
+                    term: Terminator::Ret(Some(v(4))),
+                },
+            ],
+            current_origin: None,
+        };
+        let alloc = allocate_linear_scan::<TestIsa>(&func);
+        let v17 = Reg::Fpr(Fpr::V17);
+        assert!(
+            alloc.param_entry_moves.contains(&(v17, alloc.of(y))),
+            "the shape under test: {:?}",
+            alloc.param_entry_moves
+        );
+        let sw = plan::<TestIsa>(&func, &alloc).expect("the recursive arm is the save point");
+        assert_eq!(sw.save, BlockId(2));
+        let [(from, to)] = sw.stage_moves[..] else {
+            panic!("one staging move: {:?}", sw.stage_moves)
+        };
+        assert_eq!(from, v17);
+        assert!(!reserved_scratch::<TestIsa>(to), "{to:?}");
+        assert!(
+            matches!(to, Reg::Fpr(f) if TestIsa::FP_CALLER_SAVED_SCRATCH.contains(&f)),
+            "{to:?}"
+        );
+        assert_ne!(to, Reg::Fpr(Fpr::V0));
+        assert_eq!(sw.pre_alloc.of(y), to);
+        assert!(
+            sw.entry_moves.contains(&(to, alloc.of(y))),
+            "{:?}",
+            sw.entry_moves
+        );
+    }
+
+    #[test]
+    fn arm64_stages_nothing() {
+        let func = countdown(false);
+        let alloc = allocate_linear_scan::<Arm64>(&func);
+        let sw = plan::<Arm64>(&func, &alloc).expect("the recursive arm is the save point");
+        assert!(sw.stage_moves.is_empty());
+        assert_eq!(sw.entry_moves, alloc.param_entry_moves);
     }
 }

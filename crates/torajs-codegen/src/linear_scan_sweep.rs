@@ -1,8 +1,8 @@
 //! Mutable Linear-Scan sweep state — the four-way free pool
 //! (caller / callee × GPR / FPR) and its allocation / expiry
 //! machinery; eviction is in `linear_scan_spill`. Split out of
-//! `linear_scan.rs` when the AAPCS64 stack-args blade pushed the file
-//! past the 500-line prod limit; `allocate_linear_scan` stays there
+//! `linear_scan.rs` when stack-argument support pushed the file past
+//! the 500-line prod limit; `allocate_linear_scan` stays there
 //! and drives this.
 
 use std::collections::VecDeque;
@@ -19,8 +19,8 @@ use crate::value_map::ValueMap;
 
 /// Mutable Linear-Scan sweep state. The free pool is split four ways
 /// (caller / callee × GPR / FPR) so a call-crossing value can be
-/// restricted to callee-saved registers — the ones AAPCS64 §6.1.1
-/// guarantees survive a `BL`. Caller-saved registers are handed only
+/// restricted to callee-saved registers — the ones the calling
+/// convention guarantees survive a call. Caller-saved registers are handed only
 /// to values that never outlive a call.
 pub(crate) struct Sweep<'a, I> {
     /// Final ValueId → register map being built.
