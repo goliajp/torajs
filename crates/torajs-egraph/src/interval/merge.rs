@@ -15,6 +15,7 @@ use crate::id_hash::HashMap;
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::{BlockId, Function, Operand, ValueId};
 
+use super::lists::Lists;
 use super::refine::Constraint;
 use super::square::SquareBound;
 use super::transfer::{AbsVal, NumFact};
@@ -127,15 +128,14 @@ impl Merges {
 
     /// Each block's inherited constraints (placeholders included), with
     /// the join each placeholder among them stands for.
-    pub(super) fn inherited(&self, lists: Vec<Vec<Constraint>>) -> Inherited {
+    pub(super) fn inherited(&self, lists: Lists) -> Inherited {
         let index: HashMap<(BlockId, ValueId), usize> = self
             .joins
             .iter()
             .enumerate()
             .map(|(i, j)| ((j.block, j.cell), i))
             .collect();
-        let slots = lists
-            .iter()
+        let slots = (lists.iter())
             .map(|cs| {
                 cs.iter()
                     .filter_map(|c| match c {
@@ -262,14 +262,14 @@ pub(super) fn reachable_preds(func: &Function, dom: &DominatorTree) -> Preds {
 /// The constraints valid at each block's entry; `slots[b]` names the
 /// join of each merge placeholder in `lists[b]`, in order.
 pub(super) struct Inherited {
-    lists: Vec<Vec<Constraint>>,
+    lists: Lists,
     slots: Vec<Vec<usize>>,
 }
 
 impl Inherited {
     /// Block `b`'s constraints as stored, placeholders unresolved.
     pub(super) fn list(&self, b: BlockId) -> &[Constraint] {
-        &self.lists[b.0 as usize]
+        self.lists.get(b.0 as usize)
     }
 
     /// Per block, whether a square bound is live in it: such a block
@@ -299,7 +299,7 @@ impl Inherited {
         ranges: &[Option<NumFact>],
         out: &mut Vec<Constraint>,
     ) {
-        let live = &self.lists[b.0 as usize];
+        let live = self.lists.get(b.0 as usize);
         out.clear();
         let mut slot = self.slots[b.0 as usize].iter();
         for c in live {
