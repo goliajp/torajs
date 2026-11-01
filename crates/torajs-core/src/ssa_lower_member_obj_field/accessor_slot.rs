@@ -89,6 +89,7 @@ pub(crate) fn by_name(
 /// goes by name because `recv`'s class may hold an instance admitted
 /// from another class (`Ast::class_crossings`) whose face is not the
 /// static one, `fn_name`: its own accessor, a field, or none at all.
+/// The classes at or below `recv`'s own are the slot's ([`find`]).
 pub(crate) fn crossed(
     ctx: &LowerCtx<'_>,
     recv: ExprId,
@@ -107,7 +108,8 @@ pub(crate) fn crossed(
         &ctx.ast.class_crossings,
         &c,
     );
-    held.iter().any(|h| {
+    let own = |h: &String| crate::ast::method_owner_is_in_chain(&ctx.ast.class_parents, &c, h);
+    held.iter().filter(|h| !own(h)).any(|h| {
         let hit = match setter {
             true => accessor_setter_in_chain(ctx.ast, h, name),
             false => accessor_getter_in_chain(ctx.ast, h, name),

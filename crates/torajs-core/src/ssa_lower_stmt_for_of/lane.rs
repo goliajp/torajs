@@ -51,9 +51,9 @@ pub(super) fn lower_non_array_source(
             // RFC 20260920-struct-user-proto K4 — in a program that can
             // re-parent, the instance's @@iterator may come from its user
             // chain; the any lane's GetIterator asks the chain.
-            // So may one admitted from another class with its own.
-            let crossed = crossed_body(ctx, &cname, "__sym_Symbol_iterator__");
-            if ctx.ast.program_reparents || crossed {
+            // So may a subclass's, or one admitted from another class.
+            let other = other_body(ctx, &cname, "__sym_Symbol_iterator__");
+            if ctx.ast.program_reparents || other {
                 let boxed = ctx.box_to_any(src_ptr_op);
                 crate::ssa_lower_for_of_any_iter::lower(ctx, boxed, var_name, body, is_await);
                 return true;
@@ -136,13 +136,11 @@ pub(super) fn lower_non_array_source(
     false
 }
 
-/// Whether a receiver of class `cname` may hold an instance admitted
-/// from another class (`Ast::class_crossings`) whose `method` resolves to
-/// another body than `cname`'s, or to none.
-fn crossed_body(ctx: &LowerCtx<'_>, cname: &str, method: &str) -> bool {
-    if ctx.ast.class_crossings.is_empty() {
-        return false;
-    }
+/// Whether a receiver of class `cname` may hold an instance whose
+/// `method` resolves to another body than `cname`'s, or to none: one of
+/// a subclass that overrides it, or one admitted from another class
+/// (`Ast::class_crossings`). The typed protocol only calls `cname`'s.
+fn other_body(ctx: &LowerCtx<'_>, cname: &str, method: &str) -> bool {
     let own = crate::ssa_lower_call_sibling_class_dispatch::declaring_class_fn(ctx, cname, method);
     let held = crate::check_assignable::class_crossing::held(
         &ctx.ast.class_parents,
