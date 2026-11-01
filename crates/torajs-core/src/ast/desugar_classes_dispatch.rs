@@ -59,7 +59,7 @@ pub(super) fn emit_dispatch_method_stubs(
         };
         params.push(Param {
             name: "__this".into(),
-            type_ann: Some(this_ann),
+            type_ann: Some(this_ann.clone()),
             default: None,
             is_rest: false,
         });
@@ -93,6 +93,9 @@ pub(super) fn emit_dispatch_method_stubs(
             args: stub_args,
         });
         body.push(Stmt::Return(Some(stub_call)));
+        if super::lift_arrow_fns::returns_this(&base_method.return_type) {
+            ast.this_returns.insert(format!("__dispatch_{m_name}"));
+        }
         appended.push(Stmt::FnDecl {
             name: format!("__dispatch_{m_name}"),
             // 398-01 — the stub copies the base signature, so its
@@ -103,7 +106,7 @@ pub(super) fn emit_dispatch_method_stubs(
                 .cloned()
                 .collect(),
             params,
-            return_type: base_method.return_type.clone(),
+            return_type: rewrite_this_in_ann(&base_method.return_type, &this_ann),
             body,
             is_generator: false,
             span: crate::lexer::Span { start: 0, end: 0 },

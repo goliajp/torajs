@@ -476,6 +476,9 @@ pub struct Ast {
     pub mono_type_args: std::collections::HashMap<String, Vec<String>>,
     /// `__cm_<C>__<m>` bodies standing for an abstract declaration.
     pub abstract_methods: std::collections::HashSet<String>,
+    /// `__cm_<C>__<m>` / `__dispatch_<m>` bodies declared to return `this`
+    /// (or `this | null`): a call answers the receiver's own class.
+    pub this_returns: std::collections::HashSet<String>,
     /// 刀 3 (RFC 20260815-fn-value-rest-spread) — top-level binding
     /// names whose init is a REST-fn value (`const g = tail` where
     /// `tail` declares `...args`), recorded at the forwarder wrap.
