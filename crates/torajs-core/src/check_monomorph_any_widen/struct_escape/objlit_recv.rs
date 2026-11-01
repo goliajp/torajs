@@ -26,12 +26,13 @@
 //! alone. A value it reads off the receiver and stores there is `any`
 //! in the twin, and an array of numbers, strings or booleans takes it
 //! through the assignment's decode-copy (a non-array is the TypeError
-//! of that crossing). The copy is unobservable only for a fresh value
-//! (an array literal, a call's result), which nothing else holds:
-//! `out = this._n` makes `out` the receiver's own array, and a copy
-//! would part them. So the twin is minted when every such store is
-//! a fresh value into such an array; any other store has no twin, and
-//! only a fitting receiver runs the body.
+//! of that crossing, which copies only a fresh array:
+//! `maybe_arr_any_to_typed`). The twin is minted when every such store
+//! is an array literal or what a call or `new` answers, into such an
+//! array; a call answering an array its receiver holds (`out =
+//! this.get()`) widens `out` to take the twin's `any` value, so `out`
+//! is that array. A store of a read off the receiver (`out = this._n`)
+//! has no twin, and only a fitting receiver runs the body.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -95,7 +96,7 @@ pub(in crate::check_monomorph_any_widen) fn run(
             all_any(&params)
         } else if receiver_stores(owned_ast, &name, &typed_outer).is_some_and(|st| {
             st.iter().all(|(w, v)| {
-                fresh(owned_ast, *v) && outer_binding_ty(c, &name, w).is_some_and(scalar_array)
+                twin_store(owned_ast, *v) && outer_binding_ty(c, &name, w).is_some_and(scalar_array)
             })
         }) {
             vec![(0, WidenTarget::Scalar)]
@@ -251,17 +252,16 @@ fn receiver_stores(ast: &Ast, name: &str, outer: &[String]) -> Option<Vec<(Strin
     )
 }
 
-/// Does expression `e` answer a value nothing else holds: an array
-/// literal, or what a call or `new` returns (the shapes the let-decl
-/// boundary decode-copies, `maybe_arr_any_to_typed`)?
-fn fresh(ast: &Ast, e: ExprId) -> bool {
+/// Does a store of `e` keep the twin: an array literal, or what a call
+/// or `new` answers?
+fn twin_store(ast: &Ast, e: ExprId) -> bool {
     match ast.get_expr(e) {
         Expr::Array(_)
         | Expr::Call { .. }
         | Expr::New { .. }
         | Expr::NewDynamic { .. }
         | Expr::OptCall { .. } => true,
-        Expr::As { expr: e, .. } | Expr::Sequence { right: e, .. } => fresh(ast, *e),
+        Expr::As { expr: e, .. } | Expr::Sequence { right: e, .. } => twin_store(ast, *e),
         _ => false,
     }
 }

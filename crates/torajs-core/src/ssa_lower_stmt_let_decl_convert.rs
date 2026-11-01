@@ -10,7 +10,9 @@
 //!   (chunk 698). Also serves the return-boundary caller in
 //!   `ssa_lower_stmt_return` and the global lane.
 
-use crate::ast::ExprId;
+use std::collections::HashMap;
+
+use crate::ast::{Ast, Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -150,12 +152,12 @@ pub(crate) fn maybe_arr_any_to_typed(
     init: ExprId,
     init_val: Operand,
 ) -> (Operand, bool) {
-    // Owned shapes only (Call / literal / BinOp): the fresh value
-    // has no other reference, so the decode-copy is unobservable.
-    // A borrow-shape init (`const t: number[] = src`) is a JS
-    // reference alias — copying it would detach `t` from `src`'s
+    // A fresh array only: nothing else holds it, so the decode-copy is
+    // unobservable. Any other init (`const t: number[] = src`, or a
+    // call answering an array something else holds) is a JS reference
+    // alias, and a copy would detach `t` from the other holder's
     // later mutations; those keep the pre-698 behavior (L3b).
-    if !ctx.expr_owned_shape(init) {
+    if !fresh_array(ctx.ast, ctx.expr_types, init) {
         return (init_val, false);
     }
     let init_ty = ctx.operand_ty(&init_val);
@@ -233,4 +235,45 @@ pub(crate) fn arr_elem_kind_const(elem: &Type) -> Option<i64> {
         t if t.is_refcounted() => 4,
         _ => return None,
     })
+}
+
+/// Does `e` answer an array nothing else holds: an array literal, or
+/// what a built-in that allocates its result returns (`Array.from` /
+/// `of`, an array's `map` / `filter` / `slice` / `concat` / `flat` /
+/// `flatMap` / `toSorted` / `toReversed` / `toSpliced` / `with`)? A
+/// call to anything else may hand out an array it keeps.
+pub(crate) fn fresh_array(
+    ast: &Ast,
+    types: &HashMap<ExprId, crate::check::Type>,
+    e: ExprId,
+) -> bool {
+    match ast.get_expr(e) {
+        Expr::Array(_) => true,
+        Expr::Call { callee, .. } => match ast.get_expr(*callee) {
+            Expr::Member { obj, name } => match ast.get_expr(*obj) {
+                Expr::Ident(a) if a == "Array" => matches!(name.as_str(), "from" | "of"),
+                _ => {
+                    matches!(types.get(obj), Some(crate::check::Type::Array(_)))
+                        && matches!(
+                            name.as_str(),
+                            "map"
+                                | "filter"
+                                | "slice"
+                                | "concat"
+                                | "flat"
+                                | "flatMap"
+                                | "toSorted"
+                                | "toReversed"
+                                | "toSpliced"
+                                | "with"
+                        )
+                }
+            },
+            _ => false,
+        },
+        Expr::As { expr, .. } | Expr::Sequence { right: expr, .. } => {
+            fresh_array(ast, types, *expr)
+        }
+        _ => false,
+    }
 }
