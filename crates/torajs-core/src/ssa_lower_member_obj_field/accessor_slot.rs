@@ -85,6 +85,37 @@ pub(crate) fn by_name(
     crate::ssa_lower_call_vtable_dispatch::by_name_applies(ctx, recv, &slot.name, site)
 }
 
+/// Whether the face of `name` read or written (`setter`) through `recv`
+/// goes by name because `recv`'s class may hold an instance admitted
+/// from another class (`Ast::class_crossings`) whose face is not the
+/// static one, `fn_name`: its own accessor, a field, or none at all.
+pub(crate) fn crossed(
+    ctx: &LowerCtx<'_>,
+    recv: ExprId,
+    name: &str,
+    (fn_name, setter): (&str, bool),
+) -> bool {
+    use crate::ast::accessor_lookup::{accessor_getter_in_chain, accessor_setter_in_chain};
+    if ctx.ast.class_crossings.is_empty() {
+        return false;
+    }
+    let Some(c) = super::class_name_of_expr(ctx, recv) else {
+        return false;
+    };
+    let held = crate::check_assignable::class_crossing::held(
+        &ctx.ast.class_parents,
+        &ctx.ast.class_crossings,
+        &c,
+    );
+    held.iter().any(|h| {
+        let hit = match setter {
+            true => accessor_setter_in_chain(ctx.ast, h, name),
+            false => accessor_getter_in_chain(ctx.ast, h, name),
+        };
+        hit.is_none_or(|hit| hit.fn_name != fn_name)
+    })
+}
+
 /// Call the face through the slot. `fid` is the body the static class
 /// resolves to (its specialization for a generic declarer): every row
 /// of the slot shares its signature once the slot joins have run.

@@ -51,7 +51,13 @@ pub(super) fn lower_non_array_source(
             // RFC 20260920-struct-user-proto K4 — in a program that can
             // re-parent, the instance's @@iterator may come from its user
             // chain; the any lane's GetIterator asks the chain.
-            if ctx.ast.program_reparents {
+            // So may one admitted from another class with its own.
+            let crossed = crate::ssa_lower_call_sibling_class_dispatch::crossed_body(
+                ctx,
+                &cname,
+                "__sym_Symbol_iterator__",
+            );
+            if ctx.ast.program_reparents || crossed {
                 let boxed = ctx.box_to_any(src_ptr_op);
                 crate::ssa_lower_for_of_any_iter::lower(ctx, boxed, var_name, body, is_await);
                 return true;

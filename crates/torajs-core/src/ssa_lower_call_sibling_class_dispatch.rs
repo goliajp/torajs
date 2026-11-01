@@ -254,6 +254,23 @@ pub(crate) fn try_lower(
 ///
 /// Shared with the Object.prototype arm ahead of this one, which has
 /// to decline exactly the calls this lane claims.
+/// Whether a receiver of class `cname` may hold an instance admitted
+/// from another class (`Ast::class_crossings`) whose `method` resolves to
+/// another body than `cname`'s, or to none.
+pub(crate) fn crossed_body(ctx: &LowerCtx<'_>, cname: &str, method: &str) -> bool {
+    if ctx.ast.class_crossings.is_empty() {
+        return false;
+    }
+    let own = declaring_class_fn(ctx, cname, method);
+    let held = crate::check_assignable::class_crossing::held(
+        &ctx.ast.class_parents,
+        &ctx.ast.class_crossings,
+        cname,
+    );
+    held.iter()
+        .any(|c| declaring_class_fn(ctx, c, method) != own)
+}
+
 /// Whether this lane resolves `.name(…)` on a class-typed receiver: a
 /// name several classes declare, or, once some class takes another
 /// class's instances, a single owner's name the checker kept in member

@@ -199,7 +199,9 @@ fn try_accessor_getter(
     let ret_ty = ctx.f_ret_type_hint(fid);
     let args = accessor_argv::class_accessor_call_args(ctx, &hit.fn_name, obj_val, &[]);
     let slot = accessor_slot::find(ctx, &cls_key, name, "_get");
-    if accessor_slot::by_name(ctx, slot.as_ref(), obj, fid) {
+    if accessor_slot::by_name(ctx, slot.as_ref(), obj, fid)
+        || accessor_slot::crossed(ctx, obj, name, (&hit.fn_name, false))
+    {
         let mut holds = crate::ssa_lower::call_hold::Holds::default();
         holds.take(ctx, obj, obj_val);
         let Operand::Value(got) = exotic_read::foreign::view_get(ctx, obj_val, name) else {

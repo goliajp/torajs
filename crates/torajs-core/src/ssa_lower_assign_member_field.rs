@@ -41,7 +41,9 @@ pub(crate) fn try_lower_setter_call(
         }
     };
     let slot = accessor_slot::find(ctx, &cls_key, field, "_set");
-    if accessor_slot::by_name(ctx, slot.as_ref(), obj, fid) {
+    if accessor_slot::by_name(ctx, slot.as_ref(), obj, fid)
+        || accessor_slot::crossed(ctx, obj, field, (&hit.fn_name, true))
+    {
         // the any lane's [[Set]] calls the setter of the instance the
         // view holds, with the value boxed
         let boxed = ctx.box_to_any(obj_val);
