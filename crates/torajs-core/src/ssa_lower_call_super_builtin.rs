@@ -13,6 +13,14 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
+/// The desugar's callee prefix, `__superbuiltin__<m>`.
+pub(crate) const PREFIX: &str = "__superbuiltin__";
+
+/// The callee the desugar mints for `super.m()`.
+pub(crate) fn callee(m: &str) -> String {
+    format!("{PREFIX}{m}")
+}
+
 /// Try to lower a super-builtin call. `Some` when the callee is the
 /// desugar's `__superbuiltin__` ident.
 pub(crate) fn try_lower(
@@ -21,7 +29,7 @@ pub(crate) fn try_lower(
     args: &[ExprId],
 ) -> Option<Operand> {
     let m_name = match ctx.ast.get_expr(callee) {
-        Expr::Ident(n) => n.strip_prefix("__superbuiltin__")?.to_string(),
+        Expr::Ident(n) => n.strip_prefix(PREFIX)?.to_string(),
         _ => return None,
     };
     let fid = *ctx.fn_table.get("__torajs_super_builtin_method")?;

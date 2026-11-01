@@ -25,6 +25,16 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
+/// Every callee this file lowers. Each kernel can leave a pending throw
+/// (a getter, setter or callee that raises, a non-callable property, a
+/// private name already on the receiver), and the lowering checks right
+/// after it, so the throw analysis counts the call as a raise.
+pub(crate) fn is_kernel(name: &str) -> bool {
+    name.starts_with("__torajs_super_prop_")
+        || name == crate::ast::private_brand::FIELD_DEFINE
+        || name == "__torajs_call_with_this"
+}
+
 pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> Option<Operand> {
     let (kernel, arity, flags) = match name {
         "__torajs_super_prop_get" => (ctx.intrinsics.super_prop_get, 3, None),

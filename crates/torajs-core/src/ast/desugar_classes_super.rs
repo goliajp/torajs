@@ -287,9 +287,9 @@ fn rewrite_super_method_calls(
             // identifier at compile time.
             let callee = match &owner {
                 Some(o) => ast.add_expr(Expr::Ident(format!("__cm_{o}__{m_name}"))),
-                None if builtin_route => {
-                    ast.add_expr(Expr::Ident(format!("__superbuiltin__{m_name}")))
-                }
+                None if builtin_route => ast.add_expr(Expr::Ident(
+                    crate::ssa_lower_call_super_builtin::callee(&m_name),
+                )),
                 None => ast.add_expr(Expr::Ident(format!("__cm_{parent_name}__{m_name}"))),
             };
             let this_id = ast.add_expr(Expr::This);

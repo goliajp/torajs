@@ -50,6 +50,19 @@ mod declaring;
 
 pub(crate) use declaring::declaring_class_fn;
 
+/// The receiver's class name, the body `method` resolves to on it, and
+/// that body's id; `None` when any of the three is missing.
+fn resolve(
+    ctx: &LowerCtx<'_>,
+    recv_id: ExprId,
+    method: &str,
+) -> Option<(String, String, crate::ssa::FuncId)> {
+    let cname = crate::ssa_lower_member_obj_field::class_name_of_expr(ctx, recv_id)?;
+    let fn_name = declaring_class_fn(ctx, &cname, method)?;
+    let fid = ctx.fn_table.get(&fn_name).copied()?;
+    Some((cname, fn_name, fid))
+}
+
 pub(crate) fn try_lower(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
@@ -70,27 +83,23 @@ pub(crate) fn try_lower(
     // point has already lowered (or consumed a parked) receiver, so it
     // must re-park the operand for the next dispatcher; dropping it
     // would re-evaluate a side-effecting receiver downstream.
-    let Type::Obj(_sid) = recv_ty else {
+    let boxed = recv_ty == Type::Any;
+    if !boxed && !matches!(recv_ty, Type::Obj(_)) {
         ctx.redispatch_lowered = Some((recv_id, recv_op));
         return None;
-    };
+    }
 
-    // RFC 20260715-nominal-class-identity — dispatch on the receiver's
-    // NAME. The layout id is shared by every same-shaped class (and by
-    // a plain object literal), so a reverse lookup by shape answered
-    // whichever class registered first.
-    let Some(cname) = crate::ssa_lower_member_obj_field::class_name_of_expr(ctx, recv_id) else {
+    // Dispatch on the receiver's NAME: the layout id is shared by every
+    // same-shaped class (and by a plain object literal), so a reverse
+    // lookup by shape answered whichever class registered first.
+    let Some((cname, fn_name, fid)) = resolve(ctx, recv_id, &method_name) else {
         ctx.redispatch_lowered = Some((recv_id, recv_op));
         return None;
     };
-    let Some(fn_name) = declaring_class_fn(ctx, &cname, &method_name) else {
-        ctx.redispatch_lowered = Some((recv_id, recv_op));
-        return None;
-    };
-    let Some(fid) = ctx.fn_table.get(&fn_name).copied() else {
-        ctx.redispatch_lowered = Some((recv_id, recv_op));
-        return None;
-    };
+    // a class-typed receiver held in an any goes by name
+    if boxed {
+        return crossing::boxed(ctx, (&cname, &method_name), (recv_id, recv_op), args, fid);
+    }
     // Polymorphic below the static class → the slot; otherwise the
     // resolved body is the only one an instance can be wearing.
     let owners = ctx

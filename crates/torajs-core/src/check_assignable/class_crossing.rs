@@ -21,9 +21,11 @@ use crate::check::Type;
 mod demote;
 mod elem;
 mod note;
+mod table;
 pub(crate) use demote::{alt_method, held, misses_body, stale};
 pub(crate) use elem::{class_pair, written_param};
 pub(crate) use note::{behind_object, note, note_cast};
+pub(crate) use table::install;
 
 /// The members each class declares itself, and the class tree.
 #[derive(Debug, Default)]
@@ -67,97 +69,6 @@ const OBJECT_PROTO: [&str; 7] = [
     "toString",
     "valueOf",
 ];
-
-/// Built once per AST, on its first check: every check of a program
-/// reads the same declarations.
-pub(crate) fn install(ast: &crate::ast::Ast) {
-    let table = ast.class_method_table.get_or_init(|| Rc::new(build(ast)));
-    TABLE.with(|t| *t.borrow_mut() = table.clone());
-}
-
-fn build(ast: &crate::ast::Ast) -> Table {
-    let accessors: HashSet<&String> = (ast.accessor_getters.values())
-        .chain(ast.accessor_setters.values())
-        .collect();
-    let mut methods: HashMap<String, HashSet<String>> = HashMap::new();
-    let mut members: HashMap<String, HashSet<String>> = HashMap::new();
-    let enter = |to: &mut HashMap<String, HashSet<String>>, c: &str, m: &str| {
-        to.entry(c.to_string()).or_default().insert(m.to_string());
-    };
-    for s in &ast.stmts {
-        let crate::ast::Stmt::FnDecl { name, .. } = s else {
-            continue;
-        };
-        let Some(rest) = name.strip_prefix("__cm_") else {
-            continue;
-        };
-        if accessors.contains(name) {
-            continue;
-        }
-        match split_class_method(ast, rest) {
-            Some((c, m, true)) => {
-                enter(&mut methods, c, m);
-                enter(&mut members, c, m);
-            }
-            Some((c, m, false)) => enter(&mut members, c, m),
-            None => {}
-        }
-    }
-    let class_key = |(c, k): &(String, crate::ast::PropKey)| {
-        let k = crate::ast::mangle_key(k).into_owned();
-        ast.class_parents.contains_key(c).then(|| (c.clone(), k))
-    };
-    let faces = (ast.accessor_getters.keys()).chain(ast.accessor_setters.keys());
-    for (c, k) in faces.filter_map(class_key) {
-        enter(&mut members, &c, &k);
-    }
-    let mut hidden: HashMap<String, HashSet<String>> = HashMap::new();
-    for (key, vis) in &ast.member_visibility {
-        if *vis != crate::ast::Visibility::Public
-            && let Some((c, k)) = class_key(key)
-        {
-            enter(&mut hidden, &c, &k);
-        }
-    }
-    let builtin_below = (ast.class_parents.keys())
-        .filter(|c| chain(&ast.class_parents, c).any(|a| ast.builtin_class_parents.contains_key(a)))
-        .cloned()
-        .collect();
-    Table {
-        members,
-        methods,
-        hidden,
-        parents: ast.class_parents.clone(),
-        builtin_below,
-    }
-}
-
-/// `<class>__<method>` split at the class the program declares, and
-/// whether a call can name the method as written. The method under
-/// `[Symbol.iterator]` is a member a structural check asks for, but
-/// no call names it; other internal `__` names and twins are neither.
-fn split_class_method<'a>(
-    ast: &crate::ast::Ast,
-    rest: &'a str,
-) -> Option<(&'a str, &'a str, bool)> {
-    let mut from = 0;
-    while let Some(at) = rest[from..].find("__") {
-        let (c, m) = (&rest[..from + at], &rest[from + at + 2..]);
-        if ast.class_parents.contains_key(c) {
-            if m.contains("$$") {
-                return None;
-            }
-            if m == "__sym_Symbol_iterator__" {
-                return Some((c, m, false));
-            }
-            let plain =
-                m != "ctor" && crate::ssa_lower_call_vtable_dispatch::by_name::dispatchable(m);
-            return (plain && !m.contains("__")).then_some((c, m, true));
-        }
-        from += at + 2;
-    }
-    None
-}
 
 fn chain<'a>(
     parents: &'a HashMap<String, Option<String>>,
@@ -376,6 +287,21 @@ mod tests {
         accepted(
             "class Q { x = 1; toString(): string { return \"q\"; } }\n\
              class P { x = 1; }\nconst q: Q = new P();\n",
+        );
+    }
+
+    #[test]
+    fn a_method_named_with_a_double_underscore_is_a_member() {
+        // TS2741: `a__b` is missing in `P`
+        let g = "class G { x = 1; a__b(): number { return 1; } }\n";
+        refused(&format!("{g}class P {{ x = 1; }}\nconst g: G = new P();\n"));
+        accepted(&format!(
+            "{g}class P {{ x = 1; a__b(): number {{ return 2; }} }}\nconst g: G = new P();\n"
+        ));
+        // `G__a`'s `b` is spelled as `G`'s `a__b` would be
+        refused(
+            "class G { x = 1; }\nclass G__a { x = 1; b(): number { return 1; } }\n\
+             class P { x = 1; }\nconst g: G__a = new P();\n",
         );
     }
 

@@ -83,7 +83,7 @@ pub(crate) fn try_match(
         }
         let is_arr_t = a_ty == Type::Array(Box::new(expected.clone()));
         let is_scalar_t = a_ty == expected;
-        if !is_arr_t && !is_scalar_t {
+        if !is_arr_t && !is_scalar_t && !crossing_fits(checker, &expected, &a_ty) {
             mixed = true;
         }
     }
@@ -97,4 +97,62 @@ pub(crate) fn try_match(
         return Some(Ok(Type::Array(Box::new(Type::Any))));
     }
     Some(Ok(Type::Array(Box::new(expected))))
+}
+
+/// Whether `a_ty`, instances of another class (or an array of them),
+/// fits an array of the class `elem` as an argument of its `concat`
+/// does (`ConcatArray<N>`): an element of the answer is one of them,
+/// so the pairing is noted as an assignment's is, and the answer keeps
+/// `elem`. The instance needs every member `elem` declares, its fields
+/// in any order: a receiver of a class that a crossing lays out
+/// otherwise reads those fields by name.
+fn crossing_fits(checker: &Checker, elem: &Type, a_ty: &Type) -> bool {
+    use crate::check_assignable::class_crossing;
+    if !class_crossing::class_pair(elem, a_ty) {
+        return false;
+    }
+    let arr = Type::Array(Box::new(elem.clone()));
+    let to = if matches!(a_ty, Type::Array(_)) {
+        &arr
+    } else {
+        elem
+    };
+    let structs = &checker.class_structs;
+    if resolved_pair(checker, to, a_ty) {
+        return true;
+    }
+    let from = match a_ty {
+        Type::Array(f) => &**f,
+        f => f,
+    };
+    let fields = |t: &Type| match t {
+        Type::ClassRef(c) => match structs.get(c) {
+            Some(Type::Struct(fs)) => Some(fs),
+            _ => None,
+        },
+        _ => None,
+    };
+    let (Some(want), Some(have)) = (fields(elem), fields(from)) else {
+        return false;
+    };
+    let field_fits = |(k, t): &(crate::ast::PropKey, Type)| {
+        (have.iter()).any(|(hk, ht)| hk == k && (ht == t || resolved_pair(checker, t, ht)))
+    };
+    if class_crossing::methods_fit(elem, from, structs) == Some(false)
+        || !want.iter().all(field_fits)
+    {
+        return false;
+    }
+    class_crossing::note(to, a_ty, structs);
+    true
+}
+
+fn resolved_pair(checker: &Checker, to: &Type, from: &Type) -> bool {
+    crate::check_assignable::is_assignable_to_resolved(
+        to,
+        from,
+        &checker.class_structs,
+        &checker.aliases,
+        &checker.generic_alias_decls,
+    )
 }
