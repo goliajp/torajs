@@ -121,6 +121,14 @@ pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
     if crate::ssa_lower_call_super_prop::is_kernel(name) {
         return true;
     }
+    // `super.m()` resolved on a builtin prototype: the re-dispatch
+    // raises the not-a-function TypeError for a name the builtin lacks,
+    // and whatever the builtin method raises. A method whose only raise
+    // was that call was judged never-throwing, so `this.m()` from a
+    // sibling method ran on past it.
+    if name.starts_with(crate::ssa_lower_call_super_builtin::PREFIX) {
+        return true;
+    }
     // RFC 20260805 blade 1 — the driver's intrinsic PromiseResolve
     // reads a thenable's `then` (user code), so it may throw.
     if name == crate::ssa_lower_call_await_resolve::NAME {

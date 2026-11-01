@@ -288,7 +288,8 @@ fn rewrite_super_method_calls(
             let callee = match &owner {
                 Some(o) => ast.add_expr(Expr::Ident(format!("__cm_{o}__{m_name}"))),
                 None if builtin_route => {
-                    ast.add_expr(Expr::Ident(format!("__superbuiltin__{m_name}")))
+                    let prefix = crate::ssa_lower_call_super_builtin::PREFIX;
+                    ast.add_expr(Expr::Ident(format!("{prefix}{m_name}")))
                 }
                 None => ast.add_expr(Expr::Ident(format!("__cm_{parent_name}__{m_name}"))),
             };

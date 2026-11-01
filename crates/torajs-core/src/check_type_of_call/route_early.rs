@@ -26,7 +26,7 @@ pub(crate) fn try_route(
     // unknown name. Answers Any — the builtin surface's verdict is
     // a runtime fact.
     if let Expr::Ident(n) = ast.get_expr(*callee)
-        && n.starts_with("__superbuiltin__")
+        && n.starts_with(crate::ssa_lower_call_super_builtin::PREFIX)
     {
         for &a in args.iter() {
             if let Err(e) = checker.type_of(ast, a) {
