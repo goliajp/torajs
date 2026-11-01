@@ -88,7 +88,7 @@ pub(super) fn resolve_receiver_ann(
                 None
             }
         }
-        _ => infer_lit_ann(ast, eid),
+        _ => lit_ann::array_lit_ann_at(ast, eid, all_anns),
     }
 }
 
