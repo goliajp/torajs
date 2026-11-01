@@ -23,7 +23,7 @@ pub(super) fn inject_side_effect_stmt(
     req: &mut LibRequest<'_>,
 ) -> Result<(), String> {
     if let Stmt::ImportDecl { .. } = s {
-        return super::walk_import_clause(work, target_dir, s, req);
+        return super::import_clause::walk_import_clause(work, target_dir, s, req);
     }
     if let Stmt::ExportDecl {
         inner: None,
