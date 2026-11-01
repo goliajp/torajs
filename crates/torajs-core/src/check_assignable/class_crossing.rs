@@ -20,7 +20,7 @@ use crate::check::Type;
 
 /// The method names each class declares itself, and the class tree.
 #[derive(Debug, Default)]
-struct Table {
+pub struct Table {
     methods: HashMap<String, HashSet<String>>,
     parents: HashMap<String, Option<String>>,
     /// classes below a builtin (`extends Error`), whose inherited
@@ -52,7 +52,14 @@ const OBJECT_PROTO: [&str; 7] = [
     "valueOf",
 ];
 
+/// Built once per AST, on its first check: every check of a program
+/// reads the same declarations.
 pub(crate) fn install(ast: &crate::ast::Ast) {
+    let table = ast.class_method_table.get_or_init(|| Rc::new(build(ast)));
+    TABLE.with(|t| *t.borrow_mut() = table.clone());
+}
+
+fn build(ast: &crate::ast::Ast) -> Table {
     let accessors: HashSet<&String> = (ast.accessor_getters.values())
         .chain(ast.accessor_setters.values())
         .collect();
@@ -78,12 +85,11 @@ pub(crate) fn install(ast: &crate::ast::Ast) {
         .filter(|c| chain(&ast.class_parents, c).any(|a| ast.builtin_class_parents.contains_key(a)))
         .cloned()
         .collect();
-    let table = Table {
+    Table {
         methods,
         parents: ast.class_parents.clone(),
         builtin_below,
-    };
-    TABLE.with(|t| *t.borrow_mut() = Rc::new(table));
+    }
 }
 
 /// `<class>__<method>` split at the class the program declares; a name
@@ -148,6 +154,9 @@ pub(crate) fn methods_fit(
         (Type::Nullable(t), f) => return methods_fit(t, f, class_structs),
         _ => {}
     }
+    if class_of(to)? == class_of(from)? {
+        return None;
+    }
     let table = TABLE.with(|t| t.borrow().clone());
     let (to, from) = crossing(&table, to, from)?;
     if table.builtin_below.contains(from) {
@@ -186,6 +195,9 @@ pub(crate) fn note(to: &Type, from: &Type) {
         }
         (Type::Nullable(t), f) => return note(t, f),
         _ => {}
+    }
+    if class_of(to).is_none_or(|t| class_of(from).is_none_or(|f| f == t)) {
+        return;
     }
     let table = TABLE.with(|t| t.borrow().clone());
     if let Some((to, from)) = crossing(&table, to, from) {
