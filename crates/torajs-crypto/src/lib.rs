@@ -23,7 +23,7 @@
 //! | [`chacha20poly1305`] | ChaCha20-Poly1305 (RFC 8439) |
 //! | [`x25519`] | X25519 Diffie-Hellman (RFC 7748) |
 //! | [`p256`] | P-256 (secp256r1) Diffie-Hellman, SEC1 public keys, ECDSA signing (RFC 6979 nonces) and verification (DER and fixed-length signatures); generator multiples from a precomputed table |
-//! | [`p384`] | P-384 (secp384r1), the same API as [`p256`] (no generator table) |
+//! | [`p384`] | P-384 (secp384r1), the same API as [`p256`] |
 //! | [`rsa`] | RSA public keys and RSASSA-PKCS1-v1_5 / RSASSA-PSS signature verification (RFC 8017) |
 //! | [`rand`] | the [`EntropySource`](rand::EntropySource) trait callers implement |
 //! | [`cpu`] | [`CpuFeatures`](cpu::CpuFeatures), the hardware capabilities a caller vouches for, and [`with_data_independent_timing`](cpu::with_data_independent_timing) |

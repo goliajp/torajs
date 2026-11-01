@@ -6,8 +6,8 @@
 //! windows with digits in `[-32, 32]`. Window `w = j R + r` is looked up
 //! in table `j`, which holds `[i 2^(6 R j)] G` for `i` in `1..=32`, and
 //! the `R` rounds `r` run top first, six doublings apart: `6 (R - 1)`
-//! doublings and one mixed addition per window, against `64 N` doublings
-//! and one addition per 5-bit window for the variable-base
+//! doublings and one mixed addition per window, against about `64 N`
+//! doublings and one addition per 5-bit window for the variable-base
 //! multiplication. Go keeps one table per window and needs no doublings.
 //!
 //! Every lookup reads the whole 32-entry table through masked selects,
