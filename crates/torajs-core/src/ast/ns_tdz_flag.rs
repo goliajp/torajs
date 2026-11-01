@@ -20,9 +20,14 @@
 //! Runs after `flag_closure_tdz`, over the same flat view of the
 //! top-level list (`Multi` is transparent), and only for an entry that
 //! imports its own namespace: any other namespace object is built
-//! after the module it names has evaluated.
+//! after the module it names has evaluated. A dynamic-import
+//! candidate's binding initialized at its import has a flag of its own
+//! (`dyn_init`).
 
 use std::collections::HashMap;
+
+mod dyn_init;
+pub use dyn_init::flag_dyn_init_tdz;
 
 use super::closure_tdz_flag::{at, at_mut, flat_paths, wrap};
 use super::{Ast, Expr, Stmt};

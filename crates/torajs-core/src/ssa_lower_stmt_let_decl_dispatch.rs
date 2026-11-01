@@ -35,6 +35,16 @@ pub(crate) fn try_sub_siblings(
     if ctx.forward_capture_boxes.contains_key(&key) {
         return false;
     }
+    // A dynamic-import candidate's binding: its slot is reserved here
+    // and the candidate's evaluation function runs the initializer
+    // (`Ast::deferred_inits`).
+    if ctx.is_main_fn
+        && ctx.scope_stack.len() == 1
+        && ctx.globals.contains_key(name)
+        && ctx.ast.deferred_inits.get(name) == Some(&init)
+    {
+        return true;
+    }
     // A `re.exec(s)` result the census proved never needs its array.
     if crate::ssa_lower_exec_record::try_lower_let(ctx, name, type_ann, init) {
         return true;

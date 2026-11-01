@@ -19,8 +19,9 @@
 //! one below another through it, and a candidate below another
 //! candidate is called from that one's import. A module that splits
 //! declares only functions, which §16.2.1.6.4 instantiates before any
-//! body runs, so with the switch on the function declarations land at
-//! program start as the spec has them and nothing else runs there.
+//! body runs, and a candidate also single-name `let` / `const` whose
+//! initialization waits with its body (`lib_walk::defer_init`): with
+//! the switch on nothing but function declarations runs there.
 //!
 //! The switch is known only once a walk is over ([`resolve`]); the
 //! first takes it off and records what decides it. With it off every
@@ -33,13 +34,12 @@
 //!   clause having requested it or not ([`DynBodies::candidate_bodies`])
 //! - no `__dyn_eval_m<j>` is built and no candidate calls another
 //!   one's or a module's evaluation function (`splice`)
-//! - a candidate's evaluation function is built as before: its body is
-//!   dropped for a top-level `await` only, and its memo has no done or
-//!   re-entered state (`dyn_import_eval::synth_eval_fn`)
+//! - a candidate's declarations initialize at program start, and its
+//!   evaluation function is built as before: its body is dropped for a
+//!   top-level `await` only, its memo has no done or re-entered state
 //!
-//! Deviations left with the switch on:
-//! - a candidate's own declarations initialize at program start; only
-//!   its declaration-free statements wait (`dyn_import_eval`)
+//! Deviations left with the switch on (a candidate's class, `var`,
+//! `using`, or destructuring, multi-name or bare `let` keeps it off):
 //! - a candidate's namespace request of a module an earlier namespace
 //!   walk already reached binds the fields that walk recorded without
 //!   walking it (`repeat_request::align_repeat_request`): with two
@@ -57,7 +57,7 @@ use super::resolve_state::ResolveState;
 use super::static_resolution::EntrySeed;
 
 mod splits;
-pub(super) use splits::{runs_anything, splits};
+pub(super) use splits::{Deferred, init_waits, runs_anything, splits};
 
 /// The statements that wait for an `import()`.
 #[derive(Default)]
@@ -115,21 +115,20 @@ impl DynBodies {
         self.startup_effects.is_empty()
     }
 
-    /// The list a walk with this role collects into
-    /// (`LibRequest::deferred`).
-    pub(super) fn slot(&mut self, collect: Collect, path: &Path) -> Option<&mut Vec<Stmt>> {
-        match collect {
-            Collect::None => None,
-            Collect::Candidate(alias) => {
-                self.collected.insert(path.to_path_buf());
-                Some(self.by_candidate.entry(alias).or_default())
-            }
+    /// The list a walk with this role collects into (`LibRequest::
+    /// deferred`), with a candidate's initializations once the switch is on.
+    pub(super) fn slot(&mut self, collect: Collect, path: &Path) -> Option<Deferred<'_>> {
+        let inits = matches!(collect, Collect::Candidate(_)) && self.enabled();
+        (self.collected).extend((!matches!(collect, Collect::None)).then(|| path.to_path_buf()));
+        let stmts = match collect {
+            Collect::None => return None,
+            Collect::Candidate(alias) => self.by_candidate.entry(alias).or_default(),
             Collect::Module => {
-                self.collected.insert(path.to_path_buf());
                 self.by_module.push((path.to_path_buf(), Vec::new()));
-                self.by_module.last_mut().map(|(_, body)| body)
+                &mut self.by_module.last_mut()?.1
             }
-        }
+        };
+        Some(Deferred { stmts, inits })
     }
 
     pub(super) fn note_request(&mut self, path: &Path, side_effect_only: bool) {
@@ -252,7 +251,7 @@ pub(super) fn evaluation_role(
     // already in: a static module
     if !st.static_phase
         && !st.runs_at_startup.contains(target_path)
-        && (side_effect_only || !splits(ast, lib_section))
+        && (side_effect_only || !splits(ast, lib_section, dyn_candidate))
         && !is_entry()
     {
         st.dyn_bodies

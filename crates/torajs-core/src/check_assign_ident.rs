@@ -168,7 +168,9 @@ pub(crate) fn check(
         checker.self_name_writes.insert(target);
         return checker.type_of(ast, value);
     }
-    if !info.mutable {
+    // a dynamic-import candidate's `const` initialized at its import
+    // (`Ast::init_writes`) takes that one write
+    if !info.mutable && !ast.is_init_write_target(target) {
         // Band B (`docs/language-spec/ch1-type-runtime-boundary.md`
         // §4, row "spec defines a runtime error"): §6.2.5.6 PutValue
         // reaches §9.1.1.1.5 SetMutableBinding, whose step 5 forces

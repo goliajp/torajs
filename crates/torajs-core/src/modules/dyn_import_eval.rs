@@ -42,10 +42,10 @@ use std::path::PathBuf;
 /// by design, so a function assigning it is "assign to unknown ident";
 /// a field write on a top-level `any` object needs no lane.
 ///
-/// The candidate's DECLARATIONS still inject at the top level, eagerly
-/// (the namespace literal names them; `dyn_import.rs`'s "candidates are
-/// EAGER" boundary), so only its declaration-free statements wait —
-/// every non-exported one, read by the body or not. A body holding a
+/// The candidate's DECLARATIONS still inject at the top level (the
+/// namespace literal names them); the body holds its declaration-free
+/// statements and, the switch on, the writes initializing its `let` /
+/// `const` (`lib_walk::defer_init`) in source order. A body holding a
 /// top-level `await` or `for await` is not hosted by a plain function
 /// and keeps the drop (`dyn_body::runs_anything`). Answers the
 /// function's name.

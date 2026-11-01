@@ -3,17 +3,19 @@
 //! function can host runs anything ([`runs_anything`]).
 
 use crate::ast::desugar_async_sm_gate::stmt_suspends;
-use crate::ast::{Ast, Stmt};
+use crate::ast::{Ast, Expr, Stmt};
 
 /// Whether a module only an `import()` reaches splits: its function
 /// declarations land at the top level and initialize at program start,
 /// every other statement waits in its evaluation function. That moves
-/// nothing observable only when the functions are all it declares —
-/// §16.2.1.6.4 InitializeEnvironment instantiates them before any
-/// module body runs anyway, and the waiting statements then read
+/// nothing observable only when the functions are all that initializes
+/// there — §16.2.1.6.4 InitializeEnvironment instantiates them before
+/// any module body runs anyway, and the waiting statements then read
 /// nothing but imports and those functions. So the module splits when
-/// - its top level declares no value besides functions: no `let` /
-///   `const` / `var` / class / `using`, no destructuring or multi-name
+/// - its top level declares no value besides functions and, for a
+///   `candidate`, single-name `let` / `const` declarations with an
+///   initializer ([`init_waits`]: the initialization waits with the
+///   body): no `var` / class / `using`, no destructuring or multi-name
 ///   declaration, no `export default` but of an anonymous function
 ///   definition (import and re-export clauses, local export lists and
 ///   type-level declarations bind no value of its own). A named one is
@@ -23,10 +25,11 @@ use crate::ast::{Ast, Stmt};
 ///   (in the evaluation function it would bind there)
 /// - no statement holds a top-level `await` or `for await` (a plain
 ///   function cannot host it)
-pub(in crate::modules) fn splits(ast: &Ast, lib_section: &[Stmt]) -> bool {
+pub(in crate::modules) fn splits(ast: &Ast, lib_section: &[Stmt], candidate: bool) -> bool {
+    let waits = |d: &Stmt| candidate && init_waits(ast, d);
     lib_section.iter().all(|s| match s {
         Stmt::ImportDecl { .. } | Stmt::AmbientDecl { .. } => true,
-        Stmt::ExportDecl { inner: Some(d), .. } => declares_no_value(d),
+        Stmt::ExportDecl { inner: Some(d), .. } => declares_no_value(d) || waits(d),
         Stmt::ExportDecl {
             default_expr: Some(e),
             ..
@@ -35,11 +38,26 @@ pub(in crate::modules) fn splits(ast: &Ast, lib_section: &[Stmt]) -> bool {
                 && !ast.fn_expr_self_names.contains_key(e)
         }
         Stmt::ExportDecl { .. } => true,
-        Stmt::LetDecl { .. } | Stmt::ClassDecl { .. } | Stmt::UsingDecl { .. } | Stmt::Multi(_) => {
-            false
-        }
+        Stmt::LetDecl { .. } => waits(s),
+        Stmt::ClassDecl { .. } | Stmt::UsingDecl { .. } | Stmt::Multi(_) => false,
         other => declares_no_value(other) || (!binds_var(other) && !stmt_suspends(ast, other)),
     })
+}
+
+/// A single-name `let` / `const` with an initializer a plain function
+/// can host: the one declaration whose initialization waits.
+pub(in crate::modules) fn init_waits(ast: &Ast, s: &Stmt) -> bool {
+    matches!(s, Stmt::LetDecl { is_var: false, init, .. }
+        if !matches!(ast.get_expr(*init), Expr::Uninit))
+        && !stmt_suspends(ast, s)
+}
+
+/// Where a walk sends its waiting statements: `inits` says the
+/// initializations of its [`init_waits`] declarations wait there too
+/// (a candidate's walk, the switch on).
+pub(in crate::modules) struct Deferred<'a> {
+    pub(in crate::modules) stmts: &'a mut Vec<Stmt>,
+    pub(in crate::modules) inits: bool,
 }
 
 fn declares_no_value(s: &Stmt) -> bool {
@@ -67,9 +85,13 @@ fn binds_var(s: &Stmt) -> bool {
 #[cfg(test)]
 mod tests {
     fn splits(src: &str) -> bool {
+        split_as(src, false)
+    }
+
+    fn split_as(src: &str, candidate: bool) -> bool {
         let tokens = crate::lexer::tokenize(src).expect("tokenize");
         let ast = crate::parser::parse(src, &tokens).expect("parse");
-        super::splits(&ast, &ast.stmts)
+        super::splits(&ast, &ast.stmts, candidate)
     }
 
     #[test]
@@ -110,5 +132,26 @@ mod tests {
         assert!(!splits("if (true) { var q = 5; }\n"));
         assert!(!splits("for (var i = 0; i < 3; i++) {}\n"));
         assert!(splits("for (let i = 0; i < 3; i++) {}\n"));
+    }
+
+    #[test]
+    fn a_candidate_splits_around_single_name_let_and_const() {
+        for src in [
+            "const k = 1;\nconsole.log(k);\n",
+            "let n = 0;\n",
+            "export let v = f();\nfunction f() { return 1; }\n",
+        ] {
+            assert!(split_as(src, true), "{src}");
+        }
+        for src in [
+            "let y;\n",
+            "var r = 1;\n",
+            "const a = 1, b = 2;\n",
+            "const { p } = { p: 1 };\n",
+            "export class D {}\n",
+            "const w = await 1;\n",
+        ] {
+            assert!(!split_as(src, true), "{src}");
+        }
     }
 }

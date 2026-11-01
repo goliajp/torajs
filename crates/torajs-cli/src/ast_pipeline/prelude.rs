@@ -165,6 +165,10 @@ pub(crate) fn run_ast_prelude(ast: &mut ast::Ast) -> Result<(), ()> {
     // in every ordinary list. After the machines, whose own bodies
     // `desugar_generators_tdz` has already settled.
     ast::flag_closure_tdz(ast);
+    // §16.2.1.5.3 — a dynamic-import candidate's binding whose
+    // initialization waits for its import: every other reference
+    // takes its dead-zone flag, found by scope (`dyn_init`).
+    ast::flag_dyn_init_tdz(ast);
     // §10.4.6.8 — the entry's own namespace over bindings declared
     // after it: the reflective faces need the binding's dead zone
     // at run time, off a flag the cell is handed (`ns_tdz_flag`).
