@@ -69,6 +69,11 @@ pub(crate) fn check(
             .map(|i| i.ty.clone())
             .or_else(|| checker.globals.get(&name).cloned())
     {
+        assert_eq!(
+            ast.deferred_inits.get(&name),
+            Some(&value),
+            "the initializing write of `{name}` writes its declaration's initializer"
+        );
         checker.undeclared_reads.remove(&target);
         return Ok(ty);
     }

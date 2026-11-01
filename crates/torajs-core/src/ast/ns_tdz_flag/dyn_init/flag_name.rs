@@ -1,6 +1,8 @@
-//! The name of each binding's dead-zone flag: one nothing in the
-//! program spells yet. A binding of that name anywhere would shadow
-//! the flag at a guard, or redeclare it at the top level.
+//! The names the dead-zone guards of bindings initialized at their
+//! import read — each evaluation function's counter and the raise —
+//! ones nothing in the program spells yet. A binding of that name
+//! anywhere would shadow it at a guard, or redeclare it at the top
+//! level.
 
 use std::collections::HashSet;
 
@@ -8,6 +10,11 @@ use crate::ast::desugar_with::walk::stmt_children_ref;
 use crate::ast::{Ast, Expr, Param, StaticInit, Stmt};
 
 const PREFIX: &str = "__dyninit_";
+/// The one function every guard of a binding initialized at its
+/// import raises through, numbered past a name the program spells;
+/// `$` keeps it apart from any counter's spelling. The inliner keeps
+/// it a call.
+pub const DYN_INIT_RAISE_FN: &str = "__dyninit$raise";
 
 pub(super) struct FlagNames(HashSet<String>);
 
@@ -32,7 +39,14 @@ impl FlagNames {
     }
 
     pub(super) fn fresh(&mut self, name: &str) -> String {
-        let base = format!("{PREFIX}{name}");
+        self.fresh_from(format!("{PREFIX}{name}"))
+    }
+
+    pub(super) fn fresh_raise(&mut self) -> String {
+        self.fresh_from(DYN_INIT_RAISE_FN.to_string())
+    }
+
+    fn fresh_from(&mut self, base: String) -> String {
         let mut cand = base.clone();
         let mut n = 0usize;
         while !self.0.insert(cand.clone()) {
@@ -45,14 +59,15 @@ impl FlagNames {
 
 impl Ast {
     /// Whether `n` is a name the dead-zone guard of a binding
-    /// initialized at its import reads: the binding's flag (spelled
-    /// [`FlagNames::fresh`]'s way), or the `ReferenceError` factory the
-    /// guard raises through.
+    /// initialized at its import reads: a counter (spelled
+    /// [`FlagNames::fresh`]'s way after a binding it counts), the
+    /// function the guard raises through, or the `ReferenceError`
+    /// factory that function calls.
     pub(crate) fn is_dyn_init_guard_name(&self, n: &str) -> bool {
         if self.deferred_inits.is_empty() {
             return false;
         }
-        if n == "__new_ReferenceError" {
+        if n == "__new_ReferenceError" || numbered(n, DYN_INIT_RAISE_FN) {
             return true;
         }
         let Some(rest) = n.strip_prefix(PREFIX) else {
@@ -64,6 +79,16 @@ impl Ast {
         };
         self.deferred_inits.contains_key(binding)
     }
+}
+
+/// `base`, or `base$<n>`
+fn numbered(n: &str, base: &str) -> bool {
+    n.strip_prefix(base).is_some_and(|rest| {
+        rest.is_empty()
+            || rest
+                .strip_prefix('$')
+                .is_some_and(|k| !k.is_empty() && k.bytes().all(|c| c.is_ascii_digit()))
+    })
 }
 
 fn function(params: &[Param], body: &[Stmt], out: &mut HashSet<String>) {

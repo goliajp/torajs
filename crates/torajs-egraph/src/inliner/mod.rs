@@ -172,6 +172,11 @@ pub enum SkipReason {
     /// is re-entered through its own frame, which a splice into the
     /// caller would not have. Such a function still inlines others.
     Suspends,
+    /// The callee is the dead-zone raise of the bindings a dynamic
+    /// import initializes (`torajs_core::ast::DYN_INIT_RAISE_FN`):
+    /// every site is the cold arm of a guard, and spliced in, each
+    /// would carry the error's construction and throw.
+    RaiseUnit,
 }
 
 /// Sum `cost_of_kind` over every instruction in every block of `func`.

@@ -27,7 +27,7 @@
 use std::collections::HashMap;
 
 mod dyn_init;
-pub use dyn_init::flag_dyn_init_tdz;
+pub use dyn_init::{DYN_INIT_RAISE_FN, flag_dyn_init_tdz};
 
 use super::closure_tdz_flag::{at, at_mut, flat_paths, wrap};
 use super::{Ast, Expr, Stmt};

@@ -111,7 +111,7 @@ fn field_slot_ty(ctx: &LowerCtx<'_>, obj: ExprId, field: &str) -> Option<Type> {
 struct Env<'a> {
     ast: &'a Ast,
     types: &'a ExprTypes,
-    leaf_names: HashSet<String>,
+    leaf_names: decls::LeafNames<'a>,
     field_slot: &'a dyn Fn(ExprId, &str) -> Option<Type>,
     /// The built-in methods, statics and symbol hooks the program
     /// writes: a call or a spread the typed tier routes through a

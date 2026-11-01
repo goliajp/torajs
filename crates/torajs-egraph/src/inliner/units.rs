@@ -26,6 +26,8 @@ pub(super) fn never_inlined(
         Some(SkipReason::TailUnit)
     } else if module.class_drop_fns.contains(&callee_id) {
         Some(SkipReason::ClassDropUnit)
+    } else if callee.name.starts_with(torajs_core::ast::DYN_INIT_RAISE_FN) {
+        Some(SkipReason::RaiseUnit)
     } else {
         None
     }
