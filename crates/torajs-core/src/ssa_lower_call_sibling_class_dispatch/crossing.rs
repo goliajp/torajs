@@ -84,12 +84,24 @@ pub(super) fn by_name(
     fid: FuncId,
 ) -> Operand {
     assert!(
-        crate::ssa_lower_call_vtable_dispatch::by_name::by_name_member(ctx.ast, method),
+        crate::ssa_lower_call_vtable_dispatch::by_name::by_name_member(ctx.ast, method)
+            || spelled(method),
         "ssa-lower: a receiver of `{cname}` may hold instances whose `{method}` no typed call \
          reaches, and the any lane cannot reach `{method}` by name"
     );
     let ret_ty = ctx.f_ret_type_hint(fid);
     crate::ssa_lower_call_vtable_dispatch::by_name_emit(ctx, site, method, args, ret_ty)
+}
+
+/// Whether the any lane finds the member `method` a call names under
+/// that spelling, a `__` name the program wrote among them: every name
+/// but a private name, a computed key and a symbol key, which run time
+/// keys otherwise.
+fn spelled(method: &str) -> bool {
+    let keyed = ["__priv_", "__ccm_", "__sym_"]
+        .iter()
+        .any(|p| method.starts_with(p));
+    !keyed && crate::ast::unmangle_key(method) == *method
 }
 
 /// The direct call of `fid` (`fn_name`) with `argv`, switched on the
