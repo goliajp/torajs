@@ -20,8 +20,10 @@ use crate::check::Type;
 
 mod demote;
 mod elem;
+mod note;
 pub(crate) use demote::{alt_method, held, misses_body, stale};
 pub(crate) use elem::{class_pair, written_param};
+pub(crate) use note::{behind_object, note, note_cast};
 
 /// The members each class declares itself, and the class tree.
 #[derive(Debug, Default)]
@@ -278,57 +280,6 @@ fn separate_hidden(
         .collect();
     found.sort();
     found.first().map(|k| k.to_string())
-}
-
-/// Note an admitted pairing that lets an instance of one class stand
-/// where another's is expected, directly or through a value of an
-/// interface (every class filling its rows); arrays and nullables are
-/// peeled pairwise first.
-#[inline]
-pub(crate) fn note(to: &Type, from: &Type) {
-    if class_leaf(to) && object_leaf(from) {
-        note_pair(to, from);
-    }
-}
-
-/// Whether `t` is a class or object type under arrays and nullables.
-#[inline]
-fn object_leaf(mut t: &Type) -> bool {
-    loop {
-        match t {
-            Type::Array(i) | Type::Nullable(i) => t = i,
-            Type::ClassRef(_) | Type::Struct(_) => return true,
-            _ => return false,
-        }
-    }
-}
-
-fn note_pair(to: &Type, from: &Type) {
-    match (to, from) {
-        (Type::Array(t), Type::Array(f)) | (Type::Nullable(t), Type::Nullable(f)) => {
-            return note(t, f);
-        }
-        (Type::Nullable(t), f) => return note(t, f),
-        _ => {}
-    }
-    let Some(to) = class_of(to) else { return };
-    if class_of(from) == Some(to) {
-        return;
-    }
-    let table = TABLE.with(|t| t.borrow().clone());
-    let from = match class_of(from) {
-        Some(f) if table.parents.contains_key(f) => vec![f.to_string()],
-        _ => crate::iface_witness::classes_behind(from),
-    };
-    for f in from {
-        if let Some((to, from)) = crossing(&table, to, &f) {
-            NOTES.with(|n| {
-                let mut n = n.borrow_mut();
-                let sources = n.crossings.entry(to.to_string()).or_default();
-                sources.insert(from.to_string());
-            });
-        }
-    }
 }
 
 /// The lines naming each method whose absence refused a crossing.

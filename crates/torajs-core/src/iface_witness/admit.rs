@@ -61,6 +61,12 @@ fn iface(table: &super::IfaceSlots, t: &Type) -> Option<String> {
     }
 }
 
+/// The interface the object type `t` is, by name.
+pub(crate) fn iface_name(t: &Type) -> Option<String> {
+    let table = table();
+    (!table.types.is_empty()).then(|| iface(&table, t))?
+}
+
 /// The classes whose instances a value of the interface `t` may be:
 /// every class that fills its rows. Empty when `t` is no interface.
 pub(crate) fn classes_behind(t: &Type) -> Vec<String> {

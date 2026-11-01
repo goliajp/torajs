@@ -22,6 +22,7 @@
 //!   field's first write finds the factory's nullish default.
 
 pub(crate) mod catch;
+mod crossed;
 mod views;
 pub(crate) use views::{row_layout, row_sig};
 

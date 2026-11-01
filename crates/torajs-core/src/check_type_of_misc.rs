@@ -396,7 +396,7 @@ pub(crate) fn check_as(
         (expr, &inner_ty),
     ) || fn_face_unknown;
     // a cast lets an instance of one class stand where another's is read
-    crate::check_assignable::class_crossing::note(&target, &inner_ty);
+    crate::check_assignable::class_crossing::note_cast(&target, &inner_ty, &checker.class_structs);
     // a literal cast to a struct type is stored in that type's layout
     crate::check_assignable::cast_in_declared_order(checker, ast, &target, expr, inner_ty)?;
     if fn_face_unknown {

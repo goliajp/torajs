@@ -17,7 +17,7 @@ pub(crate) fn is_assignable_to_deep(
     let fits = deep_inner(to, from, class_structs, aliases, generic_aliases, seen);
     crate::iface_witness::note_flow(to, from, fits);
     if fits {
-        super::class_crossing::note(to, from);
+        super::class_crossing::note(to, from, class_structs);
     }
     fits
 }
