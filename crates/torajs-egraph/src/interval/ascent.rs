@@ -46,6 +46,20 @@ pub(super) struct Cells {
     narrowed: bool,
     /// the cells a step moved and where to, kept between rounds
     stepped: Vec<(ValueId, AbsVal)>,
+    pub(super) block_defs: BlockCellDefs,
+}
+
+/// Per block, its instructions that define a cell, by index in the
+/// block, in order.
+pub(super) struct BlockCellDefs {
+    start: Vec<u32>,
+    at: Vec<u32>,
+}
+
+impl BlockCellDefs {
+    pub(super) fn of(&self, bi: usize) -> &[u32] {
+        &self.at[self.start[bi] as usize..self.start[bi + 1] as usize]
+    }
 }
 
 impl Cells {
@@ -63,14 +77,20 @@ impl Cells {
         }
         // (slot, instruction), grouped by slot below
         let mut at: Vec<(u32, u32)> = Vec::new();
+        let mut block_defs = BlockCellDefs {
+            start: vec![0],
+            at: Vec::new(),
+        };
         for (bi, block) in func.blocks.iter().enumerate() {
             for (j, inst) in block.insts.iter().enumerate() {
                 if let Some(r) = inst.result
                     && slot[r.0 as usize] != u32::MAX
                 {
                     at.push((slot[r.0 as usize], memo.index(bi, j)));
+                    block_defs.at.push(j as u32);
                 }
             }
+            block_defs.start.push(block_defs.at.len() as u32);
         }
         at.sort_unstable();
         let mut start = vec![0u32; ids.len() + 1];
@@ -91,6 +111,7 @@ impl Cells {
             moved: vec![false; n],
             narrowed: false,
             stepped: Vec::new(),
+            block_defs,
         }
     }
 

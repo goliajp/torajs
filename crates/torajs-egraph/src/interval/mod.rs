@@ -38,6 +38,7 @@ mod live;
 mod lookup;
 mod memo;
 mod merge;
+mod pending;
 pub mod refine;
 mod refine_logic;
 pub mod run;
@@ -191,6 +192,7 @@ pub fn analyze_function_in(
             merged: &merged,
             state: &mut state,
             dirty: &mut cells.dirty,
+            cell_defs: &cells.block_defs,
             live: &mut live,
             memo: &mut memo,
             roots: &mut roots,
