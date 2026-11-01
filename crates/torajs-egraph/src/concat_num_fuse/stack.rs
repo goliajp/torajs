@@ -162,8 +162,7 @@ pub(crate) fn stack_temps(module: &mut Module) -> u32 {
 }
 
 fn find(module: &Module, name: &str) -> Option<FuncId> {
-    let at = module.funcs.iter().position(|f| f.name == name)?;
-    Some(FuncId(at as u32))
+    crate::func_ids::find(module, name)
 }
 
 fn kernels(module: &Module) -> Option<Kernels> {

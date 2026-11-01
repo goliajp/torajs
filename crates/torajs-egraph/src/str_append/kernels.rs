@@ -60,13 +60,7 @@ impl Kernels {
     /// `None` when the module concatenates no strings at all, or
     /// lacks the drop the rewrites pair with.
     pub fn find(module: &Module) -> Option<Self> {
-        let find = |name: &str| {
-            module
-                .funcs
-                .iter()
-                .position(|f| f.name == name)
-                .map(|i| FuncId(i as u32))
-        };
+        let find = |name: &str| crate::func_ids::find(module, name);
         let binary: Vec<Kernel> = TABLE
             .iter()
             .filter_map(|&(name, left, right, consumes_left)| {

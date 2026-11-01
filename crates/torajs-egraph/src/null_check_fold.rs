@@ -61,10 +61,9 @@ pub(crate) fn run(module: &mut Module) {
 
 pub fn fold_null_checks(module: &mut Module) -> NullCheckFoldStats {
     let mut stats = NullCheckFoldStats::default();
-    let Some(check) = module.funcs.iter().position(|f| f.name == STR_NULL_CHECK) else {
+    let Some(check) = crate::func_ids::find(module, STR_NULL_CHECK) else {
         return stats;
     };
-    let check = FuncId(check as u32);
     for func in module.funcs.iter_mut() {
         fold_in_function(func, check, &mut stats);
     }

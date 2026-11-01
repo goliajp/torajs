@@ -48,13 +48,7 @@ pub struct FremIntStats {
 
 pub fn exact_frems(module: &mut Module, facts: &[HashMap<ValueId, NumFact>]) -> FremIntStats {
     let mut stats = FremIntStats::default();
-    let find = |name: &str| {
-        module
-            .funcs
-            .iter()
-            .position(|f| f.name == name)
-            .map(|i| FuncId(i as u32))
-    };
+    let find = |name: &str| crate::func_ids::find(module, name);
     let twins: Vec<(FuncId, FuncId)> = TWINS
         .iter()
         .filter_map(|(f, i)| find(f).zip(find(i)))

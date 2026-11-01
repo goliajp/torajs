@@ -70,10 +70,7 @@ struct Kernels {
 /// Seed every qualifying accumulator; answers how many seed copies
 /// now take a reserved cell.
 pub(super) fn reserve_accumulators(module: &mut Module) -> u32 {
-    let find = |m: &Module, name: &str| {
-        let at = m.funcs.iter().position(|f| f.name == name)?;
-        Some(FuncId(at as u32))
-    };
+    let find = crate::func_ids::find;
     let Some(drop) = find(module, STR_DROP) else {
         return 0;
     };

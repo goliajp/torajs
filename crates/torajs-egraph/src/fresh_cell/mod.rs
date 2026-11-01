@@ -62,11 +62,7 @@ pub struct FreshCellStats {
 
 pub fn forward_fresh_cells(module: &mut Module) -> FreshCellStats {
     let mut stats = FreshCellStats::default();
-    let alloc = module
-        .funcs
-        .iter()
-        .position(|f| f.name == OBJ_ALLOC)
-        .map(|i| FuncId(i as u32));
+    let alloc = crate::func_ids::find(module, OBJ_ALLOC);
     for func in module.funcs.iter_mut() {
         if func.is_declaration() {
             continue;

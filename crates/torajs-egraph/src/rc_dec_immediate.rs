@@ -40,13 +40,7 @@ pub struct RcDecImmediateStats {
 /// result, then every such box whose last use that was.
 pub fn elide_immediate_rc_decs(module: &mut Module) -> RcDecImmediateStats {
     let mut stats = RcDecImmediateStats::default();
-    let fid = |name: &str| {
-        module
-            .funcs
-            .iter()
-            .position(|f| f.name == name)
-            .map(|i| i as u32)
-    };
+    let fid = |name: &str| crate::func_ids::find(module, name).map(|f| f.0);
     let dec = fid(RC_DEC);
     let bx = fid(BOX_FROM_PAIR);
     for func in module.funcs.iter_mut() {

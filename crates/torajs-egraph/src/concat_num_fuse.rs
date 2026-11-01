@@ -130,11 +130,7 @@ fn fuse(module: &mut Module) -> ConcatNumFuseStats {
 }
 
 fn find_func(module: &Module, name: &str) -> Option<FuncId> {
-    module
-        .funcs
-        .iter()
-        .position(|f| f.name == name)
-        .map(|i| FuncId(i as u32))
+    crate::func_ids::find(module, name)
 }
 
 /// `(result, number operand, fused target, is_i64)` when `inst` is

@@ -45,6 +45,7 @@ pub mod frem_guard;
 pub mod frem_int;
 pub mod frem_narrow;
 pub mod fresh_cell;
+mod func_ids;
 pub mod guard_cmp_sink;
 pub mod heap_to_stack;
 pub mod iconst_hoist;
@@ -156,18 +157,17 @@ fn egraph_functions(module: &mut Module) {
 ///   (classification stats are still produced but discarded here);
 ///   `EgraphPass` still runs.
 ///
-/// This is the canonical integration entry point for the `tr build` /
-/// `tr run` new-pipeline drivers; they call this between
-/// `ssa_lower::lower_with_arity` and `torajs_codegen::compile_function`.
+/// The integration entry point of the `tr build` / `tr run` drivers, called
+/// between `ssa_lower::lower_with_arity` and `torajs_codegen::compile_function`.
 pub fn transform_module(mut module: Module) -> Module {
-    // the analyses kept for an earlier module's functions are of no
-    // use to this one
+    // analyses kept for an earlier module's functions are of no use here
     torajs_core::ssa::dominator::forget_kept_analyses();
     if std::env::var("TORAJS_EGRAPH_OFF").as_deref() == Ok("1") {
         suspend_split::split_module(&mut module);
         anynum::expand::expand_number_nodes(&mut module);
         return module;
     }
+    let _names = func_ids::Scope::enter();
     pass_timer::arm();
     pass_gates::arm();
     pipeline_head::inline_and_forward(&mut module);

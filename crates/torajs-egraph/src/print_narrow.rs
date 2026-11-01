@@ -52,13 +52,7 @@ pub fn narrow_prints(
     let mut stats = PrintNarrowStats::default();
     let mut pairs: Vec<(FuncId, FuncId)> = Vec::new();
     for (f64_name, i64_name) in PAIRS {
-        let find = |n: &str| {
-            module
-                .funcs
-                .iter()
-                .position(|f| f.name == n)
-                .map(|i| FuncId(i as u32))
-        };
+        let find = |n: &str| crate::func_ids::find(module, n);
         if let (Some(a), Some(b)) = (find(f64_name), find(i64_name)) {
             pairs.push((a, b));
         }
