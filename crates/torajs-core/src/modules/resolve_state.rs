@@ -96,10 +96,24 @@ pub(super) struct ResolveState {
     /// of its declarations, by the declaration's own name
     /// (`declaration::faces_for`).
     pub(super) declared_faces: HashMap<PathBuf, declaration::Faces>,
+    /// The declaration file each JavaScript module is read with.
+    pub(super) declarations: declaration::Chosen,
+    /// The directory of the module last walked, the entry's at first.
+    pub(super) walked_dir: PathBuf,
 }
 
 impl ResolveState {
+    /// Read the declaration file of the module `path` for an import in
+    /// the directory `from`; a module importers read apart loses the
+    /// faces an earlier one gave it.
+    pub(super) fn note_declaration(&mut self, path: &Path, from: &Path) {
+        if self.declarations.note(path, from) {
+            self.declared_faces.remove(path);
+        }
+    }
+
     pub(super) fn new(ast: &Ast, base_dir: &Path, conditions: &[&str], dyn_off: bool) -> Self {
+        declaration::asked::forget();
         ResolveState {
             closure_files: Vec::new(),
             injected_names: HashMap::new(),
@@ -114,6 +128,8 @@ impl ResolveState {
             landed_by_path: HashMap::new(),
             ambient_classes: Vec::new(),
             declared_faces: HashMap::new(),
+            declarations: declaration::Chosen::default(),
+            walked_dir: base_dir.to_path_buf(),
             repeat_aliases: Vec::new(),
             entry_self_bindings: HashSet::new(),
             injections_by_path: HashMap::new(),

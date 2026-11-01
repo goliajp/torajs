@@ -89,6 +89,21 @@ pub(super) fn pop_phased(
 }
 
 impl ResolveState {
+    /// The next request ([`pop_phased`]), the module's declaration file
+    /// read for the directory of its requester: the module last walked,
+    /// which stamps the requests it queued (`work_item::stamp_from`).
+    pub(super) fn pop_request(&mut self, dyn_work: &mut VecDeque<WorkItem>) -> Option<WorkItem> {
+        super::work_item::stamp_from(&mut self.work, &self.walked_dir);
+        super::work_item::stamp_from(dyn_work, &self.walked_dir);
+        let w = pop_phased(&mut self.work, dyn_work, &mut self.static_phase)?;
+        let from = w.from.clone().unwrap_or_else(|| self.walked_dir.clone());
+        self.note_declaration(&w.path, &from);
+        if let Some(dir) = w.path.parent() {
+            self.walked_dir = dir.to_path_buf();
+        }
+        Some(w)
+    }
+
     /// The section a value walk loads ([`load_lib_section`]), its
     /// `type: "json"` requests checked (`json_requests::check`).
     pub(super) fn load_walked(
@@ -102,6 +117,7 @@ impl ResolveState {
             ast,
             target_path,
             base_dir,
+            self.declarations.file(target_path),
             &mut self.closure_paths,
             &mut self.closure_files,
             &mut self.declared_faces,
@@ -114,11 +130,13 @@ impl ResolveState {
 /// Read, tokenize, and parse one module file into the shared arena,
 /// recording it for the compile-closure cache key; answers the
 /// drained lib section, the arena offset its expressions start at,
-/// and the directory its own imports resolve against.
+/// and the directory its own imports resolve against. `declaration` is
+/// the module's declaration file.
 pub(super) fn load_lib_section(
     ast: &mut Ast,
     target_path: &Path,
     base_dir: &Path,
+    declaration: Option<super::declaration::Declaration<'_>>,
     closure_paths: &mut HashSet<PathBuf>,
     closure_files: &mut Vec<(PathBuf, Vec<u8>)>,
     declared_faces: &mut HashMap<PathBuf, super::declaration::Faces>,
@@ -236,7 +254,7 @@ pub(super) fn load_lib_section(
     let faces = super::declaration::faces_for(
         ast,
         &mut lib_section,
-        target_path,
+        declaration,
         closure_paths,
         closure_files,
     );

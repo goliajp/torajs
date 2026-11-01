@@ -3,7 +3,8 @@
 //! walk queues; the fields are what [`super::resolve_imports`] reads
 //! back when it pops the request.
 
-use std::path::PathBuf;
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
 
 use super::NamedImport;
 
@@ -33,6 +34,18 @@ pub(super) struct WorkItem {
     /// module is not requested for evaluation, but its exported type
     /// declarations must reach the checker (see `types_lane`).
     pub(super) types_only: bool,
+    /// The directory of the module that requested it, once the walk
+    /// that queued it ends (`stamp_from`).
+    pub(super) from: Option<PathBuf>,
+}
+
+/// Stamp the requests queued since the last stamp, the unstamped tail
+/// of `work` (requests only join at the back), with the directory `dir`
+/// of the module that queued them.
+pub(super) fn stamp_from(work: &mut VecDeque<WorkItem>, dir: &Path) {
+    for w in work.iter_mut().rev().take_while(|w| w.from.is_none()) {
+        w.from = Some(dir.to_path_buf());
+    }
 }
 
 impl WorkItem {
@@ -54,6 +67,7 @@ impl WorkItem {
             namespace_alias,
             ns_star_feed: false,
             types_only: false,
+            from: None,
         }
     }
 

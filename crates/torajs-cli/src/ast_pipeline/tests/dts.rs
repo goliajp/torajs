@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use torajs_core::{lexer, parser};
 
+mod packages;
 mod spelled;
 
 // the module's own bodies type nothing (`any` in, `any` out), so each

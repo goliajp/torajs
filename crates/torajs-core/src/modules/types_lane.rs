@@ -60,6 +60,7 @@ pub(super) fn walk_types(
         ast,
         path,
         base_dir,
+        st.declarations.file(path),
         &mut st.closure_paths,
         &mut st.closure_files,
         &mut st.declared_faces,
