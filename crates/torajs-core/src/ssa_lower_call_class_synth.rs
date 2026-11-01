@@ -124,10 +124,7 @@ pub(crate) fn try_lower(
         }
         "__torajs_undef_str" => crate::ssa_lower_call_error_magic::try_lower_undef_str(ctx, args),
         // the any-world operand family `ssa_lower_call_super_prop` lowers
-        n if n.starts_with("__torajs_super_prop_")
-            || n == crate::ast::private_brand::FIELD_DEFINE
-            || n == "__torajs_call_with_this" =>
-        {
+        n if crate::ssa_lower_call_super_prop::is_kernel(n) => {
             crate::ssa_lower_call_super_prop::try_lower(ctx, n, args)
         }
         "__torajs_this_binding_throw" => {

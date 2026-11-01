@@ -113,6 +113,14 @@ pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
     if name == crate::ast::private_brand::CHECK || name == crate::ast::private_brand::INSTALL {
         return true;
     }
+    // The SuperProperty kernels (`super[k]`, `super[k] = v`,
+    // `super[k](…)`, `super[k]++`) and the two any-world operand kernels
+    // that share their lowering. A static method whose only raise was
+    // `super[k]()` on a missing key was judged never-throwing, and the
+    // TypeError escaped the `try` around `B.m(k)`.
+    if crate::ssa_lower_call_super_prop::is_kernel(name) {
+        return true;
+    }
     // RFC 20260805 blade 1 — the driver's intrinsic PromiseResolve
     // reads a thenable's `then` (user code), so it may throw.
     if name == crate::ssa_lower_call_await_resolve::NAME {
