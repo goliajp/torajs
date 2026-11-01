@@ -242,20 +242,6 @@ fn unimplemented_stmt_label(other: &Stmt) -> String {
     }
 }
 
-/// Array methods that answer an array no other name holds yet.
-const FRESH_ARRAY_METHODS: [&str; 10] = [
-    "map",
-    "filter",
-    "slice",
-    "concat",
-    "flat",
-    "flatMap",
-    "toSorted",
-    "toReversed",
-    "toSpliced",
-    "with",
-];
-
 impl LowerCtx<'_> {
     /// `init` builds a new array: a literal, an array method that
     /// answers a copy, or a string split. No caller and no other
@@ -270,7 +256,10 @@ impl LowerCtx<'_> {
                     return false;
                 };
                 match self.expr_types.get(obj) {
-                    Some(T::Array(_)) => FRESH_ARRAY_METHODS.contains(&name.as_str()),
+                    Some(T::Array(_)) => {
+                        crate::ssa_lower_stmt_let_decl_convert::FRESH_ARRAY_METHODS
+                            .contains(&name.as_str())
+                    }
                     Some(T::String) => name == "split",
                     _ => false,
                 }

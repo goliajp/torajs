@@ -152,17 +152,24 @@ pub(crate) fn maybe_arr_any_to_typed(
     init: ExprId,
     init_val: Operand,
 ) -> (Operand, bool) {
-    // A fresh array only: nothing else holds it, so the decode-copy is
-    // unobservable. Any other init (`const t: number[] = src`, or a
-    // call answering an array something else holds) is a JS reference
-    // alias, and a copy would detach `t` from the other holder's
-    // later mutations; those keep the pre-698 behavior (L3b).
+    let init_ty = ctx.operand_ty(&init_val);
+    // An `any` value's block holds NaN-boxed slots, which a typed
+    // binding cannot share: whatever answered it (`anyArr()`,
+    // `src.map(f)` off an `any` receiver) is decoded, as before.
+    if init_ty == Type::Any {
+        if !ctx.expr_owned_shape(init) {
+            return (init_val, false);
+        }
+        return any_box_to_typed_arr(ctx, ty, init, init_val);
+    }
+    // A typed `Array<Any>` is copied only when fresh: nothing else holds
+    // it, so the decode-copy is unobservable. Any other init (`const t:
+    // number[] = src`, or a call answering an array something else
+    // holds) is a JS reference alias, and a copy would detach `t` from
+    // the other holder's later mutations; those keep the pre-698
+    // behavior (L3b).
     if !fresh_array(ctx.ast, ctx.expr_types, init) {
         return (init_val, false);
-    }
-    let init_ty = ctx.operand_ty(&init_val);
-    if init_ty == Type::Any {
-        return any_box_to_typed_arr(ctx, ty, init, init_val);
     }
     let (Type::Arr(ann_id), Type::Arr(init_id)) = (&ty, &init_ty) else {
         return (init_val, false);
@@ -237,37 +244,39 @@ pub(crate) fn arr_elem_kind_const(elem: &Type) -> Option<i64> {
     })
 }
 
+/// Array methods that answer an array no other name holds yet.
+pub(crate) const FRESH_ARRAY_METHODS: [&str; 10] = [
+    "map",
+    "filter",
+    "slice",
+    "concat",
+    "flat",
+    "flatMap",
+    "toSorted",
+    "toReversed",
+    "toSpliced",
+    "with",
+];
+
 /// Does `e` answer an array nothing else holds: an array literal, or
 /// what a built-in that allocates its result returns (`Array.from` /
-/// `of`, an array's `map` / `filter` / `slice` / `concat` / `flat` /
-/// `flatMap` / `toSorted` / `toReversed` / `toSpliced` / `with`)? A
-/// call to anything else may hand out an array it keeps.
+/// `of` on the global `Array`, a [`FRESH_ARRAY_METHODS`] call on an
+/// array)? A call to anything else may hand out an array it keeps.
 pub(crate) fn fresh_array(
     ast: &Ast,
     types: &HashMap<ExprId, crate::check::Type>,
     e: ExprId,
 ) -> bool {
+    use crate::check::Type as T;
     match ast.get_expr(e) {
         Expr::Array(_) => true,
         Expr::Call { callee, .. } => match ast.get_expr(*callee) {
-            Expr::Member { obj, name } => match ast.get_expr(*obj) {
-                Expr::Ident(a) if a == "Array" => matches!(name.as_str(), "from" | "of"),
-                _ => {
-                    matches!(types.get(obj), Some(crate::check::Type::Array(_)))
-                        && matches!(
-                            name.as_str(),
-                            "map"
-                                | "filter"
-                                | "slice"
-                                | "concat"
-                                | "flat"
-                                | "flatMap"
-                                | "toSorted"
-                                | "toReversed"
-                                | "toSpliced"
-                                | "with"
-                        )
-                }
+            Expr::Member { obj, name } => match types.get(obj) {
+                // the checker types `Array` so only while it names the
+                // global constructor, not a binding shadowing it
+                Some(T::Object("Array")) => matches!(name.as_str(), "from" | "of"),
+                Some(T::Array(_)) => FRESH_ARRAY_METHODS.contains(&name.as_str()),
+                _ => false,
             },
             _ => false,
         },
