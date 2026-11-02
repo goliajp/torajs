@@ -217,6 +217,19 @@ fn declare(module: &mut Module, name: &str, params: &[Type]) -> FuncId {
 const FRAME_BUDGET: u64 = 2048;
 
 fn plan(f: &Function, k: &Kernels) -> Plan {
+    // every mint is a call to one of the kernels with a result: a
+    // function with none has no web to plan
+    let may_mint = |i: &Inst| match &i.kind {
+        InstKind::Call(fid, args) if i.result.is_some() => match args.len() {
+            1 => Some(*fid) == k.to_str,
+            2 => Some(*fid) == k.concat || Some(*fid) == k.view_concat,
+            _ => false,
+        },
+        _ => false,
+    };
+    if !f.blocks.iter().flat_map(|b| &b.insts).any(may_mint) {
+        return Plan::default();
+    }
     let ix = Index::of(f);
     let mut seen: HashSet<ValueId> = HashSet::default();
     let mut p = Plan::default();
