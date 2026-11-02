@@ -116,12 +116,13 @@ fn is_stub_argv_relay(ctx: &LowerCtx<'_>, callee_name: &str) -> bool {
     ctx.f.name.starts_with("__dispatch_")
         && callee_name.starts_with("__cm_")
         && ctx.ast.this_first_argv_fns.contains_key(callee_name)
-        && ctx.locals.contains_key("__torajs_argv")
 }
 
 /// The argv buffer a factory relay or a `__dispatch_` stub forwards
 /// instead of packing one (see [`is_factory_relay`],
-/// [`is_stub_argv_relay`]). `None` off those calls.
+/// [`is_stub_argv_relay`]). `None` off those calls. Either caller is
+/// on its callee's tier, so it holds the buffer local itself; a call
+/// that forwarded less would cut the values `arguments` reads.
 pub(crate) fn factory_relay_argv(
     ctx: &mut LowerCtx<'_>,
     callee: ExprId,
@@ -132,8 +133,15 @@ pub(crate) fn factory_relay_argv(
     if !is_factory_relay(ctx, callee_name) && !is_stub_argv_relay(ctx, callee_name) {
         return None;
     }
+    let Some(buf) = load_local(ctx, "__torajs_argv") else {
+        panic!(
+            "ssa-lower: `{}` relays to `{callee_name}` on its argv tier but holds no \
+             `__torajs_argv` local to forward",
+            ctx.f.name
+        );
+    };
     // the slot count only feeds the relay cap, which a factory skips
-    Some((load_local(ctx, "__torajs_argv")?, 0))
+    Some((buf, 0))
 }
 
 fn load_local(ctx: &mut LowerCtx<'_>, name: &str) -> Option<Operand> {
