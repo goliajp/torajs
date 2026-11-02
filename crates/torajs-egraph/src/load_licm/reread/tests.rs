@@ -158,6 +158,16 @@ fn a_grow_arm_reads_the_cached_words_again() {
 }
 
 #[test]
+fn a_word_read_nothing_uses_goes_and_gets_no_cell() {
+    let cap = mk(Some(5), InstKind::Load(Type::I64, v(0), 16));
+    let mut m = store_loop(heap_entry(), vec![cap], grow());
+    let s = reread(&mut m);
+    assert_eq!((s.cells_promoted, s.rereads_placed), (2, 1));
+    let f = &m.funcs[3];
+    assert_eq!(f.blocks.iter().map(|b| loads(b, 16)).sum::<usize>(), 0);
+}
+
+#[test]
 fn any_other_call_on_the_array_keeps_the_loads() {
     let push = call(PUSH, vec![v(0), Operand::ConstI64(1)]);
     let mut m = store_loop(heap_entry(), vec![push], grow());

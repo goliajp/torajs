@@ -33,7 +33,8 @@
 //! against one nonzero constant `C` is cached as `masked ^ C` and the
 //! tests compare against zero: one `cbz` in the loop, and no register
 //! holding `C` across it. A loop whose header has more than one way in from
-//! outside gets a preheader block of its own.
+//! outside gets a preheader block of its own. A header-word read of a
+//! root nothing uses is dropped before any loop is planned.
 //!
 //! `TORAJS_LOAD_REREAD_OFF=1` skips, `TORAJS_LOAD_REREAD_STATS=1` counts.
 
@@ -124,11 +125,20 @@ fn promote_fn(
     });
     // outer first; a loop inside one promoted for A was rewritten with it
     loops.sort_by_key(|l| std::cmp::Reverse(l.body.len()));
+    // where the header-word reads of the roots are used: a promotion
+    // rewrites uses only of its own reads, and the reads of a loop taken
+    // later are none of them
+    let reads = header_reads(func, &roots, classes);
+    let uses = cfg::use_blocks(func, &reads);
+    // a read nothing uses goes: given a cell, it would only be read
+    // again after every kernel call
+    for block in &mut func.blocks {
+        (block.insts).retain(|i| {
+            i.result
+                .is_none_or(|r| !reads.contains(&r) || uses.contains_key(&r))
+        });
+    }
     let masks = flag_masks(func, classes);
-    // where the header-word reads of the roots are used, made at the
-    // first promotion: a promotion rewrites uses only of its own reads,
-    // and the reads of a loop taken later are none of them
-    let mut uses: Option<HashMap<ValueId, Vec<BlockId>>> = None;
     let mut done: HashMap<ValueId, HashSet<BlockId>> = HashMap::default();
     let mut preds: Option<Vec<Vec<BlockId>>> = None;
     for lp in &loops {
@@ -153,13 +163,11 @@ fn promote_fn(
             };
             let preds = preds.get_or_insert_with(|| cfg::preds(func));
             let pre = cfg::preheader(func, lp.header, &body, preds, stats);
-            let uses = uses
-                .get_or_insert_with(|| cfg::use_blocks(func, &header_reads(func, &roots, classes)));
             let site = Site {
                 blocks,
                 header: lp.header,
                 pre,
-                uses,
+                uses: &uses,
             };
             promote(func, &site, a, &cells, classes, kinds, stats);
             done.entry(a).or_default().extend(blocks.iter().copied());
