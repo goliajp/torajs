@@ -1,0 +1,154 @@
+//! Calls under System V (§3.2): a direct call to a function of the
+//! module, an indirect call through a register, and the C library's
+//! `fmod` for a floating-point remainder.
+//!
+//! Around the call, every value the allocator keeps in a caller-saved
+//! register across it is stored to its slot and reloaded after; the
+//! result comes back in rax or xmm0. rsp is 16-byte aligned at the
+//! `call`: the frame of a function that calls is never trivial, and
+//! its size is a multiple of 16 (frame.rs).
+//!
+//! A direct call is `call rel32` with a [`RelocKind::CallSite`] at its
+//! rel32 field, pre-filled with the `R_X86_64_PLT32` addend, -4.
+//! Nothing sets al, the count of vector registers a variadic callee
+//! reads: no callee here is variadic.
+
+use torajs_core::ssa::{BinOp, Function, Inst, InstKind, Operand, Type, ValueId};
+use torajs_x86::{Gpr as X, call_r, call_rel32, mov_mr, mov_rm, movsd_mx, movsd_xm};
+
+use super::X86_64;
+use super::call_args;
+use super::frame::put;
+use super::operand::{gpr_in, mov_if, movapd_if, slot};
+use super::regs::{gpr, xmm};
+use crate::isa::Isa;
+use crate::reg::Reg;
+use crate::regalloc::Assignment;
+use crate::reloc::{CallTarget, Reloc, RelocKind};
+
+/// The C library's double remainder, as an ELF symbol.
+pub(super) const FMOD_SYM: &str = "fmod";
+
+/// Where an indirect call's target waits while the arguments are put
+/// in place, which never write it.
+const TARGET: X = gpr(X86_64::RESERVED_OP_SCRATCH[3]);
+
+/// Emits `inst`, a call at slot `site`; `false`, with nothing
+/// written, when it is not covered. `fn_sigs` are the parameter types
+/// of the module's functions.
+pub(super) fn emit(
+    (code, relocs): (&mut Vec<u8>, &mut Vec<Reloc>),
+    func: &Function,
+    inst: &Inst,
+    alloc: &Assignment,
+    fn_sigs: &[Vec<Type>],
+    site: u32,
+) -> bool {
+    let args: &[Operand] = match &inst.kind {
+        InstKind::Call(_, args) | InstKind::CallIndirect(_, _, args) => args,
+        InstKind::BinOp(BinOp::FRem, ..) => &[],
+        _ => return false,
+    };
+    let vector = |op: &Operand| matches!(op, Operand::Value(v) if matches!(func.value_type(*v), Type::Vec(_)));
+    if args.iter().any(vector)
+        || alloc
+            .vec_call_saves
+            .get(&site)
+            .is_some_and(|s| !s.is_empty())
+    {
+        return false;
+    }
+    // a call-defined member of a coalesced class lands in the saved
+    // register, which must not be reloaded over it
+    let result_home = (inst.result)
+        .filter(|&r| alloc.contains(r))
+        .map(|r| alloc.of(r));
+    let saves: Vec<(Reg, u32)> = (alloc.call_saves.get(&site).into_iter().flatten())
+        .copied()
+        .filter(|&(reg, _)| Some(reg) != result_home)
+        .collect();
+    for &(reg, off) in &saves {
+        match reg {
+            Reg::Gpr(g) => put(code, mov_mr(slot(off), gpr(g))),
+            Reg::Fpr(f) => put(code, movsd_mx(slot(off), xmm(f))),
+            other => unreachable!("a saved register is a register: {other:?}"),
+        }
+    }
+    match &inst.kind {
+        InstKind::Call(f, args) => {
+            let param_types = fn_sigs.get(f.0 as usize).map(Vec::as_slice);
+            call_args::pass(code, args, alloc, param_types);
+            call_to(code, relocs, CallTarget::Func(*f));
+        }
+        InstKind::CallIndirect(_, target, args) => indirect(code, target, args, alloc),
+        InstKind::BinOp(_, a, b) => {
+            let args = [*a, *b];
+            call_args::pass(code, &args, alloc, Some(&[Type::F64, Type::F64]));
+            call_to(code, relocs, CallTarget::Extern(FMOD_SYM.into()));
+        }
+        _ => unreachable!("matched above"),
+    }
+    if let Some(r) = inst.result {
+        take_result(code, r, alloc);
+    }
+    for &(reg, off) in &saves {
+        match reg {
+            Reg::Gpr(g) => put(code, mov_rm(gpr(g), slot(off))),
+            Reg::Fpr(f) => put(code, movsd_xm(xmm(f), slot(off))),
+            other => unreachable!("a saved register is a register: {other:?}"),
+        }
+    }
+    true
+}
+
+/// `call rel32` to `target`, recorded at its rel32 field.
+fn call_to(code: &mut Vec<u8>, relocs: &mut Vec<Reloc>, target: CallTarget) {
+    let insn = call_rel32();
+    let field = code.len() + usize::from(insn.rel32_at().expect("a rel32 field"));
+    relocs.push(Reloc {
+        byte_offset: u32::try_from(field).expect("a body below 4 GiB"),
+        kind: RelocKind::CallSite { target },
+    });
+    put(code, insn);
+}
+
+/// The arguments, then `call` through the target's register: its own
+/// when the arguments leave it alone, else r11, where a target in an
+/// argument register moves before they are put in place and any other
+/// is loaded after.
+fn indirect(code: &mut Vec<u8>, target: &Operand, args: &[Operand], alloc: &Assignment) {
+    let home = match target {
+        Operand::Value(v) => match alloc.of(*v) {
+            Reg::Gpr(g) => Some(g),
+            _ => None,
+        },
+        _ => None,
+    };
+    let reg = match home {
+        Some(g) if X86_64::ARG.contains(&g) => {
+            put(code, torajs_x86::mov_rr(TARGET, gpr(g)));
+            call_args::pass(code, args, alloc, None);
+            TARGET
+        }
+        Some(g) => {
+            call_args::pass(code, args, alloc, None);
+            gpr(g)
+        }
+        None => {
+            call_args::pass(code, args, alloc, None);
+            gpr_in(code, target, TARGET, alloc)
+        }
+    };
+    put(code, call_r(reg));
+}
+
+/// The result from rax or xmm0 to its home.
+fn take_result(code: &mut Vec<u8>, r: ValueId, alloc: &Assignment) {
+    let (ret, fp_ret) = (gpr(X86_64::RET), xmm(X86_64::FP_RET));
+    match alloc.of(r) {
+        Reg::Gpr(g) => mov_if(code, gpr(g), ret),
+        Reg::SpillGpr(off) => put(code, mov_mr(slot(off), ret)),
+        Reg::Fpr(f) => movapd_if(code, xmm(f), fp_ret),
+        Reg::SpillFpr(off) => put(code, movsd_mx(slot(off), fp_ret)),
+    }
+}
