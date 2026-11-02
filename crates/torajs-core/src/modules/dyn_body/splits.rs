@@ -1,6 +1,5 @@
 //! Whether a module below an `import()` target can wait for it with
-//! nothing observable moving ([`splits`]), and whether a body a plain
-//! function can host runs anything ([`runs_anything`]).
+//! nothing observable moving ([`splits`]).
 //!
 //! The deviation left with the program-wide switch on
 //! ([`super::DynBodies::enabled`]; a class, `using`, destructuring,
@@ -9,7 +8,6 @@
 //! §16.2.1.6.1.3 gives the whole strongly connected component one
 //! `[[EvaluationError]]`.
 
-use crate::ast::desugar_async_sm_gate::stmt_suspends;
 use crate::ast::{Ast, Expr, Stmt};
 
 /// Whether a module only an `import()` reaches splits: its function
@@ -34,8 +32,9 @@ use crate::ast::{Ast, Expr, Stmt};
 ///   would throw where it never ran
 /// - no other statement binds a `var` at any depth outside a function
 ///   (in the evaluation function it would bind there)
-/// - no statement holds a top-level `await` or `for await` (a plain
-///   function cannot host it)
+///
+/// A top-level `await` or `for await` keeps nothing whole: the module
+/// then evaluates asynchronously (`dyn_import_eval::async_eval`).
 ///
 /// `inits_wait`: the walk collects the module's body, so those
 /// initializations wait with it; any other walk splits only around
@@ -50,22 +49,20 @@ pub(in crate::modules) fn splits(ast: &Ast, lib_section: &[Stmt], inits_wait: bo
             ..
         } => {
             let fn_def = ast.fn_expr_exprs.contains(e) || ast.gen_fn_exprs.contains_key(e);
-            !ast.fn_expr_self_names.contains_key(e)
-                && (fn_def || (inits_wait && !stmt_suspends(ast, s)))
+            !ast.fn_expr_self_names.contains_key(e) && (fn_def || inits_wait)
         }
         Stmt::ExportDecl { .. } => true,
         Stmt::LetDecl { .. } => waits(s),
         Stmt::ClassDecl { .. } | Stmt::UsingDecl { .. } | Stmt::Multi(_) => false,
-        other => declares_no_value(other) || (!binds_var(other) && !stmt_suspends(ast, other)),
+        other => declares_no_value(other) || !binds_var(other),
     });
     all && vars_once(lib_section)
 }
 
-/// A single-name `let` / `const` / `var` with an initializer a plain
-/// function can host: the one declaration whose initialization waits.
+/// A single-name `let` / `const` / `var` with an initializer: the one
+/// declaration whose initialization waits.
 pub(in crate::modules) fn init_waits(ast: &Ast, s: &Stmt) -> bool {
     matches!(s, Stmt::LetDecl { init, .. } if !matches!(ast.get_expr(*init), Expr::Uninit))
-        && !stmt_suspends(ast, s)
 }
 
 /// `var x;`: nothing to run, the hoist binds it undefined.
@@ -110,13 +107,6 @@ fn declares_no_value(s: &Stmt) -> bool {
         s,
         Stmt::FnDecl { .. } | Stmt::TypeDecl { .. } | Stmt::AmbientDecl { .. }
     )
-}
-
-/// Whether an evaluation function built from `stmts` runs any of
-/// them: a body holding a suspend point (`await`, `for await`) is not
-/// hosted by a plain function and keeps the drop.
-pub(in crate::modules) fn runs_anything(ast: &Ast, stmts: &[Stmt]) -> bool {
-    !stmts.is_empty() && !stmts.iter().any(|s| stmt_suspends(ast, s))
 }
 
 /// A `var` anywhere in the statement, outside a nested function.
@@ -197,10 +187,21 @@ mod tests {
             "const a = 1, b = 2;\n",
             "const { p } = { p: 1 };\n",
             "export class D {}\n",
-            "const w = await 1;\n",
         ] {
             assert!(!splits(src), "{src}");
         }
+    }
+
+    #[test]
+    fn a_top_level_await_splits() {
+        for src in [
+            "const w = await 1;\n",
+            "await Promise.resolve();\nconsole.log(1);\n",
+            "for await (const v of [1]) console.log(v);\n",
+        ] {
+            assert!(splits(src), "{src}");
+        }
+        assert!(!splits("for await (var v of [1]) console.log(v);\n"));
     }
 
     #[test]

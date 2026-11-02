@@ -10,6 +10,7 @@ use crate::ast::{Ast, BinOp, Expr, Param, Stmt};
 use std::collections::HashMap;
 
 use super::dyn_import::{DISPATCHER_NAME, DynTarget};
+use super::dyn_import_eval::async_eval::AsyncEval;
 use super::dyn_import_eval::{DepCall, synth_eval_fn};
 use super::dyn_import_options::{
     push_json_request_arm, push_syntax_error_arm, synth_options_check,
@@ -34,6 +35,11 @@ use super::dyn_import_poison::Poisoned;
 /// }
 /// ```
 ///
+/// An asynchronous candidate's `.then` answers
+/// `__torajs_dyn_settle(__dyn_eval_c<k>(), <ns>)` instead
+/// (`dyn_import_eval::async_eval`): the returned promise is adopted, so the
+/// import's promise settles with the module's evaluation.
+///
 /// The whole §13.3.10 abrupt surface funnels through ONE catch: a
 /// throwing `toString` (step 7) and the miss TypeError both land in
 /// `Promise.reject`, which is exactly IfAbruptRejectPromise. Each eval
@@ -51,6 +57,7 @@ pub(super) fn synth_dispatcher(
     eval_bodies: &HashMap<String, Vec<Stmt>>,
     shared: &HashMap<String, String>,
     deps: Option<&HashMap<String, Vec<DepCall>>>,
+    asyncm: &HashMap<String, AsyncEval>,
 ) -> Vec<Stmt> {
     let mut out: Vec<Stmt> = Vec::new();
     let mut body: Vec<Stmt> = Vec::new();
@@ -117,7 +124,8 @@ pub(super) fn synth_dispatcher(
             .unwrap_or_default();
         let shared_alias = super::namespace_objlit::shared_object(shared, poisoned, ns_name);
         let deps = deps.map(|d| d.get(ns_name.as_str()).map_or(&[][..], Vec::as_slice));
-        let eval_name = synth_eval_fn(ast, &mut out, ns_name, stmts, shared_alias, deps);
+        let how = asyncm.get(ns_name.as_str());
+        let eval_name = synth_eval_fn(ast, &mut out, ns_name, stmts, shared_alias, deps, how);
         let promise_ident = ast.add_expr(Expr::Ident("Promise".to_string()));
         ast.synth_global_refs.insert(promise_ident);
         let resolve = ast.add_expr(Expr::Member {
@@ -134,10 +142,15 @@ pub(super) fn synth_dispatcher(
             name: "then".to_string(),
         });
         let eval_ident = ast.add_expr(Expr::Ident(eval_name));
-        let eval_call = ast.add_expr(Expr::Call {
+        let mut eval_call = ast.add_expr(Expr::Call {
             callee: eval_ident,
             args: Vec::new(),
         });
+        if how.is_some() {
+            // the evaluation answers its record: the namespace once that settles
+            let ns = ast.add_expr(Expr::Ident(shared_alias.unwrap_or(ns_name).to_string()));
+            eval_call = super::dyn_import_eval::async_eval::settle(ast, eval_call, ns);
+        }
         let thunk = ast.add_expr(Expr::ArrowFn {
             params: Vec::new(),
             return_type: Some("any".to_string()),
