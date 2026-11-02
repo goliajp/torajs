@@ -37,9 +37,9 @@ pub use torajs_anyvalue::nanbox::{DOUBLE_ENCODE_OFFSET, TAG_TYPE_NUMBER};
 pub use arr_layouts::ArrLayouts;
 pub use call_hold::{CallHold, CallHolds, HoldGuard};
 pub use consts::{
-    ANY_SLOT_TAG_HEAP, HEADER_FLAGS_COLLECTOR, HEADER_WORD_ARR_ANY, RUNTIME_SYMBOLS, TAIL_ARGV_SYM,
-    TAIL_COPY_PREFIX, TAIL_ENTRY_OWN_SYM, TAIL_ENTRY_SYM, TAIL_METHOD_SHIM_SYM, TAIL_METHOD_SYM,
-    THROW_ACTIVE_SYM, WEAKREF_ACTIVE_SYM,
+    ANY_SLOT_TAG_HEAP, DEFAULT_NAN_BITS, HEADER_FLAGS_COLLECTOR, HEADER_WORD_ARR_ANY,
+    RUNTIME_SYMBOLS, TAIL_ARGV_SYM, TAIL_COPY_PREFIX, TAIL_ENTRY_OWN_SYM, TAIL_ENTRY_SYM,
+    TAIL_METHOD_SHIM_SYM, TAIL_METHOD_SYM, THROW_ACTIVE_SYM, WEAKREF_ACTIVE_SYM, fold_f64_result,
 };
 pub use ids::{ArrId, BlockId, FuncId, SigId, StringId, StructId, ValueId};
 pub use module_class_layouts::{ClassLayoutMeta, FieldMetaSpec, MethodMetaSpec, field_type_tag_of};

@@ -10,8 +10,9 @@
 //! is IEEE 754 binary64 with round-to-nearest-even, which is what the
 //! host's f64 ops compute, and `%` on Numbers is the truncating
 //! remainder that Rust's f64 `%` computes. Signed zeros, infinities and
-//! NaN come out as at run time; only a NaN's payload may differ, and
-//! the spec leaves NaN bit patterns implementation-defined.
+//! NaN come out as at run time. A NaN result is respelled as the
+//! machine's default NaN (`fold_f64_result`): the host propagates an
+//! operand's payload, and the F64 `undefined` sentinel is a payload.
 //!
 //! Guards mirror LLVM `ConstantFold`:
 //! - `SDiv` / `SRem` by zero → bail (would panic in `wrapping_div`)
@@ -30,7 +31,7 @@
 //! const on RHS but a Value on LHS.
 
 use crate::rewrite::Rewrite;
-use torajs_core::ssa::{BinOp, InstKind, Operand};
+use torajs_core::ssa::{BinOp, InstKind, Operand, fold_f64_result};
 
 /// `(op ConstI64(a) ConstI64(b)) → Identity(ConstI64(folded))` for
 /// integer BinOps with well-defined evaluation. See module doc for
@@ -93,14 +94,14 @@ impl Rewrite for BinOpConstFold {
 }
 
 fn fold_f64(op: BinOp, a: f64, b: f64) -> Option<f64> {
-    Some(match op {
+    Some(fold_f64_result(match op {
         BinOp::FAdd => a + b,
         BinOp::FSub => a - b,
         BinOp::FMul => a * b,
         BinOp::FDiv => a / b,
         BinOp::FRem => a % b,
         _ => return None,
-    })
+    }))
 }
 
 pub(crate) static BIN_OP_CONST_FOLD: BinOpConstFold = BinOpConstFold;
@@ -277,6 +278,28 @@ mod tests {
         assert!(fold_f(BinOp::FDiv, 0.0, 0.0).unwrap().is_nan());
         assert!(fold_f(BinOp::FRem, 1.0, 0.0).unwrap().is_nan());
         assert_eq!(fold_f(BinOp::FRem, 5.0, f64::INFINITY), Some(5.0));
+    }
+
+    #[test]
+    fn fp_folds_drop_a_nan_payload() {
+        // a quiet NaN with a payload, shaped like the undefined sentinel
+        let payload = f64::from_bits(0x7FFC_0000_0000_000A);
+        let default_nan = torajs_core::ssa::DEFAULT_NAN_BITS;
+        for op in [
+            BinOp::FAdd,
+            BinOp::FSub,
+            BinOp::FMul,
+            BinOp::FDiv,
+            BinOp::FRem,
+        ] {
+            assert_eq!(fold_f(op, payload, 1.0).unwrap().to_bits(), default_nan);
+            assert_eq!(fold_f(op, 2.0, payload).unwrap().to_bits(), default_nan);
+        }
+        let neg_nan = f64::from_bits(0xFFF8_0000_0000_0000);
+        assert_eq!(
+            fold_f(BinOp::FAdd, neg_nan, 1.0).unwrap().to_bits(),
+            default_nan
+        );
     }
 
     #[test]
