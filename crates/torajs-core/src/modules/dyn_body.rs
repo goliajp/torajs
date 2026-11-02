@@ -10,8 +10,8 @@
 //! closure but the entry runs more than function declarations at
 //! program start — no module a side-effect clause (`import "./x"`,
 //! `import {} from "./x"`) requested past it, which ran in place
-//! there, and none that does not [`splits`], the candidates included,
-//! whose declarations initialize there, and none an `import defer`
+//! there, and none that does not [`splits`], whose declarations
+//! initialize there, and none an `import defer`
 //! group walked, whose body waits for its namespace's first read
 //! (`defer_phase`). Such a module may set state a
 //! waiting body reads, read state one sets, or print around it, so
@@ -21,9 +21,9 @@
 //! one below another through it, and a candidate below another
 //! candidate is called from that one's import. A module that splits
 //! declares only functions, which §16.2.1.6.4 instantiates before any
-//! body runs, and a candidate also single-name `let` / `const` / `var`
-//! whose initialization waits with its body (`lib_walk::defer_init`):
-//! with the switch on nothing but function declarations runs there.
+//! body runs, and single-name `let` / `const` / `var` whose
+//! initialization waits with its body (`lib_walk::defer_init`): with
+//! the switch on nothing but function declarations runs there.
 //!
 //! The switch is known only once a walk is over ([`resolve`]); the
 //! first takes it off and records what decides it. With it off every
@@ -113,9 +113,9 @@ impl DynBodies {
     }
 
     /// The list a walk with this role collects into (`LibRequest::
-    /// deferred`), with a candidate's initializations once the switch is on.
+    /// deferred`), with its initializations once the switch is on.
     pub(super) fn slot(&mut self, collect: Collect, path: &Path) -> Option<Deferred<'_>> {
-        let inits = matches!(collect, Collect::Candidate(_)) && self.enabled();
+        let inits = matches!(collect, Collect::Candidate(_) | Collect::Module) && self.enabled();
         (self.collected).extend(
             matches!(collect, Collect::Candidate(_) | Collect::Module).then(|| path.to_path_buf()),
         );
@@ -236,9 +236,9 @@ pub(super) fn evaluation_role(
     namespace_alias: &Option<String>,
     deferred_group: bool,
 ) -> Role {
-    let dyn_candidate = namespace_alias
-        .as_ref()
-        .is_some_and(|a| entry_seed.dyn_roots.iter().any(|(_, n)| n == a));
+    let dyn_candidate =
+        super::repeat_request::candidate_alias(st, entry_seed, namespace_alias, target_path)
+            .is_some();
     let (evaluate, defer_body) = super::repeat_request::evaluation_role(
         &mut st.injected_names,
         target_path,
@@ -256,9 +256,7 @@ pub(super) fn evaluation_role(
     // already in: a static module
     if !st.static_phase
         && !st.runs_at_startup.contains(target_path)
-        && (side_effect_only
-            || st.defer.walking.is_some()
-            || !splits(ast, lib_section, dyn_candidate))
+        && (side_effect_only || st.defer.walking.is_some() || !splits(ast, lib_section))
         && !is_entry()
     {
         st.dyn_bodies

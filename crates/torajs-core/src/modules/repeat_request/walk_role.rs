@@ -27,9 +27,7 @@ pub(in crate::modules) fn walk_roles(
     side_effect_only: bool,
     ns_star_feed: bool,
 ) -> (Role, Option<String>, Vec<Option<String>>) {
-    let dyn_alias = namespace_alias
-        .as_ref()
-        .filter(|a| entry_seed.dyn_roots.iter().any(|(_, n)| n == *a));
+    let dyn_alias = candidate_alias(st, entry_seed, namespace_alias, target_path);
     // a body an `import()` candidate already holds evaluates through its
     // eval fn, a deferred namespace's included (`defer_phase::land`)
     let held_by_dyn = st.defer.dyn_owned.contains_key(target_path);
@@ -64,6 +62,26 @@ pub(in crate::modules) fn walk_roles(
         .map(super::super::deconflict::top_value_decl_name)
         .collect();
     (role, repeat_default_field, orig_names)
+}
+
+/// The `import()` candidate whose body a walk collects: the one whose
+/// namespace alias the walk carries. With the switch on
+/// (`dyn_body::DynBodies::enabled`) only the candidate's own module's
+/// walk is that: a module its `export *` reaches under the alias is
+/// one of its own, evaluated by its own function before the
+/// candidate's (§16.2.1.5.3 InnerModuleEvaluation), so another
+/// candidate whose graph reaches it runs it too; with it off the
+/// candidate collects it, as the build before the import-time bodies.
+pub(in crate::modules) fn candidate_alias<'a>(
+    st: &super::super::resolve_state::ResolveState,
+    entry_seed: &super::super::static_resolution::EntrySeed,
+    namespace_alias: &'a Option<String>,
+    target_path: &Path,
+) -> Option<&'a String> {
+    let on = st.dyn_bodies.enabled();
+    namespace_alias.as_ref().filter(|a| {
+        (entry_seed.dyn_roots.iter()).any(|(p, n)| n == *a && (!on || p == target_path))
+    })
 }
 
 /// §16.2.1.5 — which walk runs a module's body. The first request of

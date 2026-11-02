@@ -2,18 +2,12 @@
 //! nothing observable moving ([`splits`]), and whether a body a plain
 //! function can host runs anything ([`runs_anything`]).
 //!
-//! Deviations left with the program-wide switch on
-//! ([`super::DynBodies::enabled`]; a candidate's class, `using`,
-//! destructuring, multi-name or bare `let`, or a `var` name declared
-//! twice keeps it off):
-//! - a candidate's namespace request of a module an earlier namespace
-//!   walk already reached binds the fields that walk recorded without
-//!   walking it (`repeat_request::align_repeat_request`): with two
-//!   candidates that both `export *` from x, evaluating only the second
-//!   never runs x's body
-//! - each memo of a cycle keeps its own error, where §16.2.1.6.1.3
-//!   gives the whole strongly connected component one
-//!   `[[EvaluationError]]`
+//! The deviation left with the program-wide switch on
+//! ([`super::DynBodies::enabled`]; a class, `using`, destructuring,
+//! multi-name or bare `let`, or a `var` name declared twice keeps it
+//! off): each memo of a cycle keeps its own error, where
+//! §16.2.1.6.1.3 gives the whole strongly connected component one
+//! `[[EvaluationError]]`.
 
 use crate::ast::desugar_async_sm_gate::stmt_suspends;
 use crate::ast::{Ast, Expr, Stmt};
@@ -25,11 +19,11 @@ use crate::ast::{Ast, Expr, Stmt};
 /// there — §16.2.1.6.4 InitializeEnvironment instantiates them before
 /// any module body runs anyway, and the waiting statements then read
 /// nothing but imports and those functions. So the module splits when
-/// - its top level declares no value besides functions and, for a
-///   `candidate`, single-name `let` / `const` / `var` declarations with
-///   an initializer ([`init_waits`]: the initialization waits with the
-///   body) and bare single-name `var`s, a `var` name declared by no
-///   other top-level declaration ([`vars_once`]): no class / `using`,
+/// - its top level declares no value besides functions, single-name
+///   `let` / `const` / `var` declarations with an initializer
+///   ([`init_waits`]: the initialization waits with the body) and bare
+///   single-name `var`s, a `var` name declared by no other top-level
+///   declaration ([`vars_once`]): no class / `using`,
 ///   no destructuring or multi-name declaration, no `export default`
 ///   but of an anonymous function definition (import and re-export
 ///   clauses, local export lists and type-level declarations bind no
@@ -40,8 +34,8 @@ use crate::ast::{Ast, Expr, Stmt};
 ///   (in the evaluation function it would bind there)
 /// - no statement holds a top-level `await` or `for await` (a plain
 ///   function cannot host it)
-pub(in crate::modules) fn splits(ast: &Ast, lib_section: &[Stmt], candidate: bool) -> bool {
-    let waits = |d: &Stmt| candidate && (init_waits(ast, d) || bare_var(ast, d));
+pub(in crate::modules) fn splits(ast: &Ast, lib_section: &[Stmt]) -> bool {
+    let waits = |d: &Stmt| init_waits(ast, d) || bare_var(ast, d);
     let all = lib_section.iter().all(|s| match s {
         Stmt::ImportDecl { .. } | Stmt::AmbientDecl { .. } => true,
         Stmt::ExportDecl { inner: Some(d), .. } => declares_no_value(d) || waits(d),
@@ -57,7 +51,7 @@ pub(in crate::modules) fn splits(ast: &Ast, lib_section: &[Stmt], candidate: boo
         Stmt::ClassDecl { .. } | Stmt::UsingDecl { .. } | Stmt::Multi(_) => false,
         other => declares_no_value(other) || (!binds_var(other) && !stmt_suspends(ast, other)),
     });
-    all && (!candidate || vars_once(lib_section))
+    all && vars_once(lib_section)
 }
 
 /// A single-name `let` / `const` / `var` with an initializer a plain
@@ -98,7 +92,7 @@ fn vars_once(lib_section: &[Stmt]) -> bool {
 
 /// Where a walk sends its waiting statements: `inits` says the
 /// initializations of its [`init_waits`] declarations wait there too
-/// (a candidate's walk, the switch on).
+/// (a candidate's or a module's own walk, the switch on).
 pub(in crate::modules) struct Deferred<'a> {
     pub(in crate::modules) stmts: &'a mut Vec<Stmt>,
     pub(in crate::modules) inits: bool,
@@ -129,13 +123,9 @@ fn binds_var(s: &Stmt) -> bool {
 #[cfg(test)]
 mod tests {
     fn splits(src: &str) -> bool {
-        split_as(src, false)
-    }
-
-    fn split_as(src: &str, candidate: bool) -> bool {
         let tokens = crate::lexer::tokenize(src).expect("tokenize");
         let ast = crate::parser::parse(src, &tokens).expect("parse");
-        super::splits(&ast, &ast.stmts, candidate)
+        super::splits(&ast, &ast.stmts)
     }
 
     #[test]
@@ -154,13 +144,9 @@ mod tests {
     #[test]
     fn any_other_value_declaration_keeps_the_module_whole() {
         for src in [
-            "const k = 1;\nconsole.log(k);\n",
-            "let n = 0;\n",
-            "var r = 1;\n",
             "const a = 1, b = 2;\n",
             "const { p } = { p: 1 };\n",
             "class C {}\n",
-            "export let v = 0;\n",
             "export class D {}\n",
             "export default 1 + 2;\n",
             "export default () => 1;\n",
@@ -179,15 +165,16 @@ mod tests {
     }
 
     #[test]
-    fn a_candidate_splits_around_single_name_let_const_and_var() {
+    fn a_module_splits_around_single_name_let_const_and_var() {
         for src in [
             "const k = 1;\nconsole.log(k);\n",
             "let n = 0;\n",
             "export let v = f();\nfunction f() { return 1; }\n",
             "var r = 1;\n",
             "export var t: number = 2;\nvar u;\n",
+            "export let v = 0;\n",
         ] {
-            assert!(split_as(src, true), "{src}");
+            assert!(splits(src), "{src}");
         }
         for src in [
             "let y;\n",
@@ -199,7 +186,7 @@ mod tests {
             "export class D {}\n",
             "const w = await 1;\n",
         ] {
-            assert!(!split_as(src, true), "{src}");
+            assert!(!splits(src), "{src}");
         }
     }
 }

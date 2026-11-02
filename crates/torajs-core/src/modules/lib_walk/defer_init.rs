@@ -1,7 +1,7 @@
-//! A candidate's `let` / `const` / `var` initialized at its `import()`
-//! (§16.2.1.5.3): the declaration lands at the top level as before and
-//! the candidate's evaluation function runs the initialization where
-//! the module wrote it.
+//! The `let` / `const` / `var` of a module only an `import()` reaches,
+//! initialized at that import (§16.2.1.5.3): the declaration lands at
+//! the top level as before and the module's evaluation function runs
+//! the initialization where the module wrote it.
 
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
