@@ -82,9 +82,11 @@ pub(super) fn global_coercion_compatible(
     name: &str,
     slot_ty: Type,
     v_ty: Type,
+    value: ExprId,
 ) -> bool {
     v_ty == slot_ty
         || ctx.casts_assigned_obj(name, true, slot_ty, v_ty)
+        || subclass_into_base_slot(ctx, (name, true), slot_ty, v_ty, value)
         || arr_views_into_owned_slot(ctx, slot_ty, v_ty)
         || arr_typed_into_any_slot(ctx, slot_ty, v_ty)
         || arr_slot_takes_any(ctx, slot_ty, v_ty).is_some()
@@ -114,7 +116,44 @@ pub(super) fn global_coercion_compatible(
         || crate::ssa_lower_iface::slot_takes(ctx, slot_ty, v_ty)
 }
 
-pub(super) fn check_local_coercion(ctx: &LowerCtx<'_>, name: &str, snap_ty: Type, v_ty: Type) {
+/// An instance of a subclass meeting a slot its base class annotates
+/// (`let b: Base = new Base(); b = new Derived()`): the instance's
+/// layout begins with the base's fields and its methods dispatch
+/// through its own vtable, so the pointer is stored as it is, the way
+/// the declaration lane binds such an initializer.
+pub(super) fn subclass_into_base_slot(
+    ctx: &LowerCtx<'_>,
+    (name, global): (&str, bool),
+    slot_ty: Type,
+    v_ty: Type,
+    value: ExprId,
+) -> bool {
+    if !matches!((slot_ty, v_ty), (Type::Obj(_), Type::Obj(_))) {
+        return false;
+    }
+    let (Some(base), Some(crate::check::Type::ClassRef(class))) =
+        (ctx.binding_ann(name, global), ctx.expr_types.get(&value))
+    else {
+        return false;
+    };
+    let mut at = ctx.ast.class_parents.get(class.as_str()).cloned().flatten();
+    for _ in 0..ctx.ast.class_parents.len() {
+        match at {
+            Some(p) if p == base => return true,
+            Some(p) => at = ctx.ast.class_parents.get(&p).cloned().flatten(),
+            None => return false,
+        }
+    }
+    false
+}
+
+pub(super) fn check_local_coercion(
+    ctx: &LowerCtx<'_>,
+    name: &str,
+    snap_ty: Type,
+    v_ty: Type,
+    value: ExprId,
+) {
     if snap_ty == Type::Any && v_ty != Type::Any {
         return;
     }
@@ -129,7 +168,8 @@ pub(super) fn check_local_coercion(ctx: &LowerCtx<'_>, name: &str, snap_ty: Type
         || arr_slot_takes_any(ctx, snap_ty, v_ty).is_some()
         || arr_any_slot_takes_any(ctx, snap_ty, v_ty)
         || crate::ssa_lower_iface::slot_takes(ctx, snap_ty, v_ty)
-        || ctx.casts_assigned_obj(name, false, snap_ty, v_ty);
+        || ctx.casts_assigned_obj(name, false, snap_ty, v_ty)
+        || subclass_into_base_slot(ctx, (name, false), snap_ty, v_ty, value);
     if direct_compatible {
         return;
     }

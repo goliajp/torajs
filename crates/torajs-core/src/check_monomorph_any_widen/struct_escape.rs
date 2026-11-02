@@ -62,9 +62,11 @@ pub(super) mod closure;
 pub(crate) mod escaped_cb;
 mod factory;
 mod generic_shell;
+pub(super) mod loose;
 mod named_cb;
 pub(super) mod objlit_recv;
 mod pair;
+mod recv_gate;
 mod target;
 mod typed_sites;
 use crate::ast::{Ast, Expr, ExprId, Param, ShellFace, Stmt};
@@ -116,7 +118,7 @@ pub(super) fn run(
             _ => None,
         })
         .collect();
-    let loose_shells = closure::loose_values(c, owned_ast, "__forward_");
+    let loose_shells = loose::loose_values(c, owned_ast, "__forward_");
     for (shell, target) in shells {
         if c.generic_type_params.contains_key(&target) {
             let tables = (worklist as &mut _, call_retargets as &mut _);

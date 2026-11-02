@@ -9,11 +9,15 @@
 //! cells): otherwise its last step widened the same join against the
 //! same fact and left it as it was, and widening `old` by a join that
 //! `old` already contains gives `old` again whatever the round and the
-//! thresholds. Narrowing steps every cell.
+//! thresholds. The first narrowing round steps every cell; a later one
+//! skips a cell on the same terms, since narrowing `old` by the join
+//! that last narrowed it to `old` gives `old` again. An element point
+//! is stepped on the same terms, its join being over the facts of the
+//! operands stored into it.
 
 use crate::id_hash::{HashMap, HashSet};
 
-use torajs_core::ssa::{Function, ValueId};
+use torajs_core::ssa::{Function, Operand, ValueId};
 
 use super::elem::ElemPoints;
 use super::horizon::Horizon;
@@ -38,6 +42,8 @@ pub(super) struct Cells {
     moved: Vec<bool>,
     /// per cell, it is a counter, whose cap reads other cells
     counter: Vec<bool>,
+    /// the last round stepped was a narrowing one
+    narrowed: bool,
     /// the cells a step moved and where to, kept between rounds
     stepped: Vec<(ValueId, AbsVal)>,
 }
@@ -83,6 +89,7 @@ impl Cells {
             defs: at.into_iter().map(|(_, i)| i).collect(),
             dirty: vec![true; n],
             moved: vec![false; n],
+            narrowed: false,
             stepped: Vec::new(),
         }
     }
@@ -108,8 +115,10 @@ impl Cells {
         (narrowing, round, thresholds): (bool, usize, &[i128]),
     ) -> bool {
         let mut stepped = std::mem::take(&mut self.stepped);
+        let every = narrowing && !self.narrowed;
+        self.narrowed = narrowing;
         for k in 0..self.ids.len() {
-            if !(narrowing || self.dirty[k] || self.moved[k] || self.counter[k]) {
+            if !(every || self.dirty[k] || self.moved[k] || self.counter[k]) {
                 continue;
             }
             self.dirty[k] = false;
@@ -145,27 +154,58 @@ impl Cells {
     }
 }
 
-/// Step every element point from the join of what is stored into it;
-/// whether one moved.
-pub(super) fn step_elems(
-    elems: &ElemPoints,
-    elem_state: &mut HashMap<ValueId, AbsVal>,
-    state: &State,
-    memo: &mut Memo,
-    (narrowing, round, thresholds): (bool, usize, &[i128]),
-) -> bool {
-    let mut changed = false;
-    for (root, ws) in &elems.writes {
-        let new = ws
-            .iter()
-            .fold(AbsVal::Bottom, |acc, op| acc.join(lookup(op, state, &[])));
-        let old = elem_state.get(root).copied().unwrap_or(AbsVal::Bottom);
-        let next = step(old, new, narrowing, round, thresholds);
-        if next != old {
-            elem_state.insert(*root, next);
-            memo.elems_moved();
-            changed = true;
+/// How each element point's last step stands, indexed like
+/// `ElemPoints::writes`.
+pub(super) struct ElemSteps {
+    /// per point, the stamp of its last step (`None` before the first)
+    /// and whether that step moved it
+    last: Vec<Option<(u32, bool)>>,
+    /// the last round stepped was a narrowing one
+    narrowed: bool,
+}
+
+impl ElemSteps {
+    pub(super) fn new(elems: &ElemPoints) -> Self {
+        ElemSteps {
+            last: vec![None; elems.writes.len()],
+            narrowed: false,
         }
     }
-    changed
+
+    /// Step every element point whose step can move it from the join of
+    /// what is stored into it; whether one moved.
+    pub(super) fn step(
+        &mut self,
+        elems: &ElemPoints,
+        elem_state: &mut HashMap<ValueId, AbsVal>,
+        state: &State,
+        memo: &mut Memo,
+        (narrowing, round, thresholds): (bool, usize, &[i128]),
+    ) -> bool {
+        let every = narrowing && !self.narrowed;
+        self.narrowed = narrowing;
+        let mut changed = false;
+        for ((root, ws), last) in elems.writes.iter().zip(&mut self.last) {
+            if !every
+                && let Some((at, false)) = *last
+                && !ws
+                    .iter()
+                    .any(|op| matches!(op, Operand::Value(v) if memo.moved_since(*v, at)))
+            {
+                continue;
+            }
+            let new = ws
+                .iter()
+                .fold(AbsVal::Bottom, |acc, op| acc.join(lookup(op, state, &[])));
+            let old = elem_state.get(root).copied().unwrap_or(AbsVal::Bottom);
+            let next = step(old, new, narrowing, round, thresholds);
+            *last = Some((memo.now(), next != old));
+            if next != old {
+                elem_state.insert(*root, next);
+                memo.elems_moved();
+                changed = true;
+            }
+        }
+        changed
+    }
 }

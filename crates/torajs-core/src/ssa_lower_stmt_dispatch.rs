@@ -27,6 +27,7 @@
 
 use crate::ast::{Expr, Stmt};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_stmt_let_decl_convert::{FreshVia, fresh_array};
 use crate::ssa_lower_while_push_fast::lower_while_inner;
 
 impl<'a> LowerCtx<'a> {
@@ -60,11 +61,12 @@ impl<'a> LowerCtx<'a> {
                 init,
                 is_var: false,
             } => {
-                // An array this body wrote out itself, which is what
-                // `PreReserve::owns_alone` needs to rule out the
-                // caller having passed the same one in twice.
+                // an array this body wrote out itself (a literal, a
+                // copy an array method answers, a string split), which
+                // is what `PreReserve::owns_alone` needs to rule out
+                // the caller having passed the same one in twice
                 self.proofs.kill(name);
-                if self.makes_fresh_array(*init) {
+                if fresh_array(self.ast, self.expr_types, *init, FreshVia::Split) {
                     self.prereserve.note_array_literal_let(name);
                 }
                 let outer = self.locals.get(name).map(|l| l.slot);
@@ -239,43 +241,5 @@ fn unimplemented_stmt_label(other: &Stmt) -> String {
             "nested class declaration `{name}` inside a block (planned: same hoisting story as nested functions)"
         ),
         _ => format!("statement shape not yet implemented: {other:?}"),
-    }
-}
-
-/// Array methods that answer an array no other name holds yet.
-const FRESH_ARRAY_METHODS: [&str; 10] = [
-    "map",
-    "filter",
-    "slice",
-    "concat",
-    "flat",
-    "flatMap",
-    "toSorted",
-    "toReversed",
-    "toSpliced",
-    "with",
-];
-
-impl LowerCtx<'_> {
-    /// `init` builds a new array: a literal, an array method that
-    /// answers a copy, or a string split. No caller and no other
-    /// binding can be holding the cell it makes.
-    fn makes_fresh_array(&self, init: crate::ast::ExprId) -> bool {
-        use crate::ast::Expr;
-        use crate::check::Type as T;
-        match self.ast.get_expr(init) {
-            Expr::Array(_) => true,
-            Expr::Call { callee, .. } => {
-                let Expr::Member { obj, name } = self.ast.get_expr(*callee) else {
-                    return false;
-                };
-                match self.expr_types.get(obj) {
-                    Some(T::Array(_)) => FRESH_ARRAY_METHODS.contains(&name.as_str()),
-                    Some(T::String) => name == "split",
-                    _ => false,
-                }
-            }
-            _ => false,
-        }
     }
 }

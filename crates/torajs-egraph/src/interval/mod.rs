@@ -55,7 +55,7 @@ use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{Function, Module, Type, ValueId};
 
-use ascent::{Cells, step_elems};
+use ascent::{Cells, ElemSteps};
 use def_shapes::def_shapes;
 use live::Live;
 use lookup::lookup;
@@ -160,6 +160,7 @@ pub fn analyze_function_in(
     let mut live = Live::new(&inherited, func.values.len());
     let mut memo = Memo::new(func, &inherited, &merges, |v| elems.reads.contains_key(&v));
     let mut cells = Cells::new(&cells, func, &memo, &horizon);
+    let mut elem_steps = ElemSteps::new(&elems);
     let squares = inherited.square_blocks();
     let mut stable_since = None;
     // the merge ranges, indexed like the joins of `merges`
@@ -178,7 +179,7 @@ pub fn analyze_function_in(
             &with_roots
         };
         roots.clear();
-        memo.read_merges(&merges, &state, &inherited, &mut merged);
+        memo.read_merges(&merges, &state, &mut merged);
         let mut changed = false;
 
         let mut walk = Walk {
@@ -199,7 +200,7 @@ pub fn analyze_function_in(
         }
 
         let at = (narrowing, round, thresholds);
-        changed |= step_elems(&elems, &mut elem_state, &state, &mut memo, at);
+        changed |= elem_steps.step(&elems, &mut elem_state, &state, &mut memo, at);
         changed |= cells.step(&mut state, &mut memo, &horizon, at);
 
         match (narrowing, changed) {

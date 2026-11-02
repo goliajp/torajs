@@ -40,7 +40,7 @@ pub(in crate::modules) struct Plan {
 }
 
 impl Plan {
-    pub(super) fn waiting_unit(&self, path: &PathBuf) -> Option<usize> {
+    pub(in crate::modules) fn waiting_unit(&self, path: &PathBuf) -> Option<usize> {
         self.unit_of
             .get(path)
             .copied()

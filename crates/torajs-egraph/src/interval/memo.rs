@@ -74,8 +74,10 @@ pub(super) struct Memo {
     reads_facts: Vec<bool>,
     /// the stamp the merge ranges were last read at
     merged_at: u32,
-    /// per merge, whether the latest read changed its range
-    merge_moved: Vec<bool>,
+    /// join `j`'s placeholders sit in the blocks
+    /// `holders[holder_start[j]..holder_start[j + 1]]`
+    holder_start: Vec<u32>,
+    holders: Vec<u32>,
     /// the stamp of the latest move of any element point
     elems_at: u32,
 }
@@ -140,6 +142,7 @@ impl Memo {
             merges.visit_reads(j, |v| reads.push((v.0, nb + j as u32, false)));
         }
         let (reader_start, readers) = index_readers(&reads, func.values.len());
+        let (holder_start, holders) = index_holders(inherited, func.blocks.len(), merges.len());
         Memo {
             now: 0,
             moved_at: vec![0; func.values.len()],
@@ -151,7 +154,8 @@ impl Memo {
             last_ev: vec![AbsVal::Bottom; n],
             reads_facts: vec![false; n],
             merged_at: 0,
-            merge_moved: Vec::new(),
+            holder_start,
+            holders,
             elems_at: 0,
         }
     }
@@ -174,6 +178,16 @@ impl Memo {
         }
     }
 
+    /// The stamp of the latest move.
+    pub(super) fn now(&self) -> u32 {
+        self.now
+    }
+
+    /// The fact of `v` moved after stamp `at`.
+    pub(super) fn moved_since(&self, v: ValueId, at: u32) -> bool {
+        self.moved_at[v.0 as usize] > at
+    }
+
     /// Some element point moved.
     pub(super) fn elems_moved(&mut self) {
         self.elems_at = tick(&mut self.now);
@@ -189,44 +203,45 @@ impl Memo {
         &mut self,
         merges: &Merges,
         state: &State,
-        inherited: &Inherited,
         merged: &mut Vec<Option<NumFact>>,
     ) {
         if merges.len() == 0 {
             return;
         }
-        let first = merged.len() != merges.len();
-        if first {
+        // every block holding a join read differently takes one stamp:
+        // what a stamp is compared with is never set within this call
+        let mut at = None;
+        if merged.len() != merges.len() {
             merged.clear();
             merged.extend((0..merges.len()).map(|j| merges.range(j, state)));
+            for j in 0..merges.len() {
+                self.stamp_holders(j, &mut at);
+            }
         } else {
-            self.merge_moved.clear();
-            let mut any = false;
             for (j, old) in merged.iter_mut().enumerate() {
-                let new = if self.joins_at[j] > self.merged_at {
-                    merges.range(j, state)
-                } else {
-                    *old
-                };
-                any |= new != *old;
-                self.merge_moved.push(new != *old);
-                *old = new;
-            }
-            if !any {
-                self.merged_at = self.now;
-                return;
-            }
-        }
-        for (bi, b) in self.blocks.iter_mut().enumerate() {
-            if inherited
-                .slots(BlockId(bi as u32))
-                .iter()
-                .any(|&j| first || self.merge_moved[j])
-            {
-                b.merges_at = tick(&mut self.now);
+                if self.joins_at[j] <= self.merged_at {
+                    continue;
+                }
+                let new = merges.range(j, state);
+                if new != *old {
+                    *old = new;
+                    self.stamp_holders(j, &mut at);
+                }
             }
         }
         self.merged_at = self.now;
+    }
+
+    /// Stamp the blocks holding join `j` with `at`, taken on first use.
+    fn stamp_holders(&mut self, j: usize, at: &mut Option<u32>) {
+        let span = self.holder_start[j] as usize..self.holder_start[j + 1] as usize;
+        if span.is_empty() {
+            return;
+        }
+        let at = *at.get_or_insert_with(|| tick(&mut self.now));
+        for &b in &self.holders[span] {
+            self.blocks[b as usize].merges_at = at;
+        }
     }
 
     /// Nothing block `bi` reads moved since it was last walked: every
@@ -304,6 +319,29 @@ impl Memo {
         self.reads_facts[i] |= read_facts;
         new
     }
+}
+
+/// Per join, the blocks whose lists hold its placeholder, as one
+/// table: join `j`'s are `holders[start[j]..start[j + 1]]`, each once.
+fn index_holders(inherited: &Inherited, blocks: usize, joins: usize) -> (Vec<u32>, Vec<u32>) {
+    let mut pairs: Vec<(u32, u32)> = (0..blocks as u32)
+        .flat_map(|b| {
+            inherited
+                .slots(BlockId(b))
+                .iter()
+                .map(move |&j| (j as u32, b))
+        })
+        .collect();
+    pairs.sort_unstable();
+    pairs.dedup();
+    let mut start = vec![0u32; joins + 1];
+    for &(j, _) in &pairs {
+        start[j as usize + 1] += 1;
+    }
+    for j in 0..joins {
+        start[j + 1] += start[j];
+    }
+    (start, pairs.into_iter().map(|(_, b)| b).collect())
 }
 
 /// The readers of every value as one table: value `v`'s are

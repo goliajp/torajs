@@ -70,7 +70,7 @@ pub(super) fn synth_eval_fn(
     ns_name: &str,
     stmts: Vec<Stmt>,
     shared: Option<&str>,
-    deps: Option<&[String]>,
+    deps: Option<&[DepCall]>,
 ) -> String {
     let suffix = ns_name.trim_start_matches("__dyn_ns_");
     let memo = Memo(format!("__dyn_memo_{suffix}"));
@@ -140,14 +140,31 @@ pub(super) fn synth_module_evals<'a>(
     names
 }
 
-fn dep_calls(ast: &mut Ast, deps: &[String]) -> Vec<Stmt> {
+/// One module evaluation a candidate runs before its own body.
+#[derive(Clone)]
+pub(super) enum DepCall {
+    /// A `__dyn_eval_m<j>` or another candidate's `__dyn_eval_c<k>`.
+    Fn(String),
+    /// A module an `import defer` group's walk collected, through its
+    /// unit (`defer_phase::eval_call`): one evaluation whichever of the
+    /// namespace read and the `import()` comes first.
+    Waiting(usize),
+}
+
+fn dep_calls(ast: &mut Ast, deps: &[DepCall]) -> Vec<Stmt> {
     deps.iter()
-        .map(|name| {
-            let callee = ast.add_expr(Expr::Ident(name.clone()));
-            Stmt::Expr(ast.add_expr(Expr::Call {
-                callee,
-                args: Vec::new(),
-            }))
+        .map(|dep| {
+            let call = match dep {
+                DepCall::Fn(name) => {
+                    let callee = ast.add_expr(Expr::Ident(name.clone()));
+                    ast.add_expr(Expr::Call {
+                        callee,
+                        args: Vec::new(),
+                    })
+                }
+                DepCall::Waiting(u) => super::defer_phase::eval_call(ast, *u, false),
+            };
+            Stmt::Expr(call)
         })
         .collect()
 }

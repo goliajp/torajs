@@ -168,7 +168,7 @@ fn body_name(u: usize) -> String {
 }
 
 /// `__torajs_defer_eval(<memo>, <body>, <read>)`
-fn eval_call(ast: &mut Ast, u: usize, read: bool) -> crate::ast::ExprId {
+pub(in crate::modules) fn eval_call(ast: &mut Ast, u: usize, read: bool) -> crate::ast::ExprId {
     let callee = ident(ast, "__torajs_defer_eval");
     let read = ast.add_expr(Expr::Bool(read));
     let args = vec![ident(ast, &memo_name(u)), ident(ast, &body_name(u)), read];
