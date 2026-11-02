@@ -273,13 +273,18 @@ fn promote(
     };
     let mut reads: HashMap<ValueId, (BlockId, usize)> = HashMap::default();
     let mut rereads: HashMap<BlockId, Vec<usize>> = HashMap::default();
+    // the blocks the rewrite below changes
+    let mut touched: HashSet<BlockId> = HashSet::default();
     for &b in site.blocks {
         for (i, x) in func.blocks[b.0 as usize].insts.iter().enumerate() {
-            if let (Some(r), Some(_)) = (x.result, cell_of(&x.kind)) {
-                reads.insert(r, (b, i));
+            if cell_of(&x.kind).is_some() {
+                reads.extend(x.result.map(|r| (r, (b, i))));
             } else if header_kernel(&x.kind, a, classes, kinds) {
                 rereads.entry(b).or_default().push(i);
+            } else if !(flags_cached && x.result.is_some_and(|r| flag_loads.contains(&r))) {
+                continue;
             }
+            touched.insert(b);
         }
     }
     // the masked flag reads, by the mask of each
@@ -338,7 +343,7 @@ fn promote(
         plan::test_against_zero(func, &folded, uses);
     }
     let mut replace: HashMap<ValueId, Operand> = HashMap::default();
-    for &b in site.blocks {
+    for &b in site.blocks.iter().filter(|b| touched.contains(b)) {
         let old = std::mem::take(&mut func.blocks[b.0 as usize].insts);
         let kernels = rereads.get(&b).map_or(&[][..], Vec::as_slice);
         let mut out = Vec::with_capacity(old.len());
