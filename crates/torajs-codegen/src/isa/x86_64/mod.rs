@@ -8,6 +8,10 @@
 //! is not [`Complete`](super::Complete).
 
 mod body;
+#[cfg(test)]
+mod branch_tests;
+#[cfg(test)]
+mod entry_tests;
 mod frame;
 #[cfg(test)]
 mod frame_tests;
