@@ -41,8 +41,10 @@ fn an_int_param_arriving_in_reserved_scratch_moves_out_on_entry() {
     let alloc = allocate_linear_scan::<TestIsa>(&binary_of_params(Type::I64, BinOp::Add));
     // the first lane is no scratch: that param stays, as on AArch64
     assert_eq!(alloc.of(ValueId(0)), Reg::Gpr(Gpr::X0));
+    // crossing no call, b takes the first caller-saved register, which
+    // the frame need not save
     let b = alloc.of(ValueId(1));
-    assert!(!reserved(b), "{b:?}");
+    assert_eq!(b, Reg::Gpr(TestIsa::CALLER_SAVED_SCRATCH[0]));
     assert_eq!(alloc.param_entry_moves, vec![(Reg::Gpr(Gpr::X10), b)]);
     let r = alloc.of(ValueId(2));
     assert!(!reserved(r), "return value parked in {r:?}");
@@ -133,6 +135,43 @@ fn two_params_arriving_in_reserved_scratch_both_move_out() {
     );
 }
 
+/// `fn f(p0, .., p7) { p0 + .. + p7 }` reads every param: the reserved
+/// ones, crossing no call, move to caller-saved registers in which no
+/// param arrives, so no entry move overwrites another's source.
+#[test]
+fn a_reserved_param_moves_to_no_other_params_arrival_register() {
+    let mut f = Function::new("f", Type::I64);
+    let entry = f.add_block();
+    let ps: Vec<ValueId> = (0..8).map(|_| f.add_param(Type::I64, "p")).collect();
+    let mut acc = ps[0];
+    for p in &ps[1..] {
+        acc = add(&mut f, entry, val(acc), val(*p));
+    }
+    f.set_term(entry, Terminator::Ret(Some(val(acc))));
+    let alloc = allocate_linear_scan::<TestIsa>(&f);
+    for (src, dst) in &alloc.param_entry_moves {
+        assert!(reserved(*src), "{src:?}");
+        let arrival = |r: &Reg| TestIsa::ARG.iter().any(|g| Reg::Gpr(*g) == *r);
+        assert!(
+            !arrival(dst) && !reserved(*dst) && !callee_saved(*dst),
+            "{dst:?}"
+        );
+    }
+    assert_eq!(alloc.param_entry_moves.len(), 2);
+}
+
+/// `fn f(a, b) { a }`: b, in reserved scratch, is read nowhere and
+/// moves nowhere.
+#[test]
+fn an_unread_reserved_param_takes_no_register() {
+    let mut f = binary_of_params(Type::I64, BinOp::Add);
+    f.blocks[0].insts.clear();
+    f.blocks[0].term = Terminator::Ret(Some(Operand::Value(ValueId(0))));
+    let alloc = allocate_linear_scan::<TestIsa>(&f);
+    assert!(alloc.param_entry_moves.is_empty());
+    assert_eq!(alloc.of(ValueId(1)), Reg::Gpr(Gpr::X10));
+}
+
 #[test]
 fn a_reserved_param_crossing_a_call_moves_to_a_callee_saved_register() {
     // `fn f(a, b) { g() + b }`
@@ -151,12 +190,20 @@ fn a_reserved_param_crossing_a_call_moves_to_a_callee_saved_register() {
 
 #[test]
 fn a_reserved_param_spills_once_the_callee_saved_pool_is_used_up() {
+    // `fn f(a, b) { g() + b }`
+    let mut f = Function::new("f", Type::I64);
+    let entry = f.add_block();
+    let _a = f.add_param(Type::I64, "a");
+    let b = f.add_param(Type::I64, "b");
+    let g = call(&mut f, entry);
+    let r = add(&mut f, entry, val(g), val(b));
+    f.set_term(entry, Terminator::Ret(Some(val(r))));
     let alloc = allocate_linear_scan_reserving::<TestIsa>(
-        &binary_of_params(Type::I64, BinOp::Add),
+        &f,
         InlineSites::default(),
         TestIsa::CALLEE_SAVED_SCRATCH,
     );
-    let hb = alloc.of(ValueId(1));
+    let hb = alloc.of(b);
     assert!(matches!(hb, Reg::SpillGpr(_)), "{hb:?}");
     assert_eq!(alloc.param_entry_moves, vec![(Reg::Gpr(Gpr::X10), hb)]);
 }

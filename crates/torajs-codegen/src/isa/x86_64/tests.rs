@@ -16,6 +16,13 @@ pub(super) fn bytes(insns: &[torajs_x86::Insn]) -> Vec<u8> {
         .collect()
 }
 
+/// `got` against the encoder's bytes for `want` and against what GNU as
+/// assembled the same text into.
+pub(super) fn check(got: &[u8], want: &[torajs_x86::Insn], gas: &[u8]) {
+    assert_eq!(got, bytes(want), "against the encoder");
+    assert_eq!(got, gas, "against GNU as");
+}
+
 /// A function of `params` (values 0..) whose blocks, numbered from 0,
 /// hold no instruction.
 pub(super) fn func(params: &[Type], ret: Type, terms: Vec<Terminator>) -> Function {

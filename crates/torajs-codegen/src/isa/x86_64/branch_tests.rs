@@ -3,18 +3,15 @@
 //! assembles the same text into.
 
 use torajs_core::ssa::{BlockId, Function, Operand, Terminator, Type, ValueId};
-use torajs_x86::{
-    Cond, Gpr as X, add_ri, jcc_rel8, jcc_rel32, jmp_rel8, mov_rr, pop_r, push_r, ret, sub_ri,
-    test_rr, ud2,
-};
+use torajs_x86::{Cond, Gpr as X, jcc_rel8, jcc_rel32, jmp_rel8, mov_rr, ret, test_rr, ud2};
 
 use super::X86_64;
-use super::tests::{bytes, code, func, ret_of, v};
+use super::tests::{bytes, check, code, func, ret_of, v};
 use crate::reg::{Gpr, Reg};
 
 /// `f(c, a, b) { if (c) return a; return b }`: b arrives in rdx,
-/// reserved scratch, and moves out on entry, into a callee-saved
-/// register today, so both returns restore it.
+/// reserved scratch, and crosses no call, so it moves on entry into
+/// r10, a caller-saved register no parameter arrives in: no frame.
 fn choose() -> Function {
     let cond = Terminator::CondBr {
         cond: v(0),
@@ -30,44 +27,26 @@ fn a_condition_falls_through_to_its_then_block() {
     let f = choose();
     let alloc = crate::linear_scan::allocate_linear_scan::<X86_64>(&f);
     let b = alloc.of(ValueId(2));
+    assert_eq!(b, Reg::Gpr(Gpr::R10));
     assert_eq!(alloc.param_entry_moves, vec![(Reg::Gpr(Gpr::RDX), b)]);
-    assert_eq!(b, Reg::Gpr(Gpr::R15));
     let got = code(&f);
-    let exit = [add_ri(X::Rsp, 8), pop_r(X::R15), pop_r(X::Rbp), ret()];
-    let mut want = bytes(&[
-        push_r(X::Rbp),
-        mov_rr(X::Rbp, X::Rsp),
-        push_r(X::R15),
-        sub_ri(X::Rsp, 8),
-        mov_rr(X::R15, X::Rdx),
+    let want = [
+        mov_rr(X::R10, X::Rdx),
         test_rr(X::Rdi, X::Rdi),
-        jcc_rel8(Cond::E, 11),
+        jcc_rel8(Cond::E, 4),
         mov_rr(X::Rax, X::Rsi),
-    ]);
-    want.extend(bytes(&exit));
-    want.extend(bytes(&[mov_rr(X::Rax, X::R15)]));
-    want.extend(bytes(&exit));
-    assert_eq!(got, want);
-    #[rustfmt::skip]
-    assert_eq!(got, [
-        0x55,
-        0x48, 0x89, 0xE5,
-        0x41, 0x57,
-        0x48, 0x83, 0xEC, 0x08,
-        0x49, 0x89, 0xD7,
-        0x48, 0x85, 0xFF,
-        0x74, 0x0B,
-        0x48, 0x89, 0xF0,
-        0x48, 0x83, 0xC4, 0x08,
-        0x41, 0x5F,
-        0x5D,
-        0xC3,
-        0x4C, 0x89, 0xF8,
-        0x48, 0x83, 0xC4, 0x08,
-        0x41, 0x5F,
-        0x5D,
-        0xC3,
-    ]);
+        ret(),
+        mov_rr(X::Rax, X::R10),
+        ret(),
+    ];
+    check(
+        &got,
+        &want,
+        &[
+            0x49, 0x89, 0xD2, 0x48, 0x85, 0xFF, 0x74, 0x04, 0x48, 0x89, 0xF0, 0xC3, 0x4C, 0x89,
+            0xD0, 0xC3,
+        ],
+    );
 }
 
 #[test]

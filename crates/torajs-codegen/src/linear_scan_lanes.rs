@@ -121,6 +121,24 @@ pub(crate) fn ret_lane_free<I: Isa>(
         })
 }
 
+/// The argument registers of the parameters something reads, by
+/// `weights` before copy classes fold them (a param no use reads has
+/// none); empty when no parameter can arrive in reserved scratch, the
+/// only case that asks.
+pub(crate) fn read_arrivals<I: Isa>(
+    func: &Function,
+    param_arg_reg: &HashMap<u32, Reg>,
+    weights: &HashMap<u32, u64>,
+) -> Vec<Reg> {
+    if !I::ARG_IN_RESERVED {
+        return Vec::new();
+    }
+    (func.params.iter())
+        .filter(|p| weights.contains_key(&p.0))
+        .filter_map(|p| param_arg_reg.get(&p.0).copied())
+        .collect()
+}
+
 /// Whether `reg` is one of the ISA's reserved scratch registers, which
 /// the emitters may overwrite at any instruction: no value can stay in
 /// one.

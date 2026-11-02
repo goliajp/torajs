@@ -191,12 +191,13 @@ fn resolve(
 /// The allocator's entry moves `(src, dst)`, ordered so that no move
 /// overwrites a register another move still has to read.
 ///
-/// They form no cycle: a reserved register is never a destination, so
-/// no move overwrites the source of a move out of one; any other move
-/// takes a call-crossing param into a callee-saved register or a spill
-/// slot, where no parameter arrives, so no move reads its destination.
-/// Before every move has run, nothing here writes a reserved register
-/// (see [`Isa`]).
+/// They form no cycle, because no move's destination is another's
+/// source: a move takes a param that crosses a call into a callee-saved
+/// register or a spill slot, where no parameter arrives, or one that
+/// arrives in a reserved register and crosses none into a caller-saved
+/// register no read parameter arrives in; a reserved register is never
+/// a destination. Before every move has run, nothing here writes a
+/// reserved register (see [`Isa`]).
 pub(super) fn emit_entry_moves(
     code: &mut Vec<u8>,
     moves: &[(Reg, Reg)],

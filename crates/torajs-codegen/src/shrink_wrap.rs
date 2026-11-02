@@ -45,7 +45,7 @@ pub(crate) struct ShrinkWrap {
     pub pre_alloc: Assignment,
     /// `(arg_reg, staging_reg)` moves emitted on entry ahead of every
     /// block, one per param arriving in reserved scratch. Their targets
-    /// are no param's register, so the moves run in any order.
+    /// are no other param's register, so the moves run in any order.
     pub stage_moves: Vec<(Reg, Reg)>,
     /// `alloc.param_entry_moves` as the save point runs them: a staged
     /// param moves from its staging register.
@@ -66,8 +66,7 @@ pub(crate) fn plan<I: Isa>(func: &Function, alloc: &Assignment) -> Option<Shrink
             Some((p.0, *src))
         })
         .collect();
-    // an entry that needs the frame is the save point already: no
-    // dominator tree to build
+    // an entry needing the frame is the save point already: no dominator tree
     if needs_frame::<I>(&func.blocks[0], alloc, &arrivals) {
         return None;
     }
@@ -123,6 +122,7 @@ pub(crate) fn plan<I: Isa>(func: &Function, alloc: &Assignment) -> Option<Shrink
             let staged = stage_moves.iter().find(|(from, _)| *from == src);
             (staged.map_or(src, |&(_, to)| to), dst)
         })
+        .filter(|(src, dst)| src != dst)
         .collect();
     let homes: Vec<(u32, Reg)> = arrivals.into_iter().collect();
     Some(ShrinkWrap {
@@ -136,10 +136,11 @@ pub(crate) fn plan<I: Isa>(func: &Function, alloc: &Assignment) -> Option<Shrink
 
 /// Re-point each arrival in a reserved scratch register at a caller-saved
 /// pool register and return the moves that carry the params there. A
-/// staging register is no param's arrival register or home, and no
-/// value defined before the save point is homed in it, so nothing ahead
-/// of the save point writes it and no move clobbers another's source.
-/// None when a class's pool has no such register left.
+/// param homed outside the frame is staged in its home, where it stays.
+/// Any other staging register is no param's arrival register or home,
+/// and no value defined before the save point is homed in it, so nothing
+/// ahead of the save point writes it and no move clobbers another's
+/// source. None when a class's pool has no such register left.
 fn stage_reserved_arrivals<I: Isa>(
     func: &Function,
     alloc: &Assignment,
@@ -166,7 +167,10 @@ fn stage_reserved_arrivals<I: Isa>(
             continue;
         }
         let free = |r: &Reg| !taken.contains(r);
+        // a home the prologue does not save is reachable right away
+        let home = alloc.of(*p);
         let to = match src {
+            _ if !frame_home::<I>(home) => Some(home),
             Reg::Gpr(_) => I::CALLER_SAVED_SCRATCH
                 .iter()
                 .map(|g| Reg::Gpr(*g))

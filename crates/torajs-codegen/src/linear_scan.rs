@@ -42,7 +42,7 @@ use crate::isa::Isa;
 use crate::linear_scan_calls::{
     CallCosts, FrameScan, collect_call_saves, crosses_call, crosses_call_from_entry, scan_frame,
 };
-use crate::linear_scan_lanes::{param_entries, param_lanes, reserved_scratch, ret_lane_free};
+use crate::linear_scan_lanes::{param_entries, param_lanes, read_arrivals, ret_lane_free};
 use crate::linear_scan_sweep::Sweep;
 use crate::live_ranges::LazyRanges;
 use crate::liveness::compute_liveness;
@@ -93,6 +93,8 @@ pub(crate) fn allocate_linear_scan_reserving<I: Isa>(
     let fixed = crate::compile::pin_reg::copy_fixed(&ret_vids, &pinned);
     let classes = build_copy_classes(func, &intervals, &blocks, &fixed, &call_sites, &widened);
     let (mut weights, units) = compute_spill_weights_with(func, inline, &alloca_offsets);
+    // params never join a copy class, so this reads their own uses
+    let read = read_arrivals::<I>(func, &param_arg_reg, &weights);
     classes.fold_into(&mut intervals, &mut weights);
     let ranges = LazyRanges::new(func, &blocks, &intervals, &classes);
     let call_costs = CallCosts::new(&call_sites, &call_rarity, &units);
@@ -161,22 +163,7 @@ pub(crate) fn allocate_linear_scan_reserving<I: Isa>(
         // entry, even when also the ret value — matching the prior
         // Pass-B-then-Pass-C ordering).
         if let Some(&arg_reg) = param_arg_reg.get(&vid) {
-            if !crossing && !reserved_scratch::<I>(arg_reg) {
-                // Stays in its arg register; a pool register must not
-                // be handed out while the param is live.
-                sweep.by_value.insert(vid, arg_reg);
-                if sweep.claim(arg_reg) {
-                    sweep.activate(vid, interval, arg_reg);
-                }
-                continue;
-            }
-            // Crosses a call or arrives in reserved scratch — the arg
-            // register would be clobbered. Relocate to a callee-saved reg
-            // (or spill); entry moves come from final `by_value` after the
-            // sweep so a later `spill_at_active` eviction stays sound.
-            let dst = sweep.alloc_crossing(vid, interval, is_fp);
-            sweep.by_value.insert(vid, dst);
-            sweep.activate(vid, interval, dst);
+            sweep.home_param(vid, interval, (arg_reg, is_fp), crossing, &read);
             continue;
         }
 
