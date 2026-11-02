@@ -11,13 +11,13 @@ use crate::linear_scan_lanes::reserved_scratch;
 /// the returned result.
 fn binary_of_params(ty: Type, op: BinOp) -> Function {
     let val = |name: &str| ValueInfo {
-        ty: ty.clone(),
+        ty,
         name: Some(name.into()),
     };
     Function {
         name: "f".into(),
         params: vec![ValueId(0), ValueId(1)],
-        ret: ty.clone(),
+        ret: ty,
         values: vec![val("a"), val("b"), val("r")],
         blocks: vec![Block {
             id: BlockId(0),
