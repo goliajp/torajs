@@ -1397,7 +1397,7 @@ pub struct Ast {
     /// candidate collection and `__torajs_dyn_import` dispatcher
     /// synthesis, so a program without dynamic import pays nothing.
     pub dyn_import_present: bool,
-    /// Initializers of a dynamic-import candidate's single-name declarations, by landed name,
+    /// Initializers of the single-name declarations of a module only an import() reaches, by name,
     /// run at the import (§16.2.1.5.3); the declaration keeps one for its type.
     pub deferred_inits: std::collections::HashMap<String, ExprId>,
     /// Those of them that are typed `var`s: no dead zone, read as a hoisted typed `var` reads.

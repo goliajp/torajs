@@ -130,7 +130,7 @@ pub(in crate::modules) fn defer_alias_copies(ast: &mut Ast, aliases: &[(String, 
             continue;
         }
         let first_write = crate::ast::ns_tdz_flag::init_write(ast, first)
-            .expect("follow_aliases: a deferred binding has its write or none runs");
+            .expect("defer_alias_copies: a deferred binding has its write or none runs");
         let target = ast.add_expr(Expr::Ident(later.clone()));
         let write = ast.add_expr(Expr::Assign {
             target,
@@ -156,7 +156,7 @@ pub(in crate::modules) fn defer_alias_copies(ast: &mut Ast, aliases: &[(String, 
     }
     assert!(
         after.is_empty(),
-        "follow_aliases: an initializing write has no place"
+        "defer_alias_copies: an initializing write has no place"
     );
 }
 

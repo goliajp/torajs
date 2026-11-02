@@ -1,8 +1,8 @@
-//! §16.2.1.5.3 / §9.1.1.1.6 — a dynamic-import candidate's `let` /
-//! `const` whose initialization runs at its import
+//! §16.2.1.5.3 / §9.1.1.1.6 — a `let` / `const` of a module only an
+//! import() reaches whose initialization runs at that import
 //! (`Ast::deferred_inits`) is in its dead zone until then.
 //!
-//! The binding keeps its typed top-level slot. The candidate's
+//! The binding keeps its typed top-level slot. The module's
 //! evaluation function runs its initializing writes in source order,
 //! so one counter per evaluation function tells them all apart: this
 //! pass declares it `0` at the program's head (`__dyninit_<x>` after

@@ -20,14 +20,14 @@
 //! Runs after `flag_closure_tdz`, over the same flat view of the
 //! top-level list (`Multi` is transparent), and only for an entry that
 //! imports its own namespace: any other namespace object is built
-//! after the module it names has evaluated. A dynamic-import
-//! candidate's binding initialized at its import has a flag of its own
-//! (`dyn_init`) for its other references; a namespace literal that
-//! exists before that import (an `import defer` namespace's ordinary
-//! object, built at program start) gets this flag over it, set right
-//! after the initializing write ([`deferred_cell_fields`]), and so does
-//! one an evaluation function builds, the flag then declared at the
-//! program's head.
+//! after the module it names has evaluated. A binding of a module
+//! only an import() reaches, initialized at that import, has a flag
+//! of its own (`dyn_init`) for its other references; a namespace
+//! literal that exists before that import (an `import defer`
+//! namespace's ordinary object, built at program start) gets this flag
+//! over it, set right after the initializing write
+//! ([`deferred_cell_fields`]), and so does one an evaluation function
+//! builds, the flag then declared at the program's head.
 
 use std::collections::{HashMap, HashSet};
 
