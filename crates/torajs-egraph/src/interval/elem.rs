@@ -145,12 +145,12 @@ pub(super) fn analyze(func: &Function, callee_names: &[String], header: bool) ->
         return None;
     }
     // with no allocation call there is no root but a frame cell
-    let allocates = || {
+    let some_alloc = || {
         func.blocks.iter().flat_map(|b| &b.insts).any(|i| {
-            matches!(&i.kind, InstKind::Call(f, _) if ALLOC_CALLS.contains(&name_of(callee_names, *f)))
+            matches!(&i.kind, InstKind::Call(f, _) if allocates(name_of(callee_names, *f), header))
         })
     };
-    if !header && !allocates() {
+    if !header && !some_alloc() {
         return None;
     }
 
@@ -160,7 +160,7 @@ pub(super) fn analyze(func: &Function, callee_names: &[String], header: bool) ->
     let mut roots: Vec<ValueId> = defs
         .iter()
         .filter(|(_, ds)| match ds {
-            [InstKind::Call(f, _)] => ALLOC_CALLS.contains(&name_of(callee_names, *f)),
+            [InstKind::Call(f, _)] => allocates(name_of(callee_names, *f), header),
             _ => false,
         })
         .map(|(v, _)| v)

@@ -62,15 +62,17 @@ pub(crate) fn is_len_load(kind: &InstKind) -> bool {
 /// when `callee_names` is empty (no call can be recognized).
 pub(crate) fn len_cells(func: &Function, callee_names: &[String]) -> LenCells {
     let mut cells = LenCells::default();
-    let (mut allocates, mut grows) = (false, false);
+    let (mut typed, mut any, mut grows) = (false, false, false);
     for inst in func.blocks.iter().flat_map(|b| &b.insts) {
         if let InstKind::Call(f, _) = &inst.kind {
             let n = elem::name_of(callee_names, *f);
-            allocates |= ALLOC_CALLS.contains(&n);
+            typed |= allocates(n, false);
+            any |= allocates(n, true);
             grows |= LEN_GROW_CALLS.contains(&n);
         }
     }
-    if !allocates {
+    // a function that grows one tracks the header passes' arrays
+    if !(typed || grows && any) {
         return cells;
     }
     let Some(a) = elem::analyze(func, callee_names, grows) else {
@@ -98,7 +100,7 @@ pub(crate) fn len_cells(func: &Function, callee_names: &[String]) -> LenCells {
                         .get(f.0 as usize)
                         .map(String::as_str)
                         .unwrap_or("");
-                    if ALLOC_CALLS.contains(&n) {
+                    if allocates(n, grows) {
                         if let Some(r) = inst.result.filter(|r| live.contains(r)) {
                             cells
                                 .defs

@@ -19,14 +19,20 @@ pub(super) const ARR_CAP_HEAD_OFF: u64 = 16;
 pub(super) const ARR_DATA_PTR_OFF: u64 = 32;
 
 /// Defines a fresh array whose elements are all still unwritten.
-/// `arr_alloc_any` starts an `any[]` at length 0 with only
-/// `FLAG_ARR_ANY` set: no hole, exotic-index or sparse-tail flag, so
-/// none of the kernels below finds a getter to run on it.
-pub(super) const ALLOC_CALLS: &[&str] = &[
-    "__torajs_arr_alloc",
-    "__torajs_arr_alloc_pooled",
-    "__torajs_arr_alloc_any",
-];
+pub(super) const ALLOC_CALLS: &[&str] = &["__torajs_arr_alloc", "__torajs_arr_alloc_pooled"];
+/// [`ALLOC_CALLS`] for the header passes only. `arr_alloc_any` starts
+/// an `any[]` at length 0 with only `FLAG_ARR_ANY` set: no hole,
+/// exotic-index or sparse-tail flag, so none of the kernels below finds
+/// a getter to run on it. The interval analyses leave it out: its
+/// elements are NaN-boxes the lattice has no range for, and following
+/// it would cost them a whole escape walk of the body.
+const HEADER_ALLOC_CALLS: &[&str] = &["__torajs_arr_alloc_any"];
+
+/// Whether callee `n` defines a fresh array, for the header passes
+/// (`header`) or for the interval analyses.
+pub(super) fn allocates(n: &str, header: bool) -> bool {
+    ALLOC_CALLS.contains(&n) || header && HEADER_ALLOC_CALLS.contains(&n)
+}
 /// Returns the same array (possibly reallocated, existing elements
 /// carried over) and writes no element.
 pub(super) const IDENTITY_CALLS: &[&str] = &["__torajs_arr_reserve"];
