@@ -12,27 +12,51 @@ use super::desugar_classes_super::ClassIndexEntry;
 use crate::ast::{Ast, Expr, PropKey, Stmt};
 use std::collections::{HashMap, HashSet};
 
-/// Whether a redeclaration as `own` of an inherited field typed
-/// `parent` can keep the parent's slot. `own` fits it when it is the
-/// same type, the parent's is `any`, or each member of `own` is a
-/// member of the parent's union. Between primitive types that do not
-/// fit, the program is TS2416's ("not assignable to the same property
-/// in base type") and the slot stays the parent's: a value of the
-/// redeclared type assigned to it is refused where it is written.
-pub(super) fn keeps_parent_slot(parent: &str, own: &str) -> bool {
+/// What a redeclaration of an inherited field does to its slot.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Redecl {
+    /// Every value of the redeclared type fits the parent's slot, which
+    /// the instance keeps.
+    KeepsSlot,
+    /// The redeclared type is not assignable to the parent's (TS2416).
+    NotAssignable,
+    /// Assignable, but the slot cannot hold it yet.
+    Unsupported,
+}
+
+/// How a redeclaration as `own` of an inherited field typed `parent`
+/// treats the parent's slot. `own` fits it when it is the same type,
+/// the parent's is `any`, or each member of `own` is a member of the
+/// parent's union.
+///
+/// Between primitive types, a member of `own` outside the parent's
+/// union (`x: string` over `x: number`, `x: number | string` over
+/// `x: number`) makes the property not assignable to the same property
+/// in the base type: TS2416, a type error with no run-time meaning, so
+/// the program is refused at compile time whether or not the
+/// redeclaration has an initializer. Without one, nothing else would
+/// catch it: the field is defined as `undefined`, which never reaches
+/// a write the checker sees.
+pub(super) fn redeclared(parent: &str, own: &str) -> Redecl {
     let (parent, own) = (parent.trim(), own.trim());
     if parent == own || parent == "any" {
-        return true;
+        return Redecl::KeepsSlot;
+    }
+    let (pm, om) = (members(parent), members(own));
+    if !om.iter().all(|m| pm.contains(m)) {
+        return match pm.iter().chain(&om).all(|m| PRIMITIVES.contains(m)) {
+            true => Redecl::NotAssignable,
+            false => Redecl::Unsupported,
+        };
     }
     // a subclass's own write into an inherited optional slot is stored
     // in another encoding than the parent's read expects (`x?: number`
     // written `4` reads back NaN through the parent), so a narrower
     // redeclaration is not admitted there yet
-    if wrapped(parent, "__nullable(").is_some() {
-        return false;
+    match wrapped(parent, "__nullable(") {
+        Some(_) => Redecl::Unsupported,
+        None => Redecl::KeepsSlot,
     }
-    let (pm, om) = (members(parent), members(own));
-    om.iter().all(|m| pm.contains(m)) || pm.iter().chain(&om).all(|m| PRIMITIVES.contains(m))
 }
 
 const PRIMITIVES: [&str; 6] = ["number", "string", "boolean", "bigint", "null", "undefined"];
@@ -206,24 +230,51 @@ mod tests {
 
     #[test]
     fn a_narrower_type_keeps_the_parent_slot() {
-        assert!(keeps_parent_slot("number", "number"));
-        assert!(keeps_parent_slot("any", "string"));
-        assert!(keeps_parent_slot("number | string", "number"));
-        assert!(keeps_parent_slot("number|string|null", "string | null"));
-        assert!(keeps_parent_slot("__union(number|string)", "string"));
+        let keeps = |p, o| redeclared(p, o) == Redecl::KeepsSlot;
+        assert!(keeps("number", "number"));
+        assert!(keeps("any", "string"));
+        assert!(keeps("number | string", "number"));
+        assert!(keeps("number|string|null", "string | null"));
+        assert!(keeps("__union(number|string)", "string"));
     }
 
     #[test]
-    fn primitives_that_do_not_fit_are_the_programs_error() {
-        assert!(keeps_parent_slot("number", "string"));
+    fn a_primitive_outside_the_parents_union_is_ts2416() {
+        let refused = |p, o| redeclared(p, o) == Redecl::NotAssignable;
+        assert!(refused("number", "string"));
+        assert!(refused("number", "number | string"));
+        assert!(refused("number", "__nullable(number)"));
+        assert!(refused("__nullable(number)", "string"));
+        assert!(refused("string | null", "boolean"));
     }
 
     #[test]
-    fn a_wider_or_unknown_type_does_not() {
-        assert!(!keeps_parent_slot("number", "any"));
-        assert!(!keeps_parent_slot("number", "number[]"));
-        assert!(!keeps_parent_slot("Point", "Point3"));
-        assert!(!keeps_parent_slot("__nullable(number)", "number"));
+    fn an_unknown_type_or_an_optional_slot_is_not_supported_yet() {
+        let unsupported = |p, o| redeclared(p, o) == Redecl::Unsupported;
+        assert!(unsupported("number", "any"));
+        assert!(unsupported("number", "number[]"));
+        assert!(unsupported("Point", "Point3"));
+        assert!(unsupported("__nullable(number)", "number"));
+    }
+
+    fn desugar(src: &str) {
+        let tokens = crate::lexer::tokenize(src).expect("tokenize");
+        let mut ast = crate::parser::parse(src, &tokens).expect("parse");
+        crate::ast::desugar_classes(&mut ast);
+    }
+
+    #[test]
+    #[should_panic(expected = "TS2416")]
+    fn a_bare_redeclaration_of_another_primitive_is_refused() {
+        desugar("class P { x: number = 1; }\nclass Q extends P { x: string; }\nnew Q();\n");
+    }
+
+    #[test]
+    #[should_panic(expected = "TS2416")]
+    fn a_wider_redeclaration_is_refused() {
+        desugar(
+            "class P { x: number = 1; }\nclass Q extends P { x: number | string; }\nnew Q();\n",
+        );
     }
 
     #[test]

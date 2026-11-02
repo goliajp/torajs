@@ -24,6 +24,7 @@
 //! behavior). Body verbatim — pure data computation, no `&mut Ast`
 //! mutation (lowest-risk extraction pattern per chunks 177/178).
 
+use super::desugar_classes_field_redecl::Redecl;
 use super::desugar_classes_super::ClassIndexEntry;
 use crate::ast::{Ast, PropKey};
 use std::collections::{HashMap, HashSet};
@@ -123,15 +124,18 @@ pub(super) fn compute_full_fields(
                 if let Some(at) = combined.iter().position(|(n, _)| n == fn_) {
                     // a redeclared inherited field keeps the parent's slot
                     // (`desugar_classes_field_redecl`)
-                    if at < inherited
-                        && super::desugar_classes_field_redecl::keeps_parent_slot(
-                            &combined[at].1,
-                            ft,
-                        )
-                    {
-                        continue;
-                    }
                     if at < inherited {
+                        let pt = &combined[at].1;
+                        match super::desugar_classes_field_redecl::redeclared(pt, ft) {
+                            Redecl::KeepsSlot => continue,
+                            Redecl::NotAssignable => panic!(
+                                "type error: property `{}` of type `{ft}` in `{cname}` is not \
+                                 assignable to the same property of type `{pt}` in its base \
+                                 class (TS2416)",
+                                fn_.lossy()
+                            ),
+                            Redecl::Unsupported => {}
+                        }
                         panic!(
                             "M5.2: subclass `{cname}` redeclares parent field `{}: {}` as \
                              `{ft}` — not yet supported",
