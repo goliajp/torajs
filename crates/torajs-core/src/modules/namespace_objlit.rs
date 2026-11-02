@@ -4,25 +4,27 @@
 //! need walking, and what does a lib contribute"; this one answers
 //! "what does a namespace alias become".
 //!
-//! Two mints, one shape. A static `import * as ns` binds a synthetic
-//! top-level `let`; a dynamic `import()` namespace is bound by its
-//! candidate's `__dyn_eval_c<k>` after the module body has run
-//! (`dyn_import_dispatcher::synth_eval_fn`) — the export values are
-//! snapshots, so the literal has to be built after evaluation, and it
-//! is memoized so every `import()` of the module answers one object.
-//! Both are `let <alias>: … = { … }` rows in `namespace_bindings`,
-//! which is what routes them into the dynobj lane and the
-//! `module_ns_finalize` call that gives the object its §10.4.6
-//! attributes. Rotation 652: the dynamic one used to be an inline
-//! object literal at the return site, which lowered as an anonymous
-//! struct — extensible, with configurable exports, and (once a
-//! declared field could actually be deleted) `delete ns.default`
-//! answered true.
+//! One mint, one shape. A static `import * as ns` and a dynamic
+//! `import()` candidate's `__dyn_ns_c<k>` both bind a synthetic
+//! top-level `let` that exists from the program's start. §16.2.1.10
+//! GetModuleNamespace makes the object at its first request; making it
+//! earlier cannot be observed, as every field is a cell over its
+//! binding. A module below the candidate in an import cycle binds
+//! the same object (`repeat_request::share_repeat_namespace`), and the
+//! candidate's `__dyn_eval_c<k>` answers it once the body has run. Its
+//! fields over bindings not yet written are cells that know their dead
+//! zone (`ns_tdz_flag`). Both are `let <alias> = { … }` rows in
+//! `namespace_bindings`, which is what routes them into the dynobj lane
+//! and the `module_ns_finalize` call that gives the object its §10.4.6
+//! attributes.
 
 use crate::ast::PropKey;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+
+use super::dyn_import_poison::Poisoned;
+use super::ns_tables::NsTables;
 
 /// P13-S2 — materialize each namespace alias as a synthetic
 /// `let <alias> = { name1: name1, name2: name2, ... }`. Each field's
@@ -37,20 +39,30 @@ use std::path::PathBuf;
 /// (`export * as inner from "m"`), so the later-discovered one has to
 /// bind first.
 ///
-/// Where it lands: §16.2.1.5.3 makes a module's namespace object
-/// exist before the module evaluates, and the module itself may read
-/// it (`import * as ns from "./self"` — `Object.keys(ns)` in its own
-/// body). The object a module was first walked under
-/// (`alias_by_path`) therefore goes in FRONT of that module's own
-/// statements; its fields over bindings declared after it are cells
-/// (`ns_live_exports`) that know their dead zone (`ns_tdz_flag`).
-/// Every other object — one nobody's own module claims — lands after
-/// every module's statements, as before.
+/// Where it lands: a module may read its own namespace object in its
+/// body (`import * as ns from "./self"` — `Object.keys(ns)`), where
+/// §16.2.1.10 GetModuleNamespace makes it. Making it earlier cannot be
+/// observed, as every field is a cell over its binding. The object a
+/// module was first walked under (`alias_by_path`) therefore goes in
+/// FRONT of that module's own statements; its fields over bindings
+/// declared after it are cells (`ns_live_exports`) that know their dead
+/// zone (`ns_tdz_flag`).
+/// Every other static object — one nobody's own module claims — lands
+/// after every module's statements, as before. A candidate's object
+/// goes at the program's head whether or not its module claims it: a
+/// module in the candidate's cycle may sit in front of the candidate's
+/// own section and read the object in its body.
+///
+/// A candidate whose link fails (`Poisoned::mints_eval`) gets no
+/// object: its fields may name a binding never landed. Nor does one
+/// whose module's object exists under an earlier alias
+/// ([`shared_object`]).
 pub(super) fn materialize_pending_namespaces(
     ast: &mut Ast,
     injections: &mut Vec<Stmt>,
-    ns: &super::ns_tables::NsTables,
+    ns: &NsTables,
     section_start: &HashMap<PathBuf, usize>,
+    poisoned: &Poisoned,
 ) {
     // one alias may name several modules' objects when modules spell
     // the same alias (a test harness and the module it wraps both say
@@ -66,16 +78,26 @@ pub(super) fn materialize_pending_namespaces(
         }
     }
     let mut heads: Vec<(usize, Stmt)> = Vec::new();
-    for alias in ns.order.iter().rev() {
-        // A dynamic candidate's namespace is bound inside its eval fn
-        // (`synth_dispatcher` took its fields from these same accums).
-        if alias.starts_with("__dyn_ns_") {
+    // a candidate both walked and repeated takes the fields remembered
+    // for its path
+    let repeated = |alias: &String| ns.dyn_ns_repeat.iter().any(|(a, _)| a == alias);
+    let accum_objects = (ns.order.iter().rev())
+        .filter(|alias| !repeated(alias))
+        .filter_map(|alias| Some((alias, ns.accums.get(alias)?.fields())));
+    // the last repeat of an alias wins
+    let repeats = &ns.dyn_ns_repeat;
+    let repeat_objects = (repeats.iter().enumerate())
+        .filter(|(i, (alias, _))| !repeats[i + 1..].iter().any(|(a, _)| a == alias))
+        .map(|(_, (alias, fields))| (alias, &fields[..]));
+    for (alias, fields) in accum_objects.chain(repeat_objects) {
+        let candidate = alias.starts_with("__dyn_ns_");
+        if candidate
+            && (!poisoned.mints_eval(alias)
+                || shared_object(&ns.dyn_ns_shared, poisoned, alias).is_some())
+        {
             continue;
         }
-        let Some(accum) = ns.accums.get(alias) else {
-            continue;
-        };
-        let sorted = sorted_exports(accum.fields());
+        let sorted = sorted_exports(fields);
         let obj_id = namespace_objlit_expr(ast, &sorted);
         // §10.4.6.8 — mark the binding so a member miss on it answers
         // undefined instead of the anonymous-struct typo reject.
@@ -88,6 +110,7 @@ pub(super) fn materialize_pending_namespaces(
             is_var: false,
         };
         match own_start.get(alias.as_str()) {
+            _ if candidate => heads.push((0, decl)),
             Some(&at) => heads.push((at, decl)),
             None => injections.push(decl),
         }
@@ -98,6 +121,21 @@ pub(super) fn materialize_pending_namespaces(
     for (at, decl) in heads {
         injections.insert(at, decl);
     }
+}
+
+/// The earlier alias whose object an `import()` candidate answers
+/// instead of one of its own (`NsTables::dyn_ns_shared`): §16.2.1.10
+/// GetModuleNamespace is one object per module. `None` when the
+/// candidate has its own — the earlier object's link failed and it was
+/// never made.
+pub(super) fn shared_object<'a>(
+    shared: &'a HashMap<String, String>,
+    poisoned: &Poisoned,
+    alias: &str,
+) -> Option<&'a str> {
+    (shared.get(alias))
+        .filter(|earlier| poisoned.mints_eval(earlier))
+        .map(String::as_str)
 }
 
 /// `{ name1: local1, name2: local2, … }` — the namespace object literal

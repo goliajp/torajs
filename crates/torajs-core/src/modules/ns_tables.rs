@@ -14,8 +14,9 @@ use super::NsAccum;
 pub(super) struct NsTables {
     /// Dynamic-import namespace aliases (`__dyn_ns_c<k>`) whose module
     /// was already walked under an earlier alias: no BFS accum exists
-    /// for them, so the dispatcher builds their eval fn's namespace
-    /// literal from the fields remembered per path.
+    /// for them, so their top-level namespace literal is built from
+    /// the fields remembered per path
+    /// (`namespace_objlit::materialize_pending_namespaces`).
     pub(super) dyn_ns_repeat: Vec<(String, Vec<(String, String)>)>,
     /// Field lists remembered per path so a second `import("...")` of
     /// an already-visited module (its request is sentinel-deduped to

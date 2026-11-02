@@ -9,7 +9,7 @@ use super::defer_phase::{DeferState, Plan, link_dyn_candidates};
 use super::dyn_body::{self, DynBodies};
 use super::dyn_import_poison::Poisoned;
 use super::graph::ModuleGraph;
-use super::namespace_objlit::{materialize_pending_namespaces, sorted_exports};
+use super::namespace_objlit::materialize_pending_namespaces;
 use super::ns_tables::NsTables;
 use super::{
     dead_lib_exprs, dyn_import, dyn_import_dispatcher, dyn_import_eval, static_resolution,
@@ -72,8 +72,8 @@ pub(super) fn settle_and_splice(
 /// The resolver's final assembly: order the per-path injections by dependency post-order
 /// (§16.2.1.5), append the dyn-import dispatcher (poison verdicts computed here, after every
 /// injection is known, joined by the modules whose link `finalize` failed), materialize the
-/// pending namespace objects, inline the dyn-ns object literals, and splice the lot into the
-/// entry.
+/// pending namespace objects (an `import()` candidate's among them), and splice the lot into
+/// the entry.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn assemble_and_splice(
     ast: &mut Ast,
@@ -130,7 +130,7 @@ pub(super) fn assemble_and_splice(
         );
         injections.extend(dispatcher);
     }
-    materialize_pending_namespaces(ast, &mut injections, ns, &section_start);
+    materialize_pending_namespaces(ast, &mut injections, ns, &section_start, &poisoned);
     if let Some(plan) = &plan {
         super::defer_phase::land_groups(ast, &mut injections, defer, plan, graph, ns, &poisoned);
     }
@@ -153,18 +153,6 @@ struct DispatchInputs<'a> {
 /// The dyn-import dispatcher; the module evaluation functions the
 /// import-time bodies need land in `injections` first.
 fn dyn_dispatcher(ast: &mut Ast, injections: &mut Vec<Stmt>, d: DispatchInputs) -> Vec<Stmt> {
-    // Each candidate's sorted export list — from its BFS accum, or
-    // (a repeat request of an already-walked module) from the
-    // fields remembered per path.
-    let mut dyn_ns_fields: HashMap<String, Vec<(String, String)>> = HashMap::new();
-    for (alias, acc) in &d.ns.accums {
-        if alias.starts_with("__dyn_ns_") {
-            dyn_ns_fields.insert(alias.clone(), sorted_exports(acc.fields()));
-        }
-    }
-    for (alias, fields) in &d.ns.dyn_ns_repeat {
-        dyn_ns_fields.insert(alias.clone(), sorted_exports(fields));
-    }
     let (mut candidate_bodies, deps) = import_time_bodies(
         ast,
         injections,
@@ -182,7 +170,6 @@ fn dyn_dispatcher(ast: &mut Ast, injections: &mut Vec<Stmt>, d: DispatchInputs) 
         d.dyn_table,
         d.poisoned,
         &candidate_bodies,
-        &dyn_ns_fields,
         &d.ns.dyn_ns_shared,
         deps.as_ref(),
     )

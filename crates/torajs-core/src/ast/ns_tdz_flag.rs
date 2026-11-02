@@ -18,16 +18,13 @@
 //! the cell.
 //!
 //! Runs after `flag_closure_tdz`, over the same flat view of the
-//! top-level list (`Multi` is transparent), and only for an entry that
-//! imports its own namespace: any other namespace object is built
-//! after the module it names has evaluated. A binding of a module
-//! only an import() reaches, initialized at that import, has a flag
-//! of its own (`dyn_init`) for its other references; a namespace
-//! literal that exists before that import (an `import defer`
-//! namespace's ordinary object, built at program start) gets this flag
-//! over it, set right after the initializing write
-//! ([`deferred_cell_fields`]), and so does one an evaluation function
-//! builds, the flag then declared at the program's head.
+//! top-level list (`Multi` is transparent). A binding of a module only
+//! an import() reaches, initialized at that import, has a flag of its
+//! own (`dyn_init`) for its other references; a namespace literal over
+//! it — the module's own `__dyn_ns_c<k>`, or an `import defer`
+//! namespace's ordinary object, both built at program start — gets
+//! this flag over it, set right after the initializing write
+//! ([`deferred_cell_fields`]).
 
 use std::collections::{HashMap, HashSet};
 
@@ -86,10 +83,9 @@ pub fn flag_ns_tdz(ast: &mut Ast) {
             }
         }
     }
-    let nested = nested_fields(ast, &wanted);
     // a binding initialized at its import is set where its write runs
     let mut at_write: HashMap<ExprId, Stmt> = HashMap::new();
-    for local in wanted.iter().map(|(_, l)| l).chain(&nested) {
+    for local in wanted.iter().map(|(_, l)| l) {
         let flag = format!("{NS_INIT_FLAG_PREFIX}{local}");
         let target = ast.add_expr(Expr::Ident(flag));
         let value = ast.add_expr(Expr::Bool(true));
@@ -117,24 +113,6 @@ pub fn flag_ns_tdz(ast: &mut Ast) {
         let decl = flag_decl(ast, &local);
         wrap(at_mut(&mut ast.stmts, &paths[i]), |s| vec![decl, s]);
     }
-    let heads: Vec<Stmt> = nested.iter().map(|l| flag_decl(ast, l)).collect();
-    ast.stmts.splice(0..0, heads);
-}
-
-/// The bindings a namespace literal an evaluation function builds has a
-/// field over that no top-level literal names: their flags are declared
-/// at the program's head.
-fn nested_fields(ast: &Ast, wanted: &[(usize, String)]) -> Vec<String> {
-    let mut nested: Vec<String> = deferred_cell_fields(ast)
-        .into_iter()
-        .filter_map(|v| match ast.get_expr(v) {
-            Expr::Ident(n) if !wanted.iter().any(|(_, w)| w == n) => Some(n.clone()),
-            _ => None,
-        })
-        .collect();
-    nested.sort();
-    nested.dedup();
-    nested
 }
 
 /// `let __nsinit_<local>: boolean = false`
@@ -161,10 +139,10 @@ pub(crate) fn init_write(ast: &Ast, name: &str) -> Option<ExprId> {
 }
 
 /// The fields of a namespace literal over a binding whose
-/// initialization waits for its import. The literal may be built
-/// before that import (a top-level one), or by another module's
-/// evaluation function while the binding's own is still running (an
-/// import cycle), so the field is a cell over the binding
+/// initialization waits for its import. The literal is built at
+/// program start, before that import, and may be read while the
+/// binding's own evaluation is still running (an import cycle), so the
+/// field is a cell over the binding
 /// (`ns_live_exports`) that answers its dead zone off this pass's flag
 /// (§10.4.6.8 → §9.1.1.1.6), not a read of the binding where the
 /// literal is built: `dyn_init` leaves these reads unguarded, and the
