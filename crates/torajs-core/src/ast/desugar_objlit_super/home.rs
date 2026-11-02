@@ -1,0 +1,40 @@
+//! Where a claimed literal is evaluated, and the home binding that
+//! follows it there.
+
+use super::super::{Ast, Expr, ExprId, Stmt};
+
+/// The statement that evaluates a literal this pass may claim, and the
+/// name the literal is stored to: a declaration whose initializer it is.
+pub(super) fn literal_site(ast: &Ast, s: &Stmt) -> Option<(String, ExprId)> {
+    let Stmt::LetDecl { init, name, .. } = s else {
+        return None;
+    };
+    matches!(ast.get_expr(*init), Expr::ObjectLit { .. }).then(|| (name.clone(), *init))
+}
+
+/// `s` becomes `let home = undefined; s; home = declared`.
+///
+/// The methods capture `home` BEFORE the literal finishes evaluating
+/// (the closure mints inside it), so the home binding pre-declares
+/// mutable-undefined and is assigned right after the literal is stored
+/// — the capture is a box, so the method bodies see the assignment
+/// (measured: the plain `let y; const o = { m() { return y; } }; y = o;`
+/// spelling answers `o`).
+pub(super) fn bind_after(ast: &mut Ast, s: &mut Stmt, home: String, declared: String) {
+    let undef = ast.add_expr(Expr::Ident("undefined".to_string()));
+    let home_let = Stmt::LetDecl {
+        mutable: true,
+        name: home.clone(),
+        type_ann: Some("any".to_string()),
+        init: undef,
+        is_var: false,
+    };
+    let home_ref = ast.add_expr(Expr::Ident(home));
+    let name_ref = ast.add_expr(Expr::Ident(declared));
+    let assign = ast.add_expr(Expr::Assign {
+        target: home_ref,
+        value: name_ref,
+    });
+    let stored = std::mem::replace(s, Stmt::Multi(Vec::new()));
+    *s = Stmt::Multi(vec![home_let, stored, Stmt::Expr(assign)]);
+}
