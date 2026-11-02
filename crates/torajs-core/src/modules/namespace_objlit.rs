@@ -24,6 +24,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use super::dyn_import_poison::Poisoned;
+use super::graph::ModuleGraph;
 use super::ns_tables::NsTables;
 
 mod captured;
@@ -46,7 +47,9 @@ mod captured;
 /// §16.2.1.10 GetModuleNamespace makes it. Making it earlier cannot be
 /// observed, as every field is a cell over its binding. The object a
 /// module was first walked under (`alias_by_path`) therefore goes in
-/// FRONT of that module's own statements; its fields over bindings
+/// FRONT of that module's own statements, or of an importer's that
+/// runs ahead of them in an import cycle (§16.2.1.6.4 binds the
+/// importer's namespace before any body runs); its fields over bindings
 /// declared after it are cells (`ns_live_exports`) that know their dead
 /// zone (`ns_tdz_flag`).
 /// Every other static object — one nobody's own module claims — lands
@@ -66,15 +69,27 @@ pub(super) fn materialize_pending_namespaces(
     injections: &mut Vec<Stmt>,
     ns: &NsTables,
     section_start: &HashMap<PathBuf, usize>,
+    graph: &ModuleGraph,
     poisoned: &Poisoned,
 ) {
+    // a module's section, or the section of a module requesting it that
+    // runs first (an import cycle), whichever is earlier
+    let mut first_reader: HashMap<&PathBuf, usize> =
+        section_start.iter().map(|(p, &at)| (p, at)).collect();
+    for (importer, &at) in section_start {
+        for dep in graph.eval_requests(importer) {
+            if let Some(first) = first_reader.get_mut(dep) {
+                *first = (*first).min(at);
+            }
+        }
+    }
     // one alias may name several modules' objects when modules spell
     // the same alias (a test harness and the module it wraps both say
     // `import * as ns`): the object then goes in front of the earliest
     // of their sections, ahead of every reader
     let mut own_start: HashMap<&str, usize> = HashMap::new();
     for (path, alias) in &ns.alias_by_path {
-        if let Some(&at) = section_start.get(path) {
+        if let Some(&at) = first_reader.get(path) {
             own_start
                 .entry(alias.as_str())
                 .and_modify(|first| *first = (*first).min(at))

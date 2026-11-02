@@ -134,7 +134,7 @@ pub(super) fn assemble_and_splice(
         );
         injections.extend(dispatcher);
     }
-    materialize_pending_namespaces(ast, &mut injections, ns, &section_start, &poisoned);
+    materialize_pending_namespaces(ast, &mut injections, ns, &section_start, graph, &poisoned);
     if let Some(plan) = &plan {
         super::defer_phase::land_groups(ast, &mut injections, defer, plan, graph, ns, &poisoned);
     }
