@@ -322,6 +322,10 @@ pub fn inline_module_with_budget(module: &mut Module, budget: InlineBudget) -> I
     // for the whole pass
     let parks: Vec<bool> = module.funcs.iter().map(suspends).collect();
     for caller_idx in order::bottom_up(module) {
+        // a declaration has no sites, and its price never changes
+        if module.funcs[caller_idx].is_declaration() {
+            continue;
+        }
         let mut self_snapshot = None;
         for round in 0..budget.max_recursion_depth.max(1) {
             // rounds past the first splice the original body into the
