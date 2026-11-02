@@ -64,6 +64,59 @@ enum Step {
 /// checks.
 ///
 /// `H` is the hash of the negotiated cipher suite.
+///
+/// The flight starts from the `ServerHello`, here an X25519 one built by
+/// hand as in [`ServerHelloMessage`](super::ServerHelloMessage)'s
+/// example. An empty `EncryptedExtensions` is read, and the client
+/// cannot answer before the server's `Finished`:
+///
+/// ```
+/// use torajs_crypto::rand::{EntropyError, EntropySource};
+/// use torajs_crypto::sha2::Sha256;
+/// use torajs_tls::Error;
+/// use torajs_tls::client::{
+///     ClientConfig, ClientHello, DnsName, Progress, ServerCheck, ServerFlight, ServerHelloMessage,
+/// };
+/// use torajs_tls::key_schedule::Transcript;
+/// use torajs_x509::{UnixTime, Verifier};
+///
+/// # struct Os;
+/// # impl EntropySource for Os {
+/// #     fn fill(&mut self, buf: &mut [u8]) -> Result<(), EntropyError> {
+/// #         buf.fill(0x42);
+/// #         Ok(())
+/// #     }
+/// # }
+/// // no legacy_session_id, so the server echoes an empty one
+/// let config = ClientConfig::new()
+///     .with_server_name(DnsName::new("example.com")?)
+///     .with_middlebox_compatibility(false);
+/// let hello = ClientHello::new(config, &mut Os)?;
+/// let mut out = [0u8; 512];
+/// let len = hello.encode(&mut out)?;
+/// let mut transcript = Transcript::<Sha256>::new();
+/// transcript.update(&out[..len]);
+///
+/// let mut message = vec![2, 0, 0, 0, 0x03, 0x03];
+/// message.extend_from_slice(&[0x5a; 32]); // random
+/// message.extend_from_slice(&[0, 0x13, 0x01, 0]); // no session id, suite, compression
+/// let exts = [0, 0x2b, 0, 2, 0x03, 0x04, 0, 0x33, 0, 36, 0, 0x1d, 0, 32];
+/// message.extend_from_slice(&[0, (exts.len() + 32) as u8]);
+/// message.extend_from_slice(&exts);
+/// message.extend_from_slice(&[9; 32]); // the server's X25519 public key
+/// message[3] = (message.len() - 4) as u8;
+/// let ServerHelloMessage::ServerHello(server_hello) = ServerHelloMessage::parse(&message)? else {
+///     return Err(Error::UnexpectedMessage);
+/// };
+/// transcript.update(&message);
+///
+/// let check = ServerCheck::new(Verifier::new(&[]), UnixTime::from_secs(1_800_000_000));
+/// let mut flight = ServerFlight::new(&hello, &server_hello, transcript, check)?;
+/// // the server's records are opened under flight.server_traffic_key()
+/// assert_eq!(flight.read(&[8, 0, 0, 2, 0, 0])?, Progress::More);
+/// assert_eq!(flight.finish(&mut out).err(), Some(Error::UnexpectedMessage));
+/// # Ok::<(), Error>(())
+/// ```
 pub struct ServerFlight<'c, H: HashAlgorithm, V> {
     config: ClientConfig<'c>,
     authority: Authority<'c, V>,

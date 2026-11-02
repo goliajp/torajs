@@ -47,6 +47,13 @@
 //! let finished = server_hs.finished_key();
 //! let verify_data = finished.verify_data(&hello_hash);
 //! assert!(finished.verify(&hello_hash, &verify_data).is_ok());
+//!
+//! // after the server's Finished, the master secret and what comes of it
+//! let master = hs.into_master_secret();
+//! let finished_hash = Sha256::digest(b"ClientHello...server Finished");
+//! let exporter = master.exporter_master_secret(&finished_hash);
+//! assert_eq!(exporter.as_bytes().len(), 32);
+//! assert_ne!(exporter.as_bytes(), master.as_bytes());
 //! ```
 //!
 //! A suite of the other hash does not compile:

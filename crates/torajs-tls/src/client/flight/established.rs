@@ -12,6 +12,32 @@ use crate::key_schedule::{HashAlgorithm, MasterSecret, Secret, TrafficSecret};
 /// `EncryptedExtensions`.
 ///
 /// The secrets are wiped on drop; `Debug` prints only what was settled.
+///
+/// [`ServerFlight`](super::ServerFlight)'s example shows a flight up to
+/// the server's first message; its [`finish`](super::ServerFlight::finish)
+/// after the server's `Finished` gives this value. A caller that drives
+/// the record layer itself takes the record keys of both directions from
+/// it:
+///
+/// ```
+/// use torajs_crypto::cpu::CpuFeatures;
+/// use torajs_crypto::sha2::Sha256;
+/// use torajs_tls::client::Established;
+/// use torajs_tls::key_schedule::Suite;
+/// use torajs_tls::record::RecordCipher;
+///
+/// /// The client's and the server's record keys under
+/// /// TLS_AES_128_GCM_SHA256.
+/// fn record_keys(done: Established<'_, Sha256>) -> (RecordCipher, RecordCipher) {
+///     let cpu = CpuFeatures::compile_time();
+///     let suite = Suite::AES_128_GCM_SHA256;
+///     let (client, server) = done.into_traffic_secrets();
+///     (
+///         client.traffic_key(suite).record_cipher(cpu),
+///         server.traffic_key(suite).record_cipher(cpu),
+///     )
+/// }
+/// ```
 pub struct Established<'c, H: HashAlgorithm> {
     client_application: TrafficSecret<H>,
     server_application: TrafficSecret<H>,
