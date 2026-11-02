@@ -36,7 +36,8 @@ pub struct Pool<'a> {
 }
 
 impl<'a> Pool<'a> {
-    pub fn read(image: &Image<'a>) -> Result<Pool<'a>, ElfLinkError> {
+    /// Every member of `image`, each an object for `machine`.
+    pub fn read(image: &Image<'a>, machine: ElfMachine) -> Result<Pool<'a>, ElfLinkError> {
         let mut members: Vec<Member<'a>> = Vec::new();
         let mut index: HashMap<&'a [u8], SymRef> = HashMap::new();
         for archive in 0..image.archive_count() {
@@ -48,7 +49,7 @@ impl<'a> Pool<'a> {
                     err,
                 };
                 let obj = ElfMemberObj::parse(raw).map_err(bad)?;
-                link_machine(&obj, archive)?;
+                same_machine(&obj, archive, machine)?;
                 let sections = obj.section_table();
                 let symbols = obj.symbol_table().map_err(bad)?;
                 let member = members.len() as u32;
@@ -119,17 +120,21 @@ impl<'a> Pool<'a> {
     }
 }
 
-/// The executable this link writes is AArch64: a member for another
-/// instruction set is refused, never patched into it.
-fn link_machine(obj: &ElfMemberObj<'_>, archive: usize) -> Result<(), ElfLinkError> {
-    match obj.machine {
-        ElfMachine::Aarch64 => Ok(()),
-        machine @ ElfMachine::X86_64 => Err(ElfLinkError::ForeignMachine {
-            archive,
-            member: obj.name.to_string(),
-            machine,
-        }),
+/// A member for another instruction set than the executable's is
+/// refused by name, never patched into it.
+fn same_machine(
+    obj: &ElfMemberObj<'_>,
+    archive: usize,
+    machine: ElfMachine,
+) -> Result<(), ElfLinkError> {
+    if obj.machine == machine {
+        return Ok(());
     }
+    Err(ElfLinkError::ForeignMachine {
+        archive,
+        member: obj.name.to_string(),
+        machine: obj.machine,
+    })
 }
 
 #[cfg(test)]
@@ -147,21 +152,29 @@ mod tests {
         let mut x86 = object(&[]);
         x86[18..20].copy_from_slice(&62u16.to_le_bytes());
         let a = gnu_archive(&[("a.o", arm.as_slice())]);
-        let image = build_elf_image(&[&a]).unwrap();
-        let pool = Pool::read(&Image::parse(&image).unwrap()).unwrap();
-        assert_eq!(pool.members.len(), 1);
         let b = gnu_archive(&[("x.o", x86.as_slice())]);
-        let image = build_elf_image(&[&a, &b]).unwrap();
-        let Err(err) = Pool::read(&Image::parse(&image).unwrap()) else {
-            panic!("an x86-64 member was read into the AArch64 link");
+        let (a, b) = (a.as_slice(), b.as_slice());
+        let read = |archives: &[&[u8]], machine| {
+            let image = build_elf_image(archives).unwrap();
+            Pool::read(&Image::parse(&image).unwrap(), machine).map(|p| p.members.len())
         };
-        assert!(matches!(
-            err,
-            ElfLinkError::ForeignMachine {
-                archive: 1,
-                ref member,
-                machine: ElfMachine::X86_64,
-            } if member == "x.o"
-        ));
+        assert_eq!(read(&[a], ElfMachine::Aarch64).unwrap(), 1);
+        assert_eq!(read(&[b], ElfMachine::X86_64).unwrap(), 1);
+        for (archives, machine, foreign, name) in [
+            ([a, b], ElfMachine::Aarch64, ElfMachine::X86_64, "x.o"),
+            ([b, a], ElfMachine::X86_64, ElfMachine::Aarch64, "a.o"),
+        ] {
+            let Err(err) = read(&archives, machine) else {
+                panic!("a {foreign:?} member was read into a {machine:?} link");
+            };
+            assert!(matches!(
+                err,
+                ElfLinkError::ForeignMachine {
+                    archive: 1,
+                    ref member,
+                    machine: m,
+                } if member == name && m == foreign
+            ));
+        }
     }
 }

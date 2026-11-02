@@ -5,6 +5,7 @@
 
 mod elide;
 mod layout;
+mod machine;
 mod patch;
 mod pool;
 mod reach;
@@ -25,7 +26,7 @@ use crate::format::Elf64;
 use crate::isa_arm64::PageOff12Misaligned;
 use crate::link_config::LinkConfig;
 use crate::member_record::{MemberObject, RelocKind, SectionKind};
-use crate::resolve::{NamedSlots, SymLookup, apply_relocs};
+use crate::resolve::SymLookup;
 use layout::Seg;
 use pool::Pool;
 use syms::Syms;
@@ -38,7 +39,8 @@ pub enum ElfLinkError {
         member: String,
         err: ElfMemberError,
     },
-    /// A member for an instruction set other than the executable's.
+    /// A member for an instruction set other than the executable's
+    /// `e_machine`.
     ForeignMachine {
         archive: usize,
         member: String,
@@ -96,7 +98,7 @@ impl std::fmt::Display for ElfLinkError {
 /// elide proves the program cannot need left out.
 pub fn link_elf(mut cfg: LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
     let image = Image::parse(&cfg.image).map_err(ElfLinkError::Image)?;
-    let pool = Pool::read(&image)?;
+    let pool = Pool::read(&image, machine::EXEC_MACHINE)?;
     if let Some(assumed) = elide::judge_elide(&cfg, &pool)? {
         cfg.funcs = assumed.funcs;
         if let Some(layouts) = assumed.class_layouts {
@@ -132,10 +134,9 @@ pub fn link_elf(mut cfg: LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
     });
     text[layout.start_off as usize..][..start.len()].copy_from_slice(&start);
 
-    for (f, off) in apply_relocs(&cfg.funcs, &layout.fn_vaddrs, &syms, NamedSlots::Defined)
-        .iter()
-        .zip(&layout.fn_offs)
-    {
+    let resolved =
+        machine::user_relocs(machine::EXEC_MACHINE, &cfg.funcs, &layout.fn_vaddrs, &syms);
+    for (f, off) in resolved.iter().zip(&layout.fn_offs) {
         if let Some(off) = off {
             text[*off as usize..][..f.bytes.len()].copy_from_slice(&f.bytes);
         }
