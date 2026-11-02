@@ -123,6 +123,7 @@ pub fn desugar_classes(ast: &mut Ast) {
     // 2026-06-28). Pure data computation over `class_index`; panics on
     // forward-reference parent / subclass field collision.
     let full_fields = super::desugar_classes_fields::compute_full_fields(ast, &class_index);
+    super::desugar_classes_fields::inherit_plain_optional(ast, &full_fields, &parent_map);
 
     // Method-owner table + Phase I.1 chain-classification extracted to
     // `desugar_classes_method_owners.rs` sub-sibling (chunk 180,

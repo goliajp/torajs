@@ -170,3 +170,34 @@ pub(super) fn compute_full_fields(
     }
     full_fields
 }
+
+/// Mark each field a class inherits from a plain optional member of its
+/// parent (`x?: number`) plain optional on the class too. The slot is
+/// one slot whichever class's view reads or writes it, and the plain
+/// mark is what keeps an optional `number` slot an f64 holding the
+/// undefined sentinel rather than a boxed value.
+pub(super) fn inherit_plain_optional(
+    ast: &mut Ast,
+    full_fields: &HashMap<String, Vec<(PropKey, String)>>,
+    parent_map: &HashMap<String, Option<String>>,
+) {
+    if ast.optional_members.plain.is_empty() {
+        return;
+    }
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for (class, parent) in parent_map {
+            let Some(fields) = parent.as_ref().and_then(|p| full_fields.get(p)) else {
+                continue;
+            };
+            let p = parent.as_deref().unwrap_or_default();
+            for (k, _) in fields {
+                if ast.optional_members.plain_at(p, k) && !ast.optional_members.plain_at(class, k) {
+                    (ast.optional_members.plain).insert((class.clone(), k.clone()));
+                    grew = true;
+                }
+            }
+        }
+    }
+}
