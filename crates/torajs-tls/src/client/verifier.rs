@@ -40,6 +40,55 @@ use torajs_x509::{Cert, Error, ServerName, UnixTime, Verifier};
 ///     }
 /// }
 /// ```
+///
+/// The certificates borrow the receive buffer and are gone once the
+/// handshake moves on. A caller that wants the server's certificate
+/// afterwards wraps its verifier and copies [`Cert::der`] into a buffer
+/// of its own, keeping the copy only when the chain is accepted; the
+/// connection is then given a reference to the wrapper, which the caller
+/// still holds:
+///
+/// ```
+/// use core::cell::{Cell, Ref, RefCell};
+///
+/// use torajs_tls::client::ServerCertVerifier;
+/// use torajs_x509::{Cert, Error, ServerName, UnixTime};
+///
+/// /// Runs `inner`, then keeps the end-entity certificate it accepted.
+/// struct KeepLeaf<V> {
+///     inner: V,
+///     der: RefCell<[u8; 4096]>,
+///     len: Cell<usize>,
+/// }
+///
+/// impl<V: ServerCertVerifier> ServerCertVerifier for KeepLeaf<V> {
+///     fn verify_server_cert<'a>(
+///         &self,
+///         end_entity: &Cert<'a>,
+///         intermediates: &[&'a [u8]],
+///         server_name: &ServerName<'_>,
+///         now: UnixTime,
+///     ) -> Result<(), Error> {
+///         self.inner
+///             .verify_server_cert(end_entity, intermediates, server_name, now)?;
+///         let der = end_entity.der();
+///         if let Some(room) = self.der.borrow_mut().get_mut(..der.len()) {
+///             room.copy_from_slice(der);
+///             self.len.set(der.len());
+///         }
+///         Ok(())
+///     }
+/// }
+///
+/// impl<V> KeepLeaf<V> {
+///     /// The accepted end-entity certificate, once the handshake has
+///     /// checked it and when it fits the buffer.
+///     fn leaf(&self) -> Option<Ref<'_, [u8]>> {
+///         let len = self.len.get();
+///         (len > 0).then(|| Ref::map(self.der.borrow(), |der| &der[..len]))
+///     }
+/// }
+/// ```
 pub trait ServerCertVerifier {
     /// Checks `end_entity`, with `intermediates` available to build a
     /// path, for `server_name` at `now`.
