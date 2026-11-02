@@ -96,12 +96,15 @@ pub(crate) fn lower(
         })
         .map(|(n, _)| n.clone())
         .collect();
-    let (mut field_tys, mut field_vals, parked, spreads, spread_absent) =
+    let (mut field_tys, mut field_vals, parked, spreads, spread_absent, displaced) =
         lower_field_entries(ctx, &fields, declared.as_ref());
     // Every field is lowered; nothing below can throw before the
     // stores transfer the owned values into the object.
     for t in parked {
         ctx.pop_throw_temp(t);
+    }
+    for (v, ty) in displaced {
+        ctx.emit_drop_value(v, ty);
     }
     let absent = absent::absent_fields(ctx, eid, &fields);
     absent::insert_absent(&absent, &mut field_tys, &mut field_vals);
@@ -222,9 +225,11 @@ mod any_slot;
 pub(crate) mod declared;
 mod entries;
 use entries::lower_field_entries;
+pub(crate) use entries::make_way;
 pub(crate) mod optional_number;
 mod order;
 mod regular_field;
+pub(crate) use regular_field::place;
 mod slot_fit;
 pub(crate) mod widen;
 use widen::apply_w4_widen;

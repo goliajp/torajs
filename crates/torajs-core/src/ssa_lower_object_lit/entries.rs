@@ -4,17 +4,20 @@
 
 use super::{declared, order, regular_field::lower_regular_field};
 use crate::ast::{ExprId, PropKey};
+use crate::check_type_of_object_lit::same_property::replaces;
 use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 /// field types, values, the indices that are undefined, the spread
-/// sources, and the spread fields each source may lack
+/// sources, the spread fields each source may lack, and the values a
+/// later spelling of their property displaced
 pub(super) type FieldEntries = (
     Vec<(PropKey, Type)>,
     Vec<Operand>,
     Vec<usize>,
     Vec<order::SpreadSrc>,
     Vec<(PropKey, Operand)>,
+    Vec<(Operand, Type)>,
 );
 
 pub(super) fn lower_field_entries(
@@ -42,6 +45,7 @@ pub(super) fn lower_field_entries(
     let mut parked: Vec<usize> = Vec::new();
     let mut spreads: Vec<order::SpreadSrc> = Vec::new();
     let mut spread_absent: Vec<(PropKey, Operand)> = Vec::new();
+    let mut displaced: Vec<(Operand, Type)> = Vec::new();
     for (entry, (n, eid)) in entries.iter().enumerate() {
         // RFC 20260725-objlit-computed-key 刀 1 — a computed key has
         // no static field name, so the struct lane cannot place it;
@@ -65,6 +69,7 @@ pub(super) fn lower_field_entries(
                 &mut field_tys,
                 &mut field_vals,
                 &mut spread_absent,
+                &mut displaced,
             );
             spreads.push(order::SpreadSrc {
                 entry,
@@ -74,7 +79,8 @@ pub(super) fn lower_field_entries(
             });
             continue;
         }
-        spread_absent.retain(|(k, _)| k != n);
+        spread_absent.retain(|(k, _)| k != n && !replaces(n, k));
+        make_way((&mut field_tys, &mut field_vals), n, &mut displaced);
         let declared_field_ty = declared_fields
             .as_ref()
             .and_then(|fs| fs.iter().find(|(fname, _)| fname == n))
@@ -90,5 +96,36 @@ pub(super) fn lower_field_entries(
             &mut parked,
         );
     }
-    (field_tys, field_vals, parked, spreads, spread_absent)
+    (
+        field_tys,
+        field_vals,
+        parked,
+        spreads,
+        spread_absent,
+        displaced,
+    )
+}
+
+/// Clear the way for the member `name`: a member spelling its property
+/// under another slot leaves (`same_property`), the first one's place
+/// kept for `name`. The values that leave are the literal's own stakes,
+/// handed back in `displaced` to release once no member can throw.
+pub(crate) fn make_way(
+    (field_tys, field_vals): (&mut Vec<(PropKey, Type)>, &mut Vec<Operand>),
+    name: &PropKey,
+    displaced: &mut Vec<(Operand, Type)>,
+) {
+    let at: Vec<usize> = (0..field_tys.len())
+        .filter(|&i| replaces(name, &field_tys[i].0))
+        .collect();
+    for &i in at.iter().rev() {
+        displaced.push((field_vals[i], field_tys[i].1));
+    }
+    for &i in at.iter().skip(1).rev() {
+        field_tys.remove(i);
+        field_vals.remove(i);
+    }
+    if let Some(&i) = at.first() {
+        field_tys[i].0 = name.clone();
+    }
 }
