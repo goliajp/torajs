@@ -1,0 +1,254 @@
+//! A shim for BoringSSL's TLS test runner (BoGo).
+//!
+//! The runner starts the shim with `-port` and `-shim-id` and the flags
+//! of one test. The shim connects to the runner over loopback TCP, sends
+//! its id as a 64-bit little-endian integer, and plays the client of the
+//! test: the handshake, then echoing each piece of application data back
+//! with every bit flipped. It exits 0 on success, 1 on failure with the
+//! reason on stderr, and 89 for a test that needs something it does not
+//! implement. `config.json` beside this file is the runner's
+//! `-shim-config`.
+//!
+//! ```text
+//! cargo build --release -p torajs-tls --example bogo_shim
+//! cd boringssl/ssl/test/runner
+//! go test -shim-path <target>/release/examples/bogo_shim \
+//!     -shim-config <this directory>/config.json \
+//!     -allow-unimplemented -loose-errors
+//! ```
+
+mod flags;
+mod link;
+
+use std::fs::File;
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, Ipv6Addr, TcpStream};
+use std::os::unix::ffi::OsStringExt;
+use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use flags::{Flags, Parsed, TLS13};
+use link::{Failure, Link};
+use torajs_crypto::cpu::{CpuFeatures, Feature};
+use torajs_crypto::rand::{EntropyError, EntropySource};
+use torajs_tls::client::{
+    ClientConfig, ClientHello, Connection, DnsName, RECOMMENDED_BUFFER_LEN, ServerCertVerifier,
+    ServerCheck,
+};
+use torajs_tls::torajs_x509::{self, Cert, ServerName, UnixTime};
+use torajs_tls::{MIN_BUFFER_LEN, SignatureScheme};
+
+const UNIMPLEMENTED: u8 = 89;
+
+fn main() -> ExitCode {
+    let args: Vec<Vec<u8>> = std::env::args_os().skip(1).map(|a| a.into_vec()).collect();
+    match flags::parse(&args) {
+        Parsed::HandshakerQuery => {
+            println!("No");
+            ExitCode::SUCCESS
+        }
+        Parsed::Unimplemented(flag) => {
+            eprintln!("unimplemented: {flag}");
+            ExitCode::from(UNIMPLEMENTED)
+        }
+        Parsed::Malformed(why) => {
+            eprintln!("bad command line: {why}");
+            ExitCode::FAILURE
+        }
+        Parsed::Run(flags) => match run(&flags) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(failure) => {
+                eprintln!("{failure}");
+                ExitCode::FAILURE
+            }
+        },
+    }
+}
+
+/// Accepts every chain, or refuses every chain with `-verify-fail`, as
+/// BoringSSL's test callback does; a refusal ends the handshake only
+/// with `-verify-peer`.
+struct ShimVerifier {
+    refuse: bool,
+}
+
+impl ServerCertVerifier for ShimVerifier {
+    fn verify_server_cert<'a>(
+        &self,
+        _end_entity: &Cert<'a>,
+        _intermediates: &[&'a [u8]],
+        _server_name: &ServerName<'_>,
+        _now: UnixTime,
+    ) -> Result<(), torajs_x509::Error> {
+        if self.refuse {
+            Err(torajs_x509::Error::UnknownIssuer)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+struct OsEntropy(File);
+
+impl EntropySource for OsEntropy {
+    fn fill(&mut self, buf: &mut [u8]) -> Result<(), EntropyError> {
+        self.0.read_exact(buf).map_err(|_| EntropyError)
+    }
+}
+
+fn cpu_features() -> CpuFeatures {
+    let cpu = CpuFeatures::compile_time();
+    #[cfg(target_arch = "x86_64")]
+    {
+        let mut cpu = cpu;
+        for (detected, feature) in [
+            (is_x86_feature_detected!("aes"), Feature::X86Aes),
+            (is_x86_feature_detected!("pclmulqdq"), Feature::X86Pclmulqdq),
+            (is_x86_feature_detected!("sha"), Feature::X86Sha),
+            (is_x86_feature_detected!("ssse3"), Feature::X86Ssse3),
+        ] {
+            if detected {
+                // SAFETY: the running CPU reports the feature
+                cpu = unsafe { cpu.with(feature) };
+            }
+        }
+        cpu
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        let _ = Feature::X86Aes;
+        cpu
+    }
+}
+
+fn run(f: &Flags) -> Result<(), Failure> {
+    let mut sock = if f.ipv6 {
+        TcpStream::connect((Ipv6Addr::LOCALHOST, f.port))?
+    } else {
+        TcpStream::connect((Ipv4Addr::LOCALHOST, f.port))?
+    };
+    sock.set_nodelay(true)?;
+    sock.write_all(&f.shim_id.to_le_bytes())?;
+
+    let alpn: Vec<&[u8]> = f.alpn.iter().map(Vec::as_slice).collect();
+    let schemes: &[SignatureScheme] = &f.verify_prefs;
+    let mut config = ClientConfig::new().with_alpn(&alpn)?;
+    if !schemes.is_empty() {
+        config = config.with_signature_schemes(schemes)?;
+    }
+    if let Some(name) = &f.host_name {
+        config = config.with_server_name(DnsName::new(name)?);
+    }
+    let mut entropy = OsEntropy(File::open("/dev/urandom")?);
+    let hello = ClientHello::new(config, &mut entropy)?;
+
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| Failure::Shim(e.to_string()))?;
+    let verifier = ShimVerifier {
+        refuse: f.verify_fail && f.verify_peer,
+    };
+    let mut check = ServerCheck::new(verifier, UnixTime::from_secs(now.as_secs()));
+    if f.host_name.is_none() {
+        let loopback = ServerName::try_from("127.0.0.1").map_err(torajs_tls::Error::Certificate)?;
+        check = check.with_server_name(loopback);
+    }
+
+    let (mut recv, mut send) = (vec![0u8; RECOMMENDED_BUFFER_LEN], vec![0u8; MIN_BUFFER_LEN]);
+    let conn = Connection::new(hello, check, cpu_features(), &mut recv, &mut send)?;
+    let mut link = Link::new(conn, sock, f.async_io);
+    let result = drive(&mut link, f);
+    if result.is_err() {
+        link.flush_after_failure();
+    }
+    result
+}
+
+fn drive<V: ServerCertVerifier>(link: &mut Link<'_, '_, V>, f: &Flags) -> Result<(), Failure> {
+    while link.conn.is_handshaking() {
+        if !link.exchange()? {
+            return Err(Failure::Shim("end of stream during the handshake".into()));
+        }
+    }
+    link.flush()?;
+    check_expectations(link, f)?;
+
+    if f.shim_writes_first {
+        link.write_all(b"hello")?;
+    }
+    if !f.shim_shuts_down {
+        echo(link, f)?;
+    }
+    // without -check-close-notify, BoringSSL's shim shuts down quietly:
+    // no close_notify sent, none awaited
+    if f.check_close_notify {
+        link.conn.close()?;
+        link.flush()?;
+        if f.shim_shuts_down {
+            while !link.conn.peer_closed() {
+                if !link.conn.read_plain().is_empty() {
+                    return Err(Failure::Shim("application data after close_notify".into()));
+                }
+                if !link.exchange()? {
+                    return Err(Failure::Shim("end of stream before close_notify".into()));
+                }
+            }
+        } else if !link.conn.peer_closed() {
+            return Err(Failure::Shim("end of stream without close_notify".into()));
+        }
+    }
+    Ok(())
+}
+
+/// Reads application data, at most `-read-size` bytes at a time, and
+/// writes each piece back with its bits flipped, until the peer closes.
+fn echo<V: ServerCertVerifier>(link: &mut Link<'_, '_, V>, f: &Flags) -> Result<(), Failure> {
+    loop {
+        if f.key_update_before_read {
+            link.conn.key_update(false)?;
+        }
+        while link.conn.read_plain().is_empty() {
+            if link.conn.peer_closed() || !link.exchange()? {
+                return Ok(());
+            }
+        }
+        let plain = link.conn.read_plain();
+        let n = plain.len().min(f.read_size);
+        let data: Vec<u8> = plain[..n].iter().map(|b| b ^ 0xff).collect();
+        link.conn.read_ack(n)?;
+        if f.key_update {
+            link.conn.key_update(false)?;
+        }
+        link.write_all(&data)?;
+    }
+}
+
+fn check_expectations<V: ServerCertVerifier>(
+    link: &Link<'_, '_, V>,
+    f: &Flags,
+) -> Result<(), Failure> {
+    if let Some(version) = f.expect_version
+        && version != TLS13
+    {
+        return Err(Failure::Shim(format!(
+            "version 0x0304, expected {version:#06x}"
+        )));
+    }
+    let suite = link.conn.cipher_suite().map(|s| s.code());
+    if let Some(expected) = f.expect_cipher
+        && suite != Some(expected)
+    {
+        return Err(Failure::Shim(format!(
+            "cipher {suite:?}, expected {expected:#06x}"
+        )));
+    }
+    if let Some(expected) = &f.expect_alpn
+        && link.conn.alpn() != Some(expected.as_slice())
+    {
+        return Err(Failure::Shim(format!(
+            "ALPN {:?}, expected {expected:?}",
+            link.conn.alpn()
+        )));
+    }
+    Ok(())
+}
