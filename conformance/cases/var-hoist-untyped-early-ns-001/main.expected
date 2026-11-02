@@ -1,0 +1,5 @@
+a head undefined   none undefined|undefined|undefined|undefined
+a tail 1,2 {} {"k":5} 1 object|object|object|function
+a end 1,2,3 {} {"k":6} 2 object|object|object|function
+main 3 6 2
+later 1,2,3 {} {"k":6} 2 object|object|object|function

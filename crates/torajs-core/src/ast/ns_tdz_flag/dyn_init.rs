@@ -40,10 +40,15 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
     // instantiation): a pointer-shaped slot holds its width's undefined cell
     // until the import writes it (`var_undef_seeded`), and a `number` /
     // `boolean` one, with no such cell, follows `scalar`, as does one a
-    // namespace object names
+    // namespace object names, its slot seeded all the same
     let scalars = scalar::scalar_vars(ast);
     let seeded: Vec<String> = (ast.deferred_inits.keys())
-        .filter(|n| ast.deferred_var(n) && !scalars.contains_key(*n))
+        .filter(|n| {
+            ast.deferred_var(n)
+                && scalars
+                    .get(*n)
+                    .is_none_or(|k| matches!(k, scalar::Kind::Cell))
+        })
         .cloned()
         .collect();
     ast.var_undef_seeded.extend(seeded);

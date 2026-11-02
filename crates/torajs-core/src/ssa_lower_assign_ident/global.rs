@@ -131,9 +131,7 @@ pub(super) fn lower_global_assign(
 /// boxes the slot as it stands, so an array stored there describes its
 /// elements as the declaration's store does.
 fn mark_for_ns_cell(ctx: &mut LowerCtx<'_>, name: &str, v: &Operand) {
-    if (ctx.ast.ns_binding_fields.iter())
-        .any(|e| matches!(ctx.ast.get_expr(*e), Expr::Ident(n) if n == name))
-    {
+    if ctx.scans.ns_field_bindings.contains(name) {
         ctx.emit_arr_mark_kind(v);
     }
 }

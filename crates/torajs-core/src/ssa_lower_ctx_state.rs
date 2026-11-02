@@ -61,6 +61,8 @@ pub(crate) struct ModuleScans {
     /// The lifted bodies whose boxed adapter hands a receiver of another
     /// layout to the twin (`ssa_lower_boxed_entry::synthesize_boxed_entries`).
     pub(crate) receiver_rerouted: std::collections::HashSet<crate::ssa::FuncId>,
+    /// The bindings a namespace object's field names (`Ast::ns_binding_fields`).
+    pub(crate) ns_field_bindings: std::collections::HashSet<String>,
 }
 
 impl ModuleScans {
@@ -84,6 +86,12 @@ impl ModuleScans {
             sentinel_sets: std::cell::OnceCell::new(),
             tail_own: Default::default(),
             receiver_rerouted: Default::default(),
+            ns_field_bindings: (ast.ns_binding_fields.iter())
+                .filter_map(|e| match ast.get_expr(*e) {
+                    crate::ast::Expr::Ident(n) => Some(n.clone()),
+                    _ => None,
+                })
+                .collect(),
         }
     }
 }
