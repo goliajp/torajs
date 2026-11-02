@@ -16,12 +16,14 @@ use std::collections::{HashMap, HashSet};
 /// (§16.2.1.6 one-set-of-bindings: `import "./se"` then
 /// `import { S1 } from "./se"` shares S1), so same-path names pass.
 /// An unresolvable source or two paths claiming one spelling turn
-/// the name hard. Nested libs' own named requests are not visible
-/// here; a late collision there lands on the census's loud reject
-/// instead of a silent split.
+/// the name hard. A library's own value import bindings are recorded
+/// apart, in `lib_values`, as its walk reaches them.
 pub(in crate::modules) struct SeedNames {
     pub(in crate::modules) hard: HashSet<String>,
     pub(in crate::modules) reserved: HashMap<String, std::path::PathBuf>,
+    /// a spelling a library binds as a value import → the module it
+    /// binds it from ([`SeedNames::bind_lib_values`])
+    lib_values: HashMap<String, std::path::PathBuf>,
 }
 
 impl SeedNames {
@@ -44,6 +46,31 @@ impl SeedNames {
             }
         }
     }
+
+    /// A library's import bindings `names` of the module at `path` that
+    /// its code reads as values. Each module has an environment of its
+    /// own, so a later library binding one of the spellings from another
+    /// module must move apart ([`SeedNames::lib_apart`]): the two land at
+    /// one flat top level, whichever of the modules lands first. A binding
+    /// only re-exported, or only named in annotations, keeps its spelling.
+    pub(in crate::modules) fn bind_lib_values(
+        &mut self,
+        names: impl Iterator<Item = String>,
+        path: Option<&std::path::Path>,
+    ) {
+        let Some(path) = path else { return };
+        for name in names {
+            self.lib_values
+                .entry(name)
+                .or_insert_with(|| path.to_path_buf());
+        }
+    }
+
+    /// Whether an earlier library binds the value spelling `name` from a
+    /// module other than `path`.
+    pub(in crate::modules) fn lib_apart(&self, name: &str, path: Option<&std::path::Path>) -> bool {
+        (self.lib_values.get(name)).is_some_and(|p| Some(p.as_path()) != path)
+    }
 }
 
 pub(in crate::modules) fn seed_seen_names(
@@ -54,6 +81,7 @@ pub(in crate::modules) fn seed_seen_names(
     let mut seed = SeedNames {
         hard: HashSet::new(),
         reserved: HashMap::new(),
+        lib_values: HashMap::new(),
     };
     for s in &ast.stmts {
         match s {

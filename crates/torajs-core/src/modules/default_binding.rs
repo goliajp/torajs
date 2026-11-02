@@ -7,7 +7,7 @@
 //! parent answers "how does the BFS walk", this file answers "how
 //! does a default export bind".
 
-use crate::ast::{Ast, Stmt};
+use crate::ast::{Ast, Expr, Stmt};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -24,7 +24,15 @@ pub(super) fn shortcut_repeat_default(
     if let Some(second) = default_alias.as_ref()
         && let Some(first) = default_bound_as.get(target_path)
     {
-        if second != first {
+        // two importers spelling the default alike share the one alias
+        let alias = |s: &Stmt| match s {
+            Stmt::LetDecl { name, init, .. } => {
+                name == second && matches!(ast.get_expr(*init), Expr::Ident(i) if i == first)
+            }
+            _ => false,
+        };
+        let bound = (injections_by_path.get(target_path)).is_some_and(|s| s.iter().any(alias));
+        if second != first && !bound {
             let stmt = bind_repeat_default_alias(ast, first, second);
             injections_by_path
                 .entry(target_path.to_path_buf())
@@ -41,7 +49,7 @@ pub(super) fn shortcut_repeat_default(
 /// one's `let` instead of re-walking, which would re-lower the same
 /// ExprId.
 fn bind_repeat_default_alias(ast: &mut Ast, first: &str, second: &str) -> Stmt {
-    let init = ast.add_expr(crate::ast::Expr::Ident(first.to_string()));
+    let init = ast.add_expr(Expr::Ident(first.to_string()));
     Stmt::LetDecl {
         mutable: false,
         name: second.to_string(),

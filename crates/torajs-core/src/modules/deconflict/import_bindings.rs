@@ -2,8 +2,9 @@
 //!
 //! A nested `import { f as helper } from "./dep"` binds `helper` in the
 //! library's module scope only, but the resolver lands `dep`'s `f` at
-//! the program's flat top level under that spelling. When the entry (or
-//! an earlier injection) already holds `helper`, the two collapse into
+//! the program's flat top level under that spelling. When the entry, an
+//! earlier injection or another library's binding of another module
+//! already holds `helper`, the two collapse into
 //! one global — an entry `const helper = "mine"` stored over a function
 //! symbol. The census never sees it: the spelling is the importer's
 //! request, which it treats as landing visible on purpose.
@@ -15,7 +16,7 @@
 //! ordinary single-alias way.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use crate::ast::ann_rewrite::{AnnRewrite, rewrite_anns};
@@ -24,7 +25,7 @@ use crate::modules::resolve_state::ResolveState;
 use crate::ssa_lower_generics_monomorph::substitute_in_ann;
 
 use super::class_rename::{rename_in_anns, type_param_shadows};
-use super::refs::{rebinds_elsewhere, rewrite_lib_ref_sites, rewrite_lib_refs};
+use super::refs::{read_names, rebinds_elsewhere, rewrite_lib_ref_sites, rewrite_lib_refs};
 
 /// Mangle each import binding of the lib whose spelling another
 /// binding already holds. The lib's entry in
@@ -54,6 +55,7 @@ pub(in crate::modules) fn mangle_colliding_import_bindings(
         .or_default();
     let mut blind: HashMap<String, String> = HashMap::new();
     let mut sites: HashMap<String, String> = HashMap::new();
+    let mut values: Option<HashSet<String>> = None;
     for i in 0..lib_section.len() {
         let Stmt::ImportDecl {
             source,
@@ -75,20 +77,26 @@ pub(in crate::modules) fn mangle_colliding_import_bindings(
         }
         bindings.extend(default.iter().map(|d| (None, d.as_str())));
         bindings.extend(namespace.iter().map(|n| (None, n.as_str())));
-        let candidates: Vec<(Option<String>, String)> = bindings
-            .into_iter()
-            .filter(|(_, b)| {
-                memory.contains_key(*b) || seed.hard.contains(*b) || seed.reserved.contains_key(*b)
-            })
-            .map(|(o, b)| (o.map(str::to_string), b.to_string()))
-            .collect();
-        if candidates.is_empty() {
+        if bindings.is_empty() {
             continue;
         }
+        let values = values.get_or_insert_with(|| read_names(ast, lib_expr_offset));
         let source = source.clone();
-        // resolved only for a candidate: the probe touches the file system
         let path = crate::modules::resolve_path(target_dir, &source, conditions).ok();
-        for (orig, b) in candidates {
+        let read = |b: &str| values.contains(b) && namespace.as_deref() != Some(b);
+        let lib_apart = |b: &str| read(b) && seed.lib_apart(b, path.as_deref());
+        let (candidates, fresh): (Vec<_>, Vec<_>) = (bindings.into_iter())
+            .map(|(o, b)| (o.map(str::to_string), b.to_string()))
+            .partition(|(_, b)| {
+                memory.contains_key(b)
+                    || seed.hard.contains(b)
+                    || seed.reserved.contains_key(b)
+                    || lib_apart(b)
+            });
+        let apart: Vec<bool> = candidates.iter().map(|(_, b)| lib_apart(b)).collect();
+        let fresh = fresh.into_iter().map(|(_, b)| b).filter(|b| read(b));
+        seed.bind_lib_values(fresh, path.as_deref());
+        for ((orig, b), lib_apart) in candidates.into_iter().zip(apart) {
             let same_landing = orig.as_deref().is_some_and(|o| {
                 path.as_ref()
                     .and_then(|p| landed.get(p))
@@ -105,7 +113,7 @@ pub(in crate::modules) fn mangle_colliding_import_bindings(
             // an `export *` chain), so a reservation alone does not set them
             // apart there
             let reserved_apart = reserved_elsewhere && !reexports_as_itself(lib_section, &b);
-            if !(held || reserved_apart) || same_landing {
+            if !(held || reserved_apart || lib_apart) || same_landing {
                 continue;
             }
             if let Some(ann) = ambiguous_ann(ast, lib_section, lib_expr_offset, &b) {
