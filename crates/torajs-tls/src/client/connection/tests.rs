@@ -10,9 +10,9 @@ use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::sha2::Sha256;
 use torajs_x509::{Cert, ServerName, UnixTime};
 
-use super::Connection;
 use super::buffers::{RecvBuf, SendBuf};
 use super::state::{CCS_RECORD, Ccs, Link, State, Traffic};
+use super::{Connection, KeyUpdateRequest};
 use crate::alert::AlertDescription;
 use crate::client::ServerCertVerifier;
 use crate::error::Error;
@@ -221,7 +221,10 @@ fn close_notify_ends_the_writing_side_and_the_servers_ends_reading() {
         [(ContentType::Alert, std::vec![1, 0])]
     );
     assert_eq!(c.write_plain().err(), Some(Error::InvalidCall));
-    assert_eq!(c.key_update(false), Err(Error::InvalidCall));
+    assert_eq!(
+        c.key_update(KeyUpdateRequest::NotRequested),
+        Err(Error::InvalidCall)
+    );
     // the client still reads; a KeyUpdate it is asked for goes unanswered
     feed(&mut c, &peer.seal(HS, &[24, 0, 0, 1, 1])).unwrap();
     peer.next_tx();
@@ -271,7 +274,10 @@ fn a_failure_without_an_alert_drops_the_write_key_at_once() {
     assert!(c.link.tx.is_none() && c.link.rx.is_none());
     // send_ack still works, with nothing to send
     c.send_ack(0).unwrap();
-    assert_eq!(c.key_update(false), Err(Error::SequenceExhausted));
+    assert_eq!(
+        c.key_update(KeyUpdateRequest::NotRequested),
+        Err(Error::SequenceExhausted)
+    );
 }
 
 #[test]

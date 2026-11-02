@@ -124,7 +124,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ServerCheck`, the `CpuFeatures` and the buffers; `from_sha256_flight`,
   `from_sha384_flight`, `recv_buf`, `recv_ack`, `read_plain`,
   `read_ack`, `write_plain`, `encrypt_in_place`, `send_buf`,
-  `send_ack`, `key_update`, `close`, `is_handshaking`, `peer_closed`,
+  `send_ack`, `key_update`, which takes a
+  `client::KeyUpdateRequest` (`NotRequested`, `Requested`), `close`, `is_handshaking`, `peer_closed`,
   `is_closing`, `error`, `cipher_suite`, `alpn`): the handshake with the
   dummy `change_cipher_spec` of the compatibility mode, application data
   in records cut to the server's `record_size_limit` with no padding,

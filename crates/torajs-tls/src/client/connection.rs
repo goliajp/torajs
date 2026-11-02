@@ -10,6 +10,8 @@ mod state;
 
 use core::fmt;
 
+pub use outgoing::KeyUpdateRequest;
+
 use buffers::RecvBuf;
 use state::{Closing, Link, State};
 

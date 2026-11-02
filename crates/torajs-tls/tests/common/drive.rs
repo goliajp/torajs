@@ -5,7 +5,7 @@
 #![allow(dead_code)]
 
 use torajs_tls::Error;
-use torajs_tls::client::{Connection, ServerCertVerifier};
+use torajs_tls::client::{Connection, KeyUpdateRequest, ServerCertVerifier};
 
 use crate::mutate::{Rng, chunks};
 
@@ -140,7 +140,11 @@ fn app_calls<V: ServerCertVerifier>(c: &mut Connection<'_, '_, V>, rng: &mut Rng
             Ok(_) => Ok(()),
             Err(error) => Err(error),
         },
-        4 => c.key_update(rng.chance(1, 2)),
+        4 => c.key_update(if rng.chance(1, 2) {
+            KeyUpdateRequest::Requested
+        } else {
+            KeyUpdateRequest::NotRequested
+        }),
         5 => c.close(),
         _ => Ok(()),
     };
@@ -162,7 +166,7 @@ pub fn check_failed<V: ServerCertVerifier>(c: &mut Connection<'_, '_, V>, error:
     assert_eq!(c.recv_ack(1), Err(error));
     assert_eq!(c.read_ack(0), Err(error));
     assert_eq!(c.write_plain().err(), Some(error));
-    assert_eq!(c.key_update(false), Err(error));
+    assert_eq!(c.key_update(KeyUpdateRequest::NotRequested), Err(error));
     assert_eq!(c.close(), Err(error));
     // the alert, if any, can still go out
     while !c.send_buf().is_empty() {

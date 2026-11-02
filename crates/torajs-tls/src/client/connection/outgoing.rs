@@ -9,6 +9,17 @@ use crate::client::ServerCertVerifier;
 use crate::error::Error;
 use crate::record::{ContentType, HEADER_LEN};
 
+/// The `request_update` field of a `KeyUpdate` (RFC 8446 §4.6.3): whether
+/// the peer is asked to update its own sending key in turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum KeyUpdateRequest {
+    /// `update_not_requested` (0): only the sender's key changes.
+    NotRequested,
+    /// `update_requested` (1): the peer answers with a `KeyUpdate` of its
+    /// own.
+    Requested,
+}
+
 impl<V: ServerCertVerifier> Connection<'_, '_, V> {
     /// Room for application data to send, in the send buffer: write up to
     /// its length, then call [`encrypt_in_place`](Self::encrypt_in_place)
@@ -102,16 +113,17 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
     }
 
     /// Sends a `KeyUpdate` (§4.6.3) and switches to the next key; with
-    /// `request_peer`, asks the server to do the same. Two calls before
-    /// the first is written send one `KeyUpdate`, which asks when either
-    /// did.
+    /// [`KeyUpdateRequest::Requested`], asks the server to do the same.
+    /// Two calls before the first is written send one `KeyUpdate`, which
+    /// asks when either did.
     ///
     /// # Errors
     ///
     /// As [`write_plain`](Self::write_plain).
-    pub fn key_update(&mut self, request_peer: bool) -> Result<(), Error> {
+    pub fn key_update(&mut self, request: KeyUpdateRequest) -> Result<(), Error> {
         self.check_writable()?;
         self.link.offer = None;
+        let request_peer = request == KeyUpdateRequest::Requested;
         let request = self.link.key_update.unwrap_or(false) || request_peer;
         self.link.key_update = Some(request);
         self.link.rx_update_requested |= request_peer;

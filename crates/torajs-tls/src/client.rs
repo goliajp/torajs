@@ -60,7 +60,7 @@ mod verifier;
 
 pub use certificate::MAX_INTERMEDIATES;
 pub use config::ClientConfig;
-pub use connection::{Connection, RECOMMENDED_BUFFER_LEN};
+pub use connection::{Connection, KeyUpdateRequest, RECOMMENDED_BUFFER_LEN};
 pub use flight::{Established, Progress, ServerFlight};
 pub use hello::ClientHello;
 pub use key_share::SharedSecret;

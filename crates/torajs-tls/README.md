@@ -229,7 +229,8 @@ received behind it wait too.
   switches its key; after `close` it sends none. A `KeyUpdate` of the
   client's not sent yet when the server's arrives asks for nothing, the
   server's key being new already. `key_update` sends one
-  on the caller's request.
+  on the caller's request, asking for one in return when given
+  `KeyUpdateRequest::Requested`.
 - Before a key has protected 2^24 records under AES-GCM (§5.5 allows
   2^24.5), or the last sequence number under ChaCha20-Poly1305, the
   client sends a `KeyUpdate` and switches; when the server's key reaches

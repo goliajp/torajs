@@ -40,8 +40,8 @@ fn the_client_updates_its_key_on_request() {
     let (mut r, mut s) = buffers();
     let mut c = connected(&mut r, &mut s);
     let mut peer = Peer::new();
-    c.key_update(false).unwrap();
-    c.key_update(true).unwrap();
+    c.key_update(KeyUpdateRequest::NotRequested).unwrap();
+    c.key_update(KeyUpdateRequest::Requested).unwrap();
     write(&mut c, b"x");
     let out = drain(&mut c);
     assert_eq!(peer.open_all(&out[..27]), [(HS, std::vec![24, 0, 0, 1, 0])]);
@@ -110,7 +110,7 @@ fn a_servers_key_update_takes_back_a_pending_request() {
     let mut c = connected(&mut r, &mut s);
     let mut peer = Peer::new();
     fill(&mut c);
-    c.key_update(true).unwrap();
+    c.key_update(KeyUpdateRequest::Requested).unwrap();
     // the server updates and asks before the client's request went out:
     // the client's one KeyUpdate answers and asks for nothing (§4.6.3)
     feed(&mut c, &peer.seal(HS, &[24, 0, 0, 1, 1])).unwrap();
@@ -148,8 +148,8 @@ fn updates_asked_for_while_the_buffer_is_full_go_out_as_one() {
     let mut c = connected(&mut r, &mut s);
     let mut peer = Peer::new();
     fill(&mut c);
-    c.key_update(false).unwrap();
-    c.key_update(true).unwrap();
+    c.key_update(KeyUpdateRequest::NotRequested).unwrap();
+    c.key_update(KeyUpdateRequest::Requested).unwrap();
     // the update waits for room, and data waits for the update
     assert!(c.write_plain().unwrap().is_empty());
     assert_eq!(c.encrypt_in_place(0), Err(Error::InvalidCall));

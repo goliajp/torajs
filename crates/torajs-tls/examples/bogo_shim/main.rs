@@ -32,8 +32,8 @@ use link::{Failure, Link};
 use torajs_crypto::cpu::{CpuFeatures, Feature};
 use torajs_crypto::rand::{EntropyError, EntropySource};
 use torajs_tls::client::{
-    ClientConfig, ClientHello, Connection, DnsName, RECOMMENDED_BUFFER_LEN, ServerCertVerifier,
-    ServerCheck,
+    ClientConfig, ClientHello, Connection, DnsName, KeyUpdateRequest, RECOMMENDED_BUFFER_LEN,
+    ServerCertVerifier, ServerCheck,
 };
 use torajs_tls::torajs_x509::{self, Cert, ServerName, UnixTime};
 use torajs_tls::{MIN_BUFFER_LEN, SignatureScheme};
@@ -205,7 +205,7 @@ fn drive<V: ServerCertVerifier>(link: &mut Link<'_, '_, V>, f: &Flags) -> Result
 fn echo<V: ServerCertVerifier>(link: &mut Link<'_, '_, V>, f: &Flags) -> Result<(), Failure> {
     loop {
         if f.key_update_before_read {
-            link.conn.key_update(false)?;
+            link.conn.key_update(KeyUpdateRequest::NotRequested)?;
         }
         while link.conn.read_plain().is_empty() {
             if link.conn.peer_closed() || !link.exchange()? {
@@ -217,7 +217,7 @@ fn echo<V: ServerCertVerifier>(link: &mut Link<'_, '_, V>, f: &Flags) -> Result<
         let data: Vec<u8> = plain[..n].iter().map(|b| b ^ 0xff).collect();
         link.conn.read_ack(n)?;
         if f.key_update {
-            link.conn.key_update(false)?;
+            link.conn.key_update(KeyUpdateRequest::NotRequested)?;
         }
         link.write_all(&data)?;
     }

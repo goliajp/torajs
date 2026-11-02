@@ -12,7 +12,9 @@ mod conn;
 
 use common::{Script, hex, hex_array};
 use conn::{AcceptAll, CPU, drain, feed, feed_in, open_all, plain_record, read_all, seal, write};
-use torajs_tls::client::{ClientConfig, ClientHello, Connection, DnsName, ServerCheck};
+use torajs_tls::client::{
+    ClientConfig, ClientHello, Connection, DnsName, KeyUpdateRequest, ServerCheck,
+};
 use torajs_tls::record::{ContentType, RecordCipher};
 use torajs_tls::{AlertDescription, CipherSuite, Error, MIN_BUFFER_LEN};
 use torajs_x509::UnixTime;
@@ -229,7 +231,10 @@ fn before_the_server_hello() {
     let mut c = start(&mut r, &mut s);
     assert_eq!(c.write_plain().err(), Some(Error::InvalidCall));
     assert_eq!(c.close(), Err(Error::InvalidCall));
-    assert_eq!(c.key_update(true), Err(Error::InvalidCall));
+    assert_eq!(
+        c.key_update(KeyUpdateRequest::Requested),
+        Err(Error::InvalidCall)
+    );
     assert_eq!(c.encrypt_in_place(0), Err(Error::InvalidCall));
     assert_eq!(c.send_ack(1), Err(Error::InvalidCall));
     assert_eq!(c.recv_ack(MIN_BUFFER_LEN + 1), Err(Error::InvalidCall));
