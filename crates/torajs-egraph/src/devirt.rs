@@ -43,7 +43,7 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    FuncId, Function, InstKind, Module, Operand, SigId, Terminator, Type, ValueId,
+    FuncId, Function, Inst, InstKind, Module, Operand, SigId, Terminator, Type, ValueId,
 };
 use torajs_core::ssa_lower::{CLOSURE_DROP_FN_OFF, CLOSURE_FN_ADDR_OFF};
 
@@ -275,7 +275,14 @@ pub fn devirtualize_module(module: &mut Module) -> DevirtStats {
     let mut stats = DevirtStats::default();
     let obj_alloc = crate::func_ids::find(module, OBJ_ALLOC);
     for f_idx in 0..module.funcs.len() {
-        if module.funcs[f_idx].is_declaration() {
+        // the callee index serves only an indirect call through a value
+        let indirect = |i: &Inst| matches!(i.kind, InstKind::CallIndirect(_, Operand::Value(_), _));
+        if !module.funcs[f_idx]
+            .blocks
+            .iter()
+            .flat_map(|b| &b.insts)
+            .any(indirect)
+        {
             continue;
         }
         // plan (read-only) — collect (blk, idx, target, old ptr)
