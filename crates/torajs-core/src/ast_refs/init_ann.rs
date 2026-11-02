@@ -187,108 +187,112 @@ pub fn objlit_literal_inlobj_ann(ast: &Ast, init: ExprId) -> Option<String> {
         {
             return None;
         }
-        let ann: String = match ast.get_expr(*val) {
-            Expr::Number(n) => {
-                if n.fract() != 0.0 || n.abs() >= 9.223372036854776e18 {
-                    "f64".to_string()
-                } else {
-                    "number".to_string()
-                }
-            }
-            Expr::String(_) => "string".to_string(),
-            Expr::Bool(_) => "boolean".to_string(),
-            // A METHOD field (`{ next() { this.count } }`): the lifted
-            // fn carries the hidden `__this` receiver as its first
-            // declared param (`objlit_nominal::apply_patches`,
-            // recorded in `fnexpr_recv_fns`), so the canon below
-            // would spell the receiver INTO the signature and every
-            // `o.next()` through the promoted slot failed arity
-            // ("expected 1 argument(s), got 0" — rotation 546). The
-            // field ann is the receiver-less `__mth(` spelling the
-            // nominal lane already mints — the field-call arm is what
-            // pushes the receiver back.
-            Expr::Closure { fn_name, .. } if ast.fnexpr_recv_fns.contains(fn_name) => {
-                mth_field_ann(ast, fn_name)?
-            }
-            Expr::Closure { fn_name, .. } => {
-                let canon = lifted_closure_fn_canon(ast, fn_name)?;
-                // A struct FIELD holding a fn is Closure-repr, not the
-                // direct-dispatch FnSig a `__fn(` spelling names — the
-                // same retag the parser applies where it mints
-                // `__inlobj(` from written syntax. Leaving it untagged
-                // resolves the field to a bare code pointer and calling
-                // it through an env-first indirect call is a SIGBUS.
-                crate::ast::retag_field_fn_ann(&canon)
-            }
-            // A computed field, typed by the same shape inference the
-            // binding level uses: `{ msg: "a" + b }` is as certainly
-            // a string as the literal arms above, and without this
-            // one such field kept the WHOLE binding main-local — so a
-            // named fn reading ANY field of it got "unknown
-            // identifier".
-            //
-            // The numeric shapes used to stay out here, on the worry
-            // that a struct FIELD is a different `num_width` key from
-            // the binding, so answering `number` could park f64 bits
-            // in an i64 field. It cannot: `widen_struct_fields` asks
-            // `field_is_f64(key, fname)` for every field of the
-            // resolved layout, and `num_width`'s ObjectLit walk seeds
-            // that key with `width_of` of the field's INITIALIZER —
-            // any expression, not just a literal. The literal number
-            // arm above has ridden that correction all along. Probe
-            // `{ v: 1 / 2 }`: the shape answers I64 (width is never
-            // decided by shape), the ann spells `number`, and the
-            // widen re-interns the field as F64 — `0.5`, where a
-            // missing correction would print `0`.
-            //
-            // A field NAMING a top-level closure binding (`{ f: ga }`)
-            // holds the same value the Closure arm above spells, one
-            // hop away, so it spells the same string —
-            // `closure_alias_fn_canon` carries the uniqueness argument
-            // and answers the source binding's own face. The shape
-            // table never resolved such a name (it only answers
-            // primitives), so one such field kept the WHOLE literal
-            // off this lane; the binding then landed on the boxed
-            // any-promote lane when the name was non-variadic and
-            // nowhere at all when it was variadic ("unknown identifier
-            // `o`"). That the typed lane serves this field is not a
-            // new claim: writing the annotation out
-            // (`const o: { f: (...xs: number[]) => number } = { f: ga }`)
-            // already takes it, variadic tail included.
-            Expr::Ident(_) => match closure_alias_fn_canon(ast, *val) {
-                Some(canon) => crate::ast::retag_field_fn_ann(&canon),
-                None => shape_field_ann(ast, *val)?,
-            },
-            // A field holding a CAST to a fn type
-            // (`{ f: c as (...xs: number[]) => number }`). The
-            // written face IS the string, for the reason an alias
-            // answers its source's face (r601): what the field call
-            // goes through is the face, and the checker's rest test
-            // on it is what routes a rest tail to the boxed dual
-            // entry. Nothing about the promotion trusts the cast —
-            // the literal is still checked against the layout this
-            // spells, exactly as it is when the same annotation is
-            // written on the binding instead. A non-fn cast
-            // (`x as number`) is a different claim and keeps falling
-            // through: the shape table answers from runtime
-            // certainty, and an assertion is not that.
-            Expr::As { ty_ann, .. } if crate::ast::is_fn_like_ann(ty_ann) => {
-                crate::ast::retag_field_fn_ann(ty_ann)
-            }
-            // A class method read as a value (`{ f: d.n }`) is the
-            // prototype's reified cell, an Any — see the predicate.
-            Expr::Member { .. } if super::class_method_value_read(ast, *val) => "any".to_string(),
-            // A nested literal holding a getter / setter: the boxed
-            // lane refuses its accessor keys, so its own layout is the
-            // only home a named fn reaches the binding through.
-            Expr::ObjectLit { .. } if holds_accessor(ast, *val) => {
-                objlit_literal_inlobj_ann(ast, *val)?
-            }
-            _ => shape_field_ann(ast, *val)?,
-        };
+        let ann = field_ann(ast, *val)?;
         parts.push(format!("{fname}:{ann}"));
     }
     Some(format!("__inlobj({})", parts.join("|")))
+}
+
+/// The spelling of one field holding `val`; `None` keeps the whole
+/// literal off this lane.
+fn field_ann(ast: &Ast, val: ExprId) -> Option<String> {
+    Some(match ast.get_expr(val) {
+        Expr::Number(n) => {
+            if n.fract() != 0.0 || n.abs() >= 9.223372036854776e18 {
+                "f64".to_string()
+            } else {
+                "number".to_string()
+            }
+        }
+        Expr::String(_) => "string".to_string(),
+        Expr::Bool(_) => "boolean".to_string(),
+        // A METHOD field (`{ next() { this.count } }`): the lifted
+        // fn carries the hidden `__this` receiver as its first
+        // declared param (`objlit_nominal::apply_patches`,
+        // recorded in `fnexpr_recv_fns`), so the canon below
+        // would spell the receiver INTO the signature and every
+        // `o.next()` through the promoted slot failed arity
+        // ("expected 1 argument(s), got 0" — rotation 546). The
+        // field ann is the receiver-less `__mth(` spelling the
+        // nominal lane already mints — the field-call arm is what
+        // pushes the receiver back.
+        Expr::Closure { fn_name, .. } if ast.fnexpr_recv_fns.contains(fn_name) => {
+            mth_field_ann(ast, fn_name)?
+        }
+        Expr::Closure { fn_name, .. } => {
+            let canon = lifted_closure_fn_canon(ast, fn_name)?;
+            // A struct FIELD holding a fn is Closure-repr, not the
+            // direct-dispatch FnSig a `__fn(` spelling names — the
+            // same retag the parser applies where it mints
+            // `__inlobj(` from written syntax. Leaving it untagged
+            // resolves the field to a bare code pointer and calling
+            // it through an env-first indirect call is a SIGBUS.
+            crate::ast::retag_field_fn_ann(&canon)
+        }
+        // A computed field, typed by the same shape inference the
+        // binding level uses: `{ msg: "a" + b }` is as certainly
+        // a string as the literal arms above, and without this
+        // one such field kept the WHOLE binding main-local — so a
+        // named fn reading ANY field of it got "unknown
+        // identifier".
+        //
+        // The numeric shapes used to stay out here, on the worry
+        // that a struct FIELD is a different `num_width` key from
+        // the binding, so answering `number` could park f64 bits
+        // in an i64 field. It cannot: `widen_struct_fields` asks
+        // `field_is_f64(key, fname)` for every field of the
+        // resolved layout, and `num_width`'s ObjectLit walk seeds
+        // that key with `width_of` of the field's INITIALIZER —
+        // any expression, not just a literal. The literal number
+        // arm above has ridden that correction all along. Probe
+        // `{ v: 1 / 2 }`: the shape answers I64 (width is never
+        // decided by shape), the ann spells `number`, and the
+        // widen re-interns the field as F64 — `0.5`, where a
+        // missing correction would print `0`.
+        //
+        // A field NAMING a top-level closure binding (`{ f: ga }`)
+        // holds the same value the Closure arm above spells, one
+        // hop away, so it spells the same string —
+        // `closure_alias_fn_canon` carries the uniqueness argument
+        // and answers the source binding's own face. The shape
+        // table never resolved such a name (it only answers
+        // primitives), so one such field kept the WHOLE literal
+        // off this lane; the binding then landed on the boxed
+        // any-promote lane when the name was non-variadic and
+        // nowhere at all when it was variadic ("unknown identifier
+        // `o`"). That the typed lane serves this field is not a
+        // new claim: writing the annotation out
+        // (`const o: { f: (...xs: number[]) => number } = { f: ga }`)
+        // already takes it, variadic tail included.
+        Expr::Ident(_) => match closure_alias_fn_canon(ast, val) {
+            Some(canon) => crate::ast::retag_field_fn_ann(&canon),
+            None => shape_field_ann(ast, val)?,
+        },
+        // A field holding a CAST to a fn type
+        // (`{ f: c as (...xs: number[]) => number }`). The
+        // written face IS the string, for the reason an alias
+        // answers its source's face (r601): what the field call
+        // goes through is the face, and the checker's rest test
+        // on it is what routes a rest tail to the boxed dual
+        // entry. Nothing about the promotion trusts the cast —
+        // the literal is still checked against the layout this
+        // spells, exactly as it is when the same annotation is
+        // written on the binding instead. A non-fn cast
+        // (`x as number`) is a different claim and keeps falling
+        // through: the shape table answers from runtime
+        // certainty, and an assertion is not that.
+        Expr::As { ty_ann, .. } if crate::ast::is_fn_like_ann(ty_ann) => {
+            crate::ast::retag_field_fn_ann(ty_ann)
+        }
+        // A class method read as a value (`{ f: d.n }`) is the
+        // prototype's reified cell, an Any — see the predicate.
+        Expr::Member { .. } if super::class_method_value_read(ast, val) => "any".to_string(),
+        // A nested literal holding a getter / setter: the boxed
+        // lane refuses its accessor keys, so its own layout is the
+        // only home a named fn reaches the binding through.
+        Expr::ObjectLit { .. } if holds_accessor(ast, val) => objlit_literal_inlobj_ann(ast, val)?,
+        _ => shape_field_ann(ast, val)?,
+    })
 }
 
 /// Whether the literal `e`, or one nested in it, has an accessor member.
