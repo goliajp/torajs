@@ -39,7 +39,8 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
     // a typed `var` has no dead zone (§16.2.1.6.4 binds it to undefined at
     // instantiation): a pointer-shaped slot holds its width's undefined cell
     // until the import writes it (`var_undef_seeded`), and a `number` /
-    // `boolean` one, with no such cell, follows `scalar`
+    // `boolean` one, with no such cell, follows `scalar`, as does one a
+    // namespace object names
     let scalars = scalar::scalar_vars(ast);
     let seeded: Vec<String> = (ast.deferred_inits.keys())
         .filter(|n| ast.deferred_var(n) && !scalars.contains_key(*n))

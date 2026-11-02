@@ -1,0 +1,6 @@
+main head
+a head undefined undefined undefined undefined undefined  undefined undefined|undefined|undefined undefined,undefined,undefined,undefined
+a tail string hi object 1,2 object {"k":5} 7 hi|1,2|[object Object] object,number,object,string
+a end string hi! object 1,2,3 object {"k":6} 7 hi!|1,2,3|[object Object] object,number,object,string
+later string hi! object 1,2,3 object {"k":6} 7 hi!|1,2,3|[object Object] object,number,object,string
+main hi! 1,2,3 {"k":6}

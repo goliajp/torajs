@@ -20,7 +20,9 @@
 //! The cell reads the slot, not the counter, so a `number` is seeded
 //! the same way, and a `boolean` takes a flag under the spelling the
 //! cell finds it by (`NS_VAR_FLAG_PREFIX`), off which the cell reads
-//! undefined until it is set.
+//! undefined until it is set. A `var` of any other width a namespace
+//! object names takes that flag too: the undefined its slot would hold
+//! is a cell the namespace field's cell would hand out as a value.
 
 use std::collections::HashMap;
 
@@ -37,39 +39,50 @@ use super::guard::{self, Gate};
 pub(super) enum Kind {
     Num,
     Bool,
+    /// a `string` a namespace object names
+    Str,
+    /// a pointer-shaped one a namespace object names
+    Ptr,
 }
 
 impl Kind {
     fn undefined(self) -> String {
         match self {
             Kind::Num => format!("{UNDEF_SLOT_MARKER}number"),
-            Kind::Bool => "undefined".to_string(),
+            Kind::Str => format!("{UNDEF_SLOT_MARKER}string"),
+            Kind::Bool | Kind::Ptr => "undefined".to_string(),
         }
     }
 }
 
-/// How one scalar `var`'s sites say undefined.
+/// How one scalar `var`'s sites say undefined: a flag's read gives
+/// the second spelling while the flag is unset.
 pub(super) enum Plan {
     Counter(String),
     Seeded,
-    Flag(String),
+    Flag(String, String),
 }
 
 /// The typed `var`s initialized at their import whose slot is a
-/// `number` or a `boolean`.
+/// `number` or a `boolean`, and those of another width a namespace
+/// object names.
 pub(super) fn scalar_vars(ast: &Ast) -> HashMap<String, Kind> {
+    let on_ns = |n: &str| {
+        (ast.ns_binding_fields.iter()).any(|v| matches!(ast.get_expr(*v), Expr::Ident(x) if x == n))
+    };
     crate::ast::stmts_flat(&ast.stmts)
         .into_iter()
         .filter_map(|s| match s {
-            Stmt::LetDecl {
-                name,
-                type_ann: Some(ann),
-                ..
-            } if ast.deferred_var(name) => match ann.as_str() {
-                "number" => Some((name.clone(), Kind::Num)),
-                "boolean" => Some((name.clone(), Kind::Bool)),
-                _ => None,
-            },
+            Stmt::LetDecl { name, type_ann, .. } if ast.deferred_var(name) => {
+                let kind = match type_ann.as_deref() {
+                    Some("number") => Kind::Num,
+                    Some("boolean") => Kind::Bool,
+                    _ if !on_ns(name) => return None,
+                    Some("string") => Kind::Str,
+                    _ => Kind::Ptr,
+                };
+                Some((name.clone(), kind))
+            }
             _ => None,
         })
         .collect()
@@ -91,8 +104,8 @@ pub(super) fn plan(
     match (kind, written || ns_flag.is_some(), ns_flag) {
         (_, false, _) => Plan::Counter(kind.undefined()),
         (Kind::Num, true, _) => Plan::Seeded,
-        (Kind::Bool, true, Some(flag)) => Plan::Flag(fresh.ns_var(flag)),
-        (Kind::Bool, true, None) => Plan::Flag(fresh.fresh(name)),
+        (_, true, Some(flag)) => Plan::Flag(fresh.ns_var(flag), kind.undefined()),
+        (_, true, None) => Plan::Flag(fresh.fresh(name), kind.undefined()),
     }
 }
 
@@ -102,9 +115,9 @@ pub(super) fn rewrite(ast: &mut Ast, plan: &Plan, site: Site, name: &str, gate: 
         (Plan::Counter(u), site) => guard::read_undefined(ast, site, name, gate, u),
         (Plan::Seeded, Site::Incr { node, .. }) => incr_from_sentinel(ast, node, name),
         (Plan::Seeded, _) => {}
-        (Plan::Flag(flag), Site::Read(e)) => read_through(ast, e, flag, name, "undefined"),
-        (Plan::Flag(flag), Site::Write { assign, .. }) => set_on_write(ast, assign, flag, name),
-        (Plan::Flag(flag), Site::Incr { node, .. }) => {
+        (Plan::Flag(flag, u), Site::Read(e)) => read_through(ast, e, flag, name, u),
+        (Plan::Flag(flag, _), Site::Write { assign, .. }) => set_on_write(ast, assign, flag, name),
+        (Plan::Flag(flag, _), Site::Incr { node, .. }) => {
             let incr = ast.exprs[node.0 as usize].clone();
             let right = ast.add_expr(incr);
             let left = set_flag(ast, flag);
@@ -115,7 +128,7 @@ pub(super) fn rewrite(ast: &mut Ast, plan: &Plan, site: Site, name: &str, gate: 
 
 /// The statements a plan adds at the program's head.
 pub(super) fn head(ast: &mut Ast, plan: &Plan) -> Option<Stmt> {
-    let Plan::Flag(flag) = plan else {
+    let Plan::Flag(flag, _) = plan else {
         return None;
     };
     let init = ast.add_expr(Expr::Bool(false));
@@ -131,7 +144,7 @@ pub(super) fn head(ast: &mut Ast, plan: &Plan) -> Option<Stmt> {
 /// What a plan runs right after the initializing write, beside the
 /// counter's set.
 pub(super) fn after_init(ast: &mut Ast, plan: &Plan) -> Option<Stmt> {
-    let Plan::Flag(flag) = plan else {
+    let Plan::Flag(flag, _) = plan else {
         return None;
     };
     Some(Stmt::Expr(set_flag(ast, flag)))

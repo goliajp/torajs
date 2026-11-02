@@ -79,13 +79,8 @@ pub(super) fn lower_global_assign(
     } else {
         coerce_for_global(ctx, &name, slot_ty, v_ty, v, value)
     };
-    let cur_block = ctx.cur_block;
-    let ptr = ctx.f.append_inst(
-        cur_block,
-        InstKind::GlobalRef(name.clone()),
-        Type::Ptr,
-        None,
-    );
+    mark_for_ns_cell(ctx, &name, &v);
+    let ptr = global_ref(ctx, &name);
     // The `x = x` the `var` hoist mints for an init-less eval /
     // Script `var` stores nothing the program meant, so over an
     // existing property the property's value is the binding's; any
@@ -130,4 +125,25 @@ pub(super) fn lower_global_assign(
         None,
     );
     Operand::Value(r)
+}
+
+/// A namespace object's field over the global `name` is a cell that
+/// boxes the slot as it stands, so an array stored there describes its
+/// elements as the declaration's store does.
+fn mark_for_ns_cell(ctx: &mut LowerCtx<'_>, name: &str, v: &Operand) {
+    if (ctx.ast.ns_binding_fields.iter())
+        .any(|e| matches!(ctx.ast.get_expr(*e), Expr::Ident(n) if n == name))
+    {
+        ctx.emit_arr_mark_kind(v);
+    }
+}
+
+fn global_ref(ctx: &mut LowerCtx<'_>, name: &str) -> crate::ssa::ValueId {
+    let cur_block = ctx.cur_block;
+    ctx.f.append_inst(
+        cur_block,
+        InstKind::GlobalRef(name.to_string()),
+        Type::Ptr,
+        None,
+    )
 }

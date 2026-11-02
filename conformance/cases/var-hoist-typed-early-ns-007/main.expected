@@ -1,0 +1,5 @@
+b before undefined undefined  undefined|undefined|undefined
+b after w 9 {"k":1} w|9|[object Object]
+a head w 9 {"k":1} w|9|[object Object]
+a tail w 9 {"k":1} w|9|[object Object]
+main w

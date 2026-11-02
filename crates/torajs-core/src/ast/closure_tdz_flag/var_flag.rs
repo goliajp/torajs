@@ -39,13 +39,13 @@
 //! it stands, so it sets no flag there: every read, write and update of
 //! the binding goes through the flag instead.
 //!
-//! A namespace object built ahead of a `number` / `boolean` declaration
-//! (an import cycle) has a field over it that is a cell reading the slot
-//! on every access, never settled here. The declaration is taken as one
-//! written early: a `number` slot holds the sentinel from the head, and
-//! a `boolean` takes its flag under the spelling the cell finds it by
-//! (`ns_var_flag`), off which the cell reads undefined until the
-//! declaration has run.
+//! A namespace object built ahead of the declaration (an import cycle)
+//! has a field over it that is a cell reading the slot on every access,
+//! never settled here. The declaration is taken as one written early: a
+//! `number` slot holds the sentinel from the head, which the cell reads
+//! as undefined, and every other width takes its flag under the spelling
+//! the cell finds it by (`ns_var_flag`), off which the cell reads
+//! undefined until the declaration or an early write has run.
 
 mod early;
 mod rewrite;
@@ -129,8 +129,7 @@ pub(super) fn flag_vars(
         let width = Width::of(ann.as_deref());
         let stores = !matches!(ast.get_expr(init), Expr::Uninit);
         let early = early_sites(ast, stmts, &paths, j, &name, init);
-        let on_ns = matches!(width, Width::Num | Width::Bool)
-            && (early.all_reads().iter()).any(|e| ast.ns_binding_fields.contains(e));
+        let on_ns = (early.all_reads().iter()).any(|e| ast.ns_binding_fields.contains(e));
         let (reads, writes) = if !early.written() && !on_ns {
             let reads = early.deferred_reads();
             if reads.is_empty() {
