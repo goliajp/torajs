@@ -57,6 +57,9 @@ impl Drop for ChaCha20Poly1305 {
 }
 
 impl ChaCha20Poly1305 {
+    /// Key length in bytes.
+    pub const KEY_LEN: usize = 32;
+
     /// Builds a key from 32 bytes. `cpu` selects the keystream code (see
     /// the [module documentation](self)).
     pub fn new(key: &[u8; 32], cpu: CpuFeatures) -> Self {
@@ -93,8 +96,6 @@ impl ChaCha20Poly1305 {
 impl sealed::Sealed for ChaCha20Poly1305 {}
 
 impl Aead for ChaCha20Poly1305 {
-    const KEY_LEN: usize = 32;
-
     fn seal(
         &self,
         nonce: &[u8; NONCE_LEN],
@@ -201,5 +202,25 @@ only one tip for the future, sunscreen would be it.";
             std::format!("{:?}", rfc_key(CpuFeatures::compile_time())),
             "ChaCha20Poly1305"
         );
+    }
+
+    fn round_trip(key: &dyn Aead) {
+        let nonce = [3; NONCE_LEN];
+        let mut buf = *b"dyn dispatch";
+        let tag = key.seal(&nonce, b"aad", &mut buf).unwrap();
+        key.open(&nonce, b"aad", &mut buf, &tag).unwrap();
+        assert_eq!(&buf, b"dyn dispatch");
+    }
+
+    #[test]
+    fn aead_is_dyn_compatible() {
+        let cpu = CpuFeatures::compile_time();
+        let chacha = rfc_key(cpu);
+        let gcm = crate::gcm::Aes128Gcm::new(&[9; crate::gcm::Aes128Gcm::KEY_LEN], cpu);
+        let keys: [&dyn Aead; 2] = [&chacha, &gcm];
+        for key in keys {
+            round_trip(key);
+        }
+        assert_eq!(ChaCha20Poly1305::KEY_LEN, 32);
     }
 }

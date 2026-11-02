@@ -55,9 +55,6 @@ pub(crate) mod sealed {
 ///
 /// The trait is sealed; only the key types of this crate implement it.
 pub trait Aead: fmt::Debug + sealed::Sealed {
-    /// Key length in bytes.
-    const KEY_LEN: usize;
-
     /// Encrypts `in_out` in place and returns the tag over `aad` and the
     /// ciphertext.
     ///

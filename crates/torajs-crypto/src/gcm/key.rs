@@ -265,6 +265,9 @@ macro_rules! aes_gcm {
         }
 
         impl $name {
+            /// Key length in bytes.
+            pub const KEY_LEN: usize = $len;
+
             #[doc = concat!("Expands a ", $bits, "-bit key. `cpu` selects the")]
             /// hardware path when it vouches for the AES and PMULL
             /// instructions; [`CpuFeatures::portable`] forces the portable
@@ -311,8 +314,6 @@ macro_rules! aes_gcm {
         impl sealed::Sealed for $name {}
 
         impl Aead for $name {
-            const KEY_LEN: usize = $len;
-
             fn seal(
                 &self,
                 nonce: &[u8; NONCE_LEN],

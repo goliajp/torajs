@@ -97,3 +97,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `k^-1` and `s^-1`) follows a fixed addition chain for `p - 2` and
   `n - 2` instead of a square-and-multiply over every exponent bit; the
   sequence of operations is still the same for every input.
+- `aead`: `Aead::KEY_LEN` is replaced by the inherent constants
+  `ChaCha20Poly1305::KEY_LEN`, `Aes128Gcm::KEY_LEN`, `Aes192Gcm::KEY_LEN`
+  and `Aes256Gcm::KEY_LEN`, so `Aead` is dyn-compatible (`&dyn Aead`).
