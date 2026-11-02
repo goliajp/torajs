@@ -168,7 +168,7 @@ pub(crate) fn maybe_arr_any_to_typed(
     // holds) is a JS reference alias, and a copy would detach `t` from
     // the other holder's later mutations; those bind the `Array<Any>`
     // block as it is, under the typed annotation.
-    if !fresh_array(ctx.ast, ctx.expr_types, init) {
+    if !fresh_array(ctx.ast, ctx.expr_types, init, FreshVia::ArrayCtor) {
         return (init_val, false);
     }
     let (Type::Arr(ann_id), Type::Arr(init_id)) = (&ty, &init_ty) else {
@@ -244,7 +244,7 @@ pub(crate) fn arr_elem_kind_const(elem: &Type) -> Option<i64> {
 }
 
 /// Array methods that answer an array no other name holds yet.
-pub(crate) const FRESH_ARRAY_METHODS: [&str; 10] = [
+const FRESH_ARRAY_METHODS: [&str; 10] = [
     "map",
     "filter",
     "slice",
@@ -257,30 +257,44 @@ pub(crate) const FRESH_ARRAY_METHODS: [&str; 10] = [
     "with",
 ];
 
+/// The built-in calls besides a [`FRESH_ARRAY_METHODS`] call on an
+/// array that [`fresh_array`] counts.
+#[derive(Clone, Copy)]
+pub(crate) enum FreshVia {
+    /// `s.split(sep)` on a string.
+    Split,
+    /// `Array.from` / `Array.of` on the global `Array`.
+    ArrayCtor,
+}
+
 /// Does `e` answer an array nothing else holds: an array literal, or
-/// what a built-in that allocates its result returns (`Array.from` /
-/// `of` on the global `Array`, a [`FRESH_ARRAY_METHODS`] call on an
-/// array)? A call to anything else may hand out an array it keeps.
+/// what a built-in that allocates its result returns (a
+/// [`FRESH_ARRAY_METHODS`] call on an array, or the calls `via` names)?
+/// A call to anything else may hand out an array it keeps.
 pub(crate) fn fresh_array(
     ast: &Ast,
     types: &HashMap<ExprId, crate::check::Type>,
     e: ExprId,
+    via: FreshVia,
 ) -> bool {
     use crate::check::Type as T;
     match ast.get_expr(e) {
         Expr::Array(_) => true,
         Expr::Call { callee, .. } => match ast.get_expr(*callee) {
-            Expr::Member { obj, name } => match types.get(obj) {
+            Expr::Member { obj, name } => match (types.get(obj), via) {
+                (Some(T::Array(_)), _) => FRESH_ARRAY_METHODS.contains(&name.as_str()),
+                (Some(T::String), FreshVia::Split) => name == "split",
                 // the checker types `Array` so only while it names the
                 // global constructor, not a binding shadowing it
-                Some(T::Object("Array")) => matches!(name.as_str(), "from" | "of"),
-                Some(T::Array(_)) => FRESH_ARRAY_METHODS.contains(&name.as_str()),
+                (Some(T::Object("Array")), FreshVia::ArrayCtor) => {
+                    matches!(name.as_str(), "from" | "of")
+                }
                 _ => false,
             },
             _ => false,
         },
         Expr::As { expr, .. } | Expr::Sequence { right: expr, .. } => {
-            fresh_array(ast, types, *expr)
+            fresh_array(ast, types, *expr, via)
         }
         _ => false,
     }
