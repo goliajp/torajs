@@ -178,9 +178,17 @@ pub(super) fn analyze(func: &Function, callee_names: &[String], header: bool) ->
 
     let seeds = elem_header::inline_data_ptrs(&defs, &stack);
     let (class, base) = classify_values(&defs, &roots, callee_names, &seeds);
-    let mut live: HashSet<ValueId> = roots.iter().copied().collect();
-    let mut writes: HashMap<ValueId, Vec<Operand>> = HashMap::default();
-    let mut reads: HashMap<ValueId, ValueId> = HashMap::default();
+    let mut scan = Scan {
+        class: &class,
+        base: &base,
+        names: callee_names,
+        record: !header,
+        live: roots.iter().copied().collect(),
+        writes: HashMap::default(),
+        reads: HashMap::default(),
+        consumed: Vec::new(),
+        kill: Vec::new(),
+    };
 
     for block in &func.blocks {
         for inst in &block.insts {
@@ -196,16 +204,7 @@ pub(super) fn analyze(func: &Function, callee_names: &[String], header: bool) ->
             {
                 continue;
             }
-            scan_inst(
-                inst.result,
-                &inst.kind,
-                &class,
-                &base,
-                callee_names,
-                &mut live,
-                &mut writes,
-                &mut reads,
-            );
+            scan.inst(inst.result, &inst.kind);
         }
         // A value that leaves the function is out of reach.
         let escaping = match &block.term {
@@ -215,10 +214,16 @@ pub(super) fn analyze(func: &Function, callee_names: &[String], header: bool) ->
         };
         if let Some(v) = escaping {
             for m in [class.get(&v), base.get(&v)].into_iter().flatten() {
-                live.remove(m);
+                scan.live.remove(m);
             }
         }
     }
+    let Scan {
+        live,
+        writes,
+        reads,
+        ..
+    } = scan;
     let leaked = if header {
         elem_header::leaked_roots(func, &class, callee_names)
     } else {
@@ -237,146 +242,166 @@ pub(super) fn analyze(func: &Function, callee_names: &[String], header: bool) ->
     })
 }
 
-#[allow(clippy::too_many_arguments)]
-fn scan_inst(
-    result: Option<ValueId>,
-    kind: &InstKind,
-    class: &HashMap<ValueId, ValueId>,
-    base: &HashMap<ValueId, ValueId>,
-    names: &[String],
-    live: &mut HashSet<ValueId>,
-    writes: &mut HashMap<ValueId, Vec<Operand>>,
-    reads: &mut HashMap<ValueId, ValueId>,
-) {
-    // an instruction naming no tracked value neither admits nor kills
-    let mut named = false;
-    visit_value_operands(kind, |v| {
-        named |= class.contains_key(&v) || base.contains_key(&v);
-    });
-    if !named {
-        return;
-    }
-    // Operands this instruction is allowed to name; everything else it
-    // mentions is an escape.
-    let mut consumed: Vec<ValueId> = Vec::new();
-    let mut kill: Vec<ValueId> = Vec::new();
-    let lands_in = |rep: ValueId, m: &HashMap<ValueId, ValueId>| {
-        result.and_then(|r| m.get(&r).copied()) == Some(rep)
-    };
+/// The escape scan of one body: which roots stay live, and for the
+/// interval analyses (`record`) the element writes and reads. The
+/// header passes read the classes alone.
+struct Scan<'a> {
+    class: &'a HashMap<ValueId, ValueId>,
+    base: &'a HashMap<ValueId, ValueId>,
+    names: &'a [String],
+    record: bool,
+    live: HashSet<ValueId>,
+    writes: HashMap<ValueId, Vec<Operand>>,
+    reads: HashMap<ValueId, ValueId>,
+    /// per-instruction scratch, kept to reuse its allocation
+    consumed: Vec<ValueId>,
+    kill: Vec<ValueId>,
+}
 
-    match kind {
-        InstKind::Call(f, args) => {
-            let n = name_of(names, *f);
-            if let Some(recv) = args.first().and_then(val)
-                && let Some(&rep) = class.get(&recv)
-            {
-                consumed.push(recv);
-                if IDENTITY_CALLS.contains(&n) {
-                    if !lands_in(rep, class) {
-                        kill.push(rep);
-                    }
-                } else if IDENTITY_PUSH_CALLS.contains(&n) || IDENTITY_PUSH_PAIR_CALLS.contains(&n)
+impl Scan<'_> {
+    fn inst(&mut self, result: Option<ValueId>, kind: &InstKind) {
+        let (class, base, names) = (self.class, self.base, self.names);
+        // an instruction naming no tracked value neither admits nor kills
+        let mut named = false;
+        visit_value_operands(kind, |v| {
+            named |= class.contains_key(&v) || base.contains_key(&v);
+        });
+        if !named {
+            return;
+        }
+        // Operands this instruction is allowed to name; everything else it
+        // mentions is an escape.
+        let mut consumed = std::mem::take(&mut self.consumed);
+        let mut kill = std::mem::take(&mut self.kill);
+        consumed.clear();
+        kill.clear();
+        let lands_in = |rep: ValueId, m: &HashMap<ValueId, ValueId>| {
+            result.and_then(|r| m.get(&r).copied()) == Some(rep)
+        };
+
+        match kind {
+            InstKind::Call(f, args) => {
+                let n = name_of(names, *f);
+                if let Some(recv) = args.first().and_then(val)
+                    && let Some(&rep) = class.get(&recv)
                 {
-                    if !lands_in(rep, class) {
-                        kill.push(rep);
-                    } else if IDENTITY_PUSH_CALLS.contains(&n) {
-                        record_write(writes, rep, args.get(1));
-                    } else {
-                        record_write(writes, rep, None);
-                    }
-                } else if VOID_PUSH_CALLS.contains(&n) {
-                    record_write(writes, rep, args.get(1));
-                } else if HOLE_WRITE_CALLS.contains(&n) {
-                    record_write(writes, rep, None);
-                } else if !VOID_INERT_CALLS.contains(&n) {
-                    kill.push(rep);
-                }
-            }
-        }
-        InstKind::Load(_, ptr, off) => {
-            if let Some(p) = val(ptr) {
-                if let Some(&rep) = class.get(&p) {
-                    consumed.push(p);
-                    match *off {
-                        ARR_HEADER_WORD_OFF | ARR_HEADER_FLAGS_OFF | ARR_LEN_OFF
-                        | ARR_CAP_HEAD_OFF => {}
-                        ARR_DATA_PTR_OFF if lands_in(rep, base) => {}
-                        _ => kill.push(rep),
-                    }
-                } else if let Some(&rep) = base.get(&p) {
-                    consumed.push(p);
-                    if let Some(r) = result {
-                        reads.insert(r, rep);
-                    }
-                }
-            }
-        }
-        InstKind::Store(value, ptr, off) if val(value) != val(ptr) => {
-            if let Some(p) = val(ptr) {
-                if let Some(&rep) = class.get(&p) {
-                    consumed.push(p);
-                    if !matches!(*off, ARR_LEN_OFF | ARR_CAP_HEAD_OFF) {
-                        kill.push(rep);
-                    }
-                } else if let Some(&rep) = base.get(&p) {
-                    consumed.push(p);
-                    record_write(writes, rep, Some(value));
-                }
-            }
-        }
-        InstKind::LoadDyn(_, b, _) | InstKind::LoadDynScaled8(_, b, _) => {
-            if let Some(p) = val(b)
-                && let Some(&rep) = base.get(&p)
-            {
-                consumed.push(p);
-                if let Some(r) = result {
-                    reads.insert(r, rep);
-                }
-            }
-        }
-        InstKind::StoreDyn(value, b, _) | InstKind::StoreDynScaled8(value, b, _) => {
-            if let Some(p) = val(b)
-                && let Some(&rep) = base.get(&p)
-            {
-                consumed.push(p);
-                record_write(writes, rep, Some(value));
-            }
-        }
-        // Comparing the pointer reads neither an element nor the
-        // pointer's target, and yields a bool.
-        InstKind::ICmp(_, a, b) => {
-            consumed.extend(val(a));
-            consumed.extend(val(b));
-        }
-        InstKind::Copy(_, op)
-        | InstKind::Identity(op)
-        | InstKind::BoxAny(ANY_SLOT_TAG_HEAP, op)
-        | InstKind::BinOp(BinOp::Add, op, _) => {
-            if let Some(s) = val(op) {
-                if let Some(&rep) = class.get(&s) {
-                    consumed.push(s);
-                    if !lands_in(rep, class) {
-                        kill.push(rep);
-                    }
-                } else if let Some(&rep) = base.get(&s) {
-                    consumed.push(s);
-                    if !lands_in(rep, base) {
+                    consumed.push(recv);
+                    if IDENTITY_CALLS.contains(&n) {
+                        if !lands_in(rep, class) {
+                            kill.push(rep);
+                        }
+                    } else if IDENTITY_PUSH_CALLS.contains(&n)
+                        || IDENTITY_PUSH_PAIR_CALLS.contains(&n)
+                    {
+                        if !lands_in(rep, class) {
+                            kill.push(rep);
+                        } else if IDENTITY_PUSH_CALLS.contains(&n) {
+                            self.write(rep, args.get(1));
+                        } else {
+                            self.write(rep, None);
+                        }
+                    } else if VOID_PUSH_CALLS.contains(&n) {
+                        self.write(rep, args.get(1));
+                    } else if HOLE_WRITE_CALLS.contains(&n) {
+                        self.write(rep, None);
+                    } else if !VOID_INERT_CALLS.contains(&n) {
                         kill.push(rep);
                     }
                 }
             }
+            InstKind::Load(_, ptr, off) => {
+                if let Some(p) = val(ptr) {
+                    if let Some(&rep) = class.get(&p) {
+                        consumed.push(p);
+                        match *off {
+                            ARR_HEADER_WORD_OFF | ARR_HEADER_FLAGS_OFF | ARR_LEN_OFF
+                            | ARR_CAP_HEAD_OFF => {}
+                            ARR_DATA_PTR_OFF if lands_in(rep, base) => {}
+                            _ => kill.push(rep),
+                        }
+                    } else if let Some(&rep) = base.get(&p) {
+                        consumed.push(p);
+                        if let Some(r) = result.filter(|_| self.record) {
+                            self.reads.insert(r, rep);
+                        }
+                    }
+                }
+            }
+            InstKind::Store(value, ptr, off) if val(value) != val(ptr) => {
+                if let Some(p) = val(ptr) {
+                    if let Some(&rep) = class.get(&p) {
+                        consumed.push(p);
+                        if !matches!(*off, ARR_LEN_OFF | ARR_CAP_HEAD_OFF) {
+                            kill.push(rep);
+                        }
+                    } else if let Some(&rep) = base.get(&p) {
+                        consumed.push(p);
+                        self.write(rep, Some(value));
+                    }
+                }
+            }
+            InstKind::LoadDyn(_, b, _) | InstKind::LoadDynScaled8(_, b, _) => {
+                if let Some(p) = val(b)
+                    && let Some(&rep) = base.get(&p)
+                {
+                    consumed.push(p);
+                    if let Some(r) = result.filter(|_| self.record) {
+                        self.reads.insert(r, rep);
+                    }
+                }
+            }
+            InstKind::StoreDyn(value, b, _) | InstKind::StoreDynScaled8(value, b, _) => {
+                if let Some(p) = val(b)
+                    && let Some(&rep) = base.get(&p)
+                {
+                    consumed.push(p);
+                    self.write(rep, Some(value));
+                }
+            }
+            // Comparing the pointer reads neither an element nor the
+            // pointer's target, and yields a bool.
+            InstKind::ICmp(_, a, b) => {
+                consumed.extend(val(a));
+                consumed.extend(val(b));
+            }
+            InstKind::Copy(_, op)
+            | InstKind::Identity(op)
+            | InstKind::BoxAny(ANY_SLOT_TAG_HEAP, op)
+            | InstKind::BinOp(BinOp::Add, op, _) => {
+                if let Some(s) = val(op) {
+                    if let Some(&rep) = class.get(&s) {
+                        consumed.push(s);
+                        if !lands_in(rep, class) {
+                            kill.push(rep);
+                        }
+                    } else if let Some(&rep) = base.get(&s) {
+                        consumed.push(s);
+                        if !lands_in(rep, base) {
+                            kill.push(rep);
+                        }
+                    }
+                }
+            }
+            _ => {}
         }
-        _ => {}
+
+        visit_value_operands(kind, |v| {
+            if !consumed.contains(&v) {
+                kill.extend(class.get(&v).copied());
+                kill.extend(base.get(&v).copied());
+            }
+        });
+        for rep in &kill {
+            self.live.remove(rep);
+        }
+        self.consumed = consumed;
+        self.kill = kill;
     }
 
-    visit_value_operands(kind, |v| {
-        if !consumed.contains(&v) {
-            kill.extend(class.get(&v).copied());
-            kill.extend(base.get(&v).copied());
+    fn write(&mut self, rep: ValueId, op: Option<&Operand>) {
+        if self.record {
+            record_write(&mut self.writes, rep, op);
         }
-    });
-    for rep in kill {
-        live.remove(&rep);
     }
 }
 

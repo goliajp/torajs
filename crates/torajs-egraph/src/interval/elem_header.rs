@@ -209,11 +209,10 @@ pub(super) fn admitted(
             frame(p).is_some_and(|rep| result.and_then(|r| base.get(&r)) == Some(&rep))
         }
         InstKind::Call(f, args) => {
-            HEADER_WRITE_CALLS.contains(&name_of(names, *f))
-                && args
-                    .first()
-                    .and_then(val)
-                    .is_some_and(|a| class.contains_key(&a))
+            args.first()
+                .and_then(val)
+                .is_some_and(|a| class.contains_key(&a))
+                && HEADER_WRITE_CALLS.contains(&name_of(names, *f))
                 && !args[1..].iter().any(tracked)
         }
         _ => false,
