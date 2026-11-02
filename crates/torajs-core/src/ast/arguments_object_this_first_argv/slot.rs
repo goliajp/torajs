@@ -13,9 +13,12 @@
 //! calls.
 //!
 //! A name several unrelated classes declare without any override has
-//! no slot, and its rows move together all the same: the sibling lane
-//! calls a crossing class's body with the argument list it built for
-//! the static class's.
+//! no slot, so each of its rows takes the tier its own body reads: the
+//! sibling lane inserts the slots of the one body it resolves a call
+//! to, and a crossing whose bodies' signatures differ, hidden slots
+//! included, calls by name through the any lane. A hot row that never
+//! reads `arguments` keeps its declared signature beside a same-named
+//! row of an unrelated class that does.
 //!
 //! The callers that reach a row: the vtable and sibling lanes (which
 //! insert the count the source wrote), direct calls by name (`super.m`,
@@ -58,25 +61,26 @@ pub(in super::super) fn collect_slot_argc(
         };
         out.extend(rows.into_iter().chain(stubs).map(|n| (n, values)));
     }
-    // A name unrelated classes declare and none overrides holds no
-    // slot, but the sibling lane's crossing rows call each class's body
-    // with one argument list, so its rows move together the same way.
+    // a name unrelated classes declare and none overrides holds no
+    // slot: each row takes the tier its own body reads, since the
+    // sibling lane inserts the slots of the one body it resolves to and
+    // a crossing whose bodies' signatures differ goes by name
     let mut siblings: Vec<&String> = (ast.method_owners.keys())
         .filter(|m| !ast.method_index.contains_key(*m))
         .collect();
     siblings.sort();
     for m in siblings {
-        let rows: Vec<&String> = (ast.method_owners[m].iter())
-            .flat_map(|c| {
-                let prefix = format!("__cm_{c}__{m}");
-                decl_names.iter().filter(move |k| {
-                    (k.strip_prefix(prefix.as_str()))
-                        .is_some_and(|r| r.is_empty() || r.starts_with("$$"))
-                })
-            })
-            .collect();
-        if let Some((rows, values)) = admitted_rows(ast, excluded, &decls, &rows, &[]) {
-            out.extend(rows.into_iter().map(|n| (n, values)));
+        for c in &ast.method_owners[m] {
+            let prefix = format!("__cm_{c}__{m}");
+            let rows = decl_names.iter().filter(|k| {
+                (k.strip_prefix(prefix.as_str()))
+                    .is_some_and(|r| r.is_empty() || r.starts_with("$$"))
+            });
+            for row in rows {
+                if let Some((rows, values)) = admitted_rows(ast, excluded, &decls, &[row], &[]) {
+                    out.extend(rows.into_iter().map(|n| (n, values)));
+                }
+            }
         }
     }
     out
