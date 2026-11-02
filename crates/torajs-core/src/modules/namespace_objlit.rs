@@ -72,30 +72,7 @@ pub(super) fn materialize_pending_namespaces(
     graph: &ModuleGraph,
     poisoned: &Poisoned,
 ) {
-    // a module's section, or the section of a module requesting it that
-    // runs first (an import cycle), whichever is earlier
-    let mut first_reader: HashMap<&PathBuf, usize> =
-        section_start.iter().map(|(p, &at)| (p, at)).collect();
-    for (importer, &at) in section_start {
-        for dep in graph.eval_requests(importer) {
-            if let Some(first) = first_reader.get_mut(dep) {
-                *first = (*first).min(at);
-            }
-        }
-    }
-    // one alias may name several modules' objects when modules spell
-    // the same alias (a test harness and the module it wraps both say
-    // `import * as ns`): the object then goes in front of the earliest
-    // of their sections, ahead of every reader
-    let mut own_start: HashMap<&str, usize> = HashMap::new();
-    for (path, alias) in &ns.alias_by_path {
-        if let Some(&at) = first_reader.get(path) {
-            own_start
-                .entry(alias.as_str())
-                .and_modify(|first| *first = (*first).min(at))
-                .or_insert(at);
-        }
-    }
+    let own_start = own_starts(ns, section_start, graph);
     let mut heads: Vec<(usize, Stmt)> = Vec::new();
     // a candidate both walked and repeated takes the fields remembered
     // for its path
@@ -146,6 +123,39 @@ pub(super) fn materialize_pending_namespaces(
     for (at, decl) in heads {
         injections.insert(at, decl);
     }
+}
+
+/// Per alias, the section its object goes in front of.
+fn own_starts<'a>(
+    ns: &'a NsTables,
+    section_start: &HashMap<PathBuf, usize>,
+    graph: &ModuleGraph,
+) -> HashMap<&'a str, usize> {
+    // a module's section, or the section of a module requesting it that
+    // runs first (an import cycle), whichever is earlier
+    let mut first_reader: HashMap<&PathBuf, usize> =
+        section_start.iter().map(|(p, &at)| (p, at)).collect();
+    for (importer, &at) in section_start {
+        for dep in graph.eval_requests(importer) {
+            if let Some(first) = first_reader.get_mut(dep) {
+                *first = (*first).min(at);
+            }
+        }
+    }
+    // one alias may name several modules' objects when modules spell
+    // the same alias (a test harness and the module it wraps both say
+    // `import * as ns`): the object then goes in front of the earliest
+    // of their sections, ahead of every reader
+    let mut own_start: HashMap<&'a str, usize> = HashMap::new();
+    for (path, alias) in &ns.alias_by_path {
+        if let Some(&at) = first_reader.get(path) {
+            own_start
+                .entry(alias.as_str())
+                .and_modify(|first| *first = (*first).min(at))
+                .or_insert(at);
+        }
+    }
+    own_start
 }
 
 /// `let <alias>: any = undefined`.
