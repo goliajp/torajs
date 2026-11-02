@@ -30,7 +30,7 @@
 //! through. Caller falls through unchanged on `None`.
 
 use crate::ast::BinOp as AstBinOp;
-use crate::ssa::{BinOp as SsaBinOp, InstKind, Operand, Type};
+use crate::ssa::{BinOp as SsaBinOp, IPred, InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 pub(crate) fn try_lower(
@@ -101,12 +101,16 @@ pub(crate) fn try_lower(
             // `Object.create` `desc.value` cluster (8 case) among
             // others. Route the id-based flags first so the SSA-Type
             // shape of the concrete side no longer gates the tag.
-            let (tag, value): (i64, Operand) = if concrete_is_undef {
-                (5, Operand::ConstI64(0))
-            } else if concrete_is_null {
-                (0, Operand::ConstI64(0))
+            // `undefined` and `null` each have one encoding, so the
+            // compare is one against its bits
+            if concrete_is_undef || concrete_is_null {
+                let bits = match concrete_is_undef {
+                    true => ANY_UNDEFINED_BITS,
+                    false => ANY_NULL_BITS,
+                };
+                sentinel_eq(ctx, any_box, bits)
             } else {
-                match concrete_ty {
+                let (tag, value): (i64, Operand) = match concrete_ty {
                     Type::I64 | Type::I32 => (2, concrete),
                     Type::F64 => {
                         let bits = ctx.f.append_inst(
@@ -128,18 +132,18 @@ pub(crate) fn try_lower(
                     }
                     t if t.is_refcounted() => (4, concrete),
                     _ => (0, Operand::ConstI64(0)),
-                }
-            };
-            let r = ctx.f.append_inst(
-                ctx.cur_block,
-                InstKind::Call(
-                    ctx.intrinsics.any_strict_eq,
-                    vec![any_box, Operand::ConstI64(tag), value],
-                ),
-                Type::Bool,
-                None,
-            );
-            Operand::Value(r)
+                };
+                let r = ctx.f.append_inst(
+                    ctx.cur_block,
+                    InstKind::Call(
+                        ctx.intrinsics.any_strict_eq,
+                        vec![any_box, Operand::ConstI64(tag), value],
+                    ),
+                    Type::Bool,
+                    None,
+                );
+                Operand::Value(r)
+            }
         };
         if matches!(op, AstBinOp::Neq) {
             let neg = ctx.f.append_inst(
@@ -218,7 +222,7 @@ fn fn_against_cell(
         (Type::Closure(_), Type::FnSig(_)) => (b, a),
         _ => return None,
     };
-    use crate::ssa::{IPred, Terminator};
+    use crate::ssa::Terminator;
     let slot = ctx.alloca_in_entry(Type::Bool, Some("__fneq"));
     let raw = ctx.cmp(IPred::Eq, f, c);
     ctx.f
@@ -251,4 +255,15 @@ fn fn_against_cell(
         Type::Bool,
         None,
     )))
+}
+
+const ANY_UNDEFINED_BITS: i64 = torajs_anyvalue::nanbox::VALUE_UNDEFINED as i64;
+const ANY_NULL_BITS: i64 = torajs_anyvalue::nanbox::VALUE_NULL as i64;
+
+/// `v === <sentinel>` for a sentinel with one encoding: its bits.
+fn sentinel_eq(ctx: &mut LowerCtx<'_>, v: Operand, sentinel: i64) -> Operand {
+    use crate::ssa_lower_anyv_inline::{emit_bits, inst};
+    let bits = emit_bits(ctx, &v);
+    let eq = InstKind::ICmp(IPred::Eq, Operand::Value(bits), Operand::ConstI64(sentinel));
+    Operand::Value(inst(ctx, eq, Type::Bool))
 }
