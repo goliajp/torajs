@@ -21,3 +21,5 @@ function make(k: any, ...rest: any[]) {
   return new k(...rest);
 }
 console.log(make(C, 4, 5, 6).s);
+console.log(new K("s", 2, 3).s);
+console.log(new K(1, "t", 9).s);
