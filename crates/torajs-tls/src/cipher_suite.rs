@@ -75,30 +75,11 @@ impl CipherSuite {
     /// The length of the suite's hash: 32 for SHA-256, 48 for SHA-384.
     #[must_use]
     pub const fn hash_len(self) -> usize {
-        match self.hash_id() {
-            HashId::Sha256 => 32,
-            HashId::Sha384 => 48,
-        }
-    }
-
-    /// The hash of the suite's key schedule: the one place a suite is
-    /// mapped to its hash.
-    pub(crate) const fn hash_id(self) -> HashId {
         match self {
-            CipherSuite::Aes128GcmSha256 | CipherSuite::ChaCha20Poly1305Sha256 => HashId::Sha256,
-            CipherSuite::Aes256GcmSha384 => HashId::Sha384,
+            CipherSuite::Aes128GcmSha256 | CipherSuite::ChaCha20Poly1305Sha256 => 32,
+            CipherSuite::Aes256GcmSha384 => 48,
         }
     }
-}
-
-/// Which hash a cipher suite, or a
-/// [`HashAlgorithm`](crate::key_schedule::HashAlgorithm), is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HashId {
-    /// SHA-256.
-    Sha256,
-    /// SHA-384.
-    Sha384,
 }
 
 impl From<CipherSuite> for u16 {

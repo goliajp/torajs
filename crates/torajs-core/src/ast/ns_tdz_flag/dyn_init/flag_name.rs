@@ -48,13 +48,6 @@ impl FlagNames {
         self.fresh_from(format!("{PREFIX}{name}"))
     }
 
-    /// The flag a namespace field's cell finds by its spelling
-    /// (`ns_var_flag`), taken as it is, so it is never renamed apart.
-    pub(super) fn ns_var(&mut self, flag: String) -> String {
-        self.0.insert(flag.clone());
-        flag
-    }
-
     pub(super) fn fresh_raise(&mut self) -> String {
         self.fresh_from(DYN_INIT_RAISE_FN.to_string())
     }

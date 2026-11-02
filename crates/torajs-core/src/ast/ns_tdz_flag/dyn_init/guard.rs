@@ -96,33 +96,3 @@ pub(super) fn rewrite(ast: &mut Ast, site: Site, name: &str, gate: &Gate<'_>) {
     let right = ast.add_expr(site);
     ast.exprs[node.0 as usize] = Expr::Sequence { left, right };
 }
-
-/// A read of a `number` / `boolean` typed `var` becomes
-/// `counter >= ordinal ? x : <undefined>`: until its import writes it
-/// the binding is undefined, which its slot has no bit pattern for.
-/// Writes and updates are left alone — a `var` has no dead zone.
-pub(super) fn read_undefined(
-    ast: &mut Ast,
-    site: Site,
-    name: &str,
-    gate: &Gate<'_>,
-    undefined: &str,
-) {
-    let Site::Read(eid) = site else {
-        return;
-    };
-    let counter = ast.add_expr(Expr::Ident(gate.counter.to_string()));
-    let ordinal = ast.add_expr(Expr::Number(f64::from(gate.ordinal)));
-    let cond = ast.add_expr(Expr::BinOp {
-        op: BinOp::Ge,
-        left: counter,
-        right: ordinal,
-    });
-    let then_branch = ast.add_expr(Expr::Ident(name.to_string()));
-    let else_branch = ast.add_expr(Expr::Ident(undefined.to_string()));
-    ast.exprs[eid.0 as usize] = Expr::Ternary {
-        cond,
-        then_branch,
-        else_branch,
-    };
-}

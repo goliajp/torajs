@@ -1,7 +1,7 @@
-//! One SSA instruction that does not call to its x86-64 emitter (calls
-//! are in call.rs). Rip-relative references, reference counting,
-//! vectors and the pin and throw machinery are not covered yet:
-//! [`emit`] answers `false` for them and writes nothing.
+//! One SSA instruction to its x86-64 emitter. Calls, rip-relative
+//! references, reference counting, vectors and the pin and throw
+//! machinery are not covered yet: [`emit`] answers `false` for them
+//! and writes nothing.
 
 use torajs_core::ssa::{BinOp, Function, Inst, InstKind, Operand, Type};
 use torajs_x86::Scale;
@@ -16,6 +16,7 @@ pub(super) fn emit(code: &mut Vec<u8>, func: &Function, inst: &Inst, alloc: &Ass
             .expect("a value-producing instruction has a result")
     };
     match &inst.kind {
+        InstKind::BinOp(BinOp::FRem, ..) => return false,
         InstKind::BinOp(op @ (BinOp::FAdd | BinOp::FSub | BinOp::FMul | BinOp::FDiv), a, b) => {
             cmp::fp_binop(code, *op, r(), (a, b), alloc)
         }

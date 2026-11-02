@@ -42,35 +42,6 @@ pub(crate) fn top_ref_sites(ast: &Ast, s: &Stmt, name: &str, also_free: &[String
     sites.out
 }
 
-/// Each site in one top-level statement where a reference to one of
-/// `names` resolves to the top level, handed to `at` with every name
-/// the frames around it bind.
-pub(crate) fn top_ref_frames(
-    ast: &Ast,
-    s: &Stmt,
-    names: &[String],
-    at: &mut dyn FnMut(ExprId, &[String]),
-) {
-    struct Sites<'a, 'f> {
-        names: &'a [String],
-        at: &'f mut dyn FnMut(ExprId, &[String]),
-    }
-    impl FreeSink for Sites<'_, '_> {
-        fn free(&mut self, name: &str, site: Option<ExprId>, bound: &[String]) {
-            if let Some(site) = site
-                && self.names.iter().any(|n| n == name)
-            {
-                (self.at)(site, bound);
-            }
-        }
-    }
-    let mut bound = Bound {
-        names: Vec::new(),
-        rebound_globals: names,
-    };
-    walk_stmt(ast, s, &mut bound, &mut Sites { names, at });
-}
-
 /// The `Ident` sites in one top-level statement whose free name is
 /// one of `names` — no frame between the site and the top level binds
 /// it. The module resolver asks this about the names another module

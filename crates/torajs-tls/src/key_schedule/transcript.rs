@@ -60,16 +60,6 @@ impl<H: HashAlgorithm> Transcript<H> {
         t
     }
 
-    /// Replaces the messages so far, which must be the first
-    /// `ClientHello` alone, with the synthetic `message_hash` message, as
-    /// [`after_retry`](Self::after_retry) does from the message's bytes.
-    pub(crate) fn restart_after_retry(&mut self) {
-        let digest = self.hash();
-        *self = Transcript::new();
-        self.update(&[MESSAGE_HASH, 0, 0, H::LEN_PREFIX[0]]);
-        self.update(digest.as_ref());
-    }
-
     /// Adds one handshake message.
     pub fn update(&mut self, message: &[u8]) {
         self.hash.update(message);

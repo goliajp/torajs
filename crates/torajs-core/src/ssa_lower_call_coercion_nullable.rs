@@ -14,36 +14,20 @@
 //! §7.1.17 asks null first and ToString second, and that is the whole
 //! content of this module.
 
-use crate::ast::{Expr, ExprId};
+use crate::ast::ExprId;
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 /// Does this argument hold a pointer-shaped `T | null`, whose null is
 /// the in-band 0 no arm of [`emit_to_string_inner`] tests for?
 pub(crate) fn is_nullable_ptr(ctx: &LowerCtx<'_>, arg_eid: ExprId, arg_ty: &Type) -> bool {
-    (matches!(
+    matches!(
         ctx.expr_types.get(&arg_eid),
         Some(crate::check::Type::Nullable(_))
-    ) || may_hold_undef_cell(ctx, arg_eid))
-        && matches!(
-            arg_ty,
-            Type::Str
-                | Type::Substr
-                | Type::Arr(_)
-                | Type::Obj(_)
-                | Type::FnSig(_)
-                | Type::Closure(_)
-        )
-}
-
-/// A read that may hold its width's undefined cell although its type
-/// says otherwise: a seeded slot, or a typed `var` read through its flag
-/// before its declaration (`flag ? s : __undef_slot__string`).
-fn may_hold_undef_cell(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
-    crate::ssa_lower_toplevel_globals::var_seed::reads_seeded(ctx, eid)
-        || matches!(ctx.ast.get_expr(eid), Expr::Ternary { else_branch, .. }
-            if matches!(ctx.ast.get_expr(*else_branch), Expr::Ident(n)
-                if n.strip_prefix(crate::ast::UNDEF_SLOT_MARKER) == Some("string")))
+    ) && matches!(
+        arg_ty,
+        Type::Str | Type::Substr | Type::Arr(_) | Type::Obj(_) | Type::FnSig(_) | Type::Closure(_)
+    )
 }
 
 /// ToString for a pointer-shaped nullable — the shape
@@ -59,14 +43,6 @@ pub(crate) fn emit_nullable_to_string(
     implicit_tostring: bool,
 ) -> Operand {
     use crate::ssa::{IPred, Terminator};
-    // such a string may be the undefined cell, which the live arm's Str
-    // pass-through would hand on as text; the operator's own guard tells
-    // the cell apart
-    if arg_ty == Type::Str && may_hold_undef_cell(ctx, arg_eid) {
-        let (s, _) =
-            crate::ssa_lower_binop_inner::add_str_coerce::coerce_nullable_ptr_to_str(ctx, arg_op);
-        return s;
-    }
     let slot = ctx.alloca(Type::Str, None);
     let null_blk = ctx.f.add_block();
     let live_blk = ctx.f.add_block();

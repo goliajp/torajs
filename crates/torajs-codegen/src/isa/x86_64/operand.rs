@@ -77,16 +77,6 @@ pub(super) fn const_word(op: &Operand) -> Option<i64> {
     }
 }
 
-/// Whether `op` is a double: an f64 constant, or a value homed in an
-/// xmm register or an xmm spill slot.
-pub(super) fn is_f64(op: &Operand, alloc: &Assignment) -> bool {
-    match op {
-        Operand::ConstF64(_) => true,
-        Operand::Value(v) => matches!(alloc.of(*v), Reg::Fpr(_) | Reg::SpillFpr(_)),
-        _ => false,
-    }
-}
-
 /// A constant a sign-extended 32-bit immediate field holds.
 pub(super) fn imm32(op: &Operand) -> Option<i32> {
     const_word(op).and_then(|c| i32::try_from(c).ok())

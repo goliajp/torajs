@@ -28,7 +28,7 @@ pub struct SharedSecret {
 impl SharedSecret {
     /// The secret's bytes.
     #[must_use]
-    pub const fn as_bytes(&self) -> &[u8; 32] {
+    pub fn as_bytes(&self) -> &[u8] {
         &self.bytes
     }
 }
@@ -100,10 +100,6 @@ impl KeyShares {
             if let Ok(key) = key {
                 break key;
             }
-            // each candidate is out of range with probability below 2^-32,
-            // so the counter wraps only after 256 failures in a row (below
-            // 2^-8192); candidates would then repeat, which costs time but
-            // never yields a key outside [1, n - 1]
             counter = counter.wrapping_add(1);
         };
         zeroize(&mut prk);

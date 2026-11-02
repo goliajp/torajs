@@ -240,5 +240,4 @@ pub(super) fn stays_main_local(
     (matches!(ty, Type::I64 | Type::F64 | Type::Bool | Type::I32) || visibility_only)
         && !binding_refs.named_fn_refs.contains(name)
         && !name.starts_with(crate::ast::NS_INIT_FLAG_PREFIX)
-        && !crate::ast::ns_tdz_flag::is_ns_var_flag_spelling(name)
 }

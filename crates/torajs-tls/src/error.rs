@@ -26,10 +26,7 @@ use crate::alert::AlertDescription;
 pub enum Error {
     /// A message ends before one of its fields, a length prefix points past
     /// the end of its input, or bytes are left over after a message that
-    /// must fill its input (RFC 8446 §6.2 `decode_error`); also a field
-    /// whose content the syntax does not allow there, such as an empty
-    /// list or a non-empty `certificate_request_context` in a
-    /// `CertificateRequest` during the handshake (§4.3.2).
+    /// must fill its input (RFC 8446 §6.2 `decode_error`).
     DecodeError,
     /// A record whose content type is unknown, or not allowed where it
     /// appears: a protected record whose outer type is not
@@ -60,15 +57,10 @@ pub enum Error {
     /// A message or field to send is longer than its length prefix or the
     /// record layer allows.
     MessageTooLong,
-    /// A buffer given by the caller is too small for what has to be
-    /// written into it; for the receive buffer of a
-    /// [`Connection`](crate::client::Connection), too small for a record
-    /// together with the part of a handshake message that came before it.
+    /// An output buffer given by the caller is too small for what has to
+    /// be written into it.
     BufferTooSmall,
-    /// A server name that cannot go in `server_name` (RFC 6066 §3); or,
-    /// in a [`ServerCheck`](crate::client::ServerCheck), no name to check
-    /// the server's certificate for, or one other than the name sent in
-    /// `server_name`.
+    /// A server name that cannot go in `server_name` (RFC 6066 §3).
     InvalidServerName,
     /// A client configuration that cannot be encoded: an empty list of
     /// cipher suites or signature schemes, an item listed twice, a bad
@@ -78,29 +70,22 @@ pub enum Error {
     /// The caller's entropy source failed.
     EntropyFailed,
     /// A handshake message that may not come at this point: a message
-    /// other than the one the handshake expects next, a second
-    /// `HelloRetryRequest` (§4.1.4), or any message after the handshake
-    /// failed.
+    /// other than `ServerHello` where one is expected, or a second
+    /// `HelloRetryRequest` (§4.1.4).
     UnexpectedMessage,
     /// A field of a server's message holds a value the protocol forbids
     /// there (§4.1.3, §4.1.4, §4.2): a `legacy_session_id_echo` other than
     /// the one sent, a cipher suite or group that was not offered, a
     /// `HelloRetryRequest` that would not change the `ClientHello`, a
     /// malformed or invalid key share, a non-null compression method, a
-    /// version other than TLS 1.3 in `supported_versions`, an extension
-    /// listed twice, an extension defined for other messages, an ALPN
-    /// answer that is not exactly one offered protocol, a
-    /// `record_size_limit` below 64, a non-empty
-    /// `certificate_request_context` in the server's `Certificate`, or a
-    /// `CertificateVerify` scheme that was not offered, is PKCS #1 v1.5,
-    /// or does not fit the key (§4.3.1, §4.4.2, §4.4.3).
+    /// version other than TLS 1.3 in `supported_versions`, an extension listed twice, or an extension
+    /// the client sends but that does not belong in this message.
     IllegalParameter,
     /// A server's message carries an extension the client did not offer
     /// (§4.2).
     UnsupportedExtension,
     /// A `ServerHello` without a `key_share`, which a client that offers
-    /// no pre-shared key needs (§4.2.8, §9.2), or a `CertificateRequest`
-    /// without `signature_algorithms` (§4.3.2).
+    /// no pre-shared key needs (§4.2.8, §9.2).
     MissingExtension,
     /// The server chose TLS 1.2 or earlier: its `ServerHello` has no
     /// `supported_versions` extension (§4.2.1). This crate speaks only
@@ -110,58 +95,20 @@ pub enum Error {
     /// downgrade sentinel of §4.1.3: something between client and server
     /// removed TLS 1.3 from the offer.
     Downgrade,
-    /// The server's certificate does not parse, or the
-    /// [`ServerCertVerifier`](crate::client::ServerCertVerifier) refused
-    /// the chain (§4.4.2); the value says why.
-    Certificate(torajs_x509::Error),
-    /// The server's end-entity certificate cannot authenticate a TLS 1.3
-    /// server here: its key is neither ECDSA on P-256 or P-384 nor RSA,
-    /// is an RSA key under the configured floor or over 4096 bits, or
-    /// its key usage lacks `digitalSignature`; or the `Certificate`
-    /// message holds more certificates than this crate keeps.
-    UnsupportedCertificate,
-    /// The server's `CertificateVerify` signature does not verify
-    /// (§4.4.3).
-    BadSignature,
-    /// The key schedule's hash is not the hash of the negotiated cipher
-    /// suite: the caller made the handshake state for the wrong hash.
-    HashMismatch,
-    /// The peer sent an error alert (§6.2), which ends the connection, or
-    /// a `close_notify` before the handshake completed (§6.1).
-    PeerAlert(AlertDescription),
-    /// A call the connection's state or buffers do not allow: more bytes
-    /// acknowledged than were offered, application data or a `KeyUpdate`
-    /// before the handshake completes or after `close_notify`, or
-    /// [`Connection::encrypt_in_place`](crate::client::Connection::encrypt_in_place)
-    /// without a preceding
-    /// [`write_plain`](crate::client::Connection::write_plain). The
-    /// connection is left as it was.
-    InvalidCall,
 }
 
 impl Error {
     /// The alert to send to the peer for this error, if any.
     ///
     /// Errors caused by the caller ([`Error::MessageTooLong`],
-    /// [`Error::BufferTooSmall`], [`Error::HashMismatch`]) map to
-    /// `internal_error`;
+    /// [`Error::BufferTooSmall`]) map to `internal_error`;
     /// [`Error::SequenceExhausted`] maps to `None`, and so do the errors
     /// that come before any message is sent ([`Error::InvalidServerName`],
-    /// [`Error::InvalidConfig`], [`Error::EntropyFailed`]), an alert
-    /// received from the peer ([`Error::PeerAlert`], answered by no alert,
-    /// §6.2), and [`Error::InvalidCall`], which leaves the connection as it
-    /// was. When
+    /// [`Error::InvalidConfig`], [`Error::EntropyFailed`]). When
     /// [`RecordCipher::seal`](crate::record::RecordCipher::seal) refuses a
     /// record with [`Error::UnexpectedContentType`] or
     /// [`Error::EmptyFragment`], the caller broke the rule, and the alert
     /// names the rule.
-    ///
-    /// For [`Error::Certificate`]: `certificate_expired` for a
-    /// certificate outside its validity period, `unknown_ca` when no path
-    /// leads to a trust anchor, `unsupported_certificate` for an
-    /// algorithm, key, version, critical extension or key purpose the
-    /// verifier does not accept, `certificate_unknown` when path building
-    /// runs out of its budget or depth, and `bad_certificate` otherwise.
     #[must_use]
     pub const fn alert(&self) -> Option<AlertDescription> {
         Some(match self {
@@ -176,40 +123,14 @@ impl Error {
             Error::SequenceExhausted
             | Error::InvalidServerName
             | Error::InvalidConfig
-            | Error::EntropyFailed
-            | Error::PeerAlert(_)
-            | Error::InvalidCall => return None,
-            Error::MessageTooLong | Error::BufferTooSmall | Error::HashMismatch => {
-                AlertDescription::InternalError
-            }
+            | Error::EntropyFailed => return None,
+            Error::MessageTooLong | Error::BufferTooSmall => AlertDescription::InternalError,
             Error::UnexpectedMessage => AlertDescription::UnexpectedMessage,
             Error::IllegalParameter | Error::Downgrade => AlertDescription::IllegalParameter,
             Error::UnsupportedExtension => AlertDescription::UnsupportedExtension,
             Error::MissingExtension => AlertDescription::MissingExtension,
             Error::ProtocolVersion => AlertDescription::ProtocolVersion,
-            Error::Certificate(e) => certificate_alert(*e),
-            Error::UnsupportedCertificate => AlertDescription::UnsupportedCertificate,
-            Error::BadSignature => AlertDescription::DecryptError,
         })
-    }
-}
-
-const fn certificate_alert(error: torajs_x509::Error) -> AlertDescription {
-    use torajs_x509::Error as X;
-    match error {
-        X::CertExpired | X::CertNotValidYet => AlertDescription::CertificateExpired,
-        X::UnknownIssuer => AlertDescription::UnknownCa,
-        X::UnsupportedSignatureAlgorithm
-        | X::UnsupportedPublicKey
-        | X::UnsupportedSignatureAlgorithmForPublicKey
-        | X::UnsupportedCertVersion
-        | X::UnsupportedCriticalExtension
-        | X::RequiredEkuNotFound => AlertDescription::UnsupportedCertificate,
-        X::MaximumPathDepthExceeded
-        | X::MaximumSignatureChecksExceeded
-        | X::MaximumPathBuildCallsExceeded
-        | X::MaximumNameConstraintComparisonsExceeded => AlertDescription::CertificateUnknown,
-        _ => AlertDescription::BadCertificate,
     }
 }
 
@@ -227,23 +148,15 @@ impl fmt::Display for Error {
             Error::SequenceExhausted => "record sequence number exhausted",
             Error::MessageTooLong => "message too long for its length field",
             Error::BufferTooSmall => "buffer too small",
-            Error::InvalidServerName => {
-                "server name not allowed in server_name, or not the name sent"
-            }
+            Error::InvalidServerName => "server name not allowed in server_name",
             Error::InvalidConfig => "client configuration cannot be encoded",
             Error::EntropyFailed => "entropy source failed",
             Error::UnexpectedMessage => "handshake message not allowed here",
             Error::IllegalParameter => "server message field holds a forbidden value",
             Error::UnsupportedExtension => "server sent an extension that was not offered",
-            Error::MissingExtension => "server message lacks a required extension",
+            Error::MissingExtension => "server hello has no key_share",
             Error::ProtocolVersion => "server chose a version before TLS 1.3",
             Error::Downgrade => "server hello carries the TLS 1.3 downgrade sentinel",
-            Error::Certificate(_) => "server certificate refused",
-            Error::UnsupportedCertificate => "server certificate cannot authenticate TLS 1.3",
-            Error::BadSignature => "certificate verify signature does not verify",
-            Error::HashMismatch => "key schedule hash differs from the cipher suite's",
-            Error::PeerAlert(_) => "peer sent an alert that ends the connection",
-            Error::InvalidCall => "call not allowed in the connection's state",
         })
     }
 }

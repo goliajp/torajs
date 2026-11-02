@@ -74,7 +74,6 @@ impl<'a> LowerCtx<'a> {
                     self.expr_types.get(&eid),
                     Some(t) if crate::check_js_semantics::nullable_ptr_shaped(t)
                 )
-                || crate::ssa_lower_toplevel_globals::var_seed::reads_seeded(self, eid)
         });
         self.binop.right_nullable_ptr = right_id.is_some_and(|eid| {
             crate::ssa_lower_nullable_guard::is_nullable_arr_source(self, eid)
@@ -82,7 +81,6 @@ impl<'a> LowerCtx<'a> {
                     self.expr_types.get(&eid),
                     Some(t) if crate::check_js_semantics::nullable_ptr_shaped(t)
                 )
-                || crate::ssa_lower_toplevel_globals::var_seed::reads_seeded(self, eid)
         });
         let saved_left_ns = self.binop.left_nullable_str;
         let saved_right_ns = self.binop.right_nullable_str;

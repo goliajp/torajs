@@ -50,10 +50,9 @@ pub enum CallTarget {
 
 #[derive(Debug, Clone)]
 pub enum RelocKind {
-    /// AArch64: 26-bit signed PC-relative branch displacement (BL
-    /// site). torajs-link writes `(target_addr - site_addr) / 4` into
-    /// the low 26 bits, sign-extended. x86-64: the rel32 field of a
-    /// `call`, pre-filled with the `R_X86_64_PLT32` addend (-4).
+    /// 26-bit signed PC-relative branch displacement (BL site).
+    /// torajs-link writes `(target_addr - site_addr) / 4` into the
+    /// low 26 bits, sign-extended.
     CallSite { target: CallTarget },
 
     /// ARM64 PAGE21 — fills the 21-bit `imm21` field of an ADRP

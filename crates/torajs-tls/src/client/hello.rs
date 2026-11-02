@@ -6,7 +6,7 @@ use torajs_crypto::rand::EntropySource;
 use torajs_crypto::{p256, x25519};
 
 use super::key_share::KeyShares;
-use super::{ClientConfig, MAX_RECORD_SIZE_LIMIT, RANDOM_LEN, TLS12, TLS13, ext};
+use super::{ClientConfig, RANDOM_LEN, TLS12, TLS13, ext};
 use crate::cipher_suite::CipherSuite;
 use crate::codec::Writer;
 use crate::error::Error;
@@ -34,9 +34,7 @@ const TLS10: u16 = 0x0301;
 /// X25519 key share, and no pre-shared key. Its extensions come in this
 /// order: `server_name` (when the configuration has a name),
 /// `supported_groups`, `key_share`, `supported_versions`,
-/// `signature_algorithms`, `cookie` (in a second `ClientHello` that
-/// echoes one), `record_size_limit` (RFC 8449, 2^14 + 1: the client takes
-/// records of any size), and `application_layer_protocol_negotiation`
+/// `signature_algorithms`, and `application_layer_protocol_negotiation`
 /// (when it has protocols). The server's reply is checked and answered by
 /// [`retry`](Self::retry) and [`agree`](Self::agree).
 ///
@@ -262,9 +260,6 @@ impl<'a> ClientHello<'a> {
                 w.put_u16_prefixed(|w| w.put_bytes(cookie))
             })?;
         }
-        extension(w, ext::RECORD_SIZE_LIMIT, |w| {
-            w.put_u16(MAX_RECORD_SIZE_LIMIT)
-        })?;
         if !self.config.alpn().is_empty() {
             extension(w, ext::ALPN, |w| {
                 w.put_u16_prefixed(|w| {

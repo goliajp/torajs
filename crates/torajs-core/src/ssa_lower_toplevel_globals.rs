@@ -30,7 +30,6 @@ use crate::ssa::Type;
 
 mod gate;
 mod slot_ann;
-pub(crate) mod var_seed;
 mod write_through;
 use gate::{mutable_promotes, slot_type_supported, stays_main_local};
 use slot_ann::slot_ty_from_ann;

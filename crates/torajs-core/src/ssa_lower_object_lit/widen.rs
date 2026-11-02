@@ -21,24 +21,12 @@ pub(super) fn apply_w4_widen(
     field_vals: &mut [Operand],
     eid: ExprId,
 ) {
+    let key = crate::num_width::SlotKey::Anon(eid.0);
     for (i, (fname, fty)) in field_tys.iter_mut().enumerate() {
-        let slot = field_slot_ty(ctx, eid, fname, *fty);
-        if slot != *fty {
-            *fty = slot;
+        if *fty == Type::I64 && ctx.num_f64_slots.field_is_f64(&key, fname.clone()) {
+            *fty = Type::F64;
             let coerced = ctx.coerce_to_f64(field_vals[i]);
             field_vals[i] = coerced;
         }
-    }
-}
-
-/// The type field `fname` of the literal `eid`, lowered at `fty`, is
-/// stored at: F64 for an integral number field the literal's alias
-/// class proves may hold an f64, `fty` otherwise.
-pub(crate) fn field_slot_ty(ctx: &LowerCtx<'_>, eid: ExprId, fname: &PropKey, fty: Type) -> Type {
-    let key = crate::num_width::SlotKey::Anon(eid.0);
-    if fty == Type::I64 && ctx.num_f64_slots.field_is_f64(&key, fname.clone()) {
-        Type::F64
-    } else {
-        fty
     }
 }

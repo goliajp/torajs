@@ -25,7 +25,6 @@ use crate::ast::{Ast, Expr, ExprId, Stmt};
 
 mod flag_name;
 mod guard;
-mod scalar;
 mod sites;
 use flag_name::FlagNames;
 pub use flag_name::is_dyn_init_raise_fn;
@@ -36,17 +35,7 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
     if ast.deferred_inits.is_empty() {
         return;
     }
-    // a typed `var` has no dead zone (§16.2.1.6.4 binds it to undefined at
-    // instantiation): a pointer-shaped slot holds its width's undefined cell
-    // until the import writes it (`var_undef_seeded`), and a `number` /
-    // `boolean` one, with no such cell, follows `scalar`
-    let scalars = scalar::scalar_vars(ast);
-    let seeded: Vec<String> = (ast.deferred_inits.keys())
-        .filter(|n| ast.deferred_var(n) && !scalars.contains_key(*n))
-        .cloned()
-        .collect();
-    ast.var_undef_seeded.extend(seeded);
-    let (writes, unrun) = dead_zone_bindings(ast, &scalars);
+    let (writes, unrun) = dead_zone_bindings(ast);
     if writes.is_empty() && unrun.is_empty() {
         return;
     }
@@ -56,36 +45,13 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
     let mut stmts = std::mem::take(&mut ast.stmts);
     // every top-level statement, not only those up to the write
     let (mut found, found_writes, at) = Sites::new(ast, &names, &write_ids).walk(&stmts);
-    // a namespace literal's field over one is a cell (`flag_ns_tdz`), and
-    // so is one over a `number` / `boolean` var: the literal is built at
-    // program start, so a read there would copy the slot before the import
-    let mut cells = super::deferred_cell_fields(ast);
-    cells.extend(
-        ast.ns_binding_fields
-            .iter()
-            .copied()
-            .filter(|v| matches!(ast.get_expr(*v), Expr::Ident(n) if scalars.contains_key(n))),
-    );
+    // a namespace literal's field over one is a cell (`flag_ns_tdz`)
+    let cells = super::deferred_cell_fields(ast);
     for sites in found.iter_mut() {
         sites.retain(|s| !matches!(s, Site::Read(e) if cells.contains(e)));
     }
     let mut fresh = FlagNames::of(ast, &stmts);
     let raise = fresh.fresh_raise();
-    let on_ns = |n: &String| {
-        (ast.ns_binding_fields.iter()).any(|v| matches!(ast.get_expr(*v), Expr::Ident(x) if x == n))
-    };
-    let plans: Vec<Option<scalar::Plan>> = (names.iter().enumerate())
-        .map(|(i, n)| {
-            let kind = *scalars.get(n)?;
-            Some(scalar::plan(
-                kind,
-                (i, n, on_ns(n).then(|| super::ns_var_flag(ast, n))),
-                &found[i],
-                &found_writes,
-                &mut fresh,
-            ))
-        })
-        .collect();
     // one counter per evaluation function, named after its first write,
     // and one no write sets for the bindings whose write never runs
     let mut counters: Vec<(usize, String)> = Vec::new();
@@ -118,31 +84,22 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
             raise: &raise,
         })
         .collect();
-    let all = found
-        .into_iter()
-        .enumerate()
-        .flat_map(|(i, v)| v.into_iter().map(move |s| (i, s)));
-    for (i, site) in all.chain(found_writes) {
-        match &plans[i] {
-            Some(plan) => scalar::rewrite(ast, plan, site, &names[i], &gates[i]),
-            None => guard::rewrite(ast, site, &names[i], &gates[i]),
+    for (i, sites) in found.into_iter().enumerate() {
+        for site in sites {
+            guard::rewrite(ast, site, &names[i], &gates[i]);
         }
+    }
+    for (i, site) in found_writes {
+        guard::rewrite(ast, site, &names[i], &gates[i]);
     }
     let mut sets: HashMap<ExprId, Stmt> = HashMap::new();
-    for (i, ((write, init), gate)) in write_ids.iter().zip(&inits).zip(&gates).enumerate() {
+    for ((write, init), gate) in write_ids.iter().zip(&inits).zip(&gates) {
         let target = ast.add_expr(Expr::Ident(gate.counter.to_string()));
         let value = ast.add_expr(Expr::Number(f64::from(init.ordinal)));
-        let set = Stmt::Expr(ast.add_expr(Expr::Assign { target, value }));
-        let set = match plans[i].as_ref().and_then(|p| scalar::after_init(ast, p)) {
-            Some(more) => Stmt::Multi(vec![set, more]),
-            None => set,
-        };
-        sets.insert(*write, set);
-    }
-    for (i, plan) in plans.iter().enumerate() {
-        if matches!(plan, Some(scalar::Plan::Seeded)) {
-            scalar::seed(ast, &mut stmts, &names[i]);
-        }
+        sets.insert(
+            *write,
+            Stmt::Expr(ast.add_expr(Expr::Assign { target, value })),
+        );
     }
     for s in stmts.iter_mut() {
         if sets.is_empty() {
@@ -152,9 +109,6 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
     }
     assert!(sets.is_empty(), "dyn_init_tdz: a counter set has no place");
     let raise = guard::raise_decl(ast, &raise);
-    let flags: Vec<Stmt> = (plans.iter().flatten())
-        .filter_map(|p| scalar::head(ast, p))
-        .collect();
     let heads: Vec<Stmt> = counters
         .into_iter()
         .map(|(_, counter)| {
@@ -167,7 +121,6 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
                 is_var: false,
             }
         })
-        .chain(flags)
         .chain(std::iter::once(raise))
         .collect();
     stmts.splice(0..0, heads);
@@ -177,10 +130,7 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
 /// The bindings with a dead zone: each written one by name with its
 /// write and initializer, sorted, and the unrun ones, sorted. Checks
 /// every deferred binding is one or the other, or a typed `var`.
-fn dead_zone_bindings(
-    ast: &Ast,
-    scalars: &HashMap<String, scalar::Kind>,
-) -> (Vec<(String, ExprId, ExprId)>, Vec<String>) {
+fn dead_zone_bindings(ast: &Ast) -> (Vec<(String, ExprId, ExprId)>, Vec<String>) {
     let mut writes: Vec<(String, ExprId, ExprId)> = ast
         .init_writes
         .iter()
@@ -212,9 +162,9 @@ fn dead_zone_bindings(
         "dyn_init_tdz: every deferred binding has an initializing write"
     );
     // a typed `var` has no dead zone (§16.2.1.6.4 binds it at instantiation)
-    writes.retain(|w| !ast.deferred_var(&w.0) || scalars.contains_key(&w.0));
+    writes.retain(|w| !ast.deferred_vars.contains(&w.0));
     let mut unrun: Vec<String> = (ast.unrun_inits.iter())
-        .filter(|n| !ast.deferred_var(n) || scalars.contains_key(*n))
+        .filter(|n| !ast.deferred_vars.contains(*n))
         .cloned()
         .collect();
     unrun.sort();

@@ -40,39 +40,6 @@ use super::{Ast, Expr, ExprId, Stmt};
 /// globals, so no table has to carry the pairing.
 pub const NS_INIT_FLAG_PREFIX: &str = "__nsinit_";
 
-/// The spelling of a `var`'s flag a namespace field's cell reads
-/// undefined off until it is set (§16.2.1.6.4 binds the `var` to
-/// undefined, so it has no dead zone): this prefix plus the binding's
-/// own name, found the same way ([`ns_var_flag`]).
-pub const NS_VAR_FLAG_PREFIX: &str = "__nsvar_";
-/// The prefix of a `var`'s flag whose plain spelling the program uses.
-const NS_VAR_FLAG_ALT_PREFIX: &str = "__nsvar$";
-
-/// The flag of the `var` `name`: [`NS_VAR_FLAG_PREFIX`] plus the name,
-/// or, where the program itself spells that, the first
-/// `__nsvar$<k>_<name>` it does not spell. Both the pass minting the
-/// flag and the lowering finding it ask here.
-pub(crate) fn ns_var_flag(ast: &Ast, name: &str) -> String {
-    let mut flag = format!("{NS_VAR_FLAG_PREFIX}{name}");
-    let mut k = 0usize;
-    while ast.source_dunder_idents.contains(&flag) {
-        k += 1;
-        flag = format!("{NS_VAR_FLAG_ALT_PREFIX}{k}_{name}");
-    }
-    flag
-}
-
-/// Whether `name` is spelled the way [`ns_var_flag`] spells a flag.
-pub(crate) fn is_ns_var_flag_spelling(name: &str) -> bool {
-    name.starts_with(NS_VAR_FLAG_PREFIX)
-        || name
-            .strip_prefix(NS_VAR_FLAG_ALT_PREFIX)
-            .is_some_and(|rest| {
-                let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-                digits > 0 && rest[digits..].starts_with('_')
-            })
-}
-
 pub fn flag_ns_tdz(ast: &mut Ast) {
     if ast.namespace_bindings.is_empty() && ast.deferred_inits.is_empty() {
         return;
@@ -109,7 +76,7 @@ pub fn flag_ns_tdz(ast: &mut Ast) {
             if let Expr::Ident(n) = ast.get_expr(*v)
                 && ast.ns_binding_fields.contains(v)
                 && (decls.get(n).is_some_and(|&j| j > i) || ast.deferred_inits.contains_key(n))
-                && !ast.deferred_var(n)
+                && !ast.deferred_vars.contains(n)
                 && !wanted.iter().any(|(_, w)| w == n)
             {
                 wanted.push((i, n.clone()));
@@ -188,7 +155,7 @@ pub(crate) fn deferred_cell_fields(ast: &Ast) -> HashSet<ExprId> {
     (ast.ns_binding_fields.iter().copied())
         .filter(|v| {
             matches!(ast.get_expr(*v), Expr::Ident(n)
-                if ast.deferred_inits.contains_key(n) && !ast.deferred_var(n))
+                if ast.deferred_inits.contains_key(n) && !ast.deferred_vars.contains(n))
         })
         .collect()
 }

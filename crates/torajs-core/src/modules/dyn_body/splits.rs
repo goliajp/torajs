@@ -19,12 +19,11 @@ use crate::ast::{Ast, Expr, Stmt};
 /// there — §16.2.1.6.4 InitializeEnvironment instantiates them before
 /// any module body runs anyway, and the waiting statements then read
 /// nothing but imports and those functions. So the module splits when
-/// - its top level declares no value besides functions and, on the walk
-///   that collects the body (`inits_wait`), single-name `let` / `const`
-///   / `var` declarations with an initializer ([`init_waits`]: the
-///   initialization waits with the body) and bare single-name `var`s, a
-///   `var` name declared by no other top-level declaration
-///   ([`vars_once`]): no class / `using`,
+/// - its top level declares no value besides functions, single-name
+///   `let` / `const` / `var` declarations with an initializer
+///   ([`init_waits`]: the initialization waits with the body) and bare
+///   single-name `var`s, a `var` name declared by no other top-level
+///   declaration ([`vars_once`]): no class / `using`,
 ///   no destructuring or multi-name declaration, no `export default`
 ///   but of an anonymous function definition (import and re-export
 ///   clauses, local export lists and type-level declarations bind no
@@ -199,19 +198,5 @@ mod tests {
         ] {
             assert!(!splits(src), "{src}");
         }
-    }
-
-    #[test]
-    fn a_later_walk_splits_only_around_functions() {
-        for src in [
-            "const k = 1;\nconsole.log(k);\n",
-            "let n = 0;\n",
-            "var r = 1;\n",
-            "var u;\n",
-            "export let v = 0;\n",
-        ] {
-            assert!(!split_as(src, false), "{src}");
-        }
-        assert!(split_as("function f() {}\nconsole.log(f());\n", false));
     }
 }

@@ -1878,7 +1878,6 @@ name = "torajs-tls"
 version = "0.1.0"
 dependencies = [
  "torajs-crypto",
- "torajs-x509",
 ]
 
 [[package]]

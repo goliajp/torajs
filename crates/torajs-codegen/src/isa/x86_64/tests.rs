@@ -123,7 +123,7 @@ fn an_instruction_is_reported_where_it_sits() {
     f.blocks[0].term = Terminator::Br(BlockId(1));
     f.blocks[1].insts.push(Inst {
         result: Some(ValueId(1)),
-        kind: InstKind::GlobalRef("g".into()),
+        kind: InstKind::Call(torajs_core::ssa::FuncId(0), vec![v(0)]),
         origin: None,
     });
     let err = X86_64::compile_function(&f).map(|c| c.bytes);

@@ -18,7 +18,7 @@ use super::free_vars_hoisted_names::{hoist_annexb_fn_names, hoist_list_names, ho
 use super::{Ast, ExprId, Param, Stmt};
 
 mod sites;
-pub(crate) use sites::{ScopedRef, foreign_ref_sites, scoped_refs, top_ref_frames, top_ref_sites};
+pub(crate) use sites::{ScopedRef, foreign_ref_sites, scoped_refs, top_ref_sites};
 
 /// Free-variable analysis for an arrow fn body. Returns a deterministic,
 /// de-duplicated list of identifier names referenced in the body that are

@@ -51,16 +51,16 @@
 //! statement that can run. A switch CaseBlock's own bindings are
 //! settled by `switch_tdz_flag`.
 
+use std::collections::{HashMap, HashSet};
+
 use super::desugar_generators_tdz_flag::{
     Site, collect_sites_expr, collect_sites_stmt, rewrite_sites,
 };
 use super::{Ast, Expr, ExprId, Stmt};
+use crate::ast_refs::{idents_in_expr, idents_in_stmt};
 
 mod descend;
-mod reach;
-pub(super) mod var_flag;
 use descend::descend;
-use reach::{first_runnable, reachable_fns};
 
 /// Entry — every statement list of the program, outer lists first so a
 /// closure body is still in the arena while the list around it scans.
@@ -68,8 +68,6 @@ pub fn flag_closure_tdz(ast: &mut Ast) {
     let mut counter = 0usize;
     let mut stmts = std::mem::take(&mut ast.stmts);
     flag_list(ast, &mut stmts, &mut counter);
-    let bound = super::var_hoist::script_bound_names(ast, &stmts);
-    var_flag::flag_vars(ast, &mut stmts, &bound, &mut counter);
     ast.stmts = stmts;
 }
 
@@ -92,7 +90,6 @@ fn flag_list(ast: &mut Ast, stmts: &mut Vec<Stmt>, counter: &mut usize) {
         // (§8.1.1.1 step 4; §16.1.7 step 16); it has no initializer
         // expression of its own to scan.
         let (name, init) = match at(stmts, &paths[j]) {
-            Stmt::LetDecl { name, init, .. } if ast.var_without_dead_zone(name, *init) => continue,
             Stmt::LetDecl {
                 name,
                 init,
@@ -198,6 +195,76 @@ fn splice_class_multis(stmts: &mut Vec<Stmt>) {
     }
 }
 
+/// The named functions of the list (path indices) a call ahead of the
+/// declaration at path `j` can reach: named from the statements before
+/// it or from its initializer `init`, then transitively from the bodies
+/// of the functions reached (a closure held in a body counts with the
+/// body). Function declarations ahead of `j` contribute nothing by
+/// standing there — hoisted and inert, they run only when called.
+/// Compiler-minted (`__`) functions are not user functions a program
+/// names.
+fn reachable_fns(
+    ast: &Ast,
+    stmts: &[Stmt],
+    paths: &[Vec<usize>],
+    j: usize,
+    init: Option<ExprId>,
+) -> Vec<usize> {
+    let fns: HashMap<&str, usize> = paths
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| match at(stmts, p) {
+            Stmt::FnDecl { name, .. } if !name.starts_with("__") => Some((name.as_str(), i)),
+            _ => None,
+        })
+        .collect();
+    if fns.is_empty() {
+        return Vec::new();
+    }
+    let none: HashSet<String> = HashSet::new();
+    let mut names: HashSet<String> = HashSet::new();
+    for p in &paths[..j] {
+        let s = at(stmts, p);
+        if !matches!(s, Stmt::FnDecl { .. }) {
+            idents_in_stmt(ast, s, &none, &mut names);
+        }
+    }
+    if let Some(init) = init {
+        idents_in_expr(ast, init, &none, &mut names);
+    }
+    let mut reached: Vec<usize> = Vec::new();
+    let mut work: Vec<usize> = fns
+        .iter()
+        .filter(|(n, _)| names.contains(**n))
+        .map(|(_, i)| *i)
+        .collect();
+    while let Some(i) = work.pop() {
+        if reached.contains(&i) {
+            continue;
+        }
+        reached.push(i);
+        let mut body: HashSet<String> = HashSet::new();
+        idents_in_stmt(ast, at(stmts, &paths[i]), &none, &mut body);
+        work.extend(
+            fns.iter()
+                .filter(|(n, _)| body.contains(**n))
+                .map(|(_, k)| *k),
+        );
+    }
+    reached.sort_unstable();
+    reached
+}
+
+/// The first path whose statement can run — a function declaration is
+/// hoisted and runs only when called, so a flag declared ahead of this
+/// statement is initialized before any body reads it.
+fn first_runnable(stmts: &[Stmt], paths: &[Vec<usize>]) -> usize {
+    paths
+        .iter()
+        .position(|p| !matches!(at(stmts, p), Stmt::FnDecl { .. }))
+        .unwrap_or(0)
+}
+
 /// Index paths through `Multi` groups: the list is scanned as the one
 /// scope it is without being restructured.
 pub(super) fn flat_paths(stmts: &[Stmt], prefix: &mut Vec<usize>, out: &mut Vec<Vec<usize>>) {
@@ -240,7 +307,7 @@ pub(super) fn wrap(s: &mut Stmt, f: impl FnOnce(Stmt) -> Vec<Stmt>) {
 
 /// Can running this statement call a closure? `true` only when it
 /// provably cannot.
-pub(super) fn stmt_inert(ast: &Ast, s: &Stmt) -> bool {
+fn stmt_inert(ast: &Ast, s: &Stmt) -> bool {
     match s {
         Stmt::FnDecl { .. } | Stmt::TypeDecl { .. } => true,
         Stmt::LetDecl { init, .. } | Stmt::Expr(init) => expr_inert(ast, *init),

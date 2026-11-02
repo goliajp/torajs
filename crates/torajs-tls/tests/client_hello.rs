@@ -23,11 +23,10 @@ const CLIENT_X25519_PUBLIC: &str =
 /// make, worked out from the trace text by a separate script that shares
 /// no code with the crate or with the rewriting below.
 const TRACE_HELLO_AS_SENT: &str = "\
-    010000950303cb34ecb1e78163ba1c38c6dacb196a6dffa21a8d9912ec18a2ef6283024dece7\
-    000006130113031302010000660000000b0009000006736572766572000a00060004001d0017\
+    0100008f0303cb34ecb1e78163ba1c38c6dacb196a6dffa21a8d9912ec18a2ef6283024dece7\
+    000006130113031302010000600000000b0009000006736572766572000a00060004001d0017\
     003300260024001d002099381de560e4bd43d23d8e435a7dbafeb3c06e51c13cae4d5413691e\
-    529aaf2c002b0003020304000d0012001004030503080408050806040105010601001c000240\
-    01";
+    529aaf2c002b0003020304000d0012001004030503080408050806040105010601";
 
 /// The P-256 seed drawn after the X25519 key; §3 never uses it.
 const P256_SEED: [u8; 32] = [0x5e; 32];
@@ -48,7 +47,7 @@ fn trace_hello() -> ClientHello<'static> {
 
 /// RFC 8448 §3's `ClientHello` is the one this crate sends with the same
 /// random values, server name "server" and an empty `legacy_session_id`,
-/// once the trace's offers this crate does not make are taken out: three
+/// once the trace's offers this crate does not make are taken out: four
 /// extensions, seven of its nine groups and seven of its fifteen
 /// signature schemes. Everything else matches byte for byte, in the
 /// trace's order.
@@ -84,14 +83,14 @@ fn rfc8448_client_hello() {
                 dropped_schemes = dropped;
                 expected_exts.push((ty, list));
             }
-            // server_name, key_share, supported_versions,
-            // record_size_limit, as they are
-            0x0000 | 0x0033 | 0x002b | 0x001c => expected_exts.push((ty, data)),
+            // server_name, key_share, supported_versions, as they are
+            0x0000 | 0x0033 | 0x002b => expected_exts.push((ty, data)),
             _ => dropped_exts.push(ty),
         }
     }
-    // renegotiation_info, session_ticket, psk_key_exchange_modes
-    assert_eq!(dropped_exts, [0xff01, 0x0023, 0x002d]);
+    // renegotiation_info, session_ticket, psk_key_exchange_modes,
+    // record_size_limit
+    assert_eq!(dropped_exts, [0xff01, 0x0023, 0x002d, 0x001c]);
     // secp384r1, secp521r1, ffdhe2048..ffdhe8192
     assert_eq!(
         dropped_groups,
@@ -110,7 +109,7 @@ fn rfc8448_client_hello() {
     let (our_head, our_exts) = split(ours);
     assert_eq!(our_head, head);
     let types: Vec<u16> = our_exts.iter().map(|(t, _)| *t).collect();
-    assert_eq!(types, [0x0000, 0x000a, 0x0033, 0x002b, 0x000d, 0x001c]);
+    assert_eq!(types, [0x0000, 0x000a, 0x0033, 0x002b, 0x000d]);
 }
 
 #[test]
