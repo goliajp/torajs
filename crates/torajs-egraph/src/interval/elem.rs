@@ -122,6 +122,8 @@ pub(crate) struct ArrayClasses {
     /// write its header: the passes read the words again after every
     /// call (`load_licm::reread`) or leave the array alone.
     pub(crate) leaked: HashSet<ValueId>,
+    /// The keys of `class` and `base`, by value id.
+    pub(crate) named: Vec<bool>,
 }
 
 /// The escape discipline of [`collect`] on its own, for the header
@@ -233,6 +235,7 @@ pub(super) fn analyze(func: &Function, callee_names: &[String], header: bool) ->
         live,
         writes,
         reads,
+        tracked: named,
         ..
     } = scan;
     let leaked = if header {
@@ -247,6 +250,7 @@ pub(super) fn analyze(func: &Function, callee_names: &[String], header: bool) ->
             base,
             live,
             leaked,
+            named,
         },
         writes,
         reads,

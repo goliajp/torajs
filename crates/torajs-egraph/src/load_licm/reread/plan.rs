@@ -25,7 +25,10 @@ pub(super) struct Word {
 
 pub(super) fn names_array(op: &Operand, a: ValueId, classes: &ArrayClasses) -> bool {
     match op {
-        Operand::Value(v) => classes.class.get(v) == Some(&a) || classes.base.get(v) == Some(&a),
+        Operand::Value(v) => {
+            classes.named.get(v.0 as usize) == Some(&true)
+                && (classes.class.get(v) == Some(&a) || classes.base.get(v) == Some(&a))
+        }
         _ => false,
     }
 }
