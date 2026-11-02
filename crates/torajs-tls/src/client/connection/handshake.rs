@@ -198,13 +198,15 @@ fn after_handshake<V>(
             link.rx = Some(rx);
             link.rx_update_requested = false;
             // the server's key is new, so a KeyUpdate of the client's not
-            // sent yet must not ask for another, and it answers any number
-            // of requests (§4.6.3); after close_notify the client sends
-            // nothing more
+            // sent yet must not ask for another; it answers any number of
+            // requests. Otherwise the answer waits for the client's next
+            // application data, so that requests received while the
+            // client is silent get one answer (§4.6.3). After
+            // close_notify the client sends nothing more.
             if let Some(request) = link.key_update.as_mut() {
                 *request = false;
             } else if requested && link.closing == Closing::Open {
-                link.key_update = Some(false);
+                link.answer_due = true;
             }
             Ok(())
         }

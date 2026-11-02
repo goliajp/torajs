@@ -22,7 +22,8 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
     /// or a record the client owes the server waits for room.
     ///
     /// Before handing out room under a key that nears its limit (§5.5),
-    /// the client sends a `KeyUpdate` and switches to the next key.
+    /// or when the server asked for a `KeyUpdate` (§4.6.3), the client
+    /// sends one and switches to the next key.
     ///
     /// # Errors
     ///
@@ -31,9 +32,11 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
     pub fn write_plain(&mut self) -> Result<&mut [u8], Error> {
         self.check_writable()?;
         self.link.offer = None;
-        if let (Some(tx), Some(suite)) = (&self.link.tx, self.link.suite)
-            && key_worn_out(tx, suite.aead())
-        {
+        let worn = matches!(
+            (&self.link.tx, self.link.suite),
+            (Some(tx), Some(suite)) if key_worn_out(tx, suite.aead())
+        );
+        if worn || self.link.answer_due {
             self.link.key_update.get_or_insert(false);
         }
         self.flush()?;

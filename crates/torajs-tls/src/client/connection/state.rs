@@ -148,6 +148,9 @@ pub(super) struct Link<'c, 'b> {
     pub(super) max_content: usize,
     /// A `KeyUpdate` to send; `true` when it asks the server for one.
     pub(super) key_update: Option<bool>,
+    /// The server asked for a `KeyUpdate`, which the client owes before
+    /// its next application data (§4.6.3).
+    pub(super) answer_due: bool,
     /// The client asked the server to update the key it sends under.
     pub(super) rx_update_requested: bool,
     pub(super) peer_closed: bool,
@@ -170,6 +173,7 @@ impl<'b> Link<'_, 'b> {
             alpn: None,
             max_content: MAX_PLAINTEXT_LEN,
             key_update: None,
+            answer_due: false,
             rx_update_requested: false,
             peer_closed: false,
             closing: Closing::Open,

@@ -141,18 +141,25 @@ fn a_whole_connection_against_an_independent_server() {
     feed(&mut c, &seal(&mut server_tx, APP, b"hello")).unwrap();
     assert_eq!(read_all(&mut c), b"hello");
 
-    // the server updates its key and asks for the client's
+    // the server updates its key and asks for the client's, which goes
+    // out before the client's next application data (§4.6.3)
     feed(&mut c, &seal(&mut server_tx, HS, &[24, 0, 0, 1, 1])).unwrap();
-    let update = open_all(&mut server_rx, &drain(&mut c));
-    assert_eq!(update, [(HS, vec![24, 0, 0, 1, 0])]);
+    assert!(c.send_buf().is_empty());
     let mut server_tx = cipher(SERVER_AP_1_KEY, SERVER_AP_1_IV);
-    let mut server_rx = cipher(CLIENT_AP_1_KEY, CLIENT_AP_1_IV);
     feed(&mut c, &seal(&mut server_tx, APP, b"again")).unwrap();
     assert_eq!(read_all(&mut c), b"again");
     write(&mut c, b"bye");
     c.close().unwrap();
+    let out = drain(&mut c);
+    // a KeyUpdate record: header, message, content type, tag
+    let (update, rest) = out.split_at(5 + 5 + 1 + 16);
+    assert_eq!(
+        open_all(&mut server_rx, update),
+        [(HS, vec![24, 0, 0, 1, 0])]
+    );
+    let mut server_rx = cipher(CLIENT_AP_1_KEY, CLIENT_AP_1_IV);
     let alert = (ContentType::Alert, vec![1, 0]);
-    let last = open_all(&mut server_rx, &drain(&mut c));
+    let last = open_all(&mut server_rx, rest);
     assert_eq!(last, [(APP, b"bye".to_vec()), alert.clone()]);
     feed(&mut c, &seal(&mut server_tx, ContentType::Alert, &alert.1)).unwrap();
     assert!(c.peer_closed());

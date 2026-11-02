@@ -207,6 +207,7 @@ pub(super) fn flush<V>(state: &mut State<'_, V>, link: &mut Link<'_, '_>) -> Res
             return Ok(());
         }
         link.key_update = None;
+        link.answer_due = false;
         link.tx = state.next_client_key(link.cpu);
     }
     if link.closing == Closing::Due {

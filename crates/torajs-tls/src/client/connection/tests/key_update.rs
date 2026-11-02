@@ -17,12 +17,13 @@ fn a_key_update_switches_the_servers_key_and_is_answered_when_asked() {
     feed(&mut c, &peer.seal(APP, b"a")).unwrap();
     assert_eq!(read_all(&mut c), b"a");
 
-    // asked twice before the client writes: one KeyUpdate answers both
-    let mut two = peer.seal(HS, &[24, 0, 0, 1, 1]);
-    peer.next_tx();
-    two.extend(peer.seal(HS, &[24, 0, 0, 1, 1]));
-    peer.next_tx();
-    feed(&mut c, &two).unwrap();
+    // asked twice, in separate reads, before the client writes: nothing
+    // goes out until then, and one KeyUpdate answers both (§4.6.3)
+    for _ in 0..2 {
+        feed(&mut c, &peer.seal(HS, &[24, 0, 0, 1, 1])).unwrap();
+        peer.next_tx();
+        assert!(c.send_buf().is_empty());
+    }
     write(&mut c, b"b");
     let out = drain(&mut c);
     let mut first = peer.open_all(&out[..27]);
