@@ -72,11 +72,11 @@ fn forwarded_requests(
 ) -> (Vec<NamedImport>, Vec<String>) {
     let mut out_named: Vec<NamedImport> = Vec::new();
     let mut out_defaults: Vec<String> = Vec::new();
-    // a namespace request reads the local binding through its field
-    // (`claim_exported_import_bindings`)
-    if req.ns.is_some() {
-        return (out_named, out_defaults);
-    }
+    // a namespace request reads a named face's local binding through its
+    // field (`claim_exported_import_bindings`), but its default binding —
+    // the importer's own, or the synthetic one the field and a later
+    // `import d` bind to — still has to land
+    let ns = req.ns.is_some();
     let imports = named
         .iter()
         .map(|(orig, alias)| (orig.as_str(), alias.as_deref().unwrap_or(orig)))
@@ -89,7 +89,7 @@ fn forwarded_requests(
         for f in std::iter::once(face).chain(others) {
             let finals: Vec<&str> = if f == "default" {
                 req.default_alias.as_deref().into_iter().collect()
-            } else if req.want.contains(f.as_str()) {
+            } else if !ns && req.want.contains(f.as_str()) {
                 req.rename
                     .get(f.as_str())
                     .cloned()
