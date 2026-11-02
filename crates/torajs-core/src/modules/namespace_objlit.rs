@@ -47,11 +47,12 @@ mod captured;
 /// §16.2.1.10 GetModuleNamespace makes it. Making it earlier cannot be
 /// observed, as every field is a cell over its binding. The object a
 /// module was first walked under (`alias_by_path`) therefore goes in
-/// FRONT of that module's own statements, or of an importer's that
-/// runs ahead of them in an import cycle (§16.2.1.6.4 binds the
-/// importer's namespace before any body runs); its fields over bindings
-/// declared after it are cells (`ns_live_exports`) that know their dead
-/// zone (`ns_tdz_flag`).
+/// FRONT of that module's own statements, or of those of a module
+/// that reaches it through its requests and runs ahead of them in an
+/// import cycle (§16.2.1.6.4 binds the importer's namespace before any
+/// body runs, also one reached through `export * as`); its fields over
+/// bindings declared after it are cells (`ns_live_exports`) that know
+/// their dead zone (`ns_tdz_flag`).
 /// Every other static object — one nobody's own module claims — lands
 /// after every module's statements, as before. A candidate's object
 /// goes at the program's head whether or not its module claims it: a
@@ -131,15 +132,27 @@ fn own_starts<'a>(
     section_start: &HashMap<PathBuf, usize>,
     graph: &ModuleGraph,
 ) -> HashMap<&'a str, usize> {
-    // a module's section, or the section of a module requesting it that
-    // runs first (an import cycle), whichever is earlier
-    let mut first_reader: HashMap<&PathBuf, usize> =
+    // a module's section, or the section of a module reaching it through
+    // its requests that runs first (an import cycle), whichever is
+    // earlier: the reader may get the object through a chain of
+    // re-exports (`export * as ns`) rather than requesting the module.
+    // Walked from the earliest section on, the first walk to reach a
+    // module carries its earliest reader.
+    let mut by_start: Vec<(&PathBuf, usize)> =
         section_start.iter().map(|(p, &at)| (p, at)).collect();
-    for (importer, &at) in section_start {
-        for dep in graph.eval_requests(importer) {
-            if let Some(first) = first_reader.get_mut(dep) {
-                *first = (*first).min(at);
+    by_start.sort_by_key(|&(_, at)| at);
+    let mut first_reader: HashMap<&PathBuf, usize> = HashMap::new();
+    let mut seen: HashSet<&PathBuf> = HashSet::new();
+    for (root, at) in by_start {
+        let mut stack = vec![root];
+        while let Some(m) = stack.pop() {
+            if !seen.insert(m) {
+                continue;
             }
+            if section_start.contains_key(m) {
+                first_reader.insert(m, at);
+            }
+            stack.extend(graph.eval_requests(m));
         }
     }
     // one alias may name several modules' objects when modules spell
