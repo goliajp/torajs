@@ -77,7 +77,8 @@ and the layers it is built from:
   itself), sends the dummy `change_cipher_spec` of the middlebox
   compatibility mode before its second flight and drops the server's
   (§D.4), then carries application data, `KeyUpdate` (`key_update`, and
-  answers to the server's) and `close_notify` (`close`).
+  answers to the server's) and `close_notify` (`close`), and exports
+  keying material (`export_keying_material`, §7.5).
 - `CipherSuite`, `NamedGroup` and `SignatureScheme`: the cipher suites
   (§B.4), key exchange groups (§4.2.7) and signature schemes (§4.2.3)
   this crate implements, and their code points.

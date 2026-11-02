@@ -223,6 +223,28 @@ impl<'c, 'b, V: ServerCertVerifier> Connection<'c, 'b, V> {
         self.link.alpn
     }
 
+    /// Keying material exported from the connection (RFC 8446 §7.5):
+    /// `TLS-Exporter(label, context, out.len())` written into `out`. An
+    /// empty `context` is the same as none. It stays available after
+    /// `close_notify` either way.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidCall`] before the handshake completes or for an
+    /// empty `label` (`HkdfLabel.label` is `opaque<7..255>`, RFC 8446 §7.1);
+    /// [`Error::MessageTooLong`] when `label` is longer than 249 bytes or
+    /// `out` longer than 255 times the hash length of the cipher suite;
+    /// the connection's error once it failed.
+    pub fn export_keying_material(
+        &self,
+        label: &[u8],
+        context: &[u8],
+        out: &mut [u8],
+    ) -> Result<(), Error> {
+        self.check_failed()?;
+        self.state.export(label, context, out)
+    }
+
     fn check_failed(&self) -> Result<(), Error> {
         match self.state {
             State::Failed(error) => Err(error),

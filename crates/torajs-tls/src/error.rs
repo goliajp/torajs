@@ -58,7 +58,8 @@ pub enum Error {
     /// connection must be closed without an alert.
     SequenceExhausted,
     /// A message or field to send is longer than its length prefix or the
-    /// record layer allows.
+    /// record layer allows; also an exporter label or output longer than
+    /// `HkdfLabel` or HKDF allows (§7.5).
     MessageTooLong,
     /// A buffer given by the caller is too small for what has to be
     /// written into it; for the receive buffer of a

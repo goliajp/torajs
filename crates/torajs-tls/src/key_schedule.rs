@@ -60,6 +60,7 @@
 //! let _ = secret.traffic_key(Suite::AES_256_GCM_SHA384);
 //! ```
 
+mod exporter;
 mod secret;
 mod suite;
 mod traffic;
@@ -68,6 +69,7 @@ mod transcript;
 use torajs_crypto::Digest;
 use torajs_crypto::sha2::{Sha256, Sha384};
 
+pub(crate) use exporter::export_keying_material;
 pub use secret::Secret;
 use secret::labels;
 pub use suite::Suite;

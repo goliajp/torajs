@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not implement.
 - `Error::source` returns the `torajs_x509::Error` held by
   `Error::Certificate`.
+- `client::Connection::export_keying_material`: the exporter of
+  RFC 8446 §7.5, from the end of the handshake on. The connection keeps
+  the exporter master secret for it, wiped on drop.
 - `torajs_crypto` re-exported as `torajs_tls::torajs_crypto`, since its
   types (`CpuFeatures`, `EntropySource`, the hashes) appear in this
   crate's API.

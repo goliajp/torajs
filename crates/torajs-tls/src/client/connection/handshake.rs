@@ -172,13 +172,14 @@ fn read_flight<'c, H: HashAlgorithm, V: ServerCertVerifier>(
         link.max_content = usize::from(limit) - 1;
     }
     let suite = flight.suite();
-    let (client, server) = done.into_traffic_secrets();
+    let (client, server, exporter) = done.into_connection_secrets();
     link.rx = Some(server.traffic_key(suite).record_cipher(link.cpu));
     link.tx = Some(client.traffic_key(suite).record_cipher(link.cpu));
     Ok(Some(Traffic {
         suite,
         client,
         server,
+        exporter,
     }))
 }
 

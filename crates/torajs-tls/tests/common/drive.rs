@@ -167,6 +167,7 @@ pub fn check_failed<V: ServerCertVerifier>(c: &mut Connection<'_, '_, V>, error:
     assert_eq!(c.read_ack(0), Err(error));
     assert_eq!(c.write_plain().err(), Some(error));
     assert_eq!(c.key_update(KeyUpdateRequest::NotRequested), Err(error));
+    assert_eq!(c.export_keying_material(b"x", b"", &mut [0; 8]), Err(error));
     assert_eq!(c.close(), Err(error));
     // the alert, if any, can still go out
     while !c.send_buf().is_empty() {

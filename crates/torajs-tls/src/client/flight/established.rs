@@ -93,6 +93,17 @@ impl<'c, H: HashAlgorithm> Established<'c, H> {
     pub fn into_traffic_secrets(self) -> (TrafficSecret<H>, TrafficSecret<H>) {
         (self.client_application, self.server_application)
     }
+
+    /// The application traffic secrets as
+    /// [`into_traffic_secrets`](Self::into_traffic_secrets) gives them,
+    /// and the exporter master secret.
+    pub(crate) fn into_connection_secrets(self) -> (TrafficSecret<H>, TrafficSecret<H>, Secret<H>) {
+        (
+            self.client_application,
+            self.server_application,
+            self.exporter,
+        )
+    }
 }
 
 impl<H: HashAlgorithm> fmt::Debug for Established<'_, H> {

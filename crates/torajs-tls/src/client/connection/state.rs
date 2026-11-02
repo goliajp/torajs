@@ -10,7 +10,9 @@ use crate::alert::AlertDescription;
 use crate::cipher_suite::CipherSuite;
 use crate::client::{ClientHello, ServerFlight};
 use crate::error::Error;
-use crate::key_schedule::{HashAlgorithm, Suite, TrafficSecret, Transcript};
+use crate::key_schedule::{
+    HashAlgorithm, Secret, Suite, TrafficSecret, Transcript, export_keying_material,
+};
 use crate::record::{AeadAlgorithm, MAX_PLAINTEXT_LEN, RecordCipher};
 
 /// Where the connection stands. The hash of the key schedule is known
@@ -68,6 +70,16 @@ impl<V> State<'_, V> {
         }
     }
 
+    /// `TLS-Exporter(label, context, out.len())` (§7.5), once the
+    /// handshake is complete.
+    pub(super) fn export(&self, label: &[u8], context: &[u8], out: &mut [u8]) -> Result<(), Error> {
+        match self {
+            State::Traffic256(t) => export_keying_material(&t.exporter, label, context, out),
+            State::Traffic384(t) => export_keying_material(&t.exporter, label, context, out),
+            _ => Err(Error::InvalidCall),
+        }
+    }
+
     /// The next generation of the server's application traffic key.
     pub(super) fn next_server_key(&mut self, cpu: CpuFeatures) -> Option<RecordCipher> {
         match self {
@@ -91,11 +103,12 @@ pub(super) struct Hello<'c, V> {
 }
 
 /// The application traffic secrets of both directions, kept for their
-/// next generations.
+/// next generations, and the exporter master secret (§7.5).
 pub(super) struct Traffic<H: HashAlgorithm> {
     pub(super) suite: Suite<H>,
     pub(super) client: TrafficSecret<H>,
     pub(super) server: TrafficSecret<H>,
+    pub(super) exporter: Secret<H>,
 }
 
 impl<H: HashAlgorithm> Traffic<H> {

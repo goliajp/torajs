@@ -16,7 +16,7 @@ use super::{Connection, KeyUpdateRequest};
 use crate::alert::AlertDescription;
 use crate::client::ServerCertVerifier;
 use crate::error::Error;
-use crate::key_schedule::{EarlySecret, Suite, TrafficSecret};
+use crate::key_schedule::{EarlySecret, MasterSecret, Suite, TrafficSecret};
 use crate::record::{ContentType, MIN_BUFFER_LEN, RecordCipher};
 
 struct AcceptAll;
@@ -37,12 +37,16 @@ const SUITE: Suite<Sha256> = Suite::AES_128_GCM_SHA256;
 const CPU: CpuFeatures = CpuFeatures::portable();
 
 fn secrets() -> (TrafficSecret<Sha256>, TrafficSecret<Sha256>) {
-    let master = EarlySecret::<Sha256>::new()
-        .into_handshake_secret(&[7; 32])
-        .into_master_secret();
+    let master = master();
     let client = master.client_application_traffic_secret(&[1; 32]);
     let server = master.server_application_traffic_secret(&[2; 32]);
     (client, server)
+}
+
+fn master() -> MasterSecret<Sha256> {
+    EarlySecret::<Sha256>::new()
+        .into_handshake_secret(&[7; 32])
+        .into_master_secret()
 }
 
 fn cipher(secret: &TrafficSecret<Sha256>) -> RecordCipher {
@@ -120,6 +124,7 @@ fn connected<'b>(recv: &'b mut [u8], send: &'b mut [u8]) -> Conn<'b> {
             suite: SUITE,
             client,
             server,
+            exporter: master().exporter_master_secret(&[3; 32]),
         }),
         link,
     }

@@ -33,6 +33,10 @@ fn whole_trace(chunk: usize) {
     let mut c = Connection::from_sha256_flight(flight, CPU, &mut r, &mut s).unwrap();
     assert!(c.is_handshaking());
     assert_eq!(c.cipher_suite(), Some(CipherSuite::Aes128GcmSha256));
+    assert_eq!(
+        c.export_keying_material(b"label", b"", &mut [0; 32]),
+        Err(Error::InvalidCall)
+    );
 
     // the server's flight; the client answers with its Finished alone,
     // the trace's client being out of the compatibility mode
@@ -40,6 +44,7 @@ fn whole_trace(chunk: usize) {
     assert!(!c.is_handshaking());
     assert_eq!(drain(&mut c), hex(CLIENT_FINISHED_RECORD));
     assert_eq!(c.alpn(), None);
+    check_exporter(&c);
 
     // the NewSessionTicket is checked and dropped
     feed_in(&mut c, &hex(SERVER_NST_RECORD), chunk).unwrap();
@@ -59,6 +64,50 @@ fn whole_trace(chunk: usize) {
     assert!(c.peer_closed());
     assert_eq!(c.error(), None);
     assert!(c.recv_buf().is_empty());
+    check_exporter(&c);
+}
+
+/// The expected values were computed outside this crate with Python's
+/// `hashlib` and `hmac`, from the trace's exporter_master_secret
+/// (fe22f881...d3cf50) by RFC 8446 §7.5 and RFC 5869.
+fn check_exporter<V: torajs_tls::client::ServerCertVerifier>(c: &Connection<'_, '_, V>) {
+    let label = b"EXPERIMENTAL torajs";
+    // two HKDF-Expand blocks
+    let mut out = [0; 42];
+    c.export_keying_material(label, b"context", &mut out)
+        .unwrap();
+    assert_eq!(
+        out[..],
+        hex("8c21a1f99aa6963361001a0c6749861f5192553f625a25fa9c95aafa9cdbdbf56cc18958fc00185f6bc7")
+    );
+    let mut out = [0; 32];
+    c.export_keying_material(label, b"", &mut out).unwrap();
+    assert_eq!(
+        out[..],
+        hex("b76197889058de2197ace9d10206c22c82118ccecbf443f19452303f0fa922f3")
+    );
+    // the limits of HkdfLabel and HKDF-Expand
+    assert_eq!(
+        c.export_keying_material(b"", b"", &mut out),
+        Err(Error::InvalidCall)
+    );
+    let mut long = [0; 255 * 32 + 1];
+    assert_eq!(
+        c.export_keying_material(label, b"", &mut long),
+        Err(Error::MessageTooLong)
+    );
+    assert_eq!(
+        c.export_keying_material(label, b"", &mut long[..255 * 32]),
+        Ok(())
+    );
+    assert_eq!(
+        c.export_keying_material(&[b'a'; 250], b"", &mut out),
+        Err(Error::MessageTooLong)
+    );
+    assert_eq!(
+        c.export_keying_material(&[b'a'; 249], b"", &mut out),
+        Ok(())
+    );
 }
 
 #[test]
