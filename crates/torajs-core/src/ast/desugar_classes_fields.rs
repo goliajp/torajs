@@ -16,8 +16,9 @@
 //!     after every top-level definition completed — so its parent may
 //!     sit anywhere in the index; the flattening fixpoint below is
 //!     its order authority (a truly missing parent still panics).
-//!   * a subclass may redeclare a parent field of the same type (it
-//!     keeps the parent's slot); one of another type is still refused.
+//!   * a subclass may redeclare a parent field whose slot its type fits
+//!     (it keeps the parent's slot, `desugar_classes_field_redecl`); a
+//!     wider or unknown type is still refused.
 //!
 //! Both validations panic on violation (preserving pre-extract
 //! behavior). Body verbatim — pure data computation, no `&mut Ast`
@@ -68,7 +69,7 @@ pub(super) fn compute_full_fields(
         let before = pending.len();
         let mut next: Vec<&ClassIndexEntry> = Vec::new();
         for entry in pending {
-            let (_, cname, _tp, parent, fields, _, ctor, _, _, _) = entry;
+            let (_, cname, _tp, parent, fields, _, _, _, _, _) = entry;
             if let Some(p) = parent
                 && !full_fields.contains_key(p)
             {
@@ -120,20 +121,22 @@ pub(super) fn compute_full_fields(
             let inherited = combined.len();
             for (fn_, ft) in fields {
                 if let Some(at) = combined.iter().position(|(n, _)| n == fn_) {
-                    // a redeclared inherited field of the same type keeps the
-                    // parent's slot: [[DefineOwnProperty]] over an existing data
-                    // property leaves its place in the key order, and the
-                    // subclass initializer runs after super() and overwrites it;
-                    // one without an initializer defines `undefined`, which the
-                    // parent's slot type may not hold, so it stays refused
-                    if at < inherited && combined[at].1 == *ft && initializes(ast, ctor, fn_) {
+                    // a redeclared inherited field keeps the parent's slot
+                    // (`desugar_classes_field_redecl`)
+                    if at < inherited
+                        && super::desugar_classes_field_redecl::keeps_parent_slot(
+                            &combined[at].1,
+                            ft,
+                        )
+                    {
                         continue;
                     }
                     if at < inherited {
                         panic!(
-                            "M5.2: subclass `{cname}` redeclares parent field `{}` — \
-                             not yet supported",
-                            fn_.lossy()
+                            "M5.2: subclass `{cname}` redeclares parent field `{}: {}` as \
+                             `{ft}` — not yet supported",
+                            fn_.lossy(),
+                            combined[at].1
                         );
                     }
                     // Not an inheritance problem at all: the class declares
@@ -162,22 +165,4 @@ pub(super) fn compute_full_fields(
         pending = next;
     }
     full_fields
-}
-
-/// Whether the constructor's spliced instance field initializers assign
-/// the field `name`.
-fn initializes(ast: &Ast, ctor: &Option<crate::ast::ClassCtor>, name: &PropKey) -> bool {
-    let Some(c) = ctor else { return false };
-    let name = name.lossy();
-    c.body[super::hoist_gen_fn_exprs_self_write::ctor_field_inits(ast, &c.body)]
-        .iter()
-        .any(|s| {
-            let crate::ast::Stmt::Expr(e) = s else {
-                return false;
-            };
-            let crate::ast::Expr::Assign { target, .. } = ast.get_expr(*e) else {
-                return false;
-            };
-            matches!(ast.get_expr(*target), crate::ast::Expr::Member { name: n, .. } if *n == name)
-        })
 }

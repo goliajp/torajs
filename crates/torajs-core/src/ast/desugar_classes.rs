@@ -89,6 +89,7 @@ pub fn desugar_classes(ast: &mut Ast) {
     // class is already carrying its `super(…)` body, and before the
     // freeze so the later passes all see the same set.
     super::desugar_classes_ctor_return::collect(ast, &class_index);
+    super::desugar_classes_field_redecl::define_bare_redeclared(ast, &mut class_index);
     let class_index = class_index;
 
     // M-OO.6 — abstract-class collection + validation extracted to
