@@ -27,7 +27,9 @@ pub(super) enum Redecl {
 /// How a redeclaration as `own` of an inherited field typed `parent`
 /// treats the parent's slot. `own` fits it when it is the same type,
 /// the parent's is `any`, or each member of `own` is a member of the
-/// parent's union.
+/// parent's union. An optional parent slot (`x?: number`) is no
+/// exception: the subclass takes the parent's plain optional mark for
+/// it, so both views store and read it in one encoding.
 ///
 /// Between primitive types, a member of `own` outside the parent's
 /// union (`x: string` over `x: number`, `x: number | string` over
@@ -49,14 +51,7 @@ pub(super) fn redeclared(parent: &str, own: &str) -> Redecl {
             false => Redecl::Unsupported,
         };
     }
-    // a subclass's own write into an inherited optional slot is stored
-    // in another encoding than the parent's read expects (`x?: number`
-    // written `4` reads back NaN through the parent), so a narrower
-    // redeclaration is not admitted there yet
-    match wrapped(parent, "__nullable(") {
-        Some(_) => Redecl::Unsupported,
-        None => Redecl::KeepsSlot,
-    }
+    Redecl::KeepsSlot
 }
 
 const PRIMITIVES: [&str; 6] = ["number", "string", "boolean", "bigint", "null", "undefined"];
@@ -236,6 +231,8 @@ mod tests {
         assert!(keeps("number | string", "number"));
         assert!(keeps("number|string|null", "string | null"));
         assert!(keeps("__union(number|string)", "string"));
+        assert!(keeps("__nullable(number)", "number"));
+        assert!(keeps("__nullable(number|null)", "number"));
     }
 
     #[test]
@@ -249,12 +246,11 @@ mod tests {
     }
 
     #[test]
-    fn an_unknown_type_or_an_optional_slot_is_not_supported_yet() {
+    fn an_unknown_type_is_not_supported_yet() {
         let unsupported = |p, o| redeclared(p, o) == Redecl::Unsupported;
         assert!(unsupported("number", "any"));
         assert!(unsupported("number", "number[]"));
         assert!(unsupported("Point", "Point3"));
-        assert!(unsupported("__nullable(number)", "number"));
     }
 
     fn desugar(src: &str) {
