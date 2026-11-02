@@ -90,16 +90,17 @@ pub(crate) fn collect_fn_defaults(ast: &Ast) -> HashMap<String, Vec<Option<ExprI
     fn_defaults
 }
 
-/// An optional parameter typed by the callee's own type variable
-/// (`x?: T`) spells its absent value per specialization, which no
-/// call site can name: the call site leaves that slot to the plain
-/// `undefined` an omitted argument is (§10.2.11 binds one either way).
+/// An optional parameter whose type mentions the callee's own type
+/// variables (`x?: T`, `y?: T[]`) spells its absent value per
+/// specialization, which no call site can name: the call site leaves
+/// that slot to the plain `undefined` an omitted argument is
+/// (§10.2.11 binds one either way).
 fn unspell_type_var_absents(ast: &Ast, type_params: &[String], defaults: &mut [Option<ExprId>]) {
     for d in defaults.iter_mut() {
         if let Some(e) = *d
             && let Expr::Ident(n) = ast.get_expr(e)
-            && let Some(tv) = n.strip_prefix(super::UNDEF_SLOT_MARKER)
-            && type_params.iter().any(|t| t == tv)
+            && let Some(ann) = n.strip_prefix(super::UNDEF_SLOT_MARKER)
+            && crate::ast_throw_info::obj_cast::names_type_param(ann, type_params)
         {
             *d = None;
         }
