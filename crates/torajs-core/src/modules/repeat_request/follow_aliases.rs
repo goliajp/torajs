@@ -135,6 +135,7 @@ pub(in crate::modules) fn defer_alias_copies(ast: &mut Ast, aliases: &[(String, 
             continue;
         };
         ast.deferred_inits.insert(later.clone(), init);
+        ast.type_only_inits.insert(init);
         if ast.deferred_vars.contains(first) {
             ast.deferred_vars.insert(later.clone());
         }

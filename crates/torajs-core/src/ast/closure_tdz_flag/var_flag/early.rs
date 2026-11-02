@@ -32,6 +32,31 @@ impl Early {
     pub(super) fn deferred_reads(&self) -> Vec<ExprId> {
         reads(&self.deferred)
     }
+
+    pub(super) fn all_reads(&self) -> Vec<ExprId> {
+        let mut v = reads(&self.direct);
+        v.extend(reads(&self.deferred));
+        v
+    }
+
+    /// Every early write and update.
+    pub(super) fn all_writes(&self) -> Vec<Site> {
+        (self.direct.iter().chain(&self.deferred))
+            .filter_map(|s| match *s {
+                Site::Read(_) => None,
+                Site::Write { assign, value } => Some(Site::Write { assign, value }),
+                Site::Incr {
+                    node,
+                    is_inc,
+                    is_prefix,
+                } => Some(Site::Incr {
+                    node,
+                    is_inc,
+                    is_prefix,
+                }),
+            })
+            .collect()
+    }
 }
 
 fn reads(sites: &[Site]) -> Vec<ExprId> {
@@ -97,6 +122,19 @@ pub(super) fn early_sites(
             &mut early.deferred,
         );
     }
+    early
+}
+
+/// Every site of `name` in the list: its statements, the bodies they
+/// make and the named functions standing in it.
+pub(super) fn every_site(ast: &Ast, stmts: &[Stmt], name: &str) -> Early {
+    let mut early = Early::default();
+    for s in stmts {
+        collect_sites_stmt(ast, s, name, true, true, &mut early.direct);
+        class_sites(ast, s, name, &mut early.direct);
+    }
+    let mut seen: HashSet<ExprId> = HashSet::new();
+    early.direct.retain(|s| seen.insert(key(s)));
     early
 }
 

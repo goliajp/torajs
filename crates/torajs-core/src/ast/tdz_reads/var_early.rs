@@ -10,10 +10,11 @@
 //! `string` the string one, which keep the read's static type; every
 //! other width reads plain `undefined`.
 //!
-//! A declaration the list writes ahead of itself (`x = 5; var x: number`)
-//! has a slot that answers before the declaration runs, which this does
-//! not give it: it stays out of [`Ast::var_typed_inits`] and is read as
-//! the `let` it was made into.
+//! A declaration something writes before it runs is not settled here:
+//! `closure_tdz_flag::var_flag` moved it to the head of its list. A list
+//! that pass does not scan and that writes a declaration ahead of itself
+//! keeps it out of [`Ast::var_typed_inits`], read as the `let` it was
+//! made into.
 
 use std::collections::HashSet;
 
@@ -80,7 +81,9 @@ fn early_reads(
             }
         }
         // the declaration's own initializer runs before its store
-        walk_expr(ast, *init, name, &mut found);
+        if !ast.type_only_inits.contains(init) {
+            walk_expr(ast, *init, name, &mut found);
+        }
         if found.written {
             written.push(*init);
             continue;
@@ -101,6 +104,14 @@ struct Reads {
 }
 
 fn walk_stmts(ast: &Ast, s: &Stmt, name: &str, found: &mut Reads) {
+    // a hoisted declaration holding its initializer only for the type:
+    // the initializer runs where the declaration stood
+    if let Stmt::LetDecl { init, .. } = s
+        && ast.type_only_inits.contains(init)
+        && ast.var_typed_inits.contains(init)
+    {
+        return;
+    }
     for root in stmt_exprs(s) {
         walk_expr(ast, root, name, found);
     }

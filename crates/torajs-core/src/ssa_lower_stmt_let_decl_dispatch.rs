@@ -26,6 +26,11 @@ pub(crate) fn try_sub_siblings(
     init: ExprId,
     mutable: bool,
 ) -> bool {
+    // ahead of the capture box below: the box takes undefined from here
+    if ctx.ast.type_only_inits.contains(&init) {
+        crate::ssa_lower_stmt_let_decl_type_only::declare(ctx, name, type_ann, init, mutable);
+        return true;
+    }
     // A capture box for this name is already up and already inside some
     // env (a closure earlier in this list captured it). The general
     // path is the one that knows to fill that box, so no specialized
@@ -34,21 +39,6 @@ pub(crate) fn try_sub_siblings(
     let key = crate::ssa_lower_stmt_let_decl_recursive::here(ctx, name);
     if ctx.forward_capture_boxes.contains_key(&key) {
         return false;
-    }
-    // A dynamic-import candidate's binding: its slot is reserved here
-    // and the candidate's evaluation function runs the initializer
-    // (`Ast::deferred_inits`).
-    if ctx.is_main_fn
-        && ctx.scope_stack.len() == 1
-        && ctx.globals.contains_key(name)
-        && let Some(deferred) = ctx.ast.deferred_inits.get(name)
-    {
-        // running it here as well would run the initializer twice
-        assert_eq!(
-            *deferred, init,
-            "`{name}` is initialized at its import, not by this declaration"
-        );
-        return true;
     }
     // A `re.exec(s)` result the census proved never needs its array.
     if crate::ssa_lower_exec_record::try_lower_let(ctx, name, type_ann, init) {

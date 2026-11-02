@@ -80,5 +80,6 @@ pub(super) fn defer(ast: &mut Ast, pushed: &mut [Stmt], init: ExprId, deferred: 
     ast.init_writes.insert(write);
     ast.init_write_targets.insert(target);
     ast.deferred_inits.insert(name, init);
+    ast.type_only_inits.insert(init);
     deferred.stmts.push(Stmt::Expr(write));
 }

@@ -3,7 +3,7 @@
 
 use super::super::desugar_with::walk::arrow_nodes;
 use super::super::switch_tdz_flag::flag_case_block;
-use super::super::{Ast, Expr, ExprId, StaticInit, Stmt};
+use super::super::{Ast, Expr, ExprId, Param, StaticInit, Stmt};
 use super::{flag_list, wrap};
 
 /// Every statement list nested in `s`: blocks, function and class
@@ -16,11 +16,7 @@ pub(super) fn descend(ast: &mut Ast, s: &mut Stmt, counter: &mut usize) {
         Stmt::Block(v) => flag_list(ast, v, counter),
         Stmt::FnDecl {
             body: v, params, ..
-        } => {
-            flag_list(ast, v, counter);
-            let bound = super::super::var_hoist::fn_bound_names(ast, params, v);
-            super::var_flag::flag_vars(ast, v, &bound, counter);
-        }
+        } => flag_body(ast, params, v, counter),
         Stmt::Multi(v) => {
             for c in v.iter_mut() {
                 descend(ast, c, counter);
@@ -96,14 +92,14 @@ pub(super) fn descend(ast: &mut Ast, s: &mut Stmt, counter: &mut usize) {
             ..
         } => {
             if let Some(c) = ctor {
-                flag_list(ast, &mut c.body, counter);
+                flag_body(ast, &c.params, &mut c.body, counter);
             }
             for m in methods.iter_mut().chain(static_methods.iter_mut()) {
-                flag_list(ast, &mut m.body, counter);
+                flag_body(ast, &m.params, &mut m.body, counter);
             }
             for i in static_init.iter_mut() {
                 match i {
-                    StaticInit::Block(b) => flag_list(ast, b, counter),
+                    StaticInit::Block(b) => flag_body(ast, &[], b, counter),
                     StaticInit::Field(f) => {
                         let mut e = Stmt::Expr(f.init);
                         descend(ast, &mut e, counter);
@@ -115,14 +111,23 @@ pub(super) fn descend(ast: &mut Ast, s: &mut Stmt, counter: &mut usize) {
     }
 }
 
-/// A closure's body is a list of its own; it is lifted out of the arena
-/// for the walk and put back.
+/// A function body: a list of its own, and the scope of its `var`s.
+fn flag_body(ast: &mut Ast, params: &[Param], body: &mut Vec<Stmt>, counter: &mut usize) {
+    flag_list(ast, body, counter);
+    let bound = super::super::var_hoist::fn_bound_names(ast, params, body);
+    super::var_flag::flag_vars(ast, body, &bound, counter);
+}
+
+/// A closure's body is a list of its own, and a function scope whose
+/// `var`s the hoist settles once the closure is lifted; it is lifted out
+/// of the arena for the walk and put back.
 fn flag_arrow(ast: &mut Ast, eid: ExprId, counter: &mut usize) {
-    let Expr::ArrowFn { body, .. } = &mut ast.exprs[eid.0 as usize] else {
+    let Expr::ArrowFn { body, params, .. } = &mut ast.exprs[eid.0 as usize] else {
         return;
     };
     let mut body = std::mem::take(body);
-    flag_list(ast, &mut body, counter);
+    let params = params.clone();
+    flag_body(ast, &params, &mut body, counter);
     if let Expr::ArrowFn { body: slot, .. } = &mut ast.exprs[eid.0 as usize] {
         *slot = body;
     }

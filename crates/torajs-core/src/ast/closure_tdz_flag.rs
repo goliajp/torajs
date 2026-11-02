@@ -58,7 +58,7 @@ use super::{Ast, Expr, ExprId, Stmt};
 
 mod descend;
 mod reach;
-mod var_flag;
+pub(super) mod var_flag;
 use descend::descend;
 use reach::{first_runnable, reachable_fns};
 
@@ -247,7 +247,7 @@ pub(super) fn stmt_inert(ast: &Ast, s: &Stmt) -> bool {
     }
 }
 
-pub(super) fn expr_inert(ast: &Ast, eid: ExprId) -> bool {
+fn expr_inert(ast: &Ast, eid: ExprId) -> bool {
     match ast.get_expr(eid) {
         Expr::Number(_)
         | Expr::String(_)

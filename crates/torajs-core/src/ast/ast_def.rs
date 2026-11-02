@@ -1391,11 +1391,8 @@ pub struct Ast {
     /// (TS `import type`), so a value use — `new C()`, `C` read as a
     /// value, `x instanceof C` — is the TS1361 compile-time refusal.
     pub type_only_classes: std::collections::HashSet<String>,
-    /// True when the parser saw at least one dynamic `import(...)`
-    /// expression (any argument shape — §13.3.10 takes a full
-    /// AssignmentExpression). Gates the module resolver's speculative
-    /// candidate collection and `__torajs_dyn_import` dispatcher
-    /// synthesis, so a program without dynamic import pays nothing.
+    /// Whether the parser saw a dynamic `import(...)` (any argument shape, §13.3.10): a program
+    /// without one pays for no candidate collection and no `__torajs_dyn_import` dispatcher.
     pub dyn_import_present: bool,
     /// Initializers of the single-name declarations of a module only an import() reaches, by name,
     /// run at the import (§16.2.1.5.3); the declaration keeps one for its type.
@@ -1405,10 +1402,12 @@ pub struct Ast {
     /// Those of them whose write is in no evaluation function: the module holding it never
     /// evaluates, as its link fails (§16.2.1.5.3), so the binding stays in its dead zone.
     pub unrun_inits: std::collections::HashSet<String>,
-    /// The initializer of every `var` the hoist kept in a typed slot, a `let` by then
-    /// (`desugar_var_hoist`'s escape hatch): a `var` has no dead zone, so a read ahead of
-    /// its declaration reads undefined.
+    /// The initializer of every `var` the hoist kept in a typed slot, a `let` by then: a `var`
+    /// has no dead zone, so a read ahead of its declaration reads undefined.
     pub var_typed_inits: std::collections::HashSet<ExprId>,
+    /// Initializers a declaration holds only to type its slot: the declaration binds the name
+    /// without running it, and an assignment elsewhere runs it.
+    pub type_only_inits: std::collections::HashSet<ExprId>,
     /// Those of [`Ast::deferred_vars`] whose slot is pointer-shaped: the slot holds the
     /// width's undefined sentinel from the start (`ssa_lower_toplevel_globals::var_seed`).
     pub var_undef_seeded: std::collections::HashSet<String>,

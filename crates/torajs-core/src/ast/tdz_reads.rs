@@ -236,6 +236,14 @@ pub(super) fn mark_stmt(
     wanted_mut: &HashSet<&str>,
     out: &mut HashSet<ExprId>,
 ) {
+    // a hoisted `var` holding its initializer only for the type: the
+    // initializer runs where the declaration stood, and is read there
+    if let Stmt::LetDecl { init, .. } = s
+        && ast.type_only_inits.contains(init)
+        && ast.var_typed_inits.contains(init)
+    {
+        return;
+    }
     for root in stmt_exprs(s) {
         mark_expr(ast, root, wanted, wanted_mut, out);
     }

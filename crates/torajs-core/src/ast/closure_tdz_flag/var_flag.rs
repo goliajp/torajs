@@ -13,25 +13,45 @@
 //! writes the binding early as well.
 //!
 //! Nothing writes it early: a function, closure or class body that
-//! reads a `string` or pointer-shaped one reads undefined until the
-//! declaration runs. Each such read
+//! reads it reads undefined until the declaration runs. Each such read
 //! becomes `flag ? x : u`, off a flag set right after the declaration,
 //! `u` the width's undefined: `__undef_slot__number` /
 //! `__undef_slot__string`, which keep the read typed, or `undefined`
 //! (a pointer-shaped read stays typed as its nullable form). Every
 //! other read keeps the plain slot.
 //!
-//! Something writes it early: the declaration is left to the dead-zone
-//! path of the `let` it becomes (`tdz_reads::var_early`).
+//! Something writes it early: then even a read the list makes directly
+//! sees that write, so none is settled at compile time. A `number`
+//! declaration moves to the head of its list initialized with the F64
+//! sentinel, which every body reads as possibly undefined and on which
+//! `x++` answers NaN, and stays an assignment where it stood. A
+//! `string` moves there as its sentinel too, but another body would
+//! read that as a string, so it answers through the flag like the
+//! rest: a `boolean` moves there as `false`, an annotated pointer-shaped
+//! one as its width's sentinel, and an unannotated one keeps its own
+//! initializer, held only for the slot's type
+//! ([`Ast::type_only_inits`]): the assignment left where it stood runs
+//! it. These answer through the flag at every early read, and each early
+//! write or update sets it, so the head value is never read. An update
+//! the flag says comes first stores NaN, the update of undefined.
+//!
+//! Either way, a declaration without an initializer stores nothing where
+//! it stands, so it sets no flag there: every read, write and update of
+//! the binding goes through the flag instead.
 
 mod early;
+mod rewrite;
 
+use super::super::desugar_generators_tdz_flag::Site;
 use super::super::source_dunder_idents::is_program_binding;
 use super::super::var_hoist::kept_inits;
 use super::super::{Ast, Expr, ExprId, Stmt, UNDEF_SLOT_MARKER, keeps_type_early};
+use super::flat_paths;
 use super::reach::first_runnable;
-use super::{at, flat_paths};
-use early::early_sites;
+use super::{at, at_mut};
+use early::{early_sites, every_site};
+use rewrite::incr_through;
+pub(in crate::ast) use rewrite::{incr_from_sentinel, read_through, set_flag, set_on_write};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Width {
@@ -86,25 +106,72 @@ pub(super) fn flag_vars(
             _ => continue,
         };
         let width = Width::of(ann.as_deref());
-        if matches!(width, Width::Num | Width::Bool) {
-            continue;
-        }
+        let stores = !matches!(ast.get_expr(init), Expr::Uninit);
         let early = early_sites(ast, stmts, &paths, j, &name, init);
-        if early.written() {
-            continue;
-        }
-        let reads = early.deferred_reads();
-        if reads.is_empty() {
-            continue;
-        }
+        let (reads, writes) = if !early.written() {
+            let reads = early.deferred_reads();
+            if reads.is_empty() {
+                continue;
+            }
+            (reads, Vec::new())
+        } else {
+            match width {
+                // every body takes an F64 slot holding the sentinel as
+                // one that may be undefined, so no read needs the flag
+                Width::Num => {
+                    let head = ast.add_expr(Expr::Ident(width.undefined()));
+                    move_to_head(ast, stmts, &paths[j], head, &mut inserts);
+                    for w in early.all_writes() {
+                        if let Site::Incr { node, .. } = w {
+                            incr_from_sentinel(ast, node, &name);
+                        }
+                    }
+                    continue;
+                }
+                Width::Str => {
+                    let head = ast.add_expr(Expr::Ident(width.undefined()));
+                    move_to_head(ast, stmts, &paths[j], head, &mut inserts);
+                }
+                Width::Bool => {
+                    let head = ast.add_expr(Expr::Bool(false));
+                    move_to_head(ast, stmts, &paths[j], head, &mut inserts);
+                }
+                Width::Ptr => {
+                    let head = match ann.as_deref() {
+                        Some(t) => ast.add_expr(Expr::Ident(format!("{UNDEF_SLOT_MARKER}{t}"))),
+                        None => {
+                            ast.type_only_inits.insert(init);
+                            init
+                        }
+                    };
+                    move_to_head(ast, stmts, &paths[j], head, &mut inserts);
+                }
+            }
+            (early.all_reads(), early.all_writes())
+        };
+        let (reads, writes) = if stores {
+            (reads, writes)
+        } else {
+            let every = every_site(ast, stmts, &name);
+            (every.all_reads(), every.all_writes())
+        };
         *counter += 1;
         let flag = format!("__tdzv{}_{name}", *counter);
         let undefined = width.undefined();
         for eid in reads {
             read_through(ast, eid, &flag, &name, &undefined);
         }
-        let set = set_flag(ast, &flag);
-        inserts.push((paths[j][0] + 1, Stmt::Expr(set)));
+        for w in writes {
+            match w {
+                Site::Write { assign, .. } => set_on_write(ast, assign, &flag, &name),
+                Site::Incr { node, .. } => incr_through(ast, node, &flag, &name),
+                Site::Read(_) => unreachable!("var_flag: a read is not a write"),
+            }
+        }
+        if stores {
+            let set = set_flag(ast, &flag);
+            inserts.push((paths[j][0] + 1, Stmt::Expr(set)));
+        }
         let init = ast.add_expr(Expr::Bool(false));
         let decl = Stmt::LetDecl {
             mutable: true,
@@ -122,21 +189,41 @@ pub(super) fn flag_vars(
     }
 }
 
-/// `flag = true`
-fn set_flag(ast: &mut Ast, flag: &str) -> ExprId {
-    let target = ast.add_expr(Expr::Ident(flag.to_string()));
-    let value = ast.add_expr(Expr::Bool(true));
-    ast.add_expr(Expr::Assign { target, value })
-}
-
-/// The read becomes `flag ? x : <undefined>`.
-fn read_through(ast: &mut Ast, eid: ExprId, flag: &str, name: &str, undefined: &str) {
-    let cond = ast.add_expr(Expr::Ident(flag.to_string()));
-    let then_branch = ast.add_expr(Expr::Ident(name.to_string()));
-    let else_branch = ast.add_expr(Expr::Ident(undefined.to_string()));
-    ast.exprs[eid.0 as usize] = Expr::Ternary {
-        cond,
-        then_branch,
-        else_branch,
+/// The declaration at `path` moves to the head of its list initialized
+/// with `head`, and what stood there becomes the assignment of its own
+/// initializer (nothing, for a declaration without one).
+fn move_to_head(
+    ast: &mut Ast,
+    stmts: &mut [Stmt],
+    path: &[usize],
+    head: ExprId,
+    inserts: &mut Vec<(usize, Stmt)>,
+) {
+    let Stmt::LetDecl {
+        mutable,
+        name,
+        type_ann,
+        init,
+        is_var,
+    } = std::mem::replace(at_mut(stmts, path), Stmt::Multi(Vec::new()))
+    else {
+        unreachable!("var_flag: a kept declaration is a LetDecl");
     };
+    if !matches!(ast.get_expr(init), Expr::Uninit) {
+        let target = ast.add_expr(Expr::Ident(name.clone()));
+        let assign = ast.add_expr(Expr::Assign {
+            target,
+            value: init,
+        });
+        *at_mut(stmts, path) = Stmt::Expr(assign);
+    }
+    let at = super::super::sloppy_this_prologue::directive_prologue_len(stmts, &ast.exprs);
+    let decl = Stmt::LetDecl {
+        mutable,
+        name,
+        type_ann,
+        init: head,
+        is_var,
+    };
+    inserts.push((at, decl));
 }
