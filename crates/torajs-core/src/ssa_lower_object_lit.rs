@@ -46,7 +46,7 @@
 
 use crate::ast::ExprId;
 use crate::ast::PropKey;
-use crate::ssa::{InstKind, Operand, Type};
+use crate::ssa::{InstKind, Operand};
 use crate::ssa_lower::{LowerCtx, OBJ_HEADER_SIZE};
 
 pub(crate) fn lower(
@@ -212,92 +212,6 @@ pub(crate) fn lower(
     Operand::Value(obj_ptr)
 }
 
-/// field types, values, the indices that are undefined, the spread
-/// sources, and the spread fields each source may lack
-type FieldEntries = (
-    Vec<(PropKey, Type)>,
-    Vec<Operand>,
-    Vec<usize>,
-    Vec<order::SpreadSrc>,
-    Vec<(PropKey, Operand)>,
-);
-
-fn lower_field_entries(
-    ctx: &mut LowerCtx<'_>,
-    entries: &[(PropKey, ExprId)],
-    declared: Option<&declared::DeclaredObj>,
-) -> FieldEntries {
-    // Chunk 785 — the outer declared layout also pins NESTED object
-    // literals: a field whose declared type is a struct passes its
-    // StructId down through the same take-once hint channel, so
-    // `const h: Holder = { sub: { v: 1 } }` lowers the inner literal
-    // against Inner's slot reprs instead of first-matching a
-    // same-shaped layout registered under an unrelated TypeDecl
-    // (recursion covers arbitrary depth — each objlit re-enters
-    // `lower` and forwards its own declared layout).
-    let declared_fields: Option<Vec<(PropKey, Type)>> =
-        declared.map(|d| ctx.struct_layouts[d.sid.0 as usize].clone());
-    let owner_ann = declared.and_then(|d| d.ann.as_deref());
-    let mut field_tys: Vec<(PropKey, Type)> = Vec::new();
-    let mut field_vals: Vec<Operand> = Vec::new();
-    // Rotation 549 — an owned field value (call product, nested
-    // literal) is alive across every later field's lower; park it so
-    // a throw there drops it (`{ a: mk(i), b: boom() }` on the struct
-    // lane stranded the value per caught throw, 40MB over 600k).
-    let mut parked: Vec<usize> = Vec::new();
-    let mut spreads: Vec<order::SpreadSrc> = Vec::new();
-    let mut spread_absent: Vec<(PropKey, Operand)> = Vec::new();
-    for (entry, (n, eid)) in entries.iter().enumerate() {
-        // RFC 20260725-objlit-computed-key 刀 1 — a computed key has
-        // no static field name, so the struct lane cannot place it;
-        // only the dynobj lane (degraded / any-annotated /
-        // any-argv-promoted declarations) evaluates it. Loud reject —
-        // silently minting the sentinel name would orphan the key's
-        // side effects and the property.
-        if ctx.ast.objlit_computed_keys.contains_key(eid) {
-            panic!(
-                "ssa-lower: computed property key outside the dynobj lane \
-                 is not yet supported (field `{}`)",
-                n.lossy()
-            );
-        }
-        if let Some(omit) = crate::check_type_of_object_lit::spread_omit_set(n) {
-            let omit: Vec<PropKey> = omit.iter().map(|s| PropKey::from(*s)).collect();
-            let (op, sid) = crate::ssa_lower_object_lit_spread::unfold_spread(
-                ctx,
-                (*eid, &entries[..entry]),
-                &omit,
-                &mut field_tys,
-                &mut field_vals,
-                &mut spread_absent,
-            );
-            spreads.push(order::SpreadSrc {
-                entry,
-                op,
-                sid,
-                omit,
-            });
-            continue;
-        }
-        spread_absent.retain(|(k, _)| k != n);
-        let declared_field_ty = declared_fields
-            .as_ref()
-            .and_then(|fs| fs.iter().find(|(fname, _)| fname == n))
-            .map(|(_, fty)| *fty);
-        lower_regular_field(
-            ctx,
-            n,
-            *eid,
-            declared_field_ty,
-            owner_ann,
-            &mut field_tys,
-            &mut field_vals,
-            &mut parked,
-        );
-    }
-    (field_tys, field_vals, parked, spreads, spread_absent)
-}
-
 // The cell-construction tail (alloc dispatch / header init / class
 // tag / vtable pointer) lives in the child module at the 500-line
 // file cap; `lower` above is its only caller.
@@ -306,10 +220,11 @@ mod alloc;
 use alloc::{alloc_obj, init_header, write_class_tag, write_vtable_ptr};
 mod any_slot;
 pub(crate) mod declared;
+mod entries;
+use entries::lower_field_entries;
 pub(crate) mod optional_number;
 mod order;
 mod regular_field;
 mod slot_fit;
-use regular_field::lower_regular_field;
 pub(crate) mod widen;
 use widen::apply_w4_widen;
