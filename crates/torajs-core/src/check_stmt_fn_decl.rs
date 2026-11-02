@@ -88,8 +88,8 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, name: &str, params: &[Para
     // `__torajs_arguments_materialize` call reads it.
     // A ctor on the argv lane carries the slot at position 2, after
     // its head (rotation 616) — for a ctor it is stripped by name; a
-    // method's slot (position 1) stays, as the signature hoist keeps
-    // it (see `check_pipeline`).
+    // method-value face method keeps its slot (position 1), as the
+    // signature hoist does (`check_pipeline`), a this-first one not.
     let stripped: Vec<Param>;
     // A one-slot this-first body on the argv lane (a static twin, a
     // promoted declaration, or a single-owner `__cm_` method reading

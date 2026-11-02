@@ -245,10 +245,10 @@ pub(crate) fn pass_1_hoist_fn_signatures(c: &mut Checker, ast: &Ast) {
             // signature drops it exactly as the env slot drops above.
             // A ctor on the argv lane carries it at position 2, after
             // its `__this` / `__new_target` head (rotation 616), so for
-            // a ctor the strip is by name. A METHOD on the argv lane
-            // (position 1) keeps its slot visible: the private-method
-            // machinery reads that face (`arguments-method-value-argv`
-            // went red when the strip was widened to every shape).
+            // a ctor the strip is by name. A METHOD on the method-value
+            // face (position 1) keeps its slot visible: the private-method
+            // machinery reads it (`arguments-method-value-argv` went red
+            // when the strip was widened to every shape).
             let stripped: Vec<Param>;
             // A one-slot this-first body on the argv lane (a static twin,
             // a promoted declaration, or a single-owner method reached by

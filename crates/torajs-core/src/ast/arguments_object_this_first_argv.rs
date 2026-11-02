@@ -56,12 +56,13 @@
 //! - **the static face did not take it** — a body whose every site
 //!   folds statically is already answered, at zero cost; reshaping
 //!   it would trade a fold for a runtime channel and gain nothing.
-//! - **rest on constructors only; defaults on constructors and
-//!   single-owner methods** — the one-slot heads' sites were never
-//!   audited against `apply_rest_args`'s packing (one exception: a
-//!   method twin that reads only the count, [`admits_one_slot`]); a
-//!   single-owner method reading its argument values takes defaults
-//!   (see `method.rs`). A constructor takes both:
+//! - **rest on constructors only; defaults on constructors, method
+//!   rows and length-only method twins** — the one-slot heads' sites
+//!   were never audited against `apply_rest_args`'s packing, and a
+//!   twin or promoted declaration takes no default either; the
+//!   exceptions are a method twin that reads only the count
+//!   ([`admits_one_slot`]) and a `__cm_` method (`method.rs`), which
+//!   keep their defaults. A constructor takes both:
 //!   `apply_default_args` pads past the injected argv pointer
 //!   (`collect_fn_defaults`) and the terminal counts the
 //!   source-written arguments (`default_padded_argc`); a packed
