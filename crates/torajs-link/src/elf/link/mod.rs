@@ -17,7 +17,7 @@ mod user;
 use torajs_elf::{PF_R, PF_W, PF_X};
 use torajs_rtimage::image::{Image, ImageError};
 
-use crate::elf::read::member_obj::ElfMemberError;
+use crate::elf::read::member_obj::{ElfMachine, ElfMemberError};
 use crate::elf::write::image::{ElfImage, ElfImageError, Segment, TlsTemplate, write_elf};
 use crate::elf::write::symtab::ElfSym;
 use crate::format::Elf64;
@@ -36,6 +36,12 @@ pub enum ElfLinkError {
         archive: usize,
         member: String,
         err: ElfMemberError,
+    },
+    /// A member for an instruction set other than the executable's.
+    ForeignMachine {
+        archive: usize,
+        member: String,
+        machine: ElfMachine,
     },
     /// Names nothing defines, sorted.
     Unresolved(Vec<String>),

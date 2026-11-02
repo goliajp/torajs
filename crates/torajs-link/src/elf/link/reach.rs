@@ -21,10 +21,11 @@ use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind as UserRelocKind};
 
 use super::ElfLinkError;
+use super::patch::got_slot_addend;
 use super::pool::{Pool, SymRef};
 use super::user::UserNames;
 use crate::member_record::{
-    MemberObject, RelocKind, RelocRecord, RelocTarget, SectionKind, SymbolPlace, SymbolScope,
+    MemberObject, RelocRecord, RelocTarget, SectionKind, SymbolPlace, SymbolScope,
 };
 
 /// What a GOT slot holds the address of.
@@ -202,10 +203,10 @@ impl<'a> Live<'a> {
                 }
             }
         };
-        if let (Some(key), RelocKind::GotPageHi21 | RelocKind::GotPageLo12) = (key, r.kind)
-            && self.got_set.insert((key, r.addend))
+        if let (Some(key), Some(a)) = (key, got_slot_addend(r.kind, r.addend))
+            && self.got_set.insert((key, a))
         {
-            self.got.push((key, r.addend));
+            self.got.push((key, a));
         }
         Ok(())
     }

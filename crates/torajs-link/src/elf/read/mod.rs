@@ -9,4 +9,6 @@ pub mod member_obj;
 mod member_records;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
+#[cfg(test)]
+mod tests_x86;
