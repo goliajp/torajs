@@ -13,16 +13,20 @@
 //! admit `null` / `undefined` (`__nullable(T)[]`, the lane a written
 //! `(T | null | undefined)[]` takes) when the extra elements are only
 //! those, else `any[]` (the element type the checker gives the
-//! heterogeneous literal itself). The binding stays an array, and its
-//! reads keep the declared element type when only nullish values join.
+//! heterogeneous literal itself). Only the checker keeps the declared
+//! element type on reads when only nullish values join: the SSA lane
+//! of `__nullable(T)[]`, like that of `any[]`, holds any values.
 //!
-//! Names resolve by name over the whole program, as the object field
-//! census beside this does: a same-named binding elsewhere can widen
-//! too, which costs the typed lane, never an answer.
+//! A store widens only the declaration it reaches, resolved block by
+//! block and through each lifted closure's construction sites
+//! ([`scope`]): a same-named binding elsewhere keeps its typed lane,
+//! and with it the aliasing a typed binding it flows into relies on.
 
 use std::collections::HashMap;
 
 use crate::ast::{Ast, Expr, ExprId, Stmt};
+
+mod scope;
 use crate::check::Type;
 
 /// How far a binding's element type has to widen.
@@ -43,43 +47,16 @@ pub(super) fn extend(
     types: &HashMap<ExprId, Type>,
     asked: &mut HashMap<ExprId, String>,
 ) -> bool {
-    let mut stored: HashMap<&str, Vec<&[ExprId]>> = HashMap::new();
-    for e in &ast.exprs {
-        let Expr::Assign { target, value } = e else {
-            continue;
-        };
-        if let (Expr::Ident(n), Expr::Array(elems)) = (ast.get_expr(*target), ast.get_expr(*value))
-            && !elems.is_empty()
-        {
-            stored.entry(n.as_str()).or_default().push(elems);
-        }
-    }
-    if stored.is_empty() {
-        return false;
-    }
     let mut grew = false;
-    crate::ast::walk_stmts(&ast.stmts, &mut |s| {
-        let Stmt::LetDecl {
-            mutable: true,
-            name,
-            type_ann: None,
-            init,
-            ..
-        } = s
-        else {
-            return;
-        };
-        let Some(lits) = stored.get(name.as_str()) else {
-            return;
-        };
-        let Some(elem) = literal_elem(ast, types, *init) else {
-            return;
+    for (init, lits) in scope::stores(ast) {
+        let Some(elem) = literal_elem(ast, types, init) else {
+            continue;
         };
         let Some(w) = (lits.iter())
             .filter_map(|l| widen(ast, types, &elem, l))
             .max()
         else {
-            return;
+            continue;
         };
         let w = if is_scalar(&elem) { w } else { Widen::Any };
         let ann = match w {
@@ -88,15 +65,15 @@ pub(super) fn extend(
             ))),
             Widen::Any => "any[]".to_string(),
         };
-        let wider = match asked.get(init) {
+        let wider = match asked.get(&init) {
             None => true,
             Some(old) => w == Widen::Any && old != "any[]",
         };
-        if wider && (init.0 as usize) < ast.exprs.len() {
-            asked.insert(*init, ann);
+        if wider {
+            asked.insert(init, ann);
             grew = true;
         }
-    });
+    }
     grew
 }
 
