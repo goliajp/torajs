@@ -35,7 +35,7 @@ use core::fmt;
 ///
 /// When this is returned the contents of the buffer are unspecified and
 /// must not be used.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EntropyError;
 
 impl fmt::Display for EntropyError {

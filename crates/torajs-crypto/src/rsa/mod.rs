@@ -71,7 +71,7 @@ pub const MAX_MODULUS_BITS: usize = 64 * MAX_LIMBS;
 /// The bytes are not an accepted RSA public key: the modulus is even or
 /// outside [`MIN_MODULUS_BITS`]`..=`[`MAX_MODULUS_BITS`], or the exponent is
 /// even, below 3 or above `2^64 - 1`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct InvalidPublicKey;
 
 impl fmt::Display for InvalidPublicKey {
@@ -84,7 +84,7 @@ impl core::error::Error for InvalidPublicKey {}
 
 /// The signature does not verify. Malformed signatures (wrong length,
 /// value not below the modulus) and mismatching ones are not told apart.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct InvalidSignature;
 
 impl fmt::Display for InvalidSignature {
@@ -97,7 +97,7 @@ impl core::error::Error for InvalidSignature {}
 
 /// An RSA public key `(n, e)` with the Montgomery constants of `n`
 /// precomputed. Public data; about 1 KiB, so it is `Clone` but not `Copy`.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct PublicKey {
     modulus: Modulus,
     e: u64,

@@ -56,7 +56,7 @@ const A24: u32 = 121_665;
 
 /// The peer's public key is a point of low order, so the shared secret
 /// would be all zeros.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LowOrderPoint;
 
 impl fmt::Display for LowOrderPoint {
@@ -116,6 +116,12 @@ impl SecretKey {
     }
 }
 
+impl From<[u8; KEY_LEN]> for SecretKey {
+    fn from(bytes: [u8; KEY_LEN]) -> Self {
+        Self::from_bytes(bytes)
+    }
+}
+
 /// The output of a Diffie-Hellman exchange. Wiped on drop.
 pub struct SharedSecret([u8; KEY_LEN]);
 
@@ -134,6 +140,12 @@ impl Drop for SharedSecret {
 impl SharedSecret {
     /// The 32 secret bytes, to be fed to a key derivation function.
     pub fn as_bytes(&self) -> &[u8; KEY_LEN] {
+        &self.0
+    }
+}
+
+impl AsRef<[u8]> for SharedSecret {
+    fn as_ref(&self) -> &[u8] {
         &self.0
     }
 }

@@ -22,7 +22,7 @@ use crate::ct::zeroize::zeroize;
 const MAX_BLOCK_LEN: usize = 128;
 
 /// The tag did not match.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MacError;
 
 impl fmt::Display for MacError {

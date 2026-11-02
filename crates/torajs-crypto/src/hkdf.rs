@@ -24,7 +24,7 @@ use crate::hmac::Hmac;
 /// The requested length is not allowed: an output longer than
 /// `255 * OUTPUT_LEN` bytes, or a pseudorandom key whose length is not
 /// `OUTPUT_LEN`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct InvalidLength;
 
 impl fmt::Display for InvalidLength {

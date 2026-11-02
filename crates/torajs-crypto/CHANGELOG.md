@@ -74,6 +74,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   RSASSA-PSS verification (`PublicKey::verify_pss`, RFC 8017 §8.1.2) with
   MGF1 over the message hash and a salt length given by the caller (no
   detection of the salt length).
+- `Hash` for the public data types that implement `Eq`: the public keys
+  and signatures of `p256`, `p384` and `rsa`, and every error type.
+  Secret-holding types still implement neither `PartialEq` nor `Hash`.
+- Conversion traits beside the named methods: `From<[u8; 32]>` for
+  `x25519::SecretKey`, `TryFrom<&[u8; 2 * ELEMENT_LEN]>` for the `p256` and
+  `p384` `Signature`, and `AsRef<[u8]>` for every `SharedSecret`.
 
 ### Changed
 

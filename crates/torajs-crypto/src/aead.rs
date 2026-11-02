@@ -35,7 +35,7 @@ pub const TAG_LEN: usize = 16;
 /// it when a length is outside what the algorithm allows. The error
 /// carries no detail on purpose: it should not tell a caller, or an
 /// attacker watching the caller, which check failed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AeadError;
 
 impl fmt::Display for AeadError {
