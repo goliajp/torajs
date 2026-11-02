@@ -4,7 +4,8 @@
 
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
-use super::init_ann::{new_class_ann, unique_toplevel_binding};
+use super::init_ann::unique_toplevel_binding;
+use super::new_ann::new_class_ann;
 
 /// `recv.m` reads a class METHOD as a value: `recv` names the single
 /// top-level `let` / `const` holding a `new C()` (the `__new_C`
