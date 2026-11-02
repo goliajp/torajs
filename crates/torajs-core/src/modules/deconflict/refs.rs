@@ -130,11 +130,12 @@ pub(super) fn rewrite_lib_ref_sites(
 }
 
 /// Every name the library's code reads as a value: the identifiers in
-/// its arena slice.
+/// its arena slice, and the classes it constructs (`New` names its
+/// class in a String field, as in [`rewrite_lib_refs`]).
 pub(super) fn read_names(ast: &Ast, lib_expr_offset: usize) -> HashSet<String> {
     (ast.exprs[lib_expr_offset..].iter())
         .filter_map(|e| match e {
-            Expr::Ident(n) => Some(n.clone()),
+            Expr::Ident(n) | Expr::New { class_name: n, .. } => Some(n.clone()),
             _ => None,
         })
         .collect()

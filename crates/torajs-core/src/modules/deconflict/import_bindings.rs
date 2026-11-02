@@ -159,7 +159,7 @@ fn classify(
     let path = crate::modules::resolve_path(scan.dir, source, scan.conditions).ok();
     let offset = scan.offset;
     let values = (scan.values).get_or_insert_with(|| read_names(ast, offset));
-    let read = |b: &str| values.contains(b) && namespace.as_deref() != Some(b);
+    let read = |b: &str| values.contains(b);
     let lib_apart = |b: &str| read(b) && seed.lib_apart(b, path.as_deref());
     let (candidates, fresh): (Vec<_>, Vec<_>) = (bindings.into_iter())
         .map(|(o, b)| (o.map(str::to_string), b.to_string()))

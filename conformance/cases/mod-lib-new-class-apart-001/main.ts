@@ -1,0 +1,10 @@
+import { fromA } from "./a.ts";
+import { fromB, make } from "./b.ts";
+import { D } from "./c.ts";
+import { isC } from "./d.ts";
+import { fromE } from "./e.ts";
+console.log(fromA);
+console.log(fromB, make().tag);
+console.log(new D().tag);
+console.log(isC(make()), isC(new D()));
+console.log(fromE);
