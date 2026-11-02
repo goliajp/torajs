@@ -148,3 +148,20 @@ pub unsafe extern "C" fn __torajs_map_iter_step_f64(iter_p: *mut c_void, out: *m
     }
     0
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // a miss hands the sentinel back bit-for-bit, never as an ordinary NaN
+    #[test]
+    fn a_miss_answers_the_sentinel_bits() {
+        unsafe {
+            let m = crate::create::__torajs_map_create();
+            let got = core::hint::black_box(__torajs_map_get_f64(m, ANY_I64 as i64, 5));
+            assert_eq!(got.to_bits(), F64_UNDEF_SENTINEL_BITS);
+            let got = core::hint::black_box(__torajs_map_entry_get_f64(m, -1));
+            assert_eq!(got.to_bits(), F64_UNDEF_SENTINEL_BITS);
+        }
+    }
+}

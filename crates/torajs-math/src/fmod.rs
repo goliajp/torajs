@@ -175,6 +175,19 @@ mod tests {
         assert!(fmod(3.0, f64::NAN).is_nan());
     }
 
+    // the F64 `undefined` sentinel (torajs-rc `F64_UNDEF_SENTINEL_BITS`,
+    // a signaling NaN) comes out quieted, never bit-for-bit
+    #[test]
+    fn signaling_nan_operand_comes_out_quieted() {
+        let s_bits = 0x7FF4_0000_0000_000Au64;
+        let s = std::hint::black_box(f64::from_bits(s_bits));
+        let two = std::hint::black_box(2.0f64);
+        for r in [fmod(s, two), fmod(two, s), fmod(s, s)] {
+            assert!(r.is_nan());
+            assert_ne!(r.to_bits() & !(1 << 63), s_bits, "{:#x}", r.to_bits());
+        }
+    }
+
     #[test]
     fn zero_x_finite_y_returns_zero() {
         assert_eq!(fmod(0.0, 3.0), 0.0);
