@@ -8,7 +8,9 @@
 //! re-reads the ring's length after each slow-path store, and nothing
 //! reads it), and passes that rewrite a read's last reader leave the
 //! read behind. A read has no effect of its own: dropping one that
-//! nothing reads changes no value the program computes. Runs after
+//! nothing reads changes no value the program computes. That holds
+//! while the IR has no volatile or atomic load and the runtime turns
+//! no memory fault into a JS exception. Runs after
 //! every pass that rewrites instructions. `TORAJS_DEAD_READS_OFF=1`
 //! skips, `TORAJS_DEAD_READS_STATS=1` counts.
 

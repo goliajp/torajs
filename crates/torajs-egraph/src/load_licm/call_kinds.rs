@@ -12,7 +12,11 @@ use crate::interval::elem_header::{HEADER_WRITE_CALLS, NO_USER_CODE_CALLS};
 /// most deletes shadow entries inside the props dynobj; it writes no
 /// header word. The `any[]` pair reads run a getter only on an accessor
 /// or hole index, which a tracked array never has, and otherwise
-/// write at most the slot they read.
+/// write at most the slot they read. They hold that only while the
+/// keyed reads answer undefined past the length without asking the
+/// prototype, as `__torajs_arr_push_any` calls no inherited indexed
+/// setter: once either walks the chain it can hand the array to user
+/// code and has to count as a leaking call.
 const HEADER_READ_ONLY_CALLS: &[&str] = &[
     "__torajs_arr_delete_tail_guard",
     "__torajs_arr_species_guard",
