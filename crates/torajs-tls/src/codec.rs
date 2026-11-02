@@ -43,9 +43,11 @@ pub use writer::Writer;
 /// use torajs_tls::codec::split_handshake_message;
 ///
 /// let content = [8, 0, 0, 2, 0, 0, 11, 0, 0];
-/// let (message, rest) = split_handshake_message(&content).unwrap();
+/// let (message, rest) =
+///     split_handshake_message(&content).ok_or(torajs_tls::Error::DecodeError)?;
 /// assert_eq!(message, [8, 0, 0, 2, 0, 0]);
 /// assert_eq!(split_handshake_message(rest), None);
+/// # Ok::<(), torajs_tls::Error>(())
 /// ```
 #[must_use]
 pub fn split_handshake_message(input: &[u8]) -> Option<(&[u8], &[u8])> {

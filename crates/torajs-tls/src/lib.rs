@@ -21,6 +21,7 @@
 //! | [`Alert`], [`AlertDescription`], [`AlertLevel`], [`UnknownDescription`], [`UnknownLevel`] | alert messages (§6) |
 //! | [`Error`] | why an operation failed, and with [`Error::alert`] the alert to send for it |
 //! | [`MIN_BUFFER_LEN`] | the size of a buffer that holds any record a peer may send |
+//! | [`torajs_crypto`] | the cryptography crate whose types this crate's API takes ([`torajs_crypto::cpu::CpuFeatures`], [`torajs_crypto::rand::EntropySource`], the hashes behind [`key_schedule::HashAlgorithm`]), re-exported so that callers use the same version |
 //! | [`torajs_x509`] | the certificate crate whose types this crate's API takes ([`torajs_x509::ServerName`], [`torajs_x509::UnixTime`], [`torajs_x509::Cert`], [`torajs_x509::Error`]), re-exported so that callers use the same version |
 //!
 //! # Example
@@ -60,6 +61,7 @@ pub use cipher_suite::CipherSuite;
 pub use error::Error;
 pub use record::MIN_BUFFER_LEN;
 pub use registry::{NamedGroup, SignatureScheme};
+pub use torajs_crypto;
 pub use torajs_x509;
 
 // the README's examples compile and run with the crate's doctests

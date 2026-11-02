@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `TryFrom<u16>` for `CipherSuite`, `NamedGroup` and `SignatureScheme`,
+  failing with `Error::IllegalParameter` for a code point the crate does
+  not implement.
+- `Error::source` returns the `torajs_x509::Error` held by
+  `Error::Certificate`.
+- `torajs_crypto` re-exported as `torajs_tls::torajs_crypto`, since its
+  types (`CpuFeatures`, `EntropySource`, the hashes) appear in this
+  crate's API.
 - `codec`: `Reader` (`new`, `remaining`, `is_empty`, `finish`,
   `read_bytes`, `read_array`, `read_u8`, `read_u16`, `read_u24`,
   `read_u8_prefixed`, `read_u16_prefixed`, `read_u24_prefixed`) and

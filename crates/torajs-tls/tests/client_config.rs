@@ -127,3 +127,34 @@ fn defaults_and_code_points() {
         "rsa_pkcs1_sha512"
     );
 }
+
+#[test]
+fn code_points_convert_with_try_from() {
+    for s in SignatureScheme::DEFAULT {
+        assert_eq!(SignatureScheme::try_from(s.code()), Ok(*s));
+    }
+    for g in NamedGroup::DEFAULT {
+        assert_eq!(NamedGroup::try_from(g.code()), Ok(*g));
+    }
+    for c in CipherSuite::DEFAULT {
+        assert_eq!(CipherSuite::try_from(c.code()), Ok(*c));
+    }
+    // ecdsa_sha1, secp384r1, TLS_AES_128_CCM_SHA256
+    assert_eq!(
+        SignatureScheme::try_from(0x0203),
+        Err(Error::IllegalParameter)
+    );
+    assert_eq!(NamedGroup::try_from(0x0018), Err(Error::IllegalParameter));
+    assert_eq!(CipherSuite::try_from(0x1304), Err(Error::IllegalParameter));
+}
+
+#[test]
+fn certificate_error_has_its_source() {
+    use core::error::Error as _;
+
+    let inner = torajs_tls::torajs_x509::Error::UnknownIssuer;
+    let outer = Error::Certificate(inner);
+    let source = outer.source().map(|e| e.to_string());
+    assert_eq!(source, Some(inner.to_string()));
+    assert!(Error::DecodeError.source().is_none());
+}

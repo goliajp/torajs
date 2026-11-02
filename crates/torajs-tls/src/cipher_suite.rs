@@ -2,6 +2,7 @@
 
 use core::fmt;
 
+use crate::error::Error;
 use crate::record::AeadAlgorithm;
 
 /// A TLS 1.3 cipher suite: an AEAD and the hash of the key schedule
@@ -15,10 +16,12 @@ use crate::record::AeadAlgorithm;
 /// use torajs_tls::CipherSuite;
 /// use torajs_tls::record::AeadAlgorithm;
 ///
-/// let suite = CipherSuite::from_code(0x1303).unwrap();
+/// let suite = CipherSuite::from_code(0x1303).ok_or(torajs_tls::Error::DecodeError)?;
 /// assert_eq!(suite, CipherSuite::ChaCha20Poly1305Sha256);
 /// assert_eq!(suite.aead(), AeadAlgorithm::ChaCha20Poly1305);
 /// assert_eq!(suite.to_string(), "TLS_CHACHA20_POLY1305_SHA256");
+/// assert_eq!(CipherSuite::try_from(0x1302), Ok(CipherSuite::Aes256GcmSha384));
+/// # Ok::<(), torajs_tls::Error>(())
 /// ```
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -104,6 +107,18 @@ pub enum HashId {
 impl From<CipherSuite> for u16 {
     fn from(suite: CipherSuite) -> u16 {
         suite.code()
+    }
+}
+
+impl TryFrom<u16> for CipherSuite {
+    type Error = Error;
+
+    /// # Errors
+    ///
+    /// [`Error::IllegalParameter`] for a suite this crate does not
+    /// implement.
+    fn try_from(code: u16) -> Result<Self, Error> {
+        CipherSuite::from_code(code).ok_or(Error::IllegalParameter)
     }
 }
 
