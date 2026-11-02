@@ -18,7 +18,7 @@ use super::{Round, check_round};
 use crate::ast::named_prop_census::shadow_names::ShadowedNames;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::Type;
-use fn_slots::{Guarded, boxed};
+use fn_slots::{Guarded, SlotFlow, boxed};
 use retypable::{retypable_returns, roots};
 
 /// Run rounds from `first`, the round of `ast` as written. A function
@@ -87,13 +87,7 @@ fn settle_with(
             | extend_own(ast, &mut fields, &scalar_values(&cur.0.1, &hidden.fields))
             | extend_own(ast, &mut fields, &objects_given_any(ast, &cur.0.1));
         if !(extend_own(ast, &mut args, &hidden.args) || grew) {
-            let needs = match &retypable {
-                Some((_, flow)) if !rets.is_empty() => {
-                    flow.guarded_from(roots(ast, &rets).iter().map(String::as_str))
-                }
-                _ => Vec::new(),
-            };
-            return Ok((round, needs));
+            return Ok((round, needs(ast, retypable.as_ref(), &rets)));
         }
         let r = retyped.get_or_insert_with(|| ast.clone());
         elem_widen::retype(&mut r.stmts, &elems);
@@ -105,6 +99,21 @@ fn settle_with(
         spell_fields_any(r, &fields);
         reinfer::reinfer_returns(ast, r);
         round = Some(check_round(r, &args, &ShadowedNames::default(), false)?);
+    }
+}
+
+/// The census entries the functions `rets` retyped reach, through
+/// the slot flow `retypable` holds.
+fn needs(
+    ast: &Ast,
+    retypable: Option<&(HashSet<String>, SlotFlow)>,
+    rets: &HashSet<String>,
+) -> Vec<Guarded> {
+    match retypable {
+        Some((_, flow)) if !rets.is_empty() => {
+            flow.guarded_from(roots(ast, rets).iter().map(String::as_str))
+        }
+        _ => Vec::new(),
     }
 }
 
