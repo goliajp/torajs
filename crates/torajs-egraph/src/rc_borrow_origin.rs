@@ -15,6 +15,11 @@ use crate::rc_borrow::Site;
 /// `load_dyn any` through the array's buffer pointer, in a block
 /// entered only from the header test for `FLAG_ARR_ANY` on that
 /// array?
+///
+/// The pointer and the masked header word may come out of the
+/// register cells `load_licm::reread` keeps them in across a loop: a
+/// multi-def copy each of whose defs copies a fresh read of the word,
+/// read through a copy of the cell or the cell itself.
 pub(crate) fn is_array_elem_read(
     func: &Function,
     site: Site,
@@ -34,15 +39,42 @@ pub(crate) fn is_array_elem_read(
         },
         _ => None,
     };
+    // what `v` holds: its def, or every def a cell copies in
+    let sources = |v: ValueId| -> Option<Vec<&InstKind>> {
+        let v = match kind_of(v) {
+            Some(InstKind::Copy(_, Operand::Value(s))) => *s,
+            _ => v,
+        };
+        match defs.get(&v)?.as_slice() {
+            [] => None,
+            [_] => kind_of(v).map(|k| vec![k]),
+            ds => ds
+                .iter()
+                .map(|&(db, di)| match &func.blocks[db].insts[di].kind {
+                    InstKind::Copy(_, Operand::Value(s)) => kind_of(*s),
+                    _ => None,
+                })
+                .collect(),
+        }
+    };
     let (InstKind::LoadDyn(Type::Any, Operand::Value(data), _)
     | InstKind::LoadDynScaled8(Type::Any, Operand::Value(data), _)) = &func.blocks[b].insts[i].kind
     else {
         return false;
     };
-    let Some(InstKind::Load(Type::Ptr, Operand::Value(arr), ARR_DATA_PTR_OFF)) = kind_of(*data)
-    else {
+    let Some(datas) = sources(*data) else {
         return false;
     };
+    let data_of = |k: &InstKind| match k {
+        InstKind::Load(Type::Ptr, Operand::Value(arr), ARR_DATA_PTR_OFF) => Some(*arr),
+        _ => None,
+    };
+    let Some(arr) = datas.first().and_then(|k| data_of(k)) else {
+        return false;
+    };
+    if datas.iter().any(|k| data_of(k) != Some(arr)) {
+        return false;
+    }
     let [p] = preds[b].as_slice() else {
         return false;
     };
@@ -63,11 +95,12 @@ pub(crate) fn is_array_elem_read(
     if const_i64(word) != Some(HEADER_WORD_ARR_ANY) {
         return false;
     }
-    let Some(InstKind::BinOp(BinOp::And, Operand::Value(w), mask)) = kind_of(*flags) else {
-        return false;
+    let masked_word = |k: &InstKind| match k {
+        InstKind::BinOp(BinOp::And, Operand::Value(w), mask) => {
+            const_i64(mask).is_some_and(|m| m & HEADER_WORD_ARR_ANY != 0)
+                && matches!(kind_of(*w), Some(InstKind::Load(Type::I64, Operand::Value(a), 0)) if *a == arr)
+        }
+        _ => false,
     };
-    if const_i64(mask).is_none_or(|m| m & HEADER_WORD_ARR_ANY == 0) {
-        return false;
-    }
-    matches!(kind_of(*w), Some(InstKind::Load(Type::I64, Operand::Value(a), 0)) if a == arr)
+    sources(*flags).is_some_and(|ks| ks.iter().all(|k| masked_word(k)))
 }

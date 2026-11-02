@@ -358,3 +358,58 @@ fn pointer_read_through_holder_used_before_call_is_borrowed() {
         .insert(at, inst(None, InstKind::Call(SLOW_FID, vec![])));
     assert_eq!(borrow_array_elems(&mut m).webs_borrowed, 1);
 }
+
+/// `fixture` with the header word's masked test and the data pointer
+/// read out of register cells (`load_licm::reread`): each cell has two
+/// defs, each a copy of a fresh read; the element arm reads the data
+/// cell through a copy. `second` is the second data read's offset and
+/// `mask` the second flags read's mask.
+fn cell_fixture(second: u64, mask: i64) -> Module {
+    let mut m = fixture(read_len(), HEADER_WORD_ARR_ANY);
+    let f = &mut m.funcs[4];
+    let (w2, f2, cf, d1, d2, cd) = (11, 12, 13, 14, 15, 16);
+    for ty in [
+        Type::I64,
+        Type::I64,
+        Type::I64,
+        Type::Ptr,
+        Type::Ptr,
+        Type::Ptr,
+    ] {
+        f.values.push(ValueInfo { ty, name: None });
+    }
+    let id = ValueId;
+    let b0 = &mut f.blocks[0].insts;
+    b0.truncate(3);
+    b0.extend([
+        inst(Some(id(w2)), InstKind::Load(Type::I64, v(ARR), 0)),
+        inst(
+            Some(id(f2)),
+            InstKind::BinOp(BinOp::And, v(id(w2)), Operand::ConstI64(mask)),
+        ),
+        inst(Some(id(cf)), InstKind::Copy(Type::I64, v(FLAGS))),
+        inst(Some(id(cf)), InstKind::Copy(Type::I64, v(id(f2)))),
+        inst(Some(id(d1)), InstKind::Load(Type::Ptr, v(ARR), 32)),
+        inst(Some(id(d2)), InstKind::Load(Type::Ptr, v(ARR), second)),
+        inst(Some(id(cd)), InstKind::Copy(Type::Ptr, v(id(d1)))),
+        inst(Some(id(cd)), InstKind::Copy(Type::Ptr, v(id(d2)))),
+        inst(
+            Some(DENSE),
+            InstKind::ICmp(IPred::Eq, v(id(cf)), Operand::ConstI64(HEADER_WORD_ARR_ANY)),
+        ),
+    ]);
+    f.blocks[1].insts[0] = inst(Some(DATA), InstKind::Copy(Type::Ptr, v(id(cd))));
+    m
+}
+
+#[test]
+fn element_read_through_header_cells_is_borrowed() {
+    let mut m = cell_fixture(32, HEADER_WORD_ARR_ANY);
+    assert_eq!(borrow_array_elems(&mut m).webs_borrowed, 1);
+    // a cell def that reads another word, or masks the any flag away,
+    // proves nothing
+    let mut m = cell_fixture(24, HEADER_WORD_ARR_ANY);
+    assert_eq!(borrow_array_elems(&mut m).webs_borrowed, 0);
+    let mut m = cell_fixture(32, 1);
+    assert_eq!(borrow_array_elems(&mut m).webs_borrowed, 0);
+}
