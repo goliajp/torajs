@@ -21,15 +21,26 @@
 //!     wider or unknown type is still refused.
 //!
 //! Both validations panic on violation (preserving pre-extract
-//! behavior). Body verbatim — pure data computation, no `&mut Ast`
-//! mutation (lowest-risk extraction pattern per chunks 177/178).
+//! behavior). The flattening is pure data computation; the one write,
+//! the plain optional marks of inherited fields, follows it.
 
 use super::desugar_classes_field_redecl::Redecl;
 use super::desugar_classes_super::ClassIndexEntry;
 use crate::ast::{Ast, PropKey};
 use std::collections::{HashMap, HashSet};
 
-pub(super) fn compute_full_fields(
+/// [`compute_full_fields`], with the plain optional mark of every
+/// inherited field made the parent's ([`inherit_plain_optional`]).
+pub(super) fn full_fields(
+    ast: &mut Ast,
+    class_index: &[ClassIndexEntry],
+) -> HashMap<String, Vec<(PropKey, String)>> {
+    let full_fields = compute_full_fields(ast, class_index);
+    inherit_plain_optional(ast, &full_fields);
+    full_fields
+}
+
+fn compute_full_fields(
     ast: &Ast,
     class_index: &[ClassIndexEntry],
 ) -> HashMap<String, Vec<(PropKey, String)>> {
@@ -178,18 +189,14 @@ pub(super) fn compute_full_fields(
 /// undefined sentinel rather than a boxed value, so a redeclaration
 /// (`x?: number` over `x?: number | undefined`) must not mark it
 /// differently either.
-pub(super) fn inherit_plain_optional(
-    ast: &mut Ast,
-    full_fields: &HashMap<String, Vec<(PropKey, String)>>,
-    parent_map: &HashMap<String, Option<String>>,
-) {
+fn inherit_plain_optional(ast: &mut Ast, full_fields: &HashMap<String, Vec<(PropKey, String)>>) {
     if ast.optional_members.plain.is_empty() {
         return;
     }
     let mut changed = true;
     while changed {
         changed = false;
-        for (class, parent) in parent_map {
+        for (class, parent) in &ast.class_parents {
             let Some(p) = parent.as_deref() else { continue };
             for (k, _) in full_fields.get(p).into_iter().flatten() {
                 let plain = &mut ast.optional_members.plain;
