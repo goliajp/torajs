@@ -224,7 +224,7 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// The branches and loops, each arm a block of its own.
+    /// The branches, each arm a block of its own.
     fn compound(&mut self, s: &'a Stmt) {
         match s {
             Stmt::If {
@@ -265,6 +265,13 @@ impl<'a> Walk<'a> {
                     self.block(f.iter().collect());
                 }
             }
+            _ => self.loops(s),
+        }
+    }
+
+    /// The loops, each binding and body a block of its own.
+    fn loops(&mut self, s: &'a Stmt) {
+        match s {
             Stmt::While { cond, body } | Stmt::DoWhile { cond, body } => {
                 self.exprs(*cond);
                 self.block(vec![body]);
