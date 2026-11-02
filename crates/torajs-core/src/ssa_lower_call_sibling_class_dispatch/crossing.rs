@@ -48,7 +48,14 @@ pub(super) fn plan(
         let (params, ret) = &ctx.fn_sigs[ctx.fn_sig_ids.get(&f)?.0 as usize];
         Some((params.get(1..).unwrap_or(&[]).to_vec(), *ret))
     };
-    let own_sig = sig(fid);
+    // a body's hidden argc / argv slots are integer and pointer
+    // parameters another body's own parameters may happen to match:
+    // bodies that hide different slots never take one call's arguments
+    let tier = |f: &str| {
+        let a = &ctx.ast;
+        (a.this_first_argc_fns.get(f), a.this_first_argv_fns.get(f))
+    };
+    let own = (sig(fid), tier(fn_name));
     let parents = &ctx.ast.class_parents;
     let mut rows: BTreeMap<String, (FuncId, Vec<u32>)> = BTreeMap::new();
     for c in held(parents, &ctx.ast.class_crossings, cname) {
@@ -62,7 +69,7 @@ pub(super) fn plan(
             return Some(Plan::ByName);
         };
         let liskov = slotted && at_or_below(parents, cname, &c);
-        if !liskov && (own_sig.is_none() || sig(f) != own_sig) {
+        if !liskov && (own.0.is_none() || (sig(f), tier(&b)) != own) {
             return Some(Plan::ByName);
         }
         rows.entry(b).or_insert((f, Vec::new())).1.push(tag);
