@@ -56,8 +56,16 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
     let mut stmts = std::mem::take(&mut ast.stmts);
     // every top-level statement, not only those up to the write
     let (mut found, found_writes, at) = Sites::new(ast, &names, &write_ids).walk(&stmts);
-    // a namespace literal's field over one is a cell (`flag_ns_tdz`)
-    let cells = super::deferred_cell_fields(ast);
+    // a namespace literal's field over one is a cell (`flag_ns_tdz`), and
+    // so is one over a `number` / `boolean` var: the literal is built at
+    // program start, so a read there would copy the slot before the import
+    let mut cells = super::deferred_cell_fields(ast);
+    cells.extend(
+        ast.ns_binding_fields
+            .iter()
+            .copied()
+            .filter(|v| matches!(ast.get_expr(*v), Expr::Ident(n) if scalars.contains_key(n))),
+    );
     for sites in found.iter_mut() {
         sites.retain(|s| !matches!(s, Site::Read(e) if cells.contains(e)));
     }
