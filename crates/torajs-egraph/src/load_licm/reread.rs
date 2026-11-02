@@ -242,8 +242,12 @@ fn promote(
     let mut replace: HashMap<ValueId, Operand> = HashMap::default();
     for &b in site.blocks {
         let old = std::mem::take(&mut func.blocks[b.0 as usize].insts);
+        let kernels: Vec<bool> = old
+            .iter()
+            .map(|i| header_kernel(&i.kind, a, classes, names))
+            .collect();
         let mut out = Vec::with_capacity(old.len());
-        for i in old {
+        for (at, i) in old.into_iter().enumerate() {
             if flags_cached && i.result.is_some_and(|r| flag_loads.contains(&r)) {
                 continue;
             }
@@ -259,9 +263,9 @@ fn promote(
                 }
                 continue;
             }
-            let kernel = header_kernel(&i.kind, a, classes, names);
             out.push(i);
-            if kernel {
+            // a kernel right behind this one reads the words again for both
+            if kernels[at] && !kernels.get(at + 1).copied().unwrap_or(false) {
                 read_into(func, &mut out);
                 stats.rereads_placed += 1;
             }

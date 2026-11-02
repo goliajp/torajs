@@ -51,6 +51,18 @@ pub(crate) const HEADER_WRITE_CALLS: &[&str] = &[
 /// The header kernels that may hand the array to user code.
 const LEAKING_CALLS: &[&str] = &["__torajs_any_index_get_keyed"];
 
+/// Runtime calls that run no user code, so cannot write the header of
+/// even a leaked array: the any lanes' NaN-box encode and decodes, the
+/// release of a short string an unbox materialized, and the uncaught
+/// exit, which does not return.
+pub(crate) const NO_USER_CODE_CALLS: &[&str] = &[
+    "__torajs_anyv_box_from_pair",
+    "__torajs_anyv_unbox_tag",
+    "__torajs_anyv_unbox_value",
+    "__torajs_anyv_unbox_settle",
+    "__torajs_uncaught_exit",
+];
+
 /// [`array_classes`] of each function, computed the first time a header
 /// pass asks and kept for the passes after it. That is sound only while
 /// no pass between two queries makes a new name for an array (a copy,

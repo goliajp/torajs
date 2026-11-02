@@ -10,7 +10,7 @@ use torajs_core::ssa::{
 
 use super::super::{ARR_CAP_HEAD_OFF, ARR_DATA_PTR_OFF, ARR_LEN_OFF, HEADER_READ_ONLY_CALLS};
 use crate::interval::elem::ArrayClasses;
-use crate::interval::elem_header::HEADER_WRITE_CALLS;
+use crate::interval::elem_header::{HEADER_WRITE_CALLS, NO_USER_CODE_CALLS};
 
 pub(super) const ARR_WORD_OFF: u64 = 0;
 
@@ -32,8 +32,8 @@ pub(super) fn names_array(op: &Operand, a: ValueId, classes: &ArrayClasses) -> b
 
 /// Whether `kind` may write A's header, so that the words are read
 /// again after it: a header kernel handed A, or, once A has leaked to
-/// user code, any call but an indirect one handed A (which `plan`
-/// refuses).
+/// user code, any call that may run user code but an indirect one
+/// handed A (which `plan` refuses).
 pub(super) fn header_kernel(
     kind: &InstKind,
     a: ValueId,
@@ -43,8 +43,9 @@ pub(super) fn header_kernel(
     let leaked = classes.leaked.contains(&a);
     match kind {
         InstKind::Call(f, args) => {
-            leaked
-                || (HEADER_WRITE_CALLS.contains(&callee(names, f.0))
+            let n = callee(names, f.0);
+            (leaked && !NO_USER_CODE_CALLS.contains(&n))
+                || (HEADER_WRITE_CALLS.contains(&n)
                     && args.iter().any(|x| names_array(x, a, classes)))
         }
         InstKind::CallIndirect(_, c, args) => {

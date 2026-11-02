@@ -283,11 +283,13 @@ fn a_frame_cell_literal_is_tracked() {
 fn with_keyed(mut m: Module) -> Module {
     m.funcs.push(decl("__torajs_any_index_get_keyed"));
     m.funcs.push(decl("user_fn"));
+    m.funcs.push(decl("__torajs_anyv_unbox_tag"));
     m
 }
 
 const KEYED: u32 = 4;
 const USER: u32 = 5;
+const UNBOX: u32 = 6;
 
 #[test]
 fn a_keyed_read_reads_the_cached_words_again() {
@@ -320,4 +322,25 @@ fn a_leaked_array_is_read_again_after_every_call() {
         f.blocks[2].insts[at + 1].kind,
         InstKind::Load(_, _, _)
     ));
+}
+
+#[test]
+fn a_leaked_array_is_read_once_after_a_run_of_calls_that_may_write_it() {
+    let body = vec![
+        call(UNBOX, vec![Operand::ConstI64(0)]),
+        call(USER, vec![]),
+        call(USER, vec![]),
+    ];
+    let keyed = call(KEYED, vec![v(0), Operand::ConstI64(0)]);
+    let mut m = with_keyed(store_loop(heap_entry(), body, keyed));
+    // none after the unbox, one after the second user call, one after
+    // the keyed read
+    assert_eq!(reread(&mut m).rereads_placed, 2);
+    let b2 = &m.funcs[3].blocks[2].insts;
+    let after_calls: Vec<bool> = b2
+        .windows(2)
+        .filter(|w| matches!(w[0].kind, InstKind::Call(..)))
+        .map(|w| matches!(w[1].kind, InstKind::Load(..)))
+        .collect();
+    assert_eq!(after_calls, [false, false, true]);
 }
