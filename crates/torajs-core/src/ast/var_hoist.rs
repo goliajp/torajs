@@ -8,6 +8,7 @@
 
 use super::var_hoist_recurse::hoist_recurse_stmt;
 use super::{Expr, ExprId, Stmt};
+use std::collections::HashSet;
 
 mod destr_params;
 mod keeps_type;
@@ -16,6 +17,14 @@ mod script_global_var;
 pub use keeps_type::{keeps_type, keeps_type_early};
 pub(crate) use kept::{count_var_names, fn_bound_names, kept_inits, script_bound_names};
 pub use script_global_var::ScriptGlobalVar;
+
+/// The initializers whose `var` keeps a typed slot, and those a
+/// declaration holds only to type its slot (`Ast::type_only_inits`),
+/// each of which has to be among them.
+pub(super) struct Kept<'a> {
+    typed: HashSet<ExprId>,
+    type_only: &'a HashSet<ExprId>,
+}
 
 /// P2.1 — `var` hoisting pass per ES spec §14.3.2.1
 /// VariableStatement. Walks every fn body + the top-level script
@@ -102,7 +111,7 @@ pub fn desugar_var_hoist(ast: &mut super::Ast) {
     // shadowed the function — `typeof f` answered `undefined` and
     // `f()` was "not a function", rotation 637).
     let bound = script_bound_names(ast, &top);
-    let kept = hoist_vars_in_block(&mut top, &mut ast.exprs, &bound);
+    let kept = hoist_vars_in_block(&mut top, &mut ast.exprs, &bound, &ast.type_only_inits);
     ast.var_typed_inits.extend(kept);
     // Each top-level FnDecl: hoist over its body. The parameter names
     // ride along — §10.2.11 step 28 gives a `var` that re-declares a
@@ -112,7 +121,7 @@ pub fn desugar_var_hoist(ast: &mut super::Ast) {
     for stmt in top.iter_mut() {
         if let Stmt::FnDecl { body, params, .. } = stmt {
             let names = fn_bound_names(ast, params, body);
-            let kept = hoist_vars_in_block(body, &mut ast.exprs, &names);
+            let kept = hoist_vars_in_block(body, &mut ast.exprs, &names, &ast.type_only_inits);
             ast.var_typed_inits.extend(kept);
             destr_params::make_written_mutable(ast, body);
         }
@@ -129,11 +138,15 @@ fn hoist_vars_in_block(
     body: &mut Vec<Stmt>,
     exprs: &mut Vec<Expr>,
     params: &[String],
+    type_only: &HashSet<ExprId>,
 ) -> Vec<ExprId> {
     use std::collections::BTreeMap;
-    let kept = kept_inits(body, params, |ann, init| {
-        keeps_type(ann, &exprs[init.0 as usize])
-    });
+    let kept = Kept {
+        typed: kept_inits(body, params, |ann, init| {
+            keeps_type(ann, &exprs[init.0 as usize])
+        }),
+        type_only,
+    };
     // A parameter name is already the fn's binding: the `var` site
     // becomes an assignment onto it (or nothing, for a bare `var a;`),
     // and no prelude slot is minted — a second declaration of the
@@ -141,7 +154,7 @@ fn hoist_vars_in_block(
     let mut hoisted: BTreeMap<String, Option<String>> =
         params.iter().map(|p| (p.clone(), None)).collect();
     collect_and_rewrite_var(body, &mut hoisted, exprs, &kept);
-    let kept: Vec<ExprId> = kept.into_iter().collect();
+    let kept: Vec<ExprId> = kept.typed.into_iter().collect();
     for p in params {
         hoisted.remove(p);
     }
@@ -181,7 +194,7 @@ pub(super) fn collect_and_rewrite_var(
     stmts: &mut Vec<Stmt>,
     hoisted: &mut std::collections::BTreeMap<String, Option<String>>,
     exprs: &mut Vec<Expr>,
-    kept: &std::collections::HashSet<ExprId>,
+    kept: &Kept<'_>,
 ) {
     let mut new_stmts: Vec<Stmt> = Vec::with_capacity(stmts.len());
     let drained = std::mem::take(stmts);
@@ -203,7 +216,7 @@ pub(super) fn collect_and_rewrite_var(
                 // single-declaration name, never in a NESTED list
                 // (rotation 264 — `try { var x = [] } x` must see it),
                 // and never a name the scope already binds.
-                if kept.contains(&init) {
+                if kept.typed.contains(&init) {
                     new_stmts.push(Stmt::LetDecl {
                         mutable,
                         name,
@@ -213,6 +226,13 @@ pub(super) fn collect_and_rewrite_var(
                     });
                     continue;
                 }
+                // the assignment left where the declaration stood runs
+                // this initializer; one more here would run it twice
+                assert!(
+                    !kept.type_only.contains(&init),
+                    "var_hoist: `{name}` holds its initializer only for its slot's type, \
+                     but the hoist no longer keeps its declaration"
+                );
                 if !redeclared {
                     hoisted.insert(name.clone(), None);
                 }

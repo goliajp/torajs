@@ -4,14 +4,14 @@
 //! Body verbatim; `collect_and_rewrite_var` and this walker are
 //! mutually recursive across the two files.
 
-use super::var_hoist::collect_and_rewrite_var;
+use super::var_hoist::{Kept, collect_and_rewrite_var};
 use super::{Expr, ExprId, Stmt};
 
 pub(super) fn hoist_recurse_stmt(
     s: &mut Stmt,
     hoisted: &mut std::collections::BTreeMap<String, Option<String>>,
     exprs: &mut Vec<Expr>,
-    kept: &std::collections::HashSet<ExprId>,
+    kept: &Kept<'_>,
 ) {
     match s {
         Stmt::If {

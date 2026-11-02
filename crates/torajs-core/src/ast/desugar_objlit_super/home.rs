@@ -4,12 +4,29 @@
 use super::super::{Ast, Expr, ExprId, Stmt};
 
 /// The statement that evaluates a literal this pass may claim, and the
-/// name the literal is stored to: a declaration whose initializer it is.
+/// name the literal is stored to: a declaration whose initializer it
+/// is, or the assignment a typed `var` written ahead of its declaration
+/// left where the declaration stood (`closure_tdz_flag::var_flag`). The
+/// declaration that `var` moved to the head of its list holds the same
+/// literal only to type its slot (`Ast::type_only_inits`) and runs
+/// nothing, so the home binding is not set there.
 pub(super) fn literal_site(ast: &Ast, s: &Stmt) -> Option<(String, ExprId)> {
-    let Stmt::LetDecl { init, name, .. } = s else {
-        return None;
+    let (name, literal) = match s {
+        Stmt::LetDecl { init, name, .. } if !ast.type_only_inits.contains(init) => {
+            (name.clone(), *init)
+        }
+        Stmt::Expr(e) => match ast.get_expr(*e) {
+            Expr::Assign { target, value } if ast.type_only_inits.contains(value) => {
+                let Expr::Ident(name) = ast.get_expr(*target) else {
+                    return None;
+                };
+                (name.clone(), *value)
+            }
+            _ => return None,
+        },
+        _ => return None,
     };
-    matches!(ast.get_expr(*init), Expr::ObjectLit { .. }).then(|| (name.clone(), *init))
+    matches!(ast.get_expr(literal), Expr::ObjectLit { .. }).then_some((name, literal))
 }
 
 /// `s` becomes `let home = undefined; s; home = declared`.
