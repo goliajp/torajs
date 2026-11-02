@@ -39,3 +39,13 @@ pub(crate) fn make_way<T>(fields: &mut Vec<(PropKey, T)>, name: &PropKey) {
         fields[i].0 = name.clone();
     }
 }
+
+/// Define the member `name` in `fields` with `v`: once it has cleared
+/// its way it takes the slot spelled `name`, or a new one at the end.
+pub(crate) fn define<T>(fields: &mut Vec<(PropKey, T)>, name: &PropKey, v: T) {
+    make_way(fields, name);
+    match fields.iter_mut().find(|(k, _)| k == name) {
+        Some(f) => f.1 = v,
+        None => fields.push((name.clone(), v)),
+    }
+}

@@ -268,12 +268,7 @@ pub(crate) fn check(
                 }
             };
             optional.retain(|o| o != n && !same_property::replaces(n, o));
-            same_property::make_way(&mut field_tys, n);
-            if let Some(pos) = field_tys.iter().position(|(k, _)| k == n) {
-                field_tys[pos] = (n.clone(), ty);
-            } else {
-                field_tys.push((n.clone(), ty));
-            }
+            same_property::define(&mut field_tys, n, ty);
         }
     }
     if let Some(e) = first_err {

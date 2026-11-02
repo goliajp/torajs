@@ -8,7 +8,8 @@
 //! drift. Growing the two families in one file had taken it to 34
 //! lines under the limit.
 
-use crate::ast::{Ast, Expr, ExprId, Stmt};
+use crate::ast::{Ast, Expr, ExprId, PropKey, Stmt};
+use crate::check_type_of_object_lit::same_property;
 
 use super::shape::{GlobalSlotShape, infer_slot_shape};
 
@@ -169,9 +170,9 @@ pub fn objlit_literal_inlobj_ann(ast: &Ast, init: ExprId) -> Option<String> {
     if fields.is_empty() {
         return None;
     }
-    let mut parts: Vec<String> = Vec::with_capacity(fields.len());
-    for (fname, val) in fields {
-        let fname = fname.as_str()?;
+    let mut parts: Vec<(PropKey, String)> = Vec::with_capacity(fields.len());
+    for (key, val) in fields {
+        let fname = key.as_str()?;
         let mut chars = fname.chars();
         let head_ok = chars
             .next()
@@ -187,9 +188,13 @@ pub fn objlit_literal_inlobj_ann(ast: &Ast, init: ExprId) -> Option<String> {
         {
             return None;
         }
+        // the layout the checker gives the literal, member for member
         let ann = field_ann(ast, *val)?;
-        parts.push(format!("{fname}:{ann}"));
+        same_property::define(&mut parts, key, ann);
     }
+    let parts: Vec<String> = (parts.iter())
+        .map(|(k, ann)| format!("{}:{ann}", k.lossy()))
+        .collect();
     Some(format!("__inlobj({})", parts.join("|")))
 }
 
