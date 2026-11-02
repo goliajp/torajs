@@ -194,14 +194,17 @@ fn objects_given_any(ast: &Ast, types: &HashMap<ExprId, Type>) -> HashSet<ExprId
 /// Spell `<value> as any` for each object literal field value in
 /// `vals` that is still the field's value. The field may be stored a
 /// value of another kind later (§10.1.9 stores it as is), and its slot
-/// takes the kind of the value it is initialized with.
+/// takes the kind of the value it is initialized with. A namespace
+/// object's field has no slot of its own: it reads its binding on every
+/// access (§10.4.6.8) and is never stored, and the lowering finds the
+/// binding off the field's own `Ident`.
 fn spell_fields_any(r: &mut Ast, vals: &HashSet<ExprId>) {
     for i in 0..r.exprs.len() {
         let Expr::ObjectLit { fields } = &r.exprs[i] else {
             continue;
         };
         let hits: Vec<(usize, ExprId)> = (fields.iter().enumerate())
-            .filter(|(_, (_, v))| vals.contains(v))
+            .filter(|(_, (_, v))| vals.contains(v) && !r.ns_binding_fields.contains(v))
             .map(|(j, (_, v))| (j, *v))
             .collect();
         for (j, v) in hits {
