@@ -70,27 +70,38 @@ pub(super) fn classify_values(
 ) -> (HashMap<ValueId, ValueId>, HashMap<ValueId, ValueId>) {
     let mut class: HashMap<ValueId, ValueId> = roots.iter().map(|r| (*r, *r)).collect();
     let mut base: HashMap<ValueId, ValueId> = seed_base.iter().copied().collect();
-    // a value with a def that names no source never joins a class;
-    // the table walks in ascending value id
-    let sourced: Vec<(ValueId, Vec<(ValueId, AliasKind)>)> = defs
-        .iter()
-        .filter_map(|(v, ds)| {
-            let srcs = ds.iter().map(|d| alias_source(d, names, defs));
-            Some((v, srcs.collect::<Option<Vec<_>>>()?))
-        })
-        .collect();
+    // each value whose every def names a source, with its sources as a
+    // range of `srcs`, in ascending value id; a value with a def that
+    // names no source never joins a class
+    let mut srcs: Vec<(ValueId, AliasKind)> = Vec::new();
+    let mut sourced: Vec<(ValueId, u32, u32)> = Vec::new();
+    for (v, ds) in defs.iter() {
+        let from = srcs.len();
+        for d in ds {
+            match alias_source(d, names, defs) {
+                Some(s) => srcs.push(s),
+                None => {
+                    srcs.truncate(from);
+                    break;
+                }
+            }
+        }
+        if srcs.len() > from {
+            sourced.push((v, from as u32, srcs.len() as u32));
+        }
+    }
     // A value can join only once a source has: each value newly in a
     // class wakes the values it is a source of. Joining is monotone and
     // depends only on the sources' memberships, so the order of the
     // wake-ups does not change where it ends.
-    let users = Users::build(&sourced);
+    let users = Users::build(&sourced, &srcs);
     let mut work: Vec<u32> = (roots.iter())
         .chain(seed_base.iter().map(|(v, _)| v))
         .flat_map(|v| users.of(*v))
         .copied()
         .collect();
     while let Some(i) = work.pop() {
-        let (v, srcs) = &sourced[i as usize];
+        let (v, from, to) = &sourced[i as usize];
         if class.contains_key(v) || base.contains_key(v) {
             continue;
         }
@@ -99,7 +110,7 @@ pub(super) fn classify_values(
         // never saw.
         let mut agreed: Option<(ValueId, bool)> = None;
         let mut ok = true;
-        for (src, kind) in srcs {
+        for (src, kind) in &srcs[*from as usize..*to as usize] {
             let seen = match kind {
                 // A copy of a data pointer stays a data pointer;
                 // a copy of the array stays the array.
@@ -137,12 +148,13 @@ struct Users {
 }
 
 impl Users {
-    fn build(sourced: &[(ValueId, Vec<(ValueId, AliasKind)>)]) -> Self {
+    fn build(sourced: &[(ValueId, u32, u32)], all: &[(ValueId, AliasKind)]) -> Self {
         let srcs = || {
-            sourced
-                .iter()
-                .enumerate()
-                .flat_map(|(i, (_, s))| s.iter().map(move |(src, _)| (src.0 as usize, i as u32)))
+            sourced.iter().enumerate().flat_map(|(i, (_, from, to))| {
+                all[*from as usize..*to as usize]
+                    .iter()
+                    .map(move |(src, _)| (src.0 as usize, i as u32))
+            })
         };
         let n = srcs().map(|(s, _)| s + 1).max().unwrap_or(0);
         let mut start = vec![0u32; n + 1];

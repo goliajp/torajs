@@ -184,6 +184,7 @@ pub(super) fn analyze(func: &Function, callee_names: &[String], header: bool) ->
         names: callee_names,
         record: !header,
         live: roots.iter().copied().collect(),
+        tracked: dense_set(class.keys().chain(base.keys())),
         writes: HashMap::default(),
         reads: HashMap::default(),
         consumed: Vec::new(),
@@ -192,6 +193,11 @@ pub(super) fn analyze(func: &Function, callee_names: &[String], header: bool) ->
 
     for block in &func.blocks {
         for inst in &block.insts {
+            // an instruction naming no tracked value neither admits nor
+            // kills
+            if !scan.names_tracked(&inst.kind) {
+                continue;
+            }
             if header
                 && elem_header::admitted(
                     inst.result,
@@ -251,6 +257,8 @@ struct Scan<'a> {
     names: &'a [String],
     record: bool,
     live: HashSet<ValueId>,
+    /// the keys of `class` and `base`, by value id
+    tracked: Vec<bool>,
     writes: HashMap<ValueId, Vec<Operand>>,
     reads: HashMap<ValueId, ValueId>,
     /// per-instruction scratch, kept to reuse its allocation
@@ -259,16 +267,17 @@ struct Scan<'a> {
 }
 
 impl Scan<'_> {
-    fn inst(&mut self, result: Option<ValueId>, kind: &InstKind) {
-        let (class, base, names) = (self.class, self.base, self.names);
-        // an instruction naming no tracked value neither admits nor kills
+    fn names_tracked(&self, kind: &InstKind) -> bool {
         let mut named = false;
         visit_value_operands(kind, |v| {
-            named |= class.contains_key(&v) || base.contains_key(&v);
+            named |= self.tracked.get(v.0 as usize) == Some(&true);
         });
-        if !named {
-            return;
-        }
+        named
+    }
+
+    /// Admit or kill what `kind`, which names a tracked value, does.
+    fn inst(&mut self, result: Option<ValueId>, kind: &InstKind) {
+        let (class, base, names) = (self.class, self.base, self.names);
         // Operands this instruction is allowed to name; everything else it
         // mentions is an escape.
         let mut consumed = std::mem::take(&mut self.consumed);
@@ -403,6 +412,16 @@ impl Scan<'_> {
             record_write(&mut self.writes, rep, op);
         }
     }
+}
+
+/// The values of `vs` as a table by value id.
+fn dense_set<'v>(vs: impl Iterator<Item = &'v ValueId> + Clone) -> Vec<bool> {
+    let n = vs.clone().map(|v| v.0 as usize + 1).max().unwrap_or(0);
+    let mut set = vec![false; n];
+    for v in vs {
+        set[v.0 as usize] = true;
+    }
+    set
 }
 
 fn record_write(writes: &mut HashMap<ValueId, Vec<Operand>>, rep: ValueId, op: Option<&Operand>) {
