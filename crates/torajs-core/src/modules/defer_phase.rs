@@ -37,7 +37,7 @@ use super::resolve_state::ResolveState;
 mod helper;
 mod land;
 mod plan;
-pub(super) use land::{land_groups, link_dyn_candidates};
+pub(super) use land::{eval_call, land_groups, link_dyn_candidates};
 pub(super) use plan::{Plan, plan};
 
 /// One module named by a deferred request: its deferred namespace object.
@@ -65,6 +65,12 @@ pub(super) struct DeferState {
     by_path: HashMap<PathBuf, usize>,
     /// The group of the walk in progress.
     pub(super) walking: Option<usize>,
+    /// The groups opened once the `import()` candidates joined the
+    /// worklist: a deferred request in a module only an `import()`
+    /// reaches (`load_lib::pop_phased`).
+    late: Vec<usize>,
+    /// The candidates have joined the worklist.
+    pub(super) candidates_joined: bool,
     waiting: Vec<Waiting>,
     waiting_of: HashMap<PathBuf, usize>,
     /// The modules whose body an `import()` candidate collected (one
@@ -76,6 +82,18 @@ pub(super) struct DeferState {
 impl DeferState {
     pub(super) fn is_empty(&self) -> bool {
         self.groups.is_empty()
+    }
+
+    /// The walk in progress is a group's that a module only an
+    /// `import()` reaches opened.
+    pub(super) fn walking_late(&self) -> bool {
+        self.walking.is_some_and(|k| self.late.contains(&k))
+    }
+
+    /// A group's walk collected the module's body: it evaluates through
+    /// its own unit, never from another walk's list.
+    pub(super) fn is_waiting(&self, path: &Path) -> bool {
+        self.waiting_of.contains_key(path)
     }
 
     /// Every importer binding of a deferred namespace.
@@ -117,6 +135,9 @@ pub(super) fn admit(st: &mut ResolveState, mut item: WorkItem) -> Option<WorkIte
         aliases: vec![alias],
     });
     d.by_path.insert(item.path.clone(), k);
+    if d.candidates_joined {
+        d.late.push(k);
+    }
     d.walking = Some(k);
     item.namespace_alias = Some(src);
     item.group = Some(k);
@@ -161,6 +182,6 @@ pub(super) fn body_slot<'a>(
         });
     Some(Deferred {
         stmts: &mut waiting[k].body,
-        inits: false,
+        inits: dyn_bodies.enabled(),
     })
 }

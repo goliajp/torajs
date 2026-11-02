@@ -91,6 +91,7 @@ pub(super) fn pop_phased(
             st.static_phase = false;
             st.work.append(&mut st.defer.held);
             if st.work.is_empty() {
+                st.defer.candidates_joined |= !dyn_work.is_empty();
                 st.work.append(dyn_work);
             }
         }

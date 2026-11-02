@@ -10,7 +10,7 @@ use crate::ast::{Ast, BinOp, Expr, Param, Stmt};
 use std::collections::{HashMap, HashSet};
 
 use super::dyn_import::{DISPATCHER_NAME, DynTarget};
-use super::dyn_import_eval::synth_eval_fn;
+use super::dyn_import_eval::{DepCall, synth_eval_fn};
 use super::dyn_import_options::{
     push_json_request_arm, push_syntax_error_arm, synth_options_check,
 };
@@ -48,7 +48,7 @@ pub(super) fn synth_dispatcher(
     eval_bodies: &HashMap<String, Vec<Stmt>>,
     ns_fields: &HashMap<String, Vec<(String, String)>>,
     shared: &HashMap<String, String>,
-    deps: Option<&HashMap<String, Vec<String>>>,
+    deps: Option<&HashMap<String, Vec<DepCall>>>,
 ) -> Vec<Stmt> {
     let mut out: Vec<Stmt> = Vec::new();
     let mut body: Vec<Stmt> = Vec::new();

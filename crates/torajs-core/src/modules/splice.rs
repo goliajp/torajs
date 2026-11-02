@@ -10,7 +10,7 @@ use super::defer_phase::{DeferState, Plan, link_dyn_candidates};
 use super::dyn_body::{self, DynBodies};
 use super::dyn_import;
 use super::dyn_import_dispatcher;
-use super::dyn_import_eval;
+use super::dyn_import_eval::{self, DepCall};
 use super::dyn_import_poison;
 use super::graph::ModuleGraph;
 use super::namespace_objlit::{materialize_pending_namespaces, sorted_exports};
@@ -181,6 +181,7 @@ fn dyn_dispatcher(ast: &mut Ast, injections: &mut Vec<Stmt>, d: DispatchInputs) 
         &poisoned,
         d.graph,
         d.dyn_roots,
+        d.plan,
     );
     if let Some(plan) = d.plan {
         candidate_bodies = link_dyn_candidates(ast, plan, d.dyn_roots, &candidate_bodies);
@@ -196,8 +197,8 @@ fn dyn_dispatcher(ast: &mut Ast, injections: &mut Vec<Stmt>, d: DispatchInputs) 
     )
 }
 
-/// Per candidate alias, the evaluation functions it calls first.
-type CandidateDeps = HashMap<String, Vec<String>>;
+/// Per candidate alias, the evaluations it runs first.
+type CandidateDeps = HashMap<String, Vec<DepCall>>;
 
 /// Per candidate alias, the statements its evaluation function runs and
 /// the evaluation functions it calls first. With the switch off
@@ -205,6 +206,8 @@ type CandidateDeps = HashMap<String, Vec<String>>;
 /// calls (`None`: every evaluation function as before the import-time
 /// bodies); on, the modules below the candidates get theirs first
 /// (`dyn_import_eval::synth_module_evals`).
+// the dispatcher inputs the bodies are built from
+#[allow(clippy::too_many_arguments)]
 fn import_time_bodies(
     ast: &mut Ast,
     injections: &mut Vec<Stmt>,
@@ -213,6 +216,7 @@ fn import_time_bodies(
     poisoned: &HashSet<String>,
     graph: &ModuleGraph,
     dyn_roots: &[(PathBuf, String)],
+    plan: Option<&Plan>,
 ) -> (HashMap<String, Vec<Stmt>>, Option<CandidateDeps>) {
     let candidate_bodies = dyn_bodies.candidate_bodies(dyn_roots);
     if !dyn_bodies.enabled() {
@@ -234,7 +238,7 @@ fn import_time_bodies(
         })
         .cloned()
         .collect();
-    let deps = candidate_deps(graph, dyn_roots, &live, &module_evals);
+    let deps = candidate_deps(graph, dyn_roots, &live, &module_evals, plan);
     (candidate_bodies, Some(deps))
 }
 
@@ -242,14 +246,17 @@ fn import_time_bodies(
 /// calls before its own body: from the candidate's module, in
 /// dependency post-order (`ModuleGraph::post_order_from`), each module
 /// that waits for an `import()` — one with a function of its own in
-/// `module_evals`, or another candidate in `live` (its body not empty).
-/// A static module ran at program start and is never in either
-/// (`dyn_body`).
+/// `module_evals`, or another candidate in `live` (its body not empty)
+/// — or for a deferred namespace's first read too, a group's walk
+/// having collected its body (`plan`'s units; §16.2.1.5.3.1 evaluates
+/// it with whichever importer comes first). A static module ran at
+/// program start and is never among them (`dyn_body`).
 fn candidate_deps(
     graph: &ModuleGraph,
     dyn_roots: &[(PathBuf, String)],
     live: &HashSet<String>,
     module_evals: &HashMap<PathBuf, String>,
+    plan: Option<&Plan>,
 ) -> CandidateDeps {
     // a module several candidates name answers to the first
     let mut candidate_eval: HashMap<&PathBuf, String> = HashMap::new();
@@ -259,14 +266,19 @@ fn candidate_deps(
             candidate_eval.insert(path, format!("__dyn_eval_{suffix}"));
         }
     }
-    let mut out: HashMap<String, Vec<String>> = HashMap::new();
+    let mut out: CandidateDeps = HashMap::new();
     for (root, alias) in dyn_roots {
-        let deps: Vec<String> = graph
+        let deps: Vec<DepCall> = graph
             .post_order_from(root)
             .iter()
             .filter(|p| *p != root)
-            .filter_map(|p| module_evals.get(p).or_else(|| candidate_eval.get(p)))
-            .cloned()
+            .filter_map(|p| {
+                let waiting = plan.and_then(|pl| pl.waiting_unit(p));
+                let named = module_evals.get(p).or_else(|| candidate_eval.get(p));
+                waiting
+                    .map(DepCall::Waiting)
+                    .or_else(|| named.cloned().map(DepCall::Fn))
+            })
             .collect();
         if !deps.is_empty() {
             out.insert(alias.clone(), deps);
