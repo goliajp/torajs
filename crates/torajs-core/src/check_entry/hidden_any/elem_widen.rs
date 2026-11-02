@@ -22,10 +22,13 @@
 //! ([`scope`]): a same-named binding elsewhere keeps its typed lane,
 //! and with it the aliasing a typed binding it flows into relies on.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
+use crate::ast::named_prop_census::shadow_names::ShadowedNames;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
+use crate::check_entry::{Round, check_round, collect_types_and_errors};
 
+mod flow;
 mod scope;
 use crate::check::Type;
 
@@ -80,16 +83,59 @@ pub(super) fn extend(
             ))),
             Widen::Any => "any[]".to_string(),
         };
-        let wider = match asked.get(&init) {
-            None => true,
-            Some(old) => w == Widen::Any && old != "any[]",
-        };
-        if wider {
-            asked.insert(init, ann);
-            grew = true;
-        }
+        grew |= flow::ask(asked, init, ann);
     }
-    grew
+    grew | flow::follow(ast, asked)
+}
+
+/// [`extend`], with the widenings that make a store of a refused check
+/// legal ([`flow::refused`]); `types` are the refused round's.
+fn extend_refused(
+    ast: &Ast,
+    types: &HashMap<ExprId, Type>,
+    asked: &mut HashMap<ExprId, String>,
+) -> bool {
+    let stores = extend(ast, types, asked);
+    let refused = flow::refused(ast, types, asked);
+    stores | refused | flow::follow(ast, asked)
+}
+
+/// The first round of `ast`, or, when the check refuses a store a
+/// widening answers, of `ast` with the array bindings that asks for
+/// widened (`seed`).
+pub(super) fn first_round(ast: &Ast, seed: &mut HashMap<ExprId, String>) -> Result<Round, String> {
+    let e = match check_round(ast, &HashSet::new(), &ShadowedNames::default(), false) {
+        Ok(first) => return Ok(first),
+        Err(e) => e,
+    };
+    let (types, _) = collect_types_and_errors(ast);
+    if !extend_refused(ast, &types, seed) {
+        return Err(e);
+    }
+    let mut r = ast.clone();
+    retype(&mut r.stmts, seed);
+    check_widened(ast, &mut r, &HashSet::new(), seed)
+}
+
+/// The round of `r`, its array bindings widened (`asked`, applied to
+/// `r`) as long as a refused check asks for a widening it lacks.
+pub(super) fn check_widened(
+    ast: &Ast,
+    r: &mut Ast,
+    args: &HashSet<ExprId>,
+    asked: &mut HashMap<ExprId, String>,
+) -> Result<Round, String> {
+    loop {
+        let e = match check_round(r, args, &ShadowedNames::default(), false) {
+            Ok(round) => return Ok(round),
+            Err(e) => e,
+        };
+        let (types, _) = collect_types_and_errors(r);
+        if !extend_refused(ast, &types, asked) {
+            return Err(e);
+        }
+        retype(&mut r.stmts, asked);
+    }
 }
 
 /// Annotate every `let` whose initializer `asked` holds with the

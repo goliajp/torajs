@@ -17,6 +17,8 @@ mod branches;
 enum Slot {
     /// An unannotated mutable `let` / `var`, by its initializer.
     Open(ExprId),
+    /// A `const`, or an annotated `let` / `var`, by its initializer.
+    Typed(ExprId),
     /// A name the lifted closure (first) captures (second).
     Captured(String, String),
     /// Any other binding, or none: a store to it widens nothing.
@@ -43,56 +45,79 @@ struct Walk<'a> {
     /// What each construction site of a lifted closure resolves a
     /// captured name to.
     caps: HashMap<(String, String), Vec<Slot>>,
+    /// What each name read resolves to, when asked for.
+    uses: Option<Vec<(ExprId, Slot)>>,
 }
 
 /// Every store into an unannotated mutable `let` / `var`, by that
 /// declaration's initializer; empty when no store hands a name a
 /// non-empty array literal.
 pub(super) fn stores(ast: &Ast) -> HashMap<ExprId, Vec<Stored<'_>>> {
-    let mut closures = HashMap::new();
-    let mut any_store = false;
-    for e in &ast.exprs {
-        match e {
-            Expr::Closure { fn_name, captures } => {
-                closures.insert(fn_name.as_str(), captures.as_slice());
-            }
-            Expr::Assign { target, value } => {
-                any_store |= matches!(ast.get_expr(*target), Expr::Ident(_))
-                    && matches!(ast.get_expr(*value), Expr::Array(v) if !v.is_empty());
-            }
-            _ => {}
-        }
-    }
+    let any_store = ast.exprs.iter().any(|e| {
+        matches!(e, Expr::Assign { target, value }
+            if matches!(ast.get_expr(*target), Expr::Ident(_))
+                && matches!(ast.get_expr(*value), Expr::Array(v) if !v.is_empty()))
+    });
     if !any_store {
         return HashMap::new();
     }
-    let mut w = Walk {
-        ast,
-        closures,
-        frames: Vec::new(),
-        var_frames: Vec::new(),
-        stores: Vec::new(),
-        caps: HashMap::new(),
-    };
-    w.function(None, &[], ast.stmts.iter().collect());
+    let w = Walk::run(ast, false);
     let mut out: HashMap<ExprId, Vec<Stored>> = HashMap::new();
     for (slot, stored) in &w.stores {
-        for init in w.reach(slot) {
+        for init in w.reach(slot, false) {
             out.entry(init).or_default().push(*stored);
         }
     }
     out
 }
 
+/// The declarations each name read resolves to, by the read and by
+/// the declarations' initializers: any `let` / `const` / `var`, through
+/// each construction site of a closure that captures it.
+pub(super) fn bindings(ast: &Ast) -> HashMap<ExprId, HashSet<ExprId>> {
+    let w = Walk::run(ast, true);
+    (w.uses.iter().flatten())
+        .map(|(e, slot)| (*e, w.reach(slot, true)))
+        .filter(|(_, inits)| !inits.is_empty())
+        .collect()
+}
+
 impl<'a> Walk<'a> {
+    /// The whole program walked, recording each name read with `uses`.
+    fn run(ast: &'a Ast, uses: bool) -> Self {
+        let closures = (ast.exprs.iter())
+            .filter_map(|e| match e {
+                Expr::Closure { fn_name, captures } => {
+                    Some((fn_name.as_str(), captures.as_slice()))
+                }
+                _ => None,
+            })
+            .collect();
+        let mut w = Walk {
+            ast,
+            closures,
+            frames: Vec::new(),
+            var_frames: Vec::new(),
+            stores: Vec::new(),
+            caps: HashMap::new(),
+            uses: uses.then(Vec::new),
+        };
+        w.function(None, &[], ast.stmts.iter().collect());
+        w
+    }
+
     /// The declarations `slot` stands for, through every construction
-    /// site of the closures it is captured by.
-    fn reach(&self, slot: &Slot) -> HashSet<ExprId> {
+    /// site of the closures it is captured by: the unannotated mutable
+    /// ones, and with `typed` the rest too.
+    fn reach(&self, slot: &Slot, typed: bool) -> HashSet<ExprId> {
         let (mut out, mut seen) = (HashSet::new(), HashSet::new());
         let mut stack = vec![slot];
         while let Some(s) = stack.pop() {
             match s {
                 Slot::Open(init) => {
+                    out.insert(*init);
+                }
+                Slot::Typed(init) if typed => {
                     out.insert(*init);
                 }
                 Slot::Captured(f, n) if seen.insert((f, n)) => {
@@ -157,7 +182,11 @@ impl<'a> Walk<'a> {
                     mutable,
                 } => {
                     let open = *mutable && type_ann.is_none();
-                    let slot = if open { Slot::Open(*init) } else { Slot::Fixed };
+                    let slot = if open {
+                        Slot::Open(*init)
+                    } else {
+                        Slot::Typed(*init)
+                    };
                     let at = match is_var {
                         true => *self.var_frames.last().unwrap_or(&0),
                         false => self.frames.len() - 1,
@@ -256,6 +285,10 @@ impl<'a> Walk<'a> {
                         };
                         self.stores.push((self.resolve(n), stored));
                     }
+                }
+                Expr::Ident(n) if self.uses.is_some() => {
+                    let at = self.resolve(n);
+                    self.uses.iter_mut().for_each(|u| u.push((e, at.clone())));
                 }
                 Expr::Closure { fn_name, captures } => {
                     for n in captures {

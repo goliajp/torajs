@@ -14,21 +14,24 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::{Round, check_round};
-use crate::ast::named_prop_census::shadow_names::ShadowedNames;
+use super::Round;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::Type;
 use fn_slots::{Guarded, SlotFlow, boxed};
 use retypable::{retypable_returns, roots};
 
-/// Run rounds from `first`, the round of `ast` as written. A function
+/// Run rounds from the first, the round of `ast` as written, or of
+/// `ast` with the array bindings widened that a refused store asks
+/// for ([`elem_widen::first_round`]). A function
 /// retyped while a slot it reaches holds it only through the census
 /// ([`Guarded`]) needs the census to box the slot: a closure's
 /// parameter from the first round on (the closure's own return is
 /// inferred from the calls through it), a binding by the last round.
 /// When the last round's census misses one, the rounds run again from
 /// `first` with the slot left out.
-pub(super) fn settle(ast: &Ast, first: Round) -> Result<Round, String> {
+pub(super) fn settle(ast: &Ast) -> Result<Round, String> {
+    let mut seed: HashMap<ExprId, String> = HashMap::new();
+    let first = elem_widen::first_round(ast, &mut seed)?;
     let early = &first.0.5.mono_ast.argv_boxed_params;
     let mut denied: HashSet<Guarded> = HashSet::new();
     loop {
@@ -39,7 +42,7 @@ pub(super) fn settle(ast: &Ast, first: Round) -> Result<Round, String> {
                     Guarded::Let(_) => true,
                 }
         };
-        let (round, needs) = settle_with(ast, &first, &allow)?;
+        let (round, needs) = settle_with(ast, &first, &allow, &seed)?;
         let mono = &round.as_ref().unwrap_or(&first).0.5.mono_ast;
         let unboxed: Vec<Guarded> = (needs.into_iter())
             .filter(|g| !boxed(ast, mono, g))
@@ -58,6 +61,7 @@ fn settle_with(
     ast: &Ast,
     first: &Round,
     allow: &dyn Fn(&Guarded) -> bool,
+    seed: &HashMap<ExprId, String>,
 ) -> Result<(Option<Round>, Vec<Guarded>), String> {
     let mut round: Option<Round> = None;
     let (mut inits, mut args): (HashSet<ExprId>, HashSet<ExprId>) = Default::default();
@@ -65,7 +69,7 @@ fn settle_with(
     let mut fields: HashSet<ExprId> = HashSet::new();
     let mut promise_rets: HashSet<String> = HashSet::new();
     let mut executors: HashSet<ExprId> = HashSet::new();
-    let mut elems: HashMap<ExprId, String> = HashMap::new();
+    let mut elems = seed.clone();
     let mut retypable = None;
     let mut retyped: Option<Ast> = None;
     let mut objects = object_asks::ObjectAsks::of(ast);
@@ -98,7 +102,7 @@ fn settle_with(
         executor_any::retype(r, &executors);
         spell_fields_any(r, &fields);
         reinfer::reinfer_returns(ast, r);
-        round = Some(check_round(r, &args, &ShadowedNames::default(), false)?);
+        round = Some(elem_widen::check_widened(ast, r, &args, &mut elems)?);
     }
 }
 
