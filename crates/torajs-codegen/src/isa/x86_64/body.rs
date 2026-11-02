@@ -10,13 +10,14 @@
 use torajs_core::ssa::id_hash::HashMap;
 use torajs_core::ssa::{BlockId, Function, Operand, Terminator};
 use torajs_x86::{
-    Cond, jcc_rel8, jcc_rel32, jmp_rel8, jmp_rel32, mov_rr, movapd_xx, patch_rel32, ret, test_rr,
-    ud2,
+    Cond, cmp_mi, jcc_rel8, jcc_rel32, jmp_rel8, jmp_rel32, mov_mr, mov_rr, movapd_xx, movsd_mx,
+    patch_rel32, ret, test_rr, ud2,
 };
 
 use super::frame::{epilogue, prologue, put};
+use super::operand::{LHS, gpr_in, mov_if, movapd_if, slot, spilled, xmm_in};
 use super::regs::{gpr, xmm};
-use super::{Unsupported, X86_64};
+use super::{Unsupported, X86_64, inst};
 use crate::compile::{EmittedBody, loop_ranges};
 use crate::frame::FrameLayout;
 use crate::isa::Isa;
@@ -44,12 +45,6 @@ pub(super) fn emit(
     }
     if !alloc.stack_param_entry_loads.is_empty() {
         return Err(Unsupported::ParamEntry);
-    }
-    for block in &func.blocks {
-        if !block.insts.is_empty() {
-            let block = block.id;
-            return Err(Unsupported::Inst { block, index: 0 });
-        }
     }
     let mut long = Vec::new();
     loop {
@@ -82,6 +77,14 @@ fn emit_once(
     emit_entry_moves(&mut code, &alloc.param_entry_moves)?;
     for (bi, block) in func.blocks.iter().enumerate() {
         starts.insert(block.id.0, code.len() as u32);
+        for (index, inst) in block.insts.iter().enumerate() {
+            if !inst::emit(&mut code, func, inst, alloc) {
+                return Err(Unsupported::Inst {
+                    block: block.id,
+                    index,
+                });
+            }
+        }
         let next = func.blocks.get(bi + 1).map(|b| b.id);
         let mut jump = |code: &mut Vec<u8>, cond: Option<Cond>, target: BlockId| {
             let i = branches.len();
@@ -99,11 +102,7 @@ fn emit_once(
                 else_blk,
             } => {
                 let (then_blk, else_blk) = (*then_blk, *else_blk);
-                let g = match cond {
-                    Operand::Value(v) => match alloc.of(*v) {
-                        Reg::Gpr(g) => gpr(g),
-                        _ => return Err(Unsupported::TermOperand { block: block.id }),
-                    },
+                match cond {
                     Operand::ConstBool(c) => {
                         let t = if *c { then_blk } else { else_blk };
                         if Some(t) != next {
@@ -111,9 +110,14 @@ fn emit_once(
                         }
                         continue;
                     }
-                    _ => return Err(Unsupported::TermOperand { block: block.id }),
-                };
-                put(&mut code, test_rr(g, g));
+                    _ => match spilled(cond, alloc) {
+                        Some(m) => put(&mut code, cmp_mi(m, 0)),
+                        None => {
+                            let g = gpr_in(&mut code, cond, LHS, alloc);
+                            put(&mut code, test_rr(g, g));
+                        }
+                    },
+                }
                 if Some(then_blk) == next {
                     jump(&mut code, Some(Cond::E), else_blk);
                 } else {
@@ -125,21 +129,7 @@ fn emit_once(
             }
             Terminator::Ret(value) => {
                 if let Some(op) = value {
-                    let Operand::Value(v) = op else {
-                        return Err(Unsupported::TermOperand { block: block.id });
-                    };
-                    match alloc.of(*v) {
-                        Reg::Gpr(g) if g != X86_64::RET => {
-                            put(&mut code, mov_rr(gpr(X86_64::RET), gpr(g)));
-                        }
-                        Reg::Fpr(f) if f != X86_64::FP_RET => {
-                            put(&mut code, movapd_xx(xmm(X86_64::FP_RET), xmm(f)));
-                        }
-                        Reg::Gpr(_) | Reg::Fpr(_) => {}
-                        Reg::SpillGpr(_) | Reg::SpillFpr(_) => {
-                            return Err(Unsupported::TermOperand { block: block.id });
-                        }
-                    }
+                    ret_value(&mut code, op, alloc);
                 }
                 epilogue(frame, &mut code);
                 put(&mut code, ret());
@@ -148,6 +138,24 @@ fn emit_once(
         }
     }
     Ok((code, starts, branches))
+}
+
+/// `op` into the return register of its class.
+fn ret_value(code: &mut Vec<u8>, op: &Operand, alloc: &Assignment) {
+    let fp = match op {
+        Operand::ConstF64(_) => true,
+        Operand::Value(v) => matches!(alloc.of(*v), Reg::Fpr(_) | Reg::SpillFpr(_)),
+        _ => false,
+    };
+    if fp {
+        let ret = xmm(X86_64::FP_RET);
+        let x = xmm_in(code, op, ret, LHS, alloc);
+        movapd_if(code, ret, x);
+    } else {
+        let ret = gpr(X86_64::RET);
+        let g = gpr_in(code, op, ret, alloc);
+        mov_if(code, ret, g);
+    }
 }
 
 fn branch(code: &mut Vec<u8>, cond: Option<Cond>, target: BlockId, long: bool) -> Branch {
@@ -210,6 +218,8 @@ pub(super) fn emit_entry_moves(
         match pending.remove(i) {
             (Reg::Gpr(s), Reg::Gpr(d)) => put(code, mov_rr(gpr(d), gpr(s))),
             (Reg::Fpr(s), Reg::Fpr(d)) => put(code, movapd_xx(xmm(d), xmm(s))),
+            (Reg::Gpr(s), Reg::SpillGpr(off)) => put(code, mov_mr(slot(off), gpr(s))),
+            (Reg::Fpr(s), Reg::SpillFpr(off)) => put(code, movsd_mx(slot(off), xmm(s))),
             _ => return Err(Unsupported::ParamEntry),
         }
     }

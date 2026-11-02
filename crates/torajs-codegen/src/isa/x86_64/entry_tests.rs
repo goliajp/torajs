@@ -5,9 +5,9 @@
 use torajs_core::ssa::{BinOp, Function, InstKind, Operand, Terminator, Type, ValueId};
 use torajs_x86::{Gpr as X, mov_rr, movapd_xx, ret};
 
+use super::X86_64;
 use super::body::emit_entry_moves;
-use super::tests::{bytes, code, func, ret_of};
-use super::{Unsupported, X86_64};
+use super::tests::{bytes, check, code, func, ret_of};
 use crate::reg::{Fpr, Gpr, Reg};
 
 #[test]
@@ -33,9 +33,28 @@ fn an_entry_move_waits_for_the_read_of_its_destination() {
         0x48, 0x89, 0xD6,
         0x66, 0x44, 0x0F, 0x28, 0xC1,
     ]);
-    let spill = [(Reg::Gpr(rdx), Reg::SpillGpr(8))];
-    let err = emit_entry_moves(&mut Vec::new(), &spill);
-    assert_eq!(err, Err(Unsupported::ParamEntry));
+}
+
+#[test]
+fn an_entry_move_into_a_spill_slot_is_a_store() {
+    let moves = [
+        (Reg::Gpr(Gpr::RDX), Reg::SpillGpr(8)),
+        (Reg::Fpr(Fpr::XMM2), Reg::SpillFpr(16)),
+    ];
+    let mut got = Vec::new();
+    emit_entry_moves(&mut got, &moves).expect("registers and slots");
+    use torajs_x86::{Mem, Xmm, mov_mr, movsd_mx};
+    let want = [
+        mov_mr(Mem::base_disp(X::Rsp, 8), X::Rdx),
+        movsd_mx(Mem::base_disp(X::Rsp, 16), Xmm::Xmm2),
+    ];
+    check(
+        &got,
+        &want,
+        &[
+            0x48, 0x89, 0x54, 0x24, 0x08, 0xF2, 0x0F, 0x11, 0x54, 0x24, 0x10,
+        ],
+    );
 }
 
 /// `f(a, b, c, d, e, g)` reads all six: c, in rdx, moves to r10, the

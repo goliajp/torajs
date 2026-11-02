@@ -2,19 +2,38 @@
 //! Application Binary Interface, AMD64 Architecture Processor
 //! Supplement, §3.2).
 //!
-//! The register pools, the frame and the terminators are in place; the
-//! emitters cover no SSA instruction yet, so [`X86_64::emit_function`]
+//! The register pools, the frame, the terminators and the instructions
+//! that compute in registers and memory are in place; calls and
+//! rip-relative references are not, so [`X86_64::emit_function`]
 //! reports a function that has one as [`Unsupported`], and the target
 //! is not [`Complete`](super::Complete).
 
 mod body;
 #[cfg(test)]
 mod branch_tests;
+mod cast;
+#[cfg(test)]
+mod cast_tests;
+mod cmp;
+#[cfg(test)]
+mod cmp_tests;
+#[cfg(test)]
+mod div_tests;
 #[cfg(test)]
 mod entry_tests;
+#[cfg(test)]
+mod fp_tests;
 mod frame;
 #[cfg(test)]
 mod frame_tests;
+mod inst;
+mod int;
+#[cfg(test)]
+mod int_tests;
+mod mem;
+#[cfg(test)]
+mod mem_tests;
+mod operand;
 mod regs;
 #[cfg(test)]
 mod tests;
@@ -37,11 +56,7 @@ pub struct X86_64;
 pub enum Unsupported {
     /// Instruction `index` of block `block`.
     Inst { block: BlockId, index: usize },
-    /// The operand of block `block`'s terminator: a constant, or a value
-    /// in a spill slot.
-    TermOperand { block: BlockId },
-    /// A parameter that arrives on the stack, or that moves into a spill
-    /// slot on entry.
+    /// A parameter that arrives on the stack.
     ParamEntry,
     /// A pin cluster's entry loads.
     PinEntry,
@@ -69,7 +84,8 @@ impl X86_64 {
 // the return and third and fourth argument registers, which the
 // allocator moves out of (see `Isa`). The throw and pin registers
 // come out of the callee-saved pool, and no pool holds a return
-// register.
+// register; xmm1-xmm7 are argument and pool registers at once, as
+// rdi, rsi, r8 and r9 are.
 const _: () = {
     use super::{fpr_mask, gpr_mask};
     let reserved = gpr_mask(X86_64::RESERVED_OP_SCRATCH);
@@ -129,8 +145,22 @@ impl Isa for X86_64 {
 
     const FP_RESERVED_OP_SCRATCH: &'static [Fpr] = &[Fpr::XMM13, Fpr::XMM14, Fpr::XMM15];
 
-    const FP_CALLER_SAVED_SCRATCH: &'static [Fpr] =
-        &[Fpr::XMM8, Fpr::XMM9, Fpr::XMM10, Fpr::XMM11, Fpr::XMM12];
+    /// xmm8-xmm12, then the argument registers but xmm0, the return
+    /// register, as on the integer side.
+    const FP_CALLER_SAVED_SCRATCH: &'static [Fpr] = &[
+        Fpr::XMM8,
+        Fpr::XMM9,
+        Fpr::XMM10,
+        Fpr::XMM11,
+        Fpr::XMM12,
+        Fpr::XMM7,
+        Fpr::XMM6,
+        Fpr::XMM5,
+        Fpr::XMM4,
+        Fpr::XMM3,
+        Fpr::XMM2,
+        Fpr::XMM1,
+    ];
 
     /// System V preserves no xmm register across a call (§3.2.1).
     const FP_CALLEE_SAVED_SCRATCH: &'static [Fpr] = &[];

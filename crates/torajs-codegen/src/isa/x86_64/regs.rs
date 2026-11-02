@@ -44,11 +44,11 @@ impl Fpr {
 }
 
 /// The encoder's name for `g`.
-pub(super) fn gpr(g: Gpr) -> torajs_x86::Gpr {
-    torajs_x86::Gpr::ALL[usize::from(g.number())]
+pub(super) const fn gpr(g: Gpr) -> torajs_x86::Gpr {
+    torajs_x86::Gpr::ALL[g.number() as usize]
 }
 
 /// The encoder's name for `f`.
-pub(super) fn xmm(f: Fpr) -> torajs_x86::Xmm {
-    torajs_x86::Xmm::ALL[usize::from(f.number())]
+pub(super) const fn xmm(f: Fpr) -> torajs_x86::Xmm {
+    torajs_x86::Xmm::ALL[f.number() as usize]
 }

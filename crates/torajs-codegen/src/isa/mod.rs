@@ -140,6 +140,10 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// The allocator's register slots of [`Isa::FP_CALLEE_SAVED_SCRATCH`].
     const CALLEE_FPR_MASK: u64 = fpr_mask(Self::FP_CALLEE_SAVED_SCRATCH);
 
+    /// Whether a floating-point argument register is also a
+    /// caller-saved pool register; derived like the masks above.
+    const FP_ARG_IN_POOL: bool = fpr_mask(Self::FP_ARG) & Self::CALLER_FPR_MASK != 0;
+
     /// Whether a parameter can arrive in a reserved scratch register;
     /// derived like the masks above.
     const ARG_IN_RESERVED: bool = gpr_mask(Self::ARG) & gpr_mask(Self::RESERVED_OP_SCRATCH) != 0

@@ -3,11 +3,12 @@
 //! assembles the same text into, written out literally.
 
 use torajs_core::ssa::{
-    BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId, ValueInfo,
+    Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId, ValueInfo,
 };
 use torajs_x86::{Gpr as X, mov_rr, movapd_xx, ret};
 
 use super::{Unsupported, X86_64};
+use crate::reg::Reg;
 
 pub(super) fn bytes(insns: &[torajs_x86::Insn]) -> Vec<u8> {
     insns
@@ -21,6 +22,35 @@ pub(super) fn bytes(insns: &[torajs_x86::Insn]) -> Vec<u8> {
 pub(super) fn check(got: &[u8], want: &[torajs_x86::Insn], gas: &[u8]) {
     assert_eq!(got, bytes(want), "against the encoder");
     assert_eq!(got, gas, "against GNU as");
+}
+
+/// The code of `kind` alone, whose result is the last of the values
+/// typed `types`, under `homes` and the alloca slots `allocas`; `None`
+/// when the emitters do not cover it.
+pub(super) fn one(
+    types: &[Type],
+    kind: InstKind,
+    homes: &[(u32, Reg)],
+    allocas: &[(u32, u32)],
+) -> Option<Vec<u8>> {
+    let mut f = Function::new("f", Type::Void);
+    f.values = (types.iter())
+        .map(|&ty| ValueInfo { ty, name: None })
+        .collect();
+    let alloc = crate::regalloc::Assignment::from_parts(
+        homes.iter().copied().collect(),
+        allocas.iter().copied().collect(),
+        0,
+        0,
+        false,
+    );
+    let inst = Inst {
+        result: Some(ValueId(types.len() as u32 - 1)),
+        kind,
+        origin: None,
+    };
+    let mut code = Vec::new();
+    super::inst::emit(&mut code, &f, &inst, &alloc).then_some(code)
 }
 
 /// A function of `params` (values 0..) whose blocks, numbered from 0,
@@ -93,7 +123,7 @@ fn an_instruction_is_reported_where_it_sits() {
     f.blocks[0].term = Terminator::Br(BlockId(1));
     f.blocks[1].insts.push(Inst {
         result: Some(ValueId(1)),
-        kind: InstKind::BinOp(BinOp::Add, v(0), v(0)),
+        kind: InstKind::Call(torajs_core::ssa::FuncId(0), vec![v(0)]),
         origin: None,
     });
     let err = X86_64::compile_function(&f).map(|c| c.bytes);
@@ -102,15 +132,17 @@ fn an_instruction_is_reported_where_it_sits() {
 }
 
 #[test]
-fn a_constant_return_is_reported() {
-    let f = func(
-        &[],
-        Type::I64,
-        vec![Terminator::Ret(Some(Operand::ConstI64(7)))],
+fn a_constant_returns_through_the_register_of_its_class() {
+    let ret_const = |ret, c| func(&[], ret, vec![Terminator::Ret(Some(c))]);
+    let got = code(&ret_const(Type::I64, Operand::ConstI64(7)));
+    assert_eq!(got, bytes(&[torajs_x86::mov32_ri(X::Rax, 7), ret()]));
+    let got = code(&ret_const(Type::F64, Operand::ConstF64(0.0)));
+    use torajs_x86::{Xmm, xorpd_xx};
+    check(
+        &got,
+        &[xorpd_xx(Xmm::Xmm0, Xmm::Xmm0), ret()],
+        &[0x66, 0x0F, 0x57, 0xC0, 0xC3],
     );
-    let err = X86_64::compile_function(&f).map(|c| c.bytes);
-    let block = BlockId(0);
-    assert_eq!(err, Err(Unsupported::TermOperand { block }));
 }
 
 #[test]
