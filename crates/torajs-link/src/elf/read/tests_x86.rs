@@ -1,13 +1,13 @@
 use torajs_elf::{
     ET_EXEC, R_AARCH64_CALL26, R_AARCH64_TLSDESC_CALL, R_X86_64_32, R_X86_64_64, R_X86_64_DTPOFF32,
-    R_X86_64_GOTPC32_TLSDESC, R_X86_64_GOTPCREL, R_X86_64_GOTTPOFF, R_X86_64_NONE, R_X86_64_PC32,
-    R_X86_64_PLT32, R_X86_64_TLSDESC_CALL, R_X86_64_TLSGD, R_X86_64_TLSLD, R_X86_64_TPOFF32,
-    TlsModel,
+    R_X86_64_GOTPC32_TLSDESC, R_X86_64_GOTPCREL, R_X86_64_GOTPCRELX, R_X86_64_GOTTPOFF,
+    R_X86_64_NONE, R_X86_64_PC32, R_X86_64_PLT32, R_X86_64_REX_GOTPCRELX, R_X86_64_TLSDESC_CALL,
+    R_X86_64_TLSGD, R_X86_64_TLSLD, R_X86_64_TPOFF32, TlsModel,
 };
 
 use super::member_obj::{ElfMachine, ElfMemberError, ElfMemberObj};
 use super::tests::{member, object};
-use crate::member_record::{MemberObject, RelocKind, RelocRecord, RelocTarget};
+use crate::member_record::{GotRelax, MemberObject, RelocKind, RelocRecord, RelocTarget};
 
 /// [`object`] with `e_machine` set to `EM_X86_64`.
 fn x86_object(relocs: &[(u64, u32)]) -> Vec<u8> {
@@ -43,6 +43,45 @@ fn reads_the_five_x86_64_relocation_types() {
             rec(4, RelocKind::GotPcRel32),
             rec(5, RelocKind::TpOff32),
         ]
+    );
+}
+
+/// A `GOTPCRELX` relocation is read against the instruction its field
+/// ends: `.text` sits at byte 64 of [`object`], its one relocation row
+/// at 72 with the addend at 88.
+#[test]
+fn a_gotpcrelx_kind_follows_its_instruction() {
+    let read = |t, insn: &[u8], addend: i64| {
+        let mut o = x86_object(&[(4, t)]);
+        o[68 - insn.len()..68].copy_from_slice(insn);
+        o[88..96].copy_from_slice(&addend.to_le_bytes());
+        let obj = ElfMemberObj::parse(member(&o)).unwrap();
+        obj.reloc_records(1).unwrap()[0]
+    };
+    let mov = [0x48, 0x8b, 0x05];
+    let rec = |kind, addend| RelocRecord {
+        site: 4,
+        target: RelocTarget::Symbol(3),
+        kind,
+        addend,
+    };
+    assert_eq!(
+        read(R_X86_64_REX_GOTPCRELX, &mov, -4),
+        rec(RelocKind::GotPcRelX(GotRelax::MovToLea), -4)
+    );
+    assert_eq!(
+        read(R_X86_64_GOTPCRELX, &[0xff, 0x15], -4),
+        rec(RelocKind::GotPcRelX(GotRelax::Call), -4)
+    );
+    // the same load with another addend reads its slot
+    assert_eq!(
+        read(R_X86_64_REX_GOTPCRELX, &mov, 0),
+        rec(RelocKind::GotPcRel32, 0)
+    );
+    // GOTPCREL never relaxes
+    assert_eq!(
+        read(R_X86_64_GOTPCREL, &mov, -4),
+        rec(RelocKind::GotPcRel32, -4)
     );
 }
 

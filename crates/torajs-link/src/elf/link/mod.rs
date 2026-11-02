@@ -8,6 +8,7 @@ mod layout;
 mod patch;
 mod pool;
 mod reach;
+mod relax_x86;
 mod start;
 mod syms;
 mod symtab;

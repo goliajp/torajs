@@ -4,6 +4,7 @@
 
 pub mod archive;
 pub mod census;
+mod gotpcrelx;
 pub mod image;
 pub mod member_obj;
 mod member_records;

@@ -7,6 +7,7 @@
 
 use super::ElfLinkError;
 use super::layout::TlsInfo;
+use super::relax_x86;
 use crate::isa_arm64::{patch_branch26, patch_page21, patch_pageoff12};
 use crate::member_record::{RelocKind, RelocRecord};
 
@@ -38,7 +39,8 @@ pub(super) fn got_slot_addend(kind: RelocKind, addend: i64) -> Option<i64> {
         | RelocKind::Prel32
         | RelocKind::Prel64
         | RelocKind::Rel32
-        | RelocKind::TpOff32 => None,
+        | RelocKind::TpOff32
+        | RelocKind::GotPcRelX(_) => None,
     }
 }
 
@@ -62,6 +64,11 @@ pub fn apply(
 ) -> Result<(), ElfLinkError> {
     for r in relocs {
         let site = r.site as usize;
+        if let RelocKind::GotPcRelX(form) = r.kind {
+            let v = resolve(r)?.addr.wrapping_add(r.addend as u64);
+            relax_x86::rewrite(bytes, r.site, form, base + r.site as u64, v)?;
+            continue;
+        }
         let width = match r.kind {
             RelocKind::Abs64 | RelocKind::Prel64 => 8,
             RelocKind::Branch26
@@ -77,6 +84,7 @@ pub fn apply(
             | RelocKind::Rel32
             | RelocKind::GotPcRel32
             | RelocKind::TpOff32 => 4,
+            RelocKind::GotPcRelX(_) => unreachable!("rewritten above"),
         };
         let size = bytes.len();
         let slot = bytes
@@ -102,8 +110,19 @@ pub fn apply(
     Ok(())
 }
 
-/// `x` when `lo <= x < hi`, the range AAELF64 §5.7 checks for `kind`.
-fn checked(x: i64, lo: i64, hi: i64, kind: RelocKind, site: u64) -> Result<i64, ElfLinkError> {
+/// `x` when `lo <= x < hi`, the range the relocation's field takes: for
+/// an AArch64 kind the one AAELF64 §5.7 checks, for an x86-64 kind the
+/// field's width and signedness in the psABI §4.4 table (`word32`
+/// signed for `PC32` / `PLT32` / `GOTPCREL[X]` / `TPOFF32`, an
+/// immediate's sign-extended or zero-extended `imm32` for a rewritten
+/// `GOTPCRELX`, see [`relax_x86`]).
+pub(super) fn checked(
+    x: i64,
+    lo: i64,
+    hi: i64,
+    kind: RelocKind,
+    site: u64,
+) -> Result<i64, ElfLinkError> {
     if (lo..hi).contains(&x) {
         Ok(x)
     } else {
@@ -163,6 +182,7 @@ fn patch_word(
             checked(tp_off_below(v, tls, p)?, i32::MIN.into(), 0, kind, p)? as u32
         }
         RelocKind::Abs64 | RelocKind::Prel64 => unreachable!("8-byte kinds are written whole"),
+        RelocKind::GotPcRelX(_) => unreachable!("rewritten in place by relax_x86"),
     })
 }
 
