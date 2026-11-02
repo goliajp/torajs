@@ -195,13 +195,20 @@ pub(super) fn sorted_exports(fields: &[(String, String)]) -> Vec<(String, String
 
 /// §16.2.1.10 — a namespace object's property read is the export's
 /// binding itself, live; the literal above holds the values it saw
-/// when it ran. Every `<alias>.<field>` READ of a static namespace
-/// alias therefore becomes the landed binding's own name — unless
-/// some inner scope rebinds the alias, or the member is written
-/// (`ns.x = v` is the §10.4.6 TypeError, left to the object). The
-/// object remains for reflection: `Object.keys(ns)`, `"x" in ns`,
-/// spread.
-pub(super) fn read_through_namespace(ast: &mut Ast) {
+/// when it ran. Every `<alias>.<field>` READ of a namespace alias
+/// therefore becomes the landed binding's own name — unless some inner
+/// scope rebinds the alias, or the member is written (`ns.x = v` is
+/// the §10.4.6 TypeError, left to the object). The object remains for
+/// reflection: `Object.keys(ns)`, `"x" in ns`, spread.
+///
+/// That covers an `import()` candidate's object and every alias that
+/// binds an object minted under another (`repeat_aliases`: a module in
+/// the candidate's cycle saying `import * as ns`). The read has to be
+/// the binding's own before the dead-zone passes run: a read of a
+/// binding not yet initialized is a ReferenceError (§9.1.1.5.1), which
+/// they raise only at the binding's own references — the closure flag,
+/// and the counter of a binding initialized at its import.
+pub(super) fn read_through_namespace(ast: &mut Ast, repeat_aliases: &[(String, String)]) {
     if ast.namespace_bindings.is_empty() {
         return;
     }
@@ -217,11 +224,15 @@ pub(super) fn read_through_namespace(ast: &mut Ast) {
             _ => {}
         }
     }
-    let aliases: Vec<String> = ast
-        .namespace_bindings
-        .keys()
-        .filter(|a| !a.starts_with("__dyn_ns_") && !super::repeat_request::rebound(ast, a))
-        .cloned()
+    // alias → the alias its object was minted under
+    let minted = ast.namespace_bindings.keys().map(|a| (a, a));
+    let shared = (repeat_aliases.iter())
+        .filter(|(_, first)| ast.namespace_bindings.contains_key(first))
+        .map(|(later, first)| (later, first));
+    let aliases: HashMap<String, String> = minted
+        .chain(shared)
+        .filter(|(a, _)| !super::repeat_request::rebound(ast, a))
+        .map(|(a, first)| (a.clone(), first.clone()))
         .collect();
     let mut rewrites: Vec<(ExprId, String)> = Vec::new();
     for (i, e) in ast.exprs.iter().enumerate() {
@@ -235,10 +246,10 @@ pub(super) fn read_through_namespace(ast: &mut Ast) {
         let Expr::Ident(alias) = ast.get_expr(*obj) else {
             continue;
         };
-        if !aliases.contains(alias) {
+        let Some(first) = aliases.get(alias) else {
             continue;
-        }
-        if let Some((_, local)) = ast.namespace_bindings[alias]
+        };
+        if let Some((_, local)) = ast.namespace_bindings[first]
             .iter()
             .find(|(f, _)| f == name)
         {
