@@ -53,7 +53,8 @@ pub(in crate::modules) fn splits(ast: &Ast, lib_section: &[Stmt], inits_wait: bo
         }
         Stmt::ExportDecl { .. } => true,
         Stmt::LetDecl { .. } => waits(s),
-        Stmt::ClassDecl { .. } | Stmt::UsingDecl { .. } | Stmt::Multi(_) => false,
+        Stmt::ClassDecl { .. } | Stmt::UsingDecl { .. } => false,
+        Stmt::Multi(_) if !crate::modules::inject_export::declares_nothing(ast, s) => false,
         other => declares_no_value(other) || !binds_var(other),
     });
     all && vars_once(lib_section)
@@ -152,6 +153,21 @@ mod tests {
             "export default function foo() { return 1; }\nfoo();\n",
             "export default function* gen() {}\n",
         ] {
+            assert!(!splits(src), "{src}");
+        }
+    }
+
+    #[test]
+    fn a_destructuring_assignment_or_comma_statement_splits() {
+        for src in [
+            "export var s = \"a\";\n[s] = [\"b\"];\n",
+            "export let o = { n: 1 };\n({ o } = { o: { n: 2 } });\n",
+            "let a = 0;\nlet b = 0;\na = [b] = [2];\na = 1, [b] = [3];\n",
+            "let r: number[] = [];\n[, ...r] = [1, 2, 3];\n",
+        ] {
+            assert!(splits(src), "{src}");
+        }
+        for src in ["let [x] = [1];\n", "let { y } = { y: 1 };\n"] {
             assert!(!splits(src), "{src}");
         }
     }

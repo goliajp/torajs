@@ -106,7 +106,7 @@ pub(super) fn walk_lib_stmt(
     }
     // Side-effect-only import — see [`inject_side_effect_stmt`].
     if req.side_effect_only {
-        return inject_side_effect_stmt(work, target_dir, injections, s, req);
+        return inject_side_effect_stmt(ast, work, target_dir, injections, s, req);
     }
     let waiting = defer_init::waiting_init(ast, &req.deferred, &s);
     let default_expr = matches!(
@@ -254,11 +254,11 @@ fn walk_value_stmt(
         }
         other => {
             // A statement that declares nothing is module EVALUATION,
-            // not a binding: a candidate's runs at its `import()`; a
-            // `Multi` (a destructuring declaration's spelling) binds
-            // and stays with the decl lane.
-            if !matches!(other, Stmt::Multi(_))
-                && decl_name(&other).is_none()
+            // not a binding: a candidate's runs at its `import()`. A
+            // destructuring assignment's `Multi` is one; a multi-name or
+            // destructuring declaration's binds and stays with the decl
+            // lane.
+            if super::inject_export::declares_nothing(ast, &other)
                 && let Some(deferred) = req.deferred.as_mut()
             {
                 deferred.stmts.push(other);

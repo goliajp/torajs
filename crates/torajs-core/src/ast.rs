@@ -314,7 +314,7 @@ pub(crate) mod sfi_safe;
 mod sig_thunk;
 mod sloppy_implicit_globals;
 pub(crate) mod sloppy_this_prologue;
-mod source_dunder_idents;
+pub(crate) mod source_dunder_idents;
 mod split_length_only;
 mod spread_callee_wrap;
 mod spread_method_demote;

@@ -1,0 +1,5 @@
+main
+m runs a 1 0 0 0 
+m done b 2 4 8 9 d 2+3 4+5
+ns b 2 4 8 9 d
+fn b 2 4 8 9 d 2+3 4+5

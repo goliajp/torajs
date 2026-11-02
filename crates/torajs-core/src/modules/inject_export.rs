@@ -62,6 +62,30 @@ pub(super) fn decl_name(s: &Stmt) -> Option<String> {
     }
 }
 
+/// Whether a top-level statement binds nothing the module sees, so it
+/// is only module evaluation. A `Multi` binds when it holds a written
+/// name's declaration (a multi-name or destructuring declaration); the
+/// one a destructuring assignment or a comma expression statement
+/// expands to declares only minted temporaries. `__` is no reserved
+/// prefix, so a written name is told from a minted one by what the
+/// program spelled.
+pub(super) fn declares_nothing(ast: &Ast, s: &Stmt) -> bool {
+    use crate::ast::source_dunder_idents::is_program_binding;
+    fn written(ast: &Ast, s: &Stmt) -> bool {
+        match s {
+            Stmt::Multi(v) => v.iter().any(|c| written(ast, c)),
+            Stmt::UsingDecl { name, .. } | Stmt::AmbientDecl { name, .. } => {
+                is_program_binding(ast, name)
+            }
+            s => decl_name(s).is_some_and(|n| is_program_binding(ast, &n)),
+        }
+    }
+    match s {
+        Stmt::Multi(v) => !v.iter().any(|c| written(ast, c)),
+        s => decl_name(s).is_none(),
+    }
+}
+
 /// Point a declaration at a new name (references are the walkers'
 /// business).
 pub(super) fn rename_decl(s: &mut Stmt, new_name: String) {
