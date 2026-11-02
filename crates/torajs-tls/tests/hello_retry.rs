@@ -160,7 +160,7 @@ fn rfc8448_server_hello_after_retry() {
     // this client's key is not the trace's, so its secret is not either;
     // it is what the independent script computes
     let shared = hello.agree(&sh).unwrap();
-    assert_eq!(shared.as_bytes(), hex(OUR_SHARED_WITH_TRACE_SERVER));
+    assert_eq!(shared.as_bytes(), &hex_array(OUR_SHARED_WITH_TRACE_SERVER));
 
     // the trace's own secret, from the trace's client key
     let trace_key = p256::SecretKey::from_bytes(&hex_array(CLIENT_P256_PRIVATE)).unwrap();

@@ -56,7 +56,7 @@ fn rfc8448_server_hello_and_handshake_secrets() {
 
     let hello = trace_hello(false);
     let shared = hello.agree(&sh).unwrap();
-    assert_eq!(shared.as_bytes(), hex(ECDHE_SHARED_SECRET));
+    assert_eq!(shared.as_bytes(), &hex_array(ECDHE_SHARED_SECRET));
     assert_eq!(format!("{shared:?}"), "SharedSecret { .. }");
 
     // the transcript over the trace's own ClientHello, which carries

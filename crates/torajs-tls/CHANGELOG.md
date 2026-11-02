@@ -52,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `legacy_session_id_echo`, `cipher_suite`, `key_share`),
   `HelloRetryRequest` (`legacy_session_id_echo`, `cipher_suite`,
   `selected_group`, `cookie`), `KeyShare` (`group`, `key_exchange`) and
-  `SharedSecret` (`as_bytes`; wiped on drop).
+  `SharedSecret` (`as_bytes`, a `&[u8; 32]`; wiped on drop).
 - `key_schedule::Transcript` (`new`, `Default`, `Clone`, `after_retry`,
   `update`, `hash`).
 - `NamedGroup` (non-exhaustive: `Secp256r1`, `X25519`) and

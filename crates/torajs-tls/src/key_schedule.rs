@@ -86,12 +86,7 @@ mod sealed {
     use torajs_crypto::Digest;
     use torajs_crypto::sha2::{Sha256, Sha384};
 
-    /// Which hash a type is, for matching a cipher suite to it.
-    #[derive(Clone, Copy, Debug)]
-    pub enum HashId {
-        Sha256,
-        Sha384,
-    }
+    use crate::cipher_suite::HashId;
 
     pub trait Sealed {
         /// `Hash.length` as the one-byte length prefix of a hash-valued
