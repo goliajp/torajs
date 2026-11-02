@@ -52,13 +52,19 @@ pub(in crate::ast) fn infer_lit_ann(ast: &Ast, eid: ExprId) -> Option<String> {
 /// hands `cb` numbers (§13.2.4.1 ArrayAccumulation stores the values as
 /// they are).
 pub(in crate::ast) fn array_lit_ann_at(ast: &Ast, eid: ExprId, anns: Anns<'_>) -> Option<String> {
+    lit_ann_in(ast, eid, anns, false)
+}
+
+/// [`array_lit_ann_at`] of a literal that is itself an element of an
+/// enclosing literal when `nested`.
+fn lit_ann_in(ast: &Ast, eid: ExprId, anns: Anns<'_>, nested: bool) -> Option<String> {
     let Expr::Array(els) = ast.get_expr(eid) else {
         return infer_lit_ann(ast, eid);
     };
     let (&first, rest) = els.split_first()?;
-    let first = elem_ann_at(ast, first, anns)?;
+    let first = elem_ann_at(ast, first, anns, nested)?;
     for &e in rest {
-        if elem_ann_at(ast, e, anns).as_deref() != Some(first.as_str()) {
+        if elem_ann_at(ast, e, anns, nested).as_deref() != Some(first.as_str()) {
             return None;
         }
     }
@@ -66,20 +72,27 @@ pub(in crate::ast) fn array_lit_ann_at(ast: &Ast, eid: ExprId, anns: Anns<'_>) -
 }
 
 /// The primitive type one element of [`array_lit_ann_at`]'s literal has.
-/// A binding that may hold an `any` value as it is has none: its
-/// annotation says nothing of what it holds (`const n: number = anyv`
-/// with `anyv` holding `"5"` is the string).
-fn elem_ann_at(ast: &Ast, eid: ExprId, anns: Anns<'_>) -> Option<String> {
+///
+/// Inside a `nested` literal, a binding that may hold an `any` value as
+/// it is has none. `const n: number = anyv` binds the value `anyv` holds
+/// unconverted (§14.3.1.2, §9.1.1.1.5), so the checker reads `n` as
+/// `any` and types `[n]` `any[]`; a callback typed `number[]` would not
+/// fit the `any[]` elements the outer literal hands it, and the program
+/// would be refused. At the top level the type is only the callback
+/// parameter's, which an `any` element fits, and the any lanes keep the
+/// value as it is (`[n].map((x) => x + 1)` is `"51"`), so the annotation
+/// stands there.
+fn elem_ann_at(ast: &Ast, eid: ExprId, anns: Anns<'_>, nested: bool) -> Option<String> {
     match ast.get_expr(eid) {
         Expr::Ident(n) => anns
             .get(n)
             .filter(|a| matches!(a.as_str(), "number" | "string" | "boolean"))
-            .filter(|_| !anns.may_hold_box(ast, n))
+            .filter(|_| !nested || !anns.may_hold_box(ast, n))
             .cloned(),
         Expr::BinOp { op, left, right } => {
             let (l, r) = (
-                elem_ann_at(ast, *left, anns)?,
-                elem_ann_at(ast, *right, anns)?,
+                elem_ann_at(ast, *left, anns, nested)?,
+                elem_ann_at(ast, *right, anns, nested)?,
             );
             match op {
                 BinOp::Add if l == r && l != "boolean" => Some(l),
@@ -91,7 +104,7 @@ fn elem_ann_at(ast: &Ast, eid: ExprId, anns: Anns<'_>) -> Option<String> {
                 _ => None,
             }
         }
-        Expr::Array(_) => array_lit_ann_at(ast, eid, anns),
+        Expr::Array(_) => lit_ann_in(ast, eid, anns, true),
         _ => infer_lit_ann(ast, eid),
     }
 }
