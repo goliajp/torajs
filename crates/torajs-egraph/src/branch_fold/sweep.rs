@@ -8,6 +8,11 @@ use torajs_core::ssa::{Function, InstKind, Operand, Terminator, visit_value_oper
 /// one frees its operands: a value whose last reader went has its pure
 /// defs removed in turn, until no reader goes.
 pub(super) fn sweep_dead_insts(func: &mut Function) -> u32 {
+    sweep_dead(func, is_removable)
+}
+
+/// [`sweep_dead_insts`] over the kinds `removable` admits.
+pub(crate) fn sweep_dead(func: &mut Function, removable: impl Fn(&InstKind) -> bool) -> u32 {
     const NONE: u32 = u32::MAX;
     let mut uses = vec![0u32; func.values.len()];
     // per value its last removable def, and per instruction (numbered
@@ -22,9 +27,7 @@ pub(super) fn sweep_dead_insts(func: &mut Function) -> u32 {
             let at = kinds.len() as u32;
             kinds.push(&inst.kind);
             prev.push(match inst.result {
-                Some(r) if is_removable(&inst.kind) => {
-                    std::mem::replace(&mut last[r.0 as usize], at)
-                }
+                Some(r) if removable(&inst.kind) => std::mem::replace(&mut last[r.0 as usize], at),
                 _ => NONE,
             });
         }
@@ -71,7 +74,7 @@ pub(super) fn sweep_dead_insts(func: &mut Function) -> u32 {
 
 /// Side-effect-free kinds safe to drop when unused. Calls, memory
 /// ops, allocas and reference mints stay.
-fn is_removable(kind: &InstKind) -> bool {
+pub(crate) fn is_removable(kind: &InstKind) -> bool {
     matches!(
         kind,
         InstKind::BinOp(..)

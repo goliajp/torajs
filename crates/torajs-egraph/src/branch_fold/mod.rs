@@ -48,6 +48,7 @@ mod decide;
 pub(crate) mod point_eval;
 pub mod sum_facts;
 mod sweep;
+pub(crate) use sweep::{is_removable, sweep_dead};
 
 use crate::id_hash::HashMap;
 

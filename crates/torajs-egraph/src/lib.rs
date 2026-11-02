@@ -29,6 +29,7 @@ pub mod const_copy_fwd;
 pub mod cost;
 pub mod ctpop_idiom;
 pub mod ctpop_range_sum;
+pub mod dead_reads;
 pub mod devirt;
 pub mod egraph;
 mod egraph_pass;

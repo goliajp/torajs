@@ -3,10 +3,11 @@ use crate::id_hash::HashMap;
 use torajs_core::ssa::{FuncId, Module, ValueId};
 
 use crate::{
-    block_layout, concat_len, concat_licm, concat_num_fuse, const_copy_fwd, fdiv_pair, field_pin,
-    gated_pass, guard_cmp_sink, interval, iv_merge, loop_rotate, loop_unswitch, map_find_cse,
-    offset_base, pass_gates, pass_timer, rc_borrow, rc_dec_immediate, rc_peephole, scaled_addr,
-    select_form, select_table, srem_fquot, str_append, strip_assumes, unroll_jam, unroll_pair,
+    block_layout, concat_len, concat_licm, concat_num_fuse, const_copy_fwd, dead_reads, fdiv_pair,
+    field_pin, gated_pass, guard_cmp_sink, interval, iv_merge, loop_rotate, loop_unswitch,
+    map_find_cse, offset_base, pass_gates, pass_timer, rc_borrow, rc_dec_immediate, rc_peephole,
+    scaled_addr, select_form, select_table, srem_fquot, str_append, strip_assumes, unroll_jam,
+    unroll_pair,
 };
 
 mod global_ref_share;
@@ -224,6 +225,9 @@ pub(crate) fn finish_pipeline(
         module,
         const_copy_fwd::forward_constant_copies,
     );
+    // A read nothing reads any more goes; after every pass that
+    // rewrites an instruction. `TORAJS_DEAD_READS_OFF=1` skips.
+    gated_pass("DEAD_READS", module, dead_reads::drop_dead_reads);
     // The pinned registers of each cluster (`Module::pins`): last, so
     // no pass moves a `Pinned` value or inlines a member's body.
     // `TORAJS_PIN_CLUSTER_OFF=1` skips.
