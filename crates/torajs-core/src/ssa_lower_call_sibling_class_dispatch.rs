@@ -44,6 +44,7 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_call_vtable_dispatch::SlotHead;
 
 mod crossing;
 mod declaring;
@@ -186,16 +187,11 @@ pub(crate) fn try_lower(
     // so `g.next(42)` came through here and the generator's
     // resumption value read back as a garbage NaN-box). The sig is
     // receiver-first: user args align to params[1..], past the slot's
-    // hidden argc and argv when it carries them. The argv buffer packs
-    // every value the source wrote, before the coerce reshapes them.
-    let slot_argc = ctx.ast.this_first_argc_fns.contains_key(&fn_name);
-    let slot_argv = (slot_argc && ctx.ast.this_first_argv_fns.contains_key(&fn_name)).then(|| {
-        crate::ssa_lower_call_terminal_headless::pack_headless_argv(ctx, eid, head, &arg_ops, 0).0
-    });
-    let hidden = usize::from(slot_argc) + usize::from(slot_argv.is_some());
+    // hidden argc and argv when it carries them.
+    let hidden = SlotHead::of(ctx, eid, &fn_name, (head, &arg_ops), 0);
     let mut coerce_owned = crate::ssa_lower_call_terminal_coerce::coerce_args_by_param_tys(
         ctx,
-        param_tys.get(1 + hidden..).unwrap_or(&[]),
+        param_tys.get(1 + hidden.width()..).unwrap_or(&[]),
         head,
         &mut arg_ops,
     );
@@ -225,13 +221,7 @@ pub(crate) fn try_lower(
     if tail_at.is_none() {
         crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &param_tys, &mut argv);
     }
-    if let Some(buf) = slot_argv {
-        argv.insert(1, buf);
-    }
-    if slot_argc {
-        let n = crate::ssa_lower_call_terminal_headless::user_argc(ctx, eid, args.len());
-        argv.insert(1, Operand::ConstI64(n as i64));
-    }
+    hidden.insert(&mut argv);
     let ret_ty = ctx.f_ret_type_hint(fid);
     let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied()) {
         (Some(idx), Some(sig_id)) => (
