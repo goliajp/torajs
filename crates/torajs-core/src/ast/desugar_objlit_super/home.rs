@@ -12,21 +12,19 @@ use super::super::{Ast, Expr, ExprId, Stmt};
 /// nothing, so the home binding is not set there.
 pub(super) fn literal_site(ast: &Ast, s: &Stmt) -> Option<(String, ExprId)> {
     let (name, literal) = match s {
-        Stmt::LetDecl { init, name, .. } if !ast.type_only_inits.contains(init) => {
-            (name.clone(), *init)
-        }
+        Stmt::LetDecl { init, name, .. } if !ast.type_only_inits.contains(init) => (name, *init),
         Stmt::Expr(e) => match ast.get_expr(*e) {
             Expr::Assign { target, value } if ast.type_only_inits.contains(value) => {
                 let Expr::Ident(name) = ast.get_expr(*target) else {
                     return None;
                 };
-                (name.clone(), *value)
+                (name, *value)
             }
             _ => return None,
         },
         _ => return None,
     };
-    matches!(ast.get_expr(literal), Expr::ObjectLit { .. }).then_some((name, literal))
+    matches!(ast.get_expr(literal), Expr::ObjectLit { .. }).then(|| (name.clone(), literal))
 }
 
 /// `s` becomes `let home = undefined; s; home = declared`.

@@ -90,6 +90,15 @@ impl Width {
     }
 }
 
+/// Whether the list itself declares a `var`: the hoist keeps only such
+/// a declaration in a typed slot, so a list without one has nothing to
+/// flag and its scope's bound names need not be gathered.
+pub(super) fn declares_var(stmts: &[Stmt]) -> bool {
+    stmts
+        .iter()
+        .any(|s| matches!(s, Stmt::LetDecl { is_var: true, .. }))
+}
+
 /// `bound` — the names the scope binds before its `var`s.
 pub(super) fn flag_vars(
     ast: &mut Ast,
@@ -97,6 +106,9 @@ pub(super) fn flag_vars(
     bound: &[String],
     counter: &mut usize,
 ) {
+    if !declares_var(stmts) {
+        return;
+    }
     let mut paths: Vec<Vec<usize>> = Vec::new();
     flat_paths(stmts, &mut Vec::new(), &mut paths);
     let kept = kept_inits(stmts, bound, |ann, init| keeps_type_early(ast, ann, init));

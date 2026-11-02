@@ -4,6 +4,7 @@
 use super::super::desugar_with::walk::arrow_nodes;
 use super::super::switch_tdz_flag::flag_case_block;
 use super::super::{Ast, Expr, ExprId, Param, StaticInit, Stmt};
+use super::var_flag::declares_var;
 use super::{flag_list, wrap};
 
 /// Every statement list nested in `s`: blocks, function and class
@@ -114,20 +115,29 @@ pub(super) fn descend(ast: &mut Ast, s: &mut Stmt, counter: &mut usize) {
 /// A function body: a list of its own, and the scope of its `var`s.
 fn flag_body(ast: &mut Ast, params: &[Param], body: &mut Vec<Stmt>, counter: &mut usize) {
     flag_list(ast, body, counter);
-    let bound = super::super::var_hoist::fn_bound_names(ast, params, body);
-    super::var_flag::flag_vars(ast, body, &bound, counter);
+    if declares_var(body) {
+        let bound = super::super::var_hoist::fn_bound_names(ast, params, body);
+        super::var_flag::flag_vars(ast, body, &bound, counter);
+    }
 }
 
 /// A closure's body is a list of its own, and a function scope whose
 /// `var`s the hoist settles once the closure is lifted; it is lifted out
 /// of the arena for the walk and put back.
 fn flag_arrow(ast: &mut Ast, eid: ExprId, counter: &mut usize) {
-    let Expr::ArrowFn { body, params, .. } = &mut ast.exprs[eid.0 as usize] else {
+    let Expr::ArrowFn { body, .. } = &mut ast.exprs[eid.0 as usize] else {
         return;
     };
     let mut body = std::mem::take(body);
-    let params = params.clone();
-    flag_body(ast, &params, &mut body, counter);
+    flag_list(ast, &mut body, counter);
+    if declares_var(&body) {
+        let Expr::ArrowFn { params, .. } = &ast.exprs[eid.0 as usize] else {
+            unreachable!("flag_arrow: the node was an arrow a moment ago");
+        };
+        let params = params.clone();
+        let bound = super::super::var_hoist::fn_bound_names(ast, &params, &body);
+        super::var_flag::flag_vars(ast, &mut body, &bound, counter);
+    }
     if let Expr::ArrowFn { body: slot, .. } = &mut ast.exprs[eid.0 as usize] {
         *slot = body;
     }
