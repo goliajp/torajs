@@ -106,7 +106,13 @@ pub fn rewrite_str_appends(module: &mut Module) -> StrAppendStats {
     };
     let forms = LiteralForms::find(module);
     for func in module.funcs.iter_mut() {
-        if func.is_declaration() {
+        // every rewrite below starts from a two-operand kernel call
+        let calls_kernel = func
+            .blocks
+            .iter()
+            .flat_map(|b| &b.insts)
+            .any(|i| kernels.call(i).is_some());
+        if !calls_kernel {
             continue;
         }
         let statics = static_strings(func);

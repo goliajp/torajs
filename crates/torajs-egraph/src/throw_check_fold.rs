@@ -64,7 +64,7 @@ pub(crate) fn run(module: &mut Module) {
 
 pub fn fold_throw_checks(module: &mut Module) -> ThrowCheckFoldStats {
     let mut stats = ThrowCheckFoldStats::default();
-    for func in module.funcs.iter_mut() {
+    for func in module.funcs.iter_mut().filter(|f| !f.is_declaration()) {
         fold_in_function(func, &mut stats);
     }
     stats

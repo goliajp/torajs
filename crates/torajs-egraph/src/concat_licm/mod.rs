@@ -50,6 +50,7 @@
 //! counts.
 
 mod catch;
+mod effects;
 mod sink;
 
 use crate::id_hash::{HashMap, HashSet};
@@ -63,8 +64,8 @@ use crate::cfg_edit::new_block;
 use crate::float_demote::cfg::successors;
 use crate::float_demote::push_value;
 use crate::null_check_fold::str_reads::move_header_reads;
-use crate::optimize::is_pure;
 use crate::str_append::kernels::Kernels;
+use effects::{effect_free, opens_with_concat};
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
 
@@ -83,7 +84,7 @@ pub fn hoist_concats(module: &mut Module) -> ConcatLicmStats {
     };
     let borrowing: Vec<FuncId> = kernels.borrowing().collect();
     for func in module.funcs.iter_mut() {
-        if func.is_declaration() {
+        if func.is_declaration() || !opens_with_concat(func, &borrowing) {
             continue;
         }
         // one loop per analysis: the preheader and exit blocks a hoist
@@ -169,24 +170,6 @@ fn find_hoist(func: &Function, borrowing: &[FuncId]) -> Option<Hoist> {
         }
     }
     None
-}
-
-/// Nothing the program can observe: no store, no call, no release.
-fn effect_free(kind: &InstKind) -> bool {
-    is_pure(kind)
-        || matches!(
-            kind,
-            InstKind::Load(..)
-                | InstKind::LoadDyn(..)
-                | InstKind::LoadDynScaled8(..)
-                | InstKind::LoadU8Dyn(..)
-                | InstKind::LoadU16Dyn(..)
-                | InstKind::GlobalRef(_)
-                | InstKind::StaticStrRef(_)
-                | InstKind::Copy(..)
-                | InstKind::RcInc(_)
-                | InstKind::RcIncAny(_)
-        )
 }
 
 /// Answers how many header reads of the hoisted cells left the loop.

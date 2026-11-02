@@ -157,6 +157,14 @@ struct Seed {
 /// Every `copy` of a static `''` that seeds a qualifying accumulator
 /// in `f`.
 fn seeds(f: &Function, k: &Kernels, empty: &[bool]) -> Vec<Seed> {
+    // a seed copies a `''` literal: with none in `f` there is no web to grow
+    let empty_lit = |i: &Inst| match i.kind {
+        InstKind::StaticStrRef(sid) => empty.get(sid.0 as usize) == Some(&true),
+        _ => false,
+    };
+    if !f.blocks.iter().flat_map(|b| &b.insts).any(empty_lit) {
+        return Vec::new();
+    }
     let ix = Index::of(f, empty);
     let mut seen: HashSet<ValueId> = HashSet::default();
     let mut loops: Option<LoopAnalysis> = None;

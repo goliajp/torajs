@@ -22,13 +22,21 @@ pub fn float_quotient_select_srems(
     module: &mut Module,
     known: Option<&[String]>,
 ) -> SremFquotStats {
-    let names = crate::interval::module_names(known, module);
     let mut stats = SremFquotStats::default();
+    let tests: Vec<usize> = module
+        .funcs
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| !f.is_declaration() && has_select_test(f))
+        .map(|(fi, _)| fi)
+        .collect();
+    if tests.is_empty() {
+        return stats;
+    }
+    let names = crate::interval::module_names(known, module);
     let mut shapes = LoopShapes::new(module.funcs.len());
-    for (fi, func) in module.funcs.iter_mut().enumerate() {
-        if func.is_declaration() || !has_select_test(func) {
-            continue;
-        }
+    for fi in tests {
+        let func = &mut module.funcs[fi];
         let facts = crate::interval::analyze_function_with(func, &names);
         rewrite_function(func, &facts, &mut stats, Readers::Selects, &mut shapes, fi);
     }
