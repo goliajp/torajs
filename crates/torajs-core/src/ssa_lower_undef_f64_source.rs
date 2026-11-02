@@ -14,17 +14,20 @@ use crate::ssa_lower_nullable_guard::{awaited_promise_inner, callee_falls_throug
 use torajs_wtf8::Wtf8;
 
 /// RFC 20260708-typed-arr-oob-read chunk 2 — the F64 `undefined`
-/// sentinel: a quiet NaN carrying a payload that nothing but a
+/// sentinel: a signaling NaN carrying a payload that nothing but a
 /// genuine `undefined` wears (the hardware default qNaN is
 /// 0x7FF8_0000_0000_0000; the low bits echo VALUE_UNDEFINED=0x0A as
 /// a grep anchor).
 ///
 /// "Nothing else wears it" is a fact about the machine, not a hope:
-/// the program entry selects FPCR.DN, so every FP operation that
-/// returns a NaN returns the default one whatever payload its
-/// operands carried (`torajs-cli::cmd_build_synthesize::FPCR_DN_BIT`).
-/// Without that mode `a[oob] + 1` came back bit-for-bit the sentinel
-/// and read as `undefined` where the spec says `NaN`.
+/// every target's FP arithmetic sets the quiet bit of a signaling NaN
+/// operand (x86-64 SSE keeps the rest of the payload, AArch64 too
+/// unless FPCR.DN), so no arithmetic result has these bits. On
+/// AArch64 the program entry also selects FPCR.DN, which makes every
+/// NaN result the default one
+/// (`torajs-cli::cmd_build_synthesize::FPCR_DN_BIT`). Without either,
+/// `a[oob] + 1` would come back bit-for-bit the sentinel and read as
+/// `undefined` where the spec says `NaN`.
 ///
 /// [`is_undef_f64_source`] gates the runtime bits compare. Which
 /// way it may err is not symmetric, and the mode changed only one
@@ -33,7 +36,7 @@ use torajs_wtf8::Wtf8;
 /// read that can be holding one answers `NaN` where the program
 /// should see `undefined`. So the predicate is allowed to be
 /// generous and is not allowed to be clever.
-pub(crate) const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FFC_0000_0000_000A;
+pub(crate) const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FF4_0000_0000_000A;
 
 /// RFC 20260708-typed-arr-oob-read chunk 2 — true when an
 /// F64-typed expression may hold the undefined-NaN sentinel (a
@@ -149,4 +152,15 @@ fn getter_hands_back_sentinel(ctx: &LowerCtx<'_>, name: &str) -> bool {
     crate::ast::accessor_lookup::getter_fn_names(ctx.ast, name)
         .iter()
         .any(|fname| ctx.num_f64_slots.returns_undef_on_fallthrough(fname))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn f64_undefined_sentinel_mirrors_the_runtime_copy() {
+        assert_eq!(
+            super::F64_UNDEF_SENTINEL_BITS,
+            torajs_rc::F64_UNDEF_SENTINEL_BITS
+        );
+    }
 }

@@ -282,18 +282,20 @@ mod tests {
 
     #[test]
     fn fp_folds_drop_a_nan_payload() {
-        // a quiet NaN with a payload, shaped like the undefined sentinel
-        let payload = f64::from_bits(0x7FFC_0000_0000_000A);
+        // the undefined sentinel (a signaling NaN) and its quiet twin
+        let payloads = [0x7FF4_0000_0000_000A, 0x7FFC_0000_0000_000A].map(f64::from_bits);
         let default_nan = torajs_core::ssa::DEFAULT_NAN_BITS;
-        for op in [
-            BinOp::FAdd,
-            BinOp::FSub,
-            BinOp::FMul,
-            BinOp::FDiv,
-            BinOp::FRem,
-        ] {
-            assert_eq!(fold_f(op, payload, 1.0).unwrap().to_bits(), default_nan);
-            assert_eq!(fold_f(op, 2.0, payload).unwrap().to_bits(), default_nan);
+        for payload in payloads {
+            for op in [
+                BinOp::FAdd,
+                BinOp::FSub,
+                BinOp::FMul,
+                BinOp::FDiv,
+                BinOp::FRem,
+            ] {
+                assert_eq!(fold_f(op, payload, 1.0).unwrap().to_bits(), default_nan);
+                assert_eq!(fold_f(op, 2.0, payload).unwrap().to_bits(), default_nan);
+            }
         }
         let neg_nan = f64::from_bits(0xFFF8_0000_0000_0000);
         assert_eq!(

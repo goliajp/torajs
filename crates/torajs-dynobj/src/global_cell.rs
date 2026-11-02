@@ -105,7 +105,7 @@ pub const KIND_FLAG_UNDEF_UNTIL_INIT: u64 = 1 << 9;
 const KIND_KEPT: u64 = KIND_MASK | KIND_FLAG_WRITERLESS | KIND_FLAG_UNDEF_UNTIL_INIT;
 /// The bits of an f64 slot that spell undefined in a `number` slot
 /// (mirrors `torajs_rc::F64_UNDEF_SENTINEL_BITS`).
-const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FFC_0000_0000_000A;
+const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FF4_0000_0000_000A;
 
 /// `AnySlotTag` mirrors (`torajs_rc::AnySlotTag`, stable wire format).
 const ANY_BOOL: u64 = 1;

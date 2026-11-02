@@ -147,10 +147,10 @@ impl LowerCtx<'_> {
                 //
                 // An f64 is the one case where passing through is
                 // not ToNumber. Every other numeric operator emits
-                // a real FP instruction, and FPCR.DN (see
-                // `cmd_build_synthesize::FPCR_DN_BIT`) makes those
-                // hand back a plain NaN whatever payload the
-                // operand wore — which is what turns the
+                // a real FP instruction, which quiets the signaling
+                // sentinel (and FPCR.DN, `cmd_build_synthesize::
+                // FPCR_DN_BIT`, makes it the plain NaN on AArch64)
+                // whatever payload the operand wore — which is what turns the
                 // `undefined` sentinel into the `NaN` the spec
                 // asks for. `+x` alone emits nothing, so `+u` on an
                 // out-of-range read still read back as `undefined`.

@@ -49,12 +49,12 @@ pub(crate) fn lower_float_path(
     let af = ctx.coerce_to_f64(a);
     let bf = ctx.coerce_to_f64(b);
     // Nothing here has to spell ToNumber(undefined): the instructions
-    // below perform it. The program entry selects FPCR.DN, so an FP
-    // operation returns the default quiet NaN whatever payload its
-    // operands carried, and the `undefined` sentinel is a payload
-    // (`torajs-cli::cmd_build_synthesize::FPCR_DN_BIT`). The two
-    // instructions outside that guarantee are the sign-bit writes —
-    // see [`crate::ssa_lower_f64_sentinel_canon`].
+    // below perform it. The `undefined` sentinel is a signaling NaN,
+    // and an FP operation on every target quiets a signaling NaN
+    // operand (on AArch64, FPCR.DN further makes the result the
+    // default NaN, `torajs-cli::cmd_build_synthesize::FPCR_DN_BIT`).
+    // The two instructions outside that guarantee are the sign-bit
+    // writes — see [`crate::ssa_lower_f64_sentinel_canon`].
     match op {
         AstBinOp::Add => ctx.bin(SsaBinOp::FAdd, af, bf, Type::F64),
         AstBinOp::Sub => ctx.bin(SsaBinOp::FSub, af, bf, Type::F64),

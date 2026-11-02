@@ -14,7 +14,7 @@
 //! not equal; neither → the FCmp that was always emitted.
 //!
 //! A side the analysis did NOT arm cannot hold the sentinel —
-//! FPCR.DN means the machine has no way to forge the payload — so
+//! arithmetic quiets a signaling NaN, so it never forges one — so
 //! its test folds to a constant here rather than costing an
 //! instruction.
 

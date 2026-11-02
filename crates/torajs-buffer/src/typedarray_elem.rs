@@ -23,8 +23,9 @@ use crate::typedarray::Kind;
 /// it: a NaN wearing the `undefined` sentinel's payload becomes the
 /// default quiet NaN. The typed lane's optional `number` slots read
 /// that payload as `undefined`, and nothing but a genuine `undefined`
-/// may wear it; arithmetic cannot forge it (FPCR.DN), so bytes a
-/// program wrote are the one remaining source.
+/// may wear it; arithmetic cannot forge it (it is a signaling NaN,
+/// which FP arithmetic quiets), so bytes a program wrote are the one
+/// remaining source.
 pub(crate) fn f64_payload(x: f64) -> f64 {
     match x.to_bits() == torajs_rc::F64_UNDEF_SENTINEL_BITS {
         true => f64::from_bits(0x7FF8_0000_0000_0000),

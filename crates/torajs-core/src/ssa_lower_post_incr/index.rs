@@ -133,7 +133,7 @@ fn lower_number_elem(
     let new_v = Operand::Value(ctx.f.append_inst(ctx.cur_block, new_v, elem_ty, None));
     // the answer of a postfix step is ToNumber(old): a hole or an index
     // past the end reads the undefined sentinel, which must answer NaN,
-    // and `old - 0` is folded to `old` before FPCR.DN could clean it
+    // and `old - 0` is folded to `old` before any arithmetic could quiet it
     let old = if elem_ty == Type::F64 && !step.is_prefix {
         ctx.canon_f64_away_from_sentinel(old)
     } else {

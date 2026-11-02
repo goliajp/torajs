@@ -56,8 +56,8 @@ pub enum BinOp {
     // signaling NaN comes out with its quiet bit set, the rest of its
     // payload kept; with two NaN operands only the emitted instruction's
     // first source propagates; an invalid operation on non-NaNs gives
-    // 0xFFF8_0000_0000_0000. So no target carries a signaling NaN-boxed
-    // payload through arithmetic unchanged
+    // 0xFFF8_0000_0000_0000. So no target carries a signaling NaN
+    // (the F64 `undefined` sentinel is one) through arithmetic unchanged
     FAdd,
     FSub,
     FMul,

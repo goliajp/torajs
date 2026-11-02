@@ -28,7 +28,7 @@ unsafe extern "C" {
 
 /// Mirror of `torajs_rc::F64_UNDEF_SENTINEL_BITS` (this crate does not
 /// depend on torajs-rc; same replication as torajs-meta's copy).
-const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FFC_0000_0000_000A;
+const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FF4_0000_0000_000A;
 
 /// Mark a freshly created Map as the store of a `Map<K, number>`
 /// binding.

@@ -45,12 +45,13 @@ pub(crate) const USER_MAIN_SYM: &str = "_main_user";
 /// FPCR.DN (bit 25) — "default NaN" mode. With it clear, an AArch64
 /// FP operation with a NaN operand returns *that operand's payload*
 /// (ARM ARM A1.4.5), which is how the F64 `undefined` sentinel
-/// (`ssa_lower_undef_f64_source::F64_UNDEF_SENTINEL_BITS`, a quiet NaN
-/// with a chosen payload) came back out of `xs[oob] * 2` bit-for-bit
+/// (`ssa_lower_undef_f64_source::F64_UNDEF_SENTINEL_BITS`, once a quiet
+/// NaN with a chosen payload) came back out of `xs[oob] * 2` bit-for-bit
 /// intact and made a plain `NaN` answer `undefined`.
 ///
 /// The whole sentinel design rests on "no arithmetic ever produces
-/// these bits". This bit is what makes that true instead of assumed:
+/// these bits". The sentinel is now a signaling NaN, which arithmetic
+/// on every target quiets; this bit is the AArch64 strengthening:
 /// with DN set, every FP operation that returns a NaN returns the
 /// default quiet NaN `0x7ff8_0000_0000_0000`, whatever its operands
 /// wore. Measured on the target, not inferred — under DN, `s + 1.0`,

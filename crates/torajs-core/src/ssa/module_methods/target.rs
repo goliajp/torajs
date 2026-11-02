@@ -14,6 +14,8 @@ pub struct TargetFacts {
     pub pin_scalars: u8,
     /// Every NaN a floating-point instruction produces is the one
     /// default NaN, never an operand's payload carried through, because
-    /// the program's entry turns on the target's default-NaN mode.
+    /// the program's entry turns on the target's default-NaN mode. The
+    /// F64 `undefined` sentinel does not rest on it: a signaling NaN is
+    /// quieted by arithmetic on every target.
     pub fp_default_nan: bool,
 }
