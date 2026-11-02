@@ -75,16 +75,13 @@ fn as_this_crate_sends(trace: &str, key_share: Option<Vec<u8>>) -> Vec<u8> {
                 filter_u16_list(&data, |c| SignatureScheme::from_code(c).is_some()).0,
             )),
             0x0033 => kept.push((ty, key_share.clone().unwrap_or(data))),
-            0x0000 | 0x002b | 0x002c => kept.push((ty, data)),
+            0x0000 | 0x002b | 0x002c | 0x001c => kept.push((ty, data)),
             _ => dropped.push(ty),
         }
     }
-    // renegotiation_info, psk_key_exchange_modes, record_size_limit and,
-    // in the second message, padding
-    assert!(
-        dropped.starts_with(&[0xff01, 0x002d, 0x001c]),
-        "{dropped:x?}"
-    );
+    // renegotiation_info, psk_key_exchange_modes and, in the second
+    // message, padding
+    assert!(dropped.starts_with(&[0xff01, 0x002d]), "{dropped:x?}");
     join(&head, &kept)
 }
 
@@ -131,11 +128,12 @@ fn rfc8448_retry_request_and_second_client_hello() {
     let (head2, exts2) = split(second);
     assert_eq!(head1, head2);
     let types: Vec<u16> = exts2.iter().map(|(t, _)| *t).collect();
-    assert_eq!(types, [0x0000, 0x000a, 0x0033, 0x002b, 0x000d, 0x002c]);
-    for (a, b) in exts1.iter().zip(&exts2) {
-        if a.0 != 0x0033 {
-            assert_eq!(a, b);
-        }
+    assert_eq!(
+        types,
+        [0x0000, 0x000a, 0x0033, 0x002b, 0x000d, 0x002c, 0x001c]
+    );
+    for a in exts1.iter().filter(|e| e.0 != 0x0033) {
+        assert!(exts2.contains(a), "{:04x} changed", a.0);
     }
 
     // the first message encodes as before

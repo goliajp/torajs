@@ -4,10 +4,12 @@ TLS 1.3 ([RFC 8446](https://www.rfc-editor.org/rfc/rfc8446)) for
 `no_std` Rust, without I/O, without an allocator and without unsafe code.
 The crate reads and writes bytes in buffers the caller owns; moving those
 bytes over a socket, a pipe or an event loop is the caller's job. The
-only dependency is `torajs-crypto`, which provides the AEAD ciphers.
+dependencies are `torajs-crypto`, which provides the AEAD ciphers, key
+exchange and hashes, and `torajs-x509`, which parses certificates,
+verifies signatures and builds certification paths.
 
 This release holds the layers under the handshake state machine and the
-client's first message:
+client's side of the handshake, up to its `Finished`:
 
 - `codec`: the presentation language of RFC 8446 §3 on the wire.
   `Reader` reads `uint8`, `uint16`, `uint24`, fixed-length fields and
@@ -41,7 +43,24 @@ client's first message:
   `ClientHello::retry` checks a `HelloRetryRequest` and writes the second
   `ClientHello`, and `ClientHello::agree` checks a `ServerHello` and
   computes the X25519 or P-256 `SharedSecret` the handshake secret is
-  extracted from.
+  extracted from. The `ClientHello` also offers `record_size_limit`
+  (RFC 8449) with 2^14 + 1, so a server may ask for smaller records.
+- `client::ServerFlight`: the rest of the client's handshake. Made from
+  the `ClientHello`, the `ServerHello`, the transcript so far, a
+  `ServerCertVerifier` (implemented by `torajs_x509::Verifier`), the
+  current time and, when no `server_name` is sent, the name to check the
+  certificate for (normally the server's IP address; with a
+  `server_name` sent, the certificate is checked for that name, and a
+  name given as well must be the same), it gives the handshake traffic
+  keys, reads the server's `EncryptedExtensions`, optional
+  `CertificateRequest`, `Certificate`, `CertificateVerify` and
+  `Finished` in order (§4.3, §4.4), and writes the client's answer: an
+  empty `Certificate` when one was requested (the eight bytes
+  `0b 00 00 04 00 00 00 00`), then its `Finished`. The
+  result, `Established`, holds the application traffic secrets, the
+  exporter and resumption master secrets, the ALPN protocol and the
+  server's record size limit. `codec::split_handshake_message` cuts
+  decrypted record content into messages.
 - `CipherSuite`, `NamedGroup` and `SignatureScheme`: the cipher suites
   (§B.4), key exchange groups (§4.2.7) and signature schemes (§4.2.3)
   this crate implements, and their code points.
@@ -127,6 +146,37 @@ after any error but an incomplete record. Padding is
 stripped by scanning from the end, so the time `open` takes depends on
 the padding length, as §5.4 allows.
 
+## Server authentication
+
+| rule | RFC | error (alert) |
+|---|---|---|
+| `EncryptedExtensions` with an extension not offered | 8446 §4.2 | `UnsupportedExtension` (`unsupported_extension`) |
+| an extension defined for other messages, or listed twice | 8446 §4.2 | `IllegalParameter` (`illegal_parameter`) |
+| `server_name` answer that is not empty | 6066 §3 | `DecodeError` (`decode_error`) |
+| ALPN answer not exactly one offered protocol | 7301 §3.1 | `IllegalParameter` (`illegal_parameter`) |
+| `record_size_limit` below 64 (above 2^14 + 1 is taken as 2^14 + 1) | 8449 §4 | `IllegalParameter` (`illegal_parameter`) |
+| non-empty `certificate_request_context` in a `CertificateRequest` during the handshake | 8446 §4.3.2 | `DecodeError` (`decode_error`) |
+| `CertificateRequest` without `signature_algorithms` | 8446 §4.3.2 | `MissingExtension` (`missing_extension`) |
+| non-empty `certificate_request_context` in the server's `Certificate` | 8446 §4.4.2 | `IllegalParameter` (`illegal_parameter`) |
+| empty certificate list, or an empty certificate | 8446 §4.4.2, §4.4.2.4 | `DecodeError` (`decode_error`) |
+| extensions in a certificate entry (the client asks for none) | 8446 §4.4.2 | `UnsupportedExtension` (`unsupported_extension`) |
+| end-entity key other than ECDSA P-256 / P-384 or RSA, or key usage without `digitalSignature` | 8446 §4.4.2.2, RFC 5280 §4.2.1.3 | `UnsupportedCertificate` (`unsupported_certificate`) |
+| end-entity RSA key under the configured floor (1024 bits by default; a lower floor is taken as 1024) | 8446 §4.4.2.2 | `UnsupportedCertificate` (`unsupported_certificate`) |
+| end-entity RSA key over 4096 bits, the largest `torajs-crypto` verifies with | 8446 §4.4.2.2 | `UnsupportedCertificate` (`unsupported_certificate`) |
+| more than `client::MAX_INTERMEDIATES` (16) certificates after the end-entity one | 8446 §4.4.2 | `UnsupportedCertificate` (`unsupported_certificate`) |
+| certificate that does not parse, or a chain the verifier refuses | 8446 §4.4.2.4 | `Certificate(_)` (`certificate_expired`, `unknown_ca`, `unsupported_certificate`, `certificate_unknown` or `bad_certificate`) |
+| `CertificateVerify` scheme not offered, PKCS #1 v1.5, or not fitting the key | 8446 §4.2.3, §4.4.3 | `IllegalParameter` (`illegal_parameter`) |
+| `CertificateVerify` signature that does not verify | 8446 §4.4.3 | `BadSignature` (`decrypt_error`) |
+| wrong `Finished.verify_data` | 8446 §4.4.4 | `BadFinished` (`decrypt_error`) |
+| a message out of order, or any message after a refused one | 8446 §4 | `UnexpectedMessage` (`unexpected_message`) |
+
+The `CertificateVerify` signature is checked over 64 spaces, the context
+string "TLS 1.3, server CertificateVerify", a zero byte and the
+transcript hash, with the DER `AlgorithmIdentifier` this crate builds for
+the scheme (ECDSA with SHA-256 or SHA-384; RSASSA-PSS with MGF1 over the
+same hash and a salt as long as the hash), by
+`torajs_x509::verify_signature`.
+
 ## Security model
 
 - Every secret of the key schedule is wiped when it is dropped. Moving
@@ -156,12 +206,14 @@ the padding length, as §5.4 allows.
 
 ## Not in this release
 
-The rest of the handshake: the client state machine that drives the
-messages after the `ServerHello` (including the dummy
-`change_cipher_spec` of the compatibility mode), certificate
-verification (through `torajs-x509`), the KeyUpdate message and the
-session API. TLS 1.2 and earlier, 0-RTT, and record size limits
-negotiated by extension (RFC 8449) are not planned.
+The client state machine that drives the whole handshake over the
+caller's buffers (including the dummy `change_cipher_spec` of the
+compatibility mode, and records cut to the server's `record_size_limit`),
+application data, the KeyUpdate message, closing, and the session API.
+Client certificates are not offered: a `CertificateRequest` is answered
+with an empty `Certificate`. Post-handshake authentication (§4.6.2), a
+`CertificateRequest` after the handshake with a non-empty context, is
+not handled yet. TLS 1.2 and earlier and 0-RTT are not planned.
 
 ## License
 

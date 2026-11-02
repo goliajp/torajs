@@ -99,7 +99,8 @@ impl<'a> ServerHelloMessage<'a> {
     ///   suite or group is one this crate never offers, an extension
     ///   appears twice, or an extension defined for other messages appears
     ///   (`cookie` in a `ServerHello`, or `server_name`,
-    ///   `supported_groups`, `signature_algorithms` or ALPN in either).
+    ///   `supported_groups`, `signature_algorithms`, ALPN or
+    ///   `record_size_limit` in either).
     /// - [`Error::UnsupportedExtension`]: any other extension, including
     ///   `pre_shared_key`, which this crate never offers.
     /// - [`Error::MissingExtension`]: a `ServerHello` without `key_share`.
@@ -220,6 +221,7 @@ impl<'a> Extensions<'a> {
                 | ext::SUPPORTED_GROUPS
                 | ext::SIGNATURE_ALGORITHMS
                 | ext::ALPN
+                | ext::RECORD_SIZE_LIMIT
                 | ext::COOKIE => {
                     exts.refuse(Error::IllegalParameter);
                     continue;

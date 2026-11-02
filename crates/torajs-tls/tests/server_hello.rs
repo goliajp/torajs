@@ -277,9 +277,9 @@ fn extensions_are_checked_against_the_message() {
         );
     }
     // sent by the client, answered elsewhere: server_name,
-    // supported_groups, signature_algorithms, ALPN; and cookie, which
-    // belongs in a HelloRetryRequest
-    for ty in [0x0000u16, 0x000a, 0x000d, 0x0010, 0x002c] {
+    // supported_groups, signature_algorithms, ALPN, record_size_limit;
+    // and cookie, which belongs in a HelloRetryRequest
+    for ty in [0x0000u16, 0x000a, 0x000d, 0x0010, 0x001c, 0x002c] {
         let misplaced = with_exts(|e| e.push((ty, vec![])));
         refused(
             &misplaced,

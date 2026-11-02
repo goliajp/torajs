@@ -109,6 +109,11 @@ fn defaults_and_code_points() {
     assert_eq!(c.cipher_suites(), CipherSuite::DEFAULT);
     assert_eq!(c.signature_schemes(), SignatureScheme::DEFAULT);
     assert!(c.middlebox_compatibility());
+    assert_eq!(c.min_rsa_bits(), 1024);
+    // below what can be verified, the floor stays at 1024
+    for (bits, floor) in [(0, 1024), (768, 1024), (1024, 1024), (3072, 3072)] {
+        assert_eq!(c.with_min_rsa_bits(bits).min_rsa_bits(), floor);
+    }
     for s in SignatureScheme::DEFAULT {
         assert_eq!(SignatureScheme::from_code(s.code()), Some(*s));
         assert_eq!(u16::from(*s), s.code());

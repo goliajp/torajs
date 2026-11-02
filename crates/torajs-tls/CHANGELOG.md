@@ -83,4 +83,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `UnexpectedMessage`, `IllegalParameter`, `UnsupportedExtension`,
   `MissingExtension`, `ProtocolVersion`, `Downgrade`) and
   `Error::alert`.
-- Dependency on `torajs-crypto`.
+- `client::ServerFlight` (`new`, which checks the certificate for the
+  name sent in `server_name`; its `Option<torajs_x509::ServerName>`
+  argument must name the server when no `server_name` is sent, and
+  otherwise may only repeat that name; `server_traffic_key`,
+  `client_traffic_key`, `read`, `client_flight_len`, `finish`),
+  `client::Progress` (`More`, `Complete`), `client::Established`
+  (`written_len`, `alpn`, `record_size_limit`,
+  `client_application_traffic_secret`,
+  `server_application_traffic_secret`, `exporter_master_secret`,
+  `resumption_master_secret`, `into_traffic_secrets`),
+  `client::ServerCertVerifier` (implemented for `torajs_x509::Verifier`
+  and for references), `client::MAX_INTERMEDIATES`, and
+  `codec::split_handshake_message`.
+- `ClientConfig::with_min_rsa_bits` and `min_rsa_bits` (1024 by
+  default; a lower floor is taken as 1024). End-entity RSA keys over
+  4096 bits are refused with `unsupported_certificate`.
+- A `CertificateRequest` during the handshake must have an empty
+  `certificate_request_context` (`decode_error` otherwise) and is
+  answered with an empty `Certificate`, `0b 00 00 04 00 00 00 00`;
+  post-handshake authentication is not handled yet.
+- The `ClientHello` offers `record_size_limit` (RFC 8449) with
+  2^14 + 1; a `ServerHello` carrying it is refused with
+  `illegal_parameter`.
+- `Error::Certificate`, `Error::UnsupportedCertificate`,
+  `Error::BadSignature` and `Error::HashMismatch`.
+- Dependencies on `torajs-crypto` and `torajs-x509`, re-exported as
+  `torajs_tls::torajs_x509`. Types of `torajs-x509` are part of this
+  crate's public API, so a `torajs-x509` release that breaks
+  compatibility brings a `torajs-tls` release that breaks it too: a new
+  major version (a new minor version while below 1.0).
