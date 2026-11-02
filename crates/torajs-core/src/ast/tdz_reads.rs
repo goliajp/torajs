@@ -99,16 +99,17 @@ use std::collections::{HashMap, HashSet};
 
 mod bound_names;
 mod descend;
+mod var_early;
 
 use super::desugar_with::walk::{expr_children, stmt_children_ref, stmt_exprs};
 use super::{Ast, Expr, ExprId, Stmt};
 pub(super) use bound_names::collect_bound_names;
 use descend::descend_lists;
 
-/// Fill `ast.tdz_reads`. Runs last in the AST pipeline, on the tree
-/// the lowerer will read, so no later rewrite can move a marked
-/// occurrence out from under its mark.
+/// Fill `ast.tdz_reads`, after `var_early`. Runs last in the AST pipeline,
+/// on the tree the lowerer reads, so no later rewrite can move a mark.
 pub fn mark_tdz_reads(ast: &mut Ast) {
+    var_early::read_undefined(ast);
     let mut marks: HashSet<ExprId> = HashSet::new();
     mark_list(ast, &super::toplevel_stmts_flat(ast), &mut marks);
     for s in &ast.stmts {
@@ -126,8 +127,8 @@ pub fn mark_tdz_reads(ast: &mut Ast) {
 }
 
 /// `Multi` shares the surrounding scope, so it is spliced rather than
-/// treated as a list of its own — the same flattening the top level
-/// gets. So does `desugar_using`'s wrapper: `try { <the rest of the
+/// treated as a list of its own, as at the top level. So does
+/// `desugar_using`'s wrapper: `try { <the rest of the
 /// list> } catch (__usc_N) { … } finally { … }` holds the statements
 /// written after a `using` declaration, in the scope they were
 /// written in, and a read before the wrapper of a name declared
@@ -147,13 +148,10 @@ fn flatten<'a>(stmts: &'a [Stmt], out: &mut Vec<&'a Stmt>) {
     }
 }
 
-/// Run the rule on one more list, then keep descending. A list's own
-/// declarations are the only ones it sees.
-///
-/// `pub(super)` since RFC 20260915 item 2: a generator / async
-/// machine body asks the same question BEFORE its lets lift into
-/// fields (`desugar_generators_tdz`), where the list order this rule
-/// reads still exists.
+/// Run the rule on one more list, then keep descending; a list sees only
+/// its own declarations. A generator / async machine body asks it BEFORE
+/// its lets lift into fields (`desugar_generators_tdz`), while the list
+/// order still exists.
 pub(super) fn run_nested(ast: &Ast, stmts: &[Stmt], out: &mut HashSet<ExprId>) {
     let mut flat: Vec<&Stmt> = Vec::new();
     flatten(stmts, &mut flat);
@@ -169,11 +167,13 @@ fn mark_list(ast: &Ast, flat: &[&Stmt], marks: &mut HashSet<ExprId>) {
     for (i, s) in flat.iter().enumerate() {
         if let Stmt::LetDecl {
             name,
+            init,
             is_var: false,
             mutable,
             ..
         } = s
             && !name.starts_with("__")
+            && !ast.var_typed_inits.contains(init)
             && decl_at.insert(name.as_str(), i).is_none()
             && *mutable
         {

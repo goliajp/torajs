@@ -1405,6 +1405,10 @@ pub struct Ast {
     /// Those of them whose write is in no evaluation function: the module holding it never
     /// evaluates, as its link fails (§16.2.1.5.3), so the binding stays in its dead zone.
     pub unrun_inits: std::collections::HashSet<String>,
+    /// The initializer of every `var` the hoist kept in a typed slot, a `let` by then
+    /// (`desugar_var_hoist`'s escape hatch): a `var` has no dead zone, so a read ahead of
+    /// its declaration reads undefined.
+    pub var_typed_inits: std::collections::HashSet<ExprId>,
     /// The `Assign` of each initialization: the one write a `const` takes.
     pub init_writes: std::collections::HashSet<ExprId>,
     /// The target `Ident` of each write in [`Ast::init_writes`].

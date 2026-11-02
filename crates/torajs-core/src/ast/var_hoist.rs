@@ -14,7 +14,7 @@ mod keeps_type;
 mod kept;
 mod script_global_var;
 pub use keeps_type::{keeps_type, keeps_type_early};
-pub(crate) use kept::count_var_names;
+pub(crate) use kept::{count_var_names, fn_bound_names, kept_inits, script_bound_names};
 pub use script_global_var::ScriptGlobalVar;
 
 /// P2.1 — `var` hoisting pass per ES spec §14.3.2.1
@@ -41,10 +41,9 @@ pub fn desugar_var_hoist(ast: &mut super::Ast) {
     // Take stmts out so we can pass &mut ast.exprs and a separate
     // &mut Vec<Stmt> to the recursive helpers without aliasing.
     let mut top = std::mem::take(&mut ast.stmts);
-    // RFC 20260912-global-var-cell — under the script goal every
-    // top-level `var` is also an own property of the global object
-    // (§16.1.7), so the names are recorded before the hoist rewrites
-    // the sites away. The GOAL, not strictness: a strict Script still
+    // Under the script goal every top-level `var` is also an own
+    // property of the global object (§16.1.7), so the names are
+    // recorded before the hoist rewrites the sites away. The GOAL, not strictness: a strict Script still
     // instantiates its `var`s on the global object.
     if ast.sloppy_script_goal {
         let mut counts: std::collections::HashMap<String, Vec<ExprId>> =
@@ -62,9 +61,8 @@ pub fn desugar_var_hoist(ast: &mut super::Ast) {
         // name is the function's), so the name is the FUNCTION's and
         // takes no data global: giving it one put a `GlobalRef("f")`
         // next to the function symbol `f` and the program died of
-        // SIGBUS (rotation 636 close sweep: 43 dynamic-import /
-        // redeclaration-global / RegExp cases). The function's own
-        // property on the object is the RFC's knife 3.
+        // SIGBUS. `script_global_fns` makes the function's own
+        // property on the object.
         let fn_names = super::script_global_fns::toplevel_fn_decl_names(&top);
         // A name tr minted (`__dstr_<n>` for a destructuring head, a
         // for-of temp) is no program binding: it neither reaches the
@@ -97,15 +95,15 @@ pub fn desugar_var_hoist(ast: &mut super::Ast) {
             ast.script_global_var_names.entry(name).or_insert(flavor);
         }
         super::var_hoist_eval_sites::mark_eval_var_sites(&mut top, ast);
-        // Top-level script: hoist over `top` itself. The function names
-        // ride as the pre-existing bindings a parameter list does: a
-        // `var f;` over `function f() {}` mints no prelude slot (it
-        // shadowed the function — `typeof f` answered `undefined` and
-        // `f()` was "not a function", rotation 637).
-        hoist_vars_in_block(&mut top, &mut ast.exprs, &fn_names);
-    } else {
-        hoist_vars_in_block(&mut top, &mut ast.exprs, &[]);
     }
+    // Top-level script: hoist over `top` itself. The function names
+    // ride as the pre-existing bindings a parameter list does: a
+    // `var f;` over `function f() {}` mints no prelude slot (it
+    // shadowed the function — `typeof f` answered `undefined` and
+    // `f()` was "not a function", rotation 637).
+    let bound = script_bound_names(ast, &top);
+    let kept = hoist_vars_in_block(&mut top, &mut ast.exprs, &bound);
+    ast.var_typed_inits.extend(kept);
     // Each top-level FnDecl: hoist over its body. The parameter names
     // ride along — §10.2.11 step 28 gives a `var` that re-declares a
     // parameter the parameter's own binding (initialized from it),
@@ -113,9 +111,9 @@ pub fn desugar_var_hoist(ast: &mut super::Ast) {
     // A destructuring parameter's names ride along too (`destr_params`).
     for stmt in top.iter_mut() {
         if let Stmt::FnDecl { body, params, .. } = stmt {
-            let mut names: Vec<String> = params.iter().map(|p| p.name.clone()).collect();
-            names.extend(destr_params::names(ast, body));
-            hoist_vars_in_block(body, &mut ast.exprs, &names);
+            let names = fn_bound_names(ast, params, body);
+            let kept = hoist_vars_in_block(body, &mut ast.exprs, &names);
+            ast.var_typed_inits.extend(kept);
             destr_params::make_written_mutable(ast, body);
         }
     }
@@ -125,36 +123,30 @@ pub fn desugar_var_hoist(ast: &mut super::Ast) {
 /// Walks `body` recursively, collects every `is_var: true` LetDecl's
 /// (name, type_ann), and rewrites the original site to either an
 /// assignment (if the decl had an init) or a no-op. Returned hoisted
-/// decls are inserted at the top of `body`.
-fn hoist_vars_in_block(body: &mut Vec<Stmt>, exprs: &mut Vec<Expr>, params: &[String]) {
+/// decls are inserted at the top of `body`. Answers the initializers
+/// of the `var`s the escape hatch kept in a typed slot.
+fn hoist_vars_in_block(
+    body: &mut Vec<Stmt>,
+    exprs: &mut Vec<Expr>,
+    params: &[String],
+) -> Vec<ExprId> {
     use std::collections::BTreeMap;
-    // Cluster #11 (rotation 442) — pre-scan the whole fn scope for
-    // names `var`-declared more than once. The typed escape hatch is
-    // sound only for a single-declaration name: §14.3.2 shares ONE
-    // binding across every same-name `var`, so a second declarator
-    // with a different shape (`var o = {a:1}; var o = {b:"x"}`) must
-    // land in a slot both shapes fit — the Any prelude — not in the
-    // first shape's pinned `let`.
-    let mut counts: std::collections::HashMap<String, Vec<ExprId>> =
-        std::collections::HashMap::new();
-    count_var_names(body, &mut counts);
-    let multi: std::collections::HashSet<String> = counts
-        .into_iter()
-        .filter(|(_, sites)| sites.len() > 1)
-        .map(|(n, _)| n)
-        .collect();
+    let kept = kept_inits(body, params, |ann, init| {
+        keeps_type(ann, &exprs[init.0 as usize])
+    });
     // A parameter name is already the fn's binding: the `var` site
     // becomes an assignment onto it (or nothing, for a bare `var a;`),
     // and no prelude slot is minted — a second declaration of the
     // name in the same scope is what the checker refuses.
     let mut hoisted: BTreeMap<String, Option<String>> =
         params.iter().map(|p| (p.clone(), None)).collect();
-    collect_and_rewrite_var(body, &mut hoisted, exprs, false, &multi);
+    collect_and_rewrite_var(body, &mut hoisted, exprs, &kept);
+    let kept: Vec<ExprId> = kept.into_iter().collect();
     for p in params {
         hoisted.remove(p);
     }
     if hoisted.is_empty() {
-        return;
+        return kept;
     }
     let mut prelude: Vec<Stmt> = Vec::with_capacity(hoisted.len());
     for (name, _user_ann) in hoisted {
@@ -182,27 +174,16 @@ fn hoist_vars_in_block(body: &mut Vec<Stmt>, exprs: &mut Vec<Expr>, params: &[St
     // after a "use strict" prologue, which has to stay the body's head
     let at = super::sloppy_this_prologue::directive_prologue_len(body, exprs);
     body.splice(at..at, prelude);
+    kept
 }
 
 pub(super) fn collect_and_rewrite_var(
     stmts: &mut Vec<Stmt>,
     hoisted: &mut std::collections::BTreeMap<String, Option<String>>,
     exprs: &mut Vec<Expr>,
-    nested: bool,
-    multi: &std::collections::HashSet<String>,
+    kept: &std::collections::HashSet<ExprId>,
 ) {
     let mut new_stmts: Vec<Stmt> = Vec::with_capacity(stmts.len());
-    // Rotation 205 — names the escape hatch already declared as a
-    // `let` in THIS stmt list. ES §14.3.2 allows same-scope `var`
-    // re-declaration (one shared binding); a second escape-hatch
-    // conversion would emit a second `let` and trip the checker's
-    // redeclaration reject, so later same-name `var`s convert to
-    // plain assignments instead (matching the hoisted path's
-    // BTreeMap dedup). Scoped to this list only: the converted `let`
-    // is block-scoped, so a name declared in a NESTED block is not
-    // assignable from here (the escape hatch's pre-existing
-    // block-scope compromise).
-    let mut escaped: std::collections::HashSet<String> = std::collections::HashSet::new();
     let drained = std::mem::take(stmts);
     for s in drained {
         match s {
@@ -213,38 +194,16 @@ pub(super) fn collect_and_rewrite_var(
                 init,
                 is_var: true,
             } => {
-                // Rotation 205 — a re-declared name (either form
-                // already declared it: an escape-hatch `let` in this
-                // list, or a hoisted prelude slot in this fn)
-                // converts to an assignment onto the existing
-                // binding — ES's one-shared-binding semantics.
-                let redeclared = escaped.contains(&name) || hoisted.contains_key(&name);
-                // Rotation 264 — the escape hatch is sound ONLY at
-                // the fn-body / script top level, where block scope
-                // and fn scope coincide. In a NESTED list (try /
-                // block / switch case) an escaped `let` is invisible
-                // to the rest of the fn — `try { var x = [] } x`
-                // answered "undeclared" (the compromise the escape
-                // notes admitted to). Member/call-on-Any has matured
-                // since P5 (length / index / methods / field reads /
-                // invocation all dispatch), so a nested var always
-                // hoists to the Any prelude slot per §14.3.2.1.
-                // Cluster #11 (rotation 442) — a multiply-declared
-                // name never escapes: the second declarator's shape
-                // may differ, and §14.3.2's one shared binding must
-                // fit both. An explicit annotation used to keep its
-                // escape; with a `var` of the name in a NESTED block —
-                // which always hoists to the prelude (rotation 264) —
-                // that made two declarations of one name, and the
-                // checker rejected a legal program (`var x: any; { var
-                // x = 3 }`, rotation 640). The annotation now rides the
-                // prelude slot like any other site's (last one wins).
-                if keeps_type(type_ann.as_deref(), &exprs[init.0 as usize])
-                    && !multi.contains(&name)
-                    && !redeclared
-                    && !nested
-                {
-                    escaped.insert(name.clone());
+                // Rotation 205 — a re-declared name converts to an
+                // assignment onto the existing binding — ES's
+                // one-shared-binding semantics.
+                let redeclared = hoisted.contains_key(&name);
+                // Which declarators keep a typed `let` is settled for
+                // the whole scope up front (`kept_inits`): only a
+                // single-declaration name, never in a NESTED list
+                // (rotation 264 — `try { var x = [] } x` must see it),
+                // and never a name the scope already binds.
+                if kept.contains(&init) {
                     new_stmts.push(Stmt::LetDecl {
                         mutable,
                         name,
@@ -269,7 +228,7 @@ pub(super) fn collect_and_rewrite_var(
                 }
             }
             mut other => {
-                hoist_recurse_stmt(&mut other, hoisted, exprs, multi);
+                hoist_recurse_stmt(&mut other, hoisted, exprs, kept);
                 new_stmts.push(other);
             }
         }
