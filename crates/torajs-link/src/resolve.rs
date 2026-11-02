@@ -93,6 +93,18 @@ pub fn apply_relocs(
     sym_table: &dyn SymLookup,
     slots: NamedSlots,
 ) -> Vec<ResolvedFunction> {
+    apply_relocs_with(funcs, fn_vaddrs, sym_table, slots, patch_reloc_site)
+}
+
+/// [`apply_relocs`] patching each site with `patch(bytes, byte_offset,
+/// fn_vaddr, kind, target_vaddr)`, the instruction set's patcher.
+pub(crate) fn apply_relocs_with(
+    funcs: &[CompiledFunction],
+    fn_vaddrs: &[u64],
+    sym_table: &dyn SymLookup,
+    slots: NamedSlots,
+    patch: impl Fn(&mut [u8], u32, u64, &RelocKind, u64),
+) -> Vec<ResolvedFunction> {
     assert_eq!(
         funcs.len(),
         fn_vaddrs.len(),
@@ -110,7 +122,7 @@ pub fn apply_relocs(
 
         for r in &f.relocs {
             let target_vaddr = targets.resolve(&r.kind);
-            patch_reloc_site(&mut bytes, r.byte_offset, fn_vaddr, &r.kind, target_vaddr);
+            patch(&mut bytes, r.byte_offset, fn_vaddr, &r.kind, target_vaddr);
         }
 
         out.push(ResolvedFunction {
