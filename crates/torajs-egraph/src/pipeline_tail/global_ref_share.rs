@@ -32,6 +32,9 @@ pub(crate) fn share_global_refs(module: &mut Module) -> GlobalRefShareStats {
 }
 
 fn share_in(func: &mut Function) -> u32 {
+    if !repeats_a_symbol(func) {
+        return 0;
+    }
     let multi = multi_def_values(func);
     let mut to: HashMap<ValueId, ValueId> = HashMap::default();
     for block in &mut func.blocks {
@@ -77,6 +80,26 @@ fn share_in(func: &mut Function) -> u32 {
         }
     }
     to.len() as u32
+}
+
+/// Whether some run takes one symbol's address twice: the only shape
+/// [`share_in`] rewrites, found without its def index.
+fn repeats_a_symbol(func: &Function) -> bool {
+    let mut run: Vec<&str> = Vec::new();
+    for block in &func.blocks {
+        run.clear();
+        for inst in &block.insts {
+            if lowers_to_call(&inst.kind) {
+                run.clear();
+            } else if let (InstKind::GlobalRef(sym), Some(_)) = (&inst.kind, inst.result) {
+                if run.contains(&sym.as_str()) {
+                    return true;
+                }
+                run.push(sym);
+            }
+        }
+    }
+    false
 }
 
 #[cfg(test)]
