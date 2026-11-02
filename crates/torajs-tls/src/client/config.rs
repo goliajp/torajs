@@ -42,7 +42,13 @@ pub struct ClientConfig<'a> {
     cipher_suites: &'a [CipherSuite],
     signature_schemes: &'a [SignatureScheme],
     middlebox_compatibility: bool,
+    min_rsa_bits: u16,
 }
+
+/// The default floor of [`ClientConfig::min_rsa_bits`]: the smallest
+/// modulus `torajs-crypto` verifies with, and no stricter than the
+/// clients this crate must interoperate alongside.
+const DEFAULT_MIN_RSA_BITS: u16 = 1024;
 
 impl Default for ClientConfig<'_> {
     fn default() -> Self {
@@ -52,8 +58,8 @@ impl Default for ClientConfig<'_> {
 
 impl<'a> ClientConfig<'a> {
     /// No server name, no ALPN, [`CipherSuite::DEFAULT`],
-    /// [`SignatureScheme::DEFAULT`], and the middlebox compatibility mode
-    /// on.
+    /// [`SignatureScheme::DEFAULT`], the middlebox compatibility mode on,
+    /// and an RSA floor of 1024 bits.
     #[must_use]
     pub const fn new() -> Self {
         ClientConfig {
@@ -62,6 +68,7 @@ impl<'a> ClientConfig<'a> {
             cipher_suites: CipherSuite::DEFAULT,
             signature_schemes: SignatureScheme::DEFAULT,
             middlebox_compatibility: true,
+            min_rsa_bits: DEFAULT_MIN_RSA_BITS,
         }
     }
 
@@ -144,6 +151,31 @@ impl<'a> ClientConfig<'a> {
             middlebox_compatibility: on,
             ..self
         }
+    }
+
+    /// Refuses a server whose end-entity certificate has an RSA key of
+    /// fewer than `bits` bits ([`Error::UnsupportedCertificate`]). A
+    /// floor below 1024 is taken as 1024, since `torajs-crypto` does not
+    /// verify with smaller keys; the certificates of the chain above the
+    /// end entity are the verifier's to judge.
+    #[must_use]
+    pub const fn with_min_rsa_bits(self, bits: u16) -> Self {
+        let min_rsa_bits = if bits < DEFAULT_MIN_RSA_BITS {
+            DEFAULT_MIN_RSA_BITS
+        } else {
+            bits
+        };
+        ClientConfig {
+            min_rsa_bits,
+            ..self
+        }
+    }
+
+    /// The smallest RSA key accepted in the server's end-entity
+    /// certificate, in bits.
+    #[must_use]
+    pub const fn min_rsa_bits(&self) -> u16 {
+        self.min_rsa_bits
     }
 
     /// The name sent in `server_name`, if any.

@@ -1,0 +1,4 @@
+after-call
+m head undefined:undefined:NaN undefined:undefined:undefined
+m tail number:2:3 function:object:1,2,3
+ok number:2:3 function:object:1,2,3 2 3

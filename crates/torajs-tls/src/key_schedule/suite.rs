@@ -7,8 +7,7 @@ use core::marker::PhantomData;
 use torajs_crypto::sha2::{Sha256, Sha384};
 
 use super::HashAlgorithm;
-use super::sealed::HashId;
-use crate::cipher_suite::CipherSuite;
+use crate::cipher_suite::{CipherSuite, HashId};
 use crate::record::AeadAlgorithm;
 
 /// A cipher suite whose hash is `H`: the value
@@ -58,12 +57,8 @@ impl<H: HashAlgorithm> Suite<H> {
     /// `suite` when its hash is `H`, `None` otherwise.
     #[must_use]
     pub const fn from_cipher_suite(suite: CipherSuite) -> Option<Self> {
-        let hash = match suite {
-            CipherSuite::Aes128GcmSha256 | CipherSuite::ChaCha20Poly1305Sha256 => HashId::Sha256,
-            CipherSuite::Aes256GcmSha384 => HashId::Sha384,
-        };
         if matches!(
-            (hash, H::ID),
+            (suite.hash_id(), H::ID),
             (HashId::Sha256, HashId::Sha256) | (HashId::Sha384, HashId::Sha384)
         ) {
             Some(Suite::new(suite))

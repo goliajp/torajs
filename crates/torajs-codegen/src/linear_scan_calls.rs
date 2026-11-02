@@ -52,19 +52,20 @@ pub(crate) fn crosses_call_from_entry(interval: Interval, call_sites: &[u32]) ->
     call_sites.get(i).is_some_and(|&p| p < interval.end)
 }
 
-/// Outgoing stack-arg area size — when any call site passes more than
-/// 8 args of a register class, the overflow goes to stack slots based
-/// at the call-moment SP. The area lives at the BOTTOM of the frame
-/// (sp+0), so every alloca / spill offset is biased past it;
-/// `args.len() - 8` upper-bounds the per-class overflow count (int +
-/// fp lanes together absorb at least 8 args), trading at most a few
-/// slack slots for not needing callee sigs here.
-fn outgoing_arg_bytes(func: &Function) -> u32 {
+/// Outgoing stack-arg area size — when any call site passes more args
+/// of a register class than it has argument registers, the overflow
+/// goes to stack slots based at the call-moment SP. The area lives at
+/// the BOTTOM of the frame (sp+0), so every alloca / spill offset is
+/// biased past it; `args.len()` less the smaller class's register
+/// count upper-bounds the per-class overflow count, trading at most a
+/// few slack slots for not needing callee sigs here.
+fn outgoing_arg_bytes<I: Isa>(func: &Function) -> u32 {
+    let in_regs = I::ARG.len().min(I::FP_ARG.len());
     let mut outgoing_slots: u32 = 0;
     for block in &func.blocks {
         for inst in &block.insts {
             if let InstKind::Call(_, args) | InstKind::CallIndirect(_, _, args) = &inst.kind {
-                outgoing_slots = outgoing_slots.max(args.len().saturating_sub(8) as u32);
+                outgoing_slots = outgoing_slots.max(args.len().saturating_sub(in_regs) as u32);
             }
         }
     }
@@ -87,10 +88,10 @@ pub(crate) struct FrameScan {
 /// `compute_intervals` (one index per inst plus one for the
 /// terminator) so a call site `p` compares directly against interval
 /// bounds.
-pub(crate) fn scan_frame(func: &Function, inline: InlineSites) -> FrameScan {
+pub(crate) fn scan_frame<I: Isa>(func: &Function, inline: InlineSites) -> FrameScan {
     let mut scan = FrameScan {
         alloca_offsets: HashMap::default(),
-        next_alloca_offset: outgoing_arg_bytes(func),
+        next_alloca_offset: outgoing_arg_bytes::<I>(func),
         has_calls: false,
         call_sites: Vec::new(),
         call_rarity: Vec::new(),

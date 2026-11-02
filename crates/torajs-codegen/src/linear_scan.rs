@@ -85,7 +85,7 @@ pub(crate) fn allocate_linear_scan_reserving<I: Isa>(
         has_calls,
         call_sites,
         call_rarity,
-    } = scan_frame(func, inline);
+    } = scan_frame::<I>(func, inline);
     let (param_arg_reg, stack_params) = param_lanes::<I>(func);
 
     let widened = crate::zext_load::widened_loads(func);

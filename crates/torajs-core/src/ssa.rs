@@ -116,11 +116,11 @@ pub enum InstKind {
     /// `%v = sitofp <i64-operand>` — signed integer to f64 cast. Used to
     /// promote i64 operands when mixed with f64 in arithmetic / comparisons.
     SiToFp(Operand),
-    /// `%v = fptosi <f64-operand>` — float to signed i64 cast (truncates).
-    /// Mirrors JS's ToInt32 / ToUint32 prefix behaviour on the truncation
-    /// step. Used at call sites whose runtime intrinsic expects an i64
-    /// integer parameter (Math.imul, Math.clz32, anywhere accepting a
-    /// "numeric integer index" the user might have written as 0.5).
+    /// `%v = fptosi <f64-operand>` — truncate toward zero to i64,
+    /// saturating: at or past ±2^63 and on ±Inf the result is i64::MAX /
+    /// i64::MIN, NaN is 0, on every target (AArch64 `fcvtzs`; x86-64
+    /// fixes up `cvttsd2si`'s i64::MIN). A call passing an f64 to an i64
+    /// parameter converts the same way. Not ToInt32: see `FpToInt32`.
     FpToSi(Operand),
     /// `%v = fptoint32 <f64-operand>` — ECMA-262 §7.1.6 ToInt32 as a
     /// sign-extended i64: truncate toward zero, modulo 2^32, low 32

@@ -208,13 +208,13 @@ fn splice_multi(stmts: &mut Vec<Stmt>) {
     *stmts = out;
 }
 
-fn params_bind(params: &[Param], name: &str) -> bool {
+pub(super) fn params_bind(params: &[Param], name: &str) -> bool {
     params.iter().any(|p| p.name == name)
 }
 
 /// Does a closure rebind `name` — a parameter, or any declaration in
 /// its body at any depth? Such a closure is not entered.
-fn closure_shadows(params: &[Param], body: &[Stmt], name: &str) -> bool {
+pub(super) fn closure_shadows(params: &[Param], body: &[Stmt], name: &str) -> bool {
     if params_bind(params, name) {
         return true;
     }

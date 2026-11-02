@@ -54,6 +54,8 @@ use super::super_collect_prop::{
 };
 use super::{Ast, Expr, ExprId, Stmt};
 
+mod home;
+
 pub fn desugar_objlit_super(ast: &mut Ast) {
     let mut counter: u32 = 0;
     let mut stmts = std::mem::take(&mut ast.stmts);
@@ -68,34 +70,10 @@ fn process_list(ast: &mut Ast, stmts: &mut [Stmt], counter: &mut u32) {
 }
 
 fn process_stmt(ast: &mut Ast, s: &mut Stmt, counter: &mut u32) {
-    if let Stmt::LetDecl { init, name, .. } = s
-        && matches!(ast.get_expr(*init), Expr::ObjectLit { .. })
-        && let Some(home) = claim_literal(ast, *init, counter)
+    if let Some((declared, literal)) = home::literal_site(ast, s)
+        && let Some(home) = claim_literal(ast, literal, counter)
     {
-        // The methods capture `__home_N` BEFORE the literal finishes
-        // evaluating (the closure mints inside the init), so the home
-        // binding pre-declares mutable-undefined and is assigned back
-        // right after the declaration — the capture is a box, so the
-        // method bodies see the assignment (measured: the plain
-        // `let y; const o = { m() { return y; } }; y = o;` spelling
-        // answers `o`).
-        let declared = name.clone();
-        let undef = ast.add_expr(Expr::Ident("undefined".to_string()));
-        let home_let = Stmt::LetDecl {
-            mutable: true,
-            name: home.clone(),
-            type_ann: Some("any".to_string()),
-            init: undef,
-            is_var: false,
-        };
-        let home_ref = ast.add_expr(Expr::Ident(home));
-        let name_ref = ast.add_expr(Expr::Ident(declared));
-        let assign = ast.add_expr(Expr::Assign {
-            target: home_ref,
-            value: name_ref,
-        });
-        let decl = std::mem::replace(s, Stmt::Multi(Vec::new()));
-        *s = Stmt::Multi(vec![home_let, decl, Stmt::Expr(assign)]);
+        home::bind_after(ast, s, home, declared);
         return;
     }
     match s {

@@ -5,7 +5,7 @@
 
 use torajs_core::ssa::{Operand, ValueId};
 use torajs_x86::{
-    Cond, Gpr as X, and32_ri, cmovcc_rr, cmp_ri, cmp32_ri, cvtsi2sd_xr, cvttsd2si_rx, mov_rm,
+    Cond, Gpr as X, Xmm, and32_ri, cmovcc_rr, cmp_ri, cmp32_ri, cvtsi2sd_xr, cvttsd2si_rx, mov_rm,
     mov_rr, mov32_rm, mov32_rr, movq_rx, movq_xr, movsd_xm, movsxd_rr, neg32_r, not_r, sar_ri,
     shl_rcl, shr_ri, sub32_ri, test_rr, ucomisd_xx, xor_rr, xor32_rr, xorpd_xx,
 };
@@ -53,25 +53,32 @@ pub(super) fn si_to_fp(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Ass
     store_xmm(code, dst, spill);
 }
 
-/// `r = (i64) op`, truncated, saturating, NaN to 0. `cvttsd2si`'s
-/// `i64::MIN` is the one result `cmp r, 1` overflows on; there, a
-/// non-negative input becomes `i64::MAX` (`MIN ^ !sign`) and NaN 0.
+/// `r = (i64) op`, truncated, saturating, NaN to 0.
 pub(super) fn fp_to_si(code: &mut Vec<u8>, r: ValueId, op: &Operand, alloc: &Assignment) {
     let (dst, spill) = def_gpr(alloc, r);
     let x = xmm_in(code, op, FLHS, LHS, alloc);
+    trunc_sat(code, dst, x, (TMP, RHS));
+    store_gpr(code, dst, spill);
+}
+
+/// `dst = (i64) x`, truncated, saturating, NaN to 0, through the
+/// scratch registers `sign` and `zero`, which may be one register.
+/// `cvttsd2si`'s `i64::MIN` is the one result `cmp dst, 1` overflows
+/// on; there, a non-negative input becomes `i64::MAX` (`MIN ^ !sign`)
+/// and NaN 0.
+pub(super) fn trunc_sat(code: &mut Vec<u8>, dst: X, x: Xmm, (sign, zero): (X, X)) {
     put(code, cvttsd2si_rx(dst, x));
     put(code, cmp_ri(dst, 1));
     let fix = seq(&[
-        movq_rx(TMP, x),
-        sar_ri(TMP, 63),
-        not_r(TMP),
-        xor_rr(dst, TMP),
-        xor32_rr(RHS, RHS),
+        movq_rx(sign, x),
+        sar_ri(sign, 63),
+        not_r(sign),
+        xor_rr(dst, sign),
+        xor32_rr(zero, zero),
         ucomisd_xx(x, x),
-        cmovcc_rr(Cond::P, dst, RHS),
+        cmovcc_rr(Cond::P, dst, zero),
     ]);
     unless(code, Cond::No, &fix);
-    store_gpr(code, dst, spill);
 }
 
 /// `r = ToInt32(op)`, sign-extended. Below 2^63 in magnitude the
