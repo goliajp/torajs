@@ -6,9 +6,10 @@ use crate::ssa::{BinOp, Function, InstKind, Operand, ValueId};
 /// Defining inst of every value written exactly once. φ destruction
 /// gives a merged value one `copy` per predecessor; such values match
 /// no rule, except a register cell every def of which copies a load of
-/// the same word through the same pointer, or the same mask of one (a
-/// header word kept in a register across a loop and read again after
-/// the calls that may write it): it reads as that load or mask.
+/// the same word through the same pointer, or the same mask of one, or
+/// the same constant xor of that mask (a header word kept in a register
+/// across a loop and read again after the calls that may write it): it
+/// reads as that load, mask or xor.
 pub(super) fn single_defs(func: &Function) -> Defs<'_> {
     let DefCounts {
         count,
@@ -22,20 +23,32 @@ pub(super) fn single_defs(func: &Function) -> Defs<'_> {
         Some(1) => first[v.0 as usize],
         _ => None,
     };
-    // a copied load, or a copied mask of one: (def, pointer, offset, mask)
+    // a mask of a load: (def, pointer, offset, mask)
+    let masked = |m: &ValueId| match single(m)? {
+        k @ InstKind::BinOp(BinOp::And, Operand::Value(w), Operand::ConstI64(mask)) => {
+            match single(w)? {
+                InstKind::Load(_, ptr, off) => Some((k, *ptr, *off, *mask)),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    // a copied load, a copied mask of one, or a copied xor of such a
+    // mask: (def, pointer, offset, (mask, xor))
     let loaded = |k: &InstKind| {
         let InstKind::Copy(_, Operand::Value(t)) = k else {
             return None;
         };
         match single(t)? {
             l @ InstKind::Load(_, ptr, off) => Some((l, *ptr, *off, None)),
-            m @ InstKind::BinOp(BinOp::And, Operand::Value(w), Operand::ConstI64(mask)) => {
-                match single(w)? {
-                    InstKind::Load(_, ptr, off) => Some((m, *ptr, *off, Some(*mask))),
-                    _ => None,
-                }
+            x @ InstKind::BinOp(BinOp::Xor, Operand::Value(m), Operand::ConstI64(c)) => {
+                let (_, ptr, off, mask) = masked(m)?;
+                Some((x, ptr, off, Some((mask, *c))))
             }
-            _ => None,
+            _ => {
+                let (m, ptr, off, mask) = masked(t)?;
+                Some((m, ptr, off, Some((mask, 0))))
+            }
         }
     };
     // a several-def value reads as its first def's load or mask while

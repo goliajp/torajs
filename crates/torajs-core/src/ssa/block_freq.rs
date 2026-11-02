@@ -312,6 +312,33 @@ mod tests {
             InstKind::ICmp(IPred::Ne, v(4), Operand::ConstI64(0)),
         );
         assert_eq!(block_freqs(&f), vec![1024, 1024, 16, 1024]);
+        // the same test against a constant folded into the cell as a xor
+        let xor = |at: u32, of: u32, c: i64| {
+            inst(at, InstKind::BinOp(BinOp::Xor, v(of), Operand::ConstI64(c)))
+        };
+        let folded = |c5: i64| {
+            vec![
+                flags(1),
+                mask(2, 1),
+                xor(7, 2, 1 << 49),
+                copy(7),
+                flags(5),
+                mask(6, 5),
+                xor(8, 6, c5),
+                copy(8),
+            ]
+        };
+        let f = cell_guard(
+            folded(1 << 49),
+            InstKind::ICmp(IPred::Eq, v(4), Operand::ConstI64(0)),
+        );
+        assert_eq!(block_freqs(&f), vec![1024, 1024, 16, 1024]);
+        // defs folding different constants are not one cell
+        let f = cell_guard(
+            folded(1),
+            InstKind::ICmp(IPred::Eq, v(4), Operand::ConstI64(0)),
+        );
+        assert_eq!(block_freqs(&f), vec![1024, 1024, 1024, 1024]);
         // a flags cell that also takes some other value predicts nothing
         let f = cell_guard(
             vec![flags(1), mask(2, 1), copy(2), copy(9)],

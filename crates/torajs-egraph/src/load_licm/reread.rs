@@ -29,7 +29,10 @@
 //! only when every read of it in the loop is masked to flag bits the
 //! cycle collector never flips: those move only inside a call handed
 //! A, while the refcount and collector bits may not, and the mask
-//! throws them away. A loop whose header has more than one way in from
+//! throws them away. A mask every use of which is an equality test
+//! against one nonzero constant `C` is cached as `masked ^ C` and the
+//! tests compare against zero: one `cbz` in the loop, and no register
+//! holding `C` across it. A loop whose header has more than one way in from
 //! outside gets a preheader block of its own.
 //!
 //! `TORAJS_LOAD_REREAD_OFF=1` skips, `TORAJS_LOAD_REREAD_STATS=1` counts.
@@ -200,6 +203,8 @@ fn promote(
         };
         cells.iter().find(|(x, _)| *x == w).map(|(x, c)| (x.ty, *c))
     };
+    let mut tests = plan::flag_tests(func, site.blocks, &flag_loads);
+    tests.retain(|k, _| cells.iter().any(|(w, _)| w.mask == Some(*k)));
     let mut reads: HashMap<ValueId, (BlockId, usize)> = HashMap::default();
     let mut rereads: HashMap<BlockId, Vec<usize>> = HashMap::default();
     for &b in site.blocks {
@@ -230,7 +235,19 @@ fn promote(
                     let m = fresh(func, Type::I64);
                     let and = InstKind::BinOp(BinOp::And, Operand::Value(t), Operand::ConstI64(k));
                     out.push(inst(Some(m), and));
-                    m
+                    match tests.get(&k) {
+                        Some(&c) => {
+                            let x = fresh(func, Type::I64);
+                            let xor = InstKind::BinOp(
+                                BinOp::Xor,
+                                Operand::Value(m),
+                                Operand::ConstI64(c),
+                            );
+                            out.push(inst(Some(x), xor));
+                            x
+                        }
+                        None => m,
+                    }
                 }
             };
             out.push(inst(Some(c), InstKind::Copy(w.ty, Operand::Value(t))));
@@ -239,6 +256,9 @@ fn promote(
     let mut head = Vec::new();
     read_into(func, &mut head);
     func.blocks[site.pre.0 as usize].insts.extend(head);
+    if !tests.is_empty() {
+        plan::test_against_zero(func, site.blocks, &flag_loads, &tests);
+    }
     let mut replace: HashMap<ValueId, Operand> = HashMap::default();
     for &b in site.blocks {
         let old = std::mem::take(&mut func.blocks[b.0 as usize].insts);

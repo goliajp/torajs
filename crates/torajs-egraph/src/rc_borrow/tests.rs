@@ -413,3 +413,49 @@ fn element_read_through_header_cells_is_borrowed() {
     let mut m = cell_fixture(32, 1);
     assert_eq!(borrow_array_elems(&mut m).webs_borrowed, 0);
 }
+
+/// `cell_fixture` with the flags cell holding each masked read xor
+/// `c`, tested against `k`.
+fn xor_cell_fixture(c: i64, k: i64) -> Module {
+    let mut m = cell_fixture(32, HEADER_WORD_ARR_ANY);
+    let f = &mut m.funcs[4];
+    let (x1, x2) = (ValueId(17), ValueId(18));
+    f.values
+        .extend([Type::I64, Type::I64].map(|ty| ValueInfo { ty, name: None }));
+    let b0 = &mut f.blocks[0].insts;
+    for inst_ in b0.iter_mut() {
+        match &mut inst_.kind {
+            InstKind::Copy(Type::I64, src @ Operand::Value(_)) => {
+                let x = if *src == v(FLAGS) { x1 } else { x2 };
+                *src = v(x);
+            }
+            InstKind::ICmp(IPred::Eq, _, word) => *word = Operand::ConstI64(k),
+            _ => {}
+        }
+    }
+    let at = b0
+        .iter()
+        .position(|i| matches!(i.kind, InstKind::Copy(Type::I64, _)))
+        .expect("the flags cell");
+    let xor = |r, of| {
+        inst(
+            Some(r),
+            InstKind::BinOp(BinOp::Xor, of, Operand::ConstI64(c)),
+        )
+    };
+    let f2 = b0[at - 1].result.expect("the second mask");
+    b0.insert(at, xor(x2, v(f2)));
+    b0.insert(at, xor(x1, v(FLAGS)));
+    m
+}
+
+#[test]
+fn element_read_through_a_xor_folded_flags_cell_is_borrowed() {
+    let mut m = xor_cell_fixture(HEADER_WORD_ARR_ANY, 0);
+    assert_eq!(borrow_array_elems(&mut m).webs_borrowed, 1);
+    // a fold that tests some other value of the word proves nothing
+    let mut m = xor_cell_fixture(HEADER_WORD_ARR_ANY, 1);
+    assert_eq!(borrow_array_elems(&mut m).webs_borrowed, 0);
+    let mut m = xor_cell_fixture(1, 0);
+    assert_eq!(borrow_array_elems(&mut m).webs_borrowed, 0);
+}

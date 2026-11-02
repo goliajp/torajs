@@ -4,8 +4,8 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    BinOp, BlockId, Function, HEADER_FLAGS_COLLECTOR, InstKind, Operand, Terminator, Type, ValueId,
-    visit_value_operands,
+    BinOp, BlockId, Function, HEADER_FLAGS_COLLECTOR, IPred, InstKind, Operand, Terminator, Type,
+    ValueId, visit_terminator_values, visit_value_operands,
 };
 
 use super::super::{ARR_CAP_HEAD_OFF, ARR_DATA_PTR_OFF, ARR_LEN_OFF, HEADER_READ_ONLY_CALLS};
@@ -197,4 +197,105 @@ pub(super) fn flag_masks(func: &Function) -> HashMap<ValueId, Vec<(BlockId, i64)
     }
     ok.retain(|v, _| !bad.contains(v));
     ok
+}
+
+/// The masked flag reads in `blocks`, `r = and w, k` of a flags-word
+/// load `w` in `flag_loads`, as (r, k).
+fn masked_reads<'f>(
+    func: &'f Function,
+    blocks: &'f [BlockId],
+    flag_loads: &'f HashSet<ValueId>,
+) -> impl Iterator<Item = (ValueId, i64)> + 'f {
+    blocks
+        .iter()
+        .flat_map(|b| &func.blocks[b.0 as usize].insts)
+        .filter_map(|i| match (&i.kind, i.result) {
+            (InstKind::BinOp(BinOp::And, Operand::Value(w), Operand::ConstI64(k)), Some(r))
+                if flag_loads.contains(w) =>
+            {
+                Some((r, *k))
+            }
+            _ => None,
+        })
+}
+
+/// `r == c` or `r != c` with a constant `c`, as `c`.
+fn eq_test(kind: &InstKind, r: ValueId) -> Option<i64> {
+    match kind {
+        InstKind::ICmp(IPred::Eq | IPred::Ne, Operand::Value(x), Operand::ConstI64(c))
+        | InstKind::ICmp(IPred::Eq | IPred::Ne, Operand::ConstI64(c), Operand::Value(x))
+            if *x == r =>
+        {
+            Some(*c)
+        }
+        _ => None,
+    }
+}
+
+/// Per flag mask of the loop made of `blocks`, the one nonzero
+/// constant every use of every read under that mask is an equality
+/// test against, when there is one.
+pub(super) fn flag_tests(
+    func: &Function,
+    blocks: &[BlockId],
+    flag_loads: &HashSet<ValueId>,
+) -> HashMap<i64, i64> {
+    let reads: HashMap<ValueId, i64> = masked_reads(func, blocks, flag_loads).collect();
+    if reads.is_empty() {
+        return HashMap::default();
+    }
+    // per mask, the constant tested against, `None` once some use is not
+    // a test or another constant is
+    let mut seen: HashMap<i64, Option<i64>> = HashMap::default();
+    let mut note = |k: i64, c: Option<i64>| {
+        let e = seen.entry(k).or_insert(c);
+        if *e != c {
+            *e = None;
+        }
+    };
+    for block in &func.blocks {
+        for inst in &block.insts {
+            visit_value_operands(&inst.kind, |v| {
+                if let Some(&k) = reads.get(&v) {
+                    note(k, eq_test(&inst.kind, v).filter(|&c| c != 0));
+                }
+            });
+        }
+        visit_terminator_values(&block.term, |v| {
+            if let Some(&k) = reads.get(&v) {
+                note(k, None);
+            }
+        });
+    }
+    seen.into_iter()
+        .filter_map(|(k, c)| Some((k, c?)))
+        .collect()
+}
+
+/// Rewrite every equality test of a read under a mask of `tests`
+/// against its constant into a test against zero, the read now
+/// holding `masked ^ C`.
+pub(super) fn test_against_zero(
+    func: &mut Function,
+    blocks: &[BlockId],
+    flag_loads: &HashSet<ValueId>,
+    tests: &HashMap<i64, i64>,
+) {
+    let reads: HashSet<ValueId> = masked_reads(func, blocks, flag_loads)
+        .filter(|(_, k)| tests.contains_key(k))
+        .map(|(r, _)| r)
+        .collect();
+    for inst in func.blocks.iter_mut().flat_map(|b| &mut b.insts) {
+        if let InstKind::ICmp(IPred::Eq | IPred::Ne, x, y) = &mut inst.kind {
+            match (&*x, &*y) {
+                (Operand::Value(r), Operand::ConstI64(_)) if reads.contains(r) => {
+                    *y = Operand::ConstI64(0)
+                }
+                (Operand::ConstI64(_), Operand::Value(r)) if reads.contains(r) => {
+                    *x = Operand::ConstI64(0)
+                }
+                _ => {}
+            }
+        }
+    }
 }

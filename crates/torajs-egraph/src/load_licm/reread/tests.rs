@@ -247,6 +247,55 @@ fn a_flag_test_is_cached_as_its_mask() {
     assert_eq!(loads(&m.funcs[3].blocks[2], 0), 1);
 }
 
+#[test]
+fn a_flag_test_against_a_constant_is_cached_against_zero() {
+    let c = 1i64 << 51;
+    let mut body = flag_test(MASK);
+    body[2] = mk(
+        Some(7),
+        InstKind::ICmp(IPred::Eq, v(6), Operand::ConstI64(c)),
+    );
+    let mut m = store_loop(heap_entry(), body, grow());
+    assert_eq!(reread(&mut m).cells_promoted, 3);
+    let f = &m.funcs[3];
+    let xors = |b: &Block| {
+        b.insts
+            .iter()
+            .filter(|i| matches!(i.kind, InstKind::BinOp(BinOp::Xor, _, Operand::ConstI64(k)) if k == c))
+            .count()
+    };
+    // the entry and the grow arm cache `masked ^ c`, the test reads zero
+    assert_eq!((xors(&f.blocks[0]), xors(&f.blocks[3])), (1, 1));
+    let tests: Vec<_> = f.blocks[2]
+        .insts
+        .iter()
+        .filter_map(|i| match i.kind {
+            InstKind::ICmp(IPred::Eq, _, Operand::ConstI64(k)) => Some(k),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tests, vec![0]);
+    // a read used other than in one test keeps the plain mask
+    for other in [
+        InstKind::ICmp(IPred::Eq, v(6), Operand::ConstI64(c + 1)),
+        InstKind::ICmp(IPred::Ult, v(6), Operand::ConstI64(c)),
+        InstKind::BinOp(BinOp::Add, v(6), Operand::ConstI64(1)),
+    ] {
+        let mut body = flag_test(MASK);
+        body[2] = mk(
+            Some(7),
+            InstKind::ICmp(IPred::Eq, v(6), Operand::ConstI64(c)),
+        );
+        body.push(mk(Some(8), other));
+        let mut m = store_loop(heap_entry(), body, grow());
+        assert_eq!(reread(&mut m).cells_promoted, 3);
+        assert_eq!(xors(&m.funcs[3].blocks[0]), 0);
+        assert!(m.funcs[3].blocks[2].insts.iter().any(
+            |i| matches!(i.kind, InstKind::ICmp(IPred::Eq, _, Operand::ConstI64(k)) if k == c)
+        ));
+    }
+}
+
 /// `%0 = alloca_bytes 56` born as lowering writes an array literal:
 /// header, capacity, props, data pointer `%0 + data`, length.
 fn frame_birth(data: i64) -> Vec<Block> {

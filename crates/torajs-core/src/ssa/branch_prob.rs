@@ -242,7 +242,9 @@ fn is_const(op: &Operand, defs: &Defs) -> bool {
         )
 }
 
-/// `icmp eq|ne (and (load p +off), MASK), K` — a test of header bits.
+/// `icmp eq|ne (and (load p +off), MASK), K` — a test of header bits —
+/// or `icmp eq|ne (xor (and (load p +off), MASK), C), K`, the same test
+/// with its constant folded into a register cell.
 fn is_flag_guard(cond: &InstKind, defs: &Defs) -> bool {
     let InstKind::ICmp(IPred::Ne | IPred::Eq, masked, k) = cond else {
         return false;
@@ -252,6 +254,10 @@ fn is_flag_guard(cond: &InstKind, defs: &Defs) -> bool {
     if !is_const(k, defs) && !matches!(k, Operand::ConstI32(_)) {
         return false;
     }
+    let masked = match value_def(masked, defs) {
+        Some(InstKind::BinOp(BinOp::Xor, m, Operand::ConstI64(_))) => m,
+        _ => masked,
+    };
     let Some(InstKind::BinOp(BinOp::And, word, Operand::ConstI64(_) | Operand::ConstI32(_))) =
         value_def(masked, defs)
     else {

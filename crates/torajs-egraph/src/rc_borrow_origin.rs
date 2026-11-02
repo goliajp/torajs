@@ -19,7 +19,8 @@ use crate::rc_borrow::Site;
 /// The pointer and the masked header word may come out of the
 /// register cells `load_licm::reread` keeps them in across a loop: a
 /// multi-def copy each of whose defs copies a fresh read of the word,
-/// read through a copy of the cell or the cell itself.
+/// read through a copy of the cell or the cell itself. The flags cell
+/// may hold the masked word xor a constant, tested against zero.
 pub(crate) fn is_array_elem_read(
     func: &Function,
     site: Site,
@@ -92,9 +93,9 @@ pub(crate) fn is_array_elem_read(
     let Some(InstKind::ICmp(IPred::Eq, Operand::Value(flags), word)) = kind_of(*c) else {
         return false;
     };
-    if const_i64(word) != Some(HEADER_WORD_ARR_ANY) {
+    let Some(word) = const_i64(word) else {
         return false;
-    }
+    };
     let masked_word = |k: &InstKind| match k {
         InstKind::BinOp(BinOp::And, Operand::Value(w), mask) => {
             const_i64(mask).is_some_and(|m| m & HEADER_WORD_ARR_ANY != 0)
@@ -102,5 +103,15 @@ pub(crate) fn is_array_elem_read(
         }
         _ => false,
     };
-    sources(*flags).is_some_and(|ks| ks.iter().all(|k| masked_word(k)))
+    // the masked word tested against the flag, or that word xor a
+    // constant (a cell `reread` folded the test into) tested against
+    // the flag xor the same constant
+    let tests_flag = |k: &InstKind| match k {
+        InstKind::BinOp(BinOp::Xor, Operand::Value(m), c) => {
+            const_i64(c).is_some_and(|c| c ^ word == HEADER_WORD_ARR_ANY)
+                && kind_of(*m).is_some_and(masked_word)
+        }
+        k => word == HEADER_WORD_ARR_ANY && masked_word(k),
+    };
+    sources(*flags).is_some_and(|ks| ks.iter().all(|k| tests_flag(k)))
 }
