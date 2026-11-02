@@ -130,6 +130,13 @@ pub const fn movsxd_rm(dst: Gpr, m: Mem) -> Insn {
     rm(op(true, &[0x63]), dst, m)
 }
 
+/// `xchg a, b`, 64-bit. `REX.W + 87 /r` XCHG r/m64, r64, with `b` in
+/// the reg field; the one-byte `90+rd` form an assembler picks when
+/// one operand is rax is not used.
+pub const fn xchg_rr(a: Gpr, b: Gpr) -> Insn {
+    rr(op(true, &[0x87]), b, a)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,6 +154,13 @@ mod tests {
         }
         assert_eq!(mov_rr(Rax, Rcx).as_bytes(), [0x48, 0x89, 0xC8]);
         assert_eq!(mov_rr(R15, Rsp).as_bytes(), [0x49, 0x89, 0xE7]);
+    }
+
+    #[test]
+    fn xchg_rr_puts_the_second_operand_in_the_reg_field() {
+        assert_eq!(xchg_rr(Rdi, Rsi).as_bytes(), [0x48, 0x87, 0xF7]);
+        assert_eq!(xchg_rr(R8, R9).as_bytes(), [0x4D, 0x87, 0xC8]);
+        assert_eq!(xchg_rr(Rsi, R9).as_bytes(), [0x4C, 0x87, 0xCE]);
     }
 
     #[test]
