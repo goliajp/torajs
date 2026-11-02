@@ -180,7 +180,8 @@ impl<'b> Link<'_, 'b> {
 
     /// Writes the dummy `change_cipher_spec` when it is due: right before
     /// the client's second flight, a second `ClientHello` or its
-    /// `Finished` (§D.4).
+    /// `Finished` (§D.4), or before an alert under the handshake key that
+    /// comes first.
     pub(super) fn send_ccs_if_due(&mut self) -> Result<(), Error> {
         if self.ccs == Ccs::Due {
             let room = self.send.room();

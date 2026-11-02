@@ -170,12 +170,18 @@ fn request_update_if_worn<V>(state: &State<'_, V>, link: &mut Link<'_, '_>) {
 }
 
 /// Writes what the client owes, as far as the send buffer has room: the
-/// alert of a failed connection, after which its write key is dropped;
+/// alert of a failed connection, behind the dummy `change_cipher_spec`
+/// when that is still due, after which its write key is dropped;
 /// else a `KeyUpdate` (then switches to the next key), then
 /// `close_notify`.
 pub(super) fn flush<V>(state: &mut State<'_, V>, link: &mut Link<'_, '_>) -> Result<(), Error> {
     if let State::Failed(_) = state {
-        if let Some(description) = link.alert_due {
+        // in the compatibility mode the first protected record the client
+        // sends follows the dummy change_cipher_spec (§D.4), an alert as
+        // much as its second flight; without room for it the alert waits
+        if let Some(description) = link.alert_due
+            && (link.tx.is_none() || link.send_ccs_if_due().is_ok())
+        {
             let alert = Alert::fatal(description).encode();
             // the connection has failed already: an alert that cannot be
             // protected is not sent

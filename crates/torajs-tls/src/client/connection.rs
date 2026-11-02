@@ -52,9 +52,10 @@ pub const RECOMMENDED_BUFFER_LEN: usize = 2 * MIN_BUFFER_LEN;
 /// ends the connection with [`Error::BufferTooSmall`].
 ///
 /// Along the way the connection sends the dummy `change_cipher_spec` of
-/// the middlebox compatibility mode right before its second flight (§D.4)
-/// and drops the server's; drops `NewSessionTicket`s after checking their
-/// form, since it resumes no session (§4.6.1); answers a `KeyUpdate` that
+/// the middlebox compatibility mode right before its second flight, or
+/// before the alert of a failure if that is protected and comes first
+/// (§D.4), and drops the server's; drops `NewSessionTicket`s after
+/// checking their form, since it resumes no session (§4.6.1); answers a `KeyUpdate` that
 /// asks for one (§4.6.3); refuses a `CertificateRequest` after the
 /// handshake, having not offered `post_handshake_auth` (§4.6.2); and
 /// replaces its own key before the record limit of §5.5.

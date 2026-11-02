@@ -12,7 +12,7 @@ use torajs_x509::{Cert, ServerName, UnixTime};
 
 use super::Connection;
 use super::buffers::{RecvBuf, SendBuf};
-use super::state::{Link, State, Traffic};
+use super::state::{CCS_RECORD, Ccs, Link, State, Traffic};
 use crate::alert::AlertDescription;
 use crate::client::ServerCertVerifier;
 use crate::error::Error;
@@ -272,6 +272,32 @@ fn a_failure_without_an_alert_drops_the_write_key_at_once() {
     // send_ack still works, with nothing to send
     c.send_ack(0).unwrap();
     assert_eq!(c.key_update(false), Err(Error::SequenceExhausted));
+}
+
+#[test]
+fn a_protected_alert_follows_a_change_cipher_spec_still_due() {
+    let (mut r, mut s) = buffers();
+    let mut c = connected(&mut r, &mut s);
+    let mut peer = Peer::new();
+    c.link.ccs = Ccs::Due;
+    c.fail(Error::DecodeError);
+    let out = drain(&mut c);
+    assert_eq!(out[..CCS_RECORD.len()], CCS_RECORD);
+    assert_eq!(
+        peer.open_all(&out[CCS_RECORD.len()..]),
+        [(ContentType::Alert, std::vec![2, 50])]
+    );
+    assert_eq!(c.link.ccs, Ccs::Done);
+}
+
+#[test]
+fn an_unprotected_alert_goes_without_a_change_cipher_spec() {
+    let (mut r, mut s) = buffers();
+    let mut c = connected(&mut r, &mut s);
+    c.link.ccs = Ccs::Due;
+    c.link.tx = None;
+    c.fail(Error::DecodeError);
+    assert_eq!(drain(&mut c), [21, 3, 3, 0, 2, 2, 50]);
 }
 
 #[test]
