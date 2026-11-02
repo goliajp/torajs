@@ -54,7 +54,9 @@ use super::ns_tables::NsTables;
 /// own section and read the object in its body.
 ///
 /// A candidate whose link fails (`Poisoned::mints_eval`) gets no
-/// object: its fields may name a binding never landed. Nor does one
+/// object: its fields may name a binding never landed. An alias that
+/// shares it binds `undefined` instead, as a failing deferred group's
+/// importers do (`defer_phase::land_groups`). Nor does one
 /// whose module's object exists under an earlier alias
 /// ([`shared_object`]).
 pub(super) fn materialize_pending_namespaces(
@@ -91,10 +93,16 @@ pub(super) fn materialize_pending_namespaces(
         .map(|(_, (alias, fields))| (alias, &fields[..]));
     for (alias, fields) in accum_objects.chain(repeat_objects) {
         let candidate = alias.starts_with("__dyn_ns_");
-        if candidate
-            && (!poisoned.mints_eval(alias)
-                || shared_object(&ns.dyn_ns_shared, poisoned, alias).is_some())
-        {
+        if candidate && !poisoned.mints_eval(alias) {
+            // the module never evaluates, but a function it declares
+            // still names the object through an alias of its own or of
+            // a module in its cycle: that alias reads `undefined`
+            if ns.shared.iter().any(|(_, first)| first == alias) {
+                heads.push((0, undefined_any(ast, alias)));
+            }
+            continue;
+        }
+        if candidate && shared_object(&ns.dyn_ns_shared, poisoned, alias).is_some() {
             continue;
         }
         let sorted = sorted_exports(fields);
@@ -120,6 +128,17 @@ pub(super) fn materialize_pending_namespaces(
     heads.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
     for (at, decl) in heads {
         injections.insert(at, decl);
+    }
+}
+
+/// `let <alias>: any = undefined`.
+fn undefined_any(ast: &mut Ast, alias: &str) -> Stmt {
+    Stmt::LetDecl {
+        mutable: false,
+        name: alias.to_string(),
+        type_ann: Some("any".to_string()),
+        init: ast.add_expr(Expr::Ident("undefined".to_string())),
+        is_var: false,
     }
 }
 

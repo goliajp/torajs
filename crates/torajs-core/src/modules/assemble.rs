@@ -31,7 +31,6 @@ pub(super) fn assemble(
     st.declarations.retract_types(&mut st.injections_by_path);
     super::types_lane::inject_ambient_classes(ast, &mut st);
     super::module_scope::mark_foreign_reads(ast, &st, entry_seed);
-    st.repeat_aliases.append(&mut st.ns.shared);
     // §16.2.1.5/.6 post-BFS judgment + final assembly + dead-copy
     // sweep — see `splice::settle_and_splice`.
     super::splice::settle_and_splice(
@@ -47,6 +46,9 @@ pub(super) fn assemble(
         &st.entry_self_bindings,
         &st.defer,
     )?;
+    // after the splice: a poisoned candidate's placeholder binding is
+    // minted for the aliases that share its object (`ns.shared`)
+    st.repeat_aliases.append(&mut st.ns.shared);
     // The namespace read lands on whatever spelling the field claimed,
     // which may be a repeat's alias binding — so it goes first, and
     // the alias follow carries the new references to the binding.

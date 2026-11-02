@@ -24,14 +24,9 @@ pub(super) fn share_repeat_namespace(
     let Some(first) = st.ns.alias_by_path.get(target_path).filter(|_| walked) else {
         return;
     };
-    // a candidate's object is bound inside its eval fn, not at the top;
     // a deferred namespace's own object is minted when filtered
     // (`defer_phase::land_groups`)
-    if first == alias
-        || first.starts_with("__dyn_ns_")
-        || alias.starts_with("__dyn_ns_")
-        || alias.starts_with("__defer_src_")
-    {
+    if first == alias || alias.starts_with("__defer_src_") {
         return;
     }
     let first = first.clone();
