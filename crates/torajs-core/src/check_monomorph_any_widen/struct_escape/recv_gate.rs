@@ -16,16 +16,17 @@
 //!   call finds the method on the prototype with the inheriting object
 //!   as receiver (§10.1.8.1 OrdinaryGet);
 //! - the method value is copied onto another object (`{ ...lit }`, an
-//!   object rest pattern `{ a, ...rest } = lit`, `Object.assign`, `Object.values` / `entries` /
-//!   `getOwnPropertyDescriptor(s)`, any `Reflect` operation);
+//!   object rest pattern `{ a, ...rest } = lit`, `Object.assign`,
+//!   `Object.values` / `entries` / `getOwnPropertyDescriptor(s)`, any
+//!   `Reflect` operation);
 //! - a `Proxy` wraps the literal and runs the method with the proxy as
 //!   receiver (§10.5.8 [[Get]]).
 //!
 //! `Object`, `Reflect` and `Proxy` count wherever they are reached: by
-//! name, through `globalThis` or `global`, or through a binding holding them
-//! (`const O = Object`), in which case any use counts. Of `Object`'s own
-//! operations, only those that can neither copy a method nor set a
-//! prototype leave the methods alone.
+//! name, through `globalThis` or `global`, or through a binding holding
+//! them (`const O = Object`), in which case any use counts. Of
+//! `Object`'s own operations, only those that can neither copy a method
+//! nor set a prototype leave the methods alone.
 //!
 //! The twin is a clone of the body with every slot `any`, compiled per
 //! method, so a program with many literal methods pays for every one
@@ -128,13 +129,17 @@ fn global_of(ast: &Ast, e: ExprId) -> Option<&str> {
     match ast.get_expr(e) {
         Expr::Ident(n) if is_global(n) => Some(n),
         Expr::Member { obj, name } | Expr::OptChain { obj, name }
-            if is_global(name)
-                && matches!(ast.get_expr(*obj), Expr::Ident(g) if g == "globalThis" || g == "global") =>
+            if is_global(name) && names_global_object(ast, *obj) =>
         {
             Some(name)
         }
         _ => None,
     }
+}
+
+/// Does `e` name the global object, as `globalThis` or `global`?
+fn names_global_object(ast: &Ast, e: ExprId) -> bool {
+    matches!(ast.get_expr(e), Expr::Ident(g) if g == "globalThis" || g == "global")
 }
 
 /// Is `obj.name` one of the operations that hand an object's methods
