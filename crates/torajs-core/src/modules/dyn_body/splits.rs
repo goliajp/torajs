@@ -2,9 +2,8 @@
 //! nothing observable moving ([`splits`]).
 //!
 //! The deviation left with the program-wide switch on
-//! ([`super::DynBodies::enabled`]; a class, `using`, destructuring,
-//! multi-name or bare `let`, or a `var` name declared twice keeps it
-//! off): each memo of a cycle keeps its own error, where
+//! ([`super::DynBodies::enabled`]; a class, `using` or bare `let`, or
+//! a `var` name declared twice keeps it off): each memo of a cycle keeps its own error, where
 //! §16.2.1.6.1.3 gives the whole strongly connected component one
 //! `[[EvaluationError]]`.
 
@@ -22,8 +21,7 @@ use crate::ast::{Ast, Expr, Stmt};
 ///   / `var` declarations with an initializer ([`init_waits`]: the
 ///   initialization waits with the body) and bare single-name `var`s, a
 ///   `var` name declared by no other top-level declaration
-///   ([`vars_once`]): no class / `using`,
-///   no destructuring or multi-name declaration, no `export default`
+///   ([`vars_once`]): no class / `using`, no `export default`
 ///   but of an anonymous function definition or, on the walk that
 ///   collects the body, of an expression (import and re-export
 ///   clauses, local export lists and type-level declarations bind no
@@ -35,6 +33,10 @@ use crate::ast::{Ast, Expr, Stmt};
 ///
 /// A top-level `await` or `for await` keeps nothing whole: the module
 /// then evaluates asynchronously (`dyn_import_eval::async_eval`).
+///
+/// A multi-name or destructuring declaration reaches here cut into one
+/// statement per piece (`split_decls`), so each of its bindings is one
+/// such single-name declaration.
 ///
 /// `inits_wait`: the walk collects the module's body, so those
 /// initializations wait with it; any other walk splits only around
@@ -126,8 +128,10 @@ mod tests {
 
     fn split_as(src: &str, inits_wait: bool) -> bool {
         let tokens = crate::lexer::tokenize(src).expect("tokenize");
-        let ast = crate::parser::parse(src, &tokens).expect("parse");
-        super::splits(&ast, &ast.stmts, inits_wait)
+        let mut ast = crate::parser::parse(src, &tokens).expect("parse");
+        let stmts = std::mem::take(&mut ast.stmts);
+        let section = crate::modules::split_decls::split_declarations(&ast, stmts);
+        super::splits(&ast, &section, inits_wait)
     }
 
     #[test]
@@ -146,8 +150,6 @@ mod tests {
     #[test]
     fn any_other_value_declaration_keeps_the_module_whole() {
         for src in [
-            "const a = 1, b = 2;\n",
-            "const { p } = { p: 1 };\n",
             "class C {}\n",
             "export class D {}\n",
             "export default function foo() { return 1; }\nfoo();\n",
@@ -167,9 +169,20 @@ mod tests {
         ] {
             assert!(splits(src), "{src}");
         }
-        for src in ["let [x] = [1];\n", "let { y } = { y: 1 };\n"] {
-            assert!(!splits(src), "{src}");
+    }
+
+    #[test]
+    fn a_multi_name_or_destructuring_declaration_splits_as_its_pieces() {
+        for src in [
+            "const a = 1, b = a + 1;\n",
+            "var a = 1, b = 2;\n",
+            "const { p } = { p: 1 };\n",
+            "let [x, y = 2] = [1];\n",
+            "export var [v, ...w] = [1, 2];\n",
+        ] {
+            assert!(splits(src), "{src}");
         }
+        assert!(!splits("var [r] = [1];\nvar r = 2;\n"));
     }
 
     #[test]
@@ -199,9 +212,6 @@ mod tests {
             "let y;\n",
             "var r = 1;\nvar r = 2;\n",
             "function r() {}\nvar r = 1;\n",
-            "var a = 1, b = 2;\n",
-            "const a = 1, b = 2;\n",
-            "const { p } = { p: 1 };\n",
             "export class D {}\n",
         ] {
             assert!(!splits(src), "{src}");

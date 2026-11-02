@@ -227,5 +227,7 @@ pub(super) fn speculative_probe(path: &Path) -> Option<Result<Ast, String>> {
     if let Some(msg) = crate::ast_early_redecl::module_top_level_redecl(&probe.stmts) {
         return Some(Err(msg));
     }
+    let stmts = std::mem::take(&mut probe.stmts);
+    probe.stmts = super::split_decls::split_declarations(&probe, stmts);
     Some(Ok(probe))
 }

@@ -32,6 +32,23 @@ pub(super) fn seed_requests(
     ),
     String,
 > {
+    // a requested module may import the entry back, and reads its
+    // declarations by name the way the entry reads a module's
+    let requests = ast.dyn_import_present
+        || ast.stmts.iter().any(|s| {
+            matches!(
+                s,
+                Stmt::ImportDecl { .. }
+                    | Stmt::ExportDecl {
+                        source: Some(_),
+                        ..
+                    }
+            )
+        });
+    if requests {
+        let stmts = std::mem::take(&mut ast.stmts);
+        ast.stmts = super::split_decls::split_declarations(ast, stmts);
+    }
     if !entry.is_some_and(super::declaration::is_javascript) {
         let exprs = 0..ast.exprs.len();
         (ast.declared_faces).typescript_source(exprs, &ast.exprs, &ast.stmts);
@@ -283,7 +300,7 @@ pub(super) fn load_lib_section(
             target_path.display()
         ));
     }
-    let mut lib_section = lib_section;
+    let mut lib_section = super::split_decls::split_declarations(ast, lib_section);
     let faces = super::declaration::faces_for(
         ast,
         &mut lib_section,

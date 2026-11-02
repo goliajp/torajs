@@ -256,8 +256,8 @@ fn walk_value_stmt(
             // A statement that declares nothing is module EVALUATION,
             // not a binding: a candidate's runs at its `import()`. A
             // destructuring assignment's `Multi` is one; a multi-name or
-            // destructuring declaration's binds and stays with the decl
-            // lane.
+            // destructuring declaration arrives cut into single
+            // declarations (`split_decls`).
             if super::inject_export::declares_nothing(ast, &other)
                 && let Some(deferred) = req.deferred.as_mut()
             {

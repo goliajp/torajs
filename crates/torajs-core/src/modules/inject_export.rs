@@ -70,20 +70,22 @@ pub(super) fn decl_name(s: &Stmt) -> Option<String> {
 /// prefix, so a written name is told from a minted one by what the
 /// program spelled.
 pub(super) fn declares_nothing(ast: &Ast, s: &Stmt) -> bool {
-    use crate::ast::source_dunder_idents::is_program_binding;
-    fn written(ast: &Ast, s: &Stmt) -> bool {
-        match s {
-            Stmt::Multi(v) => v.iter().any(|c| written(ast, c)),
-            Stmt::UsingDecl { name, .. } | Stmt::AmbientDecl { name, .. } => {
-                is_program_binding(ast, name)
-            }
-            s => decl_name(s).is_some_and(|n| is_program_binding(ast, &n)),
-        }
-    }
     match s {
-        Stmt::Multi(v) => !v.iter().any(|c| written(ast, c)),
+        Stmt::Multi(v) => !declares_written(ast, v),
         s => decl_name(s).is_none(),
     }
+}
+
+/// Whether the pieces of a `Multi` declare a name the program wrote.
+pub(super) fn declares_written(ast: &Ast, pieces: &[Stmt]) -> bool {
+    use crate::ast::source_dunder_idents::is_program_binding;
+    pieces.iter().any(|s| match s {
+        Stmt::Multi(v) => declares_written(ast, v),
+        Stmt::UsingDecl { name, .. } | Stmt::AmbientDecl { name, .. } => {
+            is_program_binding(ast, name)
+        }
+        s => decl_name(s).is_some_and(|n| is_program_binding(ast, &n)),
+    })
 }
 
 /// Point a declaration at a new name (references are the walkers'

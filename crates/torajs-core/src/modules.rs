@@ -302,6 +302,7 @@ mod resolve_helpers;
 mod resolve_path;
 mod resolve_state;
 pub(crate) mod splice;
+mod split_decls;
 mod static_resolution;
 pub mod tsconfig;
 mod types_lane;
