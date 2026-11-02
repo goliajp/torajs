@@ -65,6 +65,7 @@ fn settle_with(
     let mut fields: HashSet<ExprId> = HashSet::new();
     let mut promise_rets: HashSet<String> = HashSet::new();
     let mut executors: HashSet<ExprId> = HashSet::new();
+    let mut elems: HashMap<ExprId, String> = HashMap::new();
     let mut retypable = None;
     let mut retyped: Option<Ast> = None;
     let mut objects = object_asks::ObjectAsks::of(ast);
@@ -81,6 +82,7 @@ fn settle_with(
             | objects_grew
             | promise_rets::extend(ast, &cur.0.1, &mut promise_rets)
             | executor_any::extend(ast, &cur.0.1, &mut executors)
+            | elem_widen::extend(ast, &cur.0.1, &mut elems)
             | extend_own(ast, &mut inits, &hidden.inits)
             | extend_own(ast, &mut fields, &scalar_values(&cur.0.1, &hidden.fields))
             | extend_own(ast, &mut fields, &objects_given_any(ast, &cur.0.1));
@@ -94,6 +96,7 @@ fn settle_with(
             return Ok((round, needs));
         }
         let r = retyped.get_or_insert_with(|| ast.clone());
+        elem_widen::retype(&mut r.stmts, &elems);
         retype_any(&mut r.stmts, &inits);
         retype_returns_any(&mut r.stmts, &rets);
         objects.retype(ast, r, (&cur.0.1, &cur.0.5.mono_ast));
@@ -239,6 +242,7 @@ fn retype_returns_any(stmts: &mut [Stmt], fns: &HashSet<String>) {
     }
 }
 
+mod elem_widen;
 mod executor_any;
 mod fn_slots;
 mod iface_types;
