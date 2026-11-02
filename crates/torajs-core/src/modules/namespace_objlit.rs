@@ -202,8 +202,9 @@ pub(super) fn sorted_exports(fields: &[(String, String)]) -> Vec<(String, String
 /// scope rebinds the alias, or the member is written (`ns.x = v` is
 /// the §10.4.6 TypeError, left to the object). The object remains for
 /// reflection: `Object.keys(ns)`, `"x" in ns`, spread. A read under a
-/// frame that binds the landed name keeps the member too: there the
-/// name is the frame's own (`function g(x) { return ns.x }`).
+/// frame that binds the landed name, or the binding a repeat's alias
+/// name follows to, keeps the member too: there the name is the
+/// frame's own (`function g(x) { return ns.x }`).
 ///
 /// That covers an `import()` candidate's object and every alias that
 /// binds an object minted under another (`repeat_aliases`: a module in
@@ -238,7 +239,7 @@ pub(super) fn read_through_namespace(ast: &mut Ast, repeat_aliases: &[(String, S
         .filter(|(a, _)| !super::repeat_request::rebound(ast, a))
         .map(|(a, first)| (a.clone(), first.clone()))
         .collect();
-    let captured = captured::captured_reads(ast, &aliases);
+    let captured = captured::captured_reads(ast, &aliases, repeat_aliases);
     let mut rewrites: Vec<(ExprId, String)> = Vec::new();
     for (i, e) in ast.exprs.iter().enumerate() {
         let Expr::Member { obj, name } = e else {
