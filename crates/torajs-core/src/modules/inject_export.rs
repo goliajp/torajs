@@ -123,10 +123,20 @@ pub(super) fn inject_export_inner(
     // names in the value-import list, and downstream
     // check.rs needs them to resolve fn return-type
     // annotations on imported value decls.
-    if let Stmt::TypeDecl { name, .. } = &inner {
+    if let Stmt::TypeDecl {
+        name, type_params, ..
+    } = &inner
+    {
+        // a value clause may name a type under an alias
+        // (`import { T as U }`): the alias declares beside it
+        let aliases: Vec<Stmt> = (rename.get(name.as_str()).into_iter().flatten())
+            .filter(|v| **v != name && injected.insert(super::types_lane::type_key(v)))
+            .map(|v| super::types_lane::alias_decl(v, name, type_params.clone()))
+            .collect();
         if injected.insert(super::types_lane::type_key(name)) {
             injections.push(inner);
         }
+        injections.extend(aliases);
         return;
     }
     // P13-S2 namespace import path: inject every value

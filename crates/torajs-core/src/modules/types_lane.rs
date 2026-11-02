@@ -269,16 +269,21 @@ pub(super) fn inject_type_aliases(
         }) else {
             continue;
         };
-        // the parser joins generic arguments with `|`
-        let target = if params.is_empty() {
-            target_name.clone()
-        } else {
-            format!("{target_name}<{}>", params.join("|"))
-        };
-        ast.stmts.push(Stmt::TypeDecl {
-            name: alias.clone(),
-            type_params: params,
-            fields: vec![(PropKey::from("__alias__"), target)],
-        });
+        ast.stmts.push(alias_decl(alias, target_name, params));
+    }
+}
+
+/// `type <alias><Ps> = <target><Ps>`.
+pub(super) fn alias_decl(alias: &str, target_name: &str, params: Vec<String>) -> Stmt {
+    // the parser joins generic arguments with `|`
+    let target = if params.is_empty() {
+        target_name.to_string()
+    } else {
+        format!("{target_name}<{}>", params.join("|"))
+    };
+    Stmt::TypeDecl {
+        name: alias.to_string(),
+        type_params: params,
+        fields: vec![(PropKey::from("__alias__"), target)],
     }
 }
