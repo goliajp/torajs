@@ -99,7 +99,16 @@ pub(crate) fn try_lower(
     if direct_fid.is_none() && by_name::applies(ctx, args[0], method_name, sig_id) {
         let recv = ctx.lower_expr(args[0]);
         let site = (args[0], recv);
-        return Some(by_name::emit(ctx, site, method_name, &args[1..], ret_ty));
+        // the any lane counts what it is handed: only the arguments the
+        // source wrote, not the dispatch stub's padded defaults
+        let written = crate::ast::source_argc(ctx.ast, eid, args);
+        return Some(by_name::emit(
+            ctx,
+            site,
+            method_name,
+            &args[1..written],
+            ret_ty,
+        ));
     }
     // every body the slot resolves to is a user method
     let mut holds = crate::ssa_lower::call_hold::Holds::default();
