@@ -1,7 +1,5 @@
 //! The class spelling an un-annotated `new` init registers under: the
-//! user class's own name, or the builtin collection's. Moved out of
-//! `init_ann` whole, the same family split by the constructor it
-//! names.
+//! user class's own name, or the builtin collection's.
 
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
