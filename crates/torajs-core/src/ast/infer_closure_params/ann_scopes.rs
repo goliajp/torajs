@@ -25,7 +25,7 @@ use super::super::desugar_with::walk::{expr_children, stmt_exprs};
 use super::super::infer_closure_lets::lifted_closure_name;
 use super::super::{Ast, Expr, ExprId, Stmt};
 use std::cell::OnceCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 mod collisions;
 mod compound;
@@ -41,6 +41,8 @@ pub(in crate::ast) struct AnnScopes {
     /// asks. The AST is not changed between the table and its last
     /// reader, so a walk made then answers as one made up front.
     scoped: Option<Pending>,
+    /// [`Anns::may_hold_box`]'s names, made when the first site asks
+    boxes: OnceCell<HashSet<String>>,
 }
 
 struct Pending {
@@ -64,6 +66,7 @@ pub(in crate::ast) struct Anns<'a> {
     flat: &'a HashMap<String, String>,
     walked: Option<&'a Walked>,
     scope: Option<u32>,
+    boxes: &'a OnceCell<HashSet<String>>,
 }
 
 impl<'a> Anns<'a> {
@@ -88,11 +91,21 @@ impl<'a> Anns<'a> {
     pub(in crate::ast) fn contains_key(&self, name: &str) -> bool {
         self.get(name).is_some()
     }
+
+    /// Can a binding called `name`, whatever its annotation, hold an
+    /// `any` value as it is ([`super::lit_ann::box_holders`])?
+    pub(in crate::ast) fn may_hold_box(&self, ast: &Ast, name: &str) -> bool {
+        (self.boxes.get_or_init(|| super::lit_ann::box_holders(ast))).contains(name)
+    }
 }
 
 impl AnnScopes {
     pub(in crate::ast) fn flat(flat: HashMap<String, String>) -> Self {
-        AnnScopes { flat, scoped: None }
+        AnnScopes {
+            flat,
+            scoped: None,
+            boxes: OnceCell::new(),
+        }
     }
 
     /// `declared_rets` feeds the initializer inference of the
@@ -107,7 +120,11 @@ impl AnnScopes {
             declared_rets,
             walked,
         });
-        AnnScopes { flat, scoped }
+        AnnScopes {
+            flat,
+            scoped,
+            boxes: OnceCell::new(),
+        }
     }
 
     /// The bindings `site` of `ast` sees.
@@ -118,6 +135,7 @@ impl AnnScopes {
             flat: &self.flat,
             walked,
             scope: walked.and_then(|w| w.site.get(&site).copied()),
+            boxes: &self.boxes,
         }
     }
 }

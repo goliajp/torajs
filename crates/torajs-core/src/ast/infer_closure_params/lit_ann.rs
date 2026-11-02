@@ -1,6 +1,9 @@
 //! The type annotation a literal receiver or argument spells.
 
-use super::super::{Ast, BinOp, Expr, ExprId};
+use std::collections::HashSet;
+
+use super::super::ns_alias::walk_stmts;
+use super::super::{Ast, BinOp, Expr, ExprId, Stmt};
 use super::Anns;
 
 /* Resolve a literal expression's type ann string.
@@ -63,11 +66,15 @@ pub(in crate::ast) fn array_lit_ann_at(ast: &Ast, eid: ExprId, anns: Anns<'_>) -
 }
 
 /// The primitive type one element of [`array_lit_ann_at`]'s literal has.
+/// A binding that may hold an `any` value as it is has none: its
+/// annotation says nothing of what it holds (`const n: number = anyv`
+/// with `anyv` holding `"5"` is the string).
 fn elem_ann_at(ast: &Ast, eid: ExprId, anns: Anns<'_>) -> Option<String> {
     match ast.get_expr(eid) {
         Expr::Ident(n) => anns
             .get(n)
             .filter(|a| matches!(a.as_str(), "number" | "string" | "boolean"))
+            .filter(|_| !anns.may_hold_box(ast, n))
             .cloned(),
         Expr::BinOp { op, left, right } => {
             let (l, r) = (
@@ -84,7 +91,46 @@ fn elem_ann_at(ast: &Ast, eid: ExprId, anns: Anns<'_>) -> Option<String> {
                 _ => None,
             }
         }
-        Expr::Number(_) | Expr::String(_) | Expr::Bool(_) => infer_lit_ann(ast, eid),
-        _ => None,
+        Expr::Array(_) => array_lit_ann_at(ast, eid, anns),
+        _ => infer_lit_ann(ast, eid),
     }
+}
+
+/// The names of the bindings that may hold an `any` value as it is,
+/// read over the whole program by name: one initialized with a read of
+/// a value (a binding, a property, an element, a conditional, a cast),
+/// which binds whatever that value is when it is `any`, and one
+/// assigned anything but a literal, which a store of an `any` value
+/// makes `any` from its declaration. A call or arithmetic initializer
+/// is decoded into the annotated type, so it leaves its binding typed.
+pub(super) fn box_holders(ast: &Ast) -> HashSet<String> {
+    let mut out = HashSet::new();
+    walk_stmts(&ast.stmts, &mut |s| {
+        if let Stmt::LetDecl { name, init, .. } = s
+            && matches!(
+                ast.get_expr(*init),
+                Expr::Ident(_)
+                    | Expr::Member { .. }
+                    | Expr::OptChain { .. }
+                    | Expr::Index { .. }
+                    | Expr::OptIndex { .. }
+                    | Expr::Ternary { .. }
+                    | Expr::As { .. }
+            )
+        {
+            out.insert(name.clone());
+        }
+    });
+    for e in &ast.exprs {
+        if let Expr::Assign { target, value } = e
+            && let Expr::Ident(n) = ast.get_expr(*target)
+            && !matches!(
+                ast.get_expr(*value),
+                Expr::Number(_) | Expr::String(_) | Expr::Bool(_)
+            )
+        {
+            out.insert(n.clone());
+        }
+    }
+    out
 }
