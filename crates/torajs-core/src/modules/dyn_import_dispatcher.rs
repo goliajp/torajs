@@ -81,6 +81,7 @@ pub(super) fn synth_dispatcher(
     let (helper_fn, check) = synth_options_check(ast);
     out.extend(helper_fn);
     body.push(check);
+    let mut evals: HashMap<&str, String> = HashMap::new();
     // Per candidate: if (__s === "<lit>") return Promise.resolve(<ns>);
     for (lit, target) in table {
         let s_ref = ast.add_expr(Expr::Ident("__s".to_string()));
@@ -113,14 +114,22 @@ pub(super) fn synth_dispatcher(
                 ns
             }
         };
-        let stmts = eval_bodies
-            .get(ns_name.as_str())
-            .cloned()
-            .unwrap_or_default();
         let shared_alias = super::namespace_objlit::shared_object(shared, poisoned, ns_name);
-        let deps = deps.map(|d| d.get(ns_name.as_str()).map_or(&[][..], Vec::as_slice));
         let how = asyncm.get(ns_name.as_str());
-        let eval_name = synth_eval_fn(ast, &mut out, ns_name, stmts, shared_alias, deps, how);
+        // two spellings of one module share its one memoized evaluation
+        let eval_name = match evals.get(ns_name.as_str()) {
+            Some(name) => name.clone(),
+            None => {
+                let stmts = eval_bodies
+                    .get(ns_name.as_str())
+                    .cloned()
+                    .unwrap_or_default();
+                let deps = deps.map(|d| d.get(ns_name.as_str()).map_or(&[][..], Vec::as_slice));
+                let name = synth_eval_fn(ast, &mut out, ns_name, stmts, shared_alias, deps, how);
+                evals.insert(ns_name, name.clone());
+                name
+            }
+        };
         let settle_ns = how.map(|_| shared_alias.unwrap_or(ns_name));
         let chained = eval_job(ast, eval_name, settle_ns);
         body.push(Stmt::If {
