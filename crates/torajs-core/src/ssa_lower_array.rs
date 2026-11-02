@@ -131,7 +131,7 @@ fn lower_no_spread(
             t
         }
     };
-    let elem_ty = compute_elem_ty(ctx, slot_anchor, eid, element_ids);
+    let elem_ty = crate::ssa_lower_array_elem::compute_elem_ty(ctx, slot_anchor, eid, element_ids);
     let arr_id = intern_arr_layout(ctx.arr_layouts, elem_ty);
     let n = element_ids.len() as i64;
     let on_stack = ctx.ast.stack_array_literals.contains(&eid) && !elem_ty.is_refcounted();
@@ -344,48 +344,6 @@ fn elem_needs_inc(ctx: &LowerCtx<'_>, eid: ExprId, v: &Operand) -> bool {
         Expr::Regex { .. } => true,
         _ => false,
     }
-}
-
-fn compute_elem_ty(
-    ctx: &LowerCtx<'_>,
-    anchor_ty: Type,
-    eid: ExprId,
-    element_ids: &[ExprId],
-) -> Type {
-    let mut elem_ty = anchor_ty;
-    if elem_ty == Type::I64
-        && ctx
-            .num_f64_slots
-            .elem_is_f64(&crate::num_width::SlotKey::Anon(eid.0))
-    {
-        elem_ty = Type::F64;
-    }
-    // A Substr anchor (`[s[1], ...]`) never mints an Arr<Substr> —
-    // array slots hold owned Str; the element loop materializes
-    // every view (`materialize_substr_elem`).
-    if elem_ty == Type::Substr {
-        elem_ty = Type::Str;
-    }
-    // A function-typed array is read as closure cells (`fs.map(g)`
-    // loads each slot as a closure), so a bare function address does
-    // not anchor the slot: when every element is a function the
-    // element loop can turn into its canonical cell, the slots hold
-    // cells.
-    if let Type::FnSig(sig) = elem_ty
-        && element_ids.iter().all(|&e| fn_cell_elem(ctx, e))
-    {
-        elem_ty = Type::Closure(sig);
-    }
-    elem_ty
-}
-
-/// Does element `e` lower to a closure cell, or to the address of a
-/// function the element loop maps to its canonical cell?
-fn fn_cell_elem(ctx: &LowerCtx<'_>, e: ExprId) -> bool {
-    matches!(
-        ctx.ast.get_expr(e),
-        Expr::ArrowFn { .. } | Expr::Closure { .. }
-    ) || crate::ssa_lower_call_fn_cell::is_static_fn_choice(ctx, e)
 }
 
 /// A Substr element (`["z", s[1]]`) must not store its view pointer

@@ -13,6 +13,14 @@
 //! there right after the declaration, and every read reads the slot.
 //! A `boolean` takes a flag every write sets, and a read becomes
 //! `flag ? b : undefined`.
+//!
+//! A namespace object names it: the object is built at program start,
+//! and its field is a cell over the slot that reads it on every access,
+//! so an import cycle can read it there before the import writes it.
+//! The cell reads the slot, not the counter, so a `number` is seeded
+//! the same way, and a `boolean` takes a flag under the spelling the
+//! cell finds it by (`NS_VAR_FLAG_PREFIX`), off which the cell reads
+//! undefined until it is set.
 
 use std::collections::HashMap;
 
@@ -67,21 +75,22 @@ pub(super) fn scalar_vars(ast: &Ast) -> HashMap<String, Kind> {
         .collect()
 }
 
-/// The plan for binding `i`, from its reads and updates (`sites`) and
-/// every write the walk found besides the initializing ones.
+/// The plan for binding `i`, from its reads and updates (`sites`),
+/// every write the walk found besides the initializing ones, and
+/// whether a namespace object names it (`on_ns`).
 pub(super) fn plan(
     kind: Kind,
-    i: usize,
-    name: &str,
+    (i, name, on_ns): (usize, &str, bool),
     sites: &[Site],
     writes: &[(usize, Site)],
     fresh: &mut FlagNames,
 ) -> Plan {
     let written =
         writes.iter().any(|(j, _)| *j == i) || sites.iter().any(|s| matches!(s, Site::Incr { .. }));
-    match (kind, written) {
+    match (kind, written || on_ns) {
         (_, false) => Plan::Counter(kind.undefined()),
         (Kind::Num, true) => Plan::Seeded,
+        (Kind::Bool, true) if on_ns => Plan::Flag(fresh.ns_var(name)),
         (Kind::Bool, true) => Plan::Flag(fresh.fresh(name)),
     }
 }

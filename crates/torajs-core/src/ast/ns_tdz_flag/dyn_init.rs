@@ -71,13 +71,15 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
     }
     let mut fresh = FlagNames::of(ast, &stmts);
     let raise = fresh.fresh_raise();
+    let on_ns = |n: &String| {
+        (ast.ns_binding_fields.iter()).any(|v| matches!(ast.get_expr(*v), Expr::Ident(x) if x == n))
+    };
     let plans: Vec<Option<scalar::Plan>> = (names.iter().enumerate())
         .map(|(i, n)| {
             let kind = *scalars.get(n)?;
             Some(scalar::plan(
                 kind,
-                i,
-                n,
+                (i, n, on_ns(n)),
                 &found[i],
                 &found_writes,
                 &mut fresh,

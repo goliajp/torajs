@@ -38,11 +38,20 @@
 //! Either way, a declaration without an initializer stores nothing where
 //! it stands, so it sets no flag there: every read, write and update of
 //! the binding goes through the flag instead.
+//!
+//! A namespace object built ahead of a `number` / `boolean` declaration
+//! (an import cycle) has a field over it that is a cell reading the slot
+//! on every access, never settled here. The declaration is taken as one
+//! written early: a `number` slot holds the sentinel from the head, and
+//! a `boolean` takes its flag under the spelling the cell finds it by
+//! (`NS_VAR_FLAG_PREFIX`), off which the cell reads undefined until the
+//! declaration has run.
 
 mod early;
 mod rewrite;
 
 use super::super::desugar_generators_tdz_flag::Site;
+use super::super::ns_tdz_flag::NS_VAR_FLAG_PREFIX;
 use super::super::source_dunder_idents::is_program_binding;
 use super::super::var_hoist::kept_inits;
 use super::super::{Ast, Expr, ExprId, Stmt, UNDEF_SLOT_MARKER, keeps_type_early};
@@ -108,7 +117,9 @@ pub(super) fn flag_vars(
         let width = Width::of(ann.as_deref());
         let stores = !matches!(ast.get_expr(init), Expr::Uninit);
         let early = early_sites(ast, stmts, &paths, j, &name, init);
-        let (reads, writes) = if !early.written() {
+        let on_ns = matches!(width, Width::Num | Width::Bool)
+            && (early.all_reads().iter()).any(|e| ast.ns_binding_fields.contains(e));
+        let (reads, writes) = if !early.written() && !on_ns {
             let reads = early.deferred_reads();
             if reads.is_empty() {
                 continue;
@@ -156,9 +167,16 @@ pub(super) fn flag_vars(
             (every.all_reads(), every.all_writes())
         };
         *counter += 1;
-        let flag = format!("__tdzv{}_{name}", *counter);
+        let flag = if on_ns {
+            format!("{NS_VAR_FLAG_PREFIX}{name}")
+        } else {
+            format!("__tdzv{}_{name}", *counter)
+        };
         let undefined = width.undefined();
-        for eid in reads {
+        let reads = reads
+            .into_iter()
+            .filter(|e| !on_ns || !ast.ns_binding_fields.contains(e));
+        for eid in reads.collect::<Vec<_>>() {
             read_through(ast, eid, &flag, &name, &undefined);
         }
         for w in writes {

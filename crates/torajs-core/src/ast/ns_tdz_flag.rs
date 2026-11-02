@@ -40,6 +40,12 @@ use super::{Ast, Expr, ExprId, Stmt};
 /// globals, so no table has to carry the pairing.
 pub const NS_INIT_FLAG_PREFIX: &str = "__nsinit_";
 
+/// The spelling of a `var`'s flag a namespace field's cell reads
+/// undefined off until it is set (§16.2.1.6.4 binds the `var` to
+/// undefined, so it has no dead zone): this prefix plus the binding's
+/// own name, found the same way.
+pub const NS_VAR_FLAG_PREFIX: &str = "__nsvar_";
+
 pub fn flag_ns_tdz(ast: &mut Ast) {
     if ast.namespace_bindings.is_empty() && ast.deferred_inits.is_empty() {
         return;
