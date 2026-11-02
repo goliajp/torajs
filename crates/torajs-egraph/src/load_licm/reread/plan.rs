@@ -8,9 +8,9 @@ use torajs_core::ssa::{
     ValueId, visit_terminator_values, visit_value_operands,
 };
 
-use super::super::{ARR_CAP_HEAD_OFF, ARR_DATA_PTR_OFF, ARR_LEN_OFF, HEADER_READ_ONLY_CALLS};
+use super::super::call_kinds::{CallKinds, HEADER_READ_ONLY, HEADER_WRITE, NO_USER_CODE};
+use super::super::{ARR_CAP_HEAD_OFF, ARR_DATA_PTR_OFF, ARR_LEN_OFF};
 use crate::interval::elem::ArrayClasses;
-use crate::interval::elem_header::{HEADER_WRITE_CALLS, NO_USER_CODE_CALLS};
 
 pub(super) const ARR_WORD_OFF: u64 = 0;
 
@@ -38,27 +38,20 @@ pub(super) fn header_kernel(
     kind: &InstKind,
     a: ValueId,
     classes: &ArrayClasses,
-    names: &[String],
+    kinds: &CallKinds,
 ) -> bool {
-    let leaked = classes.leaked.contains(&a);
     match kind {
         InstKind::Call(f, args) => {
-            let n = callee(names, f.0);
-            (leaked && !NO_USER_CODE_CALLS.contains(&n))
-                || (HEADER_WRITE_CALLS.contains(&n)
-                    && args.iter().any(|x| names_array(x, a, classes)))
+            (classes.leaked.contains(&a) && !kinds.is(*f, NO_USER_CODE))
+                || (kinds.is(*f, HEADER_WRITE) && args.iter().any(|x| names_array(x, a, classes)))
         }
         InstKind::CallIndirect(_, c, args) => {
-            leaked
+            classes.leaked.contains(&a)
                 && !names_array(c, a, classes)
                 && !args.iter().any(|x| names_array(x, a, classes))
         }
         _ => false,
     }
-}
-
-fn callee(names: &[String], f: u32) -> &str {
-    names.get(f as usize).map(String::as_str).unwrap_or("")
 }
 
 /// The header word `kind` loads from A, as (offset, type).
@@ -89,7 +82,7 @@ pub(super) fn plan(
     body: &HashSet<BlockId>,
     a: ValueId,
     classes: &ArrayClasses,
-    names: &[String],
+    kinds: &CallKinds,
     masks: &HashMap<ValueId, Vec<(BlockId, i64)>>,
 ) -> Option<Vec<Word>> {
     let mut kernels = 0;
@@ -99,9 +92,9 @@ pub(super) fn plan(
     for &b in blocks {
         for inst in &func.blocks[b.0 as usize].insts {
             match &inst.kind {
-                k if header_kernel(k, a, classes, names) => kernels += 1,
+                k if header_kernel(k, a, classes, kinds) => kernels += 1,
                 InstKind::Call(f, args) if args.iter().any(|x| names_array(x, a, classes)) => {
-                    if !HEADER_READ_ONLY_CALLS.contains(&callee(names, f.0)) {
+                    if !kinds.is(*f, HEADER_READ_ONLY) {
                         return None;
                     }
                 }

@@ -43,6 +43,7 @@ use torajs_core::ssa::{
     BinOp, BlockId, Function, Inst, InstKind, Module, Operand, Terminator, Type, ValueId, ValueInfo,
 };
 
+use super::call_kinds::CallKinds;
 use crate::interval::elem::ArrayClasses;
 use crate::interval::elem_header::{HeaderClasses, LoopShape};
 use crate::slot_forward::{resolve, rewrite_operands};
@@ -70,6 +71,7 @@ pub struct LoadRereadStats {
 pub(crate) fn reread_header_words(
     module: &mut Module,
     names: &[String],
+    kinds: &CallKinds,
     classes: &mut HeaderClasses,
 ) -> LoadRereadStats {
     let mut stats = LoadRereadStats::default();
@@ -81,7 +83,7 @@ pub(crate) fn reread_header_words(
         if let Some(classes) = classes.of(i, func, names)
             && !classes.live.is_empty()
         {
-            promote_fn(func, classes, names, shape, &mut stats);
+            promote_fn(func, classes, kinds, shape, &mut stats);
         }
     }
     stats
@@ -90,7 +92,7 @@ pub(crate) fn reread_header_words(
 fn promote_fn(
     func: &mut Function,
     classes: &ArrayClasses,
-    names: &[String],
+    kinds: &CallKinds,
     shape: Option<LoopShape>,
     stats: &mut LoadRereadStats,
 ) {
@@ -106,7 +108,7 @@ fn promote_fn(
                 || matches!(inst.kind, InstKind::Call(..) | InstKind::CallIndirect(..))
                     && roots
                         .iter()
-                        .any(|&a| header_kernel(&inst.kind, a, classes, names));
+                        .any(|&a| header_kernel(&inst.kind, a, classes, kinds));
             if let Some(r) = inst.result.filter(|r| roots.contains(r)) {
                 def_block.insert(r, BlockId(bi as u32));
             }
@@ -146,7 +148,7 @@ fn promote_fn(
             if body.contains(&root_blk) || !dom.dominates(root_blk, lp.header) {
                 continue;
             }
-            let Some(cells) = plan(func, blocks, &body, a, classes, names, &masks) else {
+            let Some(cells) = plan(func, blocks, &body, a, classes, kinds, &masks) else {
                 continue;
             };
             let preds = preds.get_or_insert_with(|| cfg::preds(func));
@@ -159,7 +161,7 @@ fn promote_fn(
                 pre,
                 uses,
             };
-            promote(func, &site, a, &cells, classes, names, stats);
+            promote(func, &site, a, &cells, classes, kinds, stats);
             done.entry(a).or_default().extend(blocks.iter().copied());
         }
     }
@@ -226,7 +228,7 @@ fn promote(
     a: ValueId,
     words: &[Word],
     classes: &ArrayClasses,
-    names: &[String],
+    kinds: &CallKinds,
     stats: &mut LoadRereadStats,
 ) {
     let uses = site.uses;
@@ -275,7 +277,7 @@ fn promote(
         for (i, x) in func.blocks[b.0 as usize].insts.iter().enumerate() {
             if let (Some(r), Some(_)) = (x.result, cell_of(&x.kind)) {
                 reads.insert(r, (b, i));
-            } else if header_kernel(&x.kind, a, classes, names) {
+            } else if header_kernel(&x.kind, a, classes, kinds) {
                 rereads.entry(b).or_default().push(i);
             }
         }

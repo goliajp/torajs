@@ -43,9 +43,11 @@ use torajs_core::ssa::{
 
 use crate::interval::elem::ArrayClasses;
 use crate::interval::elem_header::{HeaderClasses, LoopShape};
+use call_kinds::{CallKinds, HEADER_READ_ONLY};
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
 
+pub(crate) mod call_kinds;
 pub mod reread;
 
 #[derive(Debug, Default)]
@@ -59,21 +61,10 @@ pub(crate) const ARR_LEN_OFF: u64 = 8;
 const ARR_CAP_HEAD_OFF: u64 = 16;
 pub(crate) const ARR_DATA_PTR_OFF: u64 = 32;
 
-/// The pop's length-lock raiser reads the flags and length, and at
-/// most deletes shadow entries inside the props dynobj; it writes no
-/// header word. The `any[]` pair reads run a getter only on an accessor
-/// or hole index, which a tracked array never has, and otherwise
-/// write at most the slot they read.
-const HEADER_READ_ONLY_CALLS: &[&str] = &[
-    "__torajs_arr_delete_tail_guard",
-    "__torajs_arr_species_guard",
-    "__torajs_arr_get_any_tag",
-    "__torajs_arr_get_any_value",
-];
-
 pub(crate) fn hoist_header_loads(
     module: &mut Module,
     names: &[String],
+    kinds: &CallKinds,
     classes: &mut HeaderClasses,
 ) -> LoadLicmStats {
     let mut stats = LoadLicmStats::default();
@@ -82,7 +73,7 @@ pub(crate) fn hoist_header_loads(
             continue;
         }
         if let Some(c) = classes.of(i, func, names)
-            && let Some(shape) = hoist_fn(func, c, names, &mut stats)
+            && let Some(shape) = hoist_fn(func, c, kinds, &mut stats)
         {
             classes.keep_shape(i, shape);
         }
@@ -95,7 +86,7 @@ pub(crate) fn hoist_header_loads(
 fn hoist_fn(
     func: &mut Function,
     classes: &ArrayClasses,
-    names: &[String],
+    kinds: &CallKinds,
     stats: &mut LoadLicmStats,
 ) -> Option<LoopShape> {
     if classes.live.is_empty() {
@@ -118,7 +109,7 @@ fn hoist_fn(
             continue;
         }
         let body: HashSet<BlockId> = lp.body.iter().copied().collect();
-        let dirty = written_headers(func, &body, classes, names);
+        let dirty = written_headers(func, &body, classes, kinds);
         if classes.live.iter().all(|a| dirty.contains(&(*a, None)))
             || !sole_entry(func, pre, lp.header, &body)
         {
@@ -281,7 +272,7 @@ fn written_headers(
     func: &Function,
     body: &HashSet<BlockId>,
     classes: &ArrayClasses,
-    names: &[String],
+    kinds: &CallKinds,
 ) -> HashSet<(ValueId, Option<u64>)> {
     let mut dirty = HashSet::default();
     let mut named = |op: &Operand, with_base: bool, off: Option<u64>| {
@@ -302,9 +293,7 @@ fn written_headers(
                 InstKind::StoreDyn(_, p, _) | InstKind::StoreDynScaled8(_, p, _) => {
                     named(p, false, None)
                 }
-                InstKind::Call(f, _)
-                    if HEADER_READ_ONLY_CALLS
-                        .contains(&names.get(f.0 as usize).map(String::as_str).unwrap_or("")) => {}
+                InstKind::Call(f, _) if kinds.is(*f, HEADER_READ_ONLY) => {}
                 InstKind::Call(_, args) => args.iter().for_each(|a| named(a, true, None)),
                 // a release may free the cell
                 InstKind::RcDecAny(v) => named(v, true, None),
@@ -330,7 +319,7 @@ mod tests {
     fn hoist(m: &mut Module) -> LoadLicmStats {
         let mut classes = HeaderClasses::new(m);
         let names = crate::interval::module_names(None, m);
-        hoist_header_loads(m, &names, &mut classes)
+        hoist_header_loads(m, &names, &CallKinds::new(&names), &mut classes)
     }
 
     fn decl(name: &str) -> Function {
