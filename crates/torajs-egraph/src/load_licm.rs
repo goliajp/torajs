@@ -42,7 +42,7 @@ use torajs_core::ssa::{
 };
 
 use crate::interval::elem::ArrayClasses;
-use crate::interval::elem_header::HeaderClasses;
+use crate::interval::elem_header::{HeaderClasses, LoopShape};
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
 
@@ -81,36 +81,34 @@ pub(crate) fn hoist_header_loads(
         if func.is_declaration() {
             continue;
         }
-        if let Some(classes) = classes.of(i, func, names) {
-            hoist_fn(func, classes, names, &mut stats);
+        if let Some(c) = classes.of(i, func, names)
+            && let Some(shape) = hoist_fn(func, c, names, &mut stats)
+        {
+            classes.keep_shape(i, shape);
         }
     }
     stats
 }
 
+/// Hoist in `func`, handing back the dominator tree and loops it read
+/// (still those of `func`: no edge changes) when it computed them.
 fn hoist_fn(
     func: &mut Function,
     classes: &ArrayClasses,
     names: &[String],
     stats: &mut LoadLicmStats,
-) {
+) -> Option<LoopShape> {
     if classes.live.is_empty() {
-        return;
+        return None;
     }
     let dom = DominatorTree::compute(func);
     let mut loops = LoopAnalysis::compute(func, &dom).loops().to_vec();
     // inner first: an inner loop's preheader is in the outer body, so
     // what moves out of the inner loop is judged again by the outer
     loops.sort_by_key(|l| l.body.len());
-    let mut def_block: HashMap<ValueId, BlockId> = HashMap::default();
-    for (bi, block) in func.blocks.iter().enumerate() {
-        for inst in &block.insts {
-            if let Some(r) = inst.result {
-                def_block.insert(r, BlockId(bi as u32));
-            }
-        }
-    }
-    let uses = use_counts(func);
+    // the block of each array name and the use counts, made the first
+    // time a loop leaves some live array's header unwritten
+    let mut found: Option<(HashMap<ValueId, BlockId>, HashMap<ValueId, u32>)> = None;
     let n = func.blocks.len();
     for lp in &loops {
         let Some(pre) = dom.immediate_dominator(lp.header) else {
@@ -120,10 +118,14 @@ fn hoist_fn(
             continue;
         }
         let body: HashSet<BlockId> = lp.body.iter().copied().collect();
-        if !sole_entry(func, pre, lp.header, &body) {
+        let dirty = written_headers(func, &body, classes, names);
+        if classes.live.iter().all(|a| dirty.contains(&(*a, None)))
+            || !sole_entry(func, pre, lp.header, &body)
+        {
             continue;
         }
-        let dirty = written_headers(func, &body, classes, names);
+        let (def_block, uses) =
+            found.get_or_insert_with(|| (name_blocks(func, classes), use_counts(func)));
         let clean = |def_block: &HashMap<ValueId, BlockId>, p: &ValueId, offs: &[u64]| {
             classes.class.get(p).is_some_and(|a| {
                 classes.live.contains(a)
@@ -132,8 +134,8 @@ fn hoist_fn(
             }) && def_block.get(p).is_some_and(|d| !body.contains(d))
         };
         for &b in &lp.body {
-            let chains = flag_test_chains(&func.blocks[b.0 as usize].insts, &uses, |p| {
-                clean(&def_block, p, &[0, 4])
+            let chains = flag_test_chains(&func.blocks[b.0 as usize].insts, uses, |p| {
+                clean(def_block, p, &[0, 4])
             });
             let insts = std::mem::take(&mut func.blocks[b.0 as usize].insts);
             let (moved, kept): (Vec<_>, Vec<_>) = insts.into_iter().partition(|inst| {
@@ -144,11 +146,11 @@ fn hoist_fn(
                     return false;
                 };
                 matches!(*off, ARR_LEN_OFF | ARR_CAP_HEAD_OFF | ARR_DATA_PTR_OFF)
-                    && clean(&def_block, p, &[*off])
+                    && clean(def_block, p, &[*off])
             });
             func.blocks[b.0 as usize].insts = kept;
             for inst in moved {
-                if let Some(r) = inst.result {
+                if let Some(r) = inst.result.filter(|r| classes.class.contains_key(r)) {
                     def_block.insert(r, pre);
                 }
                 func.blocks[pre.0 as usize].insts.push(inst);
@@ -156,6 +158,7 @@ fn hoist_fn(
             }
         }
     }
+    Some((dom, loops))
 }
 
 /// The header-word flag tests in `insts` that may leave the loop:
@@ -209,6 +212,20 @@ fn flag_test_chains(
         }
     }
     chains
+}
+
+/// The block defining each name of a tracked array: the only defs
+/// `hoist_fn` asks for.
+fn name_blocks(func: &Function, classes: &ArrayClasses) -> HashMap<ValueId, BlockId> {
+    let mut out = HashMap::default();
+    for (bi, block) in func.blocks.iter().enumerate() {
+        for r in block.insts.iter().filter_map(|i| i.result) {
+            if classes.class.contains_key(&r) {
+                out.insert(r, BlockId(bi as u32));
+            }
+        }
+    }
+    out
 }
 
 /// Operand occurrences per value, terminators included.

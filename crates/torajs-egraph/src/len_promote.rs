@@ -96,21 +96,30 @@ fn promote_fn(
     if classes.live.is_empty() {
         return;
     }
-    let dom = DominatorTree::compute(func);
-    let mut loops = LoopAnalysis::compute(func, &dom).loops().to_vec();
-    loops.sort_by_key(|l| std::cmp::Reverse(l.body.len()));
-    let mut def_block: HashMap<ValueId, BlockId> = HashMap::default();
-    for (bi, block) in func.blocks.iter().enumerate() {
-        for inst in &block.insts {
-            if let Some(r) = inst.result {
-                def_block.insert(r, BlockId(bi as u32));
-            }
-        }
-    }
     // user code holding a leaked array may read or write its length at
     // any call, past the write-back this pass places only before calls
     let mut roots: Vec<ValueId> = classes.live.difference(&classes.leaked).copied().collect();
     roots.sort_by_key(|v| v.0);
+    // a loop qualifies only by storing a root's length: a function that
+    // stores none has nothing to promote
+    let mut def_block: HashMap<ValueId, BlockId> = HashMap::default();
+    let mut stores = false;
+    for (bi, block) in func.blocks.iter().enumerate() {
+        for inst in &block.insts {
+            stores = stores
+                || matches!(&inst.kind, InstKind::Store(_, Operand::Value(p), ARR_LEN_OFF)
+                    if classes.class.get(p).is_some_and(|a| roots.contains(a)));
+            if let Some(r) = inst.result.filter(|r| roots.contains(r)) {
+                def_block.insert(r, BlockId(bi as u32));
+            }
+        }
+    }
+    if !stores {
+        return;
+    }
+    let dom = DominatorTree::compute(func);
+    let mut loops = LoopAnalysis::compute(func, &dom).loops().to_vec();
+    loops.sort_by_key(|l| std::cmp::Reverse(l.body.len()));
     // blocks already covered by a promoted loop, per array
     let mut done: HashMap<ValueId, HashSet<BlockId>> = HashMap::default();
     for lp in &loops {

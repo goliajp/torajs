@@ -163,13 +163,29 @@ pub(super) fn plan(
     (kernels > 0 && !cells.is_empty()).then_some(cells)
 }
 
-/// Values every use of which masks them to flag bits the cycle
-/// collector never flips (`and v, K << 48`), with each use's block and
-/// mask.
-pub(super) fn flag_masks(func: &Function) -> HashMap<ValueId, Vec<(BlockId, i64)>> {
+/// Flags-word loads of a tracked array every use of which masks them
+/// to flag bits the cycle collector never flips (`and v, K << 48`),
+/// with each use's block and mask.
+pub(super) fn flag_masks(
+    func: &Function,
+    classes: &ArrayClasses,
+) -> HashMap<ValueId, Vec<(BlockId, i64)>> {
     let flags_only =
         |k: u64| k & 0xffff_ffff_ffff == 0 && (k >> 48) & u64::from(HEADER_FLAGS_COLLECTOR) == 0;
-    let mut ok: HashMap<ValueId, Vec<(BlockId, i64)>> = HashMap::default();
+    let mut ok: HashMap<ValueId, Vec<(BlockId, i64)>> = (func.blocks.iter())
+        .flat_map(|b| &b.insts)
+        .filter_map(|i| match (&i.kind, i.result) {
+            (InstKind::Load(_, Operand::Value(p), ARR_WORD_OFF), Some(r))
+                if classes.class.contains_key(p) =>
+            {
+                Some((r, Vec::new()))
+            }
+            _ => None,
+        })
+        .collect();
+    if ok.is_empty() {
+        return ok;
+    }
     let mut bad: HashSet<ValueId> = HashSet::default();
     for (bi, block) in func.blocks.iter().enumerate() {
         for inst in &block.insts {
@@ -177,10 +193,14 @@ pub(super) fn flag_masks(func: &Function) -> HashMap<ValueId, Vec<(BlockId, i64)
                 InstKind::BinOp(BinOp::And, Operand::Value(v), Operand::ConstI64(k))
                     if flags_only(*k as u64) =>
                 {
-                    ok.entry(*v).or_default().push((BlockId(bi as u32), *k));
+                    if let Some(uses) = ok.get_mut(v) {
+                        uses.push((BlockId(bi as u32), *k));
+                    }
                 }
                 k => visit_value_operands(k, |v| {
-                    bad.insert(v);
+                    if ok.contains_key(&v) {
+                        bad.insert(v);
+                    }
                 }),
             }
         }
@@ -195,28 +215,8 @@ pub(super) fn flag_masks(func: &Function) -> HashMap<ValueId, Vec<(BlockId, i64)
             _ => {}
         }
     }
-    ok.retain(|v, _| !bad.contains(v));
+    ok.retain(|v, uses| !uses.is_empty() && !bad.contains(v));
     ok
-}
-
-/// The masked flag reads in `blocks`, `r = and w, k` of a flags-word
-/// load `w` in `flag_loads`, as (r, k).
-fn masked_reads<'f>(
-    func: &'f Function,
-    blocks: &'f [BlockId],
-    flag_loads: &'f HashSet<ValueId>,
-) -> impl Iterator<Item = (ValueId, i64)> + 'f {
-    blocks
-        .iter()
-        .flat_map(|b| &func.blocks[b.0 as usize].insts)
-        .filter_map(|i| match (&i.kind, i.result) {
-            (InstKind::BinOp(BinOp::And, Operand::Value(w), Operand::ConstI64(k)), Some(r))
-                if flag_loads.contains(w) =>
-            {
-                Some((r, *k))
-            }
-            _ => None,
-        })
 }
 
 /// `r == c` or `r != c` with a constant `c`, as `c`.
@@ -232,18 +232,27 @@ fn eq_test(kind: &InstKind, r: ValueId) -> Option<i64> {
     }
 }
 
-/// Per flag mask of the loop made of `blocks`, the one nonzero
-/// constant every use of every read under that mask is an equality
-/// test against, when there is one.
+/// The blocks holding a use of some value of `of`, each once.
+fn blocks_using<T>(
+    of: &HashMap<ValueId, T>,
+    uses: &HashMap<ValueId, Vec<BlockId>>,
+) -> HashSet<BlockId> {
+    of.keys()
+        .filter_map(|r| uses.get(r))
+        .flatten()
+        .copied()
+        .collect()
+}
+
+/// Per flag mask of the masked reads `masked` (read → mask), the one
+/// nonzero constant every use of every read under that mask is an
+/// equality test against, when there is one. `uses` holds the blocks
+/// using each read.
 pub(super) fn flag_tests(
     func: &Function,
-    blocks: &[BlockId],
-    flag_loads: &HashSet<ValueId>,
+    masked: &HashMap<ValueId, i64>,
+    uses: &HashMap<ValueId, Vec<BlockId>>,
 ) -> HashMap<i64, i64> {
-    let reads: HashMap<ValueId, i64> = masked_reads(func, blocks, flag_loads).collect();
-    if reads.is_empty() {
-        return HashMap::default();
-    }
     // per mask, the constant tested against, `None` once some use is not
     // a test or another constant is
     let mut seen: HashMap<i64, Option<i64>> = HashMap::default();
@@ -253,16 +262,17 @@ pub(super) fn flag_tests(
             *e = None;
         }
     };
-    for block in &func.blocks {
+    for b in blocks_using(masked, uses) {
+        let block = &func.blocks[b.0 as usize];
         for inst in &block.insts {
             visit_value_operands(&inst.kind, |v| {
-                if let Some(&k) = reads.get(&v) {
+                if let Some(&k) = masked.get(&v) {
                     note(k, eq_test(&inst.kind, v).filter(|&c| c != 0));
                 }
             });
         }
         visit_terminator_values(&block.term, |v| {
-            if let Some(&k) = reads.get(&v) {
+            if let Some(&k) = masked.get(&v) {
                 note(k, None);
             }
         });
@@ -272,29 +282,26 @@ pub(super) fn flag_tests(
         .collect()
 }
 
-/// Rewrite every equality test of a read under a mask of `tests`
-/// against its constant into a test against zero, the read now
-/// holding `masked ^ C`.
+/// Rewrite every equality test of a read of `folded` against its
+/// constant into a test against zero, the read now holding
+/// `masked ^ C`.
 pub(super) fn test_against_zero(
     func: &mut Function,
-    blocks: &[BlockId],
-    flag_loads: &HashSet<ValueId>,
-    tests: &HashMap<i64, i64>,
+    folded: &HashMap<ValueId, i64>,
+    uses: &HashMap<ValueId, Vec<BlockId>>,
 ) {
-    let reads: HashSet<ValueId> = masked_reads(func, blocks, flag_loads)
-        .filter(|(_, k)| tests.contains_key(k))
-        .map(|(r, _)| r)
-        .collect();
-    for inst in func.blocks.iter_mut().flat_map(|b| &mut b.insts) {
-        if let InstKind::ICmp(IPred::Eq | IPred::Ne, x, y) = &mut inst.kind {
-            match (&*x, &*y) {
-                (Operand::Value(r), Operand::ConstI64(_)) if reads.contains(r) => {
-                    *y = Operand::ConstI64(0)
+    for b in blocks_using(folded, uses) {
+        for inst in &mut func.blocks[b.0 as usize].insts {
+            if let InstKind::ICmp(IPred::Eq | IPred::Ne, x, y) = &mut inst.kind {
+                match (&*x, &*y) {
+                    (Operand::Value(r), Operand::ConstI64(_)) if folded.contains_key(r) => {
+                        *y = Operand::ConstI64(0)
+                    }
+                    (Operand::ConstI64(_), Operand::Value(r)) if folded.contains_key(r) => {
+                        *x = Operand::ConstI64(0)
+                    }
+                    _ => {}
                 }
-                (Operand::ConstI64(_), Operand::Value(r)) if reads.contains(r) => {
-                    *x = Operand::ConstI64(0)
-                }
-                _ => {}
             }
         }
     }

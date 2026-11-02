@@ -44,7 +44,7 @@ use torajs_core::ssa::{
 };
 
 use crate::interval::elem::ArrayClasses;
-use crate::interval::elem_header::HeaderClasses;
+use crate::interval::elem_header::{HeaderClasses, LoopShape};
 use crate::slot_forward::{resolve, rewrite_operands};
 use plan::{ARR_WORD_OFF, Word, flag_masks, header_kernel, plan, word_load};
 use torajs_core::ssa::dominator::DominatorTree;
@@ -77,10 +77,11 @@ pub(crate) fn reread_header_words(
         if func.is_declaration() {
             continue;
         }
+        let shape = classes.take_shape(i);
         if let Some(classes) = classes.of(i, func, names)
             && !classes.live.is_empty()
         {
-            promote_fn(func, classes, names, &mut stats);
+            promote_fn(func, classes, names, shape, &mut stats);
         }
     }
     stats
@@ -90,23 +91,42 @@ fn promote_fn(
     func: &mut Function,
     classes: &ArrayClasses,
     names: &[String],
+    shape: Option<LoopShape>,
     stats: &mut LoadRereadStats,
 ) {
-    let dom = DominatorTree::compute(func);
-    let mut loops = LoopAnalysis::compute(func, &dom).loops().to_vec();
-    // outer first; a loop inside one promoted for A was rewritten with it
-    loops.sort_by_key(|l| std::cmp::Reverse(l.body.len()));
+    let mut roots: Vec<ValueId> = classes.live.iter().copied().collect();
+    roots.sort_by_key(|v| v.0);
+    // a loop is taken only when it calls a kernel that may write a
+    // root's header: a function calling none has nothing to promote
     let mut def_block: HashMap<ValueId, BlockId> = HashMap::default();
+    let mut kernels = false;
     for (bi, block) in func.blocks.iter().enumerate() {
         for inst in &block.insts {
-            if let Some(r) = inst.result {
+            kernels = kernels
+                || matches!(inst.kind, InstKind::Call(..) | InstKind::CallIndirect(..))
+                    && roots
+                        .iter()
+                        .any(|&a| header_kernel(&inst.kind, a, classes, names));
+            if let Some(r) = inst.result.filter(|r| roots.contains(r)) {
                 def_block.insert(r, BlockId(bi as u32));
             }
         }
     }
-    let masks = flag_masks(func);
-    let mut roots: Vec<ValueId> = classes.live.iter().copied().collect();
-    roots.sort_by_key(|v| v.0);
+    if !kernels {
+        return;
+    }
+    let (dom, mut loops) = shape.unwrap_or_else(|| {
+        let dom = DominatorTree::compute(func);
+        let loops = LoopAnalysis::compute(func, &dom).loops().to_vec();
+        (dom, loops)
+    });
+    // outer first; a loop inside one promoted for A was rewritten with it
+    loops.sort_by_key(|l| std::cmp::Reverse(l.body.len()));
+    let masks = flag_masks(func, classes);
+    // where the header-word reads of the roots are used, made at the
+    // first promotion: a promotion rewrites uses only of its own reads,
+    // and the reads of a loop taken later are none of them
+    let mut uses: Option<HashMap<ValueId, Vec<BlockId>>> = None;
     let mut done: HashMap<ValueId, HashSet<BlockId>> = HashMap::default();
     for lp in &loops {
         if dom.immediate_dominator(lp.header).is_none() {
@@ -128,15 +148,56 @@ fn promote_fn(
             let Some(cells) = plan(func, &blocks, &body, a, classes, names, &masks) else {
                 continue;
             };
+            let pre = cfg::preheader(func, lp.header, &body, stats);
+            let uses = uses
+                .get_or_insert_with(|| cfg::use_blocks(func, &header_reads(func, &roots, classes)));
             let site = Site {
                 blocks: &blocks,
                 header: lp.header,
-                pre: cfg::preheader(func, lp.header, &body, stats),
+                pre,
+                uses,
             };
             promote(func, &site, a, &cells, classes, names, stats);
             done.entry(a).or_default().extend(blocks.iter().copied());
         }
     }
+}
+
+/// The header-word loads of the `roots` and the masks of their flags
+/// words: every read a promotion may take.
+fn header_reads(func: &Function, roots: &[ValueId], classes: &ArrayClasses) -> HashSet<ValueId> {
+    let mut out = HashSet::default();
+    let mut flags = HashSet::default();
+    // masks, by the value they mask: a block may come before the load
+    let mut ands = Vec::new();
+    for inst in func.blocks.iter().flat_map(|b| &b.insts) {
+        let Some(r) = inst.result else {
+            continue;
+        };
+        match &inst.kind {
+            InstKind::BinOp(BinOp::And, Operand::Value(t), Operand::ConstI64(_)) => {
+                ands.push((*t, r));
+            }
+            k => {
+                let Some(off) = roots
+                    .iter()
+                    .find_map(|&a| word_load(k, a, classes).map(|(off, _)| off))
+                else {
+                    continue;
+                };
+                if off == ARR_WORD_OFF {
+                    flags.insert(r);
+                }
+                out.insert(r);
+            }
+        }
+    }
+    out.extend(
+        ands.into_iter()
+            .filter(|(t, _)| flags.contains(t))
+            .map(|(_, r)| r),
+    );
+    out
 }
 
 fn inst(result: Option<ValueId>, kind: InstKind) -> Inst {
@@ -148,11 +209,13 @@ fn inst(result: Option<ValueId>, kind: InstKind) -> Inst {
 }
 
 /// One promoted loop: the blocks of its body, its header and the
-/// preheader the first reads go to.
+/// preheader the first reads go to; and where the function uses each
+/// header-word read.
 struct Site<'b> {
     blocks: &'b [BlockId],
     header: BlockId,
     pre: BlockId,
+    uses: &'b HashMap<ValueId, Vec<BlockId>>,
 }
 
 fn promote(
@@ -164,6 +227,7 @@ fn promote(
     names: &[String],
     stats: &mut LoadRereadStats,
 ) {
+    let uses = site.uses;
     let fresh = |func: &mut Function, ty: Type| {
         let v = ValueId(func.values.len() as u32);
         func.values.push(ValueInfo { ty, name: None });
@@ -203,8 +267,6 @@ fn promote(
         };
         cells.iter().find(|(x, _)| *x == w).map(|(x, c)| (x.ty, *c))
     };
-    let mut tests = plan::flag_tests(func, site.blocks, &flag_loads);
-    tests.retain(|k, _| cells.iter().any(|(w, _)| w.mask == Some(*k)));
     let mut reads: HashMap<ValueId, (BlockId, usize)> = HashMap::default();
     let mut rereads: HashMap<BlockId, Vec<usize>> = HashMap::default();
     for &b in site.blocks {
@@ -216,7 +278,17 @@ fn promote(
             }
         }
     }
-    let direct = cfg::direct_reads(func, site.header, &reads, &rereads);
+    // the masked flag reads, by the mask of each
+    let masked: HashMap<ValueId, i64> = (reads.iter())
+        .filter_map(
+            |(r, &(b, i))| match &func.blocks[b.0 as usize].insts[i].kind {
+                InstKind::BinOp(BinOp::And, _, Operand::ConstI64(k)) => Some((*r, *k)),
+                _ => None,
+            },
+        )
+        .collect();
+    let tests = plan::flag_tests(func, &masked, uses);
+    let direct = cfg::direct_reads(func, site.header, &reads, &rereads, uses);
     let read_into = |func: &mut Function, out: &mut Vec<Inst>| {
         let mut word: Option<ValueId> = None;
         for &(w, c) in &cells {
@@ -257,15 +329,14 @@ fn promote(
     read_into(func, &mut head);
     func.blocks[site.pre.0 as usize].insts.extend(head);
     if !tests.is_empty() {
-        plan::test_against_zero(func, site.blocks, &flag_loads, &tests);
+        let mut folded = masked;
+        folded.retain(|_, k| tests.contains_key(k));
+        plan::test_against_zero(func, &folded, uses);
     }
     let mut replace: HashMap<ValueId, Operand> = HashMap::default();
     for &b in site.blocks {
         let old = std::mem::take(&mut func.blocks[b.0 as usize].insts);
-        let kernels: Vec<bool> = old
-            .iter()
-            .map(|i| header_kernel(&i.kind, a, classes, names))
-            .collect();
+        let kernels = rereads.get(&b).map_or(&[][..], Vec::as_slice);
         let mut out = Vec::with_capacity(old.len());
         for (at, i) in old.into_iter().enumerate() {
             if flags_cached && i.result.is_some_and(|r| flag_loads.contains(&r)) {
@@ -285,7 +356,7 @@ fn promote(
             }
             out.push(i);
             // a kernel right behind this one reads the words again for both
-            if kernels[at] && !kernels.get(at + 1).copied().unwrap_or(false) {
+            if kernels.contains(&at) && !kernels.contains(&(at + 1)) {
                 read_into(func, &mut out);
                 stats.rereads_placed += 1;
             }
@@ -293,7 +364,15 @@ fn promote(
         func.blocks[b.0 as usize].insts = out;
     }
     if !replace.is_empty() {
-        for block in func.blocks.iter_mut() {
+        let mut at: Vec<BlockId> = (replace.keys())
+            .filter_map(|r| uses.get(r))
+            .flatten()
+            .copied()
+            .collect();
+        at.sort_unstable_by_key(|b| b.0);
+        at.dedup();
+        for b in at {
+            let block = &mut func.blocks[b.0 as usize];
             for inst in block.insts.iter_mut() {
                 rewrite_operands(&mut inst.kind, &replace);
             }

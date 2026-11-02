@@ -28,6 +28,8 @@
 
 use crate::id_hash::{HashMap, HashSet};
 
+use torajs_core::ssa::dominator::DominatorTree;
+use torajs_core::ssa::loop_analysis::NaturalLoop;
 use torajs_core::ssa::{BinOp, Function, InstKind, Module, Operand, Type, ValueId};
 
 use super::elem::{ArrayClasses, array_classes, name_of, val};
@@ -86,11 +88,35 @@ pub(crate) const NO_USER_CODE_CALLS: &[&str] = &[
 ///
 /// So the classes the first pass computed are the ones each later pass
 /// would compute again.
-pub(crate) struct HeaderClasses(Vec<Option<Option<ArrayClasses>>>);
+///
+/// The dominator tree and natural loops of a function ride along the
+/// same way: `load_licm` leaves the ones it computed for `reread`, as it
+/// moves instructions between existing blocks and never changes an
+/// edge.
+pub(crate) struct HeaderClasses {
+    classes: Vec<Option<Option<ArrayClasses>>>,
+    shapes: Vec<Option<LoopShape>>,
+}
+
+/// A function's dominator tree and natural loops.
+pub(crate) type LoopShape = (DominatorTree, Vec<NaturalLoop>);
 
 impl HeaderClasses {
     pub(crate) fn new(module: &Module) -> Self {
-        Self(module.funcs.iter().map(|_| None).collect())
+        Self {
+            classes: module.funcs.iter().map(|_| None).collect(),
+            shapes: module.funcs.iter().map(|_| None).collect(),
+        }
+    }
+
+    /// Leave the shape of the function at `index` for the next pass.
+    pub(crate) fn keep_shape(&mut self, index: usize, shape: LoopShape) {
+        self.shapes[index] = Some(shape);
+    }
+
+    /// The shape a pass before left for the function at `index`.
+    pub(crate) fn take_shape(&mut self, index: usize) -> Option<LoopShape> {
+        self.shapes[index].take()
     }
 
     /// The classes of `func`, the function at `index` of the module.
@@ -100,7 +126,7 @@ impl HeaderClasses {
         func: &Function,
         names: &[String],
     ) -> Option<&ArrayClasses> {
-        self.0[index]
+        self.classes[index]
             .get_or_insert_with(|| array_classes(func, names))
             .as_ref()
     }
