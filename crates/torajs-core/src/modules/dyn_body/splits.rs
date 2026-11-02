@@ -35,6 +35,10 @@ use crate::ast::{Ast, Expr, Stmt};
 ///   (in the evaluation function it would bind there)
 /// - no statement holds a top-level `await` or `for await` (a plain
 ///   function cannot host it)
+///
+/// `inits_wait`: the walk collects the module's body, so those
+/// initializations wait with it; any other walk splits only around
+/// functions.
 pub(in crate::modules) fn splits(ast: &Ast, lib_section: &[Stmt], inits_wait: bool) -> bool {
     let waits = |d: &Stmt| inits_wait && (init_waits(ast, d) || bare_var(ast, d));
     let all = lib_section.iter().all(|s| match s {
@@ -180,6 +184,8 @@ mod tests {
             "export let v = 0;\n",
         ] {
             assert!(splits(src), "{src}");
+            // a walk that does not collect the body splits only around functions
+            assert!(!split_as(src, false), "{src}");
         }
         for src in [
             "let y;\n",

@@ -87,8 +87,10 @@ pub(crate) unsafe fn resolve_next_method(recv: AnyValue) -> Result<AnyValue, ()>
             {
                 return Ok(VALUE_UNDEFINED);
             }
-        } else if tag != Tag::DynObj as u16 {
-            // Builtin iterator cells keep their builtin dispatch.
+        } else if tag != Tag::DynObj as u16 && tag != Tag::Proxy as u16 {
+            // Builtin iterator cells keep their builtin dispatch. A
+            // proxy reads `next` once through its `get` trap like any
+            // other object (§7.4.2 keeps it in the iterator record).
             return Ok(VALUE_UNDEFINED);
         }
         // The real [[Get]] — struct-field fast lane, accessor-aware

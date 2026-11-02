@@ -146,10 +146,7 @@ pub(crate) fn try_match(
         // binds take `any` (the instantiation takes that parameter as
         // `any`, `check_monomorph::any_fn_param`)
         let mut any_fn_params: Vec<(usize, &Type)> = Vec::new();
-        // `null` / `undefined` landing on the nullable half of a
-        // `T | null` parameter says nothing about `T` (TS infers
-        // `unknown` there): a `T` no other argument binds takes `any`,
-        // while the parameter itself keeps its typed face
+        // arguments that bind no type variable ([`arg::binds_nothing`])
         let mut nullish_params: Vec<&Type> = Vec::new();
         let mut faced = Vec::new();
         for (i, (param_ty, arg_id)) in params.iter().zip(args.iter()).enumerate() {
@@ -164,9 +161,7 @@ pub(crate) fn try_match(
             let arg_ty = arg::unify_view(checker, ast, param_ty, Some(&subst), *arg_id, arg_ty);
             if any_fn_param::takes_any(param_ty, &arg_ty) {
                 any_fn_params.push((i, param_ty));
-            } else if matches!(param_ty, Type::Nullable(_))
-                && matches!(arg_ty, Type::Null | Type::Undefined)
-            {
+            } else if arg::binds_nothing(ast, param_ty, *arg_id, &arg_ty) {
                 nullish_params.push(param_ty);
             } else if let Err(e) =
                 unify_opened(checker, &type_params, param_ty, &arg_ty, &mut subst, ast)

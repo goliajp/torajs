@@ -106,12 +106,15 @@ impl ModuleFacts {
     }
 }
 
+/// A compiled function and its loop ranges.
+type WithLoops = (CompiledFunction, Vec<(u32, u32)>);
+
 pub(crate) fn compile_with_role<I: Isa>(
     func: &Function,
     alloc: Assignment,
     facts: &ModuleFacts,
     (role, pin): (Role, PinRole),
-) -> Result<(CompiledFunction, Vec<(u32, u32)>), I::Unsupported> {
+) -> Result<WithLoops, I::Unsupported> {
     // Frame carves alloca + spill + callee-save area in one sp
     // adjustment. `used_callee_*_mask` is 0 for leaf / non-crossing
     // functions, so this matches the pre-callee-save layout

@@ -44,6 +44,7 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_call_vtable_dispatch::SlotHead;
 
 mod crossing;
 mod declaring;
@@ -96,9 +97,12 @@ pub(crate) fn try_lower(
         ctx.redispatch_lowered = Some((recv_id, recv_op));
         return None;
     };
+    // the any lane binds an omitted argument itself and counts what it
+    // is handed, so a by-name call takes only the arguments the source wrote
+    let passed = &args[..crate::ast::source_argc(ctx.ast, eid, args)];
     // a class-typed receiver held in an any goes by name
     if boxed {
-        return crossing::boxed(ctx, (&cname, &method_name), (recv_id, recv_op), args, fid);
+        return crossing::boxed(ctx, (&cname, &method_name), (recv_id, recv_op), passed, fid);
     }
     // Polymorphic below the static class → the slot; otherwise the
     // resolved body is the only one an instance can be wearing.
@@ -121,7 +125,7 @@ pub(crate) fn try_lower(
             ctx,
             (&cname, &method_name),
             site,
-            args,
+            passed,
             fid,
         ));
     }
@@ -134,7 +138,7 @@ pub(crate) fn try_lower(
             ctx,
             site,
             &method_name,
-            args,
+            passed,
             ret_ty,
         ));
     }
@@ -186,11 +190,11 @@ pub(crate) fn try_lower(
     // so `g.next(42)` came through here and the generator's
     // resumption value read back as a garbage NaN-box). The sig is
     // receiver-first: user args align to params[1..], past the slot's
-    // hidden argc when it carries one.
-    let slot_argc = ctx.ast.this_first_argc_fns.contains_key(&fn_name);
+    // hidden argc and argv when it carries them.
+    let hidden = SlotHead::of(ctx, eid, &fn_name, (head, &arg_ops), 0);
     let mut coerce_owned = crate::ssa_lower_call_terminal_coerce::coerce_args_by_param_tys(
         ctx,
-        param_tys.get(1 + usize::from(slot_argc)..).unwrap_or(&[]),
+        param_tys.get(1 + hidden.width()..).unwrap_or(&[]),
         head,
         &mut arg_ops,
     );
@@ -220,10 +224,7 @@ pub(crate) fn try_lower(
     if tail_at.is_none() {
         crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &param_tys, &mut argv);
     }
-    if slot_argc {
-        let n = crate::ssa_lower_call_terminal_headless::user_argc(ctx, eid, args.len());
-        argv.insert(1, Operand::ConstI64(n as i64));
-    }
+    hidden.insert(&mut argv);
     let ret_ty = ctx.f_ret_type_hint(fid);
     let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied()) {
         (Some(idx), Some(sig_id)) => (

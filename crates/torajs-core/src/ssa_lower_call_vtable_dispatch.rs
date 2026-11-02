@@ -33,10 +33,12 @@ use crate::ssa_lower::{LowerCtx, OBJ_VTABLE_OFF};
 
 pub(crate) mod by_name;
 mod devirt;
+mod slot_head;
 
 pub(crate) use by_name::{applies as by_name_applies, emit as by_name_emit};
 use devirt::devirt_target;
 pub(crate) use devirt::overridden_below;
+pub(crate) use slot_head::SlotHead;
 
 pub(crate) fn try_lower(
     ctx: &mut LowerCtx<'_>,
@@ -97,7 +99,16 @@ pub(crate) fn try_lower(
     if direct_fid.is_none() && by_name::applies(ctx, args[0], method_name, sig_id) {
         let recv = ctx.lower_expr(args[0]);
         let site = (args[0], recv);
-        return Some(by_name::emit(ctx, site, method_name, &args[1..], ret_ty));
+        // the any lane counts what it is handed: only the arguments the
+        // source wrote, not the dispatch stub's padded defaults
+        let written = crate::ast::source_argc(ctx.ast, eid, args);
+        return Some(by_name::emit(
+            ctx,
+            site,
+            method_name,
+            &args[1..written],
+            ret_ty,
+        ));
     }
     // every body the slot resolves to is a user method
     let mut holds = crate::ssa_lower::call_hold::Holds::default();
@@ -120,6 +131,9 @@ pub(crate) fn try_lower(
         .filter(|(_, (a, _))| ctx.expr_owned_shape(**a))
         .map(|(i, (_, op))| (i, *op))
         .collect();
+    // packed before the pad below aligns the list to the signature
+    let row = format!("__cm_{}__{method_name}", owners[0]);
+    let head = SlotHead::of(ctx, eid, &row, (args, &arg_ops), 1);
     // §10.2.11 — an argument the call omits is `undefined`, and the
     // slot's row reads its parameter register either way. Every other
     // call lane routes through this pad; this one handed the callee a
@@ -137,9 +151,8 @@ pub(crate) fn try_lower(
     // arrived as raw bits: `class A { f(x) { return x } }` called
     // through the slot with `2` printed `null`. The signature is
     // receiver-first and so is `args` here, so both start at 1 (past
-    // the slot's hidden argc, when it carries one).
-    let slot_argc = slot_carries_argc(ctx, &owners[0], method_name);
-    let user_at = 1 + usize::from(slot_argc);
+    // the slot's hidden argc and argv, when it carries them).
+    let user_at = 1 + head.width();
     let coerce_owned = match sig_id {
         Some(_) => crate::ssa_lower_call_terminal_coerce::coerce_args_by_param_tys(
             ctx,
@@ -149,10 +162,7 @@ pub(crate) fn try_lower(
         ),
         None => Vec::new(),
     };
-    if slot_argc {
-        let n = crate::ssa_lower_call_terminal_headless::user_argc(ctx, eid, args.len());
-        arg_ops.insert(1, Operand::ConstI64(n.saturating_sub(1) as i64));
-    }
+    head.insert(&mut arg_ops);
     let cur_block = ctx.cur_block;
     let r = match direct_fid {
         Some(fid) => ctx
@@ -181,15 +191,6 @@ pub(crate) fn try_lower(
         ctx.release_owned_temp(args[i], &op);
     }
     Some(Operand::Value(r))
-}
-
-/// The slot of `method` carries the hidden argc right after the
-/// receiver: its rows read `arguments.length`, and the this-first argc
-/// tier admits a slot's rows all together (`declarer` is any of them).
-pub(crate) fn slot_carries_argc(ctx: &LowerCtx<'_>, declarer: &str, method: &str) -> bool {
-    ctx.ast
-        .this_first_argc_fns
-        .contains_key(&format!("__cm_{declarer}__{method}"))
 }
 
 /// True iff a body the slot may resolve to for this receiver is a

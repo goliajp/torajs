@@ -23,9 +23,9 @@
 //! candidate is called from that one's import. A module that splits
 //! declares only functions, which §16.2.1.6.4 instantiates before any
 //! body runs, and single-name `let` / `const` / `var` whose
-//! initialization waits with its body (`lib_walk::defer_init`) when its first walk
-//! collects that body: with the switch on nothing but function
-//! declarations runs there. A module waiting for a deferred namespace
+//! initialization waits with its body (`lib_walk::defer_init`) when
+//! its first walk collects that body: with the switch on nothing but
+//! function declarations runs there. A module waiting for a deferred namespace
 //! read evaluates through its unit (`defer_phase`) whichever of that
 //! read and an `import()` reaching it comes first.
 //!
