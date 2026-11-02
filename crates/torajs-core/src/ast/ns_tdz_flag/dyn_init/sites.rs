@@ -31,7 +31,8 @@ pub(super) struct Sites<'a> {
 }
 
 /// each name's reads and updates, all writes in walk order, the inits
-type Found = (Vec<Vec<Site>>, Vec<(usize, Site)>, Vec<Init>);
+/// (none for a name no write the walk met initializes)
+type Found = (Vec<Vec<Site>>, Vec<(usize, Site)>, Vec<Option<Init>>);
 
 /// Where a binding is initialized: its evaluation function (a top-level
 /// statement) and the write's 1-based place among that function's writes.
@@ -42,7 +43,7 @@ pub(super) struct Init {
 }
 
 impl<'a> Sites<'a> {
-    /// `names[i]` is initialized by the statement `writes[i]`.
+    /// `names[i]` is initialized by the statement `writes[i]`, if any.
     pub(super) fn new(ast: &'a Ast, names: &'a [String], writes: &[ExprId]) -> Self {
         Sites {
             ast,
@@ -64,15 +65,7 @@ impl<'a> Sites<'a> {
         for s in stmts {
             self.top(s);
         }
-        let mut at = Vec::with_capacity(self.at.len());
-        for (i, a) in self.at.iter().enumerate() {
-            let Some(a) = a else {
-                let name = self.scope.name_of(i);
-                panic!("dyn_init_tdz: no evaluation function writes `{name}`");
-            };
-            at.push(*a);
-        }
-        (self.out, self.writes_out, at)
+        (self.out, self.writes_out, self.at)
     }
 
     fn top(&mut self, s: &Stmt) {

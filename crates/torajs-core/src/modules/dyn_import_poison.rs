@@ -4,13 +4,14 @@
 //! `dyn_import_dispatcher.rs` and `dyn_import.rs` to keep those files
 //! under the size line.
 
-use crate::ast::{Ast, Stmt};
+use crate::ast::{Ast, Expr, Stmt};
 use crate::{lexer, parser};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::decl_name;
 use super::dyn_import::DynTarget;
+use super::graph::ModuleGraph;
 use super::resolve_helpers::NsAccum;
 
 /// 426-01 — candidates whose namespace depends on a re-export binding
@@ -30,7 +31,7 @@ use super::resolve_helpers::NsAccum;
 /// spelling from different modules (§16.2.1.6.3 "ambiguous", the
 /// t262 instn-iee-err-ambiguous-import family): same ResolveExport
 /// verdict, same SyntaxError reject.
-pub(super) fn poisoned_candidates(
+fn poisoned_candidates(
     table: &[(String, DynTarget)],
     ns_accums: &HashMap<String, NsAccum>,
     injections: &[Stmt],
@@ -58,6 +59,132 @@ pub(super) fn poisoned_candidates(
         })
         .cloned()
         .collect()
+}
+
+/// The modules whose own link fails, and every candidate whose graph
+/// reaches one of them.
+#[derive(Default)]
+pub(super) struct Poisoned {
+    aliases: HashSet<String>,
+    /// Every module whose link fails: its graph reaches a module whose
+    /// own link does.
+    failing: HashSet<PathBuf>,
+}
+
+impl Poisoned {
+    /// `failing` holds the modules with an ImportEntry or an indirect
+    /// export that does not resolve (`static_resolution::finalize`);
+    /// a candidate whose namespace names an unresolved or ambiguous
+    /// binding ([`poisoned_candidates`]) fails its own module's link.
+    /// §16.2.1.6.4 links a module's whole graph, deferred requests
+    /// included, so a module fails whenever its graph reaches one of
+    /// those, whether or not an `import()` names it.
+    // the dispatcher's tables, each owned by a different stage
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn new(
+        table: &[(String, DynTarget)],
+        ns_accums: &HashMap<String, NsAccum>,
+        injections: &[Stmt],
+        ambiguous_locals: &HashSet<String>,
+        mut failing: HashSet<PathBuf>,
+        graph: &ModuleGraph,
+        dyn_roots: &[(PathBuf, String)],
+    ) -> Self {
+        let own = poisoned_candidates(table, ns_accums, injections, ambiguous_locals);
+        failing.extend(
+            dyn_roots
+                .iter()
+                .filter(|(_, alias)| own.contains(alias))
+                .map(|(path, _)| path.clone()),
+        );
+        let failing = reaching(graph, failing);
+        let aliases = dyn_roots
+            .iter()
+            .filter(|(root, _)| failing.contains(root))
+            .map(|(_, alias)| alias.clone())
+            .collect();
+        Poisoned { aliases, failing }
+    }
+
+    /// Whether the dispatcher mints a candidate's evaluation function
+    /// and the state object that memoizes it (`__dyn_eval_<k>`,
+    /// `__dyn_memo_<k>`): every candidate whose link does not fail. A
+    /// poisoned one answers the SyntaxError reject and has neither, so
+    /// no other synthesized statement may name them.
+    pub(super) fn mints_eval(&self, alias: &str) -> bool {
+        !self.aliases.contains(alias)
+    }
+
+    /// Whether linking `path` fails: its graph reaches a module whose
+    /// own link fails.
+    pub(super) fn link_fails(&self, path: &Path) -> bool {
+        self.failing.contains(path)
+    }
+
+    /// The modules waiting for an `import()` that run: a module whose
+    /// link fails never evaluates, nor does a candidate that mints no
+    /// evaluation function. Their bodies are dropped, and with them the
+    /// initializing writes they hold (`unrun`).
+    pub(super) fn running_modules<'a>(
+        &self,
+        ast: &mut Ast,
+        modules: impl Iterator<Item = &'a (PathBuf, Vec<Stmt>)>,
+        candidates: &HashMap<String, Vec<Stmt>>,
+    ) -> Vec<&'a (PathBuf, Vec<Stmt>)> {
+        for (_, body) in candidates.iter().filter(|(a, _)| !self.mints_eval(a)) {
+            unrun(ast, body);
+        }
+        let (fail, run): (Vec<_>, Vec<_>) = modules.partition(|(p, _)| self.link_fails(p));
+        for (_, body) in fail {
+            unrun(ast, body);
+        }
+        run
+    }
+}
+
+/// Moves the initializing writes among the statements of a body that
+/// never runs from `Ast::init_writes` to `Ast::unrun_inits`: each
+/// binding stays in its dead zone, and its reads, all in the graph whose
+/// link fails, are dead code.
+fn unrun(ast: &mut Ast, body: &[Stmt]) {
+    for s in body {
+        let Stmt::Expr(w) = s else { continue };
+        if !ast.init_writes.remove(w) {
+            continue;
+        }
+        let Expr::Assign { target, .. } = ast.get_expr(*w) else {
+            unreachable!("an initializing write is an Assign")
+        };
+        let target = *target;
+        ast.init_write_targets.remove(&target);
+        let Expr::Ident(name) = ast.get_expr(target) else {
+            unreachable!("an initializing write targets an Ident")
+        };
+        let name = name.clone();
+        ast.unrun_inits.insert(name);
+    }
+}
+
+/// Every module whose requests, deferred ones included, reach one of
+/// `failing` (those included). Every module that requests anything is
+/// in the evaluation order.
+fn reaching(graph: &ModuleGraph, mut failing: HashSet<PathBuf>) -> HashSet<PathBuf> {
+    let modules = if failing.is_empty() {
+        Vec::new()
+    } else {
+        graph.evaluation_order()
+    };
+    loop {
+        let more: Vec<&PathBuf> = modules
+            .iter()
+            .filter(|p| !failing.contains(*p))
+            .filter(|p| graph.requests(p).iter().any(|r| failing.contains(r)))
+            .collect();
+        if more.is_empty() {
+            return failing;
+        }
+        failing.extend(more.into_iter().cloned());
+    }
 }
 
 fn reex_backed(acc: &NsAccum) -> bool {

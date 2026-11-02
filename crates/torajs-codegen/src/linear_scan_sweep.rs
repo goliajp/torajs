@@ -1,8 +1,8 @@
 //! Mutable Linear-Scan sweep state — the four-way free pool
 //! (caller / callee × GPR / FPR) and its allocation / expiry
 //! machinery; eviction is in `linear_scan_spill`. Split out of
-//! `linear_scan.rs` when the AAPCS64 stack-args blade pushed the file
-//! past the 500-line prod limit; `allocate_linear_scan` stays there
+//! `linear_scan.rs` when stack-argument support pushed the file past
+//! the 500-line prod limit; `allocate_linear_scan` stays there
 //! and drives this.
 
 use std::collections::VecDeque;
@@ -19,8 +19,8 @@ use crate::value_map::ValueMap;
 
 /// Mutable Linear-Scan sweep state. The free pool is split four ways
 /// (caller / callee × GPR / FPR) so a call-crossing value can be
-/// restricted to callee-saved registers — the ones AAPCS64 §6.1.1
-/// guarantees survive a `BL`. Caller-saved registers are handed only
+/// restricted to callee-saved registers — the ones the calling
+/// convention guarantees survive a call. Caller-saved registers are handed only
 /// to values that never outlive a call.
 pub(crate) struct Sweep<'a, I> {
     /// Final ValueId → register map being built.
@@ -244,11 +244,24 @@ impl<'a, I: Isa> Sweep<'a, I> {
     /// Take `reg` out of the free pool for a value that must sit in
     /// that exact register (a parameter kept in its argument lane).
     /// `false` when `reg` is not a pool register.
+    // left to the inliner it stays out of line once it covers both classes
+    #[inline(always)]
     pub(crate) fn claim(&mut self, reg: Reg) -> bool {
-        let Reg::Gpr(g) = reg else { return false };
-        let before = self.free_caller_gpr.len();
-        self.free_caller_gpr.retain(|&f| f != g);
-        self.free_caller_gpr.len() < before
+        match reg {
+            Reg::Gpr(g) => {
+                let before = self.free_caller_gpr.len();
+                self.free_caller_gpr.retain(|&f| f != g);
+                self.free_caller_gpr.len() < before
+            }
+            // no floating-point lane is a pool register: nothing to take
+            Reg::Fpr(_) if !I::FP_ARG_IN_POOL => false,
+            Reg::Fpr(f) => {
+                let before = self.free_caller_fpr.len();
+                self.free_caller_fpr.retain(|&r| r != f);
+                self.free_caller_fpr.len() < before
+            }
+            Reg::SpillGpr(_) | Reg::SpillFpr(_) => false,
+        }
     }
 
     /// Pop a callee-saved GPR and record it in the used-mask.

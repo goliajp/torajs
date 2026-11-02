@@ -1,5 +1,4 @@
-//! M4.3.b — per-fn throw-shape analysis, split out of `ast.rs`
-//! (file-size known-debt: ast.rs only shrinks).
+//! M4.3.b — per-fn throw-shape analysis.
 //!
 //! Describe a fn's throw shape: `direct_throw` is true if any `throw`
 //! statement appears anywhere in the body; `called_fns` is the
@@ -116,14 +115,9 @@ impl Scan<'_> {
                 self.direct |= self.args_reach_fn_cells(*callee, args);
             }
             Expr::BinOp { op, left, right } => {
-                // Band B — the checker decided this pair can only throw
-                // (`Ast::spec_throws`), and the lowering emits that raise
-                // unconditionally. Both operands are typed primitives
-                // (BigInt against Number is the shape), so the any-lane
-                // test does NOT catch it: without this line a named fn
-                // whose only raise is `1n & 1` is M4.3.b-skipped at its
-                // caller and the throw is swallowed crossing the fn
-                // boundary. Same reason `ident_read_raises` exists.
+                // Band B — `Ast::spec_throws`: the lowering raises on typed
+                // primitives the any-lane test misses (`1n & 1`), and a fn
+                // whose only raise it is must not be skipped at its caller.
                 self.direct |= ast.spec_throws.contains_key(&eid) || self.join_arm_raises(eid);
                 if crate::ast_throw_info_binop::binop_raises(
                     *op,
@@ -183,6 +177,10 @@ impl Scan<'_> {
                 self.direct |= self.store_casts(*target, *value) || self.unbound_fn(*value);
                 self.expr(*target);
                 self.expr(*value);
+                // the dead-zone check the lowering runs before the store
+                if let Some(&ok) = ast.guarded_writes.get(&eid) {
+                    self.expr(ok);
+                }
             }
             Expr::Index { obj, index } => self.index_read(*obj, *index),
             Expr::Array(elems) => {

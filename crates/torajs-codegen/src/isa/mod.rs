@@ -3,11 +3,17 @@
 //! The register allocator, frame builder and emitters read every
 //! register-pool decision through [`Isa`], and a function's code comes
 //! from its [`Isa::emit_function`]; each target supplies one
-//! implementation. AArch64 ([`Arm64`]) is the only one today.
+//! implementation. A target whose emitters cover every SSA instruction
+//! also implements [`Complete`], the compile entries a build calls:
+//! AArch64 ([`Arm64`]) does; x86-64 ([`X86_64`]) does not yet.
 
 pub mod arm64;
+#[cfg(test)]
+pub(crate) mod test_isa;
+pub mod x86_64;
 
 pub use arm64::Arm64;
+pub use x86_64::X86_64;
 
 use torajs_core::ssa::{FuncId, Function, TargetFacts};
 
@@ -25,13 +31,31 @@ use crate::regalloc::Assignment;
 /// The reserved scratch registers are in no other pool, and the
 /// caller-saved and callee-saved pools are disjoint. An argument
 /// register may also sit in the caller-saved pool: between calls it
-/// can hold a value whose interval crosses none. Pool order is the
-/// initial preference order; a register the allocator frees goes back
-/// to the front of its pool and is handed out again first.
+/// can hold a value whose interval crosses none. An argument or return
+/// register may also be a reserved one: the allocator then moves that
+/// parameter out on entry and never parks the return value there.
+///
+/// That puts one obligation on [`Isa::emit_function`]: from function
+/// entry until every move that takes a parameter out of a reserved
+/// register has run, it writes no reserved register. In a function with
+/// its prologue at entry, those are [`Assignment::param_entry_moves`],
+/// emitted after the prologue (and any pin-cluster entry loads) and
+/// before the stack parameters are loaded; in a shrink-wrapped one, they
+/// are the plan's staging moves, emitted first thing, ahead of every
+/// block. A shrink-wrapped function's frameless blocks also keep its
+/// staged params in caller-saved pool registers, so the emitters write a
+/// pool register only as some value's home and never use one as a fixed
+/// temporary.
+///
+/// Pool order is the initial preference order; a register the
+/// allocator frees goes back to the front of its pool and is handed
+/// out again first.
 pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
-    /// Integer argument registers in argument order; the first one also
-    /// carries the integer / pointer return value. Caller-saved.
-    const ARG_RET: &'static [Gpr];
+    /// Integer argument registers in argument order. Caller-saved.
+    const ARG: &'static [Gpr];
+
+    /// Integer register that carries the integer / pointer return value.
+    const RET: Gpr;
 
     /// Integer registers kept out of every allocator pool so the
     /// emitters can use them to materialize operands and to stage a
@@ -55,9 +79,12 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// subset it uses in its prologue / epilogue.
     const CALLEE_SAVED_SCRATCH: &'static [Gpr];
 
-    /// Floating-point argument registers in argument order; the first
-    /// one also carries the `f64` return value. Caller-saved.
-    const FP_ARG_RET: &'static [Fpr];
+    /// Floating-point argument registers in argument order.
+    /// Caller-saved.
+    const FP_ARG: &'static [Fpr];
+
+    /// Floating-point register that carries the `f64` return value.
+    const FP_RET: Fpr;
 
     /// Floating-point counterpart of [`Isa::RESERVED_OP_SCRATCH`], by
     /// index: `[0]` the left operand, `[1]` the right operand, `[2]` the
@@ -97,7 +124,7 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// The allocator's register slots of [`Isa::CALLER_SAVED_SCRATCH`]:
     /// bit `n` for integer register `n`.
     ///
-    /// This and the three masks after it are derived from the pools
+    /// This and the constants after it are derived from the pools
     /// above; an implementation must not override them, or the
     /// allocator's slots stop matching the registers it hands out.
     const CALLER_GPR_MASK: u64 = gpr_mask(Self::CALLER_SAVED_SCRATCH);
@@ -113,6 +140,19 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// The allocator's register slots of [`Isa::FP_CALLEE_SAVED_SCRATCH`].
     const CALLEE_FPR_MASK: u64 = fpr_mask(Self::FP_CALLEE_SAVED_SCRATCH);
 
+    /// Whether a floating-point argument register is also a
+    /// caller-saved pool register; derived like the masks above.
+    const FP_ARG_IN_POOL: bool = fpr_mask(Self::FP_ARG) & Self::CALLER_FPR_MASK != 0;
+
+    /// Whether a parameter can arrive in a reserved scratch register;
+    /// derived like the masks above.
+    const ARG_IN_RESERVED: bool = gpr_mask(Self::ARG) & gpr_mask(Self::RESERVED_OP_SCRATCH) != 0
+        || fpr_mask(Self::FP_ARG) & fpr_mask(Self::FP_RESERVED_OP_SCRATCH) != 0;
+
+    /// What [`Isa::emit_function`] reports for a function it cannot emit
+    /// yet; `Infallible` for a target that emits every function.
+    type Unsupported: core::fmt::Debug;
+
     /// The code of `func` under its register assignment and frame, with
     /// its relocations and the byte ranges `[start, end)` of its loops,
     /// shortest first. `roles` are the function's throw register and pin
@@ -123,17 +163,20 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
         facts: &ModuleFacts,
         frame: &FrameLayout,
         roles: (Role, PinRole),
-    ) -> EmittedBody;
+    ) -> Result<EmittedBody, Self::Unsupported>;
+}
 
+/// A target whose emitters cover every SSA instruction, with the compile
+/// entries a build calls.
+///
+/// These are the crate's only compile entries: each target implements
+/// them, rather than a default body or a public generic function, so
+/// the allocator is instantiated here and the helpers it calls stay
+/// private to this crate, where they can be inlined.
+pub trait Complete: Isa<Unsupported = core::convert::Infallible> {
     /// Function `id` of the module `facts` describe, compiled for this
     /// target, with the byte ranges `[start, end)` of its loops,
     /// shortest first.
-    ///
-    /// This and [`Isa::compile_function`] are the crate's only compile
-    /// entries: each target implements them, rather than a default body
-    /// or a public generic function, so the allocator is instantiated
-    /// here and the helpers it calls stay private to this crate, where
-    /// they can be inlined.
     fn compile_module_function(
         func: &Function,
         id: FuncId,

@@ -13,7 +13,7 @@ use std::path::PathBuf;
 /// the same value, `[[EvaluationError]]`):
 ///
 /// ```ts
-/// const __dyn_memo_c<k>: any = { state: 0, err: undefined, ns: undefined };  // 0 unevaluated / 1 evaluating / 2 threw / 3 done
+/// const __dyn_memo_c<k>: any = { state: 0, err: undefined };  // 0 unevaluated / 1 evaluating / 2 threw / 3 done
 /// function __dyn_eval_c<k>(): any {
 ///   if (__dyn_memo_c<k>.state === 0) {
 ///     __dyn_memo_c<k>.state = 1;
@@ -22,20 +22,17 @@ use std::path::PathBuf;
 ///   }
 ///   if (__dyn_memo_c<k>.state === 2) throw __dyn_memo_c<k>.err;
 ///   if (__dyn_memo_c<k>.state === 1) return undefined;
-///   if (__dyn_memo_c<k>.ns === undefined) {
-///     let __dyn_ns_c<k>: any = { name1: local1, … };   // a `namespace_bindings` row: dynobj lane + module_ns_finalize
-///     __dyn_memo_c<k>.ns = __dyn_ns_c<k>;
-///   }
-///   return __dyn_memo_c<k>.ns;
+///   return __dyn_ns_c<k>;
 /// }
 /// ```
 ///
-/// The namespace is built AFTER the body ran because its fields are
-/// value snapshots of the exports, and once per module (memoized on
-/// the memo object) because every `import()` of a module answers the
-/// same namespace object (§16.2.1.5.3 / §10.4.6). It is a `let` in
-/// `namespace_bindings` like a static `import * as ns`, which is what
-/// gives it the §10.4.6 exotic attributes.
+/// The namespace object is the top-level `__dyn_ns_c<k>` binding
+/// (`namespace_objlit::materialize_pending_namespaces`), made at the
+/// program's start like a static `import * as ns`. §16.2.1.10
+/// GetModuleNamespace would make it at the first request; making it
+/// earlier cannot be observed, as its fields are cells over the
+/// exports, so it needs nothing from the body. Every `import()` of the
+/// module answers that one object (§16.2.1.10 / §10.4.6).
 ///
 /// The memo is one object rather than two top-level `let`s: a
 /// `__`-spelled top-level binding is kept out of the global-write lane
@@ -51,11 +48,9 @@ use std::path::PathBuf;
 /// function's name.
 ///
 /// `shared` names the alias the module's namespace object already
-/// exists under (its static `import * as ns` binding, or an earlier
-/// candidate's `__dyn_ns_c<j>`): §16.2.1.5.3 GetModuleNamespace is one
-/// object per module, so the memo takes that object — the top-level
-/// binding read, or the earlier eval fn's answer — and no literal is
-/// minted.
+/// exists under (its static `import * as ns` binding,
+/// `namespace_objlit::shared_object`): §16.2.1.10 GetModuleNamespace
+/// is one object per module, so the function answers that binding.
 ///
 /// `deps` is `None` with the import-time bodies off
 /// (`dyn_body::DynBodies::enabled`): the function is then the one built
@@ -68,13 +63,12 @@ use std::path::PathBuf;
 /// inside the candidate's own `try`, so a dependency's throw is the
 /// candidate's `[[EvaluationError]]` as well (§16.2.1.5.3.1). A
 /// candidate among them cycling back here finds this one evaluating
-/// and returns at once — no namespace is built before the body ran.
+/// and returns at once.
 pub(super) fn synth_eval_fn(
     ast: &mut Ast,
     out: &mut Vec<Stmt>,
     ns_name: &str,
     stmts: Vec<Stmt>,
-    fields: Vec<(String, String)>,
     shared: Option<&str>,
     deps: Option<&[DepCall]>,
 ) -> String {
@@ -86,7 +80,7 @@ pub(super) fn synth_eval_fn(
         None => !stmts.iter().any(|s| crate::ast::stmt_has_await(ast, s)),
     };
     let stmts = if hosted { stmts } else { Vec::new() };
-    out.push(memo.decl(ast, true));
+    out.push(memo.decl(ast));
     let mut run_body = dep_calls(ast, deps.unwrap_or_default());
     run_body.extend(stmts);
     let mut body = memo.run_once(ast, run_body);
@@ -100,50 +94,7 @@ pub(super) fn synth_eval_fn(
             else_branch: None,
         });
     }
-    // if (memo.ns === undefined) { let <ns>: any = {…}; memo.ns = <ns>; }
-    let ns_slot = memo.field(ast, "ns");
-    let undef_cmp = ast.add_expr(Expr::Ident("undefined".to_string()));
-    let unbound = ast.add_expr(Expr::BinOp {
-        op: BinOp::Eq,
-        left: ns_slot,
-        right: undef_cmp,
-    });
-    let mut bind: Vec<Stmt> = Vec::new();
-    let ns_value = match shared {
-        Some(earlier) => match earlier.strip_prefix("__dyn_ns_") {
-            Some(earlier_suffix) => {
-                let callee = ast.add_expr(Expr::Ident(format!("__dyn_eval_{earlier_suffix}")));
-                ast.add_expr(Expr::Call {
-                    callee,
-                    args: Vec::new(),
-                })
-            }
-            None => ast.add_expr(Expr::Ident(earlier.to_string())),
-        },
-        None => {
-            let ns_lit = super::namespace_objlit::namespace_objlit_expr(ast, &fields);
-            ast.namespace_bindings.insert(ns_name.to_string(), fields);
-            bind.push(Stmt::LetDecl {
-                mutable: false,
-                name: ns_name.to_string(),
-                type_ann: Some("any".to_string()),
-                init: ns_lit,
-                is_var: false,
-            });
-            ast.add_expr(Expr::Ident(ns_name.to_string()))
-        }
-    };
-    let ns_store_target = memo.field(ast, "ns");
-    bind.push(Stmt::Expr(ast.add_expr(Expr::Assign {
-        target: ns_store_target,
-        value: ns_value,
-    })));
-    body.push(Stmt::If {
-        cond: unbound,
-        then_branch: Box::new(Stmt::Block(bind)),
-        else_branch: None,
-    });
-    let ns_read = memo.field(ast, "ns");
+    let ns_read = ast.add_expr(Expr::Ident(shared.unwrap_or(ns_name).to_string()));
     body.push(Stmt::Return(Some(ns_read)));
     out.push(eval_fn(eval.clone(), body));
     eval
@@ -181,7 +132,7 @@ pub(super) fn synth_module_evals<'a>(
         }
         let memo = Memo(format!("__dyn_memo_m{j}"));
         let eval = format!("__dyn_eval_m{j}");
-        out.push(memo.decl(ast, false));
+        out.push(memo.decl(ast));
         let body = memo.run_once(ast, stmts.clone());
         out.push(eval_fn(eval.clone(), body));
         names.insert(path.clone(), eval);
@@ -234,15 +185,11 @@ fn eval_fn(name: String, body: Vec<Stmt>) -> Stmt {
 struct Memo(String);
 
 impl Memo {
-    /// `const <memo>: any = { state: 0, err: undefined[, ns: undefined] };`
-    fn decl(&self, ast: &mut Ast, with_ns: bool) -> Stmt {
+    /// `const <memo>: any = { state: 0, err: undefined };`
+    fn decl(&self, ast: &mut Ast) -> Stmt {
         let zero = ast.add_expr(Expr::Number(0.0));
         let undef = ast.add_expr(Expr::Ident("undefined".to_string()));
-        let mut fields = vec![("state".into(), zero), ("err".into(), undef)];
-        if with_ns {
-            let undef_ns = ast.add_expr(Expr::Ident("undefined".to_string()));
-            fields.push(("ns".into(), undef_ns));
-        }
+        let fields = vec![("state".into(), zero), ("err".into(), undef)];
         let init = ast.add_expr(Expr::ObjectLit { fields });
         Stmt::LetDecl {
             mutable: false,

@@ -69,7 +69,7 @@ pub(super) struct LibRequest<'a> {
     /// completion rejecting the promise — when the `import()` is
     /// evaluated (§16.2.1.5.3; `dyn_import_eval`, `dyn_body`). A
     /// static request's walk injects them in place instead (see
-    /// `evaluate`). A candidate's declarations land as usual, and with
+    /// `evaluate`). The module's declarations land as usual, and with
     /// the switch on their initializations wait here too (`defer_init`).
     pub(super) deferred: Option<super::dyn_body::Deferred<'a>>,
     /// This walk runs the module body (see `LaneShape::evaluate`):
@@ -112,7 +112,7 @@ pub(super) fn walk_lib_stmt(
     let before = injections.len();
     walk_value_stmt(ast, work, target_dir, injections, s, req)?;
     if let (Some(init), Some(deferred)) = (waiting, req.deferred.as_mut()) {
-        defer_init::defer(ast, &injections[before..], init, deferred);
+        defer_init::defer(ast, &mut injections[before..], init, deferred);
     }
     Ok(())
 }

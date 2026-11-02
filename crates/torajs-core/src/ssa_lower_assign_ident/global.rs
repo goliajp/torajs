@@ -47,6 +47,7 @@ pub(super) fn lower_global_assign(
     let drop_old_slot = slot_ty.is_refcounted();
     crate::ssa_lower_binop::str_check::defer_rhs(ctx, &name, value);
     let v = lower_assign_rhs(ctx, slot_ty, value, (&name, true));
+    crate::ssa_lower_assign::run_store_check(ctx, value, &v);
     // Chunk 558 — mutable Str globals; chunk 730 (RFC
     // 20260709-closure-global) — mutable Closure globals ride the
     // same sequence (a fresh `(x) => ...` rhs is an owned env mint

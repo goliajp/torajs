@@ -22,10 +22,10 @@
 //! one below another through it, and a candidate below another
 //! candidate is called from that one's import. A module that splits
 //! declares only functions, which §16.2.1.6.4 instantiates before any
-//! body runs, and single-name `let` / `const` whose initialization
-//! waits with its body (`lib_walk::defer_init`) when its first walk
-//! collects that body: with the switch on nothing but function
-//! declarations runs there. A module waiting for a deferred namespace
+//! body runs, and single-name `let` / `const` / `var` whose
+//! initialization waits with its body (`lib_walk::defer_init`) when
+//! its first walk collects that body: with the switch on nothing but
+//! function declarations runs there. A module waiting for a deferred namespace
 //! read evaluates through its unit (`defer_phase`) whichever of that
 //! read and an `import()` reaching it comes first.
 //!
@@ -44,16 +44,7 @@
 //!   evaluation function is built as before: its body is dropped for a
 //!   top-level `await` only, its memo has no re-entered state
 //!
-//! Deviations left with the switch on (a candidate's class, `var`,
-//! `using`, or destructuring, multi-name or bare `let` keeps it off):
-//! - a candidate's namespace request of a module an earlier namespace
-//!   walk already reached binds the fields that walk recorded without
-//!   walking it (`repeat_request::align_repeat_request`): with two
-//!   candidates that both `export *` from x, evaluating only the second
-//!   never runs x's body
-//! - each memo of a cycle keeps its own error, where §16.2.1.6.1.3
-//!   gives the whole strongly connected component one
-//!   `[[EvaluationError]]`
+//! What still deviates with the switch on: the `splits` module doc.
 
 use crate::ast::{Ast, Stmt};
 use std::collections::{HashMap, HashSet};
@@ -253,9 +244,9 @@ pub(super) fn evaluation_role(
     namespace_alias: &Option<String>,
     deferred_group: bool,
 ) -> Role {
-    let dyn_candidate = namespace_alias
-        .as_ref()
-        .is_some_and(|a| entry_seed.dyn_roots.iter().any(|(_, n)| n == a));
+    let dyn_candidate =
+        super::repeat_request::candidate_alias(st, entry_seed, namespace_alias, target_path)
+            .is_some();
     let (evaluate, defer_body) = super::repeat_request::evaluation_role(
         &mut st.injected_names,
         target_path,

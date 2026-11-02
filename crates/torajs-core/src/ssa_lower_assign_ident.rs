@@ -1,7 +1,4 @@
-//! `Expr::Assign { target: Expr::Ident(name), value }` lowering pulled
-//! out of [`crate::ssa_lower::lower_expr_inner`]'s `Expr::Assign`
-//! match arm as chunk-79a of the decomp (chunks 1-78 = ... + `Expr::New`
-//! 6-class ctor cluster).
+//! `Expr::Assign { target: Expr::Ident(name), value }` lowering.
 //!
 //! Two assignment paths (plus the RFC 20260730 undeclared-write
 //! ReferenceError lane, keyed by the target eid the checker marked —
@@ -154,7 +151,8 @@ pub(crate) fn lower(
         return lower_immutable_write_throw(ctx, value);
     }
     // `m = re.exec(t)` over a binding held as an exec record refills
-    // the record (`ssa_lower_exec_record`).
+    // the record (`ssa_lower_exec_record`). Records are locals; a guarded
+    // write's target is a module binding, so it never lands here.
     if let Some(v) = crate::ssa_lower_exec_record::try_assign(ctx, &name, value) {
         return v;
     }
@@ -191,6 +189,7 @@ fn lower_local_assign(ctx: &mut LowerCtx<'_>, name: String, value: ExprId) -> Op
     };
     crate::ssa_lower_binop::str_check::defer_rhs(ctx, &name, value);
     let v = lower_assign_rhs(ctx, snapshot.ty, value, (&name, false));
+    crate::ssa_lower_assign::run_store_check(ctx, value, &v);
     let v_ty = ctx.operand_ty(&v);
     // Same carve-out as the global lane: a view into a Str slot is
     // copied out and takes no share.
@@ -231,14 +230,11 @@ fn lower_local_assign(ctx: &mut LowerCtx<'_>, name: String, value: ExprId) -> Op
 }
 
 /// RHS lowering for an ident assignment — an ObjectLit entering an
-/// `any` slot promotes to the dynobj lane (mirror of `lower_as_cast`'s
-/// RFC 20260717-objlit-anylane-recv knife 2 promote and the let-decl
-/// P3.2 `let x: any = {...}` route): the struct lane would box an anon
-/// static-layout cell into the Any face, and every downstream Any
-/// consumer — defineProperty's kernel dynobj walk (silent corruption
-/// on the foreign layout), descriptor walks, any-member dispatch —
-/// needs the dynobj shape. The init and reassign forms of the same
-/// expression must land in the same lane.
+/// `any` slot promotes to the dynobj lane (as `lower_as_cast` and the
+/// let-decl `let x: any = {...}` route do): a struct cell boxed into the
+/// Any face would reach defineProperty's dynobj walk, descriptor walks
+/// and any-member dispatch on a foreign layout. The init and reassign
+/// forms of the same expression must land in the same lane.
 /// `binding` is the assigned name, and whether it is a module global.
 fn lower_assign_rhs(
     ctx: &mut LowerCtx<'_>,

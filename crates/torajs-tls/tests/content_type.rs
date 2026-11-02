@@ -4,7 +4,9 @@
 use torajs_crypto::Aead;
 use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::gcm::Aes128Gcm;
-use torajs_tls::record::{ContentType, HEADER_LEN, RecordCipher, RecordHeader};
+use torajs_tls::record::{
+    ContentType, HEADER_LEN, MAX_CIPHERTEXT_LEN, MAX_PLAINTEXT_LEN, RecordCipher, RecordHeader,
+};
 use torajs_tls::{AlertDescription, Error, MIN_BUFFER_LEN};
 
 const KEY: [u8; 16] = [0x0f; 16];
@@ -126,7 +128,7 @@ fn seal_refuses_change_cipher_spec_and_empty_non_application_content() {
 #[test]
 fn empty_alert_and_change_cipher_spec_fragments_are_rejected() {
     for (head, want) in [
-        ([0x14, 3, 3, 0, 0], Err(Error::EmptyFragment)),
+        ([0x14, 3, 3, 0, 0], Err(Error::BadChangeCipherSpec)),
         ([0x15, 3, 3, 0, 0], Err(Error::EmptyFragment)),
         ([0x16, 3, 3, 0, 0], Err(Error::EmptyFragment)),
         ([0x17, 3, 3, 0, 0], Ok(())),
@@ -135,6 +137,27 @@ fn empty_alert_and_change_cipher_spec_fragments_are_rejected() {
         let header = RecordHeader::parse(&head).unwrap();
         assert_eq!(header.check_plaintext(), want, "{head:?}");
     }
+}
+
+#[test]
+fn a_plaintext_change_cipher_spec_is_one_byte_long() {
+    for len in 0..=u16::MAX {
+        let [l0, l1] = len.to_be_bytes();
+        let Ok(header) = RecordHeader::parse(&[0x14, 3, 3, l0, l1]) else {
+            assert!(usize::from(len) > MAX_CIPHERTEXT_LEN);
+            continue;
+        };
+        let want = match usize::from(len) {
+            1 => Ok(()),
+            n if n > MAX_PLAINTEXT_LEN => Err(Error::RecordOverflow),
+            _ => Err(Error::BadChangeCipherSpec),
+        };
+        assert_eq!(header.check_plaintext(), want, "{len}");
+    }
+    assert_eq!(
+        Error::BadChangeCipherSpec.alert(),
+        Some(AlertDescription::UnexpectedMessage)
+    );
 }
 
 #[test]
@@ -161,4 +184,35 @@ fn outer_framing_rules() {
     // the legacy version is not checked (§5.1)
     let odd = RecordHeader::parse(&[0x15, 0xfe, 0xfd, 0, 2]).unwrap();
     assert_eq!(odd.legacy_version(), 0xfefd);
+}
+
+/// A record refused for its decrypted content leaves no plaintext in the
+/// caller's buffer, as a record that fails authentication does.
+#[test]
+fn refused_content_is_wiped_like_a_failed_tag() {
+    let secret = [0x5a, 0x5a, 0x5a];
+    let cases: [(Vec<u8>, Error); 3] = [
+        (
+            [&secret[..], &[0x14]].concat(),
+            Error::UnexpectedContentType,
+        ),
+        (
+            [&secret[..], &[0x99, 0]].concat(),
+            Error::UnexpectedContentType,
+        ),
+        (vec![0x16, 0, 0], Error::EmptyFragment),
+    ];
+    for (inner, err) in cases {
+        let mut rec = raw_record(&inner);
+        let len = rec.len();
+        assert_eq!(cipher().open(&mut rec).unwrap_err(), err);
+        assert!(
+            rec[HEADER_LEN..len - 16].iter().all(|&b| b == 0),
+            "{inner:?}"
+        );
+    }
+    // the same bytes in an accepted record stay in place
+    let mut rec = raw_record(&[0x5a, 0x5a, 0x5a, 0x17]);
+    let opened = cipher().open(&mut rec).unwrap();
+    assert_eq!(rec[opened.range()], secret);
 }

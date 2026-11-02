@@ -98,6 +98,12 @@ pub(super) fn slot_type_supported(
             // (§16.2.1.5.3), and its only reader and writer is the
             // candidate's `__dyn_eval_c<k>` — a named fn.
             || name.starts_with("__dyn_memo_")
+            // …and its namespace object `__dyn_ns_c<k>`, made at the
+            // program's start like a static namespace and answered by
+            // that same named fn once the body has run; a named fn in
+            // a user module reads it too, through the alias of an
+            // `import * as` over the candidate.
+            || name.starts_with("__dyn_ns_")
             // …and the import defer records and namespace objects: a
             // waiting module's `__defer_memo_<u>` holds its status and is
             // read by the evaluation functions of the modules importing

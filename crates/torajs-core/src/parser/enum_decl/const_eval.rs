@@ -86,7 +86,7 @@ impl Parser<'_> {
                 _ => None,
             },
             Expr::Unary { op, expr } => match (op, self.enum_const_eval(*expr, sc)?) {
-                (UnaryOp::Neg, Num(n)) => Some(Num(-n)),
+                (UnaryOp::Neg, Num(n)) => Some(Num(crate::ssa::fold_f64_result(-n))),
                 (UnaryOp::Plus, Num(n)) => Some(Num(n)),
                 (UnaryOp::BitNot, Num(n)) => Some(Num(f64::from(!to_int32(n)))),
                 _ => None,
@@ -158,7 +158,7 @@ fn binop(op: BinOp, l: EnumConst, r: EnumConst) -> Option<EnumConst> {
             let ia = to_int32(a);
             let ib = to_int32(b);
             let sh = (ib & 31) as u32;
-            Some(Num(match op {
+            Some(Num(crate::ssa::fold_f64_result(match op {
                 BinOp::Add => a + b,
                 BinOp::Sub => a - b,
                 BinOp::Mul => a * b,
@@ -175,7 +175,7 @@ fn binop(op: BinOp, l: EnumConst, r: EnumConst) -> Option<EnumConst> {
                 BinOp::Shr => f64::from(ia >> sh),
                 BinOp::UShr => f64::from((ia as u32) >> sh),
                 _ => return None,
-            }))
+            })))
         }
         _ => None,
     }

@@ -71,6 +71,7 @@ pub(super) fn lower_undeclared_write_throw(
 /// byte: `zzz is not defined` read back as `yzz is not defined`).
 fn lower_and_discard_rhs(ctx: &mut LowerCtx<'_>, value: ExprId) {
     let v = ctx.lower_expr(value);
+    crate::ssa_lower_assign::run_store_check(ctx, value, &v);
     let v_ty = ctx.operand_ty(&v);
     if !v_ty.is_copy() && ctx.expr_is_fresh_owned(value) {
         ctx.emit_drop_value(v, v_ty);

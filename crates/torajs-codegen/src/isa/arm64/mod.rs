@@ -52,7 +52,7 @@ pub use regs::Enc;
 
 use torajs_core::ssa::{FuncId, Function, TargetFacts};
 
-use super::Isa;
+use super::{Complete, Isa};
 use crate::CompiledFunction;
 use crate::compile::pin_reg::PinRole;
 use crate::compile::throw_reg::Role;
@@ -95,11 +95,9 @@ pub(crate) const OP_SCRATCH_LHS: Gpr = Arm64::RESERVED_OP_SCRATCH[0];
 pub(crate) const OP_SCRATCH_RHS: Gpr = Arm64::RESERVED_OP_SCRATCH[1];
 /// Tertiary GPR scratch for compound ops (e.g. SREM = SDIV+MSUB).
 pub(crate) const OP_SCRATCH_TMP: Gpr = Arm64::RESERVED_OP_SCRATCH[2];
-/// LS-3 spill-result scratch (GPR). When `Assignment::def_gpr`
-/// returns `(scratch, Some(off))`, the emitter writes its result
-/// into `OP_SCRATCH_RESULT_GPR` and then `STR scratch, [SP, #off]`.
-/// A reserved scratch (`Isa::RESERVED_OP_SCRATCH`), so the allocator
-/// never hands it to a live SSA value.
+/// LS-3 spill-result scratch (GPR): when `Assignment::def_gpr` returns
+/// `(scratch, Some(off))`, the emitter writes its result here and then
+/// `STR scratch, [SP, #off]`.
 pub(crate) const OP_SCRATCH_RESULT_GPR: Gpr = Arm64::RESERVED_OP_SCRATCH[3];
 /// FPR scratches for FP-side operand materialization.
 pub(crate) const FP_SCRATCH_LHS: Fpr = Arm64::FP_RESERVED_OP_SCRATCH[0];
@@ -112,11 +110,9 @@ pub(crate) fn write_u32(bytes: &mut Vec<u8>, word: u32) {
     bytes.extend_from_slice(&word.to_le_bytes());
 }
 
-/// LS-3 def-side spill: if `spill_off` is `Some(off)`, emit
-/// `STR scratch, [SP, #off]` — the result of the just-emitted
-/// instruction was written into `scratch` because the SSA value's
-/// allocator slot is a `Reg::SpillGpr`. No-op when the value lives
-/// in a real GPR (`spill_off == None`).
+/// LS-3 def-side spill: with `spill_off` = `Some(off)`, the result the
+/// last instruction wrote into `scratch` belongs in a `Reg::SpillGpr`
+/// slot: `STR scratch, [SP, #off]`.
 pub(crate) fn write_def_spill_gpr(bytes: &mut Vec<u8>, spill_off: Option<u32>, scratch: Gpr) {
     if let Some(off) = spill_off {
         slot::sp_str_x(bytes, scratch, off);
@@ -135,7 +131,7 @@ pub struct Arm64;
 
 impl Isa for Arm64 {
     /// x0..x7; x0 holds the integer / pointer return value.
-    const ARG_RET: &'static [Gpr] = &[
+    const ARG: &'static [Gpr] = &[
         Gpr::X0,
         Gpr::X1,
         Gpr::X2,
@@ -199,7 +195,7 @@ impl Isa for Arm64 {
     ];
 
     /// v0..v7; `v0` (`d0`) holds the f64 return value.
-    const FP_ARG_RET: &'static [Fpr] = &[
+    const FP_ARG: &'static [Fpr] = &[
         Fpr::V0,
         Fpr::V1,
         Fpr::V2,
@@ -249,6 +245,9 @@ impl Isa for Arm64 {
         Fpr::V15,
     ];
 
+    const RET: Gpr = Gpr::X0;
+    const FP_RET: Fpr = Fpr::V0;
+
     const THROW_REG: Gpr = Gpr::X21;
 
     const PIN_LEN: Gpr = Gpr::X27;
@@ -261,6 +260,8 @@ impl Isa for Arm64 {
         fp_default_nan: true,
     };
 
+    type Unsupported = core::convert::Infallible;
+
     // compile_with_role is the only caller: inlined there, the retry
     // keeps the shape it had before it moved here
     #[inline(always)]
@@ -270,16 +271,18 @@ impl Isa for Arm64 {
         facts: &ModuleFacts,
         frame: &FrameLayout,
         roles: (Role, PinRole),
-    ) -> EmittedBody {
+    ) -> Result<EmittedBody, Self::Unsupported> {
         // a TBZ / TBNZ that cannot reach its target: emit again without
         // them; a conditional branch that cannot (a body past 1 MiB): emit
         // again with every one in the long form
-        emit_body(func, alloc, facts, frame, roles, (true, false))
+        Ok(emit_body(func, alloc, facts, frame, roles, (true, false))
             .or_else(|| emit_body(func, alloc, facts, frame, roles, (false, false)))
             .or_else(|| emit_body(func, alloc, facts, frame, roles, (false, true)))
-            .expect("with long conditional branches every displacement fits")
+            .expect("with long conditional branches every displacement fits"))
     }
+}
 
+impl Complete for Arm64 {
     fn compile_module_function(
         func: &Function,
         id: FuncId,

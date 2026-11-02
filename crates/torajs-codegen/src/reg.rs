@@ -6,6 +6,8 @@
 //! registers are tracked separately because the encodings namespace
 //! them distinctly.
 
+use core::fmt;
+
 /// A register of the target's integer register file, by physical
 /// number. How an instruction encodes it is the ISA's business
 /// (`isa::arm64::Enc` for AArch64).
@@ -38,6 +40,19 @@ impl Fpr {
 
     pub(crate) const fn number(self) -> u8 {
         self.0
+    }
+}
+
+// target-neutral: an ISA's own names are its emitters' business
+impl fmt::Debug for Gpr {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "gpr{}", self.0)
+    }
+}
+
+impl fmt::Debug for Fpr {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "fpr{}", self.0)
     }
 }
 

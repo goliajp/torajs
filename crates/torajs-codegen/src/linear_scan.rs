@@ -30,7 +30,7 @@
 //!
 //! Alloca slot offsets, the `has_calls` flag and every call site's
 //! slot index come from one walk (`linear_scan_calls::scan_frame`);
-//! params take their AAPCS64 lanes (`X0..X7` and `V0..V7` counted
+//! params take their argument lanes (`I::ARG` and `I::FP_ARG` counted
 //! independently) from `linear_scan_lanes::param_lanes`.
 
 use torajs_core::ssa::block_freq::ENTRY_FREQ;
@@ -42,7 +42,7 @@ use crate::isa::Isa;
 use crate::linear_scan_calls::{
     CallCosts, FrameScan, collect_call_saves, crosses_call, crosses_call_from_entry, scan_frame,
 };
-use crate::linear_scan_lanes::{param_entries, param_lanes, ret_lane_free};
+use crate::linear_scan_lanes::{param_entries, param_lanes, read_arrivals, ret_lane_free};
 use crate::linear_scan_sweep::Sweep;
 use crate::live_ranges::LazyRanges;
 use crate::liveness::compute_liveness;
@@ -93,6 +93,8 @@ pub(crate) fn allocate_linear_scan_reserving<I: Isa>(
     let fixed = crate::compile::pin_reg::copy_fixed(&ret_vids, &pinned);
     let classes = build_copy_classes(func, &intervals, &blocks, &fixed, &call_sites, &widened);
     let (mut weights, units) = compute_spill_weights_with(func, inline, &alloca_offsets);
+    // params never join a copy class, so this reads their own uses
+    let read = read_arrivals::<I>(func, &param_arg_reg, &weights);
     classes.fold_into(&mut intervals, &mut weights);
     let ranges = LazyRanges::new(func, &blocks, &intervals, &classes);
     let call_costs = CallCosts::new(&call_sites, &call_rarity, &units);
@@ -135,7 +137,7 @@ pub(crate) fn allocate_linear_scan_reserving<I: Isa>(
         // exemption is only sound for the call's own result; for a
         // param it silently hands out a clobbered arg reg (post-
         // inline/slot-forward SSA exposed this: a param consumed
-        // after a leading call read garbage from x1).
+        // after a leading call read garbage from its arg register).
         let crossing = if param_arg_reg.contains_key(&vid) || stack_params.contains_key(&vid) {
             crosses_call_from_entry(interval, &call_sites)
         } else {
@@ -157,41 +159,26 @@ pub(crate) fn allocate_linear_scan_reserving<I: Isa>(
             continue;
         }
 
-        // Params first (they own a fixed AAPCS64 arg register on
+        // Params first (they own a fixed ABI arg register on
         // entry, even when also the ret value — matching the prior
         // Pass-B-then-Pass-C ordering).
         if let Some(&arg_reg) = param_arg_reg.get(&vid) {
-            if !crossing {
-                // Stays in its arg register; a pool register must not
-                // be handed out while the param is live.
-                sweep.by_value.insert(vid, arg_reg);
-                if sweep.claim(arg_reg) {
-                    sweep.activate(vid, interval, arg_reg);
-                }
-                continue;
-            }
-            // Crosses a call — the caller-saved arg register would be
-            // clobbered. Relocate to a callee-saved reg (or spill);
-            // entry moves are derived from final `by_value` after the
-            // sweep so a later `spill_at_active` eviction stays sound.
-            let dst = sweep.alloc_crossing(vid, interval, is_fp);
-            sweep.by_value.insert(vid, dst);
-            sweep.activate(vid, interval, dst);
+            sweep.home_param(vid, interval, (arg_reg, is_fp), crossing, &read);
             continue;
         }
 
-        // Ret values: when their interval doesn't cross a call, X0/V0
-        // is the ABI sink — we park them there directly and
-        // `emit_terminator::Ret` is a no-op move at the actual ret.
+        // Ret values: when their interval doesn't cross a call, the
+        // ISA's RET / FP_RET is the ABI sink — we park them there
+        // directly and `emit_terminator::Ret` is a no-op move.
         //
         // When the interval DOES cross a call (e.g. `return n + "x" +
         // "y"`, where the outer `__torajs_str_concat`'s result lives
-        // across a subsequent `__torajs_str_drop` BL before reaching
-        // the ret), X0/V0 is caller-saved and the intervening BL
-        // clobbers it — silently destroying the ret value. Allocate
-        // callee-saved instead; `emit_terminator::Ret` materializes
-        // the value into X0/V0 at the actual ret point (its
-        // idempotent `if src != X0/V0 { mov }` covers this).
+        // across a subsequent `__torajs_str_drop` call before reaching
+        // the ret), the return register is caller-saved and the
+        // intervening call clobbers it — silently destroying the ret
+        // value. Allocate callee-saved instead; `emit_terminator::Ret`
+        // materializes the value into the return register at the
+        // actual ret point (the move is skipped when already there).
         if ret_vids.contains(&vid) {
             if crossing {
                 let dst = if sweep.save_calls {
@@ -204,13 +191,13 @@ pub(crate) fn allocate_linear_scan_reserving<I: Isa>(
                 continue;
             }
             let reg = if is_fp {
-                Reg::Fpr(I::FP_ARG_RET[0])
+                Reg::Fpr(I::FP_RET)
             } else {
-                Reg::Gpr(I::ARG_RET[0])
+                Reg::Gpr(I::RET)
             };
-            // That lane belongs to the first param too — see
+            // That lane may belong to the first param too — see
             // `ret_lane_free` for why the sweep can't see the clash.
-            if ret_lane_free(func, reg, interval, &intervals, &sweep.by_value) {
+            if ret_lane_free::<I>(func, reg, interval, &intervals, &sweep.by_value) {
                 sweep.by_value.insert(vid, reg);
                 continue;
             }

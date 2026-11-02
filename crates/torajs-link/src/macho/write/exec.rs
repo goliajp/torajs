@@ -305,7 +305,7 @@ fn pad_to(buf: &mut Vec<u8>, target_len: usize) {
 mod tests {
     use super::*;
     use crate::resolve::SymTable;
-    use torajs_codegen::isa::{Arm64, Isa};
+    use torajs_codegen::isa::{Arm64, Complete};
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
         ValueInfo,

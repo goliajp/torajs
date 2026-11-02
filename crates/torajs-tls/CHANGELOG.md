@@ -23,12 +23,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `fragment_len`, `record_len`); `RecordCipher` (`aes_128_gcm`,
   `aes_256_gcm`, `chacha20_poly1305`, `sequence_number`, `seal`, `open`);
   `Opened` (`content_type`, `range`).
+- `key_schedule`: `HashAlgorithm` (sealed; `Sha256`, `Sha384`),
+  `MAX_HASH_LEN`, `EarlySecret` (`new`, `as_bytes`,
+  `into_handshake_secret`), `HandshakeSecret` (`as_bytes`,
+  `client_handshake_traffic_secret`, `server_handshake_traffic_secret`,
+  `into_master_secret`), `MasterSecret` (`as_bytes`,
+  `client_application_traffic_secret`,
+  `server_application_traffic_secret`, `exporter_master_secret`,
+  `resumption_master_secret`), `TrafficSecret` (`as_bytes`, `next`,
+  which consumes the current generation, `traffic_key`, `finished_key`),
+  `Suite` (`AES_128_GCM_SHA256` and `CHACHA20_POLY1305_SHA256` for
+  SHA-256, `AES_256_GCM_SHA384` for SHA-384, `from_cipher_suite`,
+  `cipher_suite`, `aead`; `traffic_key` takes one, so a suite of the
+  other hash does not compile), `TrafficKey` (`algorithm`, `key`, `iv`,
+  `record_cipher`), `FinishedKey` (`as_bytes`, `verify_data`, `verify`)
+  and `Secret` (`as_bytes`).
+- `client`: `ClientConfig` (`new`, `Default`, `Copy`, `Eq`, `Hash`,
+  `with_server_name`, `with_alpn`, `with_cipher_suites`,
+  `with_signature_schemes`, `with_middlebox_compatibility` and their
+  getters), `DnsName` (`new`, `TryFrom<&str>`, `as_str`, `AsRef<str>`,
+  `Copy`, `Display`; `Eq` and `Hash` ignore ASCII case) and
+  `ClientHello` (`new`, `config`, `random`, `legacy_session_id`,
+  `x25519_public_key`, `encode`, `encode_record`, `retry`, which checks
+  a `HelloRetryRequest` and writes the second `ClientHello`, and
+  `agree`, which checks a `ServerHello` and computes the shared secret).
+- `client`: `ServerHelloMessage` (`parse`; `ServerHello` and
+  `HelloRetryRequest` variants), `ServerHello` (`random`,
+  `legacy_session_id_echo`, `cipher_suite`, `key_share`),
+  `HelloRetryRequest` (`legacy_session_id_echo`, `cipher_suite`,
+  `selected_group`, `cookie`), `KeyShare` (`group`, `key_exchange`) and
+  `SharedSecret` (`as_bytes`; wiped on drop).
+- `key_schedule::Transcript` (`new`, `Default`, `Clone`, `after_retry`,
+  `update`, `hash`).
+- `NamedGroup` (non-exhaustive: `Secp256r1`, `X25519`) and
+  `SignatureScheme` (non-exhaustive: ECDSA P-256 / P-384, RSA-PSS and
+  PKCS #1 v1.5 with SHA-256, SHA-384 and SHA-512), each with `DEFAULT`,
+  `code`, `from_code`, `From<_> for u16` and `Display` with the IANA
+  names.
+- `CipherSuite` (non-exhaustive: `Aes128GcmSha256`, `Aes256GcmSha384`,
+  `ChaCha20Poly1305Sha256`; `DEFAULT`, `code`, `from_code`, `aead`,
+  `hash_len`, `From<CipherSuite> for u16`, `Display` with the IANA
+  names).
+- `record::AeadAlgorithm` (non-exhaustive, `key_len`).
 - `Alert` (`LEN`, `new`, `fatal`, `parse`, `encode`, `level`,
   `description`), `AlertLevel` and `AlertDescription` (non-exhaustive,
-  conversions from and to `u8`, equality and hashing by code, `Display`
-  with the RFC 8446 names).
+  conversions from and to `u8`, `Display` with the RFC 8446 names; codes
+  RFC 8446 does not name are held by `UnknownLevel` / `UnknownDescription`,
+  which only the `u8` conversion makes, so equality is equality of codes
+  and the named variants work as `match` patterns). A code a later
+  release gives a name to converts to that named variant instead of
+  `Unknown`, so the result of `From<u8>` for that code changes in a
+  minor release; code that matches on `Unknown` for a specific code
+  should compare the `u8` value instead.
 - `Error` (non-exhaustive: `DecodeError`, `UnexpectedContentType`,
   `RecordOverflow`, `BadRecordMac`, `MissingContentType`,
-  `EmptyFragment`, `SequenceExhausted`, `MessageTooLong`,
-  `BufferTooSmall`) and `Error::alert`.
+  `EmptyFragment`, `BadChangeCipherSpec`, `SequenceExhausted`,
+  `BadFinished`, `MessageTooLong`, `BufferTooSmall`,
+  `InvalidServerName`, `InvalidConfig`, `EntropyFailed`,
+  `UnexpectedMessage`, `IllegalParameter`, `UnsupportedExtension`,
+  `MissingExtension`, `ProtocolVersion`, `Downgrade`) and
+  `Error::alert`.
 - Dependency on `torajs-crypto`.

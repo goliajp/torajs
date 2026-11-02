@@ -1,0 +1,186 @@
+//! [`ClientConfig`], what a client offers in its `ClientHello`.
+
+use super::DnsName;
+use crate::cipher_suite::CipherSuite;
+use crate::error::Error;
+use crate::registry::SignatureScheme;
+
+/// What a client offers: the server name, ALPN protocols, cipher suites
+/// and signature schemes, and whether to use the middlebox compatibility
+/// mode of RFC 8446 §D.4.
+///
+/// The configuration borrows its lists and is `Copy`. Each setter checks
+/// its own input: no empty or repeated list entries, no ALPN name the
+/// extension cannot carry. The setters do not bound the size of the whole
+/// message, so a long ALPN list can still make
+/// [`ClientHello::encode`](super::ClientHello::encode) fail with
+/// [`Error::MessageTooLong`] when the extensions outgrow their two-byte
+/// length prefix, and
+/// [`ClientHello::encode_record`](super::ClientHello::encode_record) fail
+/// with it when the message is longer than one record (2^14 bytes). The
+/// groups are always X25519 and P-256 (see
+/// [`NamedGroup::DEFAULT`](crate::NamedGroup::DEFAULT)).
+///
+/// ```
+/// use torajs_tls::CipherSuite;
+/// use torajs_tls::client::{ClientConfig, DnsName};
+///
+/// const ALPN: &[&[u8]] = &[b"h2", b"http/1.1"];
+///
+/// let config = ClientConfig::new()
+///     .with_server_name(DnsName::new("example.com")?)
+///     .with_alpn(ALPN)?
+///     .with_cipher_suites(&[CipherSuite::ChaCha20Poly1305Sha256])?;
+/// assert_eq!(config.server_name().map(|n| n.as_str()), Some("example.com"));
+/// assert!(config.middlebox_compatibility());
+/// # Ok::<(), torajs_tls::Error>(())
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ClientConfig<'a> {
+    server_name: Option<DnsName<'a>>,
+    alpn: &'a [&'a [u8]],
+    cipher_suites: &'a [CipherSuite],
+    signature_schemes: &'a [SignatureScheme],
+    middlebox_compatibility: bool,
+}
+
+impl Default for ClientConfig<'_> {
+    fn default() -> Self {
+        ClientConfig::new()
+    }
+}
+
+impl<'a> ClientConfig<'a> {
+    /// No server name, no ALPN, [`CipherSuite::DEFAULT`],
+    /// [`SignatureScheme::DEFAULT`], and the middlebox compatibility mode
+    /// on.
+    #[must_use]
+    pub const fn new() -> Self {
+        ClientConfig {
+            server_name: None,
+            alpn: &[],
+            cipher_suites: CipherSuite::DEFAULT,
+            signature_schemes: SignatureScheme::DEFAULT,
+            middlebox_compatibility: true,
+        }
+    }
+
+    /// Sends `name` in the `server_name` extension (RFC 6066 §3).
+    #[must_use]
+    pub const fn with_server_name(self, name: DnsName<'a>) -> Self {
+        ClientConfig {
+            server_name: Some(name),
+            ..self
+        }
+    }
+
+    /// Offers `protocols` in the `application_layer_protocol_negotiation`
+    /// extension (RFC 7301), most preferred first. An empty list sends no
+    /// extension.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when a protocol name is empty or longer
+    /// than 255 bytes, a name appears twice, or the list does not fit in
+    /// its two-byte length prefix.
+    pub fn with_alpn(self, protocols: &'a [&'a [u8]]) -> Result<Self, Error> {
+        let mut total = 0usize;
+        for (i, p) in protocols.iter().enumerate() {
+            if p.is_empty() || p.len() > 255 || protocols[..i].contains(p) {
+                return Err(Error::InvalidConfig);
+            }
+            total += 1 + p.len();
+        }
+        if total > usize::from(u16::MAX) {
+            return Err(Error::InvalidConfig);
+        }
+        Ok(ClientConfig {
+            alpn: protocols,
+            ..self
+        })
+    }
+
+    /// Offers `suites`, most preferred first.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `suites` is empty or names a suite
+    /// twice.
+    pub fn with_cipher_suites(self, suites: &'a [CipherSuite]) -> Result<Self, Error> {
+        if !nonempty_and_distinct(suites) {
+            return Err(Error::InvalidConfig);
+        }
+        Ok(ClientConfig {
+            cipher_suites: suites,
+            ..self
+        })
+    }
+
+    /// Offers `schemes` in `signature_algorithms`, most preferred first.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`] when `schemes` is empty or names a scheme
+    /// twice.
+    pub fn with_signature_schemes(self, schemes: &'a [SignatureScheme]) -> Result<Self, Error> {
+        if !nonempty_and_distinct(schemes) {
+            return Err(Error::InvalidConfig);
+        }
+        Ok(ClientConfig {
+            signature_schemes: schemes,
+            ..self
+        })
+    }
+
+    /// Turns the middlebox compatibility mode (§D.4) on or off. When on,
+    /// the `ClientHello` carries a random 32-byte `legacy_session_id`;
+    /// when off, an empty one. The mode's other half, the dummy
+    /// `change_cipher_spec` record a client sends before its second
+    /// flight, is the job of the handshake state machine, not of this
+    /// value.
+    #[must_use]
+    pub const fn with_middlebox_compatibility(self, on: bool) -> Self {
+        ClientConfig {
+            middlebox_compatibility: on,
+            ..self
+        }
+    }
+
+    /// The name sent in `server_name`, if any.
+    #[must_use]
+    pub const fn server_name(&self) -> Option<DnsName<'a>> {
+        self.server_name
+    }
+
+    /// The ALPN protocols offered, most preferred first.
+    #[must_use]
+    pub const fn alpn(&self) -> &'a [&'a [u8]] {
+        self.alpn
+    }
+
+    /// The cipher suites offered, most preferred first.
+    #[must_use]
+    pub const fn cipher_suites(&self) -> &'a [CipherSuite] {
+        self.cipher_suites
+    }
+
+    /// The signature schemes offered, most preferred first.
+    #[must_use]
+    pub const fn signature_schemes(&self) -> &'a [SignatureScheme] {
+        self.signature_schemes
+    }
+
+    /// Whether the middlebox compatibility mode (§D.4) is on.
+    #[must_use]
+    pub const fn middlebox_compatibility(&self) -> bool {
+        self.middlebox_compatibility
+    }
+}
+
+fn nonempty_and_distinct<T: PartialEq>(items: &[T]) -> bool {
+    !items.is_empty()
+        && items
+            .iter()
+            .enumerate()
+            .all(|(i, item)| !items[..i].contains(item))
+}

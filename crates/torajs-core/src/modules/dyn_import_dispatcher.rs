@@ -7,13 +7,14 @@
 //! there.
 
 use crate::ast::{Ast, BinOp, Expr, Param, Stmt};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::dyn_import::{DISPATCHER_NAME, DynTarget};
 use super::dyn_import_eval::{DepCall, synth_eval_fn};
 use super::dyn_import_options::{
     push_json_request_arm, push_syntax_error_arm, synth_options_check,
 };
+use super::dyn_import_poison::Poisoned;
 
 /// Synthesize the dispatcher FnDecl:
 ///
@@ -22,7 +23,9 @@ use super::dyn_import_options::{
 ///   try {
 ///     const __s: any = String(__spec);
 ///     const __json: any = __torajs_dyn_import_options(__opts);
-///     if (__s === "<lit_0>") return Promise.resolve(__dyn_ns_c0);
+///     if (__s === "<lit_0>" && __json) throw new SyntaxError("…");
+///     if (__s === "<lit_0>") return Promise.resolve(undefined).then(() => __dyn_eval_c0());
+///     if (__s === "<lit_1>") throw new SyntaxError("…");  // its link fails
 ///     ...
 ///     throw new TypeError("Failed to resolve module specifier '" + __s + "'");
 ///   } catch (__e) {
@@ -33,9 +36,9 @@ use super::dyn_import_options::{
 ///
 /// The whole §13.3.10 abrupt surface funnels through ONE catch: a
 /// throwing `toString` (step 7) and the miss TypeError both land in
-/// `Promise.reject`, which is exactly IfAbruptRejectPromise. The
-/// namespace each eval fn answers is bound inside it, after the module
-/// body has run (`synth_eval_fn`).
+/// `Promise.reject`, which is exactly IfAbruptRejectPromise. Each eval
+/// fn answers the module's top-level namespace binding once the body
+/// has run (`synth_eval_fn`).
 ///
 /// The dispatcher plus, per loadable candidate, its evaluation
 /// function and the state object that memoizes it
@@ -44,9 +47,8 @@ use super::dyn_import_options::{
 pub(super) fn synth_dispatcher(
     ast: &mut Ast,
     table: &[(String, DynTarget)],
-    poisoned: &HashSet<String>,
+    poisoned: &Poisoned,
     eval_bodies: &HashMap<String, Vec<Stmt>>,
-    ns_fields: &HashMap<String, Vec<(String, String)>>,
     shared: &HashMap<String, String>,
     deps: Option<&HashMap<String, Vec<DepCall>>>,
 ) -> Vec<Stmt> {
@@ -86,7 +88,7 @@ pub(super) fn synth_dispatcher(
                 push_syntax_error_arm(ast, &mut body, cond, reason.clone());
                 continue;
             }
-            DynTarget::Namespace { ns, .. } if poisoned.contains(ns.as_str()) => {
+            DynTarget::Namespace { ns, .. } if !poisoned.mints_eval(ns) => {
                 push_syntax_error_arm(
                     ast,
                     &mut body,
@@ -113,13 +115,9 @@ pub(super) fn synth_dispatcher(
             .get(ns_name.as_str())
             .cloned()
             .unwrap_or_default();
-        let fields = ns_fields.get(ns_name.as_str()).cloned().unwrap_or_default();
-        let shared_alias = shared
-            .get(ns_name.as_str())
-            .filter(|earlier| !poisoned.contains(earlier.as_str()))
-            .map(String::as_str);
+        let shared_alias = super::namespace_objlit::shared_object(shared, poisoned, ns_name);
         let deps = deps.map(|d| d.get(ns_name.as_str()).map_or(&[][..], Vec::as_slice));
-        let eval_name = synth_eval_fn(ast, &mut out, ns_name, stmts, fields, shared_alias, deps);
+        let eval_name = synth_eval_fn(ast, &mut out, ns_name, stmts, shared_alias, deps);
         let promise_ident = ast.add_expr(Expr::Ident("Promise".to_string()));
         ast.synth_global_refs.insert(promise_ident);
         let resolve = ast.add_expr(Expr::Member {

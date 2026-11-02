@@ -1,8 +1,8 @@
 //! References to a repeat's alias binding follow the export's own
 //! binding.
 
-use crate::ast::{Ast, Stmt};
-use std::collections::HashSet;
+use crate::ast::{Ast, Expr, ExprId, Stmt};
+use std::collections::{HashMap, HashSet};
 
 /// §16.2.1 — an import binding is an indirect binding to the export's
 /// own binding, not a copy of its value. The `const later = first`
@@ -100,5 +100,76 @@ pub(in crate::modules) fn rebound(ast: &Ast, name: &str) -> bool {
             matches!(e, crate::ast::Expr::ArrowFn { params, body, .. }
                 if params.iter().any(|p| p.name == name)
                     || body.iter().any(|s| crate::ast::rebinds_in_stmt(s, name)))
+        })
+}
+
+/// The `const later = first` [`follow_aliases`] leaves over a binding
+/// initialized at its import (`Ast::deferred_inits`) would copy it at
+/// program start, in its dead zone. It is initialized where `first`
+/// is instead, right after it, and waits the way `first` does: its
+/// write joins `first`'s in the evaluation function, or, `first`'s
+/// never running (`Ast::unrun_inits`), it never runs either.
+pub(in crate::modules) fn defer_alias_copies(ast: &mut Ast, aliases: &[(String, String)]) {
+    if ast.deferred_inits.is_empty() {
+        return;
+    }
+    let mut after: HashMap<ExprId, Stmt> = HashMap::new();
+    for (later, first) in aliases {
+        if !ast.deferred_inits.contains_key(first) || ast.deferred_inits.contains_key(later) {
+            continue;
+        }
+        let Some(init) = alias_init(ast, later, first) else {
+            continue;
+        };
+        ast.deferred_inits.insert(later.clone(), init);
+        if ast.deferred_vars.contains(first) {
+            ast.deferred_vars.insert(later.clone());
+        }
+        if ast.unrun_inits.contains(first) {
+            ast.unrun_inits.insert(later.clone());
+            continue;
+        }
+        let first_write = crate::ast::ns_tdz_flag::init_write(ast, first)
+            .expect("defer_alias_copies: a deferred binding has its write or none runs");
+        let target = ast.add_expr(Expr::Ident(later.clone()));
+        let write = ast.add_expr(Expr::Assign {
+            target,
+            value: init,
+        });
+        ast.init_writes.insert(write);
+        ast.init_write_targets.insert(target);
+        let set = Stmt::Expr(write);
+        match after.remove(&first_write) {
+            Some(Stmt::Multi(mut v)) => {
+                v.push(set);
+                after.insert(first_write, Stmt::Multi(v));
+            }
+            Some(prev) => drop(after.insert(first_write, Stmt::Multi(vec![prev, set]))),
+            None => drop(after.insert(first_write, set)),
+        }
+    }
+    for s in ast.stmts.iter_mut() {
+        if after.is_empty() {
+            break;
+        }
+        crate::ast::ns_tdz_flag::set_after(s, &mut after);
+    }
+    assert!(
+        after.is_empty(),
+        "defer_alias_copies: an initializing write has no place"
+    );
+}
+
+/// The initializer of the top-level `const later = first`.
+fn alias_init(ast: &Ast, later: &str, first: &str) -> Option<ExprId> {
+    crate::ast::stmts_flat(&ast.stmts)
+        .into_iter()
+        .find_map(|s| match s {
+            Stmt::LetDecl { name, init, .. }
+                if name == later && matches!(ast.get_expr(*init), Expr::Ident(n) if n == first) =>
+            {
+                Some(*init)
+            }
+            _ => None,
         })
 }

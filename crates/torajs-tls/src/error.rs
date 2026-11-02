@@ -41,9 +41,15 @@ pub enum Error {
     /// A decrypted record with no non-zero byte, so no content type
     /// (§5.4).
     MissingContentType,
-    /// A handshake, alert or `change_cipher_spec` record with an empty
-    /// fragment (§5, §5.1). Only application data may be empty.
+    /// A handshake or alert record with an empty fragment (§5.1). Only
+    /// application data may be empty.
     EmptyFragment,
+    /// An unprotected `change_cipher_spec` record whose fragment is not
+    /// the single byte 0x01 (§5).
+    BadChangeCipherSpec,
+    /// The `verify_data` of a received `Finished` message is wrong
+    /// (§4.4.4).
+    BadFinished,
     /// The sequence number of a record key reached 2^64 - 1 (§5.3). No
     /// further record can be protected or opened under that key; the
     /// connection must be closed without an alert.
@@ -54,6 +60,41 @@ pub enum Error {
     /// An output buffer given by the caller is too small for what has to
     /// be written into it.
     BufferTooSmall,
+    /// A server name that cannot go in `server_name` (RFC 6066 §3).
+    InvalidServerName,
+    /// A client configuration that cannot be encoded: an empty list of
+    /// cipher suites or signature schemes, an item listed twice, a bad
+    /// ALPN protocol name, or an ALPN list longer than its two-byte length
+    /// prefix holds.
+    InvalidConfig,
+    /// The caller's entropy source failed.
+    EntropyFailed,
+    /// A handshake message that may not come at this point: a message
+    /// other than `ServerHello` where one is expected, or a second
+    /// `HelloRetryRequest` (§4.1.4).
+    UnexpectedMessage,
+    /// A field of a server's message holds a value the protocol forbids
+    /// there (§4.1.3, §4.1.4, §4.2): a `legacy_session_id_echo` other than
+    /// the one sent, a cipher suite or group that was not offered, a
+    /// `HelloRetryRequest` that would not change the `ClientHello`, a
+    /// malformed or invalid key share, a non-null compression method, a
+    /// version other than TLS 1.3 in `supported_versions`, an extension listed twice, or an extension
+    /// the client sends but that does not belong in this message.
+    IllegalParameter,
+    /// A server's message carries an extension the client did not offer
+    /// (§4.2).
+    UnsupportedExtension,
+    /// A `ServerHello` without a `key_share`, which a client that offers
+    /// no pre-shared key needs (§4.2.8, §9.2).
+    MissingExtension,
+    /// The server chose TLS 1.2 or earlier: its `ServerHello` has no
+    /// `supported_versions` extension (§4.2.1). This crate speaks only
+    /// TLS 1.3.
+    ProtocolVersion,
+    /// A `ServerHello` for TLS 1.2 or earlier whose `Random` ends with the
+    /// downgrade sentinel of §4.1.3: something between client and server
+    /// removed TLS 1.3 from the offer.
+    Downgrade,
 }
 
 impl Error {
@@ -61,7 +102,9 @@ impl Error {
     ///
     /// Errors caused by the caller ([`Error::MessageTooLong`],
     /// [`Error::BufferTooSmall`]) map to `internal_error`;
-    /// [`Error::SequenceExhausted`] maps to `None`. When
+    /// [`Error::SequenceExhausted`] maps to `None`, and so do the errors
+    /// that come before any message is sent ([`Error::InvalidServerName`],
+    /// [`Error::InvalidConfig`], [`Error::EntropyFailed`]). When
     /// [`RecordCipher::seal`](crate::record::RecordCipher::seal) refuses a
     /// record with [`Error::UnexpectedContentType`] or
     /// [`Error::EmptyFragment`], the caller broke the rule, and the alert
@@ -70,13 +113,23 @@ impl Error {
     pub const fn alert(&self) -> Option<AlertDescription> {
         Some(match self {
             Error::DecodeError => AlertDescription::DecodeError,
-            Error::UnexpectedContentType | Error::MissingContentType | Error::EmptyFragment => {
-                AlertDescription::UnexpectedMessage
-            }
+            Error::UnexpectedContentType
+            | Error::MissingContentType
+            | Error::EmptyFragment
+            | Error::BadChangeCipherSpec => AlertDescription::UnexpectedMessage,
             Error::RecordOverflow => AlertDescription::RecordOverflow,
             Error::BadRecordMac => AlertDescription::BadRecordMac,
-            Error::SequenceExhausted => return None,
+            Error::BadFinished => AlertDescription::DecryptError,
+            Error::SequenceExhausted
+            | Error::InvalidServerName
+            | Error::InvalidConfig
+            | Error::EntropyFailed => return None,
             Error::MessageTooLong | Error::BufferTooSmall => AlertDescription::InternalError,
+            Error::UnexpectedMessage => AlertDescription::UnexpectedMessage,
+            Error::IllegalParameter | Error::Downgrade => AlertDescription::IllegalParameter,
+            Error::UnsupportedExtension => AlertDescription::UnsupportedExtension,
+            Error::MissingExtension => AlertDescription::MissingExtension,
+            Error::ProtocolVersion => AlertDescription::ProtocolVersion,
         })
     }
 }
@@ -90,9 +143,20 @@ impl fmt::Display for Error {
             Error::BadRecordMac => "record failed authentication",
             Error::MissingContentType => "decrypted record has no content type",
             Error::EmptyFragment => "empty non-application-data record",
+            Error::BadChangeCipherSpec => "change_cipher_spec record other than the single byte 1",
+            Error::BadFinished => "finished verify_data does not match",
             Error::SequenceExhausted => "record sequence number exhausted",
             Error::MessageTooLong => "message too long for its length field",
             Error::BufferTooSmall => "buffer too small",
+            Error::InvalidServerName => "server name not allowed in server_name",
+            Error::InvalidConfig => "client configuration cannot be encoded",
+            Error::EntropyFailed => "entropy source failed",
+            Error::UnexpectedMessage => "handshake message not allowed here",
+            Error::IllegalParameter => "server message field holds a forbidden value",
+            Error::UnsupportedExtension => "server sent an extension that was not offered",
+            Error::MissingExtension => "server hello has no key_share",
+            Error::ProtocolVersion => "server chose a version before TLS 1.3",
+            Error::Downgrade => "server hello carries the TLS 1.3 downgrade sentinel",
         })
     }
 }

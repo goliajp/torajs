@@ -409,7 +409,7 @@ impl LowerCtx<'_> {
                 // f64 Value (FpToSi → poison for
                 // non-finite, hangs / corrupts).
                 if let Operand::ConstF64(n) = v {
-                    return Operand::ConstF64(-n);
+                    return Operand::ConstF64(crate::ssa::fold_f64_result(-n));
                 }
                 // Use -0.0 (not +0.0) as the LHS so the
                 // ±0 sign is preserved: IEEE 754 gives

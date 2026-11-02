@@ -14,9 +14,9 @@ use super::{NamedImport, default_binding};
 mod follow_aliases;
 mod shared_ns;
 mod walk_role;
-pub(super) use follow_aliases::{follow_aliases, rebound};
+pub(super) use follow_aliases::{defer_alias_copies, follow_aliases, rebound};
 use shared_ns::share_repeat_namespace;
-pub(super) use walk_role::{evaluation_role, walk_roles};
+pub(super) use walk_role::{candidate_alias, evaluation_role, walk_roles};
 
 /// The whole pre-walk alignment for one dequeued request: the
 /// repeat-visit shortcuts, the per-path injected-state filter, and

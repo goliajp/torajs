@@ -25,3 +25,5 @@ torajs-rc = { path = "../torajs-rc" }
 # Str header layout and the short-literal immediates the inline
 # append arm reads.
 torajs-str = { path = "../torajs-str" }
+# Instruction encodings of the x86-64 emitters.
+torajs-x86 = { path = "../torajs-x86" }

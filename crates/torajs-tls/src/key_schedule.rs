@@ -1,0 +1,245 @@
+//! The key schedule (RFC 8446 §7.1–§7.3, §4.4.4).
+//!
+//! Each stage of the schedule is a type of its own, and moving to the next
+//! stage consumes the previous value, which is wiped when the next one has
+//! been derived from it. A Rust move copies bytes, so copies of a secret
+//! that the compiler made on the stack before it was consumed are not
+//! wiped by this crate:
+//!
+//! ```text
+//! EarlySecret ──(ECDHE)──▶ HandshakeSecret ──▶ MasterSecret
+//!                              │                   │
+//!                              ▼                   ▼
+//!               client / server handshake   client / server application
+//!                       TrafficSecret         TrafficSecret, exporter and
+//!                                             resumption master secrets
+//! TrafficSecret ──▶ TrafficKey (key + IV) ──▶ RecordCipher
+//!               ──▶ FinishedKey (verify_data)
+//!               ──▶ next TrafficSecret (KeyUpdate)
+//! ```
+//!
+//! The hash is a type parameter: [`Sha256`] for `TLS_AES_128_GCM_SHA256`
+//! and `TLS_CHACHA20_POLY1305_SHA256`, [`Sha384`] for
+//! `TLS_AES_256_GCM_SHA384`. Record keys are derived for a [`Suite`],
+//! which exists only for the suites whose hash is the schedule's, so a
+//! key schedule cannot make keys for a suite of the other hash.
+//! Transcript hashes are passed in as computed by the caller over the
+//! handshake messages (§4.4.1), for which [`Transcript`] keeps the
+//! running hash, including the synthetic `message_hash` that replaces the
+//! first `ClientHello` after a `HelloRetryRequest`.
+//!
+//! Every secret is wiped when dropped, and `Debug` prints only the type.
+//!
+//! ```
+//! use torajs_crypto::Digest;
+//! use torajs_crypto::cpu::CpuFeatures;
+//! use torajs_crypto::sha2::Sha256;
+//! use torajs_tls::key_schedule::{EarlySecret, Suite};
+//!
+//! let shared_secret = [7u8; 32]; // from the key exchange
+//! let hello_hash = Sha256::digest(b"ClientHello...ServerHello");
+//! let hs = EarlySecret::<Sha256>::new().into_handshake_secret(&shared_secret);
+//! let server_hs = hs.server_handshake_traffic_secret(&hello_hash);
+//! let mut rx = server_hs
+//!     .traffic_key(Suite::AES_128_GCM_SHA256)
+//!     .record_cipher(CpuFeatures::compile_time());
+//! # let _ = &mut rx;
+//! let finished = server_hs.finished_key();
+//! let verify_data = finished.verify_data(&hello_hash);
+//! assert!(finished.verify(&hello_hash, &verify_data).is_ok());
+//! ```
+//!
+//! A suite of the other hash does not compile:
+//!
+//! ```compile_fail,E0308
+//! use torajs_crypto::sha2::Sha256;
+//! use torajs_tls::key_schedule::{EarlySecret, Suite};
+//!
+//! let hs = EarlySecret::<Sha256>::new().into_handshake_secret(&[7; 32]);
+//! let secret = hs.server_handshake_traffic_secret(&[0; 32]);
+//! let _ = secret.traffic_key(Suite::AES_256_GCM_SHA384);
+//! ```
+
+mod secret;
+mod suite;
+mod traffic;
+mod transcript;
+
+use torajs_crypto::Digest;
+use torajs_crypto::sha2::{Sha256, Sha384};
+
+pub use secret::Secret;
+use secret::labels;
+pub use suite::Suite;
+pub use traffic::{FinishedKey, TrafficKey, TrafficSecret};
+pub use transcript::Transcript;
+
+/// A hash TLS 1.3 runs its key schedule with: [`Sha256`] or [`Sha384`].
+///
+/// The trait is sealed; it cannot be implemented outside this crate.
+pub trait HashAlgorithm: Digest + sealed::Sealed {}
+
+impl HashAlgorithm for Sha256 {}
+impl HashAlgorithm for Sha384 {}
+
+mod sealed {
+    use torajs_crypto::Digest;
+    use torajs_crypto::sha2::{Sha256, Sha384};
+
+    /// Which hash a type is, for matching a cipher suite to it.
+    #[derive(Clone, Copy, Debug)]
+    pub enum HashId {
+        Sha256,
+        Sha384,
+    }
+
+    pub trait Sealed {
+        /// `Hash.length` as the one-byte length prefix of a hash-valued
+        /// `HkdfLabel` context.
+        const LEN_PREFIX: &'static [u8; 1];
+        /// The hash this type is.
+        const ID: HashId;
+    }
+
+    impl Sealed for Sha256 {
+        const LEN_PREFIX: &'static [u8; 1] = &[32];
+        const ID: HashId = HashId::Sha256;
+    }
+
+    impl Sealed for Sha384 {
+        const LEN_PREFIX: &'static [u8; 1] = &[48];
+        const ID: HashId = HashId::Sha384;
+    }
+
+    const _: () = assert!(Sha256::LEN_PREFIX[0] as usize == Sha256::OUTPUT_LEN);
+    const _: () = assert!(Sha384::LEN_PREFIX[0] as usize == Sha384::OUTPUT_LEN);
+    const _: () = assert!(Sha384::OUTPUT_LEN == super::MAX_HASH_LEN);
+}
+
+/// Longest output of a [`HashAlgorithm`]: SHA-384's 48 bytes.
+pub const MAX_HASH_LEN: usize = 48;
+
+/// The early secret (§7.1): `HKDF-Extract(0, 0)`, the start of the
+/// schedule when no pre-shared key is used.
+pub struct EarlySecret<H: HashAlgorithm>(Secret<H>);
+
+/// The handshake secret (§7.1), extracted from the (EC)DHE shared secret.
+pub struct HandshakeSecret<H: HashAlgorithm>(Secret<H>);
+
+/// The master secret (§7.1).
+pub struct MasterSecret<H: HashAlgorithm>(Secret<H>);
+
+impl<H: HashAlgorithm> EarlySecret<H> {
+    /// `HKDF-Extract(salt = 0, IKM = 0)`: the early secret with no
+    /// pre-shared key, where both are `Hash.length` zero bytes.
+    #[must_use]
+    pub fn new() -> Self {
+        EarlySecret(Secret::extract(&[], &[0; MAX_HASH_LEN][..H::OUTPUT_LEN]))
+    }
+
+    /// The secret's bytes.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
+
+    /// `HKDF-Extract(Derive-Secret(., "derived", ""), shared_secret)`: the
+    /// handshake secret. The early secret is wiped.
+    #[must_use]
+    pub fn into_handshake_secret(self, shared_secret: &[u8]) -> HandshakeSecret<H> {
+        HandshakeSecret(self.0.next_stage(shared_secret))
+    }
+}
+
+impl<H: HashAlgorithm> Default for EarlySecret<H> {
+    fn default() -> Self {
+        EarlySecret::new()
+    }
+}
+
+impl<H: HashAlgorithm> HandshakeSecret<H> {
+    /// The secret's bytes.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
+
+    /// `client_handshake_traffic_secret`:
+    /// `Derive-Secret(., "c hs traffic", ClientHello...ServerHello)`.
+    #[must_use]
+    pub fn client_handshake_traffic_secret(&self, transcript_hash: &H::Output) -> TrafficSecret<H> {
+        TrafficSecret::from_secret(self.0.derive(&labels::C_HS_TRAFFIC, transcript_hash))
+    }
+
+    /// `server_handshake_traffic_secret`:
+    /// `Derive-Secret(., "s hs traffic", ClientHello...ServerHello)`.
+    #[must_use]
+    pub fn server_handshake_traffic_secret(&self, transcript_hash: &H::Output) -> TrafficSecret<H> {
+        TrafficSecret::from_secret(self.0.derive(&labels::S_HS_TRAFFIC, transcript_hash))
+    }
+
+    /// `HKDF-Extract(Derive-Secret(., "derived", ""), 0)`: the master
+    /// secret. The handshake secret is wiped.
+    #[must_use]
+    pub fn into_master_secret(self) -> MasterSecret<H> {
+        MasterSecret(self.0.next_stage(&[0; MAX_HASH_LEN][..H::OUTPUT_LEN]))
+    }
+}
+
+impl<H: HashAlgorithm> MasterSecret<H> {
+    /// The secret's bytes.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
+
+    /// `client_application_traffic_secret_0`:
+    /// `Derive-Secret(., "c ap traffic", ClientHello...server Finished)`.
+    #[must_use]
+    pub fn client_application_traffic_secret(
+        &self,
+        transcript_hash: &H::Output,
+    ) -> TrafficSecret<H> {
+        TrafficSecret::from_secret(self.0.derive(&labels::C_AP_TRAFFIC, transcript_hash))
+    }
+
+    /// `server_application_traffic_secret_0`:
+    /// `Derive-Secret(., "s ap traffic", ClientHello...server Finished)`.
+    #[must_use]
+    pub fn server_application_traffic_secret(
+        &self,
+        transcript_hash: &H::Output,
+    ) -> TrafficSecret<H> {
+        TrafficSecret::from_secret(self.0.derive(&labels::S_AP_TRAFFIC, transcript_hash))
+    }
+
+    /// `exporter_master_secret`:
+    /// `Derive-Secret(., "exp master", ClientHello...server Finished)`.
+    #[must_use]
+    pub fn exporter_master_secret(&self, transcript_hash: &H::Output) -> Secret<H> {
+        self.0.derive(&labels::EXP_MASTER, transcript_hash)
+    }
+
+    /// `resumption_master_secret`:
+    /// `Derive-Secret(., "res master", ClientHello...client Finished)`.
+    #[must_use]
+    pub fn resumption_master_secret(&self, transcript_hash: &H::Output) -> Secret<H> {
+        self.0.derive(&labels::RES_MASTER, transcript_hash)
+    }
+}
+
+macro_rules! debug_type_name {
+    ($($ty:ident),*) => {$(
+        impl<H: HashAlgorithm> core::fmt::Debug for $ty<H> {
+            fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+                f.debug_struct(stringify!($ty)).finish_non_exhaustive()
+            }
+        }
+    )*};
+}
+
+debug_type_name!(EarlySecret, HandshakeSecret, MasterSecret);
+pub(crate) use debug_type_name;
+
+#[cfg(test)]
+mod tests;

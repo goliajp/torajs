@@ -127,14 +127,21 @@ impl RecordHeader {
 
     /// Checks the rules of an unprotected record (`TLSPlaintext`, §5.1).
     ///
+    /// A `change_cipher_spec` record must be one byte long (§5); that the
+    /// byte is 0x01 is for the caller to check once the fragment is in.
+    ///
     /// # Errors
     ///
     /// [`Error::RecordOverflow`] when the fragment exceeds
-    /// [`MAX_PLAINTEXT_LEN`]; [`Error::EmptyFragment`] for an empty
-    /// fragment of any type but application data.
+    /// [`MAX_PLAINTEXT_LEN`]; [`Error::BadChangeCipherSpec`] for a
+    /// `change_cipher_spec` fragment of any length but one;
+    /// [`Error::EmptyFragment`] for an empty handshake or alert fragment.
     pub fn check_plaintext(&self) -> Result<(), Error> {
         if self.fragment_len() > MAX_PLAINTEXT_LEN {
             return Err(Error::RecordOverflow);
+        }
+        if self.content_type == ContentType::ChangeCipherSpec && self.fragment_len() != 1 {
+            return Err(Error::BadChangeCipherSpec);
         }
         check_fragment(self.content_type, self.fragment_len())
     }

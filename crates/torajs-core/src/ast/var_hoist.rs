@@ -10,6 +10,8 @@ use super::var_hoist_recurse::hoist_recurse_stmt;
 use super::{Expr, ExprId, Stmt};
 
 mod destr_params;
+mod keeps_type;
+pub use keeps_type::{keeps_type, keeps_type_early};
 
 /// RFC 20260912-global-var-cell — how a script's top-level `var` name
 /// reached the global object, which decides the property's
@@ -312,52 +314,6 @@ pub(super) fn collect_and_rewrite_var(
                 init,
                 is_var: true,
             } => {
-                // P2.1 escape hatches — three cases where we don't
-                // hoist (treat as a regular block-scoped `let`):
-                //   1. User wrote an explicit type annotation
-                //      (`var arr: number[] = [...]`). The typed slot
-                //      can't carry the spec's pre-init undefined
-                //      (Type::Undefined doesn't fit Type::Array<Number>).
-                //   2. Init is a function/arrow expression. Hoisting
-                //      to Type::Any loses the FnSig and makes the
-                //      var uncallable (substrate: call-on-Any is P3).
-                //      `var f = function() {}; f()` pre-P2.1 worked
-                //      via let-aliasing; this keeps that path live.
-                //   3. (future) Init produces other types that lose
-                //      method dispatch when boxed (Array, Obj, etc.)
-                //      — covered by case 2's spirit; add cases as
-                //      they surface.
-                let init_keeps_type = match &exprs[init.0 as usize] {
-                    Expr::ArrowFn { .. } | Expr::Closure { .. } => true,
-                    // After lift_arrow_fns, capturing-less function
-                    // expressions become `Expr::Ident("__closure_N")`
-                    // pointing at the lifted FnDecl. That ident
-                    // resolves to a FnSig at the SSA layer, NOT to
-                    // a regular let-typed value, so hoisting to Any
-                    // would lose the call-site dispatch.
-                    Expr::Ident(n) if n.starts_with("__closure_") => true,
-                    // P5 — `var xs = [literal]` is the dominant
-                    // test262 / plain-JS pattern. Hoisting to
-                    // Type::Any made `xs.length` return "undefined"
-                    // (Member-on-Any with no length dispatch) — a
-                    // silent-wrong bug that gated every test262
-                    // case using `var arr = [...]` from passing.
-                    // Keep the typed Array<T> slot; pre-init read
-                    // returns the slot default (null) which is rare
-                    // enough that test coverage is happy with the
-                    // typed path. See `var-hoist-001` for the
-                    // pre-init undefined case (uses `var x = 1`,
-                    // Number, not Array).
-                    Expr::Array(_) => true,
-                    // Same fix for object literals — `var obj =
-                    // {a: 1}; obj.a` returned undefined under the
-                    // Any-promotion path because Member-on-Any
-                    // routes through dynobj_get which doesn't yet
-                    // resolve typed-struct fields. Keep the typed
-                    // Struct slot so direct field reads work.
-                    Expr::ObjectLit { .. } => true,
-                    _ => false,
-                };
                 // Rotation 205 — a re-declared name (either form
                 // already declared it: an escape-hatch `let` in this
                 // list, or a hoisted prelude slot in this fn)
@@ -384,7 +340,7 @@ pub(super) fn collect_and_rewrite_var(
                 // checker rejected a legal program (`var x: any; { var
                 // x = 3 }`, rotation 640). The annotation now rides the
                 // prelude slot like any other site's (last one wins).
-                if (type_ann.is_some() || init_keeps_type)
+                if keeps_type(type_ann.as_deref(), &exprs[init.0 as usize])
                     && !multi.contains(&name)
                     && !redeclared
                     && !nested

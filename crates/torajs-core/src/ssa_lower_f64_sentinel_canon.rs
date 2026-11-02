@@ -42,7 +42,7 @@ use crate::ssa_lower_undef_f64_source::F64_UNDEF_SENTINEL_BITS;
 /// `0.0 / 0.0` and what every payload-free NaN in the engine looks
 /// like. Written as bits and bitcast rather than `f64::NAN` so the
 /// pattern survives any float-constant handling on the way down.
-const PLAIN_QNAN_BITS: i64 = 0x7FF8_0000_0000_0000u64 as i64;
+const PLAIN_QNAN_BITS: i64 = crate::ssa::DEFAULT_NAN_BITS as i64;
 
 impl LowerCtx<'_> {
     /// Whether this F64 operand wears the `undefined` sentinel's bit

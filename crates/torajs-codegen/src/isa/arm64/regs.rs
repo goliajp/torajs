@@ -1,7 +1,5 @@
 //! AArch64 register names over the target-neutral register numbers.
 
-use core::fmt;
-
 use crate::reg::{Fpr, Gpr};
 
 impl Gpr {
@@ -100,21 +98,5 @@ impl Enc for Gpr {
 impl Enc for Fpr {
     fn idx(self) -> u32 {
         self.number() as u32
-    }
-}
-
-impl fmt::Debug for Gpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.number() {
-            31 => f.write_str("SP"),
-            32 => f.write_str("XZR"),
-            n => write!(f, "X{n}"),
-        }
-    }
-}
-
-impl fmt::Debug for Fpr {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "V{}", self.number())
     }
 }

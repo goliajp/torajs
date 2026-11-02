@@ -40,7 +40,7 @@ pub(in crate::ast) fn rewrite_sites(ast: &mut Ast, sites: Vec<Site>, name: &str,
 /// and dead arm (itself a copy) and its live arm reads the binding, the
 /// guarded read's shape, in place of storing to it. Copying the whole
 /// write would double the copy at every level of `x = x = v`.
-pub(in crate::ast) fn dead_copy(ast: &mut Ast, value: ExprId, done: &[(ExprId, ExprId)]) -> ExprId {
+fn dead_copy(ast: &mut Ast, value: ExprId, done: &[(ExprId, ExprId)]) -> ExprId {
     for &(node, live) in done {
         let Expr::Assign { target, .. } = ast.exprs[live.0 as usize] else {
             unreachable!("tdz flag: a rewritten write's live arm is the write")
@@ -79,8 +79,8 @@ fn rewrite_site(
         }
         Site::Write { assign, value } => {
             // `flag ? (x = v) : (v, raise)` — the right-hand side is
-            // evaluated on both arms (§13.15.2 step 1.f precedes the
-            // PutValue that throws), the dead arm on its own copy.
+            // evaluated on both arms (§13.15.2 step 1.d precedes the
+            // PutValue of step 1.e that throws), the dead arm on its own copy.
             let cond = ast.add_expr(Expr::Ident(flag.to_string()));
             let target = ast.add_expr(Expr::Ident(name.to_string()));
             let then_branch = ast.add_expr(Expr::Assign { target, value });

@@ -21,8 +21,9 @@
 //! (`cvttsd2si32_rx`, `cvtsi2sd32_xr`), where it is the width of the
 //! integer operand, source or destination; a digit after the operand
 //! letters, as in `mov_ri32` and `mov_mi32`, is the immediate's width.
-//! `rel32` names a pc-relative target field, and `cc` in a name takes a
-//! [`Cond`] as the first argument.
+//! `rel32` names a pc-relative target field, `rel8` a one-byte
+//! displacement from the end of the instruction, and `cc` in a name
+//! takes a [`Cond`] as the first argument.
 //! A 32-bit form that writes a register zeroes its upper half, as the
 //! hardware does.
 //!
@@ -40,8 +41,9 @@
 //! - logic: `and` `or` `xor` like `add`; `not_r`; `shl` `shr` `sar`
 //!   as `_ri` and `_rcl`; `bsf_rr` `bsr_rr` `popcnt_rr`; `bt_ri`;
 //!   `cmovcc_rr` `cmovcc_rm`; each also in 32 bits; and `setcc8_r`
-//! - control flow: `jmp_rel32` `jcc_rel32` `call_rel32` `jmp_r`
-//!   `call_r` `ret` `push_r` `pop_r` `nop` (1 to 9 bytes) `ud2` `int3`
+//! - control flow: `jmp_rel8` `jcc_rel8` `jmp_rel32` `jcc_rel32`
+//!   `call_rel32` `jmp_r` `call_r` `ret` `push_r` `pop_r` `nop` (1 to 9
+//!   bytes) `ud2` `int3`
 //! - scalar double: `movsd_xm` `movsd_mx` `movsd_xx` `movapd_xx`
 //!   `movq_xr` `movq_rx`; `addsd` `subsd` `mulsd` `divsd` `sqrtsd`
 //!   `ucomisd` `andpd` `andnpd` `orpd` `xorpd`, each `_xx` and `_xm`;
@@ -87,7 +89,8 @@ mod simd;
 mod sse;
 
 pub use ctrl::{
-    call_r, call_rel32, int3, jcc_rel32, jmp_r, jmp_rel32, nop, pop_r, push_r, ret, ud2,
+    call_r, call_rel32, int3, jcc_rel8, jcc_rel32, jmp_r, jmp_rel8, jmp_rel32, nop, pop_r, push_r,
+    ret, ud2,
 };
 pub use insn::{Insn, patch_rel32};
 pub use int_arith::{

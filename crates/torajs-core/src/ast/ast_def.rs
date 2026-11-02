@@ -1397,23 +1397,26 @@ pub struct Ast {
     /// candidate collection and `__torajs_dyn_import` dispatcher
     /// synthesis, so a program without dynamic import pays nothing.
     pub dyn_import_present: bool,
-    /// Initializers of a dynamic-import candidate's single-name `let` / `const`, by landed
-    /// name, run when the import is evaluated (§16.2.1.5.3); the declaration keeps one for
-    /// its type and only reserves the slot, and the binding is dead until its write runs.
+    /// Initializers of the single-name declarations of a module only an import() reaches, by name,
+    /// run at the import (§16.2.1.5.3); the declaration keeps one for its type.
     pub deferred_inits: std::collections::HashMap<String, ExprId>,
-    /// The `Assign` of each such initialization: the one write a `const` takes.
+    /// Those of them that are typed `var`s: no dead zone, read as a hoisted typed `var` reads.
+    pub deferred_vars: std::collections::HashSet<String>,
+    /// Those of them whose write is in no evaluation function: the module holding it never
+    /// evaluates, as its link fails (§16.2.1.5.3), so the binding stays in its dead zone.
+    pub unrun_inits: std::collections::HashSet<String>,
+    /// The `Assign` of each initialization: the one write a `const` takes.
     pub init_writes: std::collections::HashSet<ExprId>,
     /// The target `Ident` of each write in [`Ast::init_writes`].
     pub init_write_targets: std::collections::HashSet<ExprId>,
-    /// Byte range of each class declaration (`class` keyword through
-    /// the body's closing brace), keyed by class name. Feeds the
-    /// §20.2.3.5 class-constructor toString source: the class-register
-    /// lowering interns the type-erased slice and hands it to the
-    /// runtime's per-tag source table. Nested parses (lib / eval /
-    /// builtin injection) never keep entries here — `parse_into`
-    /// drops what they add, since their spans index the wrong source
-    /// text (the same mismatch `clear_injected_spans` guards) — so
-    /// those classes answer the native form.
+    /// Every other write to such a binding (`Assign`), and the dead-zone check its lowering
+    /// runs between the right-hand side and the store (§13.15.2 step 1.e).
+    pub guarded_writes: std::collections::HashMap<ExprId, ExprId>,
+    /// Byte range of each class declaration (`class` keyword through the body's closing
+    /// brace), keyed by class name: the §20.2.3.5 class-constructor toString source, which
+    /// the class-register lowering hands to the runtime's per-tag source table. Nested
+    /// parses (lib / eval / builtin injection) keep no entries — `parse_into` drops them,
+    /// as their spans index another source text — so those classes answer the native form.
     pub class_decl_spans: std::collections::HashMap<String, crate::lexer::Span>,
     /// RFC 20260921 — the same spans keyed by `decl_id`. Two classes
     /// may share a NAME, and the second parsed overwrote the first, so

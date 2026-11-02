@@ -31,6 +31,7 @@
 use std::collections::HashMap;
 
 use crate::ast::{Ast, Expr, ExprId, Stmt};
+use crate::ssa_lower_deep_clone_expr::deep_clone_expr;
 
 /// A demoted speculative `__cm_` rewrite gets the ALT node's shape
 /// back at the CALL ExprId, and lowering consults the call id — so
@@ -119,6 +120,19 @@ pub(crate) fn carry(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]) {
     owned_ast.field_default_objlits.extend(owners);
     carry_optchain(owned_ast, id_map);
     carry_rest_packed(owned_ast, id_map);
+    carry_guarded_writes(owned_ast, id_map);
+}
+
+/// `guarded_writes` — a cloned write keeps its dead-zone check, on a
+/// copy of its own: the check is no child of the body, and one id read
+/// from two bodies is the collision a clone exists to avoid.
+pub(crate) fn carry_guarded_writes(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]) {
+    for &(old, new) in id_map {
+        if let Some(&ok) = owned_ast.guarded_writes.get(&old) {
+            let copy = deep_clone_expr(owned_ast, &mut Vec::new(), ok);
+            owned_ast.guarded_writes.insert(new, copy);
+        }
+    }
 }
 
 /// `rest_packed_sites` / `rest_packed_from` — a cloned body reproduces

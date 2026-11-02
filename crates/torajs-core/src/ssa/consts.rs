@@ -67,3 +67,23 @@ pub const HEADER_FLAGS_COLLECTOR: u16 = torajs_rc::FLAG_BUFFERED | torajs_rc::CO
 /// half, as the inline element read tests it (`and word, mask` then
 /// `icmp eq` against this).
 pub const HEADER_WORD_ARR_ANY: i64 = (torajs_rc::FLAG_ARR_ANY as i64) << 48;
+
+/// The quiet NaN an AArch64 FP instruction returns under FPCR.DN,
+/// which the program entry selects: every NaN arithmetic produces at
+/// run time has exactly these bits, whatever payload its operands
+/// carried.
+pub const DEFAULT_NAN_BITS: u64 = 0x7FF8_0000_0000_0000;
+
+/// An f64 computed at compile time, as the machine would have
+/// produced it. Host f64 arithmetic propagates an operand's NaN
+/// payload, and a payload is not inert here: the F64 `undefined`
+/// sentinel is a NaN with one, so folding `undefined + 1` on the host
+/// would hand back `undefined` where the instruction gives a plain
+/// NaN. Every constant fold of an f64 result goes through this.
+pub fn fold_f64_result(x: f64) -> f64 {
+    if x.is_nan() {
+        f64::from_bits(DEFAULT_NAN_BITS)
+    } else {
+        x
+    }
+}

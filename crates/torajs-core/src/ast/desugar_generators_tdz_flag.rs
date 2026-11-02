@@ -11,7 +11,7 @@ use super::tdz_reads::collect_bound_names;
 use super::{Ast, Expr, ExprId, Param, Stmt};
 
 mod rewrite;
-pub(super) use rewrite::{dead_copy, rewrite_sites};
+pub(super) use rewrite::rewrite_sites;
 
 /// Entry — settle the closure reads of every binding `body` declares.
 pub(super) fn flag_closure_reads(ast: &mut Ast, body: &mut Vec<Stmt>) {

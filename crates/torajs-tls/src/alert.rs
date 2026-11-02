@@ -1,7 +1,6 @@
 //! Alert messages (RFC 8446 §6).
 
 use core::fmt;
-use core::hash::{Hash, Hasher};
 
 use crate::error::Error;
 
@@ -9,37 +8,39 @@ macro_rules! alert_descriptions {
     ($($(#[$doc:meta])* $variant:ident = $code:literal, $name:literal;)*) => {
         /// The `AlertDescription` of an alert (RFC 8446 §6).
         ///
-        /// Every value of a byte maps to a description: the ones RFC 8446
-        /// names get a variant of their own, any other value is kept in
-        /// [`AlertDescription::Unknown`]. RFC 8446 §6 has unknown
+        /// Every value of a byte maps to exactly one description: the ones
+        /// RFC 8446 names get a variant of their own, any other value is
+        /// kept in [`AlertDescription::Unknown`]. RFC 8446 §6 has unknown
         /// descriptions treated as error alerts.
         ///
-        /// Equality and hashing are by code. An `Unknown` carrying a named
-        /// code, which [`From<u8>`] never produces, equals the named
-        /// variant.
+        /// An `Unknown` never holds a named code, so two descriptions are
+        /// equal exactly when their codes are, and the constants can be
+        /// used as `match` patterns.
         ///
         /// ```
         /// use torajs_tls::AlertDescription;
         ///
         /// assert_eq!(AlertDescription::from(50), AlertDescription::DecodeError);
         /// assert_eq!(u8::from(AlertDescription::BadRecordMac), 20);
-        /// assert_eq!(AlertDescription::from(255), AlertDescription::Unknown(255));
-        /// assert_eq!(AlertDescription::Unknown(20), AlertDescription::BadRecordMac);
+        /// let AlertDescription::Unknown(unknown) = AlertDescription::from(255) else {
+        ///     unreachable!()
+        /// };
+        /// assert_eq!(unknown.code(), 255);
         /// assert_eq!(AlertDescription::CloseNotify.to_string(), "close_notify");
         /// ```
         #[non_exhaustive]
-        #[derive(Clone, Copy, Debug)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         pub enum AlertDescription {
             $($(#[$doc])* $variant,)*
             /// A code RFC 8446 does not name.
-            Unknown(u8),
+            Unknown(UnknownDescription),
         }
 
         impl From<u8> for AlertDescription {
             fn from(code: u8) -> Self {
                 match code {
                     $($code => AlertDescription::$variant,)*
-                    other => AlertDescription::Unknown(other),
+                    other => AlertDescription::Unknown(UnknownDescription(other)),
                 }
             }
         }
@@ -48,7 +49,7 @@ macro_rules! alert_descriptions {
             fn from(description: AlertDescription) -> u8 {
                 match description {
                     $(AlertDescription::$variant => $code,)*
-                    AlertDescription::Unknown(code) => code,
+                    AlertDescription::Unknown(unknown) => unknown.0,
                 }
             }
         }
@@ -58,7 +59,7 @@ macro_rules! alert_descriptions {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 match self {
                     $(AlertDescription::$variant => f.write_str($name),)*
-                    AlertDescription::Unknown(code) => write!(f, "unknown({code})"),
+                    AlertDescription::Unknown(unknown) => write!(f, "unknown({})", unknown.0),
                 }
             }
         }
@@ -123,17 +124,34 @@ alert_descriptions! {
     NoApplicationProtocol = 120, "no_application_protocol";
 }
 
-impl PartialEq for AlertDescription {
-    fn eq(&self, other: &Self) -> bool {
-        u8::from(*self) == u8::from(*other)
+/// An alert description code RFC 8446 does not name, held by
+/// [`AlertDescription::Unknown`].
+///
+/// Only [`AlertDescription::from`] makes one, so it never holds a code
+/// that has a variant of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct UnknownDescription(u8);
+
+impl UnknownDescription {
+    /// The code.
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        self.0
     }
 }
 
-impl Eq for AlertDescription {}
+/// An alert level code RFC 8446 does not name, held by
+/// [`AlertLevel::Unknown`].
+///
+/// Only [`AlertLevel::from`] makes one, so it is never 1 or 2.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct UnknownLevel(u8);
 
-impl Hash for AlertDescription {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        u8::from(*self).hash(state);
+impl UnknownLevel {
+    /// The code.
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        self.0
     }
 }
 
@@ -143,25 +161,25 @@ impl Hash for AlertDescription {
 /// alert other than `close_notify` and `user_canceled` is an error alert
 /// whatever level it carries. The level is kept for completeness.
 ///
-/// Equality and hashing are by code, as for [`AlertDescription`].
+/// As for [`AlertDescription`], an `Unknown` never holds a named code, so
+/// two levels are equal exactly when their codes are.
 ///
 /// ```
 /// use torajs_tls::AlertLevel;
 ///
 /// assert_eq!(AlertLevel::from(2), AlertLevel::Fatal);
 /// assert_eq!(u8::from(AlertLevel::Warning), 1);
-/// assert_eq!(AlertLevel::from(7), AlertLevel::Unknown(7));
-/// assert_eq!(AlertLevel::Unknown(2), AlertLevel::Fatal);
+/// assert!(matches!(AlertLevel::from(7), AlertLevel::Unknown(u) if u.code() == 7));
 /// ```
 #[non_exhaustive]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AlertLevel {
     /// `warning(1)`.
     Warning,
     /// `fatal(2)`.
     Fatal,
     /// A code RFC 8446 does not name.
-    Unknown(u8),
+    Unknown(UnknownLevel),
 }
 
 impl From<u8> for AlertLevel {
@@ -169,7 +187,7 @@ impl From<u8> for AlertLevel {
         match code {
             1 => AlertLevel::Warning,
             2 => AlertLevel::Fatal,
-            other => AlertLevel::Unknown(other),
+            other => AlertLevel::Unknown(UnknownLevel(other)),
         }
     }
 }
@@ -179,22 +197,8 @@ impl From<AlertLevel> for u8 {
         match level {
             AlertLevel::Warning => 1,
             AlertLevel::Fatal => 2,
-            AlertLevel::Unknown(code) => code,
+            AlertLevel::Unknown(unknown) => unknown.0,
         }
-    }
-}
-
-impl PartialEq for AlertLevel {
-    fn eq(&self, other: &Self) -> bool {
-        u8::from(*self) == u8::from(*other)
-    }
-}
-
-impl Eq for AlertLevel {}
-
-impl Hash for AlertLevel {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        u8::from(*self).hash(state);
     }
 }
 

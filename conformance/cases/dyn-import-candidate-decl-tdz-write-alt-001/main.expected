@@ -1,0 +1,19 @@
+sync
+side
+threw ReferenceError Cannot access 'y' before initialization.
+tag a
+threw ReferenceError Cannot access 't' before initialization.
+side
+threw ReferenceError Cannot access 'y' before initialization.
+tag a
+tag a!
+threw ReferenceError Cannot access 's' before initialization.
+a!
+side
+tag a
+tag a!
+tag a!!
+tag a!!!
+1 1 a!!!! a!!!
+5 10
+ok 10 a!!!!

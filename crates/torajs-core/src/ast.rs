@@ -277,7 +277,7 @@ mod nested_fns_top;
 mod nested_fns_walk;
 pub(crate) mod new_target_param;
 mod ns_alias;
-mod ns_tdz_flag;
+pub(crate) mod ns_tdz_flag;
 pub(crate) mod objlit_nominal;
 mod objlit_nominal_anylane;
 mod objlit_nominal_degraded;
@@ -488,7 +488,7 @@ pub use tdz_reads::mark_tdz_reads;
 pub use this_param::bind_this_param;
 pub use toplevel_this::rewrite_toplevel_this;
 pub use uninit_let::desugar_uninit_let;
-pub use var_hoist::{ScriptGlobalVar, desugar_var_hoist};
+pub use var_hoist::{ScriptGlobalVar, desugar_var_hoist, keeps_type_early};
 pub use vtable_slot::{
     hierarchy_root, join_vtable_slot_params, join_vtable_slot_returns, move_disagreeing_defaults,
 };

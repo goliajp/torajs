@@ -5,13 +5,13 @@ use std::collections::{HashMap, HashSet};
 /// (`ast.ns_binding_fields`) whose fields lower to cells over their
 /// global slots rather than plain copies: the MUTABLE ones — `let` /
 /// `var` declarations, which a module may reassign after the object
-/// is built — and the ones a top-level literal names before their
-/// declaration (the entry's own namespace, built at the program's
-/// head over bindings the entry declares further down: a copy would
-/// read the dead zone), or over one whose initialization waits for
-/// its import (`Ast::deferred_inits`). An immutable export declared
-/// and initialized before its literal never changes, so its field
-/// stays a plain copy.
+/// is built — the ones whose initialization waits for their import
+/// (`Ast::deferred_inits`), and the ones a top-level literal names
+/// before their declaration (the entry's own namespace, built at the
+/// program's head over bindings the entry declares further down: a
+/// copy would read the dead zone). An immutable export declared and
+/// initialized before its literal never changes, so its field stays a
+/// plain copy.
 pub fn ns_live_exports(ast: &Ast) -> HashSet<String> {
     let stmts = crate::ast::toplevel_stmts_flat(ast);
     let mut decls: HashMap<&str, (usize, bool)> = HashMap::new();
@@ -30,7 +30,12 @@ pub fn ns_live_exports(ast: &Ast) -> HashSet<String> {
         .ns_binding_fields
         .iter()
         .filter_map(|eid| match ast.get_expr(*eid) {
-            Expr::Ident(n) if decls.get(n.as_str()).is_some_and(|d| d.1) => Some(n.clone()),
+            Expr::Ident(n)
+                if decls.get(n.as_str()).is_some_and(|d| d.1)
+                    || ast.deferred_inits.contains_key(n) =>
+            {
+                Some(n.clone())
+            }
             _ => None,
         })
         .collect();
@@ -47,8 +52,7 @@ pub fn ns_live_exports(ast: &Ast) -> HashSet<String> {
         for (_, v) in fields {
             if let Expr::Ident(n) = ast.get_expr(*v)
                 && ast.ns_binding_fields.contains(v)
-                && (decls.get(n.as_str()).is_some_and(|d| d.0 > i)
-                    || ast.deferred_inits.contains_key(n))
+                && decls.get(n.as_str()).is_some_and(|d| d.0 > i)
             {
                 live.insert(n.clone());
             }

@@ -1493,6 +1493,7 @@ dependencies = [
  "torajs-promise",
  "torajs-rc",
  "torajs-str",
+ "torajs-x86",
 ]
 
 [[package]]

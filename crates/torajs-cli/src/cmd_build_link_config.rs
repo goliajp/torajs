@@ -17,7 +17,7 @@ use crate::cmd_build_synthesize::{
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::ModuleFacts;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::isa::Isa;
+use torajs_codegen::isa::Complete;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_core::ssa::{FuncId, Module, THEN_TWINS_TABLE};
 use torajs_link::format::ObjectFormat;
@@ -44,7 +44,7 @@ use torajs_link::resolve::SymTable;
 /// so the link layer resolves through the archive symbol table
 /// (`___torajs_*` with Apple's `_` prefix). Mirrors how LLVM/clang
 /// distinguishes external declarations from internal definitions.
-fn compile_module_funcs<F: ObjectFormat, I: Isa>(
+fn compile_module_funcs<F: ObjectFormat, I: Complete>(
     ssa_module: &Module,
 ) -> (Vec<CompiledFunction>, Arc<UserLoops>) {
     // Indexed by FuncId, like the `funcs` vec below.
@@ -114,7 +114,7 @@ fn reads_process_args(funcs: &[CompiledFunction]) -> bool {
     })
 }
 
-pub(crate) fn build_link_config<F: ObjectFormat, I: Isa>(
+pub(crate) fn build_link_config<F: ObjectFormat, I: Complete>(
     ssa_module: &Module,
     image: &'static [u8],
     dead_strip: bool,
