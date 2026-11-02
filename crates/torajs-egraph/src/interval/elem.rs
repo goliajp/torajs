@@ -144,13 +144,18 @@ pub(super) fn analyze(func: &Function, callee_names: &[String], header: bool) ->
     if callee_names.is_empty() {
         return None;
     }
-    // with no allocation call there is no root but a frame cell
-    let some_alloc = || {
-        func.blocks.iter().flat_map(|b| &b.insts).any(|i| {
-            matches!(&i.kind, InstKind::Call(f, _) if allocates(name_of(callee_names, *f), header))
-        })
-    };
-    if !header && !some_alloc() {
+    // a root is an allocation's result or, for the header passes, a
+    // frame cell: a function with neither has none
+    let some_root = func
+        .blocks
+        .iter()
+        .flat_map(|b| &b.insts)
+        .any(|i| match &i.kind {
+            InstKind::Call(f, _) => allocates(name_of(callee_names, *f), header),
+            InstKind::AllocaBytes(n) => header && *n >= elem_header::ARR_CELL_SIZE,
+            _ => false,
+        });
+    if !some_root {
         return None;
     }
 
