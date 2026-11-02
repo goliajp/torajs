@@ -142,6 +142,7 @@ fn walk(
                 default_alias,
                 namespace_alias,
                 side_effect_only,
+                ns_star_feed,
                 &mut st,
                 conditions,
             )?

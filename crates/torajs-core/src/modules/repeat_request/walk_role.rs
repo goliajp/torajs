@@ -32,16 +32,25 @@ pub(in crate::modules) fn walk_roles(
     // eval fn, a deferred namespace's included (`defer_phase::land`)
     let held_by_dyn = st.defer.dyn_owned.contains_key(target_path);
     let deferred_group = st.defer.walking.is_some() && !held_by_dyn;
-    let role = super::super::dyn_body::evaluation_role(
-        st,
-        ast,
-        lib_section,
-        target_path,
-        entry_seed,
-        side_effect_only,
-        namespace_alias,
-        deferred_group,
-    );
+    let role = if ns_star_feed && poured_before(st, target_path, namespace_alias) {
+        // the namespace-shaped walk before this pour ran or holds the body
+        Role {
+            evaluate: false,
+            defer_body: false,
+            collect: super::super::dyn_body::Collect::None,
+        }
+    } else {
+        super::super::dyn_body::evaluation_role(
+            st,
+            ast,
+            lib_section,
+            target_path,
+            entry_seed,
+            side_effect_only,
+            namespace_alias,
+            deferred_group,
+        )
+    };
     let (evaluate, defer_body) = (role.evaluate, role.defer_body);
     if let Some(alias) = dyn_alias.filter(|_| defer_body) {
         st.defer
@@ -62,6 +71,22 @@ pub(in crate::modules) fn walk_roles(
         .map(super::super::deconflict::top_value_decl_name)
         .collect();
     (role, repeat_default_field, orig_names)
+}
+
+/// Whether a namespace walk of `target_path` came before this pour:
+/// m's own namespace import, or a pour of m into an importer other
+/// than `alias`.
+fn poured_before(
+    st: &super::super::resolve_state::ResolveState,
+    target_path: &Path,
+    alias: &Option<String>,
+) -> bool {
+    let own = alias.as_ref().map(|a| format!("__star\u{1}{a}"));
+    st.injected_names.get(target_path).is_some_and(|l| {
+        l.iter().any(|k| {
+            k == "__namespace" || (k.starts_with("__star\u{1}") && Some(k) != own.as_ref())
+        })
+    })
 }
 
 /// The `import()` candidate whose body a walk collects: the one whose
