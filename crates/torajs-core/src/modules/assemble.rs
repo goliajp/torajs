@@ -33,6 +33,7 @@ pub(super) fn assemble(
     super::module_scope::mark_foreign_reads(ast, &st, entry_seed);
     // §16.2.1.5/.6 post-BFS judgment + final assembly + dead-copy
     // sweep — see `splice::settle_and_splice`.
+    st.ns.settle_star_names();
     super::splice::settle_and_splice(
         ast,
         &st.graph,

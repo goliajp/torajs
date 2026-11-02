@@ -127,6 +127,7 @@ impl ResolveState {
         conditions: &[&str],
     ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
         let loaded = self.load_section(ast, target_path, base_dir)?;
+        (self.ns.exports).note(target_path, &loaded.0, &loaded.2, conditions);
         super::load_json::json_requests::check(&loaded.0, &loaded.2, conditions)?;
         Ok(loaded)
     }

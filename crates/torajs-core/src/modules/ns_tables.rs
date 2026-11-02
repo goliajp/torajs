@@ -10,6 +10,9 @@ use std::path::PathBuf;
 
 use super::NsAccum;
 
+mod star_names;
+pub(super) use star_names::ExportTables;
+
 #[derive(Default)]
 pub(super) struct NsTables {
     /// Dynamic-import namespace aliases (`__dyn_ns_c<k>`) whose module
@@ -45,4 +48,42 @@ pub(super) struct NsTables {
     /// `first` like a repeat alias's, but `later` is the importer's
     /// own import binding, so module scope never counts it foreign.
     pub(super) shared: Vec<(String, String)>,
+    /// Every loaded module's export entries, for [`Self::settle_star_names`].
+    pub(super) exports: ExportTables,
+}
+
+impl NsTables {
+    /// Settle each namespace object whose module is known: the names
+    /// `export *` clauses make ambiguous leave (`star_names`), and the
+    /// field list a later request of the module binds becomes the whole
+    /// object, star-fed fields included — the walk remembered only the
+    /// module's own.
+    pub(super) fn settle_star_names(&mut self) {
+        let root_of = |alias: &str| {
+            let mut paths = (self.alias_by_path.iter()).filter(|(_, a)| *a == alias);
+            match (paths.next(), paths.next()) {
+                (Some((p, _)), None) => Some(p.clone()),
+                _ => None,
+            }
+        };
+        let roots: Vec<(String, PathBuf)> = (self.accums.keys())
+            .filter_map(|a| Some((a.clone(), root_of(a)?)))
+            .collect();
+        let repeats: Vec<Option<PathBuf>> = (self.dyn_ns_repeat.iter())
+            .map(|(a, _)| root_of(self.dyn_ns_shared.get(a)?))
+            .collect();
+        for (path, fields) in self.fields_by_path.iter_mut() {
+            fields.retain(|(face, _)| !self.exports.ambiguous(path, face));
+        }
+        for (alias, path) in roots {
+            let settled = self.exports.settle(&path, &self.accums[&alias]);
+            self.fields_by_path.insert(path, settled.fields().to_vec());
+            self.accums.insert(alias, settled);
+        }
+        for ((_, fields), path) in self.dyn_ns_repeat.iter_mut().zip(repeats) {
+            if let Some(whole) = path.and_then(|p| self.fields_by_path.get(&p)) {
+                *fields = whole.clone();
+            }
+        }
+    }
 }
