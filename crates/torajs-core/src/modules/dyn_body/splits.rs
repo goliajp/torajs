@@ -26,7 +26,8 @@ use crate::ast::{Ast, Expr, Stmt};
 ///   `var` name declared by no other top-level declaration
 ///   ([`vars_once`]): no class / `using`,
 ///   no destructuring or multi-name declaration, no `export default`
-///   but of an anonymous function definition (import and re-export
+///   but of an anonymous function definition or, on the walk that
+///   collects the body, of an expression (import and re-export
 ///   clauses, local export lists and type-level declarations bind no
 ///   value of its own). A named one is parsed as an expression whose
 ///   name binds only inside it, so a body statement calling that name
@@ -48,8 +49,9 @@ pub(in crate::modules) fn splits(ast: &Ast, lib_section: &[Stmt], inits_wait: bo
             default_expr: Some(e),
             ..
         } => {
-            (ast.fn_expr_exprs.contains(e) || ast.gen_fn_exprs.contains_key(e))
-                && !ast.fn_expr_self_names.contains_key(e)
+            let fn_def = ast.fn_expr_exprs.contains(e) || ast.gen_fn_exprs.contains_key(e);
+            !ast.fn_expr_self_names.contains_key(e)
+                && (fn_def || (inits_wait && !stmt_suspends(ast, s)))
         }
         Stmt::ExportDecl { .. } => true,
         Stmt::LetDecl { .. } => waits(s),
@@ -157,8 +159,6 @@ mod tests {
             "const { p } = { p: 1 };\n",
             "class C {}\n",
             "export class D {}\n",
-            "export default 1 + 2;\n",
-            "export default () => 1;\n",
             "export default function foo() { return 1; }\nfoo();\n",
             "export default function* gen() {}\n",
         ] {
@@ -182,6 +182,8 @@ mod tests {
             "var r = 1;\n",
             "export var t: number = 2;\nvar u;\n",
             "export let v = 0;\n",
+            "export default 1 + 2;\n",
+            "export default () => 1;\n",
         ] {
             assert!(splits(src), "{src}");
             // a walk that does not collect the body splits only around functions

@@ -109,10 +109,18 @@ pub(super) fn walk_lib_stmt(
         return inject_side_effect_stmt(work, target_dir, injections, s, req);
     }
     let waiting = defer_init::waiting_init(ast, &req.deferred, &s);
+    let default_expr = matches!(
+        s,
+        Stmt::ExportDecl {
+            inner: None,
+            default_expr: Some(_),
+            ..
+        }
+    );
     let before = injections.len();
     walk_value_stmt(ast, work, target_dir, injections, s, req)?;
     if let (Some(init), Some(deferred)) = (waiting, req.deferred.as_mut()) {
-        defer_init::defer(ast, &mut injections[before..], init, deferred);
+        defer_init::defer(ast, &mut injections[before..], init, default_expr, deferred);
     }
     Ok(())
 }
