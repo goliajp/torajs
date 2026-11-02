@@ -37,7 +37,7 @@ use super::{has_spread_call_site, name_only_called_directly};
 /// admits (head width 1), each with whether its slot takes the argv
 /// pointer too; computed once per program for both askers in the
 /// parent.
-pub(in super::super) fn collect_slot_argc(
+pub(in super::super) fn collect_slot_tiers(
     ast: &Ast,
     excluded: &std::collections::HashSet<String>,
 ) -> Vec<(String, bool)> {

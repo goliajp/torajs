@@ -7,16 +7,15 @@ use crate::ast::ExprId;
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
-/// H1 — 1 when the callee is a head-less T-31 body (hidden argc at
-/// sig position 0), 0 otherwise. Keyed by name — the mono retarget
-/// name when the checker recorded one (clones are mirrored into the
-/// side table), the direct Ident otherwise. Non-Ident callees can't
-/// reach a head-less body (value escapes ride the `__forward_` relay,
-/// itself an env-first closure).
+/// The count a relaying call hands its callee's hidden argc, when it
+/// forwards one it was handed rather than its own argument count.
+/// Non-Ident callees can't reach a head-less body (value escapes ride
+/// the `__forward_` relay, itself an env-first closure).
+///
 /// `__forward_<f>` is a TRANSPARENT relay minted for a value escape
 /// of `f`; when its body's forwarding call reaches a head-less
 /// callee, the hidden argc slot must carry the relay's OWN runtime
-/// argc (the S1 hidden param every env-first closure receives), not
+/// argc (the hidden param every env-first closure receives), not
 /// the relay's declared arity — `(f as any)(1, 2, 3)` reaches `f`
 /// through the relay and `arguments.length` must answer 3. Any
 /// other caller keeps the static count (`args.len()`).
@@ -27,7 +26,7 @@ use crate::ssa_lower::LowerCtx;
 /// buffer does not hold: the count clamps to `packed`, or the body's
 /// materialize would read past the stack slab. (The clamp changes
 /// nothing on the routes that matter — an any-world call never
-/// reaches the relay body since rotation 625, its adapter enters the
+/// reaches the relay body, its adapter enters the
 /// target directly with the true list, and a typed direct call's
 /// argc is the declared count by construction — but the checker
 /// admits `[n][0](12)` on a zero-param closure face, and that site
@@ -47,7 +46,7 @@ pub(crate) fn forwarded_argc(
     if is_factory_relay(ctx, callee_name) || is_stub_argv_relay(ctx, callee_name) {
         return load_local(ctx, "__torajs_argc");
     }
-    // A receiver-first relay (`__fwdrecv_`, rotation 649) forwards
+    // A receiver-first relay (`__fwdrecv_`) forwards
     // its true count the same way; without it a `this`-reading
     // declaration at a thisArg callback position answered
     // `arguments.length` as its declared arity.
@@ -82,11 +81,10 @@ pub(crate) fn forwarded_argc(
     };
     // The cap guards the callee's materialize against reading past
     // the relay's packed buffer. A length-only this-first body is on
-    // the argc tier alone since rotation 650 (`packed` is None for
-    // it, the branch above), so a typed HOF site reaching it through
-    // `__fwdrecv_` answers the true count; rotation 649 had measured
-    // lifting the cap while such a body still took the argv channel,
-    // and `[7].map(t, o)` died on the over-read.
+    // the argc tier alone (`packed` is None for it, the branch above),
+    // so a typed HOF site reaching it through `__fwdrecv_` answers the
+    // true count; lifting the cap while such a body still took the
+    // argv channel made `[7].map(t, o)` die on the over-read.
     Some(Operand::Value(emit_min_const(ctx, v, n as i64)))
 }
 
