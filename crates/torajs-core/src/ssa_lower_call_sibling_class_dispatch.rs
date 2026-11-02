@@ -97,9 +97,12 @@ pub(crate) fn try_lower(
         ctx.redispatch_lowered = Some((recv_id, recv_op));
         return None;
     };
+    // the any lane binds an omitted argument itself and counts what it
+    // is handed, so a by-name call takes only the arguments the source wrote
+    let passed = &args[..crate::ast::source_argc(ctx.ast, eid, args)];
     // a class-typed receiver held in an any goes by name
     if boxed {
-        return crossing::boxed(ctx, (&cname, &method_name), (recv_id, recv_op), args, fid);
+        return crossing::boxed(ctx, (&cname, &method_name), (recv_id, recv_op), passed, fid);
     }
     // Polymorphic below the static class → the slot; otherwise the
     // resolved body is the only one an instance can be wearing.
@@ -122,7 +125,7 @@ pub(crate) fn try_lower(
             ctx,
             (&cname, &method_name),
             site,
-            args,
+            passed,
             fid,
         ));
     }
@@ -135,7 +138,7 @@ pub(crate) fn try_lower(
             ctx,
             site,
             &method_name,
-            args,
+            passed,
             ret_ty,
         ));
     }
