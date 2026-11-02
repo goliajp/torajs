@@ -112,24 +112,30 @@ fn elem_ann_at(ast: &Ast, eid: ExprId, anns: Anns<'_>, nested: bool) -> Option<S
 /// The names of the bindings that may hold an `any` value as it is,
 /// read over the whole program by name: one initialized with a read of
 /// a value (a binding, a property, an element, a conditional, a cast),
-/// which binds whatever that value is when it is `any`, and one
-/// assigned anything but a literal, which a store of an `any` value
-/// makes `any` from its declaration. A call or arithmetic initializer
-/// is decoded into the annotated type, so it leaves its binding typed.
+/// which binds whatever that value is when it is `any`; one assigned
+/// anything but a literal, which a store of an `any` value makes `any`
+/// from its declaration; and one [`crate::let_widen`] types `any`
+/// because a literal of another kind is stored into it (`let k = 1;
+/// k = "s"`). A call or arithmetic initializer leaves its binding
+/// typed: tr decodes it into the annotated type. That is this
+/// compiler's convention, not the language's (a binding keeps the
+/// value its initializer answers, unconverted).
 pub(super) fn box_holders(ast: &Ast) -> HashSet<String> {
     let mut out = HashSet::new();
+    let widened = crate::let_widen::collect_cross_type_widen_inits(ast, None);
     walk_stmts(&ast.stmts, &mut |s| {
         if let Stmt::LetDecl { name, init, .. } = s
-            && matches!(
-                ast.get_expr(*init),
-                Expr::Ident(_)
-                    | Expr::Member { .. }
-                    | Expr::OptChain { .. }
-                    | Expr::Index { .. }
-                    | Expr::OptIndex { .. }
-                    | Expr::Ternary { .. }
-                    | Expr::As { .. }
-            )
+            && (widened.contains(init)
+                || matches!(
+                    ast.get_expr(*init),
+                    Expr::Ident(_)
+                        | Expr::Member { .. }
+                        | Expr::OptChain { .. }
+                        | Expr::Index { .. }
+                        | Expr::OptIndex { .. }
+                        | Expr::Ternary { .. }
+                        | Expr::As { .. }
+                ))
         {
             out.insert(name.clone());
         }
