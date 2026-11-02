@@ -311,5 +311,5 @@ mod order;
 mod regular_field;
 mod slot_fit;
 use regular_field::lower_regular_field;
-mod widen;
+pub(crate) mod widen;
 use widen::apply_w4_widen;

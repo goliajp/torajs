@@ -9,9 +9,10 @@
 
 use crate::ast::{Expr, ExprId};
 use crate::check_type_of_object_lit::spread_omit_set;
-use crate::num_width::SlotKey;
 use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_array_elem::{anchor_index, compute_elem_ty};
+use crate::ssa_lower_object_lit::widen::field_slot_ty;
 use crate::ssa_lower_parse_type::parse_type;
 
 pub(crate) fn declare(
@@ -72,12 +73,12 @@ fn literal_layout(ctx: &mut LowerCtx, inferred: &str, init: ExprId) -> Type {
 /// value it holds (a getter or setter reading `this` takes a receiver
 /// the checker's spelling of it does not show), a nested literal is
 /// spelled the same way, and an integral number field the literal's
-/// alias class proves may hold an f64 widens (`apply_w4_widen`). An
-/// array literal's slot is its first element's, widened the same way
-/// (`compute_elem_ty`). Anything else keeps the parsed type.
+/// alias class proves may hold an f64 widens (`field_slot_ty`). An
+/// array literal's slot is its anchor element's (`anchor_index`),
+/// widened as the literal widens it (`compute_elem_ty`). Anything else
+/// keeps the parsed type.
 fn spell(ctx: &mut LowerCtx, parsed: Type, expr: ExprId) -> Type {
     let ast = ctx.ast;
-    let key = SlotKey::Anon(expr.0);
     match (parsed, ast.get_expr(expr)) {
         (Type::Obj(sid), Expr::ObjectLit { fields }) => {
             if fields.iter().any(|(k, _)| spread_omit_set(k).is_some()) {
@@ -88,15 +89,13 @@ fn spell(ctx: &mut LowerCtx, parsed: Type, expr: ExprId) -> Type {
                 let Some((_, v)) = fields.iter().rev().find(|(n, _)| n == k) else {
                     continue;
                 };
-                *ty = match ast.get_expr(*v) {
+                let lowered = match ast.get_expr(*v) {
                     Expr::Closure { fn_name, .. } => {
                         crate::ssa_lower_closure::closure_value_ty(ctx, fn_name)
                     }
                     _ => spell(ctx, *ty, *v),
                 };
-                if *ty == Type::I64 && ctx.num_f64_slots.field_is_f64(&key, k.clone()) {
-                    *ty = Type::F64;
-                }
+                *ty = field_slot_ty(ctx, expr, k, lowered);
             }
             Type::Obj(crate::ssa_lower_container_width::intern_struct_layout(
                 ctx.struct_layouts,
@@ -104,19 +103,22 @@ fn spell(ctx: &mut LowerCtx, parsed: Type, expr: ExprId) -> Type {
             ))
         }
         (Type::Arr(aid), Expr::Array(elements)) => {
-            let first = match elements.first().map(|e| ast.get_expr(*e)) {
-                Some(Expr::Spread { .. }) | None => return parsed,
-                Some(_) => elements[0],
+            if (elements.iter()).any(|e| matches!(ast.get_expr(*e), Expr::Spread { .. })) {
+                return parsed;
+            }
+            // nothing anchors: the first element's own lowering decides
+            let Some(&anchor) =
+                anchor_index(ast, elements).map_or(elements.first(), |i| elements.get(i))
+            else {
+                return parsed;
             };
             let elem = match ctx.arr_layouts.get(aid.0 as usize).copied() {
                 Some(Type::Inline(sid)) => Type::Obj(sid),
                 Some(t) => t,
                 None => return parsed,
             };
-            let mut elem = spell(ctx, elem, first);
-            if elem == Type::I64 && ctx.num_f64_slots.elem_is_f64(&key) {
-                elem = Type::F64;
-            }
+            let elem = spell(ctx, elem, anchor);
+            let elem = compute_elem_ty(ctx, elem, expr, elements);
             Type::Arr(crate::ssa_lower_interners::intern_arr_layout(
                 ctx.arr_layouts,
                 elem,

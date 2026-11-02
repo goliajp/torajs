@@ -22,6 +22,26 @@ use super::super::desugar_with::walk::{expr_children, stmt_children_ref, stmt_ex
 use super::super::{Ast, Expr, ExprId, Stmt, UNDEF_SLOT_MARKER};
 use super::{collect_bound_names, flatten};
 
+impl Ast {
+    /// Whether the declaration of `name` initialized by `init` is a `var`
+    /// made into a `let`: one the hoist kept in a typed slot
+    /// ([`Ast::var_typed_inits`]) or a typed one of a module only an
+    /// import() reaches ([`Ast::deferred_vars`]). A `var` is bound to
+    /// undefined when its scope is entered (§10.2.11 step 27, §16.1.7
+    /// step 16, §16.2.1.6.4), so it has no dead zone, not even in its
+    /// own initializer.
+    pub(crate) fn var_without_dead_zone(&self, name: &str, init: ExprId) -> bool {
+        self.var_typed_inits.contains(&init)
+            || (self.deferred_vars.contains(name) && self.deferred_inits.get(name) == Some(&init))
+    }
+
+    /// [`Ast::var_without_dead_zone`] for a binding initialized at its
+    /// import, named alone.
+    pub(crate) fn deferred_var(&self, name: &str) -> bool {
+        (self.deferred_inits.get(name)).is_some_and(|&init| self.var_without_dead_zone(name, init))
+    }
+}
+
 /// Rewrite every early read of a typed `var` in the script's list and in
 /// each top-level function body (every nested function is top-level by
 /// now, and no other list holds a kept declaration). Runs before the

@@ -230,7 +230,7 @@ fn lower_no_spread(
     Operand::Value(arr_ptr)
 }
 
-/// Lower the first non-empty-array element to learn the anchor type.
+/// Lower the anchor element (`anchor_index`) to learn the anchor type.
 /// The lowered operand is returned alongside (keyed by its element
 /// index) so the collect loop reuses it instead of lowering the
 /// expression again — a second lower re-emits the element's SSA
@@ -241,29 +241,12 @@ fn probe_anchor_ty(
     element_ids: &[ExprId],
     elem: Option<&(Type, Option<String>)>,
 ) -> (Option<Type>, Option<(usize, Operand)>) {
-    for (idx, eid) in element_ids.iter().enumerate() {
-        if matches!(ctx.ast.get_expr(*eid), Expr::Array(els) if els.is_empty()) {
-            continue;
-        }
-        // RFC 20260714-dstr-residual — a syntactic nullish constant
-        // (`undefined` ident / `null` literal, incl. elision holes)
-        // must not anchor the literal: `[undefined, "z"]` anchored
-        // Ptr and stored the Str sibling raw (read answered the
-        // pointer as a number — silent-wrong). Skipping realizes
-        // chunk 807's documented invariant (the Str sentinel lane
-        // assumed a Str anchor, which only held with the string
-        // first). Shape-matched, not type-matched: a void-call
-        // element stays probe-eligible so evaluation order holds.
-        match ctx.ast.get_expr(*eid) {
-            Expr::Ident(n) if n == "undefined" => continue,
-            Expr::Null => continue,
-            _ => {}
-        }
-        let probe = lower_pinned(ctx, *eid, elem);
-        let ty = ctx.operand_ty(&probe);
-        return (Some(ty), Some((idx, probe)));
-    }
-    (None, None)
+    let Some(idx) = crate::ssa_lower_array_elem::anchor_index(ctx.ast, element_ids) else {
+        return (None, None);
+    };
+    let probe = lower_pinned(ctx, element_ids[idx], elem);
+    let ty = ctx.operand_ty(&probe);
+    (Some(ty), Some((idx, probe)))
 }
 
 /// One element of the typed no-spread literal: the value and whether

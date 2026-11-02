@@ -69,7 +69,7 @@ impl LowerCtx<'_> {
         // answers the dead zone off it; a `var`'s flag answers undefined
         // instead; null = initialized by now
         let tdz = format!("{}{local}", crate::ast::NS_INIT_FLAG_PREFIX);
-        let var = format!("{}{local}", crate::ast::ns_tdz_flag::NS_VAR_FLAG_PREFIX);
+        let var = crate::ast::ns_tdz_flag::ns_var_flag(self.ast, &local);
         let (flag, kind) = if self.globals.contains_key(&var) {
             (var, kind | KIND_FLAG_UNDEF_UNTIL_INIT as i64)
         } else {

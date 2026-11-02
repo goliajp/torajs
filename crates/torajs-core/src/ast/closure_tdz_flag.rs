@@ -92,14 +92,7 @@ fn flag_list(ast: &mut Ast, stmts: &mut Vec<Stmt>, counter: &mut usize) {
         // (§8.1.1.1 step 4; §16.1.7 step 16); it has no initializer
         // expression of its own to scan.
         let (name, init) = match at(stmts, &paths[j]) {
-            // a typed `var` of an import()-only module is a `let` here,
-            // but has no dead zone (§16.2.1.6.4)
-            Stmt::LetDecl { name, init, .. }
-                if ast.deferred_inits.get(name) == Some(init)
-                    && ast.deferred_vars.contains(name) =>
-            {
-                continue;
-            }
+            Stmt::LetDecl { name, init, .. } if ast.var_without_dead_zone(name, *init) => continue,
             Stmt::LetDecl {
                 name,
                 init,

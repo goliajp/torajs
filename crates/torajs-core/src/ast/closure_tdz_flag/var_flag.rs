@@ -44,14 +44,14 @@
 //! on every access, never settled here. The declaration is taken as one
 //! written early: a `number` slot holds the sentinel from the head, and
 //! a `boolean` takes its flag under the spelling the cell finds it by
-//! (`NS_VAR_FLAG_PREFIX`), off which the cell reads undefined until the
+//! (`ns_var_flag`), off which the cell reads undefined until the
 //! declaration has run.
 
 mod early;
 mod rewrite;
 
 use super::super::desugar_generators_tdz_flag::Site;
-use super::super::ns_tdz_flag::NS_VAR_FLAG_PREFIX;
+use super::super::ns_tdz_flag::ns_var_flag;
 use super::super::source_dunder_idents::is_program_binding;
 use super::super::var_hoist::kept_inits;
 use super::super::{Ast, Expr, ExprId, Stmt, UNDEF_SLOT_MARKER, keeps_type_early};
@@ -168,7 +168,7 @@ pub(super) fn flag_vars(
         };
         *counter += 1;
         let flag = if on_ns {
-            format!("{NS_VAR_FLAG_PREFIX}{name}")
+            ns_var_flag(ast, &name)
         } else {
             format!("__tdzv{}_{name}", *counter)
         };

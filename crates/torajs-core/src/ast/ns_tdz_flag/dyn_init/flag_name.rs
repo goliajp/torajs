@@ -49,9 +49,8 @@ impl FlagNames {
     }
 
     /// The flag a namespace field's cell finds by its spelling
-    /// (`NS_VAR_FLAG_PREFIX`), so it is never renamed apart.
-    pub(super) fn ns_var(&mut self, name: &str) -> String {
-        let flag = format!("{}{name}", crate::ast::ns_tdz_flag::NS_VAR_FLAG_PREFIX);
+    /// (`ns_var_flag`), taken as it is, so it is never renamed apart.
+    pub(super) fn ns_var(&mut self, flag: String) -> String {
         self.0.insert(flag.clone());
         flag
     }

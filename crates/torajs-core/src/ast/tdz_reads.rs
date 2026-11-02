@@ -173,7 +173,7 @@ fn mark_list(ast: &Ast, flat: &[&Stmt], marks: &mut HashSet<ExprId>) {
             ..
         } = s
             && !name.starts_with("__")
-            && !ast.var_typed_inits.contains(init)
+            && !ast.var_without_dead_zone(name, *init)
             && decl_at.insert(name.as_str(), i).is_none()
             && *mutable
         {

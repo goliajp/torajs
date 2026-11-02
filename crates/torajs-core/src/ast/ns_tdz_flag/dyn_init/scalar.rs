@@ -65,7 +65,7 @@ pub(super) fn scalar_vars(ast: &Ast) -> HashMap<String, Kind> {
                 name,
                 type_ann: Some(ann),
                 ..
-            } if ast.deferred_vars.contains(name) => match ann.as_str() {
+            } if ast.deferred_var(name) => match ann.as_str() {
                 "number" => Some((name.clone(), Kind::Num)),
                 "boolean" => Some((name.clone(), Kind::Bool)),
                 _ => None,
@@ -76,22 +76,23 @@ pub(super) fn scalar_vars(ast: &Ast) -> HashMap<String, Kind> {
 }
 
 /// The plan for binding `i`, from its reads and updates (`sites`),
-/// every write the walk found besides the initializing ones, and
-/// whether a namespace object names it (`on_ns`).
+/// every write the walk found besides the initializing ones, and,
+/// when a namespace object names it, the flag its cell reads
+/// (`ns_flag`).
 pub(super) fn plan(
     kind: Kind,
-    (i, name, on_ns): (usize, &str, bool),
+    (i, name, ns_flag): (usize, &str, Option<String>),
     sites: &[Site],
     writes: &[(usize, Site)],
     fresh: &mut FlagNames,
 ) -> Plan {
     let written =
         writes.iter().any(|(j, _)| *j == i) || sites.iter().any(|s| matches!(s, Site::Incr { .. }));
-    match (kind, written || on_ns) {
-        (_, false) => Plan::Counter(kind.undefined()),
-        (Kind::Num, true) => Plan::Seeded,
-        (Kind::Bool, true) if on_ns => Plan::Flag(fresh.ns_var(name)),
-        (Kind::Bool, true) => Plan::Flag(fresh.fresh(name)),
+    match (kind, written || ns_flag.is_some(), ns_flag) {
+        (_, false, _) => Plan::Counter(kind.undefined()),
+        (Kind::Num, true, _) => Plan::Seeded,
+        (Kind::Bool, true, Some(flag)) => Plan::Flag(fresh.ns_var(flag)),
+        (Kind::Bool, true, None) => Plan::Flag(fresh.fresh(name)),
     }
 }
 

@@ -41,8 +41,8 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
     // until the import writes it (`var_undef_seeded`), and a `number` /
     // `boolean` one, with no such cell, follows `scalar`
     let scalars = scalar::scalar_vars(ast);
-    let seeded: Vec<String> = (ast.deferred_vars.iter())
-        .filter(|n| !scalars.contains_key(*n))
+    let seeded: Vec<String> = (ast.deferred_inits.keys())
+        .filter(|n| ast.deferred_var(n) && !scalars.contains_key(*n))
         .cloned()
         .collect();
     ast.var_undef_seeded.extend(seeded);
@@ -79,7 +79,7 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
             let kind = *scalars.get(n)?;
             Some(scalar::plan(
                 kind,
-                (i, n, on_ns(n)),
+                (i, n, on_ns(n).then(|| super::ns_var_flag(ast, n))),
                 &found[i],
                 &found_writes,
                 &mut fresh,
@@ -212,9 +212,9 @@ fn dead_zone_bindings(
         "dyn_init_tdz: every deferred binding has an initializing write"
     );
     // a typed `var` has no dead zone (§16.2.1.6.4 binds it at instantiation)
-    writes.retain(|w| !ast.deferred_vars.contains(&w.0) || scalars.contains_key(&w.0));
+    writes.retain(|w| !ast.deferred_var(&w.0) || scalars.contains_key(&w.0));
     let mut unrun: Vec<String> = (ast.unrun_inits.iter())
-        .filter(|n| !ast.deferred_vars.contains(*n) || scalars.contains_key(*n))
+        .filter(|n| !ast.deferred_var(n) || scalars.contains_key(*n))
         .cloned()
         .collect();
     unrun.sort();

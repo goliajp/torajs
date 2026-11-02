@@ -1,9 +1,30 @@
 //! The slot type of a typed array literal: the anchor element's type,
 //! widened the way every element the literal holds can be stored.
 
-use crate::ast::{Expr, ExprId};
+use crate::ast::{Ast, Expr, ExprId};
 use crate::ssa::Type;
 use crate::ssa_lower::LowerCtx;
+
+/// The element a no-spread literal's slot type anchors on: the first
+/// that is neither an empty array literal nor a syntactic nullish
+/// constant. `None` when every element is one of those.
+///
+/// RFC 20260714-dstr-residual — a syntactic nullish constant
+/// (`undefined` ident / `null` literal, incl. elision holes) must not
+/// anchor the literal: `[undefined, "z"]` anchored Ptr and stored the
+/// Str sibling raw (read answered the pointer as a number —
+/// silent-wrong). Skipping realizes chunk 807's documented invariant
+/// (the Str sentinel lane assumed a Str anchor, which only held with
+/// the string first). Shape-matched, not type-matched: a void-call
+/// element stays probe-eligible so evaluation order holds.
+pub(crate) fn anchor_index(ast: &Ast, element_ids: &[ExprId]) -> Option<usize> {
+    element_ids.iter().position(|e| match ast.get_expr(*e) {
+        Expr::Array(els) => !els.is_empty(),
+        Expr::Ident(n) => n != "undefined",
+        Expr::Null => false,
+        _ => true,
+    })
+}
 
 pub(crate) fn compute_elem_ty(
     ctx: &LowerCtx<'_>,
