@@ -69,6 +69,7 @@ pub(super) fn align_and_filter(
             ast,
             alias,
             target_path,
+            ns_star_feed,
             &mut st.ns,
             &mut st.work,
             &mut st.ledger,
