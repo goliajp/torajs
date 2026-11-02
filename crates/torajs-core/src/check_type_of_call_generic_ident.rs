@@ -149,7 +149,11 @@ pub(crate) fn try_match(
         // `null` / `undefined` landing on the nullable half of a
         // `T | null` parameter says nothing about `T` (TS infers
         // `unknown` there): a `T` no other argument binds takes `any`,
-        // while the parameter itself keeps its typed face
+        // while the parameter itself keeps its typed face; so does the
+        // `undefined` the default pad wrote for an omitted optional
+        // parameter, whose unification answer is `any` (`a.m(5)` on
+        // `m(x: T, y?: T)` bound `T` to `any`, and the call took the
+        // all-`any` slot signature the `number` rows do not have)
         let mut nullish_params: Vec<&Type> = Vec::new();
         let mut faced = Vec::new();
         for (i, (param_ty, arg_id)) in params.iter().zip(args.iter()).enumerate() {
@@ -165,7 +169,8 @@ pub(crate) fn try_match(
             if any_fn_param::takes_any(param_ty, &arg_ty) {
                 any_fn_params.push((i, param_ty));
             } else if matches!(param_ty, Type::Nullable(_))
-                && matches!(arg_ty, Type::Null | Type::Undefined)
+                && (matches!(arg_ty, Type::Null | Type::Undefined)
+                    || ast.arity_hole_args.contains(arg_id))
             {
                 nullish_params.push(param_ty);
             } else if let Err(e) =
