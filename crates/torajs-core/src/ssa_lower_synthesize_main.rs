@@ -135,6 +135,7 @@ fn lower_top_level(ctx: &mut LowerCtx<'_>, stmts: &[&Stmt]) {
     let _ = ctx.prime_body_binding_sets(stmts.iter().copied());
     crate::ssa_lower::alias_hazard::prime(ctx, stmts.iter().copied());
     crate::ssa_lower_stmt_let_decl_recursive::hoist_forward_boxes(ctx, stmts.iter().copied());
+    crate::ssa_lower_toplevel_globals::var_seed::seed_slots(ctx);
     let mut prev: Option<&Stmt> = None;
     for s in stmts {
         if !ctx.try_lower_while_fast(prev, s) {

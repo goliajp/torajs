@@ -64,6 +64,19 @@ pub(in crate::modules) fn follow_aliases(ast: &mut Ast, aliases: &[(String, Stri
             _ => {}
         }
     }
+    // a namespace object's field over `later` sits at the top level and
+    // now names `first`; the export list follows it, since
+    // `module_ns_members` retargets a static `ns.<export>` read at the
+    // local the list names, and `later` is the copy
+    for fields in ast.namespace_bindings.values_mut() {
+        for (_, local) in fields.iter_mut() {
+            if let Some((_, first)) = (aliases.iter())
+                .find(|(later, first)| later == local && !classes.contains(first.as_str()))
+            {
+                *local = first.clone();
+            }
+        }
+    }
 }
 
 /// Does anything but `name`'s own top-level function or lexical
@@ -122,6 +135,7 @@ pub(in crate::modules) fn defer_alias_copies(ast: &mut Ast, aliases: &[(String, 
             continue;
         };
         ast.deferred_inits.insert(later.clone(), init);
+        ast.type_only_inits.insert(init);
         if ast.deferred_vars.contains(first) {
             ast.deferred_vars.insert(later.clone());
         }

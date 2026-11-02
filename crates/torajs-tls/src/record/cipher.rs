@@ -118,6 +118,13 @@ impl RecordCipher {
         self.seq
     }
 
+    /// Moves the sequence number, for tests of what happens near its
+    /// limits.
+    #[cfg(test)]
+    pub(crate) fn set_sequence_number(&mut self, seq: u64) {
+        self.seq = seq;
+    }
+
     /// The nonce of the next record: the IV XORed with the sequence
     /// number, big-endian and left-padded with zeros (§5.3).
     fn nonce(&self) -> Result<[u8; NONCE_LEN], Error> {

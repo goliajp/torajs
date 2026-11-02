@@ -131,7 +131,7 @@ fn lower_no_spread(
             t
         }
     };
-    let elem_ty = compute_elem_ty(ctx, slot_anchor, eid, element_ids);
+    let elem_ty = crate::ssa_lower_array_elem::compute_elem_ty(ctx, slot_anchor, eid, element_ids);
     let arr_id = intern_arr_layout(ctx.arr_layouts, elem_ty);
     let n = element_ids.len() as i64;
     let on_stack = ctx.ast.stack_array_literals.contains(&eid) && !elem_ty.is_refcounted();
@@ -230,7 +230,7 @@ fn lower_no_spread(
     Operand::Value(arr_ptr)
 }
 
-/// Lower the first non-empty-array element to learn the anchor type.
+/// Lower the anchor element (`anchor_index`) to learn the anchor type.
 /// The lowered operand is returned alongside (keyed by its element
 /// index) so the collect loop reuses it instead of lowering the
 /// expression again — a second lower re-emits the element's SSA
@@ -241,29 +241,12 @@ fn probe_anchor_ty(
     element_ids: &[ExprId],
     elem: Option<&(Type, Option<String>)>,
 ) -> (Option<Type>, Option<(usize, Operand)>) {
-    for (idx, eid) in element_ids.iter().enumerate() {
-        if matches!(ctx.ast.get_expr(*eid), Expr::Array(els) if els.is_empty()) {
-            continue;
-        }
-        // RFC 20260714-dstr-residual — a syntactic nullish constant
-        // (`undefined` ident / `null` literal, incl. elision holes)
-        // must not anchor the literal: `[undefined, "z"]` anchored
-        // Ptr and stored the Str sibling raw (read answered the
-        // pointer as a number — silent-wrong). Skipping realizes
-        // chunk 807's documented invariant (the Str sentinel lane
-        // assumed a Str anchor, which only held with the string
-        // first). Shape-matched, not type-matched: a void-call
-        // element stays probe-eligible so evaluation order holds.
-        match ctx.ast.get_expr(*eid) {
-            Expr::Ident(n) if n == "undefined" => continue,
-            Expr::Null => continue,
-            _ => {}
-        }
-        let probe = lower_pinned(ctx, *eid, elem);
-        let ty = ctx.operand_ty(&probe);
-        return (Some(ty), Some((idx, probe)));
-    }
-    (None, None)
+    let Some(idx) = crate::ssa_lower_array_elem::anchor_index(ctx.ast, element_ids) else {
+        return (None, None);
+    };
+    let probe = lower_pinned(ctx, element_ids[idx], elem);
+    let ty = ctx.operand_ty(&probe);
+    (Some(ty), Some((idx, probe)))
 }
 
 /// One element of the typed no-spread literal: the value and whether
@@ -344,48 +327,6 @@ fn elem_needs_inc(ctx: &LowerCtx<'_>, eid: ExprId, v: &Operand) -> bool {
         Expr::Regex { .. } => true,
         _ => false,
     }
-}
-
-fn compute_elem_ty(
-    ctx: &LowerCtx<'_>,
-    anchor_ty: Type,
-    eid: ExprId,
-    element_ids: &[ExprId],
-) -> Type {
-    let mut elem_ty = anchor_ty;
-    if elem_ty == Type::I64
-        && ctx
-            .num_f64_slots
-            .elem_is_f64(&crate::num_width::SlotKey::Anon(eid.0))
-    {
-        elem_ty = Type::F64;
-    }
-    // A Substr anchor (`[s[1], ...]`) never mints an Arr<Substr> —
-    // array slots hold owned Str; the element loop materializes
-    // every view (`materialize_substr_elem`).
-    if elem_ty == Type::Substr {
-        elem_ty = Type::Str;
-    }
-    // A function-typed array is read as closure cells (`fs.map(g)`
-    // loads each slot as a closure), so a bare function address does
-    // not anchor the slot: when every element is a function the
-    // element loop can turn into its canonical cell, the slots hold
-    // cells.
-    if let Type::FnSig(sig) = elem_ty
-        && element_ids.iter().all(|&e| fn_cell_elem(ctx, e))
-    {
-        elem_ty = Type::Closure(sig);
-    }
-    elem_ty
-}
-
-/// Does element `e` lower to a closure cell, or to the address of a
-/// function the element loop maps to its canonical cell?
-fn fn_cell_elem(ctx: &LowerCtx<'_>, e: ExprId) -> bool {
-    matches!(
-        ctx.ast.get_expr(e),
-        Expr::ArrowFn { .. } | Expr::Closure { .. }
-    ) || crate::ssa_lower_call_fn_cell::is_static_fn_choice(ctx, e)
 }
 
 /// A Substr element (`["z", s[1]]`) must not store its view pointer

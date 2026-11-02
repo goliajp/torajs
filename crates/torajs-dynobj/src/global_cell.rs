@@ -38,12 +38,10 @@ use core::ffi::c_void;
 
 use crate::nanbox;
 
-use crate::layout::{
-    ANY_HEAP, BUCKET_FLAG_CONFIGURABLE, BUCKET_FLAG_ENUMERABLE, BUCKET_FLAG_WRITABLE,
-    DEFINE_FLAG_CONFIGURABLE, DEFINE_FLAG_ENUMERABLE, DEFINE_FLAG_WRITABLE,
-    DEFINE_PRESENT_CONFIGURABLE, DEFINE_PRESENT_ENUMERABLE, DEFINE_PRESENT_VALUE,
-    DEFINE_PRESENT_WRITABLE,
-};
+use crate::layout::ANY_HEAP;
+
+mod redefine;
+pub(crate) use redefine::{CellRedefine, redefine_through_cell};
 
 unsafe extern "C" {
     #[link_name = "__torajs_calloc"]
@@ -52,8 +50,6 @@ unsafe extern "C" {
     fn free(p: *mut c_void, size: usize);
     fn __torajs_rc_dec(p: *mut c_void) -> i32;
     fn __torajs_value_drop_heap(child: *mut c_void);
-    /// torajs-anyvalue — §7.2.10 SameValue over two boxed values.
-    fn __torajs_anyv_same_value(l: u64, r: u64) -> bool;
     /// torajs-throw — records the pending ReferenceError; the caller
     /// returns normally and its emit site's throw check propagates.
     fn __torajs_throw_reference_error_tdz(name: *mut c_void);
@@ -99,6 +95,17 @@ const KIND_MASK: u64 = 0xff;
 /// declares over) can be honoured exactly; on any other binding it
 /// would be a silent wrong at every compiled write.
 pub const KIND_FLAG_WRITERLESS: u64 = 1 << 8;
+/// Bit 9 of the cell's kind word — the binding is a `var`, which
+/// §16.2.1.6.4 binds to undefined when its module is instantiated:
+/// until the initialization flag is set the cell reads undefined, not
+/// the dead zone of a `let` / `const`. A `boolean` slot has no bit
+/// pattern for undefined, so only the flag can say it.
+pub const KIND_FLAG_UNDEF_UNTIL_INIT: u64 = 1 << 9;
+/// The bits of a kind word a cell keeps.
+const KIND_KEPT: u64 = KIND_MASK | KIND_FLAG_WRITERLESS | KIND_FLAG_UNDEF_UNTIL_INIT;
+/// The bits of an f64 slot that spell undefined in a `number` slot
+/// (mirrors `torajs_rc::F64_UNDEF_SENTINEL_BITS`).
+const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FFC_0000_0000_000A;
 
 /// `AnySlotTag` mirrors (`torajs_rc::AnySlotTag`, stable wire format).
 const ANY_BOOL: u64 = 1;
@@ -133,7 +140,8 @@ pub(crate) unsafe fn deref_global_cell(v_anyv: u64, key: *mut c_void) -> u64 {
 /// `__torajs_global_cell_alloc(slot_ptr, kind, init_ptr)` — mint a
 /// cell over a data-global slot. Refcount 1, owned by the entry it is
 /// stored into. `kind` is a `KIND_*` representation, optionally `|
-/// KIND_FLAG_WRITERLESS`; any other bit is dropped. `init_ptr` is
+/// KIND_FLAG_WRITERLESS` / `| KIND_FLAG_UNDEF_UNTIL_INIT`; any other bit
+/// is dropped. `init_ptr` is
 /// null, or the binding's initialization flag (see `INIT_OFF`).
 ///
 /// # Safety
@@ -152,7 +160,7 @@ pub unsafe extern "C" fn __torajs_global_cell_alloc(
         *(p as *mut u32) = 1;
         *(p.add(4) as *mut u16) = TAG_GLOBAL_CELL;
         *(p.add(SLOT_OFF) as *mut u64) = slot_ptr as u64;
-        *(p.add(KIND_OFF) as *mut u64) = kind & (KIND_MASK | KIND_FLAG_WRITERLESS);
+        *(p.add(KIND_OFF) as *mut u64) = kind & KIND_KEPT;
         *(p.add(INIT_OFF) as *mut u64) = init_ptr as u64;
     }
     p as *mut c_void
@@ -181,7 +189,8 @@ pub unsafe extern "C" fn __torajs_dynobj_define_binding(
     init_ptr: *const c_void,
 ) {
     unsafe {
-        let cell = __torajs_global_cell_alloc(slot_ptr, kind & KIND_MASK, init_ptr);
+        let kind = kind & (KIND_MASK | KIND_FLAG_UNDEF_UNTIL_INIT);
+        let cell = __torajs_global_cell_alloc(slot_ptr, kind, init_ptr);
         crate::define_entry::__torajs_dynobj_define_plain(
             obj_slot,
             key,
@@ -243,9 +252,12 @@ pub(crate) unsafe fn cell_is_writerless(cell: *const c_void) -> bool {
 /// rather than a null pointer.
 pub(crate) unsafe fn global_cell_read(cell: *const c_void, key: *mut c_void) -> u64 {
     if unsafe { cell_uninit(cell) } {
-        // §9.1.1.1.6 — the binding is in its temporal dead zone; the
+        let word = unsafe { *((cell as *const u8).add(KIND_OFF) as *const u64) };
+        // §9.1.1.1.6 — a `let` / `const` in its temporal dead zone: the
         // error is pending, the value handed back is never read
-        unsafe { __torajs_throw_reference_error_tdz(key) };
+        if word & KIND_FLAG_UNDEF_UNTIL_INIT == 0 {
+            unsafe { __torajs_throw_reference_error_tdz(key) };
+        }
         return nanbox::box_from_pair(ANY_UNDEF as i64, 0);
     }
     let slot = unsafe { *((cell as *const u8).add(SLOT_OFF) as *const u64) } as *const u64;
@@ -254,6 +266,7 @@ pub(crate) unsafe fn global_cell_read(cell: *const c_void, key: *mut c_void) -> 
     match kind {
         KIND_ANY => word,
         KIND_I64 => nanbox::box_from_pair(ANY_I64 as i64, word as i64),
+        KIND_F64 if word == F64_UNDEF_SENTINEL_BITS => nanbox::box_from_pair(ANY_UNDEF as i64, 0),
         KIND_F64 => nanbox::box_from_pair(ANY_F64 as i64, word as i64),
         KIND_BOOL => nanbox::box_from_pair(ANY_BOOL as i64, (word & 1) as i64),
         _ => {
@@ -316,93 +329,6 @@ pub(crate) unsafe fn global_cell_write(cell: *const c_void, tag: u64, value: u64
     true
 }
 
-/// The outcome of a value/attribute redefine over a global-cell entry.
-pub(crate) enum CellRedefine {
-    /// Value (if any) written through; the entry keeps its flags.
-    Done,
-    /// Value (if any) written through, and the caller must repack the
-    /// entry's flags — a `configurable`/`enumerable` change on a
-    /// configurable binding (§10.1.6.3).
-    RepackFlags,
-}
-
-/// The `define_redefine` arm for a global-cell entry — §10.1.6.3 over
-/// one storage. A [[Value]]-only redefine writes THROUGH to the
-/// binding; `configurable` / `enumerable` follow §10.1.6.3; `writable:
-/// false` is honoured only on a WRITERLESS binding (no compiled bare
-/// write exists to bypass it — [`KIND_FLAG_WRITERLESS`]) and refused
-/// on any other, as is an accessor coming in: honouring either there
-/// would be a silent wrong at every compiled write / read. `Err`
-/// carries the refusal message; nothing was written and the caller
-/// still owns `value`.
-pub(crate) unsafe fn redefine_through_cell(
-    cur_value_anyv: u64,
-    cur_flags: u64,
-    tag: u64,
-    value: u64,
-    flags_byte: u64,
-    key: *mut c_void,
-) -> Result<CellRedefine, *const u8> {
-    let differs = |present: u64, desc: u64, cur: u64| {
-        flags_byte & present != 0 && (flags_byte & desc != 0) != (cur_flags & cur != 0)
-    };
-    let writable_change = differs(
-        DEFINE_PRESENT_WRITABLE,
-        DEFINE_FLAG_WRITABLE,
-        BUCKET_FLAG_WRITABLE,
-    );
-    let enum_change = differs(
-        DEFINE_PRESENT_ENUMERABLE,
-        DEFINE_FLAG_ENUMERABLE,
-        BUCKET_FLAG_ENUMERABLE,
-    );
-    let config_change = differs(
-        DEFINE_PRESENT_CONFIGURABLE,
-        DEFINE_FLAG_CONFIGURABLE,
-        BUCKET_FLAG_CONFIGURABLE,
-    );
-    let cur_configurable = cur_flags & BUCKET_FLAG_CONFIGURABLE != 0;
-    let cur_writable = cur_flags & BUCKET_FLAG_WRITABLE != 0;
-    let has_value = flags_byte & DEFINE_PRESENT_VALUE != 0;
-    let incoming_accessor = has_value
-        && tag == ANY_HEAP
-        && value != 0
-        && unsafe { *((value as *const u8).add(4) as *const u16) }
-            == crate::accessor::TAG_ACCESSOR_PAIR;
-    let cell = nanbox::cell_ptr(cur_value_anyv) as *const c_void;
-    // `writable: false` on a slot the bare compiled writes go straight
-    // into cannot be honoured; an accessor replacing the value slot
-    // likewise. Both stay loud (registered tr limitation).
-    if (writable_change && !unsafe { cell_is_writerless(cell) }) || incoming_accessor {
-        return Err(c"Cannot change the attributes of a global variable binding through the global object (not yet supported).".as_ptr() as *const u8);
-    }
-    // §10.1.6.3 — a non-configurable binding refuses an enumerable /
-    // configurable change (the non-cell arm makes the same rejection),
-    // and a non-configurable read-only one refuses to become writable
-    // (step 4.a) or to take a different value (step 4.a.ii).
-    if (enum_change || config_change) && !cur_configurable {
-        return Err(c"Cannot change the attributes of a non-configurable global variable binding through the global object.".as_ptr() as *const u8);
-    }
-    if !cur_configurable && !cur_writable {
-        let becomes_writable = writable_change && flags_byte & DEFINE_FLAG_WRITABLE != 0;
-        let other_value = has_value && {
-            let boxed = nanbox::box_from_pair(tag as i64, value as i64);
-            !unsafe { __torajs_anyv_same_value(global_cell_read(cell, key), boxed) }
-        };
-        if becomes_writable || other_value {
-            return Err(c"Cannot redefine a non-configurable, read-only global variable binding through the global object.".as_ptr() as *const u8);
-        }
-    }
-    if has_value && !unsafe { global_cell_write(cell, tag, value) } {
-        return Err(c"Cannot store a value of this type into a typed global variable binding through the global object (not yet supported).".as_ptr() as *const u8);
-    }
-    if enum_change || config_change || writable_change {
-        Ok(CellRedefine::RepackFlags)
-    } else {
-        Ok(CellRedefine::Done)
-    }
-}
-
 /// `__torajs_global_var_bind`'s "is this name already a cell" probe —
 /// the RAW entry value, which `get_tag` / `get_value` no longer show
 /// (they see through the cell to the binding's value, which is the
@@ -426,4 +352,15 @@ pub unsafe extern "C" fn __torajs_dynobj_entry_is_global_cell(
     }
     let v = unsafe { (*crate::probe::entries(obj).add(p.entry as usize)).value_anyv };
     unsafe { value_is_global_cell(v) as i32 }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn f64_undefined_sentinel_mirrors_its_owner() {
+        assert_eq!(
+            super::F64_UNDEF_SENTINEL_BITS,
+            torajs_rc::F64_UNDEF_SENTINEL_BITS
+        );
+    }
 }

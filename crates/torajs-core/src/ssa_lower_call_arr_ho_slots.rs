@@ -294,7 +294,7 @@ pub(crate) fn dst_array_type(
         // value reaching any of them widens the class while the ret edge
         // stays narrow — that edge is directional on purpose (reduce's
         // accumulator rides it, see acc_ty below). Ask the class, the way
-        // an array literal already does (`ssa_lower_array::compute_elem_ty`).
+        // an array literal already does (`ssa_lower_array_elem::compute_elem_ty`).
         // Skipping the ask stored I64 bits behind an F64-typed slot and
         // every later read reinterpreted them — silently, exit 0.
         let ret = if ret == Type::I64
