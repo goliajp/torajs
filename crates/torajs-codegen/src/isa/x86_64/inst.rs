@@ -1,6 +1,6 @@
-//! One SSA instruction that does not call to its x86-64 emitter (calls
-//! are in call.rs). Rip-relative references, reference counting,
-//! vectors and the pin and throw machinery are not covered yet:
+//! One SSA instruction that neither calls nor takes a symbol's address
+//! to its x86-64 emitter (those are in call.rs and refs.rs). Reference
+//! counting, vectors and the pin and throw machinery are not covered:
 //! [`emit`] answers `false` for them and writes nothing.
 
 use torajs_core::ssa::{BinOp, Function, Inst, InstKind, Operand, Type};

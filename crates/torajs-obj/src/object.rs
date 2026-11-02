@@ -23,10 +23,7 @@
 //!     - `AbsPtr64 { target_sym }` → `unsigned64`
 //!
 //!     `r_address = fn_offsets[i] + reloc.byte_offset` is section-
-//!     relative.
-//!
-//! S5-c will add the optional macOS host link round-trip; S5-d
-//! adds the phase-close docs marker.
+//!     relative. The objects are aarch64; no x86-64 `Pc32` reaches one.
 //!
 //! File-byte layout (the order `clang -c` emits and Apple `ld`
 //! reads — section data + per-section relocs + symtab + strtab):
@@ -100,6 +97,7 @@ fn collect_externs(funcs: &[CompiledFunction]) -> Vec<String> {
                 } => Some(name.as_str()),
                 RelocKind::Page21 { target_sym }
                 | RelocKind::PageOff12 { target_sym }
+                | RelocKind::Pc32 { target_sym }
                 | RelocKind::AbsPtr64 { target_sym } => Some(target_sym.as_str()),
             };
             if let Some(name) = target_name
@@ -156,6 +154,7 @@ fn translate_reloc(
                 .unwrap_or_else(|| panic!("AbsPtr64 target {target_sym:?} not in extern_idx map"));
             RelocationInfo::unsigned64(r_address, idx)
         }
+        RelocKind::Pc32 { .. } => unreachable!("an x86-64 relocation in an aarch64 object"),
     }
 }
 

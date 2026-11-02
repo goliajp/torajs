@@ -18,7 +18,7 @@ use torajs_x86::{
 use super::frame::{epilogue, prologue, put};
 use super::operand::{FLHS, LHS, gpr_in, is_f64, mov_if, movapd_if, slot, spilled, xmm_in};
 use super::regs::{gpr, xmm};
-use super::{Unsupported, X86_64, call, inst};
+use super::{Unsupported, X86_64, call, inst, refs};
 use crate::compile::{EmittedBody, ModuleFacts, loop_ranges};
 use crate::frame::FrameLayout;
 use crate::isa::Isa;
@@ -92,7 +92,8 @@ fn emit_once(
                 let sink = (&mut code, &mut relocs);
                 call::emit(sink, func, inst, alloc, &facts.fn_sigs, at)
             } else {
-                inst::emit(&mut code, func, inst, alloc)
+                refs::emit((&mut code, &mut relocs), inst, alloc)
+                    || inst::emit(&mut code, func, inst, alloc)
             };
             if !covered {
                 return Err(Unsupported::Inst {

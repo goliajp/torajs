@@ -3,12 +3,11 @@
 //! Supplement, §3.2).
 //!
 //! The register pools, the frame, the terminators, the instructions
-//! that compute in registers and memory, and calls are in place;
-//! rip-relative references, reference counting, vectors and the throw
+//! that compute in registers and memory, calls and rip-relative symbol
+//! addresses are in place; reference counting, vectors and the throw
 //! and pin machinery are not, so [`X86_64::emit_function`] reports a
 //! function that needs one as [`Unsupported`], and the target is not
-//! [`Complete`](super::Complete). Neither is a call's relocation
-//! resolved for this target yet.
+//! [`Complete`](super::Complete).
 
 mod body;
 #[cfg(test)]
@@ -46,6 +45,9 @@ mod mem;
 #[cfg(test)]
 mod mem_tests;
 mod operand;
+mod refs;
+#[cfg(test)]
+mod refs_tests;
 mod regs;
 #[cfg(test)]
 mod tests;

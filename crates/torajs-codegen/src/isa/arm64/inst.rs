@@ -6,12 +6,11 @@ use super::ModuleFacts;
 use super::call_carry::{self, CallCarry};
 use super::slot;
 use super::{
-    emit_alloca, emit_binop, emit_bitcast_f64_to_i64, emit_bitcast_i64_to_f64,
-    emit_boxed_entry_addr, emit_call, emit_call_indirect, emit_copy, emit_ctpop,
-    emit_ctpop_range_sum, emit_cttz, emit_fcmp, emit_fn_addr, emit_fp_to_int32, emit_fp_to_si,
-    emit_global_ref, emit_icmp, emit_int_to_ptr, emit_load, emit_load_dyn, emit_load_dyn_scaled8,
-    emit_load_u8_dyn, emit_load_u16_dyn, emit_neg, emit_ptr_to_int, emit_si_to_fp,
-    emit_static_str_ref, emit_store, emit_store_dyn, emit_store_dyn_scaled8, emit_string_ref,
+    emit_address_of, emit_alloca, emit_binop, emit_bitcast_f64_to_i64, emit_bitcast_i64_to_f64,
+    emit_call, emit_call_indirect, emit_copy, emit_ctpop, emit_ctpop_range_sum, emit_cttz,
+    emit_fcmp, emit_fp_to_int32, emit_fp_to_si, emit_icmp, emit_int_to_ptr, emit_load,
+    emit_load_dyn, emit_load_dyn_scaled8, emit_load_u8_dyn, emit_load_u16_dyn, emit_neg,
+    emit_ptr_to_int, emit_si_to_fp, emit_store, emit_store_dyn, emit_store_dyn_scaled8,
     emit_trunc_i64_to_bool, emit_zext_bool_to_i64, emit_zext_i32_to_i64,
 };
 use crate::reg::Reg;
@@ -79,15 +78,11 @@ pub(super) fn emit_plain(
         InstKind::CallIndirect(sig_id, fn_ptr, args) => {
             emit_call_indirect(bytes, inst, *sig_id, fn_ptr, args, alloc)
         }
-        InstKind::GlobalRef(name) => emit_global_ref(bytes, relocs, inst, name, alloc),
-        InstKind::StringRef(string_id) => emit_string_ref(bytes, relocs, inst, *string_id, alloc),
-        InstKind::StaticStrRef(string_id) => {
-            emit_static_str_ref(bytes, relocs, inst, *string_id, alloc)
-        }
-        InstKind::FnAddr(func_id) => emit_fn_addr(bytes, relocs, inst, *func_id, alloc),
-        InstKind::BoxedEntryAddr(func_id) => {
-            emit_boxed_entry_addr(bytes, relocs, inst, *func_id, alloc)
-        }
+        InstKind::GlobalRef(_)
+        | InstKind::StringRef(_)
+        | InstKind::StaticStrRef(_)
+        | InstKind::FnAddr(_)
+        | InstKind::BoxedEntryAddr(_) => emit_address_of(bytes, relocs, inst, alloc),
         InstKind::Identity(_) => unreachable!(
             "InstKind::Identity reached aarch64 emit — egraph elaborate must \
              drop it via set_opt_value before this point"

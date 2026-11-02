@@ -3,30 +3,32 @@
 //! Codegen emits raw instruction bytes plus a `Vec<Reloc>` per
 //! function. Each `Reloc` describes a site whose final 32-bit (or
 //! larger) value must be patched after link-time addresses are known.
-//! `torajs-obj` (#7) consumes these to emit the matching Mach-O
-//! R_ARM64_* / ELF R_AARCH64_* relocation entries; `torajs-link` (#8)
-//! ultimately resolves them.
+//! `torajs-obj` consumes these to emit the matching Mach-O relocation
+//! entries; `torajs-link` resolves them.
 //!
-//! Kinds mirror the Mach-O / ELF aarch64 reloc taxonomy 1:1:
+//! Kinds and their Mach-O / ELF counterparts:
 //!
-//!   - `CallSite`   → ARM64_RELOC_BRANCH26 / R_AARCH64_CALL26
+//!   - `CallSite`   → ARM64_RELOC_BRANCH26 / R_AARCH64_CALL26 on
+//!     aarch64, R_X86_64_PLT32 on x86-64
 //!   - `Page21`     → ARM64_RELOC_PAGE21   / R_AARCH64_ADR_PREL_PG_HI21
 //!   - `PageOff12`  → ARM64_RELOC_PAGEOFF12 / R_AARCH64_ADD_ABS_LO12_NC
 //!     on an `ADD`; on an 8-byte `LDR` / `STR` the ELF counterpart is
 //!     R_AARCH64_LDST64_ABS_LO12_NC (Mach-O uses one type for both)
+//!   - `Pc32`       → R_X86_64_PC32
 //!   - `AbsPtr64`   → ARM64_RELOC_UNSIGNED  / R_AARCH64_ABS64
 //!
-//! S4-A populates `CallSite`. S4-B (this commit) populates
-//! `Page21` + `PageOff12` for GlobalRef / StringRef / StaticStrRef /
-//! FnAddr. `AbsPtr64` lives for the data section (vtable slots etc),
-//! emitted by `torajs-obj` rather than `torajs-codegen` body lowering.
+//! An address-of instruction names its target by [`address_symbol`]:
+//! an `ADRP` + `ADD` pair with `Page21` + `PageOff12` on aarch64, a
+//! rip-relative `lea` with `Pc32` on x86-64. `AbsPtr64` lives for the
+//! data section (vtable slots etc), emitted by `torajs-obj` rather
+//! than `torajs-codegen` body lowering.
 
-use torajs_core::ssa::FuncId;
+use torajs_core::ssa::{FuncId, InstKind};
 
 #[derive(Debug, Clone)]
 pub struct Reloc {
     /// Byte offset within the function's compiled bytes where the
-    /// reloc applies. Always a multiple of 4 (aarch64 fixed-width
+    /// reloc applies. On aarch64 always a multiple of 4 (fixed-width
     /// instructions).
     pub byte_offset: u32,
     pub kind: RelocKind,
@@ -66,10 +68,42 @@ pub enum RelocKind {
     /// offset. Always paired with a `Page21` at PC-4.
     PageOff12 { target_sym: String },
 
+    /// x86-64 PC32 — the 32-bit rip-relative field of an instruction,
+    /// pre-filled with the `R_X86_64_PC32` addend `A`: torajs-link
+    /// writes `S + A - P`, `P` the field's own address. A field that
+    /// ends its instruction holds -4, and the operand then addresses
+    /// `target_sym` itself.
+    Pc32 { target_sym: String },
+
     /// 64-bit absolute address — fills 8 bytes with the resolved
     /// address of `target_sym`. Used in data sections (vtable
     /// slots, static fn ptrs).
     AbsPtr64 { target_sym: String },
+}
+
+/// The symbol whose address an address-of instruction computes, or
+/// `None` for any other instruction:
+///
+/// ```text
+///   GlobalRef(name)           → name verbatim
+///   StringRef(StringId(n))    → "__torajs_str_dyn_{n}"
+///   StaticStrRef(StringId(n)) → "__torajs_str_lit_{n}"
+///   FnAddr(FuncId(n))         → "__torajs_fn_{n}"
+///   BoxedEntryAddr(FuncId(n)) → "__torajs_boxed_{n}"
+/// ```
+///
+/// torajs-link registers `__torajs_fn_<n>` and `__torajs_boxed_<n>` at
+/// the same address and judges only the boxed alias when it strips
+/// dead code.
+pub fn address_symbol(kind: &InstKind) -> Option<String> {
+    Some(match kind {
+        InstKind::GlobalRef(name) => name.clone(),
+        InstKind::StringRef(id) => format!("__torajs_str_dyn_{}", id.0),
+        InstKind::StaticStrRef(id) => format!("__torajs_str_lit_{}", id.0),
+        InstKind::FnAddr(f) => format!("__torajs_fn_{}", f.0),
+        InstKind::BoxedEntryAddr(f) => format!("__torajs_boxed_{}", f.0),
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

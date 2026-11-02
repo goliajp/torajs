@@ -13,7 +13,7 @@
 //!   comes from the layout pass (S3); for unit tests it's an
 //!   arbitrary `u64` that mocks the post-layout vaddr.
 //! - `sym_table: &SymTable` — external symbol name → vaddr map,
-//!   for `CallTarget::Extern` and `Page21/PageOff12/AbsPtr64`
+//!   for `CallTarget::Extern` and `Page21/PageOff12/Pc32/AbsPtr64`
 //!   target_sym that don't resolve to a defined function in
 //!   `funcs`. Future: the staticlib (`.a`) symbol-extraction pass
 //!   (S7) feeds this map; for now callers supply it directly.
@@ -79,7 +79,7 @@ pub struct ResolvedFunction {
 /// - `CallTarget::Func(fid)` with `fid.0 >= funcs.len()` (stale
 ///   FuncId — codegen emitted a reloc for a function the linker
 ///   doesn't know about).
-/// - `CallSite::Extern` / `Page21` / `PageOff12` / `AbsPtr64`
+/// - `CallSite::Extern` / `Page21` / `PageOff12` / `Pc32` / `AbsPtr64`
 ///   target_sym not in `sym_table` and not a defined function name
 ///   (unresolved external — the linker can't fabricate addresses).
 /// - BRANCH26 displacement overflow (silent corruption would be
@@ -195,6 +195,7 @@ impl<'a> Targets<'a> {
             } => self.lookup(name),
             RelocKind::Page21 { target_sym }
             | RelocKind::PageOff12 { target_sym }
+            | RelocKind::Pc32 { target_sym }
             | RelocKind::AbsPtr64 { target_sym } => self.lookup(target_sym),
         }
     }

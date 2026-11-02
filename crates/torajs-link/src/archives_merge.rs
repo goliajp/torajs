@@ -205,10 +205,8 @@ pub(crate) fn compute_required_members_cached<'a>(
         dyld_imports: BTreeMap::new(),
     };
 
-    // Seed the worklist with every extern name referenced by a
-    // user function reloc. `CallSite::Func(fid)` doesn't name an
-    // extern — it's a SSA-local FuncId resolved by the layout pass —
-    // so skip it.
+    // seed the worklist with every extern name a user function reloc
+    // references (`reloc_target_name` skips the SSA-local `Func(fid)`)
     let mut seeds: HashSet<&str> = HashSet::default();
     for f in user_funcs {
         for r in &f.relocs {
@@ -292,6 +290,7 @@ pub(crate) fn reloc_target_name(kind: &RelocKind) -> Option<&str> {
         } => Some(name.as_str()),
         RelocKind::Page21 { target_sym }
         | RelocKind::PageOff12 { target_sym }
+        | RelocKind::Pc32 { target_sym }
         | RelocKind::AbsPtr64 { target_sym } => Some(target_sym.as_str()),
     }
 }

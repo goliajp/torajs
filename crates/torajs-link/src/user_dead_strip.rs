@@ -69,6 +69,7 @@ fn reloc_edge(kind: &RelocKind) -> Edge<'_> {
         } => Edge::Name(name),
         RelocKind::Page21 { target_sym }
         | RelocKind::PageOff12 { target_sym }
+        | RelocKind::Pc32 { target_sym }
         | RelocKind::AbsPtr64 { target_sym } => Edge::Name(target_sym),
     }
 }

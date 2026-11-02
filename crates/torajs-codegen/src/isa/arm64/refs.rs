@@ -1,30 +1,16 @@
 //! Address-of-symbol lowering — GlobalRef / StringRef / StaticStrRef
-//! / FnAddr / BoxedEntryAddr. Each emits the canonical aarch64 `ADRP Xd, page(sym);
-//! ADD Xd, Xd, #pageoff(sym)` pair, paired with `Page21` +
-//! `PageOff12` relocs that torajs-link patches at symbol resolution.
-//!
-//! Symbol name conventions used in the emitted relocs:
-//!
-//! ```text
-//!   GlobalRef(name)        → name verbatim
-//!   StringRef(StringId(n)) → "__torajs_str_dyn_{n}"
-//!   StaticStrRef(...)      → "__torajs_str_lit_{n}"
-//!   FnAddr(FuncId(n))      → "__torajs_fn_{n}"
-//!   BoxedEntryAddr(FuncId(n)) → "__torajs_boxed_{n}"
-//! ```
-//!
-//! These prefixes are a S4-B convention; torajs-obj (#7) and torajs-
-//! link (#8) can canonicalize when they land. The codegen-side
-//! invariant is just: `Reloc.target_sym` uniquely identifies the
-//! resolution target; downstream resolves the name → address.
+//! / FnAddr / BoxedEntryAddr. Each emits the canonical aarch64 `ADRP
+//! Xd, page(sym); ADD Xd, Xd, #pageoff(sym)` pair, with the `Page21`
+//! and `PageOff12` relocs that torajs-link patches at symbol
+//! resolution. The symbol is [`address_symbol`]'s.
 
-use torajs_core::ssa::{FuncId, Inst, StringId};
+use torajs_core::ssa::Inst;
 
 use super::{OP_SCRATCH_RESULT_GPR, write_def_spill_gpr, write_u32};
 use crate::isa::arm64::enc::{add_imm, adrp};
 use crate::reg::Gpr;
 use crate::regalloc::Assignment;
-use crate::reloc::{Reloc, RelocKind};
+use crate::reloc::{Reloc, RelocKind, address_symbol};
 
 /// Emit `ADRP Xd, page(sym); ADD Xd, Xd, #pageoff(sym)` into `bytes`
 /// and record the matching `Page21` + `PageOff12` reloc entries.
@@ -51,81 +37,17 @@ pub(super) fn emit_adrp_add_pair(
     write_u32(bytes, add_imm(dst, dst, 0));
 }
 
-pub fn emit_global_ref(
+/// The address `inst`, an address-of instruction, computes.
+pub fn emit_address_of(
     bytes: &mut Vec<u8>,
     relocs: &mut Vec<Reloc>,
     inst: &Inst,
-    name: &str,
     alloc: &Assignment,
 ) {
-    let result_vid = inst.result.expect("GlobalRef must have result");
+    let sym = address_symbol(&inst.kind).expect("an address-of instruction");
+    let result_vid = inst.result.expect("an address-of instruction has a result");
     let (dst, spill_off) = alloc.def_gpr(result_vid, OP_SCRATCH_RESULT_GPR);
-    emit_adrp_add_pair(bytes, relocs, dst, name.to_string());
-    write_def_spill_gpr(bytes, spill_off, dst);
-}
-
-pub fn emit_string_ref(
-    bytes: &mut Vec<u8>,
-    relocs: &mut Vec<Reloc>,
-    inst: &Inst,
-    string_id: StringId,
-    alloc: &Assignment,
-) {
-    let result_vid = inst.result.expect("StringRef must have result");
-    let (dst, spill_off) = alloc.def_gpr(result_vid, OP_SCRATCH_RESULT_GPR);
-    emit_adrp_add_pair(
-        bytes,
-        relocs,
-        dst,
-        format!("__torajs_str_dyn_{}", string_id.0),
-    );
-    write_def_spill_gpr(bytes, spill_off, dst);
-}
-
-pub fn emit_static_str_ref(
-    bytes: &mut Vec<u8>,
-    relocs: &mut Vec<Reloc>,
-    inst: &Inst,
-    string_id: StringId,
-    alloc: &Assignment,
-) {
-    let result_vid = inst.result.expect("StaticStrRef must have result");
-    let (dst, spill_off) = alloc.def_gpr(result_vid, OP_SCRATCH_RESULT_GPR);
-    emit_adrp_add_pair(
-        bytes,
-        relocs,
-        dst,
-        format!("__torajs_str_lit_{}", string_id.0),
-    );
-    write_def_spill_gpr(bytes, spill_off, dst);
-}
-
-pub fn emit_fn_addr(
-    bytes: &mut Vec<u8>,
-    relocs: &mut Vec<Reloc>,
-    inst: &Inst,
-    func_id: FuncId,
-    alloc: &Assignment,
-) {
-    let result_vid = inst.result.expect("FnAddr must have result");
-    let (dst, spill_off) = alloc.def_gpr(result_vid, OP_SCRATCH_RESULT_GPR);
-    emit_adrp_add_pair(bytes, relocs, dst, format!("__torajs_fn_{}", func_id.0));
-    write_def_spill_gpr(bytes, spill_off, dst);
-}
-
-/// Same pair as [`emit_fn_addr`] under the mint-only alias
-/// `__torajs_boxed_<n>` — torajs-link registers both aliases to the
-/// same vaddr and judges only this one (`dead_strip_elide`).
-pub fn emit_boxed_entry_addr(
-    bytes: &mut Vec<u8>,
-    relocs: &mut Vec<Reloc>,
-    inst: &Inst,
-    func_id: FuncId,
-    alloc: &Assignment,
-) {
-    let result_vid = inst.result.expect("BoxedEntryAddr must have result");
-    let (dst, spill_off) = alloc.def_gpr(result_vid, OP_SCRATCH_RESULT_GPR);
-    emit_adrp_add_pair(bytes, relocs, dst, format!("__torajs_boxed_{}", func_id.0));
+    emit_adrp_add_pair(bytes, relocs, dst, sym);
     write_def_spill_gpr(bytes, spill_off, dst);
 }
 

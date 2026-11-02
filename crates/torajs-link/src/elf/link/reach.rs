@@ -258,6 +258,7 @@ pub fn reach<'a>(
                 } => name,
                 UserRelocKind::Page21 { target_sym }
                 | UserRelocKind::PageOff12 { target_sym }
+                | UserRelocKind::Pc32 { target_sym }
                 | UserRelocKind::AbsPtr64 { target_sym } => target_sym,
             };
             if user.for_user(name) {

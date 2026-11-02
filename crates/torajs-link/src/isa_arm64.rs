@@ -21,10 +21,7 @@
 //! Each patcher takes the unpatched instruction word (with the
 //! immediate bits **already cleared to 0** by the codegen — that's
 //! how `torajs_codegen` emits BL/ADRP/ADD reloc sites) and returns
-//! the patched word. Sub-step S2's link driver feeds the resolved
-//! addresses through these helpers in place against
-//! `CompiledFunction.bytes` before the final exec image is laid
-//! out.
+//! the patched word.
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::RelocKind;
@@ -273,6 +270,7 @@ pub(crate) fn patch_reloc_site(
                 .expect("AbsPtr64 needs an 8-byte data slot");
             write_unsigned64(slot, target_vaddr);
         }
+        RelocKind::Pc32 { .. } => unreachable!("an x86-64 relocation in aarch64 code"),
     }
 }
 

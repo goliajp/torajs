@@ -262,6 +262,7 @@ pub(crate) fn user_fn_reloc_names(funcs: &[CompiledFunction]) -> BTreeSet<&str> 
             RelocKind::CallSite { .. } => None,
             RelocKind::Page21 { target_sym }
             | RelocKind::PageOff12 { target_sym }
+            | RelocKind::Pc32 { target_sym }
             | RelocKind::AbsPtr64 { target_sym } => Some(target_sym.as_str()),
         })
         .collect()
