@@ -120,6 +120,13 @@ pub(crate) fn try_lower(
         .filter(|(_, (a, _))| ctx.expr_owned_shape(**a))
         .map(|(i, (_, op))| (i, *op))
         .collect();
+    // A slot whose rows read argument values takes every value the
+    // source wrote in a buffer, packed before the pad below aligns the
+    // list to the declared signature.
+    let slot_argc = slot_carries_argc(ctx, &owners[0], method_name);
+    let slot_argv = (slot_argc && slot_carries_argv(ctx, &owners[0], method_name)).then(|| {
+        crate::ssa_lower_call_terminal_headless::pack_headless_argv(ctx, eid, args, &arg_ops, 1).0
+    });
     // §10.2.11 — an argument the call omits is `undefined`, and the
     // slot's row reads its parameter register either way. Every other
     // call lane routes through this pad; this one handed the callee a
@@ -137,9 +144,8 @@ pub(crate) fn try_lower(
     // arrived as raw bits: `class A { f(x) { return x } }` called
     // through the slot with `2` printed `null`. The signature is
     // receiver-first and so is `args` here, so both start at 1 (past
-    // the slot's hidden argc, when it carries one).
-    let slot_argc = slot_carries_argc(ctx, &owners[0], method_name);
-    let user_at = 1 + usize::from(slot_argc);
+    // the slot's hidden argc and argv, when it carries them).
+    let user_at = 1 + usize::from(slot_argc) + usize::from(slot_argv.is_some());
     let coerce_owned = match sig_id {
         Some(_) => crate::ssa_lower_call_terminal_coerce::coerce_args_by_param_tys(
             ctx,
@@ -149,6 +155,9 @@ pub(crate) fn try_lower(
         ),
         None => Vec::new(),
     };
+    if let Some(buf) = slot_argv {
+        arg_ops.insert(1, buf);
+    }
     if slot_argc {
         let n = crate::ssa_lower_call_terminal_headless::user_argc(ctx, eid, args.len());
         arg_ops.insert(1, Operand::ConstI64(n.saturating_sub(1) as i64));
@@ -189,6 +198,15 @@ pub(crate) fn try_lower(
 pub(crate) fn slot_carries_argc(ctx: &LowerCtx<'_>, declarer: &str, method: &str) -> bool {
     ctx.ast
         .this_first_argc_fns
+        .contains_key(&format!("__cm_{declarer}__{method}"))
+}
+
+/// The slot of `method` carries the argv pointer behind its hidden
+/// argc: some row reads argument values, and the tier admits the
+/// slot's rows all together.
+pub(crate) fn slot_carries_argv(ctx: &LowerCtx<'_>, declarer: &str, method: &str) -> bool {
+    ctx.ast
+        .this_first_argv_fns
         .contains_key(&format!("__cm_{declarer}__{method}"))
 }
 

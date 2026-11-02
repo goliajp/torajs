@@ -87,7 +87,8 @@
 //! override sharing a vtable slot has to share a signature (admitting
 //! one answers `vtable slot 0 of hierarchy \`P\` holds two different
 //! signatures`), so the whole slot moves together: every row and the
-//! `__dispatch_` stub of a slot some row reads the count in
+//! `__dispatch_` stub of a slot some row reads `arguments` in, on the
+//! argv tier too when some row reads values
 //! ([`slot::collect_slot_argc`]). A method is also excluded when
 //! lowering calls it by its spelled name rather than through the
 //! direct-call terminal or the boxed adapter (the iterator protocol,
@@ -103,6 +104,7 @@ use super::arguments_object_walkers::{
 };
 use super::{Ast, Expr, Stmt};
 use method::collect_method_argc;
+pub(super) use slot::collect_slot_argc as slot_argc_fns;
 
 /// Collect the this-first bodies that want a runtime argc channel
 /// (`argc`, name → head width) and the subset that also wants the
@@ -112,7 +114,7 @@ pub(super) fn collect_this_first_argv(
     ast: &Ast,
     excluded: &std::collections::HashSet<String>,
     static_argv: &std::collections::HashMap<String, usize>,
-    slot_argc: &[String],
+    slot_argc: &[(String, bool)],
 ) -> ThisFirstTiers {
     let mut out = ThisFirstTiers::default();
     let one_slot = one_slot_heads(ast);
@@ -174,7 +176,9 @@ pub(super) fn collect_this_first_argv(
         }
         out.argc.insert(name, 1);
     }
-    out.argc.extend(slot_argc.iter().cloned().map(|n| (n, 1)));
+    out.argv
+        .extend(slot_argc.iter().filter(|s| s.1).map(|s| (s.0.clone(), 1)));
+    out.argc.extend(slot_argc.iter().map(|s| (s.0.clone(), 1)));
     out
 }
 
@@ -250,9 +254,10 @@ pub(super) struct ThisFirstTiers {
 pub(super) fn relayed_this_first_fns(
     ast: &Ast,
     excluded: &std::collections::HashSet<String>,
-    slot_argc: &[String],
+    slot_argc: &[(String, bool)],
 ) -> std::collections::HashSet<String> {
-    let mut out: std::collections::HashSet<String> = slot_argc.iter().cloned().collect();
+    let mut out: std::collections::HashSet<String> =
+        slot_argc.iter().map(|(n, _)| n.clone()).collect();
     let relayed: std::collections::HashSet<&str> = ast
         .stmts
         .iter()
@@ -273,15 +278,6 @@ pub(super) fn relayed_this_first_fns(
             .filter(|n| relayed.contains(n.as_str())),
     );
     out
-}
-
-/// The rows and stubs of every vtable slot the argc tier admits,
-/// computed once per program for both askers above.
-pub(super) fn slot_argc_fns(
-    ast: &Ast,
-    excluded: &std::collections::HashSet<String>,
-) -> Vec<String> {
-    slot::collect_slot_argc(ast, excluded)
 }
 
 /// Some call of `name` carries a `...spread` argument.

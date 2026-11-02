@@ -1,15 +1,21 @@
-//! The vtable-slot row of the this-first argc tier: an overridden
-//! method whose rows read `arguments.length`.
+//! The vtable-slot row of the this-first tiers: an overridden method
+//! whose rows read `arguments`.
 //!
 //! Every row of a vtable slot is entered through one signature (the
 //! slot ABI check refuses a slot whose rows disagree), so the count
 //! cannot ride one row alone: either the whole slot carries the hidden
-//! argc right after `__this`, or none of it does. A slot takes it when
-//! some row reads `arguments.length` and no row reads argument values
-//! (that would need the argv channel too); the rows that never read
-//! `arguments` then carry one I64 they ignore. The `__dispatch_` stub
-//! shares the slot's signature, so it carries the slot too, and
-//! forwards its own count to the row it calls.
+//! argc right after `__this`, or none of it does, and the same holds
+//! for the argv pointer behind it. A slot takes the argc when some row
+//! reads `arguments`, and the argv pointer too when some row reads
+//! argument values; the rows that read less carry slots they ignore.
+//! The `__dispatch_` stub shares the slot's signature, so it carries
+//! the slot too, and forwards its own count and buffer to the row it
+//! calls.
+//!
+//! A name several unrelated classes declare without any override has
+//! no slot, and its rows move together all the same: the sibling lane
+//! calls a crossing class's body with the argument list it built for
+//! the static class's.
 //!
 //! The callers that reach a row: the vtable and sibling lanes (which
 //! insert the count the source wrote), direct calls by name (`super.m`,
@@ -18,18 +24,20 @@
 //! accessor or protocol lane can reach keeps the whole slot off.
 
 use super::super::arguments_object_walkers::{
-    body_has_arguments_length, body_has_non_length_arguments_touch,
+    body_has_any_arguments_touch, body_has_arguments_length, body_has_non_length_arguments_touch,
 };
 use super::super::{Ast, Param, Stmt};
 use super::method::accessor_or_protocol;
 use super::{has_spread_call_site, name_only_called_directly};
 
 /// The rows and `__dispatch_` stubs of every vtable slot the argc tier
-/// admits (head width 1).
-pub(super) fn collect_slot_argc(
+/// admits (head width 1), each with whether its slot takes the argv
+/// pointer too; computed once per program for both askers in the
+/// parent.
+pub(in super::super) fn collect_slot_argc(
     ast: &Ast,
     excluded: &std::collections::HashSet<String>,
-) -> Vec<String> {
+) -> Vec<(String, bool)> {
     let decls: std::collections::HashMap<&str, (&[Param], &[Stmt])> =
         super::super::toplevel_stmts_flat(ast)
             .into_iter()
@@ -45,36 +53,62 @@ pub(super) fn collect_slot_argc(
     for (m, by_root) in super::super::vtable_slot::slot_groups_by_name(ast) {
         let rows: Vec<&String> = by_root.values().flatten().collect();
         let stubs = super::super::vtable_slot::dispatch_stub_names(decl_names.iter(), &m);
-        let Some(rows) = admitted_rows(ast, excluded, &decls, &rows, &stubs) else {
+        let Some((rows, values)) = admitted_rows(ast, excluded, &decls, &rows, &stubs) else {
             continue;
         };
-        out.extend(rows);
-        out.extend(stubs);
+        out.extend(rows.into_iter().chain(stubs).map(|n| (n, values)));
+    }
+    // A name unrelated classes declare and none overrides holds no
+    // slot, but the sibling lane's crossing rows call each class's body
+    // with one argument list, so its rows move together the same way.
+    let mut siblings: Vec<&String> = (ast.method_owners.keys())
+        .filter(|m| !ast.method_index.contains_key(*m))
+        .collect();
+    siblings.sort();
+    for m in siblings {
+        let rows: Vec<&String> = (ast.method_owners[m].iter())
+            .flat_map(|c| {
+                let prefix = format!("__cm_{c}__{m}");
+                decl_names.iter().filter(move |k| {
+                    (k.strip_prefix(prefix.as_str()))
+                        .is_some_and(|r| r.is_empty() || r.starts_with("$$"))
+                })
+            })
+            .collect();
+        if let Some((rows, values)) = admitted_rows(ast, excluded, &decls, &rows, &[]) {
+            out.extend(rows.into_iter().map(|n| (n, values)));
+        }
     }
     out
 }
 
-/// The slot's rows when the slot takes the argc tier, `None` when it
-/// stays on its declared signature.
+/// The slot's rows and whether some row reads argument values when
+/// the slot takes the argc tier, `None` when it stays on its declared
+/// signature.
 fn admitted_rows(
     ast: &Ast,
     excluded: &std::collections::HashSet<String>,
     decls: &std::collections::HashMap<&str, (&[Param], &[Stmt])>,
     rows: &[&String],
     stubs: &[String],
-) -> Option<Vec<String>> {
-    let mut reads_length = false;
+) -> Option<(Vec<String>, bool)> {
+    let (mut reads_length, mut values) = (false, false);
     for row in rows {
         let (params, body) = decls.get(row.as_str())?;
         if !row_shape_admits(params) || accessor_or_protocol(ast, row) {
             return None;
         }
-        if body_has_non_length_arguments_touch(ast, body) {
-            return None;
+        // one walk turns away the rows that never spell `arguments`
+        if !body_has_any_arguments_touch(ast, body) {
+            continue;
         }
-        reads_length |= body_has_arguments_length(ast, body);
+        if body_has_non_length_arguments_touch(ast, body) {
+            values = true;
+        } else {
+            reads_length |= body_has_arguments_length(ast, body);
+        }
     }
-    if !reads_length {
+    if !reads_length && !values {
         return None;
     }
     let names = rows
@@ -89,7 +123,7 @@ fn admitted_rows(
             return None;
         }
     }
-    Some(rows.iter().map(|r| r.to_string()).collect())
+    Some((rows.iter().map(|r| r.to_string()).collect(), values))
 }
 
 /// A row's declaration has the plain receiver head and no parameter a
