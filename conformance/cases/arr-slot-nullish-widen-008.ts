@@ -18,15 +18,20 @@ console.log(sum(nums), sum([3, null]));
 nums.push(4);
 console.log(sum(nums));
 
-function annotated() {
-  const b: number[] = [];
-  b.push(1);
-  b.push(undefined);
+// every binding holding the array widens, the one it came from too
+function aliased() {
+  const b = [1];
   const c = b;
-  c.unshift(null);
+  c.push(null);
+  c.unshift(undefined);
   return b.length + ":" + String(b[0]) + String(b[2]) + (c === b);
 }
-console.log(annotated());
+console.log(aliased());
+let p = [2];
+let q = [3];
+q = p;
+q.unshift(undefined);
+console.log(p.length, String(p[0]), p === q, q.length);
 
 function captured() {
   let s = ["x"];

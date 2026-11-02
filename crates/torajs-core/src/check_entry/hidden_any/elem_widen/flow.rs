@@ -10,11 +10,13 @@
 //! A check that refuses the program may refuse a store a widening
 //! makes legal: an array literal of another kind stored into an
 //! unannotated binding ([`super::extend`]), `null` / `undefined`
-//! pushed into a `T[]` binding (tsc reads a JS file without strict
-//! null checks, where both belong to every type), or a `T[]` binding
-//! handed to a `(T | null)[]` parameter, which an array admits by its
-//! element type (§7.2 has no conversion either way). Each widens the
-//! binding's declaration to `__nullable(T)[]` ([`refused`]).
+//! pushed into an unannotated `T[]` binding (tsc reads a JS file
+//! without strict null checks, where both belong to every type; into
+//! an annotated one it is TS2345), or a `T[]` binding handed to a
+//! `(T | null)[]` parameter, which an array admits by its element type
+//! (§7.2 has no conversion either way). Each widens the binding's
+//! declaration to `__nullable(T)[]` ([`refused`]), along with every
+//! binding that holds the same array, before or after it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -65,16 +67,14 @@ pub(super) fn ask(asks: &mut HashMap<ExprId, String>, init: ExprId, ann: String)
     wider
 }
 
-/// Give every declaration a widened one flows into by name, whether as
-/// its initializer or by a later store, the widened element type; true
-/// when one was new or widened further.
-pub(super) fn follow(ast: &Ast, asks: &mut HashMap<ExprId, String>) -> bool {
-    if asks.is_empty() {
-        return false;
-    }
-    let decls = decls(ast);
-    let uses = scope::bindings(ast);
-    // (the read of a widened binding, the declarations it flows into)
+/// Each read of a binding by name that hands its array to declarations,
+/// as their initializer or by a later store: (the read, those
+/// declarations).
+fn alias_edges(
+    ast: &Ast,
+    decls: &HashMap<ExprId, Option<&str>>,
+    uses: &HashMap<ExprId, HashSet<ExprId>>,
+) -> Vec<(ExprId, Vec<ExprId>)> {
     let mut edges: Vec<(ExprId, Vec<ExprId>)> = Vec::new();
     for init in decls.keys() {
         if matches!(ast.get_expr(*init), Expr::Ident(_)) {
@@ -89,6 +89,19 @@ pub(super) fn follow(ast: &Ast, asks: &mut HashMap<ExprId, String>) -> bool {
             edges.push((*value, to.iter().copied().collect()));
         }
     }
+    edges
+}
+
+/// Give every declaration a widened one flows into by name, whether as
+/// its initializer or by a later store, the widened element type; true
+/// when one was new or widened further.
+pub(super) fn follow(ast: &Ast, asks: &mut HashMap<ExprId, String>) -> bool {
+    if asks.is_empty() {
+        return false;
+    }
+    let decls = decls(ast);
+    let uses = scope::bindings(ast);
+    let edges = alias_edges(ast, &decls, &uses);
     let mut grew = false;
     let mut more = true;
     while more {
@@ -113,15 +126,20 @@ pub(super) fn follow(ast: &Ast, asks: &mut HashMap<ExprId, String>) -> bool {
     grew
 }
 
-/// The widenings that make a store of a refused check legal: `null` /
-/// `undefined` pushed into a `T[]` binding, and a `T[]` binding passed
-/// where `(T | null)[]` is declared. `types` are the refused round's.
-pub(super) fn refused(
-    ast: &Ast,
-    types: &HashMap<ExprId, Type>,
-    asks: &mut HashMap<ExprId, String>,
-) -> bool {
-    let mut wants: Vec<(ExprId, Type)> = Vec::new();
+/// Which store of a refused check asks for a widening.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Store {
+    /// `null` / `undefined` pushed or unshifted: only into arrays no
+    /// annotation types.
+    Push,
+    /// A `T[]` argument of a `(T | null)[]` parameter.
+    Param,
+}
+
+/// The reads a refused check's `types` would take as `(T | null)[]`,
+/// with `T` and how each is stored.
+fn wants(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<(ExprId, Type, Store)> {
+    let mut out = Vec::new();
     for e in &ast.exprs {
         let Expr::Call { callee, args } = e else {
             continue;
@@ -137,7 +155,7 @@ pub(super) fn refused(
                     _ => false,
                 };
                 if args.iter().any(nullish) {
-                    wants.push((*obj, (**el).clone()));
+                    out.push((*obj, (**el).clone(), Store::Push));
                 }
             }
             _ => {
@@ -148,29 +166,74 @@ pub(super) fn refused(
                     if let (Some(Type::Array(el)), Type::Array(pel)) = (types.get(a), p)
                         && matches!(&**pel, Type::Nullable(t) if **t == **el)
                     {
-                        wants.push((*a, (**el).clone()));
+                        out.push((*a, (**el).clone(), Store::Param));
                     }
                 }
             }
         }
     }
-    wants.retain(|(_, el)| matches!(el, Type::Number | Type::String | Type::Boolean));
+    out.retain(|(_, el, _)| matches!(el, Type::Number | Type::String | Type::Boolean));
+    out
+}
+
+/// The declarations holding the array `read` reads: its own, and every
+/// one an alias edge joins to them in either direction.
+fn holders(
+    read: ExprId,
+    edges: &[(ExprId, Vec<ExprId>)],
+    uses: &HashMap<ExprId, HashSet<ExprId>>,
+) -> HashSet<ExprId> {
+    let mut out: HashSet<ExprId> = uses.get(&read).into_iter().flatten().copied().collect();
+    let mut more = true;
+    while more {
+        more = false;
+        for (r, to) in edges {
+            let from = uses.get(r).into_iter().flatten();
+            let joined: Vec<ExprId> = from.copied().chain(to.iter().copied()).collect();
+            if joined.iter().any(|d| out.contains(d)) {
+                for d in joined {
+                    more |= out.insert(d);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The widenings that make a store of a refused check legal ([`Store`]),
+/// each over every declaration holding the array, or none when one of
+/// them may not take it. `types` are the refused round's.
+pub(super) fn refused(
+    ast: &Ast,
+    types: &HashMap<ExprId, Type>,
+    asks: &mut HashMap<ExprId, String>,
+) -> bool {
+    let wants = wants(ast, types);
     if wants.is_empty() {
         return false;
     }
     let decls = decls(ast);
     let uses = scope::bindings(ast);
+    let edges = alias_edges(ast, &decls, &uses);
     let mut grew = false;
-    let mut seen: HashSet<ExprId> = HashSet::new();
-    for (read, el) in wants {
+    for (read, el, store) in wants {
         let ann = crate::check_type_to_ann::type_to_value_ann(&Type::Array(Box::new(
             Type::Nullable(Box::new(el)),
         )));
-        for d in uses.get(&read).into_iter().flatten() {
-            if seen.insert(*d) && decls.get(d).is_some_and(|a| admits(*a, &ann)) {
-                grew |= ask(asks, *d, ann.clone());
+        let held = holders(read, &edges, &uses);
+        let takes = |d: &ExprId| match (decls.get(d), store) {
+            (Some(None), _) => true,
+            (Some(a), Store::Param) => admits(*a, &ann),
+            _ => false,
+        };
+        if held.iter().all(takes) {
+            for d in held {
+                grew |= ask(asks, d, ann.clone());
             }
         }
     }
     grew
 }
+
+#[cfg(test)]
+mod tests;
