@@ -102,10 +102,10 @@ pub(crate) fn maybe_any_to_typed_scalar(
             );
             Operand::Value(v)
         }
-        // §7.1.2 ToBoolean via coerce_to_bool's Any arm. Without this
-        // row a `boolean` binding took the box's raw BITS (a `false`
+        // §7.1.2 ToBoolean via coerce_to_bool's Any arm; without this
+        // row a `boolean` binding took the box's raw bits (a `false`
         // box is a non-zero pattern, so every any-held value read as
-        // true).
+        // true)
         Type::Bool => ctx.coerce_to_bool(init_val),
         // An object layout the annotation names takes the value only as
         // the cell it is (`ssa_lower_checked_cast::obj`).
@@ -162,12 +162,12 @@ pub(crate) fn maybe_arr_any_to_typed(
         }
         return any_box_to_typed_arr(ctx, ty, init, init_val);
     }
-    // A typed `Array<Any>` is copied only when fresh: nothing else holds
-    // it, so the decode-copy is unobservable. Any other init (`const t:
+    // a typed `Array<Any>` is copied only when fresh: nothing else holds
+    // it, so the decode-copy is unobservable; any other init (`const t:
     // number[] = src`, or a call answering an array something else
     // holds) is a JS reference alias, and a copy would detach `t` from
-    // the other holder's later mutations; those bind the `Array<Any>`
-    // block as it is, under the typed annotation.
+    // the other holder's later mutations, so those bind the `Array<Any>`
+    // block as it is, under the typed annotation
     if !fresh_array(ctx.ast, ctx.expr_types, init, FreshVia::ArrayCtor) {
         return (init_val, false);
     }

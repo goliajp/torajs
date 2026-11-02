@@ -61,10 +61,10 @@ impl<'a> LowerCtx<'a> {
                 init,
                 is_var: false,
             } => {
-                // An array this body wrote out itself (a literal, a
+                // an array this body wrote out itself (a literal, a
                 // copy an array method answers, a string split), which
                 // is what `PreReserve::owns_alone` needs to rule out
-                // the caller having passed the same one in twice.
+                // the caller having passed the same one in twice
                 self.proofs.kill(name);
                 if fresh_array(self.ast, self.expr_types, *init, FreshVia::Split) {
                     self.prereserve.note_array_literal_let(name);

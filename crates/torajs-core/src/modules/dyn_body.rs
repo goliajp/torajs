@@ -280,10 +280,10 @@ pub(super) fn evaluation_role(
         defer_body,
         is_entry,
     );
-    // Only the walk that collects the body, the first of the module past
+    // only the walk that collects the body, the first of the module past
     // the static closure, lands declarations whose initialization waits
     // with it; a later walk may land a binding that reads one at program
-    // start (`bind_repeat_decls`), so it splits only around functions.
+    // start (`bind_repeat_decls`), so it splits only around functions
     let first_met = !st.static_phase && st.dyn_bodies.met.insert(target_path.to_path_buf());
     let inits_wait = first_met && !matches!(on, Collect::None);
     // already in: a static module
