@@ -17,22 +17,16 @@ use super::retire::exit_cells;
 use super::{MAX_STEP, MIN_LANES, Plan};
 
 mod cfg;
-use cfg::context;
 pub(super) use cfg::{Ctx, blk, successors, term_value};
+use cfg::{context, outer_shape};
 
 pub(super) fn find_plan(func: &Function, done: &HashSet<BlockId>) -> Option<Plan> {
     let dom = DominatorTree::compute(func);
     let la = LoopAnalysis::compute(func, &dom);
-    // every plan is an outer loop around exactly one inner loop
-    let nested = |l: &NaturalLoop| {
-        la.loops()
-            .iter()
-            .any(|o| o.header != l.header && l.contains(&o.header))
-    };
     if !la
         .loops()
         .iter()
-        .any(|l| !done.contains(&l.header) && nested(l))
+        .any(|l| !done.contains(&l.header) && outer_shape(func, &la, l))
     {
         return None;
     }
