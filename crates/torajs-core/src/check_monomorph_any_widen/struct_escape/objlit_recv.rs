@@ -23,16 +23,14 @@
 //! A body reading `arguments` keeps its argv pointer in the twin. A
 //! body storing into an outer binding of a type the twin's `any`
 //! values cannot go into (`string[]`, a `Map`) widens its receiver
-//! alone. A value it reads off the receiver and stores there is `any`
-//! in the twin, and an array of numbers, strings or booleans takes it
-//! through the assignment's decode-copy (a non-array is the TypeError
-//! of that crossing, which copies only a fresh array:
-//! `maybe_arr_any_to_typed`). The twin is minted when every such store
-//! is an array literal or what a call or `new` answers, into such an
-//! array; a call answering an array its receiver holds (`out =
-//! this.get()`) widens `out` to take the twin's `any` value, so `out`
-//! is that array. A store of a read off the receiver (`out = this._n`)
-//! has no twin, and only a fitting receiver runs the body.
+//! alone. The twin is minted only when every such store is an array
+//! literal or what a call or `new` answers, into an array of numbers,
+//! strings or booleans. A literal keeps its element type in the twin;
+//! a call off the `any` receiver (`out = this.get()`) answers `any`
+//! there, and a binding assigned an `any` value is `any` from its
+//! declaration (`crate::let_widen`), so `out` holds the very array the
+//! call answered, uncopied. A store of a read off the receiver (`out =
+//! this._n`) has no twin, and only a fitting receiver runs the body.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 

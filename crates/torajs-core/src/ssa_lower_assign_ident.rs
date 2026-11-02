@@ -295,8 +295,8 @@ fn lower_assign_rhs(
     let v = ctx.lower_expr(value);
     // a fresh `Array<Any>` (`xs.map(cb)` whose callback answers `any`,
     // a literal of `any` elements) meeting a typed `T[]` slot takes the
-    // decode-copy the let-decl and return boundaries pay (chunk 698):
-    // nothing else holds the fresh block, so the copy is unobservable
+    // decode-copy the let-decl and return boundaries pay: nothing else
+    // holds the fresh block, so the copy is unobservable
     if matches!(ctx.operand_ty(&v), Type::Arr(id) if ctx.arr_layouts[id.0 as usize] == Type::Any) {
         return crate::ssa_lower_stmt_let_decl::maybe_arr_any_to_typed(ctx, slot_ty, value, v).0;
     }
