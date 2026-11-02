@@ -199,7 +199,9 @@ pub(super) fn sorted_exports(fields: &[(String, String)]) -> Vec<(String, String
 /// therefore becomes the landed binding's own name — unless some inner
 /// scope rebinds the alias, or the member is written (`ns.x = v` is
 /// the §10.4.6 TypeError, left to the object). The object remains for
-/// reflection: `Object.keys(ns)`, `"x" in ns`, spread.
+/// reflection: `Object.keys(ns)`, `"x" in ns`, spread. A read under a
+/// frame that binds the landed name keeps the member too: there the
+/// name is the frame's own (`function g(x) { return ns.x }`).
 ///
 /// That covers an `import()` candidate's object and every alias that
 /// binds an object minted under another (`repeat_aliases`: a module in
@@ -234,13 +236,14 @@ pub(super) fn read_through_namespace(ast: &mut Ast, repeat_aliases: &[(String, S
         .filter(|(a, _)| !super::repeat_request::rebound(ast, a))
         .map(|(a, first)| (a.clone(), first.clone()))
         .collect();
+    let captured = captured_reads(ast, &aliases);
     let mut rewrites: Vec<(ExprId, String)> = Vec::new();
     for (i, e) in ast.exprs.iter().enumerate() {
         let Expr::Member { obj, name } = e else {
             continue;
         };
         let eid = ExprId(i as u32);
-        if written.contains(&eid) {
+        if written.contains(&eid) || captured.contains(&eid) {
             continue;
         }
         let Expr::Ident(alias) = ast.get_expr(*obj) else {
@@ -259,4 +262,43 @@ pub(super) fn read_through_namespace(ast: &mut Ast, repeat_aliases: &[(String, S
     for (eid, local) in rewrites {
         ast.exprs[eid.0 as usize] = Expr::Ident(local);
     }
+}
+
+/// The `<alias>.<field>` reads under a frame that binds the field's
+/// landed name: rewritten to that name, the read would be captured by
+/// the frame's own binding. The walk covers the top-level statements
+/// and a class's computed keys; a read it does not reach keeps the
+/// rewrite.
+fn captured_reads(ast: &Ast, aliases: &HashMap<String, String>) -> HashSet<ExprId> {
+    let mut member_of: HashMap<ExprId, (ExprId, &str)> = HashMap::new();
+    for (i, e) in ast.exprs.iter().enumerate() {
+        if let Expr::Member { obj, name } = e
+            && let Expr::Ident(alias) = ast.get_expr(*obj)
+            && let Some(first) = aliases.get(alias)
+            && let Some((_, local)) = ast.namespace_bindings[first]
+                .iter()
+                .find(|(f, _)| f == name)
+        {
+            member_of.insert(*obj, (ExprId(i as u32), local.as_str()));
+        }
+    }
+    let mut captured = HashSet::new();
+    if member_of.is_empty() {
+        return captured;
+    }
+    let names: Vec<String> = aliases.keys().cloned().collect();
+    let side: Vec<Stmt> = (ast.class_computed_keys.values().copied())
+        .chain(ast.class_computed_static_fields.iter().map(|r| r.2))
+        .map(Stmt::Expr)
+        .collect();
+    for s in ast.stmts.iter().chain(side.iter()) {
+        crate::ast::top_ref_frames(ast, s, &names, &mut |site, bound| {
+            if let Some(&(member, local)) = member_of.get(&site)
+                && bound.iter().any(|b| b == local)
+            {
+                captured.insert(member);
+            }
+        });
+    }
+    captured
 }
