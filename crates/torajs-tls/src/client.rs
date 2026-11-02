@@ -1,6 +1,8 @@
-//! The client side of the handshake: its configuration, its
-//! `ClientHello` (§4.1.2), the server's reply (§4.1.3, §4.1.4), and the
-//! server's encrypted flight up to the client's `Finished` (§4.3, §4.4).
+//! The client side of a connection: its configuration, its
+//! `ClientHello` (§4.1.2), the server's reply (§4.1.3, §4.1.4), the
+//! server's encrypted flight up to the client's `Finished` (§4.3, §4.4),
+//! and [`Connection`], which drives them over two buffers and carries the
+//! connection on after the handshake (§4.6, §5, §6).
 //!
 //! A [`ClientConfig`] says what the client offers; a [`ClientHello`]
 //! draws the random values for one connection from the caller's
@@ -45,16 +47,19 @@
 mod cert_verify;
 mod certificate;
 mod config;
+mod connection;
 mod encrypted_extensions;
 mod flight;
 mod hello;
 mod key_share;
 mod name;
+mod post_handshake;
 mod server_hello;
 mod verifier;
 
 pub use certificate::MAX_INTERMEDIATES;
 pub use config::ClientConfig;
+pub use connection::{Connection, RECOMMENDED_BUFFER_LEN};
 pub use flight::{Established, Progress, ServerFlight};
 pub use hello::ClientHello;
 pub use key_share::SharedSecret;

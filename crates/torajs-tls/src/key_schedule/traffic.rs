@@ -44,6 +44,12 @@ impl<H: HashAlgorithm> TrafficSecret<H> {
         TrafficSecret(self.0.expand_label_secret(&labels::TRAFFIC_UPD, None))
     }
 
+    /// [`next`](Self::next) in place, for a secret kept in a field; the
+    /// current generation is wiped when it is replaced.
+    pub(crate) fn advance(&mut self) {
+        self.0 = self.0.expand_label_secret(&labels::TRAFFIC_UPD, None);
+    }
+
     /// The record key and IV for `suite` (§7.3):
     /// `HKDF-Expand-Label(., "key", "", key_length)` and
     /// `HKDF-Expand-Label(., "iv", "", iv_length)`.

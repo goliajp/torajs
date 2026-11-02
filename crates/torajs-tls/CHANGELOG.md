@@ -102,12 +102,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `CertificateRequest` during the handshake must have an empty
   `certificate_request_context` (`decode_error` otherwise) and is
   answered with an empty `Certificate`, `0b 00 00 04 00 00 00 00`;
-  post-handshake authentication is not handled yet.
+  post-handshake authentication is not offered.
 - The `ClientHello` offers `record_size_limit` (RFC 8449) with
   2^14 + 1; a `ServerHello` carrying it is refused with
   `illegal_parameter`.
 - `Error::Certificate`, `Error::UnsupportedCertificate`,
   `Error::BadSignature` and `Error::HashMismatch`.
+- `client::Connection`: a client connection over a receive buffer and
+  a send buffer the caller lends it (`new`, `from_sha256_flight`,
+  `from_sha384_flight`, `recv_buf`, `recv_ack`, `read_plain`,
+  `read_ack`, `write_plain`, `encrypt_in_place`, `send_buf`,
+  `send_ack`, `key_update`, `close`, `is_handshaking`, `peer_closed`,
+  `is_closing`, `error`, `cipher_suite`, `alpn`): the handshake with the
+  dummy `change_cipher_spec` of the compatibility mode, application data
+  in records cut to the server's `record_size_limit` with no padding,
+  `NewSessionTicket` checked and dropped, `KeyUpdate` both ways and
+  before the record limits of RFC 8446 §5.5, `close_notify` both ways,
+  alerts, and the refusal of a `CertificateRequest` after the
+  handshake; `client::RECOMMENDED_BUFFER_LEN`, the size of receive
+  buffer it is meant to get.
+- `Error::PeerAlert` and `Error::InvalidCall`.
 - Dependencies on `torajs-crypto` and `torajs-x509`, re-exported as
   `torajs_tls::torajs_x509`. Types of `torajs-x509` are part of this
   crate's public API, so a `torajs-x509` release that breaks

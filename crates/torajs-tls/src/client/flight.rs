@@ -19,7 +19,7 @@ use crate::key_schedule::{
 };
 
 /// `finished` (§4).
-const FINISHED: u8 = 20;
+pub(super) const FINISHED: u8 = 20;
 
 /// Where a [`ServerFlight`] stands after a message.
 #[must_use]
@@ -135,6 +135,21 @@ impl<'c, H: HashAlgorithm, V: ServerCertVerifier> ServerFlight<'c, H, V> {
         })
     }
 
+    /// The configuration of the `ClientHello` the flight answers.
+    pub(super) const fn config(&self) -> &ClientConfig<'c> {
+        &self.config
+    }
+
+    /// Whether no message has been read yet.
+    pub(super) const fn is_unread(&self) -> bool {
+        matches!(self.step, Step::EncryptedExtensions)
+    }
+
+    /// The negotiated cipher suite.
+    pub(super) const fn suite(&self) -> Suite<H> {
+        self.suite
+    }
+
     /// The key that opens the server's handshake records.
     #[must_use]
     pub fn server_traffic_key(&self) -> TrafficKey {
@@ -236,7 +251,7 @@ impl<'c, H: HashAlgorithm, V: ServerCertVerifier> ServerFlight<'c, H, V> {
 
 /// The name the server's chain is checked for: the one sent in
 /// `server_name`, if any, which `given` must then match; else `given`.
-fn name_to_verify<'c>(
+pub(super) fn name_to_verify<'c>(
     config: &ClientConfig<'c>,
     given: Option<ServerName<'c>>,
 ) -> Result<ServerName<'c>, Error> {

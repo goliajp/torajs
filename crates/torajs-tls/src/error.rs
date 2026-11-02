@@ -60,8 +60,10 @@ pub enum Error {
     /// A message or field to send is longer than its length prefix or the
     /// record layer allows.
     MessageTooLong,
-    /// An output buffer given by the caller is too small for what has to
-    /// be written into it.
+    /// A buffer given by the caller is too small for what has to be
+    /// written into it; for the receive buffer of a
+    /// [`Connection`](crate::client::Connection), too small for a record
+    /// together with the part of a handshake message that came before it.
     BufferTooSmall,
     /// A server name that cannot go in `server_name` (RFC 6066 §3); or,
     /// for [`ServerFlight::new`](crate::client::ServerFlight::new), no
@@ -124,6 +126,17 @@ pub enum Error {
     /// The key schedule's hash is not the hash of the negotiated cipher
     /// suite: the caller made the handshake state for the wrong hash.
     HashMismatch,
+    /// The peer sent an error alert (§6.2), which ends the connection, or
+    /// a `close_notify` before the handshake completed (§6.1).
+    PeerAlert(AlertDescription),
+    /// A call the connection's state or buffers do not allow: more bytes
+    /// acknowledged than were offered, application data or a `KeyUpdate`
+    /// before the handshake completes or after `close_notify`, or
+    /// [`Connection::encrypt_in_place`](crate::client::Connection::encrypt_in_place)
+    /// without a preceding
+    /// [`write_plain`](crate::client::Connection::write_plain). The
+    /// connection is left as it was.
+    InvalidCall,
 }
 
 impl Error {
@@ -134,7 +147,10 @@ impl Error {
     /// `internal_error`;
     /// [`Error::SequenceExhausted`] maps to `None`, and so do the errors
     /// that come before any message is sent ([`Error::InvalidServerName`],
-    /// [`Error::InvalidConfig`], [`Error::EntropyFailed`]). When
+    /// [`Error::InvalidConfig`], [`Error::EntropyFailed`]), an alert
+    /// received from the peer ([`Error::PeerAlert`], answered by no alert,
+    /// §6.2), and [`Error::InvalidCall`], which leaves the connection as it
+    /// was. When
     /// [`RecordCipher::seal`](crate::record::RecordCipher::seal) refuses a
     /// record with [`Error::UnexpectedContentType`] or
     /// [`Error::EmptyFragment`], the caller broke the rule, and the alert
@@ -160,7 +176,9 @@ impl Error {
             Error::SequenceExhausted
             | Error::InvalidServerName
             | Error::InvalidConfig
-            | Error::EntropyFailed => return None,
+            | Error::EntropyFailed
+            | Error::PeerAlert(_)
+            | Error::InvalidCall => return None,
             Error::MessageTooLong | Error::BufferTooSmall | Error::HashMismatch => {
                 AlertDescription::InternalError
             }
@@ -224,6 +242,8 @@ impl fmt::Display for Error {
             Error::UnsupportedCertificate => "server certificate cannot authenticate TLS 1.3",
             Error::BadSignature => "certificate verify signature does not verify",
             Error::HashMismatch => "key schedule hash differs from the cipher suite's",
+            Error::PeerAlert(_) => "peer sent an alert that ends the connection",
+            Error::InvalidCall => "call not allowed in the connection's state",
         })
     }
 }

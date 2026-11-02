@@ -8,8 +8,8 @@ dependencies are `torajs-crypto`, which provides the AEAD ciphers, key
 exchange and hashes, and `torajs-x509`, which parses certificates,
 verifies signatures and builds certification paths.
 
-This release holds the layers under the handshake state machine and the
-client's side of the handshake, up to its `Finished`:
+This release holds the client's side of a connection, `client::Connection`,
+and the layers it is built from:
 
 - `codec`: the presentation language of RFC 8446 §3 on the wire.
   `Reader` reads `uint8`, `uint16`, `uint24`, fixed-length fields and
@@ -61,6 +61,21 @@ client's side of the handshake, up to its `Finished`:
   exporter and resumption master secrets, the ALPN protocol and the
   server's record size limit. `codec::split_handshake_message` cuts
   decrypted record content into messages.
+- `client::Connection`: a whole client connection over two buffers the
+  caller lends it, a receive buffer and a send buffer of at least
+  `MIN_BUFFER_LEN` bytes each (the receive buffer best of
+  `client::RECOMMENDED_BUFFER_LEN`), in the manner of BearSSL's engine:
+  `recv_buf` / `recv_ack` take bytes from the network, `read_plain` /
+  `read_ack` hand application data to the caller where it was decrypted,
+  `write_plain` / `encrypt_in_place` let the caller write application
+  data straight into the send buffer and protect it there, and
+  `send_buf` / `send_ack` hand records to the network. It drives the
+  handshake from the `ClientHello` (or, with `from_sha256_flight` /
+  `from_sha384_flight`, from a `ServerFlight` the caller reached
+  itself), sends the dummy `change_cipher_spec` of the middlebox
+  compatibility mode before its second flight and drops the server's
+  (§D.4), then carries application data, `KeyUpdate` (`key_update`, and
+  answers to the server's) and `close_notify` (`close`).
 - `CipherSuite`, `NamedGroup` and `SignatureScheme`: the cipher suites
   (§B.4), key exchange groups (§4.2.7) and signature schemes (§4.2.3)
   this crate implements, and their code points.
@@ -177,6 +192,57 @@ the scheme (ECDSA with SHA-256 or SHA-384; RSASSA-PSS with MGF1 over the
 same hash and a salt as long as the hash), by
 `torajs_x509::verify_signature`.
 
+## Connection
+
+Records the client protects carry no padding, hide the content type
+inside (§5.2, §5.4) and hold no more content than the server's
+`record_size_limit` allows (RFC 8449 §4). A handshake message may span
+records, and several may share one; a server handshake message longer
+than the receive buffer less one record ends the connection with
+`BufferTooSmall`. A receive buffer of `RECOMMENDED_BUFFER_LEN` (twice
+`MIN_BUFFER_LEN`) takes any message of up to 16 646 bytes. While application data waits to be read, the records
+received behind it wait too.
+
+| rule | RFC | error (alert) |
+|---|---|---|
+| a dummy `change_cipher_spec` other than the byte 1 | 8446 §5 | `BadChangeCipherSpec` (`unexpected_message`) |
+| a `change_cipher_spec` after the server's `Finished` | 8446 §5 | `UnexpectedContentType` (`unexpected_message`) |
+| an unprotected record once keys are in place | 8446 §5.2 | `UnexpectedContentType` (`unexpected_message`) |
+| application data before the server's `Finished` | 8446 §2 | `UnexpectedMessage` (`unexpected_message`) |
+| another record, a `change_cipher_spec` included, between the parts of a handshake message | 8446 §5.1 | `UnexpectedMessage` (`unexpected_message`) |
+| `HelloRetryRequest`, `ServerHello`, the server's `Finished` or `KeyUpdate` not ending its record (checked before the client answers it) | 8446 §5.1 | `UnexpectedMessage` (`unexpected_message`) |
+| `NewSessionTicket` with an empty ticket or a malformed `early_data` | 8446 §4.6.1 | `DecodeError` (`decode_error`) |
+| `NewSessionTicket` extension listed twice, or one of other messages | 8446 §4.2 | `IllegalParameter` (`illegal_parameter`) |
+| `KeyUpdate` of a length other than one byte | 8446 §4.6.3 | `DecodeError` (`decode_error`) |
+| `KeyUpdate` with a value other than 0 or 1 | 8446 §4.6.3 | `IllegalParameter` (`illegal_parameter`) |
+| `CertificateRequest` after the handshake (no `post_handshake_auth` sent) | 8446 §4.6.2 | `UnexpectedMessage` (`unexpected_message`) |
+| any other message after the handshake | 8446 §4 | `UnexpectedMessage` (`unexpected_message`) |
+| an alert other than `close_notify` and `user_canceled`, whatever its level; `close_notify` before the handshake completes | 8446 §6 | `PeerAlert(_)` (no alert) |
+
+- A `NewSessionTicket` is checked for form and dropped: this client
+  resumes no session. Unknown ticket extensions are ignored (§4.6.1).
+- A `KeyUpdate` from the server switches the key it is read under at
+  once. When it asks for one in return, the client sends its own before
+  its next application data, one for any number of requests, and then
+  switches its key; after `close` it sends none. A `KeyUpdate` of the
+  client's not sent yet when the server's arrives asks for nothing, the
+  server's key being new already. `key_update` sends one
+  on the caller's request.
+- Before a key has protected 2^24 records under AES-GCM (§5.5 allows
+  2^24.5), or the last sequence number under ChaCha20-Poly1305, the
+  client sends a `KeyUpdate` and switches; when the server's key reaches
+  the same limit, the client asks it to update.
+- After the server's `close_notify` nothing more is read; the client
+  writes until `close`, which sends its own `close_notify` (warning
+  level). `user_canceled` is taken as the announcement of a
+  `close_notify`.
+- After any error the connection is over: the alert for the error, if
+  any, is written into the send buffer (protected once keys are in
+  place), and every later call returns the same error, but for
+  `send_buf` and `send_ack`, which hand out the alert, and `recv_buf`
+  and `read_plain`, which are empty. Errors of the caller
+  (`InvalidCall`) leave the connection as it was.
+
 ## Security model
 
 - Every secret of the key schedule is wiped when it is dropped. Moving
@@ -200,20 +266,26 @@ same hash and a salt as long as the hash), by
   authenticates but is refused for its content (no content type, an
   inner type other than the three allowed, an empty handshake or alert)
   is overwritten with zeros the same way.
+- A `Connection` wipes each traffic secret and record key when a
+  `KeyUpdate` replaces it, and all of them when it fails or is dropped;
+  on failure the key the client writes under goes once the alert for
+  the error, if any, is written. Application data is decrypted in the
+  receive buffer and written in the send buffer, both the caller's:
+  wiping what stays there is up to the caller.
 - Hardware instructions are used only when the `CpuFeatures` value the
   caller passes vouches for them; `CpuFeatures::portable()` forces the
   portable code.
 
 ## Not in this release
 
-The client state machine that drives the whole handshake over the
-caller's buffers (including the dummy `change_cipher_spec` of the
-compatibility mode, and records cut to the server's `record_size_limit`),
-application data, the KeyUpdate message, closing, and the session API.
-Client certificates are not offered: a `CertificateRequest` is answered
-with an empty `Certificate`. Post-handshake authentication (§4.6.2), a
-`CertificateRequest` after the handshake with a non-empty context, is
-not handled yet. TLS 1.2 and earlier and 0-RTT are not planned.
+Session resumption: tickets are dropped and no pre-shared key is
+offered. Client certificates are not offered: a `CertificateRequest`
+during the handshake is answered with an empty `Certificate`, and
+post-handshake authentication (§4.6.2) is not offered, so a
+`CertificateRequest` after the handshake is refused. Exporters (§7.5)
+have no API on the connection yet, nor has ending a connection with
+`user_canceled` (§6.1); `close` sends `close_notify`. TLS 1.2 and earlier and 0-RTT are not
+planned.
 
 ## License
 
