@@ -277,3 +277,47 @@ fn a_frame_cell_literal_is_tracked() {
     // an address into the cell other than its inline slots escapes
     assert_eq!(promoted(48), 0);
 }
+
+/// `store_loop` with the keyed `any[]` read and a user function
+/// declared as functions 4 and 5.
+fn with_keyed(mut m: Module) -> Module {
+    m.funcs.push(decl("__torajs_any_index_get_keyed"));
+    m.funcs.push(decl("user_fn"));
+    m
+}
+
+const KEYED: u32 = 4;
+const USER: u32 = 5;
+
+#[test]
+fn a_keyed_read_reads_the_cached_words_again() {
+    let keyed = call(KEYED, vec![v(0), Operand::ConstI64(0)]);
+    let mut m = with_keyed(store_loop(heap_entry(), vec![], keyed));
+    let s = reread(&mut m);
+    assert_eq!((s.cells_promoted, s.rereads_placed), (2, 1));
+    let f = &m.funcs[3];
+    assert_eq!(loads(&f.blocks[1], 8) + loads(&f.blocks[2], 32), 0);
+    assert_eq!((loads(&f.blocks[3], 8), loads(&f.blocks[3], 32)), (1, 1));
+}
+
+#[test]
+fn a_leaked_array_is_read_again_after_every_call() {
+    let user = || call(USER, vec![]);
+    // before the leak, a call naming no name of the array writes nothing
+    let mut m = with_keyed(store_loop(heap_entry(), vec![user()], grow()));
+    assert_eq!(reread(&mut m).rereads_placed, 1);
+    let keyed = call(KEYED, vec![v(0), Operand::ConstI64(0)]);
+    let mut m = with_keyed(store_loop(heap_entry(), vec![user()], keyed));
+    assert_eq!(reread(&mut m).rereads_placed, 2);
+    let f = &m.funcs[3];
+    // the user call's re-read sits right after it
+    let at = f.blocks[2]
+        .insts
+        .iter()
+        .position(|i| matches!(i.kind, InstKind::Call(FuncId(USER), _)))
+        .unwrap();
+    assert!(matches!(
+        f.blocks[2].insts[at + 1].kind,
+        InstKind::Load(_, _, _)
+    ));
+}

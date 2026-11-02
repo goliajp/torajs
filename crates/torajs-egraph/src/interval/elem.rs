@@ -52,7 +52,8 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    BinOp, FuncId, Function, InstKind, Operand, Terminator, ValueId, visit_value_operands,
+    ANY_SLOT_TAG_HEAP, BinOp, FuncId, Function, InstKind, Operand, Terminator, ValueId,
+    visit_value_operands,
 };
 
 use super::elem_alias::classify_values;
@@ -115,6 +116,12 @@ pub(crate) struct ArrayClasses {
     pub(crate) class: HashMap<ValueId, ValueId>,
     pub(crate) base: HashMap<ValueId, ValueId>,
     pub(crate) live: HashSet<ValueId>,
+    /// Roots a header kernel may have handed to user code (header
+    /// passes only, `elem_header`). Every use is still admitted, but
+    /// once user code has the array, a call naming no name of it may
+    /// write its header: the passes read the words again after every
+    /// call (`load_licm::reread`) or leave the array alone.
+    pub(crate) leaked: HashSet<ValueId>,
 }
 
 /// The escape discipline of [`collect`] on its own, for the header
@@ -212,9 +219,19 @@ pub(super) fn analyze(func: &Function, callee_names: &[String], header: bool) ->
             }
         }
     }
+    let leaked = if header {
+        elem_header::leaked_roots(func, &class, callee_names)
+    } else {
+        HashSet::default()
+    };
     Some(Analysis {
         roots,
-        classes: ArrayClasses { class, base, live },
+        classes: ArrayClasses {
+            class,
+            base,
+            live,
+            leaked,
+        },
         writes,
         reads,
     })
@@ -258,11 +275,14 @@ fn scan_inst(
                     if !lands_in(rep, class) {
                         kill.push(rep);
                     }
-                } else if IDENTITY_PUSH_CALLS.contains(&n) {
-                    if lands_in(rep, class) {
+                } else if IDENTITY_PUSH_CALLS.contains(&n) || IDENTITY_PUSH_PAIR_CALLS.contains(&n)
+                {
+                    if !lands_in(rep, class) {
+                        kill.push(rep);
+                    } else if IDENTITY_PUSH_CALLS.contains(&n) {
                         record_write(writes, rep, args.get(1));
                     } else {
-                        kill.push(rep);
+                        record_write(writes, rep, None);
                     }
                 } else if VOID_PUSH_CALLS.contains(&n) {
                     record_write(writes, rep, args.get(1));
@@ -328,7 +348,10 @@ fn scan_inst(
             consumed.extend(val(a));
             consumed.extend(val(b));
         }
-        InstKind::Copy(_, op) | InstKind::Identity(op) | InstKind::BinOp(BinOp::Add, op, _) => {
+        InstKind::Copy(_, op)
+        | InstKind::Identity(op)
+        | InstKind::BoxAny(ANY_SLOT_TAG_HEAP, op)
+        | InstKind::BinOp(BinOp::Add, op, _) => {
             if let Some(s) = val(op) {
                 if let Some(&rep) = class.get(&s) {
                     consumed.push(s);
@@ -642,6 +665,104 @@ mod tests {
         let facts = analyze_function_with(&f, &names());
         assert_ne!(facts.get(&ValueId(5)), Some(&NumFact::new(5, 200)));
         assert_ne!(facts.get(&ValueId(5)), Some(&NumFact::new(5, 300)));
+    }
+
+    /// `arr_fn`'s calls resolved against the `any[]` kernels: %0 is an
+    /// `arr_alloc_any`.
+    fn any_names() -> Vec<String> {
+        vec![
+            "__torajs_arr_alloc_any".into(),
+            "__torajs_arr_push_any".into(),
+            "__torajs_arr_get_any_tag".into(),
+            "user_fn".into(),
+        ]
+    }
+
+    /// No fact, or one that bounds nothing.
+    fn unbounded(facts: &HashMap<ValueId, NumFact>, v: u32) -> bool {
+        facts
+            .get(&ValueId(v))
+            .is_none_or(|f| *f == NumFact::full_i64())
+    }
+
+    #[test]
+    fn an_any_element_read_carries_no_number() {
+        let mut f = arr_fn(5, 200, vec![]);
+        let read = f.blocks[0].insts.last_mut().unwrap();
+        read.kind = InstKind::LoadDyn(Type::Any, v(1), Operand::ConstI64(0));
+        f.values[5].ty = Type::Any;
+        assert!(
+            array_classes(&f, &any_names())
+                .unwrap()
+                .live
+                .contains(&ValueId(0))
+        );
+        assert_eq!(
+            analyze_function_with(&f, &any_names()).get(&ValueId(5)),
+            None
+        );
+    }
+
+    #[test]
+    fn an_any_push_writes_the_box_not_the_tag() {
+        let mut f = arr_fn(5, 5, vec![]);
+        f.blocks[0].insts.insert(
+            1,
+            inst(
+                7,
+                InstKind::Call(
+                    FuncId(1),
+                    vec![v(0), Operand::ConstI64(3), Operand::ConstI64(5)],
+                ),
+            ),
+        );
+        f.blocks[0].insts[2] = inst(1, InstKind::Load(Type::Ptr, v(7), ARR_DATA_PTR_OFF));
+        assert!(
+            array_classes(&f, &any_names())
+                .unwrap()
+                .live
+                .contains(&ValueId(0))
+        );
+        assert!(unbounded(&analyze_function_with(&f, &any_names()), 5));
+    }
+
+    #[test]
+    fn an_any_pair_read_keeps_the_array_but_bounds_nothing() {
+        let tag = inst(
+            6,
+            InstKind::Call(FuncId(2), vec![v(0), Operand::ConstI64(0)]),
+        );
+        let f = arr_fn(5, 200, vec![tag]);
+        assert!(
+            array_classes(&f, &any_names())
+                .unwrap()
+                .live
+                .contains(&ValueId(0))
+        );
+        assert!(unbounded(&analyze_function_with(&f, &any_names()), 5));
+    }
+
+    #[test]
+    fn only_a_heap_box_names_the_array() {
+        let boxed = |tag: i64| {
+            let f = arr_fn(
+                5,
+                200,
+                vec![
+                    inst(6, InstKind::BoxAny(tag, v(0))),
+                    inst(
+                        7,
+                        InstKind::Call(FuncId(2), vec![v(6), Operand::ConstI64(0)]),
+                    ),
+                ],
+            );
+            array_classes(&f, &any_names())
+                .unwrap()
+                .live
+                .contains(&ValueId(0))
+        };
+        assert!(boxed(ANY_SLOT_TAG_HEAP));
+        assert!(!boxed(2));
     }
 
     #[test]

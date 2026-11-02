@@ -19,23 +19,43 @@ pub(super) const ARR_CAP_HEAD_OFF: u64 = 16;
 pub(super) const ARR_DATA_PTR_OFF: u64 = 32;
 
 /// Defines a fresh array whose elements are all still unwritten.
-pub(super) const ALLOC_CALLS: &[&str] = &["__torajs_arr_alloc", "__torajs_arr_alloc_pooled"];
+/// `arr_alloc_any` starts an `any[]` at length 0 with only
+/// `FLAG_ARR_ANY` set: no hole, exotic-index or sparse-tail flag, so
+/// none of the kernels below finds a getter to run on it.
+pub(super) const ALLOC_CALLS: &[&str] = &[
+    "__torajs_arr_alloc",
+    "__torajs_arr_alloc_pooled",
+    "__torajs_arr_alloc_any",
+];
 /// Returns the same array (possibly reallocated, existing elements
 /// carried over) and writes no element.
 pub(super) const IDENTITY_CALLS: &[&str] = &["__torajs_arr_reserve"];
 /// Returns the same array AND writes argument 1 into an element.
 pub(super) const IDENTITY_PUSH_CALLS: &[&str] = &["__torajs_arr_push", "__torajs_arr_push_cold"];
+/// Returns the same array AND writes an element no single argument
+/// spells: `push_any(arr, tag, value)` stores the NaN-box of the
+/// (tag, value) pair, so argument 1 is the tag, not the element.
+pub(super) const IDENTITY_PUSH_PAIR_CALLS: &[&str] = &["__torajs_arr_push_any"];
 /// Writes argument 1 into an element; returns nothing.
 pub(super) const VOID_PUSH_CALLS: &[&str] = &["__torajs_arr_push_unchecked"];
 /// Kernels that may leave an element holding a value no write spells:
 /// the shift lock raiser moves the elements down and, under a
 /// non-writable length, deletes the last index (it reads `undefined`)
-/// before it refuses the length write.
-pub(super) const HOLE_WRITE_CALLS: &[&str] = &["__torajs_arr_shift_guard"];
+/// before it refuses the length write. The `any[]` pair reads rewrite
+/// the slot they read: the value read swaps a short-string box for
+/// the heap string it stands for (same value, other bits), and the tag
+/// read caches a getter's product there on an accessor or hole index
+/// (which a tracked array never has, see [`ALLOC_CALLS`]).
+pub(super) const HOLE_WRITE_CALLS: &[&str] = &[
+    "__torajs_arr_shift_guard",
+    "__torajs_arr_get_any_tag",
+    "__torajs_arr_get_any_value",
+];
 /// Admitted kernels that leave the length field as they found it:
 /// `reserve` grows capacity only, the species guard reads the props
 /// slot, `mark_kind` reads the length to walk the elements, the typed
-/// store's refusal and revive read the index flags and the props bag.
+/// store's refusal and revive read the index flags and the props bag,
+/// the `any[]` pair reads read the length to bound the index.
 /// Every other admitted call is an opaque length def for the length
 /// cells, but for [`LEN_GROW_CALLS`].
 pub(super) const LEN_INERT_CALLS: &[&str] = &[
@@ -44,6 +64,8 @@ pub(super) const LEN_INERT_CALLS: &[&str] = &[
     "__torajs_arr_mark_kind",
     "__torajs_arr_index_check_store",
     "__torajs_arr_index_revive_idx",
+    "__torajs_arr_get_any_tag",
+    "__torajs_arr_get_any_value",
 ];
 /// Admitted kernels that leave the length at or above what they found:
 /// the typed store's out-of-bounds arm, called only with an index at

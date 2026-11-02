@@ -3,7 +3,7 @@
 
 use crate::id_hash::HashMap;
 
-use torajs_core::ssa::{BinOp, InstKind, Operand, ValueId};
+use torajs_core::ssa::{ANY_SLOT_TAG_HEAP, BinOp, InstKind, Operand, ValueId};
 
 use super::elem::{name_of, val};
 use super::elem_defs::Defs;
@@ -35,14 +35,20 @@ pub(super) fn alias_source(
         _ => false,
     };
     match kind {
-        InstKind::Copy(_, op) | InstKind::Identity(op) => val(op).map(|v| (v, AliasKind::Same)),
+        // a heap pointer's NaN-box is the pointer itself
+        InstKind::Copy(_, op)
+        | InstKind::Identity(op)
+        | InstKind::BoxAny(ANY_SLOT_TAG_HEAP, op) => val(op).map(|v| (v, AliasKind::Same)),
         InstKind::Load(_, op, ARR_DATA_PTR_OFF) => val(op).map(|v| (v, AliasKind::DataPtr)),
         InstKind::BinOp(BinOp::Add, op, off) if whole_slots(off) => {
             val(op).map(|v| (v, AliasKind::Advanced))
         }
         InstKind::Call(f, args) => {
             let n = name_of(names, *f);
-            if IDENTITY_CALLS.contains(&n) || IDENTITY_PUSH_CALLS.contains(&n) {
+            if IDENTITY_CALLS.contains(&n)
+                || IDENTITY_PUSH_CALLS.contains(&n)
+                || IDENTITY_PUSH_PAIR_CALLS.contains(&n)
+            {
                 args.first().and_then(val).map(|v| (v, AliasKind::Same))
             } else {
                 None

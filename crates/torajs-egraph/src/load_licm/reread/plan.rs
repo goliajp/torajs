@@ -30,15 +30,30 @@ pub(super) fn names_array(op: &Operand, a: ValueId, classes: &ArrayClasses) -> b
     }
 }
 
+/// Whether `kind` may write A's header, so that the words are read
+/// again after it: a header kernel handed A, or, once A has leaked to
+/// user code, any call but an indirect one handed A (which `plan`
+/// refuses).
 pub(super) fn header_kernel(
     kind: &InstKind,
     a: ValueId,
     classes: &ArrayClasses,
     names: &[String],
 ) -> bool {
-    matches!(kind, InstKind::Call(f, args)
-        if HEADER_WRITE_CALLS.contains(&callee(names, f.0))
-            && args.iter().any(|x| names_array(x, a, classes)))
+    let leaked = classes.leaked.contains(&a);
+    match kind {
+        InstKind::Call(f, args) => {
+            leaked
+                || (HEADER_WRITE_CALLS.contains(&callee(names, f.0))
+                    && args.iter().any(|x| names_array(x, a, classes)))
+        }
+        InstKind::CallIndirect(_, c, args) => {
+            leaked
+                && !names_array(c, a, classes)
+                && !args.iter().any(|x| names_array(x, a, classes))
+        }
+        _ => false,
+    }
 }
 
 fn callee(names: &[String], f: u32) -> &str {

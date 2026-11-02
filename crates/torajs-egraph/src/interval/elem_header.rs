@@ -17,6 +17,14 @@
 //! read after one of them is read again (`load_licm::reread`); the
 //! element analysis still drops an array that reaches them, as it
 //! cannot bound the value the grow writes.
+//!
+//! An `any[]` read whose key is not an array index goes to
+//! `__torajs_any_index_get_keyed`. It is admitted the same way, with
+//! one difference: the read walks the prototype chain, and an accessor
+//! found there runs with the array as its receiver (§10.1.8.1
+//! OrdinaryGet), free to keep it. After that the array's address is no
+//! longer private to the function, so any call may write its header
+//! ([`ArrayClasses::leaked`]).
 
 use crate::id_hash::{HashMap, HashSet};
 
@@ -31,12 +39,17 @@ pub(crate) const ARR_CELL_SIZE: u64 = 40;
 /// The props-bag slot.
 pub(crate) const ARR_PROPS_OFF: u64 = 24;
 
-/// The typed element store's cold-arm kernels (see the module doc).
+/// The typed element store's cold-arm kernels and the `any[]` keyed
+/// read (see the module doc).
 pub(crate) const HEADER_WRITE_CALLS: &[&str] = &[
     "__torajs_arr_typed_set_grow",
     "__torajs_arr_index_check_store",
     "__torajs_arr_index_revive_idx",
+    "__torajs_any_index_get_keyed",
 ];
+
+/// The header kernels that may hand the array to user code.
+const LEAKING_CALLS: &[&str] = &["__torajs_any_index_get_keyed"];
 
 /// [`array_classes`] of each function, computed the first time a header
 /// pass asks and kept for the passes after it. That is sound only while
@@ -79,6 +92,25 @@ impl HeaderClasses {
             .get_or_insert_with(|| array_classes(func, names))
             .as_ref()
     }
+}
+
+/// The roots some [`LEAKING_CALLS`] kernel is handed.
+pub(super) fn leaked_roots(
+    func: &Function,
+    class: &HashMap<ValueId, ValueId>,
+    names: &[String],
+) -> HashSet<ValueId> {
+    func.blocks
+        .iter()
+        .flat_map(|b| &b.insts)
+        .filter_map(|i| match &i.kind {
+            InstKind::Call(f, args) if LEAKING_CALLS.contains(&name_of(names, *f)) => args
+                .first()
+                .and_then(val)
+                .and_then(|a| class.get(&a).copied()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Frame-cell array literals: a single `alloca_bytes` def typed as an

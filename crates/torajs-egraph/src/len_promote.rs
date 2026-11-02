@@ -107,7 +107,9 @@ fn promote_fn(
             }
         }
     }
-    let mut roots: Vec<ValueId> = classes.live.iter().copied().collect();
+    // user code holding a leaked array may read or write its length at
+    // any call, past the write-back this pass places only before calls
+    let mut roots: Vec<ValueId> = classes.live.difference(&classes.leaked).copied().collect();
     roots.sort_by_key(|v| v.0);
     // blocks already covered by a promoted loop, per array
     let mut done: HashMap<ValueId, HashSet<BlockId>> = HashMap::default();

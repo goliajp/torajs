@@ -61,10 +61,14 @@ pub(crate) const ARR_DATA_PTR_OFF: u64 = 32;
 
 /// The pop's length-lock raiser reads the flags and length, and at
 /// most deletes shadow entries inside the props dynobj; it writes no
-/// header word.
+/// header word. The `any[]` pair reads run a getter only on an accessor
+/// or hole index, which a tracked array never has, and otherwise
+/// write at most the slot they read.
 const HEADER_READ_ONLY_CALLS: &[&str] = &[
     "__torajs_arr_delete_tail_guard",
     "__torajs_arr_species_guard",
+    "__torajs_arr_get_any_tag",
+    "__torajs_arr_get_any_value",
 ];
 
 pub(crate) fn hoist_header_loads(
@@ -254,7 +258,8 @@ pub(crate) fn sole_entry(
 /// The header words some instruction in `body` may write, as
 /// (array, offset), `None` standing for every word: a store through a
 /// name of the array writes its own offset, a call handed a name of
-/// the array or of its data pointer may write any.
+/// the array or of its data pointer may write any, and so may any call
+/// at all of a leaked array.
 fn written_headers(
     func: &Function,
     body: &HashSet<BlockId>,
@@ -270,8 +275,10 @@ fn written_headers(
             }
         }
     };
+    let mut calls = false;
     for &b in body {
         for inst in &func.blocks[b.0 as usize].insts {
+            calls |= matches!(inst.kind, InstKind::Call(..) | InstKind::CallIndirect(..));
             match &inst.kind {
                 // a slot write through the data pointer stays past +40
                 InstKind::Store(_, p, off) => named(p, false, Some(*off)),
@@ -291,6 +298,9 @@ fn written_headers(
                 _ => {}
             }
         }
+    }
+    if calls {
+        dirty.extend(classes.leaked.iter().map(|a| (*a, None)));
     }
     dirty
 }
@@ -507,6 +517,51 @@ mod tests {
         let guard = mk(None, InstKind::Call(FuncId(2), vec![v(0)]));
         let mut m = walk(Terminator::Br(BlockId(1)), vec![guard]);
         assert_eq!(hoist(&mut m).loads_hoisted, 2);
+    }
+
+    /// `walk` with the `any[]` pair read, the keyed read and a user
+    /// function declared as functions 4, 5 and 6.
+    fn walk_any(body: Vec<Inst>) -> Module {
+        let mut m = walk(Terminator::Br(BlockId(1)), body);
+        for name in [
+            "__torajs_arr_get_any_tag",
+            "__torajs_any_index_get_keyed",
+            "user_fn",
+        ] {
+            m.funcs.push(decl(name));
+        }
+        m
+    }
+
+    #[test]
+    fn an_any_pair_read_does_not_write_the_header() {
+        let tag = mk(
+            Some(4),
+            InstKind::Call(FuncId(4), vec![v(0), Operand::ConstI64(0)]),
+        );
+        let mut m = walk_any(vec![tag]);
+        assert_eq!(hoist(&mut m).loads_hoisted, 2);
+    }
+
+    #[test]
+    fn a_keyed_read_leaks_the_array_to_every_call() {
+        let keyed = || {
+            mk(
+                Some(4),
+                InstKind::Call(FuncId(5), vec![v(0), Operand::ConstI64(0)]),
+            )
+        };
+        let user = || mk(None, InstKind::Call(FuncId(6), vec![]));
+        // the keyed read may write the header itself
+        let mut m = walk_any(vec![keyed()]);
+        assert_eq!(hoist(&mut m).loads_hoisted, 0);
+        // a call naming no name of the array leaves it alone ...
+        let mut m = walk_any(vec![user()]);
+        assert_eq!(hoist(&mut m).loads_hoisted, 2);
+        // ... unless a getter the keyed read ran before the loop kept it
+        let mut m = walk_any(vec![user()]);
+        m.funcs[3].blocks[0].insts.push(keyed());
+        assert_eq!(hoist(&mut m).loads_hoisted, 0);
     }
 
     #[test]

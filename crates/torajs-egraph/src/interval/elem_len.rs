@@ -23,7 +23,7 @@
 //! its frame-cell literals alone would cost a whole analysis of a body
 //! that is skipped today.
 
-use crate::id_hash::HashMap;
+use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{Function, InstKind, Operand, Type, ValueId};
 
@@ -76,7 +76,14 @@ pub(crate) fn len_cells(func: &Function, callee_names: &[String]) -> LenCells {
     let Some(a) = elem::analyze(func, callee_names, grows) else {
         return cells;
     };
-    let live = &a.classes.live;
+    // user code holding a leaked array may move its length at any call
+    let live: HashSet<ValueId> = a
+        .classes
+        .live
+        .difference(&a.classes.leaked)
+        .copied()
+        .collect();
+    let live = &live;
     let class = &a.classes.class;
     let rep_of = |op: &Operand| match op {
         Operand::Value(v) => class.get(v).copied().filter(|r| live.contains(r)),
