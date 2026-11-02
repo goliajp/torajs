@@ -1,6 +1,8 @@
 use torajs_elf::{
-    ET_EXEC, R_AARCH64_CALL26, R_X86_64_32, R_X86_64_64, R_X86_64_GOTPCREL, R_X86_64_GOTTPOFF,
-    R_X86_64_NONE, R_X86_64_PC32, R_X86_64_PLT32, R_X86_64_TLSGD, R_X86_64_TPOFF32,
+    ET_EXEC, R_AARCH64_CALL26, R_AARCH64_TLSDESC_CALL, R_X86_64_32, R_X86_64_64, R_X86_64_DTPOFF32,
+    R_X86_64_GOTPC32_TLSDESC, R_X86_64_GOTPCREL, R_X86_64_GOTTPOFF, R_X86_64_NONE, R_X86_64_PC32,
+    R_X86_64_PLT32, R_X86_64_TLSDESC_CALL, R_X86_64_TLSGD, R_X86_64_TLSLD, R_X86_64_TPOFF32,
+    TlsModel,
 };
 
 use super::member_obj::{ElfMachine, ElfMemberError, ElfMemberObj};
@@ -45,17 +47,10 @@ fn reads_the_five_x86_64_relocation_types() {
 }
 
 /// Types outside the five, AArch64 numbers among them, are refused by
-/// name; the AArch64 TLS ranges say nothing about an x86-64 object.
+/// number; the AArch64 TLS ranges say nothing about an x86-64 object.
 #[test]
-fn other_x86_64_types_are_refused_by_name() {
-    for t in [
-        R_X86_64_32,
-        R_X86_64_TLSGD,
-        R_X86_64_GOTTPOFF,
-        R_AARCH64_CALL26,
-        // R_AARCH64_TLSDESC_CALL
-        569,
-    ] {
+fn other_x86_64_types_are_refused_by_number() {
+    for t in [R_X86_64_32, R_AARCH64_CALL26, R_AARCH64_TLSDESC_CALL] {
         let o = x86_object(&[(4, t)]);
         let obj = ElfMemberObj::parse(member(&o)).unwrap();
         assert_eq!(obj.relocs().unwrap().len(), 1);
@@ -68,6 +63,32 @@ fn other_x86_64_types_are_refused_by_name() {
                 r_type: t
             }
         );
+    }
+}
+
+/// A thread-local reached through any model but local exec is refused
+/// as TLS, with its model, wherever its relocation sits.
+#[test]
+fn x86_64_tls_outside_local_exec_is_refused_with_its_model() {
+    for (t, model) in [
+        (R_X86_64_TLSGD, TlsModel::GeneralDynamic),
+        (R_X86_64_TLSLD, TlsModel::LocalDynamic),
+        (R_X86_64_DTPOFF32, TlsModel::LocalDynamic),
+        (R_X86_64_GOTTPOFF, TlsModel::InitialExec),
+        (R_X86_64_GOTPC32_TLSDESC, TlsModel::Descriptor),
+        (R_X86_64_TLSDESC_CALL, TlsModel::Descriptor),
+    ] {
+        let o = x86_object(&[(4, t)]);
+        let obj = ElfMemberObj::parse(member(&o)).unwrap();
+        let want = ElfMemberError::UnsupportedTls {
+            member: "m.o".into(),
+            section: 1,
+            offset: 4,
+            r_type: t,
+            model,
+        };
+        assert_eq!(obj.relocs().unwrap_err(), want);
+        assert_eq!(obj.reloc_records(1).unwrap_err(), want);
     }
 }
 

@@ -10,6 +10,8 @@
 //! withdrawn them and they have no constant here. The types end at 42:
 //! the `R_X86_64_CODE_*` types a newer psABI adds for APX are not here.
 
+use super::TlsModel;
+
 /// No relocation.
 pub const R_X86_64_NONE: u32 = 0;
 /// `S + A`, 64-bit data.
@@ -142,6 +144,35 @@ pub fn x86_64_reloc_name(r_type: u32) -> Option<&'static str> {
     })
 }
 
+/// The TLS model of x86-64 relocation type `r_type`; `None` for a type
+/// that does not address thread-local storage.
+///
+/// The sequences are those of Drepper's "ELF Handling For Thread-Local
+/// Storage" §4.3 and the psABI's TLSDESC supplement: `TLSGD` is general
+/// dynamic; `TLSLD` with its `DTPOFF32` offsets is local dynamic;
+/// `GOTTPOFF` is initial exec; `TPOFF32` is local exec;
+/// `GOTPC32_TLSDESC` and `TLSDESC_CALL` are a descriptor. Like
+/// [`crate::tls_model`], only static types are sorted: `DTPMOD64`,
+/// `DTPOFF64`, `TPOFF64` and `TLSDESC`, which a dynamic linker
+/// processes (and `DTPOFF64` also in debug information), give `None`.
+///
+/// ```
+/// use torajs_elf::{R_X86_64_TLSGD, R_X86_64_TPOFF32, TlsModel, x86_64_tls_model};
+///
+/// assert_eq!(x86_64_tls_model(R_X86_64_TPOFF32), Some(TlsModel::LocalExec));
+/// assert_eq!(x86_64_tls_model(R_X86_64_TLSGD), Some(TlsModel::GeneralDynamic));
+/// ```
+pub fn x86_64_tls_model(r_type: u32) -> Option<TlsModel> {
+    Some(match r_type {
+        R_X86_64_TLSGD => TlsModel::GeneralDynamic,
+        R_X86_64_TLSLD | R_X86_64_DTPOFF32 => TlsModel::LocalDynamic,
+        R_X86_64_GOTTPOFF => TlsModel::InitialExec,
+        R_X86_64_TPOFF32 => TlsModel::LocalExec,
+        R_X86_64_GOTPC32_TLSDESC | R_X86_64_TLSDESC_CALL => TlsModel::Descriptor,
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,6 +239,23 @@ mod tests {
         }
         assert_eq!(x86_64_reloc_name(39), None);
         assert_eq!(x86_64_reloc_name(40), None);
+    }
+
+    #[test]
+    fn tls_models_sort_the_static_tls_types_only() {
+        let sorted = [
+            (R_X86_64_TLSGD, TlsModel::GeneralDynamic),
+            (R_X86_64_TLSLD, TlsModel::LocalDynamic),
+            (R_X86_64_DTPOFF32, TlsModel::LocalDynamic),
+            (R_X86_64_GOTTPOFF, TlsModel::InitialExec),
+            (R_X86_64_TPOFF32, TlsModel::LocalExec),
+            (R_X86_64_GOTPC32_TLSDESC, TlsModel::Descriptor),
+            (R_X86_64_TLSDESC_CALL, TlsModel::Descriptor),
+        ];
+        for t in 0..64 {
+            let want = sorted.iter().find(|&&(r, _)| r == t).map(|&(_, m)| m);
+            assert_eq!(x86_64_tls_model(t), want, "{t}");
+        }
     }
 
     #[test]

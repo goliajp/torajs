@@ -4,12 +4,12 @@
 //! The runtime is built with `-Z tls-model=local-exec` for an ELF
 //! target, so a thread-local is reached through local-exec relocations
 //! only. Any other TLS model would need a relaxation this linker does
-//! not do; reading an AArch64 one is an error that names the member.
+//! not do; reading one is an error that names the member.
 
 use torajs_elf::{
     EM_AARCH64, EM_X86_64, ET_REL, Elf64Ehdr, Elf64Rela, Elf64Shdr, Elf64Sym, ParseError, SHN_ABS,
     SHN_COMMON, SHN_LORESERVE, SHN_UNDEF, SHN_XINDEX, SHT_REL, SHT_RELA, SHT_SYMTAB,
-    SHT_SYMTAB_SHNDX, TlsModel, tls_model,
+    SHT_SYMTAB_SHNDX, TlsModel, tls_model, x86_64_tls_model,
 };
 use torajs_rtimage::archive::ArMember;
 use torajs_rtimage::member_name::MemberName;
@@ -229,7 +229,7 @@ impl<'a> ElfMemberObj<'a> {
     }
 
     /// Every relocation of every `SHT_RELA` section, in section then
-    /// table order. An AArch64 TLS relocation outside local exec is refused.
+    /// table order. A TLS relocation outside local exec is refused.
     pub fn relocs(&self) -> Result<Vec<ElfReloc>, ElfMemberError> {
         self.relocs_where(|_| true)
     }
@@ -260,7 +260,7 @@ impl<'a> ElfMemberObj<'a> {
                 let rela = Elf64Rela::parse(row).map_err(ElfMemberError::Parse)?;
                 let model = match self.machine {
                     ElfMachine::Aarch64 => tls_model(rela.r_type()),
-                    ElfMachine::X86_64 => None,
+                    ElfMachine::X86_64 => x86_64_tls_model(rela.r_type()),
                 };
                 if let Some(model) = model.filter(|m| *m != TlsModel::LocalExec) {
                     return Err(ElfMemberError::UnsupportedTls {

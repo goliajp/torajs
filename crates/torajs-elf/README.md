@@ -13,8 +13,8 @@ x86-64 psABI), with little-endian encode / decode.
   little-endian byte arrays
 - `aarch64_reloc_name` / `x86_64_reloc_name` map a relocation type
   to its name
-- `tls_model` sorts an AArch64 relocation type into its TLS access
-  model
+- `tls_model` / `x86_64_tls_model` sort an AArch64 / x86-64
+  relocation type into its TLS access model
 
 ```rust
 use torajs_elf::{Elf64Rela, R_AARCH64_CALL26};
