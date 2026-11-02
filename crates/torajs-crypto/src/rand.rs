@@ -24,8 +24,9 @@
 //!
 //! let mut src = Counter(0);
 //! let mut nonce = [0u8; 4];
-//! src.fill(&mut nonce).unwrap();
+//! src.fill(&mut nonce)?;
 //! assert_eq!(nonce, [1, 2, 3, 4]);
+//! # Ok::<(), EntropyError>(())
 //! ```
 #![forbid(unsafe_code)]
 

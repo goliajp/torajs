@@ -30,10 +30,11 @@
 //!
 //! let key = Aes128Gcm::new(&[0; 16], CpuFeatures::compile_time());
 //! let mut buf = [0u8; 16];
-//! let tag = key.seal(&[0; 12], b"", &mut buf).unwrap();
+//! let tag = key.seal(&[0; 12], b"", &mut buf)?;
 //! // SP 800-38D test case 2 (McGrew and Viega)
 //! assert_eq!(buf[..4], [0x03, 0x88, 0xda, 0xce]);
 //! assert_eq!(tag[..4], [0xab, 0x6e, 0x47, 0xd4]);
+//! # Ok::<(), torajs_crypto::aead::AeadError>(())
 //! ```
 
 #[cfg(all(

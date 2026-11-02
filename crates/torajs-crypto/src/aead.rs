@@ -14,10 +14,11 @@
 //! let key = ChaCha20Poly1305::new(&[7; 32], CpuFeatures::compile_time());
 //! let nonce = [1; 12];
 //! let mut buf = *b"attack at dawn";
-//! let tag = key.seal(&nonce, b"header", &mut buf).unwrap();
+//! let tag = key.seal(&nonce, b"header", &mut buf)?;
 //! assert_ne!(&buf, b"attack at dawn");
-//! key.open(&nonce, b"header", &mut buf, &tag).unwrap();
+//! key.open(&nonce, b"header", &mut buf, &tag)?;
 //! assert_eq!(&buf, b"attack at dawn");
+//! # Ok::<(), torajs_crypto::aead::AeadError>(())
 //! ```
 #![forbid(unsafe_code)]
 

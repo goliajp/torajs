@@ -6,6 +6,7 @@
 //! use torajs_crypto::rand::{EntropyError, EntropySource};
 //! use torajs_crypto::sha2::sha256;
 //!
+//! # fn main() -> Result<(), Box<dyn core::error::Error>> {
 //! # struct Counter(u8);
 //! # impl EntropySource for Counter {
 //! #     fn fill(&mut self, buf: &mut [u8]) -> Result<(), EntropyError> {
@@ -17,19 +18,21 @@
 //! #     }
 //! # }
 //! # let mut rng = Counter(0);
-//! let alice = SecretKey::generate(&mut rng).unwrap();
-//! let bob = SecretKey::generate(&mut rng).unwrap();
+//! let alice = SecretKey::generate(&mut rng)?;
+//! let bob = SecretKey::generate(&mut rng)?;
 //! // public keys travel as SEC1 bytes
 //! let to_bob = alice.public_key().to_sec1_uncompressed();
 //! let to_alice = bob.public_key().to_sec1_uncompressed();
-//! let k1 = alice.agree(&PublicKey::from_sec1(&to_alice).unwrap());
-//! let k2 = bob.agree(&PublicKey::from_sec1(&to_bob).unwrap());
+//! let k1 = alice.agree(&PublicKey::from_sec1(&to_alice)?);
+//! let k2 = bob.agree(&PublicKey::from_sec1(&to_bob)?);
 //! assert_eq!(k1.as_bytes(), k2.as_bytes());
 //!
 //! // ECDSA over a SHA-256 digest
 //! let digest = sha256(b"message");
-//! let sig = alice.sign(&digest, &mut rng).unwrap();
+//! let sig = alice.sign(&digest, &mut rng)?;
 //! assert!(alice.public_key().verify(&digest, &sig).is_ok());
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! Points are added with complete projective formulas, so no input takes a

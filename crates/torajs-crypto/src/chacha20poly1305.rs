@@ -16,9 +16,10 @@
 //!
 //! let key = ChaCha20Poly1305::new(&[0x42; 32], CpuFeatures::compile_time());
 //! let mut record = *b"GET / HTTP/1.1";
-//! let tag = key.seal(&[0; 12], b"", &mut record).unwrap();
+//! let tag = key.seal(&[0; 12], b"", &mut record)?;
 //! assert!(key.open(&[0; 12], b"", &mut record, &tag).is_ok());
 //! assert_eq!(&record, b"GET / HTTP/1.1");
+//! # Ok::<(), torajs_crypto::aead::AeadError>(())
 //! ```
 #![forbid(unsafe_code)]
 

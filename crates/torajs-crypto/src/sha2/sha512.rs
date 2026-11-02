@@ -233,8 +233,16 @@ impl Core {
 }
 
 macro_rules! sha512_family {
-    ($name:ident, $iv:expr, $len:expr, $oid_last:expr, $oneshot:ident, $doc:literal) => {
+    ($name:ident, $iv:expr, $len:expr, $oid_last:expr, $oneshot:ident, $doc:literal, $abc:literal) => {
         #[doc = concat!("Streaming ", $doc, ".")]
+        ///
+        /// ```
+        /// use torajs_crypto::Digest;
+        #[doc = concat!("use torajs_crypto::sha2::{", stringify!($name), ", ", stringify!($oneshot), "};")]
+        ///
+        #[doc = concat!("let d = ", stringify!($name), "::new().chain(b\"ab\").chain(b\"c\").finish();")]
+        #[doc = concat!("assert_eq!(d, ", stringify!($oneshot), "(b\"abc\"));")]
+        /// ```
         #[derive(Clone)]
         pub struct $name(Core);
 
@@ -283,6 +291,11 @@ macro_rules! sha512_family {
         }
 
         #[doc = concat!("Hashes `bytes` with ", $doc, " in one call.")]
+        ///
+        /// ```
+        #[doc = concat!("let d = torajs_crypto::sha2::", stringify!($oneshot), "(b\"abc\");")]
+        #[doc = concat!("assert_eq!(d[..4], ", $abc, ");")]
+        /// ```
         pub fn $oneshot(bytes: &[u8]) -> [u8; $len] {
             $name::digest(bytes)
         }
@@ -290,8 +303,24 @@ macro_rules! sha512_family {
 }
 
 // 2.16.840.1.101.3.4.2.3 and .2
-sha512_family!(Sha512, H512, 64, 0x03, sha512, "SHA-512");
-sha512_family!(Sha384, H384, 48, 0x02, sha384, "SHA-384");
+sha512_family!(
+    Sha512,
+    H512,
+    64,
+    0x03,
+    sha512,
+    "SHA-512",
+    "[0xdd, 0xaf, 0x35, 0xa1]"
+);
+sha512_family!(
+    Sha384,
+    H384,
+    48,
+    0x02,
+    sha384,
+    "SHA-384",
+    "[0xcb, 0x00, 0x75, 0x3f]"
+);
 
 #[cfg(test)]
 mod tests {

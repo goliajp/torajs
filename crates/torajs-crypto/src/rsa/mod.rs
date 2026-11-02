@@ -5,6 +5,7 @@
 //! use torajs_crypto::rsa::{InvalidSignature, PublicKey};
 //! use torajs_crypto::sha2::{Sha256, sha256};
 //!
+//! # fn main() -> Result<(), Box<dyn core::error::Error>> {
 //! # fn unhex(s: &str) -> Vec<u8> {
 //! #     let s: String = s.split_whitespace().collect();
 //! #     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
@@ -22,7 +23,7 @@
 //! #      d252cd279425f85452dcfdb9383097fbe347ddf28ec7dfcdc51d43c2f044e91a",
 //! # );
 //! // the modulus and exponent of a certificate or a JWK, big-endian
-//! let key = PublicKey::new(&modulus, &[0x01, 0x00, 0x01]).unwrap();
+//! let key = PublicKey::new(&modulus, &[0x01, 0x00, 0x01])?;
 //! assert_eq!(key.modulus_len(), 128);
 //!
 //! // `signature` is a PKCS#1 v1.5 signature of "abc" with SHA-256
@@ -38,7 +39,8 @@
 //!     key.verify_pss::<Sha256>(&sha256(b"abc"), 32, &signature),
 //!     Err(InvalidSignature),
 //! );
-//! # Ok::<(), InvalidSignature>(())
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! Only verification is provided: there is no signing, no encryption and
