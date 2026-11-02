@@ -1409,6 +1409,9 @@ pub struct Ast {
     /// (`desugar_var_hoist`'s escape hatch): a `var` has no dead zone, so a read ahead of
     /// its declaration reads undefined.
     pub var_typed_inits: std::collections::HashSet<ExprId>,
+    /// Those of [`Ast::deferred_vars`] whose slot is pointer-shaped: the slot holds the
+    /// width's undefined sentinel from the start (`ssa_lower_toplevel_globals::var_seed`).
+    pub var_undef_seeded: std::collections::HashSet<String>,
     /// The `Assign` of each initialization: the one write a `const` takes.
     pub init_writes: std::collections::HashSet<ExprId>,
     /// The target `Ident` of each write in [`Ast::init_writes`].

@@ -58,6 +58,7 @@ use super::{Ast, Expr, ExprId, Stmt};
 
 mod descend;
 mod reach;
+mod var_flag;
 use descend::descend;
 use reach::{first_runnable, reachable_fns};
 
@@ -67,6 +68,8 @@ pub fn flag_closure_tdz(ast: &mut Ast) {
     let mut counter = 0usize;
     let mut stmts = std::mem::take(&mut ast.stmts);
     flag_list(ast, &mut stmts, &mut counter);
+    let bound = super::var_hoist::script_bound_names(ast, &stmts);
+    var_flag::flag_vars(ast, &mut stmts, &bound, &mut counter);
     ast.stmts = stmts;
 }
 
@@ -236,7 +239,7 @@ pub(super) fn wrap(s: &mut Stmt, f: impl FnOnce(Stmt) -> Vec<Stmt>) {
 
 /// Can running this statement call a closure? `true` only when it
 /// provably cannot.
-fn stmt_inert(ast: &Ast, s: &Stmt) -> bool {
+pub(super) fn stmt_inert(ast: &Ast, s: &Stmt) -> bool {
     match s {
         Stmt::FnDecl { .. } | Stmt::TypeDecl { .. } => true,
         Stmt::LetDecl { init, .. } | Stmt::Expr(init) => expr_inert(ast, *init),
@@ -244,7 +247,7 @@ fn stmt_inert(ast: &Ast, s: &Stmt) -> bool {
     }
 }
 
-fn expr_inert(ast: &Ast, eid: ExprId) -> bool {
+pub(super) fn expr_inert(ast: &Ast, eid: ExprId) -> bool {
     match ast.get_expr(eid) {
         Expr::Number(_)
         | Expr::String(_)

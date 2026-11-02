@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::super::source_dunder_idents::is_program_binding;
 use super::super::{Ast, ExprId, Stmt};
 use super::at;
 use crate::ast_refs::{idents_in_expr, idents_in_stmt};
@@ -14,7 +15,7 @@ use crate::ast_refs::{idents_in_expr, idents_in_stmt};
 /// body). Function declarations ahead of `j` contribute nothing by
 /// standing there — hoisted and inert, they run only when called.
 /// Compiler-minted (`__`) functions are not user functions a program
-/// names.
+/// names; a module's own function the resolver renamed is.
 pub(super) fn reachable_fns(
     ast: &Ast,
     stmts: &[Stmt],
@@ -26,7 +27,7 @@ pub(super) fn reachable_fns(
         .iter()
         .enumerate()
         .filter_map(|(i, p)| match at(stmts, p) {
-            Stmt::FnDecl { name, .. } if !name.starts_with("__") => Some((name.as_str(), i)),
+            Stmt::FnDecl { name, .. } if is_program_binding(ast, name) => Some((name.as_str(), i)),
             _ => None,
         })
         .collect();

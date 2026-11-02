@@ -14,7 +14,13 @@ pub(super) fn descend(ast: &mut Ast, s: &mut Stmt, counter: &mut usize) {
     }
     match s {
         Stmt::Block(v) => flag_list(ast, v, counter),
-        Stmt::FnDecl { body: v, .. } => flag_list(ast, v, counter),
+        Stmt::FnDecl {
+            body: v, params, ..
+        } => {
+            flag_list(ast, v, counter);
+            let bound = super::super::var_hoist::fn_bound_names(ast, params, v);
+            super::var_flag::flag_vars(ast, v, &bound, counter);
+        }
         Stmt::Multi(v) => {
             for c in v.iter_mut() {
                 descend(ast, c, counter);

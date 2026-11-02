@@ -16,7 +16,7 @@
 //! initializer itself, which the top-level declaration keeps for its
 //! type, is not code of the top level, and runs where the write is.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::ast::closure_tdz_flag::wrap;
 use crate::ast::desugar_generators_tdz_flag::Site;
@@ -36,6 +36,15 @@ pub fn flag_dyn_init_tdz(ast: &mut Ast) {
         return;
     }
     let (writes, unrun) = dead_zone_bindings(ast);
+    // a typed `var` has no dead zone (§16.2.1.6.4 binds it to undefined at
+    // instantiation): a pointer-shaped slot holds its width's undefined cell
+    // until the import writes it (`var_undef_seeded`)
+    let scalars = scalar_vars(ast);
+    let seeded: Vec<String> = (ast.deferred_vars.iter())
+        .filter(|n| !scalars.contains(*n))
+        .cloned()
+        .collect();
+    ast.var_undef_seeded.extend(seeded);
     if writes.is_empty() && unrun.is_empty() {
         return;
     }
@@ -185,4 +194,24 @@ pub(crate) fn set_after(s: &mut Stmt, sets: &mut HashMap<ExprId, Stmt>) {
         }
         set_after(c, sets);
     }
+}
+
+/// The typed `var`s initialized at their import whose slot is a `number`
+/// or a `boolean`.
+fn scalar_vars(ast: &Ast) -> HashSet<String> {
+    crate::ast::stmts_flat(&ast.stmts)
+        .into_iter()
+        .filter_map(|s| match s {
+            Stmt::LetDecl {
+                name,
+                type_ann: Some(ann),
+                ..
+            } if ast.deferred_vars.contains(name)
+                && matches!(ann.as_str(), "number" | "boolean") =>
+            {
+                Some(name.clone())
+            }
+            _ => None,
+        })
+        .collect()
 }

@@ -88,7 +88,7 @@ pub(super) fn ptr_shaped(t: &Type) -> bool {
 /// drop balances whichever arm ran. A Str operand is borrowed, so its
 /// live arm takes its own ref — storing it bare made that drop release
 /// the caller's binding.
-pub(super) fn coerce_nullable_ptr_to_str(ctx: &mut LowerCtx, v: Operand) -> (Operand, bool) {
+pub(crate) fn coerce_nullable_ptr_to_str(ctx: &mut LowerCtx, v: Operand) -> (Operand, bool) {
     let slot = ctx.alloca(Type::Str, None);
     let null_blk = ctx.f.add_block();
     let arr_blk = ctx.f.add_block();
