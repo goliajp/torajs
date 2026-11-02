@@ -8,6 +8,11 @@
 //! parameter truncates, saturating, NaN to 0; an integer into a double
 //! parameter converts. A constant converts at compile time.
 //!
+//! An integer lane gets the argument's whole 64-bit register, which is
+//! what the module's own functions read. A C callee expects more of
+//! the caller: System V has a bool, i8 or i16 argument extended to 32
+//! bits by the caller, and clang-built callees rely on it.
+//!
 //! Besides the lanes and the outgoing slots, only rax, xmm13 and
 //! xmm15 are written, and rcx before any lane is: r11 stays free for
 //! the target of an indirect call.

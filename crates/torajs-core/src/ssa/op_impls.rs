@@ -35,7 +35,13 @@ pub enum BinOp {
     Add,
     Sub,
     Mul,
+    /// Signed quotient truncated toward zero, defined for every input
+    /// on every target: `x / 0` is 0 and `i64::MIN / -1` wraps to
+    /// `i64::MIN` (AArch64 `sdiv`; x86-64 checks the two divisors
+    /// `idiv` traps on).
     SDiv,
+    /// The remainder of [`BinOp::SDiv`], `x - (x / y) * y`, with the
+    /// dividend's sign: `x % 0` is `x` and `i64::MIN % -1` is 0.
     SRem,
     And,
     Or,
@@ -43,7 +49,15 @@ pub enum BinOp {
     Shl,
     AShr, // arithmetic (signed) shift right
     LShr, // logical shift right
-    // Floating point
+    // Floating point, IEEE 754 binary64. A NaN result's bits are the
+    // target's. Where `TargetFacts::fp_default_nan` (AArch64 with
+    // FPCR.DN) every NaN result is the default NaN 0x7FF8_0000_0000_0000.
+    // Elsewhere (x86-64 SSE) a NaN operand propagates quieted: a
+    // signaling NaN comes out with its quiet bit set, the rest of its
+    // payload kept; with two NaN operands only the emitted instruction's
+    // first source propagates; an invalid operation on non-NaNs gives
+    // 0xFFF8_0000_0000_0000. So no target carries a signaling NaN-boxed
+    // payload through arithmetic unchanged
     FAdd,
     FSub,
     FMul,

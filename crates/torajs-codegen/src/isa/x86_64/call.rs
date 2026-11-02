@@ -4,7 +4,9 @@
 //!
 //! Around the call, every value the allocator keeps in a caller-saved
 //! register across it is stored to its slot and reloaded after; the
-//! result comes back in rax or xmm0. rsp is 16-byte aligned at the
+//! result comes back in rax or xmm0, taken as the whole register. A C
+//! callee returning a 32-bit or narrower integer leaves the bits of
+//! rax above it unspecified. rsp is 16-byte aligned at the
 //! `call`: the frame of a function that calls is never trivial, and
 //! its size is a multiple of 16 (frame.rs).
 //!
