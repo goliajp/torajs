@@ -21,6 +21,15 @@ enum Slot {
     Fixed,
 }
 
+/// What a store into a name hands it.
+#[derive(Clone, Copy)]
+pub(super) enum Stored<'a> {
+    /// A non-empty array literal, by its elements.
+    Literal(&'a [ExprId]),
+    /// Any other value.
+    Other(ExprId),
+}
+
 struct Walk<'a> {
     ast: &'a Ast,
     /// The captured names of each lifted closure.
@@ -28,15 +37,16 @@ struct Walk<'a> {
     frames: Vec<HashMap<String, Slot>>,
     /// The frame each enclosing function's `var`s live in.
     var_frames: Vec<usize>,
-    stores: Vec<(Slot, &'a [ExprId])>,
+    stores: Vec<(Slot, Stored<'a>)>,
     /// What each construction site of a lifted closure resolves a
     /// captured name to.
     caps: HashMap<(String, String), Vec<Slot>>,
 }
 
-/// The elements of every non-empty array literal stored into an
-/// unannotated mutable `let` / `var`, by that declaration's initializer.
-pub(super) fn stores(ast: &Ast) -> HashMap<ExprId, Vec<&[ExprId]>> {
+/// Every store into an unannotated mutable `let` / `var`, by that
+/// declaration's initializer; empty when no store hands a name a
+/// non-empty array literal.
+pub(super) fn stores(ast: &Ast) -> HashMap<ExprId, Vec<Stored<'_>>> {
     let mut closures = HashMap::new();
     let mut any_store = false;
     for e in &ast.exprs {
@@ -63,10 +73,10 @@ pub(super) fn stores(ast: &Ast) -> HashMap<ExprId, Vec<&[ExprId]>> {
         caps: HashMap::new(),
     };
     w.function(None, &[], ast.stmts.iter().collect());
-    let mut out: HashMap<ExprId, Vec<&[ExprId]>> = HashMap::new();
-    for (slot, elems) in &w.stores {
+    let mut out: HashMap<ExprId, Vec<Stored>> = HashMap::new();
+    for (slot, stored) in &w.stores {
         for init in w.reach(slot) {
-            out.entry(init).or_default().push(elems);
+            out.entry(init).or_default().push(*stored);
         }
     }
     out
@@ -330,11 +340,12 @@ impl<'a> Walk<'a> {
         while let Some(e) = stack.pop() {
             match ast.get_expr(e) {
                 Expr::Assign { target, value } => {
-                    if let (Expr::Ident(n), Expr::Array(elems)) =
-                        (ast.get_expr(*target), ast.get_expr(*value))
-                        && !elems.is_empty()
-                    {
-                        self.stores.push((self.resolve(n), elems));
+                    if let Expr::Ident(n) = ast.get_expr(*target) {
+                        let stored = match ast.get_expr(*value) {
+                            Expr::Array(elems) if !elems.is_empty() => Stored::Literal(elems),
+                            _ => Stored::Other(*value),
+                        };
+                        self.stores.push((self.resolve(n), stored));
                     }
                 }
                 Expr::Closure { fn_name, captures } => {

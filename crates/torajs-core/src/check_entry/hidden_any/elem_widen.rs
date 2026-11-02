@@ -48,10 +48,25 @@ pub(super) fn extend(
     asked: &mut HashMap<ExprId, String>,
 ) -> bool {
     let mut grew = false;
-    for (init, lits) in scope::stores(ast) {
+    for (init, stored) in scope::stores(ast) {
         let Some(elem) = literal_elem(ast, types, init) else {
             continue;
         };
+        // a binding also handed a value that is no array is another
+        // kind of binding altogether, which the any widening answers
+        let not_array = |v: &ExprId| !matches!(types.get(v), Some(Type::Array(_)));
+        let lits: Vec<&[ExprId]> = (stored.iter())
+            .filter_map(|s| match s {
+                scope::Stored::Literal(l) => Some(*l),
+                scope::Stored::Other(_) => None,
+            })
+            .collect();
+        if stored
+            .iter()
+            .any(|s| matches!(s, scope::Stored::Other(v) if not_array(v)))
+        {
+            continue;
+        }
         let Some(w) = (lits.iter())
             .filter_map(|l| widen(ast, types, &elem, l))
             .max()
