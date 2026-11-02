@@ -25,6 +25,9 @@ use torajs_core::ssa::{
 };
 
 use crate::float_demote::cfg::term_operand_value;
+use may_pair::may_pair;
+
+mod may_pair;
 
 #[derive(Debug, Default)]
 pub struct IvMergeStats {
@@ -34,6 +37,9 @@ pub struct IvMergeStats {
 pub fn merge_ivs(module: &mut Module) -> IvMergeStats {
     let mut stats = IvMergeStats::default();
     for func in &mut module.funcs {
+        if !may_pair(func) {
+            continue;
+        }
         // one merge at a time: each rewrite moves instructions, so the
         // positions the next one is planned from are read afresh
         while let Some(plan) = find_merge(func) {
