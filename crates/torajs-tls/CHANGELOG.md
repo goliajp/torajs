@@ -83,10 +83,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `UnexpectedMessage`, `IllegalParameter`, `UnsupportedExtension`,
   `MissingExtension`, `ProtocolVersion`, `Downgrade`) and
   `Error::alert`.
-- `client::ServerFlight` (`new`, which checks the certificate for the
-  name sent in `server_name`; its `Option<torajs_x509::ServerName>`
-  argument must name the server when no `server_name` is sent, and
-  otherwise may only repeat that name; `server_traffic_key`,
+- `client::ServerCheck` (`new`, `with_server_name`, `verifier`,
+  `server_name`, `now`; `Copy`, `Eq` and `Hash` when the verifier is):
+  how the server's chain is checked, by which `ServerCertVerifier`, at
+  what time and for which name. The name must be given when no
+  `server_name` is sent, and otherwise may only repeat that name.
+- `client::ServerFlight` (`new`, made with a `ServerCheck`;
+  `server_traffic_key`,
   `client_traffic_key`, `read`, `client_flight_len`, `finish`),
   `client::Progress` (`More`, `Complete`), `client::Established`
   (`written_len`, `alpn`, `record_size_limit`,
@@ -109,7 +112,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Error::Certificate`, `Error::UnsupportedCertificate`,
   `Error::BadSignature` and `Error::HashMismatch`.
 - `client::Connection`: a client connection over a receive buffer and
-  a send buffer the caller lends it (`new`, `from_sha256_flight`,
+  a send buffer the caller lends it (`new`, from a `ClientHello`, a
+  `ServerCheck`, the `CpuFeatures` and the buffers; `from_sha256_flight`,
   `from_sha384_flight`, `recv_buf`, `recv_ack`, `read_plain`,
   `read_ack`, `write_plain`, `encrypt_in_place`, `send_buf`,
   `send_ack`, `key_update`, `close`, `is_handshaking`, `peer_closed`,

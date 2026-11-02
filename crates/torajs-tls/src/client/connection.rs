@@ -78,7 +78,9 @@ pub const RECOMMENDED_BUFFER_LEN: usize = 2 * MIN_BUFFER_LEN;
 /// ```
 /// use torajs_crypto::cpu::CpuFeatures;
 /// use torajs_crypto::rand::{EntropyError, EntropySource};
-/// use torajs_tls::client::{ClientConfig, ClientHello, Connection, DnsName, RECOMMENDED_BUFFER_LEN};
+/// use torajs_tls::client::{
+///     ClientConfig, ClientHello, Connection, DnsName, RECOMMENDED_BUFFER_LEN, ServerCheck,
+/// };
 /// use torajs_tls::torajs_x509::{UnixTime, Verifier};
 /// use torajs_tls::{AlertDescription, Error, MIN_BUFFER_LEN};
 ///
@@ -91,10 +93,10 @@ pub const RECOMMENDED_BUFFER_LEN: usize = 2 * MIN_BUFFER_LEN;
 /// # }
 /// let config = ClientConfig::new().with_server_name(DnsName::new("example.com")?);
 /// let hello = ClientHello::new(config, &mut Os)?;
-/// let now = UnixTime::from_secs(1_800_000_000);
+/// let check = ServerCheck::new(Verifier::new(&[]), UnixTime::from_secs(1_800_000_000));
 /// let (mut recv, mut send) = ([0u8; RECOMMENDED_BUFFER_LEN], [0u8; MIN_BUFFER_LEN]);
 /// let cpu = CpuFeatures::compile_time();
-/// let mut conn = Connection::new(hello, Verifier::new(&[]), None, now, cpu, &mut recv, &mut send)?;
+/// let mut conn = Connection::new(hello, check, cpu, &mut recv, &mut send)?;
 ///
 /// // the ClientHello record goes out first
 /// assert_eq!(conn.send_buf()[..3], [0x16, 0x03, 0x01]);

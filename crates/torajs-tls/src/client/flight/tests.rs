@@ -8,11 +8,17 @@ use torajs_x509::{Cert, ServerName, UnixTime};
 
 use super::super::certificate::read_request;
 use super::{ServerFlight, Step};
-use crate::client::{ClientConfig, ClientHello, ServerCertVerifier, ServerHelloMessage};
+use crate::client::{
+    ClientConfig, ClientHello, ServerCertVerifier, ServerCheck, ServerHelloMessage,
+};
 use crate::error::Error;
 use crate::key_schedule::Transcript;
 
 struct Fill(u8);
+
+fn check<V>(verifier: V, name: ServerName<'static>, now: UnixTime) -> ServerCheck<'static, V> {
+    ServerCheck::new(verifier, now).with_server_name(name)
+}
 
 impl EntropySource for Fill {
     fn fill(&mut self, buf: &mut [u8]) -> Result<(), EntropyError> {
@@ -59,7 +65,7 @@ fn answered(requested: bool) -> (ServerFlight<'static, Sha256, AcceptAll>, Vec<u
     let name = ServerName::try_from("example.com").unwrap();
     let now = UnixTime::from_secs(0);
     let mut flight: ServerFlight<'static, Sha256, AcceptAll> =
-        ServerFlight::new(&hello, &sh, Transcript::new(), AcceptAll, Some(name), now).unwrap();
+        ServerFlight::new(&hello, &sh, Transcript::new(), check(AcceptAll, name, now)).unwrap();
     flight.certificate_requested = requested;
     flight.step = Step::Complete;
 

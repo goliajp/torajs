@@ -1,5 +1,6 @@
 //! [`ServerCertVerifier`], the check of the server's certificate chain
-//! that a client is built with.
+//! that a client is built with, and [`ServerCheck`], that check together
+//! with the name and time it is made for.
 
 use torajs_x509::{Cert, Error, ServerName, UnixTime, Verifier};
 
@@ -76,5 +77,81 @@ impl<V: ServerCertVerifier + ?Sized> ServerCertVerifier for &V {
         now: UnixTime,
     ) -> Result<(), Error> {
         (**self).verify_server_cert(end_entity, intermediates, server_name, now)
+    }
+}
+
+/// How the server's certificate chain is checked: by which
+/// [`ServerCertVerifier`], for which name, at what time. A
+/// [`ServerFlight`](super::ServerFlight) or a
+/// [`Connection`](super::Connection) is made with one.
+///
+/// The name is the one the chain must identify the server by. When the
+/// configuration sends a name in `server_name`, the chain is checked
+/// for that name, and a name given here must be the same (ASCII case
+/// aside) or be left out; otherwise a name must be given here, normally
+/// the server's IP address. The constructor that takes the check reports
+/// [`Error::InvalidServerName`](crate::Error::InvalidServerName) when
+/// neither holds.
+///
+/// ```
+/// use torajs_tls::client::ServerCheck;
+/// use torajs_tls::torajs_x509::{ServerName, UnixTime, Verifier};
+///
+/// let now = UnixTime::from_secs(1_800_000_000);
+/// let check = ServerCheck::new(Verifier::new(&[]), now)
+///     .with_server_name(ServerName::try_from("192.0.2.1")?);
+/// assert_eq!(check.now(), now);
+/// assert!(check.server_name().is_some());
+/// # Ok::<(), torajs_tls::torajs_x509::Error>(())
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ServerCheck<'c, V> {
+    verifier: V,
+    server_name: Option<ServerName<'c>>,
+    now: UnixTime,
+}
+
+impl<'c, V> ServerCheck<'c, V> {
+    /// A check by `verifier` at `now`, for the name the configuration
+    /// sends in `server_name`.
+    #[must_use]
+    pub const fn new(verifier: V, now: UnixTime) -> Self {
+        ServerCheck {
+            verifier,
+            server_name: None,
+            now,
+        }
+    }
+
+    /// Checks the chain for `name`.
+    #[must_use]
+    pub fn with_server_name(self, name: ServerName<'c>) -> Self {
+        ServerCheck {
+            server_name: Some(name),
+            ..self
+        }
+    }
+
+    /// The verifier.
+    #[must_use]
+    pub const fn verifier(&self) -> &V {
+        &self.verifier
+    }
+
+    /// The name given to check the chain for, if any.
+    #[must_use]
+    pub const fn server_name(&self) -> Option<ServerName<'c>> {
+        self.server_name
+    }
+
+    /// The time the chain is checked at.
+    #[must_use]
+    pub const fn now(&self) -> UnixTime {
+        self.now
+    }
+
+    /// The parts: the verifier, the name given and the time.
+    pub(super) fn into_parts(self) -> (V, Option<ServerName<'c>>, UnixTime) {
+        (self.verifier, self.server_name, self.now)
     }
 }

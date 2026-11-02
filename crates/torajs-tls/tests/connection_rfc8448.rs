@@ -18,7 +18,7 @@ mod flight;
 use common::hex;
 use conn::{CPU, drain, feed, feed_in, read_all, write};
 use flight::{AcceptAll, NOW, server_messages, trace_config, trace_flight, trace_hello};
-use torajs_tls::client::{ClientConfig, Connection};
+use torajs_tls::client::{ClientConfig, Connection, ServerCheck};
 use torajs_tls::record::HEADER_LEN;
 use torajs_tls::{CipherSuite, Error, MIN_BUFFER_LEN};
 use torajs_x509::ServerName;
@@ -105,8 +105,9 @@ fn rfc8448_client_hello_and_server_hello() {
         .encode_record(&mut expected)
         .unwrap();
     let hello = trace_hello(trace_config());
-    let name = Some(ServerName::try_from("server").unwrap());
-    let mut c = Connection::new(hello, AcceptAll, name, NOW, CPU, &mut r, &mut s).unwrap();
+    let name = ServerName::try_from("server").unwrap();
+    let check = ServerCheck::new(AcceptAll, NOW).with_server_name(name);
+    let mut c = Connection::new(hello, check, CPU, &mut r, &mut s).unwrap();
     assert_eq!(drain(&mut c), expected[..len]);
     assert_eq!(expected[..3], [0x16, 0x03, 0x01]);
     assert_eq!(c.cipher_suite(), None);
@@ -132,13 +133,19 @@ fn buffers_must_hold_a_record() {
     assert_eq!(result.err(), Some(Error::BufferTooSmall));
     let (mut r, mut s) = (vec![0; MIN_BUFFER_LEN], vec![0; MIN_BUFFER_LEN - 1]);
     let hello = trace_hello(trace_config());
-    let result = Connection::new(hello, AcceptAll, None, NOW, CPU, &mut r, &mut s);
+    let result = Connection::new(hello, ServerCheck::new(AcceptAll, NOW), CPU, &mut r, &mut s);
     assert_eq!(result.err(), Some(Error::BufferTooSmall));
     // without a name to check the certificate for
     let (mut r, mut s) = (vec![0; MIN_BUFFER_LEN], vec![0; MIN_BUFFER_LEN]);
     let unnamed = ClientConfig::new().with_middlebox_compatibility(false);
     let unnamed = trace_hello(unnamed);
-    let result = Connection::new(unnamed, AcceptAll, None, NOW, CPU, &mut r, &mut s);
+    let result = Connection::new(
+        unnamed,
+        ServerCheck::new(AcceptAll, NOW),
+        CPU,
+        &mut r,
+        &mut s,
+    );
     assert_eq!(result.err(), Some(Error::InvalidServerName));
 }
 

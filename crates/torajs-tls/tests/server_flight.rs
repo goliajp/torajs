@@ -15,7 +15,7 @@ use flight::{AcceptAll, NOW, server_messages, trace_cert, trace_config, trace_fl
 use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::sha2::{Sha256, Sha384};
 use torajs_tls::client::{
-    ClientConfig, Progress, ServerCertVerifier, ServerFlight, ServerHelloMessage,
+    ClientConfig, Progress, ServerCertVerifier, ServerCheck, ServerFlight, ServerHelloMessage,
 };
 use torajs_tls::codec::split_handshake_message;
 use torajs_tls::key_schedule::{Suite, Transcript};
@@ -208,9 +208,9 @@ fn the_key_schedule_hash_must_be_the_suites() {
     else {
         panic!("not a ServerHello");
     };
-    let name = Some(ServerName::try_from("server").unwrap());
-    let result =
-        ServerFlight::<Sha384, _>::new(&hello, &sh, Transcript::new(), AcceptAll, name, NOW);
+    let name = ServerName::try_from("server").unwrap();
+    let check = ServerCheck::new(AcceptAll, NOW).with_server_name(name);
+    let result = ServerFlight::<Sha384, _>::new(&hello, &sh, Transcript::new(), check);
     assert_eq!(result.err(), Some(Error::HashMismatch));
     assert_eq!(
         Error::HashMismatch.alert(),
@@ -221,8 +221,8 @@ fn the_key_schedule_hash_must_be_the_suites() {
         .with_cipher_suites(&[CipherSuite::ChaCha20Poly1305Sha256])
         .unwrap();
     let other = flight::trace_hello(chacha);
-    let result =
-        ServerFlight::<Sha256, _>::new(&other, &sh, Transcript::new(), AcceptAll, name, NOW);
+    let check = ServerCheck::new(AcceptAll, NOW).with_server_name(name);
+    let result = ServerFlight::<Sha256, _>::new(&other, &sh, Transcript::new(), check);
     assert_eq!(result.err(), Some(Error::IllegalParameter));
 }
 
@@ -252,7 +252,11 @@ fn the_certificate_is_checked_for_the_name_sent() {
         let mut transcript = Transcript::new();
         transcript.update(&hex(CLIENT_HELLO_PAYLOAD));
         transcript.update(&hex(SERVER_HELLO_PAYLOAD));
-        let flight = ServerFlight::<Sha256, _>::new(hello, &sh, transcript, &verifier, given, NOW);
+        let mut check = ServerCheck::new(&verifier, NOW);
+        if let Some(name) = given {
+            check = check.with_server_name(name);
+        }
+        let flight = ServerFlight::<Sha256, _>::new(hello, &sh, transcript, check);
         let Some(checked) = checked else {
             assert_eq!(flight.err(), Some(Error::InvalidServerName), "{given:?}");
             continue;

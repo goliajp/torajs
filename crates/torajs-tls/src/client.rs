@@ -21,9 +21,10 @@
 //! ```
 //!
 //! [`ServerFlight`] reads the server's encrypted messages in order,
-//! checks the certificate chain with the [`ServerCertVerifier`] it is
-//! made with, the `CertificateVerify` signature and the `Finished`, and
-//! writes the client's `Finished`.
+//! checks the certificate chain as the [`ServerCheck`] it is made with
+//! says (a [`ServerCertVerifier`], a name and a time), the
+//! `CertificateVerify` signature and the `Finished`, and writes the
+//! client's `Finished`.
 //!
 //! ```
 //! use torajs_crypto::rand::{EntropyError, EntropySource};
@@ -65,7 +66,7 @@ pub use hello::ClientHello;
 pub use key_share::SharedSecret;
 pub use name::DnsName;
 pub use server_hello::{HelloRetryRequest, KeyShare, ServerHello, ServerHelloMessage};
-pub use verifier::ServerCertVerifier;
+pub use verifier::{ServerCertVerifier, ServerCheck};
 
 /// Length of `Random` and of the compatibility `legacy_session_id`.
 const RANDOM_LEN: usize = 32;

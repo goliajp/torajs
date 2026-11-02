@@ -66,9 +66,9 @@ pub enum Error {
     /// together with the part of a handshake message that came before it.
     BufferTooSmall,
     /// A server name that cannot go in `server_name` (RFC 6066 §3); or,
-    /// for [`ServerFlight::new`](crate::client::ServerFlight::new), no
-    /// name to check the server's certificate for, or one other than the
-    /// name sent in `server_name`.
+    /// in a [`ServerCheck`](crate::client::ServerCheck), no name to check
+    /// the server's certificate for, or one other than the name sent in
+    /// `server_name`.
     InvalidServerName,
     /// A client configuration that cannot be encoded: an empty list of
     /// cipher suites or signature schemes, an item listed twice, a bad

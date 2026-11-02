@@ -12,7 +12,7 @@ mod conn;
 
 use common::{Script, hex, hex_array};
 use conn::{AcceptAll, CPU, drain, feed, feed_in, open_all, plain_record, read_all, seal, write};
-use torajs_tls::client::{ClientConfig, ClientHello, Connection, DnsName};
+use torajs_tls::client::{ClientConfig, ClientHello, Connection, DnsName, ServerCheck};
 use torajs_tls::record::{ContentType, RecordCipher};
 use torajs_tls::{AlertDescription, CipherSuite, Error, MIN_BUFFER_LEN};
 use torajs_x509::UnixTime;
@@ -44,7 +44,8 @@ fn start<'b>(r: &'b mut [u8], s: &'b mut [u8]) -> Conn<'b> {
         &hex(P256_SEED),
     ]);
     let hello = ClientHello::new(config, &mut entropy).unwrap();
-    let mut c = Connection::new(hello, AcceptAll, None, NOW, CPU, r, s).unwrap();
+    let check = ServerCheck::new(AcceptAll, NOW);
+    let mut c = Connection::new(hello, check, CPU, r, s).unwrap();
     let mut first = vec![0x16, 3, 1, 0, 0];
     first[3..5].copy_from_slice(&(hex(CLIENT_HELLO_1).len() as u16).to_be_bytes());
     first.extend(hex(CLIENT_HELLO_1));

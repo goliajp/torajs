@@ -46,12 +46,12 @@ and the layers it is built from:
   extracted from. The `ClientHello` also offers `record_size_limit`
   (RFC 8449) with 2^14 + 1, so a server may ask for smaller records.
 - `client::ServerFlight`: the rest of the client's handshake. Made from
-  the `ClientHello`, the `ServerHello`, the transcript so far, a
-  `ServerCertVerifier` (implemented by `torajs_x509::Verifier`), the
-  current time and, when no `server_name` is sent, the name to check the
-  certificate for (normally the server's IP address; with a
-  `server_name` sent, the certificate is checked for that name, and a
-  name given as well must be the same), it gives the handshake traffic
+  the `ClientHello`, the `ServerHello`, the transcript so far and a
+  `client::ServerCheck`: a `ServerCertVerifier` (implemented by
+  `torajs_x509::Verifier`), the current time and, when no `server_name`
+  is sent, the name to check the certificate for (normally the server's
+  IP address; with a `server_name` sent, the certificate is checked for
+  that name, and a name given as well must be the same). It gives the handshake traffic
   keys, reads the server's `EncryptedExtensions`, optional
   `CertificateRequest`, `Certificate`, `CertificateVerify` and
   `Finished` in order (§4.3, §4.4), and writes the client's answer: an
@@ -69,7 +69,9 @@ and the layers it is built from:
   `read_ack` hand application data to the caller where it was decrypted,
   `write_plain` / `encrypt_in_place` let the caller write application
   data straight into the send buffer and protect it there, and
-  `send_buf` / `send_ack` hand records to the network. It drives the
+  `send_buf` / `send_ack` hand records to the network. Made from the
+  `ClientHello`, a `ServerCheck`, the `CpuFeatures` and the two
+  buffers, it drives the
   handshake from the `ClientHello` (or, with `from_sha256_flight` /
   `from_sha384_flight`, from a `ServerFlight` the caller reached
   itself), sends the dummy `change_cipher_spec` of the middlebox

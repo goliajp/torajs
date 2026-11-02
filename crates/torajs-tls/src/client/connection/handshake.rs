@@ -9,7 +9,8 @@ use crate::cipher_suite::HashId;
 use crate::client::flight::FINISHED;
 use crate::client::post_handshake::{self, KEY_UPDATE, PostHandshake};
 use crate::client::{
-    HelloRetryRequest, Progress, ServerCertVerifier, ServerFlight, ServerHello, ServerHelloMessage,
+    HelloRetryRequest, Progress, ServerCertVerifier, ServerCheck, ServerFlight, ServerHello,
+    ServerHelloMessage,
 };
 use crate::error::Error;
 use crate::key_schedule::HashAlgorithm;
@@ -112,17 +113,17 @@ fn agree<'c, V: ServerCertVerifier>(
         server_name,
         now,
     } = hello;
-    let name = Some(server_name);
+    let check = ServerCheck::new(verifier, now).with_server_name(server_name);
     *state = match server_hello.cipher_suite().hash_id() {
         HashId::Sha256 => {
             sha256.update(message);
-            let flight = ServerFlight::new(&hello, server_hello, sha256, verifier, name, now)?;
+            let flight = ServerFlight::new(&hello, server_hello, sha256, check)?;
             enter_flight(link, &flight);
             State::Flight256(flight)
         }
         HashId::Sha384 => {
             sha384.update(message);
-            let flight = ServerFlight::new(&hello, server_hello, sha384, verifier, name, now)?;
+            let flight = ServerFlight::new(&hello, server_hello, sha384, check)?;
             enter_flight(link, &flight);
             State::Flight384(flight)
         }

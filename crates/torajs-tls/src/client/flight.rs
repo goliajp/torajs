@@ -6,13 +6,13 @@ mod established;
 
 use core::fmt;
 
-use torajs_x509::{ServerName, UnixTime};
+use torajs_x509::ServerName;
 
 pub use established::Established;
 
 use super::certificate::{self, Authority, CERTIFICATE_REQUEST, PeerKey};
 use super::encrypted_extensions::{self, Negotiated};
-use super::{ClientConfig, ClientHello, ServerCertVerifier, ServerHello, cert_verify};
+use super::{ClientConfig, ClientHello, ServerCertVerifier, ServerCheck, ServerHello, cert_verify};
 use crate::error::Error;
 use crate::key_schedule::{
     EarlySecret, HandshakeSecret, HashAlgorithm, Suite, TrafficKey, TrafficSecret, Transcript,
@@ -89,27 +89,25 @@ impl<'c, H: HashAlgorithm, V: ServerCertVerifier> ServerFlight<'c, H, V> {
     ///
     /// `transcript` covers the messages up to and including the
     /// `ServerHello`; after a `HelloRetryRequest` it starts from
-    /// [`Transcript::after_retry`]. `verifier` checks the server's chain
-    /// at `now` for a name: when the configuration sends one in
-    /// `server_name`, that name, which `server_name` may leave out
-    /// (`None`) or must repeat (ASCII case aside); otherwise
-    /// `server_name`, normally the server's IP address, which must then
-    /// be given.
+    /// [`Transcript::after_retry`]. `check` says how the server's chain
+    /// is checked: by which verifier, at what time, and for which name
+    /// when the configuration sends none in `server_name` (see
+    /// [`ServerCheck`]).
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidServerName`] when `server_name` is `None` and the
-    /// configuration sends no name, or is not the name it sends; the
-    /// errors of [`ClientHello::agree`]; [`Error::HashMismatch`] when `H`
-    /// is not the hash of the server's cipher suite.
+    /// [`Error::InvalidServerName`] when `check` names no server and the
+    /// configuration sends no name, or names one other than the name it
+    /// sends; the errors of [`ClientHello::agree`];
+    /// [`Error::HashMismatch`] when `H` is not the hash of the server's
+    /// cipher suite.
     pub fn new(
         hello: &ClientHello<'c>,
         server_hello: &ServerHello<'_>,
         transcript: Transcript<H>,
-        verifier: V,
-        server_name: Option<ServerName<'c>>,
-        now: UnixTime,
+        check: ServerCheck<'c, V>,
     ) -> Result<Self, Error> {
+        let (verifier, server_name, now) = check.into_parts();
         let server_name = name_to_verify(hello.config(), server_name)?;
         let shared = hello.agree(server_hello)?;
         let suite =

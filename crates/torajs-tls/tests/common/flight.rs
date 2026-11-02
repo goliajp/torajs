@@ -6,7 +6,7 @@
 use torajs_crypto::sha2::Sha256;
 use torajs_tls::Error;
 use torajs_tls::client::{
-    ClientConfig, ClientHello, DnsName, ServerCertVerifier, ServerFlight, ServerHello,
+    ClientConfig, ClientHello, DnsName, ServerCertVerifier, ServerCheck, ServerFlight, ServerHello,
     ServerHelloMessage,
 };
 use torajs_tls::codec::split_handshake_message;
@@ -67,7 +67,8 @@ fn flight_from<V: ServerCertVerifier>(
     transcript.update(&hex(SERVER_HELLO_PAYLOAD));
     // the name sent in server_name, given again
     let name = ServerName::try_from("server").unwrap();
-    ServerFlight::new(hello, sh, transcript, verifier, Some(name), now).unwrap()
+    let check = ServerCheck::new(verifier, now).with_server_name(name);
+    ServerFlight::new(hello, sh, transcript, check).unwrap()
 }
 
 /// `EncryptedExtensions`, `Certificate`, `CertificateVerify` and

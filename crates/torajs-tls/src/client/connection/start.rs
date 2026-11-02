@@ -3,23 +3,21 @@
 
 use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::sha2::{Sha256, Sha384};
-use torajs_x509::{ServerName, UnixTime};
 
 use super::buffers::{RecvBuf, SendBuf};
 use super::state::{Hello, Link, State};
 use super::{Connection, handshake};
 use crate::client::flight::name_to_verify;
-use crate::client::{ClientHello, ServerCertVerifier, ServerFlight};
+use crate::client::{ClientHello, ServerCertVerifier, ServerCheck, ServerFlight};
 use crate::error::Error;
 use crate::key_schedule::{HashAlgorithm, Transcript};
 use crate::record::{HEADER_LEN, MIN_BUFFER_LEN};
 
 impl<'c, 'b, V: ServerCertVerifier> Connection<'c, 'b, V> {
     /// Starts a connection: writes `hello` as the first record into
-    /// `send`. The server's chain will be checked by `verifier` at `now`
-    /// for the name chosen as [`ServerFlight::new`] does from
-    /// `server_name`; `cpu` selects the hardware or the portable code of
-    /// the record protection.
+    /// `send`. The server's chain will be checked as `check` says, for
+    /// the name chosen as [`ServerFlight::new`] does; `cpu` selects the
+    /// hardware or the portable code of the record protection.
     ///
     /// # Errors
     ///
@@ -29,14 +27,13 @@ impl<'c, 'b, V: ServerCertVerifier> Connection<'c, 'b, V> {
     /// [`ClientHello::encode_record`].
     pub fn new(
         hello: ClientHello<'c>,
-        verifier: V,
-        server_name: Option<ServerName<'c>>,
-        now: UnixTime,
+        check: ServerCheck<'c, V>,
         cpu: CpuFeatures,
         recv: &'b mut [u8],
         send: &'b mut [u8],
     ) -> Result<Self, Error> {
         check_buffers(recv, send)?;
+        let (verifier, server_name, now) = check.into_parts();
         let server_name = name_to_verify(hello.config(), server_name)?;
         let mut send = SendBuf::new(send);
         let len = hello.encode_record(send.room())?;
