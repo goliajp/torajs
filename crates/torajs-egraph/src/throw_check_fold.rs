@@ -349,13 +349,21 @@ pub(crate) fn is_clobber(kind: &InstKind) -> bool {
 /// the greatest fixpoint.
 fn known_zero_on_entry(func: &Function, probes: &HashMap<usize, Probe>) -> Vec<bool> {
     let n = func.blocks.len();
+    let clobbers: Vec<bool> = func
+        .blocks
+        .iter()
+        .map(|b| b.insts.iter().any(|i| is_clobber(&i.kind)))
+        .collect();
     let mut known = vec![true; n];
     known[0] = false;
     loop {
         let mut changed = false;
         for b in 0..n {
-            let at_end = known[b] && !func.blocks[b].insts.iter().any(|i| is_clobber(&i.kind));
-            for (succ, zero) in out_edges(&func.blocks[b].term, at_end, probes.get(&b)) {
+            let at_end = known[b] && !clobbers[b];
+            for (succ, zero) in out_edges(&func.blocks[b].term, at_end, probes.get(&b))
+                .into_iter()
+                .flatten()
+            {
                 let s = succ.0 as usize;
                 if known[s] && !zero {
                     known[s] = false;
@@ -370,17 +378,23 @@ fn known_zero_on_entry(func: &Function, probes: &HashMap<usize, Probe>) -> Vec<b
 }
 
 /// Each successor with whether the flag is known zero along that edge.
-fn out_edges(term: &Terminator, at_end: bool, probe: Option<&Probe>) -> Vec<(BlockId, bool)> {
+fn out_edges(
+    term: &Terminator,
+    at_end: bool,
+    probe: Option<&Probe>,
+) -> [Option<(BlockId, bool)>; 2] {
     match (term, probe) {
-        (Terminator::CondBr { .. }, Some(p)) => vec![(p.then_blk, false), (p.else_blk, true)],
+        (Terminator::CondBr { .. }, Some(p)) => {
+            [Some((p.then_blk, false)), Some((p.else_blk, true))]
+        }
         (
             Terminator::CondBr {
                 then_blk, else_blk, ..
             },
             None,
-        ) => vec![(*then_blk, at_end), (*else_blk, at_end)],
-        (Terminator::Br(t), _) => vec![(*t, at_end)],
-        (Terminator::Ret(_) | Terminator::Unreachable, _) => Vec::new(),
+        ) => [Some((*then_blk, at_end)), Some((*else_blk, at_end))],
+        (Terminator::Br(t), _) => [Some((*t, at_end)), None],
+        (Terminator::Ret(_) | Terminator::Unreachable, _) => [None, None],
     }
 }
 
