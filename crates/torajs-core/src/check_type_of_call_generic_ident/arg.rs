@@ -28,6 +28,20 @@ pub(super) fn unify_view(
     unification_ty(ast, arg_id, arg_ty)
 }
 
+/// Whether `arg_ty` (the argument `arg_id`) on `param_ty` says nothing
+/// about the type variables. `null` / `undefined` landing on the
+/// nullable half of a `T | null` parameter says nothing about `T` (TS
+/// infers `unknown` there): a `T` no other argument binds takes `any`,
+/// while the parameter itself keeps its typed face; so does the
+/// `undefined` the default pad wrote for an omitted optional parameter,
+/// whose unification answer is `any` (`a.m(5)` on `m(x: T, y?: T)`
+/// bound `T` to `any`, and the call took the all-`any` slot signature
+/// the `number` rows do not have).
+pub(super) fn binds_nothing(ast: &Ast, param_ty: &Type, arg_id: ExprId, arg_ty: &Type) -> bool {
+    matches!(param_ty, Type::Nullable(_))
+        && (matches!(arg_ty, Type::Null | Type::Undefined) || ast.arity_hole_args.contains(&arg_id))
+}
+
 /// Whether `arg_ty` is a class instance that fills the rows of the
 /// interface `param_ty`: the argument is the interface's value as it
 /// is, dispatched through the class's witness rows, and binds no type
