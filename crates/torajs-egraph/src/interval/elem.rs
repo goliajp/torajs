@@ -810,6 +810,22 @@ mod tests {
     }
 
     #[test]
+    fn a_name_whose_source_has_a_higher_id_still_joins() {
+        // %6 = copy %7 is met before %7 = copy %0 in value-id order
+        let f = arr_fn(
+            5,
+            200,
+            vec![
+                inst(7, InstKind::Copy(Type::Ptr, v(0))),
+                inst(6, InstKind::Copy(Type::Ptr, v(7))),
+            ],
+        );
+        let c = array_classes(&f, &names()).unwrap();
+        assert_eq!(c.class.get(&ValueId(6)), Some(&ValueId(0)));
+        assert!(c.live.contains(&ValueId(0)));
+    }
+
+    #[test]
     fn without_callee_names_nothing_is_tracked() {
         let f = arr_fn(5, 200, vec![]);
         let facts = analyze_function_with(&f, &[]);
