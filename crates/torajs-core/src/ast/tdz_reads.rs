@@ -97,10 +97,12 @@
 
 use std::collections::{HashMap, HashSet};
 
+mod bound_names;
 mod descend;
 
 use super::desugar_with::walk::{expr_children, stmt_children_ref, stmt_exprs};
 use super::{Ast, Expr, ExprId, Stmt};
+pub(super) use bound_names::collect_bound_names;
 use descend::descend_lists;
 
 /// Fill `ast.tdz_reads`. Runs last in the AST pipeline, on the tree
@@ -224,34 +226,6 @@ fn mark_list(ast: &Ast, flat: &[&Stmt], marks: &mut HashSet<ExprId>) {
             .filter(|n| mutable_decl.contains(n))
             .collect();
         mark_stmt(ast, s, &wanted, &wanted_mut, marks);
-    }
-}
-
-/// Every name the statement's own subtree binds — the walk that
-/// [`mark_stmt`] takes, asked the opposite question. Fn and class
-/// bodies are not entered here either: a binding inside one cannot
-/// shadow anything the walk will mark.
-pub(super) fn collect_bound_names<'a>(s: &'a Stmt, out: &mut HashSet<&'a str>) {
-    match s {
-        Stmt::LetDecl { name, .. } | Stmt::UsingDecl { name, .. } => {
-            out.insert(name.as_str());
-        }
-        Stmt::FnDecl { name, .. } | Stmt::ClassDecl { name, .. } => {
-            out.insert(name.as_str());
-        }
-        Stmt::ForOf { var_name, .. } | Stmt::ForOfSplitIter { var_name, .. } => {
-            out.insert(var_name.as_str());
-        }
-        Stmt::Try {
-            catch_param: Some(p),
-            ..
-        } => {
-            out.insert(p.as_str());
-        }
-        _ => {}
-    }
-    for c in stmt_children_ref(s) {
-        collect_bound_names(c, out);
     }
 }
 

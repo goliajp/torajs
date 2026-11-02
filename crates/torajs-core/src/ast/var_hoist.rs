@@ -11,44 +11,11 @@ use super::{Expr, ExprId, Stmt};
 
 mod destr_params;
 mod keeps_type;
+mod kept;
+mod script_global_var;
 pub use keeps_type::{keeps_type, keeps_type_early};
-
-/// RFC 20260912-global-var-cell — how a script's top-level `var` name
-/// reached the global object, which decides the property's
-/// attributes (§9.1.1.4.17 vs §9.1.1.4.6).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ScriptGlobalVar {
-    /// A `var` the program wrote: `{writable, enumerable}`, NOT
-    /// configurable (`delete this.v` answers false).
-    Declared,
-    /// A `var` `synthesize_sloppy_implicit_globals` invented for an
-    /// assignment to an undeclared name: the property a [[Set]] would
-    /// have created, so configurable too.
-    Implicit,
-    /// The hidden `any` slot holding a top-level `function`
-    /// declaration's value (`script_global_fns`): the property is the
-    /// function's — `{writable, enumerable}`, not configurable
-    /// (§9.1.1.4.18 with D = false) — and its name is the slot's
-    /// without [`super::script_global_fns::SCRIPT_GLOBAL_FN_SLOT_PREFIX`].
-    Function,
-    /// A `var` declared only by eval text (`(0, eval)("var x")`, a
-    /// sloppy direct eval at the top level): §19.2.1.3 CreateGlobalVar-
-    /// Binding with D = true — `{writable, enumerable, configurable}` —
-    /// bound where the eval ran (the property does not exist before).
-    EvalVar,
-    /// A `var` declared only by a Script evaluated from the program
-    /// (`$262.evalScript("var x")`): the written-`var` attributes
-    /// (§16.1.7 step 17, not configurable), bound where the Script ran.
-    ScriptVar,
-    /// The hidden slot of a `function` declared only by eval text:
-    /// §9.1.1.4.18 CreateGlobalFunctionBinding with D = true —
-    /// configurable — bound where the eval ran.
-    EvalFn,
-    /// The hidden slot of a `function` declared only by a Script
-    /// evaluated from the program: the function attributes (not
-    /// configurable), bound where the Script ran.
-    ScriptFn,
-}
+pub(crate) use kept::count_var_names;
+pub use script_global_var::ScriptGlobalVar;
 
 /// P2.1 — `var` hoisting pass per ES spec §14.3.2.1
 /// VariableStatement. Walks every fn body + the top-level script
@@ -215,74 +182,6 @@ fn hoist_vars_in_block(body: &mut Vec<Stmt>, exprs: &mut Vec<Expr>, params: &[St
     // after a "use strict" prologue, which has to stay the body's head
     let at = super::sloppy_this_prologue::directive_prologue_len(body, exprs);
     body.splice(at..at, prelude);
-}
-
-/// Count every `var`-declared name in this stmt list, recursing the
-/// same nested positions the rewrite walks (FnDecl bodies excluded —
-/// their own hoist pass counts separately). Feeds the multi-decl
-/// escape-hatch gate in [`hoist_vars_in_block`].
-pub(super) fn count_var_names(
-    stmts: &[Stmt],
-    counts: &mut std::collections::HashMap<String, Vec<ExprId>>,
-) {
-    for s in stmts {
-        count_var_names_stmt(s, counts);
-    }
-}
-
-fn count_var_names_stmt(s: &Stmt, counts: &mut std::collections::HashMap<String, Vec<ExprId>>) {
-    match s {
-        Stmt::LetDecl {
-            name,
-            init,
-            is_var: true,
-            ..
-        } => counts.entry(name.clone()).or_default().push(*init),
-        Stmt::If {
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            count_var_names_stmt(then_branch, counts);
-            if let Some(eb) = else_branch.as_deref() {
-                count_var_names_stmt(eb, counts);
-            }
-        }
-        Stmt::Block(b) | Stmt::Multi(b) => count_var_names(b, counts),
-        Stmt::While { body, .. } | Stmt::DoWhile { body, .. } | Stmt::Labeled { body, .. } => {
-            count_var_names_stmt(body, counts)
-        }
-        Stmt::For { init, body, .. } => {
-            if let Some(init_box) = init.as_deref() {
-                count_var_names_stmt(init_box, counts);
-            }
-            count_var_names_stmt(body, counts);
-        }
-        Stmt::ForOfSplitIter { body, .. } | Stmt::ForOf { body, .. } => {
-            count_var_names_stmt(body, counts)
-        }
-        Stmt::Try {
-            body,
-            catch_body,
-            finally_body,
-            ..
-        } => {
-            count_var_names(body, counts);
-            count_var_names(catch_body, counts);
-            if let Some(fb) = finally_body {
-                count_var_names(fb, counts);
-            }
-        }
-        Stmt::Switch { cases, default, .. } => {
-            for case in cases {
-                count_var_names(&case.body, counts);
-            }
-            if let Some(dflt) = default {
-                count_var_names(dflt, counts);
-            }
-        }
-        _ => {}
-    }
 }
 
 pub(super) fn collect_and_rewrite_var(
