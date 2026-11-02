@@ -107,6 +107,10 @@ fn rewrite_function(
     twins: &[(FuncId, FuncId)],
     stats: &mut FremIntStats,
 ) {
+    if !const_divisor(func) {
+        sweep_dead_converts(func);
+        return;
+    }
     let defs = single_def_kinds(func);
     // frem result → (int remainder value)
     let mut remainders: HashMap<ValueId, ValueId> = HashMap::default();
@@ -180,6 +184,24 @@ fn rewrite_function(
         }
     }
     sweep_dead_converts(func);
+}
+
+/// Whether some `frem` divides by a constant, spelled directly or
+/// copied into a value: every remainder the rewrite takes does, and a
+/// function without one is not read for its defs.
+fn const_divisor(func: &Function) -> bool {
+    let insts = || func.blocks.iter().flat_map(|b| &b.insts);
+    let consts: HashSet<ValueId> = insts()
+        .filter_map(|i| match (i.result, &i.kind) {
+            (Some(r), InstKind::Copy(Type::F64, Operand::ConstF64(_))) => Some(r),
+            _ => None,
+        })
+        .collect();
+    insts().any(|i| match &i.kind {
+        InstKind::BinOp(BinOp::FRem, _, Operand::ConstF64(_)) => true,
+        InstKind::BinOp(BinOp::FRem, _, Operand::Value(v)) => consts.contains(v),
+        _ => false,
+    })
 }
 
 /// Drop `sitofp` defs nothing reads any more — the rewritten frem's
