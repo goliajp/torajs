@@ -278,11 +278,28 @@ pub fn objlit_literal_inlobj_ann(ast: &Ast, init: ExprId) -> Option<String> {
             // A class method read as a value (`{ f: d.n }`) is the
             // prototype's reified cell, an Any — see the predicate.
             Expr::Member { .. } if super::class_method_value_read(ast, *val) => "any".to_string(),
+            // A nested literal holding a getter / setter: the boxed
+            // lane refuses its accessor keys, so its own layout is the
+            // only home a named fn reaches the binding through.
+            Expr::ObjectLit { .. } if holds_accessor(ast, *val) => {
+                objlit_literal_inlobj_ann(ast, *val)?
+            }
             _ => shape_field_ann(ast, *val)?,
         };
         parts.push(format!("{fname}:{ann}"));
     }
     Some(format!("__inlobj({})", parts.join("|")))
+}
+
+/// Whether the literal `e`, or one nested in it, has an accessor member.
+fn holds_accessor(ast: &Ast, e: ExprId) -> bool {
+    let Expr::ObjectLit { fields } = ast.get_expr(e) else {
+        return false;
+    };
+    fields.iter().any(|(k, v)| {
+        (k.as_str()).is_some_and(|k| k.starts_with("__getter_") || k.starts_with("__setter_"))
+            || holds_accessor(ast, *v)
+    })
 }
 
 /// The field spelling of a value the shape table answers for — the
