@@ -1,13 +1,12 @@
 //! Type-boundary conversions for `let` init values, extracted from
-//! [`crate::ssa_lower_stmt_let_decl`] (rotation 325 file-size split —
-//! the As-share arm pushed the parent over 500). Two crossings and
-//! their kind table:
+//! [`crate::ssa_lower_stmt_let_decl`] to keep that file under 500
+//! lines. Two crossings and their kind table:
 //!
 //! - `maybe_any_to_typed_scalar` — an `any` init under a `number` /
 //!   `string` / `boolean` annotation decodes at the binding boundary.
 //! - `maybe_arr_any_to_typed` — an `Array<Any>` init under a typed
-//!   `Array<T>` annotation decode-copies into a fresh typed block
-//!   (chunk 698). Also serves the return-boundary caller in
+//!   `Array<T>` annotation decode-copies into a fresh typed block.
+//!   Also serves the return-boundary caller in
 //!   `ssa_lower_stmt_return` and the global lane.
 
 use std::collections::HashMap;
@@ -20,9 +19,9 @@ use crate::ssa_lower::LowerCtx;
 /// annotation: §7.1.4 ToNumber via `any_to_number` / §7.1.17 ToString
 /// via `coerce_to_str` / §7.1.2 ToBoolean via `coerce_to_bool`, so
 /// the slot holds what the box carried rather than the box's bits.
-/// Answers `(value, converted)`; a `true` flag joins the chunk-698
-/// `converted` above — either way the binding owns its result outright
-/// and neither aliases nor shares the source.
+/// Answers `(value, converted)`; a `true` flag means what it means for
+/// [`maybe_arr_any_to_typed`]: the binding owns its result outright and
+/// neither aliases nor shares the source.
 ///
 /// Only an ANNOTATED binding crosses: without an annotation the slot
 /// type follows the init (`finalize_and_bind` re-reads `operand_ty`),
@@ -105,8 +104,8 @@ pub(crate) fn maybe_any_to_typed_scalar(
         }
         // §7.1.2 ToBoolean via coerce_to_bool's Any arm. Without this
         // row a `boolean` binding took the box's raw BITS (a `false`
-        // box is a non-zero pattern — every any-held value read as
-        // true, the L3b ① TypedNarrow-lane discovery).
+        // box is a non-zero pattern, so every any-held value read as
+        // true).
         Type::Bool => ctx.coerce_to_bool(init_val),
         // An object layout the annotation names takes the value only as
         // the cell it is (`ssa_lower_checked_cast::obj`).
@@ -140,11 +139,12 @@ pub(crate) fn maybe_any_to_typed_scalar(
     (decoded, true)
 }
 
-/// Chunk 698 — `Array<Any>` init bound to a typed `Array<T>`
-/// annotation: decode-copy into a fresh typed block via
+/// `Array<Any>` init bound to a typed `Array<T>` annotation:
+/// decode-copy into a fresh typed block via
 /// `__torajs_arr_any_to_typed` (mismatch = catchable TypeError).
-/// Answers `(value, converted)`; a `false` flag keeps the caller's
-/// pre-698 bookkeeping. Gated on the init's Any elem + a mappable
+/// Answers `(value, converted)`; on a `false` flag the init value is
+/// bound as it is, and the caller shares or takes it as for any other
+/// init. Gated on the init's Any elem + a mappable
 /// target kind so typed→typed decls pay no call.
 pub(crate) fn maybe_arr_any_to_typed(
     ctx: &mut LowerCtx,
@@ -166,8 +166,8 @@ pub(crate) fn maybe_arr_any_to_typed(
     // it, so the decode-copy is unobservable. Any other init (`const t:
     // number[] = src`, or a call answering an array something else
     // holds) is a JS reference alias, and a copy would detach `t` from
-    // the other holder's later mutations; those keep the pre-698
-    // behavior (L3b).
+    // the other holder's later mutations; those bind the `Array<Any>`
+    // block as it is, under the typed annotation.
     if !fresh_array(ctx.ast, ctx.expr_types, init) {
         return (init_val, false);
     }
@@ -230,10 +230,9 @@ fn any_box_to_typed_arr(
     (Operand::Value(v), true)
 }
 
-/// Target elem type → `ARR_KIND_*` constant for the chunk-698
-/// assign-boundary conversion (mirror of `arr_kind_chain`'s low
-/// bits). `None` = no runtime kind can express the elem — the decl
-/// keeps the pre-698 behavior (no conversion).
+/// Target elem type → `ARR_KIND_*` constant for the assign-boundary
+/// conversion (mirror of `arr_kind_chain`'s low bits). `None` = no
+/// runtime kind can express the elem, and the decl converts nothing.
 pub(crate) fn arr_elem_kind_const(elem: &Type) -> Option<i64> {
     Some(match elem {
         Type::I64 | Type::I32 => 1,
