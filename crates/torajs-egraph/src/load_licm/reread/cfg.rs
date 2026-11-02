@@ -9,21 +9,34 @@ use torajs_core::ssa::{Block, BlockId, Function, Operand, Terminator, ValueId};
 
 use super::LoadRereadStats;
 
+/// Each block's predecessors, each once, in ascending block order.
+pub(super) fn preds(func: &Function) -> Vec<Vec<BlockId>> {
+    let mut preds: Vec<Vec<BlockId>> = vec![Vec::new(); func.blocks.len()];
+    for (bi, block) in func.blocks.iter().enumerate() {
+        let b = BlockId(bi as u32);
+        for s in succs(&block.term) {
+            let p = &mut preds[s.0 as usize];
+            if p.last() != Some(&b) {
+                p.push(b);
+            }
+        }
+    }
+    preds
+}
+
 /// The loop's preheader: its single way in from outside when that is a
 /// plain jump, otherwise a new block every outside edge now goes
-/// through.
+/// through. `preds` (from [`preds`]) is kept up to date.
 pub(super) fn preheader(
     func: &mut Function,
     header: BlockId,
     body: &HashSet<BlockId>,
+    preds: &mut Vec<Vec<BlockId>>,
     stats: &mut LoadRereadStats,
 ) -> BlockId {
-    let outside: Vec<BlockId> = (0..func.blocks.len() as u32)
-        .map(BlockId)
-        .filter(|b| {
-            !body.contains(b) && succs(&func.blocks[b.0 as usize].term).any(|s| s == header)
-        })
-        .collect();
+    let (outside, inside): (Vec<BlockId>, Vec<BlockId>) = preds[header.0 as usize]
+        .iter()
+        .partition(|b| !body.contains(b));
     if let [p] = outside.as_slice()
         && matches!(func.blocks[p.0 as usize].term, Terminator::Br(_))
     {
@@ -35,6 +48,10 @@ pub(super) fn preheader(
         insts: Vec::new(),
         term: Terminator::Br(header),
     });
+    let mut into_header = inside;
+    into_header.push(pre);
+    preds[header.0 as usize] = into_header;
+    preds.push(outside.clone());
     for b in outside {
         match &mut func.blocks[b.0 as usize].term {
             Terminator::Br(t) => *t = pre,

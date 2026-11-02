@@ -128,13 +128,14 @@ fn promote_fn(
     // and the reads of a loop taken later are none of them
     let mut uses: Option<HashMap<ValueId, Vec<BlockId>>> = None;
     let mut done: HashMap<ValueId, HashSet<BlockId>> = HashMap::default();
+    let mut preds: Option<Vec<Vec<BlockId>>> = None;
     for lp in &loops {
         if dom.immediate_dominator(lp.header).is_none() {
             continue;
         }
         let body: HashSet<BlockId> = lp.body.iter().copied().collect();
-        let mut blocks = lp.body.clone();
-        blocks.sort_by_key(|b| b.0);
+        // sorted by id, as the loop analysis keeps it
+        let blocks = &lp.body;
         for &a in &roots {
             if done.get(&a).is_some_and(|d| d.contains(&lp.header)) {
                 continue;
@@ -145,14 +146,15 @@ fn promote_fn(
             if body.contains(&root_blk) || !dom.dominates(root_blk, lp.header) {
                 continue;
             }
-            let Some(cells) = plan(func, &blocks, &body, a, classes, names, &masks) else {
+            let Some(cells) = plan(func, blocks, &body, a, classes, names, &masks) else {
                 continue;
             };
-            let pre = cfg::preheader(func, lp.header, &body, stats);
+            let preds = preds.get_or_insert_with(|| cfg::preds(func));
+            let pre = cfg::preheader(func, lp.header, &body, preds, stats);
             let uses = uses
                 .get_or_insert_with(|| cfg::use_blocks(func, &header_reads(func, &roots, classes)));
             let site = Site {
-                blocks: &blocks,
+                blocks,
                 header: lp.header,
                 pre,
                 uses,
