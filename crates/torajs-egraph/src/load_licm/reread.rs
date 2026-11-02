@@ -125,20 +125,10 @@ fn promote_fn(
     });
     // outer first; a loop inside one promoted for A was rewritten with it
     loops.sort_by_key(|l| std::cmp::Reverse(l.body.len()));
-    // where the header-word reads of the roots are used: a promotion
-    // rewrites uses only of its own reads, and the reads of a loop taken
-    // later are none of them
-    let reads = header_reads(func, &roots, classes);
-    let uses = cfg::use_blocks(func, &reads);
-    // a read nothing uses goes: given a cell, it would only be read
-    // again after every kernel call
-    for block in &mut func.blocks {
-        (block.insts).retain(|i| {
-            i.result
-                .is_none_or(|r| !reads.contains(&r) || uses.contains_key(&r))
-        });
-    }
-    let masks = flag_masks(func, classes);
+    // made when the first loop is planned: a promotion rewrites uses
+    // only of its own reads, and the reads of a loop taken later are
+    // none of them
+    let mut facts: Option<ReadFacts> = None;
     let mut done: HashMap<ValueId, HashSet<BlockId>> = HashMap::default();
     let mut preds: Option<Vec<Vec<BlockId>>> = None;
     for lp in &loops {
@@ -158,7 +148,8 @@ fn promote_fn(
             if body.contains(&root_blk) || !dom.dominates(root_blk, lp.header) {
                 continue;
             }
-            let Some(cells) = plan(func, blocks, &body, a, classes, kinds, &masks) else {
+            let (uses, masks) = facts.get_or_insert_with(|| read_facts(func, &roots, classes));
+            let Some(cells) = plan(func, blocks, &body, a, classes, kinds, masks) else {
                 continue;
             };
             let preds = preds.get_or_insert_with(|| cfg::preds(func));
@@ -167,12 +158,33 @@ fn promote_fn(
                 blocks,
                 header: lp.header,
                 pre,
-                uses: &uses,
+                uses,
             };
             promote(func, &site, a, &cells, classes, kinds, stats);
             done.entry(a).or_default().extend(blocks.iter().copied());
         }
     }
+}
+
+/// Where each header-word read of the roots is used, and the flag masks
+/// of their flags-word loads.
+type ReadFacts = (
+    HashMap<ValueId, Vec<BlockId>>,
+    HashMap<ValueId, Vec<(BlockId, i64)>>,
+);
+
+/// The [`ReadFacts`] of `func`, once each read nothing uses is gone:
+/// given a cell, it would only be read again after every kernel call.
+fn read_facts(func: &mut Function, roots: &[ValueId], classes: &ArrayClasses) -> ReadFacts {
+    let reads = header_reads(func, roots, classes);
+    let uses = cfg::use_blocks(func, &reads);
+    for block in &mut func.blocks {
+        (block.insts).retain(|i| {
+            i.result
+                .is_none_or(|r| !reads.contains(&r) || uses.contains_key(&r))
+        });
+    }
+    (uses, flag_masks(func, classes))
 }
 
 /// The header-word loads of the `roots` and the masks of their flags
