@@ -108,6 +108,12 @@ impl<'a> Walk<'a> {
             self.frames
                 .push(caps.iter().map(|c| (c.clone(), slot(c))).collect());
         }
+        // a named function expression's own name is immutable inside it
+        // and shadows any outer binding of that name (§15.2.5)
+        if let Some(own) = name.and_then(|n| self.ast.closure_self_names.get(n)) {
+            self.frames
+                .push(HashMap::from([(own.clone(), Slot::Fixed)]));
+        }
         let params = params.iter().map(|p| (p.name.clone(), Slot::Fixed));
         self.frames.push(params.collect());
         self.var_frames.push(self.frames.len() - 1);
@@ -339,7 +345,12 @@ impl<'a> Walk<'a> {
                     }
                 }
                 Expr::ArrowFn { params, body, .. } => {
-                    self.function(None, params, body.iter().collect())
+                    let own = ast.fn_expr_self_names.get(&e);
+                    let own = own.map(|n| HashMap::from([(n.clone(), Slot::Fixed)]));
+                    self.frames.extend(own.clone());
+                    self.function(None, params, body.iter().collect());
+                    self.frames
+                        .truncate(self.frames.len() - usize::from(own.is_some()));
                 }
                 _ => {}
             }
