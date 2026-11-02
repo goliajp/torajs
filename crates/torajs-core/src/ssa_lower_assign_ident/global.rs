@@ -64,7 +64,7 @@ pub(super) fn lower_global_assign(
     if drop_old_slot && !(slot_ty == Type::Str && v_ty == Type::Substr) {
         apply_borrow_rc_inc(ctx, &v, value);
     }
-    if !global_coercion_compatible(ctx, &name, slot_ty, v_ty) {
+    if !global_coercion_compatible(ctx, &name, slot_ty, v_ty, value) {
         panic!(
             "ssa-lower: assignment to global `{name}` mismatch — slot is {slot_ty:?} but value is {v_ty:?}{}",
             mismatch_hint(&slot_ty, &v_ty),

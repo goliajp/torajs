@@ -197,7 +197,7 @@ fn lower_local_assign(ctx: &mut LowerCtx<'_>, name: String, value: ExprId) -> Op
     if !(snapshot.ty == Type::Str && v_ty == Type::Substr) {
         apply_borrow_rc_inc(ctx, &v, value);
     }
-    check_local_coercion(ctx, &name, snapshot.ty, v_ty);
+    check_local_coercion(ctx, &name, snapshot.ty, v_ty, value);
     let v = coerce_for_local(ctx, &name, snapshot.ty, v_ty, v, value);
     let post_rhs = *ctx.locals.get(&name).unwrap_or(&snapshot);
     // RFC 20260710 — a promoted mutable capture binding is
