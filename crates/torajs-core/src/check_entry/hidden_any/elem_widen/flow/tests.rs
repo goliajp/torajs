@@ -46,3 +46,10 @@ fn an_annotated_array_still_widens_for_a_nullable_element_parameter() {
          const nums: number[] = [1, 2];\nconsole.log(sum(nums));\n",
     );
 }
+
+#[test]
+fn a_program_still_refused_after_widening_reports_the_first_check() {
+    let err = refused("const a = [1];\na.push(null);\nconst s: string = 5;\nconsole.log(a, s);\n");
+    assert!(err.contains("got Null"), "{err}");
+    assert!(err.contains("type mismatch on `s`"), "{err}");
+}

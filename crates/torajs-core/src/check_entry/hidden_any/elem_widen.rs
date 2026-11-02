@@ -114,27 +114,33 @@ pub(super) fn first_round(ast: &Ast, seed: &mut HashMap<ExprId, String>) -> Resu
     }
     let mut r = ast.clone();
     retype(&mut r.stmts, seed);
-    check_widened(ast, &mut r, &HashSet::new(), seed)
+    check_widened(ast, &mut r, &HashSet::new(), seed).map_err(|_| e)
 }
 
 /// The round of `r`, its array bindings widened (`asked`, applied to
-/// `r`) as long as a refused check asks for a widening it lacks.
+/// `r`) as long as a refused check asks for a widening it lacks. A
+/// program still refused is refused for what the first check of `r`
+/// found: a later error is one of a program its author did not write.
 pub(super) fn check_widened(
     ast: &Ast,
     r: &mut Ast,
     args: &HashSet<ExprId>,
     asked: &mut HashMap<ExprId, String>,
 ) -> Result<Round, String> {
+    let check = |r: &Ast| check_round(r, args, &ShadowedNames::default(), false);
+    let first = match check(r) {
+        Ok(round) => return Ok(round),
+        Err(e) => e,
+    };
     loop {
-        let e = match check_round(r, args, &ShadowedNames::default(), false) {
-            Ok(round) => return Ok(round),
-            Err(e) => e,
-        };
         let (types, _) = collect_types_and_errors(r);
         if !extend_refused(ast, &types, asked) {
-            return Err(e);
+            return Err(first);
         }
         retype(&mut r.stmts, asked);
+        if let Ok(round) = check(r) {
+            return Ok(round);
+        }
     }
 }
 
