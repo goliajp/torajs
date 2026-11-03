@@ -256,6 +256,7 @@ pub mod dialect;
 pub(crate) mod dynobj_degrade;
 pub(crate) mod fn_source_erase;
 pub mod formatter;
+pub(crate) mod globals_table;
 pub mod iface_witness;
 pub(crate) mod let_widen;
 pub mod lexer;

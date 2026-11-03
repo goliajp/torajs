@@ -1,6 +1,6 @@
 use torajs_target::{Profile, TargetSpec};
 
-use super::{HOST_NAMES, available, profile, unavailable_error};
+use super::{available, profile, unavailable_error};
 use crate::ast::{Ast, Expr, ExprId};
 use crate::{lexer, parser};
 
@@ -45,9 +45,22 @@ fn the_default_profile_is_native() {
     assert_eq!(profile(&Ast::default()), Profile::Native);
 }
 
+/// The globals missing on some profile.
+const HOST_NAMES: [&str; 5] = ["process", "Bun", "fs", "fs_promises", "fetch"];
+
+#[test]
+fn only_the_host_names_miss_a_profile() {
+    for name in crate::globals_table::names() {
+        let everywhere = [Profile::Native, Profile::Wasi, Profile::Freestanding]
+            .into_iter()
+            .all(|p| available(name, p));
+        assert_eq!(everywhere, !HOST_NAMES.contains(&name), "{name}");
+    }
+}
+
 #[test]
 fn every_host_name_exists_on_native_and_wasi() {
-    for (name, _) in HOST_NAMES {
+    for name in HOST_NAMES {
         assert!(available(name, Profile::Native), "{name}");
         assert!(available(name, Profile::Wasi), "{name}");
         assert!(!available(name, Profile::Freestanding), "{name}");

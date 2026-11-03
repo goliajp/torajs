@@ -29,14 +29,9 @@ pub(crate) fn namespace_spelling(name: &str) -> &str {
     }
 }
 
-/// The [`NS_OBJECT_IDENTS`] entry the ident `name` reads, if any.
-///
-/// [`NS_OBJECT_IDENTS`]: crate::check_type_of_ident::NS_OBJECT_IDENTS
+/// The namespace-object global the ident `name` reads, if any.
 pub(crate) fn ns_object_ident(name: &str) -> Option<&'static str> {
-    let spelled = namespace_spelling(name);
-    (crate::check_type_of_ident::NS_OBJECT_IDENTS.iter())
-        .find(|&&n| n == spelled)
-        .copied()
+    crate::globals_table::ns_object(namespace_spelling(name))
 }
 
 /// The prefix of the virtual path a built-in module loads under; no

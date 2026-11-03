@@ -135,8 +135,8 @@ pub(crate) fn reject_globalthis_mutation(
         // bare-name read meet on the global object, so there is no
         // divergence left to refuse.
         Some(name)
-            if crate::check_js_semantics::is_known_builtin_global(name)
-                && !crate::check_js_semantics::is_standdown_global_fn(name) =>
+            if crate::globals_table::is_known_builtin_global(name)
+                && !crate::globals_table::is_standdown_global_fn(name) =>
         {
             Err(format!(
                 "not yet supported: overriding builtin global `{name}` through `globalThis`"

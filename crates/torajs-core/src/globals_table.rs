@@ -1,0 +1,288 @@
+//! Every global name the compiler knows by name, one row each, grouped
+//! by layer: the ECMAScript built-ins (the same on every target), the
+//! WinterTC common API names (`web-min`) and the host names (Node /
+//! Bun). A web-min or host row lists the target profiles it exists on.
+//!
+//! Each question the compiler asks of a global by name is one flag
+//! column, so a name's answers sit side by side in its row. The flags
+//! record what each question answers today; where two of them look at
+//! odds for one name, that is the current behavior, not a typo.
+
+use torajs_target::Profile;
+
+/// Where a global comes from, and so which targets have it.
+#[derive(Clone, Copy)]
+pub(crate) enum Layer {
+    /// ECMA-262: every target.
+    Es,
+    /// The WinterTC Minimum Common API: the listed profiles.
+    WebMin(&'static [Profile]),
+    /// Node / Bun host surface: the listed profiles.
+    Host(&'static [Profile]),
+}
+
+/// What the global's value is.
+#[derive(Clone, Copy)]
+pub(crate) enum Kind {
+    Constructor,
+    /// A plain object holding statics (`Math`, `process`).
+    Namespace,
+    Function,
+    /// A primitive value, with its `typeof`.
+    Value(&'static str),
+}
+
+pub(crate) struct Global {
+    pub(crate) name: &'static str,
+    layer: Layer,
+    kind: Kind,
+    asks: u8,
+}
+
+const EVERY: &[Profile] = &[Profile::Native, Profile::Wasi, Profile::Freestanding];
+const OS_HOSTS: &[Profile] = &[Profile::Native, Profile::Wasi];
+
+/// The checker types a bare read as the namespace object
+/// `Type::Object(name)`.
+const OBJ: u8 = 1;
+/// A known built-in global: a read that resolves nowhere is a compiler
+/// bug rather than an undeclared name, and `globalThis.<name>` reads
+/// it.
+const KNOWN: u8 = 1 << 1;
+/// An ordinary extensible object: a member tr does not model answers
+/// `undefined` (and may be written) instead of failing the program.
+const OPEN: u8 = 1 << 2;
+/// A closure body reads it as the global, never as a capture.
+const UNCAP: u8 = 1 << 3;
+/// `typeof <name>.<member>` is classified by the member's shape.
+const TOM: u8 = 1 << 4;
+/// `typeof <name>` is answered at compile time, from [`Kind`].
+const TOF: u8 = 1 << 5;
+/// A §19.2 function property whose fold stands down when the program
+/// writes that property of the global object: the call and the value
+/// read both go through the global object. A write to any other known
+/// global keeps the loud reject, since its bare read resolves through
+/// lanes with no object-backed twin.
+const STAND: u8 = 1 << 6;
+
+const fn g(name: &'static str, layer: Layer, kind: Kind, asks: u8) -> Global {
+    Global {
+        name,
+        layer,
+        kind,
+        asks,
+    }
+}
+
+use Kind::{Constructor as Ctor, Function as Func, Namespace as Ns, Value};
+use Layer::{Es, Host, WebMin};
+
+/// Builds [`TABLE`] and [`row`] from one list of rows. `row` is a
+/// `match` on the names, so a lookup compiles to the same string
+/// dispatch a `matches!` over the names does, never a scan of the
+/// table; each arm's index into the table is computed at compile
+/// time. A name listed twice is an unreachable match arm.
+macro_rules! globals {
+    ($(g($name:literal, $layer:expr, $kind:expr, $asks:expr $(,)?),)*) => {
+        const NAMES: &[&str] = &[$($name),*];
+
+        static TABLE: [Global; NAMES.len()] = [$(g($name, $layer, $kind, $asks)),*];
+
+        fn row(name: &str) -> Option<&'static Global> {
+            match name {
+                $($name => Some(&TABLE[const { index_of($name) }]),)*
+                _ => None,
+            }
+        }
+    };
+}
+
+const fn index_of(name: &str) -> usize {
+    let mut i = 0;
+    while !str_eq(NAMES[i], name) {
+        i += 1;
+    }
+    i
+}
+
+const fn str_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+globals! {
+    // ECMA-262
+    g("globalThis", Es, Ns, KNOWN | UNCAP | TOM | TOF),
+    g("Math", Es, Ns, OBJ | KNOWN | OPEN | UNCAP | TOM | TOF),
+    g("JSON", Es, Ns, OBJ | KNOWN | OPEN | UNCAP | TOM | TOF),
+    g("Reflect", Es, Ns, OBJ | OPEN | UNCAP | TOM | TOF),
+    g("Object", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOM | TOF),
+    g("Function", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOF),
+    g("Number", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOM | TOF),
+    g("String", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOM | TOF),
+    g("Boolean", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOM | TOF),
+    g("Symbol", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOM | TOF),
+    g("BigInt", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOM | TOF),
+    g("Array", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOM | TOF),
+    g("Date", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOM | TOF),
+    g("RegExp", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOM | TOF),
+    g("Promise", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOM | TOF),
+    g("Map", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOM | TOF),
+    g("Set", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOM | TOF),
+    g("Iterator", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOM | TOF),
+    g("WeakMap", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOF),
+    g("WeakSet", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOF),
+    g("WeakRef", Es, Ctor, OBJ | KNOWN | OPEN | UNCAP | TOF),
+    g("FinalizationRegistry", Es, Ctor, OBJ | KNOWN | UNCAP | TOF),
+    g("Proxy", Es, Ctor, OBJ | UNCAP | TOF),
+    g("ArrayBuffer", Es, Ctor, OBJ | UNCAP | TOF),
+    g("DataView", Es, Ctor, OBJ | UNCAP | TOF),
+    g("Int8Array", Es, Ctor, OBJ | UNCAP | TOF),
+    g("Uint8Array", Es, Ctor, OBJ | UNCAP | TOF),
+    g("Uint8ClampedArray", Es, Ctor, OBJ | UNCAP | TOF),
+    g("Int16Array", Es, Ctor, OBJ | UNCAP | TOF),
+    g("Uint16Array", Es, Ctor, OBJ | UNCAP | TOF),
+    g("Int32Array", Es, Ctor, OBJ | UNCAP | TOF),
+    g("Uint32Array", Es, Ctor, OBJ | UNCAP | TOF),
+    g("Float16Array", Es, Ctor, OBJ | UNCAP | TOF),
+    g("Float32Array", Es, Ctor, OBJ | UNCAP | TOF),
+    g("Float64Array", Es, Ctor, OBJ | UNCAP | TOF),
+    g("BigInt64Array", Es, Ctor, OBJ | UNCAP | TOF),
+    g("BigUint64Array", Es, Ctor, OBJ | UNCAP | TOF),
+    g("Error", Es, Ctor, KNOWN | UNCAP | TOM | TOF),
+    g("TypeError", Es, Ctor, KNOWN | UNCAP | TOF),
+    g("RangeError", Es, Ctor, KNOWN | UNCAP | TOF),
+    g("ReferenceError", Es, Ctor, KNOWN | UNCAP | TOF),
+    g("SyntaxError", Es, Ctor, KNOWN | UNCAP | TOF),
+    g("EvalError", Es, Ctor, KNOWN | UNCAP | TOF),
+    g("URIError", Es, Ctor, KNOWN | UNCAP | TOF),
+    g("eval", Es, Func, KNOWN | UNCAP | TOF),
+    g("parseInt", Es, Func, KNOWN | UNCAP | TOF | STAND),
+    g("parseFloat", Es, Func, KNOWN | UNCAP | TOF | STAND),
+    g("isNaN", Es, Func, KNOWN | UNCAP | TOF | STAND),
+    g("isFinite", Es, Func, KNOWN | UNCAP | TOF | STAND),
+    g("encodeURI", Es, Func, KNOWN | UNCAP | TOF | STAND),
+    g("decodeURI", Es, Func, KNOWN | UNCAP | TOF | STAND),
+    g("encodeURIComponent", Es, Func, KNOWN | UNCAP | TOF | STAND),
+    g("decodeURIComponent", Es, Func, KNOWN | UNCAP | TOF | STAND),
+    // §B.2.1
+    g("escape", Es, Func, KNOWN | UNCAP | TOF),
+    g("unescape", Es, Func, KNOWN | UNCAP | TOF),
+    g("undefined", Es, Value("undefined"), KNOWN | UNCAP | TOF),
+    g("NaN", Es, Value("number"), KNOWN | UNCAP),
+    g("Infinity", Es, Value("number"), KNOWN | UNCAP),
+    // WinterTC Minimum Common API
+    g(
+        "console",
+        WebMin(EVERY),
+        Ns,
+        OBJ | KNOWN | OPEN | UNCAP | TOM | TOF,
+    ),
+    g("performance", WebMin(EVERY), Ns, OBJ | UNCAP | TOF),
+    g("queueMicrotask", WebMin(EVERY), Func, KNOWN | UNCAP),
+    g("fetch", WebMin(OS_HOSTS), Func, KNOWN),
+    // host
+    g("process", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
+    g("Bun", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
+    g("fs", Host(OS_HOSTS), Ns, OBJ | UNCAP),
+    g("fs_promises", Host(OS_HOSTS), Ns, OBJ | UNCAP),
+}
+
+fn row_with(name: &str, ask: u8) -> Option<&'static Global> {
+    row(name).filter(|r| r.asks & ask != 0)
+}
+
+/// The table's own spelling of `name` when the checker types its bare
+/// read as a namespace object.
+pub(crate) fn ns_object(name: &str) -> Option<&'static str> {
+    row_with(name, OBJ).map(|r| r.name)
+}
+
+pub(crate) fn is_known_builtin_global(name: &str) -> bool {
+    row_with(name, KNOWN).is_some()
+}
+
+/// The table's own spelling of `name` when it is a global object whose
+/// unmodeled members answer `undefined`.
+pub(crate) fn open_object(name: &str) -> Option<&'static str> {
+    row_with(name, OPEN).map(|r| r.name)
+}
+
+/// Whether a closure body reads `name` as the global.
+pub(crate) fn uncaptured(name: &str) -> bool {
+    row_with(name, UNCAP).is_some()
+}
+
+/// Every name a closure body reads as the global.
+pub(crate) fn uncaptured_names() -> impl Iterator<Item = &'static str> {
+    (TABLE.iter())
+        .filter(|r| r.asks & UNCAP != 0)
+        .map(|r| r.name)
+}
+
+/// Whether `typeof <name>.<member>` is classified by the member's
+/// shape.
+pub(crate) fn typeof_member_ns(name: &str) -> bool {
+    row_with(name, TOM).is_some()
+}
+
+/// The static `typeof` of the global's bare name; `None` when it is
+/// not decided at compile time.
+pub(crate) fn builtin_global_typeof(name: &str) -> Option<&'static str> {
+    row_with(name, TOF).map(|r| match r.kind {
+        Kind::Namespace => "object",
+        Kind::Constructor | Kind::Function => "function",
+        Kind::Value(t) => t,
+    })
+}
+
+/// A §19.2 function property whose bare read stands down when the
+/// program writes that property of the global object.
+pub(crate) fn is_standdown_global_fn(name: &str) -> bool {
+    row_with(name, STAND).is_some()
+}
+
+/// The profiles `name` exists on, when that is not every profile.
+pub(crate) fn host_profiles(name: &str) -> Option<&'static [Profile]> {
+    let profiles = match row(name)?.layer {
+        Layer::Es => EVERY,
+        Layer::WebMin(p) | Layer::Host(p) => p,
+    };
+    (profiles.len() < EVERY.len()).then_some(profiles)
+}
+
+#[cfg(test)]
+pub(crate) fn names() -> impl Iterator<Item = &'static str> {
+    TABLE.iter().map(|r| r.name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NAMES, TABLE, row};
+
+    #[test]
+    fn every_row_is_found_under_its_own_name() {
+        assert_eq!(NAMES.len(), 66);
+        for (i, r) in TABLE.iter().enumerate() {
+            assert_eq!(r.name, NAMES[i]);
+            assert!(std::ptr::eq(row(r.name).unwrap(), r), "{}", r.name);
+        }
+    }
+
+    #[test]
+    fn a_name_outside_the_table_has_no_row() {
+        for name in ["", "math", "Maths", "fs_promise", "require"] {
+            assert!(row(name).is_none(), "{name}");
+        }
+    }
+}

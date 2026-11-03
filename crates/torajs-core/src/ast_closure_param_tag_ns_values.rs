@@ -132,10 +132,7 @@ fn ns_static_member(ast: &Ast, eid: ExprId) -> Option<(String, String)> {
 /// namespace table; `None` for a member the table does not type as a
 /// fixed-arity function.
 fn own_signature(ns: &str, m: &str) -> Option<(Vec<String>, String)> {
-    let ns_static: &'static str = crate::check_type_of_ident::NS_OBJECT_IDENTS
-        .iter()
-        .copied()
-        .find(|s| *s == ns)?;
+    let ns_static = crate::globals_table::ns_object(ns)?;
     let Some(Ok(Type::Function(params, ret))) =
         crate::check_type_of_member_namespace::try_match(&Type::Object(ns_static), m)
     else {

@@ -1,5 +1,6 @@
-//! Host globals by target profile. A name here exists only on the
-//! profiles it lists; every other name exists on every profile.
+//! Globals by target profile. A [`crate::globals_table`] name that
+//! lists profiles exists only on those; every other name exists on
+//! every profile.
 //!
 //! The namespace reads of a built-in module's wrapper bodies use the
 //! reserved spellings (`__torajs_fs`), which count as the name a
@@ -10,22 +11,9 @@ use torajs_target::{Profile, TABLE, Target, TargetSpec};
 use crate::ast::{Ast, Expr, ExprId};
 use crate::modules::load_builtin::namespace_spelling;
 
-const OS_HOSTS: &[Profile] = &[Profile::Native, Profile::Wasi];
-
-const HOST_NAMES: [(&str, &[Profile]); 5] = [
-    ("process", OS_HOSTS),
-    ("Bun", OS_HOSTS),
-    ("fs", OS_HOSTS),
-    ("fs_promises", OS_HOSTS),
-    ("fetch", OS_HOSTS),
-];
-
-/// The profiles `name` exists on, when it is a host global at all.
+/// The profiles `name` exists on, when that is not every profile.
 fn profiles_of(name: &str) -> Option<&'static [Profile]> {
-    let spelled = namespace_spelling(name);
-    (HOST_NAMES.iter())
-        .find(|(n, _)| *n == spelled)
-        .map(|(_, p)| *p)
+    crate::globals_table::host_profiles(namespace_spelling(name))
 }
 
 /// The target `ast` is compiled for; with none named, the host tr runs

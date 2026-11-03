@@ -45,8 +45,8 @@ mod rename;
 
 use std::collections::{HashMap, HashSet};
 
-use crate::check_js_semantics::is_known_builtin_global;
 use crate::check_type_of_ident::host_names;
+use crate::globals_table::is_known_builtin_global;
 
 use super::globalthis_member_scope::{script_global_props, take_census};
 use super::hoist_nested_classes_census::count_class_decl_names;
