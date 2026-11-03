@@ -2,9 +2,9 @@
 //! lists profiles exists only on those; every other name exists on
 //! every profile.
 //!
-//! The namespace reads of a built-in module's wrapper bodies use the
-//! reserved spellings (`__torajs_fs`), which count as the name a
-//! program spells (`fs`).
+//! The namespace reads of a built-in module's source use the reserved
+//! spellings (`__torajs_fs`), which the table answers as the name a
+//! program spells (`fs`); a diagnostic names the program spelling.
 
 use torajs_target::{Profile, TABLE, Target, TargetSpec};
 
@@ -13,7 +13,7 @@ use crate::modules::load_builtin::namespace_spelling;
 
 /// The profiles `name` exists on, when that is not every profile.
 fn profiles_of(name: &str) -> Option<&'static [Profile]> {
-    crate::globals_table::host_profiles(namespace_spelling(name))
+    crate::globals_table::host_profiles(name)
 }
 
 /// The target `ast` is compiled for; with none named, the host tr runs

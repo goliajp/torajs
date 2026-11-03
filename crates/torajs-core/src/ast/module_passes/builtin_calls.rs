@@ -34,9 +34,11 @@
 //! own meaning.
 
 use super::super::{Ast, Expr, ExprId, Stmt, foreign_ref_sites};
-use crate::modules::load_builtin::{RESERVED_FS, RESERVED_FS_PROMISES};
+use crate::modules::load_builtin::is_reserved_namespace;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+
+mod aliases;
 
 /// The runtime call a wrapper stands for: its namespace and method.
 type Target = (String, String);
@@ -55,6 +57,12 @@ struct Object {
 }
 
 pub fn lower_builtin_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
+    let aliases = aliases::inline(ast, builtin_exprs);
+    lower_wrapper_calls(ast, builtin_exprs);
+    aliases::drop_unread(ast, &aliases);
+}
+
+fn lower_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
     let mut wrappers = wrappers(ast, builtin_exprs);
     if wrappers.is_empty() {
         return;
@@ -394,7 +402,6 @@ fn wrapper(ast: &Ast, s: &Stmt, builtin_exprs: &[Range<usize>]) -> Option<(Strin
                 && !p.is_rest
                 && matches!(ast.get_expr(*a), Expr::Ident(n) if *n == p.name)
         });
-    let reserved =
-        (ns == RESERVED_FS || ns == RESERVED_FS_PROMISES) && in_builtin(builtin_exprs, *call);
+    let reserved = is_reserved_namespace(ns) && in_builtin(builtin_exprs, *call);
     (forwards && reserved).then(|| (name.clone(), (ns.clone(), method.clone())))
 }

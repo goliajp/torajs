@@ -1,10 +1,13 @@
-//! A built-in module (`fs`, `fs/promises`) as a module record the
-//! resolver loads like any other: its source is synthesized here, one
-//! `export function` per export whose body forwards to the runtime
-//! namespace, plus the module object as its default export. The
-//! importer then binds, re-exports and passes these functions around
-//! as ordinary values; a direct call still lowers straight to the
-//! runtime helper (`ast::lower_builtin_wrapper_calls`).
+//! A built-in module (`fs`, `fs/promises`, `process`) as a module
+//! record the resolver loads like any other: its source is synthesized
+//! here, one `export function` per function export whose body forwards
+//! to the runtime namespace, one `export const` per value export that
+//! reads the namespace's member, plus the default export: an object of
+//! the functions, or the namespace itself. The importer then binds,
+//! re-exports and passes these functions around as ordinary values; a
+//! direct call still lowers straight to the runtime helper, and a read
+//! of a value export or of the namespace reads the namespace in place
+//! (`ast::lower_builtin_wrapper_calls`).
 //!
 //! The namespace a body reads is spelled with the reserved `__torajs_`
 //! prefix: a program's own `fs` binding (an `import * as fs from "fs"`
@@ -12,12 +15,13 @@
 
 use std::path::{Path, PathBuf};
 
-/// The reserved spellings of the `fs` / `fs/promises` runtime
-/// namespaces, which the wrapper bodies of a built-in module read
-/// (`builtin_source`): a program binding named `fs` never
+/// The reserved spellings of the `fs` / `fs/promises` / `process`
+/// runtime namespaces, which the source of a built-in module reads
+/// (`builtin_source`): a program binding named `fs` or `process` never
 /// shadows them.
 pub(crate) const RESERVED_FS: &str = "__torajs_fs";
 pub(crate) const RESERVED_FS_PROMISES: &str = "__torajs_fs_promises";
+pub(crate) const RESERVED_PROCESS: &str = "__torajs_process";
 
 /// The namespace ident `name` reads: a reserved spelling answers its
 /// program-visible one.
@@ -25,46 +29,95 @@ pub(crate) fn namespace_spelling(name: &str) -> &str {
     match name {
         RESERVED_FS => "fs",
         RESERVED_FS_PROMISES => "fs_promises",
+        RESERVED_PROCESS => "process",
         other => other,
     }
 }
 
-/// The namespace-object global the ident `name` reads, if any.
-pub(crate) fn ns_object_ident(name: &str) -> Option<&'static str> {
-    crate::globals_table::ns_object(namespace_spelling(name))
+/// Whether `name` is the reserved spelling of a runtime namespace.
+pub(crate) fn is_reserved_namespace(name: &str) -> bool {
+    matches!(name, RESERVED_FS | RESERVED_FS_PROMISES | RESERVED_PROCESS)
+}
+
+/// Whether the ident `name` reads the `process` namespace, under its
+/// own name or its reserved spelling.
+pub(crate) fn is_process(name: &str) -> bool {
+    namespace_spelling(name) == "process"
 }
 
 /// The prefix of the virtual path a built-in module loads under; no
 /// absolute file path starts with it.
 const SCHEME: &str = "node:";
 
-/// One export: its name, its parameters and its return type.
-type Export = (&'static str, &'static [&'static str], &'static str);
+/// One function export: its name, its parameters with their types and
+/// its return type.
+type Export = (
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    &'static str,
+);
 
-const FS: &[Export] = &[
-    ("readFileSync", &["path"], "string"),
-    ("writeFileSync", &["path", "data"], "void"),
-    ("appendFileSync", &["path", "data"], "void"),
-    ("unlinkSync", &["path"], "void"),
-    ("mkdirSync", &["path"], "void"),
-    ("existsSync", &["path"], "boolean"),
-    ("readdirSync", &["path"], "string[]"),
-];
+const PATH: (&str, &str) = ("path", "string");
+const DATA: (&str, &str) = ("data", "string");
 
-const FS_PROMISES: &[Export] = &[
-    ("readFile", &["path"], "Promise<string>"),
-    ("writeFile", &["path", "data"], "Promise<void>"),
-    ("appendFile", &["path", "data"], "Promise<void>"),
-    ("unlink", &["path"], "Promise<void>"),
-    ("mkdir", &["path"], "Promise<void>"),
-    ("exists", &["path"], "Promise<boolean>"),
-    ("readdir", &["path"], "Promise<string[]>"),
-];
+/// A built-in module's exports: the runtime namespace its source reads,
+/// its function exports, its value exports (each the namespace's member
+/// of that name) and whether its default export is the namespace itself
+/// rather than an object of its functions.
+struct Builtin {
+    ns: &'static str,
+    fns: &'static [Export],
+    values: &'static [&'static str],
+    default_is_ns: bool,
+}
 
-fn table(name: &str) -> Option<(&'static str, &'static [Export])> {
+const FS: Builtin = Builtin {
+    ns: RESERVED_FS,
+    fns: &[
+        ("readFileSync", &[PATH], "string"),
+        ("writeFileSync", &[PATH, DATA], "void"),
+        ("appendFileSync", &[PATH, DATA], "void"),
+        ("unlinkSync", &[PATH], "void"),
+        ("mkdirSync", &[PATH], "void"),
+        ("existsSync", &[PATH], "boolean"),
+        ("readdirSync", &[PATH], "string[]"),
+    ],
+    values: &[],
+    default_is_ns: false,
+};
+
+const FS_PROMISES: Builtin = Builtin {
+    ns: RESERVED_FS_PROMISES,
+    fns: &[
+        ("readFile", &[PATH], "Promise<string>"),
+        ("writeFile", &[PATH, DATA], "Promise<void>"),
+        ("appendFile", &[PATH, DATA], "Promise<void>"),
+        ("unlink", &[PATH], "Promise<void>"),
+        ("mkdir", &[PATH], "Promise<void>"),
+        ("exists", &[PATH], "Promise<boolean>"),
+        ("readdir", &[PATH], "Promise<string[]>"),
+    ],
+    values: &[],
+    default_is_ns: false,
+};
+
+/// The members the global `process` has today; the module's default
+/// export is that same object.
+const PROCESS: Builtin = Builtin {
+    ns: RESERVED_PROCESS,
+    fns: &[
+        ("cwd", &[], "string"),
+        ("exit", &[("code", "number")], "void"),
+    ],
+    values: &["argv", "env", "platform", "stderr", "stdout"],
+    default_is_ns: true,
+};
+
+fn table(name: &str) -> Option<&'static Builtin> {
     match name {
-        "fs" => Some((RESERVED_FS, FS)),
-        "fs/promises" => Some((RESERVED_FS_PROMISES, FS_PROMISES)),
+        "fs" => Some(&FS),
+        "fs/promises" => Some(&FS_PROMISES),
+        "process" => Some(&PROCESS),
         _ => None,
     }
 }
@@ -85,11 +138,13 @@ pub(super) fn is_builtin(path: &Path) -> bool {
 /// The synthesized source of the module at `path`, when the path is a
 /// built-in module's.
 pub(super) fn builtin_source(path: &Path) -> Option<String> {
-    let (ns, exports) = table(path.to_str()?.strip_prefix(SCHEME)?)?;
+    let module = table(path.to_str()?.strip_prefix(SCHEME)?)?;
+    let ns = module.ns;
     let mut src = String::new();
-    for (name, params, ret) in exports {
-        let typed: Vec<String> = params.iter().map(|p| format!("{p}: string")).collect();
-        let call = format!("{ns}.{name}({})", params.join(", "));
+    for (name, params, ret) in module.fns {
+        let typed: Vec<String> = params.iter().map(|(p, t)| format!("{p}: {t}")).collect();
+        let args: Vec<&str> = params.iter().map(|(p, _)| *p).collect();
+        let call = format!("{ns}.{name}({})", args.join(", "));
         let body = match *ret {
             "void" => format!("{call};"),
             _ => format!("return {call};"),
@@ -99,11 +154,17 @@ pub(super) fn builtin_source(path: &Path) -> Option<String> {
             typed.join(", ")
         ));
     }
-    let fields: Vec<String> = exports
-        .iter()
-        .map(|(name, ..)| format!("{name}: {name}"))
-        .collect();
-    src.push_str(&format!("export default {{ {} }};\n", fields.join(", ")));
+    for name in module.values {
+        src.push_str(&format!("export const {name} = {ns}.{name};\n"));
+    }
+    if module.default_is_ns {
+        src.push_str(&format!("export default {ns};\n"));
+    } else {
+        let fields: Vec<String> = (module.fns.iter())
+            .map(|(name, ..)| format!("{name}: {name}"))
+            .collect();
+        src.push_str(&format!("export default {{ {} }};\n", fields.join(", ")));
+    }
     Some(src)
 }
 
@@ -129,7 +190,24 @@ mod tests {
             builtin_module_path("fs/promises"),
             Some(PathBuf::from("node:fs/promises"))
         );
+        assert_eq!(
+            builtin_module_path("process"),
+            Some(PathBuf::from("node:process"))
+        );
         assert_eq!(builtin_module_path("path"), None);
+    }
+
+    #[test]
+    fn the_process_module_reads_the_namespace_it_defaults_to() {
+        let src = builtin_source(Path::new("node:process")).unwrap();
+        assert!(
+            src.contains(
+                "export function exit(code: number): void { __torajs_process.exit(code); }"
+            )
+        );
+        assert!(src.contains("export function cwd(): string { return __torajs_process.cwd(); }"));
+        assert!(src.contains("export const env = __torajs_process.env;"));
+        assert!(src.ends_with("export default __torajs_process;\n"));
     }
 
     #[test]
@@ -148,7 +226,14 @@ mod tests {
 
     /// The names of the top-level functions left once `src` links.
     fn linked_fns(tag: &str, src: &str) -> Vec<String> {
-        use crate::ast::Stmt;
+        linked(tag, src).0
+    }
+
+    /// The top-level functions and bindings left once `src` links, and
+    /// how many expressions the program's statements still spell as the
+    /// bare reserved `process` namespace.
+    fn linked(tag: &str, src: &str) -> (Vec<String>, Vec<String>, usize) {
+        use crate::ast::{Expr, Stmt};
         let dir = std::env::temp_dir().join(format!("torajs-builtin-{tag}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let entry = dir.join("main.ts");
@@ -163,12 +248,77 @@ mod tests {
         );
         std::fs::remove_dir_all(&dir).unwrap();
         out.unwrap();
-        (ast.stmts.iter())
-            .filter_map(|s| match s {
-                Stmt::FnDecl { name, .. } => Some(name.clone()),
+        let named = |fns: bool| -> Vec<String> {
+            (ast.stmts.iter())
+                .filter_map(|s| match s {
+                    Stmt::FnDecl { name, .. } if fns => Some(name.clone()),
+                    Stmt::LetDecl { name, .. } if !fns => Some(name.clone()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let receivers: Vec<_> = (ast.exprs.iter())
+            .filter_map(|e| match e {
+                Expr::Member { obj, .. } => Some(*obj),
                 _ => None,
             })
-            .collect()
+            .collect();
+        let bare = (ast.exprs.iter().enumerate())
+            .filter(|(i, e)| {
+                matches!(e, Expr::Ident(n) if n == RESERVED_PROCESS)
+                    && !receivers.contains(&crate::ast::ExprId(*i as u32))
+            })
+            .count();
+        (named(true), named(false), bare)
+    }
+
+    #[test]
+    fn a_process_import_reads_the_namespace_in_place() {
+        for (tag, src) in [
+            (
+                "pdflt",
+                "import process from \"node:process\";\n\
+                 console.log(process.platform, process.env.HOME);\n\
+                 process.stdout.write(\"x\");\nprocess.exit(1);\n",
+            ),
+            (
+                "pns",
+                "import * as p from \"node:process\";\n\
+                 console.log(p.platform, p.env.HOME, p.cwd());\n\
+                 p.default.stdout.write(\"x\");\np.exit(1);\n",
+            ),
+            (
+                "pnamed",
+                "import { argv, env, exit, platform, stdout } from \"process\";\n\
+                 console.log(argv.length, env.HOME, platform);\n\
+                 stdout.write(\"x\");\nexit(1);\n",
+            ),
+        ] {
+            let (fns, lets, bare) = linked(tag, src);
+            assert_eq!(fns, Vec::<String>::new(), "{tag}");
+            assert_eq!(lets, Vec::<String>::new(), "{tag}");
+            assert_eq!(bare, 0, "{tag}");
+        }
+    }
+
+    #[test]
+    fn a_process_import_keeps_what_it_cannot_inline() {
+        // a write through the namespace object keeps the object, and with
+        // it the bindings its fields hold
+        let (_, lets, _) = linked(
+            "pwrite",
+            "import * as p from \"node:process\";\np.platform = \"x\";\n",
+        );
+        assert!(lets.contains(&"p".to_string()), "{lets:?}");
+        assert!(lets.contains(&"platform".to_string()), "{lets:?}");
+        // a parameter of the same name is its own
+        let (_, lets, bare) = linked(
+            "pshadow",
+            "import process from \"process\";\n\
+             function f(process: number) { return process; }\n\
+             console.log(f(1), process.argv.length);\n",
+        );
+        assert_eq!((lets, bare), (Vec::<String>::new(), 0));
     }
 
     #[test]

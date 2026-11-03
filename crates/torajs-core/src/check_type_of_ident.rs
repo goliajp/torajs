@@ -71,7 +71,7 @@ pub(crate) fn check(
     if let Some(e) = host_names::unavailable_error(name, ast, eid) {
         return Err(e);
     }
-    if let Some(ns) = crate::modules::load_builtin::ns_object_ident(name) {
+    if let Some(ns) = crate::globals_table::ns_object(name) {
         return Ok(Type::Object(ns));
     }
     // The compiler-synthesized name family (`__torajs_*`, plus the

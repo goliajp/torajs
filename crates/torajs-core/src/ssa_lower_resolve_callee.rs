@@ -24,6 +24,7 @@
 //! sites need zero edits.
 
 use crate::ast::{Expr, ExprId};
+use crate::modules::load_builtin::is_process;
 use crate::ssa::FuncId;
 use crate::ssa_lower::LowerCtx;
 
@@ -118,9 +119,7 @@ impl<'a> LowerCtx<'a> {
                     };
                 }
                 /* v0.3 #3 — process.<method>. */
-                let is_process =
-                    matches!(self.ast.get_expr(*obj), Expr::Ident(n) if n == "process");
-                if is_process {
+                if matches!(self.ast.get_expr(*obj), Expr::Ident(n) if is_process(n)) {
                     return match name.as_str() {
                         "exit" => self.intrinsics.process_exit,
                         "cwd" => self.intrinsics.process_cwd,
@@ -135,7 +134,7 @@ impl<'a> LowerCtx<'a> {
                     obj: inner_obj,
                     name: inner_name,
                 } = self.ast.get_expr(*obj).clone()
-                    && matches!(self.ast.get_expr(inner_obj), Expr::Ident(n) if n == "process")
+                    && matches!(self.ast.get_expr(inner_obj), Expr::Ident(n) if is_process(n))
                 {
                     return match (inner_name.as_str(), name.as_str()) {
                         ("stdout", "write") => self.intrinsics.process_stdout_write,

@@ -91,10 +91,18 @@ macro_rules! globals {
         fn row(name: &str) -> Option<&'static Global> {
             match name {
                 $($name => Some(&TABLE[const { index_of($name) }]),)*
-                _ => None,
+                _ => reserved_row(name),
             }
         }
     };
+}
+
+/// A runtime namespace's reserved spelling (`__torajs_process`, which a
+/// built-in module's source reads) is the global of its program name:
+/// every question asked of it answers as for that name.
+fn reserved_row(name: &str) -> Option<&'static Global> {
+    let program = crate::modules::load_builtin::namespace_spelling(name);
+    if program == name { None } else { row(program) }
 }
 
 const fn index_of(name: &str) -> usize {
@@ -278,6 +286,18 @@ mod tests {
             assert_eq!(r.name, NAMES[i]);
             assert!(std::ptr::eq(row(r.name).unwrap(), r), "{}", r.name);
         }
+    }
+
+    #[test]
+    fn a_reserved_namespace_spelling_answers_its_program_row() {
+        for (reserved, program) in [
+            ("__torajs_process", "process"),
+            ("__torajs_fs", "fs"),
+            ("__torajs_fs_promises", "fs_promises"),
+        ] {
+            assert!(std::ptr::eq(row(reserved).unwrap(), row(program).unwrap()));
+        }
+        assert!(row("__torajs_Math").is_none());
     }
 
     #[test]
