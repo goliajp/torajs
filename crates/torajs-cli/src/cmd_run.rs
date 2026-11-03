@@ -28,9 +28,10 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     };
 
     // a run executes on this machine, a native host
-    let conditions =
-        crate::conditions_arg::with_defaults(torajs_target::Profile::Native, &conditions);
+    let profile = torajs_target::Profile::Native;
+    let conditions = crate::conditions_arg::with_defaults(profile, &conditions);
     let front = Front {
+        profile,
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Run),
     };

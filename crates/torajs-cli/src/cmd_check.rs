@@ -25,7 +25,12 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         }
     };
     let conditions = crate::conditions_arg::with_defaults(parsed.profile, &parsed.conditions);
-    run_pipeline_with(Some(parsed.input), Stage::Check, &conditions)
+    run_pipeline_with(
+        Some(parsed.input),
+        Stage::Check,
+        parsed.profile,
+        &conditions,
+    )
 }
 
 fn print_help() {

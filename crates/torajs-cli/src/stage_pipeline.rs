@@ -22,16 +22,19 @@ pub(crate) enum Stage {
 /// The stage commands other than `tr check` take no flags and resolve
 /// imports as a native program does.
 pub(crate) fn run_pipeline(file_arg: Option<&String>, stage: Stage) -> ExitCode {
+    let native = Profile::Native;
     run_pipeline_with(
         file_arg.map(String::as_str),
         stage,
-        Profile::Native.conditions(),
+        native,
+        native.conditions(),
     )
 }
 
 pub(crate) fn run_pipeline_with(
     file_arg: Option<&str>,
     stage: Stage,
+    profile: Profile,
     conditions: &[&str],
 ) -> ExitCode {
     let path = match file_arg {
@@ -56,6 +59,7 @@ pub(crate) fn run_pipeline_with(
         src: &src,
         base_dir: &base_dir,
         entry,
+        profile,
         conditions,
         stage,
         sloppy_goal,
@@ -69,6 +73,7 @@ struct Run<'a> {
     src: &'a str,
     base_dir: &'a Path,
     entry: Option<&'a Path>,
+    profile: Profile,
     conditions: &'a [&'a str],
     stage: Stage,
     sloppy_goal: bool,
@@ -79,6 +84,7 @@ fn pipeline(run: &Run, requests: &std::collections::HashSet<String>) -> ExitCode
         src,
         base_dir,
         entry,
+        profile,
         conditions,
         stage,
         sloppy_goal,
@@ -118,6 +124,7 @@ fn pipeline(run: &Run, requests: &std::collections::HashSet<String>) -> ExitCode
     // extension (bun mapping: `.cts` = CommonJS sloppy).
     ast.sloppy_script_goal = sloppy_goal;
     ast.generator_twin_requests = requests.clone();
+    ast.host_profile = profile;
     // Goal-triage gates that must beat the resolver's diagnostics —
     // see ast_pipeline.rs.
     if let Err(code) = ast_pipeline::run_pre_resolve_gates(&mut ast) {
