@@ -119,5 +119,9 @@ pub(super) fn parse_helpers(ast: &mut Ast) -> Vec<Stmt> {
     for sp in ast.expr_spans.iter_mut().skip(expr_base) {
         *sp = sentinel;
     }
-    ast.stmts.split_off(offset)
+    let mut stmts = ast.stmts.split_off(offset);
+    for s in &mut stmts {
+        crate::modules::splice::clear_injected_spans(s);
+    }
+    stmts
 }

@@ -115,7 +115,11 @@ pub(in crate::modules) fn parse_helper_src(ast: &mut Ast, src: &str) -> Vec<Stmt
     for sp in ast.expr_spans.iter_mut().skip(expr_base) {
         *sp = sentinel;
     }
-    ast.stmts.split_off(offset)
+    let mut stmts = ast.stmts.split_off(offset);
+    for s in &mut stmts {
+        crate::modules::splice::clear_injected_spans(s);
+    }
+    stmts
 }
 
 /// How one asynchronous module evaluates: whether its own body

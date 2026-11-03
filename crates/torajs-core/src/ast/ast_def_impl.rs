@@ -85,6 +85,31 @@ impl Ast {
         }
     }
 
+    /// The text every recorded function / class span slices: the
+    /// entry's, or with modules loaded the entry's and theirs.
+    pub fn fn_text(&self) -> &str {
+        if self.module_text.is_empty() {
+            &self.source
+        } else {
+            &self.module_text
+        }
+    }
+
+    /// The §20.2.3.5 source text of the function or class declared at
+    /// `span`, its type annotations erased.
+    pub(crate) fn fn_source(&self, span: crate::lexer::Span) -> String {
+        crate::fn_source_erase::erase_types(self.fn_text(), &self.type_ann_spans, span)
+    }
+
+    /// `eid`'s span when it locates a place in the entry file, else
+    /// the `(0, 0)` "no location" sentinel.
+    pub fn entry_span_of(&self, eid: ExprId) -> crate::lexer::Span {
+        match self.expr_spans.get(eid.0 as usize) {
+            Some(&s) if (s.end as usize) <= self.source.len() => s,
+            _ => crate::lexer::Span { start: 0, end: 0 },
+        }
+    }
+
     /// Build the newline offset table once. Idempotent. Call this
     /// after setting `self.source`; subsequent `byte_to_line_col`
     /// lookups become `&self`-only and can be invoked from
