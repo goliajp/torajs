@@ -208,8 +208,10 @@ pub(crate) unsafe fn struct_data_field_set(
 /// the instance's own slot for that name. The receiver may be an
 /// instance of another class laying the field out elsewhere; its typed
 /// readers read that slot, never the declared-field shadow, so the
-/// value must land there. The checker vouched for the cell's kind and
-/// class against both layouts. Consumes the payload when it answers
+/// value must land there. The checker vouched for the cell against the
+/// receiver's class type only; the instance's class may type the field
+/// narrower (a subclass), which the layout table, recording no field's
+/// class, cannot check here. Consumes the payload when it answers
 /// true; anything else (no layout, a slot that holds no heap cell, a
 /// non-heap payload) is left to the caller.
 ///

@@ -33,7 +33,7 @@ use crate::anyv_cast::plan::{
 };
 use crate::arg_struct_coerce::__torajs_anyv_struct_fits;
 use crate::nanbox::{AnyValue, as_void_ptr, is_cell, is_null, is_undefined};
-use crate::struct_probe::struct_field_is_accessor;
+use crate::struct_probe::field_read::own_slot::struct_field_is_accessor;
 
 const ARR_LEN_OFF: usize = 8;
 

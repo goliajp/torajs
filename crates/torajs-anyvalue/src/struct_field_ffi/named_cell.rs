@@ -76,7 +76,7 @@ pub unsafe extern "C" fn __torajs_obj_field_named_cell(
 /// `ptr` is a live `Tag::Obj` cell; `key` is a live Str cell.
 unsafe fn own_heap_cell(ptr: *mut c_void, key: *const c_void) -> *mut c_void {
     let k = unsafe { torajs_rc::str_wtf8::StrWtf8::of(key) };
-    (unsafe { crate::struct_probe::struct_heap_slot_cell(ptr, k.as_bytes()) })
+    (unsafe { crate::struct_probe::field_read::own_slot::struct_heap_slot_cell(ptr, k.as_bytes()) })
         .unwrap_or(core::ptr::null_mut())
 }
 
