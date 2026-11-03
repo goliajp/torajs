@@ -14,6 +14,8 @@ pub(super) type Target = (String, String);
 pub(super) struct Object {
     /// Field name → the wrapper it holds.
     pub(super) fields: HashMap<String, String>,
+    /// Every field the literal itself defines, a wrapper or not.
+    pub(super) own: HashSet<String>,
     /// Whether nothing but a member call or read can reach the object,
     /// so a field still holds its wrapper whenever it is called.
     pub(super) sealed: bool,
@@ -58,6 +60,24 @@ pub(super) fn objects(
             _ => None,
         })
         .collect();
+    // the objects a built-in module's own source built, which one of
+    // them may hold as a field (`fs.promises`)
+    let module_objects: HashSet<&String> = (ast.stmts.iter())
+        .filter_map(|s| match s {
+            Stmt::LetDecl {
+                name,
+                init,
+                mutable: false,
+                is_var: false,
+                ..
+            } if matches!(ast.get_expr(*init), Expr::ObjectLit { .. })
+                && in_builtin(builtin_exprs, *init) =>
+            {
+                Some(name)
+            }
+            _ => None,
+        })
+        .collect();
     let mut out = HashMap::new();
     for s in &ast.stmts {
         let Stmt::LetDecl {
@@ -77,7 +97,7 @@ pub(super) fn objects(
         if !exotic && !in_builtin(builtin_exprs, *init) {
             continue;
         }
-        let (mut held, mut plain, mut pure) = (HashMap::new(), true, true);
+        let (mut held, mut own, mut plain, mut pure) = (HashMap::new(), HashSet::new(), true, true);
         for (key, v) in fields {
             let value = match ast.get_expr(*v) {
                 Expr::Ident(n) => Some(n),
@@ -87,7 +107,9 @@ pub(super) fn objects(
             // a parser-synthesized key (`__spread__`, `__getter_x`, …)
             // is not a data property of that name
             let key = key.as_str().filter(|k| exotic || !k.starts_with("__"));
-            plain &= key.is_some() && value.is_some_and(|n| wrappers.contains_key(n));
+            plain &= key.is_some()
+                && value.is_some_and(|n| wrappers.contains_key(n) || module_objects.contains(n));
+            own.extend(key.map(str::to_string));
             if let (Some(k), Some(n)) = (key, value)
                 && wrappers.contains_key(n)
             {
@@ -97,6 +119,7 @@ pub(super) fn objects(
         if !held.is_empty() {
             let obj = Object {
                 fields: held,
+                own,
                 sealed: plain,
                 pure,
             };

@@ -63,7 +63,7 @@ pub fn lower_builtin_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]
                 && (exotic
                     || shape
                         .member_name(ast, *s)
-                        .is_some_and(|f| obj.fields.contains_key(f)))
+                        .is_some_and(|f| obj.own.contains(f)))
         });
         obj.fields.retain(|_, w| wrappers.contains_key(w));
         obj.sealed = exotic || (!eval && obj.sealed && own_reads);
