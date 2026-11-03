@@ -12,6 +12,33 @@
 
 use std::path::{Path, PathBuf};
 
+/// The reserved spellings of the `fs` / `fs/promises` runtime
+/// namespaces, which the wrapper bodies of a built-in module read
+/// (`builtin_source`): a program binding named `fs` never
+/// shadows them.
+pub(crate) const RESERVED_FS: &str = "__torajs_fs";
+pub(crate) const RESERVED_FS_PROMISES: &str = "__torajs_fs_promises";
+
+/// The namespace ident `name` reads: a reserved spelling answers its
+/// program-visible one.
+pub(crate) fn namespace_spelling(name: &str) -> &str {
+    match name {
+        RESERVED_FS => "fs",
+        RESERVED_FS_PROMISES => "fs_promises",
+        other => other,
+    }
+}
+
+/// The [`NS_OBJECT_IDENTS`] entry the ident `name` reads, if any.
+///
+/// [`NS_OBJECT_IDENTS`]: crate::check_type_of_ident::NS_OBJECT_IDENTS
+pub(crate) fn ns_object_ident(name: &str) -> Option<&'static str> {
+    let spelled = namespace_spelling(name);
+    (crate::check_type_of_ident::NS_OBJECT_IDENTS.iter())
+        .find(|&&n| n == spelled)
+        .copied()
+}
+
 /// The prefix of the virtual path a built-in module loads under; no
 /// absolute file path starts with it.
 const SCHEME: &str = "node:";
@@ -41,11 +68,8 @@ const FS_PROMISES: &[Export] = &[
 
 fn table(name: &str) -> Option<(&'static str, &'static [Export])> {
     match name {
-        "fs" => Some((crate::check_type_of_ident::RESERVED_FS, FS)),
-        "fs/promises" => Some((
-            crate::check_type_of_ident::RESERVED_FS_PROMISES,
-            FS_PROMISES,
-        )),
+        "fs" => Some((RESERVED_FS, FS)),
+        "fs/promises" => Some((RESERVED_FS_PROMISES, FS_PROMISES)),
         _ => None,
     }
 }
@@ -79,6 +103,17 @@ pub(super) fn builtin_source(path: &Path) -> Option<String> {
         .collect();
     src.push_str(&format!("export default {{ {} }};\n", fields.join(", ")));
     Some(src)
+}
+
+/// The text of the module at `path` and whether it is a file: a
+/// built-in module's source is synthesized ([`builtin_source`]).
+pub(super) fn module_text(path: &Path) -> Result<(String, bool), String> {
+    match builtin_source(path) {
+        Some(src) => Ok((src, false)),
+        None => std::fs::read_to_string(path)
+            .map(|src| (src, true))
+            .map_err(|e| format!("import {}: {e}", path.display())),
+    }
 }
 
 #[cfg(test)]

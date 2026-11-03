@@ -37,7 +37,7 @@ use super::{NamedImport, WorkItem};
 use std::collections::VecDeque;
 
 mod binding_writes;
-pub(super) use binding_writes::reject_import_binding_writes;
+pub(super) use binding_writes::{import_binding_names, reject_import_binding_writes};
 
 /// One entry-side static request: the user-facing spelling (for the
 /// error message) and the binding name its declaration lands under.

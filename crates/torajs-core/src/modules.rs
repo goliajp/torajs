@@ -294,7 +294,7 @@ mod export_faces;
 mod graph;
 mod inject_export;
 mod lib_walk;
-mod load_builtin;
+pub(crate) mod load_builtin;
 mod load_json;
 mod load_lib;
 mod module_scope;

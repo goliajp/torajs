@@ -18,7 +18,7 @@ use super::super::namedfn_rebound_scope::{
     block_scoped_expr_ids, captured_expr_ids, rebound_beyond_blocks,
 };
 use super::super::{Ast, Expr, ExprId, Stmt};
-use crate::check_type_of_ident::{RESERVED_FS, RESERVED_FS_PROMISES};
+use crate::modules::load_builtin::{RESERVED_FS, RESERVED_FS_PROMISES};
 use std::collections::HashSet;
 
 /// One wrapper: the name it landed under, the namespace its body reads

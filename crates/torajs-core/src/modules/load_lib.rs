@@ -200,13 +200,7 @@ pub(super) fn load_lib_section(
             closure_files,
         );
     }
-    let builtin = super::load_builtin::builtin_source(target_path);
-    let is_file = builtin.is_none();
-    let src_text = match builtin {
-        Some(src) => src,
-        None => std::fs::read_to_string(target_path)
-            .map_err(|e| format!("import {}: {e}", target_path.display()))?,
-    };
+    let (src_text, is_file) = super::load_builtin::module_text(target_path)?;
     // A requested module that fails to parse is a SyntaxError of the
     // link phase (ParseModule fails, the whole graph fails —
     // §16.2.1.5); the resolver's own marker composes the reject the
@@ -272,25 +266,9 @@ pub(super) fn load_lib_section(
     // import bindings are runtime TypeErrors like the entry's; judged
     // on the library's own arena range while its spellings are still
     // the source's.
-    let mut import_bindings: HashSet<String> = HashSet::new();
-    for s in &lib_section {
-        if let Stmt::ImportDecl {
-            named,
-            default,
-            namespace,
-            ..
-        } = s
-        {
-            for (orig, alias) in named {
-                import_bindings.insert(alias.as_deref().unwrap_or(orig).to_string());
-            }
-            import_bindings.extend(default.iter().cloned());
-            import_bindings.extend(namespace.iter().cloned());
-        }
-    }
     super::static_resolution::reject_import_binding_writes(
         ast,
-        &import_bindings,
+        &super::static_resolution::import_binding_names(&lib_section),
         lib_expr_offset..ast.exprs.len(),
     );
     // §14.8.1 / §14.9.1 — this module's own `break` / `continue`
