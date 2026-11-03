@@ -19,13 +19,14 @@
 //! wrote in that shape is its own and stays as written.
 //!
 //! Only the module's own objects are rewritten or dropped: a namespace
-//! object, and the default export a built-in module evaluated before
-//! any importer could read it. An object the program built itself may
-//! read a binding still in its temporal dead zone, which evaluating it
-//! (or reading it before its declaration) must throw for. A direct
-//! eval may read or write any of them by name, so with one in the
-//! program nothing is dropped and only a namespace object's fields
-//! count as fixed.
+//! object, and the default export object a built-in module's own source
+//! built. An object the program built itself may read a binding still
+//! in its temporal dead zone, which evaluating it (or reading it before
+//! its declaration) must throw for. A read of a member the default
+//! export does not hold reaches an inherited one, which sees the object
+//! as its `this` and may write it. A direct eval may read or write any
+//! of them by name, so with one in the program nothing is dropped and
+//! only a namespace object's fields count as fixed.
 //!
 //! Only a reference that resolves to the top-level binding is
 //! rewritten: the free-variable walk the resolver scopes module names
@@ -54,10 +55,18 @@ pub fn lower_builtin_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]
     // a wrapper something writes does not always hold itself
     wrappers.retain(|w, _| !sites.iter().any(|(s, n)| n == w && shape.written(*s)));
     for (o, obj) in objects.iter_mut() {
-        obj.fields.retain(|_, w| wrappers.contains_key(w));
         let exotic = ast.namespace_bindings.contains_key(o);
-        let only_member_reads = (sites.iter()).all(|(s, n)| n != o || shape.member_read(*s));
-        obj.sealed = exotic || (!eval && obj.sealed && only_member_reads);
+        // a member the literal does not hold is inherited, and an
+        // inherited getter or method sees the object as its `this`
+        let own_reads = (sites.iter()).filter(|(_, n)| n == o).all(|(s, _)| {
+            shape.member_read(*s)
+                && (exotic
+                    || shape
+                        .member_name(ast, *s)
+                        .is_some_and(|f| obj.fields.contains_key(f)))
+        });
+        obj.fields.retain(|_, w| wrappers.contains_key(w));
+        obj.sealed = exotic || (!eval && obj.sealed && own_reads);
     }
     for (site, name) in &sites {
         rewrite_site(ast, &shape, &wrappers, &objects, *site, name);
@@ -135,8 +144,18 @@ fn drop_unread(
         .chain(pure.iter().copied())
         .cloned()
         .collect();
+    // a `new` names its constructor by its spelling, not by an `Ident`
+    // site: any such spelling anywhere keeps the name
+    let constructed: Vec<String> = (ast.exprs.iter())
+        .filter_map(|e| match e {
+            Expr::New { class_name, .. } if names.contains(class_name) => Some(class_name.clone()),
+            _ => None,
+        })
+        .collect();
     loop {
-        let read: HashSet<String> = top_sites(ast, &names).into_iter().map(|(_, n)| n).collect();
+        let mut read: HashSet<String> =
+            top_sites(ast, &names).into_iter().map(|(_, n)| n).collect();
+        read.extend(constructed.iter().cloned());
         let gone: Vec<bool> = (ast.stmts.iter())
             .map(|s| match s {
                 Stmt::FnDecl { name, .. } => wrappers.contains_key(name) && !read.contains(name),
@@ -252,5 +271,13 @@ impl Shape {
     /// Whether `site` is the receiver of member accesses that only read.
     fn member_read(&self, site: ExprId) -> bool {
         self.member_of.contains_key(&site) && !self.written_receivers.contains(&site)
+    }
+
+    /// The member name read off the receiver `site`.
+    fn member_name<'a>(&self, ast: &'a Ast, site: ExprId) -> Option<&'a str> {
+        match ast.get_expr(*self.member_of.get(&site)?) {
+            Expr::Member { name, .. } => Some(name),
+            _ => None,
+        }
     }
 }
