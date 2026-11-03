@@ -215,6 +215,7 @@ pub(super) fn load_lib_section(
         )
     })?;
     let lib_expr_offset = ast.exprs.len();
+    let entry_type_spans = ast.type_ann_spans.len();
     // Knife D — snapshot the name-keyed class tables around the lib's
     // parse: the diff tells the census which rows THIS file wrote, so
     // a class rename can split rows that a same-named entry class
@@ -250,6 +251,9 @@ pub(super) fn load_lib_section(
     for sp in ast.expr_spans[lib_expr_offset..].iter_mut() {
         *sp = lexer::Span { start: 0, end: 0 };
     }
+    // the type annotations erased out of a function's source text are
+    // spans of the entry's text too
+    ast.type_ann_spans.truncate(entry_type_spans);
     if closure_paths.insert(target_path.to_path_buf()) {
         closure_files.push((target_path.to_path_buf(), src_text.into_bytes()));
     }
