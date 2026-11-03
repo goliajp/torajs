@@ -155,6 +155,19 @@ impl<'c, 'b, V: ServerCertVerifier> Connection<'c, 'b, V> {
     /// The application data received and not read yet. Empty when none
     /// waits; [`peer_closed`](Self::peer_closed) tells whether more can
     /// come.
+    ///
+    /// ```
+    /// use torajs_tls::Error;
+    /// use torajs_tls::client::{Connection, ServerCertVerifier};
+    ///
+    /// /// Moves the application data received so far into `out`.
+    /// fn take<V: ServerCertVerifier>(conn: &mut Connection<'_, '_, V>, out: &mut Vec<u8>) -> Result<(), Error> {
+    ///     let plain = conn.read_plain();
+    ///     let n = plain.len();
+    ///     out.extend_from_slice(plain);
+    ///     conn.read_ack(n)
+    /// }
+    /// ```
     #[must_use]
     pub fn read_plain(&self) -> &[u8] {
         &self.recv.buf[self.recv.plain.clone()]
@@ -167,6 +180,23 @@ impl<'c, 'b, V: ServerCertVerifier> Connection<'c, 'b, V> {
     ///
     /// [`Error::InvalidCall`] when `len` exceeds what `read_plain`
     /// holds; otherwise as [`recv_ack`](Self::recv_ack).
+    ///
+    /// ```
+    /// use torajs_tls::Error;
+    /// use torajs_tls::client::{Connection, ServerCertVerifier};
+    ///
+    /// /// Reads one line of a text protocol, if a whole one has arrived; the
+    /// /// bytes behind it stay for the next call.
+    /// fn read_line<V: ServerCertVerifier>(conn: &mut Connection<'_, '_, V>) -> Result<Option<String>, Error> {
+    ///     let plain = conn.read_plain();
+    ///     let Some(end) = plain.iter().position(|&b| b == b'\n') else {
+    ///         return Ok(None);
+    ///     };
+    ///     let line = String::from_utf8_lossy(&plain[..end]).into_owned();
+    ///     conn.read_ack(end + 1)?;
+    ///     Ok(Some(line))
+    /// }
+    /// ```
     pub fn read_ack(&mut self, len: usize) -> Result<(), Error> {
         self.check_failed()?;
         if len > self.recv.plain.len() {

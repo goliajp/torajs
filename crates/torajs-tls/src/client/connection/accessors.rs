@@ -45,6 +45,21 @@ impl<'c, V: ServerCertVerifier> Connection<'c, '_, V> {
 
     /// The group of the key exchange (the group of the server's key
     /// share), once its `ServerHello` arrived.
+    ///
+    /// ```
+    /// use torajs_tls::client::{Connection, ServerCertVerifier};
+    ///
+    /// /// One line on what the handshake settled, for a log.
+    /// fn summary<V: ServerCertVerifier>(conn: &Connection<'_, '_, V>) -> String {
+    ///     let group = conn.key_exchange_group().map(|g| g.to_string());
+    ///     format!(
+    ///         "group={} retried={} record_limit={:?}",
+    ///         group.as_deref().unwrap_or("-"),
+    ///         conn.hello_retried(),
+    ///         conn.peer_record_size_limit(),
+    ///     )
+    /// }
+    /// ```
     #[must_use]
     pub const fn key_exchange_group(&self) -> Option<NamedGroup> {
         self.link.group
@@ -85,6 +100,18 @@ impl<'c, V: ServerCertVerifier> Connection<'c, '_, V> {
     /// [`Error::MessageTooLong`] when `label` is longer than 249 bytes or
     /// `out` longer than 255 times the hash length of the cipher suite;
     /// the connection's error once it failed.
+    ///
+    /// ```
+    /// use torajs_tls::Error;
+    /// use torajs_tls::client::{Connection, ServerCertVerifier};
+    ///
+    /// /// The `tls-exporter` channel binding of RFC 9266.
+    /// fn channel_binding<V: ServerCertVerifier>(conn: &Connection<'_, '_, V>) -> Result<[u8; 32], Error> {
+    ///     let mut out = [0u8; 32];
+    ///     conn.export_keying_material(b"EXPORTER-Channel-Binding", &[], &mut out)?;
+    ///     Ok(out)
+    /// }
+    /// ```
     pub fn export_keying_material(
         &self,
         label: &[u8],

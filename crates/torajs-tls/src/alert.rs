@@ -22,10 +22,10 @@ macro_rules! alert_descriptions {
         ///
         /// assert_eq!(AlertDescription::from(50), AlertDescription::DecodeError);
         /// assert_eq!(u8::from(AlertDescription::BadRecordMac), 20);
-        /// let AlertDescription::Unknown(unknown) = AlertDescription::from(255) else {
-        ///     unreachable!()
-        /// };
-        /// assert_eq!(unknown.code(), 255);
+        /// assert!(matches!(
+        ///     AlertDescription::from(255),
+        ///     AlertDescription::Unknown(u) if u.code() == 255
+        /// ));
         /// assert_eq!(AlertDescription::CloseNotify.to_string(), "close_notify");
         /// ```
         #[non_exhaustive]

@@ -76,6 +76,58 @@ impl<'c, 'b, V: ServerCertVerifier> Connection<'c, 'b, V> {
     /// [`Error::InvalidCall`] when `flight` has read a message;
     /// [`Error::BufferTooSmall`] when a buffer is shorter than
     /// [`MIN_BUFFER_LEN`].
+    ///
+    /// ```
+    /// use torajs_crypto::cpu::CpuFeatures;
+    /// use torajs_crypto::rand::{EntropyError, EntropySource};
+    /// use torajs_crypto::sha2::Sha256;
+    /// use torajs_tls::client::{
+    ///     ClientConfig, ClientHello, Connection, DnsName, RECOMMENDED_BUFFER_LEN, ServerCheck,
+    ///     ServerFlight, ServerHelloMessage,
+    /// };
+    /// use torajs_tls::key_schedule::Transcript;
+    /// use torajs_tls::torajs_x509::{UnixTime, Verifier};
+    /// use torajs_tls::{Error, MIN_BUFFER_LEN};
+    ///
+    /// # struct Os;
+    /// # impl EntropySource for Os {
+    /// #     fn fill(&mut self, buf: &mut [u8]) -> Result<(), EntropyError> {
+    /// #         buf.fill(0x42);
+    /// #         Ok(())
+    /// #     }
+    /// # }
+    /// // the caller sent the ClientHello and read the ServerHello itself
+    /// let config = ClientConfig::new()
+    ///     .with_server_name(DnsName::new("example.com")?)
+    ///     .with_middlebox_compatibility(false);
+    /// let hello = ClientHello::new(config, &mut Os)?;
+    /// let mut out = [0u8; 512];
+    /// let len = hello.encode(&mut out)?;
+    /// let mut transcript = Transcript::<Sha256>::new();
+    /// transcript.update(&out[..len]);
+    /// // a ServerHello for TLS_AES_128_GCM_SHA256 with an X25519 key share
+    /// let mut message = vec![2, 0, 0, 0, 0x03, 0x03];
+    /// message.extend_from_slice(&[0x5a; 32]); // random
+    /// message.extend_from_slice(&[0, 0x13, 0x01, 0]); // no session id, suite, compression
+    /// let exts = [0, 0x2b, 0, 2, 0x03, 0x04, 0, 0x33, 0, 36, 0, 0x1d, 0, 32];
+    /// message.extend_from_slice(&[0, (exts.len() + 32) as u8]);
+    /// message.extend_from_slice(&exts);
+    /// message.extend_from_slice(&[9; 32]); // the server's X25519 public key
+    /// message[3] = (message.len() - 4) as u8;
+    /// let ServerHelloMessage::ServerHello(server_hello) = ServerHelloMessage::parse(&message)? else {
+    ///     return Err(Error::UnexpectedMessage);
+    /// };
+    /// transcript.update(&message);
+    /// let check = ServerCheck::new(Verifier::new(&[]), UnixTime::from_secs(1_800_000_000));
+    /// let flight = ServerFlight::new(&hello, &server_hello, transcript, check)?;
+    ///
+    /// // from here on the connection drives the handshake
+    /// let (mut recv, mut send) = ([0u8; RECOMMENDED_BUFFER_LEN], [0u8; MIN_BUFFER_LEN]);
+    /// let conn = Connection::from_flight(flight, CpuFeatures::compile_time(), &mut recv, &mut send)?;
+    /// assert!(conn.is_handshaking());
+    /// assert!(conn.send_buf().is_empty());
+    /// # Ok::<(), Error>(())
+    /// ```
     pub fn from_flight<H: HashAlgorithm>(
         flight: ServerFlight<'c, H, V>,
         cpu: CpuFeatures,
