@@ -82,6 +82,9 @@ pub(crate) fn check(
     if let Some(r) = crate::check_type_of_ident_synth::try_type(name) {
         return r;
     }
+    if let Some(t) = crate::ssa_lower_call_class_synth::crypto::kernel_ty(name) {
+        return Ok(t);
+    }
     match name {
         // §19.2.1 — the global `eval` as a VALUE (thisArg / arg /
         // identity). Any, like globalThis: the runtime cell rides

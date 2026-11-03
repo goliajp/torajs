@@ -191,6 +191,7 @@ globals! {
     g("performance", WebMin(EVERY), Ns, OBJ | UNCAP | TOF),
     g("queueMicrotask", WebMin(EVERY), Func, KNOWN | UNCAP),
     g("fetch", WebMin(OS_HOSTS), Func, KNOWN),
+    g("crypto", WebMin(OS_HOSTS), Ns, 0),
     // host
     g("process", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
     g("Bun", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
@@ -272,7 +273,7 @@ mod tests {
 
     #[test]
     fn every_row_is_found_under_its_own_name() {
-        assert_eq!(NAMES.len(), 66);
+        assert_eq!(NAMES.len(), 67);
         for (i, r) in TABLE.iter().enumerate() {
             assert_eq!(r.name, NAMES[i]);
             assert!(std::ptr::eq(row(r.name).unwrap(), r), "{}", r.name);

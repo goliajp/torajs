@@ -58,5 +58,7 @@ pub(super) fn declare_intrinsic_batches(
     if ast.accessor_field_names.may_refuse_index_store() {
         crate::ssa_lower_index_assign_guards::declare(module, fn_table);
     }
+    // the `crypto` object's kernels, only where the program calls them
+    crate::ssa_lower_call_class_synth::crypto::declare(ast, module, fn_table);
     (init_a, init_b, init_c, init_d)
 }
