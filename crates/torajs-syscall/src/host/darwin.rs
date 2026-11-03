@@ -3,7 +3,8 @@
 //! reusable / reuse advice for released pages, parks threads with
 //! `__ulock_wait` / `__ulock_wake`, and keeps a process's start time
 //! in its `kinfo_proc`. The executable's path and backtrace
-//! symbolication go through libSystem and `atos`.
+//! symbolication go through libSystem and `atos`, HTTP through
+//! libcurl.
 
 use core::ffi::{c_char, c_void};
 use core::sync::atomic::AtomicU32;
@@ -11,6 +12,9 @@ use core::sync::atomic::AtomicU32;
 use crate::arch::{syscall0, syscall3, syscall6};
 use crate::safe::{Errno, close, fcntl_getpath, getdirentries64, open};
 use crate::sysno::*;
+
+mod http;
+pub(super) use http::http_get;
 
 /// `process.platform`.
 pub const PLATFORM: &str = "darwin";

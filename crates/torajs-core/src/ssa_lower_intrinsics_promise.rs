@@ -34,9 +34,9 @@
 //!   unchanged after cb runs).
 //! - **fetch_sync** (T-21 v0.6, intermixed in source order between
 //!   `.finally` simple + `.catch` closure): `fetch(url)` runs a sync
-//!   libcurl GET + returns a `Response*` heap struct (status @ 8,
-//!   body Str* @ 16); user-side `fetch(url)` lowers as
-//!   `Promise.resolve_heap(__torajs_fetch_sync(url))`.
+//!   GET through the host's HTTP client and returns the Promise of a
+//!   `Response*` heap struct (status @ 8, body Str* @ 16), rejected
+//!   with a TypeError where the host provides no HTTP client.
 //! - **Combinators** (T-17): `Promise.all` sync fast path (T-17.a —
 //!   Array<Promise> → Promise<Array<T>>; caller responsible for
 //!   input all-fulfilled at call time, full fan-in post-T-15.g.6),
@@ -292,7 +292,7 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
             fn_table,
             "__torajs_fetch_sync",
             &[Type::Str],
-            Type::Ptr,
+            Type::Promise,
         ),
         promise_catch_closure: declare_intrinsic(
             module,

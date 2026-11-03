@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `__torajs_fetch_sync` returns the Promise instead of the bare
+  Response: fulfilled with the Response, or rejected with a TypeError
+  on a host whose runtime provides no HTTP client (Linux). The libcurl
+  calls moved into `torajs-syscall`'s host layer.
+
+### Removed
+
+- The `wasm32-wasi` empty-body branch, which no target compiled.
+
 ## [0.1.0] - 2026-05-24
 
 ### Added

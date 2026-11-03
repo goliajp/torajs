@@ -22,14 +22,11 @@ workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
-# 0 Cargo deps — libcurl is an OS-level system library (same as
-# libc; not a Cargo dep). Bindings declared inline via
-# `extern "C" { #[link(name = "curl")] ... }` — same shape the
-# pre-rewrite `runtime_fetch.c` used (`#include <curl/curl.h>`).
-# Cross-tier extern calls (str_alloc_pooled, rc_dec,
-# value_drop_heap) resolved at `tr build` link time against
-# libtorajs_str.a + libtorajs_rc.a — same pattern as the other
-# Layer-3 sub-crates.
+# The host's HTTP client (libcurl on macOS, none on Linux).
+torajs-syscall = { path = "../torajs-syscall" }
+# Cross-tier extern calls (str / rc / value-drop / promise / throw
+# entry points) resolve at `tr build` link time against the sibling
+# staticlibs, the same pattern as the other runtime crates.
 
 [dev-dependencies]
 torajs-bench = { path = "../torajs-bench" }

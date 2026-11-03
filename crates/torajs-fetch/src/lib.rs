@@ -12,17 +12,19 @@
 //!   +16     : body *Str (UTF-8 bytes returned by the server)
 //! ```
 //!
-//! SSA-side `fetch(url)` lowers to
-//! `promise_alloc_fulfilled_heap(__torajs_fetch_sync(url))` giving
-//! `Promise<Response>`. The user awaits it; `.text()` unwraps `body`
-//! (already owned), `.status` reads the i64 field.
+//! SSA-side `fetch(url)` lowers to `__torajs_fetch_sync(url)`, which
+//! answers the `Promise<Response>`: fulfilled with the Response, or
+//! rejected with a TypeError on a host that provides no HTTP client.
+//! The user awaits it; `.text()` unwraps `body` (already owned),
+//! `.status` reads the i64 field.
 //!
 //! ## v0.6 MVP scope
 //!
 //! - GET only (no POST / custom headers / body / method)
 //! - Synchronous (real-suspending fetch is T-16's state-machine
 //!   async/await territory)
-//! - HTTPS via libcurl's bundled OpenSSL/SecureTransport
+//! - Sent by the host's HTTP client (`torajs_syscall::http_get`):
+//!   libcurl on macOS; Linux provides none
 //! - Follow-redirects on (matches Bun)
 //! - Body returned as a Str (UTF-8 bytes — runtime doesn't validate)
 
@@ -56,18 +58,6 @@ pub const RESPONSE_BODY_OFF: usize = 16;
 /// precondition.
 #[cfg(test)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_str_alloc_pooled(_len: u64) -> *mut u8 {
-    panic!(
-        "torajs-fetch test stub: __torajs_str_alloc_pooled should not be called from cargo test"
-    );
-}
-
-/// # Safety
-///
-/// cargo test link stub: never called, panics if reached. No
-/// precondition.
-#[cfg(test)]
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_str_alloc_latin1(_src: *const u8, _len: i64) -> *mut u8 {
     panic!(
         "torajs-fetch test stub: __torajs_str_alloc_latin1 should not be called from cargo test"
@@ -92,6 +82,56 @@ pub unsafe extern "C" fn __torajs_rc_dec(_p: *mut core::ffi::c_void) -> i32 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_value_drop_heap(_p: *mut core::ffi::c_void) {
     panic!("torajs-fetch test stub: __torajs_value_drop_heap should not be called from cargo test");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_promise_alloc_fulfilled_heap(_v: i64) -> *mut core::ffi::c_void {
+    panic!("torajs-fetch test stub: __torajs_promise_alloc_fulfilled_heap");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_async_rejected(_tag: i64, _v: i64) -> *mut core::ffi::c_void {
+    panic!("torajs-fetch test stub: __torajs_async_rejected");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_throw_type_error(_msg: *const core::ffi::c_char) {
+    panic!("torajs-fetch test stub: __torajs_throw_type_error");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_throw_take_tag() -> i64 {
+    panic!("torajs-fetch test stub: __torajs_throw_take_tag");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_throw_take() -> i64 {
+    panic!("torajs-fetch test stub: __torajs_throw_take");
 }
 
 #[cfg(test)]

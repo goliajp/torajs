@@ -3,11 +3,11 @@
 //!
 //! Listing a directory, the working directory, giving pages back to the
 //! kernel, the running executable's path, the process's start time,
-//! parking a thread on a word, and reading the frame chain. The
-//! per-OS halves sit in `host/darwin.rs` and `host/linux.rs`; what
-//! depends only on the instruction set sits here.
+//! parking a thread on a word, reading the frame chain, and sending an
+//! HTTP request. The per-OS halves sit in `host/darwin.rs` and
+//! `host/linux.rs`; what depends only on the instruction set sits here.
 
-use core::ffi::c_void;
+use core::ffi::{CStr, c_void};
 use core::sync::atomic::AtomicU32;
 
 use crate::safe::Errno;
@@ -77,6 +77,17 @@ pub fn atomic_wait(word: &AtomicU32, value: u32) {
 #[inline]
 pub fn atomic_wake_one(word: &AtomicU32) {
     os::atomic_wake_one(word)
+}
+
+/// The host has no HTTP client to hand a request to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoHttpClient;
+
+/// GET `url` through the host's HTTP client, following redirects, and
+/// append the response body to `body`. `Ok(status)` is the HTTP status,
+/// 0 for a request that got no response.
+pub fn http_get(url: &CStr, body: &mut Vec<u8>) -> Result<i64, NoHttpClient> {
+    os::http_get(url, body)
 }
 
 /// Write a report of `frames`, as [`capture_backtrace`] filled them, to

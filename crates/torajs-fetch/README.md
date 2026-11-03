@@ -5,19 +5,14 @@
 [![License](https://img.shields.io/crates/l/torajs-fetch?style=flat-square)](#license)
 [![Downloads](https://img.shields.io/crates/d/torajs-fetch?style=flat-square)](https://crates.io/crates/torajs-fetch)
 
-Synchronous HTTP fetch for the [torajs] AOT TypeScript runtime: minimal
-libcurl-easy wrapper exposing `__torajs_fetch_sync(url) -> Response`
-and `__torajs_response_drop`. Native target only; `wasm32-wasi`
-target gets an empty-body Response shape.
+Synchronous HTTP fetch for the [torajs] AOT TypeScript runtime:
+`__torajs_fetch_sync(url) -> Promise<Response>` and
+`__torajs_response_drop`. The request goes through the host's HTTP
+client, which `torajs-syscall` provides (libcurl-easy on macOS); on a
+host without one (Linux today) the Promise rejects with a TypeError.
 
-Paired with `torajs-promise` at codegen — the TS `fetch(url)` lowers
-to:
-
-```
-promise_alloc_fulfilled_heap(
-    __torajs_fetch_sync(url)
-)
-```
+The TS `fetch(url)` lowers to a single `__torajs_fetch_sync(url)` call,
+which returns the settled Promise.
 
 ## Why synchronous (for now)
 
