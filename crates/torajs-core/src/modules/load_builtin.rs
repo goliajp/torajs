@@ -19,13 +19,15 @@ use std::path::{Path, PathBuf};
 pub(crate) const RESERVED_FS: &str = "__torajs_fs";
 pub(crate) const RESERVED_FS_PROMISES: &str = "__torajs_fs_promises";
 
-/// The namespace ident `name` reads: a reserved spelling answers its
-/// program-visible one.
-pub(crate) fn namespace_spelling(name: &str) -> &str {
+/// The runtime namespace a reserved spelling reads. Only the reserved
+/// spellings reach one: in a module `fs` is no global binding, so a
+/// program that never imports the module reads an unresolvable
+/// reference there.
+pub(crate) fn builtin_namespace(name: &str) -> Option<&'static str> {
     match name {
-        RESERVED_FS => "fs",
-        RESERVED_FS_PROMISES => "fs_promises",
-        other => other,
+        RESERVED_FS => Some("fs"),
+        RESERVED_FS_PROMISES => Some("fs_promises"),
+        _ => None,
     }
 }
 
@@ -33,9 +35,11 @@ pub(crate) fn namespace_spelling(name: &str) -> &str {
 ///
 /// [`NS_OBJECT_IDENTS`]: crate::check_type_of_ident::NS_OBJECT_IDENTS
 pub(crate) fn ns_object_ident(name: &str) -> Option<&'static str> {
-    let spelled = namespace_spelling(name);
+    if let Some(ns) = builtin_namespace(name) {
+        return Some(ns);
+    }
     (crate::check_type_of_ident::NS_OBJECT_IDENTS.iter())
-        .find(|&&n| n == spelled)
+        .find(|&&n| n == name && !matches!(n, "fs" | "fs_promises"))
         .copied()
 }
 
