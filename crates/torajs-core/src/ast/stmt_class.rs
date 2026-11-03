@@ -97,7 +97,7 @@ pub enum Visibility {
 /// static fields aren't reachable from the constructor (they're per-class,
 /// not per-instance). desugar_classes rewrites each into a top-level
 /// `let __sf_<Class>__<name>: T = init`, where the K.3 / K.4 globals
-/// machinery promotes the binding to a real LLVM data slot.
+/// machinery promotes the binding to a real data slot.
 #[derive(Debug, Clone)]
 pub struct StaticField {
     pub name: PropKey,

@@ -18,7 +18,7 @@ use core::sync::atomic::{AtomicI32, Ordering};
 unsafe extern "C" {
     /// torajs-value-drop — release one reference on a heap cell.
     fn __torajs_value_drop_heap(p: *mut c_void);
-    /// Raw fd write — Layer-0 syscall shim (torajs-syscall).
+    /// Raw fd write — syscall shim (torajs-syscall).
     fn __torajs_syscall_write(fd: i32, buf: *const u8, n: usize) -> isize;
     /// torajs-process — flush, then the exit syscall; never returns.
     fn __torajs_process_exit(code: i64) -> !;
@@ -56,7 +56,7 @@ unsafe fn __torajs_uncaught_error_render_slow(p: *const u8) {
 }
 
 /// Heap type_tag discriminant for Str blocks (`torajs_rc::Tag::Str`).
-/// torajs-throw is Layer-1 (no upstream crate deps) so the value is
+/// torajs-throw has no upstream crate deps, so the value is
 /// mirrored, not imported — same convention as [`ANY_TAG_HEAP`].
 const HEAP_TAG_STR: u16 = 0;
 /// Heap type_tag discriminant for class instances (`torajs_rc::Tag::Obj`).

@@ -142,7 +142,7 @@ pub(crate) fn lower_struct_field_store(
     // object's universal heap header has the FROZEN bit set. Matches
     // bun's strict-mode throw on `Object.freeze(o); o.field = ...`.
     // ~3-cycle overhead on the unfrozen path (single load + and + cmp
-    // + branch-not-taken after LLVM inlines the call body).
+    // + branch-not-taken once the call body is inlined).
     //
     // RFC 20260806-declared-field-redefine widened the question the
     // guard asks: a field demoted to `writable: false` by

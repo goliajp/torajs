@@ -1,6 +1,6 @@
 [package]
 name = "torajs-dispatch"
-description = "Any-lane builtin-method dispatch seam for the torajs AOT TypeScript runtime. A thin archive member owning the __torajs_any_method_dispatch C symbol so a compiler-emitted specialized dispatcher in the user object file can shadow the monolithic impl at link time (RFC 20260824-s2-5 selective registration, Phase B blade 0)."
+description = "Any-lane builtin-method dispatch seam for the torajs AOT TypeScript runtime. A thin archive member owning the __torajs_any_method_dispatch C symbol so a compiler-emitted specialized dispatcher in the user object file can shadow the monolithic impl at link time. A link seam."
 keywords = ["torajs", "dispatch", "dead-strip"]
 categories = ["compilers", "memory-management"]
 readme = "README.md"

@@ -63,8 +63,8 @@ struct WeakMapEntry {
 }
 
 /// Mirror of `runtime_weakmap.c::WeakMap`. ABI-shared with the C-side
-/// `WeakMap` struct (which still appears in code via TAG dispatch in
-/// runtime_str.c::value_drop_heap → __torajs_weakmap_drop).
+/// `WeakMap` struct (reached through the TAG dispatch in
+/// `__torajs_value_drop_heap` → __torajs_weakmap_drop).
 #[repr(C)]
 struct WeakMap {
     header: HeapHeader,
@@ -94,7 +94,7 @@ unsafe extern "C" {
 
     /// Defined in `torajs-rc` (libtorajs_rc.a); rc-aware retain.
     fn __torajs_rc_inc(p: *mut c_void);
-    /// Defined in `runtime_str.c` — universal-drop dispatcher.
+    /// Defined in torajs-value-drop — universal-drop dispatcher.
     fn __torajs_value_drop_heap(p: *mut c_void);
     /// torajs-meta — scrub a dying exotic-subclass instance's
     /// identity entry (RFC 20260730 blade 0); gated on

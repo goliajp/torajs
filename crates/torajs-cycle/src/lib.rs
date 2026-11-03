@@ -1,10 +1,7 @@
 //! Bacon & Rajan trial-deletion cycle collector for the torajs AOT
 //! TypeScript runtime.
 //!
-//! Layer-3 substrate of the architecture rewrite (P4.4, 2026-05-24).
-//! Replaces `runtime_cycle.c` — the entire cycle-collector body now
-//! lives in this pure-Rust crate.
-//!
+
 //! ## Algorithm
 //!
 //! Three-color trial deletion from D. F. Bacon & V. T. Rajan,
@@ -41,7 +38,7 @@
 //!
 //! ## Cross-tier hooks
 //!
-//! - `__torajs_value_drop_heap` (from runtime_str.c at `tr build`
+//! - `__torajs_value_drop_heap` (from torajs-value-drop at `tr build`
 //!   link) — invoked by `collect_white` to drop surviving non-cycle
 //!   children with their type-specific dec paths.
 //! - `__torajs_class_layouts` / `__torajs_n_class_layouts` (emitted
@@ -90,7 +87,7 @@ pub use collect::{__torajs_cycle_at_exit_drain, __torajs_cycle_collect};
 pub use obj_drop::__torajs_obj_drop_rc;
 
 // Cross-tier extern stubs for cargo unit tests — `__torajs_value_drop_heap`
-// is provided by runtime_str.c at `tr build` link time; cargo test
+// is provided by torajs-value-drop at `tr build` link time; cargo test
 // doesn't link that, so a panicking stub keeps the test binary
 // linking clean.
 /// # Safety

@@ -1,8 +1,7 @@
 //! `Number.prototype.toFixed / toExponential / toPrecision` —
 //! fixed-point, scientific, and significant-digit formatting.
 //!
-//! Port of `runtime_str.c::__torajs_num_to_{fixed,exp,precision}_{i,f}`
-//! + `js_normalize_exp_` (P3.2-c.3.b, 2026-05-23).
+//! `__torajs_num_to_{fixed,exp,precision}_{i,f}` + `js_normalize_exp_`.
 //!
 //! Sub-modules:
 //! - `to_fixed_*`: `%f` form with explicit half-away-from-zero

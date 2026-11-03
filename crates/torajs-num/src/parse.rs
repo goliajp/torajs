@@ -2,9 +2,8 @@
 //! `Number.parseFloat(s)`.
 //!
 //! Both take a Str (raw `*const u8` heap pointer for FFI ABI) and
-//! return `f64` (NaN on failure). Port of `runtime_str.c` lines
-//! 4013-4068 (P3.2-c.2, 2026-05-23). The Rust impl removes the C
-//! version's 64-byte input cap on `parse_float`: the C path used
+//! return `f64` (NaN on failure). There is no 64-byte input cap on
+//! `parse_float`: an earlier C implementation used
 //! `char buf[64]; strtod(buf, ...)` which silently truncated long
 //! numbers; the Rust path scans for the longest valid numeric
 //! prefix and routes through `f64::from_str` over a Rust slice (no

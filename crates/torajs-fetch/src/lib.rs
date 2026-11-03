@@ -1,8 +1,7 @@
 //! `fetch(url)` HTTP client substrate for the torajs AOT
 //! TypeScript runtime.
 //!
-//! Layer-3 substrate (P6.3, 2026-05-24) — replaces
-//! `runtime_fetch.c` (189 C LOC). Wraps a single synchronous GET
+//! Wraps a single synchronous GET
 //! into a tora `Response` heap object:
 //!
 //! ```text
@@ -17,11 +16,10 @@
 //! `Promise<Response>`. The user awaits it; `.text()` unwraps `body`
 //! (already owned), `.status` reads the i64 field.
 //!
-//! ## v0.6 MVP scope
+//! ## Scope
 //!
 //! - GET only (no POST / custom headers / body / method)
-//! - Synchronous (real-suspending fetch is T-16's state-machine
-//!   async/await territory)
+//! - Synchronous (no suspending fetch yet)
 //! - HTTPS via libcurl's bundled OpenSSL/SecureTransport
 //! - Follow-redirects on (matches Bun)
 //! - Body returned as a Str (UTF-8 bytes — runtime doesn't validate)
@@ -29,8 +27,7 @@
 //! ## Runtime gating
 //!
 //! Native-only. wasm32-wasi has no libcurl; per spec it should
-//! route through the browser fetch API instead (T-21.b
-//! follow-up). When compiled for `target_os = "wasi"`, the crate
+//! route through the browser fetch API instead. When compiled for `target_os = "wasi"`, the crate
 //! exports a stub that returns an empty Response (status=0) +
 //! emits no link reference to libcurl.
 

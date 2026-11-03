@@ -1,6 +1,5 @@
 //! `Array<Any>` substrate — tagged 8-byte slots (NaN-box AnyValue).
-//! Port of `runtime_str.c` L414-582 (P4.1-d). Step 7e-A shrank the
-//! slot stride 16 → 8 bytes by packing (tag, value) into a single
+//! The slot stride is 8 bytes: it packs (tag, value) into a single
 //! `AnyValue` u64; tag is inferred via `__torajs_anyv_unbox_tag` and
 //! the legacy `(tag, value)` FFI pair is preserved so ssa_lower's IR
 //! is unchanged.

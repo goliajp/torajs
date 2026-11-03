@@ -27,8 +27,7 @@
 //!   entirely (existing zero-allocation fast path).
 //!
 //! IR-side surface: `__torajs_str_replace` · `__torajs_str_replace_all`,
-//! both `(Str, Str, Str) -> Str`; alloc-noalias-whitelisted on
-//! the LLVM-era backend.
+//! both `(Str, Str, Str) -> Str`.
 
 use crate::block::StrBlock;
 use crate::layout::{STR_DATA_OFF, STR_FLAG_IS_LATIN1, STR_LEN_OFF};

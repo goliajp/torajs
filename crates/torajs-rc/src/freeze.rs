@@ -1,5 +1,4 @@
-//! `Object.freeze` / `Object.isFrozen` substrate — port of
-//! `runtime_str.c` L1060-1102.
+//! `Object.freeze` / `Object.isFrozen` substrate.
 //!
 //! Operates on the universal heap header's `FLAG_FROZEN` bit
 //! (defined in [`crate::FLAG_FROZEN`]). Type-agnostic: works on

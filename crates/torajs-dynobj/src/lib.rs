@@ -14,7 +14,7 @@
 //!
 //! ## Why `std`, not `no_std`
 //!
-//! Same reason as the rest of the Layer-1+ Rust sub-crates: cargo's
+//! Same reason as the other runtime crates: cargo's
 //! `cargo test` + dual `crate-type = ["rlib", "staticlib"]` + `no_std`
 //! combo trips a precompiled-core panic-strategy mismatch on stable.
 //! `std` staticlibs link cleanly at `tr build` time.

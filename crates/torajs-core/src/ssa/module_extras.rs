@@ -120,10 +120,8 @@ pub fn is_local_label(name: &str) -> bool {
 /// the runtime's `__torajs_then_twins` rather than `__vtable_<name>`.
 pub const THEN_TWINS_TABLE: &str = "__torajs_then_twins";
 
-/// Hand-built fib(n: i64) -> i64 module — the same shape the retired
-/// LLVM-gate spike (labs/0002, removed with the inkwell backend)
-/// emitted as LLVM IR. Used by `tr ssa-demo` to validate the IR types
-/// + pretty printer before the lowerer (step 2) existed.
+/// Hand-built fib(n: i64) -> i64 module. Used by `tr ssa-demo` to
+/// validate the IR types + pretty printer before the lowerer existed.
 pub fn demo_fib40() -> Module {
     let mut m = Module::default();
     let mut fib = Function::new("fib", Type::I64);

@@ -1,6 +1,6 @@
 [package]
 name = "torajs-arr"
-description = "Heap-allocated dynamic Array<T> + Array<Any> substrate for the torajs AOT TypeScript runtime. Layer-3 — push / pop / iter / slice / concat / join / sort and friends, over a refcounted pool-aware backing block. no_std-friendly."
+description = "Heap-allocated dynamic Array<T> + Array<Any> substrate for the torajs AOT TypeScript runtime. Push / pop / iter / slice / concat / join / sort and friends, over a refcounted pool-aware backing block."
 keywords = ["torajs", "array", "vec", "runtime"]
 categories = ["data-structures", "no-std"]
 readme = "README.md"
@@ -17,15 +17,14 @@ workspace = true
 
 # Dual emit: `rlib` for cargo workspace + unit tests;
 # `staticlib` emits libtorajs_arr.a so the in-house link pipeline
-# (torajs-link) bakes it into every `tr build` AOT user binary alongside the other Layer-1+
+# (torajs-link) bakes it into every `tr build` AOT user binary alongside the other runtime
 # staticlibs.
 [lib]
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
-# Layer-1 dep: HeapHeader struct + FLAG_STATIC_LITERAL constant +
-# __torajs_rc_dec. P4.x torajs-arr is Layer-3 architecturally but
-# only uses Layer-1 types here — same dep pattern as torajs-str.
+# HeapHeader struct + FLAG_STATIC_LITERAL constant + __torajs_rc_dec
+# — same dep pattern as torajs-str.
 torajs-rc = { path = "../torajs-rc" }
 # Polish A3a — panic-free abort for OOM in Array alloc.
 torajs-abort = { path = "../torajs-abort" }

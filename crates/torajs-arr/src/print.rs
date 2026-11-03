@@ -1,7 +1,6 @@
 //! `console.log(arr)` pretty-print, per-element-type variants.
 //!
-//! Port of `runtime_str.c::__torajs_arr_print_{i64,f64,bool,str,substr}`
-//! (P4.1-g, 2026-05-23).
+//! `__torajs_arr_print_{i64,f64,bool,str,substr}`.
 //!
 //! Output shape (matches bun for these element types):
 //! - `null\n` for NULL arr (regex no-match result)

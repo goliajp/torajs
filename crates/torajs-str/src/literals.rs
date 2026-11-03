@@ -1,4 +1,4 @@
-//! Fixed-literal Str factories — port of `runtime_str.c` L1434-1448.
+//! Fixed-literal Str factories.
 //!
 //! `String(null)` and `String(undefined)` per ES §7.1.17 / §6.1.1 —
 //! both produce a freshly-allocated Str with the literal name

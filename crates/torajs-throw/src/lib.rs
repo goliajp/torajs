@@ -1,11 +1,8 @@
 //! Catchable-throw infrastructure for the torajs AOT TypeScript
 //! runtime — slot machinery + native-error factory registry.
 //!
-//! Layer-1 substrate (no upstream deps). Companion to `torajs-rc` and
-//! `torajs-anyvalue` in P2 of the architecture rewrite. Replaces the
-//! C-side native-error registry and the `__torajs_throw_range_error`
-//! / `__torajs_throw_type_error` wrappers in the pre-rewrite
-//! `runtime_str.c`.
+//! No upstream crate deps. Companion to `torajs-rc` and
+//! `torajs-anyvalue`.
 //!
 //! ## What this crate provides
 //!
@@ -24,22 +21,18 @@
 //!    helpers call to raise catchable spec-mandated errors. Each
 //!    allocates a Str holding the message, invokes the registered
 //!    factory (or falls back to a bare-string throw), and stores
-//!    the result into the thread-local throw slot via the still-
-//!    LLVM-IR-emitted `__torajs_throw_set` (P2.4-b ports that to
-//!    Rust too).
+//!    the result into the throw slot via `__torajs_throw_set`.
 //!
 //! ## Design notes (per project "石头 + 水泥" metaphor)
 //!
-//! This is a stone: a self-contained Layer-1 substrate other crates
+//! This is a stone: a self-contained crate other crates
 //! depend on. The registry is an `AtomicPtr<()>` array —
 //! single-write-at-startup, read-only after — `AtomicPtr` only for
 //! Rust's safety story, NOT for actual concurrent mutation (the
 //! runtime is single-threaded).
 //!
-//! The Str-allocation + bytes-write delegate to the C-side
-//! `__torajs_str_alloc_pooled` helper (Layer-2 `torajs-str` rewrite
-//! ports those later); the throw-slot write delegates to the
-//! LLVM-IR-emitted `__torajs_throw_set` (P2.4-b moves it to Rust).
+//! The Str allocation + bytes write delegate to torajs-str's
+//! `__torajs_str_alloc_pooled`, bound at link time.
 //!
 //! ## Why not `static mut`
 //!
@@ -56,7 +49,7 @@
 //! `no_std` combination triggers a precompiled-core panic-strategy
 //! mismatch (the test runner forces unwind panics, precompiled
 //! core demands abort) that has no clean fix on stable. `std`
-//! staticlibs link cleanly at `tr build` time — cc + LLVM-LTO
+//! staticlibs link cleanly at `tr build` time — torajs-link
 //! tolerates std symbol overlap between Rust-emitted .a's.
 
 use std::ffi::{c_char, c_void};
@@ -79,19 +72,17 @@ use registry::{ANY_VALUE_UNDEFINED, SLOT_COUNT, lookup_factory};
 mod raisers;
 
 // ============================================================
-// External Str helpers (still in C; Layer-2 `torajs-str` rewrite
-// ports them later)
+// External Str helpers (torajs-str, bound at link time)
 // ============================================================
 
 unsafe extern "C" {
     /// Allocate a Str with `len` bytes of payload capacity; the
     /// returned ptr's `[header:8][len:u64@8][bytes:len@16]` layout
     /// is pre-initialized except for the bytes (caller writes
-    /// those at `*+ 16`). Implemented in `torajs-str` (`block.rs`)
-    /// since the Layer-2 rewrite.
+    /// those at `*+ 16`). Implemented in `torajs-str` (`block.rs`).
     fn __torajs_str_alloc_pooled(len: u64) -> *mut u8;
 
-    /// libc `strlen` — Layer-0 system primitive; no `dep` cost.
+    /// `strlen` — resolved by torajs-mem in the user binary; no `dep` cost.
     fn strlen(s: *const c_char) -> usize;
 
     /// Release one refcount on a Str block (static-literal and
@@ -101,7 +92,7 @@ unsafe extern "C" {
 }
 
 // ============================================================
-// Throw-slot machinery (LLVM-IR-emitted → Rust statics)
+// Throw-slot machinery (Rust statics)
 // ============================================================
 
 /// Process-global "is a throw in flight?" flag. Set to 1 by
@@ -135,8 +126,7 @@ pub(crate) static THROW_TAG: AtomicI64 = AtomicI64::new(0);
 pub(crate) static THROW_VALUE: AtomicI64 = AtomicI64::new(0);
 
 /// Store `(tag, value)` into the throw slot and flag it active.
-/// Public FFI replacing ssa_inkwell's `define_throw_set` LLVM-IR
-/// emit (P2.4-b: that path is now gone).
+/// Public FFI; compiled code and runtime helpers both call it.
 ///
 /// # Safety
 ///
@@ -146,7 +136,7 @@ pub(crate) static THROW_VALUE: AtomicI64 = AtomicI64::new(0);
 /// encoding.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_throw_set(tag: i64, value: i64) {
-    // Order matters at LLVM-IR level (other paths peek tag+value
+    // Order matters (other paths peek tag+value
     // after seeing active=1) so we set tag/value first, active
     // last. Relaxed ordering: single-threaded runtime — there's
     // no concurrent reader needing happens-before.
@@ -298,9 +288,8 @@ unsafe fn throw_native_str(slot: i64, err: *mut u8) {
         // native throw stranded one msg Str per call.
         // SAFETY: err is a valid non-view Str block; rc ≥ 1.
         unsafe { __torajs_str_drop(err) };
-        // P2.4-b — direct call to the local Rust impl of
-        // __torajs_throw_set (no extern hop). Same observable
-        // semantics as the LLVM-IR-emitted version it replaces.
+        // Direct call to the local Rust impl of
+        // __torajs_throw_set (no extern hop).
         unsafe { __torajs_throw_set(ANY_TAG_HEAP, inst as i64) };
         return;
     }

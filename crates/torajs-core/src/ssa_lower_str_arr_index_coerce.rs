@@ -7,8 +7,8 @@
 //!
 //! Pre-fix tora passed the raw needle straight into the
 //! ICmp / FCmp dispatch, so an `Array<i64>` with an `f64` needle
-//! (e.g. NaN, -0.0, fractional) hit an LLVM verify error
-//! ("Found FloatValue but expected IntValue"). JS spec §7.2.13
+//! (e.g. NaN, -0.0, fractional) compared an f64 against i64 slots.
+//! JS spec §7.2.13
 //! StrictEqualityComparison treats both as Number, so the bridging
 //! logic mirrors what the rest of tora does for mixed-numeric BinOp.
 //!

@@ -2,8 +2,9 @@
 //!
 //! Self-hosted re-implementations of the 22 `<math.h>` entrypoints
 //! the JS spec mandates (`pow / fmod / sin / cos / tan / asin / ...`).
-//! Without these, LLVM lowers `Math.*` intrinsics and the f64 `frem`
-//! operator to libc symbols, pulling libSystem libm into every user
+//! Without these, the f64 methods behind `Math.*` (compiled by
+//! rustc's LLVM) and the f64 remainder the code generator calls
+//! resolve to libc symbols, pulling libSystem libm into every user
 //! binary; with this crate's staticlib in the link line, the linker
 //! resolves them against in-house implementations first.
 //!
@@ -35,8 +36,7 @@
 // Std-on for the same reason as torajs-mem: the staticlib body is
 // pure-core but `cargo test` needs a panic handler; std provides one
 // for free, and the `#[no_mangle] pub extern "C"` exports stay
-// plain-C regardless. Workspace-wide no_std rollout flips this crate
-// when the other Layer-0 siblings do.
+// plain-C regardless.
 
 // coefficient tables and hi/lo constant splits are kept as the
 // reference tables print them: the extra digits round to the same

@@ -157,9 +157,8 @@ pub(crate) fn emit_compare(
         // (Type::Any); the needle may be either Any
         // (another box ptr) or a concrete primitive.
         // Pre-fix this arm fell through to ICmp(Ptr, I64)
-        // when needle was a primitive, producing
-        // "LLVM verify: Both operands to ICmp instruction
-        // are not of the same type!" 3 cases under
+        // when needle was a primitive, comparing operands of
+        // different types. 3 cases under
         // test/built-ins/Array/prototype/{includes,
         // indexOf, lastIndexOf}/*.
         Type::Any => {

@@ -13,7 +13,7 @@ publish = false
 # Module / Function / Block / Inst / InstKind types this crate reads and
 # mutates). See RFC 20260609-torajs-codegen-optimizer §3 for the full
 # module decomposition and the project-principle rationale (pure rust / no
-# LLVM / no staging — directly implements Cranelift aegraph form natively).
+# staging — directly implements Cranelift aegraph form natively).
 #
 # Dep graph: torajs-egraph → torajs-core (read SSA types). torajs-core does
 # NOT import torajs-egraph; integration happens in `torajs-cli::cmd_build` /

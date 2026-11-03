@@ -465,8 +465,8 @@ mod tests {
     use crate::split::iter::{__torajs_split_iter_init, __torajs_split_iter_next, SplitIter};
     use alloc::{vec, vec::Vec};
 
-    // ARR layout consts (mirror C runtime_str.c — cross-layer until
-    // torajs-arr crate lands). Only the offsets the test path reads
+    // ARR layout consts (mirror torajs-arr's layout; this crate does
+    // not depend on torajs-arr). Only the offsets the test path reads
     // are declared here; ARR_CAP_OFF lives in split::pool which the
     // production code uses for the free dispatch.
     const ARR_LEN_OFF: usize = 8;

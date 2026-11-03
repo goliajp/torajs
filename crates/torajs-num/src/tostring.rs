@@ -1,15 +1,14 @@
 //! `Number.prototype.toString(radix)` — radix-aware stringify for
 //! both i64 and f64 receivers.
 //!
-//! Port of `runtime_str.c::__torajs_num_to_string_radix_{i,f}`
-//! (P3.2-c.3.a, 2026-05-23). The f-version handles NaN / Infinity
+//! `__torajs_num_to_string_radix_{i,f}`. The f-version handles NaN / Infinity
 //! / -Infinity sentinels + integer-valued shortcut + fractional
 //! digit loop. The i-version is straightforward radix encoding via
 //! the canonical "divide-by-radix push-digits" pattern.
 //!
 //! Both allocate via [`crate::str_bridge::alloc_str`] (a thin
 //! wrapper that re-exports [`__torajs_str_alloc_pooled`] across
-//! the Layer-2 same-tier boundary).
+//! the crate boundary).
 
 use crate::str_bridge::alloc_str;
 

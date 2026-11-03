@@ -17,11 +17,11 @@ use core::ffi::c_void;
 
 /// `type_tag` value for WeakRef heap blocks (matches
 /// `runtime_weakref.c::__TORAJS_TAG_WEAKREF` = 11 + the
-/// `runtime_str.c::value_drop_heap` dispatch case).
+/// `__torajs_value_drop_heap` dispatch case).
 pub const TAG_WEAKREF: u16 = 11;
 
 /// `type_tag` value for WeakMap heap blocks (matches the
-/// `runtime_str.c::value_drop_heap` dispatch case `__TORAJS_TAG_WEAKMAP
+/// `__torajs_value_drop_heap` dispatch case `__TORAJS_TAG_WEAKMAP
 /// = 12`). Distinct from TAG_WEAKREF; dispatch routes to
 /// `__torajs_weakmap_drop`.
 pub const TAG_WEAKMAP: u16 = 12;

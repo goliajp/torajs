@@ -1,4 +1,4 @@
-//! Symbol primitive substrate — port of `runtime_str.c` L1543-1736.
+//! Symbol primitive substrate.
 //!
 //! ECMAScript `Symbol` value: 16-byte heap object with a desc Str
 //! pointer. Includes:
@@ -37,7 +37,7 @@ pub const SYMBOL_SIZE: usize = 16;
 pub const SYMBOL_DESC_OFF: usize = 8;
 
 // Cross-tier extern decls — resolved at `tr build` link time
-// against torajs-rc + runtime_str.c.
+// against torajs-rc and the other runtime staticlibs.
 unsafe extern "C" {
     fn __torajs_rc_inc(p: *mut c_void);
     fn __torajs_rc_dec(p: *mut c_void) -> i32;

@@ -7,7 +7,7 @@
 //! decls, `class` decls and `type` aliases all persist naturally
 //! because they live in the buffer.
 //!
-//! Recompiling the whole buffer costs mostly LLVM time, which is
+//! Recompiling the whole buffer costs mostly compile time, which is
 //! acceptable for interactive sessions of dozens of lines.
 //!
 //! Multi-line input: when the parse fails with an error that

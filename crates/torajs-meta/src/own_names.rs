@@ -6,7 +6,7 @@
 //! `__torajs_arr_alloc(len + 1)` + N pushes of `__torajs_i64_to_str`
 //! results + a final push of the `"length"` key. Caller receives a
 //! +1-rc Arr<Str> ptr (returned through `Type::Arr<Str>` at the SSA
-//! layer; LLVM ABI keeps it interchangeable with `Type::Ptr`).
+//! layer; the machine ABI keeps it interchangeable with `Type::Ptr`).
 
 use core::ffi::{c_char, c_void};
 
@@ -289,7 +289,7 @@ pub unsafe extern "C" fn __torajs_arr_entries_by_tag(
     let data = unsafe { (base.add(32) as *const *const u8).read() };
     for i in 0..len {
         // Raw slot value as i64 (8-byte stride; F64 / Ptr round-trip
-        // via i64 bits is ABI-safe since LLVM stores both in the
+        // via i64 bits is ABI-safe since both are stored as the
         // same machine word).
         let slot_off = ((head + i) as usize) * 8;
         let mut slot = unsafe { (data.add(slot_off) as *const i64).read() };

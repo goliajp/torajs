@@ -1,6 +1,5 @@
 //! Primitive-wrapper heap objects — `new Number(x)` / `new String(x)` /
-//! `new Boolean(x)` (RFC 20260716-primitive-wrapper-substrate 刀 1)
-//! plus the `Object(sym)` SymbolWrapper (no constructor form — `new
+//! `new Boolean(x)` plus the `Object(sym)` SymbolWrapper (no constructor form — `new
 //! Symbol()` throws per §20.4.1.1).
 //!
 //! Four fixed-size (24B) heap blocks, each carrying the universal
@@ -13,7 +12,7 @@
 //! SymbolWrapper  = [header:8][sym_cell:8]     [props_slot:8]  (*mut u8 borrow of Tag::Symbol cell, rc_inc'd)
 //! ```
 //!
-//! **Lazy expando props slot** (RFC 20260716 刀 5, rotation 121) — the
+//! **Lazy expando props slot** — the
 //! `+16` word carries a `*mut DynObj` that starts NULL. The first
 //! `wrapper.foo = X` allocates the props table (mirror of the closure
 //! cell's `+24` slot at `member_set.rs`); subsequent gets/sets read it
@@ -84,8 +83,8 @@ unsafe extern "C" {
 }
 
 // byte layout constants — mirror-referenced by ssa_lower emit sites
-// (`__torajs_wrapper::*_OFF`). every offset is `usize` so LLVM constant-
-// folds them into the generated `getelementptr` sequences
+// (`__torajs_wrapper::*_OFF`); every offset is `usize` so the emit
+// sites fold them into the generated address arithmetic
 
 pub const WRAPPER_HDR_SIZE: usize = 8;
 
@@ -462,7 +461,7 @@ mod tests {
     use super::*;
 
     // Stubs so the test binary links without staticlib injection.
-    // Layer-1 dep sites (mmalloc / rc / value-drop) resolve against
+    // Dep sites (mmalloc / rc / value-drop) resolve against
     // sibling rlibs in the workspace, but their staticlib-only
     // `__torajs_libc_malloc` / `__torajs_libc_free` /
     // `__torajs_value_drop_heap` symbols are not visible to cargo test.

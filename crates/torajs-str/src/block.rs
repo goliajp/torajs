@@ -267,8 +267,8 @@ impl StrBlock {
             return;
         }
         let is_latin1 = (flags & STR_FLAG_IS_LATIN1) != 0;
-        // SAFETY: length u32 was written at alloc time; offset
-        // STR_LEN_OFF mirrors runtime_str.c __TORAJS_STR_LEN.
+        // SAFETY: length u32 was written at alloc time at offset
+        // STR_LEN_OFF.
         let length = unsafe { self.length() };
         // SAFETY: block was `malloc(block_size(length, is_latin1))`-
         // allocated by `Self::alloc` (or a future caller follows the

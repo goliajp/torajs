@@ -11,7 +11,7 @@ use crate::substr::{__torajs_substr_drop, FLAG_SUBSTR_INLINE, FLAG_SUBSTR_VIEW};
 
 /// `__torajs_str_drop(s)` — Str scope-end decrement. The dominant
 /// drop path emitted by ssa_lower for every Str-typed local.
-/// Mirrors pre-rewrite `ssa_inkwell::define_str_drop`:
+/// Shape:
 ///
 /// ```text
 /// if s == NULL: return

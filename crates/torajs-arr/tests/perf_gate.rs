@@ -5,10 +5,9 @@
 //! dev-machine median.
 //!
 //! Note: these gates exercise the **staticlib path** for push /
-//! push_unchecked / shift — NOT the inkwell-emitted alwaysinline
-//! IR path that user binaries actually run through. The bench
-//! corpus (array-sum-1m / array-map-1m / fifo-queue-100k /
-//! stack-pop-1m) is the integrated test of the IR path. These
+//! push_unchecked / shift, called from Rust. The bench corpus
+//! (array-sum-1m / array-map-1m / fifo-queue-100k / stack-pop-1m)
+//! is the integrated test of what compiled user code runs. These
 //! gates protect the cross-staticlib Rust caller path.
 //!
 //! ## Why we don't `arr_drop`
