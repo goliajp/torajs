@@ -5,7 +5,7 @@ use torajs_codegen::CompiledFunction;
 
 use crate::resolve::SymTable;
 
-pub use crate::dead_strip_elide::{ElidableSite, Guard, GuardedStub, SiteShape};
+pub use crate::dead_strip_elide::{CallReplacement, ElidableSite, Guard, GuardedStub, SiteShape};
 pub use crate::exec_user_entries::{
     UserBakedRegexEntry, UserClassLayoutEntry, UserClassNameEntry, UserDataGlobalEntry,
     UserFieldMetaEntry, UserFnNameEntry, UserMethodMetaEntry, UserStringEntry, UserStringKind,

@@ -146,16 +146,13 @@
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_link::format::{names_macho, respell_all, respell_macho};
-use torajs_link::link_config::{ElidableSite, Guard, GuardedStub, SiteShape};
+use torajs_link::link_config::{CallReplacement, ElidableSite, Guard, GuardedStub, SiteShape};
 
 use crate::cmd_build_synthesize::USER_MAIN_SYM;
 
 mod symbol_stubs;
 use symbol_stubs::{SYMBOL_STUBS, ZERO_STUBS};
 
-use torajs_link::isa_arm64::NOP;
-/// `movz w0, #0`.
-const MOV_W0_ZERO: u32 = 0x5280_0000;
 /// `ret` (x30).
 const RET: u32 = 0xD65F_03C0;
 
@@ -166,23 +163,23 @@ enum Feeder {
     Symbol(&'static str),
 }
 
-/// (callee symbol as the reloc names it, its feeder, replacement
-/// word).
-const SITES: [(&str, Feeder, u32); 3] = [
+/// (callee symbol as the reloc names it, its feeder, what replaces
+/// the call).
+const SITES: [(&str, Feeder, CallReplacement); 3] = [
     (
         "___torajs_host_jobs_run_until_idle",
         Feeder::Member("torajs_microtask-", &[]),
-        NOP,
+        CallReplacement::Nop,
     ),
     (
         "___torajs_main_exit_code",
         Feeder::Symbol("___torajs_promise_track_rejection"),
-        MOV_W0_ZERO,
+        CallReplacement::ZeroResult32,
     ),
     (
         "___torajs_cycle_at_exit_drain",
         Feeder::Member("torajs_cycle-", &[]),
-        NOP,
+        CallReplacement::Nop,
     ),
 ];
 
@@ -349,7 +346,7 @@ mod tests {
             ),
         ];
         let sites = collect_elidable_sites("_", &funcs);
-        let got: Vec<(u32, String, u32)> = sites
+        let got: Vec<(u32, String, CallReplacement)> = sites
             .iter()
             .map(|s| {
                 let SiteShape::Call {
@@ -365,13 +362,17 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                (4, "member:torajs_microtask-".to_string(), NOP),
+                (
+                    4,
+                    "member:torajs_microtask-".to_string(),
+                    CallReplacement::Nop
+                ),
                 (
                     8,
                     "syms:___torajs_promise_track_rejection".to_string(),
-                    MOV_W0_ZERO
+                    CallReplacement::ZeroResult32
                 ),
-                (12, "member:torajs_cycle-".to_string(), NOP),
+                (12, "member:torajs_cycle-".to_string(), CallReplacement::Nop),
             ]
         );
         assert!(sites.iter().all(|s| s.func == USER_MAIN_SYM));

@@ -1,18 +1,33 @@
-//! The instruction set the executable is written for, and the patcher
-//! the user functions go through for it. Every member must be an
-//! object for the same machine ([`super::pool::Pool::read`]); the user
-//! functions carry no machine of their own, so `tr build` compiles
-//! them for the target whose runtime image it links.
+//! What the link does per instruction set, the executable's
+//! `e_machine` (`cfg.format.machine`): the patchers the user functions
+//! go through. Every member must be an object for the same machine
+//! ([`super::pool::Pool::read`]); the user functions carry no machine
+//! of their own, so `tr build` compiles them for the target whose
+//! runtime image it links.
 
 use torajs_codegen::CompiledFunction;
 
+use crate::dead_strip_elide::SiteShape;
+use crate::dead_strip_elide_patch::{ShapePatcher, patch_arm64};
 use crate::elf::read::member_obj::ElfMachine;
 use crate::resolve::{NamedSlots, ResolvedFunction, SymLookup};
 
-/// The executable's `e_machine`. The entry code, the TLS block layout
-/// and the ELF header are written for AArch64 only, so that is the one
-/// machine a link produces.
-pub(super) const EXEC_MACHINE: ElfMachine = ElfMachine::Aarch64;
+/// The patcher an elided site of the user functions goes through.
+pub(super) fn shape_patcher(machine: ElfMachine) -> ShapePatcher {
+    match machine {
+        ElfMachine::Aarch64 => patch_arm64,
+        ElfMachine::X86_64 => no_x86_64_sites,
+    }
+}
+
+/// No x86-64 elidable site is written yet: one reaching the link is
+/// refused, never patched as AArch64 code.
+fn no_x86_64_sites(f: &mut CompiledFunction, shape: &SiteShape) -> Result<(), String> {
+    Err(format!(
+        "elidable site: {}{shape} is not patched for x86-64 yet",
+        f.name
+    ))
+}
 
 /// The user functions' relocations resolved and patched with the
 /// patcher of `machine`.

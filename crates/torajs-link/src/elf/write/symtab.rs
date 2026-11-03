@@ -104,6 +104,7 @@ mod tests {
         let base = Elf64::IMAGE_BASE;
         let data = base + Elf64::PAGE + 0x200;
         let image = ElfImage {
+            machine: torajs_elf::EM_AARCH64,
             entry: base + 0x1f0,
             segments: vec![
                 Segment {

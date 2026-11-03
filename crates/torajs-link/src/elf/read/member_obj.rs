@@ -57,6 +57,16 @@ pub enum ElfMachine {
     X86_64,
 }
 
+impl ElfMachine {
+    /// The `e_machine` value naming it.
+    pub const fn e_machine(self) -> u16 {
+        match self {
+            ElfMachine::Aarch64 => EM_AARCH64,
+            ElfMachine::X86_64 => EM_X86_64,
+        }
+    }
+}
+
 /// One section header, with its name resolved.
 #[derive(Debug, Clone, Copy)]
 pub struct ElfSection<'a> {

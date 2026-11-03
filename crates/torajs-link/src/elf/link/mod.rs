@@ -1,7 +1,8 @@
-//! Linking a program against an ELF runtime image into a static
-//! AArch64 Linux executable: read the members, pull the sections the
-//! program reaches, lay the segments out, resolve every relocation
-//! against the final addresses, write the file.
+//! Linking a program against an ELF runtime image into a static Linux
+//! executable for the instruction set the config's format names: read
+//! the members, pull the sections the program reaches, lay the
+//! segments out, resolve every relocation against the final addresses,
+//! write the file.
 
 mod elide;
 mod layout;
@@ -39,6 +40,9 @@ pub enum ElfLinkError {
         member: String,
         err: ElfMemberError,
     },
+    /// The entry code and the thread-local layout are not written for
+    /// this instruction set yet.
+    UnsupportedMachine(ElfMachine),
     /// A member for an instruction set other than the executable's
     /// `e_machine`.
     ForeignMachine {
@@ -97,9 +101,13 @@ impl std::fmt::Display for ElfLinkError {
 /// Link `cfg` into the bytes of an `ET_EXEC`, with the shapes the
 /// elide proves the program cannot need left out.
 pub fn link_elf(mut cfg: LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
+    let machine = cfg.format.machine;
+    if machine != ElfMachine::Aarch64 {
+        return Err(ElfLinkError::UnsupportedMachine(machine));
+    }
     let image = Image::parse(&cfg.image).map_err(ElfLinkError::Image)?;
-    let pool = Pool::read(&image, machine::EXEC_MACHINE)?;
-    if let Some(assumed) = elide::judge_elide(&cfg, &pool)? {
+    let pool = Pool::read(&image, machine)?;
+    if let Some(assumed) = elide::judge_elide(&cfg, &pool, machine::shape_patcher(machine))? {
         cfg.funcs = assumed.funcs;
         if let Some(layouts) = assumed.class_layouts {
             cfg.class_layouts = layouts;
@@ -134,8 +142,7 @@ pub fn link_elf(mut cfg: LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
     });
     text[layout.start_off as usize..][..start.len()].copy_from_slice(&start);
 
-    let resolved =
-        machine::user_relocs(machine::EXEC_MACHINE, &cfg.funcs, &layout.fn_vaddrs, &syms);
+    let resolved = machine::user_relocs(machine, &cfg.funcs, &layout.fn_vaddrs, &syms);
     for (f, off) in resolved.iter().zip(&layout.fn_offs) {
         if let Some(off) = off {
             text[*off as usize..][..f.bytes.len()].copy_from_slice(&f.bytes);
@@ -157,7 +164,7 @@ pub fn link_elf(mut cfg: LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
     } else {
         symtab::rows(cfg, &pool, &live, &layout)?
     };
-    let image = elf_image(&layout, start_vaddr, [text, ro, rw], symbols);
+    let image = elf_image(machine, &layout, start_vaddr, [text, ro, rw], symbols);
     write_elf(&image).map_err(ElfLinkError::Write)
 }
 
@@ -203,6 +210,7 @@ fn write_members(
 
 /// The executable image of the three segments' `bytes`.
 fn elf_image(
+    machine: ElfMachine,
     layout: &layout::Layout<'_>,
     entry: u64,
     bytes: [Vec<u8>; 3],
@@ -210,6 +218,7 @@ fn elf_image(
 ) -> ElfImage {
     let [text, ro, rw] = bytes;
     ElfImage {
+        machine: machine.e_machine(),
         entry,
         segments: vec![
             Segment {

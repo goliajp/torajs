@@ -26,6 +26,8 @@
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::RelocKind;
 
+use crate::dead_strip_elide::CallReplacement;
+
 /// Bit-mask covering bits 25..0 of an instruction — the `imm26`
 /// slot of `B` and `BL`.
 const BRANCH26_MASK: u32 = 0x03FF_FFFF;
@@ -170,6 +172,8 @@ pub const ANSWER_ZERO_STUB: [u8; 8] = [0x00, 0x00, 0x80, 0xD2, 0xC0, 0x03, 0x5F,
 pub const NOP: u32 = 0xD503_201F;
 /// `movz Xd, #0` with `Rd` in the low five bits.
 const MOVZ_X_ZERO: u32 = 0xD280_0000;
+/// `mov w0, #0` (`movz w0, #0`).
+const MOV_W0_ZERO: u32 = 0x5280_0000;
 
 /// Each `__TEXT,__stubs` entry is 12 bytes (three ARM64
 /// instructions). Apple's textbook `ld64` lays out a 12-byte stub
@@ -307,7 +311,7 @@ fn reloc_index(
 pub(crate) fn patch_call(
     f: &mut CompiledFunction,
     off: u32,
-    replacement: u32,
+    replacement: CallReplacement,
 ) -> Result<(), String> {
     let idx = reloc_index(
         f,
@@ -323,8 +327,12 @@ pub(crate) fn patch_call(
             f.name
         ));
     }
+    let word = match replacement {
+        CallReplacement::Nop => NOP,
+        CallReplacement::ZeroResult32 => MOV_W0_ZERO,
+    };
     let o = off as usize;
-    f.bytes[o..o + 4].copy_from_slice(&replacement.to_le_bytes());
+    f.bytes[o..o + 4].copy_from_slice(&word.to_le_bytes());
     f.relocs.remove(idx);
     Ok(())
 }

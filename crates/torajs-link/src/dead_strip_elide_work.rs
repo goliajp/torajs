@@ -6,7 +6,7 @@ use torajs_codegen::frame::FrameLayout;
 
 use crate::dead_strip_elide::{ElidableSite, GuardedStub};
 use crate::dead_strip_elide_columns::{Columns, without_columns};
-use crate::dead_strip_elide_patch::{patch_site, site_drops_user_ref};
+use crate::dead_strip_elide_patch::{ShapePatcher, patch_site, site_drops_user_ref};
 use crate::link_config::{LinkConfig, UserClassLayoutEntry, UserFnNameEntry, UserVtableEntry};
 use crate::user_dead_strip;
 
@@ -21,10 +21,13 @@ pub(crate) struct ElideInput<'c> {
     pub(crate) class_layouts: &'c [UserClassLayoutEntry],
     pub(crate) vtable_globals: &'c [UserVtableEntry],
     pub(crate) fn_name_globals: &'c [UserFnNameEntry],
+    /// Writes an elided site in the user fns' instruction set.
+    pub(crate) patch: ShapePatcher,
 }
 
 impl<F> LinkConfig<F> {
-    pub(crate) fn elide_input(&self) -> ElideInput<'_> {
+    /// The elide's view of this config, its sites written by `patch`.
+    pub(crate) fn elide_input(&self, patch: ShapePatcher) -> ElideInput<'_> {
         ElideInput {
             funcs: &self.funcs,
             entry: &self.entry,
@@ -33,6 +36,7 @@ impl<F> LinkConfig<F> {
             class_layouts: &self.class_layouts,
             vtable_globals: &self.vtable_globals,
             fn_name_globals: &self.fn_name_globals,
+            patch,
         }
     }
 }
@@ -98,7 +102,7 @@ impl Working {
         for (site, &e) in cfg.elidable_sites.iter().zip(elided) {
             if e {
                 user_ref_dropped |= site_drops_user_ref(funcs, site);
-                self.changed.push(patch_site(funcs, site)?);
+                self.changed.push(patch_site(funcs, site, cfg.patch)?);
             }
         }
         let class_layouts = dropped
