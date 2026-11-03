@@ -136,4 +136,4 @@ pub use macho::write::non_text_layout::{
     NonTextLayoutError, NonTextLayoutResult, NonTextSectionLayout, compute_non_text_layouts,
 };
 pub use macho::write::stubs::{LA_PTR_SLOT_SIZE, Stub, build_stubs};
-pub use resolve::{ResolvedFunction, SymTable, apply_relocs};
+pub use resolve::{ResolvedFunction, SymTable};

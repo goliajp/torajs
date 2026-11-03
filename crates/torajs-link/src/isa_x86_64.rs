@@ -21,7 +21,7 @@ use crate::resolve::{NamedSlots, ResolvedFunction, SymLookup, apply_relocs_with}
 /// As [`crate::resolve::apply_relocs`] does, and on a `Page21` or
 /// `PageOff12`, an AArch64 relocation, which every link entry rejects
 /// up front ([`crate::isa_relocs::check_relocs`]).
-pub fn apply_relocs(
+pub(crate) fn apply_relocs(
     funcs: &[CompiledFunction],
     fn_vaddrs: &[u64],
     sym_table: &dyn SymLookup,
