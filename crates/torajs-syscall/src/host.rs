@@ -6,6 +6,10 @@
 //! parking a thread on a word, reading the frame chain, and sending an
 //! HTTP request. The per-OS halves sit in `host/darwin.rs` and
 //! `host/linux.rs`; what depends only on the instruction set sits here.
+//!
+//! Every runtime archive carries this crate's object, so a facility
+//! only some of them use is `#[inline]` all the way down: it is compiled
+//! into the crate that calls it and not into each archive.
 
 use core::ffi::{CStr, c_void};
 use core::sync::atomic::AtomicU32;
@@ -29,12 +33,14 @@ pub use os::{DirNames, PLATFORM, ReadDir};
 /// # Safety
 ///
 /// `path` must point to a NUL-terminated C string.
+#[inline]
 pub unsafe fn readdir(path: *const u8) -> Result<ReadDir, Errno> {
     unsafe { os::readdir(path) }
 }
 
 /// Write the working directory's absolute path into `buf` and return
 /// its length, NUL not counted.
+#[inline]
 pub fn cwd(buf: &mut [u8; 4096]) -> Result<usize, Errno> {
     os::cwd(buf)
 }
@@ -61,6 +67,7 @@ pub fn self_exe_path(buf: &mut [u8]) -> Option<usize> {
 
 /// The process's start as wall-clock milliseconds since the epoch,
 /// `None` when the kernel does not answer.
+#[inline]
 pub fn process_start_ms() -> Option<f64> {
     os::process_start_ms()
 }
@@ -86,6 +93,7 @@ pub struct NoHttpClient;
 /// GET `url` through the host's HTTP client, following redirects, and
 /// append the response body to `body`. `Ok(status)` is the HTTP status,
 /// 0 for a request that got no response.
+#[inline]
 pub fn http_get(url: &CStr, body: &mut Vec<u8>) -> Result<i64, NoHttpClient> {
     os::http_get(url, body)
 }
@@ -229,6 +237,7 @@ pub fn capture_backtrace(frames: &mut [*mut c_void]) -> usize {
     ),
     all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
 ))]
+#[inline]
 pub fn outermost_frame() -> Option<usize> {
     let mut fp: usize;
     #[cfg(target_arch = "aarch64")]
@@ -257,6 +266,7 @@ pub fn outermost_frame() -> Option<usize> {
     ),
     all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
 )))]
+#[inline]
 pub fn outermost_frame() -> Option<usize> {
     None
 }
@@ -264,6 +274,7 @@ pub fn outermost_frame() -> Option<usize> {
 /// The size in bytes the kernel gives the main thread's stack at exec:
 /// the soft stack limit, with an unlimited one read as the size the
 /// host then actually leaves.
+#[inline]
 pub fn main_stack_size() -> Result<u64, Errno> {
     crate::stack_limit().map(os::main_stack_size)
 }

@@ -27,6 +27,7 @@ pub struct ReadDir {
     fd: i32,
 }
 
+#[inline]
 pub(super) unsafe fn readdir(path: *const u8) -> Result<ReadDir, Errno> {
     let fd = unsafe { open(path, O_RDONLY) }?;
     Ok(ReadDir { fd })
@@ -35,12 +36,14 @@ pub(super) unsafe fn readdir(path: *const u8) -> Result<ReadDir, Errno> {
 impl ReadDir {
     /// Read the next batch of entries into `buf`, `None` once the
     /// listing is done. `.` and `..` are listed like any entry.
+    #[inline]
     pub fn next_batch<'b>(&mut self, buf: &'b mut [u8]) -> Result<Option<DirNames<'b>>, Errno> {
         let end = unsafe { getdents64(self.fd, buf) }?;
         Ok((end != 0).then_some(DirNames { buf, end, pos: 0 }))
     }
 
     /// Close the directory.
+    #[inline]
     pub fn close(self) -> Result<(), Errno> {
         close(self.fd)
     }
@@ -57,6 +60,7 @@ pub struct DirNames<'b> {
 impl<'b> Iterator for DirNames<'b> {
     type Item = &'b [u8];
 
+    #[inline]
     fn next(&mut self) -> Option<&'b [u8]> {
         let (buf, pos) = (self.buf, self.pos);
         if pos >= self.end {
@@ -77,6 +81,7 @@ impl<'b> Iterator for DirNames<'b> {
 }
 
 /// The `getcwd` syscall, whose length counts the trailing NUL.
+#[inline]
 pub(super) fn cwd(buf: &mut [u8; 4096]) -> Result<usize, Errno> {
     unsafe { getcwd(buf) }.map(|n| n.saturating_sub(1))
 }
@@ -97,6 +102,7 @@ pub(super) fn self_exe_path(buf: &mut [u8]) -> Option<usize> {
 
 /// Raw PCs, one per line with the executable named, for
 /// `addr2line -e <self_path> <pc>` to resolve.
+#[inline]
 pub(super) unsafe fn write_backtrace(self_path: &[u8], frames: &[*mut c_void]) {
     for &f in frames.iter().skip(1) {
         let mut hex = [0u8; 18];
@@ -110,6 +116,7 @@ pub(super) unsafe fn write_backtrace(self_path: &[u8], frames: &[*mut c_void]) {
 
 /// Write all of `buf` to stderr, giving up at the first failed or empty
 /// write.
+#[inline]
 fn write_all_stderr(mut buf: &[u8]) {
     while !buf.is_empty() {
         match unsafe { write(STDERR_FD, buf) } {
@@ -120,6 +127,7 @@ fn write_all_stderr(mut buf: &[u8]) {
 }
 
 /// `0x` and the lower-case hex digits of `v`, without leading zeros.
+#[inline]
 fn hex_addr(v: usize, buf: &mut [u8; 18]) -> &[u8] {
     let (mut at, mut v) = (buf.len(), v);
     loop {
@@ -138,6 +146,7 @@ fn hex_addr(v: usize, buf: &mut [u8; 18]) -> &[u8] {
 /// `/proc/self/stat` field 22 holds the start in `USER_HZ` ticks since
 /// boot on the boot-time clock; the wall clock minus the boot-time
 /// clock is the boot's wall-clock time.
+#[inline]
 pub(super) fn process_start_ms() -> Option<f64> {
     let fd = unsafe { open(c"/proc/self/stat".as_ptr().cast(), O_RDONLY) }.ok()?;
     let mut buf = [0u8; 1024];
@@ -159,6 +168,7 @@ pub(super) fn process_start_ms() -> Option<f64> {
     Some(boot_ms + ticks as f64 * 1000.0 / USER_HZ as f64)
 }
 
+#[inline]
 fn clock_ms(clock: i32) -> Option<f64> {
     let mut ts = [0i64; 2];
     let raw = unsafe { syscall3(SYS_CLOCK_GETTIME, clock as i64, ts.as_mut_ptr() as i64, 0) };
@@ -208,6 +218,7 @@ pub(super) fn atomic_wake_one(word: &AtomicU32) {
 /// early.
 const UNLIMITED_STACK: u64 = 8 << 20;
 
+#[inline]
 pub(super) fn main_stack_size(limit: u64) -> u64 {
     if limit == u64::MAX {
         UNLIMITED_STACK
@@ -217,6 +228,7 @@ pub(super) fn main_stack_size(limit: u64) -> u64 {
 }
 
 /// Linux gives the runtime no HTTP client.
+#[inline]
 pub(super) fn http_get(_url: &CStr, _body: &mut Vec<u8>) -> Result<i64, NoHttpClient> {
     Err(NoHttpClient)
 }

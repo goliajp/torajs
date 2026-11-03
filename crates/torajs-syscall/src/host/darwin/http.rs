@@ -59,6 +59,7 @@ static CURL_API: AtomicPtr<CurlApi> = AtomicPtr::new(core::ptr::null_mut());
 
 /// The five `curl_easy_*` entry points, resolved on first use; `None`
 /// when libcurl or one of them is missing.
+#[inline]
 fn curl_api() -> Option<&'static CurlApi> {
     let cached = CURL_API.load(Ordering::Acquire);
     if !cached.is_null() {
@@ -109,6 +110,7 @@ fn curl_api() -> Option<&'static CurlApi> {
 
 /// libcurl's write callback: appends each chunk to the `Vec<u8>`
 /// behind `user`.
+#[inline]
 unsafe extern "C" fn append_body(
     src: *mut c_void,
     size: usize,
@@ -126,6 +128,7 @@ unsafe extern "C" fn append_body(
 
 /// One GET through libcurl. A missing libcurl answers like a request
 /// that got no response: status 0.
+#[inline]
 pub(in crate::host) fn http_get(url: &CStr, body: &mut Vec<u8>) -> Result<i64, NoHttpClient> {
     let Some(curl) = curl_api() else {
         return Ok(0);

@@ -31,6 +31,7 @@ pub struct ReadDir {
     basep: i64,
 }
 
+#[inline]
 pub(super) unsafe fn readdir(path: *const u8) -> Result<ReadDir, Errno> {
     let fd = unsafe { open(path, O_RDONLY) }?;
     Ok(ReadDir { fd, basep: 0 })
@@ -39,12 +40,14 @@ pub(super) unsafe fn readdir(path: *const u8) -> Result<ReadDir, Errno> {
 impl ReadDir {
     /// Read the next batch of entries into `buf`, `None` once the
     /// listing is done. `.` and `..` are listed like any entry.
+    #[inline]
     pub fn next_batch<'b>(&mut self, buf: &'b mut [u8]) -> Result<Option<DirNames<'b>>, Errno> {
         let end = unsafe { getdirentries64(self.fd, buf, &mut self.basep) }?;
         Ok((end != 0).then_some(DirNames { buf, end, pos: 0 }))
     }
 
     /// Close the directory.
+    #[inline]
     pub fn close(self) -> Result<(), Errno> {
         close(self.fd)
     }
@@ -62,6 +65,7 @@ pub struct DirNames<'b> {
 impl<'b> Iterator for DirNames<'b> {
     type Item = &'b [u8];
 
+    #[inline]
     fn next(&mut self) -> Option<&'b [u8]> {
         let (buf, pos) = (self.buf, self.pos);
         if pos >= self.end {
@@ -80,6 +84,7 @@ impl<'b> Iterator for DirNames<'b> {
 
 /// `open(".") + fcntl(F_GETPATH) + close`, which is how libc's
 /// `getcwd(3)` reads it on Darwin.
+#[inline]
 pub(super) fn cwd(buf: &mut [u8; 4096]) -> Result<usize, Errno> {
     let fd = unsafe { open(c".".as_ptr().cast(), O_RDONLY) }?;
     if let Err(e) = unsafe { fcntl_getpath(fd, buf) } {
@@ -156,6 +161,7 @@ pub(super) unsafe fn write_backtrace(self_path: &[u8], frames: &[*mut c_void]) {
 
 /// The start the kernel keeps as `kp_proc.p_starttime` in the process's
 /// `kinfo_proc` (`sysctl` `kern.proc.pid.<pid>`).
+#[inline]
 pub(super) fn process_start_ms() -> Option<f64> {
     let pid = unsafe { syscall0(SYS_GETPID) };
     if pid <= 0 {
@@ -223,6 +229,7 @@ pub(super) fn atomic_wake_one(word: &AtomicU32) {
 
 /// Darwin clamps an unlimited stack to its 64 MiB hard limit, so the
 /// limit is the size.
+#[inline]
 pub(super) fn main_stack_size(limit: u64) -> u64 {
     limit
 }
