@@ -26,15 +26,26 @@ use crate::check::{Checker, Type, WidenTarget};
 /// throws where bun throws). Typed callers keep the original decl —
 /// zero hot-path cost.
 ///
-/// A `string` param widens too: the caller-side ToString would hand
-/// the body the text "null" for a `null` argument, where §10.2.1.3
+/// A `string` / `number` / `boolean` param widens too: the caller-side
+/// ToString / ToNumber / ToBoolean would hand the body the text "null",
+/// a NaN or a `true` for an argument of another kind, where §10.2.1.3
 /// binds the parameter to the value passed. The lowering splits such a
-/// call at run time, so a string argument still runs the typed body.
-/// The call checker asks this before its scalar
-/// coerce, so a callee the lane cannot clone keeps the coerce.
+/// call at run time, so an argument of the parameter's kind still runs
+/// the typed body. A scalar param with a default stays on the
+/// caller-side lane, which substitutes the default for a run-time
+/// `undefined`. The call checker asks this before its scalar coerce,
+/// so a callee the lane cannot clone keeps the coerce. So does a
+/// `number` / `boolean` param of a function a desugar pass wrote (a
+/// class's `__new_` / constructor body): every class has an any-receiver
+/// twin of each method whose arguments are `any`, and a clone reached
+/// from there linked the dynamic runtime into a program that never
+/// boxes an instance. A generator's desugared factory keeps it too: a
+/// clone of it reached from another generator's step body stored the
+/// box itself into the `number` field of the step class it shares with
+/// the original.
 ///
 /// The excluded param types are the ones that must NOT reach here:
-/// number / boolean scalars ride the caller-side coerce, `Any` needs nothing,
+/// a `bigint` rides the caller-side coerce, `Any` needs nothing,
 /// and `Rest` / `TypeVar` name shapes the clone lane cannot serve
 /// (`widenable_fn_decl` rejects rest params and generic decls
 /// anyway — the match keeps the intent readable at the gate).
@@ -51,13 +62,7 @@ pub(super) fn any_into_heap_param(
     if !matches!(arg_ty, Type::Any)
         || matches!(
             param_ty,
-            Type::Any
-                | Type::Number
-                | Type::Boolean
-                | Type::BigInt
-                | Type::Void
-                | Type::Rest(_)
-                | Type::TypeVar(_)
+            Type::Any | Type::BigInt | Type::Void | Type::Rest(_) | Type::TypeVar(_)
         )
     {
         return false;
@@ -68,11 +73,27 @@ pub(super) fn any_into_heap_param(
     let Some(n) = clonable_callee(checker, ast, n, i) else {
         return false;
     };
-    if matches!(param_ty, Type::String) && param_has_default(ast, &n, i) {
+    if matches!(param_ty, Type::String | Type::Number | Type::Boolean)
+        && param_has_default(ast, &n, i)
+    {
+        return false;
+    }
+    if matches!(param_ty, Type::Number | Type::Boolean)
+        && (n.starts_with("__") || generator_factory(ast, &n))
+    {
         return false;
     }
     record_widen_site(checker, eid, &n, i, WidenTarget::Scalar);
     true
+}
+
+/// Whether `name` is a generator's desugared factory, which answers an
+/// instance of its `__Gen_` step class.
+fn generator_factory(ast: &Ast, name: &str) -> bool {
+    ast.stmts.iter().any(|s| {
+        matches!(s, crate::ast::Stmt::FnDecl { name: n, return_type: Some(r), .. }
+            if n == name && r.starts_with("__Gen_"))
+    })
 }
 
 /// An argument the width analysis found may carry a value of another
@@ -109,7 +130,7 @@ pub(super) fn hidden_any_into_scalar_param(
     true
 }
 
-/// Does user param `i` of the decl `name` carry a default? A `string`
+/// Does user param `i` of the decl `name` carry a default? A scalar
 /// param with one stays on the caller-side lane, which substitutes the
 /// default for a run-time `undefined`; the widened clone would not.
 pub(crate) fn param_has_default(ast: &Ast, name: &str, i: usize) -> bool {
