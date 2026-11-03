@@ -1,0 +1,7 @@
+option -v
+arg x true true true
+unhandled y
+done build 2
+-v,-q 1 [ "done", "option:-v" ]
+true 10
+3 6 true true

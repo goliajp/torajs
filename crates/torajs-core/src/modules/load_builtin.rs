@@ -1,5 +1,5 @@
 //! A built-in module as a module record the resolver loads like any
-//! other. `path` is written in full as TypeScript (`node_path`). For
+//! other. `path` and `events` are written in full as TypeScript. For
 //! `fs`, `fs/promises` and `process` the source is synthesized here, one
 //! `export function` per function export whose body forwards to the
 //! runtime namespace, one `export const` per value export that reads the
@@ -16,6 +16,7 @@
 
 use std::path::{Path, PathBuf};
 
+mod node_events;
 mod node_path;
 
 /// The reserved spellings of the `fs` / `fs/promises` / `process`
@@ -129,6 +130,7 @@ fn table(name: &str) -> Option<&'static Builtin> {
 fn ts_source(name: &str) -> Option<&'static str> {
     match name {
         "path" => Some(node_path::SRC),
+        "events" => Some(node_events::SRC),
         _ => None,
     }
 }
@@ -232,6 +234,10 @@ mod tests {
             Some(PathBuf::from("node:path"))
         );
         assert_eq!(builtin_module_path("path/win32"), None);
+        assert_eq!(
+            builtin_module_path("events"),
+            Some(PathBuf::from("node:events"))
+        );
         assert_eq!(builtin_module_path("url"), None);
     }
 
