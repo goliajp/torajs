@@ -16,8 +16,11 @@
 //! the initializer, so the checker, the local slot and the global slot
 //! read one answer. An initializer that reads a held value counts
 //! (`any_layout_slot::any_read`), and so does an `as any` cast, which
-//! converts nothing either; a call is left out, since the typed
-//! `JSON.parse` lanes decode theirs into the declared type.
+//! converts nothing either, and an operator the checker types `any`
+//! (`x + 1` concatenates a string `x`, `-x` of a bigint is a bigint),
+//! whose answer is a value of any kind just the same; a call is left
+//! out, since the typed `JSON.parse` lanes decode theirs into the
+//! declared type.
 
 use std::collections::HashMap;
 
@@ -34,7 +37,10 @@ pub(crate) fn scalar_ann(ann: &str) -> bool {
 pub(crate) fn takes_box(ann: &str, init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
     scalar_ann(ann)
         && (super::any_layout_slot::any_read(init, ast, types)
-            || matches!(ast.get_expr(init), Expr::As { .. }) && types.get(&init) == Some(&T::Any))
+            || matches!(
+                ast.get_expr(init),
+                Expr::As { .. } | Expr::BinOp { .. } | Expr::Unary { .. }
+            ) && types.get(&init) == Some(&T::Any))
 }
 
 /// The checker type of a binding annotated with the scalar `ann` whose
