@@ -354,7 +354,15 @@ pub(crate) fn pass_2_register_globals_and_check_stmts(c: &mut Checker, ast: &Ast
                 // (the lit_ty fallback registered String and rejected
                 // every cross-type write). An unresolvable ann falls
                 // back to the literal's type as before.
-                (Some(lit), Some(ann)) => resolve_type_ann(ann, &c.aliases).or(Some(lit)),
+                // A binding a later store hands an `any` value holds the
+                // box whatever its initializer is (`let_widen`), so its
+                // face from a function body is the one its own
+                // declaration takes.
+                (Some(lit), Some(ann)) => resolve_type_ann(ann, &c.aliases)
+                    .map(|t| {
+                        crate::check_stmt_let_decl::any_layout_slot::declared_face(c, ast, *init, t)
+                    })
+                    .or(Some(lit)),
                 (None, Some(ann)) => resolve_type_ann(ann, &c.aliases).map(|t| {
                     crate::check_stmt_let_decl::any_layout_slot::declared_face(c, ast, *init, t)
                 }),
