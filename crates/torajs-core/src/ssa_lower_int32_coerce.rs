@@ -15,7 +15,7 @@
 //!   operand step: constants fold (non-finite → 0), SSA f64 values
 //!   emit `FpToInt32`.
 //! - `emit_to_int32(op)` — normalize an i64 to sign-extended int32
-//!   via `shl 32; ashr 32` (LLVM folds to a single `sxtw` on arm64).
+//!   via `shl 32; ashr 32` (a single `sxtw` on arm64).
 //! - `emit_shift_count(op)` — spec §13.9 shift-count masking
 //!   (`op & 31`); private helper only used by `lower_bitwise_int32`.
 //! - `lower_bitwise_int32(op, a, b)` — shared int32-semantics
@@ -173,7 +173,7 @@ impl<'a> LowerCtx<'a> {
 
     /// JS spec §7.1.6 ToInt32 normalization on tora's i64 value model:
     /// sign-extend the operand's low 32 bits (`shl 32` + `ashr 32` —
-    /// LLVM folds the pair to a single sxtw on arm64). Bitwise/shift
+    /// a single sxtw on arm64). Bitwise/shift
     /// operators apply this to each operand (and to the Shl result,
     /// which can carry past bit 31) so `1 << 31` wraps negative and
     /// `4294967296 | 0` truncates to 0 exactly like v8 / jsc.

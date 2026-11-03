@@ -122,7 +122,7 @@ pub(super) fn build_state_machine_next_body(
     // typechecker's "all paths return" analysis doesn't infer that
     // a `cond=true` while never falls out, so without this the
     // function's tail path looks indeterminate. Cheap to emit, no
-    // runtime cost (LLVM dead-code-eliminates it).
+    // runtime cost (it is dead code).
     let zero_after = crate::ast::desugar_generators_methods::completion_undefined(yield_ty);
     let zero_after_id = ast.add_expr(zero_after);
     let done_after = ast.add_expr(Expr::Bool(true));

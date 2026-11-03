@@ -9,7 +9,7 @@
 //!   the FnSig for Substr → Str boundary materialization + drops.
 //! - `call_fn_value_devirt(known_fid, fn_val, fn_ty, args, sig_skip)` — v0.6+1
 //!   perf checkpoint direct-Call variant when the callee FuncId is
-//!   statically known so LLVM value-prop can inline through
+//!   statically known, so the inliner can inline through
 //!   `xs.map(cb)` loops.
 //!
 //! Private helpers used only from within this module:
@@ -223,7 +223,7 @@ impl<'a> LowerCtx<'a> {
     /// When the callable's underlying FuncId is statically known
     /// (caller resolved Expr::Closure / Expr::Ident at SSA-lower
     /// time), emit a direct `Call(fid, ...)` instead of the env+8
-    /// fn_ptr load + CallIndirect dance. LLVM value-prop then sees
+    /// fn_ptr load + CallIndirect dance. The optimizer then sees
     /// a constant call target and can inline the body — a 10M-elem
     /// `xs.map((x) => x + k)` loop devirts every iteration's
     /// closure call so the optimizer can vectorize the lot.

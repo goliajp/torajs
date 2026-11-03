@@ -1,6 +1,5 @@
 //! Struct-layout reflection substrate — read-side helpers over the
-//! toolchain-emitted `__torajs_class_layouts` table (W-J Phase A4,
-//! RFC 20260614-w-j-struct-reflect §3 A4).
+//! toolchain-emitted `__torajs_class_layouts` table.
 //!
 //! ## What this reads
 //!
@@ -16,7 +15,7 @@
 //! degradation — reflection sees it as having no metadata, never a
 //! crash). Otherwise the layout is `class_layouts[class_tag - 1]`.
 //!
-//! W-J Phase A3b populated each entry's `field_metadata_ptr` slot with
+//! Each entry's `field_metadata_ptr` slot holds
 //! the vaddr of a per-class inner global (`.__class_fields_<i>`):
 //!
 //! ```text
@@ -44,7 +43,7 @@
 //! Per the C→Rust port playbook: an idiomatic inner layer (typed
 //! references, `Option`, slices) does the real work, and a thin
 //! `extern "C"` shell does only the raw↔safe boundary conversion so
-//! the reflection consumers (Phase B+) can call across the FFI.
+//! the reflection consumers can call across the FFI.
 
 // ---------------------------------------------------------------------------
 // ABI constants — mirror `user_class_layouts_layout/types.rs`. Kept as
@@ -93,7 +92,7 @@ pub use method_table::{
 /// cycle collector; this crate reads `field_metadata_ptr`.
 ///
 /// Layout: `{ u32 n_children; u32 flags; *const u32 child_offsets;
-/// *const u8 field_metadata_ptr }` — 24 bytes, 8-aligned (LLVM struct
+/// *const u8 field_metadata_ptr }` — 24 bytes, 8-aligned (C struct
 /// rule for `{ i32, i32, ptr, ptr }`). L3b #4 turned the former
 /// implicit pad at +4 into a flags word (bit 0 = named class); this
 /// crate doesn't read it, but the field is declared so the mirror

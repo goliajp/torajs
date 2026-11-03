@@ -1,7 +1,6 @@
 //! Strong-ref collections substrate for the torajs AOT TypeScript runtime.
 //!
-//! Layer-3 substrate of the architecture rewrite (`docs/architecture-
-//! rewrite.md` P4.3). Map<K,V> + Set<K> share a single `Map` struct
+//! Map<K,V> + Set<K> share a single `Map` struct
 //! (Set is an SSA-side distinction — storage shape is identical); both
 //! wear `TAG_MAP = 15` at the heap header level.
 //!
@@ -27,22 +26,16 @@
 //! into one canonical hash); `+0 === -0` (the IEEE eq predicate
 //! already says so); strings compare byte-by-byte; non-Str heap
 //! objects compare by pointer identity. Implemented in
-//! [`crate::eq::map_keys_equal`] (P4.3-b).
+//! [`crate::eq::map_keys_equal`].
 //!
-//! ## Sub-step matrix (P4.3)
+//! ## Contents
 //!
-//! | Phase    | Adds                                                    |
-//! |----------|---------------------------------------------------------|
-//! | P4.3-a   | scaffold + layout + `__torajs_map_create`               |
-//! | P4.3-b   | `hash` + `eq` internals (FNV-1a + SplitMix + SameValueZero) |
-//! | P4.3-c   | `probe` internals (robin-hood insert + lookup + rehash) |
-//! | P4.3-d   | `__torajs_map_size` / `_has` / `_get`                   |
-//! | P4.3-e   | `__torajs_map_set`                                      |
-//! | P4.3-f   | `__torajs_map_delete` / `_clear`                        |
-//! | P4.3-g   | `__torajs_map_drop` (P4.3 Map closer)                   |
-//! | P4.3-h   | `MapIter` family                                        |
-//! | P4.3-i   | ArrIter port to `torajs-arr::iter` (was misplaced in C  |
-//! |          | runtime_map.c; P4.1 missed it)                          |
+//! - layout + `__torajs_map_create`
+//! - `hash` + `eq` internals (FNV-1a + SplitMix + SameValueZero)
+//! - `probe` internals (robin-hood insert + lookup + rehash)
+//! - `__torajs_map_size` / `_has` / `_get` / `_set` / `_delete` /
+//!   `_clear` / `_drop`
+//! - `MapIter` family (ArrIter lives in `torajs-arr::iter`)
 //!
 //! ## Why `std`, not `no_std`
 //!

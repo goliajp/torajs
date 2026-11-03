@@ -15,8 +15,7 @@
 //! result narrows to Latin-1 when every surviving unit fits
 //! (canonical-encoding invariant, chunk A2).
 //!
-//! IR-side surface (declared in `ssa_lower::lower`, intrinsic
-//! noalias-whitelisted on the LLVM-era backend):
+//! IR-side surface (declared in `ssa_lower::lower`):
 //! - `__torajs_str_trim(s) -> Str`
 //! - `__torajs_str_trim_start(s) -> Str`
 //! - `__torajs_str_trim_end(s) -> Str`

@@ -11,8 +11,6 @@
 //! Returns `i64` (0/1) not `bool` to match the IR-side ABI. Other
 //! `*_from`-style fns in the workspace use the same convention so
 //! ssa_lower doesn't need a special-case truncation.
-//!
-//! Port of `runtime_str.c` lines 4073-4112 (P3.2-c.1, 2026-05-23).
 
 const MAX_SAFE_INTEGER_F: f64 = 9_007_199_254_740_991.0; // 2^53 - 1
 const MAX_SAFE_INTEGER_I: i64 = 9_007_199_254_740_991;

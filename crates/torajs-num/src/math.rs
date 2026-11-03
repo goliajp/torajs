@@ -2,11 +2,8 @@
 //! `Math.pow(x, y)` / etc.
 //!
 //! Each extern fn is a thin wrapper over Rust's `f64::X(self)` /
-//! `f64::X(self, other)` methods. Rust stdlib delegates to libm at
-//! the same call site the IR-emitted versions used (the
-//! `define_math_unary` / `define_math_binary` builders in
-//! the LLVM-era backend emitted single libm calls; both helpers +
-//! their 27 dispatch arms deleted at P3.2-b ship 2026-05-23).
+//! `f64::X(self, other)` methods. Rust stdlib delegates to libm,
+//! which torajs-math supplies in the user binary.
 //!
 //! ## libm-equivalent symbol map
 //!
@@ -81,8 +78,8 @@ pub unsafe extern "C" fn __torajs_math_ceil(x: f64) -> f64 {
 /// NOT libc `round` (round half away from zero).
 ///
 /// `Math.round(2.5)` === `3` (both agree); `Math.round(-2.5)` === `-2`
-/// (spec) vs `-3` (libc). The pre-port C impl in `runtime_str.c` was
-/// specifically `floor(x + 0.5)` to preserve the spec behavior; we
+/// (spec) vs `-3` (libc). The spec behavior is
+/// `floor(x + 0.5)`; we
 /// replicate that bit-for-bit here so the port doesn't silently
 /// change negative-half rounding.
 ///

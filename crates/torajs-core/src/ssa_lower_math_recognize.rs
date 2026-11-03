@@ -11,7 +11,8 @@
 //! - `is_math_binary(fid)` — matches Math.{pow / min / max / atan2}.
 //!
 //! Callers use these to route from a generic call site into the
-//! specialized Math emit paths that map to LLVM intrinsics directly.
+//! specialized Math emit paths that map to dedicated SSA instructions
+//! or runtime calls directly.
 //!
 //! Method bodies are byte-for-byte preserved from the source; the
 //! sibling reaches LowerCtx fields via `impl<'a> super::LowerCtx<'a>`,

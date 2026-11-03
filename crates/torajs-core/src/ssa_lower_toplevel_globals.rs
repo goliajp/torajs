@@ -4,7 +4,7 @@
 //!
 //! A top-level `let X: T = init` whose type annotation parses to a
 //! primitive Copy type (I64 / F64 / Bool / I32) and whose initializer
-//! is NOT a literal becomes a real LLVM global slot — readable and
+//! is NOT a literal becomes a real data global slot — readable and
 //! writable from named-fn bodies via `GlobalRef + Load` / `+ Store`.
 //!
 //! Skipped (still scope to implicit main as a local):

@@ -30,8 +30,8 @@ pub enum BinOp {
     BitXor,
     Shl,
     Shr, // signed; JS `>>`
-    /// JS `>>>` — unsigned (logical) right shift. Lowered as LLVM
-    /// `lshr` rather than `ashr`; the typechecker still treats it as
+    /// JS `>>>` — unsigned (logical) right shift. Lowered as a
+    /// logical shift (`lshr`) rather than `ashr`; the typechecker still treats it as
     /// `Number → Number` (matches arithmetic Shr).
     UShr,
     LAnd, // logical &&  — short-circuits

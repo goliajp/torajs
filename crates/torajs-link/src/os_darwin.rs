@@ -13,8 +13,7 @@ pub(crate) const LIBSYSTEM_PATH: &str = "/usr/lib/libSystem.B.dylib";
 
 /// libSystem.B.dylib `current_version`, encoded as nibbles
 /// `X.Y.Z = (X<<16)|(Y<<8)|Z`. `1356.0.0` matches macOS 14+
-/// (verified via `otool -L` of an `ssa_inkwell`-built production
-/// binary at HEAD `cd546fa`).
+/// (verified via `otool -L` of a production binary at HEAD `cd546fa`).
 pub const LIBSYSTEM_CURRENT_VERSION: u32 = 1356u32 << 16;
 
 /// libSystem.B.dylib `compatibility_version` = `1.0.0` — the

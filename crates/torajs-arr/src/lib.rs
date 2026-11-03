@@ -1,8 +1,7 @@
 //! Array<T> + Array<Any> substrate for the torajs AOT TypeScript
 //! runtime.
 //!
-//! Layer-3 substrate of the architecture rewrite (`docs/architecture-
-//! rewrite.md` P4.1). Heap-allocated dynamic array with a refcounted
+//! Heap-allocated dynamic array with a refcounted
 //! universal heap header + `len` + `cap` + `slots[]`. Two sub-flavors
 //! (selected by `type_tag` + `FLAG_ARR_ANY`):
 //!
@@ -10,19 +9,7 @@
 //! - `Array<Any>` — slots are 16-byte tag/value pairs (boxed-Any)
 //!
 //! Pool-aware free — small-cap blocks (`cap ≤ ARR_POOL_PAYLOAD`) return
-//! to a thread-local LIFO pool; large blocks go straight to libc free.
-//! The pool itself lives in C (`runtime_str.c::arr_pool_*`) for now —
-//! P4.1+ ships ports of each public fn over time.
-//!
-//! ## Sub-step matrix (P4.1)
-//!
-//! | Phase   | Adds                                                |
-//! |---------|-----------------------------------------------------|
-//! | P4.1-a  | scaffold + ArrHeader layout + `__torajs_arr_drop`   |
-//! | P4.1-b  | basic ops: push / pop / get / set / len / alloc     |
-//! | P4.1-c  | iter (forEach/map/filter/reduce + ArrIter struct)   |
-//! | P4.1-d  | slice / concat / join / sort / reverse              |
-//! | ...     | (continued — Array surface is large; one family / step) |
+//! to a LIFO pool ([`pool`]); large blocks go straight to the allocator.
 //!
 //! ## Why `std`, not `no_std`
 //!
@@ -306,7 +293,7 @@ pub unsafe extern "C" fn __torajs_str_drop(_s: *mut core::ffi::c_void) {
 }
 
 // `__torajs_split_block_free_push` (called from `__torajs_arr_free`
-// in alloc.rs) is defined in runtime_str.c at `tr build` link time;
+// in alloc.rs) is defined in torajs-str, resolved at `tr build` link time;
 // no rlib provider, so a stub is required for cargo test linking.
 /// # Safety
 /// Never reached: a link-time stand-in that only satisfies the linker.

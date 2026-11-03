@@ -74,7 +74,7 @@ impl<'a> LowerCtx<'a> {
         // `any_box(4, str_ptr)` call: encode the bytes directly into a
         // NaN-box ShortStr u64 at compile time, then emit
         // IntToPtr(ConstI64(short_u64)) typed as Any. The dead StaticStrRef
-        // inst left behind is dropped by LLVM DCE (no side effects);
+        // inst left behind has no side effects and is dead code;
         // STATIC_LITERAL strings carry a no-op rc_dec path so any leftover
         // scope-end drop is also a no-op at runtime.
         if matches!(val_ty, Type::Str)

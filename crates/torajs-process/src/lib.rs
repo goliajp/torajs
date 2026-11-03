@@ -1,17 +1,16 @@
 //! `process.*` surface for the torajs AOT TypeScript runtime.
 //!
-//! Layer-3 substrate (P7.h-proc, 2026-05-24) — replaces the
-//! `process_*` family in `runtime_str.c`. Covers:
+//! Covers:
 //!
 //! - `process.exit(code)` — the exit syscall (no return)
 //! - `process.cwd() → string` — `fcntl(open("."), F_GETPATH, buf)`
 //!   via torajs-syscall (XNU has no `getcwd` syscall — the orthodox
 //!   libc impl is exactly this open/fcntl/close trio)
 //! - `process.env.NAME → string | undefined` — manual scan of the
-//!   `envp` pointer the LLVM-emitted `main` receives as its 3rd
+//!   `envp` pointer the compiled `main` receives as its 3rd
 //!   param (avoids the `_NSGetEnviron` / `getenv` libc dep)
 //! - `process.argv → string[]` — populated by `__torajs_argv_init`
-//!   at LLVM-emitted `main` entry
+//!   at the compiled `main` entry
 //! - `process.platform → string` — static `"darwin"` / `"linux"` / etc.
 //! - `process.stdout.write(str)` — libc `printf` (shared stdio buffer)
 //! - `process.stderr.write(str)` — libc `write(2)` direct to fd 2
@@ -335,14 +334,14 @@ pub unsafe extern "C" fn __torajs_process_platform() -> *mut u8 {
     unsafe { alloc_str(p) }
 }
 
-/// `argc` and `argv` captured at LLVM-emitted `main` entry. Written
+/// `argc` and `argv` captured at the compiled `main` entry. Written
 /// once, before any reader: `ARGV` is stored first and `ARGC`
 /// published after it, so a reader that loads `ARGC` with acquire
 /// sees the matching `argv` (and a count of 0 before the entry ran).
 static ARGC: AtomicI32 = AtomicI32::new(0);
 static ARGV: AtomicPtr<*mut c_char> = AtomicPtr::new(core::ptr::null_mut());
 
-/// The `envp` pointer captured at LLVM-emitted `main` entry, used by
+/// The `envp` pointer captured at the compiled `main` entry, used by
 /// `__torajs_process_getenv` to walk the environment without pulling
 /// `_NSGetEnviron` / libc `getenv` into the user binary.
 static ENVP: AtomicPtr<*mut c_char> = AtomicPtr::new(core::ptr::null_mut());

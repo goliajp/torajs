@@ -18,9 +18,8 @@
 //! matches because Dog is in Animal's descendant set.
 //!
 //! The descendant tag set is a small `Vec<u32>` emitted as an
-//! `ICmp::Eq` + `Or`-chain. LLVM converts it into a switch table for
-//! hierarchies past a threshold; for typical 1-3 class hierarchies
-//! the chain is shorter than a switch table.
+//! `ICmp::Eq` + `Or`-chain; for typical 1-3 class hierarchies the
+//! chain is shorter than a switch table.
 //!
 //! Four dispatch layers tried in source order:
 //!

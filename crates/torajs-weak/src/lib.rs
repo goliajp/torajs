@@ -1,16 +1,15 @@
 //! Weak-reference family (WeakRef + WeakMap + WeakSet) substrate
 //! for the torajs AOT TypeScript runtime.
 //!
-//! Layer-3 substrate of the architecture rewrite (`docs/architecture-
-//! rewrite.md` P4.3'). Houses three observed-reference containers
+//! Houses three observed-reference containers
 //! that share a single process-global target → observer registry:
 //!
 //! - `WeakRef<T>` — 16-byte heap struct: universal header + `target`
 //!   pointer (NULL after target reclamation). `wr.deref()` returns
 //!   the target with strong rc bumped, or null.
-//! - `WeakMap<K, V>` (P4.3'-c, pending) — keys are observed; entries
+//! - `WeakMap<K, V>` ([`weakmap`]) — keys are observed; entries
 //!   auto-evict when the key's strong rc transitions to zero.
-//! - `WeakSet<K>` (P4.3'-d, pending) — same shape, value-less.
+//! - `WeakSet<K>` — same shape, value-less.
 //!
 //! ## Why split from torajs-collections
 //!
@@ -23,23 +22,12 @@
 //! crate boundary keeps strong-ref collection invariants from leaking
 //! into the weak-ref / registry path.
 //!
-//! ## Sub-step matrix (P4.3')
+//! ## Contents
 //!
-//! | Phase     | Adds                                                  |
-//! |-----------|-------------------------------------------------------|
-//! | P4.3'-a   | scaffold + `WeakRef` layout + create/deref/drop       |
-//! | P4.3'-b   | WeakRef remaining ops + registry port to Rust         |
-//! | P4.3'-c   | WeakMap port (~253 C LOC)                             |
-//! | P4.3'-d   | WeakSet port (~176 C LOC)                             |
-//! | P4.3'-e   | shared registry consolidation + nuke 3 runtime_weak*.c|
-//!
-//! ## What's in C still (P4.3'-a)
-//!
-//! For this first cut only the three owner-side WeakRef fns
-//! (`create` / `deref` / `drop`) are in Rust. The shared registry
-//! (`g_buckets`, `registry_register`, `registry_deregister`,
-//! `target_dying`) remains in `runtime_weakref.c` — Rust calls into
-//! it via `extern "C"`. P4.3'-b consolidates the registry into Rust.
+//! - `WeakRef` layout + create / deref / drop
+//! - the shared registry ([`registry`]: `registry_register`,
+//!   `registry_deregister`, `target_dying`)
+//! - WeakMap ([`weakmap`]) and WeakSet ([`weakset`])
 //!
 //! ## Why `std`, not `no_std`
 //!
@@ -128,7 +116,7 @@ pub extern "C" fn __torajs_subclass_drop_entry(_p: *mut core::ffi::c_void) {}
 #[unsafe(no_mangle)]
 pub extern "C" fn __torajs_kept_clear_install(_clear: unsafe extern "C" fn()) {}
 
-// `__torajs_value_drop_heap` comes from `runtime_str.c` at `tr build`
+// `__torajs_value_drop_heap` comes from torajs-value-drop at `tr build`
 // link time — stubbed for cargo test (used by weakmap::set/delete/
 // invalidate_key/drop paths).
 /// # Safety

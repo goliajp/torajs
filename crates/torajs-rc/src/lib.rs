@@ -4,9 +4,7 @@
 //! Layer 1 of the torajs runtime crate stack: every refcounted heap
 //! value carries a [`HeapHeader`] at offset 0; assignment paths call
 //! `inc_ref()`, drop paths call `dec_ref()` to decide whether to
-//! free + walk children. The C-side substrate (previously inline
-//! `__torajs_rc_inc` / `__torajs_rc_dec` in `runtime_str.c`) is
-//! replaced by this crate; the FFI surface (the
+//! free + walk children. The FFI surface (the
 //! `__torajs_rc_inc` / `__torajs_rc_dec` symbols toolchain-emitted
 //! code calls) is preserved exactly via the
 //! [`__torajs_rc_inc`] / [`__torajs_rc_dec`] thin shims at the
@@ -83,14 +81,14 @@
 //     workspace `[profile.test]` / `[profile.release]` panic
 //     settings, so no_std staticlib + precompiled core =
 //     "unwinding panics not supported without std" error.
-//  2. Multiple Layer-1 no_std staticlibs each defining their own
+//  2. Multiple no_std staticlibs each defining their own
 //     `#[panic_handler]` conflict on the lang item.
 //
 // Accepting std-flavored staticlibs is the practical answer. The
 // `rust_begin_unwind` duplicate between multiple std-bearing
-// staticlibs is suppressed at user-binary link time by
-// `cc -flto` (LLVM's archive linker tolerates the symbol
-// overlap), so every `tr build` user binary links cleanly. Note
+// staticlibs is tolerated at user-binary link time: torajs-link
+// pulls archive members on demand and does not reject the
+// overlap, so every `tr build` user binary links cleanly. Note
 // that `cargo test --workspace --release` still hits a duplicate
 // at the in-process Rust test binary link — per-crate testing
 // (`cargo test -p <crate> --release`) is the acceptance gate
@@ -463,7 +461,7 @@ impl HeapHeader {
     /// the actual defect).
     ///
     /// `--cfg torajs_rc_underflow_detect` reports each one to stderr
-    /// so `hardev/autorun/rc_underflow_scan.sh` can attribute it to a
+    /// so an underflow scan over the conformance cases can attribute it to a
     /// case. Without the flag [`report_underflow`] is an empty body
     /// taking no arguments it reads — the branch lives inside it, not
     /// here, so the hot path has nothing to optimize away.
@@ -562,8 +560,8 @@ mod tests {
 
     #[test]
     fn flag_bits_are_disjoint_and_match_c_constants() {
-        // The C side uses literal `#define`s; this is the parity
-        // check against runtime_str.c bit positions.
+        // ssa_lower emits these bit positions as literals; this
+        // pins them.
         assert_eq!(FLAG_SPLIT_BLOCK, 2);
         assert_eq!(FLAG_STATIC_LITERAL, 4);
         assert_eq!(FLAG_ARR_ANY, 8);

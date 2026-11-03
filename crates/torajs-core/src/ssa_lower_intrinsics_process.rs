@@ -9,7 +9,7 @@
 //! - `process_platform() -> Str` — `process.platform`
 //! - `process_getenv(name) -> Str` — `process.env[name]`
 //! - `argv_init(argc, argv, envp) -> Void` — called once at the start
-//!   of main with the LLVM-widened argc/argv/envp params; stores them
+//!   of main with the argc/argv/envp params; stores them
 //!   into runtime globals. envp is null on WASI
 //!   (`__main_argc_argv` is 2-param); the entry-block wrapper
 //!   forwards a const-null ptr in that case so the call site stays

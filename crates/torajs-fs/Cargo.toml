@@ -1,23 +1,23 @@
 [package]
 name = "torajs-fs"
-description = "Synchronous filesystem substrate for the torajs AOT TypeScript runtime — readFileSync / writeFileSync / appendFileSync / existsSync / mkdirSync / unlinkSync / statSync.size / readdirSync. Path bytes flow through tora Str; bodies return as Str. Layer-3 substrate (P7.d); replaces runtime_str.c's fs_* family."
+description = "Synchronous filesystem substrate for the torajs AOT TypeScript runtime — readFileSync / writeFileSync / appendFileSync / existsSync / mkdirSync / unlinkSync / statSync.size / readdirSync. Path bytes flow through tora Str; bodies return as Str."
 keywords = ["torajs", "filesystem", "fs", "runtime", "ffi"]
 categories = ["filesystem", "no-std"]
 readme = "README.md"
-documentation = "https://docs.rs/torajs-fs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
+publish = false
 
 [lints]
 workspace = true
 
 # Dual emit: `rlib` for cargo workspace + unit tests; `staticlib`
 # emits libtorajs_fs.a so the in-house link pipeline (torajs-link) bakes it into every
-# `tr build` AOT user binary alongside the other Layer-1+ staticlibs.
+# `tr build` AOT user binary alongside the other runtime staticlibs.
 [lib]
 crate-type = ["rlib", "staticlib"]
 
@@ -30,8 +30,8 @@ crate-type = ["rlib", "staticlib"]
 # remaining std::fs callers (unlink/mkdir/stat/readdir) migrate in
 # step 3. Cross-tier extern calls (str_alloc_pooled, arr_alloc,
 # arr_push, panic) resolve at `tr build` link time against
-# libtorajs_str.a + libtorajs_arr.a + runtime_str.c — same pattern as
-# the other Layer-3 sub-crates.
+# libtorajs_str.a + libtorajs_arr.a + libtorajs_panic.a — same pattern
+# as the other runtime crates.
 torajs-syscall = { path = "../torajs-syscall" }
 
 [dev-dependencies]

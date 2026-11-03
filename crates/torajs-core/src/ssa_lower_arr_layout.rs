@@ -372,9 +372,7 @@ impl<'a> LowerCtx<'a> {
     /// first time `Array.from(<any[]>)` ran (the ctor rest relay).
     ///
     /// `start` and `end` are i64 SSA operands (slot indices, not byte
-    /// offsets). Generates an SSA `for (i = start; i < end; i++)` loop;
-    /// LLVM mem2reg + loop opts collapse it to whatever the target ISA
-    /// likes best.
+    /// offsets). Generates an SSA `for (i = start; i < end; i++)` loop.
     pub(crate) fn emit_arr_rc_inc_range(
         &mut self,
         arr: Operand,

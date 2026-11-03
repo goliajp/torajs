@@ -1,8 +1,5 @@
 //! `__torajs_arr_drop` — rc-aware drop for Array heap blocks.
 //!
-//! Port of `ssa_inkwell::define_arr_drop` (IR-emitted before P4.1-a;
-//! now a Rust extern with identical semantics).
-//!
 //! Semantics (mirror IR shape 1:1):
 //! 1. NULL → no-op
 //! 2. Flags has `FLAG_STATIC_LITERAL` → no-op (`.rodata`-baked arrays
@@ -34,7 +31,7 @@ use crate::props::__torajs_arrprops_drop_entry;
 const ANY_SLOT_BYTES: usize = 8;
 
 unsafe extern "C" {
-    /// Cross-tier — runtime_str.c's universal heap value dropper.
+    /// Cross-crate — torajs-value-drop's universal heap value dropper.
     /// Used by `__torajs_arr_drop_any` to release each ANY_HEAP slot's
     /// child value before freeing the outer block.
     fn __torajs_value_drop_heap(p: *mut c_void);
@@ -201,7 +198,6 @@ pub unsafe extern "C" fn __torajs_arr_drop_scalar(p: *mut c_void) {
 /// releases each cell-tagged heap value (via the NaN-box-safe
 /// `value_drop_heap`), then frees the outer block.
 ///
-/// Port of `runtime_str.c::__torajs_arr_drop_any` (P4.1-e, 2026-05-23).
 /// Same NULL/STATIC_LITERAL/rc_dec gates as [`__torajs_arr_drop`], plus
 /// the per-slot heap-child walker. Array<Any> bypasses the regular
 /// cap-matched pool (different stride) → libc `free` direct rather

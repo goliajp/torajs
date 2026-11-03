@@ -49,6 +49,6 @@ is not a hot path).
 
 ## License
 
-Apache-2.0 OR MIT.
+MIT OR Apache-2.0.
 
 [torajs]: https://torajs.com

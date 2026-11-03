@@ -1,6 +1,6 @@
 [package]
 name = "torajs-math"
-description = "Self-hosted libm for the torajs AOT TypeScript runtime — IEEE-754 fmod / pow / exp / log / sin / cos / ... textbook-port polynomials. 0 Cargo deps, no_std. Backs Math.* intrinsics and the LLVM-emitted f64 `frem` (fmod) call so user binaries link without libSystem libm."
+description = "Self-hosted libm for the torajs AOT TypeScript runtime — IEEE-754 fmod / pow / exp / log / sin / cos / ... textbook-port polynomials. 0 Cargo deps. Backs Math.* intrinsics and the f64 remainder (`fmod`) the code generator calls, so user binaries link without libSystem libm."
 keywords = ["torajs", "libm", "math", "no-std", "no-libc"]
 categories = ["no-std", "mathematics"]
 version.workspace = true

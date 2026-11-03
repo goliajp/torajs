@@ -1,8 +1,7 @@
 //! Bridge to torajs-str's allocator — extern decl only.
 //!
-//! torajs-num is a Layer-2 sibling of torajs-str (per architecture-
-//! rewrite.md DAG: Layer-N → Layer-(N-1) only, same-layer cross
-//! deps forbidden), so we declare the alloc fn as a C-ABI extern
+//! torajs-num takes no Cargo dep on torajs-str, so we declare the
+//! alloc fn as a C-ABI extern
 //! instead of adding torajs-str as a Cargo dep. At `tr build` /
 //! `tr run` link time the symbol resolves against libtorajs_str.a;
 //! for `cargo test` we provide a `#[cfg(test)]` stub in [`crate`]

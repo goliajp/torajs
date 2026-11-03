@@ -3,7 +3,7 @@
 //!
 //! Two entry points:
 //! - [`__torajs_bigint_drop`] — direct free without rc check.
-//!   Called by `runtime_str.c`'s `value_drop_heap` dispatch for
+//!   Called by torajs-value-drop's `value_drop_heap` dispatch for
 //!   the `TAG_BIGINT` arm AFTER `__torajs_rc_dec` returned 1
 //!   (last owner). Don't call from binding-drop sites.
 //! - [`__torajs_bigint_drop_rc`] — rc-aware drop. Decrements

@@ -58,5 +58,4 @@ Run `tr --help` for the full list at the version you have.
 
 ## License
 
-Workspace-internal. Depends on `torajs-core` (which depends on
-`inkwell` + `llvm-sys`), so not crates.io-publishable.
+Workspace-internal, not published to crates.io (`publish = false`).

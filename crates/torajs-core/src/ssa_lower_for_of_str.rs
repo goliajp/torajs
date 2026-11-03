@@ -239,9 +239,8 @@ pub(crate) fn lower(
 
 /// P11.4 helper — compute `adv = (code_point_at(src, i) > 0xFFFF) ? 2 : 1`
 /// in the current block. `i_val` must be the already-loaded i64
-/// index value (NOT an i_slot pointer — that was an earlier bug
-/// that surfaced as `load i64, <i64-value>` and tripped inkwell's
-/// PointerValue verifier). Returns the i64 SSA value for `adv`.
+/// index value (NOT an i_slot pointer — loading through an i64
+/// value is ill-typed). Returns the i64 SSA value for `adv`.
 fn emit_advance(ctx: &mut LowerCtx, src_op: Operand, i_val: Operand) -> ValueId {
     let cp = ctx.f.append_inst(
         ctx.cur_block,

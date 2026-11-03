@@ -32,6 +32,9 @@ fn reset_slot() {
 
 #[test]
 fn throw_check_happy_path_100k_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // BUDGETS.md target: 100k polls ≤ 200 µs (~2 ns/call).
     // CI budget: 1 ms (5× headroom).
     reset_slot();
@@ -54,6 +57,9 @@ fn throw_check_happy_path_100k_under_budget() {
 
 #[test]
 fn throw_set_take_cycle_100k_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // BUDGETS.md target: 100k cycles ≤ 3 ms (cold path).
     // CI budget: 15 ms (5× headroom).
     reset_slot();

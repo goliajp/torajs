@@ -1,4 +1,4 @@
-//! `Object.is(a, b)` for f64 args — port of `runtime_str.c` L818.
+//! `Object.is(a, b)` for f64 args.
 //!
 //! ES §7.2.10 SameValue: behaves like `===` except (i) NaN is the
 //! same value as NaN, and (ii) +0 and -0 are different values.

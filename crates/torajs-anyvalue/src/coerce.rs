@@ -54,9 +54,8 @@ const FLAG_SUBSTR_ANY: u16 = (1 << 0) | (1 << 10);
 /// - `Undef` → `"undefined"` (per ES §7.1.17.1)
 /// - `Bool` → `"true"` / `"false"`
 /// - `I64` → decimal print
-/// - `F64` → IEEE pretty-print (`f64::to_string`-like via the C
-///   helper, kept C through Layer-2 so format semantics stay
-///   identical to bun's `console.log`)
+/// - `F64` → IEEE pretty-print (`__torajs_f64_to_str` in torajs-num,
+///   whose format semantics match bun's `console.log`)
 /// - `Heap` + `Tag::Str` → rc_inc the same Str pointer + return
 ///   (no new alloc; caller owns one ref)
 /// - `Heap` + other tag → `"[object]"` placeholder until P3 lands

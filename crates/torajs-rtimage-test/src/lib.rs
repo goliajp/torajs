@@ -13,4 +13,4 @@
 /// torajs-core) has written its archive, and registers every archive
 /// in this crate's dep-info, so a runtime edit rebuilds the image.
 pub static TORAJS_RUNTIME_IMAGE: &[u8] =
-    torajs_core::runtime_staticlib_envs!(torajs_rtimage_macro::runtime_image);
+    torajs_core::runtime_staticlib_envs!(torajs_rtlinked_macro::runtime_reachable_image);

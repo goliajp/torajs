@@ -13,24 +13,6 @@ Hot path. Per-op budgets per the bench corpus.
 | `arr.slice` | Warm | ~50-100 ns + memcpy |
 | `arr.sort` | Cold (per call) | O(n log n) |
 
-## Cross-TU IR alwaysinline (critical)
-
-Three fns must remain in **inkwell-emitted alwaysinline IR** to avoid
-the `bl + ret` cross-TU overhead that dominates hot push/pop/shift
-loops:
-
-- `__torajs_arr_push` (187 LOC IR)
-- `__torajs_arr_shift` (4-memory-op)
-- `__torajs_arr_push_unchecked` (5-instr)
-
-These ALSO exist as `extern "C"` in this crate's staticlib for cross-
-sub-crate Rust callers (fs / process / promise / regex). The
-linkage = Internal for the IR-emitted variant means LLVM picks the
-local definition for user-code call sites — eliminating the call
-boundary.
-
-See `crates/torajs-core/src/ssa_inkwell.rs` for the IR builders.
-
 ## What's NOT budgeted
 
 - **Sort algorithm** is delegated to `core::sort_unstable` for

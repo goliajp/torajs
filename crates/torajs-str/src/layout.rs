@@ -272,8 +272,7 @@ mod tests {
     #[test]
     fn packed_header_layout_matches_c_latin1() {
         // refcount=1 in low 32 bits, type_tag=0 (Str) at [32:48],
-        // flags=IS_LATIN1 at [48:64] when is_latin1=true. Mirrors
-        // runtime_str.c __TORAJS_STR_HEADER_INIT post-S1.
+        // flags=IS_LATIN1 at [48:64] when is_latin1=true.
         let w = packed_header_init(true);
         assert_eq!((w & 0xFFFF_FFFF) as u32, 1, "refcount");
         assert_eq!(((w >> 32) & 0xFFFF) as u16, Tag::Str as u16, "tag");

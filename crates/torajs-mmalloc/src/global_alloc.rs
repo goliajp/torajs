@@ -4,7 +4,7 @@
 //! Layer 1 sized API (`core::alloc_sized` / `core::free_sized`).
 //!
 //! Without this, every Rust `Box::new` / `Vec::push` / `String::from`
-//! inside the Layer-1+ staticlib chain falls back to
+//! inside the runtime staticlibs falls back to
 //! `std::alloc::System` → libc `_malloc` / `_free` / `_realloc` /
 //! `_posix_memalign`.
 //!
@@ -143,8 +143,7 @@ fn align_up_with_header(raw: usize, align: usize) -> usize {
 // **not** declared here. Rust emits the `__rust_alloc_*` shim
 // inside every staticlib that holds the marker; declaring it in
 // mmalloc alongside the default fallback in `torajs-panic-runtime`
-// (which the LLVM-era link step force-loaded first; torajs-link
-// resolves it through the archive worklist now) collides
+// (torajs-link resolves it through the archive worklist) collides
 // at user-binary link time. The single-marker site is
 // `torajs-panic-runtime` active mode — it `extern "C"`-routes the
 // shim to `__torajs_libc_malloc / _free / _realloc` exported here,

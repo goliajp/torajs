@@ -39,9 +39,7 @@
 //!
 //! [`iter::__torajs_split_iter_init`] initializes a caller-provided
 //! 48-byte stack struct holding `(parent, sep, pos, exhausted)`; it
-//! borrows both strings, so there is no teardown call. `__torajs_split_iter_next` was LLVM-IR
-//! emitted (`define_split_iter_next`) until the P3.1-g
-//! consolidation into Rust ([`ops`]).
+//! borrows both strings, so there is no teardown call.
 
 mod byte_sep;
 mod count;

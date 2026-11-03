@@ -1,8 +1,8 @@
 //! Bridge to torajs-str's allocator — extern decl only.
 //!
-//! torajs-arr is Layer-3 architecturally but reaches into Str layout
-//! for `arr.join` / `arr_print_str` etc. Layer-3 → Layer-2 Cargo deps
-//! are NOT forbidden by the DAG, but routing through `extern "C"`
+//! torajs-arr reaches into Str layout for `arr.join` /
+//! `arr_print_str` etc. A Cargo dep on torajs-str is allowed, but
+//! routing through `extern "C"`
 //! resolution at link time matches the pattern used by
 //! `torajs-num::str_bridge` and `torajs-bigint::str_bridge` and keeps
 //! the dep tree symmetric across all Str-consuming sub-crates.

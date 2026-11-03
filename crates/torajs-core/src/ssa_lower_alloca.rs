@@ -30,9 +30,8 @@ impl<'a> LowerCtx<'a> {
     /// loads happen on multiple control-flow predecessors that share no
     /// dominator other than entry — e.g. `__pending_break` /
     /// `__pending_continue` flags, where the lazy alloca otherwise lands
-    /// in the break-block (which doesn't dominate the finally-tail
-    /// fall-through path) and LLVM rejects with "Instruction does not
-    /// dominate all uses".
+    /// in the break-block, which doesn't dominate the finally-tail
+    /// fall-through path that uses it.
     pub(crate) fn alloca_in_entry(&mut self, ty: Type, name: Option<&str>) -> ValueId {
         self.f
             .append_inst(BlockId(0), InstKind::Alloca(ty), Type::Ptr, name)
@@ -47,7 +46,7 @@ impl<'a> LowerCtx<'a> {
     /// (a may-throw call / bigint op) moves forward — that block won't
     /// dominate the drop's load and codegen rejects ("unmapped SSA
     /// value" — the backend maps values in block-insertion order).
-    /// Entry-hoisting refcounted slots is the standard LLVM shape (all
+    /// Entry-hoisting refcounted slots is the standard clang shape (all
     /// allocas in entry; mem2reg promotes them) and removes the whole
     /// fragility class. Copy slots have no scope-end drop, so they keep
     /// the cheaper in-place alloca (no behavior change for them).
@@ -60,9 +59,8 @@ impl<'a> LowerCtx<'a> {
             // stack-uninit bytes; the scope-end / main-exit drop walk
             // then calls `rc_dec` on garbage and SIGSEGVs. NULL is
             // the rc-dec NULL-guard sentinel — drops on it are
-            // no-ops, mirroring the OLD LLVM pipeline's behaviour
-            // where the LLVM mem2pass turns the alloca into an SSA
-            // phi initialized to `null` in the entry block.
+            // no-ops, the same as mem2reg turning the alloca into an
+            // SSA phi initialized to `null` in the entry block.
             //
             // Cheap: one store per refcounted let / const binding,
             // overwritten by the normal-path assignment. Bool flags
