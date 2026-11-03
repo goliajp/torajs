@@ -2,16 +2,16 @@
 //! §20.5.1 `class Error` and the §20.5.5 NativeError subclass shape,
 //! plus the two expression mints their ctors share.
 //!
-//! Split out of [`super::inject_builtin_classes`] verbatim in
+//! Split out of [`super`] verbatim in
 //! rotation 604. That file answers *which* classes a program gets and
 //! where they are spliced; this one answers *what one of them is
 //! made of*. It was 211 of the file's 500 lines, and the file was at
 //! the size limit exactly — the shadow test the same rotation had to
 //! widen had nowhere to go.
 
-use super::inject_builtin_classes_cause::{build_install_cause, build_options_param};
-use super::inject_builtin_classes_message::build_message_install;
-use super::{Ast, ClassCtor, ClassMethod, Expr, ExprId, Param, Stmt, Visibility};
+use super::cause::{build_install_cause, build_options_param};
+use super::message::build_message_install;
+use crate::ast::{Ast, ClassCtor, ClassMethod, Expr, ExprId, Param, Stmt, Visibility};
 
 /// Synthetic root `class Error { message: string; name: string;
 /// constructor(message: string) { this.message = message;

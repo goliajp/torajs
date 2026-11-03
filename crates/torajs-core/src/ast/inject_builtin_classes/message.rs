@@ -1,12 +1,12 @@
 //! §20.5.1.1 step-3 `message` install for the injected Error root
-//! ctor — sibling of `inject_builtin_classes` (the parent file sat at
+//! ctor — a child of `inject_builtin_classes` (the parent file sat at
 //! the 500-line limit; the cause face lives in
-//! `inject_builtin_classes_cause`, the data-param subclasses in
-//! `inject_builtin_classes_data`, and the message-coercion builder
+//! `cause`, the data-param subclasses in
+//! `data`, and the message-coercion builder
 //! here).
 
-use super::inject_builtin_classes_build::build_absent_sentinel;
-use super::{Ast, BinOp, Expr, ExprId, Stmt};
+use super::build::build_absent_sentinel;
+use crate::ast::{Ast, BinOp, Expr, ExprId, Stmt};
 
 /// §20.5.1.1 step 3 — the `this.message` install, single copy here in
 /// the root ctor (subclasses forward through `super`). A three-arm

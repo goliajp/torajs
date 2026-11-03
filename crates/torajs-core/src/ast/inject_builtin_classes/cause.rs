@@ -1,15 +1,15 @@
 //! §20.5.8.1 InstallErrorCause — the `options` / `cause` face shared
-//! by every synthesized Error ctor. Sibling of
+//! by every synthesized Error ctor. A child of
 //! `inject_builtin_classes` (the parent sat at 413 lines and this
 //! family would have carried it past the 500 limit), on the same
-//! split as `inject_builtin_classes_data`: one spec section, one
+//! split as `data`: one spec section, one
 //! file.
 //!
 //! `Error`'s ctor holds the single copy of the test; the NativeError
 //! subclasses and the data-carrying ones (AggregateError /
 //! SuppressedError) only forward `options` to it through `super`.
 
-use super::{Ast, BinOp, Expr, ExprId, Param, Stmt};
+use crate::ast::{Ast, BinOp, Expr, ExprId, Param, Stmt};
 
 /// §20.5.8.1 — the `options` param every Error ctor accepts after
 /// `message`, defaulting to `undefined` (`Expr::Ident("undefined")`

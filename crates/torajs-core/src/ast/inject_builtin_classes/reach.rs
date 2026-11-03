@@ -30,7 +30,7 @@
 //! the three doors above (catch binding, rejection handler, or a
 //! named Error the program constructed itself).
 
-use super::ast_def::Ast;
+use crate::ast::Ast;
 use crate::ast::Expr;
 
 /// True when any of the observation doors is open — the caller

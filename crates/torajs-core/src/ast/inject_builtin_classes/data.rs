@@ -1,9 +1,9 @@
 //! §20.5.7 / §20.5.8 data-carrying Error subclass synthesis —
-//! sibling of `inject_builtin_classes` (the parent file sat at 496
+//! a child of `inject_builtin_classes` (the parent file sat at 496
 //! lines; the shared one-shape builder stays there, the data-param
 //! variant lives here).
 
-use super::{Ast, ClassCtor, Expr, Param, PropKey, Stmt};
+use crate::ast::{Ast, ClassCtor, Expr, Param, PropKey, Stmt};
 
 /// §20.5.7 AggregateError / §20.5.8 SuppressedError — the two
 /// standard Error subclasses whose constructors carry own DATA
@@ -119,9 +119,7 @@ pub(super) fn build_error_data_subclass(
         default: Some(msg_default),
         is_rest: false,
     });
-    params.push(super::inject_builtin_classes_cause::build_options_param(
-        ast,
-    ));
+    params.push(super::cause::build_options_param(ast));
 
     let parent_ident = ast.add_expr(Expr::Ident("Error".to_string()));
     let decl_id = ast.mint_class_decl_id();

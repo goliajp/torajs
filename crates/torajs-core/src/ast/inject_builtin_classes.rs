@@ -11,20 +11,26 @@
 //! hierarchy; each subclass gated on reference/implied/runtime-thrown
 //! minus user-shadowing).
 //!
-//! Four siblings carry the pieces that would push this file past
-//! the 500-line limit: `inject_builtin_classes_build` (the root
+//! Four child modules carry the pieces that would push this file past
+//! the 500-line limit: `build` (the root
 //! `class Error` and the NativeError subclass shape, plus the two
 //! expression mints their ctors share),
-//! `inject_builtin_classes_cause` (§20.5.8.1, the `options` /
-//! `cause` face every ctor accepts), `inject_builtin_classes_data`
+//! `cause` (§20.5.8.1, the `options` /
+//! `cause` face every ctor accepts), `data`
 //! (§20.5.7 / §20.5.8, the subclasses whose ctors carry own data
-//! params ahead of `message`) and `inject_builtin_classes_message`
+//! params ahead of `message`) and `message`
 //! (§20.5.1.1 step 3, the root ctor's message coercion +
 //! own-absence install).
 
-use super::inject_builtin_classes_build::{build_error_class, build_error_subclass};
-use super::inject_builtin_classes_reach::instance_shape_observable;
+mod build;
+mod cause;
+mod data;
+mod message;
+mod reach;
+
 use super::{Ast, Expr, Stmt};
+use build::{build_error_class, build_error_subclass};
+use reach::instance_shape_observable;
 
 /// P4.6 / P7.1 — inject built-in class declarations for `Error` and
 /// its four standard subclasses (`TypeError` / `RangeError` /
@@ -260,16 +266,12 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
         ast.injected_error_classes.insert((*n).to_string());
     }
     for (n, data_params) in &want_data {
-        injected.push(
-            super::inject_builtin_classes_data::build_error_data_subclass(ast, n, data_params),
-        );
+        injected.push(data::build_error_data_subclass(ast, n, data_params));
         // §20.5.8 — SuppressedError's ctor length is 3 despite the
         // all-optional params (RFC 20260809 B6 residual); the
         // override statement runs after its class decl.
         if *n == "SuppressedError" {
-            injected.push(super::inject_builtin_classes_data::build_length_override(
-                ast, n, 3.0,
-            ));
+            injected.push(data::build_length_override(ast, n, 3.0));
         }
         ast.injected_error_classes.insert((*n).to_string());
     }
