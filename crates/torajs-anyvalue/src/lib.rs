@@ -1,12 +1,9 @@
 //! Boxed `Type::Any` value primitives for the torajs AOT TypeScript
 //! runtime.
 //!
-//! Layer-1 substrate built on [`torajs-rc`]. Originally replaced the
-//! C-side `Any` ABI defined in the pre-rewrite `runtime_str.c`
-//! (`P2.3-a` of the architecture rewrite). Step 7 NaN-box AnyValue
-//! cutover replaced the heap `AnyBox` ABI with a u64 immediate
+//! Built on [`torajs-rc`]. An `any` value is a u64 immediate
 //! carrying a NaN-box payload —
-//! the FFI surface ssa_lower binds against is now the
+//! the FFI surface ssa_lower binds against is the
 //! `__torajs_anyv_*` family in [`nanbox_ffi`] / [`nanbox_encode`].
 //!
 //! ## What `AnyBox` is
@@ -45,8 +42,7 @@
 //!   the box holds. The materialization is one-way (read-only —
 //!   the box stays the source of truth); it gives downstream Rust
 //!   sub-crates a `match`-able value for pretty-printing,
-//!   strict-eq, etc. (`AnyView` was renamed from `AnyValue` in
-//!   Step 7b — the `AnyValue` symbol is now the NaN-box u64
+//!   strict-eq, etc. (the `AnyValue` symbol is the NaN-box u64
 //!   immediate alias defined in [`nanbox`].)
 //! - **[`AnyBox::alloc`]** is the Rust-native constructor. Returns
 //!   `NonNull<AnyBox>`. Heap-tagged children get `rc_inc`'d at
@@ -68,19 +64,16 @@
 //! When the box wraps a `*mut HeapHeader` (`tag == Heap`), drop has
 //! to walk that child via the per-type drop dispatch (a Str drop
 //! frees its bytes pool slot, an Arr drop walks slots, etc.). The
-//! dispatch table currently lives in C (`__torajs_value_drop_heap`
-//! in runtime_str.c) and is the work item of P3-onwards. Until
-//! then, `drop_owned` calls into that C symbol via an `extern "C"`
-//! decl — that is a temporary cross-language call, NOT a "C 壳" in
-//! the design sense (the design here is fully Rust; the call into
-//! C is a Layer-3 dependency that the rewrite hasn't reached yet).
+//! dispatch table lives in torajs-value-drop
+//! (`__torajs_value_drop_heap`); `drop_owned` calls it through an
+//! `extern "C"` decl bound at link time.
 
 #![feature(optimize_attribute)]
 
 // Plain `std` crate, matching `torajs-rc`. See that crate's header for the full rationale —
 // short version: `cargo test` + dual `crate-type = ["rlib", "staticlib"]` + `no_std` combine
 // to a precompiled-core panic-strategy mismatch that has no clean fix on stable. std
-// staticlibs link cleanly at `tr build` time (cc + LLVM-LTO dedup tolerates std symbol
+// staticlibs link cleanly at `tr build` time (torajs-link tolerates std symbol
 // overlap between Rust-emitted .a's).
 
 use std::ffi::c_void;
@@ -401,8 +394,7 @@ pub fn payload_rc_inc(tag: i64, value: i64) {
 //     AnyValue hits rc 0.
 //   - `__torajs_str_eq` — Str byte-equality fast path. Used by
 //     [`AnyView::strict_eq`] / `__torajs_anyv_strict_eq` when
-//     both heap pointers are Tag::Str. Stays in C until the
-//     `torajs-str` rewrite (Layer-2 sub-phase).
+//     both heap pointers are Tag::Str. Defined in torajs-str.
 // ============================================================
 
 unsafe extern "C" {
@@ -415,8 +407,8 @@ unsafe extern "C" {
     fn __torajs_str_eq(a: *const u8, b: *const u8) -> i64;
     // P2.3-c — Str-formatting helpers used by `AnyView::to_str` /
     // `__torajs_anyv_to_str`. Each returns a freshly-owned Str
-    // (refcount=1) the caller must drop. The implementations stay
-    // in runtime_str.c through the Layer-2 (`torajs-str`) rewrite.
+    // (refcount=1) the caller must drop. Defined in torajs-str /
+    // torajs-num, bound at link time.
     pub(crate) fn __torajs_null_to_str() -> *mut c_void;
     pub(crate) fn __torajs_undefined_to_str() -> *mut c_void;
     pub(crate) fn __torajs_bool_to_str(b: i32) -> *mut c_void;
@@ -424,15 +416,14 @@ unsafe extern "C" {
     pub(crate) fn __torajs_f64_to_str(n: f64) -> *mut c_void;
     pub(crate) fn __torajs_str_alloc_pooled(len: u64) -> *mut u8;
     // P2.3-d.1 — Str → IEEE 754 number parser per ES §7.1.4.1.5.
-    // Reads the Str byte layout starting at the header. Stays in C
-    // until the Layer-2 `torajs-str` rewrite ports `strtod` + the
-    // ES whitespace / hex / Infinity grammar.
+    // Reads the Str byte layout starting at the header. Defined in
+    // torajs-str (`to_number.rs`).
     pub(crate) fn __torajs_str_to_number(p: *const c_void) -> f64;
     // P2.3-d.4 — Str concatenation per ES §13.15.3 step b.iv. Reads
     // both Str layouts (header + len + bytes), allocates a fresh
     // pooled Str, copies left then right bytes into it; returns a
     // freshly-owned Str ptr (refcount = 1) the caller must drop.
-    // Stays in C until the Layer-2 `torajs-str` rewrite.
+    // Defined in torajs-str (`concat.rs`).
     pub(crate) fn __torajs_str_concat(a: *const u8, b: *const u8) -> *mut c_void;
     // P2.3-d.4 — Str dec-ref + dealloc on rc-0. Mirror of the C
     // rc_dec chain for owned Str pointers; used by any_add to drop
@@ -941,7 +932,7 @@ mod tests {
     }
     /// P2.3-b — payload_eq's Heap path delegates to str_eq when
     /// both sides are Tag::Str. The shipped binary resolves this
-    /// from runtime_str.c; tests provide a pointer-identity stub
+    /// from torajs-str; tests provide a pointer-identity stub
     /// (suffices for the strict-eq spec: the same heap byte
     /// sequence at the same address is trivially equal).
     #[unsafe(no_mangle)]
@@ -949,7 +940,7 @@ mod tests {
         if a == b { 1 } else { 0 }
     }
     /// P2.3-d.1 — Str → number parser. Shipped binary resolves this
-    /// from runtime_str.c; tests provide a sentinel-returning stub
+    /// from torajs-str; tests provide a sentinel-returning stub
     /// so the Heap+Str branch in `any_to_number` is observable.
     /// Returns 42.0 unconditionally — every test that exercises the
     /// Heap+Str path checks for exactly this value.
@@ -962,7 +953,7 @@ mod tests {
     /// `any_add` / `any_arith` into the test binary's reachable
     /// graph through additional NaN-box bridge entry points. Those
     /// inner impls reference Str-construction helpers that live in
-    /// `runtime_str.c` / `libtorajs_str.a` in the shipped binary;
+    /// `libtorajs_str.a` in the shipped binary;
     /// the test binary doesn't link them. Provide null-returning
     /// stubs that satisfy the linker for tests which don't exercise
     /// the Str path. (Tests that do exercise Str — e.g. concat —
@@ -1978,7 +1969,7 @@ mod tests {
     // (Str-concat path verified end-to-end via bun-parity fixture +
     // conformance — providing fully-functional stubs for the entire
     // any_to_str + str_concat chain would mean re-implementing the
-    // Layer-2 str runtime here; not worth the complexity.)
+    // str runtime here; not worth the complexity.)
     // RFC 20260731 刀 5 — the Iterator-static dispatch arms make the
     // iterator kernels test-reachable, pulling their whole extern
     // face (the arr / map / str / date / regex / promise kernels the

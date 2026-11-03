@@ -2,19 +2,14 @@
 //! console.log helpers used by torajs SSA-lower'd code to render
 //! primitive values to stdout.
 //!
-//! Historically `crates/torajs-core/src/ssa_inkwell/builders.rs`
-//! emitted these as LLVM IR fragments inside every compiled user
-//! binary (one wrapper per primitive type, calling `putchar` /
-//! `__torajs_print_f64_js`). The self-research toolchain
-//! (#9 SD-4) replaces the LLVM-IR backend with the
-//! `torajs_codegen → torajs_obj → torajs_link` chain — which has
-//! no general-purpose IR-fragment-emit. Porting these helpers to
+//! The `torajs_codegen → torajs_obj → torajs_link` chain has no
+//! general-purpose IR-fragment emit, so these per-type wrappers
+//! live in a staticlib. Porting these helpers to
 //! a Rust staticlib means the link path resolves them just like
 //! every other `_torajs_*` extern, with zero special-casing in
 //! the codegen.
 //!
-//! Symbol ABI (matches the LLVM-era emit names exactly so the
-//! SSA-lower `call print_*` sites resolve unchanged):
+//! Symbol ABI (the names the SSA-lower `call print_*` sites bind):
 //!
 //! - `_print_bool(b: bool)` — writes `"true\n"` or `"false\n"`
 //!   to stdout.

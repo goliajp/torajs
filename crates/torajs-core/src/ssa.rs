@@ -140,36 +140,34 @@ pub enum InstKind {
     /// `u64 @8` to `u32 @8 + reserved u32 @12`, so the SSA `.length`
     /// property-access arm now reads u32 and widens to the i64-shaped
     /// `Type::Number` value that flows downstream. Distinct from
-    /// `ZExtBoolToI64` because the LLVM source type differs (i32 vs
-    /// i1) — emitter dispatch picks the right `build_int_z_extend`
-    /// source width based on the variant.
+    /// `ZExtBoolToI64` because the source width differs (i32 vs
+    /// i1) — the code generator picks the zero-extend source width
+    /// based on the variant.
     ZExtI32ToI64(Operand),
     /// `%v = bitcast <f64-operand>` — pun an f64's IEEE 754 bit pattern
     /// into an i64 without value conversion. Used by T-10.d's tagged-slot
     /// Array<Any>: ANY_F64 slots stash the f64 bits in their value field
     /// and decode back via the symmetric `BitCastI64ToF64` at read time.
-    /// LLVM lowers to `bitcast double %x to i64`.
+    /// A register move between the FP and integer files.
     BitCastF64ToI64(Operand),
     /// `%v = bitcast <i64-operand>` — symmetric reverse: read an Any
-    /// slot's value field as an f64 bit pattern. LLVM lowers to
-    /// `bitcast i64 %x to double`.
+    /// slot's value field as an f64 bit pattern.
     BitCastI64ToF64(Operand),
     /// T-15.g.6.c (v0.5.0) — `%v = inttoptr <i64-operand>` — cast
-    /// an i64 to ptr-shape (opaque pointer at LLVM 22). Used by
+    /// an i64 to ptr-shape (an untyped pointer). Used by
     /// the await Member-access dispatch when Promise<T>'s inner T
     /// is heap-typed: the runtime helper returns `int64_t` per its
     /// C ABI, but the SSA value-table needs the result typed as
     /// the actual ptr-shape (Type::Str / Type::Arr / etc.) so
     /// downstream Member-access / Index instructions dispatch
-    /// correctly. LLVM lowers to `inttoptr i64 %x to ptr`.
+    /// correctly. No machine instruction: both are one 64-bit word.
     IntToPtr(Operand),
     /// Step 7d (v0.7 Phase 3 NaN-box) — `%v = ptr → i64`. Inverse of
     /// `IntToPtr`. Used by the NaN-box AnyValue bridge: ssa_lower's
-    /// Type::Any operand is ptr-shaped at the LLVM level, but its
+    /// Type::Any operand is ptr-shaped in the SSA type table, but its
     /// bit pattern is an immediate AnyValue (u64). To pass it to
     /// a `__torajs_anyv_*` shim that takes `i64`, ssa_lower emits
     /// `PtrToInt(any)` to expose the immediate bits as i64.
-    /// LLVM lowers to `ptrtoint ptr %x to i64`.
     PtrToInt(Operand),
     /// T-15.g.6.c (v0.5.0) — `%v = trunc <i64-operand> to i1` —
     /// narrow an i64 (typically a Promise-packed Bool: 0 or 1)
@@ -415,10 +413,8 @@ pub struct Function {
     pub current_origin: Option<crate::ast::ExprId>,
 }
 
-/// Hand-built fib(n: i64) -> i64 module — the same shape the retired
-/// LLVM-gate spike (labs/0002, removed with the inkwell backend)
-/// emitted as LLVM IR. Used by `tr ssa-demo` to validate the IR types
-/// + pretty printer before the lowerer (step 2) existed.
+/// Hand-built fib(n: i64) -> i64 module. Used by `tr ssa-demo` to
+/// validate the IR types + pretty printer before the lowerer existed.
 #[cfg(test)]
 mod tests {
     use super::*;

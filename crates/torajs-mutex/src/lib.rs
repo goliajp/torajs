@@ -1,4 +1,4 @@
-//! v0.7-A5 16-b — `std::sync::Mutex<T>` drop-in replacement.
+//! `std::sync::Mutex<T>` drop-in replacement.
 //!
 //! Backed by macOS `__ulock_wait` / `__ulock_wake` raw syscalls
 //! (XNU sysno 515 / 516) and Linux futex (planned). No libc / no
@@ -6,13 +6,9 @@
 //!
 //! ## Why
 //!
-//! Step 16-d (`#[global_allocator]` cutover) dropped the libc
-//! malloc family from the user binary's `nm` undef list (49 → 11
-//! undefs); the 7 residual `_pthread_mutex_*` symbols come from
-//! `std::sync::Mutex` use sites that internally call pthread_mutex
-//! on macOS. Replacing those sites with `torajs_mutex::Mutex`
-//! drops the 7 pthread_mutex syms and brings the libSystem.dylib
-//! drop one step closer (16-b).
+//! `std::sync::Mutex` calls pthread_mutex internally on macOS, which
+//! would put `_pthread_mutex_*` imports into the user binary.
+//! `torajs_mutex::Mutex` keeps them out.
 //!
 //! ## Algorithm
 //!

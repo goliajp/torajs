@@ -42,7 +42,7 @@ impl<'a> LowerCtx<'a> {
     }
 
     /// Promote an i64 operand to f64. Constants are rewritten in place
-    /// (cheaper than emitting a sitofp instruction LLVM would constant-fold
+    /// (cheaper than emitting a SiToFp that would be constant-folded
     /// anyway). Value operands emit an explicit InstKind::SiToFp.
     ///
     /// Panics on a shape it has no primitive rule for. That panic is

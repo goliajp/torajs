@@ -62,7 +62,7 @@ every allocation.
 
 ## License
 
-Dual-licensed: Apache-2.0 / MIT — see [LICENSE-APACHE](LICENSE-APACHE)
+Dual-licensed: MIT OR Apache-2.0 — see [LICENSE-APACHE](LICENSE-APACHE)
 + [LICENSE-MIT](LICENSE-MIT).
 
 [torajs]: https://torajs.com

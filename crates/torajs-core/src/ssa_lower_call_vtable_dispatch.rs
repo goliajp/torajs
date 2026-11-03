@@ -75,7 +75,7 @@ pub(crate) fn try_lower(
     // no method-declaring descendant makes the slot invariant across
     // every possible dynamic type (closed world: `method_owners`
     // lists every declarer), so the call goes direct — no vtable
-    // load, and LLVM may inline it. A declaring descendant keeps the
+    // load, and the inliner may inline it. A declaring descendant keeps the
     // polymorphic CallIndirect below.
     let devirt = devirt_target(ctx, args[0], method_name, &suffix, &owners);
     // Both resolutions happen BEFORE lowering args — a `?` after

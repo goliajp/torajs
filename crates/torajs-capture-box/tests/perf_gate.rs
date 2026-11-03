@@ -24,6 +24,9 @@ fn time_median<F: FnMut()>(mut op: F, samples: usize) -> Duration {
 
 #[test]
 fn alloc_inc_drop_cycle_100k_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // BUDGETS.md target: 100k cycles ≤ 5 ms (~50 ns/cycle).
     // CI budget: 25 ms (5× headroom).
     let median = time_median(
@@ -48,6 +51,9 @@ fn alloc_inc_drop_cycle_100k_under_budget() {
 
 #[test]
 fn alloc_drop_no_inc_100k_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // BUDGETS.md target: 100k cycles ≤ 5 ms (rc=0 fast-free path).
     // CI budget: 25 ms.
     let median = time_median(

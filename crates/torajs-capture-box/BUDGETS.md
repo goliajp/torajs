@@ -11,9 +11,8 @@ reports the actual numbers via criterion.
 
 ## Path taxonomy
 
-`torajs-capture-box` is **Layer-1** in the runtime crate stack —
-sits below `torajs-promise` / `torajs-arr` / Layer-2+ and only above
-Rust's `std::alloc`. The 3-fn extern surface (`alloc` / `inc` /
+`torajs-capture-box` sits low in the runtime crate stack — below
+`torajs-promise` / `torajs-arr` and only above Rust's `std::alloc`. The 3-fn extern surface (`alloc` / `inc` /
 `drop`) is the minimum to support closure-captured `Copy`-typed
 locals; no dispatch / drop callbacks / tag inspection.
 
@@ -29,7 +28,7 @@ locals; no dispatch / drop callbacks / tag inspection.
 `alloc-inc-drop-cycle` allocates + frees one 16-byte block per
 captured-let lifetime. There is no pooling — each box is a fresh
 `std::alloc::alloc` followed by an `std::alloc::dealloc`. Future
-polish could add a LIFO pool (cf. `torajs-pool`) but the workspace's
+polish could add a LIFO free list but the workspace's
 current closure-heavy benches haven't profiled this as a bottleneck;
 the alloc itself is ~30 ns on aarch64 macOS, which is already at
 the edge of bench measurement noise.

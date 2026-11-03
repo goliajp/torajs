@@ -1,7 +1,6 @@
 //! `__torajs_value_drop_heap` — universal heap-typed drop dispatch.
 //!
-//! Layer-1 substrate (P7.i-drop, 2026-05-24) — replaces the
-//! `__torajs_value_drop_heap` in `runtime_str.c`. Single fn (the
+//! Single fn (the
 //! "dispatch table" exception in `file-size.md` applies even though
 //! the body is small — the file does one logical thing). Reads the
 //! universal heap header's `type_tag` and routes to the per-type
@@ -67,7 +66,7 @@
 //! arm): rc-dec; `free` on rc==0.
 //!
 //! `Response` is gated `#[cfg(not(target_os = "wasi"))]` (no libcurl
-//! on WASI; mirrors runtime_str.c's `#ifndef __wasi__` gate).
+//! on WASI).
 
 #![feature(optimize_attribute)]
 

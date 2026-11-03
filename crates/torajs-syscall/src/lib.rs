@@ -1,13 +1,12 @@
-//! v0.7 Metal — raw syscall stubs for torajs user binary.
+//! Raw syscall stubs for torajs user binary.
 //!
 //! **Why this exists**: vision #4 "0 deps" in its complete form
 //! requires the AOT-emitted user binary to invoke OS services via
 //! direct syscalls — no `libc` / `libSystem` dependency, no
-//! `extern { fn malloc/free/write/... }`. This crate provides the
-//! Layer-0 substrate every higher Rust sub-crate (mmalloc / io /
-//! fmt / str / arr / ...) builds on.
+//! `extern { fn malloc/free/write/... }`. Every higher runtime crate
+//! (mmalloc / io / fmt / str / arr / ...) builds on this one.
 //!
-//! ## Scope (v0.7-A1)
+//! ## Scope
 //!
 //! - aarch64 macOS first (Apple's actual Mach kernel syscall ABI;
 //!   intentionally walking past the "Apple doesn't guarantee
@@ -33,13 +32,8 @@
 //!
 //! - Not a general-purpose `nix`-style binding library. Only the
 //!   syscalls torajs's runtime sub-crates actually use are exposed.
-//! - Not multi-arch on first ship. aarch64 macOS only at v0.7-A1.
-//!   See `STATUS.md` for the per-arch matrix.
 //!
-//! `#![no_std]` is deferred to v0.7-A1 step 4 once the safe-wrapper
-//! layer (including an exit-via-syscall panic_handler) is in place.
-//! Step 1 scaffold builds under std to keep the cargo dep tree
-//! simple until then.
+//! Builds under std: the test binary needs std's panic_handler.
 
 #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
 pub mod sysno;
@@ -104,7 +98,7 @@ pub mod libc_linux;
 pub mod census;
 
 // C-ABI exports (`__torajs_syscall_*`) bound at link by the
-// 0-Cargo-deps Layer-0 staticlibs (panic-runtime / abort).
+// 0-Cargo-deps staticlibs (panic-runtime / abort).
 #[cfg(any(
     target_arch = "aarch64",
     all(target_arch = "x86_64", target_os = "linux")

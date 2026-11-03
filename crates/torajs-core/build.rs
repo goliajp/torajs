@@ -1,18 +1,19 @@
-//! Build script — emit the path to every Layer-1+ Rust sub-crate's
-//! `lib<name>.a` as a cargo env var so `lib.rs` can `include_bytes!`
-//! the staticlib bytes directly into the `tr` binary. At `tr build`
-//! time, `torajs-link` writes each `.a` to a temp file and hands the
-//! paths to the in-house Mach-O linker.
+//! Build script — publish the path to every runtime crate's
+//! `lib<name>.a` as a cargo env var and as `links` metadata
+//! (`DEP_TORAJS_RUNTIME_*`), so torajs-cli's build script can hand
+//! them to `torajs-rtlinked-macro`, which embeds the runtime image
+//! into the `tr` binary. At `tr build` time `torajs-link` links the
+//! user program against that image.
 //!
 //! Why this dance: `tr` is a Rust binary; `tr build` runs on user
-//! machines that have no Rust toolchain. Each Layer-1+ staticlib
+//! machines that have no Rust toolchain. Each runtime staticlib
 //! has to be baked into `tr` at the build time of `tr` itself.
 //!
 //! Why env var -> read at compile time (not an OUT_DIR copy): a build
 //! script runs without waiting for its package's dependencies to
 //! compile, so a copy made here can predate the archive. The archives
-//! are read inside this crate's compilation (and torajs-cli's), and
-//! that is ordered after each one is written only through a
+//! are read inside torajs-cli's compilation, and that is ordered after
+//! each one is written only through a
 //! `[dependencies]` edge: cargo does not pipeline a dependency whose
 //! crate types include `staticlib` (rustc emits it without a separate
 //! `metadata` step), so the dependent starts only once that rustc has
@@ -28,60 +29,54 @@ use std::path::PathBuf;
 mod compiler_sources;
 use compiler_sources::COMPILER_SOURCE_FILES;
 
-/// Enumerate every Layer-1+ Rust sub-crate that contributes
-/// `__torajs_*` symbols to the final `tr build` user binary. New
-/// sub-crates added during the architecture rewrite go in this
-/// list, with a matching one-line entry in `staticlibs.rs`'s
+/// Enumerate every runtime crate that contributes `__torajs_*`
+/// symbols to the final `tr build` user binary. A new runtime crate
+/// goes in this list, with a matching one-line entry in `staticlibs.rs`'s
 /// `runtime_staticlib_envs!` naming `"TORAJS_<NAME>_STATICLIB_PATH"` and
 /// a `[dependencies]` entry in this package's Cargo.toml.
 const STATICLIBS: &[&str] = &[
-    "torajs_syscall",         // Layer-0: aarch64/x86_64 raw syscall trampoline (v0.7-A1)
-    "torajs_io",              // Layer-0: 0-libc buffered stdout writer (v0.7-A3 Step 14-a)
-    "torajs_fmt",             // Layer-0: 0-libc f64 ↔ string conversion (v0.7-A4 Step 15-a/b/c)
-    "torajs_mem", // Layer-0: 0-libc memcpy/memmove/memcmp linker shims (v0.7-A5 Step 16-a)
-    "torajs_mmalloc", // Layer-0: mmap-backed allocator + libc-compat shim (v0.7-A2)
-    "torajs_rc",  // Layer-1: refcount + heap-header
-    "torajs_anyvalue", // Layer-1: AnyBox (boxed Type::Any)
-    "torajs_dispatch", // Layer-1: any-method dispatch link seam — thin forwarder member a specialized user-.o dispatcher shadows (RFC 20260824-s2-5 blade 0)
-    "torajs_throw",    // Layer-1: native-error registry + throw helpers
-    "torajs_str",      // Layer-2: Str layout + small-Str pool + alloc/free
-    "torajs_num",      // Layer-2: Number primitives + Math namespace intrinsics
-    "torajs_math", // Layer-0: 0-libc IEEE-754 libm (fmod / pow / sin / cos / ...) — drops libSystem libm import (v0.7-A5 Step ⑦)
-    "torajs_bigint", // Layer-2: BigInt arbitrary-precision integer (P3.3)
-    "torajs_arr",  // Layer-3: Array<T> + Array<Any> substrate (P4.1)
-    "torajs_dynobj", // Layer-3: dynamic-property object hashmap (P4.2)
-    "torajs_collections", // Layer-3: Map<K,V> + Set + MapIter (P4.3)
-    "torajs_weak", // Layer-3: WeakRef + WeakMap + WeakSet substrate (P4.3')
-    "torajs_cycle", // Layer-3: Bacon-Rajan trial-deletion cycle collector (P4.4)
-    "torajs_microtask", // Layer-3: microtask queue (P5)
-    "torajs_promise", // Layer-3: Promise surface — alloc/pool/drop/state/then/combinator/queueMicrotask (P6.1)
-    "torajs_regex", // Layer-3: ECMAScript regex — parser / Thompson NFA / Pike VM + extern API (P6.2)
-    "torajs_fetch", // Layer-3: sync HTTP fetch (libcurl-easy wrapper) — Response heap + drop (P6.3)
-    "torajs_date", // Layer-3: Date class — heap layout + ctors / getters / setters / ISO format (P6.4)
-    "torajs_capture_box", // Layer-1: refcounted 16B capture box for escape-captured let slots (P6.5)
-    "torajs_fs", // Layer-3: synchronous filesystem substrate (readFileSync / writeFileSync / mkdirSync / ...) (P7.d)
-    "torajs_meta", // Layer-3: runtime metadata + reflection — fnprops side table + class/proto registries + getPropertyDescriptor / getPrototypeOf (P7.g)
-    "torajs_structmeta", // Layer-3: struct-layout reflection read-side over __torajs_class_layouts — layout_lookup / field_name / field_info / field_find (W-J Phase A4)
-    "torajs_process", // Layer-3: process surface — exit / cwd / env / argv / platform / stdout.write / stderr.write (P7.h-proc)
-    "torajs_panic", // Layer-1: central fatal-error helper — stderr msg + symbolicated backtrace + exit (P7.i-panic)
-    "torajs_panic_runtime", // Layer-0: custom #![panic_runtime] + #[panic_handler] replacing std default — strips ~150 KiB backtrace/demangle/path/io/Thread tree from user binaries (v0.7 Step 9b)
-    "torajs_value_drop", // Layer-1: universal heap-typed drop dispatch — type_tag → per-type _drop (P7.i-drop)
-    "torajs_buffer", // Layer-3: ArrayBuffer / TypedArray / DataView substrate — RFC 20260823-typedarray-substrate
-    "torajs_wrapper", // Layer-2: primitive-wrapper heap objects (NumberWrapper / StringWrapper / BooleanWrapper) — RFC 20260716-primitive-wrapper-substrate 刀 1
-    "torajs_abort", // Layer-0: panic-free abort helper — write(2)+abort(); replaces Rust panic infra (polish A3a)
-    "torajs_print", // Layer-0: console primitives (print_bool / print_i64 / print_f64) — co-linked by torajs-link at `tr build`.
-    "torajs_fnname", // Layer-1: fn-name registry runtime helper — looks up fn body vaddr in __torajs_fn_name_table[] and emits [Function: <name>] / [Function (anonymous)] for inspect (fn-name registry Phase 2 Step 4).
-    "torajs_anyvalue_own", // Layer-1: the own walk of the any -> class-slot object cast behind its two entries; near last, so every member it shares resolves to the archive that owns it
-    "torajs_regexp_lane", // Layer-1: the RegExp protocol seam's body (kernel lane or algorithm); near last, so every member it shares resolves to the archive that owns it
-    "torajs_regexp_protocol", // Layer-1: RegExp protocol algorithms + ctor build behind two seams; last, so every member it shares resolves to the archive that owns it
+    "torajs_syscall",         // aarch64/x86_64 raw syscall trampoline
+    "torajs_io",              // 0-libc buffered stdout writer
+    "torajs_fmt",             // 0-libc f64 ↔ string conversion
+    "torajs_mem",             // 0-libc memcpy/memmove/memcmp linker shims
+    "torajs_mmalloc",         // mmap-backed allocator + libc-compat shim
+    "torajs_rc",              // refcount + heap-header
+    "torajs_anyvalue",        // the `any` value lane (NaN-boxed AnyValue)
+    "torajs_dispatch", // any-method dispatch link seam — thin forwarder member a specialized user-.o dispatcher shadows
+    "torajs_throw",    // native-error registry + throw helpers
+    "torajs_str",      // Str layout + small-Str pool + alloc/free
+    "torajs_num",      // Number primitives + Math namespace intrinsics
+    "torajs_math", // 0-libc IEEE-754 libm (fmod / pow / sin / cos / ...) — drops libSystem libm import
+    "torajs_bigint", // BigInt arbitrary-precision integer
+    "torajs_arr",  // Array<T> + Array<Any> substrate
+    "torajs_dynobj", // dynamic-property object hashmap
+    "torajs_collections", // Map<K,V> + Set + MapIter
+    "torajs_weak", // WeakRef + WeakMap + WeakSet substrate
+    "torajs_cycle", // Bacon-Rajan trial-deletion cycle collector
+    "torajs_microtask", // microtask queue
+    "torajs_promise", // Promise surface — alloc/pool/drop/state/then/combinator/queueMicrotask
+    "torajs_regex", // ECMAScript regex — parser / Thompson NFA / Pike VM + extern API
+    "torajs_fetch", // sync HTTP fetch (libcurl-easy wrapper) — Response heap + drop
+    "torajs_date", // Date class — heap layout + ctors / getters / setters / ISO format
+    "torajs_capture_box", // refcounted 16B capture box for escape-captured let slots
+    "torajs_fs", // synchronous filesystem substrate (readFileSync / writeFileSync / mkdirSync / ...)
+    "torajs_meta", // runtime metadata + reflection — fnprops side table + class/proto registries + getPropertyDescriptor / getPrototypeOf
+    "torajs_structmeta", // struct-layout reflection read-side over __torajs_class_layouts — layout_lookup / field_name / field_info / field_find
+    "torajs_process", // process surface — exit / cwd / env / argv / platform / stdout.write / stderr.write
+    "torajs_panic",   // central fatal-error helper — stderr msg + symbolicated backtrace + exit
+    "torajs_panic_runtime", // custom #![panic_runtime] + #[panic_handler] replacing std default — strips ~150 KiB backtrace/demangle/path/io/Thread tree from user binaries
+    "torajs_value_drop",    // universal heap-typed drop dispatch — type_tag → per-type _drop
+    "torajs_buffer",        // ArrayBuffer / TypedArray / DataView substrate
+    "torajs_wrapper", // primitive-wrapper heap objects (NumberWrapper / StringWrapper / BooleanWrapper)
+    "torajs_abort",   // panic-free abort helper — write(2)+abort(); replaces Rust panic infra
+    "torajs_print", // console primitives (print_bool / print_i64 / print_f64) — co-linked by torajs-link at `tr build`.
+    "torajs_fnname", // fn-name registry runtime helper — looks up fn body vaddr in __torajs_fn_name_table[] and emits [Function: <name>] / [Function (anonymous)] for inspect
+    "torajs_anyvalue_own", // the own walk of the any -> class-slot object cast behind its two entries; near last, so every member it shares resolves to the archive that owns it
+    "torajs_regexp_lane", // the RegExp protocol seam's body (kernel lane or algorithm); near last, so every member it shares resolves to the archive that owns it
+    "torajs_regexp_protocol", // RegExp protocol algorithms + ctor build behind two seams; last, so every member it shares resolves to the archive that owns it
 ];
 
 fn main() {
-    // Opt-in flag the census build sets (RUSTFLAGS=--cfg=torajs_census);
-    // this crate has no [lints] table, so it declares the name itself.
-    println!("cargo::rustc-check-cfg=cfg(torajs_census)");
-    // the use-after-free detector build (RUSTFLAGS=--cfg=torajs_uaf_detect)
-    println!("cargo::rustc-check-cfg=cfg(torajs_uaf_detect)");
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR not set by cargo"));
     require_dependency_edges();
 
@@ -96,7 +91,6 @@ fn main() {
     // The checks that two phases agree, which cost compile time: on in
     // the `iter` gate build and the test builds only, so neither the
     // release tr nor a `release-vanilla` control carries them.
-    println!("cargo::rustc-check-cfg=cfg(torajs_checks)");
     if target_profile_dir
         .file_name()
         .is_some_and(|p| p == "iter" || p == "debug")
@@ -107,10 +101,10 @@ fn main() {
     for name in STATICLIBS {
         let filename = format!("lib{name}.a");
         let src = target_profile_dir.join(&filename);
-        // Emit the absolute path as a compile-time env var so
-        // lib.rs's `include_bytes!(env!("TORAJS_<NAME>_STATICLIB
-        // _PATH"))` resolves to the correct file. Uppercase the
-        // sub-crate name to match Cargo's env-var conventions.
+        // Emit the absolute path as a compile-time env var and as
+        // `links` metadata, which torajs-cli's build script re-exports
+        // for the runtime-image macros. Uppercase the sub-crate name
+        // to match Cargo's env-var conventions.
         let env_name = format!("{}_STATICLIB_PATH", name.to_uppercase());
         println!("cargo:rustc-env={}={}", env_name, src.display());
         println!("cargo::metadata={}={}", env_name, src.display());
@@ -137,14 +131,13 @@ fn main() {
     // `fingerprint=info` naming MissingFile{NULL_FORCE_RERUN} as the
     // root and StaleDepFingerprint for all fivedownstream units).
     //
-    // What it was protecting is already covered: `include_bytes!` reads
-    // each `lib<name>.a` at THIS crate's compile time, so rustc records
-    // all 36 of them in `torajs_core-<hash>.d` and cargo re-runs the
-    // crate when one changes. That is the mechanism rotation 585
-    // confirmed when it corrected the opposite belief — one
-    // `cargo build --workspace` picks a runtime-crate edit up without
-    // any sentinel. `hardev/autorun/staticlib_freshness.sh` is the
-    // mechanical check that this stays true.
+    // What it was protecting is already covered: the runtime-image
+    // macros read each `lib<name>.a` while torajs-cli compiles and
+    // track it as a build input, so cargo re-runs that crate when one
+    // changes — one `cargo build --workspace` picks a runtime-crate
+    // edit up without any sentinel. A staticlib freshness check over
+    // the target directory is the mechanical test that this stays
+    // true.
 
     // Compute a compiler-source fingerprint for the per-fixture .o
     // cache key (B-1 phase 2). Hash every `.rs` file that affects

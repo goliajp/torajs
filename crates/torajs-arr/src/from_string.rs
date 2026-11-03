@@ -1,6 +1,4 @@
-//! `Array.from(s)` for string sources — port of
-//! `runtime_str.c` L1613-1623, encoding-aware since RFC 20260711
-//! follow-up.
+//! `Array.from(s)` for string sources, encoding-aware.
 //!
 //! ES §23.1.2.1 iterates the string's CODE POINTS (the string
 //! iterator groups surrogate pairs): `Array.from("𝄞a")` is

@@ -187,9 +187,7 @@ pub unsafe extern "C" fn __torajs_arr_push_cold(arr: *mut u8, val: i64) -> *mut 
 
 /// T-13.5 O(1) deque shift: pop and return `arr[0]`.
 ///
-/// Algorithm (1:1 port of ssa_inkwell::define_arr_shift, ~70 LOC IR @
-/// L2841-2920; was originally alwaysinline IR specifically so LLVM
-/// inlined the body into the caller's fifo-queue hot loop):
+/// Algorithm:
 ///
 /// ```text
 /// head  = *(u32*)(arr + 20)
@@ -199,13 +197,10 @@ pub unsafe extern "C" fn __torajs_arr_push_cold(arr: *mut u8, val: i64) -> *mut 
 /// return v
 /// ```
 ///
-/// **Perf note**: porting from inkwell IR to Rust extern "C" gives up
-/// the `alwaysinline` cross-tier inlining (Rust's `#[inline(always)]`
-/// conflicts with `#[unsafe(no_mangle)]`). The fifo-queue benchmark
-/// will now show a `bl __torajs_arr_shift` cross-tier call where the
-/// IR version inlined the 4 memory ops. Cross-tier LTO across
-/// libtorajs_arr.a should still inline when fat-LTO is enabled at
-/// `tr build` time; thin-LTO will leave the call.
+/// **Perf note**: as a Rust `extern "C"` entry this is a real call
+/// from compiled code (`#[inline(always)]` conflicts with
+/// `#[unsafe(no_mangle)]`), so a hot shift loop pays a `bl` per
+/// element unless ssa_lower inlines the four memory ops itself.
 ///
 /// # Safety
 /// `extern "C"` ABI. `arr` must be a non-empty Array<T> heap block

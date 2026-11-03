@@ -17,7 +17,7 @@ use torajs_str::max_len::str_len_of;
 
 use crate::str_bridge::str_alloc_pooled_enc;
 
-// Str layout mirrors (Layer-2 cross-tier; see torajs-str layout.rs).
+// Str layout mirrors (see torajs-str layout.rs).
 pub(crate) const STR_LEN_OFF: usize = 8;
 pub(crate) const STR_DATA_OFF: usize = 16;
 const STR_FLAG_IS_LATIN1: u16 = 0x0002;

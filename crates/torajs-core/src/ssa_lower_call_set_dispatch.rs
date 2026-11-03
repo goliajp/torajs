@@ -185,7 +185,7 @@ fn emit_set_add(ctx: &mut LowerCtx<'_>, recv_op: Operand, args: &[ExprId]) -> Op
     for &a in args.iter().skip(1) {
         let _ = ctx.lower_expr(a);
     }
-    // ANY_UNDEF = 5 (runtime_str.c __TORAJS_ANY_UNDEF). Set value side
+    // ANY_UNDEF = 5 (the runtime's ANY_UNDEF tag). Set value side
     // never carries data, but the Map storage helper signature still
     // takes a (tag, val) pair so we pass the pinned ANY_UNDEF.
     ctx.f.append_void(

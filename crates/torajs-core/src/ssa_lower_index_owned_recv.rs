@@ -56,8 +56,8 @@ pub(crate) fn lower_typed_arr(
     }
     // Guard-dominated bounds elision — an enclosing `i < xs.length`
     // guard settles the upper compare, so it and the length load it
-    // needs (the aliasing wall LLVM cannot hoist past the raw-pointer
-    // LoadDyn) drop out. See [`crate::ssa_lower_bounds_proven`].
+    // needs (which cannot be hoisted past the raw-pointer LoadDyn
+    // aliasing wall) drop out. See [`crate::ssa_lower_bounds_proven`].
     let upper_proven = crate::ssa_lower_bounds_proven::is_proven(ctx, eid);
     // The receiver of a field read: the exits that would answer
     // `undefined` raise the TypeError that read would raise on it,

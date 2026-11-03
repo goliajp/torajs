@@ -45,11 +45,8 @@ pub(crate) fn has_stack_lane(
 /// `param_types: Some(&[Type])` enables call-boundary coercion: when
 /// the actual operand's reg class disagrees with the declared param
 /// type, emit FCVTZS (f64→i64) or SCVTF (i64→f64) before placing the
-/// value in its AAPCS64 lane. Mirrors the LLVM-backend behaviour in
-/// `ssa_inkwell::lower_inst::InstKind::Call`, which inserts
-/// `build_float_to_signed_int` / `build_signed_int_to_float` against
-/// `callee.get_type().get_param_types()` — same matrix, here written
-/// at the byte level.
+/// value in its AAPCS64 lane, against the callee's declared param
+/// types.
 ///
 /// Surfaces this matters for in real code:
 ///   - `'abc'.substr(-1.1)` lowers to `Call(__torajs_str_substr,

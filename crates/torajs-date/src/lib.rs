@@ -1,7 +1,6 @@
 //! Date class substrate for the torajs AOT TypeScript runtime.
 //!
-//! Layer-3 substrate (P6.4, 2026-05-24) — replaces
-//! `runtime_date.c` (590 C LOC). Implements the JS Date class:
+//! Implements the JS Date class:
 //!
 //! ```text
 //! Date (24 bytes)
@@ -49,11 +48,11 @@ pub struct HeapHeader {
 }
 
 /// `__TORAJS_TAG_DATE` — heap header tag for Date. Matches
-/// runtime_str.c's `value_drop_heap` dispatch on tag=5.
+/// torajs-value-drop's dispatch on tag=5.
 pub const TAG_DATE: u16 = 5;
 
 /// Str heap layout — `__TORAJS_STR_HDR_SIZE` (must match
-/// runtime_str.c).
+/// torajs-str).
 pub const STR_HDR_SIZE: usize = 16;
 
 /// Date sentinel for `parse_iso` failure (caller maps to JS NaN).
@@ -87,7 +86,7 @@ pub const DATE_PROPS_OFF: usize = 16;
 // ---- Cross-tier extern declarations ----
 // Resolved at `tr build` link time against:
 //   - libtorajs_rc.a    (__torajs_rc_dec)
-//   - libtorajs_str.a / runtime_str.c (__torajs_str_alloc_pooled)
+//   - libtorajs_str.a (__torajs_str_alloc_pooled)
 // cargo test substitutes panicking stubs (below).
 
 #[cfg(not(test))]

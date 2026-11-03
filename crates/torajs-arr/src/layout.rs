@@ -32,8 +32,7 @@
 //!   data pointer is permanently self-referential. See
 //!   `torajs-str/src/split/pool.rs::ARR_HDR_SIZE`.
 
-/// `type_tag` value for Array heap blocks (matches
-/// `runtime_str.c::__TORAJS_TAG_ARR`).
+/// `type_tag` value for Array heap blocks (`torajs_rc::Tag::Arr`).
 pub const TAG_ARR: u16 = 2;
 
 /// Universal heap header size (`{ refcount: u32, type_tag: u16, flags: u16 }`).

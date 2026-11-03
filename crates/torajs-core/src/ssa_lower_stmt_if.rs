@@ -21,7 +21,7 @@
 //!
 //! No-else case: `cond_br false → after_blk` directly. Skipping the
 //! empty pass-through block matches the `demo_fib40()` reference
-//! layout exactly + saves one BB / phi-edge LLVM has to fold.
+//! layout exactly + saves one BB / phi-edge the optimizer has to fold.
 
 use crate::ast::Stmt;
 use crate::ssa::Terminator;

@@ -26,7 +26,7 @@ CLI invokes.
  ssa_lower.rs    →  SSA IR (ssa.rs)
     │
     ▼
- ssa_inkwell.rs  →  LLVM IR via inkwell  →  cc / wasm-ld  →  native or wasm binary
+ torajs-egraph → torajs-codegen → torajs-obj / torajs-link  →  native binary
 ```
 
 ## Module table
@@ -37,7 +37,7 @@ CLI invokes.
 | `ast.rs` | AST node types + visitor + debug printing + transforms (desugar_classes / desugar_for_of / etc.). |
 | `check.rs` | Type checker. Bidirectional with full ES type-system semantics. |
 | `parser.rs` | Recursive-descent TS parser. |
-| `ssa_inkwell.rs` | SSA → LLVM IR via inkwell. Owns the staticlib link list, emits IR builders for hot-path runtime helpers, drives `tr build` cc/wasm-ld invocations. |
+| `staticlibs.rs` | The runtime staticlib list the runtime image is built from (paths published by `build.rs`). |
 | `lexer.rs` | Tokenizer (UTF-8 + ES identifier rules). |
 | `formatter.rs` | `tr fmt` source formatter. |
 | `ssa.rs` | SSA IR types + builder helpers. |
@@ -58,7 +58,6 @@ itself embeds no runtime staticlib.
 
 ## License
 
-Workspace-internal. License headers per `Apache-2.0 OR MIT`
+Workspace-internal. License headers per `MIT OR Apache-2.0`
 following the rest of the torajs workspace; the crate is NOT
-published to crates.io (depends on `inkwell` + `llvm-sys` which
-makes the publish-target story complicated).
+published to crates.io (`publish = false`).

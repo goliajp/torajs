@@ -1,11 +1,20 @@
 [package]
 name = "torajs-cli"
-version = "0.1.0"
-edition = "2024"
+description = "The tr command: build, run, check, lsp and repl for TypeScript compiled ahead of time to native code, with the runtime image embedded at tr's own build time."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
 
-# v0.3 #6 Graduation — `tr` binary crate. Owns the CLI dispatch,
-# `tr lsp` Language Server, and `tr lsp-bench` latency harness.
-# Compiler internals live in torajs-core.
+# Owns the CLI dispatch, the `tr lsp` Language Server and the
+# `tr lsp-bench` latency harness. Compiler internals live in
+# torajs-core.
+
+[lints]
+workspace = true
 
 [[bin]]
 name = "tr"
@@ -19,8 +28,7 @@ torajs-core = { path = "../torajs-core" }
 torajs-rc = { path = "../torajs-rc" }
 
 # Self-hosted AOT toolchain: `tr build` routes through codegen + link
-# (SSA → aarch64 emit → Mach-O link, no LLVM). The only pipeline since
-# the ssa_inkwell/LLVM backend was retired (v0.7 Metal stone #6).
+# (SSA → machine code → Mach-O / ELF link).
 torajs-codegen = { path = "../torajs-codegen" }
 torajs-link = { path = "../torajs-link" }
 # links the runtime once, at tr's own compile time, into the

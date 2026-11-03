@@ -9,8 +9,8 @@
 //! ## Layering
 //!
 //! - `buf` module: pure `[u8; N]` ring per fd. No allocator
-//!   dependency. Mutex-free (single-threaded torajs user binary
-//!   per v0.7 scope; cross-thread io is a v0.8+ concern).
+//!   dependency. Mutex-free (the torajs user binary is
+//!   single-threaded; cross-thread io is not handled).
 //! - `stdout` module: 3 `#[unsafe(no_mangle)] pub extern "C"`
 //!   entry points (`putc_stdout` / `write_stdout` / `flush`).
 //!   Same calling convention as libc's `putchar` (1:1 drop-in).
@@ -23,10 +23,9 @@
 //!
 //! ## Why
 //!
-//! v0.7-A3 phase. After 14-c ship,
+//! No print path in a user binary calls libc `putchar` / `printf`:
 //! `otool -L /tmp/<bench-bin> | grep -c putchar` == 0 for every
-//! print-emitting fixture. The remaining libc surface in user
-//! binaries reduces to the alloc family (handled by A5).
+//! print-emitting fixture.
 
 #![no_std]
 

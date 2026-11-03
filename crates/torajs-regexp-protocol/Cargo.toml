@@ -3,13 +3,13 @@ name = "torajs-regexp-protocol"
 description = "The RegExp protocol methods (@@match / @@matchAll / @@replace / @@search / @@split) as their ECMAScript algorithms, and RegExpInitialize for a first-class RegExp constructor, for the torajs AOT TypeScript runtime. An archive member of its own behind two link seams, so a program that cannot reach them never links it."
 keywords = ["torajs", "regexp", "dead-strip"]
 categories = ["compilers"]
-documentation = "https://docs.rs/torajs-regexp-protocol"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
+publish = false
 
 [lints]
 workspace = true

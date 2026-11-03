@@ -1,10 +1,6 @@
 //! Microtask queue substrate for the torajs AOT TypeScript runtime.
 //!
-//! Layer-3 substrate of the architecture rewrite (P5, 2026-05-24).
-//! Port of the `T-15.c microtask queue` section of
-//! `runtime_promise.c` — that section moves here; the rest of the
-//! Promise surface stays C-side until P6.1.
-//!
+
 //! ## Algorithm
 //!
 //! Single global FIFO queue. Tasks pushed at the tail via
@@ -15,8 +11,8 @@
 //!
 //! The `fn` signature is `void (*)(int64_t arg)` — a single i64
 //! slot carries either a primitive value or a heap pointer cast
-//! through `(int64_t)(intptr_t)`. Codegen for `await` (T-16) and
-//! `.then` (T-15.d) both pack `{Promise *, callback closure}` into
+//! through `(int64_t)(intptr_t)`. Codegen for `await` and
+//! `.then` both pack `{Promise *, callback closure}` into
 //! the arg slot via a small heap struct.
 //!
 //! Drain semantics: `run_until_idle` returns ONLY when the queue

@@ -16,7 +16,7 @@ use crate::reaction::candidate::{cycle_candidate, offer_root};
 use torajs_rc::{FLAG_BUFFERED, rc_dec_cell};
 
 unsafe extern "C" {
-    /// Universal-drop dispatcher in runtime_str.c. Routes the heap
+    /// Universal-drop dispatcher in torajs-value-drop. Routes the heap
     /// pointer to its type-specific drop helper.
     fn __torajs_value_drop_heap(p: *mut c_void);
     /// torajs-cycle — cycle-root buffer scrub (the push is

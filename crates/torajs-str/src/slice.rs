@@ -1,6 +1,5 @@
 //! `__torajs_str_slice` — `s.slice(start, end)`.
 //!
-//! Port of `ssa_inkwell::define_str_slice` (P3.1-g.5, 2026-05-23).
 //! Returns a fresh **Str** (not a Substr view); the IR-side
 //! `__torajs_substr_slice` is a separate fn on the Substr layout
 //! and stays in `substr.rs`.

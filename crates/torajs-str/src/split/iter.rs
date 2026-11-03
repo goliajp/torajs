@@ -2,9 +2,7 @@
 //! `_next` FFI shims. The 48-byte struct is laid out to
 //! match the C `__torajs_split_iter_t` bit-for-bit so the IR-side
 //! consumer (or any future external consumer) can read its fields by
-//! hardcoded offset. Port of `ssa_inkwell::define_split_iter_next` —
-//! sub-step SD-4c gap4 (2026-06-08); LTO across libtorajs_str.a still
-//! inlines this body into the for-of caller for OLD-pipeline parity.
+//! hardcoded offset.
 //!
 //! Extracted from `split/ops.rs` to keep that file under the 500-prod-
 //! LOC file-size hard limit (`rules/common/file-size.md`). Pure

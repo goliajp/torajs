@@ -1,5 +1,4 @@
-//! View-aware Substr method helpers — port of `runtime_str.c`
-//! L1174-1378.
+//! View-aware Substr method helpers.
 //!
 //! 14 helpers covering string-prototype methods that operate on a
 //! `Substr` receiver:

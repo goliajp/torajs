@@ -5,7 +5,7 @@
 //! field-pair additions to `LinkConfig`. Re-exported by
 //! `link_config.rs` next to the config that carries them.
 
-/// Two link-emitted user-string flavours (LLVM-era `ssa_inkwell::globals` ABI):
+/// Two link-emitted user-string flavours:
 /// `StaticStr` = full rodata Str header+payload, `RawBytes` = payload-only
 /// (runtime `__torajs_str_alloc` consumes it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

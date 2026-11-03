@@ -1,13 +1,12 @@
-//! v0.3 #6 Graduation — torajs-core crate.
-//!
-//! The compiler library: lex → parse → desugar → typecheck → SSA
+//! The torajs compiler library: lex → parse → desugar → typecheck → SSA
 //! lower. Downstream AOT codegen + Mach-O emit + linking lives in
 //! torajs-codegen → torajs-obj → torajs-link. Public modules let
 //! downstream callers (`torajs-cli`, the conformance and bench
 //! harnesses) drive any sub-stage of the pipeline directly.
 //!
-//! Depends on `torajs-rc` and the other Layer-1+ sub-crates (build.rs env vars)
-//! for the staticlibs that torajs-link bakes into every `tr build` user binary.
+//! Depends on `torajs-rc` and the other runtime crates; build.rs publishes
+//! the paths of their staticlibs, which torajs-cli embeds and torajs-link
+//! bakes into every `tr build` user binary.
 
 pub use staticlibs::*;
 

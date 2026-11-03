@@ -1,7 +1,7 @@
 //! WeakRef universal-drop entry — `__torajs_weakref_drop`.
 //!
 //! Port of `runtime_weakref.c::__torajs_weakref_drop` (P4.3'-a,
-//! 2026-05-24). Routed via `runtime_str.c::value_drop_heap`'s
+//! 2026-05-24). Routed via `__torajs_value_drop_heap`'s
 //! `TAG_WEAKREF` case when a WeakRef's refcount transitions to zero.
 //!
 //! Unlike strong-ref drops, the work here is two-fold:

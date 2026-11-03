@@ -305,7 +305,7 @@ pub(crate) fn pass_1_hoist_fn_signatures(c: &mut Checker, ast: &Ast) {
 /// bodies).
 ///
 /// Phase K.3 — non-literal init with explicit annotation becomes a
-/// real LLVM data global; record the annotated type so named-fn
+/// real data global; record the annotated type so named-fn
 /// bodies typecheck reads + writes against it.
 ///
 /// Phase K.3b — un-annotated non-literal init: register exactly

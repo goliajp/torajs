@@ -1,5 +1,4 @@
-//! Reflection substrate — port of `runtime_str.c` L494-549 + L881-915.
-//! Step 7 NaN-box cutover: both helpers here + the descriptor cascade
+//! Reflection substrate. Both helpers here + the descriptor cascade
 //! in [`crate::reflect_get_property_descriptor`] operate on NaN-box
 //! `AnyValue` immediates and route through `torajs-dynobj` for the
 //! slot reads. Returned values are always owned AnyValue immediates

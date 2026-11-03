@@ -92,7 +92,7 @@ fn lower_higher_order(
      *
      * Big leverage: array-map-1m's `xs.map(closure)` goes from 10M
      * indirect `tail call %fn_ptr(env, x)` to 10M `tail call
-     * @__closure_N(env, x)` — LLVM value-prop now sees a constant call
+     * @__closure_N(env, x)` — the optimizer now sees a constant call
      * target and can inline the closure body when small enough. On
      * `(x: number) => x + k` (3-instr body) the full map loop folds to
      * a vectorized add. */

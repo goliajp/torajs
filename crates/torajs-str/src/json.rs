@@ -1,5 +1,4 @@
-//! `JSON.stringify` string-payload escaper — port of `runtime_str.c`
-//! L1653-1696.
+//! `JSON.stringify` string-payload escaper.
 //!
 //! Wraps `s` in `"…"` and replaces JSON-illegal control bytes / the
 //! quote / backslash bytes with their escape sequences. Two-pass:
