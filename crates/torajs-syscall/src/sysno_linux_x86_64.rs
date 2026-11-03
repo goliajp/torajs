@@ -23,6 +23,7 @@ pub const SYS_GETPID: u32 = 39;
 pub const SYS_KILL: u32 = 62;
 pub const SYS_GETCWD: u32 = 79;
 pub const SYS_GETTIMEOFDAY: u32 = 96;
+pub const SYS_ARCH_PRCTL: u32 = 158;
 pub const SYS_FUTEX: u32 = 202;
 pub const SYS_GETDENTS64: u32 = 217;
 pub const SYS_CLOCK_GETTIME: u32 = 228;
@@ -36,6 +37,9 @@ pub const SYS_PRLIMIT64: u32 = 302;
 pub const SYS_GETRANDOM: u32 = 318;
 
 pub use crate::sysno_linux_common::*;
+
+/// `arch_prctl` code that sets the `fs` base.
+pub const ARCH_SET_FS: i32 = 0x1002;
 
 /// `struct stat` (`arch/x86/include/uapi/asm/stat.h`, x86_64): 144
 /// bytes, `st_size` (`i64`) at 48. Wider than the generic layout: three

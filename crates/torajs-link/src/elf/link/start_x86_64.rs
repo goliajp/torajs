@@ -48,6 +48,7 @@
 //!   syscall
 //! ```
 
+use torajs_syscall::sysno_linux_x86_64::{ARCH_SET_FS, SYS_ARCH_PRCTL, SYS_EXIT_GROUP};
 use torajs_x86::Gpr::{R12, R13, R14, R15, Rax, Rbp, Rbx, Rcx, Rdi, Rdx, Rsi, Rsp};
 use torajs_x86::{
     Cond, Index, Insn, Mem, Scale, add_ri, and_ri, call_r, call_rel32, cmp_rr, jcc_rel8, jmp_rel8,
@@ -55,13 +56,6 @@ use torajs_x86::{
 };
 
 use super::start::StartAt;
-
-/// `arch_prctl(2)`'s code that sets the `fs` base.
-const ARCH_SET_FS: u32 = 0x1002;
-/// `arch_prctl(2)` on x86-64 Linux.
-const SYS_ARCH_PRCTL: u32 = 158;
-/// `exit_group(2)` on x86-64 Linux.
-const SYS_EXIT_GROUP: u32 = 231;
 
 /// Byte size of the bytes [`start_bytes`] returns.
 pub const START_SIZE: u64 = 113;
@@ -89,7 +83,7 @@ pub fn start_bytes(at: StartAt) -> Vec<u8> {
     put(c, mov_mr(Mem::base(Rcx), Rax));
     put(c, mov32_ri(Rsi, low(at.tcb)));
     put(c, mov_mr(Mem::base(Rsi), Rsi));
-    put(c, mov32_ri(Rdi, ARCH_SET_FS));
+    put(c, mov32_ri(Rdi, ARCH_SET_FS as u32));
     put(c, mov32_ri(Rax, SYS_ARCH_PRCTL));
     put(c, syscall());
     put(c, and_ri(Rsp, -16));

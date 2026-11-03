@@ -44,16 +44,18 @@
 #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
 pub mod sysno;
 
+// the linux tables compile on every host: the elf link reads them to
+// emit `_start` for a target other than the one it runs on
+pub mod sysno_linux_aarch64;
+pub mod sysno_linux_x86_64;
+
+mod sysno_linux_common;
+
 #[cfg(all(target_arch = "aarch64", target_os = "linux"))]
-#[path = "sysno_linux_aarch64.rs"]
-pub mod sysno;
+pub use sysno_linux_aarch64 as sysno;
 
 #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
-#[path = "sysno_linux_x86_64.rs"]
-pub mod sysno;
-
-#[cfg(target_os = "linux")]
-mod sysno_linux_common;
+pub use sysno_linux_x86_64 as sysno;
 
 #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
 pub mod arch_aarch64_macos;
