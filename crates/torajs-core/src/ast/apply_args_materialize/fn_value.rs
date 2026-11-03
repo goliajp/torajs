@@ -28,10 +28,9 @@ pub(super) fn fn_value_conv(
     let Expr::ArrowFn { params, body, .. } = &ast.exprs[ei] else {
         return Vec::new();
     };
-    let scope = match declared {
-        true => captured_scope(ast, params, body, global_fns),
-        false => Vec::new(),
-    };
+    // a default closure reading the value's outer scope runs in the
+    // body like any other closure there: the value captures what it reads
+    let scope = captured_scope(ast, params, body, global_fns);
     let fn_expr = ast.fn_expr_exprs.contains(&ExprId(ei as u32));
     let mut conv = Vec::new();
     // once one default runs in the body, every later one has to as
@@ -59,12 +58,12 @@ pub(super) fn fn_value_conv(
     conv
 }
 
-/// What a nested function declaration reads from the scopes around it,
-/// defaults included — the captures it takes once it becomes a closure.
-/// An arrow default capturing one of them can run in its body: the
-/// closure holding the arrow holds the binding too. Phase C and the
-/// declared lane both admit them, so the two agree on what moves
-/// ([`materialize_declared_fn_value`] depends on it).
+/// What a function reads from the scopes around it, defaults included —
+/// the captures it takes once it becomes a closure. An arrow default
+/// capturing one of them can run in its body: the closure holding the
+/// arrow holds the binding too. Phase C and both fn-value lanes admit
+/// them, so they agree on what moves ([`materialize_declared_fn_value`]
+/// depends on it).
 pub(super) fn captured_scope(
     ast: &Ast,
     params: &[super::super::Param],
