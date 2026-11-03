@@ -18,9 +18,10 @@
 //! (`any_layout_slot::any_read`), and so does an `as any` cast, which
 //! converts nothing either, and an operator the checker types `any`
 //! (`x + 1` concatenates a string `x`, `-x` of a bigint is a bigint),
-//! whose answer is a value of any kind just the same; a call is left
-//! out, since the typed `JSON.parse` lanes decode theirs into the
-//! declared type.
+//! whose answer is a value of any kind just the same, and a call
+//! answering `any`, which hands its value back as it is. `JSON.parse`
+//! and `Object.fromEntries` are left out, since their typed lanes
+//! decode into the declared type.
 
 use std::collections::HashMap;
 
@@ -40,7 +41,10 @@ pub(crate) fn takes_box(ann: &str, init: ExprId, ast: &Ast, types: &HashMap<Expr
             || matches!(
                 ast.get_expr(init),
                 Expr::As { .. } | Expr::BinOp { .. } | Expr::Unary { .. }
-            ) && types.get(&init) == Some(&T::Any))
+            ) && types.get(&init) == Some(&T::Any)
+            || matches!(ast.get_expr(init), Expr::Call { .. })
+                && types.get(&init) == Some(&T::Any)
+                && !super::any_layout_slot::decoder_call(ast, init))
 }
 
 /// The checker type of a binding annotated with the scalar `ann` whose

@@ -36,11 +36,11 @@ use crate::ssa_lower::LowerCtx;
 /// shapes (Ident / Member / Index) untouched since their source keeps
 /// its own.
 ///
-/// A read of an `any` value or an `as any` cast never gets here: the
-/// binding holds the box itself (`check_stmt_let_decl::any_scalar_slot`).
-/// What still crosses is a call's result under a lying annotation
-/// (`const x: number = g()`, `g` answering `"hi"`), which answers NaN
-/// — ToNumber, where bun keeps the string.
+/// A read of an `any` value, an `as any` cast, an operator typed `any`
+/// or a call answering `any` never gets here: the binding holds the box
+/// itself (`check_stmt_let_decl::any_scalar_slot`). What still crosses
+/// is a `JSON.parse` / `Object.fromEntries` call, whose typed lanes
+/// decode into the declared type.
 pub(crate) fn maybe_any_to_typed_scalar(
     ctx: &mut LowerCtx,
     type_ann: Option<&String>,
