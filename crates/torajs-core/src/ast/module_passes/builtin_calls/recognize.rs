@@ -49,35 +49,8 @@ pub(super) fn objects(
     wrappers: &HashMap<String, Target>,
     builtin_exprs: &[Range<usize>],
 ) -> HashMap<String, Object> {
-    let consts: HashSet<&String> = (ast.stmts.iter())
-        .filter_map(|s| match s {
-            Stmt::LetDecl {
-                name,
-                mutable: false,
-                is_var: false,
-                ..
-            } => Some(name),
-            _ => None,
-        })
-        .collect();
-    // the objects a built-in module's own source built, which one of
-    // them may hold as a field (`fs.promises`)
-    let module_objects: HashSet<&String> = (ast.stmts.iter())
-        .filter_map(|s| match s {
-            Stmt::LetDecl {
-                name,
-                init,
-                mutable: false,
-                is_var: false,
-                ..
-            } if matches!(ast.get_expr(*init), Expr::ObjectLit { .. })
-                && in_builtin(builtin_exprs, *init) =>
-            {
-                Some(name)
-            }
-            _ => None,
-        })
-        .collect();
+    let consts = consts(ast);
+    let module_objects = module_objects(ast, builtin_exprs);
     let mut out = HashMap::new();
     for s in &ast.stmts {
         let Stmt::LetDecl {
@@ -127,6 +100,42 @@ pub(super) fn objects(
         }
     }
     out
+}
+
+/// Every top-level `const` name.
+fn consts(ast: &Ast) -> HashSet<&String> {
+    (ast.stmts.iter())
+        .filter_map(|s| match s {
+            Stmt::LetDecl {
+                name,
+                mutable: false,
+                is_var: false,
+                ..
+            } => Some(name),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The objects a built-in module's own source built, which one of them
+/// may hold as a field (`fs.promises`).
+fn module_objects<'a>(ast: &'a Ast, builtin_exprs: &[Range<usize>]) -> HashSet<&'a String> {
+    (ast.stmts.iter())
+        .filter_map(|s| match s {
+            Stmt::LetDecl {
+                name,
+                init,
+                mutable: false,
+                is_var: false,
+                ..
+            } if matches!(ast.get_expr(*init), Expr::ObjectLit { .. })
+                && in_builtin(builtin_exprs, *init) =>
+            {
+                Some(name)
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// Whether a built-in module's source parsed into `e`.
