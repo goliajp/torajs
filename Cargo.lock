@@ -1646,6 +1646,7 @@ dependencies = [
  "torajs-obj",
  "torajs-rtimage",
  "torajs-rtimage-test",
+ "torajs-x86",
 ]
 
 [[package]]

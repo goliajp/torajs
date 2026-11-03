@@ -2,14 +2,16 @@
 //! page-congruent with where its bytes follow the previous segment's
 //! in the file, so no page of padding is written.
 //!
-//! - `.text` (RX): the headers, `_start`, the user functions on
-//!   [`TEXT_FN_ALIGN`], then the members' text sections.
+//! - `.text` (RX): the headers, `_start`, the user functions on the
+//!   instruction set's function alignment ([`fn_align`]), then the
+//!   members' text sections.
 //! - `.rodata` (R): the members' read-only sections, the baked tables,
 //!   the GOT, the constructor lists back to back in the order they run.
-//! - `.data` (RW): the members' data sections; the thread control
-//!   block with the main thread's thread-local block right after it,
-//!   its initialised part in the file; then the zero-filled tail:
-//!   thread-local bss, member bss, commons, the user data globals, the
+//! - `.data` (RW): the members' data sections; the main thread's
+//!   thread-local block and its thread control block, the block after
+//!   the control block on AArch64 (TLS variant I), before it on x86-64
+//!   (variant II), its initialised part in the file; then the
+//!   zero-filled tail: member bss, commons, the user data globals, the
 //!   word `_start` keeps the auxiliary vector's address in.
 //!
 //! The main thread's thread-local block is laid out, not copied at
@@ -20,8 +22,9 @@ use std::collections::HashMap;
 
 use super::pool::Pool;
 use super::reach::{Live, SymKey};
-use super::start::START_SIZE;
+use super::start::start_size;
 use super::tables::Tables;
+use crate::elf::read::member_obj::ElfMachine;
 use crate::format::{Elf64, ObjectFormat};
 use crate::isa_arm64::TEXT_FN_ALIGN;
 use crate::link_config::LinkConfig;
@@ -57,10 +60,12 @@ pub struct TlsInfo {
     pub filesz: u64,
     pub memsz: u64,
     pub align: u64,
-    /// Distance from the thread pointer to the block: the 16-byte
-    /// thread control block rounded up to the block's alignment
-    /// (AAELF64 TLS variant I).
-    pub tp_off: u64,
+    /// Where the block starts, counted from the thread pointer. AAELF64
+    /// TLS variant I: past the 16-byte thread control block rounded up
+    /// to the block's alignment. x86-64 TLS variant II: the block, its
+    /// size rounded up to its alignment, ends at the thread pointer, so
+    /// this is minus that size.
+    pub tp_off: i64,
 }
 
 pub struct Layout<'a> {
@@ -112,6 +117,16 @@ impl<'a> Layout<'a> {
         self.got
             .get(&key)
             .map(|i| self.ro_vaddr + self.got_off + i * 8)
+    }
+}
+
+/// Where a user function starts: a multiple of this. AArch64 takes an
+/// Apple Silicon fetch line, x86-64 the 16 bytes compilers align a
+/// function to.
+pub fn fn_align(machine: ElfMachine) -> u64 {
+    match machine {
+        ElfMachine::Aarch64 => u64::from(TEXT_FN_ALIGN),
+        ElfMachine::X86_64 => 16,
     }
 }
 
@@ -205,10 +220,12 @@ fn place_text(
     has_tls: bool,
     sections: &mut HashMap<(u32, u32), Placed>,
 ) -> TextPart {
+    let machine = cfg.format.machine;
+    let fn_align = fn_align(machine);
     let phdrs = 4 + u64::from(has_tls);
     let headers = Elf64Ehdr::SIZE as u64 + phdrs * Elf64Phdr::SIZE as u64;
-    let start_off = align_up(headers, u64::from(TEXT_FN_ALIGN));
-    let mut cur = start_off + START_SIZE;
+    let start_off = align_up(headers, fn_align);
+    let mut cur = start_off + start_size(machine);
     let vaddr = Elf64::IMAGE_BASE;
     let mut fn_offs = Vec::with_capacity(cfg.funcs.len());
     let mut fn_vaddrs = Vec::with_capacity(cfg.funcs.len());
@@ -218,7 +235,7 @@ fn place_text(
             fn_vaddrs.push(0);
             continue;
         }
-        cur = align_up(cur, u64::from(TEXT_FN_ALIGN));
+        cur = align_up(cur, fn_align);
         fn_offs.push(Some(cur));
         fn_vaddrs.push(vaddr + cur);
         cur += f.bytes.len() as u64;
@@ -226,7 +243,7 @@ fn place_text(
     let len = place_kind(pool, live, SectionKind::Text, Seg::Text, cur, 4, sections);
     // a segment's address is page-congruent with its file offset, so
     // the segment before it ends on the alignment its sections need
-    let ro_align = max_align(pool, live, &[SectionKind::ReadOnly]).max(u64::from(TEXT_FN_ALIGN));
+    let ro_align = max_align(pool, live, &[SectionKind::ReadOnly]).max(fn_align);
     TextPart {
         vaddr,
         len: align_up(len, ro_align),

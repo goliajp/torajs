@@ -12,6 +12,7 @@ mod pool;
 mod reach;
 mod relax_x86;
 mod start;
+mod start_x86_64;
 mod syms;
 mod symtab;
 mod tables;
@@ -40,9 +41,6 @@ pub enum ElfLinkError {
         member: String,
         err: ElfMemberError,
     },
-    /// The entry code and the thread-local layout are not written for
-    /// this instruction set yet.
-    UnsupportedMachine(ElfMachine),
     /// A member for an instruction set other than the executable's
     /// `e_machine`.
     ForeignMachine {
@@ -102,9 +100,6 @@ impl std::fmt::Display for ElfLinkError {
 /// elide proves the program cannot need left out.
 pub fn link_elf(mut cfg: LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
     let machine = cfg.format.machine;
-    if machine != ElfMachine::Aarch64 {
-        return Err(ElfLinkError::UnsupportedMachine(machine));
-    }
     let image = Image::parse(&cfg.image).map_err(ElfLinkError::Image)?;
     let pool = Pool::read(&image, machine)?;
     if let Some(assumed) = elide::judge_elide(&cfg, &pool, machine::shape_patcher(machine))? {
@@ -133,13 +128,16 @@ pub fn link_elf(mut cfg: LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
         .vaddr(&cfg.entry)
         .ok_or_else(|| ElfLinkError::Unresolved(vec![cfg.entry.clone()]))?;
     let start_vaddr = layout.text_vaddr + layout.start_off;
-    let start = start::start_bytes(start::StartAt {
-        start: start_vaddr,
-        entry,
-        tcb: layout.tcb_vaddr,
-        auxv: layout.auxv_vaddr,
-        ctors: layout.ctors,
-    });
+    let start = start::start_bytes(
+        machine,
+        start::StartAt {
+            start: start_vaddr,
+            entry,
+            tcb: layout.tcb_vaddr,
+            auxv: layout.auxv_vaddr,
+            ctors: layout.ctors,
+        },
+    );
     text[layout.start_off as usize..][..start.len()].copy_from_slice(&start);
 
     let resolved = machine::user_relocs(machine, &cfg.funcs, &layout.fn_vaddrs, &syms);

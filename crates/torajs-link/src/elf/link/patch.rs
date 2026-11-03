@@ -160,16 +160,11 @@ fn patch_word(
             patch_pageoff12(insn, (v & 0xfff) as u32).map_err(ElfLinkError::Misaligned)?
         }
         RelocKind::TlsHi | RelocKind::TlsLo | RelocKind::TlsLoNc => {
-            let tls = tls.ok_or(ElfLinkError::TlsWithoutBlock { site: p })?;
-            // the block starts `tp_off` past the thread pointer
-            let tprel = v
-                .checked_sub(tls.tmpl_vaddr)
-                .ok_or(ElfLinkError::TlsWithoutBlock { site: p })?
-                + tls.tp_off;
+            let tprel = tp_rel(v, tls, p)?;
             let imm = match kind {
-                RelocKind::TlsHi => checked(tprel as i64, 0, 1 << 24, kind, p)? >> 12,
-                RelocKind::TlsLo => checked(tprel as i64, 0, 1 << 12, kind, p)?,
-                _ => tprel as i64,
+                RelocKind::TlsHi => checked(tprel, 0, 1 << 24, kind, p)? >> 12,
+                RelocKind::TlsLo => checked(tprel, 0, 1 << 12, kind, p)?,
+                _ => tprel,
             };
             set_imm12(insn, imm as u64)
         }
@@ -178,23 +173,21 @@ fn patch_word(
         RelocKind::Rel32 | RelocKind::GotPcRel32 => {
             checked(rel, i32::MIN.into(), 1 << 31, kind, p)? as u32
         }
-        RelocKind::TpOff32 => {
-            checked(tp_off_below(v, tls, p)?, i32::MIN.into(), 0, kind, p)? as u32
-        }
+        RelocKind::TpOff32 => checked(tp_rel(v, tls, p)?, i32::MIN.into(), 0, kind, p)? as u32,
         RelocKind::Abs64 | RelocKind::Prel64 => unreachable!("8-byte kinds are written whole"),
         RelocKind::GotPcRelX(_) => unreachable!("rewritten in place by relax_x86"),
     })
 }
 
-/// `v - tp` in TLS variant II: the block, its size rounded up to its
-/// alignment, ends at the thread pointer, so an offset into it is
-/// negative.
-fn tp_off_below(v: u64, tls: Option<&TlsInfo>, p: u64) -> Result<i64, ElfLinkError> {
+/// `v - tp`, `v` in the block: positive past the control block in TLS
+/// variant I, negative below the thread pointer in variant II, as the
+/// layout's `tp_off` says.
+fn tp_rel(v: u64, tls: Option<&TlsInfo>, p: u64) -> Result<i64, ElfLinkError> {
     let tls = tls.ok_or(ElfLinkError::TlsWithoutBlock { site: p })?;
     let into = v
         .checked_sub(tls.tmpl_vaddr)
         .ok_or(ElfLinkError::TlsWithoutBlock { site: p })?;
-    Ok(into as i64 - tls.memsz.next_multiple_of(tls.align.max(1)) as i64)
+    Ok(into as i64 + tls.tp_off)
 }
 
 #[cfg(test)]
@@ -439,7 +432,7 @@ mod tests {
             filesz: 8,
             memsz: 0x1004,
             align: 16,
-            tp_off: 16,
+            tp_off: -0x1010,
         };
         let t = Some(&tls);
         let k = RelocKind::TpOff32;
@@ -462,11 +455,13 @@ mod tests {
         // a block larger than 2 GiB puts its start out of reach
         let big = TlsInfo {
             memsz: 1 << 31,
+            tp_off: -(1 << 31),
             ..tls
         };
         assert!(field(k, base, 0x42_0000, 0, Some(&big)).is_ok());
         let bigger = TlsInfo {
             memsz: (1 << 31) + 16,
+            tp_off: -(1 << 31) - 16,
             ..tls
         };
         assert!(matches!(
