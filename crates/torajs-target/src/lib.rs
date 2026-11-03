@@ -92,10 +92,12 @@ pub enum Format {
 }
 
 /// The kind of host a target's programs run under; it decides which
-/// host capabilities exist at all ([`Profile::available`]).
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+/// host capabilities exist at all ([`Profile::available`]). The default
+/// is [`Profile::Native`], the profile of every implemented target.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Profile {
     /// A full operating system.
+    #[default]
     Native,
     /// A WASI host: files, sockets and the environment through WASI
     /// interfaces, no processes.
@@ -118,6 +120,18 @@ impl Profile {
                 .with(Capability::NetListen)
                 .with(Capability::Env),
             Profile::Freestanding => CapabilitySet::empty(),
+        }
+    }
+
+    /// The package `exports` / `imports` conditions a program of this
+    /// profile matches by default, in order. Freestanding drops `node`:
+    /// no Node host is there to satisfy a `node` branch. No profile
+    /// matches `browser`; a program meant for one adds it with
+    /// `--conditions`.
+    pub const fn conditions(self) -> &'static [&'static str] {
+        match self {
+            Profile::Native | Profile::Wasi => &["torajs", "node", "import", "module-sync"],
+            Profile::Freestanding => &["torajs", "import", "module-sync"],
         }
     }
 
@@ -159,6 +173,13 @@ pub struct TargetSpec {
     pub status: Status,
 }
 
+impl TargetSpec {
+    /// The row of [`TABLE`] that `triple` names, whatever its status.
+    pub fn lookup(triple: &str) -> Option<&'static TargetSpec> {
+        TABLE.iter().find(|s| s.triple == triple)
+    }
+}
+
 /// An implemented target: a row of [`TABLE`] whose status is
 /// [`Status::Implemented`].
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -167,7 +188,7 @@ pub struct Target(&'static TargetSpec);
 impl Target {
     /// The target `triple` names.
     pub fn parse(triple: &str) -> Result<Target, TargetError> {
-        match TABLE.iter().find(|s| s.triple == triple) {
+        match TargetSpec::lookup(triple) {
             Some(spec) => Target::of(spec),
             None => Err(TargetError::Unknown),
         }

@@ -162,6 +162,28 @@ fn host_is_darwin_arm64() {
     assert_eq!(Target::host().unwrap().triple(), "aarch64-apple-darwin");
 }
 
+#[test]
+fn default_profile_is_native() {
+    assert_eq!(Profile::default(), Profile::Native);
+    for t in implemented() {
+        assert_eq!(t.profile(), Profile::default());
+    }
+}
+
+#[test]
+fn native_and_wasi_match_node() {
+    for p in [Profile::Native, Profile::Wasi] {
+        assert_eq!(p.conditions(), ["torajs", "node", "import", "module-sync"]);
+    }
+}
+
+#[test]
+fn freestanding_matches_neither_node_nor_browser() {
+    let c = Profile::Freestanding.conditions();
+    assert_eq!(c, ["torajs", "import", "module-sync"]);
+    assert!(!c.contains(&"node") && !c.contains(&"browser"));
+}
+
 #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
 #[test]
 fn x86_64_linux_host_is_planned() {
@@ -169,4 +191,16 @@ fn x86_64_linux_host_is_planned() {
         Target::host(),
         Err(TargetError::NotYetSupported("x86_64-unknown-linux-musl"))
     );
+}
+
+#[test]
+fn lookup_finds_every_row_whatever_its_status() {
+    for spec in TABLE {
+        assert_eq!(TargetSpec::lookup(spec.triple), Some(spec));
+    }
+    assert_eq!(
+        TargetSpec::lookup("wasm32-wasip2").map(|s| s.profile),
+        Some(Profile::Wasi)
+    );
+    assert_eq!(TargetSpec::lookup("nope"), None);
 }
