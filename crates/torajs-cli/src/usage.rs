@@ -47,6 +47,7 @@ pub(crate) fn print_usage() {
     );
     println!();
     println!("    --version, -V        print version");
+    println!("    --print-targets      list the target triples, their profile and status");
     println!("    --help, -h           print this help");
     println!();
     println!("Use `-` as the file to read from stdin.");

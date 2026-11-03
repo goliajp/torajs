@@ -12,7 +12,7 @@ use crate::cmd_build_link_config::build_link_config;
 use torajs_codegen::isa::{self, Arm64};
 use torajs_link::format::{Elf64, ElfMachine, MachO, ObjectFormat};
 use torajs_link::phase_timer::PhaseTimer;
-use torajs_link::target::{Format, Isa, Target};
+use torajs_target::{Format, Isa, Target, TargetError};
 
 use crate::cmd_build_lower::{Front, lower_to_ssa};
 
@@ -29,10 +29,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         );
         println!();
         println!("  --target     the triple to link for (default: the host's; supported:");
-        println!(
-            "               {})",
-            torajs_link::target::SUPPORTED.join(", ")
-        );
+        println!("               {})", torajs_target::Implemented);
         println!("  --no-strip   keep the runtime's symbols in the artifact's symbol table");
         println!("               (default strips them; user functions always stay)");
         println!("  --conditions a package exports / imports condition to match besides");
@@ -112,6 +109,10 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     };
     let target = match target.map_or_else(Target::host, Target::parse) {
         Ok(t) => t,
+        Err(e @ TargetError::Unknown) => {
+            eprintln!("error: `{}`: {e}", target.unwrap_or_default());
+            return ExitCode::from(2);
+        }
         Err(e) => {
             eprintln!("error: {e}");
             return ExitCode::from(2);
@@ -131,7 +132,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Build { production }),
     };
-    match (target.isa, target.format) {
+    match (target.isa(), target.format()) {
         (Isa::Aarch64, Format::MachO) => {
             build::<MachO, Arm64>(MachO, input, output, no_strip, image, &front)
         }
@@ -140,6 +141,10 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
                 machine: ElfMachine::Aarch64,
             };
             build::<Elf64, Arm64>(elf, input, output, no_strip, image, &front)
+        }
+        (Isa::Aarch64, Format::Pe | Format::WasmComponent) | (Isa::X86_64 | Isa::Wasm32, _) => {
+            eprintln!("error: tr has no code generator for `{target}` yet");
+            ExitCode::from(2)
         }
     }
 }

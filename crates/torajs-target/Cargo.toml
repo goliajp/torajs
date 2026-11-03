@@ -1,0 +1,19 @@
+[package]
+name = "torajs-target"
+description = "Compilation targets as data: one table of Rust-style triples, each naming its instruction set, operating system, environment, executable format, host profile and support status, plus the host capabilities a profile can offer. `no_std`, no allocator, 0 dependencies."
+keywords = ["target", "triple", "compiler", "cross-compile", "no-std"]
+categories = ["development-tools", "no-std", "no-std::no-alloc"]
+readme = "README.md"
+documentation = "https://docs.rs/torajs-target"
+rust-version = "1.85"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

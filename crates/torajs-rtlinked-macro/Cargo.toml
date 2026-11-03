@@ -19,3 +19,4 @@ proc-macro = true
 [dependencies]
 torajs-link = { path = "../torajs-link" }
 torajs-rtimage = { path = "../torajs-rtimage", features = ["macro-args"] }
+torajs-target = { path = "../torajs-target" }

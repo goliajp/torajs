@@ -55,6 +55,7 @@ mod cmd_cache;
 mod cmd_debug;
 mod cmd_fmt;
 mod cmd_lint;
+mod cmd_print_targets;
 mod cmd_run;
 mod conditions_arg;
 #[cfg(test)]
@@ -132,6 +133,7 @@ fn main() -> ExitCode {
             println!("tr {VERSION}");
             ExitCode::SUCCESS
         }
+        Some("--print-targets") => cmd_print_targets::run(),
         None | Some("--help") | Some("-h") => {
             print_usage();
             ExitCode::SUCCESS

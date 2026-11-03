@@ -1473,6 +1473,7 @@ dependencies = [
  "torajs-link",
  "torajs-rc",
  "torajs-rtlinked-macro",
+ "torajs-target",
 ]
 
 [[package]]
@@ -1835,6 +1836,7 @@ version = "0.1.0"
 dependencies = [
  "torajs-link",
  "torajs-rtimage",
+ "torajs-target",
 ]
 
 [[package]]
@@ -1861,6 +1863,10 @@ version = "0.1.0"
 
 [[package]]
 name = "torajs-syscall"
+version = "0.1.0"
+
+[[package]]
+name = "torajs-target"
 version = "0.1.0"
 
 [[package]]
