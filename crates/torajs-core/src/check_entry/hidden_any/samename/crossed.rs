@@ -5,70 +5,130 @@ use std::collections::{HashMap, HashSet};
 use super::super::value_places::{Into, Place, into};
 use super::base;
 use crate::ast::{Ast, ExprId};
-use crate::ast_throw_info::elem_ann;
+use crate::ast_throw_info::obj_cast::field_ann;
+use crate::ast_throw_info::{elem_ann, unalias};
 use crate::check::Type;
-use crate::check_type_ann::strip_nullable;
+use crate::check_type_ann::{split_top_pipe, strip_nullable};
 
 /// The classes outside `tree` a value typed with a class of `tree`, or
-/// an array of them at any depth, is handed to a place of: a binding, a
-/// return or a slot annotated or typed with that class, or an array of
-/// it at the same depth (`const ns: N[] = ps` hands each `P` of `ps` to
-/// the `N` slots `ns` reads).
+/// holding one in an array's elements, an object's fields or a map's
+/// values at any depth, is handed to a place of: a binding, a return or
+/// a slot annotated or typed with that class in the same position
+/// (`const ns: N[] = ps` hands each `P` of `ps` to the `N` slots `ns`
+/// reads, `const hn: { p: N } = hp` the `P` of `hp.p` to `hn.p`).
 pub(super) fn crossed_into(
     ast: &Ast,
     types: &HashMap<ExprId, Type>,
     places: &HashMap<ExprId, Place>,
     tree: &HashSet<String>,
 ) -> HashSet<String> {
-    let class = |c: &str| {
-        let c = base(strip_nullable(c).trim());
-        (ast.class_parents.contains_key(c) && !tree.contains(c)).then(|| c.to_string())
+    let mut out = Crossed {
+        ast,
+        tree,
+        classes: HashSet::new(),
     };
-    let ann = |t: &Type, a: &str| class(&elem_of_ann(ast, t, a)?);
-    let slot = |t: &Type, s: &Type| match elem_of_type(t, s)? {
-        Type::ClassRef(c) => class(c),
-        _ => None,
-    };
-    (0..ast.exprs.len())
-        .map(|i| ExprId(i as u32))
-        .filter_map(|e| types.get(&e).filter(|t| in_tree(t, tree)).map(|t| (e, t)))
-        .filter_map(|(e, t)| match places.get(&e)? {
-            Place::Bind(Some(a)) | Place::Ret(Some(a)) => ann(t, a),
-            Place::Expr(p) => match into(ast, types, *p, e) {
-                Into::Ann(a) => ann(t, a),
-                Into::Slot(Some(s)) => slot(t, s),
-                _ => None,
+    for e in (0..ast.exprs.len()).map(|i| ExprId(i as u32)) {
+        let Some(t) = types.get(&e).filter(|t| in_tree(t, tree)) else {
+            continue;
+        };
+        match places.get(&e) {
+            Some(Place::Bind(Some(a)) | Place::Ret(Some(a))) => out.by_ann(t, a),
+            Some(Place::Expr(p)) => match into(ast, types, *p, e) {
+                Into::Ann(a) => out.by_ann(t, a),
+                Into::Slot(Some(s)) => out.by_type(t, s),
+                _ => {}
             },
-            _ => None,
-        })
-        .collect()
+            _ => {}
+        }
+    }
+    out.classes
 }
 
-/// Whether `t` is a class of `tree`, or null, or an array of them at
-/// any depth.
+/// Whether `t` is a class of `tree`, or holds one under nullables,
+/// arrays, object fields and map values.
 fn in_tree(t: &Type, tree: &HashSet<String>) -> bool {
     match t {
         Type::ClassRef(c) => tree.contains(base(c)),
-        Type::Nullable(t) | Type::Array(t) => in_tree(t, tree),
+        Type::Nullable(t) | Type::Array(t) | Type::Map(_, t) => in_tree(t, tree),
+        Type::Struct(fs) => fs.iter().any(|(_, t)| in_tree(t, tree)),
         _ => false,
     }
 }
 
-/// The annotation `a` spells for the elements of a value typed `t`
-/// as deep as `t`'s arrays go.
-fn elem_of_ann(ast: &Ast, t: &Type, a: &str) -> Option<String> {
-    match t {
-        Type::Array(e) => elem_of_ann(ast, e, &elem_ann(ast, a)?),
-        _ => Some(a.to_string()),
+struct Crossed<'a> {
+    ast: &'a Ast,
+    tree: &'a HashSet<String>,
+    classes: HashSet<String>,
+}
+
+impl Crossed<'_> {
+    /// Note the class outside the tree that `c` spells, when `t` is a
+    /// class of the tree.
+    fn class(&mut self, t: &str, c: &str) {
+        let c = base(strip_nullable(c).trim());
+        if self.tree.contains(base(t))
+            && self.ast.class_parents.contains_key(c)
+            && !self.tree.contains(c)
+        {
+            self.classes.insert(c.to_string());
+        }
+    }
+
+    /// The classes a value typed `t` crosses into in a slot the
+    /// annotation `a` spells, position by position.
+    fn by_ann(&mut self, t: &Type, a: &str) {
+        match t {
+            Type::ClassRef(c) => self.class(c, a),
+            Type::Nullable(t) => self.by_ann(t, a),
+            Type::Array(e) => {
+                if let Some(ea) = elem_ann(self.ast, a) {
+                    self.by_ann(e, &ea);
+                }
+            }
+            Type::Map(_, v) => {
+                if let Some(va) = map_value_ann(self.ast, a) {
+                    self.by_ann(v, &va);
+                }
+            }
+            Type::Struct(fs) => {
+                let owner = unalias(self.ast, a);
+                for (k, ft) in fs.iter() {
+                    if let Some(fa) = field_ann(self.ast, owner, &k.lossy()) {
+                        self.by_ann(ft, &fa);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// [`Self::by_ann`] for a slot typed `s`.
+    fn by_type(&mut self, t: &Type, s: &Type) {
+        match (t, s) {
+            (Type::ClassRef(c), Type::ClassRef(d)) => self.class(c, d),
+            (Type::Nullable(t), s) => self.by_type(t, s),
+            (t, Type::Nullable(s)) => self.by_type(t, s),
+            (Type::Array(t), Type::Array(s)) | (Type::Map(_, t), Type::Map(_, s)) => {
+                self.by_type(t, s)
+            }
+            (Type::Struct(tf), Type::Struct(sf)) => {
+                for (k, ft) in tf.iter() {
+                    if let Some((_, st)) = sf.iter().find(|(n, _)| n == k) {
+                        self.by_type(ft, st);
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 }
 
-/// The slot type `s` takes the elements of a value typed `t` as, as
-/// deep as `t`'s arrays go.
-fn elem_of_type<'a>(t: &Type, s: &'a Type) -> Option<&'a Type> {
-    match (t, s) {
-        (Type::Array(e), Type::Array(se)) => elem_of_type(e, se),
-        (Type::Array(_), _) => None,
-        _ => Some(s),
+/// The value annotation of the map annotation `a` (`Map<K, V>`, or a
+/// type alias of one).
+fn map_value_ann(ast: &Ast, a: &str) -> Option<String> {
+    let args = unalias(ast, a).strip_prefix("Map<")?.strip_suffix('>')?;
+    match split_top_pipe(args).as_slice() {
+        [_, v] => Some(v.trim().to_string()),
+        _ => None,
     }
 }

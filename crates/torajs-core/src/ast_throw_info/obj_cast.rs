@@ -351,7 +351,7 @@ pub(crate) fn written_ann(
 /// The annotation of the field `field` of the object type `owner`: an
 /// object type literal's, or a declared non-generic type's (a class's
 /// among them).
-fn field_ann(ast: &Ast, owner: &str, field: &str) -> Option<String> {
+pub(crate) fn field_ann(ast: &Ast, owner: &str, field: &str) -> Option<String> {
     if let Some(fields) = crate::ast_collect_fn_closure_init::parse_inlobj_field_anns(owner) {
         return fields.get(field).cloned();
     }
