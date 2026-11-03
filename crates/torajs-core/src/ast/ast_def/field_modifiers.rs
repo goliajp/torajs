@@ -13,11 +13,21 @@ pub struct FieldModifiers {
     /// class init context is allowed; check.rs's caller-context tracking
     /// lifts the restriction for the same path that visibility uses.
     pub readonly: HashSet<(String, PropKey)>,
+    /// `(decl_id, field_name)` of the TS `declare` instance fields: each
+    /// states the type of an inherited property and defines nothing.
+    /// Keyed by the declaration, which no class rename touches.
+    pub declared: HashSet<(u32, PropKey)>,
 }
 
 impl FieldModifiers {
     /// Record `field` of `class` as `readonly`.
     pub fn mark_readonly(&mut self, class: &str, field: PropKey) {
         self.readonly.insert((class.to_string(), field));
+    }
+
+    /// Whether `field` of the class declaration `decl_id` is a `declare`
+    /// field. The key is built only when the set has a member.
+    pub fn is_declared(&self, decl_id: u32, field: &PropKey) -> bool {
+        !self.declared.is_empty() && self.declared.contains(&(decl_id, field.clone()))
     }
 }
