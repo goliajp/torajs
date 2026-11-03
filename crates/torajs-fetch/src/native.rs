@@ -22,7 +22,7 @@ unsafe extern "C" {
     fn __torajs_throw_take() -> i64;
 }
 
-// Universal heap header — matches runtime_str.c's
+// Universal heap header — matches torajs-rc's
 // `__torajs_heap_header_t` byte-for-byte (#[repr(C)] keeps the
 // fields in source order with no padding before refcount).
 #[repr(C)]
@@ -122,7 +122,7 @@ pub unsafe extern "C" fn __torajs_fetch_sync(url_str_ptr: *mut c_void) -> *mut c
     unsafe { __torajs_promise_alloc_fulfilled_heap(response as i64) }
 }
 
-/// Drop hook — called from runtime_str.c's
+/// Drop hook — called from torajs-value-drop's
 /// `__torajs_value_drop_heap` via the `TAG_RESPONSE` case. Releases
 /// the body Str (via the generic value_drop_heap path so substrings
 /// and interned strings drop correctly) then deallocates the Response

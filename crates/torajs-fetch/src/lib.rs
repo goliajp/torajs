@@ -1,8 +1,7 @@
 //! `fetch(url)` HTTP client substrate for the torajs AOT
 //! TypeScript runtime.
 //!
-//! Layer-3 substrate (P6.3, 2026-05-24) — replaces
-//! `runtime_fetch.c` (189 C LOC). Wraps a single synchronous GET
+//! Wraps a single synchronous GET
 //! into a tora `Response` heap object:
 //!
 //! ```text
@@ -18,11 +17,10 @@
 //! The user awaits it; `.text()` unwraps `body` (already owned),
 //! `.status` reads the i64 field.
 //!
-//! ## v0.6 MVP scope
+//! ## Scope
 //!
 //! - GET only (no POST / custom headers / body / method)
-//! - Synchronous (real-suspending fetch is T-16's state-machine
-//!   async/await territory)
+//! - Synchronous (no suspending fetch yet)
 //! - Sent by the host's HTTP client (`torajs_syscall::http_get`):
 //!   libcurl on macOS; Linux provides none
 //! - Follow-redirects on (matches Bun)

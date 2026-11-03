@@ -1,12 +1,9 @@
-//! macOS libSystem-resolved dyld symbol whitelist for the #9 SD substrate.
+//! macOS libSystem-resolved dyld symbol whitelist.
 //!
 //! Production `tr` binaries (emitted by torajs-codegen →
-//! torajs-obj → torajs-link since the #9 swap; this whitelist was
-//! derived against the LLVM-era pipeline) link a single
-//! `LC_LOAD_DYLIB` against
+//! torajs-obj → torajs-link) link a single `LC_LOAD_DYLIB` against
 //! `/usr/lib/libSystem.B.dylib` and let dyld resolve these symbols at
-//! exec time. The #9 self-research swap path needs the same dyld
-//! substrate; this module is its data layer.
+//! exec time; this module is the data layer for that.
 //!
 //! `is_libsystem_resolved(name)` classifies an `_extern` symbol seen
 //! during `compute_required_members` against the static set below.
@@ -25,7 +22,7 @@
 //! ```
 //!
 //! against the full 32-archive production set at HEAD `cd546fa`, then
-//! cross-referenced with `otool -L /tmp/_smoke` of an `ssa_inkwell`-built
+//! cross-referenced with `otool -L /tmp/_smoke` of a
 //! `console.log(1+1)` binary which shows a single LC_LOAD_DYLIB
 //! `/usr/lib/libSystem.B.dylib (current 1356.0.0)`. Every entry below
 //! is a documented export of libSystem.B on macOS 14+.
@@ -45,10 +42,9 @@
 //!   residual `UnresolvedExterns` so SD-1+ knows what to add next.
 //!
 //! - **`_print_bool` / `_print_f64` / `_print_i64`** — toolchain
-//!   helper functions, since ported out of the LLVM-era
-//!   `ssa_inkwell::builders` into the `torajs-print` staticlib and
-//!   resolved at link time like every other Layer-1 symbol; they are not
-//!   dyld symbols.
+//!   helper functions in the `torajs-print` staticlib, resolved at
+//!   link time like every other runtime symbol; they are not dyld
+//!   symbols.
 
 use std::collections::BTreeSet;
 use std::sync::OnceLock;

@@ -1,5 +1,4 @@
-//! The `__torajs_any_method_dispatch` link seam (RFC
-//! 20260824-s2-5 selective registration, Phase B blade 0).
+//! The `__torajs_any_method_dispatch` link seam.
 //!
 //! `torajs-anyvalue`'s `any_method_call_inner` / redispatch reach
 //! the dispatcher through an `extern "C"` declaration; this crate

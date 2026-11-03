@@ -32,8 +32,8 @@ pub(crate) fn lower_float_path(
     // (modulo 2^32, NaN / ±Inf → 0) and sign-extends the low 32
     // bits.
     //
-    // V3-18 m1.h.41 — Mod with f64 operands maps to
-    // LLVM frem (IEEE fmod-shaped), matching JS spec
+    // V3-18 m1.h.41 — Mod with f64 operands maps to an
+    // IEEE fmod-shaped remainder, matching JS spec
     // §13.10 numeric remainder for non-integer Number.
     if matches!(
         op,

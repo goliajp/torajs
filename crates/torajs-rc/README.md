@@ -8,8 +8,8 @@
 Universal heap-object header + non-atomic refcount primitives for the
 [torajs] AOT TypeScript runtime. `no_std`. Zero runtime dependencies.
 
-Sits above the [`torajs-pool`] allocator and below the per-type
-containers (`torajs-str` / `torajs-arr` / ...).
+Sits below the per-type containers (`torajs-str` / `torajs-arr` /
+...).
 
 ## What this provides
 
@@ -107,4 +107,3 @@ Licensed under either of
 at your option.
 
 [torajs]: https://github.com/goliajp/torajs
-[`torajs-pool`]: https://crates.io/crates/torajs-pool

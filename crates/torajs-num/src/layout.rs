@@ -1,7 +1,6 @@
 //! Layout constants for Str heap blocks — duplicated from
-//! [`torajs-str::layout`] because torajs-num is a Layer-2 sibling
-//! of torajs-str and the architecture rewrite forbids same-layer
-//! dependencies (Layer-N → Layer-(N-1) only).
+//! [`torajs-str::layout`] because torajs-num takes no Cargo dep on
+//! torajs-str.
 //!
 //! The duplication cost is two `pub const` lines. These offsets
 //! are ABI invariants baked into every toolchain-emitted Str
@@ -9,9 +8,8 @@
 //! invariant table). Drift between this file and torajs-str silently
 //! corrupts every Number→Str path that reads Str input args.
 //!
-//! When a Layer-1 `torajs-types` crate eventually lands (post-P4),
-//! these constants move there and both torajs-str + torajs-num
-//! import from one source of truth.
+//! A shared layout-constants crate would give both torajs-str and
+//! torajs-num one source of truth.
 
 /// Str payload length field — `*(u32*)(p + 8)` (code unit count;
 /// `_pad u32 @12` is reserved-zero, so a legacy u64 read happens to

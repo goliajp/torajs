@@ -1,9 +1,9 @@
 //! Runtime metadata + reflection substrate for the torajs AOT
 //! TypeScript runtime.
 //!
-//! Layer-3 substrate (P7.g, 2026-05-24) — replaces the
-//! `fnprops` + `proto`/`class` registry + `get_property_descriptor` /
-//! `get_proto_of_any` families in `runtime_str.c`. Three modules:
+//! Holds the `fnprops` + `proto`/`class` registry +
+//! `get_property_descriptor` / `get_proto_of_any` families. Three
+//! modules:
 //!
 //! - [`fnprops`] — `fn_ptr → dynobj` side table for `fn.x = v` on
 //!   non-Closure functions (FnSig form). Closure-form fns use the
@@ -97,7 +97,7 @@ pub use throw_readonly::__torajs_throw_readonly_assign;
 //
 // torajs-meta's unit tests run as a plain rlib + linked together
 // for the test binary; the staticlib symbol from torajs-str /
-// torajs-dynobj / torajs-anyvalue / runtime_str.c isn't available.
+// torajs-dynobj / torajs-anyvalue / torajs-value-drop isn't available.
 // Panicking stubs keep the test binary linking; tests in this
 // crate only exercise pure-Rust logic (hash distribution,
 // fixed-array bounds) that never reaches these symbols.

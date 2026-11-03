@@ -1,8 +1,5 @@
 //! Array fast-path ops — push_unchecked + extend_unchecked.
 //!
-//! Port of `ssa_inkwell::define_arr_push_unchecked` +
-//! `runtime_str.c::__torajs_arr_extend_unchecked` (P4.1-c, 2026-05-23).
-//!
 //! Both operate on 8-byte-slot `Array<T>` (NOT `Array<Any>` which has
 //! 16-byte slots). Caller MUST have pre-sized cap (see callsite
 //! contract: typically a paired `arr_reserve(arr, len + n)` upstream).
@@ -11,11 +8,6 @@
 //! `data_ptr + (head_offset + i) * 8` so callers can use either a
 //! freshly-allocated head=0 array or a shifted deque without special-
 //! casing in the codegen call site.
-//!
-//! arr_push (the cap-check + grow variant) is still emitted by inkwell
-//! as `define_arr_push` since the realloc path is non-trivial and
-//! benefits from LLVM's pure-IR inlining + alias analysis. Port deferred
-//! to P4.1-d alongside `arr_reserve` and `arr_shift`.
 
 use core::ffi::c_void;
 

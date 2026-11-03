@@ -28,6 +28,9 @@ fn time_median<F: FnMut()>(mut op: F, samples: usize) -> Duration {
 
 #[test]
 fn sqrt_hot_loop_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // BUDGETS.md target: 100k sqrt ≤ 1 ms median (~5 ns/call).
     // CI budget 5 ms.
     let median = time_median(
@@ -49,6 +52,9 @@ fn sqrt_hot_loop_under_budget() {
 
 #[test]
 fn pow_hot_loop_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // BUDGETS.md target: 10k pow ≤ 0.5 ms median (~20 ns/call).
     // CI budget 2.5 ms.
     let median = time_median(
@@ -70,6 +76,9 @@ fn pow_hot_loop_under_budget() {
 
 #[test]
 fn floor_hot_loop_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // BUDGETS.md target: 100k floor ≤ 0.5 ms median (~2 ns/call).
     // CI budget 2.5 ms.
     let median = time_median(

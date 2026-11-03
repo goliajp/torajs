@@ -50,7 +50,7 @@ const HDR_TYPE_OFF: usize = 4;
 const HDR_FLAGS_OFF: usize = 6;
 
 unsafe extern "C" {
-    /// mmalloc Layer-1 sized API (same pair resize.rs uses) — the
+    /// mmalloc sized API (same pair resize.rs uses) — the
     /// ES-order visit buffer is a per-print cold-path allocation.
     #[link_name = "__torajs_calloc"]
     fn calloc(size: usize) -> *mut c_void;

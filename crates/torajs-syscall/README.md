@@ -22,4 +22,4 @@ The result is a user binary that:
 
 ## License
 
-Apache-2.0 OR MIT.
+MIT OR Apache-2.0.

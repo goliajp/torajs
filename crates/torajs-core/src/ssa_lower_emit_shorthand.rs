@@ -48,7 +48,7 @@ impl<'a> LowerCtx<'a> {
     /// and the `__torajs_arr_*` helpers take them as i64. An f64
     /// value must cross as explicit bits — passing an FPR value to an
     /// i64 param is codegen-ambiguous (the baseline tier reads the
-    /// wrong register class; LLVM IR type-mismatches).
+    /// wrong register class).
     pub(crate) fn raw_slot_arg(&mut self, val: Operand) -> Operand {
         if self.operand_ty(&val) != Type::F64 {
             return val;

@@ -21,9 +21,6 @@ fn main() {
         "cargo::rustc-link-arg-bin=tr=-Wl,-map,{}/tr.map",
         profile_dir.display()
     );
-    // Opt-in flag the census build sets (RUSTFLAGS=--cfg=torajs_census);
-    // this crate has no [lints] table, so it declares the name itself.
-    println!("cargo::rustc-check-cfg=cfg(torajs_census)");
     // an extra target's archives (`TORAJS_EXTRA_TARGETS`) arrive under
     // `..._STATICLIB_PATH__<TRIPLE>`; each such target gets a runtime
     // image of its own (`runtime_images.rs`)

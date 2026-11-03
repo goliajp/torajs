@@ -4,8 +4,8 @@
 //!
 //! §16.1.7 makes a script's top-level `var` an own data property of
 //! the global object AND the binding the bare name reads — one
-//! storage. tr keeps the binding where it always was (an LLVM data
-//! global the compiled code loads and stores directly, typed) and lets
+//! storage. tr keeps the binding where it always was (a data global
+//! the compiled code loads and stores directly, typed) and lets
 //! the entry in the global object's dynobj point at it: the entry's
 //! `value_anyv` is a cell, resolved like an `AccessorPair` by the
 //! pointee's `type_tag` (`torajs_rc::Tag::GlobalCell` = 30), and the

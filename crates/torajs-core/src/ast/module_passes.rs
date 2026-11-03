@@ -35,9 +35,8 @@ use super::*;
 /// T-19.m (v0.5.0) — rename a user-declared `function main()` to
 /// `__user_main` so it doesn't collide with the synthesized OS-entry
 /// `main` (i32 return, top-level statements as body) that ssa_lower
-/// emits unconditionally. Both ended up in the same LLVM module
-/// under the symbol `main` → verify error
-/// `Function return type does not match operand type of return inst`
+/// emits unconditionally. Both would otherwise end up in the same
+/// module under the symbol `main`, with mismatched return types
 /// (the user's i64-returning body vs the entry's required i32).
 ///
 /// Walks `ast.stmts` for any FnDecl with `name == "main"`, renames

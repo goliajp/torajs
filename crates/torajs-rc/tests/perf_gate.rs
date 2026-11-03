@@ -38,6 +38,9 @@ fn time_median<F: FnMut()>(mut op: F, samples: usize) -> Duration {
 
 #[test]
 fn ffi_inc_dec_pair_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // The FFI shape ssa_lower emits IR-level calls to: 1M
     // inc-dec pairs ≤ 20 ms median.
     let mut h = HeapHeader::new(Tag::Obj);
@@ -67,6 +70,9 @@ fn ffi_inc_dec_pair_under_budget() {
 
 #[test]
 fn method_inc_dec_pair_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // The idiomatic Rust path. Future Rust sub-crates (torajs-arr,
     // torajs-dynobj, etc.) will call inc_ref / dec_ref directly
     // without going through the FFI shim, so we hold a budget
@@ -92,6 +98,9 @@ fn method_inc_dec_pair_under_budget() {
 
 #[test]
 fn ffi_inc_static_literal_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // STATIC_LITERAL bypass — even hotter than the normal inc
     // path because the branch goes to the early return. 1M iters
     // ≤ 10 ms.

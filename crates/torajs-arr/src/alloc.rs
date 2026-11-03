@@ -1,8 +1,5 @@
 //! Array allocation + pool-aware free.
 //!
-//! Port of `runtime_str.c::__torajs_arr_alloc_pooled` + `__torajs_arr_free`
-//! (P4.1-b, 2026-05-23).
-//!
 //! - [`__torajs_arr_alloc_pooled`] — alloc a regular `Array<T>` block.
 //!   `cap ≤ POOL_CAP_MAX` first searches [`crate::pool`] for a matching-
 //!   cap recycled block; cap match pops + reuses; miss falls through
@@ -119,10 +116,8 @@ unsafe fn init_header(p: *mut u8) {
 
 /// `__torajs_arr_alloc(cap)` — top-level Array alloc entry.
 ///
-/// Body used to be an inkwell IR builder (`define_arr_alloc`) that
-/// tail-called `arr_alloc_pooled`; collapsed at LTO. Now a direct
-/// Rust wrapper preserves the same shape — single delegate call,
-/// `#[inline]` to encourage the linker to fold it into the caller.
+/// A direct Rust wrapper — single delegate call to
+/// `arr_alloc_pooled`, `#[inline]` so rustc folds it into Rust callers.
 ///
 /// # Safety
 /// Same contract as [`__torajs_arr_alloc_pooled`].

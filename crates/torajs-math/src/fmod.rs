@@ -1,8 +1,8 @@
 //! `fmod(x, y)` — IEEE-754 floating-point remainder.
 //!
 //! `x = q*y + r` where `q` is the integer trunc of `x/y` and the
-//! result `r` has the sign of `x`. LLVM lowers the f64 `frem` IR
-//! operator and `f64 % f64` to a call to this symbol; without an
+//! result `r` has the sign of `x`. The code generator's f64
+//! remainder and rustc's `f64 % f64` both call this symbol; without an
 //! in-binary `fmod` definition the linker resolves it against
 //! libSystem libm, pulling `_fmod` into every user binary that does
 //! float modulo. This shim drops it.
@@ -29,7 +29,7 @@
 //! - `|x| == |y|` → `0 * x` (preserves sign of x, IEEE rule).
 
 /// `fmod(x, y) -> r` where `x = q*y + r`, `|r| < |y|`, `sign(r) ==
-/// sign(x)`. Backs the LLVM-emitted libm `fmod` symbol and the
+/// sign(x)`. Backs the libm `fmod` symbol and the
 /// runtime `Math.*` fmod-using paths.
 #[unsafe(no_mangle)]
 pub extern "C" fn fmod(x: f64, y: f64) -> f64 {

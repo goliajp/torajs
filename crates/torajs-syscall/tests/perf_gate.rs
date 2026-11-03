@@ -17,6 +17,9 @@ const N_WRITES: usize = 10_000;
 
 #[test]
 fn getpid_burst_10k_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // getpid is the cheapest syscall on macOS — bounds the
     // trampoline overhead at the lower limit.
     let start = Instant::now();
@@ -36,6 +39,9 @@ fn getpid_burst_10k_under_budget() {
 
 #[test]
 fn mmap_munmap_1k_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     let len = 4096;
     let start = Instant::now();
     for _ in 0..1_000 {
@@ -54,6 +60,9 @@ fn mmap_munmap_1k_under_budget() {
 
 #[test]
 fn write_to_devnull_burst_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // Open /dev/null isn't yet implemented (open() is a v0.7-A1
     // follow-up sub-step). Skip this test until then by writing
     // an empty buffer to stdout instead — exercises the syscall

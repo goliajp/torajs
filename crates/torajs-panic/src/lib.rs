@@ -1,7 +1,6 @@
 //! Fatal-error helper for the torajs AOT TypeScript runtime.
 //!
-//! Layer-1 substrate (P7.i-panic, 2026-05-24) — replaces the
-//! `__torajs_panic` in `runtime_str.c`. Single extern fn:
+//! Single extern fn:
 //!
 //! ```text
 //! #[unsafe(no_mangle)]

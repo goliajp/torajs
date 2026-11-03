@@ -57,7 +57,7 @@ pub(crate) fn in_collect() -> bool {
 }
 
 unsafe extern "C" {
-    /// Universal-drop dispatcher in runtime_str.c — type-tag-keyed
+    /// Universal-drop dispatcher in torajs-value-drop — type-tag-keyed
     /// per-flavor cleanup (Str / Arr / Obj / Map / WeakRef / ...).
     /// Called by `collect_white` to drop surviving (non-cycle)
     /// children with their type-specific dec paths.

@@ -12,7 +12,7 @@ pub enum Type {
     I32,
     Bool,
     Void,
-    /// LLVM 22 uses opaque pointers — no need to track what's pointed at.
+    /// Untyped pointer — no need to track what's pointed at.
     /// The Load instruction carries the loaded type explicitly; Store
     /// derives it from the value operand's type.
     Ptr,

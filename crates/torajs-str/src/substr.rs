@@ -301,10 +301,7 @@ impl SubstrBlock {
 }
 
 /// Decrement the parent Str's refcount and free if it reached zero.
-/// Inlined copy of `__torajs_str_drop`'s logic (defined as LLVM IR by
-/// `ssa_inkwell::define_str_drop`) — see P3.1-g for the consolidation
-/// that ports IR `__torajs_str_drop` to Rust and re-routes this
-/// helper through it.
+/// Inlined copy of `__torajs_str_drop`'s logic.
 #[inline]
 fn drop_parent(parent: *mut c_void) {
     if parent.is_null() {

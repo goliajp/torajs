@@ -50,6 +50,9 @@ fn time_median<F: FnMut()>(mut op: F, samples: usize) -> Duration {
 
 #[test]
 fn enqueue_drain_burst_8_10k_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     let _guard = lock_serial();
     // BUDGETS.md target: 10k cycles × (8 enqueues + drain) ≤ 5 ms.
     // CI budget: 25 ms (5× headroom).
@@ -76,6 +79,9 @@ fn enqueue_drain_burst_8_10k_under_budget() {
 
 #[test]
 fn enqueue_drain_burst_64_1k_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     let _guard = lock_serial();
     // BUDGETS.md target: 1k cycles × (64 enqueues + drain) ≤ 2 ms.
     // CI budget: 10 ms.

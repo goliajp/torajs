@@ -27,8 +27,7 @@ use core::ffi::c_void;
 use crate::layout::ARR_PROPS_OFF;
 
 unsafe extern "C" {
-    /// Cross-tier — runtime_str.c's dynamic-property object alloc.
-    /// (Pure C for now; ports to torajs-dynobj in P4.2.)
+    /// Cross-crate — torajs-dynobj's dynamic-property object alloc.
     fn __torajs_dynobj_alloc() -> *mut c_void;
 
     /// Cross-tier — set a key-value entry on `*dynobj_ptr`. May

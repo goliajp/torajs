@@ -1,8 +1,7 @@
 //! Synchronous filesystem substrate for the torajs AOT TypeScript
 //! runtime.
 //!
-//! Layer-3 substrate (P7.d, 2026-05-24) — replaces the `fs_*`
-//! family in `runtime_str.c`. Covers the v0.3 `fs` module surface:
+//! Covers the `fs` module surface:
 //!
 //! - `readFileSync(path) → string` — whole-file read into a fresh Str
 //! - `writeFileSync(path, data)` — whole-file write (truncates)
@@ -19,16 +18,14 @@
 //! payload at offset 16, NOT NUL-terminated. We copy onto a stack
 //! buffer (`PATH_MAX` = 4096 with one byte reserved for NUL) and
 //! hand the NUL-terminated bytes to torajs-syscall. Path bytes
-//! longer than 4095 truncate — matches the pre-port C behavior
-//! (silently lossy on PATH_MAX overflow; documented limitation of
-//! the v0.3 MVP).
+//! longer than 4095 truncate (silently lossy on PATH_MAX overflow, a
+//! known limitation).
 //!
 //! ## Error model
 //!
 //! Every fallible op aborts via [`extern_call::panic`] with a
-//! `"not yet supported: ..."` message, identical wording to the
-//! pre-port C runtime. Typed throw integration is Phase v0.3.b
-//! (after `torajs-throw` substrate stabilizes for cross-tier use).
+//! `"not yet supported: ..."` message. Typed throws through
+//! `torajs-throw` are not wired yet.
 //!
 //! ## Cross-tier ABI
 //!
@@ -36,8 +33,7 @@
 //! - `__torajs_str_alloc_latin1(src, len)` from `torajs-str`
 //! - `__torajs_arr_alloc(initial_cap)` + `__torajs_arr_push(arr, val)`
 //!   from `torajs-arr` (readdir result accumulator)
-//! - `__torajs_panic(msg)` from `runtime_str.c` (will move to a
-//!   `torajs-panic` crate in a later phase)
+//! - `__torajs_panic(msg)` from `torajs-panic`
 //!
 //! `cargo test -p torajs-fs` substitutes panicking stubs for these
 //! symbols — torajs-fs unit tests only exercise the path-copy /

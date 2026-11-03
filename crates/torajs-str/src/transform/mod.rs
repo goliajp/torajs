@@ -12,8 +12,7 @@
 //!
 //! Each sub-module is independently shippable. Heap allocations all
 //! flow through [`crate::block::StrBlock`]; non-ASCII bytes pass
-//! through unchanged on case-fold paths (matches the C-side subset
-//! contract documented at the original `runtime_str.c` impl).
+//! through unchanged on case-fold paths.
 //!
 //! Module-level layout helpers (`str_len` / `str_bytes`) are
 //! intentionally **replicated per sub-module** rather than promoted

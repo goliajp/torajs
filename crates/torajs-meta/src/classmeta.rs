@@ -1,7 +1,5 @@
-//! Class / prototype registries keyed by class runtime tag —
-//! port of `runtime_str.c` L820-867. Step 7 NaN-box AnyValue
-//! cutover: registry slots store `AnyValue` immediates; the
-//! legacy `*AnyBox`-shape fns were deleted in 7f-D-1.
+//! Class / prototype registries keyed by class runtime tag.
+//! Registry slots store `AnyValue` immediates.
 //!
 //! Two parallel fixed-size arrays sized at `MAX_CLASSES = 256`:
 //!

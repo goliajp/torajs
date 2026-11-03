@@ -76,7 +76,7 @@ pub struct LinkConfig<F> {
     pub vtable_globals: Vec<UserVtableEntry>,
     /// SD-4c-prereq+e8 — per-class `child_offsets` for the cycle
     /// collector (T-26.C); materializes the `__torajs_class_layouts` +
-    /// `__torajs_n_class_layouts` pair (LLVM-era ABI).
+    /// `__torajs_n_class_layouts` pair.
     /// Empty default keeps pre-e8 callers byte-identical.
     pub class_layouts: Vec<UserClassLayoutEntry>,
     /// e8-2c — `true` emits the 4-byte count global + registers both

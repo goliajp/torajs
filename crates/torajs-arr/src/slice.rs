@@ -1,8 +1,6 @@
 //! `arr.slice(start, end)` — fresh array containing the [start, end)
 //! range.
 //!
-//! Port of `runtime_str.c::__torajs_arr_slice` (P4.1-f, 2026-05-23).
-//!
 //! - Negative indices: `start < 0 → max(len + start, 0)`; same for end.
 //!   Per ES spec §22.1.3.25. Empty range when `hi < lo`.
 //! - Element-type-agnostic — operates on the 8-byte-slot layout

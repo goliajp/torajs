@@ -1,9 +1,7 @@
 //! SD-4c-prereq+e1 — layout pass for user-binary string literals.
 //!
 //! `ssa::Module.strings` materialized as `__TEXT,__cstring` payload
-//! lined up byte-for-byte with the LLVM-era
-//! `ssa_inkwell::globals::emit_static_str_global` ABI (canonical
-//! layout here since the swap; the rc/str runtime consumes it):
+//! in the layout the rc/str runtime consumes (canonical here):
 //!
 //! ```text
 //!   [u64 header] [u32 length] [u32 _pad] [N x i8 bytes]
@@ -23,12 +21,12 @@
 
 use crate::link_config::{UserStringEntry, UserStringKind};
 
-/// Static-literal header flag bit (LLVM-era ABI value). The
+/// Static-literal header flag bit (`torajs_rc::FLAG_STATIC_LITERAL`). The
 /// runtime's `__torajs_rc_inc / dec / __torajs_str_free` short-circuit
 /// when this bit is set so the rodata Str object is never written to.
 pub const STATIC_LITERAL_FLAG: u16 = 4;
 
-/// Latin-1 header flag bit (LLVM-era ABI value). Drives the
+/// Latin-1 header flag bit. Drives the
 /// runtime's per-code-unit byte stride (Latin-1 = 1 byte / unit,
 /// UTF-16 = 2 LE bytes / unit).
 pub const STR_FLAG_IS_LATIN1: u16 = 2;

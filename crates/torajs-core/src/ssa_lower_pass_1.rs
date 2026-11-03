@@ -145,9 +145,8 @@ pub(crate) fn run(
     // lowering, F64↔I64 directions) needs the param type list to
     // decide whether to insert SiToFp / FpToSi at boundary, and it
     // looks up the sig via `fn_sig_ids`. Without this, intrinsic
-    // calls like `Math.imul(0.1, 7)` skip coercion and trip LLVM's
-    // verifier with "Call parameter type does not match function
-    // signature." Walks every Func currently in `module.funcs` —
+    // calls like `Math.imul(0.1, 7)` skip coercion and pass an
+    // argument whose type does not match the signature. Walks every Func currently in `module.funcs` —
     // since this runs before the user-decl pass, the only entries
     // are the Pass-0 intrinsics declared above.
     for (idx, f) in module.funcs.iter().enumerate() {

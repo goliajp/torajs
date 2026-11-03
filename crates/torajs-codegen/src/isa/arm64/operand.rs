@@ -150,8 +150,7 @@ pub fn materialize_operand_fpr(
             }
             // `f64::to_bits()` gives the IEEE 754 binary64 word; the
             // FMOV-d-from-x reinterprets those bits as an f64. No NaN
-            // canonicalization — the bit pattern survives intact,
-            // matching the LLVM-backend behavior.
+            // canonicalization — the bit pattern survives intact.
             let bits = c.to_bits();
             materialize_const_i64(bytes, gpr_scratch, bits as i64);
             write_u32(bytes, fmov_d_from_x(fpr_scratch, gpr_scratch));

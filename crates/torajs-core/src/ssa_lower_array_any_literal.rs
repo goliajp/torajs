@@ -414,7 +414,7 @@ impl<'a> LowerCtx<'a> {
             _ if val_ty.is_refcounted() => {
                 // Heap-typed value: rc_inc to hold an owning ref
                 // for the array slot. push_any's third param is
-                // i64 in the SSA decl; LLVM treats ptr ↔ i64 as
+                // i64 in the SSA decl; ptr and i64 are
                 // ABI-compatible (same machine word), so passing
                 // the ptr operand directly works at the call site
                 // without an explicit PtrToInt SSA op (which the

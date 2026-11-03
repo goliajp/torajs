@@ -68,7 +68,7 @@ pub use str_helpers::{
 };
 
 /// Universal heap header (offset 0 of every refcounted heap object).
-/// Mirrors `__torajs_heap_header_t` in runtime_str.c; `#[repr(C)]`
+/// Mirrors `__torajs_heap_header_t` (torajs-rc); `#[repr(C)]`
 /// keeps `refcount` at offset 0 so [`extern_rc_dec`] (and the
 /// runtime's tag-dispatch in `value_drop_heap`) reads the right
 /// field regardless of which crate allocated the block.
@@ -98,13 +98,13 @@ pub const REGEX_PROPS_OFF: usize = 8;
 pub const REGEX_MATCHER_LATIN1_OFF: usize = 24;
 const _: () = assert!(core::mem::offset_of!(RegExp, matcher_latin1) == REGEX_MATCHER_LATIN1_OFF);
 
-/// Str heap layout — must match runtime_str.c.
+/// Str heap layout — must match torajs-str.
 pub const STR_HDR_SIZE: usize = 16;
 
 /// `ANY` enum-tags used when storing a heap-shaped value into a
-/// dynobj / arrprops bucket. Must match runtime_str.c's
-/// `__TORAJS_ANY_HEAP` / `__TORAJS_ANY_UNDEF` (see runtime_regex.c
-/// L2212-2213 where they're redeclared locally).
+/// dynobj / arrprops bucket. Must match the `ANY_HEAP` /
+/// `ANY_UNDEF` values the other runtime crates declare
+/// (e.g. torajs-collections `layout.rs`).
 pub const ANY_I64: u64 = 2;
 pub const ANY_HEAP: u64 = 4;
 pub const ANY_UNDEF: u64 = 5;

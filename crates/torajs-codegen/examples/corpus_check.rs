@@ -2,9 +2,8 @@
 //! Functions through `Isa::compile_function` and tally
 //! the per-fixture outcome (OK / pipeline-failed / codegen-panicked).
 //!
-//! Written for *gap discovery* while torajs-codegen was still
-//! isolated behind the LLVM production path; since the cut-over it
-//! doubles as a fast per-fixture compile smoke over the corpus.
+//! A fast per-fixture compile smoke over the corpus, for gap
+//! discovery.
 //!
 //! ## Why fork-per-fixture
 //!

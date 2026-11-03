@@ -21,8 +21,8 @@
 //! - **ptr-typed** (Arr / Str / Substr, incl. nullable exec/match
 //!   results) — null-check via `ICmp::Eq(recv, ConstPtrNull)`; the
 //!   hit path re-enters [`crate::ssa_lower_index::lower_from_value`]
-//!   and boxes the element to Any. Statically non-null receivers
-//!   fold the null branch away at LLVM level.
+//!   and boxes the element to Any. For statically non-null receivers
+//!   the null branch is constant-folded away.
 //!
 //! Non-indexable receivers keep `lower_from_value`'s loud panic.
 

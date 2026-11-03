@@ -1,9 +1,8 @@
 //! Str + Substr heap types + small-Str pool + per-op string fns
 //! for the torajs AOT TypeScript runtime.
 //!
-//! Layer-2 substrate of the architecture rewrite (`docs/architecture-
-//! rewrite.md` P3). Depends only on [`torajs-rc`] for the universal
-//! heap header + `Tag::Str` + `FLAG_STATIC_LITERAL`. Provides
+//! Takes the universal heap header + `Tag::Str` +
+//! `FLAG_STATIC_LITERAL` from [`torajs-rc`]. Provides
 //! pointer-stable `Str` heap blocks plus the pool-aware alloc /
 //! free path that the toolchain-emitted `__torajs_str_alloc` /
 //! `__torajs_str_drop` call into.
@@ -15,16 +14,15 @@
 //! Substr = [header:8][len:8][parent_ptr:8][off:8]  prefix 32
 //! ```
 //!
-//! Sub-step matrix:
-//! | Phase    | Adds                                                       |
-//! |----------|------------------------------------------------------------|
-//! | P3.1-a   | Str layout constants + small-Str LIFO pool + alloc / free  |
-//! | P3.1-b   | Substr layout + Substr pool + split-block pool             |
-//! | P3.1-c   | Str eq / to_number / concat                                |
-//! | P3.1-d   | Lookup ops (slice / index_of / includes / starts_with /…)  |
-//! | P3.1-e   | Transform ops (case / trim / pad / repeat / replace / …)   |
-//! | P3.1-f   | Split + SplitIter                                          |
-//! | P3.1-g   | print / print_err + ssa_inkwell IR-side defines ported     |
+//! Contents:
+//! - Str layout constants + small-Str LIFO pool + alloc / free
+//! - Substr layout + Substr pool + split-block pool
+//! - Str eq / to_number / concat
+//! - Lookup ops (slice / index_of / includes / starts_with / …)
+//! - Transform ops (case / trim / pad / repeat / replace / …)
+//! - Split + SplitIter
+//! - print / print_err and the drop / concat / slice entry points
+//!   compiled code calls
 //!
 //! ## Design — Rust idiomatic, not a C transcription
 //!
@@ -60,7 +58,7 @@
 //!   freed by `__torajs_str_free` and re-popped by
 //!   `__torajs_str_alloc_pooled` round-trips bit-identical.
 //!
-//! ## no_std (v0.7-A5, Step 16-e)
+//! ## no_std
 //!
 //! The crate is `#![no_std]` + `extern crate alloc`. Allocations
 //! route through the active user binary's `#[global_allocator]`

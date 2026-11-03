@@ -45,6 +45,9 @@ fn build_multi_limb() -> *mut u8 {
 
 #[test]
 fn add_i64_10k_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // BUDGETS.md target: 10k i64-add ≤ 5 ms (~500 ns/add — alloc-dom).
     // CI budget: 25 ms.
     let a = from_i64(12_345);
@@ -71,6 +74,9 @@ fn add_i64_10k_under_budget() {
 
 #[test]
 fn mul_multi_limb_1k_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // BUDGETS.md target: 1k multi-limb mul ≤ 5 ms.
     // CI budget: 50 ms.
     let a = build_multi_limb();

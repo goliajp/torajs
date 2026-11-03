@@ -1,5 +1,4 @@
-//! i64 → decimal string. v0.7-A4 Step 15-d follow-on:
-//! provides a 0-libc i64 formatter alongside dtoa so the
+//! i64 → decimal string. Provides a 0-libc i64 formatter alongside dtoa so the
 //! print + join + i64_to_str call sites don't need to reach
 //! for libc `snprintf("%lld")`.
 //!

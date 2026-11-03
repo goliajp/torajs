@@ -4,7 +4,7 @@
 //! The typed index lane's OOB bounds branch (chunk 2) costs a len
 //! load + two compares + a slot round-trip per read — measured
 //! +17-47% on the index-heavy bench loops (`sum += xs[i]` under
-//! `i < xs.length`), because LLVM cannot hoist the len load past
+//! `i < xs.length`), because the len load cannot be hoisted past
 //! the raw-pointer LoadDyn aliasing wall. This module restores the
 //! direct load for exactly the textbook-provable case:
 //!
@@ -20,7 +20,7 @@
 //! (rotation 535: eliding it read before the data pointer and printed
 //! a denormal where bun printed `undefined`). What the proof buys is
 //! the `>= len` compare AND the length load feeding it, which is the
-//! part LLVM cannot hoist.
+//! part that cannot be hoisted.
 //!
 //! - `guard_pair` recognizes the `Ident(i) < Ident(xs).length`
 //!   condition, which a loop pushes around its body.

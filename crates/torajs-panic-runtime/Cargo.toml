@@ -1,6 +1,6 @@
 [package]
 name = "torajs-panic-runtime"
-description = "Custom `#![panic_runtime]` + `#[panic_handler]` for torajs AOT TypeScript runtime — writes a fixed banner to fd 2 then libc::abort(). Replaces std's default panic_abort runtime + std::panicking's `rust_begin_unwind`, stripping the backtrace_rs / rustc_demangle / std::path / std::io::error / std::thread::Thread tree (~150 KiB per user binary). Layer-0 substrate (v0.7 Step 9b)."
+description = "Custom `#![panic_runtime]` + `#[panic_handler]` for torajs AOT TypeScript runtime — writes a fixed banner to fd 2 then aborts through torajs-syscall. Replaces std's default panic_abort runtime + std::panicking's `rust_begin_unwind`, stripping the backtrace_rs / rustc_demangle / std::path / std::io::error / std::thread::Thread tree from user binaries. A link seam: `#![panic_runtime]` has to be a crate of its own."
 keywords = ["torajs", "panic-runtime", "panic-handler", "no-std", "runtime"]
 categories = ["development-tools", "no-std"]
 version.workspace = true
@@ -9,6 +9,7 @@ license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
+publish = false
 
 [lints]
 workspace = true

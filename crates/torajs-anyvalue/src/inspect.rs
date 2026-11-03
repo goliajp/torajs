@@ -1,6 +1,5 @@
 //! Any-tag inspection — `typeof v` + `console.log(v)` +
-//! `ToBoolean(v)` on NaN-box [`AnyValue`] — port of
-//! `runtime_str.c` L795-833 + L1040-1157.
+//! `ToBoolean(v)` on NaN-box [`AnyValue`].
 //!
 //! Two extern fns that read an [`AnyValue`]'s NaN-box discriminant
 //! and route:

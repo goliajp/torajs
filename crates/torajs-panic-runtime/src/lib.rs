@@ -1,6 +1,6 @@
 //! Custom panic infrastructure for torajs AOT user binaries.
 //!
-//! Layer-0 substrate (v0.7 Step 9b, 2026-05-27) — replaces std's
+//! Replaces std's
 //! default `rust_begin_unwind`, `rust_panic`, `__rust_start_panic`
 //! and `__rust_alloc_error_handler` with minimal banner+abort impls.
 //! Strips ~250 KiB of `backtrace_rs` / `gimli` / `rustc_demangle` /
@@ -13,7 +13,7 @@
 //! `torajs_panic_runtime_active` cfg flag (set by
 //! `scripts/release-build.sh` via `RUSTFLAGS=--cfg=...`):
 //!
-//! - **Active mode** (release-build.sh, polish-A4.1) — `#![no_std]`,
+//! - **Active mode** (release-build.sh) — `#![no_std]`,
 //!   `#![panic_runtime]`, `#[panic_handler]`, `#[alloc_error_handler]`
 //!   and `rustc_std_internal_symbol` overrides. Produces a staticlib
 //!   that, when `-Wl,-force_load`'ed first, wins every panic-routing
@@ -26,9 +26,9 @@
 //!   `#![panic_runtime]`; inactive mode side-steps that.
 //!
 //! Why a dual-mode crate instead of a separate "torajs-panic-runtime-
-//! impl" crate behind a feature flag: torajs-core's `build.rs` /
-//! `lib.rs` enumerates Layer-1+ staticlib paths at compile time via
-//! `include_bytes!(env!("..."))`. Splitting into two crates would
+//! impl" crate behind a feature flag: torajs-core's `build.rs`
+//! enumerates the runtime staticlib paths at compile time and
+//! torajs-cli embeds them. Splitting into two crates would
 //! require conditional `STATICLIBS` plumbing — a much bigger surface
 //! change for the same outcome. cfg-gating preserves the single-crate
 //! shape.
@@ -56,10 +56,9 @@
 //! ## Wire-up
 //!
 //! `crates/torajs-core/build.rs` enumerates this crate in `STATICLIBS`,
-//! `crates/torajs-core/src/lib.rs` embeds the `.a` bytes via
-//! `include_bytes!`, and `torajs-link` merges the archive into every
-//! `tr build` user binary (the LLVM-era pipeline force-loaded it
-//! before every other staticlib via `-Wl,-force_load,<path>`).
+//! torajs-cli embeds the `.a` bytes through `torajs-rtlinked-macro`,
+//! and `torajs-link` merges the archive into every `tr build` user
+//! binary.
 
 #![cfg_attr(torajs_panic_runtime_active, no_std)]
 #![cfg_attr(
@@ -187,10 +186,8 @@ mod active {
     // `rust_eh_personality` / `__rust_start_panic` / the
     // alloc-error handler.
     //
-    // "Resolves first" is NOT automatic, and this comment used to
-    // claim it was. Under the LLVM-era link it came from
-    // `-Wl,-force_load` ordering; the in-house linker has no such
-    // rule — it pulls archive members on demand and builds its
+    // "Resolves first" is NOT automatic: the in-house linker has
+    // no ordering rule of its own — it pulls archive members on demand and builds its
     // address table last-write-wins, so a shim declared here loses
     // to the default `__rust_alloc -> __rdl_alloc` that every
     // sibling staticlib's bundled `core` also defines. User
@@ -305,7 +302,7 @@ mod active {
 // ===========================================================================
 //
 // Empty placeholder so the staticlib emits a non-zero-byte `.a`. The
-// build.rs / include_bytes! pipeline in torajs-core still requires the
+// STATICLIBS embedding pipeline still requires the
 // archive to exist; an empty staticlib (just the placeholder fn) is
 // valid.
 

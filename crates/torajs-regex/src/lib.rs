@@ -1,11 +1,9 @@
 //! Regex substrate for the torajs AOT TypeScript runtime.
 //!
-//! Layer-3 substrate, P6.2 — replaced `runtime_regex.c` (3059 LOC),
-//! deleted in `e481e99`. The port shipped P6.2-a kernel through the
-//! P6.2-e/closer extern-API cutover (parser, Thompson-NFA compiler,
-//! Pike-VM matcher, replace/split/matchAll).
+//! Parser, Thompson-NFA compiler, Pike-VM matcher and the
+//! replace/split/matchAll extern API.
 //!
-//! ## no_std (v0.7-A5, Step 16-e)
+//! ## no_std
 //!
 //! The crate is `#![no_std]` + `extern crate alloc`. Its allocations
 //! route through the active user binary's `#[global_allocator]`

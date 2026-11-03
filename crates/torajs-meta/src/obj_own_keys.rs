@@ -32,7 +32,7 @@ unsafe extern "C" {
     fn __torajs_proxy_own_keys(v: u64, include_nonenum: i64) -> *mut u8;
     fn __torajs_arr_push(arr: *mut u8, val: i64) -> *mut u8;
     fn __torajs_rc_inc(p: *mut c_void);
-    /// `runtime_str.c` universal-drop dispatcher (settles the unused
+    /// torajs-value-drop universal-drop dispatcher (settles the unused
     /// static list on the DynObj path).
     fn __torajs_value_drop_heap(p: *mut c_void);
     /// torajs-dynobj iteration surface — keys are BORROWED.
