@@ -30,6 +30,13 @@
 //! `/usr/lib/libSystem.B.dylib (current 1356.0.0)`. Every entry below
 //! is a documented export of libSystem.B on macOS 14+.
 //!
+//! The list is kept to the names some runtime archive still leaves
+//! undefined, in either build of the runtime: the build-std archives
+//! under `target/aarch64-apple-darwin/release/` and the ones built
+//! against the prebuilt std under `target/<profile>/`, which alone
+//! reach `_Unwind_Resume`. A name outside the list that a pulled
+//! member references fails the link as an unresolved extern.
+//!
 //! ## Excluded by design
 //!
 //! - **`_curl_easy_{cleanup,getinfo,init,perform,setopt}`** —
@@ -185,7 +192,6 @@ const LIBSYSTEM_SYMS: &[&str] = &[
     "_dlerror",
     "_dlopen",
     "_dlsym",
-    "_dprintf",
     "_dup",
     "_dup2",
     "_execvp",
@@ -359,6 +365,8 @@ mod tests {
     fn unwind_family_is_libsystem_resolved() {
         // macOS folds libunwind into libSystem; otool -L on a
         // production binary confirms no separate libunwind LC.
+        // `_Unwind_Resume` only for archives built against the
+        // prebuilt std (a non-build-std profile, such as `iter`)
         for sym in &[
             "__Unwind_Resume",
             "__Unwind_Backtrace",
@@ -367,6 +375,11 @@ mod tests {
         ] {
             assert!(is_libsystem_resolved(sym), "{sym} should be libSystem");
         }
+    }
+
+    #[test]
+    fn names_no_runtime_archive_references_are_left_out() {
+        assert!(!is_libsystem_resolved("_dprintf"));
     }
 
     #[test]
