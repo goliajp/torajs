@@ -16,6 +16,8 @@ use crate::ast::{Expr, ExprId, PropKey};
 use crate::ssa::Type;
 use crate::ssa_lower::LowerCtx;
 
+mod open;
+
 impl LowerCtx<'_> {
     /// Whether a receiver of the checked type `ty` reads its field
     /// `name` (any field, for `None`) by name.
@@ -27,9 +29,126 @@ impl LowerCtx<'_> {
     /// [`Self::crossed_type`] in a program with some crossing.
     #[inline(never)]
     fn crossed_class(&self, ty: Option<&crate::check::Type>, name: Option<&str>) -> bool {
-        let Some(c) = ty.and_then(crate::ssa_lower_pass_0_5::generic_views::class_ref) else {
+        let Some(mut ty) = ty else { return false };
+        while let crate::check::Type::Nullable(t) = ty {
+            ty = t;
+        }
+        let fields: Vec<&PropKey> = match ty {
+            crate::check::Type::ClassRef(c) if self.ast.class_parents.contains_key(c) => {
+                return self.crossed_name(c, name);
+            }
+            crate::check::Type::ClassRef(i) if !self.ast.iface_slots.witnesses.contains_key(i) => {
+                let Some(l) = self.layout_of(i) else {
+                    return false;
+                };
+                l.iter().map(|(k, _)| k).collect()
+            }
+            crate::check::Type::Struct(fs) => fs.iter().map(|(k, _)| k).collect(),
+            _ => return false,
+        };
+        self.object_crossed(&fields, name, Self::crossed_name) || self.open_leads(&fields, name)
+    }
+
+    /// Whether a receiver of an object type laid out as `fields` may
+    /// hold a value of some class whose fields it leads: an instance of
+    /// that class lays them out where the object type reads them, but
+    /// a value of the class type may be an object laid out otherwise,
+    /// read (`name`, any field for `None`) by name as the class's own
+    /// receivers read it.
+    fn object_crossed(
+        &self,
+        fields: &[&PropKey],
+        name: Option<&str>,
+        by: impl Fn(&Self, &str, Option<&str>) -> bool,
+    ) -> bool {
+        if name.is_some_and(|n| !fields.iter().any(|k| **k == *n)) {
+            return false;
+        }
+        let leads = |own: &[(PropKey, Type)]| {
+            own.len() >= fields.len() && fields.iter().zip(own).all(|(f, (k, _))| *f == k)
+        };
+        (self.ast.class_parents.keys())
+            .filter(|c| self.layout_of(c).is_some_and(leads))
+            .any(|c| match name {
+                Some(n) => by(self, c, Some(n)),
+                None => fields.iter().any(|f| by(self, c, Some(&f.lossy()))),
+            })
+    }
+
+    /// Whether a cell in a slot of the class layout `sid` may be laid
+    /// out otherwise than the class: its release then walks the cell's
+    /// own layout, found by its tag.
+    pub(crate) fn crossed_sid(&self, sid: crate::ssa::StructId) -> bool {
+        if self.ast.class_crossings.is_empty() {
+            return false;
+        }
+        let mine = |c: &&String| matches!(self.aliases.get(*c), Some(Type::Obj(s)) if *s == sid);
+        if (self.ast.class_parents.keys()).any(|c| mine(&c)) {
+            return (self.ast.class_parents.keys())
+                .filter(mine)
+                .any(|c| self.crossed_name(c, None));
+        }
+        let Some(own) = self.struct_layouts.get(sid.0 as usize) else {
             return false;
         };
+        let fields: Vec<&PropKey> = own.iter().map(|(k, _)| k).collect();
+        self.object_crossed(&fields, None, Self::crossed_name) || self.open_leads(&fields, None)
+    }
+
+    /// Whether a cell in a slot of the class layout `sid` may hold own
+    /// keys the class does not lay out, or its own in another order:
+    /// `Object.keys` and its kin then walk the cell itself.
+    pub(crate) fn keys_vary_sid(&self, sid: crate::ssa::StructId) -> bool {
+        if self.ast.class_crossings.is_empty() {
+            return false;
+        }
+        let mine = |c: &&String| matches!(self.aliases.get(*c), Some(Type::Obj(s)) if *s == sid);
+        let parents = &self.ast.class_parents;
+        if parents.keys().any(|c| mine(&c)) {
+            let open = |c: &String| self.layout_of(c).is_some_and(|l| self.open_leads_layout(l));
+            return (parents.keys())
+                .filter(mine)
+                .any(|c| self.keys_vary_class(c) || open(c));
+        }
+        // an object type a value of such a class reaches
+        let Some(own) = self.struct_layouts.get(sid.0 as usize) else {
+            return false;
+        };
+        let leads = |l: &[(PropKey, Type)]| {
+            l.len() >= own.len() && own.iter().zip(l).all(|((f, _), (k, _))| f == k)
+        };
+        (parents.keys())
+            .filter(|c| self.layout_of(c).is_some_and(leads))
+            .any(|c| self.keys_vary_class(c))
+            || self.open_leads_layout(own)
+    }
+
+    /// [`Self::keys_vary_sid`] for the class named `c`.
+    fn keys_vary_class(&self, c: &str) -> bool {
+        let parents = &self.ast.class_parents;
+        let own = self.layout_of(c);
+        let held =
+            crate::check_assignable::class_crossing::held(parents, &self.ast.class_crossings, c);
+        (held.iter())
+            .filter(|h| !crate::ast::method_owner_is_in_chain(parents, c, h))
+            .any(|h| match self.held_layout(h) {
+                Some(Some(l)) => !keys(Some(l)).eq(keys(own)),
+                _ => true,
+            })
+    }
+
+    /// [`Self::crossed_class`] for the class named `c`: an object it
+    /// holds, or a spread literal whose fields its own lead.
+    fn crossed_name(&self, c: &str, name: Option<&str>) -> bool {
+        self.held_crossed(c, name)
+            || self.layout_of(c).is_some_and(|l| {
+                let fields: Vec<&PropKey> = l.iter().map(|(k, _)| k).collect();
+                self.open_leads(&fields, name)
+            })
+    }
+
+    /// [`Self::crossed_name`] for the objects the class `c` holds.
+    fn held_crossed(&self, c: &str, name: Option<&str>) -> bool {
         if !self.ast.class_parents.contains_key(c) {
             return false;
         }
@@ -59,7 +178,7 @@ impl LowerCtx<'_> {
     /// [`Self::crossed_type`] of the receiver `recv`, its own `this` in
     /// a body excepted.
     #[inline]
-    pub(super) fn crossed_recv(&self, recv: ExprId, name: Option<&str>) -> bool {
+    pub(crate) fn crossed_recv(&self, recv: ExprId, name: Option<&str>) -> bool {
         if self.ast.class_crossings.is_empty() {
             return false;
         }

@@ -83,9 +83,9 @@ pub(crate) fn try_lower(
         for &a in args.iter().skip(2) {
             let _ = ctx.lower_expr(a);
         }
-        return Some(crate::ssa_lower_call_in_op::lower_has_property(
-            ctx, key_op, args[1], obj_op,
-        ));
+        let obj = (args[0], obj_op);
+        let has = crate::ssa_lower_call_in_op::lower_has_property(ctx, key_op, args[1], obj);
+        return Some(has);
     }
     let key_lit: Option<PropKey> = match ctx.ast.get_expr(args[1]) {
         Expr::String(k) => Some(PropKey::from(k.clone())),
@@ -105,9 +105,12 @@ pub(crate) fn try_lower(
     // shape: hasOwn" while the same value spelled `any` answered.
     // `Type::Obj(_)` stays out: a struct's own face IS its
     // compile-time layout, so the fold at the bottom is both exact
-    // and free. `FnSig` stays out for the reason `in` gives — a bare
+    // and free, unless the struct may be an object laid out otherwise.
+    // `FnSig` stays out for the reason `in` gives — a bare
     // function-pointer value has no cell to box.
-    let (obj_op, obj_ty) = if matches!(obj_ty, Type::Obj(_) | Type::Any | Type::FnSig(_)) {
+    let typed = matches!(obj_ty, Type::Any | Type::FnSig(_))
+        || matches!(obj_ty, Type::Obj(_)) && !ctx.ambiguous_recv(args[0]);
+    let (obj_op, obj_ty) = if typed {
         (obj_op, obj_ty)
     } else {
         (ctx.box_to_any(obj_op), Type::Any)

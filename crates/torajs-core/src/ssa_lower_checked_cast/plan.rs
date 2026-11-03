@@ -19,10 +19,12 @@ use crate::ast::Ast;
 use crate::check_type_ann::strip_nullable;
 use crate::ssa::{StructId, Type};
 use crate::ssa_lower_anon_stamp::AnonStampPoolCell;
-use crate::ssa_lower_instanceof::tags::descendant_tags;
 use anns::{field_anns, nullable, opt_node};
+use class_tags::class_tags;
 
 mod anns;
+mod class_tags;
+mod fields;
 mod proto_keys;
 pub(super) mod uncast;
 
@@ -41,10 +43,19 @@ const CELL: u8 = 9;
 const OPT: u8 = 10;
 const MEMBER: u8 = 11;
 /// OBJ node flags: a class slot; a slot whose node copies nothing; a
-/// class slot whose prototype chain has keys, listed after the fields.
+/// class slot whose prototype chain has keys, listed after the fields;
+/// a class slot whose list holds classes admitted into it from outside
+/// its hierarchy, whose instances pass as they are; a class slot whose
+/// readers read every field by name, which the struct cell of an object
+/// of no class whose heap fields hold cells of their types passes as it
+/// is; and one a dynamic object passes as it is too, every field being
+/// judged by the value.
 const CLASS: u8 = 1;
 const FITS_ONLY: u8 = 2;
 const PROTO_KEYS: u8 = 4;
+const HELD: u8 = 8;
+const OPEN: u8 = 16;
+const OPEN_DYN: u8 = 32;
 const NO_LIST: u32 = u32::MAX;
 
 /// What a plan is compiled from.
@@ -232,6 +243,8 @@ impl Builder<'_, '_> {
             return None;
         }
         let mut flags = if class.is_some() { CLASS } else { 0 };
+        let kin = class.as_deref().map(|c| class_tags(self.t, c));
+        flags |= kin.as_ref().map_or(0, |(_, crossed)| *crossed);
         if self.fits_only {
             flags |= FITS_ONLY;
             layout.clear();
@@ -244,11 +257,10 @@ impl Builder<'_, '_> {
             flags |= PROTO_KEYS;
             self.proto_keys = true;
         }
-        let (anns, optional) = field_anns(self.t.ast, class.as_deref().or(base)).unzip();
         let (tag, list, vtable) = match &class {
             Some(c) => {
-                let tags = descendant_tags(&self.t.ast.class_parents, self.t.class_name_to_tag, c);
-                self.lists.push(tags);
+                self.lists
+                    .push(kin.map(|(tags, _)| tags).unwrap_or_default());
                 // a program with no virtual method and no interface slot
                 // has no vtables (`ssa_lower_object_lit::alloc`)
                 let ast = self.t.ast;
@@ -266,28 +278,7 @@ impl Builder<'_, '_> {
         self.bytes.extend(list.to_le_bytes());
         self.bytes.extend((self.vtables.len() as u32).to_le_bytes());
         self.vtables.push(vtable);
-        self.bytes.extend((layout.len() as u16).to_le_bytes());
-        for (i, (key, fty)) in layout.iter().enumerate() {
-            let start = self.bytes.len();
-            self.bytes.extend([0; 4]);
-            let off = crate::ssa_lower::OBJ_HEADER_SIZE as u32 + (i as u32) * 8;
-            self.bytes.extend(off.to_le_bytes());
-            let name = key.as_wtf8().as_bytes();
-            self.bytes.extend((name.len() as u16).to_le_bytes());
-            self.bytes.extend(name);
-            let fann = anns.as_ref().and_then(|m| m.get(name).cloned());
-            // an optional member's node: a value lacking the key leaves
-            // it out of the copy
-            if optional.as_ref().is_some_and(|o| o.contains(name))
-                && opt_node(*fty, fann.as_deref())
-            {
-                self.bytes.push(MEMBER);
-                self.members = true;
-            }
-            self.node(*fty, fann.as_deref())?;
-            let end = self.bytes.len() as u32;
-            self.bytes[start..start + 4].copy_from_slice(&end.to_le_bytes());
-        }
+        self.fields(&layout, field_anns(self.t.ast, class.as_deref().or(base)))?;
         if !keys.is_empty() {
             self.bytes.extend((keys.len() as u16).to_le_bytes());
             for key in keys.iter() {
@@ -312,7 +303,7 @@ impl Builder<'_, '_> {
 /// The tag a cell of layout `sid` wears when no class is named: the
 /// lowest of the classes laid out as `sid`, else its anonymous stamp
 /// (the split the object literal alloc stamps by).
-fn sid_tag(t: &PlanTables<'_>, sid: StructId) -> u32 {
+pub(crate) fn sid_tag(t: &PlanTables<'_>, sid: StructId) -> u32 {
     (t.class_name_to_tag.iter())
         .filter(|(name, _)| t.aliases.get(*name) == Some(&Type::Obj(sid)))
         .map(|(_, &tag)| tag)

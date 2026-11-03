@@ -27,6 +27,7 @@ use core::ffi::c_void;
 use torajs_rc::Tag;
 
 use crate::member_set::drop_payload;
+use crate::member_set_struct::set_obj_member;
 use crate::member_set_symbol::{bag_write, props_slot_off};
 use crate::nanbox::AnyValue;
 
@@ -81,7 +82,7 @@ pub(crate) unsafe fn own_face_write(
         // present, step 5's Set and the slot store coincide.
         if cell_tag == Tag::Obj as u16
             && crate::struct_probe::struct_field_pair(ptr, key).is_some()
-            && crate::member_set_struct::set_obj_member(ptr, recv, key, tag, value, true).is_some()
+            && set_obj_member(ptr, recv, key, tag, value, -1, true).is_some()
         {
             return true;
         }

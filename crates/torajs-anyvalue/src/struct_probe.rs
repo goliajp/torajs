@@ -46,7 +46,8 @@ pub(crate) use own_named::struct_own_named;
 mod field_read;
 pub(crate) use field_read::{
     declared_accessor_sidecar, declared_field_deleted, deleted_field_write_gate, expando_own_has,
-    struct_field_pair, struct_field_pair_bytes, struct_layout_declares,
+    struct_field_is_accessor, struct_field_pair, struct_field_pair_bytes, struct_heap_slot_cell,
+    struct_layout_declares,
 };
 
 use crate::method_call::invoke_boxed;

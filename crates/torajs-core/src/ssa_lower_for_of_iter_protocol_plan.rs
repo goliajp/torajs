@@ -57,6 +57,9 @@ pub(crate) struct IterPlan {
     pub(crate) value_ty: Type,
     pub(crate) value_off: u64,
     pub(crate) done_off: u64,
+    /// A step of the class may be an instance of another class laying
+    /// `value` and `done` out elsewhere: they are read by name.
+    pub(crate) by_name: bool,
 }
 
 /// The class an `@@iterator` method RETURNS, by name.
@@ -183,5 +186,6 @@ pub(crate) fn resolve_iter_plan(
         value_ty,
         value_off: OBJ_HEADER_SIZE + (value_idx as u64) * 8,
         done_off: OBJ_HEADER_SIZE + (done_idx as u64) * 8,
+        by_name: ctx.crossed_sid(step_sid),
     }
 }

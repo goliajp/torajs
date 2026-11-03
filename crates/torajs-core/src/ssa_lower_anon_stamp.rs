@@ -32,6 +32,7 @@ mod fresh_layouts;
 mod objlit_orders;
 pub use fresh_layouts::append_fresh_class_layouts;
 pub(crate) use objlit_orders::{MAX_COMBOS, spread_contribution};
+mod orders_vary;
 
 /// Pool of anonymous-ObjectLit sid → class_tag mappings. Initial
 /// contents come from the Pass 1.5 snapshot; Pass 2 stamp sites push
@@ -91,6 +92,9 @@ pub struct AnonStampPool {
     /// storage layout's names in order (see [`Self::note_objlit_orders`]).
     objlit_orders: HashMap<Vec<PropKey>, Vec<Vec<PropKey>>>,
     orders_noted: bool,
+    /// The layouts of the spread literals the run-time walk builds
+    /// (`LowerCtx::open_spreads`), once asked for.
+    pub(crate) open_spreads: Option<std::rc::Rc<HashSet<Vec<PropKey>>>>,
 }
 
 impl AnonStampPool {
@@ -111,6 +115,7 @@ impl AnonStampPool {
             perm_rows: Vec::new(),
             objlit_orders: HashMap::new(),
             orders_noted: false,
+            open_spreads: None,
         }
     }
 
@@ -222,38 +227,6 @@ impl AnonStampPool {
             .iter()
             .map(|(&sid, &tag)| (sid, tag))
             .chain(self.perm_rows.iter().map(|(tag, sid, _)| (*sid, *tag)))
-    }
-}
-
-impl crate::ssa_lower::LowerCtx<'_> {
-    /// Whether a cell of static type `ty` can have been created in an
-    /// order its layout does not spell (see
-    /// [`AnonStampPool::foreign_orders`]): an own-property walk over it
-    /// must then read the cell's tag at run time instead of unfolding
-    /// the layout at compile time.
-    pub(crate) fn obj_order_varies(&self, ty: &Type) -> bool {
-        let Type::Obj(sid) = ty else {
-            return false;
-        };
-        !self.foreign_orders_of(*sid).is_empty()
-    }
-
-    /// [`AnonStampPool::foreign_orders`] of the layout `sid`, noting
-    /// the program's literal orders on first use (every body lowers
-    /// against the same module-wide typing).
-    pub(crate) fn foreign_orders_of(&self, sid: ssa::StructId) -> Vec<Vec<u32>> {
-        let mut pool = self.anon_stamp_pool.borrow_mut();
-        if !pool.orders_noted {
-            pool.note_objlit_orders(self.ast, self.expr_types);
-        }
-        pool.foreign_orders(&self.struct_layouts[sid.0 as usize])
-    }
-
-    /// The receivers `Object.keys` / `values` / `entries` box into the
-    /// any lane: a property-bag shape, or a struct whose cells can
-    /// enumerate in an order other than the layout's.
-    pub(crate) fn own_keys_walk_at_runtime(&self, ty: &Type) -> bool {
-        crate::ssa_lower_index::to_object_needs_boxing(ty) || self.obj_order_varies(ty)
     }
 }
 

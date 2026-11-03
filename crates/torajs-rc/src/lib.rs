@@ -209,7 +209,7 @@ pub use any_method::{
     ANY_METHOD_VALUE_OF, ANY_METHOD_VALUES, ANY_METHOD_WITH, ANY_RPROP_DOT_ALL, ANY_RPROP_FLAGS,
     ANY_RPROP_GLOBAL, ANY_RPROP_IGNORE_CASE, ANY_RPROP_LAST_INDEX, ANY_RPROP_MULTILINE,
     ANY_RPROP_SOURCE, ANY_RPROP_STICKY, ANY_RPROP_UNICODE, ANY_WPROP_ARR_LENGTH,
-    any_regexp_prop_id,
+    ANY_WPROP_SLOT_ADMITTED, any_regexp_prop_id,
 };
 pub use any_method_date::*;
 pub use any_method_intern::any_method_id;
@@ -238,7 +238,7 @@ pub use ns_static::{
 
 pub mod str_wtf8;
 pub mod tag;
-pub use tag::Tag;
+pub use tag::{FAMILY_CLASS_SHIFT, FAMILY_KIND_SHIFT, Tag};
 
 pub mod closure_entry;
 pub mod obj_entry;

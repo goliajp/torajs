@@ -34,6 +34,7 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, StructId, Type};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_assign_member_any::lower_crossed_assign;
 
 mod regex_last_index;
 use regex_last_index::lower_regex_last_index_assign;
@@ -87,7 +88,12 @@ pub(crate) fn lower(
                 ctx, eid, boxed, &field, value, &None, false,
             );
         }
-        return lower_obj_assign(ctx, eid, obj, obj_val, sid, &field, value);
+        let v = lower_obj_assign(ctx, eid, obj, obj_val, sid, &field, value);
+        // drop an owned receiver temp after the store; the assignment's value holds its own stake
+        if ctx.expr_owned_shape(obj) {
+            ctx.emit_drop_value(obj_val, obj_ty);
+        }
+        return v;
     }
     // Every other receiver: box the cell and take the any lane.
     //
@@ -263,10 +269,7 @@ fn lower_obj_assign(
         {
             return lower_private_method_write_throw(ctx, value);
         }
-        let boxed = ctx.box_to_any(obj_val);
-        return crate::ssa_lower_assign_member_any::lower_dynobj_assign(
-            ctx, eid, boxed, field, value, &None, false,
-        );
+        return lower_crossed_assign(ctx, (eid, obj), obj_val, field, value);
     }
     crate::ssa_lower_assign_member_field::lower_struct_field_store(
         ctx,

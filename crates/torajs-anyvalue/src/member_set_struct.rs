@@ -60,6 +60,7 @@ pub(crate) unsafe fn set_obj_member(
     key: *mut c_void,
     tag: u64,
     value: u64,
+    hint: i64,
     throw_on_refusal: bool,
 ) -> Option<i64> {
     unsafe {
@@ -97,12 +98,9 @@ pub(crate) unsafe fn set_obj_member(
             }
             return Some(1);
         }
-        // RFC 20260718-error-message-own-prop — a class-layout
-        // DATA field takes the store when the payload matches the
-        // slot's type (Any / Str / I64 / F64 / Bool; frozen gate
-        // inside). A mismatch falls through to the loud reject —
-        // a typed slot never silently coerces.
-        // RFC 20260915 — a deleted declared field revives (or refuses).
+        // A class-layout DATA field: after the deleted / frozen /
+        // non-writable gates, the slot takes a payload it can hold (or
+        // an admitted heap value), and the shadow keeps any other.
         if let Some(r) =
             crate::struct_probe::deleted_field_write_gate(ptr, key, tag, value, throw_on_refusal)
         {
@@ -133,7 +131,9 @@ pub(crate) unsafe fn set_obj_member(
                 return Some(0);
             }
         }
-        if crate::struct_field_set::struct_data_field_set(ptr, key, tag, value) {
+        if crate::struct_field_set::struct_data_field_set(ptr, key, tag, value)
+            || crate::struct_field_set::admitted_heap_field_set(ptr, key, tag, value, hint)
+        {
             // The slot took it; a shadow an earlier mismatch left
             // behind is superseded (free when there is none).
             __torajs_obj_declared_field_shadow_clear(ptr, key);

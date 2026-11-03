@@ -24,6 +24,23 @@ struct FieldInfo {
 
 const OBJ_CLASS_TAG_OFF: usize = 8;
 
+/// Field type tags (`ssa::field_type_tag_of`): an array, an object, a
+/// function, the Map through Promise run, and the BigInt through
+/// array-iterator run.
+const FIELD_ARR: u8 = 6;
+const FIELD_OBJ: u8 = 7;
+const FIELD_CLOSURE: u8 = 8;
+const FIELD_MAP: u8 = 9;
+const FIELD_PROMISE: u8 = 13;
+const FIELD_BIGINT: u8 = 15;
+const FIELD_ARR_ITER: u8 = 20;
+
+/// Whether a slot of the field type tag `t` holds a heap cell pointer
+/// other than a function's or a symbol's.
+fn heap_slot(t: u8) -> bool {
+    matches!(t, FIELD_ARR | FIELD_OBJ | FIELD_MAP..=FIELD_PROMISE | FIELD_BIGINT..=FIELD_ARR_ITER)
+}
+
 /// `any`-receiver assignment into a class-layout DATA field — the
 /// §10.1.9 [[Set]] face `member_set`'s struct arm previously
 /// rejected wholesale. Consumes the `(tag, value)` payload on
@@ -163,8 +180,8 @@ pub(crate) unsafe fn struct_data_field_set(
         // A function (8) or symbol (14) slot keeps the shadow too: the
         // typed JSON.stringify omits those keys statically and learns
         // of a stored null only through the shadow's exotic bit.
-        6 | 7 | 9..=13 | 15..=20
-            if tag == AnySlotTag::Null as u64 || tag == AnySlotTag::Undef as u64 =>
+        t if heap_slot(t)
+            && (tag == AnySlotTag::Null as u64 || tag == AnySlotTag::Undef as u64) =>
         unsafe {
             let old = slot.read();
             slot.write(if tag == AnySlotTag::Null as u64 {
@@ -184,4 +201,57 @@ pub(crate) unsafe fn struct_data_field_set(
         // the declared-field shadow.
         _ => false,
     }
+}
+
+/// A heap value the checker admitted into the field `key` of the
+/// receiver's class type (`hint` is `ANY_WPROP_SLOT_ADMITTED`), into
+/// the instance's own slot for that name. The receiver may be an
+/// instance of another class laying the field out elsewhere; its typed
+/// readers read that slot, never the declared-field shadow, so the
+/// value must land there. The checker vouched for the cell's kind and
+/// class against both layouts. Consumes the payload when it answers
+/// true; anything else (no layout, a slot that holds no heap cell, a
+/// non-heap payload) is left to the caller.
+///
+/// # Safety
+/// As [`struct_data_field_set`].
+pub(crate) unsafe fn admitted_heap_field_set(
+    ptr: *mut c_void,
+    key: *const c_void,
+    tag: u64,
+    value: u64,
+    hint: i64,
+) -> bool {
+    if hint != torajs_rc::ANY_WPROP_SLOT_ADMITTED || tag != AnySlotTag::Heap as u64 {
+        return false;
+    }
+    let class_tag = unsafe { ptr.cast::<u8>().add(OBJ_CLASS_TAG_OFF).cast::<u32>().read() };
+    let layout = unsafe { __torajs_struct_layout_lookup(class_tag) };
+    if layout.is_null() {
+        return false;
+    }
+    let k = unsafe { torajs_rc::str_wtf8::StrWtf8::of(key) };
+    let idx = unsafe { __torajs_struct_field_find(layout, k.as_ptr(), k.len()) };
+    if idx == u32::MAX {
+        return false;
+    }
+    let info = unsafe { __torajs_struct_field_info(layout, idx) };
+    // a null pointer is the slot's own spelling of null; a function
+    // slot keeps a stored null in the shadow, as the plain lane does
+    let heap = heap_slot(info.type_tag);
+    if !(heap || info.type_tag == FIELD_CLOSURE && value != 0) {
+        return false;
+    }
+    unsafe {
+        let slot = ptr.cast::<u8>().add(info.field_byte_offset as usize) as *mut u64;
+        let old = slot.read();
+        slot.write(value);
+        if old != 0 {
+            __torajs_anyv_rc_dec(crate::nanbox_encode::__torajs_anyv_box_from_pair(
+                AnySlotTag::Heap as i64,
+                old as i64,
+            ));
+        }
+    }
+    true
 }

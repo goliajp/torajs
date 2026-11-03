@@ -37,6 +37,14 @@ pub(crate) fn try_lower(
     let Type::Closure(sig_id) = ty else {
         return None;
     };
+    // the run-time copy of a spread holds the accessor itself
+    if let Expr::Assign { target, .. } = ctx.ast.get_expr(eid)
+        && let Expr::Member { obj, .. } = ctx.ast.get_expr(*target)
+        && ctx.crossed_recv(*obj, Some(&slot))
+    {
+        let assign = crate::ssa_lower_assign_member_any::lower_crossed_assign;
+        return Some(assign(ctx, (eid, *obj), obj_val, field, value));
+    }
     let offset = crate::ssa_lower::OBJ_HEADER_SIZE + idx as u64 * 8;
     // §13.15.2 step 1.e / §6.2.5.6 — the right-hand side is evaluated
     // ONCE, before PutValue reaches [[Set]] and reads the setter out of

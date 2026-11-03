@@ -106,6 +106,7 @@ pub(crate) fn lower(
     for (v, ty) in displaced {
         ctx.emit_drop_value(v, ty);
     }
+    let open = !spreads.is_empty() && ctx.open_spread_lit(eid);
     let absent = absent::absent_fields(ctx, eid, &fields);
     absent::insert_absent(&absent, &mut field_tys, &mut field_vals);
     undef_fields.extend(absent.iter().map(|(_, n)| n.clone()));
@@ -160,7 +161,8 @@ pub(crate) fn lower(
     let in_set = absent::fits_set(fixed.iter().chain(cond.iter().map(|(i, _)| i)).copied());
     // a deletion record hangs a dict off the cell, which a frame
     // slot's end of scope would never release
-    let stack_hint = stack_hint.filter(|_| in_set || (absent.is_empty() && cond.is_empty()));
+    let stack_hint =
+        stack_hint.filter(|_| !open && (in_set || (absent.is_empty() && cond.is_empty())));
     let any_refcounted = field_tys.iter().any(|(_, ty)| ty.is_refcounted());
     let obj_ptr = alloc_obj(ctx, sid, field_tys.len(), any_refcounted, stack_hint);
     // Which class is this cell? Normally the factory being lowered
@@ -212,6 +214,9 @@ pub(crate) fn lower(
         absent::record_deleted(ctx, obj_ptr, &fixed, &spread_absent);
     }
     slot_fit::store_unspelled(ctx, obj_ptr, unspelled);
+    if open {
+        return open_spread::rebuild(ctx, (Operand::Value(obj_ptr), sid), &fields, &spreads);
+    }
     Operand::Value(obj_ptr)
 }
 
@@ -226,6 +231,7 @@ pub(crate) mod declared;
 mod entries;
 use entries::lower_field_entries;
 pub(crate) use entries::make_way;
+mod open_spread;
 pub(crate) mod optional_number;
 mod order;
 mod regular_field;

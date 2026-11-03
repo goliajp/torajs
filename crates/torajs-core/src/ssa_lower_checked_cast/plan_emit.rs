@@ -9,7 +9,7 @@ use super::plan::{CastPlan, PlanTables};
 
 impl LowerCtx<'_> {
     /// The tables a cast plan is compiled from.
-    pub(super) fn plan_tables(&self) -> PlanTables<'_> {
+    pub(crate) fn plan_tables(&self) -> PlanTables<'_> {
         PlanTables {
             ast: self.ast,
             struct_layouts: self.struct_layouts,

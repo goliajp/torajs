@@ -144,3 +144,11 @@ pub enum Tag {
     /// `frame`.
     AsyncFrame = 32,
 }
+
+/// The family word a by-name read of a heap field tests a cell
+/// against: the field's heap tag in the low 16 bits, an array's
+/// element kind from this bit, and an object's class tag (whose layout
+/// the cell must fit) from [`FAMILY_CLASS_SHIFT`].
+pub const FAMILY_KIND_SHIFT: u32 = 16;
+/// See [`FAMILY_KIND_SHIFT`].
+pub const FAMILY_CLASS_SHIFT: u32 = 32;

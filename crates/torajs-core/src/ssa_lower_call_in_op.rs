@@ -50,7 +50,7 @@ pub(crate) fn try_lower(
     }
     let key_op = ctx.lower_expr(args[0]);
     let obj_op = ctx.lower_expr(args[1]);
-    Some(lower_has_property(ctx, key_op, args[0], obj_op))
+    Some(lower_has_property(ctx, key_op, args[0], (args[1], obj_op)))
 }
 
 /// §7.3.12 HasProperty on two already-lowered operands — the whole
@@ -70,7 +70,7 @@ pub(crate) fn lower_has_property(
     ctx: &mut LowerCtx<'_>,
     key_op: Operand,
     key_expr: ExprId,
-    obj_op: Operand,
+    (obj, obj_op): (ExprId, Operand),
 ) -> Operand {
     let obj_ty = ctx.operand_ty(&obj_op);
     // A function value is an Object per §13.10.1 — box the closure
@@ -119,7 +119,11 @@ pub(crate) fn lower_has_property(
         );
         return Operand::Value(r);
     }
-    let obj_sid = if let Type::Obj(sid) = &obj_ty {
+    // a receiver that may hold an object laid out otherwise has its
+    // own keys where the cell puts them, which the layout cannot tell
+    let obj_sid = if let Type::Obj(sid) = &obj_ty
+        && !ctx.ambiguous_recv(obj)
+    {
         Some(*sid)
     } else {
         None
