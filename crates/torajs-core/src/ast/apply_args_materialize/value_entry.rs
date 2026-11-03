@@ -159,7 +159,7 @@ fn pad_defaults(
             return None;
         }
         let prior: Vec<String> = params[..pi].iter().map(|q| q.name.clone()).collect();
-        guardable_default(ast, p, global_fns, &prior, true)?;
+        guardable_default(ast, p, global_fns, &prior)?;
         if async_fn && !is_literal(ast.get_expr(d)) {
             return None;
         }

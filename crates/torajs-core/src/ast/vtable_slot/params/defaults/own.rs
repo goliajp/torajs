@@ -239,7 +239,7 @@ fn plan_root(
             let prior: Vec<String> = std::iter::once("__this".to_string())
                 .chain(ps[..i].iter().map(|q| q.name.clone()))
                 .collect();
-            materialize::guardable_default(ast, &ps[i], global_fns, &prior, true)?;
+            materialize::guardable_default(ast, &ps[i], global_fns, &prior)?;
         }
     }
     (!moved.is_empty()).then_some(moved)

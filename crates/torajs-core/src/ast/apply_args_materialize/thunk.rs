@@ -108,7 +108,7 @@ fn reads_definition_scope(ast: &Ast, d: ExprId, params: &[Param], global_fns: &[
             .filter(|n| n.starts_with("__new_") && top_level(n))
             .cloned(),
     );
-    body_safe_default(ast, d, &fns, &[], true)
+    body_safe_default(ast, d, &fns, &[])
         && !free.is_empty()
         && free
             .iter()

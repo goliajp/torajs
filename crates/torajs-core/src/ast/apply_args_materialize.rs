@@ -110,9 +110,8 @@ fn converting_default(
     p: &super::Param,
     global_fns: &[String],
     prior: &[String],
-    in_fn_decl: bool,
 ) -> Option<ExprId> {
-    let d = guardable_default(ast, p, global_fns, prior, in_fn_decl)?;
+    let d = guardable_default(ast, p, global_fns, prior)?;
     let ann_ok = p.type_ann.as_deref().is_none_or(|a| a.trim() == "any");
     if !ann_ok {
         return None;
@@ -127,7 +126,6 @@ pub(super) fn guardable_default(
     p: &super::Param,
     global_fns: &[String],
     prior: &[String],
-    in_fn_decl: bool,
 ) -> Option<ExprId> {
     let d = p.default?;
     if p.name == "__yield_arg" {
@@ -136,7 +134,7 @@ pub(super) fn guardable_default(
     if is_absent_default(ast, d) {
         return None;
     }
-    if !body_safe_default(ast, d, global_fns, prior, in_fn_decl) {
+    if !body_safe_default(ast, d, global_fns, prior) {
         return None;
     }
     Some(d)
@@ -162,9 +160,8 @@ fn converting_typed_default(
     p: &super::Param,
     global_fns: &[String],
     prior: &[String],
-    in_fn_decl: bool,
 ) -> Option<(ExprId, String)> {
-    let d = guardable_default(ast, p, global_fns, prior, in_fn_decl)?;
+    let d = guardable_default(ast, p, global_fns, prior)?;
     let ann = p.type_ann.as_deref()?.trim();
     Some((d, ann.to_string()))
 }
@@ -293,7 +290,7 @@ pub fn materialize_expr_defaults(ast: &mut Ast) {
     }
     ctor_relay::relay_factory_params(ast, &mut sites);
     let arrow_plans: Vec<_> = (0..ast.exprs.len())
-        .map(|ei| (ei, fn_value::fn_value_conv(ast, ei, &global_fns, false)))
+        .map(|ei| (ei, fn_value::fn_value_conv(ast, ei, &global_fns)))
         .filter(|(_, conv)| !conv.is_empty())
         .collect();
     // Phase B — mutate the FnDecls (guard/pad construction shared
@@ -372,8 +369,8 @@ fn collect_fn_conv(
             .iter()
             .any(|s| matches!(s, Stmt::LetDecl { name, .. } if name == flag));
     let mut conv: Vec<(usize, String, Conv)> = Vec::new();
-    // as in `fn_value_conv`: a pad runs before every guard, so a typed
-    // default after one that moved has to move too (§10.2.11 order)
+    // a pad runs before every guard, so a typed default after one
+    // that moved has to move too (§10.2.11 order)
     let mut moved = false;
     for (pi, p) in params.iter().enumerate() {
         let mut prior: Vec<String> = params[..pi].iter().map(|q| q.name.clone()).collect();
@@ -381,10 +378,10 @@ fn collect_fn_conv(
             prior.push(flag.to_string());
         }
         prior.extend(scope.iter().cloned());
-        if let Some(d) = converting_default(ast, p, global_fns, &prior, true) {
+        if let Some(d) = converting_default(ast, p, global_fns, &prior) {
             conv.push((pi, p.name.clone(), Conv::Any(d)));
             moved = true;
-        } else if let Some((d, ann)) = converting_typed_default(ast, p, global_fns, &prior, true)
+        } else if let Some((d, ann)) = converting_typed_default(ast, p, global_fns, &prior)
             && (moved || reads_values || refs_prior_param(ast, params, pi, d, global_fns))
         {
             conv.push((pi, p.name.clone(), Conv::TypedNarrow(d, ann)));

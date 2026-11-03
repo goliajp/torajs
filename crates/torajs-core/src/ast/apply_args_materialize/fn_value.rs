@@ -15,15 +15,13 @@
 
 use super::*;
 
-/// One fn value's conversion plan, in param order. `declared`: the
-/// value was written as a `function` declaration, whose lane admits
-/// a default that writes a binding (`n += 1`) — see
-/// [`body_safe_default`].
+/// One fn value's conversion plan, in param order. A default that
+/// writes a binding (`n += 1`) moves too (see [`body_safe_default`]):
+/// left on the pad, a call through the value never runs it.
 pub(super) fn fn_value_conv(
     ast: &Ast,
     ei: usize,
     global_fns: &[String],
-    declared: bool,
 ) -> Vec<(usize, String, Conv)> {
     let Expr::ArrowFn { params, body, .. } = &ast.exprs[ei] else {
         return Vec::new();
@@ -31,28 +29,14 @@ pub(super) fn fn_value_conv(
     // a default closure reading the value's outer scope runs in the
     // body like any other closure there: the value captures what it reads
     let scope = captured_scope(ast, params, body, global_fns);
-    let fn_expr = ast.fn_expr_exprs.contains(&ExprId(ei as u32));
     let mut conv = Vec::new();
-    // once one default runs in the body, every later one has to as
-    // well: §10.2.11 evaluates them in parameter order, and a call-site
-    // pad would run before the guards
-    let mut moved = false;
     for (pi, p) in params.iter().enumerate() {
         let mut prior: Vec<String> = params[..pi].iter().map(|q| q.name.clone()).collect();
         prior.extend(scope.iter().cloned());
-        // a fn-expr default reading the fn's own `arguments` is
-        // meaningless at the call site, so it takes the body lane
-        // even when it assigns (the FnDecl gate)
-        let own_args = fn_expr && p.default.is_some_and(|d| reads_arguments(ast, d));
-        let body_lane = declared || own_args || moved;
-        if let Some(d) = converting_default(ast, p, global_fns, &prior, body_lane) {
+        if let Some(d) = converting_default(ast, p, global_fns, &prior) {
             conv.push((pi, p.name.clone(), Conv::Any(d)));
-            moved = true;
-        } else if let Some((d, ann)) =
-            converting_typed_default(ast, p, global_fns, &prior, body_lane)
-        {
+        } else if let Some((d, ann)) = converting_typed_default(ast, p, global_fns, &prior) {
             conv.push((pi, p.name.clone(), Conv::TypedNarrow(d, ann)));
-            moved = true;
         }
     }
     conv
@@ -116,7 +100,7 @@ pub(super) fn apply_fn_value_conv(ast: &mut Ast, ei: usize, conv: Vec<(usize, St
 pub(crate) fn materialize_declared_fn_value(ast: &mut Ast, eid: ExprId, name: &str) {
     let global_fns = top_fn_names(ast);
     let ei = eid.0 as usize;
-    let conv = fn_value_conv(ast, ei, &global_fns, true);
+    let conv = fn_value_conv(ast, ei, &global_fns);
     if !conv.is_empty() {
         apply_fn_value_conv(ast, ei, conv);
     }

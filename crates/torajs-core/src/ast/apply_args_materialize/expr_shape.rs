@@ -16,42 +16,39 @@ use crate::ast::{Param, free_vars};
 
 /// Whether the default is safe to evaluate inside the callee body —
 /// a recursive WHITELIST over expression shapes. A function literal
-/// converts when its free vars are all PRIOR PARAMS of the owning fn
-/// (`h2(k, cb = (x) => x + k)` — moved into the body, the arrow
-/// captures the param like any body closure, and the params are
-/// bound before the guard runs) or when it is CLOSED (free-var set
-/// empty after the top-level-FnDecl / builtin filter — the t262
-/// abrupt template `(function() { throw new Test262Error(); }())`),
-/// which is what lets an async fn's throwing default reject instead
-/// of throwing synchronously (see [`super::splice_guards`]). Any OTHER
-/// capture (the IIFE shape `_ = (() => { cc++; })()` reading a
-/// top-level `let`) stays on the call-site pad: a closure minted
-/// inside a fn body cannot capture a top-level `let` today
-/// (pre-existing "closure capture not in scope", gate-caught on the
-/// first cut of this pass), while the padded copy sits at the
-/// top-level call site where the capture works. A LATER-param
-/// capture also stays on the pad — its param may itself convert to a
-/// body `let` declared after this guard, and the capture passes owe
-/// no forward-reference story. Unknown shapes answer false — keeping
-/// today's behavior is always safe.
+/// converts when its free vars are all in `prior`: the owning fn's
+/// PRIOR PARAMS (`h2(k, cb = (x) => x + k)` — the params are bound
+/// before the guard runs) and, on a fn value or a nested declaration,
+/// the names the owning fn itself captures (moved into the body, the
+/// arrow captures them like any body closure). It also converts when
+/// CLOSED (free-var set empty after the top-level-FnDecl / builtin
+/// filter — the t262 abrupt template `(function() { throw new
+/// Test262Error(); }())`), which is what lets an async fn's throwing
+/// default reject instead of throwing synchronously (see
+/// [`super::splice_guards`]). Any other capture stays on the
+/// call-site pad: a top-level FnDecl passes no captured names, so its
+/// IIFE default reading a top-level `let` (`_ = (() => { cc++; })()`)
+/// runs at the top-level call site. A LATER-param capture also stays
+/// on the pad — its param may itself convert to a body `let` declared
+/// after this guard, and the capture passes owe no forward-reference
+/// story. Unknown shapes answer false — keeping today's behavior is
+/// always safe.
 ///
-/// `in_fn_decl`: an assignment default (`n += 1`, `count++` — the
-/// t262 dflt-params-arg-val templates) writes a top-level binding,
-/// which a named fn body does through the global lane; moved into an
-/// arrow body it would be a closure capture instead, so only the
-/// FnDecl lane admits it.
+/// An assignment default (`n += 1`, `count++` — the t262
+/// dflt-params-arg-val templates) is admitted on every lane: in a
+/// named fn body it writes a top-level binding through the global
+/// lane, in a fn value's body through the value's capture.
 pub(super) fn body_safe_default(
     ast: &Ast,
     e: ExprId,
     global_fns: &[String],
     prior: &[String],
-    in_fn_decl: bool,
 ) -> bool {
-    let rec = |a| body_safe_default(ast, a, global_fns, prior, in_fn_decl);
+    let rec = |a| body_safe_default(ast, a, global_fns, prior);
     match ast.get_expr(e) {
         Expr::Number(_) | Expr::String(_) | Expr::Bool(_) | Expr::Null | Expr::Ident(_) => true,
-        Expr::Assign { target, value } => in_fn_decl && rec(*target) && rec(*value),
-        Expr::PostIncr { target, .. } => in_fn_decl && rec(*target),
+        Expr::Assign { target, value } => rec(*target) && rec(*value),
+        Expr::PostIncr { target, .. } => rec(*target),
         Expr::ArrowFn { params, body, .. } => {
             free_vars::free_vars_of_arrow(ast, params, body, global_fns, &[], None)
                 .iter()
