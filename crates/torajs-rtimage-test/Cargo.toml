@@ -17,4 +17,4 @@ workspace = true
 # orders this crate after every runtime staticlib, publishes their
 # paths to build.rs (`links`), and lists them (`runtime_staticlib_envs!`)
 torajs-core = { path = "../torajs-core" }
-torajs-rtimage-macro = { path = "../torajs-rtimage-macro" }
+torajs-rtlinked-macro = { path = "../torajs-rtlinked-macro" }

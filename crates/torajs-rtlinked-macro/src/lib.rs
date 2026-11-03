@@ -17,7 +17,13 @@
 //! Both run the same pre-strip, so it runs once when one compilation
 //! expands both over the same archives.
 //!
-//! Either may start with `target = "<triple>"`: the env names then get
+//! `runtime_reachable_image!("ENV_A", "ENV_B", ...)` expands to the
+//! image before that pre-strip: the members a program can pull
+//! (`torajs_rtimage::image::build_reachable`), as a byte-string
+//! literal. torajs-link's tests and examples feed it to the pre-strip
+//! and the prelinker themselves.
+//!
+//! Any of them may start with `target = "<triple>"`: the env names then get
 //! the `__<TRIPLE>` suffix (upper case, `-` as `_`) under which the
 //! build script publishes that target's archives.
 //!
@@ -159,6 +165,23 @@ pub fn runtime_image(input: TokenStream) -> TokenStream {
         Format::MachO => prestripped(&paths, "runtime_image!"),
         Format::Elf64 => elf_image(&paths, "runtime_image!"),
     };
+
+    track(&paths);
+    TokenTree::Literal(Literal::byte_string(&image)).into()
+}
+
+#[proc_macro]
+pub fn runtime_reachable_image(input: TokenStream) -> TokenStream {
+    const MAC: &str = "runtime_reachable_image!";
+    let (triple, lits) = literal_args(input, MAC);
+    let paths: Vec<String> = lits.iter().map(|l| env_path(l, &triple, MAC)).collect();
+    let archives: Vec<Vec<u8>> = paths
+        .iter()
+        .map(|p| std::fs::read(p).unwrap_or_else(|e| panic!("{MAC}: read {p}: {e}")))
+        .collect();
+    let borrowed: Vec<&[u8]> = archives.iter().map(Vec::as_slice).collect();
+    let image = torajs_rtimage::image::build_reachable(&borrowed)
+        .unwrap_or_else(|e| panic!("{MAC}: {e:?}"));
 
     track(&paths);
     TokenTree::Literal(Literal::byte_string(&image)).into()
