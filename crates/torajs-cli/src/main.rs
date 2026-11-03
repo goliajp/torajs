@@ -52,6 +52,7 @@ mod cmd_build_value_escape_slots;
 #[cfg(test)]
 mod cmd_build_value_escape_tests;
 mod cmd_cache;
+mod cmd_check;
 mod cmd_debug;
 mod cmd_fmt;
 mod cmd_lint;
@@ -132,7 +133,7 @@ fn main() -> ExitCode {
         }
         Some("tokenize") => run_pipeline(args.get(1), Stage::Tokenize),
         Some("parse") => run_pipeline(args.get(1), Stage::Parse),
-        Some("check") => run_pipeline(args.get(1), Stage::Check),
+        Some("check") => cmd_check::run(&args[1..]),
         Some("ssa") => run_pipeline(args.get(1), Stage::Ssa),
         // `tr run` compiles unconditionally and execs a temp binary
         // (no memoization — the `~/.torajs/cache` run-cache described

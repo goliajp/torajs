@@ -6,6 +6,7 @@ use std::{path::Path, process::ExitCode};
 
 use torajs_codegen::isa::{Arm64, Isa};
 use torajs_core::{check, lexer, modules, parser, ssa_lower};
+use torajs_target::Profile;
 
 use crate::ast_pipeline;
 use crate::util::{self, base_dir_for, read_source};
@@ -18,7 +19,21 @@ pub(crate) enum Stage {
     Ssa,
 }
 
+/// The stage commands other than `tr check` take no flags and resolve
+/// imports as a native program does.
 pub(crate) fn run_pipeline(file_arg: Option<&String>, stage: Stage) -> ExitCode {
+    run_pipeline_with(
+        file_arg.map(String::as_str),
+        stage,
+        Profile::Native.conditions(),
+    )
+}
+
+pub(crate) fn run_pipeline_with(
+    file_arg: Option<&str>,
+    stage: Stage,
+    conditions: &[&str],
+) -> ExitCode {
     let path = match file_arg {
         Some(p) => p,
         None => {
@@ -37,17 +52,37 @@ pub(crate) fn run_pipeline(file_arg: Option<&String>, stage: Stage) -> ExitCode 
     let entry = (path != "-").then(|| Path::new(path));
     let requests = std::collections::HashSet::new();
     let sloppy_goal = util::sloppy_goal_for(path);
-    pipeline(&src, &base_dir, entry, stage, sloppy_goal, &requests)
+    let run = Run {
+        src: &src,
+        base_dir: &base_dir,
+        entry,
+        conditions,
+        stage,
+        sloppy_goal,
+    };
+    pipeline(&run, &requests)
 }
 
-fn pipeline(
-    src: &str,
-    base_dir: &Path,
-    entry: Option<&Path>,
+/// What one run of the front end reads besides the generator twins it
+/// is seeded with.
+struct Run<'a> {
+    src: &'a str,
+    base_dir: &'a Path,
+    entry: Option<&'a Path>,
+    conditions: &'a [&'a str],
     stage: Stage,
     sloppy_goal: bool,
-    requests: &std::collections::HashSet<String>,
-) -> ExitCode {
+}
+
+fn pipeline(run: &Run, requests: &std::collections::HashSet<String>) -> ExitCode {
+    let &Run {
+        src,
+        base_dir,
+        entry,
+        conditions,
+        stage,
+        sloppy_goal,
+    } = run;
     // annexB §B.1.3 HTML-like comments are Script-only, and the goal is
     // knowable here — it comes from the input extension. The lexer has
     // had the Script-goal stream all along; nothing but the eval channel
@@ -91,8 +126,7 @@ fn pipeline(
     // K.2 — resolve cross-file imports BEFORE the desugar pipeline so
     // imported decls go through the same downstream passes (class
     // desugar, arrow lift, etc.) as same-file decls.
-    if let Err(e) = modules::resolve_imports(&mut ast, base_dir, entry, modules::DEFAULT_CONDITIONS)
-    {
+    if let Err(e) = modules::resolve_imports(&mut ast, base_dir, entry, conditions) {
         eprintln!("import error: {e}");
         return ExitCode::from(1);
     }
@@ -124,7 +158,7 @@ fn pipeline(
     if !asked.is_subset(requests) {
         let mut seeded = requests.clone();
         seeded.extend(asked.iter().cloned());
-        return pipeline(src, base_dir, entry, stage, sloppy_goal, &seeded);
+        return pipeline(run, &seeded);
     }
     if matches!(stage, Stage::Check) {
         return ExitCode::SUCCESS;

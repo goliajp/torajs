@@ -34,10 +34,10 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         println!("               (default strips them; user functions always stay)");
         println!("  --conditions a package exports / imports condition to match besides");
         println!(
-            "               the defaults ({}); repeat for more, also as",
-            torajs_core::modules::DEFAULT_CONDITIONS.join(", ")
+            "               the target profile's defaults (native: {});",
+            torajs_target::Profile::Native.conditions().join(", ")
         );
-        println!("               --conditions=<name>");
+        println!("               repeat for more, also as --conditions=<name>");
         println!("  --production lower JSX to the automatic runtime's production form");
         println!("               (`NODE_ENV`, when production or development, decides instead)");
         return ExitCode::SUCCESS;
@@ -113,6 +113,13 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             eprintln!("error: `{}`: {e}", target.unwrap_or_default());
             return ExitCode::from(2);
         }
+        Err(TargetError::NotYetSupported(triple)) => {
+            eprintln!(
+                "error: target `{triple}` is not available in this tr build (backends: {})",
+                crate::runtime_image::Backends
+            );
+            return ExitCode::from(2);
+        }
         Err(e) => {
             eprintln!("error: {e}");
             return ExitCode::from(2);
@@ -127,7 +134,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     };
     // the one place the instruction set and the format turn from values
     // into types
-    let conditions = crate::conditions_arg::with_defaults(&conditions);
+    let conditions = crate::conditions_arg::with_defaults(target.profile(), &conditions);
     let front = Front {
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Build { production }),

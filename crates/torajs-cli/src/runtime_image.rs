@@ -28,3 +28,20 @@ pub fn for_target(target: Target) -> Option<&'static [u8]> {
         .find(|(triple, _)| *triple == target.triple())
         .map(|(_, image)| *image)
 }
+
+/// The implemented triples this tr carries a runtime image for, comma
+/// separated, for messages.
+pub struct Backends;
+
+impl std::fmt::Display for Backends {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let carried = torajs_target::implemented().filter(|t| for_target(*t).is_some());
+        for (i, t) in carried.enumerate() {
+            if i > 0 {
+                f.write_str(", ")?;
+            }
+            f.write_str(t.triple())?;
+        }
+        Ok(())
+    }
+}
