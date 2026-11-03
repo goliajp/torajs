@@ -294,7 +294,8 @@ fn word_at(f: &CompiledFunction, off: u32) -> Result<u32, String> {
         .ok_or_else(|| format!("elidable site: {}+{off:#x} past fn end", f.name))
 }
 
-fn reloc_index(
+/// The index of `f`'s relocation at `off` that `want` takes.
+pub(crate) fn reloc_index(
     f: &CompiledFunction,
     off: u32,
     want: impl Fn(&RelocKind) -> bool,

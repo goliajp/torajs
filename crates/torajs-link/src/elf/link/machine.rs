@@ -7,26 +7,17 @@
 
 use torajs_codegen::CompiledFunction;
 
-use crate::dead_strip_elide::SiteShape;
 use crate::dead_strip_elide_patch::{ShapePatcher, patch_arm64};
 use crate::elf::read::member_obj::ElfMachine;
+use crate::isa_x86_64::patch_x86_64;
 use crate::resolve::{NamedSlots, ResolvedFunction, SymLookup};
 
 /// The patcher an elided site of the user functions goes through.
 pub(super) fn shape_patcher(machine: ElfMachine) -> ShapePatcher {
     match machine {
         ElfMachine::Aarch64 => patch_arm64,
-        ElfMachine::X86_64 => no_x86_64_sites,
+        ElfMachine::X86_64 => patch_x86_64,
     }
-}
-
-/// No x86-64 elidable site is written yet: one reaching the link is
-/// refused, never patched as AArch64 code.
-fn no_x86_64_sites(f: &mut CompiledFunction, shape: &SiteShape) -> Result<(), String> {
-    Err(format!(
-        "elidable site: {}{shape} is not patched for x86-64 yet",
-        f.name
-    ))
 }
 
 /// The user functions' relocations resolved and patched with the

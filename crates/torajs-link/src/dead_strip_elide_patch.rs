@@ -22,9 +22,9 @@ pub(crate) fn patch_arm64(f: &mut CompiledFunction, shape: &SiteShape) -> Result
             replacement,
         } => patch_call(f, *byte_offset, *replacement),
         SiteShape::FnAddr {
-            adrp_offset,
+            addr_offset,
             target,
-        } => patch_fn_addr(f, *adrp_offset, target),
+        } => patch_fn_addr(f, *addr_offset, target),
     }
 }
 
@@ -170,7 +170,7 @@ mod tests {
             func: "m".into(),
             guard: Guard::Symbols(Vec::new()),
             shape: SiteShape::FnAddr {
-                adrp_offset: 0,
+                addr_offset: 0,
                 target: t,
             },
         };

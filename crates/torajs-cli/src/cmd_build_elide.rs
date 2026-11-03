@@ -253,7 +253,7 @@ fn adapter_mint_sites(p: &str, funcs: &[CompiledFunction]) -> Vec<ElidableSite> 
                         func: f.name.clone(),
                         guard: guard.clone(),
                         shape: SiteShape::FnAddr {
-                            adrp_offset: r.byte_offset,
+                            addr_offset: r.byte_offset,
                             target: target_sym.clone(),
                         },
                     })
@@ -426,13 +426,13 @@ mod tests {
             "syms:___torajs_closure_boxed_entry"
         );
         let SiteShape::FnAddr {
-            adrp_offset,
+            addr_offset,
             ref target,
         } = sites[0].shape
         else {
             panic!("mint is a fn-addr site");
         };
-        assert_eq!((adrp_offset, target.as_str()), (0, "__torajs_boxed_3"));
+        assert_eq!((addr_offset, target.as_str()), (0, "__torajs_boxed_3"));
     }
 
     #[test]

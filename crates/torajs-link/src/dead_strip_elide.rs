@@ -114,18 +114,21 @@ pub enum CallReplacement {
 /// What a conditional site looks like in the fn's bytes.
 #[derive(Debug, Clone)]
 pub enum SiteShape {
-    /// A direct call (a `CallSite` reloc at `byte_offset` must
-    /// exist); `replacement` is what is written over it when elided.
+    /// A direct call whose `CallSite` reloc sits at `byte_offset` (an
+    /// AArch64 `bl`, the rel32 field of an x86-64 `call`); `replacement`
+    /// is what is written over the call when elided.
     Call {
         byte_offset: u32,
         replacement: CallReplacement,
     },
-    /// An `adrp Xd; add Xd, Xd, #lo12` pair at `adrp_offset` whose
-    /// `Page21` / `PageOff12` relocs name `target` (a
-    /// `__torajs_boxed_<i>` alias). Elided: `movz Xd, #0; nop`, both
-    /// relocs dropped, and the alias's fn stripped if nothing else
-    /// references it.
-    FnAddr { adrp_offset: u32, target: String },
+    /// A function address loaded into a register, its first reloc at
+    /// `addr_offset` naming `target` (a `__torajs_boxed_<i>` alias):
+    /// on AArch64 an `adrp Xd; add Xd, Xd, #lo12` pair (`Page21` /
+    /// `PageOff12`), on x86-64 a `lea r64, [rip + disp32]` whose
+    /// `Pc32` field it is. Elided: the register set to 0, the relocs
+    /// dropped, and the alias's fn stripped if nothing else references
+    /// it.
+    FnAddr { addr_offset: u32, target: String },
 }
 
 impl core::fmt::Display for SiteShape {
@@ -133,9 +136,9 @@ impl core::fmt::Display for SiteShape {
         match self {
             SiteShape::Call { byte_offset, .. } => write!(f, "+{byte_offset:#x}"),
             SiteShape::FnAddr {
-                adrp_offset,
+                addr_offset,
                 target,
-            } => write!(f, "+{adrp_offset:#x} fnaddr={target}"),
+            } => write!(f, "+{addr_offset:#x} fnaddr={target}"),
         }
     }
 }
@@ -428,7 +431,7 @@ mod tests {
             func: "_main_user".into(),
             guard: guard(),
             shape: SiteShape::FnAddr {
-                adrp_offset: 0,
+                addr_offset: 0,
                 target: "__torajs_boxed_1".into(),
             },
         };

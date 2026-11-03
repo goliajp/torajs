@@ -66,5 +66,8 @@ pub(crate) fn patch_reloc_site(
     }
 }
 
+mod elide;
+pub(crate) use elide::patch_x86_64;
+
 #[cfg(test)]
 mod tests;
