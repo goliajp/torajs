@@ -1,6 +1,7 @@
 //! [`Connection`], the client's side of a TLS 1.3 connection over two
 //! buffers the caller owns.
 
+mod accessors;
 mod buffers;
 mod handshake;
 mod outgoing;
@@ -16,7 +17,6 @@ use buffers::RecvBuf;
 use state::{Closing, Link, State};
 
 use super::ServerCertVerifier;
-use crate::cipher_suite::CipherSuite;
 use crate::error::Error;
 use crate::record::MIN_BUFFER_LEN;
 
@@ -180,69 +180,6 @@ impl<'c, 'b, V: ServerCertVerifier> Connection<'c, 'b, V> {
         self.recv.plain = 0..0;
         self.recv.compact();
         self.process()
-    }
-
-    /// Whether the handshake is still going on.
-    #[must_use]
-    pub const fn is_handshaking(&self) -> bool {
-        self.state.is_handshaking()
-    }
-
-    /// Whether the server sent `close_notify`: no more application data
-    /// will come.
-    #[must_use]
-    pub const fn peer_closed(&self) -> bool {
-        self.link.peer_closed
-    }
-
-    /// Whether [`close`](Self::close) was called.
-    #[must_use]
-    pub const fn is_closing(&self) -> bool {
-        !matches!(self.link.closing, Closing::Open)
-    }
-
-    /// The error that ended the connection, if any.
-    #[must_use]
-    pub const fn error(&self) -> Option<Error> {
-        match self.state {
-            State::Failed(error) => Some(error),
-            _ => None,
-        }
-    }
-
-    /// The cipher suite the server chose, once its `ServerHello` arrived.
-    #[must_use]
-    pub const fn cipher_suite(&self) -> Option<CipherSuite> {
-        self.link.suite
-    }
-
-    /// The ALPN protocol the server chose, as listed in the
-    /// configuration, once the handshake is complete.
-    #[must_use]
-    pub const fn alpn(&self) -> Option<&'c [u8]> {
-        self.link.alpn
-    }
-
-    /// Keying material exported from the connection (RFC 8446 §7.5):
-    /// `TLS-Exporter(label, context, out.len())` written into `out`. An
-    /// empty `context` is the same as none. It stays available after
-    /// `close_notify` either way.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::InvalidCall`] before the handshake completes or for an
-    /// empty `label` (`HkdfLabel.label` is `opaque<7..255>`, RFC 8446 §7.1);
-    /// [`Error::MessageTooLong`] when `label` is longer than 249 bytes or
-    /// `out` longer than 255 times the hash length of the cipher suite;
-    /// the connection's error once it failed.
-    pub fn export_keying_material(
-        &self,
-        label: &[u8],
-        context: &[u8],
-        out: &mut [u8],
-    ) -> Result<(), Error> {
-        self.check_failed()?;
-        self.state.export(label, context, out)
     }
 
     fn check_failed(&self) -> Result<(), Error> {

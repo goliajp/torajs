@@ -3,12 +3,12 @@
 
 mod answer;
 mod established;
-
-use core::fmt;
-
-use torajs_x509::ServerName;
+mod server_name;
+mod step;
 
 pub use established::Established;
+pub(super) use server_name::name_to_verify;
+use step::Step;
 
 use super::certificate::{self, Authority, CERTIFICATE_REQUEST, PeerKey};
 use super::encrypted_extensions::{self, Negotiated};
@@ -30,20 +30,6 @@ pub enum Progress {
     /// The server's `Finished` checked out; [`ServerFlight::finish`] gives
     /// the client's answer.
     Complete,
-}
-
-/// The message a [`ServerFlight`] expects next.
-enum Step {
-    EncryptedExtensions,
-    CertificateOrRequest,
-    Certificate,
-    CertificateVerify,
-    Finished,
-    Complete,
-    /// [`ServerFlight::finish`] has run.
-    Answered,
-    /// A message was refused; the handshake is over.
-    Failed,
 }
 
 /// The client's side of the handshake from the `ServerHello` on: the
@@ -300,41 +286,5 @@ impl<'c, H: HashAlgorithm, V: ServerCertVerifier> ServerFlight<'c, H, V> {
     }
 }
 
-/// The name the server's chain is checked for: the one sent in
-/// `server_name`, if any, which `given` must then match; else `given`.
-pub(super) fn name_to_verify<'c>(
-    config: &ClientConfig<'c>,
-    given: Option<ServerName<'c>>,
-) -> Result<ServerName<'c>, Error> {
-    let Some(sent) = config.server_name() else {
-        return given.ok_or(Error::InvalidServerName);
-    };
-    let sent = ServerName::try_from(sent.as_str()).map_err(|_| Error::InvalidServerName)?;
-    match given {
-        Some(name) if name != sent => Err(Error::InvalidServerName),
-        _ => Ok(sent),
-    }
-}
-
 #[cfg(test)]
 mod tests;
-
-impl<H: HashAlgorithm, V> fmt::Debug for ServerFlight<'_, H, V> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let step = match self.step {
-            Step::EncryptedExtensions => "EncryptedExtensions",
-            Step::CertificateOrRequest => "CertificateOrRequest",
-            Step::Certificate => "Certificate",
-            Step::CertificateVerify => "CertificateVerify",
-            Step::Finished => "Finished",
-            Step::Complete => "Complete",
-            Step::Answered => "Answered",
-            Step::Failed => "Failed",
-        };
-        f.debug_struct("ServerFlight")
-            .field("suite", &self.suite)
-            .field("server_name", &self.authority.server_name)
-            .field("next", &step)
-            .finish_non_exhaustive()
-    }
-}
