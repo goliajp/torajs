@@ -9,6 +9,7 @@
 use super::*;
 
 mod labelled_fn;
+pub(crate) mod synth;
 
 pub fn parse(source: &str, tokens: &[Spanned]) -> Result<Ast, String> {
     let mut ast = Ast::default();

@@ -98,28 +98,7 @@ function __torajs_dyn_settle(__m: any, __ns: any): any {
 /// The helpers every program with an asynchronous module evaluation
 /// carries, parsed into the program's arena.
 pub(in crate::modules) fn parse_helpers(ast: &mut Ast) -> Vec<Stmt> {
-    parse_helper_src(ast, HELPER_SRC)
-}
-
-/// Helper source the resolver writes, parsed into the program's arena.
-pub(in crate::modules) fn parse_helper_src(ast: &mut Ast, src: &str) -> Vec<Stmt> {
-    let tokens = crate::lexer::tokenize(src).expect("module helper lex");
-    let expr_base = ast.exprs.len();
-    let type_ann_base = ast.type_ann_spans.len();
-    let offset = crate::parser::parse_into(src, &tokens, ast).expect("module helper parse");
-    // the parsed spans index the helper source, not the program's
-    let sentinel = crate::lexer::Span { start: 0, end: 0 };
-    for sp in ast.type_ann_spans.iter_mut().skip(type_ann_base) {
-        *sp = sentinel;
-    }
-    for sp in ast.expr_spans.iter_mut().skip(expr_base) {
-        *sp = sentinel;
-    }
-    let mut stmts = ast.stmts.split_off(offset);
-    for s in &mut stmts {
-        crate::modules::splice::clear_injected_spans(s);
-    }
-    stmts
+    crate::parser::entry::synth::parse_synth_source(ast, HELPER_SRC).expect("module helper parse")
 }
 
 /// How one asynchronous module evaluates: whether its own body

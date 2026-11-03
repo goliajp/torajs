@@ -18,7 +18,6 @@
 //! entry need not come from the module the rest of the chain waits on.
 
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
-use crate::modules::dyn_import_eval::async_eval::parse_helper_src;
 
 const REC_CLASS: &str = "__TorajsTlaRec";
 
@@ -164,7 +163,7 @@ async function __torajs_tla_root(__m: __TorajsTlaRec): Promise<void> {
 
 /// The helpers, parsed into the program's arena.
 pub(super) fn parse(ast: &mut Ast) -> Vec<Stmt> {
-    parse_helper_src(ast, HELPER_SRC)
+    crate::parser::entry::synth::parse_synth_source(ast, HELPER_SRC).expect("module helper parse")
 }
 
 /// `const __tla_rec_<k>: __TorajsTlaRec = new __TorajsTlaRec(<tla>,
