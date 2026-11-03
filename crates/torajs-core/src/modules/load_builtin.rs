@@ -1,9 +1,10 @@
-//! A built-in module (`fs`, `fs/promises`, `process`) as a module
-//! record the resolver loads like any other: its source is synthesized
-//! here, one `export function` per function export whose body forwards
-//! to the runtime namespace, one `export const` per value export that
-//! reads the namespace's member, plus the default export: an object of
-//! the functions, or the namespace itself. The importer then binds,
+//! A built-in module as a module record the resolver loads like any
+//! other. `path` is written in full as TypeScript (`node_path`). For
+//! `fs`, `fs/promises` and `process` the source is synthesized here, one
+//! `export function` per function export whose body forwards to the
+//! runtime namespace, one `export const` per value export that reads the
+//! namespace's member, plus the default export: an object of the
+//! functions, or the namespace itself. The importer then binds,
 //! re-exports and passes these functions around as ordinary values; a
 //! direct call still lowers straight to the runtime helper, and a read
 //! of a value export or of the namespace reads the namespace in place
@@ -14,6 +15,8 @@
 //! among them) must not capture it.
 
 use std::path::{Path, PathBuf};
+
+mod node_path;
 
 /// The reserved spellings of the `fs` / `fs/promises` / `process`
 /// runtime namespaces, which the source of a built-in module reads
@@ -122,23 +125,49 @@ fn table(name: &str) -> Option<&'static Builtin> {
     }
 }
 
+/// A built-in module written in full as TypeScript source.
+fn ts_source(name: &str) -> Option<&'static str> {
+    match name {
+        "path" => Some(node_path::SRC),
+        _ => None,
+    }
+}
+
+/// The module `name` loads as: on a POSIX host `path/posix` is `path`
+/// itself (`require("path/posix") === require("path")`).
+fn canonical(name: &str) -> &str {
+    match name {
+        "path/posix" => "path",
+        other => other,
+    }
+}
+
+fn implemented(name: &str) -> bool {
+    table(name).is_some() || ts_source(name).is_some()
+}
+
 /// The virtual path of the built-in module `name` (`fs`, without the
 /// `node:` scheme), when tr implements it.
 pub(super) fn builtin_module_path(name: &str) -> Option<PathBuf> {
-    table(name).map(|_| PathBuf::from(format!("{SCHEME}{name}")))
+    let name = canonical(name);
+    implemented(name).then(|| PathBuf::from(format!("{SCHEME}{name}")))
 }
 
 /// Whether `path` is a built-in module's virtual path.
 pub(super) fn is_builtin(path: &Path) -> bool {
     (path.to_str())
         .and_then(|p| p.strip_prefix(SCHEME))
-        .is_some_and(|name| table(name).is_some())
+        .is_some_and(implemented)
 }
 
-/// The synthesized source of the module at `path`, when the path is a
-/// built-in module's.
+/// The source of the module at `path`, when the path is a built-in
+/// module's.
 pub(super) fn builtin_source(path: &Path) -> Option<String> {
-    let module = table(path.to_str()?.strip_prefix(SCHEME)?)?;
+    let name = path.to_str()?.strip_prefix(SCHEME)?;
+    if let Some(src) = ts_source(name) {
+        return Some(src.to_string());
+    }
+    let module = table(name)?;
     let ns = module.ns;
     let mut src = String::new();
     for (name, params, ret) in module.fns {
@@ -169,7 +198,7 @@ pub(super) fn builtin_source(path: &Path) -> Option<String> {
 }
 
 /// The text of the module at `path` and whether it is a file: a
-/// built-in module's source is synthesized ([`builtin_source`]).
+/// built-in module's source comes from [`builtin_source`].
 pub(super) fn module_text(path: &Path) -> Result<(String, bool), String> {
     match builtin_source(path) {
         Some(src) => Ok((src, false)),
@@ -194,7 +223,16 @@ mod tests {
             builtin_module_path("process"),
             Some(PathBuf::from("node:process"))
         );
-        assert_eq!(builtin_module_path("path"), None);
+        assert_eq!(
+            builtin_module_path("path"),
+            Some(PathBuf::from("node:path"))
+        );
+        assert_eq!(
+            builtin_module_path("path/posix"),
+            Some(PathBuf::from("node:path"))
+        );
+        assert_eq!(builtin_module_path("path/win32"), None);
+        assert_eq!(builtin_module_path("url"), None);
     }
 
     #[test]

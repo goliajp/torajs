@@ -1,0 +1,9 @@
+/ : / :
+a/b a/b
+true true true
+/y r
+/a/../b rel
+/u/v
+/a
+b.c
+.c

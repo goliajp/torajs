@@ -1,0 +1,39 @@
+["/var/lib","../","file/"] "/var/file"
+["/var/lib","/../","file/"] "/file"
+["/some/dir",".","/absolute/"] "/absolute"
+["/foo/tmp.3/","../tmp.3/cycles/root.js"] "/foo/tmp.3/cycles/root.js"
+["/a","b","","c/"] "/a/b/c"
+["/a/b","/",".."] "/"
+["/",""] "/"
+["//a","b//c"] "/a/b/c"
+true true true
+true
+true
+"/var/lib" "/var" ".."
+"/var/lib" "/bin" "../../bin"
+"/var/lib" "/var/lib" ""
+"/var/lib" "/var/apache" "../apache"
+"/var/" "/var/lib" "lib"
+"/" "/var/lib" "var/lib"
+"/foo/test" "/foo/test/bar/package.json" "bar/package.json"
+"/Users/a/web/b/test/mails" "/Users/a/web/b" "../.."
+"/foo/bar/baz-quux" "/foo/bar/baz" "../baz"
+"/foo/bar/baz" "/foo/bar/baz-quux" "../baz-quux"
+"/baz-quux" "/baz" "../baz"
+"/baz" "/baz-quux" "../baz-quux"
+"/page1/page2/foo" "/" "../../.."
+"/a//b/" "/a/c/" "../c"
+"a" "b" "../b"
+"a/b/c" "a/d" "../../d"
+"a" "a/b/c" "b/c"
+"" "" ""
+"x" "x/" ""
+"" false
+"/" true
+"//" true
+"/a" true
+"a" false
+"." false
+"./a" false
+"../a" false
+" /a" false

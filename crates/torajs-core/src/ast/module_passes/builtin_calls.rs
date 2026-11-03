@@ -27,6 +27,10 @@
 //! program nothing is dropped and only a namespace object's fields
 //! count as fixed.
 //!
+//! A built-in module written in TypeScript holds its own functions in
+//! its module object instead (`objects`): a method call through
+//! that object, sealed, calls the function directly.
+//!
 //! Only a reference that resolves to the top-level binding is
 //! rewritten: the free-variable walk the resolver scopes module names
 //! with decides it, so a parameter, a nested declaration, a class
@@ -39,22 +43,12 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 mod aliases;
+mod objects;
+
+use objects::Object;
 
 /// The runtime call a wrapper stands for: its namespace and method.
 type Target = (String, String);
-
-/// A top-level `const` bound to an object literal whose fields read
-/// wrappers.
-struct Object {
-    /// Field name → the wrapper it holds.
-    fields: HashMap<String, String>,
-    /// Whether nothing but a member call or read can reach the object,
-    /// so a field still holds its wrapper whenever it is called.
-    sealed: bool,
-    /// Whether evaluating the literal does nothing but read wrappers
-    /// and other such objects, so dropping it unread changes nothing.
-    pure: bool,
-}
 
 pub fn lower_builtin_wrapper_calls(
     ast: &mut Ast,
@@ -66,29 +60,82 @@ pub fn lower_builtin_wrapper_calls(
 }
 
 fn lower_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
-    let mut wrappers = wrappers(ast, builtin_exprs);
-    if wrappers.is_empty() {
+    let declared = declared(ast);
+    let mut wrappers = wrappers(ast, builtin_exprs, &declared);
+    let mut fns = objects::module_fns(ast, builtin_exprs, &declared);
+    if wrappers.is_empty() && fns.is_empty() {
         return;
     }
     let eval = has_direct_eval(ast);
-    let mut objects = objects(ast, &wrappers, builtin_exprs);
-    let names: HashSet<String> = wrappers.keys().chain(objects.keys()).cloned().collect();
+    let mut objects = objects::objects(ast, &wrappers, &fns, builtin_exprs);
+    let roots: HashSet<String> = objects.keys().cloned().collect();
+    // a name bound to an object by name is that object
+    let mut root_of: HashMap<String, String> =
+        roots.iter().map(|o| (o.clone(), o.clone())).collect();
+    let self_sites: HashSet<ExprId> = (objects.values())
+        .flat_map(|o| o.self_sites.clone())
+        .collect();
+    // the reads that bind an object under another name do not open it
+    let mut ignored = self_sites.clone();
+    for (alias, of, init) in objects::aliases(ast, builtin_exprs, &roots) {
+        let obj = &objects[&of];
+        let copy = Object {
+            fields: obj.fields.clone(),
+            sealed: obj.sealed,
+            pure: true,
+            self_props: obj.self_props.clone(),
+            self_sites: Vec::new(),
+        };
+        objects.insert(alias.clone(), copy);
+        root_of.insert(alias, of);
+        ignored.insert(init);
+    }
+    let names: HashSet<String> = (wrappers.keys().chain(objects.keys()).chain(fns.iter()))
+        .cloned()
+        .collect();
     let sites = top_sites(ast, &names);
     let shape = Shape::of(ast);
-    // a wrapper something writes does not always hold itself
+    // a function something writes does not always hold itself
     wrappers.retain(|w, _| !sites.iter().any(|(s, n)| n == w && shape.written(*s)));
+    fns.retain(|f| !sites.iter().any(|(s, n)| n == f && shape.written(*s)));
+    // an object is sealed when every name bound to it is only read through
+    let open: HashSet<&String> = (sites.iter())
+        .filter(|(s, n)| {
+            let self_props = objects.get(n).map(|o| o.self_props.as_slice());
+            self_props.is_some_and(|p| {
+                !ignored.contains(s) && objects::receiver(ast, &shape, p, *s).is_none()
+            })
+        })
+        .map(|(_, n)| &root_of[n])
+        .collect();
     for (o, obj) in objects.iter_mut() {
-        obj.fields.retain(|_, w| wrappers.contains_key(w));
+        obj.fields
+            .retain(|_, w| wrappers.contains_key(w) || fns.contains(w));
         let exotic = ast.namespace_bindings.contains_key(o);
-        let only_member_reads = (sites.iter()).all(|(s, n)| n != o || shape.member_read(*s));
-        obj.sealed = exotic || (!eval && obj.sealed && only_member_reads);
+        obj.sealed = exotic || (!eval && obj.sealed && !open.contains(&root_of[o]));
     }
+    let object_names: Vec<String> = objects.keys().cloned().collect();
+    let shadowed = objects::shadowed_fns(ast, &object_names, &fns);
+    let callees = Callees {
+        wrappers: &wrappers,
+        fns: &fns,
+        shadowed: &shadowed,
+    };
     for (site, name) in &sites {
-        rewrite_site(ast, &shape, &wrappers, &objects, *site, name);
+        rewrite_site(ast, &shape, &callees, &objects, *site, name);
     }
     if !eval {
-        drop_unread(ast, &wrappers, &objects);
+        drop_unread(ast, &wrappers, &objects, &self_sites);
     }
+}
+
+/// What a call through a sealed object's field can become.
+struct Callees<'a> {
+    wrappers: &'a HashMap<String, Target>,
+    /// The built-in module's own functions, called directly.
+    fns: &'a HashSet<String>,
+    /// A reference site → the names of `fns` a frame around it binds.
+    shadowed: &'a HashMap<ExprId, Vec<String>>,
 }
 
 /// Rewrite the reference `site` to `name` when it is the callee of a
@@ -96,12 +143,12 @@ fn lower_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
 fn rewrite_site(
     ast: &mut Ast,
     shape: &Shape,
-    wrappers: &HashMap<String, Target>,
+    callees: &Callees,
     objects: &HashMap<String, Object>,
     site: ExprId,
     name: &str,
 ) {
-    if let Some((ns, method)) = wrappers.get(name) {
+    if let Some((ns, method)) = callees.wrappers.get(name) {
         if shape.callees.contains(&site) {
             let obj = ast.add_expr(Expr::Ident(ns.clone()));
             ast.exprs[site.0 as usize] = Expr::Member {
@@ -114,22 +161,37 @@ fn rewrite_site(
     let Some(obj) = objects.get(name).filter(|o| o.sealed) else {
         return;
     };
-    let Some(&member) = shape.member_of.get(&site) else {
+    let Some((recv, through)) = objects::receiver(ast, shape, &obj.self_props, site) else {
         return;
     };
+    let member = shape.member_of[&recv];
     let Expr::Member { name: field, .. } = ast.get_expr(member) else {
         return;
     };
-    let Some((ns, method)) = (obj.fields.get(field)).and_then(|w| wrappers.get(w)) else {
+    let Some(held) = obj.fields.get(field) else {
         return;
     };
-    if shape.callees.contains(&member) {
+    if !shape.callees.contains(&member) {
+        return;
+    }
+    if let Some((ns, method)) = callees.wrappers.get(held) {
         let (ns, method) = (ns.clone(), method.clone());
         ast.exprs[site.0 as usize] = Expr::Ident(ns);
         ast.exprs[member.0 as usize] = Expr::Member {
             obj: site,
             name: method,
         };
+    } else if callees.fns.contains(held)
+        && !(callees.shadowed.get(&site)).is_some_and(|b| b.contains(held))
+    {
+        ast.exprs[member.0 as usize] = Expr::Ident(held.clone());
+        ast.tombstone_expr(site);
+    } else {
+        return;
+    }
+    // the accessor reads the call went past are no longer reached
+    for e in through {
+        ast.tombstone_expr(e);
     }
 }
 
@@ -149,6 +211,7 @@ fn drop_unread(
     ast: &mut Ast,
     wrappers: &HashMap<String, Target>,
     objects: &HashMap<String, Object>,
+    ignored: &HashSet<ExprId>,
 ) {
     let pure: HashSet<&String> = (objects.iter())
         .filter(|(_, o)| o.pure)
@@ -160,7 +223,11 @@ fn drop_unread(
         .cloned()
         .collect();
     loop {
-        let read: HashSet<String> = top_sites(ast, &names).into_iter().map(|(_, n)| n).collect();
+        // an accessor returning its own object does not keep it alive
+        let read: HashSet<String> = (top_sites(ast, &names).into_iter())
+            .filter(|(e, _)| !ignored.contains(e))
+            .map(|(_, n)| n)
+            .collect();
         let gone: Vec<bool> = (ast.stmts.iter())
             .map(|s| match s {
                 Stmt::FnDecl { name, .. } => wrappers.contains_key(name) && !read.contains(name),
@@ -207,6 +274,13 @@ fn drop_stmts(ast: &mut Ast, gone: &[bool]) {
             }
             Expr::Member { obj, .. } => dead.push(*obj),
             Expr::ObjectLit { fields } => dead.extend(fields.iter().map(|(_, v)| *v)),
+            Expr::ArrowFn { body, .. } => {
+                for b in body {
+                    if let Stmt::Return(Some(e)) = b {
+                        dead.push(*e);
+                    }
+                }
+            }
             _ => {}
         }
         ast.tombstone_expr(e);
@@ -279,8 +353,8 @@ impl Shape {
     }
 }
 
-/// Every wrapper, by name, that no other top-level statement declares.
-fn wrappers(ast: &Ast, builtin_exprs: &[Range<usize>]) -> HashMap<String, Target> {
+/// How many top-level statements declare each name.
+fn declared(ast: &Ast) -> HashMap<&String, usize> {
     let mut declared: HashMap<&String, usize> = HashMap::new();
     for s in &ast.stmts {
         if let Stmt::FnDecl { name, .. }
@@ -290,77 +364,19 @@ fn wrappers(ast: &Ast, builtin_exprs: &[Range<usize>]) -> HashMap<String, Target
             *declared.entry(name).or_default() += 1;
         }
     }
+    declared
+}
+
+/// Every wrapper, by name, that no other top-level statement declares.
+fn wrappers(
+    ast: &Ast,
+    builtin_exprs: &[Range<usize>],
+    declared: &HashMap<&String, usize>,
+) -> HashMap<String, Target> {
     (ast.stmts.iter())
         .filter_map(|s| wrapper(ast, s, builtin_exprs))
         .filter(|(n, _)| declared.get(n) == Some(&1))
         .collect()
-}
-
-/// Every namespace object, and every top-level `const` bound to an
-/// object literal a built-in module evaluated, with a field holding a
-/// wrapper.
-fn objects(
-    ast: &Ast,
-    wrappers: &HashMap<String, Target>,
-    builtin_exprs: &[Range<usize>],
-) -> HashMap<String, Object> {
-    let consts: HashSet<&String> = (ast.stmts.iter())
-        .filter_map(|s| match s {
-            Stmt::LetDecl {
-                name,
-                mutable: false,
-                is_var: false,
-                ..
-            } => Some(name),
-            _ => None,
-        })
-        .collect();
-    let mut out = HashMap::new();
-    for s in &ast.stmts {
-        let Stmt::LetDecl {
-            name,
-            init,
-            mutable: false,
-            is_var: false,
-            ..
-        } = s
-        else {
-            continue;
-        };
-        let Expr::ObjectLit { fields } = ast.get_expr(*init) else {
-            continue;
-        };
-        let exotic = ast.namespace_bindings.contains_key(name);
-        if !exotic && !in_builtin(builtin_exprs, *init) {
-            continue;
-        }
-        let (mut held, mut plain, mut pure) = (HashMap::new(), true, true);
-        for (key, v) in fields {
-            let value = match ast.get_expr(*v) {
-                Expr::Ident(n) => Some(n),
-                _ => None,
-            };
-            pure &= value.is_some_and(|n| wrappers.contains_key(n) || consts.contains(n));
-            // a parser-synthesized key (`__spread__`, `__getter_x`, …)
-            // is not a data property of that name
-            let key = key.as_str().filter(|k| exotic || !k.starts_with("__"));
-            plain &= key.is_some() && value.is_some_and(|n| wrappers.contains_key(n));
-            if let (Some(k), Some(n)) = (key, value)
-                && wrappers.contains_key(n)
-            {
-                held.insert(k.to_string(), n.clone());
-            }
-        }
-        if !held.is_empty() {
-            let obj = Object {
-                fields: held,
-                sealed: plain,
-                pure,
-            };
-            out.insert(name.clone(), obj);
-        }
-    }
-    out
 }
 
 /// Whether a built-in module's source parsed into `e`.
