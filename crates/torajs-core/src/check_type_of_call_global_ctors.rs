@@ -46,7 +46,7 @@ pub(crate) fn try_match(
     {
         // a program's own `fetch` binding is not the host's
         let own = checker.lookup(n).is_some() || checker.globals.contains_key(n.as_str());
-        if let Some(e) = host_names::unavailable_error(n, ast.host_profile).filter(|_| !own) {
+        if let Some(e) = host_names::unavailable_error(n, ast, *callee).filter(|_| !own) {
             return Some(Err(e));
         }
         if args.len() != 1 {

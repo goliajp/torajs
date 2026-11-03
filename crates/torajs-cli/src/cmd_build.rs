@@ -136,7 +136,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     // into types
     let conditions = crate::conditions_arg::with_defaults(target.profile(), &conditions);
     let front = Front {
-        profile: target.profile(),
+        target: Some(target.spec()),
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Build { production }),
     };

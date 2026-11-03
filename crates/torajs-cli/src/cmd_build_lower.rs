@@ -11,8 +11,9 @@ use torajs_link::phase_timer::PhaseTimer;
 
 /// What the command line sets for the front half.
 pub(crate) struct Front<'a> {
-    /// The target's host profile: which host globals the program may name.
-    pub profile: torajs_target::Profile,
+    /// The target compiled for (`None`: the host): its profile decides
+    /// which host globals the program may name.
+    pub target: Option<&'static torajs_target::TargetSpec>,
     /// The package `exports` / `imports` conditions the imports
     /// resolve under (`conditions_arg::with_defaults`).
     pub conditions: &'a [&'a str],
@@ -115,7 +116,7 @@ fn check_program(
     ast.sloppy_script_goal = sloppy_goal;
     ast.generator_twin_requests = requests.clone();
     ast.jsx_base = front.jsx.clone();
-    ast.host_profile = front.profile;
+    ast.host_target = front.target;
     // Goal-triage gates that must beat the resolver's diagnostics —
     // see ast_pipeline.rs.
     ast_pipeline::run_pre_resolve_gates(&mut ast).map_err(ExitCode::from)?;
@@ -137,7 +138,7 @@ fn check_program(
     t.tick("desugar");
 
     let (artifacts, warnings) = check::check_with_arity_warn(&ast).map_err(|e| {
-        eprintln!("type error: {e}");
+        crate::util::print_type_error(&e, input);
         ExitCode::from(1)
     })?;
     t.tick("check");

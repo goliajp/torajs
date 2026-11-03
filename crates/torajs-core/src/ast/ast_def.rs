@@ -1635,8 +1635,8 @@ pub struct Ast {
     /// What every file's JSX pragmas start from: the command line's
     /// choice of the automatic runtime's form.
     pub jsx_base: super::JsxConfig,
-    /// The target's host profile: which host globals (`process`, …) exist.
-    pub host_profile: torajs_target::Profile,
+    /// The target (`None`: the host): which host globals (`process`, …) exist.
+    pub host_target: Option<&'static torajs_target::TargetSpec>,
     /// The element each desugared JSX call came from, keyed by the
     /// call's id (the element's own id, rewritten in place).
     pub jsx_origins: std::collections::HashMap<ExprId, super::JsxOrigin>,

@@ -24,13 +24,10 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let conditions = crate::conditions_arg::with_defaults(parsed.profile, &parsed.conditions);
-    run_pipeline_with(
-        Some(parsed.input),
-        Stage::Check,
-        parsed.profile,
-        &conditions,
-    )
+    // every host tr runs on is a native one, implemented or not
+    let profile = parsed.target.map_or(Profile::Native, |t| t.profile);
+    let conditions = crate::conditions_arg::with_defaults(profile, &parsed.conditions);
+    run_pipeline_with(Some(parsed.input), Stage::Check, parsed.target, &conditions)
 }
 
 fn print_help() {
@@ -50,7 +47,8 @@ fn print_help() {
 
 #[derive(Debug, PartialEq)]
 struct Check<'a> {
-    profile: Profile,
+    /// The target `--target` names; without one, the host.
+    target: Option<&'static TargetSpec>,
     conditions: Vec<String>,
     input: &'a str,
 }
@@ -79,22 +77,16 @@ fn parse(args: &[String]) -> Result<Check<'_>, String> {
         i += 1;
     }
     let input = input.ok_or("missing file argument (use `-` for stdin)")?;
-    // every host tr runs on is a native one, implemented or not
-    let profile = match target {
-        Some(triple) => match TargetSpec::lookup(triple) {
-            Some(spec) => spec.profile,
-            None => {
+    let target = target
+        .map(|triple| {
+            TargetSpec::lookup(triple).ok_or_else(|| {
                 let known: Vec<&str> = TABLE.iter().map(|s| s.triple).collect();
-                return Err(format!(
-                    "`{triple}`: unknown target (known: {})",
-                    known.join(", ")
-                ));
-            }
-        },
-        None => Profile::Native,
-    };
+                format!("`{triple}`: unknown target (known: {})", known.join(", "))
+            })
+        })
+        .transpose()?;
     Ok(Check {
-        profile,
+        target,
         conditions,
         input,
     })
@@ -112,16 +104,18 @@ mod tests {
     fn no_flags_checks_as_native() {
         let a = args(&["x.ts"]);
         let c = parse(&a).unwrap();
-        assert_eq!((c.profile, c.input), (Profile::Native, "x.ts"));
+        assert_eq!((c.target, c.input), (None, "x.ts"));
         assert!(c.conditions.is_empty());
     }
 
     #[test]
     fn a_planned_triple_is_accepted() {
         let a = args(&["--target", "wasm32-unknown-unknown", "x.ts"]);
-        assert_eq!(parse(&a).unwrap().profile, Profile::Freestanding);
+        let t = parse(&a).unwrap().target.unwrap();
+        assert_eq!(t.profile, Profile::Freestanding);
         let a = args(&["x.ts", "--target", "wasm32-wasip2"]);
-        assert_eq!(parse(&a).unwrap().profile, Profile::Wasi);
+        let t = parse(&a).unwrap().target.unwrap();
+        assert_eq!((t.triple, t.profile), ("wasm32-wasip2", Profile::Wasi));
     }
 
     #[test]

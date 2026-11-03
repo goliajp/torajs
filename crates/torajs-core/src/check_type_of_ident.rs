@@ -119,7 +119,7 @@ pub(crate) fn check(
     if checker.tdz_reads.contains(&eid) {
         return Ok(Type::Any);
     }
-    if let Some(e) = host_names::unavailable_error(name, ast.host_profile) {
+    if let Some(e) = host_names::unavailable_error(name, ast, eid) {
         return Err(e);
     }
     if let Some(ns) = crate::modules::load_builtin::ns_object_ident(name) {

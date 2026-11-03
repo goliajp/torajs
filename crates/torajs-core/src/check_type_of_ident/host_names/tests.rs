@@ -1,20 +1,36 @@
-use torajs_target::Profile;
+use torajs_target::{Profile, TargetSpec};
 
-use super::{HOST_NAMES, available, unavailable_error};
-use crate::ast::{Ast, Expr};
+use super::{HOST_NAMES, available, profile, unavailable_error};
+use crate::ast::{Ast, Expr, ExprId};
 use crate::{lexer, parser};
 
-fn desugared(src: &str, profile: Profile) -> Ast {
+const FREESTANDING: &str = "wasm32-unknown-unknown";
+
+fn target(triple: &str) -> Option<&'static TargetSpec> {
+    Some(TargetSpec::lookup(triple).expect("a triple of the table"))
+}
+
+fn desugared(src: &str, triple: &str) -> Ast {
     let tokens = lexer::tokenize(src).expect("lexes");
     let mut ast = parser::parse(src, &tokens).expect("parses");
-    ast.host_profile = profile;
+    ast.source = src.to_string();
+    ast.warm_newline_cache();
+    ast.host_target = target(triple);
     crate::ast::desugar_globalthis_members(&mut ast);
     crate::ast::lift_arrow_fns(&mut ast);
     ast
 }
 
-fn check(src: &str, profile: Profile) -> Result<(), String> {
-    crate::check::check_with_arity(&desugared(src, profile)).map(|_| ())
+fn check(src: &str, triple: &str) -> Result<(), String> {
+    crate::check::check_with_arity(&desugared(src, triple)).map(|_| ())
+}
+
+/// An Ast for `triple` with no source to place a read in.
+fn bare(triple: &str) -> Ast {
+    Ast {
+        host_target: target(triple),
+        ..Ast::default()
+    }
 }
 
 const SOURCES: [&str; 4] = [
@@ -26,7 +42,7 @@ const SOURCES: [&str; 4] = [
 
 #[test]
 fn the_default_profile_is_native() {
-    assert_eq!(Ast::default().host_profile, Profile::Native);
+    assert_eq!(profile(&Ast::default()), Profile::Native);
 }
 
 #[test]
@@ -42,52 +58,91 @@ fn every_host_name_exists_on_native_and_wasi() {
 fn other_names_exist_everywhere() {
     for name in ["console", "Math", "performance", "globalThis", "x"] {
         assert!(available(name, Profile::Freestanding), "{name}");
-        assert_eq!(unavailable_error(name, Profile::Freestanding), None);
+        assert_eq!(
+            unavailable_error(name, &bare(FREESTANDING), ExprId(0)),
+            None
+        );
+    }
+}
+
+#[test]
+fn a_native_wasi_or_unnamed_target_has_every_host_name() {
+    for t in [
+        None,
+        target("aarch64-apple-darwin"),
+        target("wasm32-wasip2"),
+    ] {
+        let ast = Ast {
+            host_target: t,
+            ..Ast::default()
+        };
+        assert_eq!(unavailable_error("process", &ast, ExprId(0)), None);
     }
 }
 
 #[test]
 fn a_reserved_namespace_spelling_counts_as_the_program_name() {
-    let e = unavailable_error("__torajs_fs", Profile::Freestanding).unwrap();
-    assert!(e.starts_with("`fs` is not available"), "{e}");
+    let e = unavailable_error("__torajs_fs", &bare(FREESTANDING), ExprId(0)).unwrap();
+    assert!(e.starts_with("error[host]: `fs` is not available"), "{e}");
 }
 
 #[test]
-fn the_error_lists_the_triples_by_profile() {
-    let e = unavailable_error("process", Profile::Freestanding).unwrap();
+fn the_error_names_the_target_and_lists_the_triples_by_profile() {
+    let e = unavailable_error("process", &bare(FREESTANDING), ExprId(0)).unwrap();
+    let lines: Vec<&str> = e.lines().collect();
+    assert_eq!(
+        lines[0],
+        "error[host]: `process` is not available on target wasm32-unknown-unknown (profile freestanding)"
+    );
     assert!(
-        e.starts_with("`process` is not available on target profile freestanding; available on: aarch64-apple-darwin, aarch64-unknown-linux-musl,"),
+        lines[1].starts_with("  available on: aarch64-apple-darwin, aarch64-unknown-linux-musl,"),
         "{e}"
     );
-    assert!(e.ends_with(" (native); wasm32-wasip2 (wasi)"), "{e}");
-    assert!(!e.contains("wasm32-unknown-unknown"), "{e}");
+    assert!(lines[1].ends_with(" (native); wasm32-wasip2 (wasi)"), "{e}");
+    assert!(!lines[1].contains(FREESTANDING), "{e}");
+    assert_eq!(
+        lines[2..],
+        [
+            "  hint: split by target with package.json \"imports\":",
+            "        { \"#env\": { \"node\": \"./env.native.ts\", \"default\": \"./env.portable.ts\" } }",
+        ]
+    );
 }
 
 #[test]
 fn native_accepts_every_source() {
     for src in SOURCES {
-        check(src, Profile::Native).unwrap_or_else(|e| panic!("{src}: {e}"));
+        check(src, "aarch64-apple-darwin").unwrap_or_else(|e| panic!("{src}: {e}"));
     }
 }
 
 #[test]
 fn freestanding_rejects_a_bare_process_read() {
-    let e = check(SOURCES[0], Profile::Freestanding).unwrap_err();
+    let e = check(SOURCES[0], FREESTANDING).unwrap_err();
     assert!(
-        e.contains("`process` is not available on target profile freestanding"),
+        e.starts_with(
+            "error[host]: `process` is not available on target wasm32-unknown-unknown (profile freestanding)\n  --> 1:1\n  available on: "
+        ),
         "{e}"
     );
 }
 
 #[test]
+fn the_location_is_the_read_s_line_and_column() {
+    let src = "let a = 1;\nconsole.log(a);\nlet e =   process.env;\nconsole.log(e);\n";
+    let e = check(src, FREESTANDING).unwrap_err();
+    assert!(e.contains("\n  --> 3:11\n"), "{e}");
+}
+
+#[test]
 fn freestanding_allows_typeof_process() {
-    check(SOURCES[1], Profile::Freestanding).unwrap();
+    check(SOURCES[1], FREESTANDING).unwrap();
 }
 
 #[test]
 fn freestanding_keeps_global_this_process_on_the_object() {
-    check(SOURCES[2], Profile::Freestanding).unwrap();
-    let ast = desugared(SOURCES[2], Profile::Freestanding);
+    check(SOURCES[2], FREESTANDING).unwrap();
+    let ast = desugared(SOURCES[2], FREESTANDING);
     let member = ast
         .exprs
         .iter()
@@ -100,9 +155,18 @@ fn freestanding_keeps_global_this_process_on_the_object() {
 
 #[test]
 fn freestanding_rejects_a_fetch_call() {
-    let e = check(SOURCES[3], Profile::Freestanding).unwrap_err();
+    let e = check(SOURCES[3], FREESTANDING).unwrap_err();
     assert!(
-        e.contains("`fetch` is not available on target profile freestanding"),
+        e.starts_with(
+            "error[host]: `fetch` is not available on target wasm32-unknown-unknown (profile freestanding)\n  --> 1:1\n  available on: "
+        ),
         "{e}"
     );
+}
+
+#[test]
+fn a_read_that_heads_no_member_or_call_leaves_the_place_out() {
+    let e = check("let p = process;\nconsole.log(p);\n", FREESTANDING).unwrap_err();
+    assert!(!e.contains("  --> "), "{e}");
+    assert!(e.contains("\n  available on: "), "{e}");
 }

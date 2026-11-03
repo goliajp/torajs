@@ -92,7 +92,7 @@ pub fn desugar_globalthis_members(ast: &mut Ast) {
         // object, which answers it at run time.
         if name == "globalThis"
             || !is_known_builtin_global(name)
-            || !host_names::available(name, ast.host_profile)
+            || !host_names::available(name, host_names::profile(ast))
         {
             continue;
         }

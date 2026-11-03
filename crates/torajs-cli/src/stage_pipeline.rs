@@ -6,7 +6,7 @@ use std::{path::Path, process::ExitCode};
 
 use torajs_codegen::isa::{Arm64, Isa};
 use torajs_core::{check, lexer, modules, parser, ssa_lower};
-use torajs_target::Profile;
+use torajs_target::{Profile, TargetSpec};
 
 use crate::ast_pipeline;
 use crate::util::{self, base_dir_for, read_source};
@@ -22,19 +22,18 @@ pub(crate) enum Stage {
 /// The stage commands other than `tr check` take no flags and resolve
 /// imports as a native program does.
 pub(crate) fn run_pipeline(file_arg: Option<&String>, stage: Stage) -> ExitCode {
-    let native = Profile::Native;
     run_pipeline_with(
         file_arg.map(String::as_str),
         stage,
-        native,
-        native.conditions(),
+        None,
+        Profile::Native.conditions(),
     )
 }
 
 pub(crate) fn run_pipeline_with(
     file_arg: Option<&str>,
     stage: Stage,
-    profile: Profile,
+    target: Option<&'static TargetSpec>,
     conditions: &[&str],
 ) -> ExitCode {
     let path = match file_arg {
@@ -59,7 +58,7 @@ pub(crate) fn run_pipeline_with(
         src: &src,
         base_dir: &base_dir,
         entry,
-        profile,
+        target,
         conditions,
         stage,
         sloppy_goal,
@@ -73,7 +72,7 @@ struct Run<'a> {
     src: &'a str,
     base_dir: &'a Path,
     entry: Option<&'a Path>,
-    profile: Profile,
+    target: Option<&'static TargetSpec>,
     conditions: &'a [&'a str],
     stage: Stage,
     sloppy_goal: bool,
@@ -84,7 +83,7 @@ fn pipeline(run: &Run, requests: &std::collections::HashSet<String>) -> ExitCode
         src,
         base_dir,
         entry,
-        profile,
+        target,
         conditions,
         stage,
         sloppy_goal,
@@ -124,7 +123,7 @@ fn pipeline(run: &Run, requests: &std::collections::HashSet<String>) -> ExitCode
     // extension (bun mapping: `.cts` = CommonJS sloppy).
     ast.sloppy_script_goal = sloppy_goal;
     ast.generator_twin_requests = requests.clone();
-    ast.host_profile = profile;
+    ast.host_target = target;
     // Goal-triage gates that must beat the resolver's diagnostics —
     // see ast_pipeline.rs.
     if let Err(code) = ast_pipeline::run_pre_resolve_gates(&mut ast) {
@@ -155,7 +154,8 @@ fn pipeline(run: &Run, requests: &std::collections::HashSet<String>) -> ExitCode
     let artifacts = match check::check_with_arity(&ast) {
         Ok(a) => a,
         Err(e) => {
-            eprintln!("type error: {e}");
+            let path = entry.map_or("-".into(), |p| p.to_string_lossy());
+            util::print_type_error(&e, &path);
             return ExitCode::from(1);
         }
     };
