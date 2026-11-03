@@ -52,6 +52,8 @@ pub struct AnyNumStats {
     pub cells_unboxed: u32,
     /// loops with a web the plan did not close
     pub skipped: u32,
+    /// int32 pair tests of a fast copy that test the addend's tag first
+    pub tag_first: u32,
 }
 
 pub fn unbox_loop_cells(module: &mut Module) -> AnyNumStats {
@@ -139,7 +141,7 @@ fn version_loops(func: &mut Function, stats: &mut AnyNumStats, length_get: Optio
         let Some((plan, plan_defs)) = plan else {
             return;
         };
-        apply::apply(func, &plan, &cells, plan_defs, length_get);
+        stats.tag_first += apply::apply(func, &plan, &cells, plan_defs, length_get);
         stats.loops_versioned += 1;
         stats.cells_unboxed += plan.web.len() as u32;
         if !more {
@@ -154,3 +156,5 @@ fn version_loops(func: &mut Function, stats: &mut AnyNumStats, length_get: Optio
 mod tests;
 #[cfg(test)]
 mod tests_pair;
+#[cfg(test)]
+mod tests_share;

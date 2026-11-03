@@ -87,7 +87,7 @@ pub(super) fn apply(
     cells: &HashSet<ValueId>,
     mut defs: HashMap<ValueId, InstKind>,
     length_get: Option<FuncId>,
-) {
+) -> u32 {
     // a side exit writes back only lanes and the fast part's own values
     let own: Vec<ValueId> = plan
         .fast
@@ -121,22 +121,7 @@ pub(super) fn apply(
             }
         }
     }
-    let mut lanes: HashMap<ValueId, Lanes> = plan
-        .web
-        .iter()
-        .filter(|c| !shared.contains_key(c))
-        .map(|c| {
-            let l = Lanes {
-                i: push_value(&mut func.values, Type::I64),
-                f: push_value(&mut func.values, Type::F64),
-                b: push_value(&mut func.values, Type::Bool),
-            };
-            (*c, l)
-        })
-        .collect();
-    for (src, dst) in &shared {
-        lanes.insert(*src, lanes[dst]);
-    }
+    let lanes = share::lane_sets(func, &plan.web, &shared);
     let fresh_web = plan.web.iter().map(|c| (copy.values[c], *c)).collect();
     let ins = Install {
         plan,
@@ -163,12 +148,7 @@ pub(super) fn apply(
         let fb = ins.copy.blocks[from];
         retarget_edge(&mut func.blocks[fb.0 as usize].term, *to, exit);
     }
-    let fast: Vec<BlockId> = plan.fast.iter().map(|b| ins.copy.blocks[b]).collect();
-    if gain::may_turn_double(func, &fast, length_get) {
-        let flags: HashSet<ValueId> = ins.lanes.values().map(|l| l.b).collect();
-        let header = ins.copy.blocks[&plan.header];
-        tag_first::tag_first(func, &fast, header, &flags, outside);
-    }
+    tag_first::after_install(func, &ins, length_get)
 }
 
 impl Install<'_> {
@@ -240,20 +220,6 @@ impl Install<'_> {
             }
             LaneDef::Opaque => unreachable!("an opaque def never reaches the fast part"),
         }
-    }
-
-    /// The box the lanes stand for.
-    fn rebox(&self, func: &mut Function, l: Lanes, out: &mut Vec<Inst>) -> ValueId {
-        let bi = push_value(&mut func.values, Type::Any);
-        out.push(mk(bi, InstKind::BoxInt32(val(l.i))));
-        let bf = push_value(&mut func.values, Type::Any);
-        out.push(mk(bf, InstKind::BoxF64(val(l.f))));
-        let s = push_value(&mut func.values, Type::Any);
-        out.push(mk(
-            s,
-            InstKind::Select(Type::Any, val(l.b), val(bi), val(bf)),
-        ));
-        s
     }
 
     /// The seed block every entering edge is pointed at: the copy's

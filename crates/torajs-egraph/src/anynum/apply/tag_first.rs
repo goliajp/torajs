@@ -17,11 +17,15 @@
 //! without the loop header and without a block the int arm reaches: the
 //! blocks only that arm runs. A value the arm defines and a block past
 //! it reads would need a join of the two copies, so such an arm is left
-//! as it was.
+//! as it was. `TORAJS_ANYNUM_TAG_FIRST_OFF=1` skips the rewrite.
 
 use crate::id_hash::{HashMap, HashSet};
 
-use torajs_core::ssa::{BinOp, Block, BlockId, Function, InstKind, Operand, Terminator, ValueId};
+use torajs_core::ssa::{
+    BinOp, Block, BlockId, FuncId, Function, InstKind, Operand, Terminator, ValueId,
+};
+
+use super::{Install, gain};
 
 use crate::float_demote::cfg::{
     multi_def_values, remap_term_operand, retarget, successors, term_operand_value,
@@ -43,10 +47,26 @@ struct PairTest {
     dbl_arm: BlockId,
 }
 
+/// The rewrite on the fast copy `ins` installed, when a sum there may
+/// turn double. Answers how many pair tests it rewrote.
+pub(super) fn after_install(
+    func: &mut Function,
+    ins: &Install<'_>,
+    length_get: Option<FuncId>,
+) -> u32 {
+    let fast: Vec<BlockId> = ins.plan.fast.iter().map(|b| ins.copy.blocks[b]).collect();
+    if !gain::may_turn_double(func, &fast, length_get) {
+        return 0;
+    }
+    let flags: HashSet<ValueId> = ins.lanes.values().map(|l| l.b).collect();
+    let header = ins.copy.blocks[&ins.plan.header];
+    tag_first(func, &fast, header, &flags, ins.outside)
+}
+
 /// Rewrites every pair test of the fast copy `fast` (headed by
 /// `header`), whose flag lanes are `flags`. Blocks from `made` on are
 /// the ones the install made. Answers how many it rewrote.
-pub(super) fn tag_first(
+fn tag_first(
     func: &mut Function,
     fast: &[BlockId],
     header: BlockId,
@@ -68,7 +88,9 @@ pub(super) fn tag_first(
     let mut done = 0;
     let mut moves: Vec<(Vec<u32>, u32)> = Vec::new();
     for t in tests {
-        if read_elsewhere(func, &t, made) {
+        // the int arm moves with the flag test: only a block the install
+        // made may be moved
+        if !in_fast.contains(&t.int_arm) || read_elsewhere(func, &t, made) {
             continue;
         }
         let arm = only_from(func, &t, &in_fast, header);
@@ -80,7 +102,7 @@ pub(super) fn tag_first(
             continue;
         };
         if entered_only_from(func, &arm, t.at) {
-            known_int(func, &arm, &t);
+            known_int(func, &arm, &t, &cells);
         }
         let test_flag = func.add_block();
         func.blocks[test_flag.0 as usize].term = Terminator::CondBr {
@@ -119,12 +141,14 @@ fn entered_only_from(func: &Function, arm: &[BlockId], from: BlockId) -> bool {
 }
 
 /// The double arm is now entered only from the flag test, past an int32
-/// tag: in it the tag reads `true` and the addend is a number, so its
-/// decode is the int32 one and its number test goes.
-fn known_int(func: &mut Function, arm: &[BlockId], t: &PairTest) {
+/// tag: in it the tag reads `true`, so its decode is the int32 one. When
+/// the addend holds the value the tag tested, it is a number there and
+/// its number test goes.
+fn known_int(func: &mut Function, arm: &[BlockId], t: &PairTest, cells: &HashSet<ValueId>) {
     let mut op_map: HashMap<ValueId, Operand> = HashMap::default();
     op_map.insert(t.tag, Operand::ConstBool(true));
-    for b in arm {
+    let tested = still_tested(func, arm, t, cells);
+    for b in arm.iter().filter(|_| tested) {
         for inst in &func.blocks[b.0 as usize].insts {
             if let (Some(r), InstKind::AnyIsNumber(op)) = (inst.result, &inst.kind)
                 && *op == t.addend
@@ -144,6 +168,28 @@ fn known_int(func: &mut Function, arm: &[BlockId], t: &PairTest) {
         let term = std::mem::replace(&mut block.term, Terminator::Unreachable);
         block.term = fold_const(remap_term_operand(term, &op_map));
     }
+}
+
+/// Whether the addend holds in `arm` the value the tag tested: it has one
+/// def, or it is a cell the tag's block tests after its last def there
+/// and no block of the arm defines. The arm is entered only through that
+/// block.
+fn still_tested(func: &Function, arm: &[BlockId], t: &PairTest, cells: &HashSet<ValueId>) -> bool {
+    let Operand::Value(a) = t.addend else {
+        return true;
+    };
+    if !cells.contains(&a) {
+        return true;
+    }
+    let insts = &func.blocks[t.at.0 as usize].insts;
+    let Some(k) = insts.iter().position(|i| i.result == Some(t.tag)) else {
+        return false;
+    };
+    let defines = |i: &torajs_core::ssa::Inst| i.result == Some(a);
+    !insts[k..].iter().any(defines)
+        && !(arm.iter())
+            .flat_map(|b| func.blocks[b.0 as usize].insts.iter())
+            .any(defines)
 }
 
 fn fold_const(term: Terminator) -> Terminator {

@@ -6,9 +6,11 @@
 //!
 //! A `length` read counts as int32: the length of a string, an array and
 //! a typed array is an integer (ECMA-262 §6.1.4, §10.4.2), the shapes a
-//! loop sums lengths of. Another object's `length` may be any value.
-//! Either way the answer bears on how the copy is laid out, never on
-//! what it computes.
+//! loop sums lengths of. An integer, not an int32: an array's length
+//! reaches 2^32 - 1 and a string's 2^53 - 1, and such a length is boxed
+//! as a double. Another object's `length` may be any value. Either way
+//! the answer bears on how the copy is laid out, never on what it
+//! computes.
 //!
 //! The defs of an addend are found by reading the function once per
 //! step of its copy chain, for the few values the chain reaches: no map
