@@ -4,11 +4,12 @@
 
 use core::mem::offset_of;
 
+use torajs_abi::HeapHeader;
+use torajs_abi::promise::{
+    self, CB_INLINE_TAG, PARAM_REPR_SHIFT, PROMISE_SIZE, STATE_PENDING, TAG_PROMISE,
+};
+use torajs_abi::tlab::FREE_LINK_OFF;
 use torajs_core::ssa::{Inst, InstKind};
-use torajs_mmalloc::tlab::FREE_LINK_OFF;
-use torajs_promise::layout::{CB_INLINE_TAG, PROMISE_SIZE, Promise, STATE_PENDING, TAG_PROMISE};
-use torajs_promise::then_box::PARAM_REPR_SHIFT;
-use torajs_rc::HeapHeader;
 
 use super::super::cell::TLAB_SYM;
 use super::super::rc_dec::{Fix, patch, place, store};
@@ -28,18 +29,12 @@ use crate::reloc::Reloc;
 const _: () = assert!(offset_of!(HeapHeader, refcount) == 0);
 const _: () = assert!(offset_of!(HeapHeader, type_tag) == 4);
 const _: () = assert!(STATE_PENDING == 0);
-const STATE_OFF: u32 = offset_of!(Promise, state) as u32;
-const HAS_HANDLER_OFF: u32 = offset_of!(Promise, has_handler) as u32;
-const CALLBACKS_OFF: u32 = offset_of!(Promise, callbacks) as u32;
+const STATE_OFF: u32 = promise::STATE_OFF as u32;
+const HAS_HANDLER_OFF: u32 = promise::HAS_HANDLER_OFF as u32;
+const CALLBACKS_OFF: u32 = promise::CALLBACKS_OFF as u32;
 // the cell is written as four pairs, every field of it once
-const _: () = assert!(offset_of!(Promise, state) == 8);
-const _: () = assert!(offset_of!(Promise, value_repr) == 11);
-const _: () = assert!(offset_of!(Promise, rx_kind) == 13);
-const _: () = assert!(offset_of!(Promise, rx_ret_repr) == 14);
-const _: () = assert!(offset_of!(Promise, rx_param_repr) == 15);
-const _: () = assert!(offset_of!(Promise, value) == 16 && offset_of!(Promise, callbacks) == 24);
-const _: () = assert!(offset_of!(Promise, props) == 32 && offset_of!(Promise, rx_next) == 40);
-const _: () = assert!(offset_of!(Promise, rx_source) == 48 && offset_of!(Promise, rx_cb) == 56);
+const _: () = assert!(promise::STATE_OFF == 8 && promise::VALUE_OFF == 16);
+const _: () = assert!(promise::PROPS_OFF == 32 && promise::RX_SOURCE_OFF == 48);
 const _: () = assert!(PROMISE_SIZE == 64);
 
 /// The derived cell's header word: count two, the promise tag, no flags.
@@ -159,7 +154,7 @@ pub(crate) fn try_emit(
 
 #[cfg(test)]
 mod tests {
-    use torajs_promise::layout::RX_THEN;
+    use torajs_abi::promise::RX_THEN;
 
     use super::*;
 

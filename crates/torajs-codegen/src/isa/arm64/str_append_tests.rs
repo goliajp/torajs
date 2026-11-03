@@ -1,7 +1,7 @@
 use torajs_core::ssa::id_hash::HashMap;
 
+use torajs_abi::str::LIT_META_LEN_SHIFT;
 use torajs_core::ssa::{FuncId, Operand, ValueId};
-use torajs_str::concat_lit::LIT_META_LEN_SHIFT;
 
 use super::*;
 use crate::isa::arm64::enc::{b_cond_imm19, b_imm26, cbz_x, movk_imm, movz_imm};

@@ -43,7 +43,7 @@ pub(crate) fn keep_undefined(
     let any = Operand::ConstI64(crate::ssa_lower_promise_repr_mark::REPR_ANY);
     let read = InstKind::Call(ctx.intrinsics.promise_get_value_as, vec![cell, any]);
     let boxed = ctx.f.append_inst(cb, read, Type::I64, None);
-    let undef = torajs_anyvalue::nanbox::VALUE_UNDEFINED as i64;
+    let undef = torajs_abi::nanbox::VALUE_UNDEFINED as i64;
     let is_undef = ctx.cmp(IPred::Eq, Operand::Value(boxed), Operand::ConstI64(undef));
     let sentinel = ctx
         .str_undef_sentinel_for(slot)

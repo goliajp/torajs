@@ -4,12 +4,12 @@
 
 use core::mem::offset_of;
 
-use torajs_core::ssa::{Inst, InstKind};
-use torajs_rc::HeapHeader;
-use torajs_str::layout::{
+use torajs_abi::HeapHeader;
+use torajs_abi::str::{
     STR_DATA_OFF, STR_FLAG_HAS_CAPACITY, STR_FLAG_IS_ASCII, STR_FLAG_IS_LATIN1, STR_LEN_OFF,
     STR_PAD_OFF,
 };
+use torajs_core::ssa::{Inst, InstKind};
 
 use super::rc_dec::{Fix, patch, place, store};
 use super::str_append::{Lit, StrAppendLit};

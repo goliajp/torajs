@@ -4,9 +4,9 @@
 
 use core::mem::offset_of;
 
+use torajs_abi::HeapHeader;
+use torajs_abi::str::{FLAG_SUBSTR_INLINE, SUBSTR_PARENT_OFF};
 use torajs_core::ssa::{Inst, InstKind};
-use torajs_rc::HeapHeader;
-use torajs_str::substr::{FLAG_SUBSTR_INLINE, SUBSTR_PARENT_OFF};
 
 use super::rc::STATIC_BIT;
 use super::rc_dec::{Fix, patch, place, store};

@@ -1,7 +1,7 @@
 //! Which namespace object fields lower as a cell over their export's
 //! global slot (`try_emit_ns_binding_field`) instead of a copy.
 
-use torajs_dynobj::global_cell::KIND_FLAG_UNDEF_UNTIL_INIT;
+use torajs_abi::dynobj::KIND_FLAG_UNDEF_UNTIL_INIT;
 use torajs_wtf8::Wtf8;
 
 use crate::ast::{Expr, ExprId};

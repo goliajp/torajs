@@ -451,13 +451,8 @@ dependencies = [
 name = "torajs-codegen"
 version = "0.1.0"
 dependencies = [
- "torajs-anyvalue",
- "torajs-arr",
+ "torajs-abi",
  "torajs-core",
- "torajs-mmalloc",
- "torajs-promise",
- "torajs-rc",
- "torajs-str",
  "torajs-x86",
 ]
 
@@ -477,11 +472,9 @@ version = "0.1.0"
 name = "torajs-core"
 version = "0.1.0"
 dependencies = [
- "torajs-anyvalue",
+ "torajs-abi",
  "torajs-buffer",
- "torajs-dynobj",
  "torajs-fmt",
- "torajs-mmalloc",
  "torajs-rc",
  "torajs-regex",
  "torajs-resolve",
