@@ -36,7 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Control flow: `jmp_rel32`, `jcc_rel32` and `call_rel32` (field
   pre-filled with the `-4` addend), the short `jmp_rel8` and `jcc_rel8`
   (displacement given), `jmp_r`, `call_r`, `ret`, `push_r`,
-  `pop_r`, `nop` (the recommended 1- to 9-byte forms), `ud2`, `int3`.
+  `pop_r`, `nop` (the recommended 1- to 9-byte forms), `ud2`, `int3`,
+  `syscall`.
 - Scalar double-precision SSE: `movsd_xm`, `movsd_mx`, `movsd_xx`,
   `movapd_xx`, `movq_xr`, `movq_rx`; `addsd`, `subsd`, `mulsd`,
   `divsd`, `sqrtsd`, `ucomisd`, `andpd`, `andnpd`, `orpd` and `xorpd`,
