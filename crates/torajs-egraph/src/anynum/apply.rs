@@ -39,6 +39,7 @@ use crate::rc_peephole::visit_value_operands;
 use crate::slot_forward::rewrite_operands;
 
 mod exits;
+mod share;
 
 #[derive(Clone, Copy)]
 pub(super) struct Lanes {
@@ -62,6 +63,8 @@ fn val(v: ValueId) -> Operand {
 struct Install<'p> {
     plan: &'p Plan,
     web: HashSet<ValueId>,
+    /// the cells that run on the lanes of the cell they are copied into
+    shared: HashSet<ValueId>,
     region: HashSet<BlockId>,
     copy: FastCopy,
     lanes: HashMap<ValueId, Lanes>,
@@ -99,6 +102,8 @@ pub(super) fn apply(
         .flat_map(|b| b.insts.iter())
         .filter_map(|i| i.result.filter(|r| cells.contains(r)))
         .collect();
+    let web: HashSet<ValueId> = plan.web.iter().copied().collect();
+    let shared = share::shared_lanes(func, plan, &web, &stored_outside, &live);
     let copy = clone_blocks(func, &plan.fast);
     let fresh_cells: HashSet<ValueId> = cells
         .iter()
@@ -113,9 +118,10 @@ pub(super) fn apply(
             }
         }
     }
-    let lanes: HashMap<ValueId, Lanes> = plan
+    let mut lanes: HashMap<ValueId, Lanes> = plan
         .web
         .iter()
+        .filter(|c| !shared.contains_key(c))
         .map(|c| {
             let l = Lanes {
                 i: push_value(&mut func.values, Type::I64),
@@ -125,10 +131,14 @@ pub(super) fn apply(
             (*c, l)
         })
         .collect();
+    for (src, dst) in &shared {
+        lanes.insert(*src, lanes[dst]);
+    }
     let fresh_web = plan.web.iter().map(|c| (copy.values[c], *c)).collect();
     let ins = Install {
         plan,
-        web: plan.web.iter().copied().collect(),
+        web,
+        shared: shared.into_keys().collect(),
         region,
         copy,
         lanes,
@@ -163,6 +173,9 @@ impl Install<'_> {
         match def {
             LaneDef::Lanes(d) => {
                 let s = self.lanes[&d];
+                if s.i == l.i {
+                    return;
+                }
                 out.push(mk(l.i, InstKind::Copy(Type::I64, val(s.i))));
                 out.push(mk(l.f, InstKind::Copy(Type::F64, val(s.f))));
                 out.push(mk(l.b, InstKind::Copy(Type::Bool, val(s.b))));
@@ -255,6 +268,10 @@ impl Install<'_> {
         }
         let defs: Defs<'_> = self.defs.iter().map(|(v, k)| (*v, k)).collect();
         for &c in &self.plan.web {
+            // a shared cell enters holding what its destination holds
+            if self.shared.contains(&c) {
+                continue;
+            }
             let l = self.lanes[&c];
             // a cell only the loop stores holds nothing on the way in
             if !self.stored_outside.contains(&c) {
