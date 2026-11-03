@@ -118,7 +118,7 @@ mod desugar_classes_this_tdz_exit;
 mod desugar_eval;
 mod desugar_generators;
 mod desugar_generators_alpha;
-mod desugar_generators_any_twin;
+pub(crate) mod desugar_generators_any_twin;
 mod desugar_generators_assemble;
 mod desugar_generators_async;
 mod desugar_generators_class;

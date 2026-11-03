@@ -100,7 +100,9 @@ pub(super) fn hidden_any_into_scalar_param(
     let Some(n) = clonable_callee(checker, ast, n, i) else {
         return false;
     };
-    if param_expr_default(ast, &n, i) {
+    if param_expr_default(ast, &n, i)
+        || crate::ast::desugar_generators_any_twin::generator_any_twin_barred(ast, &n)
+    {
         return false;
     }
     record_widen_site(checker, eid, &n, i, WidenTarget::Scalar);

@@ -24,10 +24,10 @@ use crate::check::Type;
 /// (`__nested_…`) or a user's own `__x`, `__new_x` included, binds the
 /// value as passed like any other function.
 ///
-/// A `number` / `boolean` param of a generator's desugared factory: its
-/// clone, reached from another generator's step body, stored the box
-/// itself into the `number` field of the step class it shares with the
-/// original.
+/// A generator's desugared factory takes its all-`any` twin instead of
+/// a clone; one that has no twin (`generator_any_twin_barred`) keeps the
+/// coerce, since a clone of the factory would store the box itself into
+/// the typed field of the iterator class it shares with the original.
 pub(super) fn keeps_scalar_coerce(
     ast: &Ast,
     site: ExprId,
@@ -40,7 +40,7 @@ pub(super) fn keeps_scalar_coerce(
         Type::Number | Type::Boolean => {
             super::param_expr_default(ast, callee, i)
                 || (ast.twin_body_exprs.contains(&site) && class_factory(ast, callee))
-                || ast.generator_factory_classes.contains_key(callee)
+                || crate::ast::desugar_generators_any_twin::generator_any_twin_barred(ast, callee)
         }
         _ => false,
     }
