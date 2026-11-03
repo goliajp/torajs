@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 
 use super::NsAccum;
-use crate::modules::{NamedImport, WorkItem, is_builtin_module_source, resolve_path};
+use crate::modules::{NamedImport, WorkItem, resolve_path};
 
 /// §16.2.3 — a `export * from "m"` / `export * as ns from "m"` clause
 /// met while walking a lib.
@@ -36,9 +36,6 @@ pub(in crate::modules) fn queue_star_reexport(
     ns: Option<&mut NsAccum>,
     conditions: &[&str],
 ) -> Result<(), String> {
-    if is_builtin_module_source(lib_source) {
-        return Ok(());
-    }
     let path = resolve_path(target_dir, lib_source, conditions)?;
     match star {
         ExportStar::AsNamespace(exported) => {

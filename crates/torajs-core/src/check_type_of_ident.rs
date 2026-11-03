@@ -75,6 +75,23 @@ pub(crate) const NS_OBJECT_IDENTS: [&str; 42] = [
     "performance",
 ];
 
+/// The reserved spellings of the `fs` / `fs/promises` runtime
+/// namespaces, which the wrapper bodies of a built-in module read
+/// (`modules::load_builtin`): a program binding named `fs` never
+/// shadows them.
+pub(crate) const RESERVED_FS: &str = "__torajs_fs";
+pub(crate) const RESERVED_FS_PROMISES: &str = "__torajs_fs_promises";
+
+/// The namespace ident `name` reads: a reserved spelling answers its
+/// program-visible one.
+pub(crate) fn namespace_spelling(name: &str) -> &str {
+    match name {
+        RESERVED_FS => "fs",
+        RESERVED_FS_PROMISES => "fs_promises",
+        other => other,
+    }
+}
+
 pub(crate) fn check(
     checker: &mut Checker,
     ast: &crate::ast::Ast,
@@ -117,7 +134,8 @@ pub(crate) fn check(
     if checker.tdz_reads.contains(&eid) {
         return Ok(Type::Any);
     }
-    if let Some(&ns) = NS_OBJECT_IDENTS.iter().find(|&&n| n == name) {
+    let spelled = namespace_spelling(name);
+    if let Some(&ns) = NS_OBJECT_IDENTS.iter().find(|&&n| n == spelled) {
         return Ok(Type::Object(ns));
     }
     // The compiler-synthesized name family (`__torajs_*`, plus the

@@ -10,7 +10,7 @@ use crate::ast::{Ast, Expr, Stmt};
 
 use super::resolve_helpers::{NsAccum, queue_reexport, queue_star_reexport};
 use super::static_resolution::LedgerState;
-use super::{NamedImport, WorkItem, is_builtin_module_source, resolve_path};
+use super::{NamedImport, WorkItem, resolve_path};
 
 mod own_faces;
 use own_faces::entry_own_faces;
@@ -157,9 +157,6 @@ pub(super) fn claim_entry_namespace(
         else {
             continue;
         };
-        if is_builtin_module_source(source) {
-            continue;
-        }
         let at_self = resolve_path(entry_dir, source, conditions)? == entry_path;
         match star {
             Some(star) => {

@@ -14,9 +14,9 @@ use crate::ast::{Ast, PropKey, Stmt};
 
 use super::export_faces::collect_bare_exports;
 use super::inject_export::rename_decl;
+use super::resolve_path;
 use super::resolve_state::ResolveState;
 use super::work_item::WorkItem;
-use super::{is_builtin_module_source, resolve_path};
 
 /// The ledger entry of an injected type declaration — apart from the
 /// value names the ledger also holds, since TypeScript lets a type and
@@ -32,9 +32,7 @@ pub(super) fn queue_types(
     source: &str,
     conditions: &[&str],
 ) -> Result<(), String> {
-    if !is_builtin_module_source(source) {
-        work.push_back(WorkItem::types(resolve_path(dir, source, conditions)?));
-    }
+    work.push_back(WorkItem::types(resolve_path(dir, source, conditions)?));
     Ok(())
 }
 
@@ -141,9 +139,6 @@ pub(super) fn note_type_aliases(
     else {
         return;
     };
-    if is_builtin_module_source(source) {
-        return;
-    }
     let Ok(path) = resolve_path(dir, source, conditions) else {
         return;
     };

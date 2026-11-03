@@ -48,7 +48,7 @@ pub(crate) fn try_lower(
     let Expr::Ident(ns) = ctx.ast.get_expr(recv_id) else {
         return None;
     };
-    if ns != "fs_promises" {
+    if crate::check_type_of_ident::namespace_spelling(ns) != "fs_promises" {
         return None;
     }
     if !matches!(

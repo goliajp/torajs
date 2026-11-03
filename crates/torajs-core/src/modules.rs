@@ -58,7 +58,6 @@
 
 use crate::ast::Ast;
 use std::path::{Path, PathBuf};
-use torajs_resolve::Specifier;
 
 /// One named entry in an `import` clause: `(orig_name, alias)`. `alias`
 /// is `Some` for `import { foo as bar }`, `None` otherwise.
@@ -91,7 +90,9 @@ pub fn resolve_imports(
     entry: Option<&Path>,
     conditions: &[&str],
 ) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
-    dyn_body::resolve(ast, |ast, off| walk(ast, base_dir, entry, conditions, off))
+    let files = dyn_body::resolve(ast, |ast, off| walk(ast, base_dir, entry, conditions, off))?;
+    crate::ast::lower_builtin_wrapper_calls(ast);
+    Ok(files)
 }
 
 /// One whole resolution, `dyn_off` as `dyn_body::resolve` passes it.
@@ -293,6 +294,7 @@ mod export_faces;
 mod graph;
 mod inject_export;
 mod lib_walk;
+mod load_builtin;
 mod load_json;
 mod load_lib;
 mod module_scope;
@@ -314,14 +316,3 @@ use load_lib::seed_requests;
 use resolve_helpers::{NsAccum, queue_reexport, queue_star_reexport};
 pub use resolve_path::DEFAULT_CONDITIONS;
 use resolve_path::resolve_path;
-
-/// True for module sources that map to runtime built-ins instead of
-/// user files — the one list both the resolver and
-/// `ast::desugar_builtin_imports` read. A Node builtin outside it is
-/// not implemented and fails in [`resolve_path`].
-pub(crate) fn is_builtin_module_source(source: &str) -> bool {
-    matches!(
-        Specifier::parse(source),
-        Ok(Specifier::Builtin("fs" | "fs/promises"))
-    )
-}

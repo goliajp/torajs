@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::ast::{ExportStar, Stmt};
-use crate::modules::{NsAccum, is_builtin_module_source, resolve_path};
+use crate::modules::{NsAccum, resolve_path};
 
 /// A module's export entries (§16.2.1.7 ParseModule).
 struct Entries {
@@ -108,10 +108,7 @@ impl ExportTables {
 }
 
 fn entries(path: &Path, section: &[Stmt], dir: &Path, conditions: &[&str]) -> Option<Entries> {
-    let target = |source: &str| match is_builtin_module_source(source) {
-        true => None,
-        false => resolve_path(dir, source, conditions).ok(),
-    };
+    let target = |source: &str| resolve_path(dir, source, conditions).ok();
     let mut imports: HashMap<&str, (PathBuf, Option<String>)> = HashMap::new();
     for s in section {
         if let Stmt::ImportDecl {

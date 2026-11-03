@@ -1,0 +1,145 @@
+//! A built-in module (`fs`, `fs/promises`) as a module record the
+//! resolver loads like any other: its source is synthesized here, one
+//! `export function` per export whose body forwards to the runtime
+//! namespace, plus the module object as its default export. The
+//! importer then binds, re-exports and passes these functions around
+//! as ordinary values; a direct call still lowers straight to the
+//! runtime helper (`ast::lower_builtin_wrapper_calls`).
+//!
+//! The namespace a body reads is spelled with the reserved `__torajs_`
+//! prefix: a program's own `fs` binding (an `import * as fs from "fs"`
+//! among them) must not capture it.
+
+use std::path::{Path, PathBuf};
+
+/// The prefix of the virtual path a built-in module loads under; no
+/// absolute file path starts with it.
+const SCHEME: &str = "node:";
+
+/// One export: its name, its parameters and its return type.
+type Export = (&'static str, &'static [&'static str], &'static str);
+
+const FS: &[Export] = &[
+    ("readFileSync", &["path"], "string"),
+    ("writeFileSync", &["path", "data"], "void"),
+    ("appendFileSync", &["path", "data"], "void"),
+    ("unlinkSync", &["path"], "void"),
+    ("mkdirSync", &["path"], "void"),
+    ("existsSync", &["path"], "boolean"),
+    ("readdirSync", &["path"], "string[]"),
+];
+
+const FS_PROMISES: &[Export] = &[
+    ("readFile", &["path"], "Promise<string>"),
+    ("writeFile", &["path", "data"], "Promise<void>"),
+    ("appendFile", &["path", "data"], "Promise<void>"),
+    ("unlink", &["path"], "Promise<void>"),
+    ("mkdir", &["path"], "Promise<void>"),
+    ("exists", &["path"], "Promise<boolean>"),
+    ("readdir", &["path"], "Promise<string[]>"),
+];
+
+fn table(name: &str) -> Option<(&'static str, &'static [Export])> {
+    match name {
+        "fs" => Some((crate::check_type_of_ident::RESERVED_FS, FS)),
+        "fs/promises" => Some((
+            crate::check_type_of_ident::RESERVED_FS_PROMISES,
+            FS_PROMISES,
+        )),
+        _ => None,
+    }
+}
+
+/// The virtual path of the built-in module `name` (`fs`, without the
+/// `node:` scheme), when tr implements it.
+pub(super) fn builtin_module_path(name: &str) -> Option<PathBuf> {
+    table(name).map(|_| PathBuf::from(format!("{SCHEME}{name}")))
+}
+
+/// The synthesized source of the module at `path`, when the path is a
+/// built-in module's.
+pub(super) fn builtin_source(path: &Path) -> Option<String> {
+    let (ns, exports) = table(path.to_str()?.strip_prefix(SCHEME)?)?;
+    let mut src = String::new();
+    for (name, params, ret) in exports {
+        let typed: Vec<String> = params.iter().map(|p| format!("{p}: string")).collect();
+        let call = format!("{ns}.{name}({})", params.join(", "));
+        let body = match *ret {
+            "void" => format!("{call};"),
+            _ => format!("return {call};"),
+        };
+        src.push_str(&format!(
+            "export function {name}({}): {ret} {{ {body} }}\n",
+            typed.join(", ")
+        ));
+    }
+    let fields: Vec<String> = exports
+        .iter()
+        .map(|(name, ..)| format!("{name}: {name}"))
+        .collect();
+    src.push_str(&format!("export default {{ {} }};\n", fields.join(", ")));
+    Some(src)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_implemented_builtins_have_a_path() {
+        assert_eq!(builtin_module_path("fs"), Some(PathBuf::from("node:fs")));
+        assert_eq!(
+            builtin_module_path("fs/promises"),
+            Some(PathBuf::from("node:fs/promises"))
+        );
+        assert_eq!(builtin_module_path("path"), None);
+    }
+
+    #[test]
+    fn a_wrapper_forwards_its_parameters_in_order() {
+        let src = builtin_source(Path::new("node:fs")).unwrap();
+        assert!(src.contains(
+            "export function writeFileSync(path: string, data: string): void \
+             { __torajs_fs.writeFileSync(path, data); }"
+        ));
+        assert!(src.contains(
+            "export function existsSync(path: string): boolean \
+             { return __torajs_fs.existsSync(path); }"
+        ));
+        assert_eq!(builtin_source(Path::new("/tmp/node:fs")), None);
+    }
+
+    /// The names of the top-level functions left once `src` links.
+    fn linked_fns(tag: &str, src: &str) -> Vec<String> {
+        use crate::ast::Stmt;
+        let dir = std::env::temp_dir().join(format!("torajs-builtin-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let entry = dir.join("main.ts");
+        std::fs::write(&entry, src).unwrap();
+        let tokens = crate::lexer::tokenize(src).expect("tokenize");
+        let mut ast = crate::parser::parse(src, &tokens).expect("parse");
+        let out = super::super::resolve_imports(
+            &mut ast,
+            &dir,
+            Some(&entry),
+            super::super::DEFAULT_CONDITIONS,
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+        out.unwrap();
+        (ast.stmts.iter())
+            .filter_map(|s| match s {
+                Stmt::FnDecl { name, .. } => Some(name.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_direct_call_leaves_no_wrapper_behind() {
+        let src = "import { existsSync } from \"fs\";\nconsole.log(existsSync(\"/\"));\n";
+        assert_eq!(linked_fns("direct", src), Vec::<String>::new());
+        let src =
+            "import { existsSync } from \"fs\";\nconst g = existsSync;\nconsole.log(g(\"/\"));\n";
+        assert_eq!(linked_fns("value", src), vec!["existsSync".to_string()]);
+    }
+}

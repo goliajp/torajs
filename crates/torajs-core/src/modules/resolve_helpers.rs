@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
 
 use super::static_resolution::RequestLedger;
-use super::{NamedImport, WorkItem, is_builtin_module_source, resolve_path};
+use super::{NamedImport, WorkItem, resolve_path};
 
 mod queue;
 mod star_reexport;
@@ -177,9 +177,6 @@ pub(super) fn queue_reexport(
     ledger: &mut RequestLedger<'_>,
     conditions: &[&str],
 ) -> Result<(), String> {
-    if is_builtin_module_source(lib_source) {
-        return Ok(());
-    }
     let path = resolve_path(target_dir, lib_source, conditions)?;
     if lib_named.is_empty() {
         // `export {} from "m"` — nothing to forward, but m is still a
@@ -312,9 +309,6 @@ pub(super) fn queue_side_effect_reexport(
     ledger: &mut RequestLedger<'_>,
     conditions: &[&str],
 ) -> Result<(), String> {
-    if is_builtin_module_source(lib_source) {
-        return Ok(());
-    }
     let path = resolve_path(target_dir, lib_source, conditions)?;
     work.push_back(WorkItem::side_effect(path.clone()));
     queue_indirect_export_checks(work, &path, lib_named, &HashSet::new(), ledger);

@@ -82,7 +82,9 @@ fn which_specifiers_go_through_paths() {
     );
     assert_eq!(disk.resolve("", "./rel").unwrap(), "rel.ts");
     assert_eq!(disk.resolve("", "/abs/q").unwrap(), "t.ts");
-    assert!(disk.resolve("", "fs").unwrap_err().contains("node:fs"));
+    // a builtin is never mapped: it loads as the built-in module
+    let fs = resolve_path(&disk.0, "fs", DEFAULT_CONDITIONS);
+    assert_eq!(fs, Ok(PathBuf::from("node:fs")));
 }
 
 #[test]

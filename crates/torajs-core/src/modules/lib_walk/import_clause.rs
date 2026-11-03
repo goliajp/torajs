@@ -28,7 +28,7 @@ pub(super) fn walk_import_clause(
     else {
         unreachable!("walk_import_clause takes an import declaration");
     };
-    req.ledger.import_clause(&source, &named, &default);
+    req.ledger.import_clause(&named, &default);
     claim_exported_import_bindings(req, &named, &default, &namespace);
     let (forward_named, forward_defaults) = forwarded_requests(req, &named, &default);
     let mut named = named;

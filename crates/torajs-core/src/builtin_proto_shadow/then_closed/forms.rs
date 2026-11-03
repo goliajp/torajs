@@ -240,6 +240,8 @@ pub(super) fn helper_defines_nothing(h: &str) -> bool {
             | "class_static_accessor_reify"
             | "class_static_own_move_to_end"
             | "class_unit_wire"
+            | "fs"
+            | "fs_promises"
             | "gen_argv"
             | "genfn_chain"
             | "global_fn_declare"

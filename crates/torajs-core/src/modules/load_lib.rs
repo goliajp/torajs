@@ -200,8 +200,13 @@ pub(super) fn load_lib_section(
             closure_files,
         );
     }
-    let src_text = std::fs::read_to_string(target_path)
-        .map_err(|e| format!("import {}: {e}", target_path.display()))?;
+    let builtin = super::load_builtin::builtin_source(target_path);
+    let is_file = builtin.is_none();
+    let src_text = match builtin {
+        Some(src) => src,
+        None => std::fs::read_to_string(target_path)
+            .map_err(|e| format!("import {}: {e}", target_path.display()))?,
+    };
     // A requested module that fails to parse is a SyntaxError of the
     // link phase (ParseModule fails, the whole graph fails —
     // §16.2.1.5); the resolver's own marker composes the reject the
@@ -254,7 +259,8 @@ pub(super) fn load_lib_section(
     // the type annotations erased out of a function's source text are
     // spans of the entry's text too
     ast.type_ann_spans.truncate(entry_type_spans);
-    if closure_paths.insert(target_path.to_path_buf()) {
+    // a built-in module has no file an edit could change
+    if is_file && closure_paths.insert(target_path.to_path_buf()) {
         closure_files.push((target_path.to_path_buf(), src_text.into_bytes()));
     }
     let target_dir = target_path

@@ -439,7 +439,7 @@ pub(crate) use lift_arrow_fns::{
     method_owner_is_in_chain, retag_field_fn_ann, rewrite_this_in_ann,
 };
 pub use module_ns_members::desugar_module_ns_members;
-pub use module_passes::{desugar_builtin_imports, rename_user_main, unwrap_exports};
+pub use module_passes::{lower_builtin_wrapper_calls, rename_user_main, unwrap_exports};
 pub(crate) use named_eval::collect_named_eval_positions;
 pub use namedfn_this_value::promote_this_fn_values;
 pub use nested_fns::desugar_nested_fns;

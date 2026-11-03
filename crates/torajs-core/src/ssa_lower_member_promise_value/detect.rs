@@ -48,7 +48,8 @@ fn detect_promise_returning_call(ctx: &LowerCtx<'_>, callee: ExprId) -> bool {
                     | "unlink" | "mkdir" | "exists" | "readdir"
             ) && matches!(
                 ctx.ast.get_expr(*ns_id),
-                Expr::Ident(ns) if ns == "fs_promises"
+                Expr::Ident(ns)
+                                if crate::check_type_of_ident::namespace_spelling(ns) == "fs_promises"
             )
     );
     let bun_file_text = matches!(

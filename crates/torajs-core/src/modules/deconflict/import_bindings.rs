@@ -144,9 +144,6 @@ fn classify(
     else {
         return None;
     };
-    if crate::modules::is_builtin_module_source(source) {
-        return None;
-    }
     let mut bindings: Vec<(Option<&str>, &str)> = Vec::new();
     for (orig, alias) in named {
         bindings.push((Some(orig.as_str()), alias.as_deref().unwrap_or(orig)));
