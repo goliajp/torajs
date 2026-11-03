@@ -98,11 +98,15 @@ function __torajs_dyn_settle(__m: any, __ns: any): any {
 /// The helpers every program with an asynchronous module evaluation
 /// carries, parsed into the program's arena.
 pub(in crate::modules) fn parse_helpers(ast: &mut Ast) -> Vec<Stmt> {
-    let tokens = crate::lexer::tokenize(HELPER_SRC).expect("dyn-import async helper lex");
+    parse_helper_src(ast, HELPER_SRC)
+}
+
+/// Helper source the resolver writes, parsed into the program's arena.
+pub(in crate::modules) fn parse_helper_src(ast: &mut Ast, src: &str) -> Vec<Stmt> {
+    let tokens = crate::lexer::tokenize(src).expect("module helper lex");
     let expr_base = ast.exprs.len();
     let type_ann_base = ast.type_ann_spans.len();
-    let offset =
-        crate::parser::parse_into(HELPER_SRC, &tokens, ast).expect("dyn-import async helper parse");
+    let offset = crate::parser::parse_into(src, &tokens, ast).expect("module helper parse");
     // the parsed spans index the helper source, not the program's
     let sentinel = crate::lexer::Span { start: 0, end: 0 };
     for sp in ast.type_ann_spans.iter_mut().skip(type_ann_base) {

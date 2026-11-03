@@ -17,6 +17,7 @@ use super::{
 };
 
 mod deps;
+mod static_async;
 use deps::{CandidateDeps, candidate_deps};
 
 /// The resolver's whole tail in one call, extracted so
@@ -99,7 +100,13 @@ pub(super) fn assemble_and_splice(
         Some(p) => p.eval.order.clone(),
         None => graph.evaluation_order(),
     };
-    let mut injections: Vec<Stmt> = Vec::new();
+    let mut injections: Vec<Stmt> = match &plan {
+        None => {
+            let entry = entry_seed.entry_path.as_ref();
+            static_async::split_evaluation(ast, graph, &order, &mut injections_by_path, entry)
+        }
+        Some(_) => Vec::new(),
+    };
     // where each module's own statements begin — a module's namespace
     // object goes in front of them (`materialize_pending_namespaces`)
     let mut section_start: HashMap<PathBuf, usize> = HashMap::new();
