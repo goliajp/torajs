@@ -96,10 +96,7 @@ fn dflt_lits_of_params(
     use crate::ssa_lower_boxed_entry::DfltLit;
     let mut lits: Vec<Option<DfltLit>> = params
         .iter()
-        .map(|p| {
-            p.default
-                .and_then(|d| DfltLit::of_default_expr(ast.get_expr(d)))
-        })
+        .map(|p| p.default.and_then(|d| DfltLit::of_default(ast, d)))
         .collect();
     if !lits.iter().any(Option::is_some) {
         return None;

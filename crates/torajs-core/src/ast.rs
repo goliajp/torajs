@@ -71,7 +71,7 @@ mod control_flow;
 mod control_flow_never;
 mod dedupe_fn_decls;
 mod delete_arr_widen;
-mod delete_bare_name;
+pub(crate) mod delete_bare_name;
 mod desugar_async;
 mod desugar_async_nested_fns;
 mod desugar_async_sm;

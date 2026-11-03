@@ -552,6 +552,9 @@ pub struct Ast {
     /// rebind); a static twin minted only for its boolean / integer
     /// slots is not here, and its face may run the mono this-free.
     pub smany_reads_this: std::collections::HashSet<String>,
+    /// The nodes of every any-receiver twin body (`__cmany_` / `__smany_`), and of whatever
+    /// is lifted or cloned out of one; a call among them passes the twin's `any` params on.
+    pub(crate) twin_body_exprs: std::collections::HashSet<ExprId>,
     /// RFC 20260724-regex-literal-syntax-error — side-channel populated
     /// by `ast_desugar_regex_syntax_error::run`. Keyed by `Expr::Regex`
     /// ExprId; value = the SyntaxError message to raise when the
