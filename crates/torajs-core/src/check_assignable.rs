@@ -80,9 +80,9 @@ fn deep_inner(
         return true;
     }
     if let Type::Union(ms) = &to_r
-        && ms.iter().any(class_crossing::declared_leaf)
-        && class_crossing::object_leaf(from)
         && !matches!(from_r, Type::Nullable(_))
+        && class_crossing::object_leaf(from)
+        && ms.iter().any(class_crossing::declared_leaf)
     {
         return class_crossing::union_fits(ms, |m| {
             is_assignable_to_deep(m, from, class_structs, aliases, generic_aliases, seen)
@@ -114,7 +114,7 @@ fn deep_inner(
             return true;
         }
         let (to_el, from_el) = elements((to, to_el), (from, from_el));
-        return class_crossing::within_slot(|| {
+        return class_crossing::within_slot(to_el, || {
             is_assignable_to_deep(
                 to_el,
                 from_el,
@@ -152,7 +152,7 @@ fn deep_inner(
             *t == Type::Any
                 || is_assignable_to_deep(t, f, class_structs, aliases, generic_aliases, seen)
         };
-        return fits(tk, fk) && class_crossing::within_slot(|| fits(tv, fv));
+        return fits(tk, fk) && class_crossing::within_slot(tv, || fits(tv, fv));
     }
     if let (Type::Struct(to_fields), Type::Struct(from_fields)) = (&to_r, &from_r)
         && from_fields.len() >= to_fields.len()

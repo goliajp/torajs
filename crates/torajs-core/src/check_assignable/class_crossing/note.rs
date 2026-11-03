@@ -50,13 +50,40 @@ thread_local! {
     static SLOT: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Run `f`, a comparison of an array's elements or an object's fields,
-/// with the pairings it notes taken as aliases.
-pub(crate) fn within_slot<R>(f: impl FnOnce() -> R) -> R {
-    let outer = SLOT.with(|s| s.replace(true));
-    let r = f();
-    SLOT.with(|s| s.set(outer));
-    r
+/// Run `f`, a comparison of an array's elements, a map's values or an
+/// object's fields against the slot type `to`, with the pairings it
+/// notes taken as aliases. A comparison into a slot of a primitive type
+/// notes nothing, and runs as it is.
+pub(crate) fn within_slot<R>(to: &Type, f: impl FnOnce() -> R) -> R {
+    if primitive(to) {
+        return f();
+    }
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            SLOT.with(|s| s.set(self.0));
+        }
+    }
+    let _outer = Restore(SLOT.with(|s| s.replace(true)));
+    f()
+}
+
+/// Whether a value compared into a slot of type `t` reaches no class
+/// pairing.
+fn primitive(t: &Type) -> bool {
+    matches!(
+        t,
+        Type::Number
+            | Type::String
+            | Type::Boolean
+            | Type::BigInt
+            | Type::Literal(_)
+            | Type::Null
+            | Type::Undefined
+            | Type::Void
+            | Type::Never
+            | Type::Any
+    )
 }
 
 /// Whether some member of a union takes a value, each member asked by
