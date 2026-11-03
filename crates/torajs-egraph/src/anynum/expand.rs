@@ -154,7 +154,7 @@ impl Expander {
                 match inst.kind {
                     // the rest of the block moved to the continuation,
                     // which the outer loop reaches in its turn
-                    InstKind::AnyToF64(v, flag) => {
+                    InstKind::AnyToF64(v, flag) if !matches!(flag, Operand::ConstBool(_)) => {
                         self.expand_to_f64(func, block, i, result, v, flag);
                         break;
                     }
@@ -247,6 +247,22 @@ impl Expander {
             InstKind::AnyToInt32(v) => {
                 let bits = self.bits_of(func, *v, at, true, &mut out);
                 sext32(func, bits, result, &mut out);
+            }
+            // a decode whose encoding is known needs no arm
+            InstKind::AnyToF64(v, Operand::ConstBool(true)) => {
+                let bits = self.bits_of(func, *v, at, true, &mut out);
+                let n = push_value(&mut func.values, Type::I64);
+                sext32(func, bits, n, &mut out);
+                out.push(mk(result, InstKind::SiToFp(val(n))));
+            }
+            InstKind::AnyToF64(v, Operand::ConstBool(false)) => {
+                let bits = self.bits_of(func, *v, at, true, &mut out);
+                let raw = push_value(&mut func.values, Type::I64);
+                out.push(mk(
+                    raw,
+                    InstKind::BinOp(BinOp::Sub, val(bits), Operand::ConstI64(OFFSET)),
+                ));
+                out.push(mk(result, InstKind::BitCastI64ToF64(val(raw))));
             }
             InstKind::BoxInt32(Operand::ConstI64(i)) => {
                 out.push(mk(

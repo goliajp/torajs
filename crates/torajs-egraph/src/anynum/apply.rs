@@ -26,7 +26,7 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    BinOp, BlockId, Function, IPred, Inst, InstKind, Operand, Terminator, Type, ValueId,
+    BinOp, BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, Terminator, Type, ValueId,
 };
 
 use super::live;
@@ -39,7 +39,9 @@ use crate::rc_peephole::visit_value_operands;
 use crate::slot_forward::rewrite_operands;
 
 mod exits;
+mod gain;
 mod share;
+mod tag_first;
 
 #[derive(Clone, Copy)]
 pub(super) struct Lanes {
@@ -84,6 +86,7 @@ pub(super) fn apply(
     plan: &Plan,
     cells: &HashSet<ValueId>,
     mut defs: HashMap<ValueId, InstKind>,
+    length_get: Option<FuncId>,
 ) {
     // a side exit writes back only lanes and the fast part's own values
     let own: Vec<ValueId> = plan
@@ -159,6 +162,12 @@ pub(super) fn apply(
         let exit = ins.side_exit(func, *to, &live.of(*to));
         let fb = ins.copy.blocks[from];
         retarget_edge(&mut func.blocks[fb.0 as usize].term, *to, exit);
+    }
+    let fast: Vec<BlockId> = plan.fast.iter().map(|b| ins.copy.blocks[b]).collect();
+    if gain::may_turn_double(func, &fast, length_get) {
+        let flags: HashSet<ValueId> = ins.lanes.values().map(|l| l.b).collect();
+        let header = ins.copy.blocks[&plan.header];
+        tag_first::tag_first(func, &fast, header, &flags, outside);
     }
 }
 
