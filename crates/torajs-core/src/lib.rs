@@ -3,12 +3,6 @@
 //! torajs-codegen → torajs-obj → torajs-link. Public modules let
 //! downstream callers (`torajs-cli`, the conformance and bench
 //! harnesses) drive any sub-stage of the pipeline directly.
-//!
-//! Depends on `torajs-rc` and the other runtime crates; build.rs publishes
-//! the paths of their staticlibs, which torajs-cli embeds and torajs-link
-//! bakes into every `tr build` user binary.
-
-pub use staticlibs::*;
 
 pub mod ast;
 pub mod ast_closure_param_tag;
@@ -733,7 +727,6 @@ pub(crate) mod ssa_lower_typeof_runtime;
 pub(crate) mod ssa_lower_unary;
 pub(crate) mod ssa_lower_undef_f64_source;
 pub mod ssa_lower_while_push_fast;
-pub mod staticlibs;
 pub(crate) mod type_ann_fnsig;
 pub(crate) mod typed_census;
 pub(crate) mod undef_f64_fields;

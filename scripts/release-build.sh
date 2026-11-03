@@ -60,8 +60,8 @@ export CARGO_UNSTABLE_UNSTABLE_OPTIONS="true"
 export RUSTFLAGS="${RUSTFLAGS:-} -Zunstable-options -A linker_messages --cfg=torajs_panic_runtime_active"
 
 # Extra targets (`TORAJS_EXTRA_TARGETS`, whitespace-separated triples):
-# only their runtime staticlibs (torajs-core build.rs `STATICLIBS`),
-# each into target/<triple>/release/. torajs-core's build script
+# only their runtime staticlibs (torajs-runtime-image build.rs
+# `STATICLIBS`), each into target/<triple>/release/. That build script
 # publishes those archives to the host build below, and nothing but
 # this order puts them ahead of it: tr has no cargo dependency on
 # another target's archives. Unset or empty, nothing extra is built.
@@ -70,10 +70,10 @@ if [ -n "${EXTRA_TARGETS// /}" ]; then
     RUNTIME_PKGS=()
     while read -r lib; do
         RUNTIME_PKGS+=(-p "${lib//_/-}")
-    done < <(sed -n '/^const STATICLIBS/,/^];/p' crates/torajs-core/build.rs |
+    done < <(sed -n '/^const STATICLIBS/,/^];/p' crates/torajs-runtime-image/build.rs |
         grep -oE '^ *"torajs_[a-z_]+"' | tr -d ' "')
     if [ "${#RUNTIME_PKGS[@]}" -eq 0 ]; then
-        echo "release-build: read no STATICLIBS entry from crates/torajs-core/build.rs" >&2
+        echo "release-build: read no STATICLIBS entry from crates/torajs-runtime-image/build.rs" >&2
         exit 1
     fi
     for t in $EXTRA_TARGETS; do

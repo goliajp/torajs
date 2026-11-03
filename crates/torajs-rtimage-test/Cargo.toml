@@ -1,6 +1,6 @@
 [package]
 name = "torajs-rtimage-test"
-description = "The unstripped torajs runtime image as a static, for torajs-link's tests and examples. A crate of its own so that embedding it never changes torajs-core's feature set: a feature on torajs-core enabled only by a dev-dependency gets unified into every build that compiles test targets, which then builds a second torajs-core and everything downstream of it."
+description = "The unstripped torajs runtime image as a static, for torajs-link's tests and examples. A crate of its own so that embedding it never changes the feature set of a crate tr is built from: a feature enabled only by a dev-dependency gets unified into every build that compiles test targets, which then builds a second copy of that crate and everything downstream of it."
 keywords = ["torajs", "aot", "test"]
 categories = ["compilers"]
 version.workspace = true
@@ -17,5 +17,5 @@ workspace = true
 [dependencies]
 # orders this crate after every runtime staticlib, publishes their
 # paths to build.rs (`links`), and lists them (`runtime_staticlib_envs!`)
-torajs-core = { path = "../torajs-core" }
+torajs-runtime-image = { path = "../torajs-runtime-image" }
 torajs-rtlinked-macro = { path = "../torajs-rtlinked-macro" }

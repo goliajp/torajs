@@ -3,10 +3,11 @@
 //! whether a second build is byte-identical.
 //!
 //! Run: `cargo run --release -p torajs-link --example rtlinked_image_stats
-//! -- [staticlib_dir staticlibs.rs]`. With no arguments it links the
-//! runtime image this `torajs-core` build embeds; with both it reads the
-//! archives from `staticlib_dir` in the order `staticlibs.rs` names them
-//! (e.g. `target/aarch64-apple-darwin/release`).
+//! -- [staticlib_dir list_rs]`. With no arguments it links the runtime
+//! image `torajs-rtimage-test` embeds; with both it reads the archives
+//! from `staticlib_dir` in the order `runtime_staticlib_envs!` in
+//! `list_rs` names them (e.g. `target/aarch64-apple-darwin/release` and
+//! `crates/torajs-runtime-image/src/lib.rs`).
 
 use std::time::Instant;
 
@@ -16,7 +17,7 @@ use torajs_link::rtlinked_format::{ImportKind, RtLinkedImage};
 const PREFERRED_BASE: u64 = 0x2_0000_0000;
 
 fn image_from_dir(dir: &str, staticlibs_rs: &str) -> Vec<u8> {
-    let src = std::fs::read_to_string(staticlibs_rs).expect("read staticlibs.rs");
+    let src = std::fs::read_to_string(staticlibs_rs).expect("read list_rs");
     let archives: Vec<Vec<u8>> = src
         .lines()
         .filter_map(|l| {
@@ -39,7 +40,7 @@ fn main() {
     let runtime = match args.as_slice() {
         [dir, rs] => image_from_dir(dir, rs),
         [] => torajs_rtimage_test::TORAJS_RUNTIME_IMAGE.to_vec(),
-        _ => panic!("usage: rtlinked_image_stats [staticlib_dir staticlibs.rs]"),
+        _ => panic!("usage: rtlinked_image_stats [staticlib_dir list_rs]"),
     };
     println!("runtime image (unlinked): {} bytes", runtime.len());
     let t = Instant::now();

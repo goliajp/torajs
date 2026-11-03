@@ -5,8 +5,9 @@
 //! the image's text / const / data / bss sizes plus its rebase count.
 //!
 //! Run: `cargo run --release -p torajs-link --example probe_rtlinked_census
-//! -- [staticlib_dir] [staticlibs.rs]` (defaults:
-//! `target/<build triple>/release`, `crates/torajs-core/src/staticlibs.rs`).
+//! -- [staticlib_dir] [list_rs]` (defaults:
+//! `target/<build triple>/release`, `crates/torajs-runtime-image/src/lib.rs`,
+//! the file `runtime_staticlib_envs!` is in).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -58,7 +59,7 @@ fn archive_order(staticlibs_rs: &str) -> Vec<String> {
 }
 
 fn load_image(dir: &str, staticlibs_rs: &str) -> Vec<u8> {
-    let src = std::fs::read_to_string(staticlibs_rs).expect("read staticlibs.rs");
+    let src = std::fs::read_to_string(staticlibs_rs).expect("read list_rs");
     let names = archive_order(&src);
     assert!(
         !names.is_empty(),
@@ -266,7 +267,7 @@ fn main() {
         .unwrap_or_else(|| format!("target/{}/release", env!("TORAJS_BUILD_TARGET")));
     let rs = args
         .next()
-        .unwrap_or_else(|| "crates/torajs-core/src/staticlibs.rs".into());
+        .unwrap_or_else(|| "crates/torajs-runtime-image/src/lib.rs".into());
     let image = load_image(&dir, &rs);
     let merged = merge_archive_indexes(&image).expect("merge");
     let root_names = roots(&merged);

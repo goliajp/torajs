@@ -1,6 +1,6 @@
 [package]
 name = "torajs-core"
-description = "The torajs compiler library: lexer, parser, desugaring, type checker, monomorphization and SSA lowering for TypeScript, plus the table of runtime staticlibs that tr embeds."
+description = "The torajs compiler library: lexer, parser, desugaring, type checker, monomorphization and SSA lowering for TypeScript."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,10 +8,6 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 publish = false
-# no native library: `links` only lets build.rs hand the staticlib paths
-# to dependents' build scripts as DEP_TORAJS_RUNTIME_* (torajs-cli embeds
-# the prelinked runtime from the same archives)
-links = "torajs_runtime"
 
 # Owns the lex / parse / desugar / typecheck / SSA-lower pipeline;
 # downstream AOT codegen lives in torajs-codegen → torajs-obj →
@@ -24,105 +20,28 @@ workspace = true
 path = "src/lib.rs"
 
 [dependencies]
-# Every runtime crate whose staticlib build.rs lists in STATICLIBS is a
-# dependency here: the edge is what orders the archive's compile before
-# torajs-cli reads it through the paths build.rs publishes (cargo does
-# not pipeline a dependency that is also a staticlib). Without it a
-# cold-cache build races the read against the not-yet-written .a, and a
-# dirty target dir can embed a stale archive. Some of these crates are
-# also used from source (layout constants, tag values); the comments
-# say which.
+# Only the crates this one names from source. The runtime archives tr
+# embeds, and the edges that build them first, belong to
+# torajs-runtime-image; nothing here orders a staticlib.
 #
-# TLAB layout constants are read at `tr build` time so SSA lowering can
-# emit inline TLAB.pop / push at user-binary alloc/free call sites.
+# Size classes and the TLAB poison word: SSA lowering emits inline
+# TLAB.pop / push at user-binary alloc / free call sites.
 torajs-mmalloc = { path = "../torajs-mmalloc" }
-# 0-libc buffered stdout writer: __torajs_io_putc_stdout / write_stdout
-# / flush, which every print path in the runtime and the compiled
-# print_i64 / print_bool / print_f64 calls go through.
-torajs-io = { path = "../torajs-io" }
-# 0-libc f64 ↔ string conversion (__torajs_fmt_dtoa / __torajs_fmt_atod
-# in place of libc snprintf / strtod).
+# f64 to string: the canonical spelling of a numeric property key.
 torajs-fmt = { path = "../torajs-fmt" }
-# 0-libc memcpy/memmove/memcmp linker-symbol shims, so the memory
-# routines rustc-compiled runtime code calls resolve without
-# libSystem.dylib.
-torajs-mem = { path = "../torajs-mem" }
-# rc_inc / rc_dec / HeapHeader; the tag and flag constants are also
-# used from source.
+# HeapHeader layout and the tag and flag constants.
 torajs-rc = { path = "../torajs-rc" }
-# The `any` value lane (NaN-boxed AnyValue); encoding constants are
-# also used from source.
+# NaN-boxed AnyValue encoding constants.
 torajs-anyvalue = { path = "../torajs-anyvalue" }
-# The dispatch-seam member (and the tr link needs its rlib for the seam
-# symbol).
-torajs-dispatch = { path = "../torajs-dispatch" }
-# The RegExp protocol algorithms' own member (behind the protocol and
-# ctor-build seams).
-torajs-regexp-protocol = { path = "../torajs-regexp-protocol" }
-# The RegExp protocol seam's body, a member of its own in front of the
-# algorithms.
-torajs-regexp-lane = { path = "../torajs-regexp-lane" }
-# The own walk of the any -> class-slot object cast, a member of its
-# own.
-torajs-anyvalue-own = { path = "../torajs-anyvalue-own" }
-# Native-error factory registry + throw_range / type_error helpers.
-torajs-throw = { path = "../torajs-throw" }
-# Str + Substr heap types + small-Str pool + per-op string fns.
+# Str / Substr layout constants and language-tag validation.
 torajs-str = { path = "../torajs-str" }
-# Number primitives + Math intrinsics.
-torajs-num = { path = "../torajs-num" }
-# BigInt arbitrary-precision integer.
-torajs-bigint = { path = "../torajs-bigint" }
-# Array<T> + Array<Any>.
-torajs-arr = { path = "../torajs-arr" }
-# Dynamic-property object hashmap.
+# Dynamic-property object layout, accessor and global-cell constants.
 torajs-dynobj = { path = "../torajs-dynobj" }
-# Strong-ref collections — Map<K,V> + Set<K> + MapIter. The weak family
-# lives in torajs-weak.
-torajs-collections = { path = "../torajs-collections" }
+# TypedArray kind names.
 torajs-buffer = { path = "../torajs-buffer" }
-# WeakRef + WeakMap + WeakSet + the shared observer registry.
-torajs-weak = { path = "../torajs-weak" }
-# Bacon-Rajan trial-deletion cycle collector.
-torajs-cycle = { path = "../torajs-cycle" }
-# Microtask queue, called from torajs-promise and the compiled
-# microtask dispatchers.
-torajs-microtask = { path = "../torajs-microtask" }
-# Promise<T> surface: alloc / pool / drop / resolve / reject / .then /
-# .catch / .finally / .all / .allSettled / .race / .any /
-# queueMicrotask.
-torajs-promise = { path = "../torajs-promise" }
-# Runtime metadata + reflection — fnprops side table + class/proto
-# registries + getPropertyDescriptor / getPrototypeOf.
-torajs-meta = { path = "../torajs-meta" }
-# Struct-layout reflection read-side over the link-emitted
-# __torajs_class_layouts table the cycle collector also reads.
-torajs-structmeta = { path = "../torajs-structmeta" }
-# Process surface — exit / cwd / env / argv / platform / stdout.write /
-# stderr.write.
-torajs-process = { path = "../torajs-process" }
-# Central fatal-error helper — `__torajs_panic(msg)` prints stderr +
-# backtrace (macOS atos / Linux raw PC) + exit.
-torajs-panic = { path = "../torajs-panic" }
-# Universal heap-typed drop dispatch — `__torajs_value_drop_heap`
-# routes on type_tag to the matching per-type _drop helper. Kept in
-# its own crate (not torajs-rc) so downstream rlib graphs stay
-# collision-free against #[cfg(test)] stubs in torajs-arr / -anyvalue
-# / -collections / etc. (see torajs-value-drop/Cargo.toml description).
-torajs-value-drop = { path = "../torajs-value-drop" }
-# Panic-free abort helper, used by the runtime staticlibs in place of
-# expect/panic/assert.
-torajs-abort = { path = "../torajs-abort" }
-# Console primitives (print_bool / print_i64 / print_f64).
-torajs-print = { path = "../torajs-print" }
-# Ordering-only edges for further archives build.rs lists.
-torajs-syscall = { path = "../torajs-syscall" }
-torajs-fs = { path = "../torajs-fs" }
-torajs-math = { path = "../torajs-math" }
-torajs-date = { path = "../torajs-date" }
+# RegExp literals are parsed, checked and compiled to their matcher
+# image at compile time.
 torajs-regex = { path = "../torajs-regex" }
-torajs-fetch = { path = "../torajs-fetch" }
-torajs-capture-box = { path = "../torajs-capture-box" }
 # Host-side only (no staticlib): the lexer binary-searches ID_START /
 # ID_CONTINUE to admit non-ASCII identifiers per ES §12.7.1. Nothing
 # from this crate reaches the user binary.
@@ -133,11 +52,3 @@ torajs-wtf8 = { path = "../torajs-wtf8" }
 # Host-side only: specifier classification and the extension / index
 # probing order of relative and absolute imports.
 torajs-resolve = { path = "../torajs-resolve" }
-# Ordering-only edges for the last archives build.rs lists; nothing in
-# this crate names them. torajs-panic-runtime is `#![panic_runtime]`
-# under release-build.sh, which is harmless here: rustc loads an
-# `--extern` crate only when a path names it, so it never joins this
-# crate graph beside build-std's panic_abort.
-torajs-wrapper = { path = "../torajs-wrapper" }
-torajs-fnname = { path = "../torajs-fnname" }
-torajs-panic-runtime = { path = "../torajs-panic-runtime" }

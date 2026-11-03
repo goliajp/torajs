@@ -55,7 +55,7 @@
 //!
 //! ## Wire-up
 //!
-//! `crates/torajs-core/build.rs` enumerates this crate in `STATICLIBS`,
+//! `crates/torajs-runtime-image/build.rs` enumerates this crate in `STATICLIBS`,
 //! torajs-cli embeds the `.a` bytes through `torajs-rtlinked-macro`,
 //! and `torajs-link` merges the archive into every `tr build` user
 //! binary.
@@ -195,7 +195,7 @@ mod active {
     // 2026-08-21. Two things now make the claim true, and removing
     // either one silently reverts it:
     //   1. `libtorajs_panic_runtime.a` leads the runtime image
-    //      (`torajs-core/src/staticlibs.rs`);
+    //      (`torajs-runtime-image/src/lib.rs`);
     //   2. `is_allocator_shim_sym` in
     //      `torajs-link/src/archive_emit.rs` makes this symbol
     //      family first-definition-wins.

@@ -1,7 +1,8 @@
-//! The runtime staticlib list + compiler-source fingerprint, both
-//! derived from `build.rs` env vars at compile time. Split out of
-//! `lib.rs` so the crate root stays a pure module scaffold; `lib.rs`
-//! re-exports both.
+//! The runtime staticlibs tr embeds, in link search order. `build.rs`
+//! publishes each archive's path to the build scripts of dependents
+//! (`links = "torajs_runtime"`); `runtime_staticlib_envs!` names them.
+//! Depending on this crate is also what orders a crate after every one
+//! of those archives has been written.
 
 /// Expands to `$m!($($arg,)* "TORAJS_<NAME>_STATICLIB_PATH", ...)` with
 /// every runtime staticlib in link search order, so each image built
@@ -14,8 +15,9 @@
 /// `target = "<triple>"` first, which makes `$m` read the archives
 /// `build.rs` published for that extra target.
 ///
-/// Adding a new sub-crate is a single line here + a single line in
-/// `build.rs`'s `STATICLIBS` list.
+/// Adding a new sub-crate is a single line here, a single line in
+/// `build.rs`'s `STATICLIBS` list and a `[dependencies]` line in this
+/// package's Cargo.toml.
 ///
 /// The allocator override has to be searched first. Every
 /// `libtorajs_*.a` bundles its own copy of `core`, and that copy
@@ -88,13 +90,3 @@ macro_rules! runtime_staticlib_envs {
         )
     };
 }
-
-/// Compiler-source fingerprint emitted by build.rs (hash of
-/// `src/ssa_lower.rs` / `src/check.rs` / `src/parser.rs` /
-/// `src/lexer.rs` / `src/ast.rs` / `src/modules.rs` / `src/ssa.rs`).
-/// Used by the per-fixture `.o` cache (B-1 phase 2): substrate ships
-/// don't touch these `.rs` files → fingerprint stable across ships →
-/// `.o` cache stays warm even though tr binary mtime changes.
-/// Compiler-logic ships (touching any file above) flip the fingerprint
-/// and invalidate the cache — correct semantics.
-pub const TORAJS_COMPILER_REV: &str = env!("TORAJS_COMPILER_REV");
