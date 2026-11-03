@@ -10,6 +10,8 @@
 
 mod declare;
 
+pub(super) use declare::declared_views;
+
 use super::desugar_classes_super::ClassIndexEntry;
 use crate::ast::{Ast, Expr, PropKey, Stmt};
 use std::collections::{HashMap, HashSet};
