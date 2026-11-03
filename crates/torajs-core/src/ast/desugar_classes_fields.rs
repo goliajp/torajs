@@ -24,7 +24,7 @@
 //! behavior). The flattening is pure data computation; the one write,
 //! the plain optional marks of inherited fields, follows it.
 
-use super::desugar_classes_field_redecl::Redecl;
+use super::desugar_classes_field_redecl::{Redecl, declared_views};
 use super::desugar_classes_super::ClassIndexEntry;
 use crate::ast::{Ast, PropKey};
 use std::collections::{HashMap, HashSet};
@@ -167,7 +167,7 @@ fn compute_full_fields(
                 }
                 combined.push((fn_.clone(), ft.clone()));
             }
-            full_fields.insert(cname.clone(), combined);
+            full_fields.insert(cname.clone(), declared_views(ast, entry, combined));
         }
         if next.len() == before {
             let (_, cname, _tp, parent, _, _, _, _, _, _) = next[0];

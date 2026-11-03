@@ -132,7 +132,6 @@ mod with_stmt;
 mod yield_cond_hoist;
 mod yield_expr_hoist;
 mod yield_hoist_events;
-use class_member::ClassMemberModifierPrefix;
 use type_ann_helpers::{is_identifier_name, unwrap_generator_return_ann};
 
 struct Parser<'a> {
@@ -393,6 +392,8 @@ struct Parser<'a> {
     /// expression nested in the body inherits the mint even though
     /// its dynamic `this` is not the class.
     static_this_class: Option<String>,
+    /// The class member being parsed carries the TS `declare` modifier.
+    class_member_declare: bool,
     /// P-SURF S2.9 — whether `super(…)` is legal at the cursor. ES
     /// §15.7.1 makes it an early SyntaxError anywhere but a **derived**
     /// class constructor's body, so it is set only there and cleared on
@@ -447,15 +448,14 @@ struct Parser<'a> {
     /// overwrites an outer alias of the same name.
     class_value_aliases: std::collections::HashMap<String, String>,
     /// Class expressions minted outside a class body (393-01) or in a
-    /// member body's statement (K6-1). Unlike
-    /// `synth_classes` these land NEXT TO their use site — the
-    /// `parse_stmt` wrapper drains them in front of the finished
-    /// statement — so one inside a nested scope stays a nested
-    /// ClassDecl and `hoist_nested_classes` gets to ask its real
-    /// question (capture-free → lift; capturing → the ES5 lane).
-    /// Splicing to the top level, which `synth_classes` still does for
-    /// a field initializer / computed key, LOSES that question: the class body's
-    /// free names stop resolving anywhere, silently.
+    /// member body's statement (K6-1). Unlike `synth_classes` these land
+    /// NEXT TO their use site — the `parse_stmt` wrapper drains them in
+    /// front of the finished statement — so one inside a nested scope
+    /// stays a nested ClassDecl and `hoist_nested_classes` gets to ask
+    /// its real question (capture-free → lift; capturing → the ES5
+    /// lane). Splicing to the top level, which `synth_classes` still
+    /// does for a field initializer / computed key, LOSES that question:
+    /// the class body's free names stop resolving anywhere, silently.
     synth_classes_local: Vec<Stmt>,
     /// Depth of the `parse_stmt` call currently on the stack. 0 after
     /// the outermost call returns — that one belongs to

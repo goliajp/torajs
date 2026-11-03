@@ -16,6 +16,8 @@
 //!     tokens and returns the payload, or an Err for cross-modifier
 //!     conflicts (`static abstract`, abstract in non-abstract class).
 
+mod field_modifiers;
+
 use super::Parser;
 use crate::ast::{AccessorKind, ClassMethod, Param, PropKey, Stmt, Visibility};
 use crate::lexer::Token;
@@ -94,6 +96,7 @@ impl<'a> Parser<'a> {
         // ordering matters less than recognizing the modifiers.
         let mut explicit_visibility: Option<Visibility> = None;
         let mut is_readonly = false;
+        self.class_member_declare = false;
         while let Token::Ident(s) = self.peek() {
             let candidate = match s.as_str() {
                 "public" => Some(Visibility::Public),
@@ -119,13 +122,7 @@ impl<'a> Parser<'a> {
                 explicit_visibility = Some(vis);
                 continue;
             }
-            if s == "readonly" {
-                let next = self.tokens.get(self.pos + 1).map(|t| &t.token);
-                if !matches!(next, Some(Token::Ident(_))) {
-                    break;
-                }
-                self.pos += 1;
-                is_readonly = true;
+            if self.eat_field_modifier(class_name, &mut is_readonly)? {
                 continue;
             }
             break;
