@@ -101,7 +101,9 @@ macro_rules! curve_keys {
             }
         }
 
-        #[doc = concat!("A ", $name, " private key, a scalar in `[1, n - 1]`. Wiped on drop.")]
+        #[doc = concat!("A ", $name, " private key, a scalar in `[1, n - 1]`. Wiped on drop; a")]
+        /// clone holds its own copy, wiped when that copy drops.
+        #[derive(Clone)]
         pub struct SecretKey {
             // little-endian limbs, not in Montgomery form
             d: [u64; $limbs],
@@ -190,7 +192,9 @@ macro_rules! curve_keys {
             }
         }
 
-        /// The output of a Diffie-Hellman exchange. Wiped on drop.
+        /// The output of a Diffie-Hellman exchange. Wiped on drop; a clone holds
+        /// its own copy, wiped when that copy drops.
+        #[derive(Clone)]
         pub struct SharedSecret([u8; ELEMENT_LEN]);
 
         impl fmt::Debug for SharedSecret {

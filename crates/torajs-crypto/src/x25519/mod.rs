@@ -70,7 +70,9 @@ impl fmt::Display for LowOrderPoint {
 
 impl core::error::Error for LowOrderPoint {}
 
-/// An X25519 private key. Wiped on drop.
+/// An X25519 private key. Wiped on drop; a clone holds its own copy,
+/// wiped when that copy drops.
+#[derive(Clone)]
 pub struct SecretKey([u8; KEY_LEN]);
 
 impl fmt::Debug for SecretKey {
@@ -125,7 +127,9 @@ impl From<[u8; KEY_LEN]> for SecretKey {
     }
 }
 
-/// The output of a Diffie-Hellman exchange. Wiped on drop.
+/// The output of a Diffie-Hellman exchange. Wiped on drop; a clone holds
+/// its own copy, wiped when that copy drops.
+#[derive(Clone)]
 pub struct SharedSecret([u8; KEY_LEN]);
 
 impl fmt::Debug for SharedSecret {

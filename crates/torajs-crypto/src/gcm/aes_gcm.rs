@@ -12,7 +12,9 @@ macro_rules! aes_gcm {
         #[doc = concat!("An AES-", $bits, "-GCM key.")]
         ///
         /// The round keys and the hash key are wiped on drop; `Debug`
-        /// prints the type name only.
+        /// prints the type name only. A clone holds its own copy of the
+        /// key schedule, wiped when that copy drops.
+        #[derive(Clone)]
         pub struct $name(Core);
 
         impl fmt::Debug for $name {

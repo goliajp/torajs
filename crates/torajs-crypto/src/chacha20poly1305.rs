@@ -37,7 +37,9 @@ use crate::poly1305::{self, Poly1305};
 const MAX_DATA_LEN: u64 = ((1 << 32) - 1) * BLOCK_LEN as u64;
 
 /// A ChaCha20-Poly1305 key. Wiped on drop; `Debug` prints the type name
-/// only.
+/// only. A clone holds its own copy of the key, wiped when that copy
+/// drops.
+#[derive(Clone)]
 pub struct ChaCha20Poly1305 {
     key: [u32; 8],
     engine: Engine,

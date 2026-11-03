@@ -28,6 +28,7 @@ mod ghash;
 const WIDE: usize = 8;
 
 /// Keyed GCM state: round keys and `H^1..H^8` in natural order.
+#[derive(Clone)]
 pub(super) struct Gcm {
     aes: Keys,
     h: [[u64; 2]; WIDE],

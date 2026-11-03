@@ -35,6 +35,7 @@ const WIDE: usize = 8;
 /// each power the XOR of its halves in the low lane for the Karatsuba
 /// middle product. 16-byte aligned so that no vector load splits a cache
 /// line.
+#[derive(Clone)]
 #[repr(C, align(16))]
 pub(super) struct Gcm {
     aes: Keys,

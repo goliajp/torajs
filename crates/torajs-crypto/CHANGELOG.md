@@ -80,6 +80,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Conversion traits beside the named methods: `From<[u8; 32]>` for
   `x25519::SecretKey`, `TryFrom<&[u8; 2 * ELEMENT_LEN]>` for the `p256` and
   `p384` `Signature`, and `AsRef<[u8]>` for every `SharedSecret`.
+- `Clone` for the secret-holding types that lacked it: the AEAD keys
+  `Aes128Gcm`, `Aes192Gcm`, `Aes256Gcm` and `ChaCha20Poly1305`, the
+  `x25519`, `p256` and `p384` `SecretKey` and `SharedSecret`. As with
+  `Hmac` and `Hkdf`, a clone holds its own copy of the secret and wipes it
+  when that copy drops.
+- Inherent `const fn new`, `update`, `chain` and `finish` on `Sha256`,
+  `Sha384` and `Sha512`, forwarding to `Digest`, so streaming hashing does
+  not need the trait in scope.
 
 ### Changed
 

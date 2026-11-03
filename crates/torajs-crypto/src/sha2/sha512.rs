@@ -107,8 +107,10 @@ macro_rules! sha512_family {
     ($name:ident, $iv:expr, $len:expr, $oid_last:expr, $oneshot:ident, $doc:literal, $abc:literal) => {
         #[doc = concat!("Streaming ", $doc, ".")]
         ///
+        /// The inherent `new`, `update`, `chain` and `finish` are the
+        /// [`Digest`] methods, callable without importing the trait.
+        ///
         /// ```
-        /// use torajs_crypto::Digest;
         #[doc = concat!("use torajs_crypto::sha2::{", stringify!($name), ", ", stringify!($oneshot), "};")]
         ///
         #[doc = concat!("let d = ", stringify!($name), "::new().chain(b\"ab\").chain(b\"c\").finish();")]
@@ -117,9 +119,35 @@ macro_rules! sha512_family {
         #[derive(Clone)]
         pub struct $name(Core);
 
+        impl $name {
+            /// Starts a new hash computation ([`Digest::new`]).
+            #[must_use]
+            pub const fn new() -> Self {
+                $name(Core::new($iv))
+            }
+
+            /// Absorbs `data` ([`Digest::update`]).
+            pub fn update(&mut self, data: &[u8]) {
+                <Self as Digest>::update(self, data);
+            }
+
+            /// Absorbs `data` and returns the state, for call chains
+            /// ([`Digest::chain`]).
+            #[must_use]
+            pub fn chain(self, data: &[u8]) -> Self {
+                <Self as Digest>::chain(self, data)
+            }
+
+            /// Pads the message and returns the digest ([`Digest::finish`]).
+            #[must_use]
+            pub fn finish(self) -> [u8; $len] {
+                <Self as Digest>::finish(self)
+            }
+        }
+
         impl Default for $name {
             fn default() -> Self {
-                $name(Core::new($iv))
+                Self::new()
             }
         }
 

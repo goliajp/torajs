@@ -31,6 +31,7 @@ const MAX_AUX_LEN: u64 = (1 << 61) - 1;
 // both variants live inline in the key: the crate has no allocator to box
 // the larger one with
 #[allow(clippy::large_enum_variant)]
+#[derive(Clone)]
 enum Engine {
     Soft(soft::Gcm),
     #[cfg(all(
@@ -69,6 +70,7 @@ macro_rules! engine {
 }
 
 /// A keyed AES-GCM instance shared by the three public key types.
+#[derive(Clone)]
 pub(super) struct Core {
     engine: Engine,
     dit: dit::Mode,

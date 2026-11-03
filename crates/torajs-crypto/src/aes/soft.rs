@@ -131,6 +131,7 @@ pub(crate) fn expand_key(key: &[u8]) -> ([u32; MAX_WORDS], usize) {
 }
 
 /// Round keys in bitsliced form: eight words per round.
+#[derive(Clone)]
 pub(crate) struct Keys {
     sk: [u64; 8 * (MAX_ROUNDS + 1)],
     rounds: usize,

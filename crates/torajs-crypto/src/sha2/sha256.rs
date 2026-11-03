@@ -138,8 +138,10 @@ fn process_block(h: &mut [u32; 8], block: &[u8; BLOCK_LEN]) {
 
 /// Streaming SHA-256.
 ///
+/// The inherent `new`, `update`, `chain` and `finish` are the [`Digest`]
+/// methods, callable without importing the trait.
+///
 /// ```
-/// use torajs_crypto::Digest;
 /// use torajs_crypto::sha2::{Sha256, sha256};
 ///
 /// let d = Sha256::new().chain(b"ab").chain(b"c").finish();
@@ -153,14 +155,40 @@ pub struct Sha256 {
     total_len: u64,
 }
 
-impl Default for Sha256 {
-    fn default() -> Self {
+impl Sha256 {
+    /// Starts a new hash computation ([`Digest::new`]).
+    #[must_use]
+    pub const fn new() -> Self {
         Sha256 {
             h: H0,
             buf: [0; BLOCK_LEN],
             buf_len: 0,
             total_len: 0,
         }
+    }
+
+    /// Absorbs `data` ([`Digest::update`]).
+    pub fn update(&mut self, data: &[u8]) {
+        <Self as Digest>::update(self, data);
+    }
+
+    /// Absorbs `data` and returns the state, for call chains
+    /// ([`Digest::chain`]).
+    #[must_use]
+    pub fn chain(self, data: &[u8]) -> Self {
+        <Self as Digest>::chain(self, data)
+    }
+
+    /// Pads the message and returns the digest ([`Digest::finish`]).
+    #[must_use]
+    pub fn finish(self) -> [u8; DIGEST_LEN] {
+        <Self as Digest>::finish(self)
+    }
+}
+
+impl Default for Sha256 {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
