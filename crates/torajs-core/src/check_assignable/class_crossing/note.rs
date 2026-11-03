@@ -11,8 +11,17 @@
 //! A cast compares nothing, so its object may lay the fields out in any
 //! order. The checker reads a class type resolved to its field struct
 //! too, so an object type that is some class's field struct, or that
-//! no interface declares, is not told apart as one.
+//! no interface declares, is not told apart as one, unless the class
+//! took it holding the class's fields in another order: it is noted
+//! then under `{}`, an object of no known layout.
+//!
+//! A pairing reached through an array's element or an object's field
+//! is an alias: the container stays reachable under its own type, and
+//! a store through the target's type (`ns.push(new N())` into a `P[]`
+//! seen as `N[]`) leaves an instance of the target where the source's
+//! type is read. Such a pairing of two classes is noted both ways.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 
 use super::{NOTES, TABLE, class_leaf, class_of, crossing};
@@ -25,7 +34,7 @@ use crate::check::Type;
 #[inline]
 pub(crate) fn note(to: &Type, from: &Type, class_structs: &HashMap<String, Type>) {
     if class_leaf(to) && object_leaf(from) {
-        note_pair(to, from, (class_structs, true));
+        note_pair(to, from, (class_structs, Lay::Leading, in_slot()));
     }
 }
 
@@ -33,13 +42,113 @@ pub(crate) fn note(to: &Type, from: &Type, class_structs: &HashMap<String, Type>
 #[inline]
 pub(crate) fn note_cast(to: &Type, from: &Type, class_structs: &HashMap<String, Type>) {
     if class_leaf(to) && object_leaf(from) {
-        note_pair(to, from, (class_structs, false));
+        note_pair(to, from, (class_structs, Lay::Unknown, in_slot()));
     }
+}
+
+thread_local! {
+    static SLOT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Run `f`, a comparison of an array's elements or an object's fields,
+/// with the pairings it notes taken as aliases.
+pub(crate) fn within_slot<R>(f: impl FnOnce() -> R) -> R {
+    let outer = SLOT.with(|s| s.replace(true));
+    let r = f();
+    SLOT.with(|s| s.set(outer));
+    r
+}
+
+/// Whether some member of a union takes a value, each member asked by
+/// `fits`. A member that takes it without noting a crossing is the one
+/// the value is (`N | P` holding a `P`), and the members tried before
+/// it note nothing; else the first member that takes it keeps its
+/// notes. When none does, every member's notes stay, for the refusal.
+pub(crate) fn union_fits<'t>(
+    members: impl IntoIterator<Item = &'t Type>,
+    mut fits: impl FnMut(&Type) -> bool,
+) -> bool {
+    let before = NOTES.with(|n| n.borrow().clone());
+    let mut taken = None;
+    let mut refused = before.clone();
+    for m in members {
+        let ok = fits(m);
+        let after = NOTES.with(|n| n.replace(before.clone()));
+        if !ok {
+            refused.crossings.extend(after.crossings);
+            refused.missing.extend(after.missing);
+        } else if after.crossings == before.crossings {
+            NOTES.with(|n| *n.borrow_mut() = after);
+            return true;
+        } else if taken.is_none() {
+            taken = Some(after);
+        }
+    }
+    let fit = taken.is_some();
+    NOTES.with(|n| *n.borrow_mut() = taken.unwrap_or(refused));
+    fit
+}
+
+/// Run `f`, a comparison that only asks whether a value would fit and
+/// admits nothing (a binding narrowed to the members its value fits),
+/// with whatever it notes dropped.
+pub(crate) fn quiet<R>(f: impl FnOnce() -> R) -> R {
+    let before = NOTES.with(|n| n.borrow().clone());
+    let r = f();
+    NOTES.with(|n| *n.borrow_mut() = before);
+    r
+}
+
+/// Whether the pairing under comparison is an array's element or an
+/// object's field.
+pub(crate) fn in_slot() -> bool {
+    SLOT.with(Cell::get)
+}
+
+/// [`note`] for an object admitted into the class type `to` holding
+/// the class's fields in another order than the class lays them out.
+pub(crate) fn note_anywhere(to: &Type, from: &Type, class_structs: &HashMap<String, Type>) {
+    note_pair(to, from, (class_structs, Lay::Anywhere, in_slot()));
+}
+
+/// Whether `t` names a declared class.
+pub(crate) fn declared(t: &Type) -> bool {
+    class_of(t).is_some_and(|c| TABLE.with(|tb| tb.borrow().parents.contains_key(c)))
+}
+
+/// The inner type of `written`, one array or nullable layer as the
+/// program wrote it, when that holds a declared class; else `resolved`,
+/// the same inner type with the class read as its field struct.
+pub(crate) fn written_inner<'a>(written: &'a Type, resolved: &'a Type) -> &'a Type {
+    match written {
+        Type::Nullable(w) | Type::Array(w) if declared_leaf(w) => w,
+        _ => resolved,
+    }
+}
+
+/// Whether `t` names a declared class under arrays and nullables.
+pub(crate) fn declared_leaf(mut t: &Type) -> bool {
+    while let Type::Array(i) | Type::Nullable(i) = t {
+        t = i;
+    }
+    declared(t)
+}
+
+/// What an admission tells of where the object holds the class's
+/// fields.
+#[derive(Clone, Copy, PartialEq)]
+enum Lay {
+    /// first, in the class's order (the struct rule compared them)
+    Leading,
+    /// nothing (a cast)
+    Unknown,
+    /// in another order (the struct rule found them by name)
+    Anywhere,
 }
 
 /// Whether `t` is a class or object type under arrays and nullables.
 #[inline]
-fn object_leaf(mut t: &Type) -> bool {
+pub(crate) fn object_leaf(mut t: &Type) -> bool {
     loop {
         match t {
             Type::Array(i) | Type::Nullable(i) => t = i,
@@ -49,11 +158,14 @@ fn object_leaf(mut t: &Type) -> bool {
     }
 }
 
-fn note_pair(to: &Type, from: &Type, how: (&HashMap<String, Type>, bool)) {
+/// The layouts, what the admission tells of the layout, and whether
+/// the pairing is an alias (an element or a field).
+type How<'a> = (&'a HashMap<String, Type>, Lay, bool);
+
+fn note_pair(to: &Type, from: &Type, how: How<'_>) {
     match (to, from) {
-        (Type::Array(t), Type::Array(f)) | (Type::Nullable(t), Type::Nullable(f)) => {
-            return note_pair(t, f, how);
-        }
+        (Type::Array(t), Type::Array(f)) => return note_pair(t, f, (how.0, how.1, true)),
+        (Type::Nullable(t), Type::Nullable(f)) => return note_pair(t, f, how),
         (Type::Nullable(t), f) => return note_pair(t, f, how),
         // a cast of a nullable value (`m.get(k) as N`) stands for the
         // value it holds when it is not null
@@ -70,7 +182,12 @@ fn note_pair(to: &Type, from: &Type, how: (&HashMap<String, Type>, bool)) {
     let table = TABLE.with(|t| t.borrow().clone());
     let sources = match class_of(from) {
         Some(f) if table.parents.contains_key(f) => match crossing(&table, to, f) {
-            Some(_) => vec![f.to_string()],
+            Some(_) => {
+                if how.2 && crossing(&table, f, to).is_some() {
+                    note_crossing(f, [to.to_string()]);
+                }
+                vec![f.to_string()]
+            }
             None => return,
         },
         _ if table.parents.contains_key(to) => {
@@ -83,9 +200,12 @@ fn note_pair(to: &Type, from: &Type, how: (&HashMap<String, Type>, bool)) {
         }
         _ => return,
     };
-    if sources.is_empty() {
-        return;
+    if !sources.is_empty() {
+        note_crossing(to, sources);
     }
+}
+
+fn note_crossing(to: &str, sources: impl IntoIterator<Item = String>) {
     NOTES.with(|n| {
         let mut n = n.borrow_mut();
         n.crossings
@@ -95,24 +215,31 @@ fn note_pair(to: &Type, from: &Type, how: (&HashMap<String, Type>, bool)) {
     });
 }
 
+/// Whether an alias may hold the class `to`'s fields in another order
+/// than `from` does: `from` is a class too, and is noted both ways. An
+/// object type keeps its fields where its own readers expect them.
+pub(crate) fn reorders_both_ways(to: &Type, from: &Type) -> bool {
+    declared(to) && declared(from)
+}
+
 /// The name a value of the named object type `from` is noted under when
 /// it may be an object of no class.
-fn object_source(
-    from: &Type,
-    (class_structs, laid): (&HashMap<String, Type>, bool),
-) -> Option<String> {
+fn object_source(from: &Type, (class_structs, lay, _): How<'_>) -> Option<String> {
     let name = match from {
         Type::ClassRef(n) => n.clone(),
         Type::Struct(_) => {
-            let name = crate::iface_witness::iface_name(from)?;
-            if class_structs.values().any(|s| s == from) {
-                return None;
+            let name = crate::iface_witness::iface_name(from)
+                .filter(|_| !class_structs.values().any(|s| s == from));
+            match (name, lay) {
+                (Some(name), _) => name,
+                (None, Lay::Anywhere) => String::new(),
+                (None, _) => return None,
             }
-            name
         }
         _ => return None,
     };
-    Some(format!("{{{name}{}}}", if laid { "=" } else { "" }))
+    let laid = if lay == Lay::Leading { "=" } else { "" };
+    Some(format!("{{{name}{laid}}}"))
 }
 
 /// For a source noted behind a class: `None` when it is a class, else

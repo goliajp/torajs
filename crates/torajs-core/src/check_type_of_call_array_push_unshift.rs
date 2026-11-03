@@ -96,7 +96,7 @@ pub(crate) fn try_match(
             || aty == Type::Any
             || crate::check_assignable::is_assignable_to(&inner, &aty)
             || crate::iface_witness::class_admit(&inner, &aty) == Some(true)
-            || crate::check_assignable::class_crossing::class_pair(&inner, &aty)
+            || crate::check_assignable::class_crossing::declared_leaf(&inner)
                 && crate::check_assignable::is_assignable_to_resolved(
                     &inner,
                     &aty,
