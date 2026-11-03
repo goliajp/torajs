@@ -119,7 +119,7 @@ pub(super) fn lower_regular_field(
 
 /// The member `name` set to `v` of type `ty`, a later spelling of a
 /// name replacing the earlier one in place.
-fn place(
+pub(crate) fn place(
     name: &PropKey,
     ty: Type,
     v: Operand,

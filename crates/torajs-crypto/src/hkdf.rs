@@ -11,7 +11,8 @@
 //!
 //! let prk = Hkdf::<Sha256>::extract(b"salt", b"secret");
 //! let mut key = [0u8; 16];
-//! prk.expand(b"handshake key", &mut key).unwrap();
+//! prk.expand(b"handshake key", &mut key)?;
+//! # Ok::<(), torajs_crypto::hkdf::InvalidLength>(())
 //! ```
 #![forbid(unsafe_code)]
 
@@ -24,7 +25,7 @@ use crate::hmac::Hmac;
 /// The requested length is not allowed: an output longer than
 /// `255 * OUTPUT_LEN` bytes, or a pseudorandom key whose length is not
 /// `OUTPUT_LEN`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct InvalidLength;
 
 impl fmt::Display for InvalidLength {

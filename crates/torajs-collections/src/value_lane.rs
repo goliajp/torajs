@@ -28,7 +28,7 @@ unsafe extern "C" {
 
 /// Mirror of `torajs_rc::F64_UNDEF_SENTINEL_BITS` (this crate does not
 /// depend on torajs-rc; same replication as torajs-meta's copy).
-const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FFC_0000_0000_000A;
+const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FF4_0000_0000_000A;
 
 /// Mark a freshly created Map as the store of a `Map<K, number>`
 /// binding.
@@ -147,4 +147,21 @@ pub unsafe extern "C" fn __torajs_map_iter_step_f64(iter_p: *mut c_void, out: *m
         (*it).cursor = n_used as i64;
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // a miss hands the sentinel back bit-for-bit, never as an ordinary NaN
+    #[test]
+    fn a_miss_answers_the_sentinel_bits() {
+        unsafe {
+            let m = crate::create::__torajs_map_create();
+            let got = core::hint::black_box(__torajs_map_get_f64(m, ANY_I64 as i64, 5));
+            assert_eq!(got.to_bits(), F64_UNDEF_SENTINEL_BITS);
+            let got = core::hint::black_box(__torajs_map_entry_get_f64(m, -1));
+            assert_eq!(got.to_bits(), F64_UNDEF_SENTINEL_BITS);
+        }
+    }
 }

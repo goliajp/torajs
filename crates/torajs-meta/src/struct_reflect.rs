@@ -96,7 +96,7 @@ const VALUE_UNDEFINED_IMM: u64 = 0x0A;
 /// The F64 spelling of `undefined` — mirror of torajs-rc
 /// `undef_f64::F64_UNDEF_SENTINEL_BITS` (this crate declares its
 /// torajs-rc needs as externs; the two constants must agree).
-const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FFC_0000_0000_000A;
+const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FF4_0000_0000_000A;
 
 /// Byte offset of the `class_tag` u32 inside a `Tag::Obj` instance —
 /// right after the 8-byte universal heap header (mirror

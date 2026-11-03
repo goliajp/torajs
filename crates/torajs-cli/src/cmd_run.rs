@@ -44,7 +44,8 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     // them (crash triage builds with `tr build --no-strip`), and leaving
     // them out takes the per-member symbol listing and the whole member
     // string table off every run
-    let cfg = build_link_config::<MachO, Arm64>(&ssa_module, TORAJS_RUNTIME_IMAGE, false, true);
+    let cfg =
+        build_link_config::<MachO, Arm64>(MachO, &ssa_module, TORAJS_RUNTIME_IMAGE, false, true);
 
     let bytes = match link_to_exec_with_archives(&cfg) {
         Ok(b) => b,

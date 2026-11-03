@@ -30,7 +30,7 @@ fn shdr(name: u32, kind: u32, flags: u64, offset: usize, size: usize) -> Elf64Sh
 /// An AArch64 `ET_REL` with `.text` (two instructions), its `.rela.text`
 /// of `relocs` against symbol 2, and a symbol table holding a section
 /// symbol, a defined global `f` and an undefined global `g`.
-fn object(relocs: &[(u64, u32)]) -> Vec<u8> {
+pub(crate) fn object(relocs: &[(u64, u32)]) -> Vec<u8> {
     let shstr = b"\0.text\0.rela.text\0.symtab\0.strtab\0.shstrtab\0";
     let strtab = b"\0f\0g\0";
     let mut syms = Vec::new();
@@ -120,7 +120,7 @@ fn object(relocs: &[(u64, u32)]) -> Vec<u8> {
     body
 }
 
-fn member(data: &[u8]) -> ArMember<'_> {
+pub(crate) fn member(data: &[u8]) -> ArMember<'_> {
     ArMember {
         name: MemberName::new("m.o"),
         data,
@@ -185,14 +185,14 @@ fn refuses_tls_outside_local_exec_and_names_the_member() {
 }
 
 #[test]
-fn refuses_a_non_aarch64_object() {
+fn refuses_an_object_for_another_machine() {
     let mut o = object(&[]);
-    o[18] = 62; // EM_X86_64
+    o[18] = 3; // EM_386
     assert_eq!(
         ElfMemberObj::parse(member(&o)).unwrap_err(),
-        ElfMemberError::NotAarch64Object {
+        ElfMemberError::UnsupportedObject {
             kind: ET_REL,
-            machine: 62
+            machine: 3
         }
     );
 }

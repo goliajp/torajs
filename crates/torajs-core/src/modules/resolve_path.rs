@@ -96,7 +96,7 @@ fn find(base_dir: &Path, source: &str, conditions: &[&str]) -> Result<Option<Pat
     let mut joined: PathBuf = match spec {
         Ok(Specifier::Relative(rel)) => lexical(&base_dir.join(rel)),
         Ok(Specifier::Absolute(abs)) => lexical(Path::new(abs)),
-        Ok(Specifier::Builtin(name)) => return Err(builtin_unsupported(source, name)),
+        Ok(Specifier::Builtin(name)) => return builtin(source, name).map(Some),
         Ok(Specifier::Url(_)) => {
             return Err(format!(
                 "import {source}: URL specifiers are not supported yet"
@@ -111,7 +111,7 @@ fn find(base_dir: &Path, source: &str, conditions: &[&str]) -> Result<Option<Pat
             };
             return match found {
                 Ok(Module::File(file)) => compiled(source, PathBuf::from(file)).map(Some),
-                Ok(Module::Builtin(name)) => Err(builtin_unsupported(source, &name)),
+                Ok(Module::Builtin(name)) => builtin(source, &name).map(Some),
                 Ok(other) => Err(format!(
                     "import {source}: resolved to {other:?}, not supported yet"
                 )),
@@ -137,8 +137,11 @@ pub(super) fn utf8<'p>(path: &'p Path, source: &str) -> Result<&'p str, String> 
         .ok_or_else(|| format!("import {source}: {} is not UTF-8", path.display()))
 }
 
-fn builtin_unsupported(source: &str, name: &str) -> String {
-    format!("import {source}: built-in module node:{name} is not supported yet")
+/// The virtual path a built-in module loads under; one tr does not
+/// implement is an error naming it.
+fn builtin(source: &str, name: &str) -> Result<PathBuf, String> {
+    super::load_builtin::builtin_module_path(name)
+        .ok_or_else(|| format!("import {source}: built-in module node:{name} is not supported yet"))
 }
 
 /// The canonical path of a found file tr compiles; a file of another

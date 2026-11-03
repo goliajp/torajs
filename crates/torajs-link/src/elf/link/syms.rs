@@ -7,15 +7,13 @@ use std::collections::{HashMap, HashSet};
 
 use super::ElfLinkError;
 use super::layout::Layout;
-use super::patch::Target;
+use super::patch::{Target, got_slot_addend};
 use super::pool::{Pool, SymRef};
 use super::reach::{Live, SymKey};
 use crate::fn_addr_syms::parse_fn_addr_alias;
 use crate::format::Elf64;
 use crate::link_config::LinkConfig;
-use crate::member_record::{
-    RelocKind, RelocRecord, RelocTarget, SectionKind, SymbolPlace, SymbolScope,
-};
+use crate::member_record::{RelocRecord, RelocTarget, SectionKind, SymbolPlace, SymbolScope};
 use crate::resolve::SymLookup;
 
 pub struct Syms<'l, 'a> {
@@ -156,14 +154,14 @@ impl<'l, 'a> Syms<'l, 'a> {
         let s = self.pool.symbol(key);
         let tls = s.is_tls
             || matches!(s.place, SymbolPlace::Section { ordinal, .. } if self.is_tls_section(member, ordinal));
-        if matches!(r.kind, RelocKind::GotPageHi21 | RelocKind::GotPageLo12) {
+        if let Some(a) = got_slot_addend(r.kind, r.addend) {
             let k = match (s.place, s.scope) {
                 (_, SymbolScope::Local) if s.place != SymbolPlace::Undefined => SymKey::Local(key),
                 _ => SymKey::Named(s.name),
             };
             let addr = self
                 .layout
-                .got_slot_vaddr((k, r.addend))
+                .got_slot_vaddr((k, a))
                 .ok_or_else(|| unresolved(s.name))?;
             return Ok(Target { addr, tls });
         }

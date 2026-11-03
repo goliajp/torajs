@@ -30,6 +30,7 @@ use crate::{Error, UnixTime, oid};
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Cert<'a> {
+    der: &'a [u8],
     tbs: &'a [u8],
     serial: &'a [u8],
     signature_algorithm: &'a [u8],
@@ -119,6 +120,7 @@ impl<'a> Cert<'a> {
             r.read_optional(Tag::context_primitive(1))?;
             r.read_optional(Tag::context_primitive(2))?;
             let mut cert = Cert {
+                der,
                 tbs,
                 serial,
                 signature_algorithm,
@@ -174,6 +176,14 @@ impl<'a> Cert<'a> {
             *slot = Some(value);
         }
         Ok(())
+    }
+
+    /// The whole DER encoding of the certificate: the input of
+    /// [`parse`](Self::parse), for a caller that keeps a copy of it
+    /// beyond the borrow.
+    #[must_use]
+    pub const fn der(&self) -> &'a [u8] {
+        self.der
     }
 
     /// The whole DER encoding of `tbsCertificate`: the bytes the

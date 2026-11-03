@@ -5,7 +5,7 @@ use std::path::Path;
 use crate::ast::{Ast, Expr, Stmt};
 
 use super::ENTRY_DEFAULT;
-use crate::modules::{is_builtin_module_source, resolve_path};
+use crate::modules::resolve_path;
 
 /// The entry's own export faces, in source order: exported name → the
 /// entry's own local binding. Its `export default <expr>` has no
@@ -97,9 +97,7 @@ pub(super) fn entry_own_faces(
         else {
             continue;
         };
-        if is_builtin_module_source(source)
-            || resolve_path(entry_dir, source, conditions)? != entry_path
-        {
+        if resolve_path(entry_dir, source, conditions)? != entry_path {
             continue;
         }
         for (orig, face) in named {

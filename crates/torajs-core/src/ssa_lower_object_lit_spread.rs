@@ -13,6 +13,7 @@ use crate::ast::{ExprId, PropKey};
 use crate::check::Type as CType;
 use crate::ssa::{BinOp, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::{LowerCtx, OBJ_HEADER_SIZE};
+use crate::ssa_lower_object_lit::{make_way, place};
 
 /// `omit` — the destructuring-rest desugar's excluded keys
 /// (chunk 707, decoded from the `__spread_omit__:` sentinel);
@@ -33,6 +34,7 @@ pub(crate) fn unfold_spread(
     field_tys: &mut Vec<(PropKey, Type)>,
     field_vals: &mut Vec<Operand>,
     absent: &mut Vec<(PropKey, Operand)>,
+    displaced: &mut Vec<(Operand, Type)>,
 ) -> (Operand, crate::ssa::StructId) {
     crate::ssa_lower_iface::refuse_spread(ctx, eid);
     let src_op = ctx.lower_expr(eid);
@@ -104,14 +106,9 @@ pub(crate) fn unfold_spread(
         };
         if !deletable && !may_be_absent(ctx, eid, &name) {
             absent.retain(|(n, _)| *n != name);
+            make_way((&mut *field_tys, &mut *field_vals), &name, displaced);
         }
-        if let Some(pos) = field_tys.iter().position(|(k, _)| *k == name) {
-            field_tys[pos] = (name, ty);
-            field_vals[pos] = val;
-        } else {
-            field_tys.push((name, ty));
-            field_vals.push(val);
-        }
+        place(&name, ty, val, field_tys, field_vals);
     }
     (src_op, sid)
 }

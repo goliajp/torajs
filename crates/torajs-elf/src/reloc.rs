@@ -72,8 +72,9 @@ pub const R_AARCH64_TLSDESC_ADD_LO12: u32 = 564;
 /// TLS descriptor: marks the `BLR` to the resolver.
 pub const R_AARCH64_TLSDESC_CALL: u32 = 569;
 
-/// The TLS access model a relocation type belongs to (AAELF64 §5.7.11
-/// - §5.7.15).
+/// The TLS access model a relocation type belongs to (AAELF64
+/// §5.7.11 to §5.7.15; for x86-64 see [`x86_64_tls_model`]). The
+/// ranges below are the AArch64 types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TlsModel {
     /// `__tls_get_addr` through a GOT pair (512-516).

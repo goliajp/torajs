@@ -32,6 +32,23 @@ pub(super) fn seed_requests(
     ),
     String,
 > {
+    // a requested module may import the entry back, and reads its
+    // declarations by name the way the entry reads a module's
+    let requests = ast.dyn_import_present
+        || ast.stmts.iter().any(|s| {
+            matches!(
+                s,
+                Stmt::ImportDecl { .. }
+                    | Stmt::ExportDecl {
+                        source: Some(_),
+                        ..
+                    }
+            )
+        });
+    if requests {
+        let stmts = std::mem::take(&mut ast.stmts);
+        ast.stmts = super::split_decls::split_declarations(ast, stmts);
+    }
     if !entry.is_some_and(super::declaration::is_javascript) {
         let exprs = 0..ast.exprs.len();
         (ast.declared_faces).typescript_source(exprs, &ast.exprs, &ast.stmts);
@@ -127,6 +144,7 @@ impl ResolveState {
         conditions: &[&str],
     ) -> Result<(Vec<Stmt>, usize, PathBuf, deconflict::LibTableDelta), String> {
         let loaded = self.load_section(ast, target_path, base_dir)?;
+        (self.ns.exports).note(target_path, &loaded.0, &loaded.2, conditions);
         super::load_json::json_requests::check(&loaded.0, &loaded.2, conditions)?;
         Ok(loaded)
     }
@@ -147,7 +165,7 @@ impl ResolveState {
                 self.undeclared.insert(path.to_path_buf());
             }
         }
-        load_lib_section(
+        let loaded = load_lib_section(
             ast,
             path,
             base_dir,
@@ -155,7 +173,11 @@ impl ResolveState {
             &mut self.closure_paths,
             &mut self.closure_files,
             &mut self.declared_faces,
-        )
+        )?;
+        if super::load_builtin::is_builtin(path) {
+            self.builtin_exprs.push(loaded.1..ast.exprs.len());
+        }
+        Ok(loaded)
     }
 }
 
@@ -182,8 +204,7 @@ pub(super) fn load_lib_section(
             closure_files,
         );
     }
-    let src_text = std::fs::read_to_string(target_path)
-        .map_err(|e| format!("import {}: {e}", target_path.display()))?;
+    let (src_text, is_file) = super::load_builtin::module_text(target_path)?;
     // A requested module that fails to parse is a SyntaxError of the
     // link phase (ParseModule fails, the whole graph fails —
     // §16.2.1.5); the resolver's own marker composes the reject the
@@ -197,6 +218,7 @@ pub(super) fn load_lib_section(
         )
     })?;
     let lib_expr_offset = ast.exprs.len();
+    let entry_type_spans = ast.type_ann_spans.len();
     // Knife D — snapshot the name-keyed class tables around the lib's
     // parse: the diff tells the census which rows THIS file wrote, so
     // a class rename can split rows that a same-named entry class
@@ -232,9 +254,14 @@ pub(super) fn load_lib_section(
     for sp in ast.expr_spans[lib_expr_offset..].iter_mut() {
         *sp = lexer::Span { start: 0, end: 0 };
     }
-    if closure_paths.insert(target_path.to_path_buf()) {
+    // the type annotations erased out of a function's source text are
+    // spans of the entry's text too
+    ast.type_ann_spans.truncate(entry_type_spans);
+    // a built-in module has no file an edit could change
+    if is_file && closure_paths.insert(target_path.to_path_buf()) {
         closure_files.push((target_path.to_path_buf(), src_text.into_bytes()));
     }
+    // a built-in module's `node:fs` has an empty parent; it requests nothing
     let target_dir = target_path
         .parent()
         .map(Path::to_path_buf)
@@ -244,25 +271,9 @@ pub(super) fn load_lib_section(
     // import bindings are runtime TypeErrors like the entry's; judged
     // on the library's own arena range while its spellings are still
     // the source's.
-    let mut import_bindings: HashSet<String> = HashSet::new();
-    for s in &lib_section {
-        if let Stmt::ImportDecl {
-            named,
-            default,
-            namespace,
-            ..
-        } = s
-        {
-            for (orig, alias) in named {
-                import_bindings.insert(alias.as_deref().unwrap_or(orig).to_string());
-            }
-            import_bindings.extend(default.iter().cloned());
-            import_bindings.extend(namespace.iter().cloned());
-        }
-    }
     super::static_resolution::reject_import_binding_writes(
         ast,
-        &import_bindings,
+        &super::static_resolution::import_binding_names(&lib_section),
         lib_expr_offset..ast.exprs.len(),
     );
     // §14.8.1 / §14.9.1 — this module's own `break` / `continue`
@@ -282,7 +293,7 @@ pub(super) fn load_lib_section(
             target_path.display()
         ));
     }
-    let mut lib_section = lib_section;
+    let mut lib_section = super::split_decls::split_declarations(ast, lib_section);
     let faces = super::declaration::faces_for(
         ast,
         &mut lib_section,

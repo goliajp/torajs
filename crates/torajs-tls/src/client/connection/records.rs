@@ -1,0 +1,223 @@
+//! Received records, one at a time, and the records the client owes the
+//! server: a `KeyUpdate`, its `close_notify`, the alert for an error.
+
+use core::ops::Range;
+
+use super::buffers::RecvBuf;
+use super::handshake::{self, key_update_message};
+use super::state::{Closing, Link, State, key_worn_out};
+use crate::alert::{Alert, AlertDescription, AlertLevel};
+use crate::client::ServerCertVerifier;
+use crate::codec::split_handshake_message;
+use crate::error::Error;
+use crate::record::{ContentType, HEADER_LEN, RecordHeader};
+
+/// Processes the record at the start of the unprocessed bytes. `false`
+/// when there is nothing to process: no whole record yet, application
+/// data waiting to be read, or the server's `close_notify` received.
+pub(super) fn step<'c, V: ServerCertVerifier>(
+    state: &mut State<'c, V>,
+    link: &mut Link<'c, '_>,
+    recv: &mut RecvBuf<'_>,
+) -> Result<bool, Error> {
+    if link.peer_closed || !recv.plain.is_empty() {
+        return Ok(false);
+    }
+    let Some(head) = recv.buf[recv.start..recv.end].first_chunk::<HEADER_LEN>() else {
+        return Ok(false);
+    };
+    let header = RecordHeader::parse(head)?;
+    let record_end = recv.start + header.record_len();
+    if record_end > recv.buf.len() {
+        return Err(Error::BufferTooSmall);
+    }
+    if record_end > recv.end {
+        return Ok(false);
+    }
+    if header.content_type() == ContentType::ChangeCipherSpec {
+        // between the parts of a handshake message (§5.1)
+        if recv.hs != 0 {
+            return Err(Error::UnexpectedMessage);
+        }
+        change_cipher_spec(state, &header, recv.buf[record_end - 1])?;
+        recv.skip_record(record_end);
+        return Ok(true);
+    }
+    let (content_type, content) = open(link, recv, &header, record_end)?;
+    request_update_if_worn(state, link);
+    // other records may not come between the parts of a handshake message
+    // (§5.1)
+    if content_type != ContentType::Handshake && recv.hs != 0 {
+        return Err(Error::UnexpectedMessage);
+    }
+    match content_type {
+        ContentType::Handshake => {
+            recv.append_handshake(content, record_end);
+            handshake_messages(state, link, recv)?;
+        }
+        ContentType::Alert => {
+            let alert = Alert::parse(&recv.buf[content])?;
+            recv.skip_record(record_end);
+            received_alert(state, link, alert)?;
+        }
+        ContentType::ApplicationData if state.is_traffic() => {
+            recv.start = record_end;
+            if content.is_empty() {
+                recv.compact();
+            } else {
+                recv.plain = content;
+            }
+        }
+        // premature application data, or a type open never returns
+        _ => return Err(Error::UnexpectedMessage),
+    }
+    Ok(true)
+}
+
+/// The content type and the range of the content of the record at
+/// `recv.start`: opened in place under the server's key once there is
+/// one, else checked as an unprotected record (§5.1, §5.2).
+fn open(
+    link: &mut Link<'_, '_>,
+    recv: &mut RecvBuf<'_>,
+    header: &RecordHeader,
+    record_end: usize,
+) -> Result<(ContentType, Range<usize>), Error> {
+    let start = recv.start;
+    match &mut link.rx {
+        None => {
+            header.check_plaintext()?;
+            Ok((header.content_type(), start + HEADER_LEN..record_end))
+        }
+        Some(rx) => {
+            let opened = rx.open(&mut recv.buf[start..record_end])?;
+            let range = opened.range();
+            Ok((
+                opened.content_type(),
+                start + range.start..start + range.end,
+            ))
+        }
+    }
+}
+
+/// Reads every whole handshake message received so far.
+fn handshake_messages<'c, V: ServerCertVerifier>(
+    state: &mut State<'c, V>,
+    link: &mut Link<'c, '_>,
+    recv: &mut RecvBuf<'_>,
+) -> Result<(), Error> {
+    while let Some((message, _)) = split_handshake_message(&recv.buf[..recv.hs]) {
+        let len = message.len();
+        // checked first, so that nothing is sent in answer to the message
+        if len != recv.hs && handshake::ends_record(state, message[0]) {
+            return Err(Error::UnexpectedMessage);
+        }
+        handshake::read(state, link, message)?;
+        recv.consume_handshake(len);
+    }
+    Ok(())
+}
+
+/// A dummy `change_cipher_spec` is dropped from the first `ClientHello`
+/// up to the server's `Finished`; any other is refused (§5).
+fn change_cipher_spec<V>(
+    state: &State<'_, V>,
+    header: &RecordHeader,
+    byte: u8,
+) -> Result<(), Error> {
+    if !state.is_handshaking() {
+        return Err(Error::UnexpectedContentType);
+    }
+    header.check_plaintext()?;
+    if byte != 1 {
+        return Err(Error::BadChangeCipherSpec);
+    }
+    Ok(())
+}
+
+/// `close_notify` once the handshake is complete ends the reading side;
+/// `user_canceled` is followed by a `close_notify` (§6.1); every other
+/// alert, whatever its level, is an error that ends the connection (§6).
+fn received_alert<V>(
+    state: &State<'_, V>,
+    link: &mut Link<'_, '_>,
+    alert: Alert,
+) -> Result<(), Error> {
+    match alert.description() {
+        AlertDescription::CloseNotify if state.is_traffic() => {
+            link.peer_closed = true;
+            Ok(())
+        }
+        AlertDescription::UserCanceled => Ok(()),
+        description => Err(Error::PeerAlert(description)),
+    }
+}
+
+/// Asks the server for a new key once the one it sends under nears its
+/// limit (§5.5), at most once per key.
+fn request_update_if_worn<V>(state: &State<'_, V>, link: &mut Link<'_, '_>) {
+    let (Some(rx), Some(suite)) = (&link.rx, link.suite) else {
+        return;
+    };
+    if state.is_traffic()
+        && link.closing == Closing::Open
+        && !link.rx_update_requested
+        && key_worn_out(rx, suite.aead())
+    {
+        link.key_update = Some(true);
+        link.rx_update_requested = true;
+    }
+}
+
+/// Writes what the client owes, as far as the send buffer has room: the
+/// alert of a failed connection, behind the dummy `change_cipher_spec`
+/// when that is still due, after which its write key is dropped;
+/// else a `KeyUpdate` (then switches to the next key), then
+/// `close_notify`.
+pub(super) fn flush<V>(state: &mut State<'_, V>, link: &mut Link<'_, '_>) -> Result<(), Error> {
+    if let State::Failed(_) = state {
+        // in the compatibility mode the first protected record the client
+        // sends follows the dummy change_cipher_spec (§D.4), an alert as
+        // much as its second flight; without room for it the alert waits
+        if let Some(description) = link.alert_due
+            && (link.tx.is_none() || link.send_ccs_if_due().is_ok())
+        {
+            let alert = Alert::fatal(description).encode();
+            // the connection has failed already: an alert that cannot be
+            // protected is not sent
+            if link.send.put(link.tx.as_mut(), ContentType::Alert, &alert) != Ok(false) {
+                link.alert_due = None;
+            }
+        }
+        // the write key is kept only for an alert still waiting for room
+        if link.alert_due.is_none() {
+            link.tx = None;
+        }
+        return Ok(());
+    }
+    if !state.is_traffic() {
+        return Ok(());
+    }
+    if let Some(request) = link.key_update {
+        let message = key_update_message(request);
+        if !link
+            .send
+            .put(link.tx.as_mut(), ContentType::Handshake, &message)?
+        {
+            return Ok(());
+        }
+        link.key_update = None;
+        link.answer_due = false;
+        link.tx = state.next_client_key(link.cpu);
+    }
+    if link.closing == Closing::Due {
+        let alert = Alert::new(AlertLevel::Warning, AlertDescription::CloseNotify).encode();
+        if link
+            .send
+            .put(link.tx.as_mut(), ContentType::Alert, &alert)?
+        {
+            link.closing = Closing::Sent;
+        }
+    }
+    Ok(())
+}

@@ -314,7 +314,7 @@ pub(crate) mod sfi_safe;
 mod sig_thunk;
 mod sloppy_implicit_globals;
 pub(crate) mod sloppy_this_prologue;
-mod source_dunder_idents;
+pub(crate) mod source_dunder_idents;
 mod split_length_only;
 mod spread_callee_wrap;
 mod spread_method_demote;
@@ -407,7 +407,7 @@ pub use forwarders::synthesize_forwarders;
 pub(crate) use forwarders::{push_gen_argv_spread, split_gen_argv_tail};
 pub use forwarders_object::{synthesize_fn_to_closure_forwarders, tag_struct_field_closure_types};
 pub(crate) use free_vars::is_global_name as free_vars_is_global_name;
-pub(crate) use free_vars::{foreign_ref_sites, free_idents_of_stmt, top_ref_sites};
+pub(crate) use free_vars::{foreign_ref_sites, free_idents_of_stmt, top_ref_frames, top_ref_sites};
 pub use gen_fn_expr::{GenEnvInfo, GenFnExprInfo, GenFnExprKind, gen_env_methods_by_wrapper};
 pub use globalthis_member::desugar_globalthis_members;
 pub use goal_triage::{
@@ -439,7 +439,7 @@ pub(crate) use lift_arrow_fns::{
     method_owner_is_in_chain, retag_field_fn_ann, rewrite_this_in_ann,
 };
 pub use module_ns_members::desugar_module_ns_members;
-pub use module_passes::{desugar_builtin_imports, rename_user_main, unwrap_exports};
+pub use module_passes::{lower_builtin_wrapper_calls, rename_user_main, unwrap_exports};
 pub(crate) use named_eval::collect_named_eval_positions;
 pub use namedfn_this_value::promote_this_fn_values;
 pub use nested_fns::desugar_nested_fns;

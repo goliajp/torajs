@@ -13,7 +13,7 @@
 //! entry's `r`.
 
 use crate::ast::{Ast, Expr, ExprId, Stmt};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Does any OTHER statement of the lib — or any arrow value in the
 /// lib's arena slice — rebind `name`? True means the blind arena
@@ -127,4 +127,16 @@ pub(super) fn rewrite_lib_ref_sites(
             _ => {}
         }
     }
+}
+
+/// Every name the library's code reads as a value: the identifiers in
+/// its arena slice, and the classes it constructs (`New` names its
+/// class in a String field, as in [`rewrite_lib_refs`]).
+pub(super) fn read_names(ast: &Ast, lib_expr_offset: usize) -> HashSet<String> {
+    (ast.exprs[lib_expr_offset..].iter())
+        .filter_map(|e| match e {
+            Expr::Ident(n) | Expr::New { class_name: n, .. } => Some(n.clone()),
+            _ => None,
+        })
+        .collect()
 }

@@ -8,6 +8,7 @@
 //! use torajs_crypto::rand::{EntropyError, EntropySource};
 //! use torajs_crypto::sha2::sha384;
 //!
+//! # fn main() -> Result<(), Box<dyn core::error::Error>> {
 //! # struct Counter(u8);
 //! # impl EntropySource for Counter {
 //! #     fn fill(&mut self, buf: &mut [u8]) -> Result<(), EntropyError> {
@@ -19,21 +20,23 @@
 //! #     }
 //! # }
 //! # let mut rng = Counter(0);
-//! let alice = SecretKey::generate(&mut rng).unwrap();
-//! let bob = SecretKey::generate(&mut rng).unwrap();
+//! let alice = SecretKey::generate(&mut rng)?;
+//! let bob = SecretKey::generate(&mut rng)?;
 //! let to_bob = alice.public_key().to_sec1_uncompressed();
 //! let to_alice = bob.public_key().to_sec1_uncompressed();
-//! let k1 = alice.agree(&PublicKey::from_sec1(&to_alice).unwrap());
-//! let k2 = bob.agree(&PublicKey::from_sec1(&to_bob).unwrap());
+//! let k1 = alice.agree(&PublicKey::from_sec1(&to_alice)?);
+//! let k2 = bob.agree(&PublicKey::from_sec1(&to_bob)?);
 //! assert_eq!(k1.as_bytes(), k2.as_bytes());
 //!
 //! // a DER signature from a certificate or a TLS CertificateVerify
 //! # let der = [0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01];
-//! let sig = Signature::from_der(&der).unwrap();
+//! let sig = Signature::from_der(&der)?;
 //! assert!(alice.public_key().verify(&sha384(b"message"), &sig).is_err());
 //!
-//! let sig = alice.sign(&sha384(b"message"), &mut rng).unwrap();
+//! let sig = alice.sign(&sha384(b"message"), &mut rng)?;
 //! assert!(alice.public_key().verify(&sha384(b"message"), &sig).is_ok());
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! Points are added with complete projective formulas, and both scalar

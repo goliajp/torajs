@@ -33,6 +33,31 @@ mod writer;
 
 pub use writer::Writer;
 
+/// Splits the first handshake message off `input`: the message with its
+/// four-byte header (`msg_type`, `uint24 length`, §4), and the bytes after
+/// it. `None` when `input` does not yet hold the whole message, as when
+/// a message spans records; the caller then appends the next record's
+/// content and tries again.
+///
+/// ```
+/// use torajs_tls::codec::split_handshake_message;
+///
+/// let content = [8, 0, 0, 2, 0, 0, 11, 0, 0];
+/// let (message, rest) =
+///     split_handshake_message(&content).ok_or(torajs_tls::Error::DecodeError)?;
+/// assert_eq!(message, [8, 0, 0, 2, 0, 0]);
+/// assert_eq!(split_handshake_message(rest), None);
+/// # Ok::<(), torajs_tls::Error>(())
+/// ```
+#[must_use]
+pub fn split_handshake_message(input: &[u8]) -> Option<(&[u8], &[u8])> {
+    let &[_, a, b, c, ..] = input else {
+        return None;
+    };
+    let len = usize::try_from(u32::from_be_bytes([0, a, b, c])).ok()?;
+    input.split_at_checked(len.checked_add(4)?)
+}
+
 /// A cursor over encoded input.
 ///
 /// Every read either returns the value and moves past it, or fails with

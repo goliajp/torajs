@@ -2,15 +2,17 @@
 //!
 //! The sentinel
 //! ([`crate::ssa_lower_undef_f64_source::F64_UNDEF_SENTINEL_BITS`])
-//! is a quiet NaN with a payload chosen so that nothing but a
-//! genuine `undefined` wears it, and the program entry selects
-//! FPCR.DN so that the machine cannot forge it: every FP operation
-//! returning a NaN returns the default one, whatever its operands
-//! carried (`torajs-cli::cmd_build_synthesize::FPCR_DN_BIT`).
+//! is a signaling NaN with a payload chosen so that nothing but a
+//! genuine `undefined` wears it, and the machine cannot forge it:
+//! FP arithmetic on every target sets a signaling NaN operand's quiet
+//! bit, and on AArch64 the program entry's FPCR.DN goes further and
+//! makes every NaN result the default one
+//! (`torajs-cli::cmd_build_synthesize::FPCR_DN_BIT`).
 //!
 //! Two instructions sit outside that guarantee, and ARM ARM
 //! C6.2.104 / C6.2.106 say why — FNEG and FABS are sign-bit writes,
-//! not arithmetic, so they hand a payload straight through. `-` is
+//! not arithmetic, so they hand a payload straight through (the x86-64
+//! `xorpd` / `andpd` forms likewise). `-` is
 //! lowered as an FSub here and is covered; `Math.abs` is the one
 //! kernel that is literally FABS, and it returns the sentinel
 //! unchanged. `Math.abs(xs[oob])` would then read back as
@@ -48,8 +50,8 @@ impl LowerCtx<'_> {
     /// Whether this F64 operand wears the `undefined` sentinel's bit
     /// pattern.
     ///
-    /// FPCR.DN is what makes the answer trustworthy: the machine
-    /// cannot produce this payload, so a true here means the value
+    /// The answer is trustworthy because the sentinel is a signaling
+    /// NaN, which no arithmetic hands back unquieted, so a true here means the value
     /// came from one of the spec's twelve "the property is not
     /// there" exits and nothing else. Every consumer that would
     /// otherwise read the bits as a plain f64 asks this first — the

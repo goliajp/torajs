@@ -16,6 +16,7 @@ use super::user::UserNames;
 use crate::dead_strip_elide::Guard;
 use crate::dead_strip_elide_columns::Columns;
 use crate::dead_strip_elide_judge::{ElideProbe, elide_wanted, guard_list, judge};
+use crate::dead_strip_elide_patch::ShapePatcher;
 use crate::dead_strip_elide_work::Assumed;
 use crate::format::{Elf64, ObjectFormat};
 use crate::link_config::LinkConfig;
@@ -27,8 +28,9 @@ use crate::member_record::{SectionKind, SymbolPlace};
 pub(super) fn judge_elide(
     cfg: &LinkConfig<Elf64>,
     pool: &Pool<'_>,
+    patch: ShapePatcher,
 ) -> Result<Option<Assumed>, ElfLinkError> {
-    let input = cfg.elide_input();
+    let input = cfg.elide_input(patch);
     if !elide_wanted(&input) {
         return Ok(None);
     }

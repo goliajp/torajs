@@ -1,15 +1,12 @@
 //! Whether a module below an `import()` target can wait for it with
-//! nothing observable moving ([`splits`]), and whether a body a plain
-//! function can host runs anything ([`runs_anything`]).
+//! nothing observable moving ([`splits`]).
 //!
 //! The deviation left with the program-wide switch on
-//! ([`super::DynBodies::enabled`]; a class, `using`, destructuring,
-//! multi-name or bare `let`, or a `var` name declared twice keeps it
-//! off): each memo of a cycle keeps its own error, where
+//! ([`super::DynBodies::enabled`]; a class, `using` or bare `let`, or
+//! a `var` name declared twice keeps it off): each memo of a cycle keeps its own error, where
 //! §16.2.1.6.1.3 gives the whole strongly connected component one
 //! `[[EvaluationError]]`.
 
-use crate::ast::desugar_async_sm_gate::stmt_suspends;
 use crate::ast::{Ast, Expr, Stmt};
 
 /// Whether a module only an `import()` reaches splits: its function
@@ -19,21 +16,27 @@ use crate::ast::{Ast, Expr, Stmt};
 /// there — §16.2.1.6.4 InitializeEnvironment instantiates them before
 /// any module body runs anyway, and the waiting statements then read
 /// nothing but imports and those functions. So the module splits when
-/// - its top level declares no value besides functions, single-name
-///   `let` / `const` / `var` declarations with an initializer
-///   ([`init_waits`]: the initialization waits with the body) and bare
-///   single-name `var`s, a `var` name declared by no other top-level
-///   declaration ([`vars_once`]): no class / `using`,
-///   no destructuring or multi-name declaration, no `export default`
-///   but of an anonymous function definition (import and re-export
+/// - its top level declares no value besides functions and, on the walk
+///   that collects the body (`inits_wait`), single-name `let` / `const`
+///   / `var` declarations with an initializer ([`init_waits`]: the
+///   initialization waits with the body) and bare single-name `var`s, a
+///   `var` name declared by no other top-level declaration
+///   ([`vars_once`]): no class / `using`, no `export default`
+///   but of an anonymous function definition or, on the walk that
+///   collects the body, of an expression (import and re-export
 ///   clauses, local export lists and type-level declarations bind no
 ///   value of its own). A named one is parsed as an expression whose
 ///   name binds only inside it, so a body statement calling that name
 ///   would throw where it never ran
 /// - no other statement binds a `var` at any depth outside a function
 ///   (in the evaluation function it would bind there)
-/// - no statement holds a top-level `await` or `for await` (a plain
-///   function cannot host it)
+///
+/// A top-level `await` or `for await` keeps nothing whole: the module
+/// then evaluates asynchronously (`dyn_import_eval::async_eval`).
+///
+/// A multi-name or destructuring declaration reaches here cut into one
+/// statement per piece (`split_decls`), so each of its bindings is one
+/// such single-name declaration.
 ///
 /// `inits_wait`: the walk collects the module's body, so those
 /// initializations wait with it; any other walk splits only around
@@ -47,22 +50,22 @@ pub(in crate::modules) fn splits(ast: &Ast, lib_section: &[Stmt], inits_wait: bo
             default_expr: Some(e),
             ..
         } => {
-            (ast.fn_expr_exprs.contains(e) || ast.gen_fn_exprs.contains_key(e))
-                && !ast.fn_expr_self_names.contains_key(e)
+            let fn_def = ast.fn_expr_exprs.contains(e) || ast.gen_fn_exprs.contains_key(e);
+            !ast.fn_expr_self_names.contains_key(e) && (fn_def || inits_wait)
         }
         Stmt::ExportDecl { .. } => true,
         Stmt::LetDecl { .. } => waits(s),
-        Stmt::ClassDecl { .. } | Stmt::UsingDecl { .. } | Stmt::Multi(_) => false,
-        other => declares_no_value(other) || (!binds_var(other) && !stmt_suspends(ast, other)),
+        Stmt::ClassDecl { .. } | Stmt::UsingDecl { .. } => false,
+        Stmt::Multi(_) if !crate::modules::inject_export::declares_nothing(ast, s) => false,
+        other => declares_no_value(other) || !binds_var(other),
     });
     all && vars_once(lib_section)
 }
 
-/// A single-name `let` / `const` / `var` with an initializer a plain
-/// function can host: the one declaration whose initialization waits.
+/// A single-name `let` / `const` / `var` with an initializer: the one
+/// declaration whose initialization waits.
 pub(in crate::modules) fn init_waits(ast: &Ast, s: &Stmt) -> bool {
     matches!(s, Stmt::LetDecl { init, .. } if !matches!(ast.get_expr(*init), Expr::Uninit))
-        && !stmt_suspends(ast, s)
 }
 
 /// `var x;`: nothing to run, the hoist binds it undefined.
@@ -109,13 +112,6 @@ fn declares_no_value(s: &Stmt) -> bool {
     )
 }
 
-/// Whether an evaluation function built from `stmts` runs any of
-/// them: a body holding a suspend point (`await`, `for await`) is not
-/// hosted by a plain function and keeps the drop.
-pub(in crate::modules) fn runs_anything(ast: &Ast, stmts: &[Stmt]) -> bool {
-    !stmts.is_empty() && !stmts.iter().any(|s| stmt_suspends(ast, s))
-}
-
 /// A `var` anywhere in the statement, outside a nested function.
 fn binds_var(s: &Stmt) -> bool {
     matches!(s, Stmt::LetDecl { is_var: true, .. })
@@ -132,8 +128,10 @@ mod tests {
 
     fn split_as(src: &str, inits_wait: bool) -> bool {
         let tokens = crate::lexer::tokenize(src).expect("tokenize");
-        let ast = crate::parser::parse(src, &tokens).expect("parse");
-        super::splits(&ast, &ast.stmts, inits_wait)
+        let mut ast = crate::parser::parse(src, &tokens).expect("parse");
+        let stmts = std::mem::take(&mut ast.stmts);
+        let section = crate::modules::split_decls::split_declarations(&ast, stmts);
+        super::splits(&ast, &section, inits_wait)
     }
 
     #[test]
@@ -152,17 +150,39 @@ mod tests {
     #[test]
     fn any_other_value_declaration_keeps_the_module_whole() {
         for src in [
-            "const a = 1, b = 2;\n",
-            "const { p } = { p: 1 };\n",
             "class C {}\n",
             "export class D {}\n",
-            "export default 1 + 2;\n",
-            "export default () => 1;\n",
             "export default function foo() { return 1; }\nfoo();\n",
             "export default function* gen() {}\n",
         ] {
             assert!(!splits(src), "{src}");
         }
+    }
+
+    #[test]
+    fn a_destructuring_assignment_or_comma_statement_splits() {
+        for src in [
+            "export var s = \"a\";\n[s] = [\"b\"];\n",
+            "export let o = { n: 1 };\n({ o } = { o: { n: 2 } });\n",
+            "let a = 0;\nlet b = 0;\na = [b] = [2];\na = 1, [b] = [3];\n",
+            "let r: number[] = [];\n[, ...r] = [1, 2, 3];\n",
+        ] {
+            assert!(splits(src), "{src}");
+        }
+    }
+
+    #[test]
+    fn a_multi_name_or_destructuring_declaration_splits_as_its_pieces() {
+        for src in [
+            "const a = 1, b = a + 1;\n",
+            "var a = 1, b = 2;\n",
+            "const { p } = { p: 1 };\n",
+            "let [x, y = 2] = [1];\n",
+            "export var [v, ...w] = [1, 2];\n",
+        ] {
+            assert!(splits(src), "{src}");
+        }
+        assert!(!splits("var [r] = [1];\nvar r = 2;\n"));
     }
 
     #[test]
@@ -181,6 +201,8 @@ mod tests {
             "var r = 1;\n",
             "export var t: number = 2;\nvar u;\n",
             "export let v = 0;\n",
+            "export default 1 + 2;\n",
+            "export default () => 1;\n",
         ] {
             assert!(splits(src), "{src}");
             // a walk that does not collect the body splits only around functions
@@ -190,13 +212,35 @@ mod tests {
             "let y;\n",
             "var r = 1;\nvar r = 2;\n",
             "function r() {}\nvar r = 1;\n",
-            "var a = 1, b = 2;\n",
-            "const a = 1, b = 2;\n",
-            "const { p } = { p: 1 };\n",
             "export class D {}\n",
-            "const w = await 1;\n",
         ] {
             assert!(!splits(src), "{src}");
         }
+    }
+
+    #[test]
+    fn a_top_level_await_splits() {
+        for src in [
+            "const w = await 1;\n",
+            "await Promise.resolve();\nconsole.log(1);\n",
+            "for await (const v of [1]) console.log(v);\n",
+        ] {
+            assert!(splits(src), "{src}");
+        }
+        assert!(!splits("for await (var v of [1]) console.log(v);\n"));
+    }
+
+    #[test]
+    fn a_later_walk_splits_only_around_functions() {
+        for src in [
+            "const k = 1;\nconsole.log(k);\n",
+            "let n = 0;\n",
+            "var r = 1;\n",
+            "var u;\n",
+            "export let v = 0;\n",
+        ] {
+            assert!(!split_as(src, false), "{src}");
+        }
+        assert!(split_as("function f() {}\nconsole.log(f());\n", false));
     }
 }

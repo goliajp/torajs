@@ -18,7 +18,7 @@ pub(crate) const MAX_LIMBS: usize = 64;
 /// A natural number of `len` little-endian limbs. Limbs at `len` and above
 /// are always zero, so two values compare equal exactly when their limbs
 /// and lengths do.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Nat {
     limbs: [u64; MAX_LIMBS],
     len: usize,
@@ -118,7 +118,7 @@ impl Nat {
 }
 
 /// An odd modulus `m > 1` with its Montgomery constants, `R = 2^(64 len)`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Modulus {
     m: Nat,
     /// `-m^-1 mod 2^64`.

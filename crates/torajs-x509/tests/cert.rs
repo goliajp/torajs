@@ -84,6 +84,7 @@ fn intermediate() {
 #[test]
 fn leaf() {
     let c = Cert::parse(LEAF).unwrap();
+    assert_eq!(c.der(), LEAF);
     assert_eq!(c.serial(), [3]);
     assert_eq!(c.issuer(), name("Test Intermediate"));
     assert_eq!(c.subject(), name("leaf.example.com"));

@@ -130,7 +130,7 @@ pub(super) mod labels {
     pub(in crate::key_schedule) const TEST: Label = Label::new(b"test");
 }
 
-const PREFIX: &[u8] = b"tls13 ";
+pub(super) const PREFIX: &[u8] = b"tls13 ";
 
 /// The `HkdfLabel` structure (§7.1) in pieces, without the buffer a
 /// joined copy would need:

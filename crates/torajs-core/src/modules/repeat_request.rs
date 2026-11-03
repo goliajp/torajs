@@ -36,11 +36,15 @@ pub(super) fn align_and_filter(
     mut default_alias: Option<String>,
     mut namespace_alias: Option<String>,
     side_effect_only: bool,
+    ns_star_feed: bool,
     st: &mut super::resolve_state::ResolveState,
     conditions: &[&str],
 ) -> Result<Option<super::resolve_helpers::ImportRequest>, String> {
     if side_effect_only && entry_path == Some(target_path) {
         return Ok(None);
+    }
+    if ns_star_feed && entry_path != Some(target_path) {
+        return Ok(star_feed_request(st, target_path, namespace_alias));
     }
     // The entry's own named exports and default bind by reference; a
     // walk of the entry would inject a second copy of each declaration
@@ -65,6 +69,7 @@ pub(super) fn align_and_filter(
             ast,
             alias,
             target_path,
+            ns_star_feed,
             &mut st.ns,
             &mut st.work,
             &mut st.ledger,
@@ -104,6 +109,25 @@ pub(super) fn align_and_filter(
         namespace_alias,
         side_effect_only,
     )))
+}
+
+/// §16.2.1.6.2 GetExportedNames — an `export * from "m"` pour fills
+/// the IMPORTER's namespace object with m's names, never `default`, and
+/// never through m's own object or its per-path `__namespace` sentinel.
+/// Each importer's object takes one walk of m, keyed by its alias.
+fn star_feed_request(
+    st: &mut super::resolve_state::ResolveState,
+    target_path: &Path,
+    namespace_alias: Option<String>,
+) -> Option<super::resolve_helpers::ImportRequest> {
+    let alias = namespace_alias?;
+    let ledger = st
+        .injected_names
+        .entry(target_path.to_path_buf())
+        .or_default();
+    ledger
+        .insert(format!("__star\u{1}{alias}"))
+        .then_some((Vec::new(), None, Some(alias), false))
 }
 
 /// The pre-filter half: a dyn-import namespace revisiting a path
@@ -245,13 +269,15 @@ fn record_ns_walk(
     {
         accum.claim("default", &binding);
     }
+    if ns_star_feed {
+        // a pour's fields belong to the importer's object, not this path's
+        return;
+    }
     let fields = ns_accums[alias].fields()[first_field..].to_vec();
     ns_fields_by_path.insert(target_path.to_path_buf(), fields);
-    if !ns_star_feed {
-        ns_alias_by_path
-            .entry(target_path.to_path_buf())
-            .or_insert_with(|| alias.clone());
-    }
+    ns_alias_by_path
+        .entry(target_path.to_path_buf())
+        .or_insert_with(|| alias.clone());
 }
 
 /// §16.2.1 — a module's declaration is ONE binding however many

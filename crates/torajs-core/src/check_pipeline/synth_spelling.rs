@@ -76,12 +76,14 @@ pub(super) fn synthesized_spelling(
     }
     // A binding annotated with a scalar but holding an `any` value
     // (`check_stmt_let_decl::any_scalar_slot`) is an uncertain hop:
-    // its annotation says nothing about what it holds. An init whose
-    // shape only that hop made certain takes the `any` slot; an
-    // operator that answers its shape alone (`n > 0`, `"x" + n`,
-    // `n >>> 0`) keeps its scalar slot.
-    let held = |ann: &str, init: ExprId| {
-        crate::check_stmt_let_decl::any_scalar_slot::scalar_ann(ann)
+    // its annotation says nothing about what it holds. So is an
+    // un-annotated one a write widened to `any` (`let r = ""` that a
+    // function later sets to an `any` value): its init no longer says
+    // what it holds. An init whose shape only such a hop made certain
+    // takes the `any` slot; an operator that answers its shape alone
+    // (`n > 0`, `"x" + n`, `n >>> 0`) keeps its scalar slot.
+    let held = |ann: Option<&str>, init: ExprId| {
+        ann.is_none_or(crate::check_stmt_let_decl::any_scalar_slot::scalar_ann)
             && c.cross_type_widened.contains(&init)
     };
     let plain = crate::ast_refs::infer_toplevel_slot_shape(ast, init);

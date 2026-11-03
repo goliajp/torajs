@@ -117,7 +117,7 @@ pub(crate) fn check(
     if checker.tdz_reads.contains(&eid) {
         return Ok(Type::Any);
     }
-    if let Some(&ns) = NS_OBJECT_IDENTS.iter().find(|&&n| n == name) {
+    if let Some(ns) = crate::modules::load_builtin::ns_object_ident(name) {
         return Ok(Type::Object(ns));
     }
     // The compiler-synthesized name family (`__torajs_*`, plus the

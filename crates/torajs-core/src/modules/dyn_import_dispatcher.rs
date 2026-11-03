@@ -6,10 +6,11 @@
 //! the file-size line (rotation 645); candidate collection stays
 //! there.
 
-use crate::ast::{Ast, BinOp, Expr, Param, Stmt};
+use crate::ast::{Ast, BinOp, Expr, ExprId, Param, Stmt};
 use std::collections::HashMap;
 
 use super::dyn_import::{DISPATCHER_NAME, DynTarget};
+use super::dyn_import_eval::async_eval::AsyncEval;
 use super::dyn_import_eval::{DepCall, synth_eval_fn};
 use super::dyn_import_options::{
     push_json_request_arm, push_syntax_error_arm, synth_options_check,
@@ -34,6 +35,11 @@ use super::dyn_import_poison::Poisoned;
 /// }
 /// ```
 ///
+/// An asynchronous candidate's `.then` answers
+/// `__torajs_dyn_settle(__dyn_eval_c<k>(), <ns>)` instead
+/// (`dyn_import_eval::async_eval`): the returned promise is adopted, so the
+/// import's promise settles with the module's evaluation.
+///
 /// The whole §13.3.10 abrupt surface funnels through ONE catch: a
 /// throwing `toString` (step 7) and the miss TypeError both land in
 /// `Promise.reject`, which is exactly IfAbruptRejectPromise. Each eval
@@ -51,6 +57,7 @@ pub(super) fn synth_dispatcher(
     eval_bodies: &HashMap<String, Vec<Stmt>>,
     shared: &HashMap<String, String>,
     deps: Option<&HashMap<String, Vec<DepCall>>>,
+    asyncm: &HashMap<String, AsyncEval>,
 ) -> Vec<Stmt> {
     let mut out: Vec<Stmt> = Vec::new();
     let mut body: Vec<Stmt> = Vec::new();
@@ -74,6 +81,7 @@ pub(super) fn synth_dispatcher(
     let (helper_fn, check) = synth_options_check(ast);
     out.extend(helper_fn);
     body.push(check);
+    let mut evals: HashMap<&str, String> = HashMap::new();
     // Per candidate: if (__s === "<lit>") return Promise.resolve(<ns>);
     for (lit, target) in table {
         let s_ref = ast.add_expr(Expr::Ident("__s".to_string()));
@@ -106,53 +114,78 @@ pub(super) fn synth_dispatcher(
                 ns
             }
         };
-        // if (__s === "<lit>") return Promise.resolve(undefined).then(() => __dyn_eval_c<k>());
-        // — the module body evaluates in a job (§16.2.1.5.3 runs it
-        // from HostLoadImportedModule's continuation, never inside
-        // the `import()` expression), and a throw there rejects the
-        // returned promise through the `.then`.
-        let stmts = eval_bodies
-            .get(ns_name.as_str())
-            .cloned()
-            .unwrap_or_default();
         let shared_alias = super::namespace_objlit::shared_object(shared, poisoned, ns_name);
-        let deps = deps.map(|d| d.get(ns_name.as_str()).map_or(&[][..], Vec::as_slice));
-        let eval_name = synth_eval_fn(ast, &mut out, ns_name, stmts, shared_alias, deps);
-        let promise_ident = ast.add_expr(Expr::Ident("Promise".to_string()));
-        ast.synth_global_refs.insert(promise_ident);
-        let resolve = ast.add_expr(Expr::Member {
-            obj: promise_ident,
-            name: "resolve".to_string(),
-        });
-        let undef = ast.add_expr(Expr::Ident("undefined".to_string()));
-        let resolved = ast.add_expr(Expr::Call {
-            callee: resolve,
-            args: vec![undef],
-        });
-        let then = ast.add_expr(Expr::Member {
-            obj: resolved,
-            name: "then".to_string(),
-        });
-        let eval_ident = ast.add_expr(Expr::Ident(eval_name));
-        let eval_call = ast.add_expr(Expr::Call {
-            callee: eval_ident,
-            args: Vec::new(),
-        });
-        let thunk = ast.add_expr(Expr::ArrowFn {
-            params: Vec::new(),
-            return_type: Some("any".to_string()),
-            body: vec![Stmt::Return(Some(eval_call))],
-        });
-        let chained = ast.add_expr(Expr::Call {
-            callee: then,
-            args: vec![thunk],
-        });
+        let how = asyncm.get(ns_name.as_str());
+        // two spellings of one module share its one memoized evaluation
+        let eval_name = match evals.get(ns_name.as_str()) {
+            Some(name) => name.clone(),
+            None => {
+                let stmts = eval_bodies
+                    .get(ns_name.as_str())
+                    .cloned()
+                    .unwrap_or_default();
+                let deps = deps.map(|d| d.get(ns_name.as_str()).map_or(&[][..], Vec::as_slice));
+                let name = synth_eval_fn(ast, &mut out, ns_name, stmts, shared_alias, deps, how);
+                evals.insert(ns_name, name.clone());
+                name
+            }
+        };
+        let settle_ns = how.map(|_| shared_alias.unwrap_or(ns_name));
+        let chained = eval_job(ast, eval_name, settle_ns);
         body.push(Stmt::If {
             cond,
             then_branch: Box::new(Stmt::Return(Some(chained))),
             else_branch: None,
         });
     }
+    body.push(miss_throw(ast));
+    out.push(dispatcher_decl(ast, body));
+    out
+}
+
+/// `Promise.resolve(undefined).then(() => <eval>())`: the module body
+/// evaluates in a job (§16.2.1.5.3 runs it from HostLoadImportedModule's
+/// continuation, never inside the `import()` expression), and a throw
+/// there rejects the returned promise through the `.then`. With
+/// `settle_ns` the evaluation answers its record and the thunk answers
+/// `__torajs_dyn_settle(<eval>(), <ns>)` instead.
+fn eval_job(ast: &mut Ast, eval_name: String, settle_ns: Option<&str>) -> ExprId {
+    let promise_ident = ast.add_expr(Expr::Ident("Promise".to_string()));
+    ast.synth_global_refs.insert(promise_ident);
+    let resolve = ast.add_expr(Expr::Member {
+        obj: promise_ident,
+        name: "resolve".to_string(),
+    });
+    let undef = ast.add_expr(Expr::Ident("undefined".to_string()));
+    let resolved = ast.add_expr(Expr::Call {
+        callee: resolve,
+        args: vec![undef],
+    });
+    let then = ast.add_expr(Expr::Member {
+        obj: resolved,
+        name: "then".to_string(),
+    });
+    let eval_ident = ast.add_expr(Expr::Ident(eval_name));
+    let mut eval_call = ast.add_expr(Expr::Call {
+        callee: eval_ident,
+        args: Vec::new(),
+    });
+    if let Some(ns) = settle_ns {
+        let ns = ast.add_expr(Expr::Ident(ns.to_string()));
+        eval_call = super::dyn_import_eval::async_eval::settle(ast, eval_call, ns);
+    }
+    let thunk = ast.add_expr(Expr::ArrowFn {
+        params: Vec::new(),
+        return_type: Some("any".to_string()),
+        body: vec![Stmt::Return(Some(eval_call))],
+    });
+    ast.add_expr(Expr::Call {
+        callee: then,
+        args: vec![thunk],
+    })
+}
+
+fn miss_throw(ast: &mut Ast) -> Stmt {
     // throw new TypeError("Failed to resolve module specifier '" + __s + "'");
     let msg_head = ast.add_expr(Expr::String(
         "Failed to resolve module specifier '".to_string().into(),
@@ -174,7 +207,12 @@ pub(super) fn synth_dispatcher(
         args: vec![msg],
         type_args: Vec::new(),
     });
-    body.push(Stmt::Throw(type_error));
+    Stmt::Throw(type_error)
+}
+
+/// The dispatcher FnDecl around its candidate arms: every abrupt
+/// completion of `body` rejects the returned promise.
+fn dispatcher_decl(ast: &mut Ast, body: Vec<Stmt>) -> Stmt {
     // catch (__e) { return Promise.reject(__e); }
     let promise_ident = ast.add_expr(Expr::Ident("Promise".to_string()));
     ast.synth_global_refs.insert(promise_ident);
@@ -188,7 +226,7 @@ pub(super) fn synth_dispatcher(
         args: vec![e_ident],
     });
     let catch_body = vec![Stmt::Return(Some(rejected))];
-    out.push(Stmt::FnDecl {
+    Stmt::FnDecl {
         name: DISPATCHER_NAME.to_string(),
         type_params: Vec::new(),
         params: vec![
@@ -216,6 +254,5 @@ pub(super) fn synth_dispatcher(
         }],
         is_generator: false,
         span: crate::lexer::Span { start: 0, end: 0 },
-    });
-    out
+    }
 }

@@ -8,6 +8,9 @@ use crate::ast::{Ast, BinOp, Expr, ExprId, Stmt};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+pub(super) mod async_eval;
+use async_eval::AsyncEval;
+
 /// One candidate's module evaluation, memoized (§16.2.1.5.3 — a module
 /// evaluates once; a later `import()` of one that threw rejects with
 /// the same value, `[[EvaluationError]]`):
@@ -42,10 +45,9 @@ use std::path::PathBuf;
 /// The candidate's DECLARATIONS still inject at the top level (the
 /// namespace literal names them); the body holds its declaration-free
 /// statements and, the switch on, the writes initializing its `let` /
-/// `const` (`lib_walk::defer_init`) in source order. A body holding a
-/// top-level `await` or `for await` is not hosted by a plain function
-/// and keeps the drop (`dyn_body::runs_anything`). Answers the
-/// function's name.
+/// `const` (`lib_walk::defer_init`) in source order. An asynchronous
+/// one (`asyncm`: its body suspends, or a module below it does) runs
+/// as `async_eval` lays out instead. Answers the function's name.
 ///
 /// `shared` names the alias the module's namespace object already
 /// exists under (its static `import * as ns` binding,
@@ -54,8 +56,7 @@ use std::path::PathBuf;
 ///
 /// `deps` is `None` with the import-time bodies off
 /// (`dyn_body::DynBodies::enabled`): the function is then the one built
-/// before them — the body dropped only for a top-level `await`, no
-/// re-entered state. Its done state is set either way: a deferred
+/// before them, with no re-entered state. Its done state is set either way: a deferred
 /// namespace over the candidate reads the memo to tell it evaluating
 /// (`defer_phase`). Otherwise `deps` names the evaluation functions of
 /// the modules below the candidate that wait for an `import()` too, in
@@ -71,16 +72,17 @@ pub(super) fn synth_eval_fn(
     stmts: Vec<Stmt>,
     shared: Option<&str>,
     deps: Option<&[DepCall]>,
+    asyncm: Option<&AsyncEval>,
 ) -> String {
     let suffix = ns_name.trim_start_matches("__dyn_ns_");
     let memo = Memo(format!("__dyn_memo_{suffix}"));
     let eval = format!("__dyn_eval_{suffix}");
-    let hosted = match deps {
-        Some(_) => super::dyn_body::runs_anything(ast, &stmts),
-        None => !stmts.iter().any(|s| crate::ast::stmt_has_await(ast, s)),
-    };
-    let stmts = if hosted { stmts } else { Vec::new() };
-    out.push(memo.decl(ast));
+    out.push(memo.decl(ast, asyncm.is_some()));
+    if let Some(how) = asyncm {
+        let calls = dep_calls(ast, deps.unwrap_or_default());
+        async_eval::synth(ast, out, suffix, calls, stmts, how);
+        return eval;
+    }
     let mut run_body = dep_calls(ast, deps.unwrap_or_default());
     run_body.extend(stmts);
     let mut body = memo.run_once(ast, run_body);
@@ -118,23 +120,31 @@ pub(super) fn synth_eval_fn(
 /// A shared module therefore runs once whichever candidate gets to it
 /// first, and every candidate above a module that threw rejects with
 /// the same value. Its function declarations, the only ones it has
-/// (`dyn_body::splits`), land at the top level. Answers each module's
-/// function name.
-pub(super) fn synth_module_evals<'a>(
+/// (`dyn_body::splits`), land at the top level. An asynchronous one
+/// (`asyncm`) runs as `async_eval` lays out. Answers each
+/// module's function name.
+pub(super) fn synth_module_evals(
     ast: &mut Ast,
     out: &mut Vec<Stmt>,
-    bodies: impl Iterator<Item = &'a (PathBuf, Vec<Stmt>)>,
+    bodies: &[&(PathBuf, Vec<Stmt>)],
+    asyncm: &HashMap<PathBuf, AsyncEval>,
 ) -> HashMap<PathBuf, String> {
     let mut names: HashMap<PathBuf, String> = HashMap::new();
-    for (j, (path, stmts)) in bodies.enumerate() {
-        if !super::dyn_body::runs_anything(ast, stmts) {
+    for (j, (path, stmts)) in bodies.iter().copied().enumerate() {
+        if stmts.is_empty() {
             continue;
         }
         let memo = Memo(format!("__dyn_memo_m{j}"));
         let eval = format!("__dyn_eval_m{j}");
-        out.push(memo.decl(ast));
-        let body = memo.run_once(ast, stmts.clone());
-        out.push(eval_fn(eval.clone(), body));
+        let how = asyncm.get(path);
+        out.push(memo.decl(ast, how.is_some()));
+        if let Some(how) = how {
+            let suffix = format!("m{j}");
+            async_eval::synth(ast, out, &suffix, Vec::new(), stmts.clone(), how);
+        } else {
+            let body = memo.run_once(ast, stmts.clone());
+            out.push(eval_fn(eval.clone(), body));
+        }
         names.insert(path.clone(), eval);
     }
     names
@@ -185,11 +195,16 @@ fn eval_fn(name: String, body: Vec<Stmt>) -> Stmt {
 struct Memo(String);
 
 impl Memo {
-    /// `const <memo>: any = { state: 0, err: undefined };`
-    fn decl(&self, ast: &mut Ast) -> Stmt {
+    /// `const <memo>: any = { state: 0, err: undefined };`, with
+    /// `promise: undefined` for an asynchronous module.
+    fn decl(&self, ast: &mut Ast, with_promise: bool) -> Stmt {
         let zero = ast.add_expr(Expr::Number(0.0));
         let undef = ast.add_expr(Expr::Ident("undefined".to_string()));
-        let fields = vec![("state".into(), zero), ("err".into(), undef)];
+        let mut fields = vec![("state".into(), zero), ("err".into(), undef)];
+        if with_promise {
+            let undef = ast.add_expr(Expr::Ident("undefined".to_string()));
+            fields.push(("promise".into(), undef));
+        }
         let init = ast.add_expr(Expr::ObjectLit { fields });
         Stmt::LetDecl {
             mutable: false,

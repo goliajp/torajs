@@ -3,12 +3,11 @@
 use std::collections::VecDeque;
 use std::path::Path;
 
-use crate::modules::{NamedImport, WorkItem, is_builtin_module_source, resolve_path};
+use crate::modules::{NamedImport, WorkItem, resolve_path};
 
-/// Queue one `import` request for the BFS resolver. Built-in module
-/// sources (`fs`, `node:fs`, ...) skip filesystem resolution —
-/// `desugar_builtin_imports` rewrites their imported names into
-/// namespace-method calls before downstream passes run.
+/// Queue one `import` request for the BFS resolver. A built-in module
+/// source (`fs`, `node:fs`, ...) resolves to its virtual path and
+/// loads as a synthesized module (`load_builtin`).
 // one argument per field of the import clause
 #[allow(clippy::too_many_arguments)]
 pub(in crate::modules) fn queue_nested_import(
@@ -21,9 +20,6 @@ pub(in crate::modules) fn queue_nested_import(
     deferred: bool,
     conditions: &[&str],
 ) -> Result<(), String> {
-    if is_builtin_module_source(source) {
-        return Ok(());
-    }
     let path = resolve_path(dir, source, conditions)?;
     work.push_back(WorkItem {
         deferred,

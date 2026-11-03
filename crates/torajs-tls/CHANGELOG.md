@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `TryFrom<u16>` for `CipherSuite`, `NamedGroup` and `SignatureScheme`,
+  failing with `Error::IllegalParameter` for a code point the crate does
+  not implement.
+- `Error::source` returns the `torajs_x509::Error` held by
+  `Error::Certificate`.
+- `client::Connection::export_keying_material`: the exporter of
+  RFC 8446 §7.5, from the end of the handshake on. The connection keeps
+  the exporter master secret for it, wiped on drop.
+- The `ServerCertVerifier` documentation shows how to keep the
+  server's certificate past the handshake with `torajs_x509::Cert::der`.
+- `torajs_crypto` re-exported as `torajs_tls::torajs_crypto`, since its
+  types (`CpuFeatures`, `EntropySource`, the hashes) appear in this
+  crate's API.
 - `codec`: `Reader` (`new`, `remaining`, `is_empty`, `finish`,
   `read_bytes`, `read_array`, `read_u8`, `read_u16`, `read_u24`,
   `read_u8_prefixed`, `read_u16_prefixed`, `read_u24_prefixed`) and
@@ -52,7 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `legacy_session_id_echo`, `cipher_suite`, `key_share`),
   `HelloRetryRequest` (`legacy_session_id_echo`, `cipher_suite`,
   `selected_group`, `cookie`), `KeyShare` (`group`, `key_exchange`) and
-  `SharedSecret` (`as_bytes`; wiped on drop).
+  `SharedSecret` (`as_bytes`, a `&[u8; 32]`; wiped on drop).
 - `key_schedule::Transcript` (`new`, `Default`, `Clone`, `after_retry`,
   `update`, `hash`).
 - `NamedGroup` (non-exhaustive: `Secp256r1`, `X25519`) and
@@ -83,4 +96,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `UnexpectedMessage`, `IllegalParameter`, `UnsupportedExtension`,
   `MissingExtension`, `ProtocolVersion`, `Downgrade`) and
   `Error::alert`.
-- Dependency on `torajs-crypto`.
+- `client::ServerCheck` (`new`, `with_server_name`, `verifier`,
+  `server_name`, `now`; `Copy`, `Eq` and `Hash` when the verifier is):
+  how the server's chain is checked, by which `ServerCertVerifier`, at
+  what time and for which name. The name must be given when no
+  `server_name` is sent, and otherwise may only repeat that name.
+- `client::ServerFlight` (`new`, made with a `ServerCheck`;
+  `server_traffic_key`,
+  `client_traffic_key`, `read`, `client_flight_len`, `finish`),
+  `client::Progress` (`More`, `Complete`), `client::Established`
+  (`written_len`, `alpn`, `record_size_limit`,
+  `client_application_traffic_secret`,
+  `server_application_traffic_secret`, `exporter_master_secret`,
+  `resumption_master_secret`, `into_traffic_secrets`),
+  `client::ServerCertVerifier` (implemented for `torajs_x509::Verifier`
+  and for references), `client::MAX_INTERMEDIATES`, and
+  `codec::split_handshake_message`.
+- `ClientConfig::with_min_rsa_bits` and `min_rsa_bits` (1024 by
+  default; a lower floor is taken as 1024). End-entity RSA keys over
+  4096 bits are refused with `unsupported_certificate`.
+- A `CertificateRequest` during the handshake must have an empty
+  `certificate_request_context` (`decode_error` otherwise) and is
+  answered with an empty `Certificate`, `0b 00 00 04 00 00 00 00`;
+  post-handshake authentication is not offered.
+- The `ClientHello` offers `record_size_limit` (RFC 8449) with
+  2^14 + 1; a `ServerHello` carrying it is refused with
+  `illegal_parameter`.
+- `Error::Certificate`, `Error::UnsupportedCertificate`,
+  `Error::BadSignature` and `Error::HashMismatch`.
+- `client::Connection`: a client connection over a receive buffer and
+  a send buffer the caller lends it (`new`, from a `ClientHello`, a
+  `ServerCheck`, the `CpuFeatures` and the buffers; `from_sha256_flight`,
+  `from_sha384_flight`, `recv_buf`, `recv_ack`, `read_plain`,
+  `read_ack`, `write_plain`, `encrypt_in_place`, `send_buf`,
+  `send_ack`, `key_update`, which takes a
+  `client::KeyUpdateRequest` (`NotRequested`, `Requested`), `close`, `is_handshaking`, `peer_closed`,
+  `is_closing`, `error`, `cipher_suite`, `alpn`): the handshake with the
+  dummy `change_cipher_spec` of the compatibility mode, application data
+  in records cut to the server's `record_size_limit` with no padding,
+  `NewSessionTicket` checked and dropped, `KeyUpdate` both ways and
+  before the record limits of RFC 8446 §5.5, `close_notify` both ways,
+  alerts, and the refusal of a `CertificateRequest` after the
+  handshake; `client::RECOMMENDED_BUFFER_LEN`, the size of receive
+  buffer it is meant to get.
+- `Error::PeerAlert` and `Error::InvalidCall`.
+- Dependencies on `torajs-crypto` and `torajs-x509`, re-exported as
+  `torajs_tls::torajs_x509`. Types of `torajs-x509` are part of this
+  crate's public API, so a `torajs-x509` release that breaks
+  compatibility brings a `torajs-tls` release that breaks it too: a new
+  major version (a new minor version while below 1.0).

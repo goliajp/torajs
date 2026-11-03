@@ -10,7 +10,7 @@ use crate::ast::{Ast, Expr, Stmt};
 
 use super::resolve_helpers::{NsAccum, queue_reexport, queue_star_reexport};
 use super::static_resolution::LedgerState;
-use super::{NamedImport, WorkItem, is_builtin_module_source, resolve_path};
+use super::{NamedImport, WorkItem, resolve_path};
 
 mod own_faces;
 use own_faces::entry_own_faces;
@@ -105,10 +105,17 @@ fn bind_self(
 /// would, into this accumulator: the named faces claim now and bind
 /// to what the nested load materializes; the stars queue after every
 /// own claim, since a local export shadows a star's (§16.2.3).
+///
+/// A `pour` (another module's `export * from` the entry) hands every
+/// name on but `default` (§16.2.1.6.2 GetExportedNames): the entry's
+/// faces collect apart and join the importer's object without it.
+// the namespace request plus the resolver tables it fills
+#[allow(clippy::too_many_arguments)]
 pub(super) fn claim_entry_namespace(
     ast: &mut Ast,
     alias: &str,
     entry_path: &Path,
+    pour: bool,
     tables: &mut super::ns_tables::NsTables,
     work: &mut VecDeque<WorkItem>,
     ledgers: &mut LedgerState,
@@ -124,7 +131,12 @@ pub(super) fn claim_entry_namespace(
     // `export … from "./self"` clause re-spells is claimed here too)
     let faces = entry_own_faces(ast, entry_path, true, conditions)?;
     let own: HashMap<String, String> = faces.iter().cloned().collect();
-    let acc = tables.accums.get_mut(alias).expect("inserted above");
+    let mut poured = pour.then(|| NsAccum::new(alias.to_string()));
+    let target = tables.accums.get_mut(alias).expect("inserted above");
+    let acc = match poured.as_mut() {
+        Some(p) => p,
+        None => target,
+    };
     for (face, local) in &faces {
         acc.claim(face, local);
     }
@@ -145,9 +157,6 @@ pub(super) fn claim_entry_namespace(
         else {
             continue;
         };
-        if is_builtin_module_source(source) {
-            continue;
-        }
         let at_self = resolve_path(entry_dir, source, conditions)? == entry_path;
         match star {
             Some(star) => {
@@ -200,6 +209,12 @@ pub(super) fn claim_entry_namespace(
             Some(&mut *acc),
             conditions,
         )?;
+    }
+    if let Some(p) = poured {
+        let target = tables.accums.get_mut(alias).expect("inserted above");
+        for (face, local) in p.fields().iter().filter(|(f, _)| f != "default") {
+            target.claim(face, local);
+        }
     }
     Ok(())
 }

@@ -13,7 +13,7 @@
 //!   comes from the layout pass (S3); for unit tests it's an
 //!   arbitrary `u64` that mocks the post-layout vaddr.
 //! - `sym_table: &SymTable` — external symbol name → vaddr map,
-//!   for `CallTarget::Extern` and `Page21/PageOff12/AbsPtr64`
+//!   for `CallTarget::Extern` and `Page21/PageOff12/Pc32/AbsPtr64`
 //!   target_sym that don't resolve to a defined function in
 //!   `funcs`. Future: the staticlib (`.a`) symbol-extraction pass
 //!   (S7) feeds this map; for now callers supply it directly.
@@ -79,7 +79,7 @@ pub struct ResolvedFunction {
 /// - `CallTarget::Func(fid)` with `fid.0 >= funcs.len()` (stale
 ///   FuncId — codegen emitted a reloc for a function the linker
 ///   doesn't know about).
-/// - `CallSite::Extern` / `Page21` / `PageOff12` / `AbsPtr64`
+/// - `CallSite::Extern` / `Page21` / `PageOff12` / `Pc32` / `AbsPtr64`
 ///   target_sym not in `sym_table` and not a defined function name
 ///   (unresolved external — the linker can't fabricate addresses).
 /// - BRANCH26 displacement overflow (silent corruption would be
@@ -92,6 +92,18 @@ pub fn apply_relocs(
     fn_vaddrs: &[u64],
     sym_table: &dyn SymLookup,
     slots: NamedSlots,
+) -> Vec<ResolvedFunction> {
+    apply_relocs_with(funcs, fn_vaddrs, sym_table, slots, patch_reloc_site)
+}
+
+/// [`apply_relocs`] patching each site with `patch(bytes, byte_offset,
+/// fn_vaddr, kind, target_vaddr)`, the instruction set's patcher.
+pub(crate) fn apply_relocs_with(
+    funcs: &[CompiledFunction],
+    fn_vaddrs: &[u64],
+    sym_table: &dyn SymLookup,
+    slots: NamedSlots,
+    patch: impl Fn(&mut [u8], u32, u64, &RelocKind, u64),
 ) -> Vec<ResolvedFunction> {
     assert_eq!(
         funcs.len(),
@@ -110,7 +122,7 @@ pub fn apply_relocs(
 
         for r in &f.relocs {
             let target_vaddr = targets.resolve(&r.kind);
-            patch_reloc_site(&mut bytes, r.byte_offset, fn_vaddr, &r.kind, target_vaddr);
+            patch(&mut bytes, r.byte_offset, fn_vaddr, &r.kind, target_vaddr);
         }
 
         out.push(ResolvedFunction {
@@ -195,6 +207,7 @@ impl<'a> Targets<'a> {
             } => self.lookup(name),
             RelocKind::Page21 { target_sym }
             | RelocKind::PageOff12 { target_sym }
+            | RelocKind::Pc32 { target_sym }
             | RelocKind::AbsPtr64 { target_sym } => self.lookup(target_sym),
         }
     }

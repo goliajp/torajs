@@ -32,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Error::UnsupportedSignatureAlgorithmForPublicKey`,
   `Error::InvalidSignatureForPublicKey`.
 - Dependency on `torajs-crypto`.
-- `Cert` (`parse`, `tbs`, `serial`, `signature_algorithm`, `issuer`,
+- `Cert` (`parse`, `der`, `tbs`, `serial`, `signature_algorithm`, `issuer`,
   `not_before`, `not_after`, `subject`, `spki`, `signature`, `key_usage`,
   `subject_alt_name`, `basic_constraints`, `name_constraints`,
   `extended_key_usage`): X.509 v3 certificates parsed in place.

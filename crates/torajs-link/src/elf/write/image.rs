@@ -1,4 +1,4 @@
-//! The bytes of a statically linked `ET_EXEC` for AArch64 Linux, from
+//! The bytes of a statically linked Linux `ET_EXEC`, from
 //! segments already laid out: the ELF header, one program header per
 //! segment (`PT_LOAD` for each loaded one, `PT_TLS` for the
 //! thread-local template, `PT_GNU_STACK` for a non-executable stack),
@@ -14,9 +14,9 @@
 //! [`Elf64::PAGE`](crate::format::Elf64), as the loader requires.
 
 use torajs_elf::{
-    EI_CLASS, EI_DATA, EI_NIDENT, EI_VERSION, ELFCLASS64, ELFDATA2LSB, ELFMAG, EM_AARCH64, ET_EXEC,
-    EV_CURRENT, Elf64Ehdr, Elf64Phdr, Elf64Shdr, Elf64Sym, PF_R, PF_W, PT_GNU_STACK, PT_LOAD,
-    PT_TLS, SHT_STRTAB, SHT_SYMTAB,
+    EI_CLASS, EI_DATA, EI_NIDENT, EI_VERSION, ELFCLASS64, ELFDATA2LSB, ELFMAG, ET_EXEC, EV_CURRENT,
+    Elf64Ehdr, Elf64Phdr, Elf64Shdr, Elf64Sym, PF_R, PF_W, PT_GNU_STACK, PT_LOAD, PT_TLS,
+    SHT_STRTAB, SHT_SYMTAB,
 };
 
 use super::sections::{file_only, name_in, section_headers};
@@ -50,6 +50,8 @@ pub struct TlsTemplate {
 /// An executable image to write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ElfImage {
+    /// `e_machine`.
+    pub machine: u16,
     pub entry: u64,
     /// In rising address order; the first one starts with the headers.
     pub segments: Vec<Segment>,
@@ -162,7 +164,7 @@ pub fn write_elf(image: &ElfImage) -> Result<Vec<u8>, ElfImageError> {
     let eh = Elf64Ehdr {
         ident,
         kind: ET_EXEC,
-        machine: EM_AARCH64,
+        machine: image.machine,
         version: u32::from(EV_CURRENT),
         entry: image.entry,
         phoff: Elf64Ehdr::SIZE as u64,
@@ -241,7 +243,7 @@ fn tls_offset(image: &ElfImage, offsets: &[u64], t: TlsTemplate) -> Result<u64, 
 mod tests {
     use super::*;
     use torajs_elf::{
-        PF_X, SHF_ALLOC, SHF_EXECINSTR, SHF_TLS, SHF_WRITE, SHT_NOBITS, SHT_PROGBITS,
+        EM_AARCH64, PF_X, SHF_ALLOC, SHF_EXECINSTR, SHF_TLS, SHF_WRITE, SHT_NOBITS, SHT_PROGBITS,
     };
 
     fn sample() -> ElfImage {
@@ -249,6 +251,7 @@ mod tests {
         let mut text = vec![0u8; 0x200];
         text[0x1f0..0x1f4].copy_from_slice(&0xd65f03c0u32.to_le_bytes());
         ElfImage {
+            machine: EM_AARCH64,
             entry: base + 0x1f0,
             segments: vec![
                 Segment {

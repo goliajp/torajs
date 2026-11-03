@@ -20,6 +20,8 @@ use crate::ast::PropKey;
 use crate::ast::{Ast, ExprId};
 use crate::check::{Checker, Type};
 
+pub(crate) mod same_property;
+
 /// Decode a spread sentinel field name: `__spread__` answers an empty
 /// omit set; `__spread_omit__:p,q` answers `{p, q}`; anything else is
 /// a regular member (`None`). Shared decode contract with
@@ -209,6 +211,7 @@ pub(crate) fn check(
                 let maybe = deletable || src_fields.is_optional(&sn);
                 if !maybe {
                     optional.retain(|o| *o != sn);
+                    same_property::make_way(&mut field_tys, &sn);
                 }
                 if let Some(pos) = field_tys.iter().position(|(k, _)| *k == sn) {
                     let st = match maybe && field_tys[pos].1 != st {
@@ -264,12 +267,8 @@ pub(crate) fn check(
                     continue;
                 }
             };
-            optional.retain(|o| o != n);
-            if let Some(pos) = field_tys.iter().position(|(k, _)| k == n) {
-                field_tys[pos] = (n.clone(), ty);
-            } else {
-                field_tys.push((n.clone(), ty));
-            }
+            optional.retain(|o| o != n && !same_property::replaces(n, o));
+            same_property::define(&mut field_tys, n, ty);
         }
     }
     if let Some(e) = first_err {

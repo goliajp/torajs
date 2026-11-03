@@ -60,3 +60,17 @@ pub fn record_source_dunder_idents(ast: &mut Ast, tokens: &[Spanned]) {
 pub fn is_synthesized_dunder(ast: &Ast, name: &str) -> bool {
     name.starts_with("__") && !ast.source_dunder_idents.contains(name)
 }
+
+/// Is this a binding the program declared: a name it spelled, or the
+/// `__m<k>_<name>` the module resolver gives a module's own top-level
+/// binding `<name>` that would collide or that nothing imports?
+pub(crate) fn is_program_binding(ast: &Ast, name: &str) -> bool {
+    !is_synthesized_dunder(ast, name)
+        || name.strip_prefix("__m").is_some_and(|rest| {
+            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+            digits > 0
+                && rest[digits..]
+                    .strip_prefix('_')
+                    .is_some_and(|own| !own.is_empty() && is_program_binding(ast, own))
+        })
+}

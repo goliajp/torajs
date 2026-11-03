@@ -47,6 +47,13 @@
 //! let finished = server_hs.finished_key();
 //! let verify_data = finished.verify_data(&hello_hash);
 //! assert!(finished.verify(&hello_hash, &verify_data).is_ok());
+//!
+//! // after the server's Finished, the master secret and what comes of it
+//! let master = hs.into_master_secret();
+//! let finished_hash = Sha256::digest(b"ClientHello...server Finished");
+//! let exporter = master.exporter_master_secret(&finished_hash);
+//! assert_eq!(exporter.as_bytes().len(), 32);
+//! assert_ne!(exporter.as_bytes(), master.as_bytes());
 //! ```
 //!
 //! A suite of the other hash does not compile:
@@ -60,6 +67,7 @@
 //! let _ = secret.traffic_key(Suite::AES_256_GCM_SHA384);
 //! ```
 
+mod exporter;
 mod secret;
 mod suite;
 mod traffic;
@@ -68,6 +76,7 @@ mod transcript;
 use torajs_crypto::Digest;
 use torajs_crypto::sha2::{Sha256, Sha384};
 
+pub(crate) use exporter::export_keying_material;
 pub use secret::Secret;
 use secret::labels;
 pub use suite::Suite;
@@ -86,12 +95,7 @@ mod sealed {
     use torajs_crypto::Digest;
     use torajs_crypto::sha2::{Sha256, Sha384};
 
-    /// Which hash a type is, for matching a cipher suite to it.
-    #[derive(Clone, Copy, Debug)]
-    pub enum HashId {
-        Sha256,
-        Sha384,
-    }
+    use crate::cipher_suite::HashId;
 
     pub trait Sealed {
         /// `Hash.length` as the one-byte length prefix of a hash-valued

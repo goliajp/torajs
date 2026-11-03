@@ -85,9 +85,7 @@ pub use mem::{
 pub use operand::{
     emit_copy, materialize_const_i64, materialize_operand_fpr, materialize_operand_gpr,
 };
-pub use refs::{
-    emit_boxed_entry_addr, emit_fn_addr, emit_global_ref, emit_static_str_ref, emit_string_ref,
-};
+pub use refs::emit_address_of;
 
 /// Operand scratch GPRs, the ISA's reserved ones — sub-modules use these to materialize int
 /// constants (`materialize_const_i64`) and arrange operands.

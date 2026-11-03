@@ -229,14 +229,3 @@ fn an_add_of_a_constant_into_its_own_register_keeps_add() {
     let got = bin(BinOp::Add, v(0), Operand::ConstI64(1), &homes);
     check(&got, &[add_ri(X::R10, 1)], &[0x49, 0x83, 0xC2, 0x01]);
 }
-
-#[test]
-fn a_float_remainder_is_not_covered() {
-    let kind = InstKind::BinOp(BinOp::FRem, v(0), v(1));
-    let f = Type::F64;
-    let homes = [
-        (0, Reg::Fpr(crate::reg::Fpr::XMM0)),
-        (1, Reg::Fpr(crate::reg::Fpr::XMM1)),
-    ];
-    assert_eq!(one(&[f, f, f], kind, &homes, &[]), None);
-}

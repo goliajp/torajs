@@ -43,7 +43,8 @@
 //!
 //! let prk = Hkdf::<Sha256>::extract(b"salt", b"input keying material");
 //! let mut okm = [0u8; 42];
-//! prk.expand(b"context", &mut okm).unwrap();
+//! prk.expand(b"context", &mut okm)?;
+//! # Ok::<(), torajs_crypto::hkdf::InvalidLength>(())
 //! ```
 //!
 //! # Side-channel rules

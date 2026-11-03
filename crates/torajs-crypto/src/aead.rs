@@ -14,10 +14,11 @@
 //! let key = ChaCha20Poly1305::new(&[7; 32], CpuFeatures::compile_time());
 //! let nonce = [1; 12];
 //! let mut buf = *b"attack at dawn";
-//! let tag = key.seal(&nonce, b"header", &mut buf).unwrap();
+//! let tag = key.seal(&nonce, b"header", &mut buf)?;
 //! assert_ne!(&buf, b"attack at dawn");
-//! key.open(&nonce, b"header", &mut buf, &tag).unwrap();
+//! key.open(&nonce, b"header", &mut buf, &tag)?;
 //! assert_eq!(&buf, b"attack at dawn");
+//! # Ok::<(), torajs_crypto::aead::AeadError>(())
 //! ```
 #![forbid(unsafe_code)]
 
@@ -35,7 +36,7 @@ pub const TAG_LEN: usize = 16;
 /// it when a length is outside what the algorithm allows. The error
 /// carries no detail on purpose: it should not tell a caller, or an
 /// attacker watching the caller, which check failed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AeadError;
 
 impl fmt::Display for AeadError {
@@ -54,9 +55,6 @@ pub(crate) mod sealed {
 ///
 /// The trait is sealed; only the key types of this crate implement it.
 pub trait Aead: fmt::Debug + sealed::Sealed {
-    /// Key length in bytes.
-    const KEY_LEN: usize;
-
     /// Encrypts `in_out` in place and returns the tag over `aad` and the
     /// ciphertext.
     ///

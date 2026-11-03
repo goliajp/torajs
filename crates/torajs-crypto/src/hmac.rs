@@ -22,7 +22,7 @@ use crate::ct::zeroize::zeroize;
 const MAX_BLOCK_LEN: usize = 128;
 
 /// The tag did not match.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MacError;
 
 impl fmt::Display for MacError {
@@ -101,6 +101,11 @@ impl<D: Digest> Hmac<D> {
     }
 
     /// Checks `tag` against the full-length tag in constant time.
+    ///
+    /// # Errors
+    ///
+    /// [`MacError`] when `tag` is not exactly the computed tag, including
+    /// when its length differs from the output length.
     pub fn verify(self, tag: &[u8]) -> Result<(), MacError> {
         let mut ours = self.finish();
         let ok = ct_eq(ours.as_ref(), tag).reveal();
@@ -115,6 +120,12 @@ impl<D: Digest> Hmac<D> {
     /// fewer than 80 bits, so tags shorter than
     /// `max(OUTPUT_LEN / 2, 10)` bytes, and tags longer than the output, are
     /// rejected without computing anything.
+    ///
+    /// # Errors
+    ///
+    /// [`MacError`] when `tag.len()` is below `max(OUTPUT_LEN / 2, 10)` or
+    /// above `OUTPUT_LEN`, or when `tag` does not match the leftmost
+    /// `tag.len()` bytes of the computed tag.
     pub fn verify_truncated(self, tag: &[u8]) -> Result<(), MacError> {
         let min = (D::OUTPUT_LEN / 2).max(10);
         if tag.len() < min || tag.len() > D::OUTPUT_LEN {

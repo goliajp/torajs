@@ -58,3 +58,25 @@ pub(in crate::modules) fn reject_import_binding_writes(
         };
     }
 }
+
+/// The names a module's import clauses bind, whose writes
+/// [`reject_import_binding_writes`] rewrites.
+pub(in crate::modules) fn import_binding_names(stmts: &[Stmt]) -> HashSet<String> {
+    let mut import_bindings: HashSet<String> = HashSet::new();
+    for s in stmts {
+        if let Stmt::ImportDecl {
+            named,
+            default,
+            namespace,
+            ..
+        } = s
+        {
+            for (orig, alias) in named {
+                import_bindings.insert(alias.as_deref().unwrap_or(orig).to_string());
+            }
+            import_bindings.extend(default.iter().cloned());
+            import_bindings.extend(namespace.iter().cloned());
+        }
+    }
+    import_bindings
+}

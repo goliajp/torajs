@@ -3,7 +3,7 @@
 //! call-site relocs whose target is an SSA extern declaration into
 //! `Extern("_<name>")` so the link layer resolves them through the
 //! archive symbol table (`___torajs_*` Apple form) instead of a
-//! stale fn_vaddrs slot. Page21 / PageOff12 / AbsPtr64 relocs whose
+//! stale fn_vaddrs slot. Page21 / PageOff12 / Pc32 / AbsPtr64 relocs whose
 //! `target_sym = "__torajs_fn_<fid>"` point at an extern get the
 //! same treatment — FnAddr of an extern becomes an external sym ref.
 
@@ -31,6 +31,7 @@ pub(crate) fn respell_runtime_literals<F: ObjectFormat>(
             } => name,
             RelocKind::Page21 { target_sym }
             | RelocKind::PageOff12 { target_sym }
+            | RelocKind::Pc32 { target_sym }
             | RelocKind::AbsPtr64 { target_sym } => target_sym,
             RelocKind::CallSite {
                 target: CallTarget::Func(_),
@@ -45,7 +46,7 @@ pub(crate) fn respell_runtime_literals<F: ObjectFormat>(
 /// Rewrite `CallSite{Func(fid)}` relocs that target an extern declaration
 /// into `CallSite{Extern("_<name>")}` so the link layer resolves them
 /// through the archive symbol table (`___torajs_*` Apple form) instead
-/// of a stale fn_vaddrs slot. Page21 / PageOff12 / AbsPtr64 with
+/// of a stale fn_vaddrs slot. Page21 / PageOff12 / Pc32 / AbsPtr64 with
 /// `target_sym = "__torajs_fn_<fid>"` pointing at an extern get the same
 /// treatment — FnAddr of an extern becomes an external sym ref.
 pub(crate) fn rewrite_extern_relocs<F: ObjectFormat>(
@@ -66,6 +67,7 @@ pub(crate) fn rewrite_extern_relocs<F: ObjectFormat>(
                 }
                 RelocKind::Page21 { target_sym }
                 | RelocKind::PageOff12 { target_sym }
+                | RelocKind::Pc32 { target_sym }
                 | RelocKind::AbsPtr64 { target_sym } => {
                     if let Some(fid) = parse_fn_addr_sym(target_sym)
                         && fid < is_extern.len()

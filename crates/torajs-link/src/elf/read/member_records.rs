@@ -1,7 +1,7 @@
 //! An ELF member in the format-neutral records of
 //! [`crate::member_record`]: sections classified by `sh_flags` and
-//! `sh_type`, `SHT_RELA` rows by AArch64 relocation type, symbol rows
-//! by binding and `st_shndx`.
+//! `sh_type`, `SHT_RELA` rows by AArch64 or x86-64 relocation type,
+//! symbol rows by binding and `st_shndx`.
 
 use torajs_elf::{
     Elf64Shdr, R_AARCH64_ABS32, R_AARCH64_ABS64, R_AARCH64_ADD_ABS_LO12_NC, R_AARCH64_ADR_GOT_PAGE,
@@ -9,12 +9,17 @@ use torajs_elf::{
     R_AARCH64_LDST8_ABS_LO12_NC, R_AARCH64_LDST16_ABS_LO12_NC, R_AARCH64_LDST32_ABS_LO12_NC,
     R_AARCH64_LDST64_ABS_LO12_NC, R_AARCH64_LDST128_ABS_LO12_NC, R_AARCH64_NONE, R_AARCH64_PREL32,
     R_AARCH64_PREL64, R_AARCH64_TLSLE_ADD_TPREL_HI12, R_AARCH64_TLSLE_ADD_TPREL_LO12,
-    R_AARCH64_TLSLE_ADD_TPREL_LO12_NC, SHF_ALLOC, SHF_EXECINSTR, SHF_TLS, SHF_WRITE,
-    SHT_FINI_ARRAY, SHT_INIT_ARRAY, SHT_NOBITS, SHT_PREINIT_ARRAY, STB_LOCAL, STB_WEAK, STT_TLS,
+    R_AARCH64_TLSLE_ADD_TPREL_LO12_NC, R_X86_64_64, R_X86_64_GOTPCREL, R_X86_64_GOTPCRELX,
+    R_X86_64_NONE, R_X86_64_PC32, R_X86_64_PLT32, R_X86_64_REX_GOTPCRELX, R_X86_64_TPOFF32,
+    SHF_ALLOC, SHF_EXECINSTR, SHF_TLS, SHF_WRITE, SHT_FINI_ARRAY, SHT_INIT_ARRAY, SHT_NOBITS,
+    SHT_PREINIT_ARRAY, STB_LOCAL, STB_WEAK, STT_TLS,
 };
 use torajs_rtimage::archive::ArMember;
 
-use crate::elf::read::member_obj::{ElfMemberError, ElfMemberObj, ElfSection, SymSection};
+use crate::elf::read::gotpcrelx::gotpcrelx_kind;
+use crate::elf::read::member_obj::{
+    ElfMachine, ElfMemberError, ElfMemberObj, ElfSection, SymSection,
+};
 use crate::member_record::{
     MemberObject, RelocKind, RelocRecord, RelocTarget, SectionKind, SectionRecord, SymbolPlace,
     SymbolRecord, SymbolScope,
@@ -68,7 +73,7 @@ fn section_record<'o>(s: &ElfSection<'o>) -> SectionRecord<'o> {
 
 /// The neutral kind of an AArch64 relocation type; `None` for one
 /// this link does not patch.
-fn reloc_kind(r_type: u32) -> Option<RelocKind> {
+fn aarch64_reloc_kind(r_type: u32) -> Option<RelocKind> {
     Some(match r_type {
         R_AARCH64_CALL26 | R_AARCH64_JUMP26 => RelocKind::Branch26,
         R_AARCH64_ADR_PREL_PG_HI21 => RelocKind::PageHi21,
@@ -91,6 +96,22 @@ fn reloc_kind(r_type: u32) -> Option<RelocKind> {
     })
 }
 
+/// The neutral kind of an x86-64 relocation type with `addend`, whose
+/// field starts at `site` of the section's `code`; `None` for one this
+/// link does not patch. A `GOTPCRELX` site's kind depends on the
+/// instruction it ends.
+fn x86_64_reloc_kind(r_type: u32, addend: i64, code: &[u8], site: usize) -> Option<RelocKind> {
+    Some(match r_type {
+        R_X86_64_PC32 | R_X86_64_PLT32 => RelocKind::Rel32,
+        R_X86_64_64 => RelocKind::Abs64,
+        R_X86_64_GOTPCREL => RelocKind::GotPcRel32,
+        R_X86_64_GOTPCRELX => gotpcrelx_kind(false, addend, code, site),
+        R_X86_64_REX_GOTPCRELX => gotpcrelx_kind(true, addend, code, site),
+        R_X86_64_TPOFF32 => RelocKind::TpOff32,
+        _ => return None,
+    })
+}
+
 impl<'a> MemberObject<'a> for ElfMemberObj<'a> {
     type Error = ElfMemberError;
 
@@ -103,12 +124,17 @@ impl<'a> MemberObject<'a> for ElfMemberObj<'a> {
         self.sections().iter().skip(1).map(section_record).collect()
     }
 
-    /// `R_AARCH64_NONE` rows are left out.
+    /// `R_AARCH64_NONE` / `R_X86_64_NONE` rows are left out.
     fn reloc_records(&self, ordinal: u32) -> Result<Vec<RelocRecord>, ElfMemberError> {
+        // an x86-64 GOTPCRELX kind reads the instruction its field ends
+        let (none, code) = match self.machine {
+            ElfMachine::Aarch64 => (R_AARCH64_NONE, &[][..]),
+            ElfMachine::X86_64 => (R_X86_64_NONE, self.payload(ordinal)?),
+        };
         let mut out = Vec::new();
         for r in self.relocs_of(ordinal)? {
             let r_type = r.rela.r_type();
-            if r_type == R_AARCH64_NONE {
+            if r_type == none {
                 continue;
             }
             let unsupported = || ElfMemberError::UnsupportedReloc {
@@ -117,8 +143,12 @@ impl<'a> MemberObject<'a> for ElfMemberObj<'a> {
                 offset: r.rela.offset,
                 r_type,
             };
-            let kind = reloc_kind(r_type).ok_or_else(unsupported)?;
             let site = u32::try_from(r.rela.offset).map_err(|_| unsupported())?;
+            let kind = match self.machine {
+                ElfMachine::Aarch64 => aarch64_reloc_kind(r_type),
+                ElfMachine::X86_64 => x86_64_reloc_kind(r_type, r.rela.addend, code, site as usize),
+            }
+            .ok_or_else(unsupported)?;
             out.push(RelocRecord {
                 site,
                 target: RelocTarget::Symbol(r.rela.sym()),

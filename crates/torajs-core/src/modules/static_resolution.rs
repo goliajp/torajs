@@ -33,11 +33,11 @@ use std::path::{Path, PathBuf};
 
 use super::graph::ModuleGraph;
 use super::resolve_helpers::{NsAccum, queue_bare_request, queue_nested_import};
-use super::{NamedImport, WorkItem, is_builtin_module_source};
+use super::{NamedImport, WorkItem};
 use std::collections::VecDeque;
 
 mod binding_writes;
-pub(super) use binding_writes::reject_import_binding_writes;
+pub(super) use binding_writes::{import_binding_names, reject_import_binding_writes};
 
 /// One entry-side static request: the user-facing spelling (for the
 /// error message) and the binding name its declaration lands under.
@@ -126,15 +126,7 @@ impl RequestLedger<'_> {
     /// forwards lands from whichever star provides it, so recording
     /// the forwarded copy would misreport a name a later star
     /// supplies.
-    pub(super) fn import_clause(
-        &mut self,
-        source: &str,
-        named: &[NamedImport],
-        default: &Option<String>,
-    ) {
-        if is_builtin_module_source(source) {
-            return;
-        }
+    pub(super) fn import_clause(&mut self, named: &[NamedImport], default: &Option<String>) {
         for (orig, alias) in named {
             let binding = alias.as_deref().unwrap_or(orig).to_string();
             self.push(orig, &binding, true);
@@ -230,22 +222,17 @@ pub(super) fn seed_entry_requests(
                 if let Some(ns) = namespace {
                     import_bindings.insert(ns.clone());
                 }
-                // Builtin modules (fs, path, ...) inject no decls —
-                // their bindings resolve inside the checker — so they
-                // must not enter the resolution ledger.
-                if !is_builtin_module_source(source) {
-                    for (orig, alias) in named {
-                        let binding = alias.as_deref().unwrap_or(orig).to_string();
-                        requests.push((orig.clone(), binding));
-                    }
-                    // `import x from` / `import { default as x }` —
-                    // ResolveExport("default") is null when the module
-                    // never wrote one, and §16.2.1.6.3 step 6 says a
-                    // star cannot supply it (the star pour never
-                    // forwards the default lane, so nothing lands).
-                    if let Some(d) = default {
-                        requests.push(("default".to_string(), d.clone()));
-                    }
+                for (orig, alias) in named {
+                    let binding = alias.as_deref().unwrap_or(orig).to_string();
+                    requests.push((orig.clone(), binding));
+                }
+                // `import x from` / `import { default as x }` —
+                // ResolveExport("default") is null when the module
+                // never wrote one, and §16.2.1.6.3 step 6 says a
+                // star cannot supply it (the star pour never
+                // forwards the default lane, so nothing lands).
+                if let Some(d) = default {
+                    requests.push(("default".to_string(), d.clone()));
                 }
                 queue_nested_import(
                     work,
@@ -270,7 +257,7 @@ pub(super) fn seed_entry_requests(
                 source: Some(src),
                 named,
                 ..
-            } if named.is_empty() && !is_builtin_module_source(src) => {
+            } if named.is_empty() => {
                 // `export {} from "m"` binds nothing, but §16.2.2.5
                 // ModuleRequests still lists m — it loads (and its
                 // parse errors are this program's) and evaluates.
@@ -281,7 +268,7 @@ pub(super) fn seed_entry_requests(
                 source: Some(src),
                 named,
                 ..
-            } if !named.is_empty() && !is_builtin_module_source(src) => {
+            } if !named.is_empty() => {
                 let mut nested_named: Vec<(String, Option<String>)> = Vec::new();
                 let mut default_binding: Option<String> = None;
                 for (orig, alias) in named {

@@ -41,8 +41,8 @@
 //! - no `__dyn_eval_m<j>` is built and no candidate calls another
 //!   one's or a module's evaluation function (`splice`)
 //! - a candidate's declarations initialize at program start, and its
-//!   evaluation function is built as before: its body is dropped for a
-//!   top-level `await` only, its memo has no re-entered state
+//!   evaluation function is built as before, its memo with no
+//!   re-entered state
 //!
 //! What still deviates with the switch on: the `splits` module doc.
 
@@ -54,7 +54,7 @@ use super::resolve_state::ResolveState;
 use super::static_resolution::EntrySeed;
 
 mod splits;
-pub(super) use splits::{Deferred, init_waits, runs_anything, splits};
+pub(super) use splits::{Deferred, init_waits, splits};
 
 /// The statements that wait for an `import()`.
 #[derive(Default)]

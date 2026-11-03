@@ -201,14 +201,13 @@ pub(crate) unsafe fn box_settled(repr: u8, value: i64) -> i64 {
 
 /// A typed cell fulfilled with nothing carries `undefined` in its
 /// slot's own spelling — the F64 sentinel in a `number` slot
-/// (torajs-rc `undef_f64::F64_UNDEF_SENTINEL_BITS`, mirrored here in
-/// lockstep), the immortal undefined cell in a pointer slot. Boxing
+/// (`torajs_rc::F64_UNDEF_SENTINEL_BITS`), the immortal undefined cell
+/// in a pointer slot. Boxing
 /// either as its slot's form loses the `undefined`: a NaN, an
 /// `[object]` (643, `async-fallthrough-typed-001`).
 pub(crate) unsafe fn settled_is_undefined(repr: u8, value: i64) -> bool {
-    const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FFC_0000_0000_000A;
     match repr {
-        REPR_F64 => value as u64 == F64_UNDEF_SENTINEL_BITS,
+        REPR_F64 => value as u64 == torajs_rc::F64_UNDEF_SENTINEL_BITS,
         REPR_HEAP => value != 0 && unsafe { __torajs_is_undef_cell(value as *const u8) } != 0,
         _ => false,
     }

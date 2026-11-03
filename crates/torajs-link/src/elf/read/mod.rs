@@ -4,9 +4,12 @@
 
 pub mod archive;
 pub mod census;
+mod gotpcrelx;
 pub mod image;
 pub mod member_obj;
 mod member_records;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
+#[cfg(test)]
+mod tests_x86;

@@ -38,6 +38,57 @@ impl ClientHello<'_> {
     /// - [`Error::BufferTooSmall`] or [`Error::MessageTooLong`]: as
     ///   [`encode`](Self::encode). The request is not taken then, and
     ///   `retry` may be called again with a larger buffer.
+    ///
+    /// ```
+    /// use torajs_crypto::rand::{EntropyError, EntropySource};
+    /// use torajs_crypto::sha2::Sha256;
+    /// use torajs_tls::Error;
+    /// use torajs_tls::client::{ClientConfig, ClientHello, DnsName, ServerHelloMessage};
+    /// use torajs_tls::key_schedule::Transcript;
+    ///
+    /// # struct Os;
+    /// # impl EntropySource for Os {
+    /// #     fn fill(&mut self, buf: &mut [u8]) -> Result<(), EntropyError> {
+    /// #         buf.fill(0x42);
+    /// #         Ok(())
+    /// #     }
+    /// # }
+    /// let config = ClientConfig::new()
+    ///     .with_server_name(DnsName::new("example.com")?)
+    ///     .with_middlebox_compatibility(false);
+    /// let mut hello = ClientHello::new(config, &mut Os)?;
+    /// let mut first = [0u8; 512];
+    /// let first_len = hello.encode(&mut first)?;
+    ///
+    /// // a HelloRetryRequest that only asks for a cookie to be echoed
+    /// let mut request = vec![2, 0, 0, 0, 0x03, 0x03];
+    /// request.extend_from_slice(&[
+    ///     0xcf, 0x21, 0xad, 0x74, 0xe5, 0x9a, 0x61, 0x11, 0xbe, 0x1d, 0x8c, 0x02, 0x1e, 0x65, 0xb8,
+    ///     0x91, 0xc2, 0xa2, 0x11, 0x16, 0x7a, 0xbb, 0x8c, 0x5e, 0x07, 0x9e, 0x09, 0xe2, 0xc8, 0xa8,
+    ///     0x33, 0x9c,
+    /// ]); // the Random of a HelloRetryRequest
+    /// request.extend_from_slice(&[0, 0x13, 0x01, 0]); // no session id, suite, compression
+    /// let exts = [0, 0x2b, 0, 2, 0x03, 0x04, 0, 0x2c, 0, 6, 0, 4, b'c', b'o', b'o', b'k'];
+    /// request.extend_from_slice(&[0, exts.len() as u8]);
+    /// request.extend_from_slice(&exts);
+    /// request[3] = (request.len() - 4) as u8;
+    /// let ServerHelloMessage::HelloRetryRequest(retry) = ServerHelloMessage::parse(&request)? else {
+    ///     return Err(Error::UnexpectedMessage);
+    /// };
+    /// assert_eq!(retry.cookie(), Some(&b"cook"[..]));
+    ///
+    /// let mut second = [0u8; 512];
+    /// let second_len = hello.retry(&retry, &mut second)?;
+    /// assert!(second[..second_len].windows(4).any(|w| w == b"cook"));
+    ///
+    /// // the transcript restarts from the first ClientHello
+    /// let mut transcript = Transcript::<Sha256>::after_retry(&first[..first_len]);
+    /// transcript.update(&request);
+    /// transcript.update(&second[..second_len]);
+    /// // a second HelloRetryRequest is refused
+    /// assert_eq!(hello.retry(&retry, &mut second), Err(Error::UnexpectedMessage));
+    /// # Ok::<(), Error>(())
+    /// ```
     pub fn retry(
         &mut self,
         request: &HelloRetryRequest<'_>,

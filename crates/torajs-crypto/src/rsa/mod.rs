@@ -5,6 +5,7 @@
 //! use torajs_crypto::rsa::{InvalidSignature, PublicKey};
 //! use torajs_crypto::sha2::{Sha256, sha256};
 //!
+//! # fn main() -> Result<(), Box<dyn core::error::Error>> {
 //! # fn unhex(s: &str) -> Vec<u8> {
 //! #     let s: String = s.split_whitespace().collect();
 //! #     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
@@ -22,7 +23,7 @@
 //! #      d252cd279425f85452dcfdb9383097fbe347ddf28ec7dfcdc51d43c2f044e91a",
 //! # );
 //! // the modulus and exponent of a certificate or a JWK, big-endian
-//! let key = PublicKey::new(&modulus, &[0x01, 0x00, 0x01]).unwrap();
+//! let key = PublicKey::new(&modulus, &[0x01, 0x00, 0x01])?;
 //! assert_eq!(key.modulus_len(), 128);
 //!
 //! // `signature` is a PKCS#1 v1.5 signature of "abc" with SHA-256
@@ -38,7 +39,8 @@
 //!     key.verify_pss::<Sha256>(&sha256(b"abc"), 32, &signature),
 //!     Err(InvalidSignature),
 //! );
-//! # Ok::<(), InvalidSignature>(())
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! Only verification is provided: there is no signing, no encryption and
@@ -71,7 +73,7 @@ pub const MAX_MODULUS_BITS: usize = 64 * MAX_LIMBS;
 /// The bytes are not an accepted RSA public key: the modulus is even or
 /// outside [`MIN_MODULUS_BITS`]`..=`[`MAX_MODULUS_BITS`], or the exponent is
 /// even, below 3 or above `2^64 - 1`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct InvalidPublicKey;
 
 impl fmt::Display for InvalidPublicKey {
@@ -84,7 +86,7 @@ impl core::error::Error for InvalidPublicKey {}
 
 /// The signature does not verify. Malformed signatures (wrong length,
 /// value not below the modulus) and mismatching ones are not told apart.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct InvalidSignature;
 
 impl fmt::Display for InvalidSignature {
@@ -97,7 +99,7 @@ impl core::error::Error for InvalidSignature {}
 
 /// An RSA public key `(n, e)` with the Montgomery constants of `n`
 /// precomputed. Public data; about 1 KiB, so it is `Clone` but not `Copy`.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct PublicKey {
     modulus: Modulus,
     e: u64,

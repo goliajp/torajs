@@ -70,7 +70,7 @@ pub struct SectionRecord<'o> {
 }
 
 /// What a relocation computes and how it patches the site, named
-/// after the AArch64 instruction field it fills. Each format spells
+/// after the AArch64 or x86-64 field it fills. Each format spells
 /// these in its own relocation types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RelocKind {
@@ -103,6 +103,44 @@ pub enum RelocKind {
     Prel32,
     /// An 8-byte PC-relative offset.
     Prel64,
+    /// An x86-64 4-byte PC-relative offset, `S + A - P`, that must fit
+    /// 32 signed bits (`R_X86_64_PC32`, and `R_X86_64_PLT32` with no
+    /// PLT in a static link). `Prel32` also takes the unsigned range.
+    Rel32,
+    /// An x86-64 4-byte PC-relative offset to the symbol's GOT slot,
+    /// `G + GOT + A - P`, signed; the slot holds `S`, not `S + A`.
+    GotPcRel32,
+    /// An x86-64 4-byte thread-pointer offset, `S + A - tp`, signed:
+    /// TLS variant II, the block ends at the thread pointer.
+    TpOff32,
+    /// An x86-64 `R_X86_64_[REX_]GOTPCRELX` field whose instruction the
+    /// link rewrites to reach the symbol itself, reading no GOT slot
+    /// (System V x86-64 psABI §B.2); the rewrite is fixed by the
+    /// instruction the field ends.
+    GotPcRelX(GotRelax),
+}
+
+/// How an x86-64 instruction that reads a symbol's address from its
+/// GOT slot is rewritten to take the address directly. The field is
+/// the instruction's last four bytes, its addend `-4`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GotRelax {
+    /// `mov foo@GOTPCREL(%rip), %reg` becomes `lea foo(%rip), %reg`:
+    /// opcode `8b` becomes `8d`, the field `S + A - P`.
+    MovToLea,
+    /// `call *foo@GOTPCREL(%rip)` (`ff 15`) becomes `addr32 call foo`
+    /// (`67 e8`), the field `S + A - P`.
+    Call,
+    /// `jmp *foo@GOTPCREL(%rip)` (`ff 25`) becomes `jmp foo; nop`
+    /// (`e9`, a rel32 one byte earlier, `90`).
+    Jmp,
+    /// REX `test %reg, foo@GOTPCREL(%rip)` (`85`) becomes
+    /// `test $foo, %reg` (`f7 /0`), the field the absolute `S`.
+    Test,
+    /// REX `adc` / `add` / `and` / `cmp` / `or` / `sbb` / `sub` / `xor`
+    /// `foo@GOTPCREL(%rip), %reg` becomes the same operation on `$foo`
+    /// (`81 /n`), the field the absolute `S`.
+    BinOp,
 }
 
 /// What a relocation points at.

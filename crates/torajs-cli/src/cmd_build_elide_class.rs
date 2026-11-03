@@ -80,7 +80,7 @@ use torajs_core::ssa::{
     Function, InstKind, Module, Operand, Terminator, ValueId, visit_value_operands,
 };
 use torajs_link::format::{names_macho, respell_all};
-use torajs_link::link_config::{ElidableSite, Guard, SiteShape};
+use torajs_link::link_config::{CallReplacement, ElidableSite, Guard, SiteShape};
 
 /// The prologue kernels whose every effect the guard's readers (or a
 /// cell read the taint walk would have caught) observe, as a Mach-O
@@ -166,7 +166,7 @@ pub(crate) fn class_register_sites(
                     guard: guard.clone(),
                     shape: SiteShape::Call {
                         byte_offset: r.byte_offset,
-                        replacement: torajs_link::isa_arm64::NOP,
+                        replacement: CallReplacement::Nop,
                     },
                 })
             })
@@ -329,7 +329,6 @@ mod tests {
     use torajs_codegen::frame::FrameLayout;
     use torajs_codegen::reloc::Reloc;
     use torajs_core::ssa::{BlockId, Type};
-    use torajs_link::isa_arm64::NOP;
 
     const REGISTER_SYM: &str = PROLOGUE_SYMS[0];
 
@@ -417,7 +416,7 @@ mod tests {
         else {
             panic!("a call site");
         };
-        assert_eq!((byte_offset, replacement), (4, NOP));
+        assert_eq!((byte_offset, replacement), (4, CallReplacement::Nop));
     }
 
     #[test]

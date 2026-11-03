@@ -3,8 +3,11 @@
 //! is generic over `F: ObjectFormat`, and `tr build` picks the one
 //! instance once, after parsing `--target`. Nothing on the link path
 //! branches on the format at run time, the same shape as mold's
-//! `Context<E>` and LLD's `template <class ELFT>`.
+//! `Context<E>` and LLD's `template <class ELFT>`. The instance itself
+//! carries what the format leaves open: [`Elf64`] the instruction set
+//! its executables are for.
 
+pub use crate::elf::read::member_obj::ElfMachine;
 pub use crate::member_record::{
     MemberObject, RelocKind, RelocRecord, RelocTarget, SectionKind, SectionRecord, SymbolPlace,
     SymbolRecord, SymbolScope,
@@ -13,8 +16,8 @@ pub use crate::member_record::{
 use crate::link_config::LinkConfig;
 
 /// Constants of an executable format that the layout and the writer
-/// read. A new format is a new unit type implementing this trait.
-pub trait ObjectFormat: Copy + Default + core::fmt::Debug + 'static {
+/// read. A new format is a new type implementing this trait.
+pub trait ObjectFormat: Copy + core::fmt::Debug + 'static {
     /// Segment alignment, both in the file and in memory.
     const PAGE: u64;
     /// Virtual address of the first byte of the file image.
@@ -82,14 +85,19 @@ impl ObjectFormat for MachO {
     }
 }
 
-/// 64-bit little-endian ELF as an AArch64 Linux kernel loads it,
-/// statically linked.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
-pub struct Elf64;
+/// 64-bit little-endian ELF as a Linux kernel loads it, statically
+/// linked, for one instruction set.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct Elf64 {
+    /// The executable's `e_machine`: every runtime member must be an
+    /// object for it, and the user functions are compiled for it.
+    pub machine: ElfMachine,
+}
 
 impl ObjectFormat for Elf64 {
     // an AArch64 kernel is built for 4, 16 or 64 KiB pages; segments
-    // aligned to the largest load on every one of them
+    // aligned to the largest load on every one of them, and on an
+    // x86-64 kernel's 4 KiB pages too
     const PAGE: u64 = 0x1_0000;
     // the conventional base of a fixed-address executable, 4 MiB of
     // null guard below it

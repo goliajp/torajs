@@ -4,14 +4,14 @@
 //! Body verbatim; `collect_and_rewrite_var` and this walker are
 //! mutually recursive across the two files.
 
-use super::var_hoist::collect_and_rewrite_var;
+use super::var_hoist::{Kept, collect_and_rewrite_var};
 use super::{Expr, ExprId, Stmt};
 
 pub(super) fn hoist_recurse_stmt(
     s: &mut Stmt,
     hoisted: &mut std::collections::BTreeMap<String, Option<String>>,
     exprs: &mut Vec<Expr>,
-    multi: &std::collections::HashSet<String>,
+    kept: &Kept<'_>,
 ) {
     match s {
         Stmt::If {
@@ -19,19 +19,19 @@ pub(super) fn hoist_recurse_stmt(
             else_branch,
             ..
         } => {
-            hoist_recurse_stmt(then_branch, hoisted, exprs, multi);
+            hoist_recurse_stmt(then_branch, hoisted, exprs, kept);
             if let Some(eb) = else_branch.as_deref_mut() {
-                hoist_recurse_stmt(eb, hoisted, exprs, multi);
+                hoist_recurse_stmt(eb, hoisted, exprs, kept);
             }
         }
         Stmt::Block(b) => {
-            collect_and_rewrite_var(b, hoisted, exprs, true, multi);
+            collect_and_rewrite_var(b, hoisted, exprs, kept);
         }
         Stmt::While { body, .. } | Stmt::DoWhile { body, .. } => {
-            hoist_recurse_stmt(body, hoisted, exprs, multi);
+            hoist_recurse_stmt(body, hoisted, exprs, kept);
         }
         Stmt::Labeled { body, .. } => {
-            hoist_recurse_stmt(body, hoisted, exprs, multi);
+            hoist_recurse_stmt(body, hoisted, exprs, kept);
         }
         Stmt::For { body, init, .. } => {
             // Special-case: a single `var i = 0` in the for-init slot
@@ -73,13 +73,13 @@ pub(super) fn hoist_recurse_stmt(
                         *init = None;
                     }
                 } else {
-                    hoist_recurse_stmt(init_box, hoisted, exprs, multi);
+                    hoist_recurse_stmt(init_box, hoisted, exprs, kept);
                 }
             }
-            hoist_recurse_stmt(body, hoisted, exprs, multi);
+            hoist_recurse_stmt(body, hoisted, exprs, kept);
         }
         Stmt::ForOfSplitIter { body, .. } | Stmt::ForOf { body, .. } => {
-            hoist_recurse_stmt(body, hoisted, exprs, multi);
+            hoist_recurse_stmt(body, hoisted, exprs, kept);
         }
         Stmt::Try {
             body,
@@ -87,22 +87,22 @@ pub(super) fn hoist_recurse_stmt(
             finally_body,
             ..
         } => {
-            collect_and_rewrite_var(body, hoisted, exprs, true, multi);
-            collect_and_rewrite_var(catch_body, hoisted, exprs, true, multi);
+            collect_and_rewrite_var(body, hoisted, exprs, kept);
+            collect_and_rewrite_var(catch_body, hoisted, exprs, kept);
             if let Some(fb) = finally_body {
-                collect_and_rewrite_var(fb, hoisted, exprs, true, multi);
+                collect_and_rewrite_var(fb, hoisted, exprs, kept);
             }
         }
         Stmt::Switch { cases, default, .. } => {
             for case in cases {
-                collect_and_rewrite_var(&mut case.body, hoisted, exprs, true, multi);
+                collect_and_rewrite_var(&mut case.body, hoisted, exprs, kept);
             }
             if let Some(dflt) = default {
-                collect_and_rewrite_var(dflt, hoisted, exprs, true, multi);
+                collect_and_rewrite_var(dflt, hoisted, exprs, kept);
             }
         }
         Stmt::Multi(inner) => {
-            collect_and_rewrite_var(inner, hoisted, exprs, true, multi);
+            collect_and_rewrite_var(inner, hoisted, exprs, kept);
         }
         // A `var` reached here as a statement in its own right, not
         // as an element of a list. §14.6 / §14.7 / §14.13 take a
@@ -126,7 +126,7 @@ pub(super) fn hoist_recurse_stmt(
         // rewrites to nothing and leaves an empty `Multi`, a no-op.
         Stmt::LetDecl { is_var: true, .. } => {
             let mut one = vec![std::mem::replace(s, Stmt::Multi(Vec::new()))];
-            collect_and_rewrite_var(&mut one, hoisted, exprs, true, multi);
+            collect_and_rewrite_var(&mut one, hoisted, exprs, kept);
             *s = Stmt::Multi(one);
         }
         // `let` / `const` are block-scoped and hoist nothing.

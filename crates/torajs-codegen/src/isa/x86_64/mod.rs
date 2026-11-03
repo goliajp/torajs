@@ -2,15 +2,26 @@
 //! Application Binary Interface, AMD64 Architecture Processor
 //! Supplement, §3.2).
 //!
-//! The register pools, the frame, the terminators and the instructions
-//! that compute in registers and memory are in place; calls and
-//! rip-relative references are not, so [`X86_64::emit_function`]
-//! reports a function that has one as [`Unsupported`], and the target
-//! is not [`Complete`](super::Complete).
+//! The register pools, the frame, the terminators, the instructions
+//! that compute in registers and memory, calls and rip-relative symbol
+//! addresses are in place; reference counting, vectors and the throw
+//! and pin machinery are not, so [`X86_64::emit_function`] reports a
+//! function that needs one as [`Unsupported`], and the target is not
+//! [`Complete`](super::Complete).
 
 mod body;
 #[cfg(test)]
 mod branch_tests;
+mod call;
+mod call_args;
+#[cfg(test)]
+mod call_frame_tests;
+#[cfg(test)]
+mod call_mixed_tests;
+#[cfg(test)]
+mod call_target_tests;
+#[cfg(test)]
+mod call_tests;
 mod cast;
 #[cfg(test)]
 mod cast_tests;
@@ -34,6 +45,9 @@ mod mem;
 #[cfg(test)]
 mod mem_tests;
 mod operand;
+mod refs;
+#[cfg(test)]
+mod refs_tests;
 mod regs;
 #[cfg(test)]
 mod tests;
@@ -56,7 +70,7 @@ pub struct X86_64;
 pub enum Unsupported {
     /// Instruction `index` of block `block`.
     Inst { block: BlockId, index: usize },
-    /// A parameter that arrives on the stack.
+    /// A parameter entry move the emitters do not cover.
     ParamEntry,
     /// A pin cluster's entry loads.
     PinEntry,
@@ -184,13 +198,13 @@ impl Isa for X86_64 {
     fn emit_function(
         func: &Function,
         alloc: &Assignment,
-        _facts: &ModuleFacts,
+        facts: &ModuleFacts,
         frame: &FrameLayout,
         (role, pin): (Role, PinRole),
     ) -> Result<EmittedBody, Unsupported> {
         if role.signals || role.reads {
             return Err(Unsupported::ThrowRole);
         }
-        body::emit(func, alloc, frame, pin.is_entry())
+        body::emit(func, alloc, facts, frame, pin.is_entry())
     }
 }

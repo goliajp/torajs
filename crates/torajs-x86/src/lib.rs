@@ -32,7 +32,7 @@
 //! - moves: `mov_rr` `mov32_rr` `mov32_ri` `mov_ri32` `movabs`
 //!   `mov_rm` `mov_mr` `mov32_rm` `mov32_mr` `mov_mi32` `mov32_mi`
 //!   `mov16_mr` `mov8_mr` `movzx8_rm` `movzx16_rm` `movsxd_rr`
-//!   `movsxd_rm` `lea_rm`
+//!   `movsxd_rm` `lea_rm` `xchg_rr`
 //! - arithmetic, each `_rr` `_ri` `_rm` `_mr` in 64 and 32 bits:
 //!   `add` `sub` `cmp`; also `cmp_mi` `cmp32_mi`, `test_rr` `test_ri`
 //!   `test_mr` (and 32-bit), `imul_rr` `imul_rri` (and 32-bit),
@@ -43,7 +43,7 @@
 //!   `cmovcc_rr` `cmovcc_rm`; each also in 32 bits; and `setcc8_r`
 //! - control flow: `jmp_rel8` `jcc_rel8` `jmp_rel32` `jcc_rel32`
 //!   `call_rel32` `jmp_r` `call_r` `ret` `push_r` `pop_r` `nop` (1 to 9
-//!   bytes) `ud2` `int3`
+//!   bytes) `ud2` `int3` `syscall`
 //! - scalar double: `movsd_xm` `movsd_mx` `movsd_xx` `movapd_xx`
 //!   `movq_xr` `movq_rx`; `addsd` `subsd` `mulsd` `divsd` `sqrtsd`
 //!   `ucomisd` `andpd` `andnpd` `orpd` `xorpd`, each `_xx` and `_xm`;
@@ -90,7 +90,7 @@ mod sse;
 
 pub use ctrl::{
     call_r, call_rel32, int3, jcc_rel8, jcc_rel32, jmp_r, jmp_rel8, jmp_rel32, nop, pop_r, push_r,
-    ret, ud2,
+    ret, syscall, ud2,
 };
 pub use insn::{Insn, patch_rel32};
 pub use int_arith::{
@@ -110,7 +110,7 @@ pub use int_logic::{
 };
 pub use int_mov::{
     lea_rm, mov_mi32, mov_mr, mov_ri32, mov_rm, mov_rr, mov8_mr, mov16_mr, mov32_mi, mov32_mr,
-    mov32_ri, mov32_rm, mov32_rr, movabs, movsxd_rm, movsxd_rr, movzx8_rm, movzx16_rm,
+    mov32_ri, mov32_rm, mov32_rr, movabs, movsxd_rm, movsxd_rr, movzx8_rm, movzx16_rm, xchg_rr,
 };
 pub use mem::Mem;
 pub use reg::{Cond, Gpr, Index, Scale, Xmm};

@@ -368,6 +368,15 @@ mod tests {
     }
 
     #[test]
+    fn to_f64_slot_keeps_the_undefined_sentinel_bits() {
+        unsafe {
+            let got = core::hint::black_box(__torajs_anyv_to_f64_slot(__torajs_anyv_undefined()));
+            assert_eq!(got.to_bits(), torajs_rc::F64_UNDEF_SENTINEL_BITS);
+            assert!(__torajs_anyv_to_f64_slot(VALUE_NULL) == 0.0);
+        }
+    }
+
+    #[test]
     fn anyv_to_bool_primitives() {
         unsafe {
             assert!(!__torajs_anyv_to_bool(VALUE_NULL));

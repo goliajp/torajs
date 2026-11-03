@@ -103,7 +103,7 @@ mod tests {
     use torajs_codegen::frame::FrameLayout;
 
     use super::UserNames;
-    use crate::format::Elf64;
+    use crate::format::{Elf64, ElfMachine};
     use crate::link_config::{LinkConfig, UserDataGlobalEntry};
     use crate::resolve::SymTable;
 
@@ -120,7 +120,9 @@ mod tests {
     #[test]
     fn a_member_reaches_only_what_the_program_exports() {
         let cfg = LinkConfig {
-            format: Elf64,
+            format: Elf64 {
+                machine: ElfMachine::Aarch64,
+            },
             user_loops: Default::default(),
             funcs: vec![
                 f("_main", false),

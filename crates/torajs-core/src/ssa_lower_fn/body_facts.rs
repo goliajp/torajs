@@ -28,6 +28,7 @@ pub(super) fn seed_body_facts(
     }
     crate::ssa_lower_ns_static_alias::seed_captures(ctx, &site);
     super::undef_params::seed_undef_sentinel_params(ctx, name, params);
+    crate::ssa_lower_toplevel_globals::var_seed::register(ctx);
     super::fresh_this::seed_fresh_this(ctx, name, params, body);
     // Mutually recursive closure bindings need each other's boxes open
     // before the first of them mints.

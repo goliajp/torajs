@@ -24,8 +24,9 @@
 //!
 //! let mut src = Counter(0);
 //! let mut nonce = [0u8; 4];
-//! src.fill(&mut nonce).unwrap();
+//! src.fill(&mut nonce)?;
 //! assert_eq!(nonce, [1, 2, 3, 4]);
+//! # Ok::<(), EntropyError>(())
 //! ```
 #![forbid(unsafe_code)]
 
@@ -35,7 +36,7 @@ use core::fmt;
 ///
 /// When this is returned the contents of the buffer are unspecified and
 /// must not be used.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EntropyError;
 
 impl fmt::Display for EntropyError {

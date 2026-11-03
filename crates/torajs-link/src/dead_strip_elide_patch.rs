@@ -1,7 +1,8 @@
 //! The byte-level half of `dead_strip_elide`: locate a conditional
 //! site's relocs in its fn and rewrite the instruction words once the
 //! judgment says the site is assumed away. Mechanism only; the two
-//! shapes are `SiteShape`'s.
+//! shapes are `SiteShape`'s, and each instruction set writes them in
+//! its own encoding ([`ShapePatcher`]).
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
@@ -9,28 +10,37 @@ use torajs_codegen::reloc::{CallTarget, RelocKind};
 use crate::dead_strip_elide::{ElidableSite, SiteShape};
 use crate::isa_arm64::{patch_call, patch_fn_addr};
 
-/// Rewrite `site` in `funcs`; answers the index of the fn it
-/// rewrote. A missing fn, reloc, or an instruction word of the wrong
+/// Rewrites one site's `shape` in the fn `f` holding it, in the
+/// encoding of the instruction set the user fns are compiled for.
+pub(crate) type ShapePatcher = fn(&mut CompiledFunction, &SiteShape) -> Result<(), String>;
+
+/// [`ShapePatcher`] for AArch64 code.
+pub(crate) fn patch_arm64(f: &mut CompiledFunction, shape: &SiteShape) -> Result<(), String> {
+    match shape {
+        SiteShape::Call {
+            byte_offset,
+            replacement,
+        } => patch_call(f, *byte_offset, *replacement),
+        SiteShape::FnAddr {
+            addr_offset,
+            target,
+        } => patch_fn_addr(f, *addr_offset, target),
+    }
+}
+
+/// Rewrite `site` in `funcs` with `patch`; answers the index of the fn
+/// it rewrote. A missing fn, reloc, or an instruction of the wrong
 /// shape is a caller contract violation — loud, never skipped.
 pub(crate) fn patch_site(
     funcs: &mut [CompiledFunction],
     site: &ElidableSite,
+    patch: ShapePatcher,
 ) -> Result<usize, String> {
     let i = funcs
         .iter()
         .position(|f| f.name == site.func)
         .ok_or_else(|| format!("elidable site: no fn named {}", site.func))?;
-    let f = &mut funcs[i];
-    match &site.shape {
-        SiteShape::Call {
-            byte_offset,
-            replacement,
-        } => patch_call(f, *byte_offset, *replacement)?,
-        SiteShape::FnAddr {
-            adrp_offset,
-            target,
-        } => patch_fn_addr(f, *adrp_offset, target)?,
-    }
+    patch(&mut funcs[i], &site.shape)?;
     Ok(i)
 }
 
@@ -59,7 +69,7 @@ pub(crate) fn site_drops_user_ref(funcs: &[CompiledFunction], site: &ElidableSit
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dead_strip_elide::Guard;
+    use crate::dead_strip_elide::{CallReplacement, Guard};
     use crate::isa_arm64::NOP;
     use torajs_codegen::frame::FrameLayout;
     use torajs_codegen::reloc::Reloc;
@@ -88,7 +98,7 @@ mod tests {
             guard: Guard::Symbols(Vec::new()),
             shape: SiteShape::Call {
                 byte_offset: off,
-                replacement: NOP,
+                replacement: CallReplacement::Nop,
             },
         }
     }
@@ -96,7 +106,7 @@ mod tests {
     #[test]
     fn patch_rewrites_bl_and_drops_reloc() {
         let mut funcs = vec![fn_with_bl("_main_user", "___torajs_drain")];
-        patch_site(&mut funcs, &call_site("_main_user", 4)).unwrap();
+        patch_site(&mut funcs, &call_site("_main_user", 4), patch_arm64).unwrap();
         assert_eq!(&funcs[0].bytes[4..8], &NOP.to_le_bytes());
         assert!(funcs[0].relocs.is_empty());
     }
@@ -114,7 +124,7 @@ mod tests {
             &[fn_with_bl("_main_user", "___torajs_drain")],
             &site
         ));
-        patch_site(&mut funcs, &site).unwrap();
+        patch_site(&mut funcs, &site, patch_arm64).unwrap();
         assert_eq!(&funcs[0].bytes[4..8], &NOP.to_le_bytes());
         assert!(funcs[0].relocs.is_empty());
     }
@@ -123,10 +133,10 @@ mod tests {
     fn patch_refuses_non_bl_word_and_unknown_sites() {
         let mut funcs = vec![fn_with_bl("_main_user", "___torajs_drain")];
         funcs[0].relocs[0].byte_offset = 0;
-        let err = patch_site(&mut funcs, &call_site("_main_user", 0)).unwrap_err();
+        let err = patch_site(&mut funcs, &call_site("_main_user", 0), patch_arm64).unwrap_err();
         assert!(err.contains("not a bl"), "{err}");
-        assert!(patch_site(&mut funcs, &call_site("_main_user", 8)).is_err());
-        assert!(patch_site(&mut funcs, &call_site("_other", 0)).is_err());
+        assert!(patch_site(&mut funcs, &call_site("_main_user", 8), patch_arm64).is_err());
+        assert!(patch_site(&mut funcs, &call_site("_other", 0), patch_arm64).is_err());
     }
 
     #[test]
@@ -160,11 +170,11 @@ mod tests {
             func: "m".into(),
             guard: Guard::Symbols(Vec::new()),
             shape: SiteShape::FnAddr {
-                adrp_offset: 0,
+                addr_offset: 0,
                 target: t,
             },
         };
-        let err = patch_site(&mut funcs, &site).unwrap_err();
+        let err = patch_site(&mut funcs, &site, patch_arm64).unwrap_err();
         assert!(err.contains("not `add x9, x9"), "{err}");
         assert_eq!(funcs[0].relocs.len(), 2, "refused sites stay untouched");
     }

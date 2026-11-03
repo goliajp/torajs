@@ -62,6 +62,32 @@ pub(super) fn decl_name(s: &Stmt) -> Option<String> {
     }
 }
 
+/// Whether a top-level statement binds nothing the module sees, so it
+/// is only module evaluation. A `Multi` binds when it holds a written
+/// name's declaration (a multi-name or destructuring declaration); the
+/// one a destructuring assignment or a comma expression statement
+/// expands to declares only minted temporaries. `__` is no reserved
+/// prefix, so a written name is told from a minted one by what the
+/// program spelled.
+pub(super) fn declares_nothing(ast: &Ast, s: &Stmt) -> bool {
+    match s {
+        Stmt::Multi(v) => !declares_written(ast, v),
+        s => decl_name(s).is_none(),
+    }
+}
+
+/// Whether the pieces of a `Multi` declare a name the program wrote.
+pub(super) fn declares_written(ast: &Ast, pieces: &[Stmt]) -> bool {
+    use crate::ast::source_dunder_idents::is_program_binding;
+    pieces.iter().any(|s| match s {
+        Stmt::Multi(v) => declares_written(ast, v),
+        Stmt::UsingDecl { name, .. } | Stmt::AmbientDecl { name, .. } => {
+            is_program_binding(ast, name)
+        }
+        s => decl_name(s).is_some_and(|n| is_program_binding(ast, &n)),
+    })
+}
+
 /// Point a declaration at a new name (references are the walkers'
 /// business).
 pub(super) fn rename_decl(s: &mut Stmt, new_name: String) {
@@ -97,10 +123,20 @@ pub(super) fn inject_export_inner(
     // names in the value-import list, and downstream
     // check.rs needs them to resolve fn return-type
     // annotations on imported value decls.
-    if let Stmt::TypeDecl { name, .. } = &inner {
+    if let Stmt::TypeDecl {
+        name, type_params, ..
+    } = &inner
+    {
+        // a value clause may name a type under an alias
+        // (`import { T as U }`): the alias declares beside it
+        let aliases: Vec<Stmt> = (rename.get(name.as_str()).into_iter().flatten())
+            .filter(|v| **v != name && injected.insert(super::types_lane::type_key(v)))
+            .map(|v| super::types_lane::alias_decl(v, name, type_params.clone()))
+            .collect();
         if injected.insert(super::types_lane::type_key(name)) {
             injections.push(inner);
         }
+        injections.extend(aliases);
         return;
     }
     // P13-S2 namespace import path: inject every value

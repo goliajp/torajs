@@ -20,6 +20,22 @@ pub(crate) mod sealed {
 /// [`Sha384`](crate::sha2::Sha384) and [`Sha512`](crate::sha2::Sha512).
 /// The trait is sealed: [`hmac`](crate::hmac) and [`hkdf`](crate::hkdf)
 /// rely on the block size and wiping behavior of exactly these types.
+///
+/// ```
+/// use torajs_crypto::Digest;
+/// use torajs_crypto::sha2::{Sha256, Sha384};
+///
+/// fn fingerprint<D: Digest>(parts: &[&[u8]]) -> D::Output {
+///     let mut h = D::new();
+///     for part in parts {
+///         h.update(part);
+///     }
+///     h.finish()
+/// }
+///
+/// assert_eq!(fingerprint::<Sha256>(&[b"ab", b"c"]), Sha256::digest(b"abc"));
+/// assert_eq!(fingerprint::<Sha384>(&[b"abc"]).as_ref().len(), Sha384::OUTPUT_LEN);
+/// ```
 pub trait Digest: Clone + Default + fmt::Debug + sealed::Sealed {
     /// Output length in bytes.
     const OUTPUT_LEN: usize;

@@ -1,5 +1,4 @@
 use super::{DEFAULT_CONDITIONS, find_module_file, resolve_path};
-use crate::modules::is_builtin_module_source;
 use std::path::PathBuf;
 
 /// A fresh directory holding `files` (relative paths, each created
@@ -107,11 +106,18 @@ fn specifiers_that_name_no_file() {
     assert!(disk.resolve("#lib").is_err());
     assert!(disk.resolve("node:path").unwrap_err().contains("node:path"));
     assert_eq!(disk.resolve("./fs").unwrap(), "fs.ts");
-    for s in ["fs", "node:fs", "fs/promises", "node:fs/promises"] {
-        assert!(is_builtin_module_source(s), "{s}");
+    // an implemented builtin loads from its virtual path
+    for (s, path) in [
+        ("fs", "node:fs"),
+        ("node:fs", "node:fs"),
+        ("fs/promises", "node:fs/promises"),
+        ("node:fs/promises", "node:fs/promises"),
+    ] {
+        let found = resolve_path(&disk.0, s, DEFAULT_CONDITIONS);
+        assert_eq!(found, Ok(PathBuf::from(path)), "{s}");
     }
-    for s in ["./fs", "path", "node:path", "node:fs/x"] {
-        assert!(!is_builtin_module_source(s), "{s}");
+    for s in ["path", "node:path", "node:fs/x"] {
+        assert!(resolve_path(&disk.0, s, DEFAULT_CONDITIONS).is_err(), "{s}");
     }
 }
 
@@ -149,10 +155,9 @@ fn packages_resolve_through_node_modules_by_their_real_path() {
         resolve_path(&lib, "#m", DEFAULT_CONDITIONS).unwrap(),
         disk.0.join("app/m.tsx")
     );
-    assert!(
-        resolve_path(&lib, "#fs", DEFAULT_CONDITIONS)
-            .unwrap_err()
-            .contains("node:fs is not supported")
+    assert_eq!(
+        resolve_path(&lib, "#fs", DEFAULT_CONDITIONS),
+        Ok(PathBuf::from("node:fs"))
     );
     assert!(
         resolve_path(&lib, "p/x", DEFAULT_CONDITIONS)

@@ -44,6 +44,9 @@ use torajs_codegen::isa::arm64::enc::{
 };
 use torajs_codegen::reg::Gpr;
 
+use super::start_x86_64;
+use crate::elf::read::member_obj::ElfMachine;
+
 /// The link-defined word `_start` stores the auxiliary vector's address
 /// in, by its C name.
 pub const AUXV_SYM: &str = "__torajs_auxv";
@@ -55,8 +58,24 @@ const SVC_0: u32 = 0xD400_0001;
 /// `exit_group(2)` on AArch64 Linux.
 const SYS_EXIT_GROUP: u16 = 94;
 
-/// Byte size of the bytes [`start_bytes`] returns.
-pub const START_SIZE: u64 = 34 * 4;
+/// Byte size of the AArch64 `_start`.
+const START_SIZE: u64 = 34 * 4;
+
+/// Byte size of `machine`'s `_start`.
+pub fn start_size(machine: ElfMachine) -> u64 {
+    match machine {
+        ElfMachine::Aarch64 => START_SIZE,
+        ElfMachine::X86_64 => start_x86_64::START_SIZE,
+    }
+}
+
+/// `machine`'s `_start` at `at.start`.
+pub fn start_bytes(machine: ElfMachine, at: StartAt) -> Vec<u8> {
+    match machine {
+        ElfMachine::Aarch64 => start_arm64(at),
+        ElfMachine::X86_64 => start_x86_64::start_bytes(at),
+    }
+}
 
 /// The addresses `_start` is built against.
 #[derive(Debug, Clone, Copy)]
@@ -82,8 +101,8 @@ fn mov48(rd: Gpr, a: u64) -> [u32; 3] {
     ]
 }
 
-/// The instructions of `_start` at `at.start`.
-pub fn start_bytes(at: StartAt) -> Vec<u8> {
+/// The AArch64 instructions of `_start` at `at.start`.
+fn start_arm64(at: StartAt) -> Vec<u8> {
     let bl_at = at.start + 31 * 4;
     let mut words = vec![
         ldr_x_imm12(Gpr::X19, Gpr::SP, 0),
@@ -126,7 +145,7 @@ mod tests {
 
     #[test]
     fn start_runs_the_constructors_then_the_entry_and_exits() {
-        let b = start_bytes(StartAt {
+        let b = start_arm64(StartAt {
             start: 0x40_0200,
             entry: 0x40_1000,
             tcb: 0x41_0010,

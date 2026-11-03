@@ -43,6 +43,18 @@ macro_rules! code_points {
             }
         }
 
+        impl TryFrom<u16> for $name {
+            type Error = crate::error::Error;
+
+            /// # Errors
+            ///
+            /// [`Error::IllegalParameter`](crate::Error::IllegalParameter)
+            /// for a code point this crate does not implement.
+            fn try_from(code: u16) -> Result<Self, crate::error::Error> {
+                $name::from_code(code).ok_or(crate::error::Error::IllegalParameter)
+            }
+        }
+
         impl fmt::Display for $name {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 f.write_str(match self {
@@ -63,6 +75,7 @@ code_points! {
     /// assert_eq!(NamedGroup::X25519.code(), 0x001d);
     /// assert_eq!(NamedGroup::from_code(0x0017), Some(NamedGroup::Secp256r1));
     /// assert_eq!(NamedGroup::from_code(0x0018), None); // secp384r1
+    /// assert_eq!(NamedGroup::try_from(0x001d), Ok(NamedGroup::X25519));
     /// ```
     pub enum NamedGroup {
         /// `secp256r1` (NIST P-256), 0x0017.
@@ -83,6 +96,10 @@ code_points! {
     ///
     /// assert_eq!(SignatureScheme::RsaPssRsaeSha256.code(), 0x0804);
     /// assert_eq!(SignatureScheme::EcdsaSecp256r1Sha256.to_string(), "ecdsa_secp256r1_sha256");
+    /// assert_eq!(
+    ///     SignatureScheme::try_from(0x0201), // rsa_pkcs1_sha1
+    ///     Err(torajs_tls::Error::IllegalParameter),
+    /// );
     /// ```
     pub enum SignatureScheme {
         /// `rsa_pkcs1_sha256`, 0x0401.

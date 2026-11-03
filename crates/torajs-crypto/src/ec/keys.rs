@@ -29,7 +29,7 @@ macro_rules! curve_keys {
         #[doc = concat!("The bytes are not a ", $name, " public key: wrong length or tag, a")]
         /// coordinate of `p` or more, a point off the curve, or the point at
         /// infinity.
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub struct InvalidPublicKey;
 
         impl fmt::Display for InvalidPublicKey {
@@ -42,7 +42,7 @@ macro_rules! curve_keys {
 
         #[doc = concat!("The bytes are not a ", $name, " private key: the value is zero or not below")]
         /// the group order `n`.
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub struct InvalidSecretKey;
 
         impl fmt::Display for InvalidSecretKey {
@@ -55,7 +55,7 @@ macro_rules! curve_keys {
 
         #[doc = concat!("A ", $name, " public key: a point on the curve other than the point at")]
         /// infinity. Public data.
-        #[derive(Clone, Copy, PartialEq, Eq)]
+        #[derive(Clone, Copy, PartialEq, Eq, Hash)]
         pub struct PublicKey {
             // affine coordinates in Montgomery form
             x: [u64; $limbs],
@@ -208,6 +208,12 @@ macro_rules! curve_keys {
         impl SharedSecret {
             #[doc = concat!("The ", stringify!($len), " secret bytes, to be fed to a key derivation function.")]
             pub fn as_bytes(&self) -> &[u8; ELEMENT_LEN] {
+                &self.0
+            }
+        }
+
+        impl AsRef<[u8]> for SharedSecret {
+            fn as_ref(&self) -> &[u8] {
                 &self.0
             }
         }

@@ -2,8 +2,9 @@
 //!
 //! A nested `import { f as helper } from "./dep"` binds `helper` in the
 //! library's module scope only, but the resolver lands `dep`'s `f` at
-//! the program's flat top level under that spelling. When the entry (or
-//! an earlier injection) already holds `helper`, the two collapse into
+//! the program's flat top level under that spelling. When the entry, an
+//! earlier injection or another library's binding of another module
+//! already holds `helper`, the two collapse into
 //! one global — an entry `const helper = "mine"` stored over a function
 //! symbol. The census never sees it: the spelling is the importer's
 //! request, which it treats as landing visible on purpose.
@@ -14,17 +15,19 @@
 //! queues its request. The dependency then lands under the mangle the
 //! ordinary single-alias way.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::path::Path;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
-use crate::ast::ann_rewrite::{AnnRewrite, rewrite_anns};
 use crate::ast::{Ast, Stmt};
 use crate::modules::resolve_state::ResolveState;
-use crate::ssa_lower_generics_monomorph::substitute_in_ann;
 
-use super::class_rename::{rename_in_anns, type_param_shadows};
-use super::refs::{rebinds_elsewhere, rewrite_lib_ref_sites, rewrite_lib_refs};
+use super::class_rename::rename_in_anns;
+use super::refs::{read_names, rebinds_elsewhere, rewrite_lib_ref_sites, rewrite_lib_refs};
+use super::seed::SeedNames;
+
+mod ambiguous;
+
+use ambiguous::ambiguous_ann;
 
 /// Mangle each import binding of the lib whose spelling another
 /// binding already holds. The lib's entry in
@@ -49,157 +52,199 @@ pub(in crate::modules) fn mangle_colliding_import_bindings(
         mangle_seq,
         ..
     } = st;
-    let memory = import_mangles_by_path
-        .entry(target_path.to_path_buf())
-        .or_default();
-    let mut blind: HashMap<String, String> = HashMap::new();
-    let mut sites: HashMap<String, String> = HashMap::new();
+    let mut moves = Moves {
+        memory: (import_mangles_by_path.entry(target_path.to_path_buf())).or_default(),
+        seq: mangle_seq,
+        blind: HashMap::new(),
+        sites: HashMap::new(),
+    };
+    let mut scan = Scan {
+        dir: target_dir,
+        conditions,
+        offset: lib_expr_offset,
+        values: None,
+    };
     for i in 0..lib_section.len() {
-        let Stmt::ImportDecl {
-            source,
-            named,
-            default,
-            namespace,
-            type_only: false,
-            ..
-        } = &lib_section[i]
-        else {
+        let Some(clause) = classify(ast, &lib_section[i], &mut scan, seed, moves.memory) else {
             continue;
         };
-        if crate::modules::is_builtin_module_source(source) {
-            continue;
-        }
-        let mut bindings: Vec<(Option<&str>, &str)> = Vec::new();
-        for (orig, alias) in named {
-            bindings.push((Some(orig.as_str()), alias.as_deref().unwrap_or(orig)));
-        }
-        bindings.extend(default.iter().map(|d| (None, d.as_str())));
-        bindings.extend(namespace.iter().map(|n| (None, n.as_str())));
-        let candidates: Vec<(Option<String>, String)> = bindings
-            .into_iter()
-            .filter(|(_, b)| {
-                memory.contains_key(*b) || seed.hard.contains(*b) || seed.reserved.contains_key(*b)
-            })
-            .map(|(o, b)| (o.map(str::to_string), b.to_string()))
-            .collect();
-        if candidates.is_empty() {
-            continue;
-        }
-        let source = source.clone();
-        // resolved only for a candidate: the probe touches the file system
-        let path = crate::modules::resolve_path(target_dir, &source, conditions).ok();
-        for (orig, b) in candidates {
-            let same_landing = orig.as_deref().is_some_and(|o| {
-                path.as_ref()
-                    .and_then(|p| landed.get(p))
-                    .and_then(|l| l.get(o))
-                    .is_some_and(|l| *l == b)
-            });
-            let held = memory.contains_key(&b) || seed.hard.contains(&b);
-            let reserved_elsewhere = seed
-                .reserved
-                .get(&b)
-                .is_some_and(|p| Some(p) != path.as_ref());
-            // the entry's import of the spelling may resolve to this very
-            // binding through the library's own `export { b }` (reached by
-            // an `export *` chain), so a reservation alone does not set them
-            // apart there
-            let reserved_apart = reserved_elsewhere && !reexports_as_itself(lib_section, &b);
-            if !(held || reserved_apart) || same_landing {
-                continue;
+        for cand in &clause.candidates {
+            if must_move(lib_section, &clause, landed, seed, moves.memory, cand) {
+                let lib = Lib {
+                    ast: &mut *ast,
+                    section: &mut *lib_section,
+                    expr_offset: lib_expr_offset,
+                };
+                mangle_one(lib, i, &clause.source, &cand.1, &mut moves)?;
             }
-            if let Some(ann) = ambiguous_ann(ast, lib_section, lib_expr_offset, &b) {
-                return Err(format!(
-                    "import {source}: the binding '{b}' must be renamed apart from the \
-                     program's top-level '{b}', but the annotation '{ann}' could name \
-                     either it or a type parameter spelled '{b}'"
-                ));
-            }
-            let mangled = memory
-                .entry(b.clone())
-                .or_insert_with(|| {
-                    *mangle_seq += 1;
-                    format!("__m{}_{b}", *mangle_seq)
-                })
-                .clone();
-            rename_binding(&mut lib_section[i], &b, &mangled);
-            for s in lib_section.iter_mut() {
-                if matches!(s, Stmt::ExportDecl { .. }) {
-                    rename_binding(s, &b, &mangled);
-                }
-            }
-            if rebinds_elsewhere(ast, lib_section, lib_expr_offset, i, &b) {
-                sites.insert(b.clone(), mangled.clone());
-            } else {
-                blind.insert(b.clone(), mangled.clone());
-            }
-            rename_in_anns(ast, lib_section, lib_expr_offset, &b, &mangled);
         }
     }
-    if !blind.is_empty() {
-        rewrite_lib_refs(ast, lib_expr_offset, &blind);
+    if !moves.blind.is_empty() {
+        rewrite_lib_refs(ast, lib_expr_offset, &moves.blind);
     }
-    if !sites.is_empty() {
-        rewrite_lib_ref_sites(ast, lib_section, lib_expr_offset, &sites);
+    if !moves.sites.is_empty() {
+        rewrite_lib_ref_sites(ast, lib_section, lib_expr_offset, &moves.sites);
     }
     Ok(())
 }
 
-/// A same-named type parameter is the one shape the annotation
-/// rewrite cannot always place: the statement walk leaves a decl
-/// declaring it alone, but an arena annotation (an arrow's params, an
-/// `as`, a `new` type argument) carries no enclosing decl, and a
-/// skipped decl may still name the value through `typeof`. Either
-/// spelling could be the binding or the parameter, so the program is
-/// refused rather than retyped silently.
-fn ambiguous_ann(
-    ast: &mut Ast,
-    lib_section: &mut [Stmt],
-    lib_expr_offset: usize,
-    binding: &str,
-) -> Option<String> {
-    if !type_param_shadows(lib_section, binding) {
+/// The lib's mangle per spelling (kept across its re-parses), the
+/// program-wide mangle counter, and the renames the lib's references
+/// follow: `blind` over the whole arena slice, `sites` only where no
+/// enclosing frame binds the name.
+struct Moves<'a> {
+    memory: &'a mut HashMap<String, String>,
+    seq: &'a mut usize,
+    blind: HashMap<String, String>,
+    sites: HashMap<String, String>,
+}
+
+struct Lib<'a> {
+    ast: &'a mut Ast,
+    section: &'a mut [Stmt],
+    expr_offset: usize,
+}
+
+/// Where the lib's import sources resolve from, and the names the
+/// lib reads as values, collected on first use.
+struct Scan<'a> {
+    dir: &'a Path,
+    conditions: &'a [&'a str],
+    offset: usize,
+    values: Option<HashSet<String>>,
+}
+
+/// One import clause of the lib and the bindings of it whose spelling
+/// is taken: (imported name, local binding, whether an earlier library
+/// binds the spelling as a value of another module).
+struct Clause {
+    source: String,
+    path: Option<PathBuf>,
+    candidates: Vec<(Option<String>, String, bool)>,
+}
+
+/// Split the clause's bindings into those whose spelling is taken and
+/// the rest; the rest the lib reads as values are recorded against
+/// their module.
+fn classify(
+    ast: &Ast,
+    stmt: &Stmt,
+    scan: &mut Scan,
+    seed: &mut SeedNames,
+    memory: &HashMap<String, String>,
+) -> Option<Clause> {
+    let Stmt::ImportDecl {
+        source,
+        named,
+        default,
+        namespace,
+        type_only: false,
+        ..
+    } = stmt
+    else {
+        return None;
+    };
+    let mut bindings: Vec<(Option<&str>, &str)> = Vec::new();
+    for (orig, alias) in named {
+        bindings.push((Some(orig.as_str()), alias.as_deref().unwrap_or(orig)));
+    }
+    bindings.extend(default.iter().map(|d| (None, d.as_str())));
+    bindings.extend(namespace.iter().map(|n| (None, n.as_str())));
+    if bindings.is_empty() {
         return None;
     }
-    let in_arena = Mentions::new(binding, false);
-    rewrite_anns(ast, &mut [], lib_expr_offset, &in_arena);
-    let via_typeof = Mentions::new(binding, true);
-    let end = ast.exprs.len();
-    rewrite_anns(ast, lib_section, end, &via_typeof);
-    in_arena.hit.into_inner().or(via_typeof.hit.into_inner())
+    let path = crate::modules::resolve_path(scan.dir, source, scan.conditions).ok();
+    let offset = scan.offset;
+    let values = (scan.values).get_or_insert_with(|| read_names(ast, offset));
+    let read = |b: &str| values.contains(b);
+    let lib_apart = |b: &str| read(b) && seed.lib_apart(b, path.as_deref());
+    let (candidates, fresh): (Vec<_>, Vec<_>) = (bindings.into_iter())
+        .map(|(o, b)| (o.map(str::to_string), b.to_string()))
+        .partition(|(_, b)| {
+            memory.contains_key(b)
+                || seed.hard.contains(b)
+                || seed.reserved.contains_key(b)
+                || lib_apart(b)
+        });
+    let candidates: Vec<_> = (candidates.into_iter())
+        .map(|(o, b)| {
+            let apart = lib_apart(&b);
+            (o, b, apart)
+        })
+        .collect();
+    let fresh = fresh.into_iter().map(|(_, b)| b).filter(|b| read(b));
+    seed.bind_lib_values(fresh, path.as_deref());
+    Some(Clause {
+        source: source.clone(),
+        path,
+        candidates,
+    })
 }
 
-/// A read-only annotation walk over every decl: the first annotation
-/// naming `word` (only through `typeof` when `typeof_only`).
-struct Mentions<'a> {
-    word: &'a str,
-    typeof_only: bool,
-    hit: RefCell<Option<String>>,
+/// Whether a taken binding has to leave its spelling: another binding
+/// holds it, and it is not the landing of the very decl it imports.
+fn must_move(
+    lib_section: &[Stmt],
+    clause: &Clause,
+    landed: &HashMap<PathBuf, HashMap<String, String>>,
+    seed: &SeedNames,
+    memory: &HashMap<String, String>,
+    (orig, b, lib_apart): &(Option<String>, String, bool),
+) -> bool {
+    let path = clause.path.as_deref();
+    let same_landing = orig.as_deref().is_some_and(|o| {
+        path.and_then(|p| landed.get(p))
+            .and_then(|l| l.get(o))
+            .is_some_and(|l| l == b)
+    });
+    let held = memory.contains_key(b) || seed.hard.contains(b);
+    let reserved_elsewhere = seed
+        .reserved
+        .get(b)
+        .is_some_and(|p| Some(p.as_path()) != path);
+    // the entry's import of the spelling may resolve to this very
+    // binding through the library's own `export { b }` (reached by
+    // an `export *` chain), so a reservation alone does not set them
+    // apart there
+    let reserved_apart = reserved_elsewhere && !reexports_as_itself(lib_section, b);
+    (held || reserved_apart || *lib_apart) && !same_landing
 }
 
-impl<'a> Mentions<'a> {
-    fn new(word: &'a str, typeof_only: bool) -> Self {
-        Mentions {
-            word,
-            typeof_only,
-            hit: RefCell::new(None),
+/// Move binding `b` of the lib's statement `i` to its mangle and queue
+/// the reference rewrite the lib's rebinding of the spelling calls for.
+fn mangle_one(lib: Lib, i: usize, source: &str, b: &str, moves: &mut Moves) -> Result<(), String> {
+    let Lib {
+        ast,
+        section: lib_section,
+        expr_offset: lib_expr_offset,
+    } = lib;
+    if let Some(ann) = ambiguous_ann(ast, lib_section, lib_expr_offset, b) {
+        return Err(format!(
+            "import {source}: the binding '{b}' must be renamed apart from the \
+             program's top-level '{b}', but the annotation '{ann}' could name \
+             either it or a type parameter spelled '{b}'"
+        ));
+    }
+    let seq = &mut *moves.seq;
+    let mangled = (moves.memory.entry(b.to_string()))
+        .or_insert_with(|| {
+            *seq += 1;
+            format!("__m{}_{b}", *seq)
+        })
+        .clone();
+    rename_binding(&mut lib_section[i], b, &mangled);
+    for s in lib_section.iter_mut() {
+        if matches!(s, Stmt::ExportDecl { .. }) {
+            rename_binding(s, b, &mangled);
         }
     }
-}
-
-impl AnnRewrite for Mentions<'_> {
-    fn skips(&self, _type_params: &[String]) -> bool {
-        false
+    if rebinds_elsewhere(ast, lib_section, lib_expr_offset, i, b) {
+        moves.sites.insert(b.to_string(), mangled.clone());
+    } else {
+        moves.blind.insert(b.to_string(), mangled.clone());
     }
-
-    fn rewrite(&self, ann: &str) -> Option<String> {
-        let subst = [(self.word.to_string(), format!("{}_", self.word))];
-        let names = substitute_in_ann(ann, &subst) != ann;
-        if names && (!self.typeof_only || ann.contains("typeof")) {
-            self.hit.borrow_mut().get_or_insert_with(|| ann.to_string());
-        }
-        None
-    }
+    rename_in_anns(ast, lib_section, lib_expr_offset, b, &mangled);
+    Ok(())
 }
 
 fn rename_binding(s: &mut Stmt, binding: &str, mangled: &str) {

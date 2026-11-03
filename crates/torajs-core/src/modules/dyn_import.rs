@@ -43,7 +43,7 @@
 //!   speculatively parsed).
 
 use crate::ast::{Ast, Expr, Stmt};
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 use super::deconflict::{
@@ -93,6 +93,9 @@ pub(super) fn seed_candidates(
     conditions: &[&str],
 ) -> DynTable {
     let mut table: DynTable = Vec::new();
+    // one module, one namespace object (§16.2.1.10), however many
+    // spellings name it
+    let mut ns_by_path: HashMap<PathBuf, String> = HashMap::new();
     if ast.dyn_import_present {
         for (k, (lit, probe)) in collect_candidates(ast, base_dir, conditions)
             .into_iter()
@@ -100,10 +103,17 @@ pub(super) fn seed_candidates(
         {
             let target = match probe {
                 Ok(path) => {
-                    let ns_name = format!("__dyn_ns_c{k}");
                     let json = path.extension().is_some_and(|e| e == "json");
-                    work.push_back(WorkItem::namespace(path, ns_name.clone()));
-                    DynTarget::Namespace { ns: ns_name, json }
+                    let ns = match ns_by_path.get(&path) {
+                        Some(ns) => ns.clone(),
+                        None => {
+                            let ns = format!("__dyn_ns_c{k}");
+                            ns_by_path.insert(path.clone(), ns.clone());
+                            work.push_back(WorkItem::namespace(path, ns.clone()));
+                            ns
+                        }
+                    };
+                    DynTarget::Namespace { ns, json }
                 }
                 Err(msg) => DynTarget::SyntaxError(format!("module '{lit}' failed to load: {msg}")),
             };
@@ -149,7 +159,9 @@ fn collect_candidates(
 ) -> Vec<(String, Result<PathBuf, String>)> {
     let mut reserved = entry_reserved_names(ast, base_dir, conditions);
     let mut seen_lits: HashSet<&str> = HashSet::new();
-    let mut seen_paths: HashSet<PathBuf> = HashSet::new();
+    // the row each file's first spelling made: a later spelling of the
+    // same file answers the same module
+    let mut claimed: HashMap<PathBuf, usize> = HashMap::new();
     let mut out: Vec<(String, Result<PathBuf, String>)> = Vec::new();
     let specifiers = import_call_specifiers(ast);
     for e in &ast.exprs {
@@ -166,8 +178,14 @@ fn collect_candidates(
             // a JSON module injects only its default binding, under a
             // minted name, so it has no face to reserve
             Ok(Some(path)) if path.extension().is_some_and(|e| e == "json") => {
-                if specifiers.contains(lit) && seen_paths.insert(path.clone()) {
-                    let doc = super::load_json::read_document(&path).map(|_| path);
+                if specifiers.contains(lit) {
+                    let doc = match claimed.get(&path) {
+                        Some(&i) => out[i].1.clone(),
+                        None => {
+                            claimed.insert(path.clone(), out.len());
+                            super::load_json::read_document(&path).map(|_| path)
+                        }
+                    };
                     out.push((lit.to_string(), doc));
                 }
                 continue;
@@ -179,14 +197,15 @@ fn collect_candidates(
                 continue;
             }
         };
-        if seen_paths.contains(&path) {
-            // Two spellings of one file: the first literal claimed it.
+        if let Some(&i) = claimed.get(&path) {
+            let first = out[i].1.clone();
+            out.push((lit.to_string(), first));
             continue;
         }
         let probe = match speculative_probe(&path) {
             Some(Ok(probe)) => probe,
             Some(Err(msg)) => {
-                seen_paths.insert(path);
+                claimed.insert(path, out.len());
                 out.push((lit.to_string(), Err(msg)));
                 continue;
             }
@@ -194,7 +213,7 @@ fn collect_candidates(
         };
         let dir = path.parent().unwrap_or(base_dir);
         if let Err(msg) = super::load_json::json_requests::check(&probe.stmts, dir, conditions) {
-            seen_paths.insert(path);
+            claimed.insert(path, out.len());
             out.push((lit.to_string(), Err(msg)));
             continue;
         }
@@ -225,7 +244,7 @@ fn collect_candidates(
             reserved.by_path.remove(&n);
             reserved.hard.insert(n);
         }
-        seen_paths.insert(path.clone());
+        claimed.insert(path.clone(), out.len());
         out.push((lit.to_string(), Ok(path)));
     }
     out

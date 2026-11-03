@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 use crate::cmd_build_link_config::build_link_config;
 use torajs_codegen::isa::{self, Arm64};
-use torajs_link::format::{Elf64, MachO, ObjectFormat};
+use torajs_link::format::{Elf64, ElfMachine, MachO, ObjectFormat};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_link::target::{Format, Isa, Target};
 
@@ -133,15 +133,19 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     };
     match (target.isa, target.format) {
         (Isa::Aarch64, Format::MachO) => {
-            build::<MachO, Arm64>(input, output, no_strip, image, &front)
+            build::<MachO, Arm64>(MachO, input, output, no_strip, image, &front)
         }
         (Isa::Aarch64, Format::Elf64) => {
-            build::<Elf64, Arm64>(input, output, no_strip, image, &front)
+            let elf = Elf64 {
+                machine: ElfMachine::Aarch64,
+            };
+            build::<Elf64, Arm64>(elf, input, output, no_strip, image, &front)
         }
     }
 }
 
 fn build<F: ObjectFormat, I: isa::Complete>(
+    format: F,
     input: &str,
     output: &str,
     no_strip: bool,
@@ -159,7 +163,7 @@ fn build<F: ObjectFormat, I: isa::Complete>(
     let ssa_module = torajs_egraph::transform_module(ssa_module);
     t.tick("egraph");
 
-    let cfg = build_link_config::<F, I>(&ssa_module, image, true, !no_strip);
+    let cfg = build_link_config::<F, I>(format, &ssa_module, image, true, !no_strip);
     t.tick("build_link_config");
 
     let bytes = match F::link_for_exit(cfg) {

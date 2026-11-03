@@ -49,11 +49,12 @@ pub fn infer_toplevel_slot_shape(ast: &Ast, init: ExprId) -> Option<GlobalSlotSh
     infer_slot_shape(ast, init, 0, None)
 }
 
-/// An annotated top-level binding whose annotation does not say what it
-/// holds, asked as `(annotation, initializer)`. The walk answers None
-/// through such a binding, as for any other uncertain hop; only the
-/// checker knows which bindings these are.
-pub type HeldUpstream<'a> = Option<&'a dyn Fn(&str, ExprId) -> bool>;
+/// A top-level binding whose annotation, or whose initializer when it
+/// has none, does not say what it holds, asked as `(annotation,
+/// initializer)`. The walk answers None through such a binding, as for
+/// any other uncertain hop; only the checker knows which bindings these
+/// are.
+pub type HeldUpstream<'a> = Option<&'a dyn Fn(Option<&str>, ExprId) -> bool>;
 
 /// [`infer_toplevel_slot_shape`], with the bindings `held` names
 /// counted as uncertain.
@@ -110,9 +111,9 @@ pub(super) fn infer_slot_shape(
         Expr::Ident(n) if n == "NaN" || n == "Infinity" => Some(GlobalSlotShape::F64),
         // Alias of another top-level binding: same shape as the
         // binding it copies. An annotated upstream maps through the
-        // simple-ann table, unless it holds a value its annotation
-        // does not describe; an un-annotated one recurses into its
-        // init. Anything unresolved (fn names, missing decls, deep
+        // simple-ann table, an un-annotated one recurses into its
+        // init, unless it holds a value its annotation or init does
+        // not describe. Anything unresolved (fn names, missing decls, deep
         // chains) keeps the main-fn-local behavior.
         Expr::Ident(n) => ast
             .stmts
@@ -124,7 +125,7 @@ pub(super) fn infer_slot_shape(
                     init,
                     ..
                 } if name == n => Some(match type_ann.as_deref() {
-                    Some(ann) if held.is_some_and(|h| h(ann, *init)) => None,
+                    _ if held.is_some_and(|h| h(type_ann.as_deref(), *init)) => None,
                     Some(ann) => shape_of_simple_ann(ann),
                     None => infer_slot_shape(ast, *init, depth + 1, held),
                 }),

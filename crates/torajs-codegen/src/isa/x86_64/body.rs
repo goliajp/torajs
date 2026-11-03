@@ -1,6 +1,7 @@
-//! One function's body as x86-64 code: the prologue and the parameters'
-//! entry moves, the blocks in layout order with their terminators, and
-//! the branches resolved once every block's offset is known.
+//! One function's body as x86-64 code: the prologue, the parameters'
+//! entry moves and stack loads, the blocks in layout order with their
+//! terminators, and the branches resolved once every block's offset is
+//! known.
 //!
 //! A branch starts in its two-byte rel8 form and moves to the rel32
 //! form only when its target lies out of reach; the body is emitted
@@ -8,21 +9,22 @@
 //! Growing a branch only lengthens the code, so this ends.
 
 use torajs_core::ssa::id_hash::HashMap;
-use torajs_core::ssa::{BlockId, Function, Operand, Terminator};
+use torajs_core::ssa::{BlockId, Function, Operand, Terminator, lowers_to_call};
 use torajs_x86::{
-    Cond, cmp_mi, jcc_rel8, jcc_rel32, jmp_rel8, jmp_rel32, mov_mr, mov_rr, movapd_xx, movsd_mx,
-    patch_rel32, ret, test_rr, ud2,
+    Cond, cmp_mi, jcc_rel8, jcc_rel32, jmp_rel8, jmp_rel32, mov_mr, mov_rm, mov_rr, movapd_xx,
+    movsd_mx, movsd_xm, patch_rel32, ret, test_rr, ud2,
 };
 
 use super::frame::{epilogue, prologue, put};
-use super::operand::{LHS, gpr_in, mov_if, movapd_if, slot, spilled, xmm_in};
+use super::operand::{FLHS, LHS, gpr_in, is_f64, mov_if, movapd_if, slot, spilled, xmm_in};
 use super::regs::{gpr, xmm};
-use super::{Unsupported, X86_64, inst};
-use crate::compile::{EmittedBody, loop_ranges};
+use super::{Unsupported, X86_64, call, inst, refs};
+use crate::compile::{EmittedBody, ModuleFacts, loop_ranges};
 use crate::frame::FrameLayout;
 use crate::isa::Isa;
 use crate::reg::Reg;
 use crate::regalloc::Assignment;
+use crate::reloc::Reloc;
 
 /// A branch whose displacement is filled in once every block is placed.
 struct Branch {
@@ -37,21 +39,19 @@ struct Branch {
 pub(super) fn emit(
     func: &Function,
     alloc: &Assignment,
+    facts: &ModuleFacts,
     frame: &FrameLayout,
     entry_loads: bool,
 ) -> Result<EmittedBody, Unsupported> {
     if entry_loads {
         return Err(Unsupported::PinEntry);
     }
-    if !alloc.stack_param_entry_loads.is_empty() {
-        return Err(Unsupported::ParamEntry);
-    }
     let mut long = Vec::new();
     loop {
-        let (code, starts, branches) = emit_once(func, alloc, frame, &long)?;
+        let (code, relocs, starts, branches) = emit_once(func, alloc, facts, frame, &long)?;
         let (code, short_misses) = resolve(code, &starts, &branches);
         if short_misses.is_empty() {
-            return Ok(loop_ranges::emitted(func, code, Vec::new(), &starts));
+            return Ok(loop_ranges::emitted(func, code, relocs, &starts));
         }
         long.resize(branches.len(), false);
         for i in short_misses {
@@ -60,25 +60,42 @@ pub(super) fn emit(
     }
 }
 
-type Placed = (Vec<u8>, HashMap<u32, u32>, Vec<Branch>);
+type Placed = (Vec<u8>, Vec<Reloc>, HashMap<u32, u32>, Vec<Branch>);
 
-/// The body with branch `i` in its long form where `long[i]`, the
-/// start of each block, and the branches still to resolve.
+/// The body with branch `i` in its long form where `long[i]`, its
+/// relocations, the start of each block, and the branches still to
+/// resolve.
 fn emit_once(
     func: &Function,
     alloc: &Assignment,
+    facts: &ModuleFacts,
     frame: &FrameLayout,
     long: &[bool],
 ) -> Result<Placed, Unsupported> {
     let mut code = Vec::new();
+    let mut relocs = Vec::new();
     let mut starts = HashMap::default();
     let mut branches = Vec::new();
     prologue(frame, &mut code);
     emit_entry_moves(&mut code, &alloc.param_entry_moves)?;
+    emit_stack_param_loads(&mut code, alloc, frame);
+    // instruction slots as the allocator numbers them: one per
+    // instruction and one per terminator
+    let mut site = 0u32;
     for (bi, block) in func.blocks.iter().enumerate() {
         starts.insert(block.id.0, code.len() as u32);
+        let first = site;
+        site += block.insts.len() as u32 + 1;
         for (index, inst) in block.insts.iter().enumerate() {
-            if !inst::emit(&mut code, func, inst, alloc) {
+            let covered = if lowers_to_call(&inst.kind) {
+                let at = first + index as u32;
+                let sink = (&mut code, &mut relocs);
+                call::emit(sink, func, inst, alloc, &facts.fn_sigs, at)
+            } else {
+                refs::emit((&mut code, &mut relocs), inst, alloc)
+                    || inst::emit(&mut code, func, inst, alloc)
+            };
+            if !covered {
                 return Err(Unsupported::Inst {
                     block: block.id,
                     index,
@@ -137,17 +154,12 @@ fn emit_once(
             Terminator::Unreachable => put(&mut code, ud2()),
         }
     }
-    Ok((code, starts, branches))
+    Ok((code, relocs, starts, branches))
 }
 
 /// `op` into the return register of its class.
 fn ret_value(code: &mut Vec<u8>, op: &Operand, alloc: &Assignment) {
-    let fp = match op {
-        Operand::ConstF64(_) => true,
-        Operand::Value(v) => matches!(alloc.of(*v), Reg::Fpr(_) | Reg::SpillFpr(_)),
-        _ => false,
-    };
-    if fp {
+    if is_f64(op, alloc) {
         let ret = xmm(X86_64::FP_RET);
         let x = xmm_in(code, op, ret, LHS, alloc);
         movapd_if(code, ret, x);
@@ -224,4 +236,31 @@ pub(super) fn emit_entry_moves(
         }
     }
     Ok(())
+}
+
+/// Each parameter that arrives on the stack copied to its home. The
+/// caller's outgoing slots sit above the return address, and above
+/// the saved rbp and this frame when there is one.
+fn emit_stack_param_loads(code: &mut Vec<u8>, alloc: &Assignment, frame: &FrameLayout) {
+    let base = if frame.is_trivial() {
+        8
+    } else {
+        frame.frame_size() + 16
+    };
+    for &(j, dst) in &alloc.stack_param_entry_loads {
+        let m = slot(base + j * 8);
+        match dst {
+            Reg::Gpr(d) => put(code, mov_rm(gpr(d), m)),
+            Reg::Fpr(d) => put(code, movsd_xm(xmm(d), m)),
+            Reg::SpillGpr(off) => {
+                let t = gpr(X86_64::RESERVED_OP_SCRATCH[3]);
+                put(code, mov_rm(t, m));
+                put(code, mov_mr(slot(off), t));
+            }
+            Reg::SpillFpr(off) => {
+                put(code, movsd_xm(FLHS, m));
+                put(code, movsd_mx(slot(off), FLHS));
+            }
+        }
+    }
 }

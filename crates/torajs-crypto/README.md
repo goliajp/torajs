@@ -39,30 +39,33 @@ use torajs_crypto::hkdf::Hkdf;
 use torajs_crypto::hmac::Hmac;
 use torajs_crypto::sha2::{Sha256, Sha384, sha256};
 
-// hashing
-let digest = sha256(b"hello");
-let streamed = Sha256::new().chain(b"hel").chain(b"lo").finish();
-assert_eq!(digest, streamed);
+fn main() -> Result<(), Box<dyn core::error::Error>> {
+    // hashing
+    let digest = sha256(b"hello");
+    let streamed = Sha256::new().chain(b"hel").chain(b"lo").finish();
+    assert_eq!(digest, streamed);
 
-// HMAC
-let tag = Hmac::<Sha384>::mac(b"key", b"message");
-assert!(Hmac::<Sha384>::new(b"key").chain(b"message").verify(&tag).is_ok());
+    // HMAC
+    let tag = Hmac::<Sha384>::mac(b"key", b"message");
+    assert!(Hmac::<Sha384>::new(b"key").chain(b"message").verify(&tag).is_ok());
 
-// HKDF
-let prk = Hkdf::<Sha256>::extract(b"salt", b"input keying material");
-let mut okm = [0u8; 32];
-prk.expand(b"context", &mut okm).unwrap();
+    // HKDF
+    let prk = Hkdf::<Sha256>::extract(b"salt", b"input keying material");
+    let mut okm = [0u8; 32];
+    prk.expand(b"context", &mut okm)?;
 
-// AEAD, in place on a caller-owned buffer
-use torajs_crypto::Aead;
-use torajs_crypto::cpu::CpuFeatures;
-use torajs_crypto::gcm::Aes128Gcm;
+    // AEAD, in place on a caller-owned buffer
+    use torajs_crypto::Aead;
+    use torajs_crypto::cpu::CpuFeatures;
+    use torajs_crypto::gcm::Aes128Gcm;
 
-let key = Aes128Gcm::new(&[0x42; 16], CpuFeatures::compile_time());
-let mut record = *b"hello";
-let tag = key.seal(&[0; 12], b"header", &mut record).unwrap();
-key.open(&[0; 12], b"header", &mut record, &tag).unwrap();
-assert_eq!(&record, b"hello");
+    let key = Aes128Gcm::new(&[0x42; 16], CpuFeatures::compile_time());
+    let mut record = *b"hello";
+    let tag = key.seal(&[0; 12], b"header", &mut record)?;
+    key.open(&[0; 12], b"header", &mut record, &tag)?;
+    assert_eq!(&record, b"hello");
+    Ok(())
+}
 ```
 
 ## Design

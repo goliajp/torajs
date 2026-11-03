@@ -14,7 +14,7 @@ use super::ElfLinkError;
 use super::layout::Layout;
 use super::pool::{Pool, SymRef};
 use super::reach::Live;
-use super::start::START_SIZE;
+use super::start::start_size;
 use crate::elf::read::member_obj::SymSection;
 use crate::elf::write::symtab::ElfSym;
 use crate::format::Elf64;
@@ -34,7 +34,13 @@ pub fn rows(
         global,
     };
     let start = layout.text_vaddr + layout.start_off;
-    let mut out = vec![sym(b"_start", start, START_SIZE, STT_FUNC, true)];
+    let mut out = vec![sym(
+        b"_start",
+        start,
+        start_size(cfg.format.machine),
+        STT_FUNC,
+        true,
+    )];
     for (f, &v) in cfg.funcs.iter().zip(&layout.fn_vaddrs) {
         if !f.bytes.is_empty() {
             let size = f.bytes.len() as u64;

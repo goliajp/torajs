@@ -1,16 +1,15 @@
-//! An ELF64 relocatable object read out of a runtime archive member:
-//! its sections, its symbol table and its `SHT_RELA` relocations.
+//! An AArch64 or x86-64 ELF64 relocatable object read out of a runtime
+//! archive member: its sections, symbol table and `SHT_RELA` relocations.
 //!
 //! The runtime is built with `-Z tls-model=local-exec` for an ELF
-//! target, so a thread-local is reached through TLSLE relocations only.
-//! A relocation of any other TLS model (descriptor, general or local
-//! dynamic, initial exec) would need a relaxation this linker does not
-//! do; reading one is an error that names the member.
+//! target, so a thread-local is reached through local-exec relocations
+//! only. Any other TLS model would need a relaxation this linker does
+//! not do; reading one is an error that names the member.
 
 use torajs_elf::{
-    EM_AARCH64, ET_REL, Elf64Ehdr, Elf64Rela, Elf64Shdr, Elf64Sym, ParseError, SHN_ABS, SHN_COMMON,
-    SHN_LORESERVE, SHN_UNDEF, SHN_XINDEX, SHT_REL, SHT_RELA, SHT_SYMTAB, SHT_SYMTAB_SHNDX,
-    TlsModel, tls_model,
+    EM_AARCH64, EM_X86_64, ET_REL, Elf64Ehdr, Elf64Rela, Elf64Shdr, Elf64Sym, ParseError, SHN_ABS,
+    SHN_COMMON, SHN_LORESERVE, SHN_UNDEF, SHN_XINDEX, SHT_REL, SHT_RELA, SHT_SYMTAB,
+    SHT_SYMTAB_SHNDX, TlsModel, tls_model, x86_64_tls_model,
 };
 use torajs_rtimage::archive::ArMember;
 use torajs_rtimage::member_name::MemberName;
@@ -20,8 +19,8 @@ use torajs_rtimage::member_name::MemberName;
 pub enum ElfMemberError {
     /// The ELF header or a table record does not decode.
     Parse(ParseError),
-    /// Not `ET_REL` for `EM_AARCH64`.
-    NotAarch64Object { kind: u16, machine: u16 },
+    /// Not `ET_REL` for `EM_AARCH64` or `EM_X86_64`.
+    UnsupportedObject { kind: u16, machine: u16 },
     /// A table (`what`) runs past the end of the member, or is not a
     /// whole number of its records.
     Truncated { what: &'static str },
@@ -49,6 +48,23 @@ pub enum ElfMemberError {
     /// Symbol row `index` is defined in a reserved section index the
     /// link does not place.
     ReservedSymbolSection { index: u32, shndx: u16 },
+}
+
+/// The instruction set an object's relocation types are numbered for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ElfMachine {
+    Aarch64,
+    X86_64,
+}
+
+impl ElfMachine {
+    /// The `e_machine` value naming it.
+    pub const fn e_machine(self) -> u16 {
+        match self {
+            ElfMachine::Aarch64 => EM_AARCH64,
+            ElfMachine::X86_64 => EM_X86_64,
+        }
+    }
 }
 
 /// One section header, with its name resolved.
@@ -92,6 +108,7 @@ pub struct ElfReloc {
 #[derive(Debug)]
 pub struct ElfMemberObj<'a> {
     pub name: MemberName<'a>,
+    pub machine: ElfMachine,
     data: &'a [u8],
     sections: Vec<ElfSection<'a>>,
     symtab: Option<usize>,
@@ -102,12 +119,11 @@ impl<'a> ElfMemberObj<'a> {
     pub fn parse(member: ArMember<'a>) -> Result<Self, ElfMemberError> {
         let data = member.data;
         let eh = Elf64Ehdr::parse(data).map_err(ElfMemberError::Parse)?;
-        if eh.kind != ET_REL || eh.machine != EM_AARCH64 {
-            return Err(ElfMemberError::NotAarch64Object {
-                kind: eh.kind,
-                machine: eh.machine,
-            });
-        }
+        let machine = match (eh.kind, eh.machine) {
+            (ET_REL, EM_AARCH64) => ElfMachine::Aarch64,
+            (ET_REL, EM_X86_64) => ElfMachine::X86_64,
+            (kind, machine) => return Err(ElfMemberError::UnsupportedObject { kind, machine }),
+        };
         let shdr = |i: usize| {
             let at = (eh.shoff as usize).checked_add(i * Elf64Shdr::SIZE)?;
             Elf64Shdr::parse(data.get(at..)?).ok()
@@ -152,6 +168,7 @@ impl<'a> ElfMemberObj<'a> {
         let symtab = headers.iter().position(|h| h.kind == SHT_SYMTAB);
         Ok(Self {
             name: member.name,
+            machine,
             data,
             sections,
             symtab,
@@ -251,8 +268,11 @@ impl<'a> ElfMemberObj<'a> {
             }
             for row in rows {
                 let rela = Elf64Rela::parse(row).map_err(ElfMemberError::Parse)?;
-                if let Some(model) = tls_model(rela.r_type()).filter(|m| *m != TlsModel::LocalExec)
-                {
+                let model = match self.machine {
+                    ElfMachine::Aarch64 => tls_model(rela.r_type()),
+                    ElfMachine::X86_64 => x86_64_tls_model(rela.r_type()),
+                };
+                if let Some(model) = model.filter(|m| *m != TlsModel::LocalExec) {
                     return Err(ElfMemberError::UnsupportedTls {
                         member: self.name.to_string(),
                         section: s.header.info,

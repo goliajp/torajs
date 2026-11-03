@@ -1,0 +1,4 @@
+main
+d runs
+t runs 5 b2 5 b2 5+6 9
+both 5 b2 | 5 b2 5+6 9

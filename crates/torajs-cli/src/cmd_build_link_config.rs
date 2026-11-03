@@ -115,6 +115,7 @@ fn reads_process_args(funcs: &[CompiledFunction]) -> bool {
 }
 
 pub(crate) fn build_link_config<F: ObjectFormat, I: Complete>(
+    format: F,
     ssa_module: &Module,
     image: &'static [u8],
     dead_strip: bool,
@@ -168,7 +169,7 @@ pub(crate) fn build_link_config<F: ObjectFormat, I: Complete>(
     let mut guarded_stubs = crate::cmd_build_elide::guarded_stubs(F::SYMBOL_PREFIX);
     guarded_stubs.extend(judged_stubs);
     let mut cfg = LinkConfig {
-        format: F::default(),
+        format,
         funcs,
         user_loops,
         entry: ENTRY_SYM.to_string(),

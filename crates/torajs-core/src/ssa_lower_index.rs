@@ -258,9 +258,10 @@ pub(crate) fn lower_from_value(
 ///   FLAG_STATIC_LITERAL keeps the borrow-shaped read convention.
 /// - `F64` — the undefined-NaN sentinel bits (chunk 2). Handing it
 ///   to arithmetic is ToNumber(undefined) = NaN, and the machine
-///   performs that step itself: the program entry selects FPCR.DN,
-///   so an FP operation cannot carry the payload out
-///   (`torajs-cli::cmd_build_synthesize::FPCR_DN_BIT`). typeof /
+///   performs that step itself: the sentinel is a signaling NaN, which
+///   FP arithmetic on every target quiets, so an FP operation cannot
+///   carry it out (FPCR.DN on AArch64 is the stronger form,
+///   `torajs-cli::cmd_build_synthesize::FPCR_DN_BIT`). typeof /
 ///   strict-eq / nullish / print / box consumers gate STATICALLY on
 ///   `is_undef_f64_source` and re-check the bits at runtime.
 /// - everything else (I64 / Bool / nested heap) — no `undefined`

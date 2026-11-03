@@ -101,18 +101,34 @@ impl core::fmt::Display for Guard {
     }
 }
 
+/// What an elided call leaves in its place, as long as the call was.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallReplacement {
+    /// Nothing happens.
+    Nop,
+    /// The call's 32-bit result reads zero (`mov w0, #0`,
+    /// `mov eax, 0`).
+    ZeroResult32,
+}
+
 /// What a conditional site looks like in the fn's bytes.
 #[derive(Debug, Clone)]
 pub enum SiteShape {
-    /// A `bl` (a `CallSite { Extern }` reloc at `byte_offset` must
-    /// exist); `replacement` is the word written over it when elided.
-    Call { byte_offset: u32, replacement: u32 },
-    /// An `adrp Xd; add Xd, Xd, #lo12` pair at `adrp_offset` whose
-    /// `Page21` / `PageOff12` relocs name `target` (a
-    /// `__torajs_boxed_<i>` alias). Elided: `movz Xd, #0; nop`, both
-    /// relocs dropped, and the alias's fn stripped if nothing else
-    /// references it.
-    FnAddr { adrp_offset: u32, target: String },
+    /// A direct call whose `CallSite` reloc sits at `byte_offset` (an
+    /// AArch64 `bl`, the rel32 field of an x86-64 `call`); `replacement`
+    /// is what is written over the call when elided.
+    Call {
+        byte_offset: u32,
+        replacement: CallReplacement,
+    },
+    /// A function address loaded into a register, its first reloc at
+    /// `addr_offset` naming `target` (a `__torajs_boxed_<i>` alias):
+    /// on AArch64 an `adrp Xd; add Xd, Xd, #lo12` pair (`Page21` /
+    /// `PageOff12`), on x86-64 a `lea r64, [rip + disp32]` whose
+    /// `Pc32` field it is. Elided: the register set to 0, the relocs
+    /// dropped, and the alias's fn stripped if nothing else references
+    /// it.
+    FnAddr { addr_offset: u32, target: String },
 }
 
 impl core::fmt::Display for SiteShape {
@@ -120,9 +136,9 @@ impl core::fmt::Display for SiteShape {
         match self {
             SiteShape::Call { byte_offset, .. } => write!(f, "+{byte_offset:#x}"),
             SiteShape::FnAddr {
-                adrp_offset,
+                addr_offset,
                 target,
-            } => write!(f, "+{adrp_offset:#x} fnaddr={target}"),
+            } => write!(f, "+{addr_offset:#x} fnaddr={target}"),
         }
     }
 }
@@ -262,6 +278,7 @@ pub(crate) fn user_fn_reloc_names(funcs: &[CompiledFunction]) -> BTreeSet<&str> 
             RelocKind::CallSite { .. } => None,
             RelocKind::Page21 { target_sym }
             | RelocKind::PageOff12 { target_sym }
+            | RelocKind::Pc32 { target_sym }
             | RelocKind::AbsPtr64 { target_sym } => Some(target_sym.as_str()),
         })
         .collect()
@@ -282,7 +299,7 @@ mod tests {
         applied: &[bool],
         dropped: Columns,
     ) -> Result<Assumed, String> {
-        let cfg = &cfg.elide_input();
+        let cfg = &cfg.elide_input(crate::dead_strip_elide_patch::patch_arm64);
         Working::new(cfg).finish(cfg, elided, applied, dropped)
     }
 
@@ -345,7 +362,7 @@ mod tests {
             guard: guard(),
             shape: SiteShape::Call {
                 byte_offset: off,
-                replacement: NOP,
+                replacement: CallReplacement::Nop,
             },
         }
     }
@@ -414,7 +431,7 @@ mod tests {
             func: "_main_user".into(),
             guard: guard(),
             shape: SiteShape::FnAddr {
-                adrp_offset: 0,
+                addr_offset: 0,
                 target: "__torajs_boxed_1".into(),
             },
         };
@@ -437,7 +454,7 @@ mod tests {
         assert!(taken[1].relocs.is_empty());
 
         // one working list through every shape reads as a fresh copy
-        let input = cfg.elide_input();
+        let input = cfg.elide_input(crate::dead_strip_elide_patch::patch_arm64);
         let mut work = Working::new(&input);
         for (e, a) in [(true, true), (false, false), (true, false), (false, true)] {
             work.assume(&input, &[e], &[a], Columns::NONE, false)

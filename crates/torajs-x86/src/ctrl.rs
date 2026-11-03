@@ -127,6 +127,14 @@ pub const fn int3() -> Insn {
     one(0xCC)
 }
 
+/// `syscall`: a fast call into the operating system, which returns to
+/// the next instruction with rcx and r11 overwritten. `0F 05` SYSCALL.
+pub const fn syscall() -> Insn {
+    let mut b = Builder::new();
+    b.bytes(&[0x0F, 0x05]);
+    b.finish()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -231,5 +239,12 @@ mod tests {
     fn traps() {
         assert_eq!(ud2().as_bytes(), [0x0F, 0x0B]);
         assert_eq!(int3().as_bytes(), [0xCC]);
+    }
+
+    #[test]
+    fn syscall_is_two_bytes() {
+        let i = syscall();
+        assert_eq!(i.as_bytes(), [0x0F, 0x05]);
+        assert_eq!(i.rel32_at(), None);
     }
 }

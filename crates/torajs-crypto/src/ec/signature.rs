@@ -25,7 +25,7 @@ macro_rules! curve_signature {
         /// The signature was rejected: it is not strict DER or not
         /// `2 * ELEMENT_LEN` bytes, `r` or `s` lies outside `[1, n - 1]`, or it
         /// does not match the public key and digest. The cases share one error.
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub struct InvalidSignature;
 
         impl fmt::Display for InvalidSignature {
@@ -38,7 +38,7 @@ macro_rules! curve_signature {
 
         /// An ECDSA signature `(r, s)` with both values in `[1, n - 1]`. Public
         /// data.
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub struct Signature {
             // big-endian
             r: [u8; ELEMENT_LEN],
@@ -98,6 +98,14 @@ macro_rules! curve_signature {
                     sig::decode_scalar::<$curve, $limbs>(v).ok_or(InvalidSignature)?;
                 }
                 Ok(out)
+            }
+        }
+
+        impl TryFrom<&[u8; 2 * ELEMENT_LEN]> for Signature {
+            type Error = InvalidSignature;
+
+            fn try_from(bytes: &[u8; 2 * ELEMENT_LEN]) -> Result<Self, InvalidSignature> {
+                Self::from_bytes(bytes)
             }
         }
 

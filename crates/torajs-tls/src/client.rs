@@ -1,5 +1,8 @@
-//! The client side of the handshake: its configuration, its
-//! `ClientHello` (§4.1.2), and the server's reply (§4.1.3, §4.1.4).
+//! The client side of a connection: its configuration, its
+//! `ClientHello` (§4.1.2), the server's reply (§4.1.3, §4.1.4), the
+//! server's encrypted flight up to the client's `Finished` (§4.3, §4.4),
+//! and [`Connection`], which drives them over two buffers and carries the
+//! connection on after the handshake (§4.6, §5, §6).
 //!
 //! A [`ClientConfig`] says what the client offers; a [`ClientHello`]
 //! draws the random values for one connection from the caller's
@@ -13,9 +16,15 @@
 //! ```text
 //! ClientHello::new ─▶ encode ─▶ ServerHelloMessage::parse
 //!                                 ├─ HelloRetryRequest ─▶ retry ─▶ parse again
-//!                                 └─ ServerHello ─▶ agree ─▶ SharedSecret
-//!                                      ─▶ EarlySecret::into_handshake_secret
+//!                                 └─ ServerHello ─▶ ServerFlight::new (agree)
+//!                                      ─▶ read × 4 or 5 ─▶ finish ─▶ Established
 //! ```
+//!
+//! [`ServerFlight`] reads the server's encrypted messages in order,
+//! checks the certificate chain as the [`ServerCheck`] it is made with
+//! says (a [`ServerCertVerifier`], a name and a time), the
+//! `CertificateVerify` signature and the `Finished`, and writes the
+//! client's `Finished`.
 //!
 //! ```
 //! use torajs_crypto::rand::{EntropyError, EntropySource};
@@ -36,17 +45,28 @@
 //! # Ok::<(), torajs_tls::Error>(())
 //! ```
 
+mod cert_verify;
+mod certificate;
 mod config;
+mod connection;
+mod encrypted_extensions;
+mod flight;
 mod hello;
 mod key_share;
 mod name;
+mod post_handshake;
 mod server_hello;
+mod verifier;
 
+pub use certificate::MAX_INTERMEDIATES;
 pub use config::ClientConfig;
+pub use connection::{Connection, KeyUpdateRequest, RECOMMENDED_BUFFER_LEN};
+pub use flight::{Established, Progress, ServerFlight};
 pub use hello::ClientHello;
 pub use key_share::SharedSecret;
 pub use name::DnsName;
 pub use server_hello::{HelloRetryRequest, KeyShare, ServerHello, ServerHelloMessage};
+pub use verifier::{ServerCertVerifier, ServerCheck};
 
 /// Length of `Random` and of the compatibility `legacy_session_id`.
 const RANDOM_LEN: usize = 32;
@@ -57,12 +77,19 @@ const TLS12: u16 = 0x0303;
 /// The version in `supported_versions` (§4.2.1).
 const TLS13: u16 = 0x0304;
 
+/// The `record_size_limit` the client sends, and the most it takes from a
+/// server: 2^14 + 1, the longest `TLSInnerPlaintext` of TLS 1.3 (§5.4,
+/// RFC 8449 §4). The client receives records of any size the protocol
+/// allows.
+const MAX_RECORD_SIZE_LIMIT: u16 = (1 << 14) + 1;
+
 /// Extension types (§4.2).
 mod ext {
     pub(super) const SERVER_NAME: u16 = 0;
     pub(super) const SUPPORTED_GROUPS: u16 = 10;
     pub(super) const SIGNATURE_ALGORITHMS: u16 = 13;
     pub(super) const ALPN: u16 = 16;
+    pub(super) const RECORD_SIZE_LIMIT: u16 = 28;
     pub(super) const SUPPORTED_VERSIONS: u16 = 43;
     pub(super) const COOKIE: u16 = 44;
     pub(super) const KEY_SHARE: u16 = 51;

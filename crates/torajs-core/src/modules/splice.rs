@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use super::defer_phase::{DeferState, Plan, link_dyn_candidates};
-use super::dyn_body::{self, DynBodies};
-use super::dyn_import_eval::DepCall;
+use super::dyn_body::DynBodies;
+use super::dyn_import_eval::async_eval::{self, AsyncPlan};
 use super::dyn_import_poison::Poisoned;
 use super::graph::ModuleGraph;
 use super::namespace_objlit::materialize_pending_namespaces;
@@ -15,6 +15,9 @@ use super::ns_tables::NsTables;
 use super::{
     dead_lib_exprs, dyn_import, dyn_import_dispatcher, dyn_import_eval, static_resolution,
 };
+
+mod deps;
+use deps::{CandidateDeps, candidate_deps};
 
 /// The resolver's whole tail in one call, extracted so
 /// `resolve_imports` stays under its function budget: the §16.2.1.5/.6
@@ -131,7 +134,7 @@ pub(super) fn assemble_and_splice(
         );
         injections.extend(dispatcher);
     }
-    materialize_pending_namespaces(ast, &mut injections, ns, &section_start, &poisoned);
+    materialize_pending_namespaces(ast, &mut injections, ns, &section_start, graph, &poisoned);
     if let Some(plan) = &plan {
         super::defer_phase::land_groups(ast, &mut injections, defer, plan, graph, ns, &poisoned);
     }
@@ -154,7 +157,7 @@ struct DispatchInputs<'a> {
 /// The dyn-import dispatcher; the module evaluation functions the
 /// import-time bodies need land in `injections` first.
 fn dyn_dispatcher(ast: &mut Ast, injections: &mut Vec<Stmt>, d: DispatchInputs) -> Vec<Stmt> {
-    let (mut candidate_bodies, deps) = import_time_bodies(
+    let (mut candidate_bodies, deps, asyncm) = import_time_bodies(
         ast,
         injections,
         d.dyn_bodies,
@@ -167,25 +170,29 @@ fn dyn_dispatcher(ast: &mut Ast, injections: &mut Vec<Stmt>, d: DispatchInputs) 
     if let Some(plan) = d.plan {
         candidate_bodies = link_dyn_candidates(ast, plan, d.dyn_roots, &candidate_bodies);
     }
-    dyn_import_dispatcher::synth_dispatcher(
+    let mut out = match asyncm.is_empty() {
+        true => Vec::new(),
+        false => async_eval::parse_helpers(ast),
+    };
+    out.extend(dyn_import_dispatcher::synth_dispatcher(
         ast,
         d.dyn_table,
         d.poisoned,
         &candidate_bodies,
         &d.ns.dyn_ns_shared,
         deps.as_ref(),
-    )
+        &asyncm.candidates,
+    ));
+    out
 }
-
-/// Per candidate alias, the evaluations it runs first.
-type CandidateDeps = HashMap<String, Vec<DepCall>>;
 
 /// Per candidate alias, the statements its evaluation function runs and
 /// the evaluation functions it calls first. With the switch off
 /// (`DynBodies::enabled`), each candidate's own statements and no
 /// calls (`None`: every evaluation function as before the import-time
 /// bodies); on, the modules below the candidates get theirs first
-/// (`dyn_import_eval::synth_module_evals`).
+/// (`dyn_import_eval::synth_module_evals`). Which of them evaluate
+/// asynchronously too (`async_eval::plan`).
 // the dispatcher inputs the bodies are built from
 #[allow(clippy::too_many_arguments)]
 fn import_time_bodies(
@@ -197,14 +204,14 @@ fn import_time_bodies(
     graph: &ModuleGraph,
     dyn_roots: &[(PathBuf, String)],
     plan: Option<&Plan>,
-) -> (HashMap<String, Vec<Stmt>>, Option<CandidateDeps>) {
+) -> (HashMap<String, Vec<Stmt>>, Option<CandidateDeps>, AsyncPlan) {
     let candidate_bodies = dyn_bodies.candidate_bodies(dyn_roots);
     if !dyn_bodies.enabled() {
-        return (candidate_bodies, None);
+        let asyncm = async_eval::plan_off(ast, &candidate_bodies);
+        return (candidate_bodies, None, asyncm);
     }
     // a module whose link fails never evaluates: its body may read a name never bound
     let below = poisoned.running_modules(ast, dyn_bodies.deferred_modules(), &candidate_bodies);
-    let module_evals = dyn_import_eval::synth_module_evals(ast, injections, below.into_iter());
     let live: HashSet<String> = dyn_table
         .iter()
         .filter_map(|(_, t)| match t {
@@ -215,57 +222,15 @@ fn import_time_bodies(
         .filter(|ns| {
             candidate_bodies
                 .get(ns.as_str())
-                .is_some_and(|b| dyn_body::runs_anything(ast, b))
+                .is_some_and(|b| !b.is_empty())
         })
         .cloned()
         .collect();
+    let asyncm = async_eval::plan(ast, graph, &below, &candidate_bodies, dyn_roots, &live);
+    let module_evals =
+        dyn_import_eval::synth_module_evals(ast, injections, &below, &asyncm.modules);
     let deps = candidate_deps(graph, dyn_roots, &live, &module_evals, plan);
-    (candidate_bodies, Some(deps))
-}
-
-/// Per candidate alias, the evaluation functions its `__dyn_eval_c<k>`
-/// calls before its own body: from the candidate's module, in
-/// dependency post-order (`ModuleGraph::post_order_from`), each module
-/// that waits for an `import()` — one with a function of its own in
-/// `module_evals`, or another candidate in `live` (its body not empty)
-/// — or for a deferred namespace's first read too, a group's walk
-/// having collected its body (`plan`'s units; §16.2.1.5.3.1 evaluates
-/// it with whichever importer comes first). A static module ran at
-/// program start and is never among them (`dyn_body`).
-fn candidate_deps(
-    graph: &ModuleGraph,
-    dyn_roots: &[(PathBuf, String)],
-    live: &HashSet<String>,
-    module_evals: &HashMap<PathBuf, String>,
-    plan: Option<&Plan>,
-) -> CandidateDeps {
-    // a module several candidates name answers to the first
-    let mut candidate_eval: HashMap<&PathBuf, String> = HashMap::new();
-    for (path, alias) in dyn_roots {
-        if live.contains(alias) && !candidate_eval.contains_key(path) {
-            let suffix = alias.trim_start_matches("__dyn_ns_");
-            candidate_eval.insert(path, format!("__dyn_eval_{suffix}"));
-        }
-    }
-    let mut out: CandidateDeps = HashMap::new();
-    for (root, alias) in dyn_roots {
-        let deps: Vec<DepCall> = graph
-            .post_order_from(root)
-            .iter()
-            .filter(|p| *p != root)
-            .filter_map(|p| {
-                let waiting = plan.and_then(|pl| pl.waiting_unit(p));
-                let named = module_evals.get(p).or_else(|| candidate_eval.get(p));
-                waiting
-                    .map(DepCall::Waiting)
-                    .or_else(|| named.cloned().map(DepCall::Fn))
-            })
-            .collect();
-        if !deps.is_empty() {
-            out.insert(alias.clone(), deps);
-        }
-    }
-    out
+    (candidate_bodies, Some(deps), asyncm)
 }
 
 /// Prepend the resolver's injected statements to the entry's own.

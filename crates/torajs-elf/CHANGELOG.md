@@ -25,5 +25,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compiler output meets, `aarch64_reloc_name`, and `TlsModel` /
   `tls_model`.
 - `reloc`: the x86-64 `R_X86_64_*` types of the System V x86-64
-  psABI (0-38, 41, 42) and `x86_64_reloc_name`.
+  psABI (0-38, 41, 42), `x86_64_reloc_name` and `x86_64_tls_model`.
 - `no_std` without `alloc`; no dependencies; no `unsafe`.

@@ -1,0 +1,179 @@
+//! The command line the BoGo runner passes to the shim.
+//!
+//! Every flag the shim does not act on, or acts on only in part, makes it
+//! exit as unimplemented: a flag read and then ignored would let a test
+//! pass without exercising what the flag names.
+
+use torajs_tls::SignatureScheme;
+
+/// TLS 1.3 as the runner spells versions.
+pub const TLS13: u16 = 0x0304;
+
+/// What one shim run is asked to do.
+#[derive(Debug, Default)]
+pub struct Flags {
+    pub port: u16,
+    pub shim_id: u64,
+    pub ipv6: bool,
+    pub host_name: Option<String>,
+    pub alpn: Vec<Vec<u8>>,
+    pub expect_alpn: Option<Vec<u8>>,
+    pub expect_version: Option<u16>,
+    pub expect_cipher: Option<u16>,
+    pub verify_prefs: Vec<SignatureScheme>,
+    pub shim_writes_first: bool,
+    pub shim_shuts_down: bool,
+    pub check_close_notify: bool,
+    pub async_io: bool,
+    pub key_update: bool,
+    pub key_update_before_read: bool,
+    pub read_size: usize,
+    pub verify_peer: bool,
+    pub verify_fail: bool,
+}
+
+/// How the command line reads.
+#[derive(Debug)]
+pub enum Parsed {
+    Run(Box<Flags>),
+    /// `-is-handshaker-supported`: the runner asks whether split
+    /// handshakes can be tested.
+    HandshakerQuery,
+    /// A flag, or a value of one, the shim does not implement.
+    Unimplemented(String),
+    /// A command line the runner never passes.
+    Malformed(String),
+}
+
+pub fn parse(args: &[Vec<u8>]) -> Parsed {
+    match parse_inner(args) {
+        Ok(Some(flags)) => Parsed::Run(Box::new(flags)),
+        Ok(None) => Parsed::HandshakerQuery,
+        Err(e) => e,
+    }
+}
+
+fn parse_inner(args: &[Vec<u8>]) -> Result<Option<Flags>, Parsed> {
+    let mut f = Flags {
+        read_size: 512,
+        ..Flags::default()
+    };
+    let mut curves = Vec::new();
+    let mut trust_cert = false;
+    let mut args = args.iter();
+    while let Some(flag) = args.next() {
+        let flag = String::from_utf8_lossy(flag).into_owned();
+        let mut value = || {
+            args.next()
+                .map(Vec::as_slice)
+                .ok_or_else(|| Parsed::Malformed(format!("{flag} needs a value")))
+        };
+        match flag.as_str() {
+            "-is-handshaker-supported" => return Ok(None),
+            "-port" => f.port = int(&flag, value()?)?,
+            "-shim-id" => f.shim_id = int(&flag, value()?)?,
+            "-ipv6" => f.ipv6 = true,
+            "-host-name" => f.host_name = Some(text(&flag, value()?)?.to_owned()),
+            "-advertise-alpn" => f.alpn = alpn_list(value()?)?,
+            "-expect-alpn" => f.expect_alpn = Some(value()?.to_vec()),
+            "-expect-version" => f.expect_version = Some(int(&flag, value()?)?),
+            "-expect-cipher" => f.expect_cipher = Some(int(&flag, value()?)?),
+            "-min-version" => {
+                if int::<u16>(&flag, value()?)? > TLS13 {
+                    return Err(unimplemented(&flag));
+                }
+            }
+            "-max-version" => {
+                if int::<u16>(&flag, value()?)? < TLS13 {
+                    return Err(unimplemented(&flag));
+                }
+            }
+            "-verify-prefs" => {
+                let code = int(&flag, value()?)?;
+                let scheme =
+                    SignatureScheme::from_code(code).ok_or_else(|| unimplemented(&flag))?;
+                f.verify_prefs.push(scheme);
+            }
+            "-curves" => curves.push(int::<u16>(&flag, value()?)?),
+            // BoringSSL's cipher string configures TLS 1.2 and earlier
+            // only; its TLS 1.3 suites are fixed
+            "-cipher" => {
+                value()?;
+            }
+            // the shim's verifier consults no trust store; whether ignoring
+            // the anchor is sound depends on -verify-peer / -verify-fail
+            "-trust-cert" => {
+                value()?;
+                trust_cert = true;
+            }
+            // versions this client never offers
+            "-no-tls12" | "-no-tls11" | "-no-tls1" => {}
+            // this client keeps no session, so it expects none
+            "-expect-no-session" => {}
+            // the connection has no handshake call of its own: receiving
+            // and sending drive the handshake, as these flags ask
+            "-implicit-handshake" => {}
+            // every read of the shim looks at the data first and then
+            // consumes it
+            "-peek-then-read" => {}
+            "-shim-writes-first" => f.shim_writes_first = true,
+            "-shim-shuts-down" => f.shim_shuts_down = true,
+            "-check-close-notify" => f.check_close_notify = true,
+            "-async" => f.async_io = true,
+            "-key-update" => f.key_update = true,
+            "-key-update-before-read" => f.key_update_before_read = true,
+            "-read-size" => f.read_size = int(&flag, value()?)?,
+            "-verify-peer" => f.verify_peer = true,
+            "-verify-fail" => f.verify_fail = true,
+            "-resume-count" => {
+                if int::<u32>(&flag, value()?)? != 0 {
+                    return Err(unimplemented(&flag));
+                }
+            }
+            _ => return Err(unimplemented(&flag)),
+        }
+    }
+    // a peer verified against the given anchor could be refused for not
+    // chaining to it, which a verifier accepting every chain never checks
+    if trust_cert && f.verify_peer && !f.verify_fail {
+        return Err(unimplemented("-trust-cert"));
+    }
+    // the groups and their order are fixed: X25519, then P-256
+    if !curves.is_empty() && curves != [0x001d, 0x0017] {
+        return Err(unimplemented("-curves"));
+    }
+    if f.read_size == 0 {
+        return Err(Parsed::Malformed("-read-size 0".into()));
+    }
+    Ok(Some(f))
+}
+
+fn unimplemented(flag: &str) -> Parsed {
+    Parsed::Unimplemented(flag.to_owned())
+}
+
+fn text<'v>(flag: &str, value: &'v [u8]) -> Result<&'v str, Parsed> {
+    core::str::from_utf8(value).map_err(|_| Parsed::Malformed(format!("{flag}: not UTF-8")))
+}
+
+fn int<T: core::str::FromStr>(flag: &str, value: &[u8]) -> Result<T, Parsed> {
+    let value = text(flag, value)?;
+    value
+        .parse()
+        .map_err(|_| Parsed::Malformed(format!("{flag} {value}")))
+}
+
+/// `-advertise-alpn` is the wire form: each name behind its length byte.
+fn alpn_list(wire: &[u8]) -> Result<Vec<Vec<u8>>, Parsed> {
+    let mut rest = wire;
+    let mut list = Vec::new();
+    while let Some((&len, tail)) = rest.split_first() {
+        let len = usize::from(len);
+        if tail.len() < len {
+            return Err(Parsed::Malformed(format!("-advertise-alpn {wire:?}")));
+        }
+        list.push(tail[..len].to_vec());
+        rest = &tail[len..];
+    }
+    Ok(list)
+}

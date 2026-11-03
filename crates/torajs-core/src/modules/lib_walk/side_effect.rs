@@ -1,6 +1,6 @@
 //! The side-effect-only (`import "./x"`) lane of the lib walk.
 
-use crate::ast::Stmt;
+use crate::ast::{Ast, Stmt};
 use std::collections::VecDeque;
 use std::path::Path;
 
@@ -16,6 +16,7 @@ use crate::modules::{WorkItem, decl_name};
 /// { a }`, the P13-S4 re-export surface) is still rejected at the
 /// side-effect boundary (K.2).
 pub(super) fn inject_side_effect_stmt(
+    ast: &Ast,
     work: &mut VecDeque<WorkItem>,
     target_dir: &Path,
     injections: &mut Vec<Stmt>,
@@ -84,8 +85,7 @@ pub(super) fn inject_side_effect_stmt(
         return Ok(());
     }
     // an `import defer` group runs the module's evaluation later
-    if decl_name(&stmt).is_none()
-        && !matches!(stmt, Stmt::Multi(_))
+    if crate::modules::inject_export::declares_nothing(ast, &stmt)
         && let Some(deferred) = req.deferred.as_mut()
     {
         deferred.stmts.push(stmt);

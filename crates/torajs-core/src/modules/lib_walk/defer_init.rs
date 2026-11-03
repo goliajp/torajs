@@ -20,6 +20,12 @@ pub(super) fn waiting_init(ast: &Ast, deferred: &Option<Deferred<'_>>, s: &Stmt)
         Stmt::LetDecl { init, .. } if deferred.as_ref()?.inits && init_waits(ast, decl) => {
             Some(*init)
         }
+        // the `let` an `export default <expr>` lands as, if any
+        Stmt::ExportDecl {
+            inner: None,
+            default_expr: Some(e),
+            ..
+        } if deferred.as_ref()?.inits => Some(*e),
         _ => None,
     }
 }
@@ -28,7 +34,9 @@ pub(super) fn waiting_init(ast: &Ast, deferred: &Option<Deferred<'_>>, s: &Stmt)
 /// `pushed` — under its own name or a mangle — keeps `init` for its
 /// type, and `<name> = <init>` waits in the evaluation function at the
 /// declaration's place. A walk that landed none (an earlier request
-/// already did) defers nothing.
+/// already did) defers nothing, but an `export default <expr>` no
+/// request landed still evaluates there (§16.2.1.6.4 binds
+/// `*default*` whether or not it is imported).
 ///
 /// A `var` is initialized to undefined when the module is instantiated
 /// (InitializeEnvironment, §16.2.1.6.4), so one the hoist gives an
@@ -38,11 +46,20 @@ pub(super) fn waiting_init(ast: &Ast, deferred: &Option<Deferred<'_>>, s: &Stmt)
 /// does, but has no dead zone: a read before the import reads the slot
 /// as a hoisted typed `var` of the main program reads it there
 /// (`Ast::deferred_vars`).
-pub(super) fn defer(ast: &mut Ast, pushed: &mut [Stmt], init: ExprId, deferred: &mut Deferred<'_>) {
+pub(super) fn defer(
+    ast: &mut Ast,
+    pushed: &mut [Stmt],
+    init: ExprId,
+    default_expr: bool,
+    deferred: &mut Deferred<'_>,
+) {
     let Some(decl) = pushed.iter_mut().find(|s| match s {
         Stmt::LetDecl { init: i, .. } => *i == init,
         _ => false,
     }) else {
+        if default_expr {
+            deferred.stmts.push(Stmt::Expr(init));
+        }
         return;
     };
     let Stmt::LetDecl {
@@ -80,5 +97,6 @@ pub(super) fn defer(ast: &mut Ast, pushed: &mut [Stmt], init: ExprId, deferred: 
     ast.init_writes.insert(write);
     ast.init_write_targets.insert(target);
     ast.deferred_inits.insert(name, init);
+    ast.type_only_inits.insert(init);
     deferred.stmts.push(Stmt::Expr(write));
 }

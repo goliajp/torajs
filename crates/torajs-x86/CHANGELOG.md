@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and pre-filled addend of its rip-relative displacement, and
   `patch_rel32`.
 - 64- and 32-bit moves: `mov_rr`, `mov32_rr`, `mov32_ri`, `mov_ri32`,
-  `movabs`, `mov_rm`, `mov_mr`, `mov32_rm`, `mov32_mr`; and `lea_rm`.
+  `movabs`, `mov_rm`, `mov_mr`, `mov32_rm`, `mov32_mr`; `lea_rm`; and
+  `xchg_rr`.
 - Immediate, 16-bit and 8-bit stores and widening loads: `mov_mi32`,
   `mov32_mi`, `mov16_mr`, `mov8_mr`, `movzx8_rm`, `movzx16_rm`,
   `movsxd_rr`, `movsxd_rm`.
@@ -35,7 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Control flow: `jmp_rel32`, `jcc_rel32` and `call_rel32` (field
   pre-filled with the `-4` addend), the short `jmp_rel8` and `jcc_rel8`
   (displacement given), `jmp_r`, `call_r`, `ret`, `push_r`,
-  `pop_r`, `nop` (the recommended 1- to 9-byte forms), `ud2`, `int3`.
+  `pop_r`, `nop` (the recommended 1- to 9-byte forms), `ud2`, `int3`,
+  `syscall`.
 - Scalar double-precision SSE: `movsd_xm`, `movsd_mx`, `movsd_xx`,
   `movapd_xx`, `movq_xr`, `movq_rx`; `addsd`, `subsd`, `mulsd`,
   `divsd`, `sqrtsd`, `ucomisd`, `andpd`, `andnpd`, `orpd` and `xorpd`,
