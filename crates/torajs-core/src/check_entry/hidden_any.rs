@@ -104,7 +104,7 @@ fn settle_with(
         let cur = round.as_ref().unwrap_or(first);
         let hidden = &cur.0.5.widths.hidden_any;
         let before = rets.len();
-        let (found, objects_grew) = objects.extend(ast, &cur.0.1, &hidden.rets, &mut fields);
+        let (found, objects_grew) = objects.extend(ast, cur, &mut fields);
         if !found.is_empty() {
             let (ok, _) = retypable.get_or_insert_with(|| retypable_returns(ast, allow));
             rets.extend(found.into_iter().filter(|f| ok.contains(f)));

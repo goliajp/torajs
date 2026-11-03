@@ -14,9 +14,7 @@
 //! Both questions are read off the places the expressions' values go
 //! and a round's types; a place neither can read answers "yes".
 
-use std::collections::{HashMap, HashSet};
-
-mod crossed;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::type_parts::{Part, any_part};
 use super::value_places::{Into, Place, into, places};
@@ -24,15 +22,15 @@ use crate::ast::{Ast, Expr, ExprId, PropKey, Stmt};
 use crate::ast_throw_info::{elem_ann, unalias};
 use crate::check::Type;
 use crate::check_type_ann::strip_nullable;
-use crossed::crossed_into;
 
 /// The classes of a program whose field of the name stored a value of
 /// any kind through receivers of the classes `owners` keeps its type,
-/// `types` being a round's.
+/// `types` and `crossings` (`Ast::class_crossings`) being a round's.
 pub(super) fn kept(
     ast: &Ast,
     types: &HashMap<ExprId, Type>,
     owners: &HashSet<String>,
+    crossings: &BTreeMap<String, BTreeSet<String>>,
 ) -> HashSet<String> {
     let classes: Vec<&String> = ast.class_parents.keys().collect();
     let tree = |c: &str| -> HashSet<String> {
@@ -45,10 +43,12 @@ pub(super) fn kept(
     let places = places(ast);
     let mut held: HashSet<String> = owners.iter().flat_map(|o| tree(o)).collect();
     // a receiver of a class an instance of the held trees crosses into
-    // reads the instance's own slot, so its field widens with them
+    // reads the instance's own slot, so its field widens with them; the
+    // checker noted each crossing, at any depth of any type handing it
     loop {
-        let more: HashSet<String> = (crossed_into(ast, types, &places, &held).iter())
-            .flat_map(|c| tree(c))
+        let more: HashSet<String> = (crossings.iter())
+            .filter(|(_, from)| from.iter().any(|f| held.contains(f)))
+            .flat_map(|(to, _)| tree(to))
             .filter(|c| !held.contains(c))
             .collect();
         if more.is_empty() {
