@@ -6,7 +6,7 @@ mod annexb_block_binding;
 pub(crate) mod annexb_fn_var;
 mod annexb_names;
 mod apply_args;
-mod apply_args_materialize;
+pub(crate) mod apply_args_materialize;
 mod apply_args_recv;
 mod apply_args_table;
 mod apply_rest_args;

@@ -1236,6 +1236,12 @@ pub struct Ast {
     /// `function a1(x?: number)` answer `arguments.length === 1`.
     /// The face collectors are unaffected (they run before the pad).
     pub default_padded_argc: std::collections::HashMap<ExprId, usize>,
+    /// Call ExprId → the positions where that same pad replaced an
+    /// argument the source wrote as `undefined` with the declared
+    /// default. A monomorph clone deep-copies the default, so the slot
+    /// no longer names the declaration's own node; this is what still
+    /// says the caller wrote no value there. Clones carry it.
+    pub default_undefined_slots: std::collections::HashMap<ExprId, Vec<usize>>,
     /// Call ExprId → how many FIXED parameters the source filled,
     /// for calls `apply_rest_args` packed to `f(fixed…, [tail])`: the
     /// true argument count is this number plus the packed array's
