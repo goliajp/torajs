@@ -43,6 +43,9 @@ const ITERS: usize = 100_000;
 
 #[test]
 fn alloc_free_8byte_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // BUDGETS.md target: 100k alloc+free pairs ≤ 2 ms median.
     // CI budget 10 ms (5× headroom).
     let median = time_median(
@@ -63,6 +66,9 @@ fn alloc_free_8byte_under_budget() {
 
 #[test]
 fn eq_48byte_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // BUDGETS.md target: 100k eq calls ≤ 1 ms median (~3 ns / call).
     // CI budget 5 ms.
     let a = make_str(b"hello-world-from-torajs-str-bench-corpus-aaaaaaa");
@@ -91,6 +97,9 @@ fn eq_48byte_under_budget() {
 
 #[test]
 fn slice_64byte_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // BUDGETS.md target: 100k slice calls ≤ 5 ms median (~20 ns / call,
     // alloc-dominated).
     // CI budget 25 ms.

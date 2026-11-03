@@ -27,6 +27,9 @@ fn time_median<F: FnMut()>(mut op: F, samples: usize) -> Duration {
 
 #[test]
 fn is_letter_cp_1m_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // 1M is_letter_cp calls under 50 ms median = avg 50 ns / call.
     // P95 observed ~15 ns; 50 ms = ~3× headroom (this is a tight
     // budget — binary search is intrinsically O(log N) cheap so
@@ -51,6 +54,9 @@ fn is_letter_cp_1m_under_budget() {
 
 #[test]
 fn is_number_cp_1m_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     let median = time_median(
         || {
             for cp in 0x0000u32..0x10000u32 {

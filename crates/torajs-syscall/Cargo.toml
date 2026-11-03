@@ -18,6 +18,9 @@ crate-type = ["lib", "staticlib"]
 [lints]
 workspace = true
 
+[dev-dependencies]
+torajs-bench = { path = "../torajs-bench" }
+
 [[bench]]
 name = "syscall"
 harness = false

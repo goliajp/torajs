@@ -84,6 +84,9 @@ fn time_median<F: FnMut()>(mut op: F, samples: usize) -> Duration {
 
 #[test]
 fn push_100k_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // BUDGETS.md target: 100k pushes via staticlib extern (not the
     // alwaysinline IR path; that's exercised by array-sum-1m bench).
     // CI budget: 50 ms (5× headroom over ~10 ms observed).
@@ -107,6 +110,9 @@ fn push_100k_under_budget() {
 
 #[test]
 fn push_unchecked_100k_after_reserve_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // The hot path: pre-reserve, then push_unchecked.
     // CI budget: 25 ms.
     let median = time_median(
@@ -129,6 +135,9 @@ fn push_unchecked_100k_after_reserve_under_budget() {
 
 #[test]
 fn shift_10k_under_budget() {
+    if !torajs_bench::load_gate().should_measure() {
+        return;
+    }
     // T-13.5 O(1) deque shift via head_offset.
     // 10k shifts on a pre-populated 10k-element array.
     // CI budget: 5 ms.

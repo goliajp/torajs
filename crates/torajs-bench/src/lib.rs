@@ -40,11 +40,13 @@
 
 mod bench;
 mod bencher;
+mod load_gate;
 mod report;
 mod stats;
 
 pub use bench::Bench;
 pub use bencher::Bencher;
+pub use load_gate::{LoadGate, PERF_GATE_LOAD_MAX, PERF_GATE_LOAD_MAX_ENV, load_gate};
 pub use std::hint::black_box;
 
 /// Declare a bench group function. Emits `pub fn $name()` that, when

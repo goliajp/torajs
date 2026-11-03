@@ -1862,6 +1862,9 @@ version = "0.1.0"
 [[package]]
 name = "torajs-syscall"
 version = "0.1.0"
+dependencies = [
+ "torajs-bench",
+]
 
 [[package]]
 name = "torajs-test262"
