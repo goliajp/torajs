@@ -106,8 +106,8 @@ impl<'a> Parser<'a> {
         }
         if is_readonly {
             self.ast
-                .readonly_fields
-                .insert((name.to_string(), member_name.clone()));
+                .field_modifiers
+                .mark_readonly(name, member_name.clone());
         }
         if is_static {
             let init = if matches!(self.peek(), Token::Eq) {
@@ -229,8 +229,8 @@ impl<'a> Parser<'a> {
         }
         if is_readonly {
             self.ast
-                .readonly_fields
-                .insert((name.to_string(), member_name.clone()));
+                .field_modifiers
+                .mark_readonly(name, member_name.clone());
         }
         let undef = self.ast.add_expr(Expr::Ident("undefined".into()));
         if is_static {

@@ -8,7 +8,7 @@
 //!
 //! - **`obj.field = value` (Member-target)** — M1.4 / M-OO.5 / P3.2
 //!   / T-27 / T-29 / P9.4 / P8.2 / V3-05 / V3-06 dispatch cascade:
-//!   1. **M-OO.5 readonly enforcement** — `ast.readonly_fields`
+//!   1. **M-OO.5 readonly enforcement** — `ast.field_modifiers.readonly`
 //!      lookup; reject writes from outside the same class (TS
 //!      restricts to constructor only; we approximate with same-
 //!      class). Visibility (Private/Protected) was enforced
@@ -357,10 +357,8 @@ fn enforce_readonly(checker: &Checker, ast: &Ast, obj: ExprId, field: &str) -> R
     let Some(cls) = obj_class.as_deref() else {
         return Ok(());
     };
-    if !ast
-        .readonly_fields
-        .contains(&(cls.to_string(), PropKey::from(field)))
-    {
+    let readonly = &ast.field_modifiers.readonly;
+    if !readonly.contains(&(cls.to_string(), PropKey::from(field))) {
         return Ok(());
     }
     if checker.current_class.as_deref() != Some(cls) {

@@ -7,6 +7,7 @@ pub use super::named_prop_census::accessor_names::AccessorFieldNames;
 use super::*;
 pub mod declared_faces;
 mod desugar_wrappers;
+pub mod field_modifiers;
 pub mod optional_members;
 pub use desugar_wrappers::*;
 
@@ -598,13 +599,8 @@ pub struct Ast {
     /// instance-vs-static. check.rs reads this map at every Member
     /// access site to enforce the modifier.
     pub member_visibility: std::collections::HashMap<(String, PropKey), Visibility>,
-    /// M-OO.5 — `(class_name, field_name)` set of `readonly` fields.
-    /// Both instance and static fields can be readonly. check.rs rejects
-    /// `obj.field = ...` (instance) and `Class.field = ...` (static)
-    /// when the entry is present. Readonly inside the constructor /
-    /// class init context is allowed; check.rs's caller-context tracking
-    /// lifts the restriction for the same path that visibility uses.
-    pub readonly_fields: std::collections::HashSet<(String, PropKey)>,
+    /// The modifiers written on class fields (`field_modifiers`).
+    pub field_modifiers: field_modifiers::FieldModifiers,
     /// RFC 20260915 #8 — machine class → the lifted locals that were
     /// `const` / `using` bindings. A lifted field is a writable slot,
     /// so the binding's immutability has to be re-stated here: the

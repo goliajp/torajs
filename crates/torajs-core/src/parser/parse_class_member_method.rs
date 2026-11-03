@@ -319,8 +319,8 @@ impl<'a> Parser<'a> {
             }
             if *rd {
                 self.ast
-                    .readonly_fields
-                    .insert((name.to_string(), PropKey::from(&p.name)));
+                    .field_modifiers
+                    .mark_readonly(name, PropKey::from(&p.name));
             }
             let this_ref = self.ast.add_expr(Expr::This);
             let lhs = self.ast.add_expr(Expr::Member {

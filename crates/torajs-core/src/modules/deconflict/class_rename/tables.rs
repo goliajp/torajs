@@ -28,7 +28,7 @@ pub(in crate::modules) fn snapshot_class_tables(ast: &Ast) -> ClassTableSnapshot
         synth: ast.field_init_synth_ctors.clone(),
         parent_args: ast.class_parent_type_args.clone(),
         vis: ast.member_visibility.clone(),
-        readonly: ast.readonly_fields.clone(),
+        readonly: ast.field_modifiers.readonly.clone(),
     }
 }
 
@@ -84,7 +84,8 @@ pub(in crate::modules) fn diff_class_tables(ast: &Ast, snap: &ClassTableSnapshot
             .map(|(k, v)| (k.clone(), *v))
             .collect(),
         readonly_new: ast
-            .readonly_fields
+            .field_modifiers
+            .readonly
             .difference(&snap.readonly)
             .cloned()
             .collect(),
@@ -213,7 +214,8 @@ pub(super) fn migrate_name_keyed_tables(
         }
     }
     let ro_keys: Vec<(String, PropKey)> = ast
-        .readonly_fields
+        .field_modifiers
+        .readonly
         .iter()
         .filter(|k| k.0 == old)
         .cloned()
@@ -224,10 +226,14 @@ pub(super) fn migrate_name_keyed_tables(
                 .and_then(|s| swap_prefix(s, &pre_old, &pre_new))
                 .map_or_else(|| k.1.clone(), PropKey::from);
         if delta.readonly_new.contains(&k) {
-            ast.readonly_fields.remove(&k);
-            ast.readonly_fields.insert((new.to_string(), new_m));
+            ast.field_modifiers.readonly.remove(&k);
+            ast.field_modifiers
+                .readonly
+                .insert((new.to_string(), new_m));
         } else if has_member(&k.1) {
-            ast.readonly_fields.insert((new.to_string(), new_m));
+            ast.field_modifiers
+                .readonly
+                .insert((new.to_string(), new_m));
         }
     }
     // Derived method spellings in the fn tables (`__cm_<C>__` /

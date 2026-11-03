@@ -232,8 +232,8 @@ impl<'a> Parser<'a> {
         }
         if is_readonly {
             self.ast
-                .readonly_fields
-                .insert((name.to_string(), member_name.clone()));
+                .field_modifiers
+                .mark_readonly(name, member_name.clone());
         }
         self.name_field_init(name, &member_name, init);
         if is_static {
