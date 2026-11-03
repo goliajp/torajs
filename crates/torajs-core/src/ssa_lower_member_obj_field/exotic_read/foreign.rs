@@ -47,7 +47,7 @@ pub(crate) fn member(
     name: &str,
 ) -> Option<(Operand, bool)> {
     let mistyped = crate::ssa_lower_member_obj_field::shadow_read::mistyped;
-    if mistyped(ctx, eid, name, slot.1) && ctx.crossed_recv(obj, Some(name)) {
+    if ctx.crossed_recv(obj, Some(name)) && mistyped(ctx, eid, name, slot.1) {
         return Some((view_get(ctx, obj_val, name), true));
     }
     view_read(ctx, obj, obj_val, slot, name)
@@ -103,6 +103,9 @@ pub(crate) fn open_getter(
     sid: crate::ssa::StructId,
     name: &str,
 ) -> Option<Operand> {
+    if ctx.ast.class_crossings.is_empty() {
+        return None;
+    }
     let slot = format!("__getter_{name}");
     if !ctx.crossed_recv(obj, Some(&slot)) {
         return None;
