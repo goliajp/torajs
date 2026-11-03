@@ -469,6 +469,9 @@ fn try_proto_sentinel(ctx: &mut LowerCtx<'_>, name: &str) -> Option<Operand> {
 fn lower_local_binding(ctx: &mut LowerCtx<'_>, name: &str) -> Operand {
     let info = match ctx.locals.get(name) {
         Some(i) => *i,
+        None if crate::modules::load_builtin::is_process(name) => panic!(
+            "ssa-lower: `process` as a value is not supported yet; read one of its members instead"
+        ),
         None => panic!("ssa-lower: unknown ident `{name}`"),
     };
     let cur_block = ctx.cur_block;

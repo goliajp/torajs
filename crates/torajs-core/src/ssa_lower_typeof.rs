@@ -99,6 +99,9 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, expr: ExprId) -> Operand {
     if let Some(s) = crate::ssa_lower_typeof_ns::try_member_typeof(ctx, expr) {
         return Operand::Value(ctx.intern_string_literal(s));
     }
+    if let Some(s) = crate::ssa_lower_member_process::typeof_member(ctx, expr) {
+        return Operand::Value(ctx.intern_string_literal(s));
+    }
     if let Some(op) = try_undeclared_ident_typeof(ctx, expr) {
         return op;
     }

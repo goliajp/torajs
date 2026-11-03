@@ -56,10 +56,13 @@ struct Object {
     pure: bool,
 }
 
-pub fn lower_builtin_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
-    let aliases = aliases::inline(ast, builtin_exprs);
+pub fn lower_builtin_wrapper_calls(
+    ast: &mut Ast,
+    builtin_exprs: &[Range<usize>],
+) -> Result<(), String> {
+    let inlined = aliases::inline(ast, builtin_exprs);
     lower_wrapper_calls(ast, builtin_exprs);
-    aliases::drop_unread(ast, &aliases);
+    aliases::finish(ast, &inlined)
 }
 
 fn lower_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {

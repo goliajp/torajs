@@ -234,20 +234,7 @@ mod tests {
     /// bare reserved `process` namespace.
     fn linked(tag: &str, src: &str) -> (Vec<String>, Vec<String>, usize) {
         use crate::ast::{Expr, Stmt};
-        let dir = std::env::temp_dir().join(format!("torajs-builtin-{tag}-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let entry = dir.join("main.ts");
-        std::fs::write(&entry, src).unwrap();
-        let tokens = crate::lexer::tokenize(src).expect("tokenize");
-        let mut ast = crate::parser::parse(src, &tokens).expect("parse");
-        let out = super::super::resolve_imports(
-            &mut ast,
-            &dir,
-            Some(&entry),
-            super::super::DEFAULT_CONDITIONS,
-        );
-        std::fs::remove_dir_all(&dir).unwrap();
-        out.unwrap();
+        let ast = resolved(tag, src).unwrap();
         let named = |fns: bool| -> Vec<String> {
             (ast.stmts.iter())
                 .filter_map(|s| match s {
@@ -270,6 +257,24 @@ mod tests {
             })
             .count();
         (named(true), named(false), bare)
+    }
+
+    /// `src` once its imports resolve.
+    fn resolved(tag: &str, src: &str) -> Result<crate::ast::Ast, String> {
+        let dir = std::env::temp_dir().join(format!("torajs-builtin-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let entry = dir.join("main.ts");
+        std::fs::write(&entry, src).unwrap();
+        let tokens = crate::lexer::tokenize(src).expect("tokenize");
+        let mut ast = crate::parser::parse(src, &tokens).expect("parse");
+        let out = super::super::resolve_imports(
+            &mut ast,
+            &dir,
+            Some(&entry),
+            super::super::DEFAULT_CONDITIONS,
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+        out.map(|_| ast)
     }
 
     #[test]
@@ -302,15 +307,26 @@ mod tests {
     }
 
     #[test]
+    fn a_process_namespace_object_read_as_a_value_is_rejected() {
+        for (tag, read) in [
+            ("pwrite", "p.platform = \"x\";"),
+            ("ptypeof", "console.log(typeof p);"),
+            ("pkeys", "console.log(Object.keys(p).length);"),
+            ("parg", "function f(o: any) { return o; }\nf(p);"),
+            ("pclosure", "const g = () => p;\ng();"),
+        ] {
+            let src = format!("import * as p from \"node:process\";\n{read}\n");
+            let err = resolved(tag, &src).err().unwrap_or_default();
+            assert!(err.contains("namespace import `p`"), "{tag}: {err}");
+        }
+        // its member reads and calls are not reads of the object
+        let src = "import * as p from \"process\";\n\
+                   console.log(p.platform, p.argv.length, p.cwd(), p.default.platform);\n";
+        assert!(resolved("pmembers", src).is_ok());
+    }
+
+    #[test]
     fn a_process_import_keeps_what_it_cannot_inline() {
-        // a write through the namespace object keeps the object, and with
-        // it the bindings its fields hold
-        let (_, lets, _) = linked(
-            "pwrite",
-            "import * as p from \"node:process\";\np.platform = \"x\";\n",
-        );
-        assert!(lets.contains(&"p".to_string()), "{lets:?}");
-        assert!(lets.contains(&"platform".to_string()), "{lets:?}");
         // a parameter of the same name is its own
         let (_, lets, bare) = linked(
             "pshadow",

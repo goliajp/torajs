@@ -12,25 +12,37 @@
 //! namespace object's field over one. An imported name then reads
 //! exactly as the global it stands for. A binding nothing reads any
 //! more is dropped once the wrapper rewrite is done.
+//!
+//! A namespace object over such a binding has no value to build: one
+//! still read once every member read is rewritten (`typeof ns`,
+//! `Object.keys(ns)`, `f(ns)`, a write to one of its fields) rejects
+//! the program.
 
 use super::super::super::{Ast, Expr, ExprId, Stmt};
 use super::{Shape, drop_stmts, has_direct_eval, in_builtin, top_sites};
-use crate::modules::load_builtin::is_reserved_namespace;
+use crate::modules::load_builtin::{is_reserved_namespace, namespace_spelling};
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 /// A namespace path: the reserved namespace, and the member of it read.
 type Path = (String, Option<String>);
 
-/// Rewrite every read of an alias to the path it was bound to; answers
-/// the aliases' names.
-pub(super) fn inline(ast: &mut Ast, builtin_exprs: &[Range<usize>]) -> HashSet<String> {
+/// What [`inline`] rewrote: the aliases' names, and each namespace
+/// object over one with the program spelling of the namespace it reads.
+#[derive(Default)]
+pub(super) struct Inlined {
+    aliases: HashSet<String>,
+    objects: HashMap<String, String>,
+}
+
+/// Rewrite every read of an alias to the path it was bound to.
+pub(super) fn inline(ast: &mut Ast, builtin_exprs: &[Range<usize>]) -> Inlined {
     if builtin_exprs.is_empty() {
-        return HashSet::new();
+        return Inlined::default();
     }
     let aliases = aliases(ast, builtin_exprs);
     if aliases.is_empty() {
-        return HashSet::new();
+        return Inlined::default();
     }
     // a namespace object's static `ns.<export>` read over an alias
     let fields: HashMap<String, HashMap<String, String>> = (ast.namespace_bindings.iter())
@@ -68,13 +80,35 @@ pub(super) fn inline(ast: &mut Ast, builtin_exprs: &[Range<usize>]) -> HashSet<S
             ast.tombstone_expr(site);
         }
     }
-    aliases.into_keys().collect()
+    let objects = (fields.into_iter())
+        .filter_map(|(ns, over)| {
+            let local = over.values().next()?;
+            Some((ns, namespace_spelling(&aliases[local].0).to_string()))
+        })
+        .collect();
+    Inlined {
+        aliases: aliases.into_keys().collect(),
+        objects,
+    }
 }
 
-/// Drop every alias no reference resolving to the top level reads.
-pub(super) fn drop_unread(ast: &mut Ast, aliases: &HashSet<String>) {
+/// Reject a namespace object over an alias that is still there once the
+/// wrapper rewrite dropped every object nothing reads; then drop every
+/// alias no reference resolving to the top level reads.
+pub(super) fn finish(ast: &mut Ast, inlined: &Inlined) -> Result<(), String> {
+    let kept = (ast.stmts.iter()).find_map(|s| match s {
+        Stmt::LetDecl { name, .. } => inlined.objects.get_key_value(name),
+        _ => None,
+    });
+    if let Some((ns, module)) = kept {
+        return Err(format!(
+            "the namespace import `{ns}` of the built-in module `{module}` is used as a value, \
+             which is not supported yet; read its members instead (`{ns}.argv`)"
+        ));
+    }
+    let aliases = &inlined.aliases;
     if aliases.is_empty() || has_direct_eval(ast) {
-        return;
+        return Ok(());
     }
     let read: HashSet<String> = top_sites(ast, aliases)
         .into_iter()
@@ -86,6 +120,7 @@ pub(super) fn drop_unread(ast: &mut Ast, aliases: &HashSet<String>) {
     if gone.contains(&true) {
         drop_stmts(ast, &gone);
     }
+    Ok(())
 }
 
 /// Make the expression at `at` read `path`.
