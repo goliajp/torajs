@@ -12,12 +12,12 @@ use torajs_link::target::{Format, Isa, Os, Target};
 
 /// The host target's runtime image.
 pub static TORAJS_RUNTIME_IMAGE: &[u8] =
-    torajs_core::runtime_staticlib_envs!(torajs_rtlinked_macro::runtime_image);
+    torajs_runtime_image::runtime_staticlib_envs!(torajs_rtlinked_macro::runtime_image);
 
 /// The `aarch64-unknown-linux-musl` runtime image, in a tr built with
 /// that extra target's archives.
 #[cfg(torajs_runtime_aarch64_unknown_linux_musl)]
-pub static TORAJS_RUNTIME_IMAGE_AARCH64_UNKNOWN_LINUX_MUSL: &[u8] = torajs_core::runtime_staticlib_envs!(
+pub static TORAJS_RUNTIME_IMAGE_AARCH64_UNKNOWN_LINUX_MUSL: &[u8] = torajs_runtime_image::runtime_staticlib_envs!(
     target = "aarch64-unknown-linux-musl";
     torajs_rtlinked_macro::runtime_image
 );

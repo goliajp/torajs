@@ -6,7 +6,7 @@
 //! symbols in their own `unsafe extern "C"` blocks and bind them at
 //! final link — the same link-level pattern v0.7 Step 16-d used to
 //! route `#[global_allocator]` through mmalloc's `__torajs_libc_malloc`.
-//! `torajs-syscall` is `STATICLIBS[0]` (see `torajs-core/build.rs`), so
+//! `torajs-syscall` is `STATICLIBS[0]` (see `torajs-runtime-image/build.rs`), so
 //! these symbols are present in every `tr build` user binary.
 //!
 //! Symbols are `__torajs_syscall_*`-namespaced and NEVER named after

@@ -1,4 +1,4 @@
-//! Re-export the runtime staticlib paths torajs-core's build script
+//! Re-export the runtime staticlib paths torajs-runtime-image's build script
 //! publishes (`DEP_TORAJS_RUNTIME_<NAME>_STATICLIB_PATH`) as rustc env
 //! vars of this crate, under the names `runtime_staticlib_envs!` lists.
 
@@ -11,5 +11,5 @@ fn main() {
             n += 1;
         }
     }
-    assert!(n > 0, "torajs-core published no staticlib paths");
+    assert!(n > 0, "torajs-runtime-image published no staticlib paths");
 }
