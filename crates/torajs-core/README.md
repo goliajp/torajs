@@ -58,7 +58,7 @@ itself embeds no runtime staticlib.
 
 ## License
 
-Workspace-internal. License headers per `Apache-2.0 OR MIT`
+Workspace-internal. License headers per `MIT OR Apache-2.0`
 following the rest of the torajs workspace; the crate is NOT
 published to crates.io (depends on `inkwell` + `llvm-sys` which
 makes the publish-target story complicated).

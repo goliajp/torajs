@@ -77,11 +77,6 @@ const STATICLIBS: &[&str] = &[
 ];
 
 fn main() {
-    // Opt-in flag the census build sets (RUSTFLAGS=--cfg=torajs_census);
-    // this crate has no [lints] table, so it declares the name itself.
-    println!("cargo::rustc-check-cfg=cfg(torajs_census)");
-    // the use-after-free detector build (RUSTFLAGS=--cfg=torajs_uaf_detect)
-    println!("cargo::rustc-check-cfg=cfg(torajs_uaf_detect)");
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR not set by cargo"));
     require_dependency_edges();
 
@@ -96,7 +91,6 @@ fn main() {
     // The checks that two phases agree, which cost compile time: on in
     // the `iter` gate build and the test builds only, so neither the
     // release tr nor a `release-vanilla` control carries them.
-    println!("cargo::rustc-check-cfg=cfg(torajs_checks)");
     if target_profile_dir
         .file_name()
         .is_some_and(|p| p == "iter" || p == "debug")

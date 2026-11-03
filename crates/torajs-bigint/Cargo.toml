@@ -4,13 +4,13 @@ description = "Self-hosted arbitrary-precision integer (BigInt) substrate for th
 keywords = ["torajs", "bigint", "arbitrary-precision", "integer", "no-std"]
 categories = ["mathematics", "no-std"]
 readme = "README.md"
-documentation = "https://docs.rs/torajs-bigint"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
+publish = false
 
 [lints]
 workspace = true

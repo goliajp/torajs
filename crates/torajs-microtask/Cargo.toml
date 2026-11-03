@@ -4,13 +4,13 @@ description = "Microtask queue substrate for the torajs AOT TypeScript runtime. 
 keywords = ["torajs", "microtask", "promise", "event-loop", "runtime"]
 categories = ["concurrency", "no-std"]
 readme = "README.md"
-documentation = "https://docs.rs/torajs-microtask"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
+publish = false
 
 [lints]
 workspace = true

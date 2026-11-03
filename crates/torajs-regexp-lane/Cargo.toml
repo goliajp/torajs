@@ -3,13 +3,13 @@ name = "torajs-regexp-lane"
 description = "The RegExp protocol seam's body for the torajs AOT TypeScript runtime: whether a @@match / @@matchAll / @@replace / @@search / @@split call can run the native kernels or needs the ECMAScript algorithm, which it then reaches through a second seam. An archive member of its own, so a program whose dispatch judgment stubs the seam never links or walks it."
 keywords = ["torajs", "regexp", "dead-strip"]
 categories = ["compilers"]
-documentation = "https://docs.rs/torajs-regexp-lane"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
+publish = false
 
 [lints]
 workspace = true

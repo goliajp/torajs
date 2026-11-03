@@ -4,13 +4,13 @@ description = "Catchable throw-slot machinery + native-error factory registry fo
 keywords = ["torajs", "exception", "throw", "error", "ffi"]
 categories = ["no-std", "memory-management"]
 readme = "README.md"
-documentation = "https://docs.rs/torajs-throw"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
+publish = false
 
 [lints]
 workspace = true

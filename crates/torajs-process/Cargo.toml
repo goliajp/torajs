@@ -4,13 +4,13 @@ description = "Process surface for the torajs AOT TypeScript runtime — process
 keywords = ["torajs", "process", "runtime", "ffi"]
 categories = ["os", "no-std"]
 readme = "README.md"
-documentation = "https://docs.rs/torajs-process"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
+publish = false
 
 [lints]
 workspace = true

@@ -4,13 +4,13 @@ description = "Heap-allocated dynamic Array<T> + Array<Any> substrate for the to
 keywords = ["torajs", "array", "vec", "runtime"]
 categories = ["data-structures", "no-std"]
 readme = "README.md"
-documentation = "https://docs.rs/torajs-arr"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
+publish = false
 
 [lints]
 workspace = true

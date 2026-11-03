@@ -4,13 +4,13 @@ description = "Dynamic-property object substrate (open-addressing hashmap) for t
 keywords = ["torajs", "dynobj", "hashmap", "property-bag", "runtime"]
 categories = ["data-structures", "no-std"]
 readme = "README.md"
-documentation = "https://docs.rs/torajs-dynobj"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
+publish = false
 
 [lints]
 workspace = true

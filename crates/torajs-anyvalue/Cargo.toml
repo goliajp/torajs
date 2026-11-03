@@ -4,13 +4,13 @@ description = "Boxed Type::Any value primitives for the torajs AOT TypeScript ru
 keywords = ["torajs", "any", "tagged-union", "heap"]
 categories = ["data-structures", "memory-management"]
 readme = "README.md"
-documentation = "https://docs.rs/torajs-anyvalue"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
+publish = false
 
 [lints]
 workspace = true

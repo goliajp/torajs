@@ -4,13 +4,13 @@ description = "Universal heap-typed drop dispatch for the torajs AOT TypeScript 
 keywords = ["torajs", "drop", "dispatch", "runtime", "ffi"]
 categories = ["data-structures", "no-std"]
 readme = "README.md"
-documentation = "https://docs.rs/torajs-value-drop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
+publish = false
 
 [lints]
 workspace = true

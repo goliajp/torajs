@@ -4,13 +4,13 @@ description = "Tiny abort helper for the torajs AOT TypeScript runtime — `abor
 keywords = ["torajs", "abort", "panic-free", "runtime"]
 categories = ["development-tools", "no-std"]
 readme = "README.md"
-documentation = "https://docs.rs/torajs-abort"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
+publish = false
 
 [lints]
 workspace = true

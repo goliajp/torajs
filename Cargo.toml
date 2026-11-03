@@ -71,22 +71,17 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-license = "Apache-2.0 OR MIT"
+license = "MIT OR Apache-2.0"
 repository = "https://github.com/goliajp/torajs"
 homepage = "https://github.com/goliajp/torajs"
 authors = ["GOLIA K.K."]
 
-# Sub-crates opt in via `[lints] workspace = true`. Existing crates
-# without the opt-in are unaffected (kept their pre-existing lint
-# state) so this addition is non-breaking. New sub-crates land
-# warnings-clean.
+# Sub-crates opt in via `[lints] workspace = true`; the published
+# stones carry their own `[lints]` tables.
 [workspace.lints.rust]
 warnings = "deny"
 # Opt-in `--cfg` flags the production scripts set (they are not
-# features, so rustc's cfg check needs them declared). Mirrors the
-# `cargo::rustc-check-cfg` line torajs-panic-runtime's build.rs emits
-# for its own flag; torajs-rc has no build.rs (0-dep metal crate), so
-# its detector flag is declared here instead.
+# features, so rustc's cfg check needs them declared).
 unexpected_cfgs = { level = "deny", check-cfg = [
   'cfg(torajs_rc_underflow_detect)',
   'cfg(torajs_census)',

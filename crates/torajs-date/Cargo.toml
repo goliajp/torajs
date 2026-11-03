@@ -4,13 +4,13 @@ description = "Date class substrate for the torajs AOT TypeScript runtime. Date 
 keywords = ["torajs", "date", "time", "iso8601", "runtime"]
 categories = ["date-and-time", "no-std"]
 readme = "README.md"
-documentation = "https://docs.rs/torajs-date"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
+publish = false
 
 [lints]
 workspace = true
