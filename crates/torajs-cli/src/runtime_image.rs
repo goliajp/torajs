@@ -41,5 +41,6 @@ pub fn for_target(target: Target) -> Option<&'static [u8]> {
         (Isa::Aarch64, Os::Darwin, Format::Elf64) | (Isa::Aarch64, Os::Linux, Format::MachO) => {
             None
         }
+        (Isa::X86_64, _, _) => None,
     }
 }

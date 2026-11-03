@@ -86,6 +86,7 @@ pub mod fn_name_table_layout;
 pub(crate) mod force_emit_derive;
 pub mod format;
 pub mod isa_arm64;
+pub mod isa_relocs;
 pub mod isa_x86_64;
 pub mod layout_types;
 pub mod link_config;

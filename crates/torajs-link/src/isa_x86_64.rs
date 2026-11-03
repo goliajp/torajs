@@ -15,6 +15,12 @@ use torajs_codegen::reloc::RelocKind;
 use crate::resolve::{NamedSlots, ResolvedFunction, SymLookup, apply_relocs_with};
 
 /// [`crate::resolve::apply_relocs`] for x86-64 code.
+///
+/// # Panics
+///
+/// As [`crate::resolve::apply_relocs`] does, and on a `Page21` or
+/// `PageOff12`, an AArch64 relocation, which every link entry rejects
+/// up front ([`crate::isa_relocs::check_relocs`]).
 pub fn apply_relocs(
     funcs: &[CompiledFunction],
     fn_vaddrs: &[u64],
@@ -61,7 +67,7 @@ pub(crate) fn patch_reloc_site(
             bytes[off..off + 8].copy_from_slice(&target_vaddr.to_le_bytes());
         }
         RelocKind::Page21 { .. } | RelocKind::PageOff12 { .. } => {
-            unreachable!("an aarch64 relocation in x86-64 code: {kind:?}")
+            unreachable!("aarch64 relocation past isa_relocs::check_relocs: {kind:?}")
         }
     }
 }
