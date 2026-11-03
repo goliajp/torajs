@@ -116,6 +116,13 @@ pub mod extern_api;
 pub mod rlimit;
 pub use rlimit::stack_limit;
 
+mod host;
+pub use host::{
+    DirNames, PLATFORM, ReadDir, atomic_wait, atomic_wake_one, capture_backtrace, cwd,
+    main_stack_size, monotonic_hz, monotonic_ticks, outermost_frame, process_start_ms, readdir,
+    release_pages_advice, reuse_pages_advice, self_exe_path, write_backtrace,
+};
+
 pub mod safe;
 pub use safe::{
     Errno, close, exit, fstat_size, getentropy, getpid, gettimeofday, madvise, mkdir, mmap_anon_rw,

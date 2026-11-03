@@ -1,7 +1,8 @@
 //! v0.7-A5 16-b — `std::sync::Mutex<T>` drop-in replacement.
 //!
-//! Backed by macOS `__ulock_wait` / `__ulock_wake` raw syscalls
-//! (XNU sysno 515 / 516) and Linux futex (planned). No libc / no
+//! Backed by the kernel's compare-and-wait pair through
+//! `torajs_syscall::{atomic_wait, atomic_wake_one}` (macOS
+//! `__ulock_wait` / `__ulock_wake`, Linux futex). No libc / no
 //! `pthread_mutex_*` symbols pulled into the user binary.
 //!
 //! ## Why
@@ -70,12 +71,7 @@ use core::ops::{Deref, DerefMut};
 use core::sync::atomic::{AtomicU32, Ordering};
 
 // the kernel's compare-and-wait park / wake pair on the state word
-#[cfg(target_os = "macos")]
-#[path = "ulock.rs"]
-mod park;
-#[cfg(target_os = "linux")]
-#[path = "futex.rs"]
-mod park;
+use torajs_syscall::{atomic_wait, atomic_wake_one};
 
 const UNLOCKED: u32 = 0;
 const LOCKED_NO_WAITERS: u32 = 1;
@@ -204,7 +200,7 @@ impl<T: ?Sized> Mutex<T> {
             // prev was 1 or 2 — somebody holds it; park until
             // unlock wakes us. Timeout 0 = wait forever. Re-check
             // state on wake — spurious wakes possible.
-            park::wait(&self.state, LOCKED_HAS_WAITERS);
+            atomic_wait(&self.state, LOCKED_HAS_WAITERS);
         }
     }
 
@@ -213,7 +209,7 @@ impl<T: ?Sized> Mutex<T> {
     fn unlock(&self) {
         if self.state.swap(UNLOCKED, Ordering::Release) == LOCKED_HAS_WAITERS {
             // We had waiters parked — wake exactly one.
-            park::wake_one(&self.state);
+            atomic_wake_one(&self.state);
         }
     }
 }

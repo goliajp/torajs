@@ -31,10 +31,6 @@ mod os_str;
 use core::ffi::{c_char, c_void};
 use core::sync::atomic::{AtomicI32, AtomicPtr, Ordering};
 use os_str::{alloc_str, alloc_str_from_cstr};
-#[cfg(target_os = "macos")]
-use torajs_syscall::sysno::O_RDONLY;
-#[cfg(target_os = "macos")]
-use torajs_syscall::{close, fcntl_getpath, open};
 
 const STR_HDR_SIZE: usize = 16;
 const STR_LEN_OFF: usize = 8;
@@ -180,42 +176,16 @@ pub unsafe extern "C" fn __torajs_process_exit(code: i64) -> ! {
     torajs_syscall::exit(code as i32)
 }
 
-/// `process.cwd()` → fresh Str. Empty Str on failure. Walks the
-/// orthodox `open(".") + fcntl(F_GETPATH) + close` recipe, identical
-/// to the libc `getcwd(3)` impl on darwin — XNU has no `getcwd`
-/// syscall, so this is the path libc itself walks.
+/// `process.cwd()` → fresh Str. Empty Str on failure.
 ///
 /// # Safety
 /// Takes no pointer arguments; the torajs-str pool must be usable.
-#[cfg(target_os = "macos")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_process_cwd() -> *mut u8 {
     let mut buf = [0u8; PATH_MAX_LEN];
-    let fd = match unsafe { open(c".".as_ptr().cast(), O_RDONLY) } {
-        Ok(fd) => fd,
-        Err(_) => return unsafe { __torajs_str_alloc_pooled(0) },
-    };
-    if unsafe { fcntl_getpath(fd, &mut buf) }.is_err() {
-        let _ = close(fd);
-        return unsafe { __torajs_str_alloc_pooled(0) };
-    }
-    let _ = close(fd);
-    let nul = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
-    unsafe { alloc_str(&buf[..nul]) }
-}
-
-/// `process.cwd()` → fresh Str. Empty Str on failure. Linux has a
-/// `getcwd` syscall; its length counts the trailing NUL.
-///
-/// # Safety
-/// Takes no pointer arguments; the torajs-str pool must be usable.
-#[cfg(target_os = "linux")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_process_cwd() -> *mut u8 {
-    let mut buf = [0u8; PATH_MAX_LEN];
-    match unsafe { torajs_syscall::getcwd(&mut buf) } {
-        Ok(n) if n > 0 => unsafe { alloc_str(&buf[..n - 1]) },
-        _ => unsafe { __torajs_str_alloc_pooled(0) },
+    match torajs_syscall::cwd(&mut buf) {
+        Ok(n) => unsafe { alloc_str(&buf[..n]) },
+        Err(_) => unsafe { __torajs_str_alloc_pooled(0) },
     }
 }
 
@@ -318,21 +288,13 @@ pub unsafe extern "C" fn __torajs_env_lookup_raw(
     }
 }
 
-/// `process.platform` → static-cfg string.
+/// `process.platform`, the host's name for its OS.
 ///
 /// # Safety
 /// Takes no pointer arguments; the torajs-str pool must be usable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_process_platform() -> *mut u8 {
-    #[cfg(target_os = "macos")]
-    let p: &[u8] = b"darwin";
-    #[cfg(target_os = "linux")]
-    let p: &[u8] = b"linux";
-    #[cfg(target_os = "windows")]
-    let p: &[u8] = b"win32";
-    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
-    let p: &[u8] = b"unknown";
-    unsafe { alloc_str(p) }
+    unsafe { alloc_str(torajs_syscall::PLATFORM.as_bytes()) }
 }
 
 /// `argc` and `argv` captured at LLVM-emitted `main` entry. Written

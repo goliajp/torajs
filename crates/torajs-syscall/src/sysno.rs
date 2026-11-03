@@ -97,6 +97,17 @@ pub const SYS_GETENTROPY: u32 = 500;
 /// `clock_gettime` / `__error` / `strerror_r` into the user binary.
 pub const SYS_GETTIMEOFDAY: u32 = 116;
 
+/// `sysctl(int *name, u_int namelen, void *old, size_t *oldlenp,
+/// void *new, size_t newlen)`.
+pub const SYS_SYSCTL: u32 = 202;
+
+/// `{CTL_KERN, KERN_PROC, KERN_PROC_PID}` (`<sys/sysctl.h>`), the
+/// `sysctl` name of one process's `struct kinfo_proc` before its pid.
+pub const MIB_KERN_PROC_PID: [i32; 3] = [1, 14, 1];
+/// `sizeof(struct kinfo_proc)` on 64-bit Darwin; `kp_proc.p_starttime`
+/// (a `struct timeval`) opens it.
+pub const KINFO_PROC_SIZE: usize = 648;
+
 /// Signal numbers (`<sys/signal.h>`, stable BSD/macOS values).
 /// `SIGABRT` is delivered by `__torajs_syscall_abort` for orthodox
 /// `abort(3)` semantics; `SIGKILL` is the uncatchable escalation if a
