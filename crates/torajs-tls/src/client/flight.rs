@@ -15,8 +15,10 @@ use super::encrypted_extensions::{self, Negotiated};
 use super::{ClientConfig, ClientHello, ServerCertVerifier, ServerCheck, ServerHello, cert_verify};
 use crate::error::Error;
 use crate::key_schedule::{
-    EarlySecret, HandshakeSecret, HashAlgorithm, Suite, TrafficKey, TrafficSecret, Transcript,
+    EarlySecret, HandshakeSecret, HandshakeTrafficSecret, HashAlgorithm, Suite, TrafficKey,
+    Transcript,
 };
+use crate::registry::NamedGroup;
 
 /// `finished` (§4).
 pub(super) const FINISHED: u8 = 20;
@@ -110,9 +112,13 @@ pub struct ServerFlight<'c, H: HashAlgorithm, V> {
     transcript: Transcript<H>,
     /// Taken by [`finish`](Self::finish) for the master secret.
     handshake: Option<HandshakeSecret<H>>,
-    client_secret: TrafficSecret<H>,
-    server_secret: TrafficSecret<H>,
+    client_secret: HandshakeTrafficSecret<H>,
+    server_secret: HandshakeTrafficSecret<H>,
     negotiated: Negotiated<'c>,
+    /// The group of the server's key share.
+    pub(super) group: NamedGroup,
+    /// The `ClientHello` was answered with a `HelloRetryRequest` first.
+    pub(super) hello_retried: bool,
     /// The server sent a `CertificateRequest`.
     certificate_requested: bool,
     /// The end-entity key, from the `Certificate` to its
@@ -166,6 +172,8 @@ impl<'c, H: HashAlgorithm, V: ServerCertVerifier> ServerFlight<'c, H, V> {
             handshake: Some(handshake),
             transcript,
             negotiated: Negotiated::default(),
+            group: server_hello.key_share().group(),
+            hello_retried: hello.is_retried(),
             certificate_requested: false,
             peer_key: None,
             step: Step::EncryptedExtensions,

@@ -3,7 +3,7 @@
 use core::fmt;
 
 use super::Negotiated;
-use crate::key_schedule::{HashAlgorithm, MasterSecret, Secret, TrafficSecret};
+use crate::key_schedule::{ApplicationTrafficSecret, HashAlgorithm, MasterSecret, Secret};
 
 /// The outcome of a handshake, from
 /// [`ServerFlight::finish`](super::ServerFlight::finish): the first
@@ -39,8 +39,8 @@ use crate::key_schedule::{HashAlgorithm, MasterSecret, Secret, TrafficSecret};
 /// }
 /// ```
 pub struct Established<'c, H: HashAlgorithm> {
-    client_application: TrafficSecret<H>,
-    server_application: TrafficSecret<H>,
+    client_application: ApplicationTrafficSecret<H>,
+    server_application: ApplicationTrafficSecret<H>,
     exporter: Secret<H>,
     resumption: Secret<H>,
     negotiated: Negotiated<'c>,
@@ -90,13 +90,13 @@ impl<'c, H: HashAlgorithm> Established<'c, H> {
 
     /// `client_application_traffic_secret_0`.
     #[must_use]
-    pub const fn client_application_traffic_secret(&self) -> &TrafficSecret<H> {
+    pub const fn client_application_traffic_secret(&self) -> &ApplicationTrafficSecret<H> {
         &self.client_application
     }
 
     /// `server_application_traffic_secret_0`.
     #[must_use]
-    pub const fn server_application_traffic_secret(&self) -> &TrafficSecret<H> {
+    pub const fn server_application_traffic_secret(&self) -> &ApplicationTrafficSecret<H> {
         &self.server_application
     }
 
@@ -114,16 +114,24 @@ impl<'c, H: HashAlgorithm> Established<'c, H> {
 
     /// The client's and the server's application traffic secrets, for
     /// the record keys and the `KeyUpdate` generations of each direction
-    /// ([`TrafficSecret::next`]). The other secrets are wiped.
+    /// ([`ApplicationTrafficSecret::next`]). The other secrets are wiped.
     #[must_use]
-    pub fn into_traffic_secrets(self) -> (TrafficSecret<H>, TrafficSecret<H>) {
+    pub fn into_traffic_secrets(
+        self,
+    ) -> (ApplicationTrafficSecret<H>, ApplicationTrafficSecret<H>) {
         (self.client_application, self.server_application)
     }
 
     /// The application traffic secrets as
     /// [`into_traffic_secrets`](Self::into_traffic_secrets) gives them,
     /// and the exporter master secret.
-    pub(crate) fn into_connection_secrets(self) -> (TrafficSecret<H>, TrafficSecret<H>, Secret<H>) {
+    pub(crate) fn into_connection_secrets(
+        self,
+    ) -> (
+        ApplicationTrafficSecret<H>,
+        ApplicationTrafficSecret<H>,
+        Secret<H>,
+    ) {
         (
             self.client_application,
             self.server_application,

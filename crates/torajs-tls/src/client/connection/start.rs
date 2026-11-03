@@ -10,6 +10,7 @@ use super::{Connection, handshake};
 use crate::client::flight::name_to_verify;
 use crate::client::{ClientHello, ServerCertVerifier, ServerCheck, ServerFlight};
 use crate::error::Error;
+use crate::key_schedule::sealed::ByHash;
 use crate::key_schedule::{HashAlgorithm, Transcript};
 use crate::record::{HEADER_LEN, MIN_BUFFER_LEN};
 
@@ -59,8 +60,8 @@ impl<'c, 'b, V: ServerCertVerifier> Connection<'c, 'b, V> {
     }
 
     /// Takes over a handshake whose `ClientHello`s and `ServerHello` the
-    /// caller wrote and read itself, from a [`ServerFlight`] under
-    /// SHA-256 that has read no message yet. The dummy
+    /// caller wrote and read itself, from a [`ServerFlight`] that has
+    /// read no message yet, under either hash. The dummy
     /// `change_cipher_spec` goes out before the client's `Finished` when
     /// the compatibility mode is on.
     ///
@@ -75,36 +76,20 @@ impl<'c, 'b, V: ServerCertVerifier> Connection<'c, 'b, V> {
     /// [`Error::InvalidCall`] when `flight` has read a message;
     /// [`Error::BufferTooSmall`] when a buffer is shorter than
     /// [`MIN_BUFFER_LEN`].
-    pub fn from_sha256_flight(
-        flight: ServerFlight<'c, Sha256, V>,
+    pub fn from_flight<H: HashAlgorithm>(
+        flight: ServerFlight<'c, H, V>,
         cpu: CpuFeatures,
         recv: &'b mut [u8],
         send: &'b mut [u8],
     ) -> Result<Self, Error> {
         let link = flight_link(&flight, cpu, recv.len(), send)?;
+        let state = match H::by_hash(flight) {
+            ByHash::Sha256(flight) => State::Flight256(flight),
+            ByHash::Sha384(flight) => State::Flight384(flight),
+        };
         Ok(Connection {
             recv: RecvBuf::new(recv),
-            state: State::Flight256(flight),
-            link,
-        })
-    }
-
-    /// As [`from_sha256_flight`](Self::from_sha256_flight), under
-    /// SHA-384.
-    ///
-    /// # Errors
-    ///
-    /// As [`from_sha256_flight`](Self::from_sha256_flight).
-    pub fn from_sha384_flight(
-        flight: ServerFlight<'c, Sha384, V>,
-        cpu: CpuFeatures,
-        recv: &'b mut [u8],
-        send: &'b mut [u8],
-    ) -> Result<Self, Error> {
-        let link = flight_link(&flight, cpu, recv.len(), send)?;
-        Ok(Connection {
-            recv: RecvBuf::new(recv),
-            state: State::Flight384(flight),
+            state,
             link,
         })
     }

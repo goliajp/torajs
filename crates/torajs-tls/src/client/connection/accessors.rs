@@ -6,6 +6,7 @@ use super::state::{Closing, State};
 use crate::cipher_suite::CipherSuite;
 use crate::client::ServerCertVerifier;
 use crate::error::Error;
+use crate::registry::NamedGroup;
 
 impl<'c, V: ServerCertVerifier> Connection<'c, '_, V> {
     /// Whether the handshake is still going on.
@@ -40,6 +41,29 @@ impl<'c, V: ServerCertVerifier> Connection<'c, '_, V> {
     #[must_use]
     pub const fn cipher_suite(&self) -> Option<CipherSuite> {
         self.link.suite
+    }
+
+    /// The group of the key exchange (the group of the server's key
+    /// share), once its `ServerHello` arrived.
+    #[must_use]
+    pub const fn key_exchange_group(&self) -> Option<NamedGroup> {
+        self.link.group
+    }
+
+    /// Whether the server answered the first `ClientHello` with a
+    /// `HelloRetryRequest`. Final once
+    /// [`key_exchange_group`](Self::key_exchange_group) is `Some`.
+    #[must_use]
+    pub const fn hello_retried(&self) -> bool {
+        self.link.hello_retried
+    }
+
+    /// The server's `record_size_limit` (RFC 8449), capped at 2^14 + 1,
+    /// once the handshake is complete and when the server sent one: the
+    /// longest `TLSInnerPlaintext` the client protects in one record.
+    #[must_use]
+    pub const fn peer_record_size_limit(&self) -> Option<u16> {
+        self.link.peer_record_size_limit
     }
 
     /// The ALPN protocol the server chose, as listed in the
