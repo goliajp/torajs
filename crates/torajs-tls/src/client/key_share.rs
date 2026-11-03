@@ -55,7 +55,7 @@ impl Drop for SharedSecret {
 /// common path.
 pub(super) struct KeyShares {
     x25519: x25519::SecretKey,
-    x25519_public: [u8; x25519::KEY_LEN],
+    x25519_public: x25519::PublicKey,
     p256_seed: [u8; SEED_LEN],
 }
 
@@ -79,7 +79,7 @@ impl KeyShares {
     }
 
     pub(super) const fn x25519_public(&self) -> &[u8; x25519::KEY_LEN] {
-        &self.x25519_public
+        self.x25519_public.as_bytes()
     }
 
     /// The P-256 private key: the first candidate
@@ -112,10 +112,10 @@ impl KeyShares {
 
     /// X25519 with the server's public value (§7.4.2).
     pub(super) fn agree_x25519(&self, peer: &[u8]) -> Result<SharedSecret, Error> {
-        let peer: &[u8; x25519::KEY_LEN] = peer.try_into().map_err(|_| Error::IllegalParameter)?;
+        let peer: [u8; x25519::KEY_LEN] = peer.try_into().map_err(|_| Error::IllegalParameter)?;
         let shared = self
             .x25519
-            .agree(peer)
+            .agree(&x25519::PublicKey::from(peer))
             .map_err(|_| Error::IllegalParameter)?;
         Ok(SharedSecret {
             bytes: *shared.as_bytes(),

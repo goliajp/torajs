@@ -14,6 +14,19 @@ macro_rules! aes_gcm {
         /// The round keys and the hash key are wiped on drop; `Debug`
         /// prints the type name only. A clone holds its own copy of the
         /// key schedule, wiped when that copy drops.
+        ///
+        /// ```
+        /// use torajs_crypto::Aead;
+        /// use torajs_crypto::cpu::CpuFeatures;
+        #[doc = concat!("use torajs_crypto::gcm::", stringify!($name), ";")]
+        ///
+        #[doc = concat!("let key = ", stringify!($name), "::new(&[0x42; ", stringify!($name), "::KEY_LEN], CpuFeatures::compile_time());")]
+        /// let mut record = *b"hello";
+        /// let tag = key.seal(&[0; 12], b"header", &mut record)?;
+        /// key.open(&[0; 12], b"header", &mut record, &tag)?;
+        /// assert_eq!(&record, b"hello");
+        /// # Ok::<(), torajs_crypto::aead::AeadError>(())
+        /// ```
         #[derive(Clone)]
         pub struct $name(Core);
 
@@ -31,6 +44,7 @@ macro_rules! aes_gcm {
             /// hardware path when it vouches for the AES and PMULL
             /// instructions; [`CpuFeatures::portable`] forces the portable
             /// code.
+            #[must_use]
             pub fn new(key: &[u8; $len], cpu: CpuFeatures) -> Self {
                 $name(Core::new(key, cpu))
             }
@@ -43,6 +57,21 @@ macro_rules! aes_gcm {
             ///
             /// [`AeadError`] when `iv` is empty or a length exceeds the
             /// SP 800-38D limits; `in_out` is left unchanged then.
+            ///
+            /// ```
+            /// use torajs_crypto::cpu::CpuFeatures;
+            #[doc = concat!("use torajs_crypto::gcm::", stringify!($name), ";")]
+            ///
+            #[doc = concat!("let key = ", stringify!($name), "::new(&[7; ", stringify!($name), "::KEY_LEN], CpuFeatures::compile_time());")]
+            /// let iv = [1u8; 16];
+            /// let mut data = *b"payload";
+            /// let tag = key.seal_with_iv(&iv, b"aad", &mut data)?;
+            /// key.open_with_iv(&iv, b"aad", &mut data, &tag)?;
+            /// assert_eq!(&data, b"payload");
+            /// // an empty IV is refused
+            /// assert!(key.seal_with_iv(&[], b"", &mut data).is_err());
+            /// # Ok::<(), torajs_crypto::aead::AeadError>(())
+            /// ```
             pub fn seal_with_iv(
                 &self,
                 iv: &[u8],
@@ -59,6 +88,20 @@ macro_rules! aes_gcm {
             /// [`AeadError`] when the tag does not match, `iv` is empty or
             /// a length exceeds the limits; `in_out` is overwritten with
             /// zeros then.
+            ///
+            /// ```
+            /// use torajs_crypto::cpu::CpuFeatures;
+            #[doc = concat!("use torajs_crypto::gcm::", stringify!($name), ";")]
+            ///
+            #[doc = concat!("let key = ", stringify!($name), "::new(&[7; ", stringify!($name), "::KEY_LEN], CpuFeatures::compile_time());")]
+            /// let iv = [1u8; 8];
+            /// let mut data = *b"payload";
+            /// let tag = key.seal_with_iv(&iv, b"", &mut data)?;
+            /// data[0] ^= 1;
+            /// assert!(key.open_with_iv(&iv, b"", &mut data, &tag).is_err());
+            /// assert_eq!(data, [0; 7]);
+            /// # Ok::<(), torajs_crypto::aead::AeadError>(())
+            /// ```
             pub fn open_with_iv(
                 &self,
                 iv: &[u8],

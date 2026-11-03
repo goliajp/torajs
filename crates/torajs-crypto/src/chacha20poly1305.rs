@@ -64,6 +64,7 @@ impl ChaCha20Poly1305 {
 
     /// Builds a key from 32 bytes. `cpu` selects the keystream code (see
     /// the [module documentation](self)).
+    #[must_use]
     pub fn new(key: &[u8; 32], cpu: CpuFeatures) -> Self {
         let dit = dit::Mode::new(cpu);
         let _dit = dit.enter();

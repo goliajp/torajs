@@ -35,6 +35,7 @@ const H0: [u32; 8] = [
 /// let d = torajs_crypto::sha2::sha256(b"abc");
 /// assert_eq!(d[..4], [0xba, 0x78, 0x16, 0xbf]);
 /// ```
+#[must_use]
 pub fn sha256(bytes: &[u8]) -> [u8; DIGEST_LEN] {
     let mut h = H0;
     let (full, rest) = bytes.as_chunks::<BLOCK_LEN>();

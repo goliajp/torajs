@@ -34,6 +34,7 @@
 #![forbid(unsafe_code)]
 
 mod field;
+mod public;
 #[cfg(test)]
 mod tests;
 
@@ -43,6 +44,7 @@ use crate::ct::zeroize::zeroize;
 use crate::ct::{Choice, ct_eq};
 use crate::rand::{EntropyError, EntropySource};
 use field::Fe;
+pub use public::PublicKey;
 
 /// Length in bytes of scalars, u-coordinates and shared secrets.
 pub const KEY_LEN: usize = 32;
@@ -101,13 +103,29 @@ impl SecretKey {
 
     /// Wraps 32 bytes as a key. Any value is accepted: the bits RFC 7748
     /// clamps are fixed when the key is used, not here.
+    ///
+    /// ```
+    /// use torajs_crypto::x25519::{SecretKey, x25519};
+    ///
+    /// let bytes = [0x2a; 32];
+    /// let key = SecretKey::from_bytes(bytes);
+    /// let base = {
+    ///     let mut u = [0u8; 32];
+    ///     u[0] = 9;
+    ///     u
+    /// };
+    /// assert_eq!(key.public_key().as_bytes(), &x25519(&bytes, &base)?);
+    /// # Ok::<(), torajs_crypto::x25519::LowOrderPoint>(())
+    /// ```
+    #[must_use]
     pub fn from_bytes(bytes: [u8; KEY_LEN]) -> Self {
         SecretKey(bytes)
     }
 
     /// Returns the public key, the key times the base point.
-    pub fn public_key(&self) -> [u8; KEY_LEN] {
-        ladder(&self.0, &BASE_POINT)
+    #[must_use]
+    pub fn public_key(&self) -> PublicKey {
+        PublicKey::from_bytes(ladder(&self.0, &BASE_POINT))
     }
 
     /// Computes the shared secret with a peer's public key.
@@ -116,8 +134,8 @@ impl SecretKey {
     ///
     /// [`LowOrderPoint`] when `peer` has low order and the result would be
     /// all zeros.
-    pub fn agree(&self, peer: &[u8; KEY_LEN]) -> Result<SharedSecret, LowOrderPoint> {
-        x25519(&self.0, peer).map(SharedSecret)
+    pub fn agree(&self, peer: &PublicKey) -> Result<SharedSecret, LowOrderPoint> {
+        x25519(&self.0, peer.as_bytes()).map(SharedSecret)
     }
 }
 
@@ -146,6 +164,7 @@ impl Drop for SharedSecret {
 
 impl SharedSecret {
     /// The 32 secret bytes, to be fed to a key derivation function.
+    #[must_use]
     pub fn as_bytes(&self) -> &[u8; KEY_LEN] {
         &self.0
     }

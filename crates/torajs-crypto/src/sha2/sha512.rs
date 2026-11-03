@@ -195,6 +195,7 @@ macro_rules! sha512_family {
         #[doc = concat!("let d = torajs_crypto::sha2::", stringify!($oneshot), "(b\"abc\");")]
         #[doc = concat!("assert_eq!(d[..4], ", $abc, ");")]
         /// ```
+        #[must_use]
         pub fn $oneshot(bytes: &[u8]) -> [u8; $len] {
             $name::digest(bytes)
         }
