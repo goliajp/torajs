@@ -3,7 +3,7 @@
 //!
 //! Cross-tier externs (`__torajs_str_alloc_pooled`, `__torajs_rc_dec`,
 //! `__torajs_value_drop_heap`) resolve at `tr build` link time
-//! against the other staticlibs + the remaining runtime_str.c block.
+//! against the other runtime staticlibs.
 //!
 //! libcurl ABI surface (resolved lazily via `dlopen`/`dlsym` on the
 //! first `fetch` call — S2 startup knife, 2026-08-24):
@@ -136,7 +136,7 @@ fn curl_api() -> Option<&'static CurlApi> {
     }
 }
 
-// ---- Cross-tier extern (runtime_str.c + torajs-str + torajs-rc) ----
+// ---- Cross-tier extern (torajs-value-drop + torajs-str + torajs-rc) ----
 
 #[cfg(not(test))]
 unsafe extern "C" {
@@ -154,7 +154,7 @@ unsafe extern "C" {
     fn __torajs_value_drop_heap(p: *mut c_void);
 }
 
-// Universal heap header — matches runtime_str.c's
+// Universal heap header — matches torajs-rc's
 // `__torajs_heap_header_t` byte-for-byte (#[repr(C)] keeps the
 // fields in source order with no padding before refcount).
 #[repr(C)]
@@ -311,7 +311,7 @@ pub unsafe extern "C" fn __torajs_fetch_sync(url_str_ptr: *mut c_void) -> *mut c
     unsafe { alloc_response(http_status as i64, body as *mut c_void) }
 }
 
-/// Drop hook — called from runtime_str.c's
+/// Drop hook — called from torajs-value-drop's
 /// `__torajs_value_drop_heap` via the `TAG_RESPONSE` case. Releases
 /// the body Str (via the generic value_drop_heap path so substrings
 /// and interned strings drop correctly) then deallocates the Response

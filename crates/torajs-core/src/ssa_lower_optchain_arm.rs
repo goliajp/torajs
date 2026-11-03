@@ -23,7 +23,7 @@
 //!   below), CondBr into null-block (boxes ANY_UNDEF) vs mem-block
 //!   (load field + box_to_any). For non-pointer obj_ty (e.g.
 //!   statically-known non-null Obj) the cond is constant-false and
-//!   LLVM folds the null branch away.
+//!   the null branch folds away.
 //! - **other sentinel-capable pointer receivers** (chunk 791 —
 //!   Str / Substr / Arr / Closure / FnSig) — same branch scaffold;
 //!   the hit path dispatches through the regular typed-receiver

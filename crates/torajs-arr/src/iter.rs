@@ -12,7 +12,7 @@
 //! Currently restricted to `Array<Any>` (16B slot stride). Typed
 //! `Array<T>` for non-Any `T` needs an elem-tag field + per-tag step
 //! path (P5.4 follow-up). Source array layout (mirror of
-//! `runtime_str.c`):
+//! [`crate::layout`]):
 //! ```text
 //! offset 0  : universal heap header (8B)
 //! offset 8  : len (u64)

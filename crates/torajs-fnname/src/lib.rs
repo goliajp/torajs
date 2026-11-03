@@ -35,7 +35,7 @@
 //!
 //! ## Why `std` (not `no_std`)
 //!
-//! Same reason `torajs-rc` / `torajs-anyvalue` chose `std`: Layer-1+
+//! Same reason `torajs-rc` / `torajs-anyvalue` chose `std`: runtime
 //! staticlibs each declaring their own `#[panic_handler]` would
 //! conflict on the lang item, and `std` is the cheapest way to
 //! satisfy rustc's panic-handler requirement on the rlib build that

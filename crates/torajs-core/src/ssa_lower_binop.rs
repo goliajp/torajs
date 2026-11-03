@@ -16,7 +16,7 @@
 //!      `try_fold_constructor_eq`.
 //!    - Perf fast-path — `s === "literal"` (short literal ≤16 bytes)
 //!      via `try_inline_str_eq_with_literal` (skips `__torajs_str_eq`
-//!      C-runtime call, LLVM can't inline cross-module).
+//!      runtime call, which cannot be inlined across the staticlib).
 //! 3. **Eager evaluation + `lower_binop_with_ids`** (passes operand
 //!    ExprIds so Eq/Neq Any-side packing picks `ANY_UNDEF=5` vs
 //!    `ANY_NULL=0` correctly).
@@ -71,8 +71,8 @@ pub(crate) fn lower(
         }
         // Perf fast-path — `s === "literal"` / `s !== "literal"`
         // (short literal ≤16 bytes) inline len-eq + byte-eq chain,
-        // skipping `__torajs_str_eq` C-runtime call (LLVM can't inline
-        // cross-module). Critical for switch-on-string hot loops.
+        // skipping `__torajs_str_eq` runtime call (it cannot be inlined
+        // across the staticlib). Critical for switch-on-string hot loops.
         if let Some(r) = ctx.try_inline_str_eq_with_literal(op, left, right) {
             return r;
         }

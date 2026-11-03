@@ -162,7 +162,7 @@ pub struct HeapHeader {
 ///
 /// Entry layout: `{ u32 n_children; u32 flags; *const u32 child_offsets;
 /// *const c_void field_metadata_ptr; *const c_void method_table_ptr }`
-/// — 32 bytes, 8-aligned (matches the LLVM struct rule for
+/// — 32 bytes, 8-aligned (matches the C struct rule for
 /// `{ i32, i32, ptr, ptr, ptr }`). L3b #4 turned the former pad at +4
 /// into a flags word (bit 0 = [`CLASS_LAYOUT_FLAG_NAMED`]); 刀 4
 /// (RFC 20260714-t262-top-clusters) extended 24 → 32 with the

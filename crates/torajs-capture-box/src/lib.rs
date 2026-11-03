@@ -1,5 +1,4 @@
-//! Refcounted heap box for escape-captured `let` slots — port of
-//! `runtime_capture_box.c` (75 LOC, 3 fns; P6.5, 2026-05-24).
+//! Refcounted heap box for escape-captured `let` slots (3 fns).
 //!
 //! Standalone Rust crate; distinct from [`torajs-rc`]'s universal
 //! heap header (which is `refcount u32 + type_tag u16 + flags u16`

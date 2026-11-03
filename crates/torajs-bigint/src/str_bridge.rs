@@ -1,15 +1,14 @@
 //! Bridge to torajs-str's allocator — extern decl only.
 //!
-//! torajs-bigint is a Layer-2 sibling of torajs-str (per architecture-
-//! rewrite.md DAG: Layer-N → Layer-(N-1) only, same-layer cross
-//! deps forbidden), so we declare the alloc fn as a C-ABI extern
+//! torajs-bigint takes no Cargo dep on torajs-str, so we declare the
+//! alloc fn as a C-ABI extern
 //! instead of adding torajs-str as a Cargo dep. At `tr build` /
 //! `tr run` link time the symbol resolves against libtorajs_str.a;
 //! for `cargo test` we provide a `#[cfg(test)]` stub in [`crate`]
 //! (see `lib.rs`) so the test binary still links.
 //!
 //! Mirrors `torajs-num::str_bridge` exactly — same constraint, same
-//! solution. A future torajs-types Layer-1 crate would unify.
+//! solution.
 
 unsafe extern "C" {
     /// `__torajs_str_alloc_latin1(src, len) -> *mut u8` — `len` bytes

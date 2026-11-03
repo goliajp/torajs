@@ -22,18 +22,13 @@
 //!
 //! ## Why
 //!
-//! v0.7-A4 phase. After 15-d/e ship,
 //! `nm /tmp/<bench-bin> | grep -cE "(snprintf|strtod)"`
 //! == 0 for every bench fixture. Combined with A3 (io cutover)
 //! and pending A5 (libc-shim audit), user binaries lose their
 //! libc dependency entirely (otool -L: 0 libSystem entries).
 
-// Not yet `#![no_std]` — Step 15-a scaffold leaves std on so
-// the test binary has a panic_handler. Step 15-b/c introduces
-// no_std once the algorithm bodies land + the panic-handler
-// wiring is settled (likely a torajs-abort path dep providing
-// the handler symbol via its own staticlib, mirroring how
-// torajs-str / torajs-arr / etc. do it).
+// Not `#![no_std]`: std stays on so the test binary has a
+// panic_handler.
 
 #![feature(optimize_attribute)]
 

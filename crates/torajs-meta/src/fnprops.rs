@@ -1,5 +1,4 @@
-//! Function-instance property side table — port of
-//! `runtime_str.c` L697-752.
+//! Function-instance property side table.
 //!
 //! For non-Closure functions (FnSig form) the per-instance property
 //! bag (`fn.x = v`) cannot live in the function's own layout (there

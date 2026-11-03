@@ -7,7 +7,7 @@
 //! Class-method dispatch: `arg[0]` is the receiver and may
 //! be a SUBCLASS of the declared param type (structural
 //! super-set: subclass struct's fields are a prefix-extension
-//! of the parent's). The SSA / LLVM layer treats both as
+//! of the parent's). The SSA layer and the code generator treat both as
 //! `ptr`, so the call is correct as long as the layout
 //! prefix matches. The strict-equality check is then
 //! skipped at the call site.

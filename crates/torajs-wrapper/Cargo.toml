@@ -18,12 +18,12 @@ workspace = true
 # Dual emit: `rlib` for cargo workspace builds + unit tests; `staticlib`
 # emits libtorajs_wrapper.a so the in-house link pipeline (torajs-link)
 # bakes it into every `tr build` AOT user binary alongside the other
-# Layer-2 staticlibs.
+# runtime staticlibs.
 [lib]
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
-# Layer-1 substrate deps only. HeapHeader / Tag come from torajs-rc;
+# HeapHeader / Tag come from torajs-rc;
 # raw alloc / free come from torajs-mmalloc via `__torajs_libc_*` shims.
 torajs-rc = { path = "../torajs-rc" }
 torajs-mmalloc = { path = "../torajs-mmalloc" }

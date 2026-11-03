@@ -1,5 +1,4 @@
-//! Number-to-Str coercions + JS-spec f64 console formatter — port
-//! of `runtime_str.c` L1267-1411.
+//! Number-to-Str coercions + JS-spec f64 console formatter.
 //!
 //! Three extern fns (i64 / f64 / bool → Str) plus the
 //! `__torajs_print_f64_js` console.log path that shares the

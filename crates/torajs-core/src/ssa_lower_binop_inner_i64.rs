@@ -32,8 +32,8 @@ pub(crate) fn lower_i64_default(
         AstBinOp::Div => unreachable!("Div forced into float path above"),
         AstBinOp::Pow => unreachable!("Pow forced into float path above"),
         // V3-18 m1.h.39 — JS spec §13.10: `a % 0` on Number is
-        // NaN. LLVM's srem with divisor 0 is UB and tora silently
-        // returned 0. Detect a compile-time-zero divisor and
+        // NaN. An integer remainder by 0 is undefined, and tora
+        // silently returned 0. Detect a compile-time-zero divisor and
         // emit ConstF64(NaN). Runtime-zero divisor (`a % b` with
         // b loaded from a slot) still falls through to srem; a
         // proper guard needs branching IR + f64 result, which

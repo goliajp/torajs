@@ -14,8 +14,8 @@
 //!   via 2 loads + 1 add.
 //! - `emit_inline_str_eq_bytes(other, bytes)` — emit inline
 //!   byte-by-byte `Str === &[u8]` comparison, short-circuiting on
-//!   first mismatch. Skips the `__torajs_str_eq` C-runtime fn-call so
-//!   LLVM can unroll the 1-2 byte cases and collapse longer ones to a
+//!   first mismatch. Skips the `__torajs_str_eq` runtime fn-call so
+//!   the 1-2 byte cases unroll and longer ones can collapse to a
 //!   single wide load + cmp. Callers: `Stmt::Switch` fast path
 //!   (ssa_lower_stmt_switch) + `try_inline_str_eq_with_literal`
 //!   (still in ssa_lower.rs).
@@ -76,11 +76,10 @@ impl<'a> LowerCtx<'a> {
     /// mismatch short-circuits to false. For len=0 just returns
     /// `len(other) == 0`.
     ///
-    /// Skips the `__torajs_str_eq` C-runtime fn-call (which lives in
-    /// a separately-compiled module so LLVM can't inline it). For tiny
-    /// literals (1-2 bytes) this unrolls to a few cycles; for longer
-    /// (up to caller-defined cap) LLVM's loop opts often collapse to
-    /// a single wide load + cmp.
+    /// Skips the `__torajs_str_eq` runtime fn-call (which lives in
+    /// a staticlib and cannot be inlined). For tiny literals (1-2
+    /// bytes) this unrolls to a few cycles; longer ones (up to the
+    /// caller-defined cap) stay a byte compare chain.
     pub(crate) fn emit_inline_str_eq_bytes(&mut self, other: Operand, bytes: &[u8]) -> Operand {
         // For Substr we still load len at offset 8 (same as Str), but
         // bytes are accessed via (parent_data + offset). Compute the

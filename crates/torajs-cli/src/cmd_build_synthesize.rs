@@ -1,8 +1,7 @@
-//! Hand-rolled entry-point + intrinsic stubs emitted by `tr build` when
-//! the NEW pipeline (no LLVM IR backend) needs intrinsics that the
-//! LLVM-era pipeline used to inline-emit from `ssa_inkwell` /
-//! `obj_builders`. Extracted from `cmd_build.rs` to keep that file under
-//! the 500-prod-LOC file-size hard limit (`rules/common/file-size.md`).
+//! Hand-rolled entry-point + intrinsic stubs emitted by `tr build`
+//! directly as machine code, for intrinsics that have no SSA-level
+//! body. Kept apart from `cmd_build.rs` so that file stays under 500
+//! lines.
 //!
 //! Three intrinsics live here:
 //!
@@ -37,9 +36,8 @@ pub(crate) const ENTRY_SYM: &str = "_main";
 
 /// Renamed user-main sym — the `__torajs_main_entry` wrapper below
 /// occupies the real `_main` symbol so it can run argv-init before
-/// jumping to the user main body. Mirrors the LLVM-era
-/// `ssa_inkwell::lower.rs` inserting a `__torajs_argv_init(argc,
-/// argv, envp)` call at the top of `main`'s entry block.
+/// jumping to the user main body: a `__torajs_argv_init(argc,
+/// argv, envp)` call ahead of the user `main`'s entry block.
 pub(crate) const USER_MAIN_SYM: &str = "_main_user";
 
 /// FPCR.DN (bit 25) — "default NaN" mode. With it clear, an AArch64
@@ -97,9 +95,7 @@ fn push_fpcr_default_nan(bytes: &mut Vec<u8>) {
 /// namespace with no runtime object to reach them dynamically)
 /// emits the wrapper without the init call, so the whole
 /// torajs-process member (argv registry + its Mutex machinery)
-/// drops out of the artifact. Mirrors
-/// `ssa_inkwell::lower.rs`'s entry-block call insertion, but at the
-/// raw ARM64 level since the NEW pipeline has no LLVM IR backend.
+/// drops out of the artifact. Emitted at the raw ARM64 level.
 ///
 /// The wrapper preserves x0..x2 across the init call by storing
 /// them on stack and restoring before the user-main BL. Strictly

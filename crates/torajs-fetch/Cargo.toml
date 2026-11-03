@@ -17,7 +17,7 @@ workspace = true
 
 # Dual emit: `rlib` for cargo workspace + unit tests; `staticlib`
 # emits libtorajs_fetch.a so the in-house link pipeline (torajs-link) bakes it into every
-# `tr build` AOT user binary alongside the other Layer-1+ staticlibs.
+# `tr build` AOT user binary alongside the other runtime staticlibs.
 [lib]
 crate-type = ["rlib", "staticlib"]
 
@@ -29,7 +29,7 @@ crate-type = ["rlib", "staticlib"]
 # Cross-tier extern calls (str_alloc_pooled, rc_dec,
 # value_drop_heap) resolved at `tr build` link time against
 # libtorajs_str.a + libtorajs_rc.a — same pattern as the other
-# Layer-3 sub-crates.
+# runtime crates.
 
 [dev-dependencies]
 torajs-bench = { path = "../torajs-bench" }

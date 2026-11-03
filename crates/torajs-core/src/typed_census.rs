@@ -81,8 +81,9 @@ impl TypedCensus {
         self.typed + self.any + self.union + self.dict
     }
 
-    /// 一行机器可读的读数,给 `hardev/autorun/` 的采集脚本解析。
-    /// 协议照 `torajs-egraph/src/lib.rs` 的 `*_STATS` 开关。
+    /// One machine-readable line for the census collection scripts;
+    /// the protocol follows the `*_STATS` switches in
+    /// `torajs-egraph/src/lib.rs`.
     pub(crate) fn report_line(&self) -> String {
         let ratio = match self.typed_ratio() {
             Some(r) => format!("{r:.4}"),

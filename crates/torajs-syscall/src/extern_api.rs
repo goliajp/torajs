@@ -1,4 +1,4 @@
-//! C-ABI exports for the libc-free Layer-0 staticlibs.
+//! C-ABI exports for the libc-free 0-dependency staticlibs.
 //!
 //! `torajs-panic-runtime` and `torajs-abort` are 0-Cargo-deps crates:
 //! they cannot `use torajs_syscall::...` directly without taking a

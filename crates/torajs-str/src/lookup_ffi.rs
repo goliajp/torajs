@@ -260,9 +260,7 @@ pub unsafe extern "C" fn __torajs_str_last_index_of(s: *const u8, needle: *const
     }
 }
 
-// No-`_from` 2-arg wrappers — port of the formerly IR-emitted
-// `define_str_{prefix_suffix_check,index_of,includes}` builders in
-// ssa_inkwell. Each is a thin call onto the corresponding `_from`
+// No-`_from` 2-arg wrappers. Each is a thin call onto the corresponding `_from`
 // core; default `pos` is 0 for the search-from-start family and
 // `s.len()` for `ends_with` (the natural "scan to end" anchor).
 

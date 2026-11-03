@@ -61,7 +61,7 @@ pub struct Module {
     /// calling convention at codegen. M2 Phase B Stage 2.
     pub signatures: Vec<(Vec<Type>, Type)>,
     /// Phase K.3 — module-level data globals declared by top-level
-    /// `let X: T = <init>`. The backend emits one LLVM global per
+    /// `let X: T = <init>`. The backend emits one data global per
     /// entry (zero-initialized; the SSA `main` fn runs `<init>` and
     /// `Store`s the result into the slot before any other code). Reads
     /// from named-fn bodies lower to `GlobalRef(name)` + `Load(ty, ...)`;
@@ -193,7 +193,7 @@ pub struct StringLiteral {
 #[derive(Debug, Clone)]
 pub struct VtableGlobal {
     /// Surface-level class name (`"Animal"`, `"Promise"`, etc.). The
-    /// emitted LLVM symbol is `__vtable_<class_name>`.
+    /// emitted symbol is `__vtable_<class_name>`.
     pub class_name: String,
     /// Slot[i] = the `__cm_<X>__<method[i]>` fn for whichever class
     /// X is the deepest ancestor of `class_name` (incl. itself) that

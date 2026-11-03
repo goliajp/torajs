@@ -1,6 +1,5 @@
 //! `__torajs_str_concat` — fresh Str holding `a ++ b`.
 //!
-//! Port of `ssa_inkwell::define_str_concat` (P3.1-g.4, 2026-05-23).
 //! Pool-aware alloc plus encoding-aware payload writes; both operand
 //! Strs are read-only and the caller's drops still fire on them. The
 //! copy itself is [`crate::join`]'s.

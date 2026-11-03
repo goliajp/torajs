@@ -1,11 +1,9 @@
 //! Promise<T> substrate for the torajs AOT TypeScript runtime.
 //!
-//! Layer-3 substrate of the architecture rewrite (P6.1, 2026-05-24).
-//! Replaces the bulk of `runtime_promise.c` — the entire Promise
-//! surface (alloc + pool + drop + resolve/reject + .then/.catch/
-//! .finally + .all/.allSettled/.race/.any + queueMicrotask) now
-//! lives in this pure-Rust crate. Microtask queue itself lives in
-//! the sibling `torajs-microtask` crate (P5); this crate's resolve/
+//! The entire Promise surface (alloc + pool + drop + resolve/reject +
+//! .then/.catch/.finally + .all/.allSettled/.race/.any +
+//! queueMicrotask). Microtask queue itself lives in
+//! the sibling `torajs-microtask` crate; this crate's resolve/
 //! reject/attach_then paths call into it via `extern "C"`.
 //!
 //! ## Module split (each ≤ 500 LOC HARD RULE)

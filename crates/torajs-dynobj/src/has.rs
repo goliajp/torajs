@@ -1,6 +1,5 @@
 //! DynObj key-presence check.
 //!
-//! Port of `runtime_str.c::__torajs_dynobj_has` (P4.2-e, 2026-05-23).
 //! Pure probe lookup — discards the bucket index, returns 1 / 0.
 //! Spec §10.1.7 OrdinaryHasOwnProperty data-property case.
 

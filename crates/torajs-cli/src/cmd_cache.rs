@@ -3,7 +3,7 @@
 //!
 //! Also exposes [`prune_run_cache`] for the `tr run` cache-miss
 //! path to call before-compile (eviction amortizes across the
-//! upcoming LLVM pass).
+//! upcoming compile).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -12,8 +12,8 @@ use crate::util::{dir_size_bytes, fmt_mb};
 
 /// LRU prune for the run cache. Keeps the directory size at ~2 GB
 /// by deleting oldest entries (by modify time) until under the cap.
-/// Runs only on cache-miss + before-compile (when the upcoming LLVM
-/// pass dwarfs the prune cost). Each cache entry is a single
+/// Runs only on cache-miss + before-compile (when the upcoming
+/// compile dwarfs the prune cost). Each cache entry is a single
 /// executable plus an optional `.dSYM/` debug-info bundle on macOS;
 /// both get cleaned together.
 ///

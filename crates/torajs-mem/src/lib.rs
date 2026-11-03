@@ -27,7 +27,7 @@
 //!   pattern.
 //! - **0 deps**: this crate is pure `core` with no other Cargo
 //!   path dep. Sits as a sibling to torajs-io / torajs-fmt /
-//!   torajs-syscall in the Layer-0 metal-tier.
+//!   torajs-syscall at the bottom of the runtime.
 //! - **Word-wise kernels**: the copy / fill / compare loops move 16
 //!   bytes per step through explicit unaligned word loads and stores
 //!   (`word.rs`). A byte loop is not vectorized here — the compiler
@@ -37,12 +37,10 @@
 
 #![no_builtins]
 
-// Not yet `#![no_std]` — Step 16-a leaves std on so the test
-// binary has a panic_handler. The fns below are
-// `#[no_mangle] pub extern "C"` so the staticlib still exposes
-// them as plain C ABI symbols regardless of std/no_std mode.
-// Step 16-c (workspace-wide no_std rollout) flips this crate
-// to no_std + an explicit panic_handler.
+// Not `#![no_std]`: std stays on so the test binary has a
+// panic_handler. The fns below are `#[no_mangle] pub extern "C"`
+// so the staticlib still exposes them as plain C ABI symbols
+// regardless of std/no_std mode.
 
 mod bzero;
 mod memcmp;

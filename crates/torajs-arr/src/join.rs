@@ -1,7 +1,5 @@
-//! `arr.join(sep)` family. Port of
-//! `runtime_str.c::__torajs_arr_join{,_i64,_f64,_bool,_substr}`
-//! (P4.1-h, 2026-05-23; ES2023 `toReversed` / `with` moved to
-//! `transform.rs` in the chunk 624 file-size split). Each join is
+//! `arr.join(sep)` family:
+//! `__torajs_arr_join{,_i64,_f64,_bool,_substr}`. Each join is
 //! two-pass (sum code units + fold output encoding, then alloc +
 //! emit with interleaved sep). Encoding-aware since RFC 20260711 —
 //! Str payloads are Latin-1 or UTF-16 LE (P11.1-S2) and the output
@@ -42,7 +40,7 @@ unsafe extern "C" {
     /// the caller must drop. Defined in `torajs-anyvalue::nanbox_ffi`.
     fn __torajs_anyv_to_str(v: u64) -> *mut c_void;
     /// Drop a Str (rc_dec; free if rc reaches 0). Defined in
-    /// `torajs-str::drop` (Layer-2 sibling).
+    /// `torajs-str::drop`.
     #[link_name = "__torajs_str_drop"]
     fn str_drop(s: *mut c_void);
     /// Cross-tier — universal NaN-box-safe heap dropper (releases the

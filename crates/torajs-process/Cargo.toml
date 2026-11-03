@@ -23,9 +23,9 @@ crate-type = ["rlib", "staticlib"]
 # process.stdout.write + flush-before-stderr pattern.
 torajs-io = { path = "../torajs-io" }
 # v0.7-A5 Step ④ A5-close — fcntl(F_GETPATH) syscall wrapper backing
-# process.cwd() without the libc `getcwd` dep. Same Layer-0 crate
+# process.cwd() without the libc `getcwd` dep. Same syscall crate
 # the fs port walks through. envp-based process.env scan needs no
-# additional dep — `main`'s 3rd LLVM IR param is forwarded by the
+# additional dep — `main`'s 3rd param is forwarded by the
 # codegen entry directly to `__torajs_argv_init`.
 torajs-syscall = { path = "../torajs-syscall" }
 # libc exit / write remain OS-level system symbols (process.exit

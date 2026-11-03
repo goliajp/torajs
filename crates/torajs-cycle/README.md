@@ -40,8 +40,8 @@ Systems"](https://citeseerx.ist.psu.edu/document?repid=rep1&type=pdf&doi=ee1cb38
 
 | extern | Provider |
 | --- | --- |
-| `__torajs_class_layouts` | ssa_inkwell-emitted at codegen — per-class child-offset table |
-| `__torajs_n_class_layouts` | ssa_inkwell-emitted at codegen — count |
+| `__torajs_class_layouts` | emitted by torajs-link at link time — per-class child-offset table |
+| `__torajs_n_class_layouts` | emitted by torajs-link at link time — count |
 | `__torajs_rc_dec` | torajs-rc |
 | Per-tag `_drop` | torajs-value-drop |
 

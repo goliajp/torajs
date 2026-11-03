@@ -17,9 +17,9 @@
 //! - if `len == 0` then `sign == 0` — no signed zero
 //!
 //! These offsets are duplicated here (not pulled from a shared
-//! Layer-1 crate) per the [[feedback-narrow-abi-surface]] pattern:
-//! Layer-2 siblings forbid Cargo deps to each other; cross-tier
-//! handoff uses C-ABI symbol resolution at link time.
+//! crate): the sibling runtime crates take no Cargo deps on each
+//! other; cross-crate handoff uses C-ABI symbol resolution at link
+//! time.
 
 /// Universal heap header size (`{ refcount: u32, type_tag: u16, flags: u16 }`).
 /// Defined by `torajs-rc::HeapHeader`; duplicated here as a constant
@@ -43,9 +43,9 @@ pub const TAG_BIGINT: u16 = 10;
 /// construct fns that receive a Str pointer (`__torajs_bigint_from_decimal`
 /// / `_from_hex` / `_from_str`) — body bytes start at `s + STR_HDR_SIZE`,
 /// `len` at `s + STR_LEN_OFF` (offset 8). Duplicated as constant here
-/// (not Cargo-dep'd from torajs-str) per the same-layer cross-tier
-/// extern pattern: Layer-2 siblings forbid mutual deps; cross-tier
-/// data layouts replicate constants on each side.
+/// (not Cargo-dep'd from torajs-str): sibling runtime crates take no
+/// mutual deps; cross-crate data layouts replicate constants on each
+/// side.
 pub const STR_HDR_SIZE: usize = 16;
 
 /// Mirror of `torajs-str::layout::STR_LEN_OFF` (= 8). Offset of the

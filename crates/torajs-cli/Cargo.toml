@@ -28,8 +28,7 @@ torajs-core = { path = "../torajs-core" }
 torajs-rc = { path = "../torajs-rc" }
 
 # Self-hosted AOT toolchain: `tr build` routes through codegen + link
-# (SSA → aarch64 emit → Mach-O link, no LLVM). The only pipeline since
-# the ssa_inkwell/LLVM backend was retired (v0.7 Metal stone #6).
+# (SSA → machine code → Mach-O / ELF link).
 torajs-codegen = { path = "../torajs-codegen" }
 torajs-link = { path = "../torajs-link" }
 # links the runtime once, at tr's own compile time, into the

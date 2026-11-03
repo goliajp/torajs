@@ -1,9 +1,7 @@
 //! Curated Unicode Character Database subset for ECMAScript regex
 //! `\p{NAME}` property classes.
 //!
-//! Extracted from the torajs AOT TypeScript runtime
-//! (the pre-rewrite `runtime_regex.c` UCD section,
-//! P9.3-A2 ship 2026-05-19). Provides binary-searchable static tables
+//! Provides binary-searchable static tables
 //! covering the dominant test262 usage subset of Letter (`L`) and
 //! Number (`N`) categories.
 //!

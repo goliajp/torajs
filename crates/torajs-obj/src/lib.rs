@@ -1,30 +1,23 @@
-//! In-house Mach-O 64 / ELF object writer for the torajs AOT
-//! pipeline.
+//! In-house Mach-O 64 object writer for the torajs AOT pipeline.
 //!
 //! `torajs_obj` is the bridge from per-function `CompiledFunction`
 //! byte streams (produced by [`torajs_codegen`]) to a single object
-//! file that [`torajs_link`] (#8) can consume alongside the
+//! file that [`torajs_link`] can consume alongside the
 //! pre-built staticlibs (panic_runtime, mmalloc, syscall, str, arr,
-//! …) to produce the final `tr` binary. No `object` / `goblin` /
-//! `llvm-mc` / `inkwell` / `llvm-sys` dep — every byte is written
-//! by hand against the Apple `mach-o/loader.h` ABI spec.
+//! …) to produce the final `tr` binary. No `object` / `goblin` dep —
+//! every byte is written by hand against the Apple
+//! `mach-o/loader.h` ABI spec.
 //!
-//! Scope tiers (driven by v0.7 Metal #7 → #8 → #9 chain):
+//! What it writes:
 //!
-//! - **S1 (this commit)** — crate scaffold + Mach-O 64-bit fixed
-//!   header struct + LE byte-writer helpers + one round-trip test
-//!   (`mach_header_64` matches the byte pattern `otool -h` decodes
-//!   for an empty `MH_OBJECT` produced by `clang -c /dev/null`).
-//! - **S2** — `LC_SEGMENT_64` load command with a `__TEXT,__text`
-//!   section carrying the concatenated `CompiledFunction.bytes`.
-//! - **S3** — `LC_SYMTAB` + the dual string table (sym names +
-//!   `__strings`).
-//! - **S4** — relocation entries translating `torajs_codegen::Reloc`
-//!   into Mach-O `relocation_info` / `scattered_relocation_info`
-//!   records.
-//! - **S5** — acceptance fixture: end-to-end `fn one_plus_two`
-//!   compile → `.o` byte stream → `otool -hlrtv` parses cleanly →
-//!   Apple `ld` links it into a runnable Mach-O executable.
+//! - the Mach-O 64-bit fixed header (`mach_header_64` matches the
+//!   byte pattern `otool -h` decodes for an empty `MH_OBJECT`
+//!   produced by `clang -c /dev/null`).
+//! - an `LC_SEGMENT_64` load command with a `__TEXT,__text` section
+//!   carrying the concatenated `CompiledFunction.bytes`.
+//! - `LC_SYMTAB` + the dual string table (sym names + `__strings`).
+//! - relocation entries translating `torajs_codegen::Reloc` into
+//!   Mach-O `relocation_info` / `scattered_relocation_info` records.
 //!
 //! The crate is `#![deny(unsafe_code)]` — Mach-O writing is pure
 //! byte-stream arithmetic, no FFI / raw-pointer work. The byte
@@ -34,8 +27,8 @@
 //!
 //! aarch64 Apple Silicon is little-endian, matching the Mach-O file
 //! layout, so the LE choice is the ABI, not a portability shim.
-//! ELF (Linux aarch64 + cross-arch) lands in v0.8+ once the Mach-O
-//! path is the production default.
+//! ELF output does not go through this crate: torajs-link writes
+//! the ELF executable directly.
 
 #![deny(unsafe_code)]
 

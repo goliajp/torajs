@@ -1,4 +1,4 @@
-//! Array transformation ops — port of `runtime_str.c` L1278-1427.
+//! Array transformation ops.
 //!
 //! Six extern fns covering the `Array.prototype` transform family
 //! that produces a NEW array (flat / concat) or mutates in place
@@ -72,7 +72,7 @@ pub(crate) unsafe fn data_ptr_raw(arr: *const u8, i: usize) -> *mut u8 {
 /// `arr_alloc_(len, cap)` mirror — fresh refcount=1 Array<T> block
 /// with explicit len + cap. The public [`crate::__torajs_arr_alloc`]
 /// sets len=0; this internal helper preserves the "alloc + write
-/// len in one go" pattern from `runtime_str.c::arr_alloc_`.
+/// len in one go" pattern.
 pub(crate) unsafe fn arr_alloc_with(len: u64, cap: u64) -> *mut u8 {
     let block_size = ARR_CELL_SIZE + (cap as usize) * 8;
     let p = unsafe { malloc(block_size) } as *mut u8;

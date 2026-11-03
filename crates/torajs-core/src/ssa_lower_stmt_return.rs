@@ -30,7 +30,7 @@
 //! 5. **Void-return guard** — arrow expression-body desugar wraps
 //!    a trailing void Call in `Stmt::Return(Some(eid))`; the dummy
 //!    operand must not feed `Terminator::Ret` if the fn is void
-//!    (LLVM verify rejects `ret i64 0` from a void fn).
+//!    (a void fn returns no value).
 //! 6. Emit owned-local drops + set the block terminator to
 //!    `Ret(coerced)`.
 

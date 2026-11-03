@@ -12,8 +12,7 @@ impl<'a> LowerCtx<'a> {
     /// receiver was a named Ident, reload the post-resize ptr and
     /// store it back as a fresh NaN-box `AnyValue`. NaN-box Cell
     /// encoding is `ptr as u64` (identical bits — the PtrToInt +
-    /// IntToPtr cast is a no-op at LLVM IR; LTO collapses them
-    /// into the same SSA value). Non-Ident receivers (e.g.
+    /// IntToPtr cast emits no machine instruction). Non-Ident receivers (e.g.
     /// `arr[i].x = v`) don't have a hoisted slot; the resize-time
     /// dangling is a follow-up patch (no current conformance
     /// fixture exercises it under the 7/8 load factor +

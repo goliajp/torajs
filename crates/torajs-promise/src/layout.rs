@@ -75,7 +75,7 @@ use core::ffi::c_void;
 
 /// `type_tag` value for Promise heap blocks (matches
 /// `runtime_promise.c::__TORAJS_TAG_PROMISE = 8` + the
-/// `runtime_str.c::value_drop_heap` dispatch case).
+/// `__torajs_value_drop_heap` dispatch case).
 pub const TAG_PROMISE: u16 = 8;
 
 /// Promise lifecycle states (matches `runtime_promise.c` macros).
@@ -145,7 +145,7 @@ pub const REPR_NULL: u8 = 8;
 /// `__torajs_str_alloc_pooled` returns a pointer offset HDR_SIZE
 /// past the Str header; allsettled's status field copy uses this
 /// offset to memcpy the literal into the data segment. Mirrors
-/// `__TORAJS_STR_HDR_SIZE = 16` in runtime_str.c.
+/// torajs-str's Str header size.
 pub const STR_HDR_SIZE: usize = 16;
 
 /// Array<T> layout offsets used by Promise.all / .race / .allSettled

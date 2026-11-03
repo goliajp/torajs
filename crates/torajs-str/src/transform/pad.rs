@@ -18,8 +18,7 @@
 //!   (cycling), and copy `s` into the remaining slot. `padStart`
 //!   prepends; `padEnd` appends.
 //!
-//! IR-side surface (declared in `ssa_lower::lower`, alloc intrinsics
-//! (noalias-whitelisted on the LLVM-era backend):
+//! IR-side surface (declared in `ssa_lower::lower`, alloc intrinsics):
 //! - `__torajs_str_pad_start(s, target_len: i64, pad) -> Str`
 //! - `__torajs_str_pad_end(s, target_len: i64, pad) -> Str`
 

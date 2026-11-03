@@ -145,8 +145,7 @@ fn main() -> ExitCode {
         // here historically was never wired into this path; `tr cache`
         // subcommands manage the directory for a future revival).
         // `jit` is kept as a back-compat alias.
-        // Pipeline: codegen → torajs-obj → torajs-link (in-house aarch64 toolchain,
-        // ssa_inkwell/LLVM retired in #9 atomic swap).
+        // Pipeline: codegen → torajs-obj → torajs-link (in-house toolchain).
         Some("run") | Some("jit") => cmd_run::run(&args[1..]),
         Some("build") => cmd_build::run(&args[1..]),
         Some("lsp") => match lsp::run() {

@@ -1,6 +1,5 @@
 //! BigInt primitives for the torajs AOT TypeScript runtime.
 //!
-//! Layer-2 substrate of the architecture rewrite (P3.3).
 //! Self-hosted arbitrary-precision integer — sign-and-magnitude
 //! with u64-limb little-endian magnitude:
 //!
@@ -13,23 +12,17 @@
 //! leading zero limbs); if `len == 0` then `sign == 0` (no signed
 //! zero). Every constructor maintains both.
 //!
-//! ## Sub-step matrix (P3.3-{a..i})
+//! ## Contents
 //!
-//! | Phase    | Adds                                                       |
-//! |----------|------------------------------------------------------------|
-//! | P3.3-a   | Scaffold + Layout + drop + drop_rc (this commit)           |
-//! | P3.3-b   | Construction: from_decimal / from_hex / from_str /         |
-//! |          | from_number / from_i64 / clone                             |
-//! | P3.3-c   | Arith: add / sub                                           |
-//! | P3.3-d   | Arith: mul (schoolbook + Karatsuba)                        |
-//! | P3.3-e   | Arith: div / mod / pow / neg                               |
-//! | P3.3-f   | Compare: cmp / eq                                          |
-//! | P3.3-g   | Format: to_string                                          |
-//! | P3.3-h   | Bitwise: and / or / xor / not                              |
-//! | P3.3-i   | Shift: shl / shr                                           |
-//!
-//! Each ship deletes the corresponding C fns from `runtime_bigint.c`;
-//! P3.3 closure = `runtime_bigint.c` removed entirely.
+//! - Layout + drop + drop_rc
+//! - Construction: from_decimal / from_hex / from_str / from_number /
+//!   from_i64 / clone
+//! - Arith: add / sub / mul (schoolbook + Karatsuba) / div / mod /
+//!   pow / neg
+//! - Compare: cmp / eq
+//! - Format: to_string
+//! - Bitwise: and / or / xor / not
+//! - Shift: shl / shr
 //!
 //! ## Why `std`, not `no_std`
 //!
@@ -161,7 +154,7 @@ mod tests {
     }
 
     /// `__torajs_bigint_drop` signature must accept `*mut c_void`
-    /// for C-ABI compatibility with `runtime_str.c`'s call site.
+    /// for C-ABI compatibility with the value-drop dispatch's call site.
     #[test]
     fn drop_signature_takes_void_ptr() {
         let p: *mut c_void = core::ptr::null_mut();

@@ -69,7 +69,7 @@ pub(crate) fn slot_name(slot: usize) -> &'static [u8] {
 
 /// `undefined` in AnyValue NaN-box form (`torajs_anyvalue::nanbox::
 /// VALUE_UNDEFINED` = `TAG_BIT_TYPE_OTHER | TAG_BIT_UNDEFINED`).
-/// Mirrored rather than imported — torajs-throw is Layer-1 and keeps
+/// Mirrored rather than imported — torajs-throw keeps
 /// no upstream crate deps, the same convention as the crate's
 /// `ANY_TAG_HEAP`.
 ///

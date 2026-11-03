@@ -18,7 +18,7 @@ workspace = true
 # Dual emit: `rlib` for cargo workspace + unit tests; `staticlib`
 # emits libtorajs_structmeta.a so the in-house link pipeline (torajs-link)
 # bakes it into every `tr build` AOT user binary alongside the other
-# Layer-1+ staticlibs. The `__torajs_class_layouts` / `__torajs_n_class_layouts`
+# runtime staticlibs. The `__torajs_class_layouts` / `__torajs_n_class_layouts`
 # externs this crate reads are emitted by torajs-link at `tr build` link
 # time (same producer the cycle collector resolves against).
 [lib]

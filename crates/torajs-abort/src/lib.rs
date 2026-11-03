@@ -1,9 +1,9 @@
 //! Tiny abort helper — panic-free way to bail on invariant
 //! violations in torajs staticlibs.
 //!
-//! Layer-0 substrate (polish A3a, 2026-05-24). Replaces the Rust
-//! `expect("msg")` / `panic!("msg")` / `assert!(cond, "msg")`
-//! sites in every Layer-1+ staticlib. Those macros expand to
+//! Replaces the Rust `expect("msg")` / `panic!("msg")` /
+//! `assert!(cond, "msg")` sites in the runtime staticlibs. Those
+//! macros expand to
 //! calls into `core::panicking::panic` which pulls in:
 //!
 //! - `std::panicking` — panic handler dispatch
@@ -12,8 +12,7 @@
 //! - `rustc_demangle` — symbol demangler
 //! - `std::io::Error` + `std::thread::Thread` — paths these touch
 //!
-//! All told: ~150 KB of dead weight in every user binary that's
-//! never executed (the panic path triggers `tr build` developer
+//! All of it is dead weight in every user binary and never executed (the panic path triggers `tr build` developer
 //! errors, not user-program errors). Replacing the panic sites
 //! with `abort_with(b"msg")` cuts that whole tree.
 //!
@@ -46,7 +45,7 @@
 
 const STDERR_FILENO: i32 = 2;
 
-// v0.7-A5 Step 16-c-1 — route write/abort through torajs-syscall's
+// Route write/abort through torajs-syscall's
 // `__torajs_syscall_*` C-ABI exports instead of libc `write`/`abort`.
 // Link-level binding (libtorajs_syscall.a is STATICLIBS[0], present in
 // every user binary) — preserves this crate's 0 Cargo deps. Drops the
