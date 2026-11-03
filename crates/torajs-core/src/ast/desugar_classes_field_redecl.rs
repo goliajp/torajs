@@ -8,6 +8,10 @@
 //! storage, and the slot keeps the parent's type, which every value of
 //! the redeclared type has to fit.
 
+mod declare;
+
+pub(super) use declare::declared_views;
+
 use super::desugar_classes_super::ClassIndexEntry;
 use crate::ast::{Ast, Expr, PropKey, Stmt};
 use std::collections::{HashMap, HashSet};
@@ -119,7 +123,8 @@ pub(super) fn define_bare_redeclared(ast: &mut Ast, class_index: &mut [ClassInde
             (c.clone(), (parent.clone(), names))
         })
         .collect();
-    for (_, cname, _, parent, fields, _, ctor, ..) in class_index.iter_mut() {
+    declare::refuse_unparented_declares(ast, class_index, &own);
+    for (_, cname, _, parent, fields, _, ctor, .., decl_id) in class_index.iter_mut() {
         let (Some(parent), Some(ctor)) = (parent.as_deref(), ctor.as_mut()) else {
             continue;
         };
@@ -128,6 +133,10 @@ pub(super) fn define_bare_redeclared(ast: &mut Ast, class_index: &mut [ClassInde
             let Some(name) = f.as_str().filter(|n| inherited.contains(*n)) else {
                 continue;
             };
+            // a `declare` field defines nothing: the parent's value stays
+            if ast.field_modifiers.is_declared(*decl_id, f) {
+                continue;
+            }
             let run = super::hoist_gen_fn_exprs_self_write::ctor_field_inits(ast, &ctor.body);
             if run
                 .clone()

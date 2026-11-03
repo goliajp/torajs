@@ -98,6 +98,7 @@ impl<'a> Parser<'a> {
         methods: &mut Vec<ClassMethod>,
         static_methods: &mut Vec<ClassMethod>,
     ) -> Result<(), String> {
+        self.reject_declare_method(class_name)?;
         // Consume `*`.
         self.pos += 1;
 

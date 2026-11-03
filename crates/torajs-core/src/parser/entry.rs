@@ -232,6 +232,7 @@ fn parse_goal(
         in_strict_fn: strict,
         pending_async_fn_expr: false,
         static_this_class: None,
+        class_member_declare: false,
         super_call_allowed: false,
         super_prop_allowed: super_prop_ok,
         current_class_has_parent: false,

@@ -277,6 +277,7 @@ impl<'a> Parser<'a> {
         name: &str,
         is_ctor_branch: bool,
     ) -> Result<Vec<String>, String> {
+        self.reject_declare_method(name)?;
         if !matches!(self.peek(), Token::Lt) {
             return Ok(Vec::new());
         }
@@ -336,10 +337,9 @@ impl<'a> Parser<'a> {
         }
         fields.splice(0..0, promoted_fields);
         // The assignments run once `this` exists — in a derived class
-        // that is after `super(…)`, where they used to sit in front of
-        // it. The field initializers `finalize_class_field_inits`
-        // splices at the same index later land ahead of them, which is
-        // the order bun runs the two in.
+        // that is after `super(…)`. The field initializers
+        // `finalize_class_field_inits` splices at the same index later
+        // land ahead of them, which is the order bun runs the two in.
         let at = self.super_stmt_index(&body).map_or(0, |i| i + 1);
         let mut body = body;
         body.splice(at..at, prefix);

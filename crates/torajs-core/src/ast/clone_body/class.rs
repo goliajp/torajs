@@ -9,7 +9,7 @@ impl BodyCloner<'_> {
     pub(super) fn clone_class_decl(&mut self, s: &Stmt) -> Stmt {
         let Stmt::ClassDecl {
             name,
-            decl_id: _,
+            decl_id: src_id,
             type_params,
             parent,
             is_abstract,
@@ -28,6 +28,14 @@ impl BodyCloner<'_> {
         // to rule out). The side-table rows keyed by the source id are
         // not copied with it — a cloned class re-registers its own.
         let decl_id = self.ast.mint_class_decl_id();
+        // a `declare` field is marked by its declaration, so the clone's
+        // fields keep the source's marks under the new id
+        let declared = &mut self.ast.field_modifiers.declared;
+        let marks: Vec<_> = (declared.iter())
+            .filter(|(d, _)| d == src_id)
+            .map(|(_, f)| (decl_id, f.clone()))
+            .collect();
+        declared.extend(marks);
         // The body was copied verbatim, member names included, so this
         // clone declares the SAME `__ccm_<n>__` sentinels the source
         // did — register it as a second owner of each, or pass 3 would

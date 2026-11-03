@@ -53,6 +53,7 @@ impl<'a> Parser<'a> {
         // saves / restores it exactly as it does `current_class`.
         let decl_id = self.ast.mint_class_decl_id();
         let saved_decl_id = std::mem::replace(&mut self.current_class_decl_id, decl_id);
+        let saved_declare = self.class_member_declare;
         let mut fields: Vec<(PropKey, String)> = Vec::new();
         let mut static_init: Vec<StaticInit> = Vec::new();
         let mut ctor: Option<ClassCtor> = None;
@@ -105,7 +106,7 @@ impl<'a> Parser<'a> {
             }
 
             // Modifier prefix — see `parser/class_member.rs`.
-            let ClassMemberModifierPrefix {
+            let super::class_member::ClassMemberModifierPrefix {
                 mut explicit_visibility,
                 is_readonly,
                 is_abstract_method,
@@ -289,11 +290,10 @@ impl<'a> Parser<'a> {
         // collected field initializer. Synthesize an empty ctor if
         // one wasn't declared so the inits still run on `new C(...)`.
         let ctor = self.finalize_class_field_inits(&name, field_inits, ctor);
-        // P8.1 — restore the outer class context (parse-error paths
-        // skip this; the parser is in an error state and the value
-        // is moot).
+        // P8.1 — restore the outer class context (moot on an error path)
         self.current_class = saved_class;
         self.current_class_decl_id = saved_decl_id;
+        self.class_member_declare = saved_declare;
         self.current_class_has_parent = saved_has_parent;
         self.super_prop_allowed = saved_super_prop;
         self.pop_class_scope(&name, &fields, &static_init, &methods, &static_methods)?;
