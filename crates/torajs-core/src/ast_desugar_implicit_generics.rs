@@ -321,6 +321,10 @@ fn backfill_closure_typed_lets(
 /// fn. Runs after the two closure arms in the main loop (`__env` /
 /// `__this` / `__closure_` — the closure arms `continue` before
 /// reaching here).
+// the five leading arguments are the disjoint field borrows of one
+// `Stmt::Fn` the caller has destructured, so they cannot be bundled
+// without re-borrowing the statement whole
+#[allow(clippy::too_many_arguments)]
 fn desugar_user_fn(
     name: &str,
     params: &mut [Param],
