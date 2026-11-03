@@ -165,7 +165,7 @@ impl ResolveState {
                 self.undeclared.insert(path.to_path_buf());
             }
         }
-        load_lib_section(
+        let loaded = load_lib_section(
             ast,
             path,
             base_dir,
@@ -173,7 +173,11 @@ impl ResolveState {
             &mut self.closure_paths,
             &mut self.closure_files,
             &mut self.declared_faces,
-        )
+        )?;
+        if super::load_builtin::is_builtin(path) {
+            self.builtin_exprs.push(loaded.1..ast.exprs.len());
+        }
+        Ok(loaded)
     }
 }
 
@@ -257,6 +261,7 @@ pub(super) fn load_lib_section(
     if is_file && closure_paths.insert(target_path.to_path_buf()) {
         closure_files.push((target_path.to_path_buf(), src_text.into_bytes()));
     }
+    // a built-in module's `node:fs` has an empty parent; it requests nothing
     let target_dir = target_path
         .parent()
         .map(Path::to_path_buf)

@@ -90,8 +90,9 @@ pub fn resolve_imports(
     entry: Option<&Path>,
     conditions: &[&str],
 ) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
-    let files = dyn_body::resolve(ast, |ast, off| walk(ast, base_dir, entry, conditions, off))?;
-    crate::ast::lower_builtin_wrapper_calls(ast);
+    let (files, builtin_exprs) =
+        dyn_body::resolve(ast, |ast, off| walk(ast, base_dir, entry, conditions, off))?;
+    crate::ast::lower_builtin_wrapper_calls(ast, &builtin_exprs);
     Ok(files)
 }
 
@@ -102,7 +103,7 @@ fn walk(
     entry: Option<&Path>,
     conditions: &[&str],
     dyn_off: bool,
-) -> Result<Option<(assemble::ClosureFiles, bool)>, String> {
+) -> Result<Option<(assemble::Walked, bool)>, String> {
     tsconfig::reset();
     let mut st = resolve_state::ResolveState::new(ast, base_dir, entry, conditions, dyn_off);
     let (entry_seed, dyn_table) = seed_requests(

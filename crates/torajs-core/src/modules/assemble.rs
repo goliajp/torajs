@@ -11,6 +11,10 @@ use super::{dyn_import, resolve_state, static_resolution};
 /// Every file a walk visited, with its bytes.
 pub(super) type ClosureFiles = Vec<(PathBuf, Vec<u8>)>;
 
+/// What a whole walk hands back: the files it visited and the arena
+/// ranges its built-in modules parsed into.
+pub(super) type Walked = (ClosureFiles, Vec<std::ops::Range<usize>>);
+
 /// Answers the files the walk visited and whether it wants the
 /// import-time module bodies on (`dyn_body::DynBodies::wanted`), or
 /// `None` for a walk that took them on and ended with them off
@@ -20,7 +24,7 @@ pub(super) fn assemble(
     mut st: resolve_state::ResolveState,
     entry_seed: &static_resolution::EntrySeed,
     dyn_table: &dyn_import::DynTable,
-) -> Result<Option<(ClosureFiles, bool)>, String> {
+) -> Result<Option<(Walked, bool)>, String> {
     if super::dyn_body::ended_off(&st) {
         return Ok(None);
     }
@@ -58,7 +62,8 @@ pub(super) fn assemble(
     super::repeat_request::defer_alias_copies(ast, &st.repeat_aliases);
     super::types_lane::inject_type_aliases(ast, &st.type_aliases, &st.landed_by_path);
     super::declaration::land_faces(ast, &st.declared_faces, &st.landed_by_path);
-    Ok(Some((st.closure_files, st.dyn_bodies.wanted())))
+    let walked = (st.closure_files, st.builtin_exprs);
+    Ok(Some((walked, st.dyn_bodies.wanted())))
 }
 
 /// The type declarations and faces of each JavaScript module whose

@@ -80,6 +80,13 @@ pub(super) fn builtin_module_path(name: &str) -> Option<PathBuf> {
     table(name).map(|_| PathBuf::from(format!("{SCHEME}{name}")))
 }
 
+/// Whether `path` is a built-in module's virtual path.
+pub(super) fn is_builtin(path: &Path) -> bool {
+    (path.to_str())
+        .and_then(|p| p.strip_prefix(SCHEME))
+        .is_some_and(|name| table(name).is_some())
+}
+
 /// The synthesized source of the module at `path`, when the path is a
 /// built-in module's.
 pub(super) fn builtin_source(path: &Path) -> Option<String> {
@@ -176,5 +183,59 @@ mod tests {
         let src =
             "import { existsSync } from \"fs\";\nconst g = existsSync;\nconsole.log(g(\"/\"));\n";
         assert_eq!(linked_fns("value", src), vec!["existsSync".to_string()]);
+    }
+
+    #[test]
+    fn a_member_call_through_the_module_object_leaves_nothing_behind() {
+        for (tag, src) in [
+            (
+                "star",
+                "import * as fs from \"fs\";\nconsole.log(fs.existsSync(\"/\"));\n",
+            ),
+            (
+                "alias",
+                "import * as m from \"fs\";\nconsole.log(m.existsSync(\"/\"));\n",
+            ),
+            (
+                "dflt",
+                "import fs from \"fs\";\nconsole.log(fs.existsSync(\"/\"));\n",
+            ),
+        ] {
+            assert_eq!(linked_fns(tag, src), Vec::<String>::new(), "{tag}");
+        }
+    }
+
+    #[test]
+    fn a_rebinding_scope_keeps_its_own_call() {
+        let src = "import { existsSync } from \"fs\";\n\
+                   function f() { function existsSync(p: string) { return false; } \
+                   return existsSync(\"/\"); }\nconsole.log(f(), existsSync(\"/\"));\n";
+        assert_eq!(linked_fns("nested", src), vec!["f".to_string()]);
+        let src = "import fs from \"fs\";\nfs.existsSync = (p: string) => false;\n\
+                   console.log(fs.existsSync(\"/\"));\n";
+        // the object keeps every wrapper, under whatever name it landed
+        let kept = linked_fns("written", src);
+        assert!(kept.iter().any(|n| n.ends_with("existsSync")), "{kept:?}");
+        let src = "import fs from \"fs\";\nfs.existsSync &&= (p: string) => false;\n\
+                   console.log(fs.existsSync(\"/\"));\n";
+        let kept = linked_fns("logical", src);
+        assert!(kept.iter().any(|n| n.ends_with("existsSync")), "{kept:?}");
+    }
+
+    #[test]
+    fn only_the_module_s_own_functions_and_objects_are_rewritten() {
+        // a function the program wrote in a wrapper's shape is its own
+        let src = "import { existsSync } from \"fs\";\n\
+                   function probe(p: string) { return __torajs_fs.existsSync(p); }\n\
+                   console.log(probe(\"/\"), existsSync(\"/\"));\n";
+        assert_eq!(linked_fns("shape", src), vec!["probe".to_string()]);
+        // an object the program built may read a binding in its
+        // temporal dead zone, so it stays, and with it the wrapper
+        let src = "import { existsSync } from \"fs\";\n\
+                   const o = { existsSync, later };\nconst later = 1;\n";
+        assert_eq!(linked_fns("own", src), vec!["existsSync".to_string()]);
+        // a direct eval may read any binding by name
+        let src = "import fs from \"fs\";\neval(\"fs\");\n";
+        assert_eq!(linked_fns("eval", src).len(), 7);
     }
 }

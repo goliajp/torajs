@@ -12,6 +12,8 @@ use super::{WorkItem, declaration, deconflict, ns_tables, static_resolution};
 
 pub(super) struct ResolveState {
     pub(super) closure_files: Vec<(PathBuf, Vec<u8>)>,
+    /// The arena range each load of a built-in module parsed into.
+    pub(super) builtin_exprs: Vec<std::ops::Range<usize>>,
     /// Per-path "already injected" tracking. The set holds importer-
     /// visible names (= alias if Some, else orig) plus the sentinels
     /// `__default` / `__namespace` / `__se` for the non-named import
@@ -130,6 +132,7 @@ impl ResolveState {
         declaration::asked::walking(javascript);
         ResolveState {
             closure_files: Vec::new(),
+            builtin_exprs: Vec::new(),
             injected_names: HashMap::new(),
             closure_paths: HashSet::new(),
             work: VecDeque::new(),
