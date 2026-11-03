@@ -25,10 +25,6 @@
 use std::env;
 use std::path::PathBuf;
 
-#[path = "build/compiler_sources.rs"]
-mod compiler_sources;
-use compiler_sources::COMPILER_SOURCE_FILES;
-
 /// Enumerate every runtime crate that contributes `__torajs_*`
 /// symbols to the final `tr build` user binary. A new runtime crate
 /// goes in this list, with a matching one-line entry in `staticlibs.rs`'s
@@ -138,35 +134,6 @@ fn main() {
     // edit up without any sentinel. A staticlib freshness check over
     // the target directory is the mechanical test that this stays
     // true.
-
-    // Compute a compiler-source fingerprint for the per-fixture .o
-    // cache key (B-1 phase 2). Hash every `.rs` file that affects
-    // codegen output; emit as `TORAJS_COMPILER_REV` so the cli can
-    // put it in the cache key. Substrate ships don't change these
-    // files → cache stays warm across substrate ships, even though
-    // `tr` binary mtime does change. Compiler-logic ships (touching
-    // ssa_lower / check / etc.) flip the hash and invalidate the
-    // cache — correct semantics.
-    use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    for rel in COMPILER_SOURCE_FILES {
-        // Each file's path AND bytes go in. Path catches reorders;
-        // bytes catch content edits.
-        rel.hash(&mut h);
-        match std::fs::read(rel) {
-            Ok(bytes) => bytes.hash(&mut h),
-            Err(e) => {
-                // Fail the build — silently downgrading to "no compiler
-                // hash" would let cache silently serve stale entries
-                // across compiler-logic ships.
-                panic!("build.rs: cannot read compiler source `{rel}`: {e}");
-            }
-        }
-        // Tell cargo to rerun build.rs when any compiler source changes.
-        // Without this, cargo's fingerprint logic might skip rebuilds.
-        println!("cargo:rerun-if-changed={rel}");
-    }
-    println!("cargo:rustc-env=TORAJS_COMPILER_REV={:016x}", h.finish());
 }
 
 /// Publish the archives of every extra target named in

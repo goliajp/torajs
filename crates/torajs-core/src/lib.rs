@@ -8,8 +8,6 @@
 //! the paths of their staticlibs, which torajs-cli embeds and torajs-link
 //! bakes into every `tr build` user binary.
 
-pub use staticlibs::*;
-
 pub mod ast;
 pub mod ast_closure_param_tag;
 pub(crate) mod ast_closure_param_tag_axes;
