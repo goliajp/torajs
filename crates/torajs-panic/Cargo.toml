@@ -1,6 +1,6 @@
 [package]
 name = "torajs-panic"
-description = "Fatal-error helper for the torajs AOT TypeScript runtime — `__torajs_panic(msg)` prints the message to stderr, optionally emits a symbolicated backtrace (macOS atos / Linux raw PC), then exits. Layer-1 substrate (P7.i-panic); replaces the C `__torajs_panic` in runtime_str.c."
+description = "Fatal-error helper for the torajs AOT TypeScript runtime — `__torajs_panic(msg)` prints the message to stderr, optionally emits a symbolicated backtrace (macOS atos / Linux raw PC), then exits."
 keywords = ["torajs", "panic", "backtrace", "runtime", "ffi"]
 categories = ["development-tools", "no-std"]
 readme = "README.md"

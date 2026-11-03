@@ -1,6 +1,6 @@
 [package]
 name = "torajs-structmeta"
-description = "Struct-layout reflection substrate for the torajs AOT TypeScript runtime — read-side helpers over the toolchain-emitted `__torajs_class_layouts` table (W-J Phase A4). Looks up a class/anonymous-struct layout by its `class_tag`, walks per-field name + byte-offset + type-tag metadata, and resolves a field index by name. Consumed by the reflection ops (Object.getOwnPropertyDescriptor / keys / values / entries struct arms + inspect.rs Tag::Obj walker). Layer-3 substrate; 0 external + 0 internal dep (metal-core)."
+description = "Struct-layout reflection substrate for the torajs AOT TypeScript runtime — read-side helpers over the toolchain-emitted `__torajs_class_layouts` table. Looks up a class/anonymous-struct layout by its `class_tag`, walks per-field name + byte-offset + type-tag metadata, and resolves a field index by name. Consumed by the reflection ops (Object.getOwnPropertyDescriptor / keys / values / entries struct arms + inspect.rs Tag::Obj walker). 0 Cargo dependencies."
 keywords = ["torajs", "reflection", "struct-layout", "runtime", "ffi"]
 categories = ["data-structures", "no-std"]
 readme = "README.md"

@@ -1,6 +1,6 @@
 [package]
 name = "torajs-regex"
-description = "ECMAScript-flavored regex substrate for the torajs AOT TypeScript runtime. Parser (recursive-descent), Thompson-NFA compiler, Pike-VM matcher, lookahead/lookbehind/backref, named captures, u-flag (UTF-8 + curated UCD Letter/Number tables), replace/split/exec/matchAll surface. Layer-3 substrate; ships in substeps (P6.2-a kernel through P6.2-f closer)."
+description = "ECMAScript-flavored regex substrate for the torajs AOT TypeScript runtime. Parser (recursive-descent), Thompson-NFA compiler, Pike-VM matcher, lookahead/lookbehind/backref, named captures, u-flag (UTF-8 + curated UCD Letter/Number tables), replace/split/exec/matchAll surface."
 keywords = ["torajs", "regex", "regexp", "nfa", "runtime"]
 categories = ["text-processing", "no-std"]
 readme = "README.md"

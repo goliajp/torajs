@@ -1,6 +1,6 @@
 [package]
 name = "torajs-fs"
-description = "Synchronous filesystem substrate for the torajs AOT TypeScript runtime — readFileSync / writeFileSync / appendFileSync / existsSync / mkdirSync / unlinkSync / statSync.size / readdirSync. Path bytes flow through tora Str; bodies return as Str. Layer-3 substrate (P7.d); replaces runtime_str.c's fs_* family."
+description = "Synchronous filesystem substrate for the torajs AOT TypeScript runtime — readFileSync / writeFileSync / appendFileSync / existsSync / mkdirSync / unlinkSync / statSync.size / readdirSync. Path bytes flow through tora Str; bodies return as Str."
 keywords = ["torajs", "filesystem", "fs", "runtime", "ffi"]
 categories = ["filesystem", "no-std"]
 readme = "README.md"

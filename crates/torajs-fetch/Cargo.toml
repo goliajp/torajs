@@ -1,6 +1,6 @@
 [package]
 name = "torajs-fetch"
-description = "Synchronous HTTP fetch substrate for the torajs AOT TypeScript runtime — minimal libcurl-easy wrapper exposing __torajs_fetch_sync + __torajs_response_drop. Wraps a single GET into a tora Response heap object (status i64 + body Str). Layer-3 substrate (P6.3); paired with torajs-promise at codegen (fetch(url) lowers to promise_alloc_fulfilled_heap(__torajs_fetch_sync(url)))."
+description = "Synchronous HTTP fetch substrate for the torajs AOT TypeScript runtime — minimal libcurl-easy wrapper exposing __torajs_fetch_sync + __torajs_response_drop. Wraps a single GET into a tora Response heap object (status i64 + body Str). Paired with torajs-promise at codegen (fetch(url) lowers to promise_alloc_fulfilled_heap(__torajs_fetch_sync(url)))."
 keywords = ["torajs", "fetch", "http", "curl", "runtime"]
 categories = ["network-programming", "no-std"]
 readme = "README.md"

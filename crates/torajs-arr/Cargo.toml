@@ -1,6 +1,6 @@
 [package]
 name = "torajs-arr"
-description = "Heap-allocated dynamic Array<T> + Array<Any> substrate for the torajs AOT TypeScript runtime. Layer-3 — push / pop / iter / slice / concat / join / sort and friends, over a refcounted pool-aware backing block. no_std-friendly."
+description = "Heap-allocated dynamic Array<T> + Array<Any> substrate for the torajs AOT TypeScript runtime. Push / pop / iter / slice / concat / join / sort and friends, over a refcounted pool-aware backing block."
 keywords = ["torajs", "array", "vec", "runtime"]
 categories = ["data-structures", "no-std"]
 readme = "README.md"

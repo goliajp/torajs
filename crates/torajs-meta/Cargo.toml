@@ -1,6 +1,6 @@
 [package]
 name = "torajs-meta"
-description = "Runtime metadata + reflection substrate for the torajs AOT TypeScript runtime — fnprops side table (function-instance property bag), class / prototype registries keyed by class runtime tag, and Object.getPropertyDescriptor / getPrototypeOf reflection ops. Layer-3 substrate (P7.g); replaces the fnprops + proto/class + reflect families in runtime_str.c."
+description = "Runtime metadata + reflection substrate for the torajs AOT TypeScript runtime — fnprops side table (function-instance property bag), class / prototype registries keyed by class runtime tag, and Object.getPropertyDescriptor / getPrototypeOf reflection ops."
 keywords = ["torajs", "metadata", "reflection", "runtime", "ffi"]
 categories = ["data-structures", "no-std"]
 readme = "README.md"

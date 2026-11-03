@@ -1,6 +1,6 @@
 [package]
 name = "torajs-capture-box"
-description = "Refcounted 16-byte capture box for the torajs AOT TypeScript runtime — storage for escape-captured Copy-typed `let` slots promoted to the heap. Layout: rc u64 at +0, i64 value at +8 (the SSA-lower-threaded pointer points at +8 so Load/Store sites stay unchanged). Three extern fns: alloc / inc / drop. Carved out of runtime_promise.c at P6.1 (then runtime_capture_box.c); now standalone Rust at P6.5."
+description = "Refcounted 16-byte capture box for the torajs AOT TypeScript runtime — storage for escape-captured Copy-typed `let` slots promoted to the heap. Layout: rc u64 at +0, i64 value at +8 (the SSA-lower-threaded pointer points at +8 so Load/Store sites stay unchanged). Three extern fns: alloc / inc / drop."
 keywords = ["torajs", "refcount", "closure", "runtime"]
 categories = ["no-std", "memory-management"]
 readme = "README.md"

@@ -1,6 +1,6 @@
 [package]
 name = "torajs-num"
-description = "Number primitives + Math namespace intrinsics for the torajs AOT TypeScript runtime. Layer-2 substrate of the architecture rewrite (P3.2). Wraps libm via Rust f64 methods (sqrt / abs / floor / sin / log / pow / ...) and provides ToNumber per ES §7.1.4. no_std-friendly, 0 runtime deps."
+description = "Number primitives + Math namespace intrinsics for the torajs AOT TypeScript runtime: the `__torajs_math_*` entry points over Rust f64 methods, whose libm calls resolve against torajs-math rather than libSystem, plus ToNumber per ES §7.1.4, number formatting and parsing. Built on torajs-math, torajs-fmt, torajs-io and torajs-syscall."
 keywords = ["torajs", "number", "math", "f64", "ecmascript"]
 categories = ["mathematics", "no-std"]
 readme = "README.md"

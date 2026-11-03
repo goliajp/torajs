@@ -1,6 +1,6 @@
 [package]
 name = "torajs-wrapper"
-description = "Primitive-wrapper heap objects (NumberWrapper / StringWrapper / BooleanWrapper) for the torajs AOT TypeScript runtime. Implements ES §21.1.1.1 / §22.1.1.1 / §20.3.1.1 `new Number/String/Boolean(x)` heap substrate — 16B fixed-size blocks routed through the universal HeapHeader rc + tag dispatch. RFC 20260716-primitive-wrapper-substrate 刀 1."
+description = "Primitive-wrapper heap objects (NumberWrapper / StringWrapper / BooleanWrapper) for the torajs AOT TypeScript runtime. Implements ES §21.1.1.1 / §22.1.1.1 / §20.3.1.1 `new Number/String/Boolean(x)` heap substrate — 16B fixed-size blocks routed through the universal HeapHeader rc + tag dispatch."
 keywords = ["torajs", "primitive", "wrapper", "no-std"]
 categories = ["no-std"]
 readme = "README.md"

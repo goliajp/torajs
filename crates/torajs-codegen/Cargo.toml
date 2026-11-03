@@ -1,6 +1,6 @@
 [package]
 name = "torajs-codegen"
-description = "In-house SSA → aarch64 machine-code emitter for the torajs AOT TypeScript runtime. Walks `torajs_core::ssa::Function` directly; emits raw little-endian aarch64 instruction bytes + Reloc descriptors; hands off to torajs-obj (#7) for Mach-O / ELF container wrapping. No mid-level IR, no Cranelift, no LLVM — single-pass-over-SSA + Linear Scan reg alloc + AAPCS64 frame. v0.7 Metal stone #6, replacing the `inkwell = 0.9` workspace dep + the `ssa_inkwell/` 5500-LOC subtree."
+description = "In-house SSA → machine-code emitter for the torajs AOT TypeScript compiler, with an aarch64 (AAPCS64) back end and an x86-64 (System V) back end alongside it. Walks `torajs_core::ssa::Function` directly and emits raw little-endian instruction bytes plus relocation descriptors for torajs-obj and torajs-link: single pass over SSA, linear-scan register allocation, no mid-level IR."
 keywords = ["aarch64", "codegen", "torajs", "ssa", "aot"]
 categories = ["compilers", "no-std"]
 version.workspace = true

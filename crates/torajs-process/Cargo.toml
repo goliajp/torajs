@@ -1,6 +1,6 @@
 [package]
 name = "torajs-process"
-description = "Process surface for the torajs AOT TypeScript runtime — process.exit / cwd / env / argv / platform / stdout.write / stderr.write. Layer-3 substrate (P7.h-proc); replaces the process_* family in runtime_str.c."
+description = "Process surface for the torajs AOT TypeScript runtime — process.exit / cwd / env / argv / platform / stdout.write / stderr.write."
 keywords = ["torajs", "process", "runtime", "ffi"]
 categories = ["os", "no-std"]
 readme = "README.md"

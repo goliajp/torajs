@@ -1,6 +1,6 @@
 [package]
 name = "torajs-buffer"
-description = "ArrayBuffer / TypedArray / DataView substrate for the torajs AOT TypeScript runtime. Byte-store cell (§25.1) plus the integer-indexed exotic views over it (§10.4.5, §25.3). Detachment is `data == null` and non-resizability is `max_byte_len == -1` — both states the spec itself names, so there is no side flag to drift. Layer-3 substrate."
+description = "ArrayBuffer / TypedArray / DataView substrate for the torajs AOT TypeScript runtime. Byte-store cell (§25.1) plus the integer-indexed exotic views over it (§10.4.5, §25.3). Detachment is `data == null` and non-resizability is `max_byte_len == -1` — both states the spec itself names, so there is no side flag to drift."
 keywords = ["torajs", "arraybuffer", "typedarray", "dataview", "runtime"]
 categories = ["data-structures", "no-std"]
 readme = "README.md"

@@ -1,6 +1,6 @@
 [package]
 name = "torajs-mem"
-description = "0-libc memcpy/memmove/memcmp linker-symbols for tr-built user binaries. Replaces libc/compiler_builtins fallback for the LLVM-emitted memory intrinsics."
+description = "0-libc memcpy/memmove/memcmp linker-symbols for tr-built user binaries. Replaces the libc / compiler_builtins definitions of the memory routines that rustc-compiled runtime code calls."
 keywords = ["torajs", "memcpy", "memmove", "memcmp", "no-libc"]
 categories = ["no-std", "memory-management"]
 version.workspace = true
