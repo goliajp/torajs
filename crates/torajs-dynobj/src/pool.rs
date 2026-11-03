@@ -20,8 +20,8 @@
 //!
 //! Single-threaded by contract, `Atomic*` under `Relaxed` for the
 //! same safety story as `torajs-str::pool` (identical codegen, no
-//! `static_mut_refs` lint; threading would swap in a `thread_local!`
-//! variant explicitly).
+//! `static_mut_refs` lint). With threads, the pool becomes a field
+//! of each thread's event loop structure.
 
 use core::ptr::{self, NonNull};
 use core::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
