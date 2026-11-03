@@ -62,7 +62,7 @@ pub(super) fn body_safe_default(
 /// The shapes whose parts alone decide: an operator, a member or index
 /// read, a call or construction, a `typeof`, an optional chain, `??`,
 /// `instanceof`, a spread, and the literals that build a fresh value.
-fn composite(e: &Expr) -> bool {
+pub(crate) fn composite(e: &Expr) -> bool {
     matches!(
         e,
         Expr::BinOp { .. }

@@ -298,26 +298,14 @@ fn emit_widened_spec(
         return;
     };
     // 551-03 — a lifted closure body's `__env` head is not a user
-    // param: user index `i` is AST slot `i + 1` (the fn type in
-    // `globals` was built past the head, so the type-side rewrite
-    // below stays at `i`).
+    // param, nor is a hidden argv slot: user index `i` is AST slot
+    // `visible[i]` (the fn type in `globals` was built without them,
+    // so the type-side rewrite below stays at `i`).
     let lifted = params.first().is_some_and(|p| p.name == "__env");
-    let head = usize::from(lifted);
     let no_subst: Vec<(String, String)> = Vec::new();
     let (mut new_params, new_return_type, new_body, id_map) =
         clone_spec_body(owned_ast, &params, &return_type, &body, &no_subst);
-    // the fn type also leaves out a hidden argv slot, so index `i`
-    // counts the params past it
-    let visible: Vec<usize> = (head..new_params.len())
-        .filter(|&j| {
-            new_params[j].name != "__torajs_argv"
-                || !crate::check_stmt_fn_decl::argv_slot_hidden_in(
-                    owned_ast,
-                    fn_name,
-                    &params[head..],
-                )
-        })
-        .collect();
+    let visible = crate::check_monomorph::any_fn_param::visible_params(owned_ast, fn_name, &params);
     for (i, target) in idxs {
         if let Some(&j) = visible.get(*i) {
             new_params[j].type_ann = Some(target.ann().to_string());
