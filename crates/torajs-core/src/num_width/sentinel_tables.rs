@@ -117,6 +117,9 @@ pub(super) fn close_sentinel_tables(a: &Analysis<'_>, stmts: &[Stmt]) -> Sentine
 /// should see `undefined`.
 fn collect_sentinel_fields(a: &Analysis<'_>, t: &SentinelTables) -> HashSet<PropKey> {
     let mut out = a.ast.accessor_field_names.optional_number_members().clone();
+    // a class factory seeds a `number` field nothing has written yet
+    // with the sentinel
+    out.extend(crate::ast::fresh_this::unset_number_fields(a.ast));
     for eid in 0..a.ast.exprs.len() {
         let eid = crate::ast::ExprId(eid as u32);
         match a.ast.get_expr(eid) {
