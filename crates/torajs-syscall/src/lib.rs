@@ -92,7 +92,7 @@ use arch_x86_64_linux as arch;
     target_env = "musl",
     torajs_panic_runtime_active
 ))]
-pub mod libc_linux;
+pub mod std_platform_linux;
 
 #[cfg(all(
     any(
