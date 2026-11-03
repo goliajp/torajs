@@ -1,21 +1,30 @@
 //! The run-time split of a direct call that the checker retargeted to
-//! a clone taking a `string` parameter as `any`.
+//! a clone taking a `string`, `number` or `boolean` parameter as `any`.
 //!
 //! The clone binds whatever the caller passed (§10.2.1.3), so `null`
-//! stays `null` in the body. Most such arguments are strings at run
-//! time, though, and a heap string can take the typed body unchanged:
-//! each widened argument is tested inline (a cell, tagged `Str`, not a
-//! substring view); when all of them pass the call goes to the
-//! original function with the cells borrowed as they are, otherwise
-//! to the clone as passed. An inline short string goes to the clone
-//! too: the typed body would need a heap copy of it, which costs more
-//! than the clone's any-lane reads. Typed callers never reach this
-//! split.
+//! stays `null` and `"5"` stays a string in the body. Most such
+//! arguments are of the parameter's kind at run time, though, and then
+//! the typed body takes them unchanged: each widened argument is tested
+//! inline; when all of them pass the call goes to the original function
+//! with the arguments in the typed slot's form, otherwise to the clone
+//! as passed. Typed callers never reach this split.
+//!
+//! The tests per slot of the original:
+//! - `Str`: a heap cell tagged `Str` that is not a substring view,
+//!   borrowed as it is. An inline short string goes to the clone: the
+//!   typed body would need a heap copy of it, which costs more than the
+//!   clone's any-lane reads.
+//! - `F64`: a number encoding (`any_is_number`), decoded.
+//! - `I64` (a `number` the width analysis proved integral): the int32
+//!   encoding, read as its integer.
+//! - `Bool`: one of the two boolean encodings, read as its low bit.
+
+use torajs_anyvalue::nanbox::VALUE_FALSE;
 
 use crate::ast::ExprId;
 use crate::ssa::{BinOp, BlockId, FuncId, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
-use crate::ssa_lower_anyv_inline::{bin, branch, emit_bits, emit_is_cell, inst};
+use crate::ssa_lower_anyv_inline::{bin, branch, cmp_zero, emit_bits, emit_is_cell, inst};
 
 /// The substring-view bit of a Str cell's header flags.
 const SUBSTR_VIEW: i64 = 1 << 10;
@@ -23,8 +32,9 @@ const SUBSTR_VIEW: i64 = 1 << 10;
 /// The two faces of a split call.
 struct Split {
     orig: FuncId,
-    /// Signature positions the clone widened from `string` to `any`.
-    slots: Vec<usize>,
+    /// Signature positions the clone widened to `any`, with the
+    /// original's slot type there.
+    slots: Vec<(usize, Type)>,
     /// The typed answer is boxed: the clone answers `any`.
     box_ret: bool,
 }
@@ -33,8 +43,8 @@ struct Split {
 /// retargeted `clone`'s signature) and answer the joined result in
 /// `clone`'s return type. `None`, with nothing emitted, when the call
 /// was not retargeted to an any-widened clone, or `clone` is not its
-/// original with some `string` parameters widened to `any` and the
-/// same return face.
+/// original with some scalar parameters widened to `any` and the same
+/// return face.
 pub(super) fn emit(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
@@ -47,8 +57,14 @@ pub(super) fn emit(
     let wide_blk = ctx.f.add_block();
     let join = ctx.f.add_block();
     let mut narrow_argv = argv.to_vec();
-    for &p in &split.slots {
-        narrow_argv[p] = Operand::Value(emit_str_cell_test(ctx, &argv[p], wide_blk));
+    for &(p, ty) in &split.slots {
+        let v = match ty {
+            Type::Str => emit_str_cell_test(ctx, &argv[p], wide_blk),
+            Type::F64 => emit_number_test(ctx, argv[p], wide_blk),
+            Type::I64 => emit_int32_test(ctx, argv[p], wide_blk),
+            _ => emit_bool_test(ctx, &argv[p], wide_blk),
+        };
+        narrow_argv[p] = Operand::Value(v);
     }
     let typed = super::emit_direct_call(ctx, split.orig, narrow_argv);
     let typed = if split.box_ret {
@@ -106,11 +122,58 @@ fn emit_str_cell_test(ctx: &mut LowerCtx<'_>, av: &Operand, wide_blk: BlockId) -
     inst(ctx, InstKind::IntToPtr(Operand::Value(bits)), Type::Str)
 }
 
+/// Leave for `wide_blk` unless `av` encodes a number; answer it as an
+/// F64 in the block that continues.
+fn emit_number_test(ctx: &mut LowerCtx<'_>, av: Operand, wide_blk: BlockId) -> ValueId {
+    let next = ctx.f.add_block();
+    let is_num = inst(ctx, InstKind::AnyIsNumber(av), Type::Bool);
+    branch(ctx, is_num, next, wide_blk);
+    ctx.cur_block = next;
+    let is_int = inst(ctx, InstKind::AnyIsInt32(av), Type::Bool);
+    inst(
+        ctx,
+        InstKind::AnyToF64(av, Operand::Value(is_int)),
+        Type::F64,
+    )
+}
+
+/// Leave for `wide_blk` unless `av` is the int32 encoding; answer its
+/// integer as an I64 in the block that continues.
+fn emit_int32_test(ctx: &mut LowerCtx<'_>, av: Operand, wide_blk: BlockId) -> ValueId {
+    let next = ctx.f.add_block();
+    let is_int = inst(ctx, InstKind::AnyIsInt32(av), Type::Bool);
+    branch(ctx, is_int, next, wide_blk);
+    ctx.cur_block = next;
+    inst(ctx, InstKind::AnyToInt32(av), Type::I64)
+}
+
+/// Leave for `wide_blk` unless `av` is `true` or `false`; answer it as
+/// a Bool in the block that continues. The two encodings differ only
+/// in the low bit.
+fn emit_bool_test(ctx: &mut LowerCtx<'_>, av: &Operand, wide_blk: BlockId) -> ValueId {
+    let next = ctx.f.add_block();
+    let bits = emit_bits(ctx, av);
+    let kind = inst(ctx, bin(BinOp::And, bits, Operand::ConstI64(!1)), Type::I64);
+    let is_bool = inst(
+        ctx,
+        InstKind::ICmp(
+            IPred::Eq,
+            Operand::Value(kind),
+            Operand::ConstI64(VALUE_FALSE as i64),
+        ),
+        Type::Bool,
+    );
+    branch(ctx, is_bool, next, wide_blk);
+    ctx.cur_block = next;
+    let low = inst(ctx, bin(BinOp::And, bits, Operand::ConstI64(1)), Type::I64);
+    inst(ctx, cmp_zero(IPred::Ne, low), Type::Bool)
+}
+
 /// The split of call `eid`, when its retarget `clone` is the any-widen
-/// clone of a lowered original that differs only in `string` slots.
-/// The any-widen lane names its clone `<callee>$$anyw<slots>`; any
-/// other retarget (a generic instance, whose original is never
-/// lowered) has no typed body to split to.
+/// clone of a lowered original that differs only in scalar slots the
+/// clone takes as `any`. The any-widen lane names its clone
+/// `<callee>$$anyw<slots>`; any other retarget (a generic instance,
+/// whose original is never lowered) has no typed body to split to.
 fn split_slots(ctx: &LowerCtx<'_>, eid: ExprId, clone: FuncId, argc: usize) -> Option<Split> {
     let (base, _) = ctx.call_retargets.get(&eid)?.rsplit_once("$$anyw")?;
     let orig = *ctx.fn_table.get(base)?;
@@ -122,7 +185,7 @@ fn split_slots(ctx: &LowerCtx<'_>, eid: ExprId, clone: FuncId, argc: usize) -> O
     let mut slots = Vec::new();
     for (p, (w, n)) in wide.iter().zip(narrow).enumerate() {
         match (w, n) {
-            (Type::Any, Type::Str) => slots.push(p),
+            (Type::Any, Type::Str | Type::F64 | Type::I64 | Type::Bool) => slots.push((p, *n)),
             _ if w == n => {}
             _ => return None,
         }
@@ -130,7 +193,7 @@ fn split_slots(ctx: &LowerCtx<'_>, eid: ExprId, clone: FuncId, argc: usize) -> O
     let (rt, ro) = (ctx.f_ret_type_hint(clone), ctx.f_ret_type_hint(orig));
     let box_ret = match (rt, ro) {
         _ if rt == ro => false,
-        (Type::Any, r) if r != Type::Void => true,
+        (Type::Any, r) if boxes(r) => true,
         _ => return None,
     };
     (!slots.is_empty()).then_some(Split {
@@ -138,6 +201,16 @@ fn split_slots(ctx: &LowerCtx<'_>, eid: ExprId, clone: FuncId, argc: usize) -> O
         slots,
         box_ret,
     })
+}
+
+/// Whether the typed answer of the original, of type `t`, has a box
+/// (`LowerCtx::box_to_any`): a scalar, a string or a heap value. A
+/// function pointer has none, so such a call takes the clone whole.
+fn boxes(t: Type) -> bool {
+    matches!(
+        t,
+        Type::I64 | Type::I32 | Type::F64 | Type::Bool | Type::Str | Type::Substr | Type::Ptr
+    ) || t.is_refcounted()
 }
 
 fn store(ctx: &mut LowerCtx<'_>, slot: Option<ValueId>, v: Operand) {
