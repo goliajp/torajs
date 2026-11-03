@@ -1764,6 +1764,7 @@ version = "0.1.0"
 dependencies = [
  "torajs-bench",
  "torajs-io",
+ "torajs-mem",
  "torajs-syscall",
 ]
 
@@ -1882,6 +1883,7 @@ name = "torajs-throw"
 version = "0.1.0"
 dependencies = [
  "torajs-bench",
+ "torajs-mem",
 ]
 
 [[package]]

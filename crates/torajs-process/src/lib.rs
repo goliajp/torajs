@@ -14,7 +14,7 @@
 //!   at LLVM-emitted `main` entry
 //! - `process.platform → string` — static `"darwin"` / `"linux"` / etc.
 //! - `process.stdout.write(str)` — libc `printf` (shared stdio buffer)
-//! - `process.stderr.write(str)` — libc `write(2)` direct to fd 2
+//! - `process.stderr.write(str)` — the `write(2)` syscall, direct to fd 2
 //!
 //! All 8 fns are thin wrappers (per-fn body ≤ 20 LOC), kept in one
 //! file as a thin-interface fn group rather than one file per fn.
@@ -28,7 +28,7 @@
 
 mod os_str;
 
-use core::ffi::{c_char, c_void};
+use core::ffi::c_char;
 use core::sync::atomic::{AtomicI32, AtomicPtr, Ordering};
 use os_str::{alloc_str, alloc_str_from_cstr};
 
@@ -38,8 +38,6 @@ const STDERR_FILENO: i32 = 2;
 const PATH_MAX_LEN: usize = 4096;
 
 unsafe extern "C" {
-    fn strlen(s: *const c_char) -> usize;
-    fn write(fd: i32, buf: *const c_void, n: usize) -> isize;
     // v0.7-A3 Step 14-b — 0-libc buffered stdout writer. Replaces
     // libc `printf` + `fflush(NULL)` on the process.stdout.write
     // path. __torajs_io_flush drains torajs-io's process-global
@@ -371,8 +369,8 @@ pub unsafe extern "C" fn __torajs_process_stdout_write(s: *const u8) -> bool {
     true
 }
 
-/// `process.stderr.write(s)` → bool. Via libc write(2) (direct to
-/// fd 2). fflush(NULL) before the write drains the stdio stdout
+/// `process.stderr.write(s)` → bool. Via the write(2) syscall (direct
+/// to fd 2). Flushing torajs-io before the write drains the stdout
 /// buffer so combined `2>&1` redirection preserves caller-order
 /// interleaving with `console.log`. Panics on short write /
 /// EBADF / EPIPE.
@@ -390,23 +388,19 @@ pub unsafe extern "C" fn __torajs_process_stderr_write(s: *const u8) -> bool {
     if dlen == 0 {
         return true;
     }
-    let d = unsafe { str_data(s) };
-    let mut p = d as *const c_void;
-    let mut n = dlen;
-    while n > 0 {
-        let written = unsafe { write(STDERR_FILENO, p, n) };
-        if written <= 0 {
-            unsafe {
+    let mut rest = unsafe { core::slice::from_raw_parts(str_data(s), dlen) };
+    while !rest.is_empty() {
+        let w = match unsafe { torajs_syscall::safe::write(STDERR_FILENO, rest) } {
+            Ok(w) if w > 0 => w,
+            _ => unsafe {
                 __torajs_panic(
                     c"not yet supported: process.stderr.write short write"
                         .as_ptr()
                         .cast(),
                 )
-            };
-        }
-        let w = written as usize;
-        p = unsafe { (p as *const u8).add(w) as *const c_void };
-        n -= w;
+            },
+        };
+        rest = &rest[w..];
     }
     true
 }

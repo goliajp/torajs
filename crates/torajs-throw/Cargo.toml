@@ -21,6 +21,9 @@ workspace = true
 [lib]
 crate-type = ["rlib", "staticlib"]
 
+[dependencies]
+torajs-mem = { path = "../torajs-mem" }
+
 [dev-dependencies]
 torajs-bench = { path = "../torajs-bench" }
 

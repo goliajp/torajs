@@ -28,11 +28,8 @@ torajs-io = { path = "../torajs-io" }
 # additional dep — `main`'s 3rd LLVM IR param is forwarded by the
 # codegen entry directly to `__torajs_argv_init`.
 torajs-syscall = { path = "../torajs-syscall" }
-# libc exit / write remain OS-level system symbols (process.exit
-# uses libc exit; process.stderr.write uses libc write(2)). Their
-# _exit / _write libSystem stubs are already in the cross-holdout
-# baseline (panic_runtime backtrace machinery pulls them in too),
-# so leaving them here doesn't widen the user binary's import set.
+# NUL-terminated argv / env / cwd lengths without the libc strlen.
+torajs-mem = { path = "../torajs-mem" }
 # Cross-tier extern calls (str_alloc_pooled, arr_alloc, arr_push,
 # panic) resolve at `tr build` link time against the matching
 # sibling staticlibs.

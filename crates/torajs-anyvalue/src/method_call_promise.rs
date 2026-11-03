@@ -26,6 +26,7 @@ use core::ffi::c_void;
 use torajs_rc::{__torajs_rc_inc, ANY_METHOD_CATCH, ANY_METHOD_FINALLY, ANY_METHOD_THEN};
 
 mod then_any;
+
 use crate::nanbox::{AnyValue, VALUE_NULL, VALUE_UNDEFINED};
 use crate::nanbox_encode::{
     __torajs_anyv_box_from_pair, __torajs_anyv_box_pointer, __torajs_anyv_box_str_slot,
@@ -68,8 +69,8 @@ unsafe extern "C" {
     fn __torajs_throw_take_tag() -> i64;
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
     fn __torajs_value_drop_heap(p: *mut c_void);
-    fn malloc(n: usize) -> *mut c_void;
-    fn free(p: *mut c_void);
+    fn __torajs_libc_malloc(n: usize) -> *mut c_void;
+    fn __torajs_libc_free(p: *mut c_void);
 }
 
 /// `.then` / `.catch` on a Promise-tagged cell. `None` = a mid this
@@ -175,7 +176,7 @@ pub(crate) unsafe fn promise_method(
         // settle form (REPR_ANY for a callback run, the forwarded
         // source repr for an empty handler slot).
         stamp_result(result, REPR_ANY, 1);
-        let a = malloc(core::mem::size_of::<ThenAnyArg>()) as *mut ThenAnyArg;
+        let a = __torajs_libc_malloc(core::mem::size_of::<ThenAnyArg>()) as *mut ThenAnyArg;
         (*a).source = ptr;
         (*a).on_ok = ok_env;
         (*a).on_ok_entry = ok_entry;
