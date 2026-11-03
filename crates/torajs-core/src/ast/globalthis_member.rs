@@ -46,6 +46,7 @@ mod rename;
 use std::collections::{HashMap, HashSet};
 
 use crate::check_js_semantics::is_known_builtin_global;
+use crate::check_type_of_ident::host_names;
 
 use super::globalthis_member_scope::{script_global_props, take_census};
 use super::hoist_nested_classes_census::count_class_decl_names;
@@ -87,7 +88,12 @@ pub fn desugar_globalthis_members(ast: &mut Ast) {
         }
         // `globalThis.globalThis` re-mentions the object itself —
         // that value needs G2's singleton, not a bare-name rewrite.
-        if name == "globalThis" || !is_known_builtin_global(name) {
+        // A host global the target lacks stays a member read off the
+        // object, which answers it at run time.
+        if name == "globalThis"
+            || !is_known_builtin_global(name)
+            || !host_names::available(name, ast.host_profile)
+        {
             continue;
         }
         sites.push((eid, name.clone()));

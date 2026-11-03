@@ -1622,11 +1622,9 @@ pub struct Ast {
     /// instead, unless the rule really does name the goal symbol (only
     /// §13.1.1 `await` does).
     pub sloppy_script_goal: bool,
-    /// RFC 20260814 — the parser met at least one §14.11 `with` and
-    /// emitted its `{ let __with_<n> = …; body }` shape. `desugar_with`
-    /// is the first prelude pass and would otherwise pay a whole-tree
-    /// walk for every program; `with` is sloppy-goal-only and rare, so
-    /// the flag buys the common case out of it entirely.
+    /// The parser met a §14.11 `with` (sloppy goal only, rare) and emitted
+    /// its `{ let __with_<n> = …; body }` shape; without one,
+    /// `desugar_with`, the first prelude pass, skips its walk.
     pub has_with_stmt: bool,
     /// The source offset of the first JSX element the parser built, so
     /// the JSX desugar reads one field instead of the arena.
@@ -1637,6 +1635,8 @@ pub struct Ast {
     /// What every file's JSX pragmas start from: the command line's
     /// choice of the automatic runtime's form.
     pub jsx_base: super::JsxConfig,
+    /// The target's host profile: which host globals (`process`, …) exist.
+    pub host_profile: torajs_target::Profile,
     /// The element each desugared JSX call came from, keyed by the
     /// call's id (the element's own id, rewritten in place).
     pub jsx_origins: std::collections::HashMap<ExprId, super::JsxOrigin>,

@@ -1549,6 +1549,7 @@ dependencies = [
  "torajs-str",
  "torajs-structmeta",
  "torajs-syscall",
+ "torajs-target",
  "torajs-throw",
  "torajs-ucd",
  "torajs-value-drop",

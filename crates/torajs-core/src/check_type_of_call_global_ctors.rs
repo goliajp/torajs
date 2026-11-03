@@ -27,6 +27,7 @@
 
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};
+use crate::check_type_of_ident::host_names;
 
 pub(crate) fn try_match(
     checker: &mut Checker,
@@ -43,6 +44,11 @@ pub(crate) fn try_match(
     if let Expr::Ident(n) = ast.get_expr(*callee)
         && n == "fetch"
     {
+        // a program's own `fetch` binding is not the host's
+        let own = checker.lookup(n).is_some() || checker.globals.contains_key(n.as_str());
+        if let Some(e) = host_names::unavailable_error(n, ast.host_profile).filter(|_| !own) {
+            return Some(Err(e));
+        }
         if args.len() != 1 {
             return Some(Err(format!(
                 "fetch(url) expects 1 string arg, got {}",

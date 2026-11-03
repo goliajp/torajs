@@ -22,6 +22,8 @@
 
 use crate::check::{Checker, Type};
 
+pub(crate) mod host_names;
+
 /// The builtin namespace-object idents — every arm was the identical
 /// `"X" => Ok(Type::Object("X"))` shape, collapsed to this table
 /// (per-name rationale lives in git history: RegExp / Function /
@@ -116,6 +118,9 @@ pub(crate) fn check(
     // A builtin of the same name below is not what it reads.
     if checker.tdz_reads.contains(&eid) {
         return Ok(Type::Any);
+    }
+    if let Some(e) = host_names::unavailable_error(name, ast.host_profile) {
+        return Err(e);
     }
     if let Some(ns) = crate::modules::load_builtin::ns_object_ident(name) {
         return Ok(Type::Object(ns));
