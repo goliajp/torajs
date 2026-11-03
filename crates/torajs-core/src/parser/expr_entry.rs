@@ -186,10 +186,9 @@ impl<'a> Parser<'a> {
             // Template interpolation nests like parentheses: [In] resets.
             in_for_init: false,
             bare_logical: false,
-            // Inherited for the same reason `current_class`
-            // is: `${this.x}` inside a class generator
-            // method's body must mint the same receiver
-            // reference the surrounding body does.
+            // Inherited for the same reason `current_class` is:
+            // `${this.x}` inside a class generator method's body must
+            // mint the same receiver reference the surrounding body does.
             in_gen_class_method: self.in_gen_class_method,
             // r295 — a `${this.x}` mint inside the
             // interpolation must count for the enclosing
@@ -203,6 +202,7 @@ impl<'a> Parser<'a> {
             // static method body must mint the class-object
             // reference the surrounding body does (S2.37).
             static_this_class: self.static_this_class.clone(),
+            class_member_declare: false,
             // Likewise: `${super.m()}` in a derived ctor is
             // as legal as the same call written outside the
             // template, so the sub-parse inherits the

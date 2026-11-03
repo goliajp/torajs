@@ -30,6 +30,9 @@ impl<'a> Parser<'a> {
         // RFC 20260802 刀 3 后半 — runtime computed FIELD; tail parse
         // in the `parse_class_decl_computed_field.rs` sibling.
         if let Some(sentinel) = member_name.as_str().filter(|s| s.starts_with("__ccm_")) {
+            if self.class_member_declare {
+                panic!("a computed `declare` field in class `{name}` — not yet supported");
+            }
             let after = fields.last().map(|(k, _)| k.clone());
             let static_pos = static_init.len();
             return self.parse_computed_field_tail(
@@ -53,6 +56,7 @@ impl<'a> Parser<'a> {
             super::class_element_name::ClassElementPos::Field,
         )?;
         let field_inits_mark = field_inits.len();
+        let declared = self.class_member_declare.then(|| member_name.clone());
         let fields_mark = fields.len();
         let static_init_mark = static_init.len();
         let expr_mark = self.ast.exprs.len() as u32;
@@ -107,6 +111,11 @@ impl<'a> Parser<'a> {
                 static_init,
                 field_inits,
             )?,
+        }
+        if let Some(key) = declared {
+            let initialized =
+                field_inits.len() > field_inits_mark || static_init.len() > static_init_mark;
+            self.finish_declare_field(name, key, marker, is_static, initialized)?;
         }
         // ES §15.7.1 early error — it is a Syntax Error if
         // ContainsArguments of the field's Initializer is true. The
