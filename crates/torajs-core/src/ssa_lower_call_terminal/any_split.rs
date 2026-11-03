@@ -62,7 +62,8 @@ pub(super) fn emit(
             Type::Str => emit_str_cell_test(ctx, &argv[p], wide_blk),
             Type::F64 => emit_number_test(ctx, argv[p], wide_blk),
             Type::I64 => emit_int32_test(ctx, argv[p], wide_blk),
-            _ => emit_bool_test(ctx, &argv[p], wide_blk),
+            Type::Bool => emit_bool_test(ctx, &argv[p], wide_blk),
+            _ => unreachable!("split_slots keeps only Str / F64 / I64 / Bool slots"),
         };
         narrow_argv[p] = Operand::Value(v);
     }
