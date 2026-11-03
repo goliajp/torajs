@@ -24,11 +24,6 @@
 //!    - Linux: prints raw `0xPC (in <self_path>)` lines; user runs
 //!      `addr2line -e <self_path> <pc>` to symbolicate.
 //! 4. Calls libc `exit(1)`. Never returns.
-//!
-//! ## wasm32-wasi
-//!
-//! WASI has no `backtrace(3)` / `_NSGetExecutablePath` / atos. The
-//! `#[cfg(target_os = "wasi")]` path degrades to `fputs + exit(1)`.
 
 use core::ffi::{c_char, c_int, c_void};
 
@@ -44,10 +39,7 @@ unsafe extern "C" {
     fn strncmp(a: *const u8, b: *const u8, n: usize) -> i32;
 }
 
-#[cfg(not(any(
-    target_os = "wasi",
-    all(target_os = "linux", target_env = "musl", torajs_panic_runtime_active)
-)))]
+#[cfg(not(all(target_os = "linux", target_env = "musl", torajs_panic_runtime_active)))]
 unsafe extern "C" {
     fn backtrace(frames: *mut *mut c_void, size: c_int) -> c_int;
 }
@@ -130,7 +122,6 @@ unsafe fn write_all_stderr(buf: &[u8]) {
     }
 }
 
-#[cfg(not(target_os = "wasi"))]
 fn self_path(buf: &mut [u8]) -> &[u8] {
     #[cfg(target_os = "macos")]
     {
@@ -177,15 +168,8 @@ pub unsafe extern "C" fn __torajs_panic(msg: *const u8) -> ! {
         write_all_stderr(b"\n");
     }
 
-    // Step 2 — early exit on WASI (no backtrace facility).
-    #[cfg(target_os = "wasi")]
     unsafe {
-        exit(1)
-    }
-
-    #[cfg(not(target_os = "wasi"))]
-    unsafe {
-        // Step 3 — capture frames + symbolicate (unless suppressed).
+        // Step 2 — capture frames + symbolicate (unless suppressed).
         let suppress = msg_len >= SUPPRESS_BT_PREFIX.len()
             && strncmp(msg, SUPPRESS_BT_PREFIX.as_ptr(), SUPPRESS_BT_PREFIX.len()) == 0;
         let mut frames: [*mut c_void; 32] = [core::ptr::null_mut(); 32];
@@ -262,7 +246,7 @@ unsafe fn emit_macos_backtrace(self_path: &[u8], frames: &[*mut c_void]) {
     unsafe { system(cmd.as_ptr() as *const c_char) };
 }
 
-#[cfg(all(not(target_os = "macos"), not(target_os = "wasi")))]
+#[cfg(not(target_os = "macos"))]
 unsafe fn emit_raw_backtrace(self_path: &[u8], frames: &[*mut c_void]) {
     // Raw PCs. User can resolve via `addr2line -e <self_path> <pc>`.
     for &f in frames.iter().skip(1) {
@@ -278,7 +262,7 @@ unsafe fn emit_raw_backtrace(self_path: &[u8], frames: &[*mut c_void]) {
 }
 
 /// `0x` and the lower-case hex digits of `v`, without leading zeros.
-#[cfg(any(test, all(not(target_os = "macos"), not(target_os = "wasi"))))]
+#[cfg(any(test, not(target_os = "macos")))]
 fn hex_addr(v: usize, buf: &mut [u8; 18]) -> &[u8] {
     let (mut at, mut v) = (buf.len(), v);
     loop {

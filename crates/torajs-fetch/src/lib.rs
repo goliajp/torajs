@@ -25,16 +25,7 @@
 //! - HTTPS via libcurl's bundled OpenSSL/SecureTransport
 //! - Follow-redirects on (matches Bun)
 //! - Body returned as a Str (UTF-8 bytes — runtime doesn't validate)
-//!
-//! ## Runtime gating
-//!
-//! Native-only. wasm32-wasi has no libcurl; per spec it should
-//! route through the browser fetch API instead (T-21.b
-//! follow-up). When compiled for `target_os = "wasi"`, the crate
-//! exports a stub that returns an empty Response (status=0) +
-//! emits no link reference to libcurl.
 
-#[cfg(not(target_os = "wasi"))]
 mod native;
 
 // ---- Public constants shared with the native impl module ----
@@ -51,10 +42,6 @@ pub const RESPONSE_STATUS_OFF: usize = 8;
 
 /// Byte offset of `body` (*Str) within the Response block.
 pub const RESPONSE_BODY_OFF: usize = 16;
-
-// wasm32-wasi target — fetch is intentionally absent (the
-// pre-rewrite C had the same `#ifndef __wasi__` gate). T-21.b lands the
-// browser-API routing later.
 
 // Cross-tier extern stubs for cargo unit tests — real symbols
 // live in sibling staticlibs (torajs-str + torajs-rc) at
