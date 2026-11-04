@@ -1,7 +1,5 @@
 //! [`crate::HeapHeader`] `flags` field — bit-position constants.
 //!
-//! Re-exported at crate root (`torajs_rc::FLAG_FROZEN`).
-//!
 //! ## Occupancy map (u16)
 //!
 //! | bits  | user | scope |
@@ -34,10 +32,9 @@
 //! by the cycle collector on EVERY tag: buffering a candidate sets
 //! Purple = bit 14, which an Arr once read back as a locked length.
 
-/// Exotic builtin cell minted as a user-class instance (RFC
-/// 20260730-exotic-backed-class-instance blade 0) — `class C extends
-/// Array` mints a real `Tag::Arr` cell and marks it here; the class
-/// identity (class_tag + prototype cell) lives in torajs-meta's
+/// Exotic builtin cell minted as a user-class instance — `class C
+/// extends Array` mints a real `Tag::Arr` cell and marks it here; the
+/// class identity (class_tag + prototype cell) lives in torajs-meta's
 /// subclass instance side table keyed on the cell pointer. Readers
 /// (instanceof / getPrototypeOf / method dispatch / drop) gate on the
 /// bit before touching the table, so plain builtin instances pay
@@ -47,25 +44,23 @@ pub const FLAG_SUBCLASSED: u16 = 1 << 0;
 /// `str_split` single-malloc block carrying N inline substrs.
 pub const FLAG_SPLIT_BLOCK: u16 = 1 << 1;
 /// `Tag::Closure` cell interned by the ns-static table (the
-/// `Math.max` / `JSON.parse` … namespace-static faces). Identity
-/// probes (`ns_static_id_of` and friends) read this bit instead of
-/// comparing the boxed dual entry against the dispatch fn's ADDRESS
-/// — the address compare link-rooted the whole ns-static dispatch
-/// universe from every generic kernel that merely asked "is this an
-/// ns-static cell" (RFC 20260824-s2-5 Phase B blade 1). Bit 1 is
-/// Tag::Closure-private (disjoint-by-tag reuse of Str
+/// `Math.max` / `JSON.parse` … namespace-static faces). Identity probes
+/// (`ns_static_id_of` and friends) read this bit instead of comparing
+/// the boxed dual entry against the dispatch fn's ADDRESS — the address
+/// compare link-rooted the whole ns-static dispatch universe from every
+/// generic kernel that merely asked "is this an ns-static cell". Bit 1
+/// is Tag::Closure-private (disjoint-by-tag reuse of Str
 /// [`FLAG_SPLIT_BLOCK`] / Arr [`FLAG_ARR_ARGUMENTS`]).
 pub const FLAG_CLOSURE_NS_STATIC: u16 = 1 << 1;
 /// `Tag::Arr` cell is a materialized `arguments` object (the
-/// `__torajs_arguments` local both desugar lanes mint) — its
-/// `"length"` face carries §10.4.4.6 arguments-exotic attributes
-/// ({writable: true, enumerable: false, **configurable: true**})
-/// instead of §10.4.2's non-configurable array length. Readers that
-/// answer the length descriptor / delete / hasOwnProperty gate on
-/// this bit; a delete leaves a hole shadow entry under the `"length"`
-/// key in the expando props dynobj (the element-domain tombstone
-/// mechanism, RFC 20260712 chunk C — every enumerator already skips
-/// holes).
+/// `__torajs_arguments` local both desugar lanes mint) — its `"length"`
+/// face carries §10.4.4.6 arguments-exotic attributes ({writable: true,
+/// enumerable: false, **configurable: true**}) instead of §10.4.2's
+/// non-configurable array length. Readers that answer the length
+/// descriptor / delete / hasOwnProperty gate on this bit; a delete
+/// leaves a hole shadow entry under the `"length"` key in the expando
+/// props dynobj (the element-domain tombstone mechanism — every
+/// enumerator already skips holes).
 ///
 /// Bit 11, meaningful only together with [`FLAG_ARR_ANY`] — the
 /// [`FLAG_ARR_ANY_HOLEY`] arrangement: bit 11 is the element-kind field
@@ -87,7 +82,7 @@ pub const fn arr_flags_are_arguments(flags: u16) -> bool {
 }
 /// rc_inc / rc_dec / str_free no-op when set (immortal literal).
 pub const FLAG_STATIC_LITERAL: u16 = 1 << 2;
-/// Array<Any>: 16-byte slots instead of 8.
+/// `Array<Any>`: 16-byte slots instead of 8.
 pub const FLAG_ARR_ANY: u16 = 1 << 3;
 /// `Object.freeze(obj)` set — field stores become silent no-ops.
 pub const FLAG_FROZEN: u16 = 1 << 4;
@@ -119,15 +114,14 @@ pub const FLAG_NON_EXTENSIBLE: u16 = 1 << 8;
 /// keys still configurable per spec)" semantics.
 pub const FLAG_SEALED: u16 = 1 << 9;
 
-/// `delete fn.name` tombstone (Tag::Closure cells; RFC
-/// 20260711-closure-reflection chunk C). tr carries the ES §20.2.4
-/// `name` / `length` own properties virtually off the fn-metadata
-/// chain — a successful delete (they are configurable) sets the bit
-/// so every reader (has / enumerable / member read / gOPD) skips
-/// the virtual answer; a later write recreates a plain expando
-/// entry. Interned method cells share the bit process-wide — the
-/// spec object is a singleton, so `delete String.prototype.slice.name`
-/// is a global effect in bun too.
+/// `delete fn.name` tombstone (Tag::Closure cells). tr carries the ES
+/// §20.2.4 `name` / `length` own properties virtually off the
+/// fn-metadata chain — a successful delete (they are configurable) sets
+/// the bit so every reader (has / enumerable / member read / gOPD)
+/// skips the virtual answer; a later write recreates a plain expando
+/// entry. Interned method cells share the bit process-wide — the spec
+/// object is a singleton, so `delete String.prototype.slice.name` is a
+/// global effect in bun too.
 ///
 /// Bits 10-11 are Tag::Closure-private (disjoint-by-tag reuse of the
 /// Tag::Arr element-kind field, bits 10-12); see the module-doc
@@ -149,13 +143,12 @@ pub const FLAG_FN_LENGTH_DELETED: u16 = 1 << 11;
 pub const FLAG_DYNOBJ_MODULE_NS: u16 = 1 << 12;
 /// `Tag::DynObj` cell that is a class-constructor object — the
 /// `__class_<C>` singleton dynobj, marked by
-/// `__torajs_anyv_class_register` at module init (RFC
-/// 20260717-class-first-class-value knife A). ES models class
-/// constructors as function objects, but tr's class object is a
-/// dynobj whose tag alone reads "object"; `typeof` answers
-/// `"function"` off this bit. Bit 10 is Tag::DynObj-private
-/// (disjoint-by-tag reuse of Tag::Closure's [`FLAG_FN_NAME_DELETED`]
-/// / Tag::Arr's element-kind field).
+/// `__torajs_anyv_class_register` at module init. ES models class
+/// constructors as function objects, but tr's class object is a dynobj
+/// whose tag alone reads "object"; `typeof` answers `"function"` off
+/// this bit. Bit 10 is Tag::DynObj-private (disjoint-by-tag reuse of
+/// Tag::Closure's [`FLAG_FN_NAME_DELETED`] / Tag::Arr's element-kind
+/// field).
 pub const FLAG_DYNOBJ_CLASS_CTOR: u16 = 1 << 10;
 /// `Tag::DynObj` cell carrying the ES §25.5.1 `[[IsRawJSON]]`
 /// internal slot — minted only by `JSON.rawJSON` (torajs-anyvalue
@@ -167,12 +160,12 @@ pub const FLAG_DYNOBJ_CLASS_CTOR: u16 = 1 << 10;
 /// (disjoint-by-tag reuse of Tag::Closure's
 /// [`FLAG_FN_LENGTH_DELETED`] / Tag::Arr's element-kind field).
 pub const FLAG_DYNOBJ_RAW_JSON: u16 = 1 << 11;
-/// Tag::Proxy cell with a [[Call]] internal method — §10.5.14
+/// Tag::Proxy cell with a \[\[Call\]\] internal method — §10.5.14
 /// ProxyCreate step 7 decides it once, from the target at creation, so
 /// revoking the proxy (which nulls the target slot) does not change
 /// `typeof`. Bit 10 is Tag::Proxy-private.
 pub const FLAG_PROXY_CALLABLE: u16 = 1 << 10;
-/// Tag::Proxy cell with a [[Construct]] internal method — ProxyCreate
+/// Tag::Proxy cell with a \[\[Construct\]\] internal method — ProxyCreate
 /// step 7.b, fixed at creation like [`FLAG_PROXY_CALLABLE`]. Bit 11 is
 /// Tag::Proxy-private.
 pub const FLAG_PROXY_CONSTRUCTOR: u16 = 1 << 11;
@@ -184,22 +177,22 @@ pub const FLAG_PROXY_CONSTRUCTOR: u16 = 1 << 11;
 pub const FLAG_MAP_VALUES_NUMBER: u16 = 1 << 10;
 /// Tag::Closure cell whose lifted body takes the call-site `this` as
 /// its first declared param (`(__env, __this, ...user)`) — a
-/// function-expression accessor face (RFC 20260717-fnexpr-this-channel
-/// knife 1). Receiver-aware invokers (the AccessorPair boxed channel)
-/// read the bit to put the receiver in argv[0]; the closure never
-/// reaches a receiver-unaware call path (the AST pass promotes only
-/// zero-alias inline face positions). Bit 12 is Tag::Closure-private
-/// (disjoint-by-tag reuse of Tag::Arr's element-kind field, bits
-/// 10-12); 13-14 stay off-limits per the module-doc occupancy map.
+/// function-expression accessor face. Receiver-aware invokers (the
+/// AccessorPair boxed channel) read the bit to put the receiver in
+/// `argv[0]`; the closure never reaches a receiver-unaware call path
+/// (the AST pass promotes only zero-alias inline face positions). Bit
+/// 12 is Tag::Closure-private (disjoint-by-tag reuse of Tag::Arr's
+/// element-kind field, bits 10-12); 13-14 stay off-limits per the
+/// module-doc occupancy map.
 pub const FLAG_CLOSURE_RECV_FIRST: u16 = 1 << 12;
-/// Tag::Closure reified class-method face whose mono body never
-/// reads its receiver (S2.38 — the compiler proves `__this` unused
-/// at the SSA level and bakes the bit through the MethodMeta flags
-/// word). A bare / primitive-`this` call of such a face runs the
-/// adapter with a null receiver instead of the this-undefined
-/// TypeError — ES §10.2.1.2 runs a this-free body regardless of the
-/// thisArgument. Bit 6 is Tag::Closure-private (disjoint-by-tag
-/// reuse of the DynObj NULL_PROTO bit).
+/// Tag::Closure reified class-method face whose mono body never reads
+/// its receiver (the compiler proves `__this` unused at the SSA level
+/// and bakes the bit through the MethodMeta flags word). A bare /
+/// primitive-`this` call of such a face runs the adapter with a null
+/// receiver instead of the this-undefined TypeError — ES §10.2.1.2 runs
+/// a this-free body regardless of the thisArgument. Bit 6 is
+/// Tag::Closure-private (disjoint-by-tag reuse of the DynObj NULL_PROTO
+/// bit).
 pub const FLAG_CLASS_METHOD_THIS_FREE: u16 = 1 << 6;
 /// Tag::Closure cell of an object literal's accessor whose body runs
 /// correctly under ANY receiver: it never reads `this`, or its boxed
@@ -211,24 +204,24 @@ pub const FLAG_CLASS_METHOD_THIS_FREE: u16 = 1 << 6;
 /// entry); both say the body may run against any receiver.
 pub const FLAG_CLOSURE_ANY_RECEIVER: u16 = 1 << 6;
 /// `Tag::Arr` cell whose logical `len` exceeds its materialized slot
-/// extent (RFC 20260810-arr-sparse-grow) — `arr.length = N` past the
-/// dense limit writes only the length field (§10.4.2.4 grow is
-/// O(1); the tail is implicit holes with no storage, no shadow
-/// entries). Invariant while set: the deque head is 0 and the
-/// materialized extent equals `cap` (the sparse transition compacts
-/// the head and trims the buffer), so `min(len, cap)` is the bound
-/// every slot-buffer walk must use instead of `len`
+/// extent — `arr.length = N` past the dense limit writes only the
+/// length field (§10.4.2.4 grow is O(1); the tail is implicit holes
+/// with no storage, no shadow entries). Invariant while set: the deque
+/// head is 0 and the materialized extent equals `cap` (the sparse
+/// transition compacts the head and trims the buffer), so
+/// `min(len, cap)` is the bound every slot-buffer walk must use instead
+/// of `len`
 /// (torajs-arr `layout::arr_live_extent`). Only ever set on a
-/// [`FLAG_ARR_ANY`] cell — typed arrays keep the materializing grow,
-/// so the typed static load/store emit never meets a sparse tail.
-/// Bit 6 is Tag::Arr-private (disjoint-by-tag reuse of the DynObj
-/// NULL_PROTO / Closure this-free bit).
+/// [`FLAG_ARR_ANY`] cell — typed arrays keep the materializing grow, so
+/// the typed static load/store emit never meets a sparse tail. Bit 6 is
+/// Tag::Arr-private (disjoint-by-tag reuse of the DynObj NULL_PROTO /
+/// Closure this-free bit).
 pub const FLAG_ARR_SPARSE_TAIL: u16 = 1 << 6;
 /// A [`FLAG_ARR_ANY`] cell may hold a HOLE: an element slot whose value
 /// is the reserved NaN-box encoding `0` (no value encodes to it — the
 /// f64 offset puts `+0.0` at `0x0007_…`, and `nan_box_is_cell_like(0)`
 /// is false, so rc / drop / cycle walks already pass over it). A hole is
-/// not an own property: HasProperty answers false, [[Get]] continues to
+/// not an own property: HasProperty answers false, \[\[Get\]\] continues to
 /// the prototype, enumeration and the HasProperty-gated methods skip it,
 /// and a store simply overwrites it. The same representation JSC uses
 /// (an empty `JSValue()` in contiguous storage).
@@ -245,21 +238,20 @@ pub const FLAG_ARR_SPARSE_TAIL: u16 = 1 << 6;
 /// `FLAG_ARR_ANY` cell.
 pub const FLAG_ARR_ANY_HOLEY: u16 = 1 << 10;
 /// `Tag::Arr` cell carries at least one array index with non-default
-/// property attributes (RFC 20260712-arr-exotic-define chunk B) — set
-/// by `Object.defineProperty(arr, index, desc)` when the resulting
-/// per-index flags differ from the implicit `{writable: true,
-/// enumerable: true, configurable: true}`. The flags live as shadow
-/// entries (canonical index key, value slot dead) in the array's
-/// expando props dynobj; readers (gOPD / element writes / delete)
-/// fast-path on this bit staying clear. Bit 15 is Tag::Arr-private.
+/// property attributes — set by `Object.defineProperty(arr, index,
+/// desc)` when the resulting per-index flags differ from the implicit
+/// `{writable: true, enumerable: true, configurable: true}`. The flags
+/// live as shadow entries (canonical index key, value slot dead) in the
+/// array's expando props dynobj; readers (gOPD / element writes /
+/// delete) fast-path on this bit staying clear. Bit 15 is
+/// Tag::Arr-private.
 pub const FLAG_ARR_EXOTIC_INDEX: u16 = 1 << 15;
 /// `Tag::Obj` class instance carries at least one DECLARED field with
-/// non-default property attributes (RFC
-/// 20260806-declared-field-redefine) — the exact mirror of
+/// non-default property attributes — the exact mirror of
 /// [`FLAG_ARR_EXOTIC_INDEX`] one tag over, down to the mechanism: the
-/// attributes live as a shadow entry (field-name key, value slot
-/// dead) in the instance's `+24` expando dict, and readers fast-path
-/// on this bit staying clear.
+/// attributes live as a shadow entry (field-name key, value slot dead)
+/// in the instance's `+24` expando dict, and readers fast-path on this
+/// bit staying clear.
 ///
 /// Deliberately NOT raised by an expando write — see
 /// [`FLAG_OBJ_EXPANDO`], which is a different question asked by
@@ -275,9 +267,8 @@ pub const FLAG_ARR_EXOTIC_INDEX: u16 = 1 << 15;
 /// Arr's exotic-index bit and Closure's `prototype` bit).
 pub const FLAG_OBJ_EXOTIC_FIELD: u16 = 1 << 15;
 /// `Tag::Obj` class instance owns at least one key its layout never
-/// mentions — a dynamic property (RFC 20260714-struct-dynamic-props),
-/// whether written as `o.k = v` through the `any` lane or defined
-/// through `Object.defineProperty`.
+/// mentions — a dynamic property, whether written as `o.k = v` through
+/// the `any` lane or defined through `Object.defineProperty`.
 ///
 /// The readers are the surfaces that unfold a compile-time member
 /// list: they answer only what the layout declares, which stops being
@@ -289,13 +280,13 @@ pub const FLAG_OBJ_EXOTIC_FIELD: u16 = 1 << 15;
 /// Bit 12 is Tag::Obj-private (disjoint-by-tag with Arr's element-kind
 /// field at 10-12 and the Closure / DynObj bits at 10-11).
 pub const FLAG_OBJ_EXPANDO: u16 = 1 << 12;
-/// `Tag::Obj` instance carries a user [[Prototype]] (RFC
-/// 20260920-struct-user-proto) — `Object.setPrototypeOf(inst, p)` or a
-/// newTarget whose `prototype` is not the class's own. The link lives
-/// where a function value keeps its own (405-01): the `\x00proto`
-/// entry of the lazy props dynobj at +24, an explicit null as that
-/// dict's NULL_PROTO bit. Proto readers test this bit before the class
-/// tag, so an instance never re-parented pays one masked compare.
+/// `Tag::Obj` instance carries a user \[\[Prototype\]\] —
+/// `Object.setPrototypeOf(inst, p)` or a newTarget whose `prototype` is
+/// not the class's own. The link lives where a function value keeps its
+/// own: the `\x00proto` entry of the lazy props dynobj at +24, an
+/// explicit null as that dict's NULL_PROTO bit. Proto readers test this
+/// bit before the class tag, so an instance never re-parented pays one
+/// masked compare.
 ///
 /// Bit 6 is Tag::Obj-private (disjoint-by-tag with DynObj's NULL_PROTO
 /// bit, which says the same thing about the dict itself).
@@ -305,21 +296,19 @@ pub const FLAG_OBJ_USER_PROTO: u16 = 1 << 6;
 /// (bit `i` = layout slot `i`), not a private-element cursor. Bit 11
 /// is Tag::Obj-private. Protocol: torajs-meta `struct_absent`.
 pub const FLAG_OBJ_ABSENT_FIELD: u16 = 1 << 11;
-/// `Tag::Arr` `length` property lock (RFC 20260712-arr-exotic-define
-/// chunk D) — `Object.defineProperty(arr, "length", {writable:
-/// false})` sets it; every later length mutation (assign / define /
-/// fresh-index append through defineProperty) throws. §10.4.2.4 makes
-/// the lock one-way (non-configurable length can never regain
-/// writability). Bit 7 is Tag::Arr-private (disjoint-by-tag reuse of
-/// Tag::Obj's [`FLAG_ERROR`]).
+/// `Tag::Arr` `length` property lock — `Object.defineProperty(arr,
+/// "length", {writable: false})` sets it; every later length mutation
+/// (assign / define / fresh-index append through defineProperty)
+/// throws. §10.4.2.4 makes the lock one-way (non-configurable length
+/// can never regain writability). Bit 7 is Tag::Arr-private
+/// (disjoint-by-tag reuse of Tag::Obj's [`FLAG_ERROR`]).
 pub const FLAG_ARR_LENGTH_RO: u16 = 1 << 7;
-/// `Tag::Closure` cell minted from an `async` function form (RFC
-/// 20260721-builtin-method-reflection 刀 4+9) — its `.constructor`
-/// reflects %AsyncFunction% and the fn owns NO `prototype` property
-/// (§27.7.2.2: async functions are not constructors). Stamped by the
-/// compiler's closure-env alloc off the parser's async side-channels.
-/// Bit 7 is Tag::Closure-private (disjoint-by-tag reuse of
-/// [`FLAG_ERROR`] / [`FLAG_ARR_LENGTH_RO`]).
+/// `Tag::Closure` cell minted from an `async` function form — its
+/// `.constructor` reflects %AsyncFunction% and the fn owns NO
+/// `prototype` property (§27.7.2.2: async functions are not
+/// constructors). Stamped by the compiler's closure-env alloc off the
+/// parser's async side-channels. Bit 7 is Tag::Closure-private
+/// (disjoint-by-tag reuse of [`FLAG_ERROR`] / [`FLAG_ARR_LENGTH_RO`]).
 pub const FLAG_FN_ASYNC: u16 = 1 << 7;
 /// `Tag::Closure` cell minted from a PLAIN `function` form (decl or
 /// expression — not arrow / async / generator) — it owns a lazily
@@ -328,10 +317,9 @@ pub const FLAG_FN_ASYNC: u16 = 1 << 7;
 /// Bit 15 is Tag::Closure-private (disjoint-by-tag reuse of
 /// [`FLAG_ARR_EXOTIC_INDEX`]).
 pub const FLAG_FN_PROTO: u16 = 1 << 15;
-/// `Tag::Closure` cell that is a GENERATOR factory (RFC 20260721
-/// 刀 2) — its [[Prototype]] is `%GeneratorFunction.prototype%`
-/// (§27.3; the torajs-meta genfn trio), not %Function.prototype%;
-/// combined with [`FLAG_FN_ASYNC`] it marks an async generator
-/// (§27.4). Bit 3 is Tag::Closure-private (disjoint-by-tag reuse of
-/// [`FLAG_ARR_ANY`]).
+/// `Tag::Closure` cell that is a GENERATOR factory — its
+/// \[\[Prototype\]\] is `%GeneratorFunction.prototype%` (§27.3; the
+/// torajs-meta genfn trio), not %Function.prototype%; combined with
+/// [`FLAG_FN_ASYNC`] it marks an async generator (§27.4). Bit 3 is
+/// Tag::Closure-private (disjoint-by-tag reuse of [`FLAG_ARR_ANY`]).
 pub const FLAG_FN_GENERATOR: u16 = 1 << 3;

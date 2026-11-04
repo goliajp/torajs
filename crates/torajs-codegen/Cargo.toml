@@ -15,16 +15,9 @@ publish = false
 workspace = true
 
 [dependencies]
-torajs-anyvalue = { path = "../torajs-anyvalue" }
-# Array cell layout the inline push arm reads.
-torajs-arr = { path = "../torajs-arr" }
+# Heap header, tags and flags, NaN-box encoding, cell offsets and the
+# TLAB geometry the inline sequences bake in.
+torajs-abi = { path = "../torajs-abi" }
 torajs-core = { path = "../torajs-core" }
-torajs-mmalloc = { path = "../torajs-mmalloc" }
-# Promise cell layout and header bits the inline release arm reads.
-torajs-promise = { path = "../torajs-promise" }
-torajs-rc = { path = "../torajs-rc" }
-# Str header layout and the short-literal immediates the inline
-# append arm reads.
-torajs-str = { path = "../torajs-str" }
 # Instruction encodings of the x86-64 emitters.
 torajs-x86 = { path = "../torajs-x86" }

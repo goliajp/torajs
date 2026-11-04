@@ -29,7 +29,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use torajs_mmalloc::size_class::bucket_for;
+use torajs_abi::tlab::bucket_for;
 
 use crate::ast::PropKey;
 use crate::ssa::{FuncId, InstKind, Module, Operand, Type, ValueId};

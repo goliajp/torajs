@@ -42,12 +42,6 @@ unsafe extern "C" {
     fn __torajs_split_block_free_push(p: *mut u8);
 }
 
-/// Array cap slot offset (mirrors C macro `__TORAJS_ARR_HDR_CAP_OFF`).
-/// Same byte offset as [`layout::ARR_CAP_OFF`] but kept here as a `u8`-
-/// indexed read since cap was shrunk to u32 in T-13.5 (high 32 bits =
-/// head_offset).
-pub(crate) const ARR_CAP_LOW32_OFF: usize = 16;
-
 /// Block size for cap-N regular `Array<T>`: 40-byte cell + 8 bytes
 /// per inline slot.
 #[inline]
@@ -86,7 +80,7 @@ pub unsafe extern "C" fn __torajs_arr_alloc_pooled(cap: u64) -> *mut u8 {
     unsafe {
         init_header(p);
         // cap (u32)
-        *(p.add(ARR_CAP_LOW32_OFF) as *mut u32) = cap as u32;
+        *(p.add(crate::layout::ARR_CAP_OFF) as *mut u32) = cap as u32;
         // B1 — data pointer starts self-referential (inline slots).
         *(p.add(ARR_DATA_PTR_OFF) as *mut *mut u8) = p.add(ARR_CELL_SIZE);
     }
@@ -107,7 +101,7 @@ unsafe fn init_header(p: *mut u8) {
         *(p.add(6) as *mut u16) = 0;
         *(p.add(ARR_LEN_OFF) as *mut u64) = 0;
         // head_offset (u32, T-13.5), beside the cap
-        *(p.add(ARR_CAP_LOW32_OFF + 4) as *mut u32) = 0;
+        *(p.add(crate::layout::ARR_CAP_OFF + 4) as *mut u32) = 0;
         // Round 4 chunk 5a — inline props_dynobj slot initialized to
         // NULL. Set by arrprops_set (chunk 5b+) on first `arr.x = v`.
         *(p.add(ARR_PROPS_OFF) as *mut u64) = 0;
@@ -174,7 +168,8 @@ pub unsafe extern "C" fn __torajs_arr_free(p: *mut c_void) {
     // under-allocate. It is kept with its buffer for an empty array
     // instead, or released together with it.
     if !unsafe { arr_data_is_inline(p as *const u8) } {
-        let cap = unsafe { *((p as *const u8).add(ARR_CAP_LOW32_OFF) as *const u32) } as u64;
+        let cap =
+            unsafe { *((p as *const u8).add(crate::layout::ARR_CAP_OFF) as *const u32) } as u64;
         if cap <= SPILLED_CAP_MAX
             && (header.flags & FLAG_ARR_ANY) == 0
             && push_spilled(p as *mut u8)
@@ -188,7 +183,7 @@ pub unsafe extern "C" fn __torajs_arr_free(p: *mut c_void) {
     // Read cap (low 32 bits at offset 16). Pool only accepts
     // regular Array<T> — Array<Any> blocks bypass it (historic
     // stride-mismatch rule, kept as-is).
-    let cap = unsafe { *((p as *const u8).add(ARR_CAP_LOW32_OFF) as *const u32) } as u64;
+    let cap = unsafe { *((p as *const u8).add(crate::layout::ARR_CAP_OFF) as *const u32) } as u64;
     let count = crate::pool::current_count();
     if cap <= POOL_CAP_MAX
         && count < POOL_SLOTS

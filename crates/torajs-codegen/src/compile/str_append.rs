@@ -9,9 +9,11 @@
 //! (so its capacity sits in the header), of the literal's width, with
 //! room left — and hands everything else to the kernel unchanged.
 
+use torajs_abi::str::{
+    LIT_META_LEN_MASK, LIT_META_LEN_SHIFT, STR_FLAG_HAS_CAPACITY, STR_FLAG_IS_ASCII,
+    STR_FLAG_IS_LATIN1,
+};
 use torajs_core::ssa::{FuncId, InstKind, Module, Operand};
-use torajs_str::concat_lit::{LIT_META_LEN_MASK, LIT_META_LEN_SHIFT};
-use torajs_str::layout::{STR_FLAG_HAS_CAPACITY, STR_FLAG_IS_ASCII, STR_FLAG_IS_LATIN1};
 
 const APPEND_LIT_NAME: &str = "__torajs_str_append_lit";
 

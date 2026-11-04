@@ -17,12 +17,7 @@ use torajs_rc::{ARR_ELEM_KIND_MASK, ARR_KIND_HEAP, FLAG_ARR_ANY, HeapHeader};
 use crate::any::{ANY_HEAP, ANY_UNDEF};
 use crate::any_typed_bridge::{coerce_raw_scalar, kind_to_any_tag};
 use crate::grow::{grow_data_buffer, grown_cap};
-use crate::layout::{ARR_LEN_OFF, TAG_ARR, arr_data};
-
-/// T-13.5 packed cap (u32) + head_offset (u32) at offset 16 —
-/// mirrors `transform.rs` / `slice.rs`.
-const ARR_CAP_LOW32_OFF: usize = 16;
-const ARR_HEAD_OFF: usize = 20;
+use crate::layout::{ARR_HEAD_OFF, ARR_LEN_OFF, TAG_ARR, arr_data};
 
 unsafe extern "C" {
     /// Cross-tier — torajs-rc. NaN-box-safe refcount bump (no-ops
@@ -417,7 +412,7 @@ pub unsafe extern "C" fn __torajs_arr_any_splice(
         let diff = item_count - actual_delete;
         let new_len = len + diff;
         if diff > 0 {
-            let cap = *(arr.add(ARR_CAP_LOW32_OFF) as *const u32) as i64;
+            let cap = *(arr.add(crate::layout::ARR_CAP_OFF) as *const u32) as i64;
             if new_len > cap {
                 grow_data_buffer(arr, grown_cap(cap as u64).max(new_len as u64));
             }

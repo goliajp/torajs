@@ -11,10 +11,7 @@
 
 use core::ffi::c_void;
 
-use crate::layout::{ARR_LEN_OFF, arr_data};
-
-/// Cap slot (low 32 bits) + head_offset (high 32) live at offset 16.
-const ARR_HEAD_OFF: usize = 20;
+use crate::layout::{ARR_HEAD_OFF, ARR_LEN_OFF, arr_data};
 
 /// Pointer to logical slot 0 — folds head_offset into the math so
 /// callers see a contiguous logical array regardless of T-13.5 deque

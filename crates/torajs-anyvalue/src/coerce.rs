@@ -20,7 +20,7 @@
 
 use std::ffi::c_void;
 
-use torajs_rc::{__torajs_rc_inc, AnySlotTag, HeapHeader, Tag};
+use torajs_rc::{__torajs_rc_inc, AnySlotTag, HeapHeader, HeapHeaderRc, Tag};
 
 use crate::{
     __torajs_bool_to_str, __torajs_f64_to_str, __torajs_i64_to_str, __torajs_null_to_str,

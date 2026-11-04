@@ -36,15 +36,11 @@ mod quarantine;
 pub use quarantine::UAF_POISON;
 use quarantine::quarantine;
 
-/// Row length at which a push spills. A power of two, so the inline
-/// template tests one bit; a row's length never exceeds it.
-pub const SPILL_AT: usize = 256;
-
-/// Byte offset inside a free block where every free list keeps its
-/// link: the rows, the spans' local lists and their atomic lists.
-/// Past the block's first word, so a block's header word is left as
-/// the program last wrote it.
-pub const FREE_LINK_OFF: usize = 8;
+// The row geometry the compiler's inline pop / push bakes in is
+// defined in torajs-abi; the structs below are checked against it.
+pub use torajs_abi::tlab::{
+    FREE_LINK_OFF, SPILL_AT, TLAB_ROW_LEN_OFF, TLAB_ROW_STRIDE, TLAB_ROWS_OFFSET,
+};
 
 /// One class's stack of free blocks.
 #[repr(C)]
@@ -79,19 +75,9 @@ pub struct TlabCache {
     pub(crate) kept_pages: usize,
 }
 
-/// Byte offset of `rows`: the first field.
-pub const TLAB_ROWS_OFFSET: usize = 0;
-
-/// Bytes per row.
-pub const TLAB_ROW_STRIDE: usize = size_of::<Row>();
-
-/// Byte offset of `len` inside a row; `head` is at 0.
-pub const TLAB_ROW_LEN_OFF: usize = size_of::<*mut u8>();
-
-const _: () = assert!(TLAB_ROW_STRIDE == 16);
-const _: () = assert!(SPILL_AT.is_power_of_two());
-// every row is one ldp / stp signed offset from the cache
-const _: () = assert!((N_CLASSES - 1) * TLAB_ROW_STRIDE <= 504);
+const _: () = assert!(core::mem::offset_of!(TlabCache, rows) == TLAB_ROWS_OFFSET);
+const _: () = assert!(size_of::<Row>() == TLAB_ROW_STRIDE);
+const _: () = assert!(core::mem::offset_of!(Row, len) == TLAB_ROW_LEN_OFF);
 
 /// A row held outside the cache by [`TlabCache::lift`]: a loop that
 /// frees many blocks of one class pushes here without reloading and

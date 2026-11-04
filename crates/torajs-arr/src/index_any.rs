@@ -25,9 +25,7 @@ use torajs_rc::{
     HeapHeader,
 };
 
-use crate::layout::{ARR_LEN_OFF, arr_data};
-
-const ARR_HEAD_OFF: usize = 20;
+use crate::layout::{ARR_HEAD_OFF, ARR_LEN_OFF, arr_data};
 
 unsafe extern "C" {
     /// Cross-tier — torajs-anyvalue NaN-box pack. Tag scheme:

@@ -3,10 +3,9 @@
 
 use core::mem::offset_of;
 
-use torajs_arr::grow::{ARR_HDR_CAP_OFF, ARR_HDR_HEAD_OFF, ARR_HDR_LEN_OFF};
-use torajs_arr::layout::ARR_DATA_PTR_OFF;
+use torajs_abi::arr::{ARR_CAP_OFF, ARR_DATA_PTR_OFF, ARR_HEAD_OFF, ARR_LEN_OFF};
+use torajs_abi::{FLAG_ARR_LENGTH_RO, FLAG_FROZEN, FLAG_NON_EXTENSIBLE, FLAG_SEALED, HeapHeader};
 use torajs_core::ssa::{Function, Inst, InstKind};
-use torajs_rc::{FLAG_ARR_LENGTH_RO, FLAG_FROZEN, FLAG_NON_EXTENSIBLE, FLAG_SEALED, HeapHeader};
 
 use super::rc_dec::{Fix, patch, place, store};
 use super::{
@@ -21,9 +20,9 @@ use crate::reg::Reg;
 use crate::regalloc::Assignment;
 use crate::reloc::Reloc;
 
-const LEN_OFF: u32 = ARR_HDR_LEN_OFF as u32;
-const CAP_OFF: u32 = ARR_HDR_CAP_OFF as u32;
-const HEAD_OFF: u32 = ARR_HDR_HEAD_OFF as u32;
+const LEN_OFF: u32 = ARR_LEN_OFF as u32;
+const CAP_OFF: u32 = ARR_CAP_OFF as u32;
+const HEAD_OFF: u32 = ARR_HEAD_OFF as u32;
 const DATA_OFF: u32 = ARR_DATA_PTR_OFF as u32;
 
 const FLAGS_SHIFT: u32 = offset_of!(HeapHeader, flags) as u32 * 8;

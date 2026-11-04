@@ -1,0 +1,19 @@
+[package]
+name = "torajs-abi"
+description = "Heap object layout shared by the torajs compiler and runtime: the 8-byte heap header, type tags and header flags, the NaN-boxed value encoding, per-type field offsets and the thread-local allocation cache geometry. Constants and `const fn`s only. `no_std`, no allocator, 0 dependencies."
+keywords = ["abi", "layout", "nan-boxing", "torajs", "no-std"]
+categories = ["data-structures", "no-std", "no-std::no-alloc"]
+readme = "README.md"
+documentation = "https://docs.rs/torajs-abi"
+rust-version = "1.85"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

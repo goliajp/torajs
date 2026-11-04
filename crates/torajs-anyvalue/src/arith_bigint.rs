@@ -16,7 +16,7 @@
 
 use std::ffi::c_void;
 
-use torajs_rc::AnySlotTag;
+use torajs_rc::{AnySlotTag, HeapHeaderRc};
 
 use crate::arith_bitwise::BitwiseOp;
 use crate::loose_eq::bigint_ffi;

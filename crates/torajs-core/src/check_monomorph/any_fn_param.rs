@@ -139,7 +139,7 @@ pub(super) fn widen(c: &mut Checker, ast: &mut Ast, spec: &mut Stmt, key: &[Stri
     }
     let moved = moved_defaults(ast, name, params, &marked);
     crate::ast::apply_args_materialize::guard_widened_defaults(ast, params, body, &marked, &moved);
-    if let Some(Type::Function(ptys, _)) = sig.as_deref_mut() {
+    if let Some(Type::Function(ptys, _)) = sig {
         for j in marked.iter().chain(moved.iter().map(|(j, _)| j)) {
             if let Some(i) = visible.iter().position(|v| v == j)
                 && let Some(t) = ptys.get_mut(i)

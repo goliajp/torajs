@@ -60,7 +60,7 @@ pub(super) unsafe fn cached_static_key(slot: &AtomicPtr<c_void>, bytes: &[u8]) -
     // Stamp FLAG_STATIC_LITERAL so rc_inc / rc_dec / str_drop all
     // no-op on this header — the slot becomes immortal. HeapHeader
     // layout: refcount u32 @0, type_tag u16 @4, flags u16 @6
-    // (see torajs_rc::lib.rs `pub struct HeapHeader`).
+    // (`torajs_abi::HeapHeader`).
     unsafe {
         let flags_ptr = (fresh as *mut u8).add(6) as *mut u16;
         *flags_ptr |= FLAG_STATIC_LITERAL;

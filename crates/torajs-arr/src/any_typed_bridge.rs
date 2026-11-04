@@ -28,12 +28,7 @@ use torajs_rc::{
 
 use crate::any::{ANY_HEAP, ANY_SLOT_BYTES, ANY_UNDEF, slot_anyvalue_ptr};
 use crate::grow::{grow_data_buffer, grown_cap};
-use crate::layout::{ARR_LEN_OFF, arr_data};
-
-/// Head-offset slot (matches `any.rs` / `index_any.rs`).
-const ARR_HEAD_OFF: usize = 20;
-/// Cap slot offset (matches `any.rs`).
-const ARR_CAP_LOW32_OFF: usize = 16;
+use crate::layout::{ARR_HEAD_OFF, ARR_LEN_OFF, arr_data};
 
 unsafe extern "C" {
     /// Cross-tier — torajs-anyvalue NaN-box pack. Tag scheme:
@@ -398,7 +393,7 @@ pub unsafe extern "C" fn __torajs_arr_extend_typed_into_any(
         if src_len == 0 {
             return dst;
         }
-        let cap = *(dst.add(ARR_CAP_LOW32_OFF) as *const u32);
+        let cap = *(dst.add(crate::layout::ARR_CAP_OFF) as *const u32);
         let needed = dst_len + src_len;
         if needed > cap as u64 {
             grow_data_buffer(dst, grown_cap(cap as u64).max(needed));

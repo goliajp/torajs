@@ -17,7 +17,7 @@
 
 use core::ffi::{c_char, c_void};
 
-use torajs_rc::{ARR_ELEM_KIND_SHIFT, ARR_KIND_HEAP, FLAG_ARR_ANY, HeapHeader};
+use torajs_rc::{ARR_ELEM_KIND_SHIFT, ARR_KIND_HEAP, FLAG_ARR_ANY, HeapHeader, HeapHeaderRc};
 
 use crate::any::slot_anyvalue_ptr;
 use crate::any_typed_bridge::coerce_raw_scalar;

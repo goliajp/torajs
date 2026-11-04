@@ -5,12 +5,26 @@ use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId};
 
-use super::{Install, mk, val};
+use super::{Install, Lanes, mk, val};
 use crate::float_demote::cfg::{remap_term_operand, retarget_edge, successors};
 use crate::float_demote::push_value;
 use crate::slot_forward::rewrite_operands;
 
 impl Install<'_> {
+    /// The box the lanes stand for.
+    fn rebox(&self, func: &mut Function, l: Lanes, out: &mut Vec<Inst>) -> ValueId {
+        let bi = push_value(&mut func.values, Type::Any);
+        out.push(mk(bi, InstKind::BoxInt32(val(l.i))));
+        let bf = push_value(&mut func.values, Type::Any);
+        out.push(mk(bf, InstKind::BoxF64(val(l.f))));
+        let s = push_value(&mut func.values, Type::Any);
+        out.push(mk(
+            s,
+            InstKind::Select(Type::Any, val(l.b), val(bi), val(bf)),
+        ));
+        s
+    }
+
     /// A block on an edge into the slow part: the web cells the
     /// target reads are boxed back, every copied value it reads is
     /// written to its own id.

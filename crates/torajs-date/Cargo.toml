@@ -22,6 +22,8 @@ workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
+# Heap header, tags, flags and cell layout shared with the compiler.
+torajs-abi = { path = "../torajs-abi" }
 # 0 external Cargo deps. libc localtime_r / mktime are OS-level system
 # fns (declared inline via `extern "C"`). The wall-clock source is a
 # direct `gettimeofday` syscall via the workspace `torajs-syscall`

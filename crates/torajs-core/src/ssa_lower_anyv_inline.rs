@@ -2,7 +2,7 @@
 //! emitted as SSA, with the runtime helper kept as the slow arm for
 //! every encoding the fast arm does not cover.
 
-use torajs_anyvalue::nanbox::{TAG_BIT_TYPE_OTHER, TAG_TYPE_NUMBER, TOP_16_MASK};
+use torajs_abi::nanbox::{TAG_BIT_TYPE_OTHER, TAG_TYPE_NUMBER, TOP_16_MASK};
 
 use crate::ssa::{BinOp, BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;

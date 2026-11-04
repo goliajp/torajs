@@ -13,9 +13,7 @@ use core::ffi::c_void;
 use crate::join_enc::{
     STR_DATA_OFF, alloc_join_out, emit_units, str_data, str_is_latin1, str_units,
 };
-use crate::layout::{ARR_LEN_OFF, arr_data};
-
-const ARR_HEAD_OFF: usize = 20;
+use crate::layout::{ARR_HEAD_OFF, ARR_LEN_OFF, arr_data};
 
 // Substr layout comes from its defining crate (it used to be three
 // mirrored constants here). `len` / `offset` are code-unit values

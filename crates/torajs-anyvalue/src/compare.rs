@@ -16,7 +16,7 @@
 
 use std::cmp::Ordering;
 
-use torajs_rc::{HeapHeader, Tag};
+use torajs_rc::{HeapHeader, HeapHeaderRc, Tag};
 
 use crate::coerce::any_to_number;
 use crate::{AnySlotTag, STR_HDR_SIZE};

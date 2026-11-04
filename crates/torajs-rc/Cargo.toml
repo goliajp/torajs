@@ -1,6 +1,6 @@
 [package]
 name = "torajs-rc"
-description = "Universal heap-header + non-atomic refcount for torajs runtime. 8-byte aligned `{ refcount: u32, type_tag: u16, flags: u16 }` header at offset 0 of every refcounted heap value. Single-threaded inc/dec with NULL pass-through, STATIC_LITERAL flag bypass, and WeakRef-on-zero hook. A std crate (see lib.rs for why not no_std), 0 runtime deps."
+description = "Non-atomic refcount for the torajs runtime over the torajs-abi heap header (`{ refcount: u32, type_tag: u16, flags: u16 }` at offset 0 of every refcounted heap value). Single-threaded inc/dec with NULL pass-through, STATIC_LITERAL flag bypass, and WeakRef-on-zero hook. A std crate (see lib.rs for why not no_std)."
 keywords = ["refcount", "rc", "torajs", "heap", "no-std"]
 categories = ["memory-management", "no-std"]
 readme = "README.md"
@@ -25,6 +25,8 @@ workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
+# Heap header, tags, flags and cell layout shared with the compiler.
+torajs-abi = { path = "../torajs-abi" }
 
 [dev-dependencies]
 torajs-bench = { path = "../torajs-bench" }

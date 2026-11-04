@@ -24,19 +24,15 @@ path = "src/lib.rs"
 # embeds, and the edges that build them first, belong to
 # torajs-runtime-image; nothing here orders a staticlib.
 #
-# Size classes and the TLAB poison word: SSA lowering emits inline
-# TLAB.pop / push at user-binary alloc / free call sites.
-torajs-mmalloc = { path = "../torajs-mmalloc" }
+# Heap header layout, NaN-box encoding, cell offsets, size classes and
+# the TLAB poison word the lowering bakes into IR.
+torajs-abi = { path = "../torajs-abi" }
 # f64 to string: the canonical spelling of a numeric property key.
 torajs-fmt = { path = "../torajs-fmt" }
 # HeapHeader layout and the tag and flag constants.
 torajs-rc = { path = "../torajs-rc" }
-# NaN-boxed AnyValue encoding constants.
-torajs-anyvalue = { path = "../torajs-anyvalue" }
-# Str / Substr layout constants and language-tag validation.
+# Language-tag validation.
 torajs-str = { path = "../torajs-str" }
-# Dynamic-property object layout, accessor and global-cell constants.
-torajs-dynobj = { path = "../torajs-dynobj" }
 # TypedArray kind names.
 torajs-buffer = { path = "../torajs-buffer" }
 # RegExp literals are parsed, checked and compiled to their matcher

@@ -22,6 +22,8 @@ workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
+# Heap header, tags, flags and cell layout shared with the compiler.
+torajs-abi = { path = "../torajs-abi" }
 # Only workspace-crate deps (0 external deps preserved). torajs-syscall
 # is the metal syscall substrate — used by the no_std error paths
 # (stderr write + exit/abort) so the crate carries no libc dependency.

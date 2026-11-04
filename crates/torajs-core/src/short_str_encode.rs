@@ -1,41 +1,9 @@
-//! Step 8d — compile-time ShortStr u64 encoder.
-//!
-//! Bit-identical dual of `torajs_anyvalue::nanbox::try_box_short_str`.
-//! Inlined inside `torajs-core` (rather than `use`'d from
-//! torajs-anyvalue) so this codegen-time path does not pull
-//! torajs-anyvalue's rlib into the libtorajs_embed cdylib link,
-//! which would otherwise force the compile-driver dylib to also
-//! resolve every `pub extern "C"` runtime symbol in torajs-anyvalue
-//! (`__torajs_str_alloc_pooled`, `__torajs_throw_*`, the print_*
-//! shims, etc.) — symbols only the AOT'd user binary needs, not the
-//! compile pipeline.
-//!
-//! Encoding is part of the NaN-box ABI spec:
-//! top16 = `0x0001` + 8-bit len + 5 × 8-bit little-endian payload.
-//! Must stay byte-equal with the canonical encoder in
-//! `torajs_anyvalue::nanbox`.
+//! Compile-time short-string NaN-box encoding: the runtime's encoder,
+//! read from the shared layout crate so the two cannot drift.
 
-/// NaN-box top-16 marker for ShortStr-encoded `AnyValue`. Mirrors
-/// `torajs_anyvalue::nanbox::SHORT_STR_TAG`.
-pub const SHORT_STR_TAG: u64 = 0x0001_0000_0000_0000;
-
-/// Maximum inline byte payload for ShortStr. Mirrors
-/// `torajs_anyvalue::nanbox::SHORT_STR_CAP`.
-pub const SHORT_STR_CAP: usize = 5;
-
-/// Try to encode a byte slice as a ShortStr u64 at compile time.
-/// Returns `None` when `bytes.len() > SHORT_STR_CAP` — caller falls
-/// back to the runtime heap-alloc + `any_box` path.
-pub fn encode_short_str_literal(bytes: &[u8]) -> Option<u64> {
-    if bytes.len() > SHORT_STR_CAP {
-        return None;
-    }
-    let mut payload: u64 = 0;
-    for (i, &b) in bytes.iter().enumerate() {
-        payload |= (b as u64) << (i * 8);
-    }
-    Some(SHORT_STR_TAG | ((bytes.len() as u64) << 40) | payload)
-}
+pub use torajs_abi::nanbox::{
+    SHORT_STR_CAP, SHORT_STR_TAG, try_box_short_str as encode_short_str_literal,
+};
 
 #[cfg(test)]
 mod tests {

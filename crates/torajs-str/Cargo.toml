@@ -23,6 +23,8 @@ workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
+# Heap header, tags, flags and cell layout shared with the compiler.
+torajs-abi = { path = "../torajs-abi" }
 # Universal heap header + refcount primitives + Tag::Str + the
 # FLAG_STATIC_LITERAL bit that the free path consults to bypass
 # .rodata Str blocks. Pulled in as a normal rlib dep.

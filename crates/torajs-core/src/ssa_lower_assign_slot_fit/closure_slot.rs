@@ -68,7 +68,7 @@ pub(crate) fn any_into_undefable_closure(
     let bits = ctx
         .f
         .append_inst(cb, InstKind::PtrToInt(v), Type::I64, None);
-    let undef = torajs_anyvalue::nanbox::VALUE_UNDEFINED as i64;
+    let undef = torajs_abi::nanbox::VALUE_UNDEFINED as i64;
     let is_undef = ctx.cmp(IPred::Eq, Operand::Value(bits), Operand::ConstI64(undef));
     let cell = ctx
         .str_undef_sentinel_for(slot_ty)
@@ -83,7 +83,7 @@ pub(crate) fn any_into_undefable_closure(
         Operand::Value(bits),
         "__fn_undef_word",
     );
-    let null = torajs_anyvalue::nanbox::VALUE_NULL as i64;
+    let null = torajs_abi::nanbox::VALUE_NULL as i64;
     let is_null = ctx.cmp(IPred::Eq, Operand::Value(bits), Operand::ConstI64(null));
     let picked = ctx.select_i64(is_null, Operand::ConstI64(0), picked, "__fn_null_word");
     let cb = ctx.cur_block;

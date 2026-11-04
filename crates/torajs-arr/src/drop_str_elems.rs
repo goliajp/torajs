@@ -25,7 +25,7 @@ use core::ffi::c_void;
 
 use torajs_rc::{
     ARR_KIND_UNSET, DropPolicy, FLAG_ARR_ANY, FLAG_SPLIT_BLOCK, FLAG_STATIC_LITERAL,
-    FLAG_SUBCLASSED, HeapHeader,
+    FLAG_SUBCLASSED, HeapHeader, HeapHeaderRc,
 };
 use torajs_str::substr::{FLAG_SUBSTR_INLINE, FLAG_SUBSTR_VIEW, SUBSTR_PARENT_OFF};
 

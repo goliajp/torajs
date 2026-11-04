@@ -78,24 +78,21 @@
 //! bool / null / undef) are NaN-encoded per the AnyValue ABI. Decode
 //! and encode through [`crate::nanbox`].
 
-/// Universal heap header size (`{ refcount: u32, type_tag: u16, flags: u16 }`).
-pub const HEAP_HEADER_SIZE: usize = 8;
-
-/// Header-cell allocation size — heap header (8) +
-/// count/cap/entries_len/entries_cap (4 × u32) + store pointer (8).
-/// Fixed for the object's lifetime; the address never changes.
-pub const DYNOBJ_HEADER_BYTES: usize = 32;
-
-/// Offset of the `store: *mut u8` pointer within the header cell.
-pub const DYNOBJ_STORE_OFF: usize = 24;
-
-/// Per-entry size in the dense array. `key_ptr_tagged: u64` (8) +
-/// `value_anyv: u64` (8). 4 entries per 64-byte cache line.
-pub const DYNOBJ_ENTRY_SIZE: usize = 16;
-
-/// Initial hash-index slot count on alloc. Must be a power of 2 — the
-/// linear-probe `slot = (h + step) & (cap - 1)` mask depends on it.
-pub const DYNOBJ_INITIAL_CAP: u32 = 8;
+// The cell layout, attribute bits and define-flags word are defined in
+// torajs-abi, shared with the compiler.
+pub use torajs_abi::HEAP_HEADER_SIZE;
+pub use torajs_abi::dynobj::{
+    BUCKET_FLAG_CONFIGURABLE, BUCKET_FLAG_ENUMERABLE, BUCKET_FLAG_WRITABLE, BUCKET_FLAGS_DEFAULT,
+    BUCKET_FLAGS_MASK, BUCKET_KEY_PTR_MASK, DEFINE_FLAG_CONFIGURABLE, DEFINE_FLAG_ENUMERABLE,
+    DEFINE_FLAG_WRITABLE, DEFINE_PRESENT_CONFIGURABLE, DEFINE_PRESENT_ENUMERABLE,
+    DEFINE_PRESENT_GET, DEFINE_PRESENT_SET, DEFINE_PRESENT_VALUE, DEFINE_PRESENT_WRITABLE,
+    DYNOBJ_ACCESSOR_ATTRS_SENTINEL, DYNOBJ_CAP_OFF, DYNOBJ_COUNT_OFF, DYNOBJ_ENTRIES_CAP_OFF,
+    DYNOBJ_ENTRIES_LEN_OFF, DYNOBJ_ENTRY_SIZE, DYNOBJ_HDR_FLAG_CLASS_CTOR,
+    DYNOBJ_HDR_FLAG_MODULE_NS, DYNOBJ_HDR_FLAG_NON_EXTENSIBLE, DYNOBJ_HDR_FLAG_NULL_PROTO,
+    DYNOBJ_HEADER_BYTES, DYNOBJ_HOLE_SENTINEL, DYNOBJ_INITIAL_CAP, DYNOBJ_KEY_HOLE,
+    DYNOBJ_STORE_OFF, IDX_EMPTY, IDX_TOMBSTONE, entries_cap_for, store_bytes,
+};
+pub use torajs_abi::str::{STR_DATA_OFF, STR_LEN_OFF};
 
 /// `type_tag` value for DynObj heap blocks (matches
 /// `torajs_rc::Tag::DynObj` = 14).
@@ -217,96 +214,6 @@ pub const TYPEDARRAY_PROPS_OFF: usize = 40;
 /// (torajs-buffer `dataview.rs::PROPS_OFF` mirror).
 pub const TAG_DATAVIEW_HDR: u16 = 29;
 
-/// HOLE sentinel bit pattern for a shadow entry's dead value slot
-/// (RFC 20260713 chunk C — `delete arr[i]`). Deliberately NOT a
-/// NaN-box encoder product: `TAG_BIT_TYPE_OTHER | TAG_BIT_UNDEFINED
-/// | 0x10` — the 0x10 bit is unused by every `VALUE_*` encoding, so
-/// no boxed value can collide (the encoder canonicalizes undefined
-/// to 0x0A, which is why `box_from_pair(5, 1)` cannot serve as a
-/// sentinel). An immediate bit pattern — the drop walk's cell gate
-/// filters it like any other non-heap value.
-pub const DYNOBJ_HOLE_SENTINEL: u64 = 0x1A;
-
-/// The value word of an attribute-only sidecar on a DECLARED accessor
-/// member (`defineProperty(o, "acc", { enumerable: false })`): the
-/// accessor keeps no value, and every other word under its name —
-/// `undefined` included — is an ordinary property that replaced the
-/// deleted accessor. Same construction as [`DYNOBJ_HOLE_SENTINEL`]
-/// without the undefined bit, so it collides with neither that nor
-/// any encoder product.
-pub const DYNOBJ_ACCESSOR_ATTRS_SENTINEL: u64 = 0x12;
-
-/// Heap-header `flags` bit (u16 @6) marking a DynObj created with a
-/// null prototype (`Object.create(null)` semantics — e.g. a regex
-/// match's `.groups` dict per spec §22.2.7.8). Print surfaces render
-/// the `[Object: null prototype] ` prefix off this bit. Bit 6 is free
-/// on DynObj: bits 1-5 are SPLIT_BLOCK / STATIC_LITERAL / ARR_ANY /
-/// FROZEN / BUFFERED per torajs-rc's flag table (color field lives
-/// at bits 13-14 since RFC 20260706 chunk 573).
-pub const DYNOBJ_HDR_FLAG_NULL_PROTO: u16 = 1 << 6;
-
-/// Heap-header `flags` bit (u16 @6) mirror of
-/// `torajs_rc::FLAG_NON_EXTENSIBLE` (bit 8). Mirrored here so
-/// `__torajs_dynobj_define` can gate fresh-key inserts on a sealed /
-/// `preventExtensions`'d dict without taking a Cargo dep on torajs-rc.
-/// Update both sides if the bit position ever moves.
-pub const DYNOBJ_HDR_FLAG_NON_EXTENSIBLE: u16 = 1 << 8;
-
-/// Heap-header `flags` bit (u16 @6) mirror of
-/// `torajs_rc::FLAG_DYNOBJ_CLASS_CTOR` (bit 10, Tag::DynObj-private —
-/// disjoint-by-tag reuse of Closure's name-deleted / Arr's
-/// element-kind bits). Marks the `__class_<C>` class-constructor
-/// singleton dynobj so `typeof` answers `"function"` (RFC
-/// 20260717-class-first-class-value knife A). Update both sides if
-/// the bit position ever moves.
-pub const DYNOBJ_HDR_FLAG_CLASS_CTOR: u16 = 1 << 10;
-
-/// Heap-header `flags` bit (u16 @6) mirror of
-/// `torajs_rc::FLAG_DYNOBJ_MODULE_NS` (bit 12, Tag::DynObj-private —
-/// disjoint-by-tag reuse of Closure's `RECV_FIRST` / Obj's `EXPANDO` /
-/// Arr's element-kind field). Marks a §10.4.6 module namespace so the
-/// write paths can refuse. The entries cannot carry this: an export is
-/// `{ writable: true, configurable: false }`, which an ordinary object
-/// would happily let you assign to — the refusal belongs to the
-/// receiver's identity, not to any one entry. Update both sides if the
-/// bit position ever moves.
-pub const DYNOBJ_HDR_FLAG_MODULE_NS: u16 = 1 << 12;
-
-/// Offset of the `count` u32 within the heap block.
-pub const DYNOBJ_COUNT_OFF: usize = HEAP_HEADER_SIZE;
-
-/// Offset of the `cap` u32 within the heap block.
-pub const DYNOBJ_CAP_OFF: usize = HEAP_HEADER_SIZE + 4;
-
-/// Offset of the `entries_len` u32 within the heap block.
-pub const DYNOBJ_ENTRIES_LEN_OFF: usize = HEAP_HEADER_SIZE + 8;
-
-/// Offset of the `entries_cap` u32 within the heap block.
-pub const DYNOBJ_ENTRIES_CAP_OFF: usize = HEAP_HEADER_SIZE + 12;
-
-/// Hash-index "slot never used" sentinel (CPython `DKIX_EMPTY`
-/// analogue). All-ones so a `write_bytes(.., 0xFF, ..)` fill
-/// initializes a fresh index in one call.
-pub const IDX_EMPTY: u32 = 0xFFFF_FFFF;
-
-/// Hash-index "entry deleted here" sentinel (CPython `DKIX_DUMMY`
-/// analogue). Probe walks past it; insert may reuse the slot.
-pub const IDX_TOMBSTONE: u32 = 0xFFFF_FFFE;
-
-/// Dense-entry hole marker for `Entry::key_ptr_tagged` — left behind
-/// by delete, skipped by iteration / drop, reclaimed by compact. `0`
-/// is disjoint from live keys (real Str heap addrs are 8-aligned and
-/// well above zero, so `ptr | flags != 0`).
-pub const DYNOBJ_KEY_HOLE: u64 = 0;
-
-/// Mask isolating the real key-cell pointer (Str or Symbol) in a
-/// `key_ptr_tagged` word (clears the low-3 flag bits).
-pub const BUCKET_KEY_PTR_MASK: u64 = !0x7u64;
-
-/// Mask isolating the three PropertyDescriptor flag bits in a
-/// `key_ptr_tagged` word.
-pub const BUCKET_FLAGS_MASK: u64 = 0x7;
-
 /// `ANY_UNDEF` tag (matches `torajs_rc::AnySlotTag::Undef = 5`). Returned
 /// by `get_tag` when the key is absent or `obj` is not a dynobj.
 pub const ANY_UNDEF: u64 = 5;
@@ -325,78 +232,10 @@ pub const ANY_ACCESSOR: u64 = 6;
 /// high bits; mask before forwarding into the NaN-box pair encoder.
 pub const BUCKET_TAG_MASK: u64 = 0xff;
 
-/// `writable` PropertyDescriptor flag — bit 0 of `key_ptr_tagged`.
-pub const BUCKET_FLAG_WRITABLE: u64 = 1 << 0;
-/// `enumerable` PropertyDescriptor flag — bit 1 of `key_ptr_tagged`.
-pub const BUCKET_FLAG_ENUMERABLE: u64 = 1 << 1;
-/// `configurable` PropertyDescriptor flag — bit 2 of `key_ptr_tagged`.
-pub const BUCKET_FLAG_CONFIGURABLE: u64 = 1 << 2;
-
-/// All three data-attribute flags set. Used by implicit-set
-/// (`obj.x = v`) + object-literal init per spec §10.1.5.1 / §10.1.6.2
-/// CreateDataProperty (writable / enumerable / configurable default true).
-pub const BUCKET_FLAGS_DEFAULT: u64 =
-    BUCKET_FLAG_WRITABLE | BUCKET_FLAG_ENUMERABLE | BUCKET_FLAG_CONFIGURABLE;
-
 /// `ANY_HEAP` tag (matches `torajs_rc::AnySlotTag::Heap = 4`). Used by
 /// [`crate::set::__torajs_dynobj_set`] to detect when the prior entry
 /// value is a heap pointer that owes an rc-dec before overwrite.
 pub const ANY_HEAP: u64 = 4;
-
-// Object.defineProperty descriptor-flags encoding — `flags_byte`
-// passed by ssa_lower to [`crate::define::__torajs_dynobj_define`].
-// Low 3 bits = flag VALUE; bits 3-5 = flag PRESENT in descriptor;
-// bit 6 = value present in descriptor.
-
-/// Descriptor's `writable` flag value (low bit 0 of `flags_byte`).
-pub const DEFINE_FLAG_WRITABLE: u64 = 1 << 0;
-/// Descriptor's `enumerable` flag value (low bit 1).
-pub const DEFINE_FLAG_ENUMERABLE: u64 = 1 << 1;
-/// Descriptor's `configurable` flag value (low bit 2).
-pub const DEFINE_FLAG_CONFIGURABLE: u64 = 1 << 2;
-/// "Writable flag present in descriptor" sentinel (bit 3). Spec
-/// §10.1.6.3 distinguishes "absent" (leave current alone on redefine,
-/// default false on fresh) from "present-false" (use the value).
-pub const DEFINE_PRESENT_WRITABLE: u64 = 1 << 3;
-/// "Enumerable flag present in descriptor" sentinel (bit 4).
-pub const DEFINE_PRESENT_ENUMERABLE: u64 = 1 << 4;
-/// "Configurable flag present in descriptor" sentinel (bit 5).
-pub const DEFINE_PRESENT_CONFIGURABLE: u64 = 1 << 5;
-/// "Descriptor includes [[Value]] field" sentinel (bit 6).
-pub const DEFINE_PRESENT_VALUE: u64 = 1 << 6;
-/// "Descriptor includes a `get` field" sentinel (bit 7) — accessor
-/// descriptors only (RFC 20260713 chunk D). §10.1.6.3 partial
-/// redefine keeps the current getter when `get` is absent; an
-/// explicit `get: undefined` is present + NULL (clears it).
-pub const DEFINE_PRESENT_GET: u64 = 1 << 7;
-/// "Descriptor includes a `set` field" sentinel (bit 8).
-pub const DEFINE_PRESENT_SET: u64 = 1 << 8;
-
-// `Str` layout — mirrored from `torajs-str::layout` (separately
-// compiled, shared contract; same dep-avoidance pattern torajs-arr uses
-// for `HeapHeader`). Updates to torajs-str's Str layout require a
-// mirroring edit here.
-
-/// Offset of the `len: u64` field inside a Str heap block.
-pub const STR_LEN_OFF: usize = 8;
-/// Offset of the inline UTF-8 byte payload inside a Str heap block.
-pub const STR_DATA_OFF: usize = 16;
-
-/// Dense-array capacity for a given hash-index `cap`: `cap * 7/8`.
-/// Index occupancy (live slots + tombstones) never exceeds
-/// `entries_len ≤ entries_cap`, so at least `cap / 8` index slots stay
-/// empty and every probe walk terminates.
-#[inline]
-pub const fn entries_cap_for(cap: u32) -> u32 {
-    cap - cap / 8
-}
-
-/// Store-block byte size for a given hash-index `cap`:
-/// `index[cap]` + `entries[entries_cap]`.
-#[inline]
-pub const fn store_bytes(cap: u32) -> usize {
-    cap as usize * 4 + entries_cap_for(cap) as usize * DYNOBJ_ENTRY_SIZE
-}
 
 /// True when a property-key Str cell spells exactly `name`.
 ///

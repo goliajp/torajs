@@ -8,8 +8,9 @@
 
 use core::ffi::c_void;
 
-use crate::grow::{ARR_HDR_CAP_OFF, ARR_HDR_HEAD_OFF, ARR_HDR_LEN_OFF, grow_slots_as_holes};
+use crate::grow::grow_slots_as_holes;
 use crate::layout::arr_data;
+use crate::layout::{ARR_CAP_OFF, ARR_HEAD_OFF, ARR_LEN_OFF};
 
 unsafe extern "C" {
     /// torajs-throw — RangeError / TypeError sinks + pending probe.
@@ -119,7 +120,7 @@ pub unsafe extern "C" fn __torajs_arr_set_length_truncate_scalar(
         return;
     }
     let new_n = n as u64;
-    let len_ptr = unsafe { arr.add(ARR_HDR_LEN_OFF) as *mut u64 };
+    let len_ptr = unsafe { arr.add(ARR_LEN_OFF) as *mut u64 };
     let old_len = unsafe { *len_ptr };
     // Chunk D (RFC 20260712-arr-exotic-define) — locked length
     // rejects every change on the scalar lane too.
@@ -213,7 +214,7 @@ unsafe fn set_length_any_impl(arr: *mut u8, tag: i64, value: i64, throw_on_refus
         return 0;
     }
     let new_n = new_len as u64;
-    let len_ptr = unsafe { arr.add(ARR_HDR_LEN_OFF) as *mut u64 };
+    let len_ptr = unsafe { arr.add(ARR_LEN_OFF) as *mut u64 };
     let old = unsafe { *len_ptr };
     let header = unsafe { &*(arr as *const torajs_rc::HeapHeader) };
     // Chunk D — same rule as the scalar lane above.
@@ -224,7 +225,7 @@ unsafe fn set_length_any_impl(arr: *mut u8, tag: i64, value: i64, throw_on_refus
         return 1;
     }
     let is_any = header.flags & torajs_rc::FLAG_ARR_ANY != 0;
-    let head = unsafe { *(arr.add(ARR_HDR_HEAD_OFF) as *const u32) } as usize;
+    let head = unsafe { *(arr.add(ARR_HEAD_OFF) as *const u32) } as usize;
     if new_n < old {
         // §10.4.2.4 steps 15-19 shadow sweep (刀 13d) — truncated
         // indexes' shadow entries (accessor pairs / hole sentinels)
@@ -256,7 +257,7 @@ unsafe fn set_length_any_impl(arr: *mut u8, tag: i64, value: i64, throw_on_refus
         // slot behind it: the cell is dense again, the flag drops
         // (its explicit-hole shadows persist independently).
         if header.flags & torajs_rc::FLAG_ARR_SPARSE_TAIL != 0 {
-            let cap = unsafe { *(arr.add(ARR_HDR_CAP_OFF) as *const u32) } as u64;
+            let cap = unsafe { *(arr.add(ARR_CAP_OFF) as *const u32) } as u64;
             if land <= cap {
                 unsafe {
                     (*(arr as *mut torajs_rc::HeapHeader)).flags &=
@@ -294,7 +295,7 @@ unsafe fn set_length_any_impl(arr: *mut u8, tag: i64, value: i64, throw_on_refus
             // `cap` becomes the extent ledger: every index in
             // `[0, old)` has a slot (cap >= len always holds for a
             // dense cell), so the extent is exactly `old`.
-            unsafe { *(arr.add(ARR_HDR_CAP_OFF) as *mut u32) = old as u32 };
+            unsafe { *(arr.add(ARR_CAP_OFF) as *mut u32) = old as u32 };
             unsafe { crate::exotic_seam::__torajs_arr_flag_sparse_tail(arr as *mut c_void) };
         }
         // Already-sparse: `cap` is the live extent — only `len`

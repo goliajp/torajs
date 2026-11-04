@@ -67,17 +67,8 @@ pub use str_helpers::{
     str_slice_ascii_view, str_units,
 };
 
-/// Universal heap header (offset 0 of every refcounted heap object).
-/// Mirrors `__torajs_heap_header_t` (torajs-rc); `#[repr(C)]`
-/// keeps `refcount` at offset 0 so [`extern_rc_dec`] (and the
-/// runtime's tag-dispatch in `value_drop_heap`) reads the right
-/// field regardless of which crate allocated the block.
-#[repr(C)]
-pub struct HeapHeader {
-    pub refcount: u32,
-    pub type_tag: u16,
-    pub flags: u16,
-}
+/// The universal heap header at offset 0 of every refcounted cell.
+pub use torajs_abi::HeapHeader;
 
 /// `__TORAJS_TAG_REGEX` from runtime_regex.c L66.
 pub const TAG_REGEX: u16 = 4;

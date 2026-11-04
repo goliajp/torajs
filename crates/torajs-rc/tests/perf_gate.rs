@@ -11,7 +11,8 @@ use std::ffi::c_void;
 use std::time::{Duration, Instant};
 
 use torajs_rc::{
-    __torajs_rc_dec, __torajs_rc_inc, DropPolicy, FLAG_STATIC_LITERAL, HeapHeader, Tag,
+    __torajs_rc_dec, __torajs_rc_inc, DropPolicy, FLAG_STATIC_LITERAL, HeapHeader, HeapHeaderRc,
+    Tag,
 };
 
 // As in benches/rc.rs — perf_gate is a stand-alone integration

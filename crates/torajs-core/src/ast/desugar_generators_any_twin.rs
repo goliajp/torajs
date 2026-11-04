@@ -388,9 +388,10 @@ mod tests {
     use super::*;
 
     fn asked(requests: &[String]) -> Ast {
-        let mut ast = Ast::default();
-        ast.generator_twin_requests = requests.iter().cloned().collect();
-        ast
+        Ast {
+            generator_twin_requests: requests.iter().cloned().collect(),
+            ..Ast::default()
+        }
     }
 
     #[test]

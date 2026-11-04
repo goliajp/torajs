@@ -22,8 +22,9 @@ workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
-# 0 Cargo deps — libcurl is an OS-level system library (same as
-# libc; not a Cargo dep). Bindings declared inline via
+torajs-abi = { path = "../torajs-abi" }
+# libcurl is an OS-level system library (same as libc; not a Cargo
+# dep). Bindings declared inline via
 # `extern "C" { #[link(name = "curl")] ... }` — same shape the
 # pre-rewrite `runtime_fetch.c` used (`#include <curl/curl.h>`).
 # Cross-tier extern calls (str_alloc_pooled, rc_dec,
