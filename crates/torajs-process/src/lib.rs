@@ -460,6 +460,11 @@ pub unsafe extern "C" fn __torajs_process_stderr_write(s: *const u8) -> bool {
     true
 }
 
+// declared after every entry above so their source lines, which the
+// panic locations in their data spell, read the same with or without
+// the `os` kernels
+mod os;
+
 #[cfg(test)]
 mod tests {
     use super::*;
