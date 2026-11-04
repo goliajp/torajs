@@ -10,7 +10,7 @@ function outer(v: string) {
 }
 console.log(outer("hi"))
 function inner() {
-  const v = "shadow"
+  let v = "shadow"
   let t: typeof v = "x"
   t = t + v
   return t.length
@@ -45,5 +45,5 @@ const mb: typeof ma = new Map()
 mb.set("a", 1)
 console.log(mb.get("a"))
 const shadowO = 1
-function local() { const shadowO = "s"; type T = typeof shadowO; const t: T = shadowO + "!"; return t.length + shadowO.length }
+function local() { let shadowO = "s"; type T = typeof shadowO; const t: T = shadowO + "!"; return t.length + shadowO.length }
 console.log(local(), shadowO)

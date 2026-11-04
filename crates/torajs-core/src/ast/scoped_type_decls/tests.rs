@@ -166,3 +166,95 @@ fn unanswerable_lone_query_keeps_the_initializer_type() {
     let y = let_anns(&ast).into_iter().find(|(n, _)| n == "y");
     assert_eq!(y, Some(("y".to_string(), None)));
 }
+
+fn params_of(ast: &Ast, f: &str) -> (Vec<Option<String>>, Option<String>) {
+    ast.stmts
+        .iter()
+        .find_map(|s| match s {
+            Stmt::FnDecl {
+                name,
+                params,
+                return_type,
+                ..
+            } if name == f => Some((
+                params.iter().map(|p| p.type_ann.clone()).collect(),
+                return_type.clone(),
+            )),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no function {f}"))
+}
+
+fn hoisted_fields(ast: &Ast, name: &str) -> String {
+    ast.stmts
+        .iter()
+        .find_map(|s| match s {
+            Stmt::TypeDecl {
+                name: n, fields, ..
+            } if n == name => Some(fields[0].1.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no declaration {name}"))
+}
+
+#[test]
+fn a_parameter_query_reads_the_parameter_scope_and_the_return_the_body() {
+    let ast = hoisted(
+        "const x = \"s\"
+         function f(a: typeof x, b: number): typeof x { const x = [1, 2]; const c: typeof b = b; return x }
+         function g(a: typeof x): typeof x { var x = 1; return a + x }",
+    );
+    let (params, ret) = params_of(&ast, "f");
+    assert_eq!(params[0].as_deref(), Some("string"));
+    assert_eq!(ret.as_deref(), Some("number[]"));
+    assert_eq!(ann_of(&ast, "c"), "number");
+    let (params, ret) = params_of(&ast, "g");
+    assert_eq!(params[0].as_deref(), Some("string"));
+    assert_eq!(ret.as_deref(), Some("string"));
+}
+
+#[test]
+fn a_signature_name_declared_outside_reads_the_outer_declaration() {
+    let ast = hoisted(
+        "type T = string
+         function f(a: T, b: U): T { type T = number; type U = boolean; const n: T = 1; return a + n }
+         function g<V>(a: V) { type V = number; return a }",
+    );
+    let (params, ret) = params_of(&ast, "f");
+    assert_eq!(params[0].as_deref(), Some("T"));
+    assert_eq!(params[1].as_deref(), Some("U$$scope1"));
+    assert_eq!(ret.as_deref(), Some("T"));
+    assert_eq!(ann_of(&ast, "n"), "T$$scope1");
+    assert_eq!(params_of(&ast, "g").0[0].as_deref(), Some("V"));
+}
+
+#[test]
+fn a_query_finds_a_var_declared_in_a_nested_block() {
+    let ast = hoisted(
+        "function f(c: boolean) { const t: typeof v = \"q\"; if (c) { var v = \"s\" } for (;;) { var w = 1; break } const u: typeof w = 2; return t }",
+    );
+    assert_eq!(ann_of(&ast, "t"), "string");
+    assert_eq!(ann_of(&ast, "u"), "number");
+}
+
+#[test]
+fn an_alias_chain_over_a_query_moves_as_a_whole() {
+    let ast = hoisted(
+        "type A = boolean
+         function f() { const x = \"s\"; type A = typeof x; type B = A; { type C = B[]; const c: C = [x] } const b: B = x; return b }",
+    );
+    assert_eq!(ann_of(&ast, "b"), "B$$scope1");
+    assert_eq!(hoisted_fields(&ast, "A$$scope1"), "string");
+    assert_eq!(hoisted_fields(&ast, "B$$scope1"), "A$$scope1");
+    assert_eq!(hoisted_fields(&ast, "C$$scope1"), "B$$scope1[]");
+    assert_eq!(ann_of(&ast, "c"), "C$$scope1");
+}
+
+#[test]
+fn a_type_of_the_same_name_leaves_the_query_alone() {
+    let ast = hoisted(
+        "function f() { type v = number; const v = \"s\"; const t: typeof v = v; const n: v = 1; return t }",
+    );
+    assert_eq!(ann_of(&ast, "t"), "string");
+    assert_eq!(ann_of(&ast, "n"), "v$$scope1");
+}

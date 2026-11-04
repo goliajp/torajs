@@ -97,9 +97,34 @@ impl Values {
         if !self.tracking {
             return self.clone();
         }
+        self.collect(exprs, async_fns, lists, false)
+    }
+
+    /// The bindings of a function body a return annotation sees: its
+    /// lexical ones, not its `var`s.
+    pub(super) fn declare_lexical(
+        &self,
+        exprs: &[Expr],
+        async_fns: &std::collections::HashSet<String>,
+        body: &[Stmt],
+    ) -> Values {
+        if !self.tracking {
+            return self.clone();
+        }
+        self.collect(exprs, async_fns, std::iter::once(body), true)
+    }
+
+    fn collect<'s>(
+        &self,
+        exprs: &[Expr],
+        async_fns: &std::collections::HashSet<String>,
+        lists: impl Iterator<Item = &'s [Stmt]>,
+        lexical: bool,
+    ) -> Values {
         let mut c = Collect {
             exprs,
             async_fns,
+            lexical,
             vars: HashMap::new(),
             binds: HashMap::new(),
         };
@@ -191,13 +216,13 @@ impl Values {
     }
 }
 
-/// A parameter's type as its body sees it: an unannotated one is
-/// `any` (a rest parameter, `any[]`).
 /// Whether a type declaration's fields hold a query.
 pub(super) fn in_fields(fields: &[(crate::ast::PropKey, String)]) -> bool {
     fields.iter().any(|(_, t)| t.contains(TYPE_QUERY))
 }
 
+/// A parameter's type as its body sees it: an unannotated one is
+/// `any` (a rest parameter, `any[]`).
 fn param_ann(p: &Param) -> String {
     match &p.type_ann {
         Some(a) => a.clone(),
@@ -206,11 +231,12 @@ fn param_ann(p: &Param) -> String {
     }
 }
 
-/// One scope's bindings; `binds` mirrors the annotated ones for the
-/// initializer sniff.
+/// One scope's bindings, its `var`s left out when `lexical`; `binds`
+/// mirrors the annotated ones for the initializer sniff.
 struct Collect<'a> {
     exprs: &'a [Expr],
     async_fns: &'a std::collections::HashSet<String>,
+    lexical: bool,
     vars: HashMap<String, Value>,
     binds: HashMap<String, String>,
 }
@@ -244,6 +270,7 @@ impl Collect<'_> {
                     .flatten();
                 (name, sig)
             }
+            Stmt::LetDecl { is_var: true, .. } if self.lexical => return,
             Stmt::LetDecl {
                 name,
                 type_ann,
@@ -264,7 +291,8 @@ impl Collect<'_> {
             }
             Stmt::ExportDecl { inner: Some(i), .. } => return self.stmt(i),
             Stmt::Multi(v) => return self.list(v),
-            _ => return,
+            _ if self.lexical => return,
+            _ => return self.nested_vars(s),
         };
         match ann {
             Some(a) => {
@@ -276,6 +304,24 @@ impl Collect<'_> {
                 self.vars.insert(name.clone(), Value::Opaque);
             }
         }
+    }
+}
+
+impl Collect<'_> {
+    /// A `var` nested in a block, branch, loop, try or switch binds in
+    /// the enclosing function's scope (ECMA-262 §14.3.2 VarScopedDeclarations),
+    /// so the list that opens that scope declares it; a nested function
+    /// has its own.
+    fn nested_vars(&mut self, s: &Stmt) {
+        crate::ast::stmt_nested_lists::for_each_nested_list(s, &mut |inner| {
+            for t in inner {
+                match t {
+                    Stmt::LetDecl { is_var: true, .. } => self.stmt(t),
+                    Stmt::FnDecl { .. } | Stmt::ClassDecl { .. } => {}
+                    _ => self.nested_vars(t),
+                }
+            }
+        });
     }
 }
 
