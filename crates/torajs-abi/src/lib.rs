@@ -7,7 +7,8 @@
 //! NaN-boxed value encoding ([`nanbox`]), the field offsets of the cell
 //! types compiled code touches inline ([`str`](mod@str), [`arr`], [`dynobj`],
 //! [`promise`]) and the allocator's small size classes and thread-local
-//! cache rows ([`tlab`]).
+//! cache rows ([`tlab`]), and the `f64` bits an unboxed `number` slot
+//! holds for `undefined` ([`F64_UNDEF_SENTINEL_BITS`]).
 //!
 //! Constants, `const fn`s and plain data only: `no_std` without
 //! `alloc`, no dependencies, no `unsafe`. A runtime crate that defines
@@ -29,6 +30,7 @@ pub mod promise;
 pub mod str;
 pub mod tag;
 pub mod tlab;
+mod undef_f64;
 
 pub use arr_kind::{
     ARR_ELEM_KIND_MASK, ARR_ELEM_KIND_SHIFT, ARR_KIND_BOOL, ARR_KIND_F64, ARR_KIND_HEAP,
@@ -40,6 +42,7 @@ pub use header::{
     ANY_ACCESSOR_TAG, AnySlotTag, HEADER_FLAGS_OFF, HEADER_TAG_OFF, HEAP_HEADER_SIZE, HeapHeader,
 };
 pub use tag::Tag;
+pub use undef_f64::F64_UNDEF_SENTINEL_BITS;
 
 #[cfg(test)]
 mod tests;

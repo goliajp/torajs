@@ -22,3 +22,5 @@ and `Color` in particular may gain variants.
 - `ANY_ACCESSOR_TAG`: the tag word a property lookup answers for an
   accessor property.
 - `str::FLAG_SUBSTR_ANY`: either substring representation bit.
+- `F64_UNDEF_SENTINEL_BITS`: the `f64` bits an unboxed `number` slot
+  holds for `undefined`.

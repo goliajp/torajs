@@ -1,9 +1,9 @@
-//! The F64 spelling of `undefined` — the runtime's one copy of the
-//! sentinel the compiler mints (`ssa_lower_undef_f64_source`).
+//! The F64 spelling of `undefined`, re-exported from torajs-abi for the
+//! runtime crates that reach it through torajs-rc.
 
 /// The NaN payload a `number[]` read past the end answers, and a
-/// generator step's completion value (RFC 20260805). Mirror of the
-/// compiler's `F64_UNDEF_SENTINEL_BITS`; the two must agree. A typed
+/// generator step's completion value (RFC 20260805). The compiler
+/// mints the same torajs-abi constant, so the two cannot drift. A typed
 /// `number` slot crossing into the any world by REFLECTION (a struct
 /// field read through an `any` receiver) normalizes it to `undefined`
 /// here, the way the compiled crossing (`box_f64_or_undef`) does.
@@ -11,7 +11,7 @@
 /// A signaling NaN (quiet bit 51 clear): FP arithmetic on every target
 /// sets the quiet bit of such an operand, so no arithmetic result
 /// wears these bits.
-pub const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FF4_0000_0000_000A;
+pub use torajs_abi::F64_UNDEF_SENTINEL_BITS;
 
 const _: () = {
     assert!(F64_UNDEF_SENTINEL_BITS & 0x7FF0_0000_0000_0000 == 0x7FF0_0000_0000_0000);
