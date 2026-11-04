@@ -28,7 +28,7 @@ use crate::promise_with_resolvers::{
 };
 
 /// `torajs_rc::AnySlotTag::Heap` mirror.
-const ANY_HEAP: i64 = 4;
+const ANY_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 unsafe extern "C" {
     /// torajs-meta — blade-0 identity registration / classmeta proto.

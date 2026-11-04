@@ -52,11 +52,11 @@ unsafe extern "C" {
 }
 
 /// `AnySlotTag::Heap` in the member-pair protocol.
-pub(crate) const TAG_HEAP: u64 = 4;
+pub(crate) const TAG_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 /// The two tags §7.3.11 GetMethod reads as "no method": `null` and
 /// `undefined` (an absent property answers the latter).
-pub(crate) const TAG_NULL: u64 = 0;
-pub(crate) const TAG_UNDEF: u64 = 5;
+pub(crate) const TAG_NULL: u64 = torajs_abi::AnySlotTag::Null as u64;
+pub(crate) const TAG_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
 
 /// §6.1.5.1 well-known index of `@@hasInstance` — the table is
 /// alphabetical by property name (torajs-str `WELL_KNOWN_DESCS`).

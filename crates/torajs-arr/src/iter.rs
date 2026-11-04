@@ -26,7 +26,7 @@ use torajs_rc::HeapHeader;
 
 /// `type_tag` for ArrIter heap blocks (matches `torajs_rc::Tag::ArrIter`
 /// = 17).
-pub const TAG_ARR_ITER: u16 = 17;
+pub const TAG_ARR_ITER: u16 = torajs_abi::Tag::ArrIter as u16;
 
 /// Iteration kind.
 pub const ARR_ITER_KEYS: u32 = 0;
@@ -36,9 +36,9 @@ pub const ARR_ITER_ENTRIES: u32 = 2;
 /// ANY-slot tags (mirror of `torajs_rc::AnySlotTag`; duplicated here
 /// because torajs-arr currently doesn't import all of them and an
 /// extra crate-wide use would over-couple just for iter's needs).
-const ANY_I64: u8 = 2;
-const ANY_HEAP: u8 = 4;
-const ANY_UNDEF: u8 = 5;
+const ANY_I64: u8 = torajs_abi::AnySlotTag::I64 as u8;
+const ANY_HEAP: u8 = torajs_abi::AnySlotTag::Heap as u8;
+const ANY_UNDEF: u8 = torajs_abi::AnySlotTag::Undef as u8;
 
 /// Which spec mint produced this cell, and so which prototype it
 /// answers. §22.1.5.1 CreateStringIterator and §23.1.5.1
@@ -114,7 +114,7 @@ unsafe extern "C" {
 
 /// `type_tag` for TypedArray heap blocks (mirror of
 /// `torajs_rc::Tag::TypedArray` = 28).
-const TAG_TYPEDARRAY: u16 = 28;
+const TAG_TYPEDARRAY: u16 = torajs_abi::Tag::TypedArray as u16;
 
 /// §23.2.5.1 — `%TypedArray%.prototype.values` returns the SAME
 /// Array Iterator arrays get, and CreateArrayIterator's own closure

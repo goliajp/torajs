@@ -18,9 +18,9 @@ use torajs_str::max_len::str_len_of;
 use crate::str_bridge::str_alloc_pooled_enc;
 
 // Str layout mirrors (see torajs-str layout.rs).
-pub(crate) const STR_LEN_OFF: usize = 8;
-pub(crate) const STR_DATA_OFF: usize = 16;
-const STR_FLAG_IS_LATIN1: u16 = 0x0002;
+pub(crate) const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
+pub(crate) const STR_DATA_OFF: usize = torajs_abi::str::STR_DATA_OFF;
+const STR_FLAG_IS_LATIN1: u16 = torajs_abi::str::STR_FLAG_IS_LATIN1;
 
 /// Code-unit count of a Str (u32 field @8; the u32 pad @12 is
 /// reserved-zero, so legacy u64 reads worked — this reads the field

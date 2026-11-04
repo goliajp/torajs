@@ -49,7 +49,7 @@ const WEAKMAP_INITIAL_BUCKETS: u32 = 16;
 /// `STATIC_LITERAL` flag bit — must match
 /// `crate::layout::FLAG_STATIC_LITERAL`. Repeated here to keep `drop`
 /// dependency-tight (no inter-module use across helper sweeps).
-const FLAG_STATIC_LITERAL: u16 = 4;
+const FLAG_STATIC_LITERAL: u16 = torajs_abi::FLAG_STATIC_LITERAL;
 
 /// Mirror of `runtime_weakmap.c::WeakMapEntry`. Single-linked-list
 /// node in a bucket chain. `value` is a NaN-box `AnyValue` (RC-4

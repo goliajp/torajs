@@ -436,7 +436,7 @@ unsafe extern "C" {
 // `[header:8][len:8][bytes:N]` — bytes start at byte 16. Mirror of
 // the C `__TORAJS_STR_HDR_SIZE` constant; declared here so the
 // `to_str` Heap path's placeholder write hits the right offset.
-pub(crate) const STR_HDR_SIZE: usize = 16;
+pub(crate) const STR_HDR_SIZE: usize = torajs_abi::str::STR_HDR_SIZE;
 
 // ============================================================
 // Strict equality (JS spec §7.2.13 IsStrictlyEqual)

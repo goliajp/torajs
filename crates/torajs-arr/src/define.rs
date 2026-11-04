@@ -93,11 +93,11 @@ pub(crate) const FLAGS_DEFAULT: u64 = F_WRITABLE | F_ENUMERABLE | F_CONFIGURABLE
 pub const F_HOLE: u64 = 1 << 3;
 
 /// Key Str layout mirror — payload at +16.
-pub(crate) const STR_DATA_OFF: usize = 16;
+pub(crate) const STR_DATA_OFF: usize = torajs_abi::str::STR_DATA_OFF;
 
 /// `AnySlotTag` mirrors.
-pub(crate) const ANY_HEAP: u64 = 4;
-pub(crate) const ANY_UNDEF: u64 = 5;
+pub(crate) const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
+pub(crate) const ANY_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
 
 /// Canonical array-index parse — `arr_reflect.rs` (torajs-meta) twin.
 pub(crate) fn canonical_index(bytes: &[u8]) -> Option<u64> {

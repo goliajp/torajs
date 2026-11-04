@@ -28,7 +28,7 @@ impl<'a> LowerCtx<'a> {
     /// Top-level statement lowering inside the synthesized `main` function.
     /// `console.log(<expr>)` dispatches on the lowered operand's type:
     ///   - Type::Str → `call print_str(<ptr>)`
-    ///   - Type::I64 / others → `call print_i64(<value>)`
+    ///   - Type::I64 / others → `call __torajs_print_i64(<value>)`
     ///     Same dispatch handles literal strings (`Expr::String`) and string
     ///     bindings — the literal path interns through `lower_expr`'s general
     ///     `Expr::String` arm and gets the same Type::Str operand.

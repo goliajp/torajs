@@ -38,7 +38,7 @@ use crate::nanbox_ffi_materialize::{drop_materialized_str, materialize_short_str
 use torajs_rc::Tag;
 
 /// `AnySlotTag::Heap` in the member-pair protocol.
-const TAG_HEAP: u64 = 4;
+const TAG_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
 /// §13.3.6.2 `recv[key](args…)`.
 ///

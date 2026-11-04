@@ -95,7 +95,7 @@ unsafe fn own_then_entry(cell: *mut c_void) -> Option<(u64, u64, *mut c_void)> {
         fn __torajs_str_drop(s: *mut c_void);
     }
     /// dynobj absent sentinel (torajs-dynobj layout mirror).
-    const ANY_UNDEF: u64 = 5;
+    const ANY_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
     unsafe {
         let props = *(cell.cast::<u8>().add(P_PROPS_OFF) as *const *mut c_void);
         if props.is_null() {

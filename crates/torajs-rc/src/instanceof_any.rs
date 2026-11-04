@@ -40,7 +40,7 @@ const OBJ_CLASS_TAG_OFF: usize = 8;
 
 // Tag value ssa_lower emits for NaN-boxed heap pointers (mirrors
 // `ANY_TAG_HEAP = 4` from torajs-anyvalue / ssa_lower).
-const ANY_TAG_HEAP: i64 = 4;
+const ANY_TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 /// `<v> instanceof Object` for `Type::Any` operands — returns true
 /// for every NaN-boxed heap object **except** the primitive-wrapper
@@ -103,7 +103,7 @@ pub unsafe extern "C" fn __torajs_instanceof_object_any(v: i64) -> bool {
 /// header's `flags` u16, DynObj-private. Mirrored rather than
 /// imported (torajs-rc is below torajs-dynobj); update both sides if
 /// the bit ever moves.
-const DYNOBJ_NULL_PROTO: u16 = 1 << 6;
+const DYNOBJ_NULL_PROTO: u16 = torajs_abi::dynobj::DYNOBJ_HDR_FLAG_NULL_PROTO;
 
 /// `<v> instanceof <expected_tag>` for `Type::Any` operands.
 ///

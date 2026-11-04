@@ -46,7 +46,7 @@ const FLAGS_SHIFT: u32 = 48;
 /// expects a receiver box ahead of its user params. `cell` must be a
 /// live, non-NULL closure cell operand.
 pub(crate) fn emit_recv_first_test(ctx: &mut LowerCtx<'_>, cell: &Operand) -> Operand {
-    let mask = (torajs_rc::FLAG_CLOSURE_RECV_FIRST as i64) << FLAGS_SHIFT;
+    let mask = (torajs_abi::FLAG_CLOSURE_RECV_FIRST as i64) << FLAGS_SHIFT;
     let hdr = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Load(Type::I64, *cell, 0),

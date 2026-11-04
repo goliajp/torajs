@@ -62,10 +62,10 @@ impl<'a> LowerCtx<'a> {
         idx_val: &Operand,
         refused: Refused,
     ) -> BlockId {
-        let mask = ((torajs_rc::FLAG_ARR_EXOTIC_INDEX
-            | torajs_rc::FLAG_FROZEN
-            | torajs_rc::FLAG_SEALED
-            | torajs_rc::FLAG_NON_EXTENSIBLE) as i64)
+        let mask = ((torajs_abi::FLAG_ARR_EXOTIC_INDEX
+            | torajs_abi::FLAG_FROZEN
+            | torajs_abi::FLAG_SEALED
+            | torajs_abi::FLAG_NON_EXTENSIBLE) as i64)
             << FLAGS_SHIFT;
         let hdr = self.f.append_inst(
             self.cur_block,

@@ -31,7 +31,7 @@ use crate::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr, box_bool, box_void_p
 
 /// torajs-anyvalue `ANY_HEAP` slot tag (`nanbox_encode` pair
 /// encoding) — the dynobj entry stores the Str cell as a heap box.
-const ANY_HEAP: u64 = 4;
+const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
 unsafe extern "C" {
     fn __torajs_throw_syntax_error(msg: *const core::ffi::c_char);

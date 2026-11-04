@@ -28,7 +28,7 @@ use core::ffi::c_void;
 use crate::layout::{FLAG_STATIC_LITERAL, HeapHeader, nan_box_is_cell_like};
 
 /// `torajs_rc::Tag::Proxy` mirror — the stable wire value.
-pub const TAG_PROXY: u16 = 26;
+pub const TAG_PROXY: u16 = torajs_abi::Tag::Proxy as u16;
 
 /// `[[ProxyTarget]]`; `[[ProxyHandler]]` sits 8 bytes on.
 const PROXY_TARGET_OFF: usize = 8;

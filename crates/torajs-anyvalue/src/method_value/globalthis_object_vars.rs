@@ -64,26 +64,26 @@ unsafe extern "C" {
 /// `torajs_dynobj::layout` mirrors — the header flag a
 /// `preventExtensions` sets, the three get_flags bits, and the
 /// define descriptor bits.
-const HDR_FLAG_NON_EXTENSIBLE: u16 = 1 << 8;
+const HDR_FLAG_NON_EXTENSIBLE: u16 = torajs_abi::dynobj::DYNOBJ_HDR_FLAG_NON_EXTENSIBLE;
 const GET_FLAG_WRITABLE: u64 = 1 << 0;
 const GET_FLAG_CONFIGURABLE: u64 = 1 << 2;
-const DEFINE_FLAG_WRITABLE: u64 = 1 << 0;
-const DEFINE_FLAG_ENUMERABLE: u64 = 1 << 1;
-const DEFINE_FLAG_CONFIGURABLE: u64 = 1 << 2;
-const DEFINE_PRESENT_WRITABLE: u64 = 1 << 3;
-const DEFINE_PRESENT_ENUMERABLE: u64 = 1 << 4;
-const DEFINE_PRESENT_CONFIGURABLE: u64 = 1 << 5;
-const DEFINE_PRESENT_VALUE: u64 = 1 << 6;
+const DEFINE_FLAG_WRITABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_WRITABLE;
+const DEFINE_FLAG_ENUMERABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_ENUMERABLE;
+const DEFINE_FLAG_CONFIGURABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_CONFIGURABLE;
+const DEFINE_PRESENT_WRITABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_WRITABLE;
+const DEFINE_PRESENT_ENUMERABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_ENUMERABLE;
+const DEFINE_PRESENT_CONFIGURABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_CONFIGURABLE;
+const DEFINE_PRESENT_VALUE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_VALUE;
 /// `AnySlotTag::Heap` / `AnySlotTag::Undef` / the get_tag accessor
 /// sentinel.
-const ANY_HEAP: u64 = 4;
-const ANY_UNDEF: u64 = 5;
-const ANY_ACCESSOR: u64 = 6;
+const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
+const ANY_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
+const ANY_ACCESSOR: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 /// `torajs_dynobj::global_cell::KIND_ANY`.
 const KIND_ANY: u64 = 0;
 /// `torajs_dynobj::global_cell::KIND_FLAG_WRITERLESS` — bit 8 of the
 /// cell's kind word; bit 9 of this kernel's `kind` argument.
-const KIND_FLAG_WRITERLESS: u64 = 1 << 8;
+const KIND_FLAG_WRITERLESS: u64 = torajs_abi::dynobj::KIND_FLAG_WRITERLESS;
 
 /// `__torajs_global_var_bind(key, slot_ptr, kind)` — §9.1.1.4.17
 /// CreateGlobalVarBinding, for the slot the compiled program keeps

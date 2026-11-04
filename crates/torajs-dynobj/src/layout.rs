@@ -96,27 +96,27 @@ pub use torajs_abi::str::{STR_DATA_OFF, STR_LEN_OFF};
 
 /// `type_tag` value for DynObj heap blocks (matches
 /// `torajs_rc::Tag::DynObj` = 14).
-pub const TAG_DYNOBJ: u16 = 14;
+pub const TAG_DYNOBJ: u16 = torajs_abi::Tag::DynObj as u16;
 
 /// `type_tag` mirror for Proxy heap cells (`torajs_rc::Tag::Proxy`
 /// = 26) — §10.5.6 answers through the proxy's own kernel.
-pub const TAG_PROXY: u16 = 26;
+pub const TAG_PROXY: u16 = torajs_abi::Tag::Proxy as u16;
 
 /// `type_tag` mirror for Arr heap cells (`torajs_rc::Tag::Arr` = 2) —
 /// the define/descriptor paths dispatch per receiver shape.
-pub const TAG_ARR_HDR: u16 = 2;
+pub const TAG_ARR_HDR: u16 = torajs_abi::Tag::Arr as u16;
 
 /// `type_tag` mirror for Closure heap cells (`torajs_rc::Tag::Closure`
 /// = 3). A Closure's expando props dynobj lives at +24
 /// (`CLOSURE_PROPS_OFF` mirror — same slot Arr uses).
-pub const TAG_CLOSURE_HDR: u16 = 3;
+pub const TAG_CLOSURE_HDR: u16 = torajs_abi::Tag::Closure as u16;
 
 /// `type_tag` mirror for Symbol key cells (`torajs_rc::Tag::Symbol`
 /// = 7, `torajs_str::symbol::TAG_SYMBOL`). A property key is either a
 /// Str cell or a Symbol cell (§6.1.7 property-key domain); the key
 /// slot stores the pointer either way and the pointed-to cell's own
 /// `type_tag` is the discriminator — see [`crate::probe::key_is_symbol`].
-pub const TAG_SYMBOL_KEY: u16 = 7;
+pub const TAG_SYMBOL_KEY: u16 = torajs_abi::Tag::Symbol as u16;
 
 /// `type_tag` mirror for Obj (static-layout class instance / typed
 /// property bag = `torajs_rc::Tag::Obj` = 1). Used by
@@ -124,7 +124,7 @@ pub const TAG_SYMBOL_KEY: u16 = 7;
 /// (`{value: {}, enumerable: true}`) clears the same accept path as
 /// DynObj / Arr / Closure receivers; the dispatcher's `_ => null`
 /// fallback treats it as an empty descriptor (spec §6.2.6.5).
-pub const TAG_OBJ: u16 = 1;
+pub const TAG_OBJ: u16 = torajs_abi::Tag::Obj as u16;
 
 /// Arr / Closure expando props-dynobj slot offset (torajs-arr
 /// `ARR_PROPS_OFF` / torajs-core `CLOSURE_PROPS_OFF` mirror).
@@ -133,7 +133,7 @@ pub const CELL_PROPS_OFF: usize = 24;
 /// `type_tag` mirror for Promise heap cells (torajs-promise
 /// `layout.rs::TAG_PROMISE` = 8). Its lazy expando props dynobj
 /// lives at +32 ([`PROMISE_PROPS_OFF`]) — +24 is the callback list.
-pub const TAG_PROMISE_HDR: u16 = 8;
+pub const TAG_PROMISE_HDR: u16 = torajs_abi::Tag::Promise as u16;
 
 /// Promise expando props-dynobj slot offset (torajs-promise
 /// `layout.rs::Promise::props` mirror, lockstep).
@@ -143,15 +143,15 @@ pub const PROMISE_PROPS_OFF: usize = 32;
 /// Set is layout-identical to Map, so both keep their lazy expando
 /// props dynobj at +48 ([`MAP_PROPS_OFF`], torajs-collections
 /// `layout::MAP_PROPS_OFF` mirror).
-pub const TAG_MAP_HDR: u16 = 15;
-pub const TAG_SET_HDR: u16 = 19;
+pub const TAG_MAP_HDR: u16 = torajs_abi::Tag::Map as u16;
+pub const TAG_SET_HDR: u16 = torajs_abi::Tag::Set as u16;
 
 /// Map / Set expando slot (torajs-collections mirror).
 pub const MAP_PROPS_OFF: usize = 48;
 
 /// Date heap tag (torajs-rc `Tag::Date` = 5); its lazy expando props
 /// dynobj lives at +16 ([`DATE_PROPS_OFF`], torajs-date mirror).
-pub const TAG_DATE_HDR: u16 = 5;
+pub const TAG_DATE_HDR: u16 = torajs_abi::Tag::Date as u16;
 
 /// Date expando slot (torajs-date `DATE_PROPS_OFF` mirror).
 pub const DATE_PROPS_OFF: usize = 16;
@@ -161,19 +161,19 @@ pub const DATE_PROPS_OFF: usize = 16;
 /// grew a props slot in rotation 611 (`WeakRef` 16→24 B,
 /// `WeakMap`/`WeakSet` 24→32 B); mirrors of torajs-weak's
 /// `WEAKREF_PROPS_OFF` / `WEAKCOLL_PROPS_OFF`.
-pub const TAG_WEAKREF_HDR: u16 = 11;
-pub const TAG_WEAKMAP_HDR: u16 = 12;
-pub const TAG_WEAKSET_HDR: u16 = 13;
+pub const TAG_WEAKREF_HDR: u16 = torajs_abi::Tag::WeakRef as u16;
+pub const TAG_WEAKMAP_HDR: u16 = torajs_abi::Tag::WeakMap as u16;
+pub const TAG_WEAKSET_HDR: u16 = torajs_abi::Tag::WeakSet as u16;
 pub const WEAKREF_PROPS_OFF: usize = 16;
 pub const WEAKCOLL_PROPS_OFF: usize = 24;
 /// `Tag::FinalizationRegistry` and torajs-weak's `FINREG_PROPS_OFF`.
-pub const TAG_FINREG_HDR: u16 = 31;
+pub const TAG_FINREG_HDR: u16 = torajs_abi::Tag::FinalizationRegistry as u16;
 pub const FINREG_PROPS_OFF: usize = 32;
 
 /// RegExp heap tag (torajs-rc `Tag::RegExp` = 4); its lazy expando
 /// props dynobj sits directly after the header at +8
 /// ([`REGEX_PROPS_OFF`], torajs-regex `regex::REGEX_PROPS_OFF`).
-pub const TAG_REGEXP_HDR: u16 = 4;
+pub const TAG_REGEXP_HDR: u16 = torajs_abi::Tag::RegExp as u16;
 
 /// RegExp expando slot (torajs-regex mirror).
 pub const REGEX_PROPS_OFF: usize = 8;
@@ -182,9 +182,9 @@ pub const REGEX_PROPS_OFF: usize = 8;
 /// IterHelper}`). ArrIter and MapIter share a layout shape so their
 /// bags sit at [`ITER_PROPS_OFF`]; the helper cell carries more state
 /// and keeps its bag past it ([`ITER_HELPER_PROPS_OFF`]).
-pub const TAG_MAP_ITER_HDR: u16 = 16;
-pub const TAG_ARR_ITER_HDR: u16 = 17;
-pub const TAG_ITER_HELPER_HDR: u16 = 25;
+pub const TAG_MAP_ITER_HDR: u16 = torajs_abi::Tag::MapIter as u16;
+pub const TAG_ARR_ITER_HDR: u16 = torajs_abi::Tag::ArrIter as u16;
+pub const TAG_ITER_HELPER_HDR: u16 = torajs_abi::Tag::IterHelper as u16;
 
 /// Iterator-cell expando slots (torajs-arr / torajs-collections /
 /// torajs-anyvalue mirrors).
@@ -195,7 +195,7 @@ pub const ITER_HELPER_PROPS_OFF: usize = 56;
 /// lazy expando props dynobj lives at +32
 /// ([`ARRAYBUFFER_PROPS_OFF`], torajs-buffer `arraybuffer.rs`
 /// mirror).
-pub const TAG_ARRAYBUFFER_HDR: u16 = 27;
+pub const TAG_ARRAYBUFFER_HDR: u16 = torajs_abi::Tag::ArrayBuffer as u16;
 
 /// ArrayBuffer expando slot (torajs-buffer `PROPS_OFF` mirror).
 pub const ARRAYBUFFER_PROPS_OFF: usize = 32;
@@ -203,7 +203,7 @@ pub const ARRAYBUFFER_PROPS_OFF: usize = 32;
 /// TypedArray heap tag (torajs-rc `Tag::TypedArray` = 28). Its lazy
 /// expando props dynobj lives at +40 ([`TYPEDARRAY_PROPS_OFF`],
 /// torajs-buffer `typedarray.rs` mirror — +32 is `kind` + pad).
-pub const TAG_TYPEDARRAY_HDR: u16 = 28;
+pub const TAG_TYPEDARRAY_HDR: u16 = torajs_abi::Tag::TypedArray as u16;
 
 /// TypedArray expando slot (torajs-buffer `PROPS_OFF` mirror).
 pub const TYPEDARRAY_PROPS_OFF: usize = 40;
@@ -212,11 +212,11 @@ pub const TYPEDARRAY_PROPS_OFF: usize = 40;
 /// expando props dynobj lives at +32 — deliberately the ArrayBuffer
 /// offset, so every off-32 bag consumer already answers for it
 /// (torajs-buffer `dataview.rs::PROPS_OFF` mirror).
-pub const TAG_DATAVIEW_HDR: u16 = 29;
+pub const TAG_DATAVIEW_HDR: u16 = torajs_abi::Tag::DataView as u16;
 
-/// `ANY_UNDEF` tag (matches `torajs_rc::AnySlotTag::Undef = 5`). Returned
+/// `ANY_UNDEF` tag (`AnySlotTag::Undef`). Returned
 /// by `get_tag` when the key is absent or `obj` is not a dynobj.
-pub const ANY_UNDEF: u64 = 5;
+pub const ANY_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
 
 /// Synthetic `get_tag` sentinel marking an **accessor** entry — the
 /// stored `value_anyv` is a cell pointing at an `AccessorPair` (RFC
@@ -224,7 +224,7 @@ pub const ANY_UNDEF: u64 = 5;
 /// space; never produced by the NaN-box encoder, so data-property
 /// paths never see it. The SSA property-GET emit branches on it to
 /// dispatch the getter.
-pub const ANY_ACCESSOR: u64 = 6;
+pub const ANY_ACCESSOR: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// Mask for the low-8 ANY_TAG bits of the FFI `tag: u64` parameter
 /// passed into [`crate::set::__torajs_dynobj_set`] /
@@ -232,10 +232,10 @@ pub const ANY_ACCESSOR: u64 = 6;
 /// high bits; mask before forwarding into the NaN-box pair encoder.
 pub const BUCKET_TAG_MASK: u64 = 0xff;
 
-/// `ANY_HEAP` tag (matches `torajs_rc::AnySlotTag::Heap = 4`). Used by
+/// `ANY_HEAP` tag (`AnySlotTag::Heap`). Used by
 /// [`crate::set::__torajs_dynobj_set`] to detect when the prior entry
 /// value is a heap pointer that owes an rc-dec before overwrite.
-pub const ANY_HEAP: u64 = 4;
+pub const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
 /// True when a property-key Str cell spells exactly `name`.
 ///

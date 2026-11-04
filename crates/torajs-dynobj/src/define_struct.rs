@@ -42,21 +42,21 @@ use crate::probe::{bucket_flags, entries, key_str_bytes, probe};
 /// `torajs_rc::FLAG_NON_EXTENSIBLE` mirror — the universal heap
 /// header's bit 8, which a `Tag::Obj` cell carries and its expando
 /// dict does not.
-const OBJ_HDR_FLAG_NON_EXTENSIBLE: u16 = 1 << 8;
+const OBJ_HDR_FLAG_NON_EXTENSIBLE: u16 = torajs_abi::FLAG_NON_EXTENSIBLE;
 
 /// `torajs_rc::FLAG_ERROR` mirror — bit 7, [[ErrorData]].
-const OBJ_HDR_FLAG_ERROR: u16 = 1 << 7;
+const OBJ_HDR_FLAG_ERROR: u16 = torajs_abi::FLAG_ERROR;
 
 /// `torajs_rc::FLAG_OBJ_EXOTIC_FIELD` mirror — bit 15, "this instance
 /// carries at least one declared field with non-default attributes".
-const OBJ_HDR_FLAG_EXOTIC_FIELD: u16 = 1 << 15;
+const OBJ_HDR_FLAG_EXOTIC_FIELD: u16 = torajs_abi::FLAG_OBJ_EXOTIC_FIELD;
 
 /// `torajs_rc::FLAG_OBJ_EXPANDO` mirror — bit 12, "this instance owns
 /// at least one key its layout never mentions". A separate bit from
 /// the one above on purpose: the typed store asks only the first
 /// question, and would otherwise probe a dict for a sidecar that a
 /// mere dynamic property never put there.
-const OBJ_HDR_FLAG_EXPANDO: u16 = 1 << 12;
+const OBJ_HDR_FLAG_EXPANDO: u16 = torajs_abi::FLAG_OBJ_EXPANDO;
 
 /// torajs-meta `ACCESSOR_DELETED` / `ACCESSOR_REPLACED` mirrors.
 const ACCESSOR_DELETED: i64 = 1;

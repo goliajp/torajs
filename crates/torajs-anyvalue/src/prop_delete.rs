@@ -61,7 +61,7 @@ unsafe extern "C" {
 
 /// `torajs_dynobj::layout::BUCKET_FLAG_CONFIGURABLE` mirror — bit 2 of
 /// a dict entry's packed W/E/C word, the only one a delete reads.
-pub(crate) const BUCKET_FLAG_CONFIGURABLE: u64 = 1 << 2;
+pub(crate) const BUCKET_FLAG_CONFIGURABLE: u64 = torajs_abi::dynobj::BUCKET_FLAG_CONFIGURABLE;
 
 /// See module doc. `key` is a live Str cell (the lowering interns
 /// static names and materializes dynamic string keys before the

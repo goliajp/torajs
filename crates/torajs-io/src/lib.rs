@@ -2,7 +2,7 @@
 //!
 //! Replaces every `extern "C" putchar` call site in the print
 //! family (torajs-str / torajs-arr / torajs-anyvalue / torajs-num and
-//! torajs-print's `print_*` helpers). Buffers per-byte pushes in a
+//! this crate's `__torajs_print_*` primitives). Buffers per-byte pushes in a
 //! thread-local line buffer; flushes on newline, buffer full, or
 //! explicit `__torajs_io_flush()` call.
 //!
@@ -20,6 +20,9 @@
 //!   streams through so `console.error` / `console.warn` can
 //!   redirect a whole walk to STDERR without per-type `_err`
 //!   symbol duplication.
+//! - `print` module: the primitive `console.log` printers
+//!   (`__torajs_print_{bool,i64,f64}` and their `_inline` twins)
+//!   the lowering emits for typed arguments.
 //!
 //! ## Why
 //!
@@ -28,8 +31,10 @@
 //! print-emitting fixture.
 
 #![no_std]
+#![feature(optimize_attribute)]
 
 pub mod buf;
+pub mod print;
 pub mod sink;
 pub mod stdout;
 

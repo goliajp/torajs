@@ -29,9 +29,9 @@ unsafe extern "C" {
 
 /// §7.3 integrity flags on the universal heap header (torajs-rc
 /// `flags.rs` mirrors — this crate reads the header raw).
-const FLAG_FROZEN: u16 = 1 << 4;
-const FLAG_NON_EXTENSIBLE: u16 = 1 << 8;
-const FLAG_SEALED: u16 = 1 << 9;
+const FLAG_FROZEN: u16 = torajs_abi::FLAG_FROZEN;
+const FLAG_NON_EXTENSIBLE: u16 = torajs_abi::FLAG_NON_EXTENSIBLE;
+const FLAG_SEALED: u16 = torajs_abi::FLAG_SEALED;
 
 unsafe extern "C" {
     /// torajs-dynobj's own presence probe, spelled through the ABI

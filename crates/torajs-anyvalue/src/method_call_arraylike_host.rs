@@ -15,7 +15,7 @@ use crate::nanbox_ffi::__torajs_anyv_to_number;
 
 /// Accessor-entry sentinel in the dynobj probe's tag channel —
 /// mirror of `method_call_dynobj.rs::ANY_ACCESSOR_TAG`.
-const ANY_ACCESSOR_TAG: u64 = 6;
+const ANY_ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 unsafe extern "C" {
     /// torajs-str — fresh Str from raw bytes (probe keys).
@@ -225,7 +225,7 @@ fn to_length(n: f64) -> i64 {
 /// # Safety
 /// `cell` is a live Tag::Str block.
 unsafe fn str_code_units(cell: *const c_void) -> i64 {
-    const FLAG_SUBSTR_ANY: u16 = (1 << 0) | (1 << 10);
+    const FLAG_SUBSTR_ANY: u16 = torajs_abi::str::FLAG_SUBSTR_ANY;
     unsafe {
         let flags = ((cell as *const u64).read() >> 48) as u16;
         if flags & FLAG_SUBSTR_ANY != 0 {

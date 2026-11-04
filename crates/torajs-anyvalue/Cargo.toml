@@ -1,6 +1,6 @@
 [package]
 name = "torajs-anyvalue"
-description = "The `any` value lane of the torajs AOT TypeScript runtime: a NaN-boxed u64 that carries null / undefined / bool / int / double inline and heap values (Str / Obj / Arr / ...) as tagged pointers, with the encode / decode, coercion, comparison, property access and inspect helpers the compiler calls on values whose type is not known statically. Built on torajs-rc, torajs-mmalloc, torajs-io and torajs-abort."
+description = "The `any` value lane of the torajs AOT TypeScript runtime: a NaN-boxed u64 that carries null / undefined / bool / int / double inline and heap values (Str / Obj / Arr / ...) as tagged pointers, with the encode / decode, coercion, comparison, property access and inspect helpers the compiler calls on values whose type is not known statically. Built on torajs-rc, torajs-mmalloc and torajs-io."
 keywords = ["torajs", "any", "tagged-union", "heap"]
 categories = ["data-structures", "memory-management"]
 readme = "README.md"
@@ -26,9 +26,6 @@ crate-type = ["rlib", "staticlib"]
 torajs-abi = { path = "../torajs-abi" }
 # HeapHeader + Tag enum + rc_inc/dec.
 torajs-rc = { path = "../torajs-rc" }
-# Polish A3a — panic-free abort helper for the NonNull::new(malloc)
-# OOM path; avoids pulling Rust's panic machinery into user binaries.
-torajs-abort = { path = "../torajs-abort" }
 # v0.7-A2 step 6b — force-link mmalloc so this crate's `#[link_name=
 # "__torajs_libc_*"]` externs resolve at user-binary link time.
 torajs-mmalloc = { path = "../torajs-mmalloc" }

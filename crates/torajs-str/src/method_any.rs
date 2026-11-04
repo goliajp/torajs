@@ -73,12 +73,12 @@ unsafe extern "C" {
 
 /// NaN-box `null` bit pattern (torajs-anyvalue `VALUE_NULL` mirror)
 /// — `s.match` answers JS null on no-match.
-const VALUE_NULL_BOX: u64 = 2;
+const VALUE_NULL_BOX: u64 = torajs_abi::nanbox::VALUE_NULL;
 
 /// `ARR_KIND_HEAP` mirror (torajs-rc) — the one kind `split` output
 /// slots ever hold. Shared with the [`crate::method_any_ext`] slice
 /// (matchAll's product).
-pub(crate) const KIND_HEAP_CHAIN: u64 = 4;
+pub(crate) const KIND_HEAP_CHAIN: u64 = torajs_abi::ARR_KIND_HEAP as u64;
 
 /// Resolve a possibly-Substr `Tag::Str` cell to an owned-layout
 /// source: `(src, tmp)` where `tmp` is NULL for an already-owned Str
@@ -398,7 +398,7 @@ pub unsafe extern "C" fn __torajs_str_any_html(s: *const u8, mid: i64, val: *con
 
 /// NaN-box `undefined` bit pattern (torajs-anyvalue
 /// `VALUE_UNDEFINED` mirror) — `s.at(oob)` answers JS undefined.
-const VALUE_UNDEF_BOX: u64 = 0x0A;
+const VALUE_UNDEF_BOX: u64 = torajs_abi::nanbox::VALUE_UNDEFINED;
 
 /// `s.substring(start, end)` per ES §22.1.3.24 — negative clamps to
 /// 0 and swapped bounds re-order in the kernel. The dispatcher

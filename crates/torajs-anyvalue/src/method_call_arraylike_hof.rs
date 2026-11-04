@@ -47,7 +47,7 @@ unsafe fn __torajs_arr_mark_last_hole(_arr: *mut c_void) {}
 /// torajs-arr's slot `(tag, value)` encoding — 5 is `undefined`
 /// (`torajs-arr`'s `ANY_UNDEF`). Tag 0 is `null`, which is what the
 /// map hole filler below used to push.
-const ARR_TAG_UNDEFINED: u64 = 5;
+const ARR_TAG_UNDEFINED: u64 = torajs_abi::AnySlotTag::Undef as u64;
 
 unsafe extern "C" {
     /// torajs-throw — pending-throw flag (1 = a throw is recorded).

@@ -35,8 +35,8 @@ const REVOKE_PROXY_OFF: usize = 48;
 const CELL_SIZE: usize = 56;
 
 /// dynobj bucket tag for a heap payload (torajs-dynobj layout).
-const ANY_HEAP: u64 = 4;
-const ANY_I64: u64 = 2;
+const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
+const ANY_I64: u64 = torajs_abi::AnySlotTag::I64 as u64;
 /// §20.2.3 fn `name` / `length` entry flags — mirror of
 /// `promise_with_resolvers::REFLECT_ENTRY_FLAGS`.
 const REFLECT_ENTRY_FLAGS: u64 = (1 << 6) | (1 << 5) | (1 << 4) | (1 << 3) | (1 << 2);

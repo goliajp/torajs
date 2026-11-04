@@ -30,7 +30,7 @@ use core::ffi::c_void;
 use crate::layout::nan_box_is_cell_like;
 
 /// `torajs_rc::Tag::FinalizationRegistry` — the stable wire value.
-pub const TAG_FINREG: u16 = 31;
+pub const TAG_FINREG: u16 = torajs_abi::Tag::FinalizationRegistry as u16;
 
 const CLEANUP_OFF: usize = 8;
 const CELLS_OFF: usize = 16;

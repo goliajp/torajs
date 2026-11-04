@@ -52,7 +52,7 @@ pub(super) fn emit_drop_closure(ctx: &mut LowerCtx, val: Operand) {
         InstKind::BinOp(
             SsaBinOp::And,
             Operand::Value(tag_flags),
-            Operand::ConstI32((torajs_rc::FLAG_STATIC_LITERAL as i32) << 16),
+            Operand::ConstI32((torajs_abi::FLAG_STATIC_LITERAL as i32) << 16),
         ),
         Type::I32,
         None,

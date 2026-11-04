@@ -40,8 +40,8 @@ const PROTO_SLOT_KEY: &[u8] = b"\x00proto";
 pub const MAX_PROTO_HOPS: usize = 5;
 
 /// Universal heap-header `type_tag u16 @4` / `flags u16 @6`.
-const HDR_TYPE_OFF: usize = 4;
-const HDR_FLAGS_OFF: usize = 6;
+const HDR_TYPE_OFF: usize = torajs_abi::HEADER_TAG_OFF;
+const HDR_FLAGS_OFF: usize = torajs_abi::HEADER_FLAGS_OFF;
 
 unsafe extern "C" {
     /// torajs-rc — `>= 0` when the cell IS a builtin prototype.

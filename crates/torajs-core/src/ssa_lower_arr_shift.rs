@@ -150,7 +150,7 @@ impl LowerCtx<'_> {
             Type::I64,
             None,
         );
-        let mask = (u64::from(torajs_rc::FLAG_ARR_EXOTIC_INDEX) << 48) as i64;
+        let mask = (u64::from(torajs_abi::FLAG_ARR_EXOTIC_INDEX) << 48) as i64;
         let marks = self.emit_i64_binop(SsaBinOp::And, hdr, mask);
         self.f.append_inst(
             self.cur_block,

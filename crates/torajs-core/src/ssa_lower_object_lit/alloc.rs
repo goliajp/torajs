@@ -63,7 +63,7 @@ pub(super) fn init_header(
     if let Some(cname) = cell_class
         && ctx.class_is_error_derived(&cname)
     {
-        let packed = 1_i32 | ((torajs_rc::FLAG_ERROR as i32) << 16);
+        let packed = 1_i32 | ((torajs_abi::FLAG_ERROR as i32) << 16);
         let cur_block = ctx.cur_block;
         ctx.f.append_void(
             cur_block,

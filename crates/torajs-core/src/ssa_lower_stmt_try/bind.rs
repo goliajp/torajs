@@ -58,12 +58,12 @@ use crate::ssa_lower_pass_2_5::value_class_check;
 use ir::{and, append, call, decode_f64, guard, icmp, or};
 use refuse::{missed, raise, reject};
 
-const TAG_NULL: i64 = 0;
-const TAG_BOOL: i64 = 1;
-const TAG_I64: i64 = 2;
-const TAG_F64: i64 = 3;
-const TAG_HEAP: i64 = 4;
-const TAG_UNDEF: i64 = 5;
+const TAG_NULL: i64 = torajs_abi::AnySlotTag::Null as i64;
+const TAG_BOOL: i64 = torajs_abi::AnySlotTag::Bool as i64;
+const TAG_I64: i64 = torajs_abi::AnySlotTag::I64 as i64;
+const TAG_F64: i64 = torajs_abi::AnySlotTag::F64 as i64;
+const TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
+const TAG_UNDEF: i64 = torajs_abi::AnySlotTag::Undef as i64;
 
 /// The parameter `p`'s type under the annotation `ann` (`any` when
 /// there is none; one the compiler `inferred`) and the value it binds.
@@ -237,8 +237,8 @@ fn admit(ctx: &mut LowerCtx, e_ty: Type, ann: &str, tag: ValueId, v: ValueId, ba
             let cell = and(ctx, heap, live);
             guard(ctx, cell, bad);
             let layout = match e_ty {
-                Type::Str => torajs_rc::Tag::Str,
-                _ => torajs_rc::Tag::Obj,
+                Type::Str => torajs_abi::Tag::Str,
+                _ => torajs_abi::Tag::Obj,
             };
             let ptr = append(ctx, InstKind::IntToPtr(Operand::Value(v)), Type::Ptr);
             // the u16 type tag sits at +4, after the u32 refcount

@@ -20,7 +20,7 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{BinOp, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::{LowerCtx, OBJ_CLASS_TAG_OFF};
-use torajs_rc::{FLAG_NON_EXTENSIBLE as NON_EXT, flags::FLAG_OBJ_ABSENT_FIELD as ABSENT};
+use torajs_abi::{FLAG_NON_EXTENSIBLE as NON_EXT, flags::FLAG_OBJ_ABSENT_FIELD as ABSENT};
 
 pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> Option<Operand> {
     match name {

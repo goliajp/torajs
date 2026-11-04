@@ -177,7 +177,7 @@ pub(crate) const PREFIX_FAMILIES: [(&str, u16); 36] = [
 
 /// Print-world symbols whose emission proves heap values can reach
 /// the per-tag print dispatch — any hit keeps every printer kernel.
-/// Scalar prints (`print_i64`-shape, `str_print`, typed
+/// Scalar prints (`__torajs_print_i64`-shape, `str_print`, typed
 /// `arr_print_<scalar>`) are NOT here: they answer without the
 /// per-tag inspect world — except through the expando props face,
 /// see [`ANY_WRITERS`].

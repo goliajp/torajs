@@ -214,7 +214,7 @@ fn emit_defer_free_if_buffered(ctx: &mut LowerCtx, hdr: Operand, after: BlockId)
         InstKind::BinOp(
             SsaBinOp::And,
             Operand::Value(word),
-            Operand::ConstI32(((torajs_rc::FLAG_BUFFERED as u32) << 16) as i32),
+            Operand::ConstI32(((torajs_abi::FLAG_BUFFERED as u32) << 16) as i32),
         ),
         Type::I32,
         None,
@@ -240,7 +240,7 @@ fn emit_defer_free_if_buffered(ctx: &mut LowerCtx, hdr: Operand, after: BlockId)
         InstKind::BinOp(
             SsaBinOp::And,
             Operand::Value(word),
-            Operand::ConstI32(!((torajs_rc::COLOR_MASK as u32) << 16) as i32),
+            Operand::ConstI32(!((torajs_abi::COLOR_MASK as u32) << 16) as i32),
         ),
         Type::I32,
         None,

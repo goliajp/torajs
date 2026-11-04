@@ -60,12 +60,12 @@ pub(crate) const P_STATE_OFF: usize = 8;
 pub(crate) const P_IS_HEAP_OFF: usize = 9;
 pub(crate) const P_REPR_OFF: usize = 11;
 const P_VALUE_OFF: usize = 16;
-pub(crate) const STATE_PENDING: u8 = 0;
-const STATE_REJECTED: u8 = 2;
-pub(crate) const REPR_ANY: u8 = 6;
+pub(crate) const STATE_PENDING: u8 = torajs_abi::promise::STATE_PENDING;
+const STATE_REJECTED: u8 = torajs_abi::promise::STATE_REJECTED;
+pub(crate) const REPR_ANY: u8 = torajs_abi::promise::REPR_ANY;
 /// Universal heap header `type_tag` for a Promise cell (torajs-promise
 /// `layout.rs::TAG_PROMISE`).
-const TAG_PROMISE: u16 = 8;
+const TAG_PROMISE: u16 = torajs_abi::promise::TAG_PROMISE;
 
 // ---- closure cell layout (ssa_lower closure-env mirror) ----
 const CLOSURE_FN_ADDR_OFF: usize = 8;
@@ -119,8 +119,8 @@ pub(crate) unsafe fn mint_resolving_pair(p: *mut c_void) -> ResolvingPair {
 }
 
 /// dynobj bucket tags (torajs-dynobj `layout.rs` mirror).
-const ANY_HEAP: u64 = 4;
-const ANY_I64: u64 = 2;
+const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
+const ANY_I64: u64 = torajs_abi::AnySlotTag::I64 as u64;
 
 /// Reflection entry flags — value present + all three present,
 /// writable false / enumerable false / configurable true (mirror of

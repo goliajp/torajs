@@ -54,10 +54,10 @@ pub(super) fn emit_grow_to_fit(
 
 /// The header bits that refuse an append (§10.1.8.1) or the length
 /// write that follows it.
-pub(crate) const APPEND_LOCK_BITS: u16 = torajs_rc::FLAG_FROZEN
-    | torajs_rc::FLAG_SEALED
-    | torajs_rc::FLAG_NON_EXTENSIBLE
-    | torajs_rc::FLAG_ARR_LENGTH_RO;
+pub(crate) const APPEND_LOCK_BITS: u16 = torajs_abi::FLAG_FROZEN
+    | torajs_abi::FLAG_SEALED
+    | torajs_abi::FLAG_NON_EXTENSIBLE
+    | torajs_abi::FLAG_ARR_LENGTH_RO;
 
 /// Traps when `arr` carries a lock bit, which the census promises no
 /// array holding its elements in place can. Emitted only by a debug

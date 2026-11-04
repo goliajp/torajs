@@ -42,7 +42,7 @@ const WEAKSET_INITIAL_BUCKETS: u32 = 16;
 
 /// `STATIC_LITERAL` flag bit — see `weakmap.rs` for rationale on
 /// re-declaring locally vs cross-module use.
-const FLAG_STATIC_LITERAL: u16 = 4;
+const FLAG_STATIC_LITERAL: u16 = torajs_abi::FLAG_STATIC_LITERAL;
 
 /// Mirror of `runtime_weakset.c::WeakSetEntry`. 16 bytes.
 #[repr(C)]

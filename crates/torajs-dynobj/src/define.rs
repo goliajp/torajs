@@ -116,7 +116,7 @@ pub unsafe extern "C" fn __torajs_dynobj_define_soft(
 
 /// `AnySlotTag::I64` mirror (torajs-rc) — the entry tag a seeded
 /// integer `length` stores under.
-pub(crate) const ANY_I64: u64 = 2;
+pub(crate) const ANY_I64: u64 = torajs_abi::AnySlotTag::I64 as u64;
 
 /// `torajs_rc::FLAG_FN_NAME_DELETED` / `FLAG_FN_LENGTH_DELETED`
 /// mirrors (closure header bits 10-11) — a tombstoned virtual prop

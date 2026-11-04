@@ -35,18 +35,18 @@ use core::ffi::c_void;
 use crate::layout::nan_box_is_cell_like;
 
 /// Header-cell allocation size (heap header 8 + 4 × u32 + store ptr 8).
-pub const DYNOBJ_HEADER_BYTES: usize = 32;
+pub const DYNOBJ_HEADER_BYTES: usize = torajs_abi::dynobj::DYNOBJ_HEADER_BYTES;
 /// `store: *mut u8` offset within the header cell.
-const DYNOBJ_STORE_OFF: usize = 24;
+const DYNOBJ_STORE_OFF: usize = torajs_abi::dynobj::DYNOBJ_STORE_OFF;
 /// Per-entry stride: `key_ptr_tagged: u64` + `value_anyv: u64`.
-const DYNOBJ_ENTRY_SIZE: usize = 16;
+const DYNOBJ_ENTRY_SIZE: usize = torajs_abi::dynobj::DYNOBJ_ENTRY_SIZE;
 /// `cap: u32` offset (hash-index slot count).
-const DYNOBJ_CAP_OFF: usize = 12;
+const DYNOBJ_CAP_OFF: usize = torajs_abi::dynobj::DYNOBJ_CAP_OFF;
 /// `entries_len: u32` offset (dense-array used length).
-const DYNOBJ_ENTRIES_LEN_OFF: usize = 16;
+const DYNOBJ_ENTRIES_LEN_OFF: usize = torajs_abi::dynobj::DYNOBJ_ENTRIES_LEN_OFF;
 /// Mask isolating the real key Str pointer in a `key_ptr_tagged`
 /// word (clears the low-3 W/E/C descriptor flag bits).
-const BUCKET_KEY_PTR_MASK: u64 = !0x7u64;
+const BUCKET_KEY_PTR_MASK: u64 = torajs_abi::dynobj::BUCKET_KEY_PTR_MASK;
 
 /// Dense-entry iteration upper bound (holes included).
 ///

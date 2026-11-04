@@ -27,16 +27,16 @@ use crate::layout::HeapHeader;
 /// locks its values by unit test). Repeated here so torajs-weak
 /// stays dependency-tight, same convention as torajs-rc's
 /// `nan_box_is_cell_like`.
-pub(crate) const AV_TOP_16_MASK: u64 = 0xFFFF_0000_0000_0000;
-pub(crate) const AV_TAG_BIT_TYPE_OTHER: u64 = 0x0000_0000_0000_0002;
-pub(crate) const AV_UNDEFINED: u64 = 0x0000_0000_0000_000A;
+pub(crate) const AV_TOP_16_MASK: u64 = torajs_abi::nanbox::TOP_16_MASK;
+pub(crate) const AV_TAG_BIT_TYPE_OTHER: u64 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER;
+pub(crate) const AV_UNDEFINED: u64 = torajs_abi::nanbox::VALUE_UNDEFINED;
 
 /// `HeapHeader::type_tag` mirrors of `torajs_rc::Tag` — the two
 /// primitive-backing tags a weak key must reject, plus Symbol
 /// (legal only while NOT in the `Symbol.for` registry).
-const TAG_STR: u16 = 0;
-const TAG_BIGINT: u16 = 10;
-const TAG_SYMBOL: u16 = 7;
+const TAG_STR: u16 = torajs_abi::Tag::Str as u16;
+const TAG_BIGINT: u16 = torajs_abi::Tag::BigInt as u16;
+const TAG_SYMBOL: u16 = torajs_abi::Tag::Symbol as u16;
 
 unsafe extern "C" {
     /// torajs-throw — records the pending throw in TLS and returns;

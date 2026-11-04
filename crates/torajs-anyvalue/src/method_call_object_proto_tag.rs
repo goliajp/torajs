@@ -50,7 +50,7 @@ const WK_TO_STRING_TAG: i64 = 13;
 
 /// `AnySlotTag::Heap` — the only slot tag a Str payload arrives under.
 #[cfg(not(test))]
-const SLOT_HEAP: u64 = 4;
+const SLOT_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
 /// The receiver's `@@toStringTag` as a Str cell, guarded so a
 /// getter-produced one releases at the end of its consumer's scope, or

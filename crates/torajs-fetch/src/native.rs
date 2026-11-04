@@ -155,7 +155,7 @@ unsafe extern "C" {
     fn __torajs_value_drop_heap(p: *mut c_void);
 }
 
-const STR_HDR_SIZE: usize = 16;
+const STR_HDR_SIZE: usize = torajs_abi::str::STR_HDR_SIZE;
 
 // ---- libcurl write callback ----
 // Accumulates response body bytes into a Vec; the final body Str

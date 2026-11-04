@@ -153,7 +153,7 @@ pub unsafe extern "C" fn __torajs_obj_is_frozen(p: *const c_void) -> bool {
 /// pointer.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_obj_freeze_any(v: i64) -> i64 {
-    const ANY_TAG_HEAP: i64 = 4;
+    const ANY_TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
     let tag = unsafe { __torajs_anyv_unbox_tag(v) };
     // The cell-likeness test keeps a ShortStr out: §19.1.2.6 step 1
     // returns a primitive unchanged, and the old unbox MATERIALIZED

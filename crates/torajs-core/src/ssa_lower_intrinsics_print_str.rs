@@ -59,27 +59,45 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
         );
     }
     PrintStrIds {
-        print_i64: declare_intrinsic(module, fn_table, "print_i64", &[Type::I64], Type::Void),
-        print_f64: declare_intrinsic(module, fn_table, "print_f64", &[Type::F64], Type::Void),
-        print_bool: declare_intrinsic(module, fn_table, "print_bool", &[Type::Bool], Type::Void),
+        print_i64: declare_intrinsic(
+            module,
+            fn_table,
+            "__torajs_print_i64",
+            &[Type::I64],
+            Type::Void,
+        ),
+        print_f64: declare_intrinsic(
+            module,
+            fn_table,
+            "__torajs_print_f64",
+            &[Type::F64],
+            Type::Void,
+        ),
+        print_bool: declare_intrinsic(
+            module,
+            fn_table,
+            "__torajs_print_bool",
+            &[Type::Bool],
+            Type::Void,
+        ),
         print_i64_inline: declare_intrinsic(
             module,
             fn_table,
-            "print_i64_inline",
+            "__torajs_print_i64_inline",
             &[Type::I64],
             Type::Void,
         ),
         print_f64_inline: declare_intrinsic(
             module,
             fn_table,
-            "print_f64_inline",
+            "__torajs_print_f64_inline",
             &[Type::F64],
             Type::Void,
         ),
         print_bool_inline: declare_intrinsic(
             module,
             fn_table,
-            "print_bool_inline",
+            "__torajs_print_bool_inline",
             &[Type::Bool],
             Type::Void,
         ),

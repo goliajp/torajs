@@ -8,7 +8,7 @@ use torajs_rc::ARR_KIND_HEAP;
 use super::{ANY, BOOL, Fail, INT, NUM, Plan, STR, Walk};
 use crate::nanbox::AnyValue;
 
-const ARR_LEN_OFF: usize = 8;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 unsafe extern "C" {
     fn __torajs_rc_inc(p: *mut c_void);

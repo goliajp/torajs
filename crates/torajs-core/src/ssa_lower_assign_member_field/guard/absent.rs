@@ -1,5 +1,5 @@
 //! The typed store's leg for a cell whose object literal left a member
-//! out (`torajs_rc::flags::FLAG_OBJ_ABSENT_FIELD`), beside the frozen /
+//! out (`torajs_abi::flags::FLAG_OBJ_ABSENT_FIELD`), beside the frozen /
 //! redefined-field leg of [`super`].
 
 use crate::ssa::{BlockId, IPred, InstKind, Operand, Terminator, Type};
@@ -17,7 +17,7 @@ pub(super) fn clear_absent(
     store_blk: BlockId,
 ) {
     use crate::ssa::BinOp;
-    let flag = (u32::from(torajs_rc::flags::FLAG_OBJ_ABSENT_FIELD) << 16) as i32;
+    let flag = (u32::from(torajs_abi::flags::FLAG_OBJ_ABSENT_FIELD) << 16) as i32;
     let bits = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::BinOp(BinOp::And, masked, Operand::ConstI32(flag)),

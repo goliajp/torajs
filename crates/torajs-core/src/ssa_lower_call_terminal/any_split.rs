@@ -27,7 +27,7 @@ use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_anyv_inline::{bin, branch, cmp_zero, emit_bits, emit_is_cell, inst};
 
 /// The substring-view bit of a Str cell's header flags.
-const SUBSTR_VIEW: i64 = 1 << 10;
+const SUBSTR_VIEW: i64 = torajs_abi::str::FLAG_SUBSTR_VIEW as i64;
 
 /// The two faces of a split call.
 struct Split {
@@ -112,7 +112,7 @@ fn emit_str_cell_test(ctx: &mut LowerCtx<'_>, av: &Operand, wide_blk: BlockId) -
         bin(BinOp::And, word, Operand::ConstI64(mask)),
         Type::I64,
     );
-    let str_tag = Operand::ConstI64(torajs_rc::Tag::Str as i64);
+    let str_tag = Operand::ConstI64(torajs_abi::Tag::Str as i64);
     let is_str = inst(
         ctx,
         InstKind::ICmp(IPred::Eq, Operand::Value(probe), str_tag),

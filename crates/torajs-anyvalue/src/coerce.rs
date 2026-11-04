@@ -44,7 +44,7 @@ unsafe extern "C" {
 /// share `Tag::Str` but their bytes live behind a parent+offset
 /// indirection (INLINE = split-block tail, VIEW = standalone
 /// charAt/slice view).
-const FLAG_SUBSTR_ANY: u16 = (1 << 0) | (1 << 10);
+const FLAG_SUBSTR_ANY: u16 = torajs_abi::str::FLAG_SUBSTR_ANY;
 
 /// Tag-dispatch ToString for a packed `(tag, value)` pair.
 /// Always returns a freshly owned `*mut Str` (refcount = 1)

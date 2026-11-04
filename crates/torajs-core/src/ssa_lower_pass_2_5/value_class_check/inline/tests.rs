@@ -61,7 +61,7 @@ fn the_shapes_of_an_inline_array_agree() {
         f.append_void(b, InstKind::Store(Operand::ConstF64(2.0), t, 0));
         f.append_void(b, InstKind::Store(Operand::ConstF64(1.0), t, 8));
         // a struct field store of the array marks its kind
-        let kind = Operand::ConstI64(i64::from(torajs_rc::ARR_KIND_INLINE));
+        let kind = Operand::ConstI64(i64::from(torajs_abi::ARR_KIND_INLINE));
         f.append_void(b, InstKind::Call(MARK_KIND, vec![xs, kind]));
         // a let binding of the view, and the merge slot of a read past
         // the end, which holds the undefined cell typed as the view

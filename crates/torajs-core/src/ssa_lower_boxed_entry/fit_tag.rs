@@ -47,7 +47,7 @@ pub(crate) struct SlotTest {
     /// The layout test of a struct-shaped slot.
     pub(crate) fit: Option<FitTag>,
     /// The shape word of an array slot over non-struct elements
-    /// (`torajs_rc::arr_kind::SLOT_LEVEL_BITS`).
+    /// (`torajs_abi::arr_kind::SLOT_LEVEL_BITS`).
     pub(crate) shape: Option<u64>,
     /// The body reads `arguments`, or the slot's default is the twin's
     /// to run: a `number` slot does not keep the `undefined` sentinel
@@ -79,19 +79,19 @@ pub(crate) fn slot_test(
 /// element other than a string or an array names no tag, so the test
 /// sends such arguments to the twin.
 fn level(elem: Type, arr_layouts: &crate::ssa::ArrLayouts, depth: u32) -> u64 {
-    use torajs_rc::arr_kind::{SLOT_KIND_NONE, SLOT_LEVEL_BITS, SLOT_TAG_NONE};
-    let heap = |tag: u64| u64::from(torajs_rc::ARR_KIND_HEAP) | tag << 3;
+    use torajs_abi::arr_kind::{SLOT_KIND_NONE, SLOT_LEVEL_BITS, SLOT_TAG_NONE};
+    let heap = |tag: u64| u64::from(torajs_abi::ARR_KIND_HEAP) | tag << 3;
     if depth >= 4 {
         return SLOT_KIND_NONE;
     }
     match elem {
-        Type::Any => u64::from(torajs_rc::ARR_KIND_UNSET),
-        Type::I64 | Type::I32 => u64::from(torajs_rc::ARR_KIND_I64),
-        Type::F64 => u64::from(torajs_rc::ARR_KIND_F64),
-        Type::Bool => u64::from(torajs_rc::ARR_KIND_BOOL),
-        Type::Str => heap(torajs_rc::Tag::Str as u64),
+        Type::Any => u64::from(torajs_abi::ARR_KIND_UNSET),
+        Type::I64 | Type::I32 => u64::from(torajs_abi::ARR_KIND_I64),
+        Type::F64 => u64::from(torajs_abi::ARR_KIND_F64),
+        Type::Bool => u64::from(torajs_abi::ARR_KIND_BOOL),
+        Type::Str => heap(torajs_abi::Tag::Str as u64),
         Type::Arr(b) => {
-            heap(torajs_rc::Tag::Arr as u64)
+            heap(torajs_abi::Tag::Arr as u64)
                 | level(arr_layouts[b.0 as usize], arr_layouts, depth + 1) << SLOT_LEVEL_BITS
         }
         t if t.is_refcounted() => heap(SLOT_TAG_NONE),
@@ -138,7 +138,7 @@ pub(super) fn scalar_tags(
     dflt: Option<&super::DfltLit>,
     undef_misses: bool,
 ) -> Option<i64> {
-    use torajs_rc::AnySlotTag as T;
+    use torajs_abi::AnySlotTag as T;
     let bit = |t: T| 1i64 << (t as i64);
     let kind = match ty {
         Type::I64 | Type::I32 => bit(T::I64),

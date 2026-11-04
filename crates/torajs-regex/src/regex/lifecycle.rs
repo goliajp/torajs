@@ -24,7 +24,7 @@ unsafe extern "C" {
 
 /// `torajs_rc::FLAG_SUBCLASSED` mirror (flags bit 0, RFC 20260730
 /// blade 0) — exotic cell minted as a user-class instance.
-const FLAG_SUBCLASSED: u16 = 1;
+const FLAG_SUBCLASSED: u16 = torajs_abi::FLAG_SUBCLASSED;
 
 /// # Safety
 ///
@@ -161,7 +161,7 @@ unsafe fn refuse_frozen(re_ptr: *mut c_void) -> bool {
 }
 
 /// `torajs_rc::FLAG_FROZEN` mirror (bit 4, universal header).
-const FLAG_FROZEN: u16 = 1 << 4;
+const FLAG_FROZEN: u16 = torajs_abi::FLAG_FROZEN;
 
 /// Whether `lastIndex` is non-writable: a `defineProperty` lock, or
 /// `Object.freeze` on the RegExp (§7.3.14 clears the bit on every own

@@ -116,7 +116,7 @@ pub(crate) fn field_absent(
     let hdr = Operand::Value(hdr);
     let in_set = match slot_of(ctx, obj, key).filter(|i| *i < SET_SLOTS) {
         Some(i) => {
-            let raised = flag_raised(ctx, hdr, torajs_rc::flags::FLAG_OBJ_ABSENT_FIELD);
+            let raised = flag_raised(ctx, hdr, torajs_abi::flags::FLAG_OBJ_ABSENT_FIELD);
             let word = ctx.f.append_inst(
                 ctx.cur_block,
                 InstKind::Load(Type::I64, obj, SET_WORD_OFF),
@@ -130,7 +130,7 @@ pub(crate) fn field_absent(
         }
         None => Operand::ConstI64(0),
     };
-    let exotic = flag_raised(ctx, hdr, torajs_rc::FLAG_OBJ_EXOTIC_FIELD);
+    let exotic = flag_raised(ctx, hdr, torajs_abi::FLAG_OBJ_EXOTIC_FIELD);
     let hit = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::ICmp(IPred::Ne, exotic, Operand::ConstI64(0)),

@@ -312,9 +312,9 @@ pub fn transform_module(mut module: Module) -> Module {
     // answer is already known. After branch_fold (it removes the
     // out-of-range arms whose calls would otherwise sit between).
     throw_check_fold::run(&mut module);
-    // Integral-f64 print narrowing — `print_f64(sitofp w)` with `w`
-    // provably inside ±2^53 prints the same digits through
-    // `print_i64(w)`; the demoted accumulator's exit bridge is the
+    // Integral-f64 print narrowing — `__torajs_print_f64(sitofp w)`
+    // with `w` provably inside ±2^53 prints the same digits through
+    // `__torajs_print_i64(w)`; the demoted accumulator's exit bridge is the
     // shape (its guard just folded above, so the bridge has one def).
     // `TORAJS_PRINT_NARROW_OFF=1` skips (bisect gate).
     gated_pass("PRINT_NARROW", &mut module, |m| {

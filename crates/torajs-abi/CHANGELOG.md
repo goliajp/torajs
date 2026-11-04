@@ -18,3 +18,7 @@ and `Color` in particular may gain variants.
 - `str`, `arr`, `dynobj`, `promise`: cell field offsets and flag bits.
 - `tlab`: small size classes, `bucket_for`, and the thread-local cache
   row geometry.
+- `HEADER_TAG_OFF`, `HEADER_FLAGS_OFF`: the header field offsets.
+- `ANY_ACCESSOR_TAG`: the tag word a property lookup answers for an
+  accessor property.
+- `str::FLAG_SUBSTR_ANY`: either substring representation bit.
