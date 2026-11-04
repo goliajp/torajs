@@ -141,10 +141,6 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             };
             build::<Elf64, Arm64>(elf, input, output, no_strip, image, &front)
         }
-        (Isa::X86_64, _) => {
-            eprintln!("error: tr does not compile for x86-64 yet");
-            ExitCode::from(2)
-        }
     }
 }
 

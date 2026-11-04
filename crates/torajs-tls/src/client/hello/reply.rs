@@ -132,43 +132,6 @@ impl ClientHello<'_> {
     /// value is malformed: an X25519 value of a length other than 32 or a
     /// point of low order, a P-256 value that is not an uncompressed
     /// point on the curve.
-    ///
-    /// ```
-    /// use torajs_crypto::rand::{EntropyError, EntropySource};
-    /// use torajs_crypto::sha2::Sha256;
-    /// use torajs_tls::Error;
-    /// use torajs_tls::client::{ClientConfig, ClientHello, DnsName, ServerHelloMessage};
-    /// use torajs_tls::key_schedule::EarlySecret;
-    ///
-    /// # struct Os;
-    /// # impl EntropySource for Os {
-    /// #     fn fill(&mut self, buf: &mut [u8]) -> Result<(), EntropyError> {
-    /// #         buf.fill(0x42);
-    /// #         Ok(())
-    /// #     }
-    /// # }
-    /// let config = ClientConfig::new()
-    ///     .with_server_name(DnsName::new("example.com")?)
-    ///     .with_middlebox_compatibility(false);
-    /// let hello = ClientHello::new(config, &mut Os)?;
-    /// // a ServerHello for TLS_AES_128_GCM_SHA256 with an X25519 key share
-    /// let mut message = vec![2, 0, 0, 0, 0x03, 0x03];
-    /// message.extend_from_slice(&[0x5a; 32]); // random
-    /// message.extend_from_slice(&[0, 0x13, 0x01, 0]); // no session id, suite, compression
-    /// let exts = [0, 0x2b, 0, 2, 0x03, 0x04, 0, 0x33, 0, 36, 0, 0x1d, 0, 32];
-    /// message.extend_from_slice(&[0, (exts.len() + 32) as u8]);
-    /// message.extend_from_slice(&exts);
-    /// message.extend_from_slice(&[9; 32]); // the server's X25519 public key
-    /// message[3] = (message.len() - 4) as u8;
-    /// let ServerHelloMessage::ServerHello(server_hello) = ServerHelloMessage::parse(&message)? else {
-    ///     return Err(Error::UnexpectedMessage);
-    /// };
-    ///
-    /// let shared = hello.agree(&server_hello)?;
-    /// let handshake = EarlySecret::<Sha256>::new().into_handshake_secret(shared.as_bytes());
-    /// assert_eq!(handshake.as_bytes().len(), 32);
-    /// # Ok::<(), Error>(())
-    /// ```
     pub fn agree(&self, server_hello: &ServerHello<'_>) -> Result<SharedSecret, Error> {
         self.check_echo(server_hello.legacy_session_id_echo())?;
         self.check_offered(server_hello.cipher_suite())?;

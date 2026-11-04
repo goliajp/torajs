@@ -355,7 +355,8 @@ fn try_lower_class_register(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<O
         if let Some(span) = ctx.ast.class_decl_spans.get(&cname).copied()
             && !(span.start == 0 && span.end == 0)
         {
-            let erased = ctx.ast.fn_source(span);
+            let erased =
+                crate::fn_source_erase::erase_types(&ctx.ast.source, &ctx.ast.type_ann_spans, span);
             let src_ptr = ctx.intern_string_literal(&erased);
             let source_register = ctx.intrinsics.class_source_register;
             ctx.f.append_void(

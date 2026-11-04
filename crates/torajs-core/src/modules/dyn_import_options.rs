@@ -124,6 +124,22 @@ pub(super) fn push_json_request_arm(ast: &mut Ast, body: &mut Vec<Stmt>, lit: &s
 
 /// Parse the helper into `ast`'s arena and answer its FnDecl.
 fn synth_options_helper(ast: &mut Ast) -> Vec<Stmt> {
-    crate::parser::entry::synth::parse_synth_source(ast, HELPER_SRC)
-        .expect("import-options helper parse")
+    let tokens = crate::lexer::tokenize(HELPER_SRC).expect("import-options helper lex");
+    let expr_base = ast.exprs.len();
+    let type_ann_base = ast.type_ann_spans.len();
+    let offset =
+        crate::parser::parse_into(HELPER_SRC, &tokens, ast).expect("import-options helper parse");
+    // the parsed spans index the helper source, not the program's
+    let sentinel = crate::lexer::Span { start: 0, end: 0 };
+    for sp in ast.type_ann_spans.iter_mut().skip(type_ann_base) {
+        *sp = sentinel;
+    }
+    for sp in ast.expr_spans.iter_mut().skip(expr_base) {
+        *sp = sentinel;
+    }
+    let mut stmts = ast.stmts.split_off(offset);
+    for s in &mut stmts {
+        super::splice::clear_injected_spans(s);
+    }
+    stmts
 }

@@ -91,7 +91,6 @@ fn retry<V>(
     hello.sha384.update(message);
     hello.sha384.update(second);
     link.send.commit(HEADER_LEN + len);
-    link.hello_retried = true;
     Ok(())
 }
 
@@ -140,8 +139,6 @@ pub(super) fn enter_flight<H: HashAlgorithm, V: ServerCertVerifier>(
     link.rx = Some(flight.server_traffic_key().record_cipher(link.cpu));
     link.tx = Some(flight.client_traffic_key().record_cipher(link.cpu));
     link.suite = Some(flight.suite().cipher_suite());
-    link.group = Some(flight.group);
-    link.hello_retried = flight.hello_retried;
 }
 
 /// Reads a message of the server's flight; after its `Finished`, writes
@@ -171,7 +168,6 @@ fn read_flight<'c, H: HashAlgorithm, V: ServerCertVerifier>(
     link.send.commit(sealed);
 
     link.alpn = done.alpn();
-    link.peer_record_size_limit = done.record_size_limit();
     if let Some(limit) = done.record_size_limit() {
         link.max_content = usize::from(limit) - 1;
     }

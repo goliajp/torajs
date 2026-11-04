@@ -92,12 +92,6 @@ if [ -n "${EXTRA_TARGETS// /}" ]; then
         # rustc omits the frame pointer on x86-64 unless told otherwise
         x86_64-*) tflags="$tflags -C force-frame-pointers=yes" ;;
         esac
-        case "$t" in
-        # a GOT load marked GOTPCRELX / REX_GOTPCRELX may be rewritten to
-        # address its symbol directly, which the static link does; LLVM
-        # marks them only when told relaxation is allowed
-        x86_64-*-linux-*) tflags="$tflags -Z relax-elf-relocations=yes" ;;
-        esac
         RUSTFLAGS="$RUSTFLAGS$tflags" cargo build --release --target "$t" "${RUNTIME_PKGS[@]}"
     done
 fi

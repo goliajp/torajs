@@ -9,7 +9,6 @@ use core::fmt;
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Isa {
     Aarch64,
-    X86_64,
 }
 
 /// Operating system the artifact is loaded by.
@@ -98,9 +97,8 @@ impl Target {
         match (self.isa, self.os, self.format) {
             (Isa::Aarch64, Os::Darwin, Format::MachO) => "aarch64-apple-darwin",
             (Isa::Aarch64, Os::Linux, Format::Elf64) => "aarch64-unknown-linux-musl",
-            (Isa::X86_64, Os::Darwin, Format::MachO) => "x86_64-apple-darwin",
-            (Isa::X86_64, Os::Linux, Format::Elf64) => "x86_64-unknown-linux-musl",
-            (_, Os::Darwin, Format::Elf64) | (_, Os::Linux, Format::MachO) => {
+            (Isa::Aarch64, Os::Darwin, Format::Elf64)
+            | (Isa::Aarch64, Os::Linux, Format::MachO) => {
                 unreachable!("no triple pairs that os with that format")
             }
         }

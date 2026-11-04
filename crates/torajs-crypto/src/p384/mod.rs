@@ -71,4 +71,4 @@ use params::P384;
 
 pub use ecdsa::{InvalidSignature, MAX_DER_LEN, Signature};
 
-crate::ec::keys::curve_keys!(P384, 6, 48, "P-384", "p384");
+crate::ec::keys::curve_keys!(P384, 6, 48, "P-384");

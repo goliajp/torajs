@@ -112,9 +112,9 @@ pub fn lift_arrow_fns(ast: &mut Ast) {
     // capture it; pre-binding would hand it to the declaration
     // (RFC 20260828). Computed off the statement tree because this
     // scan is flat and cannot tell which body an arrow sits in.
-    // The built-in global names (`process`, `Math`, …) are the
+    // The built-in global names (`fs`, `process`, `Math`, …) are the
     // same question one table over: the walk skips them, so a local
-    // `const process = […]` was never captured and the lifted body died on
+    // `const fs = […]` was never captured and the lifted body died on
     // `unknown ident`. One scan answers both lists.
     let shadow_list: Vec<String> = global_fn_names
         .iter()

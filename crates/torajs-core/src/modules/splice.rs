@@ -17,7 +17,6 @@ use super::{
 };
 
 mod deps;
-mod static_async;
 use deps::{CandidateDeps, candidate_deps};
 
 /// The resolver's whole tail in one call, extracted so
@@ -100,13 +99,7 @@ pub(super) fn assemble_and_splice(
         Some(p) => p.eval.order.clone(),
         None => graph.evaluation_order(),
     };
-    let mut injections: Vec<Stmt> = match &plan {
-        None => {
-            let entry = entry_seed.entry_path.as_ref();
-            static_async::split_evaluation(ast, graph, &order, &mut injections_by_path, entry)
-        }
-        Some(_) => Vec::new(),
-    };
+    let mut injections: Vec<Stmt> = Vec::new();
     // where each module's own statements begin — a module's namespace
     // object goes in front of them (`materialize_pending_namespaces`)
     let mut section_start: HashMap<PathBuf, usize> = HashMap::new();
@@ -240,22 +233,28 @@ fn import_time_bodies(
     (candidate_bodies, Some(deps), asyncm)
 }
 
-/// Prepend the resolver's injected statements to the entry's own. A
-/// module file's declarations keep their spans: they index
-/// `Ast::module_text`, so toString answers the module's own text.
+/// Prepend the resolver's injected statements to the entry's own.
+/// An injected lib decl's recorded span indexes the LIB file's text,
+/// but every span consumer downstream (`intern_fn_source` / the
+/// class-method registry) slices the MAIN file's `ast.source`: out of
+/// bounds when the main file is shorter, silently wrong toString text
+/// otherwise. Reset to the (0,0) "no user source" sentinel — toString
+/// answers the native form.
 pub(super) fn splice_injections(ast: &mut Ast, injections: Vec<Stmt>) {
     if injections.is_empty() {
         return;
     }
     let mut new_stmts = injections;
+    for s in &mut new_stmts {
+        clear_injected_spans(s);
+    }
     new_stmts.extend(std::mem::take(&mut ast.stmts));
     ast.stmts = new_stmts;
 }
 
-/// Reset the declaration and method spans of `s`, nested fn bodies
-/// included, to the (0,0) "no user source" sentinel, for statements
-/// parsed from a text no span consumer slices (a synthesized helper or
-/// a built-in module): toString answers the native form.
+/// See the injection-splice comment in [`resolve_imports`] — recurse
+/// through nested fn bodies so every registry-visible declaration
+/// carries the sentinel.
 pub(crate) fn clear_injected_spans(s: &mut Stmt) {
     match s {
         Stmt::FnDecl { span, body, .. } => {

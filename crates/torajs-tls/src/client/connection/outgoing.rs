@@ -11,21 +11,6 @@ use crate::record::{ContentType, HEADER_LEN};
 
 /// The `request_update` field of a `KeyUpdate` (RFC 8446 §4.6.3): whether
 /// the peer is asked to update its own sending key in turn.
-///
-/// ```
-/// use torajs_tls::Error;
-/// use torajs_tls::client::{Connection, KeyUpdateRequest, ServerCertVerifier};
-///
-/// /// Replaces the client's sending key, and the server's too when `both`.
-/// fn rekey<V: ServerCertVerifier>(conn: &mut Connection<'_, '_, V>, both: bool) -> Result<(), Error> {
-///     let request = if both {
-///         KeyUpdateRequest::Requested
-///     } else {
-///         KeyUpdateRequest::NotRequested
-///     };
-///     conn.key_update(request)
-/// }
-/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KeyUpdateRequest {
     /// `update_not_requested` (0): only the sender's key changes.
@@ -55,29 +40,6 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
     ///
     /// [`Error::InvalidCall`] before the handshake completes and after
     /// [`close`](Self::close); the connection's error once it failed.
-    ///
-    /// ```
-    /// use torajs_tls::Error;
-    /// use torajs_tls::client::{Connection, ServerCertVerifier};
-    ///
-    /// /// Queues as much of `data` as fits as application data records and
-    /// /// returns how much that was; the rest waits until the network has
-    /// /// taken some of `send_buf`.
-    /// fn queue<V: ServerCertVerifier>(conn: &mut Connection<'_, '_, V>, data: &[u8]) -> Result<usize, Error> {
-    ///     let mut done = 0;
-    ///     while done < data.len() {
-    ///         let room = conn.write_plain()?;
-    ///         if room.is_empty() {
-    ///             break;
-    ///         }
-    ///         let n = room.len().min(data.len() - done);
-    ///         room[..n].copy_from_slice(&data[done..done + n]);
-    ///         conn.encrypt_in_place(n)?;
-    ///         done += n;
-    ///     }
-    ///     Ok(done)
-    /// }
-    /// ```
     pub fn write_plain(&mut self) -> Result<&mut [u8], Error> {
         self.check_writable()?;
         self.link.offer = None;
@@ -111,24 +73,6 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
     ///
     /// [`Error::InvalidCall`] when no room from `write_plain` stands, or
     /// `len` exceeds it; the connection's error once it failed.
-    ///
-    /// ```
-    /// use torajs_tls::Error;
-    /// use torajs_tls::client::{Connection, ServerCertVerifier};
-    ///
-    /// /// Sends one line of a text protocol in a single record, or nothing
-    /// /// when the room is too small for it.
-    /// fn send_line<V: ServerCertVerifier>(conn: &mut Connection<'_, '_, V>, line: &[u8]) -> Result<bool, Error> {
-    ///     let room = conn.write_plain()?;
-    ///     let Some(dst) = room.get_mut(..line.len() + 2) else {
-    ///         return Ok(false);
-    ///     };
-    ///     dst[..line.len()].copy_from_slice(line);
-    ///     dst[line.len()..].copy_from_slice(b"\r\n");
-    ///     conn.encrypt_in_place(line.len() + 2)?;
-    ///     Ok(true)
-    /// }
-    /// ```
     pub fn encrypt_in_place(&mut self, len: usize) -> Result<(), Error> {
         self.check_failed()?;
         if len > self.link.offer.ok_or(Error::InvalidCall)? {
@@ -147,24 +91,6 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
     }
 
     /// The records waiting to be sent to the network.
-    ///
-    /// ```
-    /// use std::io::{self, Write};
-    ///
-    /// use torajs_tls::client::{Connection, ServerCertVerifier};
-    ///
-    /// /// Hands every queued record to `sock`.
-    /// fn flush<V: ServerCertVerifier>(conn: &mut Connection<'_, '_, V>, sock: &mut impl Write) -> io::Result<()> {
-    ///     while !conn.send_buf().is_empty() {
-    ///         let n = sock.write(conn.send_buf())?;
-    ///         if n == 0 {
-    ///             return Err(io::ErrorKind::WriteZero.into());
-    ///         }
-    ///         conn.send_ack(n).map_err(io::Error::other)?;
-    ///     }
-    ///     Ok(())
-    /// }
-    /// ```
     #[must_use]
     pub fn send_buf(&self) -> &[u8] {
         self.link.send.pending()
@@ -177,9 +103,6 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
     /// # Errors
     ///
     /// [`Error::InvalidCall`] when `len` exceeds what `send_buf` holds.
-    ///
-    /// [`send_buf`](Self::send_buf)'s example writes the records to a
-    /// socket and acknowledges what it took.
     pub fn send_ack(&mut self, len: usize) -> Result<(), Error> {
         if len > self.link.send.pending().len() {
             return Err(Error::InvalidCall);
@@ -197,17 +120,6 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
     /// # Errors
     ///
     /// As [`write_plain`](Self::write_plain).
-    ///
-    /// ```
-    /// use torajs_tls::Error;
-    /// use torajs_tls::client::{Connection, KeyUpdateRequest, ServerCertVerifier};
-    ///
-    /// /// Replaces the keys of both directions, as a long-lived connection may
-    /// /// do on a timer; the server answers with a `KeyUpdate` of its own.
-    /// fn rekey<V: ServerCertVerifier>(conn: &mut Connection<'_, '_, V>) -> Result<(), Error> {
-    ///     conn.key_update(KeyUpdateRequest::Requested)
-    /// }
-    /// ```
     pub fn key_update(&mut self, request: KeyUpdateRequest) -> Result<(), Error> {
         self.check_writable()?;
         self.link.offer = None;
@@ -226,19 +138,6 @@ impl<V: ServerCertVerifier> Connection<'_, '_, V> {
     ///
     /// [`Error::InvalidCall`] before the handshake completes; the
     /// connection's error once it failed.
-    ///
-    /// ```
-    /// use torajs_tls::Error;
-    /// use torajs_tls::client::{Connection, ServerCertVerifier};
-    ///
-    /// /// Ends the client's side; `close_notify` then waits in `send_buf`. The
-    /// /// server's data can still be read until its own `close_notify`.
-    /// fn hang_up<V: ServerCertVerifier>(conn: &mut Connection<'_, '_, V>) -> Result<(), Error> {
-    ///     conn.close()?;
-    ///     assert!(conn.is_closing() && !conn.send_buf().is_empty());
-    ///     Ok(())
-    /// }
-    /// ```
     pub fn close(&mut self) -> Result<(), Error> {
         self.check_failed()?;
         if !self.state.is_traffic() {

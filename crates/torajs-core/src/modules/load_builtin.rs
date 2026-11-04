@@ -4,9 +4,7 @@
 //! namespace, plus the module object as its default export. The
 //! importer then binds, re-exports and passes these functions around
 //! as ordinary values; a direct call still lowers straight to the
-//! runtime helper (`ast::lower_builtin_wrapper_calls`). `fs` also
-//! exports `promises`, the default export of `fs/promises` itself, so
-//! `fs.promises` and that module's object are one object.
+//! runtime helper (`ast::lower_builtin_wrapper_calls`).
 //!
 //! The namespace a body reads is spelled with the reserved `__torajs_`
 //! prefix: a program's own `fs` binding (an `import * as fs from "fs"`
@@ -21,15 +19,13 @@ use std::path::{Path, PathBuf};
 pub(crate) const RESERVED_FS: &str = "__torajs_fs";
 pub(crate) const RESERVED_FS_PROMISES: &str = "__torajs_fs_promises";
 
-/// The runtime namespace a reserved spelling reads. Only the reserved
-/// spellings reach one: in a module `fs` is no global binding, so a
-/// program that never imports the module reads an unresolvable
-/// reference there.
-pub(crate) fn builtin_namespace(name: &str) -> Option<&'static str> {
+/// The namespace ident `name` reads: a reserved spelling answers its
+/// program-visible one.
+pub(crate) fn namespace_spelling(name: &str) -> &str {
     match name {
-        RESERVED_FS => Some("fs"),
-        RESERVED_FS_PROMISES => Some("fs_promises"),
-        _ => None,
+        RESERVED_FS => "fs",
+        RESERVED_FS_PROMISES => "fs_promises",
+        other => other,
     }
 }
 
@@ -37,11 +33,9 @@ pub(crate) fn builtin_namespace(name: &str) -> Option<&'static str> {
 ///
 /// [`NS_OBJECT_IDENTS`]: crate::check_type_of_ident::NS_OBJECT_IDENTS
 pub(crate) fn ns_object_ident(name: &str) -> Option<&'static str> {
-    if let Some(ns) = builtin_namespace(name) {
-        return Some(ns);
-    }
+    let spelled = namespace_spelling(name);
     (crate::check_type_of_ident::NS_OBJECT_IDENTS.iter())
-        .find(|&&n| n == name && !matches!(n, "fs" | "fs_promises"))
+        .find(|&&n| n == spelled)
         .copied()
 }
 
@@ -72,19 +66,10 @@ const FS_PROMISES: &[Export] = &[
     ("readdir", &["path"], "Promise<string[]>"),
 ];
 
-/// A built-in module's namespace, its function exports, and its other
-/// exports: each a name and the built-in module whose default export
-/// it is.
-type Table = (
-    &'static str,
-    &'static [Export],
-    &'static [(&'static str, &'static str)],
-);
-
-fn table(name: &str) -> Option<Table> {
+fn table(name: &str) -> Option<(&'static str, &'static [Export])> {
     match name {
-        "fs" => Some((RESERVED_FS, FS, &[("promises", "fs/promises")])),
-        "fs/promises" => Some((RESERVED_FS_PROMISES, FS_PROMISES, &[])),
+        "fs" => Some((RESERVED_FS, FS)),
+        "fs/promises" => Some((RESERVED_FS_PROMISES, FS_PROMISES)),
         _ => None,
     }
 }
@@ -105,13 +90,8 @@ pub(super) fn is_builtin(path: &Path) -> bool {
 /// The synthesized source of the module at `path`, when the path is a
 /// built-in module's.
 pub(super) fn builtin_source(path: &Path) -> Option<String> {
-    let (ns, exports, reexports) = table(path.to_str()?.strip_prefix(SCHEME)?)?;
+    let (ns, exports) = table(path.to_str()?.strip_prefix(SCHEME)?)?;
     let mut src = String::new();
-    for (name, module) in reexports {
-        src.push_str(&format!(
-            "import {name} from \"{module}\";\nexport {{ {name} }};\n"
-        ));
-    }
     for (name, params, ret) in exports {
         let typed: Vec<String> = params.iter().map(|p| format!("{p}: string")).collect();
         let call = format!("{ns}.{name}({})", params.join(", "));
@@ -124,9 +104,9 @@ pub(super) fn builtin_source(path: &Path) -> Option<String> {
             typed.join(", ")
         ));
     }
-    let fields: Vec<String> = (exports.iter().map(|(name, ..)| name))
-        .chain(reexports.iter().map(|(name, _)| name))
-        .map(|name| format!("{name}: {name}"))
+    let fields: Vec<String> = exports
+        .iter()
+        .map(|(name, ..)| format!("{name}: {name}"))
         .collect();
     src.push_str(&format!("export default {{ {} }};\n", fields.join(", ")));
     Some(src)
@@ -254,28 +234,8 @@ mod tests {
         let src = "import { existsSync } from \"fs\";\n\
                    const o = { existsSync, later };\nconst later = 1;\n";
         assert_eq!(linked_fns("own", src), vec!["existsSync".to_string()]);
-        // a direct eval may read any binding by name, `fs.promises` and
-        // the functions of `fs/promises` among them
+        // a direct eval may read any binding by name
         let src = "import fs from \"fs\";\neval(\"fs\");\n";
-        assert_eq!(linked_fns("eval", src).len(), 14);
-    }
-
-    #[test]
-    fn fs_holds_the_promises_module_s_own_object() {
-        let src = builtin_source(Path::new("node:fs")).unwrap();
-        assert!(src.starts_with("import promises from \"fs/promises\";\nexport { promises };\n"));
-        assert!(src.ends_with("readdirSync: readdirSync, promises: promises };\n"));
-        // the default export holding it still lowers every other
-        // member call, and nothing of either module is left
-        let src = "import fs from \"fs\";\nconsole.log(fs.existsSync(\"/\"));\n";
-        assert_eq!(linked_fns("sealed", src), Vec::<String>::new());
-        // a read of `fs.promises` keeps the default export and so every
-        // function of both modules; so does the binding a named import
-        // of `promises` links to, which reads the object as a value
-        let src =
-            "import fs from \"fs\";\nconst p = fs.promises;\nconsole.log(fs.existsSync(\"/\"));\n";
-        assert_eq!(linked_fns("member", src).len(), 14);
-        let src = "import { promises } from \"fs\";\nconsole.log(promises.exists(\"/\"));\n";
-        assert_eq!(linked_fns("named", src).len(), 7);
+        assert_eq!(linked_fns("eval", src).len(), 7);
     }
 }

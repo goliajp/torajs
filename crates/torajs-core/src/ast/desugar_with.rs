@@ -192,8 +192,25 @@ pub fn desugar_with(ast: &mut Ast) -> Option<WithReject> {
 }
 
 fn inject_helpers(ast: &mut Ast) {
-    // front-spliced so the helpers are declared before any use
-    crate::parser::entry::synth::prepend_synth_source(ast, HELPER_SRC).expect("with helper parse");
+    let src = HELPER_SRC.to_string();
+    let tokens = crate::lexer::tokenize(&src).expect("with helper lex");
+    let offset = crate::parser::parse_into(&src, &tokens, ast).expect("with helper parse");
+    // The parsed spans index HELPER_SRC, not the user's file, so they
+    // are meaningless once spliced in — and a `Function.prototype
+    // .toString` style slice of `ast.source` with them panics ("end
+    // byte index 178 is out of bounds for string of length 82"). The
+    // (0,0) "no user source" sentinel is the stmt.rs contract for an
+    // injected declaration; `inject_disposable_stack` /
+    // `desugar_using::inject_helpers` stamp the same one.
+    for s in ast.stmts[offset..].iter_mut() {
+        if let Stmt::FnDecl { span, .. } = s {
+            *span = crate::lexer::Span { start: 0, end: 0 };
+        }
+    }
+    // Front-splice so the helpers are declared before any use, the
+    // same ordering `inject_disposable_stack` needs.
+    let injected: Vec<Stmt> = ast.stmts.split_off(offset);
+    ast.stmts.splice(0..0, injected);
 }
 
 /// Depth-first so an inner `with` is already rewritten when the outer

@@ -407,8 +407,12 @@ fn inject_driver(ast: &mut Ast) {
     {
         return;
     }
+    let Ok(tokens) = crate::lexer::tokenize(DRIVER_SRC) else {
+        return;
+    };
     let expr_base = ast.exprs.len();
-    let Ok(driver) = crate::parser::entry::synth::parse_synth_source(ast, DRIVER_SRC) else {
+    let type_ann_base = ast.type_ann_spans.len();
+    let Ok(offset) = crate::parser::parse_into(DRIVER_SRC, &tokens, ast) else {
         return;
     };
     // The driver's `__w.then(...)` is §27.7.5.3 Await = PerformPromiseThen,
@@ -427,7 +431,29 @@ fn inject_driver(ast: &mut Ast) {
             ast.synth_promise_static_calls.insert(*obj);
         }
     }
-    ast.stmts.extend(driver);
+    // The driver's type annotations record spans too, and those index
+    // DRIVER_SRC as well: an `: any` ~620 bytes into the driver sliced
+    // the user's file at that offset — inside an em-dash in a comment
+    // of `array-from-async-001` ("end byte index 621 is not a char
+    // boundary"). Same sentinel as the expression spans below.
+    for sp in ast.type_ann_spans.iter_mut().skip(type_ann_base) {
+        *sp = crate::lexer::Span { start: 0, end: 0 };
+    }
+    // Same hazard on the per-expression tables: an arrow's span rides
+    // `expr_spans` until `lift_arrow_fns` turns it into a `__closure_N`
+    // declaration, and the driver's three arrows would carry
+    // DRIVER_SRC offsets into a slice of the user's file.
+    let sentinel = crate::lexer::Span { start: 0, end: 0 };
+    for sp in ast.expr_spans.iter_mut().skip(expr_base) {
+        *sp = sentinel;
+    }
+    // The driver's spans index DRIVER_SRC, but every span consumer
+    // downstream slices the user's `ast.source` — out of bounds when
+    // that file is shorter, silently wrong `toString` text otherwise.
+    // Same hazard, same sentinel as an injected module's decls.
+    for s in &mut ast.stmts[offset..] {
+        crate::modules::splice::clear_injected_spans(s);
+    }
 }
 
 /// `Some(inner)` when `eid` IS a parser-minted `await inner` read.

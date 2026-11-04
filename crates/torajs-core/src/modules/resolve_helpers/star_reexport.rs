@@ -18,14 +18,11 @@ use crate::modules::{NamedImport, WorkItem, resolve_path};
 /// land in the same accumulator.
 ///
 /// `AsNamespace` exposes exactly one name (the namespace object), so
-/// it queues `m` as a namespace load — under the importer's alias when
-/// the importer asked for that name, under the exported spelling when
-/// it is a field of an outer namespace. `default` is a legal
-/// ModuleExportName here, and then the name it answers is the
+/// it always queues `m` as a namespace load — under the importer's
+/// alias when the importer asked for that name, under the exported
+/// spelling when it is a field of an outer namespace. `default` is a
+/// legal ModuleExportName here, and then the name it answers is the
 /// importer's default binding.
-///
-/// Either form still evaluates `m` when no name passes through it: `m`
-/// is then queued as a side-effect load.
 #[allow(clippy::too_many_arguments)]
 pub(in crate::modules) fn queue_star_reexport(
     work: &mut VecDeque<WorkItem>,
@@ -44,11 +41,7 @@ pub(in crate::modules) fn queue_star_reexport(
         ExportStar::AsNamespace(exported) => {
             // One namespace load per importer-visible spelling
             // (421-04) — each alias gets its own accumulator.
-            let locals = star_ns_locals(exported, want, rename, default_alias, ns);
-            if locals.is_empty() {
-                work.push_back(WorkItem::side_effect(path.clone()));
-            }
-            for local in locals {
+            for local in star_ns_locals(exported, want, rename, default_alias, ns) {
                 work.push_back(WorkItem::namespace(path.clone(), local));
             }
         }
@@ -73,11 +66,7 @@ pub(in crate::modules) fn queue_star_reexport(
                         None => vec![((*n).to_string(), None)],
                     })
                     .collect();
-                // m is a requested module whether or not any name
-                // passes through it (§16.2.1.5.3.1), so it evaluates
-                if forwarded.is_empty() {
-                    work.push_back(WorkItem::side_effect(path));
-                } else {
+                if !forwarded.is_empty() {
                     work.push_back(WorkItem::named(path, forwarded));
                 }
             }

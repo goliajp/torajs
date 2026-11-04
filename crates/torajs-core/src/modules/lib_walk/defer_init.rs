@@ -46,7 +46,7 @@ pub(super) fn waiting_init(ast: &Ast, deferred: &Option<Deferred<'_>>, s: &Stmt)
 /// does, but has no dead zone: a read before the import reads the slot
 /// as a hoisted typed `var` of the main program reads it there
 /// (`Ast::deferred_vars`).
-pub(in crate::modules) fn defer(
+pub(super) fn defer(
     ast: &mut Ast,
     pushed: &mut [Stmt],
     init: ExprId,

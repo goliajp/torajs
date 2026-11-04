@@ -66,28 +66,11 @@ pub(in crate::modules) fn walk_roles(
         ns_star_feed,
         evaluate,
     );
-    let orig_names: Vec<Option<String>> = (lib_section.iter().enumerate())
-        .map(|(i, s)| repeat_key(ast, i, s))
+    let orig_names: Vec<Option<String>> = lib_section
+        .iter()
+        .map(super::super::deconflict::top_value_decl_name)
         .collect();
     (role, repeat_default_field, orig_names)
-}
-
-/// What identifies a statement's declaration across the walks of one
-/// module. Each walk parses the module again, and the names the
-/// parser mints for a destructuring's temporaries (`__destr_src_<n>`,
-/// `__dv_<n>`) carry a counter that differs every time, so a minted
-/// name is keyed by the statement's position instead, which the same
-/// text parses to every time. Keyed by its name, a later walk's copy of
-/// the temporary never matched the first, and its initializer ran
-/// again. Nothing looks a minted name up in `landed` by that name.
-fn repeat_key(ast: &Ast, at: usize, s: &Stmt) -> Option<String> {
-    use crate::ast::source_dunder_idents::is_program_binding;
-    let name = super::super::deconflict::top_value_decl_name(s)?;
-    Some(if is_program_binding(ast, &name) {
-        name
-    } else {
-        format!("\u{1}{at}")
-    })
 }
 
 /// Whether a namespace walk of `target_path` came before this pour:

@@ -44,7 +44,7 @@ const DOWNGRADE_SENTINELS: [[u8; 8]; 2] = [*b"DOWNGRD\x01", *b"DOWNGRD\x00"];
 /// message[3] = (message.len() - 4) as u8;
 ///
 /// let ServerHelloMessage::ServerHello(sh) = ServerHelloMessage::parse(&message)? else {
-///     return Err(torajs_tls::Error::UnexpectedMessage);
+///     panic!("not a retry request");
 /// };
 /// assert_eq!(sh.key_share().group(), NamedGroup::X25519);
 /// # Ok::<(), torajs_tls::Error>(())

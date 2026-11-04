@@ -9,7 +9,6 @@
 use super::*;
 
 mod labelled_fn;
-pub(crate) mod synth;
 
 pub fn parse(source: &str, tokens: &[Spanned]) -> Result<Ast, String> {
     let mut ast = Ast::default();
@@ -27,12 +26,7 @@ pub fn parse_program(
     dialect: Dialect,
 ) -> Result<Ast, String> {
     let mut ast = Ast::default();
-    let goal = Goal {
-        script_goal,
-        dialect,
-        ..Goal::NESTED
-    };
-    parse_goal(source, tokens, &mut ast, goal)?;
+    parse_goal(source, tokens, &mut ast, false, false, script_goal, dialect)?;
     Ok(ast)
 }
 
@@ -67,31 +61,7 @@ pub fn parse_into_as(
     target: &mut Ast,
     dialect: Dialect,
 ) -> Result<usize, String> {
-    let goal = Goal {
-        dialect,
-        ..Goal::NESTED
-    };
-    parse_goal(source, tokens, target, goal)
-}
-
-/// [`parse_into_as`] for an imported module file whose text starts at
-/// byte `text_at` of `source` = [`Ast::module_text`], the one text every
-/// span consumer slices, and whose tokens' spans index it: its class
-/// declarations keep their spans, which a nested parse whose text is
-/// kept nowhere has to drop.
-pub(crate) fn parse_module_into(
-    source: &str,
-    tokens: &[Spanned],
-    target: &mut Ast,
-    dialect: Dialect,
-    text_at: u32,
-) -> Result<usize, String> {
-    let goal = Goal {
-        dialect,
-        text_at,
-        ..Goal::NESTED
-    };
-    parse_goal(source, tokens, target, goal)
+    parse_goal(source, tokens, target, false, false, false, dialect)
 }
 
 /// Eval-source variant of [`parse_into`], carrying the two facts about
@@ -118,49 +88,26 @@ pub fn parse_into_eval(
     super_prop_ok: bool,
     strict: bool,
 ) -> Result<usize, String> {
-    let goal = Goal {
+    parse_goal(
+        source,
+        tokens,
+        target,
         super_prop_ok,
         strict,
-        ..Goal::NESTED
-    };
-    parse_goal(source, tokens, target, goal)
-}
-
-/// What a parse's caller knows about its text.
-#[derive(Clone, Copy)]
-struct Goal {
-    super_prop_ok: bool,
-    strict: bool,
-    script_goal: bool,
-    dialect: Dialect,
-    /// where the parsed file starts in the source text; nonzero for a
-    /// module file placed in [`Ast::module_text`], whose spans index it
-    text_at: u32,
-}
-
-impl Goal {
-    const NESTED: Goal = Goal {
-        super_prop_ok: false,
-        strict: false,
-        script_goal: false,
-        dialect: Dialect::Ts,
-        text_at: 0,
-    };
+        false,
+        Dialect::Ts,
+    )
 }
 
 fn parse_goal(
     source: &str,
     tokens: &[Spanned],
     target: &mut Ast,
-    goal: Goal,
+    super_prop_ok: bool,
+    strict: bool,
+    script_goal: bool,
+    dialect: Dialect,
 ) -> Result<usize, String> {
-    let Goal {
-        super_prop_ok,
-        strict,
-        script_goal,
-        dialect,
-        text_at,
-    } = goal;
     // Which `__`-prefixed names did the PROGRAM spell? Recorded from
     // the token stream, before the parser starts minting Ident nodes
     // of its own with that prefix (doc on the pass). Every stream that
@@ -268,7 +215,7 @@ fn parse_goal(
     });
     *target = p.ast;
     if dialect == Dialect::Tsx {
-        let pragmas = crate::ast::collect_jsx_pragmas(source, tokens, text_at as usize);
+        let pragmas = crate::ast::collect_jsx_pragmas(source, tokens);
         target.jsx_pragmas.extend(pragmas);
     }
     if result.is_ok() {
@@ -285,9 +232,7 @@ fn parse_goal(
     }
     if let Some((snap, snap_by_decl)) = nested_spans_snapshot {
         target.class_decl_spans = snap;
-        if text_at == 0 {
-            target.class_decl_spans_by_decl = snap_by_decl;
-        }
+        target.class_decl_spans_by_decl = snap_by_decl;
     }
     if let Some(was) = nested_prologue {
         target.program_strict_prologue = was;

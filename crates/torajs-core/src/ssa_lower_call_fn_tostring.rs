@@ -91,7 +91,7 @@ pub(crate) fn try_lower(
                 .unwrap_or(&decl_name);
                 format!("function {visible}() {{ [native code] }}")
             } else {
-                ctx.ast.fn_source(span)
+                crate::fn_source_erase::erase_types(&ctx.ast.source, &ctx.ast.type_ann_spans, span)
             };
             let s = ctx.intern_string_literal(&text);
             return Some(Operand::Value(s));

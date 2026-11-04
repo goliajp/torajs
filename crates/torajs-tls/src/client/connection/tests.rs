@@ -16,7 +16,7 @@ use super::{Connection, KeyUpdateRequest};
 use crate::alert::AlertDescription;
 use crate::client::ServerCertVerifier;
 use crate::error::Error;
-use crate::key_schedule::{ApplicationTrafficSecret, EarlySecret, MasterSecret, Suite};
+use crate::key_schedule::{EarlySecret, MasterSecret, Suite, TrafficSecret};
 use crate::record::{ContentType, MIN_BUFFER_LEN, RecordCipher};
 
 struct AcceptAll;
@@ -36,10 +36,7 @@ impl ServerCertVerifier for AcceptAll {
 const SUITE: Suite<Sha256> = Suite::AES_128_GCM_SHA256;
 const CPU: CpuFeatures = CpuFeatures::portable();
 
-fn secrets() -> (
-    ApplicationTrafficSecret<Sha256>,
-    ApplicationTrafficSecret<Sha256>,
-) {
+fn secrets() -> (TrafficSecret<Sha256>, TrafficSecret<Sha256>) {
     let master = master();
     let client = master.client_application_traffic_secret(&[1; 32]);
     let server = master.server_application_traffic_secret(&[2; 32]);
@@ -52,7 +49,7 @@ fn master() -> MasterSecret<Sha256> {
         .into_master_secret()
 }
 
-fn cipher(secret: &ApplicationTrafficSecret<Sha256>) -> RecordCipher {
+fn cipher(secret: &TrafficSecret<Sha256>) -> RecordCipher {
     secret.traffic_key(SUITE).record_cipher(CPU)
 }
 
@@ -61,8 +58,8 @@ fn cipher(secret: &ApplicationTrafficSecret<Sha256>) -> RecordCipher {
 struct Peer {
     tx: RecordCipher,
     rx: RecordCipher,
-    client: ApplicationTrafficSecret<Sha256>,
-    server: ApplicationTrafficSecret<Sha256>,
+    client: TrafficSecret<Sha256>,
+    server: TrafficSecret<Sha256>,
 }
 
 impl Peer {

@@ -15,7 +15,6 @@ use super::{BLOCK_LEN, MAX_ROUNDS};
 use crate::ct::zeroize::zeroize;
 
 /// Round keys as bytes, in the order the instructions consume them.
-#[derive(Clone)]
 pub(crate) struct Keys {
     rk: [[u8; BLOCK_LEN]; MAX_ROUNDS + 1],
     rounds: usize,

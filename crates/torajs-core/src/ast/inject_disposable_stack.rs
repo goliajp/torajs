@@ -332,9 +332,8 @@ pub fn inject_disposable_stack(ast: &mut Ast) {
     if want_async {
         src.push_str(ASYNC_SRC);
     }
-    // front-spliced: `class X extends DisposableStack` needs the parent
-    // declared ahead of it in statement order
-    crate::parser::entry::synth::prepend_synth_source(ast, &src).expect("disposable stack parse");
+    let tokens = crate::lexer::tokenize(&src).expect("disposable stack lex");
+    let offset = crate::parser::parse_into(&src, &tokens, ast).expect("disposable stack parse");
     for (wanted, name) in [
         (want_sync, "DisposableStack"),
         (want_async, "AsyncDisposableStack"),
@@ -343,4 +342,27 @@ pub fn inject_disposable_stack(ast: &mut Ast) {
             ast.intrinsic_classes.insert(name.to_string());
         }
     }
+    // Parsed spans index the injected source, not the program's —
+    // stamp the (0,0) "no user source" sentinel (the stmt.rs span
+    // contract, `desugar_using::inject_helpers` 同款), on FnDecls and
+    // on every class method.
+    for s in ast.stmts[offset..].iter_mut() {
+        match s {
+            Stmt::FnDecl { span, .. } => *span = crate::lexer::Span { start: 0, end: 0 },
+            Stmt::ClassDecl {
+                methods,
+                static_methods,
+                ..
+            } => {
+                for m in methods.iter_mut().chain(static_methods.iter_mut()) {
+                    m.span = crate::lexer::Span { start: 0, end: 0 };
+                }
+            }
+            _ => {}
+        }
+    }
+    // Front-splice: `class X extends DisposableStack` needs the parent
+    // declared ahead of it in statement order.
+    let injected: Vec<Stmt> = ast.stmts.split_off(offset);
+    ast.stmts.splice(0..0, injected);
 }

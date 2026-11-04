@@ -14,47 +14,19 @@ pub struct Choice(u8);
 
 impl Choice {
     /// True.
-    ///
-    /// ```
-    /// use torajs_crypto::ct::{Choice, ct_select};
-    ///
-    /// assert_eq!(ct_select(Choice::TRUE, 1u32, 2), 1);
-    /// ```
     pub const TRUE: Choice = Choice(1);
     /// False.
-    ///
-    /// ```
-    /// use torajs_crypto::ct::{Choice, ct_select};
-    ///
-    /// assert_eq!(ct_select(Choice::FALSE, 1u32, 2), 2);
-    /// ```
     pub const FALSE: Choice = Choice(0);
 
     /// Builds a `Choice` from the low bit of `bit`; the other bits are
     /// ignored.
-    ///
-    /// ```
-    /// use torajs_crypto::ct::Choice;
-    ///
-    /// assert!(Choice::from_bit(3).reveal());
-    /// assert!(!Choice::from_bit(2).reveal());
-    /// ```
     #[inline]
-    #[must_use]
     pub fn from_bit(bit: u8) -> Choice {
         Choice(black_box(bit & 1))
     }
 
     /// Returns the value as `0` or `1`.
-    ///
-    /// ```
-    /// use torajs_crypto::ct::Choice;
-    ///
-    /// assert_eq!(Choice::from_bit(1).to_u8(), 1);
-    /// assert_eq!((!Choice::TRUE).to_u8(), 0);
-    /// ```
     #[inline]
-    #[must_use]
     pub fn to_u8(self) -> u8 {
         self.0
     }
@@ -63,7 +35,6 @@ impl Choice {
     /// to influence control flow, for example the final verdict of a tag
     /// comparison.
     #[inline]
-    #[must_use]
     pub fn reveal(self) -> bool {
         black_box(self.0) == 1
     }
@@ -128,17 +99,6 @@ use sealed::Sealed;
 /// An unsigned integer that can be selected and wiped in constant time.
 ///
 /// Implemented for `u8`, `u16`, `u32` and `u64`; sealed.
-///
-/// ```
-/// use torajs_crypto::ct::{Choice, Word, ct_select};
-///
-/// fn select_or_zero<T: Word>(keep: Choice, value: T) -> T {
-///     ct_select(keep, value, T::ZERO)
-/// }
-///
-/// assert_eq!(select_or_zero(Choice::TRUE, 7u64), 7);
-/// assert_eq!(select_or_zero(Choice::FALSE, 7u16), 0);
-/// ```
 pub trait Word: Copy + sealed::Sealed {
     /// The zero value.
     const ZERO: Self;
@@ -174,7 +134,6 @@ word!(u8, u16, u32, u64);
 /// Returns `a` when `choice` is true and `b` otherwise, without branching
 /// on `choice`.
 #[inline]
-#[must_use]
 pub fn ct_select<T: Word>(choice: Choice, a: T, b: T) -> T {
     T::blend(choice.mask(), a, b)
 }
@@ -198,7 +157,6 @@ pub fn cmov<T: Word>(choice: Choice, dst: &mut [T], src: &[T]) {
 /// not on where the contents differ.
 ///
 /// Slices of different lengths compare unequal.
-#[must_use]
 pub fn ct_eq(a: &[u8], b: &[u8]) -> Choice {
     if a.len() != b.len() {
         return Choice::FALSE;
