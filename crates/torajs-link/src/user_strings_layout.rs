@@ -21,7 +21,7 @@
 
 use crate::link_config::{UserStringEntry, UserStringKind};
 
-/// Static-literal header flag bit (`torajs_rc::FLAG_STATIC_LITERAL`). The
+/// Static-literal header flag bit. The
 /// runtime's `__torajs_rc_inc / dec / __torajs_str_free` short-circuit
 /// when this bit is set so the rodata Str object is never written to.
 pub const STATIC_LITERAL_FLAG: u16 = torajs_abi::FLAG_STATIC_LITERAL;
@@ -31,7 +31,7 @@ pub const STATIC_LITERAL_FLAG: u16 = torajs_abi::FLAG_STATIC_LITERAL;
 /// UTF-16 = 2 LE bytes / unit).
 pub const STR_FLAG_IS_LATIN1: u16 = torajs_abi::str::STR_FLAG_IS_LATIN1;
 
-/// Known-ASCII header flag bit (`torajs-str` `STR_FLAG_IS_ASCII`):
+/// Known-ASCII header flag bit:
 /// lets the runtime take a Latin-1 payload as UTF-16 units without
 /// scanning it. Set on a literal only when every byte is below 0x80.
 pub const STR_FLAG_IS_ASCII: u16 = torajs_abi::str::STR_FLAG_IS_ASCII;

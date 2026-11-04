@@ -57,17 +57,18 @@ pub(crate) fn arr_kind_chain_of(
         return 0;
     }
     match elem {
-        Type::I64 | Type::I32 => 1,
-        Type::F64 => 2,
-        Type::Bool => 3,
+        Type::I64 | Type::I32 => torajs_abi::ARR_KIND_I64.into(),
+        Type::F64 => torajs_abi::ARR_KIND_F64.into(),
+        Type::Bool => torajs_abi::ARR_KIND_BOOL.into(),
         // Arr<Any> carries FLAG_ARR_ANY — self-describing, no mark.
         Type::Any => 0,
         Type::Arr(id) => {
             let inner = arr_layouts[id.0 as usize];
-            4 | (arr_kind_chain_of(arr_layouts, &inner, depth + 1) << 3)
+            u64::from(torajs_abi::ARR_KIND_HEAP)
+                | (arr_kind_chain_of(arr_layouts, &inner, depth + 1) << 3)
         }
         Type::Inline(_) => torajs_abi::ARR_KIND_INLINE.into(),
-        t if t.is_refcounted() => 4,
+        t if t.is_refcounted() => torajs_abi::ARR_KIND_HEAP.into(),
         _ => 0,
     }
 }

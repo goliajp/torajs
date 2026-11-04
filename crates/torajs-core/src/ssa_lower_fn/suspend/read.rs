@@ -6,8 +6,8 @@ use crate::ssa_lower::LowerCtx;
 /// `torajs-promise` `Promise`: the word at +8 holds `state`,
 /// `value_is_heap`, `has_handler` and `value_repr`, one byte each from
 /// the low end; `value` is at +16 (its layout test pins both).
-pub(super) const PROMISE_STATE_WORD_OFF: u64 = 8;
-pub(super) const PROMISE_VALUE_OFF: u64 = 16;
+pub(super) const PROMISE_STATE_WORD_OFF: u64 = torajs_abi::promise::STATE_OFF as u64;
+pub(super) const PROMISE_VALUE_OFF: u64 = torajs_abi::promise::VALUE_OFF as u64;
 /// `state` and `value_repr` out of that word.
 const STATE_AND_REPR_MASK: u32 = 0xFF00_00FF;
 /// `torajs-promise` `STATE_FULFILLED` / `STATE_REJECTED`.

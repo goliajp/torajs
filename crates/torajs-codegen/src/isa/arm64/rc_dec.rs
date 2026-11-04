@@ -5,7 +5,7 @@ use core::mem::offset_of;
 use torajs_abi::{FLAG_BUFFERED, HeapHeader, Tag};
 use torajs_core::ssa::Operand;
 
-use super::rc::{NON_CELL_TOP_SHIFT, STATIC_BIT, TAG_BIT_TYPE_OTHER};
+use super::rc::{NON_CELL_TOP_SHIFT, STATIC_BIT, TAG_BIT_TYPE_OTHER_BIT};
 use super::{
     OP_SCRATCH_LHS, OP_SCRATCH_RHS, OP_SCRATCH_TMP, materialize_operand_gpr, slot, write_u32,
 };
@@ -79,7 +79,7 @@ pub fn emit_rc_dec_any(
 
     write_u32(bytes, lsr_imm(hdr, p, NON_CELL_TOP_SHIFT));
     done.push(place(bytes, Fix::Cbnz(hdr)));
-    done.push(place(bytes, Fix::Tbnz(p, TAG_BIT_TYPE_OTHER)));
+    done.push(place(bytes, Fix::Tbnz(p, TAG_BIT_TYPE_OTHER_BIT)));
     done.push(place(bytes, Fix::Cbz(p)));
     write_u32(bytes, ldr_x_imm12(hdr, p, 0));
     let to_static = place(bytes, Fix::Tbnz(hdr, STATIC_BIT));
