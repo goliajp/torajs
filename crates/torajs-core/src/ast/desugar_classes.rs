@@ -22,7 +22,6 @@
 
 use super::*;
 
-mod factory_uninit;
 mod factory_unset;
 
 pub fn desugar_classes(ast: &mut Ast) {
@@ -224,7 +223,6 @@ pub fn desugar_classes(ast: &mut Ast) {
         accessor_setter_records,
     );
     factory_unset::seed_written_fields_unset(ast);
-    factory_uninit::seed_unwritten_fields_undefined(ast);
 }
 
 /// RFC 20260718-accessor-reify 刀 3 — rewrite static-accessor

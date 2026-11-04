@@ -193,7 +193,7 @@ fn target_facts(
     // argv slot arrives undefined (missing OR explicit — ES
     // §10.2.1.3 treats both alike), which a runtime call cannot
     // get from the caller-side default injection. Qualifying
-    // literals per [`DfltLit::of_default`].
+    // literals per [`DfltLit::of_default_expr`].
     let dflt_params: Vec<&crate::ast::Param> = if twin_lane {
         params
             .iter()

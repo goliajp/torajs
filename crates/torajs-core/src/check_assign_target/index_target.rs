@@ -122,9 +122,6 @@ pub(crate) fn check_index(
         Type::Array(e) => e,
         _ => elem,
     };
-    if super::twin_field::asks_twin_param(checker, ast, obj, written, (value, &value_ty)) {
-        return Ok(elem_ty);
-    }
     if !is_assignable_to_resolved(
         written,
         &value_ty,

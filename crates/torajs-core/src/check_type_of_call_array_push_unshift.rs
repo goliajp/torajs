@@ -120,7 +120,7 @@ pub(crate) fn try_match(
 /// (no interface with witness rows, no method), and `recv` is an array
 /// whose element annotation the lowering traces
 /// (`ast_throw_info::written_ann`). Any other append keeps the refusal.
-pub(crate) fn casts_any_into(checker: &Checker, ast: &Ast, elem: &Type, recv: ExprId) -> bool {
+fn casts_any_into(checker: &Checker, ast: &Ast, elem: &Type, recv: ExprId) -> bool {
     let testable = match elem {
         Type::ClassRef(_) => true,
         Type::Struct(fields) => {

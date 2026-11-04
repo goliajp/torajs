@@ -99,13 +99,10 @@ pub(crate) fn coerce_args(
 /// spellings; an `any`-typed actual can only be tested at runtime,
 /// so it routes through the same branchless or_default kernel the
 /// boxed dual-entry adapter uses, ahead of the ordinary Any→typed
-/// coercion (which would have answered NaN / false). A param written
-/// `any` has no entry: its default is the body-side IsUndefined guard
-/// (`materialize_expr_defaults`), and Pass 1 sees the rewritten
-/// `undefined` literal there. A typed param an any-widen clone took as
-/// `any` keeps its literal, and binds it here too: the clone binds a
-/// `null` or a value of another kind as passed, and only `undefined`
-/// takes the default.
+/// coercion (which would have answered NaN / false). Positions
+/// whose param is itself `Any` never qualify: their default is the
+/// body-side IsUndefined guard (`materialize_expr_defaults`), and
+/// Pass 1 sees the rewritten `undefined` literal there — no entry.
 fn apply_runtime_dflt_lits(
     ctx: &mut LowerCtx<'_>,
     target: FuncId,
@@ -130,7 +127,7 @@ fn apply_runtime_dflt_lits(
         if ctx.operand_ty(&argv[i]) != Type::Any
             || !matches!(
                 expected,
-                Type::F64 | Type::I64 | Type::I32 | Type::Bool | Type::Str | Type::Any
+                Type::F64 | Type::I64 | Type::I32 | Type::Bool | Type::Str
             )
         {
             continue;

@@ -206,8 +206,9 @@ pub fn wrap_dynamic_spread_callees(ast: &mut Ast) {
 fn needs_call_site_default(ast: &Ast, user: &[super::Param]) -> bool {
     user.iter().any(|p| {
         p.default.is_some_and(|d| {
+            let e = ast.get_expr(d);
             !is_undefined(ast, d)
-                && crate::ssa_lower_boxed_entry::DfltLit::of_default(ast, d).is_none()
+                && crate::ssa_lower_boxed_entry::DfltLit::of_default_expr(e).is_none()
         })
     })
 }

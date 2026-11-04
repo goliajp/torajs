@@ -56,7 +56,6 @@ mod facts;
 mod family;
 mod push;
 mod spec;
-mod twin;
 mod walk;
 
 pub(crate) use spec::{check_spec, check_spec_stmt};
@@ -67,7 +66,6 @@ use std::collections::{HashMap, HashSet};
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::Type;
 use family::{Family, classify, strip_as};
-use twin::twin_classes_meet;
 
 #[derive(Clone)]
 enum Binding {
@@ -244,8 +242,8 @@ impl Walker<'_> {
             Some(Binding::Opaque | Binding::Fixed { .. }) | None => return,
         };
         if let Some(types) = self.types
-            && (types.get(&value) == Some(&Type::Any) && types.get(&init) != Some(&Type::Any)
-                || twin_classes_meet(types.get(&init), types.get(&value)))
+            && types.get(&value) == Some(&Type::Any)
+            && types.get(&init) != Some(&Type::Any)
         {
             self.out.insert(init);
             return;

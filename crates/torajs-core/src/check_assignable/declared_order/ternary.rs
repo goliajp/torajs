@@ -49,15 +49,6 @@ pub(super) fn declared_join(
         return value_ty;
     };
     let (then_branch, else_branch) = (*then_branch, *else_branch);
-    // a generator's iterator against its twin's: the two are siblings,
-    // so the join stays `any`; an iterator-class slot is asked to be
-    // `any` (`check_assign_target::twin_field`), any other slot holds
-    // the `any` only when each operand fits it as the ordinary rule
-    // takes that operand alone
-    if crate::check_assign_target::twin_field::twin_join(&checker.expr_types, ast, value) {
-        twin_operands_fit(checker, ast, to, value);
-        return value_ty;
-    }
     let (nullable, inner) = match to {
         Type::Nullable(t) => (true, &**t),
         t => (false, t),
@@ -109,44 +100,4 @@ pub(super) fn declared_join(
     }
     checker.expr_types.insert(value, to.clone());
     to.clone()
-}
-
-/// Refuse a conditional choosing between a generator's iterator and its
-/// twin's whose result operand the declared slot `to` would not take on its
-/// own: a class the program wrote keeps its type, so an `any` argument
-/// to one of the calls does not let in what the same call with a
-/// typed argument is refused for. An iterator-class slot is asked to
-/// be retyped instead (`check_assign_target::twin_field`).
-fn twin_operands_fit(checker: &mut Checker, ast: &Ast, to: &Type, value: ExprId) {
-    let inner = match to {
-        Type::Nullable(t) => &**t,
-        t => t,
-    };
-    if let Type::ClassRef(c) = inner
-        && ast.generator_factory_classes.values().any(|g| g == c)
-    {
-        return;
-    }
-    let mut operands = Vec::new();
-    crate::check_assign_target::twin_field::result_operands(ast, value, &mut operands);
-    for b in operands {
-        let Some(bt) = checker.expr_types.get(&b).cloned() else {
-            continue;
-        };
-        if matches!(bt, Type::Any) {
-            continue;
-        }
-        if !crate::check_assignable::is_assignable_to_resolved(
-            to,
-            &bt,
-            &checker.class_structs,
-            &checker.aliases,
-            &checker.generic_alias_decls,
-        ) {
-            checker.errors.push_err(format!(
-                "type mismatch on conditional branch: declared {to:?}, branch has {bt:?}"
-            ));
-            return;
-        }
-    }
 }
