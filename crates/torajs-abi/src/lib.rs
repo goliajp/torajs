@@ -6,7 +6,7 @@
 //! every refcounted object starts with, its [`Tag`] and flag bits, the
 //! NaN-boxed value encoding ([`nanbox`]), the field offsets of the cell
 //! types compiled code touches inline ([`str`](mod@str), [`arr`], [`dynobj`],
-//! [`promise`]) and the allocator's small size classes and thread-local
+//! [`promise`], [`closure`], [`obj`], [`wrapper`]) and the allocator's small size classes and thread-local
 //! cache rows ([`tlab`]), and the `f64` bits an unboxed `number` slot
 //! holds for `undefined` ([`F64_UNDEF_SENTINEL_BITS`]).
 //!
@@ -21,16 +21,19 @@
 
 pub mod arr;
 pub mod arr_kind;
+pub mod closure;
 pub mod color;
 pub mod dynobj;
 pub mod flags;
 mod header;
 pub mod nanbox;
+pub mod obj;
 pub mod promise;
 pub mod str;
 pub mod tag;
 pub mod tlab;
 mod undef_f64;
+pub mod wrapper;
 
 pub use arr_kind::{
     ARR_ELEM_KIND_MASK, ARR_ELEM_KIND_SHIFT, ARR_KIND_BOOL, ARR_KIND_F64, ARR_KIND_HEAP,

@@ -20,7 +20,7 @@ use crate::layout::{
 
 /// Mirror of `ssa_lower::OBJ_HEADER_SIZE` — header 8 + class_tag 8 +
 /// vtable 8 + props 8.
-const OBJ_HEADER_SIZE: usize = 32;
+const OBJ_HEADER_SIZE: usize = torajs_abi::obj::FIELDS_OFF;
 
 unsafe extern "C" {
     #[link_name = "__torajs_free"]

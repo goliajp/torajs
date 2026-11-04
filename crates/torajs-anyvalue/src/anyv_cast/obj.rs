@@ -48,7 +48,7 @@ const FITS_ONLY: u8 = 2;
 const PROTO_KEYS: u8 = 4;
 /// The OBJ node has no class list.
 const NO_LIST: u32 = u32::MAX;
-const OBJ_VTABLE_OFF: usize = 16;
+const OBJ_VTABLE_OFF: usize = torajs_abi::obj::VTABLE_OFF;
 
 unsafe extern "C" {
     fn __torajs_rc_inc(p: *mut c_void);

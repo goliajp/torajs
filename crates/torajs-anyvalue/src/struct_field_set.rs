@@ -22,7 +22,7 @@ struct FieldInfo {
     type_tag: u8,
 }
 
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// `any`-receiver assignment into a class-layout DATA field — the
 /// §10.1.9 [[Set]] face `member_set`'s struct arm previously

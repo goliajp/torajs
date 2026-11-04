@@ -22,7 +22,7 @@ unsafe extern "C" {
 /// torajs-core `ssa_lower::OBJ_CLASS_TAG_OFF` mirror (the u32 class tag
 /// after the heap header of a `Tag::Obj` cell) — named so a class-tag
 /// read-point sweep finds this walk.
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// Marks a layout row [`write_struct`] left out of K (a row index never
 /// reaches bit 31).

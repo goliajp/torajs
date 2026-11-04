@@ -52,11 +52,11 @@ unsafe extern "C" {
 
 // Cell layout offsets — mirror of `method_value.rs` (itself a mirror
 // of torajs-core's closure-env constants).
-const CLOSURE_FN_ADDR_OFF: usize = 8;
-const CLOSURE_DROP_FN_OFF: usize = 16;
-const CLOSURE_PROPS_OFF: usize = 24;
-const CLOSURE_BOXED_ENTRY_OFF: usize = 32;
-const CLOSURE_CAP_BASE_OFF: usize = 48;
+const CLOSURE_FN_ADDR_OFF: usize = torajs_abi::closure::FN_ADDR_OFF;
+const CLOSURE_DROP_FN_OFF: usize = torajs_abi::closure::DROP_FN_OFF;
+const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
+const CLOSURE_BOXED_ENTRY_OFF: usize = torajs_abi::closure::BOXED_ENTRY_OFF;
+const CLOSURE_CAP_BASE_OFF: usize = torajs_abi::closure::CAPTURES_OFF;
 /// Blade 3 (RFC 20260804-method-rebind-generic-body) — two extra
 /// method-face slots after the adapter: the owning class's tag (the
 /// receiver guard's expected value) and the `__cmany_` twin's boxed
@@ -80,7 +80,7 @@ const CLS_CELL_PRIV_OFF: usize = 88;
 const CELL_SIZE: usize = 96;
 /// The closure trace hook a mortal unit face installs (mirror of
 /// torajs-cycle `CLOSURE_TRACE_FN_OFF`); 0 on every other face.
-const CLOSURE_TRACE_FN_OFF: usize = 40;
+const CLOSURE_TRACE_FN_OFF: usize = torajs_abi::closure::TRACE_FN_OFF;
 
 /// Boxed dual entry of every reified class-method cell — a bare call
 /// is the ES `this = undefined` TypeError. Also the recognizer

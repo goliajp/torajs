@@ -24,3 +24,5 @@ and `Color` in particular may gain variants.
 - `str::FLAG_SUBSTR_ANY`: either substring representation bit.
 - `F64_UNDEF_SENTINEL_BITS`: the `f64` bits an unboxed `number` slot
   holds for `undefined`.
+- `closure`, `obj`, `wrapper`: field offsets of the closure, object and
+  primitive wrapper cells.

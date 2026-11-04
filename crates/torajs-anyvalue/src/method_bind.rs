@@ -86,11 +86,11 @@ unsafe extern "C" {
     fn __torajs_str_drop(p: *mut c_void);
 }
 
-const CLOSURE_FN_ADDR_OFF: usize = 8;
-const CLOSURE_DROP_FN_OFF: usize = 16;
-const CLOSURE_PROPS_OFF: usize = 24;
-const CLOSURE_BOXED_ENTRY_OFF: usize = 32;
-const CLOSURE_TRACE_FN_OFF: usize = 40;
+const CLOSURE_FN_ADDR_OFF: usize = torajs_abi::closure::FN_ADDR_OFF;
+const CLOSURE_DROP_FN_OFF: usize = torajs_abi::closure::DROP_FN_OFF;
+const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
+const CLOSURE_BOXED_ENTRY_OFF: usize = torajs_abi::closure::BOXED_ENTRY_OFF;
+const CLOSURE_TRACE_FN_OFF: usize = torajs_abi::closure::TRACE_FN_OFF;
 // r682 file-size split — "how a bound cell is made" moved to the
 // child module (the parent crossed 500 when the callback thunk
 // joined it). Same-crate child: every private item here stays

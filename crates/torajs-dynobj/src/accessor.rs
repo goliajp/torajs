@@ -85,7 +85,7 @@ pub const TAG_ACCESSOR_PAIR: u16 = torajs_abi::Tag::AccessorPair as u16;
 /// Closure layout — mirrored from `ssa_lower`'s `CLOSURE_*_OFF`
 /// constants (the env-first closure ABI is a shared cross-tier
 /// contract; same mirror pattern dynobj uses for the Str layout).
-pub(crate) const CLOSURE_FN_ADDR_OFF: usize = 8;
+pub(crate) const CLOSURE_FN_ADDR_OFF: usize = torajs_abi::closure::FN_ADDR_OFF;
 
 // Accessor closure value-ABI kinds — the low byte of `kinds` records
 // the getter's native SSA return type so the invoke path reads the

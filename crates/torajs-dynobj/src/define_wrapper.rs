@@ -61,8 +61,8 @@ unsafe extern "C" {
 
 /// Wrapper `[[StringData]]` inner Str-cell slot / lazy expando slot
 /// (`[header:8][value:8][props:8]`, RFC 20260716 刀 4/5).
-const WRAPPER_INNER_OFF: usize = 8;
-const WRAPPER_PROPS_OFF: usize = 16;
+const WRAPPER_INNER_OFF: usize = torajs_abi::wrapper::VALUE_OFF;
+const WRAPPER_PROPS_OFF: usize = torajs_abi::wrapper::PROPS_OFF;
 
 /// Canonical numeric index per §7.1.22 (mirror of
 /// `torajs-meta::arr_reflect::canonical_index`).

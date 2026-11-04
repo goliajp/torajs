@@ -32,7 +32,7 @@ unsafe extern "C" {
 
 /// `class_tag` u32 offset inside a `Tag::Obj` instance — mirror of
 /// torajs-core `ssa_lower::OBJ_CLASS_TAG_OFF`.
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// What came back from [`call_obj_method_0`].
 pub(crate) enum MethodOutcome {

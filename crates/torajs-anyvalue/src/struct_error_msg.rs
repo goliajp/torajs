@@ -61,7 +61,7 @@ struct FieldInfo {
 }
 
 /// Layout mirrors (`struct_probe.rs` twins).
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// The two injected-layout slots that carry own-ABSENCE through the
 /// sentinel rather than through the field list. `message` is absent

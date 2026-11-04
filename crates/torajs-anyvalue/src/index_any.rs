@@ -33,7 +33,7 @@ use torajs_rc::Tag;
 /// Primitive-wrapper lazy expando dynobj slot (mirror of
 /// `member_set`'s `MEMBER_SET_WRAPPER_PROPS_OFF`; wrapper layout is
 /// `[header:8][value:8][props:8]`, RFC 20260716 刀 4/5).
-const WRAPPER_PROPS_OFF: usize = 16;
+const WRAPPER_PROPS_OFF: usize = torajs_abi::wrapper::PROPS_OFF;
 
 unsafe extern "C" {
     /// torajs-buffer — §10.4.5.4 element read; out of range answers

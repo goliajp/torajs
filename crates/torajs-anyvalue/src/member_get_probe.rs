@@ -25,7 +25,7 @@ unsafe extern "C" {
 }
 
 /// Struct-cell class-tag slot — mirror of the parent module's.
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// `o.m?.(…)` GetV-existence probe (chunk 709) — decides whether the
 /// optional call's arguments evaluate. Returns 1 = the callee slot

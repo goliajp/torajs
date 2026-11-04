@@ -104,7 +104,7 @@ struct FieldInfo {
 }
 
 /// `class_tag` u32 offset inside a `Tag::Obj` instance.
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// `kind` bytes of `__torajs_struct_accessor_find` (torajs-structmeta
 /// `AccessorKind::from_raw`).

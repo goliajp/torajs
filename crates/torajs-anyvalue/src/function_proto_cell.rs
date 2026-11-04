@@ -27,7 +27,7 @@ use crate::nanbox::VALUE_UNDEFINED;
 
 /// A closure cell's expando slot — `member_get_layout::
 /// CLOSURE_PROPS_OFF` mirror.
-const CLOSURE_PROPS_OFF: usize = 24;
+const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 
 unsafe extern "C" {
     fn __torajs_dynobj_alloc() -> *mut c_void;
