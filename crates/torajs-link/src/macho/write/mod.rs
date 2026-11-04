@@ -17,7 +17,11 @@ pub mod data_section_emit;
 pub mod data_section_layout;
 pub mod dyld_emit;
 pub mod dyld_syms;
-pub mod exec;
+#[cfg(test)]
+pub(crate) mod exec;
+#[cfg(test)]
+pub(crate) mod exec_baseline;
+#[cfg(test)]
 pub(crate) mod exec_layout;
 pub mod lc;
 pub mod non_text_layout;

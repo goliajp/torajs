@@ -15,7 +15,8 @@ pub use crate::exec_user_entries::{
 };
 pub use crate::text_payload::UserLoops;
 
-/// Configuration for `link_to_exec` — caller supplies the per-fn
+/// Configuration for a link, Mach-O (`link_to_exec_with_archives`)
+/// or ELF (`link_elf`) — caller supplies the per-fn
 /// codegen output, the entry-point symbol name (e.g. `"_main"`),
 /// and a symbol table for any externs the relocs reference.
 #[derive(Debug, Clone)]

@@ -1,41 +1,31 @@
-//! Mach-O `MH_EXECUTE` baseline emit — takes `CompiledFunction`s,
-//! computes the static layout, applies relocations, and writes the
-//! byte stream. Load commands: PAGEZERO + TEXT + LINKEDIT segments,
-//! LC_LOAD_DYLINKER, LC_BUILD_VERSION, LC_MAIN, LC_SYMTAB, LC_DYSYMTAB,
+//! Mach-O `MH_EXECUTE` baseline layout: where a link of
+//! `CompiledFunction`s with no archives puts each region. Load
+//! commands: PAGEZERO + TEXT + LINKEDIT segments, LC_LOAD_DYLINKER,
+//! LC_BUILD_VERSION, LC_MAIN, LC_SYMTAB, LC_DYSYMTAB,
 //! LC_CODE_SIGNATURE (ad-hoc, mandatory on macOS 14+). Apple Silicon
 //! page size is 16 KiB; `__PAGEZERO` covers the low 4 GiB to trap
-//! null derefs. Archive-aware path with dyld bind chain lives in
-//! `archive_emit.rs` (built on top of this baseline shape).
+//! null derefs. Built only in tests: the production link is the
+//! archive-aware path in `archive_emit.rs`, which must reproduce this
+//! layout when it is handed no archives.
 
 use torajs_macho::{
-    CPU_SUBTYPE_ARM64_ALL, CPU_TYPE_ARM64, MH_MAGIC_64, MachHeader64, NLIST_64_SIZE, Nlist64,
-    S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE,
-    SYMTAB_COMMAND_SIZE, SymtabCommand, VM_PROT_EXECUTE, VM_PROT_READ,
+    DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, MAIN_CMDSIZE, MachHeader64, NLIST_64_SIZE,
+    SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE, SYMTAB_COMMAND_SIZE,
 };
-use torajs_obj::{Section64, SegmentCommand64, StringTable};
 
-use super::lc::{
-    BUILD_VERSION_CMDSIZE, LOAD_DYLINKER_CMDSIZE, write_build_version, write_code_signature,
-    write_dysymtab, write_lc_main, write_load_dylinker,
-};
-use super::sign::{adhoc_codesign_blob_size, build_adhoc_codesign_blob};
+use super::lc::{BUILD_VERSION_CMDSIZE, LOAD_DYLINKER_CMDSIZE};
+use super::sign::adhoc_codesign_blob_size;
 use crate::archive_link::round_up_to;
-use crate::format::{MachO, ObjectFormat};
+use crate::format::ObjectFormat;
 use crate::isa_arm64::TEXT_FN_ALIGN;
-use crate::isa_relocs::{ForeignReloc, check_relocs};
 use crate::link_config::LinkConfig;
-use crate::resolve::apply_macho_relocs;
 use crate::text_payload::{place_text, text_slot};
-use torajs_macho::{
-    DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, MAIN_CMDSIZE, MH_DYLDLINK, MH_EXECUTE, MH_NOUNDEFS,
-    MH_PIE, MH_TWOLEVEL,
-};
 
-pub use super::exec_layout::ExecLayout;
+use super::exec_layout::ExecLayout;
 
 /// The load commands' total size, known up front so the `__text`
 /// payload's start is.
-const SIZEOFCMDS: u32 = (SEGMENT_COMMAND_64_SIZE * 3) // PAGEZERO + TEXT (with 1 section) + LINKEDIT
+pub(super) const SIZEOFCMDS: u32 = (SEGMENT_COMMAND_64_SIZE * 3) // PAGEZERO + TEXT (with 1 section) + LINKEDIT
     + SECTION_64_SIZE                          // __text section under __TEXT
     + LOAD_DYLINKER_CMDSIZE
     + BUILD_VERSION_CMDSIZE
@@ -47,7 +37,7 @@ const SIZEOFCMDS: u32 = (SEGMENT_COMMAND_64_SIZE * 3) // PAGEZERO + TEXT (with 1
 /// Compute the file + virtual layout for a `LinkConfig` ahead of
 /// any bytes being emitted. Pure function; trivial to unit-test
 /// against expected layout values.
-pub fn compute_layout<F: ObjectFormat>(cfg: &LinkConfig<F>) -> ExecLayout {
+pub(crate) fn compute_layout<F: ObjectFormat>(cfg: &LinkConfig<F>) -> ExecLayout {
     let n_funcs = cfg.funcs.len() as u32;
     let header_plus_lc = (MachHeader64::SIZE as u32) + SIZEOFCMDS;
 
@@ -135,179 +125,18 @@ pub fn compute_layout<F: ObjectFormat>(cfg: &LinkConfig<F>) -> ExecLayout {
     }
 }
 
-/// Link a `LinkConfig` into a Mach-O `MH_EXECUTE` byte stream
-/// signed with an in-house ad-hoc code signature.
-///
-/// Caller responsibility:
-///   * `cfg.entry` must match one of `cfg.funcs[i].name`.
-///   * Function names that the codegen will reference via
-///     `CallTarget::Extern` / `Page21` / etc. that aren't defined
-///     functions must be supplied in `cfg.sym_table` with their
-///     final virtual addresses.
-///
-/// Output: a complete runnable Mach-O `MH_EXECUTE` image. 9 load
-/// commands (3 LC_SEGMENT_64 + LC_LOAD_DYLINKER + LC_BUILD_VERSION +
-/// LC_MAIN + LC_SYMTAB + LC_DYSYMTAB + LC_CODE_SIGNATURE).
-/// macOS 14+ kernel + dyld accept the binary directly — no
-/// external `codesign` tool needed.
-pub fn link_to_exec<F: ObjectFormat>(cfg: &LinkConfig<F>) -> Result<Vec<u8>, ForeignReloc> {
-    check_relocs(MachO.isa(), &cfg.funcs)?;
-    let layout = compute_layout(cfg);
-    let resolved = apply_macho_relocs(&cfg.funcs, &layout.fn_vaddrs, &cfg.sym_table);
-
-    // Build the load commands.
-    let header = MachHeader64 {
-        magic: MH_MAGIC_64,
-        cputype: CPU_TYPE_ARM64,
-        cpusubtype: CPU_SUBTYPE_ARM64_ALL,
-        filetype: MH_EXECUTE,
-        ncmds: 9,
-        sizeofcmds: SIZEOFCMDS,
-        flags: MH_NOUNDEFS | MH_DYLDLINK | MH_TWOLEVEL | MH_PIE,
-        reserved: 0,
-    };
-
-    let pagezero = SegmentCommand64 {
-        segname: "__PAGEZERO".into(),
-        vmaddr: 0,
-        vmsize: MachO::PAGEZERO_VMSIZE,
-        fileoff: 0,
-        filesize: 0,
-        maxprot: 0,
-        initprot: 0,
-        flags: 0,
-        sections: Vec::new(),
-    };
-
-    let text_section = Section64 {
-        sectname: "__text".into(),
-        segname: "__TEXT".into(),
-        addr: layout.text_vmaddr + u64::from(layout.text_file_offset),
-        size: u64::from(layout.text_size),
-        offset: layout.text_file_offset,
-        align_log2: TEXT_FN_ALIGN.trailing_zeros(),
-        reloff: 0,
-        nreloc: 0,
-        flags: S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS,
-        reserved1: 0,
-        reserved2: 0,
-        reserved3: 0,
-    };
-    let text_segment = SegmentCommand64 {
-        segname: "__TEXT".into(),
-        vmaddr: layout.text_vmaddr,
-        vmsize: layout.text_vmsize,
-        fileoff: 0,
-        filesize: layout.text_vmsize,
-        maxprot: VM_PROT_READ | VM_PROT_EXECUTE,
-        initprot: VM_PROT_READ | VM_PROT_EXECUTE,
-        flags: 0,
-        sections: vec![text_section],
-    };
-
-    let linkedit_data_size = u64::from(layout.nsyms) * u64::from(NLIST_64_SIZE)
-        + u64::from(layout.strsize)
-        + u64::from(layout.codesign_datasize);
-    let linkedit_segment = SegmentCommand64 {
-        segname: "__LINKEDIT".into(),
-        vmaddr: layout.linkedit_vmaddr,
-        vmsize: layout.linkedit_vmsize,
-        fileoff: u64::from(layout.linkedit_file_offset),
-        filesize: linkedit_data_size,
-        maxprot: VM_PROT_READ,
-        initprot: VM_PROT_READ,
-        flags: 0,
-        sections: Vec::new(),
-    };
-
-    let symtab_cmd = SymtabCommand {
-        symoff: layout.symoff,
-        nsyms: layout.nsyms,
-        stroff: layout.stroff,
-        strsize: layout.strsize,
-    };
-
-    // Allocate the output buffer and emit each region in order.
-    let mut buf: Vec<u8> = Vec::with_capacity(layout.total_size as usize);
-
-    buf.extend_from_slice(&header.to_bytes());
-
-    pagezero.write_to(&mut buf);
-    text_segment.write_to(&mut buf);
-    linkedit_segment.write_to(&mut buf);
-    write_load_dylinker(&mut buf);
-    write_build_version(&mut buf);
-    write_lc_main(&mut buf, u64::from(layout.entry_file_offset));
-    buf.extend_from_slice(&symtab_cmd.to_bytes());
-    write_dysymtab(&mut buf, 0, layout.nsyms);
-    write_code_signature(&mut buf, layout.codesign_dataoff, layout.codesign_datasize);
-
-    debug_assert_eq!(
-        (buf.len() as u32) - (MachHeader64::SIZE as u32),
-        header.sizeofcmds,
-        "emitted load commands must match sizeofcmds"
-    );
-
-    // Pad to first page boundary.
-    pad_to(&mut buf, layout.text_file_offset as usize);
-
-    // `__text` payload — concat the resolved (patched) bytes.
-    for (r, &vaddr) in resolved.iter().zip(&layout.fn_vaddrs) {
-        pad_to(&mut buf, (vaddr - layout.text_vmaddr) as usize);
-        buf.extend_from_slice(&r.bytes);
-    }
-
-    // Pad to __LINKEDIT page boundary.
-    pad_to(&mut buf, layout.linkedit_file_offset as usize);
-
-    // nlist + strtab. `n_value` carries the final virtual
-    // address of the defined symbol so dyld + `nm` can both
-    // resolve symbol → address without walking the section
-    // table.
-    let mut strtab = StringTable::new();
-    let mut strx_per_fn: Vec<u32> = Vec::with_capacity(cfg.funcs.len());
-    for f in &cfg.funcs {
-        strx_per_fn.push(strtab.add(&f.name));
-    }
-    for (i, _f) in cfg.funcs.iter().enumerate() {
-        let nlist = Nlist64::defined_extern(strx_per_fn[i], 1, layout.fn_vaddrs[i]);
-        buf.extend_from_slice(&nlist.to_bytes());
-    }
-    buf.extend_from_slice(strtab.as_bytes());
-
-    // At this point `buf` covers every byte of the binary up to —
-    // but not including — the codesign blob. That's exactly the
-    // `code_limit` region the SHA-256 page hashes cover.
-    debug_assert_eq!(buf.len() as u32, layout.codesign_dataoff);
-    let blob = build_adhoc_codesign_blob(&buf, &cfg.codesign_ident);
-    debug_assert_eq!(blob.len() as u32, layout.codesign_datasize);
-    buf.extend_from_slice(&blob);
-
-    debug_assert_eq!(
-        buf.len() as u32,
-        layout.total_size,
-        "emitted file size must match computed layout total"
-    );
-
-    Ok(buf)
-}
-
-fn pad_to(buf: &mut Vec<u8>, target_len: usize) {
-    if buf.len() < target_len {
-        buf.resize(target_len, 0);
-    }
-    debug_assert_eq!(buf.len(), target_len, "buf grew past target_len");
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::format::MachO;
+    use crate::macho::write::exec_baseline::link_to_exec;
     use crate::resolve::SymTable;
     use torajs_codegen::isa::{Arm64, Complete};
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
         ValueInfo,
     };
+    use torajs_macho::{MH_DYLDLINK, MH_EXECUTE, MH_NOUNDEFS, MH_PIE, MH_TWOLEVEL};
 
     /// `fn _main() -> i64 { 42 + 0 }` — the canonical S6
     /// acceptance fixture, used here as a layout / emit driver.

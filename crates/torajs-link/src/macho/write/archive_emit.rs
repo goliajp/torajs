@@ -404,7 +404,7 @@ mod tests {
     /// baseline.
     #[test]
     fn empty_archives_byte_equal_to_baseline() {
-        use crate::macho::write::exec::link_to_exec;
+        use crate::macho::write::exec_baseline::link_to_exec;
         let main_fn = Arm64::compile_function(&make_ret_const_fn("_main", 42));
         let cfg = LinkConfig {
             format: crate::format::MachO,

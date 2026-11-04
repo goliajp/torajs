@@ -123,7 +123,6 @@ pub use macho::read::member_sections::{MemberSectionInfo, collect_member_section
 pub use macho::read::member_text::{MemberTextError, parse_member_text_section};
 pub use macho::write::archive_emit::{link_to_exec_for_exit, link_to_exec_with_archives};
 pub use macho::write::dyld_syms::{is_libsystem_resolved, libsystem_sym_count};
-pub use macho::write::exec::{ExecLayout, compute_layout, link_to_exec};
 pub use macho::write::non_text_layout::{
     NonTextLayoutError, NonTextLayoutResult, NonTextSectionLayout, compute_non_text_layouts,
 };
