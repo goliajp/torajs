@@ -43,10 +43,6 @@ CLI invokes.
 | `linter.rs` | `tr lint` linter. |
 | `modules.rs` | Module resolution + import graph. |
 
-## Other (smaller) modules
-
-`spans.rs`, `messages.rs`, `text.rs`, `hir_pp.rs`, ...
-
 ## Embedded staticlib chain
 
 At `tr build` time the in-house linker reads the runtime image: the
