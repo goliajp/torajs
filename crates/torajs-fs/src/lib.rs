@@ -14,12 +14,11 @@
 //!
 //! ## Path bytes
 //!
-//! Paths arrive as tora `Str` heap blocks — `len:u64` at offset 8,
-//! payload at offset 16, NOT NUL-terminated. We copy onto a stack
-//! buffer (`PATH_MAX` = 4096 with one byte reserved for NUL) and
-//! hand the NUL-terminated bytes to torajs-syscall. Path bytes
-//! longer than 4095 truncate (silently lossy on PATH_MAX overflow, a
-//! known limitation).
+//! Paths arrive as tora `Str` heap blocks (`len:u64` at offset 8,
+//! payload at offset 16, not NUL-terminated) and are copied onto a
+//! 4096-byte stack buffer as NUL-terminated UTF-8 for torajs-syscall;
+//! a longer path is truncated, a known limitation (`access`, in its
+//! own module, hands the kernel the whole path and refuses a NUL).
 //!
 //! ## Error model
 //!
@@ -380,6 +379,7 @@ pub unsafe extern "C" fn __torajs_fs_readdir_sync(path_str: *const c_void) -> *m
     arr
 }
 
+mod access;
 #[cfg(target_os = "linux")]
 mod readdir_linux;
 

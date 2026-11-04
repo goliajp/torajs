@@ -39,6 +39,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 mod recognize;
+mod self_hosted;
 
 use recognize::{Object, Target, objects, wrappers};
 
@@ -74,10 +75,12 @@ pub fn lower_builtin_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]
     if !eval {
         drop_unread(ast, &wrappers, &objects);
     }
+    self_hosted::route_self_hosted(ast);
 }
 
 /// Rewrite the reference `site` to `name` when it is the callee of a
-/// wrapper call or the receiver of a call of a sealed object's field.
+/// wrapper call or the receiver of a call of a sealed object's field,
+/// and a sealed object's field read to the module object it holds.
 fn rewrite_site(
     ast: &mut Ast,
     shape: &Shape,
@@ -105,6 +108,14 @@ fn rewrite_site(
     let Expr::Member { name: field, .. } = ast.get_expr(member) else {
         return;
     };
+    // a read of a field holding another of the module's own objects
+    // reads that object's binding, so this one need not be kept for it
+    if let Some(inner) = obj.nested.get(field) {
+        if !shape.callees.contains(&member) {
+            ast.exprs[member.0 as usize] = Expr::Ident(inner.clone());
+        }
+        return;
+    }
     let Some((ns, method)) = (obj.fields.get(field)).and_then(|w| wrappers.get(w)) else {
         return;
     };

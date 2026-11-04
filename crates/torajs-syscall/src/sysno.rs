@@ -41,6 +41,10 @@ pub const SYS_FSTAT: u32 = 339;
 /// `<sys/syscall.h>` SYS_unlink == 10.
 pub const SYS_UNLINK: u32 = 10;
 
+/// `access(const char *path, int mode) -> int` — check the caller's
+/// permission on a path. SYS_access == 33.
+pub const SYS_ACCESS: u32 = 33;
+
 /// `mkdir(const char *path, mode_t mode) -> int`. SYS_mkdir == 136.
 pub const SYS_MKDIR: u32 = 136;
 

@@ -108,6 +108,10 @@ impl<'a> LowerCtx<'a> {
                         "unlinkSync" => self.intrinsics.fs_unlink_sync,
                         "mkdirSync" => self.intrinsics.fs_mkdir_sync,
                         "readdirSync" => self.intrinsics.fs_readdir_sync,
+                        "accessErrno" => self.fn_table[crate::ssa_lower_intrinsics_fs::ACCESS],
+                        "errnoCode" => self.fn_table[crate::ssa_lower_intrinsics_fs::ERRNO_CODE],
+                        "errnoText" => self.fn_table[crate::ssa_lower_intrinsics_fs::ERRNO_TEXT],
+                        "inspectStr" => self.fn_table[crate::ssa_lower_intrinsics_fs::INSPECT_STR],
                         other => panic!("ssa-lower: unknown fs method `{other}`"),
                     };
                 }

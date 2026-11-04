@@ -110,8 +110,8 @@ pub use rlimit::stack_limit;
 
 pub mod safe;
 pub use safe::{
-    Errno, close, exit, fstat_size, getentropy, getpid, gettimeofday, madvise, mkdir, mmap_anon_rw,
-    munmap, open, open_mode, read, readlink, rmdir, stat_size, unlink, write,
+    Errno, access, close, exit, fstat_size, getentropy, getpid, gettimeofday, madvise, mkdir,
+    mmap_anon_rw, munmap, open, open_mode, read, readlink, rmdir, stat_size, unlink, write,
 };
 
 #[cfg(target_os = "macos")]

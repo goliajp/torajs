@@ -31,6 +31,7 @@ pub const SYS_OPENAT: u32 = 257;
 pub const SYS_MKDIRAT: u32 = 258;
 pub const SYS_NEWFSTATAT: u32 = 262;
 pub const SYS_UNLINKAT: u32 = 263;
+pub const SYS_FACCESSAT: u32 = 269;
 pub const SYS_READLINKAT: u32 = 267;
 pub const SYS_PRLIMIT64: u32 = 302;
 pub const SYS_GETRANDOM: u32 = 318;

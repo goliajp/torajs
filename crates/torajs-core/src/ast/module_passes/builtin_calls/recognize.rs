@@ -14,6 +14,9 @@ pub(super) type Target = (String, String);
 pub(super) struct Object {
     /// Field name → the wrapper it holds.
     pub(super) fields: HashMap<String, String>,
+    /// Field name → the built-in module's own object it holds
+    /// (`fs.promises`, `fs.constants`).
+    pub(super) nested: HashMap<String, String>,
     /// Every field the literal itself defines, a wrapper or not.
     pub(super) own: HashSet<String>,
     /// Whether nothing but a member call or read can reach the object,
@@ -70,7 +73,8 @@ pub(super) fn objects(
         if !exotic && !in_builtin(builtin_exprs, *init) {
             continue;
         }
-        let (mut held, mut own, mut plain, mut pure) = (HashMap::new(), HashSet::new(), true, true);
+        let (mut held, mut nested) = (HashMap::new(), HashMap::new());
+        let (mut own, mut plain, mut pure) = (HashSet::new(), true, true);
         for (key, v) in fields {
             let value = match ast.get_expr(*v) {
                 Expr::Ident(n) => Some(n),
@@ -83,15 +87,18 @@ pub(super) fn objects(
             plain &= key.is_some()
                 && value.is_some_and(|n| wrappers.contains_key(n) || module_objects.contains(n));
             own.extend(key.map(str::to_string));
-            if let (Some(k), Some(n)) = (key, value)
-                && wrappers.contains_key(n)
-            {
-                held.insert(k.to_string(), n.clone());
+            if let (Some(k), Some(n)) = (key, value) {
+                if wrappers.contains_key(n) {
+                    held.insert(k.to_string(), n.clone());
+                } else if module_objects.contains(n) {
+                    nested.insert(k.to_string(), n.clone());
+                }
             }
         }
         if !held.is_empty() {
             let obj = Object {
                 fields: held,
+                nested,
                 own,
                 sealed: plain,
                 pure,
@@ -176,7 +183,10 @@ fn wrapper(ast: &Ast, s: &Stmt, builtin_exprs: &[Range<usize>]) -> Option<(Strin
     };
     let forwards = args.len() == params.len()
         && params.iter().zip(args).all(|(p, a)| {
-            p.default.is_none()
+            // an optional parameter binds the argument itself or
+            // `undefined`, so forwarding it forwards the argument
+            p.default
+                .is_none_or(|d| crate::ast::is_absent_default(ast, d))
                 && !p.is_rest
                 && matches!(ast.get_expr(*a), Expr::Ident(n) if *n == p.name)
         });

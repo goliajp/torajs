@@ -26,6 +26,18 @@ pub(super) fn try_match(obj_ty: &Type, name: &str) -> Option<Type> {
             vec![Type::String],
             Box::new(Type::Array(Box::new(Type::String))),
         ),
+        // the errno-answering helpers the self-hosted module functions
+        // read: `access(2)`'s errno (0 on success), an errno's libuv
+        // code and text, and a string as `util.inspect` spells it
+        (Type::Object("fs"), "accessErrno") => {
+            Type::Function(vec![Type::String, Type::Number], Box::new(Type::Number))
+        }
+        (Type::Object("fs"), "errnoCode" | "errnoText") => {
+            Type::Function(vec![Type::Number], Box::new(Type::String))
+        }
+        (Type::Object("fs"), "inspectStr") => {
+            Type::Function(vec![Type::String], Box::new(Type::String))
+        }
         (Type::Object("fs_promises"), "readdir") => Type::Function(
             vec![Type::String],
             Box::new(Type::Promise(Box::new(Type::Array(Box::new(Type::String))))),
