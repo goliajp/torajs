@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use crate::ast::{Ast, Expr, ExprId};
+use crate::ast::ExprId;
 use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic, intern_arr_layout};
 
@@ -21,11 +21,9 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
     (name == ENV_PAIRS).then(|| T::Function(vec![], Box::new(T::Array(Box::new(T::String)))))
 }
 
-/// Declare the kernel when `ast` calls it.
-pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
-    if !(ast.exprs.iter()).any(|e| matches!(e, Expr::Ident(n) if n == ENV_PAIRS)) {
-        return;
-    }
+/// Declare the kernel; the caller does so only when the program names
+/// it.
+pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
     // an owned array of owned Strs
     declare_intrinsic(module, fn_table, ENV_PAIRS, &[], Type::Ptr);
 }

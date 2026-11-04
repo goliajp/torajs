@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 
-use crate::ast::{Ast, Expr, ExprId};
+use crate::ast::ExprId;
 use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
@@ -31,13 +31,9 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
     }
 }
 
-/// Declare both kernels when `ast` calls either.
-pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
-    let used = (ast.exprs.iter())
-        .any(|e| matches!(e, Expr::Ident(n) if n == RANDOM_FILL || n == RANDOM_UUID));
-    if !used {
-        return;
-    }
+/// Declare both kernels; the caller does so only when the program
+/// names either.
+pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
     // the view borrowed, the rejection status answered; a value that
     // is no view at all leaves a pending TypeError
     declare_intrinsic(module, fn_table, RANDOM_FILL, &[Type::Any], Type::I64);
