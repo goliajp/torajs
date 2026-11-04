@@ -48,7 +48,7 @@ unsafe extern "C" {
 
 /// Accessor-entry sentinel in the dynobj probe's tag channel —
 /// mirror of `method_call_dynobj.rs::ANY_ACCESSOR_TAG`.
-const ANY_ACCESSOR_TAG: u64 = 6;
+const ANY_ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// Offset of the `len` slot in an Array heap block
 /// (`torajs_arr::layout::ARR_LEN_OFF`).

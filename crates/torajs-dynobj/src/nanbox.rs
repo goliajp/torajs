@@ -92,12 +92,12 @@ pub(crate) mod reference {
     pub(super) const VALUE_TRUE: u64 = torajs_abi::nanbox::VALUE_TRUE;
     pub(super) const VALUE_UNDEFINED: u64 = torajs_abi::nanbox::VALUE_UNDEFINED;
     /// The `(tag, value)` pair tags (torajs-rc `AnySlotTag`).
-    pub(super) const SLOT_NULL: i64 = 0;
-    pub(super) const SLOT_BOOL: i64 = 1;
-    pub(super) const SLOT_I64: i64 = 2;
-    pub(super) const SLOT_F64: i64 = 3;
-    pub(super) const SLOT_HEAP: i64 = 4;
-    pub(super) const SLOT_UNDEF: i64 = 5;
+    pub(super) const SLOT_NULL: i64 = torajs_abi::AnySlotTag::Null as i64;
+    pub(super) const SLOT_BOOL: i64 = torajs_abi::AnySlotTag::Bool as i64;
+    pub(super) const SLOT_I64: i64 = torajs_abi::AnySlotTag::I64 as i64;
+    pub(super) const SLOT_F64: i64 = torajs_abi::AnySlotTag::F64 as i64;
+    pub(super) const SLOT_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
+    pub(super) const SLOT_UNDEF: i64 = torajs_abi::AnySlotTag::Undef as i64;
 
     pub(super) const fn is_double(v: u64) -> bool {
         v & TAG_TYPE_NUMBER != 0 && !is_int32(v)

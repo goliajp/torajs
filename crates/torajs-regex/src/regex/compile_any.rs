@@ -18,7 +18,7 @@ use super::str_helpers::str_units;
 use super::subclass::pattern_as_regex;
 
 /// `AnySlotTag::Undefined` mirror.
-const ANY_UNDEF_TAG: i64 = 5;
+const ANY_UNDEF_TAG: i64 = torajs_abi::AnySlotTag::Undef as i64;
 
 unsafe extern "C" {
     /// torajs-anyvalue — NaN-box tag probe + spec ToString.

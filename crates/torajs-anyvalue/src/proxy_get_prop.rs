@@ -23,7 +23,7 @@ unsafe extern "C" {
 }
 
 /// The pair's tag for `undefined` (an absent key included).
-const ANY_UNDEF_TAG: u64 = 5;
+const ANY_UNDEF_TAG: u64 = torajs_abi::AnySlotTag::Undef as u64;
 
 /// [[Get]] on `recv` for an existing key cell (Str or Symbol).
 ///

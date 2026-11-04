@@ -100,7 +100,7 @@ unsafe extern "C" {
     fn calloc(size: usize) -> *mut u8;
 }
 
-const ANY_HEAP: u64 = 4;
+const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 pub(crate) const OBJ_TAG_OFF: usize = 4;
 pub(crate) const OBJ_CLASS_TAG_OFF: usize = 8;
 /// Mirror of `ssa_lower::OBJ_HEADER_SIZE` (blade 1: 32 — header 8 +

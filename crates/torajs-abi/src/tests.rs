@@ -50,6 +50,7 @@ fn any_slot_tags_are_stable() {
     assert_eq!(AnySlotTag::F64 as u64, 3);
     assert_eq!(AnySlotTag::Heap as u64, 4);
     assert_eq!(AnySlotTag::Undef as u64, 5);
+    assert_eq!(ANY_ACCESSOR_TAG, 6);
 }
 
 #[test]

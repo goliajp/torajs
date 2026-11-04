@@ -32,7 +32,7 @@ use crate::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr, is_cell, is_undefine
 use crate::nanbox_encode::__torajs_anyv_box_from_pair;
 
 /// `nanbox_encode` pair-encoding heap tag.
-const ANY_HEAP: u64 = 4;
+const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 /// torajs-arr layout mirror (asserted there).
 const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 /// `torajs_dynobj::layout::BUCKET_FLAG_CONFIGURABLE` mirror — bit 2

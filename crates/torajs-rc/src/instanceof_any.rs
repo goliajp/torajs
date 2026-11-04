@@ -40,7 +40,7 @@ const OBJ_CLASS_TAG_OFF: usize = 8;
 
 // Tag value ssa_lower emits for NaN-boxed heap pointers (mirrors
 // `ANY_TAG_HEAP = 4` from torajs-anyvalue / ssa_lower).
-const ANY_TAG_HEAP: i64 = 4;
+const ANY_TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 /// `<v> instanceof Object` for `Type::Any` operands — returns true
 /// for every NaN-boxed heap object **except** the primitive-wrapper

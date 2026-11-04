@@ -28,7 +28,7 @@ unsafe extern "C" {
 
 /// Tag ssa_lower emits for NaN-boxed heap pointers (mirrors
 /// `ANY_TAG_HEAP = 4`).
-const ANY_TAG_HEAP: i64 = 4;
+const ANY_TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 /// `VALUE_NULL` — the whole bit pattern, per `nanbox`'s table.
 const ANY_VALUE_NULL: i64 = 0x2;
 /// `crate::Tag` numeric values (stable ABI per the assert_eq! suite

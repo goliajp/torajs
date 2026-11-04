@@ -50,7 +50,7 @@ const DYNOBJ_HDR_FLAG_NULL_PROTO: u16 = torajs_abi::dynobj::DYNOBJ_HDR_FLAG_NULL
 
 /// `dynobj_get_tag` accessor sentinel
 /// (`torajs_dynobj::layout::ANY_ACCESSOR` mirror).
-const MEMBER_SET_ANY_ACCESSOR: u64 = 6;
+const MEMBER_SET_ANY_ACCESSOR: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// §10.1.9.2 OrdinarySet — an own miss consults the [[Prototype]]
 /// chain: an inherited accessor writes through its setter with the

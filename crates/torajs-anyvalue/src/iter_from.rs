@@ -48,8 +48,8 @@ unsafe extern "C" {
 const ITERATOR_PROTO_TAG: i64 = 15;
 
 /// `AnySlotTag::Undef` / `AnySlotTag::Null` in the member protocol.
-const TAG_UNDEF: u64 = 5;
-const TAG_NULL: u64 = 0;
+const TAG_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
+const TAG_NULL: u64 = torajs_abi::AnySlotTag::Null as u64;
 
 /// §27.1.6.2 GetIteratorFlattenable — an OWNED iterator derived from
 /// `v`. `allow_string` is the ITERATE-STRING-PRIMITIVES (from) /

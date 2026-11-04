@@ -32,7 +32,7 @@ use crate::probe::{
 
 /// `AnySlotTag::I64` (torajs-rc). Mirrored here like
 /// [`ANY_HEAP`] / [`ANY_UNDEF`] in `layout.rs`.
-const ANY_I64: u64 = 2;
+const ANY_I64: u64 = torajs_abi::AnySlotTag::I64 as u64;
 
 /// Compile-time FNV-1a over a byte literal — must stay bit-identical
 /// to [`crate::probe::hash_str`]'s runtime walk (unit-tested below).

@@ -95,10 +95,10 @@ const KIND_KEPT: u64 = KIND_MASK | KIND_FLAG_WRITERLESS | KIND_FLAG_UNDEF_UNTIL_
 const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FF4_0000_0000_000A;
 
 /// `AnySlotTag` mirrors (`torajs_rc::AnySlotTag`, stable wire format).
-const ANY_BOOL: u64 = 1;
-const ANY_I64: u64 = 2;
-const ANY_F64: u64 = 3;
-const ANY_UNDEF: u64 = 5;
+const ANY_BOOL: u64 = torajs_abi::AnySlotTag::Bool as u64;
+const ANY_I64: u64 = torajs_abi::AnySlotTag::I64 as u64;
+const ANY_F64: u64 = torajs_abi::AnySlotTag::F64 as u64;
+const ANY_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
 /// `torajs_rc::Tag::Str`.
 const TAG_STR: u16 = torajs_abi::Tag::Str as u16;
 

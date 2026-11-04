@@ -39,7 +39,7 @@ const LOCK_BITS: u16 = torajs_abi::FLAG_FROZEN
     | torajs_abi::FLAG_ARR_LENGTH_RO;
 
 /// The `(tag, value)` pair's tag for a counted heap cell.
-const ANY_HEAP_TAG: i64 = 4;
+const ANY_HEAP_TAG: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 impl<'a> LowerCtx<'a> {
     /// §10.4.2.1 [[Set]] refusal before an `Array<any>` element store

@@ -211,7 +211,7 @@ unsafe extern "C" {
 }
 
 /// `ANY_HEAP` slot tag (torajs-dynobj `layout.rs` mirror).
-const ANY_HEAP: u64 = 4;
+const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
 /// Entry attrs {W:1, E:0, C:1} — §23.1.3.40 / §24.1.3.14 / §24.2.3.13
 /// / §22.1.3.36 all give `[Symbol.iterator]` the standard method

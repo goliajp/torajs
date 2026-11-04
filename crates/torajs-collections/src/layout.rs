@@ -52,12 +52,12 @@ pub const TAG_MAP: u16 = torajs_abi::Tag::Map as u16;
 pub const TAG_SET: u16 = torajs_abi::Tag::Set as u16;
 
 /// ANY-slot tag values (mirror of `torajs_rc::AnySlotTag`).
-pub const ANY_NULL: u8 = 0;
-pub const ANY_BOOL: u8 = 1;
-pub const ANY_I64: u8 = 2;
-pub const ANY_F64: u8 = 3;
-pub const ANY_HEAP: u8 = 4;
-pub const ANY_UNDEF: u8 = 5;
+pub const ANY_NULL: u8 = torajs_abi::AnySlotTag::Null as u8;
+pub const ANY_BOOL: u8 = torajs_abi::AnySlotTag::Bool as u8;
+pub const ANY_I64: u8 = torajs_abi::AnySlotTag::I64 as u8;
+pub const ANY_F64: u8 = torajs_abi::AnySlotTag::F64 as u8;
+pub const ANY_HEAP: u8 = torajs_abi::AnySlotTag::Heap as u8;
+pub const ANY_UNDEF: u8 = torajs_abi::AnySlotTag::Undef as u8;
 
 /// `STR` heap type_tag — used by [`crate::hash`] and [`crate::eq`] to
 /// detect string keys for byte-content hashing / comparison vs the

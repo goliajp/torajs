@@ -22,7 +22,7 @@ use crate::layout::Map;
 const FLAG_SUBCLASSED: u16 = torajs_abi::FLAG_SUBCLASSED;
 
 /// `torajs_rc::AnySlotTag::Heap` mirror.
-const ANY_HEAP: i64 = 4;
+const ANY_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 unsafe extern "C" {
     /// torajs-meta — record the fresh instance's class identity

@@ -96,9 +96,9 @@ pub const STR_HDR_SIZE: usize = torajs_abi::str::STR_HDR_SIZE;
 /// dynobj / arrprops bucket. Must match the `ANY_HEAP` /
 /// `ANY_UNDEF` values the other runtime crates declare
 /// (e.g. torajs-collections `layout.rs`).
-pub const ANY_I64: u64 = 2;
-pub const ANY_HEAP: u64 = 4;
-pub const ANY_UNDEF: u64 = 5;
+pub const ANY_I64: u64 = torajs_abi::AnySlotTag::I64 as u64;
+pub const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
+pub const ANY_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
 
 /// In-memory RegExp object. The C VM is gone (P6.2-d ported it to
 /// Rust), so layout below `header` is opaque to C — only the header

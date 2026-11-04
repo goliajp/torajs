@@ -50,7 +50,7 @@ unsafe extern "C" {
 const TAG_SYMBOL_KEY: u16 = torajs_abi::Tag::Symbol as u16;
 
 /// `AnySlotTag::Undef` — the absent / undefined answer.
-pub(crate) const TAG_UNDEF: u64 = 5;
+pub(crate) const TAG_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
 
 /// True when the property-key cell is a Symbol rather than a Str.
 ///

@@ -26,10 +26,10 @@ pub use torajs_abi::promise::{PARAM_ANY_FLAG, PARAM_REPR_SHIFT};
 
 /// AnySlotTag indices, as `__torajs_anyv_unbox_tag` reports them
 /// (`torajs-anyvalue/src/nanbox_encode.rs`).
-const TAG_BOOL: i64 = 1;
-const TAG_I64: i64 = 2;
-const TAG_F64: i64 = 3;
-const TAG_HEAP: i64 = 4;
+const TAG_BOOL: i64 = torajs_abi::AnySlotTag::Bool as i64;
+const TAG_I64: i64 = torajs_abi::AnySlotTag::I64 as i64;
+const TAG_F64: i64 = torajs_abi::AnySlotTag::F64 as i64;
+const TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 unsafe extern "C" {
     pub(crate) fn __torajs_anyv_box_from_pair(tag: i64, value: i64) -> u64;

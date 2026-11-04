@@ -36,7 +36,7 @@ pub use arr_kind::{
 };
 pub use color::{COLOR_MASK, COLOR_SHIFT, Color};
 pub use flags::*;
-pub use header::{AnySlotTag, HEAP_HEADER_SIZE, HeapHeader};
+pub use header::{ANY_ACCESSOR_TAG, AnySlotTag, HEAP_HEADER_SIZE, HeapHeader};
 pub use tag::Tag;
 
 #[cfg(test)]

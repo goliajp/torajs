@@ -23,9 +23,9 @@ use super::{__torajs_throw_syntax_error, RegExp, TAG_REGEX, str_units};
 /// `torajs_rc::FLAG_SUBCLASSED` mirror (flags bit 0, blade 0).
 pub(super) const FLAG_SUBCLASSED: u16 = torajs_abi::FLAG_SUBCLASSED;
 /// `torajs_rc::AnySlotTag::Heap` mirror.
-const ANY_HEAP: i64 = 4;
+const ANY_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 /// `torajs_rc::AnySlotTag::Undefined` mirror (`compile_any` twin).
-const ANY_UNDEF_TAG: i64 = 5;
+const ANY_UNDEF_TAG: i64 = torajs_abi::AnySlotTag::Undef as i64;
 
 unsafe extern "C" {
     /// torajs-meta — blade-0 identity registration / classmeta proto.

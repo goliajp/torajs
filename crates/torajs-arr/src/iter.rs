@@ -36,9 +36,9 @@ pub const ARR_ITER_ENTRIES: u32 = 2;
 /// ANY-slot tags (mirror of `torajs_rc::AnySlotTag`; duplicated here
 /// because torajs-arr currently doesn't import all of them and an
 /// extra crate-wide use would over-couple just for iter's needs).
-const ANY_I64: u8 = 2;
-const ANY_HEAP: u8 = 4;
-const ANY_UNDEF: u8 = 5;
+const ANY_I64: u8 = torajs_abi::AnySlotTag::I64 as u8;
+const ANY_HEAP: u8 = torajs_abi::AnySlotTag::Heap as u8;
+const ANY_UNDEF: u8 = torajs_abi::AnySlotTag::Undef as u8;
 
 /// Which spec mint produced this cell, and so which prototype it
 /// answers. §22.1.5.1 CreateStringIterator and §23.1.5.1

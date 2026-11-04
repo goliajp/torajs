@@ -23,7 +23,7 @@ use crate::ssa_lower_object_define::{DefineKey, lower_key};
 /// `torajs_dynobj::layout::ANY_ACCESSOR`. When a dynobj property GET
 /// reads this tag, `value` is the `AccessorPair` pointer and the emit
 /// branches to `any_accessor_get` instead of `any_box`.
-const ANY_ACCESSOR_TAG: i64 = 6;
+const ANY_ACCESSOR_TAG: i64 = torajs_abi::ANY_ACCESSOR_TAG as i64;
 
 /// Box a dynobj GET result for a probe over an `any` receiver (RFC
 /// 20260714-objlit-accessor blade 5): a `tag == 6` (`ANY_ACCESSOR`)

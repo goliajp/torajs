@@ -224,7 +224,7 @@ pub const ANY_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
 /// space; never produced by the NaN-box encoder, so data-property
 /// paths never see it. The SSA property-GET emit branches on it to
 /// dispatch the getter.
-pub const ANY_ACCESSOR: u64 = 6;
+pub const ANY_ACCESSOR: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// Mask for the low-8 ANY_TAG bits of the FFI `tag: u64` parameter
 /// passed into [`crate::set::__torajs_dynobj_set`] /

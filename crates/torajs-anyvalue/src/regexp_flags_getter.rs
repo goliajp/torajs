@@ -22,7 +22,7 @@ unsafe extern "C" {
 }
 
 /// dynobj accessor-pair bucket tag (torajs-dynobj layout mirror).
-const ANY_ACCESSOR_TAG: u64 = 6;
+const ANY_ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// The flag properties in §22.2.6.4 step order, each with the code
 /// unit it contributes.

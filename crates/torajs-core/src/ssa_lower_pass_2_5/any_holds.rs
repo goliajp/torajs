@@ -30,9 +30,9 @@ use reach::reached_and_taken;
 const UNBOX_VALUE: &str = "__torajs_anyv_unbox_value";
 const ARG_TO_STRUCT: &str = "__torajs_anyv_arg_to_struct";
 pub(super) const BOXED_ENTRY_PREFIX: &str = "__boxed_";
-const BOX_HEAP: i64 = 4;
-const BOX_NULL: i64 = 0;
-const BOX_UNDEFINED: i64 = 5;
+const BOX_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
+const BOX_NULL: i64 = torajs_abi::AnySlotTag::Null as i64;
+const BOX_UNDEFINED: i64 = torajs_abi::AnySlotTag::Undef as i64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Holds {

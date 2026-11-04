@@ -33,7 +33,7 @@ mod fits;
 
 /// `nanbox_encode` pair-encoding heap tag (0=Null 1=Bool 2=I64 3=F64
 /// 4=Heap 5=Undef).
-const ANY_HEAP: u64 = 4;
+const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
 /// Nesting bound — the typed lane's depth is capped by the static
 /// type it parses into; this lane recurses on runtime data, so a

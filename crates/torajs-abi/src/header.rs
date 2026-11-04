@@ -122,3 +122,10 @@ pub enum AnySlotTag {
     /// `undefined` (distinct from `null`).
     Undef = 5,
 }
+
+/// Tag word a property lookup answers for an accessor property: one past
+/// [`AnySlotTag::Undef`], in the same channel as the [`AnySlotTag`] tags
+/// it otherwise answers with. The value word beside it is then the
+/// accessor-pair cell, not a property value. No `Array<Any>` slot holds
+/// this tag and no NaN-boxed value decodes to it.
+pub const ANY_ACCESSOR_TAG: u64 = AnySlotTag::Undef as u64 + 1;

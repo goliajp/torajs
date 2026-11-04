@@ -45,14 +45,14 @@ unsafe extern "C" {
 
 /// The `__torajs_anyv_box_from_pair` tag for a heap payload — the one
 /// tag whose value the dynobj bag hands out as a BORROW.
-const PAIR_TAG_HEAP: u64 = 4;
+const PAIR_TAG_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
 /// The `__torajs_anyv_box_from_pair` tag for `undefined`.
-const PAIR_TAG_UNDEFINED: u64 = 5;
+const PAIR_TAG_UNDEFINED: u64 = torajs_abi::AnySlotTag::Undef as u64;
 
 /// The `get_tag` sentinel for an accessor entry: the value is the
 /// `AccessorPair` cell, not a value.
-const PAIR_TAG_ACCESSOR: u64 = 6;
+const PAIR_TAG_ACCESSOR: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// §9.1.1.4 GetBindingValue on the OBJECT half of the global
 /// environment record, with `S` = false.

@@ -71,7 +71,7 @@ const ACC_KIND_RECV: u8 = 0x40;
 
 /// Accessor-entry sentinel in the dynobj probe's tag channel —
 /// mirror of `method_call_dynobj.rs::ANY_ACCESSOR_TAG`.
-const ANY_ACCESSOR_TAG: u64 = 6;
+const ANY_ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// `__proto__` walk cap — mirrors the proto-chain traversal bound
 /// used across the reflection surfaces (a cyclic chain terminates).

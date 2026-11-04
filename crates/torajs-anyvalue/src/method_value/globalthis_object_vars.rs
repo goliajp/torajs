@@ -76,9 +76,9 @@ const DEFINE_PRESENT_CONFIGURABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_CONF
 const DEFINE_PRESENT_VALUE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_VALUE;
 /// `AnySlotTag::Heap` / `AnySlotTag::Undef` / the get_tag accessor
 /// sentinel.
-const ANY_HEAP: u64 = 4;
-const ANY_UNDEF: u64 = 5;
-const ANY_ACCESSOR: u64 = 6;
+const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
+const ANY_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
+const ANY_ACCESSOR: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 /// `torajs_dynobj::global_cell::KIND_ANY`.
 const KIND_ANY: u64 = 0;
 /// `torajs_dynobj::global_cell::KIND_FLAG_WRITERLESS` — bit 8 of the

@@ -119,8 +119,8 @@ pub(crate) unsafe fn mint_resolving_pair(p: *mut c_void) -> ResolvingPair {
 }
 
 /// dynobj bucket tags (torajs-dynobj `layout.rs` mirror).
-const ANY_HEAP: u64 = 4;
-const ANY_I64: u64 = 2;
+const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
+const ANY_I64: u64 = torajs_abi::AnySlotTag::I64 as u64;
 
 /// Reflection entry flags — value present + all three present,
 /// writable false / enumerable false / configurable true (mirror of

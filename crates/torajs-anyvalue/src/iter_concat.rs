@@ -62,8 +62,8 @@ unsafe extern "C" {
 const WK_ITERATOR: i64 = 5;
 
 /// `AnySlotTag::Undef` / `Null` in the member protocol.
-const TAG_UNDEF: u64 = 5;
-const TAG_NULL: u64 = 0;
+const TAG_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
+const TAG_NULL: u64 = torajs_abi::AnySlotTag::Null as u64;
 
 /// Array length word (mirror of `torajs-arr::layout::ARR_LEN_OFF`).
 const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;

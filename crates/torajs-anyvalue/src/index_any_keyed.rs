@@ -114,10 +114,10 @@ pub unsafe extern "C" fn __torajs_anyv_property_key_drop(p: *mut c_void) {
     }
 }
 
-const ANY_ACCESSOR_TAG: u64 = 6;
+const ANY_ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// AnySlotTag heap-cell index in the probe pair's tag channel.
-const ANY_HEAP_TAG: u64 = 4;
+const ANY_HEAP_TAG: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
 /// Member probe pair by a Str / Symbol cell key, accessor-aware.
 ///

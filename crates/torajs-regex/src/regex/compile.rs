@@ -257,7 +257,7 @@ unsafe extern "C" {
 }
 
 /// AnySlotTag mirror (`__torajs_anyv_box_from_pair` contract).
-const ANYTAG_UNDEF: i64 = 5;
+const ANYTAG_UNDEF: i64 = torajs_abi::AnySlotTag::Undef as i64;
 
 /// The argument's RegExp cell, or `None` for everything else.
 /// Cell-likeness answers first (rotation 546 form, mirroring

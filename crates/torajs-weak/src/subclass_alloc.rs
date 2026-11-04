@@ -27,7 +27,7 @@ use crate::weakset::__torajs_weakset_create;
 const FLAG_SUBCLASSED: u16 = torajs_abi::FLAG_SUBCLASSED;
 
 /// `torajs_rc::AnySlotTag::Heap` mirror.
-const ANY_HEAP: i64 = 4;
+const ANY_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 /// Universal heap header: flags u16 at byte +6 (the layout every
 /// runtime crate mirrors).

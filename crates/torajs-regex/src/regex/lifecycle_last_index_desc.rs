@@ -178,5 +178,5 @@ const DEFINE_PRESENT_GET: u64 = torajs_abi::dynobj::DEFINE_PRESENT_GET;
 const DEFINE_PRESENT_SET: u64 = torajs_abi::dynobj::DEFINE_PRESENT_SET;
 
 /// `ANY_TAG` mirrors for the numeric fast slot.
-const ANY_I64: u64 = 2;
-const ANY_F64: u64 = 3;
+const ANY_I64: u64 = torajs_abi::AnySlotTag::I64 as u64;
+const ANY_F64: u64 = torajs_abi::AnySlotTag::F64 as u64;

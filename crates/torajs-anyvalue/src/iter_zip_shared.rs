@@ -33,8 +33,8 @@ const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
 const STR_HDR_SIZE: usize = torajs_abi::str::STR_HDR_SIZE;
 
 /// Member-protocol slot tags.
-pub(crate) const TAG_UNDEF: u64 = 5;
-pub(crate) const TAG_HEAP: u64 = 4;
+pub(crate) const TAG_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
+pub(crate) const TAG_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
 /// Modes (the cell's counter word).
 pub(crate) const ZIP_MODE_SHORTEST: u64 = 0;

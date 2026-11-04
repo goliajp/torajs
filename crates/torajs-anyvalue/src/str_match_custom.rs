@@ -75,8 +75,8 @@ fn not_a_function_msg(wk_idx: i64) -> &'static core::ffi::CStr {
 
 /// `AnySlotTag::Undef` / `AnySlotTag::Null` — mirror of
 /// `member_get_symbol`'s pair encoding.
-const TAG_UNDEF: u64 = 5;
-const TAG_NULL: u64 = 0;
+const TAG_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
+const TAG_NULL: u64 = torajs_abi::AnySlotTag::Null as u64;
 
 /// Steps 3.a-3.c of the §22.1.3.x symbol-dispatch shape, as the ONE
 /// GetMethod the spec asks for: `1` with `*out` carrying

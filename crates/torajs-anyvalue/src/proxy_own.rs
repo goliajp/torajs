@@ -33,7 +33,7 @@ const ARR_DATA_PTR_OFF: usize = torajs_abi::arr::ARR_DATA_PTR_OFF;
 /// A one-level heap element-kind chain (`obj_own_values` twin).
 const KIND_CHAIN_HEAP: u64 = 4;
 /// dynobj / arr bucket tag for a heap payload.
-const ANY_HEAP_TAG: u64 = 4;
+const ANY_HEAP_TAG: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
 /// §10.5.5 [[GetOwnProperty]] — the `getOwnPropertyDescriptor` trap
 /// or the target's own descriptor. Answers an OWNED descriptor

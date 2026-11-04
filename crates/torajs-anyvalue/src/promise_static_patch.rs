@@ -52,7 +52,7 @@ unsafe extern "C" {
 }
 
 /// dynobj accessor bucket tag (torajs-dynobj `layout.rs` mirror).
-const ANY_ACCESSOR_TAG: u64 = 6;
+const ANY_ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// The builtin-proto family tag of `Promise` (the
 /// `builtin_proto_tag` row the bare ident read lowers with).

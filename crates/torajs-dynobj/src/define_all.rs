@@ -69,14 +69,14 @@ unsafe extern "C" {
 
 /// `struct_probe::ANY_ACCESSOR_TAG` mirror — member-get tag channel's
 /// accessor sentinel.
-const ANY_ACCESSOR_TAG: u64 = 6;
+const ANY_ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// torajs-arr cell layout mirrors (`layout.rs` B1 fixed cell).
 const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 const ARR_DATA_PTR_OFF: usize = torajs_abi::arr::ARR_DATA_PTR_OFF;
 
 /// NaN-box slot tag mirror (`torajs_anyvalue::AnySlotTag::Heap`).
-const ANY_HEAP: u64 = 4;
+const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
 /// Per-entry stride in the Phase-1 buffer: `[key_ptr, desc_ptr, owned_flag]`.
 /// The owned flag distinguishes borrowed props-entry descs (owned=0, the

@@ -448,7 +448,7 @@ unsafe fn index_str_cell(s: *mut u8, idx: i64) -> AnyValue {
 pub(crate) const MIRROR_ARR_LEN_OFF: usize = 8;
 // Accessor-entry sentinel in the dynobj probe's tag channel — mirror
 // of torajs-core `ssa_lower_accessor.rs::ANY_ACCESSOR_TAG`.
-pub(crate) const INDEX_ANY_ACCESSOR_TAG: u64 = 6;
+pub(crate) const INDEX_ANY_ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 pub(crate) const MIRROR_STR_LEN_OFF: usize = 8;
 pub(crate) const MIRROR_SUBSTR_LEN_OFF: usize = 8;
 pub(crate) const MIRROR_FLAG_SUBSTR_INLINE: u16 = 1 << 0;

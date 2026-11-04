@@ -95,10 +95,10 @@ pub const ALLSETTLED_OBJ_TAG: u16 = 1;
 pub const ALLSETTLED_OBJ_HEADER_SIZE: usize = 32;
 
 /// The throw slot's (AnyValue) tags a rejected `await` raises with.
-pub const THROW_TAG_BOOL: i64 = 1;
-pub const THROW_TAG_I64: i64 = 2;
-pub const THROW_TAG_F64: i64 = 3;
-pub const THROW_TAG_ANY_HEAP: i64 = 4;
+pub const THROW_TAG_BOOL: i64 = torajs_abi::AnySlotTag::Bool as i64;
+pub const THROW_TAG_I64: i64 = torajs_abi::AnySlotTag::I64 as i64;
+pub const THROW_TAG_F64: i64 = torajs_abi::AnySlotTag::F64 as i64;
+pub const THROW_TAG_ANY_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 /// The universal heap header at offset 0 of every refcounted cell.
 pub use torajs_abi::HeapHeader;
