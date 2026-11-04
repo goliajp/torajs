@@ -258,3 +258,111 @@ fn a_type_of_the_same_name_leaves_the_query_alone() {
     assert_eq!(ann_of(&ast, "t"), "string");
     assert_eq!(ann_of(&ast, "n"), "v$$scope1");
 }
+
+#[test]
+fn a_query_answer_is_spelled_where_its_binding_is_declared() {
+    let ast = hoisted(
+        "const a: string = \"h\"; const b: typeof a = a
+         type T = string; const s: T = \"s\"
+         function f() { const a: number = 1.5; const c: typeof b = b; return c }
+         function g() { const n: number = 2; type T = typeof n; const t: T = n; const d: typeof s = s; return d + t }",
+    );
+    assert_eq!(ann_of(&ast, "c"), "string");
+    assert_eq!(ann_of(&ast, "d"), "T");
+    assert_eq!(ann_of(&ast, "t"), "T$$scope1");
+}
+
+#[test]
+fn yield_and_split_bindings_shadow_an_outer_name() {
+    let ast = hoisted(
+        "const v: number = 1.5
+         function* g() { const v = yield 1; const w: typeof v = v; const x: typeof v[] = [v] }
+         function h(s: string) { for (const v of s.split(\",\")) { const y: typeof v[] = [v] } }",
+    );
+    assert_eq!(ann_of(&ast, "x"), "any[]");
+    assert_eq!(ann_of(&ast, "y"), "any[]");
+    let w = let_anns(&ast).into_iter().find(|(n, _)| n == "w");
+    assert_eq!(w, Some(("w".to_string(), None)));
+}
+
+#[test]
+fn a_parameter_query_sees_the_body_functions_and_classes() {
+    let ast = hoisted(
+        "function g(n: number): number { return n }
+         function f(cb: typeof g, d: typeof z) { function g(s: string): string { return s } const z = 1; return cb(\"x\") }",
+    );
+    let (params, _) = params_of(&ast, "f");
+    assert_eq!(params[0].as_deref(), Some("__fn(string)->(string)"));
+    assert_eq!(params[1].as_deref(), Some("any"));
+}
+
+#[test]
+fn a_signature_query_reads_the_function_scopes_from_outside_too() {
+    let ast = hoisted(
+        "const x: string = \"s\"; const r: string = \"t\"
+         function g(x: number, y: typeof x): number { return x + y }
+         function p(): typeof r { const r: number = 1.5; return r }
+         const h: typeof g = g; const q: typeof p = p",
+    );
+    assert_eq!(ann_of(&ast, "h"), "__fn(number|number)->(number)");
+    assert_eq!(ann_of(&ast, "q"), "__fn()->(number)");
+}
+
+#[test]
+fn a_for_head_query_sees_the_head_bindings() {
+    let ast = hoisted(
+        "const i: string = \"a\"\nfor (let i: number = 0, j: typeof i = 0; j < 2; j++) {}\n",
+    );
+    assert_eq!(ann_of(&ast, "j"), "number");
+}
+
+#[test]
+fn a_body_function_in_the_parameter_scope_spells_with_the_body_names() {
+    let ast = hoisted(
+        "type U = string; const seed: number = 1
+         function f(cb: typeof g) { type U = typeof seed; function g(k: U): U { return k } return cb(3) }",
+    );
+    let (params, _) = params_of(&ast, "f");
+    assert_eq!(params[0].as_deref(), Some("__fn(U$$scope1)->(U$$scope1)"));
+}
+
+#[test]
+fn a_block_var_typed_by_a_block_type_reads_its_initializer() {
+    let ast = hoisted(
+        "type T = string; const q: number = 3
+         function f() { { type T = typeof q; var v: T = 4 } const w: typeof v = v; return w }",
+    );
+    let w = let_anns(&ast).into_iter().find(|(n, _)| n == "w");
+    assert_eq!(w, Some(("w".to_string(), None)));
+}
+
+#[test]
+fn a_signature_read_from_outside_does_not_spell_a_body_type() {
+    let ast = hoisted(
+        "type U = string; const seed: number = 2
+         function p(): typeof r { type U = typeof seed; const r: U = 1.5; return r }
+         function f(cb: typeof g): number { type U = typeof seed; function g(k: U): U { return k } return cb(3) }
+         function q(): typeof r { type U = number; const r: U = 1.5; return r }
+         const p2: typeof p = p; const f2: typeof f = f; const q2: typeof q = q",
+    );
+    assert_eq!(ann_of(&ast, "p2"), "__fn()->(any)");
+    assert_eq!(ann_of(&ast, "f2"), "__fn(any)->(number)");
+    // a body type that moves out has a name of its own everywhere
+    assert_eq!(ann_of(&ast, "q2"), "__fn()->(U$$scope1)");
+}
+
+#[test]
+fn a_ring_of_signatures_reading_the_next_twice_stays_bounded() {
+    let n = 24;
+    let mut src: String = (0..n)
+        .map(|i| {
+            let next = (i + 1) % n;
+            format!("function f{i}(a: typeof f{next}, b: typeof f{next}): number {{ return 1 }}\n")
+        })
+        .collect();
+    src.push_str("const h: typeof f0 = f0\n");
+    let ast = hoisted(&src);
+    let h = let_anns(&ast).into_iter().find(|(n, _)| n == "h");
+    let len = h.and_then(|(_, a)| a).map_or(0, |a| a.len());
+    assert!(len <= 1 << 18, "answer of {len} bytes");
+}

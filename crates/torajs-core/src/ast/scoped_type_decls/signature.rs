@@ -1,7 +1,8 @@
 //! A function's signature and the scopes it reads (TS name resolution
 //! for function-like declarations). A parameter annotation sits in the
-//! parameter scope: it sees the parameters and what is outside, never a
-//! binding of the body. The return annotation also sees the body's
+//! parameter scope: it sees the parameters, the function and class
+//! declarations of the body (they are not variables), and what is
+//! outside, never a variable of the body. The return annotation sees the body's
 //! lexical bindings (`let`, `const`, `class`, `function`), but not its
 //! `var`s. A type declared in the body fills in a signature name only
 //! when nothing outside declares that name, so `type T = string;
@@ -21,13 +22,21 @@ impl Hoist {
         env: &Env,
     ) {
         let mut outer = env.under_tparams(tparams);
-        outer.values = outer.values.params(params);
-        let inner = self.declare(ast, &mut [&mut *body], &outer);
-        let mut sig = self.signature_env(&outer, &inner);
+        let named = self.name_decls(&[&mut *body], &outer);
+        let mut sig = self.signature_env(&outer, &named);
+        sig.values = outer.values.params(
+            &ast.exprs,
+            &ast.async_fns,
+            (&*params, &body[..]),
+            (&sig.names, &named.names),
+        );
+        outer.values = sig.values.clone();
+        let inner = self.lift(ast, &mut [&mut *body], &outer, named);
         self.params(ast, params, &sig);
-        sig.values = outer
-            .values
-            .declare_lexical(&ast.exprs, &ast.async_fns, &body[..]);
+        sig.values =
+            outer
+                .values
+                .declare_lexical(&ast.exprs, &ast.async_fns, &body[..], &inner.names);
         sig.sub_opt(ret);
         self.list(ast, body, &inner);
     }

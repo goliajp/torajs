@@ -133,18 +133,14 @@ impl<'a> Parser<'a> {
                 self.pos += 2;
                 name.push_str("[]");
             }
-            name = self.consume_union_suffix(name)?;
-            return Ok(name);
+            return self.consume_union_suffix(name);
         }
         if let Some(marker) = self.literal_type_marker() {
             return self.read_type_postfix(marker);
         }
-        if matches!(self.peek(), Token::TypeOf) {
-            let query = self.parse_type_query()?;
-            return self.read_type_postfix(query);
-        }
         let mut name = match self.peek() {
             Token::Ident(n) => n.clone(),
+            Token::TypeOf => return self.parse_type_query(),
             // V3-18 m1.h.30 — `void` was promoted to a keyword for
             // the unary operator path, but it's also the canonical
             // return type for void-returning fns: `: void`. Accept

@@ -49,23 +49,23 @@ impl Env {
         e
     }
 
+    /// Spell `ann` in this scope: its type names first, then its
+    /// queries, whose answers are already spelled where they were
+    /// declared and must not meet this scope's names.
     fn sub(&self, ann: &mut String) {
-        self.values.resolve(ann);
-        if self.names.is_empty() {
-            return;
-        }
-        if let Some(a) = inline_ann(ann, &self.names) {
+        if !self.names.is_empty()
+            && let Some(a) = inline_ann(ann, &self.names)
+        {
             *ann = a;
         }
+        self.values.resolve(ann);
     }
 
     /// A declaration's own annotation: when it is a lone query with
     /// nothing to answer, the declaration keeps its initializer's type.
     fn sub_decl(&self, ann: &mut Option<String>) {
         if let Some(a) = ann
-            && a.starts_with(type_query::TYPE_QUERY)
-            && a.ends_with(')')
-            && a.matches(type_query::TYPE_QUERY).count() == 1
+            && type_query::lone_query(a)
             && !self.values.resolve(&mut a.clone())
         {
             *ann = None;
@@ -108,6 +108,7 @@ fn hoist_scoped_type_decls(ast: &mut Ast) {
             &ast.exprs,
             &ast.async_fns,
             std::iter::once(&stmts[..]),
+            &HashMap::new(),
         );
         let env = Env {
             values,
@@ -152,10 +153,13 @@ impl Hoist {
     /// Name the type declarations directly in `list`, lift them out,
     /// and answer the environment the rest of the scope sees.
     fn declare(&mut self, ast: &mut Ast, lists: &mut [&mut Vec<Stmt>], env: &Env) -> Env {
+        let inner = self.name_decls(lists, env);
+        self.lift(ast, lists, env, inner)
+    }
+
+    /// The type names `lists` declare, each given its unique name.
+    fn name_decls(&mut self, lists: &[&mut Vec<Stmt>], env: &Env) -> Env {
         let mut inner = env.clone();
-        inner.values = env
-            .values
-            .declare(&ast.exprs, &ast.async_fns, lists.iter().map(|l| &l[..]));
         let waiting = waiting::waiting_decls(lists, env);
         for list in lists.iter() {
             for s in list.iter() {
@@ -183,6 +187,24 @@ impl Hoist {
                 }
             }
         }
+        inner
+    }
+
+    /// Settle the bindings of `lists` under the names `inner` gives,
+    /// and move each declaration given a new name to the top level.
+    fn lift(
+        &mut self,
+        ast: &mut Ast,
+        lists: &mut [&mut Vec<Stmt>],
+        env: &Env,
+        mut inner: Env,
+    ) -> Env {
+        inner.values = env.values.declare(
+            &ast.exprs,
+            &ast.async_fns,
+            lists.iter().map(|l| &l[..]),
+            &inner.names,
+        );
         for list in lists.iter_mut() {
             let mut kept = Vec::with_capacity(list.len());
             for s in list.drain(..) {

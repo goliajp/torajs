@@ -10,8 +10,8 @@ use super::*;
 use crate::ast::scoped_type_decls::type_query::TYPE_QUERY;
 
 impl Parser<'_> {
-    /// Enters on `typeof`; consumes the entity name and answers its
-    /// marker, `__typeof(a.b)`.
+    /// Enters on `typeof`; consumes the entity name and its postfix and
+    /// answers the marker, `__typeof(a.b)`.
     pub(super) fn parse_type_query(&mut self) -> Result<String, String> {
         self.pos += 1;
         let mut path = self.type_query_word()?;
@@ -20,7 +20,7 @@ impl Parser<'_> {
             path.push('.');
             path.push_str(&self.type_query_word()?);
         }
-        Ok(format!("{TYPE_QUERY}{path})"))
+        self.read_type_postfix(format!("{TYPE_QUERY}{path})"))
     }
 
     fn type_query_word(&mut self) -> Result<String, String> {
