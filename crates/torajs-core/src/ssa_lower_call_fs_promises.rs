@@ -30,6 +30,7 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::{LowerCtx, intern_arr_layout};
+use crate::ssa_lower_promise_repr_mark::promise_value_repr;
 
 pub(crate) fn try_lower(
     ctx: &mut LowerCtx<'_>,
@@ -87,24 +88,21 @@ pub(crate) fn try_lower(
         ctx.release_owned_temp(*a, op);
     }
     // Wrap sync result. Heap variants (Str / Arr) hand ownership to the
-    // Promise; primitive (Bool / Void) packs into i64.
-    let (promise_alloc_fid, value_op) = match sync_ret_ty {
-        Type::Str | Type::Arr(_) => (
-            ctx.intrinsics.promise_alloc_fulfilled_heap,
-            Operand::Value(sync_v),
-        ),
-        Type::Bool => (
-            ctx.intrinsics.promise_alloc_fulfilled,
-            ctx.coerce_bool_to_i64(Operand::Value(sync_v)),
-        ),
-        Type::Void => (ctx.intrinsics.promise_alloc_fulfilled, Operand::ConstI64(0)),
+    // Promise; primitive (Bool / Void) packs into i64. The cell carries
+    // its value's repr, so a `.then` reached through an `any` receiver
+    // boxes the value instead of refusing the cell; an array marks its
+    // element kind for the same crossing.
+    let (is_heap, value_op) = match sync_ret_ty {
+        Type::Str => (true, Operand::Value(sync_v)),
+        Type::Arr(_) => {
+            ctx.emit_arr_mark_kind(&Operand::Value(sync_v));
+            (true, Operand::Value(sync_v))
+        }
+        Type::Bool => (false, ctx.coerce_bool_to_i64(Operand::Value(sync_v))),
+        Type::Void => (false, Operand::ConstI64(0)),
         _ => unreachable!(),
     };
-    let p_v = ctx.f.append_inst(
-        cur_block,
-        InstKind::Call(promise_alloc_fid, vec![value_op]),
-        Type::Promise,
-        None,
-    );
-    Some(Operand::Value(p_v))
+    let repr =
+        promise_value_repr(&sync_ret_ty, false, false).expect("every fs promise value has a repr");
+    Some(ctx.emit_promise_alloc_fulfilled_repr(value_op, is_heap, repr))
 }
