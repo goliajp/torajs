@@ -13,6 +13,7 @@ mod arg_admitted;
 mod args;
 mod container_admit;
 mod defaulted_param;
+mod own_defaults;
 
 pub(crate) fn general_call(
     checker: &mut Checker,
@@ -119,11 +120,10 @@ pub(crate) fn general_call(
     let variadic = crate::check_type_of_call_rest_param::apply(&mut params, &effective_args);
     // T-28 — a call leaving trailing parameters to the undefined pad
     // admits what it supplies against the parameters it fills
-    // ([`crate::check_type_of_call_t28_pad`]).
-    if let Some(missing) = crate::check_type_of_call_t28_pad::missing(&params, effective_args.len())
-    {
+    // ([`crate::check_type_of_call_t28_pad`], [`own_defaults`]).
+    if let Some(pad) = own_defaults::missing(checker, ast, *callee, &effective_args, &mut params) {
         params.truncate(effective_args.len());
-        checker.arity_pad_count.insert(eid, missing);
+        checker.arity_pad_count.insert(eid, pad);
     } else {
         super::arity_wedges::apply(checker, ast, callee, &mut effective_args, &mut params)?;
         super::arity_wedges::drop_extra_args(checker, ast, &mut effective_args, &params)?;

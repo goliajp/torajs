@@ -142,7 +142,7 @@ pub(super) fn call(
     ctx: &mut LowerCtx<'_>,
     plan: Option<Plan>,
     (fn_name, fid): (&str, FuncId),
-    argv: Vec<Operand>,
+    (argv, own): (Vec<Operand>, Option<Own<'_>>),
     ret_ty: Type,
 ) -> (ValueId, bool) {
     let Some(Plan::Rows(rows)) = plan else {
@@ -154,8 +154,22 @@ pub(super) fn call(
     let throws = std::iter::once(fn_name)
         .chain(rows.iter().map(|r| r.0.as_str()))
         .any(|f| ctx.may_throw_fns.contains(f));
-    (emit_rows(ctx, &rows, fid, argv, ret_ty), throws)
+    // each row's body binds its own default where the call left one out
+    let argvs: Vec<Vec<Operand>> = (rows.iter())
+        .map(|(b, ..)| {
+            let mut v = argv.clone();
+            if let Some((o, user)) = own {
+                o.fill(ctx, b, user, &mut v);
+            }
+            v
+        })
+        .collect();
+    (emit_rows(ctx, &rows, fid, (argv, argvs), ret_ty), throws)
 }
+
+/// The positions a call leaves to each body's default, and where in its
+/// argument list the user arguments start and which types they take.
+pub(super) type Own<'a> = (&'a super::own_defaults::Fill, (usize, &'a [Type]));
 
 /// The call of `fid` with `argv`, switched on the receiver's class tag
 /// (`argv[0]`) to each row's body for the tags it lists.
@@ -163,13 +177,13 @@ fn emit_rows(
     ctx: &mut LowerCtx<'_>,
     rows: &[(String, FuncId, Vec<u32>)],
     fid: FuncId,
-    argv: Vec<Operand>,
+    (argv, argvs): (Vec<Operand>, Vec<Vec<Operand>>),
     ret_ty: Type,
 ) -> ValueId {
     let tag = crate::ssa_lower::load_obj_class_tag(ctx, argv[0]);
     let slot = (ret_ty != Type::Void).then(|| ctx.alloca_in_entry(ret_ty, Some("__cross_r")));
     let join = ctx.f.add_block();
-    for (_, f, tags) in rows {
+    for ((_, f, tags), row_argv) in rows.iter().zip(argvs) {
         let hit = ctx.f.add_block();
         for t in tags {
             let next = ctx.f.add_block();
@@ -190,7 +204,7 @@ fn emit_rows(
         }
         let rest = ctx.cur_block;
         ctx.cur_block = hit;
-        call_into(ctx, *f, argv.clone(), ret_ty, (slot, join));
+        call_into(ctx, *f, row_argv, ret_ty, (slot, join));
         ctx.cur_block = rest;
     }
     let v = call_into(ctx, fid, argv, ret_ty, (slot, join));

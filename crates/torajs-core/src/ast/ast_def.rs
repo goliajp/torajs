@@ -1242,6 +1242,8 @@ pub struct Ast {
     /// no longer names the declaration's own node; this is what still
     /// says the caller wrote no value there. Clones carry it.
     pub default_undefined_slots: std::collections::HashMap<ExprId, Vec<usize>>,
+    /// The defaults each owner of a method name unrelated classes share binds itself.
+    pub(crate) contested_defaults: super::apply_args_table::ContestedDefaults,
     /// Call ExprId → how many FIXED parameters the source filled,
     /// for calls `apply_rest_args` packed to `f(fixed…, [tail])`: the
     /// true argument count is this number plus the packed array's

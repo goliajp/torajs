@@ -51,6 +51,7 @@ impl Checker {
             any_struct_arg_callees: HashMap::new(),
             fn_escape_widen_sites: HashMap::new(),
             arity_pad_count: HashMap::new(),
+            own_default_undefined: HashMap::new(),
             checking_spec_body: false,
             closure_walk_memo: HashMap::new(),
             speculative_depth: 0,

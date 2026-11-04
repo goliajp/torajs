@@ -231,7 +231,7 @@ fn class_method_defaults(
 }
 
 pub fn apply_default_args(ast: &mut Ast) {
-    let fn_defaults = collect_fn_defaults(ast);
+    let fn_defaults = super::apply_args_table::collect_default_tables(ast);
     // Sibling-shape Member calls (`obj.method(args)`) survive desugar
     // when the method name is shared by unrelated classes (I.1). For
     // those, look up class-method FnDecls named `__cm_<C>__<method>`

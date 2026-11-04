@@ -71,7 +71,7 @@ pub(crate) fn lower(
         Some(crate::check::Type::Any) | Some(crate::check::Type::Nullable(_)) => {
             lower_guarded(ctx, eid, callee, args)
         }
-        _ => crate::ssa_lower_call::lower(ctx, eid, callee, args),
+        _ => crate::ssa_lower_call_sibling_class_dispatch::lower_call(ctx, eid, callee, args),
     }
 }
 
