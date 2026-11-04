@@ -1,0 +1,4 @@
+# array-any-double-sum-10m with the array sized up front by new Array(pool)
+# and then filled: same values, same loop, but the cell is minted with
+# slot holes, the common preallocate-then-fill shape.
+args = "10000000 100"
