@@ -30,11 +30,13 @@ use super::accessor_names::{AccessorFieldNames, Reach};
 use super::write_hit::{Hit, any_receiver, call, literal, spare, write};
 use super::write_sites::candidates;
 use crate::ast::{Ast, Expr, ExprId, PropKey};
-use crate::check::{GenericAliasMap, Lit, Type};
+use crate::check::{GenericAliasMap, Type};
 use crate::ssa_lower_pass_0_5::arr_head_census::TwinBodies;
 use names::Names;
+pub use slot_kind::SlotKind;
 
 mod names;
+mod slot_kind;
 
 impl AccessorFieldNames {
     /// Record which declared fields the program's writes can shadow.
@@ -131,49 +133,6 @@ pub struct ShadowedNames {
     pub deleted: HashSet<String>,
     /// Whether some delete may remove any name (a computed key).
     pub deleted_all: bool,
-}
-
-/// What a member's slot holds as it is: a value of that kind written
-/// through the any lane lands in the slot (`struct_data_field_set`), a
-/// value of any other kind in the sidecar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SlotKind {
-    Number,
-    String,
-    Boolean,
-    /// A slot no write is known to fit.
-    Other,
-    /// No slot: an accessor member, whose getter answers the read
-    /// whatever a [[Set]] wrote. Only a delete can leave its read
-    /// answering something else.
-    Accessor,
-}
-
-impl SlotKind {
-    /// The slot of a member of the checked type `t`: a `number`,
-    /// `string` or `boolean` member, or one of a literal type (`k: 1`),
-    /// whose slot is its base type's. The lowering reads the same answer
-    /// off the slot's type ([`SlotKind::of_slot`]); the two have to
-    /// agree, or the checker retypes a read the lowering keeps bare.
-    pub fn of_member(t: &Type) -> SlotKind {
-        match t {
-            Type::Number | Type::Literal(Lit::Num(_)) => SlotKind::Number,
-            Type::String | Type::Literal(Lit::Str(_)) => SlotKind::String,
-            Type::Boolean | Type::Literal(Lit::Bool(_)) => SlotKind::Boolean,
-            _ => SlotKind::Other,
-        }
-    }
-
-    /// The kind of a layout slot of the lowering's type `t`.
-    pub fn of_slot(t: crate::ssa::Type) -> SlotKind {
-        use crate::ssa::Type as S;
-        match t {
-            S::F64 | S::I64 | S::I32 => SlotKind::Number,
-            S::Str | S::Substr => SlotKind::String,
-            S::Bool => SlotKind::Boolean,
-            _ => SlotKind::Other,
-        }
-    }
 }
 
 impl ShadowedNames {
