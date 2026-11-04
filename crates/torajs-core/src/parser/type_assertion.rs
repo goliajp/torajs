@@ -66,66 +66,26 @@ impl Parser<'_> {
     /// arrow's parameter list. Answers the names with the position past
     /// the `>`; anything else restores the position.
     fn try_generic_arrow_params(&mut self) -> Option<Vec<String>> {
-        let save = self.pos;
-        let mut names = Vec::new();
-        let ok = loop {
-            let Token::Ident(n) = self.peek() else {
-                break false;
-            };
-            names.push(n.clone());
-            self.pos += 1;
-            if matches!(self.peek(), Token::Extends) {
-                self.pos += 1;
-                if self.parse_type_ann().is_err() {
-                    break false;
-                }
-            }
-            if matches!(self.peek(), Token::Eq) {
-                self.pos += 1;
-                if self.parse_type_ann().is_err() {
-                    break false;
-                }
-            }
-            if matches!(self.peek(), Token::Comma) {
-                self.pos += 1;
-            }
-            if matches!(self.peek(), Token::Gt) {
-                self.pos += 1;
-                break matches!(self.peek(), Token::LParen) && self.is_arrow_fn_at_lparen();
-            }
-        };
+        let save = (self.pos, self.type_close_peel);
+        let names = self
+            .parse_type_param_items()
+            .ok()
+            .filter(|params| !params.is_empty());
+        let ok =
+            names.is_some() && matches!(self.peek(), Token::LParen) && self.is_arrow_fn_at_lparen();
         if !ok {
-            self.pos = save;
+            (self.pos, self.type_close_peel) = save;
             return None;
         }
-        Some(names)
+        names.map(|params| params.into_iter().map(|p| p.name).collect())
     }
 
     /// `<T, U extends C = D>` before a function expression's
     /// parameter list, answered as names for [`Self::erase_type_params`];
     /// no list answers none.
     pub(super) fn parse_erased_type_params(&mut self) -> Result<Vec<String>, String> {
-        if !matches!(self.peek(), Token::Lt) {
-            return Ok(Vec::new());
-        }
-        self.pos += 1;
-        let mut names = Vec::new();
-        while let Token::Ident(n) = self.peek() {
-            names.push(n.clone());
-            self.pos += 1;
-            for t in [Token::Extends, Token::Eq] {
-                if *self.peek() == t {
-                    self.pos += 1;
-                    self.parse_type_ann()?;
-                }
-            }
-            if !matches!(self.peek(), Token::Comma) {
-                break;
-            }
-            self.pos += 1;
-        }
-        self.consume_type_close("type parameters")?;
-        Ok(names)
+        let params = self.parse_type_param_list()?;
+        Ok(params.into_iter().map(|p| p.name).collect())
     }
 
     /// A generic arrow runs as the same arrow without its type

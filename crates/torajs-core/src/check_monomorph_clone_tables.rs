@@ -160,20 +160,29 @@ pub(crate) fn carry_rest_packed(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]
     }
 }
 
-/// A call's stated type arguments, onto its clone with this body's
-/// type parameters substituted (`new L<T[]>(...)` in `L<number>`'s
-/// specialization states `L<number[]>`).
+/// A call's stated type arguments, and a `new`'s defaults, onto its
+/// clone with this body's type parameters substituted (`new
+/// L<T[]>(...)` in `L<number>`'s specialization states `L<number[]>`);
+/// a default only where the class sees them ([`crate::ast::NewDefaults`]).
 pub(crate) fn carry_type_args(
     owned_ast: &mut Ast,
     id_map: &[(ExprId, ExprId)],
     subst: &[(String, String)],
 ) {
     for &(old, new) in id_map {
+        let news = owned_ast.decl_type_params.news.get(&old);
         if let Some(spellings) = owned_ast.call_type_args.get(&old) {
-            let spelled = (spellings.iter())
-                .map(|a| crate::ssa_lower::substitute_in_ann(a, subst))
-                .collect();
+            let spelled = match news {
+                Some(n) => n.specialize_args(spellings, subst),
+                None => (spellings.iter())
+                    .map(|a| crate::ssa_lower::substitute_in_ann(a, subst))
+                    .collect(),
+            };
             owned_ast.call_type_args.insert(new, spelled);
+        }
+        if let Some(n) = owned_ast.decl_type_params.news.get(&old) {
+            let n = n.specialize(subst);
+            owned_ast.decl_type_params.news.insert(new, n);
         }
     }
 }

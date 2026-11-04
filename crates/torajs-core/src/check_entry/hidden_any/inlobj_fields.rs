@@ -65,10 +65,9 @@ fn apply(r: &mut Ast, rw: &dyn AnnRewrite) {
     let mut stmts = std::mem::take(&mut r.stmts);
     rewrite_anns(r, &mut stmts, 0, rw);
     r.stmts = stmts;
-    for args in (r.call_type_args.values_mut()).chain(r.class_parent_type_args.values_mut()) {
-        for a in args.iter_mut() {
-            sub(a, rw);
-        }
+    let lists = (r.call_type_args.values_mut()).chain(r.class_parent_type_args.values_mut());
+    for a in lists.flatten().chain(r.decl_type_params.anns_mut()) {
+        sub(a, rw);
     }
 }
 

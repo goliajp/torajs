@@ -173,6 +173,8 @@ impl Hoist {
 
     fn class(&mut self, ast: &mut Ast, s: &mut Stmt, env: &Env) {
         let Stmt::ClassDecl {
+            name,
+            decl_id,
             type_params,
             parent,
             fields,
@@ -185,9 +187,11 @@ impl Hoist {
         else {
             return;
         };
+        let outer = env;
         let env = env.under_tparams(type_params);
         if let Some(p) = parent {
             self.expr(ast, *p, &env);
+            super::type_arg_defaults::heritage_args(ast, (*decl_id, name), *p, (outer, &env));
         }
         for (_, ty) in fields.iter_mut() {
             env.sub(ty);
@@ -202,12 +206,12 @@ impl Hoist {
             }
         }
         if let Some(c) = ctor {
-            self.function(ast, &[], &mut c.params, &mut None, &mut c.body, &env);
+            self.function(ast, &mut [], &mut c.params, &mut None, &mut c.body, &env);
         }
         for m in methods.iter_mut().chain(static_methods.iter_mut()) {
             self.function(
                 ast,
-                &m.type_params,
+                &mut m.type_params,
                 &mut m.params,
                 &mut m.return_type,
                 &mut m.body,
@@ -228,6 +232,7 @@ impl Hoist {
                 for t in type_args.iter_mut() {
                     env.sub(t);
                 }
+                super::type_arg_defaults::new_args(ast, eid, env);
             }
             Expr::ArrowFn {
                 params,
@@ -237,7 +242,7 @@ impl Hoist {
                 let mut params = std::mem::take(params);
                 let mut ret = return_type.take();
                 let mut body = std::mem::take(body);
-                self.function(ast, &[], &mut params, &mut ret, &mut body, env);
+                self.function(ast, &mut [], &mut params, &mut ret, &mut body, env);
                 if let Expr::ArrowFn {
                     params: p,
                     return_type: r,

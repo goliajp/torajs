@@ -76,14 +76,9 @@ pub(super) fn inline_scalar_aliases(ast: &mut Ast) {
     let mut stmts = std::mem::take(&mut ast.stmts);
     super::ann_rewrite::rewrite_anns(ast, &mut stmts, 0, &rw);
     ast.stmts = stmts;
-    for args in ast
-        .call_type_args
-        .values_mut()
-        .chain(ast.class_parent_type_args.values_mut())
-    {
-        for a in args.iter_mut() {
-            super::ann_rewrite::sub(a, &rw);
-        }
+    let lists = (ast.call_type_args.values_mut()).chain(ast.class_parent_type_args.values_mut());
+    for a in lists.flatten().chain(ast.decl_type_params.anns_mut()) {
+        super::ann_rewrite::sub(a, &rw);
     }
 }
 

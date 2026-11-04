@@ -30,13 +30,19 @@ pub(super) fn inline_ann(ann: &str, table: &HashMap<String, String>) -> Option<S
     }
     let mut o = out?;
     o.push_str(&ann[copied..]);
+    Some(finish_spelling(o))
+}
+
+/// A rewritten annotation in the parser's canonical spelling: unions
+/// rebuilt, function-typed object fields closure-shaped.
+pub(super) fn finish_spelling(mut o: String) -> String {
     if o.contains(UNION) || o.contains(NULLABLE) {
         o = canonical_unions(&o);
     }
     if o.contains(INLOBJ) {
         o = closure_inlobj_fields(&o);
     }
-    Some(o)
+    o
 }
 
 /// The words of `ann` that stand in a type position, in order.
@@ -47,7 +53,7 @@ pub(super) fn type_words(ann: &str) -> impl Iterator<Item = &str> {
 /// Byte spans of the words in a type position: not an object type's
 /// field name (the word right before a `:` or `?`), not a part of a
 /// qualified name.
-fn type_word_spans(ann: &str) -> impl Iterator<Item = (usize, usize)> + '_ {
+pub(super) fn type_word_spans(ann: &str) -> impl Iterator<Item = (usize, usize)> + '_ {
     let b = ann.as_bytes();
     let mut i = 0usize;
     std::iter::from_fn(move || {

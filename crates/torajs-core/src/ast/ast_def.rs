@@ -10,8 +10,10 @@ mod desugar_wrappers;
 mod dict_site;
 pub mod field_modifiers;
 pub mod optional_members;
+mod type_param_decl;
 pub use desugar_wrappers::*;
 pub use dict_site::DictSite;
+pub use type_param_decl::{DeclTypeParams, NewDefaults, TypeParamDecl};
 
 #[derive(Debug, Clone, Default)]
 pub struct Ast {
@@ -1533,6 +1535,8 @@ pub struct Ast {
     /// name.
     pub literal_type_decls:
         std::collections::HashMap<String, Option<Vec<(crate::ast::PropKey, String)>>>,
+    /// The type-parameter list of each generic declaration.
+    pub decl_type_params: DeclTypeParams,
     /// Plan A — Array literal ExprIds that the escape verifier proved
     /// safe to emit on the stack instead of `__torajs_arr_alloc_pooled`.
     /// Populated by `escape_analyze_array_literals`. ssa_lower's
