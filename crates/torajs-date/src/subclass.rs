@@ -20,10 +20,10 @@ use crate::api::__torajs_date_now;
 
 /// `torajs_rc::FLAG_SUBCLASSED` mirror (flags bit 0, RFC 20260730
 /// blade 0 — same mirror the collections twin carries).
-pub(crate) const FLAG_SUBCLASSED: u16 = 1;
+pub(crate) const FLAG_SUBCLASSED: u16 = torajs_abi::FLAG_SUBCLASSED;
 
 /// `torajs_rc::AnySlotTag::Heap` mirror.
-const ANY_HEAP: i64 = 4;
+const ANY_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 unsafe extern "C" {
     /// torajs-meta — record the fresh instance's class identity
@@ -72,7 +72,7 @@ pub unsafe extern "C" fn __torajs_date_set_ms_from(dst: *mut c_void, src: *const
 /// `torajs_arr` header mirror — the length slot every Arr cell
 /// carries at +8 (the torajs-promise combinator carries the same
 /// mirror; torajs-date takes no crate dep on torajs-arr).
-const ARR_LEN_OFF: usize = 8;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 unsafe extern "C" {
     /// torajs-anyvalue — NaN-box payload decode.

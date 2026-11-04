@@ -34,6 +34,7 @@ allocator.
 ## Usage
 
 ```rust
+use torajs_crypto::Digest;
 use torajs_crypto::hkdf::Hkdf;
 use torajs_crypto::hmac::Hmac;
 use torajs_crypto::sha2::{Sha256, Sha384, sha256};

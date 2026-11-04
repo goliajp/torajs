@@ -35,7 +35,7 @@ unsafe extern "C" {
 }
 
 /// `torajs_dynobj::layout::BUCKET_FLAG_WRITABLE` mirror.
-const BUCKET_FLAG_WRITABLE: u64 = 1 << 0;
+const BUCKET_FLAG_WRITABLE: u64 = torajs_abi::dynobj::BUCKET_FLAG_WRITABLE;
 
 /// [`crate::member_set::__torajs_any_member_set`] for a heap value the
 /// checker admitted into the field `key` of the receiver's class type:

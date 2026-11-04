@@ -257,7 +257,7 @@ fn compute_flags_byte(ctx: &LowerCtx, desc_eid: ExprId, value_present: bool) -> 
 }
 
 /// Tag-pack helper — same table the BinOp Any===concrete arm uses for
-/// runtime tag values (`torajs_rc::AnySlotTag`).
+/// runtime tag values (`torajs_abi::AnySlotTag`).
 ///
 /// The tag is an operand rather than a constant because one source
 /// type cannot name it: an `Any` carries its own tag in its NaN box

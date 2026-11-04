@@ -66,10 +66,10 @@ const WK_ITERATOR: i64 = 5;
 const WK_ASYNC_ITERATOR: i64 = 1;
 
 /// `AnySlotTag::Undef` — an absent property.
-const TAG_UNDEF: u64 = 5;
+const TAG_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
 
 /// `AnySlotTag::Null`.
-const TAG_NULL: u64 = 0;
+const TAG_NULL: u64 = torajs_abi::AnySlotTag::Null as u64;
 
 /// §7.3.11 GetMethod steps 3-4 over an already-read property pair:
 /// `None` when the property is absent or nullish (the caller's own

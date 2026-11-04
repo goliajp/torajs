@@ -82,7 +82,7 @@ unsafe extern "C" {
 }
 
 /// `ANY_HEAP` slot tag (torajs-dynobj `layout.rs` mirror).
-const ANY_HEAP: u64 = 4;
+const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 /// `prototype` entry: value present + all three flags present,
 /// writable true / enumerable false / configurable false (§10.2.5).
 const PROTO_ENTRY_FLAGS: u64 = (1 << 6) | (1 << 5) | (1 << 4) | (1 << 3) | 1;

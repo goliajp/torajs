@@ -129,10 +129,26 @@ pub(super) fn inject_for_of_protocol_helpers(ast: &mut Ast) {
     {
         return;
     }
-    let Ok(helpers) = crate::parser::entry::synth::parse_synth_source(ast, FOROF_SRC) else {
+    let Ok(tokens) = crate::lexer::tokenize(FOROF_SRC) else {
         return;
     };
-    ast.stmts.extend(helpers);
+    let expr_base = ast.exprs.len();
+    let type_ann_base = ast.type_ann_spans.len();
+    let Ok(offset) = crate::parser::parse_into(FOROF_SRC, &tokens, ast) else {
+        return;
+    };
+    // Injected spans index FOROF_SRC, not the user's file (the D1
+    // driver's hazard, same sentinel).
+    let sentinel = crate::lexer::Span { start: 0, end: 0 };
+    for sp in ast.type_ann_spans.iter_mut().skip(type_ann_base) {
+        *sp = sentinel;
+    }
+    for sp in ast.expr_spans.iter_mut().skip(expr_base) {
+        *sp = sentinel;
+    }
+    for s in &mut ast.stmts[offset..] {
+        crate::modules::splice::clear_injected_spans(s);
+    }
 }
 
 /// Can `s` hold a loop that `desugar_generators_forof::rewrite_in_stmt`

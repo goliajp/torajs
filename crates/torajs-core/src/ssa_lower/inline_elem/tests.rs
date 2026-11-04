@@ -142,7 +142,7 @@ fn an_inline_array_carries_its_own_element_kind() {
     // header; the cycle collector walks only the heap kind
     let mut t = ArrLayouts::with_value_classes(&[StructId(0)]);
     let inline = t.intern(Type::Obj(StructId(0)));
-    let kind = u64::from(torajs_rc::ARR_KIND_INLINE);
+    let kind = u64::from(torajs_abi::ARR_KIND_INLINE);
     let chain = crate::ssa_lower_arr_kind_mark::arr_kind_chain_of;
     assert_eq!(chain(&t, &Type::Inline(StructId(0)), 0), kind);
     assert_eq!(chain(&t, &Type::Arr(inline), 0), 4 | (kind << 3));

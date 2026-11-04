@@ -32,35 +32,35 @@ use core::ffi::c_void;
 
 /// Universal heap-header tag for class instances. Mirrors
 /// `__TORAJS_TAG_OBJ = 1` in runtime_cycle.c.
-pub const TAG_OBJ: u16 = 1;
+pub const TAG_OBJ: u16 = torajs_abi::Tag::Obj as u16;
 
 /// Universal heap-header tag for arrays. Mirrors
 /// `__TORAJS_TAG_ARR = 2`.
-pub const TAG_ARR: u16 = 2;
+pub const TAG_ARR: u16 = torajs_abi::Tag::Arr as u16;
 
 /// `torajs_rc::Tag::DynObj = 14` — the compact insertion-ordered
 /// dict (RFC 20260717-cycle-walk-dynobj blade 2).
-pub const TAG_DYNOBJ: u16 = 14;
+pub const TAG_DYNOBJ: u16 = torajs_abi::Tag::DynObj as u16;
 
 /// Primitive wrapper tags (`torajs_rc::Tag::{Number,String,Boolean}
 /// Wrapper` — RFC 20260717-cycle-walk-dynobj blade 3). Each carries
 /// a lazy expando props-dynobj pointer at
 /// [`WRAPPER_PROPS_OFF`], the wrapper's only walkable child.
-pub const TAG_NUMBER_WRAPPER: u16 = 21;
+pub const TAG_NUMBER_WRAPPER: u16 = torajs_abi::Tag::NumberWrapper as u16;
 /// See [`TAG_NUMBER_WRAPPER`].
-pub const TAG_STRING_WRAPPER: u16 = 22;
+pub const TAG_STRING_WRAPPER: u16 = torajs_abi::Tag::StringWrapper as u16;
 /// See [`TAG_NUMBER_WRAPPER`].
-pub const TAG_BOOLEAN_WRAPPER: u16 = 23;
+pub const TAG_BOOLEAN_WRAPPER: u16 = torajs_abi::Tag::BooleanWrapper as u16;
 /// See [`TAG_NUMBER_WRAPPER`]. `Object(Symbol())` carries an expando
 /// bag at the same offset its three siblings do and an owning `+1`
 /// on the inner Symbol cell, exactly like a StringWrapper.
-pub const TAG_SYMBOL_WRAPPER: u16 = 24;
+pub const TAG_SYMBOL_WRAPPER: u16 = torajs_abi::Tag::SymbolWrapper as u16;
 
 /// `Tag::Closure = 3` — env-first closure cell (RFC 20260717
 /// closure-env-cycle knife 3). Layout mirror of torajs-core
 /// `ssa_lower.rs` CLOSURE_* offsets: `{ hdr | fn_ptr@8 | drop_fn@16 |
 /// props@24 | boxed_entry@32 | trace_fn@40 | caps@48+ }`.
-pub const TAG_CLOSURE: u16 = 3;
+pub const TAG_CLOSURE: u16 = torajs_abi::Tag::Closure as u16;
 /// The synthesized `__env_drop_<fn>` pointer — collect_white's
 /// closure teardown delegates to it (every release helper it calls
 /// is NULL/NaN gated, so cleared cycle edges no-op).
@@ -85,26 +85,26 @@ pub const STRING_WRAPPER_CELL_OFF: usize = 8;
 /// `STATIC_LITERAL` flag bit. Set on heap blocks promoted to
 /// data-segment lifetime — cycle collector skips them entirely
 /// (immortal, never owned).
-pub const FLAG_STATIC_LITERAL: u16 = 4;
+pub const FLAG_STATIC_LITERAL: u16 = torajs_abi::FLAG_STATIC_LITERAL;
 
 /// Color bit-shift inside `flags`. Mirrors torajs-rc
 /// `COLOR_SHIFT = 13` (moved off bits 3-4 by RFC 20260706 chunk
 /// 573 — the old span overlapped FLAG_ARR_ANY / FLAG_FROZEN, and
 /// scan-black cleared a frozen obj's freeze marker).
-pub const COLOR_SHIFT: u32 = 13;
+pub const COLOR_SHIFT: u32 = torajs_abi::COLOR_SHIFT as u32;
 
 /// Mask covering the 2 color bits.
-pub const COLOR_MASK: u16 = 3 << COLOR_SHIFT;
+pub const COLOR_MASK: u16 = torajs_abi::COLOR_MASK;
 
-pub const COLOR_BLACK: u16 = 0 << COLOR_SHIFT;
-pub const COLOR_GRAY: u16 = 1 << COLOR_SHIFT;
-pub const COLOR_PURPLE: u16 = 2 << COLOR_SHIFT;
-pub const COLOR_WHITE: u16 = 3 << COLOR_SHIFT;
+pub const COLOR_BLACK: u16 = torajs_abi::Color::Black as u16;
+pub const COLOR_GRAY: u16 = torajs_abi::Color::Gray as u16;
+pub const COLOR_PURPLE: u16 = torajs_abi::Color::Purple as u16;
+pub const COLOR_WHITE: u16 = torajs_abi::Color::White as u16;
 
 /// "Currently in the cycle root buffer" bit. Guards
 /// `cycle_buffer` against double-push and lets `cycle_unbuffer` do
 /// a single-bit check before its linear scan.
-pub const FLAG_BUFFERED: u16 = 1 << 5;
+pub const FLAG_BUFFERED: u16 = torajs_abi::FLAG_BUFFERED;
 
 /// Offset of the `class_tag` u32 inside a class-instance Obj. Lives
 /// right after the universal 8-byte heap header.
@@ -122,19 +122,19 @@ pub const OBJ_PROPS_OFF: usize = 24;
 /// Walkable since RFC 20260706 Phase C (chunk 574): `arr_child_at`
 /// filters immediates per slot; the historical color-bit overlap is
 /// gone (color moved to bits 13-14, chunk 573).
-pub const FLAG_ARR_ANY: u16 = 1 << 3;
+pub const FLAG_ARR_ANY: u16 = torajs_abi::FLAG_ARR_ANY;
 
 /// Shift/mask of the 3-bit elem-kind field (torajs-rc `arr_kind`
 /// mirror, bits 10-12 of `HeapHeader.flags`).
-pub const ARR_ELEM_KIND_SHIFT: u16 = 10;
+pub const ARR_ELEM_KIND_SHIFT: u16 = torajs_abi::ARR_ELEM_KIND_SHIFT;
 /// Mask companion of [`ARR_ELEM_KIND_SHIFT`].
-pub const ARR_ELEM_KIND_MASK: u16 = 0b111 << ARR_ELEM_KIND_SHIFT;
+pub const ARR_ELEM_KIND_MASK: u16 = torajs_abi::ARR_ELEM_KIND_MASK;
 /// Heap-pointer element slots — the only kind whose 8-byte slots are
 /// guaranteed cell pointers the walk may dereference.
-pub const ARR_KIND_HEAP: u16 = 4;
+pub const ARR_KIND_HEAP: u16 = torajs_abi::ARR_KIND_HEAP;
 /// Value-class fields in place (torajs-rc `ARR_KIND_INLINE` mirror):
 /// no slot is a cell pointer, so the walk never descends.
-pub const ARR_KIND_INLINE: u16 = 5;
+pub const ARR_KIND_INLINE: u16 = torajs_abi::ARR_KIND_INLINE;
 
 /// The universal heap header at offset 0 of every refcounted cell.
 pub use torajs_abi::HeapHeader;
@@ -394,8 +394,8 @@ pub unsafe fn is_visitable_closure(p: *mut c_void) -> bool {
 /// bit-local so the collector takes no dependency on torajs-anyvalue.
 #[inline]
 pub(crate) fn nan_box_is_cell_like(p: *mut c_void) -> bool {
-    const TOP_16_MASK: u64 = 0xFFFF_0000_0000_0000;
-    const TAG_BIT_TYPE_OTHER: u64 = 0x02;
+    const TOP_16_MASK: u64 = torajs_abi::nanbox::TOP_16_MASK;
+    const TAG_BIT_TYPE_OTHER: u64 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER;
     let v = p as u64;
     v != 0 && (v & TOP_16_MASK) == 0 && (v & TAG_BIT_TYPE_OTHER) == 0
 }

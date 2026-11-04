@@ -53,7 +53,7 @@ pub(super) enum Conv {
     Obj(StructId, String),
     Arr(String),
     /// One heap family whose cells every lane spells alike.
-    Cell(torajs_rc::Tag),
+    Cell(torajs_abi::Tag),
     /// A heap type whose typed lane has a layout or calling convention
     /// of its own (a closure's signature, a typed collection's value
     /// lane, a layout no cast plan describes): only the cell the slot
@@ -103,9 +103,9 @@ pub(super) fn conversion(
             Some(ann) if ctx.casts_obj_arr_slot(field_ty, &ann) => Conv::Arr(ann),
             _ => Conv::SameCell,
         },
-        Type::BigInt => Conv::Cell(torajs_rc::Tag::BigInt),
-        Type::Date => Conv::Cell(torajs_rc::Tag::Date),
-        Type::Symbol => Conv::Cell(torajs_rc::Tag::Symbol),
+        Type::BigInt => Conv::Cell(torajs_abi::Tag::BigInt),
+        Type::Date => Conv::Cell(torajs_abi::Tag::Date),
+        Type::Symbol => Conv::Cell(torajs_abi::Tag::Symbol),
         Type::FnSig(_) => Conv::Refuse,
         t if t.is_refcounted() => Conv::SameCell,
         _ => return None,

@@ -106,8 +106,26 @@ pub fn inject_promise_finally(ast: &mut Ast) {
     let src = format!(
         "{HELPER_SRC}\n__torajs_ns_static_bind({id}, (__p: any, __f: any) => {HELPER}(__p, __f));\n__torajs_ns_static_bind({id2}, (__q: any, __r: any, __v: any) => __promise_finally_resettle(__q, __r, __v));\n"
     );
-    // front-spliced: the bind runs before any user statement, so a
-    // `finally` on the program's first line already forwards
-    crate::parser::entry::synth::prepend_synth_source(ast, &src)
-        .expect("promise-finally helper parse");
+    let tokens = crate::lexer::tokenize(&src).expect("promise-finally helper lex");
+    let expr_base = ast.exprs.len();
+    let type_ann_base = ast.type_ann_spans.len();
+    let offset =
+        crate::parser::parse_into(&src, &tokens, ast).expect("promise-finally helper parse");
+    // The parsed spans index the helper source, not the program's —
+    // every consumer slices `ast.source` with them (the
+    // `inject_driver` sentinel, on all three tables).
+    let sentinel = crate::lexer::Span { start: 0, end: 0 };
+    for sp in ast.type_ann_spans.iter_mut().skip(type_ann_base) {
+        *sp = sentinel;
+    }
+    for sp in ast.expr_spans.iter_mut().skip(expr_base) {
+        *sp = sentinel;
+    }
+    for s in &mut ast.stmts[offset..] {
+        crate::modules::splice::clear_injected_spans(s);
+    }
+    // Front-splice: the bind runs before any user statement, so a
+    // `finally` on the program's first line already forwards.
+    let injected: Vec<Stmt> = ast.stmts.split_off(offset);
+    ast.stmts.splice(0..0, injected);
 }

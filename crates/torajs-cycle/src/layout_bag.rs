@@ -80,27 +80,27 @@ pub fn corpse_takes_own_destructor(type_tag: u16) -> bool {
 
 /// `torajs_rc::Tag` mirrors for [`bag_only_props_off`]. Values are
 /// the stable wire format in `torajs-rc/src/tag.rs`; do not renumber.
-pub const TAG_REGEXP: u16 = 4;
+pub const TAG_REGEXP: u16 = torajs_abi::Tag::RegExp as u16;
 /// See [`TAG_REGEXP`].
-pub const TAG_DATE: u16 = 5;
+pub const TAG_DATE: u16 = torajs_abi::Tag::Date as u16;
 /// See [`TAG_REGEXP`].
-pub const TAG_PROMISE: u16 = 8;
+pub const TAG_PROMISE: u16 = torajs_abi::promise::TAG_PROMISE;
 /// See [`TAG_REGEXP`].
-pub const TAG_MAP: u16 = 15;
+pub const TAG_MAP: u16 = torajs_abi::Tag::Map as u16;
 /// See [`TAG_REGEXP`].
-pub const TAG_MAP_ITER: u16 = 16;
+pub const TAG_MAP_ITER: u16 = torajs_abi::Tag::MapIter as u16;
 /// See [`TAG_REGEXP`].
-pub const TAG_ARR_ITER: u16 = 17;
+pub const TAG_ARR_ITER: u16 = torajs_abi::Tag::ArrIter as u16;
 /// See [`TAG_REGEXP`].
-pub const TAG_SET: u16 = 19;
+pub const TAG_SET: u16 = torajs_abi::Tag::Set as u16;
 /// See [`TAG_REGEXP`].
-pub const TAG_ITER_HELPER: u16 = 25;
+pub const TAG_ITER_HELPER: u16 = torajs_abi::Tag::IterHelper as u16;
 /// See [`TAG_REGEXP`].
-pub const TAG_ARRAYBUFFER: u16 = 27;
+pub const TAG_ARRAYBUFFER: u16 = torajs_abi::Tag::ArrayBuffer as u16;
 /// See [`TAG_REGEXP`].
-pub const TAG_TYPEDARRAY: u16 = 28;
+pub const TAG_TYPEDARRAY: u16 = torajs_abi::Tag::TypedArray as u16;
 /// See [`TAG_REGEXP`].
-pub const TAG_DATAVIEW: u16 = 29;
+pub const TAG_DATAVIEW: u16 = torajs_abi::Tag::DataView as u16;
 
 /// True when `p` is one of the [`bag_only_props_off`] shapes and has
 /// something to walk: a live bag, or — for Map and Set — a non-empty

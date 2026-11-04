@@ -22,7 +22,7 @@ unsafe extern "C" {
 const ABSENT_SET_SLOTS: usize = 32;
 const ABSENT_SET_OFF: usize = 12;
 /// The header's flags half-word.
-const OBJ_FLAGS_OFF: usize = 6;
+const OBJ_FLAGS_OFF: usize = torajs_abi::HEADER_FLAGS_OFF;
 
 /// [`super::obj::__torajs_anyv_cast_obj`] for a plan with an optional
 /// member among the fields of its object nodes.

@@ -61,11 +61,11 @@ pub(crate) fn emit_field_writable_guard(
         None,
     );
     let absent = match ctx.ast.mints_absent_set {
-        true => torajs_rc::flags::FLAG_OBJ_ABSENT_FIELD,
+        true => torajs_abi::flags::FLAG_OBJ_ABSENT_FIELD,
         false => 0,
     };
     let guard_bits =
-        ((torajs_rc::FLAG_FROZEN | torajs_rc::FLAG_OBJ_EXOTIC_FIELD | absent) as u32) << 16;
+        ((torajs_abi::FLAG_FROZEN | torajs_abi::FLAG_OBJ_EXOTIC_FIELD | absent) as u32) << 16;
     let masked = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::BinOp(

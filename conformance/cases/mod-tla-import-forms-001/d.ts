@@ -1,2 +1,0 @@
-console.log("d body");
-export default 5;

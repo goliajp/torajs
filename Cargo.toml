@@ -42,7 +42,6 @@ members = [
     "crates/torajs-wrapper",
     "crates/torajs-buffer",
     "crates/torajs-abort",
-    "crates/torajs-print",
     "crates/torajs-fnname",
     "crates/torajs-crypto",
     "crates/torajs-x509",

@@ -18,4 +18,5 @@ crate-type = ["lib", "staticlib"]
 workspace = true
 
 [dependencies]
+torajs-fmt = { path = "../torajs-fmt" }
 torajs-syscall = { path = "../torajs-syscall" }

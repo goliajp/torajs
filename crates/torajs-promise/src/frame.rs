@@ -75,7 +75,7 @@ unsafe extern "C" {
 }
 
 /// `torajs_rc::Tag::AsyncFrame`.
-pub const TAG_ASYNC_FRAME: u16 = 32;
+pub const TAG_ASYNC_FRAME: u16 = torajs_abi::Tag::AsyncFrame as u16;
 
 // torajs-cycle `frame` and torajs-value-drop read these words at
 // fixed offsets

@@ -47,11 +47,15 @@ impl Diagnostic {
     /// Same as `error` but attaches the source span of the offending
     /// `ExprId`. The Ast's `expr_spans` table is consulted; if the
     /// ExprId predates a span (common for synthesized exprs from the
-    /// desugar passes) or locates an imported module's text, the
-    /// diagnostic falls back to `(0, 0)`.
+    /// desugar passes), the diagnostic falls back to `(0, 0)`.
     pub fn error_at(ast: &Ast, eid: ExprId, message: String) -> Self {
+        let span = ast
+            .expr_spans
+            .get(eid.0 as usize)
+            .copied()
+            .unwrap_or(Span { start: 0, end: 0 });
         Self {
-            span: ast.entry_span_of(eid),
+            span,
             severity: Severity::Error,
             message,
         }

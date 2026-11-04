@@ -5,11 +5,11 @@
 
 mod ends;
 
+use torajs_abi::FLAG_STATIC_LITERAL;
 use torajs_abi::str::{
     FLAG_SUBSTR_INLINE, STR_DATA_OFF, STR_FLAG_IS_LATIN1, SUBSTR_LEN_OFF, SUBSTR_OFFSET_OFF,
     SUBSTR_PARENT_OFF,
 };
-use torajs_rc::FLAG_STATIC_LITERAL;
 
 use crate::ssa::{BinOp, BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;

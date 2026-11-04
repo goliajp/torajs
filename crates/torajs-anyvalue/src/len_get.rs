@@ -54,7 +54,7 @@ unsafe extern "C" {
 
 /// Accessor-entry sentinel in the dynobj probe's tag channel —
 /// mirror of `method_call_dynobj.rs::ANY_ACCESSOR_TAG`.
-const ANY_ACCESSOR_TAG: u64 = 6;
+const ANY_ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// Resolve a DynObj own-property probe pair to an owned boxed value,
 /// running an accessor entry's getter (§9.1.8 — observable; a pending

@@ -52,7 +52,7 @@ unsafe extern "C" {
 }
 
 /// Arr cell length slot — mirror of torajs-arr `layout::ARR_LEN_OFF`.
-const ARR_LEN_OFF: usize = 8;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 /// §7.3.18 CreateListFromArrayLike → owned boxed elements. `None`
 /// means a TypeError / abrupt [[Get]] is already recorded pending

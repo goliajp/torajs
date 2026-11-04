@@ -61,12 +61,12 @@ unsafe extern "C" {
 
 /// Flag-byte mirror of `torajs_dynobj::layout::DEFINE_*` (same shape
 /// the `object_proto_install` / legacy-accessor mirrors take).
-const DEFINE_FLAG_WRITABLE: u64 = 1 << 0;
-const DEFINE_FLAG_CONFIGURABLE: u64 = 1 << 2;
-const DEFINE_PRESENT_WRITABLE: u64 = 1 << 3;
-const DEFINE_PRESENT_ENUMERABLE: u64 = 1 << 4;
-const DEFINE_PRESENT_CONFIGURABLE: u64 = 1 << 5;
-const DEFINE_PRESENT_VALUE: u64 = 1 << 6;
+const DEFINE_FLAG_WRITABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_WRITABLE;
+const DEFINE_FLAG_CONFIGURABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_CONFIGURABLE;
+const DEFINE_PRESENT_WRITABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_WRITABLE;
+const DEFINE_PRESENT_ENUMERABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_ENUMERABLE;
+const DEFINE_PRESENT_CONFIGURABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_CONFIGURABLE;
+const DEFINE_PRESENT_VALUE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_VALUE;
 
 /// §21.3.1 — the eight value properties are
 /// `{ [[Writable]]: false, [[Enumerable]]: false, [[Configurable]]:

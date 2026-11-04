@@ -23,7 +23,7 @@ unsafe extern "C" {
 }
 
 /// `FLAG_SUBSTR_VIEW` (torajs-str `substr.rs`).
-const FLAG_SUBSTR_VIEW: u16 = 1 << 10;
+const FLAG_SUBSTR_VIEW: u16 = torajs_abi::str::FLAG_SUBSTR_VIEW;
 
 /// `s[key]` for a `string` receiver (a Str cell or a Substr view),
 /// answered in the lane's Substr shape: an in-range integer key reads

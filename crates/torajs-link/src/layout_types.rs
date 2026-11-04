@@ -283,8 +283,6 @@ pub enum ArchiveLayoutError {
     /// unreachable; the explicit error guards against silent-wrong
     /// when a synthetic test path skips the dyld layer.
     DataGlobalsWithoutDyld { count: usize },
-    /// A user function compiled for an instruction set other than arm64.
-    ForeignReloc(crate::isa_relocs::ForeignReloc),
 }
 
 impl From<TlvSymOverrideError> for ArchiveLayoutError {

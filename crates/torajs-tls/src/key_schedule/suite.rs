@@ -11,7 +11,7 @@ use crate::cipher_suite::{CipherSuite, HashId};
 use crate::record::AeadAlgorithm;
 
 /// A cipher suite whose hash is `H`: the value
-/// [`ApplicationTrafficSecret::traffic_key`](super::ApplicationTrafficSecret::traffic_key)
+/// [`TrafficSecret::traffic_key`](super::TrafficSecret::traffic_key)
 /// derives record keys for.
 ///
 /// Only the suites of RFC 8446 §B.4 exist, each for its own hash:

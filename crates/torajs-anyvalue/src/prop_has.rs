@@ -84,9 +84,9 @@ unsafe extern "C" {
 /// props-dynobj slot at +24 (`torajs_arr::layout::ARR_PROPS_OFF`);
 /// Closure props-dynobj slot at +24.
 const OBJ_CLASS_TAG_OFF: usize = 8;
-pub(crate) const STR_LEN_OFF: usize = 8;
-pub(crate) const ARR_LEN_OFF: usize = 8;
-pub(crate) const ARR_PROPS_OFF: usize = 24;
+pub(crate) const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
+pub(crate) const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
+pub(crate) const ARR_PROPS_OFF: usize = torajs_abi::arr::ARR_PROPS_OFF;
 /// `arr_index_flags` result bit 3 — the index was deleted (hole;
 /// `torajs_arr::define::F_HOLE` mirror, RFC 20260713 chunk C).
 pub(crate) const ARR_F_HOLE: u64 = 1 << 3;

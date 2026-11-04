@@ -106,6 +106,18 @@ function __torajs_defer_ns(__m: any, __ns: any, __run: any): any {
 "#;
 
 pub(super) fn parse_helpers(ast: &mut Ast) -> Vec<Stmt> {
-    crate::parser::entry::synth::parse_synth_source(ast, HELPER_SRC)
-        .expect("import-defer helper parse")
+    let tokens = crate::lexer::tokenize(HELPER_SRC).expect("import-defer helper lex");
+    let expr_base = ast.exprs.len();
+    let type_ann_base = ast.type_ann_spans.len();
+    let offset =
+        crate::parser::parse_into(HELPER_SRC, &tokens, ast).expect("import-defer helper parse");
+    // the parsed spans index the helper source, not the program's
+    let sentinel = crate::lexer::Span { start: 0, end: 0 };
+    for sp in ast.type_ann_spans.iter_mut().skip(type_ann_base) {
+        *sp = sentinel;
+    }
+    for sp in ast.expr_spans.iter_mut().skip(expr_base) {
+        *sp = sentinel;
+    }
+    ast.stmts.split_off(offset)
 }

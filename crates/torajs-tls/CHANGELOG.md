@@ -43,9 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `into_master_secret`), `MasterSecret` (`as_bytes`,
   `client_application_traffic_secret`,
   `server_application_traffic_secret`, `exporter_master_secret`,
-  `resumption_master_secret`), `HandshakeTrafficSecret` (`as_bytes`,
-  `traffic_key`, `finished_key`), `ApplicationTrafficSecret` (the same,
-  and `next`, which consumes the current generation),
+  `resumption_master_secret`), `TrafficSecret` (`as_bytes`, `next`,
+  which consumes the current generation, `traffic_key`, `finished_key`),
   `Suite` (`AES_128_GCM_SHA256` and `CHACHA20_POLY1305_SHA256` for
   SHA-256, `AES_256_GCM_SHA384` for SHA-384, `from_cipher_suite`,
   `cipher_suite`, `aead`; `traffic_key` takes one, so a suite of the
@@ -127,8 +126,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Error::BadSignature` and `Error::HashMismatch`.
 - `client::Connection`: a client connection over a receive buffer and
   a send buffer the caller lends it (`new`, from a `ClientHello`, a
-  `ServerCheck`, the `CpuFeatures` and the buffers; `from_flight`,
-  generic over the hash, `recv_buf`, `recv_ack`, `read_plain`,
+  `ServerCheck`, the `CpuFeatures` and the buffers; `from_sha256_flight`,
+  `from_sha384_flight`, `recv_buf`, `recv_ack`, `read_plain`,
   `read_ack`, `write_plain`, `encrypt_in_place`, `send_buf`,
   `send_ack`, `key_update`, which takes a
   `client::KeyUpdateRequest` (`NotRequested`, `Requested`), `close`, `is_handshaking`, `peer_closed`,
@@ -146,26 +145,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   crate's public API, so a `torajs-x509` release that breaks
   compatibility brings a `torajs-tls` release that breaks it too: a new
   major version (a new minor version while below 1.0).
-- `Display` for `AlertLevel` (`warning`, `fatal`, `unknown(<code>)`),
-  `record::ContentType` (`change_cipher_spec`, `alert`, `handshake`,
-  `application_data`) and `Alert` (`<level> <description>`, as in
-  `fatal bad_record_mac`).
-- `client::Connection::key_exchange_group`, `hello_retried` and
-  `peer_record_size_limit`: the group of the server's key share, whether
-  a `HelloRetryRequest` came first, and the server's
-  `record_size_limit`, which the handshake settles and the caller could
-  otherwise learn only by parsing the handshake records again.
-
-### Changed
-
-- `key_schedule` (breaking): `TrafficSecret` is split into
-  `HandshakeTrafficSecret` and `ApplicationTrafficSecret`, and only the
-  latter has `next`, so deriving a further generation of a handshake
-  traffic secret no longer compiles. The two handshake methods of
-  `HandshakeSecret` return `HandshakeTrafficSecret`; the two application
-  methods of `MasterSecret` and of `client::Established`, and
-  `Established::into_traffic_secrets`, return `ApplicationTrafficSecret`.
-- `client::Connection` (breaking): `from_sha256_flight` and
-  `from_sha384_flight` are replaced by one `from_flight`, generic over
-  the `HashAlgorithm` of the `ServerFlight`, so code generic over the
-  hash can hand its flight over.

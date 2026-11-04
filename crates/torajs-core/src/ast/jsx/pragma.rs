@@ -105,21 +105,20 @@ fn dotted_path(s: &str) -> Option<Vec<String>> {
     parts.iter().all(ident).then_some(parts)
 }
 
-/// The text of every comment in the file that starts at byte `from` of
-/// `source` and mentions `@jsx`, read off the gaps between the spans of
-/// `tokens`.
-pub fn collect_jsx_pragmas(source: &str, tokens: &[Spanned], from: usize) -> Vec<String> {
+/// The text of every comment in `source` that mentions `@jsx`, read
+/// off the gaps between the spans of `tokens`.
+pub fn collect_jsx_pragmas(source: &str, tokens: &[Spanned]) -> Vec<String> {
     let mut out = Vec::new();
-    let mut prev_end = from;
+    let mut prev_end = 0usize;
     for t in tokens {
         let start = t.span.start as usize;
         if start > prev_end {
-            scan_gap(&source[prev_end..start], prev_end == from, &mut out);
+            scan_gap(&source[prev_end..start], prev_end == 0, &mut out);
         }
         prev_end = prev_end.max(t.span.end as usize);
     }
     if prev_end < source.len() {
-        scan_gap(&source[prev_end..], prev_end == from, &mut out);
+        scan_gap(&source[prev_end..], prev_end == 0, &mut out);
     }
     out
 }

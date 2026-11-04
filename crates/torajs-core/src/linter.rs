@@ -72,8 +72,13 @@ fn warn(message: String) -> Diagnostic {
 }
 
 fn warn_at(ast: &Ast, eid: ExprId, message: String) -> Diagnostic {
+    let span = ast
+        .expr_spans
+        .get(eid.0 as usize)
+        .copied()
+        .unwrap_or(Span { start: 0, end: 0 });
     Diagnostic {
-        span: ast.entry_span_of(eid),
+        span,
         severity: Severity::Warning,
         message,
     }

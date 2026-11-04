@@ -63,12 +63,12 @@ unsafe extern "C" {
     );
 }
 
-const DEFINE_FLAG_WRITABLE: u64 = 1 << 0;
-const DEFINE_FLAG_CONFIGURABLE: u64 = 1 << 2;
-const DEFINE_PRESENT_WRITABLE: u64 = 1 << 3;
-const DEFINE_PRESENT_ENUMERABLE: u64 = 1 << 4;
-const DEFINE_PRESENT_CONFIGURABLE: u64 = 1 << 5;
-const DEFINE_PRESENT_VALUE: u64 = 1 << 6;
+const DEFINE_FLAG_WRITABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_WRITABLE;
+const DEFINE_FLAG_CONFIGURABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_CONFIGURABLE;
+const DEFINE_PRESENT_WRITABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_WRITABLE;
+const DEFINE_PRESENT_ENUMERABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_ENUMERABLE;
+const DEFINE_PRESENT_CONFIGURABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_CONFIGURABLE;
+const DEFINE_PRESENT_VALUE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_VALUE;
 
 /// §19.1.1-3 — `Infinity` / `NaN` / `undefined` are `{ [[Writable]]:
 /// false, [[Enumerable]]: false, [[Configurable]]: false }`.

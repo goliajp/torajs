@@ -57,8 +57,8 @@ unsafe extern "C" {
 // undefined / null → empty String. Detect at the tag level to skip
 // the alloc+drop round-trip — `__torajs_anyv_to_str` follows ES
 // §7.1.17 ToString and returns "undefined" / "null" literally.
-const VALUE_NULL_IMM: u64 = 0x0000_0000_0000_0002;
-const VALUE_UNDEFINED_IMM: u64 = 0x0000_0000_0000_000A;
+const VALUE_NULL_IMM: u64 = torajs_abi::nanbox::VALUE_NULL;
+const VALUE_UNDEFINED_IMM: u64 = torajs_abi::nanbox::VALUE_UNDEFINED;
 
 // ============================================================
 // Helpers

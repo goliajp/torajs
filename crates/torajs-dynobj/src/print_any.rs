@@ -46,8 +46,8 @@ use crate::layout::{DYNOBJ_HDR_FLAG_NULL_PROTO, TAG_DYNOBJ, TAG_OBJ};
 use crate::proto_chain::{__torajs_dynobj_proto_next, MAX_PROTO_HOPS};
 
 /// Universal heap-header `type_tag u16 @4` / `flags u16 @6`.
-const HDR_TYPE_OFF: usize = 4;
-const HDR_FLAGS_OFF: usize = 6;
+const HDR_TYPE_OFF: usize = torajs_abi::HEADER_TAG_OFF;
+const HDR_FLAGS_OFF: usize = torajs_abi::HEADER_FLAGS_OFF;
 
 unsafe extern "C" {
     /// mmalloc sized API (same pair resize.rs uses) — the

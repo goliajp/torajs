@@ -54,21 +54,21 @@ unsafe extern "C" {
 /// `torajs_dynobj::layout` mirrors (the same set `globalthis_object_vars`
 /// keeps): the header flag a `preventExtensions` sets, the three
 /// get_flags bits, the define descriptor bits.
-const HDR_FLAG_NON_EXTENSIBLE: u16 = 1 << 8;
+const HDR_FLAG_NON_EXTENSIBLE: u16 = torajs_abi::dynobj::DYNOBJ_HDR_FLAG_NON_EXTENSIBLE;
 const GET_FLAG_WRITABLE: u64 = 1 << 0;
 const GET_FLAG_ENUMERABLE: u64 = 1 << 1;
 const GET_FLAG_CONFIGURABLE: u64 = 1 << 2;
-const DEFINE_FLAG_WRITABLE: u64 = 1 << 0;
-const DEFINE_FLAG_ENUMERABLE: u64 = 1 << 1;
-const DEFINE_PRESENT_WRITABLE: u64 = 1 << 3;
-const DEFINE_PRESENT_ENUMERABLE: u64 = 1 << 4;
-const DEFINE_PRESENT_CONFIGURABLE: u64 = 1 << 5;
-const DEFINE_PRESENT_VALUE: u64 = 1 << 6;
+const DEFINE_FLAG_WRITABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_WRITABLE;
+const DEFINE_FLAG_ENUMERABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_ENUMERABLE;
+const DEFINE_PRESENT_WRITABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_WRITABLE;
+const DEFINE_PRESENT_ENUMERABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_ENUMERABLE;
+const DEFINE_PRESENT_CONFIGURABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_CONFIGURABLE;
+const DEFINE_PRESENT_VALUE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_VALUE;
 /// The `__torajs_anyv_box_from_pair` tag space: a heap payload, the
 /// accessor sentinel `get_tag` answers, `undefined`.
-const PAIR_TAG_HEAP: u64 = 4;
-const PAIR_TAG_UNDEFINED: u64 = 5;
-const PAIR_TAG_ACCESSOR: u64 = 6;
+const PAIR_TAG_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
+const PAIR_TAG_UNDEFINED: u64 = torajs_abi::AnySlotTag::Undef as u64;
+const PAIR_TAG_ACCESSOR: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// §9.1.1.4.17 / §9.1.1.4.18 — the attributes of a binding a Script
 /// creates: writable and enumerable, NOT configurable (`D` = false).

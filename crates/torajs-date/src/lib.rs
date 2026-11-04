@@ -42,11 +42,11 @@ pub use torajs_abi::HeapHeader;
 
 /// `__TORAJS_TAG_DATE` — heap header tag for Date. Matches
 /// torajs-value-drop's dispatch on tag=5.
-pub const TAG_DATE: u16 = 5;
+pub const TAG_DATE: u16 = torajs_abi::Tag::Date as u16;
 
 /// Str heap layout — `__TORAJS_STR_HDR_SIZE` (must match
 /// torajs-str).
-pub const STR_HDR_SIZE: usize = 16;
+pub const STR_HDR_SIZE: usize = torajs_abi::str::STR_HDR_SIZE;
 
 /// Date sentinel for `parse_iso` failure (caller maps to JS NaN).
 pub const DATE_PARSE_FAIL: i64 = i64::MIN;

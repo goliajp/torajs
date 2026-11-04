@@ -469,7 +469,7 @@ mod tests {
     // not depend on torajs-arr). Only the offsets the test path reads
     // are declared here; ARR_CAP_OFF lives in split::pool which the
     // production code uses for the free dispatch.
-    const ARR_LEN_OFF: usize = 8;
+    const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
     const ARR_DATA_OFF: usize = ARR_HDR_SIZE;
 
     fn make_str(payload: &[u8]) -> *mut u8 {

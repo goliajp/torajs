@@ -18,18 +18,18 @@ use core::ffi::c_void;
 /// `type_tag` value for WeakRef heap blocks (matches
 /// `runtime_weakref.c::__TORAJS_TAG_WEAKREF` = 11 + the
 /// `__torajs_value_drop_heap` dispatch case).
-pub const TAG_WEAKREF: u16 = 11;
+pub const TAG_WEAKREF: u16 = torajs_abi::Tag::WeakRef as u16;
 
 /// `type_tag` value for WeakMap heap blocks (matches the
 /// `__torajs_value_drop_heap` dispatch case `__TORAJS_TAG_WEAKMAP
 /// = 12`). Distinct from TAG_WEAKREF; dispatch routes to
 /// `__torajs_weakmap_drop`.
-pub const TAG_WEAKMAP: u16 = 12;
+pub const TAG_WEAKMAP: u16 = torajs_abi::Tag::WeakMap as u16;
 
 /// `type_tag` value for WeakSet heap blocks (matches
 /// `__TORAJS_TAG_WEAKSET = 13`). Distinct shape from WeakMap (no
 /// value side), but value_drop_heap dispatch is symmetrical.
-pub const TAG_WEAKSET: u16 = 13;
+pub const TAG_WEAKSET: u16 = torajs_abi::Tag::WeakSet as u16;
 
 /// `STATIC_LITERAL` flag bit (mirrors `torajs_rc::FLAG_STATIC_LITERAL`).
 /// Set on heap blocks promoted to data-segment lifetime — drop must
@@ -37,12 +37,12 @@ pub const TAG_WEAKSET: u16 = 13;
 /// in practice but the bit-check mirrors the original C body for
 /// completeness, since static-promotion of any heap block is a
 /// runtime-wide invariant.
-pub const FLAG_STATIC_LITERAL: u16 = 4;
+pub const FLAG_STATIC_LITERAL: u16 = torajs_abi::FLAG_STATIC_LITERAL;
 
 /// `torajs_rc::FLAG_SUBCLASSED` mirror (flags bit 0, RFC 20260730
 /// blade 0) — exotic cell minted as a user-class instance; the drop
 /// paths scrub the torajs-meta identity entry when it is set.
-pub const FLAG_SUBCLASSED: u16 = 1;
+pub const FLAG_SUBCLASSED: u16 = torajs_abi::FLAG_SUBCLASSED;
 
 /// Observer-kind discriminant for the shared registry. Matches
 /// `runtime_weakref.c::ObserverKind` numeric values. Each new

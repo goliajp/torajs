@@ -24,14 +24,14 @@ use crate::grow::{grow_data_buffer, grown_cap};
 use crate::layout::{ARR_CAP_OFF, ARR_LEN_OFF, arr_data};
 
 /// Tag value for ANY_UNDEF — returned by OOB get to match JS spec.
-pub(crate) const ANY_UNDEF: u64 = 5;
+pub(crate) const ANY_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
 
 /// AnyValue tag for a heap-pointer-wrapped cell (Array<Any> elem
 /// can wrap any heap value behind this tag — String, Array, Obj,
 /// Closure, ...). Mirrors `torajs_rc::AnySlotTag` ANY_HEAP=4 (kept
 /// inline here to avoid a crate-wide use just for one constant —
 /// same shape as iter.rs / drop.rs).
-pub(crate) const ANY_HEAP: u64 = 4;
+pub(crate) const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
 /// 8 bytes — Array<Any> slot stride (Step 7e-A: NaN-box `AnyValue`
 /// per slot; tag + value packed into one u64).

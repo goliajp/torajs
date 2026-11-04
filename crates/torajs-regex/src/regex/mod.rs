@@ -71,7 +71,7 @@ pub use str_helpers::{
 pub use torajs_abi::HeapHeader;
 
 /// `__TORAJS_TAG_REGEX` from runtime_regex.c L66.
-pub const TAG_REGEX: u16 = 4;
+pub const TAG_REGEX: u16 = torajs_abi::Tag::RegExp as u16;
 
 /// A matcher the compiler synthesized for a literal whose program is
 /// one-pass (`torajs_regex::onepass`), walking the string's own code
@@ -90,15 +90,15 @@ pub const REGEX_MATCHER_LATIN1_OFF: usize = 24;
 const _: () = assert!(core::mem::offset_of!(RegExp, matcher_latin1) == REGEX_MATCHER_LATIN1_OFF);
 
 /// Str heap layout — must match torajs-str.
-pub const STR_HDR_SIZE: usize = 16;
+pub const STR_HDR_SIZE: usize = torajs_abi::str::STR_HDR_SIZE;
 
 /// `ANY` enum-tags used when storing a heap-shaped value into a
 /// dynobj / arrprops bucket. Must match the `ANY_HEAP` /
 /// `ANY_UNDEF` values the other runtime crates declare
 /// (e.g. torajs-collections `layout.rs`).
-pub const ANY_I64: u64 = 2;
-pub const ANY_HEAP: u64 = 4;
-pub const ANY_UNDEF: u64 = 5;
+pub const ANY_I64: u64 = torajs_abi::AnySlotTag::I64 as u64;
+pub const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
+pub const ANY_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
 
 /// In-memory RegExp object. The C VM is gone (P6.2-d ported it to
 /// Rust), so layout below `header` is opaque to C — only the header

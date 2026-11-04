@@ -3,9 +3,7 @@
 
 use torajs_codegen::CompiledFunction;
 
-use crate::format::ObjectFormat;
 use crate::resolve::SymTable;
-use crate::target::Isa;
 
 pub use crate::dead_strip_elide::{CallReplacement, ElidableSite, Guard, GuardedStub, SiteShape};
 pub use crate::exec_user_entries::{
@@ -127,13 +125,4 @@ pub struct LinkConfig<F> {
     /// `__torajs_regex_compile_baked(image, matchers, meta_ptr, pat)`
     /// with each `__torajs_baked_regex_<index>` symbol as its meta.
     pub baked_regex_entries: Vec<UserBakedRegexEntry>,
-}
-
-impl<F: ObjectFormat> LinkConfig<F> {
-    /// The instruction set the link is for, the format's: every
-    /// relocation of `funcs` must be one its code carries
-    /// ([`crate::isa_relocs::check_relocs`]).
-    pub fn isa(&self) -> Isa {
-        self.format.isa()
-    }
 }

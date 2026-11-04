@@ -36,12 +36,12 @@ pub use thenable::__torajs_promise_resolve_thenable;
 /// `STATIC_LITERAL` flag bit — Promise literals don't exist in
 /// practice but the drop bit-check mirrors the universal heap-header
 /// flag scheme.
-pub(crate) const FLAG_STATIC_LITERAL: u16 = 4;
+pub(crate) const FLAG_STATIC_LITERAL: u16 = torajs_abi::FLAG_STATIC_LITERAL;
 
 /// `FLAG_SUBCLASSED` mirror (`torajs_rc::flags` bit 0, RFC 20260730
 /// blade 0) — an exotic cell minted as a user-class instance; drop
 /// must scrub its identity entry from torajs-meta's side table.
-const FLAG_SUBCLASSED: u16 = 1;
+const FLAG_SUBCLASSED: u16 = torajs_abi::FLAG_SUBCLASSED;
 
 use torajs_mmalloc::fixed::{alloc_fixed, free_fixed, pop_fixed};
 

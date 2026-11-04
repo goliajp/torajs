@@ -11,10 +11,9 @@ use crate::cipher_suite::CipherSuite;
 use crate::client::{ClientHello, ServerFlight};
 use crate::error::Error;
 use crate::key_schedule::{
-    ApplicationTrafficSecret, HashAlgorithm, Secret, Suite, Transcript, export_keying_material,
+    HashAlgorithm, Secret, Suite, TrafficSecret, Transcript, export_keying_material,
 };
 use crate::record::{AeadAlgorithm, MAX_PLAINTEXT_LEN, RecordCipher};
-use crate::registry::NamedGroup;
 
 /// Where the connection stands. The hash of the key schedule is known
 /// from the `ServerHello` on, so each later stage has a variant per hash.
@@ -107,8 +106,8 @@ pub(super) struct Hello<'c, V> {
 /// next generations, and the exporter master secret (§7.5).
 pub(super) struct Traffic<H: HashAlgorithm> {
     pub(super) suite: Suite<H>,
-    pub(super) client: ApplicationTrafficSecret<H>,
-    pub(super) server: ApplicationTrafficSecret<H>,
+    pub(super) client: TrafficSecret<H>,
+    pub(super) server: TrafficSecret<H>,
     pub(super) exporter: Secret<H>,
 }
 
@@ -156,11 +155,7 @@ pub(super) struct Link<'c, 'b> {
     pub(super) cpu: CpuFeatures,
     pub(super) ccs: Ccs,
     pub(super) suite: Option<CipherSuite>,
-    pub(super) group: Option<NamedGroup>,
-    pub(super) hello_retried: bool,
     pub(super) alpn: Option<&'c [u8]>,
-    /// The server's `record_size_limit` (RFC 8449), when it sent one.
-    pub(super) peer_record_size_limit: Option<u16>,
     /// The longest content of a record the client protects: the server's
     /// `record_size_limit` less the content type byte (RFC 8449 §4).
     pub(super) max_content: usize,
@@ -188,10 +183,7 @@ impl<'b> Link<'_, 'b> {
             cpu,
             ccs: if compatibility { Ccs::Due } else { Ccs::Done },
             suite: None,
-            group: None,
-            hello_retried: false,
             alpn: None,
-            peer_record_size_limit: None,
             max_content: MAX_PLAINTEXT_LEN,
             key_update: None,
             answer_due: false,

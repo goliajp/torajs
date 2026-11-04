@@ -131,13 +131,14 @@ fn type_decls(ast: &mut Ast, text: &str) -> Vec<Stmt> {
     let Ok(tokens) = lexer::tokenize_as(text, false, dialect) else {
         return Vec::new();
     };
-    let (expr_offset, types_at) = (ast.exprs.len(), ast.type_ann_spans.len());
+    let expr_offset = ast.exprs.len();
     let Ok(at) = parser::parse_into_as(text, &tokens, ast, dialect) else {
         return Vec::new();
     };
-    // spans index the program's source text, not this file's
-    ast.expr_spans[expr_offset..].fill(lexer::Span { start: 0, end: 0 });
-    ast.type_ann_spans.truncate(types_at);
+    // spans index the entry's source text, not this file's
+    for sp in ast.expr_spans[expr_offset..].iter_mut() {
+        *sp = lexer::Span { start: 0, end: 0 };
+    }
     let mut out = Vec::new();
     for s in ast.stmts.drain(at..) {
         match s {

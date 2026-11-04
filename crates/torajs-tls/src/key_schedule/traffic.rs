@@ -1,6 +1,5 @@
 //! Traffic secrets and what is derived from them: record keys (§7.3), the
-//! `Finished` key (§4.4.4) and, for application traffic secrets, the next
-//! generation of the secret (§7.2).
+//! `Finished` key (§4.4.4) and the next generation of the secret (§7.2).
 
 use torajs_crypto::aead::NONCE_LEN;
 use torajs_crypto::cpu::CpuFeatures;
@@ -11,71 +10,38 @@ use super::{HashAlgorithm, Secret, Suite, debug_type_name, labels};
 use crate::error::Error;
 use crate::record::{AeadAlgorithm, RecordCipher};
 
-/// One direction's handshake traffic secret (§7.1), which protects the
-/// encrypted handshake messages and keys that direction's `Finished`.
-///
-/// It has no further generations: `KeyUpdate` (§4.6.3) is sent only after
-/// the handshake, so unlike [`ApplicationTrafficSecret`] the type has no
-/// `next`.
-pub struct HandshakeTrafficSecret<H: HashAlgorithm>(Secret<H>);
-
-/// One direction's application traffic secret (§7.1), or a later
-/// generation of it (§7.2).
-pub struct ApplicationTrafficSecret<H: HashAlgorithm>(Secret<H>);
+/// A traffic secret: one direction's handshake or application traffic
+/// secret (§7.1), or a later generation of an application one (§7.2).
+pub struct TrafficSecret<H: HashAlgorithm>(Secret<H>);
 
 /// The key that makes and checks `Finished.verify_data` (§4.4.4).
 pub struct FinishedKey<H: HashAlgorithm>(Secret<H>);
 
-debug_type_name!(
-    HandshakeTrafficSecret,
-    ApplicationTrafficSecret,
-    FinishedKey
-);
+debug_type_name!(TrafficSecret, FinishedKey);
 
-/// The methods both kinds of traffic secret have.
-macro_rules! traffic_secret_methods {
-    ($ty:ident) => {
-        impl<H: HashAlgorithm> $ty<H> {
-            pub(super) fn from_secret(secret: Secret<H>) -> Self {
-                $ty(secret)
-            }
+impl<H: HashAlgorithm> TrafficSecret<H> {
+    pub(super) fn from_secret(secret: Secret<H>) -> Self {
+        TrafficSecret(secret)
+    }
 
-            /// The secret's bytes.
-            #[must_use]
-            pub fn as_bytes(&self) -> &[u8] {
-                self.0.as_bytes()
-            }
+    /// The secret's bytes.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
 
-            /// The record key and IV for `suite` (§7.3):
-            /// `HKDF-Expand-Label(., "key", "", key_length)` and
-            /// `HKDF-Expand-Label(., "iv", "", iv_length)`.
-            #[must_use]
-            pub fn traffic_key(&self, suite: Suite<H>) -> TrafficKey {
-                traffic_key(&self.0, suite)
-            }
-
-            /// `finished_key`: `HKDF-Expand-Label(., "finished", "", Hash.length)`
-            /// (§4.4.4).
-            #[must_use]
-            pub fn finished_key(&self) -> FinishedKey<H> {
-                FinishedKey(self.0.expand_label_secret(&labels::FINISHED, None))
-            }
-        }
-    };
-}
-
-traffic_secret_methods!(HandshakeTrafficSecret);
-traffic_secret_methods!(ApplicationTrafficSecret);
-
-impl<H: HashAlgorithm> ApplicationTrafficSecret<H> {
-    /// The next generation of the secret, used after a `KeyUpdate`
-    /// (§7.2): `HKDF-Expand-Label(., "traffic upd", "", Hash.length)`.
+    /// The next generation of an application traffic secret, used after a
+    /// `KeyUpdate` (§7.2):
+    /// `HKDF-Expand-Label(., "traffic upd", "", Hash.length)`.
     ///
     /// The current generation is consumed and wiped, as §7.2 asks once
     /// its keys are no longer needed; derive its [`TrafficKey`] first.
+    /// Only application traffic secrets have further generations. The
+    /// type does not tell a handshake traffic secret apart, so keeping
+    /// `next` away from those is the job of the handshake state machine.
     #[must_use]
     pub fn next(self) -> Self {
-        ApplicationTrafficSecret(self.0.expand_label_secret(&labels::TRAFFIC_UPD, None))
+        TrafficSecret(self.0.expand_label_secret(&labels::TRAFFIC_UPD, None))
     }
 
     /// [`next`](Self::next) in place, for a secret kept in a field; the
@@ -83,26 +49,36 @@ impl<H: HashAlgorithm> ApplicationTrafficSecret<H> {
     pub(crate) fn advance(&mut self) {
         self.0 = self.0.expand_label_secret(&labels::TRAFFIC_UPD, None);
     }
-}
 
-/// The record key and IV of `secret` for `suite` (§7.3).
-fn traffic_key<H: HashAlgorithm>(secret: &Secret<H>, suite: Suite<H>) -> TrafficKey {
-    let mut tk = TrafficKey {
-        key: match suite.aead() {
-            AeadAlgorithm::Aes128Gcm => KeyBytes::Aes128Gcm([0; 16]),
-            AeadAlgorithm::Aes256Gcm => KeyBytes::Aes256Gcm([0; 32]),
-            AeadAlgorithm::ChaCha20Poly1305 => KeyBytes::ChaCha20Poly1305([0; 32]),
-        },
-        iv: [0; NONCE_LEN],
-    };
-    match &mut tk.key {
-        KeyBytes::Aes128Gcm(k) => secret.expand_label(&labels::KEY, k),
-        KeyBytes::Aes256Gcm(k) | KeyBytes::ChaCha20Poly1305(k) => {
-            secret.expand_label(&labels::KEY, k);
+    /// The record key and IV for `suite` (§7.3):
+    /// `HKDF-Expand-Label(., "key", "", key_length)` and
+    /// `HKDF-Expand-Label(., "iv", "", iv_length)`.
+    #[must_use]
+    pub fn traffic_key(&self, suite: Suite<H>) -> TrafficKey {
+        let mut tk = TrafficKey {
+            key: match suite.aead() {
+                AeadAlgorithm::Aes128Gcm => KeyBytes::Aes128Gcm([0; 16]),
+                AeadAlgorithm::Aes256Gcm => KeyBytes::Aes256Gcm([0; 32]),
+                AeadAlgorithm::ChaCha20Poly1305 => KeyBytes::ChaCha20Poly1305([0; 32]),
+            },
+            iv: [0; NONCE_LEN],
+        };
+        match &mut tk.key {
+            KeyBytes::Aes128Gcm(k) => self.0.expand_label(&labels::KEY, k),
+            KeyBytes::Aes256Gcm(k) | KeyBytes::ChaCha20Poly1305(k) => {
+                self.0.expand_label(&labels::KEY, k);
+            }
         }
+        self.0.expand_label(&labels::IV, &mut tk.iv);
+        tk
     }
-    secret.expand_label(&labels::IV, &mut tk.iv);
-    tk
+
+    /// `finished_key`: `HKDF-Expand-Label(., "finished", "", Hash.length)`
+    /// (§4.4.4).
+    #[must_use]
+    pub fn finished_key(&self) -> FinishedKey<H> {
+        FinishedKey(self.0.expand_label_secret(&labels::FINISHED, None))
+    }
 }
 
 impl<H: HashAlgorithm> FinishedKey<H> {

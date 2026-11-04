@@ -121,7 +121,7 @@ pub(crate) fn build_wrapper(
     let fr = Operand::Value(frame);
     // a store writes the whole word, so the header goes in ascending
     // offset order, each store covering the one before's spill-over
-    let tag = torajs_rc::Tag::AsyncFrame as i32;
+    let tag = torajs_abi::Tag::AsyncFrame as i32;
     f.append_void(b, InstKind::Store(Operand::ConstI32(1), fr, 0));
     f.append_void(b, InstKind::Store(Operand::ConstI32(tag), fr, 4));
     let desc = f.append_inst(b, InstKind::GlobalRef(desc_sym.into()), Type::Ptr, None);

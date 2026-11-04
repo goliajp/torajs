@@ -42,9 +42,9 @@ const WK_TO_PRIMITIVE: i64 = 12;
 /// `AnySlotTag::Undef` / `AnySlotTag::Null` — the §7.3.11 GetMethod
 /// step-3 pair that means "no hook".
 #[cfg(not(test))]
-const TAG_UNDEF: u64 = 5;
+const TAG_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
 #[cfg(not(test))]
-const TAG_NULL: u64 = 0;
+const TAG_NULL: u64 = torajs_abi::AnySlotTag::Null as u64;
 
 /// §7.1.1.1 steps 5.a-5.b for one method name: `Get(O, name)` —
 /// own entry, accessor getter, Proxy trap, prototype chain, the

@@ -19,17 +19,17 @@ unsafe extern "C" {
     fn __torajs_str_wtf8_into(s: *const u8, buf: *mut u8, cap: u32) -> u32;
 }
 
-const STR_LEN_OFF: usize = 8;
-const STR_DATA_OFF: usize = 16;
-const HDR_TYPE_TAG_OFF: usize = 4;
-const HDR_FLAGS_OFF: usize = 6;
+const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
+const STR_DATA_OFF: usize = torajs_abi::str::STR_DATA_OFF;
+const HDR_TYPE_TAG_OFF: usize = torajs_abi::HEADER_TAG_OFF;
+const HDR_FLAGS_OFF: usize = torajs_abi::HEADER_FLAGS_OFF;
 /// torajs-rc `Tag::Symbol` mirror.
-const TAG_SYMBOL: u16 = 7;
+const TAG_SYMBOL: u16 = torajs_abi::Tag::Symbol as u16;
 /// torajs-str `STR_FLAG_IS_LATIN1` mirror.
-const STR_FLAG_IS_LATIN1: u16 = 0x0002;
+const STR_FLAG_IS_LATIN1: u16 = torajs_abi::str::STR_FLAG_IS_LATIN1;
 /// torajs-str `FLAG_SUBSTR_INLINE | FLAG_SUBSTR_VIEW` mirror — a
 /// Substr cell keeps no payload of its own at the owned offsets.
-const STR_FLAGS_SUBSTR: u16 = (1 << 0) | (1 << 10);
+const STR_FLAGS_SUBSTR: u16 = torajs_abi::str::FLAG_SUBSTR_ANY;
 const INLINE_CAP: usize = 64;
 
 pub(crate) enum KeyWtf8 {

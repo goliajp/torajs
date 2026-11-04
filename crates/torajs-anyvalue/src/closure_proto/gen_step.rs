@@ -315,7 +315,7 @@ pub unsafe extern "C" fn __torajs_gen_step_method_cell(kind: i64, which: i64) ->
 }
 
 /// `ANY_I64` slot tag (torajs-dynobj `layout.rs` mirror).
-const ANY_I64: u64 = 2;
+const ANY_I64: u64 = torajs_abi::AnySlotTag::I64 as u64;
 /// Reflection entry: value present + all three present, writable
 /// false / enumerable false / configurable true.
 const REFLECT_ENTRY_FLAGS: u64 = (1 << 6) | (1 << 5) | (1 << 4) | (1 << 3) | (1 << 2);

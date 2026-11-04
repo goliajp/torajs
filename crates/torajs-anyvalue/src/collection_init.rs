@@ -50,7 +50,7 @@ unsafe extern "C" {
 /// `FLAG_SUBSTR_INLINE | FLAG_SUBSTR_VIEW` mirror (torajs-str
 /// `substr.rs` header bits 0 and 10) — same mirror `coerce.rs`
 /// keeps.
-const FLAG_SUBSTR_ANY: u16 = (1 << 0) | (1 << 10);
+const FLAG_SUBSTR_ANY: u16 = torajs_abi::str::FLAG_SUBSTR_ANY;
 
 /// Flatten a walked value that turned out to be a Substr view into
 /// an owned plain Str, answering every other shape unchanged (with

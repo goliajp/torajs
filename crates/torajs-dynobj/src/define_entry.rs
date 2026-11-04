@@ -119,7 +119,7 @@ unsafe fn seed_fn_prototype(fn_cell: *mut c_void, props_slot: *mut *mut c_void, 
 
 /// `torajs_rc::FLAG_FN_PROTO` mirror (bit 15, Closure-private) — set on
 /// a plain `function` cell, clear for arrow / method forms.
-const FLAG_FN_PROTO: u16 = 1 << 15;
+const FLAG_FN_PROTO: u16 = torajs_abi::FLAG_FN_PROTO;
 
 /// The absent-key half of [`define_apply`]'s dynobj tail — the
 /// non-extensible refusal + fresh append (insertion order, absent

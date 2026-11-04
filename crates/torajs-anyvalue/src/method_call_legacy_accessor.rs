@@ -52,13 +52,13 @@ unsafe extern "C" {
 /// Flag-byte mirror of `torajs_dynobj::layout::DEFINE_*` — the
 /// §B.2.2.2 descriptor is `{ enumerable: true, configurable: true }`
 /// with one accessor face present.
-const DEFINE_FLAG_ENUMERABLE: u64 = 1 << 1;
-const DEFINE_FLAG_CONFIGURABLE: u64 = 1 << 2;
-const DEFINE_PRESENT_ENUMERABLE: u64 = 1 << 4;
-const DEFINE_PRESENT_CONFIGURABLE: u64 = 1 << 5;
-const DEFINE_PRESENT_VALUE: u64 = 1 << 6;
-const DEFINE_PRESENT_GET: u64 = 1 << 7;
-const DEFINE_PRESENT_SET: u64 = 1 << 8;
+const DEFINE_FLAG_ENUMERABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_ENUMERABLE;
+const DEFINE_FLAG_CONFIGURABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_CONFIGURABLE;
+const DEFINE_PRESENT_ENUMERABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_ENUMERABLE;
+const DEFINE_PRESENT_CONFIGURABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_CONFIGURABLE;
+const DEFINE_PRESENT_VALUE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_VALUE;
+const DEFINE_PRESENT_GET: u64 = torajs_abi::dynobj::DEFINE_PRESENT_GET;
+const DEFINE_PRESENT_SET: u64 = torajs_abi::dynobj::DEFINE_PRESENT_SET;
 
 /// `kinds` mirror of `torajs_dynobj::accessor::ACC_KIND_BOXED` on
 /// both faces — runtime closures ride the boxed dual entry (same
@@ -71,7 +71,7 @@ const ACC_KIND_RECV: u8 = 0x40;
 
 /// Accessor-entry sentinel in the dynobj probe's tag channel —
 /// mirror of `method_call_dynobj.rs::ANY_ACCESSOR_TAG`.
-const ANY_ACCESSOR_TAG: u64 = 6;
+const ANY_ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// `__proto__` walk cap — mirrors the proto-chain traversal bound
 /// used across the reflection surfaces (a cyclic chain terminates).

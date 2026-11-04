@@ -13,13 +13,12 @@ use crate::ssa::{BinOp as SsaBinOp, BlockId, IPred, InstKind, Operand, Terminato
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_stmt_for_of_split_iter::SplitView;
 
-/// `flags u16 @6` of the packed Str header u64 — mirrored here as
-/// header-word masks (`flag << 48`). Values are wire-format
-/// (`torajs-str/src/layout.rs` STR_FLAG_IS_LATIN1 = 0x0002,
-/// `torajs-rc/src/flags.rs` FLAG_STATIC_LITERAL = 0x0004).
-const HDR_MASK_IS_LATIN1: i64 = 0x0002i64 << 48;
+/// The Latin-1 header flag as a mask on the header read as one u64:
+/// the `flags` u16 sits in its top 16 bits.
+const HDR_MASK_IS_LATIN1: i64 = (torajs_abi::str::STR_FLAG_IS_LATIN1 as i64)
+    << (core::mem::offset_of!(torajs_abi::HeapHeader, flags) * 8);
 /// Str payload starts at byte 16 (`STR_DATA_OFF`).
-const STR_DATA_OFF: i64 = 16;
+const STR_DATA_OFF: i64 = torajs_abi::str::STR_DATA_OFF as i64;
 
 /// The loop shape [`emit_versioned_header`] wires into: the lowered
 /// operands, the iter / Substr slots, and the pre-created blocks.

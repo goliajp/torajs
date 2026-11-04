@@ -1,7 +1,5 @@
 //! Record headers and content types (§5.1, §5.2).
 
-use core::fmt;
-
 use super::{HEADER_LEN, MAX_CIPHERTEXT_LEN, MAX_PLAINTEXT_LEN, TLS12};
 use crate::error::Error;
 
@@ -13,7 +11,6 @@ use crate::error::Error;
 /// assert_eq!(ContentType::try_from(22), Ok(ContentType::Handshake));
 /// assert_eq!(u8::from(ContentType::ApplicationData), 23);
 /// assert!(ContentType::try_from(24).is_err());
-/// assert_eq!(ContentType::ApplicationData.to_string(), "application_data");
 /// ```
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -54,18 +51,6 @@ impl From<ContentType> for u8 {
             ContentType::Handshake => 22,
             ContentType::ApplicationData => 23,
         }
-    }
-}
-
-impl fmt::Display for ContentType {
-    /// The name RFC 8446 §5.1 gives the type, as in `application_data`.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            ContentType::ChangeCipherSpec => "change_cipher_spec",
-            ContentType::Alert => "alert",
-            ContentType::Handshake => "handshake",
-            ContentType::ApplicationData => "application_data",
-        })
     }
 }
 

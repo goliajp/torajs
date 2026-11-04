@@ -98,7 +98,7 @@ impl<'a> LowerCtx<'a> {
                     };
                 }
                 /* v0.3 #1 — fs.<method>. */
-                let is_fs = matches!(self.ast.get_expr(*obj), Expr::Ident(n) if crate::modules::load_builtin::builtin_namespace(n) == Some("fs"));
+                let is_fs = matches!(self.ast.get_expr(*obj), Expr::Ident(n) if crate::modules::load_builtin::namespace_spelling(n) == "fs");
                 if is_fs {
                     return match name.as_str() {
                         "readFileSync" => self.intrinsics.fs_read_file_sync,

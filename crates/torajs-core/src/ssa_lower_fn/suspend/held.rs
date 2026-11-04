@@ -87,7 +87,7 @@ pub(super) fn aside(ctx: &mut LowerCtx<'_>) -> Vec<Operand> {
 }
 
 /// The tag of a thrown heap value (`__torajs_anyv_box_from_pair`).
-const ANY_HEAP_TAG: i64 = 4;
+const ANY_HEAP_TAG: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 fn load(ctx: &mut LowerCtx<'_>, ty: Type, slot: ValueId) -> Operand {
     let k = InstKind::Load(ty, Operand::Value(slot), 0);

@@ -49,12 +49,12 @@ pub(crate) use invoke::{builtin_proto_patch_method, resolve_proto_patch};
 
 /// Accessor-entry sentinel in the dynobj probe's tag channel —
 /// mirror of `method_support_proto.rs::ANY_ACCESSOR_TAG`.
-pub(super) const ANY_ACCESSOR_TAG: i64 = 6;
+pub(super) const ANY_ACCESSOR_TAG: i64 = torajs_abi::ANY_ACCESSOR_TAG as i64;
 
 /// `ANY_HEAP` slot tag (torajs-dynobj `layout.rs` mirror) — the one
 /// tag whose value channel carries a pointer. Every other tag is an
 /// immediate riding in the same 64 bits.
-pub(super) const ANY_HEAP: i64 = 4;
+pub(super) const ANY_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 /// `Object.prototype`'s builtin-proto family — the end of every
 /// builtin prototype's [[Prototype]] chain, so asking whether it

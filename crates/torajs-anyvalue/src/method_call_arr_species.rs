@@ -47,7 +47,7 @@ use crate::nanbox_encode::{__torajs_anyv_box_i64, __torajs_anyv_box_pointer};
 
 /// `torajs-arr layout::ARR_PROPS_OFF` mirror (the guard reads the
 /// same slot): HEAP_HEADER_SIZE(8) + 16.
-const MIRROR_ARR_PROPS_OFF: usize = 24;
+const MIRROR_ARR_PROPS_OFF: usize = torajs_abi::arr::ARR_PROPS_OFF;
 
 /// Alphabetical index of `Symbol.species` in the §6.1.5.1 well-known
 /// table (torajs-str `WELL_KNOWN_DESCS`).

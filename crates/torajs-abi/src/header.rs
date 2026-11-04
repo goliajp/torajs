@@ -35,6 +35,12 @@ const _: () = assert!(offset_of!(HeapHeader, flags) == 6);
 /// cell is at this offset.
 pub const HEAP_HEADER_SIZE: usize = size_of::<HeapHeader>();
 
+/// Byte offset of [`HeapHeader::type_tag`] from the start of a cell.
+pub const HEADER_TAG_OFF: usize = offset_of!(HeapHeader, type_tag);
+
+/// Byte offset of [`HeapHeader::flags`] from the start of a cell.
+pub const HEADER_FLAGS_OFF: usize = offset_of!(HeapHeader, flags);
+
 impl HeapHeader {
     /// New header with refcount 1, the given tag and no flags.
     #[inline]
@@ -122,3 +128,11 @@ pub enum AnySlotTag {
     /// `undefined` (distinct from `null`).
     Undef = 5,
 }
+
+/// Tag word a property lookup answers for an accessor property: one past
+/// [`AnySlotTag::Undef`], in the same channel as the [`AnySlotTag`] tags
+/// it otherwise answers with. The value word beside it is then the
+/// accessor-pair cell, or 0 when the accessor is not backed by such a
+/// cell; never a property value. No `Array<Any>` slot holds
+/// this tag and no NaN-boxed value decodes to it.
+pub const ANY_ACCESSOR_TAG: u64 = AnySlotTag::Undef as u64 + 1;

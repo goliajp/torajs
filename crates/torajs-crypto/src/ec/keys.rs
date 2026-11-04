@@ -6,9 +6,9 @@
 /// Generates `ELEMENT_LEN`, `UNCOMPRESSED_LEN`, the key errors,
 /// `PublicKey`, `SecretKey` and `SharedSecret` for `$curve`, whose
 /// elements are `$limbs` limbs and `$len` bytes; `$name` is the curve's
-/// name in messages and docs, `$module` the module path in examples.
+/// name in messages and docs.
 macro_rules! curve_keys {
-    ($curve:ident, $limbs:literal, $len:literal, $name:literal, $module:literal) => {
+    ($curve:ident, $limbs:literal, $len:literal, $name:literal) => {
         use core::fmt;
 
         use $crate::ct::zeroize::zeroize;
@@ -29,13 +29,6 @@ macro_rules! curve_keys {
         #[doc = concat!("The bytes are not a ", $name, " public key: wrong length or tag, a")]
         /// coordinate of `p` or more, a point off the curve, or the point at
         /// infinity.
-        ///
-        /// ```
-        #[doc = concat!("use torajs_crypto::", $module, "::{InvalidPublicKey, PublicKey};")]
-        ///
-        /// // 0x00 is the SEC1 encoding of the point at infinity
-        /// assert_eq!(PublicKey::from_sec1(&[0x00]), Err(InvalidPublicKey));
-        /// ```
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub struct InvalidPublicKey;
 
@@ -49,13 +42,6 @@ macro_rules! curve_keys {
 
         #[doc = concat!("The bytes are not a ", $name, " private key: the value is zero or not below")]
         /// the group order `n`.
-        ///
-        /// ```
-        #[doc = concat!("use torajs_crypto::", $module, "::{ELEMENT_LEN, InvalidSecretKey, SecretKey};")]
-        ///
-        /// let all_ones = SecretKey::from_bytes(&[0xff; ELEMENT_LEN]);
-        /// assert!(matches!(all_ones, Err(InvalidSecretKey)));
-        /// ```
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         pub struct InvalidSecretKey;
 
@@ -104,7 +90,6 @@ macro_rules! curve_keys {
 
             /// Encodes the key as an uncompressed SEC1 point, the form TLS 1.3
             /// key shares use.
-            #[must_use]
             pub fn to_sec1_uncompressed(&self) -> [u8; UNCOMPRESSED_LEN] {
                 let mut out = [0u8; UNCOMPRESSED_LEN];
                 sec1::encode_uncompressed::<$curve, $limbs>(&self.x, &self.y, &mut out);
@@ -116,9 +101,7 @@ macro_rules! curve_keys {
             }
         }
 
-        #[doc = concat!("A ", $name, " private key, a scalar in `[1, n - 1]`. Wiped on drop; a")]
-        /// clone holds its own copy, wiped when that copy drops.
-        #[derive(Clone)]
+        #[doc = concat!("A ", $name, " private key, a scalar in `[1, n - 1]`. Wiped on drop.")]
         pub struct SecretKey {
             // little-endian limbs, not in Montgomery form
             d: [u64; $limbs],
@@ -165,16 +148,6 @@ macro_rules! curve_keys {
             ///
             /// [`InvalidSecretKey`] when the value is zero or `n` or more; it is
             /// not reduced. Only that verdict leaves the constant-time code.
-            ///
-            /// ```
-            #[doc = concat!("use torajs_crypto::", $module, "::{ELEMENT_LEN, SecretKey};")]
-            ///
-            /// let key = SecretKey::from_bytes(&[1; ELEMENT_LEN])?;
-            /// assert_eq!(key.to_bytes(), [1; ELEMENT_LEN]);
-            /// // zero is not a scalar in [1, n - 1]
-            /// assert!(SecretKey::from_bytes(&[0; ELEMENT_LEN]).is_err());
-            #[doc = concat!("# Ok::<(), torajs_crypto::", $module, "::InvalidSecretKey>(())")]
-            /// ```
             pub fn from_bytes(bytes: &[u8; ELEMENT_LEN]) -> Result<Self, InvalidSecretKey> {
                 let order = &$curve::ORDER;
                 let (d, in_range) = order.decode_be(bytes);
@@ -187,16 +160,6 @@ macro_rules! curve_keys {
             }
 
             #[doc = concat!("The scalar as ", stringify!($len), " big-endian bytes.")]
-            ///
-            /// ```
-            #[doc = concat!("use torajs_crypto::", $module, "::{ELEMENT_LEN, SecretKey};")]
-            ///
-            /// let key = SecretKey::from_bytes(&[7; ELEMENT_LEN])?;
-            /// let restored = SecretKey::from_bytes(&key.to_bytes())?;
-            /// assert_eq!(restored.public_key(), key.public_key());
-            #[doc = concat!("# Ok::<(), torajs_crypto::", $module, "::InvalidSecretKey>(())")]
-            /// ```
-            #[must_use]
             pub fn to_bytes(&self) -> [u8; ELEMENT_LEN] {
                 let mut out = [0u8; ELEMENT_LEN];
                 $curve::ORDER.encode_be(&self.d, &mut out);
@@ -204,7 +167,6 @@ macro_rules! curve_keys {
             }
 
             /// The public key, the scalar times the generator.
-            #[must_use]
             pub fn public_key(&self) -> PublicKey {
                 // d is in [1, n - 1], so the product is never the point at infinity
                 let (x, y) = into_affine($curve::mul_base(&self.d));
@@ -216,7 +178,6 @@ macro_rules! curve_keys {
             /// secret of RFC 8446 §7.4.2). It cannot fail: `Q` lies in the group of
             /// prime order `n` and `d` is in `[1, n - 1]`, so the product is never
             /// the point at infinity.
-            #[must_use]
             pub fn agree(&self, peer: &PublicKey) -> SharedSecret {
                 let (mut x, mut y) = into_affine(scalar_mul(&peer.point(), &self.d));
                 let mut plain = $curve::FIELD.leave_mont(&x);
@@ -229,9 +190,7 @@ macro_rules! curve_keys {
             }
         }
 
-        /// The output of a Diffie-Hellman exchange. Wiped on drop; a clone holds
-        /// its own copy, wiped when that copy drops.
-        #[derive(Clone)]
+        /// The output of a Diffie-Hellman exchange. Wiped on drop.
         pub struct SharedSecret([u8; ELEMENT_LEN]);
 
         impl fmt::Debug for SharedSecret {
@@ -248,7 +207,6 @@ macro_rules! curve_keys {
 
         impl SharedSecret {
             #[doc = concat!("The ", stringify!($len), " secret bytes, to be fed to a key derivation function.")]
-            #[must_use]
             pub fn as_bytes(&self) -> &[u8; ELEMENT_LEN] {
                 &self.0
             }

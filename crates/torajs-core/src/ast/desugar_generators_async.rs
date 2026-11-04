@@ -290,10 +290,26 @@ pub fn inject_async_generator_driver(ast: &mut Ast) {
     {
         return;
     }
-    let Ok(helpers) = crate::parser::entry::synth::parse_synth_source(ast, AGEN_SRC) else {
+    let Ok(tokens) = crate::lexer::tokenize(AGEN_SRC) else {
         return;
     };
-    ast.stmts.extend(helpers);
+    let expr_base = ast.exprs.len();
+    let type_ann_base = ast.type_ann_spans.len();
+    let Ok(offset) = crate::parser::parse_into(AGEN_SRC, &tokens, ast) else {
+        return;
+    };
+    // Injected spans index AGEN_SRC, not the user's file (the D1 driver's
+    // hazard, same sentinel).
+    let sentinel = crate::lexer::Span { start: 0, end: 0 };
+    for sp in ast.type_ann_spans.iter_mut().skip(type_ann_base) {
+        *sp = sentinel;
+    }
+    for sp in ast.expr_spans.iter_mut().skip(expr_base) {
+        *sp = sentinel;
+    }
+    for s in &mut ast.stmts[offset..] {
+        crate::modules::splice::clear_injected_spans(s);
+    }
 }
 
 /// `new __AwaitMark(inner)` — the lift's yield operand in mark mode.

@@ -30,7 +30,7 @@ unsafe extern "C" {
 }
 
 /// torajs-arr `layout::ARR_LEN_OFF` mirror.
-const ARR_LEN_OFF: usize = 8;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 /// The value the chain starting at `tag` answers for `key` —
 /// undefined when no link claims it.

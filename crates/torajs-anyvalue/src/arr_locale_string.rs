@@ -34,7 +34,7 @@ unsafe extern "C" {
 }
 
 /// Arr cell `len` slot mirror.
-const ARR_LEN_OFF: usize = 8;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 /// Fresh 1-byte "," Str cell (pooled).
 unsafe fn comma() -> *mut u8 {

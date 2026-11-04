@@ -43,32 +43,32 @@ use core::ffi::c_void;
 
 /// `type_tag` value for Map heap blocks (matches `torajs_rc::Tag::Map`
 /// = 15; pre-rewrite `__TORAJS_TAG_MAP`).
-pub const TAG_MAP: u16 = 15;
+pub const TAG_MAP: u16 = torajs_abi::Tag::Map as u16;
 
 /// `type_tag` value for Set heap blocks (matches `torajs_rc::Tag::Set`
 /// = 19). Set heap layout is identical to Map (same `Map` struct), but
 /// gets its own type_tag so the AnyValue tag-walker can route to the
 /// `Set(N) {…}` printer instead of mis-printing as Map.
-pub const TAG_SET: u16 = 19;
+pub const TAG_SET: u16 = torajs_abi::Tag::Set as u16;
 
 /// ANY-slot tag values (mirror of `torajs_rc::AnySlotTag`).
-pub const ANY_NULL: u8 = 0;
-pub const ANY_BOOL: u8 = 1;
-pub const ANY_I64: u8 = 2;
-pub const ANY_F64: u8 = 3;
-pub const ANY_HEAP: u8 = 4;
-pub const ANY_UNDEF: u8 = 5;
+pub const ANY_NULL: u8 = torajs_abi::AnySlotTag::Null as u8;
+pub const ANY_BOOL: u8 = torajs_abi::AnySlotTag::Bool as u8;
+pub const ANY_I64: u8 = torajs_abi::AnySlotTag::I64 as u8;
+pub const ANY_F64: u8 = torajs_abi::AnySlotTag::F64 as u8;
+pub const ANY_HEAP: u8 = torajs_abi::AnySlotTag::Heap as u8;
+pub const ANY_UNDEF: u8 = torajs_abi::AnySlotTag::Undef as u8;
 
 /// `STR` heap type_tag — used by [`crate::hash`] and [`crate::eq`] to
 /// detect string keys for byte-content hashing / comparison vs the
 /// pointer-identity fallback for other heap types.
-pub const TAG_STR: u16 = 0;
+pub const TAG_STR: u16 = torajs_abi::Tag::Str as u16;
 
 /// `BigInt` heap type_tag (mirror of `torajs-bigint::layout::TAG_BIGINT`,
 /// narrow-ABI constant replication same as [`TAG_STR`]). BigInt keys
 /// compare by value under SameValueZero (§7.2.10), so [`crate::hash`] /
 /// [`crate::eq`] need the sign-and-magnitude layout below.
-pub const TAG_BIGINT: u16 = 10;
+pub const TAG_BIGINT: u16 = torajs_abi::Tag::BigInt as u16;
 
 /// Offset of the BigInt `sign` u32 (0 = non-negative, 1 = negative).
 pub const BIGINT_SIGN_OFF: usize = 8;
@@ -83,7 +83,7 @@ pub const BIGINT_WORDS_OFF: usize = 16;
 /// Header flag of a Map created for a `Map<K, number>` binding: its
 /// values stay numbers or undefined (`crate::value_lane`). Mirror of
 /// `torajs_rc::FLAG_MAP_VALUES_NUMBER` (bit 10, Map-private).
-pub const FLAG_MAP_VALUES_NUMBER: u16 = 1 << 10;
+pub const FLAG_MAP_VALUES_NUMBER: u16 = torajs_abi::FLAG_MAP_VALUES_NUMBER;
 
 /// Initial `entries[]` capacity at create.
 pub const MAP_ENTRIES_INITIAL: u32 = 8;
@@ -184,8 +184,8 @@ pub const MAP_PROPS_OFF: usize = 48;
 /// `STR_LEN_OFF` mirror (Str layout — for hash_bytes / eq in later
 /// sub-steps). Hardcoded duplicate of torajs-str — same dep-avoidance
 /// pattern torajs-dynobj uses.
-pub const STR_LEN_OFF: usize = 8;
-pub const STR_DATA_OFF: usize = 16;
+pub const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
+pub const STR_DATA_OFF: usize = torajs_abi::str::STR_DATA_OFF;
 
 /// Cast a `*mut c_void` heap pointer to a `*mut Map`.
 ///

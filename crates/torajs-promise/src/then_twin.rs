@@ -44,10 +44,10 @@ use crate::settled_form::{converts, other_width};
 use crate::then_box::{box_settled, unbox_settled};
 
 /// AnySlotTag indices, as `__torajs_anyv_unbox_tag` reports them.
-const TAG_BOOL: i64 = 1;
-const TAG_I64: i64 = 2;
-const TAG_F64: i64 = 3;
-const TAG_HEAP: i64 = 4;
+const TAG_BOOL: i64 = torajs_abi::AnySlotTag::Bool as i64;
+const TAG_I64: i64 = torajs_abi::AnySlotTag::I64 as i64;
+const TAG_F64: i64 = torajs_abi::AnySlotTag::F64 as i64;
+const TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 /// The boxed adapters read up to 8 argument slots unconditionally —
 /// mirror of torajs-core `ssa_lower_boxed_entry::MAX_BOXED_PARAMS`.

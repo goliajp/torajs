@@ -28,7 +28,7 @@ use crate::member_get_layout::CLOSURE_PROPS_OFF;
 
 /// `DYNOBJ_HDR_FLAG_NULL_PROTO` mirror (torajs-dynobj layout, header
 /// flag bit 6) — an `Object.create(null)` shape has no parent at all.
-const DYNOBJ_HDR_FLAG_NULL_PROTO: u16 = 1 << 6;
+const DYNOBJ_HDR_FLAG_NULL_PROTO: u16 = torajs_abi::dynobj::DYNOBJ_HDR_FLAG_NULL_PROTO;
 
 unsafe extern "C" {
     /// torajs-meta — a struct cell's class prototype (`__proto_<C>`),

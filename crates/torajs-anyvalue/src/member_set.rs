@@ -106,8 +106,8 @@ unsafe fn refuse_set(throw_on_refusal: bool) -> i64 {
 /// See module doc. `hint` carries the compile-time member-name
 /// Str-cell payload offsets — mirror of `struct_probe.rs` (the key is
 /// a live Str cell; blade 7 reads its bytes to resolve the accessor).
-pub(crate) const STR_LEN_OFF: usize = 8;
-pub(crate) const STR_DATA_OFF: usize = 16;
+pub(crate) const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
+pub(crate) const STR_DATA_OFF: usize = torajs_abi::str::STR_DATA_OFF;
 
 // §10.1.9.2 OrdinarySet chain walk + the DynObj own-entry write live
 // in [`crate::member_set_dynobj`] (rotation 354 file-size split); the

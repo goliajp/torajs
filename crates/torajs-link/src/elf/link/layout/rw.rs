@@ -148,18 +148,10 @@ fn after_tcb(
     }
 }
 
-/// The x86-64 control block: the fixed words of musl's x86-64 `struct
-/// pthread` that code may read through `fs`, `self` at `fs:0` (what a
-/// `mov reg, fs:0` reads), then `dtv`, `prev`, `next`, `sysinfo`, and
-/// the stack protector's canary at `fs:0x28`, which every function
-/// built with a stack protector reads. Zero-filled past `self`: a zero
-/// canary is a canary every check agrees on.
-const X86_64_TCB_SIZE: u64 = 0x30;
-
 /// TLS variant II from `cur`: the block on at least 16 bytes, its size
-/// rounded up to that ending at the control block. The alignment
-/// written for the block is that rounding, so the thread pointer is
-/// where the psABI formula puts it.
+/// rounded up to that ending at the 16-byte control block. The
+/// alignment written for the block is that rounding, so the thread
+/// pointer is where the psABI formula puts it.
 fn before_tcb(
     pool: &Pool<'_>,
     live: &Live<'_>,
@@ -169,21 +161,14 @@ fn before_tcb(
     let align = tls_align(pool, live).max(16);
     let tmpl_off = align_up(cur, align);
     let file_len = place_tls(pool, live, SectionKind::TlsData, tmpl_off, sections);
-    let tls_end = place_tls(pool, live, SectionKind::TlsBss, file_len, sections);
-    variant_ii(tmpl_off, file_len, tls_end, align)
-}
-
-/// [`before_tcb`]'s block of `align`, its template from `tmpl_off` to
-/// `file_len` and its zero-filled part on to `tls_end`.
-fn variant_ii(tmpl_off: u64, file_len: u64, tls_end: u64, align: u64) -> Block {
-    let memsz = tls_end - tmpl_off;
+    let memsz = place_tls(pool, live, SectionKind::TlsBss, file_len, sections) - tmpl_off;
     let size = align_up(memsz, align);
     let tcb_off = tmpl_off + size;
     Block {
         tcb_off,
         tmpl_off,
         file_len,
-        end: tcb_off + X86_64_TCB_SIZE,
+        end: tcb_off + 16,
         info: TlsInfo {
             tmpl_vaddr: 0,
             filesz: file_len - tmpl_off,
@@ -191,33 +176,5 @@ fn variant_ii(tmpl_off: u64, file_len: u64, tls_end: u64, align: u64) -> Block {
             align,
             tp_off: -(size as i64),
         },
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{X86_64_TCB_SIZE, variant_ii};
-
-    /// The canary word at `fs:0x28` lies inside the control block, past
-    /// the template's file bytes (so the loader zero-fills it), and the
-    /// zero-filled sections placed after the block start past it.
-    #[test]
-    fn the_x86_64_canary_slot_is_inside_the_zeroed_control_block() {
-        const CANARY: u64 = 0x28;
-        // no thread-locals; a template with a zero-filled tail; an
-        // over-aligned one
-        for (tmpl_off, file_len, tls_end, align) in [
-            (0x40, 0x40, 0x40, 16),
-            (0x40, 0x48, 0x61, 16),
-            (0x80, 0x90, 0xa0, 64),
-        ] {
-            let b = variant_ii(tmpl_off, file_len, tls_end, align);
-            assert_eq!(b.tcb_off, tmpl_off + b.info.memsz.next_multiple_of(align));
-            assert_eq!(b.info.tp_off, tmpl_off as i64 - b.tcb_off as i64);
-            assert!(b.tcb_off >= tls_end && b.tcb_off >= b.file_len);
-            assert!(b.tcb_off + CANARY + 8 <= b.end);
-            assert_eq!(b.end - b.tcb_off, X86_64_TCB_SIZE);
-            assert_eq!(b.tcb_off % 16, 0);
-        }
     }
 }

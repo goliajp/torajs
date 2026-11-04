@@ -51,7 +51,7 @@ unsafe extern "C" {
 }
 
 /// Arr cell length slot — mirror of torajs-arr `layout::ARR_LEN_OFF`.
-const ARR_LEN_OFF: usize = 8;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 const CTORANY_SLOTS: usize = 512;
 const CTORANY_MASK: u64 = CTORANY_SLOTS as u64 - 1;

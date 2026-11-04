@@ -28,18 +28,18 @@ unsafe extern "C" {
 
 /// Tag ssa_lower emits for NaN-boxed heap pointers (mirrors
 /// `ANY_TAG_HEAP = 4`).
-const ANY_TAG_HEAP: i64 = 4;
+const ANY_TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 /// `VALUE_NULL` — the whole bit pattern, per `nanbox`'s table.
-const ANY_VALUE_NULL: i64 = 0x2;
+const ANY_VALUE_NULL: i64 = torajs_abi::nanbox::VALUE_NULL as i64;
 /// `crate::Tag` numeric values (stable ABI per the assert_eq! suite
 /// in `lib.rs`).
-const TAG_ARR: u16 = 2;
-const TAG_PROXY: u16 = 26;
+const TAG_ARR: u16 = torajs_abi::Tag::Arr as u16;
+const TAG_PROXY: u16 = torajs_abi::Tag::Proxy as u16;
 /// Proxy cell: `{ header:8 | target:8 | handler:8 }`.
 const PROXY_TARGET_OFF: usize = 8;
 const PROXY_HANDLER_OFF: usize = 16;
 /// Universal heap header: type tag u16 @ +4.
-const HDR_TYPE_TAG_OFF: usize = 4;
+const HDR_TYPE_TAG_OFF: usize = torajs_abi::HEADER_TAG_OFF;
 
 /// A proxy-of-a-proxy chain is finite (ProxyCreate rejects a revoked
 /// target), but the walk is bounded anyway — a stack overflow is a

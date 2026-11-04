@@ -151,7 +151,7 @@ impl LowerCtx<'_> {
     /// index of it be absent? Emitted before the loop so the body's
     /// branch is a register test on a loop-invariant value.
     pub(crate) fn emit_hof_sparse_probe(&mut self, arr: ValueId) -> ValueId {
-        self.emit_arr_index_mop_probe(arr, torajs_rc::FLAG_ARR_SPARSE_TAIL)
+        self.emit_arr_index_mop_probe(arr, torajs_abi::FLAG_ARR_SPARSE_TAIL)
     }
 
     /// An element read straight out of an `Arr<Any>` slot, with a slot
@@ -222,9 +222,9 @@ impl LowerCtx<'_> {
         // Header word is `[refcount u32 | tag u16 | flags u16]`, so a
         // flags bit N sits at bit 48+N of the I64 load.
         const FLAGS_SHIFT: u32 = 48;
-        let any_mask = ((torajs_rc::FLAG_ARR_EXOTIC_INDEX | extra) as i64) << FLAGS_SHIFT;
+        let any_mask = ((torajs_abi::FLAG_ARR_EXOTIC_INDEX | extra) as i64) << FLAGS_SHIFT;
         let holey =
-            ((torajs_rc::FLAG_ARR_ANY | torajs_rc::FLAG_ARR_ANY_HOLEY) as i64) << FLAGS_SHIFT;
+            ((torajs_abi::FLAG_ARR_ANY | torajs_abi::FLAG_ARR_ANY_HOLEY) as i64) << FLAGS_SHIFT;
         let hdr = self.f.append_inst(
             self.cur_block,
             InstKind::Load(Type::I64, Operand::Value(arr), 0),

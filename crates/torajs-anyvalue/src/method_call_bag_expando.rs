@@ -33,11 +33,11 @@ unsafe extern "C" {
 /// ANY_TAG of a heap-cell payload — mirror of torajs-core
 /// `ssa_lower.rs`'s ANY_HEAP. Only this tag's payload bits are a
 /// pointer; reading any other slot as one is a wild deref.
-const ANY_HEAP_TAG: u64 = 4;
+const ANY_HEAP_TAG: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
 /// ANY_TAG of an accessor pair — mirror of torajs-core
 /// `ssa_lower_accessor.rs::ANY_ACCESSOR_TAG`.
-const ANY_ACCESSOR_TAG: u64 = 6;
+const ANY_ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// Whether a call against this cell shape must consult the own bag
 /// first — every shape [`expando_props_off`] knows a slot for except

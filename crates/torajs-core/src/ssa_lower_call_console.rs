@@ -57,7 +57,7 @@ fn lower_single_arg(ctx: &mut LowerCtx<'_>, method: &'static str, arg_id: ExprId
     let cur_block = ctx.cur_block;
     // RFC 20260725-fallthrough-return knife 3 — a `void` / `undefined`
     // typed value carries no slot of its own (it lands on the default
-    // I64 slot), so the dispatch table below reached its `print_i64`
+    // I64 slot), so the dispatch table below reached its `__torajs_print_i64`
     // catch-all and printed `0`. The statement-level fast path has a
     // checker-type gate for exactly this (`lower_top_stmt`), which is
     // why only the in-function form diverged: `const v = g();

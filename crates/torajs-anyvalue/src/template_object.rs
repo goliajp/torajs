@@ -35,7 +35,7 @@ unsafe extern "C" {
     fn __torajs_str_drop(s: *mut c_void);
 }
 
-const ANY_HEAP_TAG: u64 = 4;
+const ANY_HEAP_TAG: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
 /// Per-site cache — 0 = not built yet. Sites past the cap degrade to
 /// uncached (fresh object per evaluation — slow but correct).

@@ -18,8 +18,8 @@
 //! ## Buffer-sharing constraint
 //!
 //! Uses `torajs_io::__torajs_io_putc_out` per-byte (v0.7-A3 Step 14-b cutover from libc `putchar`) to share the
-//! stdio stdout buffer with still-IR-emitted `print_i64` / `print_f64`
-//! / `print_bool` (scalar variants). Same rationale + constraint as
+//! stdio stdout buffer with still-IR-emitted `__torajs_print_i64` / `__torajs_print_f64`
+//! / `__torajs_print_bool` (scalar variants). Same rationale + constraint as
 //! `torajs-str::print::__torajs_str_print`.
 //!
 //! ## T-13.5 deque-aware

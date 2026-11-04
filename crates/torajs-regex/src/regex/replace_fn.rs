@@ -52,8 +52,8 @@ type BoxedEntry = unsafe extern "C" fn(*mut c_void, *const u64, i64) -> u64;
 /// promoted callback declares `__this` first; §22.2.6.11 step 14.j
 /// runs the replacer with an undefined receiver, so the boxed walk
 /// seeds argv[0] undefined and shifts the spec args up by one.
-const CLOSURE_FLAGS_OFF: usize = 6;
-const FLAG_CLOSURE_RECV_FIRST: u16 = 1 << 12;
+const CLOSURE_FLAGS_OFF: usize = torajs_abi::HEADER_FLAGS_OFF;
+const FLAG_CLOSURE_RECV_FIRST: u16 = torajs_abi::FLAG_CLOSURE_RECV_FIRST;
 
 /// Minimum argv slot count handed to the boxed entry — the boxed
 /// wrapper reads exactly its callee's declared-param count of slots,
@@ -64,9 +64,9 @@ const BOXED_ARGV_MIN: usize = 16;
 
 /// AnySlotTag values mirrored from `__torajs_anyv_box_from_pair`'s
 /// contract (torajs-anyvalue/nanbox_encode.rs).
-const TAG_I64: i64 = 2;
-const TAG_HEAP: i64 = 4;
-const TAG_UNDEF: i64 = 5;
+const TAG_I64: i64 = torajs_abi::AnySlotTag::I64 as i64;
+const TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
+const TAG_UNDEF: i64 = torajs_abi::AnySlotTag::Undef as i64;
 
 /// The boxed lane's invoke strategy — §22.2.6.11 step 14.j's full
 /// «matched, p1..pn, position, string, groups» argv over the closure's
