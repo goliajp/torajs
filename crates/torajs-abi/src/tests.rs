@@ -66,13 +66,11 @@ fn shared_flag_bits_and_colors() {
 
 #[test]
 fn tag_private_flags_avoid_shared_header_fields() {
-    // RFC 20260713-defprop-residual-cluster chunk A: the color
-    // field (bits 13-14) paints EVERY tag when the cycle
-    // collector buffers a candidate — a tag-private flag placed
-    // there reads back as set after a Purple paint (an Arr looked
-    // length-locked, a Closure looked name/length-deleted). No
-    // flag, tag-private or not, may overlap COLOR_MASK or
-    // FLAG_BUFFERED.
+    // the color field (bits 13-14) paints EVERY tag when the cycle
+    // collector buffers a candidate — a tag-private flag placed there
+    // reads back as set after a Purple paint (an Arr would look
+    // length-locked, a Closure name/length-deleted). No flag,
+    // tag-private or not, may overlap COLOR_MASK or FLAG_BUFFERED.
     let shared = COLOR_MASK | FLAG_BUFFERED;
     for f in [
         FLAG_SPLIT_BLOCK,

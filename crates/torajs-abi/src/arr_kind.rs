@@ -1,10 +1,10 @@
 //! Array element-kind field (Tag::Arr only) — `HeapHeader.flags`
 //! bits 10-12.
 //!
-//! Any-dynamic-access RFC (20260704) — a typed `Array<T>`'s element
-//! representation (raw i64 / raw f64 / raw bool / heap pointer) lives
-//! only in SSA static types; once the array crosses into the `any`
-//! world (`anyv_box_from_pair(ANY_HEAP, arr)`), every runtime consumer
+//! A typed `Array<T>`'s element representation (raw i64 / raw f64 /
+//! raw bool / heap pointer) lives only in SSA static types; once the
+//! array crosses into the `any` world
+//! (`anyv_box_from_pair(ANY_HEAP, arr)`), every runtime consumer
 //! (print, index-get, drop walker) is blind. This 3-bit field makes
 //! the array self-describing — the V8 ElementsKind shape
 //! (PACKED_SMI / PACKED_DOUBLE / PACKED elements, same taxonomy).
@@ -13,7 +13,7 @@
 //! typed-arr→Any boxing boundary — NOT at alloc (alloc stays
 //! kind-blind; arrays that never cross into `any` never pay the
 //! write). [`ARR_KIND_UNSET`] (0) therefore means "never crossed" and
-//! consumers fall back to their pre-RFC behaviour.
+//! consumers fall back to reading the cell without a recorded kind.
 //!
 //! `Array<Any>` ([`crate::FLAG_ARR_ANY`]) is already self-describing
 //! via its NaN-box slots — consumers check FLAG_ARR_ANY first; this

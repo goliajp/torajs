@@ -3,14 +3,13 @@
 
 /// Bit position of the 2-bit cycle-collector color field.
 ///
-/// Moved from 3 to 13 (RFC 20260706 chunk 573): the old bits 3-4
-/// overlapped `FLAG_ARR_ANY` / `FLAG_FROZEN` behind a "use sites
-/// are disjoint" assumption that did NOT hold for FROZEN — the
-/// collector colors declared-class instances, and `Object.freeze`
-/// marks those too, so buffering a frozen obj Purple (bit 4) and
-/// scanning it back Black cleared the freeze marker (probe: store
-/// after `Bun.gc` wrote through, bun throws). Bits 13-14 are free
-/// across every tag (bit 15 stays spare).
+/// Bits 13-14 rather than 3-4: bits 3-4 would overlap `FLAG_ARR_ANY` /
+/// `FLAG_FROZEN` behind a "use sites are disjoint" assumption that does
+/// NOT hold for FROZEN — the collector colors declared-class instances,
+/// and `Object.freeze` marks those too, so buffering a frozen obj Purple
+/// (bit 4) and scanning it back Black would clear the freeze marker and
+/// let a later store to the frozen object go through. Bits 13-14 are
+/// free across every tag (bit 15 stays spare).
 pub const COLOR_SHIFT: u16 = 13;
 /// Mask covering both color bits.
 pub const COLOR_MASK: u16 = 0b11 << COLOR_SHIFT;
