@@ -23,7 +23,7 @@ thread_local! {
 /// What the round's admissions let stand behind a class type besides
 /// the classes the crossings name.
 #[derive(Debug, Clone, Copy)]
-struct Flags {
+pub(crate) struct Flags {
     /// the program declares a class: without one no store is keyed by
     /// a class, and nothing is noted
     active: bool,
@@ -50,6 +50,29 @@ impl Flags {
     fn open(&self) -> bool {
         self.any_into_class || self.methods || (self.object_into_class && self.into_object)
     }
+
+    /// What either of `self` and `other` lets stand behind a class type.
+    pub(crate) fn or(self, other: Flags) -> Flags {
+        Flags {
+            active: self.active,
+            any_into_class: self.any_into_class || other.any_into_class,
+            object_into_class: self.object_into_class || other.object_into_class,
+            into_object: self.into_object || other.into_object,
+            methods: self.methods || other.methods,
+        }
+    }
+}
+
+/// Put `flags` back as the round's, answering what was noted until
+/// now: a comparison that admits nothing (`class_crossing::quiet`), or
+/// a union member that does not take the value, notes nothing.
+pub(crate) fn replace(flags: Flags) -> Flags {
+    FLAGS.replace(flags)
+}
+
+/// The round's flags as noted so far.
+pub(crate) fn flags() -> Flags {
+    FLAGS.get()
 }
 
 /// Note what the admission of `from` into `to` (an assignment, or a cast)

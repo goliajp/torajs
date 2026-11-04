@@ -24,7 +24,7 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 
-use super::{NOTES, TABLE, class_leaf, class_of, crossing};
+use super::{NOTES, TABLE, class_leaf, class_of, crossing, mark, put};
 use crate::check::Type;
 use crate::check_assignable::class_open::slot;
 
@@ -99,24 +99,24 @@ pub(crate) fn union_fits<'t>(
     members: impl IntoIterator<Item = &'t Type>,
     mut fits: impl FnMut(&Type) -> bool,
 ) -> bool {
-    let before = NOTES.with(|n| n.borrow().clone());
-    let mut taken = None;
-    let mut refused = before.clone();
+    let before = mark();
+    let (mut taken, mut refused) = (None, before.clone());
     for m in members {
         let ok = fits(m);
-        let after = NOTES.with(|n| n.replace(before.clone()));
+        let after = put(before.clone());
         if !ok {
-            refused.crossings.extend(after.crossings);
-            refused.missing.extend(after.missing);
-        } else if after.crossings == before.crossings {
-            NOTES.with(|n| *n.borrow_mut() = after);
+            refused.0.crossings.extend(after.0.crossings);
+            refused.0.missing.extend(after.0.missing);
+            refused.1 = refused.1.or(after.1);
+        } else if after.0.crossings == before.0.crossings {
+            put(after);
             return true;
         } else if taken.is_none() {
             taken = Some(after);
         }
     }
     let fit = taken.is_some();
-    NOTES.with(|n| *n.borrow_mut() = taken.unwrap_or(refused));
+    put(taken.unwrap_or(refused));
     fit
 }
 
@@ -124,9 +124,9 @@ pub(crate) fn union_fits<'t>(
 /// admits nothing (a binding narrowed to the members its value fits),
 /// with whatever it notes dropped.
 pub(crate) fn quiet<R>(f: impl FnOnce() -> R) -> R {
-    let before = NOTES.with(|n| n.borrow().clone());
+    let before = mark();
     let r = f();
-    NOTES.with(|n| *n.borrow_mut() = before);
+    put(before);
     r
 }
 

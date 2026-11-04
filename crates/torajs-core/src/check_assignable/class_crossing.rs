@@ -87,6 +87,26 @@ pub(crate) fn begin_round() {
     NOTES.with(|n| *n.borrow_mut() = Notes::default());
 }
 
+/// What the round has noted so far: the crossings, and what may stand
+/// behind a class type besides them (`class_open`).
+type Mark = (Notes, super::class_open::Flags);
+
+fn mark() -> Mark {
+    (
+        NOTES.with(|n| n.borrow().clone()),
+        super::class_open::flags(),
+    )
+}
+
+/// Put `mark` back as what the round has noted, answering what it
+/// replaces.
+fn put(mark: Mark) -> Mark {
+    (
+        NOTES.with(|n| n.replace(mark.0)),
+        super::class_open::replace(mark.1),
+    )
+}
+
 /// The class a placeholder names, without its type arguments.
 fn class_of(t: &Type) -> Option<&str> {
     let Type::ClassRef(c) = t else { return None };
