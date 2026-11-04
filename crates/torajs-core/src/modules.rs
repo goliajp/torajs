@@ -92,7 +92,7 @@ pub fn resolve_imports(
 ) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
     let (files, builtin_exprs) =
         dyn_body::resolve(ast, |ast, off| walk(ast, base_dir, entry, conditions, off))?;
-    crate::ast::lower_builtin_wrapper_calls(ast, &builtin_exprs)?;
+    crate::ast::lower_builtin_wrapper_calls(ast, &builtin_exprs);
     Ok(files)
 }
 

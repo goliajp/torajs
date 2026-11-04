@@ -50,13 +50,19 @@ use objects::Object;
 /// The runtime call a wrapper stands for: its namespace and method.
 type Target = (String, String);
 
-pub fn lower_builtin_wrapper_calls(
-    ast: &mut Ast,
-    builtin_exprs: &[Range<usize>],
-) -> Result<(), String> {
-    let inlined = aliases::inline(ast, builtin_exprs);
+pub fn lower_builtin_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
+    // a program that imports no built-in module skips the whole rewrite
+    if builtin_exprs.is_empty() {
+        return;
+    }
+    lower_imported(ast, builtin_exprs);
+}
+
+#[inline(never)]
+fn lower_imported(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
+    let aliases = aliases::inline(ast, builtin_exprs);
     lower_wrapper_calls(ast, builtin_exprs);
-    aliases::finish(ast, &inlined)
+    aliases::drop_unread(ast, &aliases);
 }
 
 fn lower_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
@@ -291,7 +297,7 @@ fn drop_stmts(ast: &mut Ast, gone: &[bool]) {
 /// whose reference resolves to the top level, with that name. The
 /// arena also holds the expressions of module copies no statement
 /// reaches; the walk never sees them.
-fn top_sites(ast: &Ast, names: &HashSet<String>) -> Vec<(ExprId, String)> {
+pub(super) fn top_sites(ast: &Ast, names: &HashSet<String>) -> Vec<(ExprId, String)> {
     (ast.stmts.iter())
         .flat_map(|s| foreign_ref_sites(ast, s, names))
         .filter_map(|e| match ast.get_expr(e) {
@@ -302,19 +308,19 @@ fn top_sites(ast: &Ast, names: &HashSet<String>) -> Vec<(ExprId, String)> {
 }
 
 /// Where each node sits in its parent, as far as the rewrite asks.
-struct Shape {
-    callees: HashSet<ExprId>,
+pub(super) struct Shape {
+    pub(super) callees: HashSet<ExprId>,
     /// A member access's receiver → the access.
-    member_of: HashMap<ExprId, ExprId>,
+    pub(super) member_of: HashMap<ExprId, ExprId>,
     writes: HashSet<ExprId>,
     /// The receiver of a member or index access something writes. A
     /// compound or logical assignment reads a copy of its target that
     /// shares the receiver, so the receiver is what says it.
-    written_receivers: HashSet<ExprId>,
+    pub(super) written_receivers: HashSet<ExprId>,
 }
 
 impl Shape {
-    fn of(ast: &Ast) -> Shape {
+    pub(super) fn of(ast: &Ast) -> Shape {
         let mut shape = Shape {
             callees: HashSet::new(),
             member_of: HashMap::new(),
@@ -343,7 +349,7 @@ impl Shape {
         shape
     }
 
-    fn written(&self, site: ExprId) -> bool {
+    pub(super) fn written(&self, site: ExprId) -> bool {
         self.writes.contains(&site)
     }
 

@@ -351,26 +351,34 @@ mod tests {
     }
 
     #[test]
-    fn a_process_namespace_object_read_as_a_value_is_rejected() {
+    fn a_process_namespace_object_read_as_a_value_is_kept() {
         for (tag, read) in [
-            ("pwrite", "p.platform = \"x\";"),
             ("ptypeof", "console.log(typeof p);"),
             ("pkeys", "console.log(Object.keys(p).length);"),
             ("parg", "function f(o: any) { return o; }\nf(p);"),
             ("pclosure", "const g = () => p;\ng();"),
         ] {
             let src = format!("import * as p from \"node:process\";\n{read}\n");
-            let err = resolved(tag, &src).err().unwrap_or_default();
-            assert!(err.contains("namespace import `p`"), "{tag}: {err}");
+            let (_, lets, _) = linked(tag, &src);
+            assert!(lets.contains(&"p".to_string()), "{tag}: {lets:?}");
         }
         // its member reads and calls are not reads of the object
         let src = "import * as p from \"process\";\n\
                    console.log(p.platform, p.argv.length, p.cwd(), p.default.platform);\n";
-        assert!(resolved("pmembers", src).is_ok());
+        let (_, lets, _) = linked("pmembers", src);
+        assert_eq!(lets, Vec::<String>::new());
     }
 
     #[test]
     fn a_process_import_keeps_what_it_cannot_inline() {
+        // a write through the namespace object keeps the object, and with
+        // it the bindings its fields hold
+        let (_, lets, _) = linked(
+            "pwrite",
+            "import * as p from \"node:process\";\np.platform = \"x\";\n",
+        );
+        assert!(lets.contains(&"p".to_string()), "{lets:?}");
+        assert!(lets.contains(&"platform".to_string()), "{lets:?}");
         // a parameter of the same name is its own
         let (_, lets, bare) = linked(
             "pshadow",

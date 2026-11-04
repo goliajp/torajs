@@ -436,7 +436,9 @@ pub(crate) use lift_arrow_fns::{
     method_owner_is_in_chain, retag_field_fn_ann, rewrite_this_in_ann,
 };
 pub use module_ns_members::desugar_module_ns_members;
-pub use module_passes::{lower_builtin_wrapper_calls, rename_user_main, unwrap_exports};
+pub use module_passes::{
+    inject_process, lower_builtin_wrapper_calls, rename_user_main, unwrap_exports,
+};
 pub(crate) use named_eval::collect_named_eval_positions;
 pub use namedfn_this_value::promote_this_fn_values;
 pub use nested_fns::desugar_nested_fns;
@@ -449,8 +451,7 @@ pub use optchain_call::{desugar_optchain_calls, distribute_spelled_callees};
 pub use prop_key::{GenericStructDecls, PropKey, literal_prop_key, number_prop_key};
 pub use prop_key_mangle::{mangle_key, unmangle_key};
 pub use prototype_call::desugar_prototype_call;
-pub use readonly_globals::resolve_readonly_global_writes;
-pub use readonly_globals::resolve_readonly_ns_prop_writes;
+pub use readonly_globals::{resolve_readonly_global_writes, resolve_readonly_ns_prop_writes};
 pub(crate) use regex_bound_name::toplevel_regex_literal;
 pub use regex_replace_inline::analyze_regex_replace_inline;
 pub use regex_result_props::analyze_regex_result_props;

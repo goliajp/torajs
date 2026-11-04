@@ -141,6 +141,9 @@ pub(crate) fn run_ast_prelude(ast: &mut ast::Ast) -> Result<(), ()> {
     // Web Crypto's `crypto` object: a class over two runtime kernels,
     // injected only for a program that reads the name.
     ast::inject_crypto(ast);
+    // `process` read as a value: an object over the members the
+    // lowering knows, injected only for a program that reads one
+    ast::inject_process(ast);
     // RFC 20260805-async-fn-state-machine blades 1-2: an async function
     // suspends at its first await — the body becomes a generator driven
     // by a promise. Before `hoist_gen_fn_exprs`, which lifts the

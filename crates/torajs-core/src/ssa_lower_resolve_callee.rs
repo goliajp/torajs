@@ -126,10 +126,9 @@ impl<'a> LowerCtx<'a> {
                         other => panic!("ssa-lower: unknown process method `{other}`"),
                     };
                 }
-                /* T-03 (v0.3.0) — process.{stdout, stderr}.write(s)
-                 * and process.stdin.read(). The receiver here is a
-                 * Member, not an Ident, so dispatch on the inner
-                 * Member shape. */
+                /* T-03 (v0.3.0) — process.{stdout, stderr}.write(s).
+                 * The receiver here is a Member, not an Ident, so
+                 * dispatch on the inner Member shape. */
                 if let Expr::Member {
                     obj: inner_obj,
                     name: inner_name,

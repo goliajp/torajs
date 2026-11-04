@@ -15,12 +15,9 @@
 //! - **v0.3 #3** — `process.env.<NAME>` → `__torajs_process_getenv`
 //!   with the property name interned as a `Str` literal; the receiver
 //!   `process.env` is never lowered.
-//! - `process.env`, `process.stdout`, `process.stderr` and
-//!   `process.stdin` have no value of their own: they are lowered only
-//!   as the receiver of the shapes above and of the `write` / `read`
-//!   calls, `typeof` answers them statically ([`typeof_member`]), and
-//!   any other read of one is rejected at compile time rather than
-//!   standing in a value that reads wrong.
+//! - `process` and its `env` / `stdout` / `stderr` / `stdin` read as a
+//!   value were rewritten to the injected process object before
+//!   lowering (`ast::inject_process`).
 //!
 //! Returns `Some(op)` on hit; `None` on miss. Sibling tries each
 //! arm in source order and falls through the chain.
@@ -63,13 +60,6 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Opti
                 .append_inst(cur_block, InstKind::Call(f, Vec::new()), Type::F64, None);
             return Some(Operand::Value(v));
         }
-        if is_process(n) && valueless_member(name) {
-            panic!(
-                "ssa-lower: `process.{name}` as a value is not supported yet; \
-                 only `process.env.NAME`, `process.stdout.write(s)`, \
-                 `process.stderr.write(s)` and `process.stdin.read()` are"
-            );
-        }
     }
     if let Expr::Member {
         obj: inner_obj,
@@ -90,19 +80,4 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Opti
         return Some(Operand::Value(v));
     }
     None
-}
-
-/// The members of `process` that exist only as the receiver of a
-/// shape the lowering knows.
-fn valueless_member(name: &str) -> bool {
-    matches!(name, "env" | "stdout" | "stderr" | "stdin")
-}
-
-/// `typeof process.<member>` for a member with no value of its own.
-pub(crate) fn typeof_member(ctx: &LowerCtx<'_>, expr: ExprId) -> Option<&'static str> {
-    let Expr::Member { obj, name } = ctx.ast.get_expr(expr) else {
-        return None;
-    };
-    let on_process = matches!(ctx.ast.get_expr(*obj), Expr::Ident(n) if is_process(n));
-    (on_process && valueless_member(name)).then_some("object")
 }
