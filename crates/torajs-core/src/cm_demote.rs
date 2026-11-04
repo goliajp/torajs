@@ -91,11 +91,14 @@ pub(crate) fn record_speculative_rewrite(
 /// through the primitive method surface (`Number.prototype.toString`,
 /// `String.prototype.toString`, `Boolean.prototype.toString`) which
 /// the interception arms in `ssa_lower_call_universal_methods` are
-/// already wired for.
+/// already wired for. A host namespace object (`process`,
+/// `process.stdout`) is no instance of any class either: a class of the
+/// program owning `cwd` or `write` must not take `process.cwd()`.
 fn is_builtin_container_ty(t: &Type) -> bool {
     matches!(
         t,
-        Type::Map(..)
+        Type::Object(_)
+            | Type::Map(..)
             | Type::Set
             | Type::WeakMap
             | Type::WeakSet
