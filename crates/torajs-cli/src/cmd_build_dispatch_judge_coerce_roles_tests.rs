@@ -8,7 +8,7 @@ use torajs_core::ssa::Module;
 use torajs_core::{check, lexer, parser, ssa_lower};
 
 use crate::cmd_build_dispatch_judge::MID_CARRIERS;
-use crate::cmd_build_dispatch_judge_coerce_inert::{INERT_HOST, INERT_RUNTIME, listed};
+use crate::cmd_build_dispatch_judge_coerce_inert::{INERT_RUNTIME, listed};
 use crate::cmd_build_dispatch_judge_coerce_roles::{
     FRESH, INSTALLERS, KEYED_WRITERS, READERS_MORE, Role, listed_role,
 };
@@ -62,7 +62,6 @@ fn tables_of(name: &str) -> Vec<&'static str> {
             "INERT_RUNTIME",
             runtime.is_some_and(|x| INERT_RUNTIME.split(' ').any(|e| e == x)),
         ),
-        ("INERT_HOST", INERT_HOST.contains(&name)),
     ]
     .into_iter()
     .filter_map(|(t, hit)| hit.then_some(t))
@@ -97,9 +96,7 @@ fn misfiled(names: &BTreeSet<String>) -> Vec<String> {
 fn every_declared_entry_is_in_exactly_one_table() {
     let m = lower(PROGRAM);
     let declared: BTreeSet<String> = (m.funcs.iter())
-        .filter(|f| {
-            f.blocks.is_empty() && (f.name.starts_with("__torajs_") || f.name.starts_with("print_"))
-        })
+        .filter(|f| f.blocks.is_empty() && f.name.starts_with("__torajs_"))
         .map(|f| f.name.clone())
         .collect();
     assert!(

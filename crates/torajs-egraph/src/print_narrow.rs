@@ -1,7 +1,8 @@
-//! Number printing on a proven-integral f64 — `print_f64(sitofp w)`
-//! with `w` inside ±(2^53 − 1) prints exactly what `print_i64(w)`
-//! prints: an integer-valued double below 1e21 renders as its digits
-//! (§6.1.6.1.20 Number::toString steps 5-6), `sitofp` never mints
+//! Number printing on a proven-integral f64 —
+//! `__torajs_print_f64(sitofp w)` with `w` inside ±(2^53 − 1) prints
+//! exactly what `__torajs_print_i64(w)` prints: an integer-valued
+//! double below 1e21 renders as its digits (§6.1.6.1.20
+//! Number::toString steps 5-6), `sitofp` never mints
 //! `-0`, and 2^53 sits well below 1e21. The rewrite drops the f64
 //! printer — dtoa plus the 10 KB grisu power table — from every
 //! program whose only float is a demoted accumulator's exit bridge
@@ -29,8 +30,8 @@ use torajs_core::ssa::loop_analysis::LoopAnalysis;
 
 /// The f64 printers and their i64 twins, by intrinsic name.
 const PAIRS: [(&str, &str); 2] = [
-    ("print_f64", "print_i64"),
-    ("print_f64_inline", "print_i64_inline"),
+    ("__torajs_print_f64", "__torajs_print_i64"),
+    ("__torajs_print_f64_inline", "__torajs_print_i64_inline"),
 ];
 const MAX_EXACT: i128 = (1i128 << 53) - 1;
 
@@ -224,8 +225,8 @@ mod tests {
     /// the exit edge, f64 print.
     fn sum_loop(k: i64) -> Module {
         let mut m = Module::default();
-        m.funcs.push(decl("print_f64", Type::F64)); // 0
-        m.funcs.push(decl("print_i64", Type::I64)); // 1
+        m.funcs.push(decl("__torajs_print_f64", Type::F64)); // 0
+        m.funcs.push(decl("__torajs_print_i64", Type::I64)); // 1
         let values: Vec<Type> = vec![
             Type::I64,  // %0 sum cell
             Type::I64,  // %1 counter cell

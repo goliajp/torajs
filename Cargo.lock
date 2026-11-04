@@ -565,6 +565,7 @@ dependencies = [
 name = "torajs-io"
 version = "0.1.0"
 dependencies = [
+ "torajs-fmt",
  "torajs-syscall",
 ]
 
@@ -655,13 +656,6 @@ version = "0.1.0"
 [[package]]
 name = "torajs-panic-runtime"
 version = "0.1.0"
-
-[[package]]
-name = "torajs-print"
-version = "0.1.0"
-dependencies = [
- "torajs-fmt",
-]
 
 [[package]]
 name = "torajs-process"
@@ -772,7 +766,6 @@ dependencies = [
  "torajs-num",
  "torajs-panic",
  "torajs-panic-runtime",
- "torajs-print",
  "torajs-process",
  "torajs-promise",
  "torajs-rc",

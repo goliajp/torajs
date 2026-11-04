@@ -14,10 +14,10 @@ use super::closure_face::put_closure_fn_name;
 use super::formatters::{
     __torajs_anyv_struct_print_inline, __torajs_arr_print_any, __torajs_bigint_print_inline,
     __torajs_fn_print_inline, __torajs_inspect_line_reset, __torajs_io_putc_out,
-    __torajs_map_print, __torajs_obj_print_any, __torajs_promise_print,
-    __torajs_regex_print_inline, __torajs_set_print, __torajs_str_print, __torajs_substr_print,
-    __torajs_symbol_print_inline, SUBSTR_VIEW_FLAG, heap_flags, heap_type_tag, print_bool,
-    print_f64, print_i64, put_bytes, put_date_inline, put_f64_inline, put_i64_inline,
+    __torajs_map_print, __torajs_obj_print_any, __torajs_print_bool, __torajs_print_f64,
+    __torajs_print_i64, __torajs_promise_print, __torajs_regex_print_inline, __torajs_set_print,
+    __torajs_str_print, __torajs_substr_print, __torajs_symbol_print_inline, SUBSTR_VIEW_FLAG,
+    heap_flags, heap_type_tag, put_bytes, put_date_inline, put_f64_inline, put_i64_inline,
     put_str_cell_inline, put_str_cell_inline_esc, put_substr_cell_inline,
     put_substr_cell_inline_esc, str_cell_is_bare_key, write_line,
 };
@@ -67,19 +67,19 @@ pub unsafe extern "C" fn __torajs_print_anyv(v: AnyValue) {
     }
     if is_bool(v) {
         // SAFETY: extern fn callable from this no_std-ish module.
-        unsafe { print_bool(as_bool(v)) };
+        unsafe { __torajs_print_bool(as_bool(v)) };
         return;
     }
     if is_int32(v) {
         let n = as_int32(v) as i64;
         // SAFETY: as above.
-        unsafe { print_i64(n) };
+        unsafe { __torajs_print_i64(n) };
         return;
     }
     if is_double(v) {
         let d = as_double(v);
         // SAFETY: as above.
-        unsafe { print_f64(d) };
+        unsafe { __torajs_print_f64(d) };
         return;
     }
     // Step 8c — ShortStr inline-print path. No heap alloc: read the

@@ -49,7 +49,7 @@ unsafe extern "C" {
     // v0.7-A3 Step 14-b — 0-libc buffered stdout writer. Replaces
     // the prior libc `printf` for symbol_print. Shared process-
     // global line buffer with str_print / substr_print / arr_print
-    // / inspect / IR-emitted print_i64/_f64/_bool — no cross-buffer
+    // / inspect / IR-emitted __torajs_print_{i64,f64,bool} — no cross-buffer
     // reordering risk.
     fn __torajs_io_write_out(buf: *const u8, len: u64);
     fn __torajs_io_putc_out(c: i32) -> i32;

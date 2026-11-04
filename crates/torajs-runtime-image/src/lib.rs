@@ -82,7 +82,6 @@ macro_rules! runtime_staticlib_envs {
             "TORAJS_BUFFER_STATICLIB_PATH",
             "TORAJS_WRAPPER_STATICLIB_PATH",
             "TORAJS_ABORT_STATICLIB_PATH",
-            "TORAJS_PRINT_STATICLIB_PATH",
             "TORAJS_FNNAME_STATICLIB_PATH",
             "TORAJS_ANYVALUE_OWN_STATICLIB_PATH",
             "TORAJS_REGEXP_LANE_STATICLIB_PATH",

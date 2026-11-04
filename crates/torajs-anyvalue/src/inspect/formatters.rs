@@ -4,8 +4,8 @@
 //! `tag_dispatch` (`__torajs_print_anyv_inline`) modules.
 //!
 //! Cross-tier symbols resolved at `tr build` link time:
-//! - `print_i64` / `print_f64` / `print_bool` — `libtorajs_print.a`
-//!   (buffered via torajs-io).
+//! - `__torajs_print_i64` / `__torajs_print_f64` /
+//!   `__torajs_print_bool` — `libtorajs_io.a`.
 //! - `__torajs_str_print` — `libtorajs_str.a`.
 //! - `__torajs_str_alloc_pooled` — `libtorajs_str.a`.
 //! - `__torajs_fmt_itoa` / `__torajs_fmt_dtoa` —
@@ -13,7 +13,7 @@
 //!   `torajs-arr::print` uses).
 //! - `__torajs_io_putc_out` — `libtorajs_io.a` (per-byte
 //!   stdout writer; shares the same stdio buffer as the IR-emitted
-//!   `print_*` family).
+//!   `__torajs_print_*` family).
 
 use core::ffi::c_void;
 
@@ -55,9 +55,9 @@ unsafe extern "C" {
     pub(super) fn __torajs_str_alloc_pooled(len: u64) -> *mut u8;
     pub(super) fn __torajs_str_print(s: *const u8);
     pub(super) fn __torajs_substr_print(v: *const u8);
-    pub(super) fn print_i64(n: i64);
-    pub(super) fn print_f64(d: f64);
-    pub(super) fn print_bool(b: bool);
+    pub(super) fn __torajs_print_i64(n: i64);
+    pub(super) fn __torajs_print_f64(d: f64);
+    pub(super) fn __torajs_print_bool(b: bool);
     pub(super) fn __torajs_io_putc_out(c: i32) -> i32;
     // 0-libc decimal — `torajs-fmt`. Mirrors the extern declaration
     // shape `torajs-arr::print` uses (same staticlib provider).

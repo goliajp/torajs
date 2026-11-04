@@ -10,8 +10,9 @@
 //!   `"function"` / `"symbol"` / `"bigint"`).
 //!
 //! - [`any::__torajs_print_anyv`] — `console.log(v)` dispatch.
-//!   Routes to the IR-emitted `print_i64` / `print_f64` /
-//!   `print_bool` and `__torajs_str_print` based on the NaN-box
+//!   Routes to the IR-emitted `__torajs_print_i64` /
+//!   `__torajs_print_f64` / `__torajs_print_bool` and
+//!   `__torajs_str_print` based on the NaN-box
 //!   predicate. Cell case reads the heap header's universal
 //!   `type_tag`; Tag::Str / Tag::Arr / Tag::DynObj / Tag::Date /
 //!   Tag::RegExp / Tag::Promise / Tag::Map / Tag::Set /

@@ -35,7 +35,7 @@ field is authoritative.
 | `slice.rs` | `String.prototype.slice / substring / substr` with ES negative-index normalization |
 | `lookup.rs` | `charCodeAt` / `startsWith` / `endsWith` / `indexOf` / `includes` |
 | `eq.rs` | `===` / `!==` byte-equality, with FLAG_STATIC_LITERAL fast path |
-| `print.rs` | stdout / stderr Str + Substr printing (locked + ordered with print_i64 etc.) |
+| `print.rs` | stdout / stderr Str + Substr printing (locked + ordered with `__torajs_print_i64` etc.) |
 | `literals.rs` | static .rodata Str-shaped globals + their FLAG_STATIC_LITERAL handling |
 | `to_number.rs` | `Number(s)` ES §7.1.4 conversion |
 | `json.rs` | `JSON.stringify` string body (quote escape, octal escape, JSON-specific escapes) |
