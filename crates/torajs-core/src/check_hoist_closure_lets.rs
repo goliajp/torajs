@@ -172,7 +172,7 @@ fn enter_frame(
         }
         // a signature that does not resolve still shadows: the capture
         // names this binding either way, and the declaration reports it
-        let ty = crate::check_type_of_fn::closure_sig(ast, fn_name, &checker.aliases)
+        let ty = crate::check_type_of_fn::closure_sig(ast, fn_name, checker)
             .map_or(Type::Any, |sig| sig.value_ty);
         checker
             .hoisted_closure_lets

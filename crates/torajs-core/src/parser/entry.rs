@@ -8,6 +8,7 @@
 
 use super::*;
 
+mod fresh;
 mod labelled_fn;
 pub(crate) mod synth;
 
@@ -204,57 +205,9 @@ fn parse_goal(
     };
     let taken = std::mem::take(target);
     let mut p = Parser {
-        source,
-        tokens,
-        pos: 0,
-        type_close_peel: 0,
-        type_ann_depth: 0,
-        in_arrow_ret_ann: false,
-        keep_literals: false,
-        pattern_binds_lexically: true,
-        ast: taken,
-        desugar_id: id_offset,
-        generator_fns: std::collections::HashMap::new(),
-        current_class: None,
-        current_class_decl_id: 0,
-        class_stack: Vec::new(),
-        class_body_stmt_depths: Vec::new(),
-        in_instance_field_init: false,
-        field_init_classes: std::collections::HashMap::new(),
-        in_class_heritage: false,
-        in_for_init: false,
-        bare_logical: false,
-        in_gen_class_method: false,
-        gen_recv_minted: false,
-        invalid_target_ids: std::collections::HashSet::new(),
-        in_async_gen: false,
-        in_generator: false,
         in_strict_fn: strict,
-        pending_async_fn_expr: false,
-        static_this_class: None,
-        class_member_declare: false,
-        super_call_allowed: false,
         super_prop_allowed: super_prop_ok,
-        current_class_has_parent: false,
-        synth_classes: Vec::new(),
-        synth_classes_local: Vec::new(),
-        stmt_depth: 0,
-        enums: Default::default(),
-        class_value_aliases: std::collections::HashMap::new(),
-        yield_hoist_buf: Vec::new(),
-        dstra_saw_yield: false,
-        dstra_deferred_rest_ids: std::collections::HashSet::new(),
-        dstra_stepwise_ids: std::collections::HashSet::new(),
-        yield_hoist_allowed: true,
-        in_formal_params: false,
-        await_allowed: true,
-        // The one place the two differ: a program's top level may
-        // top-level-await (module goal) but is not an async body, so a
-        // `await` in a BINDING position here is an ordinary Script-goal
-        // name for `ast::triage_await_idents` to judge by goal.
-        await_reserved: false,
-        script_goal,
-        dialect,
+        ..Parser::fresh(source, tokens, taken, id_offset, (script_goal, dialect))
     };
     let result = p.parse_program();
     // Private `#x` references parse to `__privu_<site>__<raw>`

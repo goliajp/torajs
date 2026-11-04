@@ -217,8 +217,9 @@ impl<'a> Parser<'a> {
             }
         };
         self.pos += 1;
-        if matches!(self.peek(), Token::LParen) {
-            return Ok((PropKey::from(name), self.parse_method_shape_ann()?));
+        if matches!(self.peek(), Token::LParen | Token::Lt) {
+            let ann = self.with_fn_type_params(Self::parse_method_shape_ann)?;
+            return Ok((PropKey::from(name), ann));
         }
         // V3-18 wedge — optional field `field?: T` in a `type X = {...}`
         // declaration. Same modeling as the inline-obj path: optional
@@ -232,8 +233,8 @@ impl<'a> Parser<'a> {
         }
         // `m?(p: T): R` — an optional method is an optional member of
         // the method's fn type
-        if optional && matches!(self.peek(), Token::LParen) {
-            let ann = self.parse_method_shape_ann()?;
+        if optional && matches!(self.peek(), Token::LParen | Token::Lt) {
+            let ann = self.with_fn_type_params(Self::parse_method_shape_ann)?;
             return Ok((PropKey::from(name), format!("__nullable({ann})")));
         }
         match self.peek() {

@@ -35,6 +35,80 @@ impl Parser<'_> {
         ))
     }
 
+    /// `<T, U>(p: T) => R` — a function type with type parameters.
+    /// Enters on `<`.
+    ///
+    /// Each reference to a bound parameter reads as the reserved name
+    /// `__gT<n>` minted for it (`Ast::generic_fn_type_params`), so the encoding
+    /// stays the plain `__fn(..)->(..)` and the checker can still tell
+    /// which lanes one type parameter ties together. Only a parameter
+    /// list followed by `=>` is a generic function type: `<T>((x: T) =>
+    /// T)` groups a type that cannot take type parameters.
+    pub(super) fn parse_generic_fn_type_ann(&mut self) -> Result<String, String> {
+        self.with_fn_type_params(|p| {
+            let (params, _) = p.parse_fn_type_param_list()?;
+            if !matches!(p.peek(), Token::FatArrow) {
+                return Err(format!(
+                    "expected `=>` in generic fn-type, got {:?} at {}",
+                    p.peek(),
+                    p.at()
+                ));
+            }
+            p.pos += 1;
+            let ret = p.parse_type_ann()?;
+            Ok(crate::type_ann_fnsig::fn_type_ann(
+                "__fn",
+                &params.join("|"),
+                &ret,
+            ))
+        })
+    }
+
+    /// Read the `<T, ...>` list a signature may open with, if any, and
+    /// run `body` on the parameter list that follows with the list's
+    /// names bound (see [`Self::parse_generic_fn_type_ann`]). An empty
+    /// list is an error, as TS reports it (TS1098).
+    pub(super) fn with_fn_type_params(
+        &mut self,
+        body: impl FnOnce(&mut Self) -> Result<String, String>,
+    ) -> Result<String, String> {
+        let opens_list = matches!(self.peek(), Token::Lt);
+        let decls = self.parse_type_param_list()?;
+        if opens_list && decls.is_empty() {
+            return Err(format!(
+                "type parameter list cannot be empty at {}",
+                self.at()
+            ));
+        }
+        if !matches!(self.peek(), Token::LParen) {
+            return Err(format!(
+                "expected `(` to open a signature's parameters, got {:?} at {}",
+                self.peek(),
+                self.at()
+            ));
+        }
+        let mark = self.generic_fn_type_params.len();
+        for d in decls {
+            let minted = crate::ast::generic_fn_type_params::mint(
+                &mut self.ast.generic_fn_type_params,
+                &self.ast.source_dunder_idents,
+                &d.name,
+                d.constraint.is_some(),
+            );
+            self.generic_fn_type_params.push((d.name, minted));
+        }
+        let r = body(self);
+        self.generic_fn_type_params.truncate(mark);
+        r
+    }
+
+    /// The reserved name a reference to `name` reads as, when a generic
+    /// function type being read binds it (innermost binding wins).
+    pub(super) fn generic_fn_type_param(&self, name: &str) -> Option<String> {
+        let mut bound = self.generic_fn_type_params.iter().rev();
+        bound.find(|(n, _)| n == name).map(|(_, m)| m.clone())
+    }
+
     pub(super) fn parse_fn_type_ann(&mut self) -> Result<String, String> {
         let (mut params, fn_shape_pinned) = self.parse_fn_type_param_list()?;
         match self.peek() {
@@ -193,5 +267,119 @@ impl Parser<'_> {
             t => return Err(format!("expected `)`, got {t:?} at {}", self.at())),
         }
         Ok((params, fn_shape_pinned))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::ast::Stmt;
+    use crate::type_ann_fnsig::is_generic_fn_type_param;
+
+    /// The annotation each `let` of `src` declares, in order, with each
+    /// distinct `__gT<n>` respelled `$1`, `$2`, ... by first appearance.
+    fn let_anns(src: &str) -> Vec<String> {
+        let tokens = crate::lexer::tokenize(src).expect("tokenize");
+        let ast = crate::parser::parse(src, &tokens).expect("parse");
+        let mut seen: Vec<String> = Vec::new();
+        ast.stmts
+            .iter()
+            .filter_map(|s| match s {
+                Stmt::LetDecl { type_ann, .. } => type_ann.clone(),
+                _ => None,
+            })
+            .map(|ann| respell(&ann, &mut seen))
+            .collect()
+    }
+
+    fn respell(ann: &str, seen: &mut Vec<String>) -> String {
+        let mut out = String::new();
+        let mut word = String::new();
+        for c in ann.chars().chain(std::iter::once(' ')) {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                word.push(c);
+                continue;
+            }
+            if is_generic_fn_type_param(&word) {
+                let at = seen.iter().position(|w| *w == word).unwrap_or_else(|| {
+                    seen.push(word.clone());
+                    seen.len() - 1
+                });
+                out.push_str(&format!("${}", at + 1));
+            } else {
+                out.push_str(&word);
+            }
+            word.clear();
+            out.push(c);
+        }
+        out.pop();
+        out
+    }
+
+    fn parses(src: &str) -> bool {
+        let tokens = crate::lexer::tokenize(src).expect("tokenize");
+        crate::parser::parse(src, &tokens).is_ok()
+    }
+
+    #[test]
+    fn generic_fn_type_reads_its_params_as_reserved_names() {
+        assert_eq!(
+            let_anns("let f: <T>(x: T, n: number) => T[] = null as any;"),
+            ["__fn($1|number)->($1[])"]
+        );
+    }
+
+    #[test]
+    fn generic_fn_type_after_colon_without_space() {
+        assert_eq!(
+            let_anns("let f:<T, U extends T = T>(x: T) => U = null as any;"),
+            ["__fn($1)->($2)"]
+        );
+    }
+
+    #[test]
+    fn bound_names_end_with_their_signature() {
+        // the outer `T` names an alias the inner signature shadows
+        assert_eq!(
+            let_anns("type T = string; let f: (g: <T>(x: T) => T, y: T) => T = null as any;"),
+            ["__fn(__fn($1)->($1)|T)->(T)"]
+        );
+    }
+
+    #[test]
+    fn nested_generic_fn_type_sees_outer_params() {
+        assert_eq!(
+            let_anns("let f: <T>(x: T) => <T>(y: T) => T = null as any;"),
+            ["__fn($1)->(__fn($2)->($2))"]
+        );
+    }
+
+    #[test]
+    fn each_signature_mints_its_own_names() {
+        assert_eq!(
+            let_anns("let f: <T>(x: T) => T = null as any; let g: <T>(x: T) => T = f;"),
+            ["__fn($1)->($1)", "__fn($2)->($2)"]
+        );
+    }
+
+    #[test]
+    fn generic_method_signature_in_an_object_type() {
+        let anns = let_anns("let o: { pick<T>(a: T, b: number): T } = null as any;");
+        assert_eq!(anns.len(), 1);
+        assert!(anns[0].contains("($1|number)->($1)"), "{}", anns[0]);
+    }
+
+    #[test]
+    fn type_params_need_a_parameter_list() {
+        assert!(!parses("let f: <T> = null as any;"));
+    }
+
+    #[test]
+    fn an_empty_type_parameter_list_is_an_error() {
+        assert!(!parses("let f: <>(x: number) => number = null as any;"));
+    }
+
+    #[test]
+    fn a_grouped_type_cannot_take_type_parameters() {
+        assert!(!parses("let f: <T>((x: T) => T) = null as any;"));
     }
 }

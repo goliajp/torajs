@@ -153,9 +153,8 @@ struct Parser<'a> {
     // peeled for `>>>`). `peek()` consults it so the second `>` shows
     // up as `Gt` for the outer caller. Reset by any non-Gt advance.
     type_close_peel: u8,
-    // RFC 20260719-fn-tostring-source B2 -- recursion depth inside
-    // parse_type_ann; only the OUTERMOST annotation records its span
-    // into `ast.type_ann_spans` (inner ranges nest inside it).
+    // recursion depth inside parse_type_ann; only the outermost
+    // annotation records its span into `ast.type_ann_spans`
     type_ann_depth: u32,
     // 552-03 -- true while parsing an ARROW FN's return annotation
     // (the `: T` between the param list's `)` and the body `=>`).
@@ -169,6 +168,8 @@ struct Parser<'a> {
     // only, so annotations nested inside the return type keep the
     // greedy read.
     in_arrow_ret_ann: bool,
+    /// Generic function type parameters in scope, innermost last, each with its minted name.
+    generic_fn_type_params: Vec<(String, String)>,
     /// Inside a `type` / `interface` declaration: a literal type reads
     /// as its marker (`parser/type_ann_literal.rs`), not its base.
     keep_literals: bool,
@@ -179,9 +180,8 @@ struct Parser<'a> {
     /// fixes the axis is on `Parser::shorthand_binding_name`.
     pattern_binds_lexically: bool,
     ast: Ast,
-    /// Monotone counter used by parse-time desugars (for-of, destructuring,
-    /// template literal interpolation) to mint collision-free temp names.
-    /// Starts at 0; each `mint_temp_id` returns + increments.
+    /// Monotone counter parse-time desugars mint collision-free temp
+    /// names from (`mint_desugar_id`); a sub-parse continues it.
     desugar_id: u32,
     /// I.2 / J.3 — `function*` declarations seen so far, mapping name to
     /// the declared yield-value type annotation (`function* gen(): T`).

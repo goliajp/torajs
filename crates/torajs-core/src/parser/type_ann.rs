@@ -69,9 +69,13 @@ impl<'a> Parser<'a> {
                 self.pos += 1;
             }
         }
-        // Function type: `(p: T, ...) => R`.
+        // Function type: `(p: T, ...) => R`, or the generic one
+        // `<T>(p: T) => R` — the only type that opens with `<`.
         if matches!(self.peek(), Token::LParen) {
             return self.parse_fn_type_ann();
+        }
+        if matches!(self.peek(), Token::Lt) {
+            return self.parse_generic_fn_type_ann();
         }
         // Object type literal `{ x: T }` / `{ [k: string]: V }`.
         if matches!(self.peek(), Token::LBrace) {
@@ -170,6 +174,9 @@ impl<'a> Parser<'a> {
                 return Err(format!("expected type name, got {t:?} at {}", self.at()));
             }
         };
+        if let Some(minted) = self.generic_fn_type_param(&name) {
+            name = minted;
+        }
         name = self.enum_type_ref(name);
         // M3.4 — generic type instantiation `Pair<A, B>`. Encoded into the
         // flat ann string as `Pair<A|B>` (inner `|` mirrors the `__fn(P|Q)`

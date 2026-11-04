@@ -9,10 +9,12 @@ pub mod declared_faces;
 mod desugar_wrappers;
 mod dict_site;
 pub mod field_modifiers;
+pub(crate) mod generic_fn_type_params;
 pub mod optional_members;
 mod type_param_decl;
 pub use desugar_wrappers::*;
 pub use dict_site::DictSite;
+pub use generic_fn_type_params::GenericFnTypeParam;
 pub use type_param_decl::{DeclTypeParams, NewDefaults, TypeParamDecl};
 
 #[derive(Debug, Clone, Default)]
@@ -1528,6 +1530,8 @@ pub struct Ast {
         std::collections::HashMap<String, Option<Vec<(crate::ast::PropKey, String)>>>,
     /// The type-parameter list of each generic declaration.
     pub decl_type_params: DeclTypeParams,
+    /// The type parameters generic function types bind, in minting order.
+    pub generic_fn_type_params: Vec<GenericFnTypeParam>,
     /// Plan A — Array literal ExprIds that the escape verifier proved
     /// safe to emit on the stack instead of `__torajs_arr_alloc_pooled`.
     /// Populated by `escape_analyze_array_literals`. ssa_lower's

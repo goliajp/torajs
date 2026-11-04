@@ -180,10 +180,10 @@ impl Parser<'_> {
         }
         // `m(p: T): R` — a MethodSignature, which TS reads as the
         // property holding a `(p: T) => R`, so nothing downstream
-        // learns a new shape.
-        let (fty_raw, src) = if matches!(self.peek(), Token::LParen) {
+        // learns a new shape. `m<T>(p: T): R` is the generic one.
+        let (fty_raw, src) = if matches!(self.peek(), Token::LParen | Token::Lt) {
             let start = self.pos;
-            let ann = self.parse_method_sig_type_ann()?;
+            let ann = self.with_fn_type_params(Self::parse_method_sig_type_ann)?;
             let span = self.span_from(start);
             (
                 ann,

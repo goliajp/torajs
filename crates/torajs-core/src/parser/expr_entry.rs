@@ -154,18 +154,6 @@ impl<'a> Parser<'a> {
         // so a `__` user name inside `${…}` is recorded only here.
         crate::ast::record_source_dunder_idents(&mut self.ast, tokens);
         let mut sub = Parser {
-            // The lexer rebased the interpolation's spans onto the
-            // program text, so `self.source` answers every span probe.
-            source: self.source,
-            tokens,
-            pos: 0,
-            type_close_peel: 0,
-            type_ann_depth: 0,
-            in_arrow_ret_ann: false,
-            keep_literals: false,
-            pattern_binds_lexically: true,
-            ast: std::mem::take(&mut self.ast),
-            desugar_id: self.desugar_id,
             generator_fns: std::mem::take(&mut self.generator_fns),
             current_class: self.current_class.clone(),
             current_class_decl_id: self.current_class_decl_id,
@@ -178,14 +166,10 @@ impl<'a> Parser<'a> {
             class_stack: self.class_stack.clone(),
             class_body_stmt_depths: self.class_body_stmt_depths.clone(),
             in_instance_field_init: self.in_instance_field_init,
-            field_init_classes: std::collections::HashMap::new(),
             // A template interpolation written in a ClassHeritage is
             // still in the heritage, so the strictness rides along
             // like `in_strict_fn` below.
             in_class_heritage: self.in_class_heritage,
-            // Template interpolation nests like parentheses: [In] resets.
-            in_for_init: false,
-            bare_logical: false,
             // Inherited for the same reason `current_class` is:
             // `${this.x}` inside a class generator method's body must
             // mint the same receiver reference the surrounding body does.
@@ -202,7 +186,6 @@ impl<'a> Parser<'a> {
             // static method body must mint the class-object
             // reference the surrounding body does (S2.37).
             static_this_class: self.static_this_class.clone(),
-            class_member_declare: false,
             // Likewise: `${super.m()}` in a derived ctor is
             // as legal as the same call written outside the
             // template, so the sub-parse inherits the
@@ -221,34 +204,30 @@ impl<'a> Parser<'a> {
             // encloses the literal — a fn-expr written in
             // `${...}` within a strict body is strict.
             in_strict_fn: self.in_strict_fn,
-            pending_async_fn_expr: false,
             current_class_has_parent: self.current_class_has_parent,
-            synth_classes: Vec::new(),
-            synth_classes_local: Vec::new(),
             // Inherited so a block-bodied arrow inside the
             // interpolation wraps its class expressions at
             // the right nesting (0 would read as top level).
             stmt_depth: self.stmt_depth,
-            enums: Default::default(),
             // Sub-parser sees outer aliases so a template
             // interpolation can do `${new F()}` where F is
             // an outer const-class binding. Sub-parser
             // never adds aliases itself (only stmt-level
             // const-decls register).
             class_value_aliases: self.class_value_aliases.clone(),
-            // `${yield x}` is legal in a generator —
-            // hoisted YieldIntos flow back to the outer
-            // buffer below, position marker rides along.
-            yield_hoist_buf: Vec::new(),
-            dstra_saw_yield: false,
-            dstra_deferred_rest_ids: std::collections::HashSet::new(),
-            dstra_stepwise_ids: std::collections::HashSet::new(),
             yield_hoist_allowed: self.yield_hoist_allowed,
             in_formal_params: self.in_formal_params,
             await_allowed: self.await_allowed,
             await_reserved: self.await_reserved,
-            script_goal: self.script_goal,
-            dialect: self.dialect,
+            ..Parser::fresh(
+                // the lexer rebased the interpolation's spans onto the
+                // program text, so `self.source` answers every span probe
+                self.source,
+                tokens,
+                std::mem::take(&mut self.ast),
+                self.desugar_id,
+                (self.script_goal, self.dialect),
+            )
         };
         let result = sub.parse_expr()?;
         // Tokens vec ends with Token::Eof; anything before

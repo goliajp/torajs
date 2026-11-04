@@ -18,13 +18,22 @@ use std::collections::HashMap;
 /// `ann` with every type-position mention of a `table` name replaced by
 /// its spelling; `None` when nothing changes.
 pub(super) fn inline_ann(ann: &str, table: &HashMap<String, String>) -> Option<String> {
+    inline_ann_with(ann, table, &mut |s| s.to_string())
+}
+
+/// [`inline_ann`], each inlined spelling passed through `copy` first.
+pub(super) fn inline_ann_with(
+    ann: &str,
+    table: &HashMap<String, String>,
+    copy: &mut dyn FnMut(&str) -> String,
+) -> Option<String> {
     let mut out: Option<String> = None;
     let mut copied = 0usize;
     for (start, end) in type_word_spans(ann) {
         if let Some(spelling) = table.get(&ann[start..end]) {
             let o = out.get_or_insert_with(|| String::with_capacity(ann.len() + 16));
             o.push_str(&ann[copied..start]);
-            o.push_str(spelling);
+            o.push_str(&copy(spelling));
             copied = end;
         }
     }

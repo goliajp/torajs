@@ -44,6 +44,7 @@ pub(super) fn check(
         )
         .unwrap_or(arg_ty);
         held_face::check_arg(checker, ast, (i, *arg_id), param_ty)?;
+        crate::check_type_ann::generic_fn::slot::check_arg(checker, ast, *callee, (i, *arg_id))?;
         let Some(boxed) = arg_route(
             checker,
             ast,
