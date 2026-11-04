@@ -87,16 +87,32 @@ pub fn check_with_arity(ast: &Ast) -> Result<CheckArtifacts, String> {
 /// A round can ask for bindings to be retyped `any`
 /// ([`hidden_any::settle`]).
 pub fn check_with_arity_warn(ast: &Ast) -> Result<(CheckArtifacts, Vec<String>), String> {
-    let (artifacts, warnings, census) = hidden_any::settle(ast)?;
+    let (artifacts, warnings, census) = match hidden_any::settle(ast) {
+        Ok(round) => round,
+        Err(refused) => {
+            if let Some(line) = refused.census {
+                eprintln!("{line}");
+            }
+            return Err(refused.message);
+        }
+    };
     if let Some(line) = census {
         eprintln!("{line}");
     }
     Ok((artifacts, warnings))
 }
 
-/// The artifacts, the warnings and the typed census line of a round;
-/// the line comes back unprinted unless the round failed.
+/// The artifacts, the warnings and the typed census line of a round,
+/// unprinted: only the round that settles the program prints its line.
 type Round = (CheckArtifacts, Vec<String>, Option<String>);
+
+/// A round the check refused: its errors, and the typed census line it
+/// prints when it is the program's answer. A round a later one settles
+/// in its place prints nothing.
+struct Refused {
+    message: String,
+    census: Option<String>,
+}
 
 /// One check of `ast` and its mono pass, reading the call arguments
 /// `hidden` holds as values of any kind, and the members `shadowed`
@@ -107,7 +123,7 @@ fn check_round(
     hidden: &HashSet<ExprId>,
     shadowed: &ShadowedNames,
     then_open: bool,
-) -> Result<Round, String> {
+) -> Result<Round, Refused> {
     crate::iface_witness::begin_round();
     crate::check_assignable::class_crossing::begin_round();
     crate::check_type_of_call_callback_subtype::void_widen::begin_round();
@@ -129,21 +145,20 @@ fn check_round(
         error_messages
     } else {
         if !error_messages.is_empty() {
-            if let Some(line) = &census {
-                eprintln!("{line}");
-            }
             let missing = crate::check_assignable::class_crossing::missing_lines();
-            return Err(error_messages
-                .into_iter()
-                .chain(missing)
-                .collect::<Vec<_>>()
-                .join("\n"));
+            return Err(Refused {
+                message: (error_messages.into_iter().chain(missing))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                census,
+            });
         }
         Vec::new()
     };
     let warnings = round_warnings(&c, ast, admitted);
     let before_mono = c.errors.len();
     let mut mono = crate::check_monomorph::monomorphize_and_check(&mut c, ast);
+    (mono.mono_ast.generator_twin_requests).extend(std::mem::take(&mut c.twin_field_requests));
     // the census over the mono program sees the specializations' writes,
     // which no run over the generic program did: a read that would
     // answer otherwise under them asks for a round seeded with them
@@ -187,10 +202,10 @@ fn check_round(
         .map(|d| d.message.clone())
         .collect();
     if !mono_errors.is_empty() {
-        if let Some(line) = &census {
-            eprintln!("{line}");
-        }
-        return Err(mono_errors.join("\n"));
+        return Err(Refused {
+            message: mono_errors.join("\n"),
+            census,
+        });
     }
     // a round the driver compiles again for the generator twins it
     // asked for is not the program's reading

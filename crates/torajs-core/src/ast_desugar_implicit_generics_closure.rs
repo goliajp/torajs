@@ -199,6 +199,8 @@ pub(crate) fn seeded_binds_for(
     merged
 }
 
+// each argument is a separate table of the program the sniff reads
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn preinfer_closure_sigs(
     stmts: &mut [Stmt],
     exprs: AstExprsView,
@@ -207,6 +209,7 @@ pub(crate) fn preinfer_closure_sigs(
     argv_fns: &std::collections::HashSet<String>,
     type_seeds: &std::collections::HashMap<String, String>,
     fn_sigs: &mut std::collections::HashMap<String, String>,
+    twin_requests: &std::collections::HashSet<String>,
 ) {
     for stmt in stmts.iter_mut() {
         let Stmt::FnDecl {
@@ -236,7 +239,12 @@ pub(crate) fn preinfer_closure_sigs(
                 infer_return_ann(exprs, body, params, fn_sigs)
             };
             if let Some(ann) = inferred {
-                *return_type = Some(ann);
+                let twin = crate::ast::desugar_generators_any_twin::twin_ret_ann(
+                    twin_requests,
+                    name,
+                    &ann,
+                );
+                *return_type = Some(twin.unwrap_or(ann));
             } else {
                 // RC-4 — un-typeable value return falls back to `any`
                 // instead of Void (dropped return, every call read 0).

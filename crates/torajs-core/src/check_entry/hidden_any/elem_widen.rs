@@ -15,22 +15,79 @@
 //! those, else `any[]` (the element type the checker gives the
 //! heterogeneous literal itself). Only the checker keeps the declared
 //! element type on reads when only nullish values join: the SSA lane
-//! of `__nullable(T)[]`, like that of `any[]`, holds any values.
+//! of `__nullable(T)[]`, like that of `any[]`, holds any values. An
+//! element store, `push` or the like handing the array a value of
+//! another kind widens it the same way ([`elem_stores`]).
 //!
 //! A store widens only the declaration it reaches, resolved block by
 //! block and through each lifted closure's construction sites
 //! ([`scope`]): a same-named binding elsewhere keeps its typed lane,
 //! and with it the aliasing a typed binding it flows into relies on.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::named_prop_census::shadow_names::ShadowedNames;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
-use crate::check_entry::{Round, check_round, collect_types_and_errors};
+use crate::check_entry::{Refused, Round, check_round, collect_types_and_errors};
 
+mod elem_stores;
 mod flow;
 mod scope;
 use crate::check::Type;
+
+/// Which arrays element stores widen when they hand them a value of
+/// another kind ([`elem_stores`]), and the arrays they did widen.
+pub(in crate::check_entry) struct Stores {
+    on: bool,
+    /// Declarations whose array keeps its typed lane.
+    kept: HashSet<ExprId>,
+    /// Each array a store widened, by the declarations holding it.
+    widened: RefCell<Vec<HashSet<ExprId>>>,
+}
+
+impl Stores {
+    /// Every array an element store asks to widen widens.
+    pub(in crate::check_entry) fn on() -> Self {
+        Stores::keeping(HashSet::new())
+    }
+
+    /// No element store widens an array.
+    pub(in crate::check_entry) fn off() -> Self {
+        Stores {
+            on: false,
+            ..Stores::on()
+        }
+    }
+
+    /// Every array but the one the declarations `kept` hold widens.
+    pub(in crate::check_entry) fn keeping(kept: HashSet<ExprId>) -> Self {
+        Stores {
+            on: true,
+            kept,
+            widened: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// Each array an element store widened, by the declarations
+    /// holding it.
+    pub(in crate::check_entry) fn widened(&self) -> Vec<HashSet<ExprId>> {
+        self.widened.borrow().clone()
+    }
+
+    /// Whether the array the declarations `held` hold may widen.
+    fn allows(&self, held: &HashSet<ExprId>) -> bool {
+        self.on && held.is_disjoint(&self.kept)
+    }
+
+    /// Note that the array the declarations `held` hold widened.
+    fn widen(&self, held: &HashSet<ExprId>) {
+        let mut widened = self.widened.borrow_mut();
+        if !widened.contains(held) {
+            widened.push(held.clone());
+        }
+    }
+}
 
 /// How far a binding's element type has to widen.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -49,6 +106,7 @@ pub(super) fn extend(
     ast: &Ast,
     types: &HashMap<ExprId, Type>,
     asked: &mut HashMap<ExprId, String>,
+    stores: &Stores,
 ) -> bool {
     let mut grew = false;
     for (init, stored) in scope::stores(ast) {
@@ -85,6 +143,7 @@ pub(super) fn extend(
         };
         grew |= flow::ask(asked, init, ann);
     }
+    grew |= elem_stores::extend(ast, types, asked, stores);
     grew | flow::follow(ast, asked)
 }
 
@@ -94,27 +153,32 @@ fn extend_refused(
     ast: &Ast,
     types: &HashMap<ExprId, Type>,
     asked: &mut HashMap<ExprId, String>,
+    stores: &Stores,
 ) -> bool {
-    let stores = extend(ast, types, asked);
+    let literals = extend(ast, types, asked, stores);
     let refused = flow::refused(ast, types, asked);
-    stores | refused | flow::follow(ast, asked)
+    literals | refused | flow::follow(ast, asked)
 }
 
 /// The first round of `ast`, or, when the check refuses a store a
 /// widening answers, of `ast` with the array bindings that asks for
 /// widened (`seed`).
-pub(super) fn first_round(ast: &Ast, seed: &mut HashMap<ExprId, String>) -> Result<Round, String> {
+pub(super) fn first_round(
+    ast: &Ast,
+    seed: &mut HashMap<ExprId, String>,
+    stores: &Stores,
+) -> Result<Round, Refused> {
     let e = match check_round(ast, &HashSet::new(), &ShadowedNames::default(), false) {
         Ok(first) => return Ok(first),
         Err(e) => e,
     };
     let (types, _) = collect_types_and_errors(ast);
-    if !extend_refused(ast, &types, seed) {
+    if !extend_refused(ast, &types, seed, stores) {
         return Err(e);
     }
     let mut r = ast.clone();
     retype(&mut r.stmts, seed);
-    check_widened(ast, &mut r, &HashSet::new(), seed).map_err(|_| e)
+    check_widened(ast, &mut r, &HashSet::new(), seed, stores).map_err(|_| e)
 }
 
 /// The round of `r`, its array bindings widened (`asked`, applied to
@@ -126,7 +190,8 @@ pub(super) fn check_widened(
     r: &mut Ast,
     args: &HashSet<ExprId>,
     asked: &mut HashMap<ExprId, String>,
-) -> Result<Round, String> {
+    stores: &Stores,
+) -> Result<Round, Refused> {
     let check = |r: &Ast| check_round(r, args, &ShadowedNames::default(), false);
     let first = match check(r) {
         Ok(round) => return Ok(round),
@@ -134,7 +199,7 @@ pub(super) fn check_widened(
     };
     loop {
         let (types, _) = collect_types_and_errors(r);
-        if !extend_refused(ast, &types, asked) {
+        if !extend_refused(ast, &types, asked, stores) {
             return Err(first);
         }
         retype(&mut r.stmts, asked);

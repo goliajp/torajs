@@ -25,7 +25,7 @@ use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::Type;
 
 /// The declarations by initializer: the written annotation of each.
-fn decls(ast: &Ast) -> HashMap<ExprId, Option<&str>> {
+pub(super) fn decls(ast: &Ast) -> HashMap<ExprId, Option<&str>> {
     let mut out = HashMap::new();
     let mut stack: Vec<&Stmt> = ast.stmts.iter().collect();
     while let Some(s) = stack.pop() {
@@ -46,7 +46,7 @@ fn scalar_elem(ann: &str) -> Option<&str> {
 
 /// Whether the declaration annotated `ann` may take `wider`: an
 /// unannotated one, or one written as the array `wider` widens.
-fn admits(ann: Option<&str>, wider: &str) -> bool {
+pub(super) fn admits(ann: Option<&str>, wider: &str) -> bool {
     let Some(ann) = ann else { return true };
     let Some(el) = scalar_elem(ann) else {
         return false;
@@ -70,7 +70,7 @@ pub(super) fn ask(asks: &mut HashMap<ExprId, String>, init: ExprId, ann: String)
 /// Each read of a binding by name that hands its array to declarations,
 /// as their initializer or by a later store: (the read, those
 /// declarations).
-fn alias_edges(
+pub(super) fn alias_edges(
     ast: &Ast,
     decls: &HashMap<ExprId, Option<&str>>,
     uses: &HashMap<ExprId, HashSet<ExprId>>,
@@ -178,7 +178,7 @@ fn wants(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<(ExprId, Type, Store)>
 
 /// The declarations holding the array `read` reads: its own, and every
 /// one an alias edge joins to them in either direction.
-fn holders(
+pub(super) fn holders(
     read: ExprId,
     edges: &[(ExprId, Vec<ExprId>)],
     uses: &HashMap<ExprId, HashSet<ExprId>>,

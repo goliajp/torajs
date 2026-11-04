@@ -70,6 +70,13 @@ pub(crate) fn finish(
         let appended = mono_decls.len();
         owned_ast.stmts.append(&mut mono_decls);
         carry_async_ssa(&mut owned_ast, cache);
+        super::any_fn_param::unpad_moved_defaults(
+            c,
+            &mut owned_ast,
+            generics,
+            cache,
+            &call_retargets,
+        );
         let widths = hand_over(c, &mut owned_ast, &call_retargets);
         let minted = escaped_cb::mint_escaped_callback_twins(
             c,
