@@ -57,14 +57,8 @@ pub const OBSERVER_WEAKMAP: u32 = 1;
 #[allow(dead_code)] // P4.3'-d will start using this.
 pub const OBSERVER_WEAKSET: u32 = 2;
 
-/// In-block heap header — 8 bytes, ABI-shared with
-/// `torajs_rc::HeapHeader` + the C-side `__torajs_heap_header_t`.
-#[repr(C, align(8))]
-pub struct HeapHeader {
-    pub refcount: u32,
-    pub type_tag: u16,
-    pub flags: u16,
-}
+/// The universal heap header at offset 0 of every refcounted cell.
+pub use torajs_abi::HeapHeader;
 
 /// `WeakRef` — 16-byte struct: header + observed target pointer.
 /// `target` is set on construction; cleared to NULL by

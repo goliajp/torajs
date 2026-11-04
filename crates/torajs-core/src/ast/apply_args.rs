@@ -172,20 +172,22 @@ fn synthetic_fn_ident(e: &Expr) -> Option<String> {
 /// wants an `any` slot) and `t28_pad` (a typed slot cannot hold
 /// undefined). Runtime-undefined actuals (an `any` value) are the
 /// lowering's or_default lane, not this walk — a literal is the only
-/// spelling the AST can prove.
+/// spelling the AST can prove. The positions of `call` whose written
+/// `undefined` took the default go to `Ast::default_undefined_slots`.
 fn defaulted_args(
     ast: &mut Ast,
+    call: ExprId,
     args: &[ExprId],
     defaults: &[Option<ExprId>],
 ) -> Option<Vec<ExprId>> {
     let mut new_args = args.to_vec();
-    let mut subst = false;
-    for (slot, dflt) in new_args.iter_mut().zip(defaults) {
+    let mut subst = Vec::new();
+    for (i, (slot, dflt)) in new_args.iter_mut().zip(defaults).enumerate() {
         if let Some(default_eid) = dflt
             && matches!(ast.get_expr(*slot), Expr::Ident(n) if n == "undefined")
         {
             *slot = *default_eid;
-            subst = true;
+            subst.push(i);
         }
     }
     let padded = args.len() < defaults.len();
@@ -207,7 +209,11 @@ fn defaulted_args(
             }
         }
     }
-    (subst || padded).then_some(new_args)
+    let substituted = !subst.is_empty();
+    if substituted {
+        ast.default_undefined_slots.insert(call, subst);
+    }
+    (substituted || padded).then_some(new_args)
 }
 
 /// The class-method entries of `fn_defaults` — a generator machine's
@@ -416,7 +422,7 @@ pub fn apply_default_args(ast: &mut Ast) {
                 Expr::Call { args, .. } => args.clone(),
                 _ => unreachable!(),
             };
-            if let Some(new_args) = defaulted_args(ast, &args, &defaults) {
+            if let Some(new_args) = defaulted_args(ast, ExprId(i as u32), &args, &defaults) {
                 // Keep the source-written count: the hidden argc slot
                 // the head-less tier fills reads the arg list, which
                 // this rewrite is about to lengthen (see the field
@@ -536,7 +542,7 @@ mod tests {
     fn a_hole_before_a_default_is_filled_not_abandoned() {
         let mut ast = ast_of(vec![]);
         let five = ast.add_expr(Expr::Number(5.0));
-        let got = defaulted_args(&mut ast, &[], &[None, Some(five)]).expect("padded");
+        let got = defaulted_args(&mut ast, ExprId(0), &[], &[None, Some(five)]).expect("padded");
         assert_eq!(got.len(), 2);
         assert!(matches!(ast.get_expr(got[0]), Expr::Ident(n) if n == "undefined"));
         assert_eq!(got[1], five);
@@ -546,7 +552,7 @@ mod tests {
     fn a_hole_is_marked_but_a_padded_default_is_not() {
         let mut ast = ast_of(vec![]);
         let five = ast.add_expr(Expr::Number(5.0));
-        let got = defaulted_args(&mut ast, &[], &[None, Some(five)]).expect("padded");
+        let got = defaulted_args(&mut ast, ExprId(0), &[], &[None, Some(five)]).expect("padded");
         assert!(ast.arity_hole_args.contains(&got[0]));
         assert!(!ast.arity_hole_args.contains(&got[1]));
     }
@@ -555,8 +561,20 @@ mod tests {
     fn every_hole_gets_its_own_undefined() {
         let mut ast = ast_of(vec![]);
         let five = ast.add_expr(Expr::Number(5.0));
-        let got = defaulted_args(&mut ast, &[], &[None, None, Some(five)]).expect("padded");
+        let got =
+            defaulted_args(&mut ast, ExprId(0), &[], &[None, None, Some(five)]).expect("padded");
         assert_ne!(got[0], got[1]);
+    }
+
+    #[test]
+    fn a_written_undefined_slot_is_recorded() {
+        let mut ast = ast_of(vec![]);
+        let five = ast.add_expr(Expr::Number(5.0));
+        let one = ast.add_expr(Expr::Number(1.0));
+        let undef = ast.add_expr(Expr::Ident("undefined".into()));
+        let got = defaulted_args(&mut ast, ExprId(7), &[one, undef], &[None, Some(five)]);
+        assert_eq!(got.expect("substituted")[1], five);
+        assert_eq!(ast.default_undefined_slots.get(&ExprId(7)), Some(&vec![1]));
     }
 
     #[test]
@@ -564,7 +582,7 @@ mod tests {
         let mut ast = ast_of(vec![]);
         let five = ast.add_expr(Expr::Number(5.0));
         let one = ast.add_expr(Expr::Number(1.0));
-        assert!(defaulted_args(&mut ast, &[one, one], &[None, Some(five)]).is_none());
+        assert!(defaulted_args(&mut ast, ExprId(0), &[one, one], &[None, Some(five)]).is_none());
     }
 
     #[test]

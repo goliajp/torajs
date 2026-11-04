@@ -24,7 +24,7 @@
 //! `is_double` bit for bit (top 15 bits not all clear, top 16 bits not
 //! the number tag) and a miss is the canonical NaN.
 
-use torajs_anyvalue::nanbox::{
+use torajs_abi::nanbox::{
     DOUBLE_ENCODE_OFFSET, TAG_TYPE_NUMBER, VALUE_FALSE, VALUE_NULL, VALUE_UNDEFINED, box_bool,
     box_double,
 };
@@ -115,7 +115,7 @@ pub fn emit_box_any(
 fn encode_const(tag: i64, bits: i64) -> u64 {
     match tag {
         TAG_BOOL => box_bool(bits != 0),
-        TAG_INT => torajs_anyvalue::__torajs_anyv_box_i64(bits),
+        TAG_INT => torajs_abi::nanbox::box_i64(bits),
         TAG_DOUBLE => box_double(f64::from_bits(bits as u64)),
         TAG_HEAP if bits != 0 => bits as u64,
         5 => VALUE_UNDEFINED,
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn canonical_nan_matches_box_double() {
-        let nan = torajs_anyvalue::nanbox::box_double(f64::NAN);
+        let nan = box_double(f64::NAN);
         assert_eq!(nan, (canonical_nan_hi16() as u64) << 48);
         assert_eq!(nan & 0xFFFF_FFFF_FFFF, 0);
         assert_eq!(DOUBLE_ENCODE_OFFSET & 0xFFFF_FFFF_FFFF, 0);

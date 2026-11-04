@@ -37,15 +37,8 @@ pub mod tz_names;
 
 use core::ffi::c_void;
 
-/// Universal heap header (offset 0 of every refcounted heap
-/// object). `#[repr(C)]` pins `refcount` at offset 0 for
-/// rc_dec / tag-dispatch compat.
-#[repr(C)]
-pub struct HeapHeader {
-    pub refcount: u32,
-    pub type_tag: u16,
-    pub flags: u16,
-}
+/// The universal heap header at offset 0 of every refcounted cell.
+pub use torajs_abi::HeapHeader;
 
 /// `__TORAJS_TAG_DATE` — heap header tag for Date. Matches
 /// torajs-value-drop's dispatch on tag=5.

@@ -1,9 +1,9 @@
-//! Re-export the runtime staticlib paths torajs-core's build script
+//! Re-export the runtime staticlib paths torajs-runtime-image's build script
 //! publishes (`DEP_TORAJS_RUNTIME_<NAME>_STATICLIB_PATH`) as rustc env
 //! vars of this crate, under the names `runtime_staticlib_envs!` lists,
 //! so `runtime_image!` and `runtime_linked_image!` read the archives
-//! torajs-core's build script produced; and generate, from the target
-//! table, the runtime image of every extra target those paths name.
+//! that build script names; and generate, from the target table, the
+//! runtime image of every extra target those paths name.
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
@@ -35,7 +35,7 @@ fn main() {
             }
         }
     }
-    assert!(n > 0, "torajs-core published no staticlib paths");
+    assert!(n > 0, "torajs-runtime-image published no staticlib paths");
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
     std::fs::write(out.join("runtime_images.rs"), extra_images(&published))
         .expect("build.rs: write runtime_images.rs");
@@ -66,7 +66,7 @@ fn extra_images(published: &std::collections::BTreeSet<String>) -> String {
     let mut src = String::new();
     for s in &rows {
         src += &format!(
-            "static TORAJS_RUNTIME_IMAGE_{}: &[u8] = torajs_core::runtime_staticlib_envs!(\n    \
+            "static TORAJS_RUNTIME_IMAGE_{}: &[u8] = torajs_runtime_image::runtime_staticlib_envs!(\n    \
              target = {:?};\n    torajs_rtlinked_macro::runtime_image\n);\n",
             suffix(s.triple),
             s.triple

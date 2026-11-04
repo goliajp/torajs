@@ -8,6 +8,7 @@
 
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
+use torajs_abi::HeapHeader;
 
 use crate::{RESPONSE_BODY_OFF, RESPONSE_SIZE, RESPONSE_STATUS_OFF, TAG_RESPONSE};
 
@@ -20,16 +21,6 @@ unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const c_char);
     fn __torajs_throw_take_tag() -> i64;
     fn __torajs_throw_take() -> i64;
-}
-
-// Universal heap header — matches torajs-rc's
-// `__torajs_heap_header_t` byte-for-byte (#[repr(C)] keeps the
-// fields in source order with no padding before refcount).
-#[repr(C)]
-struct HeapHeader {
-    refcount: u32,
-    type_tag: u16,
-    flags: u16,
 }
 
 const STR_HDR_SIZE: usize = 16;

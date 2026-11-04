@@ -26,7 +26,7 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    BinOp, BlockId, Function, IPred, Inst, InstKind, Operand, Terminator, Type, ValueId,
+    BinOp, BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, Terminator, Type, ValueId,
 };
 
 use super::live;
@@ -39,6 +39,9 @@ use crate::rc_peephole::visit_value_operands;
 use crate::slot_forward::rewrite_operands;
 
 mod exits;
+mod gain;
+mod share;
+mod tag_first;
 
 #[derive(Clone, Copy)]
 pub(super) struct Lanes {
@@ -62,6 +65,8 @@ fn val(v: ValueId) -> Operand {
 struct Install<'p> {
     plan: &'p Plan,
     web: HashSet<ValueId>,
+    /// the cells that run on the lanes of the cell they are copied into
+    shared: HashSet<ValueId>,
     region: HashSet<BlockId>,
     copy: FastCopy,
     lanes: HashMap<ValueId, Lanes>,
@@ -81,7 +86,8 @@ pub(super) fn apply(
     plan: &Plan,
     cells: &HashSet<ValueId>,
     mut defs: HashMap<ValueId, InstKind>,
-) {
+    length_get: Option<FuncId>,
+) -> u32 {
     // a side exit writes back only lanes and the fast part's own values
     let own: Vec<ValueId> = plan
         .fast
@@ -99,6 +105,8 @@ pub(super) fn apply(
         .flat_map(|b| b.insts.iter())
         .filter_map(|i| i.result.filter(|r| cells.contains(r)))
         .collect();
+    let web: HashSet<ValueId> = plan.web.iter().copied().collect();
+    let shared = share::shared_lanes(func, plan, &web, &stored_outside, &live);
     let copy = clone_blocks(func, &plan.fast);
     let fresh_cells: HashSet<ValueId> = cells
         .iter()
@@ -113,22 +121,12 @@ pub(super) fn apply(
             }
         }
     }
-    let lanes: HashMap<ValueId, Lanes> = plan
-        .web
-        .iter()
-        .map(|c| {
-            let l = Lanes {
-                i: push_value(&mut func.values, Type::I64),
-                f: push_value(&mut func.values, Type::F64),
-                b: push_value(&mut func.values, Type::Bool),
-            };
-            (*c, l)
-        })
-        .collect();
+    let lanes = share::lane_sets(func, &plan.web, &shared);
     let fresh_web = plan.web.iter().map(|c| (copy.values[c], *c)).collect();
     let ins = Install {
         plan,
-        web: plan.web.iter().copied().collect(),
+        web,
+        shared: shared.into_keys().collect(),
         region,
         copy,
         lanes,
@@ -150,6 +148,7 @@ pub(super) fn apply(
         let fb = ins.copy.blocks[from];
         retarget_edge(&mut func.blocks[fb.0 as usize].term, *to, exit);
     }
+    tag_first::after_install(func, &ins, length_get)
 }
 
 impl Install<'_> {
@@ -163,6 +162,9 @@ impl Install<'_> {
         match def {
             LaneDef::Lanes(d) => {
                 let s = self.lanes[&d];
+                if s.i == l.i {
+                    return;
+                }
                 out.push(mk(l.i, InstKind::Copy(Type::I64, val(s.i))));
                 out.push(mk(l.f, InstKind::Copy(Type::F64, val(s.f))));
                 out.push(mk(l.b, InstKind::Copy(Type::Bool, val(s.b))));
@@ -220,20 +222,6 @@ impl Install<'_> {
         }
     }
 
-    /// The box the lanes stand for.
-    fn rebox(&self, func: &mut Function, l: Lanes, out: &mut Vec<Inst>) -> ValueId {
-        let bi = push_value(&mut func.values, Type::Any);
-        out.push(mk(bi, InstKind::BoxInt32(val(l.i))));
-        let bf = push_value(&mut func.values, Type::Any);
-        out.push(mk(bf, InstKind::BoxF64(val(l.f))));
-        let s = push_value(&mut func.values, Type::Any);
-        out.push(mk(
-            s,
-            InstKind::Select(Type::Any, val(l.b), val(bi), val(bf)),
-        ));
-        s
-    }
-
     /// The seed block every entering edge is pointed at: the copy's
     /// cells and the lanes take their entry values, a cell entered
     /// with an unknown `any` is tested, and the chain falls through
@@ -255,6 +243,10 @@ impl Install<'_> {
         }
         let defs: Defs<'_> = self.defs.iter().map(|(v, k)| (*v, k)).collect();
         for &c in &self.plan.web {
+            // a shared cell enters holding what its destination holds
+            if self.shared.contains(&c) {
+                continue;
+            }
             let l = self.lanes[&c];
             // a cell only the loop stores holds nothing on the way in
             if !self.stored_outside.contains(&c) {

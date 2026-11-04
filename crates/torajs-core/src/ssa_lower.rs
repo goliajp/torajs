@@ -106,40 +106,24 @@ pub(crate) const OBJ_PROPS_OFF: u64 = 24;
 /// on this slot inline, so a cell nothing ever patched pays one load.
 pub(crate) const PROMISE_PROPS_OFF: u64 = 32;
 
-/// Phase 2A refcount + T-13.5 deque layout (mirrors the `ARR_HDR_*`
-/// constants in torajs-arr):
-///
-///   offset 0  — universal heap header (refcount u32 + type_tag u16 + flags u16)
-///   offset 8  — len (u64)
-///   offset 16 — cap (u32)
-///   offset 20 — head (u32) — physical-slot offset of logical[0]; O(1) shift
-///   offset 24 — props_dynobj (Round 4 chunk 5a)
-///   offset 32 — slot data (N * 8 bytes physical capacity)
-///
-/// Logical index i lives at physical offset `32 + (head + i) * 8`.
-/// Sites that access elements on a possibly-shifted array (Index, drop
-/// walk, inc walk, pop) must add `head*8` to the byte offset; sites that
-/// operate on freshly-allocated arrays (literal init, freshly-built dst
-/// in concat/slice/spread) can skip the head load since head=0 there.
-pub(crate) const ARR_LEN_OFF: u64 = 8;
-/// The packed `cap: u32, head: u32` word; `torajs_arr::grow::ARR_HDR_CAP_OFF`.
-pub(crate) const ARR_CAP_HEAD_OFF: u64 = 16;
-const ARR_HEAD_OFF: u64 = 20;
-/// Inline `props_dynobj` slot (Round 4 chunk 5a). Mirrors
-/// `torajs_arr::layout::ARR_PROPS_OFF`. NULL when no `arr.x = v`
-/// was ever written; chunk 5b+ flips arrprops_set to inline it.
+/// Array cell offsets (`torajs_abi::arr`) as IR constants. Logical
+/// index i lives at `data + (head + i) * 8`; sites on a possibly
+/// shifted array (index, drop walk, inc walk, pop) add `head * 8`,
+/// sites on a freshly allocated array (head = 0) skip the load.
+pub(crate) const ARR_LEN_OFF: u64 = torajs_abi::arr::ARR_LEN_OFF as u64;
+/// The packed `cap: u32, head: u32` word.
+pub(crate) const ARR_CAP_HEAD_OFF: u64 = torajs_abi::arr::ARR_CAP_OFF as u64;
+const ARR_HEAD_OFF: u64 = torajs_abi::arr::ARR_HEAD_OFF as u64;
+/// Inline `props_dynobj` slot; NULL when no `arr.x = v` was ever
+/// written.
 #[allow(dead_code)]
-pub(crate) const ARR_PROPS_OFF: u64 = 24;
-/// Data-pointer field offset (RFC 20260706-arr-grow-alias-stability
-/// B1) — slots live behind the pointer stored here; the cell is
-/// fixed across grow. Cross-crate sync:
-/// `torajs_arr::layout::ARR_DATA_PTR_OFF` +
-/// `torajs_cycle::arr::ARR_DATA_PTR_OFF` +
-/// `torajs_promise::layout::ARR_DATA_PTR_OFF` must equal this.
-pub const ARR_DATA_PTR_OFF: u64 = 32;
-/// Fixed cell size — the inline slots region a fresh alloc's data
-/// pointer targets starts here (`torajs_arr::layout::ARR_CELL_SIZE`).
-pub(crate) const ARR_CELL_SIZE: u64 = 40;
+pub(crate) const ARR_PROPS_OFF: u64 = torajs_abi::arr::ARR_PROPS_OFF as u64;
+/// Data-pointer field: the slots live behind it, so the cell is fixed
+/// across grow.
+pub const ARR_DATA_PTR_OFF: u64 = torajs_abi::arr::ARR_DATA_PTR_OFF as u64;
+/// Fixed cell size; a fresh array's data pointer targets the inline
+/// slots that start here.
+pub(crate) const ARR_CELL_SIZE: u64 = torajs_abi::arr::ARR_CELL_SIZE as u64;
 
 /// Phase 2C refcount: Closure env layout:
 ///

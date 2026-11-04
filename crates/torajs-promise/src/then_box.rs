@@ -21,21 +21,8 @@ use crate::layout::{
     REPR_UNSTAMPED, REPR_VOID, as_promise,
 };
 
-/// Bit 8 of the then/catch kernels' `ret_repr` parameter — set when
-/// the handler's first parameter is `any` (dispatch boxes the settled
-/// value per the source's repr stamp before the call). Low byte keeps
-/// the return-repr code. Mirror:
-/// `torajs-core/src/ssa_lower_promise_repr_mark.rs::PARAM_ANY_FLAG` —
-/// must move in lockstep.
-pub const PARAM_ANY_FLAG: i64 = 256;
-
-/// Bits 16-23 of the same word — the handler's FIRST-PARAMETER repr,
-/// for the mirror direction: a cell settled with an `any` handed to a
-/// handler that declared a typed lane. Zero when the parameter is
-/// `any` (see [`PARAM_ANY_FLAG`]) or a form with no repr code.
-/// Mirror: `torajs-core/src/ssa_lower_promise_repr_mark.rs::
-/// PARAM_REPR_SHIFT` — must move in lockstep.
-pub const PARAM_REPR_SHIFT: i64 = 16;
+// The repr word's layout is shared with the compiler (torajs-abi).
+pub use torajs_abi::promise::{PARAM_ANY_FLAG, PARAM_REPR_SHIFT};
 
 /// AnySlotTag indices, as `__torajs_anyv_unbox_tag` reports them
 /// (`torajs-anyvalue/src/nanbox_encode.rs`).

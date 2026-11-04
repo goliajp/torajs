@@ -32,7 +32,7 @@ use core::ffi::c_void;
 use crate::layout::arr_data;
 use crate::print_typed::{TypedKind, print_typed_top};
 
-pub(crate) const ARR_HEAD_OFF: usize = 20;
+pub(crate) use crate::layout::ARR_HEAD_OFF;
 
 unsafe extern "C" {
     fn __torajs_io_putc_out(c: i32) -> i32;

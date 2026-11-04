@@ -35,7 +35,7 @@ fn runtime_image() -> Vec<u8> {
         std::env::var_os("TORAJS_X86_RUNTIME_DIR").expect("TORAJS_X86_RUNTIME_DIR is set"),
     );
     let macro_src =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../torajs-core/src/staticlibs.rs");
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../torajs-runtime-image/src/lib.rs");
     let src = std::fs::read_to_string(macro_src).unwrap();
     let archives: Vec<Vec<u8>> = src
         .lines()

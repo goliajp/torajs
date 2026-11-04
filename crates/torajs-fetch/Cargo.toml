@@ -22,6 +22,7 @@ workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
+torajs-abi = { path = "../torajs-abi" }
 # The host's HTTP client (libcurl on macOS, none on Linux).
 torajs-syscall = { path = "../torajs-syscall" }
 # Cross-tier extern calls (str / rc / value-drop / promise / throw

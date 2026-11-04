@@ -41,7 +41,7 @@ use crate::id_hash::HashSet;
 
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::{LoopAnalysis, NaturalLoop};
-use torajs_core::ssa::{BlockId, Function, InstKind, Module, Operand, Type};
+use torajs_core::ssa::{BlockId, FuncId, Function, InstKind, Module, Operand, Type};
 
 use crate::float_demote::cfg::multi_def_values;
 
@@ -52,10 +52,13 @@ pub struct AnyNumStats {
     pub cells_unboxed: u32,
     /// loops with a web the plan did not close
     pub skipped: u32,
+    /// int32 pair tests of a fast copy that test the addend's tag first
+    pub tag_first: u32,
 }
 
 pub fn unbox_loop_cells(module: &mut Module) -> AnyNumStats {
     let mut stats = AnyNumStats::default();
+    let length_get = crate::func_ids::find(module, "__torajs_any_length_get");
     for func in module.funcs.iter_mut() {
         let dense = func
             .blocks
@@ -65,7 +68,7 @@ pub fn unbox_loop_cells(module: &mut Module) -> AnyNumStats {
         if func.is_declaration() || !dense || !may_hold_web(func) {
             continue;
         }
-        version_loops(func, &mut stats);
+        version_loops(func, &mut stats, length_get);
     }
     stats
 }
@@ -92,7 +95,7 @@ fn may_hold_web(func: &Function) -> bool {
 /// install made or versioned are not planned again; a loop around
 /// them is left alone. When no loop is left to plan, the function is
 /// not read again.
-fn version_loops(func: &mut Function, stats: &mut AnyNumStats) {
+fn version_loops(func: &mut Function, stats: &mut AnyNumStats, length_get: Option<FuncId>) {
     let mut taken: HashSet<BlockId> = HashSet::default();
     let mut seen: HashSet<BlockId> = HashSet::default();
     loop {
@@ -138,7 +141,7 @@ fn version_loops(func: &mut Function, stats: &mut AnyNumStats) {
         let Some((plan, plan_defs)) = plan else {
             return;
         };
-        apply::apply(func, &plan, &cells, plan_defs);
+        stats.tag_first += apply::apply(func, &plan, &cells, plan_defs, length_get);
         stats.loops_versioned += 1;
         stats.cells_unboxed += plan.web.len() as u32;
         if !more {
@@ -151,3 +154,7 @@ fn version_loops(func: &mut Function, stats: &mut AnyNumStats) {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_pair;
+#[cfg(test)]
+mod tests_share;

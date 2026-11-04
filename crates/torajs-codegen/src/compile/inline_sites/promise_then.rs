@@ -17,11 +17,9 @@
 //! takes with `rc_inc_cell` on the cell it has just made (count one,
 //! no flags, so the inc is a plain +1).
 
+use torajs_abi::promise::{PARAM_ANY_FLAG, PROMISE_SIZE, RX_CATCH, RX_THEN};
+use torajs_abi::tlab::{TLAB_ROW_STRIDE, bucket_for};
 use torajs_core::ssa::{FuncId, Inst, InstKind, Module, Operand};
-use torajs_mmalloc::size_class::bucket_for;
-use torajs_mmalloc::tlab::TLAB_ROW_STRIDE;
-use torajs_promise::layout::{PROMISE_SIZE, RX_CATCH, RX_THEN};
-use torajs_promise::then_box::PARAM_ANY_FLAG;
 
 const THEN_NAMES: [(&str, u8); 2] = [
     ("__torajs_promise_then_simple", RX_THEN),

@@ -1,0 +1,38 @@
+int-only 4500 number 
+int-only-rev 4500 number 
+doubles 25000 number 
+doubles-rev 25000 number 
+doubles-from-double 25000.25 number 
+doubles-from-double-rev 25000.25 number 
+mixed 1300 number 
+mixed-rev 1300 number 
+integral-doubles 0.5 number 
+integral-doubles-rev 0.5 number 
+int-then-double 36.125 number 
+int-then-double-rev 36.125 number 
+neg-zero 0 number -0
+neg-zero-rev 0 number -0
+neg-zero-int-start 0 number 
+neg-zero-int-start-rev 0 number 
+neg-zero-cancel 0.5 number 
+neg-zero-cancel-rev 0.5 number 
+nan NaN number 
+nan-rev NaN number 
+inf Infinity number 
+inf-rev Infinity number 
+inf-cancel NaN number 
+inf-cancel-rev NaN number 
+overflow-int 42949672950 number 
+overflow-int-rev 42949672950 number 
+underflow-int -21474836485 number 
+underflow-int-rev -21474836485 number 
+back-into-int 2147483647 number 
+back-into-int-rev 2147483647 number 
+big-doubles 8e+300 number 
+big-doubles-rev 8e+300 number 
+string 3.5x30.251.52x30.251.52 string 
+string-rev 21.50.253x21.50.253x3.5 string 
+string-start a1.521.52 string 
+string-start-rev 21.521.5a string 
+read-inside 250 number 
+peaks 1

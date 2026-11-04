@@ -22,12 +22,10 @@
 
 use core::ffi::c_void;
 
-use crate::layout::{ARR_LEN_OFF, arr_data};
+use crate::layout::{ARR_HEAD_OFF, ARR_LEN_OFF, arr_data};
 
 // Mirrors the deque-aware `head` u32 field that lives in the cap
 // slot's upper half (matches `join.rs` / `print.rs`).
-const ARR_HEAD_OFF: usize = 20;
-
 #[inline]
 unsafe fn arr_len(arr: *const u8) -> u64 {
     unsafe { *(arr.add(ARR_LEN_OFF) as *const u64) }

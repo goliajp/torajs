@@ -18,7 +18,7 @@
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicPtr, Ordering};
 
-use torajs_rc::{HeapHeader, Tag};
+use torajs_rc::{HeapHeader, HeapHeaderRc, Tag};
 
 use crate::nanbox::{AnyValue, as_void_ptr, box_pointer, is_cell};
 use crate::nanbox_ffi::__torajs_anyv_rc_dec;

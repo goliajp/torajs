@@ -21,10 +21,7 @@
 
 use core::ffi::c_void;
 
-use crate::layout::{ARR_LEN_OFF, arr_data};
-
-/// Offset of the deque `head_offset` u32 (T-13.5).
-const ARR_HDR_HEAD_OFF: usize = 20;
+use crate::layout::{ARR_HEAD_OFF, ARR_LEN_OFF, arr_data};
 
 /// Sort a typed `arr` whose holes are marked. The caller has run the
 /// frozen guard and marked the cell's element kind; `(cb_env,
@@ -43,7 +40,7 @@ pub unsafe extern "C" fn __torajs_arr_sort_typed_holes(
     unsafe {
         let len = *(arr.add(ARR_LEN_OFF) as *const u64);
         let holes = crate::define_hole::take_holes(arr.cast(), 0, len);
-        let head = *(arr.add(ARR_HDR_HEAD_OFF) as *const u32) as usize;
+        let head = *(arr.add(ARR_HEAD_OFF) as *const u32) as usize;
         let slots = arr_data(arr).add(head * 8) as *mut u64;
         let mut words: Vec<u64> = Vec::with_capacity(len as usize);
         let mut tail: Vec<u64> = Vec::with_capacity(holes.len());

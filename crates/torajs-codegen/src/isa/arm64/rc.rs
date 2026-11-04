@@ -2,8 +2,8 @@
 
 use core::mem::offset_of;
 
+use torajs_abi::{FLAG_STATIC_LITERAL, HeapHeader};
 use torajs_core::ssa::Operand;
-use torajs_rc::{FLAG_STATIC_LITERAL, HeapHeader};
 
 use super::{OP_SCRATCH_LHS, OP_SCRATCH_RHS, OP_SCRATCH_TMP, materialize_operand_gpr, write_u32};
 use crate::isa::arm64::enc::{add_w_imm, cbnz_x, cbz_x, ldr_x_imm12, lsr_imm, str_w_imm12, tbnz};
@@ -15,7 +15,7 @@ const _: () = assert!(offset_of!(HeapHeader, refcount) == 0);
 pub(super) const STATIC_BIT: u32 =
     offset_of!(HeapHeader, flags) as u32 * 8 + FLAG_STATIC_LITERAL.trailing_zeros();
 
-// NaN-box cell test (`torajs_rc::ffi::nan_box_is_cell_like`): every
+// NaN-box cell test (`torajs_abi::nanbox::is_cell`): every
 // non-cell encoding sets a bit in the top 16 or TAG_BIT_TYPE_OTHER
 pub(super) const NON_CELL_TOP_SHIFT: u32 = 48;
 pub(super) const TAG_BIT_TYPE_OTHER: u32 = 1;
@@ -99,11 +99,7 @@ mod tests {
             0x0000_0000_0000_000A,
             u64::MAX,
         ] {
-            assert_eq!(
-                emitted(v),
-                torajs_rc::ffi::nan_box_is_cell_like(v as *mut core::ffi::c_void),
-                "{v:#x}"
-            );
+            assert_eq!(emitted(v), torajs_abi::nanbox::is_cell(v), "{v:#x}");
         }
     }
 }

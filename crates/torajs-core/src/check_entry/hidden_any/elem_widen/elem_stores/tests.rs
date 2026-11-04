@@ -1,0 +1,112 @@
+//! Which element stores widen the bindings holding an array, and to what.
+
+use std::collections::HashMap;
+
+use crate::ast::{Ast, Stmt};
+
+fn parse(src: &str) -> Ast {
+    let tokens = crate::lexer::tokenize(src).expect("lex");
+    let mut ast = crate::parser::parse(src, &tokens).expect("parse");
+    crate::ast::lift_arrow_fns(&mut ast);
+    ast
+}
+
+/// The annotation each top-level declaration is asked to take, by name.
+fn asked(src: &str) -> HashMap<String, String> {
+    let ast = parse(src);
+    let (types, _) = crate::check_entry::collect_types_and_errors(&ast);
+    let mut asks = HashMap::new();
+    super::extend(&ast, &types, &mut asks, &super::Stores::on());
+    (ast.stmts.iter())
+        .filter_map(|s| match s {
+            Stmt::LetDecl { name, init, .. } => Some((name.clone(), asks.get(init)?.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn an_any_value_stored_widens_to_any() {
+    let a = asked("const v: any = 1;\nconst a = [1, 2];\na[0] = v;\nconsole.log(a[0]);\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("any[]"));
+    let a = asked("const v: any = 1;\nconst a: string[] = [\"x\"];\na.push(v);\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("any[]"));
+    let a = asked("const v: any = 1;\nconst a = [1, 2];\na.splice(0, 1, v);\na.fill(v);\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("any[]"));
+}
+
+#[test]
+fn every_holder_of_the_array_widens() {
+    let a = asked("const v: any = 1;\nconst a = [1];\nconst b = a;\nb.unshift(v);\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("any[]"));
+    assert_eq!(a.get("b").map(String::as_str), Some("any[]"));
+}
+
+#[test]
+fn a_typed_store_or_an_array_made_elsewhere_widens_nothing() {
+    assert!(asked("const a = [1, 2];\na[0] = 3;\na.push(4);\n").is_empty());
+    assert!(asked("const s = [1];\nconst v: any = 2;\ns.push(1);\nconst t = s;\n").is_empty());
+    let a = asked(
+        "function mk(): number[] { return [1]; }\nconst v: any = 1;\nconst a = mk();\n\
+         a.push(v);\n",
+    );
+    assert!(a.is_empty(), "{a:?}");
+}
+
+#[test]
+fn a_nullish_store_widens_only_an_unannotated_array() {
+    let a = asked("const a = [true];\na[1] = null;\n");
+    assert_eq!(
+        a.get("a").map(String::as_str),
+        Some("__nullable(boolean)[]")
+    );
+    assert!(asked("const a = [1];\na[1] = undefined;\n").is_empty());
+}
+
+#[test]
+fn a_spread_of_any_values_widens() {
+    let a = asked("const xs: any[] = [\"a\"];\nconst a = [1, 2];\na.push(...xs);\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("any[]"));
+    let a = asked("const xs: any[] = [\"a\"];\nconst b = [1, 2];\nb.splice(0, 1, ...xs);\n");
+    assert_eq!(a.get("b").map(String::as_str), Some("any[]"));
+    assert!(asked("const xs = [3];\nconst a = [1, 2];\na.push(...xs);\n").is_empty());
+}
+
+#[test]
+fn an_array_a_literal_spreads_keeps_its_lane() {
+    let a =
+        asked("const v: any = 1;\nconst a = [1, 2];\na.push(v);\nconst c: number[] = [...a];\n");
+    assert!(a.is_empty(), "{a:?}");
+}
+
+#[test]
+fn an_array_a_spread_reads_through_a_copy_keeps_its_lane() {
+    let pre = "const v: any = 1;\nconst a = [1, 2];\na.push(v);\n";
+    for tail in [
+        "const c: number[] = [...a.slice()];\n",
+        "const c: number[] = [...a.map((x) => x)];\n",
+        "const e = a.concat();\nconst c: number[] = [...e];\n",
+    ] {
+        let a = asked(&format!("{pre}{tail}"));
+        assert!(a.is_empty(), "{tail}: {a:?}");
+    }
+    // a rest parameter binds the values as passed
+    let a = asked(&format!(
+        "{pre}function f(...xs: number[]) {{\n  return xs.length;\n}}\nf(...a);\n"
+    ));
+    assert_eq!(a.get("a").map(String::as_str), Some("any[]"));
+}
+
+#[test]
+fn an_any_value_stored_into_an_inferred_object_array_widens_to_any() {
+    let a = asked("const v: any = 1;\nconst a = [{ x: 1 }];\na[0] = v;\n");
+    assert_eq!(a.get("a").map(String::as_str), Some("any[]"));
+    let src = "const v: any = 1;\nconst a = [{ x: 1, y: \"s\" }];\na[1] = v;\n\
+               const b: { x: number }[] = [{ x: 1 }];\nb[0] = v;\n";
+    let a = asked(src);
+    assert_eq!(a.get("a").map(String::as_str), Some("any[]"));
+    // an annotated array keeps its lane: the store casts into the
+    // element type the annotation names
+    assert_eq!(a.get("b"), None);
+    assert!(asked("const a = [{ x: 1 }];\na[0] = { x: 2 };\na[1] = null;\n").is_empty());
+}

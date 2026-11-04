@@ -2,11 +2,10 @@
 //! from or a push onto the size class row of the thread cache, with the
 //! plain call as the slow arm.
 
-use torajs_core::ssa::{FuncId, Inst, InstKind, Operand};
-use torajs_mmalloc::size_class::N_CLASSES;
-use torajs_mmalloc::tlab::{
-    FREE_LINK_OFF, SPILL_AT, TLAB_ROW_LEN_OFF, TLAB_ROW_STRIDE, TLAB_ROWS_OFFSET,
+use torajs_abi::tlab::{
+    FREE_LINK_OFF, N_CLASSES, SPILL_AT, TLAB_ROW_LEN_OFF, TLAB_ROW_STRIDE, TLAB_ROWS_OFFSET,
 };
+use torajs_core::ssa::{FuncId, Inst, InstKind, Operand};
 
 use super::cell::{CellOps, TLAB_SYM};
 use super::rc_dec::{Fix, patch, place, store};

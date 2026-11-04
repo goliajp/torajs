@@ -21,7 +21,7 @@
 
 use core::ffi::c_void;
 
-use torajs_rc::Tag;
+use torajs_rc::{HeapHeaderRc, Tag};
 
 use crate::nanbox::{
     AnyValue, as_bool, as_double, as_int32, as_pointer, as_void_ptr, box_double, is_bool, is_cell,

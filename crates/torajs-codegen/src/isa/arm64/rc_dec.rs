@@ -2,8 +2,8 @@
 
 use core::mem::offset_of;
 
+use torajs_abi::{FLAG_BUFFERED, HeapHeader, Tag};
 use torajs_core::ssa::Operand;
-use torajs_rc::{FLAG_BUFFERED, HeapHeader, Tag};
 
 use super::rc::{NON_CELL_TOP_SHIFT, STATIC_BIT, TAG_BIT_TYPE_OTHER};
 use super::{

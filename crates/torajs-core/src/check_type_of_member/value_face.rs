@@ -91,7 +91,7 @@ fn value_face(
 /// have none (a `super` call in its body), or keep a default that
 /// reads `arguments` off it.
 fn value_call_binds(ast: &Ast, fn_name: &str, d: ExprId) -> bool {
-    crate::ssa_lower_boxed_entry::DfltLit::of_default_expr(ast.get_expr(d)).is_some()
+    crate::ssa_lower_boxed_entry::DfltLit::of_default(ast, d).is_some()
         || crate::ast::is_absent_default(ast, d)
         || ast.cmany_twins.contains_key(fn_name) && crate::ast::twin_runs_default(ast, d)
 }

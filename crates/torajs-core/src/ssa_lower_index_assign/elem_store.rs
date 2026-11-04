@@ -23,13 +23,20 @@ impl LowerCtx<'_> {
     /// it the NaN-box bits land in the slot and read back as the
     /// element: `a[0] = v` with `v: any` holding 3 answered NaN, and a
     /// member-shaped source answered the raw box.
+    ///
+    /// An `any` value into an object-layout element of an array the
+    /// program annotated (`recv`) is cast into the written element type,
+    /// as `push` casts it.
     pub(super) fn coerce_elem_store(
         &mut self,
         elem_ty: Type,
-        value: ExprId,
+        (recv, value): (ExprId, ExprId),
         v: Operand,
         transfers: bool,
     ) -> (Operand, bool) {
+        if let Some(cast) = self.cast_elem_stored_obj(elem_ty, v, value, recv) {
+            return (cast, true);
+        }
         if let Some(cast) = self.checked_cast(
             v,
             elem_ty,

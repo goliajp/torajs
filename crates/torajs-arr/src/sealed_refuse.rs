@@ -24,9 +24,7 @@ use torajs_rc::{
 
 use crate::define_length::__torajs_arr_len_write_guard;
 
-use crate::layout::{ARR_LEN_OFF, arr_data};
-
-const ARR_HEAD_OFF: usize = 20;
+use crate::layout::{ARR_HEAD_OFF, ARR_LEN_OFF, arr_data};
 
 unsafe extern "C" {
     fn __torajs_value_drop_heap(p: *mut c_void);

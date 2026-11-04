@@ -87,20 +87,7 @@ pub const KIND_STR: u64 = 4;
 pub const KIND_HEAP: u64 = 5;
 /// Low byte of the cell's kind word: the slot representation above.
 const KIND_MASK: u64 = 0xff;
-/// Bit 8 of the cell's kind word — the binding has NO bare compiled
-/// writer: no assignment or update names it anywhere in the program,
-/// and every `var` site of it is init-less. On such a binding the
-/// object's attributes are the whole truth about writes, so a
-/// `writable: false` (or a pre-existing read-only property the `var`
-/// declares over) can be honoured exactly; on any other binding it
-/// would be a silent wrong at every compiled write.
-pub const KIND_FLAG_WRITERLESS: u64 = 1 << 8;
-/// Bit 9 of the cell's kind word — the binding is a `var`, which
-/// §16.2.1.6.4 binds to undefined when its module is instantiated:
-/// until the initialization flag is set the cell reads undefined, not
-/// the dead zone of a `let` / `const`. A `boolean` slot has no bit
-/// pattern for undefined, so only the flag can say it.
-pub const KIND_FLAG_UNDEF_UNTIL_INIT: u64 = 1 << 9;
+pub use torajs_abi::dynobj::{KIND_FLAG_UNDEF_UNTIL_INIT, KIND_FLAG_WRITERLESS};
 /// The bits of a kind word a cell keeps.
 const KIND_KEPT: u64 = KIND_MASK | KIND_FLAG_WRITERLESS | KIND_FLAG_UNDEF_UNTIL_INIT;
 /// The bits of an f64 slot that spell undefined in a `number` slot

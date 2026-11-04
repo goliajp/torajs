@@ -8,6 +8,7 @@
 //! `#[unsafe(no_mangle)]` symbol names are unchanged.
 
 use core::ffi::c_void;
+use torajs_rc::HeapHeaderRc;
 
 use super::*;
 

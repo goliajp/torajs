@@ -359,6 +359,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "756daf9b1013ebe47a8776667b466417e2d4c5679d441c26230efd9ef78692db"
 
 [[package]]
+name = "torajs-abi"
+version = "0.1.0"
+
+[[package]]
 name = "torajs-abort"
 version = "0.1.0"
 dependencies = [
@@ -369,6 +373,7 @@ dependencies = [
 name = "torajs-anyvalue"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-abort",
  "torajs-bench",
  "torajs-io",
@@ -388,6 +393,7 @@ dependencies = [
 name = "torajs-arr"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-abort",
  "torajs-bench",
  "torajs-fmt",
@@ -440,6 +446,7 @@ dependencies = [
  "torajs-link",
  "torajs-rc",
  "torajs-rtlinked-macro",
+ "torajs-runtime-image",
  "torajs-target",
 ]
 
@@ -447,13 +454,8 @@ dependencies = [
 name = "torajs-codegen"
 version = "0.1.0"
 dependencies = [
- "torajs-anyvalue",
- "torajs-arr",
+ "torajs-abi",
  "torajs-core",
- "torajs-mmalloc",
- "torajs-promise",
- "torajs-rc",
- "torajs-str",
  "torajs-x86",
 ]
 
@@ -461,6 +463,7 @@ dependencies = [
 name = "torajs-collections"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-bench",
  "torajs-mmalloc",
 ]
@@ -473,48 +476,15 @@ version = "0.1.0"
 name = "torajs-core"
 version = "0.1.0"
 dependencies = [
- "torajs-abort",
- "torajs-anyvalue",
- "torajs-anyvalue-own",
- "torajs-arr",
- "torajs-bigint",
+ "torajs-abi",
  "torajs-buffer",
- "torajs-capture-box",
- "torajs-collections",
- "torajs-cycle",
- "torajs-date",
- "torajs-dispatch",
- "torajs-dynobj",
- "torajs-fetch",
  "torajs-fmt",
- "torajs-fnname",
- "torajs-fs",
- "torajs-io",
- "torajs-math",
- "torajs-mem",
- "torajs-meta",
- "torajs-microtask",
- "torajs-mmalloc",
- "torajs-num",
- "torajs-panic",
- "torajs-panic-runtime",
- "torajs-print",
- "torajs-process",
- "torajs-promise",
  "torajs-rc",
  "torajs-regex",
- "torajs-regexp-lane",
- "torajs-regexp-protocol",
  "torajs-resolve",
  "torajs-str",
- "torajs-structmeta",
- "torajs-syscall",
  "torajs-target",
- "torajs-throw",
  "torajs-ucd",
- "torajs-value-drop",
- "torajs-weak",
- "torajs-wrapper",
  "torajs-wtf8",
 ]
 
@@ -526,6 +496,7 @@ version = "0.1.0"
 name = "torajs-cycle"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-bench",
  "torajs-mmalloc",
 ]
@@ -534,6 +505,7 @@ dependencies = [
 name = "torajs-date"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-bench",
  "torajs-syscall",
 ]
@@ -549,6 +521,7 @@ dependencies = [
 name = "torajs-dynobj"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-anyvalue",
  "torajs-bench",
  "torajs-mmalloc",
@@ -570,6 +543,7 @@ version = "0.1.0"
 name = "torajs-fetch"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-bench",
  "torajs-syscall",
 ]
@@ -646,6 +620,7 @@ dependencies = [
 name = "torajs-mmalloc"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-syscall",
 ]
 
@@ -708,6 +683,7 @@ dependencies = [
 name = "torajs-promise"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-bench",
  "torajs-microtask",
  "torajs-mmalloc",
@@ -718,6 +694,7 @@ dependencies = [
 name = "torajs-rc"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-bench",
 ]
 
@@ -725,6 +702,7 @@ dependencies = [
 name = "torajs-regex"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-bench",
  "torajs-syscall",
 ]
@@ -760,8 +738,8 @@ dependencies = [
 name = "torajs-rtimage-test"
 version = "0.1.0"
 dependencies = [
- "torajs-core",
  "torajs-rtlinked-macro",
+ "torajs-runtime-image",
 ]
 
 [[package]]
@@ -774,9 +752,55 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-runtime-image"
+version = "0.1.0"
+dependencies = [
+ "torajs-abort",
+ "torajs-anyvalue",
+ "torajs-anyvalue-own",
+ "torajs-arr",
+ "torajs-bigint",
+ "torajs-buffer",
+ "torajs-capture-box",
+ "torajs-collections",
+ "torajs-cycle",
+ "torajs-date",
+ "torajs-dispatch",
+ "torajs-dynobj",
+ "torajs-fetch",
+ "torajs-fmt",
+ "torajs-fnname",
+ "torajs-fs",
+ "torajs-io",
+ "torajs-math",
+ "torajs-mem",
+ "torajs-meta",
+ "torajs-microtask",
+ "torajs-mmalloc",
+ "torajs-num",
+ "torajs-panic",
+ "torajs-panic-runtime",
+ "torajs-print",
+ "torajs-process",
+ "torajs-promise",
+ "torajs-rc",
+ "torajs-regex",
+ "torajs-regexp-lane",
+ "torajs-regexp-protocol",
+ "torajs-str",
+ "torajs-structmeta",
+ "torajs-syscall",
+ "torajs-throw",
+ "torajs-value-drop",
+ "torajs-weak",
+ "torajs-wrapper",
+]
+
+[[package]]
 name = "torajs-str"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-abort",
  "torajs-bench",
  "torajs-fmt",
@@ -850,6 +874,7 @@ dependencies = [
 name = "torajs-weak"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-bench",
  "torajs-mmalloc",
 ]

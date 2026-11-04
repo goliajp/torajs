@@ -21,6 +21,7 @@
 use alloc::vec::Vec;
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicPtr, AtomicUsize, Ordering};
+use torajs_abi::HeapHeader;
 use torajs_mutex::Mutex;
 
 use crate::layout::STR_HDR_SIZE;
@@ -52,13 +53,6 @@ unsafe extern "C" {
     // reordering risk.
     fn __torajs_io_write_out(buf: *const u8, len: u64);
     fn __torajs_io_putc_out(c: i32) -> i32;
-}
-
-#[repr(C)]
-struct HeapHeader {
-    refcount: u32,
-    type_tag: u16,
-    flags: u16,
 }
 
 #[inline]

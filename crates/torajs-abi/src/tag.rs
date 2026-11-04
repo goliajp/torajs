@@ -1,15 +1,11 @@
-//! Per-heap-object type tag (`Tag`) — split out of `lib.rs`
-//! (file-size limit, RFC 20260710 C2b chunk). Re-exported at the
-//! crate root (`torajs_rc::Tag`), all call sites unchanged.
+//! The type tag every heap object carries in its header.
 
-/// Per-heap-object type tag stored in [`HeapHeader::type_tag`].
-/// Drives drop dispatch in `__torajs_value_drop_heap` (still in
-/// the glue C for now; rewrite of dispatch is queued for a later
-/// phase of the architecture rewrite).
+/// Per-heap-object type tag stored in [`crate::HeapHeader::type_tag`].
+/// Drives drop dispatch in `__torajs_value_drop_heap`.
 ///
 /// Values are stable wire-format; do not renumber. Adding a new
 /// type takes the next free integer + a new variant here + a
-/// new `case` in the dispatcher.
+/// new arm in the dispatcher.
 #[repr(u16)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tag {
@@ -29,9 +25,9 @@ pub enum Tag {
     /// `Date` — `{ ms_since_epoch }`.
     Date = 5,
     /// **Reserved (was `AnyBox`).** The boxed `Type::Any` heap
-    /// struct was removed in v0.7 Step 7 NaN-box AnyValue cutover;
-    /// the discriminant `6` is kept reserved so later variants
-    /// don't shift in the wire ABI.
+    /// struct gave way to the NaN-boxed value encoding; the
+    /// discriminant `6` is kept reserved so later variants don't
+    /// shift in the wire ABI.
     Reserved6 = 6,
     /// `Symbol` — `{ desc_str_ptr }`.
     Symbol = 7,
@@ -53,10 +49,10 @@ pub enum Tag {
     Map = 15,
     /// `MapIter` — stateful Map iterator.
     MapIter = 16,
-    /// `ArrIter` — stateful Array<Any> iterator.
+    /// `ArrIter` — stateful `Array<Any>` iterator.
     ArrIter = 17,
     /// `AccessorPair` — `{ get_closure, set_closure }` backing a
-    /// dynobj property defined with a get/set descriptor (RFC C3).
+    /// dynobj property defined with a get/set descriptor.
     /// Stored as the entry's `value_anyv` cell; resolved by reading
     /// the pointee's `HeapHeader::type_tag` (the NaN-box itself has no
     /// free tag space — V8/JSC AccessorPair model).
@@ -67,9 +63,8 @@ pub enum Tag {
     /// AnyValue tag-walker (inspect.rs) can route to the bun-correct
     /// `Set(N) {…}` / `Set {}` printer instead of mis-printing as Map.
     Set = 19,
-    /// The JS `undefined` oddball (RFC 20260710 C2b) — the tag of the
-    /// one immortal [`crate::undef_cell::__TORAJS_UNDEF_CELL`] header
-    /// block that pointer-shaped struct slots (Obj / Arr / Closure)
+    /// The JS `undefined` oddball — the tag of the one immortal
+    /// `__TORAJS_UNDEF_CELL` header block that pointer-shaped struct slots (Obj / Arr / Closure)
     /// store as their in-band `undefined` repr (NULL keeps meaning
     /// JS `null`). Never allocated at runtime; identity-compared by
     /// every consumer. Runtime tag-dispatch walkers route it to
@@ -78,8 +73,7 @@ pub enum Tag {
     Undefined = 20,
     /// `NumberWrapper` — `[header:8][num:8]` fixed 16B block for
     /// `new Number(x)` (spec §21.1.1.1). `[[NumberData]]` stored
-    /// verbatim; substrate implemented in `torajs-wrapper`
-    /// (RFC 20260716-primitive-wrapper-substrate 刀 1).
+    /// verbatim; substrate implemented in `torajs-wrapper`.
     NumberWrapper = 21,
     /// `StringWrapper` — `[header:8][str_cell_ptr:8]` fixed 16B block
     /// for `new String(x)` (spec §22.1.1.1). Holds an owning `+1`
@@ -99,11 +93,10 @@ pub enum Tag {
     /// Iterator Helper cell (§27.1.4.x lazy helpers — `.map(fn)` et
     /// al.): `{ header:8 | underlying:8 | fn:8 | counter:8 | kind:1
     /// alive:1 pad:6 | inner:8 }`. Owns its underlying iterator and
-    /// captured callback; substrate in `torajs-anyvalue::iter_helper`
-    /// (RFC 20260730-iterator-global 刀 2).
+    /// captured callback; substrate in `torajs-anyvalue::iter_helper`.
     IterHelper = 25,
     /// `Proxy` — `{ header:8 | target:8 | handler:8 }` (24 B), both
-    /// slots owning `AnyValue`s (RFC 20260823-proxy-substrate 刀 1).
+    /// slots owning `AnyValue`s.
     /// A revoked proxy stores `null` in both, exactly as §10.5.4.1
     /// says — `is_null(handler)` IS the revoked predicate, so there
     /// is no second flag byte that could drift away from it.
@@ -113,7 +106,7 @@ pub enum Tag {
     /// (§25.1.3.3 writes null and there is nothing else to read) and
     /// `max_byte_len == -1` IS "no `[[ArrayBufferMaxByteLength]]`" —
     /// absent is a real state and is not a maximum of zero. Substrate
-    /// in `torajs-buffer` (RFC 20260823-typedarray-substrate 刀 1).
+    /// in `torajs-buffer`.
     ArrayBuffer = 27,
     /// `TypedArray` — the §10.4.5 integer-indexed exotic view:
     /// `{ header:8 | buffer:8 (AnyValue) | byte_offset:8 |
@@ -124,8 +117,8 @@ pub enum Tag {
     /// `DataView` — `{ header:8 | buffer:8 (AnyValue) |
     /// byte_offset:8 | byte_len:8 }`.
     DataView = 29,
-    /// RFC 20260912-global-var-cell — a global-object property whose
-    /// storage is a top-level binding's data-global slot:
+    /// A global-object property whose storage is a top-level
+    /// binding's data-global slot:
     /// `[header:8][slot_ptr:8][kind:8]`. Stored as the entry's
     /// `value_anyv` cell and seen through by the dynobj kernels
     /// (the AccessorPair model, resolved by this tag).
@@ -133,7 +126,7 @@ pub enum Tag {
     /// `FinalizationRegistry` (§26.2) — `{ header:8 | cleanup:8
     /// (AnyValue) | cells:8 | len/cap:8 | props:8 | pending:8 |
     /// head/len:8 | cap/queued:8 | queue_next:8 }` (72 B). Substrate
-    /// in `torajs-weak::finreg` (RFC 20260917-finalization-registry K1).
+    /// in `torajs-weak::finreg`.
     FinalizationRegistry = 31,
     /// The frame of a suspended async function: `{ header:8 | desc:8
     /// | state:8 | direct:8 | result:8 | next:8 | awaiting:8 |

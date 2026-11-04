@@ -6,7 +6,7 @@
 use core::ffi::c_void;
 
 use crate::nanbox::AnyValue;
-use torajs_rc::AnySlotTag;
+use torajs_rc::{AnySlotTag, HeapHeaderRc};
 
 unsafe extern "C" {
     fn __torajs_throw_check() -> i64;

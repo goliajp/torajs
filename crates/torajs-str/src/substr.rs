@@ -69,38 +69,10 @@ unsafe extern "C" {
 // Layout constants
 // ============================================================
 
-/// Total bytes for one Substr struct. Toolchain-emitted view
-/// allocations bake in this constant.
-pub const SUBSTR_SIZE: usize = 32;
-
-/// Byte offset of the `len` u64 field (mirrors `__TORAJS_SUBSTR_LEN`).
-pub const SUBSTR_LEN_OFF: usize = 8;
-
-/// Byte offset of the parent-pointer field (mirrors
-/// `__TORAJS_SUBSTR_PARENT_OFF`).
-pub const SUBSTR_PARENT_OFF: usize = 16;
-
-/// Byte offset of the `offset` u64 field (mirrors
-/// `__TORAJS_SUBSTR_OFFSET_OFF`).
-pub const SUBSTR_OFFSET_OFF: usize = 24;
-
-/// `HeapHeader::flags` bit marking an inline Substr struct (embedded
-/// inside a larger allocation such as a split-block tail). Disjoint
-/// from every [`torajs_rc::FLAG_*`] constant; meaningful only when the
-/// containing block's `type_tag` is `Tag::Str` (and the block is, by
-/// SSA type, a Substr view). Mirrors C `__TORAJS_FLAG_SUBSTR_INLINE`.
-pub const FLAG_SUBSTR_INLINE: u16 = 1 << 0;
-
-/// `HeapHeader::flags` bit marking a Substr-shaped heap block (32-byte
-/// `{header, len@8, parent_ptr@16, offset@24}` layout). Set by both
-/// standalone `__torajs_substr_create` and inline split-tail substrs
-/// so dispatch sites that can't otherwise distinguish Str vs Substr
-/// (e.g. `print_anyv` with only the `Tag::Str` type_tag in hand) can
-/// route to the substr-aware print path. Bits 0-9 are taken by
-/// SUBSTR_INLINE / IS_LATIN1 / STATIC_LITERAL / ARR_ANY / FROZEN /
-/// BUFFERED / NULL_PROTO / ERROR / NON_EXTENSIBLE / SEALED; bit 10
-/// is the next free header flag.
-pub const FLAG_SUBSTR_VIEW: u16 = 1 << 10;
+pub use torajs_abi::str::{
+    FLAG_SUBSTR_INLINE, FLAG_SUBSTR_VIEW, SUBSTR_LEN_OFF, SUBSTR_OFFSET_OFF, SUBSTR_PARENT_OFF,
+    SUBSTR_SIZE,
+};
 
 // ============================================================
 // SubstrBlock newtype

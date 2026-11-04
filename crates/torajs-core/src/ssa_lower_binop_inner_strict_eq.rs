@@ -257,8 +257,8 @@ fn fn_against_cell(
     )))
 }
 
-const ANY_UNDEFINED_BITS: i64 = torajs_anyvalue::nanbox::VALUE_UNDEFINED as i64;
-const ANY_NULL_BITS: i64 = torajs_anyvalue::nanbox::VALUE_NULL as i64;
+const ANY_UNDEFINED_BITS: i64 = torajs_abi::nanbox::VALUE_UNDEFINED as i64;
+const ANY_NULL_BITS: i64 = torajs_abi::nanbox::VALUE_NULL as i64;
 
 /// `v === <sentinel>` for a sentinel with one encoding: its bits.
 fn sentinel_eq(ctx: &mut LowerCtx<'_>, v: Operand, sentinel: i64) -> Operand {

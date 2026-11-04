@@ -21,8 +21,8 @@
 //! Without `g` / `y` the kernel neither reads nor writes lastIndex and
 //! records no throw, so the direct arm has no throw check.
 
+use torajs_abi::str::{STR_FLAG_IS_ASCII, STR_FLAG_IS_LATIN1, STR_LEN_OFF};
 use torajs_regex::regex::REGEX_MATCHER_LATIN1_OFF;
-use torajs_str::layout::{STR_FLAG_IS_ASCII, STR_FLAG_IS_LATIN1, STR_LEN_OFF};
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{BinOp, FuncId, IPred, InstKind, Operand, Terminator, Type};
@@ -179,7 +179,7 @@ fn emit_direct(
         InstKind::BinOp(
             BinOp::Add,
             Operand::Value(base),
-            Operand::ConstI64(torajs_str::layout::STR_DATA_OFF as i64),
+            Operand::ConstI64(torajs_abi::str::STR_DATA_OFF as i64),
         ),
         Type::I64,
         None,

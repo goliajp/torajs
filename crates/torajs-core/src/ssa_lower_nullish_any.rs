@@ -158,7 +158,7 @@ pub(crate) fn branch_nullish(
     other: BlockId,
 ) {
     use crate::ssa_lower_anyv_inline::{bin, branch, cmp_zero, emit_bits, inst};
-    use torajs_anyvalue::nanbox::{TAG_BIT_TYPE_OTHER, TOP_16_MASK, VALUE_TRUE};
+    use torajs_abi::nanbox::{TAG_BIT_TYPE_OTHER, TOP_16_MASK, VALUE_TRUE};
     let bits = emit_bits(ctx, v);
     let top = bin(SsaBinOp::And, bits, Operand::ConstI64(TOP_16_MASK as i64));
     let top = inst(ctx, top, Type::I64);

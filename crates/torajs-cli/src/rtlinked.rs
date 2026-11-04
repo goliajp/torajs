@@ -15,7 +15,7 @@
 /// arm64 Mach-O runtime links into one.
 #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
 #[used]
-pub static RTLINKED_IMAGE: &[u8] = torajs_core::runtime_staticlib_envs!(
+pub static RTLINKED_IMAGE: &[u8] = torajs_runtime_image::runtime_staticlib_envs!(
     torajs_rtlinked_macro::runtime_linked_image,
     0x100_0000_0000
 );

@@ -13,7 +13,7 @@ use torajs_target::Target;
 
 /// The host target's runtime image.
 pub static TORAJS_RUNTIME_IMAGE: &[u8] =
-    torajs_core::runtime_staticlib_envs!(torajs_rtlinked_macro::runtime_image);
+    torajs_runtime_image::runtime_staticlib_envs!(torajs_rtlinked_macro::runtime_image);
 
 include!(concat!(env!("OUT_DIR"), "/runtime_images.rs"));
 

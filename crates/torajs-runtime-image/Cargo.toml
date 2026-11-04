@@ -1,0 +1,69 @@
+[package]
+name = "torajs-runtime-image"
+description = "The list of runtime staticlibs that tr embeds as its runtime image, and the build-order anchor that makes every one of those archives exist before a crate that embeds them compiles."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+# no native library: `links` only lets build.rs hand the staticlib paths
+# to dependents' build scripts as DEP_TORAJS_RUNTIME_* (torajs-cli and
+# torajs-rtimage-test embed the runtime image from those archives)
+links = "torajs_runtime"
+
+[lints]
+workspace = true
+
+[dependencies]
+# One entry per archive build.rs lists in STATICLIBS, one line each
+# (build.rs matches `<package> = ` at the start of a line). Nothing in
+# this crate names them: the edge is what orders each archive's compile
+# before a dependent of this crate reads it through the paths build.rs
+# publishes (cargo does not pipeline a dependency that is also a
+# staticlib). Without it a cold-cache build races the read against the
+# not-yet-written .a, and a dirty target dir can embed a stale archive.
+# torajs-panic-runtime is `#![panic_runtime]` under release-build.sh,
+# which is harmless here: rustc loads an `--extern` crate only when a
+# path names it, so it never joins this crate graph beside build-std's
+# panic_abort.
+torajs-syscall = { path = "../torajs-syscall" }
+torajs-io = { path = "../torajs-io" }
+torajs-fmt = { path = "../torajs-fmt" }
+torajs-mem = { path = "../torajs-mem" }
+torajs-mmalloc = { path = "../torajs-mmalloc" }
+torajs-rc = { path = "../torajs-rc" }
+torajs-anyvalue = { path = "../torajs-anyvalue" }
+torajs-dispatch = { path = "../torajs-dispatch" }
+torajs-throw = { path = "../torajs-throw" }
+torajs-str = { path = "../torajs-str" }
+torajs-num = { path = "../torajs-num" }
+torajs-math = { path = "../torajs-math" }
+torajs-bigint = { path = "../torajs-bigint" }
+torajs-arr = { path = "../torajs-arr" }
+torajs-dynobj = { path = "../torajs-dynobj" }
+torajs-collections = { path = "../torajs-collections" }
+torajs-weak = { path = "../torajs-weak" }
+torajs-cycle = { path = "../torajs-cycle" }
+torajs-microtask = { path = "../torajs-microtask" }
+torajs-promise = { path = "../torajs-promise" }
+torajs-regex = { path = "../torajs-regex" }
+torajs-fetch = { path = "../torajs-fetch" }
+torajs-date = { path = "../torajs-date" }
+torajs-capture-box = { path = "../torajs-capture-box" }
+torajs-fs = { path = "../torajs-fs" }
+torajs-meta = { path = "../torajs-meta" }
+torajs-structmeta = { path = "../torajs-structmeta" }
+torajs-process = { path = "../torajs-process" }
+torajs-panic = { path = "../torajs-panic" }
+torajs-panic-runtime = { path = "../torajs-panic-runtime" }
+torajs-value-drop = { path = "../torajs-value-drop" }
+torajs-buffer = { path = "../torajs-buffer" }
+torajs-wrapper = { path = "../torajs-wrapper" }
+torajs-abort = { path = "../torajs-abort" }
+torajs-print = { path = "../torajs-print" }
+torajs-fnname = { path = "../torajs-fnname" }
+torajs-anyvalue-own = { path = "../torajs-anyvalue-own" }
+torajs-regexp-lane = { path = "../torajs-regexp-lane" }
+torajs-regexp-protocol = { path = "../torajs-regexp-protocol" }

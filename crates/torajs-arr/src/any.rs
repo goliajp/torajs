@@ -21,7 +21,7 @@ use core::ffi::c_void;
 use torajs_rc::{FLAG_ARR_ANY, FLAG_ARR_EXOTIC_INDEX, HeapHeader};
 
 use crate::grow::{grow_data_buffer, grown_cap};
-use crate::layout::{ARR_LEN_OFF, arr_data};
+use crate::layout::{ARR_CAP_OFF, ARR_LEN_OFF, arr_data};
 
 /// Tag value for ANY_UNDEF — returned by OOB get to match JS spec.
 pub(crate) const ANY_UNDEF: u64 = 5;
@@ -36,9 +36,6 @@ pub(crate) const ANY_HEAP: u64 = 4;
 /// 8 bytes — Array<Any> slot stride (Step 7e-A: NaN-box `AnyValue`
 /// per slot; tag + value packed into one u64).
 pub(crate) const ANY_SLOT_BYTES: usize = 8;
-
-/// Cap slot offset (matches torajs-arr::alloc's `ARR_CAP_LOW32_OFF`).
-const ARR_CAP_LOW32_OFF: usize = 16;
 
 unsafe extern "C" {
     /// Cross-tier — torajs-rc. Increments refcount; NULL pass-through
@@ -119,7 +116,7 @@ pub unsafe extern "C" fn __torajs_arr_push_any(arr: *mut c_void, tag: u64, value
             return crate::any_typed_bridge::typed_push_pair(arr, tag, value);
         }
         let len = *(arr.add(ARR_LEN_OFF) as *const u64);
-        let cap = *(arr.add(ARR_CAP_LOW32_OFF) as *const u32);
+        let cap = *(arr.add(ARR_CAP_OFF) as *const u32);
         if (len as u32) == cap {
             grow_data_buffer(arr, grown_cap(cap as u64));
         }
@@ -176,7 +173,7 @@ pub unsafe extern "C" fn __torajs_arr_push_any_boxed(arr: *mut u8, av: u64) -> *
             return crate::any_typed_bridge::typed_push_pair(arr, tag, value);
         }
         let len = *(arr.add(ARR_LEN_OFF) as *const u64);
-        let cap = *(arr.add(ARR_CAP_LOW32_OFF) as *const u32);
+        let cap = *(arr.add(ARR_CAP_OFF) as *const u32);
         if (len as u32) == cap {
             grow_data_buffer(arr, grown_cap(cap as u64));
         }
@@ -234,7 +231,7 @@ pub unsafe extern "C" fn __torajs_arr_extend_any(dst: *mut u8, src: *const u8) -
         if src_len == 0 {
             return dst;
         }
-        let cap = *(dst.add(ARR_CAP_LOW32_OFF) as *const u32);
+        let cap = *(dst.add(ARR_CAP_OFF) as *const u32);
         let needed = dst_len + src_len;
         if needed > cap as u64 {
             grow_data_buffer(dst, grown_cap(cap as u64).max(needed));
@@ -406,7 +403,7 @@ pub unsafe extern "C" fn __torajs_arr_set_any_grow(
             );
             return arr;
         }
-        let cap = *(arr.add(ARR_CAP_LOW32_OFF) as *const u32) as u64;
+        let cap = *(arr.add(ARR_CAP_OFF) as *const u32) as u64;
         if i >= cap {
             grow_data_buffer(arr, grown_cap(cap).max(i + 1));
         }

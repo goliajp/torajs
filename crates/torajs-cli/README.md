@@ -41,8 +41,6 @@ Run `tr --help` for the full list at the version you have.
 
 ## Caches under `~/.torajs/cache`
 
-- Per-fixture `.o` cache, key = `TORAJS_COMPILER_REV` + AST hash +
-  import-closure hash.
 - Per-`tr run` AOT cache (binary memoization keyed by source SHA-256
   + import closure).
 - Default cap 5 GiB; LRU prune via `tr cache clean --max-mb N`.

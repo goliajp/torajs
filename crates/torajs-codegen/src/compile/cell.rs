@@ -2,8 +2,8 @@
 //! `Call(obj_alloc, [n])` and `Call(obj_drop_sized, [p, n])` with a
 //! constant `n` that has a size class.
 
+use torajs_abi::tlab::bucket_for;
 use torajs_core::ssa::{FuncId, InstKind, Module, Operand};
-use torajs_mmalloc::size_class::bucket_for;
 
 /// `torajs_mmalloc::core::__torajs_core_tlab` by its Mach-O name: per
 /// size class, a `{head, len}` stack of free blocks linked through
