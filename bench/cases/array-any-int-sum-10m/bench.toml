@@ -1,0 +1,4 @@
+# array-any-double-sum-10m with integer elements (`push(j)` instead of
+# `push(j + 0.5)`): the same any[] read and `total + x`, taking the int
+# arm instead of the double one. Same arguments as the double cell.
+args = "10000000 100"
