@@ -5,7 +5,7 @@
 
 use core::ffi::CStr;
 
-use super::{Passwd, Uname};
+use super::{Cpu, Passwd, Uname};
 use crate::arch::{syscall0, syscall1, syscall3};
 use crate::sysno::*;
 
@@ -66,48 +66,38 @@ fn stat_cpu_lines(text: &[u8]) -> impl Iterator<Item = &[u8]> {
         .filter(|l| l.starts_with(b"cpu") && l.get(3).is_some_and(u8::is_ascii_digit))
 }
 
-pub(super) fn cpu_count() -> Option<u32> {
-    let text = read_file(c"/proc/stat")?;
-    Some(stat_cpu_lines(&text).count() as u32)
-}
-
-/// The `model name` of the `cpu`th block of `/proc/cpuinfo`; arm64
+/// The `model name` of each block of `/proc/cpuinfo`, in order; arm64
 /// kernels give none.
-pub(super) fn cpu_model(cpu: u32, buf: &mut [u8; 256]) -> Option<usize> {
-    let text = read_file(c"/proc/cpuinfo")?;
-    let (mut block, mut in_block) = (0u32, false);
+fn cpuinfo_models(text: &[u8]) -> Vec<Option<&[u8]>> {
+    let mut out = Vec::new();
+    // `Some` while inside a block, holding its model once seen
+    let mut block: Option<Option<&[u8]>> = None;
     for line in text.split(|&b| b == b'\n') {
         if line.is_empty() {
-            block += in_block as u32;
-            in_block = false;
+            out.extend(block.take());
             continue;
         }
-        in_block = true;
-        if block > cpu {
-            break;
-        }
-        if block == cpu && line.starts_with(b"model name") {
-            let model = value_of(line, b"model name")?;
-            let len = model.len().min(buf.len());
-            buf[..len].copy_from_slice(&model[..len]);
-            return Some(len);
+        let model = block.get_or_insert(None);
+        if model.is_none() && line.starts_with(b"model name") {
+            *model = value_of(line, b"model name");
         }
     }
-    None
+    out.extend(block);
+    out
 }
 
-/// `scaling_cur_freq`, in kHz.
-pub(super) fn cpu_speed_mhz(cpu: u32) -> Option<u64> {
-    let path = format!("/sys/devices/system/cpu/cpu{cpu}/cpufreq/scaling_cur_freq\0");
-    let text = read_file(CStr::from_bytes_with_nul(path.as_bytes()).ok()?)?;
+/// `scaling_cur_freq` of the CPU called `cpu<id>`, in kHz.
+fn cpu_speed_mhz(id: &[u8]) -> Option<u64> {
+    let mut path = b"/sys/devices/system/cpu/cpu".to_vec();
+    path.extend_from_slice(id);
+    path.extend_from_slice(b"/cpufreq/scaling_cur_freq\0");
+    let text = read_file(CStr::from_bytes_with_nul(&path).ok()?)?;
     parse::<u64>(&text).map(|khz| khz / 1000)
 }
 
-/// The `cpu<N>` line of `/proc/stat`: user, nice, system, idle, iowait,
+/// A `cpu<N>` line of `/proc/stat`: user, nice, system, idle, iowait,
 /// irq, ... in clock ticks.
-pub(super) fn cpu_times_ms(cpu: u32) -> Option<[u64; 5]> {
-    let text = read_file(c"/proc/stat")?;
-    let line = stat_cpu_lines(&text).nth(cpu as usize)?;
+fn cpu_times_ms(line: &[u8]) -> Option<[u64; 5]> {
     let ticks: Vec<u64> = (line.split(|&b| b == b' '))
         .skip(1)
         .filter(|f| !f.is_empty())
@@ -115,6 +105,41 @@ pub(super) fn cpu_times_ms(cpu: u32) -> Option<[u64; 5]> {
         .collect::<Option<_>>()?;
     let ms = |i: usize| ticks.get(i).map(|t| t * 1000 / USER_HZ);
     Some([ms(0)?, ms(1)?, ms(2)?, ms(3)?, ms(5)?])
+}
+
+/// One reading each of `/proc/stat` and `/proc/cpuinfo`; the `cpu<N>`
+/// lines and the cpuinfo blocks both list the online CPUs in order.
+pub(super) fn cpus(mut visit: impl FnMut(Cpu<'_>)) -> Option<u32> {
+    let stat = read_file(c"/proc/stat")?;
+    let info = read_file(c"/proc/cpuinfo").unwrap_or_default();
+    let mut models = cpuinfo_models(&info).into_iter();
+    let mut n = 0;
+    for line in stat_cpu_lines(&stat) {
+        let id = line[3..].split(|&b| b == b' ').next().unwrap_or_default();
+        visit(Cpu {
+            model: models.next().flatten(),
+            speed_mhz: cpu_speed_mhz(id),
+            times_ms: cpu_times_ms(line)?,
+        });
+        n += 1;
+    }
+    Some(n)
+}
+
+/// The set bits of `sched_getaffinity(0)`, which writes as many bytes
+/// of the mask as the kernel keeps.
+pub(super) fn available_parallelism() -> Option<u32> {
+    let mut mask = [0u64; 128];
+    let raw = unsafe {
+        syscall3(
+            SYS_SCHED_GETAFFINITY,
+            0,
+            size_of_val(&mask) as i64,
+            mask.as_mut_ptr() as i64,
+        )
+    };
+    let words = usize::try_from(raw).ok()?.div_ceil(8);
+    Some(mask[..words].iter().map(|w| w.count_ones()).sum())
 }
 
 fn meminfo_bytes(key: &[u8]) -> Option<u64> {

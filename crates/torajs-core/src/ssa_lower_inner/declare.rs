@@ -62,18 +62,18 @@ pub(super) fn declare_intrinsic_batches(
     (init_a, init_b, init_c, init_d)
 }
 
-/// The kernels behind `crypto` and `process.env`, each declared only
-/// where the program names one of its callees: a declaration takes a
-/// module function index that later symbol names spell. One walk over
-/// the expressions answers both; the declaration order is fixed so
-/// symbol names stay stable.
+/// The kernels behind `crypto`, `process.env` and the built-in `os`
+/// module, each declared only where the program names one of its
+/// callees: a declaration takes a module function index that later
+/// symbol names spell. One walk over the expressions answers all
+/// three; the declaration order is fixed so symbol names stay stable.
 fn declare_host_kernels(
     ast: &crate::ast::Ast,
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
 ) {
-    use crate::ssa_lower_call_class_synth::{crypto, process_env};
-    let (mut crypto_used, mut env_used) = (false, false);
+    use crate::ssa_lower_call_class_synth::{crypto, os, process_env};
+    let (mut crypto_used, mut env_used, mut os_used) = (false, false, false);
     for e in &ast.exprs {
         let crate::ast::Expr::Ident(n) = e else {
             continue;
@@ -81,6 +81,7 @@ fn declare_host_kernels(
         match n.as_str() {
             crypto::RANDOM_FILL | crypto::RANDOM_UUID => crypto_used = true,
             process_env::ENV_PAIRS => env_used = true,
+            os::TEXT | os::NUMBER => os_used = true,
             _ => {}
         }
     }
@@ -89,5 +90,8 @@ fn declare_host_kernels(
     }
     if env_used {
         process_env::declare(module, fn_table);
+    }
+    if os_used {
+        os::declare(module, fn_table);
     }
 }

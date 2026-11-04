@@ -1,14 +1,12 @@
-//! The Darwin half of [`super`]. Everything but the account entry is a
-//! `sysctl`: the fixed names by number, the rest translated through
-//! the kernel's name-to-MIB entry first. The account entry comes from
-//! libSystem's `getpwuid_r`, as directory services keep it.
-//!
-//! Per-CPU times come from the Mach host interface (`host_processor_
-//! info`), which is not a syscall, so they are not given.
+//! The Darwin half of [`super`]. Most answers are a `sysctl`: the
+//! fixed names by number, the rest translated through the kernel's
+//! name-to-MIB entry first. The per-CPU times come from the Mach host
+//! interface and the account entry from `getpwuid_r`, both through
+//! libSystem, as libuv reads them.
 
 use core::ffi::{CStr, c_char};
 
-use super::{Passwd, Uname};
+use super::{Cpu, Passwd, Uname};
 use crate::arch::{syscall0, syscall6};
 use crate::sysno::*;
 
@@ -87,20 +85,15 @@ pub(super) fn uname(field: Uname, buf: &mut [u8; 256]) -> Option<usize> {
     text(len, buf)
 }
 
-pub(super) fn cpu_count() -> Option<u32> {
-    int_mib(&MIB_HW_NCPU).map(|n| n as u32)
-}
-
-/// Every CPU reports the package's brand string.
-pub(super) fn cpu_model(_cpu: u32, buf: &mut [u8; 256]) -> Option<usize> {
-    let len = sysctl_named(b"machdep.cpu.brand_string", buf);
-    text(len, buf)
+/// `hw.activecpu`, what `sysconf(_SC_NPROCESSORS_ONLN)` answers.
+pub(super) fn available_parallelism() -> Option<u32> {
+    int_named(b"hw.activecpu").map(|n| n as u32)
 }
 
 /// `hw.cpufrequency` where the host has it; Apple silicon does not,
 /// and there the timebase frequency times the clock rate stands in,
 /// as libuv computes it.
-pub(super) fn cpu_speed_mhz(_cpu: u32) -> Option<u64> {
+fn cpu_speed_mhz() -> Option<u64> {
     if let Some(hz) = int_named(b"hw.cpufrequency") {
         return Some(hz / 1_000_000);
     }
@@ -111,8 +104,85 @@ pub(super) fn cpu_speed_mhz(_cpu: u32) -> Option<u64> {
     (len >= 4 && rate > 0).then(|| tb * rate as u64 / 1_000_000)
 }
 
-pub(super) fn cpu_times_ms(_cpu: u32) -> Option<[u64; 5]> {
-    None
+/// `processor_cpu_load_info`: per CPU, the ticks spent in each state.
+const PROCESSOR_CPU_LOAD_INFO: i32 = 2;
+const CPU_STATE_USER: usize = 0;
+const CPU_STATE_SYSTEM: usize = 1;
+const CPU_STATE_IDLE: usize = 2;
+const CPU_STATE_NICE: usize = 3;
+const CPU_STATE_MAX: usize = 4;
+const SC_CLK_TCK: i32 = 3;
+
+// these libSystem names are reached only from `#[inline]` functions, so
+// they land in the calling crate's object, not in every archive that
+// carries this crate
+unsafe extern "C" {
+    // the function form of `<mach/mach_init.h>`'s `mach_task_self_`
+    // variable, so this import is a call like every other one here
+    fn mach_task_self() -> u32;
+    fn mach_host_self() -> u32;
+    fn host_processor_info(
+        host: u32,
+        flavor: i32,
+        processor_count: *mut u32,
+        info: *mut *mut u32,
+        info_count: *mut u32,
+    ) -> i32;
+    fn vm_deallocate(task: u32, address: usize, size: usize) -> i32;
+    fn mach_port_deallocate(task: u32, name: u32) -> i32;
+    fn sysconf(name: i32) -> i64;
+    fn getpwuid_r(
+        uid: u32,
+        pwd: *mut PasswdC,
+        buf: *mut c_char,
+        buflen: usize,
+        result: *mut *mut PasswdC,
+    ) -> i32;
+}
+
+/// Every CPU reports the package's brand string and clock rate; the
+/// ticks of all of them come from one `host_processor_info` call, each
+/// times `1000 / CLK_TCK`, as libuv's `uv_cpu_info` reads them.
+#[inline]
+pub(super) fn cpus(mut visit: impl FnMut(Cpu<'_>)) -> Option<u32> {
+    let mut brand = [0u8; 256];
+    let model_len = text(
+        sysctl_named(b"machdep.cpu.brand_string", &mut brand),
+        &brand,
+    );
+    let model = model_len.map(|n| &brand[..n]);
+    let speed_mhz = cpu_speed_mhz();
+    let ticks_per_sec = unsafe { sysconf(SC_CLK_TCK) };
+    if ticks_per_sec <= 0 {
+        return None;
+    }
+    let ms_per_tick = 1000 / ticks_per_sec as u64;
+    let (mut n, mut info, mut count) = (0u32, core::ptr::null_mut::<u32>(), 0u32);
+    let (host, task) = unsafe { (mach_host_self(), mach_task_self()) };
+    let kr = unsafe {
+        host_processor_info(host, PROCESSOR_CPU_LOAD_INFO, &mut n, &mut info, &mut count)
+    };
+    if kr == 0 {
+        // the kernel mapped `count` words into this task, which it frees below
+        let load = unsafe { core::slice::from_raw_parts(info, count as usize) };
+        for ticks in load.chunks_exact(CPU_STATE_MAX).take(n as usize) {
+            let ms = |state: usize| u64::from(ticks[state]) * ms_per_tick;
+            visit(Cpu {
+                model,
+                speed_mhz,
+                times_ms: [
+                    ms(CPU_STATE_USER),
+                    ms(CPU_STATE_NICE),
+                    ms(CPU_STATE_SYSTEM),
+                    ms(CPU_STATE_IDLE),
+                    0,
+                ],
+            });
+        }
+        unsafe { vm_deallocate(task, info as usize, count as usize * size_of::<u32>()) };
+    }
+    unsafe { mach_port_deallocate(task, host) };
+    (kr == 0).then_some(n)
 }
 
 pub(super) fn total_memory() -> Option<u64> {
@@ -164,16 +234,7 @@ const PW_NAME: usize = 0;
 const PW_DIR: usize = 6;
 const PW_SHELL: usize = 7;
 
-unsafe extern "C" {
-    fn getpwuid_r(
-        uid: u32,
-        pwd: *mut PasswdC,
-        buf: *mut c_char,
-        buflen: usize,
-        result: *mut *mut PasswdC,
-    ) -> i32;
-}
-
+#[inline]
 pub(super) fn passwd(uid: u32, buf: &mut [u8]) -> Option<Passwd<'_>> {
     let mut pw: PasswdC = [0; 9];
     let mut found = core::ptr::null_mut();

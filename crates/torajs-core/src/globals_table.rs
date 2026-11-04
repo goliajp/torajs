@@ -258,6 +258,8 @@ globals! {
     g("Bun", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
     g("fs", Host(OS_HOSTS), Ns, OBJ | UNCAP),
     g("fs_promises", Host(OS_HOSTS), Ns, OBJ | UNCAP),
+    // the built-in `os` module, whose kernels read as this name
+    g("os", Host(OS_HOSTS), Ns, 0),
 }
 
 fn row_with(name: &str, ask: u8) -> Option<&'static Global> {
@@ -341,7 +343,7 @@ mod tests {
 
     #[test]
     fn every_row_is_found_under_its_own_name() {
-        assert_eq!(NAMES.len(), 68);
+        assert_eq!(NAMES.len(), 69);
         for (i, r) in TABLE.iter().enumerate() {
             assert_eq!(r.name(), NAMES[i]);
             assert!(std::ptr::eq(row(r.name()).unwrap(), r), "{}", r.name());

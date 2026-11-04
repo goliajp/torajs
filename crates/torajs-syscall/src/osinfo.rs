@@ -45,29 +45,30 @@ pub fn uname(field: Uname, buf: &mut [u8; 256]) -> Option<usize> {
     os::uname(field, buf)
 }
 
-/// How many logical CPUs the host has.
-#[inline]
-pub fn cpu_count() -> Option<u32> {
-    os::cpu_count()
+/// One logical CPU as the host reports it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cpu<'a> {
+    /// The model name; `None` where the host names none.
+    pub model: Option<&'a [u8]>,
+    /// The clock rate in MHz.
+    pub speed_mhz: Option<u64>,
+    /// The milliseconds spent in user, nice, system, idle and interrupt
+    /// mode since boot.
+    pub times_ms: [u64; 5],
 }
 
-/// Write the model name of CPU `cpu` into `buf` and answer its length.
+/// Hand every logical CPU to `visit`, in order and from one reading of
+/// the host's counters, and answer how many there were.
 #[inline]
-pub fn cpu_model(cpu: u32, buf: &mut [u8; 256]) -> Option<usize> {
-    os::cpu_model(cpu, buf)
+pub fn cpus(visit: impl FnMut(Cpu<'_>)) -> Option<u32> {
+    os::cpus(visit)
 }
 
-/// The clock rate of CPU `cpu` in MHz.
+/// How many CPUs this process may run on: the bits of its affinity
+/// mask on Linux, the active CPUs on Darwin.
 #[inline]
-pub fn cpu_speed_mhz(cpu: u32) -> Option<u64> {
-    os::cpu_speed_mhz(cpu)
-}
-
-/// The milliseconds CPU `cpu` has spent in user, nice, system, idle
-/// and interrupt mode since boot.
-#[inline]
-pub fn cpu_times_ms(cpu: u32) -> Option<[u64; 5]> {
-    os::cpu_times_ms(cpu)
+pub fn available_parallelism() -> Option<u32> {
+    os::available_parallelism()
 }
 
 /// The bytes of physical memory.
@@ -170,12 +171,21 @@ mod tests {
 
     #[test]
     fn cpus_have_a_model_and_times() {
-        let n = cpu_count().expect("cpu count");
+        let mut seen = Vec::new();
+        let n = cpus(|c| seen.push((c.model.map(<[u8]>::to_vec), c.times_ms))).expect("cpus");
+        assert_eq!(n as usize, seen.len());
         let threads = std::thread::available_parallelism().unwrap().get() as u32;
         assert!(n >= threads, "{n} {threads}");
-        let mut buf = [0u8; 256];
-        assert!(cpu_model(0, &mut buf).is_some_and(|len| len > 0));
-        assert!(cpu_model(n - 1, &mut buf).is_some());
+        // std also reads the cgroup quota on Linux, which may lower its count
+        let p = available_parallelism().expect("parallelism");
+        assert!(p >= threads && p <= n, "{p} {threads} {n}");
+        #[cfg(target_os = "macos")]
+        assert!(
+            seen.iter()
+                .all(|(m, _)| m.as_ref().is_some_and(|m| !m.is_empty()))
+        );
+        // every CPU has run or idled since boot
+        assert!(seen.iter().all(|(_, t)| t[0] + t[3] > 0), "{seen:?}");
     }
 
     #[test]
@@ -188,14 +198,23 @@ mod tests {
     }
 
     #[test]
-    fn the_effective_user_has_an_entry() {
+    fn the_effective_user_entry_agrees_with_id() {
         let (uid, gid) = effective_ids();
         assert_eq!(uid.to_string(), sh("id", &["-u"]));
         assert_eq!(gid.to_string(), sh("id", &["-g"]));
         let mut buf = [0u8; 4096];
-        let pw = passwd(uid, &mut buf).expect("passwd");
-        assert_eq!(std::str::from_utf8(pw.name).unwrap(), sh("id", &["-un"]));
-        assert!(pw.dir.starts_with(b"/") && pw.shell.starts_with(b"/"));
+        // `id -un` fails where the uid has no account entry
+        let id_un = std::process::Command::new("id")
+            .arg("-un")
+            .output()
+            .unwrap();
+        match passwd(uid, &mut buf) {
+            Some(pw) => {
+                assert_eq!(std::str::from_utf8(pw.name).unwrap(), sh("id", &["-un"]));
+                assert!(pw.dir.starts_with(b"/") && pw.shell.starts_with(b"/"));
+            }
+            None => assert!(!id_un.status.success()),
+        }
     }
 
     #[test]

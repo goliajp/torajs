@@ -28,6 +28,7 @@ pub const SYS_GETEUID: u32 = 107;
 pub const SYS_GETEGID: u32 = 108;
 pub const SYS_ARCH_PRCTL: u32 = 158;
 pub const SYS_FUTEX: u32 = 202;
+pub const SYS_SCHED_GETAFFINITY: u32 = 204;
 pub const SYS_GETDENTS64: u32 = 217;
 pub const SYS_CLOCK_GETTIME: u32 = 228;
 pub const SYS_EXIT_GROUP: u32 = 231;

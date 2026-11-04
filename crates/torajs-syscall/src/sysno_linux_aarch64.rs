@@ -26,6 +26,7 @@ pub const SYS_FSTAT: u32 = 80;
 pub const SYS_EXIT_GROUP: u32 = 94;
 pub const SYS_FUTEX: u32 = 98;
 pub const SYS_CLOCK_GETTIME: u32 = 113;
+pub const SYS_SCHED_GETAFFINITY: u32 = 123;
 pub const SYS_KILL: u32 = 129;
 pub const SYS_UNAME: u32 = 160;
 pub const SYS_GETTIMEOFDAY: u32 = 169;
