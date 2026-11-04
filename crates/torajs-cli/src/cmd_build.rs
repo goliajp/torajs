@@ -144,11 +144,20 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         (Isa::Aarch64, Format::MachO) => {
             build::<MachO, Arm64>(MachO, input, output, no_strip, image, &front)
         }
-        (Isa::Aarch64, Format::Elf64) => {
+        (Isa::Aarch64, Format::Elf64) if crate::runtime_image::CARRIES_ELF64 => {
             let elf = Elf64 {
                 machine: ElfMachine::Aarch64,
             };
             build::<Elf64, Arm64>(elf, input, output, no_strip, image, &front)
+        }
+        // `for_target` found no image for an ELF target in a tr that
+        // carries none
+        (Isa::Aarch64, Format::Elf64) => {
+            eprintln!(
+                "error: this tr was built without the `{}` runtime",
+                target.triple()
+            );
+            ExitCode::from(2)
         }
         (Isa::Aarch64, Format::Pe | Format::WasmComponent) | (Isa::X86_64 | Isa::Wasm32, _) => {
             eprintln!("error: tr has no code generator for `{target}` yet");

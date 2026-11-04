@@ -82,5 +82,16 @@ fn extra_images(published: &std::collections::BTreeSet<String>) -> String {
         );
     }
     src += "];\n";
+    // a format no carried image uses is never linked: its arm in
+    // `cmd_build` folds away, and with it that format's linker
+    let host_elf = std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "linux");
+    let elf = host_elf
+        || rows
+            .iter()
+            .any(|s| s.format == torajs_target::Format::Elf64);
+    src += &format!(
+        "\n/// Some image this tr carries is linked as ELF.\n\
+         pub(crate) const CARRIES_ELF64: bool = {elf};\n"
+    );
     src
 }
