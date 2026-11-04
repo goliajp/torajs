@@ -52,7 +52,7 @@ pub(crate) fn run(
     promise_thunks: &crate::ssa_lower_promise_thunk::PromiseThunks,
     class_drop_fids: &std::collections::HashMap<u32, crate::ssa::FuncId>,
     boxed_entries: &HashMap<FuncId, (FuncId, ssa::SigId)>,
-    scans: crate::ssa_lower_ctx_state::ModuleScans,
+    scans: &crate::ssa_lower_ctx_state::ModuleScans,
 ) -> crate::ssa_lower_emit_drop_value::class_drop_fill::DropHooks {
     let names = CallNames::new(fn_table, class_drop_fids);
     // Pass 2: user FnDecl bodies, each one's strings appended to module.strings at once.
@@ -101,7 +101,7 @@ pub(crate) fn run(
                 promise_thunks,
                 class_drop_fids,
                 boxed_entries,
-                &scans,
+                scans,
             );
             facts.catch.record_body(name, &f, &names);
             async_setup::install(module, fid, (f, holds), suspend, intrinsics, arr_layouts);
@@ -142,7 +142,7 @@ pub(crate) fn run(
         promise_thunks,
         class_drop_fids,
         boxed_entries,
-        &scans.receiver_rerouted,
+        scans,
     );
 
     // Pass 2B (T-15.g.5): lower lifted-closure bodies. Delegated to
@@ -179,7 +179,7 @@ pub(crate) fn run(
         promise_thunks,
         class_drop_fids,
         boxed_entries,
-        &scans,
+        scans,
     );
 
     // Pass 2.5: synthesize each pre-registered env-drop fn body now

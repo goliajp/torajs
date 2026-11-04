@@ -44,6 +44,7 @@ const ADMITS: [&str; 2] = [
 /// paths must not rc-dec through it. RFC 20260710 C2b upgraded the
 /// guard to nullish (NULL or the generic undefined cell).
 pub(super) fn emit_drop_closure(ctx: &mut LowerCtx, val: Operand) {
+    ctx.scans.closure_releases.set(true);
     let flags_blk = ctx.f.add_block();
     let dec_blk = ctx.f.add_block();
     let skip = ctx.f.add_block();

@@ -255,7 +255,7 @@ fn lower_once(
         &infra.promise_thunks,
         &class_drop_fids,
         &boxed_entries,
-        scans,
+        &scans,
     );
     crate::ssa_lower_promise_thunk::obj_return::root_obj_return_mark(
         &mut module,
@@ -284,7 +284,9 @@ fn lower_once(
         &infra.promise_thunks,
         &mut module,
     );
-    crate::ssa_lower_emit_drop_value::closure::settle_releases(&mut module);
+    if scans.closure_releases.get() {
+        crate::ssa_lower_emit_drop_value::closure::settle_releases(&mut module);
+    }
     let disagree = cell_size::settle(&mut module, &closure_captures, ast, &facts, &drop_hooks);
     (module, setup::struct_names(&aliases, &disagree))
 }
