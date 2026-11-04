@@ -48,7 +48,7 @@ unsafe fn undef() -> u64 {
 // ---- closure-cell layout mirror (ssa_lower closure-env / the
 // `promise_with_resolvers` mint shape, lockstep) ----
 
-const CLOSURE_TAG: u16 = 3;
+const CLOSURE_TAG: u16 = torajs_abi::Tag::Closure as u16;
 const C_FN_ADDR_OFF: usize = 8;
 const C_DROP_FN_OFF: usize = 16;
 const C_PROPS_OFF: usize = 24;
