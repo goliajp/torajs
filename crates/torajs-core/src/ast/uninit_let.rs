@@ -75,7 +75,7 @@ pub fn desugar_uninit_let(ast: &mut Ast) {
 /// `__nullable(number)` is a NaN-boxed `any`, so `console.log(x)`
 /// lowered to a box + `print_anyv` + an rc-dec where the same
 /// program written with the initializer on the declaration folds to
-/// one `print_i64`.
+/// one `__torajs_print_i64`.
 ///
 /// A T that already admits undefined, or already admits everything,
 /// is returned unchanged.

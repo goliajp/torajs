@@ -26,7 +26,7 @@ unsafe extern "C" {
     // v0.7-A3 Step 14-b: per-byte stdout writer through torajs-io's
     // 0-libc buffered writer. Shared process-global line buffer with
     // __torajs_str_print / __torajs_substr_print / arr_print /
-    // inspect / IR-emitted print_i64 / print_bool / print_f64.
+    // inspect / IR-emitted __torajs_print_i64 / __torajs_print_bool / __torajs_print_f64.
     fn __torajs_io_putc_out(c: i32) -> i32;
     // v0.7-A4 Step 15-d: 0-libc shortest-roundtrip f64 → decimal
     // string. Replaces the libc `snprintf` %.*g try-precisions loop
@@ -152,7 +152,7 @@ pub unsafe extern "C" fn __torajs_bool_to_str(b: i32) -> *mut u8 {
 /// `console.log(d)` for f64 — writes JS-spec shortest-roundtrip
 /// representation + newline directly to stdout via
 /// `__torajs_io_putc_out` (shared 0-libc buffered writer with
-/// `print_i64` / `print_bool` / `str_print` and IR-emitted print
+/// `__torajs_print_i64` / `__torajs_print_bool` / `str_print` and IR-emitted print
 /// family). NaN / ±Infinity special-cased.
 ///
 /// # Safety

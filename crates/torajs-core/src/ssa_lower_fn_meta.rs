@@ -17,7 +17,7 @@
 //! - `f_ret_type_hint(fid) -> Type` — look up callee's return type
 //!   from the signatures map populated in pass 1 of `lower`. Defaults
 //!   to I64 for unknown FuncIds (intrinsics or forward refs we
-//!   haven't catalogued yet — print_i64 returns void and is called
+//!   haven't catalogued yet — __torajs_print_i64 returns void and is called
 //!   via `append_void`, so its callsites never reach here).
 
 use crate::ssa::{FuncId, Type};
@@ -169,7 +169,7 @@ impl<'a> LowerCtx<'a> {
     /// Look up the callee's return type from the signatures map populated
     /// in pass 1 of `lower`. Defaults to I64 for unknown FuncIds
     /// (intrinsics or forward refs we haven't catalogued yet —
-    /// print_i64 returns void and is called via `append_void`, so its
+    /// __torajs_print_i64 returns void and is called via `append_void`, so its
     /// callsites never reach here).
     pub(crate) fn f_ret_type_hint(&self, fid: FuncId) -> Type {
         self.signatures.get(&fid).copied().unwrap_or(Type::I64)

@@ -33,8 +33,8 @@ use std::path::PathBuf;
 /// a `[dependencies]` entry in this package's Cargo.toml.
 const STATICLIBS: &[&str] = &[
     "torajs_syscall",         // aarch64/x86_64 raw syscall trampoline
-    "torajs_io",              // 0-libc buffered stdout writer
     "torajs_fmt",             // 0-libc f64 ↔ string conversion
+    "torajs_io",              // 0-libc buffered stdout writer
     "torajs_mem",             // 0-libc memcpy/memmove/memcmp linker shims
     "torajs_mmalloc",         // mmap-backed allocator + libc-compat shim
     "torajs_rc",              // refcount + heap-header

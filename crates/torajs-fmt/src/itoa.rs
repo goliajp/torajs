@@ -101,7 +101,7 @@ pub unsafe fn itoa_write(n: i64, dst: *mut u8, len: usize) {
 ///
 /// Compiled for size so the loop stays a loop: LLVM optimizes a
 /// callee before inlining it, and left to itself it unrolled the
-/// bounded ten iterations into ~1 KB that `print_i64` — a size-tuned
+/// bounded ten iterations into ~1 KB that `__torajs_print_i64` — a size-tuned
 /// entry behind a write — then inherited whole. A hot caller's own
 /// unroll pass still runs over the inlined copy afterwards, so this
 /// changes nothing the string-building kernels see.
