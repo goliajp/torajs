@@ -19,7 +19,7 @@
 
 use crate::ast::{Ast, Stmt};
 use crate::num_width::{SlotKey, WidthTable};
-use crate::ssa::{self, FuncId, Module, Type};
+use crate::ssa::{self, FuncId, Module};
 use crate::ssa_lower::CLOSURE_CAP_BASE_OFF;
 use std::collections::HashMap;
 
@@ -76,7 +76,7 @@ pub(crate) fn synthesize_promise_thunks(
     table: &WidthTable,
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
     obj_drop_sized_id: FuncId,
     value_drop_heap_id: FuncId,

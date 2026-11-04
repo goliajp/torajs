@@ -1,10 +1,8 @@
 #![allow(dead_code)] // step 1: types only; lowerer (step 2) + backend (step 3) consume the rest
 
-// SSA IR: what the frontend (lex/parse/check) lowers into and the
-// native backend consumes.
+// SSA IR: what the frontend (lex/parse/check) lowers into and the native backend consumes.
 //
-// - Operands carry constants inline (Operand::ConstI64 etc.) rather
-//   than through their own SSA value.
+// - Operands carry constants inline (Operand::ConstI64 etc.), not as SSA values.
 // - Newtype IDs for ValueId/BlockId/FuncId.
 // - The per-function value table holds each ValueId's type and an
 //   optional debug name the pretty printer prefers over the number.
@@ -15,6 +13,7 @@ pub mod branch_prob;
 pub mod call_hold;
 pub(crate) mod consts;
 pub mod dominator;
+mod fn_sigs;
 mod function_methods;
 pub mod id_hash;
 mod ids;
@@ -41,6 +40,7 @@ pub use consts::{
     RUNTIME_SYMBOLS, TAIL_ARGV_SYM, TAIL_COPY_PREFIX, TAIL_ENTRY_OWN_SYM, TAIL_ENTRY_SYM,
     TAIL_METHOD_SHIM_SYM, TAIL_METHOD_SYM, THROW_ACTIVE_SYM, WEAKREF_ACTIVE_SYM, fold_f64_result,
 };
+pub use fn_sigs::FnSigs;
 pub use ids::{ArrId, BlockId, FuncId, SigId, StringId, StructId, ValueId};
 pub use module_class_layouts::{ClassLayoutMeta, FieldMetaSpec, MethodMetaSpec, field_type_tag_of};
 pub use module_extras::{LOCAL_LABEL_PREFIX, THEN_TWINS_TABLE, demo_fib40, is_local_label};
