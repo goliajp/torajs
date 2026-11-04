@@ -7,6 +7,7 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{BlockId, InstKind, Operand, StructId, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_assign_member_any::lower_crossed_assign;
 
 /// RFC 20260714-objlit-accessor blade 2 — `o.b = v` where the literal
 /// declared `set b(v) { ... }`. The setter closure sits in the layout
@@ -37,13 +38,12 @@ pub(crate) fn try_lower(
     let Type::Closure(sig_id) = ty else {
         return None;
     };
+    let recv = assigned_recv(ctx, eid);
     // the run-time copy of a spread holds the accessor itself
-    if let Expr::Assign { target, .. } = ctx.ast.get_expr(eid)
-        && let Expr::Member { obj, .. } = ctx.ast.get_expr(*target)
-        && ctx.crossed_recv(*obj, Some(&slot))
+    if let Some(obj) = recv
+        && ctx.crossed_recv(obj, Some(&slot))
     {
-        let assign = crate::ssa_lower_assign_member_any::lower_crossed_assign;
-        return Some(assign(ctx, (eid, *obj), obj_val, field, value));
+        return Some(lower_crossed_assign(ctx, (eid, obj), obj_val, field, value));
     }
     let offset = crate::ssa_lower::OBJ_HEADER_SIZE + idx as u64 * 8;
     // §13.15.2 step 1.e / §6.2.5.6 — the right-hand side is evaluated
@@ -51,13 +51,6 @@ pub(crate) fn try_lower(
     // the slot. The same operand is the setter's argument and the
     // assignment's value (not whatever the setter body returned).
     let op = ctx.lower_expr(value);
-    let recv = match ctx.ast.get_expr(eid) {
-        Expr::Assign { target, .. } => match ctx.ast.get_expr(*target) {
-            Expr::Member { obj, .. } => Some(*obj),
-            _ => None,
-        },
-        _ => None,
-    };
     let lane = crate::ssa_lower_call_struct_method_dispatch::objlit_slot::emit_setter_call;
     let deleted = crate::ssa_lower_member_obj_field::deleted_accessor::reaches(ctx, field);
     let done = deleted.then(|| store_if_gone(ctx, obj_val, field, op));
@@ -74,6 +67,17 @@ pub(crate) fn try_lower(
     Some(crate::ssa_lower_assign_member::finish_assign_value(
         ctx, eid, op, ty, transfers,
     ))
+}
+
+/// The receiver of the member assignment `eid` (`obj` of `obj.f = v`).
+fn assigned_recv(ctx: &LowerCtx<'_>, eid: ExprId) -> Option<ExprId> {
+    let Expr::Assign { target, .. } = ctx.ast.get_expr(eid) else {
+        return None;
+    };
+    match ctx.ast.get_expr(*target) {
+        Expr::Member { obj, .. } => Some(*obj),
+        _ => None,
+    }
 }
 
 /// The store of `op` over the accessor member `field` of `obj_val`

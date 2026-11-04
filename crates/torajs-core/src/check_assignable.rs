@@ -79,11 +79,7 @@ fn deep_inner(
     if matches!(to_r, Type::Void) && matches!(from_r, Type::Undefined) {
         return true;
     }
-    if let Type::Union(ms) = &to_r
-        && !matches!(from_r, Type::Nullable(_))
-        && class_crossing::object_leaf(from)
-        && ms.iter().any(class_crossing::declared_leaf)
-    {
+    if let Some(ms) = class_union(&to_r, (from, &from_r)) {
         return class_crossing::union_fits(ms, |m| {
             is_assignable_to_deep(m, from, class_structs, aliases, generic_aliases, seen)
         });
@@ -272,5 +268,5 @@ mod struct_fields;
 pub(crate) use declared_order::{cast_in_declared_order, in_declared_order, literal_absent_fields};
 pub(crate) use flow::{is_assignable_to, is_assignable_to_deep};
 pub(crate) use fn_slot::fn_slot_admits;
-use inners::{elements, nullable_inners, objects_fit};
+use inners::{class_union, elements, nullable_inners, objects_fit};
 use struct_fields::{names_lead, struct_fields_fit};

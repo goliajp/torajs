@@ -213,53 +213,60 @@ pub(crate) fn lower_has_property(
             ctx.emit_throw_check(None);
             return Operand::Value(r);
         }
-        // Everything else resolves through the §7.1.19 kernel the
-        // define family asks: a Symbol arrives as itself, everything
-        // else as its ToString.
-        //
-        // An `any` key only names its kind at run time, so it has to
-        // come here. A key whose kind IS known — a Bool, an object,
-        // a shape with no lane above — comes here too, boxed (a
-        // borrow), rather than getting a lane of its own: §7.1.19 is
-        // defined on the value, and one resolver answering the whole
-        // key domain is what keeps `true in o` and `o["true"]`
-        // agreeing. The lanes above are the two fast paths, not the
-        // list of admitted kinds — a `panic!` stood here instead and
-        // `true in o` was a compile error.
-        {
-            let key_any = if matches!(key_ty, Type::Any) {
-                key_op
-            } else {
-                ctx.box_to_any(key_op)
-            };
-            let k = ctx.f.append_inst(
-                ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.anyv_to_property_key, vec![key_any]),
-                Type::Ptr,
-                None,
-            );
-            ctx.release_owned_temp(key_expr, &key_op);
-            ctx.emit_throw_check(None);
-            let r = ctx.f.append_inst(
-                ctx.cur_block,
-                InstKind::Call(
-                    ctx.intrinsics.in_op_any_str,
-                    vec![obj_op, Operand::Value(k)],
-                ),
-                Type::Bool,
-                None,
-            );
-            ctx.f.append_void(
-                ctx.cur_block,
-                InstKind::Call(
-                    ctx.intrinsics.anyv_property_key_drop,
-                    vec![Operand::Value(k)],
-                ),
-            );
-            // See the num arm — same pending-throw contract.
-            ctx.emit_throw_check(None);
-            return Operand::Value(r);
-        }
+        return in_any_resolved_key(ctx, obj_op, (key_op, key_ty, key_expr));
     }
     panic!("ssa-lower: `in` rhs unsupported type {obj_ty:?}");
+}
+
+/// `key in obj` for an `any` receiver whose key took neither fast lane
+/// of [`lower_has_property`]: the key resolves through the §7.1.19
+/// kernel the define family asks: a Symbol arrives as itself, everything
+/// else as its ToString.
+///
+/// An `any` key only names its kind at run time, so it has to
+/// come here. A key whose kind IS known — a Bool, an object,
+/// a shape with no lane above — comes here too, boxed (a
+/// borrow), rather than getting a lane of its own: §7.1.19 is
+/// defined on the value, and one resolver answering the whole
+/// key domain is what keeps `true in o` and `o["true"]`
+/// agreeing. The lanes above are the two fast paths, not the
+/// list of admitted kinds — a `panic!` stood here instead and
+/// `true in o` was a compile error.
+fn in_any_resolved_key(
+    ctx: &mut LowerCtx<'_>,
+    obj_op: Operand,
+    (key_op, key_ty, key_expr): (Operand, Type, ExprId),
+) -> Operand {
+    let key_any = if matches!(key_ty, Type::Any) {
+        key_op
+    } else {
+        ctx.box_to_any(key_op)
+    };
+    let k = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::Call(ctx.intrinsics.anyv_to_property_key, vec![key_any]),
+        Type::Ptr,
+        None,
+    );
+    ctx.release_owned_temp(key_expr, &key_op);
+    ctx.emit_throw_check(None);
+    let r = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::Call(
+            ctx.intrinsics.in_op_any_str,
+            vec![obj_op, Operand::Value(k)],
+        ),
+        Type::Bool,
+        None,
+    );
+    ctx.f.append_void(
+        ctx.cur_block,
+        InstKind::Call(
+            ctx.intrinsics.anyv_property_key_drop,
+            vec![Operand::Value(k)],
+        ),
+    );
+    // the same pending-throw contract as the numeric key's lane
+    ctx.emit_throw_check(None);
+    Operand::Value(r)
 }

@@ -111,31 +111,7 @@ pub(crate) fn lower(
     absent::insert_absent(&absent, &mut field_tys, &mut field_vals);
     undef_fields.extend(absent.iter().map(|(_, n)| n.clone()));
     apply_w4_widen(ctx, &mut field_tys, &mut field_vals, eid);
-    // An `undefined` literal has no type of its own — its field's
-    // DECLARED slot type is the truth, and the sentinel it lands is
-    // re-materialized for that slot after resolution (below). Lowered
-    // on its own it wears a placeholder (`Closure(SigId(0))` for a
-    // closure field, `Ptr` for the rest), and a placeholder that
-    // happens to differ from the declared slot (a closure signature id
-    // moves with every signature the program minted before it)
-    // failed `resolve_objlit_layout`'s hint check: the class literal
-    // took the un-hinted scan or minted a fresh layout with `Ptr`
-    // slots, and its `any` fields' `undefined` lowered to the generic
-    // undefined CELL — an async generator's `__q` read back as a
-    // non-undefined object in exactly the programs whose signature
-    // count had shifted. Retype those fields to the declared slot
-    // before the match.
-    if let Some(h) = declared_hint
-        && let Some(decl) = ctx.struct_layouts.get(h.0 as usize).cloned()
-    {
-        for (name, ty) in field_tys.iter_mut() {
-            if undef_fields.contains(name)
-                && let Some((_, slot_ty)) = decl.iter().find(|(n, _)| n == name)
-            {
-                *ty = *slot_ty;
-            }
-        }
-    }
+    undef_to_declared(ctx, declared_hint, &undef_fields, &mut field_tys);
     let order = order::to_declared_order(ctx, eid, declared_hint, &mut field_tys, &mut field_vals);
     let undef_lits: Vec<bool> = field_tys
         .iter()
@@ -218,6 +194,39 @@ pub(crate) fn lower(
         return open_spread::rebuild(ctx, (Operand::Value(obj_ptr), sid), &fields, &spreads);
     }
     Operand::Value(obj_ptr)
+}
+
+/// Retype the fields `undef_fields` initialized with an `undefined`
+/// literal to their slot in the declared layout `declared_hint`.
+///
+/// An `undefined` literal has no type of its own — its field's
+/// DECLARED slot type is the truth, and the sentinel it lands is
+/// re-materialized for that slot after resolution. Lowered on its own
+/// it wears a placeholder (`Closure(SigId(0))` for a closure field,
+/// `Ptr` for the rest), and a placeholder that happens to differ from
+/// the declared slot (a closure signature id moves with every signature
+/// the program minted before it) failed `resolve_objlit_layout`'s hint
+/// check: the class literal took the un-hinted scan or minted a fresh
+/// layout with `Ptr` slots, and its `any` fields' `undefined` lowered
+/// to the generic undefined CELL — an async generator's `__q` read back
+/// as a non-undefined object in exactly the programs whose signature
+/// count had shifted.
+fn undef_to_declared(
+    ctx: &LowerCtx<'_>,
+    declared_hint: Option<crate::ssa::StructId>,
+    undef_fields: &std::collections::HashSet<PropKey>,
+    field_tys: &mut [(PropKey, crate::ssa::Type)],
+) {
+    let Some(decl) = declared_hint.and_then(|h| ctx.struct_layouts.get(h.0 as usize)) else {
+        return;
+    };
+    for (name, ty) in field_tys.iter_mut() {
+        if undef_fields.contains(name)
+            && let Some((_, slot_ty)) = decl.iter().find(|(n, _)| n == name)
+        {
+            *ty = *slot_ty;
+        }
+    }
 }
 
 // The cell-construction tail (alloc dispatch / header init / class

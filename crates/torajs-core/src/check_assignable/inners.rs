@@ -41,6 +41,25 @@ pub(super) fn objects_fit(
     fits
 }
 
+/// The members of the union `to_r` a value of an object type (`from`,
+/// `from_r` resolved) is asked against one at a time, when one of them
+/// is a class: the member that takes it may note a crossing.
+pub(super) fn class_union<'a>(
+    to_r: &'a Type,
+    (from, from_r): (&Type, &Type),
+) -> Option<&'a [Type]> {
+    match to_r {
+        Type::Union(ms)
+            if !matches!(from_r, Type::Nullable(_))
+                && class_crossing::object_leaf(from)
+                && ms.iter().any(class_crossing::declared_leaf) =>
+        {
+            Some(ms)
+        }
+        _ => None,
+    }
+}
+
 /// The pairing `T | undefined` (`to` as written, `inner` resolved)
 /// compares for `from` (`from_r` resolved): `U | undefined` fits when
 /// `U` fits `T`, for the pairs whose wrapped value the slot reads as

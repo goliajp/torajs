@@ -89,21 +89,7 @@ pub(super) fn conversion(
         ctx, obj, name, field_ty,
     );
     let or_undef = ann.as_deref().is_some_and(|a| a.starts_with("__nullable(")) || optional_number;
-    let shown = match (&base, or_undef) {
-        (Some(b), true) => format!("{b} | undefined"),
-        (Some(b), false) => b.clone(),
-        (None, true) if field_ty == Type::F64 => "number | undefined".to_string(),
-        (None, _) if matches!(field_ty, Type::Closure(_) | Type::FnSig(_)) => {
-            "function".to_string()
-        }
-        // a field typed by a type parameter has no annotation of its own
-        (None, _) => match field_ty {
-            Type::F64 | Type::I64 => "number".to_string(),
-            Type::Bool => "boolean".to_string(),
-            Type::Str => "string".to_string(),
-            _ => format!("{field_ty:?}").to_lowercase(),
-        },
-    };
+    let shown = shown(base, or_undef, field_ty);
     let conv = match field_ty {
         Type::I64 | Type::F64 => Conv::Number(or_undef),
         Type::Bool => Conv::Bool,
@@ -125,6 +111,27 @@ pub(super) fn conversion(
         _ => return None,
     };
     Some((conv, shown))
+}
+
+/// The type a field's TypeError names: its annotation `base` (`None`
+/// for one the parser respelled, or a field typed by a type parameter,
+/// which has no annotation of its own), with `undefined` when the field
+/// admits it.
+fn shown(base: Option<String>, or_undef: bool, field_ty: Type) -> String {
+    match (base, or_undef) {
+        (Some(b), true) => format!("{b} | undefined"),
+        (Some(b), false) => b,
+        (None, true) if field_ty == Type::F64 => "number | undefined".to_string(),
+        (None, _) if matches!(field_ty, Type::Closure(_) | Type::FnSig(_)) => {
+            "function".to_string()
+        }
+        (None, _) => match field_ty {
+            Type::F64 | Type::I64 => "number".to_string(),
+            Type::Bool => "boolean".to_string(),
+            Type::Str => "string".to_string(),
+            _ => format!("{field_ty:?}").to_lowercase(),
+        },
+    }
 }
 
 /// The class a receiver of an object type (`{ c: C }`, the type of a
@@ -202,15 +209,7 @@ pub(super) fn convert(
             call(ctx, f, vec![got, tag, site], field_ty)
         }
         Conv::SameCell => named_or(ctx, (got, field_ty), (obj_val, at), name, |ctx| {
-            let slot = match at {
-                Some(offset) => {
-                    let load = InstKind::Load(Type::Ptr, obj_val, offset);
-                    Operand::Value(ctx.f.append_inst(ctx.cur_block, load, Type::Ptr, None))
-                }
-                None => Operand::ConstPtrNull,
-            };
-            let f = ctx.fn_table[SAME_CELL];
-            call(ctx, f, vec![got, slot, site], field_ty)
+            same_cell(ctx, (got, field_ty), (obj_val, at), site)
         }),
         Conv::Refuse => {
             let f = ctx.fn_table[REFUSE];
@@ -220,6 +219,25 @@ pub(super) fn convert(
     ctx.pop_throw_temp(tok);
     ctx.emit_drop_value(got, Type::Any);
     v
+}
+
+/// `got` crossing as the cell the slot at `at` of `obj_val` already
+/// holds (none when the instance may lay the field out elsewhere).
+fn same_cell(
+    ctx: &mut LowerCtx<'_>,
+    (got, field_ty): (Operand, Type),
+    (obj_val, at): (Operand, Option<u64>),
+    site: Operand,
+) -> Operand {
+    let slot = match at {
+        Some(offset) => {
+            let load = InstKind::Load(Type::Ptr, obj_val, offset);
+            Operand::Value(ctx.f.append_inst(ctx.cur_block, load, Type::Ptr, None))
+        }
+        None => Operand::ConstPtrNull,
+    };
+    let f = ctx.fn_table[SAME_CELL];
+    call(ctx, f, vec![got, slot, site], field_ty)
 }
 
 /// A kernel call answering `ret`, then its throw check.
