@@ -24,7 +24,7 @@ use crate::{AnySlotTag, STR_HDR_SIZE};
 /// Byte offset of the `u64 len` field inside the Str heap layout
 /// `[header:8][len:8][bytes:N]`. Used by [`any_compare`] for the
 /// String-String lexicographic byte-compare path.
-pub(crate) const STR_LEN_OFF: usize = 8;
+pub(crate) const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
 
 /// Op code for ordering compare per ssa_lower's emission.
 /// Mirror of the C-side compare switch on the `op` argument:
@@ -140,7 +140,7 @@ pub(crate) unsafe fn str_effective_ptr(tag: i64, value: i64) -> Option<i64> {
 /// `flags u16 @6` bit 1 of a Str header — the payload is Latin-1
 /// (one byte per code unit); clear means UTF-16 little-endian (two
 /// bytes per unit). Mirror of torajs-str `layout::STR_FLAG_IS_LATIN1`.
-pub(crate) const STR_FLAG_IS_LATIN1: u16 = 0x0002;
+pub(crate) const STR_FLAG_IS_LATIN1: u16 = torajs_abi::str::STR_FLAG_IS_LATIN1;
 
 /// Ordinal compare of two OWNED Str heap pointers by UTF-16 code
 /// unit — ES §7.2.13 step 3.d, with the length tie-break falling out

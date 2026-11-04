@@ -66,7 +66,7 @@ const TAG_UNDEF: u64 = 5;
 const TAG_NULL: u64 = 0;
 
 /// Array length word (mirror of `torajs-arr::layout::ARR_LEN_OFF`).
-const ARR_LEN_OFF: usize = 8;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 /// One item's eager step 2 — a non-object refuses (2.a), then
 /// `GetMethod(item, @@iterator)` (2.b) whose answer is what gets

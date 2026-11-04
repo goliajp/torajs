@@ -110,7 +110,7 @@ pub(crate) const TAG_OBJ: u16 = 1;
 /// IS tr's [[ErrorData]] internal slot. Mirror of
 /// `torajs_throw::uncaught::FLAG_ERROR` (the uncaught-throw twin of
 /// this reporter) and `torajs_meta::struct_reflect::FLAG_ERROR`.
-pub(crate) const FLAG_ERROR: u16 = 1 << 7;
+pub(crate) const FLAG_ERROR: u16 = torajs_abi::FLAG_ERROR;
 
 /// Error instance field offsets. Obj layout is
 /// `[header:32][field0:8][field1:8]…`, and Error declares `message`
@@ -129,7 +129,7 @@ pub(crate) const OBJ_MESSAGE_OFF: usize = 32;
 /// Read only to decide whether a `message` is empty; the payload
 /// itself goes through `__torajs_str_write_err`, which does its own
 /// encoding-aware slicing.
-pub(crate) const STR_LEN_OFF: usize = 8;
+pub(crate) const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
 
 /// NaN-box "cell-like" gate — mirrors
 /// `torajs_value_drop::nan_box_is_cell_like` /
@@ -145,8 +145,8 @@ pub(crate) const STR_LEN_OFF: usize = 8;
 /// skips on the same gate; the reporter must too.
 #[inline]
 pub(crate) fn reason_is_cell_like(v: i64) -> bool {
-    const TOP_16_MASK: u64 = 0xFFFF_0000_0000_0000;
-    const TAG_BIT_TYPE_OTHER: u64 = 0x02;
+    const TOP_16_MASK: u64 = torajs_abi::nanbox::TOP_16_MASK;
+    const TAG_BIT_TYPE_OTHER: u64 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER;
     let u = v as u64;
     u != 0 && (u & TOP_16_MASK) == 0 && (u & TAG_BIT_TYPE_OTHER) == 0
 }

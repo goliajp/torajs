@@ -136,7 +136,7 @@ pub const ACC_KIND_RECV: u8 = 0x40;
 
 /// `FLAG_CLOSURE_RECV_FIRST` mirror (torajs-rc `flags.rs`) — the
 /// header bit a promoted fn-expr closure carries.
-pub(crate) const FLAG_CLOSURE_RECV_FIRST: u16 = 1 << 12;
+pub(crate) const FLAG_CLOSURE_RECV_FIRST: u16 = torajs_abi::FLAG_CLOSURE_RECV_FIRST;
 
 /// Does this face closure's env header carry
 /// [`FLAG_CLOSURE_RECV_FIRST`]? The invoke paths OR this onto the
@@ -159,7 +159,7 @@ pub(crate) unsafe fn closure_recv_first(face: *const c_void) -> bool {
 /// `undefined` NaN-box sentinel (mirrors
 /// `torajs_anyvalue::nanbox::VALUE_UNDEFINED` = 0x0A). Returned when an
 /// accessor has no getter (`get` omitted).
-pub(crate) const VALUE_UNDEFINED: u64 = 0x0A;
+pub(crate) const VALUE_UNDEFINED: u64 = torajs_abi::nanbox::VALUE_UNDEFINED;
 
 /// `__torajs_accessor_pair_new(get_closure, set_closure, kinds)` —
 /// allocate a fresh `+1`-rc `AccessorPair`. `get_closure` /

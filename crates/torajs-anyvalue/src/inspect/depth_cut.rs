@@ -16,7 +16,7 @@ use torajs_rc::Tag;
 /// every container level adds 2.
 pub(super) const CUT_INDENT: u32 = 6;
 
-const ARR_LEN_OFF: usize = 8;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 unsafe extern "C" {
     fn __torajs_map_size(p: *const c_void) -> i64;

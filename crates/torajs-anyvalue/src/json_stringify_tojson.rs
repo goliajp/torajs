@@ -21,7 +21,7 @@ use crate::prop_has::key_bytes;
 
 /// `torajs_arr::layout::ARR_PROPS_OFF` mirror — the expando props
 /// dynobj slot.
-const ARR_PROPS_OFF: usize = 24;
+const ARR_PROPS_OFF: usize = torajs_abi::arr::ARR_PROPS_OFF;
 
 unsafe extern "C" {
     /// torajs-date §21.4.4.37 — the ISO string, or NULL for an

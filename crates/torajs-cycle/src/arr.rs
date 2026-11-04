@@ -34,21 +34,21 @@
 use core::ffi::c_void;
 
 /// Byte offset of `len` (u64) inside an Array<T> heap block.
-pub const ARR_LEN_OFF: usize = 8;
+pub const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 /// Byte offset of `head` (u32) inside an Array<T> heap block.
-pub const ARR_HEAD_OFF: usize = 20;
+pub const ARR_HEAD_OFF: usize = torajs_abi::arr::ARR_HEAD_OFF;
 
 /// Byte offset of the inline `props_dynobj` slot (u64) — the
 /// exec-props dynobj released by `collect_white`'s TAG_ARR teardown
 /// (mirror of torajs-arr `props::props_slot_ptr`'s +24).
-pub const ARR_PROPS_OFF: usize = 24;
+pub const ARR_PROPS_OFF: usize = torajs_abi::arr::ARR_PROPS_OFF;
 
 /// Byte offset of the `data` pointer field — slots live behind it
 /// since RFC 20260706-arr-grow-alias-stability B1 (the cell is fixed;
 /// grow swaps the buffer). Mirrors torajs-arr `ARR_DATA_PTR_OFF`
 /// (header 8 + len 8 + cap/head 8 + props_dynobj 8).
-pub const ARR_DATA_PTR_OFF: usize = 32;
+pub const ARR_DATA_PTR_OFF: usize = torajs_abi::arr::ARR_DATA_PTR_OFF;
 
 /// Bytes per slot — shared by typed Array<T> (raw pointers) and
 /// Array<Any> (NaN-box `AnyValue`s).
@@ -93,7 +93,7 @@ pub unsafe fn arr_len_of(p: *mut c_void) -> u64 {
 const ARR_SPARSE_TAIL_MIRROR: u16 = 1 << 6;
 
 /// Byte offset of `cap` (u32) inside an Array<T> heap block.
-const ARR_CAP_OFF: usize = 16;
+const ARR_CAP_OFF: usize = torajs_abi::arr::ARR_CAP_OFF;
 
 /// Address of logical slot `i` in an Array<T> block, applying the
 /// deque-shift `head` offset (through the data pointer — B1).
@@ -155,7 +155,7 @@ pub unsafe fn arr_slot_clear(p: *mut c_void, i: u64) {
 /// Fixed cell size — header 8 + len 8 + cap/head 8 + props 8 +
 /// data-ptr 8 (torajs-arr `ARR_CELL_SIZE` mirror; inline slots
 /// start right after).
-const ARR_CELL_SIZE: usize = 40;
+const ARR_CELL_SIZE: usize = torajs_abi::arr::ARR_CELL_SIZE;
 
 /// B1 — the grow-spilled slots buffer, or NULL while the slots
 /// still live in the cell's inline region. `collect_white` must

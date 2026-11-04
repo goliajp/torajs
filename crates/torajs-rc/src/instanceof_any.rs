@@ -103,7 +103,7 @@ pub unsafe extern "C" fn __torajs_instanceof_object_any(v: i64) -> bool {
 /// header's `flags` u16, DynObj-private. Mirrored rather than
 /// imported (torajs-rc is below torajs-dynobj); update both sides if
 /// the bit ever moves.
-const DYNOBJ_NULL_PROTO: u16 = 1 << 6;
+const DYNOBJ_NULL_PROTO: u16 = torajs_abi::dynobj::DYNOBJ_HDR_FLAG_NULL_PROTO;
 
 /// `<v> instanceof <expected_tag>` for `Type::Any` operands.
 ///

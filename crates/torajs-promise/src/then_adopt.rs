@@ -57,8 +57,8 @@ pub(crate) unsafe fn returned_promise(repr: u8, value: i64) -> Option<*mut c_voi
             REPR_ANY => {
                 // NaN-box gate, mirroring `combinator_any::slot_promise`:
                 // immediates and the non-heap tag bit are not cells.
-                const TOP_16_MASK: u64 = 0xFFFF_0000_0000_0000;
-                const TAG_BIT_TYPE_OTHER: u64 = 0x02;
+                const TOP_16_MASK: u64 = torajs_abi::nanbox::TOP_16_MASK;
+                const TAG_BIT_TYPE_OTHER: u64 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER;
                 let bits = value as u64;
                 if bits & TOP_16_MASK != 0 || bits & TAG_BIT_TYPE_OTHER != 0 {
                     return None;

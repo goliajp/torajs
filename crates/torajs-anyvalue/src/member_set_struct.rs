@@ -35,7 +35,7 @@ unsafe extern "C" {
 }
 
 /// `torajs_dynobj::layout::BUCKET_FLAG_WRITABLE` mirror.
-const BUCKET_FLAG_WRITABLE: u64 = 1 << 0;
+const BUCKET_FLAG_WRITABLE: u64 = torajs_abi::dynobj::BUCKET_FLAG_WRITABLE;
 
 /// The `Tag::Obj` (class instance / nominal struct) arm of
 /// [`crate::member_set::any_member_set_impl`] — extracted so the dispatcher stays under

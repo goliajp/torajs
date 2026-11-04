@@ -93,7 +93,7 @@ pub(crate) const FLAGS_DEFAULT: u64 = F_WRITABLE | F_ENUMERABLE | F_CONFIGURABLE
 pub const F_HOLE: u64 = 1 << 3;
 
 /// Key Str layout mirror — payload at +16.
-pub(crate) const STR_DATA_OFF: usize = 16;
+pub(crate) const STR_DATA_OFF: usize = torajs_abi::str::STR_DATA_OFF;
 
 /// `AnySlotTag` mirrors.
 pub(crate) const ANY_HEAP: u64 = 4;

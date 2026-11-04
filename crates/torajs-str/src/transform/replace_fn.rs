@@ -65,7 +65,7 @@ type BoxedEntry = unsafe extern "C" fn(*mut c_void, *const u64, i64) -> u64;
 /// user triple up by one (the sloppy prologue then answers
 /// globalThis). A plain callback keeps the unshifted argv.
 const CLOSURE_FLAGS_OFF: usize = 6;
-const FLAG_CLOSURE_RECV_FIRST: u16 = 1 << 12;
+const FLAG_CLOSURE_RECV_FIRST: u16 = torajs_abi::FLAG_CLOSURE_RECV_FIRST;
 
 /// argv slot count handed to the boxed entry. 3 live slots
 /// (matched / position / whole) + undefined pad so a callback

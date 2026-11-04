@@ -27,7 +27,7 @@ pub use super::line_est::{
     __torajs_inspect_line_add, __torajs_inspect_line_len, __torajs_inspect_line_reset,
 };
 
-pub(super) const STR_HDR_SIZE: usize = 16;
+pub(super) const STR_HDR_SIZE: usize = torajs_abi::str::STR_HDR_SIZE;
 
 // Str / Substr layout — mirror of `torajs-str::layout` constants.
 // Duplicated to avoid an `torajs-anyvalue → torajs-str` Cargo dep
@@ -35,13 +35,13 @@ pub(super) const STR_HDR_SIZE: usize = 16;
 // `torajs-arr::print` already uses for these constants. Any future
 // drift in those layouts would already break the upstream Str / Substr
 // printers — there is no "drift opportunity" introduced by mirroring.
-pub(super) const STR_LEN_OFF: usize = 8;
-pub(super) const STR_DATA_OFF: usize = 16;
-pub(super) const STR_FLAG_IS_LATIN1: u16 = 0x0002;
+pub(super) const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
+pub(super) const STR_DATA_OFF: usize = torajs_abi::str::STR_DATA_OFF;
+pub(super) const STR_FLAG_IS_LATIN1: u16 = torajs_abi::str::STR_FLAG_IS_LATIN1;
 pub(super) const HDR_FLAGS_OFF: usize = 6;
-pub(super) const SUBSTR_LEN_OFF: usize = 8;
-pub(super) const SUBSTR_PARENT_OFF: usize = 16;
-pub(super) const SUBSTR_OFFSET_OFF: usize = 24;
+pub(super) const SUBSTR_LEN_OFF: usize = torajs_abi::str::SUBSTR_LEN_OFF;
+pub(super) const SUBSTR_PARENT_OFF: usize = torajs_abi::str::SUBSTR_PARENT_OFF;
+pub(super) const SUBSTR_OFFSET_OFF: usize = torajs_abi::str::SUBSTR_OFFSET_OFF;
 
 /// Mirror of `torajs_str::substr::FLAG_SUBSTR_VIEW` (bit 10 of
 /// `HeapHeader::flags`). Hardcoded here to avoid a `torajs-anyvalue

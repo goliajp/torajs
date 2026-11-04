@@ -33,7 +33,7 @@ use crate::layout::{
 };
 
 /// `FLAG_ARR_ANY` mirror (torajs-rc `flags.rs`, lockstep).
-pub(crate) const FLAG_ARR_ANY: u16 = 1 << 3;
+pub(crate) const FLAG_ARR_ANY: u16 = torajs_abi::FLAG_ARR_ANY;
 
 unsafe extern "C" {
     /// torajs-arr — `new Array(n)` any-shape alloc (len=cap=n,
@@ -82,8 +82,8 @@ pub(crate) unsafe fn any_slot(arr: *mut c_void, i: u64) -> u64 {
 /// NaN-box cell gate (mirror of `torajs-anyvalue::nanbox::is_cell`)
 /// + promise tag probe. `None` = not a promise element.
 pub(crate) unsafe fn slot_promise(bits: u64) -> Option<*mut Promise> {
-    const TOP_16_MASK: u64 = 0xFFFF_0000_0000_0000;
-    const TAG_BIT_TYPE_OTHER: u64 = 0x02;
+    const TOP_16_MASK: u64 = torajs_abi::nanbox::TOP_16_MASK;
+    const TAG_BIT_TYPE_OTHER: u64 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER;
     if bits == 0 || bits & TOP_16_MASK != 0 || bits & TAG_BIT_TYPE_OTHER != 0 {
         return None;
     }

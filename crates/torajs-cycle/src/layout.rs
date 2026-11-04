@@ -85,26 +85,26 @@ pub const STRING_WRAPPER_CELL_OFF: usize = 8;
 /// `STATIC_LITERAL` flag bit. Set on heap blocks promoted to
 /// data-segment lifetime — cycle collector skips them entirely
 /// (immortal, never owned).
-pub const FLAG_STATIC_LITERAL: u16 = 4;
+pub const FLAG_STATIC_LITERAL: u16 = torajs_abi::FLAG_STATIC_LITERAL;
 
 /// Color bit-shift inside `flags`. Mirrors torajs-rc
 /// `COLOR_SHIFT = 13` (moved off bits 3-4 by RFC 20260706 chunk
 /// 573 — the old span overlapped FLAG_ARR_ANY / FLAG_FROZEN, and
 /// scan-black cleared a frozen obj's freeze marker).
-pub const COLOR_SHIFT: u32 = 13;
+pub const COLOR_SHIFT: u32 = torajs_abi::COLOR_SHIFT as u32;
 
 /// Mask covering the 2 color bits.
-pub const COLOR_MASK: u16 = 3 << COLOR_SHIFT;
+pub const COLOR_MASK: u16 = torajs_abi::COLOR_MASK;
 
-pub const COLOR_BLACK: u16 = 0 << COLOR_SHIFT;
-pub const COLOR_GRAY: u16 = 1 << COLOR_SHIFT;
-pub const COLOR_PURPLE: u16 = 2 << COLOR_SHIFT;
-pub const COLOR_WHITE: u16 = 3 << COLOR_SHIFT;
+pub const COLOR_BLACK: u16 = torajs_abi::Color::Black as u16;
+pub const COLOR_GRAY: u16 = torajs_abi::Color::Gray as u16;
+pub const COLOR_PURPLE: u16 = torajs_abi::Color::Purple as u16;
+pub const COLOR_WHITE: u16 = torajs_abi::Color::White as u16;
 
 /// "Currently in the cycle root buffer" bit. Guards
 /// `cycle_buffer` against double-push and lets `cycle_unbuffer` do
 /// a single-bit check before its linear scan.
-pub const FLAG_BUFFERED: u16 = 1 << 5;
+pub const FLAG_BUFFERED: u16 = torajs_abi::FLAG_BUFFERED;
 
 /// Offset of the `class_tag` u32 inside a class-instance Obj. Lives
 /// right after the universal 8-byte heap header.
@@ -122,19 +122,19 @@ pub const OBJ_PROPS_OFF: usize = 24;
 /// Walkable since RFC 20260706 Phase C (chunk 574): `arr_child_at`
 /// filters immediates per slot; the historical color-bit overlap is
 /// gone (color moved to bits 13-14, chunk 573).
-pub const FLAG_ARR_ANY: u16 = 1 << 3;
+pub const FLAG_ARR_ANY: u16 = torajs_abi::FLAG_ARR_ANY;
 
 /// Shift/mask of the 3-bit elem-kind field (torajs-rc `arr_kind`
 /// mirror, bits 10-12 of `HeapHeader.flags`).
-pub const ARR_ELEM_KIND_SHIFT: u16 = 10;
+pub const ARR_ELEM_KIND_SHIFT: u16 = torajs_abi::ARR_ELEM_KIND_SHIFT;
 /// Mask companion of [`ARR_ELEM_KIND_SHIFT`].
-pub const ARR_ELEM_KIND_MASK: u16 = 0b111 << ARR_ELEM_KIND_SHIFT;
+pub const ARR_ELEM_KIND_MASK: u16 = torajs_abi::ARR_ELEM_KIND_MASK;
 /// Heap-pointer element slots — the only kind whose 8-byte slots are
 /// guaranteed cell pointers the walk may dereference.
-pub const ARR_KIND_HEAP: u16 = 4;
+pub const ARR_KIND_HEAP: u16 = torajs_abi::ARR_KIND_HEAP;
 /// Value-class fields in place (torajs-rc `ARR_KIND_INLINE` mirror):
 /// no slot is a cell pointer, so the walk never descends.
-pub const ARR_KIND_INLINE: u16 = 5;
+pub const ARR_KIND_INLINE: u16 = torajs_abi::ARR_KIND_INLINE;
 
 /// The universal heap header at offset 0 of every refcounted cell.
 pub use torajs_abi::HeapHeader;
@@ -394,8 +394,8 @@ pub unsafe fn is_visitable_closure(p: *mut c_void) -> bool {
 /// bit-local so the collector takes no dependency on torajs-anyvalue.
 #[inline]
 pub(crate) fn nan_box_is_cell_like(p: *mut c_void) -> bool {
-    const TOP_16_MASK: u64 = 0xFFFF_0000_0000_0000;
-    const TAG_BIT_TYPE_OTHER: u64 = 0x02;
+    const TOP_16_MASK: u64 = torajs_abi::nanbox::TOP_16_MASK;
+    const TAG_BIT_TYPE_OTHER: u64 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER;
     let v = p as u64;
     v != 0 && (v & TOP_16_MASK) == 0 && (v & TAG_BIT_TYPE_OTHER) == 0
 }

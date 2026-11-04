@@ -21,7 +21,7 @@ use super::{__torajs_rc_inc, __torajs_str_alloc, __torajs_str_alloc_ascii, STR_H
 
 /// `flags u16 @6` bit 12 — torajs-str `STR_FLAG_IS_ASCII`: set only on
 /// a plain Latin-1 block whose payload is known to be all ASCII.
-const STR_FLAG_IS_ASCII: u16 = 1 << 12;
+const STR_FLAG_IS_ASCII: u16 = torajs_abi::str::STR_FLAG_IS_ASCII;
 
 /// View a tora `Str *` as a `&[u8]` of its payload. Safety: `p`
 /// must point at a live Str whose header is well-formed and whose

@@ -97,27 +97,27 @@ unsafe extern "C" {
 // Offset of the i64 `len` slot inside the Array heap block — matches
 // `ARR_LEN_OFF = 8` in ssa_lower.rs (8 bytes after the universal
 // HeapHeader).
-const ARR_LEN_OFF: usize = 8;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 // Offset of the inline props-dynobj slot inside the Array heap block
 // (`torajs_arr::layout::ARR_PROPS_OFF`) — NULL until the array takes
 // its first non-index property.
-const ARR_PROPS_OFF: usize = 24;
+const ARR_PROPS_OFF: usize = torajs_abi::arr::ARR_PROPS_OFF;
 
 // Byte offset of `cap` (u32) — the materialized-extent bound while
 // `FLAG_ARR_SPARSE_TAIL` is up (torajs-arr `layout::ARR_CAP_OFF`).
-const ARR_CAP_OFF: usize = 16;
+const ARR_CAP_OFF: usize = torajs_abi::arr::ARR_CAP_OFF;
 /// Mirror of torajs-arr `layout::ARR_DATA_PTR_OFF` — the slot buffer.
-const ARR_DATA_PTR_OFF: usize = 32;
+const ARR_DATA_PTR_OFF: usize = torajs_abi::arr::ARR_DATA_PTR_OFF;
 
 // Tag value ssa_lower emits for NaN-boxed heap pointers (mirrors
 // `ANY_TAG_HEAP = 4` from torajs-anyvalue / ssa_lower).
-const ANY_TAG_HEAP: i64 = 4;
+const ANY_TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 // DynObj header-flags bit for a `Object.create(null)` receiver
 // (mirror of `torajs-anyvalue::member_get_own::
 // DYNOBJ_HDR_FLAG_NULL_PROTO`; header flags half-word at offset 6).
-const DYNOBJ_HDR_FLAG_NULL_PROTO: u16 = 1 << 6;
+const DYNOBJ_HDR_FLAG_NULL_PROTO: u16 = torajs_abi::dynobj::DYNOBJ_HDR_FLAG_NULL_PROTO;
 
 // `torajs_rc::Tag` numeric values (stable ABI per assert_eq! suite
 // in `lib.rs`):

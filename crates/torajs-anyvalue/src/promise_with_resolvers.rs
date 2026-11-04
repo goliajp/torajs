@@ -60,12 +60,12 @@ pub(crate) const P_STATE_OFF: usize = 8;
 pub(crate) const P_IS_HEAP_OFF: usize = 9;
 pub(crate) const P_REPR_OFF: usize = 11;
 const P_VALUE_OFF: usize = 16;
-pub(crate) const STATE_PENDING: u8 = 0;
-const STATE_REJECTED: u8 = 2;
-pub(crate) const REPR_ANY: u8 = 6;
+pub(crate) const STATE_PENDING: u8 = torajs_abi::promise::STATE_PENDING;
+const STATE_REJECTED: u8 = torajs_abi::promise::STATE_REJECTED;
+pub(crate) const REPR_ANY: u8 = torajs_abi::promise::REPR_ANY;
 /// Universal heap header `type_tag` for a Promise cell (torajs-promise
 /// `layout.rs::TAG_PROMISE`).
-const TAG_PROMISE: u16 = 8;
+const TAG_PROMISE: u16 = torajs_abi::promise::TAG_PROMISE;
 
 // ---- closure cell layout (ssa_lower closure-env mirror) ----
 const CLOSURE_FN_ADDR_OFF: usize = 8;

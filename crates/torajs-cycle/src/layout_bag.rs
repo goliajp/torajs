@@ -84,7 +84,7 @@ pub const TAG_REGEXP: u16 = 4;
 /// See [`TAG_REGEXP`].
 pub const TAG_DATE: u16 = 5;
 /// See [`TAG_REGEXP`].
-pub const TAG_PROMISE: u16 = 8;
+pub const TAG_PROMISE: u16 = torajs_abi::promise::TAG_PROMISE;
 /// See [`TAG_REGEXP`].
 pub const TAG_MAP: u16 = 15;
 /// See [`TAG_REGEXP`].

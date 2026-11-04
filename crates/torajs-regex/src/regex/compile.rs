@@ -266,8 +266,8 @@ const ANYTAG_UNDEF: i64 = 5;
 /// and `unbox_value` would leak one materialized Str per probe; a
 /// real cell's box IS the raw pointer, so no unbox is needed.
 unsafe fn anyv_regexp_cell(av: u64) -> Option<*const RegExp> {
-    const TOP_16_MASK: u64 = 0xFFFF_0000_0000_0000;
-    const TAG_BIT_TYPE_OTHER: u64 = 0x02;
+    const TOP_16_MASK: u64 = torajs_abi::nanbox::TOP_16_MASK;
+    const TAG_BIT_TYPE_OTHER: u64 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER;
     if av == 0 || (av & TOP_16_MASK) != 0 || (av & TAG_BIT_TYPE_OTHER) != 0 {
         return None;
     }

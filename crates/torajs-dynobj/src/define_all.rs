@@ -72,8 +72,8 @@ unsafe extern "C" {
 const ANY_ACCESSOR_TAG: u64 = 6;
 
 /// torajs-arr cell layout mirrors (`layout.rs` B1 fixed cell).
-const ARR_LEN_OFF: usize = 8;
-const ARR_DATA_PTR_OFF: usize = 32;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
+const ARR_DATA_PTR_OFF: usize = torajs_abi::arr::ARR_DATA_PTR_OFF;
 
 /// NaN-box slot tag mirror (`torajs_anyvalue::AnySlotTag::Heap`).
 const ANY_HEAP: u64 = 4;

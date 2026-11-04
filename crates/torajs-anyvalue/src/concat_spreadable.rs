@@ -41,7 +41,7 @@ const WK_IS_CONCAT_SPREADABLE: i64 = 4;
 /// 2^53 - 1 — §23.1.3.1 steps 5.b.iii / 5.c.i.
 const MAX_SAFE_LEN: i64 = 9_007_199_254_740_991;
 
-const ARR_LEN_OFF: usize = 8;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 /// Primitive cells: not Objects, so §7.3.22 step 1 answers false and
 /// the fast append is the spec answer.

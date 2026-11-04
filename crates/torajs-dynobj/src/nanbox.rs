@@ -20,10 +20,10 @@ unsafe extern "C" {
     fn __torajs_anyv_box_from_pair(tag: i64, value: i64) -> u64;
 }
 
-const TAG_TYPE_NUMBER: u64 = 0xFFFE_0000_0000_0000;
-const DOUBLE_ENCODE_OFFSET: u64 = 0x0007_0000_0000_0000;
-const TOP_16_MASK: u64 = 0xFFFF_0000_0000_0000;
-const TAG_BIT_TYPE_OTHER: u64 = 0x2;
+const TAG_TYPE_NUMBER: u64 = torajs_abi::nanbox::TAG_TYPE_NUMBER;
+const DOUBLE_ENCODE_OFFSET: u64 = torajs_abi::nanbox::DOUBLE_ENCODE_OFFSET;
+const TOP_16_MASK: u64 = torajs_abi::nanbox::TOP_16_MASK;
+const TAG_BIT_TYPE_OTHER: u64 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER;
 
 /// An int32 number: the low 32 bits are the value.
 #[inline]
@@ -86,11 +86,11 @@ pub(crate) unsafe fn unbox_value(v: u64) -> i64 {
 pub(crate) mod reference {
     pub(super) use super::DOUBLE_ENCODE_OFFSET;
     use super::{TAG_TYPE_NUMBER, is_cell, is_int32};
-    pub(super) const SHORT_STR_TAG: u64 = 0x0001_0000_0000_0000;
-    pub(super) const VALUE_NULL: u64 = 0x02;
-    pub(super) const VALUE_FALSE: u64 = 0x06;
-    pub(super) const VALUE_TRUE: u64 = 0x07;
-    pub(super) const VALUE_UNDEFINED: u64 = 0x0A;
+    pub(super) const SHORT_STR_TAG: u64 = torajs_abi::nanbox::SHORT_STR_TAG;
+    pub(super) const VALUE_NULL: u64 = torajs_abi::nanbox::VALUE_NULL;
+    pub(super) const VALUE_FALSE: u64 = torajs_abi::nanbox::VALUE_FALSE;
+    pub(super) const VALUE_TRUE: u64 = torajs_abi::nanbox::VALUE_TRUE;
+    pub(super) const VALUE_UNDEFINED: u64 = torajs_abi::nanbox::VALUE_UNDEFINED;
     /// The `(tag, value)` pair tags (torajs-rc `AnySlotTag`).
     pub(super) const SLOT_NULL: i64 = 0;
     pub(super) const SLOT_BOOL: i64 = 1;

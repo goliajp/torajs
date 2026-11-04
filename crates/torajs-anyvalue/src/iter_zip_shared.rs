@@ -25,12 +25,12 @@ unsafe extern "C" {
 }
 
 /// Array length word (mirror of `torajs-arr::layout::ARR_LEN_OFF`).
-pub(crate) const ARR_LEN_OFF: usize = 8;
+pub(crate) const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 /// B1 data pointer slot (mirror of `layout::ARR_DATA_PTR_OFF`).
-pub(crate) const ARR_DATA_PTR_OFF: usize = 32;
+pub(crate) const ARR_DATA_PTR_OFF: usize = torajs_abi::arr::ARR_DATA_PTR_OFF;
 /// torajs-str Str layout — u64 length at +8, payload at +16.
-const STR_LEN_OFF: usize = 8;
-const STR_HDR_SIZE: usize = 16;
+const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
+const STR_HDR_SIZE: usize = torajs_abi::str::STR_HDR_SIZE;
 
 /// Member-protocol slot tags.
 pub(crate) const TAG_UNDEF: u64 = 5;

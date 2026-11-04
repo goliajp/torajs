@@ -19,7 +19,7 @@ use crate::layout::Map;
 
 /// `torajs_rc::FLAG_SUBCLASSED` mirror (flags bit 0, RFC 20260730
 /// blade 0 — same mirror drop.rs carries).
-const FLAG_SUBCLASSED: u16 = 1;
+const FLAG_SUBCLASSED: u16 = torajs_abi::FLAG_SUBCLASSED;
 
 /// `torajs_rc::AnySlotTag::Heap` mirror.
 const ANY_HEAP: i64 = 4;

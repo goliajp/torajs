@@ -12,7 +12,7 @@ unsafe extern "C" {
 /// `torajs_rc::FLAG_ARR_SPARSE_TAIL` mirror (bit 6 of the u16 header
 /// flags at +6) — this crate mirrors array layout facts rather than
 /// depending on torajs-rc.
-const FLAG_ARR_SPARSE_TAIL: u16 = 1 << 6;
+const FLAG_ARR_SPARSE_TAIL: u16 = torajs_abi::FLAG_ARR_SPARSE_TAIL;
 
 /// The combinator walks read raw slots over `[0, len)`; a sparse
 /// tail has no storage behind `[extent, len)`. Loud reject (with the

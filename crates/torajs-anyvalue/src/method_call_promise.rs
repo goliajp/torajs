@@ -40,17 +40,17 @@ pub(crate) const P_VALUE_OFF: usize = 16;
 /// Lazy expando props dynobj slot (`Promise::props`) — where a
 /// `defineProperty(promise, "then", …)` landing lives.
 pub(crate) const P_PROPS_OFF: usize = 32;
-pub(crate) const STATE_FULFILLED: u8 = 1;
-pub(crate) const STATE_REJECTED: u8 = 2;
-pub(crate) const REPR_UNSTAMPED: u8 = 0;
-const REPR_I64: u8 = 1;
-const REPR_F64: u8 = 2;
-const REPR_BOOL: u8 = 3;
-const REPR_STR: u8 = 4;
-const REPR_HEAP: u8 = 5;
-pub(crate) const REPR_ANY: u8 = 6;
-const REPR_VOID: u8 = 7;
-const REPR_NULL: u8 = 8;
+pub(crate) const STATE_FULFILLED: u8 = torajs_abi::promise::STATE_FULFILLED;
+pub(crate) const STATE_REJECTED: u8 = torajs_abi::promise::STATE_REJECTED;
+pub(crate) const REPR_UNSTAMPED: u8 = torajs_abi::promise::REPR_UNSTAMPED;
+const REPR_I64: u8 = torajs_abi::promise::REPR_I64;
+const REPR_F64: u8 = torajs_abi::promise::REPR_F64;
+const REPR_BOOL: u8 = torajs_abi::promise::REPR_BOOL;
+const REPR_STR: u8 = torajs_abi::promise::REPR_STR;
+const REPR_HEAP: u8 = torajs_abi::promise::REPR_HEAP;
+pub(crate) const REPR_ANY: u8 = torajs_abi::promise::REPR_ANY;
+const REPR_VOID: u8 = torajs_abi::promise::REPR_VOID;
+const REPR_NULL: u8 = torajs_abi::promise::REPR_NULL;
 
 unsafe extern "C" {
     fn __torajs_promise_alloc_pending() -> *mut c_void;

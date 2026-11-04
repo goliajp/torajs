@@ -37,12 +37,12 @@ pub const TAG_WEAKSET: u16 = 13;
 /// in practice but the bit-check mirrors the original C body for
 /// completeness, since static-promotion of any heap block is a
 /// runtime-wide invariant.
-pub const FLAG_STATIC_LITERAL: u16 = 4;
+pub const FLAG_STATIC_LITERAL: u16 = torajs_abi::FLAG_STATIC_LITERAL;
 
 /// `torajs_rc::FLAG_SUBCLASSED` mirror (flags bit 0, RFC 20260730
 /// blade 0) — exotic cell minted as a user-class instance; the drop
 /// paths scrub the torajs-meta identity entry when it is set.
-pub const FLAG_SUBCLASSED: u16 = 1;
+pub const FLAG_SUBCLASSED: u16 = torajs_abi::FLAG_SUBCLASSED;
 
 /// Observer-kind discriminant for the shared registry. Matches
 /// `runtime_weakref.c::ObserverKind` numeric values. Each new

@@ -32,7 +32,7 @@ unsafe extern "C" {
 
 /// `DYNOBJ_HDR_FLAG_NULL_PROTO` mirror (torajs-dynobj layout, header
 /// +6 u16 bit 6) — an `Object.create(null)` dict inherits nothing.
-pub(crate) const DYNOBJ_HDR_FLAG_NULL_PROTO: u16 = 1 << 6;
+pub(crate) const DYNOBJ_HDR_FLAG_NULL_PROTO: u16 = torajs_abi::dynobj::DYNOBJ_HDR_FLAG_NULL_PROTO;
 
 /// §10.1.8.1 OrdinaryGet step 2 — is this dynobj's [[Prototype]]
 /// explicitly null? A miss on such a host stops at null: no user
@@ -260,7 +260,7 @@ pub(crate) fn array_proto_props() -> *const c_void {
 }
 
 /// Arr cell length slot — torajs-arr `layout::ARR_LEN_OFF` mirror.
-const ARR_LEN_OFF: usize = 8;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 /// Canonical array-index parse — ES §10.4.2 array index shape
 /// (`"0"`, or nonzero-leading all-digits, value `< 2^32 - 1`).

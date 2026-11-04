@@ -91,7 +91,7 @@ unsafe extern "C" {
 /// `FLAG_SUBSTR_INLINE` mirror (torajs-str `substr.rs`, header flags
 /// bit 0): a view whose 32-byte cell lives in the tail of the split
 /// block that produced it.
-const FLAG_SUBSTR_INLINE: u16 = 1 << 0;
+const FLAG_SUBSTR_INLINE: u16 = torajs_abi::str::FLAG_SUBSTR_INLINE;
 
 /// The any world cannot hold an inline view: the cell's storage is
 /// the split block's and dies with it, and the box would point at

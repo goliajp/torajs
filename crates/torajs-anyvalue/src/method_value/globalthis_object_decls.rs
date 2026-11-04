@@ -58,12 +58,12 @@ const HDR_FLAG_NON_EXTENSIBLE: u16 = 1 << 8;
 const GET_FLAG_WRITABLE: u64 = 1 << 0;
 const GET_FLAG_ENUMERABLE: u64 = 1 << 1;
 const GET_FLAG_CONFIGURABLE: u64 = 1 << 2;
-const DEFINE_FLAG_WRITABLE: u64 = 1 << 0;
-const DEFINE_FLAG_ENUMERABLE: u64 = 1 << 1;
-const DEFINE_PRESENT_WRITABLE: u64 = 1 << 3;
-const DEFINE_PRESENT_ENUMERABLE: u64 = 1 << 4;
-const DEFINE_PRESENT_CONFIGURABLE: u64 = 1 << 5;
-const DEFINE_PRESENT_VALUE: u64 = 1 << 6;
+const DEFINE_FLAG_WRITABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_WRITABLE;
+const DEFINE_FLAG_ENUMERABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_ENUMERABLE;
+const DEFINE_PRESENT_WRITABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_WRITABLE;
+const DEFINE_PRESENT_ENUMERABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_ENUMERABLE;
+const DEFINE_PRESENT_CONFIGURABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_CONFIGURABLE;
+const DEFINE_PRESENT_VALUE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_VALUE;
 /// The `__torajs_anyv_box_from_pair` tag space: a heap payload, the
 /// accessor sentinel `get_tag` answers, `undefined`.
 const PAIR_TAG_HEAP: u64 = 4;

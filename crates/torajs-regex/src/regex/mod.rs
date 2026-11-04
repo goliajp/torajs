@@ -90,7 +90,7 @@ pub const REGEX_MATCHER_LATIN1_OFF: usize = 24;
 const _: () = assert!(core::mem::offset_of!(RegExp, matcher_latin1) == REGEX_MATCHER_LATIN1_OFF);
 
 /// Str heap layout — must match torajs-str.
-pub const STR_HDR_SIZE: usize = 16;
+pub const STR_HDR_SIZE: usize = torajs_abi::str::STR_HDR_SIZE;
 
 /// `ANY` enum-tags used when storing a heap-shaped value into a
 /// dynobj / arrprops bucket. Must match the `ANY_HEAP` /

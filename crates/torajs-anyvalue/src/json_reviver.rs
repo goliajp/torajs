@@ -34,10 +34,10 @@ use crate::nanbox_encode::__torajs_anyv_box_from_pair;
 /// `nanbox_encode` pair-encoding heap tag.
 const ANY_HEAP: u64 = 4;
 /// torajs-arr layout mirror (asserted there).
-const ARR_LEN_OFF: usize = 8;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 /// `torajs_dynobj::layout::BUCKET_FLAG_CONFIGURABLE` mirror — bit 2
 /// of the entry's key-tag word (the `prop_delete.rs` convention).
-const BUCKET_FLAG_CONFIGURABLE: u64 = 1 << 2;
+const BUCKET_FLAG_CONFIGURABLE: u64 = torajs_abi::dynobj::BUCKET_FLAG_CONFIGURABLE;
 
 unsafe extern "C" {
     fn __torajs_throw_check() -> i64;

@@ -52,7 +52,7 @@ const ANY_ACCESSOR_TAG: u64 = 6;
 
 /// Offset of the `len` slot in an Array heap block
 /// (`torajs_arr::layout::ARR_LEN_OFF`).
-const ARR_LEN_OFF: usize = 8;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 /// `Array.prototype` is the one builtin prototype backed by an Arr
 /// cell (ES §23.1.3) rather than a dynobj.

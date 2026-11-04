@@ -84,8 +84,8 @@ pub extern "C" fn __torajs_promise_obj_return_mark() {
 /// The NaN-box gate of `then_adopt::returned_promise`: a cell pointer
 /// has its top 16 bits and the other-type tag bit clear.
 pub(crate) fn box_is_cell(bits: i64) -> bool {
-    const TOP_16_MASK: u64 = 0xFFFF_0000_0000_0000;
-    const TAG_BIT_TYPE_OTHER: u64 = 0x02;
+    const TOP_16_MASK: u64 = torajs_abi::nanbox::TOP_16_MASK;
+    const TAG_BIT_TYPE_OTHER: u64 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER;
     let b = bits as u64;
     b != 0 && b & TOP_16_MASK == 0 && b & TAG_BIT_TYPE_OTHER == 0
 }

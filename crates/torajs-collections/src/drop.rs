@@ -38,7 +38,7 @@ unsafe extern "C" {
 
 /// `torajs_rc::FLAG_SUBCLASSED` mirror (flags bit 0, RFC 20260730
 /// blade 0) — exotic cell minted as a user-class instance.
-const FLAG_SUBCLASSED: u16 = 1;
+const FLAG_SUBCLASSED: u16 = torajs_abi::FLAG_SUBCLASSED;
 
 /// `__torajs_map_drop(m)` — refcount-aware drop. Returns immediately
 /// if `m` is null, STATIC_LITERAL, or refcount stays positive after

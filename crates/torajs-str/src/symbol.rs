@@ -32,7 +32,7 @@ pub const TAG_SYMBOL: u16 = 7;
 
 /// `__TORAJS_FLAG_STATIC_LITERAL` — set on static literal Strs (and
 /// well-known Symbols) so drop is a no-op.
-pub const FLAG_STATIC_LITERAL: u16 = 4;
+pub const FLAG_STATIC_LITERAL: u16 = torajs_abi::FLAG_STATIC_LITERAL;
 
 pub const SYMBOL_SIZE: usize = 16;
 pub const SYMBOL_DESC_OFF: usize = 8;

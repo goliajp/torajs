@@ -83,7 +83,7 @@ pub const BIGINT_WORDS_OFF: usize = 16;
 /// Header flag of a Map created for a `Map<K, number>` binding: its
 /// values stay numbers or undefined (`crate::value_lane`). Mirror of
 /// `torajs_rc::FLAG_MAP_VALUES_NUMBER` (bit 10, Map-private).
-pub const FLAG_MAP_VALUES_NUMBER: u16 = 1 << 10;
+pub const FLAG_MAP_VALUES_NUMBER: u16 = torajs_abi::FLAG_MAP_VALUES_NUMBER;
 
 /// Initial `entries[]` capacity at create.
 pub const MAP_ENTRIES_INITIAL: u32 = 8;
@@ -184,8 +184,8 @@ pub const MAP_PROPS_OFF: usize = 48;
 /// `STR_LEN_OFF` mirror (Str layout — for hash_bytes / eq in later
 /// sub-steps). Hardcoded duplicate of torajs-str — same dep-avoidance
 /// pattern torajs-dynobj uses.
-pub const STR_LEN_OFF: usize = 8;
-pub const STR_DATA_OFF: usize = 16;
+pub const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
+pub const STR_DATA_OFF: usize = torajs_abi::str::STR_DATA_OFF;
 
 /// Cast a `*mut c_void` heap pointer to a `*mut Map`.
 ///
