@@ -42,13 +42,14 @@ pub(super) fn kept(
     };
     let places = places(ast);
     let mut held: HashSet<String> = owners.iter().flat_map(|o| tree(o)).collect();
-    // a receiver of a class an instance of the held trees crosses into
-    // reads the instance's own slot, so its field widens with them; the
-    // checker noted each crossing, at any depth of any type handing it
+    // a held receiver writes the slot of an instance crossed into it, a
+    // receiver held instances crossed into reads theirs: a crossing
+    // either end of which is held widens the trees of both ends (the
+    // checker noted each crossing, at any depth of any type handing it)
     loop {
         let more: HashSet<String> = (crossings.iter())
-            .filter(|(_, from)| from.iter().any(|f| held.contains(f)))
-            .flat_map(|(to, _)| tree(to))
+            .filter(|(to, from)| held.contains(*to) || from.iter().any(|f| held.contains(f)))
+            .flat_map(|(to, from)| from.iter().chain([to]).flat_map(|c| tree(c.as_str())))
             .filter(|c| !held.contains(c))
             .collect();
         if more.is_empty() {
