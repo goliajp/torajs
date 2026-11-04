@@ -13,19 +13,9 @@
 
 use core::ffi::c_void;
 
-/// Offset of the `len` u64 within an array heap block.
-pub const ARR_HDR_LEN_OFF: usize = 8;
-
-/// Offset of the `cap` u32 within an array heap block. T-13.5 packed
-/// cap (u32) + head_offset (u32) into the 8-byte slot at offset 16
-/// (formerly cap was a u64). Mirrors ssa_lower's deque-layout table.
-pub const ARR_HDR_CAP_OFF: usize = 16;
-
-/// Offset of the `head_offset` u32 within an array heap block (T-13.5
-/// deque packed cap + head).
-pub const ARR_HDR_HEAD_OFF: usize = 20;
-
-use crate::layout::{ARR_DATA_PTR_OFF, arr_data, arr_data_is_inline};
+use crate::layout::{
+    ARR_CAP_OFF, ARR_DATA_PTR_OFF, ARR_HEAD_OFF, ARR_LEN_OFF, arr_data, arr_data_is_inline,
+};
 
 unsafe extern "C" {
     /// torajs-mmalloc libc-compat realloc — v0.7-A2 step 6b cutover.
@@ -64,7 +54,7 @@ pub(crate) unsafe fn grow_data_buffer(arr: *mut u8, new_cap: u64) {
         let old_data = arr_data(arr);
         let new_data = if arr_data_is_inline(arr) {
             let buf = malloc(new_bytes) as *mut u8;
-            let old_cap = *(arr.add(ARR_HDR_CAP_OFF) as *const u32) as usize;
+            let old_cap = *(arr.add(ARR_CAP_OFF) as *const u32) as usize;
             core::ptr::copy_nonoverlapping(old_data, buf, old_cap * 8);
             // a split block's size follows from its own cap, which the
             // header stops describing now; the slot table just copied
@@ -77,7 +67,7 @@ pub(crate) unsafe fn grow_data_buffer(arr: *mut u8, new_cap: u64) {
             realloc(old_data as *mut c_void, new_bytes) as *mut u8
         };
         *(arr.add(ARR_DATA_PTR_OFF) as *mut *mut u8) = new_data;
-        *(arr.add(ARR_HDR_CAP_OFF) as *mut u32) = new_cap as u32;
+        *(arr.add(ARR_CAP_OFF) as *mut u32) = new_cap as u32;
     }
 }
 
@@ -88,13 +78,13 @@ pub(crate) unsafe fn grow_data_buffer(arr: *mut u8, new_cap: u64) {
 /// element reads continue to the prototype digit keys).
 pub(crate) unsafe fn grow_slots_as_holes(arr: *mut u8, old: u64, new_n: u64, fill: u64) {
     unsafe {
-        let head = *(arr.add(ARR_HDR_HEAD_OFF) as *const u32) as usize;
+        let head = *(arr.add(ARR_HEAD_OFF) as *const u32) as usize;
         if head > 0 {
             let raw = arr_data(arr);
             core::ptr::copy(raw.add(head * 8), raw, old as usize * 8);
-            *(arr.add(ARR_HDR_HEAD_OFF) as *mut u32) = 0;
+            *(arr.add(ARR_HEAD_OFF) as *mut u32) = 0;
         }
-        let cap = *(arr.add(ARR_HDR_CAP_OFF) as *const u32) as u64;
+        let cap = *(arr.add(ARR_CAP_OFF) as *const u32) as u64;
         if cap < new_n {
             grow_data_buffer(arr, new_n);
         }
@@ -102,7 +92,7 @@ pub(crate) unsafe fn grow_slots_as_holes(arr: *mut u8, old: u64, new_n: u64, fil
         for i in old..new_n {
             *(slots.add(i as usize * 8) as *mut u64) = fill;
         }
-        *(arr.add(ARR_HDR_LEN_OFF) as *mut u64) = new_n;
+        *(arr.add(ARR_LEN_OFF) as *mut u64) = new_n;
         crate::define_hole::mark_hole_range(arr as *mut c_void, old, new_n);
     }
 }
@@ -138,9 +128,9 @@ pub unsafe extern "C" fn __torajs_arr_push(arr: *mut u8, val: i64) -> *mut u8 {
     {
         return arr;
     }
-    let len = unsafe { *(arr.add(ARR_HDR_LEN_OFF) as *const u64) } as i64;
-    let cap = unsafe { *(arr.add(ARR_HDR_CAP_OFF) as *const u32) } as i64;
-    let head = unsafe { *(arr.add(ARR_HDR_HEAD_OFF) as *const u32) } as i64;
+    let len = unsafe { *(arr.add(ARR_LEN_OFF) as *const u64) } as i64;
+    let cap = unsafe { *(arr.add(ARR_CAP_OFF) as *const u32) } as i64;
+    let head = unsafe { *(arr.add(ARR_HEAD_OFF) as *const u32) } as i64;
     let phys_used = head + len;
 
     if phys_used >= cap {
@@ -149,7 +139,7 @@ pub unsafe extern "C" fn __torajs_arr_push(arr: *mut u8, val: i64) -> *mut u8 {
                 let raw_data = arr_data(arr);
                 let src = raw_data.add((head as usize) * 8);
                 core::ptr::copy(src, raw_data, (len as usize) * 8);
-                *(arr.add(ARR_HDR_HEAD_OFF) as *mut u32) = 0;
+                *(arr.add(ARR_HEAD_OFF) as *mut u32) = 0;
             }
         }
         // A fold that would leave the buffer half full or more grows
@@ -165,11 +155,11 @@ pub unsafe extern "C" fn __torajs_arr_push(arr: *mut u8, val: i64) -> *mut u8 {
     }
 
     // Re-load head — compact path may have reset it to 0.
-    let head_now = unsafe { *(arr.add(ARR_HDR_HEAD_OFF) as *const u32) } as i64;
+    let head_now = unsafe { *(arr.add(ARR_HEAD_OFF) as *const u32) } as i64;
     unsafe {
         let slot = arr_data(arr).add(((head_now + len) as usize) * 8) as *mut i64;
         *slot = val;
-        *(arr.add(ARR_HDR_LEN_OFF) as *mut u64) = (len + 1) as u64;
+        *(arr.add(ARR_LEN_OFF) as *mut u64) = (len + 1) as u64;
     }
     arr
 }
@@ -211,7 +201,7 @@ pub unsafe extern "C" fn __torajs_arr_push_cold(arr: *mut u8, val: i64) -> *mut 
 pub unsafe extern "C" fn __torajs_arr_shift(arr: *mut u8) -> i64 {
     unsafe {
         debug_assert!(
-            *(arr.add(ARR_HDR_LEN_OFF) as *const u64) > 0,
+            *(arr.add(ARR_LEN_OFF) as *const u64) > 0,
             "__torajs_arr_shift on empty array — SSA empty guard missing"
         );
         // A sealed receiver never reaches the head bump: the lowering's
@@ -221,12 +211,12 @@ pub unsafe extern "C" fn __torajs_arr_shift(arr: *mut u8) -> i64 {
             crate::define::header_flags(arr as *const c_void) & torajs_rc::FLAG_SEALED == 0,
             "__torajs_arr_shift on a sealed array — lock guard missing"
         );
-        let head_p = arr.add(ARR_HDR_HEAD_OFF) as *mut u32;
+        let head_p = arr.add(ARR_HEAD_OFF) as *mut u32;
         let head = *head_p as usize;
         let slot = arr_data(arr).add(head * 8) as *const i64;
         let v = *slot;
         *head_p = (head + 1) as u32;
-        let len_p = arr.add(ARR_HDR_LEN_OFF) as *mut u64;
+        let len_p = arr.add(ARR_LEN_OFF) as *mut u64;
         *len_p -= 1;
         if crate::define::header_flags(arr as *const c_void) & torajs_rc::FLAG_ARR_EXOTIC_INDEX != 0
         {
@@ -258,7 +248,7 @@ unsafe fn shift_holes(arr: *mut u8, old_len: u64) {
 /// allocated via `__torajs_arr_alloc*`); `new_cap` non-negative.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_arr_reserve(arr: *mut u8, new_cap: i64) -> *mut u8 {
-    let cap = unsafe { *(arr.add(ARR_HDR_CAP_OFF) as *const u32) } as i64;
+    let cap = unsafe { *(arr.add(ARR_CAP_OFF) as *const u32) } as i64;
     if cap >= new_cap {
         return arr;
     }

@@ -36,7 +36,7 @@ torajs-syscall = { path = "../torajs-syscall" }
 # Math.pow / .exp / .log thin wrappers now route through self-hosted
 # polynomial implementations instead of f64::powf / .exp / .ln (which
 # linked against libSystem libm). torajs-math is also wired into
-# torajs-core's STATICLIBS for the user-binary `_fmod` shim.
+# torajs-runtime-image's STATICLIBS for the user-binary `_fmod` shim.
 torajs-math = { path = "../torajs-math" }
 # Future ToNumber port (P3.2-c) will pull torajs-anyvalue (for AnyBox
 # tag dispatch on any.toNumber) + torajs-throw (for RangeError on

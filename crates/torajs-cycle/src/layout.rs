@@ -136,15 +136,8 @@ pub const ARR_KIND_HEAP: u16 = 4;
 /// no slot is a cell pointer, so the walk never descends.
 pub const ARR_KIND_INLINE: u16 = 5;
 
-/// Universal heap header — 8 bytes, ABI-shared with
-/// `torajs_rc::HeapHeader` + every `__torajs_heap_header_t` typedef
-/// repeated in the C runtime translation units.
-#[repr(C, align(8))]
-pub struct HeapHeader {
-    pub refcount: u32,
-    pub type_tag: u16,
-    pub flags: u16,
-}
+/// The universal heap header at offset 0 of every refcounted cell.
+pub use torajs_abi::HeapHeader;
 
 /// Class-layout descriptor. One entry per declared class; indexed by
 /// `class_tag - 1`. `child_offsets` is a C array of `u32` byte

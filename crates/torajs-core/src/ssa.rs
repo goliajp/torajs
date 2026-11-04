@@ -32,7 +32,7 @@ mod visit;
 /// The NaN-box number encoding the typed number nodes (`AnyIsNumber`
 /// and the five beside it) expand with: the int32 tag in the top 16
 /// bits, and the offset a double's bits are shifted by.
-pub use torajs_anyvalue::nanbox::{DOUBLE_ENCODE_OFFSET, TAG_TYPE_NUMBER};
+pub use torajs_abi::nanbox::{DOUBLE_ENCODE_OFFSET, TAG_TYPE_NUMBER};
 
 pub use arr_layouts::ArrLayouts;
 pub use call_hold::{CallHold, CallHolds, HoldGuard};

@@ -12,15 +12,9 @@
 
 use crate::arena::ARENA_PAGE;
 
-/// Power-of-two size classes served from spans. Requests larger than
-/// the last entry route to `super::large`.
-pub const SIZE_CLASSES: [usize; 9] = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096];
-
-/// Number of size classes.
-pub const N_CLASSES: usize = SIZE_CLASSES.len();
-
-/// Largest request a small class serves.
-pub const MAX_SMALL: usize = SIZE_CLASSES[N_CLASSES - 1];
+// The small classes and their rounding are defined in torajs-abi,
+// shared with the compiler's inline TLAB sequences.
+pub use torajs_abi::tlab::{MAX_SMALL, N_CLASSES, SIZE_CLASSES, bucket_for};
 
 /// Medium steps per doubling: sizes `5, 6, 7, 8 << k`.
 const MEDIUM_STEPS: usize = 4;
@@ -58,22 +52,6 @@ const _: () = assert!(N_ALL <= u8::MAX as usize);
 /// A span holds at least this many slots, so the large classes get
 /// multi-page spans instead of a few slots per page.
 const MIN_SLOTS_PER_SPAN: usize = 32;
-
-/// Round `size` up to its size class index; `None` past the largest
-/// class.
-///
-/// The classes are consecutive powers of two from 16, so the answer
-/// is `ceil_log2(size) - 4` clamped at zero: two instructions, no
-/// loop. `size_classes_are_the_powers_of_two_this_assumes` pins the
-/// assumption; `bucket_for_matches_a_linear_scan` checks every size.
-#[inline]
-pub const fn bucket_for(size: usize) -> Option<usize> {
-    if size > MAX_SMALL {
-        return None;
-    }
-    let ceil_log2 = usize::BITS - size.saturating_sub(1).leading_zeros();
-    Some((ceil_log2 as usize).saturating_sub(4))
-}
 
 /// Round a request past `MAX_SMALL` up to its medium class, as an
 /// index into the shared class space; `None` past `MAX_MEDIUM`.

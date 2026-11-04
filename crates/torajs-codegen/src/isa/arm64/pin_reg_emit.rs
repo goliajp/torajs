@@ -1,7 +1,7 @@
 //! The code of the pinned registers ([`super::pin_reg`]): an entry's
 //! loads after its prologue, and a `pin_set` into a scalar's register.
 
-use torajs_arr::layout::{ARR_DATA_PTR_OFF, ARR_LEN_OFF};
+use torajs_abi::arr::{ARR_DATA_PTR_OFF, ARR_LEN_OFF};
 use torajs_core::ssa::{Operand, PinWord};
 
 use super::operand::materialize_operand_gpr;

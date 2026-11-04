@@ -48,7 +48,6 @@ use crate::check_stmt_let_decl_destr_lane::pick_ary_destr_lane;
 mod const_lifted;
 mod index_target;
 mod setter;
-pub(crate) mod twin_field;
 pub(crate) use const_lifted::{is_const_lifted_field, reject_const_lifted_update};
 pub(crate) use index_target::check_index;
 pub(crate) use setter::setter_param;
@@ -211,7 +210,6 @@ pub(crate) fn check_member(
     {
         return Ok(field_ty);
     }
-    twin_field::bind_twin_call(checker, ast, &field_ty, value);
     let value_ty = checker.type_of(ast, value)?;
     let value_ty =
         crate::check_assignable::in_declared_order(checker, ast, &field_ty, value, value_ty);
@@ -224,19 +222,7 @@ pub(crate) fn check_member(
     // whole job — the lifted field is already `any`, and the lowerer's
     // field-store walk boxes the stepped Array<Any> into it.
     let _ = pick_ary_destr_lane(checker, ast, None, value, &value_ty);
-    let admitted = field_admits(checker, &field_ty, &value_ty);
-    if (!admitted || value_ty == Type::Any)
-        && twin_field::asks_twin_field(
-            checker,
-            ast,
-            &obj_ty_nominal,
-            (&field, &field_ty),
-            (value, &value_ty),
-        )
-    {
-        return Ok(field_ty);
-    }
-    if !admitted {
+    if !field_admits(checker, &field_ty, &value_ty) {
         return Err(format!(
             "type mismatch assigning to `{field}`: field is {field_ty:?}, value is {value_ty:?}"
         ));

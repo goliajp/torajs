@@ -31,9 +31,7 @@ use torajs_rc::{
     HeapHeader,
 };
 
-use crate::layout::{ARR_LEN_OFF, arr_data};
-
-const ARR_HEAD_OFF: usize = 20;
+use crate::layout::{ARR_HEAD_OFF, ARR_LEN_OFF, arr_data};
 
 /// Sentinel for "a pending throw was recorded" — the dispatcher
 /// stops a multi-argument push loop instead of writing past the

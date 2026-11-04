@@ -15,8 +15,8 @@
 //! Rather than mirror the C signatures verbatim, the *inner* API is
 //! built around Rust idioms:
 //!
-//! - **`HeapHeader::inc_ref()` / `dec_ref()`** are methods on the
-//!   header struct, taking `&mut self`. The static-literal /
+//! - **`inc_ref()` / `dec_ref()`** are [`HeapHeaderRc`] methods on
+//!   the header struct, taking `&mut self`. The static-literal /
 //!   refcount-saturate / WeakRef-hook logic lives on the struct,
 //!   not in free fns that re-read raw bytes.
 //! - **[`DropPolicy`]** is a real enum (`Keep` / `Free`) instead of
@@ -37,24 +37,12 @@
 //! thin pointer-to-reference adapter — null-check + unsafe reborrow
 //! + delegate to the method. Less than 10 lines each.
 //!
-//! ## ABI invariants (must not change)
+//! ## Layout
 //!
-//! - `HeapHeader` is `#[repr(C, align(8))]` with exactly 8 bytes:
-//!   `refcount: u32 @0, type_tag: u16 @4, flags: u16 @6`. Byte-for-
-//!   byte mirror of the original C `__torajs_heap_header_t`. Per-
-//!   type structs in `runtime_*.c` declare their own copy of this
-//!   shape; they are binary-compatible.
-//! - The cycle collector reads / writes `flags` directly at the
-//!   bit positions encoded by [`COLOR_SHIFT`] / [`COLOR_MASK`].
-//!   Layout drift here would silently corrupt the trial-deletion
-//!   pass.
-//! - The 2-bit color field lives at bits 13-14 (RFC 20260706
-//!   chunk 573), disjoint from every flag user. It historically
-//!   overlapped [`FLAG_ARR_ANY`] (bit 3) and [`FLAG_FROZEN`]
-//!   (bit 4) behind a "use sites are disjoint" assumption that
-//!   broke for FROZEN: the collector colors declared-class
-//!   instances, freeze marks those too, and scan-black cleared
-//!   the freeze bit (silent write-through after `Bun.gc`).
+//! The header layout, tags, flag bits and color field are defined in
+//! torajs-abi, shared with the compiler, and re-exported here under
+//! their old paths. The cycle collector reads and writes the color at
+//! [`COLOR_SHIFT`] / [`COLOR_MASK`]; no other flag may overlap it.
 //!
 //! ## Non-atomic, single-threaded
 //!
@@ -122,37 +110,10 @@ pub mod is_array;
 // nobody adds as a Cargo dep ensures the rlib graph stays clean
 // while libtorajs_value_drop.a still co-links at `tr build` time.
 
-// ============================================================
-// Universal heap-object header
-// ============================================================
-
-/// 8-byte aligned header at offset 0 of every refcounted torajs
-/// heap object. Public fields because the ABI is fixed
-/// (`#[repr(C)]`) and per-type sub-crates / the cycle collector
-/// build aggregates around this struct.
-///
-/// Prefer the inherent methods over direct field manipulation:
-/// they encode the static-literal bypass + WeakRef-hook
-/// ordering + cycle-color bit positions correctly. The fields
-/// are pub only to keep `#[repr(C)]` legal.
-#[repr(C, align(8))]
-pub struct HeapHeader {
-    pub refcount: u32,
-    pub type_tag: u16,
-    pub flags: u16,
-}
-
-// Header-flags bit-position constants (incl. the u16 occupancy map)
-// live in `flags.rs`; re-exported at crate root just below, same
-// shape as `color`.
-
-// Array element-kind field constants (Tag::Arr, flags bits 10-12 —
-// Any-dynamic-access RFC 20260704) live in `arr_kind.rs`;
-// re-exported at crate root just below, same shape as `color`.
-
-// Cycle-collector color enum + COLOR_SHIFT/COLOR_MASK constants
-// live in `color.rs`; re-exported at crate root just below so
-// downstream crates can keep writing `torajs_rc::Color` etc.
+// The header, its tags, flags and cycle color, and the Any-slot tag
+// are defined in torajs-abi, shared with the compiler; the refcount
+// operations on them live here.
+pub use torajs_abi::{AnySlotTag, HeapHeader};
 
 pub mod any_method;
 pub mod any_method_buffer;
@@ -162,10 +123,8 @@ pub mod any_method_intern;
 pub mod any_method_iter;
 pub mod any_method_meta;
 pub mod any_method_regexp;
-pub mod arr_kind;
+pub use torajs_abi::{arr_kind, color, flags};
 pub mod collection_kind;
-pub mod color;
-pub mod flags;
 pub mod ns_static;
 pub mod ns_static_judge;
 pub mod null_guard;
@@ -214,66 +173,28 @@ pub use any_method::{
 pub use any_method_date::*;
 pub use any_method_intern::any_method_id;
 pub use any_method_meta::{any_method_meta, any_method_meta_for};
-pub use arr_kind::{
-    ARR_ELEM_KIND_MASK, ARR_ELEM_KIND_SHIFT, ARR_KIND_BOOL, ARR_KIND_F64, ARR_KIND_HEAP,
-    ARR_KIND_I64, ARR_KIND_INLINE, ARR_KIND_UNSET,
-};
-pub use color::{COLOR_MASK, COLOR_SHIFT, Color};
-pub use flags::{
-    FLAG_ARR_ANY, FLAG_ARR_ANY_HOLEY, FLAG_ARR_ARGUMENTS, FLAG_ARR_EXOTIC_INDEX,
-    FLAG_ARR_LENGTH_RO, FLAG_ARR_SPARSE_TAIL, FLAG_BUFFERED, FLAG_CLASS_METHOD_THIS_FREE,
-    FLAG_CLOSURE_ANY_RECEIVER, FLAG_CLOSURE_NS_STATIC, FLAG_CLOSURE_RECV_FIRST,
-    FLAG_DYNOBJ_CLASS_CTOR, FLAG_DYNOBJ_MODULE_NS, FLAG_DYNOBJ_RAW_JSON, FLAG_ERROR, FLAG_FN_ASYNC,
-    FLAG_FN_GENERATOR, FLAG_FN_LENGTH_DELETED, FLAG_FN_NAME_DELETED, FLAG_FN_PROTO, FLAG_FROZEN,
-    FLAG_NON_EXTENSIBLE, FLAG_OBJ_EXOTIC_FIELD, FLAG_OBJ_EXPANDO, FLAG_OBJ_USER_PROTO,
-    FLAG_PROXY_CALLABLE, FLAG_PROXY_CONSTRUCTOR, FLAG_SEALED, FLAG_SPLIT_BLOCK,
-    FLAG_STATIC_LITERAL, FLAG_SUBCLASSED, arr_flags_are_arguments,
-};
 pub use ns_static::{
     NS_STATIC_UNKNOWN, NsStaticRow, ns_static_id, ns_static_is_deleted, ns_static_mark_deleted,
     ns_static_meta,
 };
-
-// Type tags (`Tag` enum) live in `tag.rs`, re-exported below like `color` / `arr_kind`.
+pub use torajs_abi::arr_kind::{
+    ARR_ELEM_KIND_MASK, ARR_ELEM_KIND_SHIFT, ARR_KIND_BOOL, ARR_KIND_F64, ARR_KIND_HEAP,
+    ARR_KIND_I64, ARR_KIND_INLINE, ARR_KIND_UNSET,
+};
+pub use torajs_abi::color::{COLOR_MASK, COLOR_SHIFT, Color};
+pub use torajs_abi::flags::*;
 
 pub mod str_wtf8;
-pub mod tag;
-pub use tag::{FAMILY_CLASS_SHIFT, FAMILY_KIND_SHIFT, Tag};
+pub use torajs_abi::tag::{self, FAMILY_CLASS_SHIFT, FAMILY_KIND_SHIFT, Tag};
 
 pub mod closure_entry;
 pub mod obj_entry;
 
 // ============================================================
-// Any-slot tag (16-byte Array<Any> slot)
-// ============================================================
-
-/// Tag for the 16-byte `Array<Any>` slot `{ tag: u64, value: u64 }`.
-/// Orthogonal to `HeapHeader::type_tag` — `ANY_HEAP` slots hold a
-/// pointer whose actual type is resolved by reading the pointee's
-/// `HeapHeader::type_tag` ([`Tag`]).
-#[repr(u64)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AnySlotTag {
-    /// `null` (per ES spec §6.1.2).
-    Null = 0,
-    /// `boolean`.
-    Bool = 1,
-    /// `int64` (inline value).
-    I64 = 2,
-    /// `float64` (inline value, bitcast).
-    F64 = 3,
-    /// Pointer to a heap object — actual type via
-    /// [`HeapHeader::type_tag`].
-    Heap = 4,
-    /// `undefined` (per ES spec §6.1.1; distinct from `null`).
-    Undef = 5,
-}
-
-// ============================================================
 // Decrement verdict
 // ============================================================
 
-/// Verdict returned by [`HeapHeader::dec_ref`]. `Free` tells the
+/// Verdict returned by [`HeapHeaderRc::dec_ref`]. `Free` tells the
 /// caller to walk owned children + free the memory; `Keep` says
 /// the object still has live refs (or is a static literal — same
 /// "don't free" outcome).
@@ -298,7 +219,7 @@ pub mod weak_gate;
 // ============================================================
 
 /// No-op unless `--cfg torajs_rc_underflow_detect` is set. See
-/// [`HeapHeader::dec_ref`]'s "Underflow" section for what an underflow
+/// [`HeapHeaderRc::dec_ref`]'s "Underflow" section for what an underflow
 /// means and why it has to be detected here rather than where it
 /// crashes.
 #[cfg(not(torajs_rc_underflow_detect))]
@@ -328,121 +249,28 @@ fn report_underflow(count_before_dec: u32) {
 }
 
 // ============================================================
-// HeapHeader methods (the idiomatic core)
+// Refcount operations on the header
 // ============================================================
 
-impl HeapHeader {
-    /// New header with rc=1, the given tag, and zero flags. Most
-    /// callers build the struct directly via `#[repr(C)]` literal
-    /// init; this is a convenience for tests / non-init paths.
-    #[inline]
-    pub const fn new(tag: Tag) -> Self {
-        Self {
-            refcount: 1,
-            type_tag: tag as u16,
-            flags: 0,
-        }
-    }
-
-    /// Read the [`Tag`].
-    ///
-    /// # Safety
-    ///
-    /// Assumes `type_tag` holds a valid `Tag` discriminant. Tags
-    /// are written by `<Type>_alloc()` functions that all use the
-    /// `Tag` enum (post-rewrite) or the matching `#define`
-    /// constant (current C glue), so this is upheld by the
-    /// runtime invariant.
-    #[inline]
-    pub fn tag(&self) -> Tag {
-        // SAFETY: caller invariant — `type_tag` is one of the 18
-        // discriminants. transmute is safe within the enum's
-        // repr(u16) numeric domain.
-        unsafe { core::mem::transmute::<u16, Tag>(self.type_tag) }
-    }
-
-    /// Write a new [`Tag`].
-    #[inline]
-    pub fn set_tag(&mut self, tag: Tag) {
-        self.type_tag = tag as u16;
-    }
-
-    /// True iff [`FLAG_STATIC_LITERAL`] is set — rc operations
-    /// no-op on this header.
-    #[inline]
-    pub fn is_static_literal(&self) -> bool {
-        self.flags & FLAG_STATIC_LITERAL != 0
-    }
-
-    /// True iff [`FLAG_FROZEN`] is set — `Object.freeze`'d.
-    #[inline]
-    pub fn is_frozen(&self) -> bool {
-        self.flags & FLAG_FROZEN != 0
-    }
-
-    /// True iff [`FLAG_BUFFERED`] is set — already in the
-    /// cycle-collector buffer.
-    #[inline]
-    pub fn is_buffered(&self) -> bool {
-        self.flags & FLAG_BUFFERED != 0
-    }
-
-    /// True iff [`FLAG_ARR_ANY`] is set — Array<Any> 16-byte slot
-    /// layout. Only meaningful on `Tag::Arr` headers.
-    #[inline]
-    pub fn is_arr_any(&self) -> bool {
-        self.flags & FLAG_ARR_ANY != 0
-    }
-
-    /// True iff [`FLAG_SPLIT_BLOCK`] is set — single-malloc block
-    /// containing N inline `Substr` structs (str_split output).
-    #[inline]
-    pub fn is_split_block(&self) -> bool {
-        self.flags & FLAG_SPLIT_BLOCK != 0
-    }
+/// The header operations that belong to the refcount runtime: reading
+/// the tag and color as enums, and the inc / dec protocol with its
+/// static-literal bypass and WeakRef hook. The plain field reads and
+/// writes are inherent methods of [`HeapHeader`] in torajs-abi.
+pub trait HeapHeaderRc {
+    /// Read the [`Tag`]. `type_tag` holds a `Tag` discriminant: every
+    /// allocation writes one.
+    fn tag(&self) -> Tag;
 
     /// Read the current cycle-collector [`Color`].
-    #[inline]
-    pub fn color(&self) -> Color {
-        let bits = self.flags & COLOR_MASK;
-        // SAFETY: COLOR_MASK is exactly the 2 bits used by `Color`;
-        // any value of those 2 bits is one of the 4 variants.
-        unsafe { core::mem::transmute::<u16, Color>(bits) }
-    }
+    fn color(&self) -> Color;
 
-    /// Write a new cycle-collector [`Color`]. Preserves the other
-    /// flags (FROZEN / BUFFERED / etc).
-    #[inline]
-    pub fn set_color(&mut self, c: Color) {
-        self.flags = (self.flags & !COLOR_MASK) | (c as u16);
-    }
+    /// Increment the refcount. No-op for static literals. Returns the
+    /// new refcount.
+    fn inc_ref(&mut self) -> u32;
 
-    /// Mark `BUFFERED` (cycle-collector dedup gate).
-    #[inline]
-    pub fn set_buffered(&mut self, on: bool) {
-        if on {
-            self.flags |= FLAG_BUFFERED;
-        } else {
-            self.flags &= !FLAG_BUFFERED;
-        }
-    }
-
-    /// Increment the refcount. No-op for static literals.
-    /// Returns the new refcount value (useful for tests / debug
-    /// asserts; release builds optimize away when ignored).
-    #[inline]
-    pub fn inc_ref(&mut self) -> u32 {
-        if self.is_static_literal() {
-            return self.refcount;
-        }
-        self.refcount += 1;
-        self.refcount
-    }
-
-    /// Decrement the refcount. Returns [`DropPolicy::Free`] iff
-    /// the refcount transitioned to zero (caller must walk + free).
-    /// Static literals and the saturation case both return
-    /// [`DropPolicy::Keep`].
+    /// Decrement the refcount. Returns [`DropPolicy::Free`] iff the
+    /// refcount transitioned to zero (the caller walks and frees);
+    /// static literals return [`DropPolicy::Keep`].
     ///
     /// On the hit-zero path, fires torajs-weak's target-dying hook
     /// (through [`weak_gate::notify_target_dying`], which skips the
@@ -456,17 +284,43 @@ impl HeapHeader {
     /// owners one reference. `0 - 1` wraps to `u32::MAX`, which reads
     /// as "many owners", so the corpse is never freed again and never
     /// scrubbed from the cycle-root buffer; the crash lands later and
-    /// elsewhere (rotation 323 found one via a segfault inside
-    /// `__torajs_cycle_at_exit_drain`, three lowering layers away from
-    /// the actual defect).
+    /// elsewhere.
     ///
     /// `--cfg torajs_rc_underflow_detect` reports each one to stderr
-    /// so an underflow scan over the conformance cases can attribute it to a
-    /// case. Without the flag [`report_underflow`] is an empty body
-    /// taking no arguments it reads — the branch lives inside it, not
-    /// here, so the hot path has nothing to optimize away.
+    /// so an underflow scan over the conformance cases can attribute
+    /// it to a case. Without the flag [`report_underflow`] is an empty
+    /// body taking no arguments it reads — the branch lives inside it,
+    /// not here, so the hot path has nothing to optimize away.
+    fn dec_ref(&mut self) -> DropPolicy;
+}
+
+impl HeapHeaderRc for HeapHeader {
     #[inline]
-    pub fn dec_ref(&mut self) -> DropPolicy {
+    fn tag(&self) -> Tag {
+        // SAFETY: `type_tag` is one of the `Tag` discriminants, and
+        // `Tag` is `repr(u16)`.
+        unsafe { core::mem::transmute::<u16, Tag>(self.type_tag) }
+    }
+
+    #[inline]
+    fn color(&self) -> Color {
+        let bits = self.flags & COLOR_MASK;
+        // SAFETY: COLOR_MASK is exactly the 2 bits used by `Color`;
+        // any value of those 2 bits is one of the 4 variants.
+        unsafe { core::mem::transmute::<u16, Color>(bits) }
+    }
+
+    #[inline]
+    fn inc_ref(&mut self) -> u32 {
+        if self.is_static_literal() {
+            return self.refcount;
+        }
+        self.refcount += 1;
+        self.refcount
+    }
+
+    #[inline]
+    fn dec_ref(&mut self) -> DropPolicy {
         if self.is_static_literal() {
             return DropPolicy::Keep;
         }
@@ -496,151 +350,12 @@ pub use ffi::{__torajs_rc_dec, __torajs_rc_inc, rc_dec_cell, rc_inc_cell};
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::mem::{align_of, offset_of, size_of};
 
     // Tests link against the WeakRef hook declared `extern "C"` in
     // the main module. The unit-test binary has no
     // runtime_weakref.c to provide it, so we stub the symbol here.
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_weakref_target_dying(_target: *mut c_void) {}
-
-    // ---- Layout invariants ----
-
-    #[test]
-    fn header_layout_matches_c_definition() {
-        // 8-byte total, fields at offsets 0/4/6 — mirrors the C
-        // `__torajs_heap_header_t` and the cycle-collector + per-
-        // type struct definitions in runtime_*.c. Drift here
-        // would shift every per-type struct's payload offset and
-        // silently break ssa_lower's IR const-offset arithmetic.
-        assert_eq!(size_of::<HeapHeader>(), 8);
-        assert_eq!(align_of::<HeapHeader>(), 8);
-        assert_eq!(offset_of!(HeapHeader, refcount), 0);
-        assert_eq!(offset_of!(HeapHeader, type_tag), 4);
-        assert_eq!(offset_of!(HeapHeader, flags), 6);
-    }
-
-    #[test]
-    fn tag_discriminants_are_stable_wire_format() {
-        // ssa_lower emits these as IR literals; renumbering would
-        // mistag every heap allocation in shipped binaries. The
-        // assertions also guard against the enum being reordered
-        // such that `as u16` produces a different mapping.
-        assert_eq!(Tag::Str as u16, 0);
-        assert_eq!(Tag::Obj as u16, 1);
-        assert_eq!(Tag::Arr as u16, 2);
-        assert_eq!(Tag::Closure as u16, 3);
-        assert_eq!(Tag::RegExp as u16, 4);
-        assert_eq!(Tag::Date as u16, 5);
-        assert_eq!(Tag::Reserved6 as u16, 6);
-        assert_eq!(Tag::Symbol as u16, 7);
-        assert_eq!(Tag::Promise as u16, 8);
-        assert_eq!(Tag::Response as u16, 9);
-        assert_eq!(Tag::BigInt as u16, 10);
-        assert_eq!(Tag::WeakRef as u16, 11);
-        assert_eq!(Tag::WeakMap as u16, 12);
-        assert_eq!(Tag::WeakSet as u16, 13);
-        assert_eq!(Tag::DynObj as u16, 14);
-        assert_eq!(Tag::Map as u16, 15);
-        assert_eq!(Tag::MapIter as u16, 16);
-        assert_eq!(Tag::ArrIter as u16, 17);
-        assert_eq!(Tag::AccessorPair as u16, 18);
-        assert_eq!(Tag::Set as u16, 19);
-    }
-
-    #[test]
-    fn any_slot_tags_are_stable_wire_format() {
-        assert_eq!(AnySlotTag::Null as u64, 0);
-        assert_eq!(AnySlotTag::Bool as u64, 1);
-        assert_eq!(AnySlotTag::I64 as u64, 2);
-        assert_eq!(AnySlotTag::F64 as u64, 3);
-        assert_eq!(AnySlotTag::Heap as u64, 4);
-        assert_eq!(AnySlotTag::Undef as u64, 5);
-    }
-
-    #[test]
-    fn flag_bits_are_disjoint_and_match_c_constants() {
-        // ssa_lower emits these bit positions as literals; this
-        // pins them.
-        assert_eq!(FLAG_SPLIT_BLOCK, 2);
-        assert_eq!(FLAG_STATIC_LITERAL, 4);
-        assert_eq!(FLAG_ARR_ANY, 8);
-        assert_eq!(FLAG_FROZEN, 16);
-        assert_eq!(FLAG_BUFFERED, 32);
-        assert_eq!(COLOR_SHIFT, 13);
-        assert_eq!(COLOR_MASK, 0b0110_0000_0000_0000); // bits 13-14
-        assert_eq!(Color::Black as u16, 0);
-        assert_eq!(Color::Gray as u16, 1 << 13);
-        assert_eq!(Color::Purple as u16, 1 << 14);
-        assert_eq!(Color::White as u16, 0b11 << 13);
-    }
-
-    #[test]
-    fn tag_private_flags_avoid_shared_header_fields() {
-        // RFC 20260713-defprop-residual-cluster chunk A: the color
-        // field (bits 13-14) paints EVERY tag when the cycle
-        // collector buffers a candidate — a tag-private flag placed
-        // there reads back as set after a Purple paint (an Arr looked
-        // length-locked, a Closure looked name/length-deleted). No
-        // flag, tag-private or not, may overlap COLOR_MASK or
-        // FLAG_BUFFERED.
-        let shared = COLOR_MASK | FLAG_BUFFERED;
-        for f in [
-            FLAG_SPLIT_BLOCK,
-            FLAG_STATIC_LITERAL,
-            FLAG_ARR_ANY,
-            FLAG_FROZEN,
-            FLAG_ERROR,
-            FLAG_NON_EXTENSIBLE,
-            FLAG_SEALED,
-            FLAG_FN_NAME_DELETED,
-            FLAG_FN_LENGTH_DELETED,
-            FLAG_ARR_EXOTIC_INDEX,
-            FLAG_ARR_LENGTH_RO,
-            FLAG_ARR_SPARSE_TAIL,
-            FLAG_ARR_ARGUMENTS,
-            ARR_ELEM_KIND_MASK,
-        ] {
-            assert_eq!(f & shared, 0, "flag {f:#06x} overlaps color/buffered");
-        }
-        // Same-tag flags stay disjoint: Closure = tombstones;
-        // Arr = elem-kind + exotic + length-RO + sparse-tail (+ ARR_ANY).
-        assert_eq!(FLAG_FN_NAME_DELETED & FLAG_FN_LENGTH_DELETED, 0);
-        let arr_flags = [
-            FLAG_ARR_ANY,
-            ARR_ELEM_KIND_MASK,
-            FLAG_ARR_EXOTIC_INDEX,
-            FLAG_ARR_LENGTH_RO,
-            FLAG_ARR_SPARSE_TAIL,
-        ];
-        // ARGUMENTS shares bit 11 with the kind field by the same design
-        // as HOLEY (Any cells only); it must still miss every other Arr
-        // flag, HOLEY included.
-        for a in arr_flags.iter().filter(|a| **a != ARR_ELEM_KIND_MASK) {
-            assert_eq!(
-                a & FLAG_ARR_ARGUMENTS,
-                0,
-                "Arr flag {a:#06x} overlaps ARGUMENTS"
-            );
-        }
-        assert_eq!(FLAG_ARR_ARGUMENTS & FLAG_ARR_ANY_HOLEY, 0);
-        assert_eq!(FLAG_ARR_ARGUMENTS & FLAG_SPLIT_BLOCK, 0);
-        for (i, a) in arr_flags.iter().enumerate() {
-            // HOLEY shares bit 10 with the kind field BY DESIGN (a kind is
-            // only ever set on a typed cell, HOLEY only on an Any cell),
-            // so it is checked against the other Arr flags separately.
-            if *a != ARR_ELEM_KIND_MASK {
-                assert_eq!(
-                    a & FLAG_ARR_ANY_HOLEY,
-                    0,
-                    "Arr flag {a:#06x} overlaps HOLEY"
-                );
-            }
-            for b in &arr_flags[i + 1..] {
-                assert_eq!(a & b, 0, "Arr flags {a:#06x} / {b:#06x} overlap");
-            }
-        }
-    }
 
     // ---- Methods ----
 

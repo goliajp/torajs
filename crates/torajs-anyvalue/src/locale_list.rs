@@ -16,7 +16,7 @@ use core::ffi::c_void;
 use crate::nanbox::{
     as_pointer, as_void_ptr, box_void_ptr, is_cell, is_null, is_short_str, is_undefined,
 };
-use torajs_rc::Tag;
+use torajs_rc::{HeapHeaderRc, Tag};
 
 unsafe extern "C" {
     /// torajs-str — structural language-tag validation; records a

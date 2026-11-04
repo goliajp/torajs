@@ -84,12 +84,10 @@ mod thunk;
 mod value_entry;
 
 pub(crate) use fn_value::materialize_declared_fn_value;
-pub(crate) use guards::guard_widened_defaults;
 pub(super) use guards::{build_default_guard, splice_guards};
 pub use param_scope::split_param_scope;
 pub(crate) use value_entry::{VALUE_ENTRY, value_entry_target};
 
-pub(crate) use expr_shape::composite;
 use expr_shape::{body_safe_default, reads_arguments, refs_prior_param};
 
 /// Shared per-param conversion gate: a body-safe default on an
@@ -123,7 +121,7 @@ fn converting_default(
 
 /// The channel-independent half of the conversion gate: a body-safe
 /// default, minus the two exclusions [`converting_default`] documents.
-pub(crate) fn guardable_default(
+pub(super) fn guardable_default(
     ast: &Ast,
     p: &super::Param,
     global_fns: &[String],
@@ -250,7 +248,7 @@ fn patch_params(params: &mut [super::Param], pads: Vec<(usize, ExprId, Option<St
 /// Top-level FnDecl names — pre-bound in the closed-fn-literal check
 /// so a reference to one (the t262 harness `Test262Error` shape)
 /// doesn't read as a capture. Same construction as `lift_arrow_fns`.
-pub(crate) fn top_fn_names(ast: &Ast) -> Vec<String> {
+pub(super) fn top_fn_names(ast: &Ast) -> Vec<String> {
     ast.stmts
         .iter()
         .filter_map(|s| match s {
@@ -351,9 +349,7 @@ fn conv_reads_arguments(ast: &Ast, conv: &[(usize, String, Conv)]) -> bool {
 /// Entries come out in param order. A body that reads its arguments'
 /// values takes every typed default too: §10.4.4 shows an argument
 /// the caller passed as `undefined` as `undefined`, and only a guard
-/// behind an `any` slot keeps that value apart from the default. So
-/// does a typed default that reads `arguments`, which names the
-/// callee's own object and no binding at the call site.
+/// behind an `any` slot keeps that value apart from the default.
 fn collect_fn_conv(
     ast: &Ast,
     fn_name: &str,
@@ -386,10 +382,7 @@ fn collect_fn_conv(
             conv.push((pi, p.name.clone(), Conv::Any(d)));
             moved = true;
         } else if let Some((d, ann)) = converting_typed_default(ast, p, global_fns, &prior)
-            && (moved
-                || reads_values
-                || reads_arguments(ast, d)
-                || refs_prior_param(ast, params, pi, d, global_fns))
+            && (moved || reads_values || refs_prior_param(ast, params, pi, d, global_fns))
         {
             conv.push((pi, p.name.clone(), Conv::TypedNarrow(d, ann)));
             moved = true;

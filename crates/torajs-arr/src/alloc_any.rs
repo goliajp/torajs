@@ -5,12 +5,11 @@ use core::ffi::c_void;
 
 use torajs_rc::{AnySlotTag, FLAG_ARR_ANY};
 
-use crate::alloc::ARR_CAP_LOW32_OFF;
 use crate::any::{ANY_SLOT_BYTES, ANY_UNDEF, slot_anyvalue_ptr};
-use crate::layout::{ARR_CELL_SIZE, ARR_DATA_PTR_OFF, ARR_LEN_OFF, ARR_PROPS_OFF, TAG_ARR};
-
-/// Head-offset slot (matches `any.rs`).
-const ARR_HEAD_OFF: usize = 20;
+use crate::layout::ARR_CAP_OFF;
+use crate::layout::{
+    ARR_CELL_SIZE, ARR_DATA_PTR_OFF, ARR_HEAD_OFF, ARR_LEN_OFF, ARR_PROPS_OFF, TAG_ARR,
+};
 
 unsafe extern "C" {
     #[link_name = "__torajs_libc_malloc"]
@@ -43,7 +42,7 @@ pub(crate) unsafe fn write_header_any(p: *mut u8, len: u64, cap: u32) {
         *(p.add(4) as *mut u16) = TAG_ARR;
         *(p.add(6) as *mut u16) = FLAG_ARR_ANY;
         *(p.add(ARR_LEN_OFF) as *mut u64) = len;
-        *(p.add(ARR_CAP_LOW32_OFF) as *mut u32) = cap;
+        *(p.add(ARR_CAP_OFF) as *mut u32) = cap;
         *(p.add(ARR_HEAD_OFF) as *mut u32) = 0; // Any-arrays never deque-shift
         // Round 4 chunk 5a — inline props_dynobj slot initialized to NULL.
         *(p.add(ARR_PROPS_OFF) as *mut u64) = 0;

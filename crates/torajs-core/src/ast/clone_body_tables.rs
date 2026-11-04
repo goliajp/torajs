@@ -148,7 +148,6 @@ pub(crate) fn migrate(cloner: &mut BodyCloner<'_>) {
     copy_set!(cloner, pairs, spread_filled_args);
     copy_map!(cloner, pairs, rest_packed_sites);
     copy_set!(cloner, pairs, rest_packed_from);
-    copy_set!(cloner, pairs, twin_body_exprs);
 }
 
 fn resolve_value(cloner: &mut BodyCloner<'_>, v: ExprId) -> ExprId {

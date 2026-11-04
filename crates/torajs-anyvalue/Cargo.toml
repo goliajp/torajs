@@ -22,6 +22,8 @@ workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
+# Heap header, tags, flags and cell layout shared with the compiler.
+torajs-abi = { path = "../torajs-abi" }
 # HeapHeader + Tag enum + rc_inc/dec.
 torajs-rc = { path = "../torajs-rc" }
 # Polish A3a — panic-free abort helper for the NonNull::new(malloc)

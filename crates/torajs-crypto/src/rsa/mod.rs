@@ -73,6 +73,13 @@ pub const MAX_MODULUS_BITS: usize = 64 * MAX_LIMBS;
 /// The bytes are not an accepted RSA public key: the modulus is even or
 /// outside [`MIN_MODULUS_BITS`]`..=`[`MAX_MODULUS_BITS`], or the exponent is
 /// even, below 3 or above `2^64 - 1`.
+///
+/// ```
+/// use torajs_crypto::rsa::{InvalidPublicKey, PublicKey};
+///
+/// // an even modulus is refused
+/// assert_eq!(PublicKey::new(&[0x80; 256], &[1, 0, 1]), Err(InvalidPublicKey));
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct InvalidPublicKey;
 
@@ -146,6 +153,7 @@ impl PublicKey {
 
     /// The modulus length `k` in bytes (RFC 8017 §8.2.2); a signature must
     /// be exactly this long.
+    #[must_use]
     pub fn modulus_len(&self) -> usize {
         self.modulus.modulus().bits().div_ceil(8)
     }

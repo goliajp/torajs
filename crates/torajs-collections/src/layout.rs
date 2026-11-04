@@ -129,13 +129,8 @@ pub const fn slot_index(s: MapSlot) -> u32 {
     (s & 0xFFFF_FFFF) as u32
 }
 
-/// In-block heap header — 8 bytes, ABI-shared with `torajs_rc::HeapHeader`.
-#[repr(C, align(8))]
-pub struct HeapHeader {
-    pub refcount: u32,
-    pub type_tag: u16,
-    pub flags: u16,
-}
+/// The universal heap header at offset 0 of every refcounted cell.
+pub use torajs_abi::HeapHeader;
 
 /// `MapEntry` — 24 bytes (Step 7e-C: was 40 bytes pre-NaN-box).
 /// `hash` is the cached entry-side hash (`0` = entry-side tombstone,

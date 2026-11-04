@@ -156,8 +156,9 @@ fn object_proto_as_minted(
     walk: crate::ssa::BlockId,
     skip: crate::ssa::BlockId,
 ) {
-    use torajs_dynobj::delete::{DYNOBJ_HDR_FLAG_KEY_DELETED, OBJECT_PROTO_MINT_ENTRIES};
-    use torajs_dynobj::layout::DYNOBJ_COUNT_OFF;
+    use torajs_abi::dynobj::{
+        DYNOBJ_COUNT_OFF, DYNOBJ_HDR_FLAG_KEY_DELETED, OBJECT_PROTO_MINT_ENTRIES,
+    };
     use torajs_rc::builtin_proto::OBJECT_PROTO_TAG;
     let inst = |ctx: &mut LowerCtx<'_>, kind, ty| {
         Operand::Value(ctx.f.append_inst(ctx.cur_block, kind, ty, None))

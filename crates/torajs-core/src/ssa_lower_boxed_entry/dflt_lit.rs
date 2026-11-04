@@ -40,33 +40,7 @@ impl DfltLit {
     /// targets loop). An expression default may reference prior
     /// params and needs real callee-side evaluation — only these
     /// self-contained literal shapes qualify.
-    ///
-    /// A number literal counts with its sign (`-1`, `-0`), and so does
-    /// `Infinity` / `NaN` where the program declares no binding of that
-    /// name: the global value properties are not writable (§19.1.1,
-    /// §19.1.3), so the name reads the same number wherever it is not
-    /// shadowed.
-    pub(crate) fn of_default(ast: &crate::ast::Ast, d: crate::ast::ExprId) -> Option<DfltLit> {
-        use crate::ast::{Expr, UnaryOp};
-        match ast.get_expr(d) {
-            Expr::Unary {
-                op: UnaryOp::Neg,
-                expr,
-            } => match Self::of_default(ast, *expr)? {
-                DfltLit::Num(n) => Some(DfltLit::Num(-n)),
-                _ => None,
-            },
-            Expr::Ident(n) if matches!(n.as_str(), "Infinity" | "NaN") => {
-                let mut declared = std::collections::HashSet::new();
-                crate::ast::delete_bare_name::collect_declared_names(&ast.stmts, &mut declared);
-                (!declared.contains(n))
-                    .then(|| DfltLit::Num(if n == "NaN" { f64::NAN } else { f64::INFINITY }))
-            }
-            e => Self::of_default_expr(e),
-        }
-    }
-
-    fn of_default_expr(e: &crate::ast::Expr) -> Option<DfltLit> {
+    pub(crate) fn of_default_expr(e: &crate::ast::Expr) -> Option<DfltLit> {
         match e {
             crate::ast::Expr::Number(n) => Some(DfltLit::Num(*n)),
             crate::ast::Expr::Bool(b) => Some(DfltLit::Bool(*b)),
@@ -89,10 +63,7 @@ impl DfltLit {
     /// unbox and the direct-call terminal's Any-arg coercion (S3.8).
     pub(crate) fn box_encoding(&self) -> Option<(i64, ssa::Operand)> {
         match *self {
-            // `-0` keeps its sign only in the f64 encoding
-            DfltLit::Num(n)
-                if n.fract() == 0.0 && n.abs() < 9.0e15 && !(n == 0.0 && n.is_sign_negative()) =>
-            {
+            DfltLit::Num(n) if n.fract() == 0.0 && n.abs() < 9.0e15 => {
                 Some((2i64, ssa::Operand::ConstI64(n as i64)))
             }
             DfltLit::Num(n) => Some((3i64, ssa::Operand::ConstI64(n.to_bits() as i64))),

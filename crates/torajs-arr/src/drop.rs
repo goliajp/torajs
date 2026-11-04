@@ -19,7 +19,7 @@ use core::ffi::c_void;
 
 use torajs_rc::{
     ARR_ELEM_KIND_MASK, ARR_ELEM_KIND_SHIFT, ARR_KIND_HEAP, DropPolicy, FLAG_ARR_ANY,
-    FLAG_BUFFERED, FLAG_STATIC_LITERAL, FLAG_SUBCLASSED, HeapHeader,
+    FLAG_BUFFERED, FLAG_STATIC_LITERAL, FLAG_SUBCLASSED, HeapHeader, HeapHeaderRc,
 };
 
 use crate::alloc::__torajs_arr_free;

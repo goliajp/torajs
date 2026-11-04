@@ -16,7 +16,7 @@
 //!   re-enters the dispatch (one level — ToPrimitive never answers
 //!   an object).
 
-use torajs_rc::{HeapHeader, Tag};
+use torajs_rc::{HeapHeader, HeapHeaderRc, Tag};
 
 use crate::loose_eq::bigint_ffi;
 use crate::nanbox::{AnyValue, as_void_ptr, is_bool, is_cell, is_short_str, is_true};

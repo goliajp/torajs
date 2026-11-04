@@ -19,7 +19,9 @@ use std::ffi::c_void;
 use std::hint::black_box;
 
 use torajs_bench::{Bench, bench_group, bench_main};
-use torajs_rc::{__torajs_rc_dec, __torajs_rc_inc, FLAG_STATIC_LITERAL, HeapHeader, Tag};
+use torajs_rc::{
+    __torajs_rc_dec, __torajs_rc_inc, FLAG_STATIC_LITERAL, HeapHeader, HeapHeaderRc, Tag,
+};
 
 // bench binary needs the WeakRef hook; runtime_weakref.c would
 // provide it in the real binary. No-op stub matches the runtime

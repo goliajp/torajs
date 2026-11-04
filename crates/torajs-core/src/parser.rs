@@ -57,7 +57,7 @@ mod destr_shape;
 mod dstr_assign;
 mod dstr_assign_rest;
 mod dstr_assign_step;
-mod entry;
+pub(crate) mod entry;
 mod enum_decl;
 mod void_expr;
 pub use entry::{parse, parse_into, parse_into_as, parse_into_eval, parse_program};

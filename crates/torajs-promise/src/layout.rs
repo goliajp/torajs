@@ -73,91 +73,19 @@
 
 use core::ffi::c_void;
 
-/// `type_tag` value for Promise heap blocks (matches
-/// `runtime_promise.c::__TORAJS_TAG_PROMISE = 8` + the
-/// `__torajs_value_drop_heap` dispatch case).
-pub const TAG_PROMISE: u16 = 8;
+// The cell layout and its codes are defined in torajs-abi, shared with
+// the compiler's inline `then`; the `Promise` struct below is checked
+// against it field by field.
+pub use torajs_abi::promise::{
+    CB_FRAME_TAG, CB_INLINE_TAG, CB_TAGS, PROMISE_SIZE, REPR_ANY, REPR_BOOL, REPR_F64, REPR_HEAP,
+    REPR_I64, REPR_NULL, REPR_STR, REPR_UNSTAMPED, REPR_VOID, RX_CATCH, RX_CLOSURE,
+    RX_INTEREST_MASK, RX_NONE, RX_PARAM_ANY, RX_THEN, STATE_FULFILLED, STATE_PENDING,
+    STATE_REJECTED, TAG_PROMISE,
+};
 
-/// Promise lifecycle states (matches `runtime_promise.c` macros).
-pub const STATE_PENDING: u8 = 0;
-pub const STATE_FULFILLED: u8 = 1;
-pub const STATE_REJECTED: u8 = 2;
-
-/// `sizeof(Promise)` — 64 bytes: the 40-byte settled face plus the
-/// three inline-reaction words. mmalloc serves 40 and 64 from the
-/// same size class, so the growth costs no memory per cell.
-pub const PROMISE_SIZE: usize = 64;
-
-/// Low bit of a callback-list link that marks an inline reaction
-/// (the link, with the bit cleared, is a derived `Promise`).
-pub const CB_INLINE_TAG: usize = 1;
-
-/// Bit 1 of a callback-list link that marks a parked async frame
-/// (the link, with the bit cleared, is a `frame::AsyncFrame`).
-pub const CB_FRAME_TAG: usize = 2;
-
-/// Both tag bits of a callback-list link.
-pub const CB_TAGS: usize = CB_INLINE_TAG | CB_FRAME_TAG;
-
-/// `rx_kind` codes. Bits 0-1 select the handler's interest, bit 2
-/// says `rx_cb` is a closure env (owned, released after the call),
-/// bit 3 says the handler's first parameter is `any` (the settled
-/// value is boxed per the source's repr before the call).
-pub const RX_NONE: u8 = 0;
-/// `.then(onFulfilled)` — fires on FULFILLED, forwards REJECTED.
-pub const RX_THEN: u8 = 1;
-/// `.catch(onRejected)` — fires on REJECTED, forwards FULFILLED.
-pub const RX_CATCH: u8 = 2;
-/// See [`RX_NONE`].
-pub const RX_INTEREST_MASK: u8 = 3;
-/// See [`RX_NONE`].
-pub const RX_CLOSURE: u8 = 4;
-/// See [`RX_NONE`].
-pub const RX_PARAM_ANY: u8 = 8;
-
-/// `value_repr` codes (RFC 20260720-anylane-promise-methods knife 1)
-/// — the storage form the typed tier put (or will put, for a pending
-/// cell) into the `value` slot, keyed off the boxing site's static
-/// `Promise<T>` inner type. Lockstep mirror: torajs-core
-/// `ssa_lower_promise_repr_mark.rs::repr_of_inner`.
-pub const REPR_UNSTAMPED: u8 = 0;
-/// Raw integer bits (inner I64/I32).
-pub const REPR_I64: u8 = 1;
-/// f64 bits stored via bitcast (inner F64).
-pub const REPR_F64: u8 = 2;
-/// 0/1 bool (inner Bool).
-pub const REPR_BOOL: u8 = 3;
-/// Str slot — three shapes (NULL = null / sentinel = undefined /
-/// heap Str ptr), boxed via the str-slot boxer.
-pub const REPR_STR: u8 = 4;
-/// Generic refcounted cell ptr (Obj/Arr/Closure/RegExp/Date/…) —
-/// ANY_HEAP encode + rc share.
-pub const REPR_HEAP: u8 = 5;
-/// Bits are already an AnyValue NaN-box (inner Any) — pass through.
-pub const REPR_ANY: u8 = 6;
-/// Inner Void — the slot holds the 0 filler; the bridge answers
-/// undefined (async `Promise<void>` resolve shape).
-pub const REPR_VOID: u8 = 7;
-/// `Promise.resolve(null)` — the slot holds 0, the bridge answers
-/// null (distinct from REPR_I64's honest integer 0).
-pub const REPR_NULL: u8 = 8;
-
-/// `__torajs_str_alloc_pooled` returns a pointer offset HDR_SIZE
-/// past the Str header; allsettled's status field copy uses this
-/// offset to memcpy the literal into the data segment. Mirrors
-/// torajs-str's Str header size.
-pub const STR_HDR_SIZE: usize = 16;
-
-/// Array<T> layout offsets used by Promise.all / .race / .allSettled
-/// / .any walks. Re-declared here so torajs-promise doesn't pull in
-/// a torajs-arr dep — same independent-layout pattern the original
-/// runtime_promise.c used. Must move in lockstep with
-/// `torajs_arr::layout::ARR_DATA_PTR_OFF` — RFC 20260706-arr-grow-
-/// alias-stability B1 (2026-07-06): slots live behind the data
-/// pointer at offset 32; the cell is fixed across grow.
-pub const ARR_DATA_PTR_OFF: usize = 32;
-pub const ARR_LEN_OFF: usize = 8;
-pub const ARR_HEAD_OFF: usize = 20;
+/// Str header size and the array offsets the combinator walks read.
+pub use torajs_abi::arr::{ARR_DATA_PTR_OFF, ARR_HEAD_OFF, ARR_LEN_OFF};
+pub use torajs_abi::str::STR_HDR_SIZE;
 
 /// allsettled inner-struct constants. The MVP packs every settled
 /// outcome into the same `{status: string, value: number}` Obj.
@@ -172,14 +100,8 @@ pub const THROW_TAG_I64: i64 = 2;
 pub const THROW_TAG_F64: i64 = 3;
 pub const THROW_TAG_ANY_HEAP: i64 = 4;
 
-/// Universal heap header — 8 bytes, ABI-shared with `torajs_rc::HeapHeader`
-/// + every `__torajs_heap_header_t` typedef in the C runtime.
-#[repr(C, align(8))]
-pub struct HeapHeader {
-    pub refcount: u32,
-    pub type_tag: u16,
-    pub flags: u16,
-}
+/// The universal heap header at offset 0 of every refcounted cell.
+pub use torajs_abi::HeapHeader;
 
 /// Promise heap struct. `#[repr(C)]` for byte-equal ABI with
 /// `runtime_promise.c::Promise`. Field layout test in this module
@@ -240,6 +162,31 @@ pub struct Promise {
     /// Inline reaction: the handler — a `ThenCbI64` fn pointer, or
     /// (with [`RX_CLOSURE`]) an owned closure env cell.
     pub rx_cb: *mut c_void,
+}
+
+mod abi_check {
+    use core::mem::{offset_of, size_of};
+
+    use torajs_abi::promise as abi;
+
+    use super::Promise;
+
+    const _: () = assert!(size_of::<Promise>() == abi::PROMISE_SIZE);
+    const _: () = assert!(offset_of!(Promise, header) == 0);
+    const _: () = assert!(offset_of!(Promise, state) == abi::STATE_OFF);
+    const _: () = assert!(offset_of!(Promise, value_is_heap) == abi::VALUE_IS_HEAP_OFF);
+    const _: () = assert!(offset_of!(Promise, has_handler) == abi::HAS_HANDLER_OFF);
+    const _: () = assert!(offset_of!(Promise, value_repr) == abi::VALUE_REPR_OFF);
+    const _: () = assert!(offset_of!(Promise, deferred_state) == abi::DEFERRED_STATE_OFF);
+    const _: () = assert!(offset_of!(Promise, rx_kind) == abi::RX_KIND_OFF);
+    const _: () = assert!(offset_of!(Promise, rx_ret_repr) == abi::RX_RET_REPR_OFF);
+    const _: () = assert!(offset_of!(Promise, rx_param_repr) == abi::RX_PARAM_REPR_OFF);
+    const _: () = assert!(offset_of!(Promise, value) == abi::VALUE_OFF);
+    const _: () = assert!(offset_of!(Promise, callbacks) == abi::CALLBACKS_OFF);
+    const _: () = assert!(offset_of!(Promise, props) == abi::PROPS_OFF);
+    const _: () = assert!(offset_of!(Promise, rx_next) == abi::RX_NEXT_OFF);
+    const _: () = assert!(offset_of!(Promise, rx_source) == abi::RX_SOURCE_OFF);
+    const _: () = assert!(offset_of!(Promise, rx_cb) == abi::RX_CB_OFF);
 }
 
 /// Tag `derived` as an inline-reaction link.

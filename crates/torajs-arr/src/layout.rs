@@ -32,35 +32,14 @@
 //!   data pointer is permanently self-referential. See
 //!   `torajs-str/src/split/pool.rs::ARR_HDR_SIZE`.
 
-/// `type_tag` value for Array heap blocks (`torajs_rc::Tag::Arr`).
-pub const TAG_ARR: u16 = 2;
+/// `type_tag` value for Array heap blocks.
+pub const TAG_ARR: u16 = torajs_abi::Tag::Arr as u16;
 
-/// Universal heap header size (`{ refcount: u32, type_tag: u16, flags: u16 }`).
-pub const HEAP_HEADER_SIZE: usize = 8;
-
-/// Offset of the `len` u64 within the heap block.
-pub const ARR_LEN_OFF: usize = HEAP_HEADER_SIZE;
-
-/// Offset of the `cap` u64 within the heap block.
-pub const ARR_CAP_OFF: usize = HEAP_HEADER_SIZE + 8;
-
-/// Offset of the inline `props_dynobj` slot (Round 4 chunk 5a).
-/// `*mut DynObj` or NULL; set by `__torajs_arrprops_set` (chunk 5b+),
-/// read by `__torajs_arr_drop` to release the chained props block.
-pub const ARR_PROPS_OFF: usize = HEAP_HEADER_SIZE + 16;
-
-/// Offset of the `data` pointer field — points at `slots[0]`
-/// (RFC 20260706-arr-grow-alias-stability B1). Cross-crate sync sites
-/// (must move in lockstep):
-/// - `torajs_core::ssa_lower::ARR_DATA_PTR_OFF` (IR emit)
-/// - `torajs_cycle::layout` (cycle walker mirror)
-/// - `torajs_str::split::pool` (split-block layout)
-pub const ARR_DATA_PTR_OFF: usize = HEAP_HEADER_SIZE + 24;
-
-/// Fixed cell size — header through the `data` pointer field. The
-/// inline slots region starts here; `arr_data(cell)` == `cell +
-/// ARR_CELL_SIZE` exactly while the array has never grown.
-pub const ARR_CELL_SIZE: usize = HEAP_HEADER_SIZE + 32;
+// The cell offsets are defined in torajs-abi, shared with the compiler.
+pub use torajs_abi::HEAP_HEADER_SIZE;
+pub use torajs_abi::arr::{
+    ARR_CAP_OFF, ARR_CELL_SIZE, ARR_DATA_PTR_OFF, ARR_HEAD_OFF, ARR_LEN_OFF, ARR_PROPS_OFF,
+};
 
 /// Read the slots base pointer from a cell.
 ///

@@ -6,7 +6,7 @@
 
 use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::{LowerCtx, OBJ_CLASS_TAG_OFF};
-use torajs_mmalloc::tlab::UAF_POISON;
+use torajs_abi::tlab::UAF_POISON;
 
 pub(crate) fn emit(ctx: &mut LowerCtx<'_>, cell: Operand) {
     let tag = ctx.f.append_inst(

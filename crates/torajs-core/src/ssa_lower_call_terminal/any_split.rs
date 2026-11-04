@@ -19,7 +19,7 @@
 //!   encoding, read as its integer.
 //! - `Bool`: one of the two boolean encodings, read as its low bit.
 
-use torajs_anyvalue::nanbox::VALUE_FALSE;
+use torajs_abi::nanbox::VALUE_FALSE;
 
 use crate::ast::ExprId;
 use crate::ssa::{BinOp, BlockId, FuncId, IPred, InstKind, Operand, Terminator, Type, ValueId};

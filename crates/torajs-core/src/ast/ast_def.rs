@@ -552,9 +552,6 @@ pub struct Ast {
     /// rebind); a static twin minted only for its boolean / integer
     /// slots is not here, and its face may run the mono this-free.
     pub smany_reads_this: std::collections::HashSet<String>,
-    /// The nodes of every any-receiver twin body (`__cmany_` / `__smany_`), and of whatever
-    /// is lifted or cloned out of one; a call among them passes the twin's `any` params on.
-    pub(crate) twin_body_exprs: std::collections::HashSet<ExprId>,
     /// RFC 20260724-regex-literal-syntax-error — side-channel populated
     /// by `ast_desugar_regex_syntax_error::run`. Keyed by `Expr::Regex`
     /// ExprId; value = the SyntaxError message to raise when the
@@ -1236,12 +1233,6 @@ pub struct Ast {
     /// `function a1(x?: number)` answer `arguments.length === 1`.
     /// The face collectors are unaffected (they run before the pad).
     pub default_padded_argc: std::collections::HashMap<ExprId, usize>,
-    /// Call ExprId → the positions where that same pad replaced an
-    /// argument the source wrote as `undefined` with the declared
-    /// default. A monomorph clone deep-copies the default, so the slot
-    /// no longer names the declaration's own node; this is what still
-    /// says the caller wrote no value there. Clones carry it.
-    pub default_undefined_slots: std::collections::HashMap<ExprId, Vec<usize>>,
     /// The defaults each owner of a method name unrelated classes share binds itself.
     pub(crate) contested_defaults: super::apply_args_table::ContestedDefaults,
     /// Call ExprId → how many FIXED parameters the source filled,
@@ -1520,11 +1511,11 @@ pub struct Ast {
     /// The same counts keyed by (name, span start, end): a nested
     /// generator's name is not unique, and a pass renaming one reads it.
     pub gen_param_destr_prefix_at: std::collections::HashMap<(String, u32, u32), usize>,
-    /// Generator factories that need an all-`any` twin no syntactic read
-    /// reveals (a direct call handed an `any` argument), and iterator
-    /// fields `<class>.<field>` that hold such a twin's instance, known
-    /// only once checked (`desugar_generators_any_twin`). The checker
-    /// records them; the driver compiles again with this set seeded.
+    /// Generator factories that need an all-`any` twin
+    /// (`desugar_generators_any_twin`) no syntactic read reveals: a
+    /// direct call handed an `any` argument, known only once checked.
+    /// The checker records them on its mono AST; the driver then
+    /// compiles the program again with this set seeded.
     pub generator_twin_requests: std::collections::HashSet<String>,
     /// A type declaration's fields as written, literal types kept
     /// (`check_type_ann::literal`), keyed by its name — the checker's
@@ -1609,16 +1600,16 @@ pub struct Ast {
     /// a leaf has none). Source-buffer `source` lets the byte-range
     /// translate to (line, col) on demand.
     pub expr_spans: Vec<crate::lexer::Span>,
-    /// RFC 20260719-fn-tostring-source B2 -- byte ranges of every
-    /// outermost type annotation / fn type-param list the parser
-    /// consumed, in source order. `fn_source_erase` splices these
-    /// (plus their leading `:` / `?` / `as`) out of a recorded fn
-    /// span to produce the type-erased source text toString answers.
+    /// Byte ranges of every outermost type annotation / fn type-param
+    /// list the parser consumed, in source order; `fn_source_erase`
+    /// cuts them out of a recorded fn span for the text toString answers.
     pub type_ann_spans: Vec<crate::lexer::Span>,
-    /// Original source text for the file this Ast was parsed from.
-    /// Empty before the parser fills it. Used by `byte_to_line_col`
-    /// to derive DWARF DILocation values without re-reading files.
+    /// The entry file's text, empty before the parser fills it; DWARF
+    /// locations are read off it (`byte_to_line_col`).
     pub source: String,
+    /// `source`, then each imported module file's text after a newline:
+    /// a module's spans index it past `source`'s end ([`Ast::fn_text`]).
+    pub module_text: String,
     /// Cached newline byte offsets, lazily built on first
     /// `byte_to_line_col` call. Empty before that.
     pub newline_offsets: Vec<u32>,

@@ -42,40 +42,12 @@ use torajs_rc::Tag;
 
 use crate::max_len::{STR_MAX_LEN, str_max_bytes};
 
-/// Total bytes from `Str` block start to the first payload byte.
-/// Toolchain-emitted Str data accesses bake in this constant.
-pub const STR_HDR_SIZE: usize = 16;
-
-/// Byte offset (from `Str` block start) of the `length` u32 field.
-/// Toolchain-emitted Str length loads bake this in.
-/// P11.1-S1: the field width shrank from u64 to
-/// u32 here, but the offset stayed at 8 — only the load width at
-/// the SSA / IR / runtime side changed.
-pub const STR_LEN_OFF: usize = 8;
-
-/// Byte offset (from `Str` block start) of the u32 payload-capacity
-/// slot. What it holds depends on [`STR_FLAG_HAS_CAPACITY`]:
-///
-/// - flag set: the block's real payload byte count. Only
-///   [`crate::append`]'s grow path stores one: an appended-to cell
-///   carries slack past its length so the next append writes into it
-///   instead of reallocating, and `free_pool_aware` must hand
-///   `__torajs_free` the size the block was actually taken at.
-/// - flag clear: the pool class the block was taken at, as
-///   [`crate::pool::class_tag`] encodes it, written with the length by
-///   every alloc site so the release pushes the block back without
-///   re-deriving the class from the length; zero for a block taken
-///   past the classes (or a static cell), whose size stays the pure
-///   function of `(length, is_latin1)`.
-///
-/// Readers of the length load the u32 at [`STR_LEN_OFF`], never the
-/// eight bytes there.
-pub const STR_PAD_OFF: usize = 12;
-
-/// Byte offset (from `Str` block start) of the first payload byte.
-/// Always `STR_HDR_SIZE`; named separately so call sites read as
-/// intent (`.add(STR_DATA_OFF)` is "advance past the prefix").
-pub const STR_DATA_OFF: usize = STR_HDR_SIZE;
+// The cell offsets and the Str-private header flags are defined in
+// torajs-abi, shared with the compiler.
+pub use torajs_abi::str::{
+    STR_DATA_OFF, STR_FLAG_HAS_CAPACITY, STR_FLAG_IS_ASCII, STR_FLAG_IS_LATIN1, STR_HDR_SIZE,
+    STR_LEN_OFF, STR_PAD_OFF,
+};
 
 /// Payload **byte** sizes the small-Str pool recycles, smallest
 /// first. Consecutive powers of two, so [`pool_class_of`] is bit
@@ -119,42 +91,6 @@ pub const fn pool_class_of(byte_capacity: u32) -> Option<usize> {
 /// bounded in memory; once full, additional drops fall through to
 /// `free`. 32 covers tight `(s + t).drop()` loops without bloat.
 pub const STR_POOL_SLOTS: usize = 32;
-
-/// `flags u16 @6` bit 1 — set when the Str payload is encoded as
-/// Latin-1 (ISO-8859-1, 0-255 code units, 1 byte each); clear when
-/// the payload is UTF-16 little-endian (2 bytes per code unit, lone
-/// surrogates permitted). Bit 0 is reserved for the pre-existing
-/// `STATIC_LITERAL` flag in `torajs_rc`.
-///
-/// Defined here rather than in `torajs_rc` because the encoding
-/// distinction is Str-specific — other heap types (Array, Obj,
-/// Promise, ...) don't carry an encoding.
-pub const STR_FLAG_IS_LATIN1: u16 = 0x0002;
-
-/// `flags u16 @6` bit 11 — set when the block owns more payload than
-/// its length accounts for, in which case [`STR_PAD_OFF`] holds the
-/// real byte capacity. Only [`crate::append`]'s grow path sets it.
-///
-/// It lives in the flags word rather than being inferred from a
-/// non-zero capacity slot because `free_pool_aware` has already
-/// loaded flags to test `FLAG_STATIC_LITERAL`; folding the question
-/// into that same test leaves the overwhelmingly common "nothing ever
-/// appended to this cell" path costing exactly what it cost before.
-///
-/// Bit 11 is Tag::Closure / Tag::DynObj territory on other tags —
-/// disjoint by tag, per the occupancy map in `torajs_rc::flags`.
-pub const STR_FLAG_HAS_CAPACITY: u16 = 1 << 11;
-
-/// `flags u16 @6` bit 12 — set only on a plain Latin-1 block whose
-/// payload is known to be all ASCII, so a reader that needs "bytes
-/// are UTF-16 units" can skip the scan. A hint, never a verdict:
-/// clear means "not known", and a producer that does not know leaves
-/// it clear. The one in-place writer ([`crate::append`]) keeps it
-/// only when the appended side carries it too.
-///
-/// Bit 12 is Closure / Obj / DynObj / Arr-kind territory on other
-/// tags — disjoint by tag, per the occupancy map in `torajs_rc::flags`.
-pub const STR_FLAG_IS_ASCII: u16 = 1 << 12;
 
 /// Packed `u64` representation of a freshly-allocated Str header.
 ///

@@ -23,53 +23,6 @@ pub(in crate::ast) fn build_default_guard(ast: &mut Ast, name: &str, d: ExprId) 
     }
 }
 
-/// Move the `moved` defaults into `body` as guards, in parameter
-/// order, for an instantiation that takes the `widened` parameters as
-/// `any` after this pass ran: their defaults stayed on the call-site
-/// pad (a typed slot binds a run-time `undefined` argument's default
-/// caller-side), and an `any` slot binds what is passed, so the body
-/// has to test it. A widened parameter is guarded as an `any` one; a
-/// later typed one takes the typed-narrow carrier, so the body still
-/// reads it at its declared type. Each guard runs its own copy of the
-/// default: the parameter list is shared with the generic declaration
-/// and its other instantiations, which type the expression for
-/// themselves.
-pub(crate) fn guard_widened_defaults(
-    ast: &mut Ast,
-    params: &mut [super::super::Param],
-    body: &mut Vec<Stmt>,
-    widened: &[usize],
-    moved: &[(usize, ExprId)],
-) {
-    let mut conv = Vec::new();
-    for &(pi, d) in moved {
-        let mut id_map = Vec::new();
-        let d = crate::ssa_lower_deep_clone_expr::deep_clone_expr(ast, &mut id_map, d);
-        crate::check_monomorph_clone_tables::carry(ast, &id_map);
-        let p = &params[pi];
-        let kind = match p.type_ann.as_deref().map(str::trim) {
-            Some(ann) if ann != "any" && !widened.contains(&pi) => {
-                super::Conv::TypedNarrow(d, ann.to_string())
-            }
-            _ => super::Conv::Any(d),
-        };
-        conv.push((pi, p.name.clone(), kind));
-    }
-    if conv.is_empty() {
-        return;
-    }
-    let (mut guards, pads) = super::build_guards_and_pads(ast, conv);
-    // the var hoist already turned every `var` into a body-head `let`
-    // and runs no more, so the narrowed local is declared that way
-    for g in &mut guards {
-        if let Stmt::LetDecl { is_var, .. } = g {
-            *is_var = false;
-        }
-    }
-    super::patch_params(params, pads);
-    splice_guards(body, guards, 0, &ast.exprs);
-}
-
 /// Splice the guard block into a function body. §15.8.4
 /// EvaluateAsyncFunctionBody steps 2-3: an abrupt completion from
 /// parameter instantiation REJECTS the async fn's promise instead

@@ -416,19 +416,19 @@ fn has_orphan_jump(stmts: &[Stmt], in_loop: bool, in_switch: bool) -> bool {
     })
 }
 
-/// One tokenize + parse attempt into the shared arena.
-///
-/// The truncate on the error path is load-bearing: `parse_into`
-/// assigns `*target = p.ast` BEFORE propagating its error, so a failed
-/// parse leaves whatever it managed to build appended to `ast.stmts` —
-/// statements belonging to nobody, which would otherwise be spliced
-/// into the program as if the user had written them.
+/// One tokenize + parse attempt into the shared arena. A failed parse
+/// leaves what it built appended to `ast.stmts`, statements belonging
+/// to nobody; the error path drops them. The annotation ranges index
+/// the eval text, which no span consumer slices (the functions it
+/// declares answer the sentinel form), and would erase bytes out of a
+/// program function's toString: both paths drop them.
 fn parse_once(src: &str, ast: &mut Ast, super_ok: bool, strict: bool) -> Option<Vec<Stmt>> {
-    let before = ast.stmts.len();
-    // Script goal — eval / dynamic-Function text is script code, so
-    // the annexB §B.1.3 HTML-like comments are comments here.
+    let (before, types_before) = (ast.stmts.len(), ast.type_ann_spans.len());
+    // script goal: the annexB §B.1.3 HTML-like comments are comments
     let tokens = lexer::tokenize_script(src).ok()?;
-    match parser::parse_into_eval(src, &tokens, ast, super_ok, strict) {
+    let parsed = parser::parse_into_eval(src, &tokens, ast, super_ok, strict);
+    ast.type_ann_spans.truncate(types_before);
+    match parsed {
         Ok(offset) => Some(ast.stmts.drain(offset..).collect()),
         Err(_) => {
             ast.stmts.truncate(before);

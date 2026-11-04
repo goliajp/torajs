@@ -23,6 +23,8 @@ workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
+# Heap header, tags, flags and cell layout shared with the compiler.
+torajs-abi = { path = "../torajs-abi" }
 # v0.7-A2 step 6b — force-link mmalloc for `__torajs_libc_calloc/free`.
 torajs-mmalloc = { path = "../torajs-mmalloc" }
 

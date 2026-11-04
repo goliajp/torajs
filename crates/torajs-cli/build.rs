@@ -1,8 +1,8 @@
-//! Re-export the runtime staticlib paths torajs-core's build script
+//! Re-export the runtime staticlib paths torajs-runtime-image's build script
 //! publishes (`DEP_TORAJS_RUNTIME_<NAME>_STATICLIB_PATH`) as rustc env
 //! vars of this crate, under the names `runtime_staticlib_envs!` lists,
 //! so `runtime_image!` and `runtime_linked_image!` read the archives
-//! torajs-core's build script produced.
+//! that build script names.
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
@@ -34,7 +34,7 @@ fn main() {
             }
         }
     }
-    assert!(n > 0, "torajs-core published no staticlib paths");
+    assert!(n > 0, "torajs-runtime-image published no staticlib paths");
     let triple = "aarch64_unknown_linux_musl";
     println!("cargo::rustc-check-cfg=cfg(torajs_runtime_{triple})");
     if triples.contains(triple) {

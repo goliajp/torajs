@@ -23,20 +23,19 @@ use crate::check_type_ann::resolve_type_ann_full;
 
 /// The type of call `eid`, whose callee declares return `ret`.
 pub(super) fn call_ret_face(checker: &mut Checker, ast: &Ast, eid: ExprId, ret: Type) -> Type {
-    let Some((name, idxs)) = checker.any_widen_mono_sites.get(&eid) else {
-        return ret;
-    };
-    // the call runs the generator's twin, whose iterator class is its
-    // own: that is no `any` face, so the declared-return run reads it too
-    if let Some(twin) = crate::ast::minted_generator_any_twin(ast, name)
-        && let Some(Type::Function(_, twin_ret)) = checker.globals.get(&twin)
-    {
-        return (**twin_ret).clone();
-    }
     if checker.widen_ret_declared
         || matches!(ret, Type::Void | Type::Never | Type::Undefined | Type::Any)
     {
         return ret;
+    }
+    let Some((name, idxs)) = checker.any_widen_mono_sites.get(&eid) else {
+        return ret;
+    };
+    // the call runs the generator's twin, whose iterator class is its own
+    if let Some(twin) = crate::ast::minted_generator_any_twin(ast, name)
+        && let Some(Type::Function(_, twin_ret)) = checker.globals.get(&twin)
+    {
+        return (**twin_ret).clone();
     }
     if ast.async_fns.contains(name) || ast.async_generator_fns.contains(name) {
         return ret;

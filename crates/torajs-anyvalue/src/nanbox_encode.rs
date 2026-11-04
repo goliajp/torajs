@@ -251,6 +251,9 @@ pub unsafe extern "C" fn __torajs_anyv_str_slot_value(p: *mut c_void) -> i64 {
 /// matches JS semantics — Number is f64-backed).
 #[unsafe(no_mangle)]
 pub extern "C" fn __torajs_anyv_box_i64(x: i64) -> AnyValue {
+    // `torajs_abi::nanbox::box_i64` (the compile-time encoder); the
+    // `try_from` spelling keeps the runtime's code as it was, and the
+    // two are pinned equal by `box_i64_matches_the_shared_encoder`
     if let Ok(n32) = i32::try_from(x) {
         box_int32(n32)
     } else {
@@ -507,6 +510,27 @@ mod tests {
             let v = __torajs_anyv_box_i64(x);
             assert!(is_double(v), "{x} should promote to f64");
             assert!(!is_int32(v));
+        }
+    }
+
+    #[test]
+    fn box_i64_matches_the_shared_encoder() {
+        for x in [
+            0i64,
+            -1,
+            i32::MAX as i64,
+            i32::MIN as i64,
+            i32::MAX as i64 + 1,
+            i32::MIN as i64 - 1,
+            1 << 53,
+            i64::MAX,
+            i64::MIN,
+        ] {
+            assert_eq!(
+                __torajs_anyv_box_i64(x),
+                torajs_abi::nanbox::box_i64(x),
+                "{x}"
+            );
         }
     }
 

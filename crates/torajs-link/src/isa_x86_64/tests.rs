@@ -131,7 +131,7 @@ fn the_rel32_extremes_are_in_reach() {
 }
 
 #[test]
-#[should_panic(expected = "an aarch64 relocation in x86-64 code")]
+#[should_panic(expected = "aarch64 relocation past isa_relocs::check_relocs")]
 fn an_aarch64_relocation_is_refused() {
     let mut bytes = [0u8; 4];
     let kind = RelocKind::Page21 {

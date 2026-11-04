@@ -31,8 +31,7 @@ use crate::check::Checker;
 ///   holding an `any` value is `any`;
 /// - a literal / operator / named-fn-call init spells its scalar
 ///   shape (`ast_refs::infer_toplevel_slot_shape`);
-/// - a `parseInt` / `parseFloat` call on the builtin route is `f64`,
-///   and so is a `Number(v)` call no binding of the module shadows;
+/// - a `parseInt` / `parseFloat` call on the builtin route is `f64`;
 /// - a call result or literal no shape names, but the `any` slot can
 ///   hold (the test262 IIFE-iterator idiom), is `any`.
 ///   `var` stays main-local in every arm but the scalar shape (the hoist
@@ -116,20 +115,6 @@ pub(super) fn synthesized_spelling(
         && let Expr::Ident(fname) = ast.get_expr(*callee)
         && matches!(fname.as_str(), "parseInt" | "parseFloat")
         && crate::check_type_of_call_bare_globals::takes_route(c, ast, fname)
-    {
-        return Some(("f64".into(), false));
-    }
-    // §21.1.1.1 — `Number(v)` called as a function answers a Number
-    // primitive on every input, and its route lowers to an f64, unless
-    // a binding of the module answers the name first
-    if let Expr::Call { callee, args, .. } = ast.get_expr(init)
-        && args
-            .first()
-            .is_some_and(|a| !matches!(ast.get_expr(*a), Expr::Spread { .. }))
-        && let Expr::Ident(fname) = ast.get_expr(*callee)
-        && fname == "Number"
-        && !c.globals.contains_key(fname)
-        && !crate::ast::toplevel_binds(ast, fname)
     {
         return Some(("f64".into(), false));
     }

@@ -79,7 +79,7 @@
 use std::ffi::c_void;
 use std::ptr::NonNull;
 
-use torajs_rc::{__torajs_rc_inc, AnySlotTag, HeapHeader, Tag};
+use torajs_rc::{__torajs_rc_inc, AnySlotTag, HeapHeader, HeapHeaderRc, Tag};
 
 mod anyv_cast;
 mod arg_struct_coerce;

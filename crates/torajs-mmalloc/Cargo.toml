@@ -13,6 +13,8 @@ authors.workspace = true
 publish = false
 
 [dependencies]
+# Heap header, tags, flags and cell layout shared with the compiler.
+torajs-abi = { path = "../torajs-abi" }
 torajs-syscall = { path = "../torajs-syscall" }
 
 [lib]

@@ -11,8 +11,8 @@
 //! 16 bytes, with room left — and hands everything else to the kernel
 //! unchanged.
 
+use torajs_abi::str::{SUBSTR_LEN_OFF, SUBSTR_OFFSET_OFF, SUBSTR_PARENT_OFF};
 use torajs_core::ssa::{FuncId, InstKind, Module, Operand};
-use torajs_str::substr::{SUBSTR_LEN_OFF, SUBSTR_OFFSET_OFF, SUBSTR_PARENT_OFF};
 
 use crate::isa::arm64::slot::X_IMM12_MAX;
 

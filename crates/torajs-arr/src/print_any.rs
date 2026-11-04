@@ -34,10 +34,8 @@
 
 use core::ffi::c_void;
 
-use crate::layout::{ARR_LEN_OFF, arr_data};
+use crate::layout::{ARR_HEAD_OFF, ARR_LEN_OFF, arr_data};
 use crate::print::{put_byte, put_bytes};
-
-const ARR_HEAD_OFF: usize = 20;
 
 unsafe extern "C" {
     /// Indent-threaded inline AnyValue printer from

@@ -87,7 +87,9 @@ pub struct ResolvedFunction {
 ///   `__TEXT` segment as a build-time error).
 /// - PAGEOFF12 on a scaled load / store whose target is not aligned to
 ///   the access size (the immediate would reach the word below it).
-pub fn apply_relocs(
+/// - A `Pc32`, an x86-64 relocation. Every link entry rejects one up
+///   front ([`crate::isa_relocs::check_relocs`]).
+pub(crate) fn apply_relocs(
     funcs: &[CompiledFunction],
     fn_vaddrs: &[u64],
     sym_table: &dyn SymLookup,
