@@ -107,6 +107,8 @@ pub mod census;
 ))]
 pub mod extern_api;
 
+pub mod osinfo;
+
 pub mod rlimit;
 pub use rlimit::stack_limit;
 

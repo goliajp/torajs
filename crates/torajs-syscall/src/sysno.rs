@@ -28,6 +28,10 @@ pub const SYS_CLOSE: u32 = 6;
 /// `getpid(void) -> pid_t`.
 pub const SYS_GETPID: u32 = 20;
 
+/// `geteuid() -> uid_t` / `getegid() -> gid_t`.
+pub const SYS_GETEUID: u32 = 25;
+pub const SYS_GETEGID: u32 = 43;
+
 /// `munmap(void *addr, size_t len) -> int`.
 pub const SYS_MUNMAP: u32 = 73;
 
@@ -107,6 +111,26 @@ pub const MIB_KERN_PROC_PID: [i32; 3] = [1, 14, 1];
 /// `sizeof(struct kinfo_proc)` on 64-bit Darwin; `kp_proc.p_starttime`
 /// (a `struct timeval`) opens it.
 pub const KINFO_PROC_SIZE: usize = 648;
+
+/// Fixed `sysctl` names (`<sys/sysctl.h>`): `kern.ostype`,
+/// `kern.osrelease`, `kern.version`, `kern.hostname`, `kern.clockrate`
+/// (a `struct clockinfo`, `hz` first), `kern.boottime` (a `struct
+/// timeval`), `vm.loadavg` (a `struct loadavg`), `hw.machine`,
+/// `hw.ncpu`, `hw.pagesize`, `hw.memsize`.
+pub const MIB_KERN_OSTYPE: [i32; 2] = [1, 1];
+pub const MIB_KERN_OSRELEASE: [i32; 2] = [1, 2];
+pub const MIB_KERN_VERSION: [i32; 2] = [1, 4];
+pub const MIB_KERN_HOSTNAME: [i32; 2] = [1, 10];
+pub const MIB_KERN_CLOCKRATE: [i32; 2] = [1, 12];
+pub const MIB_KERN_BOOTTIME: [i32; 2] = [1, 21];
+pub const MIB_VM_LOADAVG: [i32; 2] = [2, 2];
+pub const MIB_HW_MACHINE: [i32; 2] = [6, 1];
+pub const MIB_HW_NCPU: [i32; 2] = [6, 3];
+pub const MIB_HW_PAGESIZE: [i32; 2] = [6, 7];
+pub const MIB_HW_MEMSIZE: [i32; 2] = [6, 24];
+/// `{CTL_UNSPEC, 3}`: the kernel's name-to-MIB translation, the name's
+/// bytes passed as the new value (what `sysctlnametomib` does).
+pub const MIB_NAME2OID: [i32; 2] = [0, 3];
 
 /// Signal numbers (`<sys/signal.h>`, stable BSD/macOS values).
 /// `SIGABRT` is delivered by `__torajs_syscall_abort` for orthodox
