@@ -293,9 +293,6 @@ pub(crate) struct Checker {
     /// back what its body computed from the widened params, so it
     /// answers `any` (see `check_type_of_call::any_widen_ret`).
     pub widen_ret_any: std::collections::HashSet<ExprId>,
-    /// Iterator fields asked to hold a generator twin's instance
-    /// (`desugar_generators_any_twin::twin_field_request`), handed to the driver on the mono AST.
-    pub twin_field_requests: std::collections::HashSet<String>,
     /// Set for the run that types those calls by their declared
     /// return instead, so a program TS rejects on that type is
     /// rejected here too (`check_entry::check_to_fixpoint`).

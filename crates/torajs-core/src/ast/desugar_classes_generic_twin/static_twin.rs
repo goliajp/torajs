@@ -86,8 +86,6 @@ pub(in crate::ast) fn mint_static_generic_twin(
         default: p.default.map(|d| cloner.clone_expr(d)),
         is_rest: p.is_rest,
     }));
-    let cloned: Vec<crate::ast::ExprId> = cloner.map.values().copied().collect();
-    ast.twin_body_exprs.extend(cloned);
     let twin_name = format!("__smany_{}", &mono_name["__sm_".len()..]);
     ast.smany_twins
         .insert(mono_name.to_string(), twin_name.clone());

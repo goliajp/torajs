@@ -114,8 +114,6 @@ pub(in crate::ast) fn mint_generic_twin(
         neutralize_clone(&mut cloner);
         return;
     }
-    let cloned: Vec<crate::ast::ExprId> = cloner.map.values().copied().collect();
-    ast.twin_body_exprs.extend(cloned);
     let twin_name = format!("__cmany_{}", &mono_name["__cm_".len()..]);
     ast.cmany_twins
         .insert(mono_name.to_string(), twin_name.clone());

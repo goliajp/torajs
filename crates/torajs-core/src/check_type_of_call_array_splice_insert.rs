@@ -64,13 +64,9 @@ pub(crate) fn try_match(
             )));
         }
     }
-    // a function element checks an `any` item is a function, and an
-    // object-layout one casts it into its written type, as `push`
+    // a function element checks an `any` item is a function, as `push`
     let any_ok = matches!(inner, Type::Number | Type::String)
-        || crate::check::face_slots::is_fn_elem(&inner)
-        || crate::check_type_of_call_array_push_unshift::casts_any_into(
-            checker, ast, &inner, *src_id,
-        );
+        || crate::check::face_slots::is_fn_elem(&inner);
     for (i, aid) in args.iter().enumerate().skip(2) {
         let aty = match checker.type_of(ast, *aid) {
             Ok(t) => t,

@@ -22,7 +22,6 @@
 
 use crate::ast::{Ast, ExprId};
 use crate::check::{Checker, DiagPush, Type};
-use crate::check_assign_target::twin_field;
 use crate::check_assignable::is_assignable_to_resolved;
 use crate::check_stmt_let_decl::held_any::face;
 use crate::check_type_of_call_generic_ident::context::type_of_raw_in;
@@ -34,9 +33,6 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, maybe_expr: Option<ExprId>
             .push_err("`return` outside of a function".into());
         return;
     };
-    if let Some(eid) = maybe_expr {
-        twin_field::bind_twin_call(checker, ast, &expected, eid);
-    }
     let actual = match maybe_expr {
         None => Type::Void,
         Some(eid) => match type_of_raw_in(checker, ast, eid, &expected) {
@@ -55,12 +51,6 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, maybe_expr: Option<ExprId>
     };
     let held = maybe_expr.and_then(|eid| face::refused(checker, ast, eid, &expected));
     let actual = held.unwrap_or(actual);
-    if let Some(eid) = maybe_expr
-        && (actual == Type::Any || actual != expected)
-        && twin_field::asks_twin_ret(checker, ast, &expected, eid, &actual)
-    {
-        return;
-    }
     let nullable_ok = if let Type::Nullable(inner) = &expected {
         actual == Type::Null || actual == **inner
     } else {

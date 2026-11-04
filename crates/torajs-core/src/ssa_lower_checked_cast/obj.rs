@@ -143,32 +143,6 @@ impl LowerCtx<'_> {
         Some(cast)
     }
 
-    /// `v`, an `any` value `value` stores into an element of the array
-    /// `recv` (`recv[i] = value`) whose elements are the object layout
-    /// `elem`, cast into the element type the array's annotation names;
-    /// an owned temporary's stake goes, and the element takes the
-    /// cast's. `None` for an array whose element type is the compiler's
-    /// inference: one an element store hands an `any` value is retyped
-    /// `any[]` first (`elem_widen::elem_stores`).
-    pub(crate) fn cast_elem_stored_obj(
-        &mut self,
-        elem: Type,
-        v: Operand,
-        value: ExprId,
-        recv: ExprId,
-    ) -> Option<Operand> {
-        let Type::Obj(sid) = elem else { return None };
-        if self.operand_ty(&v) != Type::Any {
-            return None;
-        }
-        let ann = self.written_elem_ann(recv)?;
-        let cast = self.checked_cast_obj(v, sid, &ann, CastSlot::Store)?;
-        if self.expr_transfers_ownership(value) {
-            self.emit_drop_value(v, Type::Any);
-        }
-        Some(cast)
-    }
-
     /// The checked cast of `op` into the object slot `sid` the program
     /// annotated `ann`: a value typed `Obj(sid)` holding a stake of its
     /// own, after a throw check. A slot whose layout no plan tests (a

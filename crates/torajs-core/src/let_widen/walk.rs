@@ -254,7 +254,6 @@ impl Walker<'_> {
             }
             Expr::Assign { target, value } => {
                 self.scan_assign(*target, *value);
-                self.scan_twin_store(*target, *value);
                 self.walk_expr(*target);
                 self.walk_expr(*value);
             }

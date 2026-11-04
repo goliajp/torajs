@@ -14,7 +14,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::{Refused, Round};
+use super::Round;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::Type;
 use fn_slots::{Guarded, SlotFlow, boxed};
@@ -29,35 +29,9 @@ use retypable::{retypable_returns, roots};
 /// inferred from the calls through it), a binding by the last round.
 /// When the last round's census misses one, the rounds run again from
 /// `first` with the slot left out.
-///
-/// A program whose element stores widened arrays ([`elem_widen::Stores`])
-/// and that a round then refuses is settled again with one of those
-/// arrays left in its typed lane, each in turn, and when no single one
-/// answers, with none widened: a call a widened array reaches may admit
-/// only the typed array, and a widening never turns a program the
-/// check takes into one it refuses.
-pub(super) fn settle(ast: &Ast) -> Result<Round, Refused> {
-    let stores = elem_widen::Stores::on();
-    let refused = settle_from(ast, &stores);
-    let widened = stores.widened();
-    if refused.is_ok() || widened.is_empty() {
-        return refused;
-    }
-    if widened.len() > 1 {
-        for kept in widened {
-            let round = settle_from(ast, &elem_widen::Stores::keeping(kept));
-            if round.is_ok() {
-                return round;
-            }
-        }
-    }
-    settle_from(ast, &elem_widen::Stores::off())
-}
-
-/// [`settle`], with element stores widening arrays as `stores` says.
-fn settle_from(ast: &Ast, stores: &elem_widen::Stores) -> Result<Round, Refused> {
+pub(super) fn settle(ast: &Ast) -> Result<Round, String> {
     let mut seed: HashMap<ExprId, String> = HashMap::new();
-    let first = elem_widen::first_round(ast, &mut seed, stores)?;
+    let first = elem_widen::first_round(ast, &mut seed)?;
     let early = &first.0.5.mono_ast.argv_boxed_params;
     let mut denied: HashSet<Guarded> = HashSet::new();
     loop {
@@ -68,7 +42,7 @@ fn settle_from(ast: &Ast, stores: &elem_widen::Stores) -> Result<Round, Refused>
                     Guarded::Let(_) => true,
                 }
         };
-        let (round, needs) = settle_with(ast, &first, &allow, &seed, stores)?;
+        let (round, needs) = settle_with(ast, &first, &allow, &seed)?;
         let mono = &round.as_ref().unwrap_or(&first).0.5.mono_ast;
         let unboxed: Vec<Guarded> = (needs.into_iter())
             .filter(|g| !boxed(ast, mono, g))
@@ -88,8 +62,7 @@ fn settle_with(
     first: &Round,
     allow: &dyn Fn(&Guarded) -> bool,
     seed: &HashMap<ExprId, String>,
-    stores: &elem_widen::Stores,
-) -> Result<(Option<Round>, Vec<Guarded>), Refused> {
+) -> Result<(Option<Round>, Vec<Guarded>), String> {
     let mut round: Option<Round> = None;
     let (mut inits, mut args): (HashSet<ExprId>, HashSet<ExprId>) = Default::default();
     let mut rets: HashSet<String> = HashSet::new();
@@ -113,7 +86,7 @@ fn settle_with(
             | objects_grew
             | promise_rets::extend(ast, &cur.0.1, &mut promise_rets)
             | executor_any::extend(ast, &cur.0.1, &mut executors)
-            | elem_widen::extend(ast, &cur.0.1, &mut elems, stores)
+            | elem_widen::extend(ast, &cur.0.1, &mut elems)
             | extend_own(ast, &mut inits, &hidden.inits)
             | extend_own(ast, &mut fields, &scalar_values(&cur.0.1, &hidden.fields))
             | extend_own(ast, &mut fields, &objects_given_any(ast, &cur.0.1));
@@ -129,9 +102,7 @@ fn settle_with(
         executor_any::retype(r, &executors);
         spell_fields_any(r, &fields);
         reinfer::reinfer_returns(ast, r);
-        round = Some(elem_widen::check_widened(
-            ast, r, &args, &mut elems, stores,
-        )?);
+        round = Some(elem_widen::check_widened(ast, r, &args, &mut elems)?);
     }
 }
 
