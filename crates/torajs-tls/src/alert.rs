@@ -22,10 +22,10 @@ macro_rules! alert_descriptions {
         ///
         /// assert_eq!(AlertDescription::from(50), AlertDescription::DecodeError);
         /// assert_eq!(u8::from(AlertDescription::BadRecordMac), 20);
-        /// let AlertDescription::Unknown(unknown) = AlertDescription::from(255) else {
-        ///     unreachable!()
-        /// };
-        /// assert_eq!(unknown.code(), 255);
+        /// assert!(matches!(
+        ///     AlertDescription::from(255),
+        ///     AlertDescription::Unknown(u) if u.code() == 255
+        /// ));
         /// assert_eq!(AlertDescription::CloseNotify.to_string(), "close_notify");
         /// ```
         #[non_exhaustive]
@@ -170,6 +170,8 @@ impl UnknownLevel {
 /// assert_eq!(AlertLevel::from(2), AlertLevel::Fatal);
 /// assert_eq!(u8::from(AlertLevel::Warning), 1);
 /// assert!(matches!(AlertLevel::from(7), AlertLevel::Unknown(u) if u.code() == 7));
+/// assert_eq!(AlertLevel::Warning.to_string(), "warning");
+/// assert_eq!(AlertLevel::from(7).to_string(), "unknown(7)");
 /// ```
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -202,6 +204,17 @@ impl From<AlertLevel> for u8 {
     }
 }
 
+impl fmt::Display for AlertLevel {
+    /// The name RFC 8446 gives the code, or `unknown(<code>)`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            AlertLevel::Warning => f.write_str("warning"),
+            AlertLevel::Fatal => f.write_str("fatal"),
+            AlertLevel::Unknown(unknown) => write!(f, "unknown({})", unknown.0),
+        }
+    }
+}
+
 /// One alert message: a level and a description (RFC 8446 §6).
 ///
 /// ```
@@ -211,6 +224,7 @@ impl From<AlertLevel> for u8 {
 /// assert_eq!(alert.level(), AlertLevel::Fatal);
 /// assert_eq!(alert.description(), AlertDescription::BadRecordMac);
 /// assert_eq!(Alert::new(AlertLevel::Fatal, AlertDescription::BadRecordMac).encode(), [0x02, 0x14]);
+/// assert_eq!(alert.to_string(), "fatal bad_record_mac");
 /// # Ok::<(), torajs_tls::Error>(())
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -265,5 +279,12 @@ impl Alert {
     #[must_use]
     pub const fn description(&self) -> AlertDescription {
         self.description
+    }
+}
+
+impl fmt::Display for Alert {
+    /// The level and the description, as in `fatal bad_record_mac`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {}", self.level, self.description)
     }
 }

@@ -21,6 +21,44 @@ const P256_INFO: &[u8] = b"torajs-tls client p256 key share";
 /// X25519 and P-256, the input to
 /// [`EarlySecret::into_handshake_secret`](crate::key_schedule::EarlySecret::into_handshake_secret).
 /// Wiped on drop; `Debug` prints only the type.
+///
+/// ```
+/// # use torajs_crypto::rand::{EntropyError, EntropySource};
+/// use torajs_crypto::sha2::Sha256;
+/// use torajs_tls::Error;
+/// # use torajs_tls::client::{ClientConfig, ClientHello, DnsName, ServerHelloMessage};
+/// use torajs_tls::key_schedule::EarlySecret;
+///
+/// # struct Os;
+/// # impl EntropySource for Os {
+/// #     fn fill(&mut self, buf: &mut [u8]) -> Result<(), EntropyError> {
+/// #         buf.fill(0x42);
+/// #         Ok(())
+/// #     }
+/// # }
+/// # let config = ClientConfig::new()
+/// #     .with_server_name(DnsName::new("example.com")?)
+/// #     .with_middlebox_compatibility(false);
+/// # let hello = ClientHello::new(config, &mut Os)?;
+/// # // a ServerHello for TLS_AES_128_GCM_SHA256 with an X25519 key share
+/// # let mut message = vec![2, 0, 0, 0, 0x03, 0x03];
+/// # message.extend_from_slice(&[0x5a; 32]); // random
+/// # message.extend_from_slice(&[0, 0x13, 0x01, 0]); // no session id, suite, compression
+/// # let exts = [0, 0x2b, 0, 2, 0x03, 0x04, 0, 0x33, 0, 36, 0, 0x1d, 0, 32];
+/// # message.extend_from_slice(&[0, (exts.len() + 32) as u8]);
+/// # message.extend_from_slice(&exts);
+/// # message.extend_from_slice(&[9; 32]); // the server's X25519 public key
+/// # message[3] = (message.len() - 4) as u8;
+/// # let ServerHelloMessage::ServerHello(server_hello) = ServerHelloMessage::parse(&message)? else {
+/// #     return Err(Error::UnexpectedMessage);
+/// # };
+/// #
+/// let shared = hello.agree(&server_hello)?;
+/// // the input keying material of the handshake secret (§7.1)
+/// let handshake = EarlySecret::<Sha256>::new().into_handshake_secret(shared.as_bytes());
+/// assert_eq!(handshake.as_bytes().len(), 32);
+/// # Ok::<(), Error>(())
+/// ```
 pub struct SharedSecret {
     bytes: [u8; 32],
 }
@@ -55,7 +93,7 @@ impl Drop for SharedSecret {
 /// common path.
 pub(super) struct KeyShares {
     x25519: x25519::SecretKey,
-    x25519_public: [u8; x25519::KEY_LEN],
+    x25519_public: x25519::PublicKey,
     p256_seed: [u8; SEED_LEN],
 }
 
@@ -79,7 +117,7 @@ impl KeyShares {
     }
 
     pub(super) const fn x25519_public(&self) -> &[u8; x25519::KEY_LEN] {
-        &self.x25519_public
+        self.x25519_public.as_bytes()
     }
 
     /// The P-256 private key: the first candidate
@@ -112,10 +150,10 @@ impl KeyShares {
 
     /// X25519 with the server's public value (§7.4.2).
     pub(super) fn agree_x25519(&self, peer: &[u8]) -> Result<SharedSecret, Error> {
-        let peer: &[u8; x25519::KEY_LEN] = peer.try_into().map_err(|_| Error::IllegalParameter)?;
+        let peer: [u8; x25519::KEY_LEN] = peer.try_into().map_err(|_| Error::IllegalParameter)?;
         let shared = self
             .x25519
-            .agree(peer)
+            .agree(&x25519::PublicKey::from(peer))
             .map_err(|_| Error::IllegalParameter)?;
         Ok(SharedSecret {
             bytes: *shared.as_bytes(),

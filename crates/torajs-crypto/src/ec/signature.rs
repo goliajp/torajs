@@ -7,9 +7,18 @@
 /// `$limbs`-limb scalars; the parent module holds the
 /// [`curve_keys!`](super::keys::curve_keys) items. `$bits` is the bit
 /// length of the group order; the signing nonces use HMAC over `$hash`,
-/// named `$hash_name` in the docs.
+/// named `$hash_name` in the docs; `$module` is the module path in
+/// examples.
 macro_rules! curve_signature {
-    ($curve:ident, $limbs:literal, $bits:literal, $name:literal, $hash:ty, $hash_name:literal) => {
+    (
+        $curve:ident,
+        $limbs:literal,
+        $bits:literal,
+        $name:literal,
+        $hash:ty,
+        $hash_name:literal,
+        $module:literal
+    ) => {
         use core::fmt;
 
         use super::{ELEMENT_LEN, PublicKey, SecretKey};
@@ -52,12 +61,34 @@ macro_rules! curve_signature {
             /// # Errors
             ///
             /// [`InvalidSignature`] when `r` or `s` is zero or not below `n`.
+            ///
+            /// ```
+            #[doc = concat!("use torajs_crypto::", $module, "::{ELEMENT_LEN, Signature};")]
+            ///
+            /// let sig = Signature::from_bytes(&[1; 2 * ELEMENT_LEN])?;
+            /// assert_eq!(sig.to_bytes(), [1; 2 * ELEMENT_LEN]);
+            /// // r = s = 0 is outside [1, n - 1]
+            /// assert!(Signature::from_bytes(&[0; 2 * ELEMENT_LEN]).is_err());
+            #[doc = concat!("# Ok::<(), torajs_crypto::", $module, "::InvalidSignature>(())")]
+            /// ```
             pub fn from_bytes(bytes: &[u8; 2 * ELEMENT_LEN]) -> Result<Self, InvalidSignature> {
                 let (r, s) = bytes.split_at(ELEMENT_LEN);
                 Self::from_parts(r, s)
             }
 
             /// The IEEE P1363 form, `r || s`.
+            ///
+            /// ```
+            #[doc = concat!("use torajs_crypto::", $module, "::{ELEMENT_LEN, MAX_DER_LEN, Signature};")]
+            ///
+            /// // the same signature read from DER and written as r || s
+            /// let sig = Signature::from_bytes(&[2; 2 * ELEMENT_LEN])?;
+            /// let mut buf = [0u8; MAX_DER_LEN];
+            /// let from_der = Signature::from_der(sig.to_der(&mut buf))?;
+            /// assert_eq!(from_der.to_bytes(), [2; 2 * ELEMENT_LEN]);
+            #[doc = concat!("# Ok::<(), torajs_crypto::", $module, "::InvalidSignature>(())")]
+            /// ```
+            #[must_use]
             pub fn to_bytes(&self) -> [u8; 2 * ELEMENT_LEN] {
                 let mut out = [0u8; 2 * ELEMENT_LEN];
                 out[..ELEMENT_LEN].copy_from_slice(&self.r);
@@ -81,6 +112,19 @@ macro_rules! curve_signature {
 
             /// Writes the DER encoding to `out` and returns the part written, at
             /// most [`MAX_DER_LEN`] bytes.
+            ///
+            /// ```
+            #[doc = concat!("use torajs_crypto::", $module, "::{ELEMENT_LEN, MAX_DER_LEN, Signature};")]
+            ///
+            /// let sig = Signature::from_bytes(&[1; 2 * ELEMENT_LEN])?;
+            /// let mut buf = [0u8; MAX_DER_LEN];
+            /// let der = sig.to_der(&mut buf);
+            /// // SEQUENCE { INTEGER r, INTEGER s }
+            /// assert_eq!(der[0], 0x30);
+            /// assert_eq!(Signature::from_der(der)?, sig);
+            #[doc = concat!("# Ok::<(), torajs_crypto::", $module, "::InvalidSignature>(())")]
+            /// ```
+            #[must_use]
             pub fn to_der<'a>(&self, out: &'a mut [u8; MAX_DER_LEN]) -> &'a [u8] {
                 let n = der::encode(&self.r, &self.s, out);
                 &out[..n]

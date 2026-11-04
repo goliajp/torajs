@@ -43,6 +43,7 @@
     not(torajs_crypto_portable)
 ))]
 mod aarch64;
+mod aes_gcm;
 mod key;
 mod soft;
 #[cfg(test)]
@@ -54,4 +55,4 @@ mod tests;
 ))]
 mod x86_64;
 
-pub use key::{Aes128Gcm, Aes192Gcm, Aes256Gcm};
+pub use aes_gcm::{Aes128Gcm, Aes192Gcm, Aes256Gcm};

@@ -16,6 +16,7 @@ use crate::ct::zeroize::zeroize;
 
 /// Round keys as bytes, in the order the instructions consume them,
 /// 16-byte aligned so that no round-key load splits a cache line.
+#[derive(Clone)]
 #[repr(C, align(16))]
 pub(crate) struct Keys {
     rk: [[u8; BLOCK_LEN]; MAX_ROUNDS + 1],

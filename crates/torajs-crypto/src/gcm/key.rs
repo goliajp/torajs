@@ -1,10 +1,8 @@
-//! The AES-GCM key types and the SP 800-38D construction over either
-//! engine.
+//! The SP 800-38D construction over either engine, shared by the AES-GCM
+//! key types.
 #![forbid(unsafe_code)]
 
-use core::fmt;
-
-use crate::aead::{Aead, AeadError, NONCE_LEN, TAG_LEN, sealed};
+use crate::aead::{AeadError, NONCE_LEN, TAG_LEN};
 use crate::aes::{BLOCK_LEN, expand_key};
 use crate::cpu::CpuFeatures;
 use crate::ct::ct_eq;
@@ -33,6 +31,7 @@ const MAX_AUX_LEN: u64 = (1 << 61) - 1;
 // both variants live inline in the key: the crate has no allocator to box
 // the larger one with
 #[allow(clippy::large_enum_variant)]
+#[derive(Clone)]
 enum Engine {
     Soft(soft::Gcm),
     #[cfg(all(
@@ -71,6 +70,7 @@ macro_rules! engine {
 }
 
 /// A keyed AES-GCM instance shared by the three public key types.
+#[derive(Clone)]
 pub(super) struct Core {
     engine: Engine,
     dit: dit::Mode,
@@ -249,93 +249,3 @@ impl Core {
         }
     }
 }
-
-macro_rules! aes_gcm {
-    ($name:ident, $len:literal, $bits:literal) => {
-        #[doc = concat!("An AES-", $bits, "-GCM key.")]
-        ///
-        /// The round keys and the hash key are wiped on drop; `Debug`
-        /// prints the type name only.
-        pub struct $name(Core);
-
-        impl fmt::Debug for $name {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str(stringify!($name))
-            }
-        }
-
-        impl $name {
-            /// Key length in bytes.
-            pub const KEY_LEN: usize = $len;
-
-            #[doc = concat!("Expands a ", $bits, "-bit key. `cpu` selects the")]
-            /// hardware path when it vouches for the AES and PMULL
-            /// instructions; [`CpuFeatures::portable`] forces the portable
-            /// code.
-            pub fn new(key: &[u8; $len], cpu: CpuFeatures) -> Self {
-                $name(Core::new(key, cpu))
-            }
-
-            /// [`Aead::seal`] with an IV of any non-zero length. A
-            /// 12-byte IV gives the same result as [`Aead::seal`]; other
-            /// lengths are hashed into the initial counter (SP 800-38D §7.1).
-            ///
-            /// # Errors
-            ///
-            /// [`AeadError`] when `iv` is empty or a length exceeds the
-            /// SP 800-38D limits; `in_out` is left unchanged then.
-            pub fn seal_with_iv(
-                &self,
-                iv: &[u8],
-                aad: &[u8],
-                in_out: &mut [u8],
-            ) -> Result<[u8; TAG_LEN], AeadError> {
-                self.0.seal(iv, aad, in_out)
-            }
-
-            /// [`Aead::open`] with an IV of any non-zero length.
-            ///
-            /// # Errors
-            ///
-            /// [`AeadError`] when the tag does not match, `iv` is empty or
-            /// a length exceeds the limits; `in_out` is overwritten with
-            /// zeros then.
-            pub fn open_with_iv(
-                &self,
-                iv: &[u8],
-                aad: &[u8],
-                in_out: &mut [u8],
-                tag: &[u8; TAG_LEN],
-            ) -> Result<(), AeadError> {
-                self.0.open(iv, aad, in_out, tag)
-            }
-        }
-
-        impl sealed::Sealed for $name {}
-
-        impl Aead for $name {
-            fn seal(
-                &self,
-                nonce: &[u8; NONCE_LEN],
-                aad: &[u8],
-                in_out: &mut [u8],
-            ) -> Result<[u8; TAG_LEN], AeadError> {
-                self.0.seal(nonce, aad, in_out)
-            }
-
-            fn open(
-                &self,
-                nonce: &[u8; NONCE_LEN],
-                aad: &[u8],
-                in_out: &mut [u8],
-                tag: &[u8; TAG_LEN],
-            ) -> Result<(), AeadError> {
-                self.0.open(nonce, aad, in_out, tag)
-            }
-        }
-    };
-}
-
-aes_gcm!(Aes128Gcm, 16, "128");
-aes_gcm!(Aes192Gcm, 24, "192");
-aes_gcm!(Aes256Gcm, 32, "256");

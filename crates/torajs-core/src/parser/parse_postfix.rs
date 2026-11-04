@@ -67,19 +67,18 @@ impl<'a> Parser<'a> {
                 // parse a type-argument list, and only commit if a `(`
                 // follows. Anything else rewinds and leaves the `<` to
                 // the relational parser, so ordinary comparisons are
-                // untouched.
-                //
-                // The spellings land in `call_type_args`, the side
-                // table generic inference already reads for
-                // `new Box<number>()` — so nothing downstream needed
-                // to change.
+                // untouched. The spellings land in `call_type_args`,
+                // which generic inference reads; the whole `<…>` is one
+                // annotation range for toString to erase.
                 Token::Lt => {
-                    let save_pos = self.pos;
-                    let save_peel = self.type_close_peel;
+                    let (save_pos, save_peel) = (self.pos, self.type_close_peel);
+                    let save_types = self.ast.type_ann_spans.len();
                     self.pos += 1;
                     let parsed = self.parse_type_args_list();
+                    self.ast.type_ann_spans.truncate(save_types);
                     match parsed {
                         Ok(type_args) if matches!(self.peek(), Token::LParen) => {
+                            self.ast.type_ann_spans.push(self.span_from(save_pos));
                             self.pos += 1;
                             let args = self.parse_call_args()?;
                             let eid =

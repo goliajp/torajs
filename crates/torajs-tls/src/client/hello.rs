@@ -154,6 +154,11 @@ impl<'a> ClientHello<'a> {
         *self.shares.x25519_public()
     }
 
+    /// Whether [`retry`](Self::retry) took a `HelloRetryRequest`.
+    pub(super) const fn is_retried(&self) -> bool {
+        self.retry.is_some()
+    }
+
     /// Writes the first `ClientHello` as a handshake message (`Handshake`
     /// carrying the `ClientHello`, §4) at the start of `out` and returns
     /// its length. These are the bytes the transcript hash covers. The
