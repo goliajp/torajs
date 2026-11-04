@@ -80,7 +80,7 @@ pub const ACC_KINDS_OFF: usize = 24;
 /// pattern the rest of dynobj uses for `TAG_DYNOBJ` — torajs-dynobj
 /// does not depend on torajs-rc). Updates to the Tag enum require a
 /// mirroring edit here.
-pub const TAG_ACCESSOR_PAIR: u16 = 18;
+pub const TAG_ACCESSOR_PAIR: u16 = torajs_abi::Tag::AccessorPair as u16;
 
 /// Closure layout — mirrored from `ssa_lower`'s `CLOSURE_*_OFF`
 /// constants (the env-first closure ABI is a shared cross-tier

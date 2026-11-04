@@ -31,12 +31,12 @@ use crate::probe::probe;
 
 /// `torajs_rc::Tag::{NumberWrapper,StringWrapper,BooleanWrapper}`
 /// mirrors — the `define_apply` dispatch keys on these.
-pub(crate) const TAG_NUMBER_WRAPPER: u16 = 21;
-pub(crate) const TAG_STRING_WRAPPER: u16 = 22;
-pub(crate) const TAG_BOOLEAN_WRAPPER: u16 = 23;
+pub(crate) const TAG_NUMBER_WRAPPER: u16 = torajs_abi::Tag::NumberWrapper as u16;
+pub(crate) const TAG_STRING_WRAPPER: u16 = torajs_abi::Tag::StringWrapper as u16;
+pub(crate) const TAG_BOOLEAN_WRAPPER: u16 = torajs_abi::Tag::BooleanWrapper as u16;
 /// `torajs_rc::Tag::SymbolWrapper` — `[header:8][sym_cell:8][props:8]`,
 /// the same +16 bag; no inherent own slots.
-pub(crate) const TAG_SYMBOL_WRAPPER: u16 = 24;
+pub(crate) const TAG_SYMBOL_WRAPPER: u16 = torajs_abi::Tag::SymbolWrapper as u16;
 
 /// The four primitive wrappers — one bag at +16, one define arm.
 pub(crate) fn is_wrapper_tag(htag: u16) -> bool {

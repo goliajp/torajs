@@ -71,7 +71,7 @@ pub use str_helpers::{
 pub use torajs_abi::HeapHeader;
 
 /// `__TORAJS_TAG_REGEX` from runtime_regex.c L66.
-pub const TAG_REGEX: u16 = 4;
+pub const TAG_REGEX: u16 = torajs_abi::Tag::RegExp as u16;
 
 /// A matcher the compiler synthesized for a literal whose program is
 /// one-pass (`torajs_regex::onepass`), walking the string's own code

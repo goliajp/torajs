@@ -47,7 +47,7 @@ unsafe extern "C" {
 
 /// `torajs_dynobj::layout::TAG_SYMBOL_KEY` mirror — a property-key
 /// cell is a Str (tag 0) or a Symbol (tag 7).
-const TAG_SYMBOL_KEY: u16 = 7;
+const TAG_SYMBOL_KEY: u16 = torajs_abi::Tag::Symbol as u16;
 
 /// `AnySlotTag::Undef` — the absent / undefined answer.
 pub(crate) const TAG_UNDEF: u64 = 5;

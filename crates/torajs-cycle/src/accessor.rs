@@ -30,7 +30,7 @@ use core::ffi::c_void;
 use crate::layout::{FLAG_STATIC_LITERAL, HeapHeader, nan_box_is_cell_like};
 
 /// `torajs_rc::Tag::AccessorPair` mirror — the stable wire value.
-pub const TAG_ACCESSOR_PAIR: u16 = 18;
+pub const TAG_ACCESSOR_PAIR: u16 = torajs_abi::Tag::AccessorPair as u16;
 
 /// `get_closure`; `set_closure` sits 8 bytes on.
 const ACC_GET_OFF: usize = 8;

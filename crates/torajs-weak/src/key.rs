@@ -34,9 +34,9 @@ pub(crate) const AV_UNDEFINED: u64 = 0x0000_0000_0000_000A;
 /// `HeapHeader::type_tag` mirrors of `torajs_rc::Tag` — the two
 /// primitive-backing tags a weak key must reject, plus Symbol
 /// (legal only while NOT in the `Symbol.for` registry).
-const TAG_STR: u16 = 0;
-const TAG_BIGINT: u16 = 10;
-const TAG_SYMBOL: u16 = 7;
+const TAG_STR: u16 = torajs_abi::Tag::Str as u16;
+const TAG_BIGINT: u16 = torajs_abi::Tag::BigInt as u16;
+const TAG_SYMBOL: u16 = torajs_abi::Tag::Symbol as u16;
 
 unsafe extern "C" {
     /// torajs-throw — records the pending throw in TLS and returns;

@@ -28,7 +28,7 @@ use crate::layout::STR_HDR_SIZE;
 use crate::max_len::{__torajs_str_too_long, str_len_of};
 
 /// `__TORAJS_TAG_SYMBOL` — heap header tag for Symbol.
-pub const TAG_SYMBOL: u16 = 7;
+pub const TAG_SYMBOL: u16 = torajs_abi::Tag::Symbol as u16;
 
 /// `__TORAJS_FLAG_STATIC_LITERAL` — set on static literal Strs (and
 /// well-known Symbols) so drop is a no-op.

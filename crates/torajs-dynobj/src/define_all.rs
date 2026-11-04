@@ -31,9 +31,9 @@ use crate::layout::{
 /// Primitive-wrapper tags (RFC 20260716 刀 2b / 刀 5). All three share
 /// the `[header:8][value:8][props:8]` layout; the expando dynobj slot
 /// lives at `+16` (mirror of `torajs-wrapper::WRAPPER_PROPS_OFF`).
-const TAG_NUMBER_WRAPPER: u16 = 21;
-const TAG_STRING_WRAPPER: u16 = 22;
-const TAG_BOOLEAN_WRAPPER: u16 = 23;
+const TAG_NUMBER_WRAPPER: u16 = torajs_abi::Tag::NumberWrapper as u16;
+const TAG_STRING_WRAPPER: u16 = torajs_abi::Tag::StringWrapper as u16;
+const TAG_BOOLEAN_WRAPPER: u16 = torajs_abi::Tag::BooleanWrapper as u16;
 const WRAPPER_PROPS_OFF: usize = 16;
 use crate::probe::{bucket_flags, bucket_key_ptr, entries, entries_len};
 
@@ -338,8 +338,8 @@ unsafe fn release_struct_keys(keys: *mut c_void, len: usize, data: *const u64) {
 fn desc_kind_is_object(t: u16) -> bool {
     /// `torajs_rc::Tag::Str` / `Tag::BigInt` mirrors (this crate keeps
     /// its own tag constants; see `layout.rs`).
-    const TAG_STR_HDR: u16 = 0;
-    const TAG_BIGINT_HDR: u16 = 10;
+    const TAG_STR_HDR: u16 = torajs_abi::Tag::Str as u16;
+    const TAG_BIGINT_HDR: u16 = torajs_abi::Tag::BigInt as u16;
     !(t == TAG_STR_HDR || t == TAG_SYMBOL_KEY || t == TAG_BIGINT_HDR || t == TAG_ACCESSOR_PAIR)
 }
 

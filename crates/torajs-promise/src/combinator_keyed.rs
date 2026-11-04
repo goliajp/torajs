@@ -89,9 +89,9 @@ const SHORT_STR_TOP16: u64 = 0x0001;
 /// Str = 0, Symbol = 7, BigInt = 10. Every other heap cell — dynobj,
 /// struct, arr, closure, regexp, date, map/set, promise, wrappers —
 /// is an object per §7.2 Type(x).
-const TAG_STR: u16 = 0;
-const TAG_SYMBOL: u16 = 7;
-const TAG_BIGINT: u16 = 10;
+const TAG_STR: u16 = torajs_abi::Tag::Str as u16;
+const TAG_SYMBOL: u16 = torajs_abi::Tag::Symbol as u16;
+const TAG_BIGINT: u16 = torajs_abi::Tag::BigInt as u16;
 
 /// `true` when the boxed value is an object per §7.2 Type(x).
 /// Immediates (numbers / bools / null / undefined / ShortStr) and

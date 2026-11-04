@@ -38,7 +38,7 @@ mod native;
 
 /// `__TORAJS_TAG_RESPONSE` — heap header type tag for Response.
 /// Matches torajs-value-drop's `value_drop_heap` dispatch on tag=9.
-pub const TAG_RESPONSE: u16 = 9;
+pub const TAG_RESPONSE: u16 = torajs_abi::Tag::Response as u16;
 
 /// Total Response heap block size in bytes.
 pub const RESPONSE_SIZE: usize = 24;

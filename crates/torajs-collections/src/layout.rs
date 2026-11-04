@@ -43,13 +43,13 @@ use core::ffi::c_void;
 
 /// `type_tag` value for Map heap blocks (matches `torajs_rc::Tag::Map`
 /// = 15; pre-rewrite `__TORAJS_TAG_MAP`).
-pub const TAG_MAP: u16 = 15;
+pub const TAG_MAP: u16 = torajs_abi::Tag::Map as u16;
 
 /// `type_tag` value for Set heap blocks (matches `torajs_rc::Tag::Set`
 /// = 19). Set heap layout is identical to Map (same `Map` struct), but
 /// gets its own type_tag so the AnyValue tag-walker can route to the
 /// `Set(N) {…}` printer instead of mis-printing as Map.
-pub const TAG_SET: u16 = 19;
+pub const TAG_SET: u16 = torajs_abi::Tag::Set as u16;
 
 /// ANY-slot tag values (mirror of `torajs_rc::AnySlotTag`).
 pub const ANY_NULL: u8 = 0;
@@ -62,13 +62,13 @@ pub const ANY_UNDEF: u8 = 5;
 /// `STR` heap type_tag — used by [`crate::hash`] and [`crate::eq`] to
 /// detect string keys for byte-content hashing / comparison vs the
 /// pointer-identity fallback for other heap types.
-pub const TAG_STR: u16 = 0;
+pub const TAG_STR: u16 = torajs_abi::Tag::Str as u16;
 
 /// `BigInt` heap type_tag (mirror of `torajs-bigint::layout::TAG_BIGINT`,
 /// narrow-ABI constant replication same as [`TAG_STR`]). BigInt keys
 /// compare by value under SameValueZero (§7.2.10), so [`crate::hash`] /
 /// [`crate::eq`] need the sign-and-magnitude layout below.
-pub const TAG_BIGINT: u16 = 10;
+pub const TAG_BIGINT: u16 = torajs_abi::Tag::BigInt as u16;
 
 /// Offset of the BigInt `sign` u32 (0 = non-negative, 1 = negative).
 pub const BIGINT_SIGN_OFF: usize = 8;

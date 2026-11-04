@@ -33,8 +33,8 @@ const ANY_TAG_HEAP: i64 = 4;
 const ANY_VALUE_NULL: i64 = 0x2;
 /// `crate::Tag` numeric values (stable ABI per the assert_eq! suite
 /// in `lib.rs`).
-const TAG_ARR: u16 = 2;
-const TAG_PROXY: u16 = 26;
+const TAG_ARR: u16 = torajs_abi::Tag::Arr as u16;
+const TAG_PROXY: u16 = torajs_abi::Tag::Proxy as u16;
 /// Proxy cell: `{ header:8 | target:8 | handler:8 }`.
 const PROXY_TARGET_OFF: usize = 8;
 const PROXY_HANDLER_OFF: usize = 16;

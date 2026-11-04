@@ -26,7 +26,7 @@ use torajs_rc::HeapHeader;
 
 /// `type_tag` for ArrIter heap blocks (matches `torajs_rc::Tag::ArrIter`
 /// = 17).
-pub const TAG_ARR_ITER: u16 = 17;
+pub const TAG_ARR_ITER: u16 = torajs_abi::Tag::ArrIter as u16;
 
 /// Iteration kind.
 pub const ARR_ITER_KEYS: u32 = 0;
@@ -114,7 +114,7 @@ unsafe extern "C" {
 
 /// `type_tag` for TypedArray heap blocks (mirror of
 /// `torajs_rc::Tag::TypedArray` = 28).
-const TAG_TYPEDARRAY: u16 = 28;
+const TAG_TYPEDARRAY: u16 = torajs_abi::Tag::TypedArray as u16;
 
 /// §23.2.5.1 — `%TypedArray%.prototype.values` returns the SAME
 /// Array Iterator arrays get, and CreateArrayIterator's own closure

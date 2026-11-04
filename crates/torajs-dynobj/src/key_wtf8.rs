@@ -24,7 +24,7 @@ const STR_DATA_OFF: usize = torajs_abi::str::STR_DATA_OFF;
 const HDR_TYPE_TAG_OFF: usize = 4;
 const HDR_FLAGS_OFF: usize = 6;
 /// torajs-rc `Tag::Symbol` mirror.
-const TAG_SYMBOL: u16 = 7;
+const TAG_SYMBOL: u16 = torajs_abi::Tag::Symbol as u16;
 /// torajs-str `STR_FLAG_IS_LATIN1` mirror.
 const STR_FLAG_IS_LATIN1: u16 = torajs_abi::str::STR_FLAG_IS_LATIN1;
 /// torajs-str `FLAG_SUBSTR_INLINE | FLAG_SUBSTR_VIEW` mirror — a

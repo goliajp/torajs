@@ -121,13 +121,13 @@ const DYNOBJ_HDR_FLAG_NULL_PROTO: u16 = torajs_abi::dynobj::DYNOBJ_HDR_FLAG_NULL
 
 // `torajs_rc::Tag` numeric values (stable ABI per assert_eq! suite
 // in `lib.rs`):
-const TAG_ARR: u16 = 2;
+const TAG_ARR: u16 = torajs_abi::Tag::Arr as u16;
 // The three primitives that live in heap cells. They carry a value,
 // not an object, so `in` rejects them the same way it rejects the
 // immediate primitives (see `require_object_rhs`).
-const TAG_STR: u16 = 0;
-const TAG_SYMBOL: u16 = 7;
-const TAG_BIGINT: u16 = 10;
+const TAG_STR: u16 = torajs_abi::Tag::Str as u16;
+const TAG_SYMBOL: u16 = torajs_abi::Tag::Symbol as u16;
+const TAG_BIGINT: u16 = torajs_abi::Tag::BigInt as u16;
 
 /// True when a property-KEY cell is a Symbol rather than a Str — the
 /// §6.1.7 key-domain split, read off the cell's own header `type_tag`.

@@ -97,13 +97,13 @@ type RecvClosureCb = unsafe extern "C" fn(env: *mut c_void, argc: i64, recv: i64
 /// `torajs_rc::Tag::Str`. Re-declared as a `u16` constant to keep
 /// this crate free of a torajs-rc dep (same independent-knowledge
 /// pattern `combinator.rs` uses for Array layout).
-pub(crate) const TAG_STR: u16 = 0;
+pub(crate) const TAG_STR: u16 = torajs_abi::Tag::Str as u16;
 
 /// Universal heap-header `type_tag` for class instances
 /// (`torajs_rc::Tag::Obj`). Same mirrored-constant convention as
 /// [`TAG_STR`]; the value also appears as
 /// `layout::ALLSETTLED_OBJ_TAG`.
-pub(crate) const TAG_OBJ: u16 = 1;
+pub(crate) const TAG_OBJ: u16 = torajs_abi::Tag::Obj as u16;
 
 /// `torajs_rc::FLAG_ERROR` — header bit 7, set on Error-derived
 /// class instances by ssa_lower's `__new_<C>` factory codegen. It

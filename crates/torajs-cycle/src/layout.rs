@@ -32,35 +32,35 @@ use core::ffi::c_void;
 
 /// Universal heap-header tag for class instances. Mirrors
 /// `__TORAJS_TAG_OBJ = 1` in runtime_cycle.c.
-pub const TAG_OBJ: u16 = 1;
+pub const TAG_OBJ: u16 = torajs_abi::Tag::Obj as u16;
 
 /// Universal heap-header tag for arrays. Mirrors
 /// `__TORAJS_TAG_ARR = 2`.
-pub const TAG_ARR: u16 = 2;
+pub const TAG_ARR: u16 = torajs_abi::Tag::Arr as u16;
 
 /// `torajs_rc::Tag::DynObj = 14` — the compact insertion-ordered
 /// dict (RFC 20260717-cycle-walk-dynobj blade 2).
-pub const TAG_DYNOBJ: u16 = 14;
+pub const TAG_DYNOBJ: u16 = torajs_abi::Tag::DynObj as u16;
 
 /// Primitive wrapper tags (`torajs_rc::Tag::{Number,String,Boolean}
 /// Wrapper` — RFC 20260717-cycle-walk-dynobj blade 3). Each carries
 /// a lazy expando props-dynobj pointer at
 /// [`WRAPPER_PROPS_OFF`], the wrapper's only walkable child.
-pub const TAG_NUMBER_WRAPPER: u16 = 21;
+pub const TAG_NUMBER_WRAPPER: u16 = torajs_abi::Tag::NumberWrapper as u16;
 /// See [`TAG_NUMBER_WRAPPER`].
-pub const TAG_STRING_WRAPPER: u16 = 22;
+pub const TAG_STRING_WRAPPER: u16 = torajs_abi::Tag::StringWrapper as u16;
 /// See [`TAG_NUMBER_WRAPPER`].
-pub const TAG_BOOLEAN_WRAPPER: u16 = 23;
+pub const TAG_BOOLEAN_WRAPPER: u16 = torajs_abi::Tag::BooleanWrapper as u16;
 /// See [`TAG_NUMBER_WRAPPER`]. `Object(Symbol())` carries an expando
 /// bag at the same offset its three siblings do and an owning `+1`
 /// on the inner Symbol cell, exactly like a StringWrapper.
-pub const TAG_SYMBOL_WRAPPER: u16 = 24;
+pub const TAG_SYMBOL_WRAPPER: u16 = torajs_abi::Tag::SymbolWrapper as u16;
 
 /// `Tag::Closure = 3` — env-first closure cell (RFC 20260717
 /// closure-env-cycle knife 3). Layout mirror of torajs-core
 /// `ssa_lower.rs` CLOSURE_* offsets: `{ hdr | fn_ptr@8 | drop_fn@16 |
 /// props@24 | boxed_entry@32 | trace_fn@40 | caps@48+ }`.
-pub const TAG_CLOSURE: u16 = 3;
+pub const TAG_CLOSURE: u16 = torajs_abi::Tag::Closure as u16;
 /// The synthesized `__env_drop_<fn>` pointer — collect_white's
 /// closure teardown delegates to it (every release helper it calls
 /// is NULL/NaN gated, so cleared cycle edges no-op).
