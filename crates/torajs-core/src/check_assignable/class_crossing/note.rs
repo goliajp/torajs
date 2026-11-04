@@ -26,14 +26,17 @@ use std::collections::HashMap;
 
 use super::{NOTES, TABLE, class_leaf, class_of, crossing};
 use crate::check::Type;
+use crate::check_assignable::class_open::slot;
 
 /// Note an admitted pairing that lets an instance of one class stand
 /// where another's is expected, directly or through a value of a named
 /// object type (every class filling its rows, and an object of no
-/// class); arrays and nullables are peeled pairwise first.
+/// class); arrays and nullables are peeled pairwise first, and two
+/// function types slot by slot.
 #[inline]
 pub(crate) fn note(to: &Type, from: &Type, class_structs: &HashMap<String, Type>) {
-    if class_leaf(to) && object_leaf(from) {
+    let functions = matches!((to, from), (Type::Function(..), Type::Function(..)));
+    if functions || (class_leaf(to) && object_leaf(from)) {
         note_pair(to, from, (class_structs, Lay::Leading, in_slot()));
     }
 }
@@ -44,6 +47,7 @@ pub(crate) fn note_cast(to: &Type, from: &Type, class_structs: &HashMap<String, 
     if class_leaf(to) && object_leaf(from) {
         note_pair(to, from, (class_structs, Lay::Unknown, in_slot()));
     }
+    crate::check_assignable::class_open::note_open(to, from, Some(class_structs));
 }
 
 thread_local! {
@@ -197,6 +201,9 @@ fn note_pair(to: &Type, from: &Type, how: How<'_>) {
         // a cast of a nullable value (`m.get(k) as N`) stands for the
         // value it holds when it is not null
         (t, Type::Nullable(f)) => return note_pair(t, f, how),
+        (Type::Function(tps, tr), Type::Function(fps, fr)) => {
+            return note_fn((tps, tr), (fps, fr), how);
+        }
         _ => {}
     }
     if !class_leaf(to) || !object_leaf(from) {
@@ -228,6 +235,7 @@ fn note_pair(to: &Type, from: &Type, how: How<'_>) {
         _ => return,
     };
     if !sources.is_empty() {
+        super::sigs::note(&table, to, &sources);
         note_crossing(to, sources);
     }
 }
@@ -247,6 +255,15 @@ fn note_crossing(to: &str, sources: impl IntoIterator<Item = String>) {
 /// object type keeps its fields where its own readers expect them.
 pub(crate) fn reorders_both_ways(to: &Type, from: &Type) -> bool {
     declared(to) && declared(from)
+}
+
+/// A `from` called where a `to` is expected takes what `to`'s parameters
+/// take, and gives back what its own return type holds.
+fn note_fn((tps, tr): (&[Type], &Type), (fps, fr): (&[Type], &Type), how: How<'_>) {
+    let n = tps.len().max(fps.len());
+    let slots = (0..n).map_while(|i| Some((slot(tps, i)?, slot(fps, i)?)));
+    slots.for_each(|(t, f)| note_pair(f, t, how));
+    note_pair(tr, fr, how);
 }
 
 /// The name a value of the named object type `from` is noted under when

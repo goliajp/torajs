@@ -27,7 +27,7 @@ mod fixpoint;
 mod hidden_any;
 pub(crate) mod shadowed_reads;
 
-use fixpoint::{check_to_fixpoint, fixpoint_hidden};
+use fixpoint::{begin_rounds, check_to_fixpoint, fixpoint_hidden};
 
 pub fn check(ast: &Ast) -> Result<GenericCallSites, String> {
     check_with_types(ast).map(|(g, _)| g)
@@ -124,9 +124,7 @@ fn check_round(
     shadowed: &ShadowedNames,
     then_open: bool,
 ) -> Result<Round, Refused> {
-    crate::iface_witness::begin_round();
-    crate::check_assignable::class_crossing::begin_round();
-    crate::check_type_of_call_callback_subtype::void_widen::begin_round();
+    begin_rounds(ast);
     let mut c = fixpoint_hidden(ast, hidden, shadowed, then_open);
     // typed 覆盖率读数(`TORAJS_TYPED_CENSUS=1` 下才打)。在错误分支
     // 提前返回**之前**算 —— 一次被拒的编译同样要有读数,否则 `refused`
@@ -163,7 +161,7 @@ fn check_round(
     // which no run over the generic program did: a read that would
     // answer otherwise under them asks for a round seeded with them
     let found = &mono.mono_ast.accessor_field_names.shadowed.found;
-    if c.shadowed_reads.would_retype(found) {
+    if c.shadowed_reads.would_retype(found, &ast.class_parents) {
         let mut seed = std::mem::take(&mut c.shadowed_reads).names;
         seed.extend(found.clone());
         return check_round(ast, hidden, &seed, then_open);

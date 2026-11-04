@@ -63,7 +63,7 @@ pub(super) fn arg_admitted(
     if let Some(fits) = crate::iface_witness::class_admit(param_ty, arg_ty) {
         return fits;
     }
-    // an array method's element parameter, as the receiver names it
+    // an array method's element or callback parameter, as the receiver names it
     let written =
         crate::check_assignable::class_crossing::written_param(checker, ast, *callee, param_ty);
     let class_param = written.as_ref().unwrap_or(param_ty);

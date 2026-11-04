@@ -36,6 +36,7 @@ use names::Names;
 pub use shadowed::ShadowedNames;
 pub use slot_kind::SlotKind;
 
+pub(crate) mod classed;
 mod names;
 mod shadowed;
 mod slot_kind;
@@ -75,7 +76,8 @@ impl AccessorFieldNames {
             let out = cast_reach(ast, expr_types, resolve, &optional_number, &mut names);
             ast.accessor_field_names.shadowed.cast_leaves_members_out = out;
         }
-        ast.accessor_field_names.shadowed.shadow = Names::reach(names.all_unknown, names.unknown);
+        let unknown = names.unknown_names().cloned().collect();
+        ast.accessor_field_names.shadowed.shadow = Names::reach(names.all_unknown, unknown);
         ast.accessor_field_names.shadowed.shadow_number =
             Names::reach(names.all_number, names.number);
     }
@@ -98,9 +100,8 @@ fn cast_reach(
     // is a cast too; the names it adds are optional `number`
     // members, which may name a layout field of another type
     loop {
-        let reached = |k: &str| {
-            names.all_unknown || names.unknown.contains(k) || ast.accessor_field_names.may(k)
-        };
+        let reached =
+            |k: &str| names.all_unknown || names.reaches(k) || ast.accessor_field_names.may(k);
         let conv = super::cast_targets::converted_fields(
             ast,
             expr_types,
@@ -195,7 +196,7 @@ fn writes<'a>(
                 names.delete(hit);
             }
         }
-        let added: Vec<&String> = (names.unknown.iter())
+        let added: Vec<&String> = (names.unknown_names())
             .filter(|n| !unknown.contains(*n))
             .collect();
         redo = (0..sites.len())

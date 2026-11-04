@@ -37,6 +37,16 @@ pub(crate) fn held(
     held
 }
 
+/// The crossings noted so far this round.
+pub(crate) fn noted() -> BTreeMap<String, BTreeSet<String>> {
+    NOTES.with(|n| n.borrow().crossings.clone())
+}
+
+/// How many crossings were noted so far this round.
+pub(crate) fn noted_size() -> usize {
+    NOTES.with(|n| n.borrow().crossings.values().map(BTreeSet::len).sum())
+}
+
 /// Whether a receiver typed `recv` may hold an instance whose class
 /// chain declares no method `m`.
 pub(crate) fn misses_body(recv: &Type, m: &str) -> bool {

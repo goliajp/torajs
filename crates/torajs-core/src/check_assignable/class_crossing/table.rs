@@ -19,11 +19,18 @@ fn build(ast: &crate::ast::Ast) -> Table {
         .collect();
     let mut methods: HashMap<String, HashSet<String>> = HashMap::new();
     let mut members: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut sigs: super::sigs::Sigs = HashMap::new();
     let enter = |to: &mut HashMap<String, HashSet<String>>, c: &str, m: &str| {
         to.entry(c.to_string()).or_default().insert(m.to_string());
     };
     for s in &ast.stmts {
-        let crate::ast::Stmt::FnDecl { name, params, .. } = s else {
+        let crate::ast::Stmt::FnDecl {
+            name,
+            params,
+            return_type,
+            ..
+        } = s
+        else {
             continue;
         };
         let Some(rest) = name.strip_prefix("__cm_") else {
@@ -37,6 +44,10 @@ fn build(ast: &crate::ast::Ast) -> Table {
             .or_else(|| split_class_method(ast, rest));
         match split {
             Some((c, m, true)) => {
+                let sig = super::sigs::of(params, return_type);
+                sigs.entry(c.to_string())
+                    .or_default()
+                    .insert(m.to_string(), sig);
                 enter(&mut methods, c, m);
                 enter(&mut members, c, m);
             }
@@ -70,6 +81,7 @@ fn build(ast: &crate::ast::Ast) -> Table {
         hidden,
         parents: ast.class_parents.clone(),
         builtin_below,
+        sigs,
     }
 }
 

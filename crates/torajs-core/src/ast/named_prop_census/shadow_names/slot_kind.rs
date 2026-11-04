@@ -5,7 +5,7 @@ use crate::check::{Lit, Type};
 /// What a member's slot holds as it is: a value of that kind written
 /// through the any lane lands in the slot (`struct_data_field_set`), a
 /// value of any other kind in the sidecar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SlotKind {
     Number,
     String,

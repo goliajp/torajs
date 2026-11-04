@@ -260,6 +260,7 @@ fn shallow_inner(to: &Type, from: &Type) -> bool {
 }
 
 pub(crate) mod class_crossing;
+pub(crate) mod class_open;
 mod declared_order;
 mod flow;
 mod fn_slot;

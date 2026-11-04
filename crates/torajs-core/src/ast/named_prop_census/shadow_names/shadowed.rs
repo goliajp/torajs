@@ -4,6 +4,7 @@
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
+use super::classed;
 use super::names::Names;
 use super::{ProgramWrites, SlotKind, writes};
 use crate::ast::{Ast, ExprId};
@@ -28,6 +29,11 @@ pub struct ShadowedNames {
     pub deleted: HashSet<String>,
     /// Whether some delete may remove any name (a computed key).
     pub deleted_all: bool,
+    /// Written a value of any kind by a typed store into an instance of
+    /// a class, by the class (`classed`).
+    pub classed: classed::Classed,
+    /// What may stand behind a class type, as the checker noted it.
+    pub(crate) admitted: classed::Admitted,
 }
 
 impl ShadowedNames {
@@ -58,6 +64,7 @@ impl ShadowedNames {
                 .cloned()
                 .collect()
         };
+        let (classed, admitted) = classed::of(&names.classed);
         ShadowedNames {
             unknown: user(&names.any),
             number: user(&names.number),
@@ -65,6 +72,8 @@ impl ShadowedNames {
             boolean: user(&names.boolean),
             deleted: user(&names.deleted),
             deleted_all: names.all_deleted,
+            classed,
+            admitted,
         }
     }
 
@@ -75,6 +84,8 @@ impl ShadowedNames {
             && self.boolean.is_subset(&other.boolean)
             && self.deleted.is_subset(&other.deleted)
             && (!self.deleted_all || other.deleted_all)
+            && self.classed.is_subset(&other.classed)
+            && self.admitted.is_subset(&other.admitted)
     }
 
     pub fn extend(&mut self, other: ShadowedNames) {
@@ -84,6 +95,8 @@ impl ShadowedNames {
         self.boolean.extend(other.boolean);
         self.deleted.extend(other.deleted);
         self.deleted_all |= other.deleted_all;
+        self.classed.extend(other.classed);
+        self.admitted.extend(other.admitted);
     }
 
     /// Whether the member `name`, whose slot is a `slot` one, may hold a
@@ -92,6 +105,17 @@ impl ShadowedNames {
     /// generates, which casts what the protocol hands it; its reads keep
     /// their type and their guard.
     pub fn may_mistype(&self, name: &str, slot: SlotKind) -> bool {
+        self.mistypes(name, slot, &|_| true)
+    }
+
+    /// [`ShadowedNames::may_mistype`], counting the stores keyed by a
+    /// class `meets` picks.
+    pub(super) fn mistypes(
+        &self,
+        name: &str,
+        slot: SlotKind,
+        meets: &dyn Fn(&str) -> bool,
+    ) -> bool {
         if slot == SlotKind::Accessor {
             return !name.starts_with("__") && (self.deleted_all || self.deleted.contains(name));
         }
@@ -100,6 +124,7 @@ impl ShadowedNames {
             && (self.unknown.contains(name)
                 || other(SlotKind::Number, &self.number)
                 || other(SlotKind::String, &self.string)
-                || other(SlotKind::Boolean, &self.boolean))
+                || other(SlotKind::Boolean, &self.boolean)
+                || self.classed.of_name(name).any(meets))
     }
 }

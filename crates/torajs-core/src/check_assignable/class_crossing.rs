@@ -21,8 +21,9 @@ use crate::check::Type;
 mod demote;
 mod elem;
 mod note;
+mod sigs;
 mod table;
-pub(crate) use demote::{alt_method, held, misses_body, stale};
+pub(crate) use demote::{alt_method, held, misses_body, noted, noted_size, stale};
 pub(crate) use elem::{class_pair, written_param};
 pub(crate) use note::{
     behind_object, declared, declared_leaf, in_slot, note, note_anywhere, note_cast, object_leaf,
@@ -45,6 +46,8 @@ pub struct Table {
     /// classes below a builtin (`extends Error`), whose inherited
     /// members this table does not list
     builtin_below: HashSet<String>,
+    /// the signature of each method a call can name, by class
+    sigs: sigs::Sigs,
 }
 
 #[derive(Debug, Default, Clone)]
