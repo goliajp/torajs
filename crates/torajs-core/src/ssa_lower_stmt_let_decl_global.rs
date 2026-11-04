@@ -32,20 +32,26 @@ pub(crate) fn try_lower_global_let(
     type_ann: Option<&String>,
     init: ExprId,
 ) -> bool {
-    if !ctx.is_main_fn {
-        return false;
-    }
-    // Only a TOP-LEVEL declaration is the global's own (`scope_stack`
-    // holds the function frame alone there); a `let` of the same name
-    // inside a block / catch / loop body is a distinct binding
-    // (§14.3.1), and taking it here wrote the block's value into the
-    // global slot — `var e: any = 1; { let e = "blk" } e` answered
-    // "blk" (rotation 636; the `.cts` gate met it through the
-    // global-var cell, which binds every top-level `var`).
-    if ctx.scope_stack.len() > 1 {
+    if global_home(ctx, name).is_none() {
         return false;
     }
     lower_global_init(ctx, name, type_ann, init)
+}
+
+/// The slot type of the data global the declaration of `name` being
+/// lowered binds, `None` when it binds a local. Only a TOP-LEVEL
+/// declaration of the main function is the global's own
+/// (`scope_stack` holds the function frame alone there); a `let` of
+/// the same name inside a block / catch / loop body is a distinct
+/// binding (§14.3.1), and taking it here wrote the block's value into
+/// the global slot — `var e: any = 1; { let e = "blk" } e` answered
+/// "blk" (rotation 636; the `.cts` gate met it through the global-var
+/// cell, which binds every top-level `var`).
+pub(crate) fn global_home(ctx: &LowerCtx, name: &str) -> Option<Type> {
+    if !ctx.is_main_fn || ctx.scope_stack.len() > 1 {
+        return None;
+    }
+    ctx.globals.get(name).copied()
 }
 
 /// The store a top-level data global's initialization makes, wherever
@@ -133,6 +139,16 @@ pub(crate) fn lower_global_init(
     } else {
         init_val
     };
+    store_init(ctx, name, slot_ty, coerced);
+    true
+}
+
+/// The store of the owned value `coerced`, of the slot's own type
+/// `slot_ty`, that initializes the data global `name` at its
+/// declaration. A lane that builds a declaration's value in its own way
+/// (`JSON.parse` into the annotated type) binds it here when the
+/// declaration is the global's: every function body reads the slot.
+pub(crate) fn store_init(ctx: &mut LowerCtx, name: &str, slot_ty: Type, coerced: Operand) {
     // RFC 20260707 chunk 627 — a typed array stored into an Arr<Any>
     // global slot (T-11 widen) marks the block's elem kind for the
     // kind-aware Arr<Any> readers (621 let-decl general-path mirror;
@@ -151,7 +167,6 @@ pub(crate) fn lower_global_init(
         InstKind::Store(coerced, Operand::Value(ptr), 0),
     );
     emit_script_global_var_bind(ctx, name, slot_ty, ptr, BindSite::Declaration);
-    true
 }
 
 /// A module namespace binding's object gets its §10.4.6 exotic
