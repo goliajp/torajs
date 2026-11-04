@@ -12,21 +12,24 @@ use crate::ssa_lower::LowerCtx;
 /// Emit an O(n log n) sort through a runtime helper when one takes the
 /// comparator: a census comparator (one read out of a slot that took an
 /// `any` value, which may have no entry word to jump to) through
-/// [`super::boxed::emit_boxed_cmp_sort`], any other through
-/// [`try_emit_cb_helper`].
+/// [`super::boxed::emit_boxed_cmp_sort`] when it reads the receiver's
+/// slots as they are, any other through [`try_emit_cb_helper`].
 /// Returns `true` when a helper call was emitted — the caller then
 /// skips the inline fallback.
 pub(super) fn try_emit_sort_helper(
     ctx: &mut LowerCtx<'_>,
     cmp_val: &Option<Operand>,
     cmp_ty: &Option<Type>,
-    args: &[ExprId],
+    (args, obj): (&[ExprId], ExprId),
     elem_ty: Type,
     arr_ptr: ValueId,
 ) -> bool {
     if let (Some(cv), Some(t), Some(&a0)) = (cmp_val, cmp_ty, args.first())
         && crate::ssa_lower_call_arr_ho::cb_face::census_callback(ctx, a0, *t)
     {
+        if !super::boxed::admits(ctx, obj, elem_ty) {
+            return false;
+        }
         super::boxed::emit_boxed_cmp_sort(ctx, arr_ptr, *cv, elem_ty);
         return true;
     }
