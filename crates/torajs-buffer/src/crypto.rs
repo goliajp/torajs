@@ -6,13 +6,15 @@
 //! other behaviour this crate borrows.
 //!
 //! Web Crypto raises a `TypeMismatchError` / `QuotaExceededError`
-//! DOMException for the two rejections. The runtime has no
-//! DOMException, so both are a TypeError here.
+//! DOMException for the two rejections of a view. The DOMException
+//! class lives in the program (injected TypeScript), so the fill kernel
+//! answers which rejection it was and the method around it throws.
 
 use core::ffi::c_char;
 
 use torajs_anyvalue::nanbox::{AnyValue, as_void_ptr};
 
+use crate::dataview::is_dataview;
 use crate::typedarray::{Kind, is_typedarray, kind_of, resolve};
 
 unsafe extern "C" {
@@ -49,37 +51,46 @@ pub fn uuid_v4_text(mut bytes: [u8; 16]) -> [u8; 36] {
     out
 }
 
+/// What [`__torajs_crypto_random_fill`] answers: the view was filled
+/// (or left alone, or a TypeError is pending).
+pub const FILLED: i64 = 0;
+/// An ArrayBufferView whose element type is not an integer one: the
+/// caller throws a `TypeMismatchError` DOMException.
+pub const TYPE_MISMATCH: i64 = 1;
+/// More than [`QUOTA`] bytes: the caller throws a `QuotaExceededError`
+/// DOMException.
+pub const QUOTA_EXCEEDED: i64 = 2;
+
 /// §10.1.1 `getRandomValues(array)`: fills the view in place. The
 /// method around it answers the argument itself, so the kernel answers
-/// nothing. A view whose buffer is detached has no bytes and is left
-/// untouched.
+/// only which step rejected the view. A value that is not an
+/// ArrayBufferView at all fails the WebIDL conversion of the argument
+/// and is a TypeError raised here. A view whose buffer is detached has
+/// no bytes and is left untouched.
 ///
 /// # Safety
 /// `view` is a live AnyValue (borrowed).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_crypto_random_fill(view: AnyValue) {
+pub unsafe extern "C" fn __torajs_crypto_random_fill(view: AnyValue) -> i64 {
     unsafe {
         if !is_typedarray(view) {
+            if is_dataview(view) {
+                return TYPE_MISMATCH;
+            }
             __torajs_throw_type_error(
-                c"crypto.getRandomValues: the argument is not an integer typed array".as_ptr(),
+                c"crypto.getRandomValues: the argument is not an ArrayBufferView".as_ptr(),
             );
-            return;
+            return FILLED;
         }
         let ptr = as_void_ptr(view);
         let kind = kind_of(ptr);
         if !is_integer_kind(kind) {
-            __torajs_throw_type_error(
-                c"crypto.getRandomValues: the argument is not an integer typed array".as_ptr(),
-            );
-            return;
+            return TYPE_MISMATCH;
         }
         if let Some((base, len)) = resolve(ptr) {
             let bytes = len * kind.element_size();
             if bytes > QUOTA {
-                __torajs_throw_type_error(
-                    c"crypto.getRandomValues: the view is larger than 65536 bytes".as_ptr(),
-                );
-                return;
+                return QUOTA_EXCEEDED;
             }
             if __torajs_entropy_fill(base, bytes as u64) != 0 {
                 __torajs_throw_type_error(
@@ -87,6 +98,7 @@ pub unsafe extern "C" fn __torajs_crypto_random_fill(view: AnyValue) {
                 );
             }
         }
+        FILLED
     }
 }
 

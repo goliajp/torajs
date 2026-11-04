@@ -1,5 +1,6 @@
 //! The two kernel calls behind the injected `crypto` object
-//! (`ast::inject_crypto`): `__torajs_crypto_random_fill(view)` and
+//! (`ast::inject_crypto_and_dom_exception`):
+//! `__torajs_crypto_random_fill(view)` and
 //! `__torajs_crypto_random_uuid()`. Routed here from the synthesized-
 //! name dispatch in `ssa_lower_call_class_synth`.
 //!
@@ -18,12 +19,13 @@ use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 pub(crate) const RANDOM_FILL: &str = "__torajs_crypto_random_fill";
 pub(crate) const RANDOM_UUID: &str = "__torajs_crypto_random_uuid";
 
-/// The checker's type of each kernel name: the fill answers nothing
-/// (the method around it answers its own argument), the UUID a string.
+/// The checker's type of each kernel name: the fill answers which
+/// step rejected the view (the method around it throws the
+/// DOMException and answers its own argument), the UUID a string.
 pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
     use crate::check::Type as T;
     match name {
-        RANDOM_FILL => Some(T::Function(vec![T::Any], Box::new(T::Void))),
+        RANDOM_FILL => Some(T::Function(vec![T::Any], Box::new(T::Number))),
         RANDOM_UUID => Some(T::Function(vec![], Box::new(T::String))),
         _ => None,
     }
@@ -36,9 +38,9 @@ pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut HashMap<Str
     if !used {
         return;
     }
-    // the view borrowed, nothing answered; a rejected view leaves a
-    // pending TypeError
-    declare_intrinsic(module, fn_table, RANDOM_FILL, &[Type::Any], Type::Void);
+    // the view borrowed, the rejection status answered; a value that
+    // is no view at all leaves a pending TypeError
+    declare_intrinsic(module, fn_table, RANDOM_FILL, &[Type::Any], Type::I64);
     // an owned Str
     declare_intrinsic(module, fn_table, RANDOM_UUID, &[], Type::Str);
 }
@@ -52,18 +54,20 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
 }
 
 /// The view goes in borrowed (boxed when its static type is not any)
-/// and nothing comes back; a view the kernel rejects leaves a pending
-/// TypeError.
+/// and the rejection status comes back; a value that is no view at all
+/// leaves a pending TypeError.
 fn lower_random_fill(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
     let [arg] = args else { return None };
     let ops = crate::ssa_lower_new::lower_borrowed_any_pair(ctx, std::slice::from_ref(arg));
     let view = ops[0].0;
     let cur_block = ctx.cur_block;
     let f = ctx.fn_table[RANDOM_FILL];
-    ctx.f.append_void(cur_block, InstKind::Call(f, vec![view]));
+    let status = ctx
+        .f
+        .append_inst(cur_block, InstKind::Call(f, vec![view]), Type::I64, None);
     crate::ssa_lower_new::release_borrowed_any_pair(ctx, ops);
     ctx.emit_throw_check(None);
-    Some(Operand::ConstI64(0))
+    Some(Operand::Value(status))
 }
 
 fn lower_random_uuid(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {

@@ -102,6 +102,9 @@ const TOF: u8 = 1 << 5;
 /// global keeps the loud reject, since its bare read resolves through
 /// lanes with no object-backed twin.
 const STAND: u8 = 1 << 6;
+/// A WinterTC name the program gets as injected TypeScript, only when
+/// it reads the name: `globalThis.<name>` reads the bare name.
+const INJ: u8 = 1 << 7;
 
 const fn g(name: &'static str, layer: Layer, kind: Kind, asks: u8) -> Global {
     let i = index_of(name);
@@ -248,7 +251,8 @@ globals! {
     g("performance", WebMin(EVERY), Ns, OBJ | UNCAP | TOF),
     g("queueMicrotask", WebMin(EVERY), Func, KNOWN | UNCAP),
     g("fetch", WebMin(OS_HOSTS), Func, KNOWN),
-    g("crypto", WebMin(OS_HOSTS), Ns, 0),
+    g("crypto", WebMin(OS_HOSTS), Ns, INJ),
+    g("DOMException", WebMin(EVERY), Ctor, INJ),
     // host
     g("process", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
     g("Bun", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
@@ -268,6 +272,12 @@ pub(crate) fn ns_object(name: &str) -> Option<&'static str> {
 
 pub(crate) fn is_known_builtin_global(name: &str) -> bool {
     row_with(name, KNOWN).is_some()
+}
+
+/// Whether the program gets `name` as injected TypeScript, only when
+/// it reads the name.
+pub(crate) fn is_injected_global(name: &str) -> bool {
+    row_with(name, INJ).is_some()
 }
 
 /// The table's own spelling of `name` when it is a global object whose
@@ -331,7 +341,7 @@ mod tests {
 
     #[test]
     fn every_row_is_found_under_its_own_name() {
-        assert_eq!(NAMES.len(), 67);
+        assert_eq!(NAMES.len(), 68);
         for (i, r) in TABLE.iter().enumerate() {
             assert_eq!(r.name(), NAMES[i]);
             assert!(std::ptr::eq(row(r.name()).unwrap(), r), "{}", r.name());

@@ -102,10 +102,10 @@ pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
     if name == "__torajs_arguments_callee" {
         return true;
     }
-    // The injected `crypto` object's kernels record a TypeError (a
-    // rejected view, the entropy source failing). Without this bit the
-    // method around them is judged never-throwing and the caller's
-    // `catch` misses the throw.
+    // The injected `crypto` object's kernels record a TypeError (an
+    // argument that is no ArrayBufferView, the entropy source failing).
+    // Without this bit the method around them is judged never-throwing
+    // and the caller's `catch` misses the throw.
     if name == crate::ssa_lower_call_class_synth::crypto::RANDOM_FILL
         || name == crate::ssa_lower_call_class_synth::crypto::RANDOM_UUID
     {

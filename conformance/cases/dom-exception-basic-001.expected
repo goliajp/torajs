@@ -1,0 +1,23 @@
+AbortError stopped 20
+true true
+[object DOMException]
+AbortError: stopped
+"Error" "" 0
+Error only a message 0
+NotARealName 0
+IndexSizeError 1
+NotFoundError 8
+NotSupportedError 9
+InvalidStateError 11
+SyntaxError 12
+SecurityError 18
+NetworkError 19
+QuotaExceededError 22
+TimeoutError 23
+DataCloneError 25
+TypeMismatchError 17
+InvalidAccessError 15
+EncodingError 0
+NotAllowedError 0
+true TimeoutError too slow 23
+dom NotFoundError 8

@@ -2,22 +2,28 @@
 //! and `randomUUID`, as a TypeScript class over two runtime kernels
 //! (`ssa_lower_call_class_synth::crypto`).
 //!
-//! Gated on the name: only a program with a free read of `crypto` gets
-//! the object. A read of a binding the program declares itself (at the
-//! top level, a `var` hoisted out of a block, a parameter, a catch
-//! binding, a local) is not one. A target whose profile has no OS
+//! Gated on the name: only a program with a free read of `crypto` (or
+//! a read of `globalThis.crypto`) gets the object. A read of a binding
+//! the program declares itself (at the top level, a `var` hoisted out
+//! of a block, a parameter, a catch binding, a local) is not one. A target whose profile has no OS
 //! (freestanding) gets nothing either, so a read there stays the
 //! `error[host]` diagnostic the checker gives every host global.
 
-use super::{Ast, Expr, Stmt, toplevel_binds};
+use super::{Ast, Stmt, toplevel_binds};
 use crate::check_type_of_ident::host_names;
 
-const NAME: &str = "crypto";
+pub(super) const NAME: &str = "crypto";
 
 const SRC: &str = r#"
 class __Crypto {
   getRandomValues<T>(__array: T): T {
-    __torajs_crypto_random_fill(__array);
+    const __status: number = __torajs_crypto_random_fill(__array);
+    if (__status === 1) {
+      throw __DOMException_new("The data argument must be an integer-type TypedArray", "TypeMismatchError");
+    }
+    if (__status === 2) {
+      throw __DOMException_new("The requested length exceeds 65,536 bytes", "QuotaExceededError");
+    }
     return __array;
   }
   randomUUID(): string {
@@ -27,25 +33,30 @@ class __Crypto {
 const crypto: __Crypto = new __Crypto();
 "#;
 
-/// Some read of `crypto` resolves past every scope of the program. The
-/// arena scan answers the common case (no such identifier) without the
-/// scoped walk; `toplevel_binds` also sees through `export`, which the
-/// walk's own top-level hoisting does not.
+/// Some read of `crypto` resolves past every scope of the program;
+/// `toplevel_binds` also sees through `export`, which the walk's own
+/// top-level hoisting does not.
 fn read_free(ast: &Ast) -> bool {
-    let named = (ast.exprs.iter()).any(|e| matches!(e, Expr::Ident(n) if n == NAME));
-    named
-        && !toplevel_binds(ast, NAME)
-        && (super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter()).any(|n| n == NAME)
+    !toplevel_binds(ast, NAME)
+        && (super::injected_globals::reads_through_global_object(ast, NAME)
+            || (super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter())
+                .any(|n| n == NAME))
 }
 
-pub fn inject_crypto(ast: &mut Ast) {
-    if !read_free(ast) || !host_names::available(NAME, host_names::profile(ast)) {
-        return;
+/// Run only for a program that spells `crypto` (the entry scan of
+/// `injected_globals`); answers whether the object was injected.
+#[inline(never)]
+pub(super) fn inject(ast: &mut Ast) -> bool {
+    if !host_names::available(NAME, host_names::profile(ast)) || !read_free(ast) {
+        return false;
     }
-    let tokens = crate::lexer::tokenize(SRC).expect("crypto lex");
+    let src = super::injected_globals::with_global_property(ast, SRC, NAME);
+    let tokens = crate::lexer::tokenize(&src).expect("crypto lex");
     let expr_base = ast.exprs.len();
     let type_ann_base = ast.type_ann_spans.len();
-    let offset = crate::parser::parse_into(SRC, &tokens, ast).expect("crypto parse");
+    let spelled = super::injected_globals::program_spells_declare(ast);
+    let offset = crate::parser::parse_into(&src, &tokens, ast).expect("crypto parse");
+    super::injected_globals::unrecord_declare(ast, spelled);
     // The parsed spans index this source, not the program's — every
     // consumer slices `ast.source` with them, so they take the (0,0)
     // "no user source" sentinel.
@@ -63,11 +74,12 @@ pub fn inject_crypto(ast: &mut Ast) {
     // statement reads it.
     let injected: Vec<Stmt> = ast.stmts.split_off(offset);
     ast.stmts.splice(0..0, injected);
+    true
 }
 
 #[cfg(test)]
 mod tests {
-    use super::inject_crypto;
+    use super::inject;
     use crate::ast::{Ast, toplevel_binds};
     use crate::{lexer, parser};
 
@@ -78,7 +90,7 @@ mod tests {
         ast.host_target =
             triple.map(|t| torajs_target::TargetSpec::lookup(t).expect("a triple of the table"));
         let before = ast.stmts.len();
-        inject_crypto(&mut ast);
+        inject(&mut ast);
         let class = toplevel_binds(&ast, "__Crypto");
         (before, ast.stmts.len(), class)
     }
