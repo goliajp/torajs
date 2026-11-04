@@ -7,9 +7,11 @@ pub use super::named_prop_census::accessor_names::AccessorFieldNames;
 use super::*;
 pub mod declared_faces;
 mod desugar_wrappers;
+mod dict_site;
 pub mod field_modifiers;
 pub mod optional_members;
 pub use desugar_wrappers::*;
+pub use dict_site::DictSite;
 
 #[derive(Debug, Clone, Default)]
 pub struct Ast {
@@ -1756,18 +1758,4 @@ pub struct Ast {
     /// Every index signature and `Record<K, V>` the parser read, for
     /// the checker's diagnostics on its key and named members.
     pub dict_sites: Vec<DictSite>,
-}
-
-/// An index signature or a `Record<K, V>` as written: source text and
-/// byte offsets of the key, the value and each named member beside it.
-#[derive(Debug, Clone)]
-pub struct DictSite {
-    pub record: bool,
-    pub key_at: u32,
-    pub key: String,
-    pub key_src: String,
-    pub value: String,
-    pub value_src: String,
-    /// `(name, annotation, annotation source, name offset)`.
-    pub members: Vec<(String, String, String, u32)>,
 }
