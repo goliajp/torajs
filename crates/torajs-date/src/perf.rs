@@ -135,6 +135,11 @@ fn process_start_ms() -> Option<f64> {
         }
         ticks = ticks.checked_mul(10)?.checked_add(u64::from(d - b'0'))?;
     }
+    // no process starts at the boot instant: a zero start is the kernel
+    // not answering, as qemu-user's synthesized /proc/self/stat does
+    if ticks == 0 {
+        return None;
+    }
     let boot_ms = clock_ms(CLOCK_REALTIME)? - clock_ms(CLOCK_BOOTTIME)?;
     Some(boot_ms + ticks as f64 * 1000.0 / USER_HZ as f64)
 }
