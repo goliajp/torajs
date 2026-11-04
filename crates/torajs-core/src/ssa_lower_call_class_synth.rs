@@ -47,6 +47,7 @@ use crate::ssa_lower_call_class_synth_reify_computed as reify_computed;
 
 mod class_ref;
 pub(crate) mod crypto;
+pub(crate) mod process_env;
 // r682 file-size split — the two `arguments`-object synthesis calls
 // moved to a sibling. They were lodgers here: this file's own doc
 // says "Four arms share the same shape", and the arguments pair is
@@ -135,6 +136,7 @@ pub(crate) fn try_lower(
             crate::ssa_lower_call_error_magic::try_lower_error_stack(ctx, args)
         }
         n @ (crypto::RANDOM_FILL | crypto::RANDOM_UUID) => crypto::try_lower(ctx, n, args),
+        process_env::ENV_PAIRS => process_env::try_lower(ctx, args),
         // RFC 20260820-ctor-return-override — the §10.2.2 step 13
         // family lives in the `_ctorret` sibling.
         n if n.starts_with("__torajs_ctor_ret_") || n == crate::ast::new_target_param::REGISTER => {

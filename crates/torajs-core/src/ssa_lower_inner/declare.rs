@@ -60,5 +60,7 @@ pub(super) fn declare_intrinsic_batches(
     }
     // the `crypto` object's kernels, only where the program calls them
     crate::ssa_lower_call_class_synth::crypto::declare(ast, module, fn_table);
+    // the `process.env` object's kernel, only where the program builds it
+    crate::ssa_lower_call_class_synth::process_env::declare(ast, module, fn_table);
     (init_a, init_b, init_c, init_d)
 }
