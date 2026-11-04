@@ -9,9 +9,32 @@ use crate::ast::{BinOp, Expr, ExprId, Stmt};
 use crate::ssa::{BlockId, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
+/// Emit an O(n log n) sort through a runtime helper when one takes the
+/// comparator: a census comparator (one read out of a slot that took an
+/// `any` value, which may have no entry word to jump to) through
+/// [`super::boxed::emit_boxed_cmp_sort`], any other through
+/// [`try_emit_cb_helper`].
+/// Returns `true` when a helper call was emitted — the caller then
+/// skips the inline fallback.
+pub(super) fn try_emit_sort_helper(
+    ctx: &mut LowerCtx<'_>,
+    cmp_val: &Option<Operand>,
+    cmp_ty: &Option<Type>,
+    args: &[ExprId],
+    elem_ty: Type,
+    arr_ptr: ValueId,
+) -> bool {
+    if let (Some(cv), Some(t), Some(&a0)) = (cmp_val, cmp_ty, args.first())
+        && crate::ssa_lower_call_arr_ho::cb_face::census_callback(ctx, a0, *t)
+    {
+        super::boxed::emit_boxed_cmp_sort(ctx, arr_ptr, *cv, elem_ty);
+        return true;
+    }
+    try_emit_cb_helper(ctx, cmp_val, cmp_ty, args, elem_ty, arr_ptr)
+}
+
 /// Emit the `__torajs_arr_sort_cb` helper call when the comparator
-/// is eligible (see [`sort_helper_mode`]). Returns `true` when the
-/// call was emitted — the caller then skips the inline fallback.
+/// is eligible (see [`sort_helper_mode`]).
 ///
 /// Closure ABI: the value IS the env pointer; the raw fn address
 /// lives at env + `CLOSURE_FN_ADDR_OFF`. FnSig values are the raw fn
@@ -19,7 +42,7 @@ use crate::ssa_lower::LowerCtx;
 /// (target `None` so the intrinsic skip doesn't fire) propagates any
 /// pending comparator throw — the helper unwinds to a complete
 /// permutation before returning.
-pub(super) fn try_emit_sort_helper(
+fn try_emit_cb_helper(
     ctx: &mut LowerCtx<'_>,
     cmp_val: &Option<Operand>,
     cmp_ty: &Option<Type>,

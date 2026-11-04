@@ -33,7 +33,7 @@ use crate::ssa_lower::{CLOSURE_FN_ADDR_OFF, LowerCtx, intern_fn_sig};
 mod bindings;
 mod retarget;
 mod slot_ret;
-pub(crate) use bindings::any_into_obj_slot;
+pub(crate) use bindings::{any_into_obj_slot, boxed_entry_binding};
 use bindings::{
     global_argv_face_binding, global_fnsig_mismatch_binding, global_variadic_value_binding,
     recv_gate_reachable,

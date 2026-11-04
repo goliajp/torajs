@@ -22,6 +22,7 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx};
 
+mod boxed;
 mod helper;
 mod insertion;
 mod pred;
