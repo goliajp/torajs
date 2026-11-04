@@ -52,7 +52,7 @@ type BoxedEntry = unsafe extern "C" fn(*mut c_void, *const u64, i64) -> u64;
 /// promoted callback declares `__this` first; §22.2.6.11 step 14.j
 /// runs the replacer with an undefined receiver, so the boxed walk
 /// seeds argv[0] undefined and shifts the spec args up by one.
-const CLOSURE_FLAGS_OFF: usize = 6;
+const CLOSURE_FLAGS_OFF: usize = torajs_abi::HEADER_FLAGS_OFF;
 const FLAG_CLOSURE_RECV_FIRST: u16 = torajs_abi::FLAG_CLOSURE_RECV_FIRST;
 
 /// Minimum argv slot count handed to the boxed entry — the boxed

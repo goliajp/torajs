@@ -54,6 +54,12 @@ fn any_slot_tags_are_stable() {
 }
 
 #[test]
+fn header_field_offsets() {
+    assert_eq!(HEADER_TAG_OFF, 4);
+    assert_eq!(HEADER_FLAGS_OFF, 6);
+}
+
+#[test]
 fn shared_flag_bits_and_colors() {
     assert_eq!(FLAG_SPLIT_BLOCK, 2);
     assert_eq!(FLAG_STATIC_LITERAL, 4);

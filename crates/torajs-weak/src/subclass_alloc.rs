@@ -31,7 +31,7 @@ const ANY_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 /// Universal heap header: flags u16 at byte +6 (the layout every
 /// runtime crate mirrors).
-const FLAGS_OFF: usize = 6;
+const FLAGS_OFF: usize = torajs_abi::HEADER_FLAGS_OFF;
 
 unsafe extern "C" {
     /// torajs-meta — record the fresh instance's class identity

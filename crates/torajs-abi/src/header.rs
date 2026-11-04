@@ -35,6 +35,12 @@ const _: () = assert!(offset_of!(HeapHeader, flags) == 6);
 /// cell is at this offset.
 pub const HEAP_HEADER_SIZE: usize = size_of::<HeapHeader>();
 
+/// Byte offset of [`HeapHeader::type_tag`] from the start of a cell.
+pub const HEADER_TAG_OFF: usize = offset_of!(HeapHeader, type_tag);
+
+/// Byte offset of [`HeapHeader::flags`] from the start of a cell.
+pub const HEADER_FLAGS_OFF: usize = offset_of!(HeapHeader, flags);
+
 impl HeapHeader {
     /// New header with refcount 1, the given tag and no flags.
     #[inline]

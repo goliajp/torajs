@@ -21,8 +21,8 @@ unsafe extern "C" {
 
 const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
 const STR_DATA_OFF: usize = torajs_abi::str::STR_DATA_OFF;
-const HDR_TYPE_TAG_OFF: usize = 4;
-const HDR_FLAGS_OFF: usize = 6;
+const HDR_TYPE_TAG_OFF: usize = torajs_abi::HEADER_TAG_OFF;
+const HDR_FLAGS_OFF: usize = torajs_abi::HEADER_FLAGS_OFF;
 /// torajs-rc `Tag::Symbol` mirror.
 const TAG_SYMBOL: u16 = torajs_abi::Tag::Symbol as u16;
 /// torajs-str `STR_FLAG_IS_LATIN1` mirror.

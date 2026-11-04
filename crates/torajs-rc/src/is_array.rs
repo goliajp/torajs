@@ -39,7 +39,7 @@ const TAG_PROXY: u16 = torajs_abi::Tag::Proxy as u16;
 const PROXY_TARGET_OFF: usize = 8;
 const PROXY_HANDLER_OFF: usize = 16;
 /// Universal heap header: type tag u16 @ +4.
-const HDR_TYPE_TAG_OFF: usize = 4;
+const HDR_TYPE_TAG_OFF: usize = torajs_abi::HEADER_TAG_OFF;
 
 /// A proxy-of-a-proxy chain is finite (ProxyCreate rejects a revoked
 /// target), but the walk is bounded anyway — a stack overflow is a
