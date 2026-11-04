@@ -41,6 +41,20 @@ pub(crate) fn available(name: &str, profile: Profile) -> bool {
 pub(crate) fn unavailable_error(name: &str, ast: &Ast, at: ExprId) -> Option<String> {
     let profiles = profiles_of(name)?;
     let target = target(ast).filter(|t| !profiles.contains(&t.profile))?;
+    Some(describe(name, profiles, target, ast, at))
+}
+
+// only a program that fails to compile gets here: kept out of line so the
+// check above stays small on the path every host-name read takes
+#[cold]
+#[inline(never)]
+fn describe(
+    name: &str,
+    profiles: &[Profile],
+    target: &TargetSpec,
+    ast: &Ast,
+    at: ExprId,
+) -> String {
     let groups: Vec<String> = (profiles.iter())
         .map(|&p| {
             let triples: Vec<&str> = (TABLE.iter())
@@ -62,7 +76,7 @@ pub(crate) fn unavailable_error(name: &str, ast: &Ast, at: ExprId) -> Option<Str
     e += &format!("\n  available on: {}", groups.join("; "));
     e += "\n  hint: split by target with package.json \"imports\":";
     e += "\n        { \"#env\": { \"node\": \"./env.native.ts\", \"default\": \"./env.portable.ts\" } }";
-    Some(e)
+    e
 }
 
 /// `line:col` of the expression `at`, when it has a place in the
