@@ -32,6 +32,7 @@ use crate::check::Checker;
 /// - a literal / operator / named-fn-call init spells its scalar
 ///   shape (`ast_refs::infer_toplevel_slot_shape`);
 /// - a `parseInt` / `parseFloat` call on the builtin route is `f64`;
+/// - `process.argv` / `Bun.argv` is `string[]`;
 /// - a call result or literal no shape names, but the `any` slot can
 ///   hold (the test262 IIFE-iterator idiom), is `any`.
 ///   `var` stays main-local in every arm but the scalar shape (the hoist
@@ -117,6 +118,16 @@ pub(super) fn synthesized_spelling(
         && crate::check_type_of_call_bare_globals::takes_route(c, ast, fname)
     {
         return Some(("f64".into(), false));
+    }
+    // the host's argument vector is a fresh `string[]` on every read
+    if !is_var
+        && let Expr::Member { obj, name } = ast.get_expr(init)
+        && name == "argv"
+        && let Expr::Ident(ns) = ast.get_expr(*obj)
+        && (crate::modules::load_builtin::is_process(ns) || ns == "Bun")
+        && !crate::ast::toplevel_binds(ast, ns)
+    {
+        return Some(("string[]".into(), false));
     }
     (!is_var && crate::ast_refs_any_promote::any_promote_init(ast, init))
         .then(|| ("any".into(), true))
