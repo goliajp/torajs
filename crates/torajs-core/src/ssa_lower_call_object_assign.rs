@@ -165,10 +165,7 @@ pub(crate) fn try_lower(
     // reference to the answer, and is released if a source throws.
     let owned = ctx.owned_temp_ty(args[0], &target_op).is_some();
     let parked = owned.then(|| ctx.push_throw_temp(target_op, target_ty));
-    // a cell of a class type that may hold another class's instance is
-    // written by name, in its own layout
-    let by_name = ctx.crossed_recv(args[0], None);
-    assign_struct_sources(ctx, &args[1..], (target_op, t_sid), by_name);
+    assign_struct_sources(ctx, args, (target_op, t_sid));
     match parked {
         Some(t) => ctx.pop_throw_temp(t),
         None => ctx.emit_owned_result_inc(target_op, target_ty),

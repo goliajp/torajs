@@ -156,14 +156,8 @@ pub(crate) fn resolve_iter_plan(
     };
 
     let step_layout = &ctx.struct_layouts[step_sid.0 as usize];
-    let value_field = step_layout
-        .iter()
-        .enumerate()
-        .find(|(_, (n, _))| n == "value");
-    let done_field = step_layout
-        .iter()
-        .enumerate()
-        .find(|(_, (n, _))| n == "done");
+    let field = |name: &str| step_layout.iter().enumerate().find(|(_, (n, _))| n == name);
+    let (value_field, done_field) = (field("value"), field("done"));
     let Some((value_idx, (_, value_ty))) = value_field.map(|(i, p)| (i, p.clone())) else {
         panic!(
             "ssa-lower: for-of protocol — step struct missing `value` field (got {step_layout:?})"

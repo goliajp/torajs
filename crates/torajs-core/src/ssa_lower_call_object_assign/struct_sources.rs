@@ -1,24 +1,26 @@
 //! Typed sources onto a struct target, property by property.
 
 use crate::ast::ExprId;
-use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
+use crate::ssa::{BlockId, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_struct_own_props::{
     PropSink, emit_prop_store, emit_prop_store_any, emit_prop_value, own_prop_sinks, own_props,
 };
 
-/// Each source onto a struct target, property by property: a source
-/// getter answers its value, a target setter receives it. `by_name`
-/// writes each through the target's own [[Set]].
+/// Each source of `Object.assign(args..)` onto its struct target,
+/// property by property: a source getter answers its value, a target
+/// setter receives it.
 pub(super) fn assign_struct_sources(
     ctx: &mut LowerCtx<'_>,
-    sources: &[ExprId],
+    args: &[ExprId],
     (target_op, t_sid): (Operand, crate::ssa::StructId),
-    by_name: bool,
 ) {
     let t_layout = ctx.struct_layouts[t_sid.0 as usize].clone();
     let sinks = own_prop_sinks(&t_layout);
-    for src_eid in sources {
+    // a cell of a class type that may hold another class's instance is
+    // written by name, in its own layout
+    let by_name = ctx.crossed_recv(args[0], None);
+    for src_eid in &args[1..] {
         let source_op = ctx.lower_expr(*src_eid);
         let src_ty = ctx.operand_ty(&source_op);
         if src_ty == Type::Any {
@@ -48,44 +50,7 @@ pub(super) fn assign_struct_sources(
                     )
                 })
                 .sink;
-            let copy_blk = ctx.f.add_block();
-            let next_blk = ctx.f.add_block();
-            let probe_blk = ctx.f.add_block();
-            ctx.f.set_term(
-                ctx.cur_block,
-                Terminator::CondBr {
-                    cond: exotic,
-                    then_blk: probe_blk,
-                    else_blk: copy_blk,
-                },
-            );
-            // Redefined somewhere on this source — is it THIS member?
-            ctx.cur_block = probe_blk;
-            let key = ctx.intern_string_literal(&prop.key);
-            let hidden = ctx.f.append_inst(
-                probe_blk,
-                InstKind::Call(
-                    ctx.intrinsics.obj_key_is_nonenumerable,
-                    vec![source_op, Operand::Value(key)],
-                ),
-                Type::I64,
-                None,
-            );
-            let keep = ctx.f.append_inst(
-                probe_blk,
-                InstKind::ICmp(IPred::Eq, Operand::Value(hidden), Operand::ConstI64(0)),
-                Type::Bool,
-                None,
-            );
-            ctx.f.set_term(
-                probe_blk,
-                Terminator::CondBr {
-                    cond: Operand::Value(keep),
-                    then_blk: copy_blk,
-                    else_blk: next_blk,
-                },
-            );
-            ctx.cur_block = copy_blk;
+            let next_blk = enter_unless_hidden(ctx, exotic, source_op, &prop.key);
             let (value, val_ty, owned) = emit_prop_value(ctx, &source_op, Some(*src_eid), &prop);
             match sink {
                 _ if by_name => store_named(ctx, target_op, &prop.key, (value, val_ty), owned),
@@ -102,6 +67,57 @@ pub(super) fn assign_struct_sources(
         // (`Object.assign(t, { a: 1 })`) is released here
         ctx.release_owned_temp(*src_eid, &source_op);
     }
+}
+
+/// Branch to a fresh block that copies the member `key` of `source`
+/// unless the member is non-enumerable now, which is asked only when
+/// `exotic` (some member of the source was redefined); the copy block
+/// is left current, and the block past the copy is answered.
+fn enter_unless_hidden(
+    ctx: &mut LowerCtx<'_>,
+    exotic: Operand,
+    source: Operand,
+    key: &crate::ast::PropKey,
+) -> BlockId {
+    let copy_blk = ctx.f.add_block();
+    let next_blk = ctx.f.add_block();
+    let probe_blk = ctx.f.add_block();
+    ctx.f.set_term(
+        ctx.cur_block,
+        Terminator::CondBr {
+            cond: exotic,
+            then_blk: probe_blk,
+            else_blk: copy_blk,
+        },
+    );
+    // Redefined somewhere on this source — is it THIS member?
+    ctx.cur_block = probe_blk;
+    let key = ctx.intern_string_literal(key);
+    let hidden = ctx.f.append_inst(
+        probe_blk,
+        InstKind::Call(
+            ctx.intrinsics.obj_key_is_nonenumerable,
+            vec![source, Operand::Value(key)],
+        ),
+        Type::I64,
+        None,
+    );
+    let keep = ctx.f.append_inst(
+        probe_blk,
+        InstKind::ICmp(IPred::Eq, Operand::Value(hidden), Operand::ConstI64(0)),
+        Type::Bool,
+        None,
+    );
+    ctx.f.set_term(
+        probe_blk,
+        Terminator::CondBr {
+            cond: Operand::Value(keep),
+            then_blk: copy_blk,
+            else_blk: next_blk,
+        },
+    );
+    ctx.cur_block = copy_blk;
+    next_blk
 }
 
 /// `value` (of type `ty`, `owned` or borrowed) written under `key` by

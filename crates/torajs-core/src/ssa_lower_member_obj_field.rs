@@ -94,11 +94,9 @@ pub(crate) fn try_lower(
         ctx.owned_member_reads.insert(eid);
         return op;
     }
-    let getter = match try_accessor_getter(ctx, eid, obj, obj_val, sid, name) {
-        Some(op) => Some(op),
-        None => (exotic_read::foreign::open_getter(ctx, obj, obj_val, sid, name))
-            .or_else(|| try_objlit_getter(ctx, obj, obj_val, sid, name)),
-    };
+    let getter = (try_accessor_getter(ctx, eid, obj, obj_val, sid, name))
+        .or_else(|| exotic_read::foreign::open_getter(ctx, obj, obj_val, sid, name))
+        .or_else(|| try_objlit_getter(ctx, obj, obj_val, sid, name));
     if let Some(op) = getter {
         if !ctx.operand_ty(&op).is_copy() {
             ctx.owned_member_reads.insert(eid);
