@@ -25,11 +25,13 @@ use super::scalar_alias_spell::{inline_ann, type_words};
 use super::{Ast, Param, Stmt};
 
 /// The type names visible at a point: the nested declarations in scope
-/// (source name to unique name) and the type parameters in scope.
+/// (source name to unique name) and the type parameters in scope; and
+/// the value bindings a type query reads.
 #[derive(Clone, Default)]
 struct Env {
     names: HashMap<String, String>,
     tparams: HashSet<String>,
+    values: type_query::Values,
 }
 
 impl Env {
@@ -43,12 +45,28 @@ impl Env {
     }
 
     fn sub(&self, ann: &mut String) {
+        self.values.resolve(ann);
         if self.names.is_empty() {
             return;
         }
         if let Some(a) = inline_ann(ann, &self.names) {
             *ann = a;
         }
+    }
+
+    /// A declaration's own annotation: when it is a lone query with
+    /// nothing to answer, the declaration keeps its initializer's type.
+    fn sub_decl(&self, ann: &mut Option<String>) {
+        if let Some(a) = ann
+            && a.starts_with(type_query::TYPE_QUERY)
+            && a.ends_with(')')
+            && a.matches(type_query::TYPE_QUERY).count() == 1
+            && !self.values.resolve(&mut a.clone())
+        {
+            *ann = None;
+            return;
+        }
+        self.sub_opt(ann);
     }
 
     fn sub_opt(&self, ann: &mut Option<String>) {
@@ -75,8 +93,22 @@ fn hoist_scoped_type_decls(ast: &mut Ast) {
         taken: top_level_type_names(&stmts),
         hoisted: Vec::new(),
     };
-    h.list(ast, &mut stmts, &Env::default());
+    let env = Env::default();
+    h.list(ast, &mut stmts, &env);
     stmts.append(&mut h.hoisted);
+    if env.values.seen() {
+        let values = type_query::Values::tracking().declare(
+            &ast.exprs,
+            &ast.async_fns,
+            std::iter::once(&stmts[..]),
+        );
+        let env = Env {
+            values,
+            ..Env::default()
+        };
+        h.list(ast, &mut stmts, &env);
+        stmts.append(&mut h.hoisted);
+    }
     ast.stmts = stmts;
 }
 
@@ -112,6 +144,9 @@ impl Hoist {
     /// and answer the environment the rest of the scope sees.
     fn declare(&mut self, ast: &mut Ast, lists: &mut [&mut Vec<Stmt>], env: &Env) -> Env {
         let mut inner = env.clone();
+        inner.values = env
+            .values
+            .declare(&ast.exprs, &ast.async_fns, lists.iter().map(|l| &l[..]));
         for list in lists.iter() {
             for s in list.iter() {
                 let Stmt::TypeDecl {
@@ -123,8 +158,12 @@ impl Hoist {
                     continue;
                 };
                 // a declaration that stays in place still shadows an
-                // outer one of its name for the rest of this scope
-                if names_enclosing_tparam(fields, type_params, &env.tparams) {
+                // outer one of its name for the rest of this scope; one
+                // holding a type query waits for the walk that tracks
+                // the bindings it reads, which are this scope's
+                if names_enclosing_tparam(fields, type_params, &env.tparams)
+                    || (!env.values.is_tracking() && type_query::in_fields(fields))
+                {
                     inner.names.remove(name);
                 } else {
                     let fresh = self.fresh(name);
@@ -187,7 +226,8 @@ impl Hoist {
         body: &mut Vec<Stmt>,
         env: &Env,
     ) {
-        let env = env.under_tparams(tparams);
+        let mut env = env.under_tparams(tparams);
+        env.values = env.values.params(params);
         let env = self.declare(ast, &mut [&mut *body], &env);
         self.params(ast, params, &env);
         env.sub_opt(ret);
@@ -240,6 +280,7 @@ fn rekey_side_tables(ast: &mut Ast, old: &str, new: &str, env: &Env) {
     ast.optional_members.plain.extend(plain);
 }
 
+pub(crate) mod type_query;
 mod walk;
 
 #[cfg(test)]

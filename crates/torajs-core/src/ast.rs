@@ -306,7 +306,7 @@ mod scalar_alias_spell;
 mod scalar_census;
 mod scalar_lanes;
 mod scope_chain;
-mod scoped_type_decls;
+pub(crate) mod scoped_type_decls;
 pub(crate) mod script_global_fns;
 mod sfi_pass;
 mod sfi_rewrite;

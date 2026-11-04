@@ -15,7 +15,7 @@ impl Hoist {
                 }
             }
             Stmt::LetDecl { type_ann, init, .. } | Stmt::UsingDecl { type_ann, init, .. } => {
-                env.sub_opt(type_ann);
+                env.sub_decl(type_ann);
                 self.expr(ast, *init, env);
             }
             Stmt::YieldInto {
@@ -96,13 +96,18 @@ impl Hoist {
                 step,
                 body,
             } => {
+                let mut env = env.clone();
                 if let Some(i) = init {
-                    self.stmt(ast, i, env);
+                    self.stmt(ast, i, &env);
+                    let own = std::slice::from_ref(&**i);
+                    env.values = env
+                        .values
+                        .declare(&ast.exprs, &ast.async_fns, [own].into_iter());
                 }
                 for e in cond.iter().chain(step.iter()) {
-                    self.expr(ast, *e, env);
+                    self.expr(ast, *e, &env);
                 }
-                self.stmt(ast, body, env);
+                self.stmt(ast, body, &env);
             }
             Stmt::ForOfSplitIter {
                 parent, sep, body, ..
@@ -112,6 +117,7 @@ impl Hoist {
                 self.stmt(ast, body, env);
             }
             Stmt::ForOf {
+                var_name,
                 var_type_ann,
                 elem_expr,
                 body,
@@ -123,7 +129,9 @@ impl Hoist {
                 if let Some(o) = forin_obj {
                     self.expr(ast, *o, env);
                 }
-                self.stmt(ast, body, env);
+                let mut env = env.clone();
+                env.values = env.values.single(var_name, var_type_ann.as_ref());
+                self.stmt(ast, body, &env);
             }
             Stmt::Labeled { body, .. } => self.stmt(ast, body, env),
             _ => {}
@@ -155,6 +163,7 @@ impl Hoist {
             }
             Stmt::Try {
                 body,
+                catch_param,
                 catch_type,
                 catch_body,
                 finally_body,
@@ -162,7 +171,11 @@ impl Hoist {
             } => {
                 env.sub_opt(catch_type);
                 self.scope(ast, body, env);
-                self.scope(ast, catch_body, env);
+                let mut caught = env.clone();
+                if let Some(p) = catch_param {
+                    caught.values = env.values.single(p, catch_type.as_ref());
+                }
+                self.scope(ast, catch_body, &caught);
                 if let Some(f) = finally_body {
                     self.scope(ast, f, env);
                 }

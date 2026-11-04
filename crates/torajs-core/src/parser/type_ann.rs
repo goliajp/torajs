@@ -18,6 +18,7 @@ use super::*;
 
 mod inline_obj;
 mod predicate;
+mod type_query;
 mod union_chain;
 pub(crate) use union_chain::union_combine;
 
@@ -137,6 +138,10 @@ impl<'a> Parser<'a> {
         }
         if let Some(marker) = self.literal_type_marker() {
             return self.read_type_postfix(marker);
+        }
+        if matches!(self.peek(), Token::TypeOf) {
+            let query = self.parse_type_query()?;
+            return self.read_type_postfix(query);
         }
         let mut name = match self.peek() {
             Token::Ident(n) => n.clone(),

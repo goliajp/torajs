@@ -119,3 +119,50 @@ fn arrow_bodies_and_switch_clauses_are_scopes() {
     assert_eq!(ann_of(&ast, "m"), "N$$scope1");
     assert_eq!(ann_of(&ast, "t"), "S$$scope1");
 }
+
+#[test]
+fn type_query_reads_the_binding_in_scope() {
+    let ast = hoisted(
+        "class C { x: number = 1 }
+         let v = 5
+         const o = { a: 1, b: \"s\" }
+         function f(x: number) { return x * 2 }
+         function g(v: string) { const s: typeof v = v; return s }
+         function h() { const v = true; const t: typeof v = v; return t }
+         const w: typeof v = 6
+         const p: typeof o = o
+         const k: typeof f = f
+         const cs: (typeof C)[] = [C]
+         const i: InstanceType<typeof C> = new C()
+         const n: typeof nowhere | null = null",
+    );
+    assert_eq!(ann_of(&ast, "w"), "number");
+    assert_eq!(ann_of(&ast, "p"), "__inlobj(a:number|b:string)");
+    assert_eq!(ann_of(&ast, "k"), "__fn(number)->(number)");
+    assert_eq!(ann_of(&ast, "s"), "string");
+    assert_eq!(ann_of(&ast, "t"), "boolean");
+    assert_eq!(ann_of(&ast, "cs"), "any[]");
+    assert_eq!(ann_of(&ast, "i"), "C");
+    assert_eq!(ann_of(&ast, "n"), "__nullable(any)");
+}
+
+#[test]
+fn a_nested_alias_of_a_query_reads_its_own_scope() {
+    let ast = hoisted(
+        "const o = 1
+         function f() { const o = \"s\"; type T = typeof o; const t: T = o; return t }",
+    );
+    assert_eq!(ann_of(&ast, "t"), "T$$scope1");
+    let fields = ast.stmts.iter().find_map(|s| match s {
+        Stmt::TypeDecl { name, fields, .. } if name == "T$$scope1" => Some(fields.clone()),
+        _ => None,
+    });
+    assert_eq!(fields.expect("hoisted")[0].1, "string");
+}
+
+#[test]
+fn unanswerable_lone_query_keeps_the_initializer_type() {
+    let ast = hoisted("let u = Math.random()\nconst y: typeof u = u\n");
+    let y = let_anns(&ast).into_iter().find(|(n, _)| n == "y");
+    assert_eq!(y, Some(("y".to_string(), None)));
+}
