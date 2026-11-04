@@ -48,10 +48,8 @@ use std::collections::{HashMap, HashSet};
 use crate::ast::Ast;
 use crate::check_monomorph::MonoOutput;
 use crate::ssa::{self, FuncId, Module, TargetFacts, Type};
-use crate::ssa_lower_closure_order::CaptureFacts;
-use crate::ssa_lower_fn::async_setup;
-use crate::ssa_lower_pass_0_5;
 use crate::ssa_lower_pass_2_5::cell_size;
+use crate::{ssa_lower_closure_order::CaptureFacts, ssa_lower_fn::async_setup, ssa_lower_pass_0_5};
 
 pub(crate) fn lower_inner(
     expr_types: &HashMap<crate::ast::ExprId, crate::check::Type>,
@@ -132,11 +130,8 @@ fn lower_once(
     let class_name_to_tag = pass05.class_name_to_tag;
 
     // Pass 1: pre-allocate FuncIds + record correct return types for
-    // every user FnDecl, with Pass 0.4 (Pass-0 intrinsic signatures
-    // → fn_sig_ids) folded in. Delegated to
-    // [`crate::ssa_lower_pass_1::run`] (chunk-329 RFC continuation
-    // after Pass 0.5 sibling in chunk-328); see that module's doc for
-    // the full pipeline rationale and W1 / W4 widening semantics.
+    // every user FnDecl, with Pass 0.4 folded in; see
+    // [`crate::ssa_lower_pass_1::run`] for the W1 / W4 widening.
     let pass1 = crate::ssa_lower_pass_1::run(
         ast,
         &mut module,
@@ -289,6 +284,7 @@ fn lower_once(
         &infra.promise_thunks,
         &mut module,
     );
+    crate::ssa_lower_emit_drop_value::closure::settle_releases(&mut module);
     let disagree = cell_size::settle(&mut module, &closure_captures, ast, &facts, &drop_hooks);
     (module, setup::struct_names(&aliases, &disagree))
 }

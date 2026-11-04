@@ -43,7 +43,7 @@
 use crate::ssa::{BinOp as SsaBinOp, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::{ARR_LEN_OFF, CLOSURE_DROP_FN_OFF, LowerCtx, intern_fn_sig};
 
-mod closure;
+pub(crate) mod closure;
 use closure::emit_drop_closure;
 
 pub(crate) mod class_drop;

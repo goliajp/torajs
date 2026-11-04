@@ -30,7 +30,7 @@ use core::ffi::c_void;
 use torajs_rc::Tag;
 
 use crate::method_call::not_callable;
-use crate::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr, is_cell};
+use crate::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr, box_void_ptr, is_cell};
 
 unsafe extern "C" {
     /// torajs-rc — the one boxed-entry reader (link-judged; see
@@ -442,8 +442,8 @@ pub(crate) unsafe fn recv_first_shift(env: *mut c_void) -> usize {
 /// raw-pointer twin of [`__torajs_any_call`] (RFC 20260708-variadic:
 /// one h body serves closures of any declared arity, so the call
 /// dispatches through the boxed dual entry instead of a static
-/// declared-pair ABI). A missing adapter (>8 params / unboxable
-/// face) is the same catchable TypeError the any-call lane answers.
+/// declared-pair ABI). Any other callee the slot holds (a callable
+/// Proxy, a class object) takes the any-call lane's [[Call]].
 ///
 /// # Safety
 /// `argv` points at `argc` AnyValue slots the caller keeps alive
@@ -458,7 +458,7 @@ pub unsafe extern "C" fn __torajs_closure_call_variadic(
         if let Some((env, entry)) = closure_cell_entry(env) {
             return invoke_with_this(env, entry, VALUE_UNDEFINED, argv, argc);
         }
-        not_callable()
+        __torajs_any_call(box_void_ptr(env), argv, argc)
     }
 }
 
@@ -484,6 +484,6 @@ pub unsafe extern "C" fn __torajs_closure_call_with_this(
         if let Some((env, entry)) = closure_cell_entry(env) {
             return invoke_with_this(env, entry, this_arg, argv, argc);
         }
-        not_callable()
+        __torajs_any_call_with_this(box_void_ptr(env), this_arg, argv, argc)
     }
 }
