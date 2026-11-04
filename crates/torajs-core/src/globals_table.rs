@@ -7,8 +7,28 @@
 //! column, so a name's answers sit side by side in its row. The flags
 //! record what each question answers today; where two of them look at
 //! odds for one name, that is the current behavior, not a typo.
+//!
+//! A row holds no pointer: its name is a range of one string of every
+//! name, and its profiles and `typeof` are small enums. The table then
+//! needs no load-time fixup and sits with the code's read-only data.
 
 use torajs_target::Profile;
+
+/// A set of target profiles a row lists.
+#[derive(Clone, Copy)]
+pub(crate) enum Hosts {
+    Every,
+    Os,
+}
+
+impl Hosts {
+    fn profiles(self) -> &'static [Profile] {
+        match self {
+            Hosts::Every => &[Profile::Native, Profile::Wasi, Profile::Freestanding],
+            Hosts::Os => &[Profile::Native, Profile::Wasi],
+        }
+    }
+}
 
 /// Where a global comes from, and so which targets have it.
 #[derive(Clone, Copy)]
@@ -16,9 +36,16 @@ pub(crate) enum Layer {
     /// ECMA-262: every target.
     Es,
     /// The WinterTC Minimum Common API: the listed profiles.
-    WebMin(&'static [Profile]),
+    WebMin(Hosts),
     /// Node / Bun host surface: the listed profiles.
-    Host(&'static [Profile]),
+    Host(Hosts),
+}
+
+/// The `typeof` of a primitive global.
+#[derive(Clone, Copy)]
+pub(crate) enum Typeof {
+    Undefined,
+    Number,
 }
 
 /// What the global's value is.
@@ -29,18 +56,29 @@ pub(crate) enum Kind {
     Namespace,
     Function,
     /// A primitive value, with its `typeof`.
-    Value(&'static str),
+    Value(Typeof),
 }
 
 pub(crate) struct Global {
-    pub(crate) name: &'static str,
+    /// The row's name: `ALL[start..start + len]`.
+    start: u16,
+    len: u8,
     layer: Layer,
     kind: Kind,
     asks: u8,
 }
 
-const EVERY: &[Profile] = &[Profile::Native, Profile::Wasi, Profile::Freestanding];
-const OS_HOSTS: &[Profile] = &[Profile::Native, Profile::Wasi];
+impl Global {
+    pub(crate) fn name(&self) -> &'static str {
+        let start = self.start as usize;
+        &ALL[start..start + self.len as usize]
+    }
+}
+
+const EVERY: Hosts = Hosts::Every;
+const OS_HOSTS: Hosts = Hosts::Os;
+const UNDEFINED: Typeof = Typeof::Undefined;
+const NUMBER: Typeof = Typeof::Number;
 
 /// The checker types a bare read as the namespace object
 /// `Type::Object(name)`.
@@ -66,8 +104,16 @@ const TOF: u8 = 1 << 5;
 const STAND: u8 = 1 << 6;
 
 const fn g(name: &'static str, layer: Layer, kind: Kind, asks: u8) -> Global {
+    let i = index_of(name);
+    let mut start = 0;
+    let mut j = 0;
+    while j < i {
+        start += NAMES[j].len();
+        j += 1;
+    }
     Global {
-        name,
+        start: start as u16,
+        len: name.len() as u8,
         layer,
         kind,
         asks,
@@ -85,6 +131,9 @@ use Layer::{Es, Host, WebMin};
 macro_rules! globals {
     ($(g($name:literal, $layer:expr, $kind:expr, $asks:expr $(,)?),)*) => {
         const NAMES: &[&str] = &[$($name),*];
+
+        /// Every name, back to back.
+        const ALL: &str = concat!($($name),*);
 
         static TABLE: [Global; NAMES.len()] = [$(g($name, $layer, $kind, $asks)),*];
 
@@ -186,9 +235,9 @@ globals! {
     // §B.2.1
     g("escape", Es, Func, KNOWN | UNCAP | TOF),
     g("unescape", Es, Func, KNOWN | UNCAP | TOF),
-    g("undefined", Es, Value("undefined"), KNOWN | UNCAP | TOF),
-    g("NaN", Es, Value("number"), KNOWN | UNCAP),
-    g("Infinity", Es, Value("number"), KNOWN | UNCAP),
+    g("undefined", Es, Value(UNDEFINED), KNOWN | UNCAP | TOF),
+    g("NaN", Es, Value(NUMBER), KNOWN | UNCAP),
+    g("Infinity", Es, Value(NUMBER), KNOWN | UNCAP),
     // WinterTC Minimum Common API
     g(
         "console",
@@ -214,7 +263,7 @@ fn row_with(name: &str, ask: u8) -> Option<&'static Global> {
 /// The table's own spelling of `name` when the checker types its bare
 /// read as a namespace object.
 pub(crate) fn ns_object(name: &str) -> Option<&'static str> {
-    row_with(name, OBJ).map(|r| r.name)
+    row_with(name, OBJ).map(|r| r.name())
 }
 
 pub(crate) fn is_known_builtin_global(name: &str) -> bool {
@@ -224,7 +273,7 @@ pub(crate) fn is_known_builtin_global(name: &str) -> bool {
 /// The table's own spelling of `name` when it is a global object whose
 /// unmodeled members answer `undefined`.
 pub(crate) fn open_object(name: &str) -> Option<&'static str> {
-    row_with(name, OPEN).map(|r| r.name)
+    row_with(name, OPEN).map(|r| r.name())
 }
 
 /// Whether a closure body reads `name` as the global.
@@ -236,7 +285,7 @@ pub(crate) fn uncaptured(name: &str) -> bool {
 pub(crate) fn uncaptured_names() -> impl Iterator<Item = &'static str> {
     (TABLE.iter())
         .filter(|r| r.asks & UNCAP != 0)
-        .map(|r| r.name)
+        .map(|r| r.name())
 }
 
 /// Whether `typeof <name>.<member>` is classified by the member's
@@ -251,7 +300,8 @@ pub(crate) fn builtin_global_typeof(name: &str) -> Option<&'static str> {
     row_with(name, TOF).map(|r| match r.kind {
         Kind::Namespace => "object",
         Kind::Constructor | Kind::Function => "function",
-        Kind::Value(t) => t,
+        Kind::Value(Typeof::Undefined) => "undefined",
+        Kind::Value(Typeof::Number) => "number",
     })
 }
 
@@ -264,15 +314,15 @@ pub(crate) fn is_standdown_global_fn(name: &str) -> bool {
 /// The profiles `name` exists on, when that is not every profile.
 pub(crate) fn host_profiles(name: &str) -> Option<&'static [Profile]> {
     let profiles = match row(name)?.layer {
-        Layer::Es => EVERY,
-        Layer::WebMin(p) | Layer::Host(p) => p,
+        Layer::Es => EVERY.profiles(),
+        Layer::WebMin(h) | Layer::Host(h) => h.profiles(),
     };
-    (profiles.len() < EVERY.len()).then_some(profiles)
+    (profiles.len() < EVERY.profiles().len()).then_some(profiles)
 }
 
 #[cfg(test)]
 pub(crate) fn names() -> impl Iterator<Item = &'static str> {
-    TABLE.iter().map(|r| r.name)
+    TABLE.iter().map(|r| r.name())
 }
 
 #[cfg(test)]
@@ -283,8 +333,8 @@ mod tests {
     fn every_row_is_found_under_its_own_name() {
         assert_eq!(NAMES.len(), 67);
         for (i, r) in TABLE.iter().enumerate() {
-            assert_eq!(r.name, NAMES[i]);
-            assert!(std::ptr::eq(row(r.name).unwrap(), r), "{}", r.name);
+            assert_eq!(r.name(), NAMES[i]);
+            assert!(std::ptr::eq(row(r.name()).unwrap(), r), "{}", r.name());
         }
     }
 
