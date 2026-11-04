@@ -19,7 +19,7 @@
 
 use std::ffi::c_void;
 
-use torajs_rc::{__torajs_rc_inc, AnySlotTag, Tag};
+use torajs_rc::{__torajs_rc_inc, AnySlotTag, HeapHeaderRc, Tag};
 
 use crate::arith::{any_add, any_arith};
 use crate::coerce::{any_to_number, any_to_str};

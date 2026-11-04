@@ -13,7 +13,7 @@
 
 use core::ffi::c_void;
 
-use torajs_rc::{HeapHeader, Tag};
+use torajs_rc::{HeapHeader, HeapHeaderRc, Tag};
 
 use crate::nanbox::{AnyValue, as_void_ptr, is_cell, is_short_str};
 use crate::nanbox_ffi::{__torajs_anyv_rc_dec, __torajs_anyv_to_number, __torajs_anyv_to_str};

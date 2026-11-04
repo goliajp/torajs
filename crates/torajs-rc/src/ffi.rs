@@ -14,7 +14,7 @@
 use core::ffi::c_void;
 use core::ptr::NonNull;
 
-use crate::{DropPolicy, HeapHeader};
+use crate::{DropPolicy, HeapHeader, HeapHeaderRc};
 
 /// Refcount step for a pointer the caller KNOWS is a live cell — a
 /// runtime kernel's own stake on a cell it just read, where the FFI
@@ -31,7 +31,7 @@ pub unsafe fn rc_inc_cell(p: *mut c_void) {
 
 /// See [`rc_inc_cell`]. Takes the Keep path inline while the count
 /// stays above one; the last reference goes through
-/// [`HeapHeader::dec_ref`], whose zero transition carries the
+/// [`HeapHeaderRc::dec_ref`], whose zero transition carries the
 /// underflow report and the WeakRef target-dying hook. Answers true
 /// when the caller must tear the cell down.
 ///
@@ -50,7 +50,7 @@ pub unsafe fn rc_dec_cell(p: *mut c_void) -> bool {
     }
 }
 
-/// FFI bridge to [`HeapHeader::inc_ref`]. Null-safe.
+/// FFI bridge to [`HeapHeaderRc::inc_ref`]. Null-safe.
 ///
 /// # Safety
 ///
@@ -94,18 +94,14 @@ pub unsafe extern "C" fn __torajs_rc_inc(p: *mut c_void) {
 /// any-concat spread test leaked exactly this way).
 #[inline]
 pub fn nan_box_is_cell_like(p: *mut c_void) -> bool {
-    // Step 8b-B: tighten weak `(v & TAG_TYPE_NUMBER) == 0` to strict
-    // `(v & TOP_16_MASK) == 0` so ShortStr (top16 = 0x0001) values
-    // are correctly classified as non-cell. Mirrors the same tighten
-    // in `torajs-anyvalue::nanbox::is_cell` (8b-A). No-op refactor
-    // pre-8b-C — no ShortStr values exist yet.
-    const TOP_16_MASK: u64 = 0xFFFF_0000_0000_0000;
-    const TAG_BIT_TYPE_OTHER: u64 = 0x02;
+    use torajs_abi::nanbox::{TAG_BIT_TYPE_OTHER, TOP_16_MASK};
+    // `torajs_abi::nanbox::is_cell` with the zero test first: the same
+    // predicate, and the order this hot gate has always compiled to
     let v = p as u64;
     v != 0 && (v & TOP_16_MASK) == 0 && (v & TAG_BIT_TYPE_OTHER) == 0
 }
 
-/// FFI bridge to [`HeapHeader::dec_ref`]. Null-safe. Returns
+/// FFI bridge to [`HeapHeaderRc::dec_ref`]. Null-safe. Returns
 /// `1` if the caller must free the object (matches the legacy C
 /// `int __torajs_rc_dec` contract that other `runtime_*.c` files
 /// already consume), `0` for keep.
@@ -141,6 +137,27 @@ mod tests {
     use crate::Tag;
 
     // the cell fast paths never cross zero; dec_ref owns that step
+    #[test]
+    fn cell_test_matches_the_shared_predicate() {
+        for v in [
+            0u64,
+            0x1000,
+            0x1002,
+            0x0001_0000_0000_0041,
+            0xFFFE_0000_0000_0005,
+            0x0007_FF00_0000_0000,
+            0x0A,
+            u64::MAX,
+        ] {
+            let p = v as *mut c_void;
+            assert_eq!(
+                nan_box_is_cell_like(p),
+                torajs_abi::nanbox::is_cell(v),
+                "{v:#x}"
+            );
+        }
+    }
+
     #[test]
     fn cell_fast_paths_keep_the_kernel_contract() {
         let mut h = HeapHeader::new(Tag::Str);

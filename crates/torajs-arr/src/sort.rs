@@ -36,14 +36,7 @@
 
 use core::ffi::c_void;
 
-/// Offset of the `len` u64 within an array heap block.
-const ARR_HDR_LEN_OFF: usize = 8;
-
-/// Offset of the `head_offset` u32 within an array heap block
-/// (T-13.5 deque packed cap + head).
-const ARR_HDR_HEAD_OFF: usize = 20;
-
-use crate::layout::arr_data;
+use crate::layout::{ARR_HEAD_OFF, ARR_LEN_OFF, arr_data};
 use crate::sort_cmp::{
     AnyCmp, Cmp, MODE_ELEM_F64, MODE_HAS_ENV, MODE_NUM_DESC, MODE_NUM_NATIVE, MODE_RECV_FIRST,
     SortCmp,
@@ -209,7 +202,7 @@ pub unsafe extern "C" fn __torajs_arr_sort_cb(
     mode: i64,
 ) {
     unsafe {
-        let len = *(arr.add(ARR_HDR_LEN_OFF) as *const u64) as usize;
+        let len = *(arr.add(ARR_LEN_OFF) as *const u64) as usize;
         if len < 2 {
             return;
         }
@@ -219,7 +212,7 @@ pub unsafe extern "C" fn __torajs_arr_sort_cb(
         if crate::define_length::__torajs_arr_frozen_guard(arr as *const core::ffi::c_void) != 0 {
             return;
         }
-        let head = *(arr.add(ARR_HDR_HEAD_OFF) as *const u32) as usize;
+        let head = *(arr.add(ARR_HEAD_OFF) as *const u32) as usize;
         let slots = arr_data(arr).add(head * 8) as *mut u64;
         if mode & MODE_NUM_NATIVE != 0 {
             match (mode & MODE_ELEM_F64 != 0, mode & MODE_NUM_DESC != 0) {
@@ -292,7 +285,7 @@ pub unsafe extern "C" fn __torajs_arr_any_sort(
         ) {
             return arr;
         }
-        let len = *(arr.add(ARR_HDR_LEN_OFF) as *const u64) as usize;
+        let len = *(arr.add(ARR_LEN_OFF) as *const u64) as usize;
         if len < 2 {
             return arr;
         }
@@ -301,7 +294,7 @@ pub unsafe extern "C" fn __torajs_arr_any_sort(
         if crate::define_length::__torajs_arr_frozen_guard(arr as *const core::ffi::c_void) != 0 {
             return arr;
         }
-        let head = *(arr.add(ARR_HDR_HEAD_OFF) as *const u32) as usize;
+        let head = *(arr.add(ARR_HEAD_OFF) as *const u32) as usize;
         let slots = arr_data(arr).add(head * 8) as *mut u64;
         any_sort_slots(arr, slots, len, cb_env, cb_entry, has_cb);
         arr
@@ -377,9 +370,9 @@ mod tests {
         let mut buf = vec![0u8; total];
         let p = buf.as_mut_ptr();
         unsafe {
-            *(p.add(ARR_HDR_LEN_OFF) as *mut u64) = slots.len() as u64;
+            *(p.add(ARR_LEN_OFF) as *mut u64) = slots.len() as u64;
             *(p.add(16) as *mut u32) = (head as usize + slots.len()) as u32; // cap
-            *(p.add(ARR_HDR_HEAD_OFF) as *mut u32) = head;
+            *(p.add(ARR_HEAD_OFF) as *mut u32) = head;
             *(p.add(crate::layout::ARR_DATA_PTR_OFF) as *mut *mut u8) =
                 p.add(crate::layout::ARR_CELL_SIZE);
             let data = p.add(crate::layout::ARR_CELL_SIZE + head as usize * 8) as *mut u64;

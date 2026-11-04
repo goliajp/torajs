@@ -23,6 +23,8 @@ workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
+# Heap header, tags, flags and cell layout shared with the compiler.
+torajs-abi = { path = "../torajs-abi" }
 # HeapHeader struct + FLAG_STATIC_LITERAL constant + __torajs_rc_dec
 # — same dep pattern as torajs-str.
 torajs-rc = { path = "../torajs-rc" }

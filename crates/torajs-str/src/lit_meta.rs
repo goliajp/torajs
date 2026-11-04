@@ -2,22 +2,10 @@
 //! bytes, `meta` its header flag bits and code-unit count (see
 //! [`crate::concat_lit`]), and the stores that land it in a cell.
 
-use crate::layout::{STR_FLAG_IS_ASCII, STR_FLAG_IS_LATIN1};
+pub use torajs_abi::str::{LIT_META_LEN_MASK, LIT_META_LEN_SHIFT};
 
 // `bits` is written with plain integer stores
 const _: () = assert!(cfg!(target_endian = "little"));
-
-/// Bit position of the literal's code-unit count inside `meta`.
-pub const LIT_META_LEN_SHIFT: u32 = 4;
-
-/// The code-unit count's bits once shifted down by
-/// [`LIT_META_LEN_SHIFT`].
-pub const LIT_META_LEN_MASK: u32 = 0xF;
-
-const _: () = assert!(
-    (STR_FLAG_IS_LATIN1 | STR_FLAG_IS_ASCII) & ((LIT_META_LEN_MASK as u16) << LIT_META_LEN_SHIFT)
-        == 0
-);
 
 #[inline(always)]
 pub(crate) fn lit_len(meta: u64) -> u32 {

@@ -19,14 +19,12 @@
 //! read is the TypeError §13.3.2.1 asks for, not a typed null
 //! dereference), a string, a `null`, an `undefined`.
 
+use crate::layout::{ARR_HEAD_OFF, ARR_LEN_OFF, arr_data};
 use torajs_rc::arr_kind::{SLOT_KIND_NONE, SLOT_LEVEL_BITS, SLOT_TAG_NONE};
 use torajs_rc::{
     ARR_KIND_HEAP, ARR_KIND_UNSET, FLAG_ARR_ANY, FLAG_ARR_EXOTIC_INDEX, FLAG_ARR_SPARSE_TAIL,
-    HeapHeader, Tag,
+    HeapHeader, HeapHeaderRc, Tag,
 };
-
-use crate::grow::ARR_HDR_HEAD_OFF;
-use crate::layout::{ARR_LEN_OFF, arr_data};
 
 unsafe extern "C" {
     /// A heap cell's pointer, 0 for every immediate.
@@ -118,7 +116,7 @@ unsafe fn arr_cell_fits(arr: *const u8, shape: u64) -> bool {
 /// `arr` is a live `Tag::Arr` block with raw (non-boxed) slots.
 unsafe fn live_slots(arr: *const u8) -> impl Iterator<Item = u64> {
     let len = unsafe { *(arr.add(ARR_LEN_OFF) as *const u64) };
-    let head = unsafe { *(arr.add(ARR_HDR_HEAD_OFF) as *const u32) } as u64;
+    let head = unsafe { *(arr.add(ARR_HEAD_OFF) as *const u32) } as u64;
     let data = unsafe { arr_data(arr) };
     (head..head + len).map(move |i| unsafe { *(data.add(i as usize * 8) as *const u64) })
 }

@@ -27,6 +27,7 @@
 //! so a fixed-arity pointer cast would mis-place every argument.
 
 use core::ffi::{c_char, c_long, c_void};
+use torajs_abi::HeapHeader;
 
 use crate::{RESPONSE_BODY_OFF, RESPONSE_SIZE, RESPONSE_STATUS_OFF, TAG_RESPONSE};
 
@@ -152,16 +153,6 @@ unsafe extern "C" {
     fn __torajs_str_alloc_latin1(src: *const u8, len: i64) -> *mut u8;
     fn __torajs_rc_dec(p: *mut c_void) -> i32;
     fn __torajs_value_drop_heap(p: *mut c_void);
-}
-
-// Universal heap header — matches torajs-rc's
-// `__torajs_heap_header_t` byte-for-byte (#[repr(C)] keeps the
-// fields in source order with no padding before refcount).
-#[repr(C)]
-struct HeapHeader {
-    refcount: u32,
-    type_tag: u16,
-    flags: u16,
 }
 
 const STR_HDR_SIZE: usize = 16;

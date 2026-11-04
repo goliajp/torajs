@@ -15,7 +15,7 @@ use core::ffi::c_void;
 use torajs_rc::{ARR_ELEM_KIND_MASK, ARR_KIND_HEAP, FLAG_ARR_ANY, HeapHeader};
 
 use crate::layout::{
-    ARR_CELL_SIZE, ARR_DATA_PTR_OFF, ARR_LEN_OFF, ARR_PROPS_OFF, TAG_ARR, arr_data,
+    ARR_CELL_SIZE, ARR_DATA_PTR_OFF, ARR_HEAD_OFF, ARR_LEN_OFF, ARR_PROPS_OFF, TAG_ARR, arr_data,
 };
 
 unsafe extern "C" {
@@ -26,9 +26,6 @@ unsafe extern "C" {
     /// for non-cell bit patterns and NULL).
     fn __torajs_rc_inc(p: *mut c_void);
 }
-
-const ARR_CAP_LOW32_OFF: usize = 16;
-const ARR_HEAD_OFF: usize = 20;
 /// Array<Any> NaN-box slot stride — one u64 AnyValue per slot
 /// (mirrors `any.rs` / `drop.rs` / `iter.rs`).
 const ANY_SLOT_BYTES: usize = 8;
@@ -57,7 +54,7 @@ pub(crate) unsafe fn arr_alloc_fresh(len: u64, cap: u64) -> *mut u8 {
         *(p.add(4) as *mut u16) = TAG_ARR;
         *(p.add(6) as *mut u16) = 0; // flags
         *(p.add(ARR_LEN_OFF) as *mut u64) = len;
-        *(p.add(ARR_CAP_LOW32_OFF) as *mut u32) = cap as u32;
+        *(p.add(crate::layout::ARR_CAP_OFF) as *mut u32) = cap as u32;
         *(p.add(ARR_HEAD_OFF) as *mut u32) = 0;
         // Round 4 chunk 5a props_dynobj slot — NULL like alloc.rs
         // (was malloc garbage here; a props consumer's NULL gate
@@ -238,7 +235,7 @@ unsafe fn any_slice(arr: *const u8, start: i64, end: i64, holes: Holes) -> *mut 
             *(p.add(4) as *mut u16) = TAG_ARR;
             *(p.add(6) as *mut u16) = FLAG_ARR_ANY;
             *(p.add(ARR_LEN_OFF) as *mut u64) = out_len;
-            *(p.add(ARR_CAP_LOW32_OFF) as *mut u32) = out_len as u32;
+            *(p.add(crate::layout::ARR_CAP_OFF) as *mut u32) = out_len as u32;
             *(p.add(ARR_HEAD_OFF) as *mut u32) = 0;
             *(p.add(ARR_PROPS_OFF) as *mut u64) = 0;
             *(p.add(ARR_DATA_PTR_OFF) as *mut *mut u8) = p.add(ARR_CELL_SIZE);
@@ -329,7 +326,7 @@ pub unsafe extern "C" fn __torajs_arr_any_to_reversed(arr: *const u8) -> *mut u8
         *(p.add(4) as *mut u16) = TAG_ARR;
         *(p.add(6) as *mut u16) = FLAG_ARR_ANY;
         *(p.add(ARR_LEN_OFF) as *mut u64) = len;
-        *(p.add(ARR_CAP_LOW32_OFF) as *mut u32) = len as u32;
+        *(p.add(crate::layout::ARR_CAP_OFF) as *mut u32) = len as u32;
         *(p.add(ARR_HEAD_OFF) as *mut u32) = 0;
         *(p.add(ARR_PROPS_OFF) as *mut u64) = 0;
         *(p.add(ARR_DATA_PTR_OFF) as *mut *mut u8) = p.add(ARR_CELL_SIZE);

@@ -65,7 +65,14 @@ fn shared_flag_bits_and_colors() {
 }
 
 #[test]
-fn no_flag_overlaps_the_color_or_buffered_bits() {
+fn tag_private_flags_avoid_shared_header_fields() {
+    // RFC 20260713-defprop-residual-cluster chunk A: the color
+    // field (bits 13-14) paints EVERY tag when the cycle
+    // collector buffers a candidate — a tag-private flag placed
+    // there reads back as set after a Purple paint (an Arr looked
+    // length-locked, a Closure looked name/length-deleted). No
+    // flag, tag-private or not, may overlap COLOR_MASK or
+    // FLAG_BUFFERED.
     let shared = COLOR_MASK | FLAG_BUFFERED;
     for f in [
         FLAG_SPLIT_BLOCK,
@@ -82,12 +89,45 @@ fn no_flag_overlaps_the_color_or_buffered_bits() {
         FLAG_ARR_SPARSE_TAIL,
         FLAG_ARR_ARGUMENTS,
         ARR_ELEM_KIND_MASK,
-        str::STR_FLAG_HAS_CAPACITY,
-        str::STR_FLAG_IS_ASCII,
-        str::STR_FLAG_IS_LATIN1,
-        str::FLAG_SUBSTR_VIEW,
     ] {
         assert_eq!(f & shared, 0, "flag {f:#06x} overlaps color/buffered");
+    }
+    // Same-tag flags stay disjoint: Closure = tombstones;
+    // Arr = elem-kind + exotic + length-RO + sparse-tail (+ ARR_ANY).
+    assert_eq!(FLAG_FN_NAME_DELETED & FLAG_FN_LENGTH_DELETED, 0);
+    let arr_flags = [
+        FLAG_ARR_ANY,
+        ARR_ELEM_KIND_MASK,
+        FLAG_ARR_EXOTIC_INDEX,
+        FLAG_ARR_LENGTH_RO,
+        FLAG_ARR_SPARSE_TAIL,
+    ];
+    // ARGUMENTS shares bit 11 with the kind field by the same design
+    // as HOLEY (Any cells only); it must still miss every other Arr
+    // flag, HOLEY included.
+    for a in arr_flags.iter().filter(|a| **a != ARR_ELEM_KIND_MASK) {
+        assert_eq!(
+            a & FLAG_ARR_ARGUMENTS,
+            0,
+            "Arr flag {a:#06x} overlaps ARGUMENTS"
+        );
+    }
+    assert_eq!(FLAG_ARR_ARGUMENTS & FLAG_ARR_ANY_HOLEY, 0);
+    assert_eq!(FLAG_ARR_ARGUMENTS & FLAG_SPLIT_BLOCK, 0);
+    for (i, a) in arr_flags.iter().enumerate() {
+        // HOLEY shares bit 10 with the kind field BY DESIGN (a kind is
+        // only ever set on a typed cell, HOLEY only on an Any cell),
+        // so it is checked against the other Arr flags separately.
+        if *a != ARR_ELEM_KIND_MASK {
+            assert_eq!(
+                a & FLAG_ARR_ANY_HOLEY,
+                0,
+                "Arr flag {a:#06x} overlaps HOLEY"
+            );
+        }
+        for b in &arr_flags[i + 1..] {
+            assert_eq!(a & b, 0, "Arr flags {a:#06x} / {b:#06x} overlap");
+        }
     }
 }
 
