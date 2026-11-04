@@ -139,7 +139,7 @@ pub(crate) fn emit_env_free_or_defer(
         InstKind::BinOp(
             SsaBinOp::And,
             Operand::Value(tag_flags),
-            Operand::ConstI32((torajs_rc::FLAG_BUFFERED as i32) << 16),
+            Operand::ConstI32((torajs_abi::FLAG_BUFFERED as i32) << 16),
         ),
         Type::I32,
         None,
@@ -169,7 +169,7 @@ pub(crate) fn emit_env_free_or_defer(
         InstKind::BinOp(
             SsaBinOp::And,
             Operand::Value(tag_flags),
-            Operand::ConstI32(!((torajs_rc::COLOR_MASK as u32) << 16) as i32),
+            Operand::ConstI32(!((torajs_abi::COLOR_MASK as u32) << 16) as i32),
         ),
         Type::I32,
         None,

@@ -112,13 +112,13 @@ fn branch_on_promise(ctx: &mut LowerCtx<'_>, op: Operand) -> (BlockId, BlockId) 
     let null = Operand::Value(ctx.f.append_inst(cb, null, Type::Bool, None));
     ctx.f.set_term(cb, cond_br(null, direct_blk, tag_blk));
     // a 32-bit load at the tag takes the flags above it along
-    let at = std::mem::offset_of!(torajs_rc::HeapHeader, type_tag) as u64;
+    let at = std::mem::offset_of!(torajs_abi::HeapHeader, type_tag) as u64;
     let word = ctx
         .f
         .append_inst(tag_blk, InstKind::Load(Type::I32, op, at), Type::I32, None);
     let tag = InstKind::BinOp(BinOp::And, Operand::Value(word), Operand::ConstI32(0xFFFF));
     let tag = ctx.f.append_inst(tag_blk, tag, Type::I32, None);
-    let promise = Operand::ConstI32(torajs_rc::Tag::Promise as i32);
+    let promise = Operand::ConstI32(torajs_abi::Tag::Promise as i32);
     let is_cell = InstKind::ICmp(IPred::Eq, Operand::Value(tag), promise);
     let is_cell = Operand::Value(ctx.f.append_inst(tag_blk, is_cell, Type::Bool, None));
     ctx.f

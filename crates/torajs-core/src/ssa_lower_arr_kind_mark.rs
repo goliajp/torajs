@@ -66,7 +66,7 @@ pub(crate) fn arr_kind_chain_of(
             let inner = arr_layouts[id.0 as usize];
             4 | (arr_kind_chain_of(arr_layouts, &inner, depth + 1) << 3)
         }
-        Type::Inline(_) => torajs_rc::ARR_KIND_INLINE.into(),
+        Type::Inline(_) => torajs_abi::ARR_KIND_INLINE.into(),
         t if t.is_refcounted() => 4,
         _ => 0,
     }

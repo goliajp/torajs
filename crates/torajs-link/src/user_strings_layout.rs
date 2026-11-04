@@ -24,21 +24,21 @@ use crate::link_config::{UserStringEntry, UserStringKind};
 /// Static-literal header flag bit (`torajs_rc::FLAG_STATIC_LITERAL`). The
 /// runtime's `__torajs_rc_inc / dec / __torajs_str_free` short-circuit
 /// when this bit is set so the rodata Str object is never written to.
-pub const STATIC_LITERAL_FLAG: u16 = 4;
+pub const STATIC_LITERAL_FLAG: u16 = torajs_abi::FLAG_STATIC_LITERAL;
 
 /// Latin-1 header flag bit. Drives the
 /// runtime's per-code-unit byte stride (Latin-1 = 1 byte / unit,
 /// UTF-16 = 2 LE bytes / unit).
-pub const STR_FLAG_IS_LATIN1: u16 = 2;
+pub const STR_FLAG_IS_LATIN1: u16 = torajs_abi::str::STR_FLAG_IS_LATIN1;
 
 /// Known-ASCII header flag bit (`torajs-str` `STR_FLAG_IS_ASCII`):
 /// lets the runtime take a Latin-1 payload as UTF-16 units without
 /// scanning it. Set on a literal only when every byte is below 0x80.
-pub const STR_FLAG_IS_ASCII: u16 = 1 << 12;
+pub const STR_FLAG_IS_ASCII: u16 = torajs_abi::str::STR_FLAG_IS_ASCII;
 
 /// Header byte size: `u64 header + u32 length + u32 _pad` = 16.
 /// Payload bytes follow immediately (packed, no further padding).
-pub const STR_HEADER_SIZE: u32 = 16;
+pub const STR_HEADER_SIZE: u32 = torajs_abi::str::STR_HDR_SIZE as u32;
 
 /// Per-entry final placement — sym vaddr is what the SymTable
 /// learns at link time so codegen-emitted ADRP+ADD pairs against

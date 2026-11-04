@@ -7,7 +7,7 @@ use crate::ssa_lower::LowerCtx;
 
 /// `FLAG_OBJ_USER_PROTO` in the u32 header word at +4 (the u16 flags
 /// are its high half).
-const USER_PROTO_BIT: i32 = (torajs_rc::FLAG_OBJ_USER_PROTO as i32) << 16;
+const USER_PROTO_BIT: i32 = (torajs_abi::FLAG_OBJ_USER_PROTO as i32) << 16;
 
 /// What sends a call off the static path: a raised
 /// `FLAG_OBJ_USER_PROTO` (`reparent`), an own property of the name

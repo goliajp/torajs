@@ -237,8 +237,8 @@ fn admit(ctx: &mut LowerCtx, e_ty: Type, ann: &str, tag: ValueId, v: ValueId, ba
             let cell = and(ctx, heap, live);
             guard(ctx, cell, bad);
             let layout = match e_ty {
-                Type::Str => torajs_rc::Tag::Str,
-                _ => torajs_rc::Tag::Obj,
+                Type::Str => torajs_abi::Tag::Str,
+                _ => torajs_abi::Tag::Obj,
             };
             let ptr = append(ctx, InstKind::IntToPtr(Operand::Value(v)), Type::Ptr);
             // the u16 type tag sits at +4, after the u32 refcount

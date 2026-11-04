@@ -17,8 +17,8 @@ pub(super) const STATIC_BIT: u32 =
 
 // NaN-box cell test (`torajs_abi::nanbox::is_cell`): every
 // non-cell encoding sets a bit in the top 16 or TAG_BIT_TYPE_OTHER
-pub(super) const NON_CELL_TOP_SHIFT: u32 = 48;
-pub(super) const TAG_BIT_TYPE_OTHER: u32 = 1;
+pub(super) const NON_CELL_TOP_SHIFT: u32 = torajs_abi::nanbox::TOP_16_MASK.trailing_zeros();
+pub(super) const TAG_BIT_TYPE_OTHER: u32 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER.trailing_zeros();
 
 /// `HeapHeader::inc_ref` with the null check the runtime helper does:
 ///
