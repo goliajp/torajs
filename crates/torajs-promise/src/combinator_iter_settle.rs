@@ -42,7 +42,7 @@ unsafe extern "C" {
 
 /// The undefined box — no stake to account for.
 unsafe fn undef() -> u64 {
-    unsafe { __torajs_anyv_box_from_pair(5, 0) }
+    unsafe { __torajs_anyv_box_from_pair(torajs_abi::AnySlotTag::Undef as i64, 0) }
 }
 
 // ---- closure-cell layout mirror (ssa_lower closure-env / the
