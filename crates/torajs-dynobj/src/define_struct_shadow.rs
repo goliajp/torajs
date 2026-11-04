@@ -30,13 +30,13 @@ use crate::layout::{
 use crate::probe::{entries, probe};
 
 /// `torajs_rc::FLAG_OBJ_EXOTIC_FIELD` mirror (see `define_struct`).
-const OBJ_HDR_FLAG_EXOTIC_FIELD: u16 = 1 << 15;
+const OBJ_HDR_FLAG_EXOTIC_FIELD: u16 = torajs_abi::FLAG_OBJ_EXOTIC_FIELD;
 
 /// `torajs_rc::FLAG_OBJ_EXPANDO` mirror (see `define_struct`).
-const OBJ_HDR_FLAG_EXPANDO: u16 = 1 << 12;
+const OBJ_HDR_FLAG_EXPANDO: u16 = torajs_abi::FLAG_OBJ_EXPANDO;
 
 /// `torajs_rc::FLAG_NON_EXTENSIBLE` mirror (see `define_struct`).
-const OBJ_HDR_FLAG_NON_EXTENSIBLE: u16 = 1 << 8;
+const OBJ_HDR_FLAG_NON_EXTENSIBLE: u16 = torajs_abi::FLAG_NON_EXTENSIBLE;
 
 unsafe extern "C" {
     fn __torajs_obj_props_attach(cell: *mut u8, props: *mut c_void);
@@ -55,7 +55,7 @@ unsafe extern "C" {
 }
 
 /// `torajs_rc::FLAG_OBJ_ABSENT_FIELD` mirror (Tag::Obj-private bit 11).
-const OBJ_HDR_FLAG_ABSENT_FIELD: u16 = 1 << 11;
+const OBJ_HDR_FLAG_ABSENT_FIELD: u16 = torajs_abi::FLAG_OBJ_ABSENT_FIELD;
 
 /// Turn the absent-member set an object literal left on the struct cell
 /// `obj` into deletion records before a define moves its members

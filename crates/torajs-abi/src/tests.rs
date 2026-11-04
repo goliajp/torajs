@@ -220,3 +220,8 @@ fn arr_offsets() {
     assert_eq!(arr::ARR_DATA_PTR_OFF, 32);
     assert_eq!(arr::ARR_CELL_SIZE, 40);
 }
+
+#[test]
+fn substr_flag_mask() {
+    assert_eq!(crate::str::FLAG_SUBSTR_ANY, 0x0401);
+}

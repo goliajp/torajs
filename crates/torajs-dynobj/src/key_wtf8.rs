@@ -29,7 +29,7 @@ const TAG_SYMBOL: u16 = torajs_abi::Tag::Symbol as u16;
 const STR_FLAG_IS_LATIN1: u16 = torajs_abi::str::STR_FLAG_IS_LATIN1;
 /// torajs-str `FLAG_SUBSTR_INLINE | FLAG_SUBSTR_VIEW` mirror — a
 /// Substr cell keeps no payload of its own at the owned offsets.
-const STR_FLAGS_SUBSTR: u16 = (1 << 0) | (1 << 10);
+const STR_FLAGS_SUBSTR: u16 = torajs_abi::str::FLAG_SUBSTR_ANY;
 const INLINE_CAP: usize = 64;
 
 pub(crate) enum KeyWtf8 {

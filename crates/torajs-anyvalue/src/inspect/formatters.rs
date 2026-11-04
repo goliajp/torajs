@@ -49,7 +49,7 @@ pub(super) const SUBSTR_OFFSET_OFF: usize = torajs_abi::str::SUBSTR_OFFSET_OFF;
 /// (set by `__torajs_substr_create` + split-tail emit) so any future
 /// drift would already break drop-path dispatch. Bits 0-9 are taken
 /// (see torajs-rc + torajs-str flag tables).
-pub(super) const SUBSTR_VIEW_FLAG: u16 = 1 << 10;
+pub(super) const SUBSTR_VIEW_FLAG: u16 = torajs_abi::str::FLAG_SUBSTR_VIEW;
 
 unsafe extern "C" {
     pub(super) fn __torajs_str_alloc_pooled(len: u64) -> *mut u8;

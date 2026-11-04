@@ -19,7 +19,7 @@ use torajs_rc::Tag;
 
 /// `ARR_KIND_HEAP` mirror (torajs-rc) — the one kind an own-keys
 /// block ever holds.
-const KIND_HEAP_CHAIN: u64 = 4;
+const KIND_HEAP_CHAIN: u64 = torajs_abi::ARR_KIND_HEAP as u64;
 
 /// §20.1.2.{17,23,5} — the kernel answers a fresh Arr cell (rc 1),
 /// which IS the owned result (no inc). A null/undefined receiver

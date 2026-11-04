@@ -41,7 +41,7 @@ unsafe extern "C" {
 }
 
 /// `ARR_KIND_HEAP` chain level (mirror of `torajs_rc`).
-const KIND_CHAIN_HEAP: u64 = 4;
+const KIND_CHAIN_HEAP: u64 = torajs_abi::ARR_KIND_HEAP as u64;
 
 /// `Iterator.zipKeyed(obj, options)` kernel. Undefined with a
 /// pending throw on any refusal (open columns close per

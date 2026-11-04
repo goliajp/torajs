@@ -185,7 +185,7 @@ unsafe fn str_data(key: *const c_void) -> *const u8 {
 /// Universal heap-header `flags u16 @6` and the torajs-str
 /// `IS_LATIN1` bit in it (1 = one byte per code unit, 0 = UTF-16).
 pub(crate) const KEY_HDR_FLAGS_OFF: usize = torajs_abi::HEADER_FLAGS_OFF;
-pub(crate) const KEY_STR_FLAG_IS_LATIN1: u16 = 0x0002;
+pub(crate) const KEY_STR_FLAG_IS_LATIN1: u16 = torajs_abi::str::STR_FLAG_IS_LATIN1;
 
 /// The key's payload encoding.
 ///

@@ -225,7 +225,7 @@ fn to_length(n: f64) -> i64 {
 /// # Safety
 /// `cell` is a live Tag::Str block.
 unsafe fn str_code_units(cell: *const c_void) -> i64 {
-    const FLAG_SUBSTR_ANY: u16 = (1 << 0) | (1 << 10);
+    const FLAG_SUBSTR_ANY: u16 = torajs_abi::str::FLAG_SUBSTR_ANY;
     unsafe {
         let flags = ((cell as *const u64).read() >> 48) as u16;
         if flags & FLAG_SUBSTR_ANY != 0 {

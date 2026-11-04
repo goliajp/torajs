@@ -67,7 +67,7 @@ pub(crate) unsafe fn arr_is_any(arr: *mut c_void) -> bool {
 /// immediate: the combinators iterate the input, and iterating an
 /// array reads a hole as undefined.
 pub(crate) unsafe fn any_slot(arr: *mut c_void, i: u64) -> u64 {
-    const VALUE_UNDEFINED_IMM: u64 = 0x0A;
+    const VALUE_UNDEFINED_IMM: u64 = torajs_abi::nanbox::VALUE_UNDEFINED;
     unsafe {
         let bytes = arr as *mut u8;
         let head = *(bytes.add(ARR_HEAD_OFF) as *const u32) as u64;

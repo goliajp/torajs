@@ -57,7 +57,7 @@ unsafe extern "C" {
 
 /// `ARR_KIND_HEAP` mirror (torajs-rc) — the one kind `exec` match
 /// slots ever hold.
-const KIND_HEAP_CHAIN: u64 = 4;
+const KIND_HEAP_CHAIN: u64 = torajs_abi::ARR_KIND_HEAP as u64;
 
 /// `Tag::RegExp` arm — see module doc.
 pub(crate) unsafe fn regexp_method(

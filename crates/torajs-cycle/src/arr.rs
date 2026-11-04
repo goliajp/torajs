@@ -119,8 +119,8 @@ pub unsafe fn arr_slot_at(p: *mut c_void, i: u64) -> *mut c_void {
 /// sentinel bit (`TAG_BIT_TYPE_OTHER`, bit 1) is clear, and the
 /// value is nonzero. Int32/double/ShortStr immediates all carry
 /// nonzero top-16 tags; Null/Undefined/Bool carry bit 1.
-const NANBOX_TOP16_MASK: u64 = 0xFFFF_0000_0000_0000;
-const NANBOX_TAG_BIT_TYPE_OTHER: u64 = 0x0000_0000_0000_0002;
+const NANBOX_TOP16_MASK: u64 = torajs_abi::nanbox::TOP_16_MASK;
+const NANBOX_TAG_BIT_TYPE_OTHER: u64 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER;
 
 /// Read logical slot `i` as a heap-cell pointer, or NULL when the
 /// slot holds a NaN-box immediate (RFC 20260706 Phase C — Arr<Any>

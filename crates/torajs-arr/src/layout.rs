@@ -87,7 +87,7 @@ pub unsafe fn arr_live_extent(arr: *const u8) -> u64 {
 }
 
 /// The NaN-box `undefined` immediate — what a slot hole reads as.
-pub(crate) const VALUE_UNDEFINED_IMM: u64 = 0x0000_0000_0000_000A;
+pub(crate) const VALUE_UNDEFINED_IMM: u64 = torajs_abi::nanbox::VALUE_UNDEFINED;
 
 /// Can an index of this cell be something other than a plain own data
 /// property — a shadow hole or accessor (`FLAG_ARR_EXOTIC_INDEX`), or a

@@ -244,10 +244,10 @@ pub unsafe extern "C" fn __torajs_process_on_unhandled_rejection_register_closur
 /// to keep this crate free of a torajs-anyvalue dep (same
 /// independent-knowledge pattern as `TAG_STR` / `reason_is_cell_like`
 /// above).
-const NAN_TAG_TYPE_NUMBER: u64 = 0xFFFE_0000_0000_0000;
+const NAN_TAG_TYPE_NUMBER: u64 = torajs_abi::nanbox::TAG_TYPE_NUMBER;
 
 /// Mirrors `torajs_anyvalue::nanbox::VALUE_NULL` (`TAG_BIT_TYPE_OTHER`).
-const NAN_VALUE_NULL: i64 = 0x02;
+const NAN_VALUE_NULL: i64 = torajs_abi::nanbox::VALUE_NULL as i64;
 
 /// Lift the rejected promise's `value` slot into the AnyValue
 /// NaN-box wire form expected by user-registered handlers. The

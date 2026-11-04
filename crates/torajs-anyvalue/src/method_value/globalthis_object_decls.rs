@@ -54,7 +54,7 @@ unsafe extern "C" {
 /// `torajs_dynobj::layout` mirrors (the same set `globalthis_object_vars`
 /// keeps): the header flag a `preventExtensions` sets, the three
 /// get_flags bits, the define descriptor bits.
-const HDR_FLAG_NON_EXTENSIBLE: u16 = 1 << 8;
+const HDR_FLAG_NON_EXTENSIBLE: u16 = torajs_abi::dynobj::DYNOBJ_HDR_FLAG_NON_EXTENSIBLE;
 const GET_FLAG_WRITABLE: u64 = 1 << 0;
 const GET_FLAG_ENUMERABLE: u64 = 1 << 1;
 const GET_FLAG_CONFIGURABLE: u64 = 1 << 2;
