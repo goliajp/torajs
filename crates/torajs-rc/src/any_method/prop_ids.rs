@@ -24,15 +24,6 @@ pub const ANY_RPROP_STICKY: i64 = 8;
 /// follow-up). Same append-only ABI contract as the ids above.
 pub const ANY_WPROP_ARR_LENGTH: i64 = 100;
 
-/// Write-site hint: the checker admitted the value into the field of
-/// the receiver's class type, and the receiver may be an instance of
-/// another class laying the field out elsewhere, whose own slot for
-/// the name then takes a heap value (cell kind and class the checker
-/// vouched for) instead of the declared-field shadow its typed readers
-/// never look at. It stands in for the name's own hint: every hint
-/// comparison keeps a key-name fallback.
-pub const ANY_WPROP_SLOT_ADMITTED: i64 = 1 << 32;
-
 /// Compile-time member-name → RegExp-prop id intern (`None` = not a
 /// RegExp accessor name; the member fallback keeps its normal
 /// route).

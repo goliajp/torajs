@@ -46,7 +46,8 @@ use crate::nanbox::{AnyValue, as_void_ptr, is_cell};
 /// the slot's readers read every field by name, so the struct cell of
 /// an object of no class whose heap fields hold cells of their types
 /// passes as it is (`open`); and a dynamic object does too, every field
-/// being of a kind a by-name read judges by the value.
+/// being of a kind a by-name read judges by the value. Only a walk with
+/// [`Walk::OPEN`] reads the last three.
 const CLASS: u8 = 1;
 const FITS_ONLY: u8 = 2;
 const PROTO_KEYS: u8 = 4;
@@ -157,7 +158,7 @@ impl<W: Walk> Plan<W> {
                 // an instance of a class the list holds from outside the
                 // hierarchy keeps its own layout, which the readers
                 // read by name
-                if flags & HELD != 0 && unsafe { listed(as_void_ptr(v), kin) } {
+                if W::OPEN && flags & HELD != 0 && unsafe { listed(as_void_ptr(v), kin) } {
                     unsafe { __torajs_rc_inc(as_void_ptr(v)) };
                     return Ok(v);
                 }
@@ -171,7 +172,7 @@ impl<W: Walk> Plan<W> {
                 // an object of no class in a slot whose readers read
                 // every field by name is the object itself, when each
                 // heap field holds a cell those readers take as it is
-                if flags & OPEN != 0 && unsafe { self.fields_as_is(at, v) } {
+                if W::OPEN && flags & OPEN != 0 && unsafe { self.fields_as_is(at, v) } {
                     unsafe { __torajs_rc_inc(as_void_ptr(v)) };
                     return Ok(v);
                 }
@@ -180,7 +181,7 @@ impl<W: Walk> Plan<W> {
             // reader takes as they are, so it passes only when every
             // field is judged by the value
             t if t == Tag::DynObj as u16 => {
-                if flags & OPEN_DYN != 0 {
+                if W::OPEN && flags & OPEN_DYN != 0 {
                     unsafe { __torajs_rc_inc(as_void_ptr(v)) };
                     return Ok(v);
                 }

@@ -107,8 +107,8 @@ pub(super) fn assign_struct_sources(
 /// `value` (of type `ty`, `owned` or borrowed) written under `key` by
 /// the [[Set]] of the target `obj`, a cell that may lay the key out
 /// elsewhere than its type. A heap value the checker matched against
-/// the target's property goes into the instance's own slot (the hint
-/// is `ANY_WPROP_SLOT_ADMITTED`), where its typed readers look.
+/// the target's property goes into the instance's own slot
+/// (`__torajs_any_member_set_admitted`), where its typed readers look.
 fn store_named(
     ctx: &mut LowerCtx<'_>,
     obj: Operand,
@@ -132,12 +132,6 @@ fn store_named(
         ctx.emit_rc_inc(value);
     }
     let key = ctx.intern_string_literal(key.as_wtf8());
-    let (kernel, hint) = (
-        ctx.intrinsics.any_member_set,
-        torajs_rc::ANY_WPROP_SLOT_ADMITTED,
-    );
     let tag = Operand::ConstI64(torajs_rc::AnySlotTag::Heap as i64);
-    crate::ssa_lower_assign_member_any::emit_any_member_set_dyn(
-        ctx, kernel, boxed, key, hint, tag, value, &None, false,
-    );
+    crate::ssa_lower_assign_member_any::emit_admitted_set(ctx, boxed, key, tag, value);
 }

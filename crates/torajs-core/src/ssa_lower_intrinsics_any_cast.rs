@@ -64,8 +64,8 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
 }
 
 /// The object cast kernels only some programs call: [`declare_members`],
-/// [`declare_own`] and [`declare_as_is`] each declare theirs when the
-/// program may.
+/// [`declare_own`], [`declare_crossed`] and [`declare_as_is`] each
+/// declare theirs when the program may.
 pub(crate) fn declare_on_demand(
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
@@ -73,6 +73,7 @@ pub(crate) fn declare_on_demand(
 ) {
     declare_members(module, fn_table, ast);
     declare_own(module, fn_table, ast);
+    declare_crossed(module, fn_table, ast);
     declare_as_is(module, fn_table, ast);
     declare_intrinsic(
         module,
@@ -125,6 +126,29 @@ fn declare_own(module: &mut Module, fn_table: &mut HashMap<String, FuncId>, ast:
 pub(crate) const OWN_CAST: &str = "__torajs_anyv_cast_obj_own";
 pub(crate) const MEMBERS_OWN_CAST: &str = "__torajs_anyv_cast_obj_members_own";
 
+/// The kernels of a program whose checker admitted an instance of one
+/// class into another (`Ast::class_crossings`): the object cast of a
+/// plan with a class node carrying a crossing flag
+/// (`ssa_lower_checked_cast::plan::class_tags`), and the write of a heap
+/// value admitted into a field (`ssa_lower_assign_member_any::admitted`).
+/// No other program declares them.
+fn declare_crossed(
+    module: &mut Module,
+    fn_table: &mut HashMap<String, FuncId>,
+    ast: &crate::ast::Ast,
+) {
+    if ast.class_crossings.is_empty() {
+        return;
+    }
+    let params = [Type::Any, Type::I64, Type::Ptr, Type::Str];
+    declare_intrinsic(module, fn_table, OPEN_CAST, &params, Type::Ptr);
+    let params = [Type::Ptr, Type::Ptr, Type::I64, Type::I64, Type::I64];
+    declare_intrinsic(module, fn_table, ADMITTED_SET, &params, Type::Void);
+}
+
+pub(crate) const OPEN_CAST: &str = "__torajs_anyv_cast_obj_open";
+pub(crate) const ADMITTED_SET: &str = "__torajs_any_member_set_admitted";
+
 /// The object cast entries a compiled plan may need beyond the plain
 /// one, as declared in the program.
 #[derive(Clone, Copy)]
@@ -132,6 +156,7 @@ pub(crate) struct ObjCastEntries {
     members: Option<FuncId>,
     own: Option<FuncId>,
     members_own: Option<FuncId>,
+    open: Option<FuncId>,
 }
 
 impl ObjCastEntries {
@@ -140,14 +165,17 @@ impl ObjCastEntries {
             members: fn_table.get(MEMBERS_CAST).copied(),
             own: fn_table.get(OWN_CAST).copied(),
             members_own: fn_table.get(MEMBERS_OWN_CAST).copied(),
+            open: fn_table.get(OPEN_CAST).copied(),
         }
     }
 
-    /// The entry casting by a plan with an optional member (`members`)
-    /// and a class node listing prototype-chain keys (`own`); `plain`
-    /// when it has neither.
-    pub(crate) fn pick(self, plain: FuncId, members: bool, own: bool) -> FuncId {
+    /// The entry casting by a plan with an optional member (`members`),
+    /// a class node listing prototype-chain keys (`own`) and a class
+    /// node carrying a crossing flag (`crossed`, whose entry reads the
+    /// other two as well); `plain` when it has none.
+    pub(crate) fn pick(self, plain: FuncId, (members, own, crossed): (bool, bool, bool)) -> FuncId {
         let entry = match (members, own) {
+            _ if crossed => self.open,
             (false, false) => return plain,
             (true, false) => self.members,
             (false, true) => self.own,

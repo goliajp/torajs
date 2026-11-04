@@ -204,7 +204,7 @@ pub(crate) unsafe fn struct_data_field_set(
 }
 
 /// A heap value the checker admitted into the field `key` of the
-/// receiver's class type (`hint` is `ANY_WPROP_SLOT_ADMITTED`), into
+/// receiver's class type (`__torajs_any_member_set_admitted`), into
 /// the instance's own slot for that name. The receiver may be an
 /// instance of another class laying the field out elsewhere; its typed
 /// readers read that slot, never the declared-field shadow, so the
@@ -222,9 +222,8 @@ pub(crate) unsafe fn admitted_heap_field_set(
     key: *const c_void,
     tag: u64,
     value: u64,
-    hint: i64,
 ) -> bool {
-    if hint != torajs_rc::ANY_WPROP_SLOT_ADMITTED || tag != AnySlotTag::Heap as u64 {
+    if tag != AnySlotTag::Heap as u64 {
         return false;
     }
     let class_tag = unsafe { ptr.cast::<u8>().add(OBJ_CLASS_TAG_OFF).cast::<u32>().read() };

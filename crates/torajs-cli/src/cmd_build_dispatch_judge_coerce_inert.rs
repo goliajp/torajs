@@ -28,7 +28,8 @@ anyv_add_pair anyv_arg_to_struct anyv_arith_pair anyv_arr_cell anyv_arr_fits \
 anyv_arr_length_descriptor anyv_bitnot_pair anyv_bitwise_pair anyv_box_from_pair \
 anyv_box_str_slot anyv_box_substr_slot anyv_cast_bool anyv_cast_cell anyv_cast_number \
 anyv_cast_obj anyv_cast_obj_as_is anyv_cast_obj_members anyv_cast_obj_members_own \
-anyv_cast_obj_own anyv_cast_str anyv_cast_str_or_undef anyv_cell_ptr anyv_check_fn \
+anyv_cast_obj_open anyv_cast_obj_own anyv_cast_str anyv_cast_str_or_undef anyv_cell_ptr \
+anyv_check_fn \
 anyv_class_get anyv_class_register anyv_compare_pair anyv_construct anyv_construct_spread \
 anyv_ctor_register anyv_ctorany_register anyv_define_props_source_gate anyv_forin_keys \
 anyv_freeze anyv_from_entries anyv_get_proto_of_any anyv_heritage_check anyv_incr_slot \

@@ -2,10 +2,10 @@
 //! instance of another class laying the field out elsewhere
 //! (`LowerCtx::crossed_recv`): the any-lane [[Set]] finds the field by
 //! name in the instance's own layout. A heap value the checker
-//! admitted into the field goes into that slot (the hint is
-//! `ANY_WPROP_SLOT_ADMITTED`), where the instance's own typed readers
-//! look; the plain lane would keep it in the declared-field shadow,
-//! which only by-name readers see.
+//! admitted into the field goes into that slot
+//! (`__torajs_any_member_set_admitted`), where the instance's own typed
+//! readers look; the plain lane would keep it in the declared-field
+//! shadow, which only by-name readers see.
 
 use crate::ast::ExprId;
 use crate::ssa::{Operand, Type};
@@ -38,14 +38,26 @@ pub(crate) fn lower_crossed_assign(
         (Operand::ConstI64(4), v_raw)
     };
     let key_str = ctx.intern_string_literal(field);
-    let hint = torajs_rc::ANY_WPROP_SLOT_ADMITTED;
-    let kernel = ctx.intrinsics.any_member_set;
-    super::emit_any_member_set_dyn(
-        ctx, kernel, boxed, key_str, hint, tag_op, val_op, &None, false,
-    );
+    emit_admitted_set(ctx, boxed, key_str, tag_op, val_op);
     if !transfers {
         ctx.emit_owned_result_inc(v_raw, v_ty);
     }
     ctx.owned_member_reads.insert(eid);
     v_raw
+}
+
+/// The admitted write of the heap value `(tag, val)`, its slot's +1
+/// taken, under the key `key` through the boxed receiver `boxed`.
+pub(crate) fn emit_admitted_set(
+    ctx: &mut LowerCtx<'_>,
+    boxed: Operand,
+    key: crate::ssa::ValueId,
+    tag: Operand,
+    val: Operand,
+) {
+    let entry = ctx.fn_table[crate::ssa_lower_intrinsics_any_cast::ADMITTED_SET];
+    // the entry's last operand is the goal (a refusal throws when it is
+    // non-zero), where the ordinary kernels take a hint
+    let strict = i64::from(!crate::ssa_lower_set_flavor::cur_fn_is_sloppy(ctx));
+    super::emit_any_member_set_dyn(ctx, entry, boxed, key, strict, tag, val, &None, false);
 }

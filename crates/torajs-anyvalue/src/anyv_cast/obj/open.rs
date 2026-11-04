@@ -19,8 +19,6 @@
 //! node by the same judgment. An object met again on the way is taken
 //! to pass, so a cycle ends.
 
-use std::collections::BTreeSet;
-
 use torajs_rc::{
     ARR_KIND_HEAP, ARR_KIND_UNSET, FLAG_ARR_ANY, FLAG_ARR_EXOTIC_INDEX, FLAG_ARR_SPARSE_TAIL,
     HeapHeader, Tag,
@@ -50,8 +48,9 @@ unsafe extern "C" {
     fn __torajs_arr_get_any_boxed(arr: *const core::ffi::c_void, i: u64) -> u64;
 }
 
-/// The objects under judgment, by the node judging them.
-type Seen = BTreeSet<(AnyValue, usize)>;
+/// The objects under judgment, by the node judging them: a few, so a
+/// list searched in turn.
+type Seen = Vec<(AnyValue, usize)>;
 
 impl<W: Walk> Plan<W> {
     /// Whether every field of the OBJ node `at` holds, under its name
@@ -69,9 +68,10 @@ impl<W: Walk> Plan<W> {
     /// # Safety
     /// As [`Self::fields_as_is`].
     unsafe fn fields_seen(&self, at: usize, v: AnyValue, seen: &mut Seen) -> bool {
-        if !seen.insert((v, at)) {
+        if seen.contains(&(v, at)) {
             return true;
         }
+        seen.push((v, at));
         let mut field = at + 16;
         for _ in 0..self.u16(at + 14) {
             let len = self.u16(field + 8) as usize;

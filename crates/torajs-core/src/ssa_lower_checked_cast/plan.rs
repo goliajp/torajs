@@ -117,6 +117,9 @@ pub(crate) struct CastPlan {
     /// Some class node lists its prototype-chain keys, which only the
     /// kernel's `_own` entries test a copied object against.
     pub(crate) proto_keys: bool,
+    /// Some class node carries `HELD`, `OPEN` or `OPEN_DYN`, which only
+    /// the kernel's `_open` entry reads.
+    pub(crate) crossed: bool,
 }
 
 /// The plan of a slot of type `ty` the program annotated `ann`. When
@@ -140,6 +143,7 @@ fn build(t: &PlanTables<'_>, ty: Type, ann: &str, fits_only: bool) -> Option<Cas
         nullish: false,
         members: false,
         proto_keys: false,
+        crossed: false,
     };
     b.node(ty, Some(ann))?;
     let lists_off = b.bytes.len() as u32;
@@ -155,6 +159,7 @@ fn build(t: &PlanTables<'_>, ty: Type, ann: &str, fits_only: bool) -> Option<Cas
         nullish: b.nullish,
         members: b.members,
         proto_keys: b.proto_keys,
+        crossed: b.crossed,
     })
 }
 
@@ -188,6 +193,7 @@ struct Builder<'t, 'a> {
     nullish: bool,
     members: bool,
     proto_keys: bool,
+    crossed: bool,
 }
 
 impl Builder<'_, '_> {
@@ -245,6 +251,7 @@ impl Builder<'_, '_> {
         let mut flags = if class.is_some() { CLASS } else { 0 };
         let kin = class.as_deref().map(|c| class_tags(self.t, c));
         flags |= kin.as_ref().map_or(0, |(_, crossed)| *crossed);
+        self.crossed |= flags & (HELD | OPEN | OPEN_DYN) != 0;
         if self.fits_only {
             flags |= FITS_ONLY;
             layout.clear();

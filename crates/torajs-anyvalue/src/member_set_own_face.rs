@@ -82,7 +82,7 @@ pub(crate) unsafe fn own_face_write(
         // present, step 5's Set and the slot store coincide.
         if cell_tag == Tag::Obj as u16
             && crate::struct_probe::struct_field_pair(ptr, key).is_some()
-            && set_obj_member(ptr, recv, key, tag, value, -1, true).is_some()
+            && set_obj_member::<false>(ptr, recv, key, tag, value, true).is_some()
         {
             return true;
         }

@@ -89,6 +89,7 @@ pub(crate) fn uncast(t: &PlanTables<'_>, sid: StructId, ann: &str) -> Option<Cas
         nullish,
         members: false,
         proto_keys: false,
+        crossed: false,
     })
 }
 
