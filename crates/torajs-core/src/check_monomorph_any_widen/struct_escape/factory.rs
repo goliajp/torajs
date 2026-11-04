@@ -148,10 +148,9 @@ fn widen_ctor_scalars(c: &mut Checker, ast: &Ast, twin: &[Stmt], factory: &str) 
         .filter(|(i, a)| {
             matches!(ast.get_expr(**a), Expr::Ident(_))
                 && matches!(ptys.get(*i), Some(Type::Number | Type::Boolean))
-                // an expression default is evaluated only on the pad of
-                // a missing argument, which a widened clone has no
-                // run-time counterpart of
-                && !crate::check_type_of_call::any_widen::param_expr_default(ast, &ctor, *i)
+                // a widened clone binds a run-time `undefined` as is,
+                // where the typed body would take the default
+                && !crate::check_type_of_call::any_widen::param_has_default(ast, &ctor, *i)
         })
         .map(|(i, _)| i)
         .collect();
