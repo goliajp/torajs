@@ -1,0 +1,6 @@
+method proxy 5
+method closure 8
+method class threw true
+ctor proxy 30
+ctor closure 2
+ctor class threw true
