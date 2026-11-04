@@ -58,6 +58,7 @@ impl<D: Digest> Drop for Hkdf<D> {
 impl<D: Digest> Hkdf<D> {
     /// `HKDF-Extract(salt, IKM)` (RFC 5869 §2.2). An empty `salt` is the
     /// same as `OUTPUT_LEN` zero bytes.
+    #[must_use]
     pub fn extract(salt: &[u8], ikm: &[u8]) -> Self {
         Hkdf {
             prk: Hmac::<D>::mac(salt, ikm),
@@ -70,6 +71,18 @@ impl<D: Digest> Hkdf<D> {
     /// # Errors
     ///
     /// [`InvalidLength`] when `prk.len() != OUTPUT_LEN`.
+    ///
+    /// ```
+    /// use torajs_crypto::hkdf::{Hkdf, InvalidLength};
+    /// use torajs_crypto::sha2::Sha256;
+    ///
+    /// let extracted = Hkdf::<Sha256>::extract(b"salt", b"input keying material");
+    /// let rewrapped = Hkdf::<Sha256>::from_prk(extracted.prk())?;
+    /// assert_eq!(rewrapped.prk(), extracted.prk());
+    /// // a SHA-256 PRK is 32 bytes
+    /// assert_eq!(Hkdf::<Sha256>::from_prk(&[0; 31]).map(|_| ()), Err(InvalidLength));
+    /// # Ok::<(), InvalidLength>(())
+    /// ```
     pub fn from_prk(prk: &[u8]) -> Result<Self, InvalidLength> {
         if prk.len() != D::OUTPUT_LEN {
             return Err(InvalidLength);
@@ -80,6 +93,16 @@ impl<D: Digest> Hkdf<D> {
     }
 
     /// The pseudorandom key bytes.
+    ///
+    /// ```
+    /// use torajs_crypto::hkdf::Hkdf;
+    /// use torajs_crypto::hmac::Hmac;
+    /// use torajs_crypto::sha2::Sha256;
+    ///
+    /// // HKDF-Extract is HMAC keyed with the salt
+    /// let prk = Hkdf::<Sha256>::extract(b"salt", b"ikm");
+    /// assert_eq!(prk.prk(), Hmac::<Sha256>::mac(b"salt", b"ikm"));
+    /// ```
     pub fn prk(&self) -> &[u8] {
         self.prk.as_ref()
     }
@@ -100,6 +123,19 @@ impl<D: Digest> Hkdf<D> {
     /// # Errors
     ///
     /// [`InvalidLength`] when `okm.len() > 255 * OUTPUT_LEN`.
+    ///
+    /// ```
+    /// use torajs_crypto::hkdf::Hkdf;
+    /// use torajs_crypto::sha2::Sha256;
+    ///
+    /// let prk = Hkdf::<Sha256>::extract(b"salt", b"ikm");
+    /// let (mut a, mut b) = ([0u8; 32], [0u8; 32]);
+    /// // a label and a context, without joining them into one buffer
+    /// prk.expand_parts(&[b"label ", b"context"], &mut a)?;
+    /// prk.expand(b"label context", &mut b)?;
+    /// assert_eq!(a, b);
+    /// # Ok::<(), torajs_crypto::hkdf::InvalidLength>(())
+    /// ```
     pub fn expand_parts(&self, info_parts: &[&[u8]], okm: &mut [u8]) -> Result<(), InvalidLength> {
         if okm.len() > 255 * D::OUTPUT_LEN {
             return Err(InvalidLength);

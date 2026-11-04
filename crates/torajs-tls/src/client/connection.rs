@@ -1,6 +1,7 @@
 //! [`Connection`], the client's side of a TLS 1.3 connection over two
 //! buffers the caller owns.
 
+mod accessors;
 mod buffers;
 mod handshake;
 mod outgoing;
@@ -16,7 +17,6 @@ use buffers::RecvBuf;
 use state::{Closing, Link, State};
 
 use super::ServerCertVerifier;
-use crate::cipher_suite::CipherSuite;
 use crate::error::Error;
 use crate::record::MIN_BUFFER_LEN;
 
@@ -155,6 +155,19 @@ impl<'c, 'b, V: ServerCertVerifier> Connection<'c, 'b, V> {
     /// The application data received and not read yet. Empty when none
     /// waits; [`peer_closed`](Self::peer_closed) tells whether more can
     /// come.
+    ///
+    /// ```
+    /// use torajs_tls::Error;
+    /// use torajs_tls::client::{Connection, ServerCertVerifier};
+    ///
+    /// /// Moves the application data received so far into `out`.
+    /// fn take<V: ServerCertVerifier>(conn: &mut Connection<'_, '_, V>, out: &mut Vec<u8>) -> Result<(), Error> {
+    ///     let plain = conn.read_plain();
+    ///     let n = plain.len();
+    ///     out.extend_from_slice(plain);
+    ///     conn.read_ack(n)
+    /// }
+    /// ```
     #[must_use]
     pub fn read_plain(&self) -> &[u8] {
         &self.recv.buf[self.recv.plain.clone()]
@@ -167,6 +180,23 @@ impl<'c, 'b, V: ServerCertVerifier> Connection<'c, 'b, V> {
     ///
     /// [`Error::InvalidCall`] when `len` exceeds what `read_plain`
     /// holds; otherwise as [`recv_ack`](Self::recv_ack).
+    ///
+    /// ```
+    /// use torajs_tls::Error;
+    /// use torajs_tls::client::{Connection, ServerCertVerifier};
+    ///
+    /// /// Reads one line of a text protocol, if a whole one has arrived; the
+    /// /// bytes behind it stay for the next call.
+    /// fn read_line<V: ServerCertVerifier>(conn: &mut Connection<'_, '_, V>) -> Result<Option<String>, Error> {
+    ///     let plain = conn.read_plain();
+    ///     let Some(end) = plain.iter().position(|&b| b == b'\n') else {
+    ///         return Ok(None);
+    ///     };
+    ///     let line = String::from_utf8_lossy(&plain[..end]).into_owned();
+    ///     conn.read_ack(end + 1)?;
+    ///     Ok(Some(line))
+    /// }
+    /// ```
     pub fn read_ack(&mut self, len: usize) -> Result<(), Error> {
         self.check_failed()?;
         if len > self.recv.plain.len() {
@@ -180,69 +210,6 @@ impl<'c, 'b, V: ServerCertVerifier> Connection<'c, 'b, V> {
         self.recv.plain = 0..0;
         self.recv.compact();
         self.process()
-    }
-
-    /// Whether the handshake is still going on.
-    #[must_use]
-    pub const fn is_handshaking(&self) -> bool {
-        self.state.is_handshaking()
-    }
-
-    /// Whether the server sent `close_notify`: no more application data
-    /// will come.
-    #[must_use]
-    pub const fn peer_closed(&self) -> bool {
-        self.link.peer_closed
-    }
-
-    /// Whether [`close`](Self::close) was called.
-    #[must_use]
-    pub const fn is_closing(&self) -> bool {
-        !matches!(self.link.closing, Closing::Open)
-    }
-
-    /// The error that ended the connection, if any.
-    #[must_use]
-    pub const fn error(&self) -> Option<Error> {
-        match self.state {
-            State::Failed(error) => Some(error),
-            _ => None,
-        }
-    }
-
-    /// The cipher suite the server chose, once its `ServerHello` arrived.
-    #[must_use]
-    pub const fn cipher_suite(&self) -> Option<CipherSuite> {
-        self.link.suite
-    }
-
-    /// The ALPN protocol the server chose, as listed in the
-    /// configuration, once the handshake is complete.
-    #[must_use]
-    pub const fn alpn(&self) -> Option<&'c [u8]> {
-        self.link.alpn
-    }
-
-    /// Keying material exported from the connection (RFC 8446 §7.5):
-    /// `TLS-Exporter(label, context, out.len())` written into `out`. An
-    /// empty `context` is the same as none. It stays available after
-    /// `close_notify` either way.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::InvalidCall`] before the handshake completes or for an
-    /// empty `label` (`HkdfLabel.label` is `opaque<7..255>`, RFC 8446 §7.1);
-    /// [`Error::MessageTooLong`] when `label` is longer than 249 bytes or
-    /// `out` longer than 255 times the hash length of the cipher suite;
-    /// the connection's error once it failed.
-    pub fn export_keying_material(
-        &self,
-        label: &[u8],
-        context: &[u8],
-        out: &mut [u8],
-    ) -> Result<(), Error> {
-        self.check_failed()?;
-        self.state.export(label, context, out)
     }
 
     fn check_failed(&self) -> Result<(), Error> {

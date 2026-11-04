@@ -14,6 +14,8 @@ use super::graph::ModuleGraph;
 use super::resolve_state::ResolveState;
 use super::{WorkItem, deconflict};
 
+mod text;
+
 /// Seed every root request onto the worklist: the entry's static
 /// clauses (`static_resolution.rs`), then §13.3.10 dynamic-import
 /// candidates — queued before `graph.roots` records so their
@@ -211,14 +213,14 @@ pub(super) fn load_lib_section(
     // CLI's `import error:` prefix makes recognizable. A file that
     // cannot be READ is the host's error and keeps its plain message.
     let dialect = parser::Dialect::of_path(target_path);
-    let tokens = lexer::tokenize_as(&src_text, false, dialect).map_err(|e| {
+    let mut tokens = lexer::tokenize_as(&src_text, false, dialect).map_err(|e| {
         format!(
             "module resolution failure (SyntaxError): import {} lex: {e}",
             target_path.display()
         )
     })?;
     let lib_expr_offset = ast.exprs.len();
-    let entry_type_spans = ast.type_ann_spans.len();
+    let text = text::Placed::new(ast, &src_text, &mut tokens, is_file);
     // Knife D — snapshot the name-keyed class tables around the lib's
     // parse: the diff tells the census which rows THIS file wrote, so
     // a class rename can split rows that a same-named entry class
@@ -228,7 +230,8 @@ pub(super) fn load_lib_section(
     // lib's pragmas are its own
     let entry_jsx_at = ast.jsx_at.take();
     let entry_pragmas = std::mem::take(&mut ast.jsx_pragmas);
-    let lib_offset = parser::parse_into_as(&src_text, &tokens, ast, dialect).map_err(|e| {
+    let parsed = text.parse(ast, &tokens, dialect);
+    let lib_offset = text.finish(ast, lib_expr_offset, parsed).map_err(|e| {
         format!(
             "module resolution failure (SyntaxError): import {} parse: {e}",
             target_path.display()
@@ -243,20 +246,6 @@ pub(super) fn load_lib_section(
     ast.jsx_at = entry_jsx_at;
     ast.jsx_pragmas = entry_pragmas;
     let table_delta = deconflict::diff_class_tables(ast, &table_snap);
-    // A lib expression's recorded span indexes the LIB file's text,
-    // but every span consumer slices the MAIN file's `ast.source`
-    // (`splice_injections` clears the Stmt-side spans for the same
-    // reason). The arrow / fn-expr spans ride per-ExprId, and a
-    // lifted closure decl inherits its arrow's span (B1b) — reset
-    // the lib slice to the (0,0) "no user source" sentinel so
-    // `intern_fn_source` answers the native form instead of slicing
-    // out of bounds (or silently wrong text) on the entry's source.
-    for sp in ast.expr_spans[lib_expr_offset..].iter_mut() {
-        *sp = lexer::Span { start: 0, end: 0 };
-    }
-    // the type annotations erased out of a function's source text are
-    // spans of the entry's text too
-    ast.type_ann_spans.truncate(entry_type_spans);
     // a built-in module has no file an edit could change
     if is_file && closure_paths.insert(target_path.to_path_buf()) {
         closure_files.push((target_path.to_path_buf(), src_text.into_bytes()));

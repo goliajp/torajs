@@ -22,6 +22,7 @@ use super::sign::{adhoc_codesign_blob_size, build_adhoc_codesign_blob};
 use crate::archive_link::round_up_to;
 use crate::format::{MachO, ObjectFormat};
 use crate::isa_arm64::TEXT_FN_ALIGN;
+use crate::isa_relocs::{ForeignReloc, check_relocs};
 use crate::link_config::LinkConfig;
 use crate::resolve::apply_macho_relocs;
 use crate::text_payload::{place_text, text_slot};
@@ -149,12 +150,9 @@ pub fn compute_layout<F: ObjectFormat>(cfg: &LinkConfig<F>) -> ExecLayout {
 /// LC_MAIN + LC_SYMTAB + LC_DYSYMTAB + LC_CODE_SIGNATURE).
 /// macOS 14+ kernel + dyld accept the binary directly — no
 /// external `codesign` tool needed.
-pub fn link_to_exec<F: ObjectFormat>(cfg: &LinkConfig<F>) -> Vec<u8> {
+pub fn link_to_exec<F: ObjectFormat>(cfg: &LinkConfig<F>) -> Result<Vec<u8>, ForeignReloc> {
+    check_relocs(MachO.isa(), &cfg.funcs)?;
     let layout = compute_layout(cfg);
-
-    // Resolve relocations now that we know every function's final
-    // virtual address. `apply_relocs` clones the input bytes and
-    // patches them in place against `fn_vaddrs`.
     let resolved = apply_macho_relocs(&cfg.funcs, &layout.fn_vaddrs, &cfg.sym_table);
 
     // Build the load commands.
@@ -291,7 +289,7 @@ pub fn link_to_exec<F: ObjectFormat>(cfg: &LinkConfig<F>) -> Vec<u8> {
         "emitted file size must match computed layout total"
     );
 
-    buf
+    Ok(buf)
 }
 
 fn pad_to(buf: &mut Vec<u8>, target_len: usize) {
@@ -433,7 +431,7 @@ mod tests {
             force_emit_class_names_globals: false,
             baked_regex_entries: Vec::new(),
         };
-        let bytes = link_to_exec(&cfg);
+        let bytes = link_to_exec(&cfg).unwrap();
         let layout = compute_layout(&cfg);
         assert_eq!(bytes.len() as u32, layout.total_size);
     }
@@ -464,7 +462,7 @@ mod tests {
             force_emit_class_names_globals: false,
             baked_regex_entries: Vec::new(),
         };
-        let bytes = link_to_exec(&cfg);
+        let bytes = link_to_exec(&cfg).unwrap();
         // mach_header_64.filetype @ offset 12..16
         let filetype = u32::from_le_bytes(bytes[12..16].try_into().unwrap());
         assert_eq!(filetype, MH_EXECUTE);
@@ -504,7 +502,7 @@ mod tests {
             force_emit_class_names_globals: false,
             baked_regex_entries: Vec::new(),
         };
-        let bytes = link_to_exec(&cfg);
+        let bytes = link_to_exec(&cfg).unwrap();
         let layout = compute_layout(&cfg);
         // The bytes at text_file_offset should match the compiled
         // `_main` body (length follows codegen output).
@@ -544,7 +542,7 @@ mod tests {
             force_emit_class_names_globals: false,
             baked_regex_entries: Vec::new(),
         };
-        let bytes = link_to_exec(&cfg);
+        let bytes = link_to_exec(&cfg).unwrap();
 
         let path = format!("/private/tmp/torajs_link_s3_{}", std::process::id());
         std::fs::write(&path, &bytes).expect("write exec");
@@ -679,7 +677,7 @@ mod tests {
             force_emit_class_names_globals: false,
             baked_regex_entries: Vec::new(),
         };
-        let bytes = link_to_exec(&cfg);
+        let bytes = link_to_exec(&cfg).unwrap();
 
         let path = format!("/private/tmp/torajs_link_e2e_{}", std::process::id());
         std::fs::write(&path, &bytes).expect("write binary");

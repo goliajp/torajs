@@ -72,8 +72,8 @@ and the layers it is built from:
   `send_buf` / `send_ack` hand records to the network. Made from the
   `ClientHello`, a `ServerCheck`, the `CpuFeatures` and the two
   buffers, it drives the
-  handshake from the `ClientHello` (or, with `from_sha256_flight` /
-  `from_sha384_flight`, from a `ServerFlight` the caller reached
+  handshake from the `ClientHello` (or, with `from_flight`, from a
+  `ServerFlight` the caller reached
   itself), sends the dummy `change_cipher_spec` of the middlebox
   compatibility mode before its second flight and drops the server's
   (§D.4), then carries application data, `KeyUpdate` (`key_update`, and

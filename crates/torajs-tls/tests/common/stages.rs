@@ -140,11 +140,11 @@ pub fn flight_stage(rng: &mut Rng) -> (Outcome, Demand) {
             cert: &der,
         };
         let flight = trace_flight(trace_config(), verifier, NOW);
-        let mut c = Connection::from_sha256_flight(flight, CPU, &mut r, &mut s).unwrap();
+        let mut c = Connection::from_flight(flight, CPU, &mut r, &mut s).unwrap();
         drive(&mut c, &stream, rng)
     } else {
         let flight = trace_flight(trace_config(), AcceptAll, NOW);
-        let mut c = Connection::from_sha256_flight(flight, CPU, &mut r, &mut s).unwrap();
+        let mut c = Connection::from_flight(flight, CPU, &mut r, &mut s).unwrap();
         drive(&mut c, &stream, rng)
     };
     let f = follow(&stream, &fl.sealed);
@@ -193,7 +193,7 @@ pub fn traffic_stage(rng: &mut Rng) -> (Outcome, Demand) {
     let (mut r, mut s) = buffers(rng);
     let recv = r.len();
     let flight = trace_flight(trace_config(), AcceptAll, NOW);
-    let mut c = Connection::from_sha256_flight(flight, CPU, &mut r, &mut s).unwrap();
+    let mut c = Connection::from_flight(flight, CPU, &mut r, &mut s).unwrap();
     let out = drive(&mut c, &stream, rng);
 
     let f = follow(&stream, &sealed);
