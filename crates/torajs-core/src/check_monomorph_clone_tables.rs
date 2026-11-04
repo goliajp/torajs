@@ -35,6 +35,10 @@ use std::collections::HashMap;
 
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::ssa_lower_deep_clone_expr::deep_clone_expr;
+pub(crate) use marks::carry_awaits;
+use marks::carry_optchain;
+
+mod marks;
 
 /// A demoted speculative `__cm_` rewrite gets the ALT node's shape
 /// back at the CALL ExprId, and lowering consults the call id — so
@@ -171,17 +175,17 @@ pub(crate) fn carry_type_args(
 ) {
     for &(old, new) in id_map {
         let news = owned_ast.decl_type_params.news.get(&old);
-        if let Some(spellings) = owned_ast.call_type_args.get(&old) {
-            let spelled = match news {
-                Some(n) => n.specialize_args(spellings, subst),
-                None => (spellings.iter())
-                    .map(|a| crate::ssa_lower::substitute_in_ann(a, subst))
-                    .collect(),
-            };
+        let spelled = (owned_ast.call_type_args.get(&old)).map(|spellings| match news {
+            Some(n) => n.specialize_args(spellings, subst),
+            None => (spellings.iter())
+                .map(|a| crate::ssa_lower::substitute_in_ann(a, subst))
+                .collect(),
+        });
+        let news = news.map(|n| n.specialize(subst));
+        if let Some(spelled) = spelled {
             owned_ast.call_type_args.insert(new, spelled);
         }
-        if let Some(n) = owned_ast.decl_type_params.news.get(&old) {
-            let n = n.specialize(subst);
+        if let Some(n) = news {
             owned_ast.decl_type_params.news.insert(new, n);
         }
     }
@@ -267,43 +271,6 @@ fn restore_demoted(
         if let Some(&alt) = c.demoted_cm_rewrites.get(&new) {
             owned_ast.exprs[new.0 as usize] = owned_ast.exprs[alt.0 as usize].clone();
             carry_demoted(c, owned_ast, new, alt);
-        }
-    }
-}
-
-/// An `await` read and the frame-settled return of a suspending body:
-/// a clone that lost the first reads the awaited operand's `value`
-/// field, one that lost the second returns the settle call's promise.
-pub(crate) fn carry_awaits(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]) {
-    let marks: Vec<(ExprId, bool)> = (id_map.iter())
-        .filter_map(|&(old, new)| {
-            let read = owned_ast.await_value_reads.contains(&old);
-            let ret = owned_ast.async_ssa.return_calls.contains(&old);
-            (read || ret).then_some((new, read))
-        })
-        .collect();
-    for (new, read) in marks {
-        if read {
-            owned_ast.await_value_reads.insert(new);
-        } else {
-            owned_ast.async_ssa.return_calls.insert(new);
-        }
-    }
-}
-
-/// `optchain_calls` / `paren_optchain_calls` — the guard of an optional
-/// call `a?.m()` (§13.3.9): a clone that lost them lowers a plain call,
-/// which throws on a nullish `a`. The base is a node under the call, so
-/// the clone is guarded by the cloned base.
-fn carry_optchain(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]) {
-    let map: std::collections::HashMap<ExprId, ExprId> = id_map.iter().copied().collect();
-    for &(old, new) in id_map {
-        if let Some(base) = owned_ast.optchain_calls.get(&old).copied() {
-            let base = map.get(&base).copied().unwrap_or(base);
-            owned_ast.optchain_calls.insert(new, base);
-        }
-        if owned_ast.paren_optchain_calls.contains(&old) {
-            owned_ast.paren_optchain_calls.insert(new);
         }
     }
 }

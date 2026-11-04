@@ -43,7 +43,7 @@ pub fn resolve_type_decls(ast: &mut Ast) -> Result<(), String> {
 fn hoist_scoped_type_decls(ast: &mut Ast) {
     let mut stmts = std::mem::take(&mut ast.stmts);
     let mut h = Hoist {
-        taken: top_level_type_names(&stmts),
+        taken: taken::program_type_names(ast, &stmts),
         hoisted: Vec::new(),
     };
     let mut root = Env::default();
@@ -53,18 +53,9 @@ fn hoist_scoped_type_decls(ast: &mut Ast) {
     ast.stmts = stmts;
 }
 
-fn top_level_type_names(stmts: &[Stmt]) -> HashSet<String> {
-    stmts
-        .iter()
-        .filter_map(|s| match s {
-            Stmt::TypeDecl { name, .. } | Stmt::ClassDecl { name, .. } => Some(name.clone()),
-            _ => None,
-        })
-        .collect()
-}
-
 struct Hoist {
-    /// names a unique name must not collide with
+    /// names a unique name must not collide with: every type name the
+    /// program spells, and every name the hoist has made up
     taken: HashSet<String>,
     hoisted: Vec<Stmt>,
 }
@@ -181,7 +172,7 @@ impl Hoist {
         let mut out = Vec::new();
         for t in tparams.iter_mut() {
             if env.default_names(t) {
-                let fresh = self.fresh_tparam(t);
+                let fresh = self.fresh_tparam(t, env);
                 out.push((std::mem::replace(t, fresh.clone()), fresh));
             }
         }
@@ -189,12 +180,17 @@ impl Hoist {
     }
 
     /// A type parameter's new name: word characters only, as the
-    /// specialization of a generic body replaces whole words.
-    fn fresh_tparam(&mut self, name: &str) -> String {
+    /// specialization of a generic body replaces whole words. It names
+    /// nothing `env` sees, so it does not take over an outer type
+    /// parameter or declaration the body reads under that spelling.
+    fn fresh_tparam(&mut self, name: &str, env: &Env) -> String {
         let mut n = 1usize;
         loop {
             let cand = format!("{name}__tparam{n}");
-            if self.taken.insert(cand.clone()) {
+            let seen = env.names.contains_key(&cand)
+                || env.tparams.contains_key(&cand)
+                || env.defaults.contains_key(&cand);
+            if !seen && self.taken.insert(cand.clone()) {
                 return cand;
             }
             n += 1;
@@ -245,6 +241,7 @@ fn rekey_side_tables(ast: &mut Ast, old: &str, new: &str, env: &Env) {
 
 mod env;
 pub(super) mod heritage;
+mod taken;
 mod type_arg_defaults;
 mod walk;
 

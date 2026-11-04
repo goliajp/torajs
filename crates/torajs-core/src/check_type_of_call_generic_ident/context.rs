@@ -141,8 +141,10 @@ fn generic_call(checker: &Checker, ast: &Ast, eid: ExprId) -> bool {
 /// type are read against the instance's own ([`structural`]), and each
 /// member of an expected union is tried on its own as well (`new D()`
 /// of `class D<T> extends Base<T>` where a `Base<string> | Other` is
-/// expected binds `T` to `string`). A parameter the expected type does
-/// not mention gets no candidate here and takes its default.
+/// expected binds `T` to `string`). Every member is read as the instance
+/// or a base of it before any member is read by its shape. A parameter
+/// the expected type does not mention gets no candidate here and takes
+/// its default.
 pub(super) fn bind(
     checker: &Checker,
     ast: &Ast,
@@ -167,28 +169,39 @@ pub(super) fn bind(
         let ts: Vec<Type> = ts.iter().map(non_null).collect();
         members.extend(ts);
     }
-    for member in &members {
+    // every member is tried as the instance's class or a base of it
+    // before any member's shape is read: `new Zed()` expected as
+    // `Aa<string> | Zed<number>` is a `Zed<number>`, though `Aa<string>`'s
+    // `x` would fit `Zed`'s `x` with a `string`
+    let bases = heritage::bases(checker, ast, type_params, ret);
+    let direct = |member: &Type, subst: &HashMap<String, Type>| {
         let fit = |pattern: &Type| {
             let mut from_ctx = subst.clone();
             let unified =
                 super::unify_opened(checker, type_params, pattern, member, &mut from_ctx, ast);
             unified.ok().map(|()| from_ctx)
         };
-        let bases = || heritage::bases(checker, ast, type_params, ret);
-        let shape = || structural::fit(checker, ast, (type_params, ret), member, subst);
-        let found = fit(ret).or_else(|| bases().iter().find_map(fit));
-        let Some(mut from_ctx) = found.or_else(shape) else {
-            continue;
-        };
-        for tp in type_params {
-            if !subst.contains_key(tp)
-                && let Some(t) = from_ctx.remove(tp)
-            {
-                subst.insert(tp.clone(), t);
+        fit(ret).or_else(|| bases.iter().find_map(fit))
+    };
+    for structural in [false, true] {
+        for member in &members {
+            let found = match structural {
+                false => direct(member, subst),
+                true => structural::fit(checker, ast, (type_params, ret), member, subst),
+            };
+            let Some(mut from_ctx) = found else {
+                continue;
+            };
+            for tp in type_params {
+                if !subst.contains_key(tp)
+                    && let Some(t) = from_ctx.remove(tp)
+                {
+                    subst.insert(tp.clone(), t);
+                }
             }
-        }
-        if type_params.iter().all(|tp| subst.contains_key(tp)) {
-            return;
+            if type_params.iter().all(|tp| subst.contains_key(tp)) {
+                return;
+            }
         }
     }
 }
@@ -270,6 +283,25 @@ mod tests {
         assert_eq!(sites(src, "mk"), vec![vec![Type::Any]]);
         let src = format!("{STACK}const s: Stack<string> | number[] = new Stack();\n");
         assert_eq!(sites(&src, "__new_Stack"), vec![vec![Type::String]]);
+    }
+
+    // the union lists `Aa<string>` first; its shape would give `Zed`'s
+    // `T` a `string`
+    #[test]
+    fn a_member_the_instance_is_wins_over_another_members_shape() {
+        let src = "class Aa<U> { x!: U; w: number = 0; }\n\
+                   class Zed<T> { x!: T; z: boolean = true; }\n\
+                   const v: Aa<string> | Zed<number> = new Zed();\n\
+                   function mk<T>(): Zed<T> { return new Zed(); }\n\
+                   const m: Zed<number> | Aa<string> = mk();\n";
+        let n = || vec![Type::Number];
+        // the second is `mk`'s body, instantiated as `mk<number>`
+        assert_eq!(sites(src, "__new_Zed"), vec![n(), n()]);
+        assert_eq!(sites(src, "mk"), vec![n()]);
+        let src = "class Aa<U> { x!: U; w: number = 0; }\n\
+                   class Base<T> { x!: T; }\nclass D<T> extends Base<T> { y!: T; }\n\
+                   const v: Aa<string> | Base<number> = new D();\n";
+        assert_eq!(sites(src, "__new_D"), vec![n()]);
     }
 
     #[test]
