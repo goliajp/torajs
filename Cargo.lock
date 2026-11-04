@@ -374,7 +374,6 @@ name = "torajs-anyvalue"
 version = "0.1.0"
 dependencies = [
  "torajs-abi",
- "torajs-abort",
  "torajs-bench",
  "torajs-io",
  "torajs-mmalloc",
@@ -601,7 +600,6 @@ version = "0.1.0"
 name = "torajs-meta"
 version = "0.1.0"
 dependencies = [
- "torajs-abort",
  "torajs-bench",
  "torajs-mutex",
 ]
