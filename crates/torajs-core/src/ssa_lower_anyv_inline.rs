@@ -44,7 +44,7 @@ pub(crate) fn lower_any_length(ctx: &mut LowerCtx<'_>, recv: Operand) -> Operand
         InstKind::ICmp(
             IPred::Eq,
             Operand::Value(probe),
-            Operand::ConstI64(torajs_rc::Tag::Str as i64),
+            Operand::ConstI64(torajs_abi::Tag::Str as i64),
         ),
         Type::Bool,
     );
@@ -108,7 +108,7 @@ pub(crate) fn arr_get_any_elem(ctx: &mut LowerCtx<'_>, arr: Operand, idx: Operan
         ctx,
         arr,
         idx,
-        torajs_rc::FLAG_ARR_EXOTIC_INDEX,
+        torajs_abi::FLAG_ARR_EXOTIC_INDEX,
         crate::ssa_lower_index_any_key::emit_any_elem_pair,
     )
 }
@@ -121,7 +121,7 @@ fn arr_get_any_inline(
     slow: impl FnOnce(&mut LowerCtx<'_>, Operand, Operand) -> ValueId,
 ) -> ValueId {
     use crate::ssa_lower::{ARR_DATA_PTR_OFF, ARR_LEN_OFF};
-    use torajs_rc::{FLAG_ARR_ANY, FLAG_ARR_SPARSE_TAIL};
+    use torajs_abi::{FLAG_ARR_ANY, FLAG_ARR_SPARSE_TAIL};
     let slot = ctx.alloca(Type::Any, None);
     let len_blk = ctx.f.add_block();
     let hdr_blk = ctx.f.add_block();

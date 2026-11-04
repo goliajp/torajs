@@ -254,11 +254,11 @@ pub(super) fn rest_slot_kind(
     {
         let elem = rest_elem;
         rest_kind = match elem {
-            Some(Type::I64) | Some(Type::I32) => Some(torajs_rc::ARR_KIND_I64 as i64),
-            Some(Type::F64) => Some(torajs_rc::ARR_KIND_F64 as i64),
-            Some(Type::Bool) => Some(torajs_rc::ARR_KIND_BOOL as i64),
+            Some(Type::I64) | Some(Type::I32) => Some(torajs_abi::ARR_KIND_I64 as i64),
+            Some(Type::F64) => Some(torajs_abi::ARR_KIND_F64 as i64),
+            Some(Type::Bool) => Some(torajs_abi::ARR_KIND_BOOL as i64),
             Some(Type::Arr(_)) => None,
-            Some(t) if t.is_refcounted() => Some(torajs_rc::ARR_KIND_HEAP as i64),
+            Some(t) if t.is_refcounted() => Some(torajs_abi::ARR_KIND_HEAP as i64),
             _ => None,
         };
         rest_kind?;

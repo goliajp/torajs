@@ -56,6 +56,11 @@ pub const FLAG_SUBSTR_INLINE: u16 = 1 << 0;
 /// view, not a `Str`.
 pub const FLAG_SUBSTR_VIEW: u16 = 1 << 10;
 
+/// Both substring bits: a `Tag::Str` header with either set is a view
+/// ([`FLAG_SUBSTR_INLINE`] or [`FLAG_SUBSTR_VIEW`]) and holds no payload
+/// at [`STR_DATA_OFF`].
+pub const FLAG_SUBSTR_ANY: u16 = FLAG_SUBSTR_INLINE | FLAG_SUBSTR_VIEW;
+
 /// Bit position of a short literal's code-unit count in its `meta`
 /// immediate. The low bits of `meta` carry the header flags the
 /// literal's cell would carry ([`STR_FLAG_IS_LATIN1`],

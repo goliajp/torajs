@@ -3,8 +3,8 @@
 //!
 //! **Buffer-sharing constraint**: `__torajs_str_print`
 //! uses `torajs_io::__torajs_io_putc_out` per-byte (v0.7-A3
-//! Step 14-b cutover from libc `putchar`). torajs-print's
-//! `print_i64` / `print_f64` / `print_bool` also route through
+//! Step 14-b cutover from libc `putchar`). torajs-io's
+//! `__torajs_print_{i64,f64,bool}` also route through
 //! the same symbol (Step 14-c cutover), so all print writers
 //! share torajs-io's process-
 //! global line buffer. No cross-buffer reordering risk: every
@@ -251,8 +251,8 @@ fn putc(b: u8) {
 /// putchar. NULL → `"null\n"`.
 ///
 /// Uses putchar (NOT `std::io::stdout`) so the output shares C
-/// stdio's stdout buffer with `print_i64` / `print_f64` /
-/// `print_bool` — otherwise mixed-type `console.log` sequences
+/// stdio's stdout buffer with `__torajs_print_{i64,f64,bool}`
+/// — otherwise mixed-type `console.log` sequences
 /// reorder on flush. See module docs for the cross-buffer detail.
 ///
 /// # Safety
@@ -308,7 +308,7 @@ pub unsafe extern "C" fn __torajs_str_print_inline(s: *const u8) {
 ///
 /// Same buffer-sharing concern as [`__torajs_str_print`]: this is
 /// the console.log path for Substr-typed receivers, so it must use
-/// the same stdio buffer as print_i64 / print_bool / str_print.
+/// the same stdio buffer as `__torajs_print_{i64,bool}` / str_print.
 ///
 /// P11.1-S2.1 — the Substr's parent Str carries the encoding (a
 /// Substr never independently changes encoding), so the parent

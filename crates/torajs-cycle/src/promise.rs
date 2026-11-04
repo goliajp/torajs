@@ -46,25 +46,25 @@
 use core::ffi::c_void;
 
 /// `Promise::state`; `value_is_heap` is the byte after it.
-const STATE_OFF: usize = 8;
+const STATE_OFF: usize = torajs_abi::promise::STATE_OFF;
 /// `Promise::value_is_heap`.
-const VALUE_IS_HEAP_OFF: usize = 9;
+const VALUE_IS_HEAP_OFF: usize = torajs_abi::promise::VALUE_IS_HEAP_OFF;
 /// `Promise::rx_kind`.
-const RX_KIND_OFF: usize = 13;
+const RX_KIND_OFF: usize = torajs_abi::promise::RX_KIND_OFF;
 /// `Promise::value`.
-const VALUE_OFF: usize = 16;
+const VALUE_OFF: usize = torajs_abi::promise::VALUE_OFF;
 /// `Promise::callbacks`.
-const CALLBACKS_OFF: usize = 24;
+const CALLBACKS_OFF: usize = torajs_abi::promise::CALLBACKS_OFF;
 /// `Promise::rx_next`.
-const RX_NEXT_OFF: usize = 40;
+const RX_NEXT_OFF: usize = torajs_abi::promise::RX_NEXT_OFF;
 /// `Promise::rx_source`.
-const RX_SOURCE_OFF: usize = 48;
+const RX_SOURCE_OFF: usize = torajs_abi::promise::RX_SOURCE_OFF;
 const _: () = assert!(
     crate::frame::FRAME_NEXT_OFF == RX_NEXT_OFF
         && crate::frame::FRAME_AWAITING_OFF == RX_SOURCE_OFF
 );
 /// `Promise::rx_cb`.
-const RX_CB_OFF: usize = 56;
+const RX_CB_OFF: usize = torajs_abi::promise::RX_CB_OFF;
 /// `PromiseCb::arg`.
 const CB_ARG_OFF: usize = 8;
 /// `PromiseCb::next`.
@@ -73,13 +73,13 @@ const CB_NEXT_OFF: usize = 16;
 const CB_OPS_OFF: usize = 24;
 /// `STATE_PENDING` — a pending promise holds no value yet, and its
 /// `value` word is not a pointer.
-const STATE_PENDING: u8 = 0;
+const STATE_PENDING: u8 = torajs_abi::promise::STATE_PENDING;
 /// `RX_CLOSURE` — `rx_cb` is an owned closure env.
-const RX_CLOSURE: u8 = 4;
+const RX_CLOSURE: u8 = torajs_abi::promise::RX_CLOSURE;
 /// `CB_INLINE_TAG` — low bit of a list link naming a derived cell.
-const CB_INLINE_TAG: usize = 1;
+const CB_INLINE_TAG: usize = torajs_abi::promise::CB_INLINE_TAG;
 /// `CB_FRAME_TAG` — bit 1 of a list link naming a parked frame.
-const CB_FRAME_TAG: usize = 2;
+const CB_FRAME_TAG: usize = torajs_abi::promise::CB_FRAME_TAG;
 /// Both link tags.
 const CB_TAGS: usize = CB_INLINE_TAG | CB_FRAME_TAG;
 

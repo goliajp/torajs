@@ -23,7 +23,7 @@ unsafe extern "C" {
     fn __torajs_throw_take() -> i64;
 }
 
-const STR_HDR_SIZE: usize = 16;
+const STR_HDR_SIZE: usize = torajs_abi::str::STR_HDR_SIZE;
 
 // ---- Helpers ----
 

@@ -455,7 +455,7 @@ mod tests {
                 decl("__torajs_arr_alloc"),
                 decl("__torajs_arr_push"),
                 decl("__torajs_arr_delete_tail_guard"),
-                decl("print_f64"),
+                decl("__torajs_print_f64"),
                 Function {
                     name: "main".into(),
                     params: vec![],

@@ -97,20 +97,20 @@ type RecvClosureCb = unsafe extern "C" fn(env: *mut c_void, argc: i64, recv: i64
 /// `torajs_rc::Tag::Str`. Re-declared as a `u16` constant to keep
 /// this crate free of a torajs-rc dep (same independent-knowledge
 /// pattern `combinator.rs` uses for Array layout).
-pub(crate) const TAG_STR: u16 = 0;
+pub(crate) const TAG_STR: u16 = torajs_abi::Tag::Str as u16;
 
 /// Universal heap-header `type_tag` for class instances
 /// (`torajs_rc::Tag::Obj`). Same mirrored-constant convention as
 /// [`TAG_STR`]; the value also appears as
 /// `layout::ALLSETTLED_OBJ_TAG`.
-pub(crate) const TAG_OBJ: u16 = 1;
+pub(crate) const TAG_OBJ: u16 = torajs_abi::Tag::Obj as u16;
 
 /// `torajs_rc::FLAG_ERROR` — header bit 7, set on Error-derived
 /// class instances by ssa_lower's `__new_<C>` factory codegen. It
 /// IS tr's [[ErrorData]] internal slot. Mirror of
 /// `torajs_throw::uncaught::FLAG_ERROR` (the uncaught-throw twin of
 /// this reporter) and `torajs_meta::struct_reflect::FLAG_ERROR`.
-pub(crate) const FLAG_ERROR: u16 = 1 << 7;
+pub(crate) const FLAG_ERROR: u16 = torajs_abi::FLAG_ERROR;
 
 /// Error instance field offsets. Obj layout is
 /// `[header:32][field0:8][field1:8]…`, and Error declares `message`
@@ -129,7 +129,7 @@ pub(crate) const OBJ_MESSAGE_OFF: usize = 32;
 /// Read only to decide whether a `message` is empty; the payload
 /// itself goes through `__torajs_str_write_err`, which does its own
 /// encoding-aware slicing.
-pub(crate) const STR_LEN_OFF: usize = 8;
+pub(crate) const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
 
 /// NaN-box "cell-like" gate — mirrors
 /// `torajs_value_drop::nan_box_is_cell_like` /
@@ -145,8 +145,8 @@ pub(crate) const STR_LEN_OFF: usize = 8;
 /// skips on the same gate; the reporter must too.
 #[inline]
 pub(crate) fn reason_is_cell_like(v: i64) -> bool {
-    const TOP_16_MASK: u64 = 0xFFFF_0000_0000_0000;
-    const TAG_BIT_TYPE_OTHER: u64 = 0x02;
+    const TOP_16_MASK: u64 = torajs_abi::nanbox::TOP_16_MASK;
+    const TAG_BIT_TYPE_OTHER: u64 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER;
     let u = v as u64;
     u != 0 && (u & TOP_16_MASK) == 0 && (u & TAG_BIT_TYPE_OTHER) == 0
 }
@@ -244,10 +244,10 @@ pub unsafe extern "C" fn __torajs_process_on_unhandled_rejection_register_closur
 /// to keep this crate free of a torajs-anyvalue dep (same
 /// independent-knowledge pattern as `TAG_STR` / `reason_is_cell_like`
 /// above).
-const NAN_TAG_TYPE_NUMBER: u64 = 0xFFFE_0000_0000_0000;
+const NAN_TAG_TYPE_NUMBER: u64 = torajs_abi::nanbox::TAG_TYPE_NUMBER;
 
 /// Mirrors `torajs_anyvalue::nanbox::VALUE_NULL` (`TAG_BIT_TYPE_OTHER`).
-const NAN_VALUE_NULL: i64 = 0x02;
+const NAN_VALUE_NULL: i64 = torajs_abi::nanbox::VALUE_NULL as i64;
 
 /// Lift the rejected promise's `value` slot into the AnyValue
 /// NaN-box wire form expected by user-registered handlers. The

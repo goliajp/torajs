@@ -151,7 +151,8 @@ obj_field_exotic_number_or_undef obj_field_exotic_refuse obj_field_exotic_same_c
 obj_field_get_exotic obj_free_cell obj_freeze obj_freeze_any obj_is_frozen \
 obj_key_is_nonenumerable obj_member_deleted obj_own_keys obj_props_drop_slow \
 object_create_check_proto object_group_by object_is_f64 perf_now perf_time_origin print_anyv \
-print_anyv_inline_top priv_brand_fail priv_cursor priv_field_define priv_install priv_unit_word \
+print_anyv_inline_top print_bool print_bool_inline print_f64 print_f64_inline print_i64 \
+print_i64_inline priv_brand_fail priv_cursor priv_field_define priv_install priv_unit_word \
 process_argv process_cwd process_env_pairs process_exit process_getenv \
 process_on_unhandled_rejection_register_closure process_on_unhandled_rejection_register_simple \
 process_platform process_stderr_write process_stdout_write promise_all_dyn promise_all_keyed_dyn \
@@ -212,16 +213,6 @@ weakmap_has weakmap_set weakmap_subclass_alloc weakmap_subclass_super weakref_cr
 weakref_deref_any weakref_drop weakref_new_checked weakref_subclass_alloc weakref_subclass_super \
 weakref_target_dying weakset_add weakset_create weakset_delete weakset_drop weakset_has \
 weakset_subclass_alloc weakset_subclass_super";
-
-/// Host printers declared without the runtime prefix.
-pub(crate) const INERT_HOST: &[&str] = &[
-    "print_bool",
-    "print_bool_inline",
-    "print_f64",
-    "print_f64_inline",
-    "print_i64",
-    "print_i64_inline",
-];
 
 /// True when the space-separated, sorted `table` holds `name`.
 pub(crate) fn listed(table: &str, name: &str) -> bool {

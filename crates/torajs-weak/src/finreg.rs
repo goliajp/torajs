@@ -53,7 +53,7 @@ use crate::layout::{FLAG_STATIC_LITERAL, HeapHeader};
 use crate::registry::{__torajs_weakref_registry_deregister, __torajs_weakref_registry_register};
 
 /// `torajs_rc::Tag::FinalizationRegistry` mirror.
-pub const TAG_FINREG: u16 = 31;
+pub const TAG_FINREG: u16 = torajs_abi::Tag::FinalizationRegistry as u16;
 
 /// Observer kinds the shared registry dispatches to
 /// [`crate::finreg_queue`]. The owner word is the cell record.

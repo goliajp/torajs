@@ -294,12 +294,12 @@ const ACC_GET_OFF: usize = 8;
 const ACC_SET_OFF: usize = 16;
 
 /// `torajs_dynobj::layout` mirrors — the literal path's flags byte.
-const DEFINE_FLAG_WRITABLE: u64 = 1 << 0;
-const DEFINE_FLAG_ENUMERABLE: u64 = 1 << 1;
-const DEFINE_FLAG_CONFIGURABLE: u64 = 1 << 2;
-const DEFINE_PRESENT_WRITABLE: u64 = 1 << 3;
-const DEFINE_PRESENT_ENUMERABLE: u64 = 1 << 4;
-const DEFINE_PRESENT_CONFIGURABLE: u64 = 1 << 5;
-const DEFINE_PRESENT_VALUE: u64 = 1 << 6;
-const DEFINE_PRESENT_GET: u64 = 1 << 7;
-const DEFINE_PRESENT_SET: u64 = 1 << 8;
+const DEFINE_FLAG_WRITABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_WRITABLE;
+const DEFINE_FLAG_ENUMERABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_ENUMERABLE;
+const DEFINE_FLAG_CONFIGURABLE: u64 = torajs_abi::dynobj::DEFINE_FLAG_CONFIGURABLE;
+const DEFINE_PRESENT_WRITABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_WRITABLE;
+const DEFINE_PRESENT_ENUMERABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_ENUMERABLE;
+const DEFINE_PRESENT_CONFIGURABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_CONFIGURABLE;
+const DEFINE_PRESENT_VALUE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_VALUE;
+const DEFINE_PRESENT_GET: u64 = torajs_abi::dynobj::DEFINE_PRESENT_GET;
+const DEFINE_PRESENT_SET: u64 = torajs_abi::dynobj::DEFINE_PRESENT_SET;

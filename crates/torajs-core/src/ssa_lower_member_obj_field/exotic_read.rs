@@ -73,7 +73,7 @@ pub(super) fn branch(
         Type::I32,
         None,
     );
-    let bit = (torajs_rc::FLAG_OBJ_EXOTIC_FIELD as u32) << 16;
+    let bit = (torajs_abi::FLAG_OBJ_EXOTIC_FIELD as u32) << 16;
     let masked = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::BinOp(

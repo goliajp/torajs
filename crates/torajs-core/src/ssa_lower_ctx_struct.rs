@@ -33,7 +33,7 @@ pub(crate) struct LowerCtx<'a> {
         &'a HashMap<FuncId, Vec<Option<crate::ssa_lower_boxed_entry::DfltLit>>>,
     /// Resolved FuncIds for the runtime intrinsics. Read at every site that
     /// emits a runtime call — string-literal lowering needs `str_alloc`,
-    /// `console.log` needs `print_i64` / `str_print`, etc.
+    /// `console.log` needs `__torajs_print_i64` / `str_print`, etc.
     pub(crate) intrinsics: Intrinsics,
     /// User-declared type aliases (`type Point = { ... }` → Type::Obj).
     /// Threaded through so `parse_type("Point", ...)` resolves at let-decl

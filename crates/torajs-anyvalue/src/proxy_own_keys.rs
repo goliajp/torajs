@@ -31,8 +31,8 @@ unsafe extern "C" {
 
 /// `Arr` header mirrors (torajs-arr layout): `len` u64 at +8,
 /// element storage pointer at +32.
-const ARR_LEN_OFF: usize = 8;
-const ARR_DATA_PTR_OFF: usize = 32;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
+const ARR_DATA_PTR_OFF: usize = torajs_abi::arr::ARR_DATA_PTR_OFF;
 
 /// A list of owned key cells.
 #[derive(Default)]

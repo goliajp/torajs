@@ -34,7 +34,7 @@ use crate::nanbox::{AnyValue, as_void_ptr, is_cell, is_null, is_undefined};
 pub(super) const SUB: u8 = 12;
 pub(super) const WIT: u8 = 13;
 /// The header's flags word (`torajs_rc::FLAG_SUBCLASSED` among them).
-const CELL_FLAGS_OFF: usize = 6;
+const CELL_FLAGS_OFF: usize = torajs_abi::HEADER_FLAGS_OFF;
 
 unsafe extern "C" {
     fn __torajs_rc_inc(p: *mut c_void);

@@ -180,7 +180,7 @@ use crate::ssa_lower_str_arr_inplace::emit_arr_lock_bits_guard;
 /// An append adds an index, which §10.1.8.1 refuses on a receiver that
 /// is not extensible — and both seal and freeze imply that.
 const EXTEND_LOCK_BITS: u16 =
-    torajs_rc::FLAG_FROZEN | torajs_rc::FLAG_SEALED | torajs_rc::FLAG_NON_EXTENSIBLE;
+    torajs_abi::FLAG_FROZEN | torajs_abi::FLAG_SEALED | torajs_abi::FLAG_NON_EXTENSIBLE;
 
 pub(crate) use crate::ssa_lower_push_loop_gate::push_counts;
 

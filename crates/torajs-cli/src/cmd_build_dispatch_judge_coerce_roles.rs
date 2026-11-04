@@ -10,7 +10,7 @@
 use torajs_core::ssa::Function;
 
 use crate::cmd_build_dispatch_judge::MID_CARRIERS;
-use crate::cmd_build_dispatch_judge_coerce_inert::{INERT_HOST, INERT_RUNTIME, listed};
+use crate::cmd_build_dispatch_judge_coerce_inert::{INERT_RUNTIME, listed};
 use crate::cmd_build_dispatch_judge_ctor_uses::KEYED_READERS;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -139,9 +139,6 @@ pub(crate) fn listed_role(name: &str) -> Option<Role> {
     if INSTALLERS.contains(&name) {
         return Some(Role::Installer);
     }
-    let inert = match name.strip_prefix(RUNTIME_PREFIX) {
-        Some(x) => listed(INERT_RUNTIME, x),
-        None => INERT_HOST.contains(&name),
-    };
+    let inert = (name.strip_prefix(RUNTIME_PREFIX)).is_some_and(|x| listed(INERT_RUNTIME, x));
     inert.then_some(Role::Inert)
 }

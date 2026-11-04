@@ -47,7 +47,7 @@ use crate::{json_stringify_tojson::*, member_set::STR_LEN_OFF};
 /// torajs-dynobj `layout::BUCKET_FLAG_ENUMERABLE` mirror — a
 /// non-enumerable own entry is not serialized (§25.5.2 walks
 /// EnumerableOwnPropertyNames).
-const BUCKET_FLAG_ENUMERABLE: u64 = 1 << 1;
+const BUCKET_FLAG_ENUMERABLE: u64 = torajs_abi::dynobj::BUCKET_FLAG_ENUMERABLE;
 
 /// Recursion cap standing in for the spec's cyclic-structure check
 /// (see module doc). Deep-but-acyclic JSON well below this still

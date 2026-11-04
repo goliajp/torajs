@@ -153,7 +153,7 @@ impl Function {
 
     /// True when the function is a forward declaration only — no blocks, no
     /// body. The codegen backend supplies the implementation (e.g. for
-    /// runtime intrinsics like `print_i64`).
+    /// runtime intrinsics like `__torajs_print_i64`).
     pub fn is_declaration(&self) -> bool {
         self.blocks.is_empty()
     }

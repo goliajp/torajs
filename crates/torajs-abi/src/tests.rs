@@ -50,6 +50,13 @@ fn any_slot_tags_are_stable() {
     assert_eq!(AnySlotTag::F64 as u64, 3);
     assert_eq!(AnySlotTag::Heap as u64, 4);
     assert_eq!(AnySlotTag::Undef as u64, 5);
+    assert_eq!(ANY_ACCESSOR_TAG, 6);
+}
+
+#[test]
+fn header_field_offsets() {
+    assert_eq!(HEADER_TAG_OFF, 4);
+    assert_eq!(HEADER_FLAGS_OFF, 6);
 }
 
 #[test]
@@ -212,4 +219,9 @@ fn arr_offsets() {
     assert_eq!(arr::ARR_HEAD_OFF, 20);
     assert_eq!(arr::ARR_DATA_PTR_OFF, 32);
     assert_eq!(arr::ARR_CELL_SIZE, 40);
+}
+
+#[test]
+fn substr_flag_mask() {
+    assert_eq!(crate::str::FLAG_SUBSTR_ANY, 0x0401);
 }

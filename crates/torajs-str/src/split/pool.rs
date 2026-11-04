@@ -41,15 +41,15 @@ use crate::substr::SUBSTR_SIZE;
 // `torajs_core::ssa_lower::ARR_DATA_OFF` (chunk 5a comment in each).
 // ============================================================
 
-pub(crate) const ARR_HDR_SIZE: usize = 40;
-pub(crate) const ARR_CAP_OFF: usize = 16;
-const ARR_DATA_PTR_OFF: usize = 32;
+pub(crate) const ARR_HDR_SIZE: usize = torajs_abi::arr::ARR_CELL_SIZE;
+pub(crate) const ARR_CAP_OFF: usize = torajs_abi::arr::ARR_CAP_OFF;
+const ARR_DATA_PTR_OFF: usize = torajs_abi::arr::ARR_DATA_PTR_OFF;
 /// Inline `props_dynobj` slot (Round 4 chunk 5a). Split blocks
 /// initialize this to NULL in [`crate::split::ops::write_arr_header`]
 /// so `__torajs_arr_drop`'s eventual inline-props dispatch (chunk 5b+)
 /// observes a clean slot.
 #[allow(dead_code)]
-pub(crate) const ARR_PROPS_OFF: usize = 24;
+pub(crate) const ARR_PROPS_OFF: usize = torajs_abi::arr::ARR_PROPS_OFF;
 
 const POOL_SLOTS: usize = 16;
 

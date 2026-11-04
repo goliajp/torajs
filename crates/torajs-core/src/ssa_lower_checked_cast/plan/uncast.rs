@@ -4,7 +4,7 @@
 //! (`torajs-anyvalue::anyv_cast::as_is`) documents the encoding and
 //! reads exactly what this writes.
 
-use torajs_rc::Tag;
+use torajs_abi::Tag;
 
 use super::anns::opt_node;
 use super::{CastPlan, OPT, PlanTables, sid_tag};

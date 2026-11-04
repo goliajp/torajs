@@ -33,13 +33,13 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
 
 /// The header bits that lock an index against a store, or the cell
 /// against a new index.
-const LOCK_BITS: u16 = torajs_rc::FLAG_FROZEN
-    | torajs_rc::FLAG_SEALED
-    | torajs_rc::FLAG_NON_EXTENSIBLE
-    | torajs_rc::FLAG_ARR_LENGTH_RO;
+const LOCK_BITS: u16 = torajs_abi::FLAG_FROZEN
+    | torajs_abi::FLAG_SEALED
+    | torajs_abi::FLAG_NON_EXTENSIBLE
+    | torajs_abi::FLAG_ARR_LENGTH_RO;
 
 /// The `(tag, value)` pair's tag for a counted heap cell.
-const ANY_HEAP_TAG: i64 = 4;
+const ANY_HEAP_TAG: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 impl<'a> LowerCtx<'a> {
     /// §10.4.2.1 [[Set]] refusal before an `Array<any>` element store
@@ -71,7 +71,7 @@ impl<'a> LowerCtx<'a> {
             Type::I64,
             None,
         );
-        let exotic = (torajs_rc::FLAG_ARR_EXOTIC_INDEX | LOCK_BITS) as i64;
+        let exotic = (torajs_abi::FLAG_ARR_EXOTIC_INDEX | LOCK_BITS) as i64;
         let hit = self.header_bits_set(hdr, exotic);
         let check_blk = self.f.add_block();
         let store_blk = self.f.add_block();

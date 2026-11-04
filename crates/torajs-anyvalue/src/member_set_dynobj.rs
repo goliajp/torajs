@@ -46,11 +46,11 @@ const DYNOBJ_SET_OWN_MISS: i64 = -1;
 /// `DYNOBJ_HDR_FLAG_NULL_PROTO` mirror (torajs-dynobj layout, header
 /// flag bit 6) — the null-proto shape has no inherited `__proto__`
 /// setter.
-const DYNOBJ_HDR_FLAG_NULL_PROTO: u16 = 1 << 6;
+const DYNOBJ_HDR_FLAG_NULL_PROTO: u16 = torajs_abi::dynobj::DYNOBJ_HDR_FLAG_NULL_PROTO;
 
 /// `dynobj_get_tag` accessor sentinel
 /// (`torajs_dynobj::layout::ANY_ACCESSOR` mirror).
-const MEMBER_SET_ANY_ACCESSOR: u64 = 6;
+const MEMBER_SET_ANY_ACCESSOR: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// §10.1.9.2 OrdinarySet — an own miss consults the [[Prototype]]
 /// chain: an inherited accessor writes through its setter with the

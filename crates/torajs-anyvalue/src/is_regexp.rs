@@ -48,7 +48,7 @@ const WK_MATCH: i64 = 6;
 
 /// `AnySlotTag::Undef` — mirror of `member_get_symbol`'s pair
 /// encoding, the same constant [`crate::str_match_custom`] spells.
-const TAG_UNDEF: u64 = 5;
+const TAG_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
 
 /// The §22.1.3.{7,8,23} step-5 message, per method. `which` is the
 /// slot's own ordering — 0 `startsWith`, 1 `endsWith`, 2 `includes` —

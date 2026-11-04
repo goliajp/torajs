@@ -40,11 +40,6 @@
 //!   libcurl.4.dylib, not libSystem. Needs a separate `LC_LOAD_DYLIB`;
 //!   SD-1 keeps scope tight to libSystem and lets these surface as
 //!   residual `UnresolvedExterns` so SD-1+ knows what to add next.
-//!
-//! - **`_print_bool` / `_print_f64` / `_print_i64`** — toolchain
-//!   helper functions in the `torajs-print` staticlib, resolved at
-//!   link time like every other runtime symbol; they are not dyld
-//!   symbols.
 
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
@@ -412,18 +407,6 @@ mod tests {
             "_curl_easy_cleanup",
             "_curl_easy_getinfo",
         ] {
-            assert!(
-                !is_libsystem_resolved(sym),
-                "{sym} must NOT be classified as libSystem"
-            );
-        }
-    }
-
-    #[test]
-    fn toolchain_helpers_are_not_libsystem_resolved() {
-        // `_print_bool` / `_print_f64` / `_print_i64` live in the
-        // `torajs-print` staticlib. They are NOT dyld symbols.
-        for sym in &["_print_bool", "_print_f64", "_print_i64"] {
             assert!(
                 !is_libsystem_resolved(sym),
                 "{sym} must NOT be classified as libSystem"

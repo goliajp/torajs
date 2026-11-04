@@ -12,7 +12,7 @@ torajs is **not** a TS6-compatible runtime. The stdlib picks the JS surface wher
 
 | namespace | members | notes |
 |---|---|---|
-| `console`  | `log` | `log` accepts `Type::Any` (number / string), dispatches to `print_i64` / `print_f64` / `__torajs_str_print` by SSA operand type. Borrow-style: doesn't consume its arg. |
+| `console`  | `log` | `log` accepts `Type::Any` (number / string), dispatches to `__torajs_print_i64` / `__torajs_print_f64` / `__torajs_str_print` by SSA operand type. Borrow-style: doesn't consume its arg. |
 | `Math`     | `sqrt` `abs` `floor` `ceil` `log` `exp` | Unary `f64 → f64`. Auto-promote `i64` args via SiToFp at the call site. |
 | `Math`     | `pow` `min` `max` | Binary `f64 × f64 → f64`. Same promotion rule. |
 | `Math`     | `PI` `E`         | Compile-time `ConstF64` constants — no runtime call. |

@@ -58,7 +58,7 @@ unsafe extern "C" {
 
 /// `type_tag` for MapIter heap blocks (matches `torajs_rc::Tag::MapIter`
 /// = 16 and the C-side `__TORAJS_TAG_MAP_ITER`).
-pub const TAG_MAP_ITER: u16 = 16;
+pub const TAG_MAP_ITER: u16 = torajs_abi::Tag::MapIter as u16;
 
 /// Iteration kind — what each step yields.
 pub const MAP_ITER_KEYS: u32 = 0;

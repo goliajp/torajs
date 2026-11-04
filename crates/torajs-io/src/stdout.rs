@@ -10,7 +10,7 @@
 //! - [`__torajs_io_write_stdout`] — bulk write(buf, len), for
 //!   callers that are stdout by definition (`process.stdout.write`).
 //!   The print family batches through the sink module's `write_out`
-//!   twin instead (torajs-print's digit buffers land there).
+//!   twin instead (the `print` module's digit buffers land there).
 //! - [`__torajs_io_flush`] — explicit drain. Emitted at process
 //!   exit hook before `exit(0)` to ensure all buffered bytes
 //!   reach stdout.

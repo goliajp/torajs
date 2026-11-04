@@ -292,8 +292,8 @@ pub unsafe extern "C" fn __torajs_str_any_match_all(
 ) -> u64 {
     // torajs-arr cell layout mirror (`layout.rs`, B1 fixed cell) —
     // same cross-crate sync posture as `split/pool.rs`.
-    const ARR_LEN_OFF: usize = 8;
-    const ARR_DATA_PTR_OFF: usize = 32;
+    const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
+    const ARR_DATA_PTR_OFF: usize = torajs_abi::arr::ARR_DATA_PTR_OFF;
     unsafe {
         let (src, tmp) = owned_src(s);
         let out = __torajs_str_match_all_regex(src as *const core::ffi::c_void, re);

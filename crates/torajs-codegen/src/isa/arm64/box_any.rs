@@ -41,10 +41,10 @@ use crate::isa::arm64::enc::{
 };
 use crate::regalloc::Assignment;
 
-const TAG_BOOL: i64 = 1;
-const TAG_INT: i64 = 2;
-const TAG_DOUBLE: i64 = 3;
-const TAG_HEAP: i64 = 4;
+const TAG_BOOL: i64 = torajs_abi::AnySlotTag::Bool as i64;
+const TAG_INT: i64 = torajs_abi::AnySlotTag::I64 as i64;
+const TAG_DOUBLE: i64 = torajs_abi::AnySlotTag::F64 as i64;
+const TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 pub fn emit_box_any(
     bytes: &mut Vec<u8>,

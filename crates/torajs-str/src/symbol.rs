@@ -28,11 +28,11 @@ use crate::layout::STR_HDR_SIZE;
 use crate::max_len::{__torajs_str_too_long, str_len_of};
 
 /// `__TORAJS_TAG_SYMBOL` — heap header tag for Symbol.
-pub const TAG_SYMBOL: u16 = 7;
+pub const TAG_SYMBOL: u16 = torajs_abi::Tag::Symbol as u16;
 
 /// `__TORAJS_FLAG_STATIC_LITERAL` — set on static literal Strs (and
 /// well-known Symbols) so drop is a no-op.
-pub const FLAG_STATIC_LITERAL: u16 = 4;
+pub const FLAG_STATIC_LITERAL: u16 = torajs_abi::FLAG_STATIC_LITERAL;
 
 pub const SYMBOL_SIZE: usize = 16;
 pub const SYMBOL_DESC_OFF: usize = 8;
@@ -49,7 +49,7 @@ unsafe extern "C" {
     // v0.7-A3 Step 14-b — 0-libc buffered stdout writer. Replaces
     // the prior libc `printf` for symbol_print. Shared process-
     // global line buffer with str_print / substr_print / arr_print
-    // / inspect / IR-emitted print_i64/_f64/_bool — no cross-buffer
+    // / inspect / IR-emitted __torajs_print_{i64,f64,bool} — no cross-buffer
     // reordering risk.
     fn __torajs_io_write_out(buf: *const u8, len: u64);
     fn __torajs_io_putc_out(c: i32) -> i32;

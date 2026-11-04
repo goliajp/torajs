@@ -30,20 +30,20 @@ unsafe extern "C" {
 }
 
 // NaN-box encoding (mirror of torajs-anyvalue `nanbox`).
-const TOP_16_MASK: u64 = 0xFFFF_0000_0000_0000;
-const TAG_TYPE_NUMBER: u64 = 0xFFFE_0000_0000_0000;
-const DOUBLE_ENCODE_OFFSET: u64 = 0x0007_0000_0000_0000;
-const VALUE_NULL: u64 = 0x02;
-const VALUE_UNDEFINED: u64 = 0x0A;
-const VALUE_FALSE: u64 = 0x06;
-const TAG_BIT_TYPE_OTHER: u64 = 0x02;
+const TOP_16_MASK: u64 = torajs_abi::nanbox::TOP_16_MASK;
+const TAG_TYPE_NUMBER: u64 = torajs_abi::nanbox::TAG_TYPE_NUMBER;
+const DOUBLE_ENCODE_OFFSET: u64 = torajs_abi::nanbox::DOUBLE_ENCODE_OFFSET;
+const VALUE_NULL: u64 = torajs_abi::nanbox::VALUE_NULL;
+const VALUE_UNDEFINED: u64 = torajs_abi::nanbox::VALUE_UNDEFINED;
+const VALUE_FALSE: u64 = torajs_abi::nanbox::VALUE_FALSE;
+const TAG_BIT_TYPE_OTHER: u64 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER;
 
 // Str layout (mirror of torajs-str `layout` / `substr`).
-const STR_LEN_OFF: usize = 8;
-const STR_DATA_OFF: usize = 16;
-const STR_FLAG_IS_LATIN1: u16 = 0x0002;
-const FLAG_SUBSTR_INLINE: u16 = 1 << 0;
-const FLAG_SUBSTR_VIEW: u16 = 1 << 10;
+const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
+const STR_DATA_OFF: usize = torajs_abi::str::STR_DATA_OFF;
+const STR_FLAG_IS_LATIN1: u16 = torajs_abi::str::STR_FLAG_IS_LATIN1;
+const FLAG_SUBSTR_INLINE: u16 = torajs_abi::str::FLAG_SUBSTR_INLINE;
+const FLAG_SUBSTR_VIEW: u16 = torajs_abi::str::FLAG_SUBSTR_VIEW;
 
 /// `(tag, payload)` of a stored entry key or value — the pair
 /// `__torajs_anyv_unbox_tag` / `__torajs_anyv_unbox_value` answer.

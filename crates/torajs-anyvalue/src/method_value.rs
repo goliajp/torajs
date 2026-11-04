@@ -116,9 +116,9 @@ pub(crate) use symbol_lookup::{
 /// Interned name Str layout — mirror of torajs-str
 /// `layout::{STR_LEN_OFF, STR_DATA_OFF}` + the `IS_LATIN1` flags
 /// bit (`layout::STR_FLAG_IS_LATIN1`; method names are ASCII).
-pub(crate) const STR_LEN_OFF: usize = 8;
-pub(crate) const STR_DATA_OFF: usize = 16;
-const STR_FLAG_IS_LATIN1: u16 = 0x0002;
+pub(crate) const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
+pub(crate) const STR_DATA_OFF: usize = torajs_abi::str::STR_DATA_OFF;
+const STR_FLAG_IS_LATIN1: u16 = torajs_abi::str::STR_FLAG_IS_LATIN1;
 
 /// Method-id intern table span (ids are append-only; headroom
 /// beyond the current max keeps future ids table-hits).

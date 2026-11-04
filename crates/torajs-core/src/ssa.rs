@@ -173,7 +173,7 @@ pub enum InstKind {
     /// narrow an i64 (typically a Promise-packed Bool: 0 or 1)
     /// back to i1. Used by the await Member-access dispatch when
     /// Promise<boolean> is awaited; the helper returns int64_t per
-    /// its C ABI, but `print_bool` expects i1 / Bool ssa-type.
+    /// its C ABI, but `__torajs_print_bool` expects i1 / Bool ssa-type.
     /// Symmetric reverse of `ZExtBoolToI64`.
     TruncI64ToBool(Operand),
     /// `%v = string_ref <id>` — yields a (ptr, len) pair to a global string

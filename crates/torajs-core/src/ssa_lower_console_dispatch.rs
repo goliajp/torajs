@@ -57,7 +57,7 @@ impl<'a> LowerCtx<'a> {
             // V3-18 m1.h.34 — Substr layout differs from Str
             // (parent+offset+len vs inline data). Dedicated
             // substr_print walks parent + offset; pre-fix Substr
-            // fell through to the catch-all print_i64 which printed
+            // fell through to the catch-all __torajs_print_i64 which printed
             // the pointer-as-integer (or nothing for empty), so any
             // `console.log("a-b".split("-")[0])` etc diverged from
             // bun.
@@ -74,7 +74,7 @@ impl<'a> LowerCtx<'a> {
             // `print_anyv` family, whose `Tag::BigInt` arm emits
             // `<decimal>n` (the bun form) via
             // `__torajs_bigint_print_inline`. Without an arm here a
-            // BigInt fell into the `print_i64` catch-all below and
+            // BigInt fell into the `__torajs_print_i64` catch-all below and
             // printed the raw cell pointer as a decimal — the exact
             // failure the Substr and Commit-4 arms above were added
             // for, and SILENT: `function f() { console.log(2n) }`
@@ -116,7 +116,7 @@ impl<'a> LowerCtx<'a> {
             // ArrIter) route through __torajs_print_anyv, which
             // reads HeapHeader::type_tag and dispatches to the
             // matching typed walker. Pre-Commit 4 these all fell
-            // through to print_i64 below, which emitted the raw
+            // through to __torajs_print_i64 below, which emitted the raw
             // heap pointer as a decimal.
             // Commit 7 — Map / Set route through dedicated wrappers
             // because runtime Tag::Map=15 covers BOTH Map and Set

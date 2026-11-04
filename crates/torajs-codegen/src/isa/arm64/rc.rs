@@ -16,9 +16,10 @@ pub(super) const STATIC_BIT: u32 =
     offset_of!(HeapHeader, flags) as u32 * 8 + FLAG_STATIC_LITERAL.trailing_zeros();
 
 // NaN-box cell test (`torajs_abi::nanbox::is_cell`): every
-// non-cell encoding sets a bit in the top 16 or TAG_BIT_TYPE_OTHER
-pub(super) const NON_CELL_TOP_SHIFT: u32 = 48;
-pub(super) const TAG_BIT_TYPE_OTHER: u32 = 1;
+// non-cell encoding sets a bit in the top 16 or TAG_BIT_TYPE_OTHER_BIT
+pub(super) const NON_CELL_TOP_SHIFT: u32 = torajs_abi::nanbox::TOP_16_MASK.trailing_zeros();
+pub(super) const TAG_BIT_TYPE_OTHER_BIT: u32 =
+    torajs_abi::nanbox::TAG_BIT_TYPE_OTHER.trailing_zeros();
 
 /// `HeapHeader::inc_ref` with the null check the runtime helper does:
 ///
@@ -60,7 +61,7 @@ pub fn emit_rc_inc_any(bytes: &mut Vec<u8>, v: &Operand, alloc: &Assignment) {
     let p = materialize_operand_gpr(bytes, v, OP_SCRATCH_LHS, alloc);
     write_u32(bytes, lsr_imm(OP_SCRATCH_RHS, p, NON_CELL_TOP_SHIFT));
     write_u32(bytes, cbnz_x(OP_SCRATCH_RHS, 28));
-    write_u32(bytes, tbnz(p, TAG_BIT_TYPE_OTHER, 24));
+    write_u32(bytes, tbnz(p, TAG_BIT_TYPE_OTHER_BIT, 24));
     emit_inc_cell(bytes, p);
 }
 
@@ -87,8 +88,9 @@ mod tests {
     // answer what the runtime helper answers
     #[test]
     fn cell_test_matches_the_runtime_predicate() {
-        let emitted =
-            |v: u64| v >> NON_CELL_TOP_SHIFT == 0 && v & (1 << TAG_BIT_TYPE_OTHER) == 0 && v != 0;
+        let emitted = |v: u64| {
+            v >> NON_CELL_TOP_SHIFT == 0 && v & (1 << TAG_BIT_TYPE_OTHER_BIT) == 0 && v != 0
+        };
         for v in [
             0u64,
             0x0000_0001_0000_1000,

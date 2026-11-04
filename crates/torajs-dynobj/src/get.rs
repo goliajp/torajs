@@ -25,7 +25,7 @@ use crate::layout::{
 use crate::probe::{bucket_flags, entries, probe};
 
 /// The `(tag, value)` pair tag of a double.
-const ANY_F64: u64 = 3;
+const ANY_F64: u64 = torajs_abi::AnySlotTag::F64 as u64;
 
 /// Read the `type_tag: u16` at offset 4 of the heap header.
 ///

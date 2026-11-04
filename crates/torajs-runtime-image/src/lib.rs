@@ -50,8 +50,8 @@ macro_rules! runtime_staticlib_envs {
             $($pre)*
             "TORAJS_PANIC_RUNTIME_STATICLIB_PATH",
             "TORAJS_SYSCALL_STATICLIB_PATH",
-            "TORAJS_IO_STATICLIB_PATH",
             "TORAJS_FMT_STATICLIB_PATH",
+            "TORAJS_IO_STATICLIB_PATH",
             "TORAJS_MEM_STATICLIB_PATH",
             "TORAJS_MMALLOC_STATICLIB_PATH",
             "TORAJS_RC_STATICLIB_PATH",
@@ -82,7 +82,6 @@ macro_rules! runtime_staticlib_envs {
             "TORAJS_BUFFER_STATICLIB_PATH",
             "TORAJS_WRAPPER_STATICLIB_PATH",
             "TORAJS_ABORT_STATICLIB_PATH",
-            "TORAJS_PRINT_STATICLIB_PATH",
             "TORAJS_FNNAME_STATICLIB_PATH",
             "TORAJS_ANYVALUE_OWN_STATICLIB_PATH",
             "TORAJS_REGEXP_LANE_STATICLIB_PATH",

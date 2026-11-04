@@ -39,7 +39,7 @@ use core::ffi::c_void;
 use crate::closure_walk::TraceFn;
 
 /// `torajs_rc::Tag::AsyncFrame`.
-pub const TAG_ASYNC_FRAME: u16 = 32;
+pub const TAG_ASYNC_FRAME: u16 = torajs_abi::Tag::AsyncFrame as u16;
 /// `AsyncFrame::desc`.
 pub const FRAME_DESC_OFF: usize = 8;
 /// `AsyncFrame::direct`.

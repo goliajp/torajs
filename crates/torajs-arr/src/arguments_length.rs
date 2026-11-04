@@ -45,7 +45,7 @@ unsafe extern "C" {
 
 /// NaN-box `undefined` immediate (torajs-anyvalue encoding mirror —
 /// `join.rs` keeps the same local constant).
-const VALUE_UNDEFINED_IMM: u64 = 0x0000_0000_0000_000A;
+const VALUE_UNDEFINED_IMM: u64 = torajs_abi::nanbox::VALUE_UNDEFINED;
 
 /// §10.4.4.6 step 21 — the strict `arguments.callee` read: the
 /// %ThrowTypeError% getter. The desugar rewrites the direct

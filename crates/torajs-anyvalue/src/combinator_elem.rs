@@ -52,8 +52,8 @@ const KIND_OFF: usize = 64;
 const CELL_SIZE: usize = 72;
 
 /// dynobj bucket tags + reflection flags (promise_capability mirror).
-const ANY_HEAP: u64 = 4;
-const ANY_I64: u64 = 2;
+const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
+const ANY_I64: u64 = torajs_abi::AnySlotTag::I64 as u64;
 const REFLECT_ENTRY_FLAGS: u64 = (1 << 6) | (1 << 5) | (1 << 4) | (1 << 3) | (1 << 2);
 
 /// Which spec function a cell is. The value slot each writes and the

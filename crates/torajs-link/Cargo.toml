@@ -15,6 +15,7 @@ publish = false
 workspace = true
 
 [dependencies]
+torajs-abi = { path = "../torajs-abi" }
 torajs-codegen = { path = "../torajs-codegen" }
 torajs-crypto = { path = "../torajs-crypto" }
 torajs-elf = { path = "../torajs-elf" }

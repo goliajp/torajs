@@ -37,8 +37,8 @@ unsafe fn same_value_pair(a_tag: u64, a_val: u64, b_tag: u64, b_val: u64) -> boo
     if a_tag == b_tag && a_val == b_val {
         return true;
     }
-    const ANY_I64: u64 = 2;
-    const ANY_F64: u64 = 3;
+    const ANY_I64: u64 = torajs_abi::AnySlotTag::I64 as u64;
+    const ANY_F64: u64 = torajs_abi::AnySlotTag::F64 as u64;
     if a_tag == ANY_I64 && b_tag == ANY_F64 {
         // bits-equal keeps ±0 apart (i as f64 is always +0); the
         // round-trip check rejects a lossy i64 → f64 conversion.

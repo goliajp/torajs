@@ -19,7 +19,7 @@ pub enum Type {
     /// Owned heap-string handle. At codegen this lowers to the same
     /// machine type as Ptr (a single pointer), but at the SSA layer it
     /// stays distinct from a generic alloca pointer so that:
-    ///   - `console.log(s)` can dispatch to print_str vs print_i64 by
+    ///   - `console.log(s)` can dispatch to print_str vs __torajs_print_i64 by
     ///     reading the operand's SSA type
     ///   - drop emission (P2.2.b) knows which slots need free()
     ///   - future inline-small-string layout can change the codegen

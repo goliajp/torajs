@@ -56,7 +56,7 @@ unsafe extern "C" {
 }
 
 /// `type_tag` of a `GlobalCell` block (mirrors `torajs_rc::Tag::GlobalCell`).
-pub const TAG_GLOBAL_CELL: u16 = 30;
+pub const TAG_GLOBAL_CELL: u16 = torajs_abi::Tag::GlobalCell as u16;
 /// Total block size.
 pub const GLOBAL_CELL_SIZE: usize = 32;
 const SLOT_OFF: usize = 8;
@@ -95,12 +95,12 @@ const KIND_KEPT: u64 = KIND_MASK | KIND_FLAG_WRITERLESS | KIND_FLAG_UNDEF_UNTIL_
 const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FF4_0000_0000_000A;
 
 /// `AnySlotTag` mirrors (`torajs_rc::AnySlotTag`, stable wire format).
-const ANY_BOOL: u64 = 1;
-const ANY_I64: u64 = 2;
-const ANY_F64: u64 = 3;
-const ANY_UNDEF: u64 = 5;
+const ANY_BOOL: u64 = torajs_abi::AnySlotTag::Bool as u64;
+const ANY_I64: u64 = torajs_abi::AnySlotTag::I64 as u64;
+const ANY_F64: u64 = torajs_abi::AnySlotTag::F64 as u64;
+const ANY_UNDEF: u64 = torajs_abi::AnySlotTag::Undef as u64;
 /// `torajs_rc::Tag::Str`.
-const TAG_STR: u16 = 0;
+const TAG_STR: u16 = torajs_abi::Tag::Str as u16;
 
 /// True when an entry's `value_anyv` is a `GlobalCell` — the single
 /// detection predicate every seeing-through kernel shares.

@@ -112,7 +112,7 @@ fn lacking_member_chain(
             InstKind::BinOp(
                 BinOp::And,
                 Operand::Value(flags),
-                Operand::ConstI64(i64::from(torajs_rc::FLAG_OBJ_USER_PROTO)),
+                Operand::ConstI64(i64::from(torajs_abi::FLAG_OBJ_USER_PROTO)),
             ),
             Type::I64,
             None,

@@ -112,10 +112,10 @@ fn emit_push_opened(
     // the header bits that refuse a new index (§10.1.8.1) or a length
     // write (a non-writable `length`)
     let lock_bits = u64::from(
-        torajs_rc::FLAG_FROZEN
-            | torajs_rc::FLAG_SEALED
-            | torajs_rc::FLAG_NON_EXTENSIBLE
-            | torajs_rc::FLAG_ARR_LENGTH_RO,
+        torajs_abi::FLAG_FROZEN
+            | torajs_abi::FLAG_SEALED
+            | torajs_abi::FLAG_NON_EXTENSIBLE
+            | torajs_abi::FLAG_ARR_LENGTH_RO,
     ) << 48;
     let load = |ctx: &mut LowerCtx<'_>, ty: Type, off: u64| {
         Operand::Value(

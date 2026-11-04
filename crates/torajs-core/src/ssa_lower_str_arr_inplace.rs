@@ -238,7 +238,7 @@ pub(crate) fn try_dispatch(
 /// `Object.freeze([1]).reverse()` are test262 cases, and the first
 /// version of this guard (b5dbd89b5) failed both by raising at entry.
 pub(crate) fn emit_arr_frozen_guard(ctx: &mut LowerCtx<'_>, recv_op: Operand, writes: Operand) {
-    emit_arr_lock_bits_guard(ctx, recv_op, torajs_rc::FLAG_FROZEN, Some(writes), None);
+    emit_arr_lock_bits_guard(ctx, recv_op, torajs_abi::FLAG_FROZEN, Some(writes), None);
 }
 
 /// The guard above with the bits and the conjunct as parameters: the

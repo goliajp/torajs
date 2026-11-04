@@ -60,9 +60,9 @@ unsafe extern "C" {
 }
 
 /// `dynobj_get_tag` accessor sentinel (`torajs_dynobj::layout::ANY_ACCESSOR`).
-const ANY_ACCESSOR: u64 = 6;
+const ANY_ACCESSOR: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 /// `AnySlotTag::Heap` mirror.
-const ANY_HEAP: u64 = 4;
+const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 /// Descriptor `flags_byte` present bits (torajs-dynobj layout mirror).
 const P_ENUMERABLE: u64 = 1 << 4;
 const P_CONFIGURABLE: u64 = 1 << 5;

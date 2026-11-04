@@ -96,8 +96,8 @@ pub unsafe extern "C" fn __torajs_arr_print_any_at(arr: *const c_void, indent: u
 /// TAG_BIT_TYPE_OTHER bit clear + non-zero).
 #[inline]
 unsafe fn slot_is_composite(v: u64) -> bool {
-    const TOP_16_MASK: u64 = 0xFFFF_0000_0000_0000;
-    const TAG_BIT_TYPE_OTHER: u64 = 0x02;
+    const TOP_16_MASK: u64 = torajs_abi::nanbox::TOP_16_MASK;
+    const TAG_BIT_TYPE_OTHER: u64 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER;
     if v == 0 || (v & TOP_16_MASK) != 0 || (v & TAG_BIT_TYPE_OTHER) != 0 {
         return false;
     }

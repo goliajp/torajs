@@ -102,7 +102,7 @@ struct FieldInfo {
 
 /// Accessor-entry sentinel in the dynobj probe's tag channel —
 /// mirror of torajs-core `ssa_lower_accessor.rs::ANY_ACCESSOR_TAG`.
-const ANY_ACCESSOR_TAG: u64 = 6;
+const ANY_ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// Byte offset of the `class_tag` u32 inside a `Tag::Obj` instance —
 /// mirror of torajs-core `ssa_lower::OBJ_CLASS_TAG_OFF`.

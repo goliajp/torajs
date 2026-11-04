@@ -62,7 +62,6 @@ torajs-value-drop = { path = "../torajs-value-drop" }
 torajs-buffer = { path = "../torajs-buffer" }
 torajs-wrapper = { path = "../torajs-wrapper" }
 torajs-abort = { path = "../torajs-abort" }
-torajs-print = { path = "../torajs-print" }
 torajs-fnname = { path = "../torajs-fnname" }
 torajs-anyvalue-own = { path = "../torajs-anyvalue-own" }
 torajs-regexp-lane = { path = "../torajs-regexp-lane" }

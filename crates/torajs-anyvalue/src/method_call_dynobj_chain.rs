@@ -35,7 +35,7 @@ unsafe extern "C" {
 }
 
 /// `ANY_ACCESSOR_TAG` mirror (torajs-core `ssa_lower_accessor.rs`).
-const ANY_ACCESSOR_TAG: u64 = 6;
+const ANY_ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// See the module doc. `Some` = the chain resolved the name (invoked,
 /// or the resolved-not-callable TypeError fired); `None` = no user

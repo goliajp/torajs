@@ -104,7 +104,7 @@ impl KeysInK {
 }
 
 /// The dict value tag of a number (torajs-dynobj `ANY_F64`).
-const ANY_F64: u64 = 3;
+const ANY_F64: u64 = torajs_abi::AnySlotTag::F64 as u64;
 
 impl Drop for KeysInK {
     fn drop(&mut self) {

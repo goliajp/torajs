@@ -58,7 +58,7 @@ pub(crate) fn raise_set(
             Some(cont)
         }
     };
-    let flag = (u32::from(torajs_rc::flags::FLAG_OBJ_ABSENT_FIELD) << FLAG_SHIFT) as i32;
+    let flag = (u32::from(torajs_abi::flags::FLAG_OBJ_ABSENT_FIELD) << FLAG_SHIFT) as i32;
     let cell = Operand::Value(obj);
     ctx.f.append_void(
         ctx.cur_block,

@@ -206,7 +206,7 @@ impl<'a> LowerCtx<'a> {
     /// `Arr<Any>` slot (T-11 container widen) keeps its raw-slot
     /// layout, and the slot-typed chain (Any → 0) skipped the mark
     /// the kind-aware readers rely on.    ///
-    /// Kind values mirror `torajs_rc::ARR_KIND_*` (1=I64 raw, 2=F64
+    /// Kind values are `torajs_abi::ARR_KIND_*` (1=I64 raw, 2=F64
     /// raw, 3=Bool raw, 4=heap cell ptr; 0=UNSET/no-mark). Depth is
     /// capped at 21 levels (u64 / 3 bits) — deeper nests leave the
     /// tail UNSET, which consumers treat as the pre-RFC fallback.    ///

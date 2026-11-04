@@ -49,14 +49,14 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
 /// return-repr code. Mirrors
 /// `torajs-promise/src/then_box.rs::PARAM_ANY_FLAG` — must move in
 /// lockstep.
-pub(crate) const PARAM_ANY_FLAG: i64 = 256;
+pub(crate) const PARAM_ANY_FLAG: i64 = torajs_abi::promise::PARAM_ANY_FLAG;
 
 /// Bits 16-23 of the same word — the handler's FIRST-PARAMETER repr,
 /// for the mirror direction: a cell settled with an `any` handed to a
 /// handler that declared a typed lane, which the kernel then unboxes.
 /// Mirrors `torajs-promise/src/then_box.rs::PARAM_REPR_SHIFT` — must
 /// move in lockstep.
-pub(crate) const PARAM_REPR_SHIFT: i64 = 16;
+pub(crate) const PARAM_REPR_SHIFT: i64 = torajs_abi::promise::PARAM_REPR_SHIFT;
 
 /// Bit 9 of a then2 handler word — the handler operand is a closure
 /// env block (not a bare fn address). Mirror:
@@ -64,14 +64,14 @@ pub(crate) const PARAM_REPR_SHIFT: i64 = 16;
 /// in lockstep.
 pub(crate) const THEN2_CLOSURE_FLAG: i64 = 512;
 
-pub(crate) const REPR_I64: i64 = 1;
-pub(crate) const REPR_F64: i64 = 2;
-pub(crate) const REPR_BOOL: i64 = 3;
-pub(crate) const REPR_STR: i64 = 4;
-pub(crate) const REPR_HEAP: i64 = 5;
-pub(crate) const REPR_ANY: i64 = 6;
-pub(crate) const REPR_VOID: i64 = 7;
-pub(crate) const REPR_NULL: i64 = 8;
+pub(crate) const REPR_I64: i64 = torajs_abi::promise::REPR_I64 as i64;
+pub(crate) const REPR_F64: i64 = torajs_abi::promise::REPR_F64 as i64;
+pub(crate) const REPR_BOOL: i64 = torajs_abi::promise::REPR_BOOL as i64;
+pub(crate) const REPR_STR: i64 = torajs_abi::promise::REPR_STR as i64;
+pub(crate) const REPR_HEAP: i64 = torajs_abi::promise::REPR_HEAP as i64;
+pub(crate) const REPR_ANY: i64 = torajs_abi::promise::REPR_ANY as i64;
+pub(crate) const REPR_VOID: i64 = torajs_abi::promise::REPR_VOID as i64;
+pub(crate) const REPR_NULL: i64 = torajs_abi::promise::REPR_NULL as i64;
 
 /// The repr code for a mint-site value, given the STORED form the
 /// mint lowering actually emits (not the surface arg type alone):

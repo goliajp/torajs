@@ -4,8 +4,8 @@
 //! `tag_dispatch` (`__torajs_print_anyv_inline`) modules.
 //!
 //! Cross-tier symbols resolved at `tr build` link time:
-//! - `print_i64` / `print_f64` / `print_bool` — `libtorajs_print.a`
-//!   (buffered via torajs-io).
+//! - `__torajs_print_i64` / `__torajs_print_f64` /
+//!   `__torajs_print_bool` — `libtorajs_io.a`.
 //! - `__torajs_str_print` — `libtorajs_str.a`.
 //! - `__torajs_str_alloc_pooled` — `libtorajs_str.a`.
 //! - `__torajs_fmt_itoa` / `__torajs_fmt_dtoa` —
@@ -13,7 +13,7 @@
 //!   `torajs-arr::print` uses).
 //! - `__torajs_io_putc_out` — `libtorajs_io.a` (per-byte
 //!   stdout writer; shares the same stdio buffer as the IR-emitted
-//!   `print_*` family).
+//!   `__torajs_print_*` family).
 
 use core::ffi::c_void;
 
@@ -27,7 +27,7 @@ pub use super::line_est::{
     __torajs_inspect_line_add, __torajs_inspect_line_len, __torajs_inspect_line_reset,
 };
 
-pub(super) const STR_HDR_SIZE: usize = 16;
+pub(super) const STR_HDR_SIZE: usize = torajs_abi::str::STR_HDR_SIZE;
 
 // Str / Substr layout — mirror of `torajs-str::layout` constants.
 // Duplicated to avoid an `torajs-anyvalue → torajs-str` Cargo dep
@@ -35,13 +35,13 @@ pub(super) const STR_HDR_SIZE: usize = 16;
 // `torajs-arr::print` already uses for these constants. Any future
 // drift in those layouts would already break the upstream Str / Substr
 // printers — there is no "drift opportunity" introduced by mirroring.
-pub(super) const STR_LEN_OFF: usize = 8;
-pub(super) const STR_DATA_OFF: usize = 16;
-pub(super) const STR_FLAG_IS_LATIN1: u16 = 0x0002;
-pub(super) const HDR_FLAGS_OFF: usize = 6;
-pub(super) const SUBSTR_LEN_OFF: usize = 8;
-pub(super) const SUBSTR_PARENT_OFF: usize = 16;
-pub(super) const SUBSTR_OFFSET_OFF: usize = 24;
+pub(super) const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
+pub(super) const STR_DATA_OFF: usize = torajs_abi::str::STR_DATA_OFF;
+pub(super) const STR_FLAG_IS_LATIN1: u16 = torajs_abi::str::STR_FLAG_IS_LATIN1;
+pub(super) const HDR_FLAGS_OFF: usize = torajs_abi::HEADER_FLAGS_OFF;
+pub(super) const SUBSTR_LEN_OFF: usize = torajs_abi::str::SUBSTR_LEN_OFF;
+pub(super) const SUBSTR_PARENT_OFF: usize = torajs_abi::str::SUBSTR_PARENT_OFF;
+pub(super) const SUBSTR_OFFSET_OFF: usize = torajs_abi::str::SUBSTR_OFFSET_OFF;
 
 /// Mirror of `torajs_str::substr::FLAG_SUBSTR_VIEW` (bit 10 of
 /// `HeapHeader::flags`). Hardcoded here to avoid a `torajs-anyvalue
@@ -49,15 +49,15 @@ pub(super) const SUBSTR_OFFSET_OFF: usize = 24;
 /// (set by `__torajs_substr_create` + split-tail emit) so any future
 /// drift would already break drop-path dispatch. Bits 0-9 are taken
 /// (see torajs-rc + torajs-str flag tables).
-pub(super) const SUBSTR_VIEW_FLAG: u16 = 1 << 10;
+pub(super) const SUBSTR_VIEW_FLAG: u16 = torajs_abi::str::FLAG_SUBSTR_VIEW;
 
 unsafe extern "C" {
     pub(super) fn __torajs_str_alloc_pooled(len: u64) -> *mut u8;
     pub(super) fn __torajs_str_print(s: *const u8);
     pub(super) fn __torajs_substr_print(v: *const u8);
-    pub(super) fn print_i64(n: i64);
-    pub(super) fn print_f64(d: f64);
-    pub(super) fn print_bool(b: bool);
+    pub(super) fn __torajs_print_i64(n: i64);
+    pub(super) fn __torajs_print_f64(d: f64);
+    pub(super) fn __torajs_print_bool(b: bool);
     pub(super) fn __torajs_io_putc_out(c: i32) -> i32;
     // 0-libc decimal — `torajs-fmt`. Mirrors the extern declaration
     // shape `torajs-arr::print` uses (same staticlib provider).

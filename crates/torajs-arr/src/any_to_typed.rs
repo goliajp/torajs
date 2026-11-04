@@ -38,7 +38,7 @@ unsafe extern "C" {
 }
 
 /// NaN-box pair tag for heap cells (`box_to_any`'s scheme).
-const TAG_HEAP: i64 = 4;
+const TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 /// `__torajs_arr_any_to_typed(arr, kind)` — build a fresh typed
 /// `Array<T>` (raw 8-byte slots, elem kind stamped) from an

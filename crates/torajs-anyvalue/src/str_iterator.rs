@@ -26,10 +26,10 @@ use crate::nanbox_encode::__torajs_anyv_box_pointer;
 use crate::nanbox_ffi::__torajs_anyv_to_str;
 
 /// `AnySlotTag::Heap` in the Array<Any> slot protocol.
-const TAG_HEAP: u64 = 4;
+const TAG_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
 /// torajs-str Str layout — u32 length at +8.
-const STR_LEN_OFF: usize = 8;
+const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
 
 unsafe extern "C" {
     /// torajs-str — the §22.1.5.1 step: the code point at code-unit
