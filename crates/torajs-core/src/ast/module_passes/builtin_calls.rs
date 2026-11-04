@@ -41,12 +41,27 @@ use std::ops::Range;
 mod recognize;
 mod self_hosted;
 
-use recognize::{Object, Target, objects, wrappers};
+use recognize::{Object, Target, aliases, objects, wrappers};
 
 pub fn lower_builtin_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
+    let Some(mut dropped) = lower_once(ast, builtin_exprs) else {
+        return;
+    };
+    // an object dropped can have been the last value read of another
+    // one (`fs`'s default export holding `fs.promises`), which only
+    // member reads reach from then on
+    while dropped {
+        dropped = lower_once(ast, builtin_exprs).unwrap_or(false);
+    }
+    self_hosted::route_self_hosted(ast);
+}
+
+/// One rewrite over the program as it stands, and whether it dropped
+/// anything; `None` when the program holds no wrapper.
+fn lower_once(ast: &mut Ast, builtin_exprs: &[Range<usize>]) -> Option<bool> {
     let mut wrappers = wrappers(ast, builtin_exprs);
     if wrappers.is_empty() {
-        return;
+        return None;
     }
     let eval = has_direct_eval(ast);
     let mut objects = objects(ast, &wrappers, builtin_exprs);
@@ -72,10 +87,11 @@ pub fn lower_builtin_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]
     for (site, name) in &sites {
         rewrite_site(ast, &shape, &wrappers, &objects, *site, name);
     }
-    if !eval {
-        drop_unread(ast, &wrappers, &objects);
+    if eval {
+        return Some(false);
     }
-    self_hosted::route_self_hosted(ast);
+    let aliases = aliases(ast, builtin_exprs);
+    Some(drop_unread(ast, &wrappers, &objects, &aliases))
 }
 
 /// Rewrite the reference `site` to `name` when it is the callee of a
@@ -138,17 +154,20 @@ fn has_direct_eval(ast: &Ast) -> bool {
     })
 }
 
-/// Drop every pure object and every wrapper no reference resolving to
-/// the top level reads, until none is left: an object dropped can be
-/// the last reader of a wrapper or of another object.
+/// Drop every pure object, every alias of a module object and every
+/// wrapper no reference resolving to the top level reads, until none
+/// is left: an object dropped can be the last reader of a wrapper or
+/// of another object. Answers whether anything went.
 fn drop_unread(
     ast: &mut Ast,
     wrappers: &HashMap<String, Target>,
     objects: &HashMap<String, Object>,
-) {
+    aliases: &HashSet<String>,
+) -> bool {
     let pure: HashSet<&String> = (objects.iter())
         .filter(|(_, o)| o.pure)
         .map(|(n, _)| n)
+        .chain(aliases)
         .collect();
     let names: HashSet<String> = wrappers
         .keys()
@@ -163,6 +182,7 @@ fn drop_unread(
             _ => None,
         })
         .collect();
+    let mut dropped = false;
     loop {
         let mut read: HashSet<String> =
             top_sites(ast, &names).into_iter().map(|(_, n)| n).collect();
@@ -175,9 +195,10 @@ fn drop_unread(
             })
             .collect();
         if !gone.contains(&true) {
-            return;
+            return dropped;
         }
         drop_stmts(ast, &gone);
+        dropped = true;
     }
 }
 

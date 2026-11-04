@@ -123,8 +123,9 @@ pub(super) fn builtin_source(path: &Path) -> Option<String> {
     let (ns, exports, reexports, (data, data_names)) = table(path.to_str()?.strip_prefix(SCHEME)?)?;
     let mut src = String::new();
     for (name, module) in reexports {
+        let local = reexport_local(module);
         src.push_str(&format!(
-            "import {name} from \"{module}\";\nexport {{ {name} }};\n"
+            "import {local} from \"{module}\";\nexport {{ {local} as {name} }};\n"
         ));
     }
     src.push_str(data);
@@ -149,12 +150,23 @@ pub(super) fn builtin_source(path: &Path) -> Option<String> {
         ));
     }
     let fields: Vec<String> = (exports.iter().map(|(name, ..)| name))
-        .chain(reexports.iter().map(|(name, _)| name))
-        .chain(data_names.iter())
         .map(|name| format!("{name}: {name}"))
+        .chain(
+            (reexports.iter()).map(|(name, module)| format!("{name}: {}", reexport_local(module))),
+        )
+        .chain(data_names.iter().map(|name| format!("{name}: {name}")))
         .collect();
     src.push_str(&format!("export default {{ {} }};\n", fields.join(", ")));
     Some(src)
+}
+
+/// The binding a built-in module imports another one's default export
+/// under. Every module lands in one top level, and an import binding
+/// keeps its spelling there, so the module's own name for it is
+/// reserved: a program's free reference of the export's name
+/// (`promises`) must stay unresolvable.
+fn reexport_local(module: &str) -> String {
+    format!("__builtin_{}", module.replace('/', "_"))
 }
 
 /// The text of the module at `path` and whether it is a file: a
@@ -288,25 +300,47 @@ mod tests {
     #[test]
     fn fs_holds_the_promises_module_s_own_object() {
         let src = builtin_source(Path::new("node:fs")).unwrap();
-        assert!(src.starts_with("import promises from \"fs/promises\";\nexport { promises };\n"));
-        assert!(
-            src.ends_with("accessSync: accessSync, promises: promises, constants: constants };\n")
-        );
+        assert!(src.starts_with(
+            "import __builtin_fs_promises from \"fs/promises\";\n\
+             export { __builtin_fs_promises as promises };\n"
+        ));
+        assert!(src.ends_with(
+            "accessSync: accessSync, promises: __builtin_fs_promises, constants: constants };\n"
+        ));
         // the default export holding it still lowers every other
         // member call, and nothing of either module is left
         let src = "import fs from \"fs\";\nconsole.log(fs.existsSync(\"/\"));\n";
         assert_eq!(linked_fns("sealed", src), Vec::<String>::new());
-        // a read of `fs.promises` reads the promises module's object, so
-        // that module's functions are kept (and the helpers its `access`
-        // calls) but nothing of `fs`; so does the binding a named import
-        // of `promises` links to, which reads the object as a value
-        let src =
-            "import fs from \"fs\";\nconst p = fs.promises;\nconsole.log(fs.existsSync(\"/\"));\n";
+        // a read of `fs.promises` as a value reads the promises module's
+        // object, so that module's functions are kept (and the helpers
+        // its `access` calls) but nothing of `fs`
+        let src = "import fs from \"fs\";\nconst p = fs.promises;\n\
+                   console.log(p, fs.existsSync(\"/\"));\n";
         assert_eq!(linked_fns("member", src).len(), 14);
+        // a binding nothing reads only aliases it, and goes with it
+        let src = "import fs from \"fs\";\nconst p = fs.promises;\n\
+                   console.log(fs.existsSync(\"/\"));\n";
+        assert_eq!(linked_fns("unread", src), Vec::<String>::new());
         let src = "import fs from \"fs\";\nconsole.log(fs.constants.R_OK);\n";
         assert_eq!(linked_fns("constants", src), Vec::<String>::new());
+        // a named import of `promises` binds the object itself, and the
+        // order the two modules load in decides nothing
         let src = "import { promises } from \"fs\";\nconsole.log(promises.exists(\"/\"));\n";
-        assert_eq!(linked_fns("named", src).len(), 14);
+        assert_eq!(linked_fns("named", src), Vec::<String>::new());
+        for (tag, src) in [
+            (
+                "pfirst",
+                "import fsp from \"fs/promises\";\nimport fs from \"fs\";\n\
+                 fs.existsSync(\"/\");\nfsp.exists(\"/\");\n",
+            ),
+            (
+                "plast",
+                "import fs from \"fs\";\nimport fsp from \"fs/promises\";\n\
+                 fs.existsSync(\"/\");\nfsp.exists(\"/\");\n",
+            ),
+        ] {
+            assert_eq!(linked_fns(tag, src), Vec::<String>::new(), "{tag}");
+        }
     }
 
     #[test]

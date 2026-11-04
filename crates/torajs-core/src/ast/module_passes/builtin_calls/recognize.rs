@@ -125,20 +125,46 @@ fn consts(ast: &Ast) -> HashSet<&String> {
 }
 
 /// The objects a built-in module's own source built, which one of them
-/// may hold as a field (`fs.promises`).
+/// may hold as a field (`fs.promises`), and every `const` bound to one
+/// of them after its declaration: a second default import of a module
+/// binds its object this way, whichever importer the module loaded for
+/// first.
 fn module_objects<'a>(ast: &'a Ast, builtin_exprs: &[Range<usize>]) -> HashSet<&'a String> {
+    let mut out = HashSet::new();
+    for s in &ast.stmts {
+        let Stmt::LetDecl {
+            name,
+            init,
+            mutable: false,
+            is_var: false,
+            ..
+        } = s
+        else {
+            continue;
+        };
+        let held = match ast.get_expr(*init) {
+            Expr::ObjectLit { .. } => in_builtin(builtin_exprs, *init),
+            Expr::Ident(n) => out.contains(n),
+            _ => false,
+        };
+        if held {
+            out.insert(name);
+        }
+    }
+    out
+}
+
+/// The `const`s [`module_objects`] holds that only alias another of
+/// them: reading an object already initialized, evaluating one does
+/// nothing, so one nothing reads can go.
+pub(super) fn aliases(ast: &Ast, builtin_exprs: &[Range<usize>]) -> HashSet<String> {
+    let held = module_objects(ast, builtin_exprs);
     (ast.stmts.iter())
         .filter_map(|s| match s {
-            Stmt::LetDecl {
-                name,
-                init,
-                mutable: false,
-                is_var: false,
-                ..
-            } if matches!(ast.get_expr(*init), Expr::ObjectLit { .. })
-                && in_builtin(builtin_exprs, *init) =>
+            Stmt::LetDecl { name, init, .. }
+                if held.contains(name) && matches!(ast.get_expr(*init), Expr::Ident(_)) =>
             {
-                Some(name)
+                Some(name.clone())
             }
             _ => None,
         })
