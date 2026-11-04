@@ -286,10 +286,9 @@ Session resumption: tickets are dropped and no pre-shared key is
 offered. Client certificates are not offered: a `CertificateRequest`
 during the handshake is answered with an empty `Certificate`, and
 post-handshake authentication (§4.6.2) is not offered, so a
-`CertificateRequest` after the handshake is refused. Exporters (§7.5)
-have no API on the connection yet, nor has ending a connection with
-`user_canceled` (§6.1); `close` sends `close_notify`. TLS 1.2 and earlier and 0-RTT are not
-planned.
+`CertificateRequest` after the handshake is refused. Ending a
+connection with `user_canceled` (§6.1) has no API; `close` sends
+`close_notify`. TLS 1.2 and earlier and 0-RTT are not planned.
 
 ## License
 
