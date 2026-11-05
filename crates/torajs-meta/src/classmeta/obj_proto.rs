@@ -35,15 +35,12 @@ pub unsafe extern "C" fn __torajs_obj_proto_borrowed(cell: *const c_void) -> u64
 }
 
 /// [`__torajs_obj_proto_borrowed`]'s answer for the two chain walks
-/// that ask it per property, the `in` kernel and ToPropertyDescriptor,
-/// under a name the class register judgment does not list. Each of
-/// them is still right when the judgment assumed the register calls
-/// away and this reads 0 for a registered class: the class cells then
-/// never escaped, so the prototype holds only what registration would
-/// have put there, its methods and accessors, which both walks answer
-/// from the class's member table without the registry. Keeping them
-/// off the guard is what lets a class program that reaches either walk
-/// drop its registration and prologue.
+/// that ask it per property, the `in` kernel and ToPropertyDescriptor.
+/// It is a registry reader like its alias: a class extending a
+/// built-in links its prototype to the built-in's only in the
+/// registration prologue, and the built-in's prototype is open to
+/// writes, so a walk that read 0 with the prologue elided would miss
+/// what a program put there.
 ///
 /// # Safety
 /// `cell` is a live `Tag::Obj` cell.

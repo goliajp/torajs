@@ -92,10 +92,11 @@ const PROLOGUE_SYMS: [&str; 4] = [
     "___torajs_class_cell_release",
 ];
 /// The registry's readers (torajs-meta `classmeta`).
-const REGISTRY_READERS: [&str; 6] = [
+const REGISTRY_READERS: [&str; 7] = [
     "___torajs_anyv_class_get",
     "___torajs_anyv_proto_get",
     "___torajs_obj_proto_borrowed",
+    "___torajs_obj_chain_proto",
     "___torajs_class_source_for_cell",
     "___torajs_class_kind_derived",
     "___torajs_class_default_proto",
@@ -407,7 +408,7 @@ mod tests {
         assert_eq!(
             sites[0].guard.to_string(),
             "syms:___torajs_anyv_class_get|___torajs_anyv_proto_get|___torajs_obj_proto_borrowed|\
-             ___torajs_class_source_for_cell|___torajs_class_kind_derived|___torajs_class_default_proto"
+             ___torajs_obj_chain_proto|___torajs_class_source_for_cell|___torajs_class_kind_derived|___torajs_class_default_proto"
         );
         let SiteShape::Call {
             byte_offset,
