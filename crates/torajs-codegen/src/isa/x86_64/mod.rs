@@ -3,8 +3,9 @@
 //! Supplement, §3.2).
 //!
 //! The register pools, the frame, the terminators, the instructions
-//! that compute in registers and memory, calls, rip-relative symbol
-//! addresses, reference counting and NaN-box encoding are in place;
+//! that compute in registers and memory, calls and sibling calls,
+//! rip-relative symbol addresses, reference counting and NaN-box
+//! encoding are in place;
 //! vectors and the throw register and pin machinery are not, so
 //! [`X86_64::emit_function`] reports a function that needs one as
 //! [`Unsupported`], and the compile entries ([`Complete`]) plan no
@@ -61,6 +62,9 @@ mod refs;
 #[cfg(test)]
 mod refs_tests;
 mod regs;
+mod sibcall;
+#[cfg(test)]
+mod sibcall_tests;
 #[cfg(test)]
 mod tests;
 
@@ -222,7 +226,7 @@ impl Isa for X86_64 {
         if role.signals || role.reads {
             return Err(Unsupported::ThrowRole);
         }
-        body::emit(func, alloc, facts, frame, pin.is_entry())
+        body::emit(func, alloc, facts, frame, (role, pin.is_entry()))
     }
 }
 

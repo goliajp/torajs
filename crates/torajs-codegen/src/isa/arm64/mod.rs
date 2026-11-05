@@ -9,7 +9,7 @@ mod body_emit;
 mod box_any;
 mod brfuse_emit;
 mod call;
-pub(crate) mod call_args;
+mod call_args;
 mod call_carry;
 mod cast;
 mod cell_emit;

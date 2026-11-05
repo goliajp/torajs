@@ -1,7 +1,8 @@
 //! Sibling calls: a block whose call's result is the function's
 //! return value leaves through the callee. The arguments go to their
 //! registers, the epilogue releases this frame, and a `B` to the callee
-//! (a `BR` through a fn pointer) stands for `BL` + `RET`, so the callee
+//! (a `BR` through a fn pointer; on x86-64 a `jmp`) stands for `BL` +
+//! `RET`, so the callee
 //! returns straight to this function's caller and a recursion in tail
 //! position runs in constant stack (ECMA-262 §15.10, proper tail
 //! calls).
@@ -28,22 +29,28 @@
 //!   (`ThrowRegPlan::sibcall_allowed`, compile/throw_reg.rs)
 //! - every argument travels in a register: a stack argument would sit
 //!   in the frame the epilogue releases
-//! - the function takes no stack parameter of its own, and no address
-//!   in its frame is used as anything but the address of a load or
-//!   store on a path to the call: an argument pointing into the frame
-//!   (a call's argv buffer) would dangle once the epilogue releases it
-//!   (compile/sibcall_escape.rs)
+//! - no address in its frame is used as anything but the address of a
+//!   load or store on a path to the call: an argument pointing into
+//!   the frame (a call's argv buffer) would dangle once the epilogue
+//!   releases it (compile/sibcall_escape.rs)
+//!
+//! A stack parameter of the function's own does not break the shape:
+//! the entry copies it to its home, and its slot belongs to the
+//! caller, who releases it after the callee returns there. (The arm64
+//! emitter still keeps the call in a function that takes one.)
 //!
 //! Registers saved around the call hold values only what follows the
 //! call reads, and a sibling call runs none of it.
 
 use torajs_core::ssa::id_hash::HashMap;
-use torajs_core::ssa::{Block, FuncId, Function, InstKind, Operand};
+use torajs_core::ssa::{Block, FuncId, Function, InstKind, Operand, Type};
 
 use super::ModuleFacts;
 use super::sibcall_shape::Shape;
 use super::throw_reg::Role;
-use crate::isa::arm64::call_args::has_stack_lane;
+use crate::isa::Isa;
+use crate::linear_scan_lanes::{ArgLane, classify_lanes};
+use crate::reg::Reg;
 use crate::regalloc::Assignment;
 
 pub(super) const ARITH_PAIR: &str = "__torajs_anyv_arith_pair";
@@ -60,8 +67,9 @@ pub(crate) struct Sibling<'a> {
     pub(crate) args: &'a [Operand],
 }
 
-/// The block's sibling call, if it has one.
-pub(crate) fn plan<'a>(
+/// The block's sibling call under `I`'s argument registers, if it has
+/// one.
+pub(crate) fn plan<'a, I: Isa>(
     func: &Function,
     block: &'a Block,
     blocks_by_id: &HashMap<u32, &Block>,
@@ -104,11 +112,27 @@ pub(crate) fn plan<'a>(
     };
     (ret == func.ret
         && func.value_type(result) == func.ret
-        && alloc.stack_param_entry_loads.is_empty()
-        && !has_stack_lane(args, alloc, param_types)
+        && !has_stack_lane::<I>(args, alloc, param_types)
         && shape.leaves_with(block, at, result)
         && !super::sibcall_escape::frame_escapes_before(func, block.id))
     .then_some(Sibling { at, target, args })
+}
+
+/// Whether some argument travels on the stack: past its class's
+/// registers, a double counted by the declared parameter type where
+/// the callee has one, else by the operand's own class.
+fn has_stack_lane<I: Isa>(
+    args: &[Operand],
+    alloc: &Assignment,
+    param_types: Option<&[Type]>,
+) -> bool {
+    let fp = (args.iter().enumerate()).map(|(i, arg)| match (param_types, arg) {
+        (Some(pt), _) if i < pt.len() => pt[i] == Type::F64,
+        (_, Operand::ConstF64(_)) => true,
+        (_, Operand::Value(v)) => matches!(alloc.of(*v), Reg::Fpr(_) | Reg::SpillFpr(_)),
+        _ => false,
+    });
+    (classify_lanes::<I>(fp).iter()).any(|l| matches!(l, ArgLane::Stack(_)))
 }
 
 #[cfg(test)]

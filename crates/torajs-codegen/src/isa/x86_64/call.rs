@@ -125,7 +125,17 @@ pub(super) fn reload_saves(code: &mut Vec<u8>, saves: &[(Reg, u32)]) {
 
 /// `call rel32` to `target`, recorded at its rel32 field.
 pub(super) fn call_to(code: &mut Vec<u8>, relocs: &mut Vec<Reloc>, target: CallTarget) {
-    let insn = call_rel32();
+    rel32_to(code, relocs, call_rel32(), target);
+}
+
+/// `insn`, a `call` or `jmp` with a rel32 field, to `target`, recorded
+/// at that field.
+pub(super) fn rel32_to(
+    code: &mut Vec<u8>,
+    relocs: &mut Vec<Reloc>,
+    insn: torajs_x86::Insn,
+    target: CallTarget,
+) {
     let field = code.len() + usize::from(insn.rel32_at().expect("a rel32 field"));
     relocs.push(Reloc {
         byte_offset: u32::try_from(field).expect("a body below 4 GiB"),

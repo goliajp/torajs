@@ -26,17 +26,6 @@ fn arg_lanes(args: &[Operand], alloc: &Assignment, param_types: Option<&[Type]>)
     classify_lanes::<Arm64>(fp.map(|(i, arg)| expected_f64(i, arg, alloc, param_types)))
 }
 
-/// Does some argument travel on the stack?
-pub(crate) fn has_stack_lane(
-    args: &[Operand],
-    alloc: &Assignment,
-    param_types: Option<&[Type]>,
-) -> bool {
-    arg_lanes(args, alloc, param_types)
-        .iter()
-        .any(|l| matches!(l, ArgLane::Stack(_)))
-}
-
 /// AAPCS64 §5.4.2 arg passing — int / ptr args fill X0..X7 in their
 /// own lane while f64 args fill V0..V7 (D0..D7) in a parallel lane.
 /// The two counters advance independently, matching how clang lowers

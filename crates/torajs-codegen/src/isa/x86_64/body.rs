@@ -18,7 +18,9 @@ use torajs_x86::{
 use super::frame::{epilogue, prologue, put};
 use super::operand::{FLHS, LHS, gpr_in, is_f64, mov_if, movapd_if, slot, spilled, xmm_in};
 use super::regs::{gpr, xmm};
-use super::{Unsupported, X86_64, call, inst, refs};
+use super::{Unsupported, X86_64, call, inst, refs, sibcall};
+use crate::compile::sibcall::Sibling;
+use crate::compile::throw_reg::Role;
 use crate::compile::{EmittedBody, ModuleFacts, loop_ranges};
 use crate::frame::FrameLayout;
 use crate::isa::Isa;
@@ -35,20 +37,23 @@ struct Branch {
 }
 
 /// The code of a function with no instruction the emitters do not
-/// cover; `entry_loads` is whether its pin cluster loads at entry.
+/// cover, in throw register role `role`; `entry_loads` is whether its
+/// pin cluster loads at entry.
 pub(super) fn emit(
     func: &Function,
     alloc: &Assignment,
     facts: &ModuleFacts,
     frame: &FrameLayout,
-    entry_loads: bool,
+    (role, entry_loads): (Role, bool),
 ) -> Result<EmittedBody, Unsupported> {
     if entry_loads {
         return Err(Unsupported::PinEntry);
     }
+    let sibs = sibcall::plan(func, alloc, facts, role);
     let mut long = Vec::new();
     loop {
-        let (code, relocs, starts, branches) = emit_once(func, alloc, facts, frame, &long)?;
+        let (code, relocs, starts, branches) =
+            emit_once(func, alloc, (facts, &sibs), frame, &long)?;
         let (code, short_misses) = resolve(code, &starts, &branches);
         if short_misses.is_empty() {
             return Ok(loop_ranges::emitted(func, code, relocs, &starts));
@@ -64,11 +69,11 @@ type Placed = (Vec<u8>, Vec<Reloc>, HashMap<u32, u32>, Vec<Branch>);
 
 /// The body with branch `i` in its long form where `long[i]`, its
 /// relocations, the start of each block, and the branches still to
-/// resolve.
+/// resolve; a block with a sibling call in `sibs` ends in it.
 fn emit_once(
     func: &Function,
     alloc: &Assignment,
-    facts: &ModuleFacts,
+    (facts, sibs): (&ModuleFacts, &[Option<Sibling>]),
     frame: &FrameLayout,
     long: &[bool],
 ) -> Result<Placed, Unsupported> {
@@ -86,7 +91,9 @@ fn emit_once(
         starts.insert(block.id.0, code.len() as u32);
         let first = site;
         site += block.insts.len() as u32 + 1;
-        for (index, inst) in block.insts.iter().enumerate() {
+        let sib = sibs[bi].as_ref();
+        let body = sib.map_or(block.insts.len(), |s| s.at);
+        for (index, inst) in block.insts[..body].iter().enumerate() {
             let covered = if lowers_to_call(&inst.kind) {
                 let at = first + index as u32;
                 let sink = (&mut code, &mut relocs);
@@ -101,6 +108,10 @@ fn emit_once(
                     index,
                 });
             }
+        }
+        if let Some(s) = sib {
+            sibcall::emit((&mut code, &mut relocs), s, alloc, facts, frame);
+            continue;
         }
         let next = func.blocks.get(bi + 1).map(|b| b.id);
         let mut jump = |code: &mut Vec<u8>, cond: Option<Cond>, target: BlockId| {
