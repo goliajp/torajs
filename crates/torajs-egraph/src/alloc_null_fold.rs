@@ -59,17 +59,21 @@ pub struct AllocNullFoldStats {
 
 pub fn fold(module: &mut Module) -> AllocNullFoldStats {
     let mut stats = AllocNullFoldStats::default();
-    let named = |names: &[&str]| -> HashSet<FuncId> {
-        (module.funcs.iter().enumerate())
-            .filter(|(_, f)| names.contains(&f.name.as_str()))
-            .map(|(i, _)| FuncId(i as u32))
-            .collect()
-    };
-    let allocs = named(NON_NULL_ALLOCS);
+    // one walk of the module: the holey allocators are a subset
+    let mut allocs: HashSet<FuncId> = HashSet::default();
+    let mut holey: HashSet<FuncId> = HashSet::default();
+    for (i, f) in module.funcs.iter().enumerate() {
+        let n = f.name.as_str();
+        if NON_NULL_ALLOCS.contains(&n) {
+            allocs.insert(FuncId(i as u32));
+            if HOLEY_ALLOCS.contains(&n) {
+                holey.insert(FuncId(i as u32));
+            }
+        }
+    }
     if allocs.is_empty() {
         return stats;
     }
-    let holey = named(HOLEY_ALLOCS);
     for func in module.funcs.iter_mut() {
         if !func.is_declaration() {
             fold_in_function(func, &allocs, &holey, &mut stats);
@@ -94,34 +98,24 @@ fn fold_in_function(
     }
     let multi = multi_def_values(func);
     let single = |r: &ValueId| !multi.contains(r);
-    let (fresh, born_holey) = fresh_values(func, allocs, holey, &multi);
+    let Fresh {
+        fresh,
+        born: born_holey,
+        ptr_bits,
+        null_tests,
+    } = fresh_values(func, allocs, holey, &multi);
     if fresh.is_empty() {
         return;
     }
-    let bits: HashSet<ValueId> = func
-        .blocks
-        .iter()
-        .flat_map(|b| &b.insts)
-        .filter_map(|i| match (i.result, &i.kind) {
-            (Some(r), InstKind::PtrToInt(Operand::Value(v))) if single(&r) && fresh.contains(v) => {
-                Some(r)
-            }
-            _ => None,
-        })
+    let bits: HashSet<ValueId> = (ptr_bits.iter())
+        .filter(|(_, v)| fresh.contains(v))
+        .map(|(r, _)| *r)
         .collect();
     let (mut answers, unread) = slot_hole::dense_tests(func, &born_holey, single);
     let dense = answers.len() as u32;
-    for inst in func.blocks.iter().flat_map(|b| &b.insts) {
-        let (Some(r), InstKind::ICmp(p @ (IPred::Eq | IPred::Ne), a, b)) =
-            (inst.result, &inst.kind)
-        else {
-            continue;
-        };
-        let tested = |x: &Operand, z: &Operand| {
-            matches!(x, Operand::Value(v) if bits.contains(v)) && matches!(z, Operand::ConstI64(0))
-        };
-        if single(&r) && (tested(a, b) || tested(b, a)) {
-            answers.insert(r, Operand::ConstBool(*p == IPred::Ne));
+    for (r, ne, x) in null_tests {
+        if bits.contains(&x) {
+            answers.insert(r, Operand::ConstBool(ne));
         }
     }
     if answers.is_empty() {
@@ -144,18 +138,30 @@ fn fold_in_function(
     drop_unread(func, &dead);
 }
 
-/// The single-def answers of a call of an allocator in `allocs`, and
-/// the single-def copies of them; and those of them that answer a call
-/// of an allocator in `holey` (a subset of `allocs`).
+/// What one walk of a function finds: the single-def answers of a call
+/// of an allocator in `allocs` and the single-def copies of them
+/// (`fresh`), those of them that answer a call of an allocator in
+/// `holey`, a subset of `allocs` (`born`); and, in layout order, the
+/// single-def `ptrtoint`s (result, operand) and the single-def
+/// `icmp eq|ne v, 0` (result, is `ne`, `v`), either operand order.
+struct Fresh {
+    fresh: HashSet<ValueId>,
+    born: HashSet<ValueId>,
+    ptr_bits: Vec<(ValueId, ValueId)>,
+    null_tests: Vec<(ValueId, bool, ValueId)>,
+}
+
 fn fresh_values(
     func: &Function,
     allocs: &HashSet<FuncId>,
     holey: &HashSet<FuncId>,
     multi: &HashSet<ValueId>,
-) -> (HashSet<ValueId>, HashSet<ValueId>) {
+) -> Fresh {
     let mut fresh: HashSet<ValueId> = HashSet::default();
     let mut born: HashSet<ValueId> = HashSet::default();
     let mut copies: Vec<(ValueId, ValueId)> = Vec::new();
+    let mut ptr_bits = Vec::new();
+    let mut null_tests = Vec::new();
     for inst in func.blocks.iter().flat_map(|b| &b.insts) {
         let Some(r) = inst.result.filter(|r| !multi.contains(r)) else {
             continue;
@@ -169,6 +175,15 @@ fn fresh_values(
             }
             InstKind::Copy(_, Operand::Value(s)) | InstKind::Identity(Operand::Value(s)) => {
                 copies.push((r, *s));
+            }
+            InstKind::PtrToInt(Operand::Value(v)) => ptr_bits.push((r, *v)),
+            InstKind::ICmp(p @ (IPred::Eq | IPred::Ne), a, b) => {
+                let ne = *p == IPred::Ne;
+                match (a, b) {
+                    (Operand::Value(x), Operand::ConstI64(0)) => null_tests.push((r, ne, *x)),
+                    (Operand::ConstI64(0), Operand::Value(x)) => null_tests.push((r, ne, *x)),
+                    _ => {}
+                }
             }
             _ => {}
         }
@@ -185,7 +200,12 @@ fn fresh_values(
             }
         }
     }
-    (fresh, born)
+    Fresh {
+        fresh,
+        born,
+        ptr_bits,
+        null_tests,
+    }
 }
 
 /// The defs of `dead` nothing reads any more.

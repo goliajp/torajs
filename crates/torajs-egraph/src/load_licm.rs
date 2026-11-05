@@ -109,11 +109,12 @@ fn hoist_fn(
         if pre == lp.header || lp.contains(&pre) || pre.0 as usize >= n {
             continue;
         }
+        let dirty = written_headers(func, &lp.body, classes, kinds);
+        if classes.live.iter().all(|a| dirty.contains(&(*a, None))) {
+            continue;
+        }
         let body: HashSet<BlockId> = lp.body.iter().copied().collect();
-        let dirty = written_headers(func, &body, classes, kinds);
-        if classes.live.iter().all(|a| dirty.contains(&(*a, None)))
-            || !sole_entry(func, pre, lp.header, &body)
-        {
+        if !sole_entry(func, pre, lp.header, &body) {
             continue;
         }
         let (def_block, uses) =
@@ -271,7 +272,7 @@ pub(crate) fn sole_entry(
 /// at all of a leaked array.
 fn written_headers(
     func: &Function,
-    body: &HashSet<BlockId>,
+    body: &[BlockId],
     classes: &ArrayClasses,
     kinds: &CallKinds,
 ) -> HashSet<(ValueId, Option<u64>)> {

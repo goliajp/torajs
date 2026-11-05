@@ -138,7 +138,6 @@ fn promote_fn(
         if dom.immediate_dominator(lp.header).is_none() {
             continue;
         }
-        let body: HashSet<BlockId> = lp.body.iter().copied().collect();
         // sorted by id, as the loop analysis keeps it
         let blocks = &lp.body;
         for &a in &roots {
@@ -148,15 +147,15 @@ fn promote_fn(
             let Some(&root_blk) = def_block.get(&a) else {
                 continue;
             };
-            if body.contains(&root_blk) || !dom.dominates(root_blk, lp.header) {
+            if lp.contains(&root_blk) || !dom.dominates(root_blk, lp.header) {
                 continue;
             }
             let (uses, masks) = facts.get_or_insert_with(|| read_facts(func, &roots, classes));
-            let Some(cells) = plan(func, blocks, &body, a, classes, kinds, masks) else {
+            let Some(cells) = plan(func, blocks, a, classes, kinds, masks) else {
                 continue;
             };
             let preds = preds.get_or_insert_with(|| cfg::preds(func));
-            let pre = cfg::preheader(func, lp.header, &body, preds, stats);
+            let pre = cfg::preheader(func, lp.header, blocks, preds, stats);
             let site = Site {
                 blocks,
                 header: lp.header,
@@ -179,56 +178,73 @@ type ReadFacts = (
 /// The [`ReadFacts`] of `func`, once each read nothing uses is gone:
 /// given a cell, it would only be read again after every kernel call.
 fn read_facts(func: &mut Function, roots: &[ValueId], classes: &ArrayClasses) -> ReadFacts {
-    let reads = header_reads(func, roots, classes);
+    let HeaderReads { reads, flags } = header_reads(func, roots, classes);
     let uses = cfg::use_blocks(func, &reads);
-    for block in &mut func.blocks {
-        (block.insts).retain(|i| {
+    // the blocks of the reads nothing uses
+    let mut unused: Vec<BlockId> = (reads.iter())
+        .filter(|(r, _)| !uses.contains_key(r))
+        .map(|(_, b)| *b)
+        .collect();
+    unused.sort_unstable_by_key(|b| b.0);
+    unused.dedup();
+    for b in unused {
+        (func.blocks[b.0 as usize].insts).retain(|i| {
             i.result
-                .is_none_or(|r| !reads.contains(&r) || uses.contains_key(&r))
+                .is_none_or(|r| !reads.contains_key(&r) || uses.contains_key(&r))
         });
     }
-    (uses, flag_masks(func, classes))
+    let masks = flag_masks(func, &flags, &uses);
+    (uses, masks)
 }
 
-/// The header-word loads of the `roots` and the masks of their flags
-/// words: every read a promotion may take.
-fn header_reads(func: &Function, roots: &[ValueId], classes: &ArrayClasses) -> HashSet<ValueId> {
-    let mut out = HashSet::default();
+/// The header-word loads of the roots and the masks of their flags
+/// words, each with its block; and of those, the flags-word loads.
+struct HeaderReads {
+    reads: HashMap<ValueId, BlockId>,
+    flags: HashSet<ValueId>,
+}
+
+/// Every read a promotion may take (see [`HeaderReads`]).
+fn header_reads(func: &Function, roots: &[ValueId], classes: &ArrayClasses) -> HeaderReads {
+    let mut out = HashMap::default();
     let mut flags = HashSet::default();
     // masks, by the value they mask: a block may come before the load
     let mut ands = Vec::new();
-    for inst in func.blocks.iter().flat_map(|b| &b.insts) {
-        let Some(r) = inst.result else {
-            continue;
-        };
-        match &inst.kind {
-            InstKind::BinOp(BinOp::And, Operand::Value(t), Operand::ConstI64(_)) => {
-                ands.push((*t, r));
-            }
-            k => {
-                let Some(off) = roots
-                    .iter()
-                    .find_map(|&a| word_load(k, a, classes).map(|(off, _)| off))
-                else {
-                    continue;
-                };
-                if off == ARR_WORD_OFF {
-                    flags.insert(r);
+    for (bi, block) in func.blocks.iter().enumerate() {
+        let b = BlockId(bi as u32);
+        for inst in &block.insts {
+            let Some(r) = inst.result else {
+                continue;
+            };
+            match &inst.kind {
+                InstKind::BinOp(BinOp::And, Operand::Value(t), Operand::ConstI64(_)) => {
+                    ands.push((*t, r, b));
                 }
-                out.insert(r);
+                k => {
+                    let Some(off) = roots
+                        .iter()
+                        .find_map(|&a| word_load(k, a, classes).map(|(off, _)| off))
+                    else {
+                        continue;
+                    };
+                    if off == ARR_WORD_OFF {
+                        flags.insert(r);
+                    }
+                    out.insert(r, b);
+                }
             }
         }
     }
-    let masked: HashSet<ValueId> = (ands.iter())
-        .filter(|(t, _)| flags.contains(t))
-        .map(|(_, r)| *r)
+    let masked: HashMap<ValueId, BlockId> = (ands.iter())
+        .filter(|(t, _, _)| flags.contains(t))
+        .map(|(_, r, b)| (*r, *b))
         .collect();
     // and the narrower masks of those, whose uses `flag_tests` reads
     out.extend(
         ands.into_iter()
-            .filter(|(t, _)| masked.contains(t))
-            .map(|(_, r)| r),
+            .filter(|(t, _, _)| masked.contains_key(t))
+            .map(|(_, r, b)| (r, b)),
     );
     out.extend(masked);
-    out
+    HeaderReads { reads: out, flags }
 }

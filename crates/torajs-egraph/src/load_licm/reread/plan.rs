@@ -4,8 +4,8 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    BinOp, BlockId, Function, HEADER_FLAGS_COLLECTOR, IPred, InstKind, Operand, Terminator, Type,
-    ValueId, visit_terminator_values, visit_value_operands,
+    BinOp, BlockId, Function, HEADER_FLAGS_COLLECTOR, IPred, InstKind, Operand, Type, ValueId,
+    visit_terminator_values, visit_value_operands,
 };
 
 use super::super::call_kinds::{CallKinds, HEADER_READ_ONLY, HEADER_WRITE, NO_USER_CODE};
@@ -21,6 +21,11 @@ pub(super) struct Word {
     pub(super) off: u64,
     pub(super) ty: Type,
     pub(super) mask: Option<i64>,
+}
+
+/// `b` is one of `blocks`, sorted by id.
+pub(super) fn in_body(blocks: &[BlockId], b: BlockId) -> bool {
+    blocks.binary_search_by_key(&b.0, |x| x.0).is_ok()
 }
 
 pub(super) fn names_array(op: &Operand, a: ValueId, classes: &ArrayClasses) -> bool {
@@ -77,12 +82,11 @@ pub(super) fn word_load(
     }
 }
 
-/// The cells A gets in the loop made of `blocks` (`body` as a set), or
+/// The cells A gets in the loop made of `blocks` (sorted by id), or
 /// `None` when the loop is not this pass's (see the module doc).
 pub(super) fn plan(
     func: &Function,
     blocks: &[BlockId],
-    body: &HashSet<BlockId>,
     a: ValueId,
     classes: &ArrayClasses,
     kinds: &CallKinds,
@@ -139,7 +143,7 @@ pub(super) fn plan(
                     // the flags word, only as masked flag tests in the loop
                     match inst.result.and_then(|r| masks.get(&r)) {
                         Some(uses)
-                            if ty == Type::I64 && uses.iter().all(|(u, _)| body.contains(u)) =>
+                            if ty == Type::I64 && uses.iter().all(|(u, _)| in_body(blocks, *u)) =>
                         {
                             for &(_, k) in uses {
                                 add(Word {
@@ -159,38 +163,34 @@ pub(super) fn plan(
     (kernels > 0 && !cells.is_empty()).then_some(cells)
 }
 
-/// Flags-word loads of a tracked array every use of which masks them
+/// Of the flags-word loads `flags`, those every use of which masks them
 /// to flag bits the cycle collector never flips (`and v, K << 48`),
-/// with each use's block and mask.
+/// with each use's block and mask. `uses` holds the blocks using each
+/// load; a load it does not list has no use.
 pub(super) fn flag_masks(
     func: &Function,
-    classes: &ArrayClasses,
+    flags: &HashSet<ValueId>,
+    uses: &HashMap<ValueId, Vec<BlockId>>,
 ) -> HashMap<ValueId, Vec<(BlockId, i64)>> {
     let flags_only =
         |k: u64| k & 0xffff_ffff_ffff == 0 && (k >> 48) & u64::from(HEADER_FLAGS_COLLECTOR) == 0;
-    let mut ok: HashMap<ValueId, Vec<(BlockId, i64)>> = (func.blocks.iter())
-        .flat_map(|b| &b.insts)
-        .filter_map(|i| match (&i.kind, i.result) {
-            (InstKind::Load(_, Operand::Value(p), ARR_WORD_OFF), Some(r))
-                if classes.class.contains_key(p) =>
-            {
-                Some((r, Vec::new()))
-            }
-            _ => None,
-        })
+    let mut ok: HashMap<ValueId, Vec<(BlockId, i64)>> = (flags.iter())
+        .filter(|r| uses.contains_key(r))
+        .map(|r| (*r, Vec::new()))
         .collect();
     if ok.is_empty() {
         return ok;
     }
     let mut bad: HashSet<ValueId> = HashSet::default();
-    for (bi, block) in func.blocks.iter().enumerate() {
+    for b in blocks_using(&ok, uses) {
+        let block = &func.blocks[b.0 as usize];
         for inst in &block.insts {
             match &inst.kind {
                 InstKind::BinOp(BinOp::And, Operand::Value(v), Operand::ConstI64(k))
                     if flags_only(*k as u64) =>
                 {
                     if let Some(uses) = ok.get_mut(v) {
-                        uses.push((BlockId(bi as u32), *k));
+                        uses.push((b, *k));
                     }
                 }
                 k => visit_value_operands(k, |v| {
@@ -200,16 +200,9 @@ pub(super) fn flag_masks(
                 }),
             }
         }
-        match &block.term {
-            Terminator::CondBr {
-                cond: Operand::Value(v),
-                ..
-            }
-            | Terminator::Ret(Some(Operand::Value(v))) => {
-                bad.insert(*v);
-            }
-            _ => {}
-        }
+        visit_terminator_values(&block.term, |v| {
+            bad.insert(v);
+        });
     }
     ok.retain(|v, uses| !uses.is_empty() && !bad.contains(v));
     ok

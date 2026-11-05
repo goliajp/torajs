@@ -26,17 +26,18 @@ pub(super) fn preds(func: &Function) -> Vec<Vec<BlockId>> {
 
 /// The loop's preheader: its single way in from outside when that is a
 /// plain jump, otherwise a new block every outside edge now goes
-/// through. `preds` (from [`preds`]) is kept up to date.
+/// through. `body` is the loop's blocks, sorted by id; `preds` (from
+/// [`preds`]) is kept up to date.
 pub(super) fn preheader(
     func: &mut Function,
     header: BlockId,
-    body: &HashSet<BlockId>,
+    body: &[BlockId],
     preds: &mut Vec<Vec<BlockId>>,
     stats: &mut LoadRereadStats,
 ) -> BlockId {
     let (outside, inside): (Vec<BlockId>, Vec<BlockId>) = preds[header.0 as usize]
         .iter()
-        .partition(|b| !body.contains(b));
+        .partition(|b| !super::plan::in_body(body, **b));
     if let [p] = outside.as_slice()
         && matches!(func.blocks[p.0 as usize].term, Terminator::Br(_))
     {
@@ -102,16 +103,16 @@ fn reach(func: &Function, from: &[BlockId], header: BlockId) -> Vec<bool> {
 /// Per value of `reads`, the block of each of its uses (an
 /// instruction's operand or the terminator's), from one walk over the
 /// function.
-pub(super) fn use_blocks(
+pub(super) fn use_blocks<T>(
     func: &Function,
-    reads: &HashSet<ValueId>,
+    reads: &HashMap<ValueId, T>,
 ) -> HashMap<ValueId, Vec<BlockId>> {
     let mut uses: HashMap<ValueId, Vec<BlockId>> = HashMap::default();
     for (bi, block) in func.blocks.iter().enumerate() {
         let b = BlockId(bi as u32);
         for inst in &block.insts {
             torajs_core::ssa::visit_value_operands(&inst.kind, |v| {
-                if reads.contains(&v) {
+                if reads.contains_key(&v) {
                     uses.entry(v).or_default().push(b);
                 }
             });
@@ -121,7 +122,7 @@ pub(super) fn use_blocks(
             ..
         }
         | Terminator::Ret(Some(Operand::Value(v))) = &block.term
-            && reads.contains(v)
+            && reads.contains_key(v)
         {
             uses.entry(*v).or_default().push(b);
         }
