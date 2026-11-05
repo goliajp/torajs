@@ -30,11 +30,8 @@
 
 use crate::id_hash::{HashMap, HashSet};
 
+use torajs_core::ssa::HEADER_WORD_ARR_ANY_HOLEY as HOLEY;
 use torajs_core::ssa::{BinOp, Function, IPred, InstKind, Operand, Terminator, Type, ValueId};
-
-/// `FLAG_ARR_ANY_HOLEY` (bit 10 of the flags half-word) in the header
-/// word.
-const HOLEY: i64 = 1 << (10 + 48);
 
 /// The dense tests to answer false (each `%d`), after rewriting each
 /// matching slot-hole arm's mask to read the word itself. `holey` are

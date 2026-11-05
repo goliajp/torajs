@@ -16,7 +16,8 @@
 //!    bit tests and the array element-kind test guarding a runtime slow
 //!    path. When neither arm calls, an arm that only tests again in
 //!    front of a call is the cold one: the `any[]` read's dense test,
-//!    whose other arm tries the slot-hole cell before the call. Object fields start past the 32-byte header, so a user's
+//!    whose other arm tries the slot-hole cell before the call. Object
+//!    fields start past the 32-byte header, so a user's
 //!    `(o.flags & 4) !== 0` never reads as one; nor does a load of a
 //!    typed stack slot (`alloca`), which also sits at offset 0.
 //! 4. **Length guard** — `icmp ult i, len` / `icmp uge i, len` with

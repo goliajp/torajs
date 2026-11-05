@@ -1,5 +1,5 @@
 use super::*;
-use torajs_core::ssa::{Block, FuncId, IPred};
+use torajs_core::ssa::{Block, FuncId, IPred, Inst, Terminator, Type, ValueInfo};
 
 fn reread(m: &mut Module) -> LoadRereadStats {
     let mut classes = HeaderClasses::new(m);

@@ -131,7 +131,7 @@ fn a_redefined_copy_is_not_trusted() {
     assert_eq!(fold(&mut m).tests, 0);
 }
 
-const HOLEY_BIT: i64 = 1 << 58;
+const HOLEY_BIT: i64 = torajs_core::ssa::HEADER_WORD_ARR_ANY_HOLEY;
 const MASK: i64 = 0x8448 << 48;
 const ANY: i64 = 8 << 48;
 

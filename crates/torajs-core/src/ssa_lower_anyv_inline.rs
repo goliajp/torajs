@@ -172,7 +172,7 @@ fn arr_get_any_inline(
     // in a register keeps one register for both tests, and the mask is
     // one a test instruction encodes in place.
     ctx.cur_block = holey_blk;
-    let not_holey = !((FLAG_ARR_ANY_HOLEY as i64) << 48);
+    let not_holey = !crate::ssa::HEADER_WORD_ARR_ANY_HOLEY;
     let rest = inst(
         ctx,
         bin(BinOp::And, flags, Operand::ConstI64(not_holey)),
