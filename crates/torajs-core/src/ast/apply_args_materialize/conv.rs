@@ -5,7 +5,8 @@ use super::{Ast, Expr, ExprId, Stmt, build_default_guard};
 
 /// Per-param conversion plan, shared by the FnDecl and ArrowFn walks.
 pub(super) enum Conv {
-    /// The `any` / unannotated lane: guard only, param keeps its name.
+    /// The `any` / unannotated lane, and a nullable typed slot (which
+    /// holds `undefined` as it is): guard only, param keeps its name.
     Any(ExprId),
     /// Scalar-typed lane: rename the param to a `__dflt_<name>` `any`
     /// carrier, guard the carrier, then `var <name>: <ann> = carrier`.

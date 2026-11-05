@@ -80,6 +80,7 @@ mod expr_shape;
 mod fn_value;
 mod guards;
 mod nested;
+mod nullable;
 mod param_scope;
 mod thunk;
 mod value_entry;
@@ -93,6 +94,7 @@ pub(crate) use value_entry::{VALUE_ENTRY, value_entry_target};
 use conv::{Conv, build_guards_and_pads, patch_params};
 pub(crate) use expr_shape::composite;
 use expr_shape::{body_safe_default, reads_arguments, refs_prior_param};
+use nullable::{Aliases, Lane};
 
 /// Shared per-param conversion gate: a body-safe default on an
 /// `any` / unannotated param. Literal defaults convert too —
@@ -194,11 +196,12 @@ pub(crate) fn top_fn_names(ast: &Ast) -> Vec<String> {
 /// (`unknown identifier`, rotation 276).
 pub fn materialize_expr_defaults(ast: &mut Ast) {
     let global_fns = top_fn_names(ast);
-    value_entry::mint_value_entries(ast, &global_fns);
-    let mut sites = decl_sites(ast, &global_fns);
+    let aliases = Aliases::default();
+    value_entry::mint_value_entries(ast, &global_fns, &aliases);
+    let mut sites = decl_sites(ast, &global_fns, &aliases);
     ctor_relay::relay_factory_params(ast, &mut sites);
     let arrow_plans: Vec<_> = (0..ast.exprs.len())
-        .map(|ei| (ei, fn_value::fn_value_conv(ast, ei, &global_fns)))
+        .map(|ei| (ei, fn_value::fn_value_conv(ast, ei, &global_fns, &aliases)))
         .filter(|(_, conv)| !conv.is_empty())
         .collect();
     // Phase B — mutate the FnDecls (guard/pad construction shared
@@ -238,7 +241,7 @@ pub fn materialize_expr_defaults(ast: &mut Ast) {
     }
     // Phase C (424-04) — nested `function` declarations, in the
     // child module (see its doc for why the spine walk exists).
-    nested::materialize_nested(ast, &global_fns);
+    nested::materialize_nested(ast, &global_fns, &aliases);
     thunk::scope_pads_to_top_level(ast, &global_fns);
 }
 
@@ -248,7 +251,11 @@ pub fn materialize_expr_defaults(ast: &mut Ast) {
 /// a body reading argument values — any other typed literal
 /// default keeps the pad channel; the ArrowFn lane takes every
 /// typed default (no static callee, no pad).
-fn decl_sites(ast: &Ast, global_fns: &[String]) -> Vec<(usize, usize, String, Conv)> {
+fn decl_sites(
+    ast: &Ast,
+    global_fns: &[String],
+    aliases: &Aliases,
+) -> Vec<(usize, usize, String, Conv)> {
     let mut sites: Vec<(usize, usize, String, Conv)> = Vec::new();
     for (si, s) in ast.stmts.iter().enumerate() {
         let Stmt::FnDecl {
@@ -257,7 +264,8 @@ fn decl_sites(ast: &Ast, global_fns: &[String]) -> Vec<(usize, usize, String, Co
         else {
             continue;
         };
-        for (pi, name, kind) in collect_fn_conv(ast, name, params, body, global_fns, &[]) {
+        let conv = collect_fn_conv(ast, name, params, body, (global_fns, &[]), aliases);
+        for (pi, name, kind) in conv {
             sites.push((si, pi, name, kind));
         }
     }
@@ -287,11 +295,12 @@ fn collect_fn_conv(
     fn_name: &str,
     params: &[super::Param],
     body: &[Stmt],
-    global_fns: &[String],
-    scope: &[String],
+    (global_fns, scope): (&[String], &[String]),
+    aliases: &Aliases,
 ) -> Vec<(usize, String, Conv)> {
     let reads_values =
         super::arguments_object_walkers::body_has_non_length_arguments_touch(ast, body);
+    let lane = Lane::new(body, global_fns, reads_values, aliases);
     // a flagged derived constructor declares its this-binding flag
     // ahead of where the guards go, so a default may read it like a
     // prior param
@@ -311,6 +320,9 @@ fn collect_fn_conv(
         }
         prior.extend(scope.iter().cloned());
         if let Some(d) = converting_default(ast, p, global_fns, &prior) {
+            conv.push((pi, p.name.clone(), Conv::Any(d)));
+            moved = true;
+        } else if let Some(d) = lane.moved_default(ast, (params, pi), &prior) {
             conv.push((pi, p.name.clone(), Conv::Any(d)));
             moved = true;
         } else if let Some((d, ann)) = converting_typed_default(ast, p, global_fns, &prior)
