@@ -30,19 +30,27 @@ const FN_ADDR_ALIAS_PREFIXES: [&str; 2] = ["__torajs_fn_", "__torajs_boxed_"];
 /// The bodies a symbol name resolves to.
 struct Names<'m> {
     bodies: HashMap<&'m str, Vec<usize>>,
+    /// The bodies whose name is another one behind Mach-O's leading
+    /// underscore, keyed by that other name.
+    underscored: HashMap<&'m str, Vec<usize>>,
     n: usize,
 }
 
 impl<'m> Names<'m> {
     fn of(module: &'m Module) -> Names<'m> {
         let mut bodies: HashMap<&str, Vec<usize>> = HashMap::default();
+        let mut underscored: HashMap<&str, Vec<usize>> = HashMap::default();
         for (i, f) in module.funcs.iter().enumerate() {
             if !f.is_declaration() {
                 bodies.entry(f.name.as_str()).or_default().push(i);
+                if let Some(rest) = f.name.strip_prefix('_') {
+                    underscored.entry(rest).or_default().push(i);
+                }
             }
         }
         Names {
             bodies,
+            underscored,
             n: module.funcs.len(),
         }
     }
@@ -55,31 +63,40 @@ impl<'m> Names<'m> {
             .and_then(|t| t.parse::<usize>().ok());
         out.extend(alias.filter(|&i| i < self.n));
     }
+
+    /// [`Self::resolve`] of a declaration's name, and of its Mach-O
+    /// spelling.
+    fn resolve_declared(&self, name: &str, out: &mut Vec<usize>) {
+        self.resolve(name, out);
+        out.extend(self.underscored.get(name).into_iter().flatten());
+    }
 }
 
-/// The functions `fid` reaches by being named in an instruction.
-fn fid_targets(module: &Module, names: &Names, fid: FuncId, out: &mut Vec<usize>) {
-    let i = fid.0 as usize;
-    let Some(f) = module.funcs.get(i) else {
-        return;
-    };
-    if !f.is_declaration() {
-        out.push(i);
+/// What function `i` reaches: a body, through its instructions (a
+/// function they name is resolved when it is visited); a declaration,
+/// the bodies its symbol spells, with and without Mach-O's leading
+/// underscore. Each function is visited once, so a declaration called
+/// a thousand times is resolved once.
+fn successors(module: &Module, names: &Names, i: usize, seen: &[bool], out: &mut Vec<usize>) {
+    let f = &module.funcs[i];
+    if f.is_declaration() {
+        names.resolve_declared(&f.name, out);
         return;
     }
-    names.resolve(&f.name, out);
-    names.resolve(&["_", &f.name].concat(), out);
-}
-
-/// The functions function `i`'s instructions reach.
-fn successors(module: &Module, names: &Names, i: usize, out: &mut Vec<usize>) {
-    for inst in module.funcs[i].blocks.iter().flat_map(|b| &b.insts) {
-        match &inst.kind {
-            InstKind::Call(f, _) | InstKind::FnAddr(f) | InstKind::BoxedEntryAddr(f) => {
-                fid_targets(module, names, *f, out)
+    // every instruction of every reached body is looked at, a large
+    // `main` included: plain loops, one match per instruction
+    for b in &f.blocks {
+        for inst in &b.insts {
+            match &inst.kind {
+                InstKind::Call(g, _) | InstKind::FnAddr(g) | InstKind::BoxedEntryAddr(g) => {
+                    let g = g.0 as usize;
+                    if !seen.get(g).copied().unwrap_or(true) {
+                        out.push(g);
+                    }
+                }
+                InstKind::GlobalRef(name) => names.resolve(name, out),
+                _ => {}
             }
-            InstKind::GlobalRef(name) => names.resolve(name, out),
-            _ => {}
         }
     }
 }
@@ -117,18 +134,19 @@ fn roots(module: &Module, names: &Names, twins: &[bool], extern_names: &[&str]) 
 pub fn reachable(module: &Module, twins: &[bool], extern_names: &[&str]) -> Vec<bool> {
     let names = Names::of(module);
     let n = module.funcs.len();
-    let mut live = vec![false; n];
+    let mut seen = vec![false; n];
     let mut stack = roots(module, &names, twins, extern_names);
-    let mut next = Vec::new();
     while let Some(i) = stack.pop() {
-        if i >= n || live[i] || module.funcs[i].is_declaration() {
+        if i >= n || seen[i] {
             continue;
         }
-        live[i] = true;
-        successors(module, &names, i, &mut next);
-        stack.append(&mut next);
+        seen[i] = true;
+        successors(module, &names, i, &seen, &mut stack);
     }
-    live
+    for (s, f) in seen.iter_mut().zip(&module.funcs) {
+        *s &= !f.is_declaration();
+    }
+    seen
 }
 
 /// Turn every body [`reachable`] does not reach into a declaration,
