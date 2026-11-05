@@ -67,7 +67,7 @@ const STATICLIBS: &[&str] = &[
     "torajs_wrapper", // primitive-wrapper heap objects (NumberWrapper / StringWrapper / BooleanWrapper)
     "torajs_abort",   // panic-free abort helper — write(2)+abort(); replaces Rust panic infra
     "torajs_fnname", // fn-name registry runtime helper — looks up fn body vaddr in __torajs_fn_name_table[] and emits [Function: <name>] / [Function (anonymous)] for inspect
-    "torajs_anyvalue_own", // the own walk of the any -> class-slot object cast behind its two entries; near last, so every member it shares resolves to the archive that owns it
+    "torajs_anyvalue_own", // the own walk of the any -> class-slot object cast and the class-crossing entries; near last, so every member it shares resolves to the archive that owns it
     "torajs_regexp_lane", // the RegExp protocol seam's body (kernel lane or algorithm); near last, so every member it shares resolves to the archive that owns it
     "torajs_regexp_protocol", // RegExp protocol algorithms + ctor build behind two seams; last, so every member it shares resolves to the archive that owns it
 ];

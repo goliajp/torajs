@@ -44,12 +44,14 @@ const BUCKET_FLAG_WRITABLE: u64 = torajs_abi::dynobj::BUCKET_FLAG_WRITABLE;
 /// ([`crate::struct_field_set::admitted_heap_field_set`]); any other
 /// receiver takes the ordinary [[Set]]. `strict` is non-zero where a
 /// refusal records the TypeError. Only a program whose checker admitted
-/// an instance into another class calls it, so no other links it.
+/// an instance into another class calls it, so no other links it: its
+/// entry is `torajs-anyvalue-own`'s, an archive member of its own, and
+/// being inline, this body and the admitted write are compiled there.
 ///
 /// # Safety
 /// As [`crate::member_set::__torajs_any_member_set`].
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_any_member_set_admitted(
+#[inline]
+pub unsafe fn any_member_set_admitted(
     recv_slot: *mut AnyValue,
     key: *mut c_void,
     tag: u64,
@@ -82,7 +84,10 @@ pub unsafe extern "C" fn __torajs_any_member_set_admitted(
 ///
 /// `None` means "this arm did not claim the write" (the layout does
 /// carry the name, or an own accessor is present but get-only) and
-/// the caller falls through to its loud reject.
+/// the caller falls through to its loud reject. `ADMITTED` (only
+/// `__torajs_any_member_set_admitted`'s instance, monomorphized in
+/// torajs-anyvalue-own) gives a value the data field could not hold to
+/// the admitted write before the declared-field shadow keeps it.
 ///
 /// # Safety
 /// `ptr` is a live `Tag::Obj` cell that `recv` boxes; `key` a live

@@ -1,6 +1,6 @@
 [package]
 name = "torajs-anyvalue-own"
-description = "The own walk of the `any` to class-slot object cast for the torajs AOT TypeScript runtime: an object holding a property under one of the class's method or accessor names does not cross into the class. An archive member of its own, so a program that casts into no class with a method or accessor never links or walks it."
+description = "The own walk of the `any` to class-slot object cast for the torajs AOT TypeScript runtime: an object holding a property under one of the class's method or accessor names does not cross into the class. An archive member of its own, so a program that casts into no class with a method or accessor never links or walks it. It also holds the member write and by-name field read only a program admitting one class's instance into another calls."
 keywords = ["torajs", "any", "cast", "dead-strip"]
 categories = ["compilers"]
 version.workspace = true
