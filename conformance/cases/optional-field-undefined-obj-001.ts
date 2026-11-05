@@ -20,7 +20,8 @@ console.log(p.xs);
 console.log(JSON.stringify(p));
 if (p.inner) { console.log("live-truthy"); }
 
-const q: O = { inner: null, xs: null };
+type ON = { inner?: Inner | null; xs?: number[] | null };
+const q: ON = { inner: null, xs: null };
 console.log(q.inner, q.inner === null, q.inner === undefined);
 console.log(JSON.stringify(q));
 
