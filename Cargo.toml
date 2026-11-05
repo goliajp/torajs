@@ -55,6 +55,7 @@ members = [
     "crates/torajs-elf",
     "crates/torajs-x86",
     "crates/torajs-target",
+    "crates/torajs-url",
     "crates/torajs-obj",
     "crates/torajs-rtimage",
     "crates/torajs-rtimage-test",
