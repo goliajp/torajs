@@ -128,7 +128,7 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, name: &str, params: &[Para
                 }
             })
         };
-        let binding_ty = crate::check_fn_type::body_param_ty(p, ty, &checker.aliases);
+        let binding_ty = crate::check_fn_type::body_param_ty(p, ty, checker);
         if let Err(e) = checker.declare(
             p.name.clone(),
             LocalInfo {

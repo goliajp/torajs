@@ -82,7 +82,7 @@ pub(crate) fn check_closure_body(
         let _ = checker.declare(cap_name, info);
     }
     for (p, ty) in real_params.iter().zip(param_tys.iter()) {
-        let binding_ty = crate::check_fn_type::body_param_ty(p, ty, &checker.aliases);
+        let binding_ty = crate::check_fn_type::body_param_ty(p, ty, checker);
         let ann = p.type_ann.clone();
         let _ = checker.declare(
             p.name.clone(),

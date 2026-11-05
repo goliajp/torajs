@@ -168,4 +168,13 @@ impl super::Type {
             t => t,
         }
     }
+
+    /// Is this a nullable type admitting every nullish member
+    /// `declared` admits? False when a narrow has ruled one out.
+    pub(crate) fn holds_every_member(&self, declared: &super::Type) -> bool {
+        match (self, Nullish::held_by(declared)) {
+            (super::Type::Nullable(_, live), Some(d)) => live.covers(d),
+            _ => false,
+        }
+    }
 }

@@ -34,8 +34,9 @@ use crate::check_assignable::is_assignable_to_resolved;
 
 impl Checker {
     /// The declared (pre-narrow) type of `name` — the ledger entry
-    /// when the binding is currently narrowed, the live binding type
-    /// otherwise.
+    /// when the binding is currently narrowed, else the guard's declared
+    /// type, else the type its first null narrow replaced, the live
+    /// binding type otherwise.
     ///
     /// Two faces need it. Assignability, because a narrow must not
     /// shrink what the binding may be assigned (`b = null` after
@@ -57,6 +58,7 @@ impl Checker {
             .get(name)
             .or_else(|| self.guard_declared(name))
             .cloned()
+            .or_else(|| self.lookup(name)?.null_declared)
             .unwrap_or_else(|| live_ty.clone())
     }
 

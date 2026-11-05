@@ -44,7 +44,7 @@ pub(crate) fn check_arrow_fn(
     let saved_owner = checker.ret_owner.take();
     checker.toplevel_captures.push(Default::default());
     for (p, ty) in params.iter().zip(param_tys.iter()) {
-        let ty = crate::check_fn_type::body_param_ty(p, ty, &checker.aliases);
+        let ty = crate::check_fn_type::body_param_ty(p, ty, checker);
         if let Err(e) = checker.declare(p.name.clone(), LocalInfo::plain(ty)) {
             checker.errors.push_err(e);
         }
