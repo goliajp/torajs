@@ -1,6 +1,6 @@
 //! A built-in module as a module record the resolver loads like any
-//! other. `path`, `events`, `os`, `stream` and `stream/promises` are
-//! written in full as TypeScript. For
+//! other. `path`, `events`, `os`, `stream`, `stream/promises` and
+//! `child_process` are written in full as TypeScript. For
 //! `fs`, `fs/promises` and `process` the source is synthesized here, one
 //! `export function` per function export whose body forwards to the
 //! runtime namespace, one `export const` per value export that reads the
@@ -17,6 +17,7 @@
 
 use std::path::{Path, PathBuf};
 
+mod node_child_process;
 mod node_events;
 mod node_os;
 mod node_path;
@@ -35,15 +36,17 @@ pub(crate) const RESERVED_FS_PROMISES: &str = "__torajs_fs_promises";
 pub(crate) const RESERVED_PROCESS: &str = "__torajs_process";
 
 /// The namespace ident `name` reads: a reserved spelling answers its
-/// program-visible one. The `os` module's kernels answer `os`, so a
-/// target without a host names that module.
+/// program-visible one. The `os` and `child_process` modules' kernels
+/// answer their module's name, so a target without a host names that
+/// module.
 pub(crate) fn namespace_spelling(name: &str) -> &str {
-    use crate::ssa_lower_call_class_synth::os;
+    use crate::ssa_lower_call_class_synth::{child_process, os};
     match name {
         RESERVED_FS => "fs",
         RESERVED_FS_PROMISES => "fs_promises",
         RESERVED_PROCESS => "process",
         os::TEXT | os::NUMBER => "os",
+        child_process::RUN | child_process::UTF8 => "child_process",
         other => other,
     }
 }
@@ -151,6 +154,7 @@ fn ts_source(name: &str) -> Option<&'static [&'static str]> {
             node_stream_util::SRC,
         ]),
         "stream/promises" => Some(&[node_stream_util::PROMISES_SRC]),
+        "child_process" => Some(&[node_child_process::SRC]),
         _ => None,
     }
 }
@@ -266,6 +270,10 @@ mod tests {
         assert_eq!(
             builtin_module_path("stream/promises"),
             Some(PathBuf::from("node:stream/promises"))
+        );
+        assert_eq!(
+            builtin_module_path("child_process"),
+            Some(PathBuf::from("node:child_process"))
         );
         assert_eq!(builtin_module_path("url"), None);
     }

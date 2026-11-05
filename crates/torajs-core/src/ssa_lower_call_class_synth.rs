@@ -45,6 +45,7 @@ use crate::ssa_lower_call_class_synth_proto as proto;
 use crate::ssa_lower_call_class_synth_reify as reify;
 use crate::ssa_lower_call_class_synth_reify_computed as reify_computed;
 
+pub(crate) mod child_process;
 mod class_ref;
 pub(crate) mod crypto;
 pub(crate) mod os;
@@ -139,6 +140,7 @@ pub(crate) fn try_lower(
         n @ (crypto::RANDOM_FILL | crypto::RANDOM_UUID) => crypto::try_lower(ctx, n, args),
         process_env::ENV_PAIRS => process_env::try_lower(ctx, args),
         n @ (os::TEXT | os::NUMBER) => os::try_lower(ctx, n, args),
+        n @ (child_process::RUN | child_process::UTF8) => child_process::try_lower(ctx, n, args),
         // RFC 20260820-ctor-return-override — the §10.2.2 step 13
         // family lives in the `_ctorret` sibling.
         n if n.starts_with("__torajs_ctor_ret_") || n == crate::ast::new_target_param::REGISTER => {

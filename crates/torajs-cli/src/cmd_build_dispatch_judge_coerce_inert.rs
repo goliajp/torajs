@@ -89,7 +89,8 @@ class_cell_release class_computed_field_register class_mark_call_constructs clas
 class_source_register class_unit_home class_unit_same_at closure_call_variadic \
 closure_call_with_this closure_ctor_value closure_drop_props_slow closure_length_or \
 closure_name_str closure_prototype_any closure_source_str collection_add_static \
-collection_adder_resolve collection_init_from_iterable crypto_random_fill crypto_random_uuid \
+collection_adder_resolve collection_init_from_iterable cp_run cp_utf8 crypto_random_fill \
+crypto_random_uuid \
 ctor_ret_value \
 cycle_at_exit_drain cycle_buffer cycle_collect cycle_unbuffer dataview_create date_drop \
 date_from_components date_from_iso date_from_ms date_from_value date_get_date date_get_day \

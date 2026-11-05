@@ -465,6 +465,9 @@ pub unsafe extern "C" fn __torajs_process_stderr_write(s: *const u8) -> bool {
 // the `os` kernels
 mod os;
 
+// the `child_process` kernels, after `os` for the same reason
+mod child;
+
 #[cfg(test)]
 mod tests {
     use super::*;
