@@ -26,11 +26,7 @@ pub(super) fn store_rhs(
     field_ty: Type,
     value: ExprId,
 ) -> Rhs {
-    let v = if matches!(
-        ctx.expr_types.get(&value),
-        Some(crate::check::Type::Undefined)
-    ) && let Some(sentinel) = ctx.str_undef_sentinel_for(field_ty)
-    {
+    let v = if let Some(sentinel) = ctx.undef_value_cell(value, field_ty) {
         // RFC 20260710-optional-undefined-repr C1 — an undefined
         // LITERAL into a Str/Substr slot stores the per-type
         // sentinel cell, not NULL (which means JS null). The cell

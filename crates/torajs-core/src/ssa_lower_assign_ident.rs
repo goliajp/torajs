@@ -289,6 +289,9 @@ fn lower_assign_rhs(
         ctx.pin_declared(slot_ty, ann.as_deref(), value);
     }
     let v = ctx.lower_expr(value);
+    if let Some(cell) = ctx.undef_value_cell(value, slot_ty) {
+        return cell;
+    }
     // a fresh `Array<Any>` (`xs.map(cb)` whose callback answers `any`,
     // a literal of `any` elements) meeting a typed `T[]` slot takes the
     // decode-copy the let-decl and return boundaries pay: nothing else

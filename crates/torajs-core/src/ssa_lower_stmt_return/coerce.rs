@@ -112,6 +112,9 @@ pub(super) fn coerce_to_ret(
         );
         return Operand::Value(v);
     }
+    if crate::ssa_lower_assign_slot_fit::any_into_heap_slot(ctx.f.ret, actual) {
+        return crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, ctx.f.ret, op);
+    }
     if actual == Type::Any && ctx.f.ret == Type::Bool {
         // Cluster-`values` follow-up (rotation 253) — a promoted bool
         // read (`return flags[1]` off a boolean[] global: the index
