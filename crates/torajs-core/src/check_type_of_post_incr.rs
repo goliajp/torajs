@@ -33,6 +33,15 @@ pub(crate) fn check_post_incr(
         _ => {}
     }
     let ty = checker.type_of(ast, target)?;
+    // a bigint `const` stepped where it is declared has no lane yet
+    // (§9.1.1.1.5 throws once the step is stored back); a write from a
+    // nested function is rewritten to that throw before the checker runs
+    if ty == Type::BigInt
+        && let crate::ast::Expr::Ident(n) = ast.get_expr(target)
+        && checker.lookup(n).is_some_and(|i| !i.mutable)
+    {
+        return Err("post-increment requires a number target, got BigInt".to_string());
+    }
     // RFC 20260730-undeclared-ident, write position — §13.4.4.1 step 1
     // is GetValue on the target, so an update expression over an
     // unresolvable name raises the READ-side ReferenceError before any
@@ -49,9 +58,14 @@ pub(crate) fn check_post_incr(
     // own width with no coercion in between; an `any` slot carries
     // the coercion into the runtime step and answers `any` (the
     // result is a Number or, for a BigInt operand, a BigInt).
+    // A `bigint` name steps as a BigInt (ToNumeric hands it back as it
+    // is); a bigint property or element has no lane yet.
     match ty {
         Type::Number => Ok(Type::Number),
         Type::Any => Ok(Type::Any),
+        Type::BigInt if matches!(ast.get_expr(target), crate::ast::Expr::Ident(_)) => {
+            Ok(Type::BigInt)
+        }
         other => Err(format!(
             "post-increment requires a number target, got {other:?}"
         )),

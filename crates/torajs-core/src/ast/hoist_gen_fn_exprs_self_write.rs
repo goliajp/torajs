@@ -100,8 +100,10 @@ fn apply_const_sites(ast: &mut Ast, sites: &[Site], name: &str) {
                     right: ident,
                 })
             }
+            // `-c` is ToNumeric (§13.5.5); `+c` is ToNumber, which
+            // throws its own TypeError on a BigInt
             None => ast.add_expr(Expr::Unary {
-                op: UnaryOp::Plus,
+                op: UnaryOp::Neg,
                 expr: site.target,
             }),
         };

@@ -30,6 +30,9 @@ pub(super) fn lower_ident(
             step,
         );
     }
+    if info.ty == Type::BigInt {
+        return super::bigint::step_slot(ctx, Operand::Value(info.slot), step, Some(&name));
+    }
     let cur_block = ctx.cur_block;
     let old = ctx.f.append_inst(
         cur_block,
@@ -69,6 +72,9 @@ fn lower_ident_global(
         .append_inst(cur_block, InstKind::GlobalRef(name), Type::Ptr, None);
     if slot_ty == Type::Any {
         return crate::ssa_lower_post_incr_any::lower_any_slot(ctx, eid, Operand::Value(ptr), step);
+    }
+    if slot_ty == Type::BigInt {
+        return super::bigint::step_slot(ctx, Operand::Value(ptr), step, None);
     }
     let cur_block = ctx.cur_block;
     let old = ctx.f.append_inst(
