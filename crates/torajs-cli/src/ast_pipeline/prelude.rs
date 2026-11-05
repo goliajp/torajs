@@ -138,9 +138,10 @@ pub(crate) fn run_ast_prelude(ast: &mut ast::Ast) -> Result<(), ()> {
     // RFC 20260915 — `finally` via `then`: the §27.2.5.3 closures as a
     // TypeScript helper the runtime's Invoke lane calls.
     ast::inject_promise_finally(ast);
-    // Web Crypto's `crypto` object (a class over two runtime kernels)
-    // and `DOMException`, injected only for a program that reads them
-    ast::inject_crypto_and_dom_exception(ast);
+    // Web Crypto's `crypto` object (a class over two runtime kernels),
+    // `DOMException` and `URL`, injected only for a program that reads
+    // them
+    ast::inject_web_globals(ast);
     // `process` read as a value: an object over the members the
     // lowering knows, injected only for a program that reads one
     ast::inject_process(ast);

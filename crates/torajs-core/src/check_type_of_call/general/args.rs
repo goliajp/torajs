@@ -70,6 +70,12 @@ pub(super) fn check(
                 checker.spec_throws.insert(eid, msg);
                 return Ok(None);
             }
+            if let (crate::ast::Expr::Ident(f), Type::ClassRef(c)) =
+                (ast.get_expr(*callee), &arg_ty)
+                && let Some(e) = crate::ast::injected_globals::url::unsupported_arg(ast, f, c)
+            {
+                return Err(e);
+            }
             return Err(format!(
                 "argument {i}: expected {param_ty:?}, got {arg_ty:?}"
             ));

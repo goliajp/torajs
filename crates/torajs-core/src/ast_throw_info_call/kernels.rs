@@ -111,6 +111,13 @@ pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
     {
         return true;
     }
+    // The injected `URL` class's kernels record its TypeErrors (an input
+    // that is not a URL, a domain the parser cannot decide).
+    if name == crate::ssa_lower_call_class_synth::url::PARSE
+        || name == crate::ssa_lower_call_class_synth::url::PART
+    {
+        return true;
+    }
     // The parser's synthetic relational calls
     // throw: `in` records a §13.10.1 step-5 TypeError on a
     // non-Object rhs, and the `#x in o` brand check does the

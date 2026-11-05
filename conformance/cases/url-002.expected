@@ -1,0 +1,100 @@
+1 "http://example.org/" | "http:" | "" | "" | "example.org" | "example.org" | "" | "/" | "" | "" | "http://example.org"
+9 "http://example.org/foo/foo.com" | "http:" | "" | "" | "example.org" | "example.org" | "" | "/foo/foo.com" | "" | "" | "http://example.org"
+17 FAIL
+25 "http://example.org/foo/bar" | "http:" | "" | "" | "example.org" | "example.org" | "" | "/foo/bar" | "" | "" | "http://example.org"
+33 "http://example.org/foo/bar#" | "http:" | "" | "" | "example.org" | "example.org" | "" | "/foo/bar" | "" | "" | "http://example.org"
+42 "http://x/hello" | "http:" | "" | "" | "x" | "x" | "" | "/hello" | "" | "" | "http://x"
+52 "http://foo.com:b@d/" | "http:" | "foo.com" | "b" | "d" | "d" | "" | "/" | "" | "" | "http://d"
+60 "foo://///////" | "foo:" | "" | "" | "" | "" | "" | "///////" | "" | "" | "null"
+68 "http://example.org/foo/[61:24:74]:98" | "http:" | "" | "" | "example.org" | "example.org" | "" | "/foo/[61:24:74]:98" | "" | "" | "http://example.org"
+76 FAIL
+85 FAIL
+94 "javascript:/example.com/" | "javascript:" | "" | "" | "" | "" | "" | "/example.com/" | "" | "" | "null"
+103 "wss://example.com/" | "wss:" | "" | "" | "example.com" | "example.com" | "" | "/" | "" | "" | "wss://example.com"
+112 "data:text/html,test#test" | "data:" | "" | "" | "" | "" | "" | "text/html,test" | "" | "#test" | "null"
+122 "file://server/file" | "file:" | "" | "" | "server" | "server" | "" | "/file" | "" | "" | "null"
+130 "file://test/" | "file:" | "" | "" | "test" | "test" | "" | "/" | "" | "" | "null"
+139 "file:///C:/m/" | "file:" | "" | "" | "" | "" | "" | "/C:/m/" | "" | "" | "null"
+148 "http://example.com/foo/..bar" | "http:" | "" | "" | "example.com" | "example.com" | "" | "/foo/..bar" | "" | "" | "http://example.com"
+156 "http://example.com//" | "http:" | "" | "" | "example.com" | "example.com" | "" | "//" | "" | "" | "http://example.com"
+165 "http://example.com/foo%41%7a" | "http:" | "" | "" | "example.com" | "example.com" | "" | "/foo%41%7a" | "" | "" | "http://example.com"
+182 "http://www.google.com/" | "http:" | "" | "" | "www.google.com" | "www.google.com" | "" | "/" | "" | "" | "http://www.google.com"
+190 "http://foo:81/" | "http:" | "" | "" | "foo:81" | "foo" | "81" | "/" | "" | "" | "http://foo:81"
+198 "gopher://foo:443/" | "gopher:" | "" | "" | "foo:443" | "foo" | "443" | "/" | "" | "" | "null"
+206 "wss://foo:815/" | "wss:" | "" | "" | "foo:815" | "foo" | "815" | "/" | "" | "" | "wss://foo:815"
+215 "wss://example.com/" | "wss:" | "" | "" | "example.com" | "example.com" | "" | "/" | "" | "" | "wss://example.com"
+224 "gopher:example.com/" | "gopher:" | "" | "" | "" | "" | "" | "example.com/" | "" | "" | "null"
+234 "http://www.example.com/" | "http:" | "" | "" | "www.example.com" | "www.example.com" | "" | "/" | "" | "" | "http://www.example.com"
+242 FAIL
+250 FAIL
+258 FAIL
+267 "http://www.example.com/test.txt" | "http:" | "" | "" | "www.example.com" | "www.example.com" | "" | "/test.txt" | "" | "" | "http://www.example.com"
+277 "file:///" | "file:" | "" | "" | "" | "" | "" | "/" | "" | "" | "null"
+292 "non-special:opaque %20?hi" | "non-special:" | "" | "" | "" | "" | "" | "opaque %20" | "?hi" | "" | "null"
+307 FAIL
+337 FAIL
+353 FAIL
+370 "test:test#" | "test:" | "" | "" | "" | "" | "" | "test" | "" | "" | "null"
+380 "http://%60%7B%7D:%60%7B%7D@h/%60%7B%7D?`{}" | "http:" | "%60%7B%7D" | "%60%7B%7D" | "h" | "h" | "" | "/%60%7B%7D" | "?`{}" | "" | "http://h"
+391 "sc:/pa/i" | "sc:" | "" | "" | "" | "" | "" | "/pa/i" | "" | "" | "null"
+399 FAIL
+408 "sc:///pa/pa?i" | "sc:" | "" | "" | "" | "" | "" | "/pa/pa" | "?i" | "" | "null"
+417 "javascript:/" | "javascript:" | "" | "" | "" | "" | "" | "/" | "" | "" | "null"
+430 "sc::a@example.net" | "sc:" | "" | "" | "" | "" | "" | ":a@example.net" | "" | "" | "null"
+442 FAIL
+452 FAIL
+460 FAIL
+469 FAIL
+477 FAIL
+485 FAIL
+495 FAIL
+503 FAIL
+512 FAIL
+520 FAIL
+528 FAIL
+536 FAIL
+546 FAIL
+561 FAIL
+571 "http://1.2.3.4/" | "http:" | "" | "" | "1.2.3.4" | "1.2.3.4" | "" | "/" | "" | "" | "http://1.2.3.4"
+579 "http://999999999.com/" | "http:" | "" | "" | "999999999.com" | "999999999.com" | "" | "/" | "" | "" | "http://999999999.com"
+587 FAIL
+597 "file:///C%3A/" | "file:" | "" | "" | "" | "" | "" | "/C%3A/" | "" | "" | "null"
+606 "asdf://%43%7C/" | "asdf:" | "" | "" | "%43%7C" | "%43%7C" | "" | "/" | "" | "" | "null"
+616 "file:///d:/" | "file:" | "" | "" | "" | "" | "" | "/d:/" | "" | "" | "null"
+624 "file:///test?test#x" | "file:" | "" | "" | "" | "" | "" | "/test" | "?test" | "#x" | "null"
+633 "file:////localhost//cat" | "file:" | "" | "" | "" | "" | "" | "//localhost//cat" | "" | "" | "null"
+643 "file://tea/?chai" | "file:" | "" | "" | "tea" | "tea" | "" | "/" | "?chai" | "" | "null"
+652 "file://host/dir/C" | "file:" | "" | "" | "host" | "host" | "" | "/dir/C" | "" | "" | "null"
+662 "file://example.net/C:/" | "file:" | "" | "" | "example.net" | "example.net" | "" | "/C:/" | "" | "" | "null"
+672 "file:///C:/" | "file:" | "" | "" | "" | "" | "" | "/C:/" | "" | "" | "null"
+683 "file:///Y:" | "file:" | "" | "" | "" | "" | "" | "/Y:" | "" | "" | "null"
+693 FAIL
+702 "file:////one/two" | "file:" | "" | "" | "" | "" | "" | "//one/two" | "" | "" | "null"
+714 FAIL
+723 FAIL
+740 "sc:////x/" | "sc:" | "" | "" | "" | "" | "" | "//x/" | "" | "" | "null"
+749 "ldap://localhost:389/ou=People,o=JNDITutorial" | "ldap:" | "" | "" | "localhost:389" | "localhost" | "389" | "/ou=People,o=JNDITutorial" | "" | "" | "null"
+758 "non-spec:/.//path" | "non-spec:" | "" | "" | "" | "" | "" | "//path" | "" | "" | "null"
+767 "non-spec:/path" | "non-spec:" | "" | "" | "" | "" | "" | "/path" | "" | "" | "null"
+777 "blob:http://example.org:88/" | "blob:" | "" | "" | "" | "" | "" | "http://example.org:88/" | "" | "" | "http://example.org:88"
+793 "http://0x7f.0.0.0x7g/" | "http:" | "" | "" | "0x7f.0.0.0x7g" | "0x7f.0.0.0x7g" | "" | "/" | "" | "" | "http://0x7f.0.0.0x7g"
+806 "http://example.org/test?%GH" | "http:" | "" | "" | "example.org" | "example.org" | "" | "/test" | "?%GH" | "" | "http://example.org"
+817 "a:/test-a-colon-slash.html" | "a:" | "" | "" | "" | "" | "" | "/test-a-colon-slash.html" | "" | "" | "null"
+828 "file:///some/dir/a!@$*=/foo.html" | "file:" | "" | "" | "" | "" | "" | "/some/dir/a!@$*=/foo.html" | "" | "" | "null"
+849 "wss://%20!%22$%&'()*+,-.%3B%3C%3D%3E%40%5B%5D%5E_%60%7B%7C%7D~@host/" | "wss:" | "%20!%22$%&'()*+,-.%3B%3C%3D%3E%40%5B%5D%5E_%60%7B%7C%7D~" | "" | "host" | "host" | "" | "/" | "" | "" | "wss://host"
+857 "wss://host/dir/?%20!%22$%&%27()*+,-./:;%3C=%3E?@[\\]^_`{|}~" | "wss:" | "" | "" | "host" | "host" | "" | "/dir/" | "?%20!%22$%&%27()*+,-./:;%3C=%3E?@[\\]^_`{|}~" | "" | "wss://host"
+867 FAIL
+877 FAIL
+885 FAIL
+893 FAIL
+903 "https://x/?#%00y" | "https:" | "" | "" | "x" | "x" | "" | "/" | "" | "#%00y" | "https://x"
+923 "constructor:example" | "constructor:" | "" | "" | "" | "" | "" | "example" | "" | "" | "null"
+932 "javascript://example.com:8080/pathname?search#hash" | "javascript:" | "" | "" | "example.com:8080" | "example.com" | "8080" | "/pathname" | "?search" | "#hash" | "null"
+940 "mailto://test/b" | "mailto:" | "" | "" | "test" | "test" | "" | "/b" | "" | "" | "null"
+948 FAIL
+956 "turn://example.com:8080/pathname?search#hash" | "turn:" | "" | "" | "example.com:8080" | "example.com" | "8080" | "/pathname" | "?search" | "#hash" | "null"
+964 "stun://test/b" | "stun:" | "" | "" | "test" | "test" | "" | "/b" | "" | "" | "null"
+973 "steam://x:0/a" | "steam:" | "" | "" | "x:0" | "x" | "0" | "/a" | "" | "" | "null"
+981 "fuchsia-dir://x:0" | "fuchsia-dir:" | "" | "" | "x:0" | "x" | "0" | "" | "" | "" | "null"
+990 "http://example.org/path" | "http:" | "" | "" | "example.org" | "example.org" | "" | "/path" | "" | "" | "http://example.org"
+999 "non-special:\\/opaque" | "non-special:" | "" | "" | "" | "" | "" | "\\/opaque" | "" | "" | "null"

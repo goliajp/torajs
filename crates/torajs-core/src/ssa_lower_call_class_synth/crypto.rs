@@ -1,5 +1,5 @@
 //! The two kernel calls behind the injected `crypto` object
-//! (`ast::inject_crypto_and_dom_exception`):
+//! (`ast::inject_web_globals`):
 //! `__torajs_crypto_random_fill(view)` and
 //! `__torajs_crypto_random_uuid()`. Routed here from the synthesized-
 //! name dispatch in `ssa_lower_call_class_synth`.
