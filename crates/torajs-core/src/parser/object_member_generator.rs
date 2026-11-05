@@ -306,10 +306,15 @@ impl<'a> Parser<'a> {
             // (`{ *yield() {} }`, t262 yield-as-generator-method-
             // binding-identifier). Same table every other
             // property-name position reads.
+            // §13.2.5 PropertyName also admits a string or numeric
+            // literal (`{ *"a b"() {} }`, `{ *1() {} }`), spelled as the
+            // ordinary field path spells them
             let method_name = match &t1.token {
-                Token::Ident(name) => name.clone(),
+                Token::Ident(name) => PropKey::from(name.clone()),
+                Token::String(s) => PropKey::from(s.clone()),
+                Token::Number(n) => crate::ast::number_prop_key(*n),
                 t => match Self::keyword_property_name(t) {
-                    Some(kw) => kw.to_string(),
+                    Some(kw) => PropKey::from(kw.to_string()),
                     None => return Ok(None),
                 },
             };
@@ -321,7 +326,7 @@ impl<'a> Parser<'a> {
             }
             // Consume the optional `async`, the `*`, and the method name.
             self.pos += star_off + 2;
-            (PropKey::from(method_name), None)
+            (method_name, None)
         };
         Ok(Some(pair))
     }
