@@ -3,9 +3,9 @@
 //! The register allocator, frame builder and emitters read every
 //! register-pool decision through [`Isa`], and a function's code comes
 //! from its [`Isa::emit_function`]; each target supplies one
-//! implementation. A target whose emitters cover every SSA instruction
-//! also implements [`Complete`], the compile entries a build calls:
-//! AArch64 ([`Arm64`]) does; x86-64 ([`X86_64`]) does not yet.
+//! implementation. A target with the compile entries a build calls
+//! also implements [`Complete`]: AArch64 ([`Arm64`]) does; x86-64
+//! ([`X86_64`]) does not yet.
 
 pub mod arm64;
 #[cfg(test)]
@@ -15,7 +15,7 @@ pub mod x86_64;
 pub use arm64::Arm64;
 pub use x86_64::X86_64;
 
-use torajs_core::ssa::{FuncId, Function, TargetFacts};
+use torajs_core::ssa::{FuncId, Function, Module, TargetFacts};
 
 use crate::CompiledFunction;
 use crate::compile::pin_reg::PinRole;
@@ -166,14 +166,19 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     ) -> Result<EmittedBody, Self::Unsupported>;
 }
 
-/// A target whose emitters cover every SSA instruction, with the compile
-/// entries a build calls.
+/// The compile entries a build calls.
 ///
 /// These are the crate's only compile entries: each target implements
 /// them, rather than a default body or a public generic function, so
 /// the allocator is instantiated here and the helpers it calls stay
-/// private to this crate, where they can be inlined.
-pub trait Complete: Isa<Unsupported = core::convert::Infallible> {
+/// private to this crate, where they can be inlined. A target whose
+/// emitters do not cover a function yet reports it as its
+/// [`Isa::Unsupported`]; one that covers every function has
+/// `Infallible` there, and its error paths compile away.
+pub trait Complete: Isa {
+    /// What a function's codegen reads of `module` on this target.
+    fn module_facts(module: &Module) -> ModuleFacts;
+
     /// Function `id` of the module `facts` describe, compiled for this
     /// target, with the byte ranges `[start, end)` of its loops,
     /// shortest first.
@@ -181,12 +186,7 @@ pub trait Complete: Isa<Unsupported = core::convert::Infallible> {
         func: &Function,
         id: FuncId,
         facts: &ModuleFacts,
-    ) -> (CompiledFunction, Vec<(u32, u32)>);
-
-    /// `func` compiled for this target on its own, outside any module:
-    /// no cross-function signatures, so a call passes its arguments in
-    /// the lanes of their own types.
-    fn compile_function(func: &Function) -> CompiledFunction;
+    ) -> Result<(CompiledFunction, Vec<(u32, u32)>), Self::Unsupported>;
 }
 
 const fn gpr_mask(regs: &[Gpr]) -> u64 {

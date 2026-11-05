@@ -10,8 +10,7 @@ use std::process::ExitCode;
 
 use crate::cmd_build_glue::Glue;
 use crate::cmd_build_link_config::build_link_config;
-use torajs_codegen::isa::{self, Arm64, Isa as _};
-use torajs_core::ssa::TargetFacts;
+use torajs_codegen::isa::{self, Arm64};
 use torajs_link::format::{Elf64, ElfMachine, MachO, ObjectFormat};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_link::target::{Format, Isa, Target};
@@ -122,21 +121,15 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Build { production }),
     };
-    let facts = match crate::target_cpu::facts(Arm64::FACTS, target, cpu) {
-        Ok(f) => f,
-        Err(e) => {
-            eprintln!("error: {e}");
-            return ExitCode::from(2);
-        }
-    };
     let out = (output, no_strip, image);
+    let at = (target, cpu);
     match (target.isa, target.format) {
-        (Isa::Aarch64, Format::MachO) => build::<MachO, Arm64>(MachO, input, out, &front, facts),
+        (Isa::Aarch64, Format::MachO) => build::<MachO, Arm64>(MachO, input, out, &front, at),
         (Isa::Aarch64, Format::Elf64) => {
             let elf = Elf64 {
                 machine: ElfMachine::Aarch64,
             };
-            build::<Elf64, Arm64>(elf, input, out, &front, facts)
+            build::<Elf64, Arm64>(elf, input, out, &front, at)
         }
         (Isa::X86_64, _) => {
             eprintln!("error: tr does not compile for x86-64 yet");
@@ -180,9 +173,16 @@ fn build<F: ObjectFormat, I: isa::Complete + Glue>(
     input: &str,
     (output, no_strip, image): (&str, bool, &'static [u8]),
     front: &Front,
-    facts: TargetFacts,
+    (target, cpu): (Target, Option<&str>),
 ) -> ExitCode {
     let mut t = PhaseTimer::start(0);
+    let facts = match crate::target_cpu::facts(I::FACTS, target, cpu) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
+    };
     let ssa_module = match lower_to_ssa(input, front, facts) {
         Ok(m) => m,
         Err(code) => return code,

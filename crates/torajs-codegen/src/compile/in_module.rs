@@ -11,17 +11,21 @@ use super::pin_reg::{PinPlan, PinRole};
 use super::throw_reg::{Role, ThrowRegPlan};
 use super::{CompiledFunction, InlineSites, global_access, sibcall};
 use crate::frame::FrameLayout;
-use crate::isa::{Complete, Isa};
+#[cfg(test)]
+use core::convert::Infallible;
+
+use crate::isa::Isa;
 use crate::regalloc::Assignment;
 
 /// [`compile_function_at_with_loops`] without the loop ranges.
 #[cfg(test)]
-pub(crate) fn compile_function_at<I: Complete>(
+pub(crate) fn compile_function_at<I: Isa<Unsupported = Infallible>>(
     func: &Function,
     id: FuncId,
     facts: &ModuleFacts,
 ) -> CompiledFunction {
-    compile_function_at_with_loops::<I>(func, id, facts).0
+    let Ok((compiled, _)) = compile_function_at_with_loops::<I>(func, id, facts);
+    compiled
 }
 
 /// [`compile_function_at`], with the byte ranges `[start, end)` of the
@@ -30,11 +34,11 @@ pub(crate) fn compile_function_at<I: Complete>(
 /// mini, Apple Silicon, one loop (objlit-optional-field-1m) ran 12-14%
 /// slower straddling such a boundary, one (collatz) did not; the
 /// readings are with the linker's `LOOP_REGION`).
-pub(crate) fn compile_function_at_with_loops<I: Complete>(
+pub(crate) fn compile_function_at_with_loops<I: Isa>(
     func: &Function,
     id: FuncId,
     facts: &ModuleFacts,
-) -> (CompiledFunction, Vec<(u32, u32)>) {
+) -> Result<WithLoops, I::Unsupported> {
     let role = facts.throw_reg.role(id);
     let pin = facts.pin.role(id);
     // the throw register, then the pinned ones: at most two words and
@@ -48,8 +52,7 @@ pub(crate) fn compile_function_at_with_loops<I: Complete>(
     let reserved = &reserved[usize::from(!role.reads)..n];
     let alloc =
         crate::linear_scan::allocate_linear_scan_reserving::<I>(func, facts.inline, reserved);
-    let Ok(compiled) = compile_with_role::<I>(func, alloc, facts, (role, pin));
-    compiled
+    compile_with_role::<I>(func, alloc, facts, (role, pin))
 }
 
 /// What a function's codegen reads of the module around it.

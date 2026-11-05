@@ -52,19 +52,19 @@ mod vec;
 
 pub use regs::Enc;
 
-use torajs_core::ssa::{FuncId, Function, TargetFacts};
+use torajs_core::ssa::{FuncId, Function, Module, TargetFacts};
 
 use super::{Complete, Isa};
 use crate::CompiledFunction;
 use crate::compile::pin_reg::PinRole;
 use crate::compile::throw_reg::Role;
-use crate::compile::{EmittedBody, ModuleFacts, compile_function, compile_function_at_with_loops};
+use crate::compile::{EmittedBody, ModuleFacts, compile_function_at_with_loops};
 use crate::compile::{
     brfuse, cell, fusions, global_access, landing, loop_ranges, low32, pin_reg, sibcall,
     str_append, substr_drop, terminator_plan, throw_reg, throw_reg_zero,
 };
 #[cfg(test)]
-use crate::compile::{compile_function_with, test_fixtures};
+use crate::compile::{compile_function, compile_function_with, test_fixtures};
 use crate::frame::FrameLayout;
 use crate::reg::{Fpr, Gpr};
 use crate::regalloc::Assignment;
@@ -284,16 +284,16 @@ impl Isa for Arm64 {
 }
 
 impl Complete for Arm64 {
+    fn module_facts(module: &Module) -> ModuleFacts {
+        ModuleFacts::of(module)
+    }
+
     fn compile_module_function(
         func: &Function,
         id: FuncId,
         facts: &ModuleFacts,
-    ) -> (CompiledFunction, Vec<(u32, u32)>) {
+    ) -> Result<(CompiledFunction, Vec<(u32, u32)>), Self::Unsupported> {
         compile_function_at_with_loops::<Self>(func, id, facts)
-    }
-
-    fn compile_function(func: &Function) -> CompiledFunction {
-        compile_function::<Self>(func)
     }
 }
 

@@ -39,10 +39,12 @@ pub(crate) mod test_fixtures;
 #[cfg(test)]
 mod throw_reg_tests;
 
+use core::convert::Infallible;
+
 use torajs_core::ssa::Function;
 
 use crate::frame::FrameLayout;
-use crate::isa::Complete;
+use crate::isa::Isa;
 use crate::isa::arm64::{binop, rc_dec};
 use crate::regalloc::Assignment;
 use crate::reloc::Reloc;
@@ -91,13 +93,24 @@ pub struct CompiledFunction {
 /// flowing into i64 params (substr / parseInt-with-fractional-radix
 /// etc.); without that table, mismatched-type Calls silently send
 /// the raw f64 bits into the int reg lane.
-pub(crate) fn compile_function<I: Complete>(func: &Function) -> CompiledFunction {
+pub(crate) fn compile_function<I: Isa<Unsupported = Infallible>>(
+    func: &Function,
+) -> CompiledFunction {
     compile_function_in::<I>(func, &ModuleFacts::default())
+}
+
+impl crate::isa::Arm64 {
+    /// `func` compiled for this target on its own, outside any module:
+    /// no cross-function signatures, so a call passes its arguments in
+    /// the lanes of their own types.
+    pub fn compile_function(func: &Function) -> CompiledFunction {
+        compile_function::<Self>(func)
+    }
 }
 
 /// [`compile_function`] with the module's facts, for a function
 /// outside the module's call graph (no throw register role).
-pub(crate) fn compile_function_in<I: Complete>(
+pub(crate) fn compile_function_in<I: Isa<Unsupported = Infallible>>(
     func: &Function,
     facts: &ModuleFacts,
 ) -> CompiledFunction {
@@ -110,7 +123,7 @@ pub(crate) fn compile_function_in<I: Complete>(
 
 /// Compile one SSA Function to aarch64 bytes using a pre-computed
 /// register assignment.
-pub(crate) fn compile_function_with<I: Complete>(
+pub(crate) fn compile_function_with<I: Isa<Unsupported = Infallible>>(
     func: &Function,
     alloc: Assignment,
     facts: &ModuleFacts,

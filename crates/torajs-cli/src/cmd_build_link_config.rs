@@ -15,7 +15,6 @@ use crate::cmd_build_synthesize::{
     synthesize_obj_drop_sized,
 };
 use torajs_codegen::CompiledFunction;
-use torajs_codegen::ModuleFacts;
 use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::isa::Complete;
 use torajs_core::ssa::{FuncId, Module, THEN_TWINS_TABLE};
@@ -49,7 +48,7 @@ fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
     ssa_module: &Module,
 ) -> (Vec<CompiledFunction>, Arc<UserLoops>) {
     // Indexed by FuncId, like the `funcs` vec below.
-    let facts = ModuleFacts::of(ssa_module);
+    let facts = I::module_facts(ssa_module);
     let mut looped: Vec<(usize, Vec<(u32, u32)>)> = Vec::new();
     let mut funcs: Vec<_> = ssa_module
         .funcs
@@ -67,7 +66,15 @@ fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
                     exported: false,
                 }
             } else {
-                let (cf, loops) = I::compile_module_function(f, FuncId(i as u32), &facts);
+                let (cf, loops) = match I::compile_module_function(f, FuncId(i as u32), &facts) {
+                    Ok(compiled) => compiled,
+                    // the exit-3 contract of the front half (cmd_build_lower);
+                    // a target that emits every function has no such arm
+                    Err(e) => {
+                        eprintln!("not yet supported: {} {e:?}", f.name);
+                        std::process::exit(3);
+                    }
+                };
                 if !loops.is_empty() {
                     looped.push((i, loops));
                 }
