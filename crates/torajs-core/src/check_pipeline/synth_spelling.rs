@@ -119,7 +119,7 @@ pub(super) fn synthesized_spelling(
     {
         return Some(("f64".into(), false));
     }
-    // the host's argument vector is a fresh `string[]` on every read
+    // the host's argument vector is a `string[]`
     if !is_var
         && let Expr::Member { obj, name } = ast.get_expr(init)
         && name == "argv"
