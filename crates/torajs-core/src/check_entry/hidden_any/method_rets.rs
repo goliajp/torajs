@@ -261,13 +261,12 @@ pub(super) fn retype(r: &mut Ast, fam: &Family) {
 
 /// The function type `ann` spells, returning `any`: `__fn(P)->(R)`
 /// becomes `__fn(P)->(any)` (`__cls(` keeps its spelling), under any
-/// `__nullable(...)` around it.
+/// nullish marker around it.
 pub(super) fn returning_any(ann: &str) -> Option<String> {
-    if let Some(inner) = ann
-        .strip_prefix("__nullable(")
-        .and_then(|r| r.strip_suffix(')'))
+    if let Some((n, inner)) = crate::check_type_ann::nullish_marker(ann)
+        .and_then(|(n, r)| Some((n, r.strip_suffix(')')?)))
     {
-        return returning_any(inner).map(|a| format!("__nullable({a})"));
+        return returning_any(inner).map(|a| crate::check_type_ann::spell_nullish(n, &a));
     }
     let head = ["__fn(", "__cls("]
         .into_iter()
@@ -292,8 +291,8 @@ mod tests {
             Some("__cls(number|string)->(any)")
         );
         assert_eq!(
-            returning_any("__nullable(__fn(Map<string|number>)->(number))").as_deref(),
-            Some("__nullable(__fn(Map<string|number>)->(any))")
+            returning_any("__undef(__fn(Map<string|number>)->(number))").as_deref(),
+            Some("__undef(__fn(Map<string|number>)->(any))")
         );
     }
 

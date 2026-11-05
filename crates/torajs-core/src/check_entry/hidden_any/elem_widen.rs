@@ -10,12 +10,12 @@
 //! it would have to convert each element, which the language never
 //! does. Such a binding is annotated with the element type every one
 //! of its array literals fits instead: the declared element widened to
-//! admit `null` / `undefined` (`__nullable(T)[]`, the lane a written
+//! admit `null` / `undefined` (`__nullish(T)[]`, the lane a written
 //! `(T | null | undefined)[]` takes) when the extra elements are only
 //! those, else `any[]` (the element type the checker gives the
 //! heterogeneous literal itself). Only the checker keeps the declared
 //! element type on reads when only nullish values join: the SSA lane
-//! of `__nullable(T)[]`, like that of `any[]`, holds any values. An
+//! of `__nullish(T)[]`, like that of `any[]`, holds any values. An
 //! element store, `push` or the like handing the array a value of
 //! another kind widens it the same way ([`elem_stores`]).
 //!

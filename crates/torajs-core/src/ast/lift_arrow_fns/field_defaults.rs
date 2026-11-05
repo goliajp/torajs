@@ -130,10 +130,10 @@ pub(crate) fn default_init_for_type(ann: &str) -> Expr {
         // number ("expects Promise(Void), got Promise(Number)") and
         // could not be written at all.
         "any" | "void" | "undefined" => Expr::Ident("undefined".into()),
-        // T[] / __nullable(T) — typed zero / null (M5.2 inheritance follow-up).
+        // T[] / a nullish T — typed zero / null (M5.2 inheritance follow-up).
         _ if ann.ends_with("[]") => Expr::Array(Vec::new()),
-        // V3-05 — `T | null` field default null (parser flat `__nullable(T)`).
-        _ if ann.starts_with("__nullable(") && ann.ends_with(')') => Expr::Null,
+        // V3-05 — `T | null` field default null (parser flat `__null(T)`).
+        _ if crate::check_type_ann::is_nullish_marker(ann) && ann.ends_with(')') => Expr::Null,
         // class W { m: Map<K,V>; } default → `new Map()` so SSA-lower intercepts
         // to __torajs_map_create; same for Set/WeakMap/WeakSet (bare or generic).
         _ if ann == "Map" || ann.starts_with("Map<") => ctor("Map"),

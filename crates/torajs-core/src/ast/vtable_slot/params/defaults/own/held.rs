@@ -7,12 +7,12 @@
 //! body and hands such a call on to a twin whose binding holds it:
 //!
 //! ```text
-//! __cm_B__m(__this: B, __dflt_flag: __nullable(boolean)) {
+//! __cm_B__m(__this: B, __dflt_flag: __undef(boolean)) {
 //!   if (__dflt_flag === undefined) return __cmheld_B__m(__this, __dflt_flag);
 //!   var flag: boolean = __dflt_flag as boolean;
 //!   …
 //! }
-//! __cmheld_B__m(__this: B, __dflt_flag: __nullable(boolean)) {
+//! __cmheld_B__m(__this: B, __dflt_flag: __undef(boolean)) {
 //!   var flag: boolean = __dflt_flag as any;
 //!   …
 //! }

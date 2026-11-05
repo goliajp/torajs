@@ -37,7 +37,7 @@ fn a_declaration_file_declares_without_bodies() {
     let decls: Vec<_> = stmts.iter().map(ambient).collect();
     let f = crate::type_ann_fnsig::fn_type_ann(
         "__fn",
-        "number|__nullable(string)|__rest(boolean[])",
+        "number|__undef(string)|__rest(boolean[])",
         "string",
     );
     let g = crate::type_ann_fnsig::fn_type_ann("__fn", "any", "any");

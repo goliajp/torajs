@@ -10,6 +10,7 @@
 //! import path) continue to work without churn.
 
 use crate::check::Type;
+use crate::check_type_ann::{Nullish, spell_nullish};
 
 /// `<marker>(P1|...)->(R)` — the fn-type ann shape. `marker` picks the
 /// repr `parse_type` interns: `__fn` = `Type::FnSig` (bare ptr, direct
@@ -57,7 +58,7 @@ pub fn type_to_ann(ty: &Type) -> String {
                 .iter()
                 .map(|(n, ft)| match ft {
                     // RFC 20260710 C4 — FIELD position keeps the
-                    // nullable wrapper: a `__nullable(number|boolean)`
+                    // nullish wrapper: a nullish `number|boolean`
                     // slot is Any at SSA (per-type undefined repr), so
                     // collapsing to the bare inner ann would intern a
                     // raw-scalar twin layout diverging from the
@@ -74,12 +75,13 @@ pub fn type_to_ann(ty: &Type) -> String {
                     // annotated path was tagged; an INFERRED struct
                     // (`function make() { return { f: () => 7 } }`)
                     // reaches SSA through here.
-                    Type::Nullable(inner) => match &**inner {
-                        Type::Function(args, ret) => {
-                            format!("{}:__nullable({})", n.lossy(), fn_ann("__cls", args, ret))
-                        }
-                        _ => format!("{}:__nullable({})", n.lossy(), type_to_ann(inner)),
-                    },
+                    Type::Nullable(inner) => {
+                        let inner = match &**inner {
+                            Type::Function(args, ret) => fn_ann("__cls", args, ret),
+                            _ => type_to_ann(inner),
+                        };
+                        format!("{}:{}", n.lossy(), spell_nullish(Nullish::Both, &inner))
+                    }
                     Type::Function(args, ret) => {
                         format!("{}:{}", n.lossy(), fn_ann("__cls", args, ret))
                     }
@@ -140,7 +142,7 @@ pub fn type_to_ann(ty: &Type) -> String {
 }
 
 /// [`type_to_ann`] for the slot a settled promise value is read into.
-/// A `T | null` / `T | undefined` keeps its `__nullable(…)` spelling,
+/// A `T | null` / `T | undefined` keeps its nullish marker,
 /// at the top and as an array element at any depth, so `parse_type` answers the
 /// slot a binding annotated with that union gets: the any box for a
 /// scalar `T` (a raw number has no spelling for undefined), and the any
@@ -149,7 +151,7 @@ pub fn type_to_ann(ty: &Type) -> String {
 /// `T`, an undefined settled value read back as `NaN`.
 pub fn type_to_value_ann(ty: &Type) -> String {
     match ty {
-        Type::Nullable(inner) => format!("__nullable({})", type_to_value_ann(inner)),
+        Type::Nullable(inner) => spell_nullish(Nullish::Both, &type_to_value_ann(inner)),
         Type::Array(elem) => format!("{}[]", type_to_value_ann(elem)),
         other => type_to_ann(other),
     }

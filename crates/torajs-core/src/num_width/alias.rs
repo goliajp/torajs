@@ -97,7 +97,7 @@ fn ident_tokens(ann: &str) -> Vec<&str> {
 
 /// `(name, array depth)` when an annotation spelling is a plain named
 /// reference: optionally null-unioned — the parser normalizes
-/// `T | null` to a `__nullable(T)` wrapper — and optionally
+/// `T | null` to a `__null(T)` wrapper — and optionally
 /// `[]`-suffixed per array layer (inside or outside the wrapper).
 /// Raw `| null` / `| undefined` arms are also peeled in case an
 /// un-normalized spelling reaches here. Anything richer (inline
@@ -119,8 +119,8 @@ pub(super) fn named_ref(ann: &str) -> Option<(&str, usize)> {
     let mut t = base?;
     let mut depth = 0;
     loop {
-        if let Some(inner) = t
-            .strip_prefix("__nullable(")
+        if let Some(inner) = crate::check_type_ann::nullish_marker(t)
+            .map(|(_, r)| r)
             .and_then(|r| r.strip_suffix(')'))
         {
             t = inner.trim();
@@ -372,9 +372,9 @@ mod tests {
         assert_eq!(named_ref("Item[]"), Some(("Item", 1)));
         assert_eq!(named_ref("Item[][]"), Some(("Item", 2)));
         // parser normal form for `T | null`
-        assert_eq!(named_ref("__nullable(Item)"), Some(("Item", 0)));
-        assert_eq!(named_ref("__nullable(Item[])"), Some(("Item", 1)));
-        assert_eq!(named_ref("__nullable(Item)[]"), Some(("Item", 1)));
+        assert_eq!(named_ref("__null(Item)"), Some(("Item", 0)));
+        assert_eq!(named_ref("__undef(Item[])"), Some(("Item", 1)));
+        assert_eq!(named_ref("__nullish(Item)[]"), Some(("Item", 1)));
         assert_eq!(named_ref("A | B"), None);
         assert_eq!(named_ref("{ x: Item }"), None);
         assert_eq!(named_ref("__fn(A)->(B)"), None);

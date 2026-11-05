@@ -73,6 +73,8 @@ pub fn closure_field_read_ann(
     let field = crate::check_type_ann::split_top_pipe(body)
         .into_iter()
         .find_map(|f| f.strip_prefix(name.as_str())?.strip_prefix(':'))?;
-    let is_closure = field.starts_with("__cls(") || field.starts_with("__nullable(__cls(");
+    let is_closure = field.starts_with("__cls(")
+        || crate::check_type_ann::nullish_marker(field)
+            .is_some_and(|(_, r)| r.starts_with("__cls("));
     is_closure.then(|| field.to_string())
 }

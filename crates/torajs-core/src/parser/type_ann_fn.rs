@@ -139,7 +139,7 @@ impl Parser<'_> {
                 // we keep only the type. Three shapes accepted:
                 //   `name: T`  — TS standard fn-type form.
                 //   `name?: T` — optional param (424-01). Encodes as
-                //     `__nullable(T)`, the SAME spelling a value-side
+                //     `__undef(T)`, the SAME spelling a value-side
                 //     `(b?: string) =>` parameter carries (see
                 //     `param_optional_default.rs`) — the two faces of
                 //     one annotation must not disagree, and refusing
@@ -170,11 +170,7 @@ impl Parser<'_> {
                     fn_shape_pinned = true;
                 }
                 let pty = self.parse_type_ann()?;
-                let pty = if name_question_colon && !pty.starts_with("__nullable(") {
-                    format!("__nullable({pty})")
-                } else {
-                    pty
-                };
+                let pty = crate::check_type_ann::optional_ann(pty, name_question_colon);
                 params.push(pty);
                 match self.peek() {
                     Token::Comma => self.pos += 1,

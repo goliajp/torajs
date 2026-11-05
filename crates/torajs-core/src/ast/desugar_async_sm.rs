@@ -35,6 +35,7 @@
 //! cannot place blocks the move rather than being silently dropped).
 
 use super::{Ast, Expr, ExprId, GEN_RECV_PARAM, Param, Stmt};
+use crate::check_type_ann::{optional_ann, strip_nullish};
 
 pub(super) use super::desugar_async_sm_rewrite::rewrite_body;
 
@@ -344,36 +345,25 @@ pub(super) fn wrapper_params(ast: &mut Ast, params: &[Param]) -> Vec<Param> {
             // An optional parameter already IS the shape the wrapper
             // wants; only its implicit default is minted afresh (two
             // declarations must not share one arena node).
-            if matches!(ast.get_expr(d), Expr::Ident(n)
-                if n == "undefined" || n.starts_with(crate::ast::UNDEF_SLOT_MARKER))
-            {
-                let type_ann = p.type_ann.clone();
-                let default = crate::parser::param_optional_default::implicit_optional_default(
-                    ast,
-                    type_ann.as_deref(),
-                );
-                return Param {
-                    name: p.name.clone(),
-                    type_ann,
-                    default: Some(default),
-                    is_rest: p.is_rest,
-                };
-            }
+            let optional = matches!(ast.get_expr(d), Expr::Ident(n)
+                if n == "undefined" || n.starts_with(crate::ast::UNDEF_SLOT_MARKER));
             // A boxed scalar keeps its spelling as `n?: number` — the
             // slot is a box either way, and the annotation still gates
             // the caller. Anything else the gate let through is `any`.
             let type_ann = match p.type_ann.as_deref() {
-                Some(a @ ("number" | "boolean")) => format!("__nullable({a})"),
-                Some(a @ ("__nullable(number)" | "__nullable(boolean)")) => a.to_string(),
-                _ => "any".to_string(),
+                _ if optional => p.type_ann.clone(),
+                Some(a) if matches!(strip_nullish(a), "number" | "boolean") => {
+                    Some(optional_ann(a.to_string(), true))
+                }
+                _ => Some("any".to_string()),
             };
             let default = crate::parser::param_optional_default::implicit_optional_default(
                 ast,
-                Some(&type_ann),
+                type_ann.as_deref(),
             );
             Param {
                 name: p.name.clone(),
-                type_ann: Some(type_ann),
+                type_ann,
                 default: Some(default),
                 is_rest: p.is_rest,
             }

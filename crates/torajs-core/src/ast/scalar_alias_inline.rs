@@ -21,7 +21,7 @@
 //! alias itself, and otherwise must mean the same type everywhere (one
 //! type declaration, no type parameter of that name), since the
 //! spelling lands in scopes other than the alias's own. A union target
-//! is encoded `__union(..)` / `__nullable(..)` and is not inlined. A
+//! is encoded `__union(..)` / a nullish marker and is not inlined. A
 //! variadic function type (`__rest(..)`) inlines like any other: the
 //! call lane it takes is chosen by that spelling. Declined — left
 //! to resolve by name, as before — when anything else claims the
@@ -149,7 +149,7 @@ impl super::ann_rewrite::AnnRewrite for Inline<'_> {
 /// primitive keyword or such an alias, then any number of `[]`
 /// suffixes; or a function type. `None` for anything else — in
 /// particular a union, which the annotation encoding spells
-/// `__union(..)` / `__nullable(..)` and which keeps resolving by name
+/// `__union(..)` / a nullish marker and which keeps resolving by name
 /// — or when the chain cycles back.
 fn resolve(
     name: &str,

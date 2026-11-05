@@ -9,10 +9,15 @@ mod dict;
 mod generic;
 mod literal;
 mod markers;
+mod nullish_marker;
 pub(crate) use dict::{ann_text, check_dict_sites, unknown_type};
 pub(crate) use generic::{expand_instantiation_full, grows_from};
 pub(crate) use literal::{literal_marker, precise_decl_fields, widen_literal_types};
-pub(crate) use markers::{split_top_pipe, strip_nullable};
+pub(crate) use markers::split_top_pipe;
+pub(crate) use nullish_marker::{
+    Nullish, add_nullish, contains_nullish_marker, is_nullish_marker, nullish_inner, nullish_key,
+    nullish_marker, optional_ann, retag_opening, spell_nullish, strip_nullish,
+};
 use std::collections::HashMap;
 
 use crate::check::{GenericAliasMap, Type};
@@ -69,7 +74,8 @@ fn resolve_type_ann_inner(
         return resolve_type_ann_inner(rest, aliases, type_params, generic_aliases, in_flight)
             .map(|inner| Type::Array(Box::new(inner)));
     }
-    // Nullable wrapper produced by the parser when it sees `T | null`.
+    // Nullish marker produced by the parser for `T | null` /
+    // `T | undefined` / an optional member.
     //
     // `any` absorbs it. TypeScript folds a union with `any` into `any`
     // — checked against the tsc in this repo under `--strict`: for
@@ -84,9 +90,11 @@ fn resolve_type_ann_inner(
     // / `r[0]` were REFUSED — the any lane, which exists precisely so
     // that an unknown shape still compiles, was unreachable through
     // this spelling.
-    if let Some(rest) = name.strip_prefix("__nullable(")
+    if let Some((_, rest)) = nullish_marker(name)
         && let Some(inner) = rest.strip_suffix(')')
     {
+        // `null | undefined` alone: the pair is the whole type
+        let inner = if inner == "never" { "null" } else { inner };
         return resolve_type_ann_inner(inner, aliases, type_params, generic_aliases, in_flight)
             .map(|t| match t {
                 Type::Any => Type::Any,

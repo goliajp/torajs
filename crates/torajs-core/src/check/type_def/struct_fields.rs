@@ -3,8 +3,8 @@
 //!
 //! An optional property (`a?: T`, TS §3.9.2) and a required one whose
 //! type admits null or undefined (`a: T | null`) have the same field
-//! type: the annotation folds both nullish members into
-//! `__nullable(T)`. What tells them apart is the property's own
+//! type: the checker folds both nullish members into one
+//! `Nullable(T)`. What tells them apart is the property's own
 //! optional flag — only an optional property may be left out of an
 //! object literal (a required one missing is TS2741). The flag rides
 //! beside the fields, so every spelling that reaches a struct type

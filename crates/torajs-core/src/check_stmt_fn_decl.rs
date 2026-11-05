@@ -120,7 +120,7 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, name: &str, params: &[Para
             checker.current_class.clone()
         } else {
             p.type_ann.as_ref().and_then(|s| {
-                let base = crate::check_type_ann::strip_nullable(s);
+                let base = crate::check_type_ann::strip_nullish(s);
                 if ast.class_parents.contains_key(base) {
                     Some(base.to_string())
                 } else {

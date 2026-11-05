@@ -27,7 +27,7 @@ pub(super) use receiver::PromiseTables;
 
 use super::infer_closure_params::{Anns, infer_lit_ann};
 use super::{Ast, Expr, ExprId, Stmt, infer_return_ann};
-use crate::check_type_of_call_promise_then::is_reject_mint;
+use crate::{check_type_ann::is_nullish_marker, check_type_of_call_promise_then::is_reject_mint};
 use std::collections::HashMap;
 
 pub(super) fn resolve_promise_inner_ann(
@@ -280,7 +280,7 @@ pub(super) fn seed_then_catch_params(
     };
     // a union of two handlers' returns is no declaration a narrow could
     // have refined, so it seeds as written
-    let seed = if inner_ann.starts_with("__nullable(") && !settles_from_two_legs(ast, obj) {
+    let seed = if is_nullish_marker(&inner_ann) && !settles_from_two_legs(ast, obj) {
         "any".to_string()
     } else {
         inner_ann

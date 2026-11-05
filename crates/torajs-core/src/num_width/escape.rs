@@ -278,28 +278,23 @@ impl<'a> Analysis<'a> {
 /// to spell NaN — an I64 one truncated `x * 2` on an absent `x` to 0.
 /// Seeding the slot F64 sends that through the fixpoint.
 fn holds_undefined_number(ann: &str) -> bool {
-    ann.strip_prefix("__nullable(")
-        .and_then(|r| r.strip_suffix(')'))
-        .is_some_and(|inner| inner.trim() == "number")
+    crate::check_type_ann::nullish_inner(ann).is_some_and(|inner| inner.trim() == "number")
 }
 
 /// The members of a union face `__union(A|B)`, under an optional
-/// `__nullable(..)` wrapper.
+/// nullish marker.
 fn union_members(ann: &str) -> Option<Vec<&str>> {
-    let inner = union_inner(crate::check_type_ann::strip_nullable(ann.trim()))?;
+    let inner = union_inner(crate::check_type_ann::strip_nullish(ann.trim()))?;
     Some(crate::check_type_ann::split_top_pipe(inner))
 }
 
 /// How many `[]` an array of a union element (`__union(A|B)[]`,
-/// `__nullable(__union(A|B)[])[]`) is deep, or None for any other face.
+/// `__null(__union(A|B)[])[]`) is deep, or None for any other face.
 fn union_elem_depth(ann: &str) -> Option<usize> {
     let mut t = ann.trim();
     let mut depth = 0;
     loop {
-        if let Some(inner) = t
-            .strip_prefix("__nullable(")
-            .and_then(|r| r.strip_suffix(')'))
-        {
+        if let Some(inner) = crate::check_type_ann::nullish_inner(t) {
             t = inner.trim();
         } else if let Some(inner) = t.strip_suffix("[]") {
             t = inner.trim_end();
@@ -364,7 +359,7 @@ pub(super) fn split_inst_args(inner: &str) -> Vec<&str> {
 /// written any value there, so the typed value lane
 /// (`ssa_lower_map_num_lane`) must not claim the Map.
 fn map_value_escapes(ann: &str) -> bool {
-    let t = crate::check_type_ann::strip_nullable(ann.trim());
+    let t = crate::check_type_ann::strip_nullish(ann.trim());
     let Some(args) = t.strip_prefix("Map<").and_then(|r| r.strip_suffix('>')) else {
         return false;
     };

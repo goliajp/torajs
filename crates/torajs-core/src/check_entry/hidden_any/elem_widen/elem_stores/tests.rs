@@ -56,10 +56,7 @@ fn a_typed_store_or_an_array_made_elsewhere_widens_nothing() {
 #[test]
 fn a_nullish_store_widens_only_an_unannotated_array() {
     let a = asked("const a = [true];\na[1] = null;\n");
-    assert_eq!(
-        a.get("a").map(String::as_str),
-        Some("__nullable(boolean)[]")
-    );
+    assert_eq!(a.get("a").map(String::as_str), Some("__nullish(boolean)[]"));
     assert!(asked("const a = [1];\na[1] = undefined;\n").is_empty());
 }
 

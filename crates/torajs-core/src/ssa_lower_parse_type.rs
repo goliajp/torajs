@@ -13,16 +13,13 @@ mod generic;
 mod inst_memo;
 mod keyword;
 mod markers;
-pub(crate) use absent::{nullable_inner_boxes, slot_is_any};
+pub(crate) use absent::{is_optional_number_ann, nullable_inner_boxes, slot_is_any};
 pub(crate) use inst_memo::{InstMemo, fill_named};
 use keyword::parse_keyword;
 
+use crate::check_type_ann::{is_nullish_marker, nullish_inner};
 use crate::ssa::Type;
 use crate::ssa_lower::intern_arr_layout;
-
-/// The annotation of an optional `number` member, as the parser spells
-/// it.
-pub(crate) const OPTIONAL_NUMBER_ANN: &str = "__nullable(number)";
 
 /// The slot of `T | null` once `T` has resolved: an alias resolving to
 /// a scalar has nowhere to put the null either, so it boxes like the
@@ -35,13 +32,13 @@ fn nullable_slot(inner: Type) -> Type {
 }
 
 /// RFC 20260710-optional-undefined-repr C4 — struct FIELD-position
-/// type resolution. A `__nullable(number|boolean)` field slot
+/// type resolution. A nullish `number|boolean` field slot
 /// materializes as `Type::Any` (8B NaN-box): scalar slots have no
 /// in-band undefined/null encoding, so the optional slot pays the
 /// box tax (undefined = ANY_UNDEF, null = ANY_NULL, values box as
 /// i64/f64/bool) while non-optional slots stay raw. Param / let /
 /// return positions keep the plain [`parse_type`] strip — their ABI
-/// is unchanged. A `__nullable(<alias>)` whose alias RESOLVES to a
+/// is unchanged. A nullish `<alias>` whose alias RESOLVES to a
 /// scalar boxes the same way, through [`parse_type`]; every other
 /// spelling delegates verbatim.
 ///
@@ -64,11 +61,10 @@ pub(crate) fn parse_struct_field_type(
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
     inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
 ) -> Type {
-    if plain_optional && ann == OPTIONAL_NUMBER_ANN {
+    if plain_optional && is_optional_number_ann(ann) {
         return Type::F64;
     }
-    if let Some(rest) = ann.strip_prefix("__nullable(")
-        && let Some(inner) = rest.strip_suffix(')')
+    if let Some(inner) = nullish_inner(ann)
         && nullable_inner_boxes(inner)
     {
         return Type::Any;
@@ -106,20 +102,19 @@ pub(crate) fn parse_type(
     // sentinel is a legitimate `0` / `false`, so `a === null`, `typeof`
     // and narrowing all answer the value's answer. It boxes as Any
     // (RFC 20260710-optional-undefined-repr C4, the struct-field rule).
-    if let Some(rest) = s.strip_prefix("__nullable(")
-        && let Some(inner) = rest.strip_suffix(')')
+    if let Some(inner) = nullish_inner(s)
         && nullable_inner_boxes(inner)
     {
         return Type::Any;
     }
-    // `__nullable(T)` for a pointer-shaped T — at SSA storage / ABI
+    // A nullish marker around a pointer-shaped T — at SSA storage / ABI
     // level, identical to T. The `null` value is an in-band 0
     // sentinel, which a pointer slot genuinely has spare. check.rs is
     // the only layer that distinguishes T from Nullable(T); by here
     // it's already enforced the rules.
-    if let Some(rest) = s.strip_prefix("__nullable(")
-        && let Some(inner) = rest.strip_suffix(')')
-    {
+    if let Some(inner) = nullish_inner(s) {
+        // `null | undefined` alone holds only the null-shaped values
+        let inner = if inner == "never" { "null" } else { inner };
         return nullable_slot(parse_type(
             Some(inner),
             aliases,
@@ -339,7 +334,7 @@ fn parse_arr_suffix(
         Type::FnSig(sig) => Type::Closure(sig),
         e => e,
     };
-    let elem = if elem_ann.trim_start().starts_with("__nullable(") {
+    let elem = if is_nullish_marker(elem_ann.trim_start()) {
         Type::Any
     } else {
         elem

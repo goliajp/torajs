@@ -1,15 +1,16 @@
 //! Fn-type annotations taken apart and put back together, one return
 //! level at a time.
 
+use crate::check_type_ann::Nullish;
 use crate::type_ann_fnsig::{close_paren, fn_type_ann, ret_of_tail};
 
-/// A fn-type annotation taken apart: `(nullable, marker, params, ret)`.
+/// A fn-type annotation taken apart: `(nullish, marker, params, ret)`.
 /// Only the two plain-call markers answer; `__mth(` and the rest keep
 /// their own lanes.
-pub(super) fn split(ann: &str) -> Option<(bool, &str, &str, &str)> {
-    let (nullable, inner) = match ann.strip_prefix("__nullable(") {
-        Some(rest) => (true, rest.strip_suffix(')')?),
-        None => (false, ann),
+pub(super) fn split(ann: &str) -> Option<(Option<Nullish>, &str, &str, &str)> {
+    let (nullable, inner) = match crate::check_type_ann::nullish_marker(ann) {
+        Some((n, rest)) => (Some(n), rest.strip_suffix(')')?),
+        None => (None, ann),
     };
     let marker = ["__fn", "__cls"]
         .into_iter()
@@ -32,12 +33,11 @@ pub(super) fn depth(ann: &str) -> usize {
     split(ann).map_or(0, |(_, _, _, r)| 1 + depth(r))
 }
 
-fn join(nullable: bool, marker: &str, params: &str, ret: &str) -> String {
+fn join(nullable: Option<Nullish>, marker: &str, params: &str, ret: &str) -> String {
     let f = fn_type_ann(marker, params, ret);
-    if nullable {
-        format!("__nullable({f})")
-    } else {
-        f
+    match nullable {
+        Some(n) => crate::check_type_ann::spell_nullish(n, &f),
+        None => f,
     }
 }
 

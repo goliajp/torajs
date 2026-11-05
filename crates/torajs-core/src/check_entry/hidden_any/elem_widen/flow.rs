@@ -15,7 +15,7 @@
 //! an annotated one it is TS2345), or a `T[]` binding handed to a
 //! `(T | null)[]` parameter, which an array admits by its element type
 //! (§7.2 has no conversion either way). Each widens the binding's
-//! declaration to `__nullable(T)[]` ([`refused`]), along with every
+//! declaration to `__nullish(T)[]` ([`refused`]), along with every
 //! binding that holds the same array, before or after it.
 
 use std::collections::{HashMap, HashSet};
@@ -51,7 +51,8 @@ pub(super) fn admits(ann: Option<&str>, wider: &str) -> bool {
     let Some(el) = scalar_elem(ann) else {
         return false;
     };
-    wider == "any[]" || wider == format!("__nullable({el})[]")
+    let nullish_el = crate::check_type_ann::spell_nullish(crate::check_type_ann::Nullish::Both, el);
+    wider == "any[]" || crate::check_type_ann::nullish_key(wider) == format!("{nullish_el}[]")
 }
 
 /// Record `ann` for `init` unless it holds that one or a wider one;

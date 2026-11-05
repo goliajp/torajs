@@ -65,7 +65,7 @@ use shape::is_closure_valued;
 use std::collections::{HashMap, HashSet};
 
 /// Does this annotation parse to `Type::FnSig` at the SSA layer?
-/// `(() => number) | null` is spelled `__nullable(__fn()->(number))`
+/// `(() => number) | null` is spelled `__null(__fn()->(number))`
 /// and lowers to that same FnSig (see the retag sibling's
 /// `retag_to_cls` for why the wrapper is transparent here), so it has
 /// to come off before the test — otherwise the param is invisible to
@@ -74,7 +74,7 @@ use std::collections::{HashMap, HashSet};
 pub(crate) fn is_fnsig_ann(ann: &Option<String>) -> bool {
     matches!(ann, Some(s) if {
         let t = s.trim_start();
-        t.strip_prefix("__nullable(").unwrap_or(t).starts_with("__fn(")
+        crate::check_type_ann::nullish_marker(t).map(|(_, r)| r).unwrap_or(t).starts_with("__fn(")
     })
 }
 

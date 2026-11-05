@@ -32,7 +32,7 @@ use std::collections::{HashMap, HashSet};
 use super::ExprMask;
 use crate::ast::desugar_async_sm_walk::{visit_expr_children, visit_stmt_exprs};
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
-use crate::check::Type;
+use crate::{check::Type, check_type_ann::is_nullish_marker};
 
 /// What the verdict reads off the program alone, gathered once per AST
 /// and asked again under each run's types ([`TwinBodies::idle`]).
@@ -294,7 +294,7 @@ fn takes_none(p: &Param) -> bool {
     takes_any(p)
         || p.default.is_some()
         || p.is_rest
-        || (p.type_ann.as_deref()).is_some_and(|a| a.starts_with("__nullable(") || a == "undefined")
+        || (p.type_ann.as_deref()).is_some_and(|a| a == "undefined" || is_nullish_marker(a))
 }
 
 /// The parameters of every mono method with a twin, by name.

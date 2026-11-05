@@ -26,7 +26,7 @@ pub(super) fn names(ast: &Ast, expr_types: &HashMap<ExprId, Type>) -> (HashSet<P
             continue;
         };
         for (k, ann) in fields {
-            if ann == crate::ssa_lower_parse_type::OPTIONAL_NUMBER_ANN
+            if crate::ssa_lower_parse_type::is_optional_number_ann(ann)
                 && ast.optional_members.plain_at(name, k)
             {
                 out.insert(k.clone());

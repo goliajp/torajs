@@ -9,7 +9,7 @@ use torajs_abi::Tag;
 use super::anns::opt_node;
 use super::{CastPlan, OPT, PlanTables, sid_tag};
 use crate::ast::desugar_classes_builtin_heritage::{exotic_root_parent, is_typedarray_ctor};
-use crate::check_type_ann::strip_nullable;
+use crate::check_type_ann::strip_nullish;
 use crate::ssa::{StructId, Type};
 use crate::ssa_lower_instanceof::tags::descendant_tags;
 
@@ -47,7 +47,7 @@ impl PlanTables<'_> {
 /// cell of its layout through the plan [`super::compile`] writes.
 pub(crate) fn uncast(t: &PlanTables<'_>, sid: StructId, ann: &str) -> Option<CastPlan> {
     let ty = Type::Obj(sid);
-    let base = strip_nullable(ann.trim()).trim();
+    let base = strip_nullish(ann.trim()).trim();
     let ifaces: Vec<&str> = t.iface_names(sid).collect();
     let exotic = (t.slot_class(base, sid))
         .then(|| exotic_root_parent(t.ast, base))

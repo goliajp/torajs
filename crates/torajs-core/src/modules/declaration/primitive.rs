@@ -18,7 +18,9 @@ pub(super) fn primitive_only(ann: &str) -> bool {
         "never",
         "__fn",
         "__rest",
-        "__nullable",
+        "__null",
+        "__undef",
+        "__nullish",
     ];
     !ann.contains(['"', '\'', '`'])
         && ann

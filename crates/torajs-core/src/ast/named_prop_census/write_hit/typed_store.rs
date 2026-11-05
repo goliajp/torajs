@@ -40,6 +40,6 @@ fn number_field(ast: &Ast, expr_types: &HashMap<ExprId, Type>, obj: ExprId, name
             matches!(t, Type::Number) || matches!(t, Type::Nullable(n) if **n == Type::Number)
         }),
         _ => crate::ast_throw_info::class_field_ann(ast, expr_types, obj, name)
-            .is_none_or(|a| a == "number" || a == crate::ssa_lower_parse_type::OPTIONAL_NUMBER_ANN),
+            .is_none_or(|a| crate::check_type_ann::strip_nullish(&a) == "number"),
     }
 }

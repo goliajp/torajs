@@ -21,7 +21,7 @@ use super::value_places::{Into, Place, into, places};
 use crate::ast::{Ast, Expr, ExprId, PropKey, Stmt};
 use crate::ast_throw_info::{elem_ann, unalias};
 use crate::check::Type;
-use crate::check_type_ann::strip_nullable;
+use crate::check_type_ann::strip_nullish;
 
 /// The classes of a program whose field of the name stored a value of
 /// any kind through receivers of the classes `owners` keeps its type,
@@ -269,7 +269,7 @@ fn is_of(t: &Type, tree: &HashSet<String>) -> bool {
 
 /// Whether the annotation `a` spells a class of `tree`, or null.
 fn ann_is(a: &str, tree: &HashSet<String>) -> bool {
-    tree.contains(base(strip_nullable(a).trim()))
+    tree.contains(base(strip_nullish(a).trim()))
 }
 
 /// Whether a value typed `t`, a class of `tree` or an array of them at

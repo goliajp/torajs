@@ -22,6 +22,7 @@
 //!     multiple ast.rs passes.
 
 use super::{Ast, Expr, Param, Stmt};
+use crate::check_type_ann::{nullish_marker, spell_nullish, strip_nullish};
 
 mod field_defaults;
 pub(crate) use field_defaults::{default_init_for_field, default_init_for_type};
@@ -34,15 +35,15 @@ pub(crate) use field_defaults::{default_init_for_field, default_init_for_type};
 /// The parser stores the literal `"this"` in `m.return_type`;
 /// desugar_classes substitutes it here before emit so check.rs
 /// and ssa_lower see the concrete class type at every method's
-/// return boundary. Also handles the `__nullable(this)` wrapper
-/// case for the rare `: this | null` shape.
+/// return boundary. Also handles the nullish wrapper around `this`
+/// for the rare `: this | null` shape.
 pub(crate) fn rewrite_this_in_ann(ann: &Option<String>, this_ann: &str) -> Option<String> {
     let a = ann.as_deref()?;
     if a == "this" {
         return Some(this_ann.to_string());
     }
-    if a == "__nullable(this)" {
-        return Some(format!("__nullable({this_ann})"));
+    if let Some((n, "this)")) = nullish_marker(a) {
+        return Some(spell_nullish(n, this_ann));
     }
     Some(a.to_string())
 }
@@ -50,7 +51,7 @@ pub(crate) fn rewrite_this_in_ann(ann: &Option<String>, this_ann: &str) -> Optio
 /// Whether a method's written return annotation is `this` (or
 /// `this | null`), which [`rewrite_this_in_ann`] pins to the class.
 pub(crate) fn returns_this(ann: &Option<String>) -> bool {
-    matches!(ann.as_deref(), Some("this" | "__nullable(this)"))
+    ann.as_deref().is_some_and(|a| strip_nullish(a) == "this")
 }
 
 /// True iff `owner` is `target_ancestor` or any ancestor of `target_ancestor`.
@@ -271,13 +272,7 @@ pub(crate) fn is_fn_like_ann(s: &str) -> bool {
 /// `__inlobj(` (`implicit_generics_infer`). Each of the three was a
 /// separate SIGBUS before it was routed here.
 pub(crate) fn retag_field_fn_ann(ann: &str) -> String {
-    if let Some(rest) = ann.strip_prefix("__fn(") {
-        format!("__cls({rest}")
-    } else if let Some(rest) = ann.strip_prefix("__nullable(__fn(") {
-        format!("__nullable(__cls({rest}")
-    } else {
-        ann.to_string()
-    }
+    crate::check_type_ann::retag_opening(ann, "__fn(", "__cls(")
 }
 
 /// Chunk 733 — fn-typed ARRAY annotation detector (`((n)=>n)[]` /

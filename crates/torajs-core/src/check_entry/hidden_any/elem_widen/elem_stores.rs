@@ -9,7 +9,7 @@
 //! admits such a store (an `any` value fits every type), so nothing
 //! refuses it; each binding holding the array is annotated with the
 //! element type that holds what it is given instead: `any[]` for an
-//! `any` value, `__nullable(T)[]` for `null` (or `undefined` into a
+//! `any` value, `__nullish(T)[]` for `null` (or `undefined` into a
 //! lane that has no word for it) stored into an array of `number`,
 //! `string` or `boolean` no annotation types (tsc reads a JS file
 //! without strict null checks; into an annotated one it is a type

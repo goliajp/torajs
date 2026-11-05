@@ -47,7 +47,9 @@ impl Layout<'_> {
                     .find(|(k, _)| is(k))
                     .map(|(_, ann)| match ann.trim() {
                         "number" => Num::Number,
-                        crate::ssa_lower_parse_type::OPTIONAL_NUMBER_ANN => Num::NumberOrUndefined,
+                        a if crate::ssa_lower_parse_type::is_optional_number_ann(a) => {
+                            Num::NumberOrUndefined
+                        }
                         _ => Num::Other,
                     })
             }

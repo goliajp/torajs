@@ -87,15 +87,17 @@ fn typed_default_param(p: &Param, ast: &Ast) -> bool {
     {
         return false;
     }
-    match p.type_ann.as_deref() {
-        Some("any" | "__nullable(any)") => false,
+    match p
+        .type_ann
+        .as_deref()
+        .map(crate::check_type_ann::strip_nullish)
+    {
+        Some("any") => false,
         // A boxed scalar optional (`n?: number`) reaches the generator
         // as an `any` actual, and the or_default lane binds a LITERAL
         // default for exactly that pairing (`ssa_lower_call_terminal_
         // coerce`); a computed default has no lane there yet.
-        Some("number" | "__nullable(number)" | "boolean" | "__nullable(boolean)") => {
-            !matches!(ast.get_expr(d), Expr::Number(_) | Expr::Bool(_))
-        }
+        Some("number" | "boolean") => !matches!(ast.get_expr(d), Expr::Number(_) | Expr::Bool(_)),
         _ => true,
     }
 }

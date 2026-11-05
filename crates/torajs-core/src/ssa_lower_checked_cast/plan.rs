@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::ast::Ast;
-use crate::check_type_ann::strip_nullable;
+use crate::check_type_ann::strip_nullish;
 use crate::ssa::{StructId, Type};
 use crate::ssa_lower_anon_stamp::AnonStampPoolCell;
 use anns::{field_anns, nullable, opt_node};
@@ -76,7 +76,7 @@ impl PlanTables<'_> {
     /// object type unless it is an interface with witness rows or has
     /// a method (`super::obj`).
     pub(crate) fn casts_into(&self, sid: StructId, ann: &str) -> bool {
-        let base = strip_nullable(ann.trim()).trim();
+        let base = strip_nullish(ann.trim()).trim();
         if self.slot_class(base, sid) {
             // an instance of a class rooted in an exotic builtin is that
             // builtin's cell (a Promise, a Set), which no layout test
@@ -199,7 +199,7 @@ struct Builder<'t, 'a> {
 impl Builder<'_, '_> {
     fn node(&mut self, ty: Type, ann: Option<&str>) -> Option<()> {
         let nullable = nullable(ann);
-        let base = ann.map(|a| strip_nullable(a.trim()).trim());
+        let base = ann.map(|a| strip_nullish(a.trim()).trim());
         if opt_node(ty, ann) {
             self.bytes.push(OPT);
             self.nullish = true;

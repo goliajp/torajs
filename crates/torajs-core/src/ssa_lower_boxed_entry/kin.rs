@@ -224,8 +224,8 @@ fn ann_class<'a>(
 fn unwrap_ann<'a>(ann: &'a str, aliases: &'a HashMap<String, String>) -> &'a str {
     let mut a = ann.trim();
     for _ in 0..16 {
-        a = if let Some(inner) = a
-            .strip_prefix("__nullable(")
+        a = if let Some(inner) = crate::check_type_ann::nullish_marker(a)
+            .map(|(_, r)| r)
             .and_then(|r| r.strip_suffix(')'))
         {
             inner.trim()
@@ -261,15 +261,15 @@ mod tests {
     fn ann_class_sees_through_nullable_readonly_and_aliases() {
         let aliases = HashMap::from([
             ("A".to_string(), "P".to_string()),
-            ("B".to_string(), "__nullable(A)".to_string()),
+            ("B".to_string(), "__null(A)".to_string()),
             ("L".to_string(), "readonly A[]".to_string()),
         ]);
-        assert_eq!(ann_class("__nullable(P)", 0, &aliases), Some("P"));
+        assert_eq!(ann_class("__undef(P)", 0, &aliases), Some("P"));
         assert_eq!(ann_class("A", 0, &aliases), Some("P"));
         assert_eq!(ann_class("B", 0, &aliases), Some("P"));
         assert_eq!(ann_class("L", 1, &aliases), Some("P"));
-        assert_eq!(ann_class("__nullable(A)[]", 1, &aliases), Some("P"));
-        assert_eq!(ann_class("__nullable(P[])", 1, &aliases), Some("P"));
+        assert_eq!(ann_class("__nullish(A)[]", 1, &aliases), Some("P"));
+        assert_eq!(ann_class("__null(P[])", 1, &aliases), Some("P"));
         assert_eq!(ann_class("__union(P,Q)", 0, &aliases), None);
     }
 

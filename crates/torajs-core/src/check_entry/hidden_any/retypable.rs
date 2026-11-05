@@ -65,7 +65,7 @@ impl ObjectTypes {
     /// type literal, with or without `| undefined`. A promise, a
     /// function type and an array are not.
     pub(super) fn holds(&self, ann: &str) -> bool {
-        let base = crate::check_type_ann::strip_nullable(ann).trim();
+        let base = crate::check_type_ann::strip_nullish(ann).trim();
         if base.starts_with("__inlobj(") {
             return base != "__inlobj()";
         }
