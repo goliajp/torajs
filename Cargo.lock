@@ -809,6 +809,7 @@ dependencies = [
  "torajs-structmeta",
  "torajs-syscall",
  "torajs-throw",
+ "torajs-url-rt",
  "torajs-value-drop",
  "torajs-weak",
  "torajs-wrapper",
@@ -879,6 +880,14 @@ dependencies = [
 [[package]]
 name = "torajs-url"
 version = "0.1.0"
+
+[[package]]
+name = "torajs-url-rt"
+version = "0.1.0"
+dependencies = [
+ "torajs-abi",
+ "torajs-url",
+]
 
 [[package]]
 name = "torajs-value-drop"
