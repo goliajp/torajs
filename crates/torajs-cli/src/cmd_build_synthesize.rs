@@ -7,7 +7,8 @@
 //!
 //! - `synthesize_main_argv_wrapper` — `_main` wrapper that selects
 //!   default-NaN mode and calls `___torajs_argv_init` before user
-//!   main.
+//!   main; `entry_site` lets the link swap in the wrapper without
+//!   that call when nothing reads what it captures.
 //! - `synthesize_obj_drop_sized` — `___torajs_obj_drop_sized` tail-call
 //!   to `___torajs_free`.
 //! - `synthesize_obj_alloc` — `___torajs_obj_alloc` tail-call to
@@ -22,11 +23,12 @@ use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::isa::arm64::enc::{
     add_imm, b_imm26, bl_imm26, ldp_post_index, mrs_fpcr, msr_fpcr, orr_imm_bit, ret as enc_ret,
-    stp_pre_index, str_x_imm12,
+    stp_pre_index,
 };
 use torajs_codegen::reg::Gpr;
 use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
-use torajs_link::format::ObjectFormat;
+use torajs_link::format::{ObjectFormat, names_macho, respell_all};
+use torajs_link::link_config::{ElidableSite, Guard, SiteShape};
 
 /// Mach-O `MH_EXECUTE` entry-point symbol. ld64 / dyld both look up
 /// `_main` (with the Apple Silicon underscore prefix); ssa_lower
@@ -85,68 +87,80 @@ fn push_fpcr_default_nan(bytes: &mut Vec<u8>) {
     bytes.extend_from_slice(&msr_fpcr(Gpr::X16).to_le_bytes());
 }
 
+/// The readers of what `__torajs_argv_init` captures, in Mach-O's
+/// spelling: `process.argv`, `process.env.NAME`, the runtime's own
+/// raw lookup (the Date local-time accessors read `TZ` through it,
+/// reachable by dynamic dispatch with no call in the user code to
+/// show it) and the census dump of the entry clock. Each is a
+/// torajs-process entry the other crates reach by symbol, and the
+/// captured statics are read nowhere else.
+const CAPTURE_READERS: [&str; 4] = [
+    "___torajs_process_argv",
+    "___torajs_process_getenv",
+    "___torajs_env_lookup_raw",
+    "___torajs_process_census_dump",
+];
+
+/// The `_main` the link judges: the capturing wrapper stays exactly
+/// when a reader of the capture is live with the capture assumed
+/// away; otherwise the plain wrapper takes its place, so a program
+/// that never reads its environment runs no instruction for it.
+/// `None` when a user fn calls a reader itself: the capture stays,
+/// and the judgment needs no round to find that out.
+pub(crate) fn entry_site(p: &str, funcs: &[CompiledFunction]) -> Option<ElidableSite> {
+    let mut readers = CAPTURE_READERS.to_vec();
+    if cfg!(torajs_census) {
+        // the census dump may be inlined into the exit every program ends in
+        readers.push("___torajs_process_exit");
+    }
+    let called = |f: &CompiledFunction| {
+        f.relocs.iter().any(|r| match &r.kind {
+            RelocKind::CallSite {
+                target: CallTarget::Extern(name),
+            } => names_macho(p, name, &readers),
+            _ => false,
+        })
+    };
+    if funcs.iter().filter(|f| !f.bytes.is_empty()).any(called) {
+        return None;
+    }
+    let plain = synthesize_main_plain_wrapper();
+    Some(ElidableSite {
+        func: ENTRY_SYM.to_string(),
+        guard: Guard::Symbols(respell_all(p, &readers)),
+        shape: SiteShape::Body {
+            bytes: plain.bytes,
+            relocs: plain.relocs,
+        },
+    })
+}
+
 /// SD-4c gap2 — wrapper that occupies `_main` and forwards the
 /// kernel-supplied `(argc=x0, argv=x1, envp=x2)` triple to
-/// `__torajs_argv_init` before invoking the user main body.
+/// `__torajs_argv_init` before invoking the user main body, which
+/// takes no arguments. AAPCS64 §6.4 keeps sp 16-byte aligned.
+/// Emitted at the raw ARM64 level.
 ///
-/// r498: `init_argv = false` (no user reloc touches the
-/// `__torajs_process_*` family — the only readers of the captured
-/// argc/argv/envp globals, and `process` is a compiler-resolved
-/// namespace with no runtime object to reach them dynamically)
-/// emits the wrapper without the init call, so the whole
-/// torajs-process member (argv registry + its Mutex machinery)
-/// drops out of the artifact. Emitted at the raw ARM64 level.
-///
-/// The wrapper preserves x0..x2 across the init call by storing
-/// them on stack and restoring before the user-main BL. Strictly
-/// speaking only argv (x1) + envp (x2) need preservation post-init
-/// since user main takes no args; we save all three for symmetry
-/// and future-proofing. AAPCS64 §6.4 requires 16-byte sp alignment,
-/// so the frame is 48 bytes (3 × 16 = 48, holding x29/x30 + the
-/// saved triple).
-///
-/// ARM64 body (12 inst × 4 = 48 bytes):
+/// ARM64 body (9 inst × 4 = 36 bytes):
 ///   mrs  x16, fpcr               ; default-NaN mode, once per
 ///   orr  x16, x16, #1<<25        ; program (see FPCR_DN_BIT)
 ///   msr  fpcr, x16
-///   stp  x29, x30, [sp, #-48]!   ; save fp/lr + alloca 48 bytes
+///   stp  x29, x30, [sp, #-16]!
 ///   mov  x29, sp
-///   str  x0,        [sp, #16]    ; preserve argc + argv (unused
-///   str  x1,        [sp, #24]    ; post-init, kept for clarity)
-///   str  x2,        [sp, #32]    ; preserve envp (unused post-init)
 ///   bl   ___torajs_argv_init     ; argc/argv/envp already in x0..2
 ///   bl   __main_user             ; user main(), returns i32 in x0
-///   ldp  x29, x30, [sp], #48     ; restore fp/lr + free frame
+///   ldp  x29, x30, [sp], #16
 ///   ret
-pub(crate) fn synthesize_main_argv_wrapper<F: ObjectFormat>(init_argv: bool) -> CompiledFunction {
-    if !init_argv {
-        return synthesize_main_plain_wrapper();
-    }
-    let mut bytes = Vec::with_capacity(60);
+pub(crate) fn synthesize_main_argv_wrapper<F: ObjectFormat>() -> CompiledFunction {
+    let mut bytes = Vec::with_capacity(36);
     push_fpcr_default_nan(&mut bytes);
-    // stp x29, x30, [sp, #-48]!  — pre-index frame allocation
-    //   encoding: 0xA9BD7BFD = stp x29, x30, [sp, #-48]!
-    //   immediate field = (-48 / 8) as 7-bit signed = -6 = 0x7A
-    //   full word: 1010 1001 1011 1010 0111 1011 1111 1101 = 0xA9BA7BFD
-    // Easier to hand-pick the matching pre-index pattern. Use enc::
-    // stp_pre_index when available; otherwise inline the constant.
-    bytes.extend_from_slice(&stp_pre_index(Gpr::X29, Gpr::X30, Gpr::SP, -48).to_le_bytes());
-    // mov x29, sp  =  add x29, sp, #0
+    bytes.extend_from_slice(&stp_pre_index(Gpr::X29, Gpr::X30, Gpr::SP, -16).to_le_bytes());
     bytes.extend_from_slice(&add_imm(Gpr::X29, Gpr::SP, 0).to_le_bytes());
-    // str x0, [sp, #16]  / str x1, [sp, #24]
-    bytes.extend_from_slice(&str_x_imm12(Gpr::X0, Gpr::SP, 16).to_le_bytes());
-    bytes.extend_from_slice(&str_x_imm12(Gpr::X1, Gpr::SP, 24).to_le_bytes());
-    // str x2, [sp, #32]
-    bytes.extend_from_slice(&str_x_imm12(Gpr::X2, Gpr::SP, 32).to_le_bytes());
-    // bl __torajs_argv_init (args already in x0/x1/x2 from dyld)
     let argv_init_bl_off = bytes.len() as u32;
     bytes.extend_from_slice(&bl_imm26(0).to_le_bytes());
-    // bl _main_user (no args; returns i32 in x0)
     let user_main_bl_off = bytes.len() as u32;
     bytes.extend_from_slice(&bl_imm26(0).to_le_bytes());
-    // ldp x29, x30, [sp], #48  — post-index frame release
-    bytes.extend_from_slice(&ldp_post_index(Gpr::X29, Gpr::X30, Gpr::SP, 48).to_le_bytes());
-    // ret x30
+    bytes.extend_from_slice(&ldp_post_index(Gpr::X29, Gpr::X30, Gpr::SP, 16).to_le_bytes());
     bytes.extend_from_slice(&enc_ret(Gpr::X30).to_le_bytes());
     CompiledFunction {
         name: ENTRY_SYM.to_string(),
@@ -174,10 +188,9 @@ pub(crate) fn synthesize_main_argv_wrapper<F: ObjectFormat>(init_argv: bool) -> 
     }
 }
 
-/// The `init_argv = false` shape of the `_main` wrapper: no
-/// argc/argv/envp preservation, no init call — just the AAPCS64
-/// frame around the user-main BL, still behind the default-NaN
-/// prelude (8 inst × 4 = 32 bytes):
+/// The `_main` wrapper without the capture: just the AAPCS64 frame
+/// around the user-main BL, still behind the default-NaN prelude
+/// (8 inst × 4 = 32 bytes):
 ///   mrs  x16, fpcr
 ///   orr  x16, x16, #1<<25
 ///   msr  fpcr, x16
@@ -204,7 +217,7 @@ fn synthesize_main_plain_wrapper() -> CompiledFunction {
                 target: CallTarget::Extern(USER_MAIN_SYM.into()),
             },
         }],
-        // Same hand-built frame rationale as the argv shape above.
+        // Same hand-built frame rationale as the capturing shape above.
         frame: FrameLayout::leaf_no_spill(),
         exported: false,
     }
@@ -261,5 +274,73 @@ pub(crate) fn synthesize_obj_alloc<F: ObjectFormat>() -> CompiledFunction {
         }],
         frame: FrameLayout::leaf_no_spill(),
         exported: true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use torajs_link::format::MachO;
+
+    fn calls(f: &CompiledFunction) -> Vec<&str> {
+        f.relocs
+            .iter()
+            .map(|r| match &r.kind {
+                RelocKind::CallSite {
+                    target: CallTarget::Extern(n),
+                } => n.as_str(),
+                _ => panic!("the wrappers only call by name"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_entry_site_swaps_in_the_plain_wrapper() {
+        let argv = synthesize_main_argv_wrapper::<MachO>();
+        assert_eq!(argv.bytes.len(), 36);
+        assert_eq!(calls(&argv), ["___torajs_argv_init", USER_MAIN_SYM]);
+        let user = CompiledFunction {
+            name: USER_MAIN_SYM.into(),
+            bytes: vec![0; 4],
+            relocs: vec![Reloc {
+                byte_offset: 0,
+                kind: RelocKind::CallSite {
+                    target: CallTarget::Extern("___torajs_print_i64".into()),
+                },
+            }],
+            frame: FrameLayout::leaf_no_spill(),
+            exported: false,
+        };
+        let site = entry_site("_", &[user.clone(), argv.clone()]).expect("offered");
+        assert_eq!(site.func, ENTRY_SYM);
+        assert_eq!(
+            site.guard.to_string(),
+            "syms:___torajs_process_argv|___torajs_process_getenv|\
+             ___torajs_env_lookup_raw|___torajs_process_census_dump"
+        );
+        let SiteShape::Body { bytes, relocs } = &site.shape else {
+            panic!("the entry site is a body");
+        };
+        assert_eq!(bytes.len(), 32);
+        assert_eq!(bytes[..20], argv.bytes[..20], "same prelude and frame");
+        assert_eq!(relocs.len(), 1);
+        assert_eq!(relocs[0].byte_offset, 20);
+        let elf = entry_site("", &[user.clone()]).expect("offered");
+        assert!(
+            elf.guard
+                .to_string()
+                .starts_with("syms:__torajs_process_argv|")
+        );
+        // a user fn that reads argv itself keeps the capture unjudged
+        let mut reader = user;
+        reader.relocs[0].kind = RelocKind::CallSite {
+            target: CallTarget::Extern("___torajs_process_argv".into()),
+        };
+        assert!(entry_site("_", &[reader.clone()]).is_none());
+        reader.bytes.clear();
+        assert!(
+            entry_site("_", &[reader]).is_some(),
+            "a stripped fn calls nothing"
+        );
     }
 }

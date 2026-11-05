@@ -18,7 +18,6 @@ use torajs_codegen::CompiledFunction;
 use torajs_codegen::ModuleFacts;
 use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::isa::Complete;
-use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_core::ssa::{FuncId, Module, THEN_TWINS_TABLE};
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{LinkConfig, UserLoops};
@@ -86,32 +85,11 @@ fn compile_module_funcs<F: ObjectFormat, I: Complete>(
             cf.name = USER_MAIN_SYM.to_string();
         }
     }
-    funcs.push(synthesize_main_argv_wrapper::<F>(reads_process_args(
-        &funcs,
-    )));
+    funcs.push(synthesize_main_argv_wrapper::<F>());
     let loops = (looped.into_iter())
         .map(|(i, l)| (funcs[i].name.clone(), l))
         .collect();
     (funcs, loops)
-}
-
-/// Whether argv init must run: only for a program that can read
-/// argc/argv/envp, which only the `__torajs_process_*` intrinsics do;
-/// dead-strip then drops torajs-process. The exit every program ends
-/// in reads none of them, except the entry clock a census build prints.
-fn reads_process_args(funcs: &[CompiledFunction]) -> bool {
-    funcs.iter().any(|f| {
-        f.relocs.iter().any(|r| match &r.kind {
-            RelocKind::CallSite {
-                target: CallTarget::Extern(name),
-            } => {
-                let name = name.trim_start_matches('_');
-                name.starts_with("torajs_process_")
-                    && (name != "torajs_process_exit" || cfg!(torajs_census))
-            }
-            _ => false,
-        })
-    })
 }
 
 pub(crate) fn build_link_config<F: ObjectFormat, I: Complete>(
@@ -239,12 +217,18 @@ pub(crate) fn build_link_config<F: ObjectFormat, I: Complete>(
     cfg.elidable_sites =
         crate::cmd_build_elide::collect_elidable_sites(F::SYMBOL_PREFIX, &cfg.funcs);
     // r502 — and the class register calls, when no class cell leaves
-    // its prologue (policy in cmd_build_elide_class).
+    // its prologue (policy in cmd_build_elide_class); and the entry's
+    // environment capture, when nothing reads it.
     cfg.elidable_sites
         .extend(crate::cmd_build_elide_class::class_register_sites(
             F::SYMBOL_PREFIX,
             &cfg.funcs,
             ssa_module,
+        ));
+    cfg.elidable_sites
+        .extend(crate::cmd_build_synthesize::entry_site(
+            F::SYMBOL_PREFIX,
+            &cfg.funcs,
         ));
     t.tick("elidable_sites");
     cfg

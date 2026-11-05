@@ -139,9 +139,9 @@
 //!
 //! Every feeder lives in the guard member (or IS the guard symbol)
 //! and is reached from any other crate through an extern symbol, so
-//! a kept verdict is conservative and an assumed one is exact. Same
-//! family as r498's argv-init judgment: evidence is reloc
-//! reachability, the runtime is never asked to check at run time.
+//! a kept verdict is conservative and an assumed one is exact. The
+//! evidence is reloc reachability; the runtime is never asked to
+//! check at run time.
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind};

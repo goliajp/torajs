@@ -34,8 +34,9 @@
 //! (never)]` writer entries in its own crate is live — the member
 //! itself is live regardless).
 //!
-//! Two site shapes ([`SiteShape`]): a `bl` replaced by a fixed word
-//! (r499), and — r501, RFC 20260824-s2-5 刀 4 A1 — a closure mint's
+//! Three site shapes ([`SiteShape`]): a whole fn body swapped for a
+//! caller-built one (the entry wrapper less its environment capture),
+//! a `bl` replaced by a fixed word (r499), and — r501, RFC 20260824-s2-5 刀 4 A1 — a closure mint's
 //! `adrp/add` pair taking its `__boxed_` adapter's address, replaced
 //! by `movz Xd, #0` (the no-adapter shape the runtime already answers
 //! with a catchable TypeError). The adapter's per-parameter unbox
@@ -129,6 +130,13 @@ pub enum SiteShape {
     /// dropped, and the alias's fn stripped if nothing else references
     /// it.
     FnAddr { addr_offset: u32, target: String },
+    /// The whole fn: elided, its code and relocs become `bytes` and
+    /// `relocs`, a shape the caller built in the same instruction set
+    /// (the entry wrapper without the environment capture).
+    Body {
+        bytes: Vec<u8>,
+        relocs: Vec<torajs_codegen::reloc::Reloc>,
+    },
 }
 
 impl core::fmt::Display for SiteShape {
@@ -139,6 +147,7 @@ impl core::fmt::Display for SiteShape {
                 addr_offset,
                 target,
             } => write!(f, "+{addr_offset:#x} fnaddr={target}"),
+            SiteShape::Body { .. } => write!(f, " body"),
         }
     }
 }
@@ -300,7 +309,7 @@ mod tests {
         dropped: Columns,
     ) -> Result<Assumed, String> {
         let cfg = &cfg.elide_input(crate::dead_strip_elide_patch::patch_arm64);
-        Working::new(cfg).finish(cfg, elided, applied, dropped)
+        Working::new(cfg)?.finish(cfg, elided, applied, dropped)
     }
 
     const NOP: u32 = 0xD503_201F;
@@ -455,7 +464,7 @@ mod tests {
 
         // one working list through every shape reads as a fresh copy
         let input = cfg.elide_input(crate::dead_strip_elide_patch::patch_arm64);
-        let mut work = Working::new(&input);
+        let mut work = Working::new(&input).unwrap();
         for (e, a) in [(true, true), (false, false), (true, false), (false, true)] {
             work.assume(&input, &[e], &[a], Columns::NONE, false)
                 .unwrap();
