@@ -80,7 +80,7 @@ pub(crate) fn plan<'a>(
             Target::Func(*callee),
             args,
             facts.fn_rets.get(callee.0 as usize).copied().flatten()?,
-            facts.fn_sigs.get(callee.0 as usize).map(Vec::as_slice),
+            facts.fn_sigs.get(callee.0 as usize),
         ),
         // the argument setup of an indirect call trusts the operands'
         // own classes (call::emit_call_indirect); the lanes are judged
@@ -129,7 +129,9 @@ mod tests {
 
     fn facts() -> ModuleFacts {
         ModuleFacts {
-            fn_sigs: vec![vec![Type::Ptr, Type::Any], Vec::new()],
+            fn_sigs: [vec![Type::Ptr, Type::Any], Vec::new()]
+                .into_iter()
+                .collect(),
             fn_rets: vec![Some(Type::Any), None],
             sig_rets: vec![Type::Any],
             arith_pair: Some(ARITH),

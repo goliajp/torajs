@@ -27,7 +27,7 @@ pub(super) fn emit(
 ) {
     match s.target {
         Target::Func(callee) => {
-            let param_types = facts.fn_sigs.get(callee.0 as usize).map(Vec::as_slice);
+            let param_types = facts.fn_sigs.get(callee.0 as usize);
             pass_args(bytes, s.args, alloc, param_types);
             frame.emit_epilogue(bytes);
             relocs.push(Reloc {
