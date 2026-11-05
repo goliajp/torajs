@@ -55,7 +55,7 @@ impl Layout<'_> {
             }
             Layout::Struct(fs) => fs.iter().rev().find(|(k, _)| is(k)).map(|(_, t)| match t {
                 Type::Number | Type::Literal(Lit::Num(_)) => Num::Number,
-                Type::Nullable(n) if matches!(**n, Type::Number) => Num::NumberOrUndefined,
+                Type::Nullable(n, _) if matches!(**n, Type::Number) => Num::NumberOrUndefined,
                 _ => Num::Other,
             }),
         }
@@ -142,7 +142,7 @@ fn collect<'a>(t: &'a Type, sets: &mut Vec<Layout<'a>>) {
                 collect(ft, sets);
             }
         }
-        Type::Array(t) | Type::Nullable(t) => collect(t, sets),
+        Type::Array(t) | Type::Nullable(t, _) => collect(t, sets),
         Type::Union(ts) => {
             for t in ts {
                 collect(t, sets);

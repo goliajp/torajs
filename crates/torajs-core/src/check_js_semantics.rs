@@ -42,7 +42,7 @@ use crate::check::Type;
 pub(crate) fn rides_any_lane(t: &Type) -> bool {
     match t {
         Type::Any => true,
-        Type::Nullable(inner) => matches!(**inner, Type::Number | Type::Boolean),
+        Type::Nullable(inner, _) => matches!(**inner, Type::Number | Type::Boolean),
         _ => false,
     }
 }
@@ -60,7 +60,7 @@ pub(crate) fn rides_any_lane(t: &Type) -> bool {
 /// rides a NaN-boxed lane instead ([`rides_any_lane`]). Move one,
 /// move all of them.
 pub(crate) fn nullable_ptr_shaped(t: &Type) -> bool {
-    matches!(t, Type::Nullable(_)) && !rides_any_lane(t)
+    matches!(t, Type::Nullable(_, _)) && !rides_any_lane(t)
 }
 
 /// May a handler declaring `param` receive a value of type `given`?
@@ -84,7 +84,7 @@ pub(crate) fn nullable_ptr_shaped(t: &Type) -> bool {
 /// disagreed hard enough to refuse the program.
 pub(crate) fn handler_param_admits(param: &Type, given: &Type) -> bool {
     match param {
-        Type::Nullable(inner) => inner.as_ref() == given && nullable_ptr_shaped(param),
+        Type::Nullable(inner, _) => inner.as_ref() == given && nullable_ptr_shaped(param),
         _ => false,
     }
 }
@@ -104,7 +104,7 @@ pub(crate) fn handler_param_admits(param: &Type, given: &Type) -> bool {
 /// guard is what makes the narrower slot safe to fill.
 pub(crate) fn nullable_receiver_admits(param: &Type, given: &Type) -> bool {
     match given {
-        Type::Nullable(inner) => inner.as_ref() == param && nullable_ptr_shaped(given),
+        Type::Nullable(inner, _) => inner.as_ref() == param && nullable_ptr_shaped(given),
         _ => false,
     }
 }
@@ -377,7 +377,7 @@ pub(crate) fn js_loose_eq_supported(l: &Type, r: &Type) -> bool {
     // two function values, either possibly nullish: identity, plus
     // null == undefined (§7.2.14 steps 1-3)
     let fn_or_absent = |t: &Type| match t {
-        Type::Nullable(inner) => function(inner),
+        Type::Nullable(inner, _) => function(inner),
         t => function(t),
     };
     if fn_or_absent(l) && fn_or_absent(r) {

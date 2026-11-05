@@ -179,7 +179,7 @@ impl ShadowedNames {
 /// the name alone.
 pub(crate) fn key<'t>(ast: &Ast, t: Option<&'t Type>) -> Option<&'t str> {
     let mut t = t?;
-    while let Type::Nullable(inner) = t {
+    while let Type::Nullable(inner, _) = t {
         t = inner;
     }
     let Type::ClassRef(c) = t else { return None };

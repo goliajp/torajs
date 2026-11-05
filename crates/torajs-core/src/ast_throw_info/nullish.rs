@@ -62,7 +62,7 @@ impl Scan<'_> {
         }
         let ty = self.expr_types.get(&eid);
         let mut f = 0;
-        if matches!(ty, Some(Type::Nullable(_))) {
+        if matches!(ty, Some(Type::Nullable(_, _))) {
             f |= ANY;
         }
         // a binding or a call result the census did not prove live, but

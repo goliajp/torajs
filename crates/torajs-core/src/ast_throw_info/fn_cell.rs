@@ -116,7 +116,7 @@ impl Scan<'_> {
         fn has_fn(t: &Type) -> bool {
             match t {
                 Type::Function(..) => true,
-                Type::Nullable(t) => has_fn(t),
+                Type::Nullable(t, _) => has_fn(t),
                 Type::Union(ts) => ts.iter().any(has_fn),
                 _ => false,
             }

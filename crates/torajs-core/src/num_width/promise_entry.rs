@@ -58,7 +58,7 @@ pub(crate) struct PromiseReads {
 fn untracked(t: &Type) -> bool {
     match t {
         Type::Any | Type::TypeVar(_) => true,
-        Type::Array(e) | Type::Promise(e) | Type::Nullable(e) | Type::MapIter(e) => untracked(e),
+        Type::Array(e) | Type::Promise(e) | Type::Nullable(e, _) | Type::MapIter(e) => untracked(e),
         Type::Rest(e) => untracked(e),
         Type::Map(k, v) | Type::Dict(k, v) => untracked(k) || untracked(v),
         Type::Union(ts) => (ts.iter()).any(|t| matches!(t, Type::Promise(_)) || untracked(t)),
@@ -75,7 +75,7 @@ fn number_faces(keys: &SlotKeys, t: &Type, k: SlotKeyId, under: bool, out: &mut 
         Type::Number if under => out.push(k),
         Type::Promise(e) => number_faces(keys, e, keys.field(k, "value"), true, out),
         Type::Array(e) => number_faces(keys, e, keys.elem(k), under, out),
-        Type::Nullable(e) => number_faces(keys, e, k, under, out),
+        Type::Nullable(e, _) => number_faces(keys, e, k, under, out),
         Type::Struct(fs) => {
             for (n, ft) in fs.iter() {
                 number_faces(keys, ft, keys.field(k, n), under, out);
@@ -91,7 +91,7 @@ fn has_number_face(t: &Type, under: bool) -> bool {
     match t {
         Type::Number => under,
         Type::Promise(e) => has_number_face(e, true),
-        Type::Array(e) | Type::Nullable(e) => has_number_face(e, under),
+        Type::Array(e) | Type::Nullable(e, _) => has_number_face(e, under),
         Type::Struct(fs) => fs.iter().any(|(_, ft)| has_number_face(ft, under)),
         _ => false,
     }

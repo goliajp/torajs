@@ -97,8 +97,8 @@ impl Walk<'_> {
             // a call through an `any` face takes the boxed entry
             (Type::Any, _) => false,
             (_, Type::Any) => self.holds(reader, true),
-            (Type::Rest(r) | Type::Nullable(r), _) => self.reads_unpromised(r, writer),
-            (_, Type::Rest(w) | Type::Nullable(w)) => self.reads_unpromised(reader, w),
+            (Type::Rest(r) | Type::Nullable(r, _), _) => self.reads_unpromised(r, writer),
+            (_, Type::Rest(w) | Type::Nullable(w, _)) => self.reads_unpromised(reader, w),
             (Type::Union(rs), _) => rs.iter().any(|r| self.reads_unpromised(r, writer)),
             (_, Type::Union(ws)) => ws.iter().any(|w| self.reads_unpromised(reader, w)),
             // a pair met again is a cycle through a recursive layout,
@@ -147,7 +147,7 @@ impl Walk<'_> {
                     || self.holds(ret, true)
                     || ps.iter().any(|p| self.holds(p, false))
             }
-            Type::Rest(t) | Type::Nullable(t) | Type::Array(t) | Type::Promise(t) => {
+            Type::Rest(t) | Type::Nullable(t, _) | Type::Array(t) | Type::Promise(t) => {
                 self.holds(t, reader)
             }
             Type::Map(k, v) | Type::Dict(k, v) => self.holds(k, reader) || self.holds(v, reader),

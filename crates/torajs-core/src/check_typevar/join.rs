@@ -39,17 +39,15 @@ pub(super) fn any_absorbing_join(
         // measured correct). The bare-Array pair rides along because
         // an argument-position match result decays its Nullable
         // before reaching the typevar.
-        (Type::Nullable(_), Type::Null)
-        | (Type::Null, Type::Nullable(_))
-        | (Type::Nullable(_), Type::Nullable(_))
+        (Type::Nullable(_, _), Type::Null)
+        | (Type::Null, Type::Nullable(_, _))
+        | (Type::Nullable(_, _), Type::Nullable(_, _))
         | (Type::Array(_), Type::Null)
         | (Type::Null, Type::Array(_)) => Some(Type::Any),
         // a type and that type made nullable (`both(n, m)` with `n:
         // number`, `m: number | undefined`): TS binds `T` as their
         // union, which tr carries as Any for the reason just above
-        (Type::Nullable(inner), other) | (other, Type::Nullable(inner)) if **inner == *other => {
-            Some(Type::Any)
-        }
+        (Type::Nullable(i, _), o) | (o, Type::Nullable(i, _)) if **i == *o => Some(Type::Any),
         // 509-03 — a subclass and its ancestor are not two answers to
         // `T`, they are one: every value of the subclass is a value of
         // the ancestor, so the ancestor is what `T` was all along. The

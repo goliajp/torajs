@@ -169,7 +169,7 @@ impl Analysis<'_> {
         // a value the checker types other than a number holds none
         match self.expr_types.get(&eid) {
             None | Some(Type::Number | Type::TypeVar(_)) => {}
-            Some(Type::Nullable(t)) if matches!(**t, Type::Number | Type::TypeVar(_)) => {}
+            Some(Type::Nullable(t, _)) if matches!(**t, Type::Number | Type::TypeVar(_)) => {}
             Some(Type::Boolean) => return Mag::Const(1),
             Some(_) => return Mag::Const(0),
         }

@@ -120,7 +120,7 @@ fn scan_ident_callee(sc: &mut Scan<'_>, callee: ExprId, name: &str, args: &[Expr
     // (`lower_call_terminal`'s retarget arm), which raises here,
     // in the caller.
     if args.iter().any(|a| {
-        matches!(sc.expr_types.get(a), Some(crate::check::Type::Nullable(inner))
+        matches!(sc.expr_types.get(a), Some(crate::check::Type::Nullable(inner, _))
             if matches!(**inner, crate::check::Type::Array(_)))
             && sc.form(*a) != 0
     }) {

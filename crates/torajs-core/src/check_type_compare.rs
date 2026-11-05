@@ -22,11 +22,11 @@
 //! keep their import paths.
 
 use crate::ast::Ast;
-use crate::check::Type;
+use crate::check::{Nullish, Type};
 
 pub(crate) fn unify_ternary(t: &Type, e: &Type) -> Option<Type> {
-    if t == e {
-        return Some(t.clone());
+    if let Some(joined) = t.join_members(e) {
+        return Some(joined);
     }
     // S129-1 mixed-Any wedge — mirror of S128-5 LAnd/LOr / S127-4
     // indexOf 2-arg Any-escape. `b ? typed : (x: any)` widens the
@@ -40,7 +40,7 @@ pub(crate) fn unify_ternary(t: &Type, e: &Type) -> Option<Type> {
         // (`b ? g : undefined`), the type `F | undefined` spells: its
         // slot holds the fn pointer or the undefined sentinel
         (Type::Undefined, f @ Type::Function(..)) | (f @ Type::Function(..), Type::Undefined) => {
-            Some(Type::Nullable(Box::new(f.clone())))
+            Some(Type::or_undefined(f.clone()))
         }
         // S2.27 (RFC 20260727-dstr-assignment 刀 5) — an Undefined
         // branch against any other type widens to Any, the S129-1
@@ -153,8 +153,8 @@ pub(crate) fn unify_ternary(t: &Type, e: &Type) -> Option<Type> {
         // all-`any` instance among them (a generic function's value)
         // folds the union to `any`
         (Type::Function(..), Type::Function(..)) => Some(Type::union_of([t.clone(), e.clone()])),
-        (Type::Nullable(f), g @ Type::Function(..))
-        | (g @ Type::Function(..), Type::Nullable(f))
+        (Type::Nullable(f, _), g @ Type::Function(..))
+        | (g @ Type::Function(..), Type::Nullable(f, _))
             if matches!(**f, Type::Function(..)) && **f != *g =>
         {
             Some(Type::union_of([t.clone(), e.clone()]))
@@ -173,15 +173,15 @@ pub(crate) fn unify_ternary(t: &Type, e: &Type) -> Option<Type> {
         // (`const C = float ? Float64Array : Float32Array`), which is
         // why it is 25 rows of the incompatible bucket by itself.
         (Type::Object(_), Type::Object(_)) => Some(Type::Any),
-        // a branch that may already be null joins to itself: wrapping
-        // it again named a nullable of a nullable
-        (Type::Null, other @ Type::Nullable(_)) | (other @ Type::Nullable(_), Type::Null) => {
-            Some(other.clone())
+        // a branch that may already be nullish takes null as one more
+        // member: wrapping it again named a nullable of a nullable
+        (Type::Null, Type::Nullable(inner, n)) | (Type::Nullable(inner, n), Type::Null) => {
+            Some(Type::Nullable(inner.clone(), n.join(Nullish::Null)))
         }
-        (Type::Null, other) | (other, Type::Null) => Some(Type::Nullable(Box::new(other.clone()))),
-        (Type::Nullable(inner), other) | (other, Type::Nullable(inner)) => {
+        (Type::Null, other) | (other, Type::Null) => Some(Type::or_null(other.clone())),
+        (Type::Nullable(inner, n), other) | (other, Type::Nullable(inner, n)) => {
             if inner.as_ref() == other {
-                Some(Type::Nullable(inner.clone()))
+                Some(Type::Nullable(inner.clone(), *n))
             } else {
                 None
             }

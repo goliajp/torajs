@@ -45,11 +45,13 @@ pub(crate) enum Decay {
 /// line held String back, because decaying it would have turned
 /// `s.toUpperCase()` from a refusal into `"UNDEFINED"`.
 pub(crate) fn decay(obj_ty: Type) -> Decay {
-    if matches!(obj_ty, Type::Nullable(_)) && rides_any_lane(&obj_ty) {
+    if matches!(obj_ty, Type::Nullable(_, _)) && rides_any_lane(&obj_ty) {
         return Decay::AnyLane;
     }
     match obj_ty {
-        Type::Nullable(inner) if nullable_ptr_shaped(&Type::Nullable(inner.clone())) => {
+        Type::Nullable(inner, _)
+            if nullable_ptr_shaped(&Type::Nullable(inner.clone(), crate::check::Nullish::Both)) =>
+        {
             Decay::To(*inner)
         }
         other => Decay::To(other),
@@ -67,9 +69,12 @@ pub(crate) fn decay(obj_ty: Type) -> Decay {
 /// question and not this one.
 pub(crate) fn decay_for_write(obj_ty: Type) -> Type {
     match obj_ty {
-        Type::Nullable(inner)
+        Type::Nullable(inner, _)
             if !matches!(*inner, Type::String)
-                && nullable_ptr_shaped(&Type::Nullable(inner.clone())) =>
+                && nullable_ptr_shaped(&Type::Nullable(
+                    inner.clone(),
+                    crate::check::Nullish::Both,
+                )) =>
         {
             *inner
         }

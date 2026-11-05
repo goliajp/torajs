@@ -197,8 +197,8 @@ pub(crate) fn faces_differ(value_ty: &Type, slot_ty: &Type) -> bool {
     if matches!(aps.last(), Some(Type::Rest(_))) {
         return true;
     }
-    let params = aps.iter().zip(fps).any(|(a, f)| a != f);
-    let ret = !(aret == fret || discards || matches!(**aret, Type::Never));
+    let params = aps.iter().zip(fps).any(|(a, f)| !a.takes_members_of(f));
+    let ret = !(fret.takes_members_of(aret) || discards || matches!(**aret, Type::Never));
     params || ret
 }
 
@@ -210,7 +210,7 @@ pub(crate) fn nullable_fn_pair<'t>(
     slot_ty: &'t Type,
 ) -> Option<(&'t Type, &'t Type)> {
     let strip = |t: &'t Type| match t {
-        Type::Nullable(inner) => (inner.as_ref(), true),
+        Type::Nullable(inner, _) => (inner.as_ref(), true),
         other => (other, false),
     };
     let ((v, vn), (s, sn)) = (strip(value_ty), strip(slot_ty));

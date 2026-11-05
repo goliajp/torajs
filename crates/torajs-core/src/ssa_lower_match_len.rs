@@ -39,7 +39,7 @@ fn is_match_len_binding(ctx: &LowerCtx<'_>, e: ExprId) -> bool {
     let arr = |t: &crate::check::Type| matches!(t, crate::check::Type::Array(_));
     matches!(
         ctx.expr_types.get(&e),
-        Some(t) if arr(t) || matches!(t, crate::check::Type::Nullable(inner) if arr(inner))
+        Some(t) if arr(t) || matches!(t, crate::check::Type::Nullable(inner, _) if arr(inner))
     ) && ctx.locals.get(n).is_some_and(|l| l.ty == Type::I64)
 }
 

@@ -28,12 +28,12 @@ pub(crate) fn try_lower(
     let (obj, name) = (*obj, name.clone());
     let object_recv = match ctx.expr_types.get(&obj) {
         Some(T::Struct(_)) => true,
-        Some(T::Nullable(t)) => matches!(**t, T::Struct(_)),
+        Some(T::Nullable(t, _)) => matches!(**t, T::Struct(_)),
         _ => false,
     };
     if !object_recv
         && (ctx.ast.iface_slots.is_empty()
-            || !matches!(ctx.expr_types.get(&obj), Some(T::Nullable(_))))
+            || !matches!(ctx.expr_types.get(&obj), Some(T::Nullable(_, _))))
     {
         return None;
     }

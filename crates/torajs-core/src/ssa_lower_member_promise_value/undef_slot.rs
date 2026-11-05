@@ -23,7 +23,7 @@ pub(crate) fn undef_cell_slot(
     let Some(check_mod::Type::Promise(t)) = ctx.expr_types.get(&obj) else {
         return None;
     };
-    if !matches!(**t, check_mod::Type::Nullable(_)) {
+    if !matches!(**t, check_mod::Type::Nullable(_, _)) {
         return None;
     }
     let ty = *inner?;

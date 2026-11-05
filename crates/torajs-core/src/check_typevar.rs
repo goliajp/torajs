@@ -39,10 +39,7 @@ pub(crate) fn unify_typevar(
             // A fn value that may be null (`c ? f : null`) is the same
             // value with the null pointer beside it: its arms reach the
             // generic in both reprs just the same.
-            let fn_value = match concrete {
-                Type::Nullable(inner) => matches!(**inner, Type::Function(..)),
-                other => matches!(other, Type::Function(..)),
-            };
+            let fn_value = matches!(concrete.non_nullish(), Type::Function(..));
             let concrete = if fn_value { &Type::Any } else { concrete };
             if let Some(existing) = subst.get(name) {
                 // `any` absorbs in inference, in BOTH directions (TS
@@ -172,11 +169,11 @@ pub(crate) fn unify_typevar(
             }
             Ok(())
         }
-        (Type::Nullable(p), Type::Nullable(a)) => unify_typevar(p, a, subst, parents),
+        (Type::Nullable(p, _), Type::Nullable(a, _)) => unify_typevar(p, a, subst, parents),
         // `null` and `undefined` inhabit a nullable slot and bind nothing;
         // any other value fits as its inner type does
-        (Type::Nullable(_), Type::Null | Type::Undefined) => Ok(()),
-        (Type::Nullable(p), actual) => unify_typevar(p, actual, subst, parents),
+        (Type::Nullable(_, _), Type::Null | Type::Undefined) => Ok(()),
+        (Type::Nullable(p, _), actual) => unify_typevar(p, actual, subst, parents),
         // a dictionary pattern reads its key and value types off a
         // dictionary, an object type (string-named properties, those
         // the key covers) or an array (index keys)
@@ -244,7 +241,7 @@ pub(crate) fn typevar_appears_in(ty: &Type, name: &str) -> bool {
             args.iter().any(|t| typevar_appears_in(t, name)) || typevar_appears_in(ret, name)
         }
         Type::Struct(fields) => fields.iter().any(|(_, t)| typevar_appears_in(t, name)),
-        Type::Nullable(inner) => typevar_appears_in(inner, name),
+        Type::Nullable(inner, _) => typevar_appears_in(inner, name),
         _ => false,
     }
 }
@@ -256,9 +253,10 @@ pub(crate) fn bind_unbound_to_any(ty: &Type, subst: &mut HashMap<String, Type>) 
         Type::TypeVar(n) => {
             subst.entry(n.clone()).or_insert(Type::Any);
         }
-        Type::Array(inner) | Type::MapIter(inner) | Type::Nullable(inner) | Type::Rest(inner) => {
-            bind_unbound_to_any(inner, subst)
-        }
+        Type::Array(inner)
+        | Type::MapIter(inner)
+        | Type::Nullable(inner, _)
+        | Type::Rest(inner) => bind_unbound_to_any(inner, subst),
         Type::Map(k, v) | Type::Dict(k, v) => {
             bind_unbound_to_any(k, subst);
             bind_unbound_to_any(v, subst);

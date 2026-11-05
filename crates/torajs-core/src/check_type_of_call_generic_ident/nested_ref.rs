@@ -32,7 +32,7 @@ pub(super) fn open_pair(
 fn has_generic_ref(ty: &Type) -> bool {
     match ty {
         Type::ClassRef(n) => n.contains('<'),
-        Type::Array(t) | Type::Nullable(t) => has_generic_ref(t),
+        Type::Array(t) | Type::Nullable(t, _) => has_generic_ref(t),
         Type::Struct(fields) => fields.iter().any(|(_, t)| has_generic_ref(t)),
         Type::Function(args, ret) => args.iter().any(has_generic_ref) || has_generic_ref(ret),
         _ => false,
@@ -77,9 +77,9 @@ fn open(
             let (p, a) = open(checker, type_params, p, a, open_classes);
             (Type::Array(Box::new(p)), Type::Array(Box::new(a)))
         }
-        (Type::Nullable(p), Type::Nullable(a)) => {
+        (Type::Nullable(p, pn), Type::Nullable(a, an)) => {
             let (p, a) = open(checker, type_params, p, a, open_classes);
-            (Type::Nullable(Box::new(p)), Type::Nullable(Box::new(a)))
+            (Type::nullable(p, *pn), Type::nullable(a, *an))
         }
         (Type::Struct(pf), Type::Struct(af)) if pf.len() == af.len() => {
             let mut ps = Vec::with_capacity(pf.len());

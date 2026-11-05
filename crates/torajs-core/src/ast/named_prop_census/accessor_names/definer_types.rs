@@ -10,7 +10,7 @@ pub(super) fn may_hold_definer(t: &crate::check::Type) -> bool {
         Type::Any | Type::Function(..) | Type::Object(_) | Type::TypeVar(_) | Type::Dict(..) => {
             true
         }
-        Type::Nullable(t) => may_hold_definer(t),
+        Type::Nullable(t, _) => may_hold_definer(t),
         Type::Union(ts) => ts.iter().any(may_hold_definer),
         _ => false,
     }
@@ -31,7 +31,7 @@ pub(super) fn may_spell_definer(t: &crate::check::Type) -> bool {
                 || s == super::integrity::SEAL
                 || s == super::integrity::PREVENT_EXTENSIONS
         }
-        Type::Nullable(t) => may_spell_definer(t),
+        Type::Nullable(t, _) => may_spell_definer(t),
         Type::Union(ts) => ts.iter().any(may_spell_definer),
         _ => false,
     }

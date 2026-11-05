@@ -30,7 +30,7 @@ pub(crate) fn receiver_iface(ctx: &LowerCtx<'_>, recv: ExprId) -> Option<String>
     // an optional chain or a narrowing has tested a nullable receiver
     // by the time its member is reached
     let ty = match ctx.expr_types.get(&recv)? {
-        crate::check::Type::Nullable(t) => t,
+        crate::check::Type::Nullable(t, _) => t,
         t => t,
     };
     let iface = slots.iface_of(ty)?;

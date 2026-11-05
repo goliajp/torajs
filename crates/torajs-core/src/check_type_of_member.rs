@@ -240,12 +240,12 @@ fn mistyped_read(
             Type::Number | Type::String | Type::Boolean | Type::Literal(_)
         )
     };
-    let scalar = scalar(ty) || matches!(ty, Type::Nullable(t) if scalar(t));
+    let scalar = scalar(ty) || matches!(ty, Type::Nullable(t, _) if scalar(t));
     if !scalar {
         return false;
     }
     let slot = crate::ast::named_prop_census::shadow_names::SlotKind::of_member(ty);
-    let optional_number = matches!(ty, Type::Nullable(n) if **n == Type::Number)
+    let optional_number = matches!(ty, Type::Nullable(n, _) if **n == Type::Number)
         && fields.optional().iter().any(|k| *k == *name);
     if optional_number {
         return false;

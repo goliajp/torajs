@@ -17,7 +17,7 @@
 //! (`check_type_of_fn`, `check_pipeline`) keep their import path.
 
 use crate::ast::Param;
-use crate::check::{GenericAliasMap, Type};
+use crate::check::{GenericAliasMap, Nullish, Type};
 use crate::check_type_ann::{resolve_type_ann_decl, resolve_type_ann_full};
 use std::collections::HashMap;
 
@@ -107,7 +107,7 @@ pub(crate) fn build_fn_type_full(
             };
             param_tys.push(Type::Rest(Box::new(elem)));
         } else {
-            param_tys.push(ty);
+            param_tys.push(caller_face(p, ty));
         }
     }
     let ret_ty = match return_type {
@@ -123,4 +123,48 @@ pub(crate) fn build_fn_type_full(
         },
     };
     Ok(Type::Function(param_tys, Box::new(ret_ty)))
+}
+
+/// A parameter's type as a caller sees it: a defaulted one also takes
+/// `undefined`, which binds its default (§10.2.11). A nullable slot
+/// spells that by admitting `undefined`; any other keeps its type, and
+/// the call fills the default in for an omitted argument.
+fn caller_face(p: &Param, ty: Type) -> Type {
+    match ty {
+        Type::Nullable(inner, admits) if p.default.is_some() => {
+            Type::Nullable(inner, admits.join(Nullish::Undefined))
+        }
+        ty => ty,
+    }
+}
+
+/// The type a body binds parameter `p` at, from the signature's `ty`.
+/// The signature spells a rest parameter as the `Rest(elem)` sentinel
+/// for call sites; the body's binding is the packed array (§10.2.1.3).
+/// A defaulted nullable parameter takes back the `undefined` its caller
+/// face added, unless its annotation admits it.
+pub(crate) fn body_param_ty(p: &Param, ty: &Type, aliases: &HashMap<String, Type>) -> Type {
+    match ty {
+        Type::Rest(elem) => Type::Array(elem.clone()),
+        Type::Nullable(inner, admits) if p.default.is_some() && !admits_undefined(p, aliases) => {
+            match admits.without(Nullish::Undefined) {
+                Some(left) => Type::Nullable(inner.clone(), left),
+                None => ty.clone(),
+            }
+        }
+        other => other.clone(),
+    }
+}
+
+/// Does `p`'s annotation admit `undefined`? An annotation the answer is
+/// not read off (a type variable, a generic alias) says it does, which
+/// keeps the signature's type.
+fn admits_undefined(p: &Param, aliases: &HashMap<String, Type>) -> bool {
+    let Some(ann) = p.type_ann.as_deref() else {
+        return true;
+    };
+    match crate::check_type_ann::nullish_marker(ann) {
+        Some((n, _)) => n.has_undefined(),
+        None => !matches!(aliases.get(ann), Some(Type::Nullable(_, n)) if !n.has_undefined()),
+    }
 }

@@ -123,7 +123,7 @@ pub(crate) fn try_match(
             // also refused every `g(...a)` on a declared rest
             // parameter: `apply_rest_args` spells that call
             // `Array.from(a)`.
-            if let Type::Nullable(inner) = &arg_ty
+            if let Type::Nullable(inner, _) = &arg_ty
                 && let Type::Array(elem) = &**inner
             {
                 return Some(Ok(Type::Array(elem.clone())));

@@ -36,7 +36,7 @@ pub(super) fn declared_join(
     value: ExprId,
     value_ty: Type,
 ) -> Type {
-    let fn_join = matches!(&value_ty, Type::Nullable(f) if matches!(**f, Type::Function(..)));
+    let fn_join = matches!(&value_ty, Type::Nullable(f, _) if matches!(**f, Type::Function(..)));
     if value_ty != Type::Any && !fn_join {
         return value_ty;
     }
@@ -59,7 +59,7 @@ pub(super) fn declared_join(
         return value_ty;
     }
     let (nullable, inner) = match to {
-        Type::Nullable(t) => (true, &**t),
+        Type::Nullable(t, _) => (true, &**t),
         t => (false, t),
     };
     let fn_slot = matches!(inner, Type::Function(..));
@@ -119,7 +119,7 @@ pub(super) fn declared_join(
 /// be retyped instead (`check_assign_target::twin_field`).
 fn twin_operands_fit(checker: &mut Checker, ast: &Ast, to: &Type, value: ExprId) {
     let inner = match to {
-        Type::Nullable(t) => &**t,
+        Type::Nullable(t, _) => &**t,
         t => t,
     };
     if let Type::ClassRef(c) = inner

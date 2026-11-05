@@ -233,7 +233,7 @@ fn lower_nullish_or_any_gate(
     );
     let is_any_shape = matches!(
         checker_ty0,
-        Some(CheckType::Any) | Some(CheckType::Nullable(_))
+        Some(CheckType::Any) | Some(CheckType::Nullable(_, _))
     );
     if !is_nullish_lit && !is_any_shape {
         return None;

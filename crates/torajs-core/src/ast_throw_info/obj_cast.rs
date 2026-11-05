@@ -152,7 +152,7 @@ pub(crate) fn lit_arg_casts_member(
 /// Whether a binding of checker type `t` is an object layout.
 pub(crate) fn object_ty(t: Option<&Type>) -> bool {
     match t {
-        Some(Type::Nullable(t)) => object_ty(Some(t)),
+        Some(Type::Nullable(t, _)) => object_ty(Some(t)),
         Some(Type::Struct(_) | Type::ClassRef(_)) => true,
         _ => false,
     }
@@ -316,7 +316,7 @@ pub(crate) fn names_type_param(ann: &str, params: &[String]) -> bool {
 pub(crate) fn class_of(expr_types: &HashMap<ExprId, Type>, e: ExprId) -> Option<String> {
     match expr_types.get(&e)? {
         Type::ClassRef(c) => Some(c.clone()),
-        Type::Nullable(t) => match &**t {
+        Type::Nullable(t, _) => match &**t {
             Type::ClassRef(c) => Some(c.clone()),
             _ => None,
         },

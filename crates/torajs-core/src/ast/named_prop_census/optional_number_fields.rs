@@ -45,13 +45,13 @@ fn walk(t: &Type, out: &mut HashSet<PropKey>, optional: &mut bool) {
         Type::Struct(fs) => {
             *optional |= !fs.optional().is_empty();
             for (k, ft) in fs.iter() {
-                if fs.is_optional(k) && matches!(ft, Type::Nullable(n) if **n == Type::Number) {
+                if fs.is_optional(k) && matches!(ft, Type::Nullable(n, _) if **n == Type::Number) {
                     out.insert(k.clone());
                 }
                 walk(ft, out, optional);
             }
         }
-        Type::Array(t) | Type::Nullable(t) | Type::Promise(t) | Type::Rest(t) => {
+        Type::Array(t) | Type::Nullable(t, _) | Type::Promise(t) | Type::Rest(t) => {
             walk(t, out, optional)
         }
         Type::Map(k, v) => {

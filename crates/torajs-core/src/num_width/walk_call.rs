@@ -184,7 +184,7 @@ impl Analysis<'_> {
 fn may_be_fn(t: &crate::check::Type) -> bool {
     use crate::check::Type;
     match t {
-        Type::Nullable(t) => may_be_fn(t),
+        Type::Nullable(t, _) => may_be_fn(t),
         Type::Union(ts) => ts.iter().any(may_be_fn),
         Type::Number
         | Type::String

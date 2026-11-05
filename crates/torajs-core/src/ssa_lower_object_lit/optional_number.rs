@@ -25,7 +25,7 @@ pub(crate) fn optional_number_member(
     }
     let fields = match ctx.expr_types.get(&obj) {
         Some(CType::Struct(fs)) => Some(fs),
-        Some(CType::Nullable(inner)) => match &**inner {
+        Some(CType::Nullable(inner, _)) => match &**inner {
             CType::Struct(fs) => Some(fs),
             _ => None,
         },
@@ -33,7 +33,7 @@ pub(crate) fn optional_number_member(
     };
     match fields {
         Some(fs) => fs.iter().find(|(k, _)| *k == field).map(|(_, t)| match t {
-            CType::Nullable(n) => **n == CType::Number,
+            CType::Nullable(n, _) => **n == CType::Number,
             _ => false,
         }),
         // a class instance: the declaration's annotation

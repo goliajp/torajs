@@ -354,3 +354,134 @@ fn a_member_narrow_does_not_reach_into_a_closure() {
          return 0 }\n",
     );
 }
+
+#[test]
+fn a_test_rules_out_only_the_member_it_names() {
+    refused(
+        "function h(q: Node | null | undefined): number {\n\
+         if (q !== undefined) return g(q); return 0 }\n",
+    );
+    refused(
+        "function h(q: Node | null | undefined): number {\n\
+         if (q !== null) return g(q); return 0 }\n",
+    );
+    refused(
+        "function k(a: string[]): number { return a.length }\n\
+         function h(s: string): number {\n\
+         const m = /a/.exec(s); if (m !== undefined) return k(m); return 0 }\n",
+    );
+}
+
+#[test]
+fn a_slot_takes_only_the_nullish_members_it_admits() {
+    refused("let s: string | null = undefined;\n");
+    refused("function f(x?: Node): void {}\nf(null);\n");
+    refused("let p: Node | undefined = null;\n");
+    refused("type O = { f?: Node };\nconst o: O = {};\no.f = null;\n");
+}
+
+#[test]
+fn tests_that_rule_out_both_members_narrow_to_the_inner_type() {
+    for cond in [
+        "q !== null && q !== undefined",
+        "q !== undefined && q !== null",
+        "q != null",
+        "q != undefined",
+        "q",
+    ] {
+        accepted(&format!(
+            "function h(q: Node | null | undefined): number {{\n\
+             if ({cond}) return g(q); return 0 }}\n"
+        ));
+    }
+    accepted(
+        "function h(q: Node | null | undefined): number {\n\
+         if (q === null || q === undefined) return 0; return g(q) }\n",
+    );
+    accepted(
+        "function h(q: Node | null | undefined): number {\n\
+         if (q === undefined) return 0; if (q === null) return 1; return g(q) }\n",
+    );
+    accepted("function h(q: Node | null | undefined): number { return g(q ?? mk()) }\n");
+    accepted(
+        "function h(q: Node | undefined): number {\n\
+         if (q !== undefined) return g(q); return 0 }\n",
+    );
+}
+
+#[test]
+fn a_slot_takes_the_nullish_members_it_admits() {
+    accepted("function f(x?: Node): void {}\nf(undefined);\nf();\n");
+    accepted("let u: Node | undefined = undefined;\nlet n: Node | null = null;\n");
+    accepted("type O = { f?: Node };\nconst o: O = {};\no.f = undefined;\n");
+    accepted("let w: Node | null | undefined = null;\nw = undefined;\n");
+    accepted(
+        "function h(): number {\n\
+         const e = process.env.TORAJS_X; if (e !== undefined) return e.length; return 0 }\n",
+    );
+    // a binding that also admits undefined (as an uninitialized `let`
+    // does): the guard tests the value it stores, which does not
+    accepted(
+        "function k(): Node | null { return null }\n\
+         function h(): number { let m: Node | null | undefined; let s = 0;\n\
+         while ((m = k()) !== null) s += g(m); return s }\n",
+    );
+    accepted(
+        "function h(s: string): number {\n\
+         const m = /a/.exec(s); if (m !== null) return m.length; return 0 }\n",
+    );
+    accepted(
+        "function h(c: boolean): number {\n\
+         const v = c ? (): number => 1 : undefined; if (v !== undefined) return v(); return 0 }\n",
+    );
+}
+
+#[test]
+fn a_defaulted_nullable_parameter_takes_undefined_at_every_call() {
+    accepted(
+        "function d(x: Node | null = null): number { if (x !== null) return g(x); return 0 }\n\
+         function h(u: Node | undefined): number { return d(u) }\n\
+         const f = d; f(undefined);\n\
+         function use(cb: (x?: Node | null) => number): number { return cb() }\n\
+         function use2(cb: (x: Node | null) => number): number { return cb(null) }\n\
+         use(d); use2(d);\n",
+    );
+    // the body binds the declared type
+    refused("function d(x: Node | null = null): number { x = undefined; return 0 }\n");
+}
+
+#[test]
+fn an_assignment_narrows_to_the_members_it_stores() {
+    accepted(
+        "function k(): Node | null { return null }\n\
+         function h(): number { let m: Node | null | undefined = undefined;\n\
+         m = k(); if (m !== null) return g(m); return 0 }\n\
+         function h2(c: boolean): number { let x: Node | null | undefined;\n\
+         if (c) x = mk(); else x = null; if (x !== null) return g(x); return 0 }\n\
+         function h3(c: boolean): number { let y: Node | null | undefined = null;\n\
+         if (c) { y = mk() } if (y !== null) return g(y); return 0 }\n",
+    );
+    refused(
+        "function h(c: boolean): number { let y: Node | null | undefined = null;\n\
+         if (c) { y = undefined } if (y !== null) return g(y); return 0 }\n",
+    );
+}
+
+#[test]
+fn later_tests_narrow_from_the_ones_in_force() {
+    accepted(
+        "function h(q: Node | null | undefined): number {\n\
+         if (q === undefined) return 0; if (q === null) q = mk(); q = undefined; return 1 }\n",
+    );
+    accepted(
+        "type O = { f: Node | null | undefined };\n\
+         function h(o: O): number { if (o.f === undefined) return 0;\n\
+         if (o.f === null) return 1; return g(o.f) }\n\
+         function h2(o: O): number { if (o.f !== undefined) { if (o.f !== null) return g(o.f) }\n\
+         return 0 }\n",
+    );
+    refused(
+        "type O = { f: Node | null | undefined };\n\
+         function h(o: O): number { if (o.f === undefined) return 0; return g(o.f) }\n",
+    );
+}

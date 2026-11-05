@@ -22,7 +22,7 @@ impl Checker {
         let mut bindings = Vec::new();
         for (d, scope) in self.scopes.iter().enumerate() {
             for (n, info) in scope {
-                if matches!(info.ty, Type::Nullable(_)) || info.flow_declared.is_some() {
+                if matches!(info.ty, Type::Nullable(_, _)) || info.flow_declared.is_some() {
                     bindings.push(((d, n.clone()), info.ty.clone()));
                 }
             }
@@ -64,9 +64,13 @@ impl Checker {
                 let joined = match other.get(k) {
                     None => t.clone(),
                     Some(u) if u == t => t.clone(),
-                    Some(u) if matches!(u, Type::Nullable(_)) => u.clone(),
+                    // possibly either side's nullish members
+                    Some(Type::Nullable(ui, un)) => match t {
+                        Type::Nullable(_, tn) => Type::Nullable(ui.clone(), un.join(*tn)),
+                        _ => Type::Nullable(ui.clone(), *un),
+                    },
                     Some(u) => match (t, self.scopes.get(k.0).and_then(|s| s.get(&k.1))) {
-                        (Type::Nullable(_), _) => t.clone(),
+                        (Type::Nullable(_, _), _) => t.clone(),
                         (
                             _,
                             Some(LocalInfo {
@@ -112,7 +116,7 @@ impl Checker {
                     continue;
                 }
             }
-            if matches!(t, Type::Nullable(_)) && !matches!(info.ty, Type::Nullable(_)) {
+            if matches!(t, Type::Nullable(_, _)) && !matches!(info.ty, Type::Nullable(_, _)) {
                 info.ty = t.clone();
             }
         }

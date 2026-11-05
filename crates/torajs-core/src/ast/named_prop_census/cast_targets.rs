@@ -297,7 +297,7 @@ impl<'a> Census<'a> {
             },
             Expr::Member { obj, name } => {
                 let mut t = self.expr_types.get(obj);
-                while let Some(Type::Nullable(inner)) = t {
+                while let Some(Type::Nullable(inner, _)) = t {
                     t = Some(inner);
                 }
                 match t {
@@ -342,7 +342,7 @@ impl<'a> Census<'a> {
                 self.optional |= !fs.optional().is_empty();
                 for (k, ft) in fs.iter() {
                     if fs.is_optional(k)
-                        && matches!(ft, Type::Nullable(n) if **n == Type::Number)
+                        && matches!(ft, Type::Nullable(n, _) if **n == Type::Number)
                         && let Some(k) = k.as_wtf8().as_str()
                     {
                         self.out.insert(k.to_string());
@@ -351,7 +351,7 @@ impl<'a> Census<'a> {
                 }
             }
             Type::ClassRef(name) => self.class(name),
-            Type::Array(t) | Type::Nullable(t) => self.ty(t),
+            Type::Array(t) | Type::Nullable(t, _) => self.ty(t),
             Type::Union(ts) => {
                 for t in ts {
                     self.ty(t);

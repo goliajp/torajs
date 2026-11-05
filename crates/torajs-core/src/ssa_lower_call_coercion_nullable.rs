@@ -23,7 +23,7 @@ use crate::ssa_lower::LowerCtx;
 pub(crate) fn is_nullable_ptr(ctx: &LowerCtx<'_>, arg_eid: ExprId, arg_ty: &Type) -> bool {
     (matches!(
         ctx.expr_types.get(&arg_eid),
-        Some(crate::check::Type::Nullable(_))
+        Some(crate::check::Type::Nullable(_, _))
     ) || may_hold_undef_cell(ctx, arg_eid))
         && matches!(
             arg_ty,

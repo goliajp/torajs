@@ -146,11 +146,11 @@ fn pair(to: &Type, from: &Type, structs: Option<&HashMap<String, Type>>, flags: 
             flags.into_object |= mentions(to, &object_like);
         }
         (T::Array(t), T::Array(f))
-        | (T::Nullable(t), T::Nullable(f))
+        | (T::Nullable(t, _), T::Nullable(f, _))
         | (T::Promise(t), T::Promise(f))
         | (T::MapIter(t), T::MapIter(f)) => pair(t, f, structs, flags),
-        (T::Nullable(t), f) => pair(t, f, structs, flags),
-        (t, T::Nullable(f)) => pair(t, f, structs, flags),
+        (T::Nullable(t, _), f) => pair(t, f, structs, flags),
+        (t, T::Nullable(f, _)) => pair(t, f, structs, flags),
         (T::Map(k, v), T::Map(fk, fv)) | (T::Dict(k, v), T::Dict(fk, fv)) => {
             pair(k, fk, structs, flags);
             pair(v, fv, structs, flags);
@@ -244,7 +244,7 @@ fn mentions(t: &Type, hit: &dyn Fn(&Type) -> bool) -> bool {
         || match t {
             Type::Map(k, v) | Type::Dict(k, v) => mentions(k, hit) || mentions(v, hit),
             Type::MapIter(i) | Type::Rest(i) | Type::Array(i) => mentions(i, hit),
-            Type::Nullable(i) | Type::Promise(i) => mentions(i, hit),
+            Type::Nullable(i, _) | Type::Promise(i) => mentions(i, hit),
             Type::Function(ps, r) => ps.iter().any(|p| mentions(p, hit)) || mentions(r, hit),
             Type::Struct(fs) => fs.iter().any(|(_, t)| mentions(t, hit)),
             Type::Union(ts) => ts.iter().any(|t| mentions(t, hit)),

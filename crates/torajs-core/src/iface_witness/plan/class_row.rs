@@ -4,6 +4,7 @@
 use super::super::{get_face, has_face, set_face};
 use super::{Body, Decls, Member, MemberKind, Row};
 use crate::ast::Ast;
+use crate::check::Nullish;
 
 /// How a class's declared members match the interface's.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -201,13 +202,19 @@ fn method_body(
     {
         return None;
     }
+    // the body's parameter may admit more nullish members than the
+    // interface passes, its return fewer than the interface reads: the
+    // thunk hands its own values on as they are
+    let wider = |(w, n): (Nullish, Nullish)| w.covers(n);
     for (p, want) in own.iter().zip(params) {
-        if !eq.same(p.type_ann.as_deref()?, want) {
+        let p = p.type_ann.as_deref()?;
+        if !eq.same(p, want) && !eq.same_but_members(p, want).is_some_and(wider) {
             return None;
         }
     }
     let r = r.map(str::trim).filter(|s| !s.is_empty()).unwrap_or("void");
-    if !(ret == "void" || r == "any" || eq.same(r, ret)) {
+    let ret_fits = eq.same(r, ret) || eq.same_but_members(ret, r).is_some_and(wider);
+    if !(ret == "void" || r == "any" || ret_fits) {
         return None;
     }
     // the row is only ever reached from an instance of exactly this

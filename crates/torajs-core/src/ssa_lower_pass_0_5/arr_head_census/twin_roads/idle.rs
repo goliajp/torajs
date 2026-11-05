@@ -253,7 +253,7 @@ fn mark_tree(ast: &Ast, e: ExprId, k: u32, owner: &mut [u32]) {
 fn may_hold_twinned(ast: &Ast, t: Option<&Type>, classes: &[&str]) -> bool {
     match t {
         Some(Type::ClassRef(c)) => classes.iter().any(|k| descends(ast, k, c)),
-        Some(Type::Nullable(t)) => may_hold_twinned(ast, Some(t), classes),
+        Some(Type::Nullable(t, _)) => may_hold_twinned(ast, Some(t), classes),
         t => !super::never_an_instance(t),
     }
 }
@@ -277,7 +277,7 @@ pub(super) fn descends(ast: &Ast, k: &str, c: &str) -> bool {
 fn class_receiver(t: Option<&Type>) -> bool {
     match t {
         Some(Type::ClassRef(_) | Type::Struct(_)) => true,
-        Some(Type::Nullable(t)) => class_receiver(Some(t)),
+        Some(Type::Nullable(t, _)) => class_receiver(Some(t)),
         _ => false,
     }
 }

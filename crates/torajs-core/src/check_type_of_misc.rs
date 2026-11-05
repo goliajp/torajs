@@ -132,7 +132,7 @@ pub(crate) fn check_nullish(
         return Ok(Type::Any);
     }
     let lhs_inner = match &lhs_ty {
-        Type::Nullable(inner) => Some((**inner).clone()),
+        Type::Nullable(inner, _) => Some((**inner).clone()),
         Type::Null => None,
         Type::Undefined => None,
         other => {
@@ -149,7 +149,7 @@ pub(crate) fn check_nullish(
     if rhs_ty == inner {
         return Ok(inner);
     }
-    if let Type::Nullable(rhs_inner) = &rhs_ty
+    if let Type::Nullable(rhs_inner, _) = &rhs_ty
         && **rhs_inner == inner
     {
         return Ok(rhs_ty);
@@ -160,7 +160,7 @@ pub(crate) fn check_nullish(
     // `Nullable` rhs unwraps first: the lhs already answers the
     // non-null side, so the join is over what each side can BE.
     let rhs_core = match &rhs_ty {
-        Type::Nullable(i) => (**i).clone(),
+        Type::Nullable(i, _) => (**i).clone(),
         other => other.clone(),
     };
     if let Some(joined) = crate::check_type_compare::class_join(ast, &inner, &rhs_core) {
@@ -176,16 +176,16 @@ pub(crate) fn check_nullish(
     //
     // One of them the lattice CAN spell, so it stays typed rather
     // than being handed to the any lane: a `null` rhs makes the
-    // result `T | null`, which is `Nullable(inner)` — the same
-    // pointer-shaped slot, so the lowering is unchanged.
+    // result `T | null`, the same slot as T, so the lowering is
+    // unchanged.
     //
-    // An `undefined` rhs is NOT the same case, even though the
-    // lattice would accept the same spelling for it: `Nullable`
-    // collapses null and undefined into one pointer slot, so the
-    // answer to `o ?? undefined` came back as `null`. It goes to the
-    // any lane below, where the box keeps the two apart by tag.
+    // An `undefined` rhs is NOT the same case, even though the type
+    // `T | undefined` exists: typed that way, the lowering of the
+    // operator answers `null` for `o ?? undefined` on a nullish `o`
+    // (and `null` for a `number | null` one). It goes to the any lane
+    // below, where the box keeps the two apart by tag.
     if matches!(rhs_ty, Type::Null) {
-        return Ok(Type::Nullable(Box::new(inner)));
+        return Ok(Type::Nullable(Box::new(inner), crate::check::Nullish::Null));
     }
     // Everything else is a union with no name here. `Any` is its
     // narrowest sound supertype in this lattice, and the lowering
@@ -213,9 +213,9 @@ pub(crate) fn check_opt_chain(
     // `member_type` calls rather than inside it.
     let lenient = ast.index_spelled_props.contains(&eid);
     match &obj_ty {
-        Type::Nullable(_) => {
+        Type::Nullable(_, _) => {
             let inner_obj_ty = match &obj_ty {
-                Type::Nullable(inner) => (**inner).clone(),
+                Type::Nullable(inner, _) => (**inner).clone(),
                 _ => obj_ty.clone(),
             };
             if let Err(e) = checker.member_type(&inner_obj_ty, name)
@@ -254,7 +254,7 @@ pub(crate) fn check_opt_index(
 ) -> Result<Type, String> {
     let obj_ty = checker.type_of(ast, obj)?;
     match &obj_ty {
-        Type::Nullable(_) | Type::Null | Type::Undefined | Type::Any => {
+        Type::Nullable(_, _) | Type::Null | Type::Undefined | Type::Any => {
             let _ = checker.type_of(ast, index)?;
             Ok(Type::Any)
         }
@@ -279,7 +279,7 @@ pub(crate) fn check_opt_call(
 ) -> Result<Type, String> {
     let callee_ty = checker.type_of(ast, callee)?;
     match &callee_ty {
-        Type::Nullable(_) | Type::Null | Type::Undefined | Type::Any => {
+        Type::Nullable(_, _) | Type::Null | Type::Undefined | Type::Any => {
             crate::check_type_of_call::check_opt_args(checker, ast, eid, callee, &callee_ty, args)?;
             Ok(Type::Any)
         }
@@ -365,7 +365,7 @@ pub(crate) fn check_as(
     let inner_ty = checker.type_of(ast, expr)?;
     if ty_ann == "__nonnull__" {
         return Ok(match inner_ty {
-            Type::Nullable(inner) => (*inner).clone(),
+            Type::Nullable(inner, _) => (*inner).clone(),
             other => other,
         });
     }

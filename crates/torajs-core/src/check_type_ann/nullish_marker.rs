@@ -2,41 +2,7 @@
 //! `T | undefined` and `T | null | undefined` with, and their readers
 //! and writers.
 
-/// Which nullish members a `T | null` / `T | undefined` annotation
-/// admits besides `T`. The parser spells the three cases apart
-/// (`__null(T)`, `__undef(T)`, `__nullish(T)`); `null | undefined`
-/// with no other member is `__nullish(never)`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Nullish {
-    Null,
-    Undefined,
-    Both,
-}
-
-impl Nullish {
-    /// The marker's opening text, parenthesis included.
-    pub(crate) const fn marker(self) -> &'static str {
-        match self {
-            Nullish::Null => "__null(",
-            Nullish::Undefined => "__undef(",
-            Nullish::Both => "__nullish(",
-        }
-    }
-
-    /// The members either side admits.
-    pub(crate) fn join(self, other: Nullish) -> Nullish {
-        if self == other { self } else { Nullish::Both }
-    }
-
-    /// The annotations of the members admitted.
-    pub(crate) const fn members(self) -> &'static [&'static str] {
-        match self {
-            Nullish::Null => &["null"],
-            Nullish::Undefined => &["undefined"],
-            Nullish::Both => &["null", "undefined"],
-        }
-    }
-}
+pub(crate) use crate::check::Nullish;
 
 /// Which nullish members `ann` admits and the text after the marker's
 /// opening parenthesis (closing parenthesis included), when `ann`

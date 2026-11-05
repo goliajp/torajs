@@ -204,7 +204,7 @@ fn check_add(l: Type, r: Type) -> Result<Type, String> {
 /// `string | undefined` / `string | null` — the union whose two faces
 /// answer different operators.
 fn nullable_str(t: &Type) -> bool {
-    matches!(t, Type::Nullable(inner) if **inner == Type::String)
+    matches!(t, Type::Nullable(inner, _) if **inner == Type::String)
 }
 
 /// One side is an object, and the other is one the numeric lanes can

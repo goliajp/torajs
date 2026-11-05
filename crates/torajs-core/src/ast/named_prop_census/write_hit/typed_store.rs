@@ -32,12 +32,12 @@ pub(super) fn hit(
 /// counts.
 fn number_field(ast: &Ast, expr_types: &HashMap<ExprId, Type>, obj: ExprId, name: &str) -> bool {
     let mut t = expr_types.get(&obj);
-    while let Some(Type::Nullable(inner)) = t {
+    while let Some(Type::Nullable(inner, _)) = t {
         t = Some(inner);
     }
     match t {
         Some(Type::Struct(fs)) => fs.iter().find(|(k, _)| *k == name).is_none_or(|(_, t)| {
-            matches!(t, Type::Number) || matches!(t, Type::Nullable(n) if **n == Type::Number)
+            matches!(t, Type::Number) || matches!(t, Type::Nullable(n, _) if **n == Type::Number)
         }),
         _ => crate::ast_throw_info::class_field_ann(ast, expr_types, obj, name)
             .is_none_or(|a| crate::check_type_ann::strip_nullish(&a) == "number"),

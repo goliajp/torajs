@@ -37,7 +37,7 @@ pub(crate) fn substitute_typevars(ty: &Type, subst: &HashMap<String, Type>) -> T
             Type::Struct(fields.map_types_ref(|t| substitute_typevars(t, subst)))
         }
         Type::Rest(inner) => Type::Rest(Box::new(substitute_typevars(inner, subst))),
-        Type::Nullable(inner) => Type::Nullable(Box::new(substitute_typevars(inner, subst))),
+        Type::Nullable(inner, n) => Type::Nullable(Box::new(substitute_typevars(inner, subst)), *n),
         Type::Promise(inner) => Type::Promise(Box::new(substitute_typevars(inner, subst))),
         // Blade 3 (RFC 20260815-generic-nominal-identity) — a nominal
         // generic-class reference carries its type params INSIDE the

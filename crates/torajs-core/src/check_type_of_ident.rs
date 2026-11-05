@@ -263,7 +263,7 @@ fn held_face(
     ty: Type,
 ) -> Type {
     let by_name = match &ty {
-        Type::Nullable(t) => matches!(**t, Type::ClassRef(_) | Type::Function(..)),
+        Type::Nullable(t, _) => matches!(**t, Type::ClassRef(_) | Type::Function(..)),
         t => matches!(t, Type::ClassRef(_) | Type::Function(..)),
     };
     if held && (by_name || !checker.held_any.is_receiver(ast, eid)) {

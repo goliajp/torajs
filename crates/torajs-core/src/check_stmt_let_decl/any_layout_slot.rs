@@ -115,7 +115,7 @@ pub(crate) fn holds_any(
     widened: bool,
 ) -> bool {
     let inner = match ty {
-        T::Nullable(t) => t,
+        T::Nullable(t, _) => t,
         t => t,
     };
     matches!(inner, T::Struct(_) | T::ClassRef(_) | T::Function(..))

@@ -119,7 +119,7 @@ impl<'a> Analysis<'a> {
         }
         let el = match self.expr_types.get(&recv) {
             Some(Type::Array(el)) => el,
-            Some(Type::Nullable(t)) => match &**t {
+            Some(Type::Nullable(t, _)) => match &**t {
                 Type::Array(el) => el,
                 _ => return,
             },

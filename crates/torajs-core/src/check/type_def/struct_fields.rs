@@ -116,9 +116,9 @@ impl Type {
                 })
             }),
             (Type::Array(t), Type::Array(f))
-            | (Type::Nullable(t), Type::Nullable(f))
+            | (Type::Nullable(t, _), Type::Nullable(f, _))
             | (Type::Promise(t), Type::Promise(f)) => Type::optional_into_required(t, f),
-            (Type::Nullable(t), f) => Type::optional_into_required(t, f),
+            (Type::Nullable(t, _), f) => Type::optional_into_required(t, f),
             _ => false,
         }
     }
@@ -202,7 +202,7 @@ mod tests {
         assert!(!Type::optional_into_required(&nest(&opt), &nest(&req)));
         let arr = |t: &Type| Type::Array(Box::new(t.clone()));
         assert!(Type::optional_into_required(&arr(&req), &arr(&opt)));
-        let nullable = Type::Nullable(Box::new(req.clone()));
+        let nullable = Type::Nullable(Box::new(req.clone()), crate::check::Nullish::Both);
         assert!(Type::optional_into_required(&nest(&nullable), &nest(&opt)));
     }
 }

@@ -108,7 +108,7 @@ fn site_error(c: &Checker, site: &DictSite) -> Option<String> {
         let fits = |ty: &Type| {
             let ty = match ty {
                 // an optional member may be absent, which fits any value type
-                Type::Nullable(t) => t,
+                Type::Nullable(t, _) => t,
                 t => t,
             };
             is_assignable_to(&value, ty)

@@ -16,7 +16,7 @@ impl<'a, 'b> State<'a, 'b> {
             return self.string_live(e, visiting);
         }
         // a nullable field read a discriminant test proved live
-        if matches!(ty, Some(Type::Nullable(_))) && self.disc_live(e, visiting) {
+        if matches!(ty, Some(Type::Nullable(_, _))) && self.disc_live(e, visiting) {
             return true;
         }
         if ty.is_some_and(|t| !pointer_shaped(t)) {

@@ -209,7 +209,7 @@ fn recv_unproven<'a>(t: &'a Type, live: &mut impl FnMut(&'a str) -> bool) -> boo
     match t {
         Type::Struct(_) | Type::TypeVar(_) => true,
         Type::ClassRef(c) => !live(c.split('<').next().unwrap_or(c)),
-        Type::Nullable(inner) => recv_unproven(inner, live),
+        Type::Nullable(inner, _) => recv_unproven(inner, live),
         Type::Union(ts) => ts.iter().any(|t| recv_unproven(t, live)),
         _ => false,
     }

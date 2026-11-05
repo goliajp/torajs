@@ -61,7 +61,7 @@ pub(crate) fn layout_carries_accessor(ty: &Type) -> bool {
                 || layout_carries_accessor(f)
         }),
         Type::Array(elem) => layout_carries_accessor(elem),
-        Type::Nullable(inner) => layout_carries_accessor(inner),
+        Type::Nullable(inner, _) => layout_carries_accessor(inner),
         _ => false,
     }
 }
@@ -106,7 +106,7 @@ fn project(ty: &Type) -> Type {
                 .collect(),
         ),
         Type::Array(elem) => Type::Array(Box::new(project(elem))),
-        Type::Nullable(inner) => Type::Nullable(Box::new(project(inner))),
+        Type::Nullable(inner, n) => Type::Nullable(Box::new(project(inner)), *n),
         other => other.clone(),
     }
 }

@@ -5,6 +5,7 @@
 //! fn-arg coercion, return-value compat) goes through this module.
 
 use crate::check::{GenericAliasMap, Type, resolve_class_ref};
+use crate::check_type_of_call_callback_subtype::member_matches;
 
 /// Subtyping rule for the `let x: T = init` shape and similar slots.
 /// Returns true iff a value of type `from` is assignable to a variable
@@ -89,11 +90,10 @@ fn deep_inner(
     }) {
         return fits;
     }
-    if let Type::Nullable(inner) = &to_r {
-        // P1.7 — `Nullable<T>` ≡ `T | null | undefined` per spec.
-        // Both null and undefined are valid in any Nullable<T> slot.
-        if matches!(from_r, Type::Null | Type::Undefined) {
-            return true;
+    if let Type::Nullable(inner, admits) = &to_r {
+        // `T | null` takes neither `undefined` nor `U | undefined`
+        if let Some(fits) = admits.fits(inner, &from_r) {
+            return fits;
         }
         let (to_inner, from_inner) = nullable_inners((to, inner), (from, &from_r));
         return is_assignable_to_deep(
@@ -190,10 +190,9 @@ fn shallow_inner(to: &Type, from: &Type) -> bool {
     {
         return true;
     }
-    if let Type::Nullable(inner) = to {
-        // P1.7 — `Nullable<T>` ≡ `T | null | undefined` per spec.
-        if matches!(from, Type::Null | Type::Undefined) {
-            return true;
+    if let Type::Nullable(inner, admits) = to {
+        if let Some(fits) = admits.fits(inner, from) {
+            return fits;
         }
         return is_assignable_to(inner, from);
     }
@@ -214,7 +213,7 @@ fn shallow_inner(to: &Type, from: &Type) -> bool {
         // what makes `b: Node` assign into a Nullable(Node) field.
         for (i, (n, t)) in to_fields.iter().enumerate() {
             let (fn_name, fn_ty) = &from_fields[i];
-            if fn_name != n || !is_assignable_to(t, fn_ty) {
+            if fn_name != n || !(is_assignable_to(t, fn_ty) || member_matches(t, fn_ty)) {
                 return false;
             }
         }

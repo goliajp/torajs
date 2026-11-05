@@ -22,7 +22,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::scope;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
-use crate::check::Type;
+use crate::check::{Nullish, Type};
 
 /// The declarations by initializer: the written annotation of each.
 pub(super) fn decls(ast: &Ast) -> HashMap<ExprId, Option<&str>> {
@@ -56,11 +56,22 @@ pub(super) fn admits(ann: Option<&str>, wider: &str) -> bool {
 }
 
 /// Record `ann` for `init` unless it holds that one or a wider one;
-/// true when it did.
+/// true when it did. Two asks for the same element that admit
+/// different nullish members take both.
 pub(super) fn ask(asks: &mut HashMap<ExprId, String>, init: ExprId, ann: String) -> bool {
-    let wider = match asks.get(&init) {
-        None => true,
-        Some(old) => ann == "any[]" && old != "any[]",
+    let key = crate::check_type_ann::nullish_key(&ann);
+    let (ann, wider) = match asks.get(&init) {
+        None => (ann, true),
+        Some(old)
+            if *old != ann && old != "any[]" && crate::check_type_ann::nullish_key(old) == key =>
+        {
+            let wider = *old != key;
+            (key, wider)
+        }
+        Some(old) => {
+            let wider = ann == "any[]" && old != "any[]";
+            (ann, wider)
+        }
     };
     if wider {
         asks.insert(init, ann);
@@ -138,7 +149,7 @@ enum Store {
 }
 
 /// The reads a refused check's `types` would take as `(T | null)[]`,
-/// with `T` and how each is stored.
+/// with the nullable element they take and how each is stored.
 fn wants(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<(ExprId, Type, Store)> {
     let mut out = Vec::new();
     for e in &ast.exprs {
@@ -151,12 +162,12 @@ fn wants(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<(ExprId, Type, Store)>
                     continue;
                 };
                 let nullish = |a: &ExprId| match types.get(a) {
-                    Some(Type::Null | Type::Undefined) => true,
-                    Some(Type::Nullable(t)) => **t == **el,
-                    _ => false,
+                    Some(t @ (Type::Null | Type::Undefined)) => Nullish::of_type(t),
+                    Some(Type::Nullable(t, n)) if **t == **el => Some(*n),
+                    _ => None,
                 };
-                if args.iter().any(nullish) {
-                    out.push((*obj, (**el).clone(), Store::Push));
+                if let Some(n) = args.iter().filter_map(nullish).reduce(Nullish::join) {
+                    out.push((*obj, Type::Nullable(el.clone(), n), Store::Push));
                 }
             }
             _ => {
@@ -165,15 +176,17 @@ fn wants(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<(ExprId, Type, Store)>
                 };
                 for (a, p) in args.iter().zip(params) {
                     if let (Some(Type::Array(el)), Type::Array(pel)) = (types.get(a), p)
-                        && matches!(&**pel, Type::Nullable(t) if **t == **el)
+                        && matches!(&**pel, Type::Nullable(t, _) if **t == **el)
                     {
-                        out.push((*a, (**el).clone(), Store::Param));
+                        out.push((*a, (**pel).clone(), Store::Param));
                     }
                 }
             }
         }
     }
-    out.retain(|(_, el, _)| matches!(el, Type::Number | Type::String | Type::Boolean));
+    out.retain(|(_, wide, _)| {
+        matches!(wide, Type::Nullable(el, _) if matches!(**el, Type::Number | Type::String | Type::Boolean))
+    });
     out
 }
 
@@ -217,10 +230,8 @@ pub(super) fn refused(
     let uses = scope::bindings(ast);
     let edges = alias_edges(ast, &decls, &uses);
     let mut grew = false;
-    for (read, el, store) in wants {
-        let ann = crate::check_type_to_ann::type_to_value_ann(&Type::Array(Box::new(
-            Type::Nullable(Box::new(el)),
-        )));
+    for (read, wide, store) in wants {
+        let ann = crate::check_type_to_ann::type_to_value_ann(&Type::Array(Box::new(wide)));
         let held = holders(read, &edges, &uses);
         let takes = |d: &ExprId| match (decls.get(d), store) {
             (Some(None), _) => true,

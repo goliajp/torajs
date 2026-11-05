@@ -152,7 +152,7 @@ impl<'a> Analysis<'a> {
         };
         let elem = match self.expr_types.get(&a0) {
             Some(Type::Array(el)) => Some((**el).clone()),
-            Some(Type::Nullable(t)) => match &**t {
+            Some(Type::Nullable(t, _)) => match &**t {
                 Type::Array(el) => Some((**el).clone()),
                 _ => None,
             },
@@ -265,6 +265,9 @@ fn holds_as_is(el: &crate::check::Type, t: &crate::check::Type) -> bool {
     use crate::check::Type;
     match t {
         Type::Any => !crate::check_type_of_call_array_push_unshift::boxes_any_into(el),
-        _ => t == el || matches!(el, Type::Nullable(inner) if **inner == *t || *t == Type::Null),
+        _ => {
+            t == el
+                || matches!(el, Type::Nullable(inner, n) if **inner == *t || *t == Type::Null && n.has_null())
+        }
     }
 }

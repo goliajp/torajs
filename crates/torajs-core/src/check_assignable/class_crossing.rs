@@ -147,7 +147,7 @@ pub(crate) fn methods_fit(
 fn class_leaf(mut t: &Type) -> bool {
     loop {
         match t {
-            Type::Array(i) | Type::Nullable(i) => t = i,
+            Type::Array(i) | Type::Nullable(i, _) => t = i,
             Type::ClassRef(_) => return true,
             _ => return false,
         }
@@ -156,10 +156,10 @@ fn class_leaf(mut t: &Type) -> bool {
 
 fn pair_methods_fit(to: &Type, from: &Type, class_structs: &HashMap<String, Type>) -> Option<bool> {
     match (to, from) {
-        (Type::Array(t), Type::Array(f)) | (Type::Nullable(t), Type::Nullable(f)) => {
+        (Type::Array(t), Type::Array(f)) | (Type::Nullable(t, _), Type::Nullable(f, _)) => {
             return methods_fit(t, f, class_structs);
         }
-        (Type::Nullable(t), f) => return methods_fit(t, f, class_structs),
+        (Type::Nullable(t, _), f) => return methods_fit(t, f, class_structs),
         _ => {}
     }
     if class_of(to)? == class_of(from)? {

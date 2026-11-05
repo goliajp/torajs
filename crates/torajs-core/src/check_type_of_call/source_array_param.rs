@@ -48,8 +48,8 @@ pub(super) fn face_view(
         .enumerate()
         .map(|(i, a)| {
             let (inner, optional) = match a {
-                Type::Nullable(x) => (&**x, true),
-                x => (x, false),
+                Type::Nullable(x, n) => (&**x, Some(*n)),
+                x => (x, None),
             };
             let fits = face_ps.get(i) == Some(&any_arr)
                 && matches!(inner, Type::Array(el)
@@ -59,10 +59,9 @@ pub(super) fn face_view(
                 return a.clone();
             }
             changed = true;
-            if optional {
-                Type::Nullable(Box::new(any_arr.clone()))
-            } else {
-                any_arr.clone()
+            match optional {
+                Some(n) => Type::Nullable(Box::new(any_arr.clone()), n),
+                None => any_arr.clone(),
             }
         })
         .collect();

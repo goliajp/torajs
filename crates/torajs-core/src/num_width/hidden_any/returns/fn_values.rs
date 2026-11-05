@@ -64,7 +64,7 @@ impl Graph<'_> {
         // before its stores, `undefined` for a callback left out)
         let callable = matches!(
             a.expr_types.get(&e),
-            None | Some(Type::Function(..) | Type::Any | Type::Nullable(_))
+            None | Some(Type::Function(..) | Type::Any | Type::Nullable(_, _))
         );
         if !callable || matches!(a.ast.get_expr(e), Expr::Uninit | Expr::Null) {
             return true;
@@ -136,7 +136,7 @@ fn scope_free(a: &Analysis<'_>, e: ExprId, out: &mut Vec<Node>) -> bool {
         _ => {
             return !matches!(
                 a.expr_types.get(&e),
-                None | Some(Type::Function(..) | Type::Any | Type::Nullable(_))
+                None | Some(Type::Function(..) | Type::Any | Type::Nullable(_, _))
             );
         }
     }
@@ -148,7 +148,7 @@ fn scope_free(a: &Analysis<'_>, e: ExprId, out: &mut Vec<Node>) -> bool {
 /// hands a function of another face is in the boxed-entry census.
 fn declared_face(a: &Analysis<'_>, e: ExprId, f: &str, p: &str) -> bool {
     let face = match a.expr_types.get(&e) {
-        Some(Type::Nullable(inner)) => inner.as_ref(),
+        Some(Type::Nullable(inner, _)) => inner.as_ref(),
         Some(t) => t,
         None => return false,
     };

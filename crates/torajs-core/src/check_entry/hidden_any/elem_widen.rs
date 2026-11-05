@@ -34,7 +34,7 @@ use crate::check_entry::{Refused, Round, check_round, collect_types_and_errors};
 mod elem_stores;
 mod flow;
 mod scope;
-use crate::check::Type;
+use crate::check::{Nullish, Type};
 
 /// Which arrays element stores widen when they hand them a value of
 /// another kind ([`elem_stores`]), and the arrays they did widen.
@@ -137,7 +137,7 @@ pub(super) fn extend(
         let w = if is_scalar(&elem) { w } else { Widen::Any };
         let ann = match w {
             Widen::Nullish => crate::check_type_to_ann::type_to_value_ann(&Type::Array(Box::new(
-                Type::Nullable(Box::new(elem)),
+                Type::Nullable(Box::new(elem), nullish_members(ast, types, &lits)),
             ))),
             Widen::Any => "any[]".to_string(),
         };
@@ -231,7 +231,7 @@ fn literal_elem(ast: &Ast, types: &HashMap<ExprId, Type>, init: ExprId) -> Optio
         (Expr::Array(elems), Some(Type::Array(el))) if !elems.is_empty() => match &**el {
             Type::Any => None,
             // the annotation this module gave it on an earlier round
-            Type::Nullable(inner) => Some((**inner).clone()),
+            Type::Nullable(inner, _) => Some((**inner).clone()),
             el => Some(el.clone()),
         },
         _ => None,
@@ -240,6 +240,19 @@ fn literal_elem(ast: &Ast, types: &HashMap<ExprId, Type>, init: ExprId) -> Optio
 
 fn is_scalar(t: &Type) -> bool {
     matches!(t, Type::Number | Type::String | Type::Boolean)
+}
+
+/// The nullish members the literals hold: a hole reads as `undefined`.
+fn nullish_members(ast: &Ast, types: &HashMap<ExprId, Type>, lits: &[&[ExprId]]) -> Nullish {
+    (lits.iter().flat_map(|l| l.iter()))
+        .filter_map(|e| match (ast.get_expr(*e), types.get(e)) {
+            (Expr::Elision, _) => Some(Nullish::Undefined),
+            (_, Some(Type::Nullable(_, n))) => Some(*n),
+            (_, Some(t)) => Nullish::of_type(t),
+            _ => None,
+        })
+        .reduce(Nullish::join)
+        .unwrap_or(Nullish::Both)
 }
 
 /// How far the literal `elems` widens the element type `elem`: `None`
@@ -256,7 +269,7 @@ fn widen(ast: &Ast, types: &HashMap<ExprId, Type>, elem: &Type, elems: &[ExprId]
             (Expr::Elision, _) => None,
             (_, Some(Type::Undefined)) if *elem == Type::Number => None,
             (_, Some(Type::Null | Type::Undefined)) => Some(Widen::Nullish),
-            (_, Some(Type::Nullable(inner))) if **inner == *elem => Some(Widen::Nullish),
+            (_, Some(Type::Nullable(inner, _))) if **inner == *elem => Some(Widen::Nullish),
             (_, Some(t)) if t.clone().lane() == *elem => None,
             _ => Some(Widen::Any),
         };

@@ -74,8 +74,7 @@ fn resolve_type_ann_inner(
         return resolve_type_ann_inner(rest, aliases, type_params, generic_aliases, in_flight)
             .map(|inner| Type::Array(Box::new(inner)));
     }
-    // Nullish marker produced by the parser for `T | null` /
-    // `T | undefined` / an optional member.
+    // A nullish marker (`__null(T)` / `__undef(T)` / `__nullish(T)`).
     //
     // `any` absorbs it. TypeScript folds a union with `any` into `any`
     // — checked against the tsc in this repo under `--strict`: for
@@ -90,18 +89,15 @@ fn resolve_type_ann_inner(
     // / `r[0]` were REFUSED — the any lane, which exists precisely so
     // that an unknown shape still compiles, was unreachable through
     // this spelling.
-    if let Some((_, rest)) = nullish_marker(name)
-        && let Some(inner) = rest.strip_suffix(')')
-    {
-        // `null | undefined` alone: the pair is the whole type
-        let inner = if inner == "never" { "null" } else { inner };
+    if let Some(((n, _), inner)) = nullish_marker(name).zip(nullish_inner(name)) {
         return resolve_type_ann_inner(inner, aliases, type_params, generic_aliases, in_flight)
             .map(|t| match t {
                 Type::Any => Type::Any,
-                // a union (or a nullable alias) absorbs the nullish
-                // pair itself: one canonical spelling per value set
-                t @ (Type::Union(_) | Type::Nullable(_)) => Type::union_of([t, Type::Null]),
-                other => Type::Nullable(Box::new(other)),
+                // a union (or a nullable alias, or the `never` of a bare
+                // `null | undefined`) absorbs the nullish members
+                // itself: one canonical spelling per value set
+                t @ (Type::Union(_) | Type::Nullable(..) | Type::Never) => n.union_with(t),
+                other => Type::Nullable(Box::new(other), n),
             });
     }
     if name == "null" {
@@ -286,7 +282,7 @@ pub(crate) fn str_or_arr_ann(
 fn struct_shaped(t: &Type) -> bool {
     match t {
         Type::Struct(_) | Type::ClassRef(_) => true,
-        Type::Nullable(inner) | Type::Array(inner) => struct_shaped(inner),
+        Type::Nullable(inner, _) | Type::Array(inner) => struct_shaped(inner),
         _ => false,
     }
 }

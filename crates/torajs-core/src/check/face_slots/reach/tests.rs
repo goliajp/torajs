@@ -25,8 +25,8 @@ fn accepted(body: &str) {
 const FACES: &str = "type F = (x: number) => number\ntype G = (x: number) => unknown\n\
      const fu: F | undefined = (x: number): number => x + 1\n";
 
-const RETURN: &str = "return type mismatch: function expects Nullable(Function([Number], Any)), \
-     got Nullable(Function([Number], Number))";
+const RETURN: &str = "return type mismatch: function expects Nullable(Function([Number], Any), Undefined), \
+     got Nullable(Function([Number], Number), Undefined)";
 
 #[test]
 fn a_return_a_call_names_rides_the_census() {

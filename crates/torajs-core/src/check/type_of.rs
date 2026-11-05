@@ -300,7 +300,7 @@ impl Checker {
              * the receiver for further `process.env.NAME` access. */
             (Type::Object("process"), "env") => Ok(Type::Object("env")),
             /* `process.env.NAME` — runtime getenv, Nullable<String>. */
-            (Type::Object("env"), _name) => Ok(Type::Nullable(Box::new(Type::String))),
+            (Type::Object("env"), _name) => Ok(Type::or_undefined(Type::String)),
             /* T-03 (v0.3.0) — process.{stdout, stderr, stdin} expose
              * their own Object so `.write` / `.read` resolve at the
              * Call type-check arm (see member-Call dispatch above). */

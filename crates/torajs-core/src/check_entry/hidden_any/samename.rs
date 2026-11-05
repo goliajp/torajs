@@ -262,7 +262,7 @@ fn mentions(t: &Type, tree: &HashSet<String>) -> bool {
 fn is_of(t: &Type, tree: &HashSet<String>) -> bool {
     match t {
         Type::ClassRef(c) => tree.contains(base(c)),
-        Type::Nullable(t) => is_of(t, tree),
+        Type::Nullable(t, _) => is_of(t, tree),
         _ => false,
     }
 }

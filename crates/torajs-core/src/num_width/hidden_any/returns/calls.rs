@@ -78,7 +78,7 @@ impl Graph<'_> {
                         }
                         Receiver::Unknown => true,
                     },
-                    recv @ Some(Type::ClassRef(_) | Type::Union(_) | Type::Nullable(_)) => {
+                    recv @ Some(Type::ClassRef(_) | Type::Union(_) | Type::Nullable(_, _)) => {
                         let at = from.len();
                         let hit = self.method_spelled_any(a, (recv, name), declared.as_ref(), from);
                         self.hands_on((sc.fn_name, read), &from[at..]);

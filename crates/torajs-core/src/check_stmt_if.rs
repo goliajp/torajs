@@ -36,9 +36,12 @@ use crate::check::{Checker, DiagPush, MovedSnapshot, Type, js_truthy_acceptable,
 use crate::check_assigns_to::{Guarded, Region, binding_hit, scan};
 use crate::check_stmt_while::member_region;
 
-/// A null narrow collected from a condition: binding, inner type,
-/// whether the then-branch is the narrowed one.
-type Narrow = Option<(String, Type, bool)>;
+mod after;
+use after::{holds, narrow_after_if};
+
+/// A null narrow collected from a condition: binding, narrowed type,
+/// whether the then-branch is the narrowed one, declared type.
+type Narrow = Option<(String, Type, bool, Type)>;
 
 /// Open the guard ledger for the branch `narrow` applies to (`on`
 /// names which branch that is) when the branch writes the binding
@@ -50,7 +53,7 @@ fn open_branch_guard(
     branch: &Stmt,
     on: bool,
 ) -> crate::check::GuardSave {
-    let (name, inner, polarity) = narrow.as_ref()?;
+    let (name, _, polarity, declared) = narrow.as_ref()?;
     let hit = binding_hit(ast, name);
     if *polarity != on
         || scan(
@@ -64,7 +67,7 @@ fn open_branch_guard(
     {
         return None;
     }
-    checker.open_guard(name, Type::Nullable(Box::new(inner.clone())))
+    checker.open_guard(name, declared.clone())
 }
 
 /// Put the member narrow a branch installed back to what it displaced,
@@ -74,16 +77,6 @@ fn settle_member_narrow(checker: &mut Checker, key: &(String, String), prev: Opt
     if checker.narrows.member.contains_key(key) {
         checker.restore_member_narrow(key, prev);
     }
-}
-
-/// Does the narrowed binding hold a non-null value at this point of
-/// the walk?
-fn holds(checker: &Checker, narrow: &Narrow) -> bool {
-    narrow.as_ref().is_some_and(|(n, _, _)| {
-        checker
-            .lookup(n)
-            .is_some_and(|i| !matches!(i.ty, Type::Nullable(_)))
-    })
 }
 
 pub(crate) fn check(
@@ -118,10 +111,14 @@ pub(crate) fn check(
         && !narrow
             .as_ref()
             .is_some_and(|n| checker.narrows.assign.contains_key(&n.0));
+    let entry_ty = narrow
+        .as_ref()
+        .and_then(|n| Some(checker.lookup(&n.0)?.ty.clone()));
+    let mut else_assigns = checker.assign_narrow_state();
     let then_union = union_narrow
         .as_ref()
         .and_then(|(n, t, _)| checker.apply_union_narrow(n, t.clone()));
-    let then_narrow = if let Some((name, inner, polarity)) = &narrow {
+    let then_narrow = if let Some((name, inner, polarity, _)) = &narrow {
         if *polarity {
             checker.apply_narrow(name, inner.clone())
         } else {
@@ -152,10 +149,11 @@ pub(crate) fn check(
     // if (q !== null) { … } q = null` refused the last line, because
     // `q` had been put back to the narrowed `Struct` after the flush
     // had already returned it to the union.
-    if let (Some((name, _, _)), Some(saved)) = (&narrow, then_narrow) {
+    if let (Some((name, ..)), Some(saved)) = (&narrow, then_narrow) {
         checker.restore_narrow(name, saved);
     }
     checker.close_guard(then_guard);
+    let then_assigns = checker.assign_narrow_state();
     // ut3 — assignment narrows minted inside the then-branch must
     // not leak into the else walk (only one branch executes).
     checker.flush_assign_narrows();
@@ -169,9 +167,11 @@ pub(crate) fn check(
     let then_post = checker.snapshot_moved();
     checker.restore_moved(&pre);
     let mut else_guards = guard_pre.clone();
-    let mut else_holds = narrow.as_ref().is_some_and(|(_, _, polarity)| !*polarity);
+    let mut else_holds = narrow
+        .as_ref()
+        .is_some_and(|(_, _, polarity, _)| !*polarity);
     let (else_div, else_post): (bool, Option<MovedSnapshot>) = if let Some(eb) = else_branch {
-        let else_narrow = if let Some((name, inner, polarity)) = &narrow {
+        let else_narrow = if let Some((name, inner, polarity, _)) = &narrow {
             if !*polarity {
                 checker.apply_narrow(name, inner.clone())
             } else {
@@ -198,10 +198,11 @@ pub(crate) fn check(
         if let (Some((name, _, _)), Some(saved)) = (&union_narrow, else_union) {
             checker.restore_narrow(name, saved);
         }
-        if let (Some((name, _, _)), Some(saved)) = (&narrow, else_narrow) {
+        if let (Some((name, ..)), Some(saved)) = (&narrow, else_narrow) {
             checker.restore_narrow(name, saved);
         }
         checker.close_guard(else_guard);
+        else_assigns = checker.assign_narrow_state();
         checker.flush_assign_narrows();
         if let (Some((key, _, _)), Some(prev)) = (&member_narrow, else_member) {
             settle_member_narrow(checker, key, prev);
@@ -242,23 +243,14 @@ pub(crate) fn check(
     {
         checker.apply_member_narrow(key, inner.clone());
     }
-    if let Some((name, inner, _)) = &narrow {
-        let falls_through = !(then_div && else_div);
-        if falls_through && (then_div || then_holds) && (else_div || else_holds) {
-            checker.apply_narrow(name, inner.clone());
-            // both branches fall through non-null: a narrow only an exit
-            // used to mint, and a later write may retire this one
-            if !then_div && !else_div && !narrowed_before && checker.guard_declared(name).is_none()
-            {
-                checker.set_flow_declared(name, Type::Nullable(Box::new(inner.clone())));
-            }
-        } else if (!then_div && !then_holds) || (else_branch.is_some() && !else_div && !else_holds)
-        {
-            // a branch that falls through left the binding possibly
-            // null, whatever narrow it entered the `if` with
-            checker.apply_narrow(name, Type::Nullable(Box::new(inner.clone())));
-        }
-    }
+    let ends = [
+        (!then_div).then_some(then_assigns),
+        (!else_div).then_some(else_assigns),
+    ];
+    checker.join_assign_narrows(&ends.into_iter().flatten().collect::<Vec<_>>());
+    let branches = [Some(then_branch), else_branch.as_deref()];
+    let ends = [then_div, else_div, then_holds, else_holds, narrowed_before];
+    narrow_after_if(checker, ast, &narrow, entry_ty, branches, ends);
     if let Some((name, t, e)) = &union_narrow {
         use crate::check::End;
         let then_end = checker.stmt_end(ast, then_branch);

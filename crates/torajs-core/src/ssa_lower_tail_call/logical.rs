@@ -72,7 +72,7 @@ pub(super) fn lower_short_circuit_return(ctx: &mut LowerCtx<'_>, eid: ExprId) ->
         Op::Nullish
             if !matches!(
                 left_ty,
-                Some(T::Nullable(_) | T::Null | T::Undefined | T::Any)
+                Some(T::Nullable(_, _) | T::Null | T::Undefined | T::Any)
             ) =>
         {
             return false;

@@ -57,7 +57,7 @@ fn wants(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<(ExprId, Type, Widen)>
             continue;
         };
         let (el, nullable) = match &**el {
-            Type::Nullable(t) => ((**t).clone(), true),
+            Type::Nullable(t, _) => ((**t).clone(), true),
             t => (t.clone(), false),
         };
         let scalar = is_scalar(&el);
@@ -70,7 +70,7 @@ fn wants(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<(ExprId, Type, Widen)>
                 _ if nullable || !scalar => None,
                 Some(Type::Undefined) if el == Type::Number => None,
                 Some(Type::Null | Type::Undefined) => Some(Widen::Nullish),
-                Some(Type::Nullable(t)) if **t == el => Some(Widen::Nullish),
+                Some(Type::Nullable(t, _)) if **t == el => Some(Widen::Nullish),
                 _ => None,
             })
             .max();
@@ -116,7 +116,7 @@ pub(super) fn extend(
         let ann = match w {
             Widen::Any => "any[]".to_string(),
             Widen::Nullish => crate::check_type_to_ann::type_to_value_ann(&Type::Array(Box::new(
-                Type::Nullable(Box::new(el)),
+                Type::Nullable(Box::new(el), crate::check::Nullish::Both),
             ))),
         };
         let held = flow::holders(read, &edges, &uses);
