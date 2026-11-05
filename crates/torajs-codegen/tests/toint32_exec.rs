@@ -8,7 +8,7 @@
 #![cfg(all(target_arch = "aarch64", any(target_os = "macos", target_os = "linux")))]
 
 use std::ffi::{c_int, c_void};
-use torajs_codegen::isa::{Arm64, Complete};
+use torajs_codegen::isa::Arm64;
 use torajs_core::ssa::{Function, InstKind, Operand, Terminator, Type};
 
 /// ToInt32: truncate, then reduce modulo 2^32 into the int32 range.

@@ -140,18 +140,19 @@ fn a_road_to_a_prototype_or_a_hierarchy_keeps_every_twin() {
 #[test]
 fn a_dropped_twin_column_points_at_the_reject_stub() {
     use crate::cmd_build_twin_rows::replacements;
+    use torajs_codegen::isa::Arm64;
     use torajs_link::format::MachO;
     let mut funcs = Vec::new();
     assert_eq!(
-        replacements::<MachO>(&[true, true], &mut funcs),
+        replacements::<MachO, Arm64>(&[true, true], &mut funcs),
         vec![None, None]
     );
     assert!(funcs.is_empty());
-    let got = replacements::<MachO>(&[true, false, false], &mut funcs);
+    let got = replacements::<MachO, Arm64>(&[true, false, false], &mut funcs);
     assert_eq!(got, vec![None, Some(0), Some(0)]);
     assert_eq!(funcs.len(), 1);
     assert_eq!(
         funcs[0].bytes,
-        crate::cmd_build_dispatch_stubs::reject_stub_body::<MachO>(59).0
+        crate::cmd_build_dispatch_stubs::reject_stub_body::<MachO, Arm64>(59).0
     );
 }

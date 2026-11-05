@@ -31,6 +31,14 @@ const MAIN_EXIT_CODE_SYM: &str = "__torajs_main_exit_code";
 /// and leaves with 1. Runtime lives in torajs-throw.
 pub(crate) const UNCAUGHT_EXIT_SYM: &str = "__torajs_uncaught_exit";
 
+/// Run the queued jobs with the throw held out of the slot, then the
+/// uncaught exit; never returns.
+const UNCAUGHT_END_SYM: &str = "__torajs_uncaught_end";
+
+/// The jobs half of [`UNCAUGHT_END_SYM`], for the teardown, which
+/// drops the top-level locals between it and the exit.
+const UNCAUGHT_RUN_JOBS_SYM: &str = "__torajs_uncaught_run_jobs";
+
 /// Declare the `__torajs_main_exit_code` /
 /// `__torajs_uncaught_exit` externs at module setup. Caller
 /// passes the module + fn_table being built; we register the
@@ -39,6 +47,8 @@ pub(crate) const UNCAUGHT_EXIT_SYM: &str = "__torajs_uncaught_exit";
 pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
     declare_intrinsic(module, fn_table, MAIN_EXIT_CODE_SYM, &[], Type::I32);
     declare_intrinsic(module, fn_table, UNCAUGHT_EXIT_SYM, &[], Type::Void);
+    declare_intrinsic(module, fn_table, UNCAUGHT_END_SYM, &[], Type::Void);
+    declare_intrinsic(module, fn_table, UNCAUGHT_RUN_JOBS_SYM, &[], Type::Void);
 }
 
 /// Emit `call __torajs_main_exit_code` and answer the exit-code
@@ -79,6 +89,60 @@ pub(crate) fn emit_exit(ctx: &mut LowerCtx, exit_code: crate::ssa::ValueId) {
     ctx.f.set_term(cb, Terminator::Unreachable);
 }
 
+/// The end of a throw that escaped every frame of `main`, once the
+/// for-ofs it leaves have closed: the module's evaluation rejects
+/// (§16.2.1.5.3), the queued jobs still run (§9.5) with the top-level
+/// locals alive and the throw held out of the slot, then the process
+/// leaves through the report. The host reports one error and ends
+/// there, as node does: a queueMicrotask job that throws reports its
+/// own error and ends the process from the job, and the rejections the
+/// jobs left unhandled are not swept.
+///
+/// Each site ends in its own call that does not return, the shape of
+/// the exit before the jobs ran: the queue runs inside the runtime
+/// (`__torajs_uncaught_end`), through the checkpoint the first queued
+/// job installed, so nothing is linked or run for a program that
+/// queues none. Under the teardown the locals drop after the jobs ran
+/// and before the report.
+pub(crate) fn emit_uncaught_end(ctx: &mut LowerCtx) {
+    if crate::ssa_lower_teardown::on() {
+        let run_jobs = ctx.fn_table[UNCAUGHT_RUN_JOBS_SYM];
+        let b = ctx.cur_block;
+        ctx.f.append_void(b, InstKind::Call(run_jobs, vec![]));
+        crate::ssa_lower_teardown::emit_local_drops(ctx);
+        emit_uncaught_exit(ctx);
+        return;
+    }
+    emit_leave(ctx, ctx.fn_table[UNCAUGHT_END_SYM]);
+}
+
+/// The throw check after the program end's drain: a job that threw
+/// there is uncaught, reported at once with no second drain, as the
+/// drain already stopped at a cleanup job that threw.
+pub(crate) fn emit_end_throw_check(ctx: &mut LowerCtx) {
+    let active = ctx.emit_throw_active_load();
+    let cmp = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::ICmp(IPred::Ne, Operand::Value(active), Operand::ConstI64(0)),
+        Type::Bool,
+        None,
+    );
+    let normal_blk = ctx.f.add_block();
+    let throw_blk = ctx.f.add_block();
+    ctx.f.set_term(
+        ctx.cur_block,
+        Terminator::CondBr {
+            cond: Operand::Value(cmp),
+            then_blk: throw_blk,
+            else_blk: normal_blk,
+        },
+    );
+    ctx.cur_block = throw_blk;
+    crate::ssa_lower_teardown::emit_local_drops(ctx);
+    emit_uncaught_exit(ctx);
+    ctx.cur_block = normal_blk;
+}
+
 /// Leave the process from a throw that escaped `main`:
 /// `call __torajs_uncaught_exit` (the report, then
 /// `__torajs_process_exit`), which never returns. The block ends in a
@@ -90,6 +154,11 @@ pub(crate) fn emit_uncaught_exit(ctx: &mut LowerCtx) {
         .fn_table
         .get(UNCAUGHT_EXIT_SYM)
         .expect("__torajs_uncaught_exit declared in module setup");
+    emit_leave(ctx, fid);
+}
+
+/// `call fid` of a runtime exit that does not return, closing the block.
+fn emit_leave(ctx: &mut LowerCtx, fid: FuncId) {
     let cb = ctx.cur_block;
     ctx.f.append_void(cb, InstKind::Call(fid, vec![]));
     ctx.f

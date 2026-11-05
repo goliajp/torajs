@@ -15,15 +15,15 @@ use crate::cmd_build_synthesize::{
     synthesize_obj_drop_sized,
 };
 use torajs_codegen::CompiledFunction;
-use torajs_codegen::ModuleFacts;
 use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::isa::Complete;
-use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_core::ssa::{FuncId, Module, THEN_TWINS_TABLE};
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{LinkConfig, UserLoops};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_link::resolve::SymTable;
+
+use crate::cmd_build_glue::Glue;
 
 /// Compile each SSA function to `I`'s machine code + per-fn reloc table.
 ///
@@ -44,11 +44,11 @@ use torajs_link::resolve::SymTable;
 /// so the link layer resolves through the archive symbol table
 /// (`___torajs_*` with Apple's `_` prefix). Mirrors how LLVM/clang
 /// distinguishes external declarations from internal definitions.
-fn compile_module_funcs<F: ObjectFormat, I: Complete>(
+fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
     ssa_module: &Module,
 ) -> (Vec<CompiledFunction>, Arc<UserLoops>) {
     // Indexed by FuncId, like the `funcs` vec below.
-    let facts = ModuleFacts::of(ssa_module);
+    let facts = I::module_facts(ssa_module);
     let mut looped: Vec<(usize, Vec<(u32, u32)>)> = Vec::new();
     let mut funcs: Vec<_> = ssa_module
         .funcs
@@ -66,7 +66,15 @@ fn compile_module_funcs<F: ObjectFormat, I: Complete>(
                     exported: false,
                 }
             } else {
-                let (cf, loops) = I::compile_module_function(f, FuncId(i as u32), &facts);
+                let (cf, loops) = match I::compile_module_function(f, FuncId(i as u32), &facts) {
+                    Ok(compiled) => compiled,
+                    // the exit-3 contract of the front half (cmd_build_lower);
+                    // a target that emits every function has no such arm
+                    Err(e) => {
+                        eprintln!("not yet supported: {} {e:?}", f.name);
+                        std::process::exit(3);
+                    }
+                };
                 if !loops.is_empty() {
                     looped.push((i, loops));
                 }
@@ -79,42 +87,21 @@ fn compile_module_funcs<F: ObjectFormat, I: Complete>(
     }
     respell_runtime_literals::<F>(&mut funcs);
     rewrite_extern_relocs::<F>(&mut funcs, &ssa_module.funcs);
-    funcs.push(synthesize_obj_drop_sized::<F>());
-    funcs.push(synthesize_obj_alloc::<F>());
+    funcs.push(synthesize_obj_drop_sized::<F, I>());
+    funcs.push(synthesize_obj_alloc::<F, I>());
     for cf in funcs.iter_mut() {
         if cf.name == "main" {
             cf.name = USER_MAIN_SYM.to_string();
         }
     }
-    funcs.push(synthesize_main_argv_wrapper::<F>(reads_process_args(
-        &funcs,
-    )));
+    funcs.push(synthesize_main_argv_wrapper::<F, I>());
     let loops = (looped.into_iter())
         .map(|(i, l)| (funcs[i].name.clone(), l))
         .collect();
     (funcs, loops)
 }
 
-/// Whether argv init must run: only for a program that can read
-/// argc/argv/envp, which only the `__torajs_process_*` intrinsics do;
-/// dead-strip then drops torajs-process. The exit every program ends
-/// in reads none of them, except the entry clock a census build prints.
-fn reads_process_args(funcs: &[CompiledFunction]) -> bool {
-    funcs.iter().any(|f| {
-        f.relocs.iter().any(|r| match &r.kind {
-            RelocKind::CallSite {
-                target: CallTarget::Extern(name),
-            } => {
-                let name = name.trim_start_matches('_');
-                name.starts_with("torajs_process_")
-                    && (name != "torajs_process_exit" || cfg!(torajs_census))
-            }
-            _ => false,
-        })
-    })
-}
-
-pub(crate) fn build_link_config<F: ObjectFormat, I: Complete>(
+pub(crate) fn build_link_config<F: ObjectFormat, I: Complete + Glue>(
     format: F,
     ssa_module: &Module,
     image: &'static [u8],
@@ -126,18 +113,18 @@ pub(crate) fn build_link_config<F: ObjectFormat, I: Complete>(
     t.tick("compile_module_funcs");
     // S2-5 blade 2b: stub the arms of the families the program never enters (dispatch judge);
     // TORAJS_DISPATCH_STUB_ALL / _OFF / _NS, TORAJS_LINK_STUB_FORCE=<sym,…> force (diagnostics).
-    let class_layouts = build_class_layout_entries::<F>(ssa_module, &mut funcs);
+    let class_layouts = build_class_layout_entries::<F, I>(ssa_module, &mut funcs);
     let vtable_globals = build_vtable_globals(ssa_module, &F::c_symbol(THEN_TWINS_TABLE));
     let mut judged_stubs = Vec::new();
     if crate::cmd_build_dispatch_stubs::stub_all_enabled() {
-        crate::cmd_build_dispatch_stubs::append_dispatch_stubs::<F>(
+        crate::cmd_build_dispatch_stubs::append_dispatch_stubs::<F, I>(
             &mut funcs,
             u16::MAX,
             true,
             true,
         );
         judged_stubs =
-            crate::cmd_build_dispatch_stubs::regexp_world_stubs::<F>(true, false, true, true);
+            crate::cmd_build_dispatch_stubs::regexp_world_stubs::<F, I>(true, false, true, true);
     } else if !crate::cmd_build_dispatch_stubs::stub_off() {
         let live = torajs_link::user_dead_strip::live_user_fns(
             &funcs,
@@ -146,19 +133,19 @@ pub(crate) fn build_link_config<F: ObjectFormat, I: Complete>(
             &class_layouts,
         );
         let j = crate::cmd_build_dispatch_judge::judge(ssa_module, &live);
-        crate::cmd_build_dispatch_stubs::append_dispatch_stubs::<F>(
+        crate::cmd_build_dispatch_stubs::append_dispatch_stubs::<F, I>(
             &mut funcs,
             j.stub_arm_bits,
             j.stub_ns_static || crate::cmd_build_dispatch_stubs::stub_ns_forced(),
             j.stub_printers,
         );
-        judged_stubs = crate::cmd_build_dispatch_stubs::regexp_world_stubs::<F>(
+        judged_stubs = crate::cmd_build_dispatch_stubs::regexp_world_stubs::<F, I>(
             j.stub_regexp_protocol,
             j.regexp_protocol_answers_zero,
             j.stub_regexp_algorithms,
             j.stub_ctor_regexp,
         );
-        crate::cmd_build_dispatch_stubs::append_absent_settle_stub::<F>(&mut funcs, ssa_module);
+        crate::cmd_build_dispatch_stubs::append_absent_settle_stub::<F, I>(&mut funcs, ssa_module);
     }
     t.tick("dispatch_stubs");
     let mut strings = build_user_strings(ssa_module);
@@ -166,7 +153,7 @@ pub(crate) fn build_link_config<F: ObjectFormat, I: Complete>(
     strings.extend(build_regex_images(ssa_module));
     let data_globals = build_data_globals(ssa_module);
     let fn_name_globals = build_fn_name_globals(ssa_module);
-    let mut guarded_stubs = crate::cmd_build_elide::guarded_stubs(F::SYMBOL_PREFIX);
+    let mut guarded_stubs = crate::cmd_build_elide::guarded_stubs::<I>(F::SYMBOL_PREFIX);
     guarded_stubs.extend(judged_stubs);
     let mut cfg = LinkConfig {
         format,
@@ -239,12 +226,18 @@ pub(crate) fn build_link_config<F: ObjectFormat, I: Complete>(
     cfg.elidable_sites =
         crate::cmd_build_elide::collect_elidable_sites(F::SYMBOL_PREFIX, &cfg.funcs);
     // r502 — and the class register calls, when no class cell leaves
-    // its prologue (policy in cmd_build_elide_class).
+    // its prologue (policy in cmd_build_elide_class); and the entry's
+    // environment capture, when nothing reads it.
     cfg.elidable_sites
         .extend(crate::cmd_build_elide_class::class_register_sites(
             F::SYMBOL_PREFIX,
             &cfg.funcs,
             ssa_module,
+        ));
+    cfg.elidable_sites
+        .extend(crate::cmd_build_synthesize::entry_site::<I>(
+            F::SYMBOL_PREFIX,
+            &cfg.funcs,
         ));
     t.tick("elidable_sites");
     cfg

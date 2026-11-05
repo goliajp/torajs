@@ -131,7 +131,7 @@ mod tests {
     use crate::format::MachO;
     use crate::macho::write::exec_baseline::link_to_exec;
     use crate::resolve::SymTable;
-    use torajs_codegen::isa::{Arm64, Complete};
+    use torajs_codegen::isa::Arm64;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
         ValueInfo,

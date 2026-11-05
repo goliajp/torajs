@@ -26,6 +26,7 @@ use std::collections::{HashMap, HashSet};
 mod fixpoint;
 mod hidden_any;
 pub(crate) mod shadowed_reads;
+mod view_writes;
 
 use fixpoint::{begin_rounds, check_to_fixpoint, fixpoint_hidden};
 
@@ -85,9 +86,9 @@ pub fn check_with_arity(ast: &Ast) -> Result<CheckArtifacts, String> {
 /// diagnostics except where a specialization body left a hole.
 ///
 /// A round can ask for bindings to be retyped `any`
-/// ([`hidden_any::settle`]).
+/// ([`hidden_any::settle`], [`view_writes::settle`]).
 pub fn check_with_arity_warn(ast: &Ast) -> Result<(CheckArtifacts, Vec<String>), String> {
-    let (artifacts, warnings, census) = match hidden_any::settle(ast) {
+    let (artifacts, warnings, census) = match view_writes::settle(ast) {
         Ok(round) => round,
         Err(refused) => {
             if let Some(line) = refused.census {

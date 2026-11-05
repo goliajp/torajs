@@ -9,7 +9,7 @@ use crate::id_hash::HashSet;
 
 /// The lanes the plan for `f`'s first jammable loop runs.
 fn lanes_of(f: &Function) -> usize {
-    plan::find_plan(f, &HashSet::default())
+    plan::find_plan(f, &HashSet::default(), true)
         .expect("a loop is planned")
         .lanes
 }

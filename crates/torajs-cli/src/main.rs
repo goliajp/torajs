@@ -39,6 +39,8 @@ mod cmd_build_dispatch_stubs;
 mod cmd_build_elide;
 mod cmd_build_elide_class;
 mod cmd_build_extern_relocs;
+mod cmd_build_glue;
+mod cmd_build_glue_x86;
 mod cmd_build_link_config;
 mod cmd_build_lower;
 mod cmd_build_regex_entries;
@@ -88,6 +90,8 @@ mod value_class_census_tests;
 mod value_class_lower_tests;
 #[cfg(test)]
 mod widen_ret_tests;
+#[cfg(test)]
+mod x86_64_build_tests;
 
 use std::{env, process::ExitCode};
 

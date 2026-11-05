@@ -100,6 +100,25 @@ pub const fn cmp32_mi(m: Mem, imm: i32) -> Insn {
     group1_i(7, false, Rm::Mem(m), imm)
 }
 
+/// `add dword [m], imm`. `83 /0 ib` ADD r/m32, imm8 when `imm` fits a
+/// sign-extended byte, else `81 /0 id` ADD r/m32, imm32.
+pub const fn add32_mi(m: Mem, imm: i32) -> Insn {
+    group1_i(0, false, Rm::Mem(m), imm)
+}
+
+/// `sub dword [m], imm`. `83 /5 ib` SUB r/m32, imm8 when `imm` fits a
+/// sign-extended byte, else `81 /5 id` SUB r/m32, imm32.
+pub const fn sub32_mi(m: Mem, imm: i32) -> Insn {
+    group1_i(5, false, Rm::Mem(m), imm)
+}
+
+/// `test byte [m], imm`. `F6 /0 ib` TEST r/m8, imm8.
+pub const fn test8_mi(m: Mem, imm: u8) -> Insn {
+    let mut b = encode(op(false, &[0xF6]), 0, Rm::Mem(m));
+    b.byte(imm);
+    b.finish()
+}
+
 /// `test a, b`, 64-bit. `REX.W + 85 /r` TEST r/m64, r64.
 pub const fn test_rr(a: Gpr, b: Gpr) -> Insn {
     rr(op(true, &[0x85]), b, a)

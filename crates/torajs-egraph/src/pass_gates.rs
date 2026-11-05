@@ -68,6 +68,20 @@ pub(crate) fn gated_pass<S: std::fmt::Debug>(
     Some(stats)
 }
 
+/// [`gated_pass`] for a pass that forms vector nodes: it does not run
+/// for a target whose codegen does not lower them
+/// (`TargetFacts::vectors`).
+pub(crate) fn vector_pass<S: std::fmt::Debug>(
+    key: &str,
+    module: &mut Module,
+    pass: impl FnOnce(&mut Module) -> S,
+) -> Option<S> {
+    if !module.target.vectors {
+        return None;
+    }
+    gated_pass(key, module, pass)
+}
+
 /// `TORAJS_SSA_DUMP_AFTER=<KEY>` — pretty-print the whole module to
 /// stdout right after the named pass, `KEY` being the same screaming-
 /// snake name its `_OFF` / `_STATS` gates use (plus `EGRAPH` for the

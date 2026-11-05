@@ -13,13 +13,17 @@ pub(in crate::unroll_jam) struct Ctx {
     /// Every def site of each value.
     pub(in crate::unroll_jam) defs: HashMap<ValueId, Vec<(BlockId, usize)>>,
     pub(in crate::unroll_jam) uses: HashMap<ValueId, u32>,
+    /// The target lowers vector nodes (`TargetFacts::vectors`), so a
+    /// masked group may pack its steps into them.
+    pub(in crate::unroll_jam) vectors: bool,
 }
 
-pub(super) fn context(func: &Function) -> Ctx {
+pub(super) fn context(func: &Function, vectors: bool) -> Ctx {
     let mut ctx = Ctx {
         preds: HashMap::default(),
         defs: HashMap::default(),
         uses: HashMap::default(),
+        vectors,
     };
     for block in &func.blocks {
         for s in successors(&block.term) {

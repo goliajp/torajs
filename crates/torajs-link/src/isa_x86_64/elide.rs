@@ -1,6 +1,7 @@
 //! The elide's sites in x86-64 code: a `call rel32` and a rip-relative
 //! `lea` of a function's address, rewritten in place at the same
-//! length once the judgment assumes them away.
+//! length once the judgment assumes them away (a whole-body site is
+//! the caller's own code, written as is).
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::RelocKind;
@@ -20,6 +21,10 @@ pub(crate) fn patch_x86_64(f: &mut CompiledFunction, shape: &SiteShape) -> Resul
             addr_offset,
             target,
         } => patch_fn_addr(f, *addr_offset, target),
+        SiteShape::Body { bytes, relocs } => {
+            crate::dead_strip_elide_patch::replace_body(f, bytes, relocs);
+            Ok(())
+        }
     }
 }
 

@@ -23,7 +23,7 @@
 
 use super::*;
 
-use super::parse_class_decl_header::ClassHeader;
+use super::{parse_class_decl_header::ClassHeader, parse_class_member_field::FieldMarker};
 
 impl<'a> Parser<'a> {
     pub(super) fn parse_class_decl_with_abstract(

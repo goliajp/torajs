@@ -33,10 +33,12 @@
 //! warning (Node's "unsettled top-level await"). The body keeps its own
 //! reference on what it awaits throughout.
 //!
-//! A throw that escapes the body is reported as uncaught and cleared
-//! ([`__torajs_module_body_end`]), as §16.2.1.5.3 rejects only the
-//! module's own capability, and `main` goes on draining the queue (§9.5)
-//! and exits 1.
+//! A throw that escapes the body rejects only the module's own
+//! capability (§16.2.1.5.3): the jobs already queued still run (§9.5),
+//! then the host reports it and the process ends with 1
+//! ([`__torajs_module_body_end`]), as for a module that does not await
+//! at its top level. The host reports one error: a job that throws
+//! first is that error, and the process ends there.
 
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicU8, Ordering};
@@ -57,10 +59,11 @@ unsafe extern "C" {
     fn __torajs_throw_set(tag: i64, value: i64);
     fn __torajs_throw_take_tag() -> i64;
     fn __torajs_throw_take() -> i64;
-    /// torajs-throw: report the pending throw as uncaught and clear it
-    fn __torajs_uncaught_report();
-    /// torajs-throw: whether [`__torajs_uncaught_report`] ever reported
-    fn __torajs_uncaught_seen() -> i32;
+    /// torajs-throw: report the pending throw, exit 1
+    fn __torajs_uncaught_exit() -> !;
+    /// torajs-throw: run the queued jobs with the pending throw held
+    /// out of the slot, then report it and exit 1
+    fn __torajs_uncaught_end() -> !;
     fn __torajs_syscall_write(fd: i32, buf: *const u8, n: usize) -> isize;
 }
 
@@ -132,7 +135,8 @@ pub const AWAIT_FUSED: i64 = 1;
 /// The slow end of the module body's await of the promise `src`, which
 /// answered `code`: a queue that ran dry runs one host job, reporting a
 /// throw out of it as uncaught, and waits again; with none left it
-/// raises the cancel throw (answers 0). Then the value word is read in
+/// raises the cancel throw (answers 0); a host job that threw ends the
+/// process with its report. Then the value word is read in
 /// `want_repr`, converting its form, or the rejection raised.
 ///
 /// # Safety
@@ -184,7 +188,7 @@ unsafe fn await_slow(
                     return 0;
                 }
                 1 => {}
-                _ => __torajs_uncaught_report(),
+                _ => __torajs_uncaught_exit(),
             }
             code = again();
         }
@@ -243,7 +247,8 @@ pub extern "C" fn __torajs_module_cancelled() -> i64 {
 }
 
 /// The module body returned: a throw it let escape is the cancel throw,
-/// dropped, or an uncaught one, reported and cleared.
+/// dropped, or an uncaught one, reported once the queued jobs ran,
+/// ending the process.
 ///
 /// # Safety
 /// Takes no pointer arguments; called by `main` right after the body.
@@ -257,15 +262,16 @@ pub unsafe extern "C" fn __torajs_module_body_end() {
             __torajs_throw_take_tag();
             __torajs_throw_take();
         } else {
-            __torajs_uncaught_report();
+            __torajs_uncaught_end();
         }
     }
 }
 
 /// The program's exit code, read once the job queue is empty and
 /// before any top-level teardown: 13 (with a warning on stderr) when
-/// the module body never finished, 1 after an uncaught throw, else the
-/// code of the unhandled-rejection sweep, which runs either way.
+/// the module body never finished, else the code of the
+/// unhandled-rejection sweep, which runs either way. An uncaught throw
+/// never reaches here: its report ended the process.
 ///
 /// # Safety
 /// Takes no pointer arguments; call once, at the end of `main`.
@@ -275,9 +281,6 @@ pub unsafe extern "C" fn __torajs_module_exit_code() -> i32 {
     if UNSETTLED.load(Ordering::Relaxed) != 0 {
         unsafe { __torajs_syscall_write(2, UNSETTLED_WARNING.as_ptr(), UNSETTLED_WARNING.len()) };
         return EXIT_UNSETTLED;
-    }
-    if unsafe { __torajs_uncaught_seen() } != 0 {
-        return 1;
     }
     sweep
 }

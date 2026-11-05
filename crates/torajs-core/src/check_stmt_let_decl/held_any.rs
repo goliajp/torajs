@@ -53,6 +53,10 @@ pub(crate) struct HeldAny {
     receivers: Option<HashSet<ExprId>>,
     /// every expression in the callee position of a call
     callees: Option<HashSet<ExprId>>,
+    /// the value of each write through an assertion
+    /// (`Ast::asserted_targets`) that does not fit the binding's type,
+    /// which the next round writes as `any`
+    pub(crate) unfit_views: HashSet<ExprId>,
 }
 
 impl HeldAny {
@@ -69,6 +73,57 @@ impl HeldAny {
             .get_or_insert_with(|| callees(ast))
             .contains(&eid)
     }
+}
+
+/// Check `value`, written to `target` through a type assertion, against
+/// the asserted type ([`check_asserted_write`]), and note it when it does
+/// not fit the binding's type `slot`: §13.15.2 stores it as it is.
+pub(crate) fn note_view_write(
+    c: &mut crate::check::Checker,
+    ast: &Ast,
+    (target, value): (ExprId, ExprId),
+    (slot, ty): (&Type, &Type),
+) -> Result<(), String> {
+    if !ast.asserted_targets.contains_key(&target) {
+        return Ok(());
+    }
+    check_asserted_write(c, ast, target, ty)?;
+    if !fits(c, slot, ty) {
+        c.held_any.unfit_views.insert(value);
+    }
+    Ok(())
+}
+
+/// A write through an assertion on `target` (`(k as T) = v`) is checked
+/// against `T` as tsc checks it: a value of type `ty` that does not fit
+/// is a type error, whatever the reference under the assertion holds.
+pub(crate) fn check_asserted_write(
+    c: &crate::check::Checker,
+    ast: &Ast,
+    target: ExprId,
+    ty: &Type,
+) -> Result<(), String> {
+    let Some(view) = ast.asserted_targets.get(&target) else {
+        return Ok(());
+    };
+    if matches!(view.as_str(), "any" | "unknown") {
+        return Ok(());
+    }
+    let (aliases, generic) = (&c.aliases, &c.generic_alias_decls);
+    let asserted = crate::check_type_ann::resolve_type_ann_full(view, aliases, &[], generic)
+        .ok_or_else(|| format!("unknown cast target type `{view}`"))?;
+    if fits(c, &asserted, ty) {
+        return Ok(());
+    }
+    Err(format!(
+        "type mismatch writing through `as {view}`: value is {ty:?}"
+    ))
+}
+
+fn fits(c: &crate::check::Checker, slot: &Type, ty: &Type) -> bool {
+    let (structs, aliases, generic) = (&c.class_structs, &c.aliases, &c.generic_alias_decls);
+    crate::check_assignable::is_assignable_to_resolved(slot, ty, structs, aliases, generic)
+        || crate::check_assignable::fn_slot_admits(slot, ty, structs, aliases, generic)
 }
 
 fn receivers(ast: &Ast) -> HashSet<ExprId> {

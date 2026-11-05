@@ -34,11 +34,9 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Run),
     };
-    let facts = crate::target_cpu::facts(
-        Arm64::FACTS,
-        torajs_target::Isa::Aarch64,
-        torajs_target::Os::Darwin,
-    );
+    let darwin = torajs_target::Target::parse("aarch64-apple-darwin").expect("an implemented row");
+    let facts = crate::target_cpu::facts(Arm64::FACTS, darwin, None)
+        .expect("no core named, so the target decides");
     let ssa_module = match lower_to_ssa(path, &front, facts) {
         Ok(m) => m,
         Err(code) => return code,

@@ -1,11 +1,11 @@
 //! The byte-level half of `dead_strip_elide`: locate a conditional
 //! site's relocs in its fn and rewrite the instruction words once the
-//! judgment says the site is assumed away. Mechanism only; the two
+//! judgment says the site is assumed away. Mechanism only; the
 //! shapes are `SiteShape`'s, and each instruction set writes them in
 //! its own encoding ([`ShapePatcher`]).
 
 use torajs_codegen::CompiledFunction;
-use torajs_codegen::reloc::{CallTarget, RelocKind};
+use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 
 use crate::dead_strip_elide::{ElidableSite, SiteShape};
 use crate::isa_arm64::{patch_call, patch_fn_addr};
@@ -25,36 +25,68 @@ pub(crate) fn patch_arm64(f: &mut CompiledFunction, shape: &SiteShape) -> Result
             addr_offset,
             target,
         } => patch_fn_addr(f, *addr_offset, target),
+        SiteShape::Body { bytes, relocs } => {
+            replace_body(f, bytes, relocs);
+            Ok(())
+        }
     }
 }
 
-/// Rewrite `site` in `funcs` with `patch`; answers the index of the fn
-/// it rewrote. A missing fn, reloc, or an instruction of the wrong
-/// shape is a caller contract violation — loud, never skipped.
-pub(crate) fn patch_site(
-    funcs: &mut [CompiledFunction],
-    site: &ElidableSite,
-    patch: ShapePatcher,
-) -> Result<usize, String> {
-    let i = funcs
-        .iter()
-        .position(|f| f.name == site.func)
-        .ok_or_else(|| format!("elidable site: no fn named {}", site.func))?;
-    patch(&mut funcs[i], &site.shape)?;
-    Ok(i)
+/// A [`SiteShape::Body`] site: the caller built the replacement in
+/// the fn's own instruction set, so every format writes it as is.
+pub(crate) fn replace_body(f: &mut CompiledFunction, bytes: &[u8], relocs: &[Reloc]) {
+    f.bytes.clear();
+    f.bytes.extend_from_slice(bytes);
+    f.relocs.clear();
+    f.relocs.extend_from_slice(relocs);
 }
 
-/// Does assuming `site` drop a reference to a user fn — a fn-address
-/// mint, or a call whose reloc targets a `CallTarget::Func` (r505)?
-/// The caller re-runs the user-fn dead-strip when so: the callee may have no
-/// reference left.
-pub(crate) fn site_drops_user_ref(funcs: &[CompiledFunction], site: &ElidableSite) -> bool {
+/// The index in `funcs` of the fn each of `sites` sits in, looked up
+/// once per judgment instead of once per probe. The sites of one fn
+/// come one after another, so a run of them shares one search. A
+/// missing fn is a caller contract violation — loud, never skipped.
+pub(crate) fn site_fns(
+    funcs: &[CompiledFunction],
+    sites: &[ElidableSite],
+) -> Result<Vec<usize>, String> {
+    let mut at: Vec<usize> = Vec::with_capacity(sites.len());
+    for (k, site) in sites.iter().enumerate() {
+        let i = match at.last() {
+            Some(&i) if sites[k - 1].func == site.func => i,
+            _ => funcs
+                .iter()
+                .position(|f| f.name == site.func)
+                .ok_or_else(|| format!("elidable site: no fn named {}", site.func))?,
+        };
+        at.push(i);
+    }
+    Ok(at)
+}
+
+/// Does assuming `site` in `f`, the fn it sits in, drop a reference
+/// to a user fn — a fn-address mint, or a call whose reloc targets a
+/// `CallTarget::Func` (r505)? The caller re-runs the user-fn
+/// dead-strip when so: the callee may have no reference left.
+pub(crate) fn site_drops_user_ref(f: &CompiledFunction, site: &ElidableSite) -> bool {
     match &site.shape {
         SiteShape::FnAddr { .. } => true,
-        SiteShape::Call { byte_offset, .. } => funcs
+        SiteShape::Body { relocs, .. } => {
+            let user_fn = |r: &Reloc| match &r.kind {
+                RelocKind::CallSite {
+                    target: CallTarget::Func(id),
+                } => Some(*id),
+                _ => None,
+            };
+            let kept: Vec<_> = relocs.iter().filter_map(user_fn).collect();
+            f.relocs
+                .iter()
+                .filter_map(user_fn)
+                .any(|id| !kept.contains(&id))
+        }
+        SiteShape::Call { byte_offset, .. } => f
+            .relocs
             .iter()
-            .find(|f| f.name == site.func)
-            .and_then(|f| f.relocs.iter().find(|r| r.byte_offset == *byte_offset))
+            .find(|r| r.byte_offset == *byte_offset)
             .is_some_and(|r| {
                 matches!(
                     r.kind,
@@ -105,38 +137,91 @@ mod tests {
 
     #[test]
     fn patch_rewrites_bl_and_drops_reloc() {
-        let mut funcs = vec![fn_with_bl("_main_user", "___torajs_drain")];
-        patch_site(&mut funcs, &call_site("_main_user", 4), patch_arm64).unwrap();
-        assert_eq!(&funcs[0].bytes[4..8], &NOP.to_le_bytes());
-        assert!(funcs[0].relocs.is_empty());
+        let mut f = fn_with_bl("_main_user", "___torajs_drain");
+        patch_arm64(&mut f, &call_site("_main_user", 4).shape).unwrap();
+        assert_eq!(&f.bytes[4..8], &NOP.to_le_bytes());
+        assert!(f.relocs.is_empty());
     }
 
     #[test]
     fn patch_takes_a_user_fn_call_site_and_says_it_drops_a_user_ref() {
         // r505 (A12) — the class prologue's `bl` targets a user fn.
-        let mut funcs = vec![fn_with_bl("_main_user", "unused")];
-        funcs[0].relocs[0].kind = RelocKind::CallSite {
+        let mut f = fn_with_bl("_main_user", "unused");
+        f.relocs[0].kind = RelocKind::CallSite {
             target: CallTarget::Func(torajs_core::ssa::FuncId(1)),
         };
         let site = call_site("_main_user", 4);
-        assert!(site_drops_user_ref(&funcs, &site));
+        assert!(site_drops_user_ref(&f, &site));
         assert!(!site_drops_user_ref(
-            &[fn_with_bl("_main_user", "___torajs_drain")],
+            &fn_with_bl("_main_user", "___torajs_drain"),
             &site
         ));
-        patch_site(&mut funcs, &site, patch_arm64).unwrap();
-        assert_eq!(&funcs[0].bytes[4..8], &NOP.to_le_bytes());
-        assert!(funcs[0].relocs.is_empty());
+        patch_arm64(&mut f, &site.shape).unwrap();
+        assert_eq!(&f.bytes[4..8], &NOP.to_le_bytes());
+        assert!(f.relocs.is_empty());
     }
 
     #[test]
     fn patch_refuses_non_bl_word_and_unknown_sites() {
         let mut funcs = vec![fn_with_bl("_main_user", "___torajs_drain")];
         funcs[0].relocs[0].byte_offset = 0;
-        let err = patch_site(&mut funcs, &call_site("_main_user", 0), patch_arm64).unwrap_err();
+        let err = patch_arm64(&mut funcs[0], &call_site("_main_user", 0).shape).unwrap_err();
         assert!(err.contains("not a bl"), "{err}");
-        assert!(patch_site(&mut funcs, &call_site("_main_user", 8), patch_arm64).is_err());
-        assert!(patch_site(&mut funcs, &call_site("_other", 0), patch_arm64).is_err());
+        assert!(patch_arm64(&mut funcs[0], &call_site("_main_user", 8).shape).is_err());
+        assert!(site_fns(&funcs, &[call_site("_other", 0)]).is_err());
+    }
+
+    #[test]
+    fn a_body_site_swaps_the_whole_fn() {
+        let mut funcs = [fn_with_bl("_main", "___torajs_argv_init")];
+        funcs[0]
+            .bytes
+            .extend_from_slice(&0x9400_0000u32.to_le_bytes());
+        funcs[0].relocs.push(Reloc {
+            byte_offset: 8,
+            kind: RelocKind::CallSite {
+                target: CallTarget::Extern("_main_user".into()),
+            },
+        });
+        let site = ElidableSite {
+            func: "_main".into(),
+            guard: Guard::Symbols(Vec::new()),
+            shape: SiteShape::Body {
+                bytes: 0x9400_0000u32.to_le_bytes().to_vec(),
+                relocs: vec![Reloc {
+                    byte_offset: 0,
+                    kind: RelocKind::CallSite {
+                        target: CallTarget::Extern("_main_user".into()),
+                    },
+                }],
+            },
+        };
+        assert!(!site_drops_user_ref(&funcs[0], &site));
+        patch_arm64(&mut funcs[0], &site.shape).unwrap();
+        assert_eq!(funcs[0].bytes, 0x9400_0000u32.to_le_bytes());
+        assert_eq!(funcs[0].relocs.len(), 1);
+        assert_eq!(funcs[0].relocs[0].byte_offset, 0);
+        // a body that loses a call to a user fn re-runs the strip
+        funcs[0].relocs[0].kind = RelocKind::CallSite {
+            target: CallTarget::Func(torajs_core::ssa::FuncId(1)),
+        };
+        assert!(site_drops_user_ref(&funcs[0], &site));
+    }
+
+    #[test]
+    fn site_fns_searches_once_per_run_of_one_fn() {
+        let funcs = vec![
+            fn_with_bl("_a", "x"),
+            fn_with_bl("_main_user", "y"),
+            fn_with_bl("_main", "z"),
+        ];
+        let sites = [
+            call_site("_main_user", 4),
+            call_site("_main_user", 8),
+            call_site("_main", 4),
+            call_site("_a", 4),
+        ];
+        assert_eq!(site_fns(&funcs, &sites).unwrap(), [1, 1, 2, 0]);
     }
 
     #[test]
@@ -146,7 +231,7 @@ mod tests {
         bytes.extend_from_slice(&(0x9000_0000u32 | 9).to_le_bytes());
         bytes.extend_from_slice(&(0x9100_0000u32 | (9 << 5) | 10).to_le_bytes());
         let t = "__torajs_boxed_0".to_string();
-        let mut funcs = vec![CompiledFunction {
+        let mut funcs = [CompiledFunction {
             name: "m".into(),
             bytes,
             relocs: vec![
@@ -174,7 +259,7 @@ mod tests {
                 target: t,
             },
         };
-        let err = patch_site(&mut funcs, &site, patch_arm64).unwrap_err();
+        let err = patch_arm64(&mut funcs[0], &site.shape).unwrap_err();
         assert!(err.contains("not `add x9, x9"), "{err}");
         assert_eq!(funcs[0].relocs.len(), 2, "refused sites stay untouched");
     }
