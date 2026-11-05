@@ -157,6 +157,11 @@ impl<'a> Parser<'a> {
         } else {
             false
         };
+        // TS writes `static` ahead of `readonly` / `declare` (TS1029):
+        // `static readonly X = 1`
+        if is_static {
+            while self.eat_field_modifier(class_name, &mut is_readonly)? {}
+        }
         if is_abstract_method && is_static {
             return Err(format!(
                 "`static abstract` is not allowed in class `{class_name}` at {}",
