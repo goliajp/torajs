@@ -14,12 +14,12 @@ use super::{__torajs_cycle_buffer, __torajs_subclass_drop_entry, __torajs_value_
 /// (`{ hdr | fn_ptr@8 | drop_fn@16 | props@24 | boxed_entry@32 |
 /// trace_fn@40 | caps@48+ }`, see the `Tag::Closure` doc in
 /// torajs-rc).
-const CLOSURE_DROP_FN_OFF: usize = 16;
+const CLOSURE_DROP_FN_OFF: usize = torajs_abi::closure::DROP_FN_OFF;
 
 /// Byte offsets of the lazy expando bag and of the synthesized trace
 /// pointer, from the same layout.
-const CLOSURE_PROPS_OFF: usize = 24;
-const CLOSURE_TRACE_FN_OFF: usize = 40;
+const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
+const CLOSURE_TRACE_FN_OFF: usize = torajs_abi::closure::TRACE_FN_OFF;
 
 /// Can a cycle run through this closure? The collector walks a
 /// closure through its trace (0 when no capture slot can sit on a

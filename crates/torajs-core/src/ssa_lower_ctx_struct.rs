@@ -87,7 +87,7 @@ pub(crate) struct LowerCtx<'a> {
     /// Mutable view of the lowering-phase fn-pointer signature interner.
     /// `__fn(P1|P2)->(R)` annotations intern lazily; written into
     /// `module.signatures` at the end of `lower()`. M2 Phase B Stage 2.
-    pub(crate) fn_sigs: &'a mut Vec<(Vec<Type>, Type)>,
+    pub(crate) fn_sigs: &'a mut crate::ssa::FnSigs,
     /// Mutable view of the struct-layouts interner. M3.4 lets parse_type
     /// instantiate a generic-struct annotation (`Pair<number|string>`)
     /// during body lowering and intern the resulting concrete layout

@@ -14,6 +14,9 @@ use crate::check_type_ann::strip_nullable;
 use crate::ssa::{FuncId, InstKind, Module, Operand, StructId, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 use crate::ssa_lower_checked_cast::CastSlot;
+use named::named_or;
+
+mod named;
 
 /// `(any, site) -> f64`: a number, or the slot's undefined sentinel.
 const NUMBER_OR_UNDEF: &str = "__torajs_obj_field_exotic_number_or_undef";
@@ -37,6 +40,7 @@ pub(super) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
         &[Type::Any, Type::Ptr, Type::Str],
         Type::Ptr,
     );
+    named::declare(module, fn_table);
     declare_intrinsic(module, fn_table, REFUSE, &[Type::Any, Type::Str], Type::Ptr);
 }
 
@@ -73,6 +77,7 @@ pub(super) fn conversion(
 ) -> Option<(Conv, String)> {
     let ann = obj.and_then(|o| {
         crate::ast_throw_info::obj_cast::instance_field_ann(ctx.ast, ctx.expr_types, o, name)
+            .or_else(|| object_field_class(ctx, o, name))
     });
     // an annotation the parser respelled (`__cls(..)`) names its type
     // by kind
@@ -84,21 +89,7 @@ pub(super) fn conversion(
         ctx, obj, name, field_ty,
     );
     let or_undef = ann.as_deref().is_some_and(|a| a.starts_with("__nullable(")) || optional_number;
-    let shown = match (&base, or_undef) {
-        (Some(b), true) => format!("{b} | undefined"),
-        (Some(b), false) => b.clone(),
-        (None, true) if field_ty == Type::F64 => "number | undefined".to_string(),
-        (None, _) if matches!(field_ty, Type::Closure(_) | Type::FnSig(_)) => {
-            "function".to_string()
-        }
-        // a field typed by a type parameter has no annotation of its own
-        (None, _) => match field_ty {
-            Type::F64 | Type::I64 => "number".to_string(),
-            Type::Bool => "boolean".to_string(),
-            Type::Str => "string".to_string(),
-            _ => format!("{field_ty:?}").to_lowercase(),
-        },
-    };
+    let shown = shown(base, or_undef, field_ty);
     let conv = match field_ty {
         Type::I64 | Type::F64 => Conv::Number(or_undef),
         Type::Bool => Conv::Bool,
@@ -122,20 +113,56 @@ pub(super) fn conversion(
     Some((conv, shown))
 }
 
+/// The type a field's TypeError names: its annotation `base` (`None`
+/// for one the parser respelled, or a field typed by a type parameter,
+/// which has no annotation of its own), with `undefined` when the field
+/// admits it.
+fn shown(base: Option<String>, or_undef: bool, field_ty: Type) -> String {
+    match (base, or_undef) {
+        (Some(b), true) => format!("{b} | undefined"),
+        (Some(b), false) => b,
+        (None, true) if field_ty == Type::F64 => "number | undefined".to_string(),
+        (None, _) if matches!(field_ty, Type::Closure(_) | Type::FnSig(_)) => {
+            "function".to_string()
+        }
+        (None, _) => match field_ty {
+            Type::F64 | Type::I64 => "number".to_string(),
+            Type::Bool => "boolean".to_string(),
+            Type::Str => "string".to_string(),
+            _ => format!("{field_ty:?}").to_lowercase(),
+        },
+    }
+}
+
+/// The class a receiver of an object type (`{ c: C }`, the type of a
+/// spread's run-time copy) declares its field `name` as, which a value
+/// read by name crosses into as the class's own receivers take it.
+fn object_field_class(ctx: &LowerCtx<'_>, obj: ExprId, name: &str) -> Option<String> {
+    let crate::check::Type::Struct(fields) = ctx.expr_types.get(&obj)? else {
+        return None;
+    };
+    match &fields.iter().find(|(k, _)| *k == *name)?.1 {
+        crate::check::Type::ClassRef(c) if ctx.ast.class_parents.contains_key(c) => Some(c.clone()),
+        _ => None,
+    }
+}
+
 /// `got` (owned) as a value of `field_ty`, owned or Copy; `got`'s
 /// stake is settled here, on the throw path too. `slot` is the
-/// instance and the field's offset.
+/// instance and the field's offset, `None` when the instance may lay
+/// the field out elsewhere.
 pub(super) fn convert(
     ctx: &mut LowerCtx<'_>,
     conv: &Conv,
     got: Operand,
     field_ty: Type,
-    (obj_val, offset): (Operand, u64),
+    (obj_val, at): (Operand, impl Into<Option<u64>>),
     (name, shown): (&str, &str),
 ) -> Operand {
     if let Conv::Any = conv {
         return got;
     }
+    let at: Option<u64> = at.into();
     let tok = ctx.push_throw_temp(got, Type::Any);
     let text = format!("cannot read {{}} through the field `{name}: {shown}`");
     let site = Operand::Value(ctx.intern_string_literal(text.as_str()));
@@ -168,25 +195,22 @@ pub(super) fn convert(
             };
             call(ctx, f, vec![got, site], Type::Str)
         }
-        Conv::Obj(sid, ann) => (ctx.checked_cast_obj(got, *sid, ann, CastSlot::Assign))
-            .expect("conversion() admitted only a slot the cast tests"),
-        Conv::Arr(ann) => (ctx.checked_cast_obj_arr(got, field_ty, ann, CastSlot::Assign))
-            .expect("conversion() admitted only a slot the cast tests"),
+        Conv::Obj(sid, ann) => named_or(ctx, (got, field_ty), (obj_val, at), name, |ctx| {
+            (ctx.checked_cast_obj(got, *sid, ann, CastSlot::Assign))
+                .expect("conversion() admitted only a slot the cast tests")
+        }),
+        Conv::Arr(ann) => named_or(ctx, (got, field_ty), (obj_val, at), name, |ctx| {
+            (ctx.checked_cast_obj_arr(got, field_ty, ann, CastSlot::Assign))
+                .expect("conversion() admitted only a slot the cast tests")
+        }),
         Conv::Cell(tag) => {
             let tag = Operand::ConstI64(*tag as i64);
             let f = ctx.intrinsics.anyv_cast_cell;
             call(ctx, f, vec![got, tag, site], field_ty)
         }
-        Conv::SameCell => {
-            let slot = ctx.f.append_inst(
-                ctx.cur_block,
-                InstKind::Load(Type::Ptr, obj_val, offset),
-                Type::Ptr,
-                None,
-            );
-            let f = ctx.fn_table[SAME_CELL];
-            call(ctx, f, vec![got, Operand::Value(slot), site], field_ty)
-        }
+        Conv::SameCell => named_or(ctx, (got, field_ty), (obj_val, at), name, |ctx| {
+            same_cell(ctx, (got, field_ty), (obj_val, at), site)
+        }),
         Conv::Refuse => {
             let f = ctx.fn_table[REFUSE];
             call(ctx, f, vec![got, site], field_ty)
@@ -195,6 +219,25 @@ pub(super) fn convert(
     ctx.pop_throw_temp(tok);
     ctx.emit_drop_value(got, Type::Any);
     v
+}
+
+/// `got` crossing as the cell the slot at `at` of `obj_val` already
+/// holds (none when the instance may lay the field out elsewhere).
+fn same_cell(
+    ctx: &mut LowerCtx<'_>,
+    (got, field_ty): (Operand, Type),
+    (obj_val, at): (Operand, Option<u64>),
+    site: Operand,
+) -> Operand {
+    let slot = match at {
+        Some(offset) => {
+            let load = InstKind::Load(Type::Ptr, obj_val, offset);
+            Operand::Value(ctx.f.append_inst(ctx.cur_block, load, Type::Ptr, None))
+        }
+        None => Operand::ConstPtrNull,
+    };
+    let f = ctx.fn_table[SAME_CELL];
+    call(ctx, f, vec![got, slot, site], field_ty)
 }
 
 /// A kernel call answering `ret`, then its throw check.

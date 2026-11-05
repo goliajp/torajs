@@ -15,6 +15,17 @@ pub fn ldr_x_imm12(rt: Gpr, rn: Gpr, byte_offset: u32) -> u32 {
     0xF940_0000 | (imm12 << 10) | (rn.idx() << 5) | rt.idx()
 }
 
+/// LDR Xt, label — load 64-bit from `byte_offset` past this
+/// instruction, within ±1 MiB. ARM ARM C6.2.132.
+pub fn ldr_x_lit(rt: Gpr, byte_offset: i32) -> u32 {
+    debug_assert!(
+        byte_offset % 4 == 0,
+        "literal offset must be 4-byte aligned"
+    );
+    let imm19 = ((byte_offset / 4) as u32) & 0x7_FFFF;
+    0x5800_0000 | (imm19 << 5) | rt.idx()
+}
+
 /// STR Xt, [Xn, #imm12] — store 64-bit, unsigned offset, scaled by 8.
 /// ARM ARM C6.2.395.
 pub fn str_x_imm12(rt: Gpr, rn: Gpr, byte_offset: u32) -> u32 {

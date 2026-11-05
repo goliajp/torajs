@@ -28,7 +28,8 @@ anyv_add_pair anyv_arg_to_struct anyv_arith_pair anyv_arr_cell anyv_arr_fits \
 anyv_arr_length_descriptor anyv_bitnot_pair anyv_bitwise_pair anyv_box_from_pair \
 anyv_box_str_slot anyv_box_substr_slot anyv_cast_bool anyv_cast_cell anyv_cast_number \
 anyv_cast_obj anyv_cast_obj_as_is anyv_cast_obj_members anyv_cast_obj_members_own \
-anyv_cast_obj_own anyv_cast_str anyv_cast_str_or_undef anyv_cell_ptr anyv_check_fn \
+anyv_cast_obj_open anyv_cast_obj_own anyv_cast_str anyv_cast_str_or_undef anyv_cell_ptr \
+anyv_check_fn \
 anyv_class_get anyv_class_register anyv_compare_pair anyv_construct anyv_construct_spread \
 anyv_ctor_register anyv_ctorany_register anyv_define_props_source_gate anyv_forin_keys \
 anyv_freeze anyv_from_entries anyv_get_proto_of_any anyv_heritage_check anyv_incr_slot \
@@ -149,7 +150,7 @@ num_to_string_radix_i number_wrapper_new number_wrapper_subclass_alloc \
 number_wrapper_subclass_super obj_alloc obj_buffer_slow obj_check_not_frozen \
 obj_declared_field_delete obj_deleted_member_get obj_drop_rc obj_drop_sized \
 obj_field_exotic_number_or_undef obj_field_exotic_refuse obj_field_exotic_same_cell \
-obj_field_get_exotic obj_free_cell obj_freeze obj_freeze_any obj_is_frozen \
+obj_field_get_exotic obj_field_named_cell obj_free_cell obj_freeze obj_freeze_any obj_is_frozen \
 obj_key_is_nonenumerable obj_member_deleted obj_own_keys obj_props_drop_slow \
 object_create_check_proto object_group_by object_is_f64 os_number os_text perf_now \
 perf_time_origin print_anyv print_anyv_inline_top print_bool print_bool_inline print_f64 \

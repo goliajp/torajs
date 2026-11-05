@@ -8,6 +8,8 @@ use std::collections::{HashMap, HashSet};
 use crate::ast::{Ast, Expr, ExprId, PropKey};
 use crate::check::{Lit, Type};
 
+mod typed_store;
+
 /// What a written value may be.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -24,6 +26,8 @@ pub(super) enum Kind {
 pub(super) enum Hit {
     None,
     Name(String, Kind),
+    /// (class, name): a typed store of any value into a class instance.
+    Field(String, String),
     /// Several names, each with the kind of its own value.
     Names(Vec<(String, Kind)>),
     All(Kind),
@@ -107,13 +111,7 @@ pub(super) fn write(
                 let kind = if number { Kind::Number } else { kind() };
                 return Hit::Name(name.clone(), kind);
             }
-            // a typed store: the slot takes a typed value; a number slot
-            // handed an any-lane value or a `null` joins the any lane
-            let unspelled = value.is_some_and(|v| may_hold_unspelled(expr_types.get(&v)));
-            match unspelled && number_field(ast, expr_types, *obj, name) {
-                true => Hit::Name(name.clone(), Kind::Unknown),
-                false => Hit::None,
-            }
+            typed_store::hit(ast, expr_types, (*obj, name), value)
         }
         Expr::Index { obj, index } => {
             if !property_receiver(expr_types.get(obj)) {
@@ -325,26 +323,9 @@ fn key_may_name_field(t: Option<&Type>) -> bool {
 /// A value the lowering may hand a number slot as an any-lane value or
 /// a `null`: the any lane itself, `null`, or a type the checker spells
 /// `T | null`, whose storage may be a box.
-fn may_hold_unspelled(t: Option<&Type>) -> bool {
+pub(super) fn may_hold_unspelled(t: Option<&Type>) -> bool {
     matches!(
         t,
         None | Some(Type::Any | Type::Null | Type::Nullable(_) | Type::Union(_))
     )
-}
-
-/// Whether the field `name` of the struct-typed receiver `obj` is a
-/// number slot: `number`, or an optional `number`. An unknown field
-/// counts.
-fn number_field(ast: &Ast, expr_types: &HashMap<ExprId, Type>, obj: ExprId, name: &str) -> bool {
-    let mut t = expr_types.get(&obj);
-    while let Some(Type::Nullable(inner)) = t {
-        t = Some(inner);
-    }
-    match t {
-        Some(Type::Struct(fs)) => fs.iter().find(|(k, _)| *k == name).is_none_or(|(_, t)| {
-            matches!(t, Type::Number) || matches!(t, Type::Nullable(n) if **n == Type::Number)
-        }),
-        _ => crate::ast_throw_info::class_field_ann(ast, expr_types, obj, name)
-            .is_none_or(|a| a == "number" || a == crate::ssa_lower_parse_type::OPTIONAL_NUMBER_ANN),
-    }
 }

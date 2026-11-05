@@ -5,9 +5,9 @@
 //! Bodies verbatim; a child module reaches the parent's private
 //! externs, constants and `FieldInfo` mirror directly.
 
-use torajs_rc::AnySlotTag;
-
 use super::*;
+use torajs_rc::AnySlotTag;
+pub(crate) mod own_slot;
 
 /// `Tag::Obj` struct-cell field probe — the class-layout reflection
 /// walk (`struct_reflect::struct_cell_descriptor` twin): class_tag

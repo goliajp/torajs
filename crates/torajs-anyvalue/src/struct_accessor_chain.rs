@@ -40,7 +40,7 @@ unsafe extern "C" {
 }
 
 /// `class_tag` u32 offset inside a `Tag::Obj` instance.
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// MethodMeta flags bit 0 — mirror of torajs-structmeta
 /// `METHOD_FLAG_THIS_FREE`: the compiler proved the mono body never

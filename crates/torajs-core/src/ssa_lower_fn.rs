@@ -66,7 +66,7 @@ pub(crate) fn lower_fn(
     aliases: &HashMap<String, Type>,
     arr_layouts: &mut crate::ssa::ArrLayouts,
     baked_regex_buf: &mut Vec<BakedRegexEntry>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
     inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
     generic_struct_decls: &GenericStructDecls,
@@ -262,7 +262,7 @@ fn setup_fn_params(
     argv_boxed: Option<&std::collections::HashSet<String>>,
     aliases: &HashMap<String, Type>,
     arr_layouts: &mut crate::ssa::ArrLayouts,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     generic_struct_decls: &GenericStructDecls,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
     inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
@@ -341,7 +341,7 @@ fn promote_and_widen(
     num_f64_slots: &crate::num_width::WidthTable,
     arr_layouts: &mut crate::ssa::ArrLayouts,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
 ) -> Type {
     if ty == Type::I64 && type_ann == Some("number") && num_f64_slots.slot_is_f64(slot_key) {
         ty = Type::F64;

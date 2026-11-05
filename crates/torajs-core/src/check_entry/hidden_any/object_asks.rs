@@ -6,6 +6,7 @@
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
+use super::super::Round;
 use super::{extend_own, method_lits, method_rets, obj_fields, obj_rets, samename};
 use crate::ast::{Ast, ExprId, PropKey};
 use crate::check::Type;
@@ -40,17 +41,19 @@ impl ObjectAsks {
         }
     }
 
-    /// Take a round's answers (`types`, and the functions `rets` the
-    /// width pass finds returning a value of any kind): the functions
-    /// found returning one, and whether an ask grew. Object literal
-    /// values that a widened field name holds go to `fields`.
+    /// Take a round's answers (its types, its crossings, and the
+    /// functions the width pass finds returning a value of any kind):
+    /// the functions found returning one, and whether an ask grew.
+    /// Object literal values that a widened field name holds go to
+    /// `fields`.
     pub(super) fn extend(
         &mut self,
         ast: &Ast,
-        types: &HashMap<ExprId, Type>,
-        rets: &HashSet<String>,
+        round: &Round,
         fields: &mut HashSet<ExprId>,
     ) -> (Vec<String>, bool) {
+        let (types, mono) = (&round.0.1, &round.0.5);
+        let rets = &mono.widths.hidden_any.rets;
         let obj = self.obj_rets.found(types);
         let found: Vec<String> = rets.iter().chain(&obj).cloned().collect();
         let before = self.method_found.len();
@@ -62,7 +65,7 @@ impl ObjectAsks {
         let names: HashSet<PropKey> = self.obj_fields.keys().cloned().collect();
         let mut lits = obj_fields::lit_values(ast, types, &names);
         let fields_grew = extend_fields(&mut self.obj_fields, self.field_stores.found(ast, types));
-        let kept_shrank = self.settle_kept(ast, types);
+        let kept_shrank = self.settle_kept(ast, types, &mono.mono_ast);
         if !lits.is_empty() {
             let layouts = samename::layout_values(ast, &self.kept);
             lits.retain(|v| !layouts.contains(v));
@@ -98,11 +101,12 @@ impl ObjectAsks {
     }
 
     /// Take the classes each widened field name leaves as they are
-    /// (`super::samename`) under a round's `types`; true when a class
-    /// the last round left was taken out. A class taken out once stays
-    /// out: its field was respelled `any` for the rounds after, whose
-    /// types no longer show what took it out.
-    fn settle_kept(&mut self, ast: &Ast, types: &HashMap<ExprId, Type>) -> bool {
+    /// (`super::samename`) under a round's `types` and the crossings of
+    /// its program `mono`; true when a class the last round left was
+    /// taken out. A class taken out once stays out: its field was
+    /// respelled `any` for the rounds after, whose types no longer show
+    /// what took it out.
+    fn settle_kept(&mut self, ast: &Ast, types: &HashMap<ExprId, Type>, mono: &Ast) -> bool {
         let last = std::mem::take(&mut self.kept);
         let mut shrank = last
             .keys()
@@ -111,7 +115,7 @@ impl ObjectAsks {
             let Some(owners) = o else {
                 continue;
             };
-            let mut cs = samename::kept(ast, types, owners);
+            let mut cs = samename::kept(ast, types, owners, &mono.class_crossings);
             if let Some(was) = last.get(k) {
                 cs.retain(|c| was.contains(c));
                 shrank |= cs.len() < was.len();

@@ -29,10 +29,10 @@ unsafe extern "C" {
 }
 
 /// `torajs-arr` layout mirror — the element count at +8.
-const ARR_LEN_OFF: usize = 8;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 /// `torajs-arr` layout mirror — the expando dynobj slot at +24.
-const ARR_PROPS_OFF: usize = 24;
+const ARR_PROPS_OFF: usize = torajs_abi::arr::ARR_PROPS_OFF;
 
 /// Index-key list `["0", ..., "<len-1>"]`, plus a trailing
 /// `"length"` on the gOPN surface (`include_nonenum = 1`) — shared by

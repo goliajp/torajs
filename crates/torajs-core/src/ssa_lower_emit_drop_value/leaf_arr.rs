@@ -26,8 +26,10 @@ pub(super) fn try_emit(ctx: &mut LowerCtx, val: Operand, elem_ty: Type) -> bool 
         return false;
     };
     // the elements that release through a call of their own: an
-    // interface value by its cell's tag, a class with a `__drop_<C>`
+    // interface value or a crossed class's cell by its tag, a class
+    // with a `__drop_<C>`
     if crate::ssa_lower_iface::sid_is_iface(ctx, sid)
+        || ctx.crossed_sid(sid)
         || super::class_drop_setup::class_drop_fid(ctx, sid).is_some()
     {
         return false;

@@ -83,7 +83,7 @@ unsafe extern "C" {
 /// Str len u32 at +8, bytes at +16; Arr len u64 at +8, inline
 /// props-dynobj slot at +24 (`torajs_arr::layout::ARR_PROPS_OFF`);
 /// Closure props-dynobj slot at +24.
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 pub(crate) const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
 pub(crate) const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 pub(crate) const ARR_PROPS_OFF: usize = torajs_abi::arr::ARR_PROPS_OFF;

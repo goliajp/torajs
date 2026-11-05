@@ -307,8 +307,8 @@ fn nan_box_is_cell_like(p: *mut c_void) -> bool {
     // `(v & TOP_16_MASK) == 0` so ShortStr (top16 = 0x0001) values
     // are correctly classified as non-cell. Same tighten as
     // `torajs-anyvalue::nanbox::is_cell`.
-    const TOP_16_MASK: u64 = 0xFFFF_0000_0000_0000;
-    const TAG_BIT_TYPE_OTHER: u64 = 0x02;
+    const TOP_16_MASK: u64 = torajs_abi::nanbox::TOP_16_MASK;
+    const TAG_BIT_TYPE_OTHER: u64 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER;
     let v = p as u64;
     v != 0 && (v & TOP_16_MASK) == 0 && (v & TAG_BIT_TYPE_OTHER) == 0
 }

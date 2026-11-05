@@ -410,6 +410,7 @@ version = "0.1.0"
 name = "torajs-bigint"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-bench",
  "torajs-mmalloc",
 ]
@@ -559,6 +560,7 @@ version = "0.1.0"
 name = "torajs-fs"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-bench",
  "torajs-syscall",
 ]
@@ -604,6 +606,7 @@ version = "0.1.0"
 name = "torajs-meta"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-bench",
  "torajs-mutex",
 ]
@@ -635,6 +638,7 @@ dependencies = [
 name = "torajs-num"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-bench",
  "torajs-fmt",
  "torajs-io",
@@ -666,6 +670,7 @@ version = "0.1.0"
 name = "torajs-process"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-bench",
  "torajs-io",
  "torajs-mem",
@@ -712,6 +717,7 @@ dependencies = [
 name = "torajs-regexp-protocol"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-anyvalue",
  "torajs-rc",
 ]
@@ -826,6 +832,7 @@ version = "0.1.0"
 name = "torajs-throw"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-bench",
  "torajs-mem",
 ]
@@ -853,6 +860,7 @@ dependencies = [
 name = "torajs-value-drop"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-bench",
  "torajs-cycle",
  "torajs-microtask",

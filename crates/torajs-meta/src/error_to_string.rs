@@ -22,9 +22,9 @@ use core::ffi::c_void;
 // u32 at +8 (`torajs-str` STR_LEN_OFF). The `name` offset is no
 // longer read here: that slot normally holds the own-absence
 // sentinel, so the value comes from the resolver instead.
-const OBJ_MESSAGE_OFF: usize = 32;
-const OBJ_PROPS_OFF: usize = 24;
-const STR_LEN_OFF: usize = 8;
+const OBJ_MESSAGE_OFF: usize = torajs_abi::obj::FIELDS_OFF;
+const OBJ_PROPS_OFF: usize = torajs_abi::obj::PROPS_OFF;
+const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
 
 unsafe extern "C" {
     fn __torajs_str_concat(a: *const u8, b: *const u8) -> *mut u8;
@@ -130,9 +130,9 @@ unsafe extern "C" {
 }
 
 /// `struct_probe::ANY_ACCESSOR_TAG` mirror (obj_assign's twin).
-const ACCESSOR_TAG: u64 = 6;
+const ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 /// AnySlotTag undefined lane (absent probe answer).
-const ANY_UNDEF_TAG: u64 = 5;
+const ANY_UNDEF_TAG: u64 = torajs_abi::AnySlotTag::Undef as u64;
 
 /// NaN-box heap-cell test (classmeta `is_cell_imm` mirror). Raw —
 /// never unboxes, so a ShortStr immediate is NOT treated as a cell

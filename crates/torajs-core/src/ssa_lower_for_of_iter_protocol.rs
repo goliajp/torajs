@@ -33,6 +33,9 @@ use crate::ssa::{FuncId, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_for_of_iter_protocol_plan::{IterPlan, resolve_iter_plan};
 use crate::ssa_lower_stmt_for_of::{bind_scoped_local, close_body_scope};
+use step_field::step_field;
+
+mod step_field;
 
 /// Resolve the iterator class behind `iter_sid`, its `next` method,
 /// and the field offsets of the IteratorResult struct `next` returns.
@@ -179,6 +182,7 @@ pub(crate) fn lower_for_of_iter_protocol(
         value_ty,
         value_off,
         done_off,
+        by_name,
     } = plan;
 
     ctx.scope_stack.push(Vec::new());
@@ -235,16 +239,11 @@ pub(crate) fn lower_for_of_iter_protocol(
         next_call_ty,
         step_ret_ty,
     );
-    let done_val = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Load(Type::Bool, Operand::Value(step_val), done_off),
-        Type::Bool,
-        None,
-    );
+    let done_val = step_field(ctx, step_val, (done_off, Type::Bool), "done", by_name);
     ctx.f.set_term(
         ctx.cur_block,
         Terminator::CondBr {
-            cond: Operand::Value(done_val),
+            cond: done_val,
             then_blk: exhausted,
             else_blk: body_blk,
         },
@@ -281,20 +280,14 @@ pub(crate) fn lower_for_of_iter_protocol(
         false,
         false,
     );
-    let v_val = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Load(value_ty, Operand::Value(step_val), value_off),
-        value_ty,
-        None,
-    );
-    crate::ssa_lower_for_of_written::bind_loop_var(
-        ctx,
-        var_name,
-        Operand::Value(v_val),
-        value_ty,
-        body,
-        crate::ssa_lower_for_of_written::LoopVarInit::Alias,
-    );
+    let v_val = step_field(ctx, step_val, (value_off, value_ty), "value", by_name);
+    use crate::ssa_lower_for_of_written::LoopVarInit;
+    let init = if by_name {
+        LoopVarInit::Owned
+    } else {
+        LoopVarInit::Alias
+    };
+    crate::ssa_lower_for_of_written::bind_loop_var(ctx, var_name, v_val, value_ty, body, init);
     ctx.for_of_teardown_stack
         .push(crate::ssa_lower_for_of_teardown::ForOfTeardown::Typed {
             iter_slot,

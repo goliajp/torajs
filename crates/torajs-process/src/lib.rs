@@ -33,8 +33,8 @@ use core::ffi::c_char;
 use core::sync::atomic::{AtomicI32, AtomicPtr, Ordering};
 use os_str::{alloc_str, alloc_str_from_cstr};
 
-const STR_HDR_SIZE: usize = 16;
-const STR_LEN_OFF: usize = 8;
+const STR_HDR_SIZE: usize = torajs_abi::str::STR_HDR_SIZE;
+const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
 const STDERR_FILENO: i32 = 2;
 const PATH_MAX_LEN: usize = 4096;
 

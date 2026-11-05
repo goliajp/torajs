@@ -2,18 +2,13 @@
 //! [`crate::ssa_lower::lower_expr_inner`]'s match arm as chunk-77
 //! of the decomp (chunks 1-76 = ... + `Expr::Array` MAIN PRIZE).
 //!
-//! Six-layer fallback dispatch (locals shadow globals throughout):
+//! Five-layer fallback dispatch (locals shadow globals throughout):
 //!
-//! 1. **V3-18 m1.h.11** — `NaN` / `Infinity` JS spec globals → f64
-//!    constants directly (`ConstF64(0.0/0.0)` / `ConstF64(1.0/0.0)`).
-//!    Local bindings shadow these per spec (writable in non-strict
-//!    mode; tora doesn't model that yet — non-shadowed access
-//!    produces canonical value).
-//! 2. **M2 Phase B Stage 4** — bare Ident referring to a global fn
+//! 1. **M2 Phase B Stage 4** — bare Ident referring to a global fn
 //!    (no local shadow) yields the fn's address as a `FnSig` value
 //!    via `InstKind::FnAddr(fid)`. Used when passing a fn name
 //!    directly as an arg or returning it.
-//! 3. **Top-level `const X = LITERAL` inline fallback** — Copy
+//! 2. **Top-level `const X = LITERAL` inline fallback** — Copy
 //!    types only (Number → ConstI64/F64; Bool → ConstBool). Only
 //!    IMMUTABLE literal-init globals (V3-18 m1.h.26: mutable globals
 //!    like `Counter.value` need GlobalRef + Load so reads see
@@ -21,19 +16,19 @@
 //!    path because inlining `intern_string_literal` per read site
 //!    would leak one alloc per read (m-oo-04-static incident:
 //!    `Counter.label !== "ctr"` paid LHS alloc on every cmp).
-//! 4. **K.3 module-level data global** — `globals[name] → ty`
+//! 3. **K.3 module-level data global** — `globals[name] → ty`
 //!    triggers `GlobalRef + Load` (slot init at main entry by
 //!    LetDecl arm).
-//! 5. **P4.5 class / proto sentinel** — `__class_<NAME>` and
+//! 4. **P4.5 class / proto sentinel** — `__class_<NAME>` and
 //!    `__proto_<NAME>` Ident references from inside fn bodies
 //!    resolve via `class_name_to_tag` lookup + runtime
 //!    `__torajs_class_get(tag)` / `__torajs_proto_get(tag)` (Any
 //!    return). Phase A1's rewrite `Ident(C) → Ident(__class_C)`
 //!    blocks Type::Any K.3-promotion (refcount/slot-shape
 //!    contract not yet in place).
-//! 6. **`undefined` literal** — accepted at typecheck as
-//!    `Type::Null` (check.rs's bare-name globals). Lower same as
-//!    `null` literal: `ConstPtrNull` 0-shaped pointer sentinel.
+//! 5. **`NaN` / `Infinity` / `undefined`** — the global constants
+//!    (`undefined` as the `null` literal's `ConstPtrNull`), read only
+//!    past every binding of the program's own that may carry the name.
 //!
 //! Falls through to local-binding load: `info = locals[name]` →
 //! `Load(info.ty, info.slot, 0)`. Unknown ident panics.
@@ -67,12 +62,6 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, eid: crate::ast::ExprId, name: &str)
         if ctx.scans.proto_shadow.writes_global(name) {
             return crate::ssa_lower_ident_global::emit_global_ident_read(ctx, name);
         }
-        if name == "NaN" {
-            return Operand::ConstF64(f64::NAN);
-        }
-        if name == "Infinity" {
-            return Operand::ConstF64(f64::INFINITY);
-        }
         // L3b ③ — a generic-fn VALUE escape was retargeted by the
         // checker to its all-`any` clone (`$$anywv`); take the
         // CLONE's address — the generic original never lowers.
@@ -99,8 +88,8 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, eid: crate::ast::ExprId, name: &str)
         if let Some(op) = try_async_tail_undefined(ctx, name) {
             return op;
         }
-        if name == "undefined" {
-            return Operand::ConstPtrNull;
+        if let Some(op) = try_global_value_const(name) {
+            return op;
         }
         if let Some(op) = try_builtin_ctor_ident(ctx, name) {
             return op;
@@ -124,6 +113,16 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, eid: crate::ast::ExprId, name: &str)
         }
     }
     lower_local_binding(ctx, name)
+}
+
+/// Read past every binding of the program's own (a top-level `var NaN` included).
+fn try_global_value_const(name: &str) -> Option<Operand> {
+    match name {
+        "NaN" => Some(Operand::ConstF64(f64::NAN)),
+        "Infinity" => Some(Operand::ConstF64(f64::INFINITY)),
+        "undefined" => Some(Operand::ConstPtrNull),
+        _ => None,
+    }
 }
 
 /// The ns-static table id of a bare global function property

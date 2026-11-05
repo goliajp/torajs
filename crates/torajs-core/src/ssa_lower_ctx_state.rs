@@ -63,6 +63,10 @@ pub(crate) struct ModuleScans {
     pub(crate) receiver_rerouted: std::collections::HashSet<crate::ssa::FuncId>,
     /// The bindings a namespace object's field names (`Ast::ns_binding_fields`).
     pub(crate) ns_field_bindings: std::collections::HashSet<String>,
+    /// Set once a body releases a function-typed value: only then can
+    /// the module hold a closure release to settle
+    /// (`ssa_lower_emit_drop_value::closure::settle_releases`).
+    pub(crate) closure_releases: std::cell::Cell<bool>,
 }
 
 impl ModuleScans {
@@ -92,6 +96,7 @@ impl ModuleScans {
                     _ => None,
                 })
                 .collect(),
+            closure_releases: std::cell::Cell::new(false),
         }
     }
 }

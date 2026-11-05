@@ -69,8 +69,8 @@ pub(crate) use prereserve_state::PreReserveState;
 /// `torajs-promise/src/layout.rs` ALLSETTLED_OBJ_HEADER_SIZE,
 /// `torajs-throw/src/uncaught.rs` + `torajs-meta/src/error_to_string.rs`
 /// OBJ_MESSAGE_OFF / OBJ_NAME_OFF.
-pub(crate) const OBJ_HEADER_SIZE: u64 = 32;
-pub(crate) const OBJ_CLASS_TAG_OFF: u64 = 8;
+pub(crate) const OBJ_HEADER_SIZE: u64 = torajs_abi::obj::FIELDS_OFF as u64;
+pub(crate) const OBJ_CLASS_TAG_OFF: u64 = torajs_abi::obj::CLASS_TAG_OFF as u64;
 
 /// The class tag of a `Tag::Obj` cell as an I64 compare operand: the
 /// low 32 bits of the +8 slot. The backend's integer Load is always 8
@@ -94,10 +94,10 @@ pub(crate) fn load_obj_class_tag(ctx: &mut LowerCtx<'_>, obj: Operand) -> ValueI
         None,
     )
 }
-pub(crate) const OBJ_VTABLE_OFF: u64 = 16;
+pub(crate) const OBJ_VTABLE_OFF: u64 = torajs_abi::obj::VTABLE_OFF as u64;
 /// Inline props-dynobj slot (blade 1). NULL until the first dynamic
 /// write through the `any` lane; blade 2 wires the write side.
-pub(crate) const OBJ_PROPS_OFF: u64 = 24;
+pub(crate) const OBJ_PROPS_OFF: u64 = torajs_abi::obj::PROPS_OFF as u64;
 /// A Promise cell's expando-bag slot — NULL until an any-lane store
 /// (`p.then = g`) lands on the cell. Mirrors
 /// `torajs_anyvalue::member_get_layout::PROMISE_PROPS_OFF` (the
@@ -150,12 +150,12 @@ pub(crate) const ARR_CELL_SIZE: u64 = torajs_abi::arr::ARR_CELL_SIZE as u64;
 /// `__torajs_obj_alloc` stays the underlying allocator (plain malloc);
 /// the lowerer writes the universal header at the closure construction
 /// site via `emit_obj_header_init` adapted for type_tag=CLOSURE.
-pub const CLOSURE_FN_ADDR_OFF: u64 = 8;
-pub const CLOSURE_DROP_FN_OFF: u64 = 16;
-pub(crate) const CLOSURE_PROPS_OFF: u64 = 24;
-pub(crate) const CLOSURE_BOXED_ENTRY_OFF: u64 = 32;
-pub(crate) const CLOSURE_TRACE_FN_OFF: u64 = 40;
-pub(crate) const CLOSURE_CAP_BASE_OFF: u64 = 48;
+pub const CLOSURE_FN_ADDR_OFF: u64 = torajs_abi::closure::FN_ADDR_OFF as u64;
+pub const CLOSURE_DROP_FN_OFF: u64 = torajs_abi::closure::DROP_FN_OFF as u64;
+pub(crate) const CLOSURE_PROPS_OFF: u64 = torajs_abi::closure::PROPS_OFF as u64;
+pub(crate) const CLOSURE_BOXED_ENTRY_OFF: u64 = torajs_abi::closure::BOXED_ENTRY_OFF as u64;
+pub(crate) const CLOSURE_TRACE_FN_OFF: u64 = torajs_abi::closure::TRACE_FN_OFF as u64;
+pub(crate) const CLOSURE_CAP_BASE_OFF: u64 = torajs_abi::closure::CAPTURES_OFF as u64;
 
 /// M3 — generic call-site retargeting. For each `Expr::Call` whose ExprId
 /// is a generic call site, the typechecker has already inferred the

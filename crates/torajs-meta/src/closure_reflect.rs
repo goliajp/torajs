@@ -70,9 +70,9 @@ const ANY_HEAP: u64 = 4;
 /// `torajs_rc::FLAG_FN_PROTO` mirror (bit 15, Closure-private) — set on
 /// a plain `function` cell, clear for arrow / method forms, which own no
 /// `prototype` (§20.2.4 vs §10.2.5).
-const FLAG_FN_PROTO: u16 = 1 << 15;
-const FLAG_FN_NAME_DELETED: u16 = 1 << 10;
-const FLAG_FN_LENGTH_DELETED: u16 = 1 << 11;
+const FLAG_FN_PROTO: u16 = torajs_abi::FLAG_FN_PROTO;
+const FLAG_FN_NAME_DELETED: u16 = torajs_abi::FLAG_FN_NAME_DELETED;
+const FLAG_FN_LENGTH_DELETED: u16 = torajs_abi::FLAG_FN_LENGTH_DELETED;
 /// `torajs_rc::FLAG_FROZEN` / `FLAG_SEALED` mirrors (bits 4 / 9,
 /// universal). The virtual pair has no bag entry to carry the bits
 /// `Object.seal` / `Object.freeze` clear, so the header answers for
@@ -80,12 +80,12 @@ const FLAG_FN_LENGTH_DELETED: u16 = 1 << 11;
 /// frozen makes `prototype` non-writable (§7.3.14 on every own
 /// property). Before this a frozen function still reported
 /// `configurable: true` on `name`.
-const FLAG_FROZEN: u16 = 1 << 4;
-const FLAG_SEALED: u16 = 1 << 9;
+const FLAG_FROZEN: u16 = torajs_abi::FLAG_FROZEN;
+const FLAG_SEALED: u16 = torajs_abi::FLAG_SEALED;
 
 /// Closure-env layout mirror (torajs-core `ssa_lower.rs` constants):
 /// expando props-dynobj slot at +24.
-const CLOSURE_PROPS_OFF: usize = 24;
+const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 
 /// `true` iff the key Str spells exactly `name`.
 pub(crate) unsafe fn key_is(key: *const c_void, name: &[u8]) -> bool {

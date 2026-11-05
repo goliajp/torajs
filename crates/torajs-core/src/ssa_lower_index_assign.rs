@@ -237,7 +237,7 @@ impl<'a> LowerCtx<'a> {
         // drop-old no longer steals it — UAF, probe-proven); owned
         // temps keep transferring their fresh reference.
         let transfers = self.expr_transfers_ownership(value);
-        let (v, transfers) = self.coerce_elem_store(elem_ty, value, v, transfers);
+        let (v, transfers) = self.coerce_elem_store(elem_ty, (obj, value), v, transfers);
         let moved_from = self.take_slot_move(eid, elem_ty, &v, &v_raw, !split && !transfers);
         let release = self.refusal_releases(eid, &v, transfers, split);
         let store = crate::ssa_lower_index_assign_guards::TypedStore {

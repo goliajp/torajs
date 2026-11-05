@@ -18,20 +18,20 @@ use crate::reflect::{
 
 /// `torajs_rc::FLAG_SUBCLASSED` mirror (flags bit 0, RFC 20260730
 /// blade 1) — exotic cell minted as a user-class instance.
-const FLAG_SUBCLASSED: u16 = 1;
+const FLAG_SUBCLASSED: u16 = torajs_abi::FLAG_SUBCLASSED;
 
 /// `torajs_rc::arr_flags_are_arguments` mirror: `FLAG_ARR_ANY` (bit 3)
 /// together with `FLAG_ARR_ARGUMENTS` (bit 11).
-const ARR_FLAGS_ARGUMENTS: u16 = (1 << 3) | (1 << 11);
+const ARR_FLAGS_ARGUMENTS: u16 = torajs_abi::FLAG_ARR_ANY | torajs_abi::FLAG_ARR_ARGUMENTS;
 
 /// `torajs_rc::FLAG_FN_GENERATOR` mirror (Tag::Closure-private
 /// header-flags bit 3, RFC 20260721 刀 2).
-const FLAG_FN_GENERATOR_BIT: u16 = 1 << 3;
+const FLAG_FN_GENERATOR_BIT: u16 = torajs_abi::FLAG_FN_GENERATOR;
 
 /// Closure-cell lazy props slot — mirror of torajs-core
 /// `ssa_lower.rs::CLOSURE_PROPS_OFF` (405-01: the expando dynobj is
 /// what carries a re-parented function value's [[Prototype]] link).
-const CLOSURE_PROPS_OFF: usize = 24;
+const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 
 unsafe extern "C" {
     fn __torajs_rc_inc(p: *mut c_void);

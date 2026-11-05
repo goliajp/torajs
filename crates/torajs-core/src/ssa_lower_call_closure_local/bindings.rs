@@ -32,6 +32,16 @@ pub(super) fn global_fnsig_mismatch_binding(ctx: &LowerCtx<'_>, callee_name: &st
             || ctx.ast.face_mismatch_globals.contains(callee_name))
 }
 
+/// Do calls through the binding `name` ride the boxed entry wherever
+/// it is read: a local of the variadic table, or one of the promoted
+/// globals above.
+pub(crate) fn boxed_entry_binding(ctx: &LowerCtx<'_>, name: &str) -> bool {
+    ctx.variadic_locals.contains(name)
+        || global_argv_face_binding(ctx, name)
+        || global_variadic_value_binding(ctx, name)
+        || global_fnsig_mismatch_binding(ctx, name)
+}
+
 /// Is the runtime recv gate reachable for a callee resolved to
 /// `callee_slot`? Two kills, both proofs the header flag can never
 /// be set on this value:

@@ -106,6 +106,11 @@ pub(crate) struct Proofs {
     drop_live: bool,
     /// The body's `this` is laid out as its own type (`views`).
     pub(crate) this_exact: bool,
+    /// Calls of a shared method name whose omitted or `undefined`
+    /// arguments no lane has yet bound to each reached body's own
+    /// default.
+    pub(crate) own_default_calls:
+        HashMap<ExprId, crate::ssa_lower_call_sibling_class_dispatch::Fill>,
 }
 
 impl Proofs {

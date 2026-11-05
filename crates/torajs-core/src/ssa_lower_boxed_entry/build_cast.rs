@@ -26,6 +26,7 @@ pub(super) struct ParamCast {
     site: StringId,
     members: bool,
     proto_keys: bool,
+    crossed: bool,
 }
 
 /// Per user slot of `t`, the cast of a class-typed parameter; `None`
@@ -65,6 +66,7 @@ pub(super) fn param_casts(
                 site,
                 members: compiled.members,
                 proto_keys: compiled.proto_keys,
+                crossed: compiled.crossed,
             })
         })
         .collect()
@@ -87,8 +89,8 @@ pub(super) fn emit_param_cast(
     let site =
         Operand::Value(f.append_inst(entry, InstKind::StaticStrRef(cast.site), Type::Str, None));
     let args = vec![av, plan_bits, vtables, site];
-    let kernel =
-        (coerce.ids.cast_obj_entries).pick(coerce.ids.cast_obj, cast.members, cast.proto_keys);
+    let plan = (cast.members, cast.proto_keys, cast.crossed);
+    let kernel = (coerce.ids.cast_obj_entries).pick(coerce.ids.cast_obj, plan);
     let p = f.append_inst(entry, InstKind::Call(kernel, args), Type::Ptr, None);
     let bits = f.append_inst(
         entry,

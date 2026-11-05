@@ -41,7 +41,7 @@ pub(crate) fn class_drop_fid(ctx: &LowerCtx<'_>, sid: StructId) -> Option<FuncId
 pub(crate) fn run(
     ast: &Ast,
     module: &mut Module,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
     aliases: &HashMap<String, Type>,
     struct_layouts: &[Vec<(PropKey, Type)>],

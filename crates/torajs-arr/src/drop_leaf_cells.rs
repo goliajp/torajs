@@ -38,7 +38,7 @@ use crate::layout::{ARR_CAP_OFF, arr_data, arr_live_extent};
 
 /// The expando-bag pointer of a struct cell (`OBJ_PROPS_OFF` in
 /// torajs-core `ssa_lower.rs`).
-const OBJ_PROPS_OFF: usize = 24;
+const OBJ_PROPS_OFF: usize = torajs_abi::obj::PROPS_OFF;
 
 unsafe extern "C" {
     /// torajs-rc — live weak-observer count, one word across archives.

@@ -93,15 +93,15 @@ const ANY_UNDEF: u64 = 5;
 /// `undefined` NaN-box immediate (mirror reflect.rs).
 const VALUE_UNDEFINED_IMM: u64 = 0x0A;
 
-/// The F64 spelling of `undefined` — mirror of torajs-rc
-/// `undef_f64::F64_UNDEF_SENTINEL_BITS` (this crate declares its
-/// torajs-rc needs as externs; the two constants must agree).
-const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FF4_0000_0000_000A;
+// the f64 bits a typed `number` slot holds for `undefined`; a field
+// read through reflection maps them to the boxed `undefined`
+// (the compiled crossing does the same)
+use torajs_abi::F64_UNDEF_SENTINEL_BITS;
 
 /// Byte offset of the `class_tag` u32 inside a `Tag::Obj` instance —
 /// right after the 8-byte universal heap header (mirror
 /// torajs-cycle::layout::OBJ_CLASS_TAG_OFF).
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// Map a struct field's coarse `type_tag` (see
 /// `ssa::field_type_tag_of`) + its raw 8-byte slot to a BORROWED
@@ -496,4 +496,4 @@ pub(crate) unsafe fn struct_cell_descriptor(cell: *const c_void, key: *const c_v
 
 /// `HeapHeader::flags` bit 7 on a `Tag::Obj` cell — [[ErrorData]]
 /// (`torajs_rc::FLAG_ERROR` mirror; `error_to_string.rs` twin).
-pub(crate) const FLAG_ERROR: u16 = 1 << 7;
+pub(crate) const FLAG_ERROR: u16 = torajs_abi::FLAG_ERROR;

@@ -9,7 +9,7 @@
 //! An annotated binding keeps its element type; the lowering casts the
 //! value into it (`ssa_lower_checked_cast::obj`).
 
-use super::{Binding, Walker};
+use super::Walker;
 use crate::ast::{Expr, ExprId};
 use crate::check::Type;
 
@@ -19,20 +19,21 @@ impl Walker<'_> {
         let Expr::Member { obj, name } = self.ast.get_expr(callee) else {
             return;
         };
-        let Expr::Ident(recv) = self.ast.get_expr(*obj) else {
-            return;
-        };
-        if !matches!(name.as_str(), "push" | "unshift")
-            || !args.iter().any(|a| types.get(a) == Some(&Type::Any))
-        {
+        if !matches!(name.as_str(), "push" | "unshift") {
             return;
         }
-        let init = match self.scopes.iter().rev().find_map(|s| s.get(recv)) {
-            Some(Binding::Tracked { init, .. } | Binding::Fixed { init }) => *init,
-            _ => return,
+        let Some(init) = self.inferred_init(*obj) else {
+            return;
         };
-        if matches!(types.get(&init), Some(Type::Array(el))
-            if matches!(**el, Type::Struct(_) | Type::ClassRef(_)))
+        let Some(Type::Array(el)) = types.get(&init) else {
+            return;
+        };
+        // a generator's iterator meeting its twin's is a value of
+        // another kind too (`super::twin`)
+        if matches!(**el, Type::Struct(_) | Type::ClassRef(_))
+            && (args.iter()).any(|a| {
+                types.get(a) == Some(&Type::Any) || super::twin::twin_meet(types, self.ast, el, *a)
+            })
         {
             self.out.insert(init);
         }

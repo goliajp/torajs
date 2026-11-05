@@ -96,7 +96,7 @@ pub(crate) fn try_match(
             || aty == Type::Any
             || crate::check_assignable::is_assignable_to(&inner, &aty)
             || crate::iface_witness::class_admit(&inner, &aty) == Some(true)
-            || crate::check_assignable::class_crossing::class_pair(&inner, &aty)
+            || crate::check_assignable::class_crossing::declared_leaf(&inner)
                 && crate::check_assignable::is_assignable_to_resolved(
                     &inner,
                     &aty,
@@ -120,7 +120,7 @@ pub(crate) fn try_match(
 /// (no interface with witness rows, no method), and `recv` is an array
 /// whose element annotation the lowering traces
 /// (`ast_throw_info::written_ann`). Any other append keeps the refusal.
-fn casts_any_into(checker: &Checker, ast: &Ast, elem: &Type, recv: ExprId) -> bool {
+pub(crate) fn casts_any_into(checker: &Checker, ast: &Ast, elem: &Type, recv: ExprId) -> bool {
     let testable = match elem {
         Type::ClassRef(_) => true,
         Type::Struct(fields) => {

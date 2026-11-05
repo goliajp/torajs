@@ -92,12 +92,15 @@ pub(super) fn any_read(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> b
         }
 }
 
-/// The checker type of a binding of struct type `ty` whose initializer
-/// is `v as A` with `v: any`: the cast keeps the box (an `as` converts
-/// nothing), so the binding is `any`, with or without an annotation,
-/// as the lowering binds it — `None` keeps `ty`.
+/// The checker type of a binding of struct or function type `ty` whose
+/// initializer is `v as A` with `v: any`: the cast keeps the box (an
+/// `as` converts nothing; a function slot may hold a callable that is
+/// no closure, a Proxy or a class object), so the binding is `any`,
+/// with or without an annotation, as the lowering binds it — `None`
+/// keeps `ty`.
 pub(crate) fn cast_face(ty: &T, init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> Option<T> {
-    (matches!(ty, T::Struct(_) | T::ClassRef(_)) && any_cast(init, ast, types)).then_some(T::Any)
+    (matches!(ty, T::Struct(_) | T::ClassRef(_) | T::Function(..)) && any_cast(init, ast, types))
+        .then_some(T::Any)
 }
 
 /// Whether a binding of checker type `ty` (an object type, a class or a

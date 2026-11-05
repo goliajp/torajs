@@ -1,0 +1,130 @@
+//! The member names a program's writes can shadow, by the kind of the
+//! written value.
+
+use std::cell::OnceCell;
+use std::collections::{HashMap, HashSet};
+
+use super::classed;
+use super::names::Names;
+use super::{ProgramWrites, SlotKind, writes};
+use crate::ast::{Ast, ExprId};
+use crate::check::Type;
+
+/// The member names the program's writes can leave holding a value
+/// their slot has no spelling for, each set by the kind of the value
+/// (`ShadowedNames`). A write that may reach every name (a computed key
+/// on an `any` receiver) is no name of its own and is left out.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ShadowedNames {
+    /// Written a value of any kind.
+    pub unknown: HashSet<String>,
+    /// Written a number.
+    pub number: HashSet<String>,
+    /// Written a string.
+    pub string: HashSet<String>,
+    /// Written a boolean.
+    pub boolean: HashSet<String>,
+    /// Removed by a delete (`delete`, `Reflect.deleteProperty`), which
+    /// is the one write that changes what an accessor member answers.
+    pub deleted: HashSet<String>,
+    /// Whether some delete may remove any name (a computed key).
+    pub deleted_all: bool,
+    /// Written a value of any kind by a typed store into an instance of
+    /// a class, by the class (`classed`).
+    pub classed: classed::Classed,
+    /// What may stand behind a class type, as the checker noted it.
+    pub(crate) admitted: classed::Admitted,
+}
+
+impl ShadowedNames {
+    pub fn of(ast: &Ast, expr_types: &HashMap<ExprId, Type>) -> Self {
+        ShadowedNames::of_shared(ast, expr_types, &ProgramWrites::default())
+    }
+
+    /// [`ShadowedNames::of`] under one of the runs of a fixpoint over
+    /// `ast`, which share what `program` reads off the program alone.
+    pub(crate) fn of_shared<'a>(
+        ast: &'a Ast,
+        expr_types: &HashMap<ExprId, Type>,
+        program: &ProgramWrites<'a>,
+    ) -> Self {
+        let settled = OnceCell::new();
+        let accessor = |n: &str| {
+            (settled.get_or_init(|| ast.accessor_field_names.may_settled(ast, expr_types)))(n)
+        };
+        let names = writes(ast, expr_types, &HashSet::new(), &accessor, program);
+        ShadowedNames::of_names(&names)
+    }
+
+    /// The user-named members a pass reached, by the kind of the value.
+    pub(super) fn of_names(names: &Names) -> Self {
+        // a member the compiler mints never mistypes (`may_mistype`)
+        let user = |ns: &HashSet<String>| {
+            (ns.iter().filter(|n| !n.starts_with("__")))
+                .cloned()
+                .collect()
+        };
+        let (classed, admitted) = classed::of(&names.classed);
+        ShadowedNames {
+            unknown: user(&names.any),
+            number: user(&names.number),
+            string: user(&names.string),
+            boolean: user(&names.boolean),
+            deleted: user(&names.deleted),
+            deleted_all: names.all_deleted,
+            classed,
+            admitted,
+        }
+    }
+
+    pub fn is_subset(&self, other: &ShadowedNames) -> bool {
+        self.unknown.is_subset(&other.unknown)
+            && self.number.is_subset(&other.number)
+            && self.string.is_subset(&other.string)
+            && self.boolean.is_subset(&other.boolean)
+            && self.deleted.is_subset(&other.deleted)
+            && (!self.deleted_all || other.deleted_all)
+            && self.classed.is_subset(&other.classed)
+            && self.admitted.is_subset(&other.admitted)
+    }
+
+    pub fn extend(&mut self, other: ShadowedNames) {
+        self.unknown.extend(other.unknown);
+        self.number.extend(other.number);
+        self.string.extend(other.string);
+        self.boolean.extend(other.boolean);
+        self.deleted.extend(other.deleted);
+        self.deleted_all |= other.deleted_all;
+        self.classed.extend(other.classed);
+        self.admitted.extend(other.admitted);
+    }
+
+    /// Whether the member `name`, whose slot is a `slot` one, may hold a
+    /// value of another type. A member the compiler mints (`__state`,
+    /// `__sent`, an awaited value's slot) is read by the code it
+    /// generates, which casts what the protocol hands it; its reads keep
+    /// their type and their guard.
+    pub fn may_mistype(&self, name: &str, slot: SlotKind) -> bool {
+        self.mistypes(name, slot, &|_| true)
+    }
+
+    /// [`ShadowedNames::may_mistype`], counting the stores keyed by a
+    /// class `meets` picks.
+    pub(super) fn mistypes(
+        &self,
+        name: &str,
+        slot: SlotKind,
+        meets: &dyn Fn(&str) -> bool,
+    ) -> bool {
+        if slot == SlotKind::Accessor {
+            return !name.starts_with("__") && (self.deleted_all || self.deleted.contains(name));
+        }
+        let other = |kind, names: &HashSet<String>| slot != kind && names.contains(name);
+        !name.starts_with("__")
+            && (self.unknown.contains(name)
+                || other(SlotKind::Number, &self.number)
+                || other(SlotKind::String, &self.string)
+                || other(SlotKind::Boolean, &self.boolean)
+                || self.classed.of_name(name).any(meets))
+    }
+}

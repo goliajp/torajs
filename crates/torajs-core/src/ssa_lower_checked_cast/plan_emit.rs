@@ -9,7 +9,7 @@ use super::plan::{CastPlan, PlanTables};
 
 impl LowerCtx<'_> {
     /// The tables a cast plan is compiled from.
-    pub(super) fn plan_tables(&self) -> PlanTables<'_> {
+    pub(crate) fn plan_tables(&self) -> PlanTables<'_> {
         PlanTables {
             ast: self.ast,
             struct_layouts: self.struct_layouts,
@@ -61,7 +61,8 @@ impl LowerCtx<'_> {
     /// `plan` into a slot of type `ty`, without the throw check.
     fn emit_compiled_cast(&mut self, op: Operand, ty: Type, plan: CastPlan, site: &str) -> Operand {
         let entries = crate::ssa_lower_intrinsics_any_cast::ObjCastEntries::find(self.fn_table);
-        let kernel = entries.pick(self.intrinsics.anyv_cast_obj, plan.members, plan.proto_keys);
+        let flags = (plan.members, plan.proto_keys, plan.crossed);
+        let kernel = entries.pick(self.intrinsics.anyv_cast_obj, flags);
         self.emit_cast_call(kernel, op, ty, plan, site)
     }
 

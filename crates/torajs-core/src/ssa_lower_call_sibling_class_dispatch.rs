@@ -48,6 +48,9 @@ use crate::ssa_lower_call_vtable_dispatch::SlotHead;
 
 mod crossing;
 mod declaring;
+mod own_defaults;
+
+pub(crate) use own_defaults::{Fill, lower_call};
 
 pub(crate) use declaring::declaring_class_fn;
 
@@ -69,6 +72,23 @@ pub(crate) fn try_lower(
     eid: ExprId,
     callee: ExprId,
     args: &[ExprId],
+) -> Option<Operand> {
+    let own = own_defaults::take(ctx, eid);
+    let op = lower_member_call(ctx, eid, callee, args, own.as_ref());
+    if op.is_none()
+        && let Some(o) = own
+    {
+        ctx.proofs.own_default_calls.insert(eid, o);
+    }
+    op
+}
+
+fn lower_member_call(
+    ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    callee: ExprId,
+    args: &[ExprId],
+    own: Option<&own_defaults::Fill>,
 ) -> Option<Operand> {
     let Expr::Member { obj, name } = ctx.ast.get_expr(callee) else {
         return None;
@@ -192,12 +212,9 @@ pub(crate) fn try_lower(
     // receiver-first: user args align to params[1..], past the slot's
     // hidden argc and argv when it carries them.
     let hidden = SlotHead::of(ctx, eid, &fn_name, (head, &arg_ops), 0);
-    let mut coerce_owned = crate::ssa_lower_call_terminal_coerce::coerce_args_by_param_tys(
-        ctx,
-        param_tys.get(1 + hidden.width()..).unwrap_or(&[]),
-        head,
-        &mut arg_ops,
-    );
+    let at = 1 + hidden.width();
+    let user_tys = param_tys.get(at..).unwrap_or(&[]);
+    let mut coerce_owned = own_defaults::convert(ctx, own, user_tys, head, &mut arg_ops);
     if let Some(n) = tail_at {
         // The missing fixed positions sit BETWEEN the given arguments
         // and the tail (`param_tys[n + 1]`, past the receiver), so each
@@ -215,16 +232,8 @@ pub(crate) fn try_lower(
     let mut argv: Vec<Operand> = Vec::with_capacity(arg_ops.len() + 1);
     argv.push(recv_op);
     argv.extend(arg_ops);
-    // §10.2.11 — the omitted argument is `undefined`. The body reads
-    // its parameter register regardless, so a short argv hands it the
-    // caller's leftovers; the pad goes on after the receiver because
-    // the missing slots are trailing user params. A packed tail is
-    // already the full arity — a variadic row filled its own gap
-    // above, where the tail's position told it how wide the gap was.
-    if tail_at.is_none() {
-        crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &param_tys, &mut argv);
-    }
-    hidden.insert(&mut argv);
+    let row = (fn_name.as_str(), param_tys.as_slice(), at);
+    let own = own_defaults::pad(ctx, (eid, own, tail_at.is_some()), row, hidden, &mut argv);
     let ret_ty = ctx.f_ret_type_hint(fid);
     let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied()) {
         (Some(idx), Some(sig_id)) => (
@@ -238,7 +247,7 @@ pub(crate) fn try_lower(
                         .contains(&format!("__cm_{o}__{method_name}"))
             }) || ctx.may_throw_fns.contains(&fn_name),
         ),
-        _ => crossing::call(ctx, crossing, (&fn_name, fid), argv, ret_ty),
+        _ => crossing::call(ctx, crossing, (&fn_name, fid), (argv, own), ret_ty),
     };
     if may_throw {
         ctx.emit_throw_check(None);

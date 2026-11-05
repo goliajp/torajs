@@ -192,15 +192,15 @@ pub unsafe extern "C" fn __torajs_throw_take_tag() -> i64 {
 /// Byte offset of the Str payload within the heap layout
 /// `[header:8][len:8][bytes:N]`. Mirror of the C
 /// `__TORAJS_STR_HDR_SIZE` and `torajs-anyvalue`'s `STR_HDR_SIZE`.
-pub(crate) const STR_HDR_SIZE: usize = 16;
+pub(crate) const STR_HDR_SIZE: usize = torajs_abi::str::STR_HDR_SIZE;
 /// Byte offset of the Str length field within the same layout.
-pub(crate) const STR_LEN_OFF: usize = 8;
+pub(crate) const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
 
 /// `tag` value matching `AnySlotTag::Heap` — refers to a heap-
 /// allocated payload (here a Str or an Error subclass instance).
 /// Hard-coded to match the C `__TORAJS_ANY_HEAP` constant and
 /// `AnySlotTag::Heap as i64` from `torajs-rc`.
-pub(crate) const ANY_TAG_HEAP: i64 = 4;
+pub(crate) const ANY_TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 // ============================================================
 // throw_native + range_error / type_error wrappers

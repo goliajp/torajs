@@ -77,7 +77,7 @@ unsafe extern "C" {
 }
 
 /// Str payload length: u32 code units at +8 (`torajs-str` layout).
-const STR_UNITS_OFF: usize = 8;
+const STR_UNITS_OFF: usize = torajs_abi::str::STR_LEN_OFF;
 
 /// The `i`-th entry's value as an owned `(tag, value)` pair for an
 /// array slot. A plain data value owned-unboxes (the bucket keeps its

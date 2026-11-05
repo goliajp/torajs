@@ -10,6 +10,15 @@ use crate::ast::{Ast, ExprId};
 use crate::builtin_proto_shadow::ShadowSet;
 use crate::check::{Checker, Severity};
 
+/// Clear what the checker gathered over the round before: each set
+/// gathers over one round of [`super::check_round`].
+pub(super) fn begin_rounds(ast: &Ast) {
+    crate::iface_witness::begin_round();
+    crate::check_assignable::class_crossing::begin_round();
+    crate::check_assignable::class_open::begin_round(!ast.class_parents.is_empty());
+    crate::check_type_of_call_callback_subtype::void_widen::begin_round();
+}
+
 /// The full pipeline to its fixpoint ([`fixpoint_with`]).
 ///
 /// A call the any-widen lane types `any` (`widen_ret_any`) is still
@@ -95,7 +104,7 @@ fn fixpoint_with(
     loop {
         let found = crate::let_widen::collect_cross_type_widen_inits(ast, Some(&c.expr_types));
         let shadowed = ShadowedNames::of_shared(ast, &c.expr_types, &program);
-        let retypes = c.shadowed_reads.would_retype(&shadowed);
+        let retypes = c.shadowed_reads.would_retype(&shadowed, &ast.class_parents);
         // a computed-key write that may give a RegExp an own `exec`
         // stands the typed String regex calls down, which only the
         // run's types can tell from an array store

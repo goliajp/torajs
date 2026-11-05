@@ -6,64 +6,64 @@
 /// `HeapHeader::type_tag` mirror of `torajs_rc::Tag::DynObj` (locked
 /// there); header field lives at byte offset 4. Shared with the
 /// values/entries chooser twin (`obj_own_values.rs`).
-pub(crate) const TAG_DYNOBJ: u16 = 14;
-pub(crate) const HDR_TYPE_TAG_OFF: usize = 4;
+pub(crate) const TAG_DYNOBJ: u16 = torajs_abi::Tag::DynObj as u16;
+pub(crate) const HDR_TYPE_TAG_OFF: usize = torajs_abi::HEADER_TAG_OFF;
 
 /// `torajs_rc::Tag` mirrors for the ToObject dispatch arms
 /// (chunk B1 — for-in RFC): Str / Arr / Closure / Obj cells each get
 /// their own own-keys shape instead of the former non-struct throw.
-pub(crate) const TAG_STR_CELL: u16 = 0;
-pub(crate) const TAG_OBJ_CELL: u16 = 1;
-pub(crate) const TAG_ARR_CELL: u16 = 2;
-pub(crate) const TAG_CLOSURE_CELL: u16 = 3;
+pub(crate) const TAG_STR_CELL: u16 = torajs_abi::Tag::Str as u16;
+pub(crate) const TAG_OBJ_CELL: u16 = torajs_abi::Tag::Obj as u16;
+pub(crate) const TAG_ARR_CELL: u16 = torajs_abi::Tag::Arr as u16;
+pub(crate) const TAG_CLOSURE_CELL: u16 = torajs_abi::Tag::Closure as u16;
 /// `Tag::Promise` mirror — the enumeration arm walks the +32 expando
 /// bag (rotation 354).
-pub(crate) const TAG_PROMISE_CELL: u16 = 8;
+pub(crate) const TAG_PROMISE_CELL: u16 = torajs_abi::Tag::Promise as u16;
 
 /// ArrayBuffer cell (torajs-rc `Tag::ArrayBuffer`; expando bag at
 /// +32, torajs-buffer `arraybuffer.rs::PROPS_OFF` mirror).
-pub(crate) const TAG_ARRAYBUFFER_CELL: u16 = 27;
+pub(crate) const TAG_ARRAYBUFFER_CELL: u16 = torajs_abi::Tag::ArrayBuffer as u16;
 pub(crate) const ARRAYBUFFER_PROPS_OFF: usize = 32;
 
 /// TypedArray cell (torajs-rc `Tag::TypedArray`; expando bag at
 /// +40, torajs-buffer `typedarray.rs::PROPS_OFF` mirror).
-pub(crate) const TAG_TYPEDARRAY_CELL: u16 = 28;
+pub(crate) const TAG_TYPEDARRAY_CELL: u16 = torajs_abi::Tag::TypedArray as u16;
 pub(crate) const TYPEDARRAY_PROPS_OFF: usize = 40;
 
 /// DataView cell (torajs-rc `Tag::DataView`; expando bag at +32 —
 /// deliberately the ArrayBuffer offset, so the two share every
 /// off-32 bag consumer).
-pub(crate) const TAG_DATAVIEW_CELL: u16 = 29;
+pub(crate) const TAG_DATAVIEW_CELL: u16 = torajs_abi::Tag::DataView as u16;
 
 /// Promise-cell lazy expando slot (`torajs_dynobj::layout::
 /// PROMISE_PROPS_OFF` mirror — +24 is the callback list).
-pub(crate) const PROMISE_PROPS_OFF: usize = 32;
+pub(crate) const PROMISE_PROPS_OFF: usize = torajs_abi::promise::PROPS_OFF;
 /// RFC 20260716 刀 5 (rotation 121 chunk 5) — primitive-wrapper cell
 /// tags (`torajs_rc::Tag::{NumberWrapper,StringWrapper,BooleanWrapper}`
 /// mirrors). Every wrapper carries a lazy expando dynobj at
 /// `WRAPPER_PROPS_OFF` (mirror of the closure `+24` slot).
-pub(crate) const TAG_NUMBER_WRAPPER: u16 = 21;
-pub(crate) const TAG_STRING_WRAPPER: u16 = 22;
-pub(crate) const TAG_BOOLEAN_WRAPPER: u16 = 23;
+pub(crate) const TAG_NUMBER_WRAPPER: u16 = torajs_abi::Tag::NumberWrapper as u16;
+pub(crate) const TAG_STRING_WRAPPER: u16 = torajs_abi::Tag::StringWrapper as u16;
+pub(crate) const TAG_BOOLEAN_WRAPPER: u16 = torajs_abi::Tag::BooleanWrapper as u16;
 /// `torajs_rc::Tag::SymbolWrapper` — `[header:8][sym_cell:8][props:8]`,
 /// the same lazy bag at +16 as the other three.
-pub(crate) const TAG_SYMBOL_WRAPPER: u16 = 24;
-pub(crate) const WRAPPER_PROPS_OFF: usize = 16;
+pub(crate) const TAG_SYMBOL_WRAPPER: u16 = torajs_abi::Tag::SymbolWrapper as u16;
+pub(crate) const WRAPPER_PROPS_OFF: usize = torajs_abi::wrapper::PROPS_OFF;
 /// Wrapper `[[StringData]]` inner Str-cell ptr slot
 /// (`torajs_rc::Tag::StringWrapper` layout: `[header:8][str_cell:8]`).
-pub(crate) const WRAPPER_INNER_OFF: usize = 8;
+pub(crate) const WRAPPER_INNER_OFF: usize = torajs_abi::wrapper::VALUE_OFF;
 
 /// torajs-arr layout mirrors — `len` u64 at +8, inline props-dynobj
 /// slot at +24 (`torajs_arr::layout::ARR_PROPS_OFF`).
-pub(crate) const ARR_LEN_OFF: usize = 8;
-pub(crate) const ARR_PROPS_OFF: usize = 24;
+pub(crate) const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
+pub(crate) const ARR_PROPS_OFF: usize = torajs_abi::arr::ARR_PROPS_OFF;
 /// Element storage pointer (`torajs_arr::layout::ARR_DATA_PTR_OFF`).
-pub(crate) const ARR_DATA_PTR_OFF: usize = 32;
+pub(crate) const ARR_DATA_PTR_OFF: usize = torajs_abi::arr::ARR_DATA_PTR_OFF;
 /// Closure env-cell props-dynobj slot (T-27 Function-as-Object,
 /// mirror `torajs_anyvalue::member_get::CLOSURE_PROPS_OFF`).
-pub(crate) const CLOSURE_PROPS_OFF: usize = 24;
+pub(crate) const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 /// Str payload length u32 at +8 (`torajs-str` layout).
-pub(crate) const STR_LEN_OFF: usize = 8;
+pub(crate) const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
 
 /// ShortStr NaN-box marker (`top16 == 0x0001`) + len bits 47..40
 /// (mirror `torajs_anyvalue::nanbox` SSO layout).
@@ -72,19 +72,19 @@ pub(crate) const SHORT_STR_TOP16: u64 = 0x0001;
 /// Map / Set cells (`torajs_rc::Tag::{Map,Set}`; Set is layout-
 /// identical to Map, so both read the same slot — torajs-collections
 /// `layout::MAP_PROPS_OFF` mirror).
-pub(crate) const TAG_MAP_CELL: u16 = 15;
-pub(crate) const TAG_SET_CELL: u16 = 19;
+pub(crate) const TAG_MAP_CELL: u16 = torajs_abi::Tag::Map as u16;
+pub(crate) const TAG_SET_CELL: u16 = torajs_abi::Tag::Set as u16;
 pub(crate) const MAP_PROPS_OFF: usize = 48;
 
 /// Date cell (`torajs_rc::Tag::Date`; torajs-date `DATE_PROPS_OFF`
 /// mirror).
-pub(crate) const TAG_DATE_CELL: u16 = 5;
+pub(crate) const TAG_DATE_CELL: u16 = torajs_abi::Tag::Date as u16;
 pub(crate) const DATE_PROPS_OFF: usize = 16;
 
 /// RegExp cell (`torajs_rc::Tag::RegExp`; torajs-regex
 /// `regex::REGEX_PROPS_OFF` mirror — the bag sits directly after the
 /// header).
-pub(crate) const TAG_REGEXP_CELL: u16 = 4;
+pub(crate) const TAG_REGEXP_CELL: u16 = torajs_abi::Tag::RegExp as u16;
 pub(crate) const REGEX_PROPS_OFF: usize = 8;
 
 /// The three weak cell tags (`torajs_rc::Tag::{WeakRef, WeakMap,
@@ -100,13 +100,13 @@ pub(crate) const REGEX_PROPS_OFF: usize = 8;
 /// nothing. Two tables mirroring each other by hand is exactly the
 /// shape that drifts, which is why both now carry the same doc
 /// pointing at the other.
-pub(crate) const TAG_WEAKREF_CELL: u16 = 11;
-pub(crate) const TAG_WEAKMAP_CELL: u16 = 12;
-pub(crate) const TAG_WEAKSET_CELL: u16 = 13;
+pub(crate) const TAG_WEAKREF_CELL: u16 = torajs_abi::Tag::WeakRef as u16;
+pub(crate) const TAG_WEAKMAP_CELL: u16 = torajs_abi::Tag::WeakMap as u16;
+pub(crate) const TAG_WEAKSET_CELL: u16 = torajs_abi::Tag::WeakSet as u16;
 pub(crate) const WEAKREF_PROPS_OFF: usize = 16;
 pub(crate) const WEAKCOLL_PROPS_OFF: usize = 24;
 /// `torajs_rc::Tag::FinalizationRegistry` and `torajs_weak::finreg::FINREG_PROPS_OFF`.
-pub(crate) const TAG_FINREG_CELL: u16 = 31;
+pub(crate) const TAG_FINREG_CELL: u16 = torajs_abi::Tag::FinalizationRegistry as u16;
 pub(crate) const FINREG_PROPS_OFF: usize = 32;
 
 /// The three iterator cell tags (`torajs_rc::Tag::{MapIter, ArrIter,
@@ -115,9 +115,9 @@ pub(crate) const FINREG_PROPS_OFF: usize = 32;
 /// / `torajs_collections::iter::MAP_ITER_PROPS_OFF`); the helper cell
 /// carries more state and keeps its bag past it
 /// (`torajs_anyvalue::iter_helper::PROPS_OFF`).
-pub(crate) const TAG_MAP_ITER_CELL: u16 = 16;
-pub(crate) const TAG_ARR_ITER_CELL: u16 = 17;
-pub(crate) const TAG_ITER_HELPER_CELL: u16 = 25;
+pub(crate) const TAG_MAP_ITER_CELL: u16 = torajs_abi::Tag::MapIter as u16;
+pub(crate) const TAG_ARR_ITER_CELL: u16 = torajs_abi::Tag::ArrIter as u16;
+pub(crate) const TAG_ITER_HELPER_CELL: u16 = torajs_abi::Tag::IterHelper as u16;
 pub(crate) const ITER_PROPS_OFF: usize = 32;
 pub(crate) const ITER_HELPER_PROPS_OFF: usize = 56;
 
@@ -201,9 +201,9 @@ pub(crate) const FLAG_ENUMERABLE: u64 = 1 << 1;
 
 /// `AnySlotTag` heap tag (mirror torajs-anyvalue) — the tag
 /// `unbox_tag` reports for any heap cell, including an AccessorPair.
-pub(crate) const ANY_HEAP_TAG: i64 = 4;
+pub(crate) const ANY_HEAP_TAG: i64 = torajs_abi::AnySlotTag::Heap as i64;
 /// `torajs_dynobj::accessor::TAG_ACCESSOR_PAIR` mirror.
-pub(crate) const TAG_ACCESSOR_PAIR: u16 = 18;
+pub(crate) const TAG_ACCESSOR_PAIR: u16 = torajs_abi::Tag::AccessorPair as u16;
 /// Elem-kind chain stamping the entries outer array (`Arr<Arr<Any>>`:
 /// heap elem = 4, inner FLAG_ARR_ANY blocks self-describe) so
 /// kind-aware borrow readers (Object.fromEntries) decode the slots.

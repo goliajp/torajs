@@ -22,15 +22,25 @@ pub(crate) fn try_lower(
     type_ann: Option<&String>,
     init: ExprId,
 ) -> bool {
-    let Some(mut slot_ty_for_parse) = ctx.try_resolve_type_ann(type_ann.map(|s| s.as_str())) else {
+    use crate::ssa_lower_stmt_let_decl_json_parse::{
+        bound_ty, class_depth, declare, parse_into_class_slot, parse_ty,
+    };
+    let Some(declared) = ctx.try_resolve_type_ann(type_ann.map(|s| s.as_str())) else {
         return false;
     };
     let Some(path_eid) = ctx.is_bun_file_json_await(init) else {
         return false;
     };
-    if matches!(slot_ty_for_parse, Type::I64) && type_ann.map(|s| s.as_str()) == Some("number") {
-        slot_ty_for_parse = Type::F64;
-    }
+    let ann = type_ann.map_or("", |a| a.as_str());
+    let cast = class_depth(ctx, ann).is_some();
+    let ty = if cast {
+        declared
+    } else {
+        parse_ty(ctx, name, type_ann, declared)
+    };
+    let Some(slot_ty_for_parse) = bound_ty(ctx, name, ty) else {
+        return false;
+    };
     let path_op = ctx.lower_expr(path_eid);
     let str_v = ctx.f.append_inst(
         ctx.cur_block,
@@ -38,10 +48,7 @@ pub(crate) fn try_lower(
         Type::Str,
         None,
     );
-    let ann = type_ann.map_or("", |a| a.as_str());
-    let class_depth = crate::ssa_lower_stmt_let_decl_json_parse::class_depth(ctx, ann);
-    if class_depth.is_some() {
-        use crate::ssa_lower_stmt_let_decl_json_parse::{declare, parse_into_class_slot};
+    if cast && slot_ty_for_parse != Type::Any {
         let text_any = ctx.box_to_any(Operand::Value(str_v));
         let drop_text = Some(Operand::Value(str_v));
         let v = parse_into_class_slot(ctx, text_any, drop_text, slot_ty_for_parse, ann);
@@ -51,6 +58,6 @@ pub(crate) fn try_lower(
     let result = ctx.lower_json_parse_annotated(Operand::Value(str_v), slot_ty_for_parse, ann);
     ctx.emit_drop_value(Operand::Value(str_v), Type::Str);
     ctx.emit_throw_check_owned(None, result, slot_ty_for_parse);
-    crate::ssa_lower_stmt_let_decl_json_parse::declare(ctx, name, slot_ty_for_parse, result);
+    declare(ctx, name, slot_ty_for_parse, result);
     true
 }

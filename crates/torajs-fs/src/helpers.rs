@@ -9,14 +9,14 @@ use torajs_syscall::{Errno, write};
 
 use crate::{__torajs_panic, __torajs_str_alloc, __torajs_str_alloc_latin1, PATH_MAX_LEN};
 
-pub(crate) const STR_HDR_SIZE: usize = 16;
-pub(crate) const STR_LEN_OFF: usize = 8;
+pub(crate) const STR_HDR_SIZE: usize = torajs_abi::str::STR_HDR_SIZE;
+pub(crate) const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
 /// Mirror of `torajs_str::layout::STR_FLAG_IS_LATIN1` — the flag
 /// bit on `flags u16 @6` that discriminates Latin-1 payload (set)
 /// from UTF-16 little-endian payload (clear).
-pub(crate) const STR_FLAG_IS_LATIN1: u16 = 0x0002;
+pub(crate) const STR_FLAG_IS_LATIN1: u16 = torajs_abi::str::STR_FLAG_IS_LATIN1;
 /// Universal heap header `flags u16 @6` offset for direct read.
-pub(crate) const HDR_FLAGS_OFF: usize = 6;
+pub(crate) const HDR_FLAGS_OFF: usize = torajs_abi::HEADER_FLAGS_OFF;
 
 /// Read a Str's `(payload_bytes, length, is_latin1)` triple without
 /// allocating. Payload bytes are the raw encoded payload (Latin-1:

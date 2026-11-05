@@ -302,7 +302,7 @@ pub(crate) fn process_one_generic(
             // an RFC 20260719 B3 refinement)
             span: crate::lexer::Span { start: 0, end: 0 },
         };
-        any_fn_param::widen(c, &mut spec_decl, &arg_anns);
+        any_fn_param::widen(c, owned_ast, &mut spec_decl, &arg_anns);
         // Check the concrete body — INFERENCE-ONLY. Swap-capture the
         // per-ExprId tables so the inner generic calls this body
         // contains can be seeded from exactly the new records, then

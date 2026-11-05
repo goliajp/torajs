@@ -8,22 +8,23 @@ use super::inline_sites::{promise_then_emit, str_append_substr_emit};
 /// in the accumulator's slack (a short literal or a substring), a push
 /// into spare capacity, a `then` on a pending promise, a substring or
 /// promise release that only takes a count off. Each arm stores and
-/// reloads `saves` on its own slow path.
+/// reloads `saves` on its own slow path; the short-literal append puts
+/// that path in `tail`.
 pub(super) fn try_emit_saved(
     bytes: &mut Vec<u8>,
     relocs: &mut Vec<crate::reloc::Reloc>,
     func: &torajs_core::ssa::Function,
-    inst: &torajs_core::ssa::Inst,
+    (inst, saves): (&torajs_core::ssa::Inst, &[(crate::reg::Reg, u32)]),
     alloc: &crate::regalloc::Assignment,
-    saves: &[(crate::reg::Reg, u32)],
     facts: &super::ModuleFacts,
+    tail: &mut super::cold_tail::ColdTail,
 ) -> bool {
     let sites = facts.inline;
     sites
         .cells
         .is_some_and(|c| super::cell_emit::try_emit(bytes, relocs, inst, alloc, saves, c))
         || sites.str_append.is_some_and(|op| {
-            super::str_append_emit::try_emit(bytes, relocs, inst, alloc, saves, op)
+            super::str_append_emit::try_emit(bytes, relocs, (inst, saves), alloc, op, tail)
         })
         || sites.str_append_substr.is_some_and(|op| {
             str_append_substr_emit::try_emit(bytes, relocs, inst, alloc, saves, op)

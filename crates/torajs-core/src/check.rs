@@ -41,6 +41,7 @@ pub(crate) use diag::DiagPush;
 pub use diag::{Diagnostic, Severity};
 pub(crate) use flow_join::FlowState;
 pub(crate) use narrows::GuardSave;
+pub(crate) use scope_moves::MovedSnapshot;
 pub use type_def::{Lit, StructFields, Type};
 
 /// Generic declaration index: name → (type-param names, field ann pairs,
@@ -56,12 +57,6 @@ pub(crate) type GenericAliasMap =
 // decomp). Re-exported here so callers keep the canonical
 // `crate::check::<name>` import path.
 pub use crate::check_method_name::{STRING_BORROW_METHODS, is_class_method_name};
-
-/// Per-scope-frame snapshot of which bindings are currently moved.
-/// Each inner Vec captures the bindings inside one scope frame as
-/// `(name, moved)` pairs in the order they happen to live in the
-/// HashMap; the outer Vec is parallel to `Checker::scopes`.
-pub(crate) type MovedSnapshot = Vec<Vec<(String, bool)>>;
 
 /// True if `s` always exits its enclosing fn / loop / scope without
 /// falling through. Used by CFG-aware moved tracking: a diverging
@@ -293,6 +288,9 @@ pub(crate) struct Checker {
     /// back what its body computed from the widened params, so it
     /// answers `any` (see `check_type_of_call::any_widen_ret`).
     pub widen_ret_any: std::collections::HashSet<ExprId>,
+    /// Iterator fields asked to hold a generator twin's instance
+    /// (`desugar_generators_any_twin::twin_field_request`), handed to the driver on the mono AST.
+    pub twin_field_requests: std::collections::HashSet<String>,
     /// Set for the run that types those calls by their declared
     /// return instead, so a program TS rejects on that type is
     /// rejected here too (`check_entry::check_to_fixpoint`).
@@ -348,6 +346,8 @@ pub(crate) struct Checker {
     /// the trailing arg positions. Typed missing params still error
     /// at the arity check above so typed code keeps strict arity.
     pub arity_pad_count: HashMap<ExprId, usize>,
+    /// A shared method name's callee → where its written `undefined` is left to the body.
+    pub(crate) own_default_undefined: HashMap<ExprId, Vec<usize>>,
     /// True while [`crate::check_monomorph::process_one_generic`] is
     /// checking a specialization body. Those bodies' diagnostics are
     /// discarded (`check_monomorph_uninferred`), so a member read the

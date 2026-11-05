@@ -63,6 +63,8 @@ mod conditions_arg;
 mod fnexpr_this_escape_tests;
 #[cfg(test)]
 mod fnexpr_this_misrouted_tests;
+#[cfg(test)]
+mod generator_twin_join_check_tests;
 mod jsx_base;
 mod lsp;
 mod lsp_bench;
