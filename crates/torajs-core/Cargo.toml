@@ -48,3 +48,6 @@ torajs-wtf8 = { path = "../torajs-wtf8" }
 # Host-side only: specifier classification and the extension / index
 # probing order of relative and absolute imports.
 torajs-resolve = { path = "../torajs-resolve" }
+# Host-side only: the target table and the host profile that decides
+# which host globals a program may name.
+torajs-target = { path = "../torajs-target" }

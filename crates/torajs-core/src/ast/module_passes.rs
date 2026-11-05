@@ -5,13 +5,16 @@
 //! - unwrap_exports — flatten `export <decl>` wrappers (K.1)
 //! - lower_builtin_wrapper_calls — a direct call of a built-in
 //!   module's export lowers to the runtime helper (`builtin_calls`)
+//! - inject_process — the global `process` read as a value
 //!
 //! Re-exported from `crate::ast` so torajs-cli callers keep the
 //! canonical `ast::rename_user_main` / `ast::unwrap_exports` paths.
 
 mod builtin_calls;
+mod inject_process;
 
 pub use builtin_calls::lower_builtin_wrapper_calls;
+pub use inject_process::inject_process;
 
 use super::*;
 

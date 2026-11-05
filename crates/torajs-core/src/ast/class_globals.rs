@@ -207,7 +207,7 @@ fn outer_bound_classes(ast: &Ast, meta: &ClassMetadata) -> HashSet<String> {
         .filter(|c| written.contains(*c))
         .filter(|c| !c.starts_with("__ClassExpr_"))
         .filter(|c| !ast.injected_error_classes.contains(*c))
-        .filter(|c| !crate::check_js_semantics::is_known_builtin_global(c))
+        .filter(|c| !crate::globals_table::is_known_builtin_global(c))
         .filter(|c| !synthesized.contains(*c))
         .cloned()
         .collect()

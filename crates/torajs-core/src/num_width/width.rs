@@ -279,6 +279,10 @@ impl<'a> Analysis<'a> {
             // Ordered AFTER the `fn_params` arm, so a user function
             // of the same name keeps its own return width.
             Expr::Ident(f) if f == "Number" || f == "parseFloat" || f == "parseInt" => W::F64,
+            // the `os` module's number kernel answers a double (a load
+            // average, a fractional uptime); an integer slot storing it
+            // would keep its bits
+            Expr::Ident(f) if f == crate::ssa_lower_call_class_synth::os::NUMBER => W::F64,
             Expr::Member { obj, .. } => {
                 if let Expr::Ident(ns) = self.ast.get_expr(*obj)
                     && ns == "Math"

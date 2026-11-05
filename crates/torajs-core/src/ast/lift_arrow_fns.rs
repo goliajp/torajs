@@ -119,11 +119,7 @@ pub fn lift_arrow_fns(ast: &mut Ast) {
     let shadow_list: Vec<String> = global_fn_names
         .iter()
         .cloned()
-        .chain(
-            crate::ast::free_vars_globals::GLOBAL_NAMES
-                .iter()
-                .map(|n| n.to_string()),
-        )
+        .chain(crate::globals_table::uncaptured_names().map(String::from))
         .collect();
     let shadowed = crate::ast::scope_chain::shadowed_globals_by_arrow(ast, &shadow_list);
     let n = ast.exprs.len();

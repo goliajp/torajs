@@ -21,6 +21,7 @@ pub mod arraybuffer;
 pub mod arraybuffer_ops;
 pub mod arraybuffer_print;
 pub mod binary16;
+pub mod crypto;
 pub mod dataview;
 pub mod dataview_ops;
 pub mod dataview_print;

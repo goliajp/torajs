@@ -3,14 +3,14 @@
 use std::process::ExitCode;
 
 use torajs_core::ssa::TargetFacts;
-use torajs_link::target::{Isa, Os, Target};
+use torajs_target::{Isa, Os, Target};
 
 /// `base`, the instruction set's own facts, raised by what every core
-/// `target` names has: every Apple arm64 core has FEAT_JSCVT, while a
-/// Linux arm64 build assumes the Armv8.0 baseline.
-pub(crate) fn facts(base: TargetFacts, target: Target) -> TargetFacts {
+/// of `isa` under `os` has: every Apple arm64 core has FEAT_JSCVT, while
+/// a Linux arm64 build assumes the Armv8.0 baseline.
+pub(crate) fn facts(base: TargetFacts, isa: Isa, os: Os) -> TargetFacts {
     TargetFacts {
-        jscvt: target.isa == Isa::Aarch64 && target.os == Os::Darwin,
+        jscvt: isa == Isa::Aarch64 && os == Os::Darwin,
         ..base
     }
 }
@@ -20,7 +20,7 @@ pub(crate) fn facts(base: TargetFacts, target: Target) -> TargetFacts {
 /// exit code 2.
 pub(crate) fn host(base: TargetFacts) -> Result<TargetFacts, ExitCode> {
     match Target::host() {
-        Ok(t) => Ok(facts(base, t)),
+        Ok(t) => Ok(facts(base, t.isa(), t.os())),
         Err(e) => {
             eprintln!("error: {e}");
             Err(ExitCode::from(2))
@@ -35,7 +35,10 @@ mod tests {
 
     #[test]
     fn jscvt_on_apple_arm64_only() {
-        let on = |triple| facts(Arm64::FACTS, Target::parse(triple).unwrap()).jscvt;
+        let on = |triple| {
+            let t = Target::parse(triple).unwrap();
+            facts(Arm64::FACTS, t.isa(), t.os()).jscvt
+        };
         assert!(on("aarch64-apple-darwin"));
         assert!(!on("aarch64-unknown-linux-musl"));
     }

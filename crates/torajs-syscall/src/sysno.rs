@@ -28,6 +28,10 @@ pub const SYS_CLOSE: u32 = 6;
 /// `getpid(void) -> pid_t`.
 pub const SYS_GETPID: u32 = 20;
 
+/// `geteuid() -> uid_t` / `getegid() -> gid_t`.
+pub const SYS_GETEUID: u32 = 25;
+pub const SYS_GETEGID: u32 = 43;
+
 /// `munmap(void *addr, size_t len) -> int`.
 pub const SYS_MUNMAP: u32 = 73;
 
@@ -85,6 +89,13 @@ pub const SYS_FCNTL: u32 = 92;
 /// `kill(pid_t pid, int sig) -> int` — used for abort() routing.
 pub const SYS_KILL: u32 = 37;
 
+/// `wait4(pid_t pid, int *status, int options, struct rusage *ru)`
+/// (SYS_wait4 == 7), `access` ([`SYS_ACCESS`]) and
+/// `poll(struct pollfd *fds, u_int n, int timeout)` (SYS_poll == 230):
+/// the child-process calls.
+pub const SYS_WAIT4: u32 = 7;
+pub const SYS_POLL: u32 = 230;
+
 /// `getentropy(void *buf, size_t len) -> int` — kernel CSPRNG fill,
 /// `len <= 256`. Used to seed `Math.random` with crypto-quality
 /// entropy instead of `SystemTime::now()` (which pulls libc
@@ -100,6 +111,37 @@ pub const SYS_GETENTROPY: u32 = 500;
 /// routes it through the libc commpage wrapper, dragging
 /// `clock_gettime` / `__error` / `strerror_r` into the user binary.
 pub const SYS_GETTIMEOFDAY: u32 = 116;
+
+/// `sysctl(int *name, u_int namelen, void *old, size_t *oldlenp,
+/// void *new, size_t newlen)`.
+pub const SYS_SYSCTL: u32 = 202;
+
+/// `{CTL_KERN, KERN_PROC, KERN_PROC_PID}` (`<sys/sysctl.h>`), the
+/// `sysctl` name of one process's `struct kinfo_proc` before its pid.
+pub const MIB_KERN_PROC_PID: [i32; 3] = [1, 14, 1];
+/// `sizeof(struct kinfo_proc)` on 64-bit Darwin; `kp_proc.p_starttime`
+/// (a `struct timeval`) opens it.
+pub const KINFO_PROC_SIZE: usize = 648;
+
+/// Fixed `sysctl` names (`<sys/sysctl.h>`): `kern.ostype`,
+/// `kern.osrelease`, `kern.version`, `kern.hostname`, `kern.clockrate`
+/// (a `struct clockinfo`, `hz` first), `kern.boottime` (a `struct
+/// timeval`), `vm.loadavg` (a `struct loadavg`), `hw.machine`,
+/// `hw.ncpu`, `hw.pagesize`, `hw.memsize`.
+pub const MIB_KERN_OSTYPE: [i32; 2] = [1, 1];
+pub const MIB_KERN_OSRELEASE: [i32; 2] = [1, 2];
+pub const MIB_KERN_VERSION: [i32; 2] = [1, 4];
+pub const MIB_KERN_HOSTNAME: [i32; 2] = [1, 10];
+pub const MIB_KERN_CLOCKRATE: [i32; 2] = [1, 12];
+pub const MIB_KERN_BOOTTIME: [i32; 2] = [1, 21];
+pub const MIB_VM_LOADAVG: [i32; 2] = [2, 2];
+pub const MIB_HW_MACHINE: [i32; 2] = [6, 1];
+pub const MIB_HW_NCPU: [i32; 2] = [6, 3];
+pub const MIB_HW_PAGESIZE: [i32; 2] = [6, 7];
+pub const MIB_HW_MEMSIZE: [i32; 2] = [6, 24];
+/// `{CTL_UNSPEC, 3}`: the kernel's name-to-MIB translation, the name's
+/// bytes passed as the new value (what `sysctlnametomib` does).
+pub const MIB_NAME2OID: [i32; 2] = [0, 3];
 
 /// Signal numbers (`<sys/signal.h>`, stable BSD/macOS values).
 /// `SIGABRT` is delivered by `__torajs_syscall_abort` for orthodox
@@ -194,11 +236,13 @@ pub const MKDIR_DEFAULT_MODE: i32 = 0o777;
 
 /// `struct stat` (64-bit-inode, aarch64 macOS) byte layout — verified
 /// via `offsetof` against the SDK `<sys/stat.h>`: `sizeof == 144`,
-/// `offsetof(st_size) == 96` (`off_t`, i64). We read only `st_size`,
-/// so a fixed byte buffer + named offset is cleaner than mirroring all
-/// 17 fields (cf. the small `Timeval` struct, which is worth mapping).
+/// `offsetof(st_size) == 96` (`off_t`, i64), `offsetof(st_mode) == 4`
+/// (`mode_t`, u16). A fixed byte buffer + named offsets is cleaner
+/// than mirroring all 17 fields (cf. the small `Timeval` struct, which
+/// is worth mapping).
 pub const STAT_BUF_SIZE: usize = 144;
 pub const STAT_ST_SIZE_OFFSET: usize = 96;
+pub const STAT_ST_MODE_OFFSET: usize = 4;
 
 /// `struct dirent` (64-bit-inode) byte layout — verified via `offsetof`
 /// against the SDK `<dirent.h>`: d_ino@0 (u64), d_seekoff@8 (u64),

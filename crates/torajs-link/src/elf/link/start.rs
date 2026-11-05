@@ -43,6 +43,7 @@ use torajs_codegen::isa::arm64::enc::{
     ldr_x_imm12, mov_x_reg, movk_imm, movz_imm, str_x_imm12,
 };
 use torajs_codegen::reg::Gpr;
+use torajs_syscall::sysno_linux_aarch64::SYS_EXIT_GROUP;
 
 use super::start_x86_64;
 use crate::elf::read::member_obj::ElfMachine;
@@ -55,8 +56,6 @@ pub const AUXV_SYM: &str = "__torajs_auxv";
 const MSR_TPIDR_EL0_X16: u32 = 0xD51B_D050;
 /// `svc #0`.
 const SVC_0: u32 = 0xD400_0001;
-/// `exit_group(2)` on AArch64 Linux.
-const SYS_EXIT_GROUP: u16 = 94;
 
 /// Byte size of the AArch64 `_start`.
 const START_SIZE: u64 = 34 * 4;
@@ -131,7 +130,7 @@ fn start_arm64(at: StartAt) -> Vec<u8> {
         mov_x_reg(Gpr::X1, Gpr::X20),
         mov_x_reg(Gpr::X2, Gpr::X21),
         bl_imm26((at.entry as i64 - bl_at as i64) as i32),
-        movz_imm(Gpr::X8, SYS_EXIT_GROUP, 0),
+        movz_imm(Gpr::X8, SYS_EXIT_GROUP as u16, 0),
         SVC_0,
     ]);
     let out: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();

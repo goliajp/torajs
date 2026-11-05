@@ -1,0 +1,159 @@
+//! The host `crypto` object (W3C Web Crypto §10): `getRandomValues`
+//! and `randomUUID`, as a TypeScript class over two runtime kernels
+//! (`ssa_lower_call_class_synth::crypto`).
+//!
+//! Gated on the name: only a program with a free read of `crypto` (or
+//! a read of `globalThis.crypto`) gets the object. A read of a binding
+//! the program declares itself (at the top level, a `var` hoisted out
+//! of a block, a parameter, a catch binding, a local) is not one. A target whose profile has no OS
+//! (freestanding) gets nothing either, so a read there stays the
+//! `error[host]` diagnostic the checker gives every host global.
+
+use super::{Ast, Stmt, toplevel_binds};
+use crate::check_type_of_ident::host_names;
+
+pub(super) const NAME: &str = "crypto";
+
+const SRC: &str = r#"
+class __Crypto {
+  getRandomValues<T>(__array: T): T {
+    const __status: number = __torajs_crypto_random_fill(__array);
+    if (__status === 1) {
+      throw __DOMException_new("The data argument must be an integer-type TypedArray", "TypeMismatchError");
+    }
+    if (__status === 2) {
+      throw __DOMException_new("The requested length exceeds 65,536 bytes", "QuotaExceededError");
+    }
+    return __array;
+  }
+  randomUUID(): string {
+    return __torajs_crypto_random_uuid();
+  }
+}
+const crypto: __Crypto = new __Crypto();
+"#;
+
+/// Some read of `crypto` resolves past every scope of the program;
+/// `toplevel_binds` also sees through `export`, which the walk's own
+/// top-level hoisting does not.
+fn read_free(ast: &Ast) -> bool {
+    !toplevel_binds(ast, NAME)
+        && (super::injected_globals::reads_through_global_object(ast, NAME)
+            || (super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter())
+                .any(|n| n == NAME))
+}
+
+/// Run only for a program that spells `crypto` (the entry scan of
+/// `injected_globals`); answers whether the object was injected.
+#[inline(never)]
+pub(super) fn inject(ast: &mut Ast) -> bool {
+    if !host_names::available(NAME, host_names::profile(ast)) || !read_free(ast) {
+        return false;
+    }
+    let src = super::injected_globals::with_global_property(ast, SRC, NAME);
+    let tokens = crate::lexer::tokenize(&src).expect("crypto lex");
+    let expr_base = ast.exprs.len();
+    let type_ann_base = ast.type_ann_spans.len();
+    let spelled = super::injected_globals::program_spells_declare(ast);
+    let offset = crate::parser::parse_into(&src, &tokens, ast).expect("crypto parse");
+    super::injected_globals::unrecord_declare(ast, spelled);
+    // The parsed spans index this source, not the program's — every
+    // consumer slices `ast.source` with them, so they take the (0,0)
+    // "no user source" sentinel.
+    let sentinel = crate::lexer::Span { start: 0, end: 0 };
+    for sp in ast.type_ann_spans.iter_mut().skip(type_ann_base) {
+        *sp = sentinel;
+    }
+    for sp in ast.expr_spans.iter_mut().skip(expr_base) {
+        *sp = sentinel;
+    }
+    for s in &mut ast.stmts[offset..] {
+        crate::modules::splice::clear_injected_spans(s);
+    }
+    // Front-splice: the binding is initialized before any user
+    // statement reads it.
+    let injected: Vec<Stmt> = ast.stmts.split_off(offset);
+    ast.stmts.splice(0..0, injected);
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inject;
+    use crate::ast::{Ast, toplevel_binds};
+    use crate::{lexer, parser};
+
+    /// (statements before, statements after, whether the class is bound)
+    fn injected(src: &str, triple: Option<&str>) -> (usize, usize, bool) {
+        let tokens = lexer::tokenize(src).expect("lexes");
+        let mut ast: Ast = parser::parse(src, &tokens).expect("parses");
+        ast.host_target =
+            triple.map(|t| torajs_target::TargetSpec::lookup(t).expect("a triple of the table"));
+        let before = ast.stmts.len();
+        inject(&mut ast);
+        let class = toplevel_binds(&ast, "__Crypto");
+        (before, ast.stmts.len(), class)
+    }
+
+    #[test]
+    fn a_read_injects_the_object() {
+        let (before, after, class) = injected("console.log(typeof crypto);\n", None);
+        assert_eq!(after, before + 2);
+        assert!(class);
+    }
+
+    #[test]
+    fn no_read_injects_nothing() {
+        let (before, after, _) = injected("console.log(1);\n", None);
+        assert_eq!(after, before);
+    }
+
+    #[test]
+    fn a_top_level_binding_of_the_name_wins() {
+        for src in [
+            "const crypto = 1;\nconsole.log(crypto);\n",
+            "function crypto() {}\nconsole.log(crypto);\n",
+            "class crypto {}\nconsole.log(crypto);\n",
+            "if (true) { var crypto = 1; }\nconsole.log(crypto);\n",
+            "for (var crypto of [1]) {}\nconsole.log(crypto);\n",
+            "try { var crypto = 1; } catch {}\nconsole.log(crypto);\n",
+            "console.log(crypto);\nvar crypto = 1;\n",
+            "enum crypto { A }\nconsole.log(crypto.A);\n",
+            "export const crypto = 1;\nconsole.log(crypto);\n",
+        ] {
+            let (before, after, _) = injected(src, None);
+            assert_eq!(after, before, "{src}");
+        }
+    }
+
+    #[test]
+    fn a_read_of_a_local_binding_is_not_a_global_read() {
+        for src in [
+            "function f(crypto: number) { return crypto; }\nconsole.log(f(1));\n",
+            "try { throw 1; } catch (crypto) { console.log(crypto); }\n",
+            "function g() { let crypto = 1; return crypto; }\nconsole.log(g());\n",
+            "const h = (crypto: number) => crypto;\nconsole.log(h(1));\n",
+        ] {
+            let (before, after, _) = injected(src, None);
+            assert_eq!(after, before, "{src}");
+        }
+    }
+
+    #[test]
+    fn a_free_read_beside_a_shadowing_local_injects() {
+        let src = "function f(crypto: number) { return crypto; }\n\
+                   console.log(f(1), typeof crypto);\n";
+        let (before, after, class) = injected(src, None);
+        assert_eq!(after, before + 2);
+        assert!(class);
+    }
+
+    #[test]
+    fn only_a_freestanding_target_goes_without() {
+        let src = "console.log(crypto.randomUUID());\n";
+        let (before, after, _) = injected(src, Some("wasm32-unknown-unknown"));
+        assert_eq!(after, before);
+        let (before, after, _) = injected(src, Some("wasm32-wasip2"));
+        assert_eq!(after, before + 2);
+    }
+}

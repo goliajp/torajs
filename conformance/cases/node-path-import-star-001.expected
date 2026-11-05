@@ -1,0 +1,6 @@
+/ : b
+/ a/b c/d
+true true
+y /x .ts
+true ../c /a/b
+/home/u f .txt /home/u/f.txt

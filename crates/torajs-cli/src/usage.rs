@@ -18,7 +18,12 @@ pub(crate) fn print_usage() {
     println!("    jit <file>           alias for `run` (back-compat)");
     println!("    tokenize <file>      print the token stream");
     println!("    parse <file>         print the parsed AST");
-    println!("    check <file>         type-check, exit nonzero on error");
+    println!("    check [--target <triple>] [--conditions <name>]... <file>");
+    println!("                         type-check, exit nonzero on error");
+    println!(
+        "                         --target <triple>: check for that target, planned ones too (default: the host's)"
+    );
+    println!("                         --conditions <name>: as for run");
     println!("    ssa <file>           print the lowered SSA IR");
     println!("    build <in> -o <out> [--target <triple>] [--conditions <name>]...");
     println!("                         AOT-compile via in-house aarch64 toolchain → native binary");
@@ -47,6 +52,7 @@ pub(crate) fn print_usage() {
     );
     println!();
     println!("    --version, -V        print version");
+    println!("    --print-targets      list the target triples, their profile and status");
     println!("    --help, -h           print this help");
     println!();
     println!("Use `-` as the file to read from stdin.");

@@ -15,7 +15,7 @@
 //! LLVM hidden assumptions in v0.7 Step 16-a-2 and had to be reverted
 //! (see the `feedback_libc_shim_caveat` lesson). That holds wherever a
 //! libc is linked beside the runtime, as libSystem is in every Mach-O
-//! build; the static musl executable links none, and `libc_linux`
+//! build; the static musl executable links none, and `std_platform_linux`
 //! defines the few libc names std reaches there.
 
 use crate::arch::{syscall0, syscall1, syscall3};

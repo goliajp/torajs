@@ -5,7 +5,7 @@ use torajs_codegen::CompiledFunction;
 
 use crate::format::ObjectFormat;
 use crate::resolve::SymTable;
-use crate::target::Isa;
+use torajs_target::Isa;
 
 pub use crate::dead_strip_elide::{CallReplacement, ElidableSite, Guard, GuardedStub, SiteShape};
 pub use crate::exec_user_entries::{

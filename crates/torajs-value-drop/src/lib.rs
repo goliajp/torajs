@@ -64,9 +64,6 @@
 //!
 //! Fallback (`Reserved6` / corrupt tags only — every live tag has an
 //! arm): rc-dec; `free` on rc==0.
-//!
-//! `Response` is gated `#[cfg(not(target_os = "wasi"))]` (no libcurl
-//! on WASI).
 
 #![feature(optimize_attribute)]
 
@@ -135,10 +132,6 @@ unsafe extern "C" {
     fn __torajs_string_wrapper_drop(p: *mut c_void);
     fn __torajs_boolean_wrapper_drop(p: *mut c_void);
     fn __torajs_symbol_wrapper_drop(p: *mut c_void);
-}
-
-#[cfg(not(target_os = "wasi"))]
-unsafe extern "C" {
     fn __torajs_response_drop(p: *mut c_void);
 }
 
@@ -199,7 +192,6 @@ pub unsafe extern "C" fn __torajs_value_drop_heap(child: *mut c_void) {
                 __torajs_arr_drop(child);
             }
         },
-        #[cfg(not(target_os = "wasi"))]
         t if t == Tag::Response as u16 => unsafe { __torajs_response_drop(child) },
         t if t == Tag::BigInt as u16 => unsafe {
             // BigInt has no inner refs — rc-dec, then drop on hit-zero.

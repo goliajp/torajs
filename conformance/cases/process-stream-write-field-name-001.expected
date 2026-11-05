@@ -1,0 +1,4 @@
+out err
+x y
+through process.stdout
+done

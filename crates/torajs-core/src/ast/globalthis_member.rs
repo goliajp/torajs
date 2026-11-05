@@ -45,7 +45,8 @@ mod rename;
 
 use std::collections::{HashMap, HashSet};
 
-use crate::check_js_semantics::is_known_builtin_global;
+use crate::check_type_of_ident::host_names;
+use crate::globals_table::{is_injected_global, is_known_builtin_global};
 
 use super::globalthis_member_scope::{script_global_props, take_census};
 use super::hoist_nested_classes_census::count_class_decl_names;
@@ -87,7 +88,12 @@ pub fn desugar_globalthis_members(ast: &mut Ast) {
         }
         // `globalThis.globalThis` re-mentions the object itself —
         // that value needs G2's singleton, not a bare-name rewrite.
-        if name == "globalThis" || !is_known_builtin_global(name) {
+        // A host global the target lacks stays a member read off the
+        // object, which answers it at run time.
+        if name == "globalThis"
+            || !(is_known_builtin_global(name) || is_injected_global(name))
+            || !host_names::available(name, host_names::profile(ast))
+        {
             continue;
         }
         sites.push((eid, name.clone()));
@@ -126,8 +132,14 @@ pub fn desugar_globalthis_members(ast: &mut Ast) {
     for name in names {
         let hit = sites.iter().any(|(e, n)| n == name && keep.contains(e));
         // a rename would also move the script's own top-level binding,
-        // which is the property the read reaches
-        if hit && !props.contains(name) && !classes.contains(name) && renamable(ast, &census, name)
+        // which is the property the read reaches; an injected name is
+        // only bound when the program reads it free, which a rename
+        // after the injection cannot make it do
+        if hit
+            && !props.contains(name)
+            && !classes.contains(name)
+            && !is_injected_global(name)
+            && renamable(ast, &census, name)
         {
             let fresh = rename(ast, &census, name, |ast, c| {
                 binds_anywhere(ast, c)

@@ -68,6 +68,20 @@ pub(crate) fn dialect_of(entry: Option<&Path>) -> Dialect {
     entry.map_or(Dialect::Ts, Dialect::of_path)
 }
 
+/// Print the checker's rejection of the file `path` (`-`: stdin). A
+/// diagnostic with its own `error[code]` head prints as it is, its
+/// `  --> line:col` place prefixed with the file; any other one after
+/// `type error:`.
+pub(crate) fn print_type_error(e: &str, path: &str) {
+    if !e.starts_with("error[") {
+        eprintln!("type error: {e}");
+        return;
+    }
+    let file = if path == "-" { "<stdin>" } else { path };
+    let placed = e.replacen("\n  --> ", &format!("\n  --> {file}:"), 1);
+    eprintln!("{placed}");
+}
+
 /// Read source from a path or `-` for stdin. Mirrors common Unix-CLI
 /// convention.
 pub(crate) fn read_source(arg: &str) -> Result<String, String> {

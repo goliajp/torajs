@@ -31,6 +31,7 @@
 use std::collections::HashMap;
 
 use crate::ast::{Expr, ExprId};
+use crate::modules::load_builtin::is_process;
 use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
@@ -65,7 +66,7 @@ pub(crate) fn try_lower(
     let Expr::Ident(n) = ctx.ast.get_expr(*obj) else {
         return None;
     };
-    if n != "process" {
+    if !is_process(n) {
         return None;
     }
     if args.len() != 2 {

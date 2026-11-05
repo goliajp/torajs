@@ -9,7 +9,7 @@ use core::fmt;
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::RelocKind;
 
-use crate::target::Isa;
+use torajs_target::Isa;
 
 /// A user function's relocation that code for the link's instruction
 /// set never carries: the function was compiled for another one.

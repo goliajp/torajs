@@ -1,0 +1,11 @@
+array x,y,z
+gen 1,2,3
+agen a,b,c
+string whole string
+objectMode true 1
+data 20
+data 40
+data 60
+end
+close
+ERR_INVALID_ARG_TYPE

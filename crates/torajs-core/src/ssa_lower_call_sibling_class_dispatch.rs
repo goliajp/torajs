@@ -93,7 +93,7 @@ fn lower_member_call(
     let Expr::Member { obj, name } = ctx.ast.get_expr(callee) else {
         return None;
     };
-    if !lane_takes(ctx, name) {
+    if !lane_takes(ctx, name) || on_process(ctx, *obj) {
         return None;
     }
     let recv_id = *obj;
@@ -271,4 +271,15 @@ fn lower_member_call(
 /// shape for a receiver that may hold one of them.
 pub(crate) fn lane_takes(ctx: &LowerCtx<'_>, name: &str) -> bool {
     ctx.ast.method_owners.contains_key(name) || !ctx.ast.class_crossings.is_empty()
+}
+
+/// Whether `recv` is `process` or one of its members: no class instance,
+/// and a path the namespace-method lane lowers without reading it as a
+/// value (`process.stdout.write(s)` while two classes own `write`).
+fn on_process(ctx: &LowerCtx<'_>, recv: ExprId) -> bool {
+    let recv = match ctx.ast.get_expr(recv) {
+        Expr::Member { obj, .. } => *obj,
+        _ => recv,
+    };
+    matches!(ctx.ast.get_expr(recv), Expr::Ident(n) if crate::modules::load_builtin::is_process(n))
 }

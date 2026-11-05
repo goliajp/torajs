@@ -5,9 +5,9 @@
 use core::ffi::c_void;
 
 use super::{
-    __torajs_promise_drop, __torajs_promise_reject, __torajs_promise_resolve, __torajs_throw_check,
-    __torajs_throw_take, __torajs_throw_take_tag, __torajs_value_drop_heap, P_IS_HEAP_OFF,
-    P_REPR_OFF, P_STATE_OFF, P_VALUE_OFF, REPR_ANY, STATE_REJECTED, box_settled, free,
+    __torajs_libc_free, __torajs_promise_drop, __torajs_promise_reject, __torajs_promise_resolve,
+    __torajs_throw_check, __torajs_throw_take, __torajs_throw_take_tag, __torajs_value_drop_heap,
+    P_IS_HEAP_OFF, P_REPR_OFF, P_STATE_OFF, P_VALUE_OFF, REPR_ANY, STATE_REJECTED, box_settled,
     resolve_result_with, stamp_result,
 };
 use crate::method_call_closure_dispatch::invoke_boxed;
@@ -93,7 +93,7 @@ unsafe extern "C" fn then_any_release(arg: i64) -> *mut c_void {
         if !(*a).on_err.is_null() {
             __torajs_value_drop_heap((*a).on_err);
         }
-        free(a as *mut c_void);
+        __torajs_libc_free(a as *mut c_void);
         result
     }
 }
@@ -192,6 +192,6 @@ unsafe extern "C" fn then_any_dispatch(arg: i64) {
         if !(*a).on_err.is_null() {
             __torajs_value_drop_heap((*a).on_err);
         }
-        free(a as *mut c_void);
+        __torajs_libc_free(a as *mut c_void);
     }
 }
