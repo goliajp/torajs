@@ -99,6 +99,7 @@ pub(crate) fn migrate(cloner: &mut BodyCloner<'_>) {
     copy_set!(cloner, pairs, arrlit_trailing_comma_after_rest);
     copy_set!(cloner, pairs, dstr_default_member_loads);
     copy_set!(cloner, pairs, index_spelled_props);
+    copy_set!(cloner, pairs, view_any_targets);
     copy_set!(cloner, pairs, await_value_reads);
     copy_set!(cloner, pairs, fn_expr_exprs);
     copy_set!(cloner, pairs, template_str_calls);

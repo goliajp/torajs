@@ -318,6 +318,7 @@ impl<'a> Parser<'a> {
             };
         if let Some(op_name) = logical_assign {
             self.pos += 2;
+            let target = self.peel_write_target(target);
             self.reject_invalid_assignment_target(target)?;
             self.drop_class_alias_on_assign(target);
             // `??= ||= &&=` rhs only evaluates when the guard fires —
@@ -369,6 +370,7 @@ impl<'a> Parser<'a> {
             };
         if let Some(op) = bit_assign {
             self.pos += 2;
+            let target = self.peel_write_target(target);
             self.reject_invalid_assignment_target(target)?;
             self.drop_class_alias_on_assign(target);
             let value = self.parse_assign()?;
@@ -394,6 +396,7 @@ impl<'a> Parser<'a> {
             _ => return Ok(target),
         };
         self.pos += 1;
+        let target = self.peel_write_target(target);
         self.reject_invalid_assignment_target(target)?;
         self.drop_class_alias_on_assign(target);
         let value = self.parse_assign()?; // right-associative

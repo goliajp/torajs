@@ -53,6 +53,10 @@ pub(crate) struct HeldAny {
     receivers: Option<HashSet<ExprId>>,
     /// every expression in the callee position of a call
     callees: Option<HashSet<ExprId>>,
+    /// the value of each write through an `any` / `unknown` assertion
+    /// (`Ast::view_any_targets`) that does not fit the binding's type,
+    /// which the next round writes as `any`
+    pub(crate) unfit_views: HashSet<ExprId>,
 }
 
 impl HeldAny {
@@ -68,6 +72,26 @@ impl HeldAny {
         self.callees
             .get_or_insert_with(|| callees(ast))
             .contains(&eid)
+    }
+}
+
+/// Note `value`, written to `target` through an `any` / `unknown`
+/// assertion, when it does not fit the binding's type `slot`: tsc checks
+/// it against the assertion, and §13.15.2 stores it as it is.
+pub(crate) fn note_view_write(
+    c: &mut crate::check::Checker,
+    ast: &Ast,
+    (target, value): (ExprId, ExprId),
+    (slot, ty): (&Type, &Type),
+) {
+    if !ast.view_any_targets.contains(&target) {
+        return;
+    }
+    let (structs, aliases, generic) = (&c.class_structs, &c.aliases, &c.generic_alias_decls);
+    if !crate::check_assignable::is_assignable_to_resolved(slot, ty, structs, aliases, generic)
+        && !crate::check_assignable::fn_slot_admits(slot, ty, structs, aliases, generic)
+    {
+        c.held_any.unfit_views.insert(value);
     }
 }
 

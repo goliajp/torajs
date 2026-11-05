@@ -447,8 +447,7 @@ impl<'a> Parser<'a> {
             let is_inc = matches!(self.peek(), Token::PlusPlus);
             self.pos += 1;
             let target = self.parse_unary()?;
-            self.reject_invalid_assignment_target(target)?;
-            self.reject_invalid_update_target(target)?;
+            let target = self.update_target(target)?;
             return Ok(self.ast.add_expr(Expr::PostIncr {
                 target,
                 is_inc,

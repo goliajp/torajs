@@ -2,10 +2,72 @@
 //! AssignmentTargetType early errors every assignment and update form
 //! asks of its target, and the re-read of the target a compound form
 //! desugars into.
+//!
+//! A TypeScript assertion around a target (`(x as T) = v`, `<T>x += 1`,
+//! `x!++`, `[x as any] = src`) is no target of its own: tsc reads the
+//! reference under the `as` / `<T>` / `!` layers as the target and emits
+//! the bare reference, so the write lands in `x`. Anything else under
+//! the layers is judged as the bare operand would be (`(f() as any) = 1`
+//! is the call's early error), except an array / object literal: under
+//! an assertion it is no destructuring pattern, so it stays wrapped and
+//! the checker refuses it as before.
+//!
+//! The assertion only changes how the written value is typed. Under an
+//! `any` / `unknown` view (the outermost assertion decides; `!` layers
+//! are transparent) a name's target is recorded in
+//! `Ast::view_any_targets`, and the checker writes a value that fits the
+//! binding's type as typed and holds one that does not as `any`
+//! (§13.15.2 converts nothing). Two TypeScript forms are not written
+//! yet, and the checker refuses them: a property or an element under an
+//! `any` view whose value does not fit the field's or the element's type
+//! (a typed field or element slot has no lane that holds a value of
+//! another type), and an update `(k as any)++` of a binding whose type
+//! is not numeric.
 
 use super::*;
 
+#[cfg(test)]
+mod tests;
+
 impl Parser<'_> {
+    /// The reference under the assertion layers of an assignment's
+    /// `target` (`target` itself when it is no assertion or wraps an
+    /// array / object literal), its target recorded when the view is
+    /// `any` / `unknown` and the reference a name.
+    pub(super) fn peel_write_target(&mut self, target: ExprId) -> ExprId {
+        let (inner, any_view) = self.peel_asserted_target(target);
+        if any_view && matches!(self.ast.get_expr(inner), Expr::Ident(_)) {
+            self.ast.view_any_targets.insert(inner);
+        }
+        inner
+    }
+
+    /// The operand an update `++` / `--` writes: the reference under
+    /// the assertion layers of `target`, refused unless it is simple.
+    pub(super) fn update_target(&mut self, target: ExprId) -> Result<ExprId, String> {
+        let target = self.peel_asserted_target(target).0;
+        self.reject_invalid_assignment_target(target)?;
+        self.reject_invalid_update_target(target)?;
+        Ok(target)
+    }
+
+    /// The operand under the `as` / `!` layers of `target` and whether
+    /// the outermost assertion views it as `any` / `unknown`; `target`
+    /// itself when it is no assertion or wraps an array / object literal.
+    fn peel_asserted_target(&self, target: ExprId) -> (ExprId, bool) {
+        let (mut inner, mut view) = (target, None);
+        while let Expr::As { expr, ty_ann } = self.ast.get_expr(inner) {
+            if view.is_none() && ty_ann != "__nonnull__" {
+                view = Some(matches!(ty_ann.trim(), "any" | "unknown"));
+            }
+            inner = *expr;
+        }
+        match self.ast.get_expr(inner) {
+            Expr::Array(_) | Expr::ObjectLit { .. } => (target, false),
+            _ => (inner, view == Some(true)),
+        }
+    }
+
     /// §13.15.1 / §13.4.2-5 AssignmentTargetType early errors —
     /// every assignment / update form (`=`, compounds, `++`/`--`)
     /// routes its target through here.
@@ -104,6 +166,15 @@ impl Parser<'_> {
                     self.at()
                 ));
             }
+            // An OptionalExpression's AssignmentTargetType is invalid
+            // wherever the `?.` sits in the chain (`a?.b = 1`,
+            // `a?.b.c += 1`, `(a?.b as any) = 1`).
+            _ if self.in_optional_chain(target) => {
+                return Err(format!(
+                    "an optional chain is not a valid assignment target at {} (ES §13.15.1)",
+                    self.at()
+                ));
+            }
             Expr::Ident(n) if n == "eval" || n == "arguments" => n.clone(),
             _ => return Ok(()),
         };
@@ -133,6 +204,24 @@ impl Parser<'_> {
                 "expression is not a valid update target at {} (ES §13.4.1)",
                 self.at()
             )),
+        }
+    }
+
+    /// Whether `target` is an optional chain, or a member / element /
+    /// call continuation of one that no parentheses end (§13.3.9:
+    /// `(a?.b).c` is a member access of a parenthesized expression).
+    fn in_optional_chain(&self, target: ExprId) -> bool {
+        let mut link = target;
+        loop {
+            if link != target && self.ast.paren_optchains.contains(&link) {
+                return false;
+            }
+            match self.ast.get_expr(link) {
+                Expr::OptChain { .. } | Expr::OptIndex { .. } => return true,
+                Expr::Member { obj, .. } | Expr::Index { obj, .. } => link = *obj,
+                Expr::Call { callee, .. } => link = *callee,
+                _ => return false,
+            }
         }
     }
 

@@ -114,6 +114,13 @@ impl<'a> Parser<'a> {
         target: ExprId,
         out: &mut Vec<Stmt>,
     ) -> Result<ExprId, String> {
+        // judged before the rebuild hides an optional chain under a temp
+        if matches!(
+            self.ast.get_expr(target),
+            Expr::Member { .. } | Expr::Index { .. }
+        ) {
+            self.reject_invalid_assignment_target(target)?;
+        }
         match self.ast.get_expr(target).clone() {
             Expr::Member { obj, name } => {
                 let t = self.hoist_lref_obj(obj, out);
@@ -123,6 +130,14 @@ impl<'a> Parser<'a> {
                 let t = self.hoist_lref_obj(obj, out);
                 let k = self.hoist_lref_part(index, out);
                 Ok(self.ast.add_expr(Expr::Index { obj: t, index: k }))
+            }
+            // the slot peels the assertion off the rebuilt reference
+            Expr::As { expr, ty_ann } => {
+                let inner = self.hoist_target_lref(expr, out)?;
+                Ok(self.ast.add_expr(Expr::As {
+                    expr: inner,
+                    ty_ann,
+                }))
             }
             _ => Ok(target),
         }
