@@ -18,11 +18,13 @@
 //! the value against that type as tsc does: `(k as number) = "s"` is a
 //! type error whatever `k` is. A value that passes and fits a name's own
 //! type is written as typed; one that does not fit it is held as `any`
-//! (§13.15.2 converts nothing). Two TypeScript forms are not written
-//! yet, and the checker refuses them: a property or an element given a
-//! value that does not fit the field's or the element's type (a typed
-//! field or element slot has no lane that holds a value of another
-//! type), and an update `(k as any)++` of a binding whose type is not
+//! (§13.15.2 converts nothing), and so is the number an update `(k as
+//! any)++` steps a mutable `let` / `var` of another type to. Two
+//! TypeScript forms are not written yet, and the checker refuses them:
+//! a property or an element given a value that does not fit the field's
+//! or the element's type (a typed field or element slot has no lane
+//! that holds a value of another type), and the same update of a
+//! property, an element, a parameter or a `const` whose type is not
 //! numeric.
 
 use super::*;
@@ -43,11 +45,15 @@ impl Parser<'_> {
     }
 
     /// The operand an update `++` / `--` writes: the reference under
-    /// the assertion layers of `target`, refused unless it is simple.
+    /// the assertion layers of `target`, refused unless it is simple,
+    /// and recorded with the asserted type.
     pub(super) fn update_target(&mut self, target: ExprId) -> Result<ExprId, String> {
-        let target = self.peel_asserted_target(target).0;
+        let (target, view) = self.peel_asserted_target(target);
         self.reject_invalid_assignment_target(target)?;
         self.reject_invalid_update_target(target)?;
+        if let Some(view) = view {
+            self.ast.asserted_targets.insert(target, view);
+        }
         Ok(target)
     }
 

@@ -33,6 +33,7 @@ pub(super) fn lower_ident(
     if info.ty == Type::BigInt {
         return super::bigint::step_slot(ctx, Operand::Value(info.slot), step, Some(&name));
     }
+    numeric_slot(info.ty);
     let cur_block = ctx.cur_block;
     let old = ctx.f.append_inst(
         cur_block,
@@ -76,6 +77,7 @@ fn lower_ident_global(
     if slot_ty == Type::BigInt {
         return super::bigint::step_slot(ctx, Operand::Value(ptr), step, None);
     }
+    numeric_slot(slot_ty);
     let cur_block = ctx.cur_block;
     let old = ctx.f.append_inst(
         cur_block,
@@ -100,4 +102,14 @@ fn lower_ident_global(
     } else {
         Operand::Value(old)
     }
+}
+
+/// A typed slot steps at its own width. A slot of another type reaches
+/// here only when an update through `as any` did not widen its binding
+/// to hold an `any` value; that has no lane yet.
+fn numeric_slot(ty: Type) {
+    assert!(
+        matches!(ty, Type::I64 | Type::F64 | Type::I32),
+        "not yet supported: an update of a {ty:?} binding through an assertion"
+    );
 }

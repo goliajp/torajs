@@ -57,6 +57,10 @@ pub(crate) struct HeldAny {
     /// (`Ast::asserted_targets`) that does not fit the binding's type,
     /// which the next round writes as `any`
     pub(crate) unfit_views: HashSet<ExprId>,
+    /// each update through an assertion that steps a binding of another
+    /// type (`check_type_of_post_incr`), with the binding's initializer
+    /// and its type in this run
+    pub(crate) stepped_views: HashMap<ExprId, (ExprId, Type)>,
 }
 
 impl HeldAny {

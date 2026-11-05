@@ -147,3 +147,23 @@ fn a_literal_under_the_assertion_is_no_pattern() {
     let ast = parse("const o = { a: 1 }; let a = 0; ({ a } as any) = o;").unwrap();
     assert!(matches!(ast.get_expr(assign_of(&ast).0), Expr::As { .. }));
 }
+
+#[test]
+fn an_update_records_the_outermost_assertion() {
+    for (src, view) in [
+        ("let k = \"5\"; (k as any)++;", "any"),
+        ("let k = \"5\"; --(<any>k);", "any"),
+        ("let k = \"5\"; (k as unknown as number)--;", "number"),
+    ] {
+        let ast = parse(src).unwrap();
+        let e = match ast.stmts.last() {
+            Some(Stmt::Expr(e)) => *e,
+            other => panic!("{other:?}"),
+        };
+        let Expr::PostIncr { target, .. } = ast.get_expr(e) else {
+            panic!("{src}: not an update");
+        };
+        assert!(matches!(ast.get_expr(*target), Expr::Ident(n) if n == "k"));
+        assert_eq!(view_of(&ast, *target), Some(view), "{src}");
+    }
+}

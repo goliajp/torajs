@@ -8,6 +8,16 @@
 //! its elements are read through the dynamic lane, each as what it is.
 //! An annotated binding keeps its element type; the lowering casts the
 //! value into it (`ssa_lower_checked_cast::obj`).
+//!
+//! `(k as any)++` on a binding whose type is not numeric is the other
+//! write scanned here. The update steps `k`'s value to a number and
+//! stores it (§13.4.4.1), converting nothing on the way in, so a
+//! `string` or object binding ends up holding a number. The checker
+//! types such an update `any` (`check_type_of_post_incr`), and the
+//! binding is widened the way an assignment of an `any` value widens
+//! it: it holds an `any` value from its declaration. An update without
+//! an assertion never stores a value of another type, so it is not
+//! scanned.
 
 use super::Walker;
 use crate::ast::{Expr, ExprId};
@@ -37,5 +47,12 @@ impl Walker<'_> {
         {
             self.out.insert(init);
         }
+    }
+
+    pub(super) fn walk_update(&mut self, update: ExprId, target: ExprId) {
+        if self.ast.asserted_targets.contains_key(&target) {
+            self.scan_assign(target, update);
+        }
+        self.walk_expr(target);
     }
 }
