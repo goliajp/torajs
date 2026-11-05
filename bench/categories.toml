@@ -134,6 +134,7 @@ cases = [
   "promise-chain-1m",
   "promise-then-100k",
   "promise-then-pending-100k",
+  "promise-then-pending-fn-100k",
 ]
 
 [categories.closure]
