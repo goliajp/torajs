@@ -18,9 +18,20 @@ impl Analysis<'_> {
         if self.char_code_in_bounds(callee, args) {
             self.char_code_proven.insert(eid);
         }
-        if let Some(fname) = self.direct_callee(eid, callee)
-            && let Some(pnames) = self.fn_params.get(&fname).cloned()
-        {
+        // a closure called where it is written (`((xs) => xs[0])(a)`)
+        // binds the parameters after its env to the arguments, as a
+        // named callee binds its own
+        let iife = || match self.ast.get_expr(callee) {
+            Expr::Closure { fn_name, .. } if self.fn_params.contains_key(fn_name) => {
+                Some((fn_name.clone(), self.closure_arg_params(fn_name, callee)))
+            }
+            _ => None,
+        };
+        let direct = self.direct_callee(eid, callee).and_then(|f| {
+            let ps = self.fn_params.get(&f)?.clone();
+            Some((f, ps))
+        });
+        if let Some((fname, pnames)) = direct.or_else(iife) {
             for (i, arg) in args.iter().enumerate() {
                 if let Some(pname) = pnames.get(i) {
                     let w = self.flow(*arg, scope);
