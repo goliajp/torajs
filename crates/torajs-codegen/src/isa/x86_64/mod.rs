@@ -74,10 +74,9 @@ mod tests;
 use torajs_core::ssa::{BlockId, FuncId, Function, Module, TargetFacts};
 
 use super::{Complete, Isa};
-use crate::CompiledFunction;
 use crate::compile::pin_reg::PinRole;
 use crate::compile::throw_reg::Role;
-use crate::compile::{EmittedBody, ModuleFacts, compile_function_at_with_loops};
+use crate::compile::{EmittedBody, ModuleFacts, WithLoops, compile_function_at_with_loops};
 use crate::frame::FrameLayout;
 use crate::reg::{Fpr, Gpr};
 use crate::regalloc::Assignment;
@@ -244,7 +243,7 @@ impl Complete for X86_64 {
         func: &Function,
         id: FuncId,
         facts: &ModuleFacts,
-    ) -> Result<(CompiledFunction, Vec<(u32, u32)>), Unsupported> {
+    ) -> Result<WithLoops, Unsupported> {
         compile_function_at_with_loops::<Self>(func, id, facts)
     }
 }

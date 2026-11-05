@@ -18,10 +18,9 @@ pub use x86_64::X86_64;
 
 use torajs_core::ssa::{FuncId, Function, Module, TargetFacts};
 
-use crate::CompiledFunction;
 use crate::compile::pin_reg::PinRole;
 use crate::compile::throw_reg::Role;
-use crate::compile::{EmittedBody, ModuleFacts};
+use crate::compile::{EmittedBody, ModuleFacts, WithLoops};
 use crate::frame::FrameLayout;
 use crate::reg::{Fpr, Gpr};
 use crate::regalloc::Assignment;
@@ -187,7 +186,7 @@ pub trait Complete: Isa {
         func: &Function,
         id: FuncId,
         facts: &ModuleFacts,
-    ) -> Result<(CompiledFunction, Vec<(u32, u32)>), Self::Unsupported>;
+    ) -> Result<WithLoops, Self::Unsupported>;
 }
 
 const fn gpr_mask(regs: &[Gpr]) -> u64 {

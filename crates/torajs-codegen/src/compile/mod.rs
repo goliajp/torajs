@@ -52,12 +52,12 @@ use crate::regalloc::Assignment;
 use crate::reloc::Reloc;
 
 pub use cell::CellOps;
-pub use in_module::ModuleFacts;
 #[cfg(test)]
 pub(crate) use in_module::compile_function_at;
 pub(crate) use in_module::compile_function_at_with_loops;
 #[cfg(test)]
 pub(crate) use in_module::compile_with_role;
+pub use in_module::{ModuleFacts, WithLoops};
 pub use inline_sites::InlineSites;
 pub(crate) use loop_ranges::EmittedBody;
 pub use str_append::StrAppendLit;

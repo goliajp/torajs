@@ -193,7 +193,7 @@ mod tests {
         assert_eq!(bytes[..20], argv.bytes[..20], "same prelude and frame");
         assert_eq!(relocs.len(), 1);
         assert_eq!(relocs[0].byte_offset, 20);
-        let elf = entry_site::<Arm64>("", &[user.clone()]).expect("offered");
+        let elf = entry_site::<Arm64>("", std::slice::from_ref(&user)).expect("offered");
         assert!(
             elf.guard
                 .to_string()

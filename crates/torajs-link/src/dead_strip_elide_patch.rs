@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn a_body_site_swaps_the_whole_fn() {
-        let mut funcs = vec![fn_with_bl("_main", "___torajs_argv_init")];
+        let mut funcs = [fn_with_bl("_main", "___torajs_argv_init")];
         funcs[0]
             .bytes
             .extend_from_slice(&0x9400_0000u32.to_le_bytes());
@@ -231,7 +231,7 @@ mod tests {
         bytes.extend_from_slice(&(0x9000_0000u32 | 9).to_le_bytes());
         bytes.extend_from_slice(&(0x9100_0000u32 | (9 << 5) | 10).to_le_bytes());
         let t = "__torajs_boxed_0".to_string();
-        let mut funcs = vec![CompiledFunction {
+        let mut funcs = [CompiledFunction {
             name: "m".into(),
             bytes,
             relocs: vec![

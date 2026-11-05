@@ -5,7 +5,7 @@ use torajs_core::ssa::{FuncId, Function, Module};
 
 use super::Arm64;
 use crate::CompiledFunction;
-use crate::compile::{ModuleFacts, compile_function, compile_function_at_with_loops};
+use crate::compile::{ModuleFacts, WithLoops, compile_function, compile_function_at_with_loops};
 use crate::isa::Complete;
 
 impl Complete for Arm64 {
@@ -17,7 +17,7 @@ impl Complete for Arm64 {
         func: &Function,
         id: FuncId,
         facts: &ModuleFacts,
-    ) -> Result<(CompiledFunction, Vec<(u32, u32)>), Self::Unsupported> {
+    ) -> Result<WithLoops, Self::Unsupported> {
         compile_function_at_with_loops::<Self>(func, id, facts)
     }
 }
