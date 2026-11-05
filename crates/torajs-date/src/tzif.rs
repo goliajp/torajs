@@ -1,9 +1,12 @@
 //! In-house IANA TZif (RFC 8536) v2 reader.
 //!
-//! Only the subset RFC 8536 calls the "version-2+ data block" is
-//! parsed: 8-byte transition times, their type indices, and the
-//! `ttinfo` UT-offset table. Leap seconds, designation strings, and the
-//! trailing POSIX TZ rule are irrelevant to offset lookup and skipped.
+//! Parsed: the "version-2+ data block" (8-byte transition times, their
+//! type indices, the `ttinfo` UT-offset table) and the footer's POSIX
+//! TZ rule, which governs every instant after the last transition
+//! (RFC 8536 §3.3). Leap seconds and designation strings are irrelevant
+//! to offset lookup and skipped.
+
+use crate::tz_env::PosixTz;
 
 /// One `ttinfo` record: a UT offset plus its DST flag.
 struct TtInfo {
@@ -12,11 +15,13 @@ struct TtInfo {
 }
 
 /// Parsed timezone: sorted transition instants, the type index each
-/// transition switches to, and the offset table they index.
+/// transition switches to, the offset table they index, and the footer
+/// rule for instants past the table (`None` when empty or unparseable).
 pub struct Tz {
     transitions: Vec<i64>,
     types: Vec<u8>,
     ttinfos: Vec<TtInfo>,
+    footer: Option<PosixTz>,
 }
 
 const HEADER_LEN: usize = 44;
@@ -130,10 +135,21 @@ pub fn parse_tzif(buf: &[u8]) -> Option<Tz> {
         });
     }
 
+    // the footer `\n<rule>\n` follows the rest of the v2 block: the
+    // designations, the 12-byte leap records and the two indicator arrays
+    let footer = need
+        .checked_add(h2.charcnt)
+        .and_then(|o| o.checked_add(h2.leapcnt.checked_mul(12)?))
+        .and_then(|o| o.checked_add(h2.isstdcnt)?.checked_add(h2.isutcnt))
+        .and_then(|o| buf.get(o..)?.strip_prefix(b"\n"))
+        .and_then(|rest| rest.get(..rest.iter().position(|&b| b == b'\n')?))
+        .and_then(PosixTz::parse);
+
     Some(Tz {
         transitions,
         types,
         ttinfos,
+        footer,
     })
 }
 
@@ -147,6 +163,13 @@ impl Tz {
     /// picks between the standard / daylight display names in
     /// [`crate::tz::zone_long_name`].
     pub fn info_at(&self, t: i64) -> (i32, bool) {
+        // after the last transition, or at every instant when there is
+        // none: the footer rule (RFC 8536 §3.3)
+        if let Some(rule) = &self.footer
+            && self.transitions.last().is_none_or(|&last| t > last)
+        {
+            return rule.info_at(t);
+        }
         // before the first transition (or no transitions at all): the
         // first non-DST type, else type 0 — RFC 8536 §3.2.
         if self.transitions.is_empty() || t < self.transitions[0] {
@@ -208,6 +231,116 @@ mod tests {
         assert_eq!(tz.utoff_at(0), 32400);
         assert_eq!(tz.utoff_at(2_000_000_000), 32400);
         assert_eq!(tz.utoff_at(-2_000_000_000), 32400);
+    }
+
+    /// A v2 TZif with the given transitions `(instant, type)`, ttinfos
+    /// `(utoff, isdst)`, `leaps` leap records and `footer` bytes after
+    /// the v2 block; the indicator arrays are present so the footer
+    /// offset counts every section.
+    fn make_tzif(trans: &[(i64, u8)], types: &[(i32, bool)], leaps: u32, footer: &[u8]) -> Vec<u8> {
+        let mut out = make_min_tzif(0);
+        let v2 = out.len() - (HEADER_LEN + 6 + 1);
+        out.truncate(v2);
+        out.extend_from_slice(b"TZif2");
+        out.extend_from_slice(&[0u8; 15]);
+        let n = types.len() as u32;
+        for c in [n, n, leaps, trans.len() as u32, n, 4] {
+            out.extend_from_slice(&c.to_be_bytes());
+        }
+        for (t, _) in trans {
+            out.extend_from_slice(&t.to_be_bytes());
+        }
+        out.extend(trans.iter().map(|(_, i)| i));
+        for (utoff, dst) in types {
+            out.extend_from_slice(&utoff.to_be_bytes());
+            out.extend_from_slice(&[*dst as u8, 0]);
+        }
+        out.extend_from_slice(b"XXX\0");
+        out.extend(core::iter::repeat_n(
+            0u8,
+            12 * leaps as usize + 2 * types.len(),
+        ));
+        out.extend_from_slice(footer);
+        out
+    }
+
+    fn at(y: i32, m: u32, d: u32) -> i64 {
+        crate::civil::days_from_civil(y, m, d) * 86400 + 12 * 3600
+    }
+
+    // New York's 2007 changes, then its rule as the footer
+    const NY_TRANS: [(i64, u8); 2] = [(1_173_596_400, 1), (1_194_156_000, 0)];
+    const NY_TYPES: [(i32, bool); 2] = [(-18000, false), (-14400, true)];
+
+    #[test]
+    fn footer_rule_after_last_transition() {
+        let tz = make_tzif(&NY_TRANS, &NY_TYPES, 2, b"\nEST5EDT,M3.2.0,M11.1.0\n");
+        let tz = parse_tzif(&tz).expect("parse");
+        assert_eq!(tz.info_at(at(2007, 7, 1)), (-14400, true));
+        assert_eq!(tz.info_at(at(2007, 12, 1)), (-18000, false));
+        assert_eq!(tz.info_at(at(2040, 1, 15)), (-18000, false));
+        assert_eq!(tz.info_at(at(2040, 7, 1)), (-14400, true));
+        // 2040-03-11 is the second Sunday of March: 02:00 EST is 07:00Z
+        let mar11 = crate::civil::days_from_civil(2040, 3, 11) * 86400 + 7 * 3600;
+        assert_eq!(tz.utoff_at(mar11 - 1), -18000);
+        assert_eq!(tz.utoff_at(mar11), -14400);
+    }
+
+    #[test]
+    fn empty_or_bad_footer_keeps_last_type() {
+        for footer in [
+            &b"\n\n"[..],
+            b"\nnot a rule\n",
+            b"\nEST5EDT,M3.2.0,M11.1.0",
+            b"",
+        ] {
+            let tz = parse_tzif(&make_tzif(&NY_TRANS, &NY_TYPES, 0, footer)).expect("parse");
+            assert_eq!(tz.info_at(at(2040, 7, 1)), (-18000, false));
+            assert_eq!(tz.info_at(at(2007, 7, 1)), (-14400, true));
+        }
+    }
+
+    #[test]
+    fn footer_without_transitions_covers_all_time() {
+        let tz = parse_tzif(&make_tzif(&[], &[(0, false)], 0, b"\n<+03>-3\n")).expect("parse");
+        assert_eq!(tz.utoff_at(at(1900, 1, 1)), 10800);
+        assert_eq!(tz.utoff_at(at(2040, 7, 1)), 10800);
+    }
+
+    #[test]
+    fn footer_version_3_extensions() {
+        // negative change times, as in Nuuk's rule since 2023
+        let nuuk = make_tzif(
+            &[],
+            &[(-7200, false)],
+            0,
+            b"\n<-02>2<-01>,M3.5.0/-1,M10.5.0/0\n",
+        );
+        let tz = parse_tzif(&nuuk).expect("parse");
+        assert_eq!(tz.info_at(at(2040, 1, 15)), (-7200, false));
+        assert_eq!(tz.info_at(at(2040, 7, 1)), (-3600, true));
+        // 2040-03-25 is March's last Sunday: -01:00 local (-02) is 01:00Z
+        let mar25 = crate::civil::days_from_civil(2040, 3, 25) * 86400 + 3600;
+        assert_eq!(tz.utoff_at(mar25 - 1), -7200);
+        assert_eq!(tz.utoff_at(mar25), -3600);
+        // daylight all year: starts January 1 00:00, ends after December 31 24:00
+        let all = make_tzif(&[], &[(-18000, false)], 0, b"\nEST5EDT,0/0,J365/25\n");
+        let tz = parse_tzif(&all).expect("parse");
+        for t in [at(2040, 1, 1) - 12 * 3600, at(2040, 7, 1), at(2040, 12, 31)] {
+            assert_eq!(tz.info_at(t), (-14400, true));
+        }
+    }
+
+    #[test]
+    fn host_new_york_after_its_table() {
+        // a host without the zone file has nothing to check
+        let Some(buf) = crate::tz::read_file(b"/usr/share/zoneinfo/America/New_York\0") else {
+            return;
+        };
+        let tz = parse_tzif(&buf).expect("parse America/New_York");
+        assert_eq!(tz.utoff_at(at(2040, 7, 1)) / 60, -240);
+        assert_eq!(tz.utoff_at(at(2040, 1, 15)) / 60, -300);
+        assert_eq!(tz.utoff_at(at(2100, 7, 1)) / 60, -240);
     }
 
     #[test]
