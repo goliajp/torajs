@@ -1,0 +1,118 @@
+assert ok
+assert-fail AssertionError ERR_ASSERTION 0 == true == true
+ok ok
+ok-fail AssertionError ERR_ASSERTION false == true == true
+ok-message AssertionError ERR_ASSERTION custom message == true
+ok-error TypeError undefined thrown as is undefined false
+equal ok
+equal-nan ok
+equal-fail AssertionError ERR_ASSERTION 1 == 2 == true
+equal-fail-str AssertionError ERR_ASSERTION 'a' == 'b' == true
+equal-fail-obj AssertionError ERR_ASSERTION { == true
+notEqual ok
+notEqual-fail AssertionError ERR_ASSERTION 1 != '1' != true
+strictEqual ok
+strictEqual-fail AssertionError ERR_ASSERTION Expected values to be strictly equal: strictEqual true
+strictEqual-fail-zero AssertionError ERR_ASSERTION Expected values to be strictly equal: strictEqual true
+strictEqual-fail-same AssertionError ERR_ASSERTION Values have same structure but are not reference-equal: strictEqual true
+strictEqual-fail-ref AssertionError ERR_ASSERTION Expected "actual" to be reference-equal to "expected": strictEqual true
+strictEqual-fail-message AssertionError ERR_ASSERTION mine strictEqual true
+notStrictEqual ok
+notStrictEqual-fail AssertionError ERR_ASSERTION Expected "actual" to be strictly unequal to: 'a' notStrictEqual true
+notStrictEqual-fail-long AssertionError ERR_ASSERTION Expected "actual" to be strictly unequal to: notStrictEqual true
+notStrictEqual-fail-obj AssertionError ERR_ASSERTION Expected "actual" not to be reference-equal to "expected": notStrictEqual true
+deepEqual ok
+deepEqual-proto ok
+deepEqual-fail AssertionError ERR_ASSERTION Expected values to be loosely deep-equal: deepEqual true
+notDeepEqual ok
+notDeepEqual-fail AssertionError ERR_ASSERTION Expected "actual" not to be loosely deep-equal to: notDeepEqual true
+deepStrictEqual ok
+deepStrictEqual-nan ok
+deepStrictEqual-map ok
+deepStrictEqual-set ok
+deepStrictEqual-date ok
+deepStrictEqual-regexp ok
+deepStrictEqual-cycle ok
+deepStrictEqual-fail AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepStrictEqual-fail-prim AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepStrictEqual-fail-proto AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepStrictEqual-fail-map AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepStrictEqual-fail-set AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepStrictEqual-fail-date AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepStrictEqual-fail-regexp AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepStrictEqual-fail-cycle AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepStrictEqual-fail-symbol AssertionError ERR_ASSERTION Values have same structure but are not reference-equal: deepStrictEqual true
+deepStrictEqual-symbol-key ok
+deepStrictEqual-fail-symbol-key AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepStrictEqual-fail-symbol-key-missing AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepStrictEqual-fail-nonenumerable AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepStrictEqual-boxed ok
+deepStrictEqual-fail-boxed-number AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepEqual-fail-boxed-boolean AssertionError ERR_ASSERTION Expected values to be loosely deep-equal: deepEqual true
+deepEqual-fail-boxed-string AssertionError ERR_ASSERTION Expected values to be loosely deep-equal: deepEqual true
+deepEqual-fail-boxed-vs-object AssertionError ERR_ASSERTION Expected values to be loosely deep-equal: deepEqual true
+deepStrictEqual-arraybuffer ok
+deepStrictEqual-fail-arraybuffer AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepEqual-fail-arraybuffer AssertionError ERR_ASSERTION Expected values to be loosely deep-equal: deepEqual true
+deepStrictEqual-dataview ok
+deepStrictEqual-fail-dataview AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepEqual-fail-typedarray-kind AssertionError ERR_ASSERTION Expected values to be loosely deep-equal: deepEqual true
+deepStrictEqual-fail-typedarray AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepEqual-float-zero ok
+deepStrictEqual-fail-float-zero AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepStrictEqual-error-cause ok
+deepStrictEqual-fail-error-cause AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepStrictEqual-fail-error-cause-missing AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+deepEqual-fail-error-cause AssertionError ERR_ASSERTION Expected values to be loosely deep-equal: deepEqual true
+throws-null ok
+notDeepStrictEqual ok
+notDeepStrictEqual-fail AssertionError ERR_ASSERTION Expected "actual" not to be strictly deep-equal to: notDeepStrictEqual true
+notDeepStrictEqual-fail-empty AssertionError ERR_ASSERTION Expected "actual" not to be strictly deep-equal to: {} notDeepStrictEqual true
+throws ok
+throws-class ok
+throws-regexp ok
+throws-object ok
+throws-validate ok
+throws-fail-none AssertionError ERR_ASSERTION Missing expected exception. throws true
+throws-fail-none-message AssertionError ERR_ASSERTION Missing expected exception: need one throws true
+throws-fail-none-class AssertionError ERR_ASSERTION Missing expected exception (TypeError). throws true
+throws-fail-class AssertionError ERR_ASSERTION The error is expected to be an instance of "TypeError". Received "Error" throws true
+throws-fail-regexp AssertionError ERR_ASSERTION The input did not match the regular expression /y/. Input: throws true
+throws-fail-object AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: throws true
+throws-fail-validate AssertionError ERR_ASSERTION The "check" validation function is expected to return "true". Received false throws true
+doesNotThrow ok
+doesNotThrow-fail AssertionError ERR_ASSERTION Got unwanted exception. doesNotThrow true
+doesNotThrow-fail-message AssertionError ERR_ASSERTION Got unwanted exception: why doesNotThrow true
+doesNotThrow-other TypeError undefined passes through undefined false
+fail AssertionError ERR_ASSERTION Failed fail true
+fail-message AssertionError ERR_ASSERTION boom fail true
+fail-error RangeError undefined as is undefined false
+match ok
+match-fail AssertionError ERR_ASSERTION The input did not match the regular expression /x/. Input: match true
+match-fail-message AssertionError ERR_ASSERTION mine match true
+doesNotMatch ok
+doesNotMatch-fail AssertionError ERR_ASSERTION The input was expected to not match the regular expression /b/. Input: doesNotMatch true
+ifError ok
+ifError-undefined ok
+ifError-fail AssertionError ERR_ASSERTION ifError got unwanted exception: e1 ifError true
+ifError-fail-string AssertionError ERR_ASSERTION ifError got unwanted exception: 'bad' ifError true
+ifError-fail-object AssertionError ERR_ASSERTION ifError got unwanted exception: { a: 1 } ifError true
+named-strict ok
+named-strict-fail AssertionError ERR_ASSERTION Expected values to be strictly equal: strictEqual true
+strict-equal-fail AssertionError ERR_ASSERTION Expected values to be strictly equal: strictEqual true
+strict-deepEqual-fail AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+strict-notEqual-fail AssertionError ERR_ASSERTION Expected "actual" to be strictly unequal to: 1 notStrictEqual true
+namespace ok
+namespace-fail AssertionError ERR_ASSERTION Expected values to be strictly deep-equal: deepStrictEqual true
+namespace-default-fail AssertionError ERR_ASSERTION false == true == true
+AssertionError ERR_ASSERTION true 1 2 strictEqual
+true AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+own text false undefined
+true function
+rejects ok
+rejects-fn ok
+rejects-fail AssertionError ERR_ASSERTION Missing expected rejection. rejects true
+rejects-fail-message AssertionError ERR_ASSERTION Missing expected rejection: need one rejects true
+rejects-fail-class AssertionError ERR_ASSERTION The error is expected to be an instance of "RangeError". Received "TypeError" rejects true
+doesNotReject ok
+doesNotReject-fail AssertionError ERR_ASSERTION Got unwanted rejection. doesNotReject true

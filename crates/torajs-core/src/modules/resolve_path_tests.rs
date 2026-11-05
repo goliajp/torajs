@@ -122,6 +122,10 @@ fn specifiers_that_name_no_file() {
         ("node:os", "node:os"),
         ("child_process", "node:child_process"),
         ("node:child_process", "node:child_process"),
+        ("assert", "node:assert"),
+        ("node:assert", "node:assert"),
+        ("assert/strict", "node:assert/strict"),
+        ("node:assert/strict", "node:assert/strict"),
     ] {
         let found = resolve_path(&disk.0, s, DEFAULT_CONDITIONS);
         assert_eq!(found, Ok(PathBuf::from(path)), "{s}");

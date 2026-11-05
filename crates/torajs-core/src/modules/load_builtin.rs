@@ -1,6 +1,7 @@
 //! A built-in module as a module record the resolver loads like any
-//! other. `path`, `events`, `os`, `stream`, `stream/promises` and
-//! `child_process` are written in full as TypeScript. For
+//! other. `path`, `events`, `os`, `stream`, `stream/promises`,
+//! `child_process`, `assert` and `assert/strict` are written in full as
+//! TypeScript. For
 //! `fs`, `fs/promises` and `process` the source is synthesized here, one
 //! `export function` per function export whose body forwards to the
 //! runtime namespace, one `export const` per value export that reads the
@@ -17,6 +18,10 @@
 
 use std::path::{Path, PathBuf};
 
+mod node_assert;
+mod node_assert_api;
+mod node_assert_deep;
+mod node_assert_throws;
 mod node_child_process;
 mod node_events;
 mod node_os;
@@ -155,6 +160,14 @@ fn ts_source(name: &str) -> Option<&'static [&'static str]> {
         ]),
         "stream/promises" => Some(&[node_stream_util::PROMISES_SRC]),
         "child_process" => Some(&[node_child_process::SRC]),
+        "assert" => Some(&[
+            node_assert::SRC,
+            node_assert_deep::SRC,
+            node_assert_api::SRC,
+            node_assert_throws::SRC,
+            node_assert_api::DEFAULT_SRC,
+        ]),
+        "assert/strict" => Some(&[node_assert_api::STRICT_SRC]),
         _ => None,
     }
 }
@@ -274,6 +287,14 @@ mod tests {
         assert_eq!(
             builtin_module_path("child_process"),
             Some(PathBuf::from("node:child_process"))
+        );
+        assert_eq!(
+            builtin_module_path("assert"),
+            Some(PathBuf::from("node:assert"))
+        );
+        assert_eq!(
+            builtin_module_path("assert/strict"),
+            Some(PathBuf::from("node:assert/strict"))
         );
         assert_eq!(builtin_module_path("url"), None);
     }
