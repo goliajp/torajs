@@ -1,0 +1,6 @@
+"get [desc]" "set [desc]"
+"get "
+"get [desc]"
+"set "
+1 3
+"get [Symbol.asyncIterator]" "set x"
