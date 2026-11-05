@@ -87,6 +87,8 @@ mod value_class_census_tests;
 mod value_class_lower_tests;
 #[cfg(test)]
 mod widen_ret_tests;
+#[cfg(test)]
+mod x86_64_build_tests;
 
 use std::{env, path::Path, process::ExitCode};
 
