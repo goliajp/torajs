@@ -170,6 +170,12 @@ pub(crate) fn collect_named_eval_positions(ast: &Ast) -> HashMap<ExprId, String>
                 if ast.objlit_computed_keys.contains_key(val) {
                     continue;
                 }
+                // §13.2.5.5 — `__proto__: v` sets [[Prototype]] and names
+                // nothing; the own-property `__proto__` forms are the
+                // ones the parser set aside
+                if *fname == "__proto__" && !ast.objlit_shorthand_proto_exprs.contains(val) {
+                    continue;
+                }
                 // Function names are `String` (557-02 C group): a key
                 // with a lone surrogate leaves the function anonymous.
                 if let Some(fname) = fname.as_str() {
