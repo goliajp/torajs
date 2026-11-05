@@ -1,0 +1,4 @@
+map started undefined next:TypeError,return:TypeError
+map started after {"done":true}
+map fresh undefined next:true,return:true
+map fresh after {"done":true}
