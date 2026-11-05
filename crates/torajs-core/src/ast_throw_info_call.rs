@@ -105,7 +105,7 @@ fn scan_ident_callee(sc: &mut Scan<'_>, callee: ExprId, name: &str, args: &[Expr
         sc.direct = true;
     }
     if kernels::builtin_global_raises(sc, name, args)
-        || kernels::synthetic_kernel_raises(name, args)
+        || kernels::synthetic_kernel_raises(sc.ast, name, args)
     {
         sc.direct = true;
     }

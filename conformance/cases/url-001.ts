@@ -50,7 +50,7 @@ try {
 
 // canParse / parse
 console.log(URL.canParse("https://a"), URL.canParse("a"), URL.canParse("a", "https://b/"));
-console.log(URL.parse("nope"), URL.parse("/q", "https://b/x")?.href);
+console.log(URL.parse("nope") === null, URL.parse("/q", "https://b/x")?.href);
 console.log(URL.parse("https://b/") instanceof URL);
 
 // string conversions
@@ -58,3 +58,24 @@ const u = new URL("https://example.com/path?q=1");
 console.log(String(u), `${u}`, u.toString(), u.toJSON());
 console.log(JSON.stringify(u), JSON.stringify({ u, n: 1 }));
 console.log(u instanceof URL, typeof URL);
+
+// a URL as the input or base reads as its href
+const rel = new URL("../x?y", u);
+console.log(rel.href, new URL(u).href, new URL(u, "https://other/").href);
+console.log(URL.canParse(u), URL.canParse("q", u), URL.parse("/z", u)?.href, URL.parse(rel)?.href);
+
+// printing, as bun prints a URL
+console.log(u);
+console.log("u =", u, 2);
+console.log(new URL("https://user:pw@Example.COM:8080/a?q=1&r=a+b&e#f"));
+console.log(new URL("https://h/it's?k=%27q%22&n=%0A&t=%09&bs=%5C&z&=v"));
+console.log(
+  new URL(
+    "https://h/?aaaaaaaaaaaaaaaaaaaa=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&cccccccccccccccc=dddddddddddddddddddd&e=f",
+  ),
+);
+console.log(new URL("file:///tmp/x"), new URL("blob:https://a:1/x"));
+function shown(s: string): void {
+  console.info(new URL(s));
+}
+shown("mailto:me@example.com");

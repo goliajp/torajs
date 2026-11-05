@@ -1,10 +1,13 @@
-//! The two kernel calls behind the global `URL` class
+//! The kernel calls behind the global `URL` class
 //! (`ast::injected_globals::url`): `__torajs_url_parse(input, base,
 //! flags)` answers the href of the parsed URL, `__torajs_url_part(href,
-//! which)` one component of it. Both raise the class's `TypeError`s. Both live in their own runtime
-//! archive, torajs-url-rt, which only a program naming them links.
-//! Routed here from the synthesized-name dispatch in
-//! `ssa_lower_call_class_synth`.
+//! which)` one component of it, `__torajs_url_inspect(href)` what a
+//! console method prints for it. They raise the class's `TypeError`s:
+//! the parse for an input that is not a URL, the origin and the
+//! printed form (which holds the origin) for a domain the parser cannot
+//! decide. They live in their own runtime archive, torajs-url-rt, which
+//! only a program naming them links. Routed here from the
+//! synthesized-name dispatch in `ssa_lower_call_class_synth`.
 //!
 //! Declared only for a program that calls them, as every declaration
 //! takes a module function index that later symbol names spell.
@@ -18,6 +21,9 @@ use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 /// The callee names this file lowers.
 pub(crate) const PARSE: &str = "__torajs_url_parse";
 pub(crate) const PART: &str = "__torajs_url_part";
+pub(crate) const INSPECT: &str = "__torajs_url_inspect";
+/// The part kernel's index of the origin, the one part that can raise.
+const ORIGIN: f64 = 9.0;
 
 /// The checker's type of each kernel name.
 pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
@@ -25,12 +31,13 @@ pub(crate) fn kernel_ty(name: &str) -> Option<crate::check::Type> {
     Some(match name {
         PARSE => T::Function(vec![T::String, T::String, T::Number], Box::new(T::String)),
         PART => T::Function(vec![T::String, T::Number], Box::new(T::String)),
+        INSPECT => T::Function(vec![T::String], Box::new(T::String)),
         _ => return None,
     })
 }
 
-/// Declare both kernels; the caller does so only when the program
-/// names either.
+/// Declare the parse and part kernels; the caller does so only when
+/// the program names either.
 pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
     // the strings borrowed, an owned Str answered
     let parse_params = [Type::Str, Type::Str, Type::F64];
@@ -38,12 +45,37 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
     declare_intrinsic(module, fn_table, PART, &[Type::Str, Type::F64], Type::Str);
 }
 
+/// Declare the inspect kernel, for a program that prints a `URL`.
+pub(crate) fn declare_inspect(module: &mut Module, fn_table: &mut HashMap<String, FuncId>) {
+    declare_intrinsic(module, fn_table, INSPECT, &[Type::Str], Type::Str);
+}
+
+/// Whether the kernel call `name(args)` may record a pending throw:
+/// the parse, the printed form, and the part kernel asked for the
+/// origin (by a literal index, as the injected class asks, or by one it
+/// cannot see).
+pub(crate) fn raises(ast: &crate::ast::Ast, name: &str, args: &[ExprId]) -> bool {
+    match name {
+        PARSE | INSPECT => true,
+        PART => !matches!(
+            args.get(1).map(|&a| ast.get_expr(a)),
+            Some(crate::ast::Expr::Number(n)) if *n != ORIGIN
+        ),
+        _ => false,
+    }
+}
+
 /// The string arguments go in borrowed and are released after the
-/// call; the number goes in as a double. Either kernel may record a
-/// pending throw, checked once the arguments are released.
+/// call; the number goes in as a double. A kernel call that may record
+/// a pending throw ([`raises`]) is checked once the arguments are
+/// released.
 pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> Option<Operand> {
-    let strings = if name == PARSE { 2 } else { 1 };
-    if args.len() != strings + 1 {
+    let (strings, numbers) = match name {
+        PARSE => (2, 1),
+        PART => (1, 1),
+        _ => (1, 0),
+    };
+    if args.len() != strings + numbers {
         return None;
     }
     let mut ops = Vec::with_capacity(args.len());
@@ -57,8 +89,10 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
         ops.push(made.unwrap_or(raw));
         lowered.push((arg, raw, made));
     }
-    let number = ctx.lower_expr(args[strings]);
-    ops.push(ctx.coerce_to_f64(number));
+    if numbers == 1 {
+        let number = ctx.lower_expr(args[strings]);
+        ops.push(ctx.coerce_to_f64(number));
+    }
     let f = ctx.fn_table[name];
     let cur_block = ctx.cur_block;
     let v = ctx
@@ -70,6 +104,8 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
         }
         ctx.release_owned_temp(arg, &raw);
     }
-    ctx.emit_throw_check(None);
+    if raises(ctx.ast, name, args) {
+        ctx.emit_throw_check(None);
+    }
     Some(Operand::Value(v))
 }

@@ -5,6 +5,8 @@
 //!   constructor's parse and answers the href of the result.
 //! - `__torajs_url_part(href, which)` reads one component of a URL the
 //!   first kernel produced, by [`Part`] index.
+//! - `__torajs_url_inspect(href)` is what `console.log` prints for
+//!   that URL ([`inspect()`]).
 //!
 //! The kernels raise the class's `TypeError`s themselves, as a pending
 //! throw the caller's throw check picks up, so a program that never
@@ -16,7 +18,8 @@
 //! A class instance holds only its href, which is never empty. Strings
 //! go in as the WebIDL `USVString` the interface takes (a lone
 //! surrogate becomes U+FFFD); a serialized URL is ASCII, so every
-//! answer is a Latin-1 string.
+//! answer but the printed form, which holds the decoded query, is a
+//! Latin-1 string.
 //!
 //! The archive is its own: only a program that names a kernel links it.
 
@@ -24,8 +27,10 @@ use core::ffi::c_char;
 
 use torajs_abi::str::STR_HDR_SIZE;
 
+mod inspect;
 mod kernel;
 
+pub use inspect::inspect;
 pub use kernel::{Parsed, Part, parse, part, usv_in_place};
 
 /// `flags` of `__torajs_url_parse`: `base` is given.
@@ -46,6 +51,8 @@ unsafe extern "C" {
     /// `buf[..cap]`, answering its full length.
     fn __torajs_str_wtf8_into(s: *const u8, buf: *mut u8, cap: u32) -> u32;
     fn __torajs_str_alloc_pooled(len: u64) -> *mut u8;
+    /// torajs-str: a fresh string cell holding the UTF-8 `src[..len]`.
+    fn __torajs_str_alloc(src: *const u8, len: i64) -> *mut u8;
     /// torajs-throw: record a pending `TypeError`.
     fn __torajs_throw_type_error(msg: *const c_char);
 }
@@ -58,6 +65,11 @@ unsafe extern "C" fn __torajs_str_wtf8_into(_s: *const u8, _buf: *mut u8, _cap: 
 #[cfg(test)]
 unsafe extern "C" fn __torajs_str_alloc_pooled(_len: u64) -> *mut u8 {
     panic!("torajs-url-rt test stub: __torajs_str_alloc_pooled");
+}
+
+#[cfg(test)]
+unsafe extern "C" fn __torajs_str_alloc(_src: *const u8, _len: i64) -> *mut u8 {
+    panic!("torajs-url-rt test stub: __torajs_str_alloc");
 }
 
 #[cfg(test)]
@@ -103,6 +115,20 @@ pub unsafe extern "C" fn __torajs_url_part(href: *const u8, which: f64) -> *mut 
         Some(Ok(text)) => unsafe { alloc_ascii(&text) },
         Some(Err(_)) => unsafe { raise(ORIGIN_UNDECIDED) },
         None => unsafe { alloc_ascii("") },
+    }
+}
+
+/// The printed form of `href` ([`inspect()`]); a raise, for an origin
+/// the `origin` getter would raise for, answers null.
+///
+/// # Safety
+/// `href` is a live string cell; the string and throw runtimes must be
+/// usable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_url_inspect(href: *const u8) -> *mut u8 {
+    match inspect(&unsafe { usv(href) }) {
+        Ok(text) => unsafe { __torajs_str_alloc(text.as_ptr(), text.len() as i64) },
+        Err(_) => unsafe { raise(ORIGIN_UNDECIDED) },
     }
 }
 

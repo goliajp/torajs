@@ -74,13 +74,19 @@ impl Part {
 }
 
 /// The component `which` of the URL whose href is `href`;
-/// [`ParseError::IdnaUnsupported`] when the origin of a `blob` URL depends on a domain that needs UTS #46
-/// processing.
+/// [`ParseError::IdnaUnsupported`] when the origin of a `blob` URL
+/// depends on a domain that needs UTS #46 processing.
 ///
 /// `href` is a serialization the parser produced, which parses back to
-/// the same URL; an `href` that does not parse answers `""`.
+/// the same URL; an `href` that does not parse (never the case) answers
+/// `""`.
 pub fn part(href: &str, which: Part) -> Result<String, ParseError> {
-    let Ok(url) = Url::parse(href, None) else {
+    let parsed = Url::parse(href, None);
+    debug_assert!(
+        parsed.is_ok(),
+        "an href the parser produced reparses: {href}"
+    );
+    let Ok(url) = parsed else {
         return Ok(String::new());
     };
     let text = match which {

@@ -78,7 +78,8 @@ fn declare_host_kernels(
         child_process, crypto, os, process_env, url, util_types,
     };
     let (mut crypto_used, mut env_used, mut os_used) = (false, false, false);
-    let (mut child_process_used, mut util_types_used, mut url_used) = (false, false, false);
+    let (mut child_process_used, mut util_types_used) = (false, false);
+    let (mut url_used, mut url_printed) = (false, false);
     for e in &ast.exprs {
         let crate::ast::Expr::Ident(n) = e else {
             continue;
@@ -90,6 +91,7 @@ fn declare_host_kernels(
             child_process::RUN | child_process::UTF8 => child_process_used = true,
             util_types::IS_PROMISE => util_types_used = true,
             url::PARSE | url::PART => url_used = true,
+            url::INSPECT => url_printed = true,
             _ => {}
         }
     }
@@ -110,5 +112,8 @@ fn declare_host_kernels(
     }
     if url_used {
         url::declare(module, fn_table);
+    }
+    if url_printed {
+        url::declare_inspect(module, fn_table);
     }
 }

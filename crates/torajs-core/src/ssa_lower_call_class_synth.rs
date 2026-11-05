@@ -144,7 +144,7 @@ pub(crate) fn try_lower(
         n @ (os::TEXT | os::NUMBER) => os::try_lower(ctx, n, args),
         n @ (child_process::RUN | child_process::UTF8) => child_process::try_lower(ctx, n, args),
         util_types::IS_PROMISE => util_types::try_lower(ctx, args),
-        n @ (url::PARSE | url::PART) => url::try_lower(ctx, n, args),
+        n @ (url::PARSE | url::PART | url::INSPECT) => url::try_lower(ctx, n, args),
         // RFC 20260820-ctor-return-override — the §10.2.2 step 13
         // family lives in the `_ctorret` sibling.
         n if n.starts_with("__torajs_ctor_ret_") || n == crate::ast::new_target_param::REGISTER => {

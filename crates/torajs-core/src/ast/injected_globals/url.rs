@@ -1,20 +1,27 @@
 //! The `URL` interface (URL Standard §6.1) as a TypeScript class over
-//! the two kernels of `ssa_lower_call_class_synth::url`: an instance
-//! holds its href and nothing else, and every other attribute is read
-//! out of it.
+//! the kernels of `ssa_lower_call_class_synth::url`: an instance holds
+//! its href and nothing else, and every other attribute is read out of
+//! it.
+//!
+//! Where the class alone does not answer as the interface does, the
+//! checker records the argument and the hand-over to the lowerer
+//! rewrites it ([`rewrite_args`]):
+//!
+//! - a `URL` object as the input or base of the constructor,
+//!   `canParse` or `parse` reads as its `href`, which is what WebIDL's
+//!   `USVString` conversion answers for it (its stringifier). The
+//!   parameters stay `string`: a `string | URL` parameter would be
+//!   lowered through the dynamic `any` lane and link the dynamic
+//!   runtime into every program that uses `URL`;
+//! - a `URL` handed to a console method prints as the inspect kernel
+//!   lays it out, the way bun prints a `URL`.
 //!
 //! What is not written yet is refused by the checker as not yet
-//! supported, never run with a different meaning:
-//!
-//! - the attribute setters (§6.1's "basic URL parser with a state
-//!   override") and `searchParams` ([`unsupported_write`]);
-//! - a `URL` object as the input or base of the constructor,
-//!   `canParse` or `parse` ([`unsupported_arg`]). WebIDL converts it
-//!   to its href (the `USVString` conversion calls its stringifier),
-//!   but a parameter of type `string | URL` is lowered through the
-//!   dynamic `any` lane, which would link the whole dynamic runtime
-//!   into every program that uses `URL`; the parameters are `string`
-//!   until that union has a typed lane.
+//! supported, never run with a different meaning: the attribute
+//! setters (§6.1's "basic URL parser with a state override",
+//! [`unsupported_write`]), `searchParams` ([`unsupported_read`]), and a
+//! console argument whose type holds a `URL` below its top
+//! ([`unsupported_print`]).
 //!
 //! The kernels raise the `TypeError`s (`flags` 2 asks the parse kernel
 //! to raise for an input that is not a URL, `flags` 1 says a base is
@@ -31,7 +38,10 @@
 //! `globalThis.URL`). A program that declares a `URL` of its own keeps
 //! it and gets nothing.
 
-use super::super::{Ast, Expr, toplevel_binds};
+use std::collections::{HashMap, HashSet};
+
+use super::super::{Ast, Expr, ExprId, toplevel_binds};
+use crate::check::Type;
 
 pub(super) const NAME: &str = "URL";
 /// The helper the injected source declares beside the class; that the
@@ -119,25 +129,100 @@ fn is_injected(ast: &Ast, class: &str) -> bool {
 pub(crate) fn unsupported_write(ast: &Ast, class: &str, field: &str) -> Option<String> {
     (SETTABLE.contains(&field) && is_injected(ast, class)).then(|| {
         format!(
-            "not yet supported: setting `URL.{field}`; the URL attribute setters and \
-             `searchParams` are not implemented yet"
+            "not yet supported: setting `URL.{field}`; the URL attribute setters are not \
+             implemented yet"
         )
     })
 }
 
-/// The checker's error for an instance of the class `class` passed to
-/// the function `callee`, when the class is the injected `URL` and the
-/// callee its constructor, `canParse` or `parse`, whose string
-/// parameters do not take a `URL` yet.
-pub(crate) fn unsupported_arg(ast: &Ast, callee: &str, class: &str) -> Option<String> {
+/// The checker's error for a read of `field` on an instance of the
+/// class `class`, when that is the injected `URL` and the field its
+/// `searchParams`, which this class does not have yet.
+pub(crate) fn unsupported_read(ast: &Ast, class: &str, field: &str) -> Option<String> {
+    (field == "searchParams" && is_injected(ast, class)).then(|| {
+        "not yet supported: `URL.searchParams`; `URLSearchParams` is not implemented yet"
+            .to_string()
+    })
+}
+
+/// An instance of the class `class` passed to the function `callee`
+/// reads as its `href`: the class is the injected `URL` and the callee
+/// its constructor, `canParse` or `parse`.
+pub(crate) fn href_arg(ast: &Ast, callee: &str, class: &str) -> bool {
     let entry = matches!(
         callee,
         "__new_URL" | "__sm_URL__canParse" | "__sm_URL__parse"
     );
-    (entry && is_injected(ast, class)).then(|| {
-        "not yet supported: a `URL` object as the input or base of `URL`; pass its `href`"
+    entry && is_injected(ast, class)
+}
+
+/// Whether a console argument of type `ty` is an instance of the
+/// injected `URL`, which prints through the inspect kernel.
+pub(crate) fn printed(ast: &Ast, ty: &Type) -> bool {
+    matches!(ty, Type::ClassRef(c) if is_injected(ast, c))
+}
+
+/// The checker's error for a console argument of type `ty` that holds
+/// an instance of the injected `URL` below its top (a field, an
+/// element, a union member), which the value printer would not lay out
+/// the way bun does.
+pub(crate) fn unsupported_print(ast: &Ast, ty: &Type) -> Option<String> {
+    (!printed(ast, ty) && holds(ast, ty)).then(|| {
+        "not yet supported: printing a `URL` inside another value; print the `URL` itself"
             .to_string()
     })
+}
+
+fn holds(ast: &Ast, ty: &Type) -> bool {
+    match ty {
+        Type::ClassRef(c) => is_injected(ast, c),
+        Type::Array(t) | Type::Nullable(t) | Type::Promise(t) | Type::MapIter(t) => holds(ast, t),
+        Type::Map(k, v) | Type::Dict(k, v) => holds(ast, k) || holds(ast, v),
+        Type::Union(ts) => ts.iter().any(|t| holds(ast, t)),
+        Type::Struct(fields) => fields.iter().any(|(_, t)| holds(ast, t)),
+        _ => false,
+    }
+}
+
+/// How the hand-over rewrites an argument the checker recorded.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum ArgRead {
+    /// `u` becomes `u.href`.
+    Href,
+    /// `u` becomes `__torajs_url_inspect(u.href)`.
+    Printed,
+}
+
+/// Rewrites each recorded `(call, argument index, read)` in `ast`,
+/// typing the expressions it makes in `types`.
+pub(crate) fn rewrite_args(
+    ast: &mut Ast,
+    reads: HashSet<(ExprId, usize, ArgRead)>,
+    types: &mut HashMap<ExprId, Type>,
+) {
+    let mut reads: Vec<_> = reads.into_iter().collect();
+    reads.sort();
+    for (call, i, read) in reads {
+        let Expr::Call { args, .. } = ast.get_expr(call) else {
+            continue;
+        };
+        let obj = args[i];
+        let name = "href".to_string();
+        let mut arg = ast.add_expr(Expr::Member { obj, name });
+        types.insert(arg, Type::String);
+        if read == ArgRead::Printed {
+            let kernel = crate::ssa_lower_call_class_synth::url::INSPECT;
+            let callee = ast.add_expr(Expr::Ident(kernel.to_string()));
+            let kernel_ty = crate::ssa_lower_call_class_synth::url::kernel_ty(kernel);
+            types.insert(callee, kernel_ty.expect("the inspect kernel is typed"));
+            let args = vec![arg];
+            arg = ast.add_expr(Expr::Call { callee, args });
+            types.insert(arg, Type::String);
+        }
+        if let Expr::Call { args, .. } = &mut ast.exprs[call.0 as usize] {
+            args[i] = arg;
+        }
+    }
 }
 
 /// Some read of `URL` resolves past every scope of the program.
@@ -164,7 +249,7 @@ fn declares_class(ast: &Ast) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{inject, unsupported_arg, unsupported_write};
+    use super::{href_arg, inject, unsupported_read, unsupported_write};
     use crate::ast::{Ast, toplevel_binds};
     use crate::{lexer, parser};
 
@@ -213,12 +298,15 @@ mod tests {
         assert!(unsupported_write(&ast, "URL", "pathname").is_some());
         assert!(unsupported_write(&ast, "URL", "origin").is_none());
         assert!(unsupported_write(&ast, "Other", "pathname").is_none());
-        assert!(unsupported_arg(&ast, "__new_URL", "URL").is_some());
-        assert!(unsupported_arg(&ast, "__sm_URL__canParse", "URL").is_some());
-        assert!(unsupported_arg(&ast, "f", "URL").is_none());
+        assert!(unsupported_read(&ast, "URL", "searchParams").is_some());
+        assert!(unsupported_read(&ast, "URL", "pathname").is_none());
+        assert!(href_arg(&ast, "__new_URL", "URL"));
+        assert!(href_arg(&ast, "__sm_URL__canParse", "URL"));
+        assert!(!href_arg(&ast, "f", "URL"));
         let mut own = parsed("class URL { pathname = \"\"; }\nnew URL().pathname = \"x\";\n");
         inject(&mut own);
         assert!(unsupported_write(&own, "URL", "pathname").is_none());
+        assert!(unsupported_read(&own, "URL", "searchParams").is_none());
         // a program that spells the helper's name itself is not told apart
         let mut spelled = parsed("const __URL_href = 1;\nconsole.log(new URL(\"a:b\"));\n");
         inject(&mut spelled);

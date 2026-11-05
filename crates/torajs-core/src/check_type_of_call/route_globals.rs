@@ -35,7 +35,7 @@ pub(crate) fn try_route(
     // (chunk 216 — tenth sub-batch). S328 WHATWG console
     // §1.1.{2,4}; widens past the fixed-arity Type::Function
     // sig so any arg count is acceptable.
-    if let Some(r) = crate::check_type_of_call_console::try_match(checker, ast, callee, args) {
+    if let Some(r) = crate::check_type_of_call_console::try_match(checker, ast, eid, callee, args) {
         return Some(r);
     }
     // `JSON.stringify(value, replacer?, indent?)` varargs-

@@ -66,8 +66,124 @@ http://example.org/a/d
 "http://1.2.3.256/" true TypeError
 bad base true
 true false true
-null https://b/q
+true https://b/q
 true
 https://example.com/path?q=1 https://example.com/path?q=1 https://example.com/path?q=1 https://example.com/path?q=1
 "https://example.com/path?q=1" {"u":"https://example.com/path?q=1","n":1}
 true function
+https://example.com/x?y https://example.com/path?q=1 https://example.com/path?q=1
+true true https://example.com/z https://example.com/x?y
+URL {
+  href: 'https://example.com/path?q=1',
+  origin: 'https://example.com',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'example.com',
+  hostname: 'example.com',
+  port: '',
+  pathname: '/path',
+  search: '?q=1',
+  searchParams: URLSearchParams { 'q' => '1' },
+  hash: ''
+}
+u = URL {
+  href: 'https://example.com/path?q=1',
+  origin: 'https://example.com',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'example.com',
+  hostname: 'example.com',
+  port: '',
+  pathname: '/path',
+  search: '?q=1',
+  searchParams: URLSearchParams { 'q' => '1' },
+  hash: ''
+} 2
+URL {
+  href: 'https://user:pw@example.com:8080/a?q=1&r=a+b&e#f',
+  origin: 'https://example.com:8080',
+  protocol: 'https:',
+  username: 'user',
+  password: 'pw',
+  host: 'example.com:8080',
+  hostname: 'example.com',
+  port: '8080',
+  pathname: '/a',
+  search: '?q=1&r=a+b&e',
+  searchParams: URLSearchParams { 'q' => '1', 'r' => 'a b', 'e' => '' },
+  hash: '#f'
+}
+URL {
+  href: "https://h/it's?k=%27q%22&n=%0A&t=%09&bs=%5C&z&=v",
+  origin: 'https://h',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'h',
+  hostname: 'h',
+  port: '',
+  pathname: "/it's",
+  search: '?k=%27q%22&n=%0A&t=%09&bs=%5C&z&=v',
+  searchParams: URLSearchParams { 'k' => `'q"`, 'n' => '\n', 't' => '\t', 'bs' => '\\', 'z' => '', '' => 'v' },
+  hash: ''
+}
+URL {
+  href: 'https://h/?aaaaaaaaaaaaaaaaaaaa=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&cccccccccccccccc=dddddddddddddddddddd&e=f',
+  origin: 'https://h',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'h',
+  hostname: 'h',
+  port: '',
+  pathname: '/',
+  search: '?aaaaaaaaaaaaaaaaaaaa=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&cccccccccccccccc=dddddddddddddddddddd&e=f',
+  searchParams: URLSearchParams {
+    'aaaaaaaaaaaaaaaaaaaa' => 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+    'cccccccccccccccc' => 'dddddddddddddddddddd',
+    'e' => 'f' },
+  hash: ''
+}
+URL {
+  href: 'file:///tmp/x',
+  origin: 'null',
+  protocol: 'file:',
+  username: '',
+  password: '',
+  host: '',
+  hostname: '',
+  port: '',
+  pathname: '/tmp/x',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+} URL {
+  href: 'blob:https://a:1/x',
+  origin: 'https://a:1',
+  protocol: 'blob:',
+  username: '',
+  password: '',
+  host: '',
+  hostname: '',
+  port: '',
+  pathname: 'https://a:1/x',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}
+URL {
+  href: 'mailto:me@example.com',
+  origin: 'null',
+  protocol: 'mailto:',
+  username: '',
+  password: '',
+  host: '',
+  hostname: '',
+  port: '',
+  pathname: 'me@example.com',
+  search: '',
+  searchParams: URLSearchParams {},
+  hash: ''
+}

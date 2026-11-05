@@ -1,6 +1,6 @@
 [package]
 name = "torajs-url-rt"
-description = "The runtime kernels behind the global URL class of torajs programs: parse a string against an optional base, read one component of a parsed URL."
+description = "The runtime kernels behind the global URL class of torajs programs: parse a string against an optional base, read one component of a parsed URL, lay it out as console.log prints it."
 keywords = ["torajs", "url", "runtime", "ffi"]
 categories = ["web-programming"]
 version.workspace = true
