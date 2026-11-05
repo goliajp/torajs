@@ -5,7 +5,7 @@
 //! call, so a fn whose only raise is one of these must count as
 //! may-throw, or a caller that calls it statically prunes its check.
 
-use crate::ast::{Ast, ExprId};
+use crate::ast::ExprId;
 use crate::ast_throw_info::Scan;
 
 /// A builtin global the lowering lowers in place whose kernel can raise
@@ -71,7 +71,7 @@ pub(super) fn builtin_global_raises(sc: &Scan<'_>, name: &str, args: &[ExprId]) 
 }
 
 /// A synthetic kernel a desugar mints, which may leave a pending throw.
-pub(super) fn synthetic_kernel_raises(ast: &Ast, name: &str, args: &[ExprId]) -> bool {
+pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
     // The
     // no-super ReferenceError raiser the class desugar
     // appends to super-less derived ctors records a pending
@@ -111,9 +111,9 @@ pub(super) fn synthetic_kernel_raises(ast: &Ast, name: &str, args: &[ExprId]) ->
     {
         return true;
     }
-    // The injected `URL` class's kernels record its TypeErrors (an input
-    // that is not a URL, a domain the parser cannot decide).
-    if crate::ssa_lower_call_class_synth::url::raises(ast, name, args) {
+    // The injected `URL` class's parse kernel records its TypeErrors (an
+    // input that is not a URL, a domain the parser cannot decide).
+    if crate::ssa_lower_call_class_synth::url::raises(name) {
         return true;
     }
     // The parser's synthetic relational calls

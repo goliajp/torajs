@@ -39,8 +39,6 @@ pub(crate) fn try_match(
                 checker
                     .url_arg_reads
                     .insert((eid, i, url::ArgRead::Printed));
-            } else if let Some(e) = url::unsupported_print(ast, &ty) {
-                return Some(Err(e));
             }
         }
         return Some(Ok(Type::Void));

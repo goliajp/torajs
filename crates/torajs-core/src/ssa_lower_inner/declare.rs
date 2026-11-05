@@ -90,7 +90,7 @@ fn declare_host_kernels(
             os::TEXT | os::NUMBER => os_used = true,
             child_process::RUN | child_process::UTF8 => child_process_used = true,
             util_types::IS_PROMISE => util_types_used = true,
-            url::PARSE | url::PART => url_used = true,
+            url::PARSE | url::PART | url::INSTALL => url_used = true,
             url::INSPECT => url_printed = true,
             _ => {}
         }

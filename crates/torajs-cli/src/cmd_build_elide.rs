@@ -137,6 +137,15 @@
 //! that symbol; assumed, it stores 0 and the link strips the orphaned
 //! adapter (`dead_strip_elide::assume`).
 //!
+//! **The `URL` inspect hook's install** — a program that uses `URL`
+//! opens by telling the struct printer which class tags print through
+//! torajs-url-rt's hook, and that call roots the hook, the printed
+//! form's layout and the output sink. The printer asks for a hook only
+//! through torajs-meta's `#[inline(never)]`
+//! `__torajs_struct_inspect_hook_run`, so with that symbol dead (no
+//! struct printer in the artifact) the install is a bare `ret`. Offered
+//! only to a program that declares the install.
+//!
 //! Every feeder lives in the guard member (or IS the guard symbol)
 //! and is reached from any other crate through an extern symbol, so
 //! a kept verdict is conservative and an assumed one is exact. Same
@@ -145,6 +154,7 @@
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
+use torajs_core::ssa::Module;
 use torajs_link::format::{names_macho, respell_all, respell_macho};
 use torajs_link::link_config::{CallReplacement, ElidableSite, Guard, GuardedStub, SiteShape};
 
@@ -297,6 +307,17 @@ pub(crate) fn guarded_stubs(p: &str) -> Vec<GuardedStub> {
         guard: guard_of(sym, entries),
     }));
     out
+}
+
+/// The `ret` that stands in for the `URL` inspect hook's install while
+/// no struct printer is live, for a program that declares the install.
+pub(crate) fn url_inspect_install_stub(p: &str, module: &Module) -> Option<GuardedStub> {
+    module.url_inspect_install.then(|| GuardedStub {
+        sym: respell_macho(p, "___torajs_url_inspect_install"),
+        bytes: RET.to_le_bytes().to_vec(),
+        relocs: Vec::new(),
+        guard: Guard::Symbols(vec![respell_macho(p, "___torajs_struct_inspect_hook_run")]),
+    })
 }
 
 /// The symbol-guarded seams that answer a pointer (a Str cell); their

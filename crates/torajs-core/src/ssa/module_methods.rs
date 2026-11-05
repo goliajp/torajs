@@ -124,6 +124,9 @@ pub struct Module {
     pub pin_regs: PinRegs,
     /// The target the module is lowered for.
     pub target: TargetFacts,
+    /// Lowering declared `__torajs_url_inspect_install`, which the link
+    /// stubs out while no struct printer is live.
+    pub url_inspect_install: bool,
 }
 
 #[derive(Debug, Clone)]

@@ -10,13 +10,15 @@ pub enum Parsed {
     Href(String),
     /// The input, or the base, is not a URL.
     Invalid,
-    /// Whether the input (or the base) is a URL depends on a domain
-    /// that needs UTS #46 processing.
+    /// Whether the input (or the base) is a URL, or the origin of the
+    /// `blob` URL it is, depends on a domain that needs UTS #46
+    /// processing.
     Undecided,
 }
 
 /// `new URL(input, base)`: the base is parsed on its own first, and
-/// the input against it.
+/// the input against it. A URL is answered only when its origin is
+/// decided too, so every URL constructed reads and prints its origin.
 pub fn parse(input: &str, base: Option<&str>) -> Parsed {
     let base = match base.map(|b| Url::parse(b, None)) {
         None => None,
@@ -24,6 +26,8 @@ pub fn parse(input: &str, base: Option<&str>) -> Parsed {
         Some(Err(e)) => return failed(e),
     };
     match Url::parse(input, base.as_ref()) {
+        // only a blob URL's origin can be undecided
+        Ok(url) if url.scheme() == "blob" && url.origin().is_err() => Parsed::Undecided,
         Ok(url) => Parsed::Href(url.into_string()),
         Err(e) => failed(e),
     }
@@ -73,21 +77,19 @@ impl Part {
     }
 }
 
-/// The component `which` of the URL whose href is `href`;
-/// [`ParseError::IdnaUnsupported`] when the origin of a `blob` URL
-/// depends on a domain that needs UTS #46 processing.
+/// The component `which` of the URL whose href is `href`.
 ///
-/// `href` is a serialization the parser produced, which parses back to
-/// the same URL; an `href` that does not parse (never the case) answers
-/// `""`.
-pub fn part(href: &str, which: Part) -> Result<String, ParseError> {
+/// `href` is one [`parse`] answered, which parses back to the same URL
+/// and has a decided origin; an `href` that does not parse (never the
+/// case) answers `""`.
+pub fn part(href: &str, which: Part) -> String {
     let parsed = Url::parse(href, None);
     debug_assert!(
         parsed.is_ok(),
         "an href the parser produced reparses: {href}"
     );
     let Ok(url) = parsed else {
-        return Ok(String::new());
+        return String::new();
     };
     let text = match which {
         Part::Protocol => url.protocol(),
@@ -99,15 +101,13 @@ pub fn part(href: &str, which: Part) -> Result<String, ParseError> {
         Part::Pathname => url.pathname(),
         Part::Search => url.search(),
         Part::Hash => url.hash(),
-        Part::Origin => {
-            return match url.origin() {
-                Ok(Origin::Tuple(s)) => Ok(s),
-                Ok(Origin::Opaque) => Ok("null".into()),
-                Err(e) => Err(e),
-            };
-        }
+        Part::Origin => match url.origin() {
+            Ok(Origin::Tuple(s)) => return s,
+            Ok(Origin::Opaque) => "null",
+            Err(_) => unreachable!("parse answers no URL whose origin is undecided"),
+        },
     };
-    Ok(text.into())
+    text.into()
 }
 
 /// Replace every surrogate code point of the WTF-8 `bytes` with
@@ -140,6 +140,15 @@ mod tests {
     }
 
     #[test]
+    fn a_blob_url_whose_origin_is_undecided_is_not_answered() {
+        assert_eq!(parse("blob:https://ü.com/", None), Parsed::Undecided);
+        assert_eq!(parse("#x", Some("blob:https://ü.com/")), Parsed::Undecided);
+        let decided = parse("blob:https://example.com/x", None);
+        assert_eq!(decided, Parsed::Href("blob:https://example.com/x".into()));
+        assert_eq!(parse("blob:x", None), Parsed::Href("blob:x".into()));
+    }
+
+    #[test]
     fn every_part_reads_its_component() {
         let href = "https://u:p@example.com:8080/c?x#y";
         let want = [
@@ -156,13 +165,13 @@ mod tests {
         ];
         for (i, w) in want.iter().enumerate() {
             let p = Part::from_index(i as i64).unwrap();
-            assert_eq!(part(href, p).unwrap(), *w, "{p:?}");
+            assert_eq!(part(href, p), *w, "{p:?}");
         }
         assert_eq!(Part::from_index(10), None);
-        assert_eq!(part("data:x", Part::Origin).unwrap(), "null");
+        assert_eq!(part("data:x", Part::Origin), "null");
         assert_eq!(
-            part("blob:https://ü.com/", Part::Origin),
-            Err(ParseError::IdnaUnsupported)
+            part("blob:https://example.com/x", Part::Origin),
+            "https://example.com"
         );
     }
 

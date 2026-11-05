@@ -16,12 +16,16 @@
 //! - a `URL` handed to a console method prints as the inspect kernel
 //!   lays it out, the way bun prints a `URL`.
 //!
+//! A `URL` the checker does not see at a print site (inside another
+//! value, in an `any`, an instance of a subclass) is printed by the
+//! runtime's value printer, which the statement after the class tells
+//! which class tags are a `URL`. The link drops that statement's
+//! kernel from a program that links no struct printer.
+//!
 //! What is not written yet is refused by the checker as not yet
 //! supported, never run with a different meaning: the attribute
 //! setters (§6.1's "basic URL parser with a state override",
-//! [`unsupported_write`]), `searchParams` ([`unsupported_read`]), and a
-//! console argument whose type holds a `URL` below its top
-//! ([`unsupported_print`]).
+//! [`unsupported_write`]) and `searchParams` ([`unsupported_read`]).
 //!
 //! The kernels raise the `TypeError`s (`flags` 2 asks the parse kernel
 //! to raise for an input that is not a URL, `flags` 1 says a base is
@@ -43,7 +47,7 @@ use std::collections::{HashMap, HashSet};
 use super::super::{Ast, Expr, ExprId, toplevel_binds};
 use crate::check::Type;
 
-pub(super) const NAME: &str = "URL";
+pub(crate) const NAME: &str = "URL";
 /// The helper the injected source declares beside the class; that the
 /// program has it without having spelled it is what tells the injected
 /// class from a program's own `URL`.
@@ -88,6 +92,7 @@ $PARTS  toString(): string {
     return new URL(url, base);
   }
 }
+__torajs_url_inspect_install();
 "#;
 
 /// The getters the part kernel answers, by its index of each.
@@ -160,28 +165,6 @@ pub(crate) fn href_arg(ast: &Ast, callee: &str, class: &str) -> bool {
 /// injected `URL`, which prints through the inspect kernel.
 pub(crate) fn printed(ast: &Ast, ty: &Type) -> bool {
     matches!(ty, Type::ClassRef(c) if is_injected(ast, c))
-}
-
-/// The checker's error for a console argument of type `ty` that holds
-/// an instance of the injected `URL` below its top (a field, an
-/// element, a union member), which the value printer would not lay out
-/// the way bun does.
-pub(crate) fn unsupported_print(ast: &Ast, ty: &Type) -> Option<String> {
-    (!printed(ast, ty) && holds(ast, ty)).then(|| {
-        "not yet supported: printing a `URL` inside another value; print the `URL` itself"
-            .to_string()
-    })
-}
-
-fn holds(ast: &Ast, ty: &Type) -> bool {
-    match ty {
-        Type::ClassRef(c) => is_injected(ast, c),
-        Type::Array(t) | Type::Nullable(t) | Type::Promise(t) | Type::MapIter(t) => holds(ast, t),
-        Type::Map(k, v) | Type::Dict(k, v) => holds(ast, k) || holds(ast, v),
-        Type::Union(ts) => ts.iter().any(|t| holds(ast, t)),
-        Type::Struct(fields) => fields.iter().any(|(_, t)| holds(ast, t)),
-        _ => false,
-    }
 }
 
 /// How the hand-over rewrites an argument the checker recorded.
@@ -273,11 +256,11 @@ mod tests {
 
     #[test]
     fn a_free_read_injects_the_class() {
-        assert_eq!(injected("console.log(new URL(\"a:b\").href);\n"), (2, true));
-        assert_eq!(injected("console.log(URL.canParse(\"a:b\"));\n"), (2, true));
+        assert_eq!(injected("console.log(new URL(\"a:b\").href);\n"), (3, true));
+        assert_eq!(injected("console.log(URL.canParse(\"a:b\"));\n"), (3, true));
         // the read through the global object also defines the class on it
         let r = injected("console.log(typeof globalThis.URL);\n");
-        assert_eq!(r, (3, true));
+        assert_eq!(r, (4, true));
     }
 
     #[test]

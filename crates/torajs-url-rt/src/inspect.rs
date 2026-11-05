@@ -5,7 +5,7 @@
 //! same wherever the URL is printed: it is inserted as it is, never
 //! indented again for the value around it.
 
-use torajs_url::{ParseError, Url, form};
+use torajs_url::{Url, form};
 
 use crate::{Part, part};
 
@@ -27,24 +27,31 @@ const LEADING: [(&str, Option<Part>); 10] = [
 /// are longer than this together goes one entry to a line.
 const BREAK_LENGTH: usize = 80;
 
-/// The printed form of the URL whose href is `href`;
-/// [`ParseError::IdnaUnsupported`] when its origin depends on a domain
-/// that needs UTS #46 processing, as the `origin` getter reports.
-pub fn inspect(href: &str) -> Result<String, ParseError> {
-    let mut out = String::from("URL {\n");
+/// The printed form of the URL whose href is `href`, one
+/// [`crate::parse`] answered.
+pub fn inspect(href: &str) -> String {
+    let mut out = String::from("URL ");
+    out.push_str(&inspect_body(href));
+    out
+}
+
+/// The block of [`inspect`], which follows the name of the instance's
+/// class: a subclass prints its own name before the same block.
+pub fn inspect_body(href: &str) -> String {
+    let mut out = String::from("{\n");
     for (name, which) in LEADING {
         let value = match which {
             None => href.to_string(),
-            Some(p) => part(href, p)?,
+            Some(p) => part(href, p),
         };
         row(&mut out, name, &quoted(&value));
         out.push_str(",\n");
     }
     row(&mut out, "searchParams", &search_params(href));
     out.push_str(",\n");
-    row(&mut out, "hash", &quoted(&part(href, Part::Hash)?));
+    row(&mut out, "hash", &quoted(&part(href, Part::Hash)));
     out.push_str("\n}");
-    Ok(out)
+    out
 }
 
 fn row(out: &mut String, name: &str, value: &str) {
@@ -138,11 +145,7 @@ mod tests {
                     protocol: 'https:',\n  username: '',\n  password: '',\n  \
                     host: 'a',\n  hostname: 'a',\n  port: '',\n  pathname: '/b',\n  \
                     search: '',\n  searchParams: URLSearchParams {},\n  hash: ''\n}";
-        assert_eq!(inspect("https://a/b").unwrap(), want);
-        assert_eq!(
-            inspect("blob:https://\u{fc}.com/").unwrap_err(),
-            ParseError::IdnaUnsupported
-        );
+        assert_eq!(inspect("https://a/b"), want);
     }
 
     #[test]
