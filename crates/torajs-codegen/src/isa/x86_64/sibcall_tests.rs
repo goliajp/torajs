@@ -46,7 +46,7 @@ fn compile(f: &Function) -> CompiledFunction {
 fn compile_reusing(f: &Function, in_slots: u32) -> CompiledFunction {
     let facts = facts();
     let alloc = crate::linear_scan::allocate_linear_scan_with::<X86_64>(f, facts.inline);
-    let roles = (Default::default(), Default::default(), in_slots);
+    let roles = (Default::default(), Default::default(), (in_slots, 0));
     (compile_with_role::<X86_64>(f, alloc, &facts, roles).expect("covered")).0
 }
 

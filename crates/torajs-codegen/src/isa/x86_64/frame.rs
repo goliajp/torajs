@@ -37,7 +37,7 @@ pub(super) fn put(code: &mut Vec<u8>, insn: Insn) {
 }
 
 /// The callee-saved registers the frame saves, in push order.
-fn saved(frame: &FrameLayout) -> impl DoubleEndedIterator<Item = Gpr> + '_ {
+pub(super) fn saved(frame: &FrameLayout) -> impl DoubleEndedIterator<Item = Gpr> + '_ {
     (X86_64::CALLEE_SAVED_SCRATCH.iter().copied())
         .filter(|g| frame.callee_saved_gpr_mask & (1 << g.number()) != 0)
 }

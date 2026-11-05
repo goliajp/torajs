@@ -58,6 +58,10 @@ pub struct FrameLayout {
     /// caller fills and a sibling call may overwrite with its callee's
     /// stack arguments (compile/sibcall_slots.rs).
     pub in_slots: u32,
+    /// The incoming stack-argument slots the function releases itself
+    /// on return, 0 when its callers do (x86-64 only,
+    /// compile/sibcall_pops.rs).
+    pub pops: u32,
 }
 
 impl FrameLayout {
@@ -70,6 +74,7 @@ impl FrameLayout {
             uses_calls: false,
             zeroed: None,
             in_slots: 0,
+            pops: 0,
         }
     }
 
@@ -97,6 +102,7 @@ impl FrameLayout {
             uses_calls,
             zeroed: None,
             in_slots: 0,
+            pops: 0,
         }
     }
 
@@ -160,6 +166,7 @@ mod tests {
             uses_calls: true,
             zeroed: None,
             in_slots: 0,
+            pops: 0,
         };
         assert!(!f.is_trivial());
     }

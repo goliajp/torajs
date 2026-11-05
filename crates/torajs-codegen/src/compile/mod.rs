@@ -23,6 +23,7 @@ pub(crate) mod low32;
 pub(crate) mod pin_reg;
 pub(crate) mod sibcall;
 mod sibcall_escape;
+mod sibcall_pops;
 mod sibcall_shape;
 mod sibcall_slots;
 pub(crate) mod str_append;

@@ -31,7 +31,8 @@
 //!   function's own callers fill and it may overwrite
 //!   (compile/sibcall_slots.rs): they are stored there, above the
 //!   frame, since an outgoing slot sits in the frame the epilogue
-//!   releases
+//!   releases; or the callee releases its stack arguments itself
+//!   (compile/sibcall_pops.rs, x86-64)
 //! - no address in its frame is used as anything but the address of a
 //!   load or store on a path to the call: an argument pointing into
 //!   the frame (a call's argv buffer) would dangle once the epilogue
@@ -72,13 +73,32 @@ pub(crate) struct Sibling<'a> {
 
 /// The block's sibling call under `I`'s argument registers, if it has
 /// one, in a function that may overwrite `in_slots` incoming stack
-/// slots.
+/// slots: its callee's stack arguments fit there, or the callee
+/// releases them itself (compile/sibcall_pops.rs), which a moved frame
+/// hands them whatever their count.
 pub(crate) fn plan<'a, I: Isa>(
     func: &Function,
     block: &'a Block,
     blocks_by_id: &HashMap<u32, &Block>,
     alloc: &Assignment,
     (facts, role, in_slots): (&ModuleFacts, Role, u32),
+) -> Option<Sibling<'a>> {
+    let fits = |target: &Target, args: &[Operand], param_types: Option<&[Type]>| {
+        matches!(target, Target::Func(g) if facts.pops(*g) > 0)
+            || stack_lanes::<I>(args, alloc, param_types) <= in_slots
+    };
+    tail_call(func, block, blocks_by_id, (facts, role), fits)
+}
+
+/// The block's call in tail position, if it has one and `fits` takes
+/// its target, its arguments and, for a direct call, the callee's
+/// parameter types.
+pub(crate) fn tail_call<'a>(
+    func: &Function,
+    block: &'a Block,
+    blocks_by_id: &HashMap<u32, &Block>,
+    (facts, role): (&ModuleFacts, Role),
+    fits: impl Fn(&Target, &[Operand], Option<&[Type]>) -> bool,
 ) -> Option<Sibling<'a>> {
     let at = block
         .insts
@@ -115,7 +135,7 @@ pub(crate) fn plan<'a, I: Isa>(
     };
     (ret == func.ret
         && func.value_type(result) == func.ret
-        && stack_lanes::<I>(args, alloc, param_types) <= in_slots
+        && fits(&target, args, param_types)
         && shape.leaves_with(block, at, result)
         && !super::sibcall_escape::frame_escapes_before(func, block.id))
     .then_some(Sibling { at, target, args })
@@ -386,7 +406,7 @@ mod tests {
             ..ModuleFacts::default()
         };
         let alloc = crate::linear_scan::allocate_linear_scan_with::<Arm64>(&f, facts.inline);
-        let roles = (Default::default(), Default::default(), in_slots);
+        let roles = (Default::default(), Default::default(), (in_slots, 0));
         let Ok((c, _)) = super::super::compile_with_role::<Arm64>(&f, alloc, &facts, roles);
         let w: Vec<u32> = (c.bytes.as_chunks::<4>().0.iter())
             .map(|w| u32::from_le_bytes(*w))

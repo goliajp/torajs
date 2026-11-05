@@ -12,13 +12,13 @@ use torajs_core::ssa::id_hash::HashMap;
 use torajs_core::ssa::{BlockId, Function, Operand, Terminator, lowers_to_call};
 use torajs_x86::{
     Cond, cmp_mi, jcc_rel8, jcc_rel32, jmp_rel8, jmp_rel32, mov_mr, mov_rm, mov_rr, movapd_xx,
-    movsd_mx, movsd_xm, patch_rel32, ret, test_rr, ud2,
+    movsd_mx, movsd_xm, patch_rel32, test_rr, ud2,
 };
 
 use super::frame::{epilogue, in_slot_base, prologue, put};
 use super::operand::{FLHS, LHS, gpr_in, is_f64, mov_if, movapd_if, slot, spilled, xmm_in};
 use super::regs::{gpr, xmm};
-use super::{Unsupported, X86_64, call, inst, refs, sibcall};
+use super::{Unsupported, X86_64, call, inst, pop, refs, sibcall};
 use crate::compile::sibcall::Sibling;
 use crate::compile::throw_reg::Role;
 use crate::compile::{EmittedBody, ModuleFacts, loop_ranges};
@@ -56,7 +56,11 @@ pub(super) fn emit(
             emit_once(func, alloc, (facts, &sibs), frame, &long)?;
         let (code, short_misses) = resolve(code, &starts, &branches);
         if short_misses.is_empty() {
-            return Ok(loop_ranges::emitted(func, code, relocs, &starts));
+            let body = loop_ranges::emitted(func, code, relocs, &starts);
+            return Ok(match frame.pops {
+                0 => body,
+                n => pop::with_c_entry(body, n),
+            });
         }
         long.resize(branches.len(), false);
         for i in short_misses {
@@ -97,7 +101,7 @@ fn emit_once(
             let covered = if lowers_to_call(&inst.kind) {
                 let at = first + index as u32;
                 let sink = (&mut code, &mut relocs);
-                call::emit(sink, func, inst, alloc, &facts.fn_sigs, at)
+                call::emit(sink, func, inst, alloc, (&facts.fn_sigs, &facts.pops), at)
             } else {
                 refs::emit((&mut code, &mut relocs), inst, alloc)
                     || inst::emit(&mut code, func, inst, alloc)
@@ -160,7 +164,7 @@ fn emit_once(
                     ret_value(&mut code, op, alloc);
                 }
                 epilogue(frame, &mut code);
-                put(&mut code, ret());
+                put(&mut code, pop::ret_of(frame));
             }
             Terminator::Unreachable => put(&mut code, ud2()),
         }

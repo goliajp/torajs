@@ -7,19 +7,19 @@
 
 use torajs_core::ssa::id_hash::HashMap;
 use torajs_core::ssa::{Block, Function, Operand, Type};
-use torajs_x86::{Gpr as X, jmp_r, jmp_rel32};
+use torajs_x86::{Gpr as X, jmp_r};
 
 use super::frame::{epilogue, in_slot_base, put};
 use super::operand::{gpr_in, mov_if};
 use super::regs::gpr;
-use super::{X86_64, call, call_args};
+use super::{X86_64, call_args, pop};
 use crate::compile::ModuleFacts;
 use crate::compile::sibcall::{self, Sibling, Target};
 use crate::compile::throw_reg::Role;
 use crate::frame::FrameLayout;
 use crate::isa::Isa;
 use crate::regalloc::Assignment;
-use crate::reloc::{CallTarget, Reloc};
+use crate::reloc::Reloc;
 
 /// Where a fn pointer waits for the `jmp`: no value's home, and
 /// neither the argument setup (call_args.rs) nor the epilogue writes
@@ -46,7 +46,9 @@ pub(super) fn plan<'a>(
 /// Arguments, epilogue, then `jmp rel32` to the callee with the
 /// call-site relocation a `call` would carry, or `jmp` through the fn
 /// pointer. Stack arguments go to this function's own incoming slots,
-/// which become the callee's once the epilogue has run.
+/// which become the callee's once the epilogue has run; when this
+/// function or the callee releases its own stack arguments, the frame
+/// moves instead (pop.rs).
 pub(super) fn emit(
     (code, relocs): (&mut Vec<u8>, &mut Vec<Reloc>),
     s: &Sibling<'_>,
@@ -54,13 +56,26 @@ pub(super) fn emit(
     facts: &ModuleFacts,
     frame: &FrameLayout,
 ) {
-    let base = in_slot_base(frame);
+    let pops = match s.target {
+        Target::Func(callee) => facts.pops(callee),
+        Target::Ptr(_) => 0,
+    };
+    // a moved frame takes the stack arguments from the outgoing area
+    let moved = frame.pops > 0 || pops > 0;
+    let base = if moved { 0 } else { in_slot_base(frame) };
+    let leave = |code: &mut Vec<u8>| {
+        if moved {
+            pop::move_frame(code, frame, pops);
+        } else {
+            epilogue(frame, code);
+        }
+    };
     match s.target {
         Target::Func(callee) => {
             let param_types = facts.fn_sigs.get(callee.0 as usize).map(Vec::as_slice);
             call_args::pass(code, (s.args, base), alloc, param_types);
-            epilogue(frame, code);
-            call::rel32_to(code, relocs, jmp_rel32(), CallTarget::Func(callee));
+            leave(code);
+            pop::jmp_to(code, relocs, (callee, pops));
         }
         Target::Ptr(fn_ptr) => {
             // parked first: its home may be an argument register the
@@ -68,7 +83,7 @@ pub(super) fn emit(
             let r = gpr_in(code, fn_ptr, FN_PTR_PARK, alloc);
             mov_if(code, FN_PTR_PARK, r);
             call_args::pass(code, (s.args, base), alloc, None);
-            epilogue(frame, code);
+            leave(code);
             put(code, jmp_r(FN_PTR_PARK));
         }
     }

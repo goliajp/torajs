@@ -25,7 +25,7 @@ use crate::isa::Isa;
 const HIDDEN_ARGC: &str = "__torajs_argc";
 
 /// The stack slots `f`'s parameters arrive in under `I`.
-fn own_slots<I: Isa>(f: &Function) -> u32 {
+pub(super) fn own_slots<I: Isa>(f: &Function) -> u32 {
     stack_slots::<I>(
         f.params
             .iter()

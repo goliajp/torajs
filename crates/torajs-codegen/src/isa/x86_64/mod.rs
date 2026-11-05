@@ -54,6 +54,9 @@ mod mem_tests;
 mod operand;
 #[cfg(test)]
 mod overlap_tests;
+mod pop;
+#[cfg(test)]
+mod pop_tests;
 mod rc;
 mod rc_dec;
 #[cfg(test)]
@@ -234,7 +237,7 @@ impl Complete for X86_64 {
     /// No throw register, pin or inline-intrinsic plan: the emitters
     /// cover none of them, and a function is correct without them.
     fn module_facts(module: &Module) -> ModuleFacts {
-        ModuleFacts::unplanned(module).with_in_slots::<Self>(module)
+        (ModuleFacts::unplanned(module).with_in_slots::<Self>(module)).with_pops::<Self>(module)
     }
 
     fn compile_module_function(

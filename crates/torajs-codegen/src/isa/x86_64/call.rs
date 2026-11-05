@@ -41,13 +41,14 @@ const TARGET: X = gpr(X86_64::RESERVED_OP_SCRATCH[3]);
 
 /// Emits `inst`, a call at slot `site`; `false`, with nothing
 /// written, when it is not covered. `fn_sigs` are the parameter types
-/// of the module's functions.
+/// of the module's functions, `pops` the stack slots each releases
+/// itself (pop.rs; empty when none does).
 pub(super) fn emit(
     (code, relocs): (&mut Vec<u8>, &mut Vec<Reloc>),
     func: &Function,
     inst: &Inst,
     alloc: &Assignment,
-    fn_sigs: &[Vec<Type>],
+    (fn_sigs, pops): (&[Vec<Type>], &[u32]),
     site: u32,
 ) -> bool {
     let args: &[Operand] = match &inst.kind {
@@ -84,7 +85,10 @@ pub(super) fn emit(
         InstKind::Call(f, args) => {
             let param_types = fn_sigs.get(f.0 as usize).map(Vec::as_slice);
             call_args::pass(code, (args, 0), alloc, param_types);
-            call_to(code, relocs, CallTarget::Func(*f));
+            match pops.get(f.0 as usize).copied().unwrap_or(0) {
+                0 => call_to(code, relocs, CallTarget::Func(*f)),
+                n => super::pop::call_to(code, relocs, (*f, n)),
+            }
         }
         InstKind::CallIndirect(_, target, args) => indirect(code, target, args, alloc),
         InstKind::BinOp(_, a, b) => {

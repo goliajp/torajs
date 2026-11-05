@@ -58,7 +58,7 @@ pub(super) fn site(
     };
     let (mut code, mut relocs) = (Vec::new(), Vec::new());
     let sink = (&mut code, &mut relocs);
-    assert!(super::call::emit(sink, &f, &inst, &alloc, sigs, 0));
+    assert!(super::call::emit(sink, &f, &inst, &alloc, (sigs, &[]), 0));
     (code, relocs)
 }
 
