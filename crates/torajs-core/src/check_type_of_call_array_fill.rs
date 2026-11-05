@@ -67,14 +67,14 @@ pub(crate) fn try_match(
         Ok(t) => t,
         Err(e) => return Some(Err(e)),
     };
-    // An Any fill value into a Number/String elem admits (TS
+    // An Any fill value into a Number/String/Boolean elem admits (TS
     // any-assignability), paired with the lowering's shared
     // `coerce_push_value` unbox at the store boundary — the same
     // admit/coerce pairing as the push/unshift lane (rotation 158).
     // A function elem checks an Any value is a function, and an
     // object-layout elem casts it into its written type, as push does.
     let any_into_scalar = matches!(v_ty, Type::Any)
-        && (matches!(**elem, Type::Number | Type::String)
+        && (matches!(**elem, Type::Number | Type::String | Type::Boolean)
             || crate::check::face_slots::is_fn_elem(elem)
             || crate::check_type_of_call_array_push_unshift::casts_any_into(
                 checker, ast, elem, *src_id,

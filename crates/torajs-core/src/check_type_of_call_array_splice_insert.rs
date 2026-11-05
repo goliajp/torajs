@@ -66,7 +66,7 @@ pub(crate) fn try_match(
     }
     // a function element checks an `any` item is a function, and an
     // object-layout one casts it into its written type, as `push`
-    let any_ok = matches!(inner, Type::Number | Type::String)
+    let any_ok = matches!(inner, Type::Number | Type::String | Type::Boolean)
         || crate::check::face_slots::is_fn_elem(&inner)
         || crate::check_type_of_call_array_push_unshift::casts_any_into(
             checker, ast, &inner, *src_id,
