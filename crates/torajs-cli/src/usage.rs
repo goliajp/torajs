@@ -25,6 +25,9 @@ pub(crate) fn print_usage() {
     println!(
         "                         --target <triple>: link for that target (default: the host's)"
     );
+    println!(
+        "                         --target-cpu <name>: the arm64 core (see `tr build --help`)"
+    );
     println!("                         --conditions <name>: as for run");
     println!("    ssa-demo             print a hand-built SSA fib40 (P3.5 step 1 leftover)");
     println!("    lsp                  speak Language Server Protocol over stdio");

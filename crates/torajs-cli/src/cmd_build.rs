@@ -22,28 +22,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         args.first().map(String::as_str),
         Some("--help") | Some("-h")
     ) {
-        println!("tr build — AOT via codegen + obj + link");
-        println!();
-        println!(
-            "USAGE: tr build <input.ts> -o <output> [--no-strip] [--target <triple>] \
-             [--conditions <name>]... [--production]"
-        );
-        println!();
-        println!("  --target     the triple to link for (default: the host's; supported:");
-        println!(
-            "               {})",
-            torajs_link::target::SUPPORTED.join(", ")
-        );
-        println!("  --no-strip   keep the runtime's symbols in the artifact's symbol table");
-        println!("               (default strips them; user functions always stay)");
-        println!("  --conditions a package exports / imports condition to match besides");
-        println!(
-            "               the defaults ({}); repeat for more, also as",
-            torajs_core::modules::DEFAULT_CONDITIONS.join(", ")
-        );
-        println!("               --conditions=<name>");
-        println!("  --production lower JSX to the automatic runtime's production form");
-        println!("               (`NODE_ENV`, when production or development, decides instead)");
+        print_help();
         return ExitCode::SUCCESS;
     }
 
@@ -52,6 +31,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     let mut no_strip = false;
     let mut production = false;
     let mut target: Option<&str> = None;
+    let mut cpu: Option<&str> = None;
     let mut conditions: Vec<String> = Vec::new();
     let mut i = 0;
     while i < args.len() {
@@ -81,6 +61,15 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
                     return ExitCode::from(2);
                 };
                 target = Some(triple.as_str());
+                i += 1;
+            }
+            "--target-cpu" => {
+                i += 1;
+                let Some(name) = args.get(i) else {
+                    eprintln!("error: `--target-cpu` requires a core name");
+                    return ExitCode::from(2);
+                };
+                cpu = Some(name.as_str());
                 i += 1;
             }
             "-o" => {
@@ -132,7 +121,13 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Build { production }),
     };
-    let facts = crate::target_cpu::facts(Arm64::FACTS, target);
+    let facts = match crate::target_cpu::facts(Arm64::FACTS, target, cpu) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
+    };
     let out = (output, no_strip, image);
     match (target.isa, target.format) {
         (Isa::Aarch64, Format::MachO) => build::<MachO, Arm64>(MachO, input, out, &front, facts),
@@ -147,6 +142,34 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+fn print_help() {
+    println!("tr build — AOT via codegen + obj + link");
+    println!();
+    println!(
+        "USAGE: tr build <input.ts> -o <output> [--no-strip] [--target <triple>] \
+         [--target-cpu <name>] [--conditions <name>]... [--production]"
+    );
+    println!();
+    println!("  --target     the triple to link for (default: the host's; supported:");
+    println!(
+        "               {})",
+        torajs_link::target::SUPPORTED.join(", ")
+    );
+    println!("  --target-cpu the arm64 core to generate code for (default: any Apple");
+    println!("               core on Darwin, the Armv8.0 baseline on Linux; supported:");
+    println!("               {})", crate::target_cpu::names());
+    println!("  --no-strip   keep the runtime's symbols in the artifact's symbol table");
+    println!("               (default strips them; user functions always stay)");
+    println!("  --conditions a package exports / imports condition to match besides");
+    println!(
+        "               the defaults ({}); repeat for more, also as",
+        torajs_core::modules::DEFAULT_CONDITIONS.join(", ")
+    );
+    println!("               --conditions=<name>");
+    println!("  --production lower JSX to the automatic runtime's production form");
+    println!("               (`NODE_ENV`, when production or development, decides instead)");
 }
 
 /// `out`: the output path, whether to keep the runtime's symbols, and
