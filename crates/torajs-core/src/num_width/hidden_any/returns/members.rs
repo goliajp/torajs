@@ -72,7 +72,7 @@ impl Graph<'_> {
                 })
             }
             Type::ClassRef(c) => self.member_spelled_any(a, (c, f), from),
-            Type::Nullable(t) => self.field_spelled_any(a, (t, f), from),
+            Type::Nullable(t, _) => self.field_spelled_any(a, (t, f), from),
             Type::Union(ts) => {
                 (ts.iter()).fold(false, |h, t| self.field_spelled_any(a, (t, f), from) | h)
             }
@@ -134,9 +134,9 @@ impl Graph<'_> {
             )
         };
         match t {
-            Type::Struct(fs) => fs
-                .iter()
-                .any(|(k, t)| k == f && (scalar(t) || matches!(t, Type::Nullable(n) if scalar(n)))),
+            Type::Struct(fs) => fs.iter().any(|(k, t)| {
+                k == f && (scalar(t) || matches!(t, Type::Nullable(n, _) if scalar(n)))
+            }),
             Type::ClassRef(c) => {
                 let fields = &self.lookups(a).fields;
                 let mut cur = Some(c.split('<').next().unwrap_or(c));
@@ -148,7 +148,7 @@ impl Graph<'_> {
                 }
                 false
             }
-            Type::Nullable(t) => self.field_retyped(a, (t, f)),
+            Type::Nullable(t, _) => self.field_retyped(a, (t, f)),
             Type::Union(ts) => ts.iter().any(|t| self.field_retyped(a, (t, f))),
             _ => false,
         }
@@ -208,7 +208,7 @@ fn receiver_classes<'t>(t: &'t Type, out: &mut Vec<&'t str>) -> bool {
             out.push(c.as_str());
             true
         }
-        Type::Nullable(t) => receiver_classes(t, out),
+        Type::Nullable(t, _) => receiver_classes(t, out),
         Type::Union(ts) => (ts.iter())
             .all(|t| matches!(t, Type::Null | Type::Undefined) || receiver_classes(t, out)),
         _ => false,

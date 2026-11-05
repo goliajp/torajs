@@ -63,7 +63,7 @@ pub(crate) fn try_match(
     // Accept `(T) => U` (contravariant `(any) => U` and literal
     // `(elem) => U` both admitted — mirrors the sibling hetero
     // wedge's param cascade).
-    if ps[0] != **elem && ps[0] != Type::Any && **elem != Type::Any {
+    if !ps[0].takes_members_of(elem) && ps[0] != Type::Any && **elem != Type::Any {
         return None;
     }
     // Scalar return only — `Array<_>` returns route to the sibling

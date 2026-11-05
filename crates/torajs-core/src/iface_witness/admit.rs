@@ -87,10 +87,15 @@ pub(crate) fn classes_behind(t: &Type) -> Vec<String> {
 /// the class away before they recurse.
 pub(crate) fn class_admit(to: &Type, from: &Type) -> Option<bool> {
     match (to, from) {
-        (Type::Array(t), Type::Array(f))
-        | (Type::Promise(t), Type::Promise(f))
-        | (Type::Nullable(t), Type::Nullable(f)) => class_admit(t, f),
-        (Type::Nullable(t), f) if !matches!(f, Type::Null | Type::Undefined) => class_admit(t, f),
+        (Type::Array(t), Type::Array(f)) | (Type::Promise(t), Type::Promise(f)) => {
+            class_admit(t, f)
+        }
+        (Type::Nullable(t, admits), Type::Nullable(f, carried)) if admits.covers(*carried) => {
+            class_admit(t, f)
+        }
+        (Type::Nullable(t, _), f) if !matches!(f, Type::Null | Type::Undefined) => {
+            class_admit(t, f)
+        }
         (Type::Struct(_) | Type::ClassRef(_), Type::ClassRef(c)) => {
             let c = c.split('<').next().unwrap_or(c);
             let table = table();
@@ -118,8 +123,8 @@ pub(crate) fn note_flow(to: &Type, from: &Type, fits: bool) {
     match (to, from) {
         (Type::Array(t), Type::Array(f))
         | (Type::Promise(t), Type::Promise(f))
-        | (Type::Nullable(t), Type::Nullable(f)) => return note_flow(t, f, true),
-        (Type::Nullable(t), f) if !matches!(f, Type::Null | Type::Undefined) => {
+        | (Type::Nullable(t, _), Type::Nullable(f, _)) => return note_flow(t, f, true),
+        (Type::Nullable(t, _), f) if !matches!(f, Type::Null | Type::Undefined) => {
             return note_flow(t, f, true);
         }
         _ => {}

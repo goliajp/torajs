@@ -21,10 +21,10 @@ fn a_bare_inner_return_keeps_its_spelling() {
 fn nullable_and_nested_levels_align() {
     assert_eq!(
         align_ret(
-            "__fn()->(__fn()->(__nullable(__fn(number)->(unknown))))",
-            "__cls()->(__nullable(__cls(number)->(number)))"
+            "__fn()->(__fn()->(__null(__fn(number)->(unknown))))",
+            "__cls()->(__null(__cls(number)->(number)))"
         ),
-        "__fn()->(__cls()->(__nullable(__cls(number)->(unknown))))"
+        "__fn()->(__cls()->(__null(__cls(number)->(unknown))))"
     );
 }
 

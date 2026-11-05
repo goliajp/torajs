@@ -48,7 +48,7 @@ pub fn desugar_uninit_let(ast: &mut Ast) {
 }
 
 /// The annotation a declaration that STILL has no initializer here
-/// carries: `T | undefined`, in the `__nullable(T)` spelling (567-04,
+/// carries: `T | undefined`, in the `__undef(T)` spelling (567-04,
 /// moved to this pass by 568-01).
 ///
 /// `let x: T;` binds nothing until its first write, and at runtime
@@ -72,7 +72,7 @@ pub fn desugar_uninit_let(ast: &mut Ast) {
 /// run: `let x: number; x = 7;` becomes `let x: number = 7`, a
 /// binding no reachable code can observe holding undefined. Wrapping
 /// it anyway cost that program the whole scalar lane — the slot for
-/// `__nullable(number)` is a NaN-boxed `any`, so `console.log(x)`
+/// `__undef(number)` is a NaN-boxed `any`, so `console.log(x)`
 /// lowered to a box + `print_anyv` + an rc-dec where the same
 /// program written with the initializer on the declaration folds to
 /// one `__torajs_print_i64`.
@@ -82,8 +82,7 @@ pub fn desugar_uninit_let(ast: &mut Ast) {
 pub(crate) fn no_init_type_ann(t: &str) -> String {
     match t {
         "any" | "undefined" | "null" => t.to_string(),
-        _ if t.starts_with("__nullable(") => t.to_string(),
-        _ => format!("__nullable({t})"),
+        _ => crate::check_type_ann::add_nullish(t, crate::check_type_ann::Nullish::Undefined),
     }
 }
 

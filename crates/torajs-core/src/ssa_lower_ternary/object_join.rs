@@ -19,7 +19,7 @@ pub(super) fn class_or_null(
     (tt, et): (Type, Type),
     (then_null, else_null): (bool, bool),
 ) -> Option<Type> {
-    if then_null == else_null || !matches!(ctx.expr_types.get(&eid), Some(T::Nullable(_))) {
+    if then_null == else_null || !matches!(ctx.expr_types.get(&eid), Some(T::Nullable(_, _))) {
         return None;
     }
     let res = if then_null { et } else { tt };
@@ -46,7 +46,7 @@ pub(super) fn declared(
     (then_branch, else_branch): (ExprId, ExprId),
 ) -> Option<(Operand, Operand, Type)> {
     let inner = match ctx.expr_types.get(&eid)? {
-        T::Nullable(t) => &**t,
+        T::Nullable(t, _) => &**t,
         t => t,
     };
     let callable = matches!(inner, T::Function(..));

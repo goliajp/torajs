@@ -57,7 +57,7 @@ pub fn resolve_class_ref_cow<'t>(
             aliases,
             generic_aliases,
         )),
-        Type::Nullable(_) | Type::Array(_) => Cow::Owned(resolve_class_ref_one(
+        Type::Nullable(_, _) | Type::Array(_) => Cow::Owned(resolve_class_ref_one(
             ty,
             class_structs,
             aliases,
@@ -130,12 +130,15 @@ fn resolve_class_ref_one(
     generic_aliases: &GenericAliasMap,
 ) -> Type {
     match ty {
-        Type::Nullable(inner) => Type::Nullable(Box::new(resolve_class_ref(
-            inner,
-            class_structs,
-            aliases,
-            generic_aliases,
-        ))),
+        Type::Nullable(inner, n) => Type::Nullable(
+            Box::new(resolve_class_ref(
+                inner,
+                class_structs,
+                aliases,
+                generic_aliases,
+            )),
+            *n,
+        ),
         Type::Array(inner) => Type::Array(Box::new(resolve_class_ref(
             inner,
             class_structs,

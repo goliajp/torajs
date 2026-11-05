@@ -113,7 +113,7 @@ pub(crate) fn is_nullable_str_shape(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
     // position at once, including the ones no probe was written for.
     if matches!(
         ctx.expr_types.get(&eid),
-        Some(crate::check::Type::Nullable(inner)) if **inner == crate::check::Type::String
+        Some(crate::check::Type::Nullable(inner, _)) if **inner == crate::check::Type::String
     ) {
         return true;
     }
@@ -265,7 +265,7 @@ fn undefable_heap(ctx: &LowerCtx<'_>, eid: ExprId, census: bool) -> bool {
     // an operand an operator passes on as its own value
     if callee_falls_through(ctx, eid)
         || awaited_promise_inner(ctx, eid).is_some_and(spells_undef_with_generic_cell)
-        || matches!(ctx.expr_types.get(&eid), Some(Type::Nullable(_)))
+        || matches!(ctx.expr_types.get(&eid), Some(Type::Nullable(_, _)))
         || (census && ctx.proofs.unproven_read(eid))
         || (passed_through(ctx.ast, eid).into_iter().flatten())
             .any(|e| undefable_heap(ctx, e, census))

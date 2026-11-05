@@ -168,7 +168,7 @@ fn primitive_kinds(t: &Type) -> Option<Vec<Type>> {
         }
         Type::Null | Type::Undefined => vec![t.clone()],
         Type::Literal(l) => vec![l.base()],
-        Type::Nullable(inner) => {
+        Type::Nullable(inner, _) => {
             let mut k = primitive_kinds(inner)?;
             k.extend([Type::Null, Type::Undefined]);
             k

@@ -25,7 +25,7 @@
 //! the two cover disjoint namespace tags and run sequentially
 //! at the pre-match dispatch site.
 
-use crate::check::Type;
+use crate::check::{Nullish, Type};
 
 mod fs;
 
@@ -140,10 +140,9 @@ pub(crate) fn try_match(obj_ty: &Type, name: &str) -> Option<Result<Type, String
          * access on it (`process.env.NAME`) routes through
          * the (Object("env"), _) arm below to runtime getenv. */
         (Type::Object("process"), "env") => Type::Object("env"),
-        /* `process.env.NAME` — Nullable<String> (NULL when
-         * var unset; tr's undefined→null bridge keeps
-         * `=== undefined` round-tripping). */
-        (Type::Object("env"), _) => Type::Nullable(Box::new(Type::String)),
+        /* `process.env.NAME` — `string | undefined` (undefined
+         * when the var is unset). */
+        (Type::Object("env"), _) => Type::Nullable(Box::new(Type::String), Nullish::Undefined),
         /* T-03 (v0.3.0) — process.{stdout, stderr, stdin}
          * value-Member: each exposes its own Object so the
          * downstream `.write` / `.read` Call resolves at

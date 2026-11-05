@@ -172,7 +172,7 @@ fn builtin(t: &Type) -> bool {
             | Type::Any
             | Type::TypeVar(_)
             | Type::Union(_)
-            | Type::Nullable(_)
+            | Type::Nullable(_, _)
             | Type::Function(..)
     )
 }

@@ -72,6 +72,16 @@ pub(super) unsafe fn __torajs_struct_proto_member_has(
     STRUCT_PROTO_RESULT.with(|r| r.get())
 }
 
+pub(super) unsafe fn __torajs_obj_chain_proto(_cell: *const c_void) -> u64 {
+    // Unit tests register no class, so no struct has a prototype here.
+    0
+}
+
+pub(super) unsafe fn __torajs_struct_row_proto_face(_class_tag: u32) -> u32 {
+    // no layout table in unit tests: the full struct walk runs
+    0
+}
+
 pub(super) unsafe fn __torajs_buffer_family_proto_key(
     _recv: *const c_void,
     _tag: i64,

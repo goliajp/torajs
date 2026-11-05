@@ -1,11 +1,13 @@
-//! `yield* src` in an ASYNC generator — §27.6.3.9 / §27.5.3.2 with
-//! generatorKind async, as the protocol a machine can run.
+//! `yield* src` — §27.5.3.2 YieldExpression : yield * AssignmentExpression,
+//! as the protocol a machine can run.
 //!
-//! The parser spells the delegation as a yield-bearing `for await`
-//! (`emit_yieldstar_generic` / `emit_yieldstar_expr_hoist`) and names
-//! its loop variable in `Ast::yieldstar_async_vars`; the generator prep
-//! routes those loops here instead of the for-await protocol, whose
-//! shape is a loop's and not a delegation's:
+//! The parser spells the delegation as a yield-bearing `for…of` (a
+//! `for await` in an async generator, whose loop variable it names in
+//! `Ast::yieldstar_async_vars`; `emit_yieldstar_generic` /
+//! `emit_yieldstar_expr_hoist`); the generator prep routes those loops
+//! here instead of the loop protocol, whose shape is a loop's and not a
+//! delegation's (a loop closes its iterator on a body throw and never
+//! forwards `throw` / `return`). The async shape:
 //!
 //! ```text
 //! let __gfam_N: any = (src as any)[Symbol.asyncIterator];   // GetMethod once
@@ -14,25 +16,19 @@
 //! let __ysr_N: any = undefined;   // the value the outer next() sent in
 //! let __ysk_N: number = 0;        // 0 next / 1 throw — how the last yield was resumed
 //! while (true) {
-//!   let __ysf_N: any = __ysn_N;                       // this round's method
-//!   if (__ysk_N === 1) {
-//!     const __yst_N: any = __gfit_N.throw;
-//!     if (__yst_N == null) { <AsyncIteratorClose>; throw new TypeError(…) }
-//!     __ysf_N = __yst_N;
-//!   } else if (__ysk_N === 2) {
-//!     const __ysrm_N: any = __gfit_N.return;
-//!     if (__ysrm_N == null) { return __ysr_N; }
-//!     __ysf_N = __ysrm_N;
+//!   let __ysf_N: any = __ys_method(__gfit_N, __ysn_N, __ysk_N);   // next, or throw / return read now
+//!   if (__ysf_N == null) {
+//!     if (__ysk_N === 2) { return __ysr_N; }
+//!     if (__ysk_N === 1) { <AsyncIteratorClose>; throw new TypeError(…) }
 //!   }
 //!   let __gfstep_N: any = yield new __AwaitMark(__agen_delegate_call(__gfit_N, __ysf_N, __ysr_N, __ysk_N, __gfam_N));
 //!   if (!(__gfstep_N is an object)) throw new TypeError(…);
 //!   if (__gfstep_N.done) { if (__ysk_N === 2) return __gfstep_N.value; <done target | a discarded local> = __gfstep_N.value; break; }
-//!   __ysk_N = 0;
 //!   const __ysv_N = __gfstep_N.value;   // IteratorValue: a throwing getter is the body's throw
-//!   try { yield __ysv_N; __ysr_N = this.__sent; if (this.__ysret) { this.__ysret = false; __ysk_N = 2; } }
-//!   catch (__yse_N) { __ysk_N = 1; __ysr_N = __yse_N; }
+//!   this.__ysres = 0;                   // suspended at the delegating yield
+//!   try { yield __ysv_N; __ysk_N = this.__ysres; this.__ysres = -1; __ysr_N = this.__sent; }
+//!   catch (__yse_N) { this.__ysres = -1; __ysk_N = 1; __ysr_N = __yse_N; }
 //! }
-//! (the loop sits in `this.__ysact = true; try { … } finally { this.__ysact = false; }`)
 //!
 //! (`let v = yield e` — `Stmt::YieldInto` — DECLARES v, so the step's
 //! yield sits at the body's own level and the resumption value is read
@@ -56,13 +52,30 @@
 //! `it.next(v)` spelling and the step-result posture — `__agen_delegate_call`).
 //!
 //! A `return(v)` resumption (§27.5.3.2 step 7.c): the machine's
-//! `return()` sees `this.__ysact` (raised around the loop, cleared by
-//! its finally) and resumes the delegating yield as a next(v) with
-//! `this.__ysret` raised; the loop reads the flag after the yield and
-//! takes the return arm — the inner `return`, read when needed, is
+//! `return()` sees `this.__ysres === 0` (set just before the delegating
+//! yield, and set to -1 as soon as it resumes) and resumes that yield
+//! as a next(v) with `this.__ysres` raised to 2; the loop reads the kind
+//! after the yield and takes the return arm — the inner `return`, read when needed, is
 //! called with v (already awaited by the driver, AwaitReturn) and its
 //! done step's value completes the outer generator; a missing `return`
 //! completes it with v.
+//!
+//! A SYNC generator (generatorKind sync) runs the same loop without
+//! the awaits: the iterator is `src[@@iterator]()`, and the round up to
+//! the checked step is one `__ys_step(__gfit_N, __ysn_N, __ysr_N,
+//! __ysk_N)` call (`helpers`, one copy per program), where a missing
+//! `throw` closes the iterator with `__gfor_close(it, false)` (§7.4.9 on
+//! a normal completion: `return`'s throw and a non-object result
+//! propagate) before the TypeError, and a missing `return` answers
+//! `null`, which completes the generator with the received value. Its
+//! `throw(e)` reaches the loop the way `return(v)` does: stashed in
+//! `this.__ysx` under kind 1 and resumed as a next, so the yield needs
+//! no try. The prep lifts `__ysres` / `__ysx` onto the machine only
+//! when the body delegates. Left as it was: a sync `yield*` yields the
+//! inner result's `value` under a fresh step (`GeneratorYield(innerResult)`
+//! hands the object itself on).
+
+mod helpers;
 
 use super::desugar_generators_forof_step::symbol_index_expr;
 use super::desugar_generators_yieldstar_ast::{
@@ -70,17 +83,20 @@ use super::desugar_generators_yieldstar_ast::{
     type_error,
 };
 use super::{Ast, BinOp, Expr, ExprId, Stmt};
+pub(super) use helpers::inject_yieldstar_helpers;
 
-/// The delegation protocol for the for-await loop `var_name` over
-/// `src_ident` whose body is the parser's `yield <var>`.
+/// The delegation protocol for the for-of (`is_async`: for-await) loop
+/// `var_name` over `src_ident` whose body is the parser's `yield <var>`.
 pub(super) fn build_delegation_protocol(
     ast: &mut Ast,
     var_name: String,
     src_ident: String,
     n: usize,
+    is_async: bool,
 ) -> Stmt {
     let names = Names {
         n,
+        is_async,
         var_name,
         am: format!("__gfam_{n}"),
         it: format!("__gfit_{n}"),
@@ -88,7 +104,6 @@ pub(super) fn build_delegation_protocol(
         recv: format!("__ysr_{n}"),
         kind: format!("__ysk_{n}"),
         step: format!("__gfstep_{n}"),
-        throw_m: format!("__yst_{n}"),
         err: format!("__yse_{n}"),
         callee: format!("__ysf_{n}"),
     };
@@ -102,25 +117,38 @@ pub(super) fn build_delegation_protocol(
     } = &names;
 
     let mut out: Vec<Stmt> = Vec::new();
-    // let __gfam = src[@@asyncIterator]
-    let am_probe = symbol_index_expr(ast, &src_ident, "asyncIterator");
-    out.push(let_any(am, am_probe));
-    // let __gfit = __gfam != null ? __gfam.call(src) : src[@@iterator]()
-    let has_async = not_null(ast, am);
-    let am_ref = ident(ast, am);
-    let src_ref = ident(ast, &src_ident);
-    let am_call = call_method(ast, am_ref, "call", vec![src_ref]);
     let sync_get = symbol_index_expr(ast, &src_ident, "iterator");
     let sync_call = ast.add_expr(Expr::Call {
         callee: sync_get,
         args: Vec::new(),
     });
-    let it_init = ast.add_expr(Expr::Ternary {
-        cond: has_async,
-        then_branch: am_call,
-        else_branch: sync_call,
-    });
+    let it_init = if names.is_async {
+        // let __gfam = src[@@asyncIterator]
+        let am_probe = symbol_index_expr(ast, &src_ident, "asyncIterator");
+        out.push(let_any(am, am_probe));
+        // let __gfit = __gfam != null ? __gfam.call(src) : src[@@iterator]()
+        let has_async = not_null(ast, am);
+        let am_ref = ident(ast, am);
+        let src_ref = ident(ast, &src_ident);
+        let am_call = call_method(ast, am_ref, "call", vec![src_ref]);
+        ast.add_expr(Expr::Ternary {
+            cond: has_async,
+            then_branch: am_call,
+            else_branch: sync_call,
+        })
+    } else {
+        sync_call
+    };
     out.push(let_any(it, it_init));
+    // §7.4.3 GetIteratorFromMethod step 3 — a non-object iterator is a
+    // TypeError before `next` is read
+    let not_obj = not_object(ast, it);
+    let te = type_error(ast, "the delegated iterator is not an object");
+    out.push(Stmt::If {
+        cond: not_obj,
+        then_branch: Box::new(Stmt::Throw(te)),
+        else_branch: None,
+    });
     // let __ysn = __gfit.next   ([[NextMethod]], read once)
     let next_read = member(ast, it, "next");
     out.push(let_any(next_m, next_read));
@@ -141,34 +169,13 @@ pub(super) fn build_delegation_protocol(
         is_var: false,
     });
 
+    // while (true) { … }   (no try around it: `__ysres` marks the
+    // delegating yield itself, so nothing needs undoing on the way out)
     let body = delegation_loop_body(ast, &names);
-
-    // this.__ysact = true; try { while (true) {…} } finally { this.__ysact = false; }
-    let act_on = this_field(ast, super::desugar_generators_async::YS_ACTIVE_FIELD);
-    let t = ast.add_expr(Expr::Bool(true));
-    let set_on = ast.add_expr(Expr::Assign {
-        target: act_on,
-        value: t,
-    });
-    out.push(Stmt::Expr(set_on));
     let true_lit = ast.add_expr(Expr::Bool(true));
-    let loop_stmt = Stmt::While {
+    out.push(Stmt::While {
         cond: true_lit,
         body: Box::new(Stmt::Block(body)),
-    };
-    let act_off = this_field(ast, super::desugar_generators_async::YS_ACTIVE_FIELD);
-    let f2 = ast.add_expr(Expr::Bool(false));
-    let set_off = ast.add_expr(Expr::Assign {
-        target: act_off,
-        value: f2,
-    });
-    out.push(Stmt::Try {
-        body: vec![loop_stmt],
-        had_catch: false,
-        catch_param: None,
-        catch_type: None,
-        catch_body: Vec::new(),
-        finally_body: Some(vec![Stmt::Expr(set_off)]),
     });
     Stmt::Multi(out)
 }
@@ -176,6 +183,7 @@ pub(super) fn build_delegation_protocol(
 /// The names one delegation's locals are spelled with (`_N` suffixed).
 struct Names {
     n: usize,
+    is_async: bool,
     var_name: String,
     am: String,
     it: String,
@@ -183,7 +191,6 @@ struct Names {
     recv: String,
     kind: String,
     step: String,
-    throw_m: String,
     err: String,
     callee: String,
 }
@@ -202,95 +209,70 @@ fn delegation_loop_body(ast: &mut Ast, names: &Names) -> Vec<Stmt> {
         recv,
         kind,
         step,
-        throw_m,
         err,
         callee,
+        ..
     } = names;
     let n = *n;
     let mut body: Vec<Stmt> = Vec::new();
-    // let __ysf = __ysn;  if (__ysk === 1) { const __yst = __gfit.throw; if (__yst == null) {…} __ysf = __yst; }
-    let next_ref = ident(ast, next_m);
-    body.push(Stmt::LetDecl {
-        mutable: true,
-        name: callee.clone(),
-        type_ann: Some("any".into()),
-        init: next_ref,
-        is_var: false,
-    });
-    let mut throw_arm: Vec<Stmt> = Vec::new();
-    let throw_read = member(ast, it, "throw");
-    throw_arm.push(let_any(throw_m, throw_read));
-    let no_throw = is_null(ast, throw_m);
-    throw_arm.push(Stmt::If {
-        cond: no_throw,
-        then_branch: Box::new(Stmt::Block(close_then_type_error(ast, it, n))),
-        else_branch: None,
-    });
-    let throw_ref = ident(ast, throw_m);
-    throw_arm.push(assign_stmt(ast, callee, throw_ref));
-    let kind_ref = ident(ast, kind);
-    let one = ast.add_expr(Expr::Number(1.0));
-    let is_throw = ast.add_expr(Expr::BinOp {
-        op: BinOp::Eq,
-        left: kind_ref,
-        right: one,
-    });
-    // return arm (§27.5.3.2 7.c): `const __ysrt = it.return; if
-    // (__ysrt == null) return __ysr; __ysf = __ysrt;` — the request's
-    // value was awaited by the driver (AwaitReturn) before it stepped.
-    let mut return_arm: Vec<Stmt> = Vec::new();
-    let return_m = format!("__ysrm_{n}");
-    let return_read = member(ast, it, "return");
-    return_arm.push(let_any(&return_m, return_read));
-    let no_return = is_null(ast, &return_m);
-    let recv_ref0 = ident(ast, recv);
-    return_arm.push(Stmt::If {
-        cond: no_return,
-        then_branch: Box::new(Stmt::Return(Some(recv_ref0))),
-        else_branch: None,
-    });
-    let return_ref = ident(ast, &return_m);
-    return_arm.push(assign_stmt(ast, callee, return_ref));
-    let kind_ref2 = ident(ast, kind);
-    let two = ast.add_expr(Expr::Number(2.0));
-    let is_return = ast.add_expr(Expr::BinOp {
-        op: BinOp::Eq,
-        left: kind_ref2,
-        right: two,
-    });
-    body.push(Stmt::If {
-        cond: is_throw,
-        then_branch: Box::new(Stmt::Block(throw_arm)),
-        else_branch: Some(Box::new(Stmt::If {
-            cond: is_return,
-            then_branch: Box::new(Stmt::Block(return_arm)),
+    if names.is_async {
+        // let __ysf = __ys_method(it, __ysn, __ysk);
+        // if (__ysf == null) { if (__ysk === 2) return __ysr; if (__ysk === 1) { <close>; throw … } }
+        let pick = helper_call(ast, helpers::METHOD_FN, &[it, next_m, kind]);
+        body.push(let_any(callee, pick));
+        let missing = is_null(ast, callee);
+        let by_return = kind_is(ast, kind, 2.0);
+        let recv_ref = ident(ast, recv);
+        let by_throw = kind_is(ast, kind, 1.0);
+        let close = close_then_type_error(ast, it, n);
+        let arms = vec![
+            Stmt::If {
+                cond: by_return,
+                then_branch: Box::new(Stmt::Return(Some(recv_ref))),
+                else_branch: None,
+            },
+            Stmt::If {
+                cond: by_throw,
+                then_branch: Box::new(Stmt::Block(close)),
+                else_branch: None,
+            },
+        ];
+        body.push(Stmt::If {
+            cond: missing,
+            then_branch: Box::new(Stmt::Block(arms)),
             else_branch: None,
-        })),
-    });
-    // let __gfstep = yield new __AwaitMark(__agen_delegate_call(it, fn, recv, kind, am));
-    let mark = delegate_call(ast, it, callee, recv, kind, am);
-    body.push(Stmt::YieldInto {
-        var: step.clone(),
-        type_ann: Some("any".into()),
-        value: mark,
-    });
-    // if (!(step is object)) throw new TypeError(...)
-    let not_obj = not_object(ast, step);
-    let te = type_error(ast, "delegated iterator step is not an object");
-    body.push(Stmt::If {
-        cond: not_obj,
-        then_branch: Box::new(Stmt::Throw(te)),
-        else_branch: None,
-    });
+        });
+        // let __gfstep = yield new __AwaitMark(__agen_delegate_call(it, fn, recv, kind, am));
+        let mark = delegate_call(ast, it, callee, recv, kind, am);
+        body.push(Stmt::YieldInto {
+            var: step.clone(),
+            type_ann: Some("any".into()),
+            value: mark,
+        });
+        // if (!(step is object)) throw new TypeError(...)
+        let not_obj = not_object(ast, step);
+        let te = type_error(ast, "delegated iterator step is not an object");
+        body.push(Stmt::If {
+            cond: not_obj,
+            then_branch: Box::new(Stmt::Throw(te)),
+            else_branch: None,
+        });
+    } else {
+        // let __gfstep = __ys_step(it, __ysn, __ysr, __ysk);   (checked there)
+        // if (__gfstep == null) return __ysr;   (a return with no inner `return`)
+        let call = helper_call(ast, helpers::STEP_FN, &[it, next_m, recv, kind]);
+        body.push(let_any(step, call));
+        let no_step = is_null(ast, step);
+        let recv_ref = ident(ast, recv);
+        body.push(Stmt::If {
+            cond: no_step,
+            then_branch: Box::new(Stmt::Return(Some(recv_ref))),
+            else_branch: None,
+        });
+    }
     // if (step.done) { if (__ysk === 2) return step.value; [target = step.value;] break; }
     let done_read = member(ast, step, "done");
-    let kind_ref3 = ident(ast, kind);
-    let two2 = ast.add_expr(Expr::Number(2.0));
-    let done_by_return = ast.add_expr(Expr::BinOp {
-        op: BinOp::Eq,
-        left: kind_ref3,
-        right: two2,
-    });
+    let done_by_return = kind_is(ast, kind, 2.0);
     let ret_value = member(ast, step, "value");
     let mut done_stmts = vec![Stmt::If {
         cond: done_by_return,
@@ -320,47 +302,48 @@ fn delegation_loop_body(ast: &mut Ast, names: &Names) -> Vec<Stmt> {
         then_branch: Box::new(Stmt::Block(done_stmts)),
         else_branch: None,
     });
-    let zero2 = ast.add_expr(Expr::Number(0.0));
-    body.push(assign_stmt(ast, kind, zero2));
     // const __ysv = step.value;   (§27.6.3.9 IteratorValue — a throwing
-    // `value` getter is the body's own throw, OUTSIDE the try below,
-    // which catches only a throw resumption at the yield)
-    // try { yield __ysv; __ysr = this.__sent; if (this.__ysret) { this.__ysret = false; __ysk = 2; } }
-    // catch (__yse) { __ysk = 1; __ysr = __yse; }
+    // `value` getter is the body's own throw, outside the try below)
     let value_tmp = format!("__ysv_{n}");
     let value_read0 = member(ast, step, "value");
     body.push(let_any(&value_tmp, value_read0));
     let value_read = ident(ast, &value_tmp);
-    let this_id = ast.add_expr(Expr::This);
-    let sent = ast.add_expr(Expr::Member {
-        obj: this_id,
-        name: "__sent".into(),
-    });
-    let take_sent = assign_stmt(ast, recv, sent);
-    let ret_flag = this_field(ast, super::desugar_generators_async::YS_RETURN_FIELD);
-    let ret_flag2 = this_field(ast, super::desugar_generators_async::YS_RETURN_FIELD);
-    let f = ast.add_expr(Expr::Bool(false));
-    let clear_flag = ast.add_expr(Expr::Assign {
-        target: ret_flag2,
-        value: f,
-    });
-    let two3 = ast.add_expr(Expr::Number(2.0));
-    let set_kind2 = assign_stmt(ast, kind, two3);
-    let take_return = Stmt::If {
-        cond: ret_flag,
-        then_branch: Box::new(Stmt::Block(vec![Stmt::Expr(clear_flag), set_kind2])),
-        else_branch: None,
-    };
+    // this.__ysres = 0; yield __ysv; __ysk = this.__ysres; this.__ysres = -1;
+    // (the machine's `return()` / sync `throw()` see the 0, raise it to the
+    // resumption kind and resume the yield as a next)
+    body.push(set_resume(ast, 0.0));
+    let res = this_field(ast, super::desugar_generators_async::YS_RESUME_FIELD);
+    let take_kind = assign_stmt(ast, kind, res);
+    let mut resumed = vec![Stmt::Yield(value_read), take_kind, set_resume(ast, -1.0)];
+    let sent = this_field(ast, "__sent");
+    if !names.is_async {
+        // __ysr = __ysk === 1 ? this.__ysx : this.__sent;
+        let thrown = kind_is(ast, kind, 1.0);
+        let err_v = this_field(ast, super::desugar_generators_async::YS_THROWN_FIELD);
+        let pick = ast.add_expr(Expr::Ternary {
+            cond: thrown,
+            then_branch: err_v,
+            else_branch: sent,
+        });
+        resumed.push(assign_stmt(ast, recv, pick));
+        body.extend(resumed);
+        return body;
+    }
+    // an async generator's throw resumption arrives as a throw at the
+    // yield (its `throw()` is the driver's, which also rejects awaits):
+    // try { <resumed>; __ysr = this.__sent; } catch (__yse) { this.__ysres = -1; __ysk = 1; __ysr = __yse; }
+    resumed.push(assign_stmt(ast, recv, sent));
+    let off = set_resume(ast, -1.0);
     let one2 = ast.add_expr(Expr::Number(1.0));
     let set_kind = assign_stmt(ast, kind, one2);
     let err_ref = ident(ast, err);
     let set_recv = assign_stmt(ast, recv, err_ref);
     body.push(Stmt::Try {
-        body: vec![Stmt::Yield(value_read), take_sent, take_return],
+        body: resumed,
         had_catch: true,
         catch_param: Some(err.clone()),
         catch_type: Some("any".into()),
-        catch_body: vec![set_kind, set_recv],
+        catch_body: vec![off, set_kind, set_recv],
         finally_body: None,
     });
 
@@ -412,4 +395,29 @@ fn delegate_call(ast: &mut Ast, it: &str, f: &str, recv: &str, kind: &str, am: &
         args,
     });
     super::desugar_generators_async::mint_await_mark(ast, call)
+}
+
+/// `<helper>(args…)` — a call to one of the injected [`helpers`].
+fn helper_call(ast: &mut Ast, helper: &str, args: &[&str]) -> ExprId {
+    let callee = ident(ast, helper);
+    let args = args.iter().map(|a| ident(ast, a)).collect();
+    ast.add_expr(Expr::Call { callee, args })
+}
+
+/// `__ysk_N === k`.
+fn kind_is(ast: &mut Ast, kind: &str, k: f64) -> ExprId {
+    let left = ident(ast, kind);
+    let right = ast.add_expr(Expr::Number(k));
+    ast.add_expr(Expr::BinOp {
+        op: BinOp::Eq,
+        left,
+        right,
+    })
+}
+
+/// `this.__ysres = <v>;` — 0 at the delegating yield, -1 off it.
+fn set_resume(ast: &mut Ast, v: f64) -> Stmt {
+    let target = this_field(ast, super::desugar_generators_async::YS_RESUME_FIELD);
+    let value = ast.add_expr(Expr::Number(v));
+    Stmt::Expr(ast.add_expr(Expr::Assign { target, value }))
 }

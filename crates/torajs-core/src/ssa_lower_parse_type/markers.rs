@@ -11,7 +11,7 @@ use crate::ssa_lower::intern_fn_sig;
 use super::{parse_struct_field_type, parse_type};
 
 /// `__struct(name:T|...)` — parse each field ann (field position:
-/// `__nullable(number|boolean)` → Any, RFC 20260710 C4), dedup
+/// a nullish `number|boolean` → Any, RFC 20260710 C4), dedup
 /// against the existing struct_layouts pool, intern. `inner` is the
 /// annotation between `__struct(` and the trailing `)`.
 pub(super) fn parse_struct(

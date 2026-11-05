@@ -240,7 +240,7 @@ pub(crate) fn coercion_ctor_admits(n: &str, arg_ty: &Type) -> bool {
             // absent q is how you ask for NaN instead of a
             // crash. The `String` arm below admitted it in an
             // earlier rotation and this one was left behind.
-            | Type::Nullable(_)
+            | Type::Nullable(_, _)
             // §21.1.1.1 step 3 — the explicit Number() call
             // is the one legal BigInt→Number conversion
             // (𝔽(ℝ(value))); implicit ToNumber keeps
@@ -299,7 +299,7 @@ pub(crate) fn coercion_ctor_admits(n: &str, arg_ty: &Type) -> bool {
             // one spelling that needs the call most:
             // `String(q)` on a possibly-null q is how you ask
             // for "null" instead of a crash.
-            | Type::Nullable(_)
+            | Type::Nullable(_, _)
             // §7.1.17 takes every value, and the any lane
             // already answered these four off the same
             // kernel: "10" for a BigInt, "[object Map]" /

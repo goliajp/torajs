@@ -70,6 +70,26 @@ pub(crate) fn reads_any(
     reads
 }
 
+/// A function face whose parameters the value does not take: its calls
+/// cannot say how they pass their arguments, so the cast reads `any`
+/// (its calls take the boxed entry). One reading a return the value
+/// does not promise (`f as () => number[]` of a `=> void` f, also
+/// deeper in: an element, a field, a union member) is [`reads_any`].
+pub(crate) fn takes_other_params(checker: &Checker, target: &Type, value: &Type) -> bool {
+    match (target, value) {
+        (Type::Function(_, to), Type::Function(_, from)) => {
+            !crate::check_assignable::fn_slot_admits(
+                target,
+                value,
+                &checker.class_structs,
+                &checker.aliases,
+                &checker.generic_alias_decls,
+            ) && from != to
+        }
+        _ => false,
+    }
+}
+
 fn reads(ret: &Type) -> bool {
     !matches!(ret, Type::Void | Type::Undefined | Type::TypeVar(_))
 }
@@ -97,8 +117,8 @@ impl Walk<'_> {
             // a call through an `any` face takes the boxed entry
             (Type::Any, _) => false,
             (_, Type::Any) => self.holds(reader, true),
-            (Type::Rest(r) | Type::Nullable(r), _) => self.reads_unpromised(r, writer),
-            (_, Type::Rest(w) | Type::Nullable(w)) => self.reads_unpromised(reader, w),
+            (Type::Rest(r) | Type::Nullable(r, _), _) => self.reads_unpromised(r, writer),
+            (_, Type::Rest(w) | Type::Nullable(w, _)) => self.reads_unpromised(reader, w),
             (Type::Union(rs), _) => rs.iter().any(|r| self.reads_unpromised(r, writer)),
             (_, Type::Union(ws)) => ws.iter().any(|w| self.reads_unpromised(reader, w)),
             // a pair met again is a cycle through a recursive layout,
@@ -147,7 +167,7 @@ impl Walk<'_> {
                     || self.holds(ret, true)
                     || ps.iter().any(|p| self.holds(p, false))
             }
-            Type::Rest(t) | Type::Nullable(t) | Type::Array(t) | Type::Promise(t) => {
+            Type::Rest(t) | Type::Nullable(t, _) | Type::Array(t) | Type::Promise(t) => {
                 self.holds(t, reader)
             }
             Type::Map(k, v) | Type::Dict(k, v) => self.holds(k, reader) || self.holds(v, reader),

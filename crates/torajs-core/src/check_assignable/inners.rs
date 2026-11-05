@@ -50,7 +50,7 @@ pub(super) fn class_union<'a>(
 ) -> Option<&'a [Type]> {
     match to_r {
         Type::Union(ms)
-            if !matches!(from_r, Type::Nullable(_))
+            if !matches!(from_r, Type::Nullable(..))
                 && class_crossing::object_leaf(from)
                 && ms.iter().any(class_crossing::declared_leaf) =>
         {
@@ -71,7 +71,7 @@ pub(super) fn nullable_inners<'a>(
     (from, from_r): (&'a Type, &'a Type),
 ) -> (&'a Type, &'a Type) {
     let (from_inner, unwrapped) = match from_r {
-        Type::Nullable(f)
+        Type::Nullable(f, _)
             if nullable_inners_fit(class_crossing::written_inner(to, inner), inner, f) =>
         {
             (f.as_ref(), true)
@@ -108,10 +108,10 @@ pub(super) fn elements<'a>(
 /// order, under arrays and nullables peeled pairwise.
 fn reordered(to: &Type, from: &Type) -> bool {
     match (to, from) {
-        (Type::Array(t), Type::Array(f)) | (Type::Nullable(t), Type::Nullable(f)) => {
+        (Type::Array(t), Type::Array(f)) | (Type::Nullable(t, _), Type::Nullable(f, _)) => {
             reordered(t, f)
         }
-        (Type::Nullable(t), f) => reordered(t, f),
+        (Type::Nullable(t, _), f) => reordered(t, f),
         (Type::Struct(t), Type::Struct(f)) => !names_lead(t, f),
         _ => false,
     }

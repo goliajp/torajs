@@ -70,7 +70,7 @@ fn expect(checker: &mut Checker, ast: &Ast, eid: ExprId, expected: &Type) {
         return;
     }
     let inner = match expected {
-        Type::Nullable(t) => &**t,
+        Type::Nullable(t, _) => &**t,
         t => t,
     };
     match (ast.get_expr(eid), inner) {
@@ -158,7 +158,7 @@ pub(super) fn bind(
     // the non-null half
     let non_null = |t: &'_ Type| -> Type {
         match t {
-            Type::Nullable(inner) if !matches!(ret, Type::Nullable(_)) => (**inner).clone(),
+            Type::Nullable(inner, _) if !matches!(ret, Type::Nullable(_, _)) => (**inner).clone(),
             t => t.clone(),
         }
     };
@@ -212,7 +212,9 @@ pub(super) fn bind(
 fn names_typevar(ty: &Type) -> bool {
     match ty {
         Type::TypeVar(_) => true,
-        Type::Array(t) | Type::Nullable(t) | Type::MapIter(t) | Type::Rest(t) => names_typevar(t),
+        Type::Array(t) | Type::Nullable(t, _) | Type::MapIter(t) | Type::Rest(t) => {
+            names_typevar(t)
+        }
         Type::Map(k, v) | Type::Dict(k, v) => names_typevar(k) || names_typevar(v),
         Type::Function(args, ret) => args.iter().any(names_typevar) || names_typevar(ret),
         Type::Struct(fields) => fields.iter().any(|(_, t)| names_typevar(t)),

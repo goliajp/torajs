@@ -89,15 +89,15 @@ impl<'a> Parser<'a> {
         // §9.2 — `p?: T` IS `p: T | undefined`, which is the same
         // marker the parameter position wraps. Written-out
         // `T | undefined` already arrives wrapped, hence the guard.
-        if marker.is_optional() && !ty.starts_with("__nullable(") {
+        if marker.is_optional() && !crate::check_type_ann::is_nullish_marker(&ty) {
             self.ast
                 .optional_members
                 .plain
                 .insert((name.to_string(), member_name.clone()));
-            ty = format!("__nullable({ty})");
         } else if marker.is_optional() {
             self.ast.optional_members.unnamed = true;
         }
+        ty = crate::check_type_ann::optional_ann(ty, marker.is_optional());
         let visibility = explicit_visibility.unwrap_or(ast::Visibility::Public);
         if visibility != ast::Visibility::Public {
             self.ast
@@ -169,7 +169,7 @@ impl<'a> Parser<'a> {
                 // `undefined`, and saying so explicitly is what gets
                 // it there: an absent initializer leaves the slot on
                 // its type's zero, which for the pointer-shaped
-                // `__nullable(T)` is NULL, i.e. `null`. The bare
+                // nullish `T` is NULL, i.e. `null`. The bare
                 // `p?;` arm below has always synthesized this; the
                 // typed spelling has to as well or the two disagree
                 // about the same declaration.

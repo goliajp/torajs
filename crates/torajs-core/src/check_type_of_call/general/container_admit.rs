@@ -23,7 +23,7 @@ pub(super) fn container_admitted(
     // An optional or `| undefined` container parameter takes what its
     // inner type takes: its slot is the same pointer, null when absent.
     let arr_param = match param_ty {
-        Type::Nullable(inner) => inner.as_ref(),
+        Type::Nullable(inner, _) => inner.as_ref(),
         t => t,
     };
     // `Map<K, V>` is erased below the checker, so a Map argument fits

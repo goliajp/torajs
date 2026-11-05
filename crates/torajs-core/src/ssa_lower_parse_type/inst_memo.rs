@@ -136,7 +136,9 @@ fn collect_deferred(ty: &check::Type, memo: &InstMemo, out: &mut Vec<String>) {
     use check::Type as T;
     match ty {
         T::ClassRef(key) if memo.deferred_key(key) => out.push(key.clone()),
-        T::Array(t) | T::Nullable(t) | T::Rest(t) | T::MapIter(t) => collect_deferred(t, memo, out),
+        T::Array(t) | T::Nullable(t, _) | T::Rest(t) | T::MapIter(t) => {
+            collect_deferred(t, memo, out)
+        }
         T::Map(k, v) => {
             collect_deferred(k, memo, out);
             collect_deferred(v, memo, out);

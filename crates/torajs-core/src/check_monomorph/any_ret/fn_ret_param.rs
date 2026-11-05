@@ -342,7 +342,7 @@ pub(super) fn retag_params(ast: &mut Ast, marked: &HashSet<(String, usize)>) {
 }
 
 /// `__fn(P)->(__fn(Q)->(R))` → `__fn(P)->(__cls(Q)->(R))`. A
-/// `__nullable(` wrapper on the parameter is stripped here and put
+/// nullish marker on the parameter is stripped here and put
 /// back; one on the return is kept by `retag_to_cls`.
 fn retag_ret(ann: &mut String) {
     let Some(ret) = crate::ast_collect_fn_closure_target::raw_ret::fnsig_ret(&Some(ann.clone()))
@@ -352,7 +352,7 @@ fn retag_ret(ann: &mut String) {
     let tail = format!("->({ret})");
     let Some(head) = ann
         .strip_suffix(')')
-        .filter(|a| a.starts_with("__nullable("))
+        .filter(|a| crate::check_type_ann::is_nullish_marker(a))
         .unwrap_or(ann)
         .strip_suffix(tail.as_str())
         .map(str::to_string)
@@ -361,7 +361,7 @@ fn retag_ret(ann: &mut String) {
     };
     let mut new_ret = ret;
     crate::ast_closure_param_tag_retag::retag_to_cls(&mut new_ret);
-    let close = if ann.starts_with("__nullable(") {
+    let close = if crate::check_type_ann::is_nullish_marker(ann) {
         ")"
     } else {
         ""

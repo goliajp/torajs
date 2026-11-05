@@ -202,11 +202,10 @@ impl Graph<'_> {
     /// What annotation `ann` says of the values it types.
     fn classify(&self, a: &Analysis<'_>, ann: &str, depth: u8) -> Receiver {
         // a parameter's annotation spells a union `__union(A|B)` and an
-        // optional type `__nullable(A)`
+        // optional type `__undef(A)` (or another nullish marker)
         let mut ann = ann.trim();
-        while let Some(inner) = ["__union(", "__nullable("]
-            .iter()
-            .find_map(|w| ann.strip_prefix(w)?.strip_suffix(')'))
+        while let Some(inner) = crate::check_type_ann::nullish_inner(ann)
+            .or_else(|| ann.strip_prefix("__union(")?.strip_suffix(')'))
         {
             ann = inner.trim();
         }

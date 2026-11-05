@@ -3,7 +3,7 @@
 //! alone: the parser's implicit optional-parameter default and the
 //! generator desugar's completion value.
 
-/// Does `__nullable(<inner>)` materialize as `Type::Any` rather than
+/// Does a nullish `<inner>` materialize as `Type::Any` rather than
 /// as the pointer-shaped in-band collapse?
 ///
 /// A scalar `T | null` has nowhere to PUT the null — the in-band 0
@@ -19,6 +19,13 @@
 /// of one rule is how the answers drift apart.
 pub(crate) fn nullable_inner_boxes(inner: &str) -> bool {
     matches!(inner, "number" | "boolean")
+}
+
+/// Is `ann` the annotation of an optional `number` member as the parser
+/// spells it (`__undef(number)`), or `number` under another nullish
+/// marker, which the lowering reads alike?
+pub(crate) fn is_optional_number_ann(ann: &str) -> bool {
+    crate::check_type_ann::nullish_inner(ann) == Some("number")
 }
 
 /// Does the slot spelled `inner` materialize as `Type::Any` on its own

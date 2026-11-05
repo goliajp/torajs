@@ -49,7 +49,7 @@ fn nullish_clause_is_reachable(scrut_ty: &Type, clause_ty: &Type) -> bool {
         Type::Struct(_)
             | Type::ClassRef(_)
             | Type::Array(_)
-            | Type::Nullable(_)
+            | Type::Nullable(_, _)
             | Type::Date
             | Type::RegExp
             | Type::Map(..)
@@ -184,7 +184,7 @@ fn check_case_value(checker: &mut Checker, ast: &Ast, value: ExprId, scrut_ty: &
                 // Warning "never selected" on `case undefined:`
                 // under exactly the type that exists to carry
                 // undefined said the opposite of the truth.
-                || matches!(scrut_ty, Type::Nullable(inner)
+                || matches!(scrut_ty, Type::Nullable(inner, _)
                     if t == Type::Undefined || t == Type::Null || t == **inner)
                 || nullish_clause_is_reachable(scrut_ty, &t) => {}
         // §14.12.4 selects a clause with IsStrictlyEqual, and that

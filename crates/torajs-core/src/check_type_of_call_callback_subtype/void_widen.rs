@@ -53,10 +53,10 @@ pub(crate) fn note_ret(formal: &Type, actual: &Type) {
 pub(crate) fn note_bound(formal: &Type, actual: &Type) {
     match (formal, actual) {
         (Type::Function(..), Type::Function(..)) => note(formal, actual),
-        (Type::Nullable(f), Type::Nullable(a)) | (Type::Array(f), Type::Array(a)) => {
+        (Type::Nullable(f, _), Type::Nullable(a, _)) | (Type::Array(f), Type::Array(a)) => {
             note_bound(f, a);
         }
-        (Type::Nullable(f), a) => note_bound(f, a),
+        (Type::Nullable(f, _), a) => note_bound(f, a),
         _ => {}
     }
 }
@@ -66,7 +66,7 @@ pub(crate) fn note_bound(formal: &Type, actual: &Type) {
 pub(crate) fn returns_nothing(actual: &Type) -> bool {
     match actual {
         Type::Function(_, ret) => matches!(**ret, Type::Void | Type::Undefined),
-        Type::Nullable(a) | Type::Array(a) => returns_nothing(a),
+        Type::Nullable(a, _) | Type::Array(a) => returns_nothing(a),
         _ => false,
     }
 }

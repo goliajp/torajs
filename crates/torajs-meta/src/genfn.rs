@@ -140,6 +140,7 @@ unsafe fn mint_kind(kind: usize) {
     let func_proto = unsafe { __torajs_get_builtin_prototype(FUNCTION_PROTO_TAG) };
     if !func_proto.is_null() {
         unsafe { define_heap(fn_proto, PROTO_SLOT_KEY, func_proto, PROTO_SLOT_ATTRS) };
+        unsafe { crate::reflect::mark_proto_link(fn_proto) };
     }
 
     // ctor: name / length / prototype.
@@ -182,6 +183,7 @@ unsafe fn mint_kind(kind: usize) {
         let iter_proto = unsafe { __torajs_get_builtin_prototype(ITERATOR_PROTO_TAG) };
         if !iter_proto.is_null() {
             unsafe { define_heap(gen_proto, PROTO_SLOT_KEY, iter_proto, PROTO_SLOT_ATTRS) };
+            unsafe { crate::reflect::mark_proto_link(gen_proto) };
         }
     }
     // §27.1.6.1 — the async family's [@@asyncDispose]. Spec hangs it
@@ -326,6 +328,7 @@ pub unsafe extern "C" fn __torajs_genfn_chain(proto_anyv: u64, kind: i64) -> u64
     unsafe {
         __torajs_dynobj_define_plain(&mut slot, k, ANY_HEAP, gen_proto_anyv, PROTO_SLOT_ATTRS)
     };
+    unsafe { crate::reflect::mark_proto_link(slot) };
     unsafe { __torajs_str_drop(k) };
     0
 }

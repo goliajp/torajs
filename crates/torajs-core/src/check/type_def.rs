@@ -6,7 +6,9 @@
 //! import path all callers depend on stays canonical (chunk 485
 //! ssa.rs → ssa/type_def.rs handoff手法).
 
+mod nullish;
 mod struct_fields;
+pub use nullish::Nullish;
 pub use struct_fields::StructFields;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -105,29 +107,20 @@ pub enum Type {
     /// must use distinct param names (the per-fn alias scope makes
     /// this naturally true).
     TypeVar(String),
-    /// `null` literal value. Only useful in unification with
-    /// `Type::Nullable(T)` — a bare `let x: null = null` is legal but
-    /// not very useful.
+    /// The type whose only value is `null`.
     Null,
-    /// P1.1 — `undefined` literal value. Distinct from `Null` per
-    /// ES spec §6.1.1 / §6.1.2. Currently behaves identically to
-    /// `Null` everywhere except (eventually) typeof: `typeof undefined`
-    /// must return `"undefined"` while `typeof null` returns `"object"`.
-    /// Pre-P1.1 tora aliased `undefined` to `Null` end-to-end, which
-    /// silently wrong-ed the typeof distinction; this variant is the
-    /// substrate for fixing it incrementally without touching the
-    /// 250+ Type::Null match arms in one big diff. The follow-up
-    /// P1 sub-items (P1.5 typeof, P1.8 strict-eq, P1.3 default param,
-    /// P1.4 OOB read) flip the per-arm behavior site-by-site.
+    /// The type whose only value is `undefined` (ES §6.1.1), apart
+    /// from `Null` (§6.1.2): a `T | null` slot does not admit it.
     Undefined,
-    /// `T | null` — pointer-shaped T may carry the in-band 0 sentinel
-    /// at runtime. Restricted to T ∈ {String, Array<_>, Struct, …};
-    /// number/boolean nullables would need a tag bit and aren't in v0.
-    Nullable(Box<Type>),
+    /// `T | null`, `T | undefined` or `T | null | undefined`; the
+    /// second field says which nullish members besides `T` it admits.
+    /// The slot is T's own: a pointer-shaped T carries null and
+    /// undefined in band, a number or boolean one rides the any lane.
+    Nullable(Box<Type>, Nullish),
     /// `A | B | ...` with at least two non-nullish members, built
     /// through [`Type::union_of`] (flat, deduplicated, sorted; a
-    /// nullish member brings both `Null` and `Undefined`, the way
-    /// `Nullable` reads `T | null`) — or a narrow of one, which may be
+    /// nullish member is kept as `Null` / `Undefined`) — or a narrow
+    /// of one, which may be
     /// down to a single member (`check::union_narrow`). The members
     /// are what the assignability and member checks see; the value
     /// itself rides the any lane, so every type an expression hands

@@ -32,7 +32,7 @@ use super::{Analysis, Scope, SlotKeyId};
 use crate::ast::{Expr, ExprId, Stmt};
 
 /// The fn-type canonical spelling of an annotation, peeling the
-/// parser's `__nullable(...)` wrapper. Higher-order faces (a fn-type
+/// parser's nullish marker. Higher-order faces (a fn-type
 /// nested inside another spelling) are not extracted — the union is
 /// skipped and the inner signature keeps its parse width (loud at
 /// the call site, never silent-wrong).
@@ -46,8 +46,8 @@ use crate::ast::{Expr, ExprId, Stmt};
 /// signature and the caller read the ret off the wrong register lane.
 pub(crate) fn fn_type_canon(ann: &str) -> Option<String> {
     let mut t = ann.trim();
-    while let Some(inner) = t
-        .strip_prefix("__nullable(")
+    while let Some(inner) = crate::check_type_ann::nullish_marker(t)
+        .map(|(_, r)| r)
         .and_then(|r| r.strip_suffix(')'))
     {
         t = inner.trim();
@@ -272,7 +272,7 @@ mod tests {
             Some("__fn(number)->(number)")
         );
         assert_eq!(
-            fn_type_canon("__nullable(__fn(number|number)->(number))").as_deref(),
+            fn_type_canon("__undef(__fn(number|number)->(number))").as_deref(),
             Some("__fn(number|number)->(number)")
         );
         // env-first retag spelling normalizes onto the same class

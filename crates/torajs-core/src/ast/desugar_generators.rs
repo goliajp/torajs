@@ -115,6 +115,9 @@ pub fn desugar_generators(ast: &mut Ast) {
     if gen_indices.is_empty() {
         return;
     }
+    // the `yield*` rounds' helpers: synchronous, and only a program
+    // with a generator can delegate
+    super::desugar_generators_yieldstar::inject_yieldstar_helpers(ast);
     // every generator is top-level now, and still a `function*` the
     // twin can be cut from; the twins join the claim
     if super::desugar_generators_any_twin::mint_generator_any_twins(ast) {
@@ -260,6 +263,8 @@ fn desugar_one_generator(
         fn_sigs,
     );
     let is_async_gen = ast.async_generator_fns.contains(&gen_name);
+    let ys_delegates =
+        (lifted_locals.iter()).any(|(f, _)| f == super::desugar_generators_async::YS_RESUME_FIELD);
     let shape = (&gen_body[..], &rewrite_params[..], &lifted_locals[..]);
     let yield_ty =
         gen_ret.unwrap_or_else(|| infer_yields.yield_type(ast, !is_async_gen, shape, fn_sigs));
@@ -327,6 +332,7 @@ fn desugar_one_generator(
         has_try_regions,
         has_finally_ret,
         is_async_gen,
+        ys_delegates,
     );
     let extra_methods = super::desugar_generators_async::shape_machine(
         ast,

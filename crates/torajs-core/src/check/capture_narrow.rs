@@ -54,7 +54,7 @@ impl Checker {
         let Some(declared) = &info.null_declared else {
             return (info.ty.clone(), false);
         };
-        if !info.mutable || matches!(info.ty, Type::Nullable(_)) || !any_write(ast, name) {
+        if !info.mutable || info.ty.holds_every_member(declared) || !any_write(ast, name) {
             return (info.ty.clone(), false);
         }
         if !self.narrows.capture_kept.contains(&(eid, name.to_string())) {
@@ -255,7 +255,7 @@ impl Checker {
     ) -> Result<(), String> {
         if !matches!(
             value_ty,
-            Type::Null | Type::Undefined | Type::Nullable(_) | Type::Void | Type::Any
+            Type::Null | Type::Undefined | Type::Nullable(_, _) | Type::Void | Type::Any
         ) {
             return Ok(());
         }

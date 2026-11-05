@@ -258,7 +258,7 @@ fn entry_param(ast: &mut Ast, p: &Param) -> Param {
     }
     let ann = match p.type_ann.as_deref() {
         Some(t) if crate::ssa_lower_parse_type::nullable_inner_boxes(t) => {
-            format!("__nullable({t})")
+            crate::check_type_ann::spell_nullish(crate::check_type_ann::Nullish::Undefined, t)
         }
         _ => "any".to_string(),
     };
@@ -314,7 +314,7 @@ mod tests {
         mint_value_entries(&mut ast, &["__sm_C__s".into()]);
         assert!(reads(&ast, read, "__mval___sm_C__s"));
         let params = entry_of(&ast, "__mval___sm_C__s").expect("the entry");
-        assert_eq!(params[0].type_ann.as_deref(), Some("__nullable(number)"));
+        assert_eq!(params[0].type_ann.as_deref(), Some("__undef(number)"));
         assert!(params[0].default.is_some());
     }
 

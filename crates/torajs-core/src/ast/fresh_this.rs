@@ -168,7 +168,7 @@ impl<'a> DeclaredFields<'a> {
             }
             for (f, ann) in fields {
                 let f = f.lossy();
-                if ann.starts_with("__nullable(")
+                if crate::check_type_ann::is_nullish_marker(ann)
                     || matches!(ann.as_str(), "any" | "undefined" | "void")
                 {
                     nullish.insert(f.clone());

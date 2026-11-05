@@ -197,7 +197,7 @@ fn elem_value_ty(checker: &mut Checker, ast: &Ast, eid: ExprId) -> Result<Option
         // therefore spreads as `T` does, and refusing it here refused
         // a program the spec has an answer for.
         let src_ty = match src_ty {
-            Type::Nullable(inner) => *inner,
+            Type::Nullable(inner, _) => *inner,
             other => other,
         };
         return match src_ty {

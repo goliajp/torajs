@@ -10,6 +10,7 @@
 //! import path) continue to work without churn.
 
 use crate::check::Type;
+use crate::check_type_ann::spell_nullish;
 
 /// `<marker>(P1|...)->(R)` — the fn-type ann shape. `marker` picks the
 /// repr `parse_type` interns: `__fn` = `Type::FnSig` (bare ptr, direct
@@ -55,36 +56,7 @@ pub fn type_to_ann(ty: &Type) -> String {
         Type::Struct(fields) => {
             let parts: Vec<String> = fields
                 .iter()
-                .map(|(n, ft)| match ft {
-                    // RFC 20260710 C4 — FIELD position keeps the
-                    // nullable wrapper: a `__nullable(number|boolean)`
-                    // slot is Any at SSA (per-type undefined repr), so
-                    // collapsing to the bare inner ann would intern a
-                    // raw-scalar twin layout diverging from the
-                    // TypeDecl-registered one. Non-field positions
-                    // keep the historical collapse (Nullable arm
-                    // below) — their storage is repr-identical to T.
-                    // A fn-typed FIELD is a Closure-repr slot, mirroring
-                    // `tag_struct_field_closure_types`'s retag on the
-                    // annotated path: the slot can hold a capturing
-                    // closure, so it interns as `Type::Closure`
-                    // (env-first CallIndirect). `__fn(` would intern a
-                    // bare-fn-ptr slot and the call site would direct-
-                    // dispatch a closure pair — SIGBUS. Only the
-                    // annotated path was tagged; an INFERRED struct
-                    // (`function make() { return { f: () => 7 } }`)
-                    // reaches SSA through here.
-                    Type::Nullable(inner) => match &**inner {
-                        Type::Function(args, ret) => {
-                            format!("{}:__nullable({})", n.lossy(), fn_ann("__cls", args, ret))
-                        }
-                        _ => format!("{}:__nullable({})", n.lossy(), type_to_ann(inner)),
-                    },
-                    Type::Function(args, ret) => {
-                        format!("{}:{}", n.lossy(), fn_ann("__cls", args, ret))
-                    }
-                    other => format!("{}:{}", n.lossy(), type_to_ann(other)),
-                })
+                .map(|(n, ft)| format!("{}:{}", n.lossy(), field_ann(ft)))
                 .collect();
             format!("__struct({})", parts.join("|"))
         }
@@ -115,7 +87,7 @@ pub fn type_to_ann(ty: &Type) -> String {
         // `null` is a legal value of T). The annotation collapses to
         // T's annotation; check.rs is the only layer that distinguishes
         // them, and it's already past by the time this fn runs.
-        Type::Nullable(inner) => type_to_ann(inner),
+        Type::Nullable(inner, _) => type_to_ann(inner),
         // a union's, a literal's and a dictionary's value travels as
         // its lane: the any box, or the one type a union's literals widen to
         Type::Union(_) | Type::Dict(..) | Type::Literal(_) => type_to_ann(&ty.clone().lane()),
@@ -137,8 +109,32 @@ pub fn type_to_ann(ty: &Type) -> String {
     }
 }
 
+/// A struct field's annotation.
+///
+/// RFC 20260710 C4 — FIELD position keeps the nullish wrapper: a
+/// nullish `number|boolean` slot is Any at SSA (per-type undefined
+/// repr), so collapsing to the bare inner ann would intern a raw-scalar
+/// twin layout diverging from the TypeDecl-registered one. Non-field
+/// positions keep the historical collapse (the Nullable arm of
+/// [`type_to_ann`]) — their storage is repr-identical to T.
+///
+/// A fn-typed FIELD is a Closure-repr slot, mirroring
+/// `tag_struct_field_closure_types`'s retag on the annotated path: the
+/// slot can hold a capturing closure, so it interns as `Type::Closure`
+/// (env-first CallIndirect). `__fn(` would intern a bare-fn-ptr slot and
+/// the call site would direct-dispatch a closure pair — SIGBUS. Only
+/// the annotated path was tagged; an INFERRED struct (`function make()
+/// { return { f: () => 7 } }`) reaches SSA through here.
+fn field_ann(ft: &Type) -> String {
+    match ft {
+        Type::Nullable(inner, admits) => spell_nullish(*admits, &field_ann(inner)),
+        Type::Function(args, ret) => fn_ann("__cls", args, ret),
+        other => type_to_ann(other),
+    }
+}
+
 /// [`type_to_ann`] for the slot a settled promise value is read into.
-/// A `T | null` / `T | undefined` keeps its `__nullable(…)` spelling,
+/// A `T | null` / `T | undefined` keeps its nullish marker,
 /// at the top and as an array element at any depth, so `parse_type` answers the
 /// slot a binding annotated with that union gets: the any box for a
 /// scalar `T` (a raw number has no spelling for undefined), and the any
@@ -147,7 +143,7 @@ pub fn type_to_ann(ty: &Type) -> String {
 /// `T`, an undefined settled value read back as `NaN`.
 pub fn type_to_value_ann(ty: &Type) -> String {
     match ty {
-        Type::Nullable(inner) => format!("__nullable({})", type_to_value_ann(inner)),
+        Type::Nullable(inner, admits) => spell_nullish(*admits, &type_to_value_ann(inner)),
         Type::Array(elem) => format!("{}[]", type_to_value_ann(elem)),
         other => type_to_ann(other),
     }

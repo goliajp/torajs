@@ -3,9 +3,8 @@
 //! awaits it through the machine's own suspend (an async generator's
 //! `__AwaitMark`, an async function's plain yield; the step comes from
 //! `__agen_step_call`, whose Async-from-Sync posture is decided by the
-//! `@@asyncIterator` probe riding along), a sync loop calls `next()`
-//! with no argument (§7.4.4), and a sync `yield*` delegation passes its
-//! one `received` argument (§27.5.3.2 step 7.a.i). Also the
+//! `@@asyncIterator` probe riding along), and a sync loop calls `next()`
+//! with no argument (§7.4.4). Also the
 //! `(src as any)[Symbol.<well_known>]` probe both protocols derive the
 //! iterator from. Split out when the parent crossed the file-size line.
 
@@ -15,8 +14,7 @@ use super::{Ast, Expr, Stmt};
 
 /// The loop's step: `let __gfstep_N: any = <next call>` — awaited through
 /// the machine's own suspend for a `for await`, a plain call for a sync
-/// loop (`delegation_recv` is the `next(received)` argument of a sync
-/// `yield*`).
+/// loop.
 pub(super) fn build_step_decl(
     ast: &mut Ast,
     cx: &Cx,
@@ -24,7 +22,6 @@ pub(super) fn build_step_decl(
     am_name: &str,
     step_name: &str,
     is_await: bool,
-    delegation_recv: Option<&str>,
 ) -> Stmt {
     let it_ref = ast.add_expr(Expr::Ident(it_name.to_string()));
     if is_await {
@@ -59,21 +56,10 @@ pub(super) fn build_step_decl(
             obj: it_ref,
             name: "next".into(),
         });
-        // A sync `yield*` delegation (`__ysv_` / `__ysxv_`, the parser's
-        // generic lane) drives the inner iterator with `next(received)`
-        // — §27.5.3.2 step 7.a.i always passes ONE argument: undefined
-        // first, then whatever the outer `next(v)` was resumed with
-        // (`this.__sent`, refreshed after each yield below). It used to
-        // ride a name-keyed default padding by accident
-        // (`staging/sm/generators/delegating-yield-11`). A plain
-        // `for…of` calls `next()` with none (§7.4.4).
-        let args = match delegation_recv {
-            Some(recv) => vec![ast.add_expr(Expr::Ident(recv.to_string()))],
-            None => Vec::new(),
-        };
+        // a plain `for…of` calls `next()` with no argument (§7.4.4)
         let next_call = ast.add_expr(Expr::Call {
             callee: next_member,
-            args,
+            args: Vec::new(),
         });
         Stmt::LetDecl {
             mutable: false,

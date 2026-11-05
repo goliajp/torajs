@@ -119,7 +119,7 @@ pub(crate) fn check(
         // RC-4 F1a — un-narrowed Nullable<Array<T>> (exec/match
         // result) decays for indexing; null is a runtime
         // TypeError at the lowering-side guard.
-        Type::Nullable(inner) if matches!(*inner, Type::Array(_)) => match *inner {
+        Type::Nullable(inner, _) if matches!(*inner, Type::Array(_)) => match *inner {
             Type::Array(elem) => Ok(*elem),
             _ => unreachable!(),
         },
@@ -128,7 +128,7 @@ pub(crate) fn check(
         // the "undefined" sentinel block) is caught by the str guard
         // kernel the member read already uses, so `s[0]` on an absent
         // `string | undefined` raises §7.1.20's TypeError.
-        Type::Nullable(inner) if matches!(*inner, Type::String) => {
+        Type::Nullable(inner, _) if matches!(*inner, Type::String) => {
             if string_key_domain(&idx_ty) {
                 Ok(Type::Any)
             } else {
@@ -179,7 +179,7 @@ fn reject_bad_key(obj_ty: Type, idx_ty: Type) -> Result<(), String> {
         Type::String => string_key_domain(&idx_ty),
         // Same domain for a possibly-absent string: the absent case is
         // the str guard's TypeError, not a narrower key set.
-        Type::Nullable(ref inner) if **inner == Type::String => string_key_domain(&idx_ty),
+        Type::Nullable(ref inner, _) if **inner == Type::String => string_key_domain(&idx_ty),
         // `m[Symbol.iterator]()` is an ordinary property read off the
         // prototype surface, with no element lane to collide with —
         // and for RegExp the same shape (r289; §22.2.6's well-known-

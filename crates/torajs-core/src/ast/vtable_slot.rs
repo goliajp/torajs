@@ -200,13 +200,7 @@ fn plan_root_rows(
 /// A fn type's bare-function spelling for its closure-repr one
 /// (`__cls(` → `__fn(`); any other annotation as it is.
 pub(crate) fn bare_repr(ann: &str) -> String {
-    if let Some(rest) = ann.strip_prefix("__cls(") {
-        format!("__fn({rest}")
-    } else if let Some(rest) = ann.strip_prefix("__nullable(__cls(") {
-        format!("__nullable(__fn({rest}")
-    } else {
-        ann.to_string()
-    }
+    crate::check_type_ann::retag_opening(ann, "__cls(", "__fn(")
 }
 
 /// Every vtable slot's rows, keyed by method name then by the instance

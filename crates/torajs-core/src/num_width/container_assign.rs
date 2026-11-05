@@ -1,7 +1,7 @@
 //! W4 — element / field assignment constraints for the container
 //! face (`xs[i] = e`, `o.x = e`), split from `container_walk.rs`.
 
-use super::{Analysis, Scope};
+use super::{Analysis, Scope, SlotKeyId};
 use crate::ast::{Expr, ExprId};
 
 impl<'a> Analysis<'a> {
@@ -14,6 +14,7 @@ impl<'a> Analysis<'a> {
             Expr::Index { obj, .. } => match self.container_key_of(*obj, scope) {
                 Some(rk) => {
                     self.mark_containerish(rk);
+                    self.any_elem_escape(*obj, rk, value);
                     let ek = self.keys.elem(rk);
                     let w = self.flow(value, scope);
                     self.add_container_constraint(ek, w);
@@ -63,6 +64,70 @@ impl<'a> Analysis<'a> {
                 self.feed_setter_value(*obj, name, value, scope);
             }
             _ => {}
+        }
+    }
+
+    /// The `any` side of the argument `a` that the array method `name`
+    /// writes into the receiver `obj` (container `recv`): a store into a
+    /// typed scalar array escapes it (`any_elem_escape`), and a value
+    /// appended to an annotated array is cast into its element type,
+    /// maybe rebuilt (`any_object_seed`).
+    pub(super) fn any_arg_write(
+        &mut self,
+        name: &str,
+        obj: ExprId,
+        recv: SlotKeyId,
+        a: ExprId,
+        scope: &Scope,
+    ) {
+        if matches!(
+            name,
+            "push" | "unshift" | "fill" | "splice" | "toSpliced" | "with"
+        ) {
+            self.any_elem_escape(obj, recv, a);
+        }
+        if matches!(name, "push" | "unshift")
+            && self.expr_types.get(&a) == Some(&crate::check::Type::Any)
+        {
+            let ek = self.keys.elem(recv);
+            for ann in self.pushed_elem_anns(obj, scope) {
+                self.any_object_seed(a, ek, &ann);
+            }
+        }
+    }
+
+    /// An `any` value stored into an element of the array `recv`
+    /// (container `rk`, maybe `null`) by an element store, `push`,
+    /// `unshift`, `splice` or `fill` is stored as is (§10.4.2.4,
+    /// §23.1.3), which a typed slot cannot hold (`boxes_any_into`, the
+    /// same rule the checker admits the store by). The check driver
+    /// retypes the bindings it can reach `any[]`; a store it leaves
+    /// typed (through a parameter, a field, a call's result, an
+    /// element) escapes the array's class, which then lowers with boxed
+    /// slots as an array handed to an `any` slot does.
+    pub(super) fn any_elem_escape(&mut self, recv: ExprId, rk: SlotKeyId, value: ExprId) {
+        use crate::check::Type;
+        let stored = match self.ast.get_expr(value) {
+            Expr::Spread { expr } => match self.expr_types.get(expr) {
+                Some(Type::Array(el)) => Some(&**el),
+                t => t,
+            },
+            _ => self.expr_types.get(&value),
+        };
+        if stored != Some(&Type::Any) {
+            return;
+        }
+        let el = match self.expr_types.get(&recv) {
+            Some(Type::Array(el)) => el,
+            Some(Type::Nullable(t, _)) => match &**t {
+                Type::Array(el) => el,
+                _ => return,
+            },
+            _ => return,
+        };
+        if crate::check_type_of_call_array_push_unshift::boxes_any_into(el) && !self.is_idle(value)
+        {
+            self.escape_only_seeds.push(rk);
         }
     }
 }

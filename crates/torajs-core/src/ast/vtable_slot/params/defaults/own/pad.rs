@@ -76,7 +76,7 @@ mod tests {
     fn a_bool_slot_has_no_undefined() {
         assert!(!spells_undefined(&param("boolean")));
         assert!(!spells_undefined(&param("__litb(true)")));
-        for t in ["number", "string", "any", "__nullable(boolean)"] {
+        for t in ["number", "string", "any", "__undef(boolean)"] {
             assert!(spells_undefined(&param(t)), "{t}");
         }
     }

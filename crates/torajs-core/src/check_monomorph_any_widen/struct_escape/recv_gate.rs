@@ -191,7 +191,7 @@ fn may_hold_literal(ty: Option<&Type>) -> bool {
             | Type::Boolean,
         ) => false,
         Some(Type::Object(n)) => matches!(*n, "Object" | "Reflect" | "Proxy"),
-        Some(Type::Nullable(t)) => may_hold_literal(Some(t)),
+        Some(Type::Nullable(t, _)) => may_hold_literal(Some(t)),
         Some(Type::Union(ts)) => ts
             .iter()
             .any(|t| !matches!(t, Type::Null | Type::Undefined) && may_hold_literal(Some(t))),

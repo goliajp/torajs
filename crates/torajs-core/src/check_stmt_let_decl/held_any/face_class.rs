@@ -238,7 +238,7 @@ pub(super) fn generic(t: &Type) -> bool {
         Type::Array(i)
         | Type::MapIter(i)
         | Type::Rest(i)
-        | Type::Nullable(i)
+        | Type::Nullable(i, _)
         | Type::Promise(i) => generic(i),
         Type::Map(k, v) | Type::Dict(k, v) => generic(k) || generic(v),
         Type::Function(ps, r) => ps.iter().any(generic) || generic(r),

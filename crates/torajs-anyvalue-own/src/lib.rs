@@ -25,8 +25,12 @@
 //! The walk is torajs-anyvalue's, instantiated here for [`Own`] and
 //! [`Open`]: the crate is an archive member of its own, so the walk's
 //! code is parsed and linked only where one of the entries is called.
+//! [`crossing`] holds the other entries only a program admitting an
+//! instance of one class into another calls.
 
 #![no_std]
+
+pub mod crossing;
 
 use core::ffi::c_void;
 

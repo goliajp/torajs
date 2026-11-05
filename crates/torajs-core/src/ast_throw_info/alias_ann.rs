@@ -2,7 +2,7 @@
 //! and the annotation an alias chain ends at.
 
 use crate::ast::{Ast, Stmt};
-use crate::check_type_ann::strip_nullable;
+use crate::check_type_ann::strip_nullish;
 
 /// The element annotation of the array annotation `ann` (`T[]`,
 /// `Array<T>` or `ReadonlyArray<T>`, either one `| undefined`, or a
@@ -21,13 +21,13 @@ pub(crate) fn elem_ann(ast: &Ast, ann: &str) -> Option<String> {
 /// The annotation `ann` spells, `| null` / `| undefined` stripped and
 /// every non-generic type alias it is followed to (`type M = L`).
 pub(crate) fn unalias<'a>(ast: &'a Ast, ann: &'a str) -> &'a str {
-    let mut ann = strip_nullable(ann).trim();
+    let mut ann = strip_nullish(ann).trim();
     let mut seen: Vec<&str> = Vec::new();
     while let Some(target) = alias_target(ast, ann)
         && !seen.contains(&ann)
     {
         seen.push(ann);
-        ann = strip_nullable(target).trim();
+        ann = strip_nullish(target).trim();
     }
     ann
 }

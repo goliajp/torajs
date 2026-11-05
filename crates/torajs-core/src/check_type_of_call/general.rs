@@ -32,7 +32,7 @@ pub(crate) fn general_call(
     // callable on the arm that matters, so it keeps the signature:
     // arity and argument types are still checked against it.
     let callee_ty = match callee_ty {
-        Type::Nullable(inner) if matches!(*inner, Type::Function(..)) => *inner,
+        Type::Nullable(inner, _) if matches!(*inner, Type::Function(..)) => *inner,
         other => other,
     };
     let Type::Function(mut params, ret) = callee_ty else {

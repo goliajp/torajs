@@ -17,7 +17,7 @@ pub(super) fn nullable_into_defaulted_param(
     param_ty: &Type,
     arg_ty: &Type,
 ) -> bool {
-    let Type::Nullable(inner) = arg_ty else {
+    let Type::Nullable(inner, _) = arg_ty else {
         return false;
     };
     if **inner != *param_ty {

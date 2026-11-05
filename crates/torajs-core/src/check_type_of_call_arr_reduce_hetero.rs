@@ -60,7 +60,7 @@ pub(crate) fn try_match(
     }
     // Second cb param (when present) must be elem-typed or Any —
     // gate the receiver flow through as-is (contravariance).
-    if ps.len() >= 2 && ps[1] != **elem && ps[1] != Type::Any && **elem != Type::Any {
+    if ps.len() >= 2 && !ps[1].takes_members_of(elem) && ps[1] != Type::Any && **elem != Type::Any {
         return None;
     }
     // First cb param (the accumulator) types the result. Same-`T`

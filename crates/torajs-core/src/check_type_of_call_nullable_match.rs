@@ -17,24 +17,20 @@
 //! Pure: no mutation, no side effects.
 //! Returns `true` iff the V3-18 carve-out applies.
 
-use crate::check::Type;
+use crate::check::{Nullish, Type};
 
 pub(crate) fn matches(param_ty: &Type, arg_ty: &Type) -> bool {
-    if let Type::Nullable(inner) = param_ty {
+    if let Type::Nullable(inner, admits) = param_ty {
         // An `any` formal accepts every actual; making it optional
         // does not take that away. Requiring the actual to be `Any`
         // itself left `function a(x?: any) {}` rejecting `a(1)`, which
         // is the one call an `any` parameter cannot refuse.
         //
-        // `Undefined` is admitted for the reason stated at the top of
-        // this file: the shape being modelled IS `T | undefined`. It
-        // was missing while the implicit default for an omitted typed
-        // optional was a literal `null`, so nothing ever handed this
-        // predicate an `Undefined` — the gap and the workaround kept
-        // each other alive.
+        // A nullish actual fits when the formal admits that member: an
+        // optional `x?: T` is `T | undefined` and takes no `null`.
         inner.as_ref() == &Type::Any
-            || arg_ty == &Type::Null
-            || arg_ty == &Type::Undefined
+            || Nullish::of_type(arg_ty).is_some_and(|n| admits.covers(n))
+            || matches!(arg_ty, Type::Nullable(f, carried) if f == inner && admits.covers(*carried))
             || arg_ty == inner.as_ref()
     } else {
         false

@@ -11,8 +11,9 @@
 use std::cell::OnceCell;
 
 use crate::ast::Ast;
-use crate::check::Type;
+use crate::check::{Nullish, Type};
 use crate::check_pipeline::{TypeAliasTables, collect_type_alias_tables};
+use crate::check_type_ann::nullish_marker;
 
 pub(crate) struct AnnEq<'a> {
     ast: &'a Ast,
@@ -44,6 +45,17 @@ impl<'a> AnnEq<'a> {
             (Some(x), Some(y)) => x == y && structural(&x),
             _ => false,
         }
+    }
+
+    /// The nullish members `a` and `b` admit when both are nullable
+    /// spellings of one type: they differ in the members at most, which
+    /// do not change how a slot stores the value.
+    pub(crate) fn same_but_members(&self, a: &str, b: &str) -> Option<(Nullish, Nullish)> {
+        let (Some((x, a)), Some((y, b))) = (nullish_marker(a.trim()), nullish_marker(b.trim()))
+        else {
+            return None;
+        };
+        self.same(a, b).then_some((x, y))
     }
 
     /// Whether a value of `from` fits a slot of `to` by the checker's
@@ -79,7 +91,7 @@ impl<'a> AnnEq<'a> {
             crate::check_type_ann::resolve_type_ann_full(s, &t.aliases, &[], &t.generic_alias_decls)
         };
         match (resolve(wide), resolve(narrow)) {
-            (Some(Type::Nullable(w)), Some(n)) => {
+            (Some(Type::Nullable(w, _)), Some(n)) => {
                 *w == n
                     && matches!(
                         n,
@@ -102,7 +114,7 @@ fn structural(t: &Type) -> bool {
         | Type::Null
         | Type::Undefined
         | Type::Symbol => true,
-        Type::Array(x) | Type::Nullable(x) | Type::Promise(x) => structural(x),
+        Type::Array(x) | Type::Nullable(x, _) | Type::Promise(x) => structural(x),
         Type::Map(k, v) => structural(k) && structural(v),
         _ => false,
     }

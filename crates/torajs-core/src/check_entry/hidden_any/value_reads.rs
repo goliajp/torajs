@@ -248,7 +248,8 @@ fn same_shape(t: &Type, iface: &Type) -> bool {
                 && match (non_null(ta), non_null(tb)) {
                     (Type::Function(pa, _), Type::Function(pb, _)) => {
                         pa == pb
-                            && matches!(ta, Type::Nullable(_)) == matches!(tb, Type::Nullable(_))
+                            && matches!(ta, Type::Nullable(_, _))
+                                == matches!(tb, Type::Nullable(_, _))
                     }
                     _ => ta == tb,
                 }
@@ -258,7 +259,7 @@ fn same_shape(t: &Type, iface: &Type) -> bool {
 /// `t` without the `Nullable` an optional member or receiver wraps it in.
 fn non_null(t: &Type) -> &Type {
     match t {
-        Type::Nullable(t) => t,
+        Type::Nullable(t, _) => t,
         t => t,
     }
 }
@@ -288,14 +289,14 @@ mod tests {
 
     #[test]
     fn an_optional_method_keeps_the_shape_when_its_return_is_retyped() {
-        let was = Type::Nullable(Box::new(method(Type::Number)));
-        let now = Type::Nullable(Box::new(method(Type::Any)));
+        let was = Type::Nullable(Box::new(method(Type::Number)), crate::check::Nullish::Both);
+        let now = Type::Nullable(Box::new(method(Type::Any)), crate::check::Nullish::Both);
         assert!(same_shape(&iface(now), &iface(was)));
     }
 
     #[test]
     fn an_optional_method_is_not_a_required_one() {
-        let opt = Type::Nullable(Box::new(method(Type::Number)));
+        let opt = Type::Nullable(Box::new(method(Type::Number)), crate::check::Nullish::Both);
         assert!(!same_shape(&iface(method(Type::Number)), &iface(opt)));
     }
 }

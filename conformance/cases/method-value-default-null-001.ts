@@ -1,8 +1,8 @@
 // Only an undefined argument takes a default (§10.2.11): a method value
 // called with null binds null, the same as a call through the receiver.
 class C {
-  t(x = 1) { return x + 1; }
-  s(v = "d") { return v + "!"; }
+  t(x: number | null = 1) { return Number(x) + 1; }
+  s(v: string | null = "d") { return v + "!"; }
   static k(x: number | null = 5) { return x === null ? "null" : "x" + x; }
 }
 const c = new C();

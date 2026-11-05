@@ -43,7 +43,7 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, eid: ExprId) {
         // ANY_HEAP=4 and a `catch (e: any)` reconstructs the box, so
         // `e()` rides the any-call lane.
         Ok(Type::Function(..)) => {}
-        Ok(Type::Null) | Ok(Type::Nullable(_)) => {}
+        Ok(Type::Null) | Ok(Type::Nullable(_, _)) => {}
         Ok(Type::Undefined) => {}
         Ok(Type::Any) => {}
         Ok(other) => checker

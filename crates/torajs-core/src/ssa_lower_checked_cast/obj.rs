@@ -27,7 +27,7 @@
 //! class rooted in an exotic builtin.
 
 use crate::ast::ExprId;
-use crate::check_type_ann::strip_nullable;
+use crate::check_type_ann::strip_nullish;
 use crate::ssa::{InstKind, Operand, StructId, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -59,7 +59,7 @@ impl LowerCtx<'_> {
     /// sound for an object later given accessors.
     pub(crate) fn written_ret_ann(&self) -> Option<String> {
         let ann = self.ret_ann.clone()?;
-        let inferred_shape = strip_nullable(&ann).trim().starts_with("__inlobj(")
+        let inferred_shape = strip_nullish(&ann).trim().starts_with("__inlobj(")
             && !self.scans.written_ret_fns.contains(&self.f.name);
         let contextual = self.ast.contextual_ret_fns.contains(&self.f.name);
         (!(contextual || inferred_shape)).then_some(ann)
@@ -186,7 +186,7 @@ impl LowerCtx<'_> {
         if self.operand_ty(&op) != Type::Any || compiler_made(ann) {
             return None;
         }
-        let base = strip_nullable(ann).trim();
+        let base = strip_nullish(ann).trim();
         let shown = if base.len() != ann.len() {
             format!("{base} | undefined")
         } else {
@@ -241,7 +241,7 @@ impl LowerCtx<'_> {
             self.emit_rc_inc(Operand::Value(cell));
             return Some(Operand::Value(cell));
         }
-        let site = super::site_line(slot, strip_nullable(ann).trim());
+        let site = super::site_line(slot, strip_nullish(ann).trim());
         Some(self.emit_plan_cast(op, ty, ann, &site))
     }
 
@@ -264,7 +264,7 @@ impl LowerCtx<'_> {
         let Type::Obj(sid) = elem_ty else {
             return false;
         };
-        let base = strip_nullable(&elem).trim();
+        let base = strip_nullish(&elem).trim();
         !(base.starts_with("__") && !base.starts_with("__inlobj(")) && self.casts_into(sid, &elem)
     }
 
@@ -280,6 +280,6 @@ impl LowerCtx<'_> {
 /// from an object built up from `{}`. A written object type literal is
 /// spelled `__inlobj(fields)`.
 fn compiler_made(ann: &str) -> bool {
-    let base = strip_nullable(ann).trim();
+    let base = strip_nullish(ann).trim();
     base == "__inlobj()" || (base.starts_with("__") && !base.starts_with("__inlobj("))
 }

@@ -155,36 +155,8 @@ impl<'a> Analysis<'a> {
         }
         self.mark_containerish(recv);
         let ek = self.keys.elem(recv);
-        let write_args: Vec<ExprId> = match name.as_str() {
-            "push" | "unshift" => args.to_vec(),
-            "fill" => args.iter().take(1).copied().collect(),
-            // toSpliced's items are Elem writes on the product, whose
-            // class unions with the receiver's (result-key B1b) — so
-            // feeding `ek` covers both. Missing pre-fix: a promoted
-            // (W-ESC any-demoted) receiver's product materializes at
-            // a generic call boundary by the class width, and the
-            // un-fed 0.5 item truncated to 0 (L3b arg-pack entry).
-            "splice" | "toSpliced" => args.iter().skip(2).copied().collect(),
-            "with" => args.iter().skip(1).take(1).copied().collect(),
-            // Map value slot (b1) — `m.set(k, v)` writes v into the
-            // receiver's Elem class (read back by `get`'s result
-            // key); `s.add(v)` is Set's single-value form. On a
-            // non-container receiver the class has no consumer —
-            // harmless, same bar as push on a user object.
-            "set" => args.iter().skip(1).take(1).copied().collect(),
-            "add" => args.iter().take(1).copied().collect(),
-            _ => Vec::new(),
-        };
-        for a in write_args {
-            // an `any` value appended to an annotated array is cast into
-            // its element type, maybe rebuilt (`any_object_seed`)
-            if matches!(name.as_str(), "push" | "unshift")
-                && self.expr_types.get(&a) == Some(&crate::check::Type::Any)
-            {
-                for ann in self.pushed_elem_anns(obj, scope) {
-                    self.any_object_seed(a, ek, &ann);
-                }
-            }
+        for &a in written_args(&name, args) {
+            self.any_arg_write(&name, obj, recv, a, scope);
             let w = self.flow(a, scope);
             self.add_container_constraint(ek, w);
             // A function value written into the element slot wires the
@@ -309,5 +281,22 @@ pub(super) fn in_number_domain(ann: &Option<String>) -> bool {
     match ann.as_deref() {
         None => true,
         Some(t) => t.trim_end_matches("[]") == "number",
+    }
+}
+
+/// The arguments the method `name` writes into its receiver's element
+/// class: an array's `push` / `unshift` items, `fill`'s value, the
+/// items of `splice` and `toSpliced` (whose product's class unions with
+/// the receiver's, so feeding it covers both; unfed, an item of a
+/// promoted receiver's product truncated to the class width), `with`'s
+/// value, and a Map's `set` value or a Set's `add` value (read back by
+/// `get`; on a non-container receiver the class has no consumer).
+pub(super) fn written_args<'x>(name: &str, args: &'x [ExprId]) -> &'x [ExprId] {
+    match name {
+        "push" | "unshift" => args,
+        "fill" | "add" => &args[..args.len().min(1)],
+        "splice" | "toSpliced" => args.get(2..).unwrap_or(&[]),
+        "with" | "set" => args.get(1..2).unwrap_or(&[]),
+        _ => &[],
     }
 }

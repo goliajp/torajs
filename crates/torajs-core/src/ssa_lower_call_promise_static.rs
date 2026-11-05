@@ -184,7 +184,7 @@ fn elem_is_nullable(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
     let check_mod::Type::Array(elem) = &**inner else {
         return false;
     };
-    matches!(**elem, check_mod::Type::Nullable(_))
+    matches!(**elem, check_mod::Type::Nullable(_, _))
 }
 /// `Promise.all/race/any/allSettled(xs, ...)` — lower `args[0]` and
 /// drop the rest for side-effects per S273 / ES §27.2.4.

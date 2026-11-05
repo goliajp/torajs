@@ -86,7 +86,7 @@ pub(crate) fn resolve_objlit_layout(
                             || (narrow && *lt == Type::F64 && *rt == Type::I64)
                             || (*lt == Type::I64 && *rt == Type::F64)
                             // RFC 20260710 C4 — a declared-Any slot
-                            // (`__nullable(number|boolean)` optional
+                            // (`__undef(number|boolean)` optional
                             // field, plain `any` field) admits a raw
                             // scalar literal value; the caller boxes
                             // it after layout resolution (only a

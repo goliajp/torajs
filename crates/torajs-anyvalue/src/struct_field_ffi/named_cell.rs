@@ -18,6 +18,10 @@
 //! copied or written under the name: the answer crosses when its heap
 //! family is the field's, and for an array, when it is a typed block of
 //! the field's element kind.
+//!
+//! Its entry is `torajs-anyvalue-own`'s, an archive member of its own;
+//! being inline, the read is compiled there, so a program that never
+//! calls it links none of it.
 
 use core::ffi::c_void;
 
@@ -38,8 +42,8 @@ use crate::nanbox::{AnyValue, as_void_ptr, is_cell};
 /// # Safety
 /// `inst` is a live object cell; `key` is a live Str cell; a cell
 /// payload of `got` is live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_obj_field_named_cell(
+#[inline]
+pub unsafe fn obj_field_named_cell(
     got: AnyValue,
     inst: *mut c_void,
     key: *const c_void,
@@ -74,6 +78,7 @@ pub unsafe extern "C" fn __torajs_obj_field_named_cell(
 ///
 /// # Safety
 /// `ptr` is a live `Tag::Obj` cell; `key` is a live Str cell.
+#[inline]
 unsafe fn own_heap_cell(ptr: *mut c_void, key: *const c_void) -> *mut c_void {
     let k = unsafe { torajs_rc::str_wtf8::StrWtf8::of(key) };
     (unsafe { crate::struct_probe::field_read::own_slot::struct_heap_slot_cell(ptr, k.as_bytes()) })
@@ -85,6 +90,7 @@ unsafe fn own_heap_cell(ptr: *mut c_void, key: *const c_void) -> *mut c_void {
 ///
 /// # Safety
 /// `got` is a live heap cell.
+#[inline]
 unsafe fn of_family(got: AnyValue, want: u64) -> bool {
     let p = as_void_ptr(got);
     let tag = unsafe { tag_of(p) };

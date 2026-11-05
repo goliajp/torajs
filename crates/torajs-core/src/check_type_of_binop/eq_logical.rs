@@ -24,8 +24,8 @@ pub(super) fn check_equality(op: BinOp, l: Type, r: Type) -> Result<Type, String
     // Nullable/Null cross-pair.
     let l_is_null = matches!(l, Type::Null | Type::Undefined);
     let r_is_null = matches!(r, Type::Null | Type::Undefined);
-    let l_is_nullable = matches!(l, Type::Nullable(_));
-    let r_is_nullable = matches!(r, Type::Nullable(_));
+    let l_is_nullable = matches!(l, Type::Nullable(_, _));
+    let r_is_nullable = matches!(r, Type::Nullable(_, _));
     if (l_is_null || l_is_nullable) && (r_is_null || r_is_nullable) {
         return Ok(Type::Boolean);
     }
@@ -42,8 +42,8 @@ pub(super) fn check_equality(op: BinOp, l: Type, r: Type) -> Result<Type, String
 }
 
 pub(super) fn check_logical(ast: &Ast, op: BinOp, l: Type, r: Type) -> Result<Type, String> {
-    if l == r {
-        return Ok(l);
+    if let Some(joined) = l.join_members(&r) {
+        return Ok(joined);
     }
     if matches!(l, Type::Any) || matches!(r, Type::Any) {
         return Ok(Type::Any);
@@ -56,7 +56,7 @@ pub(super) fn check_logical(ast: &Ast, op: BinOp, l: Type, r: Type) -> Result<Ty
             _ => unreachable!(),
         });
     }
-    if matches!(&l, Type::Nullable(linner) if **linner == r) {
+    if matches!(&l, Type::Nullable(linner, _) if **linner == r) {
         // `Nullable<T> || T` per §13.13 (and `&&` mirror).
         return Ok(match op {
             BinOp::LOr => r,
@@ -64,7 +64,7 @@ pub(super) fn check_logical(ast: &Ast, op: BinOp, l: Type, r: Type) -> Result<Ty
             _ => unreachable!(),
         });
     }
-    if matches!(&r, Type::Nullable(rinner) if **rinner == l) {
+    if matches!(&r, Type::Nullable(rinner, _) if **rinner == l) {
         // `T || Nullable<T>` per §13.13 (and `&&` mirror).
         return Ok(match op {
             BinOp::LOr | BinOp::LAnd => r,
@@ -78,7 +78,7 @@ pub(super) fn check_logical(ast: &Ast, op: BinOp, l: Type, r: Type) -> Result<Ty
     // rhs exactly when the lhs is falsy, so the join is over what
     // each side can BE.
     let core = |t: &Type| match t {
-        Type::Nullable(i) => (**i).clone(),
+        Type::Nullable(i, _) => (**i).clone(),
         other => other.clone(),
     };
     if let Some(joined) = crate::check_type_compare::class_join(ast, &core(&l), &core(&r)) {

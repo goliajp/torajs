@@ -14,7 +14,7 @@
 //! F64. The two positions want opposite things from one question.
 //!
 //! Until rotation 311 a TYPED optional bound a literal `null` instead,
-//! on the recorded grounds that a `__nullable(T)` slot had no undefined
+//! on the recorded grounds that a nullish `T` slot had no undefined
 //! arm. It has one now on both sides — a scalar `T | null` materializes
 //! as Any and spells it `ANY_UNDEF` (RFC 20260710 C4, widened to
 //! let/param/return in rotation 310), a pointer-shaped one has the
@@ -45,8 +45,8 @@ pub(crate) fn implicit_optional_default(ast: &mut Ast, type_ann: Option<&str>) -
     let Some(ann) = type_ann else {
         return ast.add_expr(Expr::Ident("undefined".into()));
     };
-    let inner = ann
-        .strip_prefix("__nullable(")
+    let inner = crate::check_type_ann::nullish_marker(ann)
+        .map(|(_, r)| r)
         .and_then(|s| s.strip_suffix(')'))
         .unwrap_or(ann);
     if crate::ssa_lower_parse_type::nullable_inner_boxes(inner)
