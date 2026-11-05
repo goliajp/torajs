@@ -253,6 +253,13 @@ fn widen<K: std::hash::Hash + Eq>(table: &mut HashMap<K, Holds>, key: K, step: H
 
 impl<'a> FnFacts<'a> {
     fn of(f: &'a Function) -> FnFacts<'a> {
+        // a declaration holds no operand that names its params
+        if f.is_declaration() {
+            return FnFacts {
+                stores: HashMap::default(),
+                params: HashMap::default(),
+            };
+        }
         let mut facts = FnFacts {
             stores: HashMap::default(),
             params: f.params.iter().enumerate().map(|(i, p)| (*p, i)).collect(),
