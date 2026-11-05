@@ -46,6 +46,8 @@ pub(crate) struct Fusions {
     /// int32s whose upper half nothing reads, and the `shl 32; ashr 32`
     /// pairs that shrink. See compile/low32.rs.
     pub(crate) low32: Low32,
+    /// The target has FEAT_JSCVT (`ModuleFacts::jscvt`).
+    pub(crate) jscvt: bool,
 }
 
 impl Fusions {
@@ -71,6 +73,7 @@ impl Fusions {
             globals: global_access::plan(func, &uses, &facts.aligned8_syms),
             throw_probes,
             low32: Low32::plan(func, &uses),
+            jscvt: facts.jscvt,
         }
     }
 

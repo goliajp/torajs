@@ -155,6 +155,23 @@ impl Checker {
         Ok(())
     }
 
+    /// The parameter types of `callee`, a named function, as declared:
+    /// a union or a dictionary kept, where the type the call reads
+    /// carries it as `any`.
+    pub(crate) fn declared_params(&self, ast: &Ast, callee: ExprId) -> Option<&[Type]> {
+        let Expr::Ident(f) = ast.get_expr(callee) else {
+            return None;
+        };
+        let scoped = self.scopes.iter().rev().find_map(|s| s.get(f));
+        match scoped
+            .map(|info| &info.ty)
+            .or_else(|| self.globals.get(f))?
+        {
+            Type::Function(params, _) => Some(params),
+            _ => None,
+        }
+    }
+
     /// TS §4.15.1 argument assignability for the union and dictionary
     /// parameters of a named function: an argument the any lane would
     /// carry anyway must still fit the parameter's members.
@@ -164,17 +181,9 @@ impl Checker {
         callee: ExprId,
         args: &[ExprId],
     ) -> Result<(), String> {
-        let Expr::Ident(f) = ast.get_expr(callee) else {
-            return Ok(());
-        };
-        let fn_ty = match self.scopes.iter().rev().find_map(|s| s.get(f)) {
-            Some(info) => &info.ty,
-            None => match self.globals.get(f) {
-                Some(t) => t,
-                None => return Ok(()),
-            },
-        };
-        let Type::Function(params, _) = fn_ty else {
+        let (Expr::Ident(f), Some(params)) =
+            (ast.get_expr(callee), self.declared_params(ast, callee))
+        else {
             return Ok(());
         };
         for (i, (p, a)) in params.iter().zip(args).enumerate() {

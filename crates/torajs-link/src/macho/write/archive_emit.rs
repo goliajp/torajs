@@ -18,7 +18,8 @@ use crate::dead_strip_config::{Retired, Stripped, detach_image, strip_inputs};
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::defined_extern_resolve::{effective_syms, link_defined_syms};
 use crate::fn_name_table_layout::build_fn_name_table_payload;
-use crate::format::ObjectFormat;
+use crate::format::{MachO, ObjectFormat};
+use crate::isa_relocs::check_relocs;
 use crate::link_config::LinkConfig;
 use crate::macho::read::member_data_apply::patch_member_data;
 use crate::member_data_rebase_layout::compute_member_data_rebase_targets;
@@ -60,6 +61,7 @@ fn link<F: ObjectFormat>(
     mut cfg: Cow<'_, LinkConfig<F>>,
     release: Release,
 ) -> Result<Vec<u8>, ArchiveLayoutError> {
+    check_relocs(MachO.isa(), &cfg.funcs).map_err(ArchiveLayoutError::ForeignReloc)?;
     // Read the image once: the dead-strip pre-pass walks it and
     // installs its cuts into it, and layout and emit share it.
     let mut t = PhaseTimer::start(1);
@@ -402,7 +404,7 @@ mod tests {
     /// baseline.
     #[test]
     fn empty_archives_byte_equal_to_baseline() {
-        use crate::macho::write::exec::link_to_exec;
+        use crate::macho::write::exec_baseline::link_to_exec;
         let main_fn = Arm64::compile_function(&make_ret_const_fn("_main", 42));
         let cfg = LinkConfig {
             format: crate::format::MachO,
@@ -428,7 +430,7 @@ mod tests {
             baked_regex_entries: Vec::new(),
         };
         let archive_bytes = link_to_exec_with_archives(&cfg).unwrap();
-        let baseline_bytes = link_to_exec(&cfg);
+        let baseline_bytes = link_to_exec(&cfg).unwrap();
         assert_eq!(
             archive_bytes, baseline_bytes,
             "empty-archives output must match baseline byte-for-byte"

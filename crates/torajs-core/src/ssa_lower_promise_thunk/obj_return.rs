@@ -11,7 +11,7 @@
 //! fn whose call keeps `__torajs_promise_obj_return_mark` live. Nothing
 //! calls the root; `Module::kept_fns` keeps it through the user-fn strip.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{self, FuncId, InstKind, Module, Operand, Terminator, Type};
 use crate::ssa_lower_promise_repr_mark::{REPR_ANY, REPR_HEAP};

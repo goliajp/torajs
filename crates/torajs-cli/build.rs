@@ -13,6 +13,12 @@ fn main() {
     // names in it have gone stale (nothing matched, nothing moved)
     let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap();
     println!("cargo::rustc-link-arg-bin=tr=-Wl,-order_file,{manifest}/tr.order");
+    // chained fixups: dyld binds and rebases tr from page chains instead of
+    // running opcode streams at every start; the format loads on macOS 11,
+    // tr's deployment target, but the linker only picks it unasked from 13
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "macos") {
+        println!("cargo::rustc-link-arg-bin=tr=-Wl,-fixup_chains");
+    }
     let mut profile_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
     for _ in 0..3 {
         profile_dir.pop();

@@ -596,6 +596,7 @@ dependencies = [
  "torajs-rtimage",
  "torajs-rtimage-test",
  "torajs-syscall",
+ "torajs-target",
  "torajs-x86",
 ]
 

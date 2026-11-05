@@ -4,7 +4,7 @@
 /// reference to one inside an arrow body resolves through the
 /// checker's ident fallback, and capturing it would rename it out
 /// from under that resolution. An enclosing scope that REBINDS one
-/// (`const fs = […]`, `let process = …`) makes it an ordinary local
+/// (`const console = […]`, `let process = …`) makes it an ordinary local
 /// again — `lift_arrow_fns` asks `scope_chain` and hands the
 /// walk those names as `Bound::rebound_globals`.
 pub(crate) fn is_global_name(name: &str) -> bool {

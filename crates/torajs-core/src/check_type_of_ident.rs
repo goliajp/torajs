@@ -77,7 +77,7 @@ pub(crate) fn check(
         }
         return Err(e);
     }
-    if let Some(ns) = crate::globals_table::ns_object(name) {
+    if let Some(ns) = crate::modules::load_builtin::ns_object_ident(name) {
         return Ok(Type::Object(ns));
     }
     // The compiler-synthesized name family (`__torajs_*`, plus the

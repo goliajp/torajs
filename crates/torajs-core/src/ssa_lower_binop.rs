@@ -51,6 +51,13 @@ pub(crate) fn lower(
     if let Some(v) = crate::ssa_lower_spec_throw::try_emit(ctx, eid, &[left, right]) {
         return v;
     }
+    if let Some(v) =
+        crate::ssa_lower_stmt_for_of_split_iter::part_concat::try_lower(ctx, op, left, right)
+    {
+        ctx.binop.str_check.emitted = true;
+        str_check::finish(ctx, str_deferred, v);
+        return v;
+    }
     // M1.5 — short-circuit `&&` / `||` need control flow, not eager
     // evaluation. Route through their own lowering before calling
     // lower_binop (which assumes both operands are already lowered).

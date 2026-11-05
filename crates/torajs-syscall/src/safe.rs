@@ -265,9 +265,27 @@ mod tests {
         assert_eq!(fsz, data.len() as i64, "fstat_size mismatch");
         close(rfd).expect("close rfd");
 
+        unsafe { access(p, 0) }.expect("access F_OK");
+        unsafe { access(p, 4) }.expect("access R_OK");
+
         unsafe { unlink(p) }.expect("unlink");
         let err = unsafe { stat_size(p) }.expect_err("expected ENOENT after unlink");
         assert_eq!(err.0, 2, "got errno {}", err.0);
+        let err = unsafe { access(p, 0) }.expect_err("expected ENOENT from access");
+        assert_eq!(err.0, 2, "got errno {}", err.0);
+    }
+
+    #[test]
+    fn fs_access_through_a_file_is_not_a_directory() {
+        let path = format!("/tmp/__torajs_syscall_acc_{}.tmp\0", getpid());
+        let p = path.as_bytes().as_ptr();
+        let fd = unsafe { open_mode(p, O_WRONLY | O_CREAT | O_TRUNC, 0o644) }.expect("create");
+        close(fd).expect("close");
+        let below = format!("/tmp/__torajs_syscall_acc_{}.tmp/x\0", getpid());
+        let err = unsafe { access(below.as_bytes().as_ptr(), 0) }.expect_err("ENOTDIR");
+        // ENOTDIR is 20 on Darwin and Linux alike
+        assert_eq!(err.0, 20, "got errno {}", err.0);
+        unsafe { unlink(p) }.expect("unlink");
     }
 
     #[test]

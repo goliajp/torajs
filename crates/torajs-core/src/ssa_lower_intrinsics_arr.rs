@@ -22,7 +22,7 @@
 //! - shift / unshift / splice: in-place memmove-based head ops.
 //! - reserve / extend / slice: bulk cap mgmt + spread fast-paths.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

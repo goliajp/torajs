@@ -256,8 +256,10 @@ globals! {
     // host
     g("process", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
     g("Bun", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
-    g("fs", Host(OS_HOSTS), Ns, OBJ | UNCAP),
-    g("fs_promises", Host(OS_HOSTS), Ns, OBJ | UNCAP),
+    // in a module these two are no global bindings: only the reserved
+    // spellings a built-in module's source reads reach them
+    g("fs", Host(OS_HOSTS), Ns, OBJ),
+    g("fs_promises", Host(OS_HOSTS), Ns, OBJ),
     // the built-in `os` module, whose kernels read as this name
     g("os", Host(OS_HOSTS), Ns, 0),
     // the built-in `child_process` module, whose kernels read as this name

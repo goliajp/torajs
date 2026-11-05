@@ -3,7 +3,7 @@
 //! knife 2's recv-slot window shift pushed the parent past the
 //! 500-line cap (same sibling shape as `unbox`).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{self, FuncId, InstKind, Module, Operand, Terminator, Type};
 use crate::ssa_lower::intern_fn_sig;

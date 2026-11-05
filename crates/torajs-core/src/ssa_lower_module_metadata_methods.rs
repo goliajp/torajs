@@ -57,7 +57,7 @@ pub(crate) type OwnMethods = HashMap<String, Vec<(PropKey, ssa::FuncId, Option<s
 
 pub(crate) fn collect_own_class_methods(
     ast: &crate::ast::Ast,
-    fn_table: &HashMap<String, ssa::FuncId>,
+    fn_table: &crate::ssa::id_hash::HashMap<String, ssa::FuncId>,
     class_names: &[&String],
 ) -> OwnMethods {
     let mut accessor_slots: HashMap<&str, PropKey> = HashMap::new();

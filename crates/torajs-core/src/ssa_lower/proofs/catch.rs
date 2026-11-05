@@ -91,13 +91,13 @@ pub(crate) struct BodyStart {
 
 /// What a call site needs to tell the callee apart.
 pub(crate) struct CallNames<'a> {
-    pub(crate) fn_table: &'a HashMap<String, FuncId>,
+    pub(crate) fn_table: &'a crate::ssa::id_hash::HashMap<String, FuncId>,
     pub(crate) drops: &'a HashMap<u32, FuncId>,
 }
 
 impl<'a> CallNames<'a> {
     pub(crate) fn new(
-        fn_table: &'a HashMap<String, FuncId>,
+        fn_table: &'a crate::ssa::id_hash::HashMap<String, FuncId>,
         drops: &'a HashMap<u32, FuncId>,
     ) -> Self {
         CallNames { fn_table, drops }

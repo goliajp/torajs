@@ -3,7 +3,7 @@
 
 /// Layout decisions the link driver makes before any bytes are emitted.
 #[derive(Debug, Clone)]
-pub struct ExecLayout {
+pub(crate) struct ExecLayout {
     /// File offset where the `__text` payload begins — packed
     /// right after the header + load commands, 16-aligned (ld64
     /// layout; the whole `__TEXT` segment maps r-x anyway).

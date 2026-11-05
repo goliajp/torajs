@@ -19,67 +19,16 @@
 //! signature and body it belongs to, and a nested declaration that
 //! names an enclosing type parameter stays where it is: lifted out, the
 //! parameter would mean nothing.
+//!
+//! The same walk writes in the type arguments a reference omits from
+//! the declaration it names (`type_arg_defaults`), which is why it
+//! also tracks the classes in scope.
 
 use std::collections::{HashMap, HashSet};
 
-use super::scalar_alias_spell::{inline_ann, type_words};
+use super::scalar_alias_spell::type_words;
 use super::{Ast, Stmt};
-
-/// The type names visible at a point: the nested declarations in scope
-/// (source name to unique name) and the type parameters in scope; and
-/// the value bindings a type query reads. Before bindings are tracked,
-/// `waiting` holds the nested declarations in scope that stay in place
-/// for the tracking walk.
-#[derive(Clone, Default)]
-struct Env {
-    names: HashMap<String, String>,
-    tparams: HashSet<String>,
-    values: type_query::Values,
-    waiting: HashSet<String>,
-}
-
-impl Env {
-    fn under_tparams(&self, tparams: &[String]) -> Env {
-        let mut e = self.clone();
-        for t in tparams {
-            e.names.remove(t);
-            e.waiting.remove(t);
-            e.tparams.insert(t.clone());
-        }
-        e
-    }
-
-    /// Spell `ann` in this scope: its type names first, then its
-    /// queries, whose answers are already spelled where they were
-    /// declared and must not meet this scope's names.
-    fn sub(&self, ann: &mut String) {
-        if !self.names.is_empty()
-            && let Some(a) = inline_ann(ann, &self.names)
-        {
-            *ann = a;
-        }
-        self.values.resolve(ann);
-    }
-
-    /// A declaration's own annotation: when it is a lone query with
-    /// nothing to answer, the declaration keeps its initializer's type.
-    fn sub_decl(&self, ann: &mut Option<String>) {
-        if let Some(a) = ann
-            && type_query::lone_query(a)
-            && !self.values.resolve(&mut a.clone())
-        {
-            *ann = None;
-            return;
-        }
-        self.sub_opt(ann);
-    }
-
-    fn sub_opt(&self, ann: &mut Option<String>) {
-        if let Some(a) = ann {
-            self.sub(a);
-        }
-    }
-}
+use env::Env;
 
 /// The type-declaration prelude every pipeline runs before anything
 /// else reads a type name: enums become their alias and object, nested
@@ -96,11 +45,12 @@ fn hoist_scoped_type_decls(ast: &mut Ast) {
     let mut stmts = std::mem::take(&mut ast.stmts);
     let top = top_level_type_names(&stmts);
     let mut h = Hoist {
-        taken: top.clone(),
+        taken: taken::program_type_names(ast, &stmts),
         top,
         hoisted: Vec::new(),
     };
-    let env = Env::default();
+    let mut env = Env::default();
+    env.declare_defaults(ast, &[&stmts]);
     h.list(ast, &mut stmts, &env);
     stmts.append(&mut h.hoisted);
     if env.values.seen() {
@@ -110,10 +60,8 @@ fn hoist_scoped_type_decls(ast: &mut Ast) {
             std::iter::once(&stmts[..]),
             &HashMap::new(),
         );
-        let env = Env {
-            values,
-            ..Env::default()
-        };
+        let mut env = Env::default();
+        env.values = values;
         h.list(ast, &mut stmts, &env);
         stmts.append(&mut h.hoisted);
     }
@@ -131,7 +79,8 @@ fn top_level_type_names(stmts: &[Stmt]) -> HashSet<String> {
 }
 
 struct Hoist {
-    /// names a unique name must not collide with
+    /// names a unique name must not collide with: every type name the
+    /// program spells, and every name the hoist has made up
     taken: HashSet<String>,
     /// the type and class names the top level declares
     top: HashSet<String>,
@@ -153,12 +102,13 @@ impl Hoist {
     /// Name the type declarations directly in `list`, lift them out,
     /// and answer the environment the rest of the scope sees.
     fn declare(&mut self, ast: &mut Ast, lists: &mut [&mut Vec<Stmt>], env: &Env) -> Env {
-        let inner = self.name_decls(lists, env);
+        let inner = self.name_decls(ast, lists, env);
         self.lift(ast, lists, env, inner)
     }
 
-    /// The type names `lists` declare, each given its unique name.
-    fn name_decls(&mut self, lists: &[&mut Vec<Stmt>], env: &Env) -> Env {
+    /// The type names `lists` declare, each given its unique name, and
+    /// the declarations among them whose defaults come into scope.
+    fn name_decls(&mut self, ast: &Ast, lists: &[&mut Vec<Stmt>], env: &Env) -> Env {
         let mut inner = env.clone();
         let waiting = waiting::waiting_decls(lists, env);
         for list in lists.iter() {
@@ -179,7 +129,7 @@ impl Hoist {
                 if waiting.contains(name) {
                     inner.names.remove(name);
                     inner.waiting.insert(name.clone());
-                } else if names_enclosing_tparam(fields, type_params, &env.tparams) {
+                } else if names_enclosing_tparam(fields, type_params, env) {
                     inner.names.remove(name);
                 } else {
                     let fresh = self.fresh(name);
@@ -187,6 +137,8 @@ impl Hoist {
                 }
             }
         }
+        let read: Vec<&Vec<Stmt>> = lists.iter().map(|l| &**l).collect();
+        inner.declare_defaults(ast, &read);
         inner
     }
 
@@ -252,15 +204,11 @@ impl Hoist {
 
 /// Whether a declaration's fields name a type parameter of an
 /// enclosing declaration (its own parameters excepted).
-fn names_enclosing_tparam(
-    fields: &[(super::PropKey, String)],
-    own: &[String],
-    enclosing: &HashSet<String>,
-) -> bool {
-    !enclosing.is_empty()
-        && fields.iter().any(|(_, ty)| {
-            type_words(ty).any(|w| enclosing.contains(w) && !own.iter().any(|o| o == w))
-        })
+fn names_enclosing_tparam(fields: &[(super::PropKey, String)], own: &[String], env: &Env) -> bool {
+    !env.tparams.is_empty()
+        && fields
+            .iter()
+            .any(|(_, ty)| type_words(ty).any(|w| env.is_tparam(w) && !own.iter().any(|o| o == w)))
 }
 
 /// The parser's per-declaration records follow the declaration to its
@@ -286,7 +234,11 @@ fn rekey_side_tables(ast: &mut Ast, old: &str, new: &str, env: &Env) {
     ast.optional_members.plain.extend(plain);
 }
 
+mod env;
+pub(super) mod heritage;
 mod signature;
+mod taken;
+mod type_arg_defaults;
 pub(crate) mod type_query;
 mod waiting;
 mod walk;

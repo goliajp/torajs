@@ -37,7 +37,7 @@
 //!   `anyv_is_extensible`, `anyv_seal`, `anyv_is_sealed`.
 //! - dynobj `has` / `delete` (continuing the dynobj group).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

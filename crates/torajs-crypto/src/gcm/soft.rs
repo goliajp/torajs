@@ -75,6 +75,7 @@ pub(super) fn mul(a: [u64; 2], b: [u64; 2]) -> [u64; 2] {
 }
 
 /// Keyed portable GCM state: bitsliced round keys and the hash key `H`.
+#[derive(Clone)]
 pub(super) struct Gcm {
     aes: soft::Keys,
     h: [u64; 2],

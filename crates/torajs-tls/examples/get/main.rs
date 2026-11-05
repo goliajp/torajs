@@ -28,11 +28,9 @@ use torajs_crypto::cpu::{CpuFeatures, Feature};
 use torajs_crypto::rand::{EntropyError, EntropySource};
 use torajs_tls::client::{
     ClientConfig, ClientHello, Connection, DnsName, RECOMMENDED_BUFFER_LEN, ServerCheck,
-    ServerHelloMessage,
 };
-use torajs_tls::codec::split_handshake_message;
 use torajs_tls::torajs_x509::{TrustAnchor, UnixTime, Verifier};
-use torajs_tls::{CipherSuite, Error, MIN_BUFFER_LEN, NamedGroup};
+use torajs_tls::{CipherSuite, Error, MIN_BUFFER_LEN};
 
 struct OsEntropy(File);
 
@@ -144,19 +142,16 @@ fn run(args: &Args) -> Result<(), String> {
     sock.set_nodelay(true).map_err(io_err)?;
     let (mut recv, mut send) = (vec![0u8; RECOMMENDED_BUFFER_LEN], vec![0u8; MIN_BUFFER_LEN]);
     let conn = Connection::new(hello, check, cpu_features(), &mut recv, &mut send).map_err(tls)?;
-    let mut link = Link {
-        conn,
-        sock,
-        seen: Vec::new(),
-    };
+    let mut link = Link { conn, sock };
     let result = fetch(&mut link, &args.name);
     if result.is_err() {
         // the run has failed already; the alert goes out if it can
         let _ = link.flush();
     }
-    let (group, retry) = hello_facts(&link.seen);
+    let group = link.conn.key_exchange_group();
+    let group = group.map_or_else(|| "-".to_owned(), |g| g.to_string());
     println!("group: {group}");
-    println!("hello_retry: {retry}");
+    println!("hello_retry: {}", link.conn.hello_retried());
     let response = result?;
     let status = response.split(|&b| b == b'\r').next().unwrap_or_default();
     println!("status: {}", String::from_utf8_lossy(status));
@@ -164,12 +159,10 @@ fn run(args: &Args) -> Result<(), String> {
     Ok(())
 }
 
-/// The connection, its socket, and the bytes received before the
-/// handshake ended.
+/// The connection and its socket.
 struct Link<'c, 'b> {
     conn: Connection<'c, 'b, Verifier<'c>>,
     sock: TcpStream,
-    seen: Vec<u8>,
 }
 
 impl Link<'_, '_> {
@@ -188,15 +181,11 @@ impl Link<'_, '_> {
     /// stream.
     fn exchange(&mut self) -> Result<bool, String> {
         self.flush()?;
-        let handshaking = self.conn.is_handshaking();
         let room = self.conn.recv_buf();
         if room.is_empty() {
             return Err("no room to receive".into());
         }
         let n = self.sock.read(room).map_err(io_err)?;
-        if handshaking {
-            self.seen.extend_from_slice(&room[..n]);
-        }
         if n == 0 {
             return Ok(false);
         }
@@ -258,36 +247,4 @@ fn fetch(link: &mut Link<'_, '_>, name: &str) -> Result<Vec<u8>, String> {
     link.conn.close().map_err(tls)?;
     link.flush()?;
     Ok(response)
-}
-
-/// The group of the server's key share and whether a
-/// `HelloRetryRequest` came first, read from the unprotected handshake
-/// records at the start of `seen`.
-fn hello_facts(seen: &[u8]) -> (String, bool) {
-    let mut handshake = Vec::new();
-    let mut rest = seen;
-    while rest.len() >= 5 {
-        let len = usize::from(u16::from_be_bytes([rest[3], rest[4]]));
-        let Some(fragment) = rest.get(5..5 + len) else {
-            break;
-        };
-        match rest[0] {
-            22 => handshake.extend_from_slice(fragment),
-            23 => break,
-            _ => {}
-        }
-        rest = &rest[5 + len..];
-    }
-    let (mut group, mut retry) = (None::<NamedGroup>, false);
-    let mut messages = &handshake[..];
-    while let Some((message, tail)) = split_handshake_message(messages) {
-        match ServerHelloMessage::parse(message) {
-            Ok(ServerHelloMessage::HelloRetryRequest(_)) => retry = true,
-            Ok(ServerHelloMessage::ServerHello(sh)) => group = Some(sh.key_share().group()),
-            Err(_) => {}
-        }
-        messages = tail;
-    }
-    let group = group.map_or_else(|| "-".to_owned(), |g| g.to_string());
-    (group, retry)
 }

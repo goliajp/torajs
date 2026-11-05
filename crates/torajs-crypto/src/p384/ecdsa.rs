@@ -5,7 +5,7 @@
 use super::params::P384;
 use crate::sha2::Sha384;
 
-crate::ec::signature::curve_signature!(P384, 6, 384, "P-384", Sha384, "SHA-384");
+crate::ec::signature::curve_signature!(P384, 6, 384, "P-384", Sha384, "SHA-384", "p384");
 
 #[cfg(test)]
 mod tests {

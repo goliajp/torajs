@@ -8,7 +8,7 @@
 //! operands. See `torajs-anyvalue::ctor_return` for the
 //! desugared shape these serve.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

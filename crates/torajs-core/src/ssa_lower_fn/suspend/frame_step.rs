@@ -3,7 +3,7 @@
 //! function suspends its frame over it, a direct suspension that the
 //! queue resumes one job later.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::Ast;
 use crate::ssa::{

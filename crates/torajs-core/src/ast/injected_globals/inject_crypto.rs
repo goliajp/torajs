@@ -9,7 +9,7 @@
 //! (freestanding) gets nothing either, so a read there stays the
 //! `error[host]` diagnostic the checker gives every host global.
 
-use super::{Ast, Stmt, toplevel_binds};
+use super::super::{Ast, Stmt, toplevel_binds};
 use crate::check_type_of_ident::host_names;
 
 pub(super) const NAME: &str = "crypto";
@@ -38,8 +38,8 @@ const crypto: __Crypto = new __Crypto();
 /// top-level hoisting does not.
 fn read_free(ast: &Ast) -> bool {
     !toplevel_binds(ast, NAME)
-        && (super::injected_globals::reads_through_global_object(ast, NAME)
-            || (super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter())
+        && (super::reads_through_global_object(ast, NAME)
+            || (super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter())
                 .any(|n| n == NAME))
 }
 
@@ -50,13 +50,13 @@ pub(super) fn inject(ast: &mut Ast) -> bool {
     if !host_names::available(NAME, host_names::profile(ast)) || !read_free(ast) {
         return false;
     }
-    let src = super::injected_globals::with_global_property(ast, SRC, NAME);
+    let src = super::with_global_property(ast, SRC, NAME);
     let tokens = crate::lexer::tokenize(&src).expect("crypto lex");
     let expr_base = ast.exprs.len();
     let type_ann_base = ast.type_ann_spans.len();
-    let spelled = super::injected_globals::program_spells_declare(ast);
+    let spelled = super::program_spells_declare(ast);
     let offset = crate::parser::parse_into(&src, &tokens, ast).expect("crypto parse");
-    super::injected_globals::unrecord_declare(ast, spelled);
+    super::unrecord_declare(ast, spelled);
     // The parsed spans index this source, not the program's — every
     // consumer slices `ast.source` with them, so they take the (0,0)
     // "no user source" sentinel.

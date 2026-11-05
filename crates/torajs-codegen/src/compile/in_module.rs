@@ -59,7 +59,7 @@ pub struct ModuleFacts {
     /// included. [`call::emit_call`] reads `fn_sigs[callee]` to
     /// coerce each arg's actual SSA type to the declared param type
     /// — FCVTZS for f64→i64, SCVTF for i64→f64 at the call boundary.
-    pub(crate) fn_sigs: Vec<Vec<Type>>,
+    pub(crate) fn_sigs: ParamTypes,
     /// Per-FuncId return type of a function with a body (None for a
     /// declaration); a sibling call reads it.
     pub(crate) fn_rets: Vec<Option<Type>>,
@@ -83,14 +83,15 @@ pub struct ModuleFacts {
     /// Which functions find a pinned field's words in the ISA's pin
     /// registers.
     pub(crate) pin: PinPlan,
+    /// `TargetFacts::jscvt` of the module: `FpToInt32` is one
+    /// `fjcvtzs`.
+    pub(crate) jscvt: bool,
 }
 
 impl ModuleFacts {
     pub fn of(module: &Module) -> ModuleFacts {
-        let param_types =
-            |f: &Function| f.params.iter().map(|v| f.values[v.0 as usize].ty).collect();
         ModuleFacts {
-            fn_sigs: module.funcs.iter().map(param_types).collect(),
+            fn_sigs: ParamTypes::of(module),
             fn_rets: (module.funcs.iter())
                 .map(|f| (!f.is_declaration()).then_some(f.ret))
                 .collect(),
@@ -102,7 +103,51 @@ impl ModuleFacts {
             aligned8_syms: global_access::aligned8_syms(module),
             throw_reg: ThrowRegPlan::of(module),
             pin: PinPlan::of(module),
+            jscvt: module.target.jscvt,
         }
+    }
+}
+
+/// Every function's parameter types in one buffer, indexed by FuncId:
+/// one allocation for the module rather than one per declaration.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ParamTypes {
+    types: Vec<Type>,
+    /// `ends[i]` is where function `i`'s types end in `types`
+    ends: Vec<u32>,
+}
+
+impl ParamTypes {
+    fn of(module: &Module) -> ParamTypes {
+        let mut types = Vec::new();
+        let ends = (module.funcs.iter())
+            .map(|f| {
+                types.extend(f.params.iter().map(|v| f.values[v.0 as usize].ty));
+                types.len() as u32
+            })
+            .collect();
+        ParamTypes { types, ends }
+    }
+
+    /// The parameter types of function `i`, `None` past the module's.
+    pub(crate) fn get(&self, i: usize) -> Option<&[Type]> {
+        let end = *self.ends.get(i)? as usize;
+        let start = i.checked_sub(1).map_or(0, |p| self.ends[p] as usize);
+        Some(&self.types[start..end])
+    }
+}
+
+#[cfg(test)]
+impl FromIterator<Vec<Type>> for ParamTypes {
+    fn from_iter<T: IntoIterator<Item = Vec<Type>>>(iter: T) -> Self {
+        let mut types = Vec::new();
+        let ends = (iter.into_iter())
+            .map(|ps| {
+                types.extend(ps);
+                types.len() as u32
+            })
+            .collect();
+        ParamTypes { types, ends }
     }
 }
 

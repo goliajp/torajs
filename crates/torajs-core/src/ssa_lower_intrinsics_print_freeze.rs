@@ -38,7 +38,7 @@
 //!   `obj_check_not_frozen` is the silent-ignore mutation guard
 //!   inline-checked by field-write codegen.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

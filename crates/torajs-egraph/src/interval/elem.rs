@@ -819,6 +819,39 @@ mod tests {
     }
 
     #[test]
+    fn an_array_born_with_holes_or_written_by_index_is_leaked() {
+        let classes = |alloc: &str, extra: Vec<Inst>| {
+            let mut names = any_names();
+            names[0] = alloc.into();
+            names[3] = "__torajs_arr_set_any_grow".into();
+            let f = arr_fn(5, 200, extra);
+            let c = array_classes(&f, &names).unwrap();
+            let a = ValueId(0);
+            (c.live.contains(&a), c.leaked.contains(&a))
+        };
+        assert_eq!(classes("__torajs_arr_alloc_any", vec![]), (true, false));
+        for holey in [
+            "__torajs_arr_alloc_any_holes",
+            "__torajs_arr_alloc_any_filled_f64",
+        ] {
+            assert_eq!(classes(holey, vec![]), (true, true));
+        }
+        let set = inst(
+            6,
+            InstKind::Call(
+                FuncId(3),
+                vec![
+                    v(0),
+                    Operand::ConstI64(0),
+                    Operand::ConstI64(3),
+                    Operand::ConstI64(1),
+                ],
+            ),
+        );
+        assert_eq!(classes("__torajs_arr_alloc_any", vec![set]), (true, true));
+    }
+
+    #[test]
     fn a_name_whose_source_has_a_higher_id_still_joins() {
         // %6 = copy %7 is met before %7 = copy %0 in value-id order
         let f = arr_fn(

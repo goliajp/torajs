@@ -148,7 +148,7 @@ mod desugar_generators_sm_rewrite;
 mod desugar_generators_sm_try;
 mod desugar_generators_sm_yield;
 mod desugar_generators_tdz;
-mod desugar_generators_tdz_flag;
+pub(crate) mod desugar_generators_tdz_flag;
 mod desugar_generators_walkers;
 mod desugar_generators_yield_into;
 mod desugar_generators_yieldstar;
@@ -247,9 +247,7 @@ mod infer_closure_this_scope;
 mod infer_closure_typevars;
 mod inject_array_from_async;
 mod inject_builtin_classes;
-mod inject_crypto;
 mod inject_disposable_stack;
-mod inject_dom_exception;
 mod inject_promise_finally;
 mod injected_globals;
 mod jsx;
@@ -351,6 +349,7 @@ pub use builtin_global_assign::demote_assigned_builtin_globals;
 pub use class_globals::{
     CLASS_PROLOGUE_FN, class_display_name, rewrite_class_expr_self_names, synthesize_class_globals,
 };
+pub(crate) use class_globals_shadow::rewrite_class_expr_self_names_in;
 pub use class_private_touch::collect_private_touch_fns;
 pub(crate) use closure_capture_anns::{SiteAnns, collect_closure_capture_anns};
 pub(crate) use closure_capture_anns_outer::collect_outer_binds;
@@ -421,8 +420,8 @@ pub(crate) use implicit_generics_infer::{
 pub(crate) use implicit_generics_value_return::body_has_value_return;
 pub use infer_closure_params::infer_anonymous_closure_params;
 pub use inject_array_from_async::inject_array_from_async;
-pub(crate) use inject_builtin_classes::class_reaches_error;
 pub use inject_builtin_classes::inject_builtin_classes;
+pub(crate) use inject_builtin_classes::{class_reaches_error, names_error_class};
 pub use inject_disposable_stack::inject_disposable_stack;
 pub use inject_promise_finally::inject_promise_finally;
 pub use injected_globals::inject_crypto_and_dom_exception;

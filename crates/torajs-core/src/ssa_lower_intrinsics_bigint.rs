@@ -20,7 +20,7 @@
 //! - Convert: `bigint_as_int_n(bits, b)`, `bigint_as_uint_n(bits, b)`.
 //! - Lifecycle: `bigint_clone`, `bigint_drop_rc`.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

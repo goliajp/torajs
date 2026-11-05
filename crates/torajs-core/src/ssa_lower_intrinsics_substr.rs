@@ -30,7 +30,7 @@
 //!     root parent — 32-byte malloc, no byte copy):
 //!     `substr_slice(s, start, end)`, `substr_substring(s, a, b)`.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

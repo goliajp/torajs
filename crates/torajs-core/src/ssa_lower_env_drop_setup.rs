@@ -16,7 +16,7 @@
 //!    boxed_entry@32 + trace_fn@40`), no captures; the drop body just
 //!    frees the env block.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::Stmt;
 use crate::ssa::{self, FuncId, Module, Type};

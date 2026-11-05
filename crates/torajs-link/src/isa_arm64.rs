@@ -274,7 +274,7 @@ pub(crate) fn patch_reloc_site(
                 .expect("AbsPtr64 needs an 8-byte data slot");
             write_unsigned64(slot, target_vaddr);
         }
-        RelocKind::Pc32 { .. } => unreachable!("an x86-64 relocation in aarch64 code"),
+        RelocKind::Pc32 { .. } => unreachable!("x86-64 relocation past isa_relocs::check_relocs"),
     }
 }
 

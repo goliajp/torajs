@@ -29,7 +29,8 @@ mod message;
 mod reach;
 
 use super::{Ast, Expr, Stmt};
-use build::{build_error_class, build_error_subclass};
+pub(crate) use build::names_error_class;
+use build::{DATA_SUBCLASSES, ERROR_SUBCLASSES, build_error_class, build_error_subclass};
 use reach::instance_shape_observable;
 
 /// P4.6 / P7.1 — inject built-in class declarations for `Error` and
@@ -98,22 +99,6 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
     if user_declares_top_level(ast, "Error") {
         return;
     }
-
-    // The standard NativeError subclasses (spec §20.5.5). The two
-    // data-carrying subclasses whose ctors do NOT share the (message)
-    // shape — AggregateError (errors, message) §20.5.7 and
-    // SuppressedError (error, suppressed, message) §20.5.8 — ride
-    // `build_error_data_subclass` below instead (rotation 234; the
-    // RFC 20260718 boundary that excluded them was about THIS array's
-    // one-shape builder, not about the classes).
-    const ERROR_SUBCLASSES: [&str; 6] = [
-        "TypeError",
-        "RangeError",
-        "SyntaxError",
-        "ReferenceError",
-        "EvalError",
-        "URIError",
-    ];
 
     // A name is "referenced" if it appears as a bare Ident, a
     // `new <N>(...)`, a `.<N>` member, or an `extends <N>` parent.
@@ -228,15 +213,9 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
         })
         .collect();
 
-    // The data-carrying subclasses (§20.5.7 / §20.5.8): own params
-    // land as own `any` fields ahead of the shared optional message.
-    // Reference-gated, plus AggregateError's one implication above —
-    // no runtime helper THROWS either of these, but `Promise.any`
-    // builds one.
-    const DATA_SUBCLASSES: [(&str, &[&str]); 2] = [
-        ("AggregateError", &["errors"]),
-        ("SuppressedError", &["error", "suppressed"]),
-    ];
+    // The data-carrying subclasses (DATA_SUBCLASSES): reference-gated,
+    // plus AggregateError's one implication above — no runtime helper
+    // THROWS either of these, but `Promise.any` builds one.
     let want_data: Vec<(&str, &[&str])> = DATA_SUBCLASSES
         .iter()
         .copied()

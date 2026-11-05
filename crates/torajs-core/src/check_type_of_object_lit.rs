@@ -63,7 +63,7 @@ pub(crate) fn setter_value_ty(
         .filter(|(ns, f, _)| *slot == f.as_str() && ns.len() == fields.len())
         .filter(|(ns, _, _)| ns.iter().zip(fields).all(|(a, (b, _))| *b == a.as_str()))
         .filter_map(|(_, _, fn_name)| {
-            let sig = crate::check_type_of_fn::closure_sig(ast, fn_name, &checker.aliases).ok()?;
+            let sig = crate::check_type_of_fn::closure_sig(ast, fn_name, checker).ok()?;
             let mut user = sig.real_params.iter().zip(sig.param_tys);
             user.find(|(p, _)| p.name != "__this" && p.name != "__torajs_argv")
                 .map(|(_, t)| t)

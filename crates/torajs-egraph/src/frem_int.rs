@@ -72,19 +72,30 @@ pub(crate) fn has_frem(func: &Function) -> bool {
 
 /// Kind of every value with exactly one def site.
 pub(crate) fn single_def_kinds(func: &Function) -> HashMap<ValueId, InstKind> {
-    let mut defs: HashMap<ValueId, Option<InstKind>> = HashMap::default();
-    for block in &func.blocks {
-        for inst in &block.insts {
-            if let Some(r) = inst.result {
-                defs.entry(r)
-                    .and_modify(|k| *k = None)
-                    .or_insert_with(|| Some(inst.kind.clone()));
-            }
+    // defs per value id, counted to two; a hand-built body may define an
+    // id past `values`
+    let mut count = vec![0u8; func.values.len()];
+    let results = || {
+        func.blocks
+            .iter()
+            .flat_map(|b| &b.insts)
+            .filter_map(|i| Some((i.result?, i)))
+    };
+    for (r, _) in results() {
+        let i = r.0 as usize;
+        if i >= count.len() {
+            count.resize(i + 1, 0);
+        }
+        count[i] = (count[i] + 1).min(2);
+    }
+    let single = count.iter().filter(|&&n| n == 1).count();
+    let mut defs = HashMap::with_capacity_and_hasher(single, Default::default());
+    for (r, inst) in results() {
+        if count[r.0 as usize] == 1 {
+            defs.insert(r, inst.kind.clone());
         }
     }
-    defs.into_iter()
-        .filter_map(|(v, k)| Some((v, k?)))
-        .collect()
+    defs
 }
 
 /// A positive integral f64 constant `≤ 2^53`, spelled directly or

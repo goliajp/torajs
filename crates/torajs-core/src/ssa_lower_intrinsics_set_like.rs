@@ -6,7 +6,7 @@
 //! in the map_set group. Own group per the map_set declare's
 //! no-growth ledger entry (rotation 266).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

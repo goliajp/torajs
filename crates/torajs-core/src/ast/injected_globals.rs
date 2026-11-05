@@ -12,7 +12,7 @@
 
 use std::collections::HashSet;
 
-use super::{Ast, Expr, ExprId, inject_crypto, inject_dom_exception};
+use super::{Ast, Expr, ExprId};
 use crate::globals_table::is_known_builtin_global;
 
 const GLOBAL: &str = "globalThis";
@@ -97,6 +97,9 @@ pub(super) fn unrecord_declare(ast: &mut Ast, program_spelled: bool) {
         ast.source_dunder_idents.remove(DECLARE);
     }
 }
+
+mod inject_crypto;
+mod inject_dom_exception;
 
 #[cfg(test)]
 mod tests {

@@ -45,6 +45,10 @@ pub const SYS_FSTAT: u32 = 339;
 /// `<sys/syscall.h>` SYS_unlink == 10.
 pub const SYS_UNLINK: u32 = 10;
 
+/// `access(const char *path, int mode) -> int` — check the caller's
+/// permission on a path. SYS_access == 33.
+pub const SYS_ACCESS: u32 = 33;
+
 /// `mkdir(const char *path, mode_t mode) -> int`. SYS_mkdir == 136.
 pub const SYS_MKDIR: u32 = 136;
 
@@ -86,11 +90,10 @@ pub const SYS_FCNTL: u32 = 92;
 pub const SYS_KILL: u32 = 37;
 
 /// `wait4(pid_t pid, int *status, int options, struct rusage *ru)`
-/// (SYS_wait4 == 7), `access(const char *path, int mode)` (SYS_access
-/// == 33) and `poll(struct pollfd *fds, u_int n, int timeout)`
-/// (SYS_poll == 230): the child-process calls.
+/// (SYS_wait4 == 7), `access` ([`SYS_ACCESS`]) and
+/// `poll(struct pollfd *fds, u_int n, int timeout)` (SYS_poll == 230):
+/// the child-process calls.
 pub const SYS_WAIT4: u32 = 7;
-pub const SYS_ACCESS: u32 = 33;
 pub const SYS_POLL: u32 = 230;
 
 /// `getentropy(void *buf, size_t len) -> int` — kernel CSPRNG fill,

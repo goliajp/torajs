@@ -1,7 +1,7 @@
 use super::*;
 use torajs_core::ssa::{
     BinOp, Block, BlockId, FuncId, Function, Inst, InstKind, Module, Operand, SigId, SuspendKind,
-    SuspendLane, Terminator, Type, ValueId, ValueInfo,
+    SuspendLane, TargetFacts, Terminator, Type, ValueId, ValueInfo,
 };
 
 mod recursion;
@@ -94,7 +94,7 @@ fn module_of(funcs: Vec<Function>) -> Module {
 #[test]
 fn callee_body_cost_sums_alu_ops() {
     let f = alu_body("leaf", 5);
-    assert_eq!(callee_body_cost(&f), Cost::new(5));
+    assert_eq!(callee_body_cost(&f, TargetFacts::default()), Cost::new(5));
 }
 
 #[test]
@@ -184,7 +184,10 @@ fn spliced_sole_site_user_body_is_dropped() {
 fn spliced_body_drops_the_throw_mark() {
     let mut leaf = alu_body("loopSum", 8);
     leaf.blocks[0].insts.push(void_inst(InstKind::ThrowSignal));
-    assert_eq!(callee_body_cost(&leaf), Cost::new(8));
+    assert_eq!(
+        callee_body_cost(&leaf, TargetFacts::default()),
+        Cost::new(8)
+    );
     let main = caller("main", vec![void_inst(InstKind::Call(FuncId(1), vec![]))]);
     let mut m = module_of(vec![main, leaf]);
     assert_eq!(inline_module(&mut m).inlined, 1);
@@ -302,7 +305,7 @@ fn callee_grown_within_pass_is_priced_at_its_grown_cost() {
         (1, 0),
         "a's site must be refused at b's re-priced cost"
     );
-    let b_cost = callee_body_cost(&m.funcs[0]);
+    let b_cost = callee_body_cost(&m.funcs[0], TargetFacts::default());
     assert!(
         b_cost > Cost::new(225),
         "precondition: b must have grown past the ceiling (got {b_cost:?})"

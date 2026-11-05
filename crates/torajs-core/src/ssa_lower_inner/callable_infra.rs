@@ -15,7 +15,7 @@ pub(super) struct CallableInfra {
     pub env_trace_fids: Vec<(String, FuncId)>,
     pub class_drops: Vec<crate::ssa_lower_emit_drop_value::class_drop_setup::ClassDropFn>,
     pub promise_thunks: crate::ssa_lower_promise_thunk::PromiseThunks,
-    pub signatures: HashMap<FuncId, Type>,
+    pub signatures: crate::ssa::id_hash::HashMap<FuncId, Type>,
 }
 
 /// Env-drop fn infrastructure + per-class release fns + promise-
@@ -25,9 +25,9 @@ pub(super) struct CallableInfra {
 pub(super) fn setup_callable_infra(
     ast: &Ast,
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
     fn_sigs: &mut crate::ssa::FnSigs,
-    fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
+    fn_sig_ids: &mut crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
     init_a: &crate::ssa_lower_intrinsics_init_a::InitA,
     num_f64_slots: &crate::num_width::WidthTable,
     aliases: &HashMap<String, Type>,
@@ -70,7 +70,7 @@ pub(super) fn setup_callable_infra(
 
     // Snapshot every callable's return type — used inside lower_fn to type
     // call-site results correctly.
-    let signatures: HashMap<FuncId, Type> = module
+    let signatures: crate::ssa::id_hash::HashMap<FuncId, Type> = module
         .funcs
         .iter()
         .enumerate()

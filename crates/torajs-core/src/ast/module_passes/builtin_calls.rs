@@ -19,13 +19,14 @@
 //! wrote in that shape is its own and stays as written.
 //!
 //! Only the module's own objects are rewritten or dropped: a namespace
-//! object, and the default export a built-in module evaluated before
-//! any importer could read it. An object the program built itself may
-//! read a binding still in its temporal dead zone, which evaluating it
-//! (or reading it before its declaration) must throw for. A direct
-//! eval may read or write any of them by name, so with one in the
-//! program nothing is dropped and only a namespace object's fields
-//! count as fixed.
+//! object, and the default export object a built-in module's own source
+//! built. An object the program built itself may read a binding still
+//! in its temporal dead zone, which evaluating it (or reading it before
+//! its declaration) must throw for. A read of a member the default
+//! export does not hold reaches an inherited one, which sees the object
+//! as its `this` and may write it. A direct eval may read or write any
+//! of them by name, so with one in the program nothing is dropped and
+//! only a namespace object's fields count as fixed.
 //!
 //! A built-in module written in TypeScript holds its own functions in
 //! its module object instead (`objects`): a method call through
@@ -38,17 +39,16 @@
 //! own meaning.
 
 use super::super::{Ast, Expr, ExprId, Stmt, foreign_ref_sites};
-use crate::modules::load_builtin::is_reserved_namespace;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 mod aliases;
 mod objects;
+mod recognize;
+mod self_hosted;
 
 use objects::Object;
-
-/// The runtime call a wrapper stands for: its namespace and method.
-type Target = (String, String);
+use recognize::{Target, declared, in_builtin, wrappers};
 
 pub fn lower_builtin_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
     // a program that imports no built-in module skips the whole rewrite
@@ -61,16 +61,30 @@ pub fn lower_builtin_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]
 #[inline(never)]
 fn lower_imported(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
     let aliases = aliases::inline(ast, builtin_exprs);
-    lower_wrapper_calls(ast, builtin_exprs);
+    let lowered = lower_wrapper_calls(ast, builtin_exprs);
+    if let Some(mut dropped) = lowered {
+        // an object dropped can have been the last value read of another
+        // one (`fs`'s default export holding `fs.promises`), which only
+        // member reads reach from then on
+        while dropped {
+            dropped = lower_wrapper_calls(ast, builtin_exprs).unwrap_or(false);
+        }
+    }
     aliases::drop_unread(ast, &aliases);
+    if lowered.is_some() {
+        self_hosted::route_self_hosted(ast);
+    }
 }
 
-fn lower_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
+/// One rewrite over the program as it stands, and whether it dropped
+/// anything; `None` when the program holds no wrapper and no module
+/// function.
+fn lower_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]) -> Option<bool> {
     let declared = declared(ast);
     let mut wrappers = wrappers(ast, builtin_exprs, &declared);
     let mut fns = objects::module_fns(ast, builtin_exprs, &declared);
     if wrappers.is_empty() && fns.is_empty() {
-        return;
+        return None;
     }
     let eval = has_direct_eval(ast);
     let mut objects = objects::objects(ast, &wrappers, &fns, builtin_exprs);
@@ -87,6 +101,8 @@ fn lower_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
         let obj = &objects[&of];
         let copy = Object {
             fields: obj.fields.clone(),
+            nested: obj.nested.clone(),
+            own: obj.own.clone(),
             sealed: obj.sealed,
             pure: true,
             self_props: obj.self_props.clone(),
@@ -104,13 +120,20 @@ fn lower_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
     // a function something writes does not always hold itself
     wrappers.retain(|w, _| !sites.iter().any(|(s, n)| n == w && shape.written(*s)));
     fns.retain(|f| !sites.iter().any(|(s, n)| n == f && shape.written(*s)));
-    // an object is sealed when every name bound to it is only read through
+    // an object is sealed when every name bound to it is only read
+    // through, and only for a member the literal holds: one it does not
+    // hold is inherited, and an inherited getter or method sees the
+    // object as its `this`
     let open: HashSet<&String> = (sites.iter())
         .filter(|(s, n)| {
-            let self_props = objects.get(n).map(|o| o.self_props.as_slice());
-            self_props.is_some_and(|p| {
-                !ignored.contains(s) && objects::receiver(ast, &shape, p, *s).is_none()
-            })
+            let Some(obj) = objects.get(n) else {
+                return false;
+            };
+            let exotic = ast.namespace_bindings.contains_key(&root_of[n]);
+            !ignored.contains(s)
+                && objects::receiver(ast, &shape, &obj.self_props, *s).is_none_or(|(r, _)| {
+                    !exotic && !(shape.member_name(ast, r)).is_some_and(|f| obj.own.contains(f))
+                })
         })
         .map(|(_, n)| &root_of[n])
         .collect();
@@ -130,9 +153,11 @@ fn lower_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
     for (site, name) in &sites {
         rewrite_site(ast, &shape, &callees, &objects, *site, name);
     }
-    if !eval {
-        drop_unread(ast, &wrappers, &objects, &self_sites);
+    if eval {
+        return Some(false);
     }
+    let aliases = objects::module_aliases(ast, builtin_exprs);
+    Some(drop_unread(ast, &wrappers, &objects, &aliases, &self_sites))
 }
 
 /// What a call through a sealed object's field can become.
@@ -145,7 +170,8 @@ struct Callees<'a> {
 }
 
 /// Rewrite the reference `site` to `name` when it is the callee of a
-/// wrapper call or the receiver of a call of a sealed object's field.
+/// wrapper call or the receiver of a call of a sealed object's field,
+/// and a sealed object's field read to the module object it holds.
 fn rewrite_site(
     ast: &mut Ast,
     shape: &Shape,
@@ -174,6 +200,17 @@ fn rewrite_site(
     let Expr::Member { name: field, .. } = ast.get_expr(member) else {
         return;
     };
+    // a read of a field holding another of the module's own objects
+    // reads that object's binding, so this one need not be kept for it
+    if let Some(inner) = obj.nested.get(field) {
+        if !shape.callees.contains(&member) {
+            ast.exprs[member.0 as usize] = Expr::Ident(inner.clone());
+            for e in through {
+                ast.tombstone_expr(e);
+            }
+        }
+        return;
+    }
     let Some(held) = obj.fields.get(field) else {
         return;
     };
@@ -210,30 +247,43 @@ fn has_direct_eval(ast: &Ast) -> bool {
     })
 }
 
-/// Drop every pure object and every wrapper no reference resolving to
-/// the top level reads, until none is left: an object dropped can be
-/// the last reader of a wrapper or of another object.
+/// Drop every pure object, every alias of a module object and every
+/// wrapper no reference resolving to the top level reads, until none
+/// is left: an object dropped can be the last reader of a wrapper or
+/// of another object. Answers whether anything went.
 fn drop_unread(
     ast: &mut Ast,
     wrappers: &HashMap<String, Target>,
     objects: &HashMap<String, Object>,
+    aliases: &HashSet<String>,
     ignored: &HashSet<ExprId>,
-) {
+) -> bool {
     let pure: HashSet<&String> = (objects.iter())
         .filter(|(_, o)| o.pure)
         .map(|(n, _)| n)
+        .chain(aliases)
         .collect();
     let names: HashSet<String> = wrappers
         .keys()
         .chain(pure.iter().copied())
         .cloned()
         .collect();
+    // a `new` names its constructor by its spelling, not by an `Ident`
+    // site: any such spelling anywhere keeps the name
+    let constructed: Vec<String> = (ast.exprs.iter())
+        .filter_map(|e| match e {
+            Expr::New { class_name, .. } if names.contains(class_name) => Some(class_name.clone()),
+            _ => None,
+        })
+        .collect();
+    let mut dropped = false;
     loop {
         // an accessor returning its own object does not keep it alive
-        let read: HashSet<String> = (top_sites(ast, &names).into_iter())
+        let mut read: HashSet<String> = (top_sites(ast, &names).into_iter())
             .filter(|(e, _)| !ignored.contains(e))
             .map(|(_, n)| n)
             .collect();
+        read.extend(constructed.iter().cloned());
         let gone: Vec<bool> = (ast.stmts.iter())
             .map(|s| match s {
                 Stmt::FnDecl { name, .. } => wrappers.contains_key(name) && !read.contains(name),
@@ -242,9 +292,10 @@ fn drop_unread(
             })
             .collect();
         if !gone.contains(&true) {
-            return;
+            return dropped;
         }
         drop_stmts(ast, &gone);
+        dropped = true;
     }
 }
 
@@ -357,76 +408,12 @@ impl Shape {
     fn member_read(&self, site: ExprId) -> bool {
         self.member_of.contains_key(&site) && !self.written_receivers.contains(&site)
     }
-}
 
-/// How many top-level statements declare each name.
-fn declared(ast: &Ast) -> HashMap<&String, usize> {
-    let mut declared: HashMap<&String, usize> = HashMap::new();
-    for s in &ast.stmts {
-        if let Stmt::FnDecl { name, .. }
-        | Stmt::LetDecl { name, .. }
-        | Stmt::ClassDecl { name, .. } = s
-        {
-            *declared.entry(name).or_default() += 1;
+    /// The member name read off the receiver `site`.
+    fn member_name<'a>(&self, ast: &'a Ast, site: ExprId) -> Option<&'a str> {
+        match ast.get_expr(*self.member_of.get(&site)?) {
+            Expr::Member { name, .. } => Some(name),
+            _ => None,
         }
     }
-    declared
-}
-
-/// Every wrapper, by name, that no other top-level statement declares.
-fn wrappers(
-    ast: &Ast,
-    builtin_exprs: &[Range<usize>],
-    declared: &HashMap<&String, usize>,
-) -> HashMap<String, Target> {
-    (ast.stmts.iter())
-        .filter_map(|s| wrapper(ast, s, builtin_exprs))
-        .filter(|(n, _)| declared.get(n) == Some(&1))
-        .collect()
-}
-
-/// Whether a built-in module's source parsed into `e`.
-fn in_builtin(builtin_exprs: &[Range<usize>], e: ExprId) -> bool {
-    (builtin_exprs.iter()).any(|r| r.contains(&(e.0 as usize)))
-}
-
-fn wrapper(ast: &Ast, s: &Stmt, builtin_exprs: &[Range<usize>]) -> Option<(String, Target)> {
-    let Stmt::FnDecl {
-        name,
-        type_params,
-        params,
-        body,
-        is_generator: false,
-        ..
-    } = s
-    else {
-        return None;
-    };
-    // an async function returns a promise of the call, not the call
-    if ast.async_fns.contains(name) || ast.async_generator_fns.contains(name) {
-        return None;
-    }
-    let ([only], true) = (body.as_slice(), type_params.is_empty()) else {
-        return None;
-    };
-    let (Stmt::Return(Some(call)) | Stmt::Expr(call)) = only else {
-        return None;
-    };
-    let Expr::Call { callee, args } = ast.get_expr(*call) else {
-        return None;
-    };
-    let Expr::Member { obj, name: method } = ast.get_expr(*callee) else {
-        return None;
-    };
-    let Expr::Ident(ns) = ast.get_expr(*obj) else {
-        return None;
-    };
-    let forwards = args.len() == params.len()
-        && params.iter().zip(args).all(|(p, a)| {
-            p.default.is_none()
-                && !p.is_rest
-                && matches!(ast.get_expr(*a), Expr::Ident(n) if *n == p.name)
-        });
-    let reserved = is_reserved_namespace(ns) && in_builtin(builtin_exprs, *call);
-    (forwards && reserved).then(|| (name.clone(), (ns.clone(), method.clone())))
 }

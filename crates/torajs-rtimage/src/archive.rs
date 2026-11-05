@@ -40,9 +40,9 @@
 //! satisfy an undefined extern by pulling in the owning member's
 //! bytes and patching the reloc against the member's
 //! `__TEXT,__text` slot.
-//! S7-C wires `ArchiveIndex` into `link_to_exec` so the
-//! production swap (#9) can resolve `__torajs_*` and `_libc_*`
-//! externs from `libtorajs_*.a`.
+//! The Mach-O link (`link_to_exec_with_archives`) resolves
+//! `__torajs_*` and `_libc_*` externs from `libtorajs_*.a` through
+//! `ArchiveIndex`.
 
 /// Apple `.a` archive global magic — 8 bytes at the head of every
 /// file.

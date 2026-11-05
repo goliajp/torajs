@@ -117,9 +117,10 @@ fn writing_to_a_child_that_left_answers_epipe() {
         revents: 0,
     }];
     assert_eq!(poll(&mut fds).unwrap(), 1);
-    let quiet = QuietPipe::new(wr);
-    let e = unsafe { crate::write(wr, b"nobody reads this") }.unwrap_err();
-    drop(quiet);
+    let e = {
+        let _quiet = QuietPipe::new(wr);
+        unsafe { crate::write(wr, b"nobody reads this") }.unwrap_err()
+    };
     assert_eq!(e.0, EPIPE);
     crate::close(wr).unwrap();
 }

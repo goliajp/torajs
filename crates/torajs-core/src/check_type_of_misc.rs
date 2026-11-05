@@ -30,6 +30,7 @@
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type, is_known_builtin_global};
 use crate::check_type_ann::resolve_type_ann_full;
+use crate::check_type_of_call_generic_ident::context::type_of_ann;
 
 pub(crate) fn check_typeof(checker: &mut Checker, ast: &Ast, expr: ExprId) -> Result<Type, String> {
     // `typeof C` on a type-only class is a value use too (TS1361);
@@ -362,7 +363,7 @@ pub(crate) fn check_as(
     expr: ExprId,
     ty_ann: &str,
 ) -> Result<Type, String> {
-    let inner_ty = checker.type_of(ast, expr)?;
+    let inner_ty = type_of_ann(checker, ast, expr, ty_ann)?;
     if ty_ann == "__nonnull__" {
         return Ok(match inner_ty {
             Type::Nullable(inner) => (*inner).clone(),
@@ -371,12 +372,11 @@ pub(crate) fn check_as(
     }
     let target = resolve_type_ann_full(ty_ann, &checker.aliases, &[], &checker.generic_alias_decls)
         .ok_or_else(|| format!("unknown cast target type `{ty_ann}`"))?;
-    // a cast moves no function: a function face whose parameters the
-    // value does not take cannot say how its calls pass their
-    // arguments, and one reading a return the value does not promise
-    // (`f as () => number[]` of a `=> void` f, also deeper in: an
-    // element, a field, a union member) cannot say what they answer, so
-    // the cast reads `any` (its calls take the boxed entry)
+    // a cast moves no function: a function face whose parameters the value
+    // does not take cannot say how its calls pass their arguments, and one
+    // reading a return the value does not promise (`f as () => number[]` of
+    // a `=> void` f, also deeper in: an element, a field, a union member)
+    // cannot say what they answer, so the cast reads `any` (boxed calls)
     let fn_face_unknown = match (&target, &inner_ty) {
         (Type::Function(_, to), Type::Function(_, from)) => {
             !crate::check_assignable::fn_slot_admits(

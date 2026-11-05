@@ -179,7 +179,7 @@ pub fn build_adhoc_codesign_blob(payload: &[u8], ident: &str) -> Vec<u8> {
 
 /// Compute the upper-bound total blob size for the given payload
 /// length + identifier, without actually computing any hashes.
-/// Used by `link_to_exec` (S5-C) to reserve space in the
+/// The layout passes use it to reserve space in the
 /// `__LINKEDIT` segment before the binary is fully written —
 /// then `build_adhoc_codesign_blob` fills the reserved region
 /// once `codeLimit` is final.
@@ -308,8 +308,8 @@ mod tests {
     }
 
     /// `adhoc_codesign_blob_size` predicts the size exactly so
-    /// `link_to_exec` can reserve LINKEDIT space before fully
-    /// laying out the binary.
+    /// the layout can reserve LINKEDIT space before the binary is
+    /// written.
     #[test]
     fn adhoc_codesign_blob_size_matches_actual() {
         for size in [0, 1, 100, 4095, 4096, 4097, 12345, 65536] {

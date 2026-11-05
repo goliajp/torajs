@@ -67,6 +67,10 @@ pub const HEADER_FLAGS_COLLECTOR: u16 = torajs_abi::FLAG_BUFFERED | torajs_abi::
 /// half, as the inline element read tests it (`and word, mask` then
 /// `icmp eq` against this).
 pub const HEADER_WORD_ARR_ANY: i64 = (torajs_abi::FLAG_ARR_ANY as i64) << 48;
+/// `FLAG_ARR_ANY_HOLEY` in the header word: an `any[]` cell whose slots
+/// may hold the hole word `0`. The inline element read masks it, and the
+/// passes that rewrite that read's tests name it through this.
+pub const HEADER_WORD_ARR_ANY_HOLEY: i64 = (torajs_abi::FLAG_ARR_ANY_HOLEY as i64) << 48;
 
 /// The quiet NaN an AArch64 FP instruction returns under FPCR.DN,
 /// which the program entry selects: every NaN arithmetic produces at

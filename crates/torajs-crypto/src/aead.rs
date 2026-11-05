@@ -36,6 +36,22 @@ pub const TAG_LEN: usize = 16;
 /// it when a length is outside what the algorithm allows. The error
 /// carries no detail on purpose: it should not tell a caller, or an
 /// attacker watching the caller, which check failed.
+///
+/// ```
+/// use torajs_crypto::Aead;
+/// use torajs_crypto::aead::AeadError;
+/// use torajs_crypto::chacha20poly1305::ChaCha20Poly1305;
+/// use torajs_crypto::cpu::CpuFeatures;
+///
+/// let key = ChaCha20Poly1305::new(&[1; 32], CpuFeatures::compile_time());
+/// let mut data = *b"secret";
+/// let tag = key.seal(&[0; 12], b"", &mut data)?;
+/// data[0] ^= 1;
+/// assert_eq!(key.open(&[0; 12], b"", &mut data, &tag), Err(AeadError));
+/// // a failed open leaves no unauthenticated plaintext behind
+/// assert_eq!(data, [0; 6]);
+/// # Ok::<(), AeadError>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AeadError;
 

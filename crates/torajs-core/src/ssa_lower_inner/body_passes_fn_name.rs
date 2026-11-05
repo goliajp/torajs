@@ -271,7 +271,7 @@ pub(crate) fn intern_fn_source(
     if span.start == 0 && span.end == 0 {
         return (None, 0);
     }
-    let erased = crate::fn_source_erase::erase_types(&ast.source, &ast.type_ann_spans, span);
+    let erased = ast.fn_source(span);
     let lit = ssa::StringLiteral::encode_from_str(&erased);
     let src_len = lit.length;
     let src_sid = ssa::StringId(module.strings.len() as u32);

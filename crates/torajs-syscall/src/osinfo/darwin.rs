@@ -174,7 +174,7 @@ pub(super) fn cpus(mut visit: impl FnMut(Cpu<'_>)) -> Option<u32> {
     if kr == 0 {
         // the kernel mapped `count` words into this task, which it frees below
         let load = unsafe { core::slice::from_raw_parts(info, count as usize) };
-        for ticks in load.chunks_exact(CPU_STATE_MAX).take(n as usize) {
+        for ticks in load.as_chunks::<CPU_STATE_MAX>().0.iter().take(n as usize) {
             let ms = |state: usize| u64::from(ticks[state]) * ms_per_tick;
             visit(Cpu {
                 model,

@@ -5,7 +5,7 @@
 //! already exist, so the trap dispatch needs no intrinsic of its
 //! own — only the two spellings that MINT one.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

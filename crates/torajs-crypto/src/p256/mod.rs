@@ -70,4 +70,4 @@ use params::P256;
 
 pub use ecdsa::{InvalidSignature, MAX_DER_LEN, Signature};
 
-crate::ec::keys::curve_keys!(P256, 4, 32, "P-256");
+crate::ec::keys::curve_keys!(P256, 4, 32, "P-256", "p256");

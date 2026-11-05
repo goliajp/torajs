@@ -49,6 +49,7 @@ use crate::reloc::Reloc;
 
 pub use cell::CellOps;
 pub use in_module::ModuleFacts;
+pub(crate) use in_module::ParamTypes;
 #[cfg(test)]
 pub(crate) use in_module::compile_function_at;
 pub(crate) use in_module::compile_function_at_with_loops;

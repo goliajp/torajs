@@ -37,3 +37,20 @@ fn a_recursive_function_type_alias_keeps_its_name() {
     assert_eq!(ann("c"), "C");
     assert_eq!(ann("g"), "__fn(number)->(number)");
 }
+
+#[test]
+fn each_inlined_generic_function_type_binds_its_own_parameters() {
+    let anns = let_anns(
+        "type Id = <T>(x: T) => T;\n\
+         let h: (g: Id, k: Id) => void = null as any;\n",
+    );
+    let ann = &anns.iter().find(|(b, _)| b == "h").unwrap().1;
+    let names: Vec<&str> = ann
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .filter(|w| crate::type_ann_fnsig::is_generic_fn_type_param(w))
+        .collect();
+    assert_eq!(names.len(), 4, "{ann}");
+    assert_eq!(names[0], names[1], "{ann}");
+    assert_eq!(names[2], names[3], "{ann}");
+    assert_ne!(names[0], names[2], "{ann}");
+}

@@ -15,6 +15,7 @@
 //! sibling-impl pack pattern. Body unchanged.
 
 mod method_shape;
+mod type_params;
 
 use super::*;
 
@@ -40,7 +41,7 @@ impl<'a> Parser<'a> {
             }
         };
         self.pos += 1;
-        let type_params = self.parse_decl_type_params("interface")?;
+        let type_params = self.parse_decl_type_params(&name)?;
         // `extends Foo, Bar<T>` — each heritage type rides as a leading
         // field row that `ast::flatten_interface_extends` expands into
         // the parent's members.
@@ -110,7 +111,7 @@ impl<'a> Parser<'a> {
         };
         self.pos += 1;
         // M3.4 — optional type parameters: `type Pair<A, B> = { ... }`.
-        let type_params = self.parse_decl_type_params("type")?;
+        let type_params = self.parse_decl_type_params(&name)?;
         match self.peek() {
             Token::Eq => self.pos += 1,
             t => {
@@ -172,42 +173,6 @@ impl<'a> Parser<'a> {
         })
     }
 
-    /// The optional `<A, B>` type-parameter list of a `type` /
-    /// `interface` declaration (`what` names it in errors).
-    fn parse_decl_type_params(&mut self, what: &str) -> Result<Vec<String>, String> {
-        let mut type_params: Vec<String> = Vec::new();
-        if !matches!(self.peek(), Token::Lt) {
-            return Ok(type_params);
-        }
-        self.pos += 1;
-        while !matches!(self.peek(), Token::Gt) {
-            match self.peek() {
-                Token::Ident(n) => {
-                    type_params.push(n.clone());
-                    self.pos += 1;
-                }
-                t => {
-                    return Err(format!(
-                        "expected type-parameter name in {what}<...>, got {t:?} at {}",
-                        self.at()
-                    ));
-                }
-            }
-            match self.peek() {
-                Token::Comma => self.pos += 1,
-                Token::Gt => break,
-                t => {
-                    return Err(format!(
-                        "expected `,` or `>` in {what} type params, got {t:?} at {}",
-                        self.at()
-                    ));
-                }
-            }
-        }
-        self.pos += 1;
-        Ok(type_params)
-    }
-
     /// The members of a declaration body, up to (not consuming) its
     /// `}`. A member ends at `,`, `;` or a line break (TS §3.9: the
     /// separator of a type member list is optional before a newline).
@@ -252,8 +217,9 @@ impl<'a> Parser<'a> {
             }
         };
         self.pos += 1;
-        if matches!(self.peek(), Token::LParen) {
-            return Ok((PropKey::from(name), self.parse_method_shape_ann()?));
+        if matches!(self.peek(), Token::LParen | Token::Lt) {
+            let ann = self.with_fn_type_params(Self::parse_method_shape_ann)?;
+            return Ok((PropKey::from(name), ann));
         }
         // V3-18 wedge — optional field `field?: T` in a `type X = {...}`
         // declaration. Same modeling as the inline-obj path: optional
@@ -267,8 +233,8 @@ impl<'a> Parser<'a> {
         }
         // `m?(p: T): R` — an optional method is an optional member of
         // the method's fn type
-        if optional && matches!(self.peek(), Token::LParen) {
-            let ann = self.parse_method_shape_ann()?;
+        if optional && matches!(self.peek(), Token::LParen | Token::Lt) {
+            let ann = self.with_fn_type_params(Self::parse_method_shape_ann)?;
             return Ok((PropKey::from(name), format!("__nullable({ann})")));
         }
         match self.peek() {

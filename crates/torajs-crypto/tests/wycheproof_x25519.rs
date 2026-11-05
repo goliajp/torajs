@@ -6,7 +6,7 @@
 mod json;
 
 use json::{Json, unhex};
-use torajs_crypto::x25519::{KEY_LEN, LowOrderPoint, SecretKey, x25519};
+use torajs_crypto::x25519::{KEY_LEN, LowOrderPoint, PublicKey, SecretKey, x25519};
 
 fn load(name: &str) -> Json {
     let path = format!("{}/tests/data/{name}", env!("CARGO_MANIFEST_DIR"));
@@ -38,7 +38,7 @@ fn x25519_vectors() {
                 .any(|f| f.str() == "ZeroSharedSecret");
             let got = x25519(&private, &public);
             let via_key = SecretKey::from_bytes(private)
-                .agree(&public)
+                .agree(&PublicKey::from(public))
                 .map(|s| *s.as_bytes());
             assert_eq!(got, via_key, "#{id}: x25519 and SecretKey::agree differ");
             match (t.get("result").str(), zero) {

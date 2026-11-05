@@ -15,14 +15,16 @@ impl Hoist {
     pub(super) fn function(
         &mut self,
         ast: &mut Ast,
-        tparams: &[String],
+        tparams: &mut [String],
         params: &mut [Param],
         ret: &mut Option<String>,
         body: &mut Vec<Stmt>,
         env: &Env,
     ) {
+        let respelled = self.respell_captured(tparams, env);
         let mut outer = env.under_tparams(tparams);
-        let named = self.name_decls(&[&mut *body], &outer);
+        outer.names.extend(respelled);
+        let named = self.name_decls(ast, &[&mut *body], &outer);
         let mut sig = self.signature_env(&outer, &named);
         sig.values = outer.values.params(
             &ast.exprs,
@@ -43,15 +45,51 @@ impl Hoist {
 
     /// The type names of the body's scope, with every name the outside
     /// already declares (an outer nested declaration, a type
-    /// parameter, a top-level type) read as the outside's.
+    /// parameter, a top-level type) read as the outside's, and so the
+    /// defaults of a declaration the outside has in scope.
     fn signature_env(&self, outer: &Env, inner: &Env) -> Env {
-        let mut names = inner.names.clone();
-        names.retain(|n, _| !outer.tparams.contains(n) && !self.top.contains(n));
-        names.extend(outer.names.iter().map(|(k, v)| (k.clone(), v.clone())));
-        Env {
-            names,
-            values: outer.values.clone(),
-            ..inner.clone()
+        let mut sig = inner.clone();
+        sig.names
+            .retain(|n, _| !outer.tparams.contains_key(n) && !self.top.contains(n));
+        sig.names
+            .extend(outer.names.iter().map(|(k, v)| (k.clone(), v.clone())));
+        (sig.defaults).extend(outer.defaults.iter().map(|(k, v)| (k.clone(), v.clone())));
+        sig.values = outer.values.clone();
+        sig
+    }
+
+    /// A type parameter that a default in scope names gets a name of
+    /// its own, in its list and wherever it is read, so a default
+    /// written into an annotation keeps meaning what it names where it
+    /// is declared (`class Box<T = Item>` read in `function g<Item>()`
+    /// is a `Box<Item>` of the outer `Item`). The renames, source name
+    /// to new name.
+    fn respell_captured(&mut self, tparams: &mut [String], env: &Env) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        for t in tparams.iter_mut() {
+            if env.default_names(t) {
+                let fresh = self.fresh_tparam(t, env);
+                out.push((std::mem::replace(t, fresh.clone()), fresh));
+            }
+        }
+        out
+    }
+
+    /// A type parameter's new name: word characters only, as the
+    /// specialization of a generic body replaces whole words. It names
+    /// nothing `env` sees, so it does not take over an outer type
+    /// parameter or declaration the body reads under that spelling.
+    fn fresh_tparam(&mut self, name: &str, env: &Env) -> String {
+        let mut n = 1usize;
+        loop {
+            let cand = format!("{name}__tparam{n}");
+            let seen = env.names.contains_key(&cand)
+                || env.tparams.contains_key(&cand)
+                || env.defaults.contains_key(&cand);
+            if !seen && self.taken.insert(cand.clone()) {
+                return cand;
+            }
+            n += 1;
         }
     }
 

@@ -16,15 +16,15 @@ use crate::ssa_lower_stmt_break_continue::LabelFrame;
 pub(crate) struct LowerCtx<'a> {
     pub(crate) f: &'a mut ssa::Function,
     pub(crate) ast: &'a Ast,
-    pub(crate) fn_table: &'a HashMap<String, FuncId>,
+    pub(crate) fn_table: &'a crate::ssa::id_hash::HashMap<String, FuncId>,
     /// FuncId → return type, populated in pass 1 of `lower`. Lets call-site
     /// lowering pick the right SSA result type even when the callee hasn't
     /// been body-lowered yet (forward refs, mutual recursion, bool returns).
-    pub(crate) signatures: &'a HashMap<FuncId, Type>,
+    pub(crate) signatures: &'a crate::ssa::id_hash::HashMap<FuncId, Type>,
     /// FuncId → SigId for every user FnDecl, populated in pass 1. Used by
     /// `let f = global_fn` to allocate the right FnSig slot type and by
     /// `FnAddr(fid)` to type its result. M2 Phase B Stage 4.
-    pub(crate) fn_sig_ids: &'a HashMap<FuncId, ssa::SigId>,
+    pub(crate) fn_sig_ids: &'a crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
     /// S3.8 — FuncId → sig-aligned Number/Bool literal defaults (Pass
     /// 1). The direct-call terminal routes an Any actual through the
     /// or_default kernel at these positions (§10.2.11 runtime

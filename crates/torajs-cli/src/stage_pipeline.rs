@@ -174,9 +174,10 @@ fn pipeline(run: &Run, requests: &std::collections::HashSet<String>) -> ExitCode
         }
         return ExitCode::SUCCESS;
     }
-
-    if matches!(stage, Stage::Ssa) {
-        ssa_lower::lower_with_arity(&ast, &artifacts, Arm64::FACTS).print();
-    }
+    let facts = match crate::target_cpu::host(Arm64::FACTS) {
+        Ok(f) => f,
+        Err(code) => return code,
+    };
+    ssa_lower::lower_with_arity(&ast, &artifacts, facts).print();
     ExitCode::SUCCESS
 }

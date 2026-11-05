@@ -8,7 +8,7 @@
 //! Declared only for a program that calls it, as every declaration
 //! takes a module function index that later symbol names spell.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{FuncId, InstKind, Module, Operand, Type};

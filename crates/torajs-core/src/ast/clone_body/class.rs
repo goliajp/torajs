@@ -25,8 +25,8 @@ impl BodyCloner<'_> {
         // RFC 20260921 — MINT, never copy: the clone is a second
         // declaration, and sharing the source's id would trade a name
         // collision for an id collision (the very thing the id exists
-        // to rule out). The side-table rows keyed by the source id are
-        // not copied with it — a cloned class re-registers its own.
+        // to rule out). The computed-member rows keyed by the source id
+        // are not copied with it — a cloned class re-registers its own.
         let decl_id = self.ast.mint_class_decl_id();
         // a `declare` field is marked by its declaration, so the clone's
         // fields keep the source's marks under the new id
@@ -36,6 +36,16 @@ impl BodyCloner<'_> {
             .map(|(_, f)| (decl_id, f.clone()))
             .collect();
         declared.extend(marks);
+        // the declaration's own records are the clone's as well: its
+        // type parameters, and the heritage arguments the hoist of the
+        // nested classes publishes under the name each class ends up with
+        let tables = &mut self.ast.decl_type_params;
+        if let Some(params) = tables.classes.get(src_id).cloned() {
+            tables.classes.insert(decl_id, params);
+        }
+        if let Some(args) = tables.heritage.get(src_id).cloned() {
+            tables.heritage.insert(decl_id, args);
+        }
         // The body was copied verbatim, member names included, so this
         // clone declares the SAME `__ccm_<n>__` sentinels the source
         // did — register it as a second owner of each, or pass 3 would
@@ -100,5 +110,38 @@ impl BodyCloner<'_> {
             accessor_kind: m.accessor_kind,
             span: m.span,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::ast::Stmt;
+
+    #[test]
+    fn a_cloned_class_keeps_its_parameters_and_heritage() {
+        let src = "class P<T = number> { v!: T }\n\
+                   function f() { class D<U = string> extends P { w!: U } }";
+        let tokens = crate::lexer::tokenize(src).expect("lex");
+        let mut ast = crate::parser::parse(src, &tokens).expect("parse");
+        crate::ast::resolve_type_decls(&mut ast).expect("type decls");
+        let body = ast.stmts.iter().find_map(|s| match s {
+            Stmt::FnDecl { name, body, .. } if name == "f" => Some(body.clone()),
+            _ => None,
+        });
+        let body = body.expect("f");
+        let cloned = super::super::BodyCloner::new(&mut ast).clone_stmts(&body);
+        let id = |s: &Stmt| match s {
+            Stmt::ClassDecl { decl_id, .. } => *decl_id,
+            _ => panic!("not a class"),
+        };
+        let (src_id, clone_id) = (id(&body[0]), id(&cloned[0]));
+        assert_ne!(src_id, clone_id);
+        let tables = &ast.decl_type_params;
+        assert_eq!(
+            tables.heritage.get(&clone_id),
+            Some(&vec!["number".to_string()])
+        );
+        assert_eq!(tables.classes.get(&clone_id), tables.classes.get(&src_id));
+        assert!(tables.classes.contains_key(&clone_id));
     }
 }

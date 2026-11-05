@@ -1,0 +1,3 @@
+# the row is taken from argv too, so the split cannot be folded at
+# compile time
+args = "100000 alpha,beta,gamma,delta,epsilon,zeta"

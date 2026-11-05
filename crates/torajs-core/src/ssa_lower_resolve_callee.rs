@@ -99,7 +99,7 @@ impl<'a> LowerCtx<'a> {
                     };
                 }
                 /* v0.3 #1 — fs.<method>. */
-                let is_fs = matches!(self.ast.get_expr(*obj), Expr::Ident(n) if crate::modules::load_builtin::namespace_spelling(n) == "fs");
+                let is_fs = matches!(self.ast.get_expr(*obj), Expr::Ident(n) if crate::modules::load_builtin::builtin_namespace(n) == Some("fs"));
                 if is_fs {
                     return match name.as_str() {
                         "readFileSync" => self.intrinsics.fs_read_file_sync,
@@ -109,6 +109,10 @@ impl<'a> LowerCtx<'a> {
                         "unlinkSync" => self.intrinsics.fs_unlink_sync,
                         "mkdirSync" => self.intrinsics.fs_mkdir_sync,
                         "readdirSync" => self.intrinsics.fs_readdir_sync,
+                        "accessErrno" => self.fn_table[crate::ssa_lower_intrinsics_fs::ACCESS],
+                        "errnoCode" => self.fn_table[crate::ssa_lower_intrinsics_fs::ERRNO_CODE],
+                        "errnoText" => self.fn_table[crate::ssa_lower_intrinsics_fs::ERRNO_TEXT],
+                        "inspectStr" => self.fn_table[crate::ssa_lower_intrinsics_fs::INSPECT_STR],
                         other => panic!("ssa-lower: unknown fs method `{other}`"),
                     };
                 }

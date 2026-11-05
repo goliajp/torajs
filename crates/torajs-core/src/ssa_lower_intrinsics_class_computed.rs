@@ -20,7 +20,7 @@
 //!   computed field after its key, and an ordinary closure carries that
 //!   name as an own property rather than on its layout.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

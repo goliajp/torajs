@@ -8,7 +8,7 @@
 //! the rotation-255 rule — the `any_substrate` declare fn is a
 //! no-growth debt item.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

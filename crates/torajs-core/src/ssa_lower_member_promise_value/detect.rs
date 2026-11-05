@@ -49,7 +49,7 @@ fn detect_promise_returning_call(ctx: &LowerCtx<'_>, callee: ExprId) -> bool {
             ) && matches!(
                 ctx.ast.get_expr(*ns_id),
                 Expr::Ident(ns)
-                                if crate::modules::load_builtin::namespace_spelling(ns) == "fs_promises"
+                                if crate::modules::load_builtin::builtin_namespace(ns) == Some("fs_promises")
             )
     );
     let bun_file_text = matches!(

@@ -6,7 +6,7 @@
 //! value not of the slot's type records a pending TypeError, so each
 //! call is followed by the lowering's throw check.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

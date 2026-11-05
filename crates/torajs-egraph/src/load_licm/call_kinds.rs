@@ -11,8 +11,9 @@ use crate::interval::elem_header::{HEADER_WRITE_CALLS, NO_USER_CODE_CALLS};
 /// The pop's length-lock raiser reads the flags and length, and at
 /// most deletes shadow entries inside the props dynobj; it writes no
 /// header word. The `any[]` pair reads run a getter only on an accessor
-/// or hole index, which a tracked array never has, and otherwise
-/// write at most the slot they read. They hold that only while the
+/// or hole index, which a tracked array has only once it counts as
+/// leaked (born with slot holes, or handed to a leaking kernel), and
+/// otherwise write at most the slot they read. They hold that only while the
 /// keyed reads answer undefined past the length without asking the
 /// prototype, as `__torajs_arr_push_any` calls no inherited indexed
 /// setter: once either walks the chain it can hand the array to user

@@ -69,6 +69,9 @@ pub(super) fn parse_keyword(s: &str, aliases: &HashMap<String, Type>) -> Type {
         "weakset" | "WeakSet" => Type::WeakSet,
         other => match aliases.get(other) {
             Some(ty) => *ty,
+            // a generic function type's parameter: the slot holds one
+            // function serving every instantiation
+            None if crate::type_ann_fnsig::is_generic_fn_type_param(other) => Type::Any,
             None => panic!("ssa-lower: unsupported type annotation `{other}`"),
         },
     }

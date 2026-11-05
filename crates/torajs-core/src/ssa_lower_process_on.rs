@@ -28,7 +28,7 @@
 //! Lives outside `ssa_lower.rs` so the file-size known-debt #1
 //! god-file doesn't grow on this substrate step.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::{Expr, ExprId};
 use crate::modules::load_builtin::is_process;

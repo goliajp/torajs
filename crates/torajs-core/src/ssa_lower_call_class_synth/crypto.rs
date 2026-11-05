@@ -9,7 +9,7 @@
 //! their symbol names, so an unconditional one would rename symbols in
 //! programs that never touch `crypto`.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::ExprId;
 use crate::ssa::{FuncId, InstKind, Module, Operand, Type};

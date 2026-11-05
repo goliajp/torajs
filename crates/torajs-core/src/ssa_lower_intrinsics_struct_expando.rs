@@ -17,7 +17,7 @@
 //! only its enumerable twin is new, and it lands here rather than
 //! beside it because that declare fn is registered known debt.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

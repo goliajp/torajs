@@ -72,6 +72,17 @@ pub unsafe fn unlink(path: *const u8) -> Result<(), Errno> {
     decode(raw).map(|_| ())
 }
 
+/// `access(path, mode) -> Ok(()) | Err(errno)`, as `faccessat` against
+/// the working directory with no flags.
+///
+/// # Safety
+///
+/// `path` must point to a NUL-terminated C string.
+pub unsafe fn access(path: *const u8, mode: i32) -> Result<(), Errno> {
+    let raw = unsafe { syscall3(SYS_FACCESSAT, AT_FDCWD as i64, path as i64, mode as i64) };
+    decode(raw).map(|_| ())
+}
+
 /// `rmdir(path) -> Ok(()) | Err(errno)`.
 ///
 /// # Safety

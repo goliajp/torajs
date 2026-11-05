@@ -44,6 +44,7 @@ use crate::ast::{Ast, Expr, ExprId, PropKey};
 use crate::check::{Checker, Type, resolve_class_ref};
 use crate::check_assignable::is_assignable_to_resolved;
 use crate::check_stmt_let_decl_destr_lane::pick_ary_destr_lane;
+use crate::check_type_of_call_generic_ident::context::type_of_in;
 
 mod const_lifted;
 mod index_target;
@@ -195,9 +196,8 @@ pub(crate) fn check_member(
         return Err(format!("no field `{field}` on type {obj_ty:?}"));
     };
     let field_ty = field_ty.clone();
-    // V3-06 — `this.kids = []` in a class constructor: bare empty
-    // array literal gets its element type from the field's declared
-    // array type.
+    // V3-06 — `this.kids = []` in a class constructor: a bare empty array
+    // literal gets its element type from the field's declared array type.
     if matches!(ast.get_expr(value), Expr::Array(els) if els.is_empty())
         && matches!(
             resolve_class_ref(
@@ -212,7 +212,7 @@ pub(crate) fn check_member(
         return Ok(field_ty);
     }
     twin_field::bind_twin_call(checker, ast, &field_ty, value);
-    let value_ty = checker.type_of(ast, value)?;
+    let value_ty = type_of_in(checker, ast, value, &field_ty)?;
     let value_ty =
         crate::check_assignable::in_declared_order(checker, ast, &field_ty, value, value_ty);
     // RFC 20260714-dstr-residual blade 3, field-store face (rotation

@@ -114,8 +114,9 @@ finreg_subclass_super fn_computed_name_define fn_name_str fn_print_outer fn_sour
 fnprops_bind_cell fnprops_cell fnprops_get_tag fnprops_get_value fnsig_to_primitive_str \
 fnsig_to_str \
 frame_await_direct frame_await_promise frame_cancelled frame_release_links frame_result_alloc \
-frame_return frame_throw frame_trace_links frame_unwind fs_append_file_sync fs_exists_sync \
-fs_mkdir_sync fs_read_file_sync fs_readdir_sync fs_size_sync fs_unlink_sync fs_write_file_sync \
+frame_return frame_throw frame_trace_links frame_unwind fs_access_errno fs_append_file_sync \
+fs_errno_code fs_errno_text fs_exists_sync fs_inspect_str fs_mkdir_sync fs_read_file_sync \
+fs_readdir_sync fs_size_sync fs_unlink_sync fs_write_file_sync \
 function_subclass_alloc generic_tag_match genfn_proto get_builtin_prototype global_ident_get \
 global_ident_typeof globalthis_object heap_nullish_check host_jobs_run_until_idle i64_to_str \
 in_op_any_num instanceof_builtin_proto instanceof_class_any_tag instanceof_dynamic \
@@ -176,7 +177,7 @@ regex_subclass_super regex_subclass_super_flags regex_test regex_to_string \
 regexp_drop_if_coerced regexp_escape_any regexp_from_any register_native_error script_preflight \
 set_create set_difference set_intersection set_is_disjoint_from set_is_subset_of \
 set_is_superset_of set_print_outer set_relation_setlike set_setop_setlike set_subclass_alloc \
-set_subclass_super set_symmetric_difference set_union split_iter_init split_iter_next str_alloc \
+set_subclass_super set_symmetric_difference set_union split_iter_init split_iter_next split_part_concat_lit str_alloc \
 str_alloc_capacity str_anchor str_append str_append_lit str_append_substr str_at str_big \
 str_blink str_bold str_char_at str_char_code_at str_code_point_at str_concat str_concat_f64 \
 str_concat_i64 str_concat_lit str_drop str_ends_with str_ends_with_from str_entries str_eq \

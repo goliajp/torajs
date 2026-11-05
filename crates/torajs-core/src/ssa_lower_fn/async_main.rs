@@ -11,7 +11,7 @@
 //! the exit are the ones a module without top-level await runs), with
 //! the exit code from `torajs-promise` `module_await`.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::Ast;
 use crate::ssa::{FuncId, InstKind, Module, Type};

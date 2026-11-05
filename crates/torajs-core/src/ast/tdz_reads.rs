@@ -69,11 +69,13 @@
 //!     APPEND declarations (`synthesize_forwarders` extends
 //!     `ast.stmts` with `__forward_*` lets whose readers were written
 //!     earlier), so relative position stops meaning source position
-//!     for those. Every such name is `__`-prefixed and user code
-//!     cannot spell one, so the prefix is dropped where the
-//!     declarations are collected — which is the only place a name
-//!     can enter the wanted set, so no synthesized READ can be marked
-//!     either.
+//!     for those. A name enters the wanted set only where the
+//!     declarations are collected, and only when the program spelled
+//!     it (`is_program_binding`), so no synthesized READ can be marked
+//!     either. The module resolver's `__m<k>_<name>` is not one: it
+//!     is a module's own binding renamed where it lands, in its
+//!     module's place, and a namespace object built ahead of it reads
+//!     it exactly as it reads the unrenamed ones.
 //!   - **A name declared anywhere inside the reading statement is
 //!     skipped.** `{ let a = 1; console.log(a) }` reads the inner
 //!     binding, not the top-level one. Rather than track block scopes,
@@ -102,6 +104,7 @@ mod descend;
 mod var_early;
 
 use super::desugar_with::walk::{expr_children, stmt_children_ref, stmt_exprs};
+use super::source_dunder_idents::is_program_binding;
 use super::{Ast, Expr, ExprId, Stmt};
 pub(super) use bound_names::collect_bound_names;
 use descend::descend_lists;
@@ -172,7 +175,7 @@ fn mark_list(ast: &Ast, flat: &[&Stmt], marks: &mut HashSet<ExprId>) {
             mutable,
             ..
         } = s
-            && !name.starts_with("__")
+            && is_program_binding(ast, name)
             && !ast.var_without_dead_zone(name, *init)
             && decl_at.insert(name.as_str(), i).is_none()
             && *mutable

@@ -49,7 +49,7 @@ impl SyncBodies {
         ast: &Ast,
         names: &mut Vec<&String>,
         module: &mut Module,
-        fn_table: &mut HashMap<String, FuncId>,
+        fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
     ) -> Self {
         let sync = never_await(ast, names);
         names.retain(|n| !sync.contains(n.as_str()));

@@ -20,7 +20,7 @@
 //!   pointer and returns the lossless sum.
 //! - `math_random() -> f64` — Math.random, [0, 1).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

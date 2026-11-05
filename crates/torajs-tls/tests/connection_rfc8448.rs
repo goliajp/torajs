@@ -18,9 +18,11 @@ mod flight;
 use common::hex;
 use conn::{CPU, drain, feed, feed_in, read_all, write};
 use flight::{AcceptAll, NOW, server_messages, trace_config, trace_flight, trace_hello};
-use torajs_tls::client::{ClientConfig, Connection, ServerCheck};
+use torajs_crypto::sha2::Sha384;
+use torajs_tls::client::{ClientConfig, Connection, ServerCheck, ServerFlight, ServerHelloMessage};
+use torajs_tls::key_schedule::Transcript;
 use torajs_tls::record::HEADER_LEN;
-use torajs_tls::{CipherSuite, Error, MIN_BUFFER_LEN};
+use torajs_tls::{CipherSuite, Error, MIN_BUFFER_LEN, NamedGroup};
 use torajs_x509::ServerName;
 
 include!("data/rfc8448_s3.rs");
@@ -30,9 +32,12 @@ include!("data/rfc8448_s3.rs");
 fn whole_trace(chunk: usize) {
     let (mut r, mut s) = (vec![0; MIN_BUFFER_LEN], vec![0; MIN_BUFFER_LEN]);
     let flight = trace_flight(trace_config(), AcceptAll, NOW);
-    let mut c = Connection::from_sha256_flight(flight, CPU, &mut r, &mut s).unwrap();
+    let mut c = Connection::from_flight(flight, CPU, &mut r, &mut s).unwrap();
     assert!(c.is_handshaking());
     assert_eq!(c.cipher_suite(), Some(CipherSuite::Aes128GcmSha256));
+    assert_eq!(c.key_exchange_group(), Some(NamedGroup::X25519));
+    assert!(!c.hello_retried());
+    assert_eq!(c.peer_record_size_limit(), None);
     assert_eq!(
         c.export_keying_material(b"label", b"", &mut [0; 32]),
         Err(Error::InvalidCall)
@@ -44,6 +49,8 @@ fn whole_trace(chunk: usize) {
     assert!(!c.is_handshaking());
     assert_eq!(drain(&mut c), hex(CLIENT_FINISHED_RECORD));
     assert_eq!(c.alpn(), None);
+    // the trace's EncryptedExtensions holds record_size_limit 2^14 + 1
+    assert_eq!(c.peer_record_size_limit(), Some(0x4001));
     check_exporter(&c);
 
     // the NewSessionTicket is checked and dropped
@@ -124,7 +131,7 @@ fn rfc8448_whole_connection_a_byte_at_a_time() {
 fn rfc8448_server_records_in_one_read() {
     let (mut r, mut s) = (vec![0; MIN_BUFFER_LEN], vec![0; MIN_BUFFER_LEN]);
     let flight = trace_flight(trace_config(), AcceptAll, NOW);
-    let mut c = Connection::from_sha256_flight(flight, CPU, &mut r, &mut s).unwrap();
+    let mut c = Connection::from_flight(flight, CPU, &mut r, &mut s).unwrap();
     let mut bytes = hex(SERVER_HS_RECORD);
     bytes.extend(hex(SERVER_NST_RECORD));
     bytes.extend(hex(SERVER_APPDATA_RECORD));
@@ -178,7 +185,7 @@ fn rfc8448_client_hello_and_server_hello() {
 fn buffers_must_hold_a_record() {
     let (mut r, mut s) = (vec![0; MIN_BUFFER_LEN - 1], vec![0; MIN_BUFFER_LEN]);
     let flight = trace_flight(trace_config(), AcceptAll, NOW);
-    let result = Connection::from_sha256_flight(flight, CPU, &mut r, &mut s);
+    let result = Connection::from_flight(flight, CPU, &mut r, &mut s);
     assert_eq!(result.err(), Some(Error::BufferTooSmall));
     let (mut r, mut s) = (vec![0; MIN_BUFFER_LEN], vec![0; MIN_BUFFER_LEN - 1]);
     let hello = trace_hello(trace_config());
@@ -204,8 +211,29 @@ fn a_flight_that_has_read_a_message_is_refused() {
     let mut flight = trace_flight(trace_config(), AcceptAll, NOW);
     let [encrypted_extensions, ..] = server_messages();
     let _ = flight.read(&encrypted_extensions).unwrap();
-    let result = Connection::from_sha256_flight(flight, CPU, &mut r, &mut s);
+    let result = Connection::from_flight(flight, CPU, &mut r, &mut s);
     assert_eq!(result.err(), Some(Error::InvalidCall));
+}
+
+/// `from_flight` takes a flight under either hash; this one is the
+/// trace's with `TLS_AES_256_GCM_SHA384` chosen instead.
+#[test]
+fn a_sha384_flight_is_taken_over() {
+    let mut payload = hex(SERVER_HELLO_PAYLOAD);
+    // type, length, version, random, empty session id, then the suite
+    assert_eq!(payload[38..41], [0, 0x13, 0x01]);
+    payload[40] = 0x02;
+    let ServerHelloMessage::ServerHello(sh) = ServerHelloMessage::parse(&payload).unwrap() else {
+        panic!("not a ServerHello");
+    };
+    let hello = trace_hello(trace_config());
+    let name = ServerName::try_from("server").unwrap();
+    let check = ServerCheck::new(AcceptAll, NOW).with_server_name(name);
+    let flight = ServerFlight::<Sha384, _>::new(&hello, &sh, Transcript::new(), check).unwrap();
+    let (mut r, mut s) = (vec![0; MIN_BUFFER_LEN], vec![0; MIN_BUFFER_LEN]);
+    let c = Connection::from_flight(flight, CPU, &mut r, &mut s).unwrap();
+    assert!(c.is_handshaking());
+    assert_eq!(c.cipher_suite(), Some(CipherSuite::Aes256GcmSha384));
 }
 
 #[test]

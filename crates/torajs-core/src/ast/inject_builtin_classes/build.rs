@@ -2,12 +2,8 @@
 //! §20.5.1 `class Error` and the §20.5.5 NativeError subclass shape,
 //! plus the two expression mints their ctors share.
 //!
-//! Split out of [`super`] verbatim in
-//! rotation 604. That file answers *which* classes a program gets and
-//! where they are spliced; this one answers *what one of them is
-//! made of*. It was 211 of the file's 500 lines, and the file was at
-//! the size limit exactly — the shadow test the same rotation had to
-//! widen had nowhere to go.
+//! [`super`] answers *which* classes a program gets and where they are
+//! spliced; this one answers *what one of them is made of*.
 
 use super::cause::{build_install_cause, build_options_param};
 use super::message::build_message_install;
@@ -23,9 +19,8 @@ use crate::ast::{Ast, ClassCtor, ClassMethod, Expr, ExprId, Param, Stmt, Visibil
 /// lowered to the `__torajs_error_to_string` runtime helper
 /// (ECMAScript §20.5.3.4 — the stack's first line uses the same
 /// format in every engine; an empty OR absent `message` yields just
-/// the name, which the old AST-level `=== ""` ternary couldn't see
-/// once absence became the sentinel — RFC
-/// 20260718-error-message-own-prop 刀 2).
+/// the name, which an AST-level `=== ""` ternary could not see once
+/// absence became the sentinel).
 pub(super) fn build_stack_concat(ast: &mut Ast) -> ExprId {
     let this = ast.add_expr(Expr::This);
     let callee = ast.add_expr(Expr::Ident("__torajs_error_stack".to_string()));
@@ -123,7 +118,7 @@ pub(super) fn build_error_class(ast: &mut Ast) -> Stmt {
         ],
     };
 
-    // RFC 20260718 刀 3 — `static isError(x)` (ES2025 §20.5.2.1)
+    // `static isError(x)` (ES2025 §20.5.2.1)
     // rides the ordinary static-method pipeline (desugar emits
     // `__sm_Error__isError`, class_globals reifies the own function
     // entry on `__class_Error`); the body is the runtime
@@ -227,4 +222,35 @@ pub(super) fn build_error_subclass(ast: &mut Ast, sub_name: &str) -> Stmt {
         methods: Vec::new(),
         static_methods: Vec::new(),
     }
+}
+
+/// The standard NativeError subclasses (spec §20.5.5). The two
+/// data-carrying subclasses whose ctors do NOT share the (message)
+/// shape — AggregateError (errors, message) §20.5.7 and
+/// SuppressedError (error, suppressed, message) §20.5.8 — ride
+/// `build_error_data_subclass` instead: this array's builder makes
+/// the one (message) shape only.
+pub(super) const ERROR_SUBCLASSES: [&str; 6] = [
+    "TypeError",
+    "RangeError",
+    "SyntaxError",
+    "ReferenceError",
+    "EvalError",
+    "URIError",
+];
+
+/// The data-carrying subclasses (§20.5.7 / §20.5.8): own params land
+/// as own `any` fields ahead of the shared optional message.
+pub(super) const DATA_SUBCLASSES: [(&str, &[&str]); 2] = [
+    ("AggregateError", &["errors"]),
+    ("SuppressedError", &["error", "suppressed"]),
+];
+
+/// A name this pass may inject as a class ahead of the whole program,
+/// so a module that does not bind it reads the injected class (or the
+/// program's own top-level `Error` hierarchy, which replaces it).
+pub(crate) fn names_error_class(name: &str) -> bool {
+    name == "Error"
+        || ERROR_SUBCLASSES.contains(&name)
+        || DATA_SUBCLASSES.iter().any(|(n, _)| *n == name)
 }

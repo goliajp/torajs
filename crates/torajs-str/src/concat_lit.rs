@@ -37,6 +37,9 @@ use crate::max_len::{raise_too_long, str_len_of};
 use crate::substr_methods::{substr_len, substr_offset, substr_parent};
 use torajs_rc::HeapHeader;
 
+mod one_unit;
+pub(crate) use one_unit::one_latin1_into;
+
 /// Fresh cell holding `side` and the literal, in the order `lit_first`
 /// says. `shared` says `side` is a whole Str heap block
 /// ([`Side::of_str`]), which a result past the longest Str answers
@@ -46,7 +49,13 @@ use torajs_rc::HeapHeader;
 ///
 /// `side` is readable for its code units.
 #[inline(always)]
-unsafe fn join_lit(side: Side, bits: u64, meta: u64, lit_first: bool, shared: bool) -> *mut u8 {
+pub(crate) unsafe fn join_lit(
+    side: Side,
+    bits: u64,
+    meta: u64,
+    lit_first: bool,
+    shared: bool,
+) -> *mut u8 {
     let lit_flags = lit_flags(meta);
     // a length within the largest pooled payload: neither the sum
     // below nor its byte count can wrap
@@ -220,10 +229,29 @@ pub unsafe extern "C" fn __torajs_substr_concat_lit_into(
     meta: u64,
     buf: *mut u8,
 ) -> *mut u8 {
-    if let Some(r) = unsafe { one_unit_into(v, bits, meta, buf) } {
-        return r;
+    unsafe {
+        let parent = substr_parent(v);
+        let flags = (*(parent as *const HeapHeader)).flags;
+        let src = parent.add(STR_DATA_OFF + substr_offset(v) as usize);
+        if let Some(r) = one_latin1_into(src, substr_len(v), flags, bits, meta, buf) {
+            return r;
+        }
+        side_lit_into(Side::of_view(v), bits, meta, buf)
     }
-    let side = unsafe { Side::of_view(v) };
+}
+
+/// `side + <literal>` written into the frame cell `buf` when the result
+/// is a pooled-size payload of one width, else a fresh heap cell: the
+/// part of [`__torajs_substr_concat_lit_into`] after its one-unit
+/// shortcut, for every borrowed side.
+///
+/// # Safety
+///
+/// `side` is readable for its code units; `bits` / `meta` describe a
+/// literal as the module doc lays out; `buf` is 8-aligned with room for
+/// the header and [`STR_POOL_PAYLOAD`] bytes.
+#[inline(always)]
+pub(crate) unsafe fn side_lit_into(side: Side, bits: u64, meta: u64, buf: *mut u8) -> *mut u8 {
     let lit_flags = lit_flags(meta);
     // a length within the payload first, so the byte sum cannot wrap
     if (side.flags ^ lit_flags) & STR_FLAG_IS_LATIN1 == 0 && side.len <= STR_POOL_PAYLOAD {
@@ -244,47 +272,6 @@ pub unsafe extern "C" fn __torajs_substr_concat_lit_into(
         }
     }
     unsafe { join_lit(side, bits, meta, false, false) }
-}
-
-/// The low byte of `meta` for a literal of one Latin-1 code unit. That
-/// byte holds the length field and the width flag and nothing else, so
-/// one compare of it picks the shape out.
-const ONE_LATIN1: u8 = (1 << LIT_META_LEN_SHIFT | STR_FLAG_IS_LATIN1 as u32) as u8;
-const _: () = assert!(
-    (LIT_META_LEN_MASK << LIT_META_LEN_SHIFT | STR_FLAG_IS_LATIN1 as u32) >> 8 == 0
-        && STR_FLAG_IS_ASCII > 0xFF
-);
-
-/// [`__torajs_substr_concat_lit_into`] for its commonest shape, one
-/// Latin-1 code unit after a Latin-1 view shorter than the payload
-/// bound (a field and its separator): both widths are known, so the
-/// view's offset needs no scaling, the header no width select, and
-/// the literal lands with one byte store. `None` for anything else.
-///
-/// # Safety
-///
-/// Same contract as [`__torajs_substr_concat_lit_into`].
-#[inline(always)]
-unsafe fn one_unit_into(v: *const u8, bits: u64, meta: u64, buf: *mut u8) -> Option<*mut u8> {
-    unsafe {
-        let parent = substr_parent(v);
-        let flags = (*(parent as *const HeapHeader)).flags;
-        let len = substr_len(v);
-        if meta as u8 != ONE_LATIN1
-            || flags & STR_FLAG_IS_LATIN1 == 0
-            || len >= u64::from(STR_POOL_PAYLOAD)
-        {
-            return None;
-        }
-        let len = len as usize;
-        let src = parent.add(STR_DATA_OFF + substr_offset(v) as usize);
-        let ascii = flags & lit_flags(meta) & STR_FLAG_IS_ASCII;
-        stack_cell(buf, len as u32 + 1, true, ascii);
-        let dst = buf.add(STR_DATA_OFF);
-        copy_short(dst, src, len);
-        dst.add(len).write(bits as u8);
-        Some(buf)
-    }
 }
 
 #[cfg(test)]

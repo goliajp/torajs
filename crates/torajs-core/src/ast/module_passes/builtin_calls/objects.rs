@@ -7,6 +7,10 @@
 //! posix }`), and may carry an accessor that returns the object itself
 //! (`get posix() { return __path; }`). A method call through it, sealed,
 //! is a direct call of the function its field holds.
+//!
+//! A field may also hold another object of a built-in module's own
+//! source (`fs.promises`, `fs.constants`); a read of it, sealed, reads
+//! that object's binding.
 
 use super::{Shape, Target, in_builtin};
 use crate::ast::{Ast, Expr, ExprId, PropKey, Stmt, top_ref_frames};
@@ -18,6 +22,11 @@ use std::ops::Range;
 pub(super) struct Object {
     /// Field name → the wrapper it holds.
     pub(super) fields: HashMap<String, String>,
+    /// Field name → the built-in module's own object it holds
+    /// (`fs.promises`, `fs.constants`).
+    pub(super) nested: HashMap<String, String>,
+    /// Every field the literal itself defines, a wrapper or not.
+    pub(super) own: HashSet<String>,
     /// Whether nothing but a member call or read can reach the object,
     /// so a field still holds its wrapper whenever it is called.
     pub(super) sealed: bool,
@@ -40,17 +49,8 @@ pub(super) fn objects(
     builtin_exprs: &[Range<usize>],
 ) -> HashMap<String, Object> {
     let callable = |n: &String| wrappers.contains_key(n) || fns.contains(n);
-    let consts: HashSet<&String> = (ast.stmts.iter())
-        .filter_map(|s| match s {
-            Stmt::LetDecl {
-                name,
-                mutable: false,
-                is_var: false,
-                ..
-            } => Some(name),
-            _ => None,
-        })
-        .collect();
+    let consts = consts(ast);
+    let module_objects = module_objects(ast, builtin_exprs);
     let mut out = HashMap::new();
     for s in &ast.stmts {
         let Stmt::LetDecl {
@@ -71,6 +71,7 @@ pub(super) fn objects(
             continue;
         }
         let (mut held, mut plain, mut pure) = (HashMap::new(), true, true);
+        let (mut nested, mut own) = (HashMap::new(), HashSet::new());
         let (mut self_props, mut self_sites) = (Vec::new(), Vec::new());
         for (key, v) in fields {
             if !exotic && let Some((prop, site)) = self_getter(ast, key, *v, name) {
@@ -88,22 +89,32 @@ pub(super) fn objects(
             // is not a data property of that name
             let key = key.as_str().filter(|k| exotic || !k.starts_with("__"));
             plain &= key.is_some() && value.is_some();
+            own.extend(key.map(str::to_string));
             // a later field of the same name is the one the object holds
             match (key, value) {
                 (Some(k), Some(n)) if callable(n) => {
                     held.insert(k.to_string(), n.clone());
+                    nested.remove(k);
+                }
+                (Some(k), Some(n)) if module_objects.contains(n) => {
+                    nested.insert(k.to_string(), n.clone());
+                    held.remove(k);
                 }
                 (Some(k), _) => {
                     held.remove(k);
+                    nested.remove(k);
                 }
                 _ => {}
             }
         }
         // an accessor's property is not the data field of that name
         held.retain(|k, _| !self_props.contains(k));
+        nested.retain(|k, _| !self_props.contains(k));
         if !held.is_empty() {
             let obj = Object {
                 fields: held,
+                nested,
+                own,
                 sealed: plain,
                 pure,
                 self_props,
@@ -113,6 +124,68 @@ pub(super) fn objects(
         }
     }
     out
+}
+
+/// Every top-level `const` name.
+fn consts(ast: &Ast) -> HashSet<&String> {
+    (ast.stmts.iter())
+        .filter_map(|s| match s {
+            Stmt::LetDecl {
+                name,
+                mutable: false,
+                is_var: false,
+                ..
+            } => Some(name),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The objects a built-in module's own source built, which one of them
+/// may hold as a field (`fs.promises`), and every `const` bound to one
+/// of them after its declaration: a second default import of a module
+/// binds its object this way, whichever importer the module loaded for
+/// first.
+fn module_objects<'a>(ast: &'a Ast, builtin_exprs: &[Range<usize>]) -> HashSet<&'a String> {
+    let mut out = HashSet::new();
+    for s in &ast.stmts {
+        let Stmt::LetDecl {
+            name,
+            init,
+            mutable: false,
+            is_var: false,
+            ..
+        } = s
+        else {
+            continue;
+        };
+        let held = match ast.get_expr(*init) {
+            Expr::ObjectLit { .. } => in_builtin(builtin_exprs, *init),
+            Expr::Ident(n) => out.contains(n),
+            _ => false,
+        };
+        if held {
+            out.insert(name);
+        }
+    }
+    out
+}
+
+/// The `const`s [`module_objects`] holds that only alias another of
+/// them: reading an object already initialized, evaluating one does
+/// nothing, so one nothing reads can go.
+pub(super) fn module_aliases(ast: &Ast, builtin_exprs: &[Range<usize>]) -> HashSet<String> {
+    let held = module_objects(ast, builtin_exprs);
+    (ast.stmts.iter())
+        .filter_map(|s| match s {
+            Stmt::LetDecl { name, init, .. }
+                if held.contains(name) && matches!(ast.get_expr(*init), Expr::Ident(_)) =>
+            {
+                Some(name.clone())
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// Every top-level function, declared once, that a field of a top-level

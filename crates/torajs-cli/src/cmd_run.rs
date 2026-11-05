@@ -1,4 +1,4 @@
-//! `tr run` — AOT-with-cache. Mirrors `cmd_build`'s codegen + obj +
+//! `tr run` — AOT, no cache. Mirrors `cmd_build`'s codegen + obj +
 //! link path, materializes the binary to a unique temp file (pid +
 //! nanos), `exec`s it, and cleans up. Equivalent to
 //! `tr build X.ts -o /tmp/X && /tmp/X` with cleanup; the conformance
@@ -15,8 +15,7 @@ use crate::cmd_build_lower::{Front, lower_to_ssa};
 use crate::runtime_image::TORAJS_RUNTIME_IMAGE;
 use crate::util::rand_suffix;
 use torajs_codegen::isa::{Arm64, Isa};
-use torajs_link::format::MachO;
-use torajs_link::link_to_exec_with_archives;
+use torajs_link::format::{MachO, ObjectFormat};
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
     let (conditions, path, argv) = match split_args(args) {
@@ -35,7 +34,12 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Run),
     };
-    let ssa_module = match lower_to_ssa(path, &front, Arm64::FACTS) {
+    let facts = crate::target_cpu::facts(
+        Arm64::FACTS,
+        torajs_target::Isa::Aarch64,
+        torajs_target::Os::Darwin,
+    );
+    let ssa_module = match lower_to_ssa(path, &front, facts) {
         Ok(m) => m,
         Err(code) => return code,
     };
@@ -43,14 +47,14 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     // Phase 0 step 8b — egraph mid-end pass. Honors TORAJS_EGRAPH_OFF=1.
     let ssa_module = torajs_egraph::transform_module(ssa_module);
 
-    // runtime member symbols are not written: nothing in the run reads
-    // them (crash triage builds with `tr build --no-strip`), and leaving
-    // them out takes the per-member symbol listing and the whole member
-    // string table off every run
+    // the same link as `tr build`: unreachable runtime members are
+    // stripped, so a run copies, relocates and signs only what the
+    // program reaches; runtime member symbols are not written (crash
+    // triage builds with `tr build --no-strip`)
     let cfg =
-        build_link_config::<MachO, Arm64>(MachO, &ssa_module, TORAJS_RUNTIME_IMAGE, false, true);
+        build_link_config::<MachO, Arm64>(MachO, &ssa_module, TORAJS_RUNTIME_IMAGE, true, true);
 
-    let bytes = match link_to_exec_with_archives(&cfg) {
+    let bytes = match MachO::link_for_exit(cfg) {
         Ok(b) => b,
         Err(e) => {
             eprintln!("link error: {e:?}");

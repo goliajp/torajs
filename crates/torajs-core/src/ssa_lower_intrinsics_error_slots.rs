@@ -12,7 +12,7 @@
 //! declare fn is a registered known-debt function, so new intrinsics
 //! land beside it rather than inside it.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

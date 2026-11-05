@@ -26,17 +26,18 @@ pub(super) fn preds(func: &Function) -> Vec<Vec<BlockId>> {
 
 /// The loop's preheader: its single way in from outside when that is a
 /// plain jump, otherwise a new block every outside edge now goes
-/// through. `preds` (from [`preds`]) is kept up to date.
+/// through. `body` is the loop's blocks, sorted by id; `preds` (from
+/// [`preds`]) is kept up to date.
 pub(super) fn preheader(
     func: &mut Function,
     header: BlockId,
-    body: &HashSet<BlockId>,
+    body: &[BlockId],
     preds: &mut Vec<Vec<BlockId>>,
     stats: &mut LoadRereadStats,
 ) -> BlockId {
     let (outside, inside): (Vec<BlockId>, Vec<BlockId>) = preds[header.0 as usize]
         .iter()
-        .partition(|b| !body.contains(b));
+        .partition(|b| !super::plan::in_body(body, **b));
     if let [p] = outside.as_slice()
         && matches!(func.blocks[p.0 as usize].term, Terminator::Br(_))
     {
@@ -83,15 +84,15 @@ pub(super) fn succs(term: &Terminator) -> impl Iterator<Item = BlockId> + use<> 
 }
 
 /// Blocks reachable from `from`'s successors without passing through
-/// `header` (the next iteration starts there).
-fn reach(func: &Function, from: &[BlockId], header: BlockId) -> HashSet<BlockId> {
-    let mut seen: HashSet<BlockId> = HashSet::default();
+/// `header` (the next iteration starts there), marked by block id.
+fn reach(func: &Function, from: &[BlockId], header: BlockId) -> Vec<bool> {
+    let mut seen = vec![false; func.blocks.len()];
     let mut work: Vec<BlockId> = from
         .iter()
         .flat_map(|b| succs(&func.blocks[b.0 as usize].term))
         .collect();
     while let Some(b) = work.pop() {
-        if b == header || !seen.insert(b) {
+        if b == header || std::mem::replace(&mut seen[b.0 as usize], true) {
             continue;
         }
         work.extend(succs(&func.blocks[b.0 as usize].term));
@@ -102,16 +103,16 @@ fn reach(func: &Function, from: &[BlockId], header: BlockId) -> HashSet<BlockId>
 /// Per value of `reads`, the block of each of its uses (an
 /// instruction's operand or the terminator's), from one walk over the
 /// function.
-pub(super) fn use_blocks(
+pub(super) fn use_blocks<T>(
     func: &Function,
-    reads: &HashSet<ValueId>,
+    reads: &HashMap<ValueId, T>,
 ) -> HashMap<ValueId, Vec<BlockId>> {
     let mut uses: HashMap<ValueId, Vec<BlockId>> = HashMap::default();
     for (bi, block) in func.blocks.iter().enumerate() {
         let b = BlockId(bi as u32);
         for inst in &block.insts {
             torajs_core::ssa::visit_value_operands(&inst.kind, |v| {
-                if reads.contains(&v) {
+                if reads.contains_key(&v) {
                     uses.entry(v).or_default().push(b);
                 }
             });
@@ -121,7 +122,7 @@ pub(super) fn use_blocks(
             ..
         }
         | Terminator::Ret(Some(Operand::Value(v))) = &block.term
-            && reads.contains(v)
+            && reads.contains_key(v)
         {
             uses.entry(*v).or_default().push(b);
         }
@@ -145,7 +146,7 @@ pub(super) fn direct_reads(
     uses: &HashMap<ValueId, Vec<BlockId>>,
 ) -> HashSet<ValueId> {
     let kernel_blocks: Vec<BlockId> = rereads.keys().copied().collect();
-    let mut tainted_from: HashMap<BlockId, HashSet<BlockId>> = HashMap::default();
+    let mut tainted_from: HashMap<BlockId, Vec<bool>> = HashMap::default();
     let mut direct = HashSet::default();
     for (r, (d, i)) in reads {
         if rereads.get(d).is_some_and(|ks| ks.iter().any(|k| k > i)) {
@@ -158,13 +159,15 @@ pub(super) fn direct_reads(
                 let hit: Vec<BlockId> = kernel_blocks
                     .iter()
                     .copied()
-                    .filter(|k| after_def.contains(k))
+                    .filter(|k| after_def[k.0 as usize])
                     .collect();
                 let mut tainted = reach(func, &hit, header);
-                tainted.extend(hit);
+                for k in hit {
+                    tainted[k.0 as usize] = true;
+                }
                 tainted
             });
-            if us.iter().any(|u| u != d && tainted.contains(u)) {
+            if us.iter().any(|u| u != d && tainted[u.0 as usize]) {
                 continue;
             }
         }

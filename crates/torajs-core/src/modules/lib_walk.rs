@@ -17,7 +17,7 @@ use super::{
     queue_star_reexport,
 };
 
-mod defer_init;
+pub(super) mod defer_init;
 mod import_clause;
 mod side_effect;
 use import_clause::walk_import_clause;

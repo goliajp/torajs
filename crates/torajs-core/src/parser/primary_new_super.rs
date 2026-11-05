@@ -211,6 +211,7 @@ impl<'a> Parser<'a> {
                         self.at()
                     ));
                 }
+                self.raise_self_heritage_reads(&stmt);
                 let cls_name = match &stmt {
                     Stmt::ClassDecl { name, .. } => name.clone(),
                     _ => unreachable!(),

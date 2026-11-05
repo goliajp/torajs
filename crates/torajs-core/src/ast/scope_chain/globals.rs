@@ -43,8 +43,8 @@ pub(in crate::ast) fn shadowed_globals_by_arrow(
     out
 }
 
-/// The built-in global names (`fs`, `Math`, …) a top-level lexical or
-/// `var` declaration rebinds (`const fs = […]`, `var fs = […]`): the
+/// The built-in global names (`process`, `Math`, …) a top-level lexical
+/// or `var` declaration rebinds (`const process = […]`, `var process`): the
 /// program's own binding, which every function expression captures as
 /// it does any other top-level binding. A top-level function or class
 /// keeps its global home. A source file is a module, or CommonJS code

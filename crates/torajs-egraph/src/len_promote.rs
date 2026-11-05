@@ -99,6 +99,9 @@ fn promote_fn(
     // user code holding a leaked array may read or write its length at
     // any call, past the write-back this pass places only before calls
     let mut roots: Vec<ValueId> = classes.live.difference(&classes.leaked).copied().collect();
+    if roots.is_empty() {
+        return;
+    }
     roots.sort_by_key(|v| v.0);
     // a loop qualifies only by storing a root's length: a function that
     // stores none has nothing to promote

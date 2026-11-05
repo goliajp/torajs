@@ -1,0 +1,13 @@
+0 4 2 1
+true
+present
+true Error ENOENT: no such file or directory, access '/tmp/torajs_conf_builtin_fs_access_001_missing'
+ENOENT -2 access true
+code,path,syscall,errno
+ENOTDIR true
+EACCES -13
+through a value ENOENT
+resolved undefined
+true Error ENOENT: no such file or directory, access '/tmp/torajs_conf_builtin_fs_access_001_missing'
+ENOENT -2 access true
+code,path,syscall,errno

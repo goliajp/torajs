@@ -21,7 +21,7 @@
 //! literals, which no link fact can see; it calls the serializer
 //! directly.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::PropKey;
 use crate::check;

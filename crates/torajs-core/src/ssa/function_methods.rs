@@ -50,6 +50,14 @@ impl Function {
         id
     }
 
+    /// A parameter no one reads by name: a declaration's, whose body
+    /// the backend supplies.
+    pub fn add_unnamed_param(&mut self, ty: Type) -> ValueId {
+        let id = self.alloc_value(ty, None);
+        self.params.push(id);
+        id
+    }
+
     pub fn add_block(&mut self) -> BlockId {
         let id = BlockId(self.blocks.len() as u32);
         self.blocks.push(super::Block {
