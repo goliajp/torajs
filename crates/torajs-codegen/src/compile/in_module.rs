@@ -83,6 +83,9 @@ pub struct ModuleFacts {
     /// Which functions find a pinned field's words in the ISA's pin
     /// registers.
     pub(crate) pin: PinPlan,
+    /// `TargetFacts::jscvt` of the module: `FpToInt32` is one
+    /// `fjcvtzs`.
+    pub(crate) jscvt: bool,
 }
 
 impl ModuleFacts {
@@ -102,6 +105,7 @@ impl ModuleFacts {
             aligned8_syms: global_access::aligned8_syms(module),
             throw_reg: ThrowRegPlan::of(module),
             pin: PinPlan::of(module),
+            jscvt: module.target.jscvt,
         }
     }
 }

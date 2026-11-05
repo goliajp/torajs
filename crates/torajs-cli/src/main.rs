@@ -74,6 +74,7 @@ mod rtlinked;
 mod runtime_image;
 #[cfg(test)]
 mod str_split_ir_tests;
+mod target_cpu;
 mod usage;
 mod util;
 #[cfg(test)]
@@ -290,9 +291,10 @@ fn pipeline(
     if matches!(stage, Stage::Check) {
         return ExitCode::SUCCESS;
     }
-
-    if matches!(stage, Stage::Ssa) {
-        ssa_lower::lower_with_arity(&ast, &artifacts, Arm64::FACTS).print();
-    }
+    let facts = match target_cpu::host(Arm64::FACTS) {
+        Ok(f) => f,
+        Err(code) => return code,
+    };
+    ssa_lower::lower_with_arity(&ast, &artifacts, facts).print();
     ExitCode::SUCCESS
 }

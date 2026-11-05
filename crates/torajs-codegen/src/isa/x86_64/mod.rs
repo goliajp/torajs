@@ -191,6 +191,7 @@ impl Isa for X86_64 {
     const FACTS: TargetFacts = TargetFacts {
         pin_scalars: 0,
         fp_default_nan: false,
+        jscvt: false,
     };
 
     type Unsupported = Unsupported;

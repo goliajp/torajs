@@ -21,6 +21,7 @@
 //!     FMOV both directions (general ↔ FP), FCMP, SCVTF + FCVTZS.
 //!   - [`mem`]: loads + stores — LDR/STR imm12, LDR/STR register-
 //!     index, STP/LDP pre/post-index for prologue/epilogue.
+//!   - [`flags`]: ADDS (register).
 //!   - [`ctrl`]: control flow + immediate — RET, B/BL/BLR, B.cond,
 //!     CBZ/CBNZ, BRK, ADRP, CSET, the 4-bit `cond::*` table.
 //!   - [`simd`]: 128-bit Q-form loads / stores, ORR.16B, UMOV.
@@ -29,6 +30,7 @@
 //!     logical immediate that sets its bit.
 
 mod ctrl;
+mod flags;
 mod fp;
 mod int;
 mod mem;
@@ -39,6 +41,7 @@ pub use ctrl::{
     adrp, b_cond_imm19, b_imm26, bl_imm26, blr_reg, br_reg, brk_imm16, cb_w, cbnz_x, cbz_x, cond,
     csel_cond, cset_cond, csinc_cond, nop, ret, tbnz, tbz,
 };
+pub use flags::adds_reg;
 pub use fp::{
     add_v2d, addp_d_v2d, addv_b_v8b, cnt_v8b, cnt_v16b, dup_2d_x, fadd_d, fcmp_d, fcmp_d_zero,
     fcsel_d, fcvtzs_x_d, fdiv_d, fjcvtzs_w_d, fmov_d_from_x, fmov_x_from_d, fmul_d, fsub_d,

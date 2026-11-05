@@ -127,7 +127,7 @@ pub(super) fn try_emit(
     for &(reg, off) in saves {
         store(bytes, reg, off, true);
     }
-    super::inst::emit_plain(bytes, relocs, func, inst, alloc, &facts.fn_sigs);
+    super::inst::emit_plain(bytes, relocs, func, inst, alloc, facts);
     for &(reg, off) in saves {
         store(bytes, reg, off, false);
     }
