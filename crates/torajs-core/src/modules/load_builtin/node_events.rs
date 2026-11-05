@@ -210,9 +210,10 @@ export class EventEmitter {
     return this.__add(type, listener, true);
   }
 
+  // through `on`, so a subclass that overrides `on` sees the wrapper
   once(type: EventName, listener: Listener): this {
     __check_listener(listener);
-    return this.__add(type, __once_wrap(this, type, listener), false);
+    return this.on(type, __once_wrap(this, type, listener));
   }
 
   prependOnceListener(type: EventName, listener: Listener): this {
