@@ -28,6 +28,26 @@ pub(crate) fn check(
     target: ExprId,
     value: ExprId,
 ) -> Result<Type, String> {
+    let ty = dispatch(checker, ast, eid, target, value)?;
+    // a property or an element written through an assertion; a name's
+    // value is checked where its slot is (`note_view_write`)
+    if ast.asserted_targets.contains_key(&target) && !matches!(ast.get_expr(target), Expr::Ident(_))
+    {
+        let unions = checker.unions.types.get(&value);
+        if let Some(v) = unions.or_else(|| checker.expr_types.get(&value)) {
+            crate::check_stmt_let_decl::held_any::check_asserted_write(checker, ast, target, v)?;
+        }
+    }
+    Ok(ty)
+}
+
+fn dispatch(
+    checker: &mut Checker,
+    ast: &Ast,
+    eid: ExprId,
+    target: ExprId,
+    value: ExprId,
+) -> Result<Type, String> {
     match ast.get_expr(target).clone() {
         Expr::Ident(name) => {
             // The right-hand side is evaluated before the store

@@ -1436,9 +1436,9 @@ pub struct Ast {
     /// Every other write to such a binding (`Assign`), and the dead-zone check its lowering
     /// runs between the right-hand side and the store (§13.15.2 step 1.e).
     pub guarded_writes: std::collections::HashMap<ExprId, ExprId>,
-    /// The target `Ident` of each write through an `any` / `unknown` assertion
-    /// (`(k as any) = v`): a value that does not fit `k`'s type is held as `any`.
-    pub view_any_targets: std::collections::HashSet<ExprId>,
+    /// The target of each write through a type assertion (`(k as T) = v`) and
+    /// the outermost asserted type, which `v` is checked against (§13.15.2 converts nothing).
+    pub asserted_targets: std::collections::HashMap<ExprId, String>,
     /// Byte range of each class declaration (`class` keyword through the body's closing
     /// brace), keyed by class name: the §20.2.3.5 class-constructor toString source, which
     /// the class-register lowering hands to the runtime's per-tag source table. Nested

@@ -19,13 +19,18 @@ fn assign_of(ast: &Ast) -> (ExprId, ExprId) {
     }
 }
 
+fn view_of(ast: &Ast, t: ExprId) -> Option<&str> {
+    ast.asserted_targets.get(&t).map(String::as_str)
+}
+
 #[test]
-fn an_any_view_writes_the_bare_name_and_records_it() {
-    for src in [
-        "let k = 1; (k as any) = \"s\";",
-        "let k = 1; (k as unknown) = \"s\";",
-        "let k = 1; (k! as any) = 2;",
-        "let k = 1; (<any>k) = 2;",
+fn an_assertion_writes_the_bare_name_and_records_its_type() {
+    for (src, view) in [
+        ("let k = 1; (k as any) = \"s\";", "any"),
+        ("let k = 1; (k as unknown) = \"s\";", "unknown"),
+        ("let k = 1; (k! as any) = 2;", "any"),
+        ("let k = 1; (<any>k) = 2;", "any"),
+        ("let k = 1; (k as number) = 2;", "number"),
     ] {
         let ast = parse(src).unwrap();
         let (t, v) = assign_of(&ast);
@@ -34,16 +39,16 @@ fn an_any_view_writes_the_bare_name_and_records_it() {
             "{src}"
         );
         assert!(!matches!(ast.get_expr(v), Expr::As { .. }), "{src}");
-        assert!(ast.view_any_targets.contains(&t), "{src}");
+        assert_eq!(view_of(&ast, t), Some(view), "{src}");
     }
 }
 
 #[test]
 fn the_outermost_assertion_is_the_view() {
-    for src in [
-        "let k = 1; (k as any as number) = 2;",
-        "let k: number | undefined = 1; k! = 2;",
-        "let k = 1; (k as number) = 2;",
+    for (src, view) in [
+        ("let k = 1; (k as any as number) = 2;", "number"),
+        ("let k = \"\"; (k as unknown as number) = 2;", "number"),
+        ("let k = 1; ((k as number) as any)! = 2;", "any"),
     ] {
         let ast = parse(src).unwrap();
         let (t, _) = assign_of(&ast);
@@ -51,18 +56,18 @@ fn the_outermost_assertion_is_the_view() {
             matches!(ast.get_expr(t), Expr::Ident(n) if n == "k"),
             "{src}"
         );
-        assert!(ast.view_any_targets.is_empty(), "{src}");
+        assert_eq!(view_of(&ast, t), Some(view), "{src}");
     }
-    let ast = parse("let k = 1; ((k as number) as any)! = 2;").unwrap();
-    assert!(ast.view_any_targets.contains(&assign_of(&ast).0));
+    let ast = parse("let k: number | undefined = 1; k! = 2;").unwrap();
+    assert!(ast.asserted_targets.is_empty());
 }
 
 #[test]
-fn a_property_under_an_any_view_is_not_recorded() {
+fn a_property_under_an_assertion_is_recorded() {
     let ast = parse("const o = { v: 1 }; (o.v as any) = 2;").unwrap();
     let (t, _) = assign_of(&ast);
     assert!(matches!(ast.get_expr(t), Expr::Member { name, .. } if name == "v"));
-    assert!(ast.view_any_targets.is_empty());
+    assert_eq!(view_of(&ast, t), Some("any"));
 }
 
 #[test]
@@ -97,6 +102,9 @@ fn a_call_or_an_optional_chain_under_the_assertion_is_refused() {
         "const a = { b: { c: 1 } }; [a?.b.c] = [1];",
         "const a = { b: { c: 1 } }; [...a?.b.c] = [];",
         "const a = { b: { c: 1 } }; [(a?.b.c as any)] = [1];",
+        "const a = { b: 1 }; [(a?.b as any)] = [1];",
+        "const a = { b: 1 }; ({ x: (a?.b as any) } = { x: 1 });",
+        "const a = { b: 1 }; ({ x: (a?.b as any) = 2 } = { x: 1 });",
     ] {
         assert!(parse(src).is_err(), "{src} parsed");
     }

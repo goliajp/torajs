@@ -12,17 +12,18 @@
 //! an assertion it is no destructuring pattern, so it stays wrapped and
 //! the checker refuses it as before.
 //!
-//! The assertion only changes how the written value is typed. Under an
-//! `any` / `unknown` view (the outermost assertion decides; `!` layers
-//! are transparent) a name's target is recorded in
-//! `Ast::view_any_targets`, and the checker writes a value that fits the
-//! binding's type as typed and holds one that does not as `any`
+//! The assertion only changes how the written value is typed. The
+//! target is recorded in `Ast::asserted_targets` with the outermost
+//! asserted type (`!` layers are transparent), and the checker checks
+//! the value against that type as tsc does: `(k as number) = "s"` is a
+//! type error whatever `k` is. A value that passes and fits a name's own
+//! type is written as typed; one that does not fit it is held as `any`
 //! (§13.15.2 converts nothing). Two TypeScript forms are not written
-//! yet, and the checker refuses them: a property or an element under an
-//! `any` view whose value does not fit the field's or the element's type
-//! (a typed field or element slot has no lane that holds a value of
-//! another type), and an update `(k as any)++` of a binding whose type
-//! is not numeric.
+//! yet, and the checker refuses them: a property or an element given a
+//! value that does not fit the field's or the element's type (a typed
+//! field or element slot has no lane that holds a value of another
+//! type), and an update `(k as any)++` of a binding whose type is not
+//! numeric.
 
 use super::*;
 
@@ -32,12 +33,11 @@ mod tests;
 impl Parser<'_> {
     /// The reference under the assertion layers of an assignment's
     /// `target` (`target` itself when it is no assertion or wraps an
-    /// array / object literal), its target recorded when the view is
-    /// `any` / `unknown` and the reference a name.
+    /// array / object literal), recorded with the asserted type.
     pub(super) fn peel_write_target(&mut self, target: ExprId) -> ExprId {
-        let (inner, any_view) = self.peel_asserted_target(target);
-        if any_view && matches!(self.ast.get_expr(inner), Expr::Ident(_)) {
-            self.ast.view_any_targets.insert(inner);
+        let (inner, view) = self.peel_asserted_target(target);
+        if let Some(view) = view {
+            self.ast.asserted_targets.insert(inner, view);
         }
         inner
     }
@@ -51,20 +51,20 @@ impl Parser<'_> {
         Ok(target)
     }
 
-    /// The operand under the `as` / `!` layers of `target` and whether
-    /// the outermost assertion views it as `any` / `unknown`; `target`
-    /// itself when it is no assertion or wraps an array / object literal.
-    fn peel_asserted_target(&self, target: ExprId) -> (ExprId, bool) {
+    /// The operand under the `as` / `!` layers of `target` and the
+    /// outermost asserted type; `target` itself when it is no assertion
+    /// or wraps an array / object literal.
+    fn peel_asserted_target(&self, target: ExprId) -> (ExprId, Option<String>) {
         let (mut inner, mut view) = (target, None);
         while let Expr::As { expr, ty_ann } = self.ast.get_expr(inner) {
             if view.is_none() && ty_ann != "__nonnull__" {
-                view = Some(matches!(ty_ann.trim(), "any" | "unknown"));
+                view = Some(ty_ann.trim().to_string());
             }
             inner = *expr;
         }
         match self.ast.get_expr(inner) {
-            Expr::Array(_) | Expr::ObjectLit { .. } => (target, false),
-            _ => (inner, view == Some(true)),
+            Expr::Array(_) | Expr::ObjectLit { .. } => (target, None),
+            _ => (inner, view),
         }
     }
 

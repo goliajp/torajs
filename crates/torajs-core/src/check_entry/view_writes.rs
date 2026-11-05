@@ -1,7 +1,8 @@
-//! Writes through an `any` / `unknown` assertion on their target.
+//! Writes to a name through an assertion on their target.
 //!
-//! `(k as any) = v` writes `v` into `k`; tsc checks `v` against the
-//! assertion, so a value of any type is TypeScript. A value that fits
+//! `(k as T) = v` writes `v` into `k`; tsc checks `v` against `T`, so
+//! under `as any` a value of any type is TypeScript, and under `as
+//! unknown as number` a number is, whatever `k` is. A value that fits
 //! `k`'s own type is written as typed. One that does not is held as it
 //! is (§13.15.2 converts nothing): the program is checked with it
 //! spelled `v as any`, the way `k = v as any` is written, so a binding
@@ -10,17 +11,23 @@
 
 use std::collections::HashSet;
 
-use super::{Refused, Round, fixpoint::check_to_fixpoint, hidden_any};
+use super::fixpoint::{begin_rounds, check_to_fixpoint};
+use super::{Refused, Round, hidden_any};
 use crate::ast::{Ast, Expr, ExprId};
+
+#[cfg(test)]
+mod tests;
 
 /// [`hidden_any::settle`] of `ast`, or of `ast` with the written values
 /// that do not fit spelled `as any`. A program without such a write is
 /// settled as it is; one with them pays one more check, which finds the
 /// values that do not fit.
 pub(super) fn settle(ast: &Ast) -> Result<Round, Refused> {
-    if ast.view_any_targets.is_empty() {
+    let mut targets = ast.asserted_targets.keys();
+    if !targets.any(|t| matches!(ast.get_expr(*t), Expr::Ident(_))) {
         return hidden_any::settle(ast);
     }
+    begin_rounds(ast);
     let unfit = check_to_fixpoint(ast).held_any.unfit_views;
     if unfit.is_empty() {
         return hidden_any::settle(ast);

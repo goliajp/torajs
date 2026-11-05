@@ -78,6 +78,7 @@ pub(crate) fn migrate(cloner: &mut BodyCloner<'_>) {
     copy_map!(cloner, pairs, super_static_sites);
     copy_map!(cloner, pairs, dstr_default_names);
     copy_map!(cloner, pairs, ary_destr_groups);
+    copy_map!(cloner, pairs, asserted_targets);
     copy_map!(cloner, pairs, iter_destr_srcs);
     copy_set!(cloner, pairs, dstr_deferred_rest);
     copy_map!(cloner, pairs, undeclared_reads);
@@ -99,7 +100,6 @@ pub(crate) fn migrate(cloner: &mut BodyCloner<'_>) {
     copy_set!(cloner, pairs, arrlit_trailing_comma_after_rest);
     copy_set!(cloner, pairs, dstr_default_member_loads);
     copy_set!(cloner, pairs, index_spelled_props);
-    copy_set!(cloner, pairs, view_any_targets);
     copy_set!(cloner, pairs, await_value_reads);
     copy_set!(cloner, pairs, fn_expr_exprs);
     copy_set!(cloner, pairs, template_str_calls);

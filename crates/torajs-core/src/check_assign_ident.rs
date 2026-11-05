@@ -87,7 +87,7 @@ pub(crate) fn check(
         let value_ty = type_of_in(checker, ast, value, &global_ty)?;
         let value_ty =
             crate::check_assignable::in_declared_order(checker, ast, &global_ty, value, value_ty);
-        note_view_write(checker, ast, (target, value), (&global_ty, &value_ty));
+        note_view_write(checker, ast, (target, value), (&global_ty, &value_ty))?;
         let held = checker.held_any.scalar_globals.get(&name).cloned();
         check_store(checker, ast, &name, (&global_ty, held), (value, &value_ty))?;
         if !is_assignable_to_resolved(
@@ -220,7 +220,7 @@ pub(crate) fn check(
     let value_ty = type_of_in(checker, ast, value, &target_ty)?;
     let value_ty =
         crate::check_assignable::in_declared_order(checker, ast, &target_ty, value, value_ty);
-    note_view_write(checker, ast, (target, value), (&target_ty, &value_ty));
+    note_view_write(checker, ast, (target, value), (&target_ty, &value_ty))?;
     let decl = (info.ann.as_deref(), info.decl.as_ref());
     let slots = (&target_ty, info.held_decl.clone());
     check_store(checker, ast, &name, slots, (value, &value_ty))?;
