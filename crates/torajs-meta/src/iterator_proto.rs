@@ -101,6 +101,7 @@ pub unsafe extern "C" fn __torajs_proto_chain_builtin(proto_anyv: u64, proto_tag
             PROTO_SLOT_ATTRS,
         )
     };
+    unsafe { crate::reflect::mark_proto_link(slot) };
     unsafe { __torajs_str_drop(k) };
     0
 }

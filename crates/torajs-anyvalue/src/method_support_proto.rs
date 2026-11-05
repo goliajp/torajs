@@ -484,7 +484,7 @@ pub unsafe extern "C" fn __torajs_proto_chain_key_owned(
         }
         t = torajs_rc::builtin_proto::proto_parent_tag(t);
     }
-    unsafe { crate::method_support_proto_chain::proto_chain_expando_owns(family_tag, key) as i64 }
+    unsafe { crate::method_support_proto_chain::expando_owns_method(family_tag, key) as i64 }
 }
 
 /// Does the builtin prototype singleton `ptr` carry a live virtual

@@ -80,6 +80,23 @@ pub(crate) const OBJECT_PROTO_TAG: i64 = 1;
 /// (header bit 6) — set on the dict `Object.create(null)` mints.
 pub(crate) const DYNOBJ_HDR_FLAG_NULL_PROTO: u16 = 1 << 6;
 
+/// Mirror of `torajs_abi::dynobj::DYNOBJ_HDR_FLAG_PROTO_LINK` (header
+/// bit 1): the dynobj has had a [`PROTO_SLOT_KEY`] entry written.
+const DYNOBJ_HDR_FLAG_PROTO_LINK: u16 = 1 << 1;
+
+/// Raise [`DYNOBJ_HDR_FLAG_PROTO_LINK`] on a dynobj whose
+/// [`PROTO_SLOT_KEY`] entry was just written. Every writer of that
+/// entry calls this: a reader takes a clear bit as proof of no link.
+///
+/// # Safety
+/// `obj` is a live dynobj (the header cell never moves on resize).
+pub(crate) unsafe fn mark_proto_link(obj: *mut c_void) {
+    unsafe {
+        let flags = obj.cast::<u8>().add(6).cast::<u16>();
+        flags.write(flags.read() | DYNOBJ_HDR_FLAG_PROTO_LINK);
+    }
+}
+
 /// The internal [[Prototype]] simulation-slot key. The leading NUL
 /// keeps it out of the user-spellable identifier space, so a user's
 /// own `__proto__` DATA entry (shorthand `{__proto__}`, computed key,

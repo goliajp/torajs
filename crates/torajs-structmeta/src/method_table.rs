@@ -99,7 +99,7 @@ impl StructLayoutEntry {
     /// Number of method-metadata records, or `0` when the class has
     /// no dispatch table (`method_table_ptr` is NULL).
     #[inline]
-    fn n_methods(&self) -> u32 {
+    pub(crate) fn n_methods(&self) -> u32 {
         if self.method_table_ptr.is_null() {
             return 0;
         }

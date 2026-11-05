@@ -85,6 +85,13 @@ pub const DYNOBJ_ACCESSOR_ATTRS_SENTINEL: u64 = 0x12;
 /// Header flag: created with a null prototype.
 pub const DYNOBJ_HDR_FLAG_NULL_PROTO: u16 = 1 << 6;
 
+/// Header flag: a [[Prototype]] link entry (the hidden `\0proto` key)
+/// was written into this object at some point. Raised by every writer
+/// of that entry and never cleared, so a clear bit proves the entry
+/// absent and a reader skips the probe; a set bit only says to probe.
+/// Bit 1 is free on a dynamic object.
+pub const DYNOBJ_HDR_FLAG_PROTO_LINK: u16 = 1 << 1;
+
 /// Header flag raised on the `%Object.prototype%` object when a key is
 /// deleted from it: with it clear and `count` equal to
 /// [`OBJECT_PROTO_MINT_ENTRIES`], the object holds its minted entries

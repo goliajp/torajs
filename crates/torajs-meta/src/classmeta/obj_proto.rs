@@ -31,19 +31,60 @@ use super::__torajs_rc_inc;
 #[unsafe(no_mangle)]
 #[inline(never)]
 pub unsafe extern "C" fn __torajs_obj_proto_borrowed(cell: *const c_void) -> u64 {
+    unsafe { __torajs_obj_chain_proto(cell) }
+}
+
+/// [`__torajs_obj_proto_borrowed`]'s answer for the two chain walks
+/// that ask it per property, the `in` kernel and ToPropertyDescriptor,
+/// under a name the class register judgment does not list. Each of
+/// them is still right when the judgment assumed the register calls
+/// away and this reads 0 for a registered class: the class cells then
+/// never escaped, so the prototype holds only what registration would
+/// have put there, its methods and accessors, which both walks answer
+/// from the class's member table without the registry. Keeping them
+/// off the guard is what lets a class program that reaches either walk
+/// drop its registration and prologue.
+///
+/// # Safety
+/// `cell` is a live `Tag::Obj` cell.
+#[unsafe(no_mangle)]
+#[inline(never)]
+pub unsafe extern "C" fn __torajs_obj_chain_proto(cell: *const c_void) -> u64 {
     // SAFETY: a live cell carries its header flags at +6.
     if unsafe { cell.cast::<u8>().add(6).cast::<u16>().read() } & FLAG_OBJ_USER_PROTO != 0 {
         return unsafe { user_proto(cell) };
     }
     // SAFETY: a live Tag::Obj cell has its class tag at +8 (u32).
-    let class_tag = i64::from(unsafe { cell.cast::<u8>().add(8).cast::<u32>().read() });
+    let tag = i64::from(unsafe { cell.cast::<u8>().add(8).cast::<u32>().read() });
     // A unit class's instance names its own evaluation's class object
     // (RFC 20260917-class-eval-unit K1); the prototype registered under
-    // its tag is only the shared template.
-    match super::unit::unit_slot_off(class_tag) {
-        0 => super::proto_anyv_borrowed(class_tag),
-        off => unsafe { super::unit::unit_instance_proto(cell, off) },
+    // its tag is only the shared template. Both columns fall back to a
+    // generic specialization's main tag, asked once: a tag holding a
+    // prototype of its own is a main tag, never a generic row.
+    let in_range = super::in_range(tag);
+    let mut off = 0;
+    if in_range {
+        off = super::unit::unit_slot_at(tag as usize);
+        // SAFETY: single-threaded JS; reading a registered slot.
+        let own = unsafe { super::PROTOS_BY_TAG_IMM[tag as usize] };
+        if off == 0 && own != 0 {
+            return own;
+        }
     }
+    if off == 0 {
+        let Some(main) = super::generic_alias::main_tag_of(tag) else {
+            return 0;
+        };
+        // an out-of-range specialization tag never took the unit fallback
+        if in_range {
+            off = super::unit::unit_slot_at(main);
+        }
+        if off == 0 {
+            // SAFETY: `main_tag_of` answers an in-range index.
+            return unsafe { super::PROTOS_BY_TAG_IMM[main] };
+        }
+    }
+    unsafe { super::unit::unit_instance_proto(cell, off) }
 }
 
 /// `torajs_rc::FLAG_OBJ_USER_PROTO` mirror (flags bit 6, Tag::Obj).

@@ -533,6 +533,23 @@ mod tests {
         0
     }
     #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_obj_chain_proto(_cell: *const c_void) -> u64 {
+        0
+    }
+    // torajs-structmeta's row face: no layout table, no row
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_struct_row_proto_face(_class_tag: u32) -> u32 {
+        0
+    }
+    // torajs-dynobj — the in kernel's class prototype walk
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_dynobj_entry_is_hole(
+        _obj: *const c_void,
+        _key: *const u8,
+    ) -> i32 {
+        0
+    }
+    #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_class_default_proto(_ctor: u64) -> u64 {
         0
     }

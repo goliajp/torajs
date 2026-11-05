@@ -364,6 +364,33 @@ pub unsafe extern "C" fn __torajs_struct_row_is_generic(class_tag: u32) -> bool 
     }
 }
 
+/// [`__torajs_struct_row_proto_face`]: the tag names no layout row.
+pub const PROTO_FACE_NO_ROW: u32 = 0;
+/// An anonymous shape: no class, so no registered prototype and no
+/// prototype members; its [[Prototype]] is %Object.prototype%.
+pub const PROTO_FACE_ANON: u32 = 1;
+/// A class row (named, or a generic specialization of one) whose
+/// prototype carries no methods or accessors.
+pub const PROTO_FACE_CLASS: u32 = 2;
+/// A class row whose prototype carries methods or accessor halves.
+pub const PROTO_FACE_MEMBERS: u32 = 3;
+
+/// What a struct of `class_tag` can inherit, read off its layout row
+/// in one call, for walks that ask per object (descriptor reads).
+///
+/// # Safety
+///
+/// Any `class_tag` is accepted. Reads the linked layout table.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_struct_row_proto_face(class_tag: u32) -> u32 {
+    match lookup_layout(class_tag) {
+        None => PROTO_FACE_NO_ROW,
+        Some(entry) if entry.n_methods() != 0 => PROTO_FACE_MEMBERS,
+        Some(entry) if entry.flags & 3 == 0 => PROTO_FACE_ANON,
+        Some(_) => PROTO_FACE_CLASS,
+    }
+}
+
 /// Read the `idx`-th field name as a `(ptr, len)` slice. Returns an
 /// empty slice for a NULL layout, an out-of-range index, or a class
 /// with no field metadata.

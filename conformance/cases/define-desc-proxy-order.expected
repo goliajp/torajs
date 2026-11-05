@@ -1,0 +1,4 @@
+has:enumerable,has:configurable,has:value,get:value,has:writable,get:writable,has:get,has:set
+1 true false false
+RangeError h
+true
