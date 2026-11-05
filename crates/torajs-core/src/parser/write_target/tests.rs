@@ -111,6 +111,38 @@ fn a_call_or_an_optional_chain_under_the_assertion_is_refused() {
 }
 
 #[test]
+fn a_chain_through_an_optional_call_is_refused() {
+    for src in [
+        "const a: any = null; a?.().c = 1;",
+        "const a: any = null; a?.()[0] = 1;",
+        "const a: any = null; a?.().c += 1;",
+        "const a: any = null; a?.().c ??= 1;",
+        "const a: any = null; a?.().c++;",
+        "const a: any = null; --a?.().c;",
+        "const a: any = null; a?.()().c = 1;",
+        "const a: any = null; [a?.().c] = [1];",
+        "const a: any = null; ({ x: a?.().c } = { x: 1 });",
+        "const a: any = null; (a?.().c as any) = 1;",
+        "const a: any = null; for (a?.().c of [1]) {}",
+        "const a: any = null; for (a?.b.c of [1]) {}",
+        "const a: any = null; for (a?.b.c in { x: 1 }) {}",
+        "const a: any = null; for (a?.b() of [1]) {}",
+    ] {
+        assert!(parse(src).is_err(), "{src} parsed");
+    }
+    for src in [
+        "const a: any = () => ({ c: 0 }); (a?.()).c = 1;",
+        "const a: any = () => [0]; (a?.())[0] += 1;",
+        "const a: any = { b: () => ({ c: 0 }) }; (a?.b()).c++;",
+        "const a: any = { b: () => ({ c: 0 }) }; [(a?.b()).c] = [1];",
+        "const a: any = { b: {} }; for ((a?.b).c of [1]) {}",
+        "const a: any = () => ({}); for ((a?.()).c of [1]) {}",
+    ] {
+        parse(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+    }
+}
+
+#[test]
 fn a_literal_under_the_assertion_is_no_pattern() {
     let ast = parse("const o = { a: 1 }; let a = 0; ({ a } as any) = o;").unwrap();
     assert!(matches!(ast.get_expr(assign_of(&ast).0), Expr::As { .. }));

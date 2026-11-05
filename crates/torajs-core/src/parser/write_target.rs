@@ -209,15 +209,18 @@ impl Parser<'_> {
 
     /// Whether `target` is an optional chain, or a member / element /
     /// call continuation of one that no parentheses end (§13.3.9:
-    /// `(a?.b).c` is a member access of a parenthesized expression).
-    fn in_optional_chain(&self, target: ExprId) -> bool {
+    /// `(a?.b).c` and `(a?.()).c` are member accesses of a
+    /// parenthesized expression).
+    pub(super) fn in_optional_chain(&self, target: ExprId) -> bool {
         let mut link = target;
         loop {
             if link != target && self.ast.paren_optchains.contains(&link) {
                 return false;
             }
             match self.ast.get_expr(link) {
-                Expr::OptChain { .. } | Expr::OptIndex { .. } => return true,
+                Expr::OptChain { .. } | Expr::OptIndex { .. } | Expr::OptCall { .. } => {
+                    return true;
+                }
                 Expr::Member { obj, .. } | Expr::Index { obj, .. } => link = *obj,
                 Expr::Call { callee, .. } => link = *callee,
                 _ => return false,
