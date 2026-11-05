@@ -23,6 +23,8 @@ mod call_frame_tests;
 #[cfg(test)]
 mod call_mixed_tests;
 #[cfg(test)]
+mod call_ret_tests;
+#[cfg(test)]
 mod call_target_tests;
 #[cfg(test)]
 mod call_tests;
