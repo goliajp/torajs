@@ -44,8 +44,8 @@
 //!   as `_ri` and `_rcl`; `bsf_rr` `bsr_rr` `popcnt_rr`; `bt_ri`;
 //!   `cmovcc_rr` `cmovcc_rm`; each also in 32 bits; and `setcc8_r`
 //! - control flow: `jmp_rel8` `jcc_rel8` `jmp_rel32` `jcc_rel32`
-//!   `call_rel32` `jmp_r` `call_r` `ret` `push_r` `pop_r` `nop` (1 to 9
-//!   bytes) `ud2` `int3` `syscall`
+//!   `call_rel32` `jmp_r` `call_r` `ret` `ret_imm16` `push_r` `pop_r`
+//!   `nop` (1 to 9 bytes) `ud2` `int3` `syscall`
 //! - scalar double: `movsd_xm` `movsd_mx` `movsd_xx` `movapd_xx`
 //!   `movq_xr` `movq_rx`; `addsd` `subsd` `mulsd` `divsd` `sqrtsd`
 //!   `ucomisd` `andpd` `andnpd` `orpd` `xorpd`, each `_xx` and `_xm`;
@@ -92,7 +92,7 @@ mod sse;
 
 pub use ctrl::{
     call_r, call_rel32, int3, jcc_rel8, jcc_rel32, jmp_r, jmp_rel8, jmp_rel32, nop, pop_r, push_r,
-    ret, syscall, ud2,
+    ret, ret_imm16, syscall, ud2,
 };
 pub use insn::{Insn, patch_rel32};
 pub use int_arith::{
