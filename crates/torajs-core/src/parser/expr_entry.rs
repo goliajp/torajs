@@ -360,6 +360,7 @@ impl<'a> Parser<'a> {
             // PutValue, which throws on non-writeable / non-extensible
             // targets even when the assign is spec-optional.)
             let assign = self.ast.add_expr(Expr::Assign { target, value });
+            self.name_assign_value(assign);
             let expr = match op_name {
                 "??" => Expr::Nullish { lhs, rhs: assign },
                 "||" => Expr::BinOp {
@@ -436,15 +437,10 @@ impl<'a> Parser<'a> {
             });
             return Ok(self.ast.add_expr(Expr::Assign { target, value: rhs }));
         }
-        // 564-02 — §8.4 NamedEvaluation: `D = class {}` names the
-        // anonymous class "D". Simple assignment to an Identifier
-        // only — a compound assign took the branch above, and a
-        // member / index target names nothing.
-        if let Expr::Ident(n) = self.ast.get_expr(target) {
-            let n = n.clone();
-            self.name_anonymous_class_expr(&n, value);
-        }
-        Ok(self.ast.add_expr(Expr::Assign { target, value }))
+        // a compound assign took the branch above: only `=` names
+        let assign = self.ast.add_expr(Expr::Assign { target, value });
+        self.name_assign_value(assign);
+        Ok(assign)
     }
 
     /// Compound assign desugar helper: produce a fresh `ExprId` that

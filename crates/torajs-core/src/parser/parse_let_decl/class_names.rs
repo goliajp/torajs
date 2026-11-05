@@ -23,6 +23,21 @@ impl Parser<'_> {
         self.ast.field_init_names.insert(init, display);
     }
 
+    /// §13.15.2 — `D = class {}`, `D &&= class {}`, `D ||= …` and
+    /// `D ??= …` name an anonymous class "D" when the target is an
+    /// IdentifierRef; a member / index target names nothing. A
+    /// function on the right is named later off the same Assign node
+    /// (`ast::named_eval`), after lifting has replaced it.
+    pub(in crate::parser) fn name_assign_value(&mut self, assign: ExprId) {
+        let Expr::Assign { target, value } = self.ast.get_expr(assign) else {
+            return;
+        };
+        if let Expr::Ident(n) = self.ast.get_expr(*target) {
+            let (n, value) = (n.clone(), *value);
+            self.name_anonymous_class_expr(&n, value);
+        }
+    }
+
     /// ES §8.4 NamedEvaluation — an anonymous class expression takes
     /// the name of the binding it is assigned to. The parser has
     /// already replaced the expression with its `__ClassExpr_<id>`
