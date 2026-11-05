@@ -9,17 +9,21 @@ fn main() {
     println!("cargo::rerun-if-changed=tr.order");
     // tr.order packs the functions `tr build` executes into the fewest pages;
     // the link map next to the binary lets scripts/order-file.sh tell when the
-    // names in it have gone stale (nothing matched, nothing moved)
-    let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap();
-    println!("cargo::rustc-link-arg-bin=tr=-Wl,-order_file,{manifest}/tr.order");
-    let mut profile_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    for _ in 0..3 {
-        profile_dir.pop();
+    // names in it have gone stale (nothing matched, nothing moved).
+    // `-order_file` and `-map` are ld64 flags: GNU ld reads `-map` as
+    // `-m ap`, so other targets link without an order file
+    if std::env::var("CARGO_CFG_TARGET_VENDOR").unwrap() == "apple" {
+        let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap();
+        println!("cargo::rustc-link-arg-bin=tr=-Wl,-order_file,{manifest}/tr.order");
+        let mut profile_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
+        for _ in 0..3 {
+            profile_dir.pop();
+        }
+        println!(
+            "cargo::rustc-link-arg-bin=tr=-Wl,-map,{}/tr.map",
+            profile_dir.display()
+        );
     }
-    println!(
-        "cargo::rustc-link-arg-bin=tr=-Wl,-map,{}/tr.map",
-        profile_dir.display()
-    );
     // an extra target's archives (`TORAJS_EXTRA_TARGETS`) arrive under
     // `..._STATICLIB_PATH__<TRIPLE>`; `cfg(torajs_runtime_<triple>)`
     // tells the crate that target's runtime image can be built
