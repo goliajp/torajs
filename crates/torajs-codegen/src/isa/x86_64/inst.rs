@@ -1,12 +1,12 @@
 //! One SSA instruction that neither calls nor takes a symbol's address
-//! to its x86-64 emitter (those are in call.rs and refs.rs). Reference
-//! counting, vectors and the pin machinery are not covered: [`emit`]
-//! answers `false` for them and writes nothing.
+//! to its x86-64 emitter (those are in call.rs and refs.rs). Vectors
+//! and the pin machinery are not covered: [`emit`] answers `false` for
+//! them and writes nothing.
 
 use torajs_core::ssa::{BinOp, Function, Inst, InstKind, Operand, Type};
 use torajs_x86::Scale;
 
-use super::{cast, cmp, int, mem, operand};
+use super::{box_any, cast, cmp, int, mem, operand, rc};
 use crate::regalloc::Assignment;
 
 /// Emits `inst`; `false`, with nothing written, when it is not covered.
@@ -72,6 +72,9 @@ pub(super) fn emit(code: &mut Vec<u8>, func: &Function, inst: &Inst, alloc: &Ass
         }
         InstKind::LoadU8Dyn(base, idx) => mem::load_narrow(code, r(), (base, idx), false, alloc),
         InstKind::LoadU16Dyn(base, idx) => mem::load_narrow(code, r(), (base, idx), true, alloc),
+        InstKind::RcInc(ptr) => rc::inc(code, ptr, alloc),
+        InstKind::RcIncAny(v) => rc::inc_any(code, v, alloc),
+        InstKind::BoxAny(tag, v) => box_any::emit(code, func, r(), (*tag, v), alloc),
         // marks the propagating return that ends its block; no code
         InstKind::ThrowSignal => {}
         _ => return false,

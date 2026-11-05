@@ -1,6 +1,7 @@
 //! Calls under System V (§3.2): a direct call to a function of the
-//! module, an indirect call through a register, and the C library's
-//! `fmod` for a floating-point remainder.
+//! module, an indirect call through a register, the C library's
+//! `fmod` for a floating-point remainder, and the release (rc_dec.rs),
+//! which calls only on its slow arm.
 //!
 //! Around the call, every value the allocator keeps in a caller-saved
 //! register across it is stored to its slot and reloaded after; the
@@ -48,7 +49,7 @@ pub(super) fn emit(
 ) -> bool {
     let args: &[Operand] = match &inst.kind {
         InstKind::Call(_, args) | InstKind::CallIndirect(_, _, args) => args,
-        InstKind::BinOp(BinOp::FRem, ..) => &[],
+        InstKind::BinOp(BinOp::FRem, ..) | InstKind::RcDecAny(_) => &[],
         _ => return false,
     };
     let vector = |op: &Operand| matches!(op, Operand::Value(v) if matches!(func.value_type(*v), Type::Vec(_)));
@@ -69,13 +70,13 @@ pub(super) fn emit(
         .copied()
         .filter(|&(reg, _)| Some(reg) != result_home)
         .collect();
-    for &(reg, off) in &saves {
-        match reg {
-            Reg::Gpr(g) => put(code, mov_mr(slot(off), gpr(g))),
-            Reg::Fpr(f) => put(code, movsd_mx(slot(off), xmm(f))),
-            other => unreachable!("a saved register is a register: {other:?}"),
-        }
+    // the release calls only on its slow arm, which stores and reloads
+    // these itself
+    if let InstKind::RcDecAny(v) = &inst.kind {
+        super::rc_dec::dec_any((code, relocs), v, alloc, &saves);
+        return true;
     }
+    store_saves(code, &saves);
     match &inst.kind {
         InstKind::Call(f, args) => {
             let param_types = fn_sigs.get(f.0 as usize).map(Vec::as_slice);
@@ -93,18 +94,34 @@ pub(super) fn emit(
     if let Some(r) = inst.result {
         take_result(code, r, alloc);
     }
-    for &(reg, off) in &saves {
+    reload_saves(code, &saves);
+    true
+}
+
+/// Each value a call site saves, stored to its slot.
+pub(super) fn store_saves(code: &mut Vec<u8>, saves: &[(Reg, u32)]) {
+    for &(reg, off) in saves {
+        match reg {
+            Reg::Gpr(g) => put(code, mov_mr(slot(off), gpr(g))),
+            Reg::Fpr(f) => put(code, movsd_mx(slot(off), xmm(f))),
+            other => unreachable!("a saved register is a register: {other:?}"),
+        }
+    }
+}
+
+/// Each value a call site saves, reloaded from its slot.
+pub(super) fn reload_saves(code: &mut Vec<u8>, saves: &[(Reg, u32)]) {
+    for &(reg, off) in saves {
         match reg {
             Reg::Gpr(g) => put(code, mov_rm(gpr(g), slot(off))),
             Reg::Fpr(f) => put(code, movsd_xm(xmm(f), slot(off))),
             other => unreachable!("a saved register is a register: {other:?}"),
         }
     }
-    true
 }
 
 /// `call rel32` to `target`, recorded at its rel32 field.
-fn call_to(code: &mut Vec<u8>, relocs: &mut Vec<Reloc>, target: CallTarget) {
+pub(super) fn call_to(code: &mut Vec<u8>, relocs: &mut Vec<Reloc>, target: CallTarget) {
     let insn = call_rel32();
     let field = code.len() + usize::from(insn.rel32_at().expect("a rel32 field"));
     relocs.push(Reloc {

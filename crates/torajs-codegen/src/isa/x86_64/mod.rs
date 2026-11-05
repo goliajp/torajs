@@ -3,14 +3,17 @@
 //! Supplement, §3.2).
 //!
 //! The register pools, the frame, the terminators, the instructions
-//! that compute in registers and memory, calls and rip-relative symbol
-//! addresses are in place; reference counting, vectors and the throw
-//! register and pin machinery are not, so [`X86_64::emit_function`]
-//! reports a function that needs one as [`Unsupported`], and the
-//! compile entries ([`Complete`]) plan no throw register, pin or inline
-//! intrinsic for any function.
+//! that compute in registers and memory, calls, rip-relative symbol
+//! addresses, reference counting and NaN-box encoding are in place;
+//! vectors and the throw register and pin machinery are not, so
+//! [`X86_64::emit_function`] reports a function that needs one as
+//! [`Unsupported`], and the compile entries ([`Complete`]) plan no
+//! throw register, pin or inline intrinsic for any function.
 
 mod body;
+mod box_any;
+#[cfg(test)]
+mod box_any_tests;
 #[cfg(test)]
 mod branch_tests;
 mod call;
@@ -46,6 +49,10 @@ mod mem;
 #[cfg(test)]
 mod mem_tests;
 mod operand;
+mod rc;
+mod rc_dec;
+#[cfg(test)]
+mod rc_tests;
 mod refs;
 #[cfg(test)]
 mod refs_tests;
