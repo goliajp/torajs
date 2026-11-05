@@ -18,7 +18,7 @@ use torajs_core::ssa::{BlockId, Terminator};
 use super::landing::Landing;
 use super::operand::{self, materialize_operand_fpr, materialize_operand_gpr};
 use super::terminator_plan::{Next, cond_plan};
-use super::{OP_SCRATCH_LHS, bittest, brfuse, brfuse_emit, write_u32};
+use super::{OP_SCRATCH_LHS, bittest, brfuse, brfuse_emit, pop, write_u32};
 use crate::frame::FrameLayout;
 use crate::isa::arm64::enc::{
     b_imm26, brk_imm16, cbnz_x, cbz_x, mov_d_reg, mov_x_reg, movz_imm, ret,
@@ -206,7 +206,7 @@ pub(super) fn emit_terminator(
                     }
                 }
             }
-            frame.emit_epilogue(bytes);
+            frame.emit_epilogue_past(bytes, pop::area(frame.pops));
             if throw.signal {
                 write_u32(bytes, movz_imm(Arm64::THROW_REG, 1, 0));
             }

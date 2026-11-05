@@ -32,7 +32,7 @@
 //!   (compile/sibcall_slots.rs): they are stored there, above the
 //!   frame, since an outgoing slot sits in the frame the epilogue
 //!   releases; or the callee releases its stack arguments itself
-//!   (compile/sibcall_pops.rs, x86-64)
+//!   (compile/sibcall_pops.rs)
 //! - no address in its frame is used as anything but the address of a
 //!   load or store on a path to the call: an argument pointing into
 //!   the frame (a call's argv buffer) would dangle once the epilogue

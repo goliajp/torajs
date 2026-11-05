@@ -59,8 +59,7 @@ pub struct FrameLayout {
     /// stack arguments (compile/sibcall_slots.rs).
     pub in_slots: u32,
     /// The incoming stack-argument slots the function releases itself
-    /// on return, 0 when its callers do (x86-64 only,
-    /// compile/sibcall_pops.rs).
+    /// on return, 0 when its callers do (compile/sibcall_pops.rs).
     pub pops: u32,
 }
 

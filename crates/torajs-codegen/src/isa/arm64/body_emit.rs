@@ -44,7 +44,11 @@ pub(crate) fn emit_body(
 
     let shrink = open_frame(&mut bytes, func, alloc, frame, pin);
     let in_slots = frame.in_slots;
-    let frameless = FrameLayout::leaf_no_spill();
+    // a frameless return still releases the arguments the function does
+    let frameless = FrameLayout {
+        pops: frame.pops,
+        ..FrameLayout::leaf_no_spill()
+    };
 
     let fusions = fusions::Fusions::of(func, alloc, facts, role, bit_tests);
 

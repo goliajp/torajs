@@ -10,7 +10,7 @@ use crate::isa::Complete;
 
 impl Complete for Arm64 {
     fn module_facts(module: &Module) -> ModuleFacts {
-        ModuleFacts::of(module).with_in_slots::<Self>(module)
+        (ModuleFacts::of(module).with_in_slots::<Self>(module)).with_pops::<Self>(module, false)
     }
 
     fn compile_module_function(

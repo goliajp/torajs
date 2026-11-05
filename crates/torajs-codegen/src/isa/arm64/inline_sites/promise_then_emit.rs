@@ -143,7 +143,8 @@ pub(crate) fn try_emit(
         store(bytes, reg, off, true);
     }
     let param_types = facts.fn_sigs.get(fid.0 as usize);
-    super::super::call::emit_call(bytes, relocs, inst, *fid, args, alloc, param_types);
+    let callee = (param_types, facts.pops(*fid));
+    super::super::call::emit_call(bytes, relocs, inst, *fid, args, alloc, callee);
     for &(reg, off) in saves {
         store(bytes, reg, off, false);
     }

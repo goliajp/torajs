@@ -3,7 +3,8 @@
 //! making it may overwrite (compile/sibcall_slots.rs) has nowhere to
 //! put them in a C convention, where the caller that allocated an
 //! argument area releases it after the call. A callee that releases
-//! its own (`ret n` on x86-64, as stdcall does) takes them in a frame
+//! its own (`ret n` on x86-64, as stdcall does; `add sp` before `ret`
+//! on arm64) takes them in a frame
 //! moved to just below the area the first caller of the chain
 //! released, and returns straight to that caller with its stack
 //! pointer where the caller expects it.
@@ -13,10 +14,13 @@
 //! what must run in constant stack. Every way in other than the
 //! module's direct calls (a fn value, a boxed entry, a table row, an
 //! exported name, the runtime) keeps the C convention through an
-//! entry in front of the body that calls it (isa/x86_64/pop.rs). It is
-//! not `main` or a runtime helper written in SSA, and every direct call
-//! passes its full parameter count, so the area a call allocates holds
-//! every slot it releases.
+//! entry in front of the body that calls it (isa/x86_64/pop.rs). A
+//! target without that entry (arm64, isa/arm64/pop.rs) takes in only a
+//! function nothing but the module's direct calls enter, the functions
+//! that may overwrite their incoming slots (compile/sibcall_slots.rs).
+//! It is not `main` or a runtime helper written in SSA, and every
+//! direct call passes its full parameter count, so the area a call
+//! allocates holds every slot it releases.
 //!
 //! A function that joins overwrites none of its incoming slots, so a
 //! call in tail position it makes to a callee taking stack arguments
@@ -52,8 +56,9 @@ enum Tail {
 }
 
 /// Per `FuncId`, the stack slots a function that releases its own
-/// takes, else 0; empty when none does.
-pub(crate) fn of<I: Isa>(module: &Module, facts: &ModuleFacts) -> Vec<u32> {
+/// takes, else 0; empty when none does. Without `c_entry`, a function
+/// some other way enters keeps the C convention.
+pub(crate) fn of<I: Isa>(module: &Module, facts: &ModuleFacts, c_entry: bool) -> Vec<u32> {
     // the slot table is empty exactly when no function takes a stack
     // parameter
     if facts.in_slots.is_empty() {
@@ -84,7 +89,7 @@ pub(crate) fn of<I: Isa>(module: &Module, facts: &ModuleFacts) -> Vec<u32> {
     let tails: Vec<Vec<Tail>> = (funcs.iter().enumerate())
         .map(|(i, f)| tail_calls(f, i, facts))
         .collect();
-    let out = kept_out::<I>(module, &slots, &tails, facts);
+    let out = kept_out::<I>(module, (&slots, &tails), facts, c_entry);
     let mut pops = vec![0u32; funcs.len()];
     let mut grew = true;
     while grew {
@@ -113,21 +118,23 @@ pub(crate) fn of<I: Isa>(module: &Module, facts: &ModuleFacts) -> Vec<u32> {
 /// calls it: it takes no stack slot or more than [`MAX_SLOTS`], has no
 /// call in tail position, is `main` or a runtime helper, some direct
 /// call passes it fewer than its parameters, or joining would cost it
-/// a sibling call into its own incoming slots.
+/// a sibling call into its own incoming slots; without `c_entry`, also
+/// when anything but full direct calls enters it.
 fn kept_out<I: Isa>(
     module: &Module,
-    slots: &[u32],
-    tails: &[Vec<Tail>],
+    (slots, tails): (&[u32], &[Vec<Tail>]),
     facts: &ModuleFacts,
+    c_entry: bool,
 ) -> Vec<bool> {
     let funcs = &module.funcs;
-    let mut out: Vec<bool> = (funcs.iter().zip(slots).zip(tails))
-        .map(|((f, &n), t)| {
+    let mut out: Vec<bool> = (funcs.iter().zip(slots).zip(tails).enumerate())
+        .map(|(i, ((f, &n), t))| {
             n == 0
                 || n > MAX_SLOTS
                 || t.is_empty()
                 || f.name == "main"
                 || f.name.starts_with("__torajs_")
+                || (!c_entry && facts.in_slots[i] < n)
         })
         .collect();
     for inst in funcs.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.insts) {
@@ -301,9 +308,26 @@ mod tests {
     }
 
     #[test]
-    fn nothing_releases_its_own_without_a_tail_call_or_on_arm64() {
+    fn nothing_releases_its_own_without_a_tail_call() {
         assert!(pops::<X86_64>(&module(false, 7)).is_empty());
-        assert!(pops::<Arm64>(&module(true, 7)).is_empty());
+        assert!(pops::<Arm64>(&module_of(10, false, 10)).is_empty());
+    }
+
+    #[test]
+    fn arm64_takes_in_only_a_function_full_direct_calls_alone_enter() {
+        // arm64 passes eight integers in registers: `wide` takes two
+        // stack slots, `boxed` none
+        assert_eq!(pops::<Arm64>(&module_of(10, true, 10)), [2, 0, 0]);
+        let mut m = module_of(10, true, 10);
+        let b = m.funcs[2].blocks[0].id;
+        m.funcs[2].append_inst(b, InstKind::FnAddr(WIDE), Type::Ptr, None);
+        assert!(pops::<Arm64>(&m).is_empty());
+        assert_eq!(
+            pops::<X86_64>(&m),
+            [4, 0, 0],
+            "x86-64 enters it through its C entry"
+        );
+        assert!(pops::<Arm64>(&module_of(10, true, 9)).is_empty());
     }
 
     #[test]
@@ -320,7 +344,7 @@ mod tests {
 
     #[test]
     fn a_module_without_stack_parameters_builds_nothing() {
-        let facts = ModuleFacts::default().with_pops::<X86_64>(&Module::default());
+        let facts = ModuleFacts::default().with_pops::<X86_64>(&Module::default(), true);
         assert!(facts.pops.is_empty());
     }
 }

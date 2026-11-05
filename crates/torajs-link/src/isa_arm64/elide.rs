@@ -3,7 +3,7 @@
 //! assumes them away.
 
 use torajs_codegen::CompiledFunction;
-use torajs_codegen::reloc::RelocKind;
+use torajs_codegen::reloc::{CallTarget, RelocKind};
 
 use super::{NOP, reloc_index};
 use crate::dead_strip_elide::CallReplacement;
@@ -48,8 +48,39 @@ pub(crate) fn patch_call(
     };
     let o = off as usize;
     f.bytes[o..o + 4].copy_from_slice(&word.to_le_bytes());
-    f.relocs.remove(idx);
+    let user_fn = matches!(
+        f.relocs.remove(idx).kind,
+        RelocKind::CallSite {
+            target: CallTarget::Func(_)
+        }
+    );
+    if user_fn {
+        let after = o + 4;
+        for at in (after..).step_by(4).take(gives_back(&f.bytes[after..])) {
+            f.bytes[at..at + 4].copy_from_slice(&NOP.to_le_bytes());
+        }
+    }
     Ok(())
+}
+
+/// How many `sub sp, sp, #imm` words (the shifted form first, as a
+/// pair) `code` starts with: after a call to a function that releases
+/// its own stack arguments, they give the caller's frame its outgoing
+/// area back, and go when the call does. Nothing else follows a call
+/// with them.
+fn gives_back(code: &[u8]) -> usize {
+    // SUB (immediate, 64-bit) with Rn = Rd = sp: sh (bit 22) and imm12
+    // free
+    let sub_sp = |w: &[u8; 4]| {
+        let w = u32::from_le_bytes(*w);
+        (w & 0xFF80_03FF == 0xD100_03FF).then_some((w >> 22) & 1 == 1)
+    };
+    let mut words = code.as_chunks::<4>().0.iter().map(sub_sp);
+    match (words.next().flatten(), words.next().flatten()) {
+        (Some(true), Some(false)) => 2,
+        (Some(_), _) => 1,
+        (None, _) => 0,
+    }
 }
 
 /// `adrp Xd, page(sym)` → `movz Xd, #0`; `add Xd, Xd, #lo12(sym)` →
@@ -97,4 +128,50 @@ pub(crate) fn patch_fn_addr(
         f.relocs.remove(idx);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use torajs_codegen::frame::FrameLayout;
+    use torajs_codegen::reloc::Reloc;
+    use torajs_core::ssa::FuncId;
+
+    use super::*;
+
+    // words as LLVM MC (`-triple=aarch64`) encodes them
+    const BL: u32 = 0x9400_0000;
+    const SUB_SP_16: u32 = 0xD100_43FF;
+    const SUB_SP_4096: u32 = 0xD140_07FF;
+    const RET: u32 = 0xD65F_03C0;
+
+    fn elided(words: &[u32], target: CallTarget) -> Vec<u32> {
+        let mut f = CompiledFunction {
+            name: "m".into(),
+            bytes: words.iter().flat_map(|w| w.to_le_bytes()).collect(),
+            relocs: vec![Reloc {
+                byte_offset: 0,
+                kind: RelocKind::CallSite { target },
+            }],
+            frame: FrameLayout::leaf_no_spill(),
+            exported: false,
+        };
+        patch_call(&mut f, 0, CallReplacement::Nop).unwrap();
+        assert!(f.relocs.is_empty());
+        let word = |w: &[u8; 4]| u32::from_le_bytes(*w);
+        f.bytes.as_chunks::<4>().0.iter().map(word).collect()
+    }
+
+    #[test]
+    fn the_area_given_back_after_a_user_fn_call_goes_with_it() {
+        let user = || CallTarget::Func(FuncId(1));
+        // bl; sub sp, sp, #16; ret
+        let got = elided(&[BL, SUB_SP_16, RET], user());
+        assert_eq!(got, [NOP, NOP, RET]);
+        // bl; sub sp, sp, #1, lsl #12; sub sp, sp, #16; sub sp, sp, #16
+        let got = elided(&[BL, SUB_SP_4096, SUB_SP_16, SUB_SP_16], user());
+        assert_eq!(got, [NOP, NOP, NOP, SUB_SP_16]);
+        // a runtime kernel releases nothing
+        let kernel = CallTarget::Extern("__torajs_drain".into());
+        assert_eq!(elided(&[BL, SUB_SP_16], kernel), [NOP, SUB_SP_16]);
+    }
 }

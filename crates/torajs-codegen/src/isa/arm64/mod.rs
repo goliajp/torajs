@@ -36,6 +36,7 @@ mod low32_emit;
 mod mem;
 pub(crate) mod operand;
 mod pin_reg_emit;
+mod pop;
 mod rc;
 pub(crate) mod rc_dec;
 mod refs;

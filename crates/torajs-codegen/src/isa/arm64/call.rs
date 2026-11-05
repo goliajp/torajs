@@ -32,6 +32,8 @@ use crate::reloc::{CallTarget, Reloc, RelocKind};
 ///
 /// Records a `Reloc::CallSite { target_func }` so torajs-link can
 /// fix up the 26-bit branch displacement after symbol resolution.
+/// `pops` is the stack slots the callee releases itself
+/// (isa/arm64/pop.rs), whose area the `BL` is followed by taking back.
 pub fn emit_call(
     bytes: &mut Vec<u8>,
     relocs: &mut Vec<Reloc>,
@@ -39,7 +41,7 @@ pub fn emit_call(
     target_func: FuncId,
     args: &[Operand],
     alloc: &Assignment,
-    param_types: Option<&[Type]>,
+    (param_types, pops): (Option<&[Type]>, u32),
 ) {
     pass_args(bytes, (args, 0), alloc, param_types);
 
@@ -52,6 +54,10 @@ pub fn emit_call(
         },
     });
     write_u32(bytes, bl_imm26(0));
+    // before anything addresses this frame off sp
+    if pops > 0 {
+        super::pop::give_back(bytes, pops);
+    }
 
     // After BL, the AAPCS64 ret value is in X0 (int / ptr) or V0 (f64).
     // If the allocator placed the Call's result elsewhere, MOV/FMOV
