@@ -238,6 +238,14 @@ impl<'a> Parser<'a> {
         if is_async {
             self.ast.async_generator_fns.insert(synth_name.clone());
         }
+        // §10.2.9 — `.name` is the key, not the synthetic decl's name;
+        // a computed key is named at the define point from its runtime
+        // value, which an empty row leaves to it
+        let shown = match computed_key {
+            Some(_) => String::new(),
+            None => method_name.as_str().unwrap_or("").to_string(),
+        };
+        self.ast.genexpr_names.insert(synth_name.clone(), shown);
         self.synth_classes.push(Stmt::FnDecl {
             name: synth_name.clone(),
             type_params: Vec::new(),

@@ -53,7 +53,8 @@ pub struct Ast {
     /// and parks the verdict here; the fn-name registry reads it in
     /// place of the synthetic mint. An anonymous expression in no
     /// naming position lands an EMPTY string (the ES answer), so a
-    /// missing key means "not a hoisted generator expression".
+    /// missing key means "not a hoisted generator expression". An
+    /// object literal's `*m() {}` (`__obj_gen_method_N`) parks its key.
     pub genexpr_names: std::collections::HashMap<String, String>,
     /// Lifted nested-function symbol (`__nested_<parent>_<name>_<n>`)
     /// → the name it was written with. §B.3.3's hoist renames the
