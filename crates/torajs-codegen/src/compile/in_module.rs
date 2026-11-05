@@ -52,7 +52,7 @@ pub(crate) fn compile_function_at_with_loops<I: Isa>(
     let reserved = &reserved[usize::from(!role.reads)..n];
     let alloc =
         crate::linear_scan::allocate_linear_scan_reserving::<I>(func, facts.inline, reserved);
-    compile_with_role::<I>(func, alloc, facts, (role, pin))
+    compile_with_role::<I>(func, alloc, facts, (role, pin, facts.in_slots(id)))
 }
 
 /// What a function's codegen reads of the module around it.
@@ -89,6 +89,10 @@ pub struct ModuleFacts {
     /// `TargetFacts::jscvt` of the module: `FpToInt32` is one
     /// `fjcvtzs`.
     pub(crate) jscvt: bool,
+    /// Per `FuncId`, the incoming stack slots a sibling call of the
+    /// function may overwrite (compile/sibcall_slots.rs); empty when
+    /// none may.
+    pub(crate) in_slots: Vec<u32>,
 }
 
 impl ModuleFacts {
@@ -107,6 +111,19 @@ impl ModuleFacts {
     /// through the runtime's pending-throw slot alone.
     pub(crate) fn unplanned(module: &Module) -> ModuleFacts {
         ModuleFacts::with_plans(module, Default::default())
+    }
+
+    /// These facts with the incoming stack slots each function may
+    /// overwrite under `I`'s argument registers.
+    pub(crate) fn with_in_slots<I: Isa>(self, module: &Module) -> ModuleFacts {
+        ModuleFacts {
+            in_slots: super::sibcall_slots::of::<I>(module),
+            ..self
+        }
+    }
+
+    fn in_slots(&self, f: FuncId) -> u32 {
+        self.in_slots.get(f.0 as usize).copied().unwrap_or(0)
     }
 
     /// The facts read off `module` itself, around the plans the caller
@@ -131,6 +148,7 @@ impl ModuleFacts {
             throw_reg,
             pin,
             jscvt: module.target.jscvt,
+            in_slots: Vec::new(),
         }
     }
 }
@@ -142,7 +160,7 @@ pub(crate) fn compile_with_role<I: Isa>(
     func: &Function,
     alloc: Assignment,
     facts: &ModuleFacts,
-    (role, pin): (Role, PinRole),
+    (role, pin, in_slots): (Role, PinRole, u32),
 ) -> Result<WithLoops, I::Unsupported> {
     // Frame carves alloca + spill + callee-save area in one sp
     // adjustment. `used_callee_*_mask` is 0 for leaf / non-crossing
@@ -152,6 +170,7 @@ pub(crate) fn compile_with_role<I: Isa>(
     let guarded = role.guards.then_some(I::THROW_REG);
     let frame = FrameLayout {
         zeroed: guarded,
+        in_slots,
         ..FrameLayout::with_callee_saved(
             alloc.total_frame_bytes(),
             alloc.used_callee_gpr_mask

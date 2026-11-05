@@ -7,10 +7,13 @@
 //! holds -4.
 
 use torajs_core::ssa::{FuncId, Function, InstKind, Operand, SigId, Terminator, Type};
-use torajs_x86::{Gpr as X, call_rel32, jmp_r, jmp_rel32, mov_rr, pop_r, push_r, xchg_rr};
+use torajs_x86::{
+    Gpr as X, call_rel32, jmp_r, jmp_rel32, mov_mi32, mov_rr, pop_r, push_r, xchg_rr,
+};
 
 use super::X86_64;
 use super::call_tests::{call_site, len};
+use super::operand::slot;
 use super::tests::check;
 use crate::CompiledFunction;
 use crate::compile::{ModuleFacts, compile_with_role};
@@ -20,23 +23,41 @@ const I: Type = Type::I64;
 const BODY: FuncId = FuncId(0);
 const DECL: FuncId = FuncId(1);
 const SEVEN: FuncId = FuncId(2);
+const EIGHT: FuncId = FuncId(3);
 
-/// `BODY(i64, i64) -> i64` and `SEVEN(i64 x 7) -> i64` have bodies,
-/// `DECL() -> void` has none; signature 0 returns i64.
+/// `BODY(i64, i64) -> i64`, `SEVEN(i64 x 7) -> i64` and
+/// `EIGHT(i64 x 8) -> i64` have bodies, `DECL() -> void` has none;
+/// signature 0 returns i64.
 fn facts() -> ModuleFacts {
     ModuleFacts {
-        fn_sigs: vec![vec![I, I], Vec::new(), vec![I; 7]],
-        fn_rets: vec![Some(I), None, Some(I)],
+        fn_sigs: vec![vec![I, I], Vec::new(), vec![I; 7], vec![I; 8]],
+        fn_rets: vec![Some(I), None, Some(I), Some(I)],
         sig_rets: vec![I],
         ..ModuleFacts::default()
     }
 }
 
 fn compile(f: &Function) -> CompiledFunction {
+    compile_reusing(f, 0)
+}
+
+/// [`compile`] for a function that may overwrite `in_slots` incoming
+/// stack slots.
+fn compile_reusing(f: &Function, in_slots: u32) -> CompiledFunction {
     let facts = facts();
     let alloc = crate::linear_scan::allocate_linear_scan_with::<X86_64>(f, facts.inline);
-    let roles = Default::default();
+    let roles = (Default::default(), Default::default(), in_slots);
     (compile_with_role::<X86_64>(f, alloc, &facts, roles).expect("covered")).0
+}
+
+fn ends_in_a_jmp_to(c: &CompiledFunction, callee: FuncId) {
+    assert!(
+        c.bytes.ends_with(&[0xE9, 0xFC, 0xFF, 0xFF, 0xFF]),
+        "{:02x?}",
+        c.bytes
+    );
+    let site = call_site(c.bytes.len() as u32 - 4, CallTarget::Func(callee));
+    assert_eq!(format!("{:?}", c.relocs), format!("{:?}", [site]));
 }
 
 /// `f(params) -> i64 { return call(...) }`, the call built by `call`
@@ -169,12 +190,47 @@ fn a_stack_parameter_of_its_own_still_leaves_by_jmp() {
     // f(p0, ..., p6) { return g(p6, p0) }: p6 is copied out of the
     // caller's frame at entry, and that slot is the caller's to release
     let f = tail(&[I; 7], false, |p| InstKind::Call(BODY, vec![p[6], p[0]]));
-    let c = compile(&f);
+    ends_in_a_jmp_to(&compile(&f), BODY);
+}
+
+#[test]
+fn a_stack_argument_goes_to_an_incoming_slot_the_function_may_overwrite() {
+    // f(p0, ..., p6) { return g(1, ..., 7) } whose callers all fill
+    // its one stack slot: 7 is stored there, past the frame (the
+    // 16-byte outgoing area a call would use), the saved rbp and the
+    // return address, and the call becomes a jmp
+    let f = tail(&[I; 7], false, |_| {
+        InstKind::Call(SEVEN, (1..=7).map(Operand::ConstI64).collect())
+    });
+    let c = compile_reusing(&f, 1);
+    let store = mov_mi32(slot(32), 7);
     assert!(
-        c.bytes.ends_with(&[0xE9, 0xFC, 0xFF, 0xFF, 0xFF]),
+        (c.bytes.windows(store.as_bytes().len())).any(|w| w == store.as_bytes()),
         "{:02x?}",
         c.bytes
     );
-    let site = call_site(c.bytes.len() as u32 - 4, CallTarget::Func(BODY));
-    assert_eq!(format!("{:?}", c.relocs), format!("{:?}", [site]));
+    // mov qword ptr [rsp + 32], 7
+    assert_eq!(
+        store.as_bytes(),
+        [0x48, 0xC7, 0x44, 0x24, 0x20, 0x07, 0x00, 0x00, 0x00]
+    );
+    ends_in_a_jmp_to(&c, SEVEN);
+}
+
+#[test]
+fn more_stack_arguments_than_reusable_slots_keep_the_call() {
+    // a callee taking two stack arguments from a function that may
+    // overwrite one slot, and one taking one from a function no caller
+    // is known to fill a slot for
+    let f = tail(&[I; 7], false, |_| {
+        InstKind::Call(EIGHT, (1..=8).map(Operand::ConstI64).collect())
+    });
+    let g = tail(&[I; 7], false, |_| {
+        InstKind::Call(SEVEN, (1..=7).map(Operand::ConstI64).collect())
+    });
+    for c in [compile_reusing(&f, 1), compile_reusing(&g, 0)] {
+        let site = c.relocs[0].byte_offset as usize;
+        assert_eq!(c.bytes[site - 1], 0xE8, "a call rel32");
+        assert_eq!(c.bytes.last(), Some(&0xC3), "then a ret");
+    }
 }

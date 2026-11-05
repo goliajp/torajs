@@ -15,7 +15,7 @@ use torajs_x86::{
     movsd_mx, movsd_xm, patch_rel32, ret, test_rr, ud2,
 };
 
-use super::frame::{epilogue, prologue, put};
+use super::frame::{epilogue, in_slot_base, prologue, put};
 use super::operand::{FLHS, LHS, gpr_in, is_f64, mov_if, movapd_if, slot, spilled, xmm_in};
 use super::regs::{gpr, xmm};
 use super::{Unsupported, X86_64, call, inst, refs, sibcall};
@@ -49,7 +49,7 @@ pub(super) fn emit(
     if entry_loads {
         return Err(Unsupported::PinEntry);
     }
-    let sibs = sibcall::plan(func, alloc, facts, role);
+    let sibs = sibcall::plan(func, alloc, (facts, role), frame);
     let mut long = Vec::new();
     loop {
         let (code, relocs, starts, branches) =
@@ -249,15 +249,10 @@ pub(super) fn emit_entry_moves(
     Ok(())
 }
 
-/// Each parameter that arrives on the stack copied to its home. The
-/// caller's outgoing slots sit above the return address, and above
-/// the saved rbp and this frame when there is one.
+/// Each parameter that arrives on the stack copied to its home, from
+/// the caller's outgoing slots.
 fn emit_stack_param_loads(code: &mut Vec<u8>, alloc: &Assignment, frame: &FrameLayout) {
-    let base = if frame.is_trivial() {
-        8
-    } else {
-        frame.frame_size() + 16
-    };
+    let base = in_slot_base(frame);
     for &(j, dst) in &alloc.stack_param_entry_loads {
         let m = slot(base + j * 8);
         match dst {

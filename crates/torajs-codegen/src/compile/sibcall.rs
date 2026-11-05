@@ -27,8 +27,11 @@
 //!   pointer's signature returns it
 //! - the callee keeps the throw register protocol
 //!   (`ThrowRegPlan::sibcall_allowed`, compile/throw_reg.rs)
-//! - every argument travels in a register: a stack argument would sit
-//!   in the frame the epilogue releases
+//! - the callee takes no more stack arguments than the slots this
+//!   function's own callers fill and it may overwrite
+//!   (compile/sibcall_slots.rs): they are stored there, above the
+//!   frame, since an outgoing slot sits in the frame the epilogue
+//!   releases
 //! - no address in its frame is used as anything but the address of a
 //!   load or store on a path to the call: an argument pointing into
 //!   the frame (a call's argv buffer) would dangle once the epilogue
@@ -36,7 +39,9 @@
 //!
 //! A stack parameter of the function's own does not break the shape:
 //! the entry copies it to its home, and its slot belongs to the
-//! caller, who releases it after the callee returns there.
+//! caller, who releases it after the callee returns there. Nothing
+//! reads the slot after the entry, which is what lets a sibling call
+//! store its callee's stack arguments in it.
 //!
 //! Registers saved around the call hold values only what follows the
 //! call reads, and a sibling call runs none of it.
@@ -48,7 +53,6 @@ use super::ModuleFacts;
 use super::sibcall_shape::Shape;
 use super::throw_reg::Role;
 use crate::isa::Isa;
-use crate::linear_scan_lanes::{ArgLane, classify_lanes};
 use crate::reg::Reg;
 use crate::regalloc::Assignment;
 
@@ -67,14 +71,14 @@ pub(crate) struct Sibling<'a> {
 }
 
 /// The block's sibling call under `I`'s argument registers, if it has
-/// one.
+/// one, in a function that may overwrite `in_slots` incoming stack
+/// slots.
 pub(crate) fn plan<'a, I: Isa>(
     func: &Function,
     block: &'a Block,
     blocks_by_id: &HashMap<u32, &Block>,
     alloc: &Assignment,
-    facts: &ModuleFacts,
-    role: Role,
+    (facts, role, in_slots): (&ModuleFacts, Role, u32),
 ) -> Option<Sibling<'a>> {
     let at = block
         .insts
@@ -111,27 +115,23 @@ pub(crate) fn plan<'a, I: Isa>(
     };
     (ret == func.ret
         && func.value_type(result) == func.ret
-        && !has_stack_lane::<I>(args, alloc, param_types)
+        && stack_lanes::<I>(args, alloc, param_types) <= in_slots
         && shape.leaves_with(block, at, result)
         && !super::sibcall_escape::frame_escapes_before(func, block.id))
     .then_some(Sibling { at, target, args })
 }
 
-/// Whether some argument travels on the stack: past its class's
+/// How many arguments travel on the stack: past their class's
 /// registers, a double counted by the declared parameter type where
 /// the callee has one, else by the operand's own class.
-fn has_stack_lane<I: Isa>(
-    args: &[Operand],
-    alloc: &Assignment,
-    param_types: Option<&[Type]>,
-) -> bool {
+fn stack_lanes<I: Isa>(args: &[Operand], alloc: &Assignment, param_types: Option<&[Type]>) -> u32 {
     let fp = (args.iter().enumerate()).map(|(i, arg)| match (param_types, arg) {
         (Some(pt), _) if i < pt.len() => pt[i] == Type::F64,
         (_, Operand::ConstF64(_)) => true,
         (_, Operand::Value(v)) => matches!(alloc.of(*v), Reg::Fpr(_) | Reg::SpillFpr(_)),
         _ => false,
     });
-    (classify_lanes::<I>(fp).iter()).any(|l| matches!(l, ArgLane::Stack(_)))
+    super::sibcall_slots::stack_slots::<I>(fp)
 }
 
 #[cfg(test)]

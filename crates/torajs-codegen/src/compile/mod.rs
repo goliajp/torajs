@@ -24,6 +24,7 @@ pub(crate) mod pin_reg;
 pub(crate) mod sibcall;
 mod sibcall_escape;
 mod sibcall_shape;
+mod sibcall_slots;
 pub(crate) mod str_append;
 pub(crate) mod substr_drop;
 pub(crate) mod terminator_plan;

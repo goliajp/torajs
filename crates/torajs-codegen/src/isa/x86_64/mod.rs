@@ -234,7 +234,7 @@ impl Complete for X86_64 {
     /// No throw register, pin or inline-intrinsic plan: the emitters
     /// cover none of them, and a function is correct without them.
     fn module_facts(module: &Module) -> ModuleFacts {
-        ModuleFacts::unplanned(module)
+        ModuleFacts::unplanned(module).with_in_slots::<Self>(module)
     }
 
     fn compile_module_function(

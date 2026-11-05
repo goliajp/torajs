@@ -9,7 +9,7 @@ use torajs_core::ssa::id_hash::HashMap;
 use torajs_core::ssa::{Block, Function, Operand, Type};
 use torajs_x86::{Gpr as X, jmp_r, jmp_rel32};
 
-use super::frame::{epilogue, put};
+use super::frame::{epilogue, in_slot_base, put};
 use super::operand::{gpr_in, mov_if};
 use super::regs::gpr;
 use super::{X86_64, call, call_args};
@@ -30,14 +30,14 @@ const FN_PTR_PARK: X = gpr(X86_64::RESERVED_OP_SCRATCH[3]);
 pub(super) fn plan<'a>(
     func: &'a Function,
     alloc: &Assignment,
-    facts: &ModuleFacts,
-    role: Role,
+    (facts, role): (&ModuleFacts, Role),
+    frame: &FrameLayout,
 ) -> Vec<Option<Sibling<'a>>> {
     let by_id: HashMap<u32, &Block> = func.blocks.iter().map(|b| (b.id.0, b)).collect();
     let vector = |op: &Operand| matches!(op, Operand::Value(v) if matches!(func.value_type(*v), Type::Vec(_)));
     (func.blocks.iter())
         .map(|b| {
-            sibcall::plan::<X86_64>(func, b, &by_id, alloc, facts, role)
+            sibcall::plan::<X86_64>(func, b, &by_id, alloc, (facts, role, frame.in_slots))
                 .filter(|s| !s.args.iter().any(vector))
         })
         .collect()
@@ -45,7 +45,8 @@ pub(super) fn plan<'a>(
 
 /// Arguments, epilogue, then `jmp rel32` to the callee with the
 /// call-site relocation a `call` would carry, or `jmp` through the fn
-/// pointer.
+/// pointer. Stack arguments go to this function's own incoming slots,
+/// which become the callee's once the epilogue has run.
 pub(super) fn emit(
     (code, relocs): (&mut Vec<u8>, &mut Vec<Reloc>),
     s: &Sibling<'_>,
@@ -53,10 +54,11 @@ pub(super) fn emit(
     facts: &ModuleFacts,
     frame: &FrameLayout,
 ) {
+    let base = in_slot_base(frame);
     match s.target {
         Target::Func(callee) => {
             let param_types = facts.fn_sigs.get(callee.0 as usize).map(Vec::as_slice);
-            call_args::pass(code, s.args, alloc, param_types);
+            call_args::pass(code, (s.args, base), alloc, param_types);
             epilogue(frame, code);
             call::rel32_to(code, relocs, jmp_rel32(), CallTarget::Func(callee));
         }
@@ -65,7 +67,7 @@ pub(super) fn emit(
             // setup overwrites, or a callee-saved one the epilogue does
             let r = gpr_in(code, fn_ptr, FN_PTR_PARK, alloc);
             mov_if(code, FN_PTR_PARK, r);
-            call_args::pass(code, s.args, alloc, None);
+            call_args::pass(code, (s.args, base), alloc, None);
             epilogue(frame, code);
             put(code, jmp_r(FN_PTR_PARK));
         }

@@ -83,13 +83,13 @@ pub(super) fn emit(
     match &inst.kind {
         InstKind::Call(f, args) => {
             let param_types = fn_sigs.get(f.0 as usize).map(Vec::as_slice);
-            call_args::pass(code, args, alloc, param_types);
+            call_args::pass(code, (args, 0), alloc, param_types);
             call_to(code, relocs, CallTarget::Func(*f));
         }
         InstKind::CallIndirect(_, target, args) => indirect(code, target, args, alloc),
         InstKind::BinOp(_, a, b) => {
             let args = [*a, *b];
-            call_args::pass(code, &args, alloc, Some(&[Type::F64, Type::F64]));
+            call_args::pass(code, (&args, 0), alloc, Some(&[Type::F64, Type::F64]));
             call_to(code, relocs, CallTarget::Extern(FMOD_SYM.into()));
         }
         _ => unreachable!("matched above"),
@@ -159,15 +159,15 @@ fn indirect(code: &mut Vec<u8>, target: &Operand, args: &[Operand], alloc: &Assi
     let reg = match home {
         Some(g) if X86_64::ARG.contains(&g) => {
             put(code, torajs_x86::mov_rr(TARGET, gpr(g)));
-            call_args::pass(code, args, alloc, None);
+            call_args::pass(code, (args, 0), alloc, None);
             TARGET
         }
         Some(g) => {
-            call_args::pass(code, args, alloc, None);
+            call_args::pass(code, (args, 0), alloc, None);
             gpr(g)
         }
         None => {
-            call_args::pass(code, args, alloc, None);
+            call_args::pass(code, (args, 0), alloc, None);
             gpr_in(code, target, TARGET, alloc)
         }
     };

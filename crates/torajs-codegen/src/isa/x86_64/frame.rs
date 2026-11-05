@@ -67,6 +67,16 @@ pub(super) fn prologue(frame: &FrameLayout, code: &mut Vec<u8>) {
     }
 }
 
+/// Where incoming stack slot 0 sits from this frame's rsp: past the
+/// return address, and the saved rbp and this frame when there is one.
+pub(super) fn in_slot_base(frame: &FrameLayout) -> u32 {
+    if frame.is_trivial() {
+        8
+    } else {
+        frame.frame_size() + 16
+    }
+}
+
 /// The epilogue, up to and without the `ret`; nothing for a trivial
 /// frame.
 pub(super) fn epilogue(frame: &FrameLayout, code: &mut Vec<u8>) {

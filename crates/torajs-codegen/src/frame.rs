@@ -54,6 +54,10 @@ pub struct FrameLayout {
     /// callee-save area saves (the throw register of a guarded reader,
     /// compile/throw_reg.rs).
     pub zeroed: Option<Gpr>,
+    /// The incoming stack-argument slots above the frame that every
+    /// caller fills and a sibling call may overwrite with its callee's
+    /// stack arguments (compile/sibcall_slots.rs).
+    pub in_slots: u32,
 }
 
 impl FrameLayout {
@@ -65,6 +69,7 @@ impl FrameLayout {
             callee_saved_fpr_mask: 0,
             uses_calls: false,
             zeroed: None,
+            in_slots: 0,
         }
     }
 
@@ -91,6 +96,7 @@ impl FrameLayout {
             callee_saved_fpr_mask,
             uses_calls,
             zeroed: None,
+            in_slots: 0,
         }
     }
 
@@ -153,6 +159,7 @@ mod tests {
             callee_saved_fpr_mask: 0,
             uses_calls: true,
             zeroed: None,
+            in_slots: 0,
         };
         assert!(!f.is_trivial());
     }
