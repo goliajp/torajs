@@ -201,20 +201,18 @@ pub fn wrap_dynamic_spread_callees(ast: &mut Ast) {
 /// so the dynamic lane replays it for free. A self-contained literal
 /// default (`a = 5`, `b = "x"`) is replayed by the boxed adapter
 /// itself (S2.39 `dflt_lits`, the same table the relay redirect
-/// hands the target), so it does not need the site either. Only an
-/// expression default — one that may read a prior parameter — does.
+/// hands the target), so it does not need the site either. Neither does
+/// the per-type undefined an optional `x?: T` is padded with: the
+/// adapter answers the relay's undefined pad with the slot's own
+/// undefined. Only an expression default — one that may read a prior
+/// parameter — does.
 fn needs_call_site_default(ast: &Ast, user: &[super::Param]) -> bool {
     user.iter().any(|p| {
         p.default.is_some_and(|d| {
-            !is_undefined(ast, d)
+            !super::apply_args_materialize::is_absent_default(ast, d)
                 && crate::ssa_lower_boxed_entry::DfltLit::of_default(ast, d).is_none()
         })
     })
-}
-
-/// The pad value `materialize_expr_defaults` leaves behind.
-fn is_undefined(ast: &Ast, d: ExprId) -> bool {
-    matches!(ast.get_expr(d), Expr::Ident(n) if n == "undefined")
 }
 
 /// Mirror of the static expanders' accept conditions — `true` means
@@ -330,6 +328,18 @@ mod tests {
             &ast,
             &[defaulted("x", Some(undef))]
         ));
+    }
+
+    /// `x?: string[]` pads with the slot's own undefined, which the
+    /// adapter answers the relay's pad with
+    #[test]
+    fn an_optional_slot_pad_does_not() {
+        let mut ast = Ast::default();
+        let pad = ast.add_expr(Expr::Ident(format!(
+            "{}string[]",
+            crate::ast::UNDEF_SLOT_MARKER
+        )));
+        assert!(!needs_call_site_default(&ast, &[defaulted("x", Some(pad))]));
     }
 
     #[test]
