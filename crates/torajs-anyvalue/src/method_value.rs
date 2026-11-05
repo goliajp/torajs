@@ -59,7 +59,7 @@ const CLOSURE_BOXED_ENTRY_OFF: usize = torajs_abi::closure::BOXED_ENTRY_OFF;
 // trace_fn slot @ 40 stays 0 (alloc_zeroed) — these cells are
 // FLAG_STATIC_LITERAL, the cycle collector never walks them.
 const CLOSURE_CAP_BASE_OFF: usize = torajs_abi::closure::CAPTURES_OFF;
-const CELL_SIZE: usize = 56;
+const CELL_SIZE: usize = torajs_abi::closure::CAPTURES_OFF + 8;
 
 // Constructor-value family (L3b ④ + rotation 131) — split to the
 // `method_value/ctor.rs` submodule (file-size HARD RULE); the

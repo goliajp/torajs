@@ -62,22 +62,22 @@ const CLOSURE_CAP_BASE_OFF: usize = torajs_abi::closure::CAPTURES_OFF;
 /// receiver guard's expected value) and the `__cmany_` twin's boxed
 /// adapter (0 = no twin; guard fail keeps the mono path — the
 /// recorded super-route residue).
-const CLS_CELL_TAG_OFF: usize = 56;
-const CLS_CELL_TWIN_OFF: usize = 64;
+const CLS_CELL_TAG_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 8;
+const CLS_CELL_TWIN_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 16;
 /// 564-01 — the §10.2.9 name a COMPUTED member's face carries,
 /// derived from the key at definition time (0 for every face whose
 /// name is the source spelling the fn-name registry already holds).
-const CLS_CELL_NAME_OFF: usize = 72;
+const CLS_CELL_NAME_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 24;
 /// K2b — the evaluation's class object a UNIT face holds (RFC
 /// 20260917-class-eval-unit), 0 on every immortal one-per-class face.
 /// Non-zero is what makes the cell mortal and traceable.
-const CLS_CELL_UNIT_OFF: usize = 80;
+const CLS_CELL_UNIT_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 32;
 /// K2b — non-zero when the body of the method this face names reaches
 /// a PRIVATE element (`MethodMeta` flags bit 3). Only a unit face
 /// carries it; it is what makes a cross-evaluation call a §7.3.31
 /// brand failure rather than a legal call on a same-layout receiver.
-const CLS_CELL_PRIV_OFF: usize = 88;
-const CELL_SIZE: usize = 96;
+const CLS_CELL_PRIV_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 40;
+const CELL_SIZE: usize = torajs_abi::closure::CAPTURES_OFF + 48;
 /// The closure trace hook a mortal unit face installs (mirror of
 /// torajs-cycle `CLOSURE_TRACE_FN_OFF`); 0 on every other face.
 const CLOSURE_TRACE_FN_OFF: usize = torajs_abi::closure::TRACE_FN_OFF;

@@ -105,19 +105,19 @@ mod name;
 use name::bind_time_name;
 pub(crate) use name::bound_cell_name;
 
-const BOUND_KIND_OFF: usize = 48;
-const BOUND_TARGET_OFF: usize = 56;
-const BOUND_THIS_OFF: usize = 64;
-const BOUND_ARGC_OFF: usize = 72;
-const BOUND_LEN_OFF: usize = 80;
-const BOUND_NAME_OFF: usize = 88;
+const BOUND_KIND_OFF: usize = torajs_abi::closure::CAPTURES_OFF;
+const BOUND_TARGET_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 8;
+const BOUND_THIS_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 16;
+const BOUND_ARGC_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 24;
+const BOUND_LEN_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 32;
+const BOUND_NAME_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 40;
 /// Binding a bound function whose `name` is still its intrinsic one
 /// shares the target's name cell and counts one more `bound ` prefix
 /// here instead of materializing the joined string. A chain of N
 /// binds would otherwise hold N names of growing length — O(N^2)
 /// bytes for an O(N) chain. The full string is spelled on read.
-const BOUND_NAME_PREFIXES_OFF: usize = 96;
-const BOUND_ARGS_OFF: usize = 104;
+const BOUND_NAME_PREFIXES_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 48;
+const BOUND_ARGS_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 56;
 /// The longest Str the runtime can hold, in code units; the same
 /// limit as `torajs_str::max_len::STR_MAX_LEN`.
 const STR_MAX_LEN: usize = (1 << 31) - 1;

@@ -31,8 +31,8 @@ const CLOSURE_DROP_FN_OFF: usize = torajs_abi::closure::DROP_FN_OFF;
 const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 const CLOSURE_BOXED_ENTRY_OFF: usize = torajs_abi::closure::BOXED_ENTRY_OFF;
 const CLOSURE_TRACE_FN_OFF: usize = torajs_abi::closure::TRACE_FN_OFF;
-const CAP_RECORD_OFF: usize = 48;
-const CELL_SIZE: usize = 56;
+const CAP_RECORD_OFF: usize = torajs_abi::closure::CAPTURES_OFF;
+const CELL_SIZE: usize = torajs_abi::closure::CAPTURES_OFF + 8;
 
 /// dynobj bucket tags (torajs-dynobj `layout.rs` mirror).
 const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;

@@ -73,9 +73,9 @@ const CLOSURE_DROP_FN_OFF: usize = torajs_abi::closure::DROP_FN_OFF;
 const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 const CLOSURE_BOXED_ENTRY_OFF: usize = torajs_abi::closure::BOXED_ENTRY_OFF;
 const CLOSURE_TRACE_FN_OFF: usize = torajs_abi::closure::TRACE_FN_OFF;
-const RESOLVER_PROMISE_OFF: usize = 48;
-const RESOLVER_RECORD_OFF: usize = 56;
-const CELL_SIZE: usize = 64;
+const RESOLVER_PROMISE_OFF: usize = torajs_abi::closure::CAPTURES_OFF;
+const RESOLVER_RECORD_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 8;
+const CELL_SIZE: usize = torajs_abi::closure::CAPTURES_OFF + 16;
 
 /// §27.2.1.3 CreateResolvingFunctions — the `[[AlreadyResolved]]`
 /// record one resolve / reject pair shares (module doc). Freed by the

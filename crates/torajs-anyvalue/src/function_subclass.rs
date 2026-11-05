@@ -30,7 +30,7 @@ const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 const CLOSURE_BOXED_ENTRY_OFF: usize = torajs_abi::closure::BOXED_ENTRY_OFF;
 /// Header + the five fixed slots + one (zero) capture word — the
 /// same block the interned method cells carry.
-const CELL_SIZE: usize = 56;
+const CELL_SIZE: usize = torajs_abi::closure::CAPTURES_OFF + 8;
 
 unsafe extern "C" {
     /// torajs-meta — record the fresh instance's class identity

@@ -37,7 +37,7 @@ unsafe extern "C" {
 
 /// `torajs_dynobj::layout::CELL_PROPS_OFF` mirror — Arr / Closure keep
 /// their expando dict in the same `+24` slot.
-const CELL_PROPS_OFF: usize = 24;
+const CELL_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 
 /// The in-layout expando-dict slot for a shape that carries one, or
 /// `None` for a shape that cannot hold a symbol-keyed property.
