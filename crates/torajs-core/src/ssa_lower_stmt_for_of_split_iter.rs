@@ -268,6 +268,8 @@ pub(crate) struct SplitView {
     pub(crate) off_slot: ValueId,
     pub(crate) pbase: ValueId,
     pub(crate) is_lat: ValueId,
+    /// The Latin-1 trim table's address, taken once before the loop.
+    pub(crate) ws_table: ValueId,
 }
 
 /// The view whose loop variable `recv` names, if any: an identifier
