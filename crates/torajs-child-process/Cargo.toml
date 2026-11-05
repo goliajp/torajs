@@ -1,0 +1,30 @@
+[package]
+name = "torajs-child-process"
+description = "The kernels behind the torajs AOT TypeScript runtime's built-in `child_process` module: run one program to completion with its input fed and both output streams collected."
+keywords = ["torajs", "child_process", "spawn", "runtime", "ffi"]
+categories = ["os"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Dual emit like every runtime crate: `rlib` for workspace builds,
+# `staticlib` for the in-house link pipeline. Being a separate archive
+# member is load-bearing: every program links the torajs-process member
+# for its argv entry, and these kernels are reached only through
+# `child_process`.
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+torajs-abi = { path = "../torajs-abi" }
+torajs-syscall = { path = "../torajs-syscall" }
+# the Str from OS bytes; it resolves to the torajs-process archive,
+# which every program links already
+torajs-process = { path = "../torajs-process" }
