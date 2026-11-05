@@ -84,11 +84,13 @@ impl<'a> Lane<'a> {
 /// The default of parameter `pi` when it takes the nullable lane. A
 /// default here may read any name of the scopes around the function
 /// besides the prior parameters: moved to the head of the body, it reads
-/// them as a closure there does. A name the body declares itself would
-/// read the body's binding instead, so such a default stays with the
-/// call site, as does one read by a body or default reading `arguments`
-/// (the `any` carrier keeps the `undefined` the caller passed apart from
-/// the default) and one reading a later parameter.
+/// them as a closure there does. `split_param_scope` has already given
+/// a body declaration such a default reads a name of its own; one it
+/// left alone (a body with a direct `eval`, a pinned name) would read
+/// the body's binding instead, so such a default stays with the call
+/// site, as does one read by a body or default reading `arguments` (the
+/// `any` carrier keeps the `undefined` the caller passed apart from the
+/// default) and one reading a later parameter.
 fn nullable_default(
     ast: &Ast,
     (params, pi): (&[crate::ast::Param], usize),
