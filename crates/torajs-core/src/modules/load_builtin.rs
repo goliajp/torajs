@@ -29,6 +29,7 @@ mod node_path;
 mod node_stream;
 mod node_stream_chunk;
 mod node_stream_readable;
+mod node_stream_transform;
 mod node_stream_util;
 mod node_stream_writable;
 mod node_util;
@@ -166,6 +167,7 @@ fn ts_source(name: &str) -> Option<&'static [&'static str]> {
             node_stream_chunk::SRC,
             node_stream_readable::SRC,
             node_stream_writable::SRC,
+            node_stream_transform::SRC,
             node_stream_util::SRC,
         ]),
         "stream/promises" => Some(&[node_stream_util::PROMISES_SRC]),
