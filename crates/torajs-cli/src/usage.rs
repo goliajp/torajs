@@ -31,6 +31,11 @@ pub(crate) fn print_usage() {
         "                         --target <triple>: link for that target (default: the host's)"
     );
     println!("                         --conditions <name>: as for run");
+    println!("    test [path]...       build and run each test file (node:test), spec reporter");
+    println!(
+        "                         a directory, or the current one when none is given, is searched"
+    );
+    println!("                         for Node's default patterns (*.test.ts, test/**/*.js, ...)");
     println!("    ssa-demo             print a hand-built SSA fib40 (P3.5 step 1 leftover)");
     println!("    lsp                  speak Language Server Protocol over stdio");
     println!("    lsp-bench            measure LSP latency on a synthetic 1K-line fixture");

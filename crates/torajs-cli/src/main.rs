@@ -58,6 +58,8 @@ mod cmd_fmt;
 mod cmd_lint;
 mod cmd_print_targets;
 mod cmd_run;
+mod cmd_test;
+mod cmd_test_files;
 mod conditions_arg;
 #[cfg(test)]
 mod fnexpr_this_escape_tests;
@@ -145,6 +147,7 @@ fn main() -> ExitCode {
         // Pipeline: codegen → torajs-obj → torajs-link (in-house toolchain).
         Some("run") | Some("jit") => cmd_run::run(&args[1..]),
         Some("build") => cmd_build::run(&args[1..]),
+        Some("test") => cmd_test::run(&args[1..]),
         Some("lsp") => match lsp::run() {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {

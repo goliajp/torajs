@@ -1,0 +1,81 @@
+body start
+top end
+body resumed
+outer beforeEach 1
+outer beforeEach 2
+inner beforeEach 1
+in deep
+inner afterEach 1
+inner afterEach 2
+outer afterEach 1
+outer afterEach 2
+root afterEach 1
+root afterEach 2
+callback beforeEach done later
+done later in done later
+root afterEach 1
+root afterEach 2
+callback beforeEach done with an error
+root afterEach 1
+root afterEach 2
+callback beforeEach done at once
+root afterEach 1
+root afterEach 2
+callback beforeEach one parameter is not a callback
+root afterEach 1
+root afterEach 2
+root afterEach 1
+root afterEach 2
+in after the await
+root afterEach 1
+root afterEach 2
+root afterEach 1
+root afterEach 2
+in sibling
+root afterEach 1
+root afterEach 2
+root afterEach 1
+root afterEach 2
+root afterEach 1
+root afterEach 2
+root afterEach 1
+root afterEach 2
+▶ hooks
+  ▶ inner
+    ✔ deep
+  ✔ inner
+✔ hooks
+▶ callbacks
+  ✔ done later
+  ✖ done with an error
+  ✔ done at once
+  ✔ one parameter is not a callback
+✖ callbacks
+▶ async body
+  ✔ declared before the await
+  ✔ declared after the await
+  ▶ nested after two awaits
+    ✔ nested test
+  ✔ nested after two awaits
+✔ async body
+✔ sibling
+▶ pending a
+  ✔ a after the await
+✔ pending a
+▶ pending b
+  ✔ b after the await
+  ✔ b after two awaits
+✔ pending b
+ℹ tests 12
+ℹ suites 7
+ℹ pass 11
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms *
+
+✖ failing tests:
+
+✖ done with an error
+  [RangeError: from done]

@@ -1,7 +1,7 @@
 //! A built-in module as a module record the resolver loads like any
 //! other. `path`, `events`, `os`, `stream`, `stream/promises`,
-//! `child_process`, `assert`, `assert/strict`, `util` and `util/types`
-//! are written in full as TypeScript, as are the `internal/` modules
+//! `child_process`, `assert`, `assert/strict`, `util`, `util/types` and
+//! `test` are written in full as TypeScript, as are the `internal/` modules
 //! they share, which only another built-in module can import. For
 //! `fs`, `fs/promises` and `process` the source is synthesized here, one
 //! `export function` per function export whose body forwards to the
@@ -32,6 +32,8 @@ mod node_stream_readable;
 mod node_stream_transform;
 mod node_stream_util;
 mod node_stream_writable;
+mod node_test;
+mod node_test_report;
 mod node_util;
 mod node_util_comparisons;
 mod node_util_errors;
@@ -190,6 +192,8 @@ fn ts_source(name: &str) -> Option<&'static [&'static str]> {
         "internal/util/comparisons" => Some(&[node_util_comparisons::SRC]),
         "util" => Some(&[node_util::SRC, node_util_parse_args::SRC]),
         "util/types" => Some(&[node_util_types::SRC]),
+        "test" => Some(&[node_test::SRC]),
+        "internal/test_runner/reporter" => Some(&[node_test_report::REPORT_SRC]),
         _ => None,
     }
 }
@@ -344,9 +348,14 @@ mod tests {
             builtin_module_path("util/types"),
             Some(PathBuf::from("node:util/types"))
         );
+        assert_eq!(
+            builtin_module_path("test"),
+            Some(PathBuf::from("node:test"))
+        );
         assert_eq!(builtin_module_path("url"), None);
         assert_eq!(builtin_module_path("internal/util/inspect"), None);
         assert_eq!(builtin_module_path("internal/util/comparisons"), None);
+        assert_eq!(builtin_module_path("internal/test_runner/reporter"), None);
     }
 
     #[test]
