@@ -44,7 +44,8 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     crate::cmd_build_prune::prune_unreachable(&mut ssa_module);
 
     // Phase 0 step 8b — egraph mid-end pass. Honors TORAJS_EGRAPH_OFF=1.
-    let ssa_module = torajs_egraph::transform_module(ssa_module);
+    let mut ssa_module = torajs_egraph::transform_module(ssa_module);
+    crate::cmd_build_prune::prune_after_egraph(&mut ssa_module);
 
     // the same link as `tr build`: unreachable runtime members are
     // stripped, so a run copies, relocates and signs only what the
