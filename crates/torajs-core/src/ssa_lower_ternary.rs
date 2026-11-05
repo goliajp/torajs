@@ -197,14 +197,14 @@ fn widen_branches(
         ctx.expr_types.get(&else_branch),
         Some(crate::check::Type::Null)
     );
-    if let Some(res) = object_join::class_or_null(ctx, eid, (tt, et), (then_null, else_null)) {
-        return (then_val, else_val, res, false, false);
-    }
-    // a `null` arm before a callable (`c ? null : inc`): the join takes
-    // the callable's repr, whose zero is null, as the reverse order
-    // already does
-    if then_null && matches!(et, Type::FnSig(_) | Type::Closure(_)) {
-        return (then_val, else_val, et, false, false);
+    if let Some((t, e, res)) = object_join::null_against_pointer(
+        ctx,
+        eid,
+        (then_val, else_val),
+        (then_end, else_end),
+        (then_null, else_null),
+    ) {
+        return (t, e, res, false, false);
     }
     let scalar_or_struct = |t: &Type| {
         matches!(

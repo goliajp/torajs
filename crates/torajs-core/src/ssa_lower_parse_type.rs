@@ -334,7 +334,11 @@ fn parse_arr_suffix(
         Type::FnSig(sig) => Type::Closure(sig),
         e => e,
     };
-    let elem = if is_nullish_marker(elem_ann.trim_start()) {
+    // a bare `null` / `undefined` element holds nothing but those, which
+    // only the any lane spells: the literal lane gate sends `[null]` there
+    // too, and a `Ptr` view of that block read the boxes as pointers
+    let bare_nullish = matches!(elem_ann.trim(), "null" | "undefined");
+    let elem = if is_nullish_marker(elem_ann.trim_start()) || bare_nullish {
         Type::Any
     } else {
         elem

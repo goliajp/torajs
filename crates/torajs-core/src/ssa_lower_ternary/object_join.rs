@@ -13,7 +13,7 @@ use crate::ssa_lower::LowerCtx;
 /// handed an Any to the `C | null` binding, which stored the box bits:
 /// `v === null` never held for the null arm and the next member read
 /// dereferenced the box.
-pub(super) fn class_or_null(
+fn class_or_null(
     ctx: &LowerCtx<'_>,
     eid: ExprId,
     (tt, et): (Type, Type),
@@ -24,6 +24,36 @@ pub(super) fn class_or_null(
     }
     let res = if then_null { et } else { tt };
     matches!(res, Type::Obj(_)).then_some(res)
+}
+
+/// A `null` arm against a pointer arm the join takes the repr of: a
+/// class instance ([`class_or_null`]), or a callable after the `null`
+/// (`c ? null : inc`), whose zero is null as the reverse order already
+/// has it. The `null` arm takes the slot's spelling
+/// ([`nullish_arm_word`]). Answers the arm values and the slot's repr.
+pub(super) fn null_against_pointer(
+    ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    (then_val, else_val): (Operand, Operand),
+    (then_end, else_end): (&mut BlockId, &mut BlockId),
+    (then_null, else_null): (bool, bool),
+) -> Option<(Operand, Operand, Type)> {
+    let (tt, et) = (ctx.operand_ty(&then_val), ctx.operand_ty(&else_val));
+    let res = class_or_null(ctx, eid, (tt, et), (then_null, else_null))
+        .or_else(|| (then_null && matches!(et, Type::FnSig(_) | Type::Closure(_))).then_some(et))?;
+    Some(if then_null {
+        (
+            nullish_arm_word(ctx, then_end, res, then_val),
+            else_val,
+            res,
+        )
+    } else {
+        (
+            then_val,
+            nullish_arm_word(ctx, else_end, res, else_val),
+            res,
+        )
+    })
 }
 
 /// A conditional in a declared position whose arms the checker typed
@@ -88,15 +118,38 @@ pub(super) fn declared(
         *end = ctx.cur_block;
         cell
     };
-    let then_val = if then_undef {
+    let then_val = if then_nullish && tt == Type::Any {
+        nullish_arm_word(ctx, then_end, res, then_val)
+    } else if then_undef {
         undef_arm(ctx, then_end)
     } else {
         then_val
     };
-    let else_val = if else_undef {
+    let else_val = if else_nullish && et == Type::Any {
+        nullish_arm_word(ctx, else_end, res, else_val)
+    } else if else_undef {
         undef_arm(ctx, else_end)
     } else {
         else_val
     };
     Some((then_val, else_val, res))
+}
+
+/// A nullish arm `v` joining a pointer slot of type `res`, at the end
+/// of its own block. Read off a boxed container (`t[0]` of a `[null]`
+/// tuple) it is the box, which the slot takes in its own spelling;
+/// any other nullish arm is that spelling already.
+pub(super) fn nullish_arm_word(
+    ctx: &mut LowerCtx<'_>,
+    end: &mut BlockId,
+    res: Type,
+    v: Operand,
+) -> Operand {
+    if ctx.operand_ty(&v) != Type::Any {
+        return v;
+    }
+    ctx.cur_block = *end;
+    let w = crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, res, v);
+    *end = ctx.cur_block;
+    w
 }
