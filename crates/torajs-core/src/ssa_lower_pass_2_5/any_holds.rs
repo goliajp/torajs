@@ -108,6 +108,11 @@ impl<'a> AnyHolds<'a> {
     fn seed_params(&mut self) {
         let (reached, taken) = reached_and_taken(self.module, &self.dead);
         for (i, f) in self.module.funcs.iter().enumerate() {
+            // only a body reads its params back (`eval`); a call into
+            // a declaration widens nothing anyone reads
+            if f.is_declaration() {
+                continue;
+            }
             let fid = FuncId(i as u32);
             let start = if reached.contains(&fid) && !taken.contains(&fid) {
                 Holds::none()
@@ -468,5 +473,28 @@ mod tests {
         let holds = AnyHolds::of(&m);
         assert_eq!(holds.eval(fid, &num), Holds::Unknown);
         assert_eq!(holds.eval(fid, &Operand::Value(call)), Holds::Unknown);
+    }
+
+    /// The runtime declares about a thousand functions, most of them
+    /// with `any` params, and a small program calls a handful: what
+    /// the analysis keeps must not grow with the declarations.
+    #[test]
+    fn declarations_add_nothing_to_the_tables() {
+        let mut m = module();
+        for i in 0..1000 {
+            let mut d = Function::new(format!("__torajs_decl_{i}"), Type::Any);
+            d.add_unnamed_param(Type::Any);
+            push(&mut m, d);
+        }
+        let mut f = Function::new("f", Type::Void);
+        let p = f.add_param(Type::Any, "x");
+        let entry = f.add_block();
+        f.append_void(entry, InstKind::Call(FuncId(0), vec![Operand::Value(p)]));
+        f.set_term(entry, Terminator::Ret(None));
+        push(&mut m, f);
+        let holds = AnyHolds::of(&m);
+        assert_eq!(holds.params.len(), 1);
+        let kept = |t: &FnFacts| t.params.len() + t.stores.len();
+        assert_eq!(holds.facts.iter().map(kept).sum::<usize>(), 1);
     }
 }
