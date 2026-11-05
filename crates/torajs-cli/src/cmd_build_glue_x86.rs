@@ -39,6 +39,13 @@ impl Glue for X86_64 {
     ///
     /// `_start` calls the entry with the stack 16-byte aligned, so the
     /// push realigns it for each call; rdi, rsi and rdx are untouched.
+    ///
+    /// Nothing here matches the arm64 entry's FPCR.DN: SSE has no
+    /// default-NaN mode, and nothing needs one. The F64 `undefined`
+    /// sentinel is a signaling NaN, which SSE arithmetic quiets like
+    /// any other target's, so a result never reads back as the
+    /// sentinel; and this target's facts say `fp_default_nan: false`,
+    /// so no pass takes a NaN result to be the one default NaN.
     fn entry_wrapper(callees: &[String]) -> Code {
         let mut bytes = Vec::with_capacity(6 + 5 * callees.len());
         let mut relocs = Vec::with_capacity(callees.len());
