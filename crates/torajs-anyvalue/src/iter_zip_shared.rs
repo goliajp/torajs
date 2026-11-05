@@ -194,7 +194,7 @@ pub(crate) enum RowSink {
 }
 
 impl RowSink {
-    pub(crate) unsafe fn put(&mut self, i: u64, tag: u64, value: u64) {
+    pub(crate) unsafe fn put_column(&mut self, i: u64, tag: u64, value: u64) {
         unsafe {
             match self {
                 RowSink::Arr(arr) => {

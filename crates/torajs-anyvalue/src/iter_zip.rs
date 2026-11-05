@@ -242,7 +242,7 @@ pub(crate) unsafe fn iter_zip_step(ptr: *mut c_void, out: *mut AnyValue, keyed: 
                     crate::__torajs_anyv_unbox_tag(pad),
                     crate::__torajs_anyv_unbox_value(pad),
                 );
-                sink.put(i, t as u64, v as u64);
+                sink.put_column(i, t as u64, v as u64);
                 continue;
             }
             let mut item: AnyValue = VALUE_UNDEFINED;
@@ -252,7 +252,7 @@ pub(crate) unsafe fn iter_zip_step(ptr: *mut c_void, out: *mut AnyValue, keyed: 
                     crate::__torajs_anyv_unbox_tag(item),
                     crate::__torajs_anyv_unbox_value(item),
                 );
-                sink.put(i, t as u64, v as u64);
+                sink.put_column(i, t as u64, v as u64);
                 continue;
             }
             if __torajs_throw_check() != 0 {
@@ -348,7 +348,7 @@ pub(crate) unsafe fn iter_zip_step(ptr: *mut c_void, out: *mut AnyValue, keyed: 
                         crate::__torajs_anyv_unbox_tag(pad),
                         crate::__torajs_anyv_unbox_value(pad),
                     );
-                    sink.put(i, t as u64, v as u64);
+                    sink.put_column(i, t as u64, v as u64);
                 }
             }
         }
