@@ -85,6 +85,14 @@ pub const SYS_FCNTL: u32 = 92;
 /// `kill(pid_t pid, int sig) -> int` — used for abort() routing.
 pub const SYS_KILL: u32 = 37;
 
+/// `wait4(pid_t pid, int *status, int options, struct rusage *ru)`
+/// (SYS_wait4 == 7), `access(const char *path, int mode)` (SYS_access
+/// == 33) and `poll(struct pollfd *fds, u_int n, int timeout)`
+/// (SYS_poll == 230): the child-process calls.
+pub const SYS_WAIT4: u32 = 7;
+pub const SYS_ACCESS: u32 = 33;
+pub const SYS_POLL: u32 = 230;
+
 /// `getentropy(void *buf, size_t len) -> int` — kernel CSPRNG fill,
 /// `len <= 256`. Used to seed `Math.random` with crypto-quality
 /// entropy instead of `SystemTime::now()` (which pulls libc
@@ -225,11 +233,13 @@ pub const MKDIR_DEFAULT_MODE: i32 = 0o777;
 
 /// `struct stat` (64-bit-inode, aarch64 macOS) byte layout — verified
 /// via `offsetof` against the SDK `<sys/stat.h>`: `sizeof == 144`,
-/// `offsetof(st_size) == 96` (`off_t`, i64). We read only `st_size`,
-/// so a fixed byte buffer + named offset is cleaner than mirroring all
-/// 17 fields (cf. the small `Timeval` struct, which is worth mapping).
+/// `offsetof(st_size) == 96` (`off_t`, i64), `offsetof(st_mode) == 4`
+/// (`mode_t`, u16). A fixed byte buffer + named offsets is cleaner
+/// than mirroring all 17 fields (cf. the small `Timeval` struct, which
+/// is worth mapping).
 pub const STAT_BUF_SIZE: usize = 144;
 pub const STAT_ST_SIZE_OFFSET: usize = 96;
+pub const STAT_ST_MODE_OFFSET: usize = 4;
 
 /// `struct dirent` (64-bit-inode) byte layout — verified via `offsetof`
 /// against the SDK `<dirent.h>`: d_ino@0 (u64), d_seekoff@8 (u64),

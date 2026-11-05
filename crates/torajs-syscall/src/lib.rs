@@ -112,6 +112,8 @@ pub mod osinfo;
 pub mod rlimit;
 pub use rlimit::stack_limit;
 
+pub mod spawn;
+
 mod host;
 pub use host::{
     DirNames, NoHttpClient, PLATFORM, ReadDir, atomic_wait, atomic_wake_one, capture_backtrace,

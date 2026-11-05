@@ -18,14 +18,23 @@ pub const SYS_FSTAT: u32 = 5;
 pub const SYS_LSEEK: u32 = 8;
 pub const SYS_MMAP: u32 = 9;
 pub const SYS_MUNMAP: u32 = 11;
+pub const SYS_RT_SIGACTION: u32 = 13;
+pub const SYS_RT_SIGPROCMASK: u32 = 14;
 pub const SYS_MADVISE: u32 = 28;
 pub const SYS_GETPID: u32 = 39;
+pub const SYS_CLONE: u32 = 56;
+pub const SYS_EXECVE: u32 = 59;
+pub const SYS_WAIT4: u32 = 61;
 pub const SYS_KILL: u32 = 62;
 pub const SYS_UNAME: u32 = 63;
+pub const SYS_FCNTL: u32 = 72;
 pub const SYS_GETCWD: u32 = 79;
+pub const SYS_CHDIR: u32 = 80;
 pub const SYS_GETTIMEOFDAY: u32 = 96;
 pub const SYS_GETEUID: u32 = 107;
 pub const SYS_GETEGID: u32 = 108;
+pub const SYS_RT_SIGPENDING: u32 = 127;
+pub const SYS_RT_SIGTIMEDWAIT: u32 = 128;
 pub const SYS_ARCH_PRCTL: u32 = 158;
 pub const SYS_FUTEX: u32 = 202;
 pub const SYS_SCHED_GETAFFINITY: u32 = 204;
@@ -37,8 +46,13 @@ pub const SYS_MKDIRAT: u32 = 258;
 pub const SYS_NEWFSTATAT: u32 = 262;
 pub const SYS_UNLINKAT: u32 = 263;
 pub const SYS_READLINKAT: u32 = 267;
+pub const SYS_FACCESSAT: u32 = 269;
+pub const SYS_PPOLL: u32 = 271;
+pub const SYS_DUP3: u32 = 292;
+pub const SYS_PIPE2: u32 = 293;
 pub const SYS_PRLIMIT64: u32 = 302;
 pub const SYS_GETRANDOM: u32 = 318;
+pub const SYS_CLOSE_RANGE: u32 = 436;
 
 pub use crate::sysno_linux_common::*;
 
@@ -46,7 +60,9 @@ pub use crate::sysno_linux_common::*;
 pub const ARCH_SET_FS: i32 = 0x1002;
 
 /// `struct stat` (`arch/x86/include/uapi/asm/stat.h`, x86_64): 144
-/// bytes, `st_size` (`i64`) at 48. Wider than the generic layout: three
-/// trailing reserved words and 8-byte `st_nlink`.
+/// bytes, `st_size` (`i64`) at 48, `st_mode` (`u32`) at 24, after the
+/// 8-byte `st_nlink`. Wider than the generic layout: three trailing
+/// reserved words and 8-byte `st_nlink`.
 pub const STAT_BUF_SIZE: usize = 144;
 pub const STAT_ST_SIZE_OFFSET: usize = 48;
+pub const STAT_ST_MODE_OFFSET: usize = 24;
