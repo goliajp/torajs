@@ -159,7 +159,12 @@ fn only_known_shapes(ast: &Ast) -> (bool, Argv) {
         match e {
             Expr::Ident(n) if is_process(n) => sites += 1,
             Expr::TypeOf { expr } if is_p(*expr) => known += 1,
-            Expr::Index { obj, .. } => consumed += usize::from(on_p(*obj) == Some("argv")),
+            // a child is allocated before its parent, so a program with no
+            // `process.argv` seen yet skips the lookup; a miss only
+            // undercounts, which keeps the binding
+            Expr::Index { obj, .. } if argvs > 0 => {
+                consumed += usize::from(on_p(*obj) == Some("argv"))
+            }
             Expr::Member { obj, name } => {
                 let other = !matches!(name.as_str(), "env" | "stdout" | "stderr" | "stdin");
                 if (other && is_p(*obj)) || on_p(*obj) == Some("env") {
@@ -168,7 +173,8 @@ fn only_known_shapes(ast: &Ast) -> (bool, Argv) {
                 if name == "argv" && is_p(*obj) {
                     (argvs, last) = (argvs + 1, ExprId(i as u32));
                 }
-                consumed += usize::from(name == "length" && on_p(*obj) == Some("argv"));
+                consumed +=
+                    usize::from(argvs > 0 && name == "length" && on_p(*obj) == Some("argv"));
             }
             Expr::Call { callee, .. } => {
                 let Expr::Member { obj, name } = ast.get_expr(*callee) else {
