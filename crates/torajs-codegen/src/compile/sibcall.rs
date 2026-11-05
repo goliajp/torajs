@@ -36,8 +36,7 @@
 //!
 //! A stack parameter of the function's own does not break the shape:
 //! the entry copies it to its home, and its slot belongs to the
-//! caller, who releases it after the callee returns there. (The arm64
-//! emitter still keeps the call in a function that takes one.)
+//! caller, who releases it after the callee returns there.
 //!
 //! Registers saved around the call hold values only what follows the
 //! call reads, and a sibling call runs none of it.

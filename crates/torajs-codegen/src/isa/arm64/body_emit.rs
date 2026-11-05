@@ -82,7 +82,7 @@ pub(crate) fn emit_body(
         let probe = fusions.reads_throw_reg(block.id.0);
         let fused = fusions.cmp_of(block.id.0).filter(|_| !probe);
         let sib = sibcall::plan::<Arm64>(func, block, &landing.blocks_by_id, alloc, facts, role)
-            .filter(|_| !pin.is_entry() && alloc.stack_param_entry_loads.is_empty());
+            .filter(|_| !pin.is_entry());
         let body = sib.as_ref().map_or(block.insts.len(), |s| s.at);
         let at = (block, body, block_slot);
         block_insts::emit_block_insts(
