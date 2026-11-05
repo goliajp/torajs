@@ -18,7 +18,9 @@
 use super::Analysis;
 use super::Scope;
 use super::hidden_any::{Graph, Node};
-use crate::ast::{Expr, ExprId};
+use std::collections::HashMap;
+
+use crate::ast::{Expr, ExprId, Stmt};
 use crate::check::Type;
 
 impl Graph<'_> {
@@ -34,18 +36,55 @@ impl Graph<'_> {
     ) {
         // a relay shell's forwarding call hands its target what the
         // shell's typed face took; the shell's own twin takes the rest
-        if !matches!(a.ast.get_expr(callee), Expr::Ident(_)) || crate::ast::is_shell(sc.fn_name) {
+        let Expr::Ident(n) = a.ast.get_expr(callee) else {
+            return;
+        };
+        if crate::ast::is_shell(sc.fn_name) {
             return;
         }
-        for &arg in args {
+        // a parameter annotated `any` binds the argument as passed: there
+        // is nothing to widen, and reporting it costs the program a check round
+        let declared =
+            !(self.frames.iter().any(|f| f.contains_key(n)) || a.shadowing_reads.contains(&callee));
+        for (k, &arg) in args.iter().enumerate() {
             if matches!(
                 a.expr_types.get(&arg),
                 Some(Type::Number | Type::String | Type::Boolean | Type::Any)
-            ) {
+            ) && !(declared && self.param_is_any(a, n, k))
+            {
                 self.flow(a, &[Node::Arg(arg)], arg, sc);
             }
         }
     }
+
+    /// Is parameter `k` of the top-level function `f` annotated `any`?
+    fn param_is_any(&self, a: &Analysis<'_>, f: &str, k: usize) -> bool {
+        let table = self.any_params.get_or_init(|| any_params(a));
+        table
+            .get(f)
+            .and_then(|ps| ps.get(k))
+            .copied()
+            .unwrap_or(false)
+    }
+}
+
+/// Per top-level function, which parameters are annotated `any`, by the
+/// position a call's argument takes. A function with an environment or
+/// hidden argv parameter, whose positions a call does not map one to one,
+/// is left out.
+pub(super) type AnyParams = HashMap<String, Vec<bool>>;
+
+fn any_params(a: &Analysis<'_>) -> AnyParams {
+    let mut out = AnyParams::new();
+    for s in &a.ast.stmts {
+        if let Stmt::FnDecl { name, params, .. } = s
+            && !(params.iter()).any(|p| p.name == "__env" || p.name == "__torajs_argv")
+        {
+            let any = |p: &crate::ast::Param| !p.is_rest && p.type_ann.as_deref() == Some("any");
+            out.insert(name.clone(), params.iter().map(any).collect());
+        }
+    }
+    out
 }
 
 impl Graph<'_> {

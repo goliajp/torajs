@@ -128,6 +128,9 @@ pub(super) struct Graph<'s> {
     /// What the return walk looks up, built when a return first asks
     /// and shared by every pass.
     pub(super) lookups: &'s std::cell::OnceCell<returns::Lookups>,
+    /// [`super::hidden_any_calls::AnyParams`], built when a call first
+    /// asks and shared by every pass.
+    pub(super) any_params: &'s std::cell::OnceCell<super::hidden_any_calls::AnyParams>,
     /// The kinds the returns of each function with no scalar return
     /// annotation hide behind `any` (`returns::kinds`).
     pub(super) ret_kinds: std::cell::RefCell<returns::RetKinds>,
@@ -171,6 +174,7 @@ pub(super) fn collect(
     let mut caps = CapMap::new();
     let mut origins = Vec::new();
     let lookups = std::cell::OnceCell::new();
+    let any_params = std::cell::OnceCell::new();
     let escaped_values = escaped_values::of(a, any_escaped);
     let g = loop {
         let mut g = Graph {
@@ -186,6 +190,7 @@ pub(super) fn collect(
             caps_out: CapMap::new(),
             origins_in: origins,
             lookups: &lookups,
+            any_params: &any_params,
             frames: Vec::new(),
             lit_fields: Vec::new(),
             ret_kinds: Default::default(),
