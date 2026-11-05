@@ -365,4 +365,49 @@ mod tests {
         let (w, _) = compile(&tail_shape(false, slot, nothing));
         assert!(!w.contains(&BR_X17));
     }
+
+    /// `f(p0, ..., p8) { return g(p8, p0, ..., p7) }` with `g` taking
+    /// nine integers: the ninth argument travels on the stack.
+    /// Compiled in a function that may overwrite `in_slots` incoming
+    /// slots; the word at `g`'s call site.
+    fn nine_into_nine(in_slots: u32) -> (Vec<u32>, u32) {
+        let mut f = Function::new("f", Type::I64);
+        let ps: Vec<Operand> = (0..9)
+            .map(|i| Operand::Value(f.add_param(Type::I64, &format!("p{i}"))))
+            .collect();
+        let b = f.add_block();
+        let mut args = vec![ps[8]];
+        args.extend_from_slice(&ps[..8]);
+        let r = f.append_inst(b, InstKind::Call(CALLEE, args), Type::I64, None);
+        f.set_term(b, Terminator::Ret(Some(Operand::Value(r))));
+        let facts = ModuleFacts {
+            fn_sigs: vec![vec![Type::I64; 9]],
+            fn_rets: vec![Some(Type::I64)],
+            ..ModuleFacts::default()
+        };
+        let alloc = crate::linear_scan::allocate_linear_scan_with::<Arm64>(&f, facts.inline);
+        let roles = (Default::default(), Default::default(), in_slots);
+        let Ok((c, _)) = super::super::compile_with_role::<Arm64>(&f, alloc, &facts, roles);
+        let w: Vec<u32> = (c.bytes.as_chunks::<4>().0.iter())
+            .map(|w| u32::from_le_bytes(*w))
+            .collect();
+        let site = c.relocs[0].byte_offset as usize / 4;
+        let call = w[site];
+        (w, call)
+    }
+
+    #[test]
+    fn a_stack_argument_goes_to_an_incoming_slot_the_function_may_overwrite() {
+        let (w, call) = nine_into_nine(1);
+        // B, not BL, after a store to sp past the frame
+        assert_eq!(call & 0xFC00_0000, 0x1400_0000, "{w:#x?}");
+        let str_sp = |x: u32| x & 0xFFC0_03E0 == 0xF900_03E0;
+        assert!(w.iter().any(|&x| str_sp(x)), "{w:#x?}");
+    }
+
+    #[test]
+    fn a_stack_argument_with_no_reusable_slot_keeps_the_call() {
+        let (w, call) = nine_into_nine(0);
+        assert_eq!(call & 0xFC00_0000, 0x9400_0000, "{w:#x?}");
+    }
 }

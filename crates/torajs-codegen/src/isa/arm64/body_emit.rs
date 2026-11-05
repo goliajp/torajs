@@ -43,6 +43,7 @@ pub(crate) fn emit_body(
         HashMap::with_capacity_and_hasher(func.blocks.len(), Default::default());
 
     let shrink = open_frame(&mut bytes, func, alloc, frame, pin);
+    let in_slots = frame.in_slots;
     let frameless = FrameLayout::leaf_no_spill();
 
     let fusions = fusions::Fusions::of(func, alloc, facts, role, bit_tests);
@@ -81,7 +82,7 @@ pub(crate) fn emit_body(
         }
         let probe = fusions.reads_throw_reg(block.id.0);
         let fused = fusions.cmp_of(block.id.0).filter(|_| !probe);
-        let planned = (facts, role, 0);
+        let planned = (facts, role, in_slots);
         let sib = sibcall::plan::<Arm64>(func, block, &landing.blocks_by_id, alloc, planned)
             .filter(|_| !pin.is_entry());
         let body = sib.as_ref().map_or(block.insts.len(), |s| s.at);

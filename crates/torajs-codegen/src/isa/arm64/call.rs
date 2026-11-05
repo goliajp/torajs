@@ -41,7 +41,7 @@ pub fn emit_call(
     alloc: &Assignment,
     param_types: Option<&[Type]>,
 ) {
-    pass_args(bytes, args, alloc, param_types);
+    pass_args(bytes, (args, 0), alloc, param_types);
 
     // Record reloc for the BL site, then emit BL with displacement=0.
     let bl_byte_offset = bytes.len() as u32;
@@ -98,7 +98,7 @@ pub fn emit_call_indirect(
         },
         _ => None,
     };
-    pass_args(bytes, args, alloc, None);
+    pass_args(bytes, (args, 0), alloc, None);
 
     let fn_ptr_reg =
         parked.unwrap_or_else(|| materialize_operand_gpr(bytes, fn_ptr, OP_SCRATCH_LHS, alloc));

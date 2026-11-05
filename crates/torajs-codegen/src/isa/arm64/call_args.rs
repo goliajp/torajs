@@ -53,7 +53,7 @@ fn arg_lanes(args: &[Operand], alloc: &Assignment, param_types: Option<&[Type]>)
 /// test fixtures via the empty-sigs `compile_function` wrapper).
 pub(super) fn pass_args(
     bytes: &mut Vec<u8>,
-    args: &[Operand],
+    (args, base): (&[Operand], u32),
     alloc: &Assignment,
     param_types: Option<&[Type]>,
 ) {
@@ -62,7 +62,9 @@ pub(super) fn pass_args(
     // (which may include an ARG register a later reg-lane move
     // would overwrite), while the stores themselves only touch the
     // outgoing area at [sp, #j*8] — carved into this frame's bottom by
-    // `allocate_linear_scan`, so sp does not move.
+    // `allocate_linear_scan`, so sp does not move — or, for a sibling
+    // call, the incoming slots at [sp, #base + j*8], which no home
+    // occupies.
     for (i, (arg, lane)) in args.iter().zip(&lanes).enumerate() {
         let ArgLane::Stack(j) = lane else { continue };
         let actual_is_f64 = operand_is_f64(arg, alloc);
@@ -74,7 +76,7 @@ pub(super) fn pass_args(
                 write_u32(bytes, scvtf_d_x(FP_SCRATCH_LHS, g));
                 FP_SCRATCH_LHS
             };
-            super::slot::sp_str_d(bytes, src, j * 8);
+            super::slot::sp_str_d(bytes, src, base + j * 8);
         } else {
             let src = if actual_is_f64 {
                 let f = materialize_operand_fpr(bytes, arg, FP_SCRATCH_LHS, OP_SCRATCH_LHS, alloc);
@@ -83,7 +85,7 @@ pub(super) fn pass_args(
             } else {
                 materialize_operand_gpr(bytes, arg, OP_SCRATCH_LHS, alloc)
             };
-            super::slot::sp_str_x(bytes, src, j * 8);
+            super::slot::sp_str_x(bytes, src, base + j * 8);
         }
     }
     // Register lanes are one parallel copy: an argument may still sit
@@ -238,7 +240,7 @@ mod tests {
             .map(|i| Operand::Value(ValueId(i as u32)))
             .collect();
         let mut bytes = Vec::new();
-        pass_args(&mut bytes, &args, &alloc, None);
+        pass_args(&mut bytes, (&args, 0), &alloc, None);
         let mut regs = [u64::MAX; 16];
         for (i, &g) in homes.iter().enumerate() {
             regs[g.number() as usize] = i as u64;
@@ -280,7 +282,7 @@ mod tests {
         let v = |i| Operand::Value(ValueId(i));
         let mut bytes = Vec::new();
         // f(v0, v0, v1): x0 <- x1, x1 <- x1, x2 <- x0
-        pass_args(&mut bytes, &[v(0), v(0), v(1)], &alloc, None);
+        pass_args(&mut bytes, (&[v(0), v(0), v(1)], 0), &alloc, None);
         let mut regs = [u64::MAX; 16];
         regs[1] = 0;
         regs[0] = 1;
