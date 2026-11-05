@@ -1,0 +1,117 @@
+// node:util: format and inspect over every value shape, through the default and named imports
+import util from "node:util";
+import { format, inspect } from "util";
+
+class Foo {
+  a = 1;
+  b = "two";
+}
+class Empty {}
+class Point {
+  x: number;
+  y: number;
+  constructor(x: number, y: number) {
+    this.x = x;
+    this.y = y;
+  }
+}
+const show = (v: any, o?: any): void => console.log(inspect(v, o));
+show(1); show(-0); show(1.5); show(10n); show("it's"); show('say "hi" it\'s'); show("a\nb\t\u0001"); show(true); show(null); show(undefined);
+show(Symbol("s")); show([]); show([1, 2, 3]); show({}); show({ a: 1, "b-c": 2, 3: 4, $d: 5 });
+show(new Foo()); show(new Empty()); show(new Point(1, 2));
+show(new Map([["k", 1], ["j", { x: [1] }]])); show(new Set([1, "a"])); show(new Map()); show(new Set());
+show(new Date(0)); show(new Date(NaN)); show(/ab+c/gi);
+show(function named() {}); show(() => 1); show(class Kls {}); show(class Sub extends Foo {}); show(async function af() {}); show(function* gen() {});
+show({ a: { b: { c: { d: 1 } } } });
+show({ a: { b: { c: { d: 1 } } } }, { depth: 0 });
+show({ a: { b: { c: { d: 1 } } } }, { depth: null });
+show([[[[1]]]]);
+const circ: any = { name: "c" };
+circ.self = circ;
+show(circ);
+const c2: any = { a: [] };
+c2.a.push(c2, c2);
+show(c2);
+show(Array.from({ length: 30 }, (_: any, i: number) => i));
+show(Array.from({ length: 120 }, (_: any, i: number) => i * 3));
+show(["apple", "banana", "cherry", "date", "elderberry", "fig", "grape", "honeydew"]);
+show({ aaaaaaaaaa: 1, bbbbbbbbbbbb: 2, cccccccccccc: 3, dddddddddddd: "xxxxxxxxxxxxxxxxxx", eeeeeeeeee: 5, f: 6 });
+show({ k: "x".repeat(90) });
+show("line one is long enough\nline two is also long enough\n", { breakLength: 20 });
+show({ a: 1, b: { c: 2 } }, { compact: false });
+show({ a: 1, b: [1, 2] }, { compact: true, breakLength: 10 });
+show({ b: 1, a: 2 }, { sorted: true });
+show(new Uint8Array([1, 2, 3])); show(new Float64Array(2)); show(new ArrayBuffer(3));
+show([1, , 3]); show(new Array(5));
+show(Object.create(null));
+show(Object.assign(Object.create(null), { x: 1 }));
+show(new Error("boom").message);
+show({ [Symbol("k")]: 1, n: 2 });
+show(Object(1)); show(Object("ab")); show(Object(true));
+show({ get g() { return 1; }, set s(v: any) {}, get gs() { return 2; }, set gs(v: any) {} });
+show({ get g() { return { z: 1 }; } }, { getters: true });
+const withCustom: any = { [inspect.custom](depth: any, opts: any): string { return "Custom<" + depth + ">"; } };
+show(withCustom); show({ inner: withCustom });
+show({ [inspect.custom]: (): any => ({ replaced: true }) });
+show(1234567.891, { numericSeparator: true });
+show(new Map([[{ a: 1 }, new Set([[1, 2]])]]));
+show(new WeakMap());
+show([1, "two", { three: 3 }, [4]]);
+show({ fn: function f() {}, arrow: () => {} });
+console.log(format("%s is %d years", "Bob", 42));
+console.log(format("%i %f %j %%", "42.9px", "1.5x", { a: [1] }));
+console.log(format("%s %s", { a: 1 }, [1, 2]));
+console.log(format("%o", { a: 1 }));
+console.log(format("%O", { a: { b: { c: { d: 1 } } } }));
+console.log(format("%c styled", "color: red"));
+console.log(format("no args %s"));
+console.log(format("extra", 1, "two", { three: 3 }));
+console.log(format(1, 2, "three"));
+console.log(format("%d", "abc"), format("%s", Symbol("q")), format("%s", 5n), format("%d", 5n), format("%s", -0));
+console.log(format("%s", null), format("%s", undefined), format("%s", new Date(0)));
+console.log(format("%s", { toString() { return "custom str"; } }));
+const jc: any = {};
+jc.self = jc;
+console.log(format("%j", jc));
+console.log(format("%x %s", "a"));
+console.log(format("100%", 1));
+const hid: any = { [Symbol("a")]: 1 };
+Object.defineProperty(hid, Symbol("h"), { value: 2, enumerable: false });
+Object.defineProperty(hid, "hid", { value: 3, enumerable: false });
+show(hid, { showHidden: true }); show(hid);
+show(new DataView(new ArrayBuffer(2)));
+show({ [Symbol("a b\n")]: 1, "a b": 2 });
+show([1, 2], { showHidden: true });
+show(function foo() {}, { showHidden: true });
+console.log(format("%o", [1, { a: 2 }]));
+const err = new Error("boom");
+err.stack = "Error: boom\n    at f (a.ts:1:1)";
+show(err); show({ e: err });
+const te: any = new TypeError("bad", { cause: "why" });
+te.stack = "TypeError: bad\n    at g (b.ts:2:2)";
+show(te);
+class MyError extends Error {}
+const me = new MyError("mine");
+me.stack = "Error: mine\n    at h (c.ts:3:3)";
+show(me);
+const plainErr = new RangeError("no frames");
+plainErr.stack = "RangeError: no frames";
+show(plainErr);
+const extra: any = new Error("x");
+extra.stack = "Error: x\n    at k (d.ts:4:4)";
+extra.code = "E_X";
+show(extra);
+show(new Map([[1, { a: [1, 2, { b: 3 }] }]]), { depth: 0 });
+show({ s: new Set([1]), m: new Map([[1, 2]]) }, { depth: 0 });
+show(Array.from({ length: 7 }, (_: any, i: number) => "item" + i));
+show(Array.from({ length: 26 }, (_: any, i: number) => String.fromCharCode(97 + i).repeat(i % 5 + 1)));
+show({ arr: Array.from({ length: 10 }, (_: any, i: number) => i * 1000) });
+show([[1, 2, [3, 4, [5, [6]]]], { x: { y: { z: {} } } }]);
+show(Array.from({ length: 101 }, (_: any, i: number) => i), { maxArrayLength: 3 });
+show("x".repeat(30), { maxStringLength: 4 });
+console.log(util.inspect === inspect, util.format === format, util.inspect.custom === Symbol.for("nodejs.util.inspect.custom"));
+console.log(util.format("%s=%d", "n", 7), util.formatWithOptions({ breakLength: 20 }, "%O", { alpha: 1, beta: 2, gamma: 3 }));
+inspect.defaultOptions.depth = 0;
+show({ a: { b: 1 } });
+inspect.defaultOptions.depth = 2;
+show({ a: { b: 1 } });

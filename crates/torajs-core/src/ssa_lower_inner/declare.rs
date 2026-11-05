@@ -62,20 +62,20 @@ pub(super) fn declare_intrinsic_batches(
     (init_a, init_b, init_c, init_d)
 }
 
-/// The kernels behind `crypto`, `process.env` and the built-in `os`
-/// and `child_process` modules, each declared only where the program
-/// names one of its callees: a declaration takes a module function
-/// index that later symbol names spell. One walk over the expressions
-/// answers all four; the declaration order is fixed so symbol names
-/// stay stable.
+/// The kernels behind `crypto`, `process.env` and the built-in `os`,
+/// `child_process` and `util/types` modules, each declared only where
+/// the program names one of its callees: a declaration takes a module
+/// function index that later symbol names spell. One walk over the
+/// expressions answers all five; the declaration order is fixed so
+/// symbol names stay stable.
 fn declare_host_kernels(
     ast: &crate::ast::Ast,
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
 ) {
-    use crate::ssa_lower_call_class_synth::{child_process, crypto, os, process_env};
+    use crate::ssa_lower_call_class_synth::{child_process, crypto, os, process_env, util_types};
     let (mut crypto_used, mut env_used, mut os_used) = (false, false, false);
-    let mut child_process_used = false;
+    let (mut child_process_used, mut util_types_used) = (false, false);
     for e in &ast.exprs {
         let crate::ast::Expr::Ident(n) = e else {
             continue;
@@ -85,6 +85,7 @@ fn declare_host_kernels(
             process_env::ENV_PAIRS => env_used = true,
             os::TEXT | os::NUMBER => os_used = true,
             child_process::RUN | child_process::UTF8 => child_process_used = true,
+            util_types::IS_PROMISE => util_types_used = true,
             _ => {}
         }
     }
@@ -99,5 +100,8 @@ fn declare_host_kernels(
     }
     if child_process_used {
         child_process::declare(module, fn_table);
+    }
+    if util_types_used {
+        util_types::declare(module, fn_table);
     }
 }

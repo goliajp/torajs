@@ -241,6 +241,20 @@ pub unsafe extern "C" fn __torajs_promise_alloc_rejected_heap(reason: i64) -> *m
     p
 }
 
+/// Whether a NaN-boxed value is a promise: a heap cell carrying the
+/// `[[PromiseState]]` slot. Reads the header tag only, so unlike a
+/// `then` probe it runs no code and marks no rejection handled. A
+/// Proxy over a promise is a Proxy cell and answers false.
+///
+/// # Safety
+/// `bits` is a NaN-boxed value whose heap payload, if any, is live;
+/// it is borrowed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_is_promise(bits: i64) -> bool {
+    crate::unhandled::reason_is_cell_like(bits)
+        && unsafe { (*(bits as *const crate::layout::HeapHeader)).type_tag } == TAG_PROMISE
+}
+
 /// §27.2.4.7 step 2 through the ANY lane — `Promise.resolve(x)`
 /// where `x`'s static type is Any. When the boxed value IS a
 /// %Promise% cell, answer the same cell (`Promise.resolve(p) === p`;
