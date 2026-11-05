@@ -81,7 +81,7 @@ pub(super) fn build_return_method(
     (yield_ty, sent_ty): (&str, &str),
     step_ann: &str,
     has_finally_ret: bool,
-    is_async_gen: bool,
+    delegates: bool,
     next_name: &str,
 ) -> ClassMethod {
     let val_param = Param {
@@ -125,49 +125,18 @@ pub(super) fn build_return_method(
     // D4 — an ASYNC generator's return(v) reaches this method as the
     // driver's `__step_return`, v already awaited (§27.6.3.7 step 8.d,
     // AwaitReturn — `__agen_run` awaits a return request's value before
-    // stepping). While the body is delegating (`this.__ysact`, set by
-    // `desugar_generators_yieldstar`'s loop) the request is a
-    // RETURN-completion resumption of the delegating yield (§27.5.3.2
-    // step 7.c forwards it to the inner iterator): flag it and resume
-    // as a next(v); the loop reads the flag off `this.__ysret` after
-    // the yield and takes the return arm.
-    let delegating = if is_async_gen {
-        let this_a = ast.add_expr(Expr::This);
-        let act = ast.add_expr(Expr::Member {
-            obj: this_a,
-            name: super::desugar_generators_async::YS_ACTIVE_FIELD.into(),
-        });
-        let this_b = ast.add_expr(Expr::This);
-        let ret_flag = ast.add_expr(Expr::Member {
-            obj: this_b,
-            name: super::desugar_generators_async::YS_RETURN_FIELD.into(),
-        });
-        let t = ast.add_expr(Expr::Bool(true));
-        let set_flag = ast.add_expr(Expr::Assign {
-            target: ret_flag,
-            value: t,
-        });
-        let this_c = ast.add_expr(Expr::This);
-        let next_callee = ast.add_expr(Expr::Member {
-            obj: this_c,
-            name: next_name.into(),
-        });
+    // stepping). While the body is suspended at a delegating yield
+    // (`this.__ysres === 0`, `desugar_generators_yieldstar`) the request
+    // is a RETURN-completion resumption of that yield (§27.5.3.2 step
+    // 7.c forwards it to the inner iterator): mark it 2 and resume as a
+    // next(v); the loop reads the kind after the yield and takes the
+    // return arm. A sync generator whose body delegates (`delegates`)
+    // takes the same arm.
+    let delegating = delegates.then(|| {
         let v = ast.add_expr(Expr::Ident(RET_VAL_PARAM.into()));
-        let resume = ast.add_expr(Expr::Call {
-            callee: next_callee,
-            args: vec![v],
-        });
-        Some(Stmt::If {
-            cond: act,
-            then_branch: Box::new(Stmt::Block(vec![
-                Stmt::Expr(set_flag),
-                Stmt::Return(Some(resume)),
-            ])),
-            else_branch: None,
-        })
-    } else {
-        None
-    };
+        let resume = emit_next_call_with(ast, next_name, v);
+        delegating_arm(ast, 2.0, Vec::new(), resume)
+    });
     let body: Vec<Stmt> = delegating.into_iter().chain(body).collect();
     ClassMethod {
         name: "return".into(),
@@ -205,6 +174,7 @@ pub(super) fn build_throw_method(
     sent_ty: &str,
     step_ann: &str,
     has_try_regions: bool,
+    sync_delegates: bool,
     next_name: &str,
 ) -> ClassMethod {
     let err_param = Param {
@@ -241,6 +211,20 @@ pub(super) fn build_throw_method(
         let err_ident = ast.add_expr(Expr::Ident(THROW_ERR_PARAM.into()));
         vec![close_stmt, Stmt::Throw(err_ident)]
     };
+    // a sync generator suspended at a delegating yield forwards the
+    // throw to the inner iterator (§27.5.3.2 step 7.b): stash e, mark
+    // the resumption 1 and resume the yield as a next()
+    let delegating = sync_delegates.then(|| {
+        let field = this_member(ast, super::desugar_generators_async::YS_THROWN_FIELD);
+        let err = ast.add_expr(Expr::Ident(THROW_ERR_PARAM.into()));
+        let stash = ast.add_expr(Expr::Assign {
+            target: field,
+            value: err,
+        });
+        let resume = emit_self_next_call(ast, sent_ty, next_name);
+        delegating_arm(ast, 1.0, vec![Stmt::Expr(stash)], resume)
+    });
+    let body: Vec<Stmt> = delegating.into_iter().chain(body).collect();
     ClassMethod {
         name: "throw".into(),
         type_params: Vec::new(),
@@ -423,4 +407,46 @@ pub(super) fn body_reads_sent(ast: &Ast, body: &[Stmt]) -> bool {
                 .any(|c| stmt_reads(ast, c))
     }
     body.iter().any(|s| stmt_reads(ast, s))
+}
+
+/// `this.<name>`.
+fn this_member(ast: &mut Ast, name: &str) -> ExprId {
+    let obj = ast.add_expr(Expr::This);
+    ast.add_expr(Expr::Member {
+        obj,
+        name: name.into(),
+    })
+}
+
+/// `this.<next_name>(arg)`.
+fn emit_next_call_with(ast: &mut Ast, next_name: &str, arg: ExprId) -> ExprId {
+    let callee = this_member(ast, next_name);
+    ast.add_expr(Expr::Call {
+        callee,
+        args: vec![arg],
+    })
+}
+
+/// `if (this.__ysres === 0) { this.__ysres = <kind>; <pre>; return <resume>; }`
+/// — the `return()` / `throw()` arm that resumes a delegating yield.
+fn delegating_arm(ast: &mut Ast, kind: f64, pre: Vec<Stmt>, resume: ExprId) -> Stmt {
+    let field = super::desugar_generators_async::YS_RESUME_FIELD;
+    let at = this_member(ast, field);
+    let zero = ast.add_expr(Expr::Number(0.0));
+    let cond = ast.add_expr(Expr::BinOp {
+        op: super::BinOp::Eq,
+        left: at,
+        right: zero,
+    });
+    let target = this_member(ast, field);
+    let value = ast.add_expr(Expr::Number(kind));
+    let mark = ast.add_expr(Expr::Assign { target, value });
+    let mut then = vec![Stmt::Expr(mark)];
+    then.extend(pre);
+    then.push(Stmt::Return(Some(resume)));
+    Stmt::If {
+        cond,
+        then_branch: Box::new(Stmt::Block(then)),
+        else_branch: None,
+    }
 }

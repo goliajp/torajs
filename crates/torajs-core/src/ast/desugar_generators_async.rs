@@ -104,14 +104,15 @@ pub(super) const QUEUE_FIELD: &str = "__q";
 /// `executing` or suspended at an await inside a request); a request
 /// arriving then is queued and picked up by the running drain.
 pub(super) const BUSY_FIELD: &str = "__busy";
-/// Whether the body is inside a `yield*` delegation loop
-/// (`desugar_generators_yieldstar`): a return(v) request then resumes
-/// the delegating yield as a return completion instead of completing
-/// the generator.
-pub(super) const YS_ACTIVE_FIELD: &str = "__ysact";
-/// Raised by `return()` for that resumption; the loop reads and clears
-/// it after the delegating yield.
-pub(super) const YS_RETURN_FIELD: &str = "__ysret";
+/// How the `yield*` delegating yield (`desugar_generators_yieldstar`)
+/// the body is suspended at was resumed: 0 while it is suspended there,
+/// raised to 2 by a return(v) request (1 by a sync generator's
+/// throw(e)), which then resumes it as a next instead of completing the
+/// generator; anything else when the body is not suspended there.
+pub(super) const YS_RESUME_FIELD: &str = "__ysres";
+/// A sync generator's throw(e) at the delegating yield: the e handed
+/// to the inner iterator's `throw`.
+pub(super) const YS_THROWN_FIELD: &str = "__ysx";
 
 /// The driver, the mark class and the queue — injected once, parsed
 /// into the shared arena. Every binding is `__`-spelled (the D1 driver's
@@ -341,8 +342,7 @@ pub(super) fn shape_machine(
     trio.2.name = MACHINE_THROW.into();
     lifted_locals.push((QUEUE_FIELD.into(), "any".into()));
     lifted_locals.push((BUSY_FIELD.into(), "any".into()));
-    lifted_locals.push((YS_ACTIVE_FIELD.into(), "any".into()));
-    lifted_locals.push((YS_RETURN_FIELD.into(), "any".into()));
+    lifted_locals.push((YS_RESUME_FIELD.into(), "any".into()));
     let mut ms = forwarders(ast);
     ms.push(step_ctor(ast, MACHINE_YIELDED, step_ann, yield_ty, false));
     ms.push(step_ctor(ast, MACHINE_RETURNED, step_ann, yield_ty, true));
