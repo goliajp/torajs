@@ -6,12 +6,15 @@
 //! data yields exactly one primitive: [`local_utoff`] — the UTC offset
 //! (seconds, DST included) effective at a given instant. `tm.rs`
 //! combines it with the pure-Rust `civil` calendar math, so no libc is
-//! touched anywhere on the path.
+//! touched anywhere on the path. Which zone applies is `TZ`'s choice
+//! when it is set ([`crate::tz_env`]).
 //!
 //! Only the subset RFC 8536 calls the "version-2+ data block" is
 //! parsed: 8-byte transition times, their type indices, and the
 //! `ttinfo` UT-offset table. Leap seconds, designation strings, and the
 //! trailing POSIX TZ rule are irrelevant to offset lookup and skipped.
+
+use crate::tz_env::{EnvZone, PosixTz, env_zone, id_after_zoneinfo};
 
 /// One `ttinfo` record: a UT offset plus its DST flag.
 struct TtInfo {
@@ -176,87 +179,37 @@ impl Tz {
     }
 }
 
-unsafe extern "C" {
-    // torajs-process — borrowed lookup in the kernel envp block
-    // (cargo test links the lib.rs stub instead).
-    fn __torajs_env_lookup_raw(name: *const u8, name_len: i64, out_len: *mut i64) -> *const u8;
+/// The effective zone: a parsed zone file, or a POSIX rule from `TZ`.
+enum Zone {
+    File(Tz),
+    Rule(PosixTz),
 }
 
-// Single-threaded runtime (see feedback_mutex_contended_test_segv): a
-// plain static cache avoids re-reading + re-parsing /etc/localtime on
-// every Date getter. NOT `#[thread_local]` — 16-c-2 established that
-// plain statics are metal-safe under build-std, while thread-locals
-// drag `__tlv_bootstrap` back into the binary.
-static mut TZ_CACHE: Option<Tz> = None;
+// Plain statics (single-threaded runtime) cache the parsed zone; a
+// `#[thread_local]` would drag `__tlv_bootstrap` into the binary.
+static mut TZ_CACHE: Option<Zone> = None;
 static mut TZ_TRIED: bool = false;
 
-// TZ env override, probed once — bun/V8 honor TZ over the system
-// zone, and because every getter and formatter flows through
-// `cached()` / `zone_id()`, the override is uniform across the whole
-// Date surface (no getHours-vs-toString split).
-static mut TZ_ENV: Option<&'static str> = None;
-static mut TZ_ENV_TRIED: bool = false;
-
-/// The `TZ` environment variable as a leaked 'static ("Asia/Tokyo"),
-/// or `None` when unset / empty / not valid UTF-8.
-fn tz_env_zone() -> Option<&'static str> {
-    unsafe {
-        if !(&raw const TZ_ENV_TRIED).read() {
-            (&raw mut TZ_ENV_TRIED).write(true);
-            (&raw mut TZ_ENV).write(read_tz_env());
-        }
-        (&raw const TZ_ENV).read()
-    }
-}
-
-fn read_tz_env() -> Option<&'static str> {
-    let name = b"TZ";
-    let mut len: i64 = 0;
-    let ptr = unsafe { __torajs_env_lookup_raw(name.as_ptr(), name.len() as i64, &mut len) };
-    if ptr.is_null() || len <= 0 || len > 255 {
-        return None;
-    }
-    let bytes = unsafe { core::slice::from_raw_parts(ptr, len as usize) };
-    let id = core::str::from_utf8(bytes).ok()?;
-    Some(Box::leak(String::from(id).into_boxed_str()))
-}
-
-fn cached() -> Option<&'static Tz> {
+fn cached() -> Option<&'static Zone> {
     unsafe {
         if !(&raw const TZ_TRIED).read() {
             (&raw mut TZ_TRIED).write(true);
-            let parsed = read_zone_data().and_then(|buf| parse_tzif(&buf));
-            (&raw mut TZ_CACHE).write(parsed);
+            let file = |path: &[u8]| read_file(path).and_then(|b| parse_tzif(&b)).map(Zone::File);
+            let zone = match env_zone() {
+                EnvZone::Unset => file(b"/etc/localtime\0"),
+                EnvZone::File(_, path) => file(path),
+                EnvZone::Rule(rule) => Some(Zone::Rule(rule)),
+                EnvZone::Utc => None,
+            };
+            (&raw mut TZ_CACHE).write(zone);
         }
         (&raw const TZ_CACHE).as_ref()?.as_ref()
     }
 }
 
-/// The TZif bytes for the effective zone: a `TZ` env zone id resolves
-/// through the system zoneinfo directories (macOS then Linux layout),
-/// anything else — unset TZ, traversal-shaped ids, missing files —
-/// falls back to `/etc/localtime`.
-fn read_zone_data() -> Option<Vec<u8>> {
-    if let Some(id) = tz_env_zone()
-        && !id.contains("..")
-        && !id.starts_with('/')
-    {
-        for dir in ["/var/db/timezone/zoneinfo/", "/usr/share/zoneinfo/"] {
-            let mut path = String::with_capacity(dir.len() + id.len() + 1);
-            path.push_str(dir);
-            path.push_str(id);
-            path.push('\0');
-            if let Some(buf) = read_file(path.as_bytes()) {
-                return Some(buf);
-            }
-        }
-    }
-    read_file(b"/etc/localtime\0")
-}
-
 /// Read a file fully via syscalls (no libc `fopen`). `path` is a
 /// NUL-terminated byte string.
-fn read_file(path: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn read_file(path: &[u8]) -> Option<Vec<u8>> {
     let fd =
         unsafe { torajs_syscall::open(path.as_ptr(), torajs_syscall::sysno::O_RDONLY) }.ok()?;
     let mut buf = Vec::new();
@@ -279,26 +232,27 @@ fn read_file(path: &[u8]) -> Option<Vec<u8>> {
 /// Degrades to 0 (UTC) if the zone file is missing or unparseable —
 /// safe, never a panic.
 pub fn local_utoff(utc_secs: i64) -> i32 {
-    cached().map(|tz| tz.utoff_at(utc_secs)).unwrap_or(0)
+    local_info(utc_secs).0
 }
 
 /// `(UTC offset seconds, is-DST)` effective at `utc_secs` — degrades
 /// to `(0, false)` like [`local_utoff`].
 pub fn local_info(utc_secs: i64) -> (i32, bool) {
-    cached()
-        .map(|tz| tz.info_at(utc_secs))
-        .unwrap_or((0, false))
+    match cached() {
+        Some(Zone::File(tz)) => tz.info_at(utc_secs),
+        Some(Zone::Rule(rule)) => rule.info_at(utc_secs),
+        None => (0, false),
+    }
 }
 
-// IANA zone id ("Asia/Tokyo") probed once from the /etc/localtime
-// symlink target — same plain-static caching rationale as TZ_CACHE.
+// IANA zone id ("Asia/Tokyo"), cached like TZ_CACHE.
 static mut ZONE_ID: Option<&'static str> = None;
 static mut ZONE_ID_TRIED: bool = false;
 
-/// The host's IANA zone id, read from the `/etc/localtime` symlink
-/// (macOS points it at `/var/db/timezone/zoneinfo/<id>`; Linux at
-/// `/usr/share/zoneinfo/<id>`). `None` when the link is missing, not
-/// a symlink, or has no `zoneinfo/` segment.
+/// The effective IANA zone id: `TZ`'s zone file's, else the
+/// `/etc/localtime` symlink target's (macOS points it at
+/// `/var/db/timezone/zoneinfo/<id>`; Linux at `/usr/share/zoneinfo/<id>`).
+/// `None` for a POSIX rule, or when the zone file path names no id.
 pub fn zone_id() -> Option<&'static str> {
     unsafe {
         if !(&raw const ZONE_ID_TRIED).read() {
@@ -310,25 +264,15 @@ pub fn zone_id() -> Option<&'static str> {
 }
 
 fn read_zone_id() -> Option<&'static str> {
-    // TZ env wins when it names a resolvable zone file — the same
-    // gate `read_zone_data` applies, so the display name can never
-    // disagree with the offsets in use.
-    if let Some(id) = tz_env_zone()
-        && !id.contains("..")
-        && !id.starts_with('/')
-    {
-        for dir in ["/var/db/timezone/zoneinfo/", "/usr/share/zoneinfo/"] {
-            let mut path = String::with_capacity(dir.len() + id.len() + 1);
-            path.push_str(dir);
-            path.push_str(id);
-            path.push('\0');
-            if let Ok(fd) =
-                unsafe { torajs_syscall::open(path.as_ptr(), torajs_syscall::sysno::O_RDONLY) }
-            {
-                let _ = torajs_syscall::close(fd);
-                return Some(id);
-            }
-        }
+    // the same choice `cached` makes, so the display name can never
+    // disagree with the offsets in use
+    match env_zone() {
+        // a directory or a file that is no TZif selects UTC in `cached`
+        EnvZone::File(_, _) if cached().is_none() => return Some("Etc/UTC"),
+        EnvZone::File(id, _) => return id,
+        EnvZone::Rule(_) => return None,
+        EnvZone::Utc => return Some("Etc/UTC"),
+        EnvZone::Unset => {}
     }
     let path = b"/etc/localtime\0";
     let mut buf = [0u8; 256];
@@ -337,15 +281,7 @@ fn read_zone_id() -> Option<&'static str> {
         // empty or truncated target — no reliable id.
         return None;
     }
-    let target = &buf[..n];
-    let marker = b"zoneinfo/";
-    let start = target
-        .windows(marker.len())
-        .position(|w| w == marker)?
-        .checked_add(marker.len())?;
-    let id = core::str::from_utf8(&target[start..]).ok()?;
-    // 'static via a one-time leak — the id lives for the process.
-    Some(Box::leak(String::from(id).into_boxed_str()))
+    id_after_zoneinfo(&buf[..n])
 }
 
 /// CLDR en long display name for the host zone at `utc_secs` — e.g.

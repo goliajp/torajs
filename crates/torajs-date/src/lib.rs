@@ -33,6 +33,7 @@ pub mod setters_utc;
 pub mod subclass;
 pub mod tm;
 pub mod tz;
+pub mod tz_env;
 pub mod tz_names;
 
 use core::ffi::c_void;
@@ -153,7 +154,7 @@ pub unsafe extern "C" fn __torajs_throw_range_error(_msg: *const u8) {
     );
 }
 
-// tz.rs's TZ probe (torajs-process at link time) — the cargo-test
+// tz_env.rs's TZ probe (torajs-process at link time) — the cargo-test
 // stub answers "TZ unset" so the tests exercise the /etc/localtime
 // path exactly as before.
 /// # Safety
