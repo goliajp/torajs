@@ -160,7 +160,7 @@ pub(super) fn escape(reads: Reads) -> Function {
 
 fn plan_of(reads: Reads) -> Plan {
     let func = escape(reads);
-    plan::find_plan(&func, &Default::default()).expect("the j loop is planned")
+    plan::find_plan(&func, &Default::default(), true).expect("the j loop is planned")
 }
 
 fn vec_selects(func: &Function) -> usize {
@@ -199,7 +199,7 @@ fn a_lane_keeps_only_the_cells_its_exits_read() {
 fn fewer_snapshots_make_room_for_more_lanes() {
     let pk = |reads: Reads| {
         let func = escape(reads);
-        let plan = plan::find_plan(&func, &Default::default()).expect("planned");
+        let plan = plan::find_plan(&func, &Default::default(), true).expect("planned");
         let pk = plan.packing.expect("packed");
         (pk.per_pair, pk.splats, pk.temps, pk.frozen.len())
     };

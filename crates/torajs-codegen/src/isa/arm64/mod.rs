@@ -259,6 +259,8 @@ impl Isa for Arm64 {
         pin_scalars: Self::PIN_SCALARS.len() as u8,
         fp_default_nan: true,
         jscvt: false, // no FEAT_JSCVT: the Armv8.0 baseline; the CLI raises it per target
+        vectors: true,
+        pins: true,
     };
 
     type Unsupported = core::convert::Infallible;

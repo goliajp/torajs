@@ -194,6 +194,9 @@ impl Isa for X86_64 {
         pin_scalars: 0,
         fp_default_nan: false,
         jscvt: false,
+        // the emitters cover neither yet
+        vectors: false,
+        pins: false,
     };
 
     type Unsupported = Unsupported;

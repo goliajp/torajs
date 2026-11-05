@@ -20,7 +20,8 @@ mod cfg;
 pub(super) use cfg::{Ctx, blk, successors, term_value};
 use cfg::{context, outer_shape};
 
-pub(super) fn find_plan(func: &Function, done: &HashSet<BlockId>) -> Option<Plan> {
+/// `vectors`: the target lowers vector nodes (`TargetFacts::vectors`).
+pub(super) fn find_plan(func: &Function, done: &HashSet<BlockId>, vectors: bool) -> Option<Plan> {
     let dom = DominatorTree::compute(func);
     let la = LoopAnalysis::compute(func, &dom);
     if !la
@@ -30,7 +31,7 @@ pub(super) fn find_plan(func: &Function, done: &HashSet<BlockId>) -> Option<Plan
     {
         return None;
     }
-    let ctx = context(func);
+    let ctx = context(func, vectors);
     la.loops()
         .iter()
         .filter(|l| !done.contains(&l.header))
@@ -153,7 +154,9 @@ fn complete(func: &Function, ctx: &Ctx, mut plan: Plan) -> Option<Plan> {
     plan.shared = lane_shared(func, &plan);
     plan.exit_cells = plan.masked.then(|| exit_cells(func, &plan)).flatten();
     plan.read_after_pre = plan.masked.then(|| reads_outside(func, &plan.pre_order()));
-    plan.packing = plan.masked.then(|| packing(func, &plan, ctx)).flatten();
+    plan.packing = (plan.masked && ctx.vectors)
+        .then(|| packing(func, &plan, ctx))
+        .flatten();
     plan.lanes = lane_count(func, &plan);
     wrap_ok(&plan).then_some(plan)
 }
