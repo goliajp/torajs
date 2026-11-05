@@ -99,15 +99,6 @@ pub(crate) fn compile_function<I: Isa<Unsupported = Infallible>>(
     compile_function_in::<I>(func, &ModuleFacts::default())
 }
 
-impl crate::isa::Arm64 {
-    /// `func` compiled for this target on its own, outside any module:
-    /// no cross-function signatures, so a call passes its arguments in
-    /// the lanes of their own types.
-    pub fn compile_function(func: &Function) -> CompiledFunction {
-        compile_function::<Self>(func)
-    }
-}
-
 /// [`compile_function`] with the module's facts, for a function
 /// outside the module's call graph (no throw register role).
 pub(crate) fn compile_function_in<I: Isa<Unsupported = Infallible>>(
