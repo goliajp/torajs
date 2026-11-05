@@ -36,6 +36,7 @@
 
 mod cases;
 mod exec;
+mod normalize;
 mod oracle;
 
 use cases::{Case, collect_cases};
@@ -328,11 +329,12 @@ fn run_case(c: &Case, tr_bin: &Path, slot: usize, no_aot: bool) -> Outcome {
             }
         },
     };
+    let oracle = normalize::apply(c.normalize, oracle);
 
     // Step 2: torajs JIT (prebuilt tr binary, invoked directly)
     let jit = match exec_code(tr_bin.to_str().unwrap(), &["run", c.src.to_str().unwrap()]) {
         Ok(r) => match exit_matches(c, "jit", r) {
-            Ok(s) => s,
+            Ok(s) => normalize::apply(c.normalize, s),
             Err(reason) => return Outcome::Fail { reason },
         },
         Err(e) => {
@@ -372,7 +374,7 @@ fn run_case(c: &Case, tr_bin: &Path, slot: usize, no_aot: bool) -> Outcome {
         };
     }
     let aot = match exec_code(aot_bin.to_str().unwrap(), &[]).map(|r| exit_matches(c, "aot", r)) {
-        Ok(Ok(s)) => s,
+        Ok(Ok(s)) => normalize::apply(c.normalize, s),
         Ok(Err(e)) | Err(e) => {
             let _ = std::fs::remove_file(&aot_bin);
             let _ = std::fs::remove_dir_all(&aot_dsym);
