@@ -47,7 +47,19 @@ pub(crate) fn try_match(
         // a program's own `fetch` binding is not the host's
         let own = checker.lookup(n).is_some() || checker.globals.contains_key(n.as_str());
         if let Some(e) = host_names::unavailable_error(n, ast, *callee).filter(|_| !own) {
-            return Some(Err(e));
+            if !host_names::unresolvable_in_javascript(ast, *callee) {
+                return Some(Err(e));
+            }
+            // §13.3.6.1 — the callee's GetValue throws before any
+            // argument is evaluated; the lowering's undeclared-callee
+            // lane reads it first
+            checker.undeclared_reads.insert(*callee, n.clone());
+            for a in args {
+                if let Err(e) = checker.type_of(ast, *a) {
+                    return Some(Err(e));
+                }
+            }
+            return Some(Ok(Type::Any));
         }
         if args.len() != 1 {
             return Some(Err(format!(

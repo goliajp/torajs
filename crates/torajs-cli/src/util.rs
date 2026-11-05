@@ -73,13 +73,23 @@ pub(crate) fn dialect_of(entry: Option<&Path>) -> Dialect {
 /// `  --> line:col` place prefixed with the file; any other one after
 /// `type error:`.
 pub(crate) fn print_type_error(e: &str, path: &str) {
-    if !e.starts_with("error[") {
-        eprintln!("type error: {e}");
+    print_diagnostic(e, path, "error[", "type error");
+}
+
+/// Print a non-fatal diagnostic of the file `path`: one with its own
+/// `warning[code]` head as [`print_type_error`] prints an `error[code]`
+/// one, any other after `warning:`.
+pub(crate) fn print_warning(w: &str, path: &str) {
+    print_diagnostic(w, path, "warning[", "warning");
+}
+
+fn print_diagnostic(d: &str, path: &str, coded: &str, plain: &str) {
+    if !d.starts_with(coded) {
+        eprintln!("{plain}: {d}");
         return;
     }
     let file = if path == "-" { "<stdin>" } else { path };
-    let placed = e.replacen("\n  --> ", &format!("\n  --> {file}:"), 1);
-    eprintln!("{placed}");
+    eprintln!("{}", d.replacen("\n  --> ", &format!("\n  --> {file}:"), 1));
 }
 
 /// Read source from a path or `-` for stdin. Mirrors common Unix-CLI

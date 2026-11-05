@@ -151,7 +151,7 @@ fn pipeline(run: &Run, requests: &std::collections::HashSet<String>) -> ExitCode
         return ExitCode::SUCCESS;
     }
 
-    let artifacts = match check::check_with_arity(&ast) {
+    let (artifacts, warnings) = match check::check_with_arity_warn(&ast) {
         Ok(a) => a,
         Err(e) => {
             let path = entry.map_or("-".into(), |p| p.to_string_lossy());
@@ -168,6 +168,10 @@ fn pipeline(run: &Run, requests: &std::collections::HashSet<String>) -> ExitCode
         return pipeline(run, &seeded);
     }
     if matches!(stage, Stage::Check) {
+        let path = entry.map_or("-".into(), |p| p.to_string_lossy());
+        for w in &warnings {
+            util::print_warning(w, &path);
+        }
         return ExitCode::SUCCESS;
     }
 

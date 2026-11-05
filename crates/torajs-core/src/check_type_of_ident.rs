@@ -69,6 +69,12 @@ pub(crate) fn check(
         return Ok(Type::Any);
     }
     if let Some(e) = host_names::unavailable_error(name, ast, eid) {
+        // the warning is derived from the mark (`check_entry`), so a
+        // speculative read that later resolves leaves none behind
+        if host_names::unresolvable_in_javascript(ast, eid) {
+            checker.undeclared_reads.insert(eid, name.to_string());
+            return Ok(Type::Any);
+        }
         return Err(e);
     }
     if let Some(ns) = crate::globals_table::ns_object(name) {
