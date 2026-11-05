@@ -43,7 +43,7 @@ use crate::layout::{STR_DATA_OFF, STR_LEN_OFF};
 /// `arg_struct_coerce.rs` mirror in torajs-anyvalue is the same
 /// pattern). Field i of a struct object lives at
 /// `OBJ_HEADER_SIZE + i * 8`.
-const OBJ_HEADER_SIZE: usize = 32;
+const OBJ_HEADER_SIZE: usize = torajs_abi::obj::FIELDS_OFF;
 
 /// One-call `JSON.stringify` for a primitive-only static layout.
 ///

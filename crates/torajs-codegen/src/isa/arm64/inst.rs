@@ -4,6 +4,7 @@ use torajs_core::ssa::{Function, InstKind, Operand, Type};
 
 use super::ModuleFacts;
 use super::call_carry::{self, CallCarry};
+use super::cold_tail::ColdTail;
 use super::slot;
 use super::{
     emit_address_of, emit_alloca, emit_binop, emit_bitcast_f64_to_i64, emit_bitcast_i64_to_f64,
@@ -140,8 +141,8 @@ pub(super) fn emit_inst_at(
     inst: &torajs_core::ssa::Inst,
     alloc: &Assignment,
     facts: &ModuleFacts,
-    site: u32,
-    carry: &mut Option<CallCarry>,
+    (site, carry): (u32, &mut Option<CallCarry>),
+    tail: &mut ColdTail,
 ) {
     let wide = alloc
         .vec_call_saves
@@ -153,7 +154,8 @@ pub(super) fn emit_inst_at(
     for &(f, off) in wide {
         slot::sp_str_q(bytes, f, off);
     }
-    *carry = emit_saved(bytes, relocs, func, inst, alloc, facts, site, carry.take());
+    let at = (site, carry.take());
+    *carry = emit_saved(bytes, relocs, func, inst, alloc, facts, at, tail);
     for &(f, off) in wide {
         slot::sp_ldr_q(bytes, f, off);
     }
@@ -174,8 +176,8 @@ fn emit_saved(
     inst: &torajs_core::ssa::Inst,
     alloc: &Assignment,
     facts: &ModuleFacts,
-    site: u32,
-    carry: Option<CallCarry>,
+    (site, carry): (u32, Option<CallCarry>),
+    tail: &mut ColdTail,
 ) -> Option<CallCarry> {
     // a call-defined member of a coalesced class sits inside the class
     // hull: its result lands in the saved register, which must not be
@@ -199,7 +201,8 @@ fn emit_saved(
         return None;
     }
     // likewise an intrinsic whose common case opens inline
-    if super::inline_sites_emit::try_emit_saved(bytes, relocs, func, inst, alloc, &saves, facts) {
+    let site = (inst, &saves[..]);
+    if super::inline_sites_emit::try_emit_saved(bytes, relocs, func, site, alloc, facts, tail) {
         return None;
     }
     let kept = call_carry::take(bytes, carry, inst, alloc, &saves);
@@ -219,6 +222,7 @@ mod tests {
 
     use super::emit_inst_at;
     use crate::compile::ModuleFacts;
+    use crate::isa::arm64::cold_tail::ColdTail;
     use crate::isa::arm64::enc::bl_imm26;
     use crate::isa::arm64::slot;
     use crate::reg::{Gpr, Reg};
@@ -262,8 +266,8 @@ mod tests {
             &inst,
             &alloc,
             &facts,
-            7,
-            &mut None,
+            (7, &mut None),
+            &mut ColdTail::default(),
         );
 
         let mut expect = Vec::new();

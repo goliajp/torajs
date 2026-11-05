@@ -58,7 +58,7 @@ unsafe extern "C" {
 }
 
 /// torajs-core `ssa_lower::OBJ_CLASS_TAG_OFF`.
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// §7.4.2 GetIteratorDirect at mint / eager-entry time. Answers the
 /// OWNED cached next method when the receiver's `next` resolves to a

@@ -22,6 +22,7 @@ workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
+torajs-abi = { path = "../torajs-abi" }
 # 0 external runtime deps. Sibling sub-crate dep:
 #   torajs-mmalloc — pulls mmalloc's `__torajs_libc_*` symbols into
 #   the link graph so this crate's `#[link_name="__torajs_libc_*"]`

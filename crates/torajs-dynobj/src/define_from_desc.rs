@@ -26,7 +26,7 @@ use face::try_define_accessor;
 /// Wrapper-cell lazy expando slot — mirror of
 /// `torajs-wrapper::WRAPPER_PROPS_OFF` (layout
 /// `[header:8][value:8][props:8]`).
-const WRAPPER_PROPS_OFF: usize = 16;
+const WRAPPER_PROPS_OFF: usize = torajs_abi::wrapper::PROPS_OFF;
 
 unsafe extern "C" {
     fn __torajs_rc_inc(p: *mut c_void);

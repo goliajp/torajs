@@ -55,8 +55,8 @@ const MAX_BOXED_ARGS: usize = 8;
 
 /// Closure-cell slots — mirror of torajs-core `ssa_lower.rs`
 /// `CLOSURE_BOXED_ENTRY_OFF` / `CLOSURE_CAP_BASE_OFF`.
-const BOXED_ENTRY_OFF: usize = 32;
-const CAP0_OFF: usize = 48;
+const BOXED_ENTRY_OFF: usize = torajs_abi::closure::BOXED_ENTRY_OFF;
+const CAP0_OFF: usize = torajs_abi::closure::CAPTURES_OFF;
 
 unsafe extern "C" {
     fn __torajs_anyv_unbox_tag(v: u64) -> i64;

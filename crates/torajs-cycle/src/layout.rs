@@ -64,23 +64,23 @@ pub const TAG_CLOSURE: u16 = torajs_abi::Tag::Closure as u16;
 /// The synthesized `__env_drop_<fn>` pointer — collect_white's
 /// closure teardown delegates to it (every release helper it calls
 /// is NULL/NaN gated, so cleared cycle edges no-op).
-pub const CLOSURE_DROP_FN_OFF: usize = 16;
+pub const CLOSURE_DROP_FN_OFF: usize = torajs_abi::closure::DROP_FN_OFF;
 /// Lazy `f.x = v` expando dynobj — the one child every closure
 /// shares at a fixed offset; walked directly, never via trace_fn.
-pub const CLOSURE_PROPS_OFF: usize = 24;
+pub const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 /// The synthesized `__env_trace_<fn>` / hand-written `bound_trace`
 /// pointer (knife 2). 0 = no capture slot can sit on a cycle.
-pub const CLOSURE_TRACE_FN_OFF: usize = 40;
+pub const CLOSURE_TRACE_FN_OFF: usize = torajs_abi::closure::TRACE_FN_OFF;
 
 /// Wrapper expando props-dynobj slot offset (torajs-wrapper
 /// `WRAPPER_PROPS_OFF` mirror).
-pub const WRAPPER_PROPS_OFF: usize = 16;
+pub const WRAPPER_PROPS_OFF: usize = torajs_abi::wrapper::PROPS_OFF;
 
 /// StringWrapper `[[StringData]]` inner Str-cell slot offset
 /// (torajs-wrapper `STRING_WRAPPER_CELL_OFF` mirror) — dropped by
 /// collect_white's wrapper teardown, never walked (a Str has no
 /// children).
-pub const STRING_WRAPPER_CELL_OFF: usize = 8;
+pub const STRING_WRAPPER_CELL_OFF: usize = torajs_abi::wrapper::VALUE_OFF;
 
 /// `STATIC_LITERAL` flag bit. Set on heap blocks promoted to
 /// data-segment lifetime — cycle collector skips them entirely
@@ -108,14 +108,14 @@ pub const FLAG_BUFFERED: u16 = torajs_abi::FLAG_BUFFERED;
 
 /// Offset of the `class_tag` u32 inside a class-instance Obj. Lives
 /// right after the universal 8-byte heap header.
-pub const OBJ_CLASS_TAG_OFF: usize = 8;
+pub const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// Inline props-dynobj slot of a `Tag::Obj` struct cell (RFC
 /// 20260714-struct-dynamic-props blade 1; mirror of
 /// `ssa_lower::OBJ_PROPS_OFF`). Same +24 convention as
 /// [`CLOSURE_PROPS_OFF`] and the Arr props slot. NULL until the
 /// first dynamic write through the `any` lane.
-pub const OBJ_PROPS_OFF: usize = 24;
+pub const OBJ_PROPS_OFF: usize = torajs_abi::obj::PROPS_OFF;
 
 /// `Array<Any>` marker (torajs-rc `FLAG_ARR_ANY` mirror) — 8-byte
 /// NaN-box `AnyValue` slots, immediates mixed with cell pointers.

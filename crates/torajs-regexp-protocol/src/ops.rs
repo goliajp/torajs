@@ -41,9 +41,9 @@ unsafe extern "C" {
 const KIND_HEAP_CHAIN: u64 = 4;
 
 /// Str layout mirrors (torajs-str `layout`).
-const STR_LEN_OFF: usize = 8;
-const STR_DATA_OFF: usize = 16;
-const STR_FLAG_IS_LATIN1: u16 = 0x0002;
+const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
+const STR_DATA_OFF: usize = torajs_abi::str::STR_DATA_OFF;
+const STR_FLAG_IS_LATIN1: u16 = torajs_abi::str::STR_FLAG_IS_LATIN1;
 
 /// One owned stake on a boxed value, released on drop.
 pub(crate) struct Owned(AnyValue);

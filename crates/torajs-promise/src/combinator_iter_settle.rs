@@ -42,22 +42,22 @@ unsafe extern "C" {
 
 /// The undefined box — no stake to account for.
 unsafe fn undef() -> u64 {
-    unsafe { __torajs_anyv_box_from_pair(5, 0) }
+    unsafe { __torajs_anyv_box_from_pair(torajs_abi::AnySlotTag::Undef as i64, 0) }
 }
 
 // ---- closure-cell layout mirror (ssa_lower closure-env / the
 // `promise_with_resolvers` mint shape, lockstep) ----
 
 const CLOSURE_TAG: u16 = torajs_abi::Tag::Closure as u16;
-const C_FN_ADDR_OFF: usize = 8;
-const C_DROP_FN_OFF: usize = 16;
-const C_PROPS_OFF: usize = 24;
-const C_BOXED_ENTRY_OFF: usize = 32;
-const C_TRACE_FN_OFF: usize = 40;
-const C_BLOCK_OFF: usize = 48;
-const C_INDEX_OFF: usize = 56;
-const C_ALREADY_OFF: usize = 64;
-const RESOLVER_CELL_SIZE: usize = 72;
+const C_FN_ADDR_OFF: usize = torajs_abi::closure::FN_ADDR_OFF;
+const C_DROP_FN_OFF: usize = torajs_abi::closure::DROP_FN_OFF;
+const C_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
+const C_BOXED_ENTRY_OFF: usize = torajs_abi::closure::BOXED_ENTRY_OFF;
+const C_TRACE_FN_OFF: usize = torajs_abi::closure::TRACE_FN_OFF;
+const C_BLOCK_OFF: usize = torajs_abi::closure::CAPTURES_OFF;
+const C_INDEX_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 8;
+const C_ALREADY_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 16;
+const RESOLVER_CELL_SIZE: usize = torajs_abi::closure::CAPTURES_OFF + 24;
 
 /// A resolver's boxed-ABI entry.
 pub(crate) type ResolverEntry = unsafe extern "C" fn(*mut c_void, *const u64, i64) -> u64;

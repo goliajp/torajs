@@ -3,6 +3,7 @@
 
 use torajs_core::ssa::{Block, Function};
 
+use super::cold_tail::ColdTail;
 use super::inst::emit_inst_at;
 use super::{ModuleFacts, cond_flags, fusions, throw_reg_emit};
 use crate::regalloc::Assignment;
@@ -20,6 +21,7 @@ pub(super) fn emit_block_insts(
     facts: &ModuleFacts,
     fusions: &fusions::Fusions,
     throws: &throw_reg_emit::BlockHooks,
+    tail: &mut ColdTail,
 ) {
     let mut flags = cond_flags::CondFlags::default();
     // never across a block start: another way in may not have run
@@ -30,7 +32,8 @@ pub(super) fn emit_block_insts(
             || flags.emit_select(bytes, inst, alloc))
         {
             let site = slot + ii as u32;
-            emit_inst_at(bytes, relocs, func, inst, alloc, facts, site, &mut carry);
+            let at = (site, &mut carry);
+            emit_inst_at(bytes, relocs, func, inst, alloc, facts, at, tail);
         }
         throws.after_inst(bytes, block, ii);
     }

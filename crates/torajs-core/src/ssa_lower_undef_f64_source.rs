@@ -36,7 +36,7 @@ use torajs_wtf8::Wtf8;
 /// read that can be holding one answers `NaN` where the program
 /// should see `undefined`. So the predicate is allowed to be
 /// generous and is not allowed to be clever.
-pub(crate) const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FF4_0000_0000_000A;
+pub(crate) use torajs_abi::F64_UNDEF_SENTINEL_BITS;
 
 /// RFC 20260708-typed-arr-oob-read chunk 2 — true when an
 /// F64-typed expression may hold the undefined-NaN sentinel (a

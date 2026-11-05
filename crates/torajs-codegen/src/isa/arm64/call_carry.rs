@@ -98,6 +98,7 @@ mod tests {
     use torajs_core::ssa::{FuncId, Function, Inst, InstKind, Operand, Type, ValueId};
 
     use super::super::ModuleFacts;
+    use super::super::cold_tail::ColdTail;
     use super::super::inst::emit_inst_at;
     use super::*;
     use crate::isa::arm64::enc::{bl_imm26, mov_x_reg};
@@ -140,8 +141,8 @@ mod tests {
                 &inst,
                 &alloc,
                 &facts,
-                site,
-                &mut carry,
+                (site, &mut carry),
+                &mut ColdTail::default(),
             );
         }
         words(&bytes)

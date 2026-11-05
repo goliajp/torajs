@@ -90,9 +90,9 @@ const KIND_MASK: u64 = 0xff;
 pub use torajs_abi::dynobj::{KIND_FLAG_UNDEF_UNTIL_INIT, KIND_FLAG_WRITERLESS};
 /// The bits of a kind word a cell keeps.
 const KIND_KEPT: u64 = KIND_MASK | KIND_FLAG_WRITERLESS | KIND_FLAG_UNDEF_UNTIL_INIT;
-/// The bits of an f64 slot that spell undefined in a `number` slot
-/// (mirrors `torajs_rc::F64_UNDEF_SENTINEL_BITS`).
-const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FF4_0000_0000_000A;
+// the bits of an f64 slot that spell undefined in a `number` slot;
+// one definition shared with the compiler and the other runtime crates
+use torajs_abi::F64_UNDEF_SENTINEL_BITS;
 
 /// `AnySlotTag` mirrors (`torajs_rc::AnySlotTag`, stable wire format).
 const ANY_BOOL: u64 = torajs_abi::AnySlotTag::Bool as u64;

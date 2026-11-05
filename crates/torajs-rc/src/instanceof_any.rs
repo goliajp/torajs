@@ -36,7 +36,7 @@ unsafe extern "C" {
 // Offset of the class tag inside a class-instance heap block.
 // Matches `OBJ_CLASS_TAG_OFF = 8` in ssa_lower.rs — the i64 slot
 // right after the 8-byte universal HeapHeader.
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 // Tag value ssa_lower emits for NaN-boxed heap pointers (mirrors
 // `ANY_TAG_HEAP = 4` from torajs-anyvalue / ssa_lower).

@@ -67,7 +67,7 @@ pub unsafe extern "C" fn __torajs_iterator_ctor_throw() -> u64 {
 const MAX_PROTO_WALK: u32 = 64;
 
 /// `torajs_rc::Tag::Str`.
-const TAG_STR_CELL: u16 = 0;
+const TAG_STR_CELL: u16 = torajs_abi::Tag::Str as u16;
 
 /// Chain `proto_anyv` (a class's `__proto_<C>` dynobj, passed as the
 /// AnyValue its module-scope binding holds) to the builtin prototype

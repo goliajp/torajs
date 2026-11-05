@@ -88,7 +88,7 @@ pub(crate) unsafe fn slot_or_shadow(
 
 /// `torajs_dynobj::layout::DYNOBJ_ACCESSOR_ATTRS_SENTINEL` mirror — the
 /// value word of an accessor's attribute-only sidecar.
-const DYNOBJ_ACCESSOR_ATTRS_SENTINEL: u64 = 0x12;
+const DYNOBJ_ACCESSOR_ATTRS_SENTINEL: u64 = torajs_abi::dynobj::DYNOBJ_ACCESSOR_ATTRS_SENTINEL;
 
 /// [`__torajs_obj_accessor_state`]: the declared accessor is an own
 /// accessor (no sidecar, or an attribute-only one).

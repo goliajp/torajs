@@ -43,7 +43,7 @@ unsafe extern "C" {
 
 /// Offset of the u32 class_tag inside a `Tag::Obj` heap block
 /// (mirrors `struct_probe::OBJ_CLASS_TAG_OFF`).
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// 1 when `key` names a class-prototype member (method or either
 /// accessor half) of the struct cell `ptr`; 0 otherwise — including

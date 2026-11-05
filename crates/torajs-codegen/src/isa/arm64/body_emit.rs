@@ -4,6 +4,7 @@
 
 use torajs_core::ssa::{Function, id_hash::HashMap};
 
+use super::cold_tail::ColdTail;
 use super::entry::open_frame;
 use super::terminator::{Fixups, emit_terminator};
 use super::throw_reg::Role;
@@ -21,6 +22,8 @@ const BRANCH_TARGET_ALIGN: usize = 16;
 
 /// The function's code, relocations and loop byte ranges; None when a
 /// branch landed out of its reach (a bit test, or `far` left short).
+/// With `far` left short, inline sites put their slow arms after the
+/// last block ([`ColdTail`]).
 pub(crate) fn emit_body(
     func: &Function,
     alloc: &Assignment,
@@ -32,6 +35,7 @@ pub(crate) fn emit_body(
     let mut bytes: Vec<u8> = Vec::new();
     let mut relocs: Vec<Reloc> = Vec::new();
     let mut fixups = Fixups::new(far);
+    let mut tail = ColdTail::new(!far);
 
     // each block's start offset, for the branch-fixup pass's displacements
     let mut block_byte_starts: HashMap<u32, u32> =
@@ -89,6 +93,7 @@ pub(crate) fn emit_body(
             facts,
             &fusions,
             &throws,
+            &mut tail,
         );
         block_slot += block.insts.len() as u32 + 1;
         if let Some(s) = &sib {
@@ -124,6 +129,11 @@ pub(crate) fn emit_body(
         falls_in = terminator_plan::falls_through(&block.term, &landing, next);
     }
 
-    let patched = terminator::patch_all(&mut bytes, &fixups, &landing, &block_byte_starts);
-    patched.then(|| loop_ranges::emitted(func, bytes, relocs, &block_byte_starts))
+    if !terminator::patch_all(&mut bytes, &fixups, &landing, &block_byte_starts) {
+        return None;
+    }
+    let (mut bytes, mut relocs, loops) =
+        loop_ranges::emitted(func, bytes, relocs, &block_byte_starts);
+    tail.place(&mut bytes, &mut relocs)
+        .then_some((bytes, relocs, loops))
 }

@@ -34,7 +34,7 @@ use crate::layout::{
 const TAG_NUMBER_WRAPPER: u16 = torajs_abi::Tag::NumberWrapper as u16;
 const TAG_STRING_WRAPPER: u16 = torajs_abi::Tag::StringWrapper as u16;
 const TAG_BOOLEAN_WRAPPER: u16 = torajs_abi::Tag::BooleanWrapper as u16;
-const WRAPPER_PROPS_OFF: usize = 16;
+const WRAPPER_PROPS_OFF: usize = torajs_abi::wrapper::PROPS_OFF;
 use crate::probe::{bucket_flags, bucket_key_ptr, entries, entries_len};
 
 unsafe extern "C" {

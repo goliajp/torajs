@@ -128,7 +128,7 @@ pub const TAG_OBJ: u16 = torajs_abi::Tag::Obj as u16;
 
 /// Arr / Closure expando props-dynobj slot offset (torajs-arr
 /// `ARR_PROPS_OFF` / torajs-core `CLOSURE_PROPS_OFF` mirror).
-pub const CELL_PROPS_OFF: usize = 24;
+pub const CELL_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 
 /// `type_tag` mirror for Promise heap cells (torajs-promise
 /// `layout.rs::TAG_PROMISE` = 8). Its lazy expando props dynobj

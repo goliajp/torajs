@@ -25,7 +25,7 @@ use core::ffi::c_void;
 /// `OBJ_PROPS_OFF` — the struct cell's expando slot (mirrors
 /// torajs-anyvalue `member_get_layout::OBJ_PROPS_OFF` / torajs-dynobj
 /// `layout::CELL_PROPS_OFF`).
-const OBJ_PROPS_OFF: usize = 24;
+const OBJ_PROPS_OFF: usize = torajs_abi::obj::PROPS_OFF;
 
 /// Store `props` as the cell's expando bag — the cell takes
 /// ownership. Not inlined: its text liveness is the link's evidence

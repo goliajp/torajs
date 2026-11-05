@@ -22,7 +22,7 @@ struct FieldInfo {
     type_tag: u8,
 }
 
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// Field type tags (`ssa::field_type_tag_of`): an array, an object, a
 /// function, the Map through Promise run, and the BigInt through

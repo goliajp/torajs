@@ -26,9 +26,9 @@ unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
 }
 
-/// Mirror of `torajs_rc::F64_UNDEF_SENTINEL_BITS` (this crate does not
-/// depend on torajs-rc; same replication as torajs-meta's copy).
-const F64_UNDEF_SENTINEL_BITS: u64 = 0x7FF4_0000_0000_000A;
+// the f64 bits a `Map<K, number>` value slot holds for `undefined`;
+// a miss answers them and the boxing crossing maps them back
+use torajs_abi::F64_UNDEF_SENTINEL_BITS;
 
 /// Mark a freshly created Map as the store of a `Map<K, number>`
 /// binding.

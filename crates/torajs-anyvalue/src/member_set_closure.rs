@@ -77,7 +77,7 @@ pub(crate) unsafe fn refuse_new_key_non_extensible(
 
 /// Closure-cell lazy props slot — mirror of torajs-core
 /// `ssa_lower.rs::CLOSURE_PROPS_OFF`.
-const MEMBER_SET_CLOSURE_PROPS_OFF: usize = 24;
+const MEMBER_SET_CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 
 /// Mark a write to a builtin-prototype singleton's expando against
 /// the CELL, so the patch bitmap sees it. A no-op for every ordinary

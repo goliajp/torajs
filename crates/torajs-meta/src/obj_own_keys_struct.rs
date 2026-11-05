@@ -58,7 +58,7 @@ const ANY_HEAP: u64 = 4;
 
 /// `torajs-core ssa_lower::OBJ_PROPS_OFF` mirror — the struct cell's
 /// lazily-allocated expando dict (blade 1).
-pub(crate) const OBJ_PROPS_OFF: usize = 24;
+pub(crate) const OBJ_PROPS_OFF: usize = torajs_abi::obj::PROPS_OFF;
 
 /// The struct cell's props dict, NULL when no expando was written.
 pub(crate) unsafe fn struct_props(cell: *const c_void) -> *const c_void {

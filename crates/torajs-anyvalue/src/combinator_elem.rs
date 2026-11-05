@@ -42,14 +42,14 @@ use torajs_rc::Tag;
 
 use crate::nanbox::VALUE_UNDEFINED;
 
-const CLOSURE_FN_ADDR_OFF: usize = 8;
-const CLOSURE_DROP_FN_OFF: usize = 16;
-const CLOSURE_PROPS_OFF: usize = 24;
-const CLOSURE_BOXED_ENTRY_OFF: usize = 32;
-const STATE_OFF: usize = 48;
-const INDEX_OFF: usize = 56;
-const KIND_OFF: usize = 64;
-const CELL_SIZE: usize = 72;
+const CLOSURE_FN_ADDR_OFF: usize = torajs_abi::closure::FN_ADDR_OFF;
+const CLOSURE_DROP_FN_OFF: usize = torajs_abi::closure::DROP_FN_OFF;
+const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
+const CLOSURE_BOXED_ENTRY_OFF: usize = torajs_abi::closure::BOXED_ENTRY_OFF;
+const STATE_OFF: usize = torajs_abi::closure::CAPTURES_OFF;
+const INDEX_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 8;
+const KIND_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 16;
+const CELL_SIZE: usize = torajs_abi::closure::CAPTURES_OFF + 24;
 
 /// dynobj bucket tags + reflection flags (promise_capability mirror).
 const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;

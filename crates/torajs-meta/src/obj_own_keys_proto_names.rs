@@ -24,11 +24,11 @@ unsafe extern "C" {
 
 /// `torajs_rc::Tag::Closure` mirror — the cell shape §20.2.3 gives
 /// `Function.prototype`.
-const TAG_CLOSURE_CELL: u16 = 3;
+const TAG_CLOSURE_CELL: u16 = torajs_abi::Tag::Closure as u16;
 
 /// Closure expando slot — `member_get_layout::CLOSURE_PROPS_OFF`
 /// mirror.
-const CLOSURE_PROPS_OFF: usize = 24;
+const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 
 /// Append a builtin prototype's synthesized own method / accessor /
 /// `constructor` names to the key array being built.

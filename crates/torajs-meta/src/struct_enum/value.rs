@@ -18,7 +18,7 @@ unsafe extern "C" {
 }
 
 /// `torajs_rc::FLAG_OBJ_EXOTIC_FIELD` mirror (the u16 flags at `+6`).
-const OBJ_HDR_FLAG_EXOTIC_FIELD: u16 = 1 << 15;
+const OBJ_HDR_FLAG_EXOTIC_FIELD: u16 = torajs_abi::FLAG_OBJ_EXOTIC_FIELD;
 
 /// An AnyValue answer as its `(tag, value)` pair, the stake moving
 /// with it.

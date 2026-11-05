@@ -27,8 +27,8 @@ use crate::reflect::{VALUE_NULL_IMM, VALUE_UNDEFINED_IMM, heap_type_tag, is_cell
 
 const ANY_HEAP: i64 = 4;
 const ANY_I64: i64 = 2;
-const TAG_ARR: u16 = 2;
-const ARR_LEN_OFF: usize = 8;
+const TAG_ARR: u16 = torajs_abi::Tag::Arr as u16;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const c_char);

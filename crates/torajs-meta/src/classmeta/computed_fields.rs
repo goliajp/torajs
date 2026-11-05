@@ -32,7 +32,7 @@ unsafe extern "C" {
 }
 
 /// `class_tag` u32 offset inside a `Tag::Obj` instance.
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// The anchor of a computed field that leads its class (or whose
 /// named anchor the layout does not carry): before every row.
