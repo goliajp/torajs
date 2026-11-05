@@ -22,6 +22,15 @@ use crate::ct::zeroize::zeroize;
 const MAX_BLOCK_LEN: usize = 128;
 
 /// The tag did not match.
+///
+/// ```
+/// use torajs_crypto::hmac::{Hmac, MacError};
+/// use torajs_crypto::sha2::Sha256;
+///
+/// let tag = Hmac::<Sha256>::mac(b"key", b"message");
+/// let forged = Hmac::<Sha256>::new(b"key").chain(b"other message");
+/// assert_eq!(forged.verify(&tag), Err(MacError));
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MacError;
 
@@ -57,6 +66,7 @@ impl<D: Digest> Hmac<D> {
     /// Starts an HMAC computation with `key`. Keys longer than the block
     /// length are hashed first, as RFC 2104 §2 specifies; any length is
     /// accepted.
+    #[must_use]
     pub fn new(key: &[u8]) -> Self {
         let mut block = [0u8; MAX_BLOCK_LEN];
         let block = &mut block[..D::BLOCK_LEN];
@@ -126,6 +136,20 @@ impl<D: Digest> Hmac<D> {
     /// [`MacError`] when `tag.len()` is below `max(OUTPUT_LEN / 2, 10)` or
     /// above `OUTPUT_LEN`, or when `tag` does not match the leftmost
     /// `tag.len()` bytes of the computed tag.
+    ///
+    /// ```
+    /// use torajs_crypto::hmac::{Hmac, MacError};
+    /// use torajs_crypto::sha2::Sha256;
+    ///
+    /// let tag = Hmac::<Sha256>::mac(b"key", b"message");
+    /// // 16 of the 32 bytes, the shortest accepted for SHA-256
+    /// Hmac::<Sha256>::new(b"key")
+    ///     .chain(b"message")
+    ///     .verify_truncated(&tag[..16])?;
+    /// let too_short = Hmac::<Sha256>::new(b"key").chain(b"message");
+    /// assert_eq!(too_short.verify_truncated(&tag[..8]), Err(MacError));
+    /// # Ok::<(), MacError>(())
+    /// ```
     pub fn verify_truncated(self, tag: &[u8]) -> Result<(), MacError> {
         let min = (D::OUTPUT_LEN / 2).max(10);
         if tag.len() < min || tag.len() > D::OUTPUT_LEN {
@@ -138,6 +162,7 @@ impl<D: Digest> Hmac<D> {
     }
 
     /// Computes the tag of `data` under `key` in one call.
+    #[must_use]
     pub fn mac(key: &[u8], data: &[u8]) -> D::Output {
         Self::new(key).chain(data).finish()
     }

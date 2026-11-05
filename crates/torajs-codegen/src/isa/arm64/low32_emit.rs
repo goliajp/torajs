@@ -17,6 +17,7 @@ impl Low32 {
         at: (u32, u32),
         inst: &Inst,
         alloc: &Assignment,
+        jscvt: bool,
     ) -> bool {
         let Some(shrunk) = self.at.as_ref().and_then(|m| m.get(&at)) else {
             return false;
@@ -25,7 +26,9 @@ impl Low32 {
             Shrunk::Absorbed => {}
             Shrunk::Sxtw(x) => emit_sxtw(bytes, inst, &x, alloc),
             Shrunk::WConvert(x) => super::cast::emit_si_to_fp(bytes, inst, &x, alloc, true),
-            Shrunk::Bare(src) => super::cast::emit_fp_to_int32(bytes, inst, &src, alloc, false),
+            Shrunk::Bare(src) => {
+                super::toint32::emit_fp_to_int32(bytes, inst, &src, alloc, (false, jscvt))
+            }
         }
         true
     }

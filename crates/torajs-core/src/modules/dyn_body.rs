@@ -54,7 +54,7 @@ use super::resolve_state::ResolveState;
 use super::static_resolution::EntrySeed;
 
 mod splits;
-pub(super) use splits::{Deferred, init_waits, splits};
+pub(super) use splits::{Deferred, init_waits, splits, splits_keeping};
 
 /// The statements that wait for an `import()`.
 #[derive(Default)]

@@ -4,6 +4,7 @@
 //! free in the enclosing scope.
 
 use super::class_computed_owner::owns;
+use super::class_globals_shadow_decls::is_class_expr_synth;
 use super::free_vars::walk_stmt;
 use super::free_vars::{Bound, FreeSink};
 use super::free_vars_expr::walk_expr;
@@ -79,6 +80,12 @@ pub(super) fn walk_class_decl(
     out: &mut dyn FreeSink,
 ) {
     let saved = bound.names.len();
+    // a class expression's own name, bound around its heritage and
+    // bodies (§15.7.14 step 3); the parser keeps it beside the synth
+    // name the expression is lifted under
+    if let Some(shown) = (ast.class_own_display_name(name)).filter(|_| is_class_expr_synth(name)) {
+        bound.names.push(shown.to_string());
+    }
     if let Some(pid) = parent {
         walk_expr(ast, *pid, bound, out);
     }

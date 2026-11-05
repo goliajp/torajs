@@ -17,6 +17,7 @@ use crate::util::rand_suffix;
 use torajs_codegen::isa::{Arm64, Isa};
 use torajs_link::format::MachO;
 use torajs_link::link_to_exec_with_archives;
+use torajs_link::target::{self as link_target, Target};
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
     let (conditions, path, argv) = match split_args(args) {
@@ -32,7 +33,13 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Run),
     };
-    let ssa_module = match lower_to_ssa(path, &front, Arm64::FACTS) {
+    let darwin = Target {
+        isa: link_target::Isa::Aarch64,
+        os: link_target::Os::Darwin,
+        format: link_target::Format::MachO,
+    };
+    let facts = crate::target_cpu::facts(Arm64::FACTS, darwin);
+    let ssa_module = match lower_to_ssa(path, &front, facts) {
         Ok(m) => m,
         Err(code) => return code,
     };

@@ -11,7 +11,7 @@ use super::*;
 /// paths restore.
 pub(super) struct ClassHeader {
     pub name: String,
-    pub type_params: Vec<String>,
+    pub type_params: Vec<crate::ast::TypeParamDecl>,
     pub parent: Option<ExprId>,
     pub parent_name: Option<String>,
     pub saved_class: Option<String>,
@@ -59,7 +59,7 @@ impl<'a> Parser<'a> {
         // §15.7.14). Ordinary function bodies nested inside re-clear
         // it at their own parse sites; arrows inherit.
         let saved_super_prop = std::mem::replace(&mut self.super_prop_allowed, true);
-        let type_params = self.parse_class_type_params()?;
+        let type_params = self.parse_type_param_list()?;
         // §15.7 — the heritage is part of the class, so it is strict
         // code: `class C extends (function B() { with ({}); return B;
         // }()) {}` is a SyntaxError, and so are an octal literal,
@@ -68,6 +68,7 @@ impl<'a> Parser<'a> {
         // lines below — it carries the class's PRIVATE-NAME scope,
         // which the heritage is deliberately outside of.
         let saved_heritage = std::mem::replace(&mut self.in_class_heritage, true);
+        self.ast.decl_type_params.pending_heritage = None;
         let parent = self.parse_class_heritage();
         self.in_class_heritage = saved_heritage;
         let parent = parent?;
@@ -202,50 +203,6 @@ impl<'a> Parser<'a> {
         Ok(name)
     }
 
-    /// Optional `class C<T, ...>` generic type-param list.
-    pub(super) fn parse_class_type_params(&mut self) -> Result<Vec<String>, String> {
-        let mut type_params: Vec<String> = Vec::new();
-        if matches!(self.peek(), Token::Lt) {
-            self.pos += 1;
-            if !matches!(self.peek(), Token::Gt) {
-                loop {
-                    match self.peek() {
-                        Token::Ident(n) => {
-                            type_params.push(n.clone());
-                            self.pos += 1;
-                        }
-                        t => {
-                            return Err(format!(
-                                "expected type-param name in class<...>, got {t:?} at {}",
-                                self.at()
-                            ));
-                        }
-                    }
-                    match self.peek() {
-                        Token::Comma => self.pos += 1,
-                        Token::Gt => break,
-                        t => {
-                            return Err(format!(
-                                "expected `,` or `>` in class type params, got {t:?} at {}",
-                                self.at()
-                            ));
-                        }
-                    }
-                }
-            }
-            match self.peek() {
-                Token::Gt => self.pos += 1,
-                t => {
-                    return Err(format!(
-                        "expected `>` to close class type params, got {t:?} at {}",
-                        self.at()
-                    ));
-                }
-            }
-        }
-        Ok(type_params)
-    }
-
     /// Optional `extends P` clause + `implements I, ...` clause
     /// (V3-18: consumed and discarded per TS spec §3.7); also
     /// consumes the class-body-opening `{`.
@@ -315,17 +272,15 @@ impl<'a> Parser<'a> {
             // `extends Base<number>` — heritage type arguments. At
             // heritage position a `<` cannot open a comparison — the
             // clause is a LeftHandSideExpression — so there is no
-            // `f < 3` ambiguity to rewind for. Recorded (keyed by the
-            // extending class, set by `parse_class_header` before the
-            // heritage parses) for the field-flattening substitution:
-            // a generic parent's inherited field types spell ITS type
+            // `f < 3` ambiguity to rewind for. Recorded for the
+            // extending class, whose `decl_id` is minted right after
+            // the header, for the field-flattening substitution: a
+            // generic parent's inherited field types spell ITS type
             // params, which resolve nowhere in the subclass.
             if matches!(self.peek(), Token::Lt) {
                 self.pos += 1;
                 let args = self.parse_type_args_list()?;
-                if let Some(cls) = self.current_class.clone() {
-                    self.ast.class_parent_type_args.insert(cls, args);
-                }
+                self.ast.decl_type_params.pending_heritage = Some(args);
             }
             Some(rhs)
         } else {

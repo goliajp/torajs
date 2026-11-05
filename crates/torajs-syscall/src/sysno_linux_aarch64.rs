@@ -13,6 +13,7 @@
 
 pub const SYS_GETCWD: u32 = 17;
 pub const SYS_MKDIRAT: u32 = 34;
+pub const SYS_FACCESSAT: u32 = 48;
 pub const SYS_UNLINKAT: u32 = 35;
 pub const SYS_OPENAT: u32 = 56;
 pub const SYS_CLOSE: u32 = 57;

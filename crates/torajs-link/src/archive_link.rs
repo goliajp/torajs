@@ -1,4 +1,5 @@
-//! Archive-aware layout pass (S7-C3). Extends `exec.rs::compute_layout`
+//! Archive-aware layout pass (S7-C3). Extends the baseline layout
+//! (`exec.rs::compute_layout`, built only in tests)
 //! with `.o`-member integration so each required member's __text
 //! concatenates after user fns + its defined externs flatten into
 //! LC_SYMTAB. Pipeline: `cfg.archives` → `merge_archive_indexes` →

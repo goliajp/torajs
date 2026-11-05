@@ -30,7 +30,7 @@ impl Fusions {
         if self.dead_refs.contains(&(b, i)) || self.globals.absorbed(b, i) {
             return true;
         }
-        if self.low32.emit(bytes, (b, i), inst, alloc) {
+        if self.low32.emit(bytes, (b, i), inst, alloc, self.jscvt) {
             return true;
         }
         if let Some(sym) = self.globals.paged_sym(b, i) {

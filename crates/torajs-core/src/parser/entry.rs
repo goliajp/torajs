@@ -8,7 +8,9 @@
 
 use super::*;
 
+mod fresh;
 mod labelled_fn;
+pub(crate) mod synth;
 
 pub fn parse(source: &str, tokens: &[Spanned]) -> Result<Ast, String> {
     let mut ast = Ast::default();
@@ -26,7 +28,12 @@ pub fn parse_program(
     dialect: Dialect,
 ) -> Result<Ast, String> {
     let mut ast = Ast::default();
-    parse_goal(source, tokens, &mut ast, false, false, script_goal, dialect)?;
+    let goal = Goal {
+        script_goal,
+        dialect,
+        ..Goal::NESTED
+    };
+    parse_goal(source, tokens, &mut ast, goal)?;
     Ok(ast)
 }
 
@@ -61,7 +68,31 @@ pub fn parse_into_as(
     target: &mut Ast,
     dialect: Dialect,
 ) -> Result<usize, String> {
-    parse_goal(source, tokens, target, false, false, false, dialect)
+    let goal = Goal {
+        dialect,
+        ..Goal::NESTED
+    };
+    parse_goal(source, tokens, target, goal)
+}
+
+/// [`parse_into_as`] for an imported module file whose text starts at
+/// byte `text_at` of `source` = [`Ast::module_text`], the one text every
+/// span consumer slices, and whose tokens' spans index it: its class
+/// declarations keep their spans, which a nested parse whose text is
+/// kept nowhere has to drop.
+pub(crate) fn parse_module_into(
+    source: &str,
+    tokens: &[Spanned],
+    target: &mut Ast,
+    dialect: Dialect,
+    text_at: u32,
+) -> Result<usize, String> {
+    let goal = Goal {
+        dialect,
+        text_at,
+        ..Goal::NESTED
+    };
+    parse_goal(source, tokens, target, goal)
 }
 
 /// Eval-source variant of [`parse_into`], carrying the two facts about
@@ -88,26 +119,49 @@ pub fn parse_into_eval(
     super_prop_ok: bool,
     strict: bool,
 ) -> Result<usize, String> {
-    parse_goal(
-        source,
-        tokens,
-        target,
+    let goal = Goal {
         super_prop_ok,
         strict,
-        false,
-        Dialect::Ts,
-    )
+        ..Goal::NESTED
+    };
+    parse_goal(source, tokens, target, goal)
+}
+
+/// What a parse's caller knows about its text.
+#[derive(Clone, Copy)]
+struct Goal {
+    super_prop_ok: bool,
+    strict: bool,
+    script_goal: bool,
+    dialect: Dialect,
+    /// where the parsed file starts in the source text; nonzero for a
+    /// module file placed in [`Ast::module_text`], whose spans index it
+    text_at: u32,
+}
+
+impl Goal {
+    const NESTED: Goal = Goal {
+        super_prop_ok: false,
+        strict: false,
+        script_goal: false,
+        dialect: Dialect::Ts,
+        text_at: 0,
+    };
 }
 
 fn parse_goal(
     source: &str,
     tokens: &[Spanned],
     target: &mut Ast,
-    super_prop_ok: bool,
-    strict: bool,
-    script_goal: bool,
-    dialect: Dialect,
+    goal: Goal,
 ) -> Result<usize, String> {
+    let Goal {
+        super_prop_ok,
+        strict,
+        script_goal,
+        dialect,
+        text_at,
+    } = goal;
     // Which `__`-prefixed names did the PROGRAM spell? Recorded from
     // the token stream, before the parser starts minting Ident nodes
     // of its own with that prefix (doc on the pass). Every stream that
@@ -151,57 +205,9 @@ fn parse_goal(
     };
     let taken = std::mem::take(target);
     let mut p = Parser {
-        source,
-        tokens,
-        pos: 0,
-        type_close_peel: 0,
-        type_ann_depth: 0,
-        in_arrow_ret_ann: false,
-        keep_literals: false,
-        pattern_binds_lexically: true,
-        ast: taken,
-        desugar_id: id_offset,
-        generator_fns: std::collections::HashMap::new(),
-        current_class: None,
-        current_class_decl_id: 0,
-        class_stack: Vec::new(),
-        class_body_stmt_depths: Vec::new(),
-        in_instance_field_init: false,
-        field_init_classes: std::collections::HashMap::new(),
-        in_class_heritage: false,
-        in_for_init: false,
-        bare_logical: false,
-        in_gen_class_method: false,
-        gen_recv_minted: false,
-        invalid_target_ids: std::collections::HashSet::new(),
-        in_async_gen: false,
-        in_generator: false,
         in_strict_fn: strict,
-        pending_async_fn_expr: false,
-        static_this_class: None,
-        class_member_declare: false,
-        super_call_allowed: false,
         super_prop_allowed: super_prop_ok,
-        current_class_has_parent: false,
-        synth_classes: Vec::new(),
-        synth_classes_local: Vec::new(),
-        stmt_depth: 0,
-        enums: Default::default(),
-        class_value_aliases: std::collections::HashMap::new(),
-        yield_hoist_buf: Vec::new(),
-        dstra_saw_yield: false,
-        dstra_deferred_rest_ids: std::collections::HashSet::new(),
-        dstra_stepwise_ids: std::collections::HashSet::new(),
-        yield_hoist_allowed: true,
-        in_formal_params: false,
-        await_allowed: true,
-        // The one place the two differ: a program's top level may
-        // top-level-await (module goal) but is not an async body, so a
-        // `await` in a BINDING position here is an ordinary Script-goal
-        // name for `ast::triage_await_idents` to judge by goal.
-        await_reserved: false,
-        script_goal,
-        dialect,
+        ..Parser::fresh(source, tokens, taken, id_offset, (script_goal, dialect))
     };
     let result = p.parse_program();
     // Private `#x` references parse to `__privu_<site>__<raw>`
@@ -215,7 +221,7 @@ fn parse_goal(
     });
     *target = p.ast;
     if dialect == Dialect::Tsx {
-        let pragmas = crate::ast::collect_jsx_pragmas(source, tokens);
+        let pragmas = crate::ast::collect_jsx_pragmas(source, tokens, text_at as usize);
         target.jsx_pragmas.extend(pragmas);
     }
     if result.is_ok() {
@@ -232,7 +238,9 @@ fn parse_goal(
     }
     if let Some((snap, snap_by_decl)) = nested_spans_snapshot {
         target.class_decl_spans = snap;
-        target.class_decl_spans_by_decl = snap_by_decl;
+        if text_at == 0 {
+            target.class_decl_spans_by_decl = snap_by_decl;
+        }
     }
     if let Some(was) = nested_prologue {
         target.program_strict_prologue = was;

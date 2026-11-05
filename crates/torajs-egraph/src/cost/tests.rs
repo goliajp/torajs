@@ -1,5 +1,12 @@
 use super::*;
 
+/// The facts every pass is correct under: no FEAT_JSCVT.
+const T: TargetFacts = TargetFacts {
+    pin_scalars: 0,
+    fp_default_nan: false,
+    jscvt: false,
+};
+
 #[test]
 fn cost_arithmetic_saturates() {
     assert_eq!(Cost::new(0).as_u32(), 0);
@@ -27,60 +34,68 @@ fn opcode_costs_match_pipeline_units() {
 
     // Integer ALU and shifts are 1 cycle.
     assert_eq!(
-        cost_of_kind(&InstKind::BinOp(BinOp::Add, dummy, dummy)),
+        cost_of_kind(&InstKind::BinOp(BinOp::Add, dummy, dummy), T),
         ALU_COST
     );
     assert_eq!(
-        cost_of_kind(&InstKind::BinOp(BinOp::Shl, dummy, dummy)),
+        cost_of_kind(&InstKind::BinOp(BinOp::Shl, dummy, dummy), T),
         ALU_COST
     );
 
     // Mul is 3, sdiv is 10, fadd is 2, fmul is 4, fdiv is 15.
     assert_eq!(
-        cost_of_kind(&InstKind::BinOp(BinOp::Mul, dummy, dummy)),
+        cost_of_kind(&InstKind::BinOp(BinOp::Mul, dummy, dummy), T),
         MUL_COST
     );
     assert_eq!(
-        cost_of_kind(&InstKind::BinOp(BinOp::SDiv, dummy, dummy)),
+        cost_of_kind(&InstKind::BinOp(BinOp::SDiv, dummy, dummy), T),
         DIV_COST
     );
     assert_eq!(
-        cost_of_kind(&InstKind::BinOp(BinOp::FAdd, dummy, dummy)),
+        cost_of_kind(&InstKind::BinOp(BinOp::FAdd, dummy, dummy), T),
         FALU_COST
     );
     assert_eq!(
-        cost_of_kind(&InstKind::BinOp(BinOp::FMul, dummy, dummy)),
+        cost_of_kind(&InstKind::BinOp(BinOp::FMul, dummy, dummy), T),
         FMUL_COST
     );
     assert_eq!(
-        cost_of_kind(&InstKind::BinOp(BinOp::FDiv, dummy, dummy)),
+        cost_of_kind(&InstKind::BinOp(BinOp::FDiv, dummy, dummy), T),
         FDIV_COST
     );
 
     // Memory + compare + call families.
     assert_eq!(
-        cost_of_kind(&InstKind::Load(Type::I64, dummy, 0)),
+        cost_of_kind(&InstKind::Load(Type::I64, dummy, 0), T),
         LOAD_COST
     );
-    assert_eq!(cost_of_kind(&InstKind::Store(dummy, dummy, 0)), STORE_COST);
     assert_eq!(
-        cost_of_kind(&InstKind::ICmp(IPred::Eq, dummy, dummy)),
+        cost_of_kind(&InstKind::Store(dummy, dummy, 0), T),
+        STORE_COST
+    );
+    assert_eq!(
+        cost_of_kind(&InstKind::ICmp(IPred::Eq, dummy, dummy), T),
         ALU_COST
     );
     assert_eq!(
-        cost_of_kind(&InstKind::Call(torajs_core::ssa::FuncId(0), vec![])),
+        cost_of_kind(&InstKind::Call(torajs_core::ssa::FuncId(0), vec![]), T),
         CALL_COST
     );
 
     // Alloca folds into prologue.
-    assert_eq!(cost_of_kind(&InstKind::Alloca(Type::I64)), Cost::ZERO);
-    assert_eq!(cost_of_kind(&InstKind::AllocaBytes(32)), Cost::ZERO);
+    assert_eq!(cost_of_kind(&InstKind::Alloca(Type::I64), T), Cost::ZERO);
+    assert_eq!(cost_of_kind(&InstKind::AllocaBytes(32), T), Cost::ZERO);
 
     // Casts cross the integer↔fp pipeline.
-    assert_eq!(cost_of_kind(&InstKind::SiToFp(dummy)), CAST_COST);
-    assert_eq!(cost_of_kind(&InstKind::FpToSi(dummy)), CAST_COST);
+    assert_eq!(cost_of_kind(&InstKind::SiToFp(dummy), T), CAST_COST);
+    assert_eq!(cost_of_kind(&InstKind::FpToSi(dummy), T), CAST_COST);
     assert_eq!(
-        cost_of_kind(&InstKind::FpToInt32(dummy)),
+        cost_of_kind(&InstKind::FpToInt32(dummy), T),
+        CAST_COST.add(ALU_COST.mul(3))
+    );
+    let jscvt = TargetFacts { jscvt: true, ..T };
+    assert_eq!(
+        cost_of_kind(&InstKind::FpToInt32(dummy), jscvt),
         CAST_COST.add(ALU_COST)
     );
 }

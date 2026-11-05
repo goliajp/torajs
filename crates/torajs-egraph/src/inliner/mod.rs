@@ -56,7 +56,7 @@ mod stats;
 mod units;
 
 use crate::cost::{Cost, cost_of_kind};
-use torajs_core::ssa::{FuncId, Function, InstKind, Module, Operand, ValueId};
+use torajs_core::ssa::{FuncId, Function, InstKind, Module, Operand, TargetFacts, ValueId};
 use units::{never_inlined, suspends};
 
 /// `(block index, site index, callee, call args, call result)` of one
@@ -179,17 +179,13 @@ pub enum SkipReason {
     RaiseUnit,
 }
 
-/// Sum `cost_of_kind` over every instruction in every block of `func`.
-///
-/// Phase 0 uses a flat per-instruction sum; Phase 1 threads
-/// `LoopAnalysis` so loop bodies multiply by `BR_PRED_FACTOR^depth`
-/// (matching the elaborator's existing LICM weighting in
-/// `cost::scale_for_depth`).
-pub fn callee_body_cost(func: &Function) -> Cost {
+/// Sum `cost_of_kind` on `target` over every instruction in every
+/// block of `func`, flat: a loop body counts once.
+pub fn callee_body_cost(func: &Function, target: TargetFacts) -> Cost {
     let mut total = Cost::ZERO;
     for blk in &func.blocks {
         for inst in &blk.insts {
-            total = total.add(cost_of_kind(&inst.kind));
+            total = total.add(cost_of_kind(&inst.kind, target));
         }
     }
     total
@@ -199,7 +195,7 @@ pub fn callee_body_cost(func: &Function) -> Cost {
 /// against `budget`, returning per-site decisions paired with the
 /// `(caller_blk_idx, site_idx)` coordinates needed by the Phase 1.0b
 /// driver to dispatch to `splice::inline_single_block_leaf`.
-/// `callee_costs[i]` must equal `callee_body_cost(&module.funcs[i])`
+/// `callee_costs[i]` must equal `callee_body_cost(&module.funcs[i], module.target)`
 /// (precomputed by `inline_module_with_budget` so callee bodies are
 /// scanned exactly once per pass).
 ///
@@ -315,7 +311,10 @@ pub fn inline_module(module: &mut Module) -> InlinerStats {
 ///    emit pass.
 pub fn inline_module_with_budget(module: &mut Module, budget: InlineBudget) -> InlinerStats {
     let dry_run = std::env::var("TORAJS_INLINER_OFF").as_deref() == Ok("1");
-    let mut callee_costs: Vec<Cost> = module.funcs.iter().map(callee_body_cost).collect();
+    let target = module.target;
+    let mut callee_costs: Vec<Cost> = (module.funcs.iter())
+        .map(|f| callee_body_cost(f, target))
+        .collect();
     let mut stats = InlinerStats::default();
     let sole = sole_site::sole_site_callees(module);
     // inlining never moves a `Suspend` into a function, so this holds
@@ -357,7 +356,7 @@ pub fn inline_module_with_budget(module: &mut Module, budget: InlineBudget) -> I
             );
         }
         // its callers, visited later, price the body they will clone
-        callee_costs[caller_idx] = callee_body_cost(&module.funcs[caller_idx]);
+        callee_costs[caller_idx] = callee_body_cost(&module.funcs[caller_idx], target);
     }
     stats
 }

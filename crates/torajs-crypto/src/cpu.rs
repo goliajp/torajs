@@ -82,6 +82,7 @@ pub struct CpuFeatures {
 
 impl CpuFeatures {
     /// No hardware features: every primitive takes its portable path.
+    #[must_use]
     pub const fn portable() -> Self {
         CpuFeatures { bits: 0 }
     }
@@ -89,6 +90,7 @@ impl CpuFeatures {
     /// The features the target enables at build time
     /// (`cfg(target_feature)`). Code compiled this way only runs on CPUs
     /// that have them, so no runtime detection is needed.
+    #[must_use]
     pub const fn compile_time() -> Self {
         let mut bits = 0;
         if cfg!(all(target_arch = "aarch64", target_feature = "aes")) {
@@ -139,6 +141,15 @@ impl CpuFeatures {
 
     /// Returns a copy with `feature` removed. Always safe: dropping a
     /// feature only steers code to a slower path.
+    ///
+    /// ```
+    /// use torajs_crypto::cpu::{CpuFeatures, Feature};
+    ///
+    /// // what the build target guarantees, minus AES-NI: the portable AES
+    /// // code then runs even on a target built with `+aes`
+    /// let cpu = CpuFeatures::compile_time().without(Feature::X86Aes);
+    /// assert!(!cpu.has(Feature::X86Aes));
+    /// ```
     #[must_use]
     pub const fn without(self, feature: Feature) -> Self {
         CpuFeatures {
@@ -147,6 +158,7 @@ impl CpuFeatures {
     }
 
     /// Whether `feature` is in the set.
+    #[must_use]
     pub const fn has(self, feature: Feature) -> bool {
         self.bits & feature.bit() != 0
     }

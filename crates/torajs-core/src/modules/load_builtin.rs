@@ -4,7 +4,9 @@
 //! namespace, plus the module object as its default export. The
 //! importer then binds, re-exports and passes these functions around
 //! as ordinary values; a direct call still lowers straight to the
-//! runtime helper (`ast::lower_builtin_wrapper_calls`).
+//! runtime helper (`ast::lower_builtin_wrapper_calls`). `fs` also
+//! exports `promises`, the default export of `fs/promises` itself, so
+//! `fs.promises` and that module's object are one object.
 //!
 //! The namespace a body reads is spelled with the reserved `__torajs_`
 //! prefix: a program's own `fs` binding (an `import * as fs from "fs"`
@@ -19,13 +21,15 @@ use std::path::{Path, PathBuf};
 pub(crate) const RESERVED_FS: &str = "__torajs_fs";
 pub(crate) const RESERVED_FS_PROMISES: &str = "__torajs_fs_promises";
 
-/// The namespace ident `name` reads: a reserved spelling answers its
-/// program-visible one.
-pub(crate) fn namespace_spelling(name: &str) -> &str {
+/// The runtime namespace a reserved spelling reads. Only the reserved
+/// spellings reach one: in a module `fs` is no global binding, so a
+/// program that never imports the module reads an unresolvable
+/// reference there.
+pub(crate) fn builtin_namespace(name: &str) -> Option<&'static str> {
     match name {
-        RESERVED_FS => "fs",
-        RESERVED_FS_PROMISES => "fs_promises",
-        other => other,
+        RESERVED_FS => Some("fs"),
+        RESERVED_FS_PROMISES => Some("fs_promises"),
+        _ => None,
     }
 }
 
@@ -33,9 +37,11 @@ pub(crate) fn namespace_spelling(name: &str) -> &str {
 ///
 /// [`NS_OBJECT_IDENTS`]: crate::check_type_of_ident::NS_OBJECT_IDENTS
 pub(crate) fn ns_object_ident(name: &str) -> Option<&'static str> {
-    let spelled = namespace_spelling(name);
+    if let Some(ns) = builtin_namespace(name) {
+        return Some(ns);
+    }
     (crate::check_type_of_ident::NS_OBJECT_IDENTS.iter())
-        .find(|&&n| n == spelled)
+        .find(|&&n| n == name && !matches!(n, "fs" | "fs_promises"))
         .copied()
 }
 
@@ -43,7 +49,9 @@ pub(crate) fn ns_object_ident(name: &str) -> Option<&'static str> {
 /// absolute file path starts with it.
 const SCHEME: &str = "node:";
 
-/// One export: its name, its parameters and its return type.
+/// One export: its name, its parameters and its return type. A
+/// parameter is a `string` unless it spells its own annotation
+/// (`mode?: number`).
 type Export = (&'static str, &'static [&'static str], &'static str);
 
 const FS: &[Export] = &[
@@ -54,6 +62,7 @@ const FS: &[Export] = &[
     ("mkdirSync", &["path"], "void"),
     ("existsSync", &["path"], "boolean"),
     ("readdirSync", &["path"], "string[]"),
+    ("accessSync", &["path", "mode?: number"], "void"),
 ];
 
 const FS_PROMISES: &[Export] = &[
@@ -64,12 +73,33 @@ const FS_PROMISES: &[Export] = &[
     ("mkdir", &["path"], "Promise<void>"),
     ("exists", &["path"], "Promise<boolean>"),
     ("readdir", &["path"], "Promise<string[]>"),
+    ("access", &["path", "mode?: number"], "Promise<void>"),
 ];
 
-fn table(name: &str) -> Option<(&'static str, &'static [Export])> {
+/// `fs.constants`: the `access` modes (`F_OK` alone asks only that the
+/// path resolves).
+const FS_DATA: Data = (
+    "export const constants = { F_OK: 0, R_OK: 4, W_OK: 2, X_OK: 1 };\n",
+    &["constants"],
+);
+
+/// A module's data exports: their source and their names.
+type Data = (&'static str, &'static [&'static str]);
+
+/// A built-in module's namespace, its function exports, its other
+/// exports (each a name and the built-in module whose default export
+/// it is), and its data exports.
+type Table = (
+    &'static str,
+    &'static [Export],
+    &'static [(&'static str, &'static str)],
+    Data,
+);
+
+fn table(name: &str) -> Option<Table> {
     match name {
-        "fs" => Some((RESERVED_FS, FS)),
-        "fs/promises" => Some((RESERVED_FS_PROMISES, FS_PROMISES)),
+        "fs" => Some((RESERVED_FS, FS, &[("promises", "fs/promises")], FS_DATA)),
+        "fs/promises" => Some((RESERVED_FS_PROMISES, FS_PROMISES, &[], ("", &[]))),
         _ => None,
     }
 }
@@ -90,11 +120,26 @@ pub(super) fn is_builtin(path: &Path) -> bool {
 /// The synthesized source of the module at `path`, when the path is a
 /// built-in module's.
 pub(super) fn builtin_source(path: &Path) -> Option<String> {
-    let (ns, exports) = table(path.to_str()?.strip_prefix(SCHEME)?)?;
+    let (ns, exports, reexports, (data, data_names)) = table(path.to_str()?.strip_prefix(SCHEME)?)?;
     let mut src = String::new();
+    for (name, module) in reexports {
+        let local = reexport_local(module);
+        src.push_str(&format!(
+            "import {local} from \"{module}\";\nexport {{ {local} as {name} }};\n"
+        ));
+    }
+    src.push_str(data);
     for (name, params, ret) in exports {
-        let typed: Vec<String> = params.iter().map(|p| format!("{p}: string")).collect();
-        let call = format!("{ns}.{name}({})", params.join(", "));
+        let typed: Vec<String> = (params.iter())
+            .map(|p| match p.contains(':') {
+                true => p.to_string(),
+                false => format!("{p}: string"),
+            })
+            .collect();
+        let args: Vec<&str> = (params.iter())
+            .map(|p| p.split(['?', ':']).next().unwrap_or(p))
+            .collect();
+        let call = format!("{ns}.{name}({})", args.join(", "));
         let body = match *ret {
             "void" => format!("{call};"),
             _ => format!("return {call};"),
@@ -104,12 +149,24 @@ pub(super) fn builtin_source(path: &Path) -> Option<String> {
             typed.join(", ")
         ));
     }
-    let fields: Vec<String> = exports
-        .iter()
-        .map(|(name, ..)| format!("{name}: {name}"))
+    let fields: Vec<String> = (exports.iter().map(|(name, ..)| name))
+        .map(|name| format!("{name}: {name}"))
+        .chain(
+            (reexports.iter()).map(|(name, module)| format!("{name}: {}", reexport_local(module))),
+        )
+        .chain(data_names.iter().map(|name| format!("{name}: {name}")))
         .collect();
     src.push_str(&format!("export default {{ {} }};\n", fields.join(", ")));
     Some(src)
+}
+
+/// The binding a built-in module imports another one's default export
+/// under. Every module lands in one top level, and an import binding
+/// keeps its spelling there, so the module's own name for it is
+/// reserved: a program's free reference of the export's name
+/// (`promises`) must stay unresolvable.
+fn reexport_local(module: &str) -> String {
+    format!("__builtin_{}", module.replace('/', "_"))
 }
 
 /// The text of the module at `path` and whether it is a file: a
@@ -234,8 +291,75 @@ mod tests {
         let src = "import { existsSync } from \"fs\";\n\
                    const o = { existsSync, later };\nconst later = 1;\n";
         assert_eq!(linked_fns("own", src), vec!["existsSync".to_string()]);
-        // a direct eval may read any binding by name
+        // a direct eval may read any binding by name, `fs.promises` and
+        // the functions of `fs/promises` among them
         let src = "import fs from \"fs\";\neval(\"fs\");\n";
-        assert_eq!(linked_fns("eval", src).len(), 7);
+        assert_eq!(linked_fns("eval", src).len(), 22);
+    }
+
+    #[test]
+    fn fs_holds_the_promises_module_s_own_object() {
+        let src = builtin_source(Path::new("node:fs")).unwrap();
+        assert!(src.starts_with(
+            "import __builtin_fs_promises from \"fs/promises\";\n\
+             export { __builtin_fs_promises as promises };\n"
+        ));
+        assert!(src.ends_with(
+            "accessSync: accessSync, promises: __builtin_fs_promises, constants: constants };\n"
+        ));
+        // the default export holding it still lowers every other
+        // member call, and nothing of either module is left
+        let src = "import fs from \"fs\";\nconsole.log(fs.existsSync(\"/\"));\n";
+        assert_eq!(linked_fns("sealed", src), Vec::<String>::new());
+        // a read of `fs.promises` as a value reads the promises module's
+        // object, so that module's functions are kept (and the helpers
+        // its `access` calls) but nothing of `fs`
+        let src = "import fs from \"fs\";\nconst p = fs.promises;\n\
+                   console.log(p, fs.existsSync(\"/\"));\n";
+        assert_eq!(linked_fns("member", src).len(), 14);
+        // a binding nothing reads only aliases it, and goes with it
+        let src = "import fs from \"fs\";\nconst p = fs.promises;\n\
+                   console.log(fs.existsSync(\"/\"));\n";
+        assert_eq!(linked_fns("unread", src), Vec::<String>::new());
+        let src = "import fs from \"fs\";\nconsole.log(fs.constants.R_OK);\n";
+        assert_eq!(linked_fns("constants", src), Vec::<String>::new());
+        // a named import of `promises` binds the object itself, and the
+        // order the two modules load in decides nothing
+        let src = "import { promises } from \"fs\";\nconsole.log(promises.exists(\"/\"));\n";
+        assert_eq!(linked_fns("named", src), Vec::<String>::new());
+        for (tag, src) in [
+            (
+                "pfirst",
+                "import fsp from \"fs/promises\";\nimport fs from \"fs\";\n\
+                 fs.existsSync(\"/\");\nfsp.exists(\"/\");\n",
+            ),
+            (
+                "plast",
+                "import fs from \"fs\";\nimport fsp from \"fs/promises\";\n\
+                 fs.existsSync(\"/\");\nfsp.exists(\"/\");\n",
+            ),
+        ] {
+            assert_eq!(linked_fns(tag, src), Vec::<String>::new(), "{tag}");
+        }
+    }
+
+    #[test]
+    fn a_self_hosted_call_reaches_its_helper_and_only_then_declares_it() {
+        let src = "import { accessSync } from \"fs\";\naccessSync(\"/\");\n";
+        let helpers = [
+            "__torajs_fs_ts_error",
+            "__torajs_fs_ts_arg_error",
+            "__torajs_fs_ts_mode",
+            "__torajs_fs_ts_nul_path",
+            "__torajs_fs_ts_access_sync",
+            "__torajs_fs_ts_access",
+        ];
+        assert_eq!(linked_fns("access", src), helpers);
+        let src = "import fs from \"fs\";\nfs.promises.access(\"/\", fs.constants.R_OK);\n";
+        let kept = linked_fns("paccess", src);
+        assert!(
+            helpers.iter().all(|h| kept.iter().any(|k| k == h)),
+            "{kept:?}"
+        );
     }
 }

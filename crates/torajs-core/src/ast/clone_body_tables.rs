@@ -22,11 +22,11 @@ use crate::ast::ExprId;
 /// Copy every hit of the ExprId-keyed `table` to the cloned ids. An
 /// empty table costs one check.
 macro_rules! copy_map {
-    ($cloner:ident, $pairs:ident, $table:ident) => {
-        if !$cloner.ast.$table.is_empty() {
+    ($cloner:ident, $pairs:ident, $($table:ident).+) => {
+        if !$cloner.ast.$($table).+.is_empty() {
             for (old, new) in &$pairs {
-                if let Some(v) = $cloner.ast.$table.get(old).cloned() {
-                    $cloner.ast.$table.insert(*new, v);
+                if let Some(v) = $cloner.ast.$($table).+.get(old).cloned() {
+                    $cloner.ast.$($table).+.insert(*new, v);
                 }
             }
         }
@@ -88,6 +88,7 @@ pub(crate) fn migrate(cloner: &mut BodyCloner<'_>) {
     copy_set!(cloner, pairs, with_fallthrough_idents);
     copy_set!(cloner, pairs, spliced_uninit_inits);
     copy_map!(cloner, pairs, call_type_args);
+    copy_map!(cloner, pairs, decl_type_params.news);
     copy_map!(cloner, pairs, regex_parse_errors);
     copy_map!(cloner, pairs, objlit_computed_accessors);
     copy_map!(cloner, pairs, gen_fn_exprs);

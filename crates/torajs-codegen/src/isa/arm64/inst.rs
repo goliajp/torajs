@@ -6,13 +6,14 @@ use super::ModuleFacts;
 use super::call_carry::{self, CallCarry};
 use super::cold_tail::ColdTail;
 use super::slot;
+use super::toint32::emit_fp_to_int32;
 use super::{
     emit_address_of, emit_alloca, emit_binop, emit_bitcast_f64_to_i64, emit_bitcast_i64_to_f64,
     emit_call, emit_call_indirect, emit_copy, emit_ctpop, emit_ctpop_range_sum, emit_cttz,
-    emit_fcmp, emit_fp_to_int32, emit_fp_to_si, emit_icmp, emit_int_to_ptr, emit_load,
-    emit_load_dyn, emit_load_dyn_scaled8, emit_load_u8_dyn, emit_load_u16_dyn, emit_neg,
-    emit_ptr_to_int, emit_si_to_fp, emit_store, emit_store_dyn, emit_store_dyn_scaled8,
-    emit_trunc_i64_to_bool, emit_zext_bool_to_i64, emit_zext_i32_to_i64,
+    emit_fcmp, emit_fp_to_si, emit_icmp, emit_int_to_ptr, emit_load, emit_load_dyn,
+    emit_load_dyn_scaled8, emit_load_u8_dyn, emit_load_u16_dyn, emit_neg, emit_ptr_to_int,
+    emit_si_to_fp, emit_store, emit_store_dyn, emit_store_dyn_scaled8, emit_trunc_i64_to_bool,
+    emit_zext_bool_to_i64, emit_zext_i32_to_i64,
 };
 use crate::reg::Reg;
 use crate::regalloc::Assignment;
@@ -24,7 +25,7 @@ pub(super) fn emit_plain(
     func: &Function,
     inst: &torajs_core::ssa::Inst,
     alloc: &Assignment,
-    fn_sigs: &[Vec<Type>],
+    facts: &ModuleFacts,
 ) {
     match &inst.kind {
         InstKind::BinOp(op, lhs, rhs) => emit_binop(bytes, relocs, inst, op, lhs, rhs, alloc),
@@ -34,7 +35,7 @@ pub(super) fn emit_plain(
         InstKind::BitCastI64ToF64(src) => emit_bitcast_i64_to_f64(bytes, inst, src, alloc),
         InstKind::SiToFp(src) => emit_si_to_fp(bytes, inst, src, alloc, false),
         InstKind::FpToSi(src) => emit_fp_to_si(bytes, inst, src, alloc),
-        InstKind::FpToInt32(src) => emit_fp_to_int32(bytes, inst, src, alloc, true),
+        InstKind::FpToInt32(src) => emit_fp_to_int32(bytes, inst, src, alloc, (true, facts.jscvt)),
         InstKind::ZExtBoolToI64(src) => emit_zext_bool_to_i64(bytes, inst, src, alloc),
         InstKind::ZExtI32ToI64(src) => emit_zext_i32_to_i64(bytes, inst, src, alloc),
         InstKind::TruncI64ToBool(src) => emit_trunc_i64_to_bool(bytes, inst, src, alloc),
@@ -73,7 +74,7 @@ pub(super) fn emit_plain(
             emit_store_dyn_scaled8(bytes, val, base, idx, alloc)
         }
         InstKind::Call(func_id, args) => {
-            let param_types = fn_sigs.get(func_id.0 as usize).map(|v| v.as_slice());
+            let param_types = facts.fn_sigs.get(func_id.0 as usize).map(|v| v.as_slice());
             emit_call(bytes, relocs, inst, *func_id, args, alloc, param_types)
         }
         InstKind::CallIndirect(sig_id, fn_ptr, args) => {
@@ -209,7 +210,7 @@ fn emit_saved(
     for &s in saves.iter().filter(|s| !kept.contains(s)) {
         call_carry::store(bytes, s);
     }
-    emit_plain(bytes, relocs, func, inst, alloc, &facts.fn_sigs);
+    emit_plain(bytes, relocs, func, inst, alloc, facts);
     for &s in &saves {
         call_carry::reload(bytes, s);
     }

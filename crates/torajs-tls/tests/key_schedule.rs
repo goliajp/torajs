@@ -12,7 +12,10 @@ use torajs_crypto::cpu::CpuFeatures;
 use torajs_crypto::sha2::{Sha256, Sha384};
 use torajs_tls::CipherSuite;
 use torajs_tls::Error;
-use torajs_tls::key_schedule::{EarlySecret, HandshakeSecret, MasterSecret, Suite, TrafficSecret};
+use torajs_tls::key_schedule::{
+    ApplicationTrafficSecret, EarlySecret, FinishedKey, HandshakeSecret, HandshakeTrafficSecret,
+    MasterSecret, Suite, TrafficKey,
+};
 use torajs_tls::record::{AeadAlgorithm, ContentType};
 
 include!("data/rfc8448_s3.rs");
@@ -311,12 +314,39 @@ fn sha384_schedule() {
     );
 }
 
-fn check384(secret: &TrafficSecret<Sha384>, bytes: &str, key: &str, iv: &str, finished: &str) {
-    assert_eq!(secret.as_bytes(), hex(bytes));
-    let tk = secret.traffic_key(Suite::AES_256_GCM_SHA384);
+/// What both kinds of SHA-384 traffic secret give, for one checker.
+trait Traffic384 {
+    fn bytes(&self) -> &[u8];
+    fn key(&self) -> TrafficKey;
+    fn finished(&self) -> FinishedKey<Sha384>;
+}
+
+macro_rules! traffic384 {
+    ($($ty:ident),*) => {$(
+        impl Traffic384 for $ty<Sha384> {
+            fn bytes(&self) -> &[u8] {
+                self.as_bytes()
+            }
+
+            fn key(&self) -> TrafficKey {
+                self.traffic_key(Suite::AES_256_GCM_SHA384)
+            }
+
+            fn finished(&self) -> FinishedKey<Sha384> {
+                self.finished_key()
+            }
+        }
+    )*};
+}
+
+traffic384!(HandshakeTrafficSecret, ApplicationTrafficSecret);
+
+fn check384(secret: &impl Traffic384, bytes: &str, key: &str, iv: &str, finished: &str) {
+    assert_eq!(secret.bytes(), hex(bytes));
+    let tk = secret.key();
     assert_eq!(tk.key(), hex(key));
     assert_eq!(tk.iv(), &hex_array(iv));
-    assert_eq!(secret.finished_key().as_bytes(), hex(finished));
+    assert_eq!(secret.finished().as_bytes(), hex(finished));
 }
 
 #[test]
@@ -432,7 +462,7 @@ fn debug_output_names_types_only() {
         [
             "EarlySecret { .. }",
             "HandshakeSecret { .. }",
-            "TrafficSecret { .. }",
+            "HandshakeTrafficSecret { .. }",
             "FinishedKey { .. }",
             "TrafficKey { aead: ChaCha20Poly1305, .. }",
         ]
@@ -445,9 +475,10 @@ fn public_types_are_send_and_sync() {
     check::<EarlySecret<Sha256>>();
     check::<HandshakeSecret<Sha384>>();
     check::<MasterSecret<Sha256>>();
-    check::<TrafficSecret<Sha384>>();
-    check::<torajs_tls::key_schedule::FinishedKey<Sha256>>();
-    check::<torajs_tls::key_schedule::TrafficKey>();
+    check::<HandshakeTrafficSecret<Sha384>>();
+    check::<ApplicationTrafficSecret<Sha256>>();
+    check::<FinishedKey<Sha256>>();
+    check::<TrafficKey>();
     check::<torajs_tls::key_schedule::Secret<Sha256>>();
     check::<AeadAlgorithm>();
     check::<CipherSuite>();

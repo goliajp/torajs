@@ -87,18 +87,25 @@ fn collect_param_hits(ast: &Ast, params: &[Param], hits: &mut Vec<(ExprId, Strin
 /// pass runs after the `Expr::New`-rewriting passes, so a fresh `New`
 /// node would reach the checker unresolved.
 fn rewrite_to_throw_iife(ast: &mut Ast, eid: ExprId, name: &str) {
-    let call = tdz_throw_iife(ast, name, None);
+    let call = tdz_throw_iife(ast, name, None, "any");
     ast.exprs[eid.0 as usize] = call;
 }
 
-/// The node itself: `(() : any => { [<before>;] throw
+/// The node itself: `((): <return_type> => { [<before>;] throw
 /// __new_ReferenceError("Cannot access '<name>' before initialization")
 /// })()`, returned rather than stored so the caller decides which slot
 /// it overwrites. `before` is an expression to evaluate ahead of the
 /// throw — the right-hand side of a dead-zone WRITE (§13.15.2 evaluates
 /// the value before PutValue raises). Shared with the machine-body
 /// dead zone (`desugar_generators_tdz`, RFC 20260915 item 2).
-pub(super) fn tdz_throw_iife(ast: &mut Ast, name: &str, before: Option<ExprId>) -> Expr {
+/// `return_type` is `any` where the call stands for the binding's value,
+/// `never` where the caller keeps it off the value's type.
+pub(super) fn tdz_throw_iife(
+    ast: &mut Ast,
+    name: &str,
+    before: Option<ExprId>,
+    return_type: &str,
+) -> Expr {
     let msg = ast.add_expr(Expr::String(
         format!("Cannot access '{name}' before initialization.").into(),
     ));
@@ -114,7 +121,7 @@ pub(super) fn tdz_throw_iife(ast: &mut Ast, name: &str, before: Option<ExprId>) 
     body.push(Stmt::Throw(err));
     let arrow = ast.add_expr(Expr::ArrowFn {
         params: vec![],
-        return_type: Some("any".to_string()),
+        return_type: Some(return_type.to_string()),
         body,
     });
     Expr::Call {

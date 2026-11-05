@@ -14,6 +14,7 @@ pub use crate::member_record::{
 };
 
 use crate::link_config::LinkConfig;
+use crate::target::Isa;
 
 /// Constants of an executable format that the layout and the writer
 /// read. A new format is a new type implementing this trait.
@@ -28,6 +29,9 @@ pub trait ObjectFormat: Copy + core::fmt::Debug + 'static {
     fn c_symbol(name: &str) -> String {
         [Self::SYMBOL_PREFIX, name].concat()
     }
+    /// The instruction set this instance's executables are for, the one
+    /// the user functions must be compiled for.
+    fn isa(self) -> Isa;
     /// Why a link in this format fails.
     type LinkError: core::fmt::Debug;
     /// Link `cfg` into the bytes of an executable, for a process that
@@ -78,6 +82,9 @@ impl ObjectFormat for MachO {
     // directly after `__PAGEZERO`'s 4 GiB null guard
     const IMAGE_BASE: u64 = 0x1_0000_0000;
     const SYMBOL_PREFIX: &'static str = "_";
+    fn isa(self) -> Isa {
+        Isa::Aarch64
+    }
     type LinkError = crate::archive_link::ArchiveLayoutError;
     #[inline]
     fn link_for_exit(cfg: LinkConfig<Self>) -> Result<Vec<u8>, Self::LinkError> {
@@ -103,6 +110,12 @@ impl ObjectFormat for Elf64 {
     // null guard below it
     const IMAGE_BASE: u64 = 0x40_0000;
     const SYMBOL_PREFIX: &'static str = "";
+    fn isa(self) -> Isa {
+        match self.machine {
+            ElfMachine::Aarch64 => Isa::Aarch64,
+            ElfMachine::X86_64 => Isa::X86_64,
+        }
+    }
     type LinkError = crate::elf::link::ElfLinkError;
     fn link_for_exit(cfg: LinkConfig<Self>) -> Result<Vec<u8>, Self::LinkError> {
         crate::elf::link::link_elf(cfg)

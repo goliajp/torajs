@@ -6,8 +6,7 @@
 //! a known class name became the class-object sentinel, including
 //! references a local binding actually owns. `class R {} function
 //! helper(R: any) { return R + 1 }` silently added 1 to the CLASS
-//! (its toString, under `+`), not to the parameter — the
-//! param-shadow-class bug (rotation 428 discovery).
+//! (its toString, under `+`), not to the parameter.
 //!
 //! This walk carries the set of class names still visible at each
 //! point. Entering any function scope (statement `FnDecl`, arena
@@ -39,93 +38,31 @@
 
 use super::class_globals_shadow_decls::{collect_block_decls, collect_scope_decls, owner_class};
 use super::{Ast, Expr, ExprId, Param, Stmt};
+use state::Shadow;
 use std::collections::HashSet;
 
-/// What the rewrite can still see at one point: the class names in
-/// scope, plus at most one self-alias.
-///
-/// The alias is a named class EXPRESSION's own name. §15.7.14 step 3
-/// binds a class's name inside the class scope for both halves of the
-/// grammar, but only the declaration half spells that binding with
-/// the name the source wrote — an expression carries a synth binding
-/// (`__ClassExpr_<id>`) with the user's spelling parked in
-/// `class_expr_display_names`, so its body's `C` matches no known
-/// class and reaches the checker as an unknown identifier. Carrying
-/// the pair here is what lets the body see it, under exactly the
-/// shadowing the declaration half already gets.
-#[derive(Clone)]
-struct Shadow {
-    active: HashSet<String>,
-    /// (spelling in the source, name it denotes).
-    alias: Option<(String, String)>,
-    /// Keep descending even with nothing to rewrite yet — the
-    /// self-name pass starts with an empty state and is looking for
-    /// the class expressions that fill it in.
-    scanning: bool,
-}
-
-impl Shadow {
-    fn is_empty(&self) -> bool {
-        self.active.is_empty() && self.alias.is_none() && !self.scanning
-    }
-
-    /// The name this one denotes, if any. The alias wins: the class's
-    /// own binding lives in a scope inside every other, so it shadows
-    /// a same-named class declared outside.
-    fn rename(&self, n: &str) -> Option<String> {
-        if let Some((from, to)) = &self.alias
-            && from == n
-        {
-            return Some(to.clone());
-        }
-        if self.active.contains(n) {
-            return Some(format!("__class_{n}"));
-        }
-        None
-    }
-
-    /// This one as seen from inside a block scope written as
-    /// `stmts` — whatever that block declares, it owns.
-    fn in_block(&self, stmts: &[Stmt]) -> Shadow {
-        let mut declared = HashSet::new();
-        collect_block_decls(stmts, &mut declared);
-        self.without(&declared)
-    }
-
-    /// This one with a single name rebound.
-    fn without_one(&self, name: &str) -> Shadow {
-        self.without(&std::iter::once(name.to_string()).collect())
-    }
-
-    /// Drop whatever the given names rebind.
-    fn without(&self, declared: &HashSet<String>) -> Shadow {
-        Shadow {
-            active: self.active.difference(declared).cloned().collect(),
-            alias: self
-                .alias
-                .as_ref()
-                .filter(|(from, _)| !declared.contains(from))
-                .cloned(),
-            scanning: self.scanning,
-        }
-    }
-}
+mod state;
+#[cfg(test)]
+mod tests;
 
 /// Give a named class expression's body the one binding §15.7.14
 /// step 3 says it has: its own name.
 ///
-/// This has to run BEFORE `desugar_classes`, and that is the whole
-/// reason it is a pass of its own rather than a flag on the walk
-/// below. The body's `C` is a reference to the class expression, but
-/// spelled the same as any other `C` — so with a class of that name
-/// declared outside, `desugar_classes` resolves the reference to the
-/// OUTER class (measured: a static read answered the outer class's
-/// field) and by the time the value-ref rewrite runs there is no
-/// `C` left to reclaim. Renaming it here, to the synth name the class
-/// actually binds under, makes every pass downstream treat it exactly
-/// like a declaration's own name — including the value-ref rewrite,
-/// which then turns it into the sentinel with no special case.
+/// This runs BEFORE `desugar_classes`, which is why it is a pass of
+/// its own: the body's `C` is spelled like any other `C`, so with a
+/// class of that name declared outside, `desugar_classes` resolves it
+/// to the OUTER class and the value-ref rewrite has no `C` left to
+/// reclaim. Renamed here to the synth name the class binds under,
+/// every pass downstream treats it like a declaration's own name.
 pub(super) fn rewrite_class_expr_self_names(ast: &mut Ast) {
+    let stmts = std::mem::take(&mut ast.stmts);
+    rewrite_class_expr_self_names_in(ast, &stmts);
+    ast.stmts = stmts;
+}
+
+/// The same over statements held outside `ast.stmts`: a requested
+/// module's section, before a census rename of its top-level `C`.
+pub(crate) fn rewrite_class_expr_self_names_in(ast: &mut Ast, stmts: &[Stmt]) {
     if ast.class_expr_display_names.is_empty() {
         return;
     }
@@ -134,14 +71,9 @@ pub(super) fn rewrite_class_expr_self_names(ast: &mut Ast) {
         alias: None,
         scanning: true,
     };
-    let stmts = std::mem::take(&mut ast.stmts);
-    // The program's own scope shadows like any other: a top-level
-    // `let C` is what `C` means here, class or no class.
-    let sh = sh.in_block(&stmts);
-    for s in &stmts {
-        rewrite_stmt(ast, s, &sh);
-    }
-    ast.stmts = stmts;
+    // the scope's own declarations shadow like any other: a top-level
+    // `let C` is what `C` means here, class or no class
+    rewrite_stmts(ast, stmts, &sh.in_block(stmts));
 }
 
 /// Rewrite every value-position class reference the given scope can
@@ -212,7 +144,7 @@ fn rewrite_stmt(ast: &mut Ast, s: &Stmt, sh: &Shadow) {
     }
     match s {
         Stmt::Expr(eid) | Stmt::Return(Some(eid)) | Stmt::Throw(eid) => rewrite_expr(ast, *eid, sh),
-        Stmt::LetDecl { init, .. } => rewrite_expr(ast, *init, sh),
+        Stmt::LetDecl { init, .. } | Stmt::UsingDecl { init, .. } => rewrite_expr(ast, *init, sh),
         Stmt::FnDecl { params, body, .. } => {
             let inner = shrunk(sh, params, body, None);
             for p in params {
@@ -224,21 +156,22 @@ fn rewrite_stmt(ast: &mut Ast, s: &Stmt, sh: &Shadow) {
         }
         Stmt::ClassDecl {
             name,
+            parent,
             ctor,
             methods,
             static_methods,
             static_init,
             ..
         } => {
-            // The bodies below are inside the class scope, which binds
-            // the class's own name. A named class EXPRESSION is the
-            // only one that needs saying so: it binds under a synth
-            // name with the source spelling parked in the display
-            // channel. The alias replaces any from an enclosing class
-            // expression — that is what "inside" means — while an
-            // anonymous one keeps the enclosing alias, being inside it
-            // too.
-            let display = ast.class_expr_display_names.get(name).cloned();
+            // The heritage and the bodies below are inside the class
+            // scope, which binds the class's own name. A named class
+            // EXPRESSION is the only one that needs saying so: it
+            // binds under a synth name with the source spelling parked
+            // in the display channel. The alias replaces any from an
+            // enclosing class expression — that is what "inside"
+            // means — while an anonymous one keeps the enclosing
+            // alias, being inside it too.
+            let display = ast.class_own_display_name(name).map(str::to_string);
             let body_sh = match display {
                 Some(d) => Shadow {
                     active: sh.active.clone(),
@@ -247,6 +180,15 @@ fn rewrite_stmt(ast: &mut Ast, s: &Stmt, sh: &Shadow) {
                 },
                 None => sh.clone(),
             };
+            // §15.7.14 steps 3-8: the heritage is evaluated with the
+            // own name bound and still uninitialized, so a read of it
+            // there is a dead-zone read of the class itself, never the
+            // outer binding of that spelling. Only the self-name pass
+            // renames here: after the class pass a bare heritage is a
+            // class name the static lanes key on.
+            if let Some(p) = parent.filter(|_| sh.scanning) {
+                rewrite_expr(ast, p, &body_sh);
+            }
             if let Some(c) = ctor {
                 let inner = shrunk(&body_sh, &c.params, &c.body, None);
                 rewrite_stmts(ast, &c.body, &inner);

@@ -80,6 +80,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Conversion traits beside the named methods: `From<[u8; 32]>` for
   `x25519::SecretKey`, `TryFrom<&[u8; 2 * ELEMENT_LEN]>` for the `p256` and
   `p384` `Signature`, and `AsRef<[u8]>` for every `SharedSecret`.
+- `Clone` for the secret-holding types that lacked it: the AEAD keys
+  `Aes128Gcm`, `Aes192Gcm`, `Aes256Gcm` and `ChaCha20Poly1305`, the
+  `x25519`, `p256` and `p384` `SecretKey` and `SharedSecret`. As with
+  `Hmac` and `Hkdf`, a clone holds its own copy of the secret and wipes it
+  when that copy drops.
+- Inherent `const fn new`, `update`, `chain` and `finish` on `Sha256`,
+  `Sha384` and `Sha512`, forwarding to `Digest`, so streaming hashing does
+  not need the trait in scope.
+- `x25519::PublicKey`, a newtype over the 32-byte u-coordinate (`Clone`,
+  `Copy`, `Eq`, `Hash`, `Debug` as hex, `from_bytes`, `as_bytes`,
+  `From<[u8; 32]>`, `AsRef<[u8]>`), so a public key can no longer be
+  passed where a private key is expected.
 
 ### Changed
 
@@ -100,3 +112,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `aead`: `Aead::KEY_LEN` is replaced by the inherent constants
   `ChaCha20Poly1305::KEY_LEN`, `Aes128Gcm::KEY_LEN`, `Aes192Gcm::KEY_LEN`
   and `Aes256Gcm::KEY_LEN`, so `Aead` is dyn-compatible (`&dyn Aead`).
+- `x25519` (breaking): `SecretKey::public_key` returns `PublicKey` instead
+  of `[u8; 32]`, and `SecretKey::agree` takes `&PublicKey` instead of
+  `&[u8; 32]`. The `x25519(scalar, u)` function still takes and returns
+  raw bytes.
+- `#[must_use]` on the functions whose only effect is their return value:
+  constructors, encoders, accessors, `ct_eq`, `ct_select`, `Choice`'s
+  conversions, `CpuFeatures::has`, `Digest::digest`, `Hmac::mac` and the
+  one-shot hashes. Ignoring one of these results now warns.

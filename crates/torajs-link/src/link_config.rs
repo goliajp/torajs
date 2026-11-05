@@ -3,7 +3,9 @@
 
 use torajs_codegen::CompiledFunction;
 
+use crate::format::ObjectFormat;
 use crate::resolve::SymTable;
+use crate::target::Isa;
 
 pub use crate::dead_strip_elide::{CallReplacement, ElidableSite, Guard, GuardedStub, SiteShape};
 pub use crate::exec_user_entries::{
@@ -13,7 +15,8 @@ pub use crate::exec_user_entries::{
 };
 pub use crate::text_payload::UserLoops;
 
-/// Configuration for `link_to_exec` — caller supplies the per-fn
+/// Configuration for a link, Mach-O (`link_to_exec_with_archives`)
+/// or ELF (`link_elf`) — caller supplies the per-fn
 /// codegen output, the entry-point symbol name (e.g. `"_main"`),
 /// and a symbol table for any externs the relocs reference.
 #[derive(Debug, Clone)]
@@ -125,4 +128,13 @@ pub struct LinkConfig<F> {
     /// `__torajs_regex_compile_baked(image, matchers, meta_ptr, pat)`
     /// with each `__torajs_baked_regex_<index>` symbol as its meta.
     pub baked_regex_entries: Vec<UserBakedRegexEntry>,
+}
+
+impl<F: ObjectFormat> LinkConfig<F> {
+    /// The instruction set the link is for, the format's: every
+    /// relocation of `funcs` must be one its code carries
+    /// ([`crate::isa_relocs::check_relocs`]).
+    pub fn isa(&self) -> Isa {
+        self.format.isa()
+    }
 }

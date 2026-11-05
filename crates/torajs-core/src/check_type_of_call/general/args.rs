@@ -25,8 +25,18 @@ pub(super) fn check(
     // M6.1 String borrow flag pruned in chunk 311).
     let is_class_method = crate::check_type_of_call_dispatch_flags::derive(ast, callee);
     let mut boxed_entry = false;
+    // a union parameter is `any` to the call; the argument still
+    // expects the union (`f(new Stack())` of `f(s: Stack<string> |
+    // Queue<string>)` binds `Stack`'s parameter from its member)
+    let declared = (checker.declared_params(ast, *callee))
+        .filter(|d| d.len() == params.len())
+        .map(<[Type]>::to_vec);
     for (i, (param_ty, arg_id)) in params.iter().zip(args.iter()).enumerate() {
-        let arg_ty = type_of_in(checker, ast, *arg_id, param_ty)?;
+        let expected = match declared.as_ref().map(|d| &d[i]) {
+            Some(u @ Type::Union(_)) => u,
+            _ => param_ty,
+        };
+        let arg_ty = type_of_in(checker, ast, *arg_id, expected)?;
         let arg_ty =
             crate::check_assignable::in_declared_order(checker, ast, param_ty, *arg_id, arg_ty);
         let arg_ty = crate::check_type_of_call::source_array_param::face_view(
@@ -34,6 +44,7 @@ pub(super) fn check(
         )
         .unwrap_or(arg_ty);
         held_face::check_arg(checker, ast, (i, *arg_id), param_ty)?;
+        crate::check_type_ann::generic_fn::slot::check_arg(checker, ast, *callee, (i, *arg_id))?;
         let Some(boxed) = arg_route(
             checker,
             ast,

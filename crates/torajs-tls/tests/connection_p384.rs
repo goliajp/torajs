@@ -16,7 +16,7 @@ use torajs_tls::client::{
     ClientConfig, ClientHello, Connection, DnsName, KeyUpdateRequest, ServerCheck,
 };
 use torajs_tls::record::{ContentType, RecordCipher};
-use torajs_tls::{AlertDescription, CipherSuite, Error, MIN_BUFFER_LEN};
+use torajs_tls::{AlertDescription, CipherSuite, Error, MIN_BUFFER_LEN, NamedGroup};
 use torajs_x509::UnixTime;
 
 include!("data/handshake_p384.rs");
@@ -107,12 +107,16 @@ fn a_whole_connection_against_an_independent_server() {
     let (retry, server_hello) = hello_records();
 
     // the retry: the dummy change_cipher_spec, then the second hello
+    assert!(!c.hello_retried());
     feed(&mut c, &retry).unwrap();
+    assert!(c.hello_retried());
+    assert_eq!(c.key_exchange_group(), None);
     let mut second = CCS.to_vec();
     second.extend(plain_record(22, &hex(CLIENT_HELLO_2)));
     assert_eq!(drain(&mut c), second);
     feed(&mut c, &server_hello).unwrap();
     assert_eq!(c.cipher_suite(), Some(CipherSuite::Aes256GcmSha384));
+    assert_eq!(c.key_exchange_group(), Some(NamedGroup::Secp256r1));
     assert!(c.send_buf().is_empty());
 
     // the encrypted flight, a few bytes at a time; the answer is one
@@ -128,6 +132,7 @@ fn a_whole_connection_against_an_independent_server() {
         [(HS, answer)]
     );
     assert_eq!(c.alpn(), Some(&b"h2"[..]));
+    assert_eq!(c.peer_record_size_limit(), Some(64));
 
     // record_size_limit 64: at most 63 bytes of content per record
     let mut server_tx = cipher(SERVER_AP_KEY, SERVER_AP_IV);

@@ -23,6 +23,10 @@ heap blocks.
 | `unlinkSync(path)` | `__torajs_fs_unlink_sync` | Removes a file |
 | `statSync(path).size` | `__torajs_fs_stat_size_sync` | Returns i64 size; -1 on ENOENT |
 | `readdirSync(path)` | `__torajs_fs_readdir_sync` | Returns Array<Str> of entry names |
+| `accessSync(path, mode)` | `__torajs_fs_access_errno` | `access(2)`'s errno, 0 on success, -1 for a path holding a NUL; the whole path reaches the kernel |
+| (error objects) | `__torajs_fs_errno_code` | libuv's code for an errno (`"ENOENT"`) |
+| (error objects) | `__torajs_fs_errno_text` | libuv's description of an errno |
+| (error objects) | `__torajs_fs_inspect_str` | A string as Node's `util.inspect` quotes it, for `ERR_INVALID_ARG_VALUE` |
 
 ## What it does NOT do (v0.1.0)
 

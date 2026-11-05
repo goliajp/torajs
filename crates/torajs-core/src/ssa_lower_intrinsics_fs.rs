@@ -21,6 +21,7 @@
 
 use std::collections::HashMap;
 
+use crate::ast::{Ast, Expr};
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
@@ -94,4 +95,30 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
             Type::I64,
         ),
     }
+}
+
+/// The errno-answering fs helpers the self-hosted module functions call
+/// (`ast::module_passes::builtin_calls::self_hosted`), by name: `access`
+/// (path, mode) → errno, 0 or -1 for a path holding a NUL; an errno's
+/// libuv code and text; and a string as `util.inspect` spells it.
+pub(crate) const ACCESS: &str = "__torajs_fs_access_errno";
+pub(crate) const ERRNO_CODE: &str = "__torajs_fs_errno_code";
+pub(crate) const ERRNO_TEXT: &str = "__torajs_fs_errno_text";
+pub(crate) const INSPECT_STR: &str = "__torajs_fs_inspect_str";
+
+/// Declares the errno-answering helpers for a program that reads the
+/// `fs` runtime namespace.
+pub(crate) fn declare_errno(
+    module: &mut Module,
+    fn_table: &mut HashMap<String, FuncId>,
+    ast: &Ast,
+) {
+    let ns = crate::modules::load_builtin::RESERVED_FS;
+    if !(ast.exprs.iter()).any(|e| matches!(e, Expr::Ident(n) if n == ns)) {
+        return;
+    }
+    declare_intrinsic(module, fn_table, ACCESS, &[Type::Str, Type::I64], Type::I64);
+    declare_intrinsic(module, fn_table, ERRNO_CODE, &[Type::I64], Type::Str);
+    declare_intrinsic(module, fn_table, ERRNO_TEXT, &[Type::I64], Type::Str);
+    declare_intrinsic(module, fn_table, INSPECT_STR, &[Type::Str], Type::Str);
 }

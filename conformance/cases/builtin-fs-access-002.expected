@@ -1,0 +1,16 @@
+true TypeError ERR_INVALID_ARG_VALUE
+The argument 'path' must be a string, Uint8Array, or URL without null bytes. Received '/tmp/x\x00junk'
+ENAMETOOLONG access true true
+true RangeError ERR_OUT_OF_RANGE
+true RangeError ERR_OUT_OF_RANGE
+no throw 1.5
+no throw 7.9
+no throw -0.9
+true RangeError ERR_OUT_OF_RANGE
+true RangeError ERR_OUT_OF_RANGE
+true RangeError ERR_OUT_OF_RANGE
+default mode
+true TypeError ERR_INVALID_ARG_VALUE
+true true 2
+true TypeError ERR_INVALID_ARG_VALUE
+true RangeError ERR_OUT_OF_RANGE

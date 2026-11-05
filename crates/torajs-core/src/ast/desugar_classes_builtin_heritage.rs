@@ -69,7 +69,7 @@ const EXOTIC_SUBCLASSABLE: &[&str] = &[
 /// `extract_value_heritage` must leave such a heritage in place — the
 /// strip below recognises it by NAME, and an extracted `__ccp<N>`
 /// alias would hide it from this table.
-pub(super) fn is_subclassable_builtin(name: &str) -> bool {
+pub(crate) fn is_subclassable_builtin(name: &str) -> bool {
     SUBCLASSABLE_BUILTINS.contains(&name)
         || EXOTIC_SUBCLASSABLE.contains(&name)
         || is_typedarray_ctor(name)

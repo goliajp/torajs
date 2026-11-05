@@ -24,6 +24,10 @@ pub(super) fn declared_ty(
         return None;
     };
     let init_ty = crate::check_assignable::in_declared_order(checker, ast, &ann_ty, init, init_ty);
+    if let Err(e) = crate::check_type_ann::generic_fn::slot::check_init(checker, ast, ann, init) {
+        checker.errors.push_err(format!("{e} on `{name}`"));
+        return None;
+    }
     if held_any::face::refuses_init(checker, ast, name, init, &ann_ty) {
         return None;
     }

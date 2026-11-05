@@ -2,8 +2,7 @@
 //! split out of ssa_lower.rs. Generic struct instantiations resolve
 //! through a reserve-first persistent memo (`inst_memo`) so recursive
 //! aliases like `type Rec<T> = { next: Rec<T> | null }` close their
-//! back-edge on the reserved nominal sid — see
-//! rfcs/20260612-generic-recursive-alias.
+//! back-edge on the reserved nominal sid.
 
 use crate::ast::{GenericStructDecls, PropKey};
 use std::collections::HashMap;
@@ -20,8 +19,7 @@ use keyword::parse_keyword;
 use crate::ssa::Type;
 use crate::ssa_lower::intern_arr_layout;
 
-/// The annotation of an optional `number` member, as the parser spells
-/// it.
+/// The annotation of an optional `number` member, as the parser spells it.
 pub(crate) const OPTIONAL_NUMBER_ANN: &str = "__nullable(number)";
 
 /// The slot of `T | null` once `T` has resolved: an alias resolving to
@@ -232,11 +230,8 @@ pub(crate) fn parse_type(
     //   filtering `__env` / `__this` out, so `o.m(x)` types at the
     //   source arity on both sides. A receiver-first body announces
     //   itself through the closure cell's `FLAG_CLOSURE_RECV_FIRST`
-    //   instead, which is what the runtime dispatcher reads.
-    //   (Measured r379: `t()`'s env-first sig is `(ptr, i64)` — no
-    //   receiver slot. The earlier note here claimed the sig KEEPS a
-    //   leading receiver and pointed at a `LowerCtx::objlit_method_slots`
-    //   that does not exist.)
+    //   instead, which is what the runtime dispatcher reads; the
+    //   env-first sig has no receiver slot.
     if let Some(rest) = s
         .strip_prefix("__fn(")
         .filter(|_| s.contains("__rest("))
@@ -254,8 +249,7 @@ pub(crate) fn parse_type(
             inst_memo,
         );
     }
-    // M2 Phase B Stage 2 — fn type `__fn(P1|P2|...)->(R)` decoder lives
-    // in the sibling `ssa_lower_parse_fn_type` module.
+    // fn type `__fn(P1|P2|...)->(R)`, decoded in `ssa_lower_parse_fn_type`
     if let Some(ty) = crate::ssa_lower_parse_fn_type::try_parse_fn_type(
         s,
         aliases,
@@ -267,14 +261,19 @@ pub(crate) fn parse_type(
     ) {
         return ty;
     }
-    // M3.4 — generic struct instantiation `Foo<arg1|arg2|...>`. Same
-    // depth-aware split as `__fn(...)`. Substitute type-params into each
-    // field annotation (string-level word-boundary substitution) and
-    // recursively parse to get field types, then intern the layout into
-    // module.struct_layouts.
+    // generic struct instantiation `Foo<arg1|arg2|...>`: type arguments
+    // substituted into each field annotation, the layout interned into
+    // module.struct_layouts; one at a generic function type's parameter
+    // rides the any lane
     if let Some(open_idx) = s.find('<')
         && s.ends_with('>')
-        && let Some(t) = generic::parse_generic(
+    {
+        if let Some((_, fields, _)) = generic_struct_decls.get(&s[..open_idx])
+            && crate::check_type_ann::generic_fn::at_a_slot_param(s, fields)
+        {
+            return Type::Any;
+        }
+        if let Some(t) = generic::parse_generic(
             s,
             open_idx,
             aliases,
@@ -283,9 +282,9 @@ pub(crate) fn parse_type(
             generic_struct_decls,
             struct_layouts,
             inst_memo,
-        )
-    {
-        return t;
+        ) {
+            return t;
+        }
     }
     parse_keyword(s, aliases)
 }
