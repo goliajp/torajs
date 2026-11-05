@@ -70,6 +70,7 @@ weight = 14
 cases = [
   "csv-rebuild-100k",
   "csv-trim-100k",
+  "csv-trim-escape-100k",
   "split-only-100k",
   "split-only-1m",
   "split-only-argv-100k",
