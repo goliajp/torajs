@@ -148,11 +148,12 @@ pub(crate) fn run(
     // argument whose type does not match the signature. Walks every Func currently in `module.funcs` —
     // since this runs before the user-decl pass, the only entries
     // are the Pass-0 intrinsics declared above.
+    let mut param_tys: Vec<Type> = Vec::new();
     for (idx, f) in module.funcs.iter().enumerate() {
         let fid = FuncId(idx as u32);
-        let param_tys: Vec<Type> = f.params.iter().map(|p| f.values[p.0 as usize].ty).collect();
-        let sig = intern_fn_sig(fn_sigs, param_tys, f.ret);
-        fn_sig_ids.insert(fid, sig);
+        param_tys.clear();
+        param_tys.extend(f.params.iter().map(|p| f.values[p.0 as usize].ty));
+        fn_sig_ids.insert(fid, fn_sigs.intern_slice(&param_tys, f.ret));
     }
     for (i, stmt) in ast.stmts.iter().enumerate() {
         if let Stmt::FnDecl {
