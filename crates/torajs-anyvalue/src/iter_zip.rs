@@ -24,17 +24,17 @@
 //! sibling to agree. Options parsing / column bookkeeping shared with
 //! zipKeyed in [`crate::iter_zip_shared`].
 
-use crate::iter_any_await::AwaitMode;
 use core::ffi::c_void;
 
-use crate::iter_from::derive_flattenable;
+use crate::iter_from::{derive_flattenable, get_iterator_sync};
 use crate::iter_helper::{
-    ALIVE_OFF, COUNTER_OFF, FN_OFF, INNER_OFF, ITER_HELPER_ZIP, UNDERLYING_OFF,
+    ALIVE_OFF, COUNTER_OFF, FN_OFF, INNER_OFF, ITER_HELPER_ZIP, NEXT_OFF, UNDERLYING_OFF,
     iter_helper_cell_alloc,
 };
+use crate::iter_helper_next::{resolve_next_method, step_via};
 use crate::iter_zip_shared::{
-    ARR_LEN_OFF, RowSink, TAG_HEAP, TAG_UNDEF, ZIP_MODE_LONGEST, ZIP_MODE_SHORTEST,
-    ZIP_MODE_STRICT, av_is_object, close_open_iters, zip_parse_options,
+    ARR_LEN_OFF, Columns, RowSink, TAG_UNDEF, ZIP_MODE_LONGEST, ZIP_MODE_SHORTEST, ZIP_MODE_STRICT,
+    av_is_object, close_carrying, close_open_iters, zip_parse_options,
 };
 use crate::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr};
 use crate::nanbox_ffi::__torajs_anyv_rc_dec;
@@ -75,20 +75,23 @@ pub unsafe extern "C" fn __torajs_iterator_zip(iterables: AnyValue, options: Any
         let Some((mode, padding_opt)) = zip_parse_options(options) else {
             return VALUE_UNDEFINED;
         };
-        // Steps 7-8 — open every input iterator eagerly.
-        let Some(outer) = derive_flattenable(iterables, false) else {
+        // Steps 7-8 — GetIterator(iterables), then open every input
+        // iterator eagerly.
+        let Some(outer) = get_iterator_sync(iterables) else {
             return VALUE_UNDEFINED;
         };
-        let mut iters = __torajs_arr_alloc_any(0) as *mut c_void;
+        let Ok(outer_next) = resolve_next_method(outer) else {
+            __torajs_anyv_rc_dec(outer);
+            return VALUE_UNDEFINED;
+        };
+        let mut cols = Columns::new();
         loop {
             let mut item: AnyValue = VALUE_UNDEFINED;
-            let hit =
-                crate::iter_any_step::step_derived_iterator(outer, &mut item, AwaitMode::Sync);
+            let hit = step_via(outer, outer_next, &mut item);
             if hit == 0 {
                 if __torajs_throw_check() != 0 {
-                    let n = (iters.cast::<u8>().add(ARR_LEN_OFF) as *const u64).read();
-                    close_open_iters(iters, n, u64::MAX);
-                    __torajs_arr_drop_any(iters);
+                    cols.close_and_drop();
+                    __torajs_anyv_rc_dec(outer_next);
                     __torajs_anyv_rc_dec(outer);
                     return VALUE_UNDEFINED;
                 }
@@ -96,70 +99,34 @@ pub unsafe extern "C" fn __torajs_iterator_zip(iterables: AnyValue, options: Any
             }
             let opened = derive_flattenable(item, false);
             __torajs_anyv_rc_dec(item);
-            match opened {
-                Some(it) => {
-                    // Transfer — push takes the reference.
-                    iters = __torajs_arr_push_any(iters, TAG_HEAP, it) as *mut c_void;
-                }
-                None => {
-                    crate::iter_any_close::__torajs_iter_close_value(outer);
-                    let n = (iters.cast::<u8>().add(ARR_LEN_OFF) as *const u64).read();
-                    close_open_iters(iters, n, u64::MAX);
-                    __torajs_arr_drop_any(iters);
-                    __torajs_anyv_rc_dec(outer);
-                    return VALUE_UNDEFINED;
-                }
+            if !opened.is_some_and(|it| cols.push(it)) {
+                // The close list is « inputIter » ++ iters, closed
+                // last to first.
+                let n = cols.len();
+                close_open_iters(cols.iters, n);
+                close_carrying(outer);
+                cols.drop_lists();
+                __torajs_anyv_rc_dec(outer_next);
+                __torajs_anyv_rc_dec(outer);
+                return VALUE_UNDEFINED;
             }
         }
+        __torajs_anyv_rc_dec(outer_next);
         __torajs_anyv_rc_dec(outer);
+        let iters = cols.iters;
         let count = (iters.cast::<u8>().add(ARR_LEN_OFF) as *const u64).read();
         // Step 9 — longest-mode padding list, exactly `count` long.
         let mut padding_arr: *mut c_void = core::ptr::null_mut();
         if mode == ZIP_MODE_LONGEST {
             padding_arr = __torajs_arr_alloc_any(count) as *mut c_void;
-            let mut filled: u64 = 0;
-            if padding_opt != VALUE_UNDEFINED && count > 0 {
-                match derive_flattenable(padding_opt, false) {
-                    Some(pad_iter) => {
-                        while filled < count {
-                            let mut item: AnyValue = VALUE_UNDEFINED;
-                            let hit = crate::iter_any_step::step_derived_iterator(
-                                pad_iter,
-                                &mut item,
-                                AwaitMode::Sync,
-                            );
-                            if hit == 0 {
-                                if __torajs_throw_check() != 0 {
-                                    __torajs_anyv_rc_dec(pad_iter);
-                                    close_open_iters(iters, count, u64::MAX);
-                                    __torajs_arr_drop_any(iters);
-                                    __torajs_arr_drop_any(padding_arr);
-                                    return VALUE_UNDEFINED;
-                                }
-                                break;
-                            }
-                            // Transfer the stepped value into the slot.
-                            let (t, p) = (
-                                crate::__torajs_anyv_unbox_tag(item),
-                                crate::__torajs_anyv_unbox_value(item),
-                            );
-                            padding_arr = __torajs_arr_push_any(padding_arr, t as u64, p as u64)
-                                as *mut c_void;
-                            filled += 1;
-                        }
-                        if filled == count {
-                            crate::iter_any_close::__torajs_iter_close_value(pad_iter);
-                        }
-                        __torajs_anyv_rc_dec(pad_iter);
-                    }
-                    None => {
-                        close_open_iters(iters, count, u64::MAX);
-                        __torajs_arr_drop_any(iters);
-                        __torajs_arr_drop_any(padding_arr);
-                        return VALUE_UNDEFINED;
-                    }
-                }
+            if padding_opt != VALUE_UNDEFINED
+                && !zip_padding_from_iterable(padding_opt, count, &mut padding_arr)
+            {
+                cols.close_and_drop();
+                __torajs_arr_drop_any(padding_arr);
+                return VALUE_UNDEFINED;
             }
+            let mut filled = (padding_arr.cast::<u8>().add(ARR_LEN_OFF) as *const u64).read();
             while filled < count {
                 padding_arr = __torajs_arr_push_any(padding_arr, TAG_UNDEF, 0) as *mut c_void;
                 filled += 1;
@@ -167,14 +134,54 @@ pub unsafe extern "C" fn __torajs_iterator_zip(iterables: AnyValue, options: Any
         }
         // Step 10 — mint.
         let cell = iter_helper_cell_alloc(ITER_HELPER_ZIP);
-        *(cell.add(UNDERLYING_OFF) as *mut u64) =
-            crate::nanbox_encode::__torajs_anyv_box_pointer(iters);
+        cols.park(cell);
         if !padding_arr.is_null() {
             *(cell.add(FN_OFF) as *mut u64) =
                 crate::nanbox_encode::__torajs_anyv_box_pointer(padding_arr);
         }
         *(cell.add(COUNTER_OFF) as *mut u64) = mode;
         crate::nanbox_encode::__torajs_anyv_box_pointer(cell as *mut c_void)
+    }
+}
+
+/// The padding list read off `GetIterator(paddingOption)`: up to
+/// `count` values, closing the padding iterator when it did not run
+/// out. False with a pending throw (the caller closes the inputs).
+unsafe fn zip_padding_from_iterable(pad: AnyValue, count: u64, arr: &mut *mut c_void) -> bool {
+    unsafe {
+        let Some(pad_iter) = get_iterator_sync(pad) else {
+            return false;
+        };
+        let Ok(pad_next) = resolve_next_method(pad_iter) else {
+            __torajs_anyv_rc_dec(pad_iter);
+            return false;
+        };
+        let mut using = true;
+        for _ in 0..count {
+            let mut item: AnyValue = VALUE_UNDEFINED;
+            let hit = step_via(pad_iter, pad_next, &mut item);
+            if hit == 0 {
+                if __torajs_throw_check() != 0 {
+                    __torajs_anyv_rc_dec(pad_next);
+                    __torajs_anyv_rc_dec(pad_iter);
+                    return false;
+                }
+                using = false;
+                break;
+            }
+            // Transfer the stepped value into the slot.
+            let (t, p) = (
+                crate::__torajs_anyv_unbox_tag(item),
+                crate::__torajs_anyv_unbox_value(item),
+            );
+            *arr = __torajs_arr_push_any(*arr, t as u64, p as u64) as *mut c_void;
+        }
+        if using {
+            crate::iter_any_close::__torajs_iter_close_value(pad_iter);
+        }
+        __torajs_anyv_rc_dec(pad_next);
+        __torajs_anyv_rc_dec(pad_iter);
+        __torajs_throw_check() == 0
     }
 }
 
@@ -193,6 +200,7 @@ pub(crate) unsafe fn iter_zip_step(ptr: *mut c_void, out: *mut AnyValue, keyed: 
         let iters = as_void_ptr(iters_av);
         let count = (iters.cast::<u8>().add(ARR_LEN_OFF) as *const u64).read();
         let padding_av = (p.add(FN_OFF) as *const u64).read();
+        let nexts = as_void_ptr((p.add(NEXT_OFF) as *const u64).read());
         if count == 0 {
             (p.add(ALIVE_OFF)).write(0);
             return 0;
@@ -235,8 +243,7 @@ pub(crate) unsafe fn iter_zip_step(ptr: *mut c_void, out: *mut AnyValue, keyed: 
                 continue;
             }
             let mut item: AnyValue = VALUE_UNDEFINED;
-            let hit =
-                crate::iter_any_step::step_derived_iterator(iter_av, &mut item, AwaitMode::Sync);
+            let hit = step_via(iter_av, __torajs_arr_get_any_boxed(nexts, i), &mut item);
             if hit == 1 {
                 let (t, v) = (
                     crate::__torajs_anyv_unbox_tag(item),
@@ -249,7 +256,7 @@ pub(crate) unsafe fn iter_zip_step(ptr: *mut c_void, out: *mut AnyValue, keyed: 
                 // Abrupt step — the column is spent (spec removes it
                 // from openIters); close the surviving columns, die.
                 __torajs_arr_set_any(iters, i, TAG_UNDEF, 0);
-                close_open_iters(iters, count, u64::MAX);
+                close_open_iters(iters, count);
                 (p.add(ALIVE_OFF)).write(0);
                 sink.abandon();
                 return 0;
@@ -260,7 +267,7 @@ pub(crate) unsafe fn iter_zip_step(ptr: *mut c_void, out: *mut AnyValue, keyed: 
             __torajs_arr_set_any(iters, i, TAG_UNDEF, 0);
             match mode {
                 ZIP_MODE_SHORTEST => {
-                    close_open_iters(iters, count, u64::MAX);
+                    close_open_iters(iters, count);
                     (p.add(ALIVE_OFF)).write(0);
                     sink.abandon();
                     return 0;
@@ -270,7 +277,7 @@ pub(crate) unsafe fn iter_zip_step(ptr: *mut c_void, out: *mut AnyValue, keyed: 
                         __torajs_throw_type_error(
                             c"Iterator.zip strict mode: lengths differ".as_ptr(),
                         );
-                        close_open_iters(iters, count, u64::MAX);
+                        close_open_iters(iters, count);
                         (p.add(ALIVE_OFF)).write(0);
                         sink.abandon();
                         return 0;
@@ -282,11 +289,7 @@ pub(crate) unsafe fn iter_zip_step(ptr: *mut c_void, out: *mut AnyValue, keyed: 
                             continue;
                         }
                         let mut sv: AnyValue = VALUE_UNDEFINED;
-                        let shit = crate::iter_any_step::step_derived_iterator(
-                            sib,
-                            &mut sv,
-                            AwaitMode::Sync,
-                        );
+                        let shit = step_via(sib, __torajs_arr_get_any_boxed(nexts, k), &mut sv);
                         if shit == 1 {
                             // Sibling still has values — strict
                             // refuses; it stays open and gets closed
@@ -295,7 +298,7 @@ pub(crate) unsafe fn iter_zip_step(ptr: *mut c_void, out: *mut AnyValue, keyed: 
                             __torajs_throw_type_error(
                                 c"Iterator.zip strict mode: lengths differ".as_ptr(),
                             );
-                            close_open_iters(iters, count, u64::MAX);
+                            close_open_iters(iters, count);
                             (p.add(ALIVE_OFF)).write(0);
                             sink.abandon();
                             return 0;
@@ -304,7 +307,7 @@ pub(crate) unsafe fn iter_zip_step(ptr: *mut c_void, out: *mut AnyValue, keyed: 
                         // column is spent.
                         __torajs_arr_set_any(iters, k, TAG_UNDEF, 0);
                         if __torajs_throw_check() != 0 {
-                            close_open_iters(iters, count, u64::MAX);
+                            close_open_iters(iters, count);
                             (p.add(ALIVE_OFF)).write(0);
                             sink.abandon();
                             return 0;

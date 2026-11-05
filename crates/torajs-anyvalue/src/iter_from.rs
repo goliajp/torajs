@@ -58,6 +58,20 @@ const TAG_NULL: u64 = torajs_abi::AnySlotTag::Null as u64;
 /// # Safety
 /// `v` carries a valid AnyValue bit pattern.
 pub(crate) unsafe fn derive_flattenable(v: AnyValue, allow_string: bool) -> Option<AnyValue> {
+    unsafe { derive_iterator(v, allow_string, false) }
+}
+
+/// §7.4.2 GetIterator(obj, sync) over an Object — the flattenable
+/// derivation, except an object without `@@iterator` is refused
+/// instead of standing in as its own iterator.
+///
+/// # Safety
+/// `v` carries a valid AnyValue bit pattern.
+pub(crate) unsafe fn get_iterator_sync(v: AnyValue) -> Option<AnyValue> {
+    unsafe { derive_iterator(v, true, true) }
+}
+
+unsafe fn derive_iterator(v: AnyValue, allow_string: bool, need_method: bool) -> Option<AnyValue> {
     unsafe {
         // Strings sit outside the @@iterator probe: tr's reified
         // String.prototype[@@iterator] IS str_iterator_mint.
@@ -77,7 +91,8 @@ pub(crate) unsafe fn derive_flattenable(v: AnyValue, allow_string: bool) -> Opti
             }
             return Some(it);
         }
-        let Some(tag) = cell_tag else {
+        // a Symbol / BigInt cell is a primitive too (step 1)
+        let Some(tag) = cell_tag.filter(|_| crate::iter_zip_shared::av_is_object(v)) else {
             __torajs_throw_type_error(c"value is not iterable".as_ptr());
             return None;
         };
@@ -87,10 +102,18 @@ pub(crate) unsafe fn derive_flattenable(v: AnyValue, allow_string: bool) -> Opti
         match get_iterator(v) {
             GetIterator::Iterator(it) => return Some(it),
             GetIterator::Threw => return None,
+            GetIterator::Absent if need_method => {
+                __torajs_throw_type_error(c"value is not iterable".as_ptr());
+                return None;
+            }
             GetIterator::NoUserMethod | GetIterator::Absent => {}
         }
         let minted = match tag {
-            t if t == Tag::Arr as u16 => __torajs_arr_iter_create_values(as_void_ptr(v)),
+            // §23.2.3.36 — a TypedArray's @@iterator is `values`, the
+            // same Array Iterator (its closure validates the view).
+            t if t == Tag::Arr as u16 || t == Tag::TypedArray as u16 => {
+                __torajs_arr_iter_create_values(as_void_ptr(v))
+            }
             // §22.1.5 — a String exotic object is an Object whose
             // @@iterator walks code units; ride the reified
             // String.prototype[@@iterator] body (刀 5b: zip's
@@ -107,10 +130,21 @@ pub(crate) unsafe fn derive_flattenable(v: AnyValue, allow_string: bool) -> Opti
             // (§24.2.3.8 alias).
             t if t == Tag::Map as u16 => __torajs_map_iter_create_entries(as_void_ptr(v)),
             t if t == Tag::Set as u16 => __torajs_map_iter_create_keys(as_void_ptr(v)),
+            // §27.1.2.1 — the builtin iterator cells inherit
+            // %Iterator.prototype%[@@iterator], which returns this.
+            t if need_method
+                && t != Tag::ArrIter as u16
+                && t != Tag::MapIter as u16
+                && t != Tag::IterHelper as u16 =>
+            {
+                __torajs_throw_type_error(c"value is not iterable".as_ptr());
+                return None;
+            }
             _ => {
                 // §27.1.6.2 step 2.b — no @@iterator: `v` itself is
                 // the iterator (a missing next() surfaces at the
-                // first step, not here).
+                // first step, not here); an iterator cell is its own
+                // @@iterator result.
                 crate::payload_rc_inc(
                     crate::__torajs_anyv_unbox_tag(v),
                     crate::__torajs_anyv_unbox_value(v),

@@ -9,12 +9,14 @@
 
 use core::ffi::c_void;
 
-use crate::iter_helper::UNDERLYING_OFF;
+use crate::iter_helper::{NEXT_OFF, UNDERLYING_OFF};
 use crate::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr, is_cell, is_short_str};
 use torajs_rc::Tag;
 
 unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
+    fn __torajs_throw_check() -> i64;
+    fn __torajs_arr_alloc_any(cap: u64) -> *mut u8;
     fn __torajs_arr_push_any(arr: *mut c_void, tag: u64, value: u64) -> *mut u8;
     fn __torajs_arr_get_any_boxed(arr: *const c_void, i: u64) -> u64;
     fn __torajs_arr_drop_any(arr: *mut c_void);
@@ -151,19 +153,31 @@ pub(crate) unsafe fn zip_parse_options(options: AnyValue) -> Option<(u64, AnyVal
     }
 }
 
-/// Close every still-open iterator in `iters` except `skip` (pass
-/// `u64::MAX` to close all). Slots keep their references — the cell
-/// drop glue (or the caller's explicit drop) releases them.
-pub(crate) unsafe fn close_open_iters(iters: *const c_void, count: u64, skip: u64) {
+/// IteratorCloseAll over every still-open iterator in `iters`: last
+/// to first, each close carrying the completion so far — a pending
+/// throw stays the result and whatever a later close raises is
+/// dropped; otherwise the first close that throws becomes it. Slots
+/// keep their references — the cell drop glue (or the caller's
+/// explicit drop) releases them.
+pub(crate) unsafe fn close_open_iters(iters: *const c_void, count: u64) {
     unsafe {
-        for j in 0..count {
-            if j == skip {
-                continue;
-            }
+        for j in (0..count).rev() {
             let av = __torajs_arr_get_any_boxed(iters, j);
             if av != VALUE_UNDEFINED {
-                crate::iter_any_close::__torajs_iter_close_value(av);
+                close_carrying(av);
             }
+        }
+    }
+}
+
+/// IteratorClose(iter, completion) where the completion is a throw
+/// exactly when one is pending.
+pub(crate) unsafe fn close_carrying(iter: AnyValue) {
+    unsafe {
+        if __torajs_throw_check() != 0 {
+            crate::iter_any_close::iter_close_under_pending_throw(iter);
+        } else {
+            crate::iter_any_close::__torajs_iter_close_value(iter);
         }
     }
 }
@@ -228,6 +242,73 @@ pub(crate) unsafe fn iter_zip_close_all(ptr: *mut c_void) {
         let iters_av = (p.add(UNDERLYING_OFF) as *const u64).read();
         let iters = as_void_ptr(iters_av) as *const c_void;
         let count = (iters.cast::<u8>().add(ARR_LEN_OFF) as *const u64).read();
-        close_open_iters(iters, count, u64::MAX);
+        close_open_iters(iters, count);
+    }
+}
+
+/// The input iterators a static has opened so far, each beside the
+/// `next` method its GetIteratorDirect read (undefined when the
+/// legacy step driver keeps the iterator).
+pub(crate) struct Columns {
+    pub(crate) iters: *mut c_void,
+    nexts: *mut c_void,
+}
+
+impl Columns {
+    pub(crate) unsafe fn new() -> Self {
+        unsafe {
+            Columns {
+                iters: __torajs_arr_alloc_any(0) as *mut c_void,
+                nexts: __torajs_arr_alloc_any(0) as *mut c_void,
+            }
+        }
+    }
+
+    pub(crate) unsafe fn len(&self) -> u64 {
+        unsafe { (self.iters.cast::<u8>().add(ARR_LEN_OFF) as *const u64).read() }
+    }
+
+    /// Append the owned iterator `it` once its `next` is read. False
+    /// with a pending throw when that Get threw — `it` is released
+    /// without a close, as it never joined the list.
+    pub(crate) unsafe fn push(&mut self, it: AnyValue) -> bool {
+        unsafe {
+            let Ok(next) = crate::iter_helper_next::resolve_next_method(it) else {
+                crate::nanbox_ffi::__torajs_anyv_rc_dec(it);
+                return false;
+            };
+            self.iters = __torajs_arr_push_any(self.iters, TAG_HEAP, it) as *mut c_void;
+            let (t, p) = (
+                crate::__torajs_anyv_unbox_tag(next),
+                crate::__torajs_anyv_unbox_value(next),
+            );
+            self.nexts = __torajs_arr_push_any(self.nexts, t as u64, p as u64) as *mut c_void;
+            true
+        }
+    }
+
+    pub(crate) unsafe fn drop_lists(self) {
+        unsafe {
+            __torajs_arr_drop_any(self.iters);
+            __torajs_arr_drop_any(self.nexts);
+        }
+    }
+
+    /// IteratorCloseAll over the list, then release it.
+    pub(crate) unsafe fn close_and_drop(self) {
+        unsafe {
+            close_open_iters(self.iters, self.len());
+            self.drop_lists();
+        }
+    }
+
+    /// Hand both lists to a freshly minted cell.
+    pub(crate) unsafe fn park(self, cell: *mut u8) {
+        unsafe {
+            *(cell.add(UNDERLYING_OFF) as *mut u64) =
+                crate::nanbox_encode::__torajs_anyv_box_pointer(self.iters);
+            *(cell.add(NEXT_OFF) as *mut u64) =
+                crate::nanbox_encode::__torajs_anyv_box_pointer(self.nexts);
+        }
     }
 }

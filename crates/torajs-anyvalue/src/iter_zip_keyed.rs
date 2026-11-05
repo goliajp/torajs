@@ -17,11 +17,11 @@ use core::ffi::c_void;
 
 use crate::iter_from::derive_flattenable;
 use crate::iter_helper::{
-    COUNTER_OFF, FN_OFF, INNER_OFF, ITER_HELPER_ZIP_KEYED, UNDERLYING_OFF, iter_helper_cell_alloc,
+    COUNTER_OFF, FN_OFF, INNER_OFF, ITER_HELPER_ZIP_KEYED, iter_helper_cell_alloc,
 };
 use crate::iter_zip_shared::{
-    ARR_DATA_PTR_OFF, ARR_LEN_OFF, TAG_HEAP, TAG_UNDEF, ZIP_MODE_LONGEST, av_is_object,
-    close_open_iters, member_pair_cell, zip_parse_options,
+    ARR_DATA_PTR_OFF, ARR_LEN_OFF, Columns, TAG_UNDEF, ZIP_MODE_LONGEST, av_is_object,
+    member_pair_cell, zip_parse_options,
 };
 use crate::nanbox::{AnyValue, VALUE_UNDEFINED};
 
@@ -71,22 +71,15 @@ pub unsafe extern "C" fn __torajs_iterator_zip_keyed(obj: AnyValue, options: Any
         let count = (keys.cast::<u8>().add(ARR_LEN_OFF) as *const u64).read();
         let key_data = ((keys as *const u8).add(ARR_DATA_PTR_OFF) as *const *const u8).read();
         // Step 8 — open one column per key.
-        let mut iters = __torajs_arr_alloc_any(count) as *mut c_void;
+        let mut cols = Columns::new();
         for i in 0..count {
             let key = (key_data.add(i as usize * 8) as *const *mut c_void).read();
             let (t, p) = member_pair_cell(obj, key);
             let value = crate::nanbox_encode::__torajs_anyv_box_from_pair(t as i64, p as i64);
-            match derive_flattenable(value, false) {
-                Some(it) => {
-                    iters = __torajs_arr_push_any(iters, TAG_HEAP, it) as *mut c_void;
-                }
-                None => {
-                    let n = (iters.cast::<u8>().add(ARR_LEN_OFF) as *const u64).read();
-                    close_open_iters(iters, n, u64::MAX);
-                    __torajs_arr_drop_any(iters);
-                    __torajs_arr_drop_heap(keys);
-                    return VALUE_UNDEFINED;
-                }
+            if !derive_flattenable(value, false).is_some_and(|it| cols.push(it)) {
+                cols.close_and_drop();
+                __torajs_arr_drop_heap(keys);
+                return VALUE_UNDEFINED;
             }
         }
         // Step 9 — longest-mode padding: Get(paddingOption, key) per
@@ -102,8 +95,7 @@ pub unsafe extern "C" fn __torajs_iterator_zip_keyed(obj: AnyValue, options: Any
                     (TAG_UNDEF, 0)
                 };
                 if __torajs_throw_check() != 0 {
-                    close_open_iters(iters, count, u64::MAX);
-                    __torajs_arr_drop_any(iters);
+                    cols.close_and_drop();
                     __torajs_arr_drop_any(padding_arr);
                     __torajs_arr_drop_heap(keys);
                     return VALUE_UNDEFINED;
@@ -115,8 +107,7 @@ pub unsafe extern "C" fn __torajs_iterator_zip_keyed(obj: AnyValue, options: Any
         }
         // Step 10 — mint; the keys snapshot transfers to inner.
         let cell = iter_helper_cell_alloc(ITER_HELPER_ZIP_KEYED);
-        *(cell.add(UNDERLYING_OFF) as *mut u64) =
-            crate::nanbox_encode::__torajs_anyv_box_pointer(iters);
+        cols.park(cell);
         if !padding_arr.is_null() {
             *(cell.add(FN_OFF) as *mut u64) =
                 crate::nanbox_encode::__torajs_anyv_box_pointer(padding_arr);
