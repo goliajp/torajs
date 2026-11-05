@@ -34,6 +34,8 @@ use crate::check_type_of_ident::host_names;
 use crate::modules::load_builtin::{RESERVED_PROCESS, is_process};
 use std::collections::HashSet;
 
+mod argv_once;
+
 /// The injected process object and its `env` object.
 const VALUE: &str = "__process_value";
 const ENV: &str = "__process_env";
@@ -103,43 +105,70 @@ enum Read {
     Env(ExprId, ExprId),
 }
 
+/// The `process.argv` accesses the entry scan saw.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Argv {
+    None,
+    /// Exactly one, and an index or `.length` reads it directly: the
+    /// array it evaluates to is read once and reaches nothing else.
+    Consumed(ExprId),
+    Many,
+}
+
 pub fn inject_process(ast: &mut Ast) {
     // one arena scan answers the common case: no `process` read as a
     // value, and no `process.argv`
     let (known, argv) = only_known_shapes(ast);
-    if known && !argv {
-        return;
+    match argv {
+        Argv::None if known => return,
+        // evaluated at most once, a fresh array from the runtime call is
+        // the same array a binding would hold, and no top-level binding
+        // costs every later pass that looks names up
+        Argv::Consumed(member) if known && argv_once::at_top(ast, member) => return,
+        _ => {}
     }
     inject(ast, !known);
 }
 
 /// Whether every `process` of the arena is one [`inject`] leaves as it
-/// is, and whether some `process.argv` is read: the receiver of a member other than `env` / `stdout` / `stderr` /
+/// is, and the `process.argv` reads: the receiver of a member other than `env` / `stdout` / `stderr` /
 /// `stdin`, of `process.env.NAME` read, or of a `process.stdout.write(s)`
 /// / `process.stderr.write(s)` call; or the operand of `typeof`. One
 /// pass, no allocation: each `process` is counted once, and once more
 /// from the node that makes it such a receiver. A write to a member of
 /// `process` or of one of its members sends the program to [`inject`]:
 /// a compound write reads a copy of its target sharing the receiver,
-/// which would be counted twice.
-fn only_known_shapes(ast: &Ast) -> (bool, bool) {
+/// which would be counted twice. Each `process.argv` is counted, and so
+/// is each index or `.length` read of one.
+fn only_known_shapes(ast: &Ast) -> (bool, Argv) {
     let is_p = |e: ExprId| matches!(ast.get_expr(e), Expr::Ident(n) if is_process(n));
     // the member name of `process.<name>`
     let on_p = |e: ExprId| match ast.get_expr(e) {
         Expr::Member { obj, name } if is_p(*obj) => Some(name.as_str()),
         _ => None,
     };
-    let (mut sites, mut known, mut argv) = (0usize, 0usize, false);
-    for e in &ast.exprs {
+    let (mut sites, mut known) = (0usize, 0usize);
+    // the `process.argv` accesses, the last of them, and the reads of one
+    let (mut argvs, mut last, mut consumed) = (0usize, ExprId(0), 0usize);
+    let argv = |argvs: usize, last: ExprId, consumed: usize| match argvs {
+        0 => Argv::None,
+        1 if consumed == 1 => Argv::Consumed(last),
+        _ => Argv::Many,
+    };
+    for (i, e) in ast.exprs.iter().enumerate() {
         match e {
             Expr::Ident(n) if is_process(n) => sites += 1,
             Expr::TypeOf { expr } if is_p(*expr) => known += 1,
+            Expr::Index { obj, .. } => consumed += usize::from(on_p(*obj) == Some("argv")),
             Expr::Member { obj, name } => {
                 let other = !matches!(name.as_str(), "env" | "stdout" | "stderr" | "stdin");
                 if (other && is_p(*obj)) || on_p(*obj) == Some("env") {
                     known += 1;
                 }
-                argv |= name == "argv" && is_p(*obj);
+                if name == "argv" && is_p(*obj) {
+                    (argvs, last) = (argvs + 1, ExprId(i as u32));
+                }
+                consumed += usize::from(name == "length" && on_p(*obj) == Some("argv"));
             }
             Expr::Call { callee, .. } => {
                 let Expr::Member { obj, name } = ast.get_expr(*callee) else {
@@ -147,7 +176,7 @@ fn only_known_shapes(ast: &Ast) -> (bool, bool) {
                 };
                 match on_p(*obj) {
                     // `process.env.NAME(...)` reads env as an object
-                    Some("env") => return (false, argv),
+                    Some("env") => return (false, argv(argvs, last, consumed)),
                     Some("stdout" | "stderr") if name == "write" => known += 1,
                     _ => {}
                 }
@@ -158,13 +187,13 @@ fn only_known_shapes(ast: &Ast) -> (bool, bool) {
                 if let Expr::Member { obj, .. } | Expr::Index { obj, .. } = ast.get_expr(*target)
                     && (is_p(*obj) || on_p(*obj).is_some())
                 {
-                    return (false, argv);
+                    return (false, argv(argvs, last, consumed));
                 }
             }
             _ => {}
         }
     }
-    (sites == known, argv)
+    (sites == known, argv(argvs, last, consumed))
 }
 
 /// `value_reads`: the entry scan found a read of `process` as a value.
@@ -384,7 +413,7 @@ fn splice(ast: &mut Ast, src: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{ARGV, ENV, VALUE, inject_process, only_known_shapes};
+    use super::{ARGV, Argv, ENV, VALUE, inject_process, only_known_shapes};
     use crate::ast::{Ast, Expr, Stmt, toplevel_binds};
     use crate::{lexer, parser};
 
@@ -422,7 +451,7 @@ mod tests {
             "console.log(typeof process, typeof __torajs_process);\n",
         ] {
             let mut ast = parsed(src);
-            assert_eq!(only_known_shapes(&ast), (true, false), "{src}");
+            assert_eq!(only_known_shapes(&ast), (true, Argv::None), "{src}");
             let before = format!("{:?}{:?}", ast.exprs, ast.stmts);
             inject_process(&mut ast);
             assert_eq!(format!("{:?}{:?}", ast.exprs, ast.stmts), before, "{src}");
@@ -448,8 +477,8 @@ mod tests {
     fn every_argv_read_reads_one_binding() {
         for (src, reads, mutable) in [
             (
-                "console.log(process.argv.length, process.platform);\n",
-                1,
+                "console.log(process.argv.length, process.argv[0]);\n",
+                2,
                 false,
             ),
             (
@@ -475,7 +504,7 @@ mod tests {
             ),
         ] {
             let mut ast = parsed(src);
-            assert!(only_known_shapes(&ast).1, "{src}");
+            assert_ne!(only_known_shapes(&ast).1, Argv::None, "{src}");
             inject_process(&mut ast);
             assert!(!toplevel_binds(&ast, "__Process"), "{src}");
             assert_eq!(argv_binding(&ast, ARGV), Some((mutable, reads)), "{src}");
@@ -484,6 +513,56 @@ mod tests {
         let mut ast = parsed("function f(process: any) { return process.argv; }\nf(1);\n");
         inject_process(&mut ast);
         assert!(!toplevel_binds(&ast, ARGV));
+    }
+
+    #[test]
+    fn one_read_evaluated_once_reads_the_runtime_call() {
+        for src in [
+            "const n = parseInt(process.argv[2], 10);\n",
+            "console.log(process.argv.length, process.platform);\n",
+            "let s = 1;\ns = (process.argv[3] ?? \"d\").length + s;\n",
+            "export const t: string = process.argv[1] as string;\n",
+        ] {
+            let mut ast = parsed(src);
+            assert!(
+                matches!(only_known_shapes(&ast), (true, Argv::Consumed(_))),
+                "{src}"
+            );
+            let before = format!("{:?}{:?}", ast.exprs, ast.stmts);
+            inject_process(&mut ast);
+            assert_eq!(format!("{:?}{:?}", ast.exprs, ast.stmts), before, "{src}");
+        }
+        // evaluated more than once, or the array itself escapes
+        for src in [
+            "for (let i = 0; i < 2; i++) console.log(process.argv[0]);\n",
+            "function f() { return process.argv[0]; }\nf();\n",
+            "const f = () => process.argv.length;\nf();\n",
+            "if (Math.random() > 0.5) console.log(process.argv[0]);\n",
+            "const t = Math.random() > 0.5 ? process.argv[1] : \"\";\n",
+            "const v = Math.random() > 0.5 && process.argv[1];\n",
+            "const w = \"d\" ?? process.argv[1];\n",
+            "class C { x = process.argv[0]; }\nnew C();\n",
+            "const a = process.argv;\n",
+            "console.log(process.argv.slice(1));\n",
+        ] {
+            let mut ast = parsed(src);
+            inject_process(&mut ast);
+            assert_eq!(argv_binding(&ast, ARGV), Some((false, 1)), "{src}");
+        }
+        // a program's own top-level `process` is not the global one
+        let src = "const process = { argv: [\"a\"] };\nconsole.log(process.argv[0]);\n";
+        let mut ast = parsed(src);
+        assert!(!super::argv_once::at_top(&ast, ast_argv(&ast)), "{src}");
+        inject_process(&mut ast);
+        assert_eq!(argv_binding(&ast, ARGV), None);
+    }
+
+    /// The program's one `process.argv` access.
+    fn ast_argv(ast: &Ast) -> crate::ast::ExprId {
+        let i = (ast.exprs.iter())
+            .position(|e| matches!(e, Expr::Member { name, .. } if name == "argv"))
+            .expect("an argv access");
+        crate::ast::ExprId(i as u32)
     }
 
     #[test]
