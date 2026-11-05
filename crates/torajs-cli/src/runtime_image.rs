@@ -22,6 +22,14 @@ pub static TORAJS_RUNTIME_IMAGE_AARCH64_UNKNOWN_LINUX_MUSL: &[u8] = torajs_runti
     torajs_rtlinked_macro::runtime_image
 );
 
+/// The `x86_64-unknown-linux-musl` runtime image, in a tr built with
+/// that extra target's archives.
+#[cfg(torajs_runtime_x86_64_unknown_linux_musl)]
+pub static TORAJS_RUNTIME_IMAGE_X86_64_UNKNOWN_LINUX_MUSL: &[u8] = torajs_runtime_image::runtime_staticlib_envs!(
+    target = "x86_64-unknown-linux-musl";
+    torajs_rtlinked_macro::runtime_image
+);
+
 /// The runtime image an artifact for `target` links against; `None`
 /// when this tr was built without that target's runtime. Resolved by
 /// pattern on the target's variants, so it costs nothing at run time.
@@ -40,6 +48,10 @@ pub fn for_target(target: Target) -> Option<&'static [u8]> {
         (Isa::Aarch64, Os::Linux, Format::Elf64) => None,
         (Isa::Aarch64, Os::Darwin, Format::Elf64) | (Isa::Aarch64, Os::Linux, Format::MachO) => {
             None
+        }
+        #[cfg(torajs_runtime_x86_64_unknown_linux_musl)]
+        (Isa::X86_64, Os::Linux, Format::Elf64) => {
+            Some(TORAJS_RUNTIME_IMAGE_X86_64_UNKNOWN_LINUX_MUSL)
         }
         (Isa::X86_64, _, _) => None,
     }

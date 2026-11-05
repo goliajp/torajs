@@ -131,8 +131,17 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             };
             build::<Elf64, Arm64>(elf, input, out, &front, at)
         }
+        #[cfg(torajs_runtime_x86_64_unknown_linux_musl)]
+        (Isa::X86_64, Format::Elf64) => {
+            let elf = Elf64 {
+                machine: ElfMachine::X86_64,
+            };
+            build::<Elf64, isa::X86_64>(elf, input, out, &front, at)
+        }
+        // no x86-64 runtime image in this tr, or no x86-64 format yet:
+        // for_target answered None and the build stopped above
         (Isa::X86_64, _) => {
-            eprintln!("error: tr does not compile for x86-64 yet");
+            eprintln!("error: tr does not compile for {} yet", target.triple());
             ExitCode::from(2)
         }
     }

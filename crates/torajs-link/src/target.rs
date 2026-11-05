@@ -43,14 +43,14 @@ pub enum TargetError {
 }
 
 /// Every triple that parses to a [`Target`].
-pub const SUPPORTED: &[&str] = &["aarch64-apple-darwin", "aarch64-unknown-linux-musl"];
+pub const SUPPORTED: &[&str] = &[
+    "aarch64-apple-darwin",
+    "aarch64-unknown-linux-musl",
+    "x86_64-unknown-linux-musl",
+];
 
 /// Triples on the roadmap: recognized, rejected until implemented.
-const PLANNED: &[&str] = &[
-    "x86_64-apple-darwin",
-    "x86_64-unknown-linux-musl",
-    "x86_64-pc-windows-msvc",
-];
+const PLANNED: &[&str] = &["x86_64-apple-darwin", "x86_64-pc-windows-msvc"];
 
 /// The triple of the machine tr itself runs on, as a `tr build`
 /// without `--target` would name it. Linux hosts map to the static
@@ -79,6 +79,11 @@ impl Target {
             }),
             "aarch64-unknown-linux-musl" => Ok(Target {
                 isa: Isa::Aarch64,
+                os: Os::Linux,
+                format: Format::Elf64,
+            }),
+            "x86_64-unknown-linux-musl" => Ok(Target {
+                isa: Isa::X86_64,
                 os: Os::Linux,
                 format: Format::Elf64,
             }),
@@ -161,9 +166,19 @@ mod tests {
     }
 
     #[test]
+    fn linux_x86_64_parses_to_a_static_elf() {
+        let t = Target::parse("x86_64-unknown-linux-musl").unwrap();
+        assert_eq!(
+            (t.isa, t.os, t.format),
+            (Isa::X86_64, Os::Linux, Format::Elf64)
+        );
+        assert_eq!(t.triple(), "x86_64-unknown-linux-musl");
+    }
+
+    #[test]
     fn roadmap_triples_are_not_yet_supported() {
-        let e = Target::parse("x86_64-unknown-linux-musl").unwrap_err();
-        assert_eq!(e, TargetError::NotYetSupported("x86_64-unknown-linux-musl"));
+        let e = Target::parse("x86_64-apple-darwin").unwrap_err();
+        assert_eq!(e, TargetError::NotYetSupported("x86_64-apple-darwin"));
         assert!(e.to_string().contains("not yet supported"));
     }
 

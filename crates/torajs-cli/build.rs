@@ -35,9 +35,10 @@ fn main() {
         }
     }
     assert!(n > 0, "torajs-runtime-image published no staticlib paths");
-    let triple = "aarch64_unknown_linux_musl";
-    println!("cargo::rustc-check-cfg=cfg(torajs_runtime_{triple})");
-    if triples.contains(triple) {
-        println!("cargo::rustc-cfg=torajs_runtime_{triple}");
+    for triple in ["aarch64_unknown_linux_musl", "x86_64_unknown_linux_musl"] {
+        println!("cargo::rustc-check-cfg=cfg(torajs_runtime_{triple})");
+        if triples.contains(triple) {
+            println!("cargo::rustc-cfg=torajs_runtime_{triple}");
+        }
     }
 }
