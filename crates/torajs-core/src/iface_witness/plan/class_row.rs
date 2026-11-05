@@ -5,6 +5,7 @@ use super::super::{get_face, has_face, set_face};
 use super::{Body, Decls, Member, MemberKind, Row};
 use crate::ast::Ast;
 use crate::check::Nullish;
+use std::collections::BTreeMap;
 
 /// How a class's declared members match the interface's.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -47,19 +48,7 @@ pub(super) fn class_row(
     for (i, m) in members.iter().enumerate() {
         match &m.kind {
             MemberKind::Method { params, ret } => {
-                let (body, has, get) = if let Some(cm) = declarer(ast, d, c, &m.key) {
-                    let call = method_body(ast, d, eq, &cm, params, ret)?;
-                    (call, Body::HasTrue, Body::FieldGet)
-                } else if let Some(a) = field_ann(&m.key) {
-                    let call = eq
-                        .same(a, &m.ann)
-                        .then_some(Body::MemberCall(params.len()))?;
-                    (call, Body::HasField, Body::FieldGet)
-                } else if m.optional {
-                    (Body::DynCall, Body::HasDyn, Body::DynGet)
-                } else {
-                    return None;
-                };
+                let (body, has, get) = method_faces(ast, d, eq, c, m, (params, ret))?;
                 row.push((m.key.clone(), i, body));
                 row.push((get_face(&m.key), i, get));
                 if m.optional {
@@ -94,6 +83,54 @@ pub(super) fn class_row(
         }
     }
     Some((row, fit, retyped))
+}
+
+/// A method member's call, has and get faces on class `c`, or `None`
+/// when the class does not answer it with the interface's signature.
+fn method_faces(
+    ast: &Ast,
+    d: &Decls<'_>,
+    eq: &crate::ast::vtable_slot::ann_eq::AnnEq<'_>,
+    c: &str,
+    m: &Member,
+    (params, ret): (&[String], &str),
+) -> Option<(Body, Body, Body)> {
+    let fields = d.class_fields[c];
+    let field_ann = |k: &str| fields.iter().find(|(n, _)| *n == *k).map(|(_, a)| a);
+    Some(if let Some(cm) = declarer(ast, d, c, &m.key) {
+        let call = method_body(ast, d, eq, &cm, params, ret)?;
+        (call, Body::HasTrue, Body::FieldGet)
+    } else if let Some(a) = field_ann(&m.key) {
+        let call = eq
+            .same(a, &m.ann)
+            .then_some(Body::MemberCall(params.len()))?;
+        (call, Body::HasField, Body::FieldGet)
+    } else if m.optional {
+        (Body::DynCall, Body::HasDyn, Body::DynGet)
+    } else {
+        return None;
+    })
+}
+
+/// A row is filled per class, but a subclass instance stands wherever
+/// its ancestor does: a class with a descendant that has no row of its
+/// own is no witness either.
+pub(super) fn drop_unfit_lines(ast: &Ast, rows: &mut BTreeMap<String, Row>) {
+    let unfit: Vec<&String> = ast
+        .class_parents
+        .keys()
+        .filter(|c| !rows.contains_key(c.as_str()))
+        .collect();
+    for c in unfit {
+        let mut cur = ast.class_parents.get(c).cloned().flatten();
+        let mut hops = ast.class_parents.len();
+        while let Some(p) = cur {
+            rows.remove(&p);
+            let Some(h) = hops.checked_sub(1) else { break };
+            hops = h;
+            cur = ast.class_parents.get(&p).cloned().flatten();
+        }
+    }
 }
 
 /// The `__cm_` body `c` answers `key` with: its own, or the nearest

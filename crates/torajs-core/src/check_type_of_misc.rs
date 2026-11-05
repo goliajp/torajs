@@ -371,30 +371,12 @@ pub(crate) fn check_as(
     }
     let target = resolve_type_ann_full(ty_ann, &checker.aliases, &[], &checker.generic_alias_decls)
         .ok_or_else(|| format!("unknown cast target type `{ty_ann}`"))?;
-    // a cast moves no function: a function face whose parameters the
-    // value does not take cannot say how its calls pass their
-    // arguments, and one reading a return the value does not promise
-    // (`f as () => number[]` of a `=> void` f, also deeper in: an
-    // element, a field, a union member) cannot say what they answer, so
-    // the cast reads `any` (its calls take the boxed entry)
-    let fn_face_unknown = match (&target, &inner_ty) {
-        (Type::Function(_, to), Type::Function(_, from)) => {
-            !crate::check_assignable::fn_slot_admits(
-                &target,
-                &inner_ty,
-                &checker.class_structs,
-                &checker.aliases,
-                &checker.generic_alias_decls,
-            ) && from != to
-        }
-        _ => false,
-    };
-    let fn_face_unknown = crate::check_type_of_call::fn_slot_ret::cast_face::reads_any(
-        checker,
-        ast,
-        &target,
-        (expr, &inner_ty),
-    ) || fn_face_unknown;
+    // a cast moves no function: a face whose calls cannot say how they
+    // pass their arguments or what they answer reads `any`
+    use crate::check_type_of_call::fn_slot_ret::cast_face;
+    let fn_face_unknown = cast_face::takes_other_params(checker, &target, &inner_ty);
+    let fn_face_unknown =
+        cast_face::reads_any(checker, ast, &target, (expr, &inner_ty)) || fn_face_unknown;
     // a cast lets an instance of one class stand where another's is read
     crate::check_assignable::class_crossing::note_cast(&target, &inner_ty, &checker.class_structs);
     // a literal cast to a struct type is stored in that type's layout

@@ -70,6 +70,26 @@ pub(crate) fn reads_any(
     reads
 }
 
+/// A function face whose parameters the value does not take: its calls
+/// cannot say how they pass their arguments, so the cast reads `any`
+/// (its calls take the boxed entry). One reading a return the value
+/// does not promise (`f as () => number[]` of a `=> void` f, also
+/// deeper in: an element, a field, a union member) is [`reads_any`].
+pub(crate) fn takes_other_params(checker: &Checker, target: &Type, value: &Type) -> bool {
+    match (target, value) {
+        (Type::Function(_, to), Type::Function(_, from)) => {
+            !crate::check_assignable::fn_slot_admits(
+                target,
+                value,
+                &checker.class_structs,
+                &checker.aliases,
+                &checker.generic_alias_decls,
+            ) && from != to
+        }
+        _ => false,
+    }
+}
+
 fn reads(ret: &Type) -> bool {
     !matches!(ret, Type::Void | Type::Undefined | Type::TypeVar(_))
 }
