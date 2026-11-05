@@ -37,10 +37,11 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     let darwin = torajs_target::Target::parse("aarch64-apple-darwin").expect("an implemented row");
     let facts = crate::target_cpu::facts(Arm64::FACTS, darwin, None)
         .expect("no core named, so the target decides");
-    let ssa_module = match lower_to_ssa(path, &front, facts) {
+    let mut ssa_module = match lower_to_ssa(path, &front, facts) {
         Ok(m) => m,
         Err(code) => return code,
     };
+    crate::cmd_build_prune::prune_unreachable(&mut ssa_module);
 
     // Phase 0 step 8b — egraph mid-end pass. Honors TORAJS_EGRAPH_OFF=1.
     let ssa_module = torajs_egraph::transform_module(ssa_module);

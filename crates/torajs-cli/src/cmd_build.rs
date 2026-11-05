@@ -209,11 +209,13 @@ fn build<F: ObjectFormat, I: isa::Complete + Glue>(
             return ExitCode::from(2);
         }
     };
-    let ssa_module = match lower_to_ssa(input, front, facts) {
+    let mut ssa_module = match lower_to_ssa(input, front, facts) {
         Ok(m) => m,
         Err(code) => return code,
     };
     t.tick("lower_to_ssa");
+    crate::cmd_build_prune::prune_unreachable(&mut ssa_module);
+    t.tick("pre_egraph_prune");
 
     // Phase 0 step 8b — egraph mid-end pass. Honors TORAJS_EGRAPH_OFF=1.
     let ssa_module = torajs_egraph::transform_module(ssa_module);

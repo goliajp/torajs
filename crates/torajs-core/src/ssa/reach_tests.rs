@@ -1,0 +1,101 @@
+use super::*;
+use crate::ssa::{ClassLayoutMeta, Function, MethodMetaSpec, Terminator, Type, VtableGlobal};
+
+/// A function with one block whose instructions are `insts`.
+fn body(name: &str, insts: Vec<InstKind>) -> Function {
+    let mut f = Function::new(name, Type::Void);
+    let b = f.add_block();
+    for k in insts {
+        f.append_inst(b, k, Type::Ptr, None);
+    }
+    f.set_term(b, Terminator::Ret(None));
+    f
+}
+
+fn module(funcs: Vec<Function>) -> Module {
+    Module {
+        funcs,
+        ..Module::default()
+    }
+}
+
+fn call(i: u32) -> InstKind {
+    InstKind::Call(FuncId(i), Vec::new())
+}
+
+#[test]
+fn an_uncalled_body_goes_and_keeps_its_slot() {
+    let mut m = module(vec![
+        body("main", vec![call(1)]),
+        body("used", Vec::new()),
+        body("unused", vec![call(1)]),
+    ]);
+    let removed = prune_unreachable(&mut m, &[], &[]);
+    assert_eq!(removed, vec![FuncId(2)]);
+    assert_eq!(m.funcs.len(), 3);
+    assert!(m.funcs[2].is_declaration());
+    assert!(!m.funcs[1].is_declaration());
+}
+
+#[test]
+fn address_names_and_aliases_are_edges() {
+    let m = module(vec![
+        body(
+            "main",
+            vec![
+                InstKind::FnAddr(FuncId(1)),
+                InstKind::BoxedEntryAddr(FuncId(2)),
+                InstKind::GlobalRef("named".into()),
+                InstKind::GlobalRef("__torajs_fn_4".into()),
+                call(5),
+            ],
+        ),
+        body("taken", Vec::new()),
+        body("boxed", Vec::new()),
+        body("named", Vec::new()),
+        body("aliased", Vec::new()),
+        // a declaration whose Mach-O symbol a body spells
+        Function::new("spelled", Type::Void),
+        body("_spelled", Vec::new()),
+        body("dead", Vec::new()),
+    ]);
+    let live = reachable(&m, &[], &[]);
+    assert_eq!(live, vec![true, true, true, true, true, false, true, false]);
+}
+
+#[test]
+fn table_roots_survive_and_a_dropped_twin_goes() {
+    let mut m = module(vec![
+        body("main", Vec::new()),
+        body("slot", Vec::new()),
+        body("adapter", Vec::new()),
+        body("twin", Vec::new()),
+        body("kept", Vec::new()),
+        body("___torajs_codegen_literal", Vec::new()),
+    ]);
+    m.vtable_globals.push(VtableGlobal {
+        class_name: "C".into(),
+        fn_ids: vec![Some(FuncId(1)), None],
+    });
+    m.kept_fns.push(FuncId(4));
+    m.class_layouts.push(ClassLayoutMeta {
+        class_name: "C".into(),
+        child_offsets: Vec::new(),
+        field_metadata: Vec::new(),
+        is_named: true,
+        is_generic: false,
+        methods: vec![MethodMetaSpec {
+            name: crate::ast::PropKey::from("m"),
+            adapter_fid: FuncId(2),
+            this_free: false,
+            twin_adapter_fid: Some(FuncId(3)),
+            twin_primary: false,
+            declared_here: true,
+            touches_private: false,
+        }],
+    });
+    let externs = ["___torajs_codegen_literal"];
+    assert!(reachable(&m, &[true], &externs).iter().all(|l| *l));
+    let removed = prune_unreachable(&mut m, &[false], &externs);
+    assert_eq!(removed, vec![FuncId(3)]);
+}

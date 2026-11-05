@@ -43,6 +43,7 @@ mod cmd_build_glue;
 mod cmd_build_glue_x86;
 mod cmd_build_link_config;
 mod cmd_build_lower;
+mod cmd_build_prune;
 mod cmd_build_regex_entries;
 mod cmd_build_ssa_string_registries;
 mod cmd_build_synthesize;
