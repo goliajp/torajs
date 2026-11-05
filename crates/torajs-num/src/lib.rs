@@ -20,6 +20,7 @@
 //! cleanly at `tr build` time (torajs-link tolerates std symbol
 //! overlap between Rust-emitted .a's).
 
+pub mod entropy;
 pub mod format;
 pub mod format_ffi;
 mod int_digits;

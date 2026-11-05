@@ -11,7 +11,7 @@
 //! exactly as the generic pair read or member-set kernel would. The
 //! call site is the call and its throw check, no branches of its own.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::ExprId;
 use crate::ssa::{FuncId, InstKind, Module, Operand, Type, ValueId};

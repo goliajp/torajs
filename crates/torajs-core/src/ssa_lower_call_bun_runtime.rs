@@ -24,9 +24,9 @@
 //! - `Bun.gc(synchronous)` — fires the Bacon-Rajan cycle collector
 //!   (`cycle_collect`). The bool arg is ignored (JSC gates concurrent
 //!   GC; tr runs the collector synchronously).
-//! - `fetch(url)` — synchronous wire of `__torajs_fetch_sync` returning
-//!   a `Type::Ptr` Response*, wrapped in a fulfilled Promise (heap
-//!   variant).
+//! - `fetch(url)` — synchronous wire of `__torajs_fetch_sync`, which
+//!   returns the Promise itself: fulfilled with a heap Response*, or
+//!   rejected with a TypeError where the host has no HTTP client.
 //! - `<response>.text()` — typed on `Type::Object("Response")`. Loads
 //!   the body Str at offset 16, bumps its rc, wraps in fulfilled
 //!   Promise.
@@ -118,8 +118,9 @@ fn try_lower_bun_cycle_collect(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Optio
     Some(Operand::ConstI64(0))
 }
 
-/// `fetch(url)` — synchronous wire of `__torajs_fetch_sync` returning
-/// a heap `Response*` wrapped in a fulfilled Promise.
+/// `fetch(url)` — synchronous wire of `__torajs_fetch_sync`, which
+/// answers the Promise: fulfilled with a heap `Response*`, or rejected
+/// when the host provides no HTTP client.
 fn try_lower_fetch(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
     if args.len() != 1 {
         return None;
@@ -127,22 +128,15 @@ fn try_lower_fetch(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
     let url_op = ctx.lower_expr(args[0]);
     let cur_block = ctx.cur_block;
     let fetch_sync = ctx.intrinsics.fetch_sync;
-    let promise_alloc_fulfilled_heap = ctx.intrinsics.promise_alloc_fulfilled_heap;
-    let resp_v = ctx.f.append_inst(
+    let p_v = ctx.f.append_inst(
         cur_block,
         InstKind::Call(fetch_sync, vec![url_op]),
-        Type::Ptr,
+        Type::Promise,
         None,
     );
     // `fetch_sync` borrows the url (reads into a CString), so an Ident
     // arg keeps its stake and its scope drop; owned temps release here.
     ctx.release_owned_temp(args[0], &url_op);
-    let p_v = ctx.f.append_inst(
-        cur_block,
-        InstKind::Call(promise_alloc_fulfilled_heap, vec![Operand::Value(resp_v)]),
-        Type::Promise,
-        None,
-    );
     Some(Operand::Value(p_v))
 }
 

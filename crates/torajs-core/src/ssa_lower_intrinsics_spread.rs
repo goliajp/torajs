@@ -6,7 +6,7 @@
 //! `any_method_call` twins cannot express. Own group per the
 //! any_substrate declare's no-growth ledger entry (rotation 245).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

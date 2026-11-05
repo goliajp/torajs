@@ -30,7 +30,7 @@ const C_ENTRY_1: [u8; 23] = [
 /// SEVEN releasing its one stack slot; `DECL() -> void` has none.
 fn facts() -> ModuleFacts {
     ModuleFacts {
-        fn_sigs: vec![vec![I, I], Vec::new(), vec![I; 7]],
+        fn_sigs: [vec![I, I], Vec::new(), vec![I; 7]].into_iter().collect(),
         fn_rets: vec![Some(I), None, Some(I)],
         pops: vec![0, 0, 1],
         ..ModuleFacts::default()

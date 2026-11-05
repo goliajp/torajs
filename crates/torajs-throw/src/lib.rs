@@ -82,9 +82,6 @@ unsafe extern "C" {
     /// those at `*+ 16`). Implemented in `torajs-str` (`block.rs`).
     fn __torajs_str_alloc_pooled(len: u64) -> *mut u8;
 
-    /// `strlen` — resolved by torajs-mem in the user binary; no `dep` cost.
-    fn strlen(s: *const c_char) -> usize;
-
     /// Release one refcount on a Str block (static-literal and
     /// Substr-view aware; frees via the pool when rc hits 0).
     /// Implemented in `torajs-str` (`str_drop.rs`).
@@ -228,8 +225,8 @@ pub(crate) const ANY_TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 /// bytes.
 unsafe fn throw_native(slot: i64, msg: *const c_char) {
     // SAFETY: msg is a valid NUL-terminated C string per caller
-    // invariant; strlen is libc-provided.
-    let len = unsafe { strlen(msg) } as u64;
+    // invariant.
+    let len = unsafe { torajs_mem::strlen(msg) } as u64;
     // SAFETY: __torajs_str_alloc_pooled returns a Str whose header
     // is initialized + len-field set; we own the just-allocated
     // refcount=1.

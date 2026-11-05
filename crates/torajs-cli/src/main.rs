@@ -54,9 +54,11 @@ mod cmd_build_value_escape_slots;
 #[cfg(test)]
 mod cmd_build_value_escape_tests;
 mod cmd_cache;
+mod cmd_check;
 mod cmd_debug;
 mod cmd_fmt;
 mod cmd_lint;
+mod cmd_print_targets;
 mod cmd_run;
 mod conditions_arg;
 #[cfg(test)]
@@ -76,7 +78,7 @@ mod repl;
 #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
 mod rtlinked;
 mod runtime_image;
-mod stage_dump;
+mod stage_pipeline;
 #[cfg(test)]
 mod str_split_ir_tests;
 mod target_cpu;
@@ -99,7 +101,7 @@ use cmd_cache::run_cache_subcmd;
 use cmd_debug::run_debug;
 use cmd_fmt::run_fmt;
 use cmd_lint::run_lint;
-use stage_dump::{Stage, run_pipeline};
+use stage_pipeline::{Stage, run_pipeline};
 use usage::print_usage;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -131,13 +133,14 @@ fn main() -> ExitCode {
             println!("tr {VERSION}");
             ExitCode::SUCCESS
         }
+        Some("--print-targets") => cmd_print_targets::run(),
         None | Some("--help") | Some("-h") => {
             print_usage();
             ExitCode::SUCCESS
         }
         Some("tokenize") => run_pipeline(args.get(1), Stage::Tokenize),
         Some("parse") => run_pipeline(args.get(1), Stage::Parse),
-        Some("check") => run_pipeline(args.get(1), Stage::Check),
+        Some("check") => cmd_check::run(&args[1..]),
         Some("ssa") => run_pipeline(args.get(1), Stage::Ssa),
         // `tr run` compiles unconditionally and execs a temp binary
         // (no memoization — the `~/.torajs/cache` run-cache described

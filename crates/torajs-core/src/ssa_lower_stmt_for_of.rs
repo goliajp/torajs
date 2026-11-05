@@ -302,9 +302,13 @@ pub(crate) fn close_body_scope(
         ctx.f.set_term(ctx.cur_block, Terminator::Br(step_blk));
     }
     for n in &body_frame {
+        ctx.boxed_noncopy_lets.remove(n);
         ctx.locals.remove(n);
     }
     for (n, prev) in body_shadows {
+        if ctx.binding_is_boxed_noncopy(&n, &prev) {
+            ctx.boxed_noncopy_lets.insert(n.clone());
+        }
         ctx.locals.insert(n, prev);
     }
 }

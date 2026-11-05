@@ -64,6 +64,7 @@ pub(crate) fn bind_loop_var(
     init: LoopVarInit,
 ) {
     let (v_val, v_ty) = widen_to_class(ctx, var_name, v_val, v_ty);
+    let (v_val, v_ty, init) = own_written_view(ctx, var_name, v_val, v_ty, body, init);
     let alias = matches!(init, LoopVarInit::Alias);
     let escape = ctx.escape_captured_lets.contains(var_name);
     let boxed_noncopy = !v_ty.is_copy()
@@ -99,6 +100,35 @@ pub(crate) fn bind_loop_var(
     ctx.f
         .append_void(cur_block, InstKind::Store(v_val, Operand::Value(slot), 0));
     bind_scoped_local(ctx, var_name, slot, v_ty, borrowed, borrowed, false);
+}
+
+/// A string view (a split part) bound to a variable the body or a
+/// closure writes binds as an owned string: what the writes store is a
+/// string, which a view slot cannot hold. The copy is fresh, so the
+/// binding owns it outright.
+fn own_written_view(
+    ctx: &mut LowerCtx,
+    var_name: &str,
+    v: Operand,
+    ty: Type,
+    body: &Stmt,
+    init: LoopVarInit,
+) -> (Operand, Type, LoopVarInit) {
+    let written =
+        || body_writes_var(ctx, body, var_name) || ctx.mutated_captured_lets.contains(var_name);
+    if ty != Type::Substr || !written() {
+        return (v, ty, init);
+    }
+    let owned = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::Call(ctx.intrinsics.substr_to_owned, vec![v]),
+        Type::Str,
+        None,
+    );
+    if matches!(init, LoopVarInit::Owned) {
+        ctx.emit_drop_value(v, Type::Substr);
+    }
+    (Operand::Value(owned), Type::Str, LoopVarInit::Owned)
 }
 
 /// An integer element bound to a variable the width analysis classes

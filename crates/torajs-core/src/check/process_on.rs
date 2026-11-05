@@ -21,6 +21,7 @@
 
 use super::{Checker, Type};
 use crate::ast::{Ast, Expr, ExprId};
+use crate::modules::load_builtin::is_process;
 
 impl Checker {
     /// Returns `None` if `callee` is not `process.on`; otherwise
@@ -44,7 +45,7 @@ impl Checker {
         let Expr::Ident(ns) = ast.get_expr(*ns_id) else {
             return None;
         };
-        if ns != "process" {
+        if !is_process(ns) {
             return None;
         }
         if args.len() != 2 {

@@ -24,7 +24,11 @@
 //! found there runs with the array as its receiver (§10.1.8.1
 //! OrdinaryGet), free to keep it. After that the array's address is no
 //! longer private to the function, so any call may write its header
-//! ([`ArrayClasses::leaked`]).
+//! ([`ArrayClasses::leaked`]). The `any[]` indexed write
+//! `__torajs_arr_set_any_grow` grows the array and may run a setter
+//! (§10.1.9.2 OrdinarySetWithOwnDescriptor) the same way, and an array
+//! born with slot holes is leaked from its birth: the read of a hole
+//! goes up the chain too.
 
 use crate::id_hash::{HashMap, HashSet};
 
@@ -34,24 +38,25 @@ use torajs_core::ssa::{BinOp, Function, InstKind, Module, Operand, Type, ValueId
 
 use super::elem::{ArrayClasses, array_classes, name_of, val};
 use super::elem_defs::Defs;
-use super::elem_kernels::{ARR_DATA_PTR_OFF, ARR_HEADER_WORD_OFF};
+use super::elem_kernels::{ARR_DATA_PTR_OFF, ARR_HEADER_WORD_OFF, HOLEY_ALLOC_CALLS};
 
 /// The header's size; a frame cell's inline slots start here.
 pub(crate) const ARR_CELL_SIZE: u64 = 40;
 /// The props-bag slot.
 pub(crate) const ARR_PROPS_OFF: u64 = 24;
 
-/// The typed element store's cold-arm kernels and the `any[]` keyed
-/// read (see the module doc).
+/// The typed element store's cold-arm kernels, the `any[]` keyed read
+/// and the `any[]` indexed write (see the module doc).
 pub(crate) const HEADER_WRITE_CALLS: &[&str] = &[
     "__torajs_arr_typed_set_grow",
     "__torajs_arr_index_check_store",
     "__torajs_arr_index_revive_idx",
     "__torajs_any_index_get_keyed",
+    "__torajs_arr_set_any_grow",
 ];
 
 /// The header kernels that may hand the array to user code.
-const LEAKING_CALLS: &[&str] = &["__torajs_any_index_get_keyed"];
+const LEAKING_CALLS: &[&str] = &["__torajs_any_index_get_keyed", "__torajs_arr_set_any_grow"];
 
 /// Runtime calls that run no user code, so cannot write the header of
 /// even a leaked array: the any lanes' NaN-box encode and decodes, the
@@ -135,7 +140,8 @@ impl HeaderClasses {
     }
 }
 
-/// The roots some [`LEAKING_CALLS`] kernel is handed.
+/// The roots some [`LEAKING_CALLS`] kernel is handed, and the roots
+/// born with slot holes ([`HOLEY_ALLOC_CALLS`]).
 pub(super) fn leaked_roots(
     func: &Function,
     class: &HashMap<ValueId, ValueId>,
@@ -149,6 +155,9 @@ pub(super) fn leaked_roots(
                 .first()
                 .and_then(val)
                 .and_then(|a| class.get(&a).copied()),
+            InstKind::Call(f, _) if HOLEY_ALLOC_CALLS.contains(&name_of(names, *f)) => {
+                i.result.filter(|r| class.get(r) == Some(r))
+            }
             _ => None,
         })
         .collect()

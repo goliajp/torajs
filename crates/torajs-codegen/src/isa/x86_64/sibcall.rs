@@ -72,7 +72,7 @@ pub(super) fn emit(
     };
     match s.target {
         Target::Func(callee) => {
-            let param_types = facts.fn_sigs.get(callee.0 as usize).map(Vec::as_slice);
+            let param_types = facts.fn_sigs.get(callee.0 as usize);
             call_args::pass(code, (s.args, base), alloc, param_types);
             leave(code);
             pop::jmp_to(code, relocs, (callee, pops));

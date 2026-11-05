@@ -222,3 +222,16 @@ fn a_loop_counter_a_string_can_reach_opens() {
         assert!(why(src).is_some(), "closed: {src}");
     }
 }
+
+#[test]
+fn a_reserved_namespace_reads_as_its_global() {
+    for src in [
+        "console.log(__torajs_process.platform, process.platform);",
+        "__torajs_process.stdout.write(\"x\");",
+        "const s = __torajs_fs.readFileSync(\"a\");",
+        "__torajs_fs_promises.readFile(\"a\");",
+    ] {
+        assert_eq!(why(src), None, "{src}");
+    }
+    assert_eq!(why("__torajs_zz(1);"), Some("helper"));
+}

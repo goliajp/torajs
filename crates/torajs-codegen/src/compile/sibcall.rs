@@ -111,7 +111,7 @@ pub(crate) fn tail_call<'a>(
             Target::Func(*callee),
             args,
             facts.fn_rets.get(callee.0 as usize).copied().flatten()?,
-            facts.fn_sigs.get(callee.0 as usize).map(Vec::as_slice),
+            facts.fn_sigs.get(callee.0 as usize),
         ),
         // the argument setup of an indirect call trusts the operands'
         // own classes (call::emit_call_indirect); the lanes are judged
@@ -172,7 +172,9 @@ mod tests {
 
     fn facts() -> ModuleFacts {
         ModuleFacts {
-            fn_sigs: vec![vec![Type::Ptr, Type::Any], Vec::new()],
+            fn_sigs: [vec![Type::Ptr, Type::Any], Vec::new()]
+                .into_iter()
+                .collect(),
             fn_rets: vec![Some(Type::Any), None],
             sig_rets: vec![Type::Any],
             arith_pair: Some(ARITH),
@@ -401,7 +403,7 @@ mod tests {
         let r = f.append_inst(b, InstKind::Call(CALLEE, args), Type::I64, None);
         f.set_term(b, Terminator::Ret(Some(Operand::Value(r))));
         let facts = ModuleFacts {
-            fn_sigs: vec![vec![Type::I64; 9]],
+            fn_sigs: [vec![Type::I64; 9]].into_iter().collect(),
             fn_rets: vec![Some(Type::I64)],
             ..ModuleFacts::default()
         };

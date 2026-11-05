@@ -2,7 +2,7 @@
 //! kernel writes whatever it is handed, so the lowering asks the
 //! element domain first, through the runtime's own per-index probes.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use super::FLAGS_SHIFT;
 use crate::ssa::{BlockId, FuncId, IPred, InstKind, Module, Operand, Terminator, Type};

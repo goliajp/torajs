@@ -60,7 +60,7 @@ impl Env {
         self.tparams.contains_key(spelled)
     }
 
-    /// Spell `ann` in this scope: its type names and their omitted
+    /// Spell `ann` in this scope: its type names and omitted type
     /// arguments first, then its queries, whose answers are already
     /// spelled where they were declared and must not meet this scope's
     /// names.

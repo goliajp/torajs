@@ -40,13 +40,8 @@
 
 use core::ffi::c_void;
 
-#[cfg(target_os = "macos")]
-use torajs_syscall::getdirentries64;
-#[cfg(target_os = "macos")]
-use torajs_syscall::sysno::{DIRENT_D_NAME_OFFSET, DIRENT_D_NAMLEN_OFFSET, DIRENT_D_RECLEN_OFFSET};
-
 use torajs_syscall::sysno::{MKDIR_DEFAULT_MODE, O_APPEND, O_CREAT, O_RDONLY, O_TRUNC, O_WRONLY};
-use torajs_syscall::{close, fstat_size, mkdir, open, open_mode, read, stat_size, unlink};
+use torajs_syscall::{close, fstat_size, mkdir, open, open_mode, read, readdir, stat_size, unlink};
 
 /// Max path length the runtime accepts, including the NUL we append
 /// to make a C-string. One less than this is the longest tora path
@@ -305,83 +300,44 @@ pub unsafe extern "C" fn __torajs_fs_size_sync(path_str: *const c_void) -> i64 {
 }
 
 /// `fs.readdirSync(path) → string[]`. Returns a fresh tora Array of
-/// fresh Str entries. `.` / `..` skipped. Order matches the OS's
-/// `readdir(3)` ordering (`getdirentries64` walks the same on-disk
-/// directory image).
-///
-/// Loop: `open(O_RDONLY)` the dir, page `getdirentries64` into an
-/// 8 KiB buffer until it returns 0, decode each variable-length
-/// `struct dirent` by stepping `d_reclen`, slice the name bytes off
-/// `d_name` using `d_namlen`, `str_alloc_with` + `arr_push`.
+/// fresh Str entries, `.` / `..` skipped, in the order the kernel
+/// lists them.
 ///
 /// # Safety
 /// `path_str` is a live `*const Str`. Returned pointer is a fresh
 /// refcount=1 Array<Str> heap block; each element Str has rc=1.
-#[cfg(target_os = "macos")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_fs_readdir_sync(path_str: *const c_void) -> *mut c_void {
     let mut buf = [0u8; PATH_MAX_LEN];
     unsafe { path_copy_to_buf(path_str as *const u8, buf.as_mut_ptr(), PATH_MAX_LEN) };
-    let fd = match unsafe { open(buf.as_ptr(), O_RDONLY) } {
-        Ok(fd) => fd,
-        Err(_) => {
-            let detail = String::from_utf8_lossy(&buf[..cbuf_len(&buf)]);
-            unsafe {
-                panic_with("not yet supported: fs.readdirSync open failed: ", &detail);
-            }
-        }
+    let Ok(mut dir) = (unsafe { readdir(buf.as_ptr()) }) else {
+        let detail = String::from_utf8_lossy(&buf[..cbuf_len(&buf)]);
+        unsafe { panic_with("not yet supported: fs.readdirSync open failed: ", &detail) };
     };
     let mut arr = unsafe { __torajs_arr_alloc(0) };
     let mut dirbuf = [0u8; 8192];
-    let mut basep: i64 = 0;
     loop {
-        let n = match unsafe { getdirentries64(fd, &mut dirbuf, &mut basep) } {
-            Ok(0) => break,
-            Ok(n) => n,
+        let names = match dir.next_batch(&mut dirbuf) {
+            Ok(None) => break,
+            Ok(Some(names)) => names,
             Err(_) => {
-                let _ = close(fd);
+                let _ = dir.close();
                 let detail = String::from_utf8_lossy(&buf[..cbuf_len(&buf)]);
-                unsafe {
-                    panic_with("not yet supported: fs.readdirSync read failed: ", &detail);
-                }
+                unsafe { panic_with("not yet supported: fs.readdirSync read failed: ", &detail) };
             }
         };
-        let mut pos = 0usize;
-        while pos < n {
-            let reclen = u16::from_ne_bytes(
-                dirbuf[pos + DIRENT_D_RECLEN_OFFSET..pos + DIRENT_D_RECLEN_OFFSET + 2]
-                    .try_into()
-                    .unwrap(),
-            ) as usize;
-            let namlen = u16::from_ne_bytes(
-                dirbuf[pos + DIRENT_D_NAMLEN_OFFSET..pos + DIRENT_D_NAMLEN_OFFSET + 2]
-                    .try_into()
-                    .unwrap(),
-            ) as usize;
-            // `d_namlen` excludes the trailing NUL; `d_name` starts
-            // at offset 21 in the record. Slice exactly `namlen`
-            // bytes so the Str payload has no embedded NUL.
-            let name_start = pos + DIRENT_D_NAME_OFFSET;
-            let name = &dirbuf[name_start..name_start + namlen];
+        for name in names {
             if name != b"." && name != b".." {
                 let s = unsafe { str_alloc_with(name) };
                 arr = unsafe { __torajs_arr_push(arr, s as i64) };
             }
-            // `d_reclen == 0` would loop forever — guard, though the
-            // kernel never emits a zero-length record.
-            if reclen == 0 {
-                break;
-            }
-            pos += reclen;
         }
     }
-    let _ = close(fd);
+    let _ = dir.close();
     arr
 }
 
 mod access;
-#[cfg(target_os = "linux")]
-mod readdir_linux;
 
 #[cfg(test)]
 mod tests {

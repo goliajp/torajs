@@ -47,7 +47,7 @@ mod tests {
     use crate::format::{Elf64, MachO};
     use crate::link_config::LinkConfig;
     use crate::resolve::SymTable;
-    use crate::target::Isa;
+    use torajs_target::Isa;
 
     fn call_f1(bytes: &[u8], byte_offset: u32) -> [CompiledFunction; 2] {
         let f = |name: &str, bytes: &[u8], relocs| CompiledFunction {

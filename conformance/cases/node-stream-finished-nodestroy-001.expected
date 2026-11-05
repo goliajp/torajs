@@ -1,0 +1,8 @@
+finish false
+w finished undefined
+w promise resolved
+end false
+r finished undefined
+error boom false
+f finished boom
+f rejected boom

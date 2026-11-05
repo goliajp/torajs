@@ -343,3 +343,63 @@ fn a_stored_view_and_literal_stays_on_the_heap() {
         Some("__torajs_substr_concat_substr_str")
     );
 }
+
+const PART_LIT: FuncId = FuncId(BODY as u32 + 3);
+
+/// [`view_module`] with the split part kernel declared after the reader.
+fn part_module(insts: Vec<Inst>) -> Module {
+    let mut m = view_module(insts);
+    m.funcs
+        .push(Function::new("__torajs_split_part_concat_lit", Type::Str));
+    m
+}
+
+fn part_call(result: u32) -> Inst {
+    let meta = 1 << 4 | 1 << 1 | 1 << 12;
+    call(
+        result,
+        PART_LIT,
+        &[
+            v(0),
+            v(1),
+            v(2),
+            Operand::ConstI64(i64::from(b'|')),
+            Operand::ConstI64(meta),
+        ],
+    )
+}
+
+#[test]
+fn a_split_part_and_literal_read_only_moves_and_keeps_its_drop() {
+    let mut m = part_module(vec![
+        part_call(3),
+        call(4, CHAR_CODE_AT, &[v(3), Operand::ConstI64(0)]),
+        drop_of(3),
+    ]);
+    assert_eq!(stack_temps(&mut m), 1);
+    let insts = &body(&m).blocks[0].insts;
+    assert!(matches!(insts[0].kind, InstKind::AllocaBytes(80)));
+    assert_eq!(
+        callee(&m, &insts[1]).as_deref(),
+        Some("__torajs_split_part_concat_lit_into")
+    );
+    let InstKind::Call(_, args) = &insts[1].kind else {
+        unreachable!()
+    };
+    assert_eq!(args.len(), 6);
+    assert_eq!(args[5], Operand::Value(insts[0].result.unwrap()));
+    assert!(has_drop(&m), "a longer or wider part answers a heap cell");
+}
+
+#[test]
+fn a_stored_split_part_and_literal_stays_on_the_heap() {
+    let mut m = part_module(vec![
+        part_call(3),
+        inst(None, InstKind::Store(v(3), v(0), 16)),
+    ]);
+    assert_eq!(stack_temps(&mut m), 0);
+    assert_eq!(
+        callee(&m, &body(&m).blocks[0].insts[0]).as_deref(),
+        Some("__torajs_split_part_concat_lit")
+    );
+}

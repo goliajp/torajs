@@ -19,7 +19,7 @@
 //! program with no `globalThis` in it — and a program that never wrote
 //! through the object has nothing there for a read to find anyway.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

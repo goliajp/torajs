@@ -7,7 +7,7 @@
 //! admits `undefined` (`v?: number`, `s: string | undefined`) takes it
 //! in the slot's own spelling (the F64 and Str sentinels).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::ExprId;
 use crate::check_type_ann::strip_nullable;

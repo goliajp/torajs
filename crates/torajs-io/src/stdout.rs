@@ -23,8 +23,8 @@ use crate::buf::{STDOUT, STDOUT_FD};
 /// # Safety
 ///
 /// Single-threaded torajs user binary scope. No concurrent
-/// callers per v0.7. When v0.8 adds threads, `STDOUT` becomes
-/// `#[thread_local]`.
+/// callers per v0.7. With threads, `STDOUT` becomes a field of
+/// each thread's event loop.
 #[unsafe(no_mangle)]
 pub extern "C" fn __torajs_io_putc_stdout(c: i32) -> i32 {
     // Safety: caller covenant — single-threaded access. Cast c

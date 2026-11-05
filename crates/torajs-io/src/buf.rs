@@ -1,10 +1,9 @@
 //! Line-buffered byte ring for stdout/stderr. v0.7-A3 scope is
 //! single-threaded user binary; the buffer is process-global
 //! (not TLS) because torajs has no thread-spawn surface yet
-//! (microtask runs on the main thread). Cross-thread io is a
-//! v0.8+ concern; when introduced, the buffer state moves to
-//! `#[thread_local]` (already supported by Rust's std on every
-//! tier-1 target).
+//! (microtask runs on the main thread). Once threads run JS, each
+//! runs its own event loop, and the buffers become fields of that
+//! thread's loop structure.
 //!
 //! ## Design
 //!
@@ -41,8 +40,8 @@ pub struct LineBuf {
     /// SAFETY: protected by torajs's single-threaded execution
     /// model (v0.7 scope). `UnsafeCell` lets `&'static
     /// LineBuf` callers mutate without going through a Mutex.
-    /// When v0.8 adds thread spawn, this becomes
-    /// `#[thread_local]` + plain fields.
+    /// With threads, each thread's event loop owns its buffers as
+    /// plain fields.
     inner: UnsafeCell<Inner>,
 }
 

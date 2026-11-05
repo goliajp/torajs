@@ -97,7 +97,6 @@ mod rtlinked_format_check;
 pub mod runtime_prestrip;
 mod runtime_prestrip_pack;
 mod sym_rows;
-pub mod target;
 pub mod text_payload;
 pub mod user_class_layouts_layout;
 pub mod user_data_globals_layout;

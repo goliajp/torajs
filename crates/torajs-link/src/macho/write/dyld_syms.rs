@@ -27,6 +27,13 @@
 //! `/usr/lib/libSystem.B.dylib (current 1356.0.0)`. Every entry below
 //! is a documented export of libSystem.B on macOS 14+.
 //!
+//! The list is kept to the names some runtime archive still leaves
+//! undefined, in either build of the runtime: the build-std archives
+//! under `target/aarch64-apple-darwin/release/` and the ones built
+//! against the prebuilt std under `target/<profile>/`, which alone
+//! reach `_Unwind_Resume`. A name outside the list that a pulled
+//! member references fails the link as an unresolved extern.
+//!
 //! ## Excluded by design
 //!
 //! - **`_curl_easy_{cleanup,getinfo,init,perform,setopt}`** —
@@ -176,7 +183,6 @@ const LIBSYSTEM_SYMS: &[&str] = &[
     "_dlerror",
     "_dlopen",
     "_dlsym",
-    "_dprintf",
     "_dup",
     "_dup2",
     "_execvp",
@@ -208,6 +214,7 @@ const LIBSYSTEM_SYMS: &[&str] = &[
     "_getsockname",
     "_getsockopt",
     "_getuid",
+    "_host_processor_info",
     "_ioctl",
     "_kill",
     "_killpg",
@@ -217,6 +224,9 @@ const LIBSYSTEM_SYMS: &[&str] = &[
     "_lseek",
     "_lstat",
     "_mach_error_string",
+    "_mach_host_self",
+    "_mach_port_deallocate",
+    "_mach_task_self",
     "_mach_timebase_info",
     "_mach_wait_until",
     "_malloc",
@@ -233,7 +243,9 @@ const LIBSYSTEM_SYMS: &[&str] = &[
     "_pipe",
     "_poll",
     "_posix_memalign",
+    "_posix_spawn_file_actions_addchdir_np",
     "_posix_spawn_file_actions_adddup2",
+    "_posix_spawn_file_actions_addinherit_np",
     "_posix_spawn_file_actions_destroy",
     "_posix_spawn_file_actions_init",
     "_posix_spawnattr_destroy",
@@ -316,6 +328,7 @@ const LIBSYSTEM_SYMS: &[&str] = &[
     "_unlink",
     "_unlinkat",
     "_unsetenv",
+    "_vm_deallocate",
     "_waitpid",
     "_write",
     "_writev",
@@ -350,6 +363,8 @@ mod tests {
     fn unwind_family_is_libsystem_resolved() {
         // macOS folds libunwind into libSystem; otool -L on a
         // production binary confirms no separate libunwind LC.
+        // `_Unwind_Resume` only for archives built against the
+        // prebuilt std (a non-build-std profile, such as `iter`)
         for sym in &[
             "__Unwind_Resume",
             "__Unwind_Backtrace",
@@ -358,6 +373,11 @@ mod tests {
         ] {
             assert!(is_libsystem_resolved(sym), "{sym} should be libSystem");
         }
+    }
+
+    #[test]
+    fn names_no_runtime_archive_references_are_left_out() {
+        assert!(!is_libsystem_resolved("_dprintf"));
     }
 
     #[test]

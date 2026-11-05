@@ -186,6 +186,43 @@ impl<'a> Parser<'a> {
         Stmt::Block(vec![Stmt::Expr(assign), body])
     }
 
+    /// P-iter — the `(parent, sep)` of a `for (… of <expr>.split(<lit>))`
+    /// loop that lowers as `Stmt::ForOfSplitIter`: a SplitIter over the
+    /// parent with a per-iteration Substr borrow, no Array<Substr>.
+    ///
+    /// The separator must be a string literal, so the iter's borrow of
+    /// it is a STATIC global that outlives the loop. The loop variable
+    /// is a read-only borrow there, so a `let` head the body (or a
+    /// closure in it) writes takes the array lane instead: its variable
+    /// is an ordinary mutable binding. A `const` head's writes throw.
+    fn split_iter_source(
+        &self,
+        kind: &str,
+        src: ExprId,
+        head_is_const: bool,
+        var_name: &str,
+        body: &Stmt,
+    ) -> Option<(ExprId, ExprId)> {
+        let Expr::Call { callee, args } = self.ast.get_expr(src) else {
+            return None;
+        };
+        let Expr::Member { obj, name } = self.ast.get_expr(*callee) else {
+            return None;
+        };
+        let lit_sep = args.len() == 1 && matches!(self.ast.get_expr(args[0]), Expr::String(_));
+        if kind != "of" || name != "split" || !lit_sep {
+            return None;
+        }
+        let written = !head_is_const
+            && crate::ssa_lower_closure_captures::collect_assigned_names_scoped(
+                &self.ast,
+                std::iter::once(body),
+                &[],
+            )
+            .contains(var_name);
+        (!written).then_some((*obj, args[0]))
+    }
+
     pub(super) fn try_parse_for_of(&mut self, is_async: bool) -> Result<Option<Stmt>, String> {
         let saved = self.pos;
         // §14.7.5.7 — a `const` head's per-iteration binding is
@@ -328,36 +365,16 @@ impl<'a> Parser<'a> {
             .chain(forin_obj_hoist)
             .collect();
 
-        // P-iter — `for (let v of <expr>.split(<literal_sep>))` →
-        // emit Stmt::ForOfSplitIter. ssa_lower handles via stack
-        // alloca'd SplitIter struct + per-iter substr borrow,
-        // skipping eager Array<Substr> materialization.
-        //
-        // Conservative match: sep MUST be a string-literal Expr so the
-        // iter's borrow of sep_data is guaranteed alive (literals are
-        // STATIC_LITERAL globals with infinite refcount). Variable
-        // sep falls back to the generic for-of array path below.
-        if kind == "of"
-            && let Expr::Call { callee, args } = self.ast.get_expr(src)
-            && let Expr::Member {
-                obj: parent,
-                name: m_name,
-            } = self.ast.get_expr(*callee)
-            && m_name == "split"
-            && args.len() == 1
-            && matches!(self.ast.get_expr(args[0]), Expr::String(_))
+        if let Some((parent, sep)) =
+            self.split_iter_source(kind, src, head_is_const, &var_name, &body)
         {
-            let parent_id = *parent;
-            let sep_id = args[0];
-            return Ok(Some(wrap_prelude(
-                prelude,
-                Stmt::ForOfSplitIter {
-                    var_name,
-                    parent: parent_id,
-                    sep: sep_id,
-                    body: Box::new(body),
-                },
-            )));
+            let split = Stmt::ForOfSplitIter {
+                var_name,
+                parent,
+                sep,
+                body: Box::new(body),
+            };
+            return Ok(Some(wrap_prelude(prelude, split)));
         }
 
         // Rotation 552 (551-06) — a call to a known generator factory

@@ -91,7 +91,7 @@ pub(crate) fn emit(ctx: &mut LowerCtx<'_>, recv: Operand, out: Out) {
         Type::Ptr,
         None,
     );
-    let (lo_end, hi_end, emit) = scan_ends(ctx, fast, base, len);
+    let (lo_end, hi_end, emit) = scan_ends(ctx, fast, base, len, None);
     let new_len = bin(
         ctx,
         emit,
@@ -146,14 +146,15 @@ pub(crate) fn emit(ctx: &mut LowerCtx<'_>, recv: Operand, out: Out) {
 
 /// The trimmed length of the Latin-1 run `[base, base + len)` stored
 /// into `slot`, scanned from the current block, which is left at the
-/// block after the store.
+/// block after the store. `table` is the whitespace table's address.
 pub(crate) fn emit_latin1_length(
     ctx: &mut LowerCtx<'_>,
     base: ValueId,
     len: ValueId,
     slot: ValueId,
+    table: ValueId,
 ) {
-    let (lo_end, hi_end, done) = scan_ends(ctx, ctx.cur_block, base, len);
+    let (lo_end, hi_end, done) = scan_ends(ctx, ctx.cur_block, base, len, Some(table));
     let n = bin(
         ctx,
         done,

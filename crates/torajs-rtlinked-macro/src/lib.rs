@@ -42,8 +42,8 @@ use torajs_link::elf::read::image::build_elf_image;
 use torajs_link::rtlinked_build::build_rtlinked_image;
 use torajs_link::rtlinked_format::SEGMENT_ALIGN;
 use torajs_link::runtime_prestrip::prestripped_runtime_image;
-use torajs_link::target::{Format, Target};
 use torajs_rtimage::macro_args::{env_path, literal_args};
+use torajs_target::{Format, Target};
 
 /// What identifies an archive file between two reads: its path, size
 /// and modification time.
@@ -160,10 +160,14 @@ pub fn runtime_image(input: TokenStream) -> TokenStream {
         Target::parse(&triple)
     }
     .unwrap_or_else(|e| panic!("runtime_image!: {e}"))
-    .format;
+    .format();
     let image: Rc<[u8]> = match format {
         Format::MachO => prestripped(&paths, "runtime_image!"),
         Format::Elf64 => elf_image(&paths, "runtime_image!"),
+        // only implemented targets parse, and none of them uses these
+        Format::Pe | Format::WasmComponent => {
+            unreachable!("runtime_image!: no implemented target is {format:?}")
+        }
     };
 
     track(&paths);

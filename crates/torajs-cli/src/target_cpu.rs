@@ -3,7 +3,7 @@
 use std::process::ExitCode;
 
 use torajs_core::ssa::TargetFacts;
-use torajs_link::target::{Isa, Os, Target};
+use torajs_target::{Isa, Os, Target};
 
 /// The arm64 cores `--target-cpu` names, and whether each has
 /// FEAT_JSCVT (Armv8.3, so every Armv8.3+ or Armv9 core).
@@ -37,8 +37,8 @@ pub(crate) fn facts(
     cpu: Option<&str>,
 ) -> Result<TargetFacts, String> {
     let jscvt = match cpu {
-        None => target.isa == Isa::Aarch64 && target.os == Os::Darwin,
-        Some(_) if target.isa != Isa::Aarch64 => {
+        None => target.isa() == Isa::Aarch64 && target.os() == Os::Darwin,
+        Some(_) if target.isa() != Isa::Aarch64 => {
             return Err("`--target-cpu` names an arm64 core".to_string());
         }
         Some(name) => match CPUS.iter().find(|(n, _)| *n == name) {

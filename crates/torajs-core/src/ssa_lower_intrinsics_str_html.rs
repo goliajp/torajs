@@ -6,7 +6,7 @@
 //! (big / blink / bold / fixed / italics / small / strike / sub /
 //! sup) take `(Str) -> Str`.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

@@ -30,7 +30,9 @@ const EIGHT: FuncId = FuncId(3);
 /// signature 0 returns i64.
 fn facts() -> ModuleFacts {
     ModuleFacts {
-        fn_sigs: vec![vec![I, I], Vec::new(), vec![I; 7], vec![I; 8]],
+        fn_sigs: [vec![I, I], Vec::new(), vec![I; 7], vec![I; 8]]
+            .into_iter()
+            .collect(),
         fn_rets: vec![Some(I), None, Some(I), Some(I)],
         sig_rets: vec![I],
         ..ModuleFacts::default()

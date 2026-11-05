@@ -30,7 +30,7 @@
 //!   surface; `regex_exec` + non-global `s.match(re)` consult/update
 //!   the same field when the regex carries `g` or `y`.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

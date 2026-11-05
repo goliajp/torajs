@@ -194,11 +194,11 @@ impl ShadowSet {
 
     /// Does this module write the global-object property `name`, AND
     /// is `name` one whose fold can stand down? See [`Self::globals`]
-    /// and `check_js_semantics::is_standdown_global_fn` — the rest of
+    /// and `globals_table::is_standdown_global_fn` — the rest of
     /// the builtin globals keep their loud refusal, so admitting them
     /// here would route reads to an object nothing had written.
     pub(crate) fn writes_global(&self, name: &str) -> bool {
-        crate::check_js_semantics::is_standdown_global_fn(name) && self.globals.contains(name)
+        crate::globals_table::is_standdown_global_fn(name) && self.globals.contains(name)
     }
 
     /// Might a RegExp in this module answer a protocol method (@@match,

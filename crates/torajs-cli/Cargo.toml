@@ -36,6 +36,8 @@ torajs-codegen = { path = "../torajs-codegen" }
 torajs-link = { path = "../torajs-link" }
 # encodes the x86-64 entry, tail jumps and stubs tr build writes by hand
 torajs-x86 = { path = "../torajs-x86" }
+# the target triples `--target` names and `--print-targets` lists
+torajs-target = { path = "../torajs-target" }
 # links the runtime once, at tr's own compile time, into the
 # fixed-layout image `tr run` maps (rtlinked.rs)
 torajs-rtlinked-macro = { path = "../torajs-rtlinked-macro" }
@@ -59,3 +61,7 @@ serde_json = "1"
 # history persistence. Used only by the `repl` subcommand path;
 # no impact on normal `tr run` / `tr build` builds.
 rustyline = "18"
+
+[build-dependencies]
+# build.rs generates the per-target runtime images from the target table
+torajs-target = { path = "../torajs-target" }

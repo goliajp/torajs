@@ -15,8 +15,8 @@
 //! Folding the side effects in keeps the caller's Pass 0 a single
 //! line per batch. Same orchestration-only shape as init_a / init_b.
 
+use crate::ssa::id_hash::HashMap;
 use crate::ssa::{FuncId, Module};
-use std::collections::HashMap;
 
 pub(crate) struct InitC {
     pub any_substrate: crate::ssa_lower_intrinsics_any_substrate::AnySubstrateIds,

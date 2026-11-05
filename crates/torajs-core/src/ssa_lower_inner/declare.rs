@@ -1,6 +1,6 @@
 //! Pass 0 of `lower_inner`: the four intrinsic-declare batches.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module};
 
@@ -34,6 +34,7 @@ pub(super) fn declare_intrinsic_batches(
     // the batches declare about a thousand names: room for them up front
     // rather than a rehash at every doubling on the way
     fn_table.reserve(1 << 10);
+    module.funcs.reserve(1 << 10);
     let init_a = crate::ssa_lower_intrinsics_init_a::declare(module, fn_table);
     // Pass 0 batch B — regex / date / fs / process / arr_any / object
     // (6 sub-systems, 121 FuncIds) declare via aggregator in
@@ -58,5 +59,46 @@ pub(super) fn declare_intrinsic_batches(
     if ast.accessor_field_names.may_refuse_index_store() {
         crate::ssa_lower_index_assign_guards::declare(module, fn_table);
     }
+    declare_host_kernels(ast, module, fn_table);
     (init_a, init_b, init_c, init_d)
+}
+
+/// The kernels behind `crypto`, `process.env` and the built-in `os`
+/// and `child_process` modules, each declared only where the program
+/// names one of its callees: a declaration takes a module function
+/// index that later symbol names spell. One walk over the expressions
+/// answers all four; the declaration order is fixed so symbol names
+/// stay stable.
+fn declare_host_kernels(
+    ast: &crate::ast::Ast,
+    module: &mut Module,
+    fn_table: &mut HashMap<String, FuncId>,
+) {
+    use crate::ssa_lower_call_class_synth::{child_process, crypto, os, process_env};
+    let (mut crypto_used, mut env_used, mut os_used) = (false, false, false);
+    let mut child_process_used = false;
+    for e in &ast.exprs {
+        let crate::ast::Expr::Ident(n) = e else {
+            continue;
+        };
+        match n.as_str() {
+            crypto::RANDOM_FILL | crypto::RANDOM_UUID => crypto_used = true,
+            process_env::ENV_PAIRS => env_used = true,
+            os::TEXT | os::NUMBER => os_used = true,
+            child_process::RUN | child_process::UTF8 => child_process_used = true,
+            _ => {}
+        }
+    }
+    if crypto_used {
+        crypto::declare(module, fn_table);
+    }
+    if env_used {
+        process_env::declare(module, fn_table);
+    }
+    if os_used {
+        os::declare(module, fn_table);
+    }
+    if child_process_used {
+        child_process::declare(module, fn_table);
+    }
 }

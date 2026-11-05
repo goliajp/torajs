@@ -4,7 +4,8 @@
 
 use core::ffi::c_char;
 
-use super::{__torajs_str_alloc_pooled, __torajs_str_alloc_pooled_enc, STR_HDR_SIZE, strlen};
+use super::{__torajs_str_alloc_pooled, __torajs_str_alloc_pooled_enc, STR_HDR_SIZE};
+use torajs_mem::strlen;
 
 /// A Str from bytes the OS hands over (an argv entry, the cwd, an env
 /// value). They are UTF-8 by convention: an all-ASCII payload is

@@ -109,7 +109,7 @@ fn dflt_lits_of_params(
 
 pub(crate) struct Pass1 {
     pub decl_indices: Vec<(usize, FuncId)>,
-    pub fn_sig_ids: HashMap<FuncId, ssa::SigId>,
+    pub fn_sig_ids: crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
     /// S3.8 — per-fn Number/Bool literal defaults, sig-aligned (see
     /// [`dflt_lits_of_params`]).
     pub fn_dflt_lits: HashMap<FuncId, Vec<Option<crate::ssa_lower_boxed_entry::DfltLit>>>,
@@ -119,7 +119,7 @@ pub(crate) struct Pass1 {
 pub(crate) fn run(
     ast: &Ast,
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
     aliases: &HashMap<String, Type>,
     arr_layouts: &mut crate::ssa::ArrLayouts,
     fn_sigs: &mut crate::ssa::FnSigs,
@@ -130,7 +130,8 @@ pub(crate) fn run(
     generic_fn_names: &HashSet<String>,
 ) -> Pass1 {
     let mut decl_indices: Vec<(usize, FuncId)> = Vec::new();
-    let mut fn_sig_ids: HashMap<FuncId, ssa::SigId> = HashMap::new();
+    let mut fn_sig_ids: crate::ssa::id_hash::HashMap<FuncId, ssa::SigId> =
+        crate::ssa::id_hash::HashMap::default();
     let mut fn_dflt_lits: HashMap<FuncId, Vec<Option<crate::ssa_lower_boxed_entry::DfltLit>>> =
         HashMap::new();
 
@@ -147,11 +148,12 @@ pub(crate) fn run(
     // argument whose type does not match the signature. Walks every Func currently in `module.funcs` —
     // since this runs before the user-decl pass, the only entries
     // are the Pass-0 intrinsics declared above.
+    let mut param_tys: Vec<Type> = Vec::new();
     for (idx, f) in module.funcs.iter().enumerate() {
         let fid = FuncId(idx as u32);
-        let param_tys: Vec<Type> = f.params.iter().map(|p| f.values[p.0 as usize].ty).collect();
-        let sig = intern_fn_sig(fn_sigs, param_tys, f.ret);
-        fn_sig_ids.insert(fid, sig);
+        param_tys.clear();
+        param_tys.extend(f.params.iter().map(|p| f.values[p.0 as usize].ty));
+        fn_sig_ids.insert(fid, fn_sigs.intern_slice(&param_tys, f.ret));
     }
     for (i, stmt) in ast.stmts.iter().enumerate() {
         if let Stmt::FnDecl {

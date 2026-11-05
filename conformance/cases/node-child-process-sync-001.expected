@@ -1,0 +1,23 @@
+3 null "out\n" "err\n"
+signal,status,output,pid,stdout,stderr number true 3 null
+"[a b]\n[ c ]\n"
+"foo|b r|\n"
+0 200000 200000 a b
+null SIGTERM ""
+0 null null ENOENT -2 spawnSync no-such-program-for-tr-test no-such-program-for-tr-test ["x"]
+Executable not found in $PATH: "no-such-program-for-tr-test"
+code,path,errno,syscall,spawnargs
+4 null Command failed: echo bad 1>&2; exit 4 "bad\n"
+null SIGTERM Command failed: /bin/sh -c kill -TERM $$
+HELLO STDIN
+100000
+3 hé 3 68c3a9 true
+abc
+before inherit
+from child
+after inherit 0 null [null,null,null]
+"/\n"
+ENOENT ENOENT: no such file or directory, posix_spawn '/bin/sh'
+code,path,syscall,errno,spawnargs
+set in the parent
+options in place of args

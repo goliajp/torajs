@@ -38,7 +38,7 @@
 //!   - `arr_fill(arr, val, start, end) -> Ptr`.
 //!   - `arr_copy_within(arr, target, start, end) -> Ptr`.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

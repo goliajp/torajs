@@ -27,7 +27,7 @@
 
 mod scan;
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::ExprId;
 use crate::ssa::{BinOp, FuncId, InstKind, Module, Operand, Terminator, Type};
@@ -223,7 +223,7 @@ pub(crate) fn try_split_part_length(
         None,
     );
     ctx.cur_block = lat;
-    scan::emit_latin1_length(ctx, base, len, slot);
+    scan::emit_latin1_length(ctx, base, len, slot, view.ws_table);
     ctx.f.set_term(ctx.cur_block, Terminator::Br(join));
 
     let part = ctx.f.append_inst(

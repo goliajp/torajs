@@ -10,8 +10,10 @@
 //!    sites only (see `consume`).
 //! 2. **Module global** (`Checker::globals`) — typed at declaration
 //!    site.
-//! 3. **Built-in namespace** — the [`NS_OBJECT_IDENTS`] table →
-//!    `Type::Object(name)`.
+//! 3. **Built-in namespace** — a [`crate::globals_table`] name whose
+//!    bare read is a namespace object → `Type::Object(name)`. `eval` /
+//!    `globalThis` are not: they type Any (runtime cells riding the any
+//!    lanes).
 //! 4. **Synthesized intrinsic fns** (`__torajs_*` family, plus the
 //!    `gc` alias registered beside them) — the
 //!    [`crate::check_type_of_ident_synth`] sibling; each name answers
@@ -22,58 +24,7 @@
 
 use crate::check::{Checker, Type};
 
-/// The builtin namespace-object idents — every arm was the identical
-/// `"X" => Ok(Type::Object("X"))` shape, collapsed to this table
-/// (per-name rationale lives in git history: RegExp / Function /
-/// Iterator grew their arms in their own RFCs). `eval` / `globalThis`
-/// are NOT here: they type Any (runtime cells riding the any lanes),
-/// not namespace objects.
-pub(crate) const NS_OBJECT_IDENTS: [&str; 42] = [
-    "console",
-    "Math",
-    "Object",
-    "Number",
-    "String",
-    "Boolean",
-    "JSON",
-    "Array",
-    "Reflect",
-    "Date",
-    "WeakRef",
-    "WeakMap",
-    "WeakSet",
-    "Map",
-    "Set",
-    "Symbol",
-    "BigInt",
-    "Promise",
-    "RegExp",
-    "Function",
-    "Iterator",
-    "Proxy",
-    "ArrayBuffer",
-    "DataView",
-    "FinalizationRegistry",
-    // RFC 20260823-typedarray-substrate 刀 2 — the eleven §23.2
-    // constructors, each also a namespace for its own statics.
-    "Int8Array",
-    "Uint8Array",
-    "Uint8ClampedArray",
-    "Int16Array",
-    "Uint16Array",
-    "Int32Array",
-    "Uint32Array",
-    "Float32Array",
-    "Float64Array",
-    "BigInt64Array",
-    "BigUint64Array",
-    "Float16Array",
-    "fs",
-    "fs_promises",
-    "process",
-    "Bun",
-    "performance",
-];
+pub(crate) mod host_names;
 
 pub(crate) fn check(
     checker: &mut Checker,
@@ -117,6 +68,9 @@ pub(crate) fn check(
     if checker.tdz_reads.contains(&eid) {
         return Ok(Type::Any);
     }
+    if let Some(e) = host_names::unavailable_error(name, ast, eid) {
+        return Err(e);
+    }
     if let Some(ns) = crate::modules::load_builtin::ns_object_ident(name) {
         return Ok(Type::Object(ns));
     }
@@ -127,6 +81,18 @@ pub(crate) fn check(
     // the literal arms below, which it shares no name with.
     if let Some(r) = crate::check_type_of_ident_synth::try_type(name) {
         return r;
+    }
+    if let Some(t) = crate::ssa_lower_call_class_synth::crypto::kernel_ty(name) {
+        return Ok(t);
+    }
+    if let Some(t) = crate::ssa_lower_call_class_synth::process_env::kernel_ty(name) {
+        return Ok(t);
+    }
+    if let Some(t) = crate::ssa_lower_call_class_synth::os::kernel_ty(name) {
+        return Ok(t);
+    }
+    if let Some(t) = crate::ssa_lower_call_class_synth::child_process::kernel_ty(name) {
+        return Ok(t);
     }
     match name {
         // §19.2.1 — the global `eval` as a VALUE (thisArg / arg /

@@ -5,7 +5,7 @@
 use torajs_codegen::isa::x86_64::Unsupported;
 use torajs_codegen::isa::{Complete, Isa, X86_64};
 use torajs_core::ssa::FuncId;
-use torajs_link::target::Target;
+use torajs_target::Target;
 
 use crate::cmd_build_lower::{Front, lower_to_ssa};
 
@@ -18,8 +18,9 @@ fn rejected(case: &str) -> Vec<String> {
     );
     let target = Target::parse("x86_64-unknown-linux-musl").unwrap();
     let facts = crate::target_cpu::facts(X86_64::FACTS, target, None).unwrap();
-    let conditions = crate::conditions_arg::with_defaults(&[]);
+    let conditions = crate::conditions_arg::with_defaults(target.profile(), &[]);
     let front = Front {
+        target: Some(target.spec()),
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Build { production: false }),
     };

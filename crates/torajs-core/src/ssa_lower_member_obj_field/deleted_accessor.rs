@@ -12,7 +12,7 @@
 //! accessor in the layout slot. The read here answers an owned `any`
 //! on each arm; the setter store and the spread copy use the same legs.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::ExprId;
 use crate::ast::named_prop_census::shadow_names::SlotKind;

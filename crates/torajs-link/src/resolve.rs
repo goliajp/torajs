@@ -24,7 +24,7 @@
 //! `vaddr` offsets that already match the displacements baked in
 //! here.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::id_hash::HashMap as IdHashMap;
@@ -165,7 +165,7 @@ pub enum NamedSlots {
 /// then the fn address aliases, then the sym table.
 struct Targets<'a> {
     /// the first fn of each name, the one a front-to-back scan finds
-    by_name: HashMap<&'a str, usize>,
+    by_name: IdHashMap<&'a str, usize>,
     fn_vaddrs: &'a [u64],
     sym_table: &'a dyn SymLookup,
 }
@@ -177,7 +177,7 @@ impl<'a> Targets<'a> {
         sym_table: &'a dyn SymLookup,
         slots: NamedSlots,
     ) -> Self {
-        let mut by_name = HashMap::with_capacity(funcs.len());
+        let mut by_name = IdHashMap::with_capacity_and_hasher(funcs.len(), Default::default());
         for (i, f) in funcs.iter().enumerate() {
             if slots == NamedSlots::All || !f.bytes.is_empty() {
                 by_name.entry(f.name.as_str()).or_insert(i);

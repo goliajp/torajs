@@ -13,6 +13,7 @@
 use super::Scan;
 use crate::ast::{BinOp, Expr, ExprId, Stmt, UnaryOp};
 use crate::check::Type;
+use crate::modules::load_builtin::is_process;
 use crate::ssa_lower_nullable_guard::{passed_through, spells_undef_with_generic_cell};
 
 /// The names some assignment anywhere writes, what the census proved
@@ -137,7 +138,7 @@ impl Scan<'_> {
                     if **inner == Type::String || spells_undef_with_generic_cell(inner)))
             || matches!(self.ast.get_expr(obj), Expr::Member { obj: inner, name }
                 if name == "env"
-                    && matches!(self.ast.get_expr(*inner), Expr::Ident(n) if n == "process"))
+                    && matches!(self.ast.get_expr(*inner), Expr::Ident(n) if is_process(n)))
     }
 
     /// An element read that can answer `undefined`: past the end of an

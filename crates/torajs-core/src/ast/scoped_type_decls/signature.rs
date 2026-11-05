@@ -45,12 +45,15 @@ impl Hoist {
 
     /// The type names of the body's scope, with every name the outside
     /// already declares (an outer nested declaration, a type
-    /// parameter, a top-level type) read as the outside's.
+    /// parameter, a top-level type) read as the outside's, and so the
+    /// defaults of a declaration the outside has in scope.
     fn signature_env(&self, outer: &Env, inner: &Env) -> Env {
         let mut sig = inner.clone();
         sig.names
             .retain(|n, _| !outer.tparams.contains_key(n) && !self.top.contains(n));
-        (sig.names).extend(outer.names.iter().map(|(k, v)| (k.clone(), v.clone())));
+        sig.names
+            .extend(outer.names.iter().map(|(k, v)| (k.clone(), v.clone())));
+        (sig.defaults).extend(outer.defaults.iter().map(|(k, v)| (k.clone(), v.clone())));
         sig.values = outer.values.clone();
         sig
     }

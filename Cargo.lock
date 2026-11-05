@@ -447,6 +447,7 @@ dependencies = [
  "torajs-rc",
  "torajs-rtlinked-macro",
  "torajs-runtime-image",
+ "torajs-target",
  "torajs-x86",
 ]
 
@@ -483,6 +484,7 @@ dependencies = [
  "torajs-regex",
  "torajs-resolve",
  "torajs-str",
+ "torajs-target",
  "torajs-ucd",
  "torajs-wtf8",
 ]
@@ -544,6 +546,7 @@ version = "0.1.0"
 dependencies = [
  "torajs-abi",
  "torajs-bench",
+ "torajs-syscall",
 ]
 
 [[package]]
@@ -584,6 +587,8 @@ dependencies = [
  "torajs-obj",
  "torajs-rtimage",
  "torajs-rtimage-test",
+ "torajs-syscall",
+ "torajs-target",
  "torajs-x86",
 ]
 
@@ -655,6 +660,9 @@ dependencies = [
 [[package]]
 name = "torajs-panic"
 version = "0.1.0"
+dependencies = [
+ "torajs-syscall",
+]
 
 [[package]]
 name = "torajs-panic-runtime"
@@ -667,6 +675,7 @@ dependencies = [
  "torajs-abi",
  "torajs-bench",
  "torajs-io",
+ "torajs-mem",
  "torajs-syscall",
 ]
 
@@ -740,6 +749,7 @@ version = "0.1.0"
 dependencies = [
  "torajs-link",
  "torajs-rtimage",
+ "torajs-target",
 ]
 
 [[package]]
@@ -813,6 +823,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-target"
+version = "0.1.0"
+
+[[package]]
 name = "torajs-test262"
 version = "0.1.0"
 
@@ -822,6 +836,7 @@ version = "0.1.0"
 dependencies = [
  "torajs-abi",
  "torajs-bench",
+ "torajs-mem",
 ]
 
 [[package]]

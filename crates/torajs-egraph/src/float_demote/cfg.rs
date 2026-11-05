@@ -76,13 +76,19 @@ pub(super) fn collect_value_blocks(
 }
 
 pub(crate) fn multi_def_values(func: &Function) -> HashSet<ValueId> {
-    let mut seen: HashSet<ValueId> = HashSet::default();
+    // by value id; a hand-built body may define an id past `values`
+    let mut seen = vec![false; func.values.len()];
     let mut multi: HashSet<ValueId> = HashSet::default();
     for block in &func.blocks {
         for inst in &block.insts {
-            if let Some(r) = inst.result
-                && !seen.insert(r)
-            {
+            let Some(r) = inst.result else {
+                continue;
+            };
+            let i = r.0 as usize;
+            if i >= seen.len() {
+                seen.resize(i + 1, false);
+            }
+            if std::mem::replace(&mut seen[i], true) {
                 multi.insert(r);
             }
         }

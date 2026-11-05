@@ -68,6 +68,12 @@ pub(crate) fn emit_versioned_header(ctx: &mut LowerCtx, sl: &SplitLoop) -> Split
         pbase,
     } = hoist_invariants(ctx, cur, *parent_op);
     let word = word::state(ctx, target);
+    let ws_table = ctx.f.append_inst(
+        cur,
+        InstKind::GlobalRef(crate::ssa::consts::LATIN1_TRIM_WS_SYM.to_string()),
+        Type::Ptr,
+        None,
+    );
     // Fast-arm loop state (mem2reg-liftable scalar slots).
     let pos_slot = ctx
         .f
@@ -181,6 +187,7 @@ pub(crate) fn emit_versioned_header(ctx: &mut LowerCtx, sl: &SplitLoop) -> Split
         off_slot,
         pbase,
         is_lat,
+        ws_table,
     }
 }
 

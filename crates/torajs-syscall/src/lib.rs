@@ -38,16 +38,18 @@
 #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
 pub mod sysno;
 
+// the linux tables compile on every host: the elf link reads them to
+// emit `_start` for a target other than the one it runs on
+pub mod sysno_linux_aarch64;
+pub mod sysno_linux_x86_64;
+
+mod sysno_linux_common;
+
 #[cfg(all(target_arch = "aarch64", target_os = "linux"))]
-#[path = "sysno_linux_aarch64.rs"]
-pub mod sysno;
+pub use sysno_linux_aarch64 as sysno;
 
 #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
-#[path = "sysno_linux_x86_64.rs"]
-pub mod sysno;
-
-#[cfg(target_os = "linux")]
-mod sysno_linux_common;
+pub use sysno_linux_x86_64 as sysno;
 
 #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
 pub mod arch_aarch64_macos;
@@ -86,7 +88,7 @@ use arch_x86_64_linux as arch;
     target_env = "musl",
     torajs_panic_runtime_active
 ))]
-pub mod libc_linux;
+pub mod std_platform_linux;
 
 #[cfg(all(
     any(
@@ -105,8 +107,20 @@ pub mod census;
 ))]
 pub mod extern_api;
 
+pub mod osinfo;
+
 pub mod rlimit;
 pub use rlimit::stack_limit;
+
+pub mod spawn;
+
+mod host;
+pub use host::{
+    DirNames, NoHttpClient, PLATFORM, ReadDir, atomic_wait, atomic_wake_one, capture_backtrace,
+    cwd, http_get, main_stack_size, monotonic_hz, monotonic_ticks, outermost_frame,
+    process_start_ms, readdir, release_pages_advice, reuse_pages_advice, self_exe_path,
+    write_backtrace,
+};
 
 pub mod safe;
 pub use safe::{

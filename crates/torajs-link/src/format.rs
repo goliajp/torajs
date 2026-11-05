@@ -14,7 +14,7 @@ pub use crate::member_record::{
 };
 
 use crate::link_config::LinkConfig;
-use crate::target::Isa;
+use torajs_target::Isa;
 
 /// Constants of an executable format that the layout and the writer
 /// read. A new format is a new type implementing this trait.

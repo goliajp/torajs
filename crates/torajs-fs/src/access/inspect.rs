@@ -101,7 +101,9 @@ pub unsafe extern "C" fn __torajs_fs_inspect_str(s: *const c_void) -> *mut c_voi
     let (payload, _, is_latin1) = unsafe { str_view(s as *const u8) };
     let units: Vec<u16> = match is_latin1 {
         true => payload.iter().map(|&b| b as u16).collect(),
-        false => (payload.as_chunks::<2>().0)
+        false => payload
+            .as_chunks::<2>()
+            .0
             .iter()
             .map(|&p| u16::from_le_bytes(p))
             .collect(),

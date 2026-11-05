@@ -48,7 +48,7 @@ pub(super) fn emit(
     func: &Function,
     inst: &Inst,
     alloc: &Assignment,
-    (fn_sigs, pops): (&[Vec<Type>], &[u32]),
+    (fn_sigs, pops): (&crate::compile::ParamTypes, &[u32]),
     site: u32,
 ) -> bool {
     let args: &[Operand] = match &inst.kind {
@@ -83,7 +83,7 @@ pub(super) fn emit(
     store_saves(code, &saves);
     match &inst.kind {
         InstKind::Call(f, args) => {
-            let param_types = fn_sigs.get(f.0 as usize).map(Vec::as_slice);
+            let param_types = fn_sigs.get(f.0 as usize);
             call_args::pass(code, (args, 0), alloc, param_types);
             match pops.get(f.0 as usize).copied().unwrap_or(0) {
                 0 => call_to(code, relocs, CallTarget::Func(*f)),

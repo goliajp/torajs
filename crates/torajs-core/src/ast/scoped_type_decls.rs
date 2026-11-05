@@ -49,18 +49,18 @@ fn hoist_scoped_type_decls(ast: &mut Ast) {
         top,
         hoisted: Vec::new(),
     };
-    let mut root = Env::default();
-    root.declare_defaults(ast, &[&stmts]);
-    h.list(ast, &mut stmts, &root);
+    let mut env = Env::default();
+    env.declare_defaults(ast, &[&stmts]);
+    h.list(ast, &mut stmts, &env);
     stmts.append(&mut h.hoisted);
-    if root.values.seen() {
+    if env.values.seen() {
         let values = type_query::Values::tracking().declare(
             &ast.exprs,
             &ast.async_fns,
             std::iter::once(&stmts[..]),
             &HashMap::new(),
         );
-        let mut env = root;
+        let mut env = Env::default();
         env.values = values;
         h.list(ast, &mut stmts, &env);
         stmts.append(&mut h.hoisted);
@@ -107,7 +107,7 @@ impl Hoist {
     }
 
     /// The type names `lists` declare, each given its unique name, and
-    /// the declarations they bring into scope for their defaults.
+    /// the declarations among them whose defaults come into scope.
     fn name_decls(&mut self, ast: &Ast, lists: &[&mut Vec<Stmt>], env: &Env) -> Env {
         let mut inner = env.clone();
         let waiting = waiting::waiting_decls(lists, env);

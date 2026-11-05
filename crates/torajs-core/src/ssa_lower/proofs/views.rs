@@ -13,7 +13,7 @@ use crate::ssa_lower_pass_0_5::generic_views::{GenericViews, Laid, class_ref};
 /// what its factory answers, `ret_of` reading a function's return type.
 pub(crate) fn row_layout<'a>(
     row: &str,
-    fn_table: &std::collections::HashMap<String, crate::ssa::FuncId>,
+    fn_table: &crate::ssa::id_hash::HashMap<String, crate::ssa::FuncId>,
     ret_of: impl Fn(crate::ssa::FuncId) -> Option<Type>,
     struct_layouts: &'a [Vec<(PropKey, Type)>],
 ) -> Option<&'a [(PropKey, Type)]> {
@@ -28,7 +28,7 @@ pub(crate) fn row_layout<'a>(
 pub(crate) fn row_sig<'s>(
     (ast, fn_table): (
         &crate::ast::Ast,
-        &std::collections::HashMap<String, crate::ssa::FuncId>,
+        &crate::ssa::id_hash::HashMap<String, crate::ssa::FuncId>,
     ),
     row: &str,
     m: &str,

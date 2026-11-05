@@ -1,0 +1,5 @@
+after once data true
+once data a true 0
+end
+after once readable false
+readable 1,2 false

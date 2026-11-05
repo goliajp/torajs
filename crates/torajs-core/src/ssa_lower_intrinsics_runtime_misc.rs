@@ -38,7 +38,7 @@
 //!   of main. Nothing else runs the job queue in place outside the
 //!   module body's awaits (`ssa_lower_fn::suspend::in_place`).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

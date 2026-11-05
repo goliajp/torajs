@@ -81,6 +81,8 @@ use crate::ssa::{BinOp as SsaBinOp, IPred, InstKind, Operand, Terminator, Type, 
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_stmt_for_of::bind_scoped_local;
 
+pub(crate) mod part_concat;
+
 const PARENT_HOLD: &str = "__split_parent";
 
 pub(crate) fn lower(ctx: &mut LowerCtx, var_name: &str, parent: ExprId, sep: ExprId, body: &Stmt) {
@@ -137,6 +139,9 @@ pub(crate) fn lower(ctx: &mut LowerCtx, var_name: &str, parent: ExprId, sep: Exp
         InstKind::Store(Operand::Value(sub_slot), Operand::Value(v_slot), 0),
     );
     bind_scoped_local(ctx, var_name, v_slot, Type::Substr, false, false, false);
+    // a plain slot: a capture-box mark under this name is another
+    // binding's, and would release `sub_slot` as a box at the close
+    ctx.boxed_noncopy_lets.remove(var_name);
 
     // Compile-time gate for the inline fast arm: 1-char Latin-1
     // literal separator AND a plain Str parent (a Substr parent's
@@ -268,6 +273,8 @@ pub(crate) struct SplitView {
     pub(crate) off_slot: ValueId,
     pub(crate) pbase: ValueId,
     pub(crate) is_lat: ValueId,
+    /// The Latin-1 trim table's address, taken once before the loop.
+    pub(crate) ws_table: ValueId,
 }
 
 /// The view whose loop variable `recv` names, if any: an identifier

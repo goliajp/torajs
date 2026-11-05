@@ -19,7 +19,7 @@
 //!   failure or non-regular file; consumed by `Bun.file(p).size` +
 //!   future `fs.statSync(p).size`)
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::{Ast, Expr};
 use crate::ssa::{FuncId, Module, Type};

@@ -154,8 +154,8 @@ pub(super) struct Bound<'a> {
     /// top-level fn names, and the declarations of each frame the walk
     /// is inside. A reference to one is not free.
     pub(super) names: Vec<String>,
-    /// The [`super::free_vars_globals::GLOBAL_NAMES`] an ENCLOSING
-    /// scope of the arrow rebinds. The walk skips a global name
+    /// The global names ([`super::free_vars_globals::is_global_name`])
+    /// an ENCLOSING scope of the arrow rebinds. The walk skips a global name
     /// (`console`, `fs`, `process`, …) instead of capturing it; a
     /// rebound one is the local, and must be captured like any other.
     pub(super) rebound_globals: &'a [String],

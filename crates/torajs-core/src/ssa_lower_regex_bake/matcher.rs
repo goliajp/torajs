@@ -34,9 +34,9 @@ pub(crate) fn matcher_key(pattern: &str, flags: &str, wide: bool) -> String {
 pub(crate) fn synthesize(
     ast: &Ast,
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
     fn_sigs: &mut crate::ssa::FnSigs,
-    fn_sig_ids: &mut HashMap<FuncId, crate::ssa::SigId>,
+    fn_sig_ids: &mut crate::ssa::id_hash::HashMap<FuncId, crate::ssa::SigId>,
 ) {
     let sig = intern_fn_sig(
         fn_sigs,

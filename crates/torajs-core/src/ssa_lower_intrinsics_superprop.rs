@@ -12,7 +12,7 @@
 //! `torajs-anyvalue::super_prop_call` for what the kernels owe the
 //! spec.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

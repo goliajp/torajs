@@ -9,8 +9,8 @@
 //! reads `init_b.<group>.<field>` directly in the `Intrinsics { ... }`
 //! literal.
 
+use crate::ssa::id_hash::HashMap;
 use crate::ssa::{FuncId, Module};
-use std::collections::HashMap;
 
 pub(crate) struct InitB {
     pub regex: crate::ssa_lower_intrinsics_regex::RegexIds,

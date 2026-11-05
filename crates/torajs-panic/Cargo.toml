@@ -19,7 +19,7 @@ workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
-# 0 Cargo deps — libc backtrace / fputs / exit / _NSGetExecutablePath
-# (macOS) / readlink (linux) are OS-level system symbols. We invoke
-# `atos` via libc system() the same way the C version does; a future
-# polish step may replace it with a Rust-native frame decoder.
+# the host's frame capture, executable path and backtrace report
+# (macOS `atos`, Linux raw PCs) come from torajs-syscall; libc write /
+# exit / strlen / strncmp are OS-level system symbols
+torajs-syscall = { path = "../torajs-syscall" }

@@ -1,0 +1,5 @@
+new go a 0 | new go b 0 | b | a
+new one a 0
+new Symbol(tag) b 0 1
+x a 1 | y a 0 | x b 0
+[ "removeListener" ]

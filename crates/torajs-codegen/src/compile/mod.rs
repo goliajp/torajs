@@ -52,6 +52,7 @@ use crate::regalloc::Assignment;
 use crate::reloc::Reloc;
 
 pub use cell::CellOps;
+pub(crate) use in_module::ParamTypes;
 #[cfg(test)]
 pub(crate) use in_module::compile_function_at;
 pub(crate) use in_module::compile_function_at_with_loops;
