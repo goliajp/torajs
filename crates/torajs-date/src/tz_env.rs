@@ -376,7 +376,7 @@ mod tests {
             match zone_named(v.as_bytes()) {
                 EnvZone::File(got, path) => {
                     assert_eq!(got, id, "{v}");
-                    let tz = crate::tz::read_file(path).and_then(|b| crate::tz::parse_tzif(&b));
+                    let tz = crate::tz::read_file(path).and_then(|b| crate::tzif::parse_tzif(&b));
                     assert_eq!(tz.expect("tzif").utoff_at(0), 32400, "{v}");
                 }
                 _ => panic!("{v} did not resolve to a zone file"),

@@ -35,6 +35,7 @@ pub mod tm;
 pub mod tz;
 pub mod tz_env;
 pub mod tz_names;
+pub mod tzif;
 
 use core::ffi::c_void;
 
