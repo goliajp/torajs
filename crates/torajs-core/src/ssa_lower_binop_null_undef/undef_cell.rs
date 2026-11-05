@@ -71,8 +71,11 @@ pub(crate) fn undef_box_cell(
 /// that unboxed to `raw`. The unbox kernel answers 0 for both `null` and
 /// `undefined`; a slot that spells `undefined` with an undefined cell
 /// takes that cell for the `undefined` box, as a typed call passing
-/// `undefined` does, so `x === undefined` and a default's guard in the
-/// body still see it. Branchless, in `b`.
+/// `undefined` does, so `x === undefined`, `typeof` and a default's
+/// guard in the body still see it. That holds whatever the parameter's
+/// annotation admits: no annotation is checked at the `any` boundary,
+/// and the body's member reads, calls and iteration throw on the cell
+/// as they do on `null`. Branchless, in `b`.
 pub(crate) fn undef_or_raw(
     f: &mut Function,
     b: BlockId,
