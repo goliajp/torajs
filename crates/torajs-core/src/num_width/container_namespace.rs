@@ -1,6 +1,7 @@
 //! Member calls on a builtin namespace receiver (`Promise.*`,
 //! `Array.from`, `Object.defineProperty`, `Object.assign`,
-//! `Reflect.set` / `Reflect.deleteProperty`): the receiver is no
+//! `Reflect.set` / `Reflect.deleteProperty`,
+//! `Array.prototype.<m>.call`): the receiver is no
 //! container, so each wires its own edges. Also the value properties
 //! of `Math` and `Number`, which no container lattice holds. Split from
 //! `container_methods.rs` (file-size limit).
@@ -74,22 +75,11 @@ impl<'a> Analysis<'a> {
             && self.resolve(ns, scope).is_none()
             && matches!(name, "set" | "deleteProperty")
         {
-            if let Some(a0) = args.first()
-                && let Some(rk) = self.container_key_of(*a0, scope)
-            {
-                self.mark_containerish(rk);
-                let ek = self.keys.elem(rk);
-                if name == "deleteProperty" {
-                    self.add_container_constraint(ek, super::magnitude::f64_flow());
-                } else if let Some(v) = args.get(2).copied() {
-                    let w = self.flow(v, scope);
-                    self.add_container_constraint(ek, w);
-                    if let Some(vk) = self.container_key_of(v, scope) {
-                        self.nested_unions.push((ek, vk));
-                    }
-                }
-            }
+            self.reflect_write(name, args, scope);
             return true;
+        }
+        if name == "call" {
+            self.array_proto_call(obj, args, scope);
         }
         if let Expr::Ident(ns) = self.ast.get_expr(obj)
             && ns == "Object"
@@ -100,6 +90,79 @@ impl<'a> Analysis<'a> {
             return true;
         }
         false
+    }
+
+    /// `Reflect.set(t, k, v)` / `Reflect.deleteProperty(t, k)` on the
+    /// container `t`.
+    fn reflect_write(&mut self, name: &str, args: &[ExprId], scope: &Scope) {
+        let Some(&a0) = args.first() else {
+            return;
+        };
+        let Some(rk) = self.container_key_of(a0, scope) else {
+            return;
+        };
+        self.mark_containerish(rk);
+        let ek = self.keys.elem(rk);
+        if name == "deleteProperty" {
+            self.add_container_constraint(ek, super::magnitude::f64_flow());
+        } else if let Some(v) = args.get(2).copied() {
+            self.any_elem_escape(a0, rk, v);
+            let w = self.flow(v, scope);
+            self.add_container_constraint(ek, w);
+            if let Some(vk) = self.container_key_of(v, scope) {
+                self.nested_unions.push((ek, vk));
+            }
+        }
+    }
+
+    /// `Array.prototype.<m>.call(a, ...items)` runs `m` on `a` with the
+    /// items as its arguments, so an `any` item it stores into `a`
+    /// writes `a` as `a.<m>(...items)` does.
+    fn array_proto_call(&mut self, callee_obj: ExprId, args: &[ExprId], scope: &Scope) {
+        let Expr::Member {
+            obj: proto,
+            name: m,
+        } = self.ast.get_expr(callee_obj)
+        else {
+            return;
+        };
+        let Expr::Member { obj: ns, name: p } = self.ast.get_expr(*proto) else {
+            return;
+        };
+        if p != "prototype"
+            || !matches!(self.ast.get_expr(*ns), Expr::Ident(n) if n == "Array")
+            || self.resolve("Array", scope).is_some()
+        {
+            return;
+        }
+        let m = m.clone();
+        let Some((&a0, items)) = args.split_first() else {
+            return;
+        };
+        let items = match m.as_str() {
+            "push" | "unshift" => items,
+            "fill" => &items[..items.len().min(1)],
+            "splice" => items.get(2..).unwrap_or(&[]),
+            _ => &[],
+        };
+        let Some(rk) = self.container_key_of(a0, scope) else {
+            return;
+        };
+        // an item of another kind than `a`'s elements (`"x"` into a
+        // `number[]`) is a store no typed lane holds either
+        let elem = match self.expr_types.get(&a0) {
+            Some(crate::check::Type::Array(el)) => Some((**el).clone()),
+            _ => None,
+        };
+        for &a in items {
+            self.any_arg_write(&m, a0, rk, a, scope);
+            if let Some(el) = &elem
+                && self.expr_types.get(&a).is_some_and(|t| t != el)
+                && !self.is_idle(a)
+            {
+                self.escape_only_seeds.push(rk);
+            }
+        }
     }
 
     /// §20.1.2.1 `Object.assign(target, ...sources)` reads each own
