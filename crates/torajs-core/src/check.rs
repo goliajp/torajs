@@ -18,6 +18,7 @@ pub(crate) mod face_slots;
 mod flow_join;
 #[cfg(test)]
 mod flow_tests;
+mod member_type;
 mod narrows;
 mod null_narrow;
 mod process_on;
