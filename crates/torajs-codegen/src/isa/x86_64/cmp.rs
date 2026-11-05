@@ -47,8 +47,22 @@ pub(super) fn fp_binop(
         _ => (divsd_xx, divsd_xm),
     };
     let (dst, spill) = def_xmm(alloc, r);
-    let rn = xmm_in(code, lhs, FLHS, LHS, alloc);
-    let src = fp_src(code, rhs, alloc);
+    let mut rn = xmm_in(code, lhs, FLHS, LHS, alloc);
+    let mut src = fp_src(code, rhs, alloc);
+    // a result in the right operand's register would be overwritten by
+    // the move: an add or a multiply swaps the operands, a subtract or a
+    // divide reads the right one from scratch
+    if let Src::X(rm) = src
+        && rm == dst
+        && rn != dst
+    {
+        if matches!(op, BinOp::FAdd | BinOp::FMul) {
+            (rn, src) = (rm, Src::X(rn));
+        } else {
+            put(code, movapd_xx(FRHS, rm));
+            src = Src::X(FRHS);
+        }
+    }
     movapd_if(code, dst, rn);
     put(
         code,

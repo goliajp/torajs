@@ -5,17 +5,31 @@
 //! -triple=x86_64`, Intel syntax) assembles the same text into,
 //! written out literally.
 
-use torajs_core::ssa::{IPred, InstKind, Operand, Type};
-use torajs_x86::{Cond, Gpr as X, cmp_rr, movzx8_rr, setcc8_r, test_rr};
+use torajs_core::ssa::{BinOp, IPred, InstKind, Operand, Type};
+use torajs_x86::{
+    Cond, Gpr as X, Xmm, add_rr, addsd_xx, cmp_rr, imul_rr, mov_rr, movapd_xx, movzx8_rr, setcc8_r,
+    sub_rr, subsd_xx, test_rr,
+};
 
 use super::tests::{check, one, v};
-use crate::reg::{Gpr, Reg};
+use crate::reg::{Fpr, Gpr, Reg};
 
 const I: Type = Type::I64;
+const F: Type = Type::F64;
 const B: Type = Type::Bool;
 
 fn g(r: Gpr) -> Reg {
     Reg::Gpr(r)
+}
+
+fn f(r: Fpr) -> Reg {
+    Reg::Fpr(r)
+}
+
+/// `v2 = v0 op v1`, each of type `ty`, under `homes`.
+fn bin(ty: Type, op: BinOp, homes: &[(u32, Reg)]) -> Vec<u8> {
+    let kind = InstKind::BinOp(op, v(0), v(1));
+    one(&[ty, ty, ty], kind, homes, &[]).expect("covered")
 }
 
 fn icmp(p: IPred, a: Operand, b: Operand, homes: &[(u32, Reg)]) -> Vec<u8> {
@@ -68,6 +82,52 @@ fn a_compare_into_its_right_operand_widens_after_setcc() {
         &want,
         &[
             0x4C, 0x39, 0xC7, 0x41, 0x0F, 0x94, 0xC0, 0x45, 0x0F, 0xB6, 0xC0,
+        ],
+    );
+}
+
+#[test]
+fn a_commuting_operation_into_its_right_operand_swaps_the_operands() {
+    let homes = [(0, g(Gpr::RDI)), (1, g(Gpr::R8)), (2, g(Gpr::R8))];
+    let got = bin(I, BinOp::Add, &homes);
+    check(&got, &[add_rr(X::R8, X::Rdi)], &[0x49, 0x01, 0xF8]);
+    let got = bin(I, BinOp::Mul, &homes);
+    check(&got, &[imul_rr(X::R8, X::Rdi)], &[0x4C, 0x0F, 0xAF, 0xC7]);
+    let homes = [(0, f(Fpr::XMM1)), (1, f(Fpr::XMM2)), (2, f(Fpr::XMM2))];
+    let got = bin(F, BinOp::FAdd, &homes);
+    check(
+        &got,
+        &[addsd_xx(Xmm::Xmm2, Xmm::Xmm1)],
+        &[0xF2, 0x0F, 0x58, 0xD1],
+    );
+}
+
+#[test]
+fn a_subtraction_into_its_right_operand_reads_it_from_scratch() {
+    let homes = [(0, g(Gpr::RDI)), (1, g(Gpr::R8)), (2, g(Gpr::R8))];
+    let got = bin(I, BinOp::Sub, &homes);
+    let want = [
+        mov_rr(X::Rcx, X::R8),
+        mov_rr(X::R8, X::Rdi),
+        sub_rr(X::R8, X::Rcx),
+    ];
+    check(
+        &got,
+        &want,
+        &[0x4C, 0x89, 0xC1, 0x49, 0x89, 0xF8, 0x49, 0x29, 0xC8],
+    );
+    let homes = [(0, f(Fpr::XMM1)), (1, f(Fpr::XMM2)), (2, f(Fpr::XMM2))];
+    let got = bin(F, BinOp::FSub, &homes);
+    let want = [
+        movapd_xx(Xmm::Xmm14, Xmm::Xmm2),
+        movapd_xx(Xmm::Xmm2, Xmm::Xmm1),
+        subsd_xx(Xmm::Xmm2, Xmm::Xmm14),
+    ];
+    check(
+        &got,
+        &want,
+        &[
+            0x66, 0x44, 0x0F, 0x28, 0xF2, 0x66, 0x0F, 0x28, 0xD1, 0xF2, 0x41, 0x0F, 0x5C, 0xD6,
         ],
     );
 }
