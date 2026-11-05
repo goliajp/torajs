@@ -14,7 +14,7 @@
 //! keeps it; the class the factory builds then takes a hidden binding
 //! name.
 
-use super::{Ast, Expr, Stmt, toplevel_binds};
+use super::super::{Ast, Expr, Stmt, toplevel_binds};
 
 pub(super) const NAME: &str = "DOMException";
 /// The binding the class takes when the program declares the name.
@@ -132,14 +132,14 @@ pub(super) fn inject(ast: &mut Ast) {
         src.push_str(&FACTORY_SRC.replace("$C", class));
     }
     if !own {
-        src = super::injected_globals::with_global_property(ast, &src, NAME);
+        src = super::with_global_property(ast, &src, NAME);
     }
     let tokens = crate::lexer::tokenize(&src).expect("DOMException lex");
     let expr_base = ast.exprs.len();
     let type_ann_base = ast.type_ann_spans.len();
-    let spelled = super::injected_globals::program_spells_declare(ast);
+    let spelled = super::program_spells_declare(ast);
     let offset = crate::parser::parse_into(&src, &tokens, ast).expect("DOMException parse");
-    super::injected_globals::unrecord_declare(ast, spelled);
+    super::unrecord_declare(ast, spelled);
     // the parsed spans index this source, not the program's: they take
     // the (0,0) "no user source" sentinel
     let sentinel = crate::lexer::Span { start: 0, end: 0 };
@@ -172,8 +172,9 @@ fn class_src() -> String {
 
 /// Some read of `DOMException` resolves past every scope of the program.
 fn read_free(ast: &Ast) -> bool {
-    super::injected_globals::reads_through_global_object(ast, NAME)
-        || (super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter()).any(|n| n == NAME)
+    super::reads_through_global_object(ast, NAME)
+        || (super::super::free_vars::free_vars_of_body(ast, &[], &ast.stmts).iter())
+            .any(|n| n == NAME)
 }
 
 /// Some class declaration anywhere in the program is named
@@ -186,7 +187,7 @@ fn declares_class(ast: &Ast) -> bool {
         _ => None,
     });
     for s in ast.stmts.iter().chain(arrow_bodies.flatten()) {
-        super::hoist_nested_classes_census::count_class_decl_names(s, &mut counts);
+        super::super::hoist_nested_classes_census::count_class_decl_names(s, &mut counts);
     }
     counts.contains_key(NAME)
 }
