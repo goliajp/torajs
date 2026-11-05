@@ -31,6 +31,8 @@ use torajs_core::ast::PropKey;
 use torajs_core::ssa::{ClassLayoutMeta, InstKind, Module, Type};
 use torajs_link::format::ObjectFormat;
 
+use crate::cmd_build_glue::Glue;
+
 /// Calls after which some prototype may be reachable without any
 /// instance escaping in a way the walk follows: the class registry's
 /// readers, class evaluation units, the global object and eval, and
@@ -96,7 +98,7 @@ const TWIN_REJECT_SYM: &str = "__torajs.twin_stripped";
 /// lands on a stub that throws the named TypeError, where a 0 would
 /// run the mono body over the foreign receiver's layout. The stub is
 /// appended to `funcs` once, when some row needs it.
-pub(crate) fn twin_replacements<F: ObjectFormat>(
+pub(crate) fn twin_replacements<F: ObjectFormat, I: Glue>(
     module: &Module,
     funcs: &mut Vec<CompiledFunction>,
 ) -> Vec<Option<u32>> {
@@ -105,11 +107,11 @@ pub(crate) fn twin_replacements<F: ObjectFormat>(
     } else {
         twin_rows_kept(module)
     };
-    replacements::<F>(&kept, funcs)
+    replacements::<F, I>(&kept, funcs)
 }
 
 /// [`twin_replacements`] for a decided `kept`.
-pub(crate) fn replacements<F: ObjectFormat>(
+pub(crate) fn replacements<F: ObjectFormat, I: Glue>(
     kept: &[bool],
     funcs: &mut Vec<CompiledFunction>,
 ) -> Vec<Option<u32>> {
@@ -117,7 +119,8 @@ pub(crate) fn replacements<F: ObjectFormat>(
         return vec![None; kept.len()];
     }
     let stub = funcs.len() as u32;
-    let (bytes, relocs) = crate::cmd_build_dispatch_stubs::reject_stub_body::<F>(TWIN_REJECT_FAM);
+    let (bytes, relocs) =
+        crate::cmd_build_dispatch_stubs::reject_stub_body::<F, I>(TWIN_REJECT_FAM);
     funcs.push(CompiledFunction {
         name: TWIN_REJECT_SYM.into(),
         bytes,

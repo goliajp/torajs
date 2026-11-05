@@ -25,6 +25,8 @@ use torajs_link::link_config::{
     UserStringEntry, UserStringKind, UserVtableEntry,
 };
 
+use crate::cmd_build_glue::Glue;
+
 /// One entry per literal. The Str cell (`__torajs_str_lit_<i>`) is
 /// header + payload; the raw-byte readers' `__torajs_str_dyn_<i>` is
 /// registered as an alias of that payload rather than emitted as a
@@ -138,11 +140,11 @@ pub(crate) fn build_data_globals(ssa_module: &Module) -> Vec<UserDataGlobalEntry
 ///
 /// A row whose twin column the judgment drops points it at a reject
 /// stub appended to `funcs` ([`crate::cmd_build_twin_rows`]).
-pub(crate) fn build_class_layout_entries<F: ObjectFormat>(
+pub(crate) fn build_class_layout_entries<F: ObjectFormat, I: Glue>(
     ssa_module: &Module,
     funcs: &mut Vec<CompiledFunction>,
 ) -> Vec<UserClassLayoutEntry> {
-    let twins = crate::cmd_build_twin_rows::twin_replacements::<F>(ssa_module, funcs);
+    let twins = crate::cmd_build_twin_rows::twin_replacements::<F, I>(ssa_module, funcs);
     ssa_module
         .class_layouts
         .iter()

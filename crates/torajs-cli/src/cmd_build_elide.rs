@@ -148,13 +148,11 @@ use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_link::format::{names_macho, respell_all, respell_macho};
 use torajs_link::link_config::{CallReplacement, ElidableSite, Guard, GuardedStub, SiteShape};
 
+use crate::cmd_build_glue::Glue;
 use crate::cmd_build_synthesize::USER_MAIN_SYM;
 
 mod symbol_stubs;
 use symbol_stubs::{SYMBOL_STUBS, ZERO_STUBS};
-
-/// `ret` (x30).
-const RET: u32 = 0xD65F_03C0;
 
 /// What feeds a drain: a member (by prefix, less its entry points
 /// that cannot feed it) or the one symbol that can, in Mach-O's spelling.
@@ -265,11 +263,11 @@ fn adapter_mint_sites(p: &str, funcs: &[CompiledFunction]) -> Vec<ElidableSite> 
 /// The stubs every `tr build` offers the link judgment: the weak
 /// hook (`ret`, member-guarded on `torajs_weak-` ignoring itself)
 /// and the symbol-guarded exotic slow paths.
-pub(crate) fn guarded_stubs(p: &str) -> Vec<GuardedStub> {
+pub(crate) fn guarded_stubs<I: Glue>(p: &str) -> Vec<GuardedStub> {
     let weak_hook = "___torajs_weakref_target_dying";
     let mut out = vec![GuardedStub {
         sym: respell_macho(p, weak_hook),
-        bytes: RET.to_le_bytes().to_vec(),
+        bytes: I::RETURN.to_vec(),
         relocs: Vec::new(),
         guard: guard(p, "torajs_weak-", &[weak_hook]),
     }];
@@ -282,7 +280,7 @@ pub(crate) fn guarded_stubs(p: &str) -> Vec<GuardedStub> {
     };
     out.extend(SYMBOL_STUBS.iter().map(|(sym, writers, fam_id)| {
         let ptr = PTR_RETURNING.contains(sym);
-        let (bytes, relocs) = crate::cmd_build_dispatch_stubs::reject_stub_in(p, *fam_id, ptr);
+        let (bytes, relocs) = crate::cmd_build_dispatch_stubs::reject_stub_in::<I>(p, *fam_id, ptr);
         GuardedStub {
             sym: respell_macho(p, sym),
             bytes,
@@ -292,7 +290,7 @@ pub(crate) fn guarded_stubs(p: &str) -> Vec<GuardedStub> {
     }));
     out.extend(ZERO_STUBS.iter().map(|(sym, entries)| GuardedStub {
         sym: respell_macho(p, sym),
-        bytes: torajs_link::isa_arm64::ANSWER_ZERO_STUB.to_vec(),
+        bytes: I::ANSWER_ZERO.to_vec(),
         relocs: Vec::new(),
         guard: guard_of(sym, entries),
     }));
@@ -310,7 +308,11 @@ const PTR_RETURNING: [&str; 2] = [
 mod tests {
     use super::*;
     use torajs_codegen::frame::FrameLayout;
+    use torajs_codegen::isa::Arm64;
     use torajs_codegen::reloc::Reloc;
+
+    /// `ret` (x30).
+    const RET: u32 = 0xD65F_03C0;
 
     fn f(name: &str, callees: &[&str]) -> CompiledFunction {
         CompiledFunction {
@@ -455,8 +457,8 @@ mod tests {
             ],
             "a Mach-O spelled call is no ELF drain"
         );
-        let stubs = guarded_stubs("");
-        assert_eq!(stubs.len(), guarded_stubs("_").len());
+        let stubs = guarded_stubs::<Arm64>("");
+        assert_eq!(stubs.len(), guarded_stubs::<Arm64>("_").len());
         assert_eq!(stubs[0].sym, "__torajs_weakref_target_dying");
         let Guard::Member { ignore, .. } = &stubs[0].guard else {
             panic!("weak hook is member-guarded");
@@ -475,7 +477,7 @@ mod tests {
 
     #[test]
     fn weak_hook_stub_ignores_only_itself() {
-        let stubs = guarded_stubs("_");
+        let stubs = guarded_stubs::<Arm64>("_");
         assert_eq!(stubs[0].sym, "___torajs_weakref_target_dying");
         assert_eq!(stubs[0].bytes, RET.to_le_bytes());
         assert!(stubs[0].relocs.is_empty());
@@ -488,7 +490,7 @@ mod tests {
 
     #[test]
     fn exotic_slow_path_stubs_are_symbol_guarded_loud_rejects() {
-        let stubs = guarded_stubs("_");
+        let stubs = guarded_stubs::<Arm64>("_");
         assert_eq!(stubs.len(), 23);
         let result_thenable = &stubs[22];
         assert_eq!(

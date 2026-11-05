@@ -8,6 +8,7 @@
 
 use std::process::ExitCode;
 
+use crate::cmd_build_glue::Glue;
 use crate::cmd_build_link_config::build_link_config;
 use torajs_codegen::isa::{self, Arm64, Isa as _};
 use torajs_core::ssa::TargetFacts;
@@ -174,7 +175,7 @@ fn print_help() {
 
 /// `out`: the output path, whether to keep the runtime's symbols, and
 /// the runtime image.
-fn build<F: ObjectFormat, I: isa::Complete>(
+fn build<F: ObjectFormat, I: isa::Complete + Glue>(
     format: F,
     input: &str,
     (output, no_strip, image): (&str, bool, &'static [u8]),
