@@ -1,0 +1,10 @@
+rhs decl
+during decl ReferenceError
+rhs expr
+during expr ReferenceError
+during update ReferenceError
+after update TypeError
+after destructure TypeError
+rhs add
+after add TypeError
+after or ok
