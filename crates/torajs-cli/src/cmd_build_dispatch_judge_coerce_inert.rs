@@ -177,7 +177,7 @@ regex_subclass_super regex_subclass_super_flags regex_test regex_to_string \
 regexp_drop_if_coerced regexp_escape_any regexp_from_any register_native_error script_preflight \
 set_create set_difference set_intersection set_is_disjoint_from set_is_subset_of \
 set_is_superset_of set_print_outer set_relation_setlike set_setop_setlike set_subclass_alloc \
-set_subclass_super set_symmetric_difference set_union split_iter_init split_iter_next str_alloc \
+set_subclass_super set_symmetric_difference set_union split_iter_init split_iter_next split_part_concat_lit str_alloc \
 str_alloc_capacity str_anchor str_append str_append_lit str_append_substr str_at str_big \
 str_blink str_bold str_char_at str_char_code_at str_code_point_at str_concat str_concat_f64 \
 str_concat_i64 str_concat_lit str_drop str_ends_with str_ends_with_from str_entries str_eq \
