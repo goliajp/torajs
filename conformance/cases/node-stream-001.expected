@@ -1,0 +1,8 @@
+sink before error 0,0,0 close 0,0,0
+sink done undefined ab
+sink after error 3,4,3 close 3,5,4
+sink end/finish 2 3 2
+readable done undefined
+readable after error 3,4,0 close 3,5,2
+readable end/finish 2 3 0
+finished cb undefined 1 1 1

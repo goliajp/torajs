@@ -1,0 +1,70 @@
+true function
+function nodeStyle 2 true
+false true
+true symbol
+asyncDoubleCallbackified 2
+Rex makes a sound true true
+TypeError ERR_INVALID_ARG_TYPE The "superCtor" argument must be of type function. Received null
+TypeError ERR_INVALID_ARG_TYPE The "original" argument must be of type function. Received type number (5)
+3 7
+true false true
+true false false
+isDate 100000000000000000000
+isRegExp 010000000000000000000
+isMap 001000000000000000000
+isSet 000100000000000000000
+isWeakMap 000010000000000000000
+isWeakSet 000001000000000000000
+isPromise 000000100000000000000
+isNativeError 000000010000000000000
+isTypedArray 000000001100000000000
+isUint8Array 000000001000000000000
+isArrayBuffer 000000000010000000000
+isAnyArrayBuffer 000000000010000000000
+isDataView 000000000001000000000
+isArrayBufferView 000000001101000000000
+isAsyncFunction 000000000000100000000
+isGeneratorFunction 000000000000010000000
+isBoxedPrimitive 000000000000001100000
+isNumberObject 000000000000001000000
+isStringObject 000000000000000100000
+true false true true
+true true false false
+false true false
+true true true true
+false false true false
+true false false true
+"red plain bold"
+{
+  a: 1
+} and s
+ERR_INVALID_ARG_TYPE The "inspectOptions" argument must be of type object. Received null
+basic verbose=true name="bob" tag=["a","b"] []  true
+group verbose=true level=[true,true] name="x" []  true
+inline-short name="Zed" tag=["q"] []  true
+positional verbose=true name="anon" ["file.txt"]  true
+no-positional TypeError ERR_PARSE_ARGS_UNEXPECTED_POSITIONAL "Unexpected argument 'file.txt'. This command does not take positional arguments"
+terminator verbose=true name="anon" ["-n","x"]  true
+unknown TypeError ERR_PARSE_ARGS_UNKNOWN_OPTION "Unknown option '--nope'"
+unknown-pos TypeError ERR_PARSE_ARGS_UNKNOWN_OPTION "Unknown option '--nope'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--nope\""
+missing TypeError ERR_PARSE_ARGS_INVALID_OPTION_VALUE "Option '-n, --name <value>' argument missing"
+bool-arg TypeError ERR_PARSE_ARGS_INVALID_OPTION_VALUE "Option '-v, --verbose' does not take an argument"
+ambiguous TypeError ERR_PARSE_ARGS_INVALID_OPTION_VALUE "Option '--name' argument is ambiguous.\nDid you forget to specify the option argument for '--name'?\nTo specify an option argument starting with a dash use '--name=-XYZ'."
+ambiguous-short TypeError ERR_PARSE_ARGS_INVALID_OPTION_VALUE "Option '-n' argument is ambiguous.\nDid you forget to specify the option argument for '-n'?\nTo specify an option argument starting with a dash use '--name=-XYZ' or '-n-XYZ'."
+loose anything=true q=true k="v" ["pos"]  true
+tokens verbose=true name="n" ["p","q"] [{"kind":"option","name":"verbose","rawName":"-v","index":0},{"kind":"option","name":"name","rawName":"--name","index":1,"value":"n","inlineValue":true},{"kind":"positional","index":2,"value":"p"},{"kind":"option-terminator","index":3},{"kind":"positional","index":4,"value":"q"}] true
+negative color=false verbose=true name="anon" []  true
+negative-bad TypeError ERR_PARSE_ARGS_UNKNOWN_OPTION "Unknown option '--no-name'"
+bad-type TypeError ERR_INVALID_ARG_TYPE 
+bad-short TypeError ERR_INVALID_ARG_VALUE 
+bad-default TypeError ERR_INVALID_ARG_TYPE 
+bad-default-multi TypeError ERR_INVALID_ARG_TYPE 
+bad-args TypeError ERR_INVALID_ARG_TYPE 
+bad-strict TypeError ERR_INVALID_ARG_TYPE 
+defaults-multi x=["a","b"] []  true
+late catch late
+promisified 42
+promisified err RangeError negative
+callbackified null 10
+callbackified err neg undefined
+falsy ERR_FALSY_VALUE_REJECTION null

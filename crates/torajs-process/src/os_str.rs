@@ -12,10 +12,15 @@ use torajs_mem::strlen;
 /// copied byte for byte; anything above ASCII is decoded, so `"é"` is
 /// one code unit, not the two-unit `"Ã©"`. Called once per string a
 /// program asks the OS for, so it is one out-of-line copy compiled for
-/// size rather than a scan inlined into every caller.
+/// size rather than a scan inlined into every caller. The `os` and
+/// `child_process` runtimes call this same copy, which every program
+/// links with the argv entry.
+///
+/// # Safety
+/// The string runtime must be usable.
 #[inline(never)]
 #[optimize(size)]
-pub(crate) unsafe fn alloc_str(payload: &[u8]) -> *mut u8 {
+pub unsafe fn alloc_str(payload: &[u8]) -> *mut u8 {
     if payload.iter().any(|b| *b >= 0x80) {
         return unsafe { alloc_str_utf8(payload) };
     }

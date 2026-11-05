@@ -1,0 +1,11 @@
+a0 r false true 0 w true false false destroyed false
+a write x
+b0 r true false 0 w false true true destroyed false
+a finish
+b data y
+b write cb ERR_STREAM_WRITE_AFTER_END
+b error ERR_STREAM_WRITE_AFTER_END
+b close
+b1 r false false 0 w false true true destroyed true
+a close
+a1 r false true 0 w false true true destroyed true

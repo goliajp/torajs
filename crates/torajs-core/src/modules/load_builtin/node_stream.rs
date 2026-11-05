@@ -4,8 +4,8 @@
 //! kind. Written in TypeScript over `node:events` and compiled with
 //! the program that imports it; [`super::node_stream_chunk`],
 //! [`super::node_stream_readable`],
-//! [`super::node_stream_writable`] and [`super::node_stream_util`]
-//! hold the rest of the module.
+//! [`super::node_stream_writable`], [`super::node_stream_transform`]
+//! and [`super::node_stream_util`] hold the rest of the module.
 //!
 //! Chunks are strings, `Uint8Array`s or (in object mode) any value; a
 //! byte stream refuses any other chunk. A Readable without an encoding
