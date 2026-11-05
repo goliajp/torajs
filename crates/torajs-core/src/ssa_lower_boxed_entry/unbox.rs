@@ -278,16 +278,65 @@ pub(super) fn unbox_args(
                 if let Operand::Value(av_id) = av {
                     settle_temps.push((av_id, raw));
                 }
-                Operand::Value(f.append_inst(
-                    entry,
-                    InstKind::IntToPtr(Operand::Value(raw)),
-                    Type::Ptr,
-                    None,
-                ))
+                let word = undef_as_cell(f, entry, *pty, av, raw);
+                Operand::Value(f.append_inst(entry, InstKind::IntToPtr(word), Type::Ptr, None))
             }
         };
         args.push(arg);
     }
+}
+
+/// The pointer word of a slot of type `pty` for an argument `av` that
+/// unboxed to `raw`. The kernel answers 0 for both `null` and
+/// `undefined`; a slot that spells `undefined` with its undefined cell
+/// (`F | null | undefined`, an optional array) takes that cell for an
+/// `undefined` argument, as a typed call passing `undefined` does, so
+/// `x === undefined` and a default's guard in the body still see it.
+fn undef_as_cell(
+    f: &mut ssa::Function,
+    entry: ssa::BlockId,
+    pty: Type,
+    av: Operand,
+    raw: ssa::ValueId,
+) -> Operand {
+    use crate::ssa::{BinOp as SsaBinOp, IPred};
+    let Some(sym) = crate::ssa_lower_binop_null_undef::undef_cell_sym(pty) else {
+        return Operand::Value(raw);
+    };
+    let bits = f.append_inst(entry, InstKind::PtrToInt(av), Type::I64, None);
+    let undef = torajs_abi::nanbox::VALUE_UNDEFINED as i64;
+    let is_undef = f.append_inst(
+        entry,
+        InstKind::ICmp(IPred::Eq, Operand::Value(bits), Operand::ConstI64(undef)),
+        Type::Bool,
+        None,
+    );
+    let pick = f.append_inst(
+        entry,
+        InstKind::ZExtBoolToI64(Operand::Value(is_undef)),
+        Type::I64,
+        None,
+    );
+    let cell = f.append_inst(entry, InstKind::GlobalRef(sym.to_string()), pty, None);
+    let cell = f.append_inst(
+        entry,
+        InstKind::PtrToInt(Operand::Value(cell)),
+        Type::I64,
+        None,
+    );
+    // `raw` is 0 exactly when the argument is `undefined` or `null`
+    let add = f.append_inst(
+        entry,
+        InstKind::BinOp(SsaBinOp::Mul, Operand::Value(pick), Operand::Value(cell)),
+        Type::I64,
+        None,
+    );
+    Operand::Value(f.append_inst(
+        entry,
+        InstKind::BinOp(SsaBinOp::Or, Operand::Value(raw), Operand::Value(add)),
+        Type::I64,
+        None,
+    ))
 }
 
 /// S2.36 — a struct param rides the coercion kernel: an inline-objlit
