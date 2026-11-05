@@ -41,6 +41,12 @@
 //! pooled payload and a longer or mixed-width result is a heap cell
 //! the kernel answers instead. Its drops therefore stay; on the frame
 //! cell they are no-ops.
+//!
+//! A split loop's part handed over as registers followed by such a
+//! literal (`__torajs_split_part_concat_lit`, the literal already
+//! immediates) moves the same way, onto
+//! `__torajs_split_part_concat_lit_into`, and keeps its drops for the
+//! same reason.
 
 use crate::id_hash::{HashMap, HashSet};
 
@@ -60,6 +66,8 @@ const I64_TO_STR_INTO: &str = "__torajs_i64_to_str_into";
 const CONCAT_I64_INTO: &str = "__torajs_str_concat_i64_into";
 const VIEW_CONCAT: &str = "__torajs_substr_concat_substr_str";
 const VIEW_LIT_INTO: &str = "__torajs_substr_concat_lit_into";
+const PART_LIT: &str = "__torajs_split_part_concat_lit";
+const PART_LIT_INTO: &str = "__torajs_split_part_concat_lit_into";
 
 const HDR_BYTES: u64 = 16;
 /// `-9223372036854775808`
@@ -96,6 +104,8 @@ enum Mint {
         bits: i64,
         meta: i64,
     },
+    /// `part + <literal>` over a split part's registers.
+    PartLit,
 }
 
 struct Kernels {
@@ -103,6 +113,7 @@ struct Kernels {
     to_str: Option<FuncId>,
     concat: Option<FuncId>,
     view_concat: Option<FuncId>,
+    part_lit: Option<FuncId>,
     readers: HashMap<FuncId, &'static [usize]>,
     /// Frame bytes for a `concat_i64` cell over each static literal,
     /// `None` past [`CELL_CAP`].
@@ -149,6 +160,23 @@ pub(crate) fn stack_temps(module: &mut Module) -> u32 {
                 &[Type::Ptr, Type::I64, Type::I64, Type::Ptr],
             )
         });
+    let part_into = plans
+        .iter()
+        .any(|(_, p)| p.mints.iter().any(|m| m.3 == Mint::PartLit))
+        .then(|| {
+            declare(
+                module,
+                PART_LIT_INTO,
+                &[
+                    Type::Ptr,
+                    Type::I64,
+                    Type::I64,
+                    Type::I64,
+                    Type::I64,
+                    Type::Ptr,
+                ],
+            )
+        });
     let mut moved = 0;
     for (i, p) in plans {
         moved += p.mints.len() as u32;
@@ -156,6 +184,7 @@ pub(crate) fn stack_temps(module: &mut Module) -> u32 {
             Mint::ToStr => to_str_into,
             Mint::Concat => concat_into,
             Mint::ViewLit { .. } => view_into.expect("declared for a planned view mint"),
+            Mint::PartLit => part_into.expect("declared for a planned part mint"),
         });
     }
     moved
@@ -170,7 +199,8 @@ fn kernels(module: &Module) -> Option<Kernels> {
     let to_str = find(module, I64_TO_STR);
     let concat = find(module, CONCAT_I64);
     let view_concat = find(module, VIEW_CONCAT);
-    if to_str.is_none() && concat.is_none() && view_concat.is_none() {
+    let part_lit = find(module, PART_LIT);
+    if to_str.is_none() && concat.is_none() && view_concat.is_none() && part_lit.is_none() {
         return None;
     }
     let readers = READERS
@@ -193,6 +223,7 @@ fn kernels(module: &Module) -> Option<Kernels> {
         to_str,
         concat,
         view_concat,
+        part_lit,
         readers,
         lit_cells,
         lit_imms,
@@ -223,6 +254,7 @@ fn plan(f: &Function, k: &Kernels) -> Plan {
         InstKind::Call(fid, args) if i.result.is_some() => match args.len() {
             1 => Some(*fid) == k.to_str,
             2 => Some(*fid) == k.concat || Some(*fid) == k.view_concat,
+            5 => Some(*fid) == k.part_lit,
             _ => false,
         },
         _ => false,
@@ -262,7 +294,10 @@ fn plan(f: &Function, k: &Kernels) -> Plan {
                 }
             }
             // a view cell may be a heap one, which its drops release
-            if mints.iter().any(|m| matches!(m.3, Mint::ViewLit { .. })) {
+            if mints
+                .iter()
+                .any(|m| matches!(m.3, Mint::ViewLit { .. } | Mint::PartLit))
+            {
                 drops.clear();
             }
             let bytes: u64 = mints.iter().map(|m| m.2).sum();

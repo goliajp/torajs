@@ -151,6 +151,7 @@ pub mod pool;
 pub mod print;
 pub mod slice;
 pub mod split;
+pub mod split_part_lit;
 pub mod str_drop;
 pub mod substr;
 pub mod substr_concat;

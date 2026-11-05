@@ -62,6 +62,9 @@ pub(super) fn mint_of(inst: &Inst, k: &Kernels, ix: &Index<'_>) -> Option<(u64, 
         let bytes = (HDR_BYTES + I64_DIGITS_MAX).next_multiple_of(8);
         return Some((bytes, Mint::ToStr));
     }
+    if Some(*fid) == k.part_lit && args.len() == 5 {
+        return Some((VIEW_LIT_CELL, Mint::PartLit));
+    }
     if args.len() != 2 {
         return None;
     }

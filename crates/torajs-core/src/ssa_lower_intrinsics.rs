@@ -218,6 +218,9 @@ pub(crate) struct Intrinsics {
     pub(crate) substr_concat_substr_str: FuncId,
     pub(crate) substr_concat_str_substr: FuncId,
     pub(crate) substr_concat_substr_substr: FuncId,
+    /// `(pbase, off, len, bits, meta) -> str`: a split loop's part
+    /// joined to a short literal (`ssa_lower_stmt_for_of_split_iter::part_concat`).
+    pub(crate) split_part_concat_lit: FuncId,
     /// v0.2 #1 — regex matching engine. `regex_compile` parses the
     /// pattern + flag string at runtime into an NFA + flag bitset
     /// (Thompson construction); `regex_test` runs the backtracking

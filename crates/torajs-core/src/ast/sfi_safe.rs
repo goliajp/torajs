@@ -9,7 +9,8 @@
 //! ast.rs (lines ~5203/5219/5225); the two recursive walkers
 //! (`sfi_stmt_x_safe` + `sfi_expr_x_safe`) stay sibling-private.
 
-use super::{Ast, Expr, ExprId, Stmt};
+use super::{Ast, BinOp, Expr, ExprId, Stmt};
+use crate::ssa_lower_stmt_for_of_split_iter::part_concat::part_lit_immediates;
 
 /// Walk body, return false if any reference to `x_name` appears that
 /// is NOT exactly `Index(Ident(x_name), Ident(i_name))` (sequential
@@ -22,7 +23,9 @@ pub(super) fn sfi_body_x_safe(ast: &Ast, body: &Stmt, x_name: &str, i_name: &str
 /// `body` is a view read the lowering answers from the loop's own
 /// registers: the receiver of a `.charCodeAt(pos?)` call or of a
 /// `.trim()` whose product is only measured (`trim_length_only`), or
-/// `.length`. Then the part never needs to exist as a Substr in memory.
+/// `.length`, or the left operand of a `+` whose right one is a short
+/// Latin-1 literal ([`part_lit_immediates`]). Then the part never needs
+/// to exist as a Substr in memory.
 pub(crate) fn split_var_view_reads_only(ast: &Ast, body: &Stmt, v_name: &str) -> bool {
     sfi_stmt_x_safe(ast, body, v_name, XShape::ViewReads)
 }
@@ -32,8 +35,8 @@ pub(crate) fn split_var_view_reads_only(ast: &Ast, body: &Stmt, v_name: &str) ->
 enum XShape<'a> {
     /// `X[I]` for the loop counter `I`, nothing else.
     SeqIndex(&'a str),
-    /// `X.charCodeAt(pos?)` or a measured `X.trim()` as a call, and
-    /// `X.length`.
+    /// `X.charCodeAt(pos?)` or a measured `X.trim()` as a call,
+    /// `X.length`, and `X + <short Latin-1 literal>`.
     ViewReads,
 }
 
@@ -186,7 +189,14 @@ fn sfi_expr_x_safe(ast: &Ast, eid: ExprId, x_name: &str, shape: XShape<'_>) -> b
             .iter()
             .all(|(_, e)| sfi_expr_x_safe(ast, *e, x_name, shape)),
         Expr::Spread { expr } => sfi_expr_x_safe(ast, *expr, x_name, shape),
-        Expr::BinOp { left, right, .. } => {
+        Expr::BinOp { op, left, right } => {
+            if matches!(shape, XShape::ViewReads)
+                && matches!(op, BinOp::Add)
+                && matches!(ast.get_expr(*left), Expr::Ident(n) if n == x_name)
+                && part_lit_immediates(ast, *right).is_some()
+            {
+                return true;
+            }
             sfi_expr_x_safe(ast, *left, x_name, shape)
                 && sfi_expr_x_safe(ast, *right, x_name, shape)
         }

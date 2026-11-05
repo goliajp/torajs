@@ -81,6 +81,8 @@ use crate::ssa::{BinOp as SsaBinOp, IPred, InstKind, Operand, Terminator, Type, 
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_stmt_for_of::bind_scoped_local;
 
+pub(crate) mod part_concat;
+
 const PARENT_HOLD: &str = "__split_parent";
 
 pub(crate) fn lower(ctx: &mut LowerCtx, var_name: &str, parent: ExprId, sep: ExprId, body: &Stmt) {
