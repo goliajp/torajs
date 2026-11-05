@@ -11,6 +11,7 @@ use crate::arch::{syscall0, syscall6};
 use crate::sysno::*;
 
 /// `sysctl(mib, old, &len, NULL, 0)`: the length of the value written.
+#[inline]
 fn sysctl(mib: &[i32], out: &mut [u8]) -> Option<usize> {
     let mut len = out.len();
     let raw = unsafe {
@@ -28,6 +29,7 @@ fn sysctl(mib: &[i32], out: &mut [u8]) -> Option<usize> {
 }
 
 /// The value of the `sysctl` called `name`.
+#[inline]
 fn sysctl_named(name: &[u8], out: &mut [u8]) -> Option<usize> {
     let mut mib = [0i32; 12];
     let mut len = core::mem::size_of_val(&mib);
@@ -49,12 +51,14 @@ fn sysctl_named(name: &[u8], out: &mut [u8]) -> Option<usize> {
 }
 
 /// A string value, its NUL dropped.
+#[inline]
 fn text(len: Option<usize>, buf: &[u8]) -> Option<usize> {
     let len = len?;
     Some(buf[..len].iter().position(|&b| b == 0).unwrap_or(len))
 }
 
 /// An integer value of 4 or 8 bytes.
+#[inline]
 fn int(len: Option<usize>, buf: &[u8; 8]) -> Option<u64> {
     match len? {
         4 => Some(u32::from_ne_bytes(buf[..4].try_into().ok()?) as u64),
@@ -63,16 +67,19 @@ fn int(len: Option<usize>, buf: &[u8; 8]) -> Option<u64> {
     }
 }
 
+#[inline]
 fn int_mib(mib: &[i32]) -> Option<u64> {
     let mut buf = [0u8; 8];
     int(sysctl(mib, &mut buf), &buf)
 }
 
+#[inline]
 fn int_named(name: &[u8]) -> Option<u64> {
     let mut buf = [0u8; 8];
     int(sysctl_named(name, &mut buf), &buf)
 }
 
+#[inline]
 pub(super) fn uname(field: Uname, buf: &mut [u8; 256]) -> Option<usize> {
     let mib = match field {
         Uname::Sysname => MIB_KERN_OSTYPE,
@@ -86,6 +93,7 @@ pub(super) fn uname(field: Uname, buf: &mut [u8; 256]) -> Option<usize> {
 }
 
 /// `hw.activecpu`, what `sysconf(_SC_NPROCESSORS_ONLN)` answers.
+#[inline]
 pub(super) fn available_parallelism() -> Option<u32> {
     int_named(b"hw.activecpu").map(|n| n as u32)
 }
@@ -93,6 +101,7 @@ pub(super) fn available_parallelism() -> Option<u32> {
 /// `hw.cpufrequency` where the host has it; Apple silicon does not,
 /// and there the timebase frequency times the clock rate stands in,
 /// as libuv computes it.
+#[inline]
 fn cpu_speed_mhz() -> Option<u64> {
     if let Some(hz) = int_named(b"hw.cpufrequency") {
         return Some(hz / 1_000_000);
@@ -185,12 +194,14 @@ pub(super) fn cpus(mut visit: impl FnMut(Cpu<'_>)) -> Option<u32> {
     (kr == 0).then_some(n)
 }
 
+#[inline]
 pub(super) fn total_memory() -> Option<u64> {
     int_mib(&MIB_HW_MEMSIZE)
 }
 
 /// Free and speculative pages together, as `host_statistics` counts
 /// them.
+#[inline]
 pub(super) fn free_memory() -> Option<u64> {
     let free = int_named(b"vm.page_free_count")?;
     let speculative = int_named(b"vm.page_speculative_count").unwrap_or(0);
@@ -198,6 +209,7 @@ pub(super) fn free_memory() -> Option<u64> {
 }
 
 /// Whole seconds since `kern.boottime`, as libuv counts them.
+#[inline]
 pub(super) fn uptime_secs() -> Option<f64> {
     let mut tv = [0u8; 16];
     let len = sysctl(&MIB_KERN_BOOTTIME, &mut tv)?;
@@ -207,6 +219,7 @@ pub(super) fn uptime_secs() -> Option<f64> {
 }
 
 /// `struct loadavg`: three fixed-point averages, then their scale.
+#[inline]
 pub(super) fn loadavg() -> Option<[f64; 3]> {
     let mut la = [0u8; 24];
     let len = sysctl(&MIB_VM_LOADAVG, &mut la)?;
@@ -221,6 +234,7 @@ pub(super) fn loadavg() -> Option<[f64; 3]> {
     Some([avg(0)?, avg(1)?, avg(2)?])
 }
 
+#[inline]
 pub(super) fn effective_ids() -> (u32, u32) {
     let uid = unsafe { syscall0(SYS_GETEUID) };
     let gid = unsafe { syscall0(SYS_GETEGID) };
@@ -256,6 +270,7 @@ pub(super) fn passwd(uid: u32, buf: &mut [u8]) -> Option<Passwd<'_>> {
 ///
 /// # Safety
 /// `p` is null or a NUL-terminated string that outlives `'a`.
+#[inline]
 unsafe fn c_bytes<'a>(p: usize) -> Option<&'a [u8]> {
     let p = p as *const c_char;
     (!p.is_null()).then(|| unsafe { CStr::from_ptr(p) }.to_bytes())

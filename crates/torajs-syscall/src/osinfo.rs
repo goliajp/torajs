@@ -118,6 +118,7 @@ pub fn passwd(uid: u32, buf: &mut [u8]) -> Option<Passwd<'_>> {
 
 /// The field after `skip` colon-separated fields of a `passwd(5)` line.
 #[cfg(any(target_os = "linux", test))]
+#[inline]
 fn passwd_field(line: &[u8], skip: usize) -> Option<&[u8]> {
     line.split(|&b| b == b':').nth(skip)
 }
@@ -125,6 +126,7 @@ fn passwd_field(line: &[u8], skip: usize) -> Option<&[u8]> {
 /// The entry of `uid` in a `passwd(5)` file's text: `name:password:
 /// uid:gid:gecos:dir:shell`, one per line.
 #[cfg(any(target_os = "linux", test))]
+#[inline]
 fn passwd_entry(text: &[u8], uid: u32) -> Option<Passwd<'_>> {
     (text.split(|&b| b == b'\n')).find_map(|line| {
         let id: u32 = core::str::from_utf8(passwd_field(line, 2)?)
