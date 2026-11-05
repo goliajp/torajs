@@ -52,6 +52,7 @@ unsafe extern "C" {
     fn __torajs_arr_set_any(arr: *mut c_void, i: u64, tag: u64, value: u64);
     fn __torajs_arr_drop_any(arr: *mut c_void);
     fn __torajs_dynobj_alloc() -> *mut c_void;
+    fn __torajs_dynobj_mark_null_proto(obj: *mut c_void);
 }
 
 /// `Iterator.zip(iterables, options)` kernel. Validates options,
@@ -221,7 +222,9 @@ pub(crate) unsafe fn iter_zip_step(ptr: *mut c_void, out: *mut AnyValue, keyed: 
         }
         let mut sink = if keyed {
             let keys_av = (p.add(INNER_OFF) as *const u64).read();
-            RowSink::Obj(__torajs_dynobj_alloc(), as_void_ptr(keys_av))
+            let row = __torajs_dynobj_alloc();
+            __torajs_dynobj_mark_null_proto(row);
+            RowSink::Obj(row, as_void_ptr(keys_av))
         } else {
             RowSink::Arr(__torajs_arr_alloc_any(count) as *mut c_void)
         };

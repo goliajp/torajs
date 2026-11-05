@@ -204,7 +204,17 @@ impl RowSink {
                     let data =
                         ((*keys as *const u8).add(ARR_DATA_PTR_OFF) as *const *const u8).read();
                     let key = (data.add(i as usize * 8) as *const *mut c_void).read();
-                    __torajs_dynobj_set(obj, key, tag, value);
+                    if crate::member_get_symbol::key_is_symbol(key) {
+                        // symbol keys live outside the string entries;
+                        // the member write may relocate the object
+                        let mut slot = *obj as u64;
+                        crate::member_set::any_member_set_impl(
+                            &mut slot, key, tag, value, -1, true,
+                        );
+                        *obj = slot as *mut c_void;
+                    } else {
+                        __torajs_dynobj_set(obj, key, tag, value);
+                    }
                 }
             }
         }
