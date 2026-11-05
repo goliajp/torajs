@@ -1,6 +1,11 @@
 //! The `DOMException` interface (WebIDL §2.8.1) as a TypeScript class
 //! over `Error`: `new DOMException(message?, name?)`, `name`,
 //! `message`, the legacy `code` of the name, `[object DOMException]`.
+//! WebIDL makes `name` an accessor on the prototype; here it is the
+//! instance's own `name` of the Error family, kept non-enumerable, so
+//! the instance enumerates no property of its own. The 25 legacy code
+//! constants are read-only enumerable data properties of the class
+//! and of its prototype.
 //!
 //! Injected for a program with a free read of `DOMException` (or a
 //! read of `globalThis.DOMException`), and for the injected `crypto`
@@ -17,12 +22,51 @@ const HIDDEN: &str = "__DOMException";
 /// What the injected `crypto` object calls to build its exceptions.
 pub(super) const FACTORY: &str = "__DOMException_new";
 
-/// `$C` is the class binding.
+/// The legacy code constants, in the order of their values 1..=25.
+const CODES: [&str; 25] = [
+    "INDEX_SIZE_ERR",
+    "DOMSTRING_SIZE_ERR",
+    "HIERARCHY_REQUEST_ERR",
+    "WRONG_DOCUMENT_ERR",
+    "INVALID_CHARACTER_ERR",
+    "NO_DATA_ALLOWED_ERR",
+    "NO_MODIFICATION_ALLOWED_ERR",
+    "NOT_FOUND_ERR",
+    "NOT_SUPPORTED_ERR",
+    "INUSE_ATTRIBUTE_ERR",
+    "INVALID_STATE_ERR",
+    "SYNTAX_ERR",
+    "INVALID_MODIFICATION_ERR",
+    "NAMESPACE_ERR",
+    "INVALID_ACCESS_ERR",
+    "VALIDATION_ERR",
+    "TYPE_MISMATCH_ERR",
+    "SECURITY_ERR",
+    "NETWORK_ERR",
+    "ABORT_ERR",
+    "URL_MISMATCH_ERR",
+    "QUOTA_EXCEEDED_ERR",
+    "TIMEOUT_ERR",
+    "INVALID_NODE_TYPE_ERR",
+    "DATA_CLONE_ERR",
+];
+
+/// `$C` is the class binding, `$STATICS` / `$GETTERS` the constants'
+/// declarations on the class and on its instances, `$NAMES` their names
+/// as an array literal. The declarations give the constants their
+/// types; the static block makes each one the data property WebIDL
+/// §3.7.3 defines, on the class and on its prototype, and `code` an
+/// enumerable attribute (§3.7.6).
 const CLASS_SRC: &str = r#"
 class $C extends Error {
-  constructor(message: string = "", name: string = "Error") {
+$STATICS  constructor(message: string = "", name: string = "Error") {
     super(message);
-    this.name = name;
+    Object.defineProperty(this, "name", {
+      value: name,
+      writable: true,
+      enumerable: false,
+      configurable: true,
+    });
   }
   get code(): number {
     switch (this.name) {
@@ -51,8 +95,17 @@ class $C extends Error {
     }
     return 0;
   }
-  get [Symbol.toStringTag](): string {
+$GETTERS  get [Symbol.toStringTag](): string {
     return "DOMException";
+  }
+  static {
+    const names: string[] = $NAMES;
+    for (let i = 0; i < names.length; i++) {
+      const d = { value: i + 1, writable: false, enumerable: true, configurable: false };
+      Object.defineProperty($C, names[i], d);
+      Object.defineProperty($C.prototype, names[i], d);
+    }
+    Object.defineProperty($C.prototype, "code", { enumerable: true });
   }
 }
 "#;
@@ -74,7 +127,7 @@ pub(super) fn inject(ast: &mut Ast) {
         return;
     }
     let class = if own { HIDDEN } else { NAME };
-    let mut src = CLASS_SRC.replace("$C", class);
+    let mut src = class_src().replace("$C", class);
     if factory {
         src.push_str(&FACTORY_SRC.replace("$C", class));
     }
@@ -101,6 +154,20 @@ pub(super) fn inject(ast: &mut Ast) {
     }
     let injected: Vec<Stmt> = ast.stmts.split_off(offset);
     ast.stmts.splice(0..0, injected);
+}
+
+/// [`CLASS_SRC`] with the constants written out.
+fn class_src() -> String {
+    let (mut statics, mut getters) = (String::new(), String::new());
+    for (i, name) in CODES.iter().enumerate() {
+        let v = i + 1;
+        statics.push_str(&format!("  static readonly {name}: number = {v};\n"));
+        getters.push_str(&format!("  get {name}(): number {{ return {v}; }}\n"));
+    }
+    let names: Vec<String> = CODES.iter().map(|n| format!("\"{n}\"")).collect();
+    (CLASS_SRC.replace("$STATICS", &statics))
+        .replace("$GETTERS", &getters)
+        .replace("$NAMES", &format!("[{}]", names.join(", ")))
 }
 
 /// Some read of `DOMException` resolves past every scope of the program.
