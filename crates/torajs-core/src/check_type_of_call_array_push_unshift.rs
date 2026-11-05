@@ -43,25 +43,24 @@ pub(crate) fn try_match(
     };
     let inner = (*elem).clone();
     if args.len() == 1 {
-        // TS any-assignability at the 1-arg boundary: an Any arg into
-        // a Number/String elem array admits (`out.push(a * 2)` with
-        // a: any — bun accepts), paired with `coerce_push_value`'s
-        // Any→scalar/Str arm on the lowering side. Every OTHER 1-arg
-        // shape keeps the generic arg-unify path and its admit stack
-        // (Nullable match / empty-[] contextual / container widen),
-        // so only the Any-arg form is intercepted; the ret is the
-        // member-table's Number (new length), the same answer the
-        // variadic arm below gives.
-        // An object-layout element takes it too when the lowering casts
-        // it (`casts_any_into`); an inferred one is retyped `any[]`
-        // first (`let_widen::push`).
+        // TS any-assignability at the 1-arg boundary: an Any arg is
+        // admitted where the variadic arm below admits it
+        // (`admits_any_into`; `out.push(a * 2)` with a: any — bun
+        // accepts), paired with `coerce_push_value` on the lowering
+        // side. Every OTHER 1-arg shape, and an element still open to
+        // inference (`never`, a type parameter, `any`), keeps the
+        // generic arg-unify path and its admit stack (Nullable match /
+        // empty-[] contextual / container widen), so only the Any-arg
+        // form is intercepted; the ret is the member-table's Number
+        // (new length), the same answer the variadic arm gives.
+        // An inferred object-layout element is retyped `any[]` first
+        // (`let_widen::push`).
         // A function element takes any value the lowering checks is a
         // function; a call through the element rides the boxed entry
         // (`face_slots::record_elem_store`).
         let fn_elem = crate::check::face_slots::is_fn_elem(&inner);
-        if !matches!(inner, Type::Number | Type::String)
-            && !fn_elem
-            && !casts_any_into(checker, ast, &inner, *src_id)
+        if matches!(inner, Type::Never | Type::TypeVar(_) | Type::Any)
+            || !admits_any_into(checker, ast, &inner, *src_id)
         {
             return None;
         }
@@ -85,10 +84,7 @@ pub(crate) fn try_match(
         let aty = crate::check_assignable::in_declared_order(checker, ast, &inner, *aid, aty);
         // an `any` value for an object-layout element is cast as the
         // one-argument append casts it, or refused as that one is
-        if aty == Type::Any
-            && matches!(inner, Type::Struct(_) | Type::ClassRef(_))
-            && !casts_any_into(checker, ast, &inner, *src_id)
-        {
+        if aty == Type::Any && !admits_any_into(checker, ast, &inner, *src_id) {
             return Some(Err(format!("argument {i}: expected {inner:?}, got Any")));
         }
         crate::check::face_slots::record_elem_store(checker, &inner, &aty);
@@ -112,6 +108,14 @@ pub(crate) fn try_match(
         }
     }
     Some(Ok(Type::Number))
+}
+
+/// Whether an `any` value stored into an element of `recv`, an array of
+/// `elem`, is admitted: TS assigns `any` anywhere, and the lowering
+/// stores it as is or casts it, except into an object-layout element
+/// the cast cannot test (`casts_any_into`).
+pub(crate) fn admits_any_into(checker: &Checker, ast: &Ast, elem: &Type, recv: ExprId) -> bool {
+    !matches!(elem, Type::Struct(_) | Type::ClassRef(_)) || casts_any_into(checker, ast, elem, recv)
 }
 
 /// Whether an `any` value appended to `recv`, an array of the object

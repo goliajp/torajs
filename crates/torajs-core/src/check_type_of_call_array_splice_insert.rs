@@ -5,12 +5,10 @@
 //! `(Number, Number) -> Array<T>` and the narrow wedge only shrinks
 //! params for FEWER args, so the ES §23.1.3.31 `...items` insert
 //! form was arity-rejected outright. This wedge admits it: every
-//! item must match the element type, or be `Any` when the elem is
-//! Number / String or a function (paired with `coerce_push_value`'s
-//! Any→scalar/Str unbox or function check on the lowering side — the
-//! same admit/coerce pairing as the
-//! push and fill lanes; a Boolean elem has no Any-coerce arm, so Any
-//! items stay rejected there rather than storing box bits).
+//! item must match the element type, or be `Any` where an appended
+//! `any` value is admitted (`admits_any_into`, paired with
+//! `coerce_push_value` on the lowering side, as the push and fill
+//! lanes are).
 //!
 //! An `Array<Any>` receiver admits every item type except `Void`
 //! (not a value type — the chunk-618 precedent): each item NaN-box
@@ -64,13 +62,10 @@ pub(crate) fn try_match(
             )));
         }
     }
-    // a function element checks an `any` item is a function, and an
-    // object-layout one casts it into its written type, as `push`
-    let any_ok = matches!(inner, Type::Number | Type::String | Type::Boolean)
-        || crate::check::face_slots::is_fn_elem(&inner)
-        || crate::check_type_of_call_array_push_unshift::casts_any_into(
-            checker, ast, &inner, *src_id,
-        );
+    // an `any` item is admitted as an appended one is
+    let any_ok = crate::check_type_of_call_array_push_unshift::admits_any_into(
+        checker, ast, &inner, *src_id,
+    );
     for (i, aid) in args.iter().enumerate().skip(2) {
         let aty = match checker.type_of(ast, *aid) {
             Ok(t) => t,
