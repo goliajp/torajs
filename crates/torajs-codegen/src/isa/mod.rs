@@ -8,6 +8,7 @@
 //! ([`X86_64`]) reports the ones it cannot emit yet.
 
 pub mod arm64;
+mod box_const;
 #[cfg(test)]
 pub(crate) mod test_isa;
 pub mod x86_64;
