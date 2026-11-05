@@ -84,6 +84,9 @@ pub(super) fn find_module_file(
 }
 
 fn find(base_dir: &Path, source: &str, conditions: &[&str]) -> Result<Option<PathBuf>, String> {
+    if let Some(path) = super::load_builtin::internal_module_path(base_dir, source) {
+        return Ok(Some(path));
+    }
     let resolver = Resolver::new(&HostFs, conditions);
     let spec = Specifier::parse(source);
     // Bun maps every specifier but a relative one or a builtin through

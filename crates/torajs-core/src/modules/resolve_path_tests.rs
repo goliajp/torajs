@@ -130,7 +130,14 @@ fn specifiers_that_name_no_file() {
         let found = resolve_path(&disk.0, s, DEFAULT_CONDITIONS);
         assert_eq!(found, Ok(PathBuf::from(path)), "{s}");
     }
-    for s in ["url", "node:url", "path/win32", "node:fs/x"] {
+    for s in [
+        "url",
+        "node:url",
+        "path/win32",
+        "node:fs/x",
+        "node:internal/util/inspect",
+        "internal/util/inspect",
+    ] {
         assert!(resolve_path(&disk.0, s, DEFAULT_CONDITIONS).is_err(), "{s}");
     }
 }

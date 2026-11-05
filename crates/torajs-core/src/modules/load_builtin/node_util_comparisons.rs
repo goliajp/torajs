@@ -1,5 +1,6 @@
-//! The `assert` module's source, part two: Node's deep equality for
-//! `deepEqual` (loose) and `deepStrictEqual` (strict) over primitives,
+//! The source of the `internal/util/comparisons` module, which `assert`
+//! and `util.isDeepStrictEqual` import: Node's deep equality, loose
+//! (`deepEqual`) and strict (`deepStrictEqual`), over primitives,
 //! arrays, plain and class objects, boxed primitives, Map, Set, Date,
 //! RegExp, Error, ArrayBuffer and its views, terminating on cyclic values.
 
@@ -224,7 +225,7 @@ function __deep(a: any, b: any, strictMode: boolean, memo: __Memo): boolean {
   return eq;
 }
 
-function __deep_equal(a: unknown, b: unknown, strictMode: boolean): boolean {
+export function deepEqual(a: unknown, b: unknown, strictMode: boolean): boolean {
   return __deep(a, b, strictMode, new __Memo());
 }
 "#;
