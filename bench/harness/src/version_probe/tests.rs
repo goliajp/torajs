@@ -2,8 +2,10 @@ use super::*;
 use crate::testdir::TempDir;
 use std::os::unix::fs::PermissionsExt;
 
+// a plain split: `split_cmd` resolves a bare program on the real PATH,
+// which these tests replace with their own
 fn parts(s: &str) -> Vec<String> {
-    split_cmd(s)
+    s.split_whitespace().map(String::from).collect()
 }
 
 /// A version command that is a script of its own: rewriting it is what

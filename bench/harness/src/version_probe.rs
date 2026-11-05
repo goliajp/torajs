@@ -121,7 +121,7 @@ fn resolve(parts: &[String], path: Option<&OsStr>, rustup_home: Option<&Path>) -
 
 /// The program as execvp finds it: a name with a slash is taken as is,
 /// a bare name is the first executable file of that name on `path`.
-fn lookup(program: &str, path: Option<&OsStr>) -> Option<PathBuf> {
+pub(crate) fn lookup(program: &str, path: Option<&OsStr>) -> Option<PathBuf> {
     if program.contains('/') {
         return Some(PathBuf::from(program));
     }

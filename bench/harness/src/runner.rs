@@ -86,8 +86,35 @@ pub fn load_all(runners_dir: &Path) -> Result<Vec<Runner>> {
 }
 
 /// Whitespace split. Does NOT handle quoted args with spaces.
+///
+/// A bare program name is resolved against PATH here, before any timed
+/// spawn: every runner then starts its program by absolute path, as the
+/// `{workspace}/target/release/tr` rows always did. Spawning by bare name
+/// puts the PATH search inside the timed wall (about 1.0 ms for bun on the
+/// bench machine, its fifteenth PATH entry), so the comparator's reading
+/// carried a cost tr's did not.
 pub fn split_cmd(s: &str) -> Vec<String> {
-    s.split_whitespace().map(String::from).collect()
+    let mut parts: Vec<String> = s.split_whitespace().map(String::from).collect();
+    if let Some(first) = parts.first_mut()
+        && let Some(abs) = resolve_on_path(first)
+    {
+        *first = abs;
+    }
+    parts
+}
+
+/// The launch mode recorded in every results file: programs are started
+/// by the absolute path `split_cmd` resolved.
+pub const LAUNCH: &str = "resolved-path";
+
+/// `name` looked up on this process's PATH (the PATH every runner's
+/// child is given); `None` for a name with a slash or a template.
+fn resolve_on_path(name: &str) -> Option<String> {
+    if name.contains('/') || name.starts_with('{') {
+        return None;
+    }
+    let path = std::env::var_os("PATH")?;
+    crate::version_probe::lookup(name, Some(&path)).map(|p| p.to_string_lossy().into_owned())
 }
 
 pub struct TemplateContext {
