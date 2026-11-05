@@ -15,12 +15,13 @@
 //! are `r` (general-purpose register), `x` (SSE register, an [`Xmm`]),
 //! `m` (memory, a [`Mem`]) and `i` (immediate), in Intel operand
 //! order, and an absent width means 64-bit. A digit after the mnemonic
-//! is the operand width, except in `movzx8_rm` and `movzx16_rm`, where
-//! it is the width of the source (the destination is always 32-bit,
-//! zero-extended to 64), and in the integer / double conversions
-//! (`cvttsd2si32_rx`, `cvtsi2sd32_xr`), where it is the width of the
-//! integer operand, source or destination; a digit after the operand
-//! letters, as in `mov_ri32` and `mov_mi32`, is the immediate's width.
+//! is the operand width, except in `movzx8_rr`, `movzx8_rm` and
+//! `movzx16_rm`, where it is the width of the source (the destination
+//! is always 32-bit, zero-extended to 64), and in the integer / double
+//! conversions (`cvttsd2si32_rx`, `cvtsi2sd32_xr`), where it is the
+//! width of the integer operand, source or destination; a digit after
+//! the operand letters, as in `mov_ri32` and `mov_mi32`, is the
+//! immediate's width.
 //! `rel32` names a pc-relative target field, `rel8` a one-byte
 //! displacement from the end of the instruction, and `cc` in a name
 //! takes a [`Cond`] as the first argument.
@@ -31,8 +32,8 @@
 //!
 //! - moves: `mov_rr` `mov32_rr` `mov32_ri` `mov_ri32` `movabs`
 //!   `mov_rm` `mov_mr` `mov32_rm` `mov32_mr` `mov_mi32` `mov32_mi`
-//!   `mov16_mr` `mov8_mr` `movzx8_rm` `movzx16_rm` `movsxd_rr`
-//!   `movsxd_rm` `lea_rm` `xchg_rr`
+//!   `mov16_mr` `mov8_mr` `movzx8_rr` `movzx8_rm` `movzx16_rm`
+//!   `movsxd_rr` `movsxd_rm` `lea_rm` `xchg_rr`
 //! - arithmetic, each `_rr` `_ri` `_rm` `_mr` in 64 and 32 bits:
 //!   `add` `sub` `cmp`; also `cmp_mi` `cmp32_mi` `add32_mi`
 //!   `sub32_mi`, `test_rr` `test_ri` `test_mr` (and 32-bit) and
@@ -111,7 +112,8 @@ pub use int_logic::{
 };
 pub use int_mov::{
     lea_rm, mov_mi32, mov_mr, mov_ri32, mov_rm, mov_rr, mov8_mr, mov16_mr, mov32_mi, mov32_mr,
-    mov32_ri, mov32_rm, mov32_rr, movabs, movsxd_rm, movsxd_rr, movzx8_rm, movzx16_rm, xchg_rr,
+    mov32_ri, mov32_rm, mov32_rr, movabs, movsxd_rm, movsxd_rr, movzx8_rm, movzx8_rr, movzx16_rm,
+    xchg_rr,
 };
 pub use mem::Mem;
 pub use reg::{Cond, Gpr, Index, Scale, Xmm};

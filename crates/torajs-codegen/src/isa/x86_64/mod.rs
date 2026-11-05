@@ -49,6 +49,8 @@ mod mem;
 #[cfg(test)]
 mod mem_tests;
 mod operand;
+#[cfg(test)]
+mod overlap_tests;
 mod rc;
 mod rc_dec;
 #[cfg(test)]
