@@ -113,13 +113,24 @@ pub(in crate::modules) fn seed_seen_names(
                     } => inner,
                     o => o,
                 };
-                if let Some(n) = crate::modules::decl_name(inner) {
-                    seed.reserve(n, None);
-                }
+                reserve_decl_names(inner, &mut seed);
             }
         }
     }
     seed
+}
+
+/// A destructuring or multi-name declaration is a `Multi` of one
+/// declaration per name it binds.
+fn reserve_decl_names(s: &Stmt, seed: &mut SeedNames) {
+    match s {
+        Stmt::Multi(inner) => inner.iter().for_each(|s| reserve_decl_names(s, seed)),
+        s => {
+            if let Some(n) = crate::modules::decl_name(s) {
+                seed.reserve(n, None);
+            }
+        }
+    }
 }
 
 /// Commit one walk's INJECTED decls — hard: whoever comes later
@@ -131,7 +142,7 @@ pub(in crate::modules) fn seed_seen_names(
 /// module for one of the others must land it under its own name, not
 /// find it "colliding" with a spelling nothing holds.
 pub(in crate::modules) fn extend_seen_with_lib(injected: &[Stmt], seed: &mut SeedNames) {
-    for s in injected {
+    for s in crate::ast::stmts_flat(injected) {
         if let Some(n) = crate::modules::decl_name(s) {
             seed.reserved.remove(&n);
             seed.hard.insert(n);

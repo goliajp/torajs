@@ -396,6 +396,27 @@ mod tests {
     }
 
     #[test]
+    fn a_destructured_name_moves_the_namespace_member_apart() {
+        for (tag, src) in [
+            (
+                "pdns",
+                "import * as ns from \"node:process\";\nconst { env } = ns;\nconsole.log(env);\n",
+            ),
+            (
+                "pdglobal",
+                "import * as ns from \"node:process\";\nconst [platform] = [1];\n\
+                 const { env } = process;\nconsole.log(env, platform, ns);\n",
+            ),
+        ] {
+            let ast = resolved(tag, src).unwrap();
+            let env = (crate::ast::stmts_flat(&ast.stmts).into_iter())
+                .filter(|s| matches!(s, crate::ast::Stmt::LetDecl { name, .. } if name == "env"))
+                .count();
+            assert_eq!(env, 1, "{tag}");
+        }
+    }
+
+    #[test]
     fn a_direct_call_leaves_no_wrapper_behind() {
         let src = "import { existsSync } from \"fs\";\nconsole.log(existsSync(\"/\"));\n";
         assert_eq!(linked_fns("direct", src), Vec::<String>::new());
