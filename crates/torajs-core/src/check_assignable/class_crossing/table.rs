@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use super::sigs::Face;
 use super::{TABLE, Table, chain};
 
 /// Built once per AST, on its first check: every check of a program
@@ -17,19 +18,39 @@ fn build(ast: &crate::ast::Ast) -> Table {
     let accessors: HashSet<&String> = (ast.accessor_getters.values())
         .chain(ast.accessor_setters.values())
         .collect();
+    let class_key = |(c, k): &(String, crate::ast::PropKey)| {
+        let k = crate::ast::mangle_key(k).into_owned();
+        ast.class_parents.contains_key(c).then(|| (c.clone(), k))
+    };
+    let getters = (ast.accessor_getters.iter()).map(|(key, f)| (key, f, Face::Get));
+    let setters = (ast.accessor_setters.iter()).map(|(key, f)| (key, f, Face::Set));
+    let accessor_faces: HashMap<&String, (String, String, Face)> = (getters.chain(setters))
+        .filter_map(|(key, f, face)| class_key(key).map(|(c, k)| (f, (c, k, face))))
+        .collect();
     let mut methods: HashMap<String, HashSet<String>> = HashMap::new();
     let mut members: HashMap<String, HashSet<String>> = HashMap::new();
+    let mut sigs: super::sigs::Sigs = HashMap::new();
     let enter = |to: &mut HashMap<String, HashSet<String>>, c: &str, m: &str| {
         to.entry(c.to_string()).or_default().insert(m.to_string());
     };
     for s in &ast.stmts {
-        let crate::ast::Stmt::FnDecl { name, params, .. } = s else {
+        let crate::ast::Stmt::FnDecl {
+            name,
+            params,
+            return_type,
+            ..
+        } = s
+        else {
             continue;
         };
         let Some(rest) = name.strip_prefix("__cm_") else {
             continue;
         };
         if accessors.contains(name) {
+            if let Some((c, k, face)) = accessor_faces.get(name) {
+                let sig = super::sigs::of(params, return_type);
+                (sigs.entry(c.clone()).or_default()).insert((k.clone(), *face), sig);
+            }
             continue;
         }
         let split = (params.first())
@@ -37,6 +58,10 @@ fn build(ast: &crate::ast::Ast) -> Table {
             .or_else(|| split_class_method(ast, rest));
         match split {
             Some((c, m, true)) => {
+                let sig = super::sigs::of(params, return_type);
+                sigs.entry(c.to_string())
+                    .or_default()
+                    .insert((m.to_string(), Face::Call), sig);
                 enter(&mut methods, c, m);
                 enter(&mut members, c, m);
             }
@@ -44,10 +69,6 @@ fn build(ast: &crate::ast::Ast) -> Table {
             None => {}
         }
     }
-    let class_key = |(c, k): &(String, crate::ast::PropKey)| {
-        let k = crate::ast::mangle_key(k).into_owned();
-        ast.class_parents.contains_key(c).then(|| (c.clone(), k))
-    };
     let faces = (ast.accessor_getters.keys()).chain(ast.accessor_setters.keys());
     for (c, k) in faces.filter_map(class_key) {
         enter(&mut members, &c, &k);
@@ -70,6 +91,7 @@ fn build(ast: &crate::ast::Ast) -> Table {
         hidden,
         parents: ast.class_parents.clone(),
         builtin_below,
+        sigs,
     }
 }
 

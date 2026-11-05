@@ -57,7 +57,7 @@ pub(crate) fn populate_env_drop_bodies(
 pub(crate) fn populate_env_trace_bodies(
     env_trace_fids: &[(String, FuncId)],
     closure_captures: &HashMap<String, Vec<(String, Type, bool)>>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     module: &mut Module,
 ) {
     let visit_sig = intern_fn_sig(

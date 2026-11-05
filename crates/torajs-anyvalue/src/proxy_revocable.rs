@@ -24,15 +24,15 @@ use crate::nanbox_ffi::__torajs_anyv_rc_dec;
 use crate::proxy::{HANDLER_OFF, TARGET_OFF};
 
 // ---- closure cell layout (ssa_lower closure-env mirror) ----
-const CLOSURE_FN_ADDR_OFF: usize = 8;
-const CLOSURE_DROP_FN_OFF: usize = 16;
-const CLOSURE_PROPS_OFF: usize = 24;
-const CLOSURE_BOXED_ENTRY_OFF: usize = 32;
-const CLOSURE_TRACE_FN_OFF: usize = 40;
+const CLOSURE_FN_ADDR_OFF: usize = torajs_abi::closure::FN_ADDR_OFF;
+const CLOSURE_DROP_FN_OFF: usize = torajs_abi::closure::DROP_FN_OFF;
+const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
+const CLOSURE_BOXED_ENTRY_OFF: usize = torajs_abi::closure::BOXED_ENTRY_OFF;
+const CLOSURE_TRACE_FN_OFF: usize = torajs_abi::closure::TRACE_FN_OFF;
 /// `[[RevocableProxy]]` — the proxy cell the revoker holds (+1),
 /// nulled by the first call.
-const REVOKE_PROXY_OFF: usize = 48;
-const CELL_SIZE: usize = 56;
+const REVOKE_PROXY_OFF: usize = torajs_abi::closure::CAPTURES_OFF;
+const CELL_SIZE: usize = torajs_abi::closure::CAPTURES_OFF + 8;
 
 /// dynobj bucket tag for a heap payload (torajs-dynobj layout).
 const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;

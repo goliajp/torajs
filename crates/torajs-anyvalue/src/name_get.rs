@@ -57,7 +57,7 @@ unsafe extern "C" {
 
 /// Closure-cell layout mirror (`member_get.rs` / torajs-core
 /// `ssa_lower.rs` constants).
-const CLOSURE_PROPS_OFF: usize = 24;
+const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 
 /// Shared `""` cell — the ES anonymous-function name for registry
 /// misses.

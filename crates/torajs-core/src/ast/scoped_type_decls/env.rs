@@ -1,24 +1,29 @@
 //! The type names a point of the scoped type declaration hoist sees.
 
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use super::super::scalar_alias_spell::{inline_ann, type_words};
 use super::super::{Ast, Stmt};
 use super::type_arg_defaults::{self, InScope};
+use super::type_query;
 
 /// The type names visible at a point: the nested declarations in scope
 /// (source name to unique name, and a type parameter spelled anew to
 /// its new name), the type parameters in scope by the name they are
 /// spelled, each with an id no other parameter has, and the
 /// declarations in scope by the name a reference spells once renamed,
-/// for their defaults.
+/// for their defaults; and the value bindings a type query reads.
+/// Before bindings are tracked, `waiting` holds the nested declarations
+/// in scope that stay in place for the tracking walk.
 #[derive(Clone, Default)]
 pub(super) struct Env {
     pub(super) names: HashMap<String, String>,
     pub(super) tparams: HashMap<String, usize>,
     pub(super) defaults: InScope,
+    pub(super) values: type_query::Values,
+    pub(super) waiting: HashSet<String>,
     /// the id the next type parameter takes, shared by every scope
     next_id: Rc<Cell<usize>>,
 }
@@ -28,6 +33,7 @@ impl Env {
         let mut e = self.clone();
         for t in tparams {
             e.names.remove(t);
+            e.waiting.remove(t);
             e.defaults.remove(t);
             let id = e.next_id.get();
             e.next_id.set(id + 1);
@@ -54,6 +60,10 @@ impl Env {
         self.tparams.contains_key(spelled)
     }
 
+    /// Spell `ann` in this scope: its type names and their omitted
+    /// arguments first, then its queries, whose answers are already
+    /// spelled where they were declared and must not meet this scope's
+    /// names.
     pub(super) fn sub(&self, ann: &mut String) {
         if !self.names.is_empty()
             && let Some(a) = inline_ann(ann, &self.names)
@@ -65,6 +75,20 @@ impl Env {
         {
             *ann = a;
         }
+        self.values.resolve(ann);
+    }
+
+    /// A declaration's own annotation: when it is a lone query with
+    /// nothing to answer, the declaration keeps its initializer's type.
+    pub(super) fn sub_decl(&self, ann: &mut Option<String>) {
+        if let Some(a) = ann
+            && type_query::lone_query(a)
+            && !self.values.resolve(&mut a.clone())
+        {
+            *ann = None;
+            return;
+        }
+        self.sub_opt(ann);
     }
 
     /// The declarations directly in `lists` come into scope: a class

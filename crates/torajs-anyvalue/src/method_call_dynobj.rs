@@ -106,7 +106,7 @@ const ANY_ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// Byte offset of the `class_tag` u32 inside a `Tag::Obj` instance —
 /// mirror of torajs-core `ssa_lower::OBJ_CLASS_TAG_OFF`.
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// Field type_tags whose slot can hold a callee — mirror of
 /// torajs-core `ssa::module_methods::field_type_tag_of` (0 = Any,

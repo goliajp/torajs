@@ -20,7 +20,7 @@
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{IPred, InstKind, Operand, Type};
-use crate::ssa_lower::{LocalInfo, LowerCtx, OBJ_HEADER_SIZE};
+use crate::ssa_lower::{LowerCtx, OBJ_HEADER_SIZE};
 
 pub(crate) fn try_lower(
     ctx: &mut LowerCtx,
@@ -37,6 +37,9 @@ pub(crate) fn try_lower(
     let Type::Obj(sid) = slot_ty else {
         return false;
     };
+    if crate::ssa_lower_stmt_let_decl_json_parse::bound_ty(ctx, name, slot_ty) != Some(slot_ty) {
+        return false;
+    }
     let (entries_eid, trailing): (ExprId, Vec<ExprId>) =
         if let Expr::Call { args, .. } = ctx.ast.get_expr(init).clone() {
             (args[0], args.iter().skip(1).copied().collect())
@@ -142,24 +145,6 @@ pub(crate) fn try_lower(
     // Rotation 325 — same ownership settlement as the trailing args:
     // the per-field walk above only borrows the entries array.
     ctx.release_owned_temp(entries_eid, &entries_op);
-    let slot = ctx.binding_slot_alloca(slot_ty, name);
-    ctx.f.append_void(
-        ctx.cur_block,
-        InstKind::Store(obj_op, Operand::Value(slot), 0),
-    );
-    let cur_depth = ctx.scope_stack.len() - 1;
-    ctx.locals.insert(
-        name.to_string(),
-        LocalInfo {
-            slot,
-            ty: slot_ty,
-            moved: false,
-            borrowed: false,
-            boxed: false,
-            scope_depth: cur_depth,
-        },
-    );
-    let top = ctx.scope_stack.last_mut().expect("scope frame");
-    top.push(name.to_string());
+    crate::ssa_lower_stmt_let_decl_json_parse::declare(ctx, name, slot_ty, obj_op);
     true
 }

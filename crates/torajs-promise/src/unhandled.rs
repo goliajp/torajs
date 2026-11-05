@@ -118,7 +118,7 @@ pub(crate) const FLAG_ERROR: u16 = torajs_abi::FLAG_ERROR;
 /// `torajs_throw::uncaught::OBJ_MESSAGE_OFF`; the header size is the
 /// same 32 as `layout::ALLSETTLED_OBJ_HEADER_SIZE`. `name` is
 /// resolved rather than read at an offset — see the twin.
-pub(crate) const OBJ_MESSAGE_OFF: usize = 32;
+pub(crate) const OBJ_MESSAGE_OFF: usize = torajs_abi::obj::FIELDS_OFF;
 
 /// Str `length` field offset. The block is
 /// `[header:8][length:4][_pad:4][bytes:N]` — the count is a **u32**,

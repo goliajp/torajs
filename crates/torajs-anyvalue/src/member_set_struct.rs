@@ -11,9 +11,9 @@ use core::ffi::c_void;
 use crate::member_set::{
     __torajs_dynobj_alloc, __torajs_dynobj_has, __torajs_dynobj_set, drop_payload,
 };
-use crate::nanbox::AnyValue;
+use crate::nanbox::{AnyValue, as_void_ptr, is_cell};
 use crate::nanbox_encode::__torajs_anyv_box_from_pair;
-use torajs_rc::AnySlotTag;
+use torajs_rc::{AnySlotTag, Tag};
 
 unsafe extern "C" {
     /// torajs-dynobj — the declared-field shadow store / supersede
@@ -37,6 +37,39 @@ unsafe extern "C" {
 /// `torajs_dynobj::layout::BUCKET_FLAG_WRITABLE` mirror.
 const BUCKET_FLAG_WRITABLE: u64 = torajs_abi::dynobj::BUCKET_FLAG_WRITABLE;
 
+/// [`crate::member_set::__torajs_any_member_set`] for a heap value the
+/// checker admitted into the field `key` of the receiver's class type:
+/// on a class instance, possibly of another class laying the field out
+/// elsewhere, the value goes into the instance's own slot for that name
+/// ([`crate::struct_field_set::admitted_heap_field_set`]); any other
+/// receiver takes the ordinary [[Set]]. `strict` is non-zero where a
+/// refusal records the TypeError. Only a program whose checker admitted
+/// an instance into another class calls it, so no other links it.
+///
+/// # Safety
+/// As [`crate::member_set::__torajs_any_member_set`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_any_member_set_admitted(
+    recv_slot: *mut AnyValue,
+    key: *mut c_void,
+    tag: u64,
+    value: u64,
+    strict: i64,
+) {
+    unsafe {
+        let recv = *recv_slot;
+        if is_cell(recv) {
+            let ptr = as_void_ptr(recv);
+            if ptr.cast::<u8>().add(4).cast::<u16>().read() == Tag::Obj as u16
+                && set_obj_member::<true>(ptr, recv, key, tag, value, strict != 0).is_some()
+            {
+                return;
+            }
+        }
+        crate::member_set::any_member_set_impl(recv_slot, key, tag, value, -1, strict != 0);
+    }
+}
+
 /// The `Tag::Obj` (class instance / nominal struct) arm of
 /// [`crate::member_set::any_member_set_impl`] — extracted so the dispatcher stays under
 /// the function cap when the Proxy arm went in.
@@ -54,7 +87,7 @@ const BUCKET_FLAG_WRITABLE: u64 = torajs_abi::dynobj::BUCKET_FLAG_WRITABLE;
 /// # Safety
 /// `ptr` is a live `Tag::Obj` cell that `recv` boxes; `key` a live
 /// Str cell; the `(tag, value)` pair transfers in.
-pub(crate) unsafe fn set_obj_member(
+pub(crate) unsafe fn set_obj_member<const ADMITTED: bool>(
     ptr: *mut c_void,
     recv: AnyValue,
     key: *mut c_void,
@@ -97,12 +130,9 @@ pub(crate) unsafe fn set_obj_member(
             }
             return Some(1);
         }
-        // RFC 20260718-error-message-own-prop — a class-layout
-        // DATA field takes the store when the payload matches the
-        // slot's type (Any / Str / I64 / F64 / Bool; frozen gate
-        // inside). A mismatch falls through to the loud reject —
-        // a typed slot never silently coerces.
-        // RFC 20260915 — a deleted declared field revives (or refuses).
+        // A class-layout DATA field: after the deleted / frozen /
+        // non-writable gates, the slot takes a payload it can hold (or
+        // an admitted heap value), and the shadow keeps any other.
         if let Some(r) =
             crate::struct_probe::deleted_field_write_gate(ptr, key, tag, value, throw_on_refusal)
         {
@@ -133,7 +163,9 @@ pub(crate) unsafe fn set_obj_member(
                 return Some(0);
             }
         }
-        if crate::struct_field_set::struct_data_field_set(ptr, key, tag, value) {
+        if crate::struct_field_set::struct_data_field_set(ptr, key, tag, value)
+            || ADMITTED && crate::struct_field_set::admitted_heap_field_set(ptr, key, tag, value)
+        {
             // The slot took it; a shadow an earlier mismatch left
             // behind is superseded (free when there is none).
             __torajs_obj_declared_field_shadow_clear(ptr, key);

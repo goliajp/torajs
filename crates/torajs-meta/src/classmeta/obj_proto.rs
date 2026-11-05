@@ -47,7 +47,7 @@ pub unsafe extern "C" fn __torajs_obj_proto_borrowed(cell: *const c_void) -> u64
 }
 
 /// `torajs_rc::FLAG_OBJ_USER_PROTO` mirror (flags bit 6, Tag::Obj).
-pub(crate) const FLAG_OBJ_USER_PROTO: u16 = 1 << 6;
+pub(crate) const FLAG_OBJ_USER_PROTO: u16 = torajs_abi::FLAG_OBJ_USER_PROTO;
 
 /// Raise `FLAG_OBJ_USER_PROTO` on a struct instance whose user link was
 /// just written. The flag's one writer: its text liveness is the link
@@ -65,7 +65,7 @@ pub unsafe extern "C" fn __torajs_struct_user_proto_raise(cell: *mut c_void) {
 
 /// Props dynobj slot of a `Tag::Obj` cell — mirror of torajs-core
 /// `ssa_lower.rs::OBJ_PROPS_OFF`.
-pub(crate) const OBJ_PROPS_OFF: usize = 24;
+pub(crate) const OBJ_PROPS_OFF: usize = torajs_abi::obj::PROPS_OFF;
 
 /// The user [[Prototype]] of a re-parented struct instance (RFC
 /// 20260920-struct-user-proto), BORROWED: the `\x00proto` entry of its

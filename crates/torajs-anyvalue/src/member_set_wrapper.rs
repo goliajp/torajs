@@ -19,7 +19,7 @@ use crate::member_set::{
 /// Number/String/Boolean-wrapper lazy props slot — mirror of
 /// `torajs-wrapper::WRAPPER_PROPS_OFF` (RFC 20260716 刀 5, rotation
 /// 121). Every wrapper cell layout is `[header:8][value:8][props:8]`.
-const MEMBER_SET_WRAPPER_PROPS_OFF: usize = 16;
+const MEMBER_SET_WRAPPER_PROPS_OFF: usize = torajs_abi::wrapper::PROPS_OFF;
 
 /// Primitive-wrapper receiver arm (RFC 20260716 刀 5, rotation 121
 /// chunk 4) — the String-exotic own-domain refusal, the

@@ -53,7 +53,7 @@ pub(super) fn lower(
     aliases: &HashMap<String, Type>,
     arr_layouts: &mut crate::ssa::ArrLayouts,
     baked_regex_buf: &mut Vec<BakedRegexEntry>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
     inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
     generic_struct_decls: &GenericStructDecls,

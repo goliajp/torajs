@@ -14,19 +14,20 @@
 //! declaration to the top level, where every table already looks. A
 //! scope is a statement list (a function body, a block, a try or catch
 //! body, the whole of a switch); a function's own signature sees the
-//! declarations of its body. A type parameter shadows an outer
-//! declaration of its name for the signature and body it belongs to,
-//! and a nested declaration that names an enclosing type parameter
-//! stays where it is: lifted out, the parameter would mean nothing.
+//! declarations of its body where nothing outside declares the name. A
+//! type parameter shadows an outer declaration of its name for the
+//! signature and body it belongs to, and a nested declaration that
+//! names an enclosing type parameter stays where it is: lifted out, the
+//! parameter would mean nothing.
 //!
 //! The same walk writes in the type arguments a reference omits from
 //! the declaration it names (`type_arg_defaults`), which is why it
 //! also tracks the classes in scope.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::scalar_alias_spell::type_words;
-use super::{Ast, Param, Stmt};
+use super::{Ast, Stmt};
 use env::Env;
 
 /// The type-declaration prelude every pipeline runs before anything
@@ -42,21 +43,47 @@ pub fn resolve_type_decls(ast: &mut Ast) -> Result<(), String> {
 
 fn hoist_scoped_type_decls(ast: &mut Ast) {
     let mut stmts = std::mem::take(&mut ast.stmts);
+    let top = top_level_type_names(&stmts);
     let mut h = Hoist {
         taken: taken::program_type_names(ast, &stmts),
+        top,
         hoisted: Vec::new(),
     };
     let mut root = Env::default();
     root.declare_defaults(ast, &[&stmts]);
     h.list(ast, &mut stmts, &root);
     stmts.append(&mut h.hoisted);
+    if root.values.seen() {
+        let values = type_query::Values::tracking().declare(
+            &ast.exprs,
+            &ast.async_fns,
+            std::iter::once(&stmts[..]),
+            &HashMap::new(),
+        );
+        let mut env = root;
+        env.values = values;
+        h.list(ast, &mut stmts, &env);
+        stmts.append(&mut h.hoisted);
+    }
     ast.stmts = stmts;
+}
+
+fn top_level_type_names(stmts: &[Stmt]) -> HashSet<String> {
+    stmts
+        .iter()
+        .filter_map(|s| match s {
+            Stmt::TypeDecl { name, .. } | Stmt::ClassDecl { name, .. } => Some(name.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 struct Hoist {
     /// names a unique name must not collide with: every type name the
     /// program spells, and every name the hoist has made up
     taken: HashSet<String>,
+    /// the type and class names the top level declares
+    top: HashSet<String>,
     hoisted: Vec<Stmt>,
 }
 
@@ -75,7 +102,15 @@ impl Hoist {
     /// Name the type declarations directly in `list`, lift them out,
     /// and answer the environment the rest of the scope sees.
     fn declare(&mut self, ast: &mut Ast, lists: &mut [&mut Vec<Stmt>], env: &Env) -> Env {
+        let inner = self.name_decls(ast, lists, env);
+        self.lift(ast, lists, env, inner)
+    }
+
+    /// The type names `lists` declare, each given its unique name, and
+    /// the declarations they bring into scope for their defaults.
+    fn name_decls(&mut self, ast: &Ast, lists: &[&mut Vec<Stmt>], env: &Env) -> Env {
         let mut inner = env.clone();
+        let waiting = waiting::waiting_decls(lists, env);
         for list in lists.iter() {
             for s in list.iter() {
                 let Stmt::TypeDecl {
@@ -87,8 +122,14 @@ impl Hoist {
                     continue;
                 };
                 // a declaration that stays in place still shadows an
-                // outer one of its name for the rest of this scope
-                if names_enclosing_tparam(fields, type_params, env) {
+                // outer one of its name for the rest of this scope; one
+                // that reads a type query waits for the walk that tracks
+                // the bindings it reads, which are this scope's
+                inner.waiting.remove(name);
+                if waiting.contains(name) {
+                    inner.names.remove(name);
+                    inner.waiting.insert(name.clone());
+                } else if names_enclosing_tparam(fields, type_params, env) {
                     inner.names.remove(name);
                 } else {
                     let fresh = self.fresh(name);
@@ -98,6 +139,24 @@ impl Hoist {
         }
         let read: Vec<&Vec<Stmt>> = lists.iter().map(|l| &**l).collect();
         inner.declare_defaults(ast, &read);
+        inner
+    }
+
+    /// Settle the bindings of `lists` under the names `inner` gives,
+    /// and move each declaration given a new name to the top level.
+    fn lift(
+        &mut self,
+        ast: &mut Ast,
+        lists: &mut [&mut Vec<Stmt>],
+        env: &Env,
+        mut inner: Env,
+    ) -> Env {
+        inner.values = env.values.declare(
+            &ast.exprs,
+            &ast.async_fns,
+            lists.iter().map(|l| &l[..]),
+            &inner.names,
+        );
         for list in lists.iter_mut() {
             let mut kept = Vec::with_capacity(list.len());
             for s in list.drain(..) {
@@ -141,70 +200,6 @@ impl Hoist {
             self.stmt(ast, s, env);
         }
     }
-
-    /// A function-shaped body: its type parameters, then the
-    /// declarations of its body, are in scope for its signature.
-    fn function(
-        &mut self,
-        ast: &mut Ast,
-        tparams: &mut [String],
-        params: &mut [Param],
-        ret: &mut Option<String>,
-        body: &mut Vec<Stmt>,
-        env: &Env,
-    ) {
-        let respelled = self.respell_captured(tparams, env);
-        let mut env = env.under_tparams(tparams);
-        env.names.extend(respelled);
-        let env = self.declare(ast, &mut [&mut *body], &env);
-        self.params(ast, params, &env);
-        env.sub_opt(ret);
-        self.list(ast, body, &env);
-    }
-
-    /// A type parameter that a default in scope names gets a name of
-    /// its own, in its list and wherever it is read, so a default
-    /// written into an annotation keeps meaning what it names where it
-    /// is declared (`class Box<T = Item>` read in `function g<Item>()`
-    /// is a `Box<Item>` of the outer `Item`). The renames, source name
-    /// to new name.
-    fn respell_captured(&mut self, tparams: &mut [String], env: &Env) -> Vec<(String, String)> {
-        let mut out = Vec::new();
-        for t in tparams.iter_mut() {
-            if env.default_names(t) {
-                let fresh = self.fresh_tparam(t, env);
-                out.push((std::mem::replace(t, fresh.clone()), fresh));
-            }
-        }
-        out
-    }
-
-    /// A type parameter's new name: word characters only, as the
-    /// specialization of a generic body replaces whole words. It names
-    /// nothing `env` sees, so it does not take over an outer type
-    /// parameter or declaration the body reads under that spelling.
-    fn fresh_tparam(&mut self, name: &str, env: &Env) -> String {
-        let mut n = 1usize;
-        loop {
-            let cand = format!("{name}__tparam{n}");
-            let seen = env.names.contains_key(&cand)
-                || env.tparams.contains_key(&cand)
-                || env.defaults.contains_key(&cand);
-            if !seen && self.taken.insert(cand.clone()) {
-                return cand;
-            }
-            n += 1;
-        }
-    }
-
-    fn params(&mut self, ast: &mut Ast, params: &mut [Param], env: &Env) {
-        for p in params.iter_mut() {
-            env.sub_opt(&mut p.type_ann);
-            if let Some(d) = p.default {
-                self.expr(ast, d, env);
-            }
-        }
-    }
 }
 
 /// Whether a declaration's fields name a type parameter of an
@@ -241,8 +236,11 @@ fn rekey_side_tables(ast: &mut Ast, old: &str, new: &str, env: &Env) {
 
 mod env;
 pub(super) mod heritage;
+mod signature;
 mod taken;
 mod type_arg_defaults;
+pub(crate) mod type_query;
+mod waiting;
 mod walk;
 
 #[cfg(test)]

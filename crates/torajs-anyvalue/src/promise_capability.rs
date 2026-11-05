@@ -26,13 +26,13 @@ use crate::nanbox::{VALUE_UNDEFINED, as_void_ptr, is_cell};
 use crate::nanbox_encode::__torajs_anyv_box_pointer;
 
 // ---- closure cell layout (promise_with_resolvers mirror) ----
-const CLOSURE_FN_ADDR_OFF: usize = 8;
-const CLOSURE_DROP_FN_OFF: usize = 16;
-const CLOSURE_PROPS_OFF: usize = 24;
-const CLOSURE_BOXED_ENTRY_OFF: usize = 32;
-const CLOSURE_TRACE_FN_OFF: usize = 40;
-const CAP_RECORD_OFF: usize = 48;
-const CELL_SIZE: usize = 56;
+const CLOSURE_FN_ADDR_OFF: usize = torajs_abi::closure::FN_ADDR_OFF;
+const CLOSURE_DROP_FN_OFF: usize = torajs_abi::closure::DROP_FN_OFF;
+const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
+const CLOSURE_BOXED_ENTRY_OFF: usize = torajs_abi::closure::BOXED_ENTRY_OFF;
+const CLOSURE_TRACE_FN_OFF: usize = torajs_abi::closure::TRACE_FN_OFF;
+const CAP_RECORD_OFF: usize = torajs_abi::closure::CAPTURES_OFF;
+const CELL_SIZE: usize = torajs_abi::closure::CAPTURES_OFF + 8;
 
 /// dynobj bucket tags (torajs-dynobj `layout.rs` mirror).
 const ANY_HEAP: u64 = torajs_abi::AnySlotTag::Heap as u64;

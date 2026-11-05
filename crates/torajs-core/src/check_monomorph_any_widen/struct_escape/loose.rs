@@ -2,7 +2,9 @@
 //! typed face, and so take an all-`any` twin ([`super::closure`]). These
 //! construction sites are only ever called through a typed face the
 //! checker holds to the closure's own parameter types:
-//! - the callee of its own call;
+//! - the callee of its own call, but for one whose argument list keeps
+//!   a dynamic `...spread`: that call runs through the runtime spread
+//!   kernel, which hands the value every argument through `any`;
 //! - the init of a binding whose declared parameter types are the
 //!   closure's and whose every reference is a call's callee;
 //! - the callback of a typed array's `map` / `filter` / `reduce` /
@@ -36,14 +38,7 @@ pub(in crate::check_monomorph_any_widen) fn loose_values(
     ast: &Ast,
     prefix: &str,
 ) -> Vec<String> {
-    let callees: HashSet<ExprId> = ast
-        .exprs
-        .iter()
-        .filter_map(|e| match e {
-            Expr::Call { callee, .. } => Some(*callee),
-            _ => None,
-        })
-        .collect();
+    let callees = typed_callees(ast);
     // names read anywhere other than as a callee, and names a typed call
     // hands an `any` argument for an object parameter through the boxed
     // entry (`check_type_of_call::any_struct_slot`); a name shared by
@@ -92,6 +87,21 @@ pub(in crate::check_monomorph_any_widen) fn loose_values(
         }
     }
     out
+}
+
+/// The callees of the calls that pass their arguments as written: a
+/// call whose argument list keeps a dynamic `...spread` runs through
+/// the runtime spread kernel, which hands every argument as `any`.
+fn typed_callees(ast: &Ast) -> HashSet<ExprId> {
+    (ast.exprs.iter())
+        .filter_map(|e| match e {
+            Expr::Call { callee, args } => {
+                let spread = |a: &ExprId| matches!(ast.get_expr(*a), Expr::Spread { .. });
+                (!args.iter().any(spread)).then_some(*callee)
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// Does the binding annotation `ann` declare exactly the parameter

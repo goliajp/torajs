@@ -52,14 +52,14 @@ unsafe extern "C" {
 
 /// Cell layout offsets — mirror of torajs-core `ssa_lower.rs`
 /// closure-env constants.
-const CLOSURE_FN_ADDR_OFF: usize = 8;
-const CLOSURE_DROP_FN_OFF: usize = 16;
-const CLOSURE_PROPS_OFF: usize = 24;
-const CLOSURE_BOXED_ENTRY_OFF: usize = 32;
+const CLOSURE_FN_ADDR_OFF: usize = torajs_abi::closure::FN_ADDR_OFF;
+const CLOSURE_DROP_FN_OFF: usize = torajs_abi::closure::DROP_FN_OFF;
+const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
+const CLOSURE_BOXED_ENTRY_OFF: usize = torajs_abi::closure::BOXED_ENTRY_OFF;
 // trace_fn slot @ 40 stays 0 (alloc_zeroed) — these cells are
 // FLAG_STATIC_LITERAL, the cycle collector never walks them.
-const CLOSURE_CAP_BASE_OFF: usize = 48;
-const CELL_SIZE: usize = 56;
+const CLOSURE_CAP_BASE_OFF: usize = torajs_abi::closure::CAPTURES_OFF;
+const CELL_SIZE: usize = torajs_abi::closure::CAPTURES_OFF + 8;
 
 // Constructor-value family (L3b ④ + rotation 131) — split to the
 // `method_value/ctor.rs` submodule (file-size HARD RULE); the

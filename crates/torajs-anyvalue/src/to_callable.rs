@@ -5,7 +5,8 @@
 //! site funnels the box through this kernel instead of handing its
 //! raw bits over as a pointer.
 //!
-//! A Closure-tagged cell transfers the box's +1 stake to the
+//! A callable cell (§7.2.3 IsCallable: a closure cell, a class object,
+//! a Proxy over a callable target) transfers the box's +1 stake to the
 //! returned pointer verbatim — a cell box IS the raw pointer, made
 //! explicit here rather than relied on as a bit-pattern coincidence.
 //! Anything else (a number, a string, a non-callable object) answers
@@ -15,10 +16,8 @@
 //! time; returning the value itself never throws). The non-callable
 //! box's own stake settles here.
 
-use torajs_rc::{HeapHeader, Tag};
-
 use crate::__torajs_anyv_rc_dec;
-use crate::nanbox::{AnyValue, as_void_ptr, is_cell};
+use crate::nanbox::{AnyValue, as_void_ptr};
 
 /// C-ABI face for `coerce_to_ret`'s Any→Closure arm.
 ///
@@ -28,16 +27,10 @@ use crate::nanbox::{AnyValue, as_void_ptr, is_cell};
 /// block whose header is readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_anyv_to_callable_cell(v: AnyValue) -> *mut u8 {
-    if is_cell(v) {
-        let p = as_void_ptr(v) as *mut u8;
-        if !p.is_null() {
-            // SAFETY: caller invariant — a cell box's payload is a
-            // live heap block headed by HeapHeader.
-            let hdr = unsafe { &*(p as *const HeapHeader) };
-            if hdr.type_tag == Tag::Closure as u16 {
-                return p;
-            }
-        }
+    // SAFETY: caller invariant — a cell box's payload is a live heap
+    // block headed by HeapHeader.
+    if unsafe { crate::construct::is_callable(v) } {
+        return as_void_ptr(v) as *mut u8;
     }
     // Not callable: settle the box's stake (no-op for inline
     // payloads), answer the sentinel.

@@ -21,7 +21,7 @@ use super::{BoxedEntryIntrinsics, DfltLit};
 pub(super) fn build_boxed_entry(
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
     intr: &BoxedEntryIntrinsics,
     anyv_to_str: FuncId,

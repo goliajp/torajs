@@ -91,6 +91,12 @@ pub fn sub_reg(rd: Gpr, rn: Gpr, rm: Gpr) -> u32 {
     0xCB00_0000 | (rm.idx() << 16) | (rn.idx() << 5) | rd.idx()
 }
 
+/// SUB Xd, Xn, Xm, LSL #shift. ARM ARM C6.2.376.
+pub fn sub_reg_lsl(rd: Gpr, rn: Gpr, rm: Gpr, shift: u32) -> u32 {
+    debug_assert!(shift < 64, "shift amount must fit in imm6");
+    0xCB00_0000 | (rm.idx() << 16) | (shift << 10) | (rn.idx() << 5) | rd.idx()
+}
+
 /// SUB Xd, Xn, #imm12. ARM ARM C6.2.376.
 pub fn sub_imm(rd: Gpr, rn: Gpr, imm12: u16) -> u32 {
     debug_assert!(imm12 < 4096, "imm12 must fit in 12 bits");

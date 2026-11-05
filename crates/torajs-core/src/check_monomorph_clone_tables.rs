@@ -14,6 +14,9 @@
 //!   call `apply_default_args` padded; without the carry the fresh
 //!   ExprId falls back to the padded length and the head-less tier's
 //!   `arguments.length` over-counts.
+//! * `default_undefined_slots` — the positions where that pad replaced
+//!   a written `undefined` with the declared default, which the clone's
+//!   deep copy of the default no longer shows.
 //! * `arity_hole_args` — the `undefined` that same pad wrote into a
 //!   slot with no default of its own; the mark is what types it
 //!   `Any` instead of `Undefined`.
@@ -85,6 +88,13 @@ pub(crate) fn carry(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]) {
         })
         .collect();
     owned_ast.default_padded_argc.extend(argc);
+    let slots: Vec<(ExprId, Vec<usize>)> = id_map
+        .iter()
+        .filter_map(|&(old, new)| {
+            (owned_ast.default_undefined_slots.get(&old)).map(|v| (new, v.clone()))
+        })
+        .collect();
+    owned_ast.default_undefined_slots.extend(slots);
     // `synth_promise_static_calls` — the async desugar's own settle
     // spellings: a cloned async body reproduces those Call sites, and
     // the clone bypasses the Promise-static patch probe as they do.

@@ -17,7 +17,7 @@ pub(super) fn finalize_module(
     fn_sig_ids: &HashMap<FuncId, ssa::SigId>,
     boxed_entries: &HashMap<FuncId, (FuncId, ssa::SigId)>,
     arr_layouts: crate::ssa::ArrLayouts,
-    fn_sigs: Vec<(Vec<Type>, Type)>,
+    fn_sigs: ssa::FnSigs,
     struct_layouts: Vec<Vec<(PropKey, Type)>>,
     baked_regex_buf: Vec<ssa::BakedRegexEntry>,
     class_name_to_tag: &HashMap<String, u32>,
@@ -26,7 +26,7 @@ pub(super) fn finalize_module(
     struct_layouts_pass15_len: usize,
 ) {
     module.arr_layouts = arr_layouts;
-    module.signatures = fn_sigs;
+    module.signatures = fn_sigs.into_rows();
     module.struct_layouts = struct_layouts;
     module.baked_regex_entries = baked_regex_buf;
 

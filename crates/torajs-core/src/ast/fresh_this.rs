@@ -30,7 +30,7 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-use super::{Ast, Expr, ExprId, Param, Stmt};
+use super::{Ast, Expr, ExprId, Param, PropKey, Stmt};
 use crate::ssa::id_hash::HashSet as IdSet;
 
 const THIS: &str = "__this";
@@ -118,7 +118,7 @@ fn this_field_write(ast: &Ast, e: ExprId) -> Option<(ExprId, &str, ExprId)> {
     matches!(ast.get_expr(*obj), Expr::Ident(n) if n == THIS).then_some((*obj, name, *value))
 }
 
-fn mentions_this(ast: &Ast, e: ExprId) -> bool {
+pub(crate) fn mentions_this(ast: &Ast, e: ExprId) -> bool {
     match ast.get_expr(e) {
         Expr::Ident(n) => n == THIS,
         Expr::This | Expr::ArrowFn { .. } => true,
@@ -202,6 +202,24 @@ fn undefined_seeds(ast: &Ast, seed: Option<ExprId>) -> Vec<Cow<'_, str>> {
         .filter(|(_, e)| marked(e))
         .map(|(k, _)| k.lossy())
         .collect()
+}
+
+/// The fields some class factory seeds with the `number` undefined
+/// sentinel (`desugar_classes::factory_uninit`), for the censuses that
+/// ask which fields can hold it.
+pub(crate) fn unset_number_fields(ast: &Ast) -> Vec<PropKey> {
+    let marker = format!("{}number", super::UNDEF_SLOT_MARKER);
+    let mut out = Vec::new();
+    for s in &ast.stmts {
+        if let Stmt::FnDecl { name, body, .. } = s
+            && name.starts_with("__new_")
+            && let Some(Expr::ObjectLit { fields }) = this_seed(body).map(|e| ast.get_expr(e))
+        {
+            let unset = |e: &ExprId| matches!(ast.get_expr(*e), Expr::Ident(n) if *n == marker);
+            out.extend(fields.iter().filter(|f| unset(&f.1)).map(|f| f.0.clone()));
+        }
+    }
+    out
 }
 
 /// The literal a factory body seeds `__this` with.

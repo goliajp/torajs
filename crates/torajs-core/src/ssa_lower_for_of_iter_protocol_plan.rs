@@ -57,6 +57,9 @@ pub(crate) struct IterPlan {
     pub(crate) value_ty: Type,
     pub(crate) value_off: u64,
     pub(crate) done_off: u64,
+    /// A step of the class may be an instance of another class laying
+    /// `value` and `done` out elsewhere: they are read by name.
+    pub(crate) by_name: bool,
 }
 
 /// The class an `@@iterator` method RETURNS, by name.
@@ -153,14 +156,8 @@ pub(crate) fn resolve_iter_plan(
     };
 
     let step_layout = &ctx.struct_layouts[step_sid.0 as usize];
-    let value_field = step_layout
-        .iter()
-        .enumerate()
-        .find(|(_, (n, _))| n == "value");
-    let done_field = step_layout
-        .iter()
-        .enumerate()
-        .find(|(_, (n, _))| n == "done");
+    let field = |name: &str| step_layout.iter().enumerate().find(|(_, (n, _))| n == name);
+    let (value_field, done_field) = (field("value"), field("done"));
     let Some((value_idx, (_, value_ty))) = value_field.map(|(i, p)| (i, p.clone())) else {
         panic!(
             "ssa-lower: for-of protocol — step struct missing `value` field (got {step_layout:?})"
@@ -183,5 +180,6 @@ pub(crate) fn resolve_iter_plan(
         value_ty,
         value_off: OBJ_HEADER_SIZE + (value_idx as u64) * 8,
         done_off: OBJ_HEADER_SIZE + (done_idx as u64) * 8,
+        by_name: ctx.crossed_sid(step_sid),
     }
 }

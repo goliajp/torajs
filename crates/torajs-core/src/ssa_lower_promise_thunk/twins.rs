@@ -99,7 +99,7 @@ pub(crate) fn push_then_twins(
 pub(super) fn build_twin_run(
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, SigId>,
 ) -> FuncId {
     let tys = [

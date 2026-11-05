@@ -185,7 +185,7 @@ pub use torajs_abi::color::{COLOR_MASK, COLOR_SHIFT, Color};
 pub use torajs_abi::flags::*;
 
 pub mod str_wtf8;
-pub use torajs_abi::tag::{self, Tag};
+pub use torajs_abi::tag::{self, FAMILY_CLASS_SHIFT, FAMILY_KIND_SHIFT, Tag};
 
 pub mod closure_entry;
 pub mod obj_entry;

@@ -146,15 +146,21 @@ pub(super) fn place(bytes: &mut Vec<u8>, fix: Fix) -> (usize, Fix) {
 }
 
 pub(super) fn patch(bytes: &mut [u8], (at, fix): (usize, Fix), target: usize) {
-    let off = (target - at) as i32;
-    let word = match fix {
-        Fix::Cbnz(r) => cbnz_x(r, off),
-        Fix::Cbz(r) => cbz_x(r, off),
-        Fix::Tbnz(r, bit) => tbnz(r, bit, off),
-        Fix::Cond(c) => b_cond_imm19(c, off),
-        Fix::B => b_imm26(off),
-    };
+    let word = fix.word(target as i32 - at as i32);
     bytes[at..at + 4].copy_from_slice(&word.to_le_bytes());
+}
+
+impl Fix {
+    /// The branch, `off` bytes away from itself.
+    pub(super) fn word(&self, off: i32) -> u32 {
+        match *self {
+            Fix::Cbnz(r) => cbnz_x(r, off),
+            Fix::Cbz(r) => cbz_x(r, off),
+            Fix::Tbnz(r, bit) => tbnz(r, bit, off),
+            Fix::Cond(c) => b_cond_imm19(c, off),
+            Fix::B => b_imm26(off),
+        }
+    }
 }
 
 #[cfg(test)]

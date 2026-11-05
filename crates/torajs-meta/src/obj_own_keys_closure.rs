@@ -21,13 +21,13 @@ unsafe extern "C" {
 
 /// `torajs_rc::flags` mirrors — `delete fn.name` / `delete fn.length`
 /// tombstones on a Closure header (bits 10/11).
-const FLAG_FN_NAME_DELETED: u16 = 1 << 10;
-const FLAG_FN_LENGTH_DELETED: u16 = 1 << 11;
+const FLAG_FN_NAME_DELETED: u16 = torajs_abi::FLAG_FN_NAME_DELETED;
+const FLAG_FN_LENGTH_DELETED: u16 = torajs_abi::FLAG_FN_LENGTH_DELETED;
 /// `torajs_rc::FLAG_FN_PROTO` mirror (bit 15, Closure-private —
 /// disjoint-by-tag with Arr's exotic-index bit). Set by the compiler on
 /// a plain `function` cell; clear for arrow / method forms, which own
 /// no `prototype` at all (§20.2.4 vs §10.2.5).
-const FLAG_FN_PROTO: u16 = 1 << 15;
+const FLAG_FN_PROTO: u16 = torajs_abi::FLAG_FN_PROTO;
 
 /// The closure arm of `__torajs_anyv_own_keys`.
 ///

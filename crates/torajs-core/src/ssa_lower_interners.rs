@@ -10,11 +10,13 @@
 //!   an interner rebuilt per-module; row counts stay small (< a few
 //!   dozen distinct element types per program) so the O(N) probe is
 //!   below noise vs the cost of the surrounding SSA emit.
-//! - `intern_fn_sig(fn_sigs, params, ret)` — same shape for function
-//!   signatures, returning an `ssa::SigId` keyed on `(params, ret)`.
-//!   Used by both direct-call SSA emit and closure-value plumbing.
+//! - `intern_fn_sig(fn_sigs, params, ret)` — function signatures,
+//!   returning an `ssa::SigId` keyed on `(params, ret)` through the
+//!   hash index of `ssa::FnSigs` (every program interns the signature
+//!   of each intrinsic it declares, about a thousand). Used by both
+//!   direct-call SSA emit and closure-value plumbing.
 //!
-//! Both fns are `pub(crate)` and take `&mut Vec<...>` refs so they can
+//! Both fns are `pub(crate)` and take `&mut` table refs so they can
 //! be called from anywhere in the crate (including `LowerCtx`
 //! borrow-invariant contexts that hold the interner tables as fields).
 //! Original call sites in `ssa_lower.rs` continue to work unchanged
@@ -34,19 +36,8 @@ pub(crate) fn intern_arr_layout(arr_layouts: &mut ssa::ArrLayouts, elem: Type) -
     arr_layouts.intern(elem)
 }
 
-pub(crate) fn intern_fn_sig(
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
-    params: Vec<Type>,
-    ret: Type,
-) -> ssa::SigId {
-    for (i, ex) in fn_sigs.iter().enumerate() {
-        if ex.0 == params && ex.1 == ret {
-            return ssa::SigId(i as u32);
-        }
-    }
-    let id = ssa::SigId(fn_sigs.len() as u32);
-    fn_sigs.push((params, ret));
-    id
+pub(crate) fn intern_fn_sig(fn_sigs: &mut ssa::FnSigs, params: Vec<Type>, ret: Type) -> ssa::SigId {
+    fn_sigs.intern(params, ret)
 }
 
 impl<'a> LowerCtx<'a> {

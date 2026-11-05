@@ -61,7 +61,7 @@ pub(super) fn sig_only_slots(
 }
 
 /// Per user slot, its literal default the adapter substitutes
-/// ([`super::DfltLit::of_default_expr`]), and whether its default is
+/// ([`super::DfltLit::of_default`]), and whether its default is
 /// the call site's to supply and no such literal: only the all-`any`
 /// twin runs that one, so an `undefined` argument in the slot goes
 /// there (`fit_tag::SlotTest::undef_misses`).
@@ -70,7 +70,7 @@ pub(super) fn defaults(
     params: &[&crate::ast::Param],
 ) -> (Vec<Option<super::DfltLit>>, Vec<bool>) {
     let lits: Vec<Option<super::DfltLit>> = (params.iter())
-        .map(|p| (p.default).and_then(|d| super::DfltLit::of_default_expr(ast.get_expr(d))))
+        .map(|p| (p.default).and_then(|d| super::DfltLit::of_default(ast, d)))
         .collect();
     let pads = (params.iter().zip(&lits))
         .map(|(p, lit)| {

@@ -32,7 +32,7 @@ pub(crate) fn run(
     aliases: &HashMap<String, Type>,
     arr_layouts: &mut crate::ssa::ArrLayouts,
     baked_regex_buf: &mut Vec<BakedRegexEntry>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
     inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
     generic_struct_decls: &GenericStructDecls,
@@ -51,7 +51,7 @@ pub(crate) fn run(
     promise_thunks: &crate::ssa_lower_promise_thunk::PromiseThunks,
     class_drop_fids: &std::collections::HashMap<u32, crate::ssa::FuncId>,
     boxed_entries: &HashMap<FuncId, (FuncId, ssa::SigId)>,
-    receiver_rerouted: &std::collections::HashSet<FuncId>,
+    scans: &crate::ssa_lower_ctx_state::ModuleScans,
 ) {
     // No early return on an empty body: the link entry calls
     // `_main_user` unconditionally, so a comment-only / declaration-
@@ -109,7 +109,7 @@ pub(crate) fn run(
         env,
         string_id_base,
         body,
-        (frame_result_reprs, receiver_rerouted),
+        (frame_result_reprs, scans),
     );
     for s in new_strings {
         module.strings.push(s);

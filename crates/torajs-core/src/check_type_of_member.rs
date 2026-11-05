@@ -128,7 +128,7 @@ pub(crate) fn check(
         // in (`yield*` lifts its delegate iterator into exactly such a
         // field, then calls `.next()` on it). Structural consumers
         // resolve on their own.
-        if mistyped_read(checker, fields, name, ty) {
+        if mistyped_read(checker, (ast, &obj_ty), fields, name, ty) {
             return Ok(Type::Any);
         }
         return Ok(ty.clone());
@@ -224,9 +224,12 @@ pub(crate) fn check(
 /// nothing; an optional `number` member keeps its own lane, the f64
 /// slot's sentinel read boxed (`shadow_read`). A member of a heap type
 /// keeps the read's checked conversion: its typed lane (a closure's
-/// calling face, a layout) has no any-lane spelling to fall back on.
+/// calling face, a layout) has no any-lane spelling to fall back on. A
+/// receiver of a class type meets only the stores keyed by a class whose
+/// instances it may hold (`shadow_names::classed`).
 fn mistyped_read(
     checker: &mut Checker,
+    (ast, recv): (&Ast, &Type),
     fields: &crate::check::StructFields,
     name: &str,
     ty: &Type,
@@ -244,5 +247,11 @@ fn mistyped_read(
     let slot = crate::ast::named_prop_census::shadow_names::SlotKind::of_member(ty);
     let optional_number = matches!(ty, Type::Nullable(n) if **n == Type::Number)
         && fields.optional().iter().any(|k| *k == *name);
-    !optional_number && checker.shadowed_reads.retypes(name, slot)
+    if optional_number {
+        return false;
+    }
+    match crate::ast::named_prop_census::shadow_names::classed::key(ast, Some(recv)) {
+        Some(c) => (checker.shadowed_reads).retypes_in((name, slot), c, &ast.class_parents),
+        None => checker.shadowed_reads.retypes(name, slot),
+    }
 }

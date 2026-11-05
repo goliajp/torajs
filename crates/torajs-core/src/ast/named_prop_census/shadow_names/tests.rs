@@ -1,4 +1,5 @@
 use super::*;
+use crate::check::Lit;
 
 fn settled(src: &str, types: impl Fn(&Ast) -> HashMap<ExprId, Type>) -> AccessorFieldNames {
     let tokens = crate::lexer::tokenize(src).expect("tokenize");
@@ -216,7 +217,7 @@ fn a_member_kind_is_the_kind_of_the_slot_the_lowering_gives_it() {
             false,
             &HashMap::new(),
             &mut Default::default(),
-            &mut Vec::new(),
+            &mut Default::default(),
             &Default::default(),
             &mut Vec::new(),
             &mut Default::default(),

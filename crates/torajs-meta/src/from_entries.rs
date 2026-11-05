@@ -45,9 +45,9 @@ use crate::reflect::{
     TAG_OBJ, VALUE_NULL_IMM, VALUE_UNDEFINED_IMM, alloc_str_key, heap_type_tag, is_cell_imm,
 };
 
-const TAG_ARR: u16 = 2;
-const TAG_DYNOBJ: u16 = 14;
-const TAG_MAP: u16 = 15;
+const TAG_ARR: u16 = torajs_abi::Tag::Arr as u16;
+const TAG_DYNOBJ: u16 = torajs_abi::Tag::DynObj as u16;
+const TAG_MAP: u16 = torajs_abi::Tag::Map as u16;
 const ANY_HEAP: u64 = 4;
 /// `dynobj_get_tag` accessor sentinel (mirrors
 /// `torajs_dynobj::layout::ANY_ACCESSOR`).
@@ -84,7 +84,7 @@ unsafe extern "C" {
     ) -> i64;
 }
 
-const ARR_LEN_OFF: usize = 8;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 /// The receiver's live Arr cell pointer, or `None` for anything
 /// that isn't one (immediates, other heap tags).

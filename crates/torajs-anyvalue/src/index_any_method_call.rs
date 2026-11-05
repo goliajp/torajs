@@ -271,7 +271,7 @@ unsafe fn call_resolved_symbol_method(
 
 /// `class_tag` u32 offset inside a `Tag::Obj` instance — mirror of
 /// torajs-core `ssa_lower::OBJ_CLASS_TAG_OFF` (the iter_any mirror).
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 unsafe extern "C" {
     /// torajs-structmeta — class-methods dispatch table lookups

@@ -23,6 +23,9 @@ use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx, OBJ_HEADER_SIZE, inline_push, push_recv_hold};
 use crate::ssa_lower_arr_grow_kernel::emit_grow_kernel_checked;
 pub(crate) use crate::ssa_lower_call_arr_push_coerce::coerce_push_value;
+use index::try_lower_index;
+
+mod index;
 
 /// Try to lower `<recv>.push(v)`. Returns `Some(new_len)` when one of the
 /// four legal receiver shapes (local Ident, K.8 global Ident, `xs[i]`
@@ -56,55 +59,6 @@ pub(crate) fn try_lower(
         return Some(op);
     }
     try_lower_field(ctx, recv_id, args)
-}
-
-/// (c) `xs[i].push(v)` — index-read receiver (chunk 697). B1 fixed
-/// the arr cell across grow (the data pointer indirection absorbs
-/// realloc), so the borrowed elem read IS the receiver and no
-/// outer-slot write-back exists to miss — the historical "no place
-/// to store a possibly-realloc'd pointer" rejection is moot.
-///
-/// A comma or cast receiver whose value is a borrowed place (`(0, xs).push(v)`,
-/// `(xs as any[]).push(v)`, the dead-zone guard `flag_closure_tdz` wraps a
-/// closure's read in) rides the same arm for the same reason: its value is the cell.
-fn try_lower_index(ctx: &mut LowerCtx<'_>, recv_id: ExprId, args: &[ExprId]) -> Option<Operand> {
-    let mut tail = recv_id;
-    while let Expr::Sequence { right: t, .. } | Expr::As { expr: t, .. } = ctx.ast.get_expr(tail) {
-        tail = *t;
-    }
-    let borrowed_comma = tail != recv_id
-        && matches!(
-            ctx.ast.get_expr(tail),
-            Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. }
-        );
-    // An owned temporary array (`[1, 2].push(3)`, `mk().push(v)`) is
-    // the same cell-is-the-receiver story, released after the push.
-    let owned_temp = ctx.expr_owned_shape(recv_id)
-        && matches!(
-            ctx.expr_types.get(&recv_id),
-            Some(crate::check::Type::Array(_))
-        );
-    if !borrowed_comma && !owned_temp && !matches!(ctx.ast.get_expr(recv_id), Expr::Index { .. }) {
-        return None;
-    }
-    let recv_val = ctx.lower_expr(recv_id);
-    let recv_ty = ctx.operand_ty(&recv_val);
-    let arr_id = match recv_ty {
-        Type::Arr(id) => id,
-        _ => return None,
-    };
-    let tok = ctx.park_owned_temp(recv_id, &recv_val);
-    // a borrowed element or place may be overwritten by the argument
-    let hold = match owned_temp {
-        true => None,
-        false => push_recv_hold::hold_place(ctx, args[0], recv_val),
-    };
-    let elem_ty = ctx.arr_layouts[arr_id.0 as usize];
-    let n = push_onto(ctx, recv_val, args[0], elem_ty, recv_ty);
-    push_recv_hold::release(ctx, hold);
-    ctx.unpark_owned_temp(tok);
-    ctx.release_owned_temp(recv_id, &recv_val);
-    Some(n)
 }
 
 /// (a) Ident-receiver path: local binding to mutable `Type::Arr`. Includes
@@ -221,6 +175,10 @@ fn try_lower_field(ctx: &mut LowerCtx<'_>, recv_id: ExprId, args: &[ExprId]) -> 
         Expr::Member { obj, name } => (*obj, name.clone()),
         _ => return None,
     };
+    // an instance of another layout may hold the field elsewhere
+    if ctx.ambiguous_recv_field(struct_id, &field_name) {
+        return push_onto_read(ctx, recv_id, args[0]);
+    }
     let obj_val = ctx.lower_expr(struct_id);
     let obj_ty = ctx.operand_ty(&obj_val);
     let sid = match obj_ty {
@@ -251,6 +209,28 @@ fn try_lower_field(ctx: &mut LowerCtx<'_>, recv_id: ExprId, args: &[ExprId]) -> 
     let hold = push_recv_hold::hold_place(ctx, args[0], Operand::Value(cur_arr));
     let n = push_onto(ctx, Operand::Value(cur_arr), args[0], elem_ty, field_ty);
     push_recv_hold::release(ctx, hold);
+    Some(n)
+}
+
+/// `obj.field.push(arg)` onto the array the field read answers, owned:
+/// the cell is fixed across grow, so nothing is stored back.
+fn push_onto_read(ctx: &mut LowerCtx<'_>, recv_id: ExprId, arg: ExprId) -> Option<Operand> {
+    if !matches!(
+        ctx.expr_types.get(&recv_id),
+        Some(crate::check::Type::Array(_))
+    ) {
+        return None;
+    }
+    let recv_val = ctx.lower_expr(recv_id);
+    let recv_ty = ctx.operand_ty(&recv_val);
+    let Type::Arr(arr_id) = recv_ty else {
+        unreachable!("a field whose layout type is an array reads as one")
+    };
+    let tok = ctx.park_owned_temp(recv_id, &recv_val);
+    let elem_ty = ctx.arr_layouts[arr_id.0 as usize];
+    let n = push_onto(ctx, recv_val, arg, elem_ty, recv_ty);
+    ctx.unpark_owned_temp(tok);
+    ctx.release_owned_temp(recv_id, &recv_val);
     Some(n)
 }
 

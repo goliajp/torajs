@@ -56,7 +56,7 @@ unsafe extern "C" {
 
 /// Closure-cell props-bag slot — mirror of torajs-core
 /// `ssa_lower.rs::CLOSURE_PROPS_OFF`.
-const CLOSURE_PROPS_OFF: usize = 24;
+const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 
 /// Entry payload tag for a heap value.
 const ANY_HEAP: u64 = 4;

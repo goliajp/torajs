@@ -14,6 +14,7 @@ mod call_carry;
 mod cast;
 mod cell_emit;
 mod cmp;
+mod cold_tail;
 mod cond_flags;
 mod ctpop_range_sum;
 pub mod enc;

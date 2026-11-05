@@ -59,33 +59,7 @@ pub(crate) fn try_lower(
         return None;
     }
     if is_reflect_has {
-        // §28.1.9 steps 1-3 are §13.10.1 steps 5-6 verbatim: throw on
-        // a non-Object target, ToPropertyKey, [[HasProperty]]. So
-        // `Reflect.has(o, k)` IS `k in o`, and it now emits as one.
-        //
-        // It used to alias to the own-property probe below instead,
-        // on the reasoning that "tr has no prototype chain so own ==
-        // all and the spec gap with `in` is empty". That was true
-        // when written and stopped being true; the copy could not
-        // notice, because it lived in the lowering and the chain grew
-        // in the runtime. Three ways it was wrong, all silent:
-        // `Reflect.has(new Map(), "get")` answered false (chain),
-        // `Reflect.has(42, "x")` answered false where step 1 throws,
-        // and every non-struct receiver died at "unsupported member
-        // call shape" while `k in o` on the same value worked.
-        //
-        // Argument order is the one thing the two surfaces do NOT
-        // share — `in` evaluates the key first — so the operands are
-        // lowered here, in call order, and handed over lowered.
-        let obj_op = ctx.lower_expr(args[0]);
-        let key_op = ctx.lower_expr(args[1]);
-        // S302 — trailing args eval-then-discard, before the call.
-        for &a in args.iter().skip(2) {
-            let _ = ctx.lower_expr(a);
-        }
-        return Some(crate::ssa_lower_call_in_op::lower_has_property(
-            ctx, key_op, args[1], obj_op,
-        ));
+        return Some(lower_reflect_has(ctx, args));
     }
     let key_lit: Option<PropKey> = match ctx.ast.get_expr(args[1]) {
         Expr::String(k) => Some(PropKey::from(k.clone())),
@@ -105,9 +79,12 @@ pub(crate) fn try_lower(
     // shape: hasOwn" while the same value spelled `any` answered.
     // `Type::Obj(_)` stays out: a struct's own face IS its
     // compile-time layout, so the fold at the bottom is both exact
-    // and free. `FnSig` stays out for the reason `in` gives — a bare
+    // and free, unless the struct may be an object laid out otherwise.
+    // `FnSig` stays out for the reason `in` gives — a bare
     // function-pointer value has no cell to box.
-    let (obj_op, obj_ty) = if matches!(obj_ty, Type::Obj(_) | Type::Any | Type::FnSig(_)) {
+    let typed = matches!(obj_ty, Type::Any | Type::FnSig(_))
+        || matches!(obj_ty, Type::Obj(_)) && !ctx.ambiguous_recv(args[0]);
+    let (obj_op, obj_ty) = if typed {
         (obj_op, obj_ty)
     } else {
         (ctx.box_to_any(obj_op), Type::Any)
@@ -232,6 +209,35 @@ pub(crate) fn try_lower(
     Some(crate::ssa_lower_object_lit::absent::declared_field_own(
         ctx, obj_op, &key,
     ))
+}
+
+/// `Reflect.has(o, k)`. §28.1.9 steps 1-3 are §13.10.1 steps 5-6
+/// verbatim: throw on a non-Object target, ToPropertyKey,
+/// [[HasProperty]]. So `Reflect.has(o, k)` IS `k in o`, and it emits as
+/// one.
+///
+/// It used to alias to the own-property probe of `Object.hasOwn`
+/// instead, on the reasoning that "tr has no prototype chain so own ==
+/// all and the spec gap with `in` is empty". That was true when written
+/// and stopped being true; the copy could not notice, because it lived
+/// in the lowering and the chain grew in the runtime. Three ways it was
+/// wrong, all silent: `Reflect.has(new Map(), "get")` answered false
+/// (chain), `Reflect.has(42, "x")` answered false where step 1 throws,
+/// and every non-struct receiver died at "unsupported member call
+/// shape" while `k in o` on the same value worked.
+///
+/// Argument order is the one thing the two surfaces do NOT share — `in`
+/// evaluates the key first — so the operands are lowered here, in call
+/// order, and handed over lowered.
+fn lower_reflect_has(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
+    let obj_op = ctx.lower_expr(args[0]);
+    let key_op = ctx.lower_expr(args[1]);
+    // S302 — trailing args eval-then-discard, before the call.
+    for &a in args.iter().skip(2) {
+        let _ = ctx.lower_expr(a);
+    }
+    let obj = (args[0], obj_op);
+    crate::ssa_lower_call_in_op::lower_has_property(ctx, key_op, args[1], obj)
 }
 
 /// `Object.__forinKeyLive(obj, key)` — the for-in mid-loop-delete guard

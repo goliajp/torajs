@@ -152,11 +152,11 @@ const ACC_KINDS_BOXED_BOTH: u64 = 5 | (5 << 8);
 // re-declared here to keep deps tree narrow.
 const VALUE_NULL_IMM: u64 = 0x02;
 const VALUE_UNDEFINED_IMM: u64 = 0x0A;
-const TAG_BIT_TYPE_OTHER: u64 = 0x02;
+const TAG_BIT_TYPE_OTHER: u64 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER;
 /// Step 8b-B — top-16-bit mask for strict cell detection (mirrors
 /// `torajs-anyvalue::nanbox::TOP_16_MASK`). ShortStr (top16 =
 /// 0x0001) must NOT pass is_cell_imm.
-const TOP_16_MASK: u64 = 0xFFFF_0000_0000_0000;
+const TOP_16_MASK: u64 = torajs_abi::nanbox::TOP_16_MASK;
 
 #[inline]
 const fn is_cell_imm(v: u64) -> bool {

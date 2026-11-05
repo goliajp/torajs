@@ -15,6 +15,8 @@
 
 use std::collections::HashMap;
 
+use super::scoped_type_decls::type_query::TYPE_QUERY;
+
 /// `ann` with every type-position mention of a `table` name replaced by
 /// its spelling; `None` when nothing changes.
 pub(super) fn inline_ann(ann: &str, table: &HashMap<String, String>) -> Option<String> {
@@ -74,6 +76,14 @@ pub(super) fn type_word_spans(ann: &str) -> impl Iterator<Item = (usize, usize)>
             let start = i;
             while i < b.len() && is_word_byte(b[i]) {
                 i += 1;
+            }
+            // a type query names a value binding, never a type
+            if b[start..].starts_with(TYPE_QUERY.as_bytes()) && i == start + TYPE_QUERY.len() - 1 {
+                i += b[i..]
+                    .iter()
+                    .position(|&c| c == b')')
+                    .map_or(b.len() - i, |p| p + 1);
+                continue;
             }
             let field_name = b.get(i) == Some(&b':') || b.get(i) == Some(&b'?');
             let qualified = b.get(i) == Some(&b'.') || (start > 0 && b[start - 1] == b'.');

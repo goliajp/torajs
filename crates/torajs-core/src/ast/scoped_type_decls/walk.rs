@@ -15,7 +15,7 @@ impl Hoist {
                 }
             }
             Stmt::LetDecl { type_ann, init, .. } | Stmt::UsingDecl { type_ann, init, .. } => {
-                env.sub_opt(type_ann);
+                env.sub_decl(type_ann);
                 self.expr(ast, *init, env);
             }
             Stmt::YieldInto {
@@ -90,6 +90,20 @@ impl Hoist {
                 self.expr(ast, *cond, env);
                 self.stmt(ast, body, env);
             }
+            Stmt::For { .. } | Stmt::ForOfSplitIter { .. } | Stmt::ForOf { .. } => {
+                self.binding_loop(ast, s, env)
+            }
+            Stmt::Labeled { body, .. } => self.stmt(ast, body, env),
+            _ => {}
+        }
+    }
+
+    /// A loop whose head binds: the rest of the head and the body see
+    /// the binding; a `for` head's own annotations see the bindings it
+    /// declares, as a statement list's do.
+    fn binding_loop(&mut self, ast: &mut Ast, s: &mut Stmt, env: &Env) {
+        let mut inner = env.clone();
+        match s {
             Stmt::For {
                 init,
                 cond,
@@ -97,21 +111,29 @@ impl Hoist {
                 body,
             } => {
                 if let Some(i) = init {
-                    self.stmt(ast, i, env);
+                    let own = [std::slice::from_ref(&**i)].into_iter();
+                    let (exprs, fns) = (&ast.exprs, &ast.async_fns);
+                    inner.values = env.values.declare(exprs, fns, own, &env.names);
+                    self.stmt(ast, i, &inner);
                 }
                 for e in cond.iter().chain(step.iter()) {
-                    self.expr(ast, *e, env);
+                    self.expr(ast, *e, &inner);
                 }
-                self.stmt(ast, body, env);
+                self.stmt(ast, body, &inner);
             }
             Stmt::ForOfSplitIter {
-                parent, sep, body, ..
+                var_name,
+                parent,
+                sep,
+                body,
             } => {
                 self.expr(ast, *parent, env);
                 self.expr(ast, *sep, env);
-                self.stmt(ast, body, env);
+                inner.values = env.values.single(var_name, None);
+                self.stmt(ast, body, &inner);
             }
             Stmt::ForOf {
+                var_name,
                 var_type_ann,
                 elem_expr,
                 body,
@@ -123,9 +145,9 @@ impl Hoist {
                 if let Some(o) = forin_obj {
                     self.expr(ast, *o, env);
                 }
-                self.stmt(ast, body, env);
+                inner.values = env.values.single(var_name, var_type_ann.as_ref());
+                self.stmt(ast, body, &inner);
             }
-            Stmt::Labeled { body, .. } => self.stmt(ast, body, env),
             _ => {}
         }
     }
@@ -155,6 +177,7 @@ impl Hoist {
             }
             Stmt::Try {
                 body,
+                catch_param,
                 catch_type,
                 catch_body,
                 finally_body,
@@ -162,7 +185,11 @@ impl Hoist {
             } => {
                 env.sub_opt(catch_type);
                 self.scope(ast, body, env);
-                self.scope(ast, catch_body, env);
+                let mut caught = env.clone();
+                if let Some(p) = catch_param {
+                    caught.values = env.values.single(p, catch_type.as_ref());
+                }
+                self.scope(ast, catch_body, &caught);
                 if let Some(f) = finally_body {
                     self.scope(ast, f, env);
                 }

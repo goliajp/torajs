@@ -69,7 +69,7 @@ unsafe extern "C" {
 
 /// Closure-cell lazy props slot — mirror of torajs-core
 /// `ssa_lower.rs::CLOSURE_PROPS_OFF`.
-const CLOSURE_PROPS_OFF: usize = 24;
+const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 
 /// `Tag::Closure` arm — see module doc.
 ///

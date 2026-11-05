@@ -10,6 +10,9 @@ use crate::check_type_of_call::any_widen::{
     hidden_any_into_scalar_param,
 };
 use crate::check_type_of_call::fn_face::{box_census_arg, fn_face_into_fn_param, held_face};
+use by_rule::{callback_admitted, reordered_into_class_param};
+
+mod by_rule;
 
 /// Per-arg admit predicate — strict equality plus the accumulated
 /// carve-out wedges (chunk 762 extraction; the wedge stack had
@@ -60,7 +63,7 @@ pub(super) fn arg_admitted(
     if let Some(fits) = crate::iface_witness::class_admit(param_ty, arg_ty) {
         return fits;
     }
-    // an array method's element parameter, as the receiver names it
+    // an array method's element or callback parameter, as the receiver names it
     let written =
         crate::check_assignable::class_crossing::written_param(checker, ast, *callee, param_ty);
     let class_param = written.as_ref().unwrap_or(param_ty);
@@ -101,6 +104,7 @@ pub(super) fn arg_admitted(
     // shape behind it. Two DIFFERENT class names still compare
     // structurally, which is what TS assignability is (a TypeError is
     // assignable to an Error param because its layout is a prefix).
+    let as_written = (class_param, arg_ty);
     let param_ty = &crate::check::resolve_class_ref(
         param_ty,
         &checker.class_structs,
@@ -130,32 +134,7 @@ pub(super) fn arg_admitted(
     if crate::check_type_of_call_nullable_match::matches(param_ty, arg_ty) {
         return true;
     }
-    // S133 callback Function subtype carve-out extracted
-    // to [`crate::check_type_of_call_callback_subtype`]
-    // (chunk 307).
-    // The resolving flavor: this site has the class tables, and a
-    // `ClassRef` inside the callback's parameter list is below the
-    // reach of the top-level resolve above.
-    if crate::check_type_of_call_callback_subtype::matches_resolved(
-        param_ty,
-        arg_ty,
-        &checker.class_structs,
-        &checker.aliases,
-        &checker.generic_alias_decls,
-    ) {
-        return true;
-    }
-    // an optional or nullable callback slot takes every callback its
-    // function face takes (a value-returning arrow into `f?: () => void`)
-    if let Type::Nullable(inner) = param_ty
-        && crate::check_type_of_call_callback_subtype::matches_resolved(
-            inner,
-            arg_ty,
-            &checker.class_structs,
-            &checker.aliases,
-            &checker.generic_alias_decls,
-        )
-    {
+    if callback_admitted(checker, param_ty, arg_ty) {
         return true;
     }
     if container_admitted(checker, ast, eid, callee, i, param_ty, arg_ty, arg_id) {
@@ -176,6 +155,7 @@ pub(super) fn arg_admitted(
     // lattice the let-decl lane uses. See
     // [`crate::check_type_of_call_struct_field_covariance`].
     crate::check_type_of_call_struct_field_covariance::matches(checker, param_ty, arg_ty)
+        || reordered_into_class_param(checker, base_this, as_written)
 }
 
 /// A binding typed by its annotation that holds a value of another face

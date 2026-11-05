@@ -59,7 +59,7 @@ unsafe extern "C" {
 /// `torajs_dynobj::layout::DYNOBJ_HOLE_SENTINEL` mirror — the raw value
 /// word of a sidecar entry that records a deleted declared field
 /// (RFC 20260915-declared-field-delete).
-const DYNOBJ_HOLE_SENTINEL: u64 = 0x1A;
+const DYNOBJ_HOLE_SENTINEL: u64 = torajs_abi::dynobj::DYNOBJ_HOLE_SENTINEL;
 
 /// The attribute set a declared member currently reports, as the three
 /// `BUCKET_FLAG_*` bits.
@@ -215,17 +215,17 @@ pub unsafe extern "C" fn __torajs_obj_key_is_nonenumerable(
 
 /// `torajs_rc::FLAG_OBJ_EXOTIC_FIELD` mirror — set once some declared
 /// field of the instance carries a sidecar.
-const OBJ_HDR_FLAG_EXOTIC_FIELD: u16 = 1 << 15;
+const OBJ_HDR_FLAG_EXOTIC_FIELD: u16 = torajs_abi::FLAG_OBJ_EXOTIC_FIELD;
 
 /// `torajs_dynobj::layout::BUCKET_FLAG_*` mirrors — the three
 /// PropertyDescriptor bits a dict entry's key word carries, and the
 /// only three a sidecar ever holds.
-pub(crate) const BUCKET_FLAG_WRITABLE: u64 = 1 << 0;
-pub(crate) const BUCKET_FLAG_ENUMERABLE: u64 = 1 << 1;
-pub(crate) const BUCKET_FLAG_CONFIGURABLE: u64 = 1 << 2;
+pub(crate) const BUCKET_FLAG_WRITABLE: u64 = torajs_abi::dynobj::BUCKET_FLAG_WRITABLE;
+pub(crate) const BUCKET_FLAG_ENUMERABLE: u64 = torajs_abi::dynobj::BUCKET_FLAG_ENUMERABLE;
+pub(crate) const BUCKET_FLAG_CONFIGURABLE: u64 = torajs_abi::dynobj::BUCKET_FLAG_CONFIGURABLE;
 
 /// `class_tag: u32` at `+8` of a `Tag::Obj` cell.
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// Does `cell`'s class layout declare `key` — as a data field or as an
 /// accessor member?

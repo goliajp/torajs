@@ -21,10 +21,14 @@ use crate::check::Type;
 mod demote;
 mod elem;
 mod note;
+mod sigs;
 mod table;
-pub(crate) use demote::{alt_method, held, misses_body, stale};
+pub(crate) use demote::{alt_method, held, misses_body, noted, noted_size, stale};
 pub(crate) use elem::{class_pair, written_param};
-pub(crate) use note::{behind_object, note, note_cast};
+pub(crate) use note::{
+    behind_object, declared, declared_leaf, in_slot, note, note_anywhere, note_cast, object_leaf,
+    quiet, reorders_both_ways, union_fits, within_slot, written_inner,
+};
 pub(crate) use table::install;
 
 /// The members each class declares itself, and the class tree.
@@ -42,9 +46,11 @@ pub struct Table {
     /// classes below a builtin (`extends Error`), whose inherited
     /// members this table does not list
     builtin_below: HashSet<String>,
+    /// the signature of each method a call can name, by class
+    sigs: sigs::Sigs,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 struct Notes {
     /// target class → the classes whose instances were admitted there
     crossings: BTreeMap<String, BTreeSet<String>>,
@@ -79,6 +85,26 @@ fn chain<'a>(
 
 pub(crate) fn begin_round() {
     NOTES.with(|n| *n.borrow_mut() = Notes::default());
+}
+
+/// What the round has noted so far: the crossings, and what may stand
+/// behind a class type besides them (`class_open`).
+type Mark = (Notes, super::class_open::Flags);
+
+fn mark() -> Mark {
+    (
+        NOTES.with(|n| n.borrow().clone()),
+        super::class_open::flags(),
+    )
+}
+
+/// Put `mark` back as what the round has noted, answering what it
+/// replaces.
+fn put(mark: Mark) -> Mark {
+    (
+        NOTES.with(|n| n.replace(mark.0)),
+        super::class_open::replace(mark.1),
+    )
 }
 
 /// The class a placeholder names, without its type arguments.
@@ -228,151 +254,4 @@ pub(crate) fn settle(ast: &mut crate::ast::Ast) {
 }
 
 #[cfg(test)]
-mod tests {
-    fn check_src(src: &str) -> Result<(), String> {
-        let tokens = crate::lexer::tokenize(src).map_err(|e| format!("lex: {e}"))?;
-        let mut ast = crate::parser::parse(src, &tokens).map_err(|e| format!("parse: {e}"))?;
-        crate::ast::desugar_classes(&mut ast);
-        crate::ast::lift_arrow_fns(&mut ast);
-        crate::check::check(&ast).map(|_| ())
-    }
-
-    const N: &str = "class N { x = 1; sum(): number { return this.x + 100; } }\n";
-
-    fn refused(body: &str) {
-        let src = format!("{N}{body}");
-        assert!(check_src(&src).is_err(), "{src} must be refused");
-    }
-
-    fn accepted(body: &str) {
-        let src = format!("{N}{body}");
-        let r = check_src(&src);
-        assert!(r.is_ok(), "{src}: {r:?}");
-    }
-
-    #[test]
-    fn a_class_without_a_method_the_target_declares_is_refused() {
-        let p = "class P { x = 1; local(): number { return 0; } }\n";
-        refused(&format!("{p}const n: N = new P();\n"));
-        refused(&format!(
-            "{p}function rd(v: N): number {{ return v.sum(); }}\nrd(new P());\n"
-        ));
-        refused(&format!(
-            "{p}function mk(): N {{ return new P(); }}\nmk();\n"
-        ));
-        refused(&format!("{p}const a: N[] = [new P()];\n"));
-        refused(&format!("{p}let m: N | null = null;\nm = new P();\n"));
-        // an array of a class type takes elements as the class does
-        refused(&format!("{p}const a: N[] = [];\na.push(new P());\n"));
-        refused(&format!(
-            "{p}const a: N[] = [];\na.push(new N(), new P());\n"
-        ));
-        refused(&format!(
-            "{p}const a: N[] = [new N()];\na.unshift(new P());\n"
-        ));
-        refused(&format!("{p}const a: N[] = [new N()];\na[0] = new P();\n"));
-    }
-
-    #[test]
-    fn a_class_with_every_method_the_target_declares_is_admitted() {
-        // its own method, an inherited one, a field of the name, a
-        // subclass, and a name every object inherits from Object.prototype
-        accepted("class P { x = 1; sum(): number { return 1; } }\nconst n: N = new P();\n");
-        accepted(
-            "class B { x = 1; sum(): number { return 2; } }\nclass P extends B {}\n\
-             const n: N = new P();\n",
-        );
-        accepted("class P { x = 1; sum = (): number => 5; }\nconst n: N = new P();\n");
-        accepted("class P extends N { y = 2; }\nconst n: N = new P();\n");
-        accepted(
-            "class Q { x = 1; toString(): string { return \"q\"; } }\n\
-             class P { x = 1; }\nconst q: Q = new P();\n",
-        );
-    }
-
-    #[test]
-    fn a_method_named_with_a_double_underscore_is_a_member() {
-        // TS2741: `a__b` is missing in `P`
-        let g = "class G { x = 1; a__b(): number { return 1; } }\n";
-        refused(&format!("{g}class P {{ x = 1; }}\nconst g: G = new P();\n"));
-        accepted(&format!(
-            "{g}class P {{ x = 1; a__b(): number {{ return 2; }} }}\nconst g: G = new P();\n"
-        ));
-        // `G__a`'s `b` is spelled as `G`'s `a__b` would be
-        refused(
-            "class G { x = 1; }\nclass G__a { x = 1; b(): number { return 1; } }\n\
-             class P { x = 1; }\nconst g: G__a = new P();\n",
-        );
-    }
-
-    #[test]
-    fn an_accessor_the_target_declares_is_a_member() {
-        // TS2741: `total` is missing in `P`
-        refused(
-            "class G { x = 1; get total(): number { return 1; } }\n\
-             class P { x = 1; }\nconst g: G = new P();\n",
-        );
-        refused(
-            "class G { x = 1; set total(v: number) {} }\n\
-             class P { x = 1; }\nconst g: G = new P();\n",
-        );
-        accepted(
-            "class G { x = 1; get total(): number { return 1; } }\n\
-             class P { x = 1; get total(): number { return 2; } }\nconst g: G = new P();\n",
-        );
-        accepted(
-            "class G { x = 1; get total(): number { return 1; } }\n\
-             class P { x = 1; total = 2; }\nconst g: G = new P();\n",
-        );
-    }
-
-    #[test]
-    fn the_method_under_symbol_iterator_is_a_member() {
-        // TS2741: `[Symbol.iterator]` is missing in `P`
-        let src = format!(
-            "{N}class G {{ x = 1; [Symbol.iterator]() {{}} }}\n\
-             class P {{ x = 1; }}\nconst g: G = new P();\n"
-        );
-        let err = check_src(&src).expect_err("must be refused");
-        let line = "property `[Symbol.iterator]` is missing in class `P` but required in class `G`";
-        assert!(err.contains(line), "{err}");
-    }
-
-    #[test]
-    fn a_private_or_protected_member_is_nominal() {
-        // TS2322: separate declarations of a private property
-        refused("class G { private x = 1; }\nclass P { private x = 1; }\nconst g: G = new P();\n");
-        refused(
-            "class G { protected x = 1; }\nclass P { protected x = 1; }\nconst g: G = new P();\n",
-        );
-        // TS2322: private in one type but not in the other
-        refused("class G { x = 1; }\nclass P { private x = 1; }\nconst g: G = new P();\n");
-        refused("class G { private x = 1; }\nclass P { x = 1; }\nconst g: G = new P();\n");
-        // one declaration both share, and a private member only the
-        // source has
-        accepted(
-            "class B { private x = 1; }\nclass G extends B { y = 1; }\n\
-             class P extends B { y = 2; }\nconst g: G = new P();\n",
-        );
-        accepted("class G { y = 1; }\nclass P { y = 1; private z = 2; }\nconst g: G = new P();\n");
-    }
-
-    #[test]
-    fn generic_twins_compare_by_their_methods() {
-        let a =
-            "class A<T> { v: T; constructor(v: T) { this.v = v; } get(): T { return this.v; } }\n";
-        let b = |m: &str| {
-            format!(
-                "class B<T> {{ v: T; constructor(v: T) {{ this.v = v; }} {m}(): T {{ return this.v; }} }}\n"
-            )
-        };
-        accepted(&format!(
-            "{a}{}const x: A<number> = new B<number>(3);\n",
-            b("get")
-        ));
-        refused(&format!(
-            "{a}{}const x: A<number> = new B<number>(3);\n",
-            b("other")
-        ));
-    }
-}
+mod tests;

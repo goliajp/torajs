@@ -5,11 +5,13 @@ use super::is_assignable_to_deep;
 use crate::ast::PropKey;
 use crate::check::{GenericAliasMap, Type};
 
+type Fields = [(PropKey, Type)];
+
 /// The fields of `to_fields` against the leading fields of
-/// `from_fields`, name by name and each type deep.
+/// `from_fields`, name by name and each type deep; `anywhere` finds
+/// each by its name wherever `from_fields` has it.
 pub(super) fn struct_fields_fit(
-    to_fields: &[(PropKey, Type)],
-    from_fields: &[(PropKey, Type)],
+    (to_fields, from_fields, anywhere): (&Fields, &Fields, bool),
     class_structs: &std::collections::HashMap<String, Type>,
     aliases: &std::collections::HashMap<String, Type>,
     generic_aliases: &GenericAliasMap,
@@ -31,10 +33,21 @@ pub(super) fn struct_fields_fit(
         return true;
     }
     let result = to_fields.iter().enumerate().all(|(i, (n, t))| {
-        let (fn_name, fn_ty) = &from_fields[i];
-        fn_name == n
-            && is_assignable_to_deep(t, fn_ty, class_structs, aliases, generic_aliases, seen)
+        let from = match anywhere {
+            true => from_fields.iter().find(|(k, _)| k == n),
+            false => Some(&from_fields[i]).filter(|(k, _)| k == n),
+        };
+        from.is_some_and(|(_, fn_ty)| {
+            super::class_crossing::within_slot(t, || {
+                is_assignable_to_deep(t, fn_ty, class_structs, aliases, generic_aliases, seen)
+            })
+        })
     });
     seen.remove(&key);
     result
+}
+
+/// Whether the leading fields of `from` are `to`'s, name by name.
+pub(super) fn names_lead(to: &[(PropKey, Type)], from: &[(PropKey, Type)]) -> bool {
+    from.len() >= to.len() && to.iter().zip(from).all(|((t, _), (f, _))| t == f)
 }

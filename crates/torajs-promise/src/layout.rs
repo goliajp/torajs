@@ -92,7 +92,7 @@ pub use torajs_abi::str::STR_HDR_SIZE;
 /// Header size mirrors `ssa_lower::OBJ_HEADER_SIZE` (blade 1: 32 —
 /// header 8 + class_tag 8 + vtable 8 + props dynobj 8).
 pub const ALLSETTLED_OBJ_TAG: u16 = torajs_abi::Tag::Obj as u16;
-pub const ALLSETTLED_OBJ_HEADER_SIZE: usize = 32;
+pub const ALLSETTLED_OBJ_HEADER_SIZE: usize = torajs_abi::obj::FIELDS_OFF;
 
 /// The throw slot's (AnyValue) tags a rejected `await` raises with.
 pub const THROW_TAG_BOOL: i64 = torajs_abi::AnySlotTag::Bool as i64;

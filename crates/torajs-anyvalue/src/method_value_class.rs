@@ -52,35 +52,35 @@ unsafe extern "C" {
 
 // Cell layout offsets — mirror of `method_value.rs` (itself a mirror
 // of torajs-core's closure-env constants).
-const CLOSURE_FN_ADDR_OFF: usize = 8;
-const CLOSURE_DROP_FN_OFF: usize = 16;
-const CLOSURE_PROPS_OFF: usize = 24;
-const CLOSURE_BOXED_ENTRY_OFF: usize = 32;
-const CLOSURE_CAP_BASE_OFF: usize = 48;
+const CLOSURE_FN_ADDR_OFF: usize = torajs_abi::closure::FN_ADDR_OFF;
+const CLOSURE_DROP_FN_OFF: usize = torajs_abi::closure::DROP_FN_OFF;
+const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
+const CLOSURE_BOXED_ENTRY_OFF: usize = torajs_abi::closure::BOXED_ENTRY_OFF;
+const CLOSURE_CAP_BASE_OFF: usize = torajs_abi::closure::CAPTURES_OFF;
 /// Blade 3 (RFC 20260804-method-rebind-generic-body) — two extra
 /// method-face slots after the adapter: the owning class's tag (the
 /// receiver guard's expected value) and the `__cmany_` twin's boxed
 /// adapter (0 = no twin; guard fail keeps the mono path — the
 /// recorded super-route residue).
-const CLS_CELL_TAG_OFF: usize = 56;
-const CLS_CELL_TWIN_OFF: usize = 64;
+const CLS_CELL_TAG_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 8;
+const CLS_CELL_TWIN_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 16;
 /// 564-01 — the §10.2.9 name a COMPUTED member's face carries,
 /// derived from the key at definition time (0 for every face whose
 /// name is the source spelling the fn-name registry already holds).
-const CLS_CELL_NAME_OFF: usize = 72;
+const CLS_CELL_NAME_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 24;
 /// K2b — the evaluation's class object a UNIT face holds (RFC
 /// 20260917-class-eval-unit), 0 on every immortal one-per-class face.
 /// Non-zero is what makes the cell mortal and traceable.
-const CLS_CELL_UNIT_OFF: usize = 80;
+const CLS_CELL_UNIT_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 32;
 /// K2b — non-zero when the body of the method this face names reaches
 /// a PRIVATE element (`MethodMeta` flags bit 3). Only a unit face
 /// carries it; it is what makes a cross-evaluation call a §7.3.31
 /// brand failure rather than a legal call on a same-layout receiver.
-const CLS_CELL_PRIV_OFF: usize = 88;
-const CELL_SIZE: usize = 96;
+const CLS_CELL_PRIV_OFF: usize = torajs_abi::closure::CAPTURES_OFF + 40;
+const CELL_SIZE: usize = torajs_abi::closure::CAPTURES_OFF + 48;
 /// The closure trace hook a mortal unit face installs (mirror of
 /// torajs-cycle `CLOSURE_TRACE_FN_OFF`); 0 on every other face.
-const CLOSURE_TRACE_FN_OFF: usize = 40;
+const CLOSURE_TRACE_FN_OFF: usize = torajs_abi::closure::TRACE_FN_OFF;
 
 /// Boxed dual entry of every reified class-method cell — a bare call
 /// is the ES `this = undefined` TypeError. Also the recognizer

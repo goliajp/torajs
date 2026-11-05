@@ -37,7 +37,7 @@ use core::ffi::c_void;
 
 /// Closure-cell boxed dual-entry slot — mirror of torajs-core
 /// `ssa_lower.rs::CLOSURE_BOXED_ENTRY_OFF`.
-pub const CLOSURE_BOXED_ENTRY_OFF: usize = 32;
+pub const CLOSURE_BOXED_ENTRY_OFF: usize = torajs_abi::closure::BOXED_ENTRY_OFF;
 
 /// Read `cell`'s boxed dual entry (0 = no adapter linked).
 ///
@@ -51,7 +51,7 @@ pub unsafe extern "C" fn __torajs_closure_boxed_entry(cell: *const u8) -> u64 {
 
 /// Closure-cell props-bag slot — mirror of torajs-core
 /// `ssa_lower.rs::CLOSURE_PROPS_OFF`.
-pub const CLOSURE_PROPS_OFF: usize = 24;
+pub const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 
 /// Attach `props` (a fresh dynobj) as `cell`'s props bag — the slot
 /// was NULL until now. Every first attach to a closure the user

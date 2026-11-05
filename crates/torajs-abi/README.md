@@ -8,7 +8,9 @@ inline, and the runtime's cell structs are checked against.
   the type tags and the header flag bits
 - the NaN-boxed 64-bit value encoding (`nanbox`), with `const fn`
   predicates and encoders
-- field offsets of the string, array, dynamic-object and promise cells
+- field offsets of the string, array, dynamic-object, promise, closure,
+  object and primitive wrapper cells
+- the `f64` bits an unboxed `number` slot holds for `undefined`
 - the allocator's small size classes and the thread-local cache rows
   compiled code pops and pushes
 

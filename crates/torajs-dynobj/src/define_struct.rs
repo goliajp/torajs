@@ -36,7 +36,7 @@ use crate::layout::{
 
 /// torajs-core `ssa_lower::OBJ_CLASS_TAG_OFF` mirror — the u32 class
 /// tag right after the universal heap header of a `Tag::Obj` cell.
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 use crate::probe::{bucket_flags, entries, key_str_bytes, probe};
 
 /// `torajs_rc::FLAG_NON_EXTENSIBLE` mirror — the universal heap

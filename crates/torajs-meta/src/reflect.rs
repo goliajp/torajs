@@ -78,7 +78,7 @@ pub(crate) const OBJECT_PROTO_TAG: i64 = 1;
 
 /// Mirror of `torajs_dynobj::layout::DYNOBJ_HDR_FLAG_NULL_PROTO`
 /// (header bit 6) — set on the dict `Object.create(null)` mints.
-pub(crate) const DYNOBJ_HDR_FLAG_NULL_PROTO: u16 = 1 << 6;
+pub(crate) const DYNOBJ_HDR_FLAG_NULL_PROTO: u16 = torajs_abi::dynobj::DYNOBJ_HDR_FLAG_NULL_PROTO;
 
 /// The internal [[Prototype]] simulation-slot key. The leading NUL
 /// keeps it out of the user-spellable identifier space, so a user's
@@ -119,35 +119,35 @@ pub(crate) const ANY_UNDEF: i64 = 5;
 pub(crate) const ANY_ACCESSOR: u64 = 6;
 
 // Tag::DynObj from torajs-rc — universal heap header at offset 0.
-pub(crate) const TAG_DYNOBJ: u16 = 14;
+pub(crate) const TAG_DYNOBJ: u16 = torajs_abi::Tag::DynObj as u16;
 // Tag::Obj — static-layout struct cell (W-J Phase B struct arm /
 // Phase C struct enumeration arms in `struct_enum.rs`).
-pub(crate) const TAG_OBJ: u16 = 1;
+pub(crate) const TAG_OBJ: u16 = torajs_abi::Tag::Obj as u16;
 // Tag::Arr — array cell; gOPD routes to the length / canonical-index /
 // expando arms in `arr_reflect.rs` (RFC 20260712-arr-exotic-define
 // chunk A).
-pub(crate) const TAG_ARR: u16 = 2;
+pub(crate) const TAG_ARR: u16 = torajs_abi::Tag::Arr as u16;
 // Tag::Closure — fn cell; gOPD routes to the virtual name/length
 // descriptor arm in `closure_reflect.rs` (RFC 20260711 chunk B).
-pub(crate) const TAG_CLOSURE: u16 = 3;
+pub(crate) const TAG_CLOSURE: u16 = torajs_abi::Tag::Closure as u16;
 /// `Tag::RegExp` (torajs-rc `tag.rs`).
-pub(crate) const TAG_REGEXP: u16 = 4;
+pub(crate) const TAG_REGEXP: u16 = torajs_abi::Tag::RegExp as u16;
 // Primitive-wrapper cells (RFC 20260716 刀 2b / 刀 5). All three
 // share the `[header:8][value:8][props:8]` layout — chunks 4+5
 // (rotation 121) landed the +16 lazy expando dynobj on write and
 // read sides. Number/Boolean have no inherent own props;
 // StringWrapper has §22.1.4.1 `length` + §22.1.4.4 char-index.
-pub(crate) const TAG_NUMBER_WRAPPER: u16 = 21;
-pub(crate) const TAG_STRING_WRAPPER: u16 = 22;
-pub(crate) const TAG_BOOLEAN_WRAPPER: u16 = 23;
-pub(crate) const TAG_SYMBOL_WRAPPER: u16 = 24;
+pub(crate) const TAG_NUMBER_WRAPPER: u16 = torajs_abi::Tag::NumberWrapper as u16;
+pub(crate) const TAG_STRING_WRAPPER: u16 = torajs_abi::Tag::StringWrapper as u16;
+pub(crate) const TAG_BOOLEAN_WRAPPER: u16 = torajs_abi::Tag::BooleanWrapper as u16;
+pub(crate) const TAG_SYMBOL_WRAPPER: u16 = torajs_abi::Tag::SymbolWrapper as u16;
 /// The interned §10.2.4 %ThrowTypeError% method id (torajs-rc's
 /// `any_method_id` table) — the one builtin function the spec makes
 /// frozen; its cell is looked up by this id wherever a face needs it.
 pub(crate) const ANY_METHOD_THROW_TYPE_ERROR_MID: i64 = 155;
 /// Mirror of `torajs-wrapper::WRAPPER_PROPS_OFF` — all four wrappers
 /// share `[header:8][value:8][props:8]` layout.
-pub(crate) const WRAPPER_PROPS_OFF: usize = 16;
+pub(crate) const WRAPPER_PROPS_OFF: usize = torajs_abi::wrapper::PROPS_OFF;
 
 #[inline]
 pub(crate) fn is_wrapper_tag(t: u16) -> bool {
@@ -159,12 +159,12 @@ pub(crate) fn is_wrapper_tag(t: u16) -> bool {
 /// Tag::Str / Tag::Symbol / Tag::BigInt from `torajs-rc` — primitive-in-spec
 /// heap cells. RFC C4b throws TypeError on these because `Object.defineProperty(O, ...)`
 /// step 1 is a strict `Type(O) is Object` check (no ToObject wrapper boxing).
-pub(crate) const TAG_STR: u16 = 0;
-pub(crate) const TAG_SYMBOL: u16 = 7;
-pub(crate) const TAG_BIGINT: u16 = 10;
+pub(crate) const TAG_STR: u16 = torajs_abi::Tag::Str as u16;
+pub(crate) const TAG_SYMBOL: u16 = torajs_abi::Tag::Symbol as u16;
+pub(crate) const TAG_BIGINT: u16 = torajs_abi::Tag::BigInt as u16;
 /// `torajs_rc::Tag::Proxy` (RFC 20260823-proxy-substrate) — the
 /// reflection surface routes every arm to the proxy kernels.
-pub(crate) const TAG_PROXY: u16 = 26;
+pub(crate) const TAG_PROXY: u16 = torajs_abi::Tag::Proxy as u16;
 
 #[inline]
 pub(crate) unsafe fn heap_type_tag(child: *const c_void) -> u16 {
@@ -195,14 +195,14 @@ pub(crate) const VALUE_NULL_IMM: u64 = 0x02;
 pub(crate) const VALUE_UNDEFINED_IMM: u64 = 0x0A;
 pub(crate) const VALUE_FALSE_IMM: u64 = 0x06;
 pub(crate) const VALUE_TRUE_IMM: u64 = 0x07;
-const TAG_TYPE_NUMBER: u64 = 0xFFFE_0000_0000_0000;
-const TAG_BIT_TYPE_OTHER: u64 = 0x02;
-const DOUBLE_ENCODE_OFFSET: u64 = 0x0007_0000_0000_0000;
+const TAG_TYPE_NUMBER: u64 = torajs_abi::nanbox::TAG_TYPE_NUMBER;
+const TAG_BIT_TYPE_OTHER: u64 = torajs_abi::nanbox::TAG_BIT_TYPE_OTHER;
+const DOUBLE_ENCODE_OFFSET: u64 = torajs_abi::nanbox::DOUBLE_ENCODE_OFFSET;
 /// Step 8b-B — top-16-bit mask for strict cell detection. ShortStr
 /// claims `top16 == 0x0001`; weak `& TAG_TYPE_NUMBER == 0` would
 /// misclassify ShortStr as cell when its low byte happened to
 /// clear bit 1 (e.g. `'a'` = 0x61).
-pub(crate) const TOP_16_MASK: u64 = 0xFFFF_0000_0000_0000;
+pub(crate) const TOP_16_MASK: u64 = torajs_abi::nanbox::TOP_16_MASK;
 
 #[inline]
 pub(crate) const fn is_cell_imm(v: u64) -> bool {

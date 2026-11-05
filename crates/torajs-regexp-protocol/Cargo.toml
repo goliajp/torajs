@@ -23,5 +23,6 @@ workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
+torajs-abi = { path = "../torajs-abi" }
 torajs-anyvalue = { path = "../torajs-anyvalue" }
 torajs-rc = { path = "../torajs-rc" }

@@ -30,11 +30,16 @@ use super::accessor_names::{AccessorFieldNames, Reach};
 use super::write_hit::{Hit, any_receiver, call, literal, spare, write};
 use super::write_sites::candidates;
 use crate::ast::{Ast, Expr, ExprId, PropKey};
-use crate::check::{GenericAliasMap, Lit, Type};
+use crate::check::{GenericAliasMap, Type};
 use crate::ssa_lower_pass_0_5::arr_head_census::TwinBodies;
 use names::Names;
+pub use shadowed::ShadowedNames;
+pub use slot_kind::SlotKind;
 
+pub(crate) mod classed;
 mod names;
+mod shadowed;
+mod slot_kind;
 
 impl AccessorFieldNames {
     /// Record which declared fields the program's writes can shadow.
@@ -71,7 +76,8 @@ impl AccessorFieldNames {
             let out = cast_reach(ast, expr_types, resolve, &optional_number, &mut names);
             ast.accessor_field_names.shadowed.cast_leaves_members_out = out;
         }
-        ast.accessor_field_names.shadowed.shadow = Names::reach(names.all_unknown, names.unknown);
+        let unknown = names.unknown_names().cloned().collect();
+        ast.accessor_field_names.shadowed.shadow = Names::reach(names.all_unknown, unknown);
         ast.accessor_field_names.shadowed.shadow_number =
             Names::reach(names.all_number, names.number);
     }
@@ -94,9 +100,8 @@ fn cast_reach(
     // is a cast too; the names it adds are optional `number`
     // members, which may name a layout field of another type
     loop {
-        let reached = |k: &str| {
-            names.all_unknown || names.unknown.contains(k) || ast.accessor_field_names.may(k)
-        };
+        let reached =
+            |k: &str| names.all_unknown || names.reaches(k) || ast.accessor_field_names.may(k);
         let conv = super::cast_targets::converted_fields(
             ast,
             expr_types,
@@ -109,144 +114,6 @@ fn cast_reach(
             return leaves_members_out;
         }
         names.unknown.extend(conv.number_names);
-    }
-}
-
-/// The member names the program's writes can leave holding a value
-/// their slot has no spelling for, each set by the kind of the value
-/// (`ShadowedNames`). A write that may reach every name (a computed key
-/// on an `any` receiver) is no name of its own and is left out.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ShadowedNames {
-    /// Written a value of any kind.
-    pub unknown: HashSet<String>,
-    /// Written a number.
-    pub number: HashSet<String>,
-    /// Written a string.
-    pub string: HashSet<String>,
-    /// Written a boolean.
-    pub boolean: HashSet<String>,
-    /// Removed by a delete (`delete`, `Reflect.deleteProperty`), which
-    /// is the one write that changes what an accessor member answers.
-    pub deleted: HashSet<String>,
-    /// Whether some delete may remove any name (a computed key).
-    pub deleted_all: bool,
-}
-
-/// What a member's slot holds as it is: a value of that kind written
-/// through the any lane lands in the slot (`struct_data_field_set`), a
-/// value of any other kind in the sidecar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SlotKind {
-    Number,
-    String,
-    Boolean,
-    /// A slot no write is known to fit.
-    Other,
-    /// No slot: an accessor member, whose getter answers the read
-    /// whatever a [[Set]] wrote. Only a delete can leave its read
-    /// answering something else.
-    Accessor,
-}
-
-impl SlotKind {
-    /// The slot of a member of the checked type `t`: a `number`,
-    /// `string` or `boolean` member, or one of a literal type (`k: 1`),
-    /// whose slot is its base type's. The lowering reads the same answer
-    /// off the slot's type ([`SlotKind::of_slot`]); the two have to
-    /// agree, or the checker retypes a read the lowering keeps bare.
-    pub fn of_member(t: &Type) -> SlotKind {
-        match t {
-            Type::Number | Type::Literal(Lit::Num(_)) => SlotKind::Number,
-            Type::String | Type::Literal(Lit::Str(_)) => SlotKind::String,
-            Type::Boolean | Type::Literal(Lit::Bool(_)) => SlotKind::Boolean,
-            _ => SlotKind::Other,
-        }
-    }
-
-    /// The kind of a layout slot of the lowering's type `t`.
-    pub fn of_slot(t: crate::ssa::Type) -> SlotKind {
-        use crate::ssa::Type as S;
-        match t {
-            S::F64 | S::I64 | S::I32 => SlotKind::Number,
-            S::Str | S::Substr => SlotKind::String,
-            S::Bool => SlotKind::Boolean,
-            _ => SlotKind::Other,
-        }
-    }
-}
-
-impl ShadowedNames {
-    pub fn of(ast: &Ast, expr_types: &HashMap<ExprId, Type>) -> Self {
-        ShadowedNames::of_shared(ast, expr_types, &ProgramWrites::default())
-    }
-
-    /// [`ShadowedNames::of`] under one of the runs of a fixpoint over
-    /// `ast`, which share what `program` reads off the program alone.
-    pub(crate) fn of_shared<'a>(
-        ast: &'a Ast,
-        expr_types: &HashMap<ExprId, Type>,
-        program: &ProgramWrites<'a>,
-    ) -> Self {
-        let settled = OnceCell::new();
-        let accessor = |n: &str| {
-            (settled.get_or_init(|| ast.accessor_field_names.may_settled(ast, expr_types)))(n)
-        };
-        let names = writes(ast, expr_types, &HashSet::new(), &accessor, program);
-        ShadowedNames::of_names(&names)
-    }
-
-    /// The user-named members a pass reached, by the kind of the value.
-    fn of_names(names: &Names) -> Self {
-        // a member the compiler mints never mistypes (`may_mistype`)
-        let user = |ns: &HashSet<String>| {
-            (ns.iter().filter(|n| !n.starts_with("__")))
-                .cloned()
-                .collect()
-        };
-        ShadowedNames {
-            unknown: user(&names.any),
-            number: user(&names.number),
-            string: user(&names.string),
-            boolean: user(&names.boolean),
-            deleted: user(&names.deleted),
-            deleted_all: names.all_deleted,
-        }
-    }
-
-    pub fn is_subset(&self, other: &ShadowedNames) -> bool {
-        self.unknown.is_subset(&other.unknown)
-            && self.number.is_subset(&other.number)
-            && self.string.is_subset(&other.string)
-            && self.boolean.is_subset(&other.boolean)
-            && self.deleted.is_subset(&other.deleted)
-            && (!self.deleted_all || other.deleted_all)
-    }
-
-    pub fn extend(&mut self, other: ShadowedNames) {
-        self.unknown.extend(other.unknown);
-        self.number.extend(other.number);
-        self.string.extend(other.string);
-        self.boolean.extend(other.boolean);
-        self.deleted.extend(other.deleted);
-        self.deleted_all |= other.deleted_all;
-    }
-
-    /// Whether the member `name`, whose slot is a `slot` one, may hold a
-    /// value of another type. A member the compiler mints (`__state`,
-    /// `__sent`, an awaited value's slot) is read by the code it
-    /// generates, which casts what the protocol hands it; its reads keep
-    /// their type and their guard.
-    pub fn may_mistype(&self, name: &str, slot: SlotKind) -> bool {
-        if slot == SlotKind::Accessor {
-            return !name.starts_with("__") && (self.deleted_all || self.deleted.contains(name));
-        }
-        let other = |kind, names: &HashSet<String>| slot != kind && names.contains(name);
-        !name.starts_with("__")
-            && (self.unknown.contains(name)
-                || other(SlotKind::Number, &self.number)
-                || other(SlotKind::String, &self.string)
-                || other(SlotKind::Boolean, &self.boolean))
     }
 }
 
@@ -329,7 +196,7 @@ fn writes<'a>(
                 names.delete(hit);
             }
         }
-        let added: Vec<&String> = (names.unknown.iter())
+        let added: Vec<&String> = (names.unknown_names())
             .filter(|n| !unknown.contains(*n))
             .collect();
         redo = (0..sites.len())

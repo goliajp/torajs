@@ -43,7 +43,7 @@ mod accessor_state;
 pub(crate) use accessor_state::{AccessorState, accessor_state};
 mod own_named;
 pub(crate) use own_named::struct_own_named;
-mod field_read;
+pub(crate) mod field_read;
 pub(crate) use field_read::{
     declared_accessor_sidecar, declared_field_deleted, deleted_field_write_gate, expando_own_has,
     struct_field_pair, struct_field_pair_bytes, struct_layout_declares,
@@ -104,7 +104,7 @@ struct FieldInfo {
 }
 
 /// `class_tag` u32 offset inside a `Tag::Obj` instance.
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// `kind` bytes of `__torajs_struct_accessor_find` (torajs-structmeta
 /// `AccessorKind::from_raw`).

@@ -77,6 +77,8 @@ pub(super) fn assemble_generator_class_and_factory(
     // when the corresponding let-rewrite assignment fires inside
     // next() body.
     for (lname, lty) in lifted_locals {
+        let twin = super::desugar_generators_any_twin::twin_field_ann(ast, &class_name, lname, lty);
+        let lty = twin.as_ref().unwrap_or(lty);
         class_fields.push((PropKey::from(lname), lty.clone()));
         // The `let`'s annotation is about to be the only record that
         // this field holds a generator object — see

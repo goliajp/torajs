@@ -34,8 +34,8 @@ unsafe extern "C" {
 
 /// `torajs_arr::layout` mirrors — the length word and the element
 /// storage pointer (`obj_own_keys`' twins).
-const ARR_LEN_OFF: usize = 8;
-const ARR_DATA_PTR_OFF: usize = 32;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
+const ARR_DATA_PTR_OFF: usize = torajs_abi::arr::ARR_DATA_PTR_OFF;
 
 /// Drain one own-key array onto `out`, reading each key's descriptor
 /// through the singular kernel. The array is consumed: its cells are

@@ -119,6 +119,15 @@ pub(crate) fn try_lower(
     for &a in args.iter().skip(2) {
         let _ = ctx.lower_expr(a);
     }
+    Some(lower_fold(ctx, obj_op, &key))
+}
+
+/// The typed-struct fold: the data field `key` of the target's layout,
+/// boxed and owned, or `undefined` when the layout has no such field. A
+/// field some write may have left holding a value its slot has no
+/// spelling for is read through the slot's guard, which answers the
+/// parked value.
+fn lower_fold(ctx: &mut LowerCtx<'_>, obj_op: Operand, key: &str) -> Operand {
     let obj_ty = ctx.operand_ty(&obj_op);
     let Type::Obj(sid) = obj_ty else {
         panic!(
@@ -129,10 +138,14 @@ pub(crate) fn try_lower(
     if let Some((idx, (_, fty))) = layout
         .iter()
         .enumerate()
-        .find(|(_, (n, _))| n == &key)
+        .find(|(_, (n, _))| n == key)
         .map(|(i, (n, t))| (i, (n.clone(), *t)))
     {
         let offset = OBJ_HEADER_SIZE + (idx as u64) * 8;
+        let guarded = crate::ssa_lower_member_obj_field::exotic_read::any_field_value;
+        if let Some(v) = guarded(ctx, obj_op, (offset, fty), key) {
+            return v;
+        }
         let cur_block = ctx.cur_block;
         let field_val =
             ctx.f
@@ -142,7 +155,7 @@ pub(crate) fn try_lower(
         if fty.is_refcounted() {
             ctx.emit_rc_inc(Operand::Value(field_val));
         }
-        return Some(ctx.box_to_any(Operand::Value(field_val)));
+        return ctx.box_to_any(Operand::Value(field_val));
     }
     // Key absent from layout → undefined per spec.
     let cur_block = ctx.cur_block;
@@ -153,7 +166,7 @@ pub(crate) fn try_lower(
         Type::Any,
         None,
     );
-    Some(Operand::Value(v))
+    Operand::Value(v)
 }
 
 /// The general §28.1.6 lane: strict IsObject gate on the target,
