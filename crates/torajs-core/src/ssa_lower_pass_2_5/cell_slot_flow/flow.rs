@@ -206,7 +206,8 @@ impl<'a> Flow<'a> {
             }
         }
         for (i, f) in module.funcs.iter().enumerate() {
-            if self.holds.is_dead(FuncId(i as u32)) || !take(i) {
+            // a declaration has no instruction to scan
+            if f.is_declaration() || self.holds.is_dead(FuncId(i as u32)) || !take(i) {
                 continue;
             }
             let mut scan = Scan {
