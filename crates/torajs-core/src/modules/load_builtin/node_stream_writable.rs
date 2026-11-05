@@ -1,7 +1,7 @@
 //! The `stream` module's source, part three: `Writable` (buffered
 //! writes, `drain`, `end`, `final`, `finish`), and `Duplex`, which
-//! adds the writable side to a `Readable`. A `Duplex` is not
-//! `instanceof Writable`.
+//! adds the writable side to a `Readable`. A `Duplex` is
+//! `instanceof Writable` through `Symbol.hasInstance`, as in Node.
 
 pub(super) const SRC: &str = r#"
 function __write(s: Stream, st: WritableState, chunk: any, encoding: any, cb: any): any {
@@ -333,6 +333,18 @@ export class Writable extends Stream {
   }
 }
 
+// as in Node, `instanceof Writable` also holds for any stream that keeps a
+// writable state, a Duplex among them; a subclass of Writable keeps the
+// ordinary check. A property rather than a static method, which an
+// inherited call would not see the subclass through
+Object.defineProperty(Writable, Symbol.hasInstance, {
+  value: function (this: any, o: any): boolean {
+    if (Function.prototype[Symbol.hasInstance].call(this, o)) return true;
+    if (this !== Writable) return false;
+    return o !== null && o !== undefined && o._writableState instanceof WritableState;
+  },
+});
+
 export class Duplex extends Readable {
   _writableState: WritableState;
   allowHalfOpen: boolean;
@@ -347,6 +359,17 @@ export class Duplex extends Readable {
     if (opts !== undefined && opts !== null) {
       if (typeof opts.write === "function") this.__writeImpl = opts.write;
       if (typeof opts.final === "function") this.__finalImpl = opts.final;
+      // a side switched off starts out over
+      if (opts.readable === false) {
+        this._readableState.ended = true;
+        this._readableState.endEmitted = true;
+      }
+      if (opts.writable === false) {
+        const ws = this._writableState;
+        ws.ending = true;
+        ws.ended = true;
+        ws.finished = true;
+      }
     }
   }
 
