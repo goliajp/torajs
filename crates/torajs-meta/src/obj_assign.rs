@@ -27,11 +27,11 @@ use crate::reflect::{TAG_STR, VALUE_NULL_IMM, VALUE_UNDEFINED_IMM, heap_type_tag
 
 /// `struct_probe::ANY_ACCESSOR_TAG` mirror — the member-get tag
 /// channel's accessor sentinel.
-const ACCESSOR_TAG: u64 = 6;
+const ACCESSOR_TAG: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 
 /// torajs-arr cell layout mirror (`layout.rs` B1 fixed cell) — same
 /// cross-crate sync posture as obj_own_values' walks.
-const ARR_DATA_PTR_OFF: usize = 32;
+const ARR_DATA_PTR_OFF: usize = torajs_abi::arr::ARR_DATA_PTR_OFF;
 
 unsafe extern "C" {
     /// torajs-anyvalue — a borrowed payload made owned (an inline split

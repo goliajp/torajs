@@ -2,7 +2,7 @@
 //! runtime crates that reach it through torajs-rc.
 
 /// The NaN payload a `number[]` read past the end answers, and a
-/// generator step's completion value (RFC 20260805). The compiler
+/// generator step's completion value. The compiler
 /// mints the same torajs-abi constant, so the two cannot drift. A typed
 /// `number` slot crossing into the any world by REFLECTION (a struct
 /// field read through an `any` receiver) normalizes it to `undefined`

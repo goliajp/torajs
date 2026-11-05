@@ -49,7 +49,7 @@ use super::*;
 pub(crate) const UNIT_RECORD_KEY: &[u8] = b"\x00unit";
 const UNIT_RECORD_ATTRS: u64 = (1 << 3) | (1 << 4) | (1 << 5) | (1 << 6);
 const ANY_I64: u64 = 2;
-const ARR_LEN_OFF: usize = 8;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
 
 /// Hidden slot offset per tag; 0 = not a unit class. Written by every
 /// wire (idempotent), so no prologue ordering is involved.

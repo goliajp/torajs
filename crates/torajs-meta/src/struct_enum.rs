@@ -81,7 +81,7 @@ const ANY_HEAP: u64 = 4;
 
 /// Byte offset of the `class_tag` u32 inside a `Tag::Obj` instance
 /// (right after the 8-byte universal heap header).
-const OBJ_CLASS_TAG_OFF: usize = 8;
+const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 /// Loud non-struct fallback message (NUL-terminated for the C throw).
 /// Shared by every `Object.keys`/`values`/`entries` struct arm — the

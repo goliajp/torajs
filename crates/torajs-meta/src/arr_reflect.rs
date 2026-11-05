@@ -54,8 +54,8 @@ unsafe extern "C" {
 
 /// Array heap layout mirror (`torajs-arr::layout`): len u64 at +8,
 /// expando props-dynobj slot at +24.
-const ARR_LEN_OFF: usize = 8;
-const ARR_PROPS_OFF: usize = 24;
+const ARR_LEN_OFF: usize = torajs_abi::arr::ARR_LEN_OFF;
+const ARR_PROPS_OFF: usize = torajs_abi::arr::ARR_PROPS_OFF;
 
 /// `AnySlotTag::Heap` mirror — heap-tagged descriptor values owe an
 /// inc (the slot keeps its reference, the descriptor owns a fresh one).
@@ -68,7 +68,7 @@ const ARR_F_HOLE: u64 = 1 << 3;
 /// `torajs_rc::FLAG_ARR_LENGTH_RO` mirror (Tag::Arr-private bit 7;
 /// this crate keeps its dep tree narrow — the u16 bit position is
 /// part of the header ABI).
-const ARR_FLAG_LENGTH_RO: u16 = 1 << 7;
+const ARR_FLAG_LENGTH_RO: u16 = torajs_abi::FLAG_ARR_LENGTH_RO;
 
 /// Mirror of `torajs_rc::ANY_METHOD_THROW_TYPE_ERROR` (the
 /// `object_proto_install` sibling keeps the same local mirror).

@@ -20,7 +20,7 @@
 use core::ffi::c_void;
 
 /// `torajs_rc::FLAG_OBJ_ABSENT_FIELD` mirror (Tag::Obj-private bit 11).
-const FLAG_OBJ_ABSENT_FIELD: u16 = 1 << 11;
+const FLAG_OBJ_ABSENT_FIELD: u16 = torajs_abi::FLAG_OBJ_ABSENT_FIELD;
 
 unsafe extern "C" {
     fn __torajs_dynobj_iter_len(obj: *const c_void) -> u64;
@@ -50,7 +50,7 @@ struct StrSlice {
 }
 
 /// The first field slot's byte offset; the set's offset in the cell.
-const OBJ_HEADER_SIZE: u32 = 32;
+const OBJ_HEADER_SIZE: u32 = torajs_abi::obj::FIELDS_OFF as u32;
 const ABSENT_SET_OFF: usize = 12;
 
 unsafe fn absent_set(cell: *const c_void) -> u32 {

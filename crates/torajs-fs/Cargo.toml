@@ -22,6 +22,7 @@ workspace = true
 crate-type = ["rlib", "staticlib"]
 
 [dependencies]
+torajs-abi = { path = "../torajs-abi" }
 # torajs-syscall (0 Cargo deps; direct svc, no libc) supplies the
 # open/read/write/close + open_mode/fstat_size wrappers the fs
 # entrypoints route through instead of std::fs — this drops libc

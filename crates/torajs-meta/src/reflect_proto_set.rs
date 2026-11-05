@@ -69,11 +69,11 @@ pub(crate) fn is_null_any(v: u64) -> bool {
 }
 
 /// `DYNOBJ_HDR_FLAG_NON_EXTENSIBLE` mirror (torajs-dynobj layout).
-pub(crate) const HDR_FLAG_NON_EXTENSIBLE: u16 = 1 << 8;
+pub(crate) const HDR_FLAG_NON_EXTENSIBLE: u16 = torajs_abi::FLAG_NON_EXTENSIBLE;
 
 /// Closure-cell lazy props slot — mirror of torajs-core
 /// `ssa_lower.rs::CLOSURE_PROPS_OFF`.
-pub(crate) const CLOSURE_PROPS_OFF: usize = 24;
+pub(crate) const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 
 /// The receiver's current user-proto link: the own `__proto__` cell
 /// entry, or null for the null-proto shape / an absent entry (the

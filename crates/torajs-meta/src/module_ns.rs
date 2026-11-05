@@ -41,10 +41,10 @@ use crate::reflect::ANY_HEAP;
 /// `{ [[Writable]]: false, [[Enumerable]]: false,
 /// [[Configurable]]: false }`, so no VALUE bit is set — only the
 /// PRESENT bits that make the three attributes explicit.
-const DEFINE_PRESENT_WRITABLE: u64 = 1 << 3;
-const DEFINE_PRESENT_ENUMERABLE: u64 = 1 << 4;
-const DEFINE_PRESENT_CONFIGURABLE: u64 = 1 << 5;
-const DEFINE_PRESENT_VALUE: u64 = 1 << 6;
+const DEFINE_PRESENT_WRITABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_WRITABLE;
+const DEFINE_PRESENT_ENUMERABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_ENUMERABLE;
+const DEFINE_PRESENT_CONFIGURABLE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_CONFIGURABLE;
+const DEFINE_PRESENT_VALUE: u64 = torajs_abi::dynobj::DEFINE_PRESENT_VALUE;
 
 /// Index of `Symbol.toStringTag` in torajs-str's alphabetical
 /// well-known table (mirror of the `proto_tostringtag_install`

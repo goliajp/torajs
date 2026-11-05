@@ -67,7 +67,7 @@ pub(crate) struct StrSlice {
 
 /// Byte offset of the `class_tag` u32 inside a `Tag::Obj` instance
 /// (right after the 8-byte universal heap header).
-pub(crate) const OBJ_CLASS_TAG_OFF: usize = 8;
+pub(crate) const OBJ_CLASS_TAG_OFF: usize = torajs_abi::obj::CLASS_TAG_OFF;
 
 #[inline]
 pub(crate) unsafe fn put_byte(b: u8) {

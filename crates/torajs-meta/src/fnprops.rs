@@ -47,14 +47,14 @@ unsafe extern "C" {
     fn __torajs_dynobj_get_value(dynobj: *const c_void, key: *const u8) -> u64;
 }
 
-const ANY_UNDEF_TAG: u64 = 5;
+const ANY_UNDEF_TAG: u64 = torajs_abi::AnySlotTag::Undef as u64;
 const BUCKET_COUNT: usize = 256;
 const BUCKET_MASK: usize = BUCKET_COUNT - 1;
 
 /// Closure-cell props-slot offset (mirrors
 /// `torajs_anyvalue::member_get::CLOSURE_PROPS_OFF` — header 8 +
 /// fn_addr 8 + drop_fn 8).
-const CLOSURE_PROPS_OFF: usize = 24;
+const CLOSURE_PROPS_OFF: usize = torajs_abi::closure::PROPS_OFF;
 
 /// Open-chaining hash node. `next` walks the bucket's collision
 /// chain; `(fn_ptr, dynobj)` is the entry payload. `cell` — RFC

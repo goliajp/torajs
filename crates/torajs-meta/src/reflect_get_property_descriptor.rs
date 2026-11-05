@@ -39,10 +39,10 @@ unsafe extern "C" {
 
 /// `torajs_dynobj::layout::TAG_SYMBOL_KEY` mirror — a property key
 /// cell is a Str (tag 0) or a Symbol (tag 7) per §6.1.7.
-const TAG_SYMBOL_KEY: u16 = 7;
+const TAG_SYMBOL_KEY: u16 = torajs_abi::Tag::Symbol as u16;
 
 /// `torajs_rc::Tag::Str` — the bare string cell.
-const TAG_STR_CELL: u16 = 0;
+const TAG_STR_CELL: u16 = torajs_abi::Tag::Str as u16;
 
 /// The top 16 bits an SSO ShortStr immediate carries, compared
 /// against `v >> 48`. `reflect::SHORT_STR_TOP16` spells the same
@@ -51,14 +51,14 @@ const TAG_STR_CELL: u16 = 0;
 const SHORT_STR_TOP: u64 = 0x0001;
 
 /// `torajs-str::layout` mirror — the u32 length at +8.
-const STR_LEN_OFF: usize = 8;
+const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
 
 /// Buffer-family cells and their lazy expando slots (torajs-buffer
 /// `arraybuffer.rs` / `typedarray.rs::PROPS_OFF` mirrors).
-const TAG_ARRAYBUFFER: u16 = 27;
-pub(crate) const TAG_TYPEDARRAY: u16 = 28;
+const TAG_ARRAYBUFFER: u16 = torajs_abi::Tag::ArrayBuffer as u16;
+pub(crate) const TAG_TYPEDARRAY: u16 = torajs_abi::Tag::TypedArray as u16;
 /// DataView shares the ArrayBuffer bag offset (+32) by construction.
-const TAG_DATAVIEW: u16 = 29;
+const TAG_DATAVIEW: u16 = torajs_abi::Tag::DataView as u16;
 pub(crate) const ARRAYBUFFER_PROPS_OFF: usize = 32;
 pub(crate) const TYPEDARRAY_PROPS_OFF: usize = 40;
 
