@@ -18,6 +18,7 @@ pub(crate) fn is_assignable_to_deep(
     crate::iface_witness::note_flow(to, from, fits);
     if fits {
         super::class_crossing::note(to, from, class_structs);
+        super::class_open::note_open(to, from, Some(class_structs));
     }
     fits
 }
@@ -25,5 +26,8 @@ pub(crate) fn is_assignable_to_deep(
 pub(crate) fn is_assignable_to(to: &Type, from: &Type) -> bool {
     let fits = shallow_inner(to, from);
     crate::iface_witness::note_flow(to, from, fits);
+    if fits {
+        super::class_open::note_open(to, from, None);
+    }
     fits
 }

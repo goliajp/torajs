@@ -37,6 +37,8 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, SigId, Type};
 use crate::ssa_lower::{CLOSURE_FN_ADDR_OFF, LowerCtx, OBJ_HEADER_SIZE, intern_fn_sig};
 
+mod crossed_call;
+use crossed_call::crossed_call;
 pub(crate) mod field_sig;
 mod fnsig_call;
 use field_sig::{callable_field_is_variadic, is_face_slot_field};
@@ -59,13 +61,9 @@ pub(crate) fn try_lower(
     let name = name.as_str();
     let recv_op = ctx.lower_expr(obj);
     let recv_ty = ctx.operand_ty(&recv_op);
-    // RFC 20260705 chunk 555 park protocol — a decline after lowering
-    // the receiver must park the operand so the next dispatcher reuses
-    // it instead of re-emitting (a side-effecting receiver like
-    // `f(x++).m()` would otherwise evaluate twice; the class-instance
-    // admit above lets `gen.next()` reach here, whose name is a class
-    // METHOD and never a layout field, so the no-field miss below is a
-    // hot decline path, not a corner).
+    // a decline after lowering the receiver parks the operand for the
+    // next dispatcher (`f(x++).m()` would evaluate twice); `gen.next()`
+    // reaches here too, so the no-field miss below is a hot decline path
     let Type::Obj(sid) = recv_ty else {
         ctx.redispatch_lowered = Some((obj, recv_op));
         return None;
@@ -80,15 +78,17 @@ pub(crate) fn try_lower(
         return None;
     };
     let offset = OBJ_HEADER_SIZE + (field_idx as u64) * 8;
-    // T-28 — the checker recorded the trailing-Any missing-arg count
-    // for this Call ExprId; a CallIndirect whose argv is shorter than
-    // its signature reads garbage registers in the callee (the probe
-    // face: a missing `x: any` answered a stray Str-tagged value).
+    let callable = matches!(ssa_field_ty, Type::FnSig(_) | Type::Closure(_));
+    if callable && ctx.crossed_recv(obj, Some(name)) {
+        return crossed_call(ctx, (eid, obj, recv_op), (offset, ssa_field_ty), name, args);
+    }
+    // the checker's count of missing trailing `any` args: a CallIndirect
+    // argv shorter than its signature reads garbage in the callee
     let pad_n = ctx.arity_pad_count.get(&eid).copied().unwrap_or(0);
     // the call reads the field first (§13.3.6.1 step 1): a getter
     // installed there runs before the arguments, and an answer the
     // typed call cannot invoke is a TypeError
-    if matches!(ssa_field_ty, Type::FnSig(_) | Type::Closure(_)) {
+    if callable {
         let slot = (offset, ssa_field_ty);
         crate::ssa_lower_member_obj_field::exotic_read::guard_callee_slot(
             ctx, obj, recv_op, slot, name,

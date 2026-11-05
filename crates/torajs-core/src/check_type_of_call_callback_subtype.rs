@@ -88,7 +88,15 @@ pub(crate) fn matches_resolved(
             Box::new(one(ret)),
         )
     };
-    noted_match(&resolve_sig(param_ty), &resolve_sig(arg_ty), true)
+    let admitted = noted_match(
+        (&resolve_sig(param_ty), &resolve_sig(arg_ty)),
+        (param_ty, arg_ty),
+        true,
+    );
+    if admitted {
+        crate::check_assignable::class_crossing::note(param_ty, arg_ty, class_structs);
+    }
+    admitted
 }
 
 /// Assignment-position face (let / assign / field / array-literal
@@ -101,14 +109,18 @@ pub(crate) fn matches_resolved(
 /// arms keyed on that shape (the Promise.all thenable family,
 /// rotation 355 sweep regression).
 pub(crate) fn matches(param_ty: &Type, arg_ty: &Type) -> bool {
-    noted_match(param_ty, arg_ty, false)
+    noted_match((param_ty, arg_ty), (param_ty, arg_ty), false)
 }
 
-/// [`matches_face`], noting a widened void return when it admits.
-fn noted_match(param_ty: &Type, arg_ty: &Type, call_face: bool) -> bool {
+/// [`matches_face`] on the `compared` pair, noting when it admits a
+/// widened void return, and what the callback's parameters take from
+/// the `declared` pair, which still names their classes.
+fn noted_match(compared: (&Type, &Type), declared: (&Type, &Type), call_face: bool) -> bool {
+    let (param_ty, arg_ty) = compared;
     let admitted = matches_face(param_ty, arg_ty, call_face);
     if admitted {
         void_widen::note(param_ty, arg_ty);
+        crate::check_assignable::class_open::note_open(declared.0, declared.1, None);
     }
     admitted
 }
@@ -185,11 +197,15 @@ pub(crate) fn rest_callback_fits(formals: &[Type], actual: &[Type]) -> bool {
     let Some((Type::Rest(elem), fixed)) = actual.split_last() else {
         return false;
     };
-    fixed.len() <= formals.len()
+    let fits = fixed.len() <= formals.len()
         && formals
             .iter()
             .enumerate()
-            .all(|(i, f)| slot_agrees(fixed.get(i).unwrap_or(elem), f))
+            .all(|(i, f)| slot_agrees(fixed.get(i).unwrap_or(elem), f));
+    if fits {
+        crate::check_assignable::class_open::note_args(formals, actual);
+    }
+    fits
 }
 
 /// A callback parameter slot matches its formal: equal, either side

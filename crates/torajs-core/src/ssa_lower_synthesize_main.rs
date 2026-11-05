@@ -52,15 +52,16 @@ pub(crate) fn declare_intrinsic(
 /// function lowered from the statements, the wrapper, and the strings
 /// both interned (numbered from `string_id_base`), and the holds of the
 /// function lowered from the statements when it stays as lowered.
-/// `frame_result_reprs` and `receiver_rerouted` are those of `ModuleScans`.
+/// `frame_result_reprs` is that of the module's `ModuleScans`, `outer`,
+/// which takes over its `receiver_rerouted` and learns of its releases.
 pub(crate) fn synthesize_main(
     stmts: &[&Stmt],
     mut env: MainEnv<'_>,
     string_id_base: usize,
     body: Option<FuncId>,
-    (frame_result_reprs, receiver_rerouted): (
+    (frame_result_reprs, outer): (
         HashMap<FuncId, i64>,
-        &std::collections::HashSet<FuncId>,
+        &crate::ssa_lower_ctx_state::ModuleScans,
     ),
 ) -> (
     ssa::Function,
@@ -77,7 +78,7 @@ pub(crate) fn synthesize_main(
     let mut new_strings: Vec<ssa::StringLiteral> = Vec::new();
     let mut scans = crate::ssa_lower_ctx_state::ModuleScans::of(env.ast, env.expr_types);
     scans.frame_result_reprs = frame_result_reprs;
-    scans.receiver_rerouted = receiver_rerouted.clone();
+    scans.receiver_rerouted = outer.receiver_rerouted.clone();
     let holds = {
         let target = MainTarget {
             f: &mut f,
@@ -100,29 +101,45 @@ pub(crate) fn synthesize_main(
         }
         std::mem::take(&mut ctx.temps.holds)
     };
-    let Some(body) = body else {
-        return (f, None, new_strings, holds);
-    };
+    let wrapper = body.map(|body| {
+        let base = string_id_base + new_strings.len();
+        let (wrapper, strings) = lower_wrapper(&mut env, &scans, body, base);
+        new_strings.extend(strings);
+        wrapper
+    });
+    outer
+        .closure_releases
+        .set(outer.closure_releases.get() | scans.closure_releases.get());
+    // the module body becomes a frame's state machine: its blocks are
+    // rewritten, so it keeps every hold
+    let holds = if wrapper.is_some() { Vec::new() } else { holds };
+    (f, wrapper, new_strings, holds)
+}
+
+/// The wrapper `main` that calls the module body, then drains and exits.
+fn lower_wrapper(
+    env: &mut MainEnv<'_>,
+    scans: &crate::ssa_lower_ctx_state::ModuleScans,
+    body: FuncId,
+    string_id_base: usize,
+) -> (ssa::Function, Vec<ssa::StringLiteral>) {
     let mut wrapper = ssa::Function::new("main", Type::I32);
     let entry = wrapper.add_block();
-    let mut wrapper_strings: Vec<ssa::StringLiteral> = Vec::new();
+    let mut strings: Vec<ssa::StringLiteral> = Vec::new();
     {
         let target = MainTarget {
             f: &mut wrapper,
             entry,
-            new_strings: &mut wrapper_strings,
-            string_id_base: string_id_base + new_strings.len(),
+            new_strings: &mut strings,
+            string_id_base,
             suspend_body: false,
         };
-        let mut ctx = env.ctx(target, &scans);
+        let mut ctx = env.ctx(target, scans);
         emit_body_call(&mut ctx, body);
         let exit_code = ModuleCalls::of(&ctx).exit_code;
         drain_and_exit(&mut ctx, Some(exit_code));
     }
-    new_strings.extend(wrapper_strings);
-    // the module body becomes a frame's state machine: its blocks are
-    // rewritten, so it keeps every hold
-    (f, Some(wrapper), new_strings, Vec::new())
+    (wrapper, strings)
 }
 
 /// Prime the binding sets and lower each top-level statement, up to

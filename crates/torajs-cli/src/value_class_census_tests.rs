@@ -362,7 +362,7 @@ fn a_push_after_a_shadowed_view_keeps_it_out() {
 fn an_admitted_class_records_what_each_field_starts_with() {
     use torajs_core::ssa_lower::ValueFieldInit as Init;
     let src = "class P {\n\
-         x: number\n\
+         x: number = 0\n\
          y: number\n\
          on: boolean\n\
          constructor(y: number) {\n\

@@ -22,6 +22,7 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx};
 
+mod boxed;
 mod helper;
 mod insertion;
 mod pred;
@@ -146,7 +147,7 @@ pub(crate) fn try_dispatch(
             _ => None,
         };
         let divert_join = helper::emit_exotic_divert(ctx, arr_ptr, &cmp_val, &cmp_ty, elem_ty);
-        if !helper::try_emit_sort_helper(ctx, &cmp_val, &cmp_ty, args, elem_ty, arr_ptr) {
+        if !helper::try_emit_sort_helper(ctx, &cmp_val, &cmp_ty, (args, obj), elem_ty, arr_ptr) {
             insertion::emit_insertion_sort(ctx, arr_ptr, elem_ty, &cmp_val, &cmp_ty, &route);
         }
         if let Some(join) = divert_join {

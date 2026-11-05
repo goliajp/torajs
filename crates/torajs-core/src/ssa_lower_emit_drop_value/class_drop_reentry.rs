@@ -28,7 +28,7 @@ const DROP_RELEASE_SYM: &str = "__torajs_drop_release";
 /// runtime's depth-bounded release.
 pub(crate) fn route(
     class_drops: &[ClassDropFn],
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     module: &mut Module,
 ) {
     let fids: Vec<FuncId> = class_drops.iter().map(|d| d.fid).collect();
@@ -170,7 +170,7 @@ mod tests {
                 name: m.funcs[fid.0 as usize].name.clone(),
             })
             .collect();
-        let mut sigs = Vec::new();
+        let mut sigs = crate::ssa::FnSigs::default();
         route(&drops, &mut sigs, &mut m);
         assert_eq!(m.funcs.len(), 3);
         assert_eq!(m.funcs[2].name, DROP_RELEASE_SYM);

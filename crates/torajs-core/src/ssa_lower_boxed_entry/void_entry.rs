@@ -40,7 +40,7 @@ pub(crate) fn synthesize(
     ast: &Ast,
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
     arr_layouts: &ssa::ArrLayouts,
     intr: &Intrinsics,

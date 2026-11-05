@@ -207,7 +207,9 @@ pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, s
     // silent no-op loop). Route through the boxed variadic pack —
     // borrows only, the adapter's materialize incs what it stores,
     // so the direct lane's per-iteration transfer inc is skipped.
-    if crate::ast::argv_face_callback::lane_takes_argv_face(ctx.ast, cb) {
+    if crate::ast::argv_face_callback::lane_takes_argv_face(ctx.ast, cb)
+        || crate::ssa_lower_call_arr_ho::cb_face::census_callback(ctx, cb, w.fn_ty)
+    {
         let r = crate::ssa_lower_call_arr_ho_loop::emit_argv_face_call(
             ctx,
             &w.fn_val,

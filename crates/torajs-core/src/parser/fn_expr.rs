@@ -17,6 +17,7 @@
 
 use super::*;
 
+mod ret_ann_head;
 mod self_name;
 mod this_any;
 
@@ -137,18 +138,14 @@ impl<'a> Parser<'a> {
                                     Some(Token::FatArrow)
                                 );
                             }
-                            // Type starts with an identifier — or
-                            // the `void` keyword (m1.h.30 promoted
-                            // it from contextual ident to keyword;
-                            // arrow lookahead must accept it here
-                            // for `(): void => ...` to parse).
-                            if !matches!(
-                                self.tokens.get(j).map(|s| &s.token),
-                                Some(Token::Ident(_)) | Some(Token::Void)
-                            ) {
+                            // Type starts with an identifier, the
+                            // `void` keyword (m1.h.30 promoted it
+                            // from contextual ident to keyword), or a
+                            // type query `typeof x`.
+                            let Some(k) = self.skip_ret_ann_name(j) else {
                                 return false;
-                            }
-                            j += 1;
+                            };
+                            j = k;
                             // Optional generic args `<T1, T2, ...>` —
                             // very rough scan; if we hit a stray `>`
                             // before the next plausible `=>`, fall back

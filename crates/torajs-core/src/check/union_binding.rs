@@ -127,21 +127,23 @@ impl Checker {
             Type::Nullable(t) => vec![*t, Type::Null, Type::Undefined],
             t => vec![t],
         };
-        let kept: Vec<Type> = members
-            .iter()
-            .filter(|m| {
-                parts.iter().any(|p| {
-                    is_assignable_to_resolved(
-                        m,
-                        p,
-                        &self.class_structs,
-                        &self.aliases,
-                        &self.generic_alias_decls,
-                    )
+        // the narrowing asks each member; the declaration's own check
+        // admits the value
+        let kept: Vec<Type> = crate::check_assignable::class_crossing::quiet(|| {
+            (members.iter())
+                .filter(|m| {
+                    parts.iter().any(|p| {
+                        let (cs, al, ga) = (
+                            &self.class_structs,
+                            &self.aliases,
+                            &self.generic_alias_decls,
+                        );
+                        is_assignable_to_resolved(m, p, cs, al, ga)
+                    })
                 })
-            })
-            .cloned()
-            .collect();
+                .cloned()
+                .collect()
+        });
         if !kept.is_empty() && kept.len() < members.len() {
             self.apply_union_narrow(name, Type::Union(kept));
         }

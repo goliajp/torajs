@@ -15,6 +15,7 @@ use std::collections::HashSet;
 
 use crate::ast::{Expr, ExprId, Param, PropKey, Stmt};
 use crate::check::Type;
+use crate::ssa_lower_boxed_entry::DfltLit;
 
 use super::Analysis;
 
@@ -31,6 +32,35 @@ impl<'a> Analysis<'a> {
                 && matches!(p.type_ann.as_deref(), None | Some("number" | "i64" | "f64"))
             {
                 self.seeds.push(self.keys.param(&fname, &p.name));
+            }
+        }
+    }
+
+    /// A call of a method name unrelated classes share may leave a
+    /// position to each body it reaches, and the lowering then hands
+    /// that body its own literal default (`Ast::contested_defaults`)
+    /// where no call site wrote one. No integer face of the parameter
+    /// holds a fractional default, so such a default seeds F64 here.
+    pub(super) fn seed_contested_defaults(&mut self) {
+        let table = &self.ast.contested_defaults;
+        if table.is_empty() {
+            return;
+        }
+        for s in &self.ast.stmts {
+            let Stmt::FnDecl { name, params, .. } = s else {
+                continue;
+            };
+            let Some(row) = table.row(name) else {
+                continue;
+            };
+            let user = (params.iter()).filter(|p| p.name != "__this" && p.name != "__torajs_argv");
+            for (i, p) in user.enumerate() {
+                let own = row.own(i).filter(|_| row.binds(i));
+                if let Some(DfltLit::Num(n)) = own.and_then(|d| DfltLit::of_default(self.ast, d))
+                    && super::lattice::literal_is_f64(n)
+                {
+                    self.seeds.push(self.keys.param(name, &p.name));
+                }
             }
         }
     }

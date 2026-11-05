@@ -256,7 +256,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId) -> Operand {
             }
             // 61-layer dispatcher cascade + terminal direct-
             // call emit. See [`crate::ssa_lower_call::lower`].
-            crate::ssa_lower_call::lower(ctx, eid, *callee, args)
+            crate::ssa_lower_call_sibling_class_dispatch::lower_call(ctx, eid, *callee, args)
         }
         Expr::ObjectLit { fields } => {
             // ObjectLit lowering — spread unfold + field rc_inc

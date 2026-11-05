@@ -90,15 +90,13 @@ impl<'a> Analysis<'a> {
                     W::Num(Vec::new())
                 }
             }
-            Expr::Ident(n) => {
-                if n == "NaN" || n == "Infinity" {
-                    return W::F64;
-                }
-                match self.resolve(n, scope) {
-                    Some(k) => W::Num(vec![(k, false)]),
-                    None => self.unresolved_read(n, scope),
-                }
-            }
+            // a program's own binding named `NaN` or `Infinity` is read
+            // as the slot it is; only the globals are f64 constants
+            Expr::Ident(n) => match self.resolve(n, scope) {
+                Some(k) => W::Num(vec![(k, false)]),
+                None if n == "NaN" || n == "Infinity" => W::F64,
+                None => self.unresolved_read(n, scope),
+            },
             Expr::BinOp { op, left, right } => self.width_of_binop(*op, *left, *right, scope),
             Expr::Unary { op, expr } => match op {
                 UnaryOp::Neg => {

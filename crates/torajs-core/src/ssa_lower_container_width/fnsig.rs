@@ -29,7 +29,7 @@ fn widen_face(
     table: &WidthTable,
     arr_layouts: &mut crate::ssa::ArrLayouts,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
 ) -> Type {
     match ty {
         Type::Arr(_) => widen_arr_elem(ty, ann, key, table, arr_layouts, struct_layouts, fn_sigs),
@@ -125,7 +125,7 @@ pub(crate) fn widen_fn_sig(
     table: &WidthTable,
     arr_layouts: &mut crate::ssa::ArrLayouts,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
 ) -> Type {
     let (sid, is_closure) = match parsed {
         Type::Closure(s) => (s, true),
@@ -210,7 +210,7 @@ pub(crate) fn widen_fn_sig_by_key(
     table: &WidthTable,
     arr_layouts: &mut crate::ssa::ArrLayouts,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
 ) -> Type {
     let (sid, is_closure) = match parsed {
         Type::Closure(s) => (s, true),

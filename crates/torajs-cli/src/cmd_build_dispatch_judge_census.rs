@@ -58,31 +58,33 @@ const SEAMS: [&str; 3] = [
 
 /// Census hits that stay out of the table, each with the reason no
 /// user object can reach its re-dispatch without the program emitting
-/// a symbol that keeps the obj world anyway.
+/// a symbol that keeps the obj world anyway; a stale entry fails
+/// [`no_stale_exemption`]. One past entry is worth remembering:
+/// `__torajs_str_match_regex` was exempted because registering it cost
+/// every `str.match(re)` program its arm strip (~49 KB across the nine
+/// bench regex cells, r690 A/B), an argument that had to enumerate which
+/// callers could put a user object in a boxed `lastIndex`. Spelling
+/// §7.1.1.1 literally retired the question instead: the whole regex
+/// any-argument lane left the table on measurement.
 ///
-/// **Empty since rotation 693.** Both entries were arguments about
-/// the OrdinaryToPrimitive seam and the new one does not reach
-/// either kernel, so keeping them would be a claim the census
-/// contradicts ([`no_stale_exemption`] is what says so). One of them
-/// is worth remembering: `__torajs_str_match_regex` was exempted
-/// because registering it cost every `str.match(re)` program its arm
-/// strip (~49 KB across the nine bench regex cells, r690 A/B) — a
-/// reasoned but uncomfortable carve-out, since the argument had to
-/// enumerate which callers could put a user object in a boxed
-/// `lastIndex`. Spelling §7.1.1.1 literally retired the question
-/// instead of answering it: the whole regex any-argument lane left
-/// the table on measurement.
-///
-/// The tail-position method shim is the one entry since: a site
+/// The tail-position method shim is exempt because a site
 /// reaches it only through the answer of `__torajs_any_tail_method`,
 /// which takes the same mid, and the judgment reads that mid off the
 /// resolver call (`tail_method_slots`), so the families the shim
 /// dispatches are kept as an ordinary method call's are.
-const EXEMPT: [(&str, &str); 1] = [(
-    "__torajs_any_tail_method_shim",
-    "dispatches only the mid its site passes to __torajs_any_tail_method, \
-     which the judgment observes",
-)];
+const EXEMPT: [(&str, &str); 2] = [
+    (
+        "__torajs_any_tail_method_shim",
+        "dispatches only the mid its site passes to __torajs_any_tail_method, \
+         which the judgment observes",
+    ),
+    (
+        "__torajs_closure_call_with_this",
+        "leaves the closure entry only for a callee that is no closure cell: \
+         a Proxy, whose __torajs_proxy symbols already make the judgment fall \
+         back, or a class object, whose call is a TypeError",
+    ),
+];
 
 type Key = (String, String);
 

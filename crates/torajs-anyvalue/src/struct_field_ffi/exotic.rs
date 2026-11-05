@@ -14,6 +14,8 @@
 
 use core::ffi::c_void;
 
+use torajs_rc::undef_cell;
+
 use crate::nanbox::{AnyValue, as_void_ptr, box_void_ptr, is_cell, is_null, is_undefined};
 
 /// §10.1.8.1 [[Get]] of `name` on the class instance `p`, the result
@@ -134,7 +136,9 @@ pub unsafe extern "C" fn __torajs_obj_field_exotic_number_or_undef(
 /// A getter's answer `v` read through a declared field whose typed
 /// lane spells its cells its own way (a closure, a typed collection):
 /// only `slot`, the cell the field already holds, crosses, with a
-/// reference of its own; a nullish answer crosses as an empty slot.
+/// reference of its own. `null` crosses into an empty slot, and
+/// `undefined` into an empty slot or one holding the undefined cell, as
+/// that cell (a by-name read has no slot to compare and passes NULL).
 /// Anything else records the TypeError `site` spells and answers NULL.
 ///
 /// # Safety
@@ -146,8 +150,11 @@ pub unsafe extern "C" fn __torajs_obj_field_exotic_same_cell(
     slot: *mut c_void,
     site: *const u8,
 ) -> *mut c_void {
-    if slot.is_null() && (is_undefined(v) || is_null(v)) {
+    if slot.is_null() && is_null(v) {
         return slot;
+    }
+    if is_undefined(v) && (slot.is_null() || undef_cell::is_undef_cell(slot.cast())) {
+        return undef_cell::undef_cell_ptr().cast();
     }
     if !slot.is_null() && is_cell(v) && as_void_ptr(v) == slot {
         unsafe { torajs_rc::__torajs_rc_inc(slot) };

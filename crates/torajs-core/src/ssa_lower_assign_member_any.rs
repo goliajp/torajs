@@ -10,7 +10,9 @@ use crate::ast::ExprId;
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
+mod admitted;
 mod member_set;
+pub(crate) use admitted::{emit_admitted_set, lower_crossed_assign};
 pub(crate) use member_set::{emit_any_member_set, emit_any_member_set_dyn, write_back_recv};
 
 pub(crate) fn lower_dynobj_assign(

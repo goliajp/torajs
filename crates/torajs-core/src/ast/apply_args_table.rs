@@ -5,6 +5,10 @@
 use super::{Ast, Expr, ExprId, Param, Stmt};
 use std::collections::HashMap;
 
+mod contested;
+
+pub(crate) use contested::ContestedDefaults;
+
 /// Peel a FnDecl's hidden leading params, leaving the user-facing ones.
 ///
 /// A lifted closure leads with `__env`. An object-literal method (RFC
@@ -35,6 +39,15 @@ pub(crate) fn peel_hidden_params(params: &[Param]) -> &[Param] {
         return &rest[1..];
     }
     rest
+}
+
+/// The tables `apply_default_args` pads calls by: every FnDecl's
+/// defaults, returned ([`collect_fn_defaults`]), and the defaults each
+/// owner of a method name unrelated classes share binds itself, stored
+/// on `ast` for the checker and the lowering ([`contested::collect`]).
+pub(crate) fn collect_default_tables(ast: &mut Ast) -> HashMap<String, Vec<Option<ExprId>>> {
+    ast.contested_defaults = contested::collect(ast);
+    collect_fn_defaults(ast)
 }
 
 /// Map every FnDecl with at least one defaulted param to its

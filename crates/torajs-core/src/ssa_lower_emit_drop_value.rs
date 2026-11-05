@@ -43,7 +43,7 @@
 use crate::ssa::{BinOp as SsaBinOp, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::{ARR_LEN_OFF, CLOSURE_DROP_FN_OFF, LowerCtx, intern_fn_sig};
 
-mod closure;
+pub(crate) mod closure;
 use closure::emit_drop_closure;
 
 pub(crate) mod class_drop;
@@ -107,7 +107,11 @@ pub(crate) fn emit(ctx: &mut LowerCtx, val: Operand, ty: Type) {
         // synthesized `__drop_<C>` (the callee makes the nullish test)
         // an interface value may be any implementing class's instance:
         // its own header says which layout to walk
-        Type::Obj(sid) if crate::ssa_lower_iface::sid_is_iface(ctx, sid) => {
+        // and so may a class's cell when an instance of another class
+        // laid out otherwise was admitted into the class type
+        Type::Obj(sid)
+            if crate::ssa_lower_iface::sid_is_iface(ctx, sid) || ctx.crossed_sid(sid) =>
+        {
             ctx.intrinsics.value_drop_heap
         }
         Type::Obj(sid) => {

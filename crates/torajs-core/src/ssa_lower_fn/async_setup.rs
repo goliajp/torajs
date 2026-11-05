@@ -69,7 +69,7 @@ pub(crate) fn preregister(
     ast: &Ast,
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
 ) -> SuspendSetup {
     super::async_main::declare(ast, module, fn_table);
     super::suspend::declare_frame_steps(ast, module, fn_table);

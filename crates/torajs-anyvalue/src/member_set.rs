@@ -316,7 +316,7 @@ pub(crate) unsafe fn any_member_set_impl(
         // struct through `any` cannot grow or rewrite a slot yet (RFC
         // 20260714-struct-dynamic-props).
         if cell_tag == Tag::Obj as u16
-            && let Some(r) = set_obj_member(ptr, recv, key, tag, value, throw_on_refusal)
+            && let Some(r) = set_obj_member::<false>(ptr, recv, key, tag, value, throw_on_refusal)
         {
             return r;
         }

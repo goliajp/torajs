@@ -45,8 +45,10 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::{LowerCtx, OBJ_HEADER_SIZE};
 use crate::ssa_lower_post_incr_len::incr_op_one;
+use ident::lower_ident;
 use index::lower_index;
 
+mod ident;
 mod index;
 
 /// `eid` is the `Expr::PostIncr` node. `is_prefix` picks the answer:
@@ -132,90 +134,6 @@ pub(crate) struct Step {
     pub(crate) is_prefix: bool,
 }
 
-fn lower_ident(ctx: &mut LowerCtx<'_>, eid: ExprId, name: String, step: Step) -> Operand {
-    if !ctx.locals.contains_key(&name)
-        && let Some(slot_ty) = ctx.globals.get(&name).copied()
-    {
-        return lower_ident_global(ctx, eid, name, slot_ty, step);
-    }
-    let info = match ctx.locals.get(&name) {
-        Some(i) => *i,
-        None => panic!("ssa-lower: post-incr on unknown ident `{name}`"),
-    };
-    if info.ty == Type::Any {
-        return crate::ssa_lower_post_incr_any::lower_any_slot(
-            ctx,
-            eid,
-            Operand::Value(info.slot),
-            step,
-        );
-    }
-    let cur_block = ctx.cur_block;
-    let old = ctx.f.append_inst(
-        cur_block,
-        InstKind::Load(info.ty, Operand::Value(info.slot), 0),
-        info.ty,
-        None,
-    );
-    let (one, op) = incr_op_one(info.ty, step.is_inc);
-    let cur_block = ctx.cur_block;
-    let new_v = ctx.f.append_inst(
-        cur_block,
-        InstKind::BinOp(op, Operand::Value(old), one),
-        info.ty,
-        None,
-    );
-    ctx.f.append_void(
-        cur_block,
-        InstKind::Store(Operand::Value(new_v), Operand::Value(info.slot), 0),
-    );
-    if step.is_prefix {
-        Operand::Value(new_v)
-    } else {
-        Operand::Value(old)
-    }
-}
-
-fn lower_ident_global(
-    ctx: &mut LowerCtx<'_>,
-    eid: ExprId,
-    name: String,
-    slot_ty: Type,
-    step: Step,
-) -> Operand {
-    let cur_block = ctx.cur_block;
-    let ptr = ctx
-        .f
-        .append_inst(cur_block, InstKind::GlobalRef(name), Type::Ptr, None);
-    if slot_ty == Type::Any {
-        return crate::ssa_lower_post_incr_any::lower_any_slot(ctx, eid, Operand::Value(ptr), step);
-    }
-    let cur_block = ctx.cur_block;
-    let old = ctx.f.append_inst(
-        cur_block,
-        InstKind::Load(slot_ty, Operand::Value(ptr), 0),
-        slot_ty,
-        None,
-    );
-    let (one, op) = incr_op_one(slot_ty, step.is_inc);
-    let cur_block = ctx.cur_block;
-    let new_v = ctx.f.append_inst(
-        cur_block,
-        InstKind::BinOp(op, Operand::Value(old), one),
-        slot_ty,
-        None,
-    );
-    ctx.f.append_void(
-        cur_block,
-        InstKind::Store(Operand::Value(new_v), Operand::Value(ptr), 0),
-    );
-    if step.is_prefix {
-        Operand::Value(new_v)
-    } else {
-        Operand::Value(old)
-    }
-}
-
 fn lower_member(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
@@ -226,6 +144,28 @@ fn lower_member(
 ) -> Operand {
     let obj_val = ctx.lower_expr(obj);
     let obj_ty = ctx.operand_ty(&obj_val);
+    let v = lower_member_on(ctx, (eid, target, obj), (obj_val, obj_ty), field, step);
+    // an owned cell receiver temp (`f().b.v++`) is released after the
+    // step, the value detached first as a member read detaches it
+    if matches!(obj_ty, Type::Obj(_)) && ctx.expr_owned_shape(obj) {
+        let v_ty = ctx.operand_ty(&v);
+        if !v_ty.is_copy() && !ctx.owned_member_reads.contains(&eid) {
+            ctx.emit_owned_result_inc(v, v_ty);
+            ctx.owned_member_reads.insert(eid);
+        }
+        ctx.emit_drop_value(obj_val, obj_ty);
+    }
+    v
+}
+
+/// [`lower_member`] on the lowered receiver `obj_val`.
+fn lower_member_on(
+    ctx: &mut LowerCtx<'_>,
+    (eid, target, obj): (ExprId, ExprId, ExprId),
+    (obj_val, obj_ty): (Operand, Type),
+    field: String,
+    step: Step,
+) -> Operand {
     // §13.4.2.1 — the old value is GetValue(lhs), which is §7.1.20
     // ToObject on a possibly-absent receiver: the TypeError comes
     // before any load. The any lane's kernel raises it on its own.
@@ -275,9 +215,8 @@ fn lower_member(
         .position(|(fname, _)| fname == &field);
     let Some(idx) = slot else {
         // a name the layout never carries (a class accessor, an expando)
-        // steps through the any lane, whose read and write tails own the
-        // accessor dispatch, as the assignment's miss arm does; a private
-        // method stays refused
+        // steps through the any lane, as the assignment's miss arm does;
+        // a private method stays refused
         assert!(
             !field.starts_with("__priv_"),
             "ssa-lower: struct {sid:?} has no field `{field}`"
@@ -285,11 +224,12 @@ fn lower_member(
         return boxed_member_step(ctx, eid, target, obj_val, &field, step);
     };
     let field_ty = ctx.struct_layouts[sid.0 as usize][idx].1;
-    // a cell the program reaches as `any` (`(p as any).k++`), or a field
-    // a write of the program can shadow, steps through the any lane: the
-    // slot may not hold the field's value
+    // a cell the program reaches as `any` (`(p as any).k++`), a field a
+    // write of the program can shadow, or one an instance of another
+    // layout holds elsewhere steps through the any lane
     use crate::ssa_lower_member_obj_field::shadow_read;
     if matches!(ctx.expr_types.get(&obj), Some(crate::check::Type::Any))
+        || ctx.ambiguous_recv_field(obj, &field)
         || shadow_read::applies(ctx, Some(obj), &field, field_ty)
         || shadow_read::mistyped(ctx, target, &field, field_ty)
     {

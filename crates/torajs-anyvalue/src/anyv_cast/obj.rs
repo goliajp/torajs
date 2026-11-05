@@ -33,19 +33,27 @@ use core::ffi::c_void;
 
 use torajs_rc::Tag;
 
-use super::plan::{Fail, Field, MEMBER, OBJ, Plain, Plan, Walk};
+use super::plan::{Fail, OBJ, Plain, Plan, Walk};
 use super::{cell_tag, reject};
-use crate::arg_struct_coerce::{
-    __torajs_anyv_struct_fits, OBJ_CLASS_TAG_OFF, OBJ_HEADER_SIZE, OBJ_TAG_OFF,
-};
+use crate::arg_struct_coerce::{__torajs_anyv_struct_fits, OBJ_CLASS_TAG_OFF};
 use crate::nanbox::{AnyValue, as_void_ptr, is_cell};
 
 /// OBJ node flags: the slot names a class; the node copies nothing
 /// (a field of the layout is of a type the plan cannot judge); the
-/// node lists its class's prototype-chain keys after its fields.
+/// node lists its class's prototype-chain keys after its fields; the
+/// class list holds classes admitted into the slot's class from
+/// outside its hierarchy, whose fields the slot's readers read by name;
+/// the slot's readers read every field by name, so the struct cell of
+/// an object of no class whose heap fields hold cells of their types
+/// passes as it is (`open`); and a dynamic object does too, every field
+/// being of a kind a by-name read judges by the value. Only a walk with
+/// [`Walk::OPEN`] reads the last three.
 const CLASS: u8 = 1;
 const FITS_ONLY: u8 = 2;
 const PROTO_KEYS: u8 = 4;
+const HELD: u8 = 8;
+const OPEN: u8 = 16;
+const OPEN_DYN: u8 = 32;
 /// The OBJ node has no class list.
 const NO_LIST: u32 = u32::MAX;
 const OBJ_VTABLE_OFF: usize = torajs_abi::obj::VTABLE_OFF;
@@ -147,6 +155,13 @@ impl<W: Walk> Plan<W> {
                     unsafe { __torajs_rc_inc(as_void_ptr(v)) };
                     return Ok(v);
                 }
+                // an instance of a class the list holds from outside the
+                // hierarchy keeps its own layout, which the readers
+                // read by name
+                if W::OPEN && flags & HELD != 0 && unsafe { listed(as_void_ptr(v), kin) } {
+                    unsafe { __torajs_rc_inc(as_void_ptr(v)) };
+                    return Ok(v);
+                }
                 // an instance of another class would run this one's
                 // methods; a struct cell of an object literal is no
                 // instance of anything, and is copied like a dynamic
@@ -154,8 +169,23 @@ impl<W: Walk> Plan<W> {
                 if class && unsafe { class_instance(as_void_ptr(v)) } {
                     return Err(Fail::Mismatch);
                 }
+                // an object of no class in a slot whose readers read
+                // every field by name is the object itself, when each
+                // heap field holds a cell those readers take as it is
+                if W::OPEN && flags & OPEN != 0 && unsafe { self.fields_as_is(at, v) } {
+                    unsafe { __torajs_rc_inc(as_void_ptr(v)) };
+                    return Ok(v);
+                }
             }
-            t if t == Tag::DynObj as u16 => {}
+            // a dynamic object's arrays are any-lane blocks no typed
+            // reader takes as they are, so it passes only when every
+            // field is judged by the value
+            t if t == Tag::DynObj as u16 => {
+                if W::OPEN && flags & OPEN_DYN != 0 {
+                    unsafe { __torajs_rc_inc(as_void_ptr(v)) };
+                    return Ok(v);
+                }
+            }
             _ => return Err(Fail::Mismatch),
         }
         if flags & FITS_ONLY != 0 {
@@ -170,54 +200,7 @@ impl<W: Walk> Plan<W> {
         if W::OWN && flags & PROTO_KEYS != 0 && unsafe { self.holds_key(v, at) } {
             return Err(Fail::Mismatch);
         }
-        let n = self.u16(at + 14) as usize;
-        // the copy exists before its fields are read, so a field that
-        // reaches `v` again answers it
-        let cell = unsafe { calloc(OBJ_HEADER_SIZE + n * 8) };
-        unsafe {
-            *(cell as *mut u32) = 1;
-            *(cell.add(OBJ_TAG_OFF) as *mut u16) = Tag::Obj as u16;
-            *(cell.add(OBJ_CLASS_TAG_OFF) as *mut u32) = class_tag;
-            let vt = if self.vtables.is_null() {
-                core::ptr::null_mut()
-            } else {
-                *self.vtables.add(self.u32(at + 10) as usize)
-            };
-            *(cell.add(OBJ_VTABLE_OFF) as *mut *mut c_void) = vt;
-        }
-        self.copies.note_copy(v, at, cell as u64);
-        let mut field = at + 16;
-        for _ in 0..n {
-            let end = self.u32(field) as usize;
-            let off = self.u32(field + 4) as usize;
-            let len = self.u16(field + 8) as usize;
-            let node = field + 10 + len;
-            let got = unsafe { self.get(v, field + 10, len) };
-            let cast = got.and_then(|g| match self.member {
-                Some(member) if self.u8(node) == MEMBER => {
-                    let at = Field {
-                        cell,
-                        off,
-                        name: field + 10,
-                        len,
-                        node: node + 1,
-                    };
-                    unsafe { member(self, v, g, &at) }
-                }
-                _ => unsafe { self.field_value(node, g) },
-            });
-            match cast {
-                Ok(bits) => unsafe { (cell.add(off) as *mut u64).write(bits) },
-                Err(fail) => {
-                    // a field not yet filled is zero, which the drop
-                    // of the layout skips
-                    unsafe { self.release(at, cell as u64) };
-                    return Err(fail);
-                }
-            }
-            field = end;
-        }
-        Ok(cell as u64)
+        unsafe { self.copy(at, v, class_tag) }
     }
 
     /// The slot bits of the field value `g` (owned) cast by `node`;
@@ -273,6 +256,16 @@ impl<W: Walk> Plan<W> {
     }
 }
 
+/// Whether the `Tag::Obj` cell `p` wears a tag of the class list `kin`.
+///
+/// # Safety
+/// `p` is a live `Tag::Obj` cell; `kin` is a class list.
+#[inline]
+unsafe fn listed(p: *mut c_void, kin: *const u8) -> bool {
+    let tag = unsafe { p.cast::<u8>().add(OBJ_CLASS_TAG_OFF).cast::<u32>().read() };
+    unsafe { crate::arg_struct_coerce::kin_admits(kin, tag) }
+}
+
 /// Whether the `Tag::Obj` cell `p` is an instance of a declared class:
 /// its layout row's flags word (bit 0, `torajs-structmeta`'s
 /// `StructLayoutEntry::flags`) says so.
@@ -286,5 +279,7 @@ pub(super) unsafe fn class_instance(p: *mut c_void) -> bool {
     !row.is_null() && unsafe { row.cast::<u8>().add(4).cast::<u32>().read() } & 1 != 0
 }
 
+mod copy;
+mod open;
 #[cfg(test)]
 mod tests;

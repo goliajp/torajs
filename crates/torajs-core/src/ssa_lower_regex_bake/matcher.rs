@@ -35,7 +35,7 @@ pub(crate) fn synthesize(
     ast: &Ast,
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, crate::ssa::SigId>,
 ) {
     let sig = intern_fn_sig(

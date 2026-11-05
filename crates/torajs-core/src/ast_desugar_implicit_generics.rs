@@ -85,12 +85,14 @@ pub(crate) fn run(ast: &mut Ast) {
         escaped_use_strict,
         objlit_computed_keys,
         objlit_computed_accessors,
+        generator_twin_requests,
         ..
     } = ast;
     let sloppy = sloppy.then_some(&*escaped_use_strict);
     let ast_exprs_view: AstExprsView = &*exprs;
 
     let mut fn_sigs = declared_sigs::seed_declared_fn_sigs(stmts);
+    let unwritten_rets = unwritten_returns(stmts);
 
     let mut outer_binds: std::collections::HashMap<String, String> =
         std::collections::HashMap::new();
@@ -136,6 +138,7 @@ pub(crate) fn run(ast: &mut Ast) {
         closure_argv_fns,
         &type_seeds,
         &mut fn_sigs,
+        generator_twin_requests,
     );
     // RFC 20260714-objlit-accessor blade 1 — must sit between the
     // pre-infer above and the main loop below: the lifted closures and
@@ -221,11 +224,7 @@ pub(crate) fn run(ast: &mut Ast) {
         if (factories_stay_any && name.starts_with("__new_"))
             || always_any_factories.contains(name.as_str())
         {
-            for p in params.iter_mut() {
-                if p.type_ann.is_none() && !p.is_rest {
-                    p.type_ann = Some("any".to_string());
-                }
-            }
+            annotate_untyped_any(params);
             continue;
         }
 
@@ -237,7 +236,37 @@ pub(crate) fn run(ast: &mut Ast) {
             body,
             ast_exprs_view,
             &mut fn_sigs,
+            generator_twin_requests,
         );
+    }
+    crate::ast::desugar_generators_any_twin::apply_twin_ret_requests(
+        stmts,
+        generator_twin_requests,
+        &unwritten_rets,
+    );
+}
+
+/// The top-level functions whose return type the program left out:
+/// only those may take a return type a twin call asks for.
+fn unwritten_returns(stmts: &[Stmt]) -> std::collections::HashSet<String> {
+    (stmts.iter())
+        .filter_map(|s| match s {
+            Stmt::FnDecl {
+                name,
+                return_type: None,
+                ..
+            } => Some(name.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Annotate every untyped non-rest param `any`.
+fn annotate_untyped_any(params: &mut [Param]) {
+    for p in params.iter_mut() {
+        if p.type_ann.is_none() && !p.is_rest {
+            p.type_ann = Some("any".to_string());
+        }
     }
 }
 
@@ -292,6 +321,10 @@ fn backfill_closure_typed_lets(
 /// fn. Runs after the two closure arms in the main loop (`__env` /
 /// `__this` / `__closure_` — the closure arms `continue` before
 /// reaching here).
+// the five leading arguments are the disjoint field borrows of one
+// `Stmt::Fn` the caller has destructured, so they cannot be bundled
+// without re-borrowing the statement whole
+#[allow(clippy::too_many_arguments)]
 fn desugar_user_fn(
     name: &str,
     params: &mut [Param],
@@ -300,6 +333,7 @@ fn desugar_user_fn(
     body: &[Stmt],
     ast_exprs_view: AstExprsView,
     fn_sigs: &mut std::collections::HashMap<String, String>,
+    twin_requests: &HashSet<String>,
 ) {
     let mut taken: HashSet<String> = type_params.iter().cloned().collect();
 
@@ -316,12 +350,18 @@ fn desugar_user_fn(
     };
 
     let mut new_type_params: Vec<String> = Vec::new();
-    for p in params.iter_mut() {
+    for (i, p) in params.iter_mut().enumerate() {
         let needs_var = p.type_ann.is_none();
         if !needs_var {
             continue;
         }
         if p.is_rest {
+            continue;
+        }
+        if twin_requests
+            .contains(&crate::ast::desugar_generators_any_twin::twin_param_request(name, i))
+        {
+            p.type_ann = Some("any".to_string());
             continue;
         }
         let var_name = alloc(&mut taken, &mut next_idx);
@@ -344,7 +384,12 @@ fn desugar_user_fn(
             // `any` carries both the value and the undefined.
             *return_type = Some("any".to_string());
         } else if let Some(inferred) = infer_return_ann(ast_exprs_view, body, params, fn_sigs) {
-            *return_type = Some(inferred);
+            let twin = crate::ast::desugar_generators_any_twin::twin_ret_ann(
+                twin_requests,
+                name,
+                &inferred,
+            );
+            *return_type = Some(twin.unwrap_or(inferred));
         } else {
             // Chunk 613 — mirror the closure arms: a value return
             // the sniff can't type must not stay None (the checker

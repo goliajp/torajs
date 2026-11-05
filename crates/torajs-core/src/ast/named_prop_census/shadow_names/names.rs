@@ -21,6 +21,9 @@ pub(super) struct Names {
     /// The names a delete reaches, and whether one reaches every name.
     pub(super) deleted: HashSet<String>,
     pub(super) all_deleted: bool,
+    /// (class, name): written a value of any kind by a typed store into
+    /// an instance of the class (`super::classed`).
+    pub(super) classed: HashSet<(String, String)>,
 }
 
 impl Names {
@@ -28,6 +31,9 @@ impl Names {
         match hit {
             Hit::None => {}
             Hit::Name(n, k) => self.name(n, *k),
+            Hit::Field(c, n) => {
+                self.classed.insert((c.clone(), n.clone()));
+            }
             Hit::Names(ns) => {
                 for (n, k) in ns {
                     self.name(n, *k);
@@ -42,12 +48,26 @@ impl Names {
     pub(super) fn delete(&mut self, hit: &Hit) {
         match hit {
             Hit::None => {}
-            Hit::Name(n, _) => {
+            Hit::Name(n, _) | Hit::Field(_, n) => {
                 self.deleted.insert(n.to_string());
             }
             Hit::Names(ns) => (self.deleted).extend(ns.iter().map(|(n, _)| n.clone())),
             Hit::All(_) => self.all_deleted = true,
         }
+    }
+
+    /// Whether some write reached `n` with a value of another kind than
+    /// a number, by its name or through a class.
+    #[inline]
+    pub(super) fn reaches(&self, n: &str) -> bool {
+        self.unknown.contains(n) || self.classed.iter().any(|(_, k)| k == n)
+    }
+
+    /// The names some write reached with a value of another kind than a
+    /// number, by their name or through a class (a name may repeat).
+    #[inline]
+    pub(super) fn unknown_names(&self) -> impl Iterator<Item = &String> {
+        (self.unknown.iter()).chain(self.classed.iter().map(|(_, n)| n))
     }
 
     fn name(&mut self, n: &str, k: Kind) {

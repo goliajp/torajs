@@ -28,32 +28,24 @@ pub(crate) fn try_lower(
     type_ann: Option<&String>,
     init: ExprId,
 ) -> bool {
-    let Some(mut slot_ty_for_parse) = ctx.try_resolve_type_ann(type_ann.map(|s| s.as_str())) else {
+    let Some(declared) = ctx.try_resolve_type_ann(type_ann.map(|s| s.as_str())) else {
         return false;
     };
     if !ctx.is_json_parse_call(init) {
         return false;
     }
-    let declared = slot_ty_for_parse;
-    if matches!(slot_ty_for_parse, Type::I64) && type_ann.map(|s| s.as_str()) == Some("number") {
-        slot_ty_for_parse = Type::F64;
-    }
-    slot_ty_for_parse = crate::ssa_lower_container_width::widen_container_ty(
-        slot_ty_for_parse,
-        type_ann.map(|s| s.as_str()),
-        &ctx.num_width_local_key(name),
-        ctx.num_f64_slots,
-        ctx.arr_layouts,
-        ctx.struct_layouts,
-        ctx.fn_sigs,
-    );
+    let parse = parse_ty(ctx, name, type_ann, declared);
     let text_eid = if let Expr::Call { args, .. } = ctx.ast.get_expr(init).clone() {
         args[0]
     } else {
         unreachable!()
     };
     let class_depth = type_ann.and_then(|a| class_depth(ctx, a));
-    if class_depth.is_some() || holds_any_below(ctx, declared) {
+    let cast = class_depth.is_some() || holds_any_below(ctx, declared);
+    let Some(slot_ty_for_parse) = bound_ty(ctx, name, if cast { declared } else { parse }) else {
+        return false;
+    };
+    if cast && slot_ty_for_parse != Type::Any {
         let text_op = ctx.lower_expr(text_eid);
         let arg = ctx.box_to_any_from_expr(text_eid, text_op);
         let owned = ctx.expr_is_fresh_owned(text_eid) && ctx.operand_ty(&text_op).is_refcounted();
@@ -84,6 +76,46 @@ pub(crate) fn try_lower(
     ctx.emit_throw_check_owned(None, result, slot_ty_for_parse);
     declare(ctx, name, slot_ty_for_parse, result);
     true
+}
+
+/// The type the typed cursor parse of `ann` reads into: `number`
+/// widens to F64 (JSON has no integer-vs-float distinction), and a
+/// container agrees with its slot's layout.
+pub(crate) fn parse_ty(
+    ctx: &mut LowerCtx,
+    name: &str,
+    type_ann: Option<&String>,
+    declared: Type,
+) -> Type {
+    let ty = if matches!(declared, Type::I64) && type_ann.map(|s| s.as_str()) == Some("number") {
+        Type::F64
+    } else {
+        declared
+    };
+    crate::ssa_lower_container_width::widen_container_ty(
+        ty,
+        type_ann.map(|s| s.as_str()),
+        &ctx.num_width_local_key(name),
+        ctx.num_f64_slots,
+        ctx.arr_layouts,
+        ctx.struct_layouts,
+        ctx.fn_sigs,
+    )
+}
+
+/// The type a lane that builds the declaration of `name` as `ty`
+/// binds it as through [`declare`]: `ty` for a local; for a data
+/// global, its slot's own type, which is `ty` or `any` (the text then
+/// parses on the any lane, and the slot holds the value as it is).
+/// `None` for a global slot of another type: the lane leaves the
+/// declaration to the global lane, whose init conversion meets the
+/// slot.
+pub(crate) fn bound_ty(ctx: &LowerCtx, name: &str, ty: Type) -> Option<Type> {
+    match crate::ssa_lower_stmt_let_decl_global::global_home(ctx, name) {
+        None => Some(ty),
+        Some(g) if g == ty || g == Type::Any => Some(g),
+        Some(_) => None,
+    }
 }
 
 /// `Some(d)` when `ann` names a class under `d` array levels (`P`,
@@ -160,7 +192,15 @@ pub(crate) fn parse_into_class_slot(
     v
 }
 
+/// Bind the owned `value` of `ty` to the declaration of `name`: the
+/// data global's slot when the declaration is the global's (every
+/// function body reads it there; `ty` is [`bound_ty`]'s), a local
+/// otherwise.
 pub(crate) fn declare(ctx: &mut LowerCtx, name: &str, ty: Type, value: Operand) {
+    if crate::ssa_lower_stmt_let_decl_global::global_home(ctx, name).is_some() {
+        crate::ssa_lower_stmt_let_decl_global::store_init(ctx, name, ty, value);
+        return;
+    }
     let slot = ctx.binding_slot_alloca(ty, name);
     ctx.f.append_void(
         ctx.cur_block,

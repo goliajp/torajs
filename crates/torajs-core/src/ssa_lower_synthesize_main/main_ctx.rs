@@ -20,7 +20,7 @@ pub(crate) struct MainEnv<'a> {
     pub(crate) aliases: &'a HashMap<String, Type>,
     pub(crate) arr_layouts: &'a mut ssa::ArrLayouts,
     pub(crate) baked_regex_buf: &'a mut Vec<BakedRegexEntry>,
-    pub(crate) fn_sigs: &'a mut Vec<(Vec<Type>, Type)>,
+    pub(crate) fn_sigs: &'a mut crate::ssa::FnSigs,
     pub(crate) struct_layouts: &'a mut Vec<Vec<(PropKey, Type)>>,
     pub(crate) inst_memo: &'a mut crate::ssa_lower_parse_type::InstMemo,
     pub(crate) generic_struct_decls: &'a GenericStructDecls,

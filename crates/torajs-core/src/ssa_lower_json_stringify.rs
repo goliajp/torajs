@@ -228,7 +228,7 @@ fn lower_shape(
             };
             composite::lower_arr(ctx, val_op, arr_id, fe_elem, gap, depth)
         }
-        Type::Obj(sid) if !ctx.ambiguous_type(fe.as_ref()) => {
+        Type::Obj(sid) if !ctx.ambiguous_type(fe.as_ref()) && !ctx.keys_vary_sid(sid) => {
             let peeled = fe_peel(fe);
             let is_error = fe_is_error_instance(ctx, peeled.as_ref());
             let fe_fields = match peeled {

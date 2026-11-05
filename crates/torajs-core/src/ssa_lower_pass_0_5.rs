@@ -29,7 +29,7 @@ pub(crate) struct Pass05 {
     pub aliases: HashMap<String, Type>,
     pub arr_layouts: crate::ssa::ArrLayouts,
     pub baked_regex_buf: Vec<BakedRegexEntry>,
-    pub fn_sigs: Vec<(Vec<Type>, Type)>,
+    pub fn_sigs: crate::ssa::FnSigs,
     pub may_throw: HashSet<String>,
     pub facts: crate::ssa_lower::proofs::ProgramFactsRc,
     pub generic_struct_decls: GenericStructDecls,
@@ -48,7 +48,7 @@ pub(crate) fn run(
     let widths = (num_f64_slots, &mono.call_retargets);
     let mut aliases: HashMap<String, Type> = HashMap::new();
     let mut arr_layouts = crate::ssa::ArrLayouts::default();
-    let mut fn_sigs: Vec<(Vec<Type>, Type)> = Vec::new();
+    let mut fn_sigs = crate::ssa::FnSigs::default();
     let dead_twins = arr_head_census::unreachable_twin_exprs(ast, expr_types);
     let live = live_field_census::program_live(ast, expr_types, widths, &dead_twins);
     let generic_views = generic_views::generic_views(ast, expr_types);
@@ -225,7 +225,7 @@ fn widen_class_field(
     num_f64_slots: &crate::num_width::WidthTable,
     arr_layouts: &mut crate::ssa::ArrLayouts,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
 ) -> Type {
     let fkey = crate::num_width::SlotKey::Field(Box::new(ck.clone()), fname.clone());
     match ty {

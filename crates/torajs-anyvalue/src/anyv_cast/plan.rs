@@ -100,25 +100,24 @@ pub(super) struct Plan<W: Walk = Plain> {
 pub(super) type MemberCast<W> =
     unsafe fn(&Plan<W>, AnyValue, AnyValue, &Field) -> Result<u64, Fail>;
 
-/// How a cast walks a plan whose class nodes list keys (`PROTO_KEYS`)
-/// an object copied into them must not hold: the copy's methods and
+/// How a cast walks a plan. A class node may list keys (`PROTO_KEYS`)
+/// an object copied into it must not hold: the copy's methods and
 /// accessors are the class's, so an object holding a property under
 /// one of those names would answer the class's member instead of its
-/// own. The own walk refuses such an object; the walk every other
-/// program links, [`Plain`], never reads the keys. The own walk is
-/// instantiated only by the crate that defines it, an archive member
-/// of its own, so a program that casts into no class with a method or
-/// accessor links none of it; it walks every node that may hold an
-/// object node and hands the plain walk every other one (the walk's
-/// `cast_own`).
-///
+/// own. It may also pass instances of classes from outside its
+/// hierarchy and objects of no class as they are (`HELD`, `OPEN`,
+/// `OPEN_DYN`). The walk every program links, [`Plain`], does neither;
+/// the walks that do are instantiated only by `torajs-anyvalue-own`, an
+/// archive member of its own linked where one of its entries is called.
 /// That crate calls every non-generic function the walk calls, so each
-/// is exported from this one; a function that is otherwise inlined at
-/// every call site is marked `#[inline]`, or exporting it would add an
+/// is exported from this one; a function otherwise inlined at every
+/// call site is marked `#[inline]`, or exporting it would add an
 /// out-of-line copy to this member, which every link parses.
 pub trait Walk: Sized {
-    /// The walk reads the keys a class node lists.
+    /// The walk reads the keys a class node lists (`cast_own`).
     const OWN: bool;
+    /// The walk passes what `HELD` / `OPEN` / `OPEN_DYN` admit as it is.
+    const OPEN: bool;
 
     /// Whether the object `v` holds a property under the key `name`
     /// (`len` bytes, WTF-8, a well-known symbol key spelled
@@ -129,11 +128,12 @@ pub trait Walk: Sized {
     unsafe fn holds(v: AnyValue, name: *const u8, len: usize) -> bool;
 }
 
-/// The walk that does not read the keys.
+/// The walk that does not read the keys, nor pass what crossed in.
 pub enum Plain {}
 
 impl Walk for Plain {
     const OWN: bool = false;
+    const OPEN: bool = false;
 
     unsafe fn holds(_v: AnyValue, _name: *const u8, _len: usize) -> bool {
         false

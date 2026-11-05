@@ -79,6 +79,11 @@ fn deep_inner(
     if matches!(to_r, Type::Void) && matches!(from_r, Type::Undefined) {
         return true;
     }
+    if let Some(ms) = class_union(&to_r, (from, &from_r)) {
+        return class_crossing::union_fits(ms, |m| {
+            is_assignable_to_deep(m, from, class_structs, aliases, generic_aliases, seen)
+        });
+    }
     if let Some(fits) = Type::lane_fits(&to_r, &from_r, &mut |t, f| {
         is_assignable_to_deep(t, f, class_structs, aliases, generic_aliases, seen)
     }) {
@@ -90,14 +95,9 @@ fn deep_inner(
         if matches!(from_r, Type::Null | Type::Undefined) {
             return true;
         }
-        // `U | undefined` fits `T | undefined` when `U` fits `T`, for
-        // the pairs whose wrapped value the slot reads as its own
-        let from_inner = match &from_r {
-            Type::Nullable(f) if nullable_inners_fit(inner, f) => f.as_ref(),
-            f => f,
-        };
+        let (to_inner, from_inner) = nullable_inners((to, inner), (from, &from_r));
         return is_assignable_to_deep(
-            inner,
+            to_inner,
             from_inner,
             class_structs,
             aliases,
@@ -109,14 +109,17 @@ fn deep_inner(
         if matches!(**to_el, Type::Any) {
             return true;
         }
-        return is_assignable_to_deep(
-            to_el,
-            from_el,
-            class_structs,
-            aliases,
-            generic_aliases,
-            seen,
-        );
+        let (to_el, from_el) = elements((to, to_el), (from, from_el));
+        return class_crossing::within_slot(to_el, || {
+            is_assignable_to_deep(
+                to_el,
+                from_el,
+                class_structs,
+                aliases,
+                generic_aliases,
+                seen,
+            )
+        });
     }
     // Fn-typed pairings (rest-tail AND fixed-arity) delegate to the
     // callback-subtype lattice in the shallow layer's tail arm — the
@@ -145,40 +148,15 @@ fn deep_inner(
             *t == Type::Any
                 || is_assignable_to_deep(t, f, class_structs, aliases, generic_aliases, seen)
         };
-        return fits(tk, fk) && fits(tv, fv);
+        return fits(tk, fk) && class_crossing::within_slot(tv, || fits(tv, fv));
     }
     if let (Type::Struct(to_fields), Type::Struct(from_fields)) = (&to_r, &from_r)
         && from_fields.len() >= to_fields.len()
     {
-        return struct_fields_fit(
-            to_fields,
-            from_fields,
-            class_structs,
-            aliases,
-            generic_aliases,
-            seen,
-        );
+        let tables = (class_structs, aliases, generic_aliases);
+        return objects_fit((to, to_fields), (from, from_fields), tables, seen);
     }
     is_assignable_to(&to_r, &from_r)
-}
-
-/// May `from | undefined` be admitted to `to | undefined` as `from` is
-/// to `to`? Only where the value keeps its own layout in the slot: a
-/// function (its face is the census's to settle), an array into
-/// `any[]`, and an object whose leading fields are the slot's own,
-/// type for type (a subclass instance into its base). An object whose
-/// field the slot types otherwise does not: a store through the slot
-/// would write that field in a layout the value does not have.
-fn nullable_inners_fit(to: &Type, from: &Type) -> bool {
-    match (to, from) {
-        (Type::Function(..), Type::Function(..)) => {
-            crate::check_type_of_call_callback_subtype::void_widen::note(to, from);
-            true
-        }
-        (Type::Array(el), Type::Array(_)) => matches!(**el, Type::Any),
-        (Type::Struct(tf), Type::Struct(ff)) => ff.starts_with(tf),
-        _ => false,
-    }
 }
 
 fn shallow_inner(to: &Type, from: &Type) -> bool {
@@ -282,11 +260,14 @@ fn shallow_inner(to: &Type, from: &Type) -> bool {
 }
 
 pub(crate) mod class_crossing;
+pub(crate) mod class_open;
 mod declared_order;
 mod flow;
 mod fn_slot;
+mod inners;
 mod struct_fields;
 pub(crate) use declared_order::{cast_in_declared_order, in_declared_order, literal_absent_fields};
 pub(crate) use flow::{is_assignable_to, is_assignable_to_deep};
 pub(crate) use fn_slot::fn_slot_admits;
-use struct_fields::struct_fields_fit;
+use inners::{class_union, elements, nullable_inners, objects_fit};
+use struct_fields::{names_lead, struct_fields_fit};

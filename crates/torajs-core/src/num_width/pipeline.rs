@@ -20,6 +20,7 @@ pub(super) fn join_classes(a: &mut Analysis) -> promise_taint::PromiseTaint {
     slot_abi::relay_unions(a);
     a.alias_nominal_unions();
     a.fnsig_nominal_unions();
+    a.seed_contested_defaults();
     container::activate_guarded(a);
     a.seeds.append(&mut a.c_seeds);
     for (d, ts) in std::mem::take(&mut a.c_edges) {

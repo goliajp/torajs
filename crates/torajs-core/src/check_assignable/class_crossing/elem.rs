@@ -9,7 +9,8 @@ use crate::check::{Checker, Type};
 
 /// The element type `param` stands for as the program wrote it, when
 /// `callee` is a method of an array whose class-typed elements resolve
-/// to `param`.
+/// to `param`; for a callback `param`, its face with each slot the walk
+/// hands an element (or the array) spelled the same way.
 pub(crate) fn written_param(
     checker: &Checker,
     ast: &Ast,
@@ -31,7 +32,23 @@ pub(crate) fn written_param(
         &checker.aliases,
         &checker.generic_alias_decls,
     );
-    (resolved == *param).then(|| (**e).clone())
+    if resolved == *param {
+        return Some((**e).clone());
+    }
+    let Type::Function(ps, ret) = param else {
+        return None;
+    };
+    let array = Type::Array(Box::new(resolved.clone()));
+    let written = |p: &Type| match p {
+        p if *p == resolved => Some((**e).clone()),
+        p if *p == array => Some(Type::Array(e.clone())),
+        _ => None,
+    };
+    if !ps.iter().any(|p| written(p).is_some()) {
+        return None;
+    }
+    let ps = ps.iter().map(|p| written(p).unwrap_or_else(|| p.clone()));
+    Some(Type::Function(ps.collect(), ret.clone()))
 }
 
 /// Whether `to` and `from` are both class types under arrays and

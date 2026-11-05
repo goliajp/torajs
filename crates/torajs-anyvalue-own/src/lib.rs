@@ -16,9 +16,15 @@
 //! own properties only. A key `__sym_Symbol_<x>__` (the class member
 //! `[Symbol.<x>]`) is probed as the well-known symbol it names.
 //!
-//! The walk is torajs-anyvalue's, instantiated here for [`Own`]: the
-//! crate is an archive member of its own, so the walk's code is parsed
-//! and linked only where one of the two entries is called.
+//! A program whose checker admitted an instance of one class into
+//! another has class nodes passing such instances, and objects of no
+//! class, as they are (`HELD`, `OPEN`, `OPEN_DYN`): the [`Open`] walk
+//! reads those flags too, and its one entry takes every plan of such a
+//! program that carries them, keys and optional members included.
+//!
+//! The walk is torajs-anyvalue's, instantiated here for [`Own`] and
+//! [`Open`]: the crate is an archive member of its own, so the walk's
+//! code is parsed and linked only where one of the entries is called.
 
 #![no_std]
 
@@ -48,6 +54,7 @@ pub enum Own {}
 
 impl Walk for Own {
     const OWN: bool = true;
+    const OPEN: bool = false;
 
     unsafe fn holds(v: AnyValue, name: *const u8, len: usize) -> bool {
         let sym = unsafe { __torajs_symbol_well_known_of_member(name, len) };
@@ -62,6 +69,35 @@ impl Walk for Own {
             has
         }
     }
+}
+
+/// The own walk that also passes what a class node's crossing flags
+/// admit as it is.
+pub enum Open {}
+
+impl Walk for Open {
+    const OWN: bool = true;
+    const OPEN: bool = true;
+
+    unsafe fn holds(v: AnyValue, name: *const u8, len: usize) -> bool {
+        unsafe { Own::holds(v, name, len) }
+    }
+}
+
+/// `__torajs_anyv_cast_obj` (torajs-anyvalue) for a plan with a class
+/// node carrying a crossing flag; it reads keys and optional members as
+/// the other entries do, when the plan has them.
+///
+/// # Safety
+/// As `__torajs_anyv_cast_obj`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_anyv_cast_obj_open(
+    v: AnyValue,
+    plan: *const u8,
+    vtables: *const *mut c_void,
+    site: *const u8,
+) -> *mut c_void {
+    unsafe { cast_obj_members::<Open>(v, plan, vtables, site) }
 }
 
 /// `__torajs_anyv_cast_obj` (torajs-anyvalue) for a plan with a class

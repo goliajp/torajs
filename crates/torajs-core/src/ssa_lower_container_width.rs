@@ -57,7 +57,7 @@ pub(crate) fn widen_container_ty(
     table: &WidthTable,
     arr_layouts: &mut crate::ssa::ArrLayouts,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
 ) -> Type {
     match parsed {
         Type::Arr(_) => widen_arr_elem(
@@ -140,7 +140,7 @@ pub(crate) fn widen_struct_fields(
     table: &WidthTable,
     arr_layouts: &mut crate::ssa::ArrLayouts,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
 ) -> Type {
     let Type::Obj(sid) = parsed else {
         return parsed;
@@ -224,7 +224,7 @@ fn widen_struct_fields_in_place(
     table: &WidthTable,
     arr_layouts: &mut crate::ssa::ArrLayouts,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     visiting: &mut Vec<StructId>,
 ) {
     if visiting.contains(&sid) {
@@ -305,7 +305,7 @@ pub(crate) fn widen_arr_elem(
     table: &WidthTable,
     arr_layouts: &mut crate::ssa::ArrLayouts,
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
 ) -> Type {
     let Type::Arr(id) = parsed else {
         return parsed;

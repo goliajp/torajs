@@ -26,7 +26,7 @@ pub(super) fn setup_callable_infra(
     ast: &Ast,
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
     init_a: &crate::ssa_lower_intrinsics_init_a::InitA,
     num_f64_slots: &crate::num_width::WidthTable,

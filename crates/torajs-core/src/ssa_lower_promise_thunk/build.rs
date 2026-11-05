@@ -16,7 +16,7 @@ use crate::ssa_lower::{CLOSURE_CAP_BASE_OFF, CLOSURE_FN_ADDR_OFF};
 pub(super) fn build_thunk(
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
     inner_closure: bool,
     p: bool,
@@ -114,7 +114,7 @@ pub(super) fn build_thunk(
 pub(super) fn build_env_drop(
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
     obj_drop_sized_id: FuncId,
     value_drop_heap_id: Option<FuncId>,
@@ -170,7 +170,7 @@ pub(super) fn build_env_drop(
 pub(super) fn build_env_trace(
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
 ) -> (FuncId, ssa::SigId) {
     let name = "__pthunk_env_trace";

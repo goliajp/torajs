@@ -101,7 +101,7 @@ pub(crate) fn synthesize_boxed_entries(
     call_retargets: &crate::ssa_lower::CallRetargets,
     module: &mut Module,
     fn_table: &mut HashMap<String, FuncId>,
-    fn_sigs: &mut Vec<(Vec<Type>, Type)>,
+    fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
     intr: &BoxedEntryIntrinsics,
     anon_stamp_pool: &crate::ssa_lower_anon_stamp::AnonStampPoolCell,

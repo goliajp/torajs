@@ -46,6 +46,28 @@ use crate::ast::{Expr, ExprId};
 use crate::ssa::{BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::{LowerCtx, PROMISE_PROPS_OFF};
 
+/// Whether the chain takes the patched block: always once the census
+/// saw a species write, else per cell, when it carries an expando bag.
+fn patched_cond(ctx: &mut LowerCtx<'_>, src_op: Operand) -> Operand {
+    if species_census_written(ctx) {
+        return Operand::ConstBool(true);
+    }
+    let entry = ctx.cur_block;
+    let bag = ctx.f.append_inst(
+        entry,
+        InstKind::Load(Type::Ptr, src_op, PROMISE_PROPS_OFF),
+        Type::Ptr,
+        None,
+    );
+    let has_bag = ctx.f.append_inst(
+        entry,
+        InstKind::ICmp(IPred::Ne, Operand::Value(bag), Operand::ConstPtrNull),
+        Type::Bool,
+        None,
+    );
+    Operand::Value(has_bag)
+}
+
 pub(crate) fn lower_chain_with_own_then_probe(
     ctx: &mut LowerCtx<'_>,
     src_op: Operand,
@@ -62,6 +84,17 @@ pub(crate) fn lower_chain_with_own_then_probe(
     let boxable = args.iter().zip(arg_ops).all(|(&aid, op)| {
         !matches!(ctx.operand_ty(op), Type::FnSig(_)) || handler_forwarder(ctx, aid).is_some()
     });
+    // A handler read out of a face-census slot may be a callable with
+    // no closure entry (a Proxy, a class object): the typed kernels
+    // jump to that entry, the any dispatcher takes its [[Call]].
+    if args.iter().zip(arg_ops).any(|(&aid, op)| {
+        crate::ssa_lower_call_arr_ho::cb_face::census_callback(ctx, aid, ctx.operand_ty(op))
+    }) {
+        return match lower_own_then_invoke(ctx, src_op, m_name, args, arg_ops, false) {
+            Operand::Value(v) => v,
+            _ => unreachable!("a kept answer is the patched result"),
+        };
+    }
     if !boxable || ctx.ast.synth_promise_static_calls.contains(&src_id) || no_cell_overrides(ctx) {
         return ctx.lower_chain_fast(m_name, src_op, args, arg_ops);
     }
@@ -78,25 +111,8 @@ pub(crate) fn lower_chain_with_own_then_probe(
     // Program-wide, a write that can reach `Promise.prototype
     // .constructor` or a `@@species` accessor redirects every cell
     // with no bag at all; the census says whether this module has one.
-    let entry = ctx.cur_block;
-    let saved = entry;
-    let cond = if species_census_written(ctx) {
-        Operand::ConstBool(true)
-    } else {
-        let bag = ctx.f.append_inst(
-            entry,
-            InstKind::Load(Type::Ptr, src_op, PROMISE_PROPS_OFF),
-            Type::Ptr,
-            None,
-        );
-        let has_bag = ctx.f.append_inst(
-            entry,
-            InstKind::ICmp(IPred::Ne, Operand::Value(bag), Operand::ConstPtrNull),
-            Type::Bool,
-            None,
-        );
-        Operand::Value(has_bag)
-    };
+    let saved = ctx.cur_block;
+    let cond = patched_cond(ctx, src_op);
 
     ctx.cur_block = fast_blk;
     let fast_val = ctx.lower_chain_fast(m_name, src_op, args, arg_ops);
