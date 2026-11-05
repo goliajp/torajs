@@ -385,7 +385,9 @@ mod tests {
         for v in ["JST-9", ":JST-9", "EST5EDT,M3.2.0,M11.1.0"] {
             assert!(matches!(zone_named(v.as_bytes()), EnvZone::Rule(_)), "{v}");
         }
-        for v in ["", ":", "Nope/Zone", "foo", "/nonexistent"] {
+        // `/nonexistent` exists on some hosts (a home directory of system
+        // users), and opening a directory succeeds on Linux
+        for v in ["", ":", "Nope/Zone", "foo", "/torajs-no-such-dir/zone"] {
             assert!(matches!(zone_named(v.as_bytes()), EnvZone::Utc), "{v}");
         }
     }
