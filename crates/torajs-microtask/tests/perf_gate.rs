@@ -15,6 +15,11 @@ use torajs_microtask::{
     __torajs_microtask_run_until_idle, MicrotaskFn,
 };
 
+/// torajs-throw is not linked here: the checkpoint the queue's first
+/// job installs for an uncaught end is dropped.
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_uncaught_jobs_install(_run: unsafe extern "C" fn()) {}
+
 static COUNT: AtomicI64 = AtomicI64::new(0);
 
 // torajs-microtask uses a process-global thread-local queue; cargo

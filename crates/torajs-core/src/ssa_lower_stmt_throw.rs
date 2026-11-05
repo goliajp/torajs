@@ -19,7 +19,8 @@
 //!    inside the same fn runs before propagating.
 //! 3. Otherwise:
 //!    - **main fn** (bug-327 C2.5) → uncaught-exit-1 path: drop
-//!      owned locals, leave through `__torajs_uncaught_exit`.
+//!      owned locals, leave through `__torajs_uncaught_end` (the
+//!      queued jobs, then the report).
 //!    - **other fns** → drop owned locals + ret a typed sentinel
 //!      (0 / 0.0 / false / null) so the caller's
 //!      `emit_throw_check` picks up the propagate.
@@ -200,8 +201,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId) {
         ctx.f.set_term(cb, Terminator::Br(handler.blk));
     } else if ctx.is_main_fn && !ctx.suspend_body {
         crate::ssa_lower_for_of_teardown::emit_closes_from(ctx, 0, true);
-        crate::ssa_lower_teardown::emit_local_drops(ctx);
-        crate::ssa_lower_main_exit::emit_uncaught_exit(ctx);
+        crate::ssa_lower_main_exit::emit_uncaught_end(ctx);
     } else {
         crate::ssa_lower_for_of_teardown::emit_closes_from(ctx, 0, true);
         if ctx.is_main_fn {

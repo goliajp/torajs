@@ -74,6 +74,11 @@ pub unsafe extern "C" fn __torajs_weakref_target_dying(_target: *mut c_void) {}
 #[unsafe(no_mangle)]
 pub static __torajs_throw_active: AtomicI64 = AtomicI64::new(0);
 
+/// No throw escapes: the checkpoint the queue's first job installs for
+/// an uncaught end is dropped.
+#[unsafe(no_mangle)]
+pub extern "C" fn __torajs_uncaught_jobs_install(_run: unsafe extern "C" fn()) {}
+
 /// No class is declared: the collector's class-instance rows, which a
 /// compiled program's link emits.
 #[unsafe(no_mangle)]

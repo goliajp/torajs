@@ -9,11 +9,21 @@ use crate::module_await::__torajs_module_await_promise;
 use torajs_microtask::wait::__torajs_microtask_await_byte;
 use torajs_microtask::{__torajs_microtask_enqueue, __torajs_microtask_pending_count};
 
-// reached only through a host job that threw; none runs here
+// reached only through a job that threw; none runs here
 #[unsafe(no_mangle)]
-unsafe extern "C" fn __torajs_uncaught_report() {
-    unreachable!("no host job in the module await tests");
+unsafe extern "C" fn __torajs_uncaught_exit() -> ! {
+    unreachable!("no job throws in the module await tests");
 }
+
+// reached only through a body that threw; none does here
+#[unsafe(no_mangle)]
+unsafe extern "C" fn __torajs_uncaught_end() -> ! {
+    unreachable!("no module body throws in the module await tests");
+}
+
+// the queue's first job installs the uncaught end's checkpoint
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_uncaught_jobs_install(_run: unsafe extern "C" fn()) {}
 
 static ORDER: Mutex<Vec<i64>> = Mutex::new(Vec::new());
 

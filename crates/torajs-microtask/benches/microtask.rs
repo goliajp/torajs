@@ -10,6 +10,11 @@ use torajs_microtask::{
     __torajs_microtask_run_until_idle, MicrotaskFn,
 };
 
+/// torajs-throw is not linked here: the checkpoint the queue's first
+/// job installs for an uncaught end is dropped.
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_uncaught_jobs_install(_run: unsafe extern "C" fn()) {}
+
 static COUNT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 
 unsafe extern "C" fn task_noop(_arg: i64) {
