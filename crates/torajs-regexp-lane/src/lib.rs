@@ -37,8 +37,8 @@ unsafe extern "C" {
     /// protocol algorithms could observe (no own bag, no subclass,
     /// a plain writable numeric `lastIndex`).
     fn __torajs_regex_protocol_plain(re: *const c_void) -> i64;
-    /// torajs-regex — non-zero iff the cell carries the flag bit.
-    fn __torajs_regex_has_flag(re: *const c_void, bit: i64) -> i64;
+    /// torajs-regex — whether the cell carries the flag bit.
+    fn __torajs_regex_has_flag(re: *const c_void, bit: i64) -> bool;
     /// torajs-throw — record a pending catchable TypeError.
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
     /// torajs-regexp-protocol — the spec algorithm of a protocol
@@ -102,7 +102,7 @@ unsafe fn step_2b(re: AnyValue, string_mid: i64) -> AnyValue {
     unsafe {
         let global = match av::regexp_cell(re) {
             Some(cell) if !spec_needed(re, ANY_METHOD_GET_FLAGS, core::ptr::null(), 0) => {
-                __torajs_regex_has_flag(cell, RE_FLAG_G) != 0
+                __torajs_regex_has_flag(cell, RE_FLAG_G)
             }
             _ => {
                 let g =

@@ -39,7 +39,7 @@ unsafe extern "C" {
     /// form). The reader incs a heap cell per the boxed-value
     /// convention.
     fn __torajs_regex_last_index_raw(re: *const c_void) -> u64;
-    fn __torajs_regex_has_flag(re: *const c_void, bit: i64) -> i64;
+    fn __torajs_regex_has_flag(re: *const c_void, bit: i64) -> bool;
     /// torajs-rc — mint the reader's stake on a boxed-form heap cell.
     fn __torajs_rc_inc(p: *mut c_void);
     /// torajs-throw — record a pending catchable TypeError.
@@ -114,7 +114,7 @@ pub unsafe extern "C" fn __torajs_any_regexp_prop(
                         b if b == ANY_RPROP_STICKY => RE_FLAG_Y,
                         _ => return VALUE_UNDEFINED,
                     };
-                    __torajs_anyv_box_from_pair(1, __torajs_regex_has_flag(ptr, bit))
+                    __torajs_anyv_box_from_pair(1, __torajs_regex_has_flag(ptr, bit) as i64)
                 }
             };
         }
