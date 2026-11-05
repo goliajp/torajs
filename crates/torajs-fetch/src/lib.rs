@@ -11,27 +11,21 @@
 //!   +16     : body *Str (UTF-8 bytes returned by the server)
 //! ```
 //!
-//! SSA-side `fetch(url)` lowers to
-//! `promise_alloc_fulfilled_heap(__torajs_fetch_sync(url))` giving
-//! `Promise<Response>`. The user awaits it; `.text()` unwraps `body`
-//! (already owned), `.status` reads the i64 field.
+//! SSA-side `fetch(url)` lowers to `__torajs_fetch_sync(url)`, which
+//! answers the `Promise<Response>`: fulfilled with the Response, or
+//! rejected with a TypeError on a host that provides no HTTP client.
+//! The user awaits it; `.text()` unwraps `body` (already owned),
+//! `.status` reads the i64 field.
 //!
 //! ## Scope
 //!
 //! - GET only (no POST / custom headers / body / method)
 //! - Synchronous (no suspending fetch yet)
-//! - HTTPS via libcurl's bundled OpenSSL/SecureTransport
+//! - Sent by the host's HTTP client (`torajs_syscall::http_get`):
+//!   libcurl on macOS; Linux provides none
 //! - Follow-redirects on (matches Bun)
 //! - Body returned as a Str (UTF-8 bytes — runtime doesn't validate)
-//!
-//! ## Runtime gating
-//!
-//! Native-only. wasm32-wasi has no libcurl; per spec it should
-//! route through the browser fetch API instead. When compiled for `target_os = "wasi"`, the crate
-//! exports a stub that returns an empty Response (status=0) +
-//! emits no link reference to libcurl.
 
-#[cfg(not(target_os = "wasi"))]
 mod native;
 
 // ---- Public constants shared with the native impl module ----
@@ -49,28 +43,12 @@ pub const RESPONSE_STATUS_OFF: usize = 8;
 /// Byte offset of `body` (*Str) within the Response block.
 pub const RESPONSE_BODY_OFF: usize = 16;
 
-// wasm32-wasi target — fetch is intentionally absent (the
-// pre-rewrite C had the same `#ifndef __wasi__` gate). T-21.b lands the
-// browser-API routing later.
-
 // Cross-tier extern stubs for cargo unit tests — real symbols
 // live in sibling staticlibs (torajs-str + torajs-rc) at
 // `tr build` link time. cargo test for
 // torajs-fetch doesn't link those, so panicking stubs keep the
 // test binary linking clean. Same pattern as torajs-promise /
 // torajs-regex / torajs-cycle test stubs.
-
-/// # Safety
-///
-/// cargo test link stub: never called, panics if reached. No
-/// precondition.
-#[cfg(test)]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_str_alloc_pooled(_len: u64) -> *mut u8 {
-    panic!(
-        "torajs-fetch test stub: __torajs_str_alloc_pooled should not be called from cargo test"
-    );
-}
 
 /// # Safety
 ///
@@ -102,6 +80,56 @@ pub unsafe extern "C" fn __torajs_rc_dec(_p: *mut core::ffi::c_void) -> i32 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_value_drop_heap(_p: *mut core::ffi::c_void) {
     panic!("torajs-fetch test stub: __torajs_value_drop_heap should not be called from cargo test");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_promise_alloc_fulfilled_heap(_v: i64) -> *mut core::ffi::c_void {
+    panic!("torajs-fetch test stub: __torajs_promise_alloc_fulfilled_heap");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_async_rejected(_tag: i64, _v: i64) -> *mut core::ffi::c_void {
+    panic!("torajs-fetch test stub: __torajs_async_rejected");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_throw_type_error(_msg: *const core::ffi::c_char) {
+    panic!("torajs-fetch test stub: __torajs_throw_type_error");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_throw_take_tag() -> i64 {
+    panic!("torajs-fetch test stub: __torajs_throw_take_tag");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_throw_take() -> i64 {
+    panic!("torajs-fetch test stub: __torajs_throw_take");
 }
 
 #[cfg(test)]

@@ -24,6 +24,7 @@
 //! inner-loop bench shape).
 
 use crate::ast::{Expr, ExprId};
+use crate::modules::load_builtin::is_process;
 
 use crate::ssa_lower::LowerCtx;
 pub(crate) use cell_types::spells_undef_with_generic_cell;
@@ -168,8 +169,7 @@ pub(crate) fn is_nullable_str_shape(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
                 return true;
             }
             if let Expr::Member { obj: inner, name } = ctx.ast.get_expr(*obj) {
-                name == "env"
-                    && matches!(ctx.ast.get_expr(*inner), Expr::Ident(n) if n == "process")
+                name == "env" && matches!(ctx.ast.get_expr(*inner), Expr::Ident(n) if is_process(n))
             } else {
                 false
             }

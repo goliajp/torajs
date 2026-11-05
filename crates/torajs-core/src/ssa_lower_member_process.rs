@@ -12,18 +12,18 @@
 //!   `__torajs_process_argv()` building an `Array<Str>` (element type
 //!   interned through the same `arr_layouts` path other Array
 //!   builders use).
-//! - **v0.3 #3** — `process.env` namespace marker → `ConstPtrNull`
-//!   (zero-cost; the actual env lookup fires when this is the
-//!   receiver of a Member access, see next bullet).
 //! - **v0.3 #3** — `process.env.<NAME>` → `__torajs_process_getenv`
-//!   with the property name interned as a `Str` literal. The
-//!   `process.env` marker (ConstPtrNull) above is the receiver and
-//!   gets discarded — only the name is forwarded.
+//!   with the property name interned as a `Str` literal; the receiver
+//!   `process.env` is never lowered.
+//! - `process` and its `env` / `stdout` / `stderr` / `stdin` read as a
+//!   value were rewritten to the injected process object before
+//!   lowering (`ast::inject_process`).
 //!
 //! Returns `Some(op)` on hit; `None` on miss. Sibling tries each
 //! arm in source order and falls through the chain.
 
 use crate::ast::{Expr, ExprId};
+use crate::modules::load_builtin::is_process;
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::{LowerCtx, intern_arr_layout};
 
@@ -31,7 +31,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Opti
     let obj_expr = ctx.ast.get_expr(obj);
     if let Expr::Ident(n) = obj_expr {
         let n = n.as_str();
-        if n == "process" && name == "platform" {
+        if is_process(n) && name == "platform" {
             let cur_block = ctx.cur_block;
             let v = ctx.f.append_inst(
                 cur_block,
@@ -41,7 +41,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Opti
             );
             return Some(Operand::Value(v));
         }
-        if (n == "process" || n == "Bun") && name == "argv" {
+        if (is_process(n) || n == "Bun") && name == "argv" {
             let arr_id = intern_arr_layout(ctx.arr_layouts, Type::Str);
             let cur_block = ctx.cur_block;
             let v = ctx.f.append_inst(
@@ -60,9 +60,6 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Opti
                 .append_inst(cur_block, InstKind::Call(f, Vec::new()), Type::F64, None);
             return Some(Operand::Value(v));
         }
-        if n == "process" && name == "env" {
-            return Some(Operand::ConstPtrNull);
-        }
     }
     if let Expr::Member {
         obj: inner_obj,
@@ -70,7 +67,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Opti
     } = obj_expr
         && inner_name == "env"
         && let Expr::Ident(n) = ctx.ast.get_expr(*inner_obj)
-        && n == "process"
+        && is_process(n)
     {
         let key_str = ctx.intern_string_literal(name);
         let cur_block = ctx.cur_block;

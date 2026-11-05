@@ -123,7 +123,7 @@ pub(crate) fn predeclare_self_ref_closure(
     let ty = if ann_any {
         Type::Any
     } else {
-        let Ok(sig) = crate::check_type_of_fn::closure_sig(ast, fn_name, &checker.aliases) else {
+        let Ok(sig) = crate::check_type_of_fn::closure_sig(ast, fn_name, checker) else {
             return SelfRef::None;
         };
         sig.value_ty

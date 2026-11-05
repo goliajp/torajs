@@ -67,6 +67,16 @@ fn extend_over_introducer(bytes: &[u8], ann_start: usize, floor: usize) -> usize
         }
         i
     };
+    // a type-argument list written against the name before it
+    // (`f<T>(x)`, `obj.as<T>()`) has no introducer; one after `:` or
+    // after an `as` / `satisfies` operator (`y as<T>() => T`) has
+    if bytes[ann_start] == b'<'
+        && ann_start > floor
+        && is_word_byte(bytes[ann_start - 1])
+        && !ends_with_operator_word(bytes, ann_start, floor)
+    {
+        return ann_start;
+    }
     let i = skip_ws(ann_start);
     if i > floor && bytes[i - 1] == b':' {
         let j = skip_ws(i - 1);
@@ -77,14 +87,29 @@ fn extend_over_introducer(bytes: &[u8], ann_start: usize, floor: usize) -> usize
     }
     for kw in [b"as".as_slice(), b"satisfies".as_slice()] {
         if i >= floor + kw.len() && &bytes[i - kw.len()..i] == kw {
-            // require a word boundary before the keyword
+            // require a word boundary before the keyword, and no `.`:
+            // `obj.as` is a member name
             let k = i - kw.len();
-            if k == floor || !bytes[k - 1].is_ascii_alphanumeric() {
+            if k == floor || (!is_word_byte(bytes[k - 1]) && bytes[k - 1] != b'.') {
                 return skip_ws(k);
             }
         }
     }
     ann_start
+}
+
+fn is_word_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b == b'$'
+}
+
+/// Whether the word ending at `end` is the operator `as` or `satisfies`
+/// rather than a name (a member name follows a `.`).
+fn ends_with_operator_word(bytes: &[u8], end: usize, floor: usize) -> bool {
+    let mut k = end;
+    while k > floor && is_word_byte(bytes[k - 1]) {
+        k -= 1;
+    }
+    matches!(&bytes[k..end], b"as" | b"satisfies") && (k == floor || bytes[k - 1] != b'.')
 }
 
 #[cfg(test)]
@@ -136,6 +161,30 @@ mod tests {
     fn generic_type_params_erase() {
         let src = "function id<T>(x: T): T {\n  return x;\n}\n";
         assert_eq!(erased_first_fn(src), "function id(x) {\n  return x;\n}");
+    }
+
+    #[test]
+    fn call_type_args_erase_whole() {
+        let src = "function f(o: any) {\n  return o.as<number>(id<string>(1)) < 2;\n}\n";
+        assert_eq!(
+            erased_first_fn(src),
+            "function f(o) {\n  return o.as(id(1)) < 2;\n}"
+        );
+    }
+
+    #[test]
+    fn rewound_type_args_leave_no_cut() {
+        let src = "function f(i: number, n: number) {\n  return i < n && n > i;\n}\n";
+        assert_eq!(
+            erased_first_fn(src),
+            "function f(i, n) {\n  return i < n && n > i;\n}"
+        );
+    }
+
+    #[test]
+    fn generic_fn_type_after_colon_erases_its_colon() {
+        let src = "function f(cb:<T>(x: T) => T) {\n  return cb;\n}";
+        assert_eq!(erased_first_fn(src), "function f(cb) {\n  return cb;\n}");
     }
 
     #[test]

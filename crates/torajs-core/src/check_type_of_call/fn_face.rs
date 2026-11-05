@@ -256,7 +256,7 @@ fn box_param(
 /// The name and annotation of user param `i` of the declaration `name`
 /// — past a lifted body's `__env` head and a hidden argv slot, the way
 /// `any_widen::param_expr_default` counts them.
-fn user_param(ast: &Ast, name: &str, i: usize) -> Option<(String, String)> {
+pub(crate) fn user_param(ast: &Ast, name: &str, i: usize) -> Option<(String, String)> {
     ast.stmts.iter().find_map(|s| match s {
         Stmt::FnDecl {
             name: n, params, ..

@@ -65,6 +65,7 @@ pub trait Digest: Clone + Default + fmt::Debug + sealed::Sealed {
     }
 
     /// Hashes `data` in one call.
+    #[must_use]
     fn digest(data: &[u8]) -> Self::Output {
         Self::new().chain(data).finish()
     }

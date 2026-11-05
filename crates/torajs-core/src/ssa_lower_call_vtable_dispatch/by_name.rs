@@ -6,7 +6,8 @@
 //! name through the any lane, which finds the body by the instance's own
 //! class and boxes what it takes and answers.
 
-use std::collections::{HashMap, HashSet};
+use crate::ssa::id_hash::HashMap;
+use std::collections::HashSet;
 
 use crate::ast::ExprId;
 use crate::ssa::{InstKind, Operand, SigId, Type, ValueId};

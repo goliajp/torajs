@@ -39,6 +39,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use torajs_codegen::isa::{Arm64, Complete, Isa};
+use torajs_core::ssa::TargetFacts;
 use torajs_core::{check, lexer, parser, ssa_lower};
 
 fn main() {
@@ -74,7 +75,13 @@ fn run_single(path: &Path) {
         let head = e.lines().next().unwrap_or(&e).to_string();
         panic!("PIPELINE check: {head}")
     });
-    let module = ssa_lower::lower_with_arity(&ast, &artifacts, Arm64::FACTS);
+    // what `tr build` lowers with for its default target, the host: the
+    // CLI, which this crate cannot depend on, sets jscvt on Apple arm64
+    let facts = TargetFacts {
+        jscvt: cfg!(all(target_arch = "aarch64", target_vendor = "apple")),
+        ..Arm64::FACTS
+    };
+    let module = ssa_lower::lower_with_arity(&ast, &artifacts, facts);
 
     // Compile every fn; the first one that panics aborts us — that
     // panic message is what the parent buckets.

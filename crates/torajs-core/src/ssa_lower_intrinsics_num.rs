@@ -19,7 +19,7 @@
 //!   the `_any` flavour takes `(tag: i64, val: i64)` so callers can
 //!   feed `(any_unbox_tag, any_unbox_value)` straight in).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

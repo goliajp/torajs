@@ -1,0 +1,6 @@
+paused 5 61 20ac 62 d83d de00
+flowing 61 | 20ac 62 | d83d de00
+set late 2 e9 21
+cut 7a fffd
+bytes 7 2 [104,195] 5 [169,33,226,130,172]
+bogus TypeError ERR_UNKNOWN_ENCODING

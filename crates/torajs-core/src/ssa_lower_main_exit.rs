@@ -18,7 +18,7 @@
 //! Runtime semantics live in
 //! `torajs-promise::unhandled::__torajs_main_exit_code`.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, IPred, InstKind, Module, Operand, Terminator, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};

@@ -1,7 +1,8 @@
 //! The helpers a `using` desugar calls, parsed from source and appended
 //! to the program the first time one is needed.
 
-use super::super::{Ast, Stmt};
+use super::super::Ast;
+use crate::parser::entry::synth::parse_synth_source;
 
 /// The runtime shape of the rewrite, injected as ordinary top-level
 /// fns. Note: spec passes NO message to the SuppressedError here
@@ -121,15 +122,6 @@ function __torajs_using_dispose(env: any): void {
 "#;
 
 pub(super) fn inject_helpers(ast: &mut Ast) {
-    let tokens = crate::lexer::tokenize(HELPER_SRC).expect("using helpers lex");
-    let offset = crate::parser::parse_into(HELPER_SRC, &tokens, ast).expect("using helpers parse");
-    // the parsed spans index HELPER_SRC, not the program's source, so
-    // a consumer slicing `ast.source` with them would read out of
-    // bounds; a synthesized FnDecl carries the (0,0) "no user source"
-    // sentinel of the stmt.rs span contract
-    for s in ast.stmts[offset..].iter_mut() {
-        if let Stmt::FnDecl { span, .. } = s {
-            *span = crate::lexer::Span { start: 0, end: 0 };
-        }
-    }
+    let helpers = parse_synth_source(ast, HELPER_SRC).expect("using helpers parse");
+    ast.stmts.extend(helpers);
 }

@@ -18,21 +18,13 @@
 
 use core::ptr;
 
-#[cfg(target_os = "macos")]
-use torajs_syscall::sysno::MADV_FREE_REUSE;
-use torajs_syscall::{madvise, mmap_anon_rw, munmap};
+use torajs_syscall::{madvise, mmap_anon_rw, munmap, release_pages_advice, reuse_pages_advice};
 
 /// The `madvise` advice that takes a span's pages out of the resident
-/// set and leaves them mapped. Darwin marks them reusable, and
-/// `alloc_span` hands them back with `MADV_FREE_REUSE`.
-#[cfg(target_os = "macos")]
-const RELEASE_PAGES: i32 = torajs_syscall::sysno::MADV_FREE_REUSABLE;
-/// Linux has no reusable / reuse pair: `MADV_DONTNEED` drops the pages
-/// at once and the next write faults in zeros, which the "old bytes or
-/// zeros" contract below already allows, and no call is needed before
-/// writing them again.
-#[cfg(target_os = "linux")]
-const RELEASE_PAGES: i32 = torajs_syscall::sysno::MADV_DONTNEED;
+/// set and leaves them mapped; they read back as old bytes or zeros,
+/// which the contract below allows. Where the host asks for a reuse
+/// advice before the pages are written again, `alloc_span` gives it.
+const RELEASE_PAGES: i32 = release_pages_advice();
 
 use crate::size_class::{slots_per_span, span_pages};
 use crate::span::SpanMeta;
@@ -146,10 +138,9 @@ impl Arena {
         let mask = run_mask(first, pages);
         self.free_pages &= !mask;
         if self.advised & mask != 0 {
-            #[cfg(target_os = "macos")]
-            {
+            if let Some(reuse) = reuse_pages_advice() {
                 let run = unsafe { self.base().add(first * ARENA_PAGE) };
-                let _ = unsafe { madvise(run, pages * ARENA_PAGE, MADV_FREE_REUSE) };
+                let _ = unsafe { madvise(run, pages * ARENA_PAGE, reuse) };
             }
             self.advised &= !mask;
         }

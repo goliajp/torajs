@@ -366,3 +366,84 @@ fn a_ring_of_signatures_reading_the_next_twice_stays_bounded() {
     let len = h.and_then(|(_, a)| a).map_or(0, |a| a.len());
     assert!(len <= 1 << 18, "answer of {len} bytes");
 }
+
+fn fn_type_params(ast: &Ast, name: &str) -> Vec<String> {
+    fn walk(stmts: &[Stmt], name: &str, out: &mut Option<Vec<String>>) {
+        for s in stmts {
+            if let Stmt::FnDecl {
+                name: n,
+                type_params,
+                ..
+            } = s
+                && n == name
+            {
+                *out = Some(type_params.clone());
+            }
+            crate::ast::stmt_nested_lists::for_each_nested_list(s, &mut |l| walk(l, name, out));
+        }
+    }
+    let mut out = None;
+    walk(&ast.stmts, name, &mut out);
+    out.unwrap_or_else(|| panic!("no function {name}"))
+}
+
+#[test]
+fn a_type_parameter_a_default_names_is_spelled_anew() {
+    let ast = hoisted(
+        "interface Item { n: number }
+         class Box<T = Item> { v!: T }
+         function g<Item>(tag: Item): number { const b: Box = new Box(); const t: Item = tag; return 1; }
+         function h<Other>(x: Other) { const o: Other = x; }",
+    );
+    assert_eq!(fn_type_params(&ast, "g"), ["Item__tparam1"]);
+    assert_eq!(ann_of(&ast, "b"), "Box<Item>");
+    assert_eq!(ann_of(&ast, "t"), "Item__tparam1");
+    assert_eq!(fn_type_params(&ast, "h"), ["Other"]);
+    assert_eq!(ann_of(&ast, "o"), "Other");
+}
+
+#[test]
+fn a_heritage_default_keeps_the_outer_name_in_a_generic_body() {
+    let ast = hoisted(
+        "interface Item { n: number }
+         class P<T = Item> { v!: T }
+         function f<Item>(x: Item) { type L = { x: Item }; const l: L = { x }; class D extends P { w: Item = x } }",
+    );
+    assert_eq!(fn_type_params(&ast, "f"), ["Item__tparam1"]);
+    let parent_args = ast.class_parent_type_args.get("D");
+    assert_eq!(parent_args, Some(&vec!["Item".to_string()]));
+    // a declaration naming the respelled parameter stays in the body
+    assert_eq!(ann_of(&ast, "l"), "L");
+    assert_eq!(top_type_names(&ast), ["Item"]);
+}
+
+#[test]
+fn a_new_type_parameter_name_avoids_an_outer_one() {
+    let ast = hoisted(
+        "interface Item { n: number }
+         class Box<T = Item> { v!: T }
+         function outer<Item__tparam1>(a: Item__tparam1) {
+           function g<Item>(tag: Item): number { const b: Box = new Box(); const u: Item__tparam1 = a; const t: Item = tag; return 1; }
+         }",
+    );
+    assert_eq!(fn_type_params(&ast, "g"), ["Item__tparam2"]);
+    assert_eq!(ann_of(&ast, "u"), "Item__tparam1");
+    assert_eq!(ann_of(&ast, "t"), "Item__tparam2");
+}
+
+#[test]
+fn a_new_type_parameter_name_avoids_one_declared_further_in() {
+    let ast = hoisted(
+        "interface Item { n: number }
+         class Box<T = Item> { v!: T }
+         function g<Item>(tag: Item) {
+           const b: Box = new Box();
+           function h<Item__tparam1>(x: Item__tparam1): Item { const r: Item = tag; const y: Item__tparam1 = x; return r; }
+           return h<number>(1);
+         }",
+    );
+    assert_eq!(fn_type_params(&ast, "g"), ["Item__tparam2"]);
+    assert_eq!(fn_type_params(&ast, "h"), ["Item__tparam1"]);
+    assert_eq!(ann_of(&ast, "r"), "Item__tparam2");
+    assert_eq!(ann_of(&ast, "y"), "Item__tparam1");
+}

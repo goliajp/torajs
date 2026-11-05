@@ -1,4 +1,4 @@
-use super::super::compile_function;
+use super::super::{ModuleFacts, compile_function, compile_function_in};
 use crate::isa::Arm64;
 use torajs_core::ssa::{
     BinOp, BlockId, Function, IPred, InstKind, Operand, Terminator, Type, ValueId,
@@ -10,10 +10,20 @@ const SCVTF_X: (u32, u32) = (0xFFFF_FC00, 0x9E62_0000);
 const LSL32: (u32, u32) = (0xFFFF_FC00, 0xD360_7C00);
 const ASR32: (u32, u32) = (0xFFFF_FC00, 0x9360_FC00);
 const FJCVTZS: (u32, u32) = (0xFFFF_FC00, 0x1E7E_0000);
+const FCVTZS_X: (u32, u32) = (0xFFFF_FC00, 0x9E78_0000);
+const CMN_X: (u32, u32) = (0xFFE0_001F, 0xAB00_001F);
 
-fn count(f: &Function, (mask, base): (u32, u32)) -> usize {
-    compile_function::<Arm64>(f)
-        .bytes
+/// Words of `f` matching `(mask, base)`, on a target with FEAT_JSCVT.
+fn count(f: &Function, pat: (u32, u32)) -> usize {
+    let facts = ModuleFacts {
+        jscvt: true,
+        ..ModuleFacts::default()
+    };
+    matching(compile_function_in::<Arm64>(f, &facts).bytes, pat)
+}
+
+fn matching(bytes: Vec<u8>, (mask, base): (u32, u32)) -> usize {
+    bytes
         .as_chunks::<4>()
         .0
         .iter()
@@ -143,4 +153,16 @@ fn a_pair_whose_result_is_also_returned_keeps_it_defined() {
     assert_eq!(count(&f, SXTW), 1);
     assert_eq!(count(&f, ASR32), 0);
     assert_eq!(count(&f, SCVTF_W), 1);
+}
+
+#[test]
+fn without_jscvt_a_conversion_is_fcvtzs_and_an_overflow_test() {
+    let f = imul();
+    let baseline = |pat| matching(compile_function::<Arm64>(&f).bytes, pat);
+    assert_eq!(baseline(FJCVTZS), 0);
+    // one in each conversion's hot path
+    assert_eq!(baseline(FCVTZS_X), 2);
+    assert_eq!(baseline(CMN_X), 2);
+    assert_eq!(baseline(SXTW), 0);
+    assert_eq!(baseline(SCVTF_W), 1);
 }

@@ -7,6 +7,8 @@
 
 mod dict;
 mod generic;
+pub(crate) mod generic_fn;
+pub(crate) use generic_fn::resolve_type_ann_open;
 mod literal;
 mod markers;
 mod nullish_marker;
@@ -32,6 +34,7 @@ pub(crate) fn resolve_type_ann_full(
 ) -> Option<Type> {
     let mut in_flight = std::collections::HashSet::new();
     resolve_type_ann_inner(name, aliases, type_params, generic_aliases, &mut in_flight)
+        .map(generic_fn::erase)
         .map(Type::lane)
 }
 
@@ -47,6 +50,7 @@ pub(crate) fn resolve_type_ann_decl(
 ) -> Option<Type> {
     let mut in_flight = std::collections::HashSet::new();
     resolve_type_ann_inner(name, aliases, type_params, generic_aliases, &mut in_flight)
+        .map(generic_fn::erase)
         .map(Type::decl_view)
 }
 
@@ -60,6 +64,7 @@ pub(crate) fn resolve_type_ann_field(
 ) -> Option<Type> {
     let mut in_flight = std::collections::HashSet::new();
     resolve_type_ann_inner(name, aliases, type_params, generic_aliases, &mut in_flight)
+        .map(generic_fn::erase)
         .map(Type::field_view)
 }
 
@@ -247,7 +252,12 @@ fn resolve_type_ann_inner(
         // User-declared struct alias (P2.4): `type Point = { x: number, y: number }`
         // adds `Point` to the aliases map. Resolution returns the
         // structural Type::Struct directly — no nominal layer above.
-        other => aliases.get(other).cloned(),
+        // a generic function type's parameter, unless a declaration of
+        // the program's own claims the spelling
+        other => aliases.get(other).cloned().or_else(|| {
+            crate::type_ann_fnsig::is_generic_fn_type_param(other)
+                .then(|| Type::TypeVar(other.to_string()))
+        }),
     }
 }
 

@@ -7,7 +7,7 @@
 //! head shapes and factories qualify) in the loop, the facts of one
 //! admitted fn in [`target_facts`], the build in `build`.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use super::admit::{factory_always_admitted, program_constructs_from_value, promise_heir_classes};
 use super::build_rest::rest_slot_kind;

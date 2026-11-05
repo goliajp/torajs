@@ -18,12 +18,15 @@ use crate::ssa::consts::LATIN1_TRIM_WS_SYM as WS_TABLE_SYM;
 /// are known. The trailing walk goes first: when it stops above zero
 /// the byte below its end is not whitespace, so the leading walk is
 /// bound to stop at or before it and tests no bound; when it reaches
-/// zero the run is all whitespace and both ends are zero.
+/// zero the run is all whitespace and both ends are zero. `table` is
+/// the whitespace table's address when the caller already holds it
+/// (a split loop takes it once, before the loop).
 pub(super) fn scan_ends(
     ctx: &mut LowerCtx<'_>,
     at: BlockId,
     base: ValueId,
     len: ValueId,
+    table: Option<ValueId>,
 ) -> (ValueId, ValueId, BlockId) {
     let v = Operand::Value;
     let lo_slot = ctx
@@ -39,12 +42,14 @@ pub(super) fn scan_ends(
     let lo_probe = ctx.f.add_block();
     let lo_next = ctx.f.add_block();
     let done = ctx.f.add_block();
-    let table = ctx.f.append_inst(
-        at,
-        InstKind::GlobalRef(WS_TABLE_SYM.to_string()),
-        Type::Ptr,
-        None,
-    );
+    let table = table.unwrap_or_else(|| {
+        ctx.f.append_inst(
+            at,
+            InstKind::GlobalRef(WS_TABLE_SYM.to_string()),
+            Type::Ptr,
+            None,
+        )
+    });
     // the trailing probe reads `base - 1 + hi`, the byte below `hi`
     let b_int = ctx
         .f

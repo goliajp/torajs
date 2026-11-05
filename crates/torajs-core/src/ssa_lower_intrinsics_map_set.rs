@@ -24,7 +24,7 @@
 //! - **ArrIter** (P6.4c-C3): same shape as MapIter, distinct
 //!   intrinsics for `Array<Any>` source layout.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

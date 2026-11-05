@@ -7,7 +7,7 @@
 //! Iterator "class" has no per-instance heap tag — membership is
 //! purely prototype-chain). Helper-cell kernels join in 刀 2+.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

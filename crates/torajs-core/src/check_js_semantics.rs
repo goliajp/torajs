@@ -1,11 +1,10 @@
 //! JS-spec semantics helpers pulled out of [`crate::check`] as chunk-321
 //! of the check.rs god-file decomp.
 //!
-//! Five pure spec-rule predicates (no `Checker` state):
+//! Pure spec-rule predicates (no `Checker` state):
 //!
 //! - `js_add_coerces_to_number` — V3-18 m1.a, §13.15.3.
 //! - `js_arith_coerces_to_number` — V3-18 m1.b, §13.7-§13.10.
-//! - `is_known_builtin_global` — V3-18 m1.h.3 built-in JS globals.
 //! - `js_truthy_acceptable` — V3-18 m1.h.1, §7.1.2 ToBoolean.
 //! - `js_loose_eq_supported` — V3-18 m3, §7.2.13 IsLooselyEqual.
 //!
@@ -181,86 +180,6 @@ pub(crate) fn js_add_coerces_to_number(l: &Type, r: &Type) -> bool {
 /// unconditionally call ToNumeric). Same coercibles as m1.a.
 pub(crate) fn js_arith_coerces_to_number(l: &Type, r: &Type) -> bool {
     js_add_coerces_to_number(l, r)
-}
-
-/// V3-18 m1.h.3 — built-in JS globals that tora's check.rs
-/// resolves via the special Ident → Type::Object("X") arms.
-/// Used by the `typeof undeclared` path to avoid mis-classifying
-/// a tora built-in as "undefined".
-/// The global-object function properties whose fold this compiler
-/// can stand down: a write to one of them routes both the call and
-/// the value read through the global object
-/// (`ssa_lower_ident::emit_global_ident_read`). Everything else on
-/// the builtin-global list keeps the loud
-/// `reject_globalthis_mutation` — the bare-name read of a
-/// constructor resolves through lanes that have no object-backed
-/// twin yet.
-pub(crate) fn is_standdown_global_fn(name: &str) -> bool {
-    matches!(
-        name,
-        "parseInt"
-            | "parseFloat"
-            | "isNaN"
-            | "isFinite"
-            | "encodeURI"
-            | "encodeURIComponent"
-            | "decodeURI"
-            | "decodeURIComponent"
-    )
-}
-
-pub(crate) fn is_known_builtin_global(name: &str) -> bool {
-    matches!(
-        name,
-        "console"
-            | "Math"
-            | "Object"
-            | "Number"
-            | "String"
-            | "JSON"
-            | "Array"
-            | "Date"
-            | "WeakRef"
-            | "FinalizationRegistry"
-            | "WeakMap"
-            | "WeakSet"
-            | "Symbol"
-            | "BigInt"
-            | "Boolean"
-            | "Error"
-            | "TypeError"
-            | "RangeError"
-            | "ReferenceError"
-            | "SyntaxError"
-            | "EvalError"
-            | "URIError"
-            | "Bun"
-            | "Promise"
-            | "RegExp"
-            | "Iterator"
-            | "Map"
-            | "Set"
-            | "fetch"
-            | "process"
-            | "globalThis"
-            | "undefined"
-            | "NaN"
-            | "Infinity"
-            | "encodeURI"
-            | "decodeURI"
-            | "encodeURIComponent"
-            | "decodeURIComponent"
-            | "escape"
-            | "unescape"
-            | "parseInt"
-            | "parseFloat"
-            | "isFinite"
-            | "isNaN"
-            | "Function"
-            | "eval"
-            // WHATWG HTML microtask scheduling (P10.1)
-            | "queueMicrotask"
-    )
 }
 
 /// V3-18 m1.h.1 — JS spec §7.1.2 ToBoolean acceptance check.

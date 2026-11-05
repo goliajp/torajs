@@ -74,6 +74,7 @@ pub(crate) fn find(module: &Module, name: &str) -> Option<FuncId> {
     let funcs = &module.funcs;
     let hit = TABLE.with_borrow_mut(|t| {
         let t = t.as_mut()?;
+        t.first.reserve(funcs.len().saturating_sub(t.seen));
         for (i, f) in funcs.iter().enumerate().skip(t.seen) {
             t.first.entry(hash(&f.name)).or_insert(i as u32);
         }

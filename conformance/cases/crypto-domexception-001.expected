@@ -1,0 +1,11 @@
+TypeMismatchError 17 true true
+The data argument must be an integer-type TypedArray
+TypeMismatchError 17 true true
+The data argument must be an integer-type TypedArray
+TypeMismatchError 17 true true
+The data argument must be an integer-type TypedArray
+TypeMismatchError 17 true true
+The data argument must be an integer-type TypedArray
+no throw
+[object DOMException]
+TypeMismatchError: The data argument must be an integer-type TypedArray

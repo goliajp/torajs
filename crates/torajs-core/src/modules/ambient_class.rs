@@ -7,14 +7,11 @@
 //! reads a key global the module would have declared. Neither names
 //! a member the type can see (a literal key folds to a plain name at
 //! parse time), so the members and their side-table rows leave with
-//! the initializers. Its member spans index the module's own text,
-//! and the registry slices the entry's — the same reset every
-//! spliced declaration gets.
+//! the initializers.
 
 use crate::ast::{Ast, Expr, Stmt};
 
 pub(super) fn shape_only(ast: &mut Ast, decl: &mut Stmt) {
-    super::splice::clear_injected_spans(decl);
     let Stmt::ClassDecl {
         name,
         decl_id,

@@ -127,7 +127,7 @@ fn try_ident_global_typeof(ctx: &LowerCtx<'_>, expr: ExprId) -> Option<&'static 
     {
         return None;
     }
-    crate::ssa_lower_typeof_ns::builtin_global_typeof(name)
+    crate::globals_table::builtin_global_typeof(name)
 }
 
 /// §13.5.1.1 — `typeof` on a name that resolves to no binding.

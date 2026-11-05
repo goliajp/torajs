@@ -16,7 +16,7 @@ use crate::ssa_lower_parse_type::parse_type;
 pub(crate) fn ret_ann(
     ast: &Ast,
     expr_types: &HashMap<ExprId, crate::check::Type>,
-    fn_table: &HashMap<String, ssa::FuncId>,
+    fn_table: &crate::ssa::id_hash::HashMap<String, ssa::FuncId>,
     name: &str,
     return_type: Option<&str>,
     body: &[Stmt],
@@ -111,7 +111,7 @@ pub(super) fn ret_slot_ty(
 fn returns_thenable(
     ast: &Ast,
     expr_types: &HashMap<ExprId, crate::check::Type>,
-    fn_table: &HashMap<String, ssa::FuncId>,
+    fn_table: &crate::ssa::id_hash::HashMap<String, ssa::FuncId>,
     body: &[Stmt],
 ) -> bool {
     use crate::ast::desugar_with::walk;

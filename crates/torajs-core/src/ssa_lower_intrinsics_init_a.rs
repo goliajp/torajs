@@ -12,8 +12,8 @@
 //! `init_a.<group>.<field>` when building the final `Intrinsics`
 //! struct literal.
 
+use crate::ssa::id_hash::HashMap;
 use crate::ssa::{FuncId, Module};
-use std::collections::HashMap;
 
 pub(crate) struct InitA {
     pub print_str: crate::ssa_lower_intrinsics_print_str::PrintStrIds,

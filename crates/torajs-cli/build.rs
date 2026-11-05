@@ -2,7 +2,8 @@
 //! publishes (`DEP_TORAJS_RUNTIME_<NAME>_STATICLIB_PATH`) as rustc env
 //! vars of this crate, under the names `runtime_staticlib_envs!` lists,
 //! so `runtime_image!` and `runtime_linked_image!` read the archives
-//! that build script names.
+//! that build script names; and generate, from the target table, the
+//! runtime image of every extra target those paths name.
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
@@ -12,6 +13,12 @@ fn main() {
     // names in it have gone stale (nothing matched, nothing moved)
     let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap();
     println!("cargo::rustc-link-arg-bin=tr=-Wl,-order_file,{manifest}/tr.order");
+    // chained fixups: dyld binds and rebases tr from page chains instead of
+    // running opcode streams at every start; the format loads on macOS 11,
+    // tr's deployment target, but the linker only picks it unasked from 13
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "macos") {
+        println!("cargo::rustc-link-arg-bin=tr=-Wl,-fixup_chains");
+    }
     let mut profile_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
     for _ in 0..3 {
         profile_dir.pop();
@@ -21,23 +28,76 @@ fn main() {
         profile_dir.display()
     );
     // an extra target's archives (`TORAJS_EXTRA_TARGETS`) arrive under
-    // `..._STATICLIB_PATH__<TRIPLE>`; `cfg(torajs_runtime_<triple>)`
-    // tells the crate that target's runtime image can be built
+    // `..._STATICLIB_PATH__<TRIPLE>`; each such target gets a runtime
+    // image of its own (`runtime_images.rs`)
     let mut n = 0;
-    let mut triples = std::collections::BTreeSet::new();
+    let mut published = std::collections::BTreeSet::new();
     for (key, path) in std::env::vars() {
         if let Some(name) = key.strip_prefix("DEP_TORAJS_RUNTIME_") {
             println!("cargo::rustc-env={name}={path}");
             n += 1;
-            if let Some((_, triple)) = name.split_once("_STATICLIB_PATH__") {
-                triples.insert(triple.to_lowercase());
+            if let Some((_, suffix)) = name.split_once("_STATICLIB_PATH__") {
+                published.insert(suffix.to_string());
             }
         }
     }
     assert!(n > 0, "torajs-runtime-image published no staticlib paths");
-    let triple = "aarch64_unknown_linux_musl";
-    println!("cargo::rustc-check-cfg=cfg(torajs_runtime_{triple})");
-    if triples.contains(triple) {
-        println!("cargo::rustc-cfg=torajs_runtime_{triple}");
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    std::fs::write(out.join("runtime_images.rs"), extra_images(&published))
+        .expect("build.rs: write runtime_images.rs");
+}
+
+/// The `<TRIPLE>` suffix torajs-core's build script gives an extra
+/// target's archive paths: upper case, `-` as `_`.
+fn suffix(triple: &str) -> String {
+    triple.to_uppercase().replace('-', "_")
+}
+
+/// One static per implemented extra target whose archives were
+/// `published`, and `EXTRA_IMAGES`, the list of them by triple; every
+/// triple comes from the target table. A planned target's archives
+/// (built to test its runtime ahead of its code generator) get no image.
+fn extra_images(published: &std::collections::BTreeSet<String>) -> String {
+    use torajs_target::{Status, TABLE};
+    for p in published {
+        assert!(
+            TABLE.iter().any(|s| suffix(s.triple) == *p),
+            "build.rs: runtime archives published for `{p}`, not a target in the table"
+        );
     }
+    let rows: Vec<_> = TABLE
+        .iter()
+        .filter(|s| s.status == Status::Implemented && published.contains(&suffix(s.triple)))
+        .collect();
+    let mut src = String::new();
+    for s in &rows {
+        src += &format!(
+            "static TORAJS_RUNTIME_IMAGE_{}: &[u8] = torajs_runtime_image::runtime_staticlib_envs!(\n    \
+             target = {:?};\n    torajs_rtlinked_macro::runtime_image\n);\n",
+            suffix(s.triple),
+            s.triple
+        );
+    }
+    src += "\n/// Every extra target's triple and runtime image.\n\
+            static EXTRA_IMAGES: &[(&str, &[u8])] = &[\n";
+    for s in &rows {
+        src += &format!(
+            "    ({:?}, TORAJS_RUNTIME_IMAGE_{}),\n",
+            s.triple,
+            suffix(s.triple)
+        );
+    }
+    src += "];\n";
+    // a format no carried image uses is never linked: its arm in
+    // `cmd_build` folds away, and with it that format's linker
+    let host_elf = std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "linux");
+    let elf = host_elf
+        || rows
+            .iter()
+            .any(|s| s.format == torajs_target::Format::Elf64);
+    src += &format!(
+        "\n/// Some image this tr carries is linked as ELF.\n\
+         pub(crate) const CARRIES_ELF64: bool = {elf};\n"
+    );
+    src
 }

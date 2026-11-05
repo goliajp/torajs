@@ -7,7 +7,7 @@
 //! method dispatch, which are already declared — a new builtin
 //! class does not need one intrinsic per property.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

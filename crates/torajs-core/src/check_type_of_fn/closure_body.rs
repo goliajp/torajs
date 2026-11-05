@@ -20,7 +20,7 @@ pub(crate) fn check_closure_body(
     cap_tys: Vec<(String, Type)>,
 ) -> Result<Type, String> {
     let fn_name = fn_name.to_string();
-    let sig = closure_sig(ast, &fn_name, &checker.aliases)?;
+    let sig = closure_sig(ast, &fn_name, checker)?;
     let ClosureSig {
         real_params,
         param_tys,

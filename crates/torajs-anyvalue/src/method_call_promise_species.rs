@@ -42,8 +42,8 @@ unsafe extern "C" {
     fn __torajs_throw_take() -> i64;
     fn __torajs_throw_take_tag() -> i64;
     fn __torajs_value_drop_heap(p: *mut c_void);
-    fn malloc(n: usize) -> *mut c_void;
-    fn free(p: *mut c_void);
+    fn __torajs_libc_malloc(n: usize) -> *mut c_void;
+    fn __torajs_libc_free(p: *mut c_void);
 }
 
 /// Packed attach state for [`then_cap_dispatch`]. `source` and the
@@ -136,7 +136,7 @@ pub(crate) unsafe fn then_via_species(
         let (err_env, err_entry) = err_cb
             .as_ref()
             .map_or((core::ptr::null_mut(), 0), |c| (c.env(), c.entry()));
-        let a = malloc(core::mem::size_of::<ThenCapArg>()) as *mut ThenCapArg;
+        let a = __torajs_libc_malloc(core::mem::size_of::<ThenCapArg>()) as *mut ThenCapArg;
         a.write(ThenCapArg {
             source: cell,
             on_ok: ok_env,
@@ -201,6 +201,6 @@ unsafe extern "C" fn then_cap_dispatch(arg: i64) {
         }
         __torajs_anyv_rc_dec((*a).resolve);
         __torajs_anyv_rc_dec((*a).reject);
-        free(a as *mut c_void);
+        __torajs_libc_free(a as *mut c_void);
     }
 }

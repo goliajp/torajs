@@ -28,7 +28,7 @@
 //! - **Any unbox / drop**: `anyv_unbox_tag`, `anyv_unbox_value`,
 //!   `anyv_rc_dec` (= legacy `any_box_drop`).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

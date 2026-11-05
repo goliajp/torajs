@@ -1,6 +1,6 @@
 [package]
 name = "torajs-throw"
-description = "Catchable throw-slot machinery + native-error factory registry for the torajs AOT TypeScript runtime. Pairs with ssa_lower's emit_throw_check to power JS-style try/catch propagation across runtime helpers (RangeError on bigint div-by-zero, TypeError on frozen-obj mutation, etc.) and the throw of real catchable Error subclass instances. Its only dependency is torajs-abi (layout constants)."
+description = "Catchable throw-slot machinery + native-error factory registry for the torajs AOT TypeScript runtime. Pairs with ssa_lower's emit_throw_check to power JS-style try/catch propagation across runtime helpers (RangeError on bigint div-by-zero, TypeError on frozen-obj mutation, etc.) and the throw of real catchable Error subclass instances. Its dependencies are torajs-abi (layout constants) and torajs-mem (strlen)."
 keywords = ["torajs", "exception", "throw", "error", "ffi"]
 categories = ["no-std", "memory-management"]
 readme = "README.md"
@@ -23,6 +23,7 @@ crate-type = ["rlib", "staticlib"]
 
 [dependencies]
 torajs-abi = { path = "../torajs-abi" }
+torajs-mem = { path = "../torajs-mem" }
 
 [dev-dependencies]
 torajs-bench = { path = "../torajs-bench" }

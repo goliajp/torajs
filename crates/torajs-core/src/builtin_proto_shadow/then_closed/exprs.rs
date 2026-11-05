@@ -13,6 +13,7 @@ use super::{Opening, open};
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::Type;
 use crate::check::awaited::settles_as_object;
+use crate::modules::load_builtin::is_reserved_namespace;
 use crate::ssa::id_hash::HashSet;
 
 /// One expression, every variant named: a new one must be judged here.
@@ -80,8 +81,10 @@ fn ident_opening(n: &str, vetted: bool) -> Option<Opening> {
     if ctor || ident_opens(n) || (super::forms::gated_root(n) && !vetted) {
         return open("global", n);
     }
+    // a runtime namespace's reserved spelling reads the same global its
+    // program name does, which opens nothing
     match n.strip_prefix("__torajs_") {
-        Some(h) if !helper_defines_nothing(h) => open("helper", n),
+        Some(h) if !is_reserved_namespace(n) && !helper_defines_nothing(h) => open("helper", n),
         _ => None,
     }
 }

@@ -10,7 +10,7 @@
 //! the any world (dict-mode). Grows one mint + one super pair per tag
 //! as blade 2 walks the remaining builtins.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

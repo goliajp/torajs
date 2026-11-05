@@ -1,0 +1,6 @@
+returns last true
+sink finish
+pipeline done undefined
+1:A | 2:B | (extra) | 3:C | total 3
+true true true
+piped "one two"

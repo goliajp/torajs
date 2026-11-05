@@ -7,9 +7,15 @@ pub use super::named_prop_census::accessor_names::AccessorFieldNames;
 use super::*;
 pub mod declared_faces;
 mod desugar_wrappers;
+mod dict_site;
 pub mod field_modifiers;
+pub(crate) mod generic_fn_type_params;
 pub mod optional_members;
+mod type_param_decl;
 pub use desugar_wrappers::*;
+pub use dict_site::DictSite;
+pub use generic_fn_type_params::GenericFnTypeParam;
+pub use type_param_decl::{DeclTypeParams, NewDefaults, TypeParamDecl};
 
 #[derive(Debug, Clone, Default)]
 pub struct Ast {
@@ -356,9 +362,14 @@ pub struct Ast {
     /// parser at `let D = class {}` bindings and destructuring
     /// defaults. `synthesize_class_globals` uses it as the `.name`
     /// field of the class value global. A named class expression
-    /// (`class Inner {}`) parses under its own name and never
-    /// enters this map (§15.5.5: the self-name wins).
+    /// (`class Inner {}`) records its own name here first, so a later
+    /// binding never overrides it (§15.5.5: the self-name wins).
     pub class_expr_display_names: std::collections::HashMap<String, String>,
+    /// The synth names whose display name came from NamedEvaluation:
+    /// the class is anonymous, and the name is the enclosing
+    /// binding's, so the class scope does not bind it (§15.7.14 step
+    /// 3 binds only a name the class itself wrote).
+    pub class_expr_inferred_names: std::collections::HashSet<String>,
     /// A binding renamed out of a `globalThis.X` read's way: new
     /// spelling → the name the source wrote, for the messages that
     /// quote it (a dead-zone read's ReferenceError).
@@ -1537,6 +1548,10 @@ pub struct Ast {
     /// name.
     pub literal_type_decls:
         std::collections::HashMap<String, Option<Vec<(crate::ast::PropKey, String)>>>,
+    /// The type-parameter list of each generic declaration.
+    pub decl_type_params: DeclTypeParams,
+    /// The type parameters generic function types bind, in minting order.
+    pub generic_fn_type_params: Vec<GenericFnTypeParam>,
     /// Plan A — Array literal ExprIds that the escape verifier proved
     /// safe to emit on the stack instead of `__torajs_arr_alloc_pooled`.
     /// Populated by `escape_analyze_array_literals`. ssa_lower's
@@ -1613,16 +1628,16 @@ pub struct Ast {
     /// a leaf has none). Source-buffer `source` lets the byte-range
     /// translate to (line, col) on demand.
     pub expr_spans: Vec<crate::lexer::Span>,
-    /// RFC 20260719-fn-tostring-source B2 -- byte ranges of every
-    /// outermost type annotation / fn type-param list the parser
-    /// consumed, in source order. `fn_source_erase` splices these
-    /// (plus their leading `:` / `?` / `as`) out of a recorded fn
-    /// span to produce the type-erased source text toString answers.
+    /// Byte ranges of every outermost type annotation / fn type-param
+    /// list the parser consumed, in source order; `fn_source_erase`
+    /// cuts them out of a recorded fn span for the text toString answers.
     pub type_ann_spans: Vec<crate::lexer::Span>,
-    /// Original source text for the file this Ast was parsed from.
-    /// Empty before the parser fills it. Used by `byte_to_line_col`
-    /// to derive DWARF DILocation values without re-reading files.
+    /// The entry file's text, empty before the parser fills it; DWARF
+    /// locations are read off it (`byte_to_line_col`).
     pub source: String,
+    /// `source`, then each imported module file's text after a newline:
+    /// a module's spans index it past `source`'s end ([`Ast::fn_text`]).
+    pub module_text: String,
     /// Cached newline byte offsets, lazily built on first
     /// `byte_to_line_col` call. Empty before that.
     pub newline_offsets: Vec<u32>,
@@ -1637,11 +1652,9 @@ pub struct Ast {
     /// instead, unless the rule really does name the goal symbol (only
     /// §13.1.1 `await` does).
     pub sloppy_script_goal: bool,
-    /// RFC 20260814 — the parser met at least one §14.11 `with` and
-    /// emitted its `{ let __with_<n> = …; body }` shape. `desugar_with`
-    /// is the first prelude pass and would otherwise pay a whole-tree
-    /// walk for every program; `with` is sloppy-goal-only and rare, so
-    /// the flag buys the common case out of it entirely.
+    /// The parser met a §14.11 `with` (sloppy goal only, rare) and emitted
+    /// its `{ let __with_<n> = …; body }` shape; without one,
+    /// `desugar_with`, the first prelude pass, skips its walk.
     pub has_with_stmt: bool,
     /// The source offset of the first JSX element the parser built, so
     /// the JSX desugar reads one field instead of the arena.
@@ -1652,6 +1665,8 @@ pub struct Ast {
     /// What every file's JSX pragmas start from: the command line's
     /// choice of the automatic runtime's form.
     pub jsx_base: super::JsxConfig,
+    /// The target (`None`: the host): which host globals (`process`, …) exist.
+    pub host_target: Option<&'static torajs_target::TargetSpec>,
     /// The element each desugared JSX call came from, keyed by the
     /// call's id (the element's own id, rewritten in place).
     pub jsx_origins: std::collections::HashMap<ExprId, super::JsxOrigin>,
@@ -1762,18 +1777,4 @@ pub struct Ast {
     /// Every index signature and `Record<K, V>` the parser read, for
     /// the checker's diagnostics on its key and named members.
     pub dict_sites: Vec<DictSite>,
-}
-
-/// An index signature or a `Record<K, V>` as written: source text and
-/// byte offsets of the key, the value and each named member beside it.
-#[derive(Debug, Clone)]
-pub struct DictSite {
-    pub record: bool,
-    pub key_at: u32,
-    pub key: String,
-    pub key_src: String,
-    pub value: String,
-    pub value_src: String,
-    /// `(name, annotation, annotation source, name offset)`.
-    pub members: Vec<(String, String, String, u32)>,
 }

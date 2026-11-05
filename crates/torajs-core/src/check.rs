@@ -97,18 +97,18 @@ pub(crate) use crate::check_local_info::{FnSlot, LocalInfo};
 /// reads this to pick / generate the right specialized fn.
 pub type GenericCallSites = HashMap<ExprId, (String, Vec<Type>)>;
 
-// The JS-spec semantics acceptance family (6 fn: js_add_coerces_to_number,
-// js_arith_coerces_to_number, is_known_builtin_global, js_truthy_acceptable,
-// js_loose_eq_supported, rides_any_lane) lives in [`crate::check_js_semantics`] (chunk-321
-// of the check.rs god-file decomp). Re-exported here so callers
-// (`check_type_of_binop`, `check_type_of_ternary`, `check_type_of_unary`,
-// `check_type_of_misc`, `check_stmt_while`, …) keep the
-// `crate::check::<name>` import path.
+// The JS-spec semantics acceptance family (js_add_coerces_to_number,
+// js_arith_coerces_to_number, js_truthy_acceptable, js_loose_eq_supported,
+// rides_any_lane, …) lives in [`crate::check_js_semantics`]. Re-exported
+// here so callers (`check_type_of_binop`, `check_type_of_ternary`,
+// `check_type_of_unary`, `check_type_of_misc`, `check_stmt_while`, …) keep
+// the `crate::check::<name>` import path.
 pub(crate) use crate::check_js_semantics::{
-    handler_param_admits, is_known_builtin_global, js_add_coerces_to_number,
-    js_arith_coerces_to_number, js_loose_eq_supported, js_truthy_acceptable, narrow_within_lane,
-    nullable_receiver_admits, rides_any_lane,
+    handler_param_admits, js_add_coerces_to_number, js_arith_coerces_to_number,
+    js_loose_eq_supported, js_truthy_acceptable, narrow_within_lane, nullable_receiver_admits,
+    rides_any_lane,
 };
+pub(crate) use crate::globals_table::is_known_builtin_global;
 // The receiver a method-call wedge reads — see its doc.
 pub(crate) use crate::check_type_of_member_nullable_recv::receiver_type;
 

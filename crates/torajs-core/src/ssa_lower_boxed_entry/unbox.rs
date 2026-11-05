@@ -57,7 +57,7 @@ pub(super) struct BoxedCoerceIds {
 
 pub(super) fn declare_coerce_intrinsics(
     module: &mut ssa::Module,
-    fn_table: &mut std::collections::HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
 ) -> BoxedCoerceIds {
     use Type::{Any, I64, Ptr};
     let cast_obj_entries = crate::ssa_lower_intrinsics_any_cast::ObjCastEntries::find(fn_table);

@@ -78,6 +78,7 @@ pub mod fn_name_table_layout;
 pub(crate) mod force_emit_derive;
 pub mod format;
 pub mod isa_arm64;
+pub mod isa_relocs;
 pub mod isa_x86_64;
 pub mod layout_types;
 pub mod link_config;
@@ -96,7 +97,6 @@ mod rtlinked_format_check;
 pub mod runtime_prestrip;
 mod runtime_prestrip_pack;
 mod sym_rows;
-pub mod target;
 pub mod text_payload;
 pub mod user_class_layouts_layout;
 pub mod user_data_globals_layout;
@@ -122,9 +122,8 @@ pub use macho::read::member_sections::{MemberSectionInfo, collect_member_section
 pub use macho::read::member_text::{MemberTextError, parse_member_text_section};
 pub use macho::write::archive_emit::{link_to_exec_for_exit, link_to_exec_with_archives};
 pub use macho::write::dyld_syms::{is_libsystem_resolved, libsystem_sym_count};
-pub use macho::write::exec::{ExecLayout, compute_layout, link_to_exec};
 pub use macho::write::non_text_layout::{
     NonTextLayoutError, NonTextLayoutResult, NonTextSectionLayout, compute_non_text_layouts,
 };
 pub use macho::write::stubs::{LA_PTR_SLOT_SIZE, Stub, build_stubs};
-pub use resolve::{ResolvedFunction, SymTable, apply_relocs};
+pub use resolve::{ResolvedFunction, SymTable};

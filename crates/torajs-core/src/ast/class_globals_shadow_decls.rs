@@ -14,8 +14,8 @@
 //! block the function way would cost every enclosing statement its
 //! own `C` as well.
 
-use super::Stmt;
 use super::desugar_with::walk::stmt_children_ref;
+use super::{Ast, Stmt};
 use std::collections::HashSet;
 
 /// The names a nested BLOCK contributes to the enclosing FUNCTION
@@ -50,13 +50,18 @@ pub(super) fn collect_scope_decls(stmts: &[Stmt], out: &mut HashSet<String>) {
         // function (a `var`, a §B.3.3 `function`) is collected here.
         if !matches!(
             s,
-            Stmt::LetDecl { .. } | Stmt::FnDecl { .. } | Stmt::ClassDecl { .. } | Stmt::Multi(_)
+            Stmt::LetDecl { .. }
+                | Stmt::UsingDecl { .. }
+                | Stmt::FnDecl { .. }
+                | Stmt::ClassDecl { .. }
+                | Stmt::Multi(_)
         ) {
             collect_fn_scoped_only(std::slice::from_ref(s), out);
             continue;
         }
         match s {
             Stmt::LetDecl { name, .. }
+            | Stmt::UsingDecl { name, .. }
             | Stmt::FnDecl { name, .. }
             | Stmt::ClassDecl { name, .. } => {
                 out.insert(name.clone());
@@ -84,6 +89,7 @@ pub(super) fn collect_block_decls(stmts: &[Stmt], out: &mut HashSet<String>) {
                 is_var: false,
                 ..
             }
+            | Stmt::UsingDecl { name, .. }
             | Stmt::FnDecl { name, .. }
             | Stmt::ClassDecl { name, .. } => {
                 out.insert(name.clone());
@@ -106,8 +112,7 @@ pub(super) fn collect_block_decls(stmts: &[Stmt], out: &mut HashSet<String>) {
 /// The prefixes are tried longest-first (`__cmany_` before `__cm_`),
 /// and so are the class names: a member name can contain `__`, and a
 /// class can be called `C_3`, so splitting at the first separator
-/// answers the wrong thing — the same trap `current_class` fell into
-/// until rotation 585.
+/// answers the wrong thing.
 pub(super) fn owner_class<'a>(name: &str, classes: &'a HashSet<String>) -> Option<&'a String> {
     const PREFIXES: [&str; 9] = [
         "__ctorany_",
@@ -128,4 +133,41 @@ pub(super) fn owner_class<'a>(name: &str, classes: &'a HashSet<String>) -> Optio
                 .is_some_and(|tail| tail.is_empty() || tail.starts_with('_'))
         })
         .max_by_key(|c| c.len())
+}
+
+/// Whether a class declaration's name is the synth a class expression
+/// is lifted under, `__ClassExpr_<id>`, also once a module's
+/// deconflict pass has mangled it to `__m<k>___ClassExpr_<id>`.
+pub(super) fn is_class_expr_synth(name: &str) -> bool {
+    let unmangled = (name.strip_prefix("__m"))
+        .and_then(|r| r.split_once('_'))
+        .filter(|(k, _)| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
+        .map_or(name, |(_, rest)| rest);
+    unmangled.starts_with("__ClassExpr_")
+}
+
+impl Ast {
+    /// The name a class's own scope binds under the display channel:
+    /// a class expression's `class K {}` binds `K` around its heritage
+    /// and its bodies (§15.7.14 step 3), and a renamed class keeps its
+    /// source spelling there. An anonymous class expression binds
+    /// nothing, whatever name NamedEvaluation gave it for `.name`.
+    pub(crate) fn class_own_display_name(&self, name: &str) -> Option<&str> {
+        if self.class_expr_inferred_names.contains(name) {
+            return None;
+        }
+        self.class_expr_display_names.get(name).map(String::as_str)
+    }
+
+    /// NamedEvaluation of an anonymous class expression (§15.7.15):
+    /// the binding's name becomes its `.name`, unless the class already
+    /// has one — its own, or an earlier binding's.
+    pub(crate) fn name_class_expr(&mut self, synth: String, name: &str) {
+        if let std::collections::hash_map::Entry::Vacant(v) =
+            self.class_expr_display_names.entry(synth)
+        {
+            self.class_expr_inferred_names.insert(v.key().clone());
+            v.insert(name.to_string());
+        }
+    }
 }

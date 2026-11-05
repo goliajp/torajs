@@ -1,0 +1,15 @@
+block let TypeError
+block let only ok
+block class TypeError
+block function TypeError
+catch param TypeError
+for let TypeError
+switch let TypeError
+inner function block let TypeError
+nested var ok
+param ok
+nested class static TypeError
+nested class method TypeError
+nested class static block TypeError
+nested class expression TypeError
+nested class same name ok

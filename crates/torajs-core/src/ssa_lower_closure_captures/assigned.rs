@@ -11,7 +11,7 @@
 use std::collections::HashSet;
 
 use crate::ast::desugar_with::walk::{expr_children, stmt_children_ref, stmt_exprs};
-use crate::ast::{Ast, Expr, ExprId, Stmt};
+use crate::ast::{Ast, Expr, ExprId, StaticInit, Stmt};
 
 use super::{ClosureScan, collect_closure_captures_in_stmt};
 
@@ -177,6 +177,38 @@ fn collect_assigned_in_stmt(ast: &Ast, s: &Stmt, out: &mut HashSet<String>) {
             if let Some(fb) = finally_body {
                 for s in fb {
                     collect_assigned_in_stmt(ast, s, out);
+                }
+            }
+        }
+        // a class still sits in its block while the parser runs (the
+        // desugar lifts its members to top-level functions later), so
+        // a method writing a name of the enclosing scope is found here
+        Stmt::ClassDecl {
+            parent,
+            ctor,
+            methods,
+            static_methods,
+            static_init,
+            ..
+        } => {
+            if let Some(p) = parent {
+                collect_assigned_in_expr(ast, *p, out);
+            }
+            let member_bodies = ctor
+                .iter()
+                .map(|c| &c.body)
+                .chain(methods.iter().chain(static_methods).map(|m| &m.body));
+            for s in member_bodies.flatten() {
+                collect_assigned_in_stmt(ast, s, out);
+            }
+            for i in static_init {
+                match i {
+                    StaticInit::Field(f) => collect_assigned_in_expr(ast, f.init, out),
+                    StaticInit::Block(b) => {
+                        for s in b {
+                            collect_assigned_in_stmt(ast, s, out);
+                        }
+                    }
                 }
             }
         }

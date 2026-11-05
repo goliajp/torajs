@@ -13,8 +13,8 @@
 //! struct local to this module for uniform `init_d.<group>.<field>`
 //! access at the call site.
 
+use crate::ssa::id_hash::HashMap;
 use crate::ssa::{FuncId, Module};
-use std::collections::HashMap;
 
 pub(crate) struct SubstrTrimIds {
     pub substr_trim: FuncId,

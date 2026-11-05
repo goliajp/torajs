@@ -10,12 +10,13 @@
 //! EarlySecret ──(ECDHE)──▶ HandshakeSecret ──▶ MasterSecret
 //!                              │                   │
 //!                              ▼                   ▼
-//!               client / server handshake   client / server application
-//!                       TrafficSecret         TrafficSecret, exporter and
-//!                                             resumption master secrets
-//! TrafficSecret ──▶ TrafficKey (key + IV) ──▶ RecordCipher
-//!               ──▶ FinishedKey (verify_data)
-//!               ──▶ next TrafficSecret (KeyUpdate)
+//!               client / server            client / server
+//!               HandshakeTrafficSecret     ApplicationTrafficSecret,
+//!                                          exporter and resumption
+//!                                          master secrets
+//! either traffic secret ──▶ TrafficKey (key + IV) ──▶ RecordCipher
+//!                       ──▶ FinishedKey (verify_data)
+//! ApplicationTrafficSecret ──▶ next ApplicationTrafficSecret (KeyUpdate)
 //! ```
 //!
 //! The hash is a type parameter: [`Sha256`] for `TLS_AES_128_GCM_SHA256`
@@ -56,6 +57,17 @@
 //! assert_ne!(exporter.as_bytes(), master.as_bytes());
 //! ```
 //!
+//! Only application traffic secrets have further generations; a
+//! handshake traffic secret has no `next`:
+//!
+//! ```compile_fail,E0599
+//! use torajs_crypto::sha2::Sha256;
+//! use torajs_tls::key_schedule::EarlySecret;
+//!
+//! let hs = EarlySecret::<Sha256>::new().into_handshake_secret(&[7; 32]);
+//! let _ = hs.server_handshake_traffic_secret(&[0; 32]).next();
+//! ```
+//!
 //! A suite of the other hash does not compile:
 //!
 //! ```compile_fail,E0308
@@ -80,7 +92,7 @@ pub(crate) use exporter::export_keying_material;
 pub use secret::Secret;
 use secret::labels;
 pub use suite::Suite;
-pub use traffic::{FinishedKey, TrafficKey, TrafficSecret};
+pub use traffic::{ApplicationTrafficSecret, FinishedKey, HandshakeTrafficSecret, TrafficKey};
 pub use transcript::Transcript;
 
 /// A hash TLS 1.3 runs its key schedule with: [`Sha256`] or [`Sha384`].
@@ -91,11 +103,19 @@ pub trait HashAlgorithm: Digest + sealed::Sealed {}
 impl HashAlgorithm for Sha256 {}
 impl HashAlgorithm for Sha384 {}
 
-mod sealed {
+pub(crate) mod sealed {
     use torajs_crypto::Digest;
     use torajs_crypto::sha2::{Sha256, Sha384};
 
     use crate::cipher_suite::HashId;
+    use crate::client::ServerFlight;
+
+    /// A server flight with its hash type made concrete.
+    #[derive(Debug)]
+    pub enum ByHash<'c, V> {
+        Sha256(ServerFlight<'c, Sha256, V>),
+        Sha384(ServerFlight<'c, Sha384, V>),
+    }
 
     pub trait Sealed {
         /// `Hash.length` as the one-byte length prefix of a hash-valued
@@ -103,16 +123,29 @@ mod sealed {
         const LEN_PREFIX: &'static [u8; 1];
         /// The hash this type is.
         const ID: HashId;
+
+        /// `flight`, under the concrete hash type `Self` is.
+        fn by_hash<V>(flight: ServerFlight<'_, Self, V>) -> ByHash<'_, V>
+        where
+            Self: super::HashAlgorithm;
     }
 
     impl Sealed for Sha256 {
         const LEN_PREFIX: &'static [u8; 1] = &[32];
         const ID: HashId = HashId::Sha256;
+
+        fn by_hash<V>(flight: ServerFlight<'_, Self, V>) -> ByHash<'_, V> {
+            ByHash::Sha256(flight)
+        }
     }
 
     impl Sealed for Sha384 {
         const LEN_PREFIX: &'static [u8; 1] = &[48];
         const ID: HashId = HashId::Sha384;
+
+        fn by_hash<V>(flight: ServerFlight<'_, Self, V>) -> ByHash<'_, V> {
+            ByHash::Sha384(flight)
+        }
     }
 
     const _: () = assert!(Sha256::LEN_PREFIX[0] as usize == Sha256::OUTPUT_LEN);
@@ -171,15 +204,21 @@ impl<H: HashAlgorithm> HandshakeSecret<H> {
     /// `client_handshake_traffic_secret`:
     /// `Derive-Secret(., "c hs traffic", ClientHello...ServerHello)`.
     #[must_use]
-    pub fn client_handshake_traffic_secret(&self, transcript_hash: &H::Output) -> TrafficSecret<H> {
-        TrafficSecret::from_secret(self.0.derive(&labels::C_HS_TRAFFIC, transcript_hash))
+    pub fn client_handshake_traffic_secret(
+        &self,
+        transcript_hash: &H::Output,
+    ) -> HandshakeTrafficSecret<H> {
+        HandshakeTrafficSecret::from_secret(self.0.derive(&labels::C_HS_TRAFFIC, transcript_hash))
     }
 
     /// `server_handshake_traffic_secret`:
     /// `Derive-Secret(., "s hs traffic", ClientHello...ServerHello)`.
     #[must_use]
-    pub fn server_handshake_traffic_secret(&self, transcript_hash: &H::Output) -> TrafficSecret<H> {
-        TrafficSecret::from_secret(self.0.derive(&labels::S_HS_TRAFFIC, transcript_hash))
+    pub fn server_handshake_traffic_secret(
+        &self,
+        transcript_hash: &H::Output,
+    ) -> HandshakeTrafficSecret<H> {
+        HandshakeTrafficSecret::from_secret(self.0.derive(&labels::S_HS_TRAFFIC, transcript_hash))
     }
 
     /// `HKDF-Extract(Derive-Secret(., "derived", ""), 0)`: the master
@@ -203,8 +242,8 @@ impl<H: HashAlgorithm> MasterSecret<H> {
     pub fn client_application_traffic_secret(
         &self,
         transcript_hash: &H::Output,
-    ) -> TrafficSecret<H> {
-        TrafficSecret::from_secret(self.0.derive(&labels::C_AP_TRAFFIC, transcript_hash))
+    ) -> ApplicationTrafficSecret<H> {
+        ApplicationTrafficSecret::from_secret(self.0.derive(&labels::C_AP_TRAFFIC, transcript_hash))
     }
 
     /// `server_application_traffic_secret_0`:
@@ -213,8 +252,8 @@ impl<H: HashAlgorithm> MasterSecret<H> {
     pub fn server_application_traffic_secret(
         &self,
         transcript_hash: &H::Output,
-    ) -> TrafficSecret<H> {
-        TrafficSecret::from_secret(self.0.derive(&labels::S_AP_TRAFFIC, transcript_hash))
+    ) -> ApplicationTrafficSecret<H> {
+        ApplicationTrafficSecret::from_secret(self.0.derive(&labels::S_AP_TRAFFIC, transcript_hash))
     }
 
     /// `exporter_master_secret`:

@@ -1,11 +1,12 @@
 //! `--conditions`, the package `exports` / `imports` conditions `tr
-//! build` and `tr run` match besides tr's own, spelled as Bun spells
-//! it: `--conditions=<name>` or `--conditions <name>`, given once per
-//! condition. A value is one condition name taken whole (Bun does not
-//! split `a,b` either), and the conditions a command line adds are
-//! matched alongside the defaults, never in place of them.
+//! build`, `tr run` and `tr check` match besides the target profile's
+//! own, spelled as Bun spells it: `--conditions=<name>` or
+//! `--conditions <name>`, given once per condition. A value is one
+//! condition name taken whole (Bun does not split `a,b` either), and
+//! the conditions a command line adds are matched alongside the
+//! defaults, never in place of them.
 
-use torajs_core::modules::DEFAULT_CONDITIONS;
+use torajs_target::Profile;
 
 /// The condition the `--conditions` flag at `args[*i]` names, with
 /// `*i` moved past what was read; `None` (and `*i` untouched) when
@@ -25,10 +26,10 @@ pub(crate) fn take_condition(args: &[String], i: &mut usize) -> Option<Result<St
     })
 }
 
-/// tr's default conditions followed by the ones the command line
-/// added.
-pub(crate) fn with_defaults(added: &[String]) -> Vec<&str> {
-    let mut all = DEFAULT_CONDITIONS.to_vec();
+/// The default conditions of `profile` followed by the ones the
+/// command line added.
+pub(crate) fn with_defaults(profile: Profile, added: &[String]) -> Vec<&str> {
+    let mut all = profile.conditions().to_vec();
     all.extend(added.iter().map(String::as_str));
     all
 }
@@ -36,6 +37,7 @@ pub(crate) fn with_defaults(added: &[String]) -> Vec<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use torajs_core::modules::DEFAULT_CONDITIONS;
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
@@ -71,8 +73,20 @@ mod tests {
     #[test]
     fn added_conditions_follow_the_defaults() {
         let added = args(&["dev", "node"]);
-        let all = with_defaults(&added);
+        let all = with_defaults(Profile::Native, &added);
         assert_eq!(&all[..DEFAULT_CONDITIONS.len()], DEFAULT_CONDITIONS);
         assert_eq!(&all[DEFAULT_CONDITIONS.len()..], ["dev", "node"]);
+    }
+
+    #[test]
+    fn native_defaults_are_the_resolver_defaults() {
+        assert_eq!(Profile::Native.conditions(), DEFAULT_CONDITIONS);
+    }
+
+    #[test]
+    fn freestanding_defaults_leave_node_out() {
+        let added = args(&["browser"]);
+        let all = with_defaults(Profile::Freestanding, &added);
+        assert_eq!(all, ["torajs", "import", "module-sync", "browser"]);
     }
 }

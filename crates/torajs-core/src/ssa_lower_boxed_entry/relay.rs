@@ -38,7 +38,7 @@
 //! for slot: a mismatch falls back to the relay body, never to a
 //! mis-typed call.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::{Ast, Expr, Stmt};
 use crate::ssa::{self, FuncId, Type};

@@ -151,7 +151,7 @@ fn is_ident(ast: &Ast, e: ExprId, n: &str) -> bool {
 
 /// A builtin global whose `.prototype` is a builtin prototype.
 pub(super) fn builtin_global(n: &str) -> bool {
-    crate::ssa_lower_typeof_ns::builtin_global_typeof(n) == Some("function") || n == "Iterator"
+    crate::globals_table::builtin_global_typeof(n) == Some("function") || n == "Iterator"
 }
 
 /// Member names that reach %Object.prototype%'s `__proto__` accessor or
@@ -240,8 +240,6 @@ pub(super) fn helper_defines_nothing(h: &str) -> bool {
             | "class_static_accessor_reify"
             | "class_static_own_move_to_end"
             | "class_unit_wire"
-            | "fs"
-            | "fs_promises"
             | "gen_argv"
             | "genfn_chain"
             | "global_fn_declare"

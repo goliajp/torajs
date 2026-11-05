@@ -1,0 +1,5 @@
+[{"name":"ann","age":"31"},{"name":"bob","age":"42"},{"done":"yes"}]
+readable xyz false
+readable  false
+readable  false
+end

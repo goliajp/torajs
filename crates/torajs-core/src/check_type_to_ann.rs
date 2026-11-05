@@ -67,9 +67,7 @@ pub fn type_to_ann(ty: &Type) -> String {
         // the INSTANCE type (`Map` would type the constructor as a Map).
         // The value lowers as `any`, which is what an explicit
         // `o: any` parameter already does.
-        Type::Object(name) if crate::check_type_of_ident::NS_OBJECT_IDENTS.contains(name) => {
-            "any".into()
-        }
+        Type::Object(name) if crate::globals_table::ns_object(name).is_some() => "any".into(),
         Type::Object(name) => (*name).into(),
         // A class reference IS its own canonical annotation — the class
         // name — and ssa_lower::parse_type resolves it against the SSA

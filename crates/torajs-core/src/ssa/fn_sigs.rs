@@ -13,19 +13,30 @@ use super::{SigId, Type};
 #[derive(Debug, Clone, Default)]
 pub struct FnSigs {
     rows: Vec<(Vec<Type>, Type)>,
-    index: HashMap<(Vec<Type>, Type), SigId>,
+    /// keyed by the params followed by the return type, so a lookup
+    /// borrows `key` instead of building an owned pair
+    index: HashMap<Vec<Type>, SigId>,
+    key: Vec<Type>,
 }
 
 impl FnSigs {
     /// The id of `(params, ret)`, interning it when new.
     pub fn intern(&mut self, params: Vec<Type>, ret: Type) -> SigId {
-        let key = (params, ret);
-        if let Some(&id) = self.index.get(&key) {
+        self.intern_slice(&params, ret)
+    }
+
+    /// [`FnSigs::intern`] off borrowed params: a signature seen before
+    /// costs no allocation.
+    pub fn intern_slice(&mut self, params: &[Type], ret: Type) -> SigId {
+        self.key.clear();
+        self.key.extend_from_slice(params);
+        self.key.push(ret);
+        if let Some(&id) = self.index.get(self.key.as_slice()) {
             return id;
         }
         let id = SigId(self.rows.len() as u32);
-        self.rows.push(key.clone());
-        self.index.insert(key, id);
+        self.rows.push((params.to_vec(), ret));
+        self.index.insert(self.key.clone(), id);
         id
     }
 
@@ -57,5 +68,17 @@ mod tests {
         assert_eq!((a, b, c, d), (SigId(0), SigId(1), SigId(0), SigId(2)));
         assert_eq!(s.len(), 3);
         assert_eq!(s[1], (vec![Type::F64], Type::F64));
+    }
+
+    #[test]
+    fn a_borrowed_lookup_finds_the_owned_rows() {
+        let mut s = FnSigs::default();
+        let a = s.intern(vec![Type::I64, Type::F64], Type::Void);
+        // the return type is part of the key, not a trailing param
+        let b = s.intern_slice(&[Type::I64], Type::F64);
+        assert_eq!(s.intern_slice(&[Type::I64, Type::F64], Type::Void), a);
+        assert_eq!(s.intern(vec![Type::I64], Type::F64), b);
+        assert_ne!(a, b);
+        assert_eq!(s.len(), 2);
     }
 }

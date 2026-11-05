@@ -150,24 +150,45 @@ fn push_i64_value(values: &mut Vec<ValueInfo>) -> ValueId {
     id
 }
 
-fn elide_in_function(func: &mut Function, seed: &HashSet<ValueId>, stats: &mut SextElideStats) {
+/// Def summaries for single-def values, and the multi-def values.
+fn def_summaries(func: &Function) -> (HashMap<ValueId, InstKind>, HashSet<ValueId>) {
     // def summaries for single-def values; multi-def values (post-φ
     // Copy cells) are excluded from the map and conservatively unknown
     // unless the interval analysis seeded them as provably sext-32.
+    // Only the kinds a lookup below matches are kept: `shl` / `ashr`
+    // (the pair halves) and `sitofp`; a value of any other kind reads
+    // the same as one with no entry.
     let mut defs: HashMap<ValueId, InstKind> = HashMap::default();
     let mut multi: HashSet<ValueId> = HashSet::default();
+    let mut seen = vec![false; func.values.len()];
     for block in &func.blocks {
         for inst in &block.insts {
-            if let Some(r) = inst.result
-                && defs.insert(r, inst.kind.clone()).is_some()
-            {
+            let Some(r) = inst.result else {
+                continue;
+            };
+            let i = r.0 as usize;
+            if i >= seen.len() {
+                seen.resize(i + 1, false);
+            }
+            if std::mem::replace(&mut seen[i], true) {
                 multi.insert(r);
+            }
+            if matches!(
+                inst.kind,
+                InstKind::BinOp(BinOp::Shl | BinOp::AShr, ..) | InstKind::SiToFp(_)
+            ) {
+                defs.insert(r, inst.kind.clone());
             }
         }
     }
     for v in &multi {
         defs.remove(v);
     }
+    (defs, multi)
+}
+
+fn elide_in_function(func: &mut Function, seed: &HashSet<ValueId>, stats: &mut SextElideStats) {
+    let (mut defs, multi) = def_summaries(func);
 
     let mut facts: HashSet<ValueId> = seed.clone();
     let mut replace: HashMap<ValueId, Operand> = HashMap::default();

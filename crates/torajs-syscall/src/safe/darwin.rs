@@ -134,6 +134,18 @@ pub unsafe fn unlink(path: *const u8) -> Result<(), Errno> {
     decode(raw).map(|_| ())
 }
 
+/// `access(path, mode) -> Ok(()) | Err(errno)` — whether the caller
+/// may reach `path` in `mode` (`F_OK` 0, or any of `R_OK` 4 / `W_OK` 2
+/// / `X_OK` 1).
+///
+/// # Safety
+///
+/// `path` must point to a NUL-terminated C string.
+pub unsafe fn access(path: *const u8, mode: i32) -> Result<(), Errno> {
+    let raw = unsafe { syscall3(SYS_ACCESS, path as i64, mode as i64, 0) };
+    decode(raw).map(|_| ())
+}
+
 /// `mkdir(path, mode) -> Ok(()) | Err(errno)` — create a directory.
 /// Pass [`MKDIR_DEFAULT_MODE`] for `std::fs::create_dir` parity.
 ///

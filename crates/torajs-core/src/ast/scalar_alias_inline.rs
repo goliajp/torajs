@@ -34,8 +34,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::scalar_alias_spell::{inline_ann, is_word_byte, type_words};
-use super::{Ast, Expr, Stmt};
+use super::generic_fn_type_params::Respell;
+use super::scalar_alias_spell::{inline_ann, inline_ann_with, is_word_byte, type_words};
+use super::{Ast, Stmt};
 
 const PRIMITIVE_WORDS: [&str; 8] = [
     "number",
@@ -72,18 +73,24 @@ pub(super) fn inline_scalar_aliases(ast: &mut Ast) {
     }
     // one walk with the whole table: every spelling is already fully
     // resolved, so no replacement can produce another alias name
-    let rw = Inline { table: &table };
+    // a generic function type inlined at a use site binds its own type
+    // parameters, so each copy mints its names afresh
+    let generic = table
+        .values()
+        .any(|t| crate::check_type_ann::generic_fn::mentions(t));
+    let rw = Inline {
+        table: &table,
+        minted: generic.then(|| Respell::take(ast)),
+    };
     let mut stmts = std::mem::take(&mut ast.stmts);
     super::ann_rewrite::rewrite_anns(ast, &mut stmts, 0, &rw);
     ast.stmts = stmts;
-    for args in ast
-        .call_type_args
-        .values_mut()
-        .chain(ast.class_parent_type_args.values_mut())
-    {
-        for a in args.iter_mut() {
-            super::ann_rewrite::sub(a, &rw);
-        }
+    let lists = (ast.call_type_args.values_mut()).chain(ast.class_parent_type_args.values_mut());
+    for a in lists.flatten().chain(ast.decl_type_params.anns_mut()) {
+        super::ann_rewrite::sub(a, &rw);
+    }
+    if let Some(minted) = rw.minted {
+        minted.put_back(ast);
     }
 }
 
@@ -133,6 +140,7 @@ fn alias_targets(ast: &Ast) -> HashMap<String, String> {
 /// parameter shadows anywhere was declined above.
 struct Inline<'a> {
     table: &'a HashMap<String, String>,
+    minted: Option<Respell>,
 }
 
 impl super::ann_rewrite::AnnRewrite for Inline<'_> {
@@ -141,7 +149,10 @@ impl super::ann_rewrite::AnnRewrite for Inline<'_> {
     }
 
     fn rewrite(&self, ann: &str) -> Option<String> {
-        inline_ann(ann, self.table)
+        match &self.minted {
+            Some(m) => inline_ann_with(ann, self.table, &mut |s| m.copy(s)),
+            None => inline_ann(ann, self.table),
+        }
     }
 }
 
@@ -220,89 +231,8 @@ fn fn_target(
     Some(inline_ann(target, &sub).unwrap_or_else(|| target.to_string()))
 }
 
-/// Every other claim on a name: how many type declarations (aliases,
-/// interfaces, classes) anywhere spell it, whether a type parameter
-/// anywhere does, whether a top-level value binding does (an enum's
-/// object sits beside its alias there). A value inside a function
-/// lives in the other namespace; the one way an annotation names a
-/// value, a `typeof` query, is not a position the inline rewrites.
-#[derive(Default)]
-pub(super) struct Claims {
-    pub(super) type_decls: HashMap<String, usize>,
-    pub(super) type_params: HashSet<String>,
-    pub(super) values: HashSet<String>,
-}
-
-impl Claims {
-    pub(super) fn collect(ast: &Ast) -> Self {
-        let mut c = Claims::default();
-        c.list(&ast.stmts);
-        for e in &ast.exprs {
-            if let Expr::ArrowFn { body, .. } = e {
-                c.list(body);
-            }
-        }
-        for s in super::toplevel_stmts_flat(ast) {
-            let s = match s {
-                Stmt::ExportDecl {
-                    inner: Some(inner), ..
-                } => inner.as_ref(),
-                s => s,
-            };
-            if let Stmt::ClassDecl { name, .. }
-            | Stmt::FnDecl { name, .. }
-            | Stmt::LetDecl { name, .. }
-            | Stmt::UsingDecl { name, .. } = s
-            {
-                c.values.insert(name.clone());
-            }
-        }
-        c
-    }
-
-    fn list(&mut self, stmts: &[Stmt]) {
-        for s in stmts {
-            self.stmt(s);
-        }
-    }
-
-    fn stmt(&mut self, s: &Stmt) {
-        match s {
-            Stmt::ExportDecl {
-                inner: Some(inner), ..
-            } => self.stmt(inner),
-            Stmt::TypeDecl {
-                name, type_params, ..
-            } => {
-                *self.type_decls.entry(name.clone()).or_default() += 1;
-                self.type_params.extend(type_params.iter().cloned());
-            }
-            Stmt::ClassDecl {
-                name,
-                type_params,
-                ctor,
-                methods,
-                static_methods,
-                ..
-            } => {
-                *self.type_decls.entry(name.clone()).or_default() += 1;
-                self.type_params.extend(type_params.iter().cloned());
-                if let Some(ctor) = ctor {
-                    self.list(&ctor.body);
-                }
-                for m in methods.iter().chain(static_methods.iter()) {
-                    self.type_params.extend(m.type_params.iter().cloned());
-                    self.list(&m.body);
-                }
-            }
-            Stmt::FnDecl { type_params, .. } => {
-                self.type_params.extend(type_params.iter().cloned());
-            }
-            _ => {}
-        }
-        super::stmt_nested_lists::for_each_nested_list(s, &mut |inner| self.list(inner));
-    }
-}
+mod claims;
+pub(super) use claims::Claims;
 
 #[cfg(test)]
 mod tests;

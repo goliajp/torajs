@@ -84,7 +84,7 @@ pub(crate) struct ClosureSig {
 pub(crate) fn closure_sig(
     ast: &Ast,
     fn_name: &str,
-    aliases: &HashMap<String, Type>,
+    checker: &Checker,
 ) -> Result<ClosureSig, String> {
     let fn_decl = ast.stmts.iter().find_map(|s| match s {
         Stmt::FnDecl {
@@ -101,7 +101,16 @@ pub(crate) fn closure_sig(
     };
     // Skip the leading `__env` param — captures replace it.
     let real_params: Vec<Param> = params.iter().skip(1).cloned().collect();
-    let fn_ty = build_fn_type(fn_name, &real_params, &return_type, aliases)?;
+    // a generic class instantiation (`b: Box<number>`) resolves the
+    // way a declaration's parameter does
+    let fn_ty = crate::check_fn_type::build_fn_type_full(
+        fn_name,
+        &real_params,
+        &return_type,
+        &checker.aliases,
+        &[],
+        &checker.generic_alias_decls,
+    )?;
     let Type::Function(param_tys, ret_ty) = fn_ty.clone() else {
         unreachable!("build_fn_type returned non-Function");
     };
@@ -129,7 +138,7 @@ pub(crate) fn check_closure(
     if checker.defer_closure_bodies > 0 {
         // Skeleton walk: the statement walks the body once its binding
         // is in scope (`check_stmt_let_decl::predeclare_self_ref_closure`).
-        return closure_sig(ast, &fn_name, &checker.aliases).map(|s| s.value_ty);
+        return closure_sig(ast, &fn_name, checker).map(|s| s.value_ty);
     }
     let captures = captures.to_vec();
     let mut cap_tys: Vec<(String, Type)> = Vec::with_capacity(captures.len());

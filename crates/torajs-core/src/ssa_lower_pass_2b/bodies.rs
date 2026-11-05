@@ -18,9 +18,9 @@ use crate::ssa_lower_fn::async_setup;
 fn synth_dead_orphan_stub(
     name: &str,
     fid: FuncId,
-    fn_sig_ids: &HashMap<FuncId, ssa::SigId>,
+    fn_sig_ids: &crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
     fn_sigs: &[(Vec<Type>, Type)],
-    signatures: &HashMap<FuncId, Type>,
+    signatures: &crate::ssa::id_hash::HashMap<FuncId, Type>,
 ) -> ssa::Function {
     let ret_ty = signatures.get(&fid).copied().unwrap_or(Type::Void);
     let mut f = ssa::Function::new(name, ret_ty);
@@ -45,9 +45,9 @@ pub(super) fn lower(
     suspend: &crate::ssa_lower_fn::async_setup::SuspendSetup,
     ast: &Ast,
     module: &mut Module,
-    fn_table: &HashMap<String, FuncId>,
-    signatures: &HashMap<FuncId, Type>,
-    fn_sig_ids: &HashMap<FuncId, ssa::SigId>,
+    fn_table: &crate::ssa::id_hash::HashMap<String, FuncId>,
+    signatures: &crate::ssa::id_hash::HashMap<FuncId, Type>,
+    fn_sig_ids: &crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
     fn_dflt_lits: &crate::ssa_lower_boxed_entry::FnDfltLits,
     intrinsics: &Intrinsics,
     aliases: &HashMap<String, Type>,

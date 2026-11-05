@@ -57,13 +57,6 @@ const PROVISIONAL_SLACK: usize = 64 << 10;
 /// Stack kept free below the floor for the deferral loop and the
 /// bounded nesting under it, and for the argument block the kernel
 /// puts above the outermost frame.
-#[cfg(any(
-    all(
-        target_arch = "aarch64",
-        any(target_vendor = "apple", target_os = "linux")
-    ),
-    all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
-))]
 const MARGIN_MAX: usize = 2 << 20;
 
 /// How far a release run from the loop may nest before its own
@@ -185,84 +178,18 @@ fn stack_ptr() -> usize {
 /// releases on the main thread, whose stack the kernel sizes from
 /// the stack limit and whose top the frame chain ends at. Both are
 /// read without a libSystem import: every import is a bind that
-/// every artifact pays for at launch.
-#[cfg(any(
-    all(
-        target_arch = "aarch64",
-        any(target_vendor = "apple", target_os = "linux")
-    ),
-    all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
-))]
+/// every artifact pays for at launch. Where the frame chain cannot be
+/// walked, or the limit cannot be read, the floor is zero and nothing
+/// is deferred.
 fn compute_floor() -> usize {
-    // an unreadable limit leaves the floor at zero: nothing is deferred
-    let Ok(size) = torajs_syscall::stack_limit() else {
+    let Some(top) = torajs_syscall::outermost_frame() else {
         return 0;
     };
-    // RLIM_INFINITY; Darwin clamps an unlimited stack to its 64 MiB hard limit
-    #[cfg(target_os = "linux")]
-    let size = if size == u64::MAX {
-        UNLIMITED_STACK
-    } else {
-        size
+    let Ok(size) = torajs_syscall::main_stack_size() else {
+        return 0;
     };
     let size = size as usize;
-    (outermost_frame() + (size / 4).min(MARGIN_MAX)).saturating_sub(size)
-}
-
-/// The stack an unlimited `RLIMIT_STACK` is taken to leave: the kernel
-/// then grows the main stack with no set end, while qemu-user maps its
-/// guest stack at a fixed 8 MiB whatever the limit says. 8 MiB is the
-/// default limit of both, and a floor set too high only defers early.
-#[cfg(any(
-    all(target_arch = "aarch64", target_os = "linux"),
-    all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
-))]
-const UNLIMITED_STACK: u64 = 8 << 20;
-
-/// Artifacts are linked for arm64 Mach-O and for static Linux ELF on
-/// arm64 and x86-64 (musl), whose `_start` is entered with a zero
-/// frame pointer that ends the chain the same way; elsewhere nothing
-/// is deferred. An x86-64 glibc host keeps no frame record in its
-/// prebuilt std or libc, so the chain cannot be walked there.
-#[cfg(not(any(
-    all(
-        target_arch = "aarch64",
-        any(target_vendor = "apple", target_os = "linux")
-    ),
-    all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
-)))]
-fn compute_floor() -> usize {
-    0
-}
-
-/// The outermost record on the calling thread's frame chain, a few
-/// hundred bytes below the top of its stack. Each record's first
-/// word is its caller's record, which lies above it; the chain ends
-/// at zero. The record pointer is `x29` on arm64 and `rbp` on x86-64.
-#[cfg(any(
-    all(
-        target_arch = "aarch64",
-        any(target_vendor = "apple", target_os = "linux")
-    ),
-    all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
-))]
-fn outermost_frame() -> usize {
-    let mut fp: usize;
-    #[cfg(target_arch = "aarch64")]
-    unsafe {
-        core::arch::asm!("mov {}, x29", out(reg) fp, options(nomem, nostack, preserves_flags));
-    }
-    #[cfg(target_arch = "x86_64")]
-    unsafe {
-        core::arch::asm!("mov {}, rbp", out(reg) fp, options(nomem, nostack, preserves_flags));
-    }
-    loop {
-        let next = unsafe { (fp as *const usize).read() };
-        if next <= fp {
-            return fp;
-        }
-        fp = next;
-    }
+    (top + (size / 4).min(MARGIN_MAX)).saturating_sub(size)
 }
 
 #[repr(C)]
@@ -432,16 +359,13 @@ mod tests {
     }
 
     // where no chain is walked the floor is zero, outside any stack
-    #[cfg(any(
-        all(
-            target_arch = "aarch64",
-            any(target_vendor = "apple", target_os = "linux")
-        ),
-        all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
-    ))]
     #[test]
     fn floor_lies_inside_the_stack() {
         let lim = compute_floor();
+        if torajs_syscall::outermost_frame().is_none() {
+            assert_eq!(lim, 0);
+            return;
+        }
         let here = stack_ptr();
         assert!(lim < here, "floor {lim:#x} above sp {here:#x}");
         assert!(here - lim < 16 << 20);
@@ -461,24 +385,5 @@ mod tests {
         assert_eq!(deep(&S), stack_ptr() < real + DEFER_SLACK);
         assert_eq!(S.floor.load(Relaxed), real);
         S.floor.store(UNSET, Relaxed);
-    }
-
-    #[cfg(all(target_vendor = "apple", target_arch = "aarch64"))]
-    #[test]
-    fn frame_chain_ends_at_the_top_of_the_stack() {
-        unsafe extern "C" {
-            fn pthread_self() -> *mut c_void;
-            fn pthread_get_stackaddr_np(t: *mut c_void) -> *mut c_void;
-        }
-        let top = unsafe { pthread_get_stackaddr_np(pthread_self()) } as usize;
-        let last = outermost_frame();
-        assert!(
-            stack_ptr() < last && last < top,
-            "{last:#x} outside the stack below {top:#x}"
-        );
-        assert!(
-            top - last < 64 << 10,
-            "{last:#x} far below the top {top:#x}"
-        );
     }
 }

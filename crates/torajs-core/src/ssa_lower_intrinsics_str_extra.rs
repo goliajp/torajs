@@ -21,7 +21,7 @@
 //!   `undefined_to_str() -> Str` (always "undefined" — ES §13.15.3
 //!   String + Undefined ToPrimitive(Default) → ToString).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

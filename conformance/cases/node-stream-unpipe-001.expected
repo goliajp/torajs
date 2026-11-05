@@ -1,0 +1,9 @@
+piped true
+a unpipe true true
+unpiped a true 1
+b got 1
+b unpipe true false
+unpiped b false true
+held 1
+c close false 0
+d finish 0

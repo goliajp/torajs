@@ -185,7 +185,7 @@ fn live_with_roots(
         return vec![true; funcs.len()];
     }
     let n = funcs.len();
-    let idx_by_name: std::collections::HashMap<&str, usize> = funcs
+    let idx_by_name: torajs_codegen::id_hash::HashMap<&str, usize> = funcs
         .iter()
         .enumerate()
         .map(|(i, f)| (f.name.as_str(), i))

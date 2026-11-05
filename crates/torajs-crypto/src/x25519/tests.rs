@@ -72,11 +72,11 @@ fn rfc7748_alice_bob() {
     let alice_pub = alice.public_key();
     let bob_pub = bob.public_key();
     assert_eq!(
-        hex(&alice_pub),
+        hex(alice_pub.as_bytes()),
         "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"
     );
     assert_eq!(
-        hex(&bob_pub),
+        hex(bob_pub.as_bytes()),
         "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f"
     );
     let want = "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742";
@@ -94,7 +94,10 @@ fn low_order_points_are_rejected() {
     p_plus_1[0] = 0xee;
     p_plus_1[31] = 0x7f;
     for u in [[0; KEY_LEN], one, p_plus_1] {
-        assert_eq!(key.agree(&u).map(|_| ()), Err(LowOrderPoint));
+        assert_eq!(
+            key.agree(&PublicKey::from(u)).map(|_| ()),
+            Err(LowOrderPoint)
+        );
         assert_eq!(x25519(&[0x42; KEY_LEN], &u), Err(LowOrderPoint));
     }
 }
@@ -115,7 +118,7 @@ impl EntropySource for Fixed {
 fn generate_and_debug() {
     let key = SecretKey::generate(&mut Fixed(0x42, false)).unwrap();
     assert_eq!(
-        key.public_key(),
+        *key.public_key().as_bytes(),
         x25519(&[0x42; KEY_LEN], &BASE_POINT).unwrap()
     );
     assert!(SecretKey::generate(&mut Fixed(0, true)).is_err());
@@ -126,4 +129,6 @@ fn generate_and_debug() {
         std::format!("{LowOrderPoint}"),
         "X25519 public key is a low-order point"
     );
+    let public = std::format!("{:?}", PublicKey::from([0xab; KEY_LEN]));
+    assert_eq!(public, std::format!("PublicKey({})", "ab".repeat(KEY_LEN)));
 }

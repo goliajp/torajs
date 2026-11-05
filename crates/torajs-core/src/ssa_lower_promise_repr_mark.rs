@@ -20,7 +20,7 @@
 //! Codes mirror `torajs-promise/src/layout.rs::REPR_*` — must move in
 //! lockstep.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, InstKind, Module, Operand, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};

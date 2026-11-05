@@ -4,7 +4,7 @@
 //! past the 500-line cap (same child-module shape as
 //! `ssa_lower_boxed_entry/build.rs`).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{self, FuncId, InstKind, Module, Operand, Terminator, Type};
 use crate::ssa_lower::{CLOSURE_CAP_BASE_OFF, CLOSURE_FN_ADDR_OFF};

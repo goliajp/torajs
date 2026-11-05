@@ -51,7 +51,7 @@ impl<'a> Parser<'a> {
         // RFC 20260921 — mint before the body: every computed member
         // parsed below records this as its owner, and a nested class
         // saves / restores it exactly as it does `current_class`.
-        let decl_id = self.ast.mint_class_decl_id();
+        let decl_id = self.mint_class_decl(&name, &type_params);
         let saved_decl_id = std::mem::replace(&mut self.current_class_decl_id, decl_id);
         let saved_declare = self.class_member_declare;
         let mut fields: Vec<(PropKey, String)> = Vec::new();
@@ -300,7 +300,7 @@ impl<'a> Parser<'a> {
         Ok(Stmt::ClassDecl {
             name,
             decl_id,
-            type_params,
+            type_params: type_params.into_iter().map(|p| p.name).collect(),
             parent,
             is_abstract,
             fields,

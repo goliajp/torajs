@@ -47,6 +47,7 @@ mod str_append_emit;
 mod substr_drop_emit;
 mod terminator;
 mod throw_reg_emit;
+mod toint32;
 mod vec;
 
 pub use regs::Enc;
@@ -73,8 +74,8 @@ use terminator::{BranchFixup, BranchKind, Fixups};
 pub use binop::{emit_binop, emit_ctpop, emit_cttz, emit_neg};
 pub use call::{emit_call, emit_call_indirect};
 pub use cast::{
-    emit_bitcast_f64_to_i64, emit_bitcast_i64_to_f64, emit_fp_to_int32, emit_fp_to_si,
-    emit_int_to_ptr, emit_ptr_to_int, emit_si_to_fp, emit_trunc_i64_to_bool, emit_zext_bool_to_i64,
+    emit_bitcast_f64_to_i64, emit_bitcast_i64_to_f64, emit_fp_to_si, emit_int_to_ptr,
+    emit_ptr_to_int, emit_si_to_fp, emit_trunc_i64_to_bool, emit_zext_bool_to_i64,
     emit_zext_i32_to_i64,
 };
 pub use cmp::{emit_fcmp, emit_icmp};
@@ -253,10 +254,11 @@ impl Isa for Arm64 {
     const PIN_DATA: Gpr = Gpr::X28;
     const PIN_SCALARS: &'static [Gpr] = &[Gpr::X26, Gpr::X25];
 
-    // tr build's entry wrapper sets FPCR.DN before the program runs
+    // tr build's entry wrapper sets FPCR.DN
     const FACTS: TargetFacts = TargetFacts {
         pin_scalars: Self::PIN_SCALARS.len() as u8,
         fp_default_nan: true,
+        jscvt: false, // no FEAT_JSCVT: the Armv8.0 baseline; the CLI raises it per target
     };
 
     type Unsupported = core::convert::Infallible;

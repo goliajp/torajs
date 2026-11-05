@@ -1,7 +1,7 @@
 //! `performance.now()` / `performance.timeOrigin` (`torajs-date`
 //! `perf.rs`), declared only for a program that names `performance`.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::{Ast, Expr};
 use crate::ssa::{FuncId, Module, Type};

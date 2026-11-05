@@ -176,11 +176,16 @@ pub(crate) fn try_match(
             }
             arg_tys.push(arg_ty);
         }
-        let unbound = any_fn_params.iter().map(|(_, t)| *t).chain(nullish_params);
-        for param_ty in unbound {
+        for (_, param_ty) in &any_fn_params {
             crate::check_typevar::bind_unbound_to_any(param_ty, &mut subst);
         }
+        // a nullish argument gives no candidate: the expected type and
+        // the default come before `unknown`
         context::bind(checker, ast, (eid, &type_params, &ret), &mut subst);
+        defaults::bind(checker, ast, (eid, &type_params), &mut subst);
+        for param_ty in nullish_params {
+            crate::check_typevar::bind_unbound_to_any(param_ty, &mut subst);
+        }
         let passed = &params[..args.len().min(params.len())];
         if let Err(tp) = crate::check_typevar::bind_uninferable(
             &type_params,
@@ -244,5 +249,6 @@ fn unify_opened(
 mod any_fn_ret;
 mod arg;
 pub(crate) mod context;
+mod defaults;
 mod nested_ref;
 mod pad;

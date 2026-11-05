@@ -42,7 +42,7 @@
 //!   `Number.prototype.toLocaleString`, en-US `,`-grouping default;
 //!   plain `join` / `toString` stays on ToString helpers).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
@@ -51,6 +51,7 @@ pub(crate) struct ArrStrEtcIds {
     pub substr_concat_substr_str: FuncId,
     pub substr_concat_str_substr: FuncId,
     pub substr_concat_substr_substr: FuncId,
+    pub split_part_concat_lit: FuncId,
     pub substr_to_owned: FuncId,
     pub substr_share: FuncId,
     pub arr_from_string: FuncId,
@@ -98,6 +99,11 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
         substr_concat_substr_str: decl!("__torajs_substr_concat_substr_str", [Ptr, Str], Str),
         substr_concat_str_substr: decl!("__torajs_substr_concat_str_substr", [Str, Ptr], Str),
         substr_concat_substr_substr: decl!("__torajs_substr_concat_substr_substr", [Ptr, Ptr], Str),
+        split_part_concat_lit: decl!(
+            "__torajs_split_part_concat_lit",
+            [Ptr, I64, I64, I64, I64],
+            Str
+        ),
         substr_to_owned: decl!("__torajs_substr_to_owned", [Substr], Str),
         substr_share: decl!("__torajs_substr_share", [Substr], Substr),
         arr_from_string: decl!("__torajs_arr_from_string", [Str, I64], Ptr),

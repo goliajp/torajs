@@ -29,7 +29,7 @@
 //!   checking, returns ANY_UNDEF=5 / value=0 for OOB per ES
 //!   §10.4.2.1).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

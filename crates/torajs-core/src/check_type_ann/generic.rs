@@ -66,7 +66,10 @@ pub(super) fn resolve_generic(
             return Some(Type::Any);
         }
     }
-    if let Some((_, _, is_class, _)) = generic_aliases.get(head) {
+    if let Some((_, fields, is_class, _)) = generic_aliases.get(head) {
+        if super::generic_fn::at_a_slot_param(name, fields) {
+            return Some(Type::Any);
+        }
         // Blade 3 (RFC 20260815-generic-nominal-identity) — a generic
         // CLASS instantiation is nominal: `Box<number>` answers
         // `ClassRef("Box<number>")` (the full key is its own canonical
@@ -86,13 +89,8 @@ pub(super) fn resolve_generic(
             in_flight,
         );
     }
-    // T-15 (v0.5.0) — `Promise<T>` is a built-in generic type
-    // when the user hasn't shadowed it with a `class Promise<T>`
-    // (which would have populated generic_aliases above). The
-    // resolver checks user decls FIRST so existing user-class
-    // patterns (e.g. test262-port/promise-001-basic.ts) keep
-    // working through the v0.5 transition. T-15.h reserves
-    // `Promise` as a built-in name and forces migration.
+    // `Promise<T>` is the built-in generic unless a `class Promise<T>`
+    // of the program's own shadows it (found in generic_aliases above)
     if head == "Promise" {
         let inner = &name[head.len() + 1..name.len() - 1];
         let inner_ty =
@@ -295,15 +293,15 @@ pub(crate) fn expand_instantiation_full(
         && name.ends_with('>')
         && generic_aliases.contains_key(&name[..open_idx])
     {
-        let mut in_flight = HashSet::new();
         return expand_instantiation(
             name,
             open_idx,
             aliases,
             type_params,
             generic_aliases,
-            &mut in_flight,
-        );
+            &mut HashSet::new(),
+        )
+        .map(super::generic_fn::erase);
     }
     super::resolve_type_ann_full(name, aliases, type_params, generic_aliases)
 }

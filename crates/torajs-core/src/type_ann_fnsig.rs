@@ -26,6 +26,17 @@
 //! ~35 sites and each would need two changes (refuse to strip a
 //! fn-type's suffix, then unwrap the group), against 20 here.
 
+/// The prefix of the reserved name `__gT<n>` a type parameter of a
+/// generic function type (`<T>(x: T) => T`) reads as wherever the
+/// signature names it; `ast::generic_fn_type_params` mints `<n>`.
+pub(crate) const GENERIC_FN_TYPE_PARAM: &str = "__gT";
+
+/// Is `ann` exactly one generic function type's parameter name?
+pub(crate) fn is_generic_fn_type_param(ann: &str) -> bool {
+    ann.strip_prefix(GENERIC_FN_TYPE_PARAM)
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// Mint `<marker>(<params>)->(<ret>)`. `marker` is `__fn` / `__cls` /
 /// `__mth` — the repr tag; `params` is the already-joined `|`-separated
 /// parameter list.

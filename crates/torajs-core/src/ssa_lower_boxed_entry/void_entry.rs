@@ -27,7 +27,7 @@
 //! typed value face of the same cell, and a call through it reads
 //! `fn_addr`.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::{Ast, Stmt};
 use crate::ssa::{self, FuncId, InstKind, Module, Operand, Terminator, Type};

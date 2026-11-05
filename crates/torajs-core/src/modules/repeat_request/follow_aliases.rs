@@ -4,6 +4,9 @@
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use std::collections::{HashMap, HashSet};
 
+#[cfg(test)]
+mod tests;
+
 /// §16.2.1 — an import binding is an indirect binding to the export's
 /// own binding, not a copy of its value. The `const later = first`
 /// that [`super::bind_repeat_decls`] leaves reads the export once: a `let`
@@ -53,7 +56,12 @@ pub(in crate::modules) fn follow_aliases(ast: &mut Ast, aliases: &[(String, Stri
         let also_free = std::slice::from_ref(first);
         for s in ast.stmts.iter().chain(side_stmts.iter()) {
             for eid in crate::ast::top_ref_sites(ast, s, later, also_free) {
-                rewrites.push((eid, first.as_str()));
+                // the write that initializes `later` where an
+                // asynchronous module's evaluation reaches it binds
+                // `later` itself: following it would write `first` twice
+                if !ast.init_write_targets.contains(&eid) {
+                    rewrites.push((eid, first.as_str()));
+                }
             }
         }
     }

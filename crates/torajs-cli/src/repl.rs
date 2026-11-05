@@ -273,6 +273,8 @@ fn parse_check(src: &str) -> ParseOutcome {
     ast::inject_disposable_stack(&mut a);
     ast::inject_array_from_async(&mut a);
     ast::inject_promise_finally(&mut a);
+    ast::inject_crypto_and_dom_exception(&mut a);
+    ast::inject_process(&mut a);
     ast::inject_builtin_classes(&mut a);
     ast::rewrite_class_expr_self_names(&mut a);
     ast::desugar_classes(&mut a);

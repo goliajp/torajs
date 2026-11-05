@@ -68,7 +68,7 @@ pub(super) fn emit_caller(
         } else {
             budget.callee_cost_ceiling
         };
-        if callee_body_cost(callee_ref) > ceiling {
+        if callee_body_cost(callee_ref, module.target) > ceiling {
             stats.skipped_live_cost += 1;
             continue;
         }

@@ -83,12 +83,16 @@ pub(crate) fn lower_any_length(ctx: &mut LowerCtx<'_>, recv: Operand) -> Operand
 
 /// `arr[idx]` of an `Array<Any>` as a BORROWED any value, answering
 /// what `__torajs_arr_get_any_boxed` answers. A non-null array with
-/// FLAG_ARR_ANY and no sparse tail, an index below its length and a
-/// non-hole slot hand back the slot inline; null, out of range (the
-/// arguments bag lives there), a typed block behind the view, a
-/// sparse tail and a hole take the call.
+/// FLAG_ARR_ANY and neither the sparse-tail nor the exotic-index bit,
+/// and an index below its length, hand back the slot inline (a
+/// slot-hole cell only when the slot is not the hole word); null, out
+/// of range (the arguments bag lives there), a typed block behind the
+/// view, either bit and a hole take the call. The header tests are the
+/// ones [`arr_get_any_elem`] makes: an exotic-index cell gives the same
+/// answer either way, and both lanes then share the flags masks.
 pub(crate) fn arr_get_any_borrowed(ctx: &mut LowerCtx<'_>, arr: Operand, idx: Operand) -> ValueId {
-    arr_get_any_inline(ctx, arr, idx, 0, |ctx, arr, idx| {
+    let exotic = torajs_abi::FLAG_ARR_EXOTIC_INDEX;
+    arr_get_any_inline(ctx, arr, idx, exotic, |ctx, arr, idx| {
         inst(
             ctx,
             InstKind::Call(ctx.intrinsics.arr_get_any_boxed, vec![arr, idx]),
@@ -98,8 +102,8 @@ pub(crate) fn arr_get_any_borrowed(ctx: &mut LowerCtx<'_>, arr: Operand, idx: Op
 }
 
 /// `arr[idx]` of an `Array<Any>` under [[Get]] (ES §10.1.8.1), as a
-/// borrowed any value: the fast arm of [`arr_get_any_borrowed`] also
-/// requires no exotic index, and the slow arm is the tag / value pair,
+/// borrowed any value: the fast arm of [`arr_get_any_borrowed`], and
+/// the slow arm is the tag / value pair,
 /// which runs an accessor element's getter (and its throw check) and
 /// continues a hole to the prototype — neither of which the borrowed
 /// read does.
@@ -120,12 +124,13 @@ fn arr_get_any_inline(
     slow_flags: u16,
     slow: impl FnOnce(&mut LowerCtx<'_>, Operand, Operand) -> ValueId,
 ) -> ValueId {
-    use crate::ssa_lower::{ARR_DATA_PTR_OFF, ARR_LEN_OFF};
-    use torajs_abi::{FLAG_ARR_ANY, FLAG_ARR_SPARSE_TAIL};
+    use crate::ssa_lower::ARR_LEN_OFF;
+    use torajs_abi::{FLAG_ARR_ANY, FLAG_ARR_ANY_HOLEY, FLAG_ARR_SPARSE_TAIL};
     let slot = ctx.alloca(Type::Any, None);
     let len_blk = ctx.f.add_block();
     let hdr_blk = ctx.f.add_block();
     let elem_blk = ctx.f.add_block();
+    let holey_blk = ctx.f.add_block();
     let hit_blk = ctx.f.add_block();
     let slow_blk = ctx.f.add_block();
     let done_blk = ctx.f.add_block();
@@ -143,42 +148,42 @@ fn arr_get_any_inline(
     );
     branch(ctx, in_range, hdr_blk, slow_blk);
 
-    // flags are the header word's top 16 bits
+    // flags are the header word's top 16 bits; only a slot-hole cell
+    // holds the word `0` in range, so with that bit clear every slot is
+    // a value and the read needs no per-element hole test
     ctx.cur_block = hdr_blk;
     let word = inst(ctx, InstKind::Load(Type::I64, arr, 0), Type::I64);
-    let mask = ((FLAG_ARR_ANY | FLAG_ARR_SPARSE_TAIL | slow_flags) as i64) << 48;
+    let mask = FLAG_ARR_ANY | FLAG_ARR_ANY_HOLEY | FLAG_ARR_SPARSE_TAIL | slow_flags;
     let flags = inst(
         ctx,
-        bin(BinOp::And, word, Operand::ConstI64(mask)),
+        bin(BinOp::And, word, Operand::ConstI64((mask as i64) << 48)),
         Type::I64,
     );
-    let dense_any = inst(
-        ctx,
-        InstKind::ICmp(
-            IPred::Eq,
-            Operand::Value(flags),
-            Operand::ConstI64((FLAG_ARR_ANY as i64) << 48),
-        ),
-        Type::Bool,
-    );
-    branch(ctx, dense_any, elem_blk, slow_blk);
+    let dense_any = flags_are(ctx, flags, FLAG_ARR_ANY);
+    branch(ctx, dense_any, elem_blk, holey_blk);
 
     ctx.cur_block = elem_blk;
-    let data = inst(
+    let v = load_any_slot(ctx, arr, idx);
+    store_and_join(ctx, Operand::Value(v), slot, done_blk);
+
+    // a slot-hole cell stays one once filled: it keeps the inline read
+    // and tests the slot for the hole word instead. The test masks the
+    // slot-hole bit out of the same masked flags, so a loop keeping them
+    // in a register keeps one register for both tests, and the mask is
+    // one a test instruction encodes in place.
+    ctx.cur_block = holey_blk;
+    let not_holey = !crate::ssa::HEADER_WORD_ARR_ANY_HOLEY;
+    let rest = inst(
         ctx,
-        InstKind::Load(Type::Ptr, arr, ARR_DATA_PTR_OFF),
-        Type::Ptr,
-    );
-    let off = inst(
-        ctx,
-        InstKind::BinOp(BinOp::Shl, idx, Operand::ConstI64(3)),
+        bin(BinOp::And, flags, Operand::ConstI64(not_holey)),
         Type::I64,
     );
-    let v = inst(
-        ctx,
-        InstKind::LoadDyn(Type::Any, Operand::Value(data), Operand::Value(off)),
-        Type::Any,
-    );
+    let holey_any = flags_are(ctx, rest, FLAG_ARR_ANY);
+    let holey_read = ctx.f.add_block();
+    branch(ctx, holey_any, holey_read, slow_blk);
+
+    ctx.cur_block = holey_read;
+    let v = load_any_slot(ctx, arr, idx);
     let v_bits = emit_bits(ctx, &Operand::Value(v));
     let present = inst(ctx, cmp_zero(IPred::Ne, v_bits), Type::Bool);
     branch(ctx, present, hit_blk, slow_blk);
@@ -194,6 +199,39 @@ fn arr_get_any_inline(
     inst(
         ctx,
         InstKind::Load(Type::Any, Operand::Value(slot), 0),
+        Type::Any,
+    )
+}
+
+/// `flags == set << 48`: the masked header flags hold exactly `set`.
+fn flags_are(ctx: &mut LowerCtx<'_>, flags: ValueId, set: u16) -> ValueId {
+    inst(
+        ctx,
+        InstKind::ICmp(
+            IPred::Eq,
+            Operand::Value(flags),
+            Operand::ConstI64((set as i64) << 48),
+        ),
+        Type::Bool,
+    )
+}
+
+/// The slot word at `idx` of an `any[]` whose index is in range.
+fn load_any_slot(ctx: &mut LowerCtx<'_>, arr: Operand, idx: Operand) -> ValueId {
+    use crate::ssa_lower::ARR_DATA_PTR_OFF;
+    let data = inst(
+        ctx,
+        InstKind::Load(Type::Ptr, arr, ARR_DATA_PTR_OFF),
+        Type::Ptr,
+    );
+    let off = inst(
+        ctx,
+        InstKind::BinOp(BinOp::Shl, idx, Operand::ConstI64(3)),
+        Type::I64,
+    );
+    inst(
+        ctx,
+        InstKind::LoadDyn(Type::Any, Operand::Value(data), Operand::Value(off)),
         Type::Any,
     )
 }

@@ -16,11 +16,7 @@
 //! - `Bun.argv` (folded into the process.argv union)
 //! - `env` catch-all (`Object("env"), _`)
 //! - `process_stdout` / `process_stderr` (write)
-//! - `fs` sync (readFileSync / writeFileSync /
-//!   appendFileSync / unlinkSync / mkdirSync /
-//!   existsSync / readdirSync)
-//! - `fs/promises` (readdir / readFile / writeFile /
-//!   appendFile / unlink / mkdir / exists)
+//! - `fs` sync and `fs/promises`, in the `fs` sibling
 //! - `String` static (fromCharCode / fromCodePoint)
 //!
 //! Returns `Some(Ok(_))` on hit, `None` when `(obj_ty, name)`
@@ -31,7 +27,12 @@
 
 use crate::check::{Nullish, Type};
 
+mod fs;
+
 pub(crate) fn try_match(obj_ty: &Type, name: &str) -> Option<Result<Type, String>> {
+    if let Some(ty) = fs::try_match(obj_ty, name) {
+        return Some(Ok(ty));
+    }
     let ty = match (obj_ty, name) {
         // Date.now() — static, returns ms-since-epoch.
         (Type::Object("Date"), "now") => Type::Function(Vec::new(), Box::new(Type::Number)),
@@ -158,56 +159,6 @@ pub(crate) fn try_match(obj_ty: &Type, name: &str) -> Option<Result<Type, String
         (Type::Object("process_stdout") | Type::Object("process_stderr"), "write") => {
             Type::Function(vec![Type::String], Box::new(Type::Boolean))
         }
-        /* v0.3 #1 — fs module surface (Phase 2.0a substrate).
-         * Synchronous file I/O; throw on error is Phase 2.0b. */
-        (Type::Object("fs"), "readFileSync") => {
-            Type::Function(vec![Type::String], Box::new(Type::String))
-        }
-        (Type::Object("fs"), "writeFileSync" | "appendFileSync") => {
-            Type::Function(vec![Type::String, Type::String], Box::new(Type::Void))
-        }
-        (Type::Object("fs"), "unlinkSync" | "mkdirSync") => {
-            Type::Function(vec![Type::String], Box::new(Type::Void))
-        }
-        (Type::Object("fs"), "existsSync") => {
-            Type::Function(vec![Type::String], Box::new(Type::Boolean))
-        }
-        /* T-18.b (v0.5.0) — fs.readdirSync(path) returns
-         * Array<string> with one entry per child (`.` /
-         * `..` filtered, matching bun spec). */
-        (Type::Object("fs"), "readdirSync") => Type::Function(
-            vec![Type::String],
-            Box::new(Type::Array(Box::new(Type::String))),
-        ),
-        (Type::Object("fs_promises"), "readdir") => Type::Function(
-            vec![Type::String],
-            Box::new(Type::Promise(Box::new(Type::Array(Box::new(Type::String))))),
-        ),
-        /* T-18.a (v0.5.0) — `fs/promises` module. Each
-         * method calls the matching sync helper from
-         * `fs.<X>Sync` then wraps the result in
-         * Promise.resolve(...). MVP "synchronous-then-
-         * resolve" — real I/O suspension needs T-16
-         * state-machine async/await. Bun-parity:
-         * `import { readFile } from "fs/promises"; await
-         * readFile(p)` yields the file contents
-         * byte-identical with bun. */
-        (Type::Object("fs_promises"), "readFile") => Type::Function(
-            vec![Type::String],
-            Box::new(Type::Promise(Box::new(Type::String))),
-        ),
-        (Type::Object("fs_promises"), "writeFile" | "appendFile") => Type::Function(
-            vec![Type::String, Type::String],
-            Box::new(Type::Promise(Box::new(Type::Void))),
-        ),
-        (Type::Object("fs_promises"), "unlink" | "mkdir") => Type::Function(
-            vec![Type::String],
-            Box::new(Type::Promise(Box::new(Type::Void))),
-        ),
-        (Type::Object("fs_promises"), "exists") => Type::Function(
-            vec![Type::String],
-            Box::new(Type::Promise(Box::new(Type::Boolean))),
-        ),
         // String namespace static — `String.fromCharCode(n)`.
         // `fromCodePoint` is the Unicode-aware sibling; in
         // tr's byte-Str layout the two collapse for code

@@ -42,10 +42,23 @@ use crate::ast::{Ast, Expr, Stmt};
 /// initializations wait with it; any other walk splits only around
 /// functions.
 pub(in crate::modules) fn splits(ast: &Ast, lib_section: &[Stmt], inits_wait: bool) -> bool {
+    splits_keeping(ast, lib_section, inits_wait, |_| false)
+}
+
+/// [`splits`], with the class declarations `class_stays` accepts
+/// landing at the top level beside the functions.
+pub(in crate::modules) fn splits_keeping(
+    ast: &Ast,
+    lib_section: &[Stmt],
+    inits_wait: bool,
+    class_stays: impl Fn(&Stmt) -> bool,
+) -> bool {
     let waits = |d: &Stmt| inits_wait && (init_waits(ast, d) || bare_var(ast, d));
     let all = lib_section.iter().all(|s| match s {
         Stmt::ImportDecl { .. } | Stmt::AmbientDecl { .. } => true,
-        Stmt::ExportDecl { inner: Some(d), .. } => declares_no_value(d) || waits(d),
+        Stmt::ExportDecl { inner: Some(d), .. } => {
+            declares_no_value(d) || waits(d) || class_stays(d)
+        }
         Stmt::ExportDecl {
             default_expr: Some(e),
             ..
@@ -55,7 +68,8 @@ pub(in crate::modules) fn splits(ast: &Ast, lib_section: &[Stmt], inits_wait: bo
         }
         Stmt::ExportDecl { .. } => true,
         Stmt::LetDecl { .. } => waits(s),
-        Stmt::ClassDecl { .. } | Stmt::UsingDecl { .. } => false,
+        Stmt::ClassDecl { .. } => class_stays(s),
+        Stmt::UsingDecl { .. } => false,
         Stmt::Multi(_) if !crate::modules::inject_export::declares_nothing(ast, s) => false,
         other => declares_no_value(other) || !binds_var(other),
     });

@@ -100,9 +100,9 @@ pub(crate) fn synthesize_boxed_entries(
     ast: &Ast,
     call_retargets: &crate::ssa_lower::CallRetargets,
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
     fn_sigs: &mut crate::ssa::FnSigs,
-    fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
+    fn_sig_ids: &mut crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
     intr: &BoxedEntryIntrinsics,
     anon_stamp_pool: &crate::ssa_lower_anon_stamp::AnonStampPoolCell,
     class_name_to_tag: &HashMap<String, u32>,
@@ -228,7 +228,7 @@ pub(crate) mod void_entry;
 /// the twin and its adapter exist and the target has either.
 fn twin_reroute_of(
     ast: &Ast,
-    fn_table: &HashMap<String, FuncId>,
+    fn_table: &crate::ssa::id_hash::HashMap<String, FuncId>,
     entries: &HashMap<FuncId, (FuncId, ssa::SigId)>,
     t: &targets::BoxedEntryTarget,
     slots: &[SlotTest],
@@ -254,7 +254,7 @@ fn twin_reroute_of(
 /// and keeps refusing a receiver that does not fit.
 pub(crate) fn runs_any_receiver(
     ast: &Ast,
-    fn_table: &HashMap<String, FuncId>,
+    fn_table: &crate::ssa::id_hash::HashMap<String, FuncId>,
     (entries, rerouted): (&HashMap<FuncId, (FuncId, ssa::SigId)>, &HashSet<FuncId>),
     name: &str,
 ) -> bool {

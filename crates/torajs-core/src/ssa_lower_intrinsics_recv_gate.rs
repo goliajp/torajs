@@ -8,7 +8,7 @@
 //! (the 398-11 any-boundary family) grow here, not in the
 //! `any_substrate` declare (registered no-growth).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

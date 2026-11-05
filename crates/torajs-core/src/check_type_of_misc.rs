@@ -30,6 +30,7 @@
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type, is_known_builtin_global};
 use crate::check_type_ann::resolve_type_ann_full;
+use crate::check_type_of_call_generic_ident::context::type_of_ann;
 
 pub(crate) fn check_typeof(checker: &mut Checker, ast: &Ast, expr: ExprId) -> Result<Type, String> {
     // `typeof C` on a type-only class is a value use too (TS1361);
@@ -362,7 +363,7 @@ pub(crate) fn check_as(
     expr: ExprId,
     ty_ann: &str,
 ) -> Result<Type, String> {
-    let inner_ty = checker.type_of(ast, expr)?;
+    let inner_ty = type_of_ann(checker, ast, expr, ty_ann)?;
     if ty_ann == "__nonnull__" {
         return Ok(match inner_ty {
             Type::Nullable(inner, _) => (*inner).clone(),

@@ -239,7 +239,7 @@ fn names_compiler_minted(
         free.iter().any(|n| {
             n.starts_with("__")
                 && !super::is_es5_class_binding(n)
-                && !ast.is_dyn_init_guard_name(n)
+                && !crate::ast::desugar_generators_tdz_flag::class_flag::is_guard_name(ast, n)
                 && !(allow_supercall && (n.starts_with("__supercall__") || n == "__superbase__"))
         })
     };

@@ -14,7 +14,7 @@
 //! a body at depth `d` is roughly `BR_PRED_FACTOR^d` more expensive
 //! than the same body at depth 0 (modelling expected iteration count).
 
-use torajs_core::ssa::{BinOp, InstKind, Terminator};
+use torajs_core::ssa::{BinOp, InstKind, TargetFacts, Terminator};
 
 /// Cost units. Saturating `u32`. Numeric value is "abstract cycles" — the
 /// Apple Silicon M1 cycle estimate normalised so simple integer-ALU
@@ -105,8 +105,8 @@ const ALLOCA_COST: Cost = Cost::ZERO; // folded into frame prologue at codegen
 
 /// Static cost of executing one `InstKind` (excludes callee body for
 /// `Call`; the elaboration / inliner combines that separately based on
-/// estimated callee size).
-pub fn cost_of_kind(kind: &InstKind) -> Cost {
+/// estimated callee size) on `target`.
+pub fn cost_of_kind(kind: &InstKind, target: TargetFacts) -> Cost {
     match kind {
         // Integer ALU family. Mul / Div are pulled out because they
         // occupy different execution units with very different latency.
@@ -156,8 +156,9 @@ pub fn cost_of_kind(kind: &InstKind) -> Cost {
 
         // Cross-pipeline numeric casts.
         InstKind::SiToFp(_) | InstKind::FpToSi(_) => CAST_COST,
-        // fjcvtzs plus the sxtw that widens its W result
-        InstKind::FpToInt32(_) => CAST_COST.add(ALU_COST),
+        // fjcvtzs + sxtw; without FEAT_JSCVT, fcvtzs + cmn + b.vc + sxtw
+        InstKind::FpToInt32(_) if target.jscvt => CAST_COST.add(ALU_COST),
+        InstKind::FpToInt32(_) => CAST_COST.add(ALU_COST.mul(3)),
 
         // Bit-width zero-extends collapse to a `mov` on aarch64.
         InstKind::ZExtBoolToI64(_) | InstKind::ZExtI32ToI64(_) => ALU_COST,

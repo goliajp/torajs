@@ -152,6 +152,9 @@ pub(super) fn rename_class_artifacts(
     ast.class_expr_display_names
         .entry(new.to_string())
         .or_insert(display);
+    if ast.class_expr_inferred_names.contains(old) {
+        ast.class_expr_inferred_names.insert(new.to_string());
+    }
     migrate_name_keyed_tables(ast, &lib_section[decl_idx], old, new, delta);
     migrate_exprid_tables(ast, lib_expr_offset, old, new);
     rewrite_member_spellings(&mut lib_section[decl_idx], old, new);

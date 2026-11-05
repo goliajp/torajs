@@ -1,0 +1,19 @@
+transform stage close
+transform src close
+transform sink close
+transform callback bad chunk 2
+transform seen 10
+transform destroyed true true true
+sink src close
+sink sink close
+sink stage close
+sink callback sink full
+sink seen 10,20,30
+sink destroyed true true true
+source src close
+source stage close
+source sink close
+source callback source broke
+source seen 10,20,30
+source destroyed true true true
+all done

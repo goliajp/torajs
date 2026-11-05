@@ -11,6 +11,7 @@
 //! third value, and a caller that gets it gives up the narrow instead.
 
 use crate::ast::{Ast, Expr, Stmt};
+use crate::modules::load_builtin::is_process;
 
 use super::{Checker, Type};
 
@@ -122,9 +123,10 @@ impl Checker {
             }
             Expr::Member { obj, name } => {
                 name == "exit"
-                    && matches!(ast.get_expr(*obj), Expr::Ident(p) if p == "process")
-                    && self.scopes.iter().all(|s| !s.contains_key("process"))
-                    && !self.globals.contains_key("process")
+                    && matches!(ast.get_expr(*obj), Expr::Ident(p)
+                        if is_process(p)
+                            && self.scopes.iter().all(|s| !s.contains_key(p))
+                            && !self.globals.contains_key(p))
             }
             _ => false,
         }

@@ -166,7 +166,7 @@ fn accessor_in_chain(
 /// The walk's starting class and substitution: a generic-instantiation
 /// key seeds it from its own written arguments; a bare class name
 /// starts empty.
-fn seed_subst<'k>(ast: &Ast, cls_key: &'k str) -> Option<(&'k str, Subst)> {
+pub(crate) fn seed_subst<'k>(ast: &Ast, cls_key: &'k str) -> Option<(&'k str, Subst)> {
     let Some(i) = cls_key.find('<').filter(|_| cls_key.ends_with('>')) else {
         return Some((cls_key, Vec::new()));
     };

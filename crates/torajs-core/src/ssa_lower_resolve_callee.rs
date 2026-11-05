@@ -24,6 +24,7 @@
 //! sites need zero edits.
 
 use crate::ast::{Expr, ExprId};
+use crate::modules::load_builtin::is_process;
 use crate::ssa::FuncId;
 use crate::ssa_lower::LowerCtx;
 
@@ -98,7 +99,7 @@ impl<'a> LowerCtx<'a> {
                     };
                 }
                 /* v0.3 #1 — fs.<method>. */
-                let is_fs = matches!(self.ast.get_expr(*obj), Expr::Ident(n) if crate::modules::load_builtin::namespace_spelling(n) == "fs");
+                let is_fs = matches!(self.ast.get_expr(*obj), Expr::Ident(n) if crate::modules::load_builtin::builtin_namespace(n) == Some("fs"));
                 if is_fs {
                     return match name.as_str() {
                         "readFileSync" => self.intrinsics.fs_read_file_sync,
@@ -108,6 +109,10 @@ impl<'a> LowerCtx<'a> {
                         "unlinkSync" => self.intrinsics.fs_unlink_sync,
                         "mkdirSync" => self.intrinsics.fs_mkdir_sync,
                         "readdirSync" => self.intrinsics.fs_readdir_sync,
+                        "accessErrno" => self.fn_table[crate::ssa_lower_intrinsics_fs::ACCESS],
+                        "errnoCode" => self.fn_table[crate::ssa_lower_intrinsics_fs::ERRNO_CODE],
+                        "errnoText" => self.fn_table[crate::ssa_lower_intrinsics_fs::ERRNO_TEXT],
+                        "inspectStr" => self.fn_table[crate::ssa_lower_intrinsics_fs::INSPECT_STR],
                         other => panic!("ssa-lower: unknown fs method `{other}`"),
                     };
                 }
@@ -118,24 +123,21 @@ impl<'a> LowerCtx<'a> {
                     };
                 }
                 /* v0.3 #3 — process.<method>. */
-                let is_process =
-                    matches!(self.ast.get_expr(*obj), Expr::Ident(n) if n == "process");
-                if is_process {
+                if matches!(self.ast.get_expr(*obj), Expr::Ident(n) if is_process(n)) {
                     return match name.as_str() {
                         "exit" => self.intrinsics.process_exit,
                         "cwd" => self.intrinsics.process_cwd,
                         other => panic!("ssa-lower: unknown process method `{other}`"),
                     };
                 }
-                /* T-03 (v0.3.0) — process.{stdout, stderr}.write(s)
-                 * and process.stdin.read(). The receiver here is a
-                 * Member, not an Ident, so dispatch on the inner
-                 * Member shape. */
+                /* T-03 (v0.3.0) — process.{stdout, stderr}.write(s).
+                 * The receiver here is a Member, not an Ident, so
+                 * dispatch on the inner Member shape. */
                 if let Expr::Member {
                     obj: inner_obj,
                     name: inner_name,
                 } = self.ast.get_expr(*obj).clone()
-                    && matches!(self.ast.get_expr(inner_obj), Expr::Ident(n) if n == "process")
+                    && matches!(self.ast.get_expr(inner_obj), Expr::Ident(n) if is_process(n))
                 {
                     return match (inner_name.as_str(), name.as_str()) {
                         ("stdout", "write") => self.intrinsics.process_stdout_write,

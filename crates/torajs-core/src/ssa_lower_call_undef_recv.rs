@@ -53,6 +53,16 @@ pub(crate) fn arm(ctx: &mut LowerCtx<'_>, callee: ExprId, args: &[ExprId]) {
     if matches!(ctx.expr_types.get(&obj), Some(crate::check::Type::Any)) {
         return;
     }
+    // A host stand-in (`process.stderr`, `fs`) is never a slot's cell
+    // and has no value to lower: its calls resolve by name. A field
+    // census answer for a user object's member of the same name
+    // (`r.stderr`) must not reach it.
+    if matches!(
+        ctx.expr_types.get(&obj),
+        Some(crate::check::Type::Object(_))
+    ) {
+        return;
+    }
     // A str receiver spells its absent value differently — NULL, or
     // an immortal str block whose text is "undefined" — so the generic
     // cell test above cannot see it, and without this arm

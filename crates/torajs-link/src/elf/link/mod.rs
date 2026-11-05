@@ -26,6 +26,7 @@ use crate::elf::write::image::{ElfImage, ElfImageError, Segment, TlsTemplate, wr
 use crate::elf::write::symtab::ElfSym;
 use crate::format::Elf64;
 use crate::isa_arm64::PageOff12Misaligned;
+use crate::isa_relocs::{ForeignReloc, check_relocs};
 use crate::link_config::LinkConfig;
 use crate::member_record::{MemberObject, RelocKind, SectionKind};
 use crate::resolve::SymLookup;
@@ -48,6 +49,9 @@ pub enum ElfLinkError {
         member: String,
         machine: ElfMachine,
     },
+    /// A user function compiled for an instruction set other than the
+    /// executable's.
+    ForeignReloc(ForeignReloc),
     /// Names nothing defines, sorted.
     Unresolved(Vec<String>),
     /// A reached section the link does not place (debug info, unwind
@@ -99,6 +103,7 @@ impl std::fmt::Display for ElfLinkError {
 /// Link `cfg` into the bytes of an `ET_EXEC`, with the shapes the
 /// elide proves the program cannot need left out.
 pub fn link_elf(mut cfg: LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
+    check_relocs(cfg.isa(), &cfg.funcs).map_err(ElfLinkError::ForeignReloc)?;
     let machine = cfg.format.machine;
     let image = Image::parse(&cfg.image).map_err(ElfLinkError::Image)?;
     let pool = Pool::read(&image, machine)?;

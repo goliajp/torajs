@@ -1,7 +1,7 @@
 //! A heap field read by name: the answer kept as the field's own cell
 //! when it is one, so that it keeps its identity.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, IPred, InstKind, Module, Operand, Terminator, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};

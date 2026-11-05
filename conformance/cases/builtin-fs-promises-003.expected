@@ -1,0 +1,10 @@
+alias hello
+member hello true
+named hello
+namespace hello
+namespace dir true
+any hello
+then any hello
+exists any true
+unlink any undefined
+false

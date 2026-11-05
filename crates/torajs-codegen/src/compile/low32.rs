@@ -1,7 +1,7 @@
 //! Low-half demand: which int32 values never have their upper half
 //! read, and the instructions that then shrink.
 //!
-//! `FpToInt32` writes ToInt32 into Wd (upper half zeroed) and then
+//! `FpToInt32` writes ToInt32 into the low half of Xd and then
 //! sign-extends, so the i64 holds the int32. The SXTW is dead when
 //! every use reads only the low 32 bits:
 //!

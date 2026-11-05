@@ -12,10 +12,12 @@
 //! - `process.argv → string[]` — populated by `__torajs_argv_init`
 //!   at the compiled `main` entry
 //! - `process.platform → string` — static `"darwin"` / `"linux"` / etc.
+//! - `process.env` as an object — every variable as `NAME, VALUE`
+//!   pairs, which the object injected around `process` fills itself from
 //! - `process.stdout.write(str)` — libc `printf` (shared stdio buffer)
-//! - `process.stderr.write(str)` — libc `write(2)` direct to fd 2
+//! - `process.stderr.write(str)` — the `write(2)` syscall, direct to fd 2
 //!
-//! All 8 fns are thin wrappers (per-fn body ≤ 20 LOC), kept in one
+//! The fns are thin wrappers (per-fn body ≤ 20 LOC), kept in one
 //! file as a thin-interface fn group rather than one file per fn.
 //!
 //! ## Buffering
@@ -27,13 +29,9 @@
 
 mod os_str;
 
-use core::ffi::{c_char, c_void};
+use core::ffi::c_char;
 use core::sync::atomic::{AtomicI32, AtomicPtr, Ordering};
 use os_str::{alloc_str, alloc_str_from_cstr};
-#[cfg(target_os = "macos")]
-use torajs_syscall::sysno::O_RDONLY;
-#[cfg(target_os = "macos")]
-use torajs_syscall::{close, fcntl_getpath, open};
 
 const STR_HDR_SIZE: usize = torajs_abi::str::STR_HDR_SIZE;
 const STR_LEN_OFF: usize = torajs_abi::str::STR_LEN_OFF;
@@ -41,8 +39,6 @@ const STDERR_FILENO: i32 = 2;
 const PATH_MAX_LEN: usize = 4096;
 
 unsafe extern "C" {
-    fn strlen(s: *const c_char) -> usize;
-    fn write(fd: i32, buf: *const c_void, n: usize) -> isize;
     // v0.7-A3 Step 14-b — 0-libc buffered stdout writer. Replaces
     // libc `printf` + `fflush(NULL)` on the process.stdout.write
     // path. __torajs_io_flush drains torajs-io's process-global
@@ -179,42 +175,16 @@ pub unsafe extern "C" fn __torajs_process_exit(code: i64) -> ! {
     torajs_syscall::exit(code as i32)
 }
 
-/// `process.cwd()` → fresh Str. Empty Str on failure. Walks the
-/// orthodox `open(".") + fcntl(F_GETPATH) + close` recipe, identical
-/// to the libc `getcwd(3)` impl on darwin — XNU has no `getcwd`
-/// syscall, so this is the path libc itself walks.
+/// `process.cwd()` → fresh Str. Empty Str on failure.
 ///
 /// # Safety
 /// Takes no pointer arguments; the torajs-str pool must be usable.
-#[cfg(target_os = "macos")]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_process_cwd() -> *mut u8 {
     let mut buf = [0u8; PATH_MAX_LEN];
-    let fd = match unsafe { open(c".".as_ptr().cast(), O_RDONLY) } {
-        Ok(fd) => fd,
-        Err(_) => return unsafe { __torajs_str_alloc_pooled(0) },
-    };
-    if unsafe { fcntl_getpath(fd, &mut buf) }.is_err() {
-        let _ = close(fd);
-        return unsafe { __torajs_str_alloc_pooled(0) };
-    }
-    let _ = close(fd);
-    let nul = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
-    unsafe { alloc_str(&buf[..nul]) }
-}
-
-/// `process.cwd()` → fresh Str. Empty Str on failure. Linux has a
-/// `getcwd` syscall; its length counts the trailing NUL.
-///
-/// # Safety
-/// Takes no pointer arguments; the torajs-str pool must be usable.
-#[cfg(target_os = "linux")]
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_process_cwd() -> *mut u8 {
-    let mut buf = [0u8; PATH_MAX_LEN];
-    match unsafe { torajs_syscall::getcwd(&mut buf) } {
-        Ok(n) if n > 0 => unsafe { alloc_str(&buf[..n - 1]) },
-        _ => unsafe { __torajs_str_alloc_pooled(0) },
+    match torajs_syscall::cwd(&mut buf) {
+        Ok(n) => unsafe { alloc_str(&buf[..n]) },
+        Err(_) => unsafe { __torajs_str_alloc_pooled(0) },
     }
 }
 
@@ -289,6 +259,60 @@ pub unsafe extern "C" fn __torajs_process_getenv(name_str: *const u8) -> *mut u8
     }
 }
 
+/// The `NAME=VALUE` entries of the captured `envp` block, split at the
+/// first `=`; an entry without one names nothing and is skipped. Empty
+/// before `__torajs_argv_init` ran or when the entry passed no block.
+struct EnvEntries {
+    next: *const *const u8,
+}
+
+impl EnvEntries {
+    fn new() -> EnvEntries {
+        EnvEntries {
+            next: ENVP.load(Ordering::Acquire) as *const *const u8,
+        }
+    }
+}
+
+impl Iterator for EnvEntries {
+    type Item = (&'static [u8], &'static [u8]);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            if self.next.is_null() {
+                return None;
+            }
+            let entry: *const u8 = unsafe { *self.next };
+            if entry.is_null() {
+                self.next = core::ptr::null();
+                return None;
+            }
+            self.next = unsafe { self.next.add(1) };
+            // the block outlives the process, and each entry is NUL-terminated
+            let bytes = unsafe { core::ffi::CStr::from_ptr(entry.cast()) }.to_bytes();
+            if let Some(eq) = bytes.iter().position(|b| *b == b'=') {
+                return Some((&bytes[..eq], &bytes[eq + 1..]));
+            }
+        }
+    }
+}
+
+/// `process.env` as an object: every variable as a fresh `Array<Str>`
+/// of `NAME, VALUE` pairs, flat, in the order of the block.
+///
+/// # Safety
+/// Takes no pointer arguments; the torajs-str pool and the array
+/// runtime must be usable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_process_env_pairs() -> *mut u8 {
+    let mut out = unsafe { __torajs_arr_alloc(0) };
+    for (name, value) in EnvEntries::new() {
+        out = unsafe { __torajs_arr_push(out, alloc_str(name) as i64) };
+        out = unsafe { __torajs_arr_push(out, alloc_str(value) as i64) };
+    }
+    out
+}
+
 /// Runtime-internal raw env lookup (torajs-date's TZ probe): `name`
 /// is bare bytes, NOT a tr Str. Returns a BORROWED pointer into the
 /// envp block (lives for the process) and writes the value length
@@ -317,21 +341,13 @@ pub unsafe extern "C" fn __torajs_env_lookup_raw(
     }
 }
 
-/// `process.platform` → static-cfg string.
+/// `process.platform`, the host's name for its OS.
 ///
 /// # Safety
 /// Takes no pointer arguments; the torajs-str pool must be usable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_process_platform() -> *mut u8 {
-    #[cfg(target_os = "macos")]
-    let p: &[u8] = b"darwin";
-    #[cfg(target_os = "linux")]
-    let p: &[u8] = b"linux";
-    #[cfg(target_os = "windows")]
-    let p: &[u8] = b"win32";
-    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
-    let p: &[u8] = b"unknown";
-    unsafe { alloc_str(p) }
+    unsafe { alloc_str(torajs_syscall::PLATFORM.as_bytes()) }
 }
 
 /// `argc` and `argv` captured at the compiled `main` entry. Written
@@ -408,8 +424,8 @@ pub unsafe extern "C" fn __torajs_process_stdout_write(s: *const u8) -> bool {
     true
 }
 
-/// `process.stderr.write(s)` → bool. Via libc write(2) (direct to
-/// fd 2). fflush(NULL) before the write drains the stdio stdout
+/// `process.stderr.write(s)` → bool. Via the write(2) syscall (direct
+/// to fd 2). Flushing torajs-io before the write drains the stdout
 /// buffer so combined `2>&1` redirection preserves caller-order
 /// interleaving with `console.log`. Panics on short write /
 /// EBADF / EPIPE.
@@ -427,23 +443,55 @@ pub unsafe extern "C" fn __torajs_process_stderr_write(s: *const u8) -> bool {
     if dlen == 0 {
         return true;
     }
-    let d = unsafe { str_data(s) };
-    let mut p = d as *const c_void;
-    let mut n = dlen;
-    while n > 0 {
-        let written = unsafe { write(STDERR_FILENO, p, n) };
-        if written <= 0 {
-            unsafe {
+    let mut rest = unsafe { core::slice::from_raw_parts(str_data(s), dlen) };
+    while !rest.is_empty() {
+        let w = match unsafe { torajs_syscall::safe::write(STDERR_FILENO, rest) } {
+            Ok(w) if w > 0 => w,
+            _ => unsafe {
                 __torajs_panic(
                     c"not yet supported: process.stderr.write short write"
                         .as_ptr()
                         .cast(),
                 )
-            };
-        }
-        let w = written as usize;
-        p = unsafe { (p as *const u8).add(w) as *const c_void };
-        n -= w;
+            },
+        };
+        rest = &rest[w..];
     }
     true
+}
+
+// declared after every entry above so their source lines, which the
+// panic locations in their data spell, read the same with or without
+// the `os` kernels
+mod os;
+
+// the `child_process` kernels, after `os` for the same reason
+mod child;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn env_entries_split_at_the_first_equals_and_skip_bare_names() {
+        let block: [*const u8; 5] = [
+            c"HOME=/home/u".as_ptr().cast(),
+            c"BARE".as_ptr().cast(),
+            c"EMPTY=".as_ptr().cast(),
+            c"EQ=a=b".as_ptr().cast(),
+            core::ptr::null(),
+        ];
+        ENVP.store(block.as_ptr() as *mut *mut c_char, Ordering::Release);
+        let got: Vec<_> = EnvEntries::new().collect();
+        ENVP.store(core::ptr::null_mut(), Ordering::Release);
+        assert_eq!(
+            got,
+            [
+                (&b"HOME"[..], &b"/home/u"[..]),
+                (&b"EMPTY"[..], &b""[..]),
+                (&b"EQ"[..], &b"a=b"[..]),
+            ]
+        );
+        assert_eq!(EnvEntries::new().count(), 0);
+    }
 }

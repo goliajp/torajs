@@ -7,7 +7,7 @@
 mod chain;
 pub(crate) use chain::{
     accessor_getter_in_chain, accessor_setter_in_chain, declared_setter_in_chain, getter_may_run,
-    parent_subst,
+    parent_subst, seed_subst,
 };
 
 use std::collections::HashMap;

@@ -13,24 +13,15 @@
 //! names the spec deliberately does *not* define and expect
 //! `undefined` back.
 //!
-//! The split against `check_type_of_ident`'s `NS_OBJECT_IDENTS` is
-//! deliberate: that table also carries tr's own handles for the host
-//! surface (`Bun` / `process` / `fs` / `fs_promises`). Those stay a
+//! Which globals are such objects is a column of
+//! [`crate::globals_table`]. The namespace objects tr types for the
+//! host surface (`Bun` / `process` / `fs` / `fs_promises`) are
+//! deliberately not among them. Those stay a
 //! loud compile reject, because a miss there is a hole in *our*
 //! modeling rather than a genuine absence, and the sweep's
 //! `incompatible` bucket is where we find those holes. Going lenient
 //! on them would convert a legible gap into a runtime
 //! `undefined is not a function`.
-
-/// The ECMAScript-defined subset of `check_type_of_ident`'s
-/// `NS_OBJECT_IDENTS` — the 21 entries that name a global the spec
-/// itself defines, minus the four host handles. Keep the two lists in
-/// step: a new spec global added there belongs here too.
-const ECMA_GLOBAL_OBJECTS: [&str; 21] = [
-    "console", "Math", "Object", "Number", "String", "Boolean", "JSON", "Array", "Reflect", "Date",
-    "WeakRef", "WeakMap", "WeakSet", "Map", "Set", "Symbol", "BigInt", "Promise", "RegExp",
-    "Function", "Iterator",
-];
 
 /// Whether a `Type::Object(tag)` receiver answers `undefined` for an
 /// unmodeled member rather than rejecting the program.
@@ -42,7 +33,7 @@ pub(crate) fn answers_undefined(tag: &str) -> bool {
 /// namespace ident as a `String` can build the `Type::Object(tag)` the
 /// member predicates key on.
 pub(crate) fn ecma_global_tag(name: &str) -> Option<&'static str> {
-    ECMA_GLOBAL_OBJECTS.iter().copied().find(|&g| g == name)
+    crate::globals_table::open_object(name)
 }
 
 /// Whether `<global>.<name>` reads a member tr does not model — the

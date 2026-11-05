@@ -49,7 +49,9 @@ pub(crate) fn escapes(
     region: &HashSet<BlockId>,
     cells: &HashSet<ValueId>,
 ) -> bool {
-    let mut own: HashSet<ValueId> = HashSet::default();
+    let insts = (region.iter()).map(|b| func.blocks[b.0 as usize].insts.len());
+    let mut own: HashSet<ValueId> =
+        HashSet::with_capacity_and_hasher(insts.sum(), Default::default());
     for b in region {
         for inst in &func.blocks[b.0 as usize].insts {
             own.extend(inst.result.filter(|r| !cells.contains(r)));
@@ -58,7 +60,19 @@ pub(crate) fn escapes(
     func.blocks
         .iter()
         .filter(|b| !region.contains(&b.id))
-        .any(|b| !reads(b, &own).is_empty())
+        .any(|b| reads_any(b, &own))
+}
+
+/// Whether the block reads a member of `of`.
+fn reads_any(block: &Block, of: &HashSet<ValueId>) -> bool {
+    if term_operand_value(&block.term).is_some_and(|v| of.contains(&v)) {
+        return true;
+    }
+    block.insts.iter().any(|inst| {
+        let mut hit = false;
+        visit_value_operands(&inst.kind, |v| hit = hit || of.contains(&v));
+        hit
+    })
 }
 
 /// The members of `of` the block reads.

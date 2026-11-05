@@ -11,20 +11,27 @@
 //! hierarchy; each subclass gated on reference/implied/runtime-thrown
 //! minus user-shadowing).
 //!
-//! Four siblings carry the pieces that would push this file past
-//! the 500-line limit: `inject_builtin_classes_build` (the root
+//! Four child modules carry the pieces that would push this file past
+//! the 500-line limit: `build` (the root
 //! `class Error` and the NativeError subclass shape, plus the two
 //! expression mints their ctors share),
-//! `inject_builtin_classes_cause` (§20.5.8.1, the `options` /
-//! `cause` face every ctor accepts), `inject_builtin_classes_data`
+//! `cause` (§20.5.8.1, the `options` /
+//! `cause` face every ctor accepts), `data`
 //! (§20.5.7 / §20.5.8, the subclasses whose ctors carry own data
-//! params ahead of `message`) and `inject_builtin_classes_message`
+//! params ahead of `message`) and `message`
 //! (§20.5.1.1 step 3, the root ctor's message coercion +
 //! own-absence install).
 
-use super::inject_builtin_classes_build::{build_error_class, build_error_subclass};
-use super::inject_builtin_classes_reach::instance_shape_observable;
+mod build;
+mod cause;
+mod data;
+mod message;
+mod reach;
+
 use super::{Ast, Expr, Stmt};
+pub(crate) use build::names_error_class;
+use build::{DATA_SUBCLASSES, ERROR_SUBCLASSES, build_error_class, build_error_subclass};
+use reach::instance_shape_observable;
 
 /// P4.6 / P7.1 — inject built-in class declarations for `Error` and
 /// its four standard subclasses (`TypeError` / `RangeError` /
@@ -92,22 +99,6 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
     if user_declares_top_level(ast, "Error") {
         return;
     }
-
-    // The standard NativeError subclasses (spec §20.5.5). The two
-    // data-carrying subclasses whose ctors do NOT share the (message)
-    // shape — AggregateError (errors, message) §20.5.7 and
-    // SuppressedError (error, suppressed, message) §20.5.8 — ride
-    // `build_error_data_subclass` below instead (rotation 234; the
-    // RFC 20260718 boundary that excluded them was about THIS array's
-    // one-shape builder, not about the classes).
-    const ERROR_SUBCLASSES: [&str; 6] = [
-        "TypeError",
-        "RangeError",
-        "SyntaxError",
-        "ReferenceError",
-        "EvalError",
-        "URIError",
-    ];
 
     // A name is "referenced" if it appears as a bare Ident, a
     // `new <N>(...)`, a `.<N>` member, or an `extends <N>` parent.
@@ -222,15 +213,9 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
         })
         .collect();
 
-    // The data-carrying subclasses (§20.5.7 / §20.5.8): own params
-    // land as own `any` fields ahead of the shared optional message.
-    // Reference-gated, plus AggregateError's one implication above —
-    // no runtime helper THROWS either of these, but `Promise.any`
-    // builds one.
-    const DATA_SUBCLASSES: [(&str, &[&str]); 2] = [
-        ("AggregateError", &["errors"]),
-        ("SuppressedError", &["error", "suppressed"]),
-    ];
+    // The data-carrying subclasses (DATA_SUBCLASSES): reference-gated,
+    // plus AggregateError's one implication above — no runtime helper
+    // THROWS either of these, but `Promise.any` builds one.
     let want_data: Vec<(&str, &[&str])> = DATA_SUBCLASSES
         .iter()
         .copied()
@@ -260,16 +245,12 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
         ast.injected_error_classes.insert((*n).to_string());
     }
     for (n, data_params) in &want_data {
-        injected.push(
-            super::inject_builtin_classes_data::build_error_data_subclass(ast, n, data_params),
-        );
+        injected.push(data::build_error_data_subclass(ast, n, data_params));
         // §20.5.8 — SuppressedError's ctor length is 3 despite the
         // all-optional params (RFC 20260809 B6 residual); the
         // override statement runs after its class decl.
         if *n == "SuppressedError" {
-            injected.push(super::inject_builtin_classes_data::build_length_override(
-                ast, n, 3.0,
-            ));
+            injected.push(data::build_length_override(ast, n, 3.0));
         }
         ast.injected_error_classes.insert((*n).to_string());
     }

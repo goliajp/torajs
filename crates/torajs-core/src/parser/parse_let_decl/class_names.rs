@@ -68,9 +68,6 @@ impl Parser<'_> {
         if !synth.starts_with("__ClassExpr_") {
             return;
         }
-        self.ast
-            .class_expr_display_names
-            .entry(synth)
-            .or_insert_with(|| name.to_string());
+        self.ast.name_class_expr(synth, name);
     }
 }
