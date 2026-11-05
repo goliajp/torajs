@@ -140,6 +140,7 @@ mod iter_any_string;
 mod iter_concat;
 mod iter_dstr_rest;
 mod iter_dstr_step;
+mod iter_flat_map;
 mod iter_from;
 mod iter_helper;
 mod iter_helper_eager;

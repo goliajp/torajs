@@ -274,7 +274,7 @@ unsafe fn iter_helper_step_inner(ptr: *mut c_void, out: *mut AnyValue) -> i64 {
         // §27.1.4.5 flatMap — the double loop (inner drain + outer
         // step + flatten) lives with GetIteratorFlattenable.
         if kind == ITER_HELPER_FLAT_MAP {
-            return crate::iter_from::iter_flat_map_step(ptr, out);
+            return crate::iter_flat_map::iter_flat_map_step(ptr, out);
         }
         if kind == crate::regexp_protocol::REGEXP_STRING_ITER_KIND {
             return crate::regexp_protocol::regexp_string_iter_step(ptr, out);
