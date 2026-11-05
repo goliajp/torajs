@@ -1,8 +1,6 @@
 //! The BFS loop's worklist steps: [`seed_requests`] fills it with the
 //! roots, [`pop_next`] picks the request to walk, [`load_lib_section`]
-//! reads and parses the module it names into the shared arena. Split
-//! from `modules.rs` (file budget) when the walk-order rule and the
-//! per-module early-error check landed (rotation 630).
+//! reads and parses the module it names into the shared arena.
 
 use crate::ast::{self, Ast, Stmt};
 use crate::lexer;
@@ -221,7 +219,7 @@ pub(super) fn load_lib_section(
     })?;
     let lib_expr_offset = ast.exprs.len();
     let text = text::Placed::new(ast, &src_text, &mut tokens, is_file);
-    // Knife D — snapshot the name-keyed class tables around the lib's
+    // snapshot the name-keyed class tables around the lib's
     // parse: the diff tells the census which rows THIS file wrote, so
     // a class rename can split rows that a same-named entry class
     // merged into (see `class_rename`'s module doc).
@@ -256,6 +254,8 @@ pub(super) fn load_lib_section(
         .map(Path::to_path_buf)
         .unwrap_or_else(|| base_dir.to_path_buf());
     let lib_section: Vec<Stmt> = ast.stmts.drain(lib_offset..).collect();
+    // a class expression's own name, out of reach of the census renames
+    ast::rewrite_class_expr_self_names_in(ast, &lib_section);
     // §16.2.1.5 CreateImportBinding — the library's writes to its own
     // import bindings are runtime TypeErrors like the entry's; judged
     // on the library's own arena range while its spellings are still

@@ -51,6 +51,7 @@
 //! statement that can run. A switch CaseBlock's own bindings are
 //! settled by `switch_tdz_flag`.
 
+use super::class_globals_shadow_decls::is_class_expr_synth;
 use super::desugar_generators_tdz_flag::{
     Site, collect_sites_expr, collect_sites_stmt, rewrite_sites,
 };
@@ -87,57 +88,23 @@ fn flag_list(ast: &mut Ast, stmts: &mut Vec<Stmt>, counter: &mut usize) {
     let mut decls: Vec<(usize, String)> = Vec::new();
     let mut heads: Vec<(usize, String)> = Vec::new();
     for j in 0..paths.len() {
-        // A class declaration's binding is created with the scope and
-        // initialized by the declaration exactly like a `let`
-        // (§8.1.1.1 step 4; §16.1.7 step 16); it has no initializer
-        // expression of its own to scan.
-        let (name, init) = match at(stmts, &paths[j]) {
-            Stmt::LetDecl { name, init, .. } if ast.var_without_dead_zone(name, *init) => continue,
-            Stmt::LetDecl {
-                name,
-                init,
-                is_var: false,
-                ..
-            } => (name, Some(*init)),
-            Stmt::ClassDecl { name, .. } => (name, None),
-            _ => continue,
+        let Some((name, init, own_scope)) = binding_of(ast, at(stmts, &paths[j])) else {
+            continue;
         };
         // A minted name is initialized before anything reads it —
         // except the entry's own `export default` binding
         // (`__nsdefault_entry`): the entry's namespace names it from
         // the program's head, and a closure reading `ns.default`
         // (rewritten to the binding) before the export runs is in
-        // its dead zone like any user `const`.
-        if name.starts_with("__") && !name.starts_with("__nsdefault_") {
+        // its dead zone like any user `const`. A class expression's
+        // synth is read from its own heritage.
+        if name.starts_with("__")
+            && !name.starts_with("__nsdefault_")
+            && !is_class_expr_synth(&name)
+        {
             continue;
         }
-        let name = name.clone();
-        let mut sites: Vec<Site> = Vec::new();
-        let mut first = j;
-        for i in 0..j {
-            let mut here = Vec::new();
-            collect_sites_stmt(ast, at(stmts, &paths[i]), &name, false, false, &mut here);
-            if !here.is_empty() && !inert[i..=j].iter().all(|b| *b) {
-                first = first.min(i);
-                sites.extend(here);
-            }
-        }
-        if let Some(init) = init {
-            let mut here = Vec::new();
-            collect_sites_expr(ast, init, &name, false, false, &mut here);
-            if !here.is_empty() && !inert[j] {
-                sites.extend(here);
-            }
-        }
-        let reach = reachable_fns(ast, stmts, &paths, j, init);
-        for g in reach {
-            let mut here = Vec::new();
-            collect_sites_stmt(ast, at(stmts, &paths[g]), &name, false, true, &mut here);
-            if !here.is_empty() {
-                sites.extend(here);
-                first = first.min(first_runnable(stmts, &paths));
-            }
-        }
+        let (sites, first) = collect_sites(ast, stmts, &paths, &inert, j, (&name, init, own_scope));
         if sites.is_empty() {
             continue;
         }
@@ -168,6 +135,96 @@ fn flag_list(ast: &mut Ast, stmts: &mut Vec<Stmt>, counter: &mut usize) {
         descend(ast, s, counter);
     }
     splice_class_multis(stmts);
+}
+
+/// The binding a list statement creates and the expression evaluated
+/// while it is dead, or `None` for a statement this pass leaves alone.
+/// `own_scope` marks a named class expression whose heritage reads its
+/// own name.
+fn binding_of(ast: &Ast, s: &Stmt) -> Option<(String, Option<ExprId>, bool)> {
+    // A class declaration's binding is created with the scope and
+    // initialized by the declaration exactly like a `let`
+    // (§8.1.1.1 step 4; §16.1.7 step 16). What it evaluates while
+    // the binding is dead is its heritage (§15.7.14 steps 3-8),
+    // which a named class expression evaluates with its own name
+    // bound: until the self-name pass renames them, its heritage
+    // spells reads of that binding with the source's name. That name
+    // is bound in the class scope alone: a statement ahead of the
+    // class, or a function the heritage calls, reading the same name
+    // reads the outer binding, so only the heritage is scanned.
+    let (name, init, own_scope) = match s {
+        Stmt::LetDecl { name, init, .. } if ast.var_without_dead_zone(name, *init) => return None,
+        Stmt::LetDecl {
+            name,
+            init,
+            is_var: false,
+            ..
+        } => (name.clone(), Some(*init), false),
+        Stmt::ClassDecl { name, parent, .. } => match ast.class_own_display_name(name) {
+            Some(own) if is_class_expr_synth(name) => {
+                let spelled = parent.is_some_and(|p| {
+                    let mut here = Vec::new();
+                    collect_sites_expr(ast, p, own, false, false, &mut here);
+                    !here.is_empty()
+                });
+                (
+                    if spelled { own } else { name }.to_string(),
+                    *parent,
+                    spelled,
+                )
+            }
+            _ => (name.clone(), *parent, false),
+        },
+        _ => return None,
+    };
+    Some((name, init, own_scope))
+}
+
+/// The risky reads of `name`, declared at flat index `j`, and the index
+/// ahead of which its flag is declared: closures written ahead of the
+/// declaration, its own initializer, and the hoisted functions a call
+/// before it can reach.
+fn collect_sites(
+    ast: &Ast,
+    stmts: &[Stmt],
+    paths: &[Vec<usize>],
+    inert: &[bool],
+    j: usize,
+    (name, init, own_scope): (&str, Option<ExprId>, bool),
+) -> (Vec<Site>, usize) {
+    let mut sites: Vec<Site> = Vec::new();
+    let mut first = j;
+    if !own_scope {
+        for i in 0..j {
+            let mut here = Vec::new();
+            collect_sites_stmt(ast, at(stmts, &paths[i]), name, false, false, &mut here);
+            if !here.is_empty() && !inert[i..=j].iter().all(|b| *b) {
+                first = first.min(i);
+                sites.extend(here);
+            }
+        }
+    }
+    if let Some(init) = init {
+        let mut here = Vec::new();
+        collect_sites_expr(ast, init, name, false, false, &mut here);
+        if !here.is_empty() && !inert[j] {
+            sites.extend(here);
+        }
+    }
+    let reach = if own_scope {
+        Vec::new()
+    } else {
+        reachable_fns(ast, stmts, paths, j, init)
+    };
+    for g in reach {
+        let mut here = Vec::new();
+        collect_sites_stmt(ast, at(stmts, &paths[g]), name, false, true, &mut here);
+        if !here.is_empty() {
+            sites.extend(here);
+            first = first.min(first_runnable(stmts, paths));
+        }
+    }
+    (sites, first)
 }
 
 /// A `Multi` this pass wrapped around a class declaration is spliced

@@ -156,18 +156,18 @@ fn rewrite_decided_expr(ast: &mut Ast, eid: ExprId, marks: &HashSet<ExprId>) {
     match shape {
         Decided::Read => {
             let name = ident_name(ast, eid);
-            let call = tdz_throw_iife(ast, &name, None);
+            let call = tdz_throw_iife(ast, &name, None, "any");
             ast.exprs[eid.0 as usize] = call;
         }
         Decided::Write { target, value } => {
             rewrite_decided_expr(ast, value, marks);
             let name = ident_name(ast, target);
-            let call = tdz_throw_iife(ast, &name, Some(value));
+            let call = tdz_throw_iife(ast, &name, Some(value), "any");
             ast.exprs[eid.0 as usize] = call;
         }
         Decided::Incr { target } => {
             let name = ident_name(ast, target);
-            let call = tdz_throw_iife(ast, &name, None);
+            let call = tdz_throw_iife(ast, &name, None, "any");
             ast.exprs[eid.0 as usize] = call;
         }
         Decided::Arrow(body) => {

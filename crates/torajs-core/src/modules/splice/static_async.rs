@@ -71,7 +71,7 @@ pub(super) fn split_evaluation(
             Some(p) => sections.remove(p).unwrap_or_default(),
             None => std::mem::take(&mut ast.stmts),
         };
-        let (mut kept, run) = body::split(ast, stmts);
+        let (mut kept, run) = body::split(ast, stmts, k);
         kept.push(helper::run_fn(ast, k, n.tla, run));
         kept.push(helper::arm(ast, k));
         match &n.path {

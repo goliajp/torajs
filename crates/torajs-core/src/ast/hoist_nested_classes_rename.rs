@@ -6,9 +6,11 @@
 //! arena borrow never overlaps the recursion.
 
 mod class_bodies;
+mod frames;
 
 use super::*;
 use class_bodies::rename_in_bodies;
+use frames::{rename_in_arrow, rename_in_fn};
 
 /// Whether a class about to be hoisted under `old_name` must take
 /// the collision rename. Collision domain: everything visible at top
@@ -69,6 +71,9 @@ pub(super) fn apply_collision_rename(
         .unwrap_or_else(|| old_name.to_string());
     ast.class_expr_display_names
         .insert(new_name.clone(), display);
+    if ast.class_expr_inferred_names.contains(old_name) {
+        ast.class_expr_inferred_names.insert(new_name.clone());
+    }
     // The declaration text (`String(C)`, §20.2.3.5) is keyed
     // by name too; a renamed class answered "" for it. The
     // span stays under the old name as well: a program with
@@ -216,7 +221,7 @@ fn rename_in_stmt(ast: &mut Ast, s: &mut Stmt, old: &str, new: &str) {
                 rename_in_stmts(ast, fb, old, new);
             }
         }
-        Stmt::FnDecl { body, .. } => rename_in_stmts(ast, body, old, new),
+        Stmt::FnDecl { params, body, .. } => rename_in_fn(ast, params, body, old, new),
         Stmt::ClassDecl {
             name,
             parent,
@@ -395,15 +400,6 @@ fn rename_in_expr(ast: &mut Ast, eid: ExprId, old: &str, new: &str) {
                 rename_in_expr(ast, e, old, new);
             }
         }
-        Kids::Arrow => {
-            let mut body = match &mut ast.exprs[eid.0 as usize] {
-                Expr::ArrowFn { body, .. } => std::mem::take(body),
-                _ => unreachable!(),
-            };
-            rename_in_stmts(ast, &mut body, old, new);
-            if let Expr::ArrowFn { body: b, .. } = &mut ast.exprs[eid.0 as usize] {
-                *b = body;
-            }
-        }
+        Kids::Arrow => rename_in_arrow(ast, eid, old, new),
     }
 }

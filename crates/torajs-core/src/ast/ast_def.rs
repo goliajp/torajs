@@ -358,9 +358,14 @@ pub struct Ast {
     /// parser at `let D = class {}` bindings and destructuring
     /// defaults. `synthesize_class_globals` uses it as the `.name`
     /// field of the class value global. A named class expression
-    /// (`class Inner {}`) parses under its own name and never
-    /// enters this map (§15.5.5: the self-name wins).
+    /// (`class Inner {}`) records its own name here first, so a later
+    /// binding never overrides it (§15.5.5: the self-name wins).
     pub class_expr_display_names: std::collections::HashMap<String, String>,
+    /// The synth names whose display name came from NamedEvaluation:
+    /// the class is anonymous, and the name is the enclosing
+    /// binding's, so the class scope does not bind it (§15.7.14 step
+    /// 3 binds only a name the class itself wrote).
+    pub class_expr_inferred_names: std::collections::HashSet<String>,
     /// A binding renamed out of a `globalThis.X` read's way: new
     /// spelling → the name the source wrote, for the messages that
     /// quote it (a dead-zone read's ReferenceError).

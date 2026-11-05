@@ -34,8 +34,8 @@ impl Census<'_> {
         // name the source wrote is parked beside it, and the body's
         // `new X()` is renamed to the synthesized one before the class
         // pass reads it.
-        if let Some(d) = self.ast.class_expr_display_names.get(name) {
-            own.insert(d.clone(), false);
+        if let Some(d) = self.ast.class_own_display_name(name) {
+            own.insert(d.to_string(), false);
         }
         self.scopes.push(own);
         if let Some(p) = parent {

@@ -166,10 +166,7 @@ impl<'a> Parser<'a> {
                 // flows through the class display-name channel instead.
                 Expr::Ident(n) if n.starts_with("__ClassExpr_") => {
                     let n = n.clone();
-                    self.ast
-                        .class_expr_display_names
-                        .entry(n)
-                        .or_insert_with(|| binding.to_string());
+                    self.ast.name_class_expr(n, binding);
                     return;
                 }
                 _ => return,

@@ -10,28 +10,14 @@ use super::desugar_with::walk::{expr_children, stmt_children_ref, stmt_exprs};
 use super::tdz_reads::collect_bound_names;
 use super::{Ast, Expr, ExprId, Param, Stmt};
 
+pub(crate) mod class_flag;
 mod rewrite;
-pub(super) use rewrite::rewrite_sites;
+pub(super) use rewrite::{Site, Step, rewrite_sites, rewrite_steps};
 
 /// Entry — settle the closure reads of every binding `body` declares.
 pub(super) fn flag_closure_reads(ast: &mut Ast, body: &mut Vec<Stmt>) {
     let mut counter = 0usize;
     flag_list(ast, body, Vec::new(), &mut counter);
-}
-
-/// One occurrence of the binding's name inside a closure written
-/// before its declaration.
-pub(super) enum Site {
-    Read(ExprId),
-    Write {
-        assign: ExprId,
-        value: ExprId,
-    },
-    Incr {
-        node: ExprId,
-        is_inc: bool,
-        is_prefix: bool,
-    },
 }
 
 /// Settle every `let` / `const` of one statement list, then of the

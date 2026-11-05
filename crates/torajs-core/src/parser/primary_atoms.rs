@@ -178,6 +178,7 @@ impl<'a> Parser<'a> {
         if let Some(name) = super::class_self_heritage::expr_self_extends(&self.ast, &stmt) {
             return Ok(self.class_expr_self_tdz(&name));
         }
+        self.raise_self_heritage_reads(&stmt);
         let cls_name = match &stmt {
             Stmt::ClassDecl { name, .. } => name.clone(),
             _ => unreachable!("parse_class_decl_with_abstract returns ClassDecl"),

@@ -41,6 +41,7 @@ class __TorajsTlaRec {
   }
 }
 
+const __torajs_tla_no_parents: __TorajsTlaRec[] = [];
 const __torajs_tla_started: __TorajsTlaRec[] = [];
 const __torajs_tla_evals: Promise<undefined>[] = [];
 
@@ -180,8 +181,15 @@ pub(super) fn record(
     let tla_lit = ast.add_expr(Expr::Bool(tla));
     let pending = ast.add_expr(Expr::Number(pending as f64));
     let ord = ast.add_expr(Expr::Number(k as f64));
-    let parents = parents.iter().map(|p| ident(ast, &rec_name(*p))).collect();
-    let parents = ast.add_expr(Expr::Array(parents));
+    // a record no module waits on takes the typed empty list the
+    // helpers declare: a bare `[]` argument builds the record through
+    // the constructor's twin for an untyped array
+    let parents = if parents.is_empty() {
+        ident(ast, "__torajs_tla_no_parents")
+    } else {
+        let parents = parents.iter().map(|p| ident(ast, &rec_name(*p))).collect();
+        ast.add_expr(Expr::Array(parents))
+    };
     let mut started = call(ast, &run_name(k), Vec::new());
     if tla {
         let m = ident(ast, "__m");
