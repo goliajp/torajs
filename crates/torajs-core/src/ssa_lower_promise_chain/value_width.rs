@@ -59,15 +59,19 @@ impl crate::ssa_lower::LowerCtx<'_> {
                 // its f64 bits, and a struct payload read at the parse
                 // default while the closure had widened (rotation 642).
                 // A Member callee keeps the Anon spelling — the analysis
-                // routes those through its method table.
-                if let Expr::Ident(n) = self.ast.get_expr(*callee) {
-                    return self
-                        .promise_ident_keys(n)
-                        .into_iter()
-                        .map(|k| SlotKey::Field(Box::new(k), "__ret".into()))
-                        .collect();
-                }
-                vec![SlotKey::Anon(obj.0)]
+                // routes those through its method table. Any other
+                // callee (`outer()()`, `fs[0]()`) is an fn value read
+                // through the same `__ret` projection of the callee's
+                // own key (the walk's F1 arm); its Anon spelling read
+                // a value point the analysis never filed.
+                let held = match self.ast.get_expr(*callee) {
+                    Expr::Ident(n) => self.promise_ident_keys(n),
+                    Expr::Member { .. } => return vec![SlotKey::Anon(obj.0)],
+                    _ => self.promise_obj_keys(*callee),
+                };
+                (held.into_iter())
+                    .map(|k| SlotKey::Field(Box::new(k), "__ret".into()))
+                    .collect()
             }
             Expr::Index { obj: base, .. } | Expr::OptIndex { obj: base, .. } => self
                 .promise_obj_keys(*base)
