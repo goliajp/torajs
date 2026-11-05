@@ -281,7 +281,7 @@ impl Columns {
     /// Append the owned iterator `it` once its `next` is read. False
     /// with a pending throw when that Get threw — `it` is released
     /// without a close, as it never joined the list.
-    pub(crate) unsafe fn push(&mut self, it: AnyValue) -> bool {
+    pub(crate) unsafe fn admit(&mut self, it: AnyValue) -> bool {
         unsafe {
             let Ok(next) = crate::iter_helper_next::resolve_next_method(it) else {
                 crate::nanbox_ffi::__torajs_anyv_rc_dec(it);

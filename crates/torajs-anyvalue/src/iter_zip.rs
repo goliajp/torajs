@@ -100,7 +100,7 @@ pub unsafe extern "C" fn __torajs_iterator_zip(iterables: AnyValue, options: Any
             }
             let opened = derive_flattenable(item, false);
             __torajs_anyv_rc_dec(item);
-            if !opened.is_some_and(|it| cols.push(it)) {
+            if !opened.is_some_and(|it| cols.admit(it)) {
                 // The close list is « inputIter » ++ iters, closed
                 // last to first.
                 let n = cols.len();

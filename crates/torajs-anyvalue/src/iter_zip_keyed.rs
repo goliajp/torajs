@@ -168,7 +168,7 @@ unsafe fn open_columns(
             *keys = __torajs_arr_push(*keys as *mut u8, key as i64) as *mut c_void;
             let it = derive_flattenable(value, false);
             __torajs_anyv_rc_dec(value);
-            if !it.is_some_and(|it| cols.push(it)) {
+            if !it.is_some_and(|it| cols.admit(it)) {
                 return false;
             }
         }
