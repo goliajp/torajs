@@ -4,7 +4,10 @@ use torajs_abi::str::LIT_META_LEN_SHIFT;
 use torajs_core::ssa::{FuncId, Operand, ValueId};
 
 use super::*;
-use crate::isa::arm64::enc::{b_cond_imm19, b_imm26, cbz_x, movk_imm, movz_imm};
+use crate::isa::arm64::enc::{
+    b_cond_imm19, b_imm26, cbz_x, eor_imm, ldr_x_lit, movk_imm, movz_imm, sub_imm, sub_reg_lsl,
+    tst_imm,
+};
 use crate::isa::arm64::slot;
 
 const OP: StrAppendLit = StrAppendLit { func: FuncId(7) };
@@ -84,52 +87,39 @@ fn only_constant_literal_appends_open_inline() {
     );
 }
 
-#[test]
-fn the_inline_arm_is_the_kernels_in_place_case() {
-    let alloc = Assignment::from_parts(
+fn utf16_alloc() -> Assignment {
+    Assignment::from_parts(
         HashMap::from_iter([(0, Reg::Gpr(Gpr::X19)), (1, Reg::Gpr(Gpr::X19))]),
         HashMap::default(),
         0,
         32,
         true,
-    );
-    // "中文" onto a UTF-16 accumulator
-    let bits = 0x6587_4E2D_i64;
-    let m = meta(2, 0);
-    let inst = call(vec![acc(), Operand::ConstI64(bits), Operand::ConstI64(m)]);
-    let (mut bytes, mut relocs) = (Vec::new(), Vec::new());
-    let saves = [(Reg::Gpr(Gpr::X6), 24)];
-    assert!(try_emit(&mut bytes, &mut relocs, &inst, &alloc, &saves, OP));
+    )
+}
 
-    let a = Gpr::X19;
+/// The fast path ahead of the literal: header, length and room.
+fn utf16_head(a: Gpr, slow: i32) -> Vec<u32> {
     let (len, cap, need) = (Gpr::X10, Gpr::X11, Gpr::X12);
-    let inline = [
-        cbz_x(a, 20 * 4),
+    let flags = logical_imm(u64::from(STR_FLAG_HAS_CAPACITY) << 48).unwrap();
+    vec![
+        cbz_x(a, slow),
         ldr_x_imm12(len, a, 0),
-        cmp_w_imm(len, 1),
-        b_cond_imm19(cond::NE, 17 * 4),
-        lsr_imm(len, len, 48),
-        cmp_imm(len, STR_FLAG_HAS_CAPACITY),
-        b_cond_imm19(cond::NE, 14 * 4),
+        sub_imm(len, len, 1),
+        eor_imm(len, len, flags),
+        tst_imm(len, 1, 16, 47),
+        b_cond_imm19(cond::NE, slow - 5 * 4),
         ldr_w_imm12(len, a, 8),
         ldr_w_imm12(cap, a, 12),
-        lsl_imm(need, len, 1),
-        add_imm(need, need, 4),
-        cmp_reg(need, cap),
-        b_cond_imm19(cond::HI, 8 * 4),
+        sub_reg_lsl(need, cap, len, 1),
+        cmp_imm(need, 4),
+        b_cond_imm19(cond::LT, slow - 10 * 4),
         add_reg_lsl(cap, a, len, 1),
-        movz_imm(need, 0x4E2D, 0),
-        movk_imm(need, 0x6587, 1),
-        stur_w_imm9(need, cap, 16),
-        add_w_imm(len, len, 2),
-        str_w_imm12(len, a, 8),
-    ];
-    let mut expect: Vec<u8> = Vec::new();
-    for w in inline {
-        expect.extend_from_slice(&w.to_le_bytes());
-    }
-    expect.extend_from_slice(&b_imm26(9 * 4).to_le_bytes());
-    slot::sp_str_x(&mut expect, Gpr::X6, 24);
+    ]
+}
+
+fn slow_words(a: Gpr, m: i64, back: Option<i32>) -> Vec<u32> {
+    let mut code = Vec::new();
+    slot::sp_str_x(&mut code, Gpr::X6, 24);
     for w in [
         mov_x_reg(Gpr::X0, a),
         movz_imm(Gpr::X1, 0x4E2D, 0),
@@ -138,12 +128,100 @@ fn the_inline_arm_is_the_kernels_in_place_case() {
         bl_imm26(0),
         mov_x_reg(a, Gpr::X0),
     ] {
-        expect.extend_from_slice(&w.to_le_bytes());
+        code.extend_from_slice(&w.to_le_bytes());
     }
-    slot::sp_ldr_x(&mut expect, Gpr::X6, 24);
-    assert_eq!(words(&bytes), words(&expect));
+    slot::sp_ldr_x(&mut code, Gpr::X6, 24);
+    let mut w = words(&code);
+    w.extend(back.map(b_imm26));
+    w
+}
+
+#[test]
+fn the_count_and_flags_mask_skips_the_tag() {
+    assert_eq!(
+        logical_imm(0xFFFF_0000_FFFF_FFFF),
+        Some(COUNT_AND_FLAGS),
+        "tst of bits 0..32 and 48..64"
+    );
+}
+
+#[test]
+fn the_inline_arm_is_the_kernels_in_place_case() {
+    // "中文" onto a UTF-16 accumulator, the slow arm in place
+    let m = meta(2, 0);
+    let inst = call(vec![
+        acc(),
+        Operand::ConstI64(0x6587_4E2D),
+        Operand::ConstI64(m),
+    ]);
+    let (mut bytes, mut relocs) = (Vec::new(), Vec::new());
+    let saves = [(Reg::Gpr(Gpr::X6), 24)];
+    let site = (&inst, &saves[..]);
+    let mut tail = ColdTail::default();
+    assert!(try_emit(
+        &mut bytes,
+        &mut relocs,
+        site,
+        &utf16_alloc(),
+        OP,
+        &mut tail
+    ));
+
+    let a = Gpr::X19;
+    let (len, cap, need) = (Gpr::X10, Gpr::X11, Gpr::X12);
+    let mut expect = utf16_head(a, 18 * 4);
+    expect.extend([
+        movz_imm(need, 0x4E2D, 0),
+        movk_imm(need, 0x6587, 1),
+        stur_w_imm9(need, cap, 16),
+        add_w_imm(len, len, 2),
+        str_w_imm12(len, a, 8),
+        b_imm26(9 * 4),
+    ]);
+    expect.extend(slow_words(a, m, None));
+    assert_eq!(words(&bytes), expect);
     assert_eq!(relocs.len(), 1);
-    assert_eq!(relocs[0].byte_offset, 25 * 4);
+    assert_eq!(relocs[0].byte_offset, 23 * 4);
+}
+
+#[test]
+fn the_tail_takes_the_slow_arm_and_the_literal() {
+    let m = meta(2, 0);
+    let inst = call(vec![
+        acc(),
+        Operand::ConstI64(0x6587_4E2D),
+        Operand::ConstI64(m),
+    ]);
+    let (mut bytes, mut relocs) = (Vec::new(), Vec::new());
+    let saves = [(Reg::Gpr(Gpr::X6), 24)];
+    let site = (&inst, &saves[..]);
+    let mut tail = ColdTail::new(true);
+    assert!(try_emit(
+        &mut bytes,
+        &mut relocs,
+        site,
+        &utf16_alloc(),
+        OP,
+        &mut tail
+    ));
+    assert_eq!(bytes.len(), 16 * 4, "the hot path falls through");
+    assert!(tail.place(&mut bytes, &mut relocs));
+
+    let a = Gpr::X19;
+    let (len, cap, need) = (Gpr::X10, Gpr::X11, Gpr::X12);
+    // the arm at 64, its branch back at 96, the pool past a pad at 104
+    let mut expect = utf16_head(a, 16 * 4);
+    expect.extend([
+        ldr_x_lit(need, 104 - 12 * 4),
+        stur_w_imm9(need, cap, 16),
+        add_w_imm(len, len, 2),
+        str_w_imm12(len, a, 8),
+    ]);
+    expect.extend(slow_words(a, m, Some(-8 * 4)));
+    expect.extend([0, 0x6587_4E2D, 0]);
+    assert_eq!(words(&bytes), expect);
+    assert_eq!(relocs.len(), 1);
+    assert_eq!(relocs[0].byte_offset, (16 + 5) * 4);
 }
 
 #[test]
@@ -164,16 +242,31 @@ fn an_ascii_literal_masks_the_cells_mark_and_stores_by_length() {
             Operand::ConstI64(m),
         ]);
         let (mut bytes, mut relocs) = (Vec::new(), Vec::new());
-        assert!(try_emit(&mut bytes, &mut relocs, &inst, &alloc, &[], OP));
+        let mut tail = ColdTail::default();
+        let site = (&inst, &[][..]);
+        assert!(try_emit(
+            &mut bytes,
+            &mut relocs,
+            site,
+            &alloc,
+            OP,
+            &mut tail
+        ));
         let w = words(&bytes);
         let keep = logical_imm(!u64::from(STR_FLAG_IS_ASCII)).unwrap();
+        assert_eq!(w[2], cmp_w_imm(Gpr::X10, 1), "n = {n}");
         assert_eq!(w[5], and_imm(Gpr::X10, Gpr::X10, keep), "n = {n}");
         assert_eq!(
             w[6],
             cmp_imm(Gpr::X10, STR_FLAG_HAS_CAPACITY | STR_FLAG_IS_LATIN1)
         );
         // Latin-1: the used bytes are the length itself
-        assert_eq!(w[10], add_imm(Gpr::X12, Gpr::X10, n as u16), "n = {n}");
+        assert_eq!(
+            w[10],
+            sub_reg_lsl(Gpr::X12, Gpr::X11, Gpr::X10, 0),
+            "n = {n}"
+        );
+        assert_eq!(w[11], cmp_imm(Gpr::X12, n as u16), "n = {n}");
         assert_eq!(w[13], add_reg_lsl(Gpr::X11, Gpr::X3, Gpr::X10, 0));
     }
 }
