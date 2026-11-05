@@ -96,14 +96,15 @@ impl<'a> Analysis<'a> {
         }
     }
 
-    /// An `any` value stored into an element of the `number[]`,
-    /// `string[]` or `boolean[]` array `recv` (container `rk`) by an
-    /// element store, `push`, `unshift`, `splice` or `fill` is stored as
-    /// is (§10.4.2.4, §23.1.3), which the typed lane cannot hold. The
-    /// check driver retypes the bindings it can reach `any[]`; a store
-    /// it leaves typed (through a parameter, a field, a call's result,
-    /// an element) escapes the array's class, which then lowers with
-    /// boxed slots as an array handed to an `any` slot does.
+    /// An `any` value stored into an element of the array `recv`
+    /// (container `rk`, maybe `null`) by an element store, `push`,
+    /// `unshift`, `splice` or `fill` is stored as is (§10.4.2.4,
+    /// §23.1.3), which a typed slot cannot hold (`boxes_any_into`, the
+    /// same rule the checker admits the store by). The check driver
+    /// retypes the bindings it can reach `any[]`; a store it leaves
+    /// typed (through a parameter, a field, a call's result, an
+    /// element) escapes the array's class, which then lowers with boxed
+    /// slots as an array handed to an `any` slot does.
     pub(super) fn any_elem_escape(&mut self, recv: ExprId, rk: SlotKeyId, value: ExprId) {
         use crate::check::Type;
         let stored = match self.ast.get_expr(value) {
@@ -116,14 +117,16 @@ impl<'a> Analysis<'a> {
         if stored != Some(&Type::Any) {
             return;
         }
-        let Some(Type::Array(el)) = self.expr_types.get(&recv) else {
-            return;
+        let el = match self.expr_types.get(&recv) {
+            Some(Type::Array(el)) => el,
+            Some(Type::Nullable(t)) => match &**t {
+                Type::Array(el) => el,
+                _ => return,
+            },
+            _ => return,
         };
-        let el = match &**el {
-            Type::Nullable(t) => &**t,
-            t => t,
-        };
-        if matches!(el, Type::Number | Type::String | Type::Boolean) && !self.is_idle(value) {
+        if crate::check_type_of_call_array_push_unshift::boxes_any_into(el) && !self.is_idle(value)
+        {
             self.escape_only_seeds.push(rk);
         }
     }

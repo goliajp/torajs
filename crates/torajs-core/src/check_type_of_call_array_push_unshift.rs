@@ -112,10 +112,27 @@ pub(crate) fn try_match(
 
 /// Whether an `any` value stored into an element of `recv`, an array of
 /// `elem`, is admitted: TS assigns `any` anywhere, and the lowering
-/// stores it as is or casts it, except into an object-layout element
-/// the cast cannot test (`casts_any_into`).
+/// stores it as is (`boxes_any_into`), checks it is a function, or
+/// casts it, except into an object-layout element the cast cannot test
+/// (`casts_any_into`). An element still open to inference is left to
+/// the caller.
 pub(crate) fn admits_any_into(checker: &Checker, ast: &Ast, elem: &Type, recv: ExprId) -> bool {
-    !matches!(elem, Type::Struct(_) | Type::ClassRef(_)) || casts_any_into(checker, ast, elem, recv)
+    boxes_any_into(elem)
+        || matches!(elem, Type::Any | Type::Never | Type::TypeVar(_))
+        || crate::check::face_slots::is_fn_elem(elem)
+        || casts_any_into(checker, ast, elem, recv)
+}
+
+/// Whether an `any` value stored into an element of type `elem` is
+/// stored as it is (§10.4.2.4, §23.1.3), which no typed slot of `elem`
+/// holds: the array then lowers with boxed slots (the width analysis
+/// escapes its alias class). A function element checks the value
+/// instead, and an object-layout one casts it.
+pub(crate) fn boxes_any_into(elem: &Type) -> bool {
+    !matches!(
+        elem,
+        Type::Any | Type::Never | Type::TypeVar(_) | Type::Struct(_) | Type::ClassRef(_)
+    ) && !crate::check::face_slots::is_fn_elem(elem)
 }
 
 /// Whether an `any` value appended to `recv`, an array of the object
