@@ -1,0 +1,10 @@
+fn decl 3:97:ab#| 2:99:c#| 4:100:def#|
+class method 4:42:*ab*| 3:42:*c*| 5:42:*def*|
+class ctor 3:60:<ab| 2:60:<c| 4:60:<def|
+class static 4:61:=ab%| 3:61:=c%| 5:61:=def%|
+class field arrow 3:38:&ab| 2:38:&c| 4:38:&def|
+class expr 3:97:ab@| 2:99:c@| 4:100:def@|
+object method 3:94:^ab| 2:94:^c| 4:94:^def|
+inner let inner! 2:97:ab| inner! 1:99:c| inner! 3:100:def|
+closure param q? 2:97:ab| q? 1:99:c| q? 3:100:def|
+fn param 4:2:97:ab| 2:1:99:c| 6:3:100:def|
