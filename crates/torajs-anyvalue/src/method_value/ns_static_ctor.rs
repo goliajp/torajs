@@ -116,6 +116,7 @@ pub(super) fn ctor_ns_name(proto_tag: i64) -> &'static str {
         11 => "Map",
         12 => "Set",
         13 => "Function",
+        15 => "Iterator",
         // §23.2.2 — `from` / `of` are the abstract %TypedArray%'s own
         // statics. The twelve concrete constructors own none; they
         // inherit them through their [[Prototype]] (§23.2.6), which
