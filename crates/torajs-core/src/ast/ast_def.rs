@@ -205,6 +205,9 @@ pub struct Ast {
     /// Optional chains written in parentheses: `(a?.m).call(t)` ends
     /// the chain at `)`, so the call past it does not short-circuit.
     pub paren_optchains: std::collections::HashSet<ExprId>,
+    /// The rhs of `(f) = function () {}` (§13.15.2) stays unnamed, also
+    /// once `desugar_uninit_let` has moved it into a declaration's init.
+    pub paren_target_values: std::collections::HashSet<ExprId>,
     /// The `(a?.m)(args)` subset of `optchain_calls`: a nullish base
     /// calls `undefined`, so the guard's miss branch throws.
     pub paren_optchain_calls: std::collections::HashSet<ExprId>,

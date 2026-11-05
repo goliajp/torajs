@@ -27,15 +27,21 @@ impl Parser<'_> {
     /// `D ??= …` name an anonymous class "D" when the target is an
     /// IdentifierRef; a member / index target names nothing. A
     /// function on the right is named later off the same Assign node
-    /// (`ast::named_eval`), after lifting has replaced it.
-    pub(in crate::parser) fn name_assign_value(&mut self, assign: ExprId) {
+    /// (`ast::named_eval`), after lifting has replaced it. A
+    /// parenthesized `(D)` is not an IdentifierRef and names nothing.
+    pub(in crate::parser) fn name_assign_value(&mut self, assign: ExprId, paren_target: bool) {
         let Expr::Assign { target, value } = self.ast.get_expr(assign) else {
             return;
         };
-        if let Expr::Ident(n) = self.ast.get_expr(*target) {
-            let (n, value) = (n.clone(), *value);
-            self.name_anonymous_class_expr(&n, value);
+        let Expr::Ident(n) = self.ast.get_expr(*target) else {
+            return;
+        };
+        let (n, value) = (n.clone(), *value);
+        if paren_target {
+            self.ast.paren_target_values.insert(value);
+            return;
         }
+        self.name_anonymous_class_expr(&n, value);
     }
 
     /// ES §8.4 NamedEvaluation — an anonymous class expression takes

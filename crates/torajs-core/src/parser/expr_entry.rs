@@ -327,6 +327,8 @@ impl<'a> Parser<'a> {
         if matches!(self.peek(), Token::Yield) && self.in_generator {
             return self.parse_yield_expr_hoist();
         }
+        // `(f) = …` — an Ident target that began at `(` was parenthesized
+        let paren_target = matches!(self.peek(), Token::LParen);
         let target = self.parse_ternary()?;
         // V3-18 wedge — ES2021 logical assignment: `??=` / `||=` /
         // `&&=`. Detected here (after the lhs is parsed) by peeking
@@ -360,7 +362,7 @@ impl<'a> Parser<'a> {
             // PutValue, which throws on non-writeable / non-extensible
             // targets even when the assign is spec-optional.)
             let assign = self.ast.add_expr(Expr::Assign { target, value });
-            self.name_assign_value(assign);
+            self.name_assign_value(assign, paren_target);
             let expr = match op_name {
                 "??" => Expr::Nullish { lhs, rhs: assign },
                 "||" => Expr::BinOp {
@@ -439,7 +441,7 @@ impl<'a> Parser<'a> {
         }
         // a compound assign took the branch above: only `=` names
         let assign = self.ast.add_expr(Expr::Assign { target, value });
-        self.name_assign_value(assign);
+        self.name_assign_value(assign, paren_target);
         Ok(assign)
     }
 
