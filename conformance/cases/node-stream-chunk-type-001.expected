@@ -1,0 +1,6 @@
+write 42 TypeError ERR_INVALID_ARG_TYPE true
+write object true buffer
+object write 42
+push 42 false
+push error TypeError ERR_INVALID_ARG_TYPE true true
+close

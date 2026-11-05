@@ -1,0 +1,10 @@
+a destroyed true false
+b hook null
+a error broken
+a finished broken
+a close true true
+b close
+b finished ERR_STREAM_PREMATURE_CLOSE Premature close
+b write after destroy ERR_STREAM_DESTROYED
+d end cb
+c finished undefined

@@ -1,0 +1,13 @@
+true true false
+length 3 true 3
+drain 0 false
+after end false true false
+cb D null
+final ABCDE
+end cb
+finish ABCDE true
+close true
+v write hi buffer
+late cb ERR_STREAM_WRITE_AFTER_END
+error event ERR_STREAM_WRITE_AFTER_END write after end
+v close

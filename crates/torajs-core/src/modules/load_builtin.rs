@@ -1,5 +1,6 @@
 //! A built-in module as a module record the resolver loads like any
-//! other. `path`, `events` and `os` are written in full as TypeScript. For
+//! other. `path`, `events`, `os`, `stream` and `stream/promises` are
+//! written in full as TypeScript. For
 //! `fs`, `fs/promises` and `process` the source is synthesized here, one
 //! `export function` per function export whose body forwards to the
 //! runtime namespace, one `export const` per value export that reads the
@@ -19,6 +20,11 @@ use std::path::{Path, PathBuf};
 mod node_events;
 mod node_os;
 mod node_path;
+mod node_stream;
+mod node_stream_chunk;
+mod node_stream_readable;
+mod node_stream_util;
+mod node_stream_writable;
 
 /// The reserved spellings of the `fs` / `fs/promises` / `process`
 /// runtime namespaces, which the source of a built-in module reads
@@ -130,12 +136,21 @@ fn table(name: &str) -> Option<&'static Builtin> {
     }
 }
 
-/// A built-in module written in full as TypeScript source.
-fn ts_source(name: &str) -> Option<&'static str> {
+/// A built-in module written in full as TypeScript source, as the
+/// pieces it concatenates.
+fn ts_source(name: &str) -> Option<&'static [&'static str]> {
     match name {
-        "path" => Some(node_path::SRC),
-        "events" => Some(node_events::SRC),
-        "os" => Some(node_os::SRC),
+        "path" => Some(&[node_path::SRC]),
+        "events" => Some(&[node_events::SRC]),
+        "os" => Some(&[node_os::SRC]),
+        "stream" => Some(&[
+            node_stream::SRC,
+            node_stream_chunk::SRC,
+            node_stream_readable::SRC,
+            node_stream_writable::SRC,
+            node_stream_util::SRC,
+        ]),
+        "stream/promises" => Some(&[node_stream_util::PROMISES_SRC]),
         _ => None,
     }
 }
@@ -171,8 +186,8 @@ pub(super) fn is_builtin(path: &Path) -> bool {
 /// module's.
 pub(super) fn builtin_source(path: &Path) -> Option<String> {
     let name = path.to_str()?.strip_prefix(SCHEME)?;
-    if let Some(src) = ts_source(name) {
-        return Some(src.to_string());
+    if let Some(pieces) = ts_source(name) {
+        return Some(pieces.concat());
     }
     let module = table(name)?;
     let ns = module.ns;
@@ -244,6 +259,14 @@ mod tests {
             Some(PathBuf::from("node:events"))
         );
         assert_eq!(builtin_module_path("os"), Some(PathBuf::from("node:os")));
+        assert_eq!(
+            builtin_module_path("stream"),
+            Some(PathBuf::from("node:stream"))
+        );
+        assert_eq!(
+            builtin_module_path("stream/promises"),
+            Some(PathBuf::from("node:stream/promises"))
+        );
         assert_eq!(builtin_module_path("url"), None);
     }
 

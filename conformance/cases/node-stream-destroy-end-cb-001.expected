@@ -1,0 +1,5 @@
+final called
+ended true false
+destroyed true
+end cb ERR_STREAM_DESTROYED Cannot call end after a stream was destroyed
+close
