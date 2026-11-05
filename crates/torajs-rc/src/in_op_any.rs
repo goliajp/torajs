@@ -84,6 +84,9 @@ unsafe extern "C" {
     // accessor halves) for a `Tag::Obj` receiver, the chain link
     // between the instance's own face and the Object root.
     fn __torajs_struct_proto_member_has(ptr: *const c_void, key: *const c_void) -> i64;
+    // torajs-meta — a `Tag::Obj` receiver's [[Prototype]] as a
+    // borrowed AnyValue, 0 for a shape with no registered class.
+    fn __torajs_obj_proto_borrowed(cell: *const c_void) -> u64;
     // torajs-anyvalue — the buffer family's name-level prototype
     // face (accessor names + interned methods; never a getter call).
     fn __torajs_buffer_family_proto_key(recv: *const c_void, tag: i64, key: *const c_void) -> i64;
@@ -378,10 +381,18 @@ pub unsafe extern "C" fn __torajs_in_op_any_str(v: i64, key: *const u8) -> bool 
     // halves live on its class prototype, not on the instance
     // (`hasOwnProperty` answers false, `in` answers true), one hop
     // before the Object root.
-    if type_tag == crate::Tag::Obj as u16
-        && (unsafe { __torajs_struct_proto_member_has(ptr, key as *const c_void) }) != 0
-    {
-        return true;
+    if type_tag == crate::Tag::Obj as u16 {
+        if (unsafe { __torajs_struct_proto_member_has(ptr, key as *const c_void) }) != 0 {
+            return true;
+        }
+        // What a program put on the class prototype object itself
+        // (`Error.prototype.x = 1`) is an entry of that object, which
+        // the member table above does not list; its own walk ends at
+        // the Object root.
+        let proto = unsafe { __torajs_obj_proto_borrowed(ptr) } as i64;
+        if proto != 0 && unsafe { __torajs_anyv_unbox_tag(proto) } == ANY_TAG_HEAP {
+            return unsafe { __torajs_in_op_any_str(proto, key) };
+        }
     }
     // §25.1 / §23.2 / §25.3 — the buffer family has no reified
     // prototype singleton yet; its prototype face is the name-level
