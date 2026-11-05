@@ -27,7 +27,7 @@
 
 mod scan;
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::ExprId;
 use crate::ssa::{BinOp, FuncId, InstKind, Module, Operand, Terminator, Type};

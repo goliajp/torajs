@@ -23,7 +23,7 @@ pub(crate) mod main_ctx;
 
 pub(crate) fn declare_intrinsic(
     module: &mut Module,
-    fn_table: &mut HashMap<String, FuncId>,
+    fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
     name: &str,
     param_tys: &[Type],
     ret_ty: Type,

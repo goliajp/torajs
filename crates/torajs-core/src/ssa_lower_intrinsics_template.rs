@@ -8,7 +8,7 @@
 //! answers the frozen template object — a BORROW of the per-site
 //! cached cell (see `ssa_lower_call_template_object`).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

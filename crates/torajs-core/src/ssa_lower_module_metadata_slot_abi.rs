@@ -33,7 +33,7 @@ struct Claimed<'a> {
     /// Each population's rows.
     rows_of: HashMap<String, Vec<&'a str>>,
     ast: &'a crate::ast::Ast,
-    fn_table: &'a HashMap<String, ssa::FuncId>,
+    fn_table: &'a crate::ssa::id_hash::HashMap<String, ssa::FuncId>,
 }
 
 impl Claimed<'_> {
@@ -86,8 +86,8 @@ impl Claimed<'_> {
 pub(crate) fn assert_vtable_slot_abi(
     ast: &crate::ast::Ast,
     module: &Module,
-    fn_sig_ids: &HashMap<ssa::FuncId, ssa::SigId>,
-    (views, fn_table): (&Laid, &HashMap<String, ssa::FuncId>),
+    fn_sig_ids: &crate::ssa::id_hash::HashMap<ssa::FuncId, ssa::SigId>,
+    (views, fn_table): (&Laid, &crate::ssa::id_hash::HashMap<String, ssa::FuncId>),
 ) {
     let mut claimed: HashMap<SlotOf, ShapeOf> = HashMap::new();
     let mut sigs: HashMap<SlotOf, SigOf> = HashMap::new();
@@ -206,7 +206,7 @@ fn assert_dispatch_stub_abi(
     ast: &crate::ast::Ast,
     roots: &InstanceRoots<'_>,
     module: &Module,
-    fn_sig_ids: &HashMap<ssa::FuncId, ssa::SigId>,
+    fn_sig_ids: &crate::ssa::id_hash::HashMap<ssa::FuncId, ssa::SigId>,
     slots: &Claimed<'_>,
 ) {
     for (fid, f) in module.funcs.iter().enumerate() {

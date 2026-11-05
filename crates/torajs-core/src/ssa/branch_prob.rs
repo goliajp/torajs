@@ -14,7 +14,9 @@
 //!    with `off` inside the refcount-and-flags word and `K` a constant,
 //!    where exactly one arm calls something: the latin1 / frozen / COW
 //!    bit tests and the array element-kind test guarding a runtime slow
-//!    path. Object fields start past the 32-byte header, so a user's
+//!    path. When neither arm calls, an arm that only tests again in
+//!    front of a call is the cold one: the `any[]` read's dense test,
+//!    whose other arm tries the slot-hole cell before the call. Object fields start past the 32-byte header, so a user's
 //!    `(o.flags & 4) !== 0` never reads as one; nor does a load of a
 //!    typed stack slot (`alloca`), which also sits at offset 0.
 //! 4. **Length guard** — `icmp ult i, len` / `icmp uge i, len` with
@@ -141,6 +143,11 @@ pub fn cold_arms(func: &Function) -> Vec<(BlockId, BlockId, f64)> {
             Some((if throws(t) { t } else { e }, P_NEVER))
         } else if cond.is_some_and(|c| is_flag_guard(c, &defs)) && one_calls() {
             Some((calling_arm(), P_SLOW_PATH))
+        } else if let Some(g) = cond
+            .filter(|c| is_flag_guard(c, &defs))
+            .and_then(|_| arms.guard_arm(t, e))
+        {
+            Some((g, P_SLOW_PATH))
         } else if let Some(oob) = cond.and_then(|c| out_of_bounds_arm(c, &defs, &in_cell, t, e)) {
             Some((oob, P_SLOW_PATH))
         } else if let Some(minted) = cond.and_then(|c| minted_arm(c, &defs, t, e)) {
@@ -183,6 +190,39 @@ impl Arms<'_, '_> {
                     InstKind::Call(..) | InstKind::CallIndirect(..) | InstKind::RcDecAny(_)
                 )
             })
+    }
+
+    /// The arm of a header flag guard neither arm of which calls that
+    /// only tests again in front of a call: no call or store of its own,
+    /// and a branch exactly one arm of which calls (an `any[]` read's
+    /// slot-hole arm, behind the dense test).
+    fn guard_arm(&self, t: BlockId, e: BlockId) -> Option<BlockId> {
+        let guards = |b: BlockId| {
+            let block = &self.func.blocks[self.blocks[b.0 as usize]];
+            let pure = block.insts.iter().all(|i| {
+                !matches!(
+                    i.kind,
+                    InstKind::Call(..)
+                        | InstKind::CallIndirect(..)
+                        | InstKind::RcDecAny(_)
+                        | InstKind::Store(..)
+                )
+            });
+            match block.term {
+                Terminator::CondBr {
+                    then_blk, else_blk, ..
+                } => pure && self.calls(then_blk) != self.calls(else_blk),
+                _ => false,
+            }
+        };
+        if self.calls(t) || self.calls(e) {
+            return None;
+        }
+        match (guards(t), guards(e)) {
+            (true, false) => Some(t),
+            (false, true) => Some(e),
+            _ => None,
+        }
     }
 
     fn ends_unreachable(&self, b: BlockId) -> bool {
@@ -403,6 +443,47 @@ mod tests {
             block(3, vec![], Terminator::Ret(None)),
         ]);
         assert_eq!(cold_arms(&f), vec![(BlockId(0), BlockId(2), P_SLOW_PATH)]);
+    }
+
+    /// An `any[]` read's dense test: neither arm calls, the slot-hole
+    /// arm tests again in front of the call and is the cold one.
+    #[test]
+    fn a_flag_guard_arm_that_tests_again_before_a_call_is_cold() {
+        let dense = vec![
+            inst(1, InstKind::Load(Type::I64, v(0), 0)),
+            inst(
+                2,
+                InstKind::BinOp(BinOp::And, v(1), Operand::ConstI64(0x8448 << 48)),
+            ),
+            inst(
+                3,
+                InstKind::ICmp(IPred::Eq, v(2), Operand::ConstI64(8 << 48)),
+            ),
+        ];
+        let holey = vec![
+            inst(
+                4,
+                InstKind::BinOp(BinOp::And, v(2), Operand::ConstI64(!(0x400 << 48))),
+            ),
+            inst(
+                5,
+                InstKind::ICmp(IPred::Eq, v(4), Operand::ConstI64(8 << 48)),
+            ),
+        ];
+        let f = |slow: Vec<Inst>| {
+            func(vec![
+                block(0, dense.clone(), cond_br(3, 1, 2)),
+                block(1, vec![], Terminator::Br(BlockId(4))),
+                block(2, holey.clone(), cond_br(5, 1, 3)),
+                block(3, slow, Terminator::Br(BlockId(4))),
+                block(4, vec![], Terminator::Ret(None)),
+            ])
+        };
+        assert_eq!(
+            cold_arms(&f(vec![call()])),
+            vec![(BlockId(0), BlockId(2), P_SLOW_PATH)]
+        );
+        assert_eq!(cold_arms(&f(vec![])), vec![]);
     }
 
     /// The null test of a builtin prototype slot: the minted arm is

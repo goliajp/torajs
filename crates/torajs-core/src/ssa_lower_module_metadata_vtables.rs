@@ -7,7 +7,7 @@
 //! chain method's MRO still get an empty vtable so the layout stays
 //! uniform.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::vtable_slot::heritage::{self, MonoIndex};
 use crate::ast::vtable_slot::instance::InstanceRoots;

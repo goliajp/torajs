@@ -46,7 +46,7 @@
 //!   AggregateError), `Promise.allSettled<number>` (T-17.c —
 //!   Promise<Array<{status: string, value: number}>>).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

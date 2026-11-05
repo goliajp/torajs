@@ -9,7 +9,7 @@
 //! closure takes the ordinary receiver-honoring call channel, and
 //! anything else raises §15.7.14's TypeError.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

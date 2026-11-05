@@ -285,9 +285,61 @@ fn a_flag_test_against_a_constant_is_cached_against_zero() {
         })
         .collect();
     assert_eq!(tests, vec![0]);
-    // a read used other than in one test keeps the plain mask
+    // a second test of the same mask against another constant keeps
+    // the one cell: it compares against the two constants' difference
+    let mut body = flag_test(MASK);
+    body[2] = mk(
+        Some(7),
+        InstKind::ICmp(IPred::Eq, v(6), Operand::ConstI64(c)),
+    );
+    let d = c | 1 << 58;
+    body.push(mk(
+        Some(8),
+        InstKind::ICmp(IPred::Ne, v(6), Operand::ConstI64(d)),
+    ));
+    let mut m = store_loop(heap_entry(), body, grow());
+    assert_eq!(reread(&mut m).cells_promoted, 3);
+    let f = &m.funcs[3];
+    assert_eq!((xors(&f.blocks[0]), xors(&f.blocks[3])), (1, 1));
+    let tests: Vec<_> = (f.blocks[2].insts.iter())
+        .filter_map(|i| match i.kind {
+            InstKind::ICmp(_, _, Operand::ConstI64(k)) => Some(k),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tests, vec![0, 1 << 58]);
+    // a narrower mask of the read, only tested, stays a mask of the
+    // cell: its test moves by the cached constant under that mask
+    let narrow = |use_of_narrow: InstKind| {
+        let mut body = flag_test(MASK);
+        body[2] = mk(
+            Some(7),
+            InstKind::ICmp(IPred::Eq, v(6), Operand::ConstI64(c)),
+        );
+        body.push(mk(
+            Some(8),
+            InstKind::BinOp(BinOp::And, v(6), Operand::ConstI64(!(1 << 58))),
+        ));
+        body.push(mk(Some(9), use_of_narrow));
+        let mut m = store_loop(heap_entry(), body, grow());
+        assert_eq!(reread(&mut m).cells_promoted, 3);
+        m
+    };
+    let m = narrow(InstKind::ICmp(IPred::Eq, v(8), Operand::ConstI64(c)));
+    let f = &m.funcs[3];
+    assert_eq!((xors(&f.blocks[0]), xors(&f.blocks[3])), (1, 1));
+    let tests: Vec<_> = (f.blocks[2].insts.iter())
+        .filter_map(|i| match i.kind {
+            InstKind::ICmp(_, _, Operand::ConstI64(k)) => Some(k),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tests, vec![0, 0]);
+    let m = narrow(InstKind::BinOp(BinOp::Add, v(8), Operand::ConstI64(1)));
+    assert_eq!(xors(&m.funcs[3].blocks[0]), 0);
+    // a read used other than in equality tests keeps the plain mask
     for other in [
-        InstKind::ICmp(IPred::Eq, v(6), Operand::ConstI64(c + 1)),
+        InstKind::ICmp(IPred::Eq, v(6), Operand::ConstI64(0)),
         InstKind::ICmp(IPred::Ult, v(6), Operand::ConstI64(c)),
         InstKind::BinOp(BinOp::Add, v(6), Operand::ConstI64(1)),
     ] {

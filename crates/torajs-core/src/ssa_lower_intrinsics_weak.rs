@@ -17,7 +17,7 @@
 //! - **WeakSet** (T-26.B): create / add / has -> i64 / delete -> i64
 //!   / drop.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

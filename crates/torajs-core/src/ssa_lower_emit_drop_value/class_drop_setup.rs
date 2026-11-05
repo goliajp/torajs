@@ -42,7 +42,7 @@ pub(crate) fn run(
     ast: &Ast,
     module: &mut Module,
     fn_sigs: &mut crate::ssa::FnSigs,
-    fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
+    fn_sig_ids: &mut crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
     aliases: &HashMap<String, Type>,
     struct_layouts: &[Vec<(PropKey, Type)>],
 ) -> Vec<ClassDropFn> {

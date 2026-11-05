@@ -228,42 +228,66 @@ fn eq_test(kind: &InstKind, r: ValueId) -> Option<i64> {
     }
 }
 
-/// The blocks holding a use of some value of `of`, each once.
+/// The blocks holding a use of some value of `of`, each once, in
+/// block order.
 fn blocks_using<T>(
     of: &HashMap<ValueId, T>,
     uses: &HashMap<ValueId, Vec<BlockId>>,
-) -> HashSet<BlockId> {
-    of.keys()
+) -> Vec<BlockId> {
+    let mut blocks: Vec<BlockId> = (of.keys())
         .filter_map(|r| uses.get(r))
         .flatten()
         .copied()
-        .collect()
+        .collect();
+    blocks.sort_unstable_by_key(|b| b.0);
+    blocks.dedup();
+    blocks
 }
 
-/// Per flag mask of the masked reads `masked` (read → mask), the one
-/// nonzero constant every use of every read under that mask is an
-/// equality test against, when there is one. `uses` holds the blocks
-/// using each read.
+/// What [`flag_tests`] finds: per flag mask, the constant to cache the
+/// mask's reads against; and the narrower masks taken of a read, by the
+/// value each makes, with the read's mask and the narrower one.
+pub(super) struct FlagTests {
+    pub(super) consts: HashMap<i64, i64>,
+    pub(super) narrowed: HashMap<ValueId, (i64, i64)>,
+}
+
+/// Per flag mask of the masked reads `masked` (read → mask), the
+/// constant to cache the mask's reads against, when every use of every
+/// read under that mask is an equality test against a nonzero
+/// constant, or a narrower mask `r & k` every use of which is an
+/// equality test against a constant: the constant tested first in
+/// block order. `uses` holds the blocks using each read.
 pub(super) fn flag_tests(
     func: &Function,
     masked: &HashMap<ValueId, i64>,
     uses: &HashMap<ValueId, Vec<BlockId>>,
-) -> HashMap<i64, i64> {
-    // per mask, the constant tested against, `None` once some use is not
-    // a test or another constant is
+) -> FlagTests {
+    // per mask, the first constant tested against, `None` once some use
+    // is not such a test
     let mut seen: HashMap<i64, Option<i64>> = HashMap::default();
     let mut note = |k: i64, c: Option<i64>| {
         let e = seen.entry(k).or_insert(c);
-        if *e != c {
+        if c.is_none() {
             *e = None;
         }
     };
+    let mut narrowed: HashMap<ValueId, (i64, i64)> = HashMap::default();
     for b in blocks_using(masked, uses) {
         let block = &func.blocks[b.0 as usize];
         for inst in &block.insts {
             visit_value_operands(&inst.kind, |v| {
-                if let Some(&k) = masked.get(&v) {
-                    note(k, eq_test(&inst.kind, v).filter(|&c| c != 0));
+                let Some(&k) = masked.get(&v) else {
+                    return;
+                };
+                match (&inst.kind, inst.result) {
+                    (
+                        InstKind::BinOp(BinOp::And, Operand::Value(x), Operand::ConstI64(n)),
+                        Some(t),
+                    ) if *x == v => {
+                        narrowed.insert(t, (k, *n));
+                    }
+                    (kind, _) => note(k, eq_test(kind, v).filter(|&c| c != 0)),
                 }
             });
         }
@@ -273,31 +297,98 @@ pub(super) fn flag_tests(
             }
         });
     }
-    seen.into_iter()
+    if !narrowed.is_empty() {
+        let tested = only_tested(func, &narrowed, uses);
+        for (t, &(k, _)) in &narrowed {
+            if !tested.contains(t) {
+                note(k, None);
+            }
+        }
+    }
+    let consts: HashMap<i64, i64> = (seen.into_iter())
         .filter_map(|(k, c)| Some((k, c?)))
-        .collect()
+        .collect();
+    narrowed.retain(|_, (k, _)| consts.contains_key(k));
+    FlagTests { consts, narrowed }
 }
 
-/// Rewrite every equality test of a read of `folded` against its
-/// constant into a test against zero, the read now holding
-/// `masked ^ C`.
-pub(super) fn test_against_zero(
+/// The values of `of` every use of which is an equality test against a
+/// constant. `uses` holds the blocks using each; a value it does not
+/// list is not one of the header reads and counts as used otherwise.
+fn only_tested<T>(
+    func: &Function,
+    of: &HashMap<ValueId, T>,
+    uses: &HashMap<ValueId, Vec<BlockId>>,
+) -> HashSet<ValueId> {
+    let mut bad: HashSet<ValueId> = of
+        .keys()
+        .filter(|t| !uses.contains_key(t))
+        .copied()
+        .collect();
+    for b in blocks_using(of, uses) {
+        let block = &func.blocks[b.0 as usize];
+        for inst in &block.insts {
+            visit_value_operands(&inst.kind, |v| {
+                if of.contains_key(&v) && eq_test(&inst.kind, v).is_none() {
+                    bad.insert(v);
+                }
+            });
+        }
+        visit_terminator_values(&block.term, |v| {
+            if of.contains_key(&v) {
+                bad.insert(v);
+            }
+        });
+    }
+    of.keys().filter(|t| !bad.contains(t)).copied().collect()
+}
+
+/// Rewrite every equality test of a narrower mask `t = r & n` of a
+/// folded read against `c` into a test against `c ^ (C & n)`, the read
+/// now holding `masked ^ C` (`adjust`: t → `C & n`). `uses` holds the
+/// blocks using each narrower mask.
+pub(super) fn narrowed_against_folded(
+    func: &mut Function,
+    adjust: &HashMap<ValueId, i64>,
+    uses: &HashMap<ValueId, Vec<BlockId>>,
+) {
+    for b in blocks_using(adjust, uses) {
+        for inst in &mut func.blocks[b.0 as usize].insts {
+            let InstKind::ICmp(IPred::Eq | IPred::Ne, x, y) = &mut inst.kind else {
+                continue;
+            };
+            let (t, c) = match (x, y) {
+                (Operand::Value(t), Operand::ConstI64(c))
+                | (Operand::ConstI64(c), Operand::Value(t)) => (*t, c),
+                _ => continue,
+            };
+            if let Some(a) = adjust.get(&t) {
+                *c ^= a;
+            }
+        }
+    }
+}
+
+/// Rewrite every equality test `r == c` of a read `r` of `folded`
+/// (read → its constant `C`) into `r == c ^ C`, the read now holding
+/// `masked ^ C`: the test against `C` itself reads zero.
+pub(super) fn test_against_folded(
     func: &mut Function,
     folded: &HashMap<ValueId, i64>,
     uses: &HashMap<ValueId, Vec<BlockId>>,
 ) {
     for b in blocks_using(folded, uses) {
         for inst in &mut func.blocks[b.0 as usize].insts {
-            if let InstKind::ICmp(IPred::Eq | IPred::Ne, x, y) = &mut inst.kind {
-                match (&*x, &*y) {
-                    (Operand::Value(r), Operand::ConstI64(_)) if folded.contains_key(r) => {
-                        *y = Operand::ConstI64(0)
-                    }
-                    (Operand::ConstI64(_), Operand::Value(r)) if folded.contains_key(r) => {
-                        *x = Operand::ConstI64(0)
-                    }
-                    _ => {}
-                }
+            let InstKind::ICmp(IPred::Eq | IPred::Ne, x, y) = &mut inst.kind else {
+                continue;
+            };
+            let (r, c) = match (x, y) {
+                (Operand::Value(r), Operand::ConstI64(c))
+                | (Operand::ConstI64(c), Operand::Value(r)) => (*r, c),
+                _ => continue,
+            };
+            if let Some(k) = folded.get(&r) {
+                *c ^= k;
             }
         }
     }

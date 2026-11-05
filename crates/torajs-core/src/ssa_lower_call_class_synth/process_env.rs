@@ -6,7 +6,7 @@
 //! `crypto` kernels are: an unconditional declaration takes a module
 //! function index and renames later symbols in every program.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::ExprId;
 use crate::ssa::{FuncId, InstKind, Module, Operand, Type};

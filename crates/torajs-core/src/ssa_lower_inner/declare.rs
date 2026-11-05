@@ -1,6 +1,6 @@
 //! Pass 0 of `lower_inner`: the four intrinsic-declare batches.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module};
 

@@ -22,7 +22,7 @@
 //! chunk 113 continuation of the Pass 0 multi-sub-sibling split
 //! (chunks 110/111/112).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

@@ -23,10 +23,25 @@ pub(super) const ALLOC_CALLS: &[&str] = &["__torajs_arr_alloc", "__torajs_arr_al
 /// [`ALLOC_CALLS`] for the header passes only. `arr_alloc_any` starts
 /// an `any[]` at length 0 with only `FLAG_ARR_ANY` set: no hole,
 /// exotic-index or sparse-tail flag, so none of the kernels below finds
-/// a getter to run on it. The interval analyses leave it out: its
-/// elements are NaN-boxes the lattice has no range for, and following
-/// it would cost them a whole escape walk of the body.
-const HEADER_ALLOC_CALLS: &[&str] = &["__torajs_arr_alloc_any"];
+/// a getter to run on it. The `new Array(n)` entries start one with
+/// `n` slot holes ([`HOLEY_ALLOC_CALLS`]). The interval analyses leave
+/// them out: their elements are NaN-boxes the lattice has no range
+/// for, and following them would cost a whole escape walk of the body.
+const HEADER_ALLOC_CALLS: &[&str] = &[
+    "__torajs_arr_alloc_any",
+    "__torajs_arr_alloc_any_holes",
+    "__torajs_arr_alloc_any_filled_f64",
+];
+/// The [`HEADER_ALLOC_CALLS`] whose array starts with slot holes: a read
+/// of a hole, or a write to one, walks the prototype chain and may run
+/// an accessor found there with the array as its receiver, so the
+/// array counts as handed to user code from its birth. Each answers
+/// null only with a RangeError armed, which the throw check lowering
+/// puts right behind the call diverts before any use.
+pub(super) const HOLEY_ALLOC_CALLS: &[&str] = &[
+    "__torajs_arr_alloc_any_holes",
+    "__torajs_arr_alloc_any_filled_f64",
+];
 
 /// Whether callee `n` defines a fresh array, for the header passes
 /// (`header`) or for the interval analyses.

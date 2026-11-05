@@ -42,7 +42,7 @@
 //!   `Number.prototype.toLocaleString`, en-US `,`-grouping default;
 //!   plain `join` / `toString` stays on ToString helpers).
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ssa::{FuncId, Module, Type};
 use crate::ssa_lower::declare_intrinsic;

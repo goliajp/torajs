@@ -16,7 +16,7 @@
 //! A refcounted field's read answers OWNED on both arms, so the getter's
 //! fresh value has a release site; the plain arm takes a share.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::ExprId;
 use crate::ssa::{FuncId, IPred, InstKind, Module, Operand, Terminator, Type};

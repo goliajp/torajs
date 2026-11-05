@@ -30,9 +30,13 @@
 //! cycle collector never flips: those move only inside a call handed
 //! A, while the refcount and collector bits may not, and the mask
 //! throws them away. A mask every use of which is an equality test
-//! against one nonzero constant `C` is cached as `masked ^ C` and the
-//! tests compare against zero: one `cbz` in the loop, and no register
-//! holding `C` across it. A loop whose header has more than one way in from
+//! against a nonzero constant is cached as `masked ^ C`, `C` the
+//! constant tested first, and each test against `c` compares against
+//! `c ^ C`: the test against `C` is one `cbz` in the loop, with no
+//! register holding `C` across it, and a mask tested against several
+//! states still keeps one cell. A narrower mask `r & n` of such a read,
+//! itself only tested against constants, stays a mask of the cell, its
+//! tests moved by `C & n`. A loop whose header has more than one way in from
 //! outside gets a preheader block of its own. A header-word read of a
 //! root nothing uses is dropped before any loop is planned.
 //!
@@ -216,11 +220,17 @@ fn header_reads(func: &Function, roots: &[ValueId], classes: &ArrayClasses) -> H
             }
         }
     }
+    let masked: HashSet<ValueId> = (ands.iter())
+        .filter(|(t, _)| flags.contains(t))
+        .map(|(_, r)| *r)
+        .collect();
+    // and the narrower masks of those, whose uses `flag_tests` reads
     out.extend(
         ands.into_iter()
-            .filter(|(t, _)| flags.contains(t))
+            .filter(|(t, _)| masked.contains(t))
             .map(|(_, r)| r),
     );
+    out.extend(masked);
     out
 }
 
@@ -316,7 +326,10 @@ fn promote(
             },
         )
         .collect();
-    let tests = plan::flag_tests(func, &masked, uses);
+    let plan::FlagTests {
+        consts: tests,
+        narrowed,
+    } = plan::flag_tests(func, &masked, uses);
     let direct = cfg::direct_reads(func, site.header, &reads, &rereads, uses);
     let read_into = |func: &mut Function, out: &mut Vec<Inst>| {
         let mut word: Option<ValueId> = None;
@@ -358,9 +371,16 @@ fn promote(
     read_into(func, &mut head);
     func.blocks[site.pre.0 as usize].insts.extend(head);
     if !tests.is_empty() {
-        let mut folded = masked;
-        folded.retain(|_, k| tests.contains_key(k));
-        plan::test_against_zero(func, &folded, uses);
+        let folded: HashMap<ValueId, i64> = (masked.iter())
+            .filter_map(|(r, k)| Some((*r, *tests.get(k)?)))
+            .collect();
+        plan::test_against_folded(func, &folded, uses);
+        let adjust: HashMap<ValueId, i64> = (narrowed.iter())
+            .map(|(t, (k, n))| (*t, tests[k] & n))
+            .collect();
+        if !adjust.is_empty() {
+            plan::narrowed_against_folded(func, &adjust, uses);
+        }
     }
     let mut replace: HashMap<ValueId, Operand> = HashMap::default();
     for &b in site.blocks.iter().filter(|b| touched.contains(b)) {

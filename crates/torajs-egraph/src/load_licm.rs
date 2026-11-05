@@ -24,8 +24,9 @@
 //! (`lshr 48` then a mask) moves out whole.
 //!
 //! The moved load runs on paths that never enter the loop too. That
-//! is safe: A comes from `__torajs_arr_alloc*`, which never answers
-//! null and writes the whole header before returning, or is a frame
+//! is safe: A comes from `__torajs_arr_alloc*`, which writes the whole
+//! header before returning and answers null only with a RangeError
+//! armed, diverted by the throw check right behind it, or is a frame
 //! cell whose header lowering writes in the cell's own block, and the
 //! cell never moves (a grow swaps the data buffer, not the cell); the only
 //! instruction that frees it is a drop naming A, which the loop body

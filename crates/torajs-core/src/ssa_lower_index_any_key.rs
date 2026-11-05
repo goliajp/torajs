@@ -8,7 +8,7 @@
 //! Re-exported from `ssa_lower_index` so every existing caller path
 //! is unchanged.
 
-use std::collections::HashMap;
+use crate::ssa::id_hash::HashMap;
 
 use crate::ast::ExprId;
 use crate::ssa::{FuncId, InstKind, Module, Operand, Type, ValueId};
