@@ -235,8 +235,7 @@ fn scan_arena_refs<'a>(
                 if !spread_call_callees.contains(&(i as u32)) =>
             {
                 let benign = (matches!(name.as_str(), "next" | "return" | "throw")
-                    && matches!(ast.get_expr(*obj), Expr::Ident(n)
-                            if gen_instances.contains(n.as_str()) || n.starts_with("__")))
+                    && minted_or_gen_receiver(ast, *obj, gen_instances))
                     || matches!(ast.get_expr(*obj), Expr::Ident(n)
                             if any_only.contains(n.as_str()));
                 if !benign {
@@ -247,6 +246,29 @@ fn scan_arena_refs<'a>(
         }
     }
     (ident_refs, closure_refs, member_names)
+}
+
+/// A generator instance, a `__`-spelled binding, or a `__`-spelled
+/// field of `this` / of a `__`-spelled binding — the last is how a
+/// machine reads a lifted protocol local (`__this.__gfit_N`, the
+/// `yield*` delegation's iterator).
+fn minted_or_gen_receiver(
+    ast: &Ast,
+    obj: super::ExprId,
+    gen_instances: &std::collections::HashSet<&str>,
+) -> bool {
+    match ast.get_expr(obj) {
+        Expr::Ident(n) => gen_instances.contains(n.as_str()) || n.starts_with("__"),
+        Expr::Member { obj, name } => {
+            name.starts_with("__")
+                && match ast.get_expr(*obj) {
+                    Expr::This => true,
+                    Expr::Ident(n) => n.starts_with("__"),
+                    _ => false,
+                }
+        }
+        _ => false,
+    }
 }
 
 /// Names whose every top-level declaration is spelled `: any` and
