@@ -3,9 +3,9 @@
 //! The register allocator, frame builder and emitters read every
 //! register-pool decision through [`Isa`], and a function's code comes
 //! from its [`Isa::emit_function`]; each target supplies one
-//! implementation. A target with the compile entries a build calls
-//! also implements [`Complete`]: AArch64 ([`Arm64`]) does; x86-64
-//! ([`X86_64`]) does not yet.
+//! implementation, and the compile entries a build calls in
+//! [`Complete`]: AArch64 ([`Arm64`]) emits every function, x86-64
+//! ([`X86_64`]) reports the ones it cannot emit yet.
 
 pub mod arm64;
 #[cfg(test)]

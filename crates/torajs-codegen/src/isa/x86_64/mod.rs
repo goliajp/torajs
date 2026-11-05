@@ -5,9 +5,10 @@
 //! The register pools, the frame, the terminators, the instructions
 //! that compute in registers and memory, calls and rip-relative symbol
 //! addresses are in place; reference counting, vectors and the throw
-//! and pin machinery are not, so [`X86_64::emit_function`] reports a
-//! function that needs one as [`Unsupported`], and the target is not
-//! [`Complete`](super::Complete).
+//! register and pin machinery are not, so [`X86_64::emit_function`]
+//! reports a function that needs one as [`Unsupported`], and the
+//! compile entries ([`Complete`]) plan no throw register, pin or inline
+//! intrinsic for any function.
 
 mod body;
 #[cfg(test)]
@@ -52,12 +53,13 @@ mod regs;
 #[cfg(test)]
 mod tests;
 
-use torajs_core::ssa::{BlockId, Function, TargetFacts};
+use torajs_core::ssa::{BlockId, FuncId, Function, Module, TargetFacts};
 
-use super::Isa;
+use super::{Complete, Isa};
+use crate::CompiledFunction;
 use crate::compile::pin_reg::PinRole;
 use crate::compile::throw_reg::Role;
-use crate::compile::{EmittedBody, ModuleFacts};
+use crate::compile::{EmittedBody, ModuleFacts, compile_function_at_with_loops};
 use crate::frame::FrameLayout;
 use crate::reg::{Fpr, Gpr};
 use crate::regalloc::Assignment;
@@ -207,5 +209,21 @@ impl Isa for X86_64 {
             return Err(Unsupported::ThrowRole);
         }
         body::emit(func, alloc, facts, frame, pin.is_entry())
+    }
+}
+
+impl Complete for X86_64 {
+    /// No throw register, pin or inline-intrinsic plan: the emitters
+    /// cover none of them, and a function is correct without them.
+    fn module_facts(module: &Module) -> ModuleFacts {
+        ModuleFacts::unplanned(module)
+    }
+
+    fn compile_module_function(
+        func: &Function,
+        id: FuncId,
+        facts: &ModuleFacts,
+    ) -> Result<(CompiledFunction, Vec<(u32, u32)>), Unsupported> {
+        compile_function_at_with_loops::<Self>(func, id, facts)
     }
 }

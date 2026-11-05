@@ -165,3 +165,37 @@ fn a_throw_signalling_or_reading_function_is_reported() {
         assert_eq!(got.map(|(c, _)| c.bytes), Err(Unsupported::ThrowRole));
     }
 }
+
+#[test]
+fn a_module_function_handing_a_throw_on_needs_no_throw_register() {
+    use crate::isa::Complete;
+    use torajs_core::ssa::{FuncId, IPred, Module};
+    // f(x) { x != 0 ? <throw> : x }
+    let mut f = Function::new("f", Type::I64);
+    let b = f.add_block();
+    let x = f.add_param(Type::I64, "x");
+    let thrown = f.add_block();
+    f.append_void(thrown, InstKind::ThrowSignal);
+    f.set_term(thrown, Terminator::Ret(Some(Operand::ConstI64(0))));
+    let ok = f.add_block();
+    let ne = InstKind::ICmp(IPred::Ne, Operand::Value(x), Operand::ConstI64(0));
+    let c = f.append_inst(b, ne, Type::Bool, None);
+    let (then_blk, else_blk) = (thrown, ok);
+    let cond = Operand::Value(c);
+    f.set_term(
+        b,
+        Terminator::CondBr {
+            cond,
+            then_blk,
+            else_blk,
+        },
+    );
+    f.set_term(ok, Terminator::Ret(Some(Operand::Value(x))));
+    let mut m = Module::default();
+    m.funcs.push(f.clone());
+    let facts = X86_64::module_facts(&m);
+    let got = X86_64::compile_module_function(&m.funcs[0], FuncId(0), &facts);
+    // the signal marks the return and writes nothing
+    f.blocks[thrown.0 as usize].insts.clear();
+    assert_eq!(got.map(|(c, _)| c.bytes), Ok(code(&f)));
+}

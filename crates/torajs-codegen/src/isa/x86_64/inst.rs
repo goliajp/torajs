@@ -1,7 +1,7 @@
 //! One SSA instruction that neither calls nor takes a symbol's address
 //! to its x86-64 emitter (those are in call.rs and refs.rs). Reference
-//! counting, vectors and the pin and throw machinery are not covered:
-//! [`emit`] answers `false` for them and writes nothing.
+//! counting, vectors and the pin machinery are not covered: [`emit`]
+//! answers `false` for them and writes nothing.
 
 use torajs_core::ssa::{BinOp, Function, Inst, InstKind, Operand, Type};
 use torajs_x86::Scale;
@@ -72,6 +72,8 @@ pub(super) fn emit(code: &mut Vec<u8>, func: &Function, inst: &Inst, alloc: &Ass
         }
         InstKind::LoadU8Dyn(base, idx) => mem::load_narrow(code, r(), (base, idx), false, alloc),
         InstKind::LoadU16Dyn(base, idx) => mem::load_narrow(code, r(), (base, idx), true, alloc),
+        // marks the propagating return that ends its block; no code
+        InstKind::ThrowSignal => {}
         _ => return false,
     }
     true

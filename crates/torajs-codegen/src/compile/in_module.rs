@@ -4,6 +4,9 @@
 //! out of its register pool and guards its frame, and its pin role
 //! (compile/pin_reg.rs).
 
+#[cfg(test)]
+use core::convert::Infallible;
+
 use torajs_core::ssa::id_hash::HashSet;
 use torajs_core::ssa::{FuncId, Function, Module, Type};
 
@@ -11,9 +14,6 @@ use super::pin_reg::{PinPlan, PinRole};
 use super::throw_reg::{Role, ThrowRegPlan};
 use super::{CompiledFunction, InlineSites, global_access, sibcall};
 use crate::frame::FrameLayout;
-#[cfg(test)]
-use core::convert::Infallible;
-
 use crate::isa::Isa;
 use crate::regalloc::Assignment;
 
@@ -93,6 +93,28 @@ pub struct ModuleFacts {
 
 impl ModuleFacts {
     pub fn of(module: &Module) -> ModuleFacts {
+        let plans = (
+            InlineSites::of_module(module),
+            ThrowRegPlan::of(module),
+            PinPlan::of(module),
+        );
+        ModuleFacts::with_plans(module, plans)
+    }
+
+    /// [`ModuleFacts::of`] with no intrinsic opening inline, no throw
+    /// register role and no pin role, for a target whose emitters cover
+    /// none of them yet: every call stays a call, and a throw goes back
+    /// through the runtime's pending-throw slot alone.
+    pub(crate) fn unplanned(module: &Module) -> ModuleFacts {
+        ModuleFacts::with_plans(module, Default::default())
+    }
+
+    /// The facts read off `module` itself, around the plans the caller
+    /// built: a plan is built once, never built empty and then replaced.
+    fn with_plans(
+        module: &Module,
+        (inline, throw_reg, pin): (InlineSites, ThrowRegPlan, PinPlan),
+    ) -> ModuleFacts {
         let param_types =
             |f: &Function| f.params.iter().map(|v| f.values[v.0 as usize].ty).collect();
         ModuleFacts {
@@ -104,10 +126,10 @@ impl ModuleFacts {
             arith_pair: (module.funcs.iter())
                 .position(|f| f.name == sibcall::ARITH_PAIR)
                 .map(|i| FuncId(i as u32)),
-            inline: InlineSites::of_module(module),
+            inline,
             aligned8_syms: global_access::aligned8_syms(module),
-            throw_reg: ThrowRegPlan::of(module),
-            pin: PinPlan::of(module),
+            throw_reg,
+            pin,
             jscvt: module.target.jscvt,
         }
     }

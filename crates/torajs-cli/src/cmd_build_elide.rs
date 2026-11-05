@@ -242,7 +242,9 @@ fn adapter_mint_sites(p: &str, funcs: &[CompiledFunction]) -> Vec<ElidableSite> 
         .filter(|f| !f.bytes.is_empty())
         .flat_map(|f| {
             f.relocs.iter().filter_map(|r| {
-                let RelocKind::Page21 { target_sym } = &r.kind else {
+                // an address-of's one reloc: the adrp's on aarch64, the lea's on x86-64
+                let (RelocKind::Page21 { target_sym } | RelocKind::Pc32 { target_sym }) = &r.kind
+                else {
                     return None;
                 };
                 target_sym
@@ -435,6 +437,30 @@ mod tests {
             panic!("mint is a fn-addr site");
         };
         assert_eq!((addr_offset, target.as_str()), (0, "__torajs_boxed_3"));
+    }
+
+    #[test]
+    fn an_x86_64_adapter_mint_is_its_lea_field() {
+        let mut helper = f("helper", &[]);
+        helper.bytes = vec![0; 14];
+        helper.relocs = [(3, "__torajs_boxed_3"), (10, "__torajs_fn_3")]
+            .map(|(byte_offset, sym)| Reloc {
+                byte_offset,
+                kind: RelocKind::Pc32 {
+                    target_sym: sym.into(),
+                },
+            })
+            .into();
+        let sites = collect_elidable_sites("", &[helper]);
+        assert_eq!(sites.len(), 1);
+        let SiteShape::FnAddr {
+            addr_offset,
+            ref target,
+        } = sites[0].shape
+        else {
+            panic!("mint is a fn-addr site");
+        };
+        assert_eq!((addr_offset, target.as_str()), (3, "__torajs_boxed_3"));
     }
 
     #[test]
