@@ -5,11 +5,12 @@
 //! base URL, and keeps the result as one serialized string plus the
 //! offsets of its components, so the getters ([`Url::href`],
 //! [`Url::pathname`], …) are slices of it and return what the `URL`
-//! interface's attributes of the same names return.
+//! interface's attributes of the same names return. The setters
+//! ([`Url::set_pathname`], …) do what assigning those attributes does.
 //!
 //! | item | contents |
 //! |---|---|
-//! | [`Url`] | a parsed URL and its getters |
+//! | [`Url`] | a parsed URL, its getters and setters |
 //! | [`Origin`] | a URL's origin, from [`Url::origin`] |
 //! | [`ParseError`] | why an input is not a URL |
 //! | [`percent`] | the percent-encode sets and percent-encoding / decoding |
@@ -53,6 +54,7 @@ mod origin;
 mod parser;
 pub mod percent;
 mod serialize;
+mod setters;
 
 use alloc::string::String;
 use core::fmt;

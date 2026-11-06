@@ -93,7 +93,7 @@ impl Parser<'_> {
     pub(super) fn file_host(&mut self, c: Option<char>) -> Result<(), ParseError> {
         let Some(cp) = c.filter(|c| !matches!(*c, '/' | '\\' | '?' | '#')) else {
             self.back();
-            if is_drive_letter(&self.buffer) {
+            if self.over.is_none() && is_drive_letter(&self.buffer) {
                 // the buffer is kept: the path state reads it as the first segment
                 self.state = State::Path;
             } else if self.buffer.is_empty() {
@@ -108,6 +108,7 @@ impl Parser<'_> {
                 self.buffer.clear();
                 self.state = State::PathStart;
             }
+            self.done = self.over.is_some();
             return Ok(());
         };
         self.buffer.push(cp);
@@ -120,21 +121,24 @@ impl Parser<'_> {
             if !matches!(c, Some('/' | '\\')) {
                 self.back();
             }
-        } else if c == Some('?') {
+        } else if self.over.is_none() && c == Some('?') {
             self.start_query();
-        } else if c == Some('#') {
+        } else if self.over.is_none() && c == Some('#') {
             self.start_fragment();
         } else if c.is_some() {
             self.state = State::Path;
             if c != Some('/') {
                 self.back();
             }
+        } else if self.over.is_some() && self.url.host.is_none() {
+            self.url.push_segment(String::new());
         }
     }
 
     pub(super) fn path(&mut self, c: Option<char>) {
         let slash = c == Some('/') || (c == Some('\\') && self.url.is_special());
-        let ends = slash || matches!(c, None | Some('?' | '#'));
+        let delimits = self.over.is_none() && matches!(c, Some('?' | '#'));
+        let ends = slash || delimits || c.is_none();
         if !ends {
             if let Some(c) = c {
                 percent::encode_char(&mut self.buffer, c, EncodeSet::PATH);
@@ -192,7 +196,7 @@ impl Parser<'_> {
             EncodeSet::QUERY
         };
         match c {
-            Some('#') => self.start_fragment(),
+            Some('#') if self.over.is_none() => self.start_fragment(),
             Some(c) => {
                 let query = self.url.query.get_or_insert_default();
                 percent::encode_char(query, c, set);
