@@ -112,6 +112,7 @@ mod date_from_value;
 pub mod dispatch_arms;
 pub(crate) mod dispatch_seam;
 mod error_cause;
+mod error_ctor;
 mod finreg;
 mod function_proto_cell;
 mod function_subclass;

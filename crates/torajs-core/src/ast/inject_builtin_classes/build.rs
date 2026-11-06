@@ -1,105 +1,38 @@
 //! The synthesized `Error` hierarchy's class bodies — the root
-//! §20.5.1 `class Error` and the §20.5.5 NativeError subclass shape,
-//! plus the two expression mints their ctors share.
+//! §20.5.1 `class Error` and the §20.5.5 NativeError subclass shape.
 //!
 //! [`super`] answers *which* classes a program gets and where they are
 //! spliced; this one answers *what one of them is made of*.
 
-use super::cause::{build_install_cause, build_options_param};
-use super::message::build_message_install;
-use crate::ast::{Ast, ClassCtor, ClassMethod, Expr, ExprId, Param, Stmt, Visibility};
+use super::cause::build_options_param;
+use crate::ast::{Ast, ClassCtor, ClassMethod, Expr, Param, Stmt, Visibility};
+
+/// The runtime kernel that is the root ctor's whole body
+/// (`torajs-anyvalue` `error_ctor`): §20.5.1.1 steps 3-5 on the
+/// receiver's shared field prefix, in spec order.
+const CTOR_INIT: &str = "__torajs_error_ctor_init";
 
 /// Synthetic root `class Error { message: string; name: string;
-/// constructor(message: string) { this.message = message;
-/// this.name = "Error"; } }` (spec §20.5.1). Field order matters:
-/// it must match the ctor-body assignment order since check.rs's
-/// affine-flow analysis walks declarations in order.
-/// P7.3 — build the header expression shared by Error / subclass
-/// ctors as the minimal `.stack` value: `__torajs_error_stack(this)`,
-/// lowered to the `__torajs_error_to_string` runtime helper
-/// (ECMAScript §20.5.3.4 — the stack's first line uses the same
-/// format in every engine; an empty OR absent `message` yields just
-/// the name, which an AST-level `=== ""` ternary could not see once
-/// absence became the sentinel).
-pub(super) fn build_stack_concat(ast: &mut Ast) -> ExprId {
-    let this = ast.add_expr(Expr::This);
-    let callee = ast.add_expr(Expr::Ident("__torajs_error_stack".to_string()));
-    ast.add_expr(Expr::Call {
-        callee,
-        args: vec![this],
-    })
-}
-
-/// The own-absence Str sentinel (`__torajs_undef_str()`, GlobalRef
-/// mint). A slot holding it carries no own property at all, which is
-/// how two of the injected layout's fields express a spec shape a
-/// declared field cannot:
-///
-/// - the `message` param's default (§20.5.1.1 — a missing message
-///   defines no own `message`; pre-fix the default was `""`, which
-///   owned the property on every no-arg construction).
-/// - the `name` slot unconditionally (§20.5.3.2 — `name` lives on
-///   `Error.prototype`, so an instance owns one only when user code
-///   assigns it and overwrites the sentinel).
-pub(super) fn build_absent_sentinel(ast: &mut Ast) -> ExprId {
-    let callee = ast.add_expr(Expr::Ident("__torajs_undef_str".to_string()));
-    ast.add_expr(Expr::Call {
-        callee,
-        args: Vec::new(),
-    })
-}
-
+/// stack: string; constructor(message?: any, options?: any) { ... } }`
+/// (spec §20.5.1). The three fields are the layout prefix every
+/// subclass inherits; the ctor hands the receiver and both arguments
+/// to one runtime call that installs `message` (an undefined one
+/// leaves the slot at the own-absence sentinel), leaves `name` to the
+/// prototype (§20.5.3.2), writes the §20.5.3.4 `stack` header, and
+/// runs §20.5.8.1 InstallErrorCause.
 pub(super) fn build_error_class(ast: &mut Ast) -> Stmt {
-    let install_message = build_message_install(ast);
-    // §20.5.3.2 — `name` is `Error.prototype`'s own property, not the
-    // instance's; `__torajs_error_proto_install` already puts it there
-    // with the spec `{W:1, E:0, C:1}` attributes. Writing the class
-    // name into the field too shadowed that entry with a second,
-    // enumerable copy, so `Object.keys(new Error("m"))` listed `name`
-    // where every engine lists nothing. The slot instead carries the
-    // own-absence sentinel: reads fall through to the prototype, and
-    // a user's `this.name = "..."` overwrites it into a real own
-    // property — which IS enumerable, exactly as bun reports.
-    let this1 = ast.add_expr(Expr::This);
-    let name_member = ast.add_expr(Expr::Member {
-        obj: this1,
-        name: "name".to_string(),
-    });
-    let name_value = build_absent_sentinel(ast);
-    let assign2 = ast.add_expr(Expr::Assign {
-        target: name_member,
-        value: name_value,
-    });
-    // P7.3 — this.stack = this.name + ": " + this.message. Minimal
-    // header-only stack (the Node `Error.stackTraceLimit = 0` shape,
-    // a real-engine-legal value): `.stack` exists and is a string so
-    // code reading it doesn't fault. No synthesized frames — fake
-    // "at file:line" would be silent-wrong; real frame capture is a
-    // separate perf-sensitive substrate (P7.3-frames). Set last so
-    // it reflects the final name/message; subclasses re-run this
-    // after overriding `name`.
-    let stack_expr = build_stack_concat(ast);
-    let stack_obj = ast.add_expr(Expr::This);
-    let stack_member = ast.add_expr(Expr::Member {
-        obj: stack_obj,
-        name: "stack".to_string(),
-    });
-    let assign3 = ast.add_expr(Expr::Assign {
-        target: stack_member,
-        value: stack_expr,
-    });
-
-    // §20.5.1.1 — `message` is optional (`new Error()` is legal).
-    // The default is plain `undefined`, folding the absent case into
-    // the explicit-undefined arm of `build_message_install` — the
-    // sentinel itself must NOT ride the `any` param (see that
-    // builder's doc for the identity-stripping rationale).
+    // §20.5.1.1 — `message` is optional (`new Error()` is legal); the
+    // default is plain `undefined`, which the kernel reads as absent.
     let msg_default = ast.add_expr(Expr::Ident("undefined".to_string()));
-    // §20.5.8.1 runs last: `cause` is installed after `stack`, so a
-    // reader walking own keys sees the declared fields first and the
-    // conditional one behind them.
-    let install_cause = build_install_cause(ast);
     let options_param = build_options_param(ast);
+    let this = ast.add_expr(Expr::This);
+    let msg = ast.add_expr(Expr::Ident("__bi_message".to_string()));
+    let opts = ast.add_expr(Expr::Ident("__bi_options".to_string()));
+    let callee = ast.add_expr(Expr::Ident(CTOR_INIT.to_string()));
+    let init = ast.add_expr(Expr::Call {
+        callee,
+        args: vec![this, msg, opts],
+    });
     let ctor = ClassCtor {
         params: vec![
             Param {
@@ -110,12 +43,7 @@ pub(super) fn build_error_class(ast: &mut Ast) -> Stmt {
             },
             options_param,
         ],
-        body: vec![
-            install_message,
-            Stmt::Expr(assign2),
-            Stmt::Expr(assign3),
-            install_cause,
-        ],
+        body: vec![Stmt::Expr(init)],
     };
 
     // `static isError(x)` (ES2025 §20.5.2.1)
