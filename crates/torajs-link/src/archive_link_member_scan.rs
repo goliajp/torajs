@@ -1,12 +1,17 @@
 //! Phase 2 of [`compute_archive_layout`] — scan each required `.o`
 //! member's `__text` size + defined externs into parallel
-//! `Vec`s indexed by `member_keys` order. Every member enters the link
-//! here, so this is where one for another CPU is refused.
+//! `Vec`s indexed by `member_keys` order. Every member the layout
+//! places enters it here, so this is where one for another CPU is
+//! refused; the dead-strip pass, which reads members before the
+//! layout does, refuses them over the whole image first
+//! ([`refuse_foreign_members`]).
 
+use torajs_macho::MH_MAGIC_64;
 use torajs_target::Isa;
 
 use crate::archives_merge::MergedArchives;
 use crate::layout_types::ArchiveLayoutError;
+use crate::macho::cpu::MachOCpu;
 use crate::macho::read::member_reloc::MemberRelocError;
 use crate::macho::read::member_text::MemberTextError;
 
@@ -64,6 +69,39 @@ pub fn scan_member_text_and_symbols(
     })
 }
 
+/// Refuse an image holding a Mach-O object for a CPU other than `cpu`.
+/// A member's relocation types are numbered by its own CPU, and the
+/// dead-strip pass reads them for every member it may pull, before the
+/// layout scan sees which ones it does: one header read per member.
+pub(crate) fn refuse_foreign_members(
+    merged: &MergedArchives<'_>,
+    cpu: MachOCpu,
+) -> Result<(), ArchiveLayoutError> {
+    for archive_idx in 0..merged.archive_count() {
+        for (member_idx, m) in merged.members(archive_idx).enumerate() {
+            let word = |at: usize| {
+                m.data
+                    .get(at..at + 4)
+                    .map(|w| u32::from_le_bytes(w.try_into().unwrap()))
+            };
+            if word(0) != Some(MH_MAGIC_64) {
+                continue;
+            }
+            match word(4) {
+                Some(cputype) if cputype != cpu.cputype() => {
+                    return Err(ArchiveLayoutError::ForeignCpu {
+                        archive_idx,
+                        member_idx,
+                        cputype,
+                    });
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A load-command walk failure in [`MemberTextError`] terms.
 fn text_error(e: MemberRelocError) -> MemberTextError {
     match e {
@@ -118,7 +156,7 @@ mod tests {
 
     /// `_main` calling `_foo`, which the one member of the image defines,
     /// with that member's header naming `cputype` when one is given.
-    fn config(cputype: Option<u32>) -> LinkConfig<MachO> {
+    fn config(cputype: Option<u32>, dead_strip: bool) -> LinkConfig<MachO> {
         let ret = [0xC0, 0x03, 0x5F, 0xD6];
         let mut obj = torajs_obj::write_object(&[func("_foo", &ret, Vec::new())]);
         if let Some(c) = cputype {
@@ -139,7 +177,7 @@ mod tests {
             entry: "_main".into(),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
-            dead_strip: false,
+            dead_strip,
             strip_member_symbols: false,
             elidable_sites: Vec::new(),
             guarded_stubs: Vec::new(),
@@ -159,17 +197,23 @@ mod tests {
 
     /// An x86-64 member, whose reloc types arm64's patcher would misread,
     /// is refused by the arm64 link that pulls it, not patched into it.
+    ///
+    /// With the dead-strip pass on, which reads the members' relocs
+    /// before the layout does, the member is refused before that pass.
     #[test]
     fn a_member_for_another_cpu_is_refused() {
-        assert!(crate::link_to_exec_with_archives(&config(None)).is_ok());
-        for cputype in [CPU_TYPE_X86_64, 0] {
-            match crate::link_to_exec_with_archives(&config(Some(cputype))) {
-                Err(ArchiveLayoutError::ForeignCpu {
-                    archive_idx: 0,
-                    member_idx: 0,
-                    cputype: c,
-                }) => assert_eq!(c, cputype),
-                other => panic!("{cputype:#x}: {other:?}"),
+        for dead_strip in [false, true] {
+            assert!(crate::link_to_exec_with_archives(&config(None, dead_strip)).is_ok());
+            for cputype in [CPU_TYPE_X86_64, 0] {
+                let cfg = config(Some(cputype), dead_strip);
+                match crate::link_to_exec_with_archives(&cfg) {
+                    Err(ArchiveLayoutError::ForeignCpu {
+                        archive_idx: 0,
+                        member_idx: 0,
+                        cputype: c,
+                    }) => assert_eq!(c, cputype),
+                    other => panic!("{cputype:#x} dead_strip={dead_strip}: {other:?}"),
+                }
             }
         }
     }

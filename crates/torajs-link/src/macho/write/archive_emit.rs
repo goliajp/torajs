@@ -12,6 +12,7 @@ use super::data_section_emit::DataAt;
 use super::dyld_emit::{write_la_ptr_section, write_stubs_section};
 use super::sign::build_adhoc_codesign_blob;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
+use crate::archive_link_member_scan::refuse_foreign_members;
 use crate::archives_merge::merge_archive_indexes;
 use crate::class_name_table_layout::build_class_name_table_payload;
 use crate::dead_strip_config::{Retired, Stripped, detach_image, strip_inputs};
@@ -64,6 +65,7 @@ fn link(
     let mut t = PhaseTimer::start(1);
     let image = detach_image(&mut cfg);
     let merged = merge_archive_indexes(&image).map_err(ArchiveLayoutError::Merge)?;
+    refuse_foreign_members(&merged, cfg.format.cpu)?;
     t.tick("merge_archive_indexes");
     // one parse per member body for every closure walk of this link
     let mut cache = ReachCache::default();
@@ -160,11 +162,9 @@ fn link(
     Ok(bytes)
 }
 
-/// e8-2b + Step 3b.4-5 + W-J A3c + C-5c.2c: region split of
-/// text_rebase_link_values = class_layouts | fn_name_table |
-/// class_name_table | baked_regex. class_layouts count is the head
-/// slice computed by subtraction so the split arithmetic stays
-/// single-source-of-truth even if other counts drift.
+/// `text_rebase_link_values` split into class_layouts | fn_name_table
+/// | class_name_table | baked_regex. The class_layouts count is the
+/// head computed by subtraction, so the split has one source of truth.
 fn text_rebase_regions(layout: &ArchiveLayout) -> [&[u64]; 4] {
     let total_text_rebase = layout.text_rebase_link_values.len();
     let fn_name_count = layout.fn_name_rebase_target_count;
