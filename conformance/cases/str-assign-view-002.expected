@@ -8,3 +8,4 @@ abc ABC
 back BACK
 ttu 3
 k,m true false
+ka,kb,kc {"ka":2,"kb":2,"kc":2} <ka><kb><kc>

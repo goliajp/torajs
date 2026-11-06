@@ -55,3 +55,13 @@ for (const p of ' k , k , m , k '.split(',')) {
   seen.add(last)
 }
 console.log([...seen].join(','), last === 'k', last === 'm')
+
+// used as property keys and in a template after each store
+const keyed: Record<string, number> = {}
+const notes: string[] = []
+for (const p of ' ka , kb , kc '.split(',')) {
+  last = p.trim()
+  keyed[last] = last.length
+  notes.push(`<${last}>`)
+}
+console.log(Object.keys(keyed).join(','), JSON.stringify(keyed), notes.join(''))
