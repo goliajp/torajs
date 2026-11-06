@@ -36,6 +36,7 @@ pub(super) fn declared_join(
     to: &Type,
     value: ExprId,
     value_ty: Type,
+    arm: super::NullishArm,
 ) -> Type {
     let fn_join = matches!(&value_ty, Type::Nullable(f, _) if matches!(**f, Type::Function(..)));
     // a `null` arm joins to the other arm's nullable, whose own type
@@ -94,7 +95,7 @@ pub(super) fn declared_join(
         let Some(bt) = checker.expr_types.get(&b).cloned() else {
             return value_ty;
         };
-        let bt = super::in_declared_order(checker, ast, to, b, bt);
+        let bt = super::in_order(checker, ast, to, b, bt, arm);
         let fits = match (&bt, inner) {
             // a nullish arm fits only the member the slot spells: a
             // `null` arm under `Map | undefined` is refused as a direct
@@ -128,6 +129,15 @@ pub(super) fn declared_join(
             ),
         };
         if !fits {
+            // a nullish arm the slot does not spell is refused as a
+            // direct initializer there is (TS2322): joined to `any`,
+            // it would fit every slot and reach it as the wrong word
+            if arm == super::NullishArm::Refuse && matches!(bt, Type::Undefined | Type::Null) {
+                checker.errors.push_err(format!(
+                    "type mismatch on conditional branch: declared {to:?}, branch has {bt:?}"
+                ));
+                return value_ty;
+            }
             if fn_join && fn_slot && nullable {
                 checker.expr_types.insert(value, Type::Any);
                 return Type::Any;
@@ -184,6 +194,7 @@ mod tests {
     fn check_src(src: &str) -> Result<(), String> {
         let tokens = crate::lexer::tokenize(src).map_err(|e| format!("lex: {e}"))?;
         let mut ast = crate::parser::parse(src, &tokens).map_err(|e| format!("parse: {e}"))?;
+        crate::ast::desugar_classes(&mut ast);
         crate::ast::lift_arrow_fns(&mut ast);
         crate::check::check(&ast).map(|_| ())
     }
@@ -201,9 +212,37 @@ mod tests {
             "const r: RegExp | undefined = far ? /a/ : null;",
             "const a: number[] | undefined = far ? [1] : null;",
             "const b: bigint | undefined = far ? 1n : null;",
+            // TS2322: `undefined` is not assignable to `T | null`
+            "const m: Map<string, number> | null = far ? new Map<string, number>() : undefined;",
+            "const m: Map<string, number> | null = far ? undefined : new Map<string, number>();",
+            "class K { v = 1; }\nconst k: K | null = far ? new K() : undefined;",
+            "class K { v = 1; }\nconst k: K | null = far ? undefined : new K();",
+            "function g(): void {}\nconst f: (() => void) | null = far ? g : undefined;",
+            "function g(): void {}\nconst f: (() => void) | undefined = far ? g : null;",
+            "const a: number[] | null = far ? undefined : [1];",
+            // TS2322: `undefined` is not assignable to `T`, in every
+            // store position
+            "const m = new Map<string, number>();\nconst x: Map<string, number> = far ? m : undefined;",
+            "const m = new Map<string, number>();\nfunction r(): Map<string, number> { return far ? m : undefined; }",
+            "const m = new Map<string, number>();\nfunction t(a: Map<string, number>): void {}\nt(far ? m : undefined);",
+            "const m = new Map<string, number>();\nclass H { f: Map<string, number> | null = null; }\nnew H().f = far ? m : undefined;",
         ] {
             let src = with_far(decl);
             assert!(check_src(&src).is_err(), "{src} must be refused");
+        }
+    }
+
+    #[test]
+    fn an_assertion_or_a_bound_type_variable_keeps_the_join() {
+        // an `as` assertion is checked by comparability, and a type
+        // variable an earlier argument bound widens to the union
+        for decl in [
+            "const m = new Map<string, number>();\nconst x = (far ? m : undefined) as Map<string, number>;",
+            "const m = new Map<string, number>();\nconst x = (far ? m : undefined) as Map<string, number> | null;",
+            "const m = new Map<string, number>();\nfunction pick<T>(a: T, b: T): T { return b; }\npick(m, far ? m : undefined);",
+        ] {
+            let src = with_far(decl);
+            assert!(check_src(&src).is_ok(), "{src}: {:?}", check_src(&src));
         }
     }
 
@@ -215,6 +254,9 @@ mod tests {
             "const m: Map<string, number> | null | undefined = far ? new Map<string, number>() : null;",
             "const m: Map<string, number> | null | undefined = far ? undefined : new Map<string, number>();",
             "const b: bigint | undefined = far ? 1n : undefined;",
+            "class K { v = 1; }\nconst k: K | undefined = far ? new K() : undefined;",
+            "function g(): void {}\nconst f: (() => void) | undefined = far ? g : undefined;",
+            "function g(): void {}\nconst f: (() => void) | null = far ? g : null;",
         ] {
             let src = with_far(decl);
             assert!(check_src(&src).is_ok(), "{src}: {:?}", check_src(&src));

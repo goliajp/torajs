@@ -7,7 +7,9 @@ use crate::check::{Checker, Type, resolve_class_ref, substitute_typevars};
 
 /// `arg_ty` as the unifier sees it against `param_ty`. Under `subst`
 /// (a type argument written out, or one an earlier argument bound),
-/// a literal is first put in the declared order it is stored in.
+/// a literal is first put in the declared order it is stored in; a
+/// conditional's nullish arm the bound type does not spell keeps its
+/// join, since the binding can still widen to take it.
 pub(super) fn unify_view(
     checker: &mut Checker,
     ast: &Ast,
@@ -19,7 +21,14 @@ pub(super) fn unify_view(
     let arg_ty = match subst {
         Some(subst) => {
             let declared = substitute_typevars(param_ty, subst);
-            crate::check_assignable::in_declared_order(checker, ast, &declared, arg_id, arg_ty)
+            crate::check_assignable::in_order(
+                checker,
+                ast,
+                &declared,
+                arg_id,
+                arg_ty,
+                crate::check_assignable::NullishArm::Keep,
+            )
         }
         None => arg_ty,
     };
