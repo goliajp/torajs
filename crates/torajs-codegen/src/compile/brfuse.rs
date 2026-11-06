@@ -38,6 +38,10 @@ pub(crate) struct FusedCmp {
     /// The bits a TBZ / TBNZ pair tests in place of `(lhs & rhs) ==/!=
     /// 0`; the AND before the compare is absorbed. See bittest.rs.
     pub bits: Option<[u32; 2]>,
+    /// `cmp lhs, w(lhs), sxtw` stands in for `cmp (sext32 lhs), lhs`:
+    /// the `shl 32; ashr 32` pair before the compare is absorbed (see
+    /// low32.rs), and `lhs` and `rhs` are both x. Integer eq / ne only.
+    pub sext: bool,
 }
 
 /// Use counts over every inst operand + terminator operand — shared by
@@ -116,22 +120,32 @@ pub(crate) fn fusible_cmps(
         let (InstKind::ICmp(_, lhs, rhs) | InstKind::FCmp(_, lhs, rhs)) = &tail.kind else {
             unreachable!("arm above admits only compares");
         };
-        let bit_test = match pred {
-            FusedSelPred::Int(p) if bit_tests => bittest::pick(block, p, lhs, rhs, uses),
+        let sext = match pred {
+            FusedSelPred::Int(IPred::Eq | IPred::Ne) => {
+                super::low32::sext_compare(&block.insts, uses)
+            }
             _ => None,
         };
-        let (lhs, bits) = match bit_test {
-            Some((x, bits)) => (x, Some(bits)),
-            None => (*lhs, None),
+        let bit_test = match pred {
+            FusedSelPred::Int(p) if bit_tests && sext.is_none() => {
+                bittest::pick(block, p, lhs, rhs, uses)
+            }
+            _ => None,
+        };
+        let (lhs, rhs, bits) = match (sext, bit_test) {
+            (Some(x), _) => (x, x, None),
+            (None, Some((x, bits))) => (x, *rhs, Some(bits)),
+            (None, None) => (*lhs, *rhs, None),
         };
         fused.insert(
             block.id.0,
             FusedCmp {
                 pred,
                 lhs,
-                rhs: *rhs,
+                rhs,
                 test: false,
                 bits,
+                sext: sext.is_some(),
             },
         );
     }

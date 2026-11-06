@@ -64,15 +64,17 @@ impl Fusions {
         } else {
             HashMap::default()
         };
+        let cmps = brfuse::fusible_cmps(func, &uses, bit_tests);
+        let low32 = Low32::plan(func, &uses, &cmps);
         Fusions {
-            cmps: brfuse::fusible_cmps(func, &uses, bit_tests),
+            cmps,
             select_cmps: brfuse::fusible_select_cmps(func, &uses, alloc),
             select_incs: selinc::fusible_select_incs(func, &uses),
             store_pairs: store_pair::plan(func, alloc),
             dead_refs: dead_refs(func, &uses),
             globals: global_access::plan(func, &uses, &facts.aligned8_syms),
             throw_probes,
-            low32: Low32::plan(func, &uses),
+            low32,
             jscvt: facts.jscvt,
         }
     }
