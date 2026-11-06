@@ -66,6 +66,22 @@ pub(crate) fn run(
     let mut struct_layouts: Vec<Vec<(PropKey, Type)>> = std::mem::take(&mut module.struct_layouts);
     let mut inst_memo = crate::ssa_lower_parse_type::InstMemo::default();
     let mut class_sids: HashMap<String, ssa::StructId> = HashMap::new();
+    // every generic declaration first: a bare alias may instantiate one
+    // (`type R = Box<number>`) wherever it is declared
+    for stmt in &ast.stmts {
+        if let Stmt::TypeDecl {
+            name,
+            type_params,
+            fields,
+        } = stmt
+            && !type_params.is_empty()
+        {
+            generic_struct_decls.insert(
+                name.clone(),
+                ast.generic_struct_decl(name, type_params, fields),
+            );
+        }
+    }
     for stmt in &ast.stmts {
         if let Stmt::TypeDecl {
             name,
@@ -119,10 +135,6 @@ pub(crate) fn run(
         } = stmt
         {
             if !type_params.is_empty() {
-                generic_struct_decls.insert(
-                    name.clone(),
-                    ast.generic_struct_decl(name, type_params, fields),
-                );
                 continue;
             }
             // V3-18 wedge — already handled in the placeholder
