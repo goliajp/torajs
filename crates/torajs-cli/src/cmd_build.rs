@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use crate::cmd_build_glue::Glue;
 use crate::cmd_build_link_config::build_link_config;
 use torajs_codegen::isa::{self, Arm64};
-use torajs_link::format::{Elf64, ElfMachine, MachO, ObjectFormat};
+use torajs_link::format::{Elf64, ElfMachine, MachO, MachOCpu, ObjectFormat};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_target::{Format, Isa, Target, TargetError};
 
@@ -153,9 +153,15 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             };
             build::<Elf64, isa::X86_64>(elf, input, out, &front, at)
         }
+        (Isa::X86_64, Format::MachO) if crate::runtime_image::CARRIES_X86_64 => {
+            let macho = MachO {
+                cpu: MachOCpu::X86_64,
+            };
+            build::<MachO, isa::X86_64>(macho, input, out, &front, at)
+        }
         // `for_target` found no image for an ELF or x86-64 target in a tr
         // that carries none
-        (Isa::Aarch64 | Isa::X86_64, Format::Elf64) => {
+        (Isa::Aarch64 | Isa::X86_64, Format::Elf64) | (Isa::X86_64, Format::MachO) => {
             eprintln!(
                 "error: this tr was built without the `{}` runtime",
                 target.triple()
@@ -163,7 +169,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             ExitCode::from(2)
         }
         (Isa::Aarch64, Format::Pe | Format::WasmComponent)
-        | (Isa::X86_64, Format::MachO | Format::Pe | Format::WasmComponent)
+        | (Isa::X86_64, Format::Pe | Format::WasmComponent)
         | (Isa::Wasm32, _) => {
             eprintln!("error: tr has no code generator for `{target}` yet");
             ExitCode::from(2)

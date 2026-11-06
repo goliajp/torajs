@@ -38,7 +38,7 @@ pub const TABLE: &[TargetSpec] = &[
         env: Env::None,
         format: Format::MachO,
         profile: Profile::Native,
-        status: Status::Planned,
+        status: Status::Implemented,
     },
     TargetSpec {
         triple: "x86_64-pc-windows-msvc",
