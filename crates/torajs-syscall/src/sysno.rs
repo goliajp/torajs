@@ -96,6 +96,19 @@ pub const SYS_KILL: u32 = 37;
 pub const SYS_WAIT4: u32 = 7;
 pub const SYS_POLL: u32 = 230;
 
+/// The TCP calls (`<sys/syscall.h>`): `accept` 30, `getsockname` 32,
+/// `socket` 97, `connect` 98, `bind` 104, `setsockopt` 105, `listen`
+/// 106, `getsockopt` 118, `shutdown` 134.
+pub const SYS_ACCEPT: u32 = 30;
+pub const SYS_GETSOCKNAME: u32 = 32;
+pub const SYS_SOCKET: u32 = 97;
+pub const SYS_CONNECT: u32 = 98;
+pub const SYS_BIND: u32 = 104;
+pub const SYS_SETSOCKOPT: u32 = 105;
+pub const SYS_LISTEN: u32 = 106;
+pub const SYS_GETSOCKOPT: u32 = 118;
+pub const SYS_SHUTDOWN: u32 = 134;
+
 /// `getentropy(void *buf, size_t len) -> int` — kernel CSPRNG fill,
 /// `len <= 256`. Used to seed `Math.random` with crypto-quality
 /// entropy instead of `SystemTime::now()` (which pulls libc

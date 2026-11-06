@@ -1,0 +1,121 @@
+use super::*;
+use crate::spawn::{POLLIN, POLLOUT, PollFd, poll};
+
+const LOOPBACK: [u8; 4] = [127, 0, 0, 1];
+
+fn wait_for(fd: i32, events: i16) -> i16 {
+    let mut fds = [PollFd {
+        fd,
+        events,
+        revents: 0,
+    }];
+    assert_eq!(poll(&mut fds).unwrap(), 1);
+    fds[0].revents
+}
+
+fn listener() -> (i32, u16) {
+    let fd = socket_tcp_v4().unwrap();
+    set_reuseaddr(fd).unwrap();
+    bind_v4(fd, LOOPBACK, 0).unwrap();
+    listen(fd, 16).unwrap();
+    let port = getsockname_port(fd).unwrap();
+    assert_ne!(port, 0);
+    (fd, port)
+}
+
+fn read_some(fd: i32) -> Vec<u8> {
+    wait_for(fd, POLLIN);
+    let mut buf = [0u8; 64];
+    let n = unsafe { crate::read(fd, &mut buf) }.unwrap();
+    buf[..n].to_vec()
+}
+
+#[test]
+fn a_loopback_connection_carries_bytes_both_ways() {
+    let (lfd, port) = listener();
+    assert_eq!(accept_nonblock(lfd).unwrap(), None);
+
+    let client = socket_tcp_v4().unwrap();
+    if connect_nonblock(client, LOOPBACK, port).unwrap() == Connect::InProgress {
+        assert_ne!(wait_for(client, POLLOUT) & POLLOUT, 0);
+        connect_result(client).unwrap();
+    }
+    wait_for(lfd, POLLIN);
+    let server = accept_nonblock(lfd).unwrap().expect("a pending connection");
+
+    // the accepted socket is non-blocking too
+    let mut buf = [0u8; 8];
+    let empty = unsafe { crate::read(server, &mut buf) }.unwrap_err();
+    assert_eq!(empty.0, crate::spawn::EAGAIN);
+
+    assert_eq!(send(client, b"ping").unwrap(), 4);
+    assert_eq!(read_some(server), b"ping");
+    assert_eq!(send(server, b"pong!").unwrap(), 5);
+    assert_eq!(read_some(client), b"pong!");
+
+    shutdown(client, Shutdown::Write).unwrap();
+    assert_eq!(read_some(server), b"");
+
+    crate::close(client).unwrap();
+    crate::close(server).unwrap();
+    crate::close(lfd).unwrap();
+}
+
+#[test]
+fn a_write_to_a_closed_peer_answers_epipe_without_a_signal() {
+    let (lfd, port) = listener();
+    let client = socket_tcp_v4().unwrap();
+    if connect_nonblock(client, LOOPBACK, port).unwrap() == Connect::InProgress {
+        wait_for(client, POLLOUT);
+        connect_result(client).unwrap();
+    }
+    wait_for(lfd, POLLIN);
+    let server = accept_nonblock(lfd).unwrap().unwrap();
+    crate::close(server).unwrap();
+    // the first write may still be taken; a later one meets the reset
+    let mut last = Ok(0);
+    for _ in 0..64 {
+        last = send(client, b"x");
+        if last.is_err() {
+            break;
+        }
+        let _ = wait_for(client, POLLOUT | POLLIN);
+    }
+    let e = last.unwrap_err().0;
+    assert!(e == crate::spawn::EPIPE || e == ECONNRESET, "errno {e}");
+    crate::close(client).unwrap();
+    crate::close(lfd).unwrap();
+}
+
+#[test]
+fn a_port_nobody_listens_on_refuses() {
+    let (lfd, port) = listener();
+    crate::close(lfd).unwrap();
+    let client = socket_tcp_v4().unwrap();
+    let refused = match connect_nonblock(client, LOOPBACK, port) {
+        Ok(Connect::InProgress) => {
+            wait_for(client, POLLOUT);
+            connect_result(client).unwrap_err()
+        }
+        Ok(Connect::Done) => panic!("connected to a closed port"),
+        Err(e) => e,
+    };
+    assert_eq!(refused.0, ECONNREFUSED);
+    crate::close(client).unwrap();
+}
+
+#[test]
+fn a_port_in_use_cannot_be_bound_again() {
+    let (lfd, port) = listener();
+    let other = socket_tcp_v4().unwrap();
+    assert_eq!(bind_v4(other, LOOPBACK, port).unwrap_err().0, EADDRINUSE);
+    crate::close(other).unwrap();
+    crate::close(lfd).unwrap();
+}
+
+#[test]
+fn the_address_layout_puts_the_port_in_network_order() {
+    let sa = os::sockaddr_in([10, 1, 2, 3], 0x1f90);
+    assert_eq!(&sa[2..8], &[0x1f, 0x90, 10, 1, 2, 3]);
+    assert_eq!(&sa[8..], &[0; 8]);
+}
