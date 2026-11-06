@@ -52,24 +52,20 @@ pub struct Ast {
     /// merged into pass-2B's registry BEFORE the self-name overlay
     /// (a named fn expression's self-name still wins per §15.5.5).
     pub closure_dstr_names: std::collections::HashMap<String, String>,
-    /// RFC 20260729-fn-value-any V4 刀 2 — hoisted generator-expression
-    /// decl name (`__genexpr_N`) → the name a `.name` read must answer.
-    /// `hoist_gen_fn_exprs` erases the expression's syntactic position
-    /// before pass-2B can see it, so it resolves NamedEvaluation itself
-    /// and parks the verdict here; the fn-name registry reads it in
-    /// place of the synthetic mint. An anonymous expression in no
-    /// naming position lands an EMPTY string (the ES answer), so a
-    /// missing key means "not a hoisted generator expression". An
-    /// object literal's `*m() {}` (`__obj_gen_method_N`) parks its key.
+    /// Hoisted generator-expression decl name (`__genexpr_N`) → the name a `.name` read must
+    /// answer. `hoist_gen_fn_exprs` erases the expression's syntactic position before pass-2B
+    /// can see it, so it resolves NamedEvaluation itself and parks the verdict here; the fn-
+    /// name registry reads it in place of the synthetic mint. An anonymous expression in no
+    /// naming position lands an EMPTY string (the ES answer), so a missing key means "not a
+    /// hoisted generator expression". An object literal's `*m() {}` (`__obj_gen_method_N`)
+    /// parks its key.
     pub genexpr_names: std::collections::HashMap<String, String>,
-    /// Lifted nested-function symbol (`__nested_<parent>_<name>_<n>`)
-    /// → the name it was written with. §B.3.3's hoist renames the
-    /// declaration so two blocks can each declare `f`, and the mint is
-    /// not a name any source can spell; the fn-name registry reads
-    /// this in its place so `.name` answers the source spelling, the
-    /// same job `genexpr_names` does for a hoisted generator
-    /// expression. Recovering it from the symbol is not possible —
-    /// both halves of the mint may themselves contain `_`.
+    /// Lifted nested-function symbol (`__nested_<parent>_<name>_<n>`) → the name it was written
+    /// with. §B.3.3's hoist renames the declaration so two blocks can each declare `f`, and the
+    /// mint is not a name any source can spell; the fn-name registry reads this in its place so
+    /// `.name` answers the source spelling, the same job `genexpr_names` does for a hoisted
+    /// generator expression. Recovering it from the symbol is not possible — both halves of the
+    /// mint may themselves contain `_`.
     pub nested_fn_names: std::collections::HashMap<String, String>,
     /// `new N()` sites where `N` names a `function` declared in an
     /// enclosing function scope, so the lexical answer is that
