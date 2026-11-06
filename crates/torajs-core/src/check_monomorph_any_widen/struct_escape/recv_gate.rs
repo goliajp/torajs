@@ -20,7 +20,12 @@
 //!   `Object.values` / `entries` / `getOwnPropertyDescriptor(s)`, any
 //!   `Reflect` operation);
 //! - a `Proxy` wraps the literal and runs the method with the proxy as
-//!   receiver (§10.5.8 [[Get]]).
+//!   receiver (§10.5.8 [[Get]]);
+//! - the method is called off an `any` value (`const x: any = lit;
+//!   x.m(1)`): that call may be another object's method of the same
+//!   key, and it hands the literal's method its arguments as they are,
+//!   a missing one `undefined` (§10.2.1.4), which only the twin's
+//!   slots hold.
 //!
 //! `Object`, `Reflect` and `Proxy` count wherever they are reached: by
 //! name, through `globalThis` or `global`, or through a binding holding
@@ -45,7 +50,8 @@ pub(super) struct RecvGate {
     /// of, an arbitrary object, or reads a member through a key known
     /// only at run time
     any_method: bool,
-    /// the member keys read as a value somewhere
+    /// the member keys read as a value somewhere, or called off an
+    /// `any` value
     read_as_value: HashSet<PropKey>,
 }
 
@@ -74,7 +80,7 @@ impl RecvGate {
             let id = ExprId(i as u32);
             any_method |= match e {
                 Expr::Member { obj, name } | Expr::OptChain { obj, name } => {
-                    if !callees.contains(&id) {
+                    if !callees.contains(&id) || matches!(types.get(obj), Some(Type::Any)) {
                         read_as_value.insert(PropKey::from(name.as_str()));
                     }
                     rebinds(ast, types, *obj, name)
@@ -108,7 +114,8 @@ impl RecvGate {
         }
     }
 
-    /// Can the method stored under `key` run with another receiver?
+    /// Can the method stored under `key` run with another receiver, or
+    /// with arguments its typed slots do not hold?
     pub(super) fn may_rebind(&self, key: &PropKey) -> bool {
         self.any_method || self.read_as_value.contains(key)
     }
