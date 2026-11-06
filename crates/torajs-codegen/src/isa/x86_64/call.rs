@@ -28,12 +28,12 @@ use super::frame::put;
 use super::operand::{gpr_in, mov_if, movapd_if, slot};
 use super::regs::{gpr, xmm};
 use crate::isa::Isa;
+// spelled as Mach-O spells it, like every literal the generated code
+// names; a link for another format respells it
+pub(super) use crate::isa::arm64::binop::FMOD_SYM;
 use crate::reg::Reg;
 use crate::regalloc::Assignment;
 use crate::reloc::{CallTarget, Reloc, RelocKind};
-
-/// The C library's double remainder, as an ELF symbol.
-pub(super) const FMOD_SYM: &str = "fmod";
 
 /// Where an indirect call's target waits while the arguments are put
 /// in place, which never write it.
