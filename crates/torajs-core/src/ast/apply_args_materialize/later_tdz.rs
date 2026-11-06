@@ -23,13 +23,13 @@ use crate::ast::Param;
 use crate::ast::closure_tdz_flag::expr_inert;
 use crate::ast::desugar_generators_tdz_flag::{collect_sites_expr, rewrite_sites};
 
-/// The parameters that keep their own names in the body — unannotated
-/// or `any`; a typed one is read through its narrowed local.
+/// The names a moved default's closure reads the parameters by: each
+/// parameter's own, which a typed one keeps for the local it is
+/// narrowed into.
 pub(super) fn keep_names(params: &[Param]) -> Vec<(usize, String)> {
     params
         .iter()
         .enumerate()
-        .filter(|(_, p)| p.type_ann.as_deref().is_none_or(|a| a.trim() == "any"))
         .map(|(i, p)| (i, p.name.clone()))
         .collect()
 }

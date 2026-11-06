@@ -41,10 +41,10 @@
 //!
 //! Guarded faces:
 //! - On a top-level FnDecl only `any` / unannotated params convert
-//!   freely. A typed default converts through
-//!   the TypedNarrow lane ONLY when it references a prior param —
-//!   directly (`h(k: number, m: number = k + 1)`) or as an arrow's
-//!   capture (`h2(k: number, cb: (x) => x = (x) => x + k)`): the
+//!   freely. A typed default converts through the TypedNarrow lane
+//!   ONLY when it references a prior param — directly (`h(k: number,
+//!   m: number = k + 1)`) or as an arrow's capture, of a later param
+//!   too (`h2(k: number, cb: (x) => x = (x) => x + k)`): the
 //!   call-site pad pasted the expression into the CALLER's scope —
 //!   `unknown identifier k` + runtime ReferenceError where §9.2
 //!   wants the callee's params environment (or follows one that

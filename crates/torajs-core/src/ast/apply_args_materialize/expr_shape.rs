@@ -29,9 +29,7 @@ use crate::ast::{Param, free_vars};
 /// call-site pad: a top-level FnDecl passes no captured names, so its
 /// IIFE default reading a top-level `let` (`_ = (() => { cc++; })()`)
 /// runs at the top-level call site. A LATER-param capture is in `prior`
-/// only when that param keeps its name in the body ([`closure_params`]);
-/// a typed one may convert to a body `var` declared after this guard,
-/// so it stays on the pad. Unknown shapes answer false — keeping
+/// too ([`closure_params`]). Unknown shapes answer false — keeping
 /// today's behavior is always safe.
 ///
 /// An assignment default (`n += 1`, `count++` — the t262
@@ -60,16 +58,17 @@ pub(super) fn body_safe_default(
 }
 
 /// The parameters a closure in the default of `params[pi]` may capture
-/// once the default runs in the body: every prior one, and a later one
-/// that keeps its own name there (an unannotated or `any` slot, never
-/// renamed to a typed local). §10.2.11 puts all of them in the one
-/// parameter environment, so `(f = () => b, b = 7)` closes over the
-/// parameter `b`, which the pad at the call site could not reach; a
-/// call before `b` is bound keeps its dead zone (`later_tdz`). Only the
-/// prior ones when `later` is false.
+/// once the default runs in the body: every prior one and every later
+/// one. §10.2.11 puts all of them in the one parameter environment, so
+/// `(f = () => b, b = 7)` closes over the parameter `b`, which the pad
+/// at the call site could not reach. A typed later `b` is read by name
+/// as well: it is either the typed parameter itself or, once its own
+/// default moves, the typed local the guards narrow it into, a body
+/// `var` the closure captures like any other. A call before `b` is
+/// bound keeps its dead zone (`later_tdz`). Only the prior ones when
+/// `later` is false.
 pub(super) fn closure_params(params: &[Param], pi: usize, later: bool) -> Vec<String> {
-    let keeps_name = |q: &&Param| later && q.type_ann.as_deref().is_none_or(|a| a.trim() == "any");
-    let after = params[pi + 1..].iter().filter(keeps_name);
+    let after = if later { &params[pi + 1..] } else { &[] };
     params[..pi]
         .iter()
         .chain(after)
@@ -134,8 +133,9 @@ pub(super) fn reads_arguments(ast: &Ast, d: ExprId) -> bool {
 /// by `desugar_dflt_param_tdz` (they carry no param reference and stay
 /// on the pad). Only walks the
 /// shapes [`body_safe_default`] admits; an ArrowFn references a
-/// prior param through its FREE-VAR set (the capture, not a direct
-/// read).
+/// param through its FREE-VAR set (the capture, not a direct read),
+/// and there a LATER param counts too: the closure is created in the
+/// same parameter environment (`f: () => any = () => b, …, b`).
 pub(super) fn refs_prior_param(
     ast: &Ast,
     params: &[Param],
@@ -152,7 +152,7 @@ pub(super) fn refs_prior_param(
             ..
         } => free_vars::free_vars_of_arrow(ast, aparams, body, global_fns, &[], None)
             .iter()
-            .any(|v| params[..pi].iter().any(|p| p.name == *v)),
+            .any(|v| closure_params(params, pi, true).contains(v)),
         other
             if composite(other) || matches!(other, Expr::Assign { .. } | Expr::PostIncr { .. }) =>
         {
