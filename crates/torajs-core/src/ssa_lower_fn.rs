@@ -42,7 +42,7 @@ mod fresh_this;
 pub(crate) mod suspend;
 pub(crate) mod suspend_ret;
 mod this_guard;
-mod undef_params;
+pub(crate) mod undef_params;
 
 use std::collections::HashMap;
 

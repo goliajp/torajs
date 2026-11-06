@@ -262,7 +262,7 @@ fn target_facts(
         hidden_argc: hidden > 0,
         dflt_lits,
         pad_dflts,
-        type_anns: dflt_params.iter().map(|p| p.type_ann.clone()).collect(),
+        slot_params: head::slot_params(&dflt_params),
         rest,
         rest_kind,
         ret_arr_kind,
@@ -304,8 +304,8 @@ pub(super) struct BoxedEntryTarget {
     /// Per user slot: its default is left to the twin
     /// ([`super::fit_tag::SlotTest::undef_misses`]).
     pub(super) pad_dflts: Vec<bool>,
-    /// The user params' type annotations, aligned with `user_tys`.
-    pub(super) type_anns: Vec<Option<String>>,
+    /// The user params' names and type annotations, aligned with `user_tys`.
+    pub(super) slot_params: Vec<(String, Option<String>)>,
     /// Last user param is an `any[]` rest — the adapter collects
     /// argv[fixed..argc] into a fresh Arr<Any> for that slot.
     pub(super) rest: bool,

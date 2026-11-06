@@ -35,21 +35,12 @@ pub(crate) fn seed_undef_sentinel_params(
     // told. `ts(ss[7])` answered "string" and `td(ds[7])` "object"
     // for want of these three lines.
     for p in params {
-        // A WRITTEN `T | null` / `T | undefined` says the same thing
-        // the call-site collector infers, and says it directly — the
-        // annotation is the one piece of evidence neither this gate
-        // nor the let-decl twin was reading. Without it `typeof s` on
-        // `function k(s: string | null)` answered "string" for a null.
-        let annotated_nullable = p
-            .type_ann
-            .as_deref()
-            .is_some_and(crate::check_type_ann::is_nullish_marker);
         let slot_ty = ctx.locals.get(&p.name).map(|l| l.ty);
         if view_twin && slot_ty == Some(Type::Substr) {
             ctx.undefable_substr_lets.insert(p.name.clone());
             continue;
         }
-        if !annotated_nullable && !ctx.num_f64_slots.param_takes_undef_sentinel(name, &p.name) {
+        if !param_reads_undef(ctx.num_f64_slots, name, &p.name, p.type_ann.as_deref()) {
             continue;
         }
         match slot_ty {
@@ -71,4 +62,21 @@ pub(crate) fn seed_undef_sentinel_params(
             }
         }
     }
+}
+
+/// Whether the body of `fn_name` reads its parameter `param` as one
+/// that may hold its width's `undefined` sentinel: some call site
+/// hands it an answer meaning `undefined`, or the annotation is a
+/// WRITTEN `T | null` / `T | undefined`, which says the same thing
+/// directly (without it `typeof s` on `function k(s: string | null)`
+/// answered "string" for a null). A slot the body does not read so
+/// takes the sentinel as a plain value of its type.
+pub(crate) fn param_reads_undef(
+    widths: &crate::num_width::WidthTable,
+    fn_name: &str,
+    param: &str,
+    type_ann: Option<&str>,
+) -> bool {
+    type_ann.is_some_and(crate::check_type_ann::is_nullish_marker)
+        || widths.param_takes_undef_sentinel(fn_name, param)
 }

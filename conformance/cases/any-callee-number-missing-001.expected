@@ -1,0 +1,16 @@
+fn undefined true NaN undefined undefined 5 true undefined false
+fn undefined true NaN undefined undefined 5 true undefined false
+method undefined true NaN undefined undefined 5 true undefined
+static undefined undefined 5
+copy undefined
+str true
+fn number false 3 2 2 2 false 2 false
+fn number false 3.5 2.5 2.5 2.5 false 2.5 false
+method number false 5 4 4 4 false 4
+fn number false 4 3 3 3 false 3 false
+method number false 6 5 5 5 false 5
+static number 6 6
+7 8
+h undefined undefined 5
+h undefined undefined 5
+h number 2 2
