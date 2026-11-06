@@ -44,8 +44,9 @@ pub fn inject_web_globals(ast: &mut Ast) {
         match n.as_str() {
             inject_crypto::NAME if !matches!(e, Expr::New { .. }) => crypto = true,
             inject_dom_exception::NAME | inject_dom_exception::FACTORY => dom = true,
-            url::NAME => url = true,
+            url::NAME | url::HIDDEN => url = true,
             url::PARAMS => (params, params_spelled) = (true, true),
+            url::HIDDEN_PARAMS => params = true,
             url::SEARCH_PARAMS if matches!(e, Expr::Member { .. }) => params = true,
             n if n == ENCODER.name || n == ENCODER.hidden => enc = true,
             n if n == DECODER.name || n == DECODER.hidden => dec = true,
@@ -208,6 +209,7 @@ mod inject_dom_exception;
 mod inject_fetch;
 pub(in crate::ast) use inject_fetch::written as fetch_written;
 pub(crate) mod url;
+mod url_hidden;
 mod url_init;
 mod url_src;
 

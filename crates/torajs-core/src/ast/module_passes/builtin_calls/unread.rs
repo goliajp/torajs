@@ -10,6 +10,9 @@
 //!
 //! What may go is what evaluating does nothing observable for:
 //! - a function declaration
+//! - a class declaration with no heritage but a global error constructor,
+//!   no static initializer and no computed key; a class an annotation names stays with the statement
+//!   whose annotation it is ([`anns`])
 //! - a `const` whose initializer only builds a value out of literals,
 //!   functions and bindings already initialized, or asks the symbol
 //!   registry for a string key ([`inert`])
@@ -27,13 +30,12 @@
 //! calls `eval` directly keeps everything, as the wrapper rewrite does.
 
 use super::{has_direct_eval, in_builtin};
-use crate::ast::ann_rewrite::{AnnRewrite, rewrite_anns};
 use crate::ast::free_vars::top_refs_among;
-use crate::ast::scoped_type_decls::type_query::TYPE_QUERY;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+
+mod anns;
 
 /// What one top-level statement is to the sweep.
 enum Kind {
@@ -64,7 +66,13 @@ pub(super) fn drop_unreached(
         return;
     }
     // only a program that leaves a candidate walks its annotations
-    let queried = queried(ast);
+    let classes: HashSet<String> = (ast.stmts.iter().zip(&kinds))
+        .filter_map(|(s, k)| match (s, k) {
+            (Stmt::ClassDecl { name, .. }, Kind::Decl) => Some(name.clone()),
+            _ => None,
+        })
+        .collect();
+    let anns = anns::ann_refs(ast, &classes);
     let index: HashMap<&str, usize> = (ast.stmts.iter().zip(&kinds).enumerate())
         .filter(|(_, (_, k))| matches!(k, Kind::Decl))
         .filter_map(|(i, (s, _))| Some((decl_name(s)?, i)))
@@ -83,7 +91,9 @@ pub(super) fn drop_unreached(
             Kind::Decl => {}
         }
     }
-    let mut refs: Vec<String> = queried.into_iter().filter(|n| names.contains(n)).collect();
+    let mut refs: Vec<String> = (anns.global.into_iter())
+        .filter(|n| names.contains(n))
+        .collect();
     for e in side_table_exprs(ast) {
         top_refs_among(ast, &Stmt::Expr(e), &names, &rebound, &mut refs);
     }
@@ -100,6 +110,7 @@ pub(super) fn drop_unreached(
         }
         let Some(i) = work.pop() else { break };
         top_refs_among(ast, &ast.stmts[i], &names, &rebound, &mut refs);
+        refs.extend(anns.per_stmt[i].iter().cloned());
     }
     if live.iter().all(|l| *l) {
         return;
@@ -128,48 +139,18 @@ fn side_table_exprs(ast: &Ast) -> Vec<ExprId> {
         .collect()
 }
 
-/// The names the program's type queries read: `typeof a.b`, spelled
-/// `__typeof(a.b)` in an annotation, reads `a`.
-fn queried(ast: &mut Ast) -> HashSet<String> {
-    let q = Queried(RefCell::new(HashSet::new()));
-    let mut stmts = std::mem::take(&mut ast.stmts);
-    rewrite_anns(ast, &mut stmts, 0, &q);
-    ast.stmts = stmts;
-    let lists = (ast.call_type_args.values()).chain(ast.class_parent_type_args.values());
-    for a in lists.flatten() {
-        q.rewrite(a);
-    }
-    for a in ast.decl_type_params.anns_mut() {
-        q.rewrite(a);
-    }
-    // a declared list's defaults are filled into the annotations that
-    // omit them, and its constraints are read, after this sweep
-    let tparams = &ast.decl_type_params;
-    let lists = (tparams.types.values().flatten()).chain(tparams.classes.values());
-    for p in lists.flatten() {
-        for a in p.default.iter().chain(&p.constraint) {
-            q.rewrite(a);
-        }
-    }
-    q.0.into_inner()
+/// Whether `parent` reads a global error constructor, which a class
+/// may extend with nothing observable done.
+fn error_class(ast: &Ast, parent: ExprId, global: &dyn Fn(&str) -> bool) -> bool {
+    matches!(ast.get_expr(parent), Expr::Ident(n)
+        if global(n) && matches!(n.as_str(), "Error" | "TypeError" | "RangeError"))
 }
 
-/// A read-only annotation walk collecting [`queried`] names.
-struct Queried(RefCell<HashSet<String>>);
-
-impl AnnRewrite for Queried {
-    fn skips(&self, _type_params: &[String]) -> bool {
-        false
-    }
-
-    fn rewrite(&self, ann: &str) -> Option<String> {
-        for (i, _) in ann.match_indices(TYPE_QUERY) {
-            let path = &ann[i + TYPE_QUERY.len()..];
-            let end = path.find(['.', ')']).unwrap_or(path.len());
-            self.0.borrow_mut().insert(path[..end].to_string());
-        }
-        None
-    }
+/// Whether the class `class` has a computed key, whose evaluation the
+/// class declaration runs.
+fn computed_keys(ast: &Ast, class: &str) -> bool {
+    ast.class_computed_keys.keys().any(|(c, _)| c == class)
+        || (ast.class_computed_static_fields.iter()).any(|(c, ..)| c == class)
 }
 
 fn decl_name(s: &Stmt) -> Option<&str> {
@@ -207,7 +188,13 @@ fn kinds(ast: &Ast, builtin_exprs: &[Range<usize>], builtin_decls: &HashSet<Stri
     let mut ready: HashSet<&str> = HashSet::new();
     let mut out = Vec::with_capacity(ast.stmts.len());
     for s in &ast.stmts {
-        let settled = |n: &str| fns.contains(n) || ready.contains(n);
+        // the hidden bindings of the injected classes are bound ahead
+        // of every statement
+        let settled = |n: &str| {
+            fns.contains(n)
+                || ready.contains(n)
+                || (global(n) && crate::ast::injected_globals::url::is_hidden(n))
+        };
         let kind = match s {
             Stmt::FnDecl { name, .. } if own(name) => Kind::Decl,
             Stmt::LetDecl {
@@ -219,6 +206,18 @@ fn kinds(ast: &Ast, builtin_exprs: &[Range<usize>], builtin_decls: &HashSet<Stri
             } if once(name)
                 && (namespace_of(ast, name, *init, builtin_decls)
                     || (own(name) && inert(ast, *init, &settled, &global))) =>
+            {
+                Kind::Decl
+            }
+            Stmt::ClassDecl {
+                name,
+                parent,
+                static_init,
+                ..
+            } if own(name)
+                && parent.is_none_or(|p| error_class(ast, p, &global))
+                && static_init.is_empty()
+                && !computed_keys(ast, name) =>
             {
                 Kind::Decl
             }

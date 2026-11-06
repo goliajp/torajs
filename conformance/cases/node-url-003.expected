@@ -1,0 +1,36 @@
+{"protocol":"http:","slashes":true,"auth":"user:pa ss","host":"host.com:8080","port":"8080","hostname":"host.com","hash":"#hash","search":"?query=string","query":"query=string","pathname":"/p/a/t/h","path":"/p/a/t/h?query=string","href":"http://user:pa%20ss@host.com:8080/p/a/t/h?query=string#hash"}
+{"protocol":"http:","slashes":true,"auth":null,"host":"a.com","port":null,"hostname":"a.com","hash":null,"search":"?d%5Ce","query":"d%5Ce","pathname":"/b/c","path":"/b/c?d%5Ce","href":"http://a.com/b/c?d%5Ce"}
+{"protocol":null,"slashes":null,"auth":null,"host":null,"port":null,"hostname":null,"hash":null,"search":"?x=1&y=2","query":"x=1&y=2","pathname":"/p/a/t/h","path":"/p/a/t/h?x=1&y=2","href":"/p/a/t/h?x=1&y=2"}
+{"protocol":null,"slashes":null,"auth":null,"host":null,"port":null,"hostname":null,"hash":null,"search":null,"query":null,"pathname":"//host/p","path":"//host/p","href":"//host/p"}
+{"protocol":"mailto:","slashes":null,"auth":"a","host":"b.com","port":null,"hostname":"b.com","hash":null,"search":null,"query":null,"pathname":null,"path":null,"href":"mailto:a@b.com"}
+{"protocol":"javascript:","slashes":null,"auth":null,"host":null,"port":null,"hostname":null,"hash":null,"search":null,"query":null,"pathname":"alert(1)","path":"alert(1)","href":"javascript:alert(1)"}
+{"protocol":"http:","slashes":true,"auth":null,"host":"[::1]:3000","port":"3000","hostname":"::1","hash":null,"search":null,"query":null,"pathname":"/x","path":"/x","href":"http://[::1]:3000/x"}
+{"protocol":"http:","slashes":true,"auth":null,"host":"a.com","port":null,"hostname":"a.com","hash":null,"search":null,"query":null,"pathname":"/","path":"/","href":"http://a.com/"}
+{"protocol":"file:","slashes":true,"auth":null,"host":"","port":null,"hostname":"","hash":null,"search":null,"query":null,"pathname":"/etc/passwd","path":"/etc/passwd","href":"file:///etc/passwd"}
+{"protocol":null,"slashes":null,"auth":null,"host":null,"port":null,"hostname":null,"hash":"#g%20h","search":"?e%20f","query":"e%20f","pathname":"a%20b/c%20d","path":"a%20b/c%20d?e%20f","href":"a%20b/c%20d?e%20f#g%20h"}
+{"protocol":"http:","slashes":true,"auth":"a@b","host":"c","port":null,"hostname":"c","hash":null,"search":null,"query":null,"pathname":"/d","path":"/d","href":"http://a%40b@c/d"}
+{"protocol":"http:","slashes":true,"auth":"a","host":"b","port":null,"hostname":"b","hash":null,"search":"?@c","query":"@c","pathname":"/","path":"/?@c","href":"http://a@b/?@c"}
+{"protocol":"ws:","slashes":true,"auth":null,"host":"x.com","port":null,"hostname":"x.com","hash":null,"search":null,"query":null,"pathname":"/y","path":"/y","href":"ws://x.com/y"}
+{"protocol":"http:","slashes":null,"auth":null,"host":"a.com","port":null,"hostname":"a.com","hash":null,"search":null,"query":null,"pathname":"/b","path":"/b","href":"http://a.com/b"}
+{"protocol":"foo:","slashes":null,"auth":null,"host":"bar","port":null,"hostname":"bar","hash":null,"search":null,"query":null,"pathname":null,"path":null,"href":"foo:bar"}
+{"protocol":null,"slashes":null,"auth":null,"host":null,"port":null,"hostname":null,"hash":null,"search":"?x=1","query":"x=1","pathname":null,"path":"?x=1","href":"?x=1"}
+{"protocol":null,"slashes":null,"auth":null,"host":null,"port":null,"hostname":null,"hash":"#frag","search":null,"query":null,"pathname":null,"path":null,"href":"#frag"}
+{"protocol":null,"slashes":null,"auth":null,"host":null,"port":null,"hostname":null,"hash":null,"search":null,"query":null,"pathname":null,"path":null,"href":""}
+{"protocol":"http:","slashes":true,"auth":null,"host":"a.com","port":null,"hostname":"a.com","hash":"#h?x","search":null,"query":null,"pathname":"/p","path":"/p","href":"http://a.com/p#h?x"}
+{"protocol":"http:","slashes":true,"auth":null,"host":"a.com","port":null,"hostname":"a.com","hash":null,"search":null,"query":null,"pathname":"/%27%22%3C%3E%5E%60%7B%7C%7D","path":"/%27%22%3C%3E%5E%60%7B%7C%7D","href":"http://a.com/%27%22%3C%3E%5E%60%7B%7C%7D"}
+{"protocol":"http:","slashes":true,"auth":null,"host":"a","port":null,"hostname":"a","hash":null,"search":null,"query":null,"pathname":"%20b.com/","path":"%20b.com/","href":"http://a/%20b.com/"}
+{"protocol":null,"slashes":true,"auth":null,"host":"host","port":null,"hostname":"host","hash":null,"search":null,"query":null,"pathname":"/p","path":"/p","href":"//host/p"}
+{"a":["1","2"],"b":"c d","%zz":"�","":"x","e":""}
+{}
+{}
+null
+TypeError ERR_INVALID_ARG_VALUE "The argument 'url' http://a:b:c/. Received 'Invalid port in url'"
+TypeError ERR_INVALID_URL "Invalid URL"
+TypeError ERR_INVALID_ARG_TYPE "The \"url\" argument must be of type string. Received type number (5)"
+true
+http://h.com/a?b#c http://a.com/a%20b?c%20d#e%20f
+"http://a.com/x/y?a=1&a=2&b=c%20d&f=&g=true&h="
+"mailto:a@b"
+"file:///x"
+"a%20b:c%40@[::1]:8?s%23t#h"
+"///a%3Fb%23c"

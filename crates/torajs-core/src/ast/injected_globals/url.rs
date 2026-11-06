@@ -41,16 +41,19 @@
 //!
 //! `URL` is injected for a program with a free read of it (or a read of
 //! `globalThis.URL`), `URLSearchParams` for one with a free read of
-//! that, or with a `URL` and a read of a member named `searchParams`;
-//! a program that never reads either pays nothing for it. A program
+//! that, or with a `URL` and a read of a member named `searchParams`,
+//! and each for a program that reads its hidden binding, which the `url`
+//! module re-exports it through ([`super::url_hidden`]); a program that
+//! never reads either pays nothing for it. A program
 //! that declares a class of either name keeps it and does not get that
 //! one.
 
 use std::collections::{HashMap, HashSet};
 
 use super::super::{Ast, Expr, ExprId, toplevel_binds};
-use super::{url_init, url_src};
+use super::{url_hidden, url_init, url_src};
 use crate::check::Type;
+pub(crate) use url_hidden::{HIDDEN, HIDDEN_PARAMS, is_hidden};
 
 pub(crate) use super::url_init::spread_args;
 
@@ -73,10 +76,13 @@ const HREF_BOX: &str = "__URLHref_of";
 /// `URLSearchParams`, without which no read of it can be free.
 #[inline(never)]
 pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
-    let url = injectable(ast, NAME);
+    let (hidden, hidden_params) = url_hidden::take_aliases(ast);
+    let url = unclaimed(ast, NAME) && (hidden || read_free(ast, NAME));
     let with_params = params
         && unclaimed(ast, PARAMS)
-        && ((spelled && read_free(ast, PARAMS)) || (url && reads_search_params(ast)));
+        && (hidden_params
+            || (spelled && read_free(ast, PARAMS))
+            || (url && reads_search_params(ast)));
     if !url && !with_params {
         return;
     }
@@ -87,11 +93,17 @@ pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
         if constructs_from_non_literal(ast) {
             src.push_str(url_src::INIT_FN_SRC);
         }
+        if hidden_params {
+            src.push_str(&url_hidden::holder(PARAMS));
+        }
     }
     if url {
         src.push_str(url_src::HREF_FN_SRC);
         let class = super::with_global_property(ast, &url_src::url_class(with_params), NAME);
         src.push_str(&class);
+        if hidden {
+            src.push_str(&url_hidden::holder(NAME));
+        }
     }
     let helpers = [HREF_FN, HREF_BOX, url_init::INIT_FN];
     let spelled = helpers.map(|n| ast.source_dunder_idents.contains(n));
@@ -101,12 +113,6 @@ pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
             ast.source_dunder_idents.remove(name);
         }
     }
-}
-
-/// The program reads `name` freely and has no binding or class of
-/// its own by that name.
-fn injectable(ast: &Ast, name: &str) -> bool {
-    unclaimed(ast, name) && read_free(ast, name)
 }
 
 /// The program has no binding or class of its own named `name`.

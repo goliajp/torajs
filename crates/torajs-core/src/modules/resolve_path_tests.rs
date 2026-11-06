@@ -104,7 +104,7 @@ fn specifiers_that_name_no_file() {
     // a bare name is a package, never a file beside the importer
     assert!(disk.resolve("lib").is_err());
     assert!(disk.resolve("#lib").is_err());
-    assert!(disk.resolve("node:url").unwrap_err().contains("node:url"));
+    assert!(disk.resolve("node:zlib").unwrap_err().contains("node:zlib"));
     assert_eq!(disk.resolve("./fs").unwrap(), "fs.ts");
     // an implemented builtin loads from its virtual path
     for (s, path) in [
@@ -112,6 +112,8 @@ fn specifiers_that_name_no_file() {
         ("node:fs", "node:fs"),
         ("fs/promises", "node:fs/promises"),
         ("node:fs/promises", "node:fs/promises"),
+        ("url", "node:url"),
+        ("node:url", "node:url"),
         ("path", "node:path"),
         ("node:path", "node:path"),
         ("path/posix", "node:path"),
@@ -136,8 +138,8 @@ fn specifiers_that_name_no_file() {
         assert_eq!(found, Ok(PathBuf::from(path)), "{s}");
     }
     for s in [
-        "url",
-        "node:url",
+        "zlib",
+        "node:zlib",
         "path/win32",
         "node:fs/x",
         "node:internal/util/inspect",
