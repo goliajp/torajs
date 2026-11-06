@@ -111,6 +111,11 @@ pub(super) fn slot_type_supported(
             // record and its `__defer_src_<k>` namespace object.
             || name.starts_with("__defer_memo_")
             || name.starts_with("__defer_src_")
+            // …and an object literal's home binding that a hoisted
+            // `async` / generator method reads its `super` base off
+            // (`desugar_objlit_super_early`): the literal is the user's,
+            // the reader the user's method, now a top-level fn
+            || name.starts_with("__home_h")
             || crate::ssa_lower_inner::body_passes_fn_name::strip_module_mangle(name) != name
             // …and the ES5 class binding (rotation 417): the name is
             // minted, but what it holds is the user's class, and the

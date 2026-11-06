@@ -211,29 +211,6 @@ impl<'a> LowerCtx<'a> {
         self.str_undef_sentinel_for(slot_ty)
     }
 
-    /// [`Self::undef_value_cell`] for a `value` not lowered yet: the
-    /// value is evaluated for its effects first (`f()` returning
-    /// `undefined`, `void g()`), then the slot takes its cell. Only the
-    /// bare `undefined` name is skipped, having none.
-    pub(crate) fn undef_init_cell(
-        &mut self,
-        value: crate::ast::ExprId,
-        slot_ty: Type,
-    ) -> Option<Operand> {
-        if undef_cell_sym(slot_ty).is_none()
-            || !matches!(
-                self.expr_types.get(&value),
-                Some(crate::check::Type::Undefined)
-            )
-        {
-            return None;
-        }
-        if !matches!(self.ast.get_expr(value), crate::ast::Expr::Ident(n) if n == "undefined") {
-            let _ = self.lower_expr(value);
-        }
-        self.str_undef_sentinel_for(slot_ty)
-    }
-
     /// `v == null || v == undefined` for a Str- or Substr-typed value
     /// (§7.2.13 steps 2-3; the ToBoolean falsy pre-probe), inline: NULL,
     /// then the two immortal sentinel addresses (RFC 20260707), each an

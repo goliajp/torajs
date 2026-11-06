@@ -60,10 +60,8 @@ pub(crate) fn apply_contextual_array_ann_store(
     checker.expr_types.insert(eid, ann.clone());
     // The lowering flavor gate keys off this side-set, NOT off
     // expr_types — infer-widened Array<Any> shapes (`["a",
-    // undefined]`) share the type but belong to the typed lane. A
-    // scalar `T | null` element is held as a box like `any` is, so its
-    // literal is laid out the same way.
-    if crate::check_js_semantics::rides_any_lane(elem_ann) {
+    // undefined]`) share the type but belong to the typed lane.
+    if matches!(**elem_ann, Type::Any) {
         checker.contextual_any_literals.insert(eid);
     }
     for &el in elements {

@@ -42,30 +42,7 @@ pub(crate) fn in_declared_order(
     value: ExprId,
     value_ty: Type,
 ) -> Type {
-    in_order(checker, ast, to, value, value_ty, NullishArm::Refuse)
-}
-
-/// What a conditional's `undefined` / `null` arm that `to` does not
-/// spell meets: a store into a slot of that type refuses it (TS2322);
-/// an `as` assertion (comparable, not assignable) and a type variable
-/// an earlier argument bound (the binding can still widen to take the
-/// arm) keep the branch join.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum NullishArm {
-    Refuse,
-    Keep,
-}
-
-/// [`in_declared_order`] where an unspelled nullish arm meets `arm`.
-pub(crate) fn in_order(
-    checker: &mut Checker,
-    ast: &Ast,
-    to: &Type,
-    value: ExprId,
-    value_ty: Type,
-    arm: NullishArm,
-) -> Type {
-    let value_ty = ternary::declared_join(checker, ast, to, value, value_ty, arm);
+    let value_ty = ternary::declared_join(checker, ast, to, value, value_ty);
     crate::check_stmt_let_decl::contextual_array::refuse_unfit_elems(
         checker, ast, value, to, &value_ty,
     );
@@ -91,7 +68,7 @@ pub(crate) fn cast_in_declared_order(
     value: ExprId,
     value_ty: Type,
 ) -> Result<(), String> {
-    let ty = in_order(checker, ast, to, value, value_ty, NullishArm::Keep);
+    let ty = in_declared_order(checker, ast, to, value, value_ty);
     if same_names_other_order(checker, to, &ty, &mut Vec::new()) {
         return Err(format!(
             "cannot cast {ty:?} to {to:?}: the same fields in another order"

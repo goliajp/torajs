@@ -19,10 +19,22 @@
 //! and reach these two entries through `use super::*` — hence
 //! `pub(super)` on the stmt entries.
 
-use super::{Ast, Expr, ExprId, Stmt};
+use super::{Ast, Expr, ExprId, Param, Stmt};
 
 mod super_expr;
 use super_expr::collect_super_in_expr;
+
+/// The `super.<m>(args)` sites in a method's parameter defaults — §15.4.1
+/// puts them inside the MethodDefinition, so they share its home object.
+pub(super) fn collect_supercall_in_params(
+    ast: &Ast,
+    params: &[Param],
+    out: &mut Vec<(ExprId, String, Vec<ExprId>)>,
+) {
+    for d in params.iter().filter_map(|p| p.default) {
+        collect_supercall_in_expr(ast, d, out);
+    }
+}
 
 /// V3-18 wedge — collect `super.<method>(args)` call sites in
 /// a stmt list. Encoded by the parser as a Call to a marker

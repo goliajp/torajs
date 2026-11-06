@@ -157,6 +157,16 @@ pub(crate) fn run_ast_prelude(ast: &mut ast::Ast) -> Result<(), ()> {
     // value bound at the body's top, so the moved body declares nothing
     // (a nested declaration cannot see the machine's fields; a value
     // captures them) — `desugar_async_nested_fns`.
+    // An object literal's `async` / generator method is hoisted to a
+    // top-level `__obj_*_method_N`; its `super` sites are claimed before
+    // the machines below move its body.
+    if ast
+        .stmts
+        .iter()
+        .any(|s| matches!(s, ast::Stmt::FnDecl { name, .. } if name.starts_with("__obj_")))
+    {
+        ast::desugar_objlit_super_early(ast);
+    }
     ast::desugar_async_nested_fns(ast);
     ast::inject_async_generator_driver(ast);
     // the async functions whose awaits suspend over an SSA frame; the

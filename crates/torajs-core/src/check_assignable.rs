@@ -265,9 +265,7 @@ mod flow;
 mod fn_slot;
 mod inners;
 mod struct_fields;
-pub(crate) use declared_order::{
-    NullishArm, cast_in_declared_order, in_declared_order, in_order, literal_absent_fields,
-};
+pub(crate) use declared_order::{cast_in_declared_order, in_declared_order, literal_absent_fields};
 pub(crate) use flow::{is_assignable_to, is_assignable_to_deep};
 pub(crate) use fn_slot::fn_slot_admits;
 use inners::{class_union, elements, nullable_inners, objects_fit};

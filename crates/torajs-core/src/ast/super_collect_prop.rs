@@ -37,8 +37,9 @@
 //! over an orphan `__superbase__`.
 
 mod asserted;
+pub(crate) mod home_sites;
 
-use super::{Ast, Expr, ExprId, Stmt};
+use super::{Ast, Expr, ExprId, Param, Stmt};
 use asserted::asserted_super_read;
 
 pub(super) const SUPER_BASE_MARKER: &str = "__superbase__";
@@ -131,6 +132,14 @@ fn is_marker(ast: &Ast, eid: ExprId) -> bool {
 /// it with the class as `this` and the class as the home object).
 pub(super) fn collect_superprop_in_expr(ast: &Ast, eid: ExprId, out: &mut SuperPropSites) {
     walk_expr(ast, eid, out, false);
+}
+
+/// The sites in a method's parameter defaults (§15.4.1: inside the
+/// MethodDefinition, so the same home object as its body).
+pub(super) fn collect_superprop_in_params(ast: &Ast, params: &[Param], out: &mut SuperPropSites) {
+    for d in params.iter().filter_map(|p| p.default) {
+        walk_expr(ast, d, out, false);
+    }
 }
 
 pub(super) fn collect_superprop_in_stmt(ast: &Ast, s: &Stmt, out: &mut SuperPropSites) {

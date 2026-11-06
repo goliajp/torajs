@@ -95,15 +95,6 @@ impl Checker {
             // steps 20-22), read through the arrprops lane as Any.
             // Missing here, `m?.index` refused what `m.index` takes.
             (Type::Array(_), n) if !crate::check::is_array_method_name(n) => Ok(Type::Any),
-            // a `Map`, `Set`, `Date` or `RegExp` instance's own table
-            // (`m?.size` on a `Map | undefined`) answers the chain as it
-            // answers the plain read; the other built-in families keep
-            // the refusal until their chain lowering is shown to match
-            (Type::Map(..) | Type::Set | Type::Date | Type::RegExp, n) => {
-                crate::check_type_of_member::try_family_dispatch(obj_ty, n).unwrap_or_else(|| {
-                    Err(format!("no field `{name}` accessible on type {obj_ty:?}"))
-                })
-            }
             (other, _) => Err(format!("no field `{name}` accessible on type {other:?}")),
         }
     }
