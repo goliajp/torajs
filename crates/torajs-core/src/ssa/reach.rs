@@ -13,9 +13,11 @@
 //! renamed one), the functions kept for what they call (`kept_fns`),
 //! every vtable slot (the `.then` twin table included), each async
 //! frame descriptor's resume / drop / trace, each class-method row's
-//! adapter and, where the caller says the row keeps it, its twin, and
-//! every function named like a runtime symbol the code generator
-//! references by a constant of its own (`extern_names`).
+//! adapter and, where the caller says the row keeps it, its twin (or,
+//! for a caller that judges the rows itself, no row column until it
+//! says so: [`RowRoots`]), and every function named like a runtime
+//! symbol the code generator references by a constant of its own
+//! (`extern_names`).
 //!
 //! Edges: `Call`, `FnAddr` and `BoxedEntryAddr` of a function with a
 //! body; of a declaration, the bodies its symbol spells (with and
@@ -101,9 +103,18 @@ fn successors(module: &Module, names: &Names, i: usize, seen: &[bool], out: &mut
     }
 }
 
-/// The roots listed in the module doc. `twins[row]` says whether
-/// class-layout row `row` keeps its twin column (absent: it does).
-fn roots(module: &Module, names: &Names, twins: &[bool], extern_names: &[&str]) -> Vec<usize> {
+/// Which columns of the class-method rows are roots.
+#[derive(Clone, Copy)]
+pub enum RowRoots<'a> {
+    /// Every adapter, and the twin of each row `row` where `twins[row]`
+    /// (absent: it is).
+    Adapters(&'a [bool]),
+    /// None: the caller roots a row's columns with [`Reach::keep_row`].
+    Unjudged,
+}
+
+/// The roots listed in the module doc.
+fn roots(module: &Module, names: &Names, rows: RowRoots, extern_names: &[&str]) -> Vec<usize> {
     let mut out: Vec<usize> = Vec::new();
     names.resolve("main", &mut out);
     for name in extern_names {
@@ -115,6 +126,9 @@ fn roots(module: &Module, names: &Names, twins: &[bool], extern_names: &[&str]) 
     for s in &module.suspend_fns {
         out.extend([s.resume, s.drop, s.trace].map(|f| f.0 as usize));
     }
+    let RowRoots::Adapters(twins) = rows else {
+        return out;
+    };
     for (row, cl) in module.class_layouts.iter().enumerate() {
         let keeps_twin = twins.get(row).copied().unwrap_or(true);
         for m in &cl.methods {
@@ -129,24 +143,74 @@ fn roots(module: &Module, names: &Names, twins: &[bool], extern_names: &[&str]) 
     out
 }
 
+/// The walk from the roots, which a caller can grow with more roots as
+/// it learns them: whether a class-method row can be invoked depends
+/// on what the reached bodies do, and rooting one reaches more bodies.
+pub struct Reach<'m> {
+    module: &'m Module,
+    names: Names<'m>,
+    seen: Vec<bool>,
+}
+
+impl<'m> Reach<'m> {
+    /// The walk from the roots listed in the module doc.
+    pub fn new(module: &'m Module, rows: RowRoots, extern_names: &[&str]) -> Reach<'m> {
+        let names = Names::of(module);
+        let stack = roots(module, &names, rows, extern_names);
+        let mut r = Reach {
+            module,
+            names,
+            seen: vec![false; module.funcs.len()],
+        };
+        r.grow(stack);
+        r
+    }
+
+    fn grow(&mut self, mut stack: Vec<usize>) {
+        let n = self.seen.len();
+        while let Some(i) = stack.pop() {
+            if i >= n || self.seen[i] {
+                continue;
+            }
+            self.seen[i] = true;
+            successors(self.module, &self.names, i, &self.seen, &mut stack);
+        }
+    }
+
+    /// Root the adapter column of class-layout row `row` as well.
+    pub fn keep_adapters(&mut self, row: usize) {
+        let methods = self.module.class_layouts.get(row).map(|cl| &cl.methods);
+        let adapters = methods
+            .into_iter()
+            .flatten()
+            .map(|m| m.adapter_fid.0 as usize);
+        self.grow(adapters.collect());
+    }
+
+    /// Root both columns of class-layout row `row` as well.
+    pub fn keep_row(&mut self, row: usize) {
+        let methods = self.module.class_layouts.get(row).map(|cl| &cl.methods);
+        let columns = methods.into_iter().flatten();
+        let columns =
+            columns.flat_map(|m| std::iter::once(m.adapter_fid).chain(m.twin_adapter_fid));
+        self.grow(columns.map(|f| f.0 as usize).collect());
+    }
+
+    /// Whether function `i` has a body the walk reached.
+    pub fn reaches(&self, i: usize) -> bool {
+        self.seen.get(i).copied().unwrap_or(false) && !self.module.funcs[i].is_declaration()
+    }
+
+    /// Per function of the module: [`Self::reaches`].
+    pub fn live(&self) -> Vec<bool> {
+        (0..self.seen.len()).map(|i| self.reaches(i)).collect()
+    }
+}
+
 /// Per function of `module`: whether it has a body the program can
 /// reach (a declaration answers false).
 pub fn reachable(module: &Module, twins: &[bool], extern_names: &[&str]) -> Vec<bool> {
-    let names = Names::of(module);
-    let n = module.funcs.len();
-    let mut seen = vec![false; n];
-    let mut stack = roots(module, &names, twins, extern_names);
-    while let Some(i) = stack.pop() {
-        if i >= n || seen[i] {
-            continue;
-        }
-        seen[i] = true;
-        successors(module, &names, i, &seen, &mut stack);
-    }
-    for (s, f) in seen.iter_mut().zip(&module.funcs) {
-        *s &= !f.is_declaration();
-    }
-    seen
+    Reach::new(module, RowRoots::Adapters(twins), extern_names).live()
 }
 
 /// Turn every body [`reachable`] does not reach into a declaration,
@@ -159,6 +223,11 @@ pub fn prune_unreachable(
     extern_names: &[&str],
 ) -> Vec<FuncId> {
     let live = reachable(module, twins, extern_names);
+    remove_unreached(module, &live)
+}
+
+/// [`prune_unreachable`] for a decided `live`.
+pub fn remove_unreached(module: &mut Module, live: &[bool]) -> Vec<FuncId> {
     let mut removed = Vec::new();
     let mut gone = vec![false; live.len()];
     for (i, f) in module.funcs.iter_mut().enumerate() {

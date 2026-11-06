@@ -1,34 +1,38 @@
-//! Which class-method rows keep their `__cmany_` twin column.
+//! Which class-method rows keep their adapter and `__cmany_` twin
+//! columns.
 //!
-//! A row's twin is read by exactly one runtime entry,
-//! `__torajs_struct_method_twin_at`, which mints the reified method
-//! faces of a class's prototype; a face routes a re-bound foreign
-//! receiver to the twin. A prototype is reachable only from a value of
-//! the any world: an instance of the class (or of a class whose
-//! prototype chain runs through it) through `Object.getPrototypeOf` /
-//! `constructor` / an inherited member read, or the class or prototype
-//! cell itself. So a class none of whose instances can leave the typed
-//! lanes ([`crate::cmd_build_value_escape`]), in a program whose class
-//! cells stay inside their prologue and whose code takes none of the
-//! other roads to a prototype ([`KEEP_ALL_PREFIXES`]), never has a face
-//! minted: its twins are never read, and its rows
-//! point at a loud-reject stub instead ([`twin_replacements`]). A
-//! twin nothing roots is then neither linked nor scanned by the
-//! dispatch judgment, whose any-lane member reads (every twin reads
-//! its receiver through the any lane) would otherwise keep the whole
-//! dispatch world alive.
+//! A row's columns are read only by runtime entries that take a
+//! receiver from the any world: the any-receiver method call and the
+//! accessor faces find the adapter, and the reified method faces of a
+//! class's prototype route a re-bound foreign receiver to the twin
+//! (`__torajs_struct_method_twin_at`). A receiver of the any world is
+//! an instance that left the typed lanes, or one reached through a
+//! prototype, which is reachable only from a value of the any world
+//! (an instance of the class, or of a class whose prototype chain runs
+//! through it, through `Object.getPrototypeOf` / `constructor` / an
+//! inherited member read) or the class or prototype cell itself. So a
+//! class none of whose instances can leave the typed lanes
+//! ([`crate::cmd_build_value_escape`]), in a program whose class cells
+//! stay inside their prologue and whose code takes none of the other
+//! roads to a prototype ([`KEEP_ALL_PREFIXES`]), never has a column
+//! read: its rows point at a loud-reject stub instead
+//! ([`row_replacements`]), and the adapter and twin bodies nothing
+//! else calls are neither compiled nor linked. Their any-lane member
+//! reads would otherwise keep the whole dispatch world alive.
 //!
 //! An instance of class `C` may sit in a value of any struct type
 //! whose fields are a prefix of `C`'s — the only views of `C`'s
 //! layout that read `C`'s fields at their own offsets — so an escaping
-//! value of such a type keeps `C`'s twins. A program with a user class
+//! value of such a type keeps `C`'s rows. A program with a user class
 //! hierarchy (`__torajs_proto_link_fresh` links a subclass prototype
-//! to its parent's) keeps every twin as soon as any instance escapes.
+//! to its parent's) keeps every row as soon as any instance escapes.
 
+use std::collections::HashMap;
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 use torajs_core::ast::PropKey;
-use torajs_core::ssa::{ClassLayoutMeta, InstKind, Module, Type};
+
+use torajs_core::ssa::{ClassLayoutMeta, Function, InstKind, Module, Type, reach};
 use torajs_link::format::ObjectFormat;
 
 use crate::cmd_build_glue::Glue;
@@ -66,7 +70,8 @@ const HIERARCHY: &str = "__torajs_proto_link_fresh";
 
 /// The runtime kernels an instance may be handed to without leaving
 /// the typed lanes: refcount and release traffic (the cycle
-/// collector's candidate buffer, the weak registry's death notice and
+/// collector's candidate buffer, directly or through the bag-carrying
+/// instance's slow path, the weak registry's death notice and
 /// the expando bag's release free cells, never hand one out), the
 /// null check.
 fn keeps_instance(name: &str) -> bool {
@@ -77,6 +82,7 @@ fn keeps_instance(name: &str) -> bool {
             | "__torajs_obj_drop_sized"
             | "__torajs_drop_release"
             | "__torajs_cycle_buffer"
+            | "__torajs_obj_buffer_slow"
             | "__torajs_weakref_target_dying"
             | "__torajs_obj_props_drop_slow"
             | "__torajs_heap_nullish_check"
@@ -92,25 +98,38 @@ const TWIN_REJECT_FAM: u32 = 59;
 /// a row that points at it roots it for the link.
 const TWIN_REJECT_SYM: &str = "__torajs.twin_stripped";
 
-/// Per `module.class_layouts` row: `None` while its twin column stays,
-/// else the fn index its twin slots bake instead. A wrong judgment
-/// then fails loud: a face routing a foreign receiver to the twin
-/// lands on a stub that throws the named TypeError, where a 0 would
-/// run the mono body over the foreign receiver's layout. The stub is
-/// appended to `funcs` once, when some row needs it.
-pub(crate) fn twin_replacements<F: ObjectFormat, I: Glue>(
+/// Per `module.class_layouts` row: `None` while its column stays, else
+/// the fn index its slots bake instead, for the adapter column and
+/// for the twin column. A wrong judgment then fails loud: a face
+/// routing a receiver to a dropped column lands on a stub that throws
+/// the named TypeError, where a 0 would run the mono body over the
+/// foreign receiver's layout. The stub is appended to `funcs` once,
+/// when some row needs it.
+pub(crate) fn row_replacements<F: ObjectFormat, I: Glue>(
     module: &Module,
     funcs: &mut Vec<CompiledFunction>,
-) -> Vec<Option<u32>> {
-    let kept = if strip_all_forced() {
-        vec![false; module.class_layouts.len()]
+) -> (Vec<Option<u32>>, Vec<Option<u32>>) {
+    let kept = twin_rows_kept(module);
+    let twins_kept = if strip_all_forced() {
+        vec![false; kept.len()]
     } else {
-        twin_rows_kept(module)
+        kept.clone()
     };
-    replacements::<F, I>(&kept, funcs)
+    let adapters_kept: Vec<bool> = (module.class_layouts.iter().zip(&kept))
+        .map(|(cl, k)| *k || !adapter_judged(cl))
+        .collect();
+    let both: Vec<bool> = (adapters_kept.iter().zip(&twins_kept))
+        .map(|(a, t)| *a && *t)
+        .collect();
+    let stubs = replacements::<F, I>(&both, funcs);
+    let adapter = (adapters_kept.iter().zip(&stubs))
+        .map(|(k, s)| s.filter(|_| !k))
+        .collect();
+    (adapter, stubs)
 }
 
-/// [`twin_replacements`] for a decided `kept`.
+/// Per row: the stub its dropped columns bake (`!kept[row]`), for a
+/// decided `kept`.
 pub(crate) fn replacements<F: ObjectFormat, I: Glue>(
     kept: &[bool],
     funcs: &mut Vec<CompiledFunction>,
@@ -137,74 +156,183 @@ fn strip_all_forced() -> bool {
     std::env::var_os("TORAJS_TWIN_ROWS_STRIP_ALL").is_some_and(|v| v != "0")
 }
 
-/// Per `module.class_layouts` row: whether its twin column stays.
-///
-/// The escape walk runs first: when it alone keeps every twin, nothing
-/// else can drop one, and the program-wide scans are skipped.
+/// Per `module.class_layouts` row: whether its columns stay, judged by
+/// [`rows_reached`] over `module` with the code generator's runtime
+/// symbols as extra roots.
 pub(crate) fn twin_rows_kept(module: &Module) -> Vec<bool> {
+    rows_reached(module, &torajs_codegen::RUNTIME_SYMBOLS).0
+}
+
+/// Per `module.class_layouts` row, whether the any world may invoke
+/// its methods (its adapter and twin columns stay), and per function,
+/// whether the program reaches its body (`torajs_core::ssa::reach`).
+///
+/// A row's adapter and twin run only for a receiver of the any world:
+/// an escaped instance the row's class may view, or one reached
+/// through a prototype. So what those bodies do (they box their
+/// receiver and their results: they work through the any lane) keeps
+/// no row unless an escape elsewhere already keeps that row. The walk
+/// starts with no row column rooted, scans the reached bodies for
+/// escapes, roots the columns of the rows an escaping type may view,
+/// and repeats until no further row is kept. A program fact that
+/// keeps every row then roots every column. Judging a module already
+/// pruned to these bodies answers the same rows.
+pub(crate) fn rows_reached(module: &Module, extern_names: &[&str]) -> (Vec<bool>, Vec<bool>) {
     let n = module.class_layouts.len();
-    let has_twin = |cl: &ClassLayoutMeta| cl.methods.iter().any(|m| m.twin_adapter_fid.is_some());
-    if !module.class_layouts.iter().any(has_twin) {
-        return vec![true; n];
+    if !module.class_layouts.iter().any(|cl| !cl.methods.is_empty()) {
+        let all = reach::RowRoots::Adapters(&[]);
+        return (
+            vec![true; n],
+            reach::Reach::new(module, all, extern_names).live(),
+        );
     }
-    let diag = std::env::var_os("TORAJS_TWIN_ROWS_DIAG").is_some();
-    let escaped = crate::cmd_build_value_escape::escapes(
-        module,
-        &module.funcs,
-        |t| match t {
-            Type::Obj(s) | Type::Inline(s) => Some(s.0),
-            _ => None,
-        },
-        // a class's release fn (`__drop_<C>`), by id: a user fn may
-        // spell the same name
-        |fid, name| module.class_drop_fns.contains(&fid) || keeps_instance(name),
-    );
-    if diag {
-        for (s, why) in &escaped {
-            eprintln!("[twin-rows] sid {s} escapes: {why}");
+    let mut walk = reach::Reach::new(module, reach::RowRoots::Unjudged, extern_names);
+    for (row, cl) in module.class_layouts.iter().enumerate() {
+        if !adapter_judged(cl) {
+            walk.keep_adapters(row);
         }
     }
-    let kept: Vec<bool> = (module.class_layouts.iter())
-        .map(|cl| {
-            has_twin(cl)
-                && escaped.keys().any(|&s| {
-                    (module.struct_layouts.get(s as usize))
-                        .is_none_or(|fields| may_view(fields, cl))
-                })
-        })
-        .collect();
-    if !(module.class_layouts.iter().zip(&kept)).any(|(cl, k)| has_twin(cl) && !k) {
-        return vec![true; n];
-    }
-    let why = match program_facts(module) {
-        (Some(road), _) => Some(road),
-        (None, true) if !escaped.is_empty() => Some("a class hierarchy with an escaping instance"),
-        _ if !crate::cmd_build_elide_class::class_cells_stay_private(module) => {
-            Some("a class cell leaves its prologue")
+    let mut scanned = vec![false; module.funcs.len()];
+    let mut j = Judgment::new(module);
+    let mut kept = vec![false; n];
+    loop {
+        let fresh: Vec<usize> = (0..scanned.len())
+            .filter(|&i| !scanned[i] && walk.reaches(i))
+            .collect();
+        for &i in &fresh {
+            scanned[i] = true;
         }
-        _ => None,
-    };
-    if let Some(why) = why {
+        j.scan(fresh.iter().map(|&i| &module.funcs[i]));
+        let more: Vec<usize> = (j.viewed_rows().into_iter().enumerate())
+            .filter(|&(row, v)| v && !kept[row])
+            .map(|(row, _)| row)
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        for row in more {
+            kept[row] = true;
+            walk.keep_row(row);
+        }
+    }
+    let reached = (scanned.iter().zip(&module.funcs)).filter_map(|(s, f)| s.then_some(f));
+    let kept = j.finish(kept, reached);
+    if kept.iter().all(|k| *k) {
+        for row in 0..n {
+            walk.keep_row(row);
+        }
+    }
+    (kept, walk.live())
+}
+
+/// Whether the escape walk can tell that no instance of the row's
+/// class reaches the any world. A row without field metadata is a
+/// class whose instances are not struct cells of its own layout (a
+/// subclass of a built-in such as `Map` or `Date`, whose instance is
+/// the built-in's cell; a generic class, whose instances wear its
+/// specializations' rows): the walk, tracking struct types, never
+/// sees them leave, so its adapter column stays.
+fn adapter_judged(cl: &ClassLayoutMeta) -> bool {
+    !cl.field_metadata.is_empty()
+}
+
+/// The struct types the scanned bodies let escape, each with the
+/// first reason found.
+struct Judgment<'m> {
+    module: &'m Module,
+    escaped: HashMap<u32, String>,
+}
+
+impl<'m> Judgment<'m> {
+    fn new(module: &'m Module) -> Self {
+        Judgment {
+            module,
+            escaped: HashMap::new(),
+        }
+    }
+
+    fn scan(&mut self, funcs: impl Iterator<Item = &'m Function>) {
+        let module = self.module;
+        let escaped = crate::cmd_build_value_escape::escapes(
+            module,
+            funcs,
+            |t| match t {
+                Type::Obj(s) | Type::Inline(s) => Some(s.0),
+                _ => None,
+            },
+            // a class's release fn (`__drop_<C>`), by id: a user fn may
+            // spell the same name
+            |fid, name| module.class_drop_fns.contains(&fid) || keeps_instance(name),
+        );
+        for (s, why) in escaped {
+            self.escaped.entry(s).or_insert(why);
+        }
+    }
+
+    /// Per row: whether it has methods and an escaping struct type may
+    /// view one of its instances.
+    fn viewed_rows(&self) -> Vec<bool> {
+        let module = self.module;
+        (module.class_layouts.iter())
+            .map(|cl| {
+                !cl.methods.is_empty()
+                    && self.escaped.keys().any(|&s| {
+                        (module.struct_layouts.get(s as usize))
+                            .is_none_or(|fields| may_view(fields, cl))
+                    })
+            })
+            .collect()
+    }
+
+    /// `kept`, unless it keeps every row with methods or a program fact
+    /// over `funcs` (the scanned bodies) keeps them all.
+    fn finish(&self, kept: Vec<bool>, funcs: impl Iterator<Item = &'m Function>) -> Vec<bool> {
+        let module = self.module;
+        let n = module.class_layouts.len();
+        let diag = std::env::var_os("TORAJS_TWIN_ROWS_DIAG").is_some();
         if diag {
-            eprintln!("[twin-rows] keep all: {why}");
+            for (s, why) in &self.escaped {
+                eprintln!("[twin-rows] sid {s} escapes: {why}");
+            }
         }
-        return vec![true; n];
+        let dropped = module.class_layouts.iter().zip(&kept);
+        if !dropped
+            .into_iter()
+            .any(|(cl, k)| !cl.methods.is_empty() && !k)
+        {
+            return vec![true; n];
+        }
+        let why = match program_facts(module, funcs) {
+            (Some(road), _) => Some(road),
+            (None, true) if !self.escaped.is_empty() => {
+                Some("a class hierarchy with an escaping instance")
+            }
+            _ if !crate::cmd_build_elide_class::class_cells_stay_private(module) => {
+                Some("a class cell leaves its prologue")
+            }
+            _ => None,
+        };
+        if let Some(why) = why {
+            if diag {
+                eprintln!("[twin-rows] keep all: {why}");
+            }
+            return vec![true; n];
+        }
+        kept
     }
-    kept
 }
 
 /// (the first call taking a road to a prototype, a user class
-/// hierarchy). Each callee is classified once, on its first call.
-fn program_facts(module: &Module) -> (Option<&str>, bool) {
+/// hierarchy) over `funcs`. Each callee is classified once, on its
+/// first call.
+fn program_facts<'m>(
+    module: &'m Module,
+    funcs: impl Iterator<Item = &'m Function>,
+) -> (Option<&'m str>, bool) {
     // 0 unseen, 1 neither, 2 a road, 3 the hierarchy link
     let mut kind = vec![0u8; module.funcs.len()];
     let mut hierarchy = false;
-    for i in module
-        .funcs
-        .iter()
-        .flat_map(|f| &f.blocks)
-        .flat_map(|b| &b.insts)
-    {
+    for i in funcs.flat_map(|f| &f.blocks).flat_map(|b| &b.insts) {
         let InstKind::Call(fid, _) = &i.kind else {
             continue;
         };
