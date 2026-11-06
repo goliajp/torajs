@@ -45,7 +45,9 @@ fn closure_ann(ann: Option<&str>) -> bool {
     let Some(t) = ann.map(str::trim_start) else {
         return false;
     };
-    let t = t.strip_prefix("__nullable(").unwrap_or(t);
+    let t = crate::check_type_ann::nullish_marker(t)
+        .map(|(_, r)| r)
+        .unwrap_or(t);
     t.starts_with("__cls(")
         || t.starts_with("__mth(")
         || (t.starts_with("__fn(") && t.contains("__rest("))
@@ -114,7 +116,7 @@ impl Scan<'_> {
         fn has_fn(t: &Type) -> bool {
             match t {
                 Type::Function(..) => true,
-                Type::Nullable(t) => has_fn(t),
+                Type::Nullable(t, _) => has_fn(t),
                 Type::Union(ts) => ts.iter().any(has_fn),
                 _ => false,
             }

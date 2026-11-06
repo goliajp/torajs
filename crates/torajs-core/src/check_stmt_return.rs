@@ -61,8 +61,8 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, maybe_expr: Option<ExprId>
     {
         return;
     }
-    let nullable_ok = if let Type::Nullable(inner) = &expected {
-        actual == Type::Null || actual == **inner
+    let nullable_ok = if let Type::Nullable(inner, admits) = &expected {
+        admits.fits(inner, &actual) == Some(true) || actual == **inner
     } else {
         false
     };

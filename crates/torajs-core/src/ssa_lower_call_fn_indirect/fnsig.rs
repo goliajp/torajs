@@ -23,7 +23,7 @@ pub(super) fn emit_value_callee(
     };
     if matches!(
         ctx.expr_types.get(&value),
-        Some(crate::check::Type::Nullable(_))
+        Some(crate::check::Type::Nullable(_, _))
     ) {
         let raiser = ctx.intrinsics.heap_nullish_check;
         crate::ssa_lower_nullable_guard_emit::emit_inline_nullish_guard(

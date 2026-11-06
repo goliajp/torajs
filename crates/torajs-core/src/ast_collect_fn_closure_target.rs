@@ -14,7 +14,7 @@ type FnSig = (Vec<Param>, Option<String>, crate::lexer::Span);
 /// The params the closure-param tag pass gave the closure repr: each
 /// already answers a cell, so [`FnToClosureCollector::try_mark`] counts
 /// it among a choice's cell operands. An optional one (`o?: (s: string)
-/// => number`) is spelled `__nullable(__cls(...))` and holds the same
+/// => number`) is spelled `__undef(__cls(...))` and holds the same
 /// cell or nothing.
 pub(crate) fn cls_params(params: &[Param]) -> HashSet<String> {
     let cls = |p: &&Param| p.type_ann.as_deref().is_some_and(raw_ret::is_cls_ann);

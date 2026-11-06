@@ -46,7 +46,7 @@ pub(super) fn callable_field_is_variadic(
     // so by here the callable shape is guaranteed — unwrap to reach
     // the signature. Un-narrowed calls never lower (loud reject).
     let field_check_ty = match field_check_ty {
-        check_mod::Type::Nullable(inner) => inner.as_ref(),
+        check_mod::Type::Nullable(inner, _) => inner.as_ref(),
         other => other,
     };
     let check_mod::Type::Function(field_params, _) = field_check_ty else {

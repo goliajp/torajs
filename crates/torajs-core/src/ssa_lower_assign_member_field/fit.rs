@@ -63,7 +63,7 @@ pub(super) fn fit_to_field(
             "ssa-lower: f64 value into an i64 struct field — \
              container width analysis missed this write"
         ),
-        // RFC 20260710 C4 — a declared-Any slot (`__nullable(
+        // RFC 20260710 C4 — a declared-Any slot (`__undef(
         // number|boolean)` optional field, plain `any` field) takes a
         // NaN-box: box the scalar / nullish-literal write (expr-aware
         // — an undefined literal boxes to ANY_UNDEF, a null literal

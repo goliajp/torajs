@@ -66,9 +66,7 @@ pub(crate) fn try_match(name: &str) -> Option<Result<Type, String>> {
         // above (§22.2.6.4 step 3 ToString(S)).
         "exec" => Type::Function(
             vec![Type::Any],
-            Box::new(Type::Nullable(Box::new(Type::Array(Box::new(
-                Type::String,
-            ))))),
+            Box::new(Type::or_null(Type::Array(Box::new(Type::String)))),
         ),
         // Annex B §B.2.4.1 — `re.compile(pattern?, flags?)`
         // re-initializes the receiver in place and returns it

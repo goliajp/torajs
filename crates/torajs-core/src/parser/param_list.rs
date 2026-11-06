@@ -146,11 +146,7 @@ impl<'a> Parser<'a> {
                 let type_ann = if matches!(self.peek(), Token::Colon) {
                     self.pos += 1;
                     let ann = self.parse_type_ann()?;
-                    if optional && !ann.starts_with("__nullable(") {
-                        Some(format!("__nullable({ann})"))
-                    } else {
-                        Some(ann)
-                    }
+                    Some(crate::check_type_ann::optional_ann(ann, optional))
                 } else if is_rest {
                     // Untyped rest param is implicitly `any[]` — see parse_fn.
                     Some("any[]".into())
@@ -369,11 +365,7 @@ impl<'a> Parser<'a> {
                 let type_ann = if matches!(self.peek(), Token::Colon) {
                     self.pos += 1;
                     let ann = self.parse_type_ann()?;
-                    if optional && !ann.starts_with("__nullable(") {
-                        Some(format!("__nullable({ann})"))
-                    } else {
-                        Some(ann)
-                    }
+                    Some(crate::check_type_ann::optional_ann(ann, optional))
                 } else if is_rest {
                     // Untyped rest param is implicitly `any[]` — see parse_fn.
                     Some("any[]".into())

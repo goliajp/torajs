@@ -135,7 +135,7 @@ fn try_then_two_arg(
                     | Type::Void
                     // a two-handler `.then` whose legs differ by an
                     // undefined; the kernel stamps each settle
-                    | Type::Nullable(_)
+                    | Type::Nullable(_, _)
             )
         {
             let inner_ty = (**inner).clone();

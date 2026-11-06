@@ -5,7 +5,7 @@
 //! | bits  | user | scope |
 //! |-------|------|-------|
 //! | 0     | [`FLAG_SUBCLASSED`] | universal |
-//! | 1     | [`FLAG_SPLIT_BLOCK`] (Str, and the Arr cell of a split block) / [`FLAG_CLOSURE_NS_STATIC`] (Closure) | disjoint-by-tag |
+//! | 1     | [`FLAG_SPLIT_BLOCK`] (Str, and the Arr cell of a split block) / [`FLAG_CLOSURE_NS_STATIC`] (Closure) / PROTO_LINK (`dynobj.rs`, DynObj) | disjoint-by-tag |
 //! | 2     | [`FLAG_STATIC_LITERAL`] | universal |
 //! | 3     | [`FLAG_ARR_ANY`] (Arr) / [`FLAG_FN_GENERATOR`] (Closure) | disjoint-by-tag |
 //! | 4     | [`FLAG_FROZEN`] | universal |

@@ -55,7 +55,7 @@ fn top_builtin_rebinds(ast: &Ast) -> Vec<String> {
     super::list_names_but_classes(&ast.stmts, &mut names);
     crate::ast::free_vars_hoisted_names::hoist_var_names(&ast.stmts, &mut names);
     names.retain(|n| {
-        crate::globals_table::uncaptured_names().any(|g| g == n)
+        crate::globals_table::uncaptured(n)
             && !ast
                 .stmts
                 .iter()

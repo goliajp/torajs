@@ -3,8 +3,8 @@
 //!
 //! An optional property (`a?: T`, TS §3.9.2) and a required one whose
 //! type admits null or undefined (`a: T | null`) have the same field
-//! type: the annotation folds both nullish members into
-//! `__nullable(T)`. What tells them apart is the property's own
+//! type: the checker folds both nullish members into one
+//! `Nullable(T)`. What tells them apart is the property's own
 //! optional flag — only an optional property may be left out of an
 //! object literal (a required one missing is TS2741). The flag rides
 //! beside the fields, so every spelling that reaches a struct type
@@ -116,9 +116,9 @@ impl Type {
                 })
             }),
             (Type::Array(t), Type::Array(f))
-            | (Type::Nullable(t), Type::Nullable(f))
+            | (Type::Nullable(t, _), Type::Nullable(f, _))
             | (Type::Promise(t), Type::Promise(f)) => Type::optional_into_required(t, f),
-            (Type::Nullable(t), f) => Type::optional_into_required(t, f),
+            (Type::Nullable(t, _), f) => Type::optional_into_required(t, f),
             _ => false,
         }
     }
@@ -202,7 +202,7 @@ mod tests {
         assert!(!Type::optional_into_required(&nest(&opt), &nest(&req)));
         let arr = |t: &Type| Type::Array(Box::new(t.clone()));
         assert!(Type::optional_into_required(&arr(&req), &arr(&opt)));
-        let nullable = Type::Nullable(Box::new(req.clone()));
+        let nullable = Type::Nullable(Box::new(req.clone()), crate::check::Nullish::Both);
         assert!(Type::optional_into_required(&nest(&nullable), &nest(&opt)));
     }
 }

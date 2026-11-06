@@ -120,7 +120,7 @@ fn may_hold_regexp(ast: &Ast, t: &Type) -> bool {
         | Type::Function(..) => false,
         Type::ClassRef(name) => regexp_heir(ast, name),
         Type::Struct(_) => ast.builtin_class_parents.values().any(|p| p == "RegExp"),
-        Type::Nullable(inner) => may_hold_regexp(ast, inner),
+        Type::Nullable(inner, _) => may_hold_regexp(ast, inner),
         Type::Union(members) => members.iter().any(|m| may_hold_regexp(ast, m)),
         _ => true,
     }

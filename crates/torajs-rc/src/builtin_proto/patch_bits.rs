@@ -128,11 +128,18 @@ static PATCHED_MIDS: [[AtomicU64; DELETED_MASK_WORDS]; NUM_BUILTIN_PROTOS] =
 /// or a live Str or Symbol cell.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_builtin_proto_note_key(obj: *const c_void, key: *const c_void) {
-    let (w, b) = mint_filter_bit(obj as usize);
-    if (MINT_FILTER[w].load(Ordering::Acquire) >> b) & 1 == 0 {
+    if !maybe_minted(obj as usize) {
         return;
     }
     unsafe { note_singleton_write(obj, key) }
+}
+
+/// False proves `addr` is no minted singleton; true may be a hash
+/// neighbour.
+#[inline]
+pub(super) fn maybe_minted(addr: usize) -> bool {
+    let (w, b) = mint_filter_bit(addr);
+    (MINT_FILTER[w].load(Ordering::Acquire) >> b) & 1 != 0
 }
 
 /// The note's rare half, out of line so the common return above needs

@@ -21,7 +21,7 @@
 //! under the narrow.
 
 use crate::ast::{Ast, ExprId, Stmt};
-use crate::check::{Checker, DiagPush, Type, js_truthy_acceptable, stmt_diverges};
+use crate::check::{Checker, DiagPush, js_truthy_acceptable, stmt_diverges};
 use crate::check_assigns_to::{Guarded, Region, binding_hit, member_hit, scan};
 use crate::check_stmt_diverges::continues_out;
 
@@ -38,7 +38,7 @@ pub(crate) fn check_while(checker: &mut Checker, ast: &Ast, cond: ExprId, body: 
     let narrow = checker.collect_null_narrow(ast, cond);
     let mut guard = None;
     let saved = match &narrow {
-        Some((name, inner, true)) => {
+        Some((name, inner, true, declared)) => {
             let hit = binding_hit(ast, name);
             match scan(
                 ast,
@@ -50,7 +50,7 @@ pub(crate) fn check_while(checker: &mut Checker, ast: &Ast, cond: ExprId, body: 
             ) {
                 Region::NoWrite => checker.apply_narrow(name, inner.clone()),
                 Region::StraightLine => {
-                    guard = checker.open_guard(name, Type::Nullable(Box::new(inner.clone())));
+                    guard = checker.open_guard(name, declared.clone());
                     checker.apply_narrow(name, inner.clone())
                 }
                 Region::Unsafe => None,
@@ -66,11 +66,11 @@ pub(crate) fn check_while(checker: &mut Checker, ast: &Ast, cond: ExprId, body: 
         _ => None,
     };
     checker.check_stmt(ast, body);
-    if let (Some((name, inner, _)), Some(prev)) = (&narrow, saved) {
+    if let (Some((name, _, _, declared)), Some(prev)) = (&narrow, saved) {
         // a body that writes the binding leaves the loop with whatever
         // the write stored, or with the null that ended it
         let after = if guard.is_some() {
-            Type::Nullable(Box::new(inner.clone()))
+            declared.clone()
         } else {
             prev
         };

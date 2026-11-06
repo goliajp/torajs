@@ -249,7 +249,7 @@ impl crate::ssa_lower::LowerCtx<'_> {
     fn holds_nullable_number(&self, e: ExprId) -> bool {
         matches!(
             self.expr_types.get(&e),
-            Some(crate::check::Type::Nullable(t)) if **t == crate::check::Type::Number
+            Some(crate::check::Type::Nullable(t, _)) if **t == crate::check::Type::Number
         )
     }
 }

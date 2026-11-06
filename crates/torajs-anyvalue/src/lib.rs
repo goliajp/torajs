@@ -112,6 +112,7 @@ mod date_from_value;
 pub mod dispatch_arms;
 pub(crate) mod dispatch_seam;
 mod error_cause;
+mod error_ctor;
 mod finreg;
 mod function_proto_cell;
 mod function_subclass;
@@ -534,6 +535,23 @@ mod tests {
         0
     }
     #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_obj_chain_proto(_cell: *const c_void) -> u64 {
+        0
+    }
+    // torajs-structmeta's row face: no layout table, no row
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_struct_row_proto_face(_class_tag: u32) -> u32 {
+        0
+    }
+    // torajs-dynobj — the in kernel's class prototype walk
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_dynobj_entry_is_hole(
+        _obj: *const c_void,
+        _key: *const u8,
+    ) -> i32 {
+        0
+    }
+    #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_class_default_proto(_ctor: u64) -> u64 {
         0
     }
@@ -915,6 +933,15 @@ mod tests {
     // (shipped binary resolves libtorajs_dynobj.a).
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_dynobj_define_from_desc_soft(
+        _obj_slot: *mut *mut c_void,
+        _key: *mut c_void,
+        _desc: *const c_void,
+    ) -> i64 {
+        0
+    }
+    // the Proxy define kernel's target forward (libtorajs_dynobj.a)
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_dynobj_define_from_desc_forward(
         _obj_slot: *mut *mut c_void,
         _key: *mut c_void,
         _desc: *const c_void,

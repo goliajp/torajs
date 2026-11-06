@@ -124,7 +124,7 @@ impl Checker {
             return;
         }
         let parts = match init_ty {
-            Type::Nullable(t) => vec![*t, Type::Null, Type::Undefined],
+            Type::Nullable(t, _) => vec![*t, Type::Null, Type::Undefined],
             t => vec![t],
         };
         // the narrowing asks each member; the declaration's own check

@@ -127,7 +127,7 @@ fn elems_need_any(ctx: &LowerCtx<'_>, element_ids: &[ExprId]) -> bool {
         matches!(ctx.expr_types.get(id), Some(crate::check::Type::Any))
             || matches!(
                 ctx.expr_types.get(id),
-                Some(crate::check::Type::Nullable(_))
+                Some(crate::check::Type::Nullable(_, _))
             )
     }) {
         return true;

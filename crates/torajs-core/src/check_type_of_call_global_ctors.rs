@@ -47,7 +47,19 @@ pub(crate) fn try_match(
         // a program's own `fetch` binding is not the host's
         let own = checker.lookup(n).is_some() || checker.globals.contains_key(n.as_str());
         if let Some(e) = host_names::unavailable_error(n, ast, *callee).filter(|_| !own) {
-            return Some(Err(e));
+            if !host_names::unresolvable_in_javascript(ast, *callee) {
+                return Some(Err(e));
+            }
+            // §13.3.6.1 — the callee's GetValue throws before any
+            // argument is evaluated; the lowering's undeclared-callee
+            // lane reads it first
+            checker.undeclared_reads.insert(*callee, n.clone());
+            for a in args {
+                if let Err(e) = checker.type_of(ast, *a) {
+                    return Some(Err(e));
+                }
+            }
+            return Some(Ok(Type::Any));
         }
         if args.len() != 1 {
             return Some(Err(format!(
@@ -240,7 +252,7 @@ pub(crate) fn coercion_ctor_admits(n: &str, arg_ty: &Type) -> bool {
             // absent q is how you ask for NaN instead of a
             // crash. The `String` arm below admitted it in an
             // earlier rotation and this one was left behind.
-            | Type::Nullable(_)
+            | Type::Nullable(_, _)
             // §21.1.1.1 step 3 — the explicit Number() call
             // is the one legal BigInt→Number conversion
             // (𝔽(ℝ(value))); implicit ToNumber keeps
@@ -299,7 +311,7 @@ pub(crate) fn coercion_ctor_admits(n: &str, arg_ty: &Type) -> bool {
             // one spelling that needs the call most:
             // `String(q)` on a possibly-null q is how you ask
             // for "null" instead of a crash.
-            | Type::Nullable(_)
+            | Type::Nullable(_, _)
             // §7.1.17 takes every value, and the any lane
             // already answered these four off the same
             // kernel: "10" for a BigInt, "[object Map]" /

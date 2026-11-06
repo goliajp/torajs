@@ -19,7 +19,7 @@ use crate::ssa_lower_free_helpers::count_capture_groups;
 /// Both spellings are the same SSA slot (a nullable string is a Str
 /// with the undefined sentinel), so the callback ABI is unchanged.
 fn replace_cb_param_anns(p: usize, n_caps: Option<usize>) -> Vec<String> {
-    let capture = || "__nullable(string)".to_string();
+    let capture = || "__undef(string)".to_string();
     if let Some(c) = n_caps {
         if p == c + 1 {
             let mut v = vec!["string".to_string()];
@@ -69,6 +69,6 @@ pub(super) fn seed_replace_cb_anns(
         // return follows the capture spelling; both are the same Str
         // slot and the lane's `ret == Str` check still holds.
         let param_anns = replace_cb_param_anns(p, n_caps);
-        updates.insert(fn_name.clone(), (param_anns, "__nullable(string)".into()));
+        updates.insert(fn_name.clone(), (param_anns, "__undef(string)".into()));
     }
 }

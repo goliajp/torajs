@@ -44,7 +44,8 @@ pub(crate) fn check_arrow_fn(
     let saved_owner = checker.ret_owner.take();
     checker.toplevel_captures.push(Default::default());
     for (p, ty) in params.iter().zip(param_tys.iter()) {
-        if let Err(e) = checker.declare(p.name.clone(), LocalInfo::plain(ty.clone())) {
+        let ty = crate::check_fn_type::body_param_ty(p, ty, checker);
+        if let Err(e) = checker.declare(p.name.clone(), LocalInfo::plain(ty)) {
             checker.errors.push_err(e);
         }
     }
@@ -175,10 +176,19 @@ pub(crate) fn check_closure(
         } else if checker.is_synthesized_dunder(cap) || crate::check::is_known_builtin_global(cap) {
             // Same carve-outs as the undeclared-read lane: names TR
             // MINTED (by provenance, not by the `__` prefix) and
-            // name-keyed builtin globals stay hard errors.
-            return Err(format!(
-                "closure `{fn_name}` references unknown identifier `{cap}`"
-            ));
+            // name-keyed builtin globals stay hard errors. A host
+            // global the target lacks, captured in JavaScript source,
+            // is the unresolvable capture below: the body's read
+            // raises the ReferenceError.
+            use crate::check_type_of_ident::host_names;
+            if !host_names::unavailable(cap, ast)
+                || !host_names::unresolvable_in_javascript(ast, eid)
+            {
+                return Err(format!(
+                    "closure `{fn_name}` references unknown identifier `{cap}`"
+                ));
+            }
+            (checker.unresolved_captures.entry(eid).or_default()).push(cap.clone());
         } else {
             // RFC 20260730-undeclared-ident 刀 3 — a capture that
             // resolves nowhere (§6.2.5.5). Not a compile reject: skip

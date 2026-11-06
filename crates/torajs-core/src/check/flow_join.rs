@@ -7,6 +7,10 @@
 use super::narrows::GuardTypes;
 use super::*;
 
+#[cfg(test)]
+#[path = "flow_partial_tests.rs"]
+mod partial_tests;
+
 /// The flow state at a point another one joins: the live type of every
 /// binding that is possibly null there or carries a `flow_declared`
 /// type, and the member narrows.
@@ -22,7 +26,7 @@ impl Checker {
         let mut bindings = Vec::new();
         for (d, scope) in self.scopes.iter().enumerate() {
             for (n, info) in scope {
-                if matches!(info.ty, Type::Nullable(_)) || info.flow_declared.is_some() {
+                if matches!(info.ty, Type::Nullable(_, _)) || info.flow_declared.is_some() {
                     bindings.push(((d, n.clone()), info.ty.clone()));
                 }
             }
@@ -64,9 +68,13 @@ impl Checker {
                 let joined = match other.get(k) {
                     None => t.clone(),
                     Some(u) if u == t => t.clone(),
-                    Some(u) if matches!(u, Type::Nullable(_)) => u.clone(),
+                    // possibly either side's nullish members
+                    Some(Type::Nullable(ui, un)) => match t {
+                        Type::Nullable(_, tn) => Type::Nullable(ui.clone(), un.join(*tn)),
+                        _ => Type::Nullable(ui.clone(), *un),
+                    },
                     Some(u) => match (t, self.scopes.get(k.0).and_then(|s| s.get(&k.1))) {
-                        (Type::Nullable(_), _) => t.clone(),
+                        (Type::Nullable(_, _), _) => t.clone(),
                         (
                             _,
                             Some(LocalInfo {
@@ -93,8 +101,8 @@ impl Checker {
     /// `region`, which was entered at `entry` (the exit of a loop, a
     /// `switch` or a labeled block a `break` leaves, a `catch` or
     /// `finally` entry): the walk's state only describes the region's
-    /// last statement. A binding possibly null at entry is so again,
-    /// one the region writes is back to its `flow_declared` type, and
+    /// last statement. A binding admits again each nullish member it
+    /// admitted at entry, one the region writes is back to its `flow_declared` type, and
     /// a member narrow holds only when it held at entry and the region
     /// writes neither its receiver nor the member.
     pub(crate) fn join_region_exit(&mut self, ast: &Ast, entry: &FlowState, region: &[&Stmt]) {
@@ -112,8 +120,15 @@ impl Checker {
                     continue;
                 }
             }
-            if matches!(t, Type::Nullable(_)) && !matches!(info.ty, Type::Nullable(_)) {
-                info.ty = t.clone();
+            // a member the entry admits and the walk's state does not
+            if let Type::Nullable(inner, at_entry) = t {
+                match &info.ty {
+                    Type::Nullable(_, now) if now.covers(*at_entry) => {}
+                    Type::Nullable(_, now) => {
+                        info.ty = Type::nullable((**inner).clone(), now.join(*at_entry))
+                    }
+                    _ => info.ty = t.clone(),
+                }
             }
         }
         self.narrows.member.retain(|k, t| {

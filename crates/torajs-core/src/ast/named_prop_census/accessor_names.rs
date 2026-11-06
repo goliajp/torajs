@@ -365,7 +365,10 @@ mod tests {
         assert!(settle(any(), any(), Some(Type::String)));
         assert!(settle(
             any(),
-            Some(Type::Nullable(Box::new(Type::Any))),
+            Some(Type::Nullable(
+                Box::new(Type::Any),
+                crate::check::Nullish::Undefined
+            )),
             any()
         ));
         assert!(settle(any(), None, None));

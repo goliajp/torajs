@@ -249,7 +249,7 @@ pub(super) fn lit_values(
             continue;
         };
         let held = |v: &ExprId| match types.get(v) {
-            Some(Type::Nullable(t)) => is_held(t),
+            Some(Type::Nullable(t, _)) => is_held(t),
             Some(t) => is_held(t),
             None => false,
         };

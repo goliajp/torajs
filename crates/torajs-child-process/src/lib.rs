@@ -11,29 +11,52 @@
 //! vector's string starts with one more item, the `PATH` a name is
 //! searched along: the child's own when its environment has one, else
 //! the program's.
+//!
+//! An archive member of its own: every program links the
+//! torajs-process member for its argv entry, so code living there
+//! costs every build, and these kernels are reached only through the
+//! module.
 
 use core::ffi::c_char;
 
+use torajs_abi::str::STR_HDR_SIZE;
+use torajs_process::os_str::alloc_str;
 use torajs_syscall::spawn::{
     self, Command, EAGAIN, Exit, POLLERR, POLLHUP, POLLIN, POLLNVAL, POLLOUT, PollFd, QuietPipe,
     Stdio,
 };
 use torajs_syscall::{Errno, close};
 
-use super::{__torajs_arr_alloc, __torajs_arr_push};
-use super::{__torajs_str_alloc_pooled_enc, STR_HDR_SIZE};
-use crate::os_str::alloc_str;
-
 #[cfg(not(test))]
 unsafe extern "C" {
     /// torajs-str: the WTF-8 spelling of any string cell into
     /// `buf[..cap]`, answering its full length.
     fn __torajs_str_wtf8_into(s: *const u8, buf: *mut u8, cap: u32) -> u32;
+    fn __torajs_str_alloc_pooled_enc(len: u64, is_latin1: i64) -> *mut u8;
+    fn __torajs_arr_alloc(initial_cap: u64) -> *mut u8;
+    fn __torajs_arr_push(arr: *mut u8, val: i64) -> *mut u8;
+    /// torajs-io: drain the buffered stdout.
+    fn __torajs_io_flush();
 }
 
 #[cfg(test)]
 unsafe extern "C" fn __torajs_str_wtf8_into(_s: *const u8, _buf: *mut u8, _cap: u32) -> u32 {
-    panic!("torajs-process test stub: __torajs_str_wtf8_into");
+    panic!("torajs-child-process test stub: __torajs_str_wtf8_into");
+}
+
+#[cfg(test)]
+unsafe extern "C" fn __torajs_str_alloc_pooled_enc(_len: u64, _is_latin1: i64) -> *mut u8 {
+    panic!("torajs-child-process test stub: __torajs_str_alloc_pooled_enc");
+}
+
+#[cfg(test)]
+unsafe extern "C" fn __torajs_arr_alloc(_cap: u64) -> *mut u8 {
+    panic!("torajs-child-process test stub: __torajs_arr_alloc");
+}
+
+#[cfg(test)]
+unsafe extern "C" fn __torajs_arr_push(_arr: *mut u8, _val: i64) -> *mut u8 {
+    panic!("torajs-child-process test stub: __torajs_arr_push");
 }
 
 /// The `flags` bits the module passes. A stream neither piped nor
@@ -112,7 +135,7 @@ pub unsafe extern "C" fn __torajs_cp_utf8(raw: *const u8) -> *mut u8 {
 /// and buffer nothing.
 #[cfg(not(test))]
 fn flush_stdout() {
-    unsafe { super::__torajs_io_flush() };
+    unsafe { __torajs_io_flush() };
 }
 
 #[cfg(test)]

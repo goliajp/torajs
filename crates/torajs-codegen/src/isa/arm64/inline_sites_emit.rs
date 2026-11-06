@@ -1,11 +1,12 @@
 //! The inline sites of [`super::inline_sites`] as code: each call one
 //! of them recognizes, opened at the site.
 
-use super::inline_sites::{promise_then_emit, str_append_substr_emit};
+use super::inline_sites::{promise_then_emit, str_append_substr_emit, str_assign_view_emit};
 
 /// Open an inline site at a call that saves `saves` around it: a cell
 /// allocation or free served by the thread cache, an append that lands
-/// in the accumulator's slack (a short literal or a substring), a push
+/// in the accumulator's slack (a short literal or a substring), a view
+/// copied over a string slot's old cell, a push
 /// into spare capacity, a `then` on a pending promise, a substring or
 /// promise release that only takes a count off. Each arm stores and
 /// reloads `saves` on its own slow path; the short-literal append puts
@@ -29,6 +30,9 @@ pub(super) fn try_emit_saved(
         || sites.str_append_substr.is_some_and(|op| {
             str_append_substr_emit::try_emit(bytes, relocs, inst, alloc, saves, op)
         })
+        || sites
+            .str_assign_view
+            .is_some_and(|op| str_assign_view_emit::try_emit(bytes, relocs, inst, alloc, saves, op))
         || super::arr_push_emit::try_emit(bytes, relocs, func, inst, alloc, saves, facts)
         || sites.substr_drop.is_some_and(|op| {
             super::substr_drop_emit::try_emit(bytes, relocs, inst, alloc, saves, op)

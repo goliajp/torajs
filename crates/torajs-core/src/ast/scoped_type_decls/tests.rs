@@ -143,7 +143,7 @@ fn type_query_reads_the_binding_in_scope() {
     assert_eq!(ann_of(&ast, "t"), "boolean");
     assert_eq!(ann_of(&ast, "cs"), "any[]");
     assert_eq!(ann_of(&ast, "i"), "C");
-    assert_eq!(ann_of(&ast, "n"), "__nullable(any)");
+    assert_eq!(ann_of(&ast, "n"), "__null(any)");
 }
 
 #[test]

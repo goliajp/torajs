@@ -34,6 +34,12 @@ pub(crate) fn available(name: &str, profile: Profile) -> bool {
     profiles_of(name).is_none_or(|ps| ps.contains(&profile))
 }
 
+/// Whether the target `ast` is compiled for lacks the host global
+/// `name`: [`unavailable_error`] without building the diagnostic.
+pub(crate) fn unavailable(name: &str, ast: &Ast) -> bool {
+    profiles_of(name).is_some_and(|ps| target(ast).is_some_and(|t| !ps.contains(&t.profile)))
+}
+
 /// The `error[host]` diagnostic for the host global `name`, read at
 /// `at`, on a target whose profile lacks it: the target, where the read
 /// is, the targets that have the name and how to split a program by
@@ -41,14 +47,42 @@ pub(crate) fn available(name: &str, profile: Profile) -> bool {
 pub(crate) fn unavailable_error(name: &str, ast: &Ast, at: ExprId) -> Option<String> {
     let profiles = profiles_of(name)?;
     let target = target(ast).filter(|t| !profiles.contains(&t.profile))?;
-    Some(describe(name, profiles, target, ast, at))
+    Some(describe("error", name, profiles, target, ast, at))
 }
 
-// only a program that fails to compile gets here: kept out of line so the
-// check above stays small on the path every host-name read takes
+/// Whether the read `at` of a host global the target lacks is in
+/// JavaScript source. TypeScript refuses a name no declaration binds
+/// (TS2304); in JavaScript it is an unresolvable reference, whose
+/// GetValue throws a ReferenceError (§6.2.5.5), so the read compiles
+/// to that throw and the diagnostic is a warning.
+#[cold]
+pub(crate) fn unresolvable_in_javascript(ast: &Ast, at: ExprId) -> bool {
+    ast.declared_faces.in_javascript(at)
+}
+
+/// The `warning[host]` diagnostic for a read in JavaScript source that
+/// [`unavailable_error`] refuses in TypeScript. Only a target whose
+/// profile is not native lacks a host global.
+pub(crate) fn unavailable_warning(name: &str, ast: &Ast, at: ExprId) -> Option<String> {
+    if !ast
+        .host_target
+        .is_some_and(|t| t.profile != Profile::Native)
+    {
+        return None;
+    }
+    let profiles = profiles_of(name)?;
+    let target = target(ast).filter(|t| !profiles.contains(&t.profile))?;
+    (unresolvable_in_javascript(ast, at))
+        .then(|| describe("warning", name, profiles, target, ast, at))
+}
+
+// only a program that fails to compile, or reads a missing host global
+// from JavaScript, gets here: kept out of line so the check above stays
+// small on the path every host-name read takes
 #[cold]
 #[inline(never)]
 fn describe(
+    severity: &str,
     name: &str,
     profiles: &[Profile],
     target: &TargetSpec,
@@ -65,7 +99,7 @@ fn describe(
         })
         .collect();
     let mut e = format!(
-        "error[host]: `{}` is not available on target {} (profile {})",
+        "{severity}[host]: `{}` is not available on target {} (profile {})",
         namespace_spelling(name),
         target.triple,
         target.profile.name()

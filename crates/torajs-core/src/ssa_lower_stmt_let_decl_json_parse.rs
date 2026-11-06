@@ -121,7 +121,7 @@ pub(crate) fn bound_ty(ctx: &LowerCtx, name: &str, ty: Type) -> Option<Type> {
 /// `Some(d)` when `ann` names a class under `d` array levels (`P`,
 /// `P[]`, `Array<P>`), either one `| null`.
 pub(crate) fn class_depth(ctx: &LowerCtx, ann: &str) -> Option<u32> {
-    let mut t = crate::check_type_ann::strip_nullable(ann.trim()).trim();
+    let mut t = crate::check_type_ann::strip_nullish(ann.trim()).trim();
     let mut depth = 0;
     loop {
         if let Some(inner) = t.strip_suffix("[]") {

@@ -38,7 +38,7 @@ pub(crate) fn spells_undef_with_generic_cell(t: &crate::check::Type) -> bool {
         | T::WeakMap
         | T::WeakSet => true,
         // `T | null` for a pointer-shaped T is that slot with NULL in band
-        T::Nullable(inner) => spells_undef_with_generic_cell(inner),
+        T::Nullable(inner, _) => spells_undef_with_generic_cell(inner),
         // a union and a literal type lower as their lane
         T::Union(_) | T::Literal(_) => spells_undef_with_generic_cell(&t.clone().lane()),
         // Str and Substr carry their own family oddballs; Any and a

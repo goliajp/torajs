@@ -138,18 +138,18 @@ pub(crate) fn build_data_globals(ssa_module: &Module) -> Vec<UserDataGlobalEntry
 /// short-circuited on class-bearing programs. e8 lands real bytes
 /// + dyld rebase via the e7b chained-fixups TextRebaseScope.
 ///
-/// A row whose twin column the judgment drops points it at a reject
-/// stub appended to `funcs` ([`crate::cmd_build_twin_rows`]).
+/// A row whose columns the judgment drops points them at a reject stub
+/// appended to `funcs` ([`crate::cmd_build_twin_rows`]).
 pub(crate) fn build_class_layout_entries<F: ObjectFormat, I: Glue>(
     ssa_module: &Module,
     funcs: &mut Vec<CompiledFunction>,
 ) -> Vec<UserClassLayoutEntry> {
-    let twins = crate::cmd_build_twin_rows::twin_replacements::<F, I>(ssa_module, funcs);
+    let (adapters, twins) = crate::cmd_build_twin_rows::row_replacements::<F, I>(ssa_module, funcs);
     ssa_module
         .class_layouts
         .iter()
-        .zip(twins)
-        .map(|(cl, twin_stub)| UserClassLayoutEntry {
+        .zip(adapters.into_iter().zip(twins))
+        .map(|(cl, (adapter_stub, twin_stub))| UserClassLayoutEntry {
             child_offsets: cl.child_offsets.clone(),
             is_named: cl.is_named,
             is_generic: cl.is_generic,
@@ -174,7 +174,7 @@ pub(crate) fn build_class_layout_entries<F: ObjectFormat, I: Glue>(
                 .iter()
                 .map(|mm| torajs_link::link_config::UserMethodMetaEntry {
                     name: mm.name.as_bytes().to_vec(),
-                    adapter_fn_id: Some(mm.adapter_fid.0),
+                    adapter_fn_id: Some(adapter_stub.unwrap_or(mm.adapter_fid.0)),
                     // Bit 0 = this-free (S2.38); bit 1 = twin-primary
                     // (404-01 — the adapter is recv-first-shaped);
                     // bit 2 = declared by this class rather than

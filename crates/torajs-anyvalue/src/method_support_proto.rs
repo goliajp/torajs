@@ -431,8 +431,8 @@ pub(crate) unsafe fn recv_family_accessor_mid(recv: AnyValue, key: *const c_void
 /// (`torajs-rc/builtin_proto.rs` order; Function=13 covers closure
 /// receivers, Object=1 plain dynobjs). `constructor` is an own
 /// property of every builtin prototype (§20.x.3.1 family). Delete
-/// tombstones are consulted through `proto_tag_owns`, so
-/// `delete Array.prototype.map; "map" in xs` stays false.
+/// tombstones are consulted through `proto_tag_owns`, so `delete Array.prototype.map; "map" in xs`
+/// stays false; any other key, method name or not, falls to the expandos (`"get" in new Date()`).
 ///
 /// # Safety
 /// `key` is NULL or a live Str cell.
@@ -484,7 +484,7 @@ pub unsafe extern "C" fn __torajs_proto_chain_key_owned(
         }
         t = torajs_rc::builtin_proto::proto_parent_tag(t);
     }
-    0
+    unsafe { crate::method_support_proto_chain::expando_owns_method(family_tag, key) as i64 }
 }
 
 /// Does the builtin prototype singleton `ptr` carry a live virtual

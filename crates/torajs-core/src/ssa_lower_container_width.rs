@@ -324,7 +324,7 @@ pub(crate) fn widen_arr_elem(
     // explicit `i64` narrow spelling. It used to conflate that with
     // "can I parse this annotation string", and answered an unparsable
     // spelling as if it were the narrow one: `Nums` (alias),
-    // `Array<number>` and `__nullable(number[])` all refused to widen
+    // `Array<number>` and `__null(number[])` all refused to widen
     // while the analysis had already joined them into one class with
     // slots that do widen. Writes hit the loud `f64 value into i64
     // array elem` refusal (four spellings bun runs fine); reads have no

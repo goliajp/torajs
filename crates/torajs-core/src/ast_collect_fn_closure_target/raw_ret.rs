@@ -192,9 +192,10 @@ pub(crate) fn param_arg_targets(
 }
 
 /// Whether an annotation is the closure repr of a fn type, optional
-/// or not (`__cls(...)`, `__nullable(__cls(...))`).
+/// or not (`__cls(...)`, `__undef(__cls(...))`).
 pub(crate) fn is_cls_ann(a: &str) -> bool {
-    a.strip_prefix("__nullable(")
+    crate::check_type_ann::nullish_marker(a)
+        .map(|(_, r)| r)
         .unwrap_or(a)
         .starts_with("__cls(")
 }
@@ -204,8 +205,8 @@ pub(crate) fn is_cls_ann(a: &str) -> bool {
 /// number`).
 pub(crate) fn fnsig_ret(ann: &Option<String>) -> Option<String> {
     let a = ann.as_deref()?.trim();
-    let a = a
-        .strip_prefix("__nullable(")
+    let a = crate::check_type_ann::nullish_marker(a)
+        .map(|(_, r)| r)
         .and_then(|r| r.strip_suffix(')'))
         .unwrap_or(a);
     let (_, ret) = crate::ast_closure_param_tag_axes::split_sig_ann(a)?;

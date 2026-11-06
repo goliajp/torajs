@@ -24,10 +24,11 @@ mod frame;
 mod fusions_emit;
 mod global_access_emit;
 mod inline_sites {
-    use crate::compile::inline_sites::str_append_substr;
+    use crate::compile::inline_sites::{str_append_substr, str_assign_view};
 
     pub(super) mod promise_then_emit;
     pub(super) mod str_append_substr_emit;
+    pub(super) mod str_assign_view_emit;
 }
 mod inline_sites_emit;
 mod inst;

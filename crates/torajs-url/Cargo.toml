@@ -1,0 +1,26 @@
+[package]
+name = "torajs-url"
+description = "A no_std WHATWG URL parser: the URL Standard's basic URL parser, host parser (IPv4, IPv6, opaque and ASCII domains), percent-encode sets, serializer, origin and application/x-www-form-urlencoded, checked against the web-platform-tests URL data. 0 dependencies, no unsafe code."
+keywords = ["url", "whatwg", "parser", "uri", "no-std"]
+categories = ["parser-implementations", "web-programming", "encoding", "no-std"]
+readme = "README.md"
+include = ["/src/", "/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
+documentation = "https://docs.rs/torajs-url"
+license = "MIT OR Apache-2.0"
+rust-version = "1.88"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints.rust]
+warnings = "deny"
+missing_docs = "deny"
+missing_debug_implementations = "deny"
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

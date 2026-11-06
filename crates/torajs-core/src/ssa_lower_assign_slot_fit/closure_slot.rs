@@ -48,7 +48,7 @@ pub(super) fn closure_arr_alias(
 pub(crate) fn undefined_admitted(ctx: &crate::ssa_lower::LowerCtx<'_>, value: ExprId) -> bool {
     matches!(
         ctx.expr_types.get(&value),
-        Some(crate::check::Type::Nullable(_) | crate::check::Type::Undefined)
+        Some(crate::check::Type::Nullable(_, _) | crate::check::Type::Undefined)
     )
 }
 

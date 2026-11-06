@@ -9,6 +9,7 @@
 use super::{inherited_names, members};
 use crate::ast::desugar_classes_super::ClassIndexEntry;
 use crate::ast::{Ast, PropKey};
+use crate::check_type_ann::nullish_marker;
 use crate::ssa_lower_parse_type::{nullable_inner_boxes, slot_is_any};
 use std::collections::{HashMap, HashSet};
 
@@ -61,7 +62,7 @@ fn declared_view(
     if pt == "any" || set(pt) == set(ot) {
         return None;
     }
-    let nullable = (pt.strip_prefix("__nullable(")).and_then(|r| r.strip_suffix(')'));
+    let nullable = nullish_marker(pt).and_then(|(_, r)| r.strip_suffix(')'));
     let boxed = slot_is_any(pt)
         || nullable.is_some_and(|t| nullable_inner_boxes(t) && !plain_optional(ast, parent, field));
     boxed.then_some("any")
@@ -140,8 +141,8 @@ mod tests {
         let src = "class B { x?: number; s: string | null = null; y: number | string = 1; }\n\
                    class D extends B { declare x: number; declare s: string; \
                    declare y: string | number; }\n";
-        assert_eq!(field_of_d(src, "x"), "__nullable(number)");
-        assert_eq!(field_of_d(src, "s"), "__nullable(string)");
+        assert_eq!(field_of_d(src, "x"), "__undef(number)");
+        assert_eq!(field_of_d(src, "s"), "__null(string)");
         assert_ne!(field_of_d(src, "y"), "any");
     }
 }

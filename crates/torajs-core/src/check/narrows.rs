@@ -168,7 +168,7 @@ impl Checker {
     /// declared `Nullable<T>`:
     /// `if (o.cb)` / `if (!o.cb)` / `o.cb !== null|undefined` /
     /// `o.cb === null|undefined`. Returns ((recv-path, field),
-    /// inner, then-narrows). Mirrors [`Self::collect_null_narrow`]'s
+    /// narrowed type, then-narrows). Mirrors [`Self::collect_null_narrow`]'s
     /// binding shapes; the narrow lands in `narrows.member` instead
     /// of a scope slot (a member path has no binding to retype).
     pub(crate) fn collect_member_narrow(
@@ -176,32 +176,7 @@ impl Checker {
         ast: &Ast,
         cond: ExprId,
     ) -> Option<((String, String), Type, bool)> {
-        let (member_eid, polarity) = match ast.get_expr(cond) {
-            Expr::Member { .. } => (cond, true),
-            Expr::Unary {
-                op: crate::ast::UnaryOp::Not,
-                expr,
-            } if matches!(ast.get_expr(*expr), Expr::Member { .. }) => (*expr, false),
-            Expr::BinOp { op, left, right } => {
-                let polarity = match op {
-                    BinOp::Neq | BinOp::LooseNeq => true,
-                    BinOp::Eq | BinOp::LooseEq => false,
-                    _ => return None,
-                };
-                let is_nullish = |e: ExprId| {
-                    matches!(ast.get_expr(e), Expr::Null)
-                        || matches!(ast.get_expr(e), Expr::Ident(n) if n == "undefined")
-                };
-                if matches!(ast.get_expr(*left), Expr::Member { .. }) && is_nullish(*right) {
-                    (*left, polarity)
-                } else if matches!(ast.get_expr(*right), Expr::Member { .. }) && is_nullish(*left) {
-                    (*right, polarity)
-                } else {
-                    return None;
-                }
-            }
-            _ => return None,
-        };
+        let (member_eid, polarity, gone) = member_test(ast, cond)?;
         let Expr::Member { obj, name: field } = ast.get_expr(member_eid) else {
             return None;
         };
@@ -212,36 +187,29 @@ impl Checker {
         // member read (including narrows already in force).
         let recv = crate::check_assigns_to::member_path(ast, obj)?;
         let recv_ty = self.type_of(ast, obj).ok()?;
-        let fields = match recv_ty {
+        let fields = match &recv_ty {
             Type::Struct(fields) => fields,
-            Type::Object(alias) => match self.aliases.get(alias) {
-                Some(Type::Struct(fields)) => fields.clone(),
+            Type::Object(alias) => match self.aliases.get(*alias) {
+                Some(Type::Struct(fields)) => fields,
                 _ => return None,
             },
-            // a class instance's declared data field narrows the same
-            // way, unless it is a scalar whose slot stays boxed (the
-            // narrowed type would misdescribe the slot, see
-            // `narrow_within_lane`)
-            Type::ClassRef(class) => match self.class_structs.get(&class) {
-                Some(Type::Struct(fields)) => {
-                    let fty = fields.iter().find(|(n, _)| *n == field).map(|(_, t)| t)?;
-                    return match fty {
-                        Type::Nullable(inner) if !rides_any_lane(fty) => {
-                            Some(((recv, field), (**inner).clone(), polarity))
-                        }
-                        _ => None,
-                    };
-                }
+            Type::ClassRef(class) => match self.class_structs.get(class) {
+                Some(Type::Struct(fields)) => fields,
                 _ => return None,
             },
             _ => return None,
         };
         let fty = fields.iter().find(|(n, _)| *n == field).map(|(_, t)| t)?;
-        if let Type::Nullable(inner) = fty {
-            Some(((recv, field), (**inner).clone(), polarity))
-        } else {
-            None
+        // a class instance's declared data field narrows the same way,
+        // unless it is a scalar whose slot stays boxed (the narrowed
+        // type would misdescribe the slot, see `narrow_within_lane`)
+        if matches!(recv_ty, Type::ClassRef(_)) && rides_any_lane(fty) {
+            return None;
         }
+        // an earlier test of the member may have ruled members out
+        let key = (recv, field);
+        let narrowed = narrowed_by(self.narrows.member.get(&key).unwrap_or(fty), gone)?;
+        Some((key, narrowed, polarity))
     }
 
     /// RFC 20260710 C5 — install a member-path narrow; returns the
@@ -264,5 +232,47 @@ impl Checker {
                 self.narrows.member.remove(key);
             }
         }
+    }
+}
+
+/// The member read a member test tests, its polarity, and the nullish
+/// members it rules out: a strict test the one it names, a loose test
+/// and truthiness both.
+fn member_test(ast: &Ast, cond: ExprId) -> Option<(ExprId, bool, Nullish)> {
+    let is_member = |e: ExprId| matches!(ast.get_expr(e), Expr::Member { .. });
+    match ast.get_expr(cond) {
+        Expr::Member { .. } => Some((cond, true, Nullish::Both)),
+        Expr::Unary {
+            op: crate::ast::UnaryOp::Not,
+            expr,
+        } if is_member(*expr) => Some((*expr, false, Nullish::Both)),
+        Expr::BinOp { op, left, right } => {
+            let (polarity, loose) = super::null_narrow::eq_test(op)?;
+            let nullish = |e: ExprId| match ast.get_expr(e) {
+                Expr::Null => Some(Nullish::Null),
+                Expr::Ident(n) if n == "undefined" => Some(Nullish::Undefined),
+                _ => None,
+            };
+            let (eid, named) = match (is_member(*left), is_member(*right)) {
+                (true, _) => (*left, nullish(*right)?),
+                (_, true) => (*right, nullish(*left)?),
+                _ => return None,
+            };
+            Some((eid, polarity, if loose { Nullish::Both } else { named }))
+        }
+        _ => None,
+    }
+}
+
+/// The nullable `t` once a test rules `gone` out, or None when `t`
+/// admits none of those members (the test narrows nothing).
+fn narrowed_by(t: &Type, gone: Nullish) -> Option<Type> {
+    let Type::Nullable(inner, admits) = t else {
+        return None;
+    };
+    match admits.without(gone) {
+        Some(left) if left == *admits => None,
+        Some(left) => Some(Type::Nullable(inner.clone(), left)),
+        None => Some((**inner).clone()),
     }
 }

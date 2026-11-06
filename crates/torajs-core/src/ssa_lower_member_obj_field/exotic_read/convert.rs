@@ -10,7 +10,7 @@
 use crate::ssa::id_hash::HashMap;
 
 use crate::ast::ExprId;
-use crate::check_type_ann::strip_nullable;
+use crate::check_type_ann::{is_nullish_marker, strip_nullish};
 use crate::ssa::{FuncId, InstKind, Module, Operand, StructId, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 use crate::ssa_lower_checked_cast::CastSlot;
@@ -81,14 +81,14 @@ pub(super) fn conversion(
     });
     // an annotation the parser respelled (`__cls(..)`) names its type
     // by kind
-    let base = (ann.as_deref().map(|a| strip_nullable(a).trim().to_string()))
+    let base = (ann.as_deref().map(|a| strip_nullish(a).trim().to_string()))
         .filter(|b| !b.starts_with("__"));
     // an optional `number` member of an object type has no class
     // annotation to read; its checked type says the same thing
     let optional_number = crate::ssa_lower_object_lit::optional_number::optional_number_slot(
         ctx, obj, name, field_ty,
     );
-    let or_undef = ann.as_deref().is_some_and(|a| a.starts_with("__nullable(")) || optional_number;
+    let or_undef = ann.as_deref().is_some_and(is_nullish_marker) || optional_number;
     let shown = shown(base, or_undef, field_ty);
     let conv = match field_ty {
         Type::I64 | Type::F64 => Conv::Number(or_undef),

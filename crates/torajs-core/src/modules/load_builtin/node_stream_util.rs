@@ -1,4 +1,4 @@
-//! The `stream` module's source, part four: `Readable.prototype.pipe`
+//! The `stream` module's source, part five: `Readable.prototype.pipe`
 //! and `unpipe`, the async iterator,
 //! `Readable.from`, `finished` (end-of-stream), `pipeline` with a
 //! callback, the `promises` object, and the default export. The
@@ -216,7 +216,8 @@ function __isWritable(r: ReadableState | null, w: WritableState | null): boolean
 }
 
 // end-of-stream: `cb` runs once the stream has ended (readable side),
-// finished (writable side) and closed, or failed; the result detaches it
+// finished (writable side) and closed, or failed. As in Node, the
+// listeners stay after `cb` has run; the result detaches them
 function __eos(stream: Stream, wantReadable: boolean, wantWritable: boolean, cb: (err?: any) => void): () => void {
   const r = __rs(stream);
   const w = __ws(stream);
@@ -231,7 +232,6 @@ function __eos(stream: Stream, wantReadable: boolean, wantWritable: boolean, cb:
   const done = (err?: any): void => {
     if (called) return;
     called = true;
-    cleanup();
     cb.call(stream, err);
   };
   const onfinish = (): void => {
@@ -353,11 +353,19 @@ export function pipeline(...args: any[]): any {
   let error: any = undefined;
   let finishCount = 0;
   const destroys: ((err: any) => void)[] = [];
+  // what a clean finish detaches from a last stream that can still be
+  // read; every other listener the pipeline added stays, as in Node
+  const lastCleanup: (() => void)[] = [];
   const finishImpl = (err: any, final: boolean): void => {
     if (err !== undefined && err !== null && (error === undefined || error === null || error.code === "ERR_STREAM_PREMATURE_CLOSE")) error = err;
     if ((error === undefined || error === null) && !final) return;
     while (destroys.length > 0) (destroys.shift() as (err: any) => void)(error);
-    if (final) __nextTick((): void => callback(error));
+    if (final) {
+      if (error === undefined || error === null) {
+        while (lastCleanup.length > 0) (lastCleanup.shift() as () => void)();
+      }
+      __nextTick((): void => callback(error));
+    }
   };
   const finish = (err?: any): void => {
     finishImpl(err, --finishCount === 0);
@@ -370,14 +378,21 @@ export function pipeline(...args: any[]): any {
     const stream: Stream = streams[i];
     const reading = i < streams.length - 1;
     const writing = i > 0;
+    const lastReadable = !reading && __isReadable(__rs(stream), __ws(stream)) === true;
     stream.on("error", onError);
     let done = false;
     stream.on("close", (): void => {
       done = true;
     });
-    __eos(stream, reading, writing, (err?: any): void => {
+    const eosCleanup = __eos(stream, reading, writing, (err?: any): void => {
       done = err === undefined || err === null;
     });
+    if (lastReadable) {
+      lastCleanup.push(eosCleanup);
+      lastCleanup.push((): void => {
+        stream.removeListener("error", onError);
+      });
+    }
     destroys.push((err: any): void => {
       if (done) return;
       done = true;
@@ -385,14 +400,16 @@ export function pipeline(...args: any[]): any {
     });
     if (i > 0) {
       finishCount += 2;
-      __pipeTo(ret, stream, finish);
+      const pipeCleanup = __pipeTo(ret, stream, finish);
+      if (lastReadable) lastCleanup.push(pipeCleanup);
     }
     ret = stream;
   }
   return ret;
 }
 
-function __pipeTo(src: Readable, dst: Stream, finish: (err?: any) => void): void {
+// the result detaches what watches `dst` finishing
+function __pipeTo(src: Readable, dst: Stream, finish: (err?: any) => void): () => void {
   let ended = false;
   dst.on("close", (): void => {
     if (!ended) finish(__err("ERR_STREAM_PREMATURE_CLOSE"));
@@ -404,7 +421,7 @@ function __pipeTo(src: Readable, dst: Stream, finish: (err?: any) => void): void
   };
   if (src._readableState.endEmitted) __nextTick(endFn);
   else src.once("end", endFn);
-  __eos(dst, false, true, finish);
+  const cleanup = __eos(dst, false, true, finish);
   __eos(src, true, false, (err?: any): void => {
     const rs = src._readableState;
     if (err !== undefined && err !== null && err.code === "ERR_STREAM_PREMATURE_CLOSE" && rs.ended && rs.errored === null && !rs.errorEmitted) {
@@ -413,6 +430,7 @@ function __pipeTo(src: Readable, dst: Stream, finish: (err?: any) => void): void
       finish(err);
     }
   });
+  return cleanup;
 }
 
 function __pipelinePromise(...streams: any[]): Promise<void> {

@@ -39,7 +39,7 @@ pub(crate) fn try_then_nullable(
     let Type::Promise(inner) = &src_ty else {
         return None;
     };
-    if !matches!(**inner, Type::Nullable(_)) {
+    if !matches!(**inner, Type::Nullable(_, _)) {
         return None;
     }
     let inner_ty = (**inner).clone();

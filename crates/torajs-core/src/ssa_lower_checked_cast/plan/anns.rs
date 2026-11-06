@@ -10,7 +10,7 @@ use crate::ssa::Type;
 /// Whether the annotation spells `T | null | undefined` (an optional
 /// member's among them).
 pub(super) fn nullable(ann: Option<&str>) -> bool {
-    ann.is_some_and(|a| a.trim().starts_with("__nullable("))
+    ann.is_some_and(|a| crate::check_type_ann::is_nullish_marker(a.trim()))
 }
 
 /// Whether the node of a slot of type `ty` annotated `ann` is an `OPT`

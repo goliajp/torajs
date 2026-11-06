@@ -32,8 +32,9 @@ export class Stream extends EventEmitter {
 
   destroy(err?: any, cb?: (err?: any) => void): this {
     // a Writable's buffered writes and `end` callbacks fail once it is
-    // destroyed; a Duplex keeps the plain destroy, as in Node
-    if (this instanceof Writable) {
+    // destroyed; a Duplex keeps the plain destroy, as in Node. The
+    // prototype chain decides, as `instanceof Writable` holds for a Duplex
+    if (Function.prototype[Symbol.hasInstance].call(Writable, this)) {
       const st = this._writableState;
       if (!st.destroyed && (st.buffered.length > 0 || st.onFinished.length > 0)) __nextTick((): void => __errorBuffer(st));
     }

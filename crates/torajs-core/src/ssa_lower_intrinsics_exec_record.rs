@@ -21,6 +21,9 @@
 //! - `str_append_substr(a, view) -> Str` — `a ++ view` consuming `a`,
 //!   the walk's output builder; `str_alloc_capacity(cap) -> Str` is
 //!   the empty cell it starts from.
+//! - `str_assign_view(old, view) -> Str` — a string slot overwritten
+//!   by a view, consuming the slot's old value: the view's copy lands
+//!   in the old cell when nobody else holds it.
 
 use crate::ssa::id_hash::HashMap;
 
@@ -37,6 +40,7 @@ pub(crate) struct ExecRecordIds {
     pub regex_replace_iter_close: FuncId,
     pub str_append_substr: FuncId,
     pub str_alloc_capacity: FuncId,
+    pub str_assign_view: FuncId,
 }
 
 pub(crate) fn declare(
@@ -61,5 +65,6 @@ pub(crate) fn declare(
         regex_replace_iter_close: decl!("__torajs_regex_replace_iter_close", [Ptr], Void),
         str_append_substr: decl!("__torajs_str_append_substr", [Str, Ptr], Str),
         str_alloc_capacity: decl!("__torajs_str_alloc_capacity", [I64], Str),
+        str_assign_view: decl!("__torajs_str_assign_view", [Str, Ptr], Str),
     }
 }

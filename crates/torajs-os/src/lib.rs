@@ -3,10 +3,14 @@
 //! names each fact by its index below; the host side is
 //! `torajs_syscall::osinfo`. The environment is not read here: the
 //! module's source reads `process.env` itself.
+//!
+//! An archive member of its own: every program links the
+//! torajs-process member for its argv entry, so code living there
+//! costs every build, and these kernels are reached only through the
+//! module.
 
+use torajs_process::os_str::alloc_str;
 use torajs_syscall::osinfo::{self, Uname};
-
-use crate::os_str::alloc_str;
 
 /// The text facts, by the index the module's source passes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

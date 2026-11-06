@@ -176,6 +176,12 @@ impl<'a> BodyCloner<'a> {
         let new = self.ast.add_expr(cloned);
         let span = self.ast.expr_spans[old.0 as usize];
         self.ast.set_expr_span(new, span);
+        // the dialect is no ExprId-keyed table `migrate` can carry: it
+        // follows every minted clone, a default cloned after `migrate`
+        // included
+        if !self.ast.declared_faces.javascript.is_empty() {
+            self.ast.declared_faces.javascript_clone(old, new);
+        }
         self.map.insert(old, new);
         new
     }

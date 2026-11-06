@@ -26,7 +26,7 @@ pub(super) fn names(ast: &Ast, expr_types: &HashMap<ExprId, Type>) -> (HashSet<P
             continue;
         };
         for (k, ann) in fields {
-            if ann == crate::ssa_lower_parse_type::OPTIONAL_NUMBER_ANN
+            if crate::ssa_lower_parse_type::is_optional_number_ann(ann)
                 && ast.optional_members.plain_at(name, k)
             {
                 out.insert(k.clone());
@@ -45,13 +45,13 @@ fn walk(t: &Type, out: &mut HashSet<PropKey>, optional: &mut bool) {
         Type::Struct(fs) => {
             *optional |= !fs.optional().is_empty();
             for (k, ft) in fs.iter() {
-                if fs.is_optional(k) && matches!(ft, Type::Nullable(n) if **n == Type::Number) {
+                if fs.is_optional(k) && matches!(ft, Type::Nullable(n, _) if **n == Type::Number) {
                     out.insert(k.clone());
                 }
                 walk(ft, out, optional);
             }
         }
-        Type::Array(t) | Type::Nullable(t) | Type::Promise(t) | Type::Rest(t) => {
+        Type::Array(t) | Type::Nullable(t, _) | Type::Promise(t) | Type::Rest(t) => {
             walk(t, out, optional)
         }
         Type::Map(k, v) => {

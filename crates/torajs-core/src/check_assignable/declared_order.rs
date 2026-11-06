@@ -103,10 +103,10 @@ fn same_names_other_order(
         )
     };
     match (&resolve(to), &resolve(from)) {
-        (Type::Nullable(t), Type::Nullable(f)) | (Type::Array(t), Type::Array(f)) => {
+        (Type::Nullable(t, _), Type::Nullable(f, _)) | (Type::Array(t), Type::Array(f)) => {
             same_names_other_order(checker, t, f, seen)
         }
-        (Type::Nullable(t), f) => same_names_other_order(checker, t, f, seen),
+        (Type::Nullable(t, _), f) => same_names_other_order(checker, t, f, seen),
         (Type::Struct(tf), Type::Struct(ff)) => {
             if tf.len() != ff.len() || !tf.iter().all(|(n, _)| ff.iter().any(|(m, _)| m == n)) {
                 return false;
@@ -127,7 +127,7 @@ fn reorder(
     value_ty: &Type,
     records: &mut Vec<(ExprId, Type)>,
 ) -> Option<Type> {
-    if let Type::Nullable(inner) = to {
+    if let Type::Nullable(inner, _) = to {
         return reorder(checker, ast, inner, value, value_ty, records);
     }
     // a class instance is built by its constructor, never by a literal
@@ -141,7 +141,7 @@ fn reorder(
     );
     // the null arm of a nullable slot has no layout; a cell in it is
     // stored as the inner struct
-    if let Type::Nullable(inner) = &to {
+    if let Type::Nullable(inner, _) = &to {
         return reorder(checker, ast, inner, value, value_ty, records);
     }
     match ast.get_expr(value) {
@@ -275,7 +275,7 @@ fn reorder_array(
 
 fn spread_elem(src: &Type) -> Type {
     match src {
-        Type::Nullable(inner) => spread_elem(inner),
+        Type::Nullable(inner, _) => spread_elem(inner),
         Type::Array(t) => (**t).clone(),
         Type::String => Type::String,
         _ => Type::Any,

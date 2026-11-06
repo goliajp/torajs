@@ -43,7 +43,7 @@ pub(super) fn fit_slot_values(
                 field_vals[i] = super::optional_number::f64_undef();
             }
         }
-        // RFC 20260710 C4 — a declared-Any slot (`__nullable(number|
+        // RFC 20260710 C4 — a declared-Any slot (`__undef(number|
         // boolean)` optional field, plain `any` field) takes a
         // NaN-box, never a raw scalar: resolve_objlit_layout only
         // retyped the slot, the value boxes here. The expr-aware

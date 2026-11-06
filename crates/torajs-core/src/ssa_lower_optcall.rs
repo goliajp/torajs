@@ -68,7 +68,7 @@ pub(crate) fn lower(
             ctx.release_owned_temp(callee, &v);
             emit_undef_box(ctx)
         }
-        Some(crate::check::Type::Any) | Some(crate::check::Type::Nullable(_)) => {
+        Some(crate::check::Type::Any) | Some(crate::check::Type::Nullable(_, _)) => {
             lower_guarded(ctx, eid, callee, args)
         }
         _ => crate::ssa_lower_call_sibling_class_dispatch::lower_call(ctx, eid, callee, args),

@@ -93,6 +93,14 @@ fn member_call(ast: &mut Ast, dynamic: bool, key: &str, params: &[Param], n: usi
     ast.add_expr(Expr::Call { callee, args })
 }
 
+/// A direct call to the method body `cm`, the instance first.
+fn static_call(ast: &mut Ast, cm: &str, params: &[Param], n: usize) -> ExprId {
+    let callee = ident(ast, cm);
+    let mut a = vec![ident(ast, "__self")];
+    a.extend(args(ast, params, n));
+    ast.add_expr(Expr::Call { callee, args: a })
+}
+
 fn answer(e: ExprId, void: bool) -> Stmt {
     if void {
         Stmt::Expr(e)
@@ -104,12 +112,7 @@ fn answer(e: ExprId, void: bool) -> Stmt {
 fn thunk_body(ast: &mut Ast, m: &Member, body: &Body, params: &[Param], void: bool) -> Vec<Stmt> {
     let all = params.len() - 1;
     let e = match body {
-        Body::Static(cm, n) => {
-            let callee = ident(ast, cm);
-            let mut a = vec![ident(ast, "__self")];
-            a.extend(args(ast, params, *n));
-            ast.add_expr(Expr::Call { callee, args: a })
-        }
+        Body::Static(cm, n) => static_call(ast, cm, params, *n),
         Body::MemberCall(n) => member_call(ast, false, &m.key, params, *n),
         Body::DynCall => member_call(ast, true, &m.key, params, all),
         Body::GuardedCall => {

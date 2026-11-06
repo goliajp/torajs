@@ -43,7 +43,7 @@ pub(crate) fn seed_undef_sentinel_params(
         let annotated_nullable = p
             .type_ann
             .as_deref()
-            .is_some_and(|a| a.starts_with("__nullable("));
+            .is_some_and(crate::check_type_ann::is_nullish_marker);
         let slot_ty = ctx.locals.get(&p.name).map(|l| l.ty);
         if view_twin && slot_ty == Some(Type::Substr) {
             ctx.undefable_substr_lets.insert(p.name.clone());

@@ -61,14 +61,16 @@ pub(super) fn redeclared(parent: &str, own: &str) -> Redecl {
 const PRIMITIVES: [&str; 6] = ["number", "string", "boolean", "bigint", "null", "undefined"];
 
 /// The members of a union type annotation, split at its top level; the
-/// annotation pass's own spellings (`__union(a|b)`, `__nullable(t)`)
-/// are unions too.
+/// annotation pass's own spellings (`__union(a|b)`, `__null(t)`,
+/// `__undef(t)`, `__nullish(t)`) are unions too.
 fn members(t: &str) -> Vec<&str> {
     let t = t.trim();
     if let Some(u) = wrapped(t, "__union(") {
         return members(u).into_iter().flat_map(members).collect();
     }
-    if let Some(n) = wrapped(t, "__nullable(") {
+    if let Some((m, _)) = crate::check_type_ann::nullish_marker(t)
+        && let Some(n) = wrapped(t, m.marker())
+    {
         let mut out = members(n);
         out.push("undefined");
         return out;
@@ -240,8 +242,8 @@ mod tests {
         assert!(keeps("number | string", "number"));
         assert!(keeps("number|string|null", "string | null"));
         assert!(keeps("__union(number|string)", "string"));
-        assert!(keeps("__nullable(number)", "number"));
-        assert!(keeps("__nullable(number|null)", "number"));
+        assert!(keeps("__undef(number)", "number"));
+        assert!(keeps("__null(number|null)", "number"));
     }
 
     #[test]
@@ -249,8 +251,8 @@ mod tests {
         let refused = |p, o| redeclared(p, o) == Redecl::NotAssignable;
         assert!(refused("number", "string"));
         assert!(refused("number", "number | string"));
-        assert!(refused("number", "__nullable(number)"));
-        assert!(refused("__nullable(number)", "string"));
+        assert!(refused("number", "__nullish(number)"));
+        assert!(refused("__undef(number)", "string"));
         assert!(refused("string | null", "boolean"));
     }
 
@@ -287,7 +289,7 @@ mod tests {
         assert_eq!(members("(a | b)[] | c"), vec!["(a | b)[]", "c"]);
         assert_eq!(members("(x: a) => b | c"), vec!["(x: a) => b | c"]);
         assert_eq!(members("__union(number|string)"), vec!["number", "string"]);
-        assert_eq!(members("__nullable(number)"), vec!["number", "undefined"]);
+        assert_eq!(members("__undef(number)"), vec!["number", "undefined"]);
         assert_eq!(members("__union(a)|b"), vec!["__union(a)", "b"]);
     }
 }

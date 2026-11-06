@@ -152,14 +152,14 @@ pub(crate) fn declared(t: &Type) -> bool {
 /// the same inner type with the class read as its field struct.
 pub(crate) fn written_inner<'a>(written: &'a Type, resolved: &'a Type) -> &'a Type {
     match written {
-        Type::Nullable(w) | Type::Array(w) if declared_leaf(w) => w,
+        Type::Nullable(w, _) | Type::Array(w) if declared_leaf(w) => w,
         _ => resolved,
     }
 }
 
 /// Whether `t` names a declared class under arrays and nullables.
 pub(crate) fn declared_leaf(mut t: &Type) -> bool {
-    while let Type::Array(i) | Type::Nullable(i) = t {
+    while let Type::Array(i) | Type::Nullable(i, _) = t {
         t = i;
     }
     declared(t)
@@ -182,7 +182,7 @@ enum Lay {
 pub(crate) fn object_leaf(mut t: &Type) -> bool {
     loop {
         match t {
-            Type::Array(i) | Type::Nullable(i) => t = i,
+            Type::Array(i) | Type::Nullable(i, _) => t = i,
             Type::ClassRef(_) | Type::Struct(_) => return true,
             _ => return false,
         }
@@ -196,11 +196,11 @@ type How<'a> = (&'a HashMap<String, Type>, Lay, bool);
 fn note_pair(to: &Type, from: &Type, how: How<'_>) {
     match (to, from) {
         (Type::Array(t), Type::Array(f)) => return note_pair(t, f, (how.0, how.1, true)),
-        (Type::Nullable(t), Type::Nullable(f)) => return note_pair(t, f, how),
-        (Type::Nullable(t), f) => return note_pair(t, f, how),
+        (Type::Nullable(t, _), Type::Nullable(f, _)) => return note_pair(t, f, how),
+        (Type::Nullable(t, _), f) => return note_pair(t, f, how),
         // a cast of a nullable value (`m.get(k) as N`) stands for the
         // value it holds when it is not null
-        (t, Type::Nullable(f)) => return note_pair(t, f, how),
+        (t, Type::Nullable(f, _)) => return note_pair(t, f, how),
         (Type::Function(tps, tr), Type::Function(fps, fr)) => {
             return note_fn((tps, tr), (fps, fr), how);
         }

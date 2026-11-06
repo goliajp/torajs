@@ -29,13 +29,14 @@
 //! than a stacked narrow.
 
 use crate::ast::{Ast, Expr, ExprId};
-use crate::check::{Checker, Type};
+use crate::check::{Checker, Nullish, Type};
 use crate::check_assignable::is_assignable_to_resolved;
 
 impl Checker {
     /// The declared (pre-narrow) type of `name` — the ledger entry
-    /// when the binding is currently narrowed, the live binding type
-    /// otherwise.
+    /// when the binding is currently narrowed, else the guard's declared
+    /// type, else the type its first null narrow replaced, the live
+    /// binding type otherwise.
     ///
     /// Two faces need it. Assignability, because a narrow must not
     /// shrink what the binding may be assigned (`b = null` after
@@ -57,24 +58,30 @@ impl Checker {
             .get(name)
             .or_else(|| self.guard_declared(name))
             .cloned()
+            .or_else(|| self.lookup(name)?.null_declared)
             .unwrap_or_else(|| live_ty.clone())
     }
 
     /// Statement-level `name = value` narrowing hook. A non-null
     /// value assignable to the Nullable's inner type narrows the
-    /// binding to the inner type; anything else restores the
-    /// declared type. No-op for non-Nullable declared types.
+    /// binding to the inner type, a nullish or nullable one to the
+    /// members it may hold; anything else restores the declared type.
+    /// No-op for non-Nullable declared types.
     pub(crate) fn apply_assign_narrow(&mut self, name: &str, value_ty: &Type) {
         let Some(live) = self.lookup(name) else {
             return;
         };
         let declared = self.assign_declared_ty(name, &live.ty);
-        let Type::Nullable(inner) = declared.clone() else {
+        let Type::Nullable(inner, admits) = declared.clone() else {
             return;
         };
+        let held = Nullish::held_by(value_ty);
+        let fewer = held
+            .and_then(|h| admits.meet(h))
+            .filter(|left| *left != admits);
         let narrowable = !matches!(
             value_ty,
-            Type::Null | Type::Undefined | Type::Nullable(_) | Type::Void | Type::Any
+            Type::Null | Type::Undefined | Type::Nullable(_, _) | Type::Void | Type::Any
         ) && is_assignable_to_resolved(
             &inner,
             value_ty,
@@ -87,7 +94,7 @@ impl Checker {
         let guarded =
             !self.narrows.assign.contains_key(name) && self.guard_declared(name).is_some();
         if narrowable {
-            if guarded && !matches!(live.ty, Type::Nullable(_)) {
+            if guarded && !matches!(live.ty, Type::Nullable(_, _)) {
                 return;
             }
             self.apply_narrow(name, (*inner).clone());
@@ -95,6 +102,14 @@ impl Checker {
                 .assign
                 .entry(name.to_string())
                 .or_insert(declared);
+        } else if let Some(left) = fewer {
+            self.apply_narrow(name, Type::Nullable(inner, left));
+            if !guarded {
+                self.narrows
+                    .assign
+                    .entry(name.to_string())
+                    .or_insert(declared);
+            }
         } else if let Some(d) = self.narrows.assign.remove(name) {
             self.apply_narrow(name, d);
         } else if guarded {
@@ -149,7 +164,7 @@ impl Checker {
     pub(crate) fn assign_narrow_demote(&mut self, name: &str, value_ty: &Type) {
         if matches!(
             value_ty,
-            Type::Null | Type::Undefined | Type::Nullable(_) | Type::Void | Type::Any
+            Type::Null | Type::Undefined | Type::Nullable(_, _) | Type::Void | Type::Any
         ) && let Some(d) = self
             .narrows
             .assign
@@ -166,6 +181,38 @@ impl Checker {
     /// sub-structure's scope popped (or before a fn scope pushes),
     /// so the by-name restore always lands on the narrowed binding,
     /// never a shadow.
+    /// The assignment narrows in force here: binding, live type and
+    /// the declared type the ledger keeps, for [`Self::join_assign_narrows`].
+    pub(crate) fn assign_narrow_state(&self) -> Vec<(String, Type, Type)> {
+        let live = |n: &String| Some(self.lookup(n)?.ty.clone());
+        let entries = self.narrows.assign.iter();
+        entries
+            .filter_map(|(n, d)| Some((n.clone(), live(n)?, d.clone())))
+            .collect()
+    }
+
+    /// After an `if`, whose branches each flushed the ledger on the way
+    /// out: a binding every branch that falls through (an absent else
+    /// is the state before the `if`) left narrowed by assignment holds
+    /// what any of them left it holding.
+    pub(crate) fn join_assign_narrows(&mut self, ends: &[Vec<(String, Type, Type)>]) {
+        let Some((first, rest)) = ends.split_first() else {
+            return;
+        };
+        for (name, ty, declared) in first {
+            let joined = rest.iter().try_fold(ty.clone(), |acc, end| {
+                let (_, t, d) = end.iter().find(|e| e.0 == *name)?;
+                (d == declared).then(|| join_live(&acc, t)).flatten()
+            });
+            // the flush put this binding (not a shadow) back to `declared`
+            let back = self.lookup(name).is_some_and(|i| i.ty == *declared);
+            if let Some(t) = joined.filter(|t| back && t != declared) {
+                self.apply_narrow(name, t);
+                self.narrows.assign.insert(name.clone(), declared.clone());
+            }
+        }
+    }
+
     pub(crate) fn flush_assign_narrows(&mut self) {
         if self.narrows.assign.is_empty() {
             return;
@@ -174,6 +221,18 @@ impl Checker {
         for (name, declared) in entries {
             self.restore_narrow(&name, declared);
         }
+    }
+}
+
+/// What a binding narrowed to `a` on one path and `b` on another holds:
+/// a nullable type takes the other side's members; None for two types
+/// no single narrow covers.
+fn join_live(a: &Type, b: &Type) -> Option<Type> {
+    match (a, b) {
+        (Type::Nullable(i, _), t) | (t, Type::Nullable(i, _)) if **i == *t => {
+            Some(if a == t { b.clone() } else { a.clone() })
+        }
+        _ => a.join_members(b),
     }
 }
 

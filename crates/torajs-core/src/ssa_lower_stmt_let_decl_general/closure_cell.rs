@@ -134,7 +134,7 @@ fn member_yields_cell(ctx: &LowerCtx, init: ExprId, obj: ExprId, name: &str) -> 
     };
     fields.iter().any(|(n, t)| {
         let t = match t {
-            crate::check::Type::Nullable(inner) => inner.as_ref(),
+            crate::check::Type::Nullable(inner, _) => inner.as_ref(),
             other => other,
         };
         n == name && matches!(t, crate::check::Type::Function(..))

@@ -138,6 +138,12 @@ pub(super) fn unit_slot_off(tag: i64) -> u32 {
     }
 }
 
+/// The hidden slot offset recorded under in-range tag `i` itself, with
+/// no generic fallback.
+pub(super) fn unit_slot_at(i: usize) -> u32 {
+    UNIT_SLOT_OFF[i].load(Ordering::Relaxed)
+}
+
 /// The prototype of a unit-class instance, BORROWED (0 when the hidden
 /// slot does not hold a class object).
 ///

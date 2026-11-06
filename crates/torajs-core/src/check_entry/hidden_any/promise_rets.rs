@@ -70,7 +70,7 @@ pub(super) fn extend(
 fn typed_spelling(inner: &str) -> bool {
     !matches!(inner, "any" | "unknown")
         && !inner.contains('|')
-        && !inner.contains("__nullable(")
+        && !crate::check_type_ann::contains_nullish_marker(inner)
         && !inner.contains("__union(")
 }
 

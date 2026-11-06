@@ -40,7 +40,8 @@ fn unreached(
         (Type::Promise(s), Type::Promise(v)) => (s.as_ref(), v.as_ref(), true),
         _ => (ret_ty, value_ty, false),
     };
-    let both_nullable = matches!(slot, Type::Nullable(_)) && matches!(value, Type::Nullable(_));
+    let both_nullable =
+        matches!(slot, Type::Nullable(_, _)) && matches!(value, Type::Nullable(_, _));
     if !both_nullable || slot == value || super::nullable_fn_pair(value, slot).is_none() {
         return false;
     }

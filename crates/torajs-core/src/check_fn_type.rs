@@ -17,7 +17,7 @@
 //! (`check_type_of_fn`, `check_pipeline`) keep their import path.
 
 use crate::ast::Param;
-use crate::check::{GenericAliasMap, Type};
+use crate::check::{Checker, GenericAliasMap, Nullish, Type};
 use crate::check_type_ann::{resolve_type_ann_decl, resolve_type_ann_full};
 use std::collections::HashMap;
 
@@ -107,7 +107,7 @@ pub(crate) fn build_fn_type_full(
             };
             param_tys.push(Type::Rest(Box::new(elem)));
         } else {
-            param_tys.push(ty);
+            param_tys.push(caller_face(p, ty));
         }
     }
     let ret_ty = match return_type {
@@ -123,4 +123,111 @@ pub(crate) fn build_fn_type_full(
         },
     };
     Ok(Type::Function(param_tys, Box::new(ret_ty)))
+}
+
+/// A parameter's type as a caller sees it: a defaulted one also takes
+/// `undefined`, which binds its default (§10.2.11). A nullable slot
+/// spells that by admitting `undefined`; any other keeps its type, and
+/// the call fills the default in for an omitted argument.
+fn caller_face(p: &Param, ty: Type) -> Type {
+    match ty {
+        Type::Nullable(inner, admits) if p.default.is_some() => {
+            Type::Nullable(inner, admits.join(Nullish::Undefined))
+        }
+        ty => ty,
+    }
+}
+
+/// The type a body binds parameter `p` at, from the signature's `ty`.
+/// The signature spells a rest parameter as the `Rest(elem)` sentinel
+/// for call sites; the body's binding is the packed array (§10.2.1.3).
+/// A defaulted nullable parameter is bound at the members its
+/// annotation admits, dropping the `undefined` its caller face added.
+/// It keeps an `undefined` the annotation admits even when the default
+/// is never `undefined`: a typed call, a function value or a callback
+/// passes a runtime `undefined` through without binding the default.
+pub(crate) fn body_param_ty(p: &Param, ty: &Type, checker: &Checker) -> Type {
+    match ty {
+        Type::Rest(elem) => Type::Array(elem.clone()),
+        Type::Nullable(inner, _) if p.default.is_some() => match declared_members(p, checker) {
+            Some(n) => Type::Nullable(inner.clone(), n),
+            None => ty.clone(),
+        },
+        other => other.clone(),
+    }
+}
+
+/// The nullish members `p`'s annotation admits, resolved as the
+/// signature resolves it; None when it does not resolve to a nullable
+/// type outside the signature (a type variable in a generic alias),
+/// which keeps the signature's type.
+fn declared_members(p: &Param, checker: &Checker) -> Option<Nullish> {
+    let ann = p.type_ann.as_deref()?;
+    let resolved = resolve_type_ann_decl(ann, &checker.aliases, &[], &checker.generic_alias_decls);
+    match resolved {
+        Some(Type::Nullable(_, n)) => Some(n),
+        Some(_) => None,
+        None => crate::check_type_ann::nullish_marker(ann).map(|(n, _)| n),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    fn check_src(src: &str) -> Result<(), String> {
+        let tokens = crate::lexer::tokenize(src).map_err(|e| format!("lex: {e}"))?;
+        let mut ast = crate::parser::parse(src, &tokens).map_err(|e| format!("parse: {e}"))?;
+        crate::ast::lift_arrow_fns(&mut ast);
+        crate::check::check(&ast).map(|_| ())
+    }
+
+    const ND: &str = "type Nd = { n: number };\n\
+         function g(n: Nd): number { return n.n }\n\
+         function mu(): Nd | undefined { return undefined }\n";
+
+    fn accepted(body: &str) {
+        let src = format!("{ND}{body}");
+        let r = check_src(&src);
+        assert!(r.is_ok(), "{r:?}\n{src}");
+    }
+
+    #[test]
+    fn a_defaulted_parameter_binds_what_its_alias_admits() {
+        accepted(
+            "type N<T> = T | null;\n\
+             function f(x: N<number> = 1): number { if (x !== null) return x + 1; return 0 }\n",
+        );
+        accepted(
+            "type M = Nd | null;\n\
+             function f(x: M = { n: 1 }): number { if (x !== null) return g(x); return 0 }\n",
+        );
+    }
+
+    #[test]
+    fn a_default_leaves_undefined_in_the_body_where_the_annotation_admits_it() {
+        // `e(v)`, `f(v)` and `[v].map(e)` hand the body a runtime
+        // `undefined` without binding the default
+        let shapes = [
+            ("x: Nd | undefined = { n: 2 }", "g(x)", "mu()"),
+            ("x: Nd | undefined = mk()", "g(x)", "mu()"),
+            ("x: number | undefined = 1", "sq(x)", "ms()"),
+            ("x: number | undefined = k()", "sq(x)", "ms()"),
+        ];
+        for (param, read, arg) in shapes {
+            let src = format!(
+                "{ND}function mk(): Nd {{ return {{ n: 3 }} }}\n\
+                 function k(): number {{ return 4 }}\n\
+                 function sq(n: number): number {{ return n * n }}\n\
+                 function ms(): number | undefined {{ return undefined }}\n\
+                 function e({param}): number {{ return {read} }}\n\
+                 const v = {arg};\n\
+                 console.log(e(v)); const f = e; console.log(f(v)); console.log([v].map(e));\n"
+            );
+            let err = check_src(&src).expect_err(&src);
+            assert!(err.contains("Nullable"), "{err}\n{src}");
+        }
+        accepted(
+            "function f(x: Nd | null | undefined = { n: 1 }): number {\n\
+             x = undefined; return x === undefined ? 1 : 0 }\n",
+        );
+    }
 }

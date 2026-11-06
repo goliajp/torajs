@@ -90,7 +90,7 @@ fn call_result_ann(
             // read as a RegExp.
             if recv == "RegExp" {
                 return match name.as_str() {
-                    "exec" => Some("__nullable(string[])".into()),
+                    "exec" => Some("__null(string[])".into()),
                     "test" => Some("boolean".into()),
                     _ => None,
                 };

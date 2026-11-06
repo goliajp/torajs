@@ -4,7 +4,7 @@
 /// entries whose text liveness un-assumes the stub, landing-pad fam
 /// id). The join seam's enabler is the exotic-flag writer; the
 /// species probe's enablers are the two props-bag creators.
-pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 21] = [
+pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 22] = [
     (
         "___torajs_arr_join_exotic",
         &["___torajs_arr_flag_exotic"],
@@ -166,6 +166,19 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 21] = [
             "___torajs_obj_props_attach",
         ],
         65,
+    ),
+    // the target-forward of §10.5.6 [[DefineOwnProperty]] on a Proxy
+    // (step 6.a): only that kernel calls the seam, always with a Proxy
+    // cell's target, and the create entry is the one writer of the
+    // tag (the revocable entry wraps it). Stubbed, the runtime
+    // descriptor read leaves every program that reaches the proxy
+    // kernel only through the any lane's member set. Id 66 has no
+    // subject of its own: a longer subject table grows the reject
+    // pad that every program links.
+    (
+        "___torajs_dynobj_define_from_desc_forward",
+        &["___torajs_proxy_create", "___torajs_proxy_revocable"],
+        66,
     ),
 ];
 

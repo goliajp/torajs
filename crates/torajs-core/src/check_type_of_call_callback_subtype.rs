@@ -27,6 +27,8 @@
 
 use crate::check::{GenericAliasMap, Type};
 
+#[cfg(test)]
+mod tests;
 pub(crate) mod void_widen;
 
 /// [`matches`], but resolving one level of `ClassRef` inside the two
@@ -112,6 +114,29 @@ pub(crate) fn matches(param_ty: &Type, arg_ty: &Type) -> bool {
     noted_match((param_ty, arg_ty), (param_ty, arg_ty), false)
 }
 
+/// An object member's face (`m(x: T | undefined)` into a slot whose
+/// `m` passes `T | null | undefined`): [`matches`], but a parameter
+/// admitting fewer nullish members than the slot's also fits, as TS
+/// compares method parameters both ways. The object type does not say
+/// whether a member was written as a method, so a function-valued
+/// property is read the same way. False when no parameter is widened,
+/// leaving the pairing to [`matches`].
+pub(crate) fn member_matches(to: &Type, from: &Type) -> bool {
+    let (Type::Function(tps, _), Type::Function(fps, fret)) = (to, from) else {
+        return false;
+    };
+    let read_as = |i: usize, a: &Type| match tps.get(i) {
+        Some(t) if t != a && t.takes_members_of(a) => Some(t.clone()),
+        _ => None,
+    };
+    if !fps.iter().enumerate().any(|(i, a)| read_as(i, a).is_some()) {
+        return false;
+    }
+    let widened = fps.iter().enumerate();
+    let widened = widened.map(|(i, a)| read_as(i, a).unwrap_or_else(|| a.clone()));
+    matches(to, &Type::Function(widened.collect(), fret.clone()))
+}
+
 /// [`matches_face`] on the `compared` pair, noting when it admits a
 /// widened void return, and what the callback's parameters take from
 /// the `declared` pair, which still names their classes.
@@ -139,7 +164,7 @@ fn matches_face(param_ty: &Type, arg_ty: &Type, call_face: bool) -> bool {
                 unreachable!("guarded by the matches! above");
             };
             let fixed = &formal_ps[..formal_ps.len() - 1];
-            (formal_ret.as_ref() == actual_ret.as_ref()
+            (formal_ret.takes_members_of(actual_ret)
                 || matches!(formal_ret.as_ref(), Type::Any)
                 || matches!(actual_ret.as_ref(), Type::Any | Type::Never))
                 && actual_ps.iter().enumerate().all(|(i, a)| {
@@ -166,7 +191,7 @@ fn matches_face(param_ty: &Type, arg_ty: &Type, call_face: bool) -> bool {
                 || (call_face
                     && actual_ps[formal_ps.len()..]
                         .iter()
-                        .all(|a| matches!(a, Type::Any | Type::Nullable(_))));
+                        .all(|a| matches!(a, Type::Any | Type::Nullable(_, _))));
             // S2 also adds the TS void-return exception: a
             // `() => void` face accepts a value-returning callback —
             // the call site lowers through the formal sig and
@@ -176,7 +201,7 @@ fn matches_face(param_ty: &Type, arg_ty: &Type, call_face: bool) -> bool {
             // Undefined is Void's checker alias (general.rs retypes
             // Void calls Undefined), so both spellings admit.
             arity_ok
-                && (formal_ret.as_ref() == actual_ret.as_ref()
+                && (formal_ret.takes_members_of(actual_ret)
                     || matches!(formal_ret.as_ref(), Type::Any)
                     || (call_face && matches!(formal_ret.as_ref(), Type::Void | Type::Undefined))
                     || matches!(actual_ret.as_ref(), Type::Any | Type::Never))
@@ -217,8 +242,9 @@ fn slot_agrees(a: &Type, f: &Type) -> bool {
         _ if a == f => true,
         (Type::Any, _) | (_, Type::Any) => true,
         // an optional callback param (`i?: number`) takes every value
-        // the formal passes
-        (Type::Nullable(inner), _) => slot_agrees(inner, f),
+        // the formal passes, a nullish one when it admits that member
+        (Type::Nullable(ai, am), Type::Nullable(fi, fm)) => am.covers(*fm) && slot_agrees(ai, fi),
+        (Type::Nullable(inner, _), _) => slot_agrees(inner, f),
         // a union parameter takes the formal's value when one member does
         (Type::Union(members), _) => members.iter().any(|m| slot_agrees(m, f)),
         (Type::Map(ak, av), Type::Map(fk, fv)) => slot_agrees(ak, fk) && slot_agrees(av, fv),

@@ -34,10 +34,10 @@ torajs-rc = { path = "../torajs-rc" }
 # (SSA → machine code → Mach-O / ELF link).
 torajs-codegen = { path = "../torajs-codegen" }
 torajs-link = { path = "../torajs-link" }
-# encodes the x86-64 entry, tail jumps and stubs tr build writes by hand
-torajs-x86 = { path = "../torajs-x86" }
 # the target triples `--target` names and `--print-targets` lists
 torajs-target = { path = "../torajs-target" }
+# encodes the x86-64 entry, tail jumps and stubs tr build writes by hand
+torajs-x86 = { path = "../torajs-x86" }
 # links the runtime once, at tr's own compile time, into the
 # fixed-layout image `tr run` maps (rtlinked.rs)
 torajs-rtlinked-macro = { path = "../torajs-rtlinked-macro" }

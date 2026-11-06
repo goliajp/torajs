@@ -29,7 +29,7 @@ pub(super) fn retype(r: &mut Ast, fam: &Family) {
             for (_, t) in fs.iter_mut().filter(|(n, _)| n == k) {
                 match t {
                     Type::Function(_, ret) => **ret = Type::Any,
-                    Type::Nullable(f) => {
+                    Type::Nullable(f, _) => {
                         if let Type::Function(_, ret) = &mut **f {
                             **ret = Type::Any;
                         }

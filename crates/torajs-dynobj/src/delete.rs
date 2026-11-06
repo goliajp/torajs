@@ -17,7 +17,7 @@ use crate::probe::{bucket_key_ptr, count, drop_key, entries, index_ptr, probe, s
 pub use torajs_abi::dynobj::{DYNOBJ_HDR_FLAG_KEY_DELETED, OBJECT_PROTO_MINT_ENTRIES};
 
 /// Mirror of `torajs_rc::builtin_proto::OBJECT_PROTO_TAG`.
-const OBJECT_PROTO_TAG: usize = 1;
+pub(crate) const OBJECT_PROTO_TAG: usize = 1;
 
 unsafe extern "C" {
     /// Cross-tier — universal heap-value drop (NaN-box-safe; the 7d-A

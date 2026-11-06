@@ -69,6 +69,12 @@ pub(crate) fn check(
         return Ok(Type::Any);
     }
     if let Some(e) = host_names::unavailable_error(name, ast, eid) {
+        // the warning is derived from the mark (`check_entry`), so a
+        // speculative read that later resolves leaves none behind
+        if host_names::unresolvable_in_javascript(ast, eid) {
+            checker.undeclared_reads.insert(eid, name.to_string());
+            return Ok(Type::Any);
+        }
         return Err(e);
     }
     if let Some(ns) = crate::modules::load_builtin::ns_object_ident(name) {
@@ -92,6 +98,9 @@ pub(crate) fn check(
         return Ok(t);
     }
     if let Some(t) = crate::ssa_lower_call_class_synth::child_process::kernel_ty(name) {
+        return Ok(t);
+    }
+    if let Some(t) = crate::ssa_lower_call_class_synth::util_types::kernel_ty(name) {
         return Ok(t);
     }
     match name {
@@ -229,7 +238,7 @@ fn held_face(
     ty: Type,
 ) -> Type {
     let by_name = match &ty {
-        Type::Nullable(t) => matches!(**t, Type::ClassRef(_) | Type::Function(..)),
+        Type::Nullable(t, _) => matches!(**t, Type::ClassRef(_) | Type::Function(..)),
         t => matches!(t, Type::ClassRef(_) | Type::Function(..)),
     };
     if held && (by_name || !checker.held_any.is_receiver(ast, eid)) {

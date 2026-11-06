@@ -36,6 +36,14 @@ pub const STR_FLAG_HAS_CAPACITY: u16 = 1 << 11;
 /// of bit 12.
 pub const STR_FLAG_IS_ASCII: u16 = 1 << 12;
 
+/// Payload bytes of a `Str` block taken at the smallest pool class.
+pub const STR_POOL_MIN_PAYLOAD: u32 = 16;
+
+/// What [`STR_PAD_OFF`] holds on a block taken at the smallest pool
+/// class: such a block holds any payload of at most
+/// [`STR_POOL_MIN_PAYLOAD`] bytes and is freed at that size.
+pub const STR_POOL_MIN_TAG: u32 = 4;
+
 /// Size of one `Substr` view.
 pub const SUBSTR_SIZE: usize = 32;
 

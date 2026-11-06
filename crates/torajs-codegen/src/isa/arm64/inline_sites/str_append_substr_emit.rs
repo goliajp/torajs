@@ -184,7 +184,7 @@ pub(crate) fn try_emit(
 /// `n` (at most 16) bytes from `[src, #16]` to `[dst, #16]`, through
 /// `a` and `b`: two overlapping words of 8 or of 4, or for one to
 /// three bytes the first, the middle and the last.
-fn copy_short(bytes: &mut Vec<u8>, src: Gpr, dst: Gpr, n: Gpr, a: Gpr, b: Gpr) {
+pub(super) fn copy_short(bytes: &mut Vec<u8>, src: Gpr, dst: Gpr, n: Gpr, a: Gpr, b: Gpr) {
     let off = STR_DATA_OFF as u32;
     let mut done = Vec::new();
     write_u32(bytes, cmp_imm(n, 8));

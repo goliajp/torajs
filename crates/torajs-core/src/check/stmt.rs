@@ -54,9 +54,9 @@ impl Checker {
                 // V3-18 narrow wedge + CFG-aware moved snapshot +
                 // post-if narrow on diverge. See
                 // [`crate::check_stmt_if::check`].
+                // ut3 — branch join: only the assignment narrows every
+                // branch that falls through agrees on survive it.
                 crate::check_stmt_if::check(self, ast, *cond, then_branch, else_branch);
-                // ut3 — branch join: branch narrows die here.
-                self.flush_assign_narrows();
             }
             Stmt::While { cond, body } => {
                 // V3-18 narrow wedge (gated on no-reassign body).

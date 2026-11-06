@@ -126,7 +126,7 @@ impl<'a> Census<'a> {
             name == class
                 && fields.iter().any(|(k, ann)| {
                     k.lossy() == field
-                        && !ann.starts_with("__nullable(")
+                        && !crate::check_type_ann::is_nullish_marker(ann)
                         && !matches!(ann.as_str(), "any" | "undefined" | "void" | "null")
                 })
         }) && self.prefix.iter().any(|w| {

@@ -52,7 +52,7 @@ pub(crate) fn check(
     let then_union = union_narrow
         .as_ref()
         .and_then(|(n, t, _)| checker.apply_union_narrow(n, t.clone()));
-    let then_saved = if let Some((name, inner, polarity)) = &narrow {
+    let then_saved = if let Some((name, inner, polarity, _)) = &narrow {
         if *polarity {
             checker.apply_narrow(name, inner.clone())
         } else {
@@ -81,13 +81,13 @@ pub(crate) fn check(
     let else_union = union_narrow
         .as_ref()
         .and_then(|(n, _, e)| checker.apply_union_narrow(n, e.clone()));
-    if let (Some((name, _, _)), Some(saved)) = (&narrow, then_saved) {
+    if let (Some((name, ..)), Some(saved)) = (&narrow, then_saved) {
         checker.restore_narrow(name, saved);
     }
     if let (Some((key, _, _)), Some(prev)) = (&member_narrow, then_member) {
         checker.restore_member_narrow(key, prev);
     }
-    let else_saved = if let Some((name, inner, polarity)) = &narrow {
+    let else_saved = if let Some((name, inner, polarity, _)) = &narrow {
         if !*polarity {
             checker.apply_narrow(name, inner.clone())
         } else {
@@ -109,7 +109,7 @@ pub(crate) fn check(
     if let (Some((name, _, _)), Some(saved)) = (&union_narrow, else_union) {
         checker.restore_narrow(name, saved);
     }
-    if let (Some((name, _, _)), Some(saved)) = (&narrow, else_saved) {
+    if let (Some((name, ..)), Some(saved)) = (&narrow, else_saved) {
         checker.restore_narrow(name, saved);
     }
     if let (Some((key, _, _)), Some(prev)) = (&member_narrow, else_member) {

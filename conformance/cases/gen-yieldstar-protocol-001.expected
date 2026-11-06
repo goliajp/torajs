@@ -1,0 +1,26 @@
+caught 1
+{"done":true}
+next args 1 undefined true
+next args 1 b true
+next args 1 c true
+yield* value fin
+{"value":10,"done":false} {"value":20,"done":false} {"done":true}
+next reads 1
+throw reads before 0
+inner throw got E 1
+after throw t-done
+{"value":"tail","done":false}
+throw reads after 1
+caught get-throw
+{"done":true}
+closed 0
+caught true
+{"done":true}
+inner return got R
+finally runs
+{"value":"r-done","done":true}
+{"done":true}
+{"value":"still-R","done":false} {"value":"n1","done":false}
+{"value":"v8","done":true} {"done":true}
+step true
+iterator true

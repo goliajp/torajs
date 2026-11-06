@@ -50,7 +50,7 @@ pub(crate) enum CastScope {
 }
 
 /// Whether the slot's annotation admits `undefined` beside its type.
-/// SSA storage cannot answer this — `__nullable(T)` is storage- and
+/// SSA storage cannot answer this — a nullish `T` is storage- and
 /// ABI-identical to `T` (`ssa_lower_parse_type`) — so the boundary
 /// reads it off the annotation text it already holds.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -122,7 +122,7 @@ impl LowerCtx<'_> {
     /// Whether this function's return annotation admits `undefined`
     /// (`string | undefined`).
     pub(crate) fn ret_ann_nullable(&self) -> bool {
-        (self.ret_ann.as_deref()).is_some_and(|r| r.starts_with("__nullable("))
+        (self.ret_ann.as_deref()).is_some_and(crate::check_type_ann::is_nullish_marker)
     }
 
     /// The checked cast of `op` (an `any` operand) into `target`, when

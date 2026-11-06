@@ -219,7 +219,8 @@ impl FromIterator<Vec<Type>> for ParamTypes {
     }
 }
 
-/// A compiled function and its loop ranges.
+/// A compiled function and the byte ranges `[start, end)` of its
+/// loops, shortest first.
 pub type WithLoops = (CompiledFunction, Vec<(u32, u32)>);
 
 pub(crate) fn compile_with_role<I: Isa>(

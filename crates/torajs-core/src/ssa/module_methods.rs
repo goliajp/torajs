@@ -263,18 +263,6 @@ impl Module {
         self.arr_layouts[id.0 as usize]
     }
 
-    /// Intern a fn-pointer signature. M2 Phase B Stage 2.
-    pub fn intern_signature(&mut self, params: Vec<Type>, ret: Type) -> SigId {
-        for (i, existing) in self.signatures.iter().enumerate() {
-            if existing.0 == params && existing.1 == ret {
-                return SigId(i as u32);
-            }
-        }
-        let id = SigId(self.signatures.len() as u32);
-        self.signatures.push((params, ret));
-        id
-    }
-
     pub fn signature(&self, id: SigId) -> &(Vec<Type>, Type) {
         &self.signatures[id.0 as usize]
     }

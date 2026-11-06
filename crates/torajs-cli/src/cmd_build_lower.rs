@@ -59,7 +59,7 @@ pub(crate) fn lower_to_ssa(
     // runtime). The `warning:` prefix stays outside the test262
     // verdict classifier's compile-reject set.
     for w in &warnings {
-        eprintln!("warning: {w}");
+        crate::util::print_warning(w, input);
     }
 
     // ssa_lower panics on unsupported AST shapes; surface them as the
