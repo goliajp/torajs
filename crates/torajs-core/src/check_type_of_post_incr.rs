@@ -1,6 +1,8 @@
 //! `x++` / `--x`: the update expression's target and answer. Moved
 //! out of [`crate::check_type_of_misc`].
 
+use std::collections::HashMap;
+
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::{Checker, DiagPush, FnSlot, Type};
 
@@ -127,7 +129,7 @@ fn through_view(
         return None;
     }
     let Expr::Ident(name) = ast.get_expr(target) else {
-        return None;
+        return step_field(checker, ast, target, ty);
     };
     // a function body reaches a top-level binding as a global
     let init = match checker.lookup(name) {
@@ -148,6 +150,60 @@ fn through_view(
     };
     (checker.held_any.stepped_views).insert(target, (init, ty.clone()));
     Some(Type::Any)
+}
+
+/// [`through_view`] on a `string` or `boolean` property (`(o.s as
+/// any)++`): a typed slot of that kind has no lane that holds the
+/// stepped number, so its [[Set]] parks the number beside the slot and
+/// the object keeps its layout and its identity wherever it flows. On
+/// an instance of a class ([`stepped_class`]) the census keys the store
+/// by the class, so only the reads through a class type that may hold
+/// such an instance type `any`, the update's own target among them,
+/// which then steps through the any lane. Any other receiver is read
+/// as an `any` one by the next check (`(o as any).s++`,
+/// `check_entry::view_writes`), and the census has every typed read of
+/// a field of that name test for the number.
+fn step_field(checker: &mut Checker, ast: &Ast, target: ExprId, ty: &Type) -> Option<Type> {
+    if !matches!(ty, Type::String | Type::Boolean) {
+        return None;
+    }
+    let Expr::Member { obj, name } = ast.get_expr(target) else {
+        return None;
+    };
+    if accessor_may_serve(ast, name) {
+        return None;
+    }
+    if stepped_class(ast, &checker.expr_types, *obj, name).is_none() {
+        checker.held_any.stepped_fields.insert(target);
+    }
+    Some(Type::Any)
+}
+
+/// The class an update through an assertion keys its store by: the
+/// receiver `obj` is an instance of a class the census keys stores by
+/// (`shadow_names::classed::key`), and the stepped field `name` is
+/// declared `string` or `boolean`, which no accessor of the program
+/// may serve. The census reads the update the same way
+/// (`write_hit::typed_store`).
+pub(crate) fn stepped_class<'t>(
+    ast: &Ast,
+    expr_types: &'t HashMap<ExprId, Type>,
+    obj: ExprId,
+    name: &str,
+) -> Option<&'t str> {
+    use crate::ast::named_prop_census::shadow_names::classed;
+    let class = classed::key(ast, expr_types.get(&obj))?;
+    let ann = crate::ast_throw_info::class_field_ann(ast, expr_types, obj, name)?;
+    let stepped = matches!(ann.as_str(), "string" | "boolean");
+    (stepped && !accessor_may_serve(ast, name)).then_some(class)
+}
+
+/// Whether an accessor of the program may serve the property `name`:
+/// the stepped number would reach a setter whose parameter is checked
+/// at its annotation, and the field that setter stores to would keep
+/// its typed reads, so such an update keeps its refusal.
+fn accessor_may_serve(ast: &Ast, name: &str) -> bool {
+    crate::ast::accessor_lookup::accessor_named(ast, name) || ast.accessor_field_names.may(name)
 }
 
 /// [`through_view`] on a parameter `name` of the function being checked

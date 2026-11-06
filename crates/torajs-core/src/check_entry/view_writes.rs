@@ -8,6 +8,14 @@
 //! spelled `v as any`, the way `k = v as any` is written, so a binding
 //! of a declared type holds an `any` value and an inferred one is typed
 //! `any` from its declaration (`let_widen`'s type half).
+//!
+//! An update `(o.s as any)++` of a `string` or `boolean` property steps
+//! it to a number (§13.4.2.1 / §13.4.3.1), which its typed slot cannot
+//! hold: the program is checked with the update's receiver spelled `o
+//! as any`, as `(o as any).s++` is written, whose [[Set]] parks the
+//! number beside the slot. The object keeps its layout. An instance of
+//! a class is not respelled: the census keys its store by the class
+//! (`check_type_of_post_incr::step_field`).
 
 use std::collections::HashSet;
 
@@ -23,37 +31,65 @@ mod tests;
 /// settled as it is; one with them pays one more check, which finds the
 /// values that do not fit.
 pub(super) fn settle(ast: &Ast) -> Result<Round, Refused> {
-    let mut targets = ast.asserted_targets.keys();
-    if !targets.any(|t| matches!(ast.get_expr(*t), Expr::Ident(_))) {
+    if !asks_a_round(ast) {
         return hidden_any::settle(ast);
     }
     begin_rounds(ast);
-    let unfit = check_to_fixpoint(ast).held_any.unfit_views;
-    if unfit.is_empty() {
+    let held_any = check_to_fixpoint(ast).held_any;
+    let (unfit, fields) = (held_any.unfit_views, held_any.stepped_fields);
+    if unfit.is_empty() && fields.is_empty() {
         return hidden_any::settle(ast);
     }
-    hidden_any::settle(&held(ast, &unfit))
+    hidden_any::settle(&held(ast, &unfit, &fields))
 }
 
-/// `ast` with the value of every assignment in `unfit` spelled `as any`.
-fn held(ast: &Ast, unfit: &HashSet<ExprId>) -> Ast {
+/// Whether a write through an assertion can need the extra check: one
+/// to a name, or an update of a member (`(o.s as any)++`). An
+/// assignment to an asserted member (`(o.x as T) = v`) cannot.
+fn asks_a_round(ast: &Ast) -> bool {
+    let targets = &ast.asserted_targets;
+    let member = |t: &ExprId| matches!(ast.get_expr(*t), Expr::Member { .. });
+    let name = |t: &ExprId| matches!(ast.get_expr(*t), Expr::Ident(_));
+    if targets.keys().any(name) {
+        return true;
+    }
+    targets.keys().any(member)
+        && (ast.exprs.iter()).any(|e| {
+            matches!(e, Expr::PostIncr { target, .. } if member(target) && targets.contains_key(target))
+        })
+}
+
+/// `ast` with the value of every assignment in `unfit` and the receiver
+/// of every update target in `fields` spelled `as any`.
+fn held(ast: &Ast, unfit: &HashSet<ExprId>, fields: &HashSet<ExprId>) -> Ast {
     let mut r = ast.clone();
     for i in 0..r.exprs.len() {
-        let Expr::Assign { value: v, .. } = r.exprs[i] else {
-            continue;
-        };
-        if !unfit.contains(&v) {
-            continue;
-        }
-        let span = r.expr_spans[v.0 as usize];
-        let w = r.add_expr(Expr::As {
-            expr: v,
-            ty_ann: "any".to_string(),
-        });
-        r.set_expr_span(w, span);
-        if let Expr::Assign { value, .. } = &mut r.exprs[i] {
-            *value = w;
+        match r.exprs[i] {
+            Expr::Assign { value: v, .. } if unfit.contains(&v) => {
+                let w = as_any(&mut r, v);
+                if let Expr::Assign { value, .. } = &mut r.exprs[i] {
+                    *value = w;
+                }
+            }
+            Expr::Member { obj, .. } if fields.contains(&ExprId(i as u32)) => {
+                let w = as_any(&mut r, obj);
+                if let Expr::Member { obj, .. } = &mut r.exprs[i] {
+                    *obj = w;
+                }
+            }
+            _ => {}
         }
     }
     r
+}
+
+/// `v as any`, at `v`'s span.
+fn as_any(r: &mut Ast, v: ExprId) -> ExprId {
+    let span = r.expr_spans[v.0 as usize];
+    let w = r.add_expr(Expr::As {
+        expr: v,
+        ty_ann: "any".to_string(),
+    });
+    r.set_expr_span(w, span);
+    w
 }

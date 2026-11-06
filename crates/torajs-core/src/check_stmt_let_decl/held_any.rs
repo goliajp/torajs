@@ -64,6 +64,9 @@ pub(crate) struct HeldAny {
     /// each (function, parameter) such an update steps; the next round
     /// declares the parameter holding an `any` value
     pub(crate) stepped_params: HashSet<(String, String)>,
+    /// each `string` or `boolean` property such an update steps, whose
+    /// receiver the next check spells `as any`
+    pub(crate) stepped_fields: HashSet<ExprId>,
     /// [`Self::stepped_params`] as the checker's last round declared them
     pub(crate) settled_params: HashSet<(String, String)>,
 }
