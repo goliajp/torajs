@@ -145,8 +145,51 @@ pub(super) fn declared_join(
             return value_ty;
         }
     }
+    // the slot is laid out as the live arm: an array literal there
+    // takes the declared element type as it would written directly
+    if matches!(inner, Type::Array(_)) {
+        for b in [then_branch, else_branch] {
+            lay_out_array_arm(checker, ast, b, inner);
+        }
+    }
     checker.expr_types.insert(value, to.clone());
     to.clone()
+}
+
+/// An array literal arm takes the declared array type `ann`; so does a
+/// nested conditional all of whose leaves are array literals (its two
+/// arrays joined on their own, with no declared type to aim at). A
+/// nested conditional with any other leaf keeps its join: relaying out
+/// only its literal leaves would leave it choosing between two layouts.
+fn lay_out_array_arm(checker: &mut Checker, ast: &Ast, b: ExprId, ann: &Type) {
+    if let Expr::Ternary {
+        then_branch,
+        else_branch,
+        ..
+    } = ast.get_expr(b)
+    {
+        if !array_literal_leaves(ast, b) {
+            return;
+        }
+        let (t, e) = (*then_branch, *else_branch);
+        lay_out_array_arm(checker, ast, t, ann);
+        lay_out_array_arm(checker, ast, e, ann);
+        checker.expr_types.insert(b, ann.clone());
+        return;
+    }
+    crate::check_stmt_let_decl::apply_contextual_array_ann(checker, ast, b, ann);
+}
+
+fn array_literal_leaves(ast: &Ast, e: ExprId) -> bool {
+    match ast.get_expr(e) {
+        Expr::Array(_) => true,
+        Expr::Ternary {
+            then_branch,
+            else_branch,
+            ..
+        } => array_literal_leaves(ast, *then_branch) && array_literal_leaves(ast, *else_branch),
+        _ => false,
+    }
 }
 
 /// Refuse a conditional choosing between a generator's iterator and its
@@ -257,6 +300,7 @@ mod tests {
             "class K { v = 1; }\nconst k: K | undefined = far ? new K() : undefined;",
             "function g(): void {}\nconst f: (() => void) | undefined = far ? g : undefined;",
             "function g(): void {}\nconst f: (() => void) | null = far ? g : null;",
+            "const a: (number | undefined)[] | undefined = far ? undefined : [1, 2];",
         ] {
             let src = with_far(decl);
             assert!(check_src(&src).is_ok(), "{src}: {:?}", check_src(&src));
