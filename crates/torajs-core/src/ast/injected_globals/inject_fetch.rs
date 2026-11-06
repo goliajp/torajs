@@ -15,9 +15,10 @@
 //! object's property alone, no binding: every read and call of the
 //! bare name then goes through the object (the global's stand-down
 //! lane), so the call reaches whatever was written last, as in bun,
-//! where the name is a global property. A bare `fetch = mock` in a
-//! program that binds no `fetch` of its own anywhere writes that same
-//! property (§9.1.1.4.5), and is rewritten to say so first.
+//! where the name is a global property. A bare `fetch = mock` that no
+//! enclosing scope binds a `fetch` for writes that same property
+//! (§9.1.1.4.5), and is rewritten to say so first. So does
+//! `Object.defineProperty(globalThis, "fetch", …)`.
 //!
 //! Request options are not implemented: a call that passes any
 //! rejects with a TypeError saying so, rather than sending a request
@@ -25,8 +26,8 @@
 
 use std::collections::HashSet;
 
-use super::super::{Ast, Expr, ExprId, toplevel_binds};
-use super::DECLARE;
+use super::super::free_vars_write::unbound_sites;
+use super::super::{Ast, Expr, ExprId, Stmt, toplevel_binds};
 use crate::check_type_of_ident::host_names;
 use crate::ssa_lower_call_class_synth::fetch::KERNEL;
 
@@ -55,67 +56,40 @@ fn read_as_value(ast: &Ast) -> bool {
     })
 }
 
-/// Some assignment or delete writes `fetch` as a property of the
-/// global object.
+/// Some assignment, delete or `Object.defineProperty` writes `fetch`
+/// as a property of the global object: the same scan that stands the
+/// bare reads down onto the object.
 pub(in crate::ast) fn written(ast: &Ast) -> bool {
-    let names_fetch = |t: ExprId| match ast.get_expr(t) {
-        Expr::Member { obj, name } => name == NAME && global_object(ast, *obj),
-        Expr::Index { obj, index } => {
-            matches!(ast.get_expr(*index), Expr::String(s) if s.as_str() == Some(NAME))
-                && global_object(ast, *obj)
-        }
-        _ => false,
-    };
-    (ast.exprs.iter()).any(|e| match e {
-        Expr::Assign { target, .. } => names_fetch(*target),
-        Expr::Delete { expr } => names_fetch(*expr),
-        _ => false,
-    })
+    crate::builtin_proto_shadow::writes_global_object_property(ast, NAME)
 }
 
-/// `globalThis`, through any `as` layers.
-fn global_object(ast: &Ast, mut e: ExprId) -> bool {
-    while let Expr::As { expr, .. } = ast.get_expr(e) {
-        e = *expr;
-    }
-    matches!(ast.get_expr(e), Expr::Ident(g) if g == GLOBAL)
-}
-
-/// Rewrites each bare `fetch = v` to `globalThis.fetch = v` when no
-/// binding named `fetch` is declared anywhere in the program, so the
-/// name can only resolve to the global object's property.
+/// Rewrites each bare `fetch = v` whose `fetch` no enclosing scope
+/// binds to `globalThis.fetch = v`: with no top-level binding of the
+/// name, that write can only reach the global object's property. A
+/// write inside a scope that binds its own `fetch` stays as written.
 fn retarget_bare_writes(ast: &mut Ast) {
+    let bare = |ast: &Ast, t: ExprId| matches!(ast.get_expr(t), Expr::Ident(n) if n == NAME);
     let targets: Vec<ExprId> = (ast.exprs.iter())
         .filter_map(|e| match e {
-            Expr::Assign { target, .. } => Some(*target),
+            Expr::Assign { target, .. } if bare(ast, *target) => Some(*target),
             _ => None,
         })
-        .filter(|t| matches!(ast.get_expr(*t), Expr::Ident(n) if n == NAME))
         .collect();
-    if targets.is_empty() || declares_fetch(ast) {
+    if targets.is_empty() {
         return;
     }
-    for t in targets {
+    let top: Vec<&Stmt> = ast.stmts.iter().collect();
+    let Some(free) = unbound_sites(ast, &top, NAME) else {
+        return;
+    };
+    let free: HashSet<ExprId> = free.into_iter().collect();
+    for t in targets.into_iter().filter(|t| free.contains(t)) {
         let obj = ast.add_expr(Expr::Ident(GLOBAL.to_string()));
         ast.exprs[t.0 as usize] = Expr::Member {
             obj,
             name: NAME.to_string(),
         };
     }
-}
-
-/// Some declaration, parameter or function-expression name anywhere in
-/// the program is `fetch`.
-fn declares_fetch(ast: &Ast) -> bool {
-    let mut declared = HashSet::new();
-    super::super::delete_bare_name::collect_declared_names(&ast.stmts, &mut declared);
-    for e in &ast.exprs {
-        if let Expr::ArrowFn { params, body, .. } = e {
-            declared.extend(params.iter().map(|p| p.name.clone()));
-            super::super::delete_bare_name::collect_declared_names(body, &mut declared);
-        }
-    }
-    declared.contains(NAME) || ast.fn_expr_self_names.values().any(|n| n == NAME)
 }
 
 /// Some read of `fetch` resolves past every scope of the program.
@@ -144,7 +118,12 @@ pub(super) fn inject(ast: &mut Ast) {
          }}\n  return {KERNEL}(input);\n}}"
     );
     let src = if written(ast) {
-        format!("{DECLARE}(\"{NAME}\", {function});\n")
+        // the host's attributes, configurable unlike a script binding,
+        // so the program may redefine or delete the property
+        format!(
+            "Object.defineProperty({GLOBAL}, \"{NAME}\", {{ value: {function}, writable: true, \
+             enumerable: true, configurable: true }});\n"
+        )
     } else if super::reads_through_global_object(ast, NAME) {
         // the injected declaration shadows the builtin in the G1
         // desugar, which then keeps `globalThis.fetch` a read of the
@@ -221,6 +200,25 @@ mod tests {
             assert!(super::written(&ast), "{src}");
             assert_eq!(member_writes(&ast), 1, "{src}");
         }
+    }
+
+    #[test]
+    fn a_local_fetch_elsewhere_leaves_a_free_write_retargeted() {
+        let src = "function g() { const fetch = 5; return fetch; }\nfetch = 1 as any;\nconst f: any = fetch;";
+        let mut ast = parsed(src);
+        inject(&mut ast);
+        assert!(!toplevel_binds(&ast, "fetch"));
+        assert_eq!(member_writes(&ast), 1);
+    }
+
+    #[test]
+    fn a_define_property_on_the_global_object_is_a_write() {
+        let src =
+            "Object.defineProperty(globalThis, \"fetch\", { value: 1 });\nconst f: any = fetch;";
+        let mut ast = parsed(src);
+        assert!(super::written(&ast));
+        inject(&mut ast);
+        assert!(!toplevel_binds(&ast, "fetch"));
     }
 
     #[test]

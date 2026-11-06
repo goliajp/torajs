@@ -106,6 +106,21 @@ pub(super) fn scan_namespace_statics(ast: &Ast, set: &mut ShadowSet) {
 /// names it may not carry, which is a worse answer than the fold;
 /// registered rather than guessed.
 pub(super) fn scan_global_writes(ast: &Ast, set: &mut ShadowSet) {
+    each_global_write(ast, |name, _bare| set.add_global_write(name));
+}
+
+/// Does the module write the global-object property `name` through
+/// the global object (an assignment, a delete or a defineProperty),
+/// leaving bare writes of the name out?
+pub(crate) fn writes_global_object_property(ast: &Ast, name: &str) -> bool {
+    let mut hit = false;
+    each_global_write(ast, |n, bare| hit |= !bare && n == name);
+    hit
+}
+
+/// Each global-object property name [`scan_global_writes`] records,
+/// with whether the site is a bare-name write.
+fn each_global_write(ast: &Ast, mut f: impl FnMut(&str, bool)) {
     // `as` layers are value pass-throughs — `(globalThis as any).x`
     // names the same property `globalThis.x` does.
     let strip_as = |mut e: ExprId| {
@@ -115,20 +130,20 @@ pub(super) fn scan_global_writes(ast: &Ast, set: &mut ShadowSet) {
         e
     };
     let is_global_obj = |e: ExprId| matches!(ast.get_expr(strip_as(e)), Expr::Ident(n) if n == "globalThis" || n == "global");
-    let touch = |target: ExprId, set: &mut ShadowSet| match ast.get_expr(target) {
-        Expr::Ident(n) => set.add_global_write(n),
-        Expr::Member { obj, name } if is_global_obj(*obj) => set.add_global_write(name),
+    let touch = |target: ExprId, f: &mut dyn FnMut(&str, bool)| match ast.get_expr(target) {
+        Expr::Ident(n) => f(n, true),
+        Expr::Member { obj, name } if is_global_obj(*obj) => f(name, false),
         Expr::Index { obj, index } if is_global_obj(*obj) => {
             if let Some(k) = str_literal(ast, *index) {
-                set.add_global_write(&k);
+                f(&k, false);
             }
         }
         _ => {}
     };
     for e in &ast.exprs {
         match e {
-            Expr::Assign { target, .. } => touch(*target, set),
-            Expr::Delete { expr } => touch(*expr, set),
+            Expr::Assign { target, .. } => touch(*target, &mut f),
+            Expr::Delete { expr } => touch(*expr, &mut f),
             Expr::Call { callee, args } => {
                 let Expr::Member { obj, name } = ast.get_expr(*callee) else {
                     continue;
@@ -141,7 +156,7 @@ pub(super) fn scan_global_writes(ast: &Ast, set: &mut ShadowSet) {
                     continue;
                 }
                 if let Some(k) = args.get(1).copied().and_then(|k| str_literal(ast, k)) {
-                    set.add_global_write(&k);
+                    f(&k, false);
                 }
             }
             _ => {}

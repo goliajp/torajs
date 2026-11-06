@@ -128,7 +128,7 @@ pub(super) fn parse_in_front(ast: &mut Ast, src: &str, what: &str) {
 }
 
 /// The kernel that defines a property on the global object.
-pub(super) const DECLARE: &str = "__torajs_global_fn_declare";
+const DECLARE: &str = "__torajs_global_fn_declare";
 
 /// `src`, followed by the statement that defines `name` on the global
 /// object when the program uses the global object as a value other
