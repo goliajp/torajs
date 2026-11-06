@@ -115,7 +115,11 @@ pub(crate) fn check(
         // object. Then the fold — cell for the value, dedicated route
         // for the call — is reading something the write never
         // reached, and the read has to go to the object itself.
-        _ if checker.proto_shadow.writes_global(name) => Ok(Type::Any),
+        // A top-level binding of that name is the program's own, and
+        // reads as itself (the lowering's same test).
+        _ if checker.proto_shadow.writes_global(name) && !crate::ast::toplevel_binds(ast, name) => {
+            Ok(Type::Any)
+        }
         "parseInt" => Ok(Type::Function(
             vec![Type::String, Type::Number],
             Box::new(Type::Number),
