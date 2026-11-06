@@ -81,7 +81,7 @@ pub fn is_arraybuffer(av: AnyValue) -> bool {
 /// # Safety
 /// `ptr` is a live ArrayBuffer cell.
 #[inline]
-pub(crate) unsafe fn data_ptr(ptr: *mut c_void) -> *mut u8 {
+pub unsafe fn data_ptr(ptr: *mut c_void) -> *mut u8 {
     unsafe { (ptr.cast::<u8>().add(DATA_OFF) as *const *mut u8).read() }
 }
 
@@ -90,7 +90,7 @@ pub(crate) unsafe fn data_ptr(ptr: *mut c_void) -> *mut u8 {
 /// # Safety
 /// `ptr` is a live ArrayBuffer cell.
 #[inline]
-pub(crate) unsafe fn byte_len(ptr: *mut c_void) -> i64 {
+pub unsafe fn byte_len(ptr: *mut c_void) -> i64 {
     unsafe { (ptr.cast::<u8>().add(BYTE_LEN_OFF) as *const i64).read() }
 }
 

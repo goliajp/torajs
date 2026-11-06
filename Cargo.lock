@@ -828,6 +828,7 @@ dependencies = [
  "torajs-str",
  "torajs-structmeta",
  "torajs-syscall",
+ "torajs-text-codec",
  "torajs-throw",
  "torajs-url-rt",
  "torajs-value-drop",
@@ -868,6 +869,15 @@ version = "0.1.0"
 [[package]]
 name = "torajs-test262"
 version = "0.1.0"
+
+[[package]]
+name = "torajs-text-codec"
+version = "0.1.0"
+dependencies = [
+ "torajs-anyvalue",
+ "torajs-buffer",
+ "torajs-rc",
+]
 
 [[package]]
 name = "torajs-throw"

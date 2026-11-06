@@ -60,6 +60,7 @@ members = [
     "crates/torajs-target",
     "crates/torajs-url",
     "crates/torajs-url-rt",
+    "crates/torajs-text-codec",
     "crates/torajs-obj",
     "crates/torajs-rtimage",
     "crates/torajs-rtimage-test",

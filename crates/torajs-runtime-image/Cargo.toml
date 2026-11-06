@@ -70,3 +70,4 @@ torajs-anyvalue-own = { path = "../torajs-anyvalue-own" }
 torajs-regexp-lane = { path = "../torajs-regexp-lane" }
 torajs-regexp-protocol = { path = "../torajs-regexp-protocol" }
 torajs-url-rt = { path = "../torajs-url-rt" }
+torajs-text-codec = { path = "../torajs-text-codec" }
