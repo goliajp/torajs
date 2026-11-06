@@ -14,12 +14,15 @@
 //! suite declared outside a pending body has its own body run once the
 //! pending one settles (its output comes later than under Node).
 //! Under `only`, a test that is not marked and holds no marked test is
-//! left out, unreported, when anything else in its parent is marked.
+//! left out, unreported, when anything else in its parent is marked (a
+//! subtest's mark reaches its test and no further), and under
+//! `--test-only` every such test in the root is.
 //! A test's context runs subtests (`t.test`), and so does `test` called
 //! from a running test: the one whose function is running, or else the
 //! innermost one running. A subtest starts at once unless a sibling is
 //! running; its test ends once they all have, and fails when one does;
-//! one its test's function fails before it ends is cancelled.
+//! one its test's function fails before it ends is cancelled, and one
+//! started after its test finished runs at the root and fails.
 //! `mock` is `internal/test_runner/mock`'s.
 //! Not provided: timeouts, `snapshot` and `run`; a test's context
 //! carries only its `name`, `test` and `mock`, and a hook that throws
@@ -45,6 +48,7 @@ const __building: __TestNode[] = [];
 // suites declared outside a pending body, whose bodies wait for it
 const __deferred: __TestNode[] = [];
 const __CANCELLED = "test did not finish before its parent and was cancelled";
+const __LATE = "test could not be started because its parent finished";
 // the tests running, outermost first, and the one whose function is
 // running now
 const __active: __TestNode[] = [];
@@ -52,7 +56,8 @@ let __owner: any = null;
 // a file run on its own, or by `tr test --test-only`, runs only the tests
 // marked `only` (and what they hold) once one is; under `tr test` without
 // the flag they all run, each marked one with a note that it needs it
-const __only_run = process.env.TORAJS_TEST_CONTEXT !== "child" || process.env.TORAJS_TEST_ONLY === "1";
+const __test_only = process.env.TORAJS_TEST_ONLY === "1";
+const __only_run = process.env.TORAJS_TEST_CONTEXT !== "child" || __test_only;
 const __ONLY_NOTE = "'only' and 'runOnly' require the --test-only command-line option.";
 
 function __noop(): void {}
@@ -84,13 +89,20 @@ function __declare(suite: boolean, a: any, b: any, c: any, form: string, into: a
   let todo: any = form === "todo" ? true : options.todo;
   if (skip === false) skip = undefined;
   if (todo === false) todo = undefined;
-  const parent = into !== null ? into : __parent();
+  // a subtest of a test that has finished runs, and fails, at the root
+  const late = into !== null && into.finished;
+  const parent = late ? __root : into !== null ? into : __parent();
   if (todo === undefined && parent.todo !== undefined) todo = true;
   const t = new __TestNode(name, fn, suite, skip, todo, parent);
   parent.children.push(t);
+  if (late) __fail(t, __LATE);
   if (form === "only" || options.only) {
     t.only = true;
-    for (let p: any = parent; p !== null; p = p.parent) p.hasOnly = true;
+    // a test's own subtests are what its mark picks among
+    for (let p: any = parent; p !== null; p = p.parent) {
+      p.hasOnly = true;
+      if (!p.suite) break;
+    }
   }
   if (suite && skip === undefined) {
     if (__blocked(parent)) {
@@ -144,11 +156,15 @@ function __hold(t: __TestNode): void {
   });
 }
 
-function __broke(t: __TestNode, e: any): void {
+function __fail(t: __TestNode, e: any): void {
   t.passed = false;
   t.threw = true;
-  t.broken = true;
   t.error = e;
+}
+
+function __broke(t: __TestNode, e: any): void {
+  __fail(t, e);
+  t.broken = true;
 }
 
 function __build(t: __TestNode): void {
@@ -299,9 +315,8 @@ async function __run_test(t: __TestNode): Promise<void> {
       for (let i = 0; i < ticks; i++) await undefined;
     }
   } catch (e) {
-    t.passed = false;
-    t.threw = true;
-    t.error = e;
+    // the first error is the one reported
+    if (!t.threw) __fail(t, e);
     __doom(t);
     if (!sub && !done) await undefined;
   }
@@ -316,11 +331,7 @@ async function __run_test(t: __TestNode): Promise<void> {
     try {
       await __call(h, ctx);
     } catch (e) {
-      if (!t.threw) {
-        t.passed = false;
-        t.threw = true;
-        t.error = e;
-      }
+      if (!t.threw) __fail(t, e);
     }
   }
   if (t.mocks !== undefined) t.mocks.reset();
@@ -368,9 +379,10 @@ async function __run_suite(s: __TestNode): Promise<void> {
 }
 
 // a test left out of an `only` run: neither it nor anything under it
-// is marked while something else in its parent is
+// is marked while something else in its parent is, or, under
+// `--test-only`, it is in the root
 function __left_out(parent: __TestNode, t: __TestNode): boolean {
-  return __only_run && parent.hasOnly && !t.only && !t.hasOnly;
+  return __only_run && (parent.hasOnly || (parent === __root && __test_only)) && !t.only && !t.hasOnly;
 }
 
 async function __run(t: __TestNode): Promise<void> {

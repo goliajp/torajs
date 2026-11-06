@@ -205,3 +205,23 @@ fn only_needs_the_flag_under_tr_test() {
     assert_eq!(code, Some(0));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+const UNMARKED: &str = "import { describe, it, test } from \"node:test\";\n\n\
+                        test(\"plain\", () => {});\n\
+                        describe(\"outer\", () => {\n  it(\"left\", () => {});\n});\n";
+
+// a file whose tests all are left out counts as one test, as one that
+// declares none does
+#[test]
+fn test_only_runs_no_unmarked_test_even_when_none_is_marked() {
+    let dir = std::env::temp_dir().join(format!("tr-test-command-unmarked-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("unmarked.test.ts"), UNMARKED).unwrap();
+    let (out, code) = tr_test(&dir, &["--test-only"]);
+    let none = "\u{2714} unmarked.test.ts\n\u{2139} tests 1\n\u{2139} suites 0\n\
+                \u{2139} pass 1\n\u{2139} fail 0\n\u{2139} cancelled 0\n\u{2139} skipped 0\n\
+                \u{2139} todo 0\n\u{2139} duration_ms *\n";
+    assert_eq!(without_durations(&out), none);
+    assert_eq!(code, Some(0));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
