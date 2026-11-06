@@ -1,0 +1,64 @@
+0 "test":""
+1 "﻿test":"﻿"
+2 "﻿test":"﻿"
+3 "￿":"￿"
+4 "��":""
+5 "��":""
+6 "†":"" "†":"x"
+7 "�":""
+8 "�x":""
+9 "_charset_":"windows-1252" "test":"�x"
+10 
+11 "a":""
+12 "a":"b"
+13 "a":""
+14 "":"b"
+15 
+16 "a":""
+17 "a":""
+18 "a":"" "a":""
+19 "a":"" "b":"" "c":""
+20 "a":"b" "c":"d"
+21 "a":"b" "c":"d"
+22 "a":"b" "c":"d"
+23 "a":"a" "a":"b" "a":"c"
+24 "a":"=a"
+25 "a":"a b c d"
+26 "%":"a"
+27 "%a":"a"
+28 "%a_":"a"
+29 "a":"a"
+30 "a MM":""
+31 "id":"0" "value":"%"
+32 "b":"%2sf*"
+33 "b":"%2*f*"
+34 "b":"%*"
+"a":"b" "a":"a" "z":"b" "z":"a" true
+"￼":"" "�":"x" "�":"a" true
+"🌈":"" "ﬃ":"" true
+"é":"" "e�":"" "é":"" true
+"a":"a" "a":"b" "a":"c" "a":"d" "a":"e" "a":"f" "a":"g" "z":"z" "z":"y" "z":"x" "z":"w" "z":"v" "z":"u" "z":"t" true
+"aa":"x" "aa":"y" "aaa":"" "bb":"" "bbb":"" true
+"":"f" "":"t" "":"x" "z":"z" true
+"a🌈":"" "a💩":"" true
+http://example.com/ ""
+a=b+c&a+b=c&a=&=b&=&a=b%2Bc&a%2Bb=c&%3D=a&b=%3D&%26=a&b=%26&a=*-._&*-._=c&a=b%25c&a%25b=c&a=b%00c&a%00b=c&a=b%F0%9F%92%A9c&a%F0%9F%92%A9b=c&a%0Ab=c%0Dd&e%0A%0Df=g%0D%0Ah&lone=%EF%BF%BDx
+"�x"
+a=b&c=d&e=
+a+=+b+&a=b&c=d+
+a=&a=b
+b=%252sf*
+b=%252*f*
+b=%25*
+id=0&value=%25
+http://www.example.com/?a=b,c a=b%2Cc
+http://www.example.com/?a=b%2Cc&x=y a=b%2Cc&x=y
+b=b&c=c
+a=a&b=b&c=c
+http://example.com/ ""
+true
+data:space   %20#test space   %20 ""
+b=d
+true false true true true
+3
+1

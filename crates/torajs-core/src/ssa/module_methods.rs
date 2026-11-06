@@ -127,6 +127,8 @@ pub struct Module {
     /// Lowering declared `__torajs_url_inspect_install`, which the link
     /// stubs out while no struct printer is live.
     pub url_inspect_install: bool,
+    /// The same for `__torajs_url_params_inspect_install`.
+    pub url_params_inspect_install: bool,
 }
 
 #[derive(Debug, Clone)]

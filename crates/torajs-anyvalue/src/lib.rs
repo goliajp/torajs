@@ -1422,7 +1422,11 @@ mod tests {
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_anyv_struct_print_inline_at(_v: u64, _indent: u32) {}
     #[unsafe(no_mangle)]
-    pub unsafe extern "C" fn __torajs_struct_inspect_hooked(_cell: *const c_void) -> i32 {
+    pub unsafe extern "C" fn __torajs_struct_inspect_hooked(
+        _cell: *const c_void,
+        _cut: *mut *const u8,
+        _cut_len: *mut usize,
+    ) -> i32 {
         0
     }
     #[unsafe(no_mangle)]

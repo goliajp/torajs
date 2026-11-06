@@ -71,13 +71,13 @@ pub(super) fn check(
                 return Ok(None);
             }
             // a `URL` where the `URL` entries take a string reads as its
-            // href (WebIDL's USVString conversion of it)
-            if let (crate::ast::Expr::Ident(f), Type::ClassRef(c)) =
-                (ast.get_expr(*callee), &arg_ty)
-                && crate::ast::injected_globals::url::href_arg(ast, f, c)
+            // href (WebIDL's USVString conversion of it), and a
+            // `URLSearchParams` init as the string of its list
+            if let crate::ast::Expr::Ident(f) = ast.get_expr(*callee)
+                && let Some(read) =
+                    crate::ast::injected_globals::url::arg_read(ast, f, i, *arg_id, &arg_ty)
             {
-                let read = (eid, i, crate::ast::injected_globals::url::ArgRead::Href);
-                checker.url_arg_reads.insert(read);
+                checker.url_arg_reads.insert((eid, i, read));
                 continue;
             }
             return Err(format!(

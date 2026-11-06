@@ -1,0 +1,97 @@
+a=1&b=x+y&a=2&c=&=e&%25zz=A 6
+1 null [ "1", "2" ] true true false
+a=3&b=x+y&c=&=e&%25zz=A&d=%C3%A9+w%26%3D
+a=3&=e&%25zz=A&d=%C3%A9+w%26%3D 4
+=e&%25zz=A&a=3&a=1&b=2&d=%C3%A9+w%26%3D
+ e
+%zz A
+a 3
+a 1
+b 2
+d é w&=
+[ "", "%zz", "a", "a", "b", "d" ] [ "e", "A", "3", "1", "2", "é w&=" ]
+=e
+%zz=A
+a=3
+a=1
+b=2
+d=é w&=
+ e true
+%zz A true
+a 3 true
+a 1 true
+b 2 true
+d é w&= true
+=e&%25zz=A&a=3&a=1&b=2&d=%C3%A9+w%26%3D =e&%25zz=A&a=3&a=1&b=2&d=%C3%A9+w%26%3D =e&%25zz=A&a=3&a=1&b=2&d=%C3%A9+w%26%3D!
+true 0 null
+k=v
+true a b 2
+https://example.com/path?q=1&r=a+b&s=%7E+x#frag ?q=1&r=a+b&s=%7E+x
+?r=a+b&s=%7E+x
+9 false z=9
+[ "1", "2" ]
+https://example.com/ ""
+https://example.com/?n=1
+https://example.com/?n=1#x
+URLSearchParams {
+  "a": [ "1", "2" ],
+  "q": "it's",
+  "d": "say \"hi\"",
+  "n": "x\ny",
+  "u": "é",
+}
+URLSearchParams {}
+[
+  URLSearchParams {
+    "a": [ "1", "2" ],
+    "q": "it's",
+    "d": "say \"hi\"",
+    "n": "x\ny",
+    "u": "é",
+  }
+]
+{
+  a: {
+    b: URLSearchParams {
+      "a": [Array ...],
+      "q": "it's",
+      "d": "say \"hi\"",
+      "n": "x\ny",
+      "u": "é",
+    },
+  },
+}
+{
+  a: {
+    b: {
+      c: [URLSearchParams ...],
+    },
+  },
+}
+URLSearchParams {
+  "x": "",
+} 5
+URL {
+  href: 'https://example.com/?n=1#x',
+  origin: 'https://example.com',
+  protocol: 'https:',
+  username: '',
+  password: '',
+  host: 'example.com',
+  hostname: 'example.com',
+  port: '',
+  pathname: '/',
+  search: '?n=1',
+  searchParams: URLSearchParams { 'n' => '1' },
+  hash: '#x'
+}
+URLSearchParams {
+  "k": "v",
+}
+7=n&x=1&y+z=2&%C3%A9=%7E
+b=2&a=1
+a=b&c=d
+v w
+true
+false true true
+n=1

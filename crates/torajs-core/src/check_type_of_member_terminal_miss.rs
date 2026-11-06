@@ -66,10 +66,7 @@ pub(crate) fn answer(
     if obj_ty.is_nullish_value() {
         return Ok(Type::Any);
     }
-    if let Type::ClassRef(class) = obj_ty {
-        if let Some(e) = crate::ast::injected_globals::url::unsupported_read(ast, class, name) {
-            return Err(e);
-        }
+    if matches!(obj_ty, Type::ClassRef(_)) {
         if name.starts_with("__priv_") {
             // A STATIC private reached through an instance receiver is
             // legal code whose brand check fails at RUN time (§7.3.32)

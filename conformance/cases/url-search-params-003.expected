@@ -1,0 +1,12 @@
+1 [ "2" ] 2
+?a=x+y&b=2
+false 3
+URLSearchParams {
+  "c": "3",
+}
+{
+  u: "https://example.com/?c=3",
+  sp: URLSearchParams {
+    "c": "3",
+  },
+}

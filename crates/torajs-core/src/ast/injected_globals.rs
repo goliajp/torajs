@@ -1,7 +1,7 @@
 //! The global object's side of a WinterTC name the program gets as
-//! injected TypeScript (`crypto`, `DOMException`, `URL`, `TextEncoder`,
-//! `TextDecoder`): the injection is a top-level binding, not a property
-//! of the global object.
+//! injected TypeScript (`crypto`, `DOMException`, `URL`,
+//! `URLSearchParams`, `TextEncoder`, `TextDecoder`): the injection is a
+//! top-level binding, not a property of the global object.
 //!
 //! - `globalThis.<name>` becomes the bare name in the G1 desugar
 //!   (`globalthis_member`), so a program that reads the name only
@@ -20,13 +20,13 @@ mod text_codec;
 
 const GLOBAL: &str = "globalThis";
 
-/// Injects `crypto`, `DOMException`, `URL`, `TextEncoder` and
-/// `TextDecoder` for a program that reads them. Runs on every build, so
-/// the entry is one arena scan that allocates nothing; a program that
-/// spells none of the names goes no further.
+/// Injects `crypto`, `DOMException`, `URL`, `URLSearchParams`,
+/// `TextEncoder` and `TextDecoder` for a program that reads them. Runs on
+/// every build, so the entry is one arena scan that allocates nothing; a
+/// program that spells none of the names goes no further.
 pub fn inject_web_globals(ast: &mut Ast) {
     use text_codec::{DECODER, ENCODER};
-    let (mut crypto, mut dom, mut url) = (false, false, false);
+    let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
     let (mut enc, mut dec) = (false, false);
     for e in &ast.exprs {
         let (Expr::Ident(n) | Expr::Member { name: n, .. } | Expr::New { class_name: n, .. }) = e
@@ -37,6 +37,8 @@ pub fn inject_web_globals(ast: &mut Ast) {
             inject_crypto::NAME if !matches!(e, Expr::New { .. }) => crypto = true,
             inject_dom_exception::NAME | inject_dom_exception::FACTORY => dom = true,
             url::NAME => url = true,
+            url::PARAMS => params = true,
+            url::SEARCH_PARAMS if matches!(e, Expr::Member { .. }) => params = true,
             n if n == ENCODER.name || n == ENCODER.hidden => enc = true,
             n if n == DECODER.name || n == DECODER.hidden => dec = true,
             _ => {}
@@ -49,8 +51,8 @@ pub fn inject_web_globals(ast: &mut Ast) {
     if dom {
         inject_dom_exception::inject(ast);
     }
-    if url {
-        url::inject(ast);
+    if url || params {
+        url::inject(ast, params);
     }
     if enc {
         text_codec::inject(ast, &ENCODER);
@@ -186,6 +188,8 @@ pub(super) fn splice_in_front(ast: &mut Ast, src: &str) {
 mod inject_crypto;
 mod inject_dom_exception;
 pub(crate) mod url;
+mod url_init;
+mod url_src;
 
 #[cfg(test)]
 mod tests {

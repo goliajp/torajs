@@ -147,7 +147,7 @@ pub(crate) fn try_lower(
         n @ (procx::TEXT | procx::NUMBER) => procx::try_lower(ctx, n, args),
         n @ (child_process::RUN | child_process::UTF8) => child_process::try_lower(ctx, n, args),
         util_types::IS_PROMISE => util_types::try_lower(ctx, args),
-        n @ (url::PARSE | url::PART | url::INSPECT | url::INSTALL) => url::try_lower(ctx, n, args),
+        n if url::is_kernel(n) => url::try_lower(ctx, n, args),
         n @ (text_codec::LABEL
         | text_codec::ENCODE
         | text_codec::ENCODE_INTO
