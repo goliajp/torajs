@@ -179,16 +179,18 @@ pub fn capture_backtrace(frames: &mut [*mut c_void]) -> usize {
 /// which lies above it; the chain ends at zero. The record pointer is
 /// `x29` on arm64 and `rbp` on x86-64.
 ///
-/// Artifacts are linked for arm64 Mach-O and for static Linux ELF on
-/// arm64 and x86-64 (musl), whose `_start` is entered with a zero frame
-/// pointer that ends the chain the same way. An x86-64 glibc host keeps
-/// no frame record in its prebuilt std or libc, so the chain cannot be
-/// walked there.
+/// Mach-O code keeps a frame record in every non-leaf function on arm64
+/// and x86-64 alike, and the chain ends at the zero frame pointer of
+/// dyld's entry; static Linux ELF on arm64 and x86-64 (musl) enters
+/// `_start` with a zero frame pointer that ends it the same way. An
+/// x86-64 glibc host keeps no frame record in its prebuilt std or libc,
+/// so the chain cannot be walked there.
 #[cfg(any(
     all(
         target_arch = "aarch64",
         any(target_vendor = "apple", target_os = "linux")
     ),
+    all(target_arch = "x86_64", target_vendor = "apple"),
     all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
 ))]
 #[inline]
@@ -218,6 +220,7 @@ pub fn outermost_frame() -> Option<usize> {
         target_arch = "aarch64",
         any(target_vendor = "apple", target_os = "linux")
     ),
+    all(target_arch = "x86_64", target_vendor = "apple"),
     all(target_arch = "x86_64", target_os = "linux", target_env = "musl")
 )))]
 #[inline]

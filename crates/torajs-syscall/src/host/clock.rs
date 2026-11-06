@@ -1,7 +1,7 @@
 //! A monotonic clock that is never set back with the wall clock: a
 //! counter and its rate. arm64 reads the generic timer; x86_64 has no
 //! user-readable rate for the TSC, so it counts nanoseconds of a clock
-//! the kernel keeps.
+//! the OS keeps.
 
 /// Counter ticks of a monotonic clock that is never set back with the
 /// wall clock; [`monotonic_hz`] of them make a second.
@@ -47,6 +47,31 @@ pub fn monotonic_ticks() -> u64 {
 
 /// Ticks per second of [`monotonic_ticks`].
 #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+#[inline]
+pub fn monotonic_hz() -> u64 {
+    1_000_000_000
+}
+
+/// Counter ticks of a monotonic clock that is never set back with the
+/// wall clock; [`monotonic_hz`] of them make a second.
+///
+/// Nanoseconds on `CLOCK_UPTIME_RAW`, the clock arm64's counter runs
+/// (`mach_absolute_time`). XNU has no clock syscall and the TSC's rate
+/// is not given to user space (nor kept under translation), so the
+/// clock is read through libSystem, which every Mach-O links.
+#[cfg(all(target_arch = "x86_64", target_os = "macos"))]
+#[inline]
+pub fn monotonic_ticks() -> u64 {
+    /// `CLOCK_UPTIME_RAW` in `<time.h>`.
+    const CLOCK_UPTIME_RAW: u32 = 8;
+    unsafe extern "C" {
+        fn clock_gettime_nsec_np(clock: u32) -> u64;
+    }
+    unsafe { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }
+}
+
+/// Ticks per second of [`monotonic_ticks`].
+#[cfg(all(target_arch = "x86_64", target_os = "macos"))]
 #[inline]
 pub fn monotonic_hz() -> u64 {
     1_000_000_000

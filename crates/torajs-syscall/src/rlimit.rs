@@ -16,7 +16,7 @@ struct Rlimit {
 
 /// The soft stack limit in bytes: the size the kernel gives the main
 /// thread's stack at exec.
-#[cfg(target_os = "macos")]
+#[cfg(all(target_arch = "aarch64", target_os = "macos"))]
 pub fn stack_limit() -> Result<u64, Errno> {
     let mut r = Rlimit { cur: 0, max: 0 };
     let raw: i64;
@@ -47,6 +47,18 @@ pub fn stack_limit() -> Result<u64, Errno> {
             options(nostack),
         );
     }
+    decode(raw).map(|_| r.cur)
+}
+
+/// The soft stack limit in bytes: the size the kernel gives the main
+/// thread's stack at exec. The x86_64 trampoline already names only
+/// what the trap clobbers.
+#[cfg(all(target_arch = "x86_64", target_os = "macos"))]
+pub fn stack_limit() -> Result<u64, Errno> {
+    let mut r = Rlimit { cur: 0, max: 0 };
+    let raw = unsafe {
+        crate::arch::syscall3(SYS_GETRLIMIT, RLIMIT_STACK, &mut r as *mut Rlimit as i64, 0)
+    };
     decode(raw).map(|_| r.cur)
 }
 
