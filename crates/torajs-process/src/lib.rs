@@ -408,58 +408,6 @@ pub unsafe extern "C" fn __torajs_process_argv() -> *mut u8 {
     out
 }
 
-/// `process.stdout.write(s)` → bool. Via torajs-io's 0-libc
-/// buffered writer (shared process-global line buffer with the
-/// print family). Caller sees the write before the next syscall
-/// via the explicit flush at the end.
-///
-/// # Safety
-/// `s` is a live Str.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_process_stdout_write(s: *const u8) -> bool {
-    let dlen = unsafe { str_len(s) };
-    let d = unsafe { str_data(s) };
-    unsafe { __torajs_io_write_stdout(d, dlen) };
-    unsafe { __torajs_io_flush() };
-    true
-}
-
-/// `process.stderr.write(s)` → bool. Via the write(2) syscall (direct
-/// to fd 2). Flushing torajs-io before the write drains the stdout
-/// buffer so combined `2>&1` redirection preserves caller-order
-/// interleaving with `console.log`. Panics on short write /
-/// EBADF / EPIPE.
-///
-/// # Safety
-/// `s` is a live Str.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_process_stderr_write(s: *const u8) -> bool {
-    // Drain buffered stdout writes first — write(2)-direct skips
-    // torajs-io's buffer so without this flush a redirected `2>&1`
-    // would see stderr lines printed before still-buffered stdout
-    // lines.
-    unsafe { __torajs_io_flush() };
-    let dlen = unsafe { str_len(s) } as usize;
-    if dlen == 0 {
-        return true;
-    }
-    let mut rest = unsafe { core::slice::from_raw_parts(str_data(s), dlen) };
-    while !rest.is_empty() {
-        let w = match unsafe { torajs_syscall::safe::write(STDERR_FILENO, rest) } {
-            Ok(w) if w > 0 => w,
-            _ => unsafe {
-                __torajs_panic(
-                    c"not yet supported: process.stderr.write short write"
-                        .as_ptr()
-                        .cast(),
-                )
-            },
-        };
-        rest = &rest[w..];
-    }
-    true
-}
-
 // declared after every entry above so their source lines, which the
 // panic locations in their data spell, read the same with or without
 // the `os` kernels
@@ -467,6 +415,10 @@ mod os;
 
 // the `child_process` kernels, after `os` for the same reason
 mod child;
+
+// `process.stdout.write` / `process.stderr.write`, after `os` for the
+// same reason
+mod stdio;
 
 #[cfg(test)]
 mod tests {
