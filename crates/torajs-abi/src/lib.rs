@@ -30,6 +30,7 @@ mod header;
 pub mod nanbox;
 pub mod obj;
 pub mod promise;
+pub mod response;
 pub mod str;
 pub mod tag;
 pub mod tlab;

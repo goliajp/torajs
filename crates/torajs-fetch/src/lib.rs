@@ -38,13 +38,13 @@ mod not_capable;
 pub const TAG_RESPONSE: u16 = torajs_abi::Tag::Response as u16;
 
 /// Total Response heap block size in bytes.
-pub const RESPONSE_SIZE: usize = 24;
+pub const RESPONSE_SIZE: usize = torajs_abi::response::SIZE;
 
 /// Byte offset of `status` (i64) within the Response block.
-pub const RESPONSE_STATUS_OFF: usize = 8;
+pub const RESPONSE_STATUS_OFF: usize = torajs_abi::response::STATUS_OFF;
 
 /// Byte offset of `body` (*Str) within the Response block.
-pub const RESPONSE_BODY_OFF: usize = 16;
+pub const RESPONSE_BODY_OFF: usize = torajs_abi::response::BODY_OFF;
 
 // Cross-tier extern stubs for cargo unit tests — real symbols
 // live in sibling staticlibs (torajs-str + torajs-rc) at

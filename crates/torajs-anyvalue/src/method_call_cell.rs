@@ -405,6 +405,9 @@ pub(crate) unsafe fn cell_method(
     if let Some(arm) = seam_arm_for_tag(tag) {
         return Some(unsafe { arm(recv, mid, name_str, recv_slot, argv, argc) });
     }
+    if tag == Tag::Response as u16 {
+        return Some(unsafe { crate::member_get_response::response_method(ptr, name_str) });
+    }
     None
 }
 

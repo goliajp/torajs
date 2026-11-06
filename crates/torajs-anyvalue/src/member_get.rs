@@ -258,6 +258,13 @@ pub unsafe extern "C" fn __torajs_any_member_get_tag(recv: AnyValue, key: *const
             }
             reify_tag(recv, key)
         },
+        // a fetch Response's `status` (`member_get_response`)
+        Some((ptr, t)) if t == Tag::Response as u16 => unsafe {
+            match crate::member_get_response::response_own_pair(ptr, key) {
+                Some((tag, _)) => tag,
+                None => reify_tag(recv, key),
+            }
+        },
         _ => unsafe { reify_tag(recv, key) },
     }
 }
