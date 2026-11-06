@@ -119,3 +119,28 @@ fn the_address_layout_puts_the_port_in_network_order() {
     assert_eq!(&sa[2..8], &[0x1f, 0x90, 10, 1, 2, 3]);
     assert_eq!(&sa[8..], &[0; 8]);
 }
+
+/// `fcntl(fd, F_GETFD)` has FD_CLOEXEC set; both values are 1 on Darwin
+/// and Linux.
+fn closes_on_exec(fd: i32) -> bool {
+    let raw = unsafe { crate::arch::syscall3(crate::sysno::SYS_FCNTL, fd as i64, 1, 0) };
+    crate::safe::decode(raw).unwrap() & 1 == 1
+}
+
+#[test]
+fn sockets_made_and_accepted_close_on_exec() {
+    let (lfd, port) = listener();
+    assert!(closes_on_exec(lfd));
+    let client = socket_tcp_v4().unwrap();
+    assert!(closes_on_exec(client));
+    if connect_nonblock(client, LOOPBACK, port).unwrap() == Connect::InProgress {
+        wait_for(client, POLLOUT);
+        connect_result(client).unwrap();
+    }
+    wait_for(lfd, POLLIN);
+    let server = accept_nonblock(lfd).unwrap().unwrap();
+    assert!(closes_on_exec(server));
+    crate::close(server).unwrap();
+    crate::close(client).unwrap();
+    crate::close(lfd).unwrap();
+}
