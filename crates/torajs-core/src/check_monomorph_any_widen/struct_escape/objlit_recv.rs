@@ -37,9 +37,9 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use super::closure::{all_any, mint_one, outer_binding_ty, typed_outer_writes, untwinned};
 use super::is_twin;
 use super::recv_gate::RecvGate;
-use super::target::objlit_accessor_twin_params;
+use super::target::{declares_lossy_slot, objlit_accessor_twin_params};
 use crate::ast::{Ast, Expr, ExprId, NameRead, Param, Stmt, body_reads};
-use crate::check::{Checker, Type};
+use crate::check::Checker;
 use crate::check_monomorph::WorkItem;
 use crate::check_monomorph_any_widen::WidenTarget;
 use crate::ssa_lower_generics_monomorph::Generics;
@@ -74,7 +74,7 @@ pub(in crate::check_monomorph_any_widen) fn run(
     let from = owned_ast.objlit_recv_scanned;
     owned_ast.objlit_recv_scanned = owned_ast.exprs.len();
     let mut minted = false;
-    for (name, reads, accessor) in nominal_members(owned_ast, &c.expr_types, from) {
+    for (name, reads, accessor) in nominal_members(c, owned_ast, from) {
         if !reads {
             if accessor {
                 owned_ast.objlit_thisfree_fns.insert(name);
@@ -119,15 +119,14 @@ pub(in crate::check_monomorph_any_widen) fn run(
 /// an object literal's method or `__getter_<p>` / `__setter_<p>` slot
 /// whose `__this` is the literal's nominal struct, each with whether its
 /// body reads it and whether it is an accessor. A method no path hands
-/// another receiver ([`RecvGate`]) is left out.
-fn nominal_members(
-    ast: &Ast,
-    types: &HashMap<ExprId, Type>,
-    from: usize,
-) -> Vec<(String, bool, bool)> {
+/// another receiver ([`RecvGate`]) is left out, but for one called off
+/// an `any` value that declares a slot such a call may hand what it
+/// cannot hold.
+fn nominal_members(c: &Checker, ast: &Ast, from: usize) -> Vec<(String, bool, bool)> {
     let mut gate: Option<RecvGate> = None;
     let mut seen: HashSet<&str> = HashSet::new();
-    let mut names: Vec<(&str, bool)> = Vec::new();
+    // name, accessor, admitted for its arguments alone
+    let mut names: Vec<(&str, bool, bool)> = Vec::new();
     for e in &ast.exprs[from.min(ast.exprs.len())..] {
         let Expr::ObjectLit { fields } = e else {
             continue;
@@ -137,14 +136,20 @@ fn nominal_members(
                 continue;
             };
             let accessor = key.starts_with("__getter_") || key.starts_with("__setter_");
-            if is_twin(fn_name)
-                || (!accessor
-                    && !(gate.get_or_insert_with(|| RecvGate::new(ast, types))).may_rebind(key))
-                || !seen.insert(fn_name)
-            {
+            if is_twin(fn_name) {
                 continue;
             }
-            names.push((fn_name, accessor));
+            let mut args_only = false;
+            if !accessor {
+                let gate = gate.get_or_insert_with(|| RecvGate::new(ast, &c.expr_types));
+                args_only = !gate.may_rebind(key);
+                if args_only && !gate.called_off_any(key) {
+                    continue;
+                }
+            }
+            if seen.insert(fn_name) {
+                names.push((fn_name, accessor, args_only));
+            }
         }
     }
     if names.is_empty() {
@@ -162,23 +167,21 @@ fn nominal_members(
     }
     names
         .into_iter()
-        .filter_map(|(n, accessor)| {
+        .filter_map(|(n, accessor, args_only)| {
             let (params, body) = decls.get(n)?;
-            params
-                .iter()
-                .any(|p| {
-                    p.name == "__this"
-                        && p.type_ann
-                            .as_deref()
-                            .is_some_and(|a| a.starts_with("__ObjLit_"))
-                })
-                .then(|| {
+            let nominal = |p: &Param| {
+                p.name == "__this"
+                    && (p.type_ann.as_deref()).is_some_and(|a| a.starts_with("__ObjLit_"))
+            };
+            (params.iter().any(nominal) && (!args_only || declares_lossy_slot(c, params))).then(
+                || {
                     (
                         n.to_string(),
                         body_reads(ast, body, "__this") != NameRead::No,
                         accessor,
                     )
-                })
+                },
+            )
         })
         .collect()
 }

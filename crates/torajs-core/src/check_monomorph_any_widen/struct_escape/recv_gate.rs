@@ -20,12 +20,15 @@
 //!   `Object.values` / `entries` / `getOwnPropertyDescriptor(s)`, any
 //!   `Reflect` operation);
 //! - a `Proxy` wraps the literal and runs the method with the proxy as
-//!   receiver (§10.5.8 [[Get]]);
-//! - the method is called off an `any` value (`const x: any = lit;
-//!   x.m(1)`): that call may be another object's method of the same
-//!   key, and it hands the literal's method its arguments as they are,
-//!   a missing one `undefined` (§10.2.1.4), which only the twin's
-//!   slots hold.
+//!   receiver (§10.5.8 [[Get]]).
+//!
+//! A call off an `any` value (`const x: any = lit; x.m(1)`) runs the
+//! literal's method with the literal as receiver, but hands it its
+//! arguments as they are, a missing one `undefined` (§10.2.1.4), and
+//! a `number`, `boolean`, string, array, struct or function slot
+//! cannot hold every value: the gate keeps those keys apart
+//! ([`RecvGate::called_off_any`]), and only a method declaring such a
+//! slot takes the twin for them.
 //!
 //! `Object`, `Reflect` and `Proxy` count wherever they are reached: by
 //! name, through `globalThis` or `global`, or through a binding holding
@@ -50,9 +53,10 @@ pub(super) struct RecvGate {
     /// of, an arbitrary object, or reads a member through a key known
     /// only at run time
     any_method: bool,
-    /// the member keys read as a value somewhere, or called off an
-    /// `any` value
+    /// the member keys read as a value somewhere
     read_as_value: HashSet<PropKey>,
+    /// the member keys called off an `any` value
+    called_off_any: HashSet<PropKey>,
 }
 
 impl RecvGate {
@@ -76,12 +80,15 @@ impl RecvGate {
         }
         let mut any_method = false;
         let mut read_as_value = HashSet::new();
+        let mut called_off_any = HashSet::new();
         for (i, e) in ast.exprs.iter().enumerate() {
             let id = ExprId(i as u32);
             any_method |= match e {
                 Expr::Member { obj, name } | Expr::OptChain { obj, name } => {
-                    if !callees.contains(&id) || matches!(types.get(obj), Some(Type::Any)) {
+                    if !callees.contains(&id) {
                         read_as_value.insert(PropKey::from(name.as_str()));
+                    } else if matches!(types.get(obj), Some(Type::Any)) {
+                        called_off_any.insert(PropKey::from(name.as_str()));
                     }
                     rebinds(ast, types, *obj, name)
                         || (!objs.contains(&id) && global_of(ast, id).is_some())
@@ -111,13 +118,19 @@ impl RecvGate {
         RecvGate {
             any_method,
             read_as_value,
+            called_off_any,
         }
     }
 
-    /// Can the method stored under `key` run with another receiver, or
-    /// with arguments its typed slots do not hold?
+    /// Can the method stored under `key` run with another receiver?
     pub(super) fn may_rebind(&self, key: &PropKey) -> bool {
         self.any_method || self.read_as_value.contains(key)
+    }
+
+    /// Is the method stored under `key` called off an `any` value,
+    /// which hands it its arguments unchecked?
+    pub(super) fn called_off_any(&self, key: &PropKey) -> bool {
+        self.called_off_any.contains(key)
     }
 }
 

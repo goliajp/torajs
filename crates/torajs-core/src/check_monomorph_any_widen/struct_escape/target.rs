@@ -136,13 +136,7 @@ pub(in crate::check_monomorph_any_widen) fn widenable_target(
         struct_shaped_ann(ann, &c.aliases, &c.generic_alias_decls)
             || !headless && str_or_arr_ann(ann, &c.aliases, &c.generic_alias_decls)
     });
-    let scalar = !headless
-        && anns().any(|ann| {
-            matches!(
-                resolve_type_ann_full(ann, &c.aliases, &[], &c.generic_alias_decls),
-                Some(Type::Number | Type::Boolean)
-            )
-        });
+    let scalar = !headless && anns().any(|ann| scalar_ann(c, ann));
     // a fn-typed slot calls its value through a typed entry, which not
     // every callable handed over through `any` has: the mono adapter
     // passes every such call to the twin, where the slot binds the
@@ -152,6 +146,30 @@ pub(in crate::check_monomorph_any_widen) fn widenable_target(
         params,
         needs_escape: !shaped,
     })
+}
+
+/// Does `ann` resolve to `number` or `boolean`?
+fn scalar_ann(c: &Checker, ann: &str) -> bool {
+    matches!(
+        resolve_type_ann_full(ann, &c.aliases, &[], &c.generic_alias_decls),
+        Some(Type::Number | Type::Boolean)
+    )
+}
+
+/// Does one of `params`, past its receiver and argv heads, type a slot
+/// that cannot hold every value a call through `any` hands it: a
+/// struct, string, array, `number`, `boolean` or function slot
+/// ([`widenable_target`])?
+pub(super) fn declares_lossy_slot(c: &Checker, params: &[Param]) -> bool {
+    (params.iter())
+        .filter(|p| !p.is_rest && !matches!(p.name.as_str(), "__env" | "__this" | "__torajs_argv"))
+        .filter_map(|p| p.type_ann.as_deref())
+        .any(|ann| {
+            struct_shaped_ann(ann, &c.aliases, &c.generic_alias_decls)
+                || str_or_arr_ann(ann, &c.aliases, &c.generic_alias_decls)
+                || scalar_ann(c, ann)
+                || fn_typed_ann(ann)
+        })
 }
 
 /// Does `ann` type a function slot, bare pointer (`__fn(`) or closure
