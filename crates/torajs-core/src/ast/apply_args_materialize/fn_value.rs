@@ -22,6 +22,7 @@ pub(super) fn fn_value_conv(
     ast: &Ast,
     ei: usize,
     global_fns: &[String],
+    aliases: &nullable::Aliases,
 ) -> Vec<(usize, String, Conv)> {
     let Expr::ArrowFn { params, body, .. } = &ast.exprs[ei] else {
         return Vec::new();
@@ -29,11 +30,16 @@ pub(super) fn fn_value_conv(
     // a default closure reading the value's outer scope runs in the
     // body like any other closure there: the value captures what it reads
     let scope = captured_scope(ast, params, body, global_fns);
+    let reads_values =
+        super::super::arguments_object_walkers::body_has_non_length_arguments_touch(ast, body);
+    let lane = nullable::Lane::new(body, global_fns, reads_values, aliases);
     let mut conv = Vec::new();
     for (pi, p) in params.iter().enumerate() {
         let mut prior: Vec<String> = params[..pi].iter().map(|q| q.name.clone()).collect();
         prior.extend(scope.iter().cloned());
         if let Some(d) = converting_default(ast, p, global_fns, &prior) {
+            conv.push((pi, p.name.clone(), Conv::Any(d)));
+        } else if let Some(d) = lane.moved_default(ast, (params, pi), &prior) {
             conv.push((pi, p.name.clone(), Conv::Any(d)));
         } else if let Some((d, ann)) = converting_typed_default(ast, p, global_fns, &prior) {
             conv.push((pi, p.name.clone(), Conv::TypedNarrow(d, ann)));
@@ -100,7 +106,7 @@ pub(super) fn apply_fn_value_conv(ast: &mut Ast, ei: usize, conv: Vec<(usize, St
 pub(crate) fn materialize_declared_fn_value(ast: &mut Ast, eid: ExprId, name: &str) {
     let global_fns = top_fn_names(ast);
     let ei = eid.0 as usize;
-    let conv = fn_value_conv(ast, ei, &global_fns);
+    let conv = fn_value_conv(ast, ei, &global_fns, &nullable::Aliases::default());
     if !conv.is_empty() {
         apply_fn_value_conv(ast, ei, conv);
     }

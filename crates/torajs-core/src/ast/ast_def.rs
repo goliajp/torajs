@@ -52,14 +52,12 @@ pub struct Ast {
     /// merged into pass-2B's registry BEFORE the self-name overlay
     /// (a named fn expression's self-name still wins per §15.5.5).
     pub closure_dstr_names: std::collections::HashMap<String, String>,
-    /// RFC 20260729-fn-value-any V4 刀 2 — hoisted generator-expression
-    /// decl name (`__genexpr_N`) → the name a `.name` read must answer.
-    /// `hoist_gen_fn_exprs` erases the expression's syntactic position
-    /// before pass-2B can see it, so it resolves NamedEvaluation itself
-    /// and parks the verdict here; the fn-name registry reads it in
-    /// place of the synthetic mint. An anonymous expression in no
-    /// naming position lands an EMPTY string (the ES answer), so a
-    /// missing key means "not a hoisted generator expression".
+    /// Hoisted generator-expression decl name (`__genexpr_N`) → the name a `.name` read must
+    /// answer. `hoist_gen_fn_exprs` erases the expression's syntactic position before pass-2B can
+    /// see it, so it resolves NamedEvaluation itself and parks the verdict here; the fn-name
+    /// registry reads it in place of the synthetic mint. An anonymous expression in no naming
+    /// position lands an EMPTY string (the ES answer), so a missing key means "not a hoisted
+    /// generator expression". An object literal's `*m() {}` (`__obj_gen_method_N`) parks its key.
     pub genexpr_names: std::collections::HashMap<String, String>,
     /// Lifted nested-function symbol (`__nested_<parent>_<name>_<n>`)
     /// → the name it was written with. §B.3.3's hoist renames the
@@ -211,6 +209,8 @@ pub struct Ast {
     /// Optional chains written in parentheses: `(a?.m).call(t)` ends
     /// the chain at `)`, so the call past it does not short-circuit.
     pub paren_optchains: std::collections::HashSet<ExprId>,
+    /// The unnamed rhs of `(f) = function () {}` (§13.15.2), kept when moved into an init.
+    pub paren_target_values: std::collections::HashSet<ExprId>,
     /// The `(a?.m)(args)` subset of `optchain_calls`: a nullish base
     /// calls `undefined`, so the guard's miss branch throws.
     pub paren_optchain_calls: std::collections::HashSet<ExprId>,

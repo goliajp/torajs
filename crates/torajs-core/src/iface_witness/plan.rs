@@ -31,8 +31,10 @@ pub(super) enum MemberKind {
 
 /// How a thunk reaches its member.
 pub(super) enum Body {
-    /// a direct call to the named body, passing the first `n` arguments
-    Static(String, usize),
+    /// a direct call to the named body, passing one argument per entry,
+    /// cast to the body's own parameter type where it admits fewer
+    /// nullish members than the interface's
+    Static(String, Vec<Option<String>>),
     /// `__self.key(..)` through the ordinary member-call lanes
     MemberCall(usize),
     /// a literal's optional method: call it when present, else let the
@@ -42,6 +44,9 @@ pub(super) enum Body {
     /// the instance's own dynamic properties answer
     DynCall,
     FieldGet,
+    /// a method read as a value, cast to the interface's face: some
+    /// parameter of the method admits fewer nullish members
+    CastGet,
     FieldSet,
     DynGet,
     DynSet,

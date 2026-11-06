@@ -1,0 +1,6 @@
+from true function true true false true
+concat true function true true false true
+zip true function true true false true
+zipKeyed true function true true false true
+["concat","from","zip","zipKeyed"]
+[[1,"a"],[2,"b"]]

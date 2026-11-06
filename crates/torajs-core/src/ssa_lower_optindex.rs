@@ -215,6 +215,30 @@ fn lower_any_hit(ctx: &mut LowerCtx<'_>, eid: ExprId, obj_op: Operand, index: Ex
         ctx.owned_member_reads.insert(eid);
         return v;
     }
+    // a key whose kind only its runtime value names (an `any`, a
+    // symbol, a coerced `undefined` / object key) rides the keyed
+    // kernel's §7.1.19 dispatch, as the plain index read's does
+    let key_ty = ctx.expr_types.get(&index);
+    if matches!(key_ty, Some(crate::check::Type::Symbol)) {
+        let v = crate::ssa_lower_index::lower_any_index_symbol_key(ctx, obj_op, index);
+        ctx.owned_member_reads.insert(eid);
+        return v;
+    }
+    if key_ty.is_some_and(crate::check_type_of_index::key_rides_keyed_kernel) {
+        let key = crate::ssa_lower_index_any_key::lower_any_key(ctx, index);
+        let v = ctx.f.append_inst(
+            ctx.cur_block,
+            InstKind::Call(ctx.intrinsics.any_index_get_keyed, vec![obj_op, key]),
+            Type::Any,
+            None,
+        );
+        ctx.emit_throw_check(None);
+        ctx.owned_member_reads.insert(eid);
+        if ctx.expr_transfers_ownership(index) {
+            ctx.emit_drop_value(key, Type::Any);
+        }
+        return Operand::Value(v);
+    }
     let v = crate::ssa_lower_index_any_key::AnyNumericKey::lower(ctx, index).emit_get(ctx, obj_op);
     ctx.emit_throw_check(None);
     ctx.owned_member_reads.insert(eid);

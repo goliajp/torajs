@@ -74,6 +74,13 @@ impl<'a> Parser<'a> {
                 }
             }
             let init = self.parse_expr()?;
+            // a LexicalBinding: the initializer is a NamedEvaluation,
+            // recorded before `desugar_using` wraps it in the add call
+            self.name_anonymous_class_expr(&name, init);
+            self.ast
+                .field_init_names
+                .entry(init)
+                .or_insert_with(|| name.clone());
             decls.push(Stmt::UsingDecl {
                 name,
                 type_ann,

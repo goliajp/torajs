@@ -116,15 +116,6 @@ impl<'a> LowerCtx<'a> {
                 drops.push((copy, exp));
                 continue;
             }
-            // an `any` value into a function parameter passes as it is,
-            // its `undefined` as the slot's undefined cell
-            if let Some(exp @ Type::Closure(_)) = expected
-                && actual == Type::Any
-            {
-                let v = crate::ssa_lower_assign_slot_fit::any_into_undefable_closure(self, exp, a);
-                out.push(v);
-                continue;
-            }
             // The shared contract decides; this lane only owns the
             // bookkeeping. Beyond the sig's arity there is no
             // parameter to reach, so nothing converts.
@@ -144,6 +135,16 @@ impl<'a> LowerCtx<'a> {
                 // and three higher-order call stations patched the
                 // I64 → F64 half back in on their own side before
                 // handing their argv here; they no longer need to.
+                // an `any` value into a pointer parameter (a function
+                // slot, an element of a `(Map | undefined)[]` held
+                // boxed) passes as it is, its `undefined` and `null` as
+                // the slot's own spellings
+                ArgConv::AnyToPtr => {
+                    let exp = expected.expect("a conversion has a parameter");
+                    out.push(crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(
+                        self, exp, a,
+                    ));
+                }
                 ArgConv::ToF64 => out.push(self.coerce_to_f64(a)),
                 ArgConv::ToI64 => out.push(self.coerce_to_i64(a)),
                 ArgConv::BoxAny => {

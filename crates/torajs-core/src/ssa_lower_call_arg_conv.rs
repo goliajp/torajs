@@ -55,6 +55,10 @@ pub(crate) enum ArgConv {
     /// A bare function pointer into a closure parameter: the function's
     /// value is its canonical cell, built from its forwarder shell.
     FnSigToClosure,
+    /// Out of the Any lane into a pointer slot that spells `undefined`
+    /// with a cell: a cell's box is its pointer, the `null` box the
+    /// null pointer and the `undefined` box the slot's undefined cell.
+    AnyToPtr,
 }
 
 /// The contract. `expected` is the parameter's type, `actual` the
@@ -75,6 +79,12 @@ pub(crate) fn arg_conv(expected: Type, actual: Type) -> ArgConv {
         (Type::Bool, Type::Any) => ArgConv::AnyToBool,
         (Type::Str, Type::Any) => ArgConv::AnyToStr,
         (Type::BigInt, Type::Any) => ArgConv::AnyToBigInt,
+        (e, Type::Any)
+            if e != Type::Substr
+                && crate::ssa_lower_binop_null_undef::undef_cell_sym(e).is_some() =>
+        {
+            ArgConv::AnyToPtr
+        }
         (Type::F64, Type::I64 | Type::Bool) => ArgConv::ToF64,
         (Type::I64, Type::F64 | Type::Bool) => ArgConv::ToI64,
         (Type::Closure(_), Type::FnSig(_)) => ArgConv::FnSigToClosure,
@@ -173,9 +183,9 @@ pub(crate) fn emit_arg_conv(
     // `(F | undefined)[]`), or one off a synthetic edge, passes as it is
     if matches!(expected, Type::Closure(_))
         && actual == Type::Any
-        && (synthetic_edge || crate::ssa_lower_assign_slot_fit::undefined_admitted(ctx, arg))
+        && (synthetic_edge || crate::ssa_lower_assign_slot_fit::nullish_admitted(ctx, arg))
     {
-        return crate::ssa_lower_assign_slot_fit::any_into_undefable_closure(ctx, expected, op);
+        return crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, expected, op);
     }
     if !synthetic_edge
         && let Some(v) = ctx.checked_cast(
@@ -223,6 +233,9 @@ pub(crate) fn emit_arg_conv(
             owned.push((cell, ctx.operand_ty(&cell)));
             cell
         }
+        ArgConv::AnyToPtr => {
+            crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, expected, op)
+        }
     }
 }
 
@@ -260,6 +273,16 @@ mod tests {
         assert_eq!(arg_conv(Type::Bool, Type::Any), ArgConv::AnyToBool);
         assert_eq!(arg_conv(Type::Str, Type::Any), ArgConv::AnyToStr);
         assert_eq!(arg_conv(Type::BigInt, Type::Any), ArgConv::AnyToBigInt);
+    }
+
+    #[test]
+    fn an_any_value_meets_a_pointer_slot_through_its_own_spellings() {
+        let sig = crate::ssa::SigId(0);
+        for t in [Type::Map, Type::Date, Type::Closure(sig), Type::Ptr] {
+            assert_eq!(arg_conv(t, Type::Any), ArgConv::AnyToPtr);
+        }
+        assert_eq!(arg_conv(Type::Substr, Type::Any), ArgConv::None);
+        assert_eq!(arg_conv(Type::Map, Type::Map), ArgConv::None);
     }
 
     #[test]

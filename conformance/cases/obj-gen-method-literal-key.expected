@@ -1,0 +1,9 @@
+str key 1,2
+1 10
+16 16
+am comp as key 2.5
+1|16|str key|am|comp|as key|2.5
+am 5
+comp 7
+as 8
+2.5 9

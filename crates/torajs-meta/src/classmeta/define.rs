@@ -232,10 +232,8 @@ unsafe fn fn_name_of_key(key: *const u8) -> *mut u8 {
 /// keys evaluate to the same property merge into one pair through
 /// the dynobj define kernel's §7.3.9 redefine semantics (each
 /// ComputedPropertyName still evaluated once, in declaration order).
-/// The §17 "get <p>" face name derives from a Str key's bytes; a
-/// Symbol key's face carries an empty name (recorded boundary — the
-/// §10.2.9 "[description]" spelling needs the symbol's description
-/// surface here).
+/// The §10.2.9 "get <p>" face name derives from a Str key's bytes,
+/// or from a Symbol key's `"[<description>]"` spelling.
 ///
 /// # Safety
 /// `key` is a live Str / Symbol cell; exactly one of
@@ -266,12 +264,21 @@ pub unsafe extern "C" fn __torajs_class_computed_accessor_define(
         return;
     }
     unsafe {
-        // Face name from a Str key only — a Symbol key's heap tag
-        // distinguishes it (reflect.rs TAG_STR = 0 vs TAG_SYMBOL).
+        // a Symbol key spells its face as `[<description>]` (empty
+        // without one); the fresh Str lives until the faces copied it
         let key_is_str = heap_type_tag(key as *const c_void) == crate::reflect::TAG_STR;
-        let spelling = crate::str_wtf8::StrWtf8::of(key.cast());
-        // A Symbol key names no face spelling — the prefix alone.
-        let prop: &[u8] = if key_is_str { spelling.as_bytes() } else { b"" };
+        let sym_name = if key_is_str {
+            core::ptr::null_mut()
+        } else {
+            __torajs_symbol_fn_name(key as *const c_void)
+        };
+        let spelling_src = if key_is_str {
+            key
+        } else {
+            sym_name as *const u8
+        };
+        let spelling = crate::str_wtf8::StrWtf8::of(spelling_src.cast());
+        let prop: &[u8] = spelling.as_bytes();
         // Base accessor flags minus the both-faces-present bits; only
         // the face this call carries is marked present, so the define
         // kernel's redefine merge keeps the other face.
@@ -292,6 +299,9 @@ pub unsafe extern "C" fn __torajs_class_computed_accessor_define(
             flags,
             0,
         );
+        if !sym_name.is_null() {
+            __torajs_rc_dec(sym_name as *mut c_void);
+        }
         if is_static != 0 {
             CLASSES_BY_TAG_IMM[tag as usize] = slot as u64;
         } else {
@@ -319,4 +329,5 @@ unsafe extern "C" {
     /// torajs-str — §10.2.9's `"[<description>]"` spelling of a
     /// Symbol property key as a function name (564-01); fresh Str.
     fn __torajs_symbol_fn_name(p: *const c_void) -> *mut u8;
+    fn __torajs_rc_dec(p: *mut c_void);
 }

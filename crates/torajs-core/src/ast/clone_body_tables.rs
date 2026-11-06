@@ -139,6 +139,7 @@ pub(crate) fn migrate(cloner: &mut BodyCloner<'_>) {
     }
     copy_set!(cloner, pairs, stack_array_literals);
     copy_set!(cloner, pairs, paren_optchains);
+    copy_set!(cloner, pairs, paren_target_values);
     copy_set!(cloner, pairs, paren_optchain_calls);
     copy_set!(cloner, pairs, regex_result_props_unread);
     copy_map!(cloner, pairs, regex_exec_record_callees);
