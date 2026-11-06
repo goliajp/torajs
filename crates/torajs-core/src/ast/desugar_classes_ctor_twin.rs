@@ -205,15 +205,16 @@ pub(in crate::ast) fn close_real_parents_over_chain(
 /// bare function pointer no value handed over through `any` is, a slot
 /// of one heap family (`bigint`, `Date`, `Map` ...), which holds no
 /// other kind of value, and a typed rest, collected argument by
-/// argument. The verdict on a slot with no default is the one every
-/// other function reached through `any` is twinned by
-/// (`declares_lossy_slot`); the receiver head carries the class's own
-/// annotation and is the mono adapter's env, not an argv slot.
+/// argument. The verdict on a slot with no default (an optional slot's
+/// `undefined` is none) is the one every other function reached
+/// through `any` is twinned by (`declares_lossy_slot`); the receiver
+/// head carries the class's own annotation and is the mono adapter's
+/// env, not an argv slot.
 pub(super) fn has_lossy_param(ast: &Ast, tables: &TypeAliasTables, params: &[Param]) -> bool {
     use crate::check_monomorph_any_widen::struct_escape::declares_lossy_slot;
     params.iter().any(|p| match p.default {
-        None => declares_lossy_slot(&tables.aliases, &tables.generic_alias_decls, [p]),
-        Some(d) => twin_runs_default(ast, d),
+        Some(d) if !crate::ast::is_absent_default(ast, d) => twin_runs_default(ast, d),
+        _ => declares_lossy_slot(&tables.aliases, &tables.generic_alias_decls, [p]),
     })
 }
 
