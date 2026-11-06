@@ -27,6 +27,7 @@ const GLOBAL: &str = "globalThis";
 pub fn inject_web_globals(ast: &mut Ast) {
     use text_codec::{DECODER, ENCODER};
     let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
+    let mut params_spelled = false;
     let (mut enc, mut dec) = (false, false);
     for e in &ast.exprs {
         let n = match e {
@@ -42,7 +43,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
             inject_crypto::NAME if !matches!(e, Expr::New { .. }) => crypto = true,
             inject_dom_exception::NAME | inject_dom_exception::FACTORY => dom = true,
             url::NAME => url = true,
-            url::PARAMS => params = true,
+            url::PARAMS => (params, params_spelled) = (true, true),
             url::SEARCH_PARAMS if matches!(e, Expr::Member { .. }) => params = true,
             n if n == ENCODER.name || n == ENCODER.hidden => enc = true,
             n if n == DECODER.name || n == DECODER.hidden => dec = true,
@@ -57,7 +58,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
         inject_dom_exception::inject(ast);
     }
     if url || params {
-        url::inject(ast, params);
+        url::inject(ast, params, params_spelled);
     }
     if enc {
         text_codec::inject(ast, &ENCODER);

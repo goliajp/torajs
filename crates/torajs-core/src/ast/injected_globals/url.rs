@@ -16,7 +16,10 @@
 //! - a `URL` handed to a console method prints as the inspect kernel
 //!   lays it out, the way bun prints a `URL`;
 //! - an `init` of `new URLSearchParams(init)` that is not a string
-//!   reads as the serialization of its list ([`super::url_init`]).
+//!   reads as the serialization of its list ([`super::url_init`]), and
+//!   so does one a subclass hands the constructor: the argument of
+//!   its `super(init)`, or of its `new` when its constructor is the
+//!   implicit one, which hands its arguments on unchanged.
 //!
 //! A `URL` or `URLSearchParams` the checker does not see at a print
 //! site (inside another value, in an `any`, an instance of a subclass)
@@ -64,13 +67,14 @@ const HREF_BOX: &str = "__URLHref_of";
 
 /// Run only for a program that spells `URL`, `URLSearchParams` or
 /// `searchParams` (the entry scan of `injected_globals`); `params` says
-/// it spells either of the last two.
+/// it spells either of the last two, `spelled` that it spells
+/// `URLSearchParams`, without which no read of it can be free.
 #[inline(never)]
-pub(super) fn inject(ast: &mut Ast, params: bool) {
+pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
     let url = injectable(ast, NAME);
     let with_params = params
         && unclaimed(ast, PARAMS)
-        && (read_free(ast, PARAMS) || (url && reads_search_params(ast)));
+        && ((spelled && read_free(ast, PARAMS)) || (url && reads_search_params(ast)));
     if !url && !with_params {
         return;
     }
@@ -109,7 +113,9 @@ fn unclaimed(ast: &Ast, name: &str) -> bool {
 }
 
 /// Some `new URLSearchParams(init)` has an `init` that is not a string
-/// literal, which the helper for an `init` of another form may read.
+/// literal, which the helper for an `init` of another form may read, or
+/// the class is read other than by `new` (a subclass's heritage, whose
+/// constructor hands the class an `init` of its own).
 fn constructs_from_non_literal(ast: &Ast) -> bool {
     ast.exprs.iter().any(|e| match e {
         Expr::New {
@@ -117,6 +123,7 @@ fn constructs_from_non_literal(ast: &Ast) -> bool {
         } if class_name == PARAMS => {
             (args.first()).is_some_and(|&a| !matches!(ast.get_expr(a), Expr::String(_)))
         }
+        Expr::Ident(n) => n == PARAMS,
         _ => false,
     })
 }
@@ -189,20 +196,51 @@ pub(crate) fn arg_read(
     {
         return Some(ArgRead::Href);
     }
-    if callee != PARAMS_NEW || i != 0 || !is_injected(ast, PARAMS) {
+    if !init_slot(ast, callee, i) {
         return None;
     }
     super::url_init::form(ast, arg, ty).map(ArgRead::Init)
 }
 
-/// The constructor that takes an `init`.
-pub(crate) const PARAMS_NEW: &str = "__new_URLSearchParams";
+/// Whether the argument `i` of a call of `callee` is the `init` of the
+/// injected `URLSearchParams` constructor: the first of a `new` of it or
+/// of a subclass whose implicit constructor hands its arguments on to
+/// it, or the first after `this` and `new.target` of the `super(...)`
+/// call that reaches it.
+fn init_slot(ast: &Ast, callee: &str, i: usize) -> bool {
+    let class = match i {
+        0 => callee.strip_prefix("__new_"),
+        2 => (callee.strip_prefix("__cm_")).and_then(|c| c.strip_suffix("__ctor")),
+        _ => None,
+    };
+    class.is_some_and(|c| forwards_to_params(ast, c)) && is_injected(ast, PARAMS)
+}
+
+/// The class `class` is `URLSearchParams`, or a subclass of it whose
+/// constructor and every one between them is the implicit one.
+fn forwards_to_params<'a>(ast: &'a Ast, mut class: &'a str) -> bool {
+    for _ in 0..=ast.class_parents.len() {
+        if class == PARAMS {
+            return true;
+        }
+        if !ast.derived_default_ctor_classes.contains(class) {
+            return false;
+        }
+        match ast.class_parents.get(class) {
+            Some(Some(parent)) => class = parent,
+            _ => return false,
+        }
+    }
+    false
+}
 
 /// How the `init` of the injected `URLSearchParams` constructor `callee`
 /// (argument `i`, the expression `arg` of type `ty`) reads when its type
 /// may hold something other than a string: an `any` or a union is
 /// handed to the helper rather than admitted as the string it may not
-/// be.
+/// be. Inlined so a call with no `any` or union argument runs nothing
+/// of it past the type test.
+#[inline]
 pub(crate) fn dynamic_init(
     ast: &Ast,
     callee: &str,
@@ -217,7 +255,7 @@ pub(crate) fn dynamic_init(
         }
         _ => false,
     };
-    if !dynamic || callee != PARAMS_NEW || i != 0 || !is_injected(ast, PARAMS) {
+    if !dynamic || !init_slot(ast, callee, i) {
         return None;
     }
     super::url_init::form(ast, arg, ty).map(ArgRead::Init)
@@ -286,7 +324,7 @@ fn declares_class(ast: &Ast, name: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{href_arg, inject, is_injected, printed};
+    use super::{href_arg, init_slot, inject, is_injected, printed};
     use crate::ast::{Ast, toplevel_binds};
     use crate::check::Type;
     use crate::{lexer, parser};
@@ -298,7 +336,7 @@ mod tests {
         let before = ast.stmts.len();
         let user = ["URL", "URLSearchParams"].map(|n| toplevel_binds(&ast, n));
         let params = src.contains("URLSearchParams") || src.contains("searchParams");
-        inject(&mut ast, params);
+        inject(&mut ast, params, src.contains("URLSearchParams"));
         (
             ast.stmts.len() - before,
             toplevel_binds(&ast, "URL") && !user[0],
@@ -353,7 +391,7 @@ mod tests {
     fn only_an_init_other_than_a_string_literal_brings_the_init_helper() {
         let helper = |src: &str| {
             let mut ast = parsed(src);
-            inject(&mut ast, true);
+            inject(&mut ast, true, true);
             toplevel_binds(&ast, super::url_init::INIT_FN)
         };
         assert!(!helper("console.log(new URLSearchParams(\"a=b\"));\n"));
@@ -362,6 +400,36 @@ mod tests {
             "const s = \"a=b\";\nconsole.log(new URLSearchParams(s));\n"
         ));
         assert!(helper("console.log(new URLSearchParams({ a: \"b\" }));\n"));
+        // a subclass's constructor hands the class an init of its own
+        assert!(helper(
+            "class Q extends URLSearchParams {}\nconsole.log(new Q(\"a=b\"));\n"
+        ));
+    }
+
+    #[test]
+    fn a_subclass_hands_its_init_on() {
+        let mut ast = parsed("console.log(new URLSearchParams(\"a=b\"));\n");
+        inject(&mut ast, true, true);
+        let parents = [
+            ("Q", "URLSearchParams"),
+            ("Q2", "Q"),
+            ("R", "URLSearchParams"),
+        ];
+        for (c, p) in parents {
+            ast.class_parents.insert(c.into(), Some(p.into()));
+        }
+        (ast.derived_default_ctor_classes).extend(["Q".into(), "Q2".into()]);
+        assert!(init_slot(&ast, "__new_URLSearchParams", 0));
+        assert!(init_slot(&ast, "__new_Q", 0));
+        assert!(init_slot(&ast, "__new_Q2", 0));
+        assert!(!init_slot(&ast, "__new_Q", 1));
+        // `R` declares a constructor of its own, which takes what it says
+        assert!(!init_slot(&ast, "__new_R", 0));
+        assert!(init_slot(&ast, "__cm_URLSearchParams__ctor", 2));
+        assert!(init_slot(&ast, "__cm_Q__ctor", 2));
+        assert!(!init_slot(&ast, "__cm_R__ctor", 2));
+        assert!(!init_slot(&ast, "__cm_URLSearchParams__ctor", 0));
+        assert!(!init_slot(&ast, "__new_Other", 0));
     }
 
     #[test]
@@ -380,7 +448,7 @@ mod tests {
     #[test]
     fn only_the_injected_classes_are_told_apart() {
         let mut ast = parsed("const u = new URL(\"a:b\");\nconsole.log(u.searchParams);\n");
-        inject(&mut ast, true);
+        inject(&mut ast, true, true);
         assert!(is_injected(&ast, "URL"));
         assert!(is_injected(&ast, "URLSearchParams"));
         assert!(!is_injected(&ast, "Other"));
@@ -391,11 +459,11 @@ mod tests {
         assert!(printed(&ast, &Type::ClassRef("URL".into())));
         assert!(!printed(&ast, &Type::ClassRef("URLSearchParams".into())));
         let mut own = parsed("class URL { pathname = \"\"; }\nnew URL().pathname = \"x\";\n");
-        inject(&mut own, false);
+        inject(&mut own, false, false);
         assert!(!is_injected(&own, "URL"));
         // a program that spells the helper's name itself is not told apart
         let mut spelled = parsed("const __URL_href = 1;\nconsole.log(new URL(\"a:b\"));\n");
-        inject(&mut spelled, false);
+        inject(&mut spelled, false, false);
         assert!(!is_injected(&spelled, "URL"));
     }
 }

@@ -48,7 +48,7 @@ pub(super) const INIT_FN: &str = "__URLSearchParams_init";
 /// literal, so no other argument reaches here).
 pub(super) fn form(ast: &Ast, arg: ExprId, ty: &Type) -> Option<Init> {
     match ty {
-        Type::ClassRef(c) if c == super::url::PARAMS => Some(Init::Params),
+        Type::ClassRef(c) if c == super::url::PARAMS && !subclassed(ast) => Some(Init::Params),
         Type::Array(inner) if matches!(&**inner, Type::Array(s) if **s == Type::String) => {
             Some(Init::Pairs)
         }
@@ -61,6 +61,13 @@ pub(super) fn form(ast: &Ast, arg: ExprId, ty: &Type) -> Option<Init> {
         }
         _ => helper(ast).then_some(Init::Dynamic),
     }
+}
+
+/// Some class extends `URLSearchParams`. Its `toString` then dispatches
+/// on the receiver's class, which a call the rewrite makes is not set
+/// up for, so another `URLSearchParams` is handed to the helper too.
+fn subclassed(ast: &Ast) -> bool {
+    (ast.class_parents.values()).any(|p| p.as_deref() == Some(super::url::PARAMS))
 }
 
 /// The program has the helper the injection declares, not one of its

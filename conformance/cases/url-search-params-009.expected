@@ -1,0 +1,10 @@
+a=1&b=2
+b=1&a=2
+a=1&n=5 1 t
+a=p&c=d
+a=s&e=
+true
+x 1
+y 2
+not a pair true
+u=v+w
