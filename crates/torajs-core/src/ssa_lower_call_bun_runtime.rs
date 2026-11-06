@@ -26,7 +26,7 @@
 //!   GC; tr runs the collector synchronously).
 //! - `fetch(url)` — synchronous wire of `__torajs_fetch_sync`, which
 //!   returns the Promise itself: fulfilled with a heap Response*, or
-//!   rejected with a TypeError where the host has no HTTP client.
+//!   rejected with a TypeError when no response came back.
 //! - `<response>.text()` — typed on `Type::Object("Response")`. Loads
 //!   the body Str at offset 16, bumps its rc, wraps in fulfilled
 //!   Promise.
@@ -120,7 +120,7 @@ fn try_lower_bun_cycle_collect(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Optio
 
 /// `fetch(url)` — synchronous wire of `__torajs_fetch_sync`, which
 /// answers the Promise: fulfilled with a heap `Response*`, or rejected
-/// when the host provides no HTTP client.
+/// when no response came back.
 pub(crate) fn lower_fetch(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
     if args.len() != 1 {
         return None;

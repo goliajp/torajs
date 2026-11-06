@@ -14,10 +14,12 @@
 use core::ffi::{CStr, c_char, c_long, c_void};
 use core::sync::atomic::{AtomicPtr, Ordering};
 
-use crate::host::NoHttpClient;
+use crate::host::HttpError;
 
 // <curl/curl.h> values, stable across libcurl 7.x and 8.x
 const CURLE_OK: i32 = 0;
+const CURLE_COULDNT_RESOLVE_HOST: i32 = 6;
+const CURLE_COULDNT_CONNECT: i32 = 7;
 const CURLOPT_URL: i32 = 10002;
 const CURLOPT_WRITEFUNCTION: i32 = 20011;
 const CURLOPT_WRITEDATA: i32 = 10001;
@@ -126,16 +128,16 @@ unsafe extern "C" fn append_body(
     add
 }
 
-/// One GET through libcurl. A missing libcurl answers like a request
-/// that got no response: status 0.
+/// One GET through libcurl. A missing libcurl is a host with no HTTP
+/// client.
 #[inline]
-pub(in crate::host) fn http_get(url: &CStr, body: &mut Vec<u8>) -> Result<i64, NoHttpClient> {
+pub(in crate::host) fn http_get(url: &CStr, body: &mut Vec<u8>) -> Result<i64, HttpError> {
     let Some(curl) = curl_api() else {
-        return Ok(0);
+        return Err(HttpError::NoClient);
     };
     let handle = unsafe { (curl.init)() };
     if handle.is_null() {
-        return Ok(0);
+        return Err(HttpError::Transport);
     }
     let cb: unsafe extern "C" fn(*mut c_void, usize, usize, *mut c_void) -> usize = append_body;
     unsafe {
@@ -158,5 +160,10 @@ pub(in crate::host) fn http_get(url: &CStr, body: &mut Vec<u8>) -> Result<i64, N
         unsafe { (curl.getinfo)(handle, CURLINFO_RESPONSE_CODE, &mut status as *mut c_long) };
     }
     unsafe { (curl.cleanup)(handle) };
-    Ok(status as i64)
+    match rc {
+        CURLE_OK => Ok(status as i64),
+        CURLE_COULDNT_CONNECT => Err(HttpError::ConnectFailed),
+        CURLE_COULDNT_RESOLVE_HOST => Err(HttpError::HostNotFound),
+        _ => Err(HttpError::Transport),
+    }
 }

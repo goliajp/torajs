@@ -7,13 +7,14 @@
 //! ```text
 //! Response (24 bytes)
 //!   +0..7   : universal heap header (refcount + type_tag=9 + flags)
-//!   +8      : status i64 (HTTP code; 0 on transport error)
+//!   +8      : status i64 (HTTP code)
 //!   +16     : body *Str (UTF-8 bytes returned by the server)
 //! ```
 //!
 //! SSA-side `fetch(url)` lowers to `__torajs_fetch_sync(url)`, which
 //! answers the `Promise<Response>`: fulfilled with the Response, or
-//! rejected with a TypeError on a host that provides no HTTP client.
+//! rejected with a TypeError when no response came back (a network
+//! error, or a host that provides no HTTP client).
 //! The user awaits it; `.text()` unwraps `body` (already owned),
 //! `.status` reads the i64 field.
 //!
@@ -27,6 +28,7 @@
 //! - Body returned as a Str (UTF-8 bytes — runtime doesn't validate)
 
 mod native;
+mod network_error;
 mod not_capable;
 
 // ---- Public constants shared with the native impl module ----

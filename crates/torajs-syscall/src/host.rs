@@ -94,15 +94,25 @@ pub fn atomic_wake_one(word: &AtomicU32) {
     os::atomic_wake_one(word)
 }
 
-/// The host has no HTTP client to hand a request to.
+/// Why a request got no HTTP response.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NoHttpClient;
+pub enum HttpError {
+    /// The host has no HTTP client to hand a request to.
+    NoClient,
+    /// No connection to the server could be made.
+    ConnectFailed,
+    /// The host name did not resolve.
+    HostNotFound,
+    /// The exchange failed some other way: TLS, a reset, a timeout, a
+    /// malformed answer.
+    Transport,
+}
 
 /// GET `url` through the host's HTTP client, following redirects, and
-/// append the response body to `body`. `Ok(status)` is the HTTP status,
-/// 0 for a request that got no response.
+/// append the response body to `body`. `Ok(status)` is the HTTP status
+/// of the response that came back.
 #[inline]
-pub fn http_get(url: &CStr, body: &mut Vec<u8>) -> Result<i64, NoHttpClient> {
+pub fn http_get(url: &CStr, body: &mut Vec<u8>) -> Result<i64, HttpError> {
     os::http_get(url, body)
 }
 

@@ -86,10 +86,9 @@ unsafe fn alloc_response(status: i64, body_str_ptr: *mut c_void) -> *mut c_void 
 
 /// `fetch(url)` runtime entrypoint. `url_str_ptr` is a tora `*Str`.
 /// Returns the `Promise<Response>` that `fetch` answers: fulfilled
-/// with a heap `Response*` once the request is done, where a transport
-/// error (DNS / TLS / connection refused / ...) yields `status=0` and
-/// an empty body; rejected with a TypeError when the host has no HTTP
-/// client, the way the Fetch standard's `fetch()` rejects on a
+/// with a heap `Response*` once a response came back; rejected with a
+/// TypeError when none did (DNS, connect, TLS, a host with no HTTP
+/// client ...), the way the Fetch standard's `fetch()` rejects on a
 /// network error.
 ///
 /// # Safety
@@ -99,14 +98,13 @@ unsafe fn alloc_response(status: i64, body_str_ptr: *mut c_void) -> *mut c_void 
 pub unsafe extern "C" fn __torajs_fetch_sync(url_str_ptr: *mut c_void) -> *mut c_void {
     let url = unsafe { str_to_cstring(url_str_ptr) };
     let mut body = Vec::new();
-    let Ok(status) = torajs_syscall::http_get(&url, &mut body) else {
-        unsafe {
-            __torajs_throw_type_error(
-                c"fetch failed: this platform provides no HTTP client".as_ptr(),
-            );
+    let status = match torajs_syscall::http_get(&url, &mut body) {
+        Ok(status) => status,
+        Err(err) => unsafe {
+            __torajs_throw_type_error(crate::network_error::message(err, &url).as_ptr());
             let tag = __torajs_throw_take_tag();
             return __torajs_async_rejected(tag, __torajs_throw_take());
-        }
+        },
     };
     // the bytes as Latin-1 units; past the longest Str, a RangeError
     let body = unsafe { __torajs_str_alloc_latin1(body.as_ptr(), body.len() as i64) };

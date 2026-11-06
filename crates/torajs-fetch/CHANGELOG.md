@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Response: fulfilled with the Response, or rejected with a TypeError
   on a host whose runtime provides no HTTP client (Linux). The libcurl
   calls moved into `torajs-syscall`'s host layer.
+- A network error (refused connection, unresolved host, TLS or
+  transport failure) rejects the Promise with a TypeError instead of
+  fulfilling it with a status-0 Response.
 
 ### Removed
 
