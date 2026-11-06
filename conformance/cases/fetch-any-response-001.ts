@@ -2,12 +2,12 @@
 // one does: status is a number, text() a promise of the body, both read
 // and called through the any lane. A local one-shot server (python3,
 // bound to a free port before the program reads it, gone after three
-// requests or 20 s) answers each request with "hello". A host whose
+// requests or 20 s in all) answers each request with "hello". A host whose
 // runtime has no HTTP client (linux) skips the requests.
 import { execFileSync } from "node:child_process";
 
 const SERVER = [
-  "import os, socket, sys",
+  "import os, signal, socket, sys",
   "s = socket.socket()",
   "s.bind(('127.0.0.1', 0))",
   "s.listen(4)",
@@ -18,7 +18,7 @@ const SERVER = [
   "    fd = os.open(os.devnull, os.O_RDWR)",
   "    for n in (0, 1, 2):",
   "        os.dup2(fd, n)",
-  "    s.settimeout(20)",
+  "    signal.alarm(20)",
   "    for _ in range(3):",
   "        c, _ = s.accept()",
   "        c.recv(65536)",

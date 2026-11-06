@@ -405,9 +405,6 @@ pub(crate) unsafe fn cell_method(
     if let Some(arm) = seam_arm_for_tag(tag) {
         return Some(unsafe { arm(recv, mid, name_str, recv_slot, argv, argc) });
     }
-    if tag == Tag::Response as u16 {
-        return Some(unsafe { crate::member_get_response::response_method(ptr, name_str) });
-    }
     None
 }
 
@@ -443,6 +440,8 @@ fn seam_arm_for_tag(tag: u16) -> Option<SeamArm> {
         {
             seam::__torajs_dispatch_weak_arm
         }
+        // a fetch Response's `text()` (`member_get_response`)
+        x if x == t(Tag::Response) => crate::member_get_response::response_arm,
         _ => return None,
     })
 }
