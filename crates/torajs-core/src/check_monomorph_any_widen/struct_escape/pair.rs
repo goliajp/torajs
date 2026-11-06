@@ -53,12 +53,11 @@ pub(super) fn mint_pair(
             RetFace::Any,
         );
     }
-    // the shell twin forwards its rest as a spread of the elements the
-    // target twin collects: `any` ones, but for a generator's twin,
-    // whose rest keeps its spelling
+    // the shell twin forwards its rest as a spread of the `any`
+    // elements the target twin collects
     let face: Vec<Param> = (params.iter())
         .map(|p| Param {
-            type_ann: if p.is_rest && generator_twin.is_none() {
+            type_ann: if p.is_rest {
                 Some("any[]".to_string())
             } else {
                 p.type_ann.clone()
