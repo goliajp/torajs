@@ -67,3 +67,36 @@ function sep(f: any = () => f) {
   return g() === g;
 }
 console.log("sep", sep());
+function sepTyped(f: () => any = () => f) {
+  var g = f;
+  var f: () => any = () => 5;
+  return g() === g;
+}
+console.log("sep-typed", sepTyped());
+function sepTypedUntypedVar(f: () => any = () => f) {
+  var g = f;
+  var f = () => 5;
+  return [g() === g, f()];
+}
+console.log("sep-typed-untyped-var", sepTypedUntypedVar());
+function typedNoVar(f: () => any = () => f) {
+  return f() === f;
+}
+console.log("typed-no-var", typedNoVar());
+function typedSelfAndLater(f: () => any = () => f, r: () => any = () => f) {
+  var g = f;
+  var f: () => any = () => 6;
+  return [g() === g, r() === g, f()];
+}
+console.log("typed-self-and-later", typedSelfAndLater());
+function typedLater(r: () => any = () => f, f: () => any = () => 3) {
+  var f = () => 4;
+  return [r()(), f()];
+}
+console.log("typed-later", typedLater());
+const arrowTyped = (f: () => any = () => f) => {
+  var g = f;
+  var f: () => any = () => 7;
+  return g() === g;
+};
+console.log("arrow-typed", arrowTyped());

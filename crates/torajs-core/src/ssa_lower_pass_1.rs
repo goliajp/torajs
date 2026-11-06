@@ -251,6 +251,7 @@ pub(crate) fn run(
                     inst_memo,
                 ),
                 ast,
+                name,
                 params,
                 body,
             );

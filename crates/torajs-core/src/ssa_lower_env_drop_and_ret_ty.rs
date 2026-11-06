@@ -1,6 +1,3 @@
-#![allow(dead_code)]
-// mirror ssa_lower.rs — body_has_ident_return_to_global + stmt_has_ident_return live but are not yet wired into effective_ret_ty's mixed-return diagnostic
-
 //! Two small independent helper families extracted from `ssa_lower.rs`
 //! chunk 368.
 //!
@@ -8,12 +5,11 @@
 //!   (T-27 conditional props-dynobj drop + T-15.g.5 Copy-capture
 //!   capture_box_drop + `obj_drop_sized` on the env block). Wired into
 //!   pass 2.5 via a pre-registered FuncId.
-//! - `effective_ret_ty` + `body_has_ident_return_to_global` +
-//!   `stmt_has_ident_return` — decide whether a parsed FnSig return-
+//! - `effective_ret_ty` — decide whether a parsed FnSig return-
 //!   type annotation must be upgraded to a Closure to match the fn's
 //!   actual body (used from `ssa_lower_pass_1` and `ssa_lower_fn`).
 
-use crate::ast::{Ast, Expr, Param, Stmt};
+use crate::ast::{Ast, Param, Stmt};
 use crate::ssa::{self, BinOp as SsaBinOp, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::{CLOSURE_CAP_BASE_OFF, CLOSURE_DROP_FN_OFF, CLOSURE_PROPS_OFF, Intrinsics};
 use crate::ssa_lower_body_returns_closure::body_returns_closure;
@@ -248,92 +244,24 @@ pub(crate) fn emit_env_drop_prologue(
 /// and the Stmt::Return arm in `lower_stmt` wraps each FnSig return
 /// in a synthesized forwarder closure (see `synthesize_forwarder` /
 /// `wrap_fnsig_into_closure_via_forwarder`).
-pub(crate) fn effective_ret_ty(parsed: Type, ast: &Ast, params: &[Param], body: &[Stmt]) -> Type {
+pub(crate) fn effective_ret_ty(
+    parsed: Type,
+    ast: &Ast,
+    name: &str,
+    params: &[Param],
+    body: &[Stmt],
+) -> Type {
     if let Type::FnSig(sig_id) = parsed
         && (body_returns_closure(ast, body)
             // 398-11 — a returned `any` binding is a closure cell
             // whenever it is callable at all (doc on the predicate).
             || crate::ssa_lower_body_returns_closure::body_returns_any_binding(ast, params, body)
-            || crate::ssa_lower_body_returns_closure::body_relays_closure(ast, body))
+            || crate::ssa_lower_body_returns_closure::body_relays_closure(ast, body)
+            || crate::ssa_lower_body_returns_closure::body_returns_cell_capture(
+                ast, name, params, body,
+            ))
     {
         return Type::Closure(sig_id);
     }
     parsed
-}
-
-/// True if any `Stmt::Return(Some(<expr>))` in `body` has an Ident
-/// expression whose name resolves to a FnSig-shaped FnDecl (not a
-/// capturing closure). The set of such "FnSig fns" is every top-level
-/// FnDecl whose first parameter is NOT `__env`. Used to detect the
-/// "mixed FnSig/Closure return" anti-pattern in `effective_ret_ty`:
-/// if the body also returns a capturing arrow (Closure), the two
-/// calling conventions clash and we panic with a clear workaround.
-///
-/// Includes non-capturing lifted closures (`__closure_N` whose lifted
-/// FnDecl skips the __env param) — those produce FnSig at runtime
-/// even though they originated from `(y) => ...` syntax.
-fn body_has_ident_return_to_global(ast: &Ast, body: &[Stmt]) -> bool {
-    let fnsig_fns: std::collections::HashSet<String> = ast
-        .stmts
-        .iter()
-        .filter_map(|s| match s {
-            Stmt::FnDecl { name, params, .. } => {
-                let is_closure = params.first().is_some_and(|p| p.name == "__env");
-                if is_closure { None } else { Some(name.clone()) }
-            }
-            _ => None,
-        })
-        .collect();
-    body.iter()
-        .any(|s| stmt_has_ident_return(ast, s, &fnsig_fns))
-}
-
-fn stmt_has_ident_return(ast: &Ast, s: &Stmt, globals: &std::collections::HashSet<String>) -> bool {
-    match s {
-        Stmt::Return(Some(eid)) => {
-            matches!(ast.get_expr(*eid), Expr::Ident(n) if globals.contains(n))
-        }
-        Stmt::If {
-            then_branch,
-            else_branch,
-            ..
-        } => {
-            stmt_has_ident_return(ast, then_branch, globals)
-                || else_branch
-                    .as_deref()
-                    .is_some_and(|s| stmt_has_ident_return(ast, s, globals))
-        }
-        Stmt::While { body, .. } | Stmt::DoWhile { body, .. } => {
-            stmt_has_ident_return(ast, body, globals)
-        }
-        Stmt::Labeled { body, .. } => stmt_has_ident_return(ast, body, globals),
-        Stmt::For { body, .. } => stmt_has_ident_return(ast, body, globals),
-        Stmt::Block(stmts) | Stmt::Multi(stmts) => {
-            stmts.iter().any(|s| stmt_has_ident_return(ast, s, globals))
-        }
-        Stmt::Switch { cases, default, .. } => {
-            cases.iter().any(|c| {
-                c.body
-                    .iter()
-                    .any(|s| stmt_has_ident_return(ast, s, globals))
-            }) || default
-                .as_ref()
-                .is_some_and(|d| d.iter().any(|s| stmt_has_ident_return(ast, s, globals)))
-        }
-        Stmt::Try {
-            body,
-            catch_body,
-            finally_body,
-            ..
-        } => {
-            body.iter().any(|s| stmt_has_ident_return(ast, s, globals))
-                || catch_body
-                    .iter()
-                    .any(|s| stmt_has_ident_return(ast, s, globals))
-                || finally_body
-                    .as_ref()
-                    .is_some_and(|fb| fb.iter().any(|s| stmt_has_ident_return(ast, s, globals)))
-        }
-        _ => false,
-    }
 }

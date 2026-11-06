@@ -17,6 +17,10 @@ use std::collections::HashSet;
 
 use crate::ast::{Ast, Expr, Stmt};
 
+mod captured;
+
+pub(crate) use captured::body_returns_cell_capture;
+
 /// 398-11 — does the body return an Ident DECLARED `any` (a param or
 /// a local)? The fact this leans on is the one rotation 357's
 /// let-decl lane already ships: an Any box only ever carries the
