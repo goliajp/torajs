@@ -196,6 +196,12 @@ fn lower_named_on(
         let boxed = ctx.box_to_any_from_expr(expr, v);
         return lower_any_dispatch(ctx, boxed, class_name);
     }
+    // an array in a program that can re-parent one may have left
+    // Array.prototype, so its chain answers, not its type
+    if ctx.ast.program_reparents && matches!(actual_ty, Type::Arr(_)) {
+        let boxed = ctx.box_to_any(v);
+        return lower_reparentable_arr(ctx, boxed, class_name);
+    }
     if let Some(r) = try_compile_time_fold(actual_ty, class_name) {
         return Operand::ConstBool(r);
     }
@@ -214,6 +220,27 @@ fn lower_named_on(
         return lower_any_dispatch(ctx, boxed, class_name);
     }
     lower_typed_obj_dispatch(ctx, v, class_name)
+}
+
+/// `Object` walks to %Object.prototype% (a null-prototype array is not
+/// an instance); every other name takes the any lane's walk.
+fn lower_reparentable_arr(ctx: &mut LowerCtx<'_>, v: Operand, class_name: &str) -> Operand {
+    if class_name != "Object" {
+        return lower_any_dispatch(ctx, v, class_name);
+    }
+    let cur_block = ctx.cur_block;
+    let object_proto = torajs_rc::builtin_proto::OBJECT_PROTO_TAG as i64;
+    let r = ctx.f.append_inst(
+        cur_block,
+        InstKind::Call(
+            ctx.intrinsics.instanceof_builtin_proto,
+            vec![v, Operand::ConstI64(object_proto)],
+        ),
+        Type::Bool,
+        None,
+    );
+    ctx.emit_throw_check(None);
+    Operand::Value(r)
 }
 
 fn lower_any_dispatch(ctx: &mut LowerCtx<'_>, v: Operand, class_name: &str) -> Operand {

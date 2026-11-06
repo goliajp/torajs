@@ -63,6 +63,21 @@ unsafe fn struct_user_proto(v: u64) -> Option<Option<*const c_void>> {
     Some(crate::reflect::is_cell_imm(root).then_some(root as *const c_void))
 }
 
+/// `Some(user link)` for a re-parented array — `Some(None)` when that
+/// link is an explicit null — and `None` for every other value.
+unsafe fn arr_user_proto(v: u64) -> Option<Option<*const c_void>> {
+    if !crate::reflect::is_cell_imm(v)
+        || unsafe { heap_type_tag_local(v as *const c_void) } != crate::reflect::TAG_ARR
+    {
+        return None;
+    }
+    match unsafe { crate::reflect_proto_arr::arr_user_proto_borrowed(v as *const c_void) } {
+        0 => None,
+        crate::reflect::VALUE_NULL_IMM => Some(None),
+        p => Some(Some(p as *const c_void)),
+    }
+}
+
 /// Content equality of two live key cells, by WTF-8 spelling — a
 /// Symbol key (never yielded by for-in, but recorded as a shadow)
 /// matches only itself.
@@ -172,16 +187,26 @@ pub unsafe extern "C" fn __torajs_anyv_forin_keys(v: u64) -> *mut c_void {
         return out;
     }
     let reparented = unsafe { struct_user_proto(v) };
-    if !is_dynobj_imm(v) && reparented.is_none() {
+    let arr_link = unsafe { arr_user_proto(v) };
+    if !is_dynobj_imm(v) && reparented.is_none() && arr_link.is_none() {
         return out;
     }
     let mut out = out as *mut u8;
     // The visited set borrows key cells — every level stays live
     // through the receiver's chain references for the whole call.
     let mut visited: Vec<*mut c_void> = Vec::new();
-    let mut level = match reparented {
-        Some(link) => link,
-        None => unsafe {
+    // every array level's own keys (owned), each of which shadows the
+    // deeper levels; the visited set borrows their cells until the end
+    let mut arr_owns: Vec<*mut c_void> = Vec::new();
+    let mut level = match (reparented, arr_link) {
+        (Some(link), _) => link,
+        (None, Some(link)) => {
+            if !unsafe { visit_arr_own(v, &mut visited, &mut arr_owns) } {
+                return out as *mut c_void;
+            }
+            link
+        }
+        (None, None) => unsafe {
             out = forin_visit_dynobj(v as *const c_void, false, &mut visited, out);
             user_proto_cell_borrowed(v as *const c_void)
         },
@@ -212,8 +237,53 @@ pub unsafe extern "C" fn __torajs_anyv_forin_keys(v: u64) -> *mut c_void {
                     None => break,
                 }
             }
+            crate::reflect::TAG_ARR => {
+                // an array level yields its own enumerable keys, then
+                // goes on only when it was re-parented itself
+                let keys = unsafe { __torajs_anyv_own_keys(cell as u64, 0) };
+                out = unsafe { append_unvisited(keys, &visited, out) };
+                unsafe { __torajs_value_drop_heap(keys) };
+                if !unsafe { visit_arr_own(cell as u64, &mut visited, &mut arr_owns) } {
+                    break;
+                }
+                match unsafe { arr_user_proto(cell as u64) } {
+                    Some(link) => level = link,
+                    None => break,
+                }
+            }
             _ => break,
         }
     }
+    for keys in arr_owns {
+        unsafe { __torajs_value_drop_heap(keys) };
+    }
     out as *mut c_void
+}
+
+/// Record every own key of the array `v` (enumerable or not) into the
+/// visited set; the owned key array goes into `owns` so the borrowed
+/// cells outlive the walk. False when the own walk came back NULL.
+unsafe fn visit_arr_own(
+    v: u64,
+    visited: &mut Vec<*mut c_void>,
+    owns: &mut Vec<*mut c_void>,
+) -> bool {
+    let keys = unsafe { __torajs_anyv_own_keys(v, 1) };
+    if keys.is_null() {
+        return false;
+    }
+    let len = unsafe { (keys.cast::<u8>().add(ARR_LEN_OFF) as *const u64).read() };
+    let data = unsafe {
+        keys.cast::<u8>()
+            .add(ARR_DATA_PTR_OFF)
+            .cast::<*mut u64>()
+            .read()
+    };
+    if !data.is_null() {
+        for i in 0..len {
+            visited.push(unsafe { data.add(i as usize).read() } as *mut c_void);
+        }
+    }
+    owns.push(keys);
+    true
 }
