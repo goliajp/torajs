@@ -26,3 +26,10 @@ console.log(String(P));
 console.log(p);
 const pa: any = p;
 console.log(pa as any);
+// a class expression's own name is not the alias inside its body
+const C = class P {
+  static m() {
+    return new P();
+  }
+};
+console.log(C.m() instanceof C);

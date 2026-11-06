@@ -149,34 +149,24 @@ pub(super) fn construct_directly(ast: &mut Ast, class: &str) {
 /// class declared as `class`, as for the module's own binding: the
 /// alias holds the class and nothing else, while a `new` through a
 /// value takes the construct channel, whose twin of the class's factory
-/// makes instances that do not wear the class's tag. An alias bound
-/// again anywhere keeps its `new`, which may name the other binding.
+/// makes instances that do not wear the class's tag. Only a `new` the
+/// alias's top-level binding reaches is rewritten: one inside a scope
+/// that binds the name again (a parameter, a local, a named class
+/// expression's own name) is left as written.
 pub(super) fn construct_aliases_directly(ast: &mut Ast, global: &str, class: &str) {
     let mut aliases: Vec<String> = Vec::new();
     collect_aliases(ast, &ast.stmts, hidden_of(global), &mut aliases);
-    if aliases.is_empty() {
-        return;
-    }
-    let mut bound: std::collections::HashMap<String, u32> = Default::default();
-    crate::ast::hoist_gen_fn_exprs_names::each_binding(ast, &mut |n, _| {
-        *bound.entry(n.to_string()).or_default() += 1;
-    });
-    // the import the alias landed for stays behind and names it too
-    for s in &ast.stmts {
-        if let Stmt::ImportDecl { named, .. } = s {
-            for (name, local) in named {
-                if let Some(n) = bound.get_mut(local.as_deref().unwrap_or(name)) {
-                    *n = n.saturating_sub(1);
-                }
+    for alias in aliases {
+        let top: Vec<&Stmt> = ast.stmts.iter().collect();
+        let Some(sites) = crate::ast::free_vars_write::unbound_sites(ast, &top, &alias) else {
+            continue;
+        };
+        for site in sites {
+            if let Expr::New { class_name, .. } = &mut ast.exprs[site.0 as usize]
+                && *class_name == alias
+            {
+                *class_name = class.to_string();
             }
-        }
-    }
-    aliases.retain(|a| bound.get(a) == Some(&1));
-    for e in &mut ast.exprs {
-        if let Expr::New { class_name, .. } = e
-            && aliases.contains(class_name)
-        {
-            *class_name = class.to_string();
         }
     }
 }
@@ -281,6 +271,14 @@ mod tests {
         let src = "const P = __URLSearchParams;\nfunction f(P: any) {\n  return new P();\n}\n\
                    console.log(f(P));\n";
         assert!(news(&injected(src)).iter().any(|n| n == "P"));
+        // so may a named class expression's own name inside its body,
+        // while a `new` outside it still names the class
+        let src = "const P = __URLSearchParams;\nconst C = class P {\n  \
+                   static m() {\n    return new P();\n  }\n};\n\
+                   console.log(C.m() instanceof C, new P(\"a=1\"));\n";
+        let made = news(&injected(src));
+        assert_eq!(made.iter().filter(|n| *n == "P").count(), 1, "{made:?}");
+        assert!(made.iter().any(|n| n == super::PARAMS), "{made:?}");
     }
 
     #[test]
