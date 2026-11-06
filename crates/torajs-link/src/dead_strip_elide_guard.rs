@@ -225,11 +225,11 @@ pub(crate) fn guard_live(reach: &ReachResult<'_>, idx: &GuardIndex<'_>, g: usize
                     for name in ignore {
                         name_positions(m, name, &mut at);
                     }
-                    m.sects.iter().enumerate().any(|(si, s)| {
+                    m.sections().enumerate().any(|(si, s)| {
                         let sect = (si + 1) as u8;
                         s.is_text
                             && (s.all_live
-                                || s.atoms.iter().zip(&s.live).any(|(&atom, &l)| {
+                                || s.atoms.iter().zip(s.live).any(|(&atom, &l)| {
                                     l && !(at.iter().any(|&(n, v)| n == sect && covers(atom, v))
                                         && atom_all_named(m, sect, atom, ignore))
                                 }))
@@ -249,7 +249,7 @@ pub(crate) fn guard_live(reach: &ReachResult<'_>, idx: &GuardIndex<'_>, g: usize
 
 /// Is the text atom covering `start` in section `sect` of `m` live?
 fn row_live(m: &MemberReach<'_>, sect: u8, start: u64) -> bool {
-    let Some(s) = (sect as usize).checked_sub(1).and_then(|i| m.sects.get(i)) else {
+    let Some(s) = (sect as usize).checked_sub(1).and_then(|i| m.sect(i)) else {
         return false;
     };
     let i = s.atoms.partition_point(|&(a, _)| a <= start);
@@ -365,7 +365,7 @@ mod tests {
     fn member(rows: &[(&str, u64)], live: [bool; 2]) -> MemberReach<'static> {
         let mut m = text_reach(0, 16, rows);
         assert_eq!(m.sects[0].atoms.len(), 2);
-        m.sects[0].live = live.to_vec();
+        m.live_mut(0).unwrap().copy_from_slice(&live);
         m
     }
 
@@ -530,7 +530,7 @@ mod tests {
         let mut m = text_reach(0x4000, 0x1000, &rows);
         m.member_name = crate::macho::read::archive::MemberName::new("rc.o");
         assert_eq!(m.sects[0].atoms.len(), 2);
-        m.sects[0].live = vec![false, true];
+        m.live_mut(0).unwrap().copy_from_slice(&[false, true]);
         let closure: Vec<Spelled> = vec!["___torajs_closure_props_attach".into()];
         let obj: Vec<Spelled> = vec!["___torajs_obj_props_attach".into()];
         let all: Vec<Spelled> = names.iter().map(|&s| s.into()).collect();
@@ -566,7 +566,7 @@ mod tests {
         let mut m = text_reach(0, 16, &[("w", 0), ("w", 8)]);
         m.member_name = crate::macho::read::archive::MemberName::new("x.o");
         assert_eq!(m.sects[0].atoms.len(), 2);
-        m.sects[0].live = vec![true, false];
+        m.live_mut(0).unwrap().copy_from_slice(&[true, false]);
         let reach = ReachResult {
             members: [((0, 0), m)].into_iter().collect(),
             unresolved: Default::default(),
@@ -605,9 +605,9 @@ mod tests {
         };
         let reach_with = |live: bool| {
             let mut m = build_member_reach(&member).unwrap();
-            let text = m.sects.iter_mut().find(|s| s.is_text).unwrap();
-            assert_eq!(text.atoms.len(), 1);
-            text.live[0] = live;
+            let text = m.sects.iter().position(|s| s.is_text).unwrap();
+            assert_eq!(m.sects[text].atoms.len(), 1);
+            m.live_mut(text).unwrap()[0] = live;
             ReachResult {
                 members: [((0, 0), m)].into_iter().collect(),
                 unresolved: Default::default(),
