@@ -131,8 +131,9 @@ export function inherits(ctor: any, superCtor: any): void {
   Object.setPrototypeOf(ctor.prototype, superCtor.prototype);
 }
 
-// the deprecation codes already warned about, so each warns once
-const __warned: Set<string> = new Set();
+// the deprecation codes already warned about, so each warns once; made
+// by the first deprecated call that warns
+let __warned: Set<string> | null = null;
 
 export function deprecate(fn: any, msg: string, code?: string): any {
   __check_function(fn, "fn");
@@ -140,8 +141,13 @@ export function deprecate(fn: any, msg: string, code?: string): any {
   function deprecated(this: any, ...args: any[]): any {
     if (!warned) {
       warned = true;
-      if (code === undefined || !__warned.has(code)) {
-        if (code !== undefined) __warned.add(code);
+      let seen = __warned;
+      if (seen === null) {
+        seen = new Set();
+        __warned = seen;
+      }
+      if (code === undefined || !seen.has(code)) {
+        if (code !== undefined) seen.add(code);
         const text = (code !== undefined ? "[" + code + "] " : "") + "DeprecationWarning: " + msg + "\n";
         queueMicrotask(() => process.stderr.write(text));
       }

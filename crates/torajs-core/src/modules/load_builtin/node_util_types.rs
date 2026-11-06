@@ -2,7 +2,7 @@
 //! value is of a built-in kind, judged by its internal slots rather
 //! than its prototype chain or toStringTag.
 
-pub(super) const SRC: &str = r#"import { functionKind } from "node:internal/util/inspect";
+pub(super) const SRC: &str = r#"import { functionKind } from "node:internal/util/fn_kind";
 // `util.types`: whether a value is of a built-in kind, judged by its
 // internal slots (a prototype method that rejects any other receiver),
 // not by its prototype chain or its toStringTag
@@ -23,14 +23,26 @@ function __is_obj(v: unknown): boolean {
   return (typeof v === "object" && v !== null) || typeof v === "function";
 }
 
-const __typed_tag: any = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag);
-const __buffer_length: any = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength");
-const __shared: any = (globalThis as any).SharedArrayBuffer;
-const __shared_length: any =
-  typeof __shared === "function" ? Object.getOwnPropertyDescriptor(__shared.prototype, "byteLength") : undefined;
+// the accessors the checks borrow, looked up when a check first runs:
+// a program importing a check that borrows none never looks them up
+let __looked_up = false;
+let __typed_tag: any = undefined;
+let __buffer_length: any = undefined;
+// `undefined` where the host has no SharedArrayBuffer
+let __shared_length: any = undefined;
+function __look_up(): void {
+  if (__looked_up) return;
+  __typed_tag = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag);
+  __buffer_length = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength");
+  const shared: any = (globalThis as any).SharedArrayBuffer;
+  if (typeof shared === "function") __shared_length = Object.getOwnPropertyDescriptor(shared.prototype, "byteLength");
+  // set last: a lookup that throws throws again on the next check
+  __looked_up = true;
+}
 
 function __typed_kind(v: unknown): string | undefined {
   if (!__is_obj(v)) return undefined;
+  __look_up();
   return __typed_tag.get.call(v);
 }
 
@@ -67,9 +79,11 @@ export function isNativeError(v: any): boolean {
   return Error.isError(v);
 }
 export function isArrayBuffer(v: any): boolean {
+  __look_up();
   return __is_obj(v) && __brand(() => __buffer_length.get.call(v));
 }
 export function isSharedArrayBuffer(v: any): boolean {
+  __look_up();
   return __shared_length !== undefined && __is_obj(v) && __brand(() => __shared_length.get.call(v));
 }
 export function isAnyArrayBuffer(v: any): boolean {
