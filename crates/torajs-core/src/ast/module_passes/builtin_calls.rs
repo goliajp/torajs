@@ -39,7 +39,6 @@
 //! own meaning.
 
 use super::super::{Ast, Expr, ExprId, Stmt, foreign_ref_sites};
-use crate::modules::TestDecls;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -59,7 +58,7 @@ pub fn lower_builtin_wrapper_calls(
     ast: &mut Ast,
     builtin_exprs: &[Range<usize>],
     builtin_decls: &HashSet<String>,
-    test_decls: &TestDecls,
+    test_decls: &crate::modules::TestDecls,
 ) {
     // a program that imports no built-in module skips the whole rewrite
     if builtin_exprs.is_empty() {
@@ -73,7 +72,7 @@ fn lower_imported(
     ast: &mut Ast,
     builtin_exprs: &[Range<usize>],
     builtin_decls: &HashSet<String>,
-    test_decls: &TestDecls,
+    test_decls: &crate::modules::TestDecls,
 ) {
     let aliases = aliases::inline(ast, builtin_exprs);
     let lowered = lower_wrapper_calls(ast, builtin_exprs);
@@ -90,9 +89,7 @@ fn lower_imported(
         self_hosted::route_self_hosted(ast);
     }
     // the mock module only `test` imports, when no code can reach it
-    if !test_decls.mock.is_empty() {
-        test_mock::drop_unreachable_mock(ast, builtin_exprs, test_decls);
-    }
+    test_mock::drop_unreachable_mock(ast, builtin_exprs, test_decls);
     // reachability reads the references every rewrite above left
     unread::drop_unreached(ast, builtin_exprs, builtin_decls);
 }

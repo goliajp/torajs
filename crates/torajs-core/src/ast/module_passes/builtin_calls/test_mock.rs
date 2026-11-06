@@ -5,10 +5,10 @@
 //! only ways to a tracker, and a program reaches one only through a
 //! value `test` hands it: one of the module's exports, or the context a
 //! test's function or a hook is called with. Each of those the program
-//! may only call, or read a member other than `mock` off and call that;
+//! may only call, or read one of [`EXPORT_MEMBERS`] off and call that;
 //! a function literal it hands such a call takes the context the same
-//! way: it reads members off its first parameter, other than `mock`,
-//! and calls the context's `test` the same way again. Then no code
+//! way: it reads only `name` off its first parameter, or calls the
+//! context's `test` directly the same way again. Then no code
 //! holds one of those values: none reads a tracker by name, by a
 //! computed key, or by enumerating, copying or printing the value, all
 //! of which need the value. The mock module's declarations go, and so
@@ -30,12 +30,34 @@ use crate::modules::TestDecls;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
+/// The members of an export a program may read and call without
+/// reaching a tracker: each one runs or declares a test or a hook.
+/// Any other (`mock`, `bind`, `valueOf`, `hasOwnProperty`, ...) may hand
+/// the value or a tracker on, or tell whether the tracker is there.
+const EXPORT_MEMBERS: [&str; 11] = [
+    "skip",
+    "todo",
+    "only",
+    "test",
+    "it",
+    "describe",
+    "suite",
+    "before",
+    "after",
+    "beforeEach",
+    "afterEach",
+];
+
 /// Drop what the module doc says goes when no code can reach a tracker.
 pub(super) fn drop_unreachable_mock(
     ast: &mut Ast,
     builtin_exprs: &[Range<usize>],
     decls: &TestDecls,
 ) {
+    // a program whose walk landed no mock module
+    if decls.mock.is_empty() {
+        return;
+    }
     let mut mock = mock_names(ast, decls);
     let trackers = trackers(ast, decls, &mock);
     if reaches_tracker(ast, builtin_exprs, decls, &trackers) {
@@ -245,15 +267,14 @@ impl Uses {
     }
 
     /// Whether the value at `e` is only called, directly or through
-    /// members other than `mock`, with arguments that cannot hand the
-    /// context on.
+    /// [`EXPORT_MEMBERS`], with arguments that cannot hand the context on.
     fn called_through(&self, ast: &Ast, mut e: ExprId) -> bool {
         loop {
             if let Some(&call) = self.call_of.get(&e) {
                 return self.args_hold_nothing(ast, call);
             }
             match self.member(ast, e) {
-                Some((m, name)) if name != "mock" => e = m,
+                Some((m, name)) if EXPORT_MEMBERS.contains(&name) => e = m,
                 _ => return false,
             }
         }
@@ -296,8 +317,8 @@ impl Uses {
         }
     }
 
-    /// Whether a function literal reads only members other than `mock`
-    /// off its first parameter, calling `test` as [`Self::called_through`]
+    /// Whether a function literal reads only `name` off its first
+    /// parameter, or calls its `test` directly as [`Self::called_through`]
     /// asks of an export.
     fn takes_context(&self, ast: &Ast, params: &[Param], body: &[Stmt]) -> bool {
         // a function taking no parameter still reads the context there
@@ -322,7 +343,7 @@ impl Uses {
                         Some((m, "test")) => {
                             (self.call_of.get(&m)).is_some_and(|c| self.args_hold_nothing(ast, *c))
                         }
-                        Some((_, name)) => name != "mock",
+                        Some((_, name)) => name == "name",
                         None => false,
                     }
             })
@@ -375,6 +396,15 @@ mod tests {
             "import { test } from \"node:test\";\ntest(\"a\", (t) => t.test(\"b\", (u) => u.mock));\n",
             "import { test } from \"node:test\";\ntest(\"a\", function () { return arguments[0].mock; });\n",
             "import * as nt from \"node:test\";\nconst x = nt;\nconsole.log(x);\n",
+            "import { test } from \"node:test\";\ntest.bind(null)(\"a\", (t) => t.mock.fn());\n",
+            "import { test } from \"node:test\";\ntest(\"a\", (t) => t.valueOf().mock.fn());\n",
+            "import { test } from \"node:test\";\ntest(\"a\", (t) => t.valueOf().test(\"b\", (u) => u.mock));\n",
+            "import { test } from \"node:test\";\ntest(\"a\", (t) => console.log(t.hasOwnProperty(\"mock\")));\n",
+            "import { test } from \"node:test\";\nconsole.log(test.hasOwnProperty(\"mock\"));\n",
+            "import { test } from \"node:test\";\ntest(\"a\", (t) => console.log(t.propertyIsEnumerable(\"mock\")));\n",
+            // the entry's exports are read only by importing it
+            "export { mock } from \"node:test\";\nimport * as me from \"./main.ts\";\nme.mock.fn();\n",
+            "export * from \"node:test\";\nimport { mock } from \"./main.ts\";\nmock.fn();\n",
         ];
         for (i, src) in cases.iter().enumerate() {
             assert!(keeps_mock(&format!("way{i}"), src), "{src}");
