@@ -1,0 +1,9 @@
+string postfix: true 5
+string prefix: true 5
+number: true 5
+bigint: true 5n
+valueOf
+object: true
+local: true true
+block: true 1
+outer let: 1

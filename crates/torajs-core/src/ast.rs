@@ -413,7 +413,7 @@ pub use goal_triage::{
 };
 pub use hof_len_shrink::{HofLenShrinks, collect_hof_len_shrinks};
 pub use hoist_gen_fn_exprs::hoist_gen_fn_exprs;
-pub(crate) use hoist_gen_fn_exprs_self_write::rewrite_self_name_writes;
+pub(crate) use hoist_gen_fn_exprs_self_write::rewrite_const_loop_writes;
 pub(crate) use implicit_generics_infer::{
     AstExprsView, binds_to_params, infer_expr_ann_with, infer_return_ann, infer_return_ann_seeded,
 };

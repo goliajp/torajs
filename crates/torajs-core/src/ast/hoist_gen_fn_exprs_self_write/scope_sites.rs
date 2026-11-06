@@ -288,7 +288,7 @@ fn collect_class(ast: &Ast, s: &Stmt, sn: &str, out: &mut Vec<Site>, expr: ExprC
     }
 }
 
-fn collect_expr(ast: &Ast, eid: ExprId, sn: &str, out: &mut Vec<Site>) {
+pub(super) fn collect_expr(ast: &Ast, eid: ExprId, sn: &str, out: &mut Vec<Site>) {
     match ast.get_expr(eid) {
         Expr::Assign { target, value } if is_sn(ast, *target, sn) => out.push(Site {
             eid,

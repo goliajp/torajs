@@ -82,3 +82,33 @@ fn an_update_through_a_view_tsc_refuses_as_a_conversion_is_accepted() {
     // is, and steps `k` to 6
     accepted("let k: string = \"5\";\n(k as number)++;\nconsole.log(k);\n");
 }
+
+#[test]
+fn an_update_of_a_const_is_its_runtime_throw() {
+    // the const-write pass rewrites the update in place, at the
+    // declaring level too, to ToNumeric of the binding, then the throw
+    let updates_left = |src: &str| {
+        let tokens = crate::lexer::tokenize(src).expect(src);
+        let mut ast = crate::parser::parse(src, &tokens).expect(src);
+        crate::ast::rewrite_const_writes_in_functions(&mut ast);
+        (ast.exprs.iter())
+            .filter(|e| matches!(e, crate::ast::Expr::PostIncr { .. }))
+            .count()
+    };
+    assert_eq!(updates_left("const k: string = \"5\";\n(k as any)++;\n"), 0);
+    assert_eq!(updates_left("const k = 5;\n--k;\n"), 0);
+    assert_eq!(updates_left("const k = 5n;\nk++;\n"), 0);
+    assert_eq!(
+        updates_left("function g(): void { const k = \"5\"; ++(k as any); }\n"),
+        0
+    );
+    // a `for` / `for`-of head's own binding, one name or two
+    assert_eq!(updates_left("for (const k of [5]) { (k as any)++; }\n"), 0);
+    assert_eq!(updates_left("for (const k = 5; ; ) { k++; break; }\n"), 0);
+    assert_eq!(
+        updates_left("for (const k = 5, j = 6; ; ) { k++; --j; break; }\n"),
+        0
+    );
+    // a block's own binding shadows the outer `let`
+    assert_eq!(updates_left("let k = 0;\n{ const k = 1; k++; }\nk++;\n"), 1);
+}

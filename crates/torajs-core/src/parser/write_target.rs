@@ -24,8 +24,8 @@
 //! a property or an element given a value that does not fit the field's
 //! or the element's type (a typed field or element slot has no lane
 //! that holds a value of another type), and the same update of a
-//! property, an element, a parameter or a `const` whose type is not
-//! numeric.
+//! property, an element or a parameter whose type is not numeric. The
+//! same update of a `const` is ToNumeric, then the TypeError.
 
 use super::*;
 
