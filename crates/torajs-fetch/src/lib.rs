@@ -89,8 +89,11 @@ pub unsafe extern "C" fn __torajs_value_drop_heap(_p: *mut core::ffi::c_void) {
 /// precondition.
 #[cfg(test)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_promise_alloc_fulfilled_heap(_v: i64) -> *mut core::ffi::c_void {
-    panic!("torajs-fetch test stub: __torajs_promise_alloc_fulfilled_heap");
+pub unsafe extern "C" fn __torajs_promise_alloc_fulfilled_heap_repr(
+    _v: i64,
+    _repr: i64,
+) -> *mut core::ffi::c_void {
+    panic!("torajs-fetch test stub: __torajs_promise_alloc_fulfilled_heap_repr");
 }
 
 /// # Safety

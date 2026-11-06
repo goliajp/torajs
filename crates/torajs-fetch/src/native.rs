@@ -9,6 +9,7 @@
 use core::ffi::{c_char, c_void};
 use std::ffi::CString;
 use torajs_abi::HeapHeader;
+use torajs_abi::promise::REPR_HEAP;
 
 use crate::{RESPONSE_BODY_OFF, RESPONSE_SIZE, RESPONSE_STATUS_OFF, TAG_RESPONSE};
 
@@ -16,7 +17,7 @@ unsafe extern "C" {
     fn __torajs_str_alloc_latin1(src: *const u8, len: i64) -> *mut u8;
     fn __torajs_rc_dec(p: *mut c_void) -> i32;
     fn __torajs_value_drop_heap(p: *mut c_void);
-    fn __torajs_promise_alloc_fulfilled_heap(value: i64) -> *mut c_void;
+    fn __torajs_promise_alloc_fulfilled_heap_repr(value: i64, repr: i64) -> *mut c_void;
     fn __torajs_async_rejected(tag: i64, value: i64) -> *mut c_void;
     fn __torajs_throw_type_error(msg: *const c_char);
     fn __torajs_throw_take_tag() -> i64;
@@ -110,7 +111,8 @@ pub unsafe extern "C" fn __torajs_fetch_sync(url_str_ptr: *mut c_void) -> *mut c
     // the bytes as Latin-1 units; past the longest Str, a RangeError
     let body = unsafe { __torajs_str_alloc_latin1(body.as_ptr(), body.len() as i64) };
     let response = unsafe { alloc_response(status, body as *mut c_void) };
-    unsafe { __torajs_promise_alloc_fulfilled_heap(response as i64) }
+    // stamped, so a handler that takes `any` knows how to box it
+    unsafe { __torajs_promise_alloc_fulfilled_heap_repr(response as i64, REPR_HEAP as i64) }
 }
 
 /// Drop hook — called from torajs-value-drop's
