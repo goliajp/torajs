@@ -332,21 +332,60 @@ __torajs_url_params_inspect_install();
 /// The helper for an `init` whose list its type does not tell
 /// ([`super::url_init`]): converts it as WebIDL converts the
 /// constructor's union of a sequence of pairs, a record and a string,
-/// and answers the string with the same list. Another
-/// `URLSearchParams` is a sequence like any other: the `for` reads its
-/// `@@iterator` once and its `toString` is never read. The helper
-/// reads no method of an `any` as a value (by a computed key, by a
-/// method's name, through a prototype or by `call`): such a read links
-/// the dynamic dispatch of every class into the program, one more
-/// 16 KB page whether or not the helper is called. So a record's
-/// members come from `Object.entries`, and whether the object is a
-/// sequence is asked with `in` rather than by reading its
-/// `@@iterator`; an object whose `@@iterator` is present but undefined
-/// throws iterating rather than reading as a record, and a proxy's
-/// `has` trap runs for the `in`. A symbol has no string conversion (§7.1.17), so
-/// one as the init, a member value, a pair element or an enumerable
-/// own key throws.
+/// and answers the string with the same list. An object is a sequence
+/// when GetMethod finds an `@@iterator` that is neither undefined nor
+/// null, and that one read is the method its pairs are iterated with
+/// (CreateSequenceFromIterable), so another `URLSearchParams` is a
+/// sequence like any other and its `toString` is never read. Each pair
+/// is a sequence of strings converted the same way, element by element
+/// as each is read, and CreateSequenceFromIterable closes neither
+/// iterator when a conversion throws. Any other
+/// object is a record: its own keys are asked for once, and each
+/// enumerable one is converted, read and its value converted before
+/// the next key is looked at. A symbol has no string conversion
+/// (§7.1.17), so one as the init, a member value, a pair element or an
+/// enumerable own key throws. Reading a method of an `any` as a value
+/// links the dynamic dispatch of every class into a program that has
+/// this helper, whether or not the helper is called.
 pub(super) const INIT_FN_SRC: &str = r#"
+function __URLSearchParams_iter(obj: any, method: any): any {
+  const iter: any = Reflect.apply(method, obj, []);
+  if ((typeof iter !== "object" || iter === null) && typeof iter !== "function") {
+    throw new TypeError("Result of the Symbol.iterator method is not an object");
+  }
+  return iter;
+}
+function __URLSearchParams_step(iter: any, next: any): any {
+  const step: any = Reflect.apply(next, iter, []);
+  if ((typeof step !== "object" || step === null) && typeof step !== "function") {
+    throw new TypeError("Iterator result is not an object");
+  }
+  return step;
+}
+function __URLSearchParams_pair(pair: any): string[] {
+  if ((typeof pair !== "object" || pair === null) && typeof pair !== "function") {
+    throw new TypeError("Each query pair must be an iterable [name, value] tuple");
+  }
+  const method: any = pair[Symbol.iterator];
+  if (typeof method !== "function") {
+    throw new TypeError("Each query pair must be an iterable [name, value] tuple");
+  }
+  const iter: any = __URLSearchParams_iter(pair, method);
+  const next: any = iter.next;
+  const strs: string[] = [];
+  while (true) {
+    const step: any = __URLSearchParams_step(iter, next);
+    if (step.done) {
+      break;
+    }
+    const s: any = step.value;
+    if (typeof s === "symbol") {
+      throw new TypeError("Cannot convert a Symbol value to a string");
+    }
+    strs.push(String(s));
+  }
+  return strs;
+}
 function __URLSearchParams_init(init: any): string {
   if (init === undefined) {
     return "";
@@ -359,20 +398,20 @@ function __URLSearchParams_init(init: any): string {
   }
   const names: string[] = [];
   const values: string[] = [];
-  if (Symbol.iterator in init) {
+  const method: any = init[Symbol.iterator];
+  if (method !== undefined && method !== null) {
+    if (typeof method !== "function") {
+      throw new TypeError("Symbol.iterator is not a function");
+    }
+    const iter: any = __URLSearchParams_iter(init, method);
+    const next: any = iter.next;
     const pairs: string[][] = [];
-    for (const pair of init) {
-      if ((typeof pair !== "object" || pair === null) && typeof pair !== "function") {
-        throw new TypeError("Each query pair must be an iterable [name, value] tuple");
+    while (true) {
+      const step: any = __URLSearchParams_step(iter, next);
+      if (step.done) {
+        break;
       }
-      const strs: string[] = [];
-      for (const s of pair) {
-        if (typeof s === "symbol") {
-          throw new TypeError("Cannot convert a Symbol value to a string");
-        }
-        strs.push(String(s));
-      }
-      pairs.push(strs);
+      pairs.push(__URLSearchParams_pair(step.value));
     }
     for (let i = 0; i < pairs.length; i++) {
       if (pairs[i].length !== 2) {
@@ -382,20 +421,36 @@ function __URLSearchParams_init(init: any): string {
       values.push(pairs[i][1]);
     }
   } else {
-    const entries: any[] = Object.entries(init);
-    for (let i = 0; i < entries.length; i++) {
-      const value: any = entries[i][1];
+    const keys: any[] = Reflect.ownKeys(init);
+    let rewrote = false;
+    for (let i = 0; i < keys.length; i++) {
+      const key: any = keys[i];
+      const desc: any = Object.getOwnPropertyDescriptor(init, key);
+      if (desc === undefined || !desc.enumerable) {
+        continue;
+      }
+      if (typeof key === "symbol") {
+        throw new TypeError("Cannot convert a Symbol value to a string");
+      }
+      const raw = String(key);
+      const name = raw.toWellFormed();
+      if (name !== raw) {
+        rewrote = true;
+      }
+      const value: any = init[key];
       if (typeof value === "symbol") {
         throw new TypeError("Cannot convert a Symbol value to a string");
       }
-      names.push(String(entries[i][0]));
-      values.push(String(value));
-    }
-    const keys: any[] = Object.getOwnPropertySymbols(init);
-    for (let i = 0; i < keys.length; i++) {
-      const desc: any = Object.getOwnPropertyDescriptor(init, keys[i]);
-      if (desc !== undefined && desc.enumerable) {
-        throw new TypeError("Cannot convert a Symbol value to a string");
+      const str = String(value);
+      // own keys are distinct, so two names can meet only once some
+      // key's lone surrogate was replaced; the name keeps its first
+      // place and takes the last value
+      const at = rewrote ? names.indexOf(name) : -1;
+      if (at < 0) {
+        names.push(name);
+        values.push(str);
+      } else {
+        values[at] = str;
       }
     }
   }
