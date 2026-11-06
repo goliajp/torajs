@@ -274,6 +274,7 @@ mod proxy_call;
 mod proxy_callable;
 mod proxy_define;
 mod proxy_descriptor;
+mod proxy_entries;
 mod proxy_get_prop;
 mod proxy_invariant;
 mod proxy_key;

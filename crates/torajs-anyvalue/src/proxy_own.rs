@@ -35,17 +35,25 @@ const KIND_CHAIN_HEAP: u64 = torajs_abi::ARR_KIND_HEAP as u64;
 /// dynobj / arr bucket tag for a heap payload.
 const ANY_HEAP_TAG: u64 = torajs_abi::AnySlotTag::Heap as u64;
 
+/// §10.5.5 through the published table ([`crate::proxy_entries`]).
+///
+/// # Safety
+/// As [`get_own_descriptor_body`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_proxy_get_own_descriptor(
+    recv: AnyValue,
+    key: *const c_void,
+) -> AnyValue {
+    unsafe { (crate::proxy_entries::kernels().get_own_descriptor)(recv, key) }
+}
+
 /// §10.5.5 [[GetOwnProperty]] — the `getOwnPropertyDescriptor` trap
 /// or the target's own descriptor. Answers an OWNED descriptor
 /// object, or `undefined` for an absent property.
 ///
 /// # Safety
 /// `recv` is a live Proxy AnyValue; `key` a live Str or Symbol cell.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_proxy_get_own_descriptor(
-    recv: AnyValue,
-    key: *const c_void,
-) -> AnyValue {
+pub(crate) unsafe fn get_own_descriptor_body(recv: AnyValue, key: *const c_void) -> AnyValue {
     unsafe {
         let Ok(__s) = live_slots(as_void_ptr(recv)) else {
             return VALUE_UNDEFINED;

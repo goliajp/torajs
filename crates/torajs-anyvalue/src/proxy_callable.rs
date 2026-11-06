@@ -54,13 +54,26 @@ unsafe fn args_array(argv: *const u64, argc: i64) -> *mut u8 {
     }
 }
 
+/// §10.5.12 through the published table ([`crate::proxy_entries`]).
+///
+/// # Safety
+/// As [`apply_body`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_proxy_apply(
+    recv: AnyValue,
+    this_arg: AnyValue,
+    argv: *const u64,
+    argc: i64,
+) -> AnyValue {
+    unsafe { (crate::proxy_entries::kernels().apply)(recv, this_arg, argv, argc) }
+}
+
 /// §10.5.12 — `p(args…)` / `p.call(this, args…)`. Answers OWNED.
 ///
 /// # Safety
 /// `recv` is a live Proxy AnyValue; `argv` points at `argc` slots
 /// alive across the call.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_proxy_apply(
+pub(crate) unsafe fn apply_body(
     recv: AnyValue,
     this_arg: AnyValue,
     argv: *const u64,
@@ -115,13 +128,26 @@ pub unsafe extern "C" fn __torajs_proxy_construct(
     unsafe { construct_proxy(recv, argv, argc, recv) }
 }
 
+/// §10.5.13 through the published table ([`crate::proxy_entries`]).
+///
+/// # Safety
+/// As [`construct_body`].
+pub(crate) unsafe fn construct_proxy(
+    recv: AnyValue,
+    argv: *const u64,
+    argc: i64,
+    new_target: AnyValue,
+) -> AnyValue {
+    unsafe { (crate::proxy_entries::kernels().construct)(recv, argv, argc, new_target) }
+}
+
 /// §10.5.13 with an explicit newTarget — the trap receives it, and a
 /// trap-less forward hands it to `target.[[Construct]]`.
 ///
 /// # Safety
 /// `recv` is a live Proxy AnyValue; `new_target` a live constructor;
 /// `argv` holds `argc` live AnyValues.
-pub(crate) unsafe fn construct_proxy(
+pub(crate) unsafe fn construct_body(
     recv: AnyValue,
     argv: *const u64,
     argc: i64,
@@ -222,12 +248,25 @@ unsafe fn header_flags(v: AnyValue) -> u16 {
 // and listed the closure shapes only, so `new Proxy(class C {}, {})`
 // recorded itself non-callable and `typeof` answered "object".
 
+/// The `apply` spelling through the published table
+/// ([`crate::proxy_entries`]).
+///
+/// # Safety
+/// As [`apply_with_list_body`].
+pub(crate) unsafe fn apply_with_list(
+    recv: AnyValue,
+    this_arg: AnyValue,
+    list: AnyValue,
+) -> AnyValue {
+    unsafe { (crate::proxy_entries::kernels().apply_with_list)(recv, this_arg, list) }
+}
+
 /// §20.2.3.3 CreateListFromArrayLike then [[Call]] — the `apply`
 /// spelling's argument list arrives as a value, not as a window.
 ///
 /// # Safety
 /// `recv` is a live Proxy AnyValue; `list` a valid AnyValue.
-pub(crate) unsafe fn apply_with_list(
+pub(crate) unsafe fn apply_with_list_body(
     recv: AnyValue,
     this_arg: AnyValue,
     list: AnyValue,
