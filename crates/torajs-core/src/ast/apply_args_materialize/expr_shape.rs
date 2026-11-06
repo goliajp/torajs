@@ -28,11 +28,11 @@ use crate::ast::{Param, free_vars};
 /// [`super::splice_guards`]). Any other capture stays on the
 /// call-site pad: a top-level FnDecl passes no captured names, so its
 /// IIFE default reading a top-level `let` (`_ = (() => { cc++; })()`)
-/// runs at the top-level call site. A LATER-param capture also stays
-/// on the pad — its param may itself convert to a body `let` declared
-/// after this guard, and the capture passes owe no forward-reference
-/// story. Unknown shapes answer false — keeping today's behavior is
-/// always safe.
+/// runs at the top-level call site. A LATER-param capture is in `prior`
+/// only when that param keeps its name in the body ([`closure_params`]);
+/// a typed one may convert to a body `var` declared after this guard,
+/// so it stays on the pad. Unknown shapes answer false — keeping
+/// today's behavior is always safe.
 ///
 /// An assignment default (`n += 1`, `count++` — the t262
 /// dflt-params-arg-val templates) is admitted on every lane: in a
@@ -57,6 +57,24 @@ pub(super) fn body_safe_default(
         other if composite(other) => expr_children(ast, e).into_iter().all(rec),
         _ => false,
     }
+}
+
+/// The parameters a closure in the default of `params[pi]` may capture
+/// once the default runs in the body: every prior one, and a later one
+/// that keeps its own name there (an unannotated or `any` slot, never
+/// renamed to a typed local). §10.2.11 puts all of them in the one
+/// parameter environment, so `(f = () => b, b = 7)` closes over the
+/// parameter `b`, which the pad at the call site could not reach; a
+/// call before `b` is bound keeps its dead zone (`later_tdz`). Only the
+/// prior ones when `later` is false.
+pub(super) fn closure_params(params: &[Param], pi: usize, later: bool) -> Vec<String> {
+    let keeps_name = |q: &&Param| later && q.type_ann.as_deref().is_none_or(|a| a.trim() == "any");
+    let after = params[pi + 1..].iter().filter(keeps_name);
+    params[..pi]
+        .iter()
+        .chain(after)
+        .map(|q| q.name.clone())
+        .collect()
 }
 
 /// The shapes whose parts alone decide: an operator, a member or index

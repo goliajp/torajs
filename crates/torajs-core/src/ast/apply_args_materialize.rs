@@ -78,19 +78,21 @@ mod ctor_relay;
 mod expr_shape;
 mod fn_value;
 mod guards;
+mod later_tdz;
 mod nested;
 mod param_scope;
 mod thunk;
 mod value_entry;
 
 pub(crate) use fn_value::materialize_declared_fn_value;
+use guards::build_guards_and_pads;
 pub(crate) use guards::guard_widened_defaults;
 pub(super) use guards::{build_default_guard, splice_guards};
 pub use param_scope::split_param_scope;
 pub(crate) use value_entry::{VALUE_ENTRY, value_entry_target};
 
 pub(crate) use expr_shape::composite;
-use expr_shape::{body_safe_default, reads_arguments, refs_prior_param};
+use expr_shape::{body_safe_default, closure_params, reads_arguments, refs_prior_param};
 
 /// Shared per-param conversion gate: a body-safe default on an
 /// `any` / unannotated param. Literal defaults convert too —
@@ -180,50 +182,6 @@ enum Conv {
     Relay,
 }
 
-/// Param patch entries: `(param index, pad ExprId, TypedNarrow
-/// carrier name)`.
-type ParamPads = Vec<(usize, ExprId, Option<String>)>;
-
-/// Build one fn's guard block and param patch list from its sorted
-/// conversion plan. Guards run in PARAM ORDER with each TypedNarrow
-/// param's `var` immediately after its guard, so a later default
-/// reading an earlier param (`(x: number = 1, y: number = x)`) sees
-/// the NARROWED typed local, per §9.2 ordering; a body `var` of the
-/// same name redeclares it and starts from its value (§10.2.11).
-fn build_guards_and_pads(
-    ast: &mut Ast,
-    conv: Vec<(usize, String, Conv)>,
-) -> (Vec<Stmt>, ParamPads) {
-    let mut guards: Vec<Stmt> = Vec::new();
-    let mut pads: ParamPads = Vec::new();
-    for (pi, name, kind) in conv {
-        let pad_undef = ast.add_expr(Expr::Ident("undefined".into()));
-        match kind {
-            Conv::Any(d) => {
-                guards.push(build_default_guard(ast, &name, d));
-                pads.push((pi, pad_undef, None));
-            }
-            Conv::TypedNarrow(d, ann) => {
-                let carrier = format!("__dflt_{name}");
-                guards.push(build_default_guard(ast, &carrier, d));
-                let init = ast.add_expr(Expr::Ident(carrier.clone()));
-                guards.push(Stmt::LetDecl {
-                    mutable: true,
-                    name,
-                    type_ann: Some(ann),
-                    init,
-                    is_var: true,
-                });
-                pads.push((pi, pad_undef, Some(carrier)));
-            }
-            // the carrier spelling of the param's own name keeps it
-            // and widens the slot to `any`
-            Conv::Relay => pads.push((pi, pad_undef, Some(name))),
-        }
-    }
-    (guards, pads)
-}
-
 /// Apply one patch list to a params slice (shared FnDecl / ArrowFn
 /// mutate tail). The param's default becomes the undefined literal —
 /// arity bookkeeping and the pad table stay live, the padded value is
@@ -292,7 +250,7 @@ pub fn materialize_expr_defaults(ast: &mut Ast) {
     }
     ctor_relay::relay_factory_params(ast, &mut sites);
     let arrow_plans: Vec<_> = (0..ast.exprs.len())
-        .map(|ei| (ei, fn_value::fn_value_conv(ast, ei, &global_fns)))
+        .map(|ei| (ei, fn_value::fn_value_conv(ast, ei, &global_fns, true)))
         .filter(|(_, conv)| !conv.is_empty())
         .collect();
     // Phase B — mutate the FnDecls (guard/pad construction shared
@@ -306,11 +264,16 @@ pub fn materialize_expr_defaults(ast: &mut Ast) {
     for (si, mut conv) in by_stmt {
         conv.sort_by_key(|(pi, _, _)| *pi);
         let own_args = conv_reads_arguments(ast, &conv);
-        let (guards, pads) = build_guards_and_pads(ast, conv);
-        let at = match &ast.stmts[si] {
-            Stmt::FnDecl { name, body, .. } => ctor_relay::guard_offset(ast, name, body),
-            _ => 0,
+        let (at, keep) = match &ast.stmts[si] {
+            Stmt::FnDecl {
+                name, params, body, ..
+            } => (
+                ctor_relay::guard_offset(ast, name, body),
+                later_tdz::keep_names(params),
+            ),
+            _ => (0, Vec::new()),
         };
+        let (guards, pads) = build_guards_and_pads(ast, conv, &keep);
         let Stmt::FnDecl { params, body, .. } = &mut ast.stmts[si] else {
             unreachable!()
         };
@@ -377,7 +340,7 @@ fn collect_fn_conv(
     // that moved has to move too (§10.2.11 order)
     let mut moved = false;
     for (pi, p) in params.iter().enumerate() {
-        let mut prior: Vec<String> = params[..pi].iter().map(|q| q.name.clone()).collect();
+        let mut prior = closure_params(params, pi, true);
         if flagged {
             prior.push(flag.to_string());
         }
