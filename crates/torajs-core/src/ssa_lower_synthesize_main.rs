@@ -73,6 +73,7 @@ pub(crate) fn synthesize_main(
     let mut scans = crate::ssa_lower_ctx_state::ModuleScans::of(env.ast, env.expr_types);
     scans.frame_result_reprs = frame_result_reprs;
     scans.receiver_rerouted = outer.receiver_rerouted.clone();
+    scans.process_end = (env.fn_table.get(crate::modules::load_builtin::PROCESS_END)).copied();
     let holds = {
         let target = MainTarget {
             f: &mut f,
@@ -178,6 +179,7 @@ fn drain_and_exit(ctx: &mut LowerCtx<'_>, exit_code: Option<FuncId>) {
     // partially-torn-down world — rotation 348.) The same
     // checkpoint runs FinalizationRegistry cleanup jobs, whose
     // throw is uncaught like any top-level one.
+    let drain = crate::ssa_lower_main_exit::begin_drain(ctx);
     ctx.f.append_void(
         ctx.cur_block,
         InstKind::Call(ctx.intrinsics.host_jobs_drain, vec![]),
@@ -197,6 +199,14 @@ fn drain_and_exit(ctx: &mut LowerCtx<'_>, exit_code: Option<FuncId>) {
         }
         None => crate::ssa_lower_main_exit::emit_exit_code(ctx),
     };
+    // the `exit` listeners run while the heap is whole; the end leaves
+    // the process itself unless a listener throws
+    if let (Some(head), Some(end)) = (drain, ctx.scans.process_end) {
+        let code = crate::ssa::Operand::Value(exit_code);
+        crate::ssa_lower_main_exit::emit_before_exit(ctx, head, code.clone());
+        crate::ssa_lower_main_exit::emit_process_end(ctx, end, code);
+        ctx.emit_throw_check(None);
+    }
     crate::ssa_lower_teardown::emit_main_teardown(ctx);
     crate::ssa_lower_main_exit::emit_exit(ctx, exit_code);
 }

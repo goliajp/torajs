@@ -200,6 +200,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId) {
         ctx.f.set_term(cb, Terminator::Br(handler.blk));
     } else if ctx.is_main_fn && !ctx.suspend_body {
         crate::ssa_lower_for_of_teardown::emit_closes_from(ctx, 0, true);
+        crate::ssa_lower_main_exit::emit_uncaught_end(ctx);
         crate::ssa_lower_teardown::emit_local_drops(ctx);
         crate::ssa_lower_main_exit::emit_uncaught_exit(ctx);
     } else {

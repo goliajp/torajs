@@ -38,6 +38,7 @@ members = [
     "crates/torajs-process",
     "crates/torajs-os",
     "crates/torajs-child-process",
+    "crates/torajs-process-ext",
     "crates/torajs-panic",
     "crates/torajs-panic-runtime",
     "crates/torajs-value-drop",

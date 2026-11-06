@@ -54,6 +54,12 @@ mod node_util_types;
 pub(crate) const RESERVED_FS: &str = "__torajs_fs";
 pub(crate) const RESERVED_FS_PROMISES: &str = "__torajs_fs_promises";
 pub(crate) const RESERVED_PROCESS: &str = "__torajs_process";
+/// The injected `process` object's end, which the lowering calls where
+/// the program leaves (`inject_process`'s `ext` part declares it).
+pub(crate) const PROCESS_END: &str = "__torajs_process_end";
+/// Its `beforeExit` emit, which the lowering calls once the job queue
+/// is empty.
+pub(crate) const PROCESS_BEFORE_EXIT: &str = "__torajs_process_before_exit";
 
 /// The namespace ident `name` reads: a reserved spelling answers its
 /// program-visible one. The `os` and `child_process` modules' kernels

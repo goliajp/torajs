@@ -20,7 +20,7 @@
 
 use crate::ssa::id_hash::HashMap;
 
-use crate::ssa::{FuncId, IPred, InstKind, Module, Operand, Terminator, Type};
+use crate::ssa::{BlockId, FuncId, IPred, InstKind, Module, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 const MAIN_EXIT_CODE_SYM: &str = "__torajs_main_exit_code";
@@ -94,6 +94,86 @@ pub(crate) fn emit_uncaught_exit(ctx: &mut LowerCtx) {
     ctx.f.append_void(cb, InstKind::Call(fid, vec![]));
     ctx.f
         .set_term(cb, Terminator::Ret(Some(Operand::ConstI32(1))));
+}
+
+/// A throw that escaped `main`, in a program with the injected
+/// `process` object's end: report it and leave through that end, so the
+/// `exit` listeners run with 1. Emitted before the top-level locals drop,
+/// as a listener may read them; the plain exit after the drops is
+/// reached only when a listener throws.
+pub(crate) fn emit_uncaught_end(ctx: &mut LowerCtx) {
+    let Some(end) = ctx.scans.process_end else {
+        return;
+    };
+    let report = ctx.fn_table[crate::ssa_lower_call_class_synth::procx::UNCAUGHT_REPORT];
+    ctx.f
+        .append_void(ctx.cur_block, InstKind::Call(report, vec![]));
+    emit_process_end(ctx, end, Operand::ConstI32(1));
+}
+
+/// Ahead of the queue drain at the program's end, in a program with the
+/// injected `process` object's end: a block of its own to come back to.
+/// `None` for every other program.
+pub(crate) fn begin_drain(ctx: &mut LowerCtx) -> Option<BlockId> {
+    ctx.scans.process_end?;
+    let head = ctx.f.add_block();
+    let cb = ctx.cur_block;
+    ctx.f.set_term(cb, Terminator::Br(head));
+    ctx.cur_block = head;
+    Some(head)
+}
+
+/// After the drain begun at `head` and the run's exit code `code`: when
+/// the run has not failed, emit `beforeExit`
+/// (`load_builtin::PROCESS_BEFORE_EXIT`), and drain again while a
+/// listener queued a job, as Node runs its loop again.
+pub(crate) fn emit_before_exit(ctx: &mut LowerCtx, head: BlockId, code: Operand) {
+    let before = ctx.fn_table[crate::modules::load_builtin::PROCESS_BEFORE_EXIT];
+    let pending = ctx.fn_table[crate::ssa_lower_call_class_synth::procx::JOBS_PENDING];
+    let (emit, done) = (ctx.f.add_block(), ctx.f.add_block());
+    let ok = InstKind::ICmp(IPred::Eq, code, Operand::ConstI32(0));
+    let ok = ctx.f.append_inst(ctx.cur_block, ok, Type::Bool, None);
+    let cb = ctx.cur_block;
+    ctx.f.set_term(cb, cond_br(ok, emit, done));
+    ctx.cur_block = emit;
+    ctx.f.append_void(emit, InstKind::Call(before, vec![]));
+    ctx.emit_throw_check(None);
+    let cb = ctx.cur_block;
+    let n = ctx
+        .f
+        .append_inst(cb, InstKind::Call(pending, vec![]), Type::I64, None);
+    let more = InstKind::ICmp(IPred::Ne, Operand::Value(n), Operand::ConstI64(0));
+    let more = ctx.f.append_inst(cb, more, Type::Bool, None);
+    ctx.f.set_term(cb, cond_br(more, head, done));
+    ctx.cur_block = done;
+}
+
+fn cond_br(cond: ValueId, then_blk: BlockId, else_blk: BlockId) -> Terminator {
+    let cond = Operand::Value(cond);
+    Terminator::CondBr {
+        cond,
+        then_blk,
+        else_blk,
+    }
+}
+
+/// Call the end `end` with the exit code `code`, an I32, widened to the
+/// width the end's one `number` parameter took.
+pub(crate) fn emit_process_end(ctx: &mut LowerCtx, end: FuncId, code: Operand) {
+    let sig = ctx.fn_sig_ids[&end];
+    let param = ctx.fn_sigs[sig.0 as usize].0[0].clone();
+    let cb = ctx.cur_block;
+    let wide = ctx
+        .f
+        .append_inst(cb, InstKind::ZExtI32ToI64(code), Type::I64, None);
+    let arg = match param {
+        Type::F64 => {
+            let f = InstKind::SiToFp(Operand::Value(wide));
+            Operand::Value(ctx.f.append_inst(cb, f, Type::F64, None))
+        }
+        _ => Operand::Value(wide),
+    };
+    ctx.f.append_void(cb, InstKind::Call(end, vec![arg]));
 }
 
 /// r505 (A12) — release the class object / prototype cells at exit

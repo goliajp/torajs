@@ -66,6 +66,7 @@ impl LowerCtx<'_> {
             }
             // §7.4.9: every for-of the throw leaves closes on its way out
             crate::ssa_lower_for_of_teardown::emit_closes_from(self, 0, true);
+            crate::ssa_lower_main_exit::emit_uncaught_end(self);
             crate::ssa_lower_teardown::emit_local_drops(self);
             crate::ssa_lower_main_exit::emit_uncaught_exit(self);
         } else {

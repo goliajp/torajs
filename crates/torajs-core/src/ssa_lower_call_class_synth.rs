@@ -50,6 +50,7 @@ mod class_ref;
 pub(crate) mod crypto;
 pub(crate) mod os;
 pub(crate) mod process_env;
+pub(crate) mod procx;
 pub(crate) mod url;
 pub(crate) mod util_types;
 // r682 file-size split — the two `arguments`-object synthesis calls
@@ -142,6 +143,7 @@ pub(crate) fn try_lower(
         n @ (crypto::RANDOM_FILL | crypto::RANDOM_UUID) => crypto::try_lower(ctx, n, args),
         process_env::ENV_PAIRS => process_env::try_lower(ctx, args),
         n @ (os::TEXT | os::NUMBER) => os::try_lower(ctx, n, args),
+        n @ (procx::TEXT | procx::NUMBER) => procx::try_lower(ctx, n, args),
         n @ (child_process::RUN | child_process::UTF8) => child_process::try_lower(ctx, n, args),
         util_types::IS_PROMISE => util_types::try_lower(ctx, args),
         n @ (url::PARSE | url::PART | url::INSPECT | url::INSTALL) => url::try_lower(ctx, n, args),

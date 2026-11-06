@@ -65,6 +65,7 @@ torajs-abort = { path = "../torajs-abort" }
 torajs-fnname = { path = "../torajs-fnname" }
 torajs-os = { path = "../torajs-os" }
 torajs-child-process = { path = "../torajs-child-process" }
+torajs-process-ext = { path = "../torajs-process-ext" }
 torajs-anyvalue-own = { path = "../torajs-anyvalue-own" }
 torajs-regexp-lane = { path = "../torajs-regexp-lane" }
 torajs-regexp-protocol = { path = "../torajs-regexp-protocol" }
