@@ -51,8 +51,13 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     // stripped, so a run copies, relocates and signs only what the
     // program reaches; runtime member symbols are not written (crash
     // triage builds with `tr build --no-strip`)
-    let cfg =
-        build_link_config::<MachO, Arm64>(MachO, &ssa_module, TORAJS_RUNTIME_IMAGE, true, true);
+    let cfg = build_link_config::<MachO, Arm64>(
+        MachO::ARM64,
+        &ssa_module,
+        TORAJS_RUNTIME_IMAGE,
+        true,
+        true,
+    );
 
     let bytes = match MachO::link_for_exit(cfg) {
         Ok(b) => b,

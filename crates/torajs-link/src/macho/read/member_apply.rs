@@ -1,18 +1,11 @@
-//! Member-internal reloc patcher — S7-C5b.
-//!
-//! Pairs with `member_reloc::parse_member_text_relocs` (S7-C5a) —
-//! takes a member's reloc entries plus the final-link sym table and
-//! patches each affected instruction word / 8-byte data slot in
-//! place against a mutable copy of the member's `__text` payload.
-//!
-//! The patcher mirrors `resolve::apply_relocs` for user functions
-//! but operates on archive members: the symbol-name resolution path
-//! has to walk the member's own `LC_SYMTAB` + strtab to map
-//! `r_symbolnum → name` first, then look the resolved name up in
-//! the link driver's sym table.
+//! Member-internal reloc patcher: patches each instruction word /
+//! 8-byte data slot a member's `__text` relocs name, in a copy of the
+//! payload, against the final-link sym table. A named target maps
+//! `r_symbolnum → name` through the member's own `LC_SYMTAB` first.
 
 use torajs_macho::{ARM64_RELOC_ADDEND, ARM64_RELOC_UNSIGNED};
 
+use crate::macho::cpu::MachOCpu;
 use crate::macho::read::member_apply_patch::{patch_got_slot_site, patch_reloc_site};
 use crate::macho::read::member_obj::MemberObj;
 use crate::macho::read::member_reloc::{MemberRelocEntry, MemberRelocError};
@@ -94,13 +87,8 @@ pub enum MemberRelocApplyError {
     /// understands.
     UnknownRelocType { r_type: u8, r_address: u32 },
     /// A `GOT_LOAD_PAGEOFF12` reloc landed on something other than
-    /// the 64-bit LDR (imm12) the LDR→ADD relaxation rewrites. The
-    /// blind bit-mask would fabricate a garbage instruction and ship
-    /// it silently — this was a `debug_assert` (invisible in
-    /// release/iter) until rotation 329 hardened it while chasing the
-    /// PC=1 latent bug (which turned out to live elsewhere; every
-    /// observed site is the standard 0xF940 LDR, so this arm firing
-    /// means a codegen pattern this relaxation has never seen).
+    /// the 64-bit LDR (imm12) the LDR→ADD relaxation rewrites: the
+    /// bit-mask would fabricate a garbage instruction.
     GotLoadRelaxNotLdr { insn: u32, r_address: u32 },
     /// A name that must stay behind a GOT slot (see
     /// [`apply_member_relocs_with_got`]) is reached by something other
@@ -142,6 +130,9 @@ pub enum MemberRelocApplyError {
     /// `torajs_obj::write_object` always have one; a missing
     /// load command means the member isn't a torajs-obj output.
     NoSymtab,
+    /// The member's relocs are numbered for a CPU the patcher does not
+    /// read; `cputype` is its header's.
+    UnpatchedCpu { cputype: u32 },
 }
 
 impl From<MemberRelocError> for MemberRelocApplyError {
@@ -199,6 +190,11 @@ pub fn apply_member_relocs_with_got(
     let relocs = obj.text_relocs()?;
     if relocs.is_empty() {
         return Ok(());
+    }
+    // every r_type below is arm64's numbering
+    if obj.cpu() != Some(MachOCpu::Arm64) {
+        let cputype = obj.cputype;
+        return Err(MemberRelocApplyError::UnpatchedCpu { cputype });
     }
     let symtab = obj.symtab()?;
 
@@ -473,6 +469,31 @@ mod tests {
             frame: FrameLayout::leaf_no_spill(),
             exported: false,
         }
+    }
+
+    /// A member's reloc types are read in its CPU's numbering: an x86-64
+    /// member's relocs are refused, not decoded as arm64's.
+    #[test]
+    fn relocs_of_another_cpu_are_not_patched() {
+        let mut obj = write_object(&[foo_calls_bar()]);
+        obj[4..8].copy_from_slice(&torajs_macho::CPU_TYPE_X86_64.to_le_bytes());
+        let archive = build_short_name_archive("a.o", &obj);
+        let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
+        let mut sym_table = SymTable::new();
+        sym_table.insert("_bar".into(), 0x1_0000_8000);
+        let mut bytes = vec![0u8; 8];
+        let err = apply_member_relocs(
+            &mut bytes,
+            &MemberObj::parse(members[0]).unwrap(),
+            0x1_0000_4000,
+            &sym_table,
+            &[],
+            &[],
+        )
+        .unwrap_err();
+        let cputype = torajs_macho::CPU_TYPE_X86_64;
+        assert_eq!(err, MemberRelocApplyError::UnpatchedCpu { cputype });
+        assert_eq!(bytes, [0; 8]);
     }
 
     /// `apply_member_relocs` on a leaf member is a no-op — bytes

@@ -33,9 +33,7 @@ use crate::user_vtables_layout::build_user_vtables_payload;
 /// ad-hoc-codesigned `MH_EXECUTE` byte stream. User-fn + member
 /// relocs both resolve against one effective sym table (caller
 /// externs + every member defined-external + dyld stub vaddrs).
-pub fn link_to_exec_with_archives<F: ObjectFormat>(
-    cfg: &LinkConfig<F>,
-) -> Result<Vec<u8>, ArchiveLayoutError> {
+pub fn link_to_exec_with_archives(cfg: &LinkConfig<MachO>) -> Result<Vec<u8>, ArchiveLayoutError> {
     link(Cow::Borrowed(cfg), Release::Free)
 }
 
@@ -45,9 +43,7 @@ pub fn link_to_exec_with_archives<F: ObjectFormat>(
 /// instead of being freed piece by piece, as clang's driver does with
 /// `-disable-free`. The config is taken so the dead-strip pre-pass
 /// can rewrite it in place instead of copying the parts it keeps.
-pub fn link_to_exec_for_exit<F: ObjectFormat>(
-    cfg: LinkConfig<F>,
-) -> Result<Vec<u8>, ArchiveLayoutError> {
+pub fn link_to_exec_for_exit(cfg: LinkConfig<MachO>) -> Result<Vec<u8>, ArchiveLayoutError> {
     link(Cow::Owned(cfg), Release::AtExit)
 }
 
@@ -57,11 +53,11 @@ enum Release {
     AtExit,
 }
 
-fn link<F: ObjectFormat>(
-    mut cfg: Cow<'_, LinkConfig<F>>,
+fn link(
+    mut cfg: Cow<'_, LinkConfig<MachO>>,
     release: Release,
 ) -> Result<Vec<u8>, ArchiveLayoutError> {
-    check_relocs(MachO.isa(), &cfg.funcs).map_err(ArchiveLayoutError::ForeignReloc)?;
+    check_relocs(cfg.format.isa(), &cfg.funcs).map_err(ArchiveLayoutError::ForeignReloc)?;
     // Read the image once: the dead-strip pre-pass walks it and
     // installs its cuts into it, and layout and emit share it.
     let mut t = PhaseTimer::start(1);
@@ -185,8 +181,8 @@ fn text_rebase_regions(layout: &ArchiveLayout) -> [&[u64]; 4] {
 /// Concatenate header + LCs + __text + __LINKEDIT (nlist, strtab,
 /// codesign blob). Pure byte assembly — layout from `ArchiveLayout`.
 #[allow(clippy::too_many_arguments)] // one payload slice per output region, assembled in order
-fn emit_binary<F>(
-    cfg: &LinkConfig<F>,
+fn emit_binary(
+    cfg: &LinkConfig<MachO>,
     layout: &ArchiveLayout,
     members: &MemberText<'_, '_>,
     resolved: &[crate::resolve::ResolvedFunction],
@@ -198,7 +194,7 @@ fn emit_binary<F>(
 ) -> Result<Vec<u8>, ArchiveLayoutError> {
     let meta = compute_emit_lc_meta(layout);
     let mut buf: Vec<u8> = Vec::with_capacity(layout.total_size as usize);
-    let sect_addrs = write_header_and_load_commands(&mut buf, layout);
+    let sect_addrs = write_header_and_load_commands(&mut buf, layout, cfg.format.cpu);
 
     // The load-command region must END at or before where the layout
     // said `__text` begins. `pad_to` cannot repair an overrun — it
@@ -407,7 +403,7 @@ mod tests {
         use crate::macho::write::exec_baseline::link_to_exec;
         let main_fn = Arm64::compile_function(&make_ret_const_fn("_main", 42));
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_fn],
             entry: "_main".into(),
@@ -460,7 +456,7 @@ mod tests {
         let main_cf = fn_calls_extern_then_returns("_main", "_foo");
 
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf],
             entry: "_main".into(),
@@ -541,7 +537,7 @@ mod tests {
         let main_cf = fn_calls_extern_then_returns("_main", "_foo");
 
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf],
             entry: "_main".into(),
@@ -617,7 +613,7 @@ mod tests {
         // debug-assert is happy; the runtime never executes this
         // binary in this test.
         let probe_cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf.clone()],
             entry: "_main".into(),
@@ -646,7 +642,7 @@ mod tests {
         sym_table.insert("_malloc".into(), fake_malloc_vaddr);
 
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf.clone()],
             entry: "_main".into(),
@@ -756,7 +752,7 @@ mod tests {
     fn libsystem_extern_routes_through_stub_trampoline() {
         let main_cf = fn_calls_extern_then_returns("_main", "_malloc");
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf.clone()],
             entry: "_main".into(),
@@ -852,7 +848,7 @@ mod tests {
             &torajs_obj::write_object(std::slice::from_ref(&foo_cf)),
         );
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf],
             entry: "_main".into(),
@@ -902,7 +898,7 @@ mod tests {
         let main_cf = fn_calls_extern_then_returns("_main", "_foo");
 
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf],
             entry: "_main".into(),

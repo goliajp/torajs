@@ -107,7 +107,7 @@ fn link_cfg(image: Vec<u8>, main: CompiledFunction, user: &BTreeSet<String>) -> 
         })
         .collect();
     LinkConfig {
-        format: MachO,
+        format: MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![main],
         entry: "_main".into(),

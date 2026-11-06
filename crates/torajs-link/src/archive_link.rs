@@ -101,7 +101,7 @@ pub(crate) fn compute_archive_layout_with_required<'a, F: ObjectFormat>(
     let MemberScanLayouts {
         text_sizes: member_text_sizes,
         defined_syms: mut member_defined_syms,
-    } = scan_member_text_and_symbols(merged, &member_keys)?;
+    } = scan_member_text_and_symbols(merged, &member_keys, cfg.format.isa())?;
 
     // Entry must be a user fn — member fns can be called, not entry.
     let entry_idx = cfg
@@ -355,7 +355,7 @@ mod tests {
     fn empty_archives_layout_matches_exec_baseline() {
         let main = fn_leaf("_main");
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_main".into(),
@@ -410,7 +410,7 @@ mod tests {
     fn layout_populates_dyld_stubs_when_libsystem_referenced() {
         let main = fn_with_extern_calls("_main", &["_malloc"]);
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main.clone()],
             entry: "_main".into(),
@@ -480,7 +480,7 @@ mod tests {
     fn layout_strides_stub_vaddrs_per_import() {
         let main = fn_with_extern_calls("_main", &["_malloc", "_free", "_pthread_create"]);
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_main".into(),
@@ -531,7 +531,7 @@ mod tests {
             build_short_name_archive("a.o", &torajs_obj::write_object(std::slice::from_ref(&foo)));
         let main = fn_with_extern_calls("_main", &["_foo"]);
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main.clone()],
             entry: "_main".into(),
@@ -598,7 +598,7 @@ mod tests {
             build_short_name_archive("a.o", &torajs_obj::write_object(std::slice::from_ref(&foo)));
         let main = fn_with_extern_calls("_main", &["_foo"]);
         let mut cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main.clone()],
             entry: "_main".into(),
@@ -650,7 +650,7 @@ mod tests {
         };
         let main = fn_leaf("_main");
         let mut cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main.clone(), decl],
             entry: "_main".into(),
@@ -695,7 +695,7 @@ mod tests {
             build_short_name_archive("b.o", &torajs_obj::write_object(std::slice::from_ref(&bar)));
         let main = fn_with_extern_calls("_main", &["_foo"]);
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main.clone()],
             entry: "_main".into(),
@@ -748,7 +748,7 @@ mod tests {
     fn unresolved_extern_returns_typed_error() {
         let main = fn_with_extern_calls("_main", &["_missing"]);
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_main".into(),
@@ -789,7 +789,7 @@ mod tests {
             build_short_name_archive("a.o", &torajs_obj::write_object(std::slice::from_ref(&foo)));
         let main = fn_with_extern_calls("_main", &["_foo"]);
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_foo".into(), // wrong — _foo isn't a user fn

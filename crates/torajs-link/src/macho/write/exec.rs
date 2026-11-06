@@ -168,7 +168,7 @@ mod tests {
     fn compute_layout_pin_known_offsets() {
         let main = Arm64::compile_function(&build_main_returns_42());
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_main".into(),
@@ -238,7 +238,7 @@ mod tests {
     fn link_to_exec_produces_expected_total_size() {
         let main = Arm64::compile_function(&build_main_returns_42());
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_main".into(),
@@ -269,7 +269,7 @@ mod tests {
     fn link_to_exec_header_filetype_is_execute() {
         let main = Arm64::compile_function(&build_main_returns_42());
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_main".into(),
@@ -309,7 +309,7 @@ mod tests {
     fn link_to_exec_text_payload_lands_at_text_file_offset() {
         let main = Arm64::compile_function(&build_main_returns_42());
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main.clone()],
             entry: "_main".into(),
@@ -349,7 +349,7 @@ mod tests {
 
         let main = Arm64::compile_function(&build_main_returns_42());
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_main".into(),
@@ -484,7 +484,7 @@ mod tests {
 
         let main = Arm64::compile_function(&build_main_returns_42());
         let cfg = LinkConfig {
-            format: crate::format::MachO,
+            format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
             entry: "_main".into(),

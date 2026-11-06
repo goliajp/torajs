@@ -132,7 +132,7 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
-        match crate::link_to_exec_with_archives(&config(MachO, x86.to_vec())) {
+        match crate::link_to_exec_with_archives(&config(MachO::ARM64, x86.to_vec())) {
             Err(ArchiveLayoutError::ForeignReloc(e)) => assert_eq!(e.isa, Isa::Aarch64),
             other => panic!("{other:?}"),
         }

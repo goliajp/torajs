@@ -9,6 +9,7 @@ use torajs_macho::{
 };
 
 use crate::dead_strip_rewrite::{DeadRowPlacement, SectHdr, addend_group_len, dead_row_addr};
+use crate::macho::cpu::MachOCpu;
 use crate::macho::read::dead_strip_rewrite_sections::{Pass, rd32, rd64};
 
 /// The relocs of `pass`'s section whose site survives, at their new
@@ -63,7 +64,8 @@ pub(crate) type Patch = (u8, u32, u64);
 /// through its runs, a dead one landing on the section's base, later
 /// ones shift down; SUBTRACTOR pairs are skipped, their stored value is
 /// a difference), as `(ordinal, offset in the section as cut, value)`;
-/// and which of the first `nsyms` rows some reloc names.
+/// and which of the first `nsyms` rows some reloc names. `bytes` is the
+/// whole member: its header says which CPU's numbering the relocs use.
 pub(crate) fn walk_relocs(
     bytes: &[u8],
     sects: &[SectHdr],
@@ -71,6 +73,11 @@ pub(crate) fn walk_relocs(
     kept: &[(u8, Vec<[u8; 8]>)],
     nsyms: usize,
 ) -> Result<(Vec<Patch>, Vec<bool>), String> {
+    let cputype = rd32(bytes, 4);
+    let (subtractor, unsigned) = match MachOCpu::from_cputype(cputype) {
+        Some(MachOCpu::Arm64) => (ARM64_RELOC_SUBTRACTOR, ARM64_RELOC_UNSIGNED),
+        _ => return Err(format!("relocs for cputype {cputype:#x} are not cut")),
+    };
     let (mut patches, mut referenced) = (Vec::new(), vec![false; nsyms]);
     for s in sects {
         let patch = !passes.is_empty() && s.reloff != 0 && s.nreloc != 0 && s.offset != 0;
@@ -86,12 +93,12 @@ pub(crate) fn walk_relocs(
                 continue;
             }
             let r_type = ((info >> 28) & 0xF) as u8;
-            if r_type == ARM64_RELOC_SUBTRACTOR {
+            if r_type == subtractor {
                 skip = true; // its mate's stored value is a difference
                 continue;
             }
             let (r_length, r_pcrel) = ((info >> 25) & 0x3, (info >> 24) & 0x1);
-            if r_extern == 0 && r_type == ARM64_RELOC_UNSIGNED && r_length == 3 && r_pcrel == 0 {
+            if r_extern == 0 && r_type == unsigned && r_length == 3 && r_pcrel == 0 {
                 let site = rd32(e, 0);
                 let old_site = match own {
                     Some(p) => p
@@ -260,4 +267,26 @@ pub(crate) fn row_plan(sect: &SectHdr, passes: &[Pass]) -> Option<RowPlan> {
         own,
         after,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use torajs_macho::{CPU_TYPE_ARM64, CPU_TYPE_X86_64};
+
+    use super::walk_relocs;
+
+    /// A member's reloc types are read in its own CPU's numbering:
+    /// arm64's `SUBTRACTOR` is x86-64's `SIGNED`, so an x86-64 member
+    /// is refused rather than walked as arm64.
+    #[test]
+    fn relocs_are_walked_in_the_members_cpu_numbering() {
+        let header = |cputype: u32| {
+            let mut b = vec![0u8; 32];
+            b[4..8].copy_from_slice(&cputype.to_le_bytes());
+            b
+        };
+        let walk = |b: &[u8]| walk_relocs(b, &[], &[], &[], 0);
+        assert_eq!(walk(&header(CPU_TYPE_ARM64)), Ok((Vec::new(), Vec::new())));
+        assert!(walk(&header(CPU_TYPE_X86_64)).is_err());
+    }
 }

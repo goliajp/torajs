@@ -182,7 +182,7 @@ mod tests {
 
     fn probe_cfg(funcs: Vec<CompiledFunction>, archives: Vec<Vec<u8>>) -> LinkConfig<MachO> {
         LinkConfig {
-            format: MachO,
+            format: MachO::ARM64,
             user_loops: Default::default(),
             funcs,
             entry: "_main".into(),

@@ -136,7 +136,9 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     let out = (output, no_strip, image);
     let at = (target, cpu);
     match (target.isa(), target.format()) {
-        (Isa::Aarch64, Format::MachO) => build::<MachO, Arm64>(MachO, input, out, &front, at),
+        (Isa::Aarch64, Format::MachO) => {
+            build::<MachO, Arm64>(MachO::ARM64, input, out, &front, at)
+        }
         (Isa::Aarch64, Format::Elf64) if crate::runtime_image::CARRIES_ELF64 => {
             let elf = Elf64 {
                 machine: ElfMachine::Aarch64,

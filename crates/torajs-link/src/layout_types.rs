@@ -275,16 +275,19 @@ pub enum ArchiveLayoutError {
     /// SD-4c-prereq+b2 — TLV sym vaddr override pass rejected a
     /// member. Wraps the underlying [`TlvSymOverrideError`].
     TlvOverride(TlvSymOverrideError),
-    /// SD-4c-prereq+e4 — `LinkConfig.data_globals` is non-empty but
-    /// the worklist closure didn't surface any dyld imports, so no
-    /// `__DATA` segment exists to host `__DATA,__bss`. Production
-    /// codegen always emits libSystem references alongside any
-    /// data globals (rc_inc/dec, str_alloc, etc.) so this should be
-    /// unreachable; the explicit error guards against silent-wrong
-    /// when a synthetic test path skips the dyld layer.
+    /// `LinkConfig.data_globals` is non-empty but the closure imports
+    /// nothing from dyld, so no `__DATA` segment hosts `__DATA,__bss`.
     DataGlobalsWithoutDyld { count: usize },
-    /// A user function compiled for an instruction set other than arm64.
+    /// A user function compiled for an instruction set other than the
+    /// executable's.
     ForeignReloc(crate::isa_relocs::ForeignReloc),
+    /// A pulled member is an object for another CPU than the
+    /// executable's; `cputype` is its header's.
+    ForeignCpu {
+        archive_idx: usize,
+        member_idx: usize,
+        cputype: u32,
+    },
 }
 
 impl From<TlvSymOverrideError> for ArchiveLayoutError {
