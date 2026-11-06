@@ -7,8 +7,8 @@
 //! `tr build`, written to a unique temp file and started as a child.
 //!
 //! Either way the program sees the same process: stdio is tr's, its
-//! `argv[0]` is the script's real path (`process.argv[1]`, as bun and
-//! Node give it), and its exit is tr's exit — the status it returns,
+//! `argv[0]` is the script's real path (`process.argv[1]`, as bun
+//! gives it), and its exit is tr's exit — the status it returns,
 //! or the signal that kills it (a spawned child's signal is raised
 //! again in tr, so a caller's wait sees the signal, never 128 + n).
 

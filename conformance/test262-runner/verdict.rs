@@ -22,10 +22,6 @@
 //!   through the same subset-boundary table with a `no-oracle:`
 //!   kind prefix so the breakdown stays attributable.
 
-use std::os::unix::process::CommandExt;
-use std::path::Path;
-use std::process::Command;
-
 /// Per-case verdict. `Pass` = oracle-matched; `PassNoOracle` /
 /// `PassNegative` = self-validated (see module doc).
 #[derive(Debug, Clone)]
@@ -38,65 +34,25 @@ pub enum Outcome {
     HarnessError { msg: String },
 }
 
-/// Run tr on `tmp_path` with the 30s hang guard. tr's compile
-/// pipeline shouldn't take that long even on huge cases; a 30s
-/// outlier almost always means an O(n^2) pass or an infinite loop.
-/// tr AOT cache stays enabled (content-keyed; byte-identical to the
-/// no-cache outcome).
-///
-/// tr runs as the leader of its own process group so the guard can
-/// signal the group (`kill(-pgid)`) — tr **and** the native binary it
-/// AOT-spawns — rather than tr alone. Killing only tr orphaned the
-/// grandchild, which on a hang kept running unbounded (`bounded_wait`).
-pub fn run_tr(tr_bin: &Path, tmp_path: &Path) -> Result<std::process::Output, Outcome> {
-    let tr_proc = match Command::new(tr_bin)
-        .args(["run", &tmp_path.to_string_lossy()])
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .process_group(0)
-        .spawn()
-    {
-        Ok(c) => c,
-        Err(e) => {
-            return Err(Outcome::HarnessError {
-                msg: format!("tr spawn: {e}"),
-            });
-        }
-    };
-    let timeout = std::time::Duration::from_secs(30);
-    match crate::bounded_wait::wait_output_within(
-        tr_proc,
-        crate::bounded_wait::KillTarget::Group,
-        timeout,
-    ) {
-        Some(out) => out.map_err(|e| Outcome::HarnessError {
-            msg: format!("tr output: {e}"),
-        }),
-        None => Err(Outcome::Incompatible {
-            kind: "tr-timeout".to_string(),
-            msg: format!("tr timed out after {}s", timeout.as_secs()),
-        }),
-    }
-}
+pub use crate::bounded_wait::run_tr;
 
 /// Subset-boundary stderr prefixes — tr deliberately rejecting
 /// out-of-subset syntax / surface.
 pub fn incompat_kind(first_line: &str) -> Option<&'static str> {
-    if first_line.starts_with("lex error:") {
-        Some("lex error")
-    } else if first_line.starts_with("parse error:") {
-        Some("parse error")
-    } else if first_line.starts_with("type error:") {
-        Some("type error")
-    } else if first_line.starts_with("not yet supported:") {
-        Some("not yet supported")
-    } else if first_line.starts_with("import error:") {
-        Some("import error")
-    } else if first_line.starts_with("compile error:") {
-        Some("compile error")
-    } else {
-        None
-    }
+    [
+        "lex error",
+        "parse error",
+        "type error",
+        "not yet supported",
+        "import error",
+        "compile error",
+    ]
+    .into_iter()
+    .find(|k| {
+        first_line
+            .strip_prefix(k)
+            .is_some_and(|r| r.starts_with(':'))
+    })
 }
 
 /// Compile-time rejects that count as tr *recognizing* an error
@@ -135,12 +91,34 @@ fn failure_line(out: &std::process::Output) -> String {
         .unwrap_or_else(|| first_stderr_line(out))
 }
 
+/// How a failed run ended: `exit <n>` for a status the program (or tr)
+/// returned, `signal <n>` for a process the signal killed. `tr run`
+/// ends by the program's own signal whether the program ran in process
+/// or as a child, so a crash is `signal 11`, never `exit 139`. The
+/// guard's SIGKILL at the deadline never reaches here: [`run_tr`]
+/// reports it as `tr-timeout`.
+fn end_kind(status: &std::process::ExitStatus) -> String {
+    use std::os::unix::process::ExitStatusExt;
+    match (status.code(), status.signal()) {
+        (Some(code), _) => format!("exit {code}"),
+        (None, Some(sig)) => format!("signal {sig}"),
+        (None, None) => format!("ended {status}"),
+    }
+}
+
 /// Judge a `negative:` case — the expected-error phase is the oracle.
 pub fn judge_negative(phase: &str, expected_type: &str, out: &std::process::Output) -> Outcome {
     if out.status.success() {
         return Outcome::Bug {
             kind: "negative-expected-error-but-passed".to_string(),
             msg: format!("expected {phase}-phase {expected_type}, tr exited 0"),
+        };
+    }
+    // a crash raised no error at all, so it matches no phase
+    if out.status.code().is_none() {
+        return Outcome::Bug {
+            kind: format!("negative-{}", end_kind(&out.status)),
+            msg: format!("expected {phase}-phase {expected_type}, tr ended by a signal"),
         };
     }
     let first_line = first_stderr_line(out);
@@ -250,13 +228,8 @@ pub fn judge_no_oracle(out: &std::process::Output, is_async: bool) -> Outcome {
             msg: first_line,
         };
     }
-    let kind = if let Some(code) = out.status.code() {
-        format!("no-oracle:exit {code}")
-    } else {
-        "no-oracle:killed".to_string()
-    };
     Outcome::Bug {
-        kind,
+        kind: format!("no-oracle:{}", end_kind(&out.status)),
         msg: failure_line(out),
     }
 }
@@ -294,12 +267,8 @@ pub fn judge_oracle(out: &std::process::Output, bun_stdout: &[u8], is_async: boo
         };
     }
     if !out.status.success() {
-        let kind = match out.status.code() {
-            Some(code) => format!("exit {code}"),
-            None => "killed".to_string(),
-        };
         return Outcome::Bug {
-            kind,
+            kind: end_kind(&out.status),
             msg: failure_line(out),
         };
     }
@@ -405,6 +374,41 @@ mod tests {
         assert!(matches!(
             judge_oracle(&o, ASYNC_COMPLETE.as_bytes(), true),
             Outcome::Bug { kind, .. } if kind == "stdout-mismatch"
+        ));
+    }
+
+    fn killed_by(sig: i32) -> Output {
+        Output {
+            status: ExitStatus::from_raw(sig),
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+        }
+    }
+
+    // a crash is judged by the signal that ended tr, and a program that
+    // exits 139 on its own is not mistaken for one
+    #[test]
+    fn a_signal_death_is_its_own_bucket() {
+        assert!(matches!(
+            judge_oracle(&killed_by(11), b"", false),
+            Outcome::Bug { kind, .. } if kind == "signal 11"
+        ));
+        assert!(matches!(
+            judge_no_oracle(&killed_by(6), false),
+            Outcome::Bug { kind, .. } if kind == "no-oracle:signal 6"
+        ));
+        assert!(matches!(
+            judge_oracle(&out(139, ""), b"", false),
+            Outcome::Bug { kind, .. } if kind == "exit 139"
+        ));
+    }
+
+    // a runtime-phase case passes by throwing, and a segfault throws nothing
+    #[test]
+    fn a_crash_is_not_a_negative_pass() {
+        assert!(matches!(
+            judge_negative("runtime", "TypeError", &killed_by(11)),
+            Outcome::Bug { kind, .. } if kind == "negative-signal 11"
         ));
     }
 
