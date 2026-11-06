@@ -1,0 +1,62 @@
+//! The per-thread template sections in [`compute_data_section_layouts`].
+
+use torajs_macho::{
+    CPU_TYPE_ARM64, S_REGULAR, S_THREAD_LOCAL_REGULAR, S_THREAD_LOCAL_ZEROFILL, S_ZEROFILL,
+};
+
+use crate::archives_merge::merge_archive_indexes;
+use crate::macho::read::test_obj::{Sect, archive, object};
+use crate::macho::write::data_section_layout::{
+    DataSectionLayoutResult, MergedDataSection, compute_data_section_layouts,
+};
+
+fn sect(name: &'static str, flags: u32, align: u32, size: usize) -> Sect {
+    Sect {
+        seg: "__DATA",
+        name,
+        addr: 0,
+        align,
+        flags,
+        bytes: vec![0; size],
+        relocs: Vec::new(),
+    }
+}
+
+/// A member of `__thread_data` (8 B, align 3), `__data` (4 B),
+/// `__thread_bss` (16 B, align 4) and `__bss` (8 B, align 3), laid out
+/// from a vaddr that is 8 mod 16.
+fn lay_out() -> DataSectionLayoutResult {
+    let obj = object(
+        CPU_TYPE_ARM64,
+        &[
+            sect("__thread_data", S_THREAD_LOCAL_REGULAR, 3, 8),
+            sect("__data", S_REGULAR, 0, 4),
+            sect("__thread_bss", S_THREAD_LOCAL_ZEROFILL, 4, 16),
+            sect("__bss", S_ZEROFILL, 3, 8),
+        ],
+        &[],
+    );
+    let image = torajs_rtimage::image::build(&[archive(&obj).as_slice()]).unwrap();
+    let merged = merge_archive_indexes(&image).unwrap();
+    compute_data_section_layouts(&merged, &[(0, 0)], 0x8008, 0x1_0000_8008).unwrap()
+}
+
+fn named<'r>(res: &'r DataSectionLayoutResult, name: &str) -> &'r MergedDataSection {
+    (res.merged.iter())
+        .find(|s| s.sectname.starts_with(name.as_bytes()) && s.sectname[name.len()] == 0)
+        .unwrap()
+}
+
+/// Both template sections take the larger alignment, so the template's
+/// start is 16-aligned and the 16-aligned `__thread_bss` variable stays
+/// 16-aligned in a 16-aligned thread block.
+#[test]
+fn thread_template_sections_share_the_largest_alignment() {
+    let res = lay_out();
+    let data = named(&res, "__thread_data");
+    let bss = named(&res, "__thread_bss");
+    assert_eq!((data.align, bss.align), (4, 4));
+    let start = data.vaddr.min(bss.vaddr);
+    assert_eq!(start % 16, 0);
+    assert_eq!((bss.vaddr - start) % 16, 0);
+}

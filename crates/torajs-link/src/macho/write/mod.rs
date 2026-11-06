@@ -15,6 +15,8 @@ pub(crate) mod chained_fixups_starts;
 pub mod data_const_layout;
 pub mod data_section_emit;
 pub mod data_section_layout;
+#[cfg(test)]
+mod data_section_layout_tlv_tests;
 pub mod dyld_emit;
 pub(crate) mod dyld_names;
 pub mod dyld_syms;

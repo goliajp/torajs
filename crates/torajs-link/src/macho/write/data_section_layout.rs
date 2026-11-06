@@ -28,6 +28,7 @@
 use super::non_text_layout::NonTextLayoutError;
 use crate::archives_merge::MergedArchives;
 use crate::macho::read::member_sections::{MemberSectionInfo, is_no_file_storage};
+use torajs_macho::{S_THREAD_LOCAL_REGULAR, S_THREAD_LOCAL_ZEROFILL, SECTION_TYPE};
 
 const DATA_SEGNAME: &[u8] = b"__DATA";
 
@@ -242,6 +243,11 @@ pub fn compute_data_section_layouts(
         per_member: vec![Vec::new(); member_keys.len()],
         merged: Vec::new(),
         vaddr: vaddr_start,
+        thread_align: (per_member_raw.iter().flat_map(|raw| raw.iter()))
+            .filter(|s| is_data_segment(s) && is_thread_template(s.flags))
+            .map(|s| s.align)
+            .max()
+            .unwrap_or(0),
     };
     walk.lay_out(
         &per_member_raw,
@@ -264,6 +270,23 @@ struct Walk {
     per_member: Vec<Vec<DataSectionLayout>>,
     merged: Vec<MergedDataSection>,
     vaddr: u64,
+    /// The largest alignment of any `__thread_data` / `__thread_bss`
+    /// input. ld64 gives every thread-template output section this
+    /// alignment ("All __thread_data and __thread_bss sections must
+    /// have same alignment", `ld.cpp`), so the template's start is
+    /// aligned for every variable in it: dyld allocates each thread's
+    /// block with `malloc` and copies the template's bytes to its
+    /// start, and a variable sits at block + (its address - start).
+    thread_align: u8,
+}
+
+/// `S_THREAD_LOCAL_REGULAR` / `S_THREAD_LOCAL_ZEROFILL`: a section of
+/// the per-thread template.
+fn is_thread_template(flags: u32) -> bool {
+    matches!(
+        flags & SECTION_TYPE,
+        S_THREAD_LOCAL_REGULAR | S_THREAD_LOCAL_ZEROFILL
+    )
 }
 
 impl Walk {
@@ -286,7 +309,12 @@ impl Walk {
                     {
                         continue;
                     }
-                    self.vaddr += round_up_pad(self.vaddr, sec.align);
+                    let align = if group.is_none() && is_thread_template(sec.flags) {
+                        self.thread_align
+                    } else {
+                        sec.align
+                    };
+                    self.vaddr += round_up_pad(self.vaddr, align);
                     let final_file_offset = file_offset_of(self.vaddr) as u32;
                     self.per_member[i].push(DataSectionLayout {
                         section_index: sec.section_index,
@@ -317,7 +345,7 @@ impl Walk {
                         has_file_storage: file_storage,
                     });
                     g.flags |= sec.flags;
-                    g.align = g.align.max(sec.align);
+                    g.align = g.align.max(align);
                     self.vaddr += u64::from(sec.size);
                     g.size = self.vaddr - g.vaddr;
                 }
