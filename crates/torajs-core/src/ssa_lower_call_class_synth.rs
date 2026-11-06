@@ -51,6 +51,7 @@ pub(crate) mod crypto;
 pub(crate) mod os;
 pub(crate) mod process_env;
 pub(crate) mod procx;
+pub(crate) mod text_codec;
 pub(crate) mod url;
 pub(crate) mod util_types;
 // r682 file-size split — the two `arguments`-object synthesis calls
@@ -147,6 +148,11 @@ pub(crate) fn try_lower(
         n @ (child_process::RUN | child_process::UTF8) => child_process::try_lower(ctx, n, args),
         util_types::IS_PROMISE => util_types::try_lower(ctx, args),
         n @ (url::PARSE | url::PART | url::INSPECT | url::INSTALL) => url::try_lower(ctx, n, args),
+        n @ (text_codec::LABEL
+        | text_codec::ENCODE
+        | text_codec::ENCODE_INTO
+        | text_codec::ENCODED_LEN
+        | text_codec::DECODE) => text_codec::try_lower(ctx, n, args),
         // RFC 20260820-ctor-return-override — the §10.2.2 step 13
         // family lives in the `_ctorret` sibling.
         n if n.starts_with("__torajs_ctor_ret_") || n == crate::ast::new_target_param::REGISTER => {

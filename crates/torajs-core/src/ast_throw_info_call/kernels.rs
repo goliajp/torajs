@@ -116,6 +116,14 @@ pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
     if crate::ssa_lower_call_class_synth::url::raises(name) {
         return true;
     }
+    // the text codec classes' kernels record a TypeError (no
+    // Uint8Array / BufferSource, a fatal decoder's ill-formed input)
+    {
+        use crate::ssa_lower_call_class_synth::text_codec::{DECODE, ENCODE, ENCODE_INTO};
+        if matches!(name, ENCODE | ENCODE_INTO | DECODE) {
+            return true;
+        }
+    }
     // The parser's synthetic relational calls
     // throw: `in` records a §13.10.1 step-5 TypeError on a
     // non-Object rhs, and the `#x in o` brand check does the

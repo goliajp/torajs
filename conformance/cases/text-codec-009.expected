@@ -1,0 +1,4 @@
+[ "encoding", "encode", "encodeInto" ]
+[ "decode", "encoding", "fatal", "ignoreBOM" ]
+true true
+true true true

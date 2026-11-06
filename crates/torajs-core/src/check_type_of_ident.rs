@@ -88,25 +88,7 @@ pub(crate) fn check(
     if let Some(r) = crate::check_type_of_ident_synth::try_type(name) {
         return r;
     }
-    if let Some(t) = crate::ssa_lower_call_class_synth::crypto::kernel_ty(name) {
-        return Ok(t);
-    }
-    if let Some(t) = crate::ssa_lower_call_class_synth::process_env::kernel_ty(name) {
-        return Ok(t);
-    }
-    if let Some(t) = crate::ssa_lower_call_class_synth::os::kernel_ty(name) {
-        return Ok(t);
-    }
-    if let Some(t) = crate::ssa_lower_call_class_synth::procx::kernel_ty(name) {
-        return Ok(t);
-    }
-    if let Some(t) = crate::ssa_lower_call_class_synth::child_process::kernel_ty(name) {
-        return Ok(t);
-    }
-    if let Some(t) = crate::ssa_lower_call_class_synth::util_types::kernel_ty(name) {
-        return Ok(t);
-    }
-    if let Some(t) = crate::ssa_lower_call_class_synth::url::kernel_ty(name) {
+    if let Some(t) = host_kernel_ty(name) {
         return Ok(t);
     }
     match name {
@@ -262,4 +244,19 @@ fn note_scalar(checker: &mut Checker, eid: crate::ast::ExprId, declared: Option<
     if let Some(t) = declared {
         checker.held_any.reads.insert(eid, t);
     }
+}
+
+/// The type of a host kernel some injected source calls by name.
+fn host_kernel_ty(name: &str) -> Option<Type> {
+    use crate::ssa_lower_call_class_synth::{
+        child_process, crypto, os, process_env, procx, text_codec, url, util_types,
+    };
+    crypto::kernel_ty(name)
+        .or_else(|| text_codec::kernel_ty(name))
+        .or_else(|| process_env::kernel_ty(name))
+        .or_else(|| os::kernel_ty(name))
+        .or_else(|| procx::kernel_ty(name))
+        .or_else(|| child_process::kernel_ty(name))
+        .or_else(|| util_types::kernel_ty(name))
+        .or_else(|| url::kernel_ty(name))
 }

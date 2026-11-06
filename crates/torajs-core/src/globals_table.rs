@@ -254,6 +254,8 @@ globals! {
     g("crypto", WebMin(OS_HOSTS), Ns, INJ),
     g("DOMException", WebMin(EVERY), Ctor, INJ),
     g("URL", WebMin(EVERY), Ctor, INJ),
+    g("TextEncoder", WebMin(EVERY), Ctor, INJ),
+    g("TextDecoder", WebMin(EVERY), Ctor, INJ),
     // host
     g("process", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
     g("Bun", Host(OS_HOSTS), Ns, OBJ | KNOWN | UNCAP | TOF),
@@ -348,7 +350,7 @@ mod tests {
 
     #[test]
     fn every_row_is_found_under_its_own_name() {
-        assert_eq!(NAMES.len(), 71);
+        assert_eq!(NAMES.len(), 73);
         for (i, r) in TABLE.iter().enumerate() {
             assert_eq!(r.name(), NAMES[i]);
             assert!(std::ptr::eq(row(r.name()).unwrap(), r), "{}", r.name());

@@ -6,9 +6,10 @@
 //! module). Each is a named export of its own, so a program importing
 //! one by name does not pull in the rest; the default export, an object
 //! of them all, does.
-//! Not provided: `TextEncoder` / `TextDecoder` (tr has no such globals
-//! yet), `debuglog`, `styleText`, `MIMEType` and the rest of Node's
-//! `util`. A promisified or callbackified function and a deprecation
+//! `TextEncoder` / `TextDecoder` are the global classes, read through
+//! the hidden bindings their injection gives a module.
+//! Not provided: `debuglog`, `styleText`, `MIMEType` and the rest of
+//! Node's `util`. A promisified or callbackified function and a deprecation
 //! warning run their callback, settlement or warning as a microtask:
 //! tr has no `process.nextTick` queue, and the warning is printed as
 //! `[code] DeprecationWarning: message` without Node's process id.
@@ -165,8 +166,16 @@ export function stripVTControlCharacters(str: string): string {
   return str.replace(__vt_re, "");
 }
 
+// the global classes, under module names that leave the program's own
+// reads of the global names alone
+const __util_TextEncoder = __TextEncoder;
+const __util_TextDecoder = __TextDecoder;
+export { __util_TextDecoder as TextDecoder, __util_TextEncoder as TextEncoder };
+
 // the default export: every function above, as Node's module object
 const __util = {
+  TextDecoder: __util_TextDecoder,
+  TextEncoder: __util_TextEncoder,
   callbackify,
   deprecate,
   format,

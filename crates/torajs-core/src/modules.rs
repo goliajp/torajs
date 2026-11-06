@@ -279,7 +279,7 @@ fn walk(
 
 mod ambient_class;
 mod assemble;
-mod dead_lib_exprs;
+pub(crate) mod dead_lib_exprs;
 mod declaration;
 mod deconflict;
 mod default_binding;
