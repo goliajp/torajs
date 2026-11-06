@@ -63,16 +63,29 @@ pub(crate) fn check_post_incr(
     // own width with no coercion in between; an `any` slot carries
     // the coercion into the runtime step and answers `any` (the
     // result is a Number or, for a BigInt operand, a BigInt).
-    // A `bigint` name steps as a BigInt (ToNumeric hands it back as it
-    // is); a bigint property or element has no lane yet.
-    match ty {
-        Type::Number => Ok(Type::Number),
-        Type::Any => Ok(Type::Any),
-        Type::BigInt if matches!(ast.get_expr(target), Expr::Ident(_)) => Ok(Type::BigInt),
-        other => Err(format!(
+    // A `bigint` name or property steps as a BigInt (ToNumeric hands it
+    // back as it is); a property the program can redefine as an
+    // accessor or shadow with a value of another type answers `any`. A
+    // bigint element has no lane yet.
+    match (ty, ast.get_expr(target)) {
+        (Type::Number, _) => Ok(Type::Number),
+        (Type::Any, _) => Ok(Type::Any),
+        (Type::BigInt, Expr::Member { name, .. }) if redefinable(checker, ast, name) => {
+            Ok(Type::Any)
+        }
+        (Type::BigInt, Expr::Ident(_) | Expr::Member { .. }) => Ok(Type::BigInt),
+        (other, _) => Err(format!(
             "post-increment requires a number target, got {other:?}"
         )),
     }
+}
+
+/// Whether a `bigint` property `name` can answer a value of another
+/// type: a definer of the program can make it an accessor, or an
+/// any-lane write can shadow its slot.
+fn redefinable(checker: &mut Checker, ast: &Ast, name: &str) -> bool {
+    use crate::ast::named_prop_census::shadow_names::SlotKind;
+    ast.accessor_field_names.may(name) || checker.shadowed_reads.retypes(name, SlotKind::Other)
 }
 
 /// An update through an assertion (`(k as any)++`, `(k as unknown as

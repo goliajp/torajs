@@ -49,6 +49,8 @@ use ident::lower_ident;
 use index::lower_index;
 
 mod bigint;
+mod bigint_field;
+mod field;
 mod ident;
 mod index;
 
@@ -112,7 +114,8 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, eid: ExprId) -> Operand {
 
 /// Box the receiver and step `field` through the any-member lane. No
 /// write-back and no release: the receiver's own slot holds its pointer,
-/// not an `AnyValue`.
+/// not an `AnyValue`. An update the checker typed `bigint` answers one
+/// (`field::bigint_answer`).
 fn boxed_member_step(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
@@ -122,9 +125,10 @@ fn boxed_member_step(
     step: Step,
 ) -> Operand {
     let boxed = ctx.box_to_any(obj_val);
-    crate::ssa_lower_post_incr_any::lower_member_any(
+    let v = crate::ssa_lower_post_incr_any::lower_member_any(
         ctx, eid, target, None, false, boxed, field, step,
-    )
+    );
+    field::bigint_answer(ctx, eid, v)
 }
 
 /// One update's two switches, carried together so the lanes take one
@@ -237,16 +241,9 @@ fn lower_member_on(
         return boxed_member_step(ctx, eid, target, obj_val, &field, step);
     }
     let offset = OBJ_HEADER_SIZE + (idx as u64) * 8;
-    // an `any` slot holds a NaN-box, which no inline add steps: the
-    // value kernel runs ToNumeric once and steps in the operand's own
-    // domain; a store the writable guard stands in front of takes the
-    // any lane, whose [[Set]] runs after that ToNumeric
-    if field_ty == Type::Any {
-        use crate::ssa_lower_assign_member_field::guard::store_guarded;
-        if store_guarded(ctx, obj, &field, field_ty) {
-            return boxed_member_step(ctx, eid, target, obj_val, &field, step);
-        }
-        return crate::ssa_lower_post_incr_any::lower_any_field(ctx, eid, obj_val, offset, step);
+    if matches!(field_ty, Type::Any | Type::BigInt) {
+        let at = (obj_val, offset, field_ty);
+        return field::step_heap_field(ctx, (eid, target, obj), at, &field, step);
     }
     let guarded = crate::ssa_lower_member_obj_field::exotic_read::guarded_load(
         ctx,

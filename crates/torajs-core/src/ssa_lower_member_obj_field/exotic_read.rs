@@ -45,7 +45,7 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
 /// (an operand with no expression of its own when `None`), whose slot
 /// is `slot_ty`, can meet an accessor, or a value a write of the
 /// program parked in the sidecar.
-fn applies(ctx: &LowerCtx<'_>, obj: Option<ExprId>, name: &str, slot_ty: Type) -> bool {
+pub(crate) fn applies(ctx: &LowerCtx<'_>, obj: Option<ExprId>, name: &str, slot_ty: Type) -> bool {
     let names = &ctx.ast.accessor_field_names;
     (names.may(name) || names.may_shadow(name, slot_ty == Type::F64))
         && receiver_may_be_exotic(ctx, obj)
