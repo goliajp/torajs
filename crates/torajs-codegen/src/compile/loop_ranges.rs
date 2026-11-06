@@ -23,6 +23,21 @@ pub(crate) fn emitted(
     (bytes, relocs, loops)
 }
 
+/// `body` with `entry` in front of it, every offset moved past it.
+pub(crate) fn prepended(entry: Vec<u8>, (code, relocs, loops): EmittedBody) -> EmittedBody {
+    let mut bytes = entry;
+    let d = bytes.len() as u32;
+    bytes.extend_from_slice(&code);
+    let relocs = (relocs.into_iter())
+        .map(|r| Reloc {
+            byte_offset: r.byte_offset + d,
+            ..r
+        })
+        .collect();
+    let loops = loops.into_iter().map(|(s, e)| (s + d, e + d)).collect();
+    (bytes, relocs, loops)
+}
+
 /// The byte ranges of the loops: each back edge ([`back_edges`])
 /// closes a range from its target's first byte to the end of the
 /// branching block (the next block's start, or `end` for the last

@@ -2,7 +2,8 @@
 //! functions through the allocator, against words LLVM MC
 //! (`llvm-mc -triple=aarch64`) assembles, written out literally: the
 //! area released on return, a frameless return and a long epilogue
-//! included, the area given back after a direct call, a frame moved
+//! included, the C entry in front and the direct calls that skip it,
+//! the area given back after a direct call, a frame moved
 //! for a callee that takes more stack arguments, and one moved up for
 //! a callee that takes none.
 
@@ -21,11 +22,26 @@ const NINE: FuncId = FuncId(2);
 
 const RET: u32 = 0xD65F_03C0;
 const B: u32 = 0x1400_0000;
-const BL: u32 = 0x9400_0000;
 /// add sp, sp, #16
 const ADD_SP_16: u32 = 0x9100_43FF;
 /// sub sp, sp, #16
 const SUB_SP_16: u32 = 0xD100_43FF;
+/// The C entry of a function taking one stack slot: stp x29, x30,
+/// [sp, #-16]!; mov x29, sp; sub sp, sp, #16; ldr x9, [sp, #32]; str
+/// x9, [sp]; bl #12; ldp x29, x30, [sp], #16; ret.
+const C_ENTRY_1: [u32; 8] = [
+    0xA9BF_7BFD,
+    0x9100_03FD,
+    SUB_SP_16,
+    0xF940_13E9,
+    0xF900_03E9,
+    0x9400_0003,
+    0xA8C1_7BFD,
+    RET,
+];
+/// bl #32, b #32: past [`C_ENTRY_1`].
+const BL_PAST_1: u32 = 0x9400_0008;
+const B_PAST_1: u32 = 0x1400_0008;
 
 /// `BODY(i64, i64) -> i64` and `NINE(i64 x 9) -> i64` have bodies,
 /// NINE releasing its one stack slot; `DECL() -> void` has none.
@@ -64,6 +80,10 @@ fn nine(f: &mut Function) -> Operand {
     Operand::Value(r)
 }
 
+fn words_bytes(words: &[u32]) -> Vec<u8> {
+    words.iter().flat_map(|w| w.to_le_bytes()).collect()
+}
+
 fn words(bytes: &[u8]) -> Vec<u32> {
     let word = |w: &[u8; 4]| u32::from_le_bytes(*w);
     bytes.as_chunks::<4>().0.iter().map(word).collect()
@@ -84,7 +104,23 @@ fn a_frameless_releasing_function_releases_its_area_before_ret() {
     // f(p0, ..., p8) { return p0 }
     let c = compile(&func(9, |_, p| p[0]), 1);
     // ldr x13, [sp]: p8 to its home
-    assert_eq!(words(&c.bytes), [0xF940_03ED, ADD_SP_16, RET]);
+    let body = [0xF940_03ED, ADD_SP_16, RET];
+    assert_eq!(words(&c.bytes), [&C_ENTRY_1[..], &body].concat());
+}
+
+#[test]
+fn the_c_entry_runs_to_16_bytes_and_reaches_far_slots() {
+    assert_eq!(super::c_entry(1), words_bytes(&C_ENTRY_1));
+    for n in [1, 2, 3, 509, 510, 4095, 8190] {
+        let entry = super::c_entry(n);
+        assert!(entry.len().is_multiple_of(16), "{n}");
+        assert_eq!(super::to_body(n) as usize, entry.len());
+    }
+    // 4095 slots take a 32 KiB area, so the first is read at sp +
+    // 32784: sub sp, sp, #8, lsl #12; add x16, sp, #8, lsl #12; ldr
+    // x9, [x16, #16]
+    let w = words(&super::c_entry(4095));
+    assert_eq!(w[2..5], [0xD140_23FF, 0x9140_23F0, 0xF940_0A09]);
 }
 
 #[test]
@@ -137,7 +173,7 @@ fn a_direct_call_gives_the_area_back_right_after_the_bl() {
     );
     assert_eq!(
         from_site(&c, NINE)[..2],
-        [BL, SUB_SP_16],
+        [BL_PAST_1, SUB_SP_16],
         "{:08x?}",
         words(&c.bytes)
     );
@@ -158,10 +194,10 @@ fn a_tail_call_handing_a_stack_argument_to_a_releasing_function_moves_the_frame(
         // str x9, [sp, #16]
         0xF900_0BE9,
         ADD_SP_16,
-        B,
+        B_PAST_1,
     ];
     assert!(words(&c.bytes).ends_with(&tail), "{:08x?}", words(&c.bytes));
-    assert_eq!(from_site(&c, NINE), [B]);
+    assert_eq!(from_site(&c, NINE), [B_PAST_1]);
 }
 
 #[test]

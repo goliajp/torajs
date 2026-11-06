@@ -9,9 +9,11 @@
 //! by `sub sp, sp, #A`, which gives the calling frame back the outgoing
 //! area the callee released.
 //!
-//! Only the module's direct calls enter such a function here: there is
-//! no C entry in front of it for any other way in, so it starts where
-//! its symbol does and a `BL` to it carries no addend.
+//! A direct call from the module carries an addend that takes it past
+//! the C entry in front of the body ([`c_entry`]); every other way in
+//! (a fn value, a boxed entry, a table row, an exported name, the
+//! runtime) reaches the function's first byte, that entry, which calls
+//! the body as a C function would call one releasing nothing.
 //!
 //! A call in tail position made by such a function, or to one, moves
 //! the frame ([`move_frame`]): the callee's stack arguments go to the
@@ -21,11 +23,13 @@
 //! callee that releases nothing takes no stack argument then
 //! (compile/sibcall.rs).
 
-use super::OP_SCRATCH_LHS;
 use super::entry::in_slot_base;
 use super::frame::{add_sp, sub_sp};
 use super::slot::{sp_ldr_x, sp_str_x};
+use super::{OP_SCRATCH_LHS, write_u32};
+use crate::compile::{EmittedBody, loop_ranges};
 use crate::frame::FrameLayout;
+use crate::isa::arm64::enc::{add_imm, bl_imm26, ldp_post_index, nop, ret, stp_pre_index};
 use crate::reg::Gpr;
 
 /// Copies a stack argument while a frame moves: a reserved scratch
@@ -36,6 +40,47 @@ const COPY: Gpr = OP_SCRATCH_LHS;
 /// The argument area of `n` stack slots.
 pub(super) const fn area(n: u32) -> u32 {
     (8 * n + 15) & !15
+}
+
+/// The C entry of a function taking `n` stack slots, which its body
+/// follows: a frame record, the `n` stack arguments copied from its own
+/// incoming slots to `A` bytes below, a call to the body, which
+/// releases them, and a return as from a C function. It runs to a
+/// multiple of 16 bytes, so the body's blocks keep their alignment.
+/// A caller that passed fewer arguments leaves whatever its frame holds
+/// there; the copy only reads it.
+pub(super) fn c_entry(n: u32) -> Vec<u8> {
+    let a = area(n);
+    let mut bytes = Vec::new();
+    write_u32(&mut bytes, stp_pre_index(Gpr::X29, Gpr::X30, Gpr::SP, -16));
+    write_u32(&mut bytes, add_imm(Gpr::X29, Gpr::SP, 0));
+    sub_sp(&mut bytes, a);
+    for j in 0..n {
+        sp_ldr_x(&mut bytes, COPY, a + 16 + 8 * j);
+        sp_str_x(&mut bytes, COPY, 8 * j);
+    }
+    let call = bytes.len();
+    write_u32(&mut bytes, 0);
+    write_u32(&mut bytes, ldp_post_index(Gpr::X29, Gpr::X30, Gpr::SP, 16));
+    write_u32(&mut bytes, ret(Gpr::X30));
+    while !bytes.len().is_multiple_of(16) {
+        write_u32(&mut bytes, nop());
+    }
+    let to_body = bl_imm26((bytes.len() - call) as i32);
+    bytes[call..call + 4].copy_from_slice(&to_body.to_le_bytes());
+    bytes
+}
+
+/// The addend a `BL` or `B` to a function that releases its `n` stack
+/// slots carries: past its C entry, to the body.
+pub(super) fn to_body(n: u32) -> i32 {
+    c_entry(n).len() as i32
+}
+
+/// `body` with the C entry of a function taking `n` stack slots in
+/// front.
+pub(super) fn with_c_entry(body: EmittedBody, n: u32) -> EmittedBody {
+    loop_ranges::prepended(c_entry(n), body)
 }
 
 /// After a direct call to a function that releases its `n` stack

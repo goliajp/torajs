@@ -32,7 +32,7 @@ use super::call;
 use super::frame::{in_slot_base, put, saved};
 use super::operand::slot;
 use super::regs::gpr;
-use crate::compile::EmittedBody;
+use crate::compile::{EmittedBody, loop_ranges};
 use crate::frame::FrameLayout;
 use crate::reloc::{CallTarget, Reloc};
 use torajs_core::ssa::FuncId;
@@ -92,20 +92,10 @@ pub(super) fn c_entry(n: u32) -> Vec<u8> {
     code
 }
 
-/// `code` with the C entry of a function taking `n` stack slots in
-/// front, every offset moved past it.
-pub(super) fn with_c_entry((code, relocs, loops): EmittedBody, n: u32) -> EmittedBody {
-    let mut bytes = c_entry(n);
-    let d = bytes.len() as u32;
-    bytes.extend_from_slice(&code);
-    let relocs = (relocs.into_iter())
-        .map(|r| Reloc {
-            byte_offset: r.byte_offset + d,
-            ..r
-        })
-        .collect();
-    let loops = loops.into_iter().map(|(s, e)| (s + d, e + d)).collect();
-    (bytes, relocs, loops)
+/// `body` with the C entry of a function taking `n` stack slots in
+/// front.
+pub(super) fn with_c_entry(body: EmittedBody, n: u32) -> EmittedBody {
+    loop_ranges::prepended(c_entry(n), body)
 }
 
 /// `insn`, a `call` or `jmp rel32`, to the body of `g`, which takes `n`
