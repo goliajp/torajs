@@ -455,6 +455,7 @@ dependencies = [
  "torajs-link",
  "torajs-rc",
  "torajs-rtlinked-macro",
+ "torajs-runload",
  "torajs-runtime-image",
  "torajs-target",
  "torajs-x86",

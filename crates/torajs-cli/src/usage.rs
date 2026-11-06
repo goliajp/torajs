@@ -64,4 +64,8 @@ pub(crate) fn print_usage() {
     println!("    --help, -h           print this help");
     println!();
     println!("Use `-` as the file to read from stdin.");
+    println!();
+    println!("ENVIRONMENT:");
+    println!("    TORAJS_RUN_SPAWN=1   tr run: start the program as a child executable instead of");
+    println!("                         running it inside tr (the arm64 macOS default)");
 }

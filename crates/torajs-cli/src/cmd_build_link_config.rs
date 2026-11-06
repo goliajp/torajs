@@ -108,6 +108,50 @@ pub(crate) fn build_link_config<F: ObjectFormat, I: Complete + Glue>(
     dead_strip: bool,
     strip_member_symbols: bool,
 ) -> LinkConfig<F> {
+    let runtime = Runtime::Archives { image, dead_strip };
+    link_config_for::<F, I>(format, ssa_module, runtime, strip_member_symbols)
+}
+
+/// [`build_link_config`] for a program linked against the prelinked
+/// runtime image `tr run` places in process: no dispatch-arm stubs, as
+/// the image's dispatchers are bound to their own arms already.
+// only an arm64 macOS tr places the prelinked image
+#[cfg_attr(
+    not(all(target_arch = "aarch64", target_vendor = "apple")),
+    allow(dead_code)
+)]
+pub(crate) fn build_prelinked_link_config<F: ObjectFormat, I: Complete + Glue>(
+    format: F,
+    ssa_module: &Module,
+) -> LinkConfig<F> {
+    link_config_for::<F, I>(format, ssa_module, Runtime::Prelinked, true)
+}
+
+/// What the program is linked against.
+enum Runtime {
+    /// The runtime image's archives, every member placed by this link.
+    Archives {
+        image: &'static [u8],
+        dead_strip: bool,
+    },
+    /// A runtime linked already, placed by the caller.
+    #[cfg_attr(
+        not(all(target_arch = "aarch64", target_vendor = "apple")),
+        allow(dead_code)
+    )]
+    Prelinked,
+}
+
+fn link_config_for<F: ObjectFormat, I: Complete + Glue>(
+    format: F,
+    ssa_module: &Module,
+    runtime: Runtime,
+    strip_member_symbols: bool,
+) -> LinkConfig<F> {
+    let (image, dead_strip) = match runtime {
+        Runtime::Archives { image, dead_strip } => (image, dead_strip),
+        Runtime::Prelinked => (&[][..], false),
+    };
     let mut t = PhaseTimer::start(1);
     let (mut funcs, user_loops) = compile_module_funcs::<F, I>(ssa_module);
     t.tick("compile_module_funcs");
@@ -116,7 +160,9 @@ pub(crate) fn build_link_config<F: ObjectFormat, I: Complete + Glue>(
     let class_layouts = build_class_layout_entries::<F, I>(ssa_module, &mut funcs);
     let vtable_globals = build_vtable_globals(ssa_module, &F::c_symbol(THEN_TWINS_TABLE));
     let mut judged_stubs = Vec::new();
-    if crate::cmd_build_dispatch_stubs::stub_all_enabled() {
+    if matches!(runtime, Runtime::Prelinked) {
+        // the prelinked image's dispatchers reach their own arms
+    } else if crate::cmd_build_dispatch_stubs::stub_all_enabled() {
         crate::cmd_build_dispatch_stubs::append_dispatch_stubs::<F, I>(
             &mut funcs,
             u16::MAX,
@@ -153,12 +199,18 @@ pub(crate) fn build_link_config<F: ObjectFormat, I: Complete + Glue>(
     strings.extend(build_regex_images(ssa_module));
     let data_globals = build_data_globals(ssa_module);
     let fn_name_globals = build_fn_name_globals(ssa_module);
-    let mut guarded_stubs = crate::cmd_build_elide::guarded_stubs::<I>(F::SYMBOL_PREFIX);
-    guarded_stubs.extend(judged_stubs);
-    guarded_stubs.extend(crate::cmd_build_elide::url_inspect_install_stub::<I>(
-        F::SYMBOL_PREFIX,
-        ssa_module,
-    ));
+    // stubs shadow runtime members, and the prelinked image has none to shadow
+    let guarded_stubs = if matches!(runtime, Runtime::Prelinked) {
+        Vec::new()
+    } else {
+        let mut stubs = crate::cmd_build_elide::guarded_stubs::<I>(F::SYMBOL_PREFIX);
+        stubs.extend(judged_stubs);
+        stubs.extend(crate::cmd_build_elide::url_inspect_install_stub::<I>(
+            F::SYMBOL_PREFIX,
+            ssa_module,
+        ));
+        stubs
+    };
     let mut cfg = LinkConfig {
         format,
         funcs,
