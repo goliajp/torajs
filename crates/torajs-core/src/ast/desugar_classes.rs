@@ -223,6 +223,11 @@ pub fn desugar_classes(ast: &mut Ast) {
         accessor_getter_records,
         accessor_setter_records,
     );
+    seed_factory_fields(ast);
+    super::injected_globals::url::spread_args(ast);
+}
+
+fn seed_factory_fields(ast: &mut Ast) {
     factory_unset::seed_written_fields_unset(ast);
     factory_uninit::seed_unwritten_fields_undefined(ast);
 }

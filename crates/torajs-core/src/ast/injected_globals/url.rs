@@ -52,6 +52,8 @@ use super::super::{Ast, Expr, ExprId, toplevel_binds};
 use super::{url_init, url_src};
 use crate::check::Type;
 
+pub(crate) use super::url_init::spread_args;
+
 pub(crate) const NAME: &str = "URL";
 pub(crate) const PARAMS: &str = "URLSearchParams";
 /// The member a program reads a URL's `URLSearchParams` through.
@@ -183,13 +185,16 @@ pub(crate) enum ArgRead {
 /// type `ty`, which the parameter does not take, reads: an instance of
 /// the injected `URL` as its href where the `URL` entries take a
 /// string, and an `init` of the injected `URLSearchParams` constructor
-/// in one of its other forms as the string of its list.
+/// in one of its other forms as the string of its list. `iter_hooked`
+/// says the program may install an `@@iterator` by assignment or
+/// definition.
 pub(crate) fn arg_read(
     ast: &Ast,
     callee: &str,
     i: usize,
     arg: ExprId,
     ty: &Type,
+    iter_hooked: bool,
 ) -> Option<ArgRead> {
     if let Type::ClassRef(c) = ty
         && href_arg(ast, callee, c)
@@ -199,7 +204,7 @@ pub(crate) fn arg_read(
     if !init_slot(ast, callee, i) {
         return None;
     }
-    super::url_init::form(ast, arg, ty).map(ArgRead::Init)
+    super::url_init::form(ast, arg, ty, iter_hooked).map(ArgRead::Init)
 }
 
 /// Whether the argument `i` of a call of `callee` is the `init` of the
@@ -207,7 +212,7 @@ pub(crate) fn arg_read(
 /// of a subclass whose implicit constructor hands its arguments on to
 /// it, or the first after `this` and `new.target` of the `super(...)`
 /// call that reaches it.
-fn init_slot(ast: &Ast, callee: &str, i: usize) -> bool {
+pub(super) fn init_slot(ast: &Ast, callee: &str, i: usize) -> bool {
     let class = match i {
         0 => callee.strip_prefix("__new_"),
         2 => (callee.strip_prefix("__cm_")).and_then(|c| c.strip_suffix("__ctor")),
@@ -258,7 +263,7 @@ pub(crate) fn dynamic_init(
     if !dynamic || !init_slot(ast, callee, i) {
         return None;
     }
-    super::url_init::form(ast, arg, ty).map(ArgRead::Init)
+    super::url_init::form(ast, arg, ty, false).map(ArgRead::Init)
 }
 
 /// Rewrites each recorded `(call, argument index, read)` in `ast`,

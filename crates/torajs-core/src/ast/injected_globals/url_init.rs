@@ -8,7 +8,8 @@
 //! back unchanged. Where the type alone tells the list, it is read
 //! without the dynamic lane:
 //!
-//! - another `URLSearchParams` `p` becomes `p.toString()`;
+//! - another `URLSearchParams` `p` becomes `p.toString()`, while
+//!   nothing can make that differ from what its `@@iterator` yields;
 //! - a `string[][]` becomes the pairs kernel's answer, which raises
 //!   the interface's `TypeError` for an element that is not a pair;
 //! - an object literal whose members are all strings, written in the
@@ -45,10 +46,13 @@ pub(super) const INIT_FN: &str = "__URLSearchParams_init";
 
 /// How the argument `arg`, of type `ty`, is read; `None` when the
 /// program has no helper (its constructor calls all take a string
-/// literal, so no other argument reaches here).
-pub(super) fn form(ast: &Ast, arg: ExprId, ty: &Type) -> Option<Init> {
+/// literal, so no other argument reaches here). `iter_hooked` says the
+/// program may install an `@@iterator` by assignment or definition.
+pub(super) fn form(ast: &Ast, arg: ExprId, ty: &Type, iter_hooked: bool) -> Option<Init> {
     match ty {
-        Type::ClassRef(c) if c == super::url::PARAMS && !subclassed(ast) => Some(Init::Params),
+        Type::ClassRef(c) if c == super::url::PARAMS && !iter_hooked && fixed_list(ast) => {
+            Some(Init::Params)
+        }
         Type::Array(inner) if matches!(&**inner, Type::Array(s) if **s == Type::String) => {
             Some(Init::Pairs)
         }
@@ -63,11 +67,98 @@ pub(super) fn form(ast: &Ast, arg: ExprId, ty: &Type) -> Option<Init> {
     }
 }
 
-/// Some class extends `URLSearchParams`. Its `toString` then dispatches
-/// on the receiver's class, which a call the rewrite makes is not set
-/// up for, so another `URLSearchParams` is handed to the helper too.
-fn subclassed(ast: &Ast) -> bool {
-    (ast.class_parents.values()).any(|p| p.as_deref() == Some(super::url::PARAMS))
+/// Another `URLSearchParams` reads as its `toString()`, which is the
+/// list its `@@iterator` yields (WebIDL's sequence branch of the
+/// conversion) only while neither can be replaced. Besides an
+/// `@@iterator` installed by assignment (the caller's `iter_hooked`),
+/// either is replaced by a subclass (its own methods, and a `toString`
+/// that then dispatches on the receiver's class, which a call the
+/// rewrite makes is not set up for), by a write to a member named
+/// `toString`, through `URLSearchParams.prototype`, or by a call that
+/// defines, copies or reparents properties. The last two are spelled by
+/// name: a program that reaches the prototype under another name is not
+/// seen.
+fn fixed_list(ast: &Ast) -> bool {
+    let subclassed = (ast.class_parents.values()).any(|p| p.as_deref() == Some(super::url::PARAMS));
+    !subclassed && !ast.exprs.iter().any(|e| replaces_member(ast, e))
+}
+
+/// One expression of the program that may replace the `toString` or
+/// `@@iterator` of a `URLSearchParams`. A defining call whose target is
+/// `this`, another class or its prototype (the injected `TextEncoder`
+/// and `DOMException` spell those) cannot.
+fn replaces_member(ast: &Ast, e: &Expr) -> bool {
+    let named = |e: ExprId, n: &str| matches!(ast.get_expr(e), Expr::Ident(i) if i == n);
+    match e {
+        Expr::Assign { target, .. } => match ast.get_expr(*target) {
+            Expr::Member { name, .. } => name == "toString",
+            Expr::Index { index, .. } => {
+                matches!(ast.get_expr(*index), Expr::String(s) if s == "toString")
+            }
+            _ => false,
+        },
+        Expr::Member { obj, name } => name == "prototype" && named(*obj, super::url::PARAMS),
+        Expr::Call { callee, args } => {
+            let Expr::Member { obj, name } = ast.get_expr(*callee) else {
+                return false;
+            };
+            let defines = matches!(
+                name.as_str(),
+                "defineProperty" | "defineProperties" | "setPrototypeOf" | "assign"
+            );
+            let other_class = |e: ExprId| match ast.get_expr(e) {
+                Expr::Ident(n) => n != super::url::PARAMS && ast.class_parents.contains_key(n),
+                _ => false,
+            };
+            let other = args.first().is_some_and(|&a| match ast.get_expr(a) {
+                Expr::This => true,
+                Expr::Ident(n) if n == "__this" => true,
+                Expr::Member { obj, name } => name == "prototype" && other_class(*obj),
+                _ => other_class(a),
+            });
+            defines && (named(*obj, "Object") || named(*obj, "Reflect")) && !other
+        }
+        _ => false,
+    }
+}
+
+/// A spread among the arguments of a call that reaches the constructor
+/// (`super(...a)`, `new Q(...xs)`) would ride the runtime spread lane,
+/// which hands the `init` to the `string` parameter unconverted. The
+/// constructor reads one argument, so the arguments from the `init` on
+/// become the one argument `[...][0]`: it evaluates and spreads what the
+/// call would, and its type then tells how the `init` is read, as for
+/// any other argument. Run after the class desugar, which spells both
+/// calls; a program without the injected class pays one lookup.
+#[inline]
+pub(crate) fn spread_args(ast: &mut Ast) {
+    if ast.class_parents.contains_key(super::url::PARAMS) {
+        spread_args_in(ast);
+    }
+}
+
+#[inline(never)]
+fn spread_args_in(ast: &mut Ast) {
+    for i in 0..ast.exprs.len() {
+        let Expr::Call { callee, args } = &ast.exprs[i] else {
+            continue;
+        };
+        let Expr::Ident(f) = ast.get_expr(*callee) else {
+            continue;
+        };
+        let k = if f.starts_with("__new_") { 0 } else { 2 };
+        let spread = |a: &ExprId| matches!(ast.get_expr(*a), Expr::Spread { .. });
+        if !args.get(k..).is_some_and(|rest| rest.iter().any(spread))
+            || !super::url::init_slot(ast, f, k)
+        {
+            continue;
+        }
+        let (callee, mut args) = (*callee, args.clone());
+        let obj = ast.add_expr(Expr::Array(args.split_off(k)));
+        let index = ast.add_expr(Expr::Number(0.0));
+        args.push(ast.add_expr(Expr::Index { obj, index }));
+        ast.exprs[i] = Expr::Call { callee, args };
+    }
 }
 
 /// The program has the helper the injection declares, not one of its
