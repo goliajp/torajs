@@ -15,12 +15,10 @@
 //! growable once per-fn lowering starts). Modules without closures
 //! synthesize nothing.
 //!
-//! Bounds (entry stays 0 → the runtime answers a catchable
-//! TypeError, never a silent wrong call):
-//! - more than [`MAX_BOXED_PARAMS`] user params (the runtime
-//!   dispatcher hands the adapter a fixed 8-slot undefined-filled
-//!   argv);
-//! - a param/ret type outside the boxable set (struct-by-value etc.).
+//! Bound (entry stays 0 → the runtime answers a catchable TypeError,
+//! never a silent wrong call): a param/ret type outside the boxable
+//! set (struct-by-value etc.). More fixed params than
+//! [`MAX_BOXED_PARAMS`] read off a widened argv copy (`wide_argv`).
 //!
 //! Argument ledger: argv slots are BORROWED (the dynamic caller owns
 //! them); unboxed heap pointers pass through as borrows — the native
@@ -37,7 +35,7 @@ use crate::ssa::{self, FuncId, Module, Type};
 mod unbox;
 use unbox::{BoxedCoerceIntrinsics, declare_coerce_intrinsics};
 
-/// The runtime dispatcher's fixed argv width (undefined-filled).
+/// The argv slots every adapter caller keeps readable (undefined past argc).
 pub(crate) const MAX_BOXED_PARAMS: usize = 8;
 
 /// Intrinsic FuncIds the adapters call — a narrow slice of
@@ -222,6 +220,7 @@ mod relay;
 mod targets;
 use targets::{TargetTables, collect_boxed_targets};
 pub(crate) mod void_entry;
+mod wide_argv;
 
 /// Some user slot of `t` an argument may not cross as it is.
 /// The twin a target's lossy or fixed-count calls are rerouted to, when

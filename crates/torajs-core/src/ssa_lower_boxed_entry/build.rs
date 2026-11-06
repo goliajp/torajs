@@ -14,6 +14,7 @@ use super::build_return::box_return;
 use super::unbox::{
     BoxedCoerceIntrinsics, drop_obj_temps, drop_settle_temps, drop_str_temps, unbox_args,
 };
+use super::wide_argv::positional_argv;
 use super::{BoxedEntryIntrinsics, DfltLit};
 
 /// One adapter — see module doc for the ABI.
@@ -92,6 +93,10 @@ pub(super) fn build_boxed_entry(
     let skip = lead.max(recv_slots);
     let shifted = (skip > 0).then(|| shifted_argv(&mut f, entry, argv, skip));
     let window = shifted.unwrap_or(argv);
+    let n_fixed = user_tys.len() - usize::from(rest);
+    let slots = n_fixed + if lead > 0 { skip - lead } else { 0 };
+    let (wide_entry, pos) = positional_argv(&mut f, entry, argv, argc, slots);
+    entry = wide_entry;
     // user slot i is argv[i]: lead slots are user params, and so is a
     // receiver slot's `__this` (user slot 0, unboxed off argv below)
     if let Some(rr) = coerce.twin_reroute {
@@ -102,7 +107,7 @@ pub(super) fn build_boxed_entry(
             &coerce,
             rr,
             env,
-            argv,
+            (argv, pos),
             argc,
             user_tys,
             dflt_lits,
@@ -123,7 +128,7 @@ pub(super) fn build_boxed_entry(
             &mut f,
             module,
             entry,
-            argv,
+            pos,
             0,
             &user_tys[..lead],
             intr,
@@ -148,15 +153,10 @@ pub(super) fn build_boxed_entry(
     );
     // Rest split — the fixed prefix unboxes positionally; the rest
     // slot itself is fed below from the trailing argv window.
-    let n_fixed = if rest {
-        user_tys.len() - 1
-    } else {
-        user_tys.len()
-    };
-    let base = if lead > 0 {
-        shifted.expect("a lead slot mints the shifted window")
-    } else {
-        argv
+    let base = match (lead > 0, pos == argv) {
+        (false, _) => pos,
+        (true, true) => shifted.expect("a lead slot mints the shifted window"),
+        (true, false) => shifted_argv(&mut f, entry, pos, skip),
     };
     unbox_args(
         &mut f,
