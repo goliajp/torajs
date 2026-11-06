@@ -51,10 +51,15 @@ pub enum MemberRelocApplyError {
     /// Reloc type isn't one of the four ARM64 kinds the patcher
     /// understands.
     UnknownRelocType { r_type: u8, r_address: u32 },
-    /// A `GOT_LOAD_PAGEOFF12` reloc landed on something other than
-    /// the 64-bit LDR (imm12) the LDR→ADD relaxation rewrites: the
-    /// bit-mask would fabricate a garbage instruction.
-    GotLoadRelaxNotLdr { insn: u32, r_address: u32 },
+    /// A `GOT_LOAD_PAGEOFF12` / `TLVP_LOAD_PAGEOFF12` reloc landed on
+    /// something other than the 64-bit LDR (imm12) the LDR→ADD
+    /// relaxation rewrites: the bit-mask would fabricate a garbage
+    /// instruction.
+    LoadRelaxNotLdr {
+        r_type: u8,
+        insn: u32,
+        r_address: u32,
+    },
     /// A name that must stay behind a GOT slot (see
     /// [`apply_member_relocs_with_got`]) is reached by something other
     /// than an addend-free `GOT_LOAD_PAGE21` / `GOT_LOAD_PAGEOFF12`.

@@ -127,15 +127,8 @@ fn patch_reloc_site(
         // is inside the binary's ±4 GiB range, which our
         // single-image binaries always satisfy.
         //
-        // TLVP_LOAD_PAGE21 (SD-4c-prereq+a) also patches the
-        // ADRP imm21, but the target is the TLV descriptor's
-        // `__DATA,__thread_vars` page. No "TLV relaxation"
-        // exists — dyld binds the descriptor's thunk slot, so
-        // the indirection through the descriptor stays. The
-        // PAGE21 patch math is the same; only the target
-        // source differs (prereq+b/c feeds the descriptor
-        // vaddr through the same sym_table path the named-sym
-        // branch already uses).
+        // TLVP_LOAD_PAGE21 likewise points its ADRP at the page of
+        // the TLV descriptor itself, which is always in the image.
         ARM64_RELOC_PAGE21 | ARM64_RELOC_GOT_LOAD_PAGE21 | ARM64_RELOC_TLVP_LOAD_PAGE21 => {
             let target_page = (target_vaddr & !0xFFF) as i64;
             let site_page = (site_vaddr & !0xFFF) as i64;
@@ -147,13 +140,7 @@ fn patch_reloc_site(
         // PAGEOFF12 patches the imm12 field (bits 21:10) of an
         // ADD or LDR instruction — the same bit slot regardless
         // of opcode, so a single patch covers both.
-        //
-        // TLVP_LOAD_PAGEOFF12 (SD-4c-prereq+a) likewise patches
-        // imm12, but unlike GOT_LOAD_PAGEOFF12 there is *no*
-        // LDR→ADD opcode rewrite: dyld must bind the TLV
-        // descriptor's thunk slot at process start, so the LDR-
-        // through-descriptor indirection is preserved.
-        ARM64_RELOC_PAGEOFF12 | ARM64_RELOC_TLVP_LOAD_PAGEOFF12 => {
+        ARM64_RELOC_PAGEOFF12 => {
             let offset12 = (target_vaddr & 0xFFF) as u32;
             let insn = read_u32_le(bytes, off);
             let patched =
@@ -172,13 +159,23 @@ fn patch_reloc_site(
         // four bits in the instruction word performs the
         // rewrite without touching the Rn/Rt fields. Verified
         // bit-for-bit against ARMv8-A C6.2.184 + C6.2.4.
-        ARM64_RELOC_GOT_LOAD_PAGEOFF12 => {
+        //
+        // TLVP_LOAD_PAGEOFF12's LDR reads a pointer to the TLV
+        // descriptor (ld64's `__thread_ptrs` slot); the code after it
+        // loads the descriptor's thunk from that pointer and calls it
+        // with the descriptor in x0. The descriptor is always in the
+        // image, so ld64 rewrites the LDR to the same ADD: x0 becomes
+        // the descriptor's own address. Kept as an LDR on the
+        // descriptor, x0 would hold the thunk and the call would jump
+        // to the thunk's first instruction word read as an address.
+        ARM64_RELOC_GOT_LOAD_PAGEOFF12 | ARM64_RELOC_TLVP_LOAD_PAGEOFF12 => {
             let insn_ldr = read_u32_le(bytes, off);
             // Hard error, not debug_assert: on a non-LDR encoding the
             // mask below fabricates a garbage instruction and ships it
-            // with every gate green (see GotLoadRelaxNotLdr).
+            // with every gate green (see LoadRelaxNotLdr).
             if insn_ldr & 0xFFC0_0000 != 0xF940_0000 {
-                return Err(MemberRelocApplyError::GotLoadRelaxNotLdr {
+                return Err(MemberRelocApplyError::LoadRelaxNotLdr {
+                    r_type: r.r_type,
                     insn: insn_ldr,
                     r_address: r.r_address,
                 });
@@ -233,7 +230,8 @@ fn patch_got_slot_site(
         }
         ARM64_RELOC_GOT_LOAD_PAGEOFF12 if pending_addend == 0 => {
             if insn & 0xFFC0_0000 != 0xF940_0000 {
-                return Err(MemberRelocApplyError::GotLoadRelaxNotLdr {
+                return Err(MemberRelocApplyError::LoadRelaxNotLdr {
+                    r_type: r.r_type,
                     insn,
                     r_address: r.r_address,
                 });
@@ -251,4 +249,58 @@ fn patch_got_slot_site(
     };
     write_u32_le(bytes, off, patched);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reloc(r_type: u8) -> MemberRelocEntry {
+        MemberRelocEntry {
+            r_address: 0,
+            r_symbolnum: 0,
+            r_pcrel: 0,
+            r_length: 2,
+            r_extern: 1,
+            r_type,
+        }
+    }
+
+    fn patched(insn: u32, r_type: u8, target: u64) -> Result<u32, MemberRelocApplyError> {
+        let mut bytes = insn.to_le_bytes();
+        patch_reloc_site(&mut bytes, &reloc(r_type), 0, 0x1_0000_4000, target)?;
+        Ok(u32::from_le_bytes(bytes))
+    }
+
+    /// `ldr x0, [x0, _tv@TLVPPAGEOFF]` becomes `add x0, x0, #off`: x0
+    /// holds the descriptor's address for the `ldr x8, [x0]; blr x8`
+    /// after it, not the thunk the descriptor stores.
+    #[test]
+    fn tlvp_pageoff12_ldr_becomes_add_of_the_descriptor() {
+        let ldr_x0_x0 = 0xF940_0000;
+        let add = patched(ldr_x0_x0, ARM64_RELOC_TLVP_LOAD_PAGEOFF12, 0x1_0000_8018).unwrap();
+        assert_eq!(add, 0x9100_0000 | (0x018 << 10), "add x0, x0, #0x18");
+    }
+
+    #[test]
+    fn tlvp_page21_points_at_the_descriptor_page() {
+        let adrp_x0 = 0x9000_0000;
+        let adrp = patched(adrp_x0, ARM64_RELOC_TLVP_LOAD_PAGE21, 0x1_0000_8018).unwrap();
+        // four pages up: immlo = 0, immhi = 1
+        assert_eq!(adrp, 0x9000_0000 | (1 << 5));
+    }
+
+    #[test]
+    fn tlvp_pageoff12_on_another_encoding_is_refused() {
+        let add_x0_x0 = 0x9100_0000;
+        let err = patched(add_x0_x0, ARM64_RELOC_TLVP_LOAD_PAGEOFF12, 0x1_0000_8018);
+        assert_eq!(
+            err,
+            Err(MemberRelocApplyError::LoadRelaxNotLdr {
+                r_type: ARM64_RELOC_TLVP_LOAD_PAGEOFF12,
+                insn: add_x0_x0,
+                r_address: 0,
+            })
+        );
+    }
 }
