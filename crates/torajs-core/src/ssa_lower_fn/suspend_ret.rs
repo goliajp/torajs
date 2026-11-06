@@ -83,7 +83,7 @@ pub(super) fn ret_slot_ty(
         ret.clone()
     };
     let ty = super::promote_and_widen(
-        crate::ssa_lower::effective_ret_ty(parsed, ast, name, params, body),
+        crate::ssa_lower::effective_ret_ty(parsed, ast, widths, name, params, body),
         ann,
         &key,
         widths,

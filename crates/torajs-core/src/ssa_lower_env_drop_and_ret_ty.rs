@@ -247,18 +247,18 @@ pub(crate) fn emit_env_drop_prologue(
 pub(crate) fn effective_ret_ty(
     parsed: Type,
     ast: &Ast,
+    widths: &crate::num_width::WidthTable,
     name: &str,
     params: &[Param],
     body: &[Stmt],
 ) -> Type {
     if let Type::FnSig(sig_id) = parsed
         && (body_returns_closure(ast, body)
-            // 398-11 — a returned `any` binding is a closure cell
-            // whenever it is callable at all (doc on the predicate).
-            || crate::ssa_lower_body_returns_closure::body_returns_any_binding(ast, params, body)
             || crate::ssa_lower_body_returns_closure::body_relays_closure(ast, body)
-            || crate::ssa_lower_body_returns_closure::body_returns_cell_capture(
-                ast, name, params, body,
+            // 398-11 — a returned `any` binding (or a capture holding a
+            // cell) is a closure cell whenever it is callable at all
+            || crate::ssa_lower_body_returns_closure::body_returns_cell_binding(
+                ast, widths, name, params, body,
             ))
     {
         return Type::Closure(sig_id);

@@ -188,4 +188,14 @@ impl WidthTable {
     pub(crate) fn returns_undef_on_fallthrough(&self, name: &str) -> bool {
         self.fallthrough_fns.contains(name)
     }
+
+    /// True when the lifted closure `name` returns a capture holding a
+    /// cell where it is created, so its return takes the closure repr
+    /// and may hand back the undefined sentinel. The table is built
+    /// once, on the first question.
+    pub(crate) fn returns_cell_capture(&self, ast: &Ast, name: &str) -> bool {
+        (self.cell_capture_rets)
+            .get_or_init(|| crate::ssa_lower_body_returns_closure::cell_capture_rets(ast))
+            .contains(name)
+    }
 }

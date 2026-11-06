@@ -251,6 +251,7 @@ pub(crate) fn run(
                     inst_memo,
                 ),
                 ast,
+                num_f64_slots,
                 name,
                 params,
                 body,
