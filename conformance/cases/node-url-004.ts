@@ -24,3 +24,6 @@ try {
 } catch (e: any) {
   console.log(e.code, e.message);
 }
+// the injected class prints and converts under the global name
+console.log(url.URL);
+console.log(String(url.URL));

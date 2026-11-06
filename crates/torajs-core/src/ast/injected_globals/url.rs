@@ -54,7 +54,9 @@ use std::collections::{HashMap, HashSet};
 use super::super::{Ast, Expr, ExprId, toplevel_binds};
 use super::{url_hidden, url_init, url_src};
 use crate::check::Type;
-pub(crate) use url_hidden::{HIDDEN, HIDDEN_PARAMS, class_name, is_hidden, reflected_name};
+pub(crate) use url_hidden::{
+    HIDDEN, HIDDEN_PARAMS, class_name, is_hidden, reflected_name, shown_range,
+};
 use url_hidden::{INTERNAL, INTERNAL_PARAMS};
 
 pub(crate) use super::url_init::spread_args;

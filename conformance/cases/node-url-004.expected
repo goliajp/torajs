@@ -10,3 +10,5 @@ https://user:pw@example.com:8080/p/a?q=1#h /p/a 8080
 false true
 URL URLSearchParams
 ERR_INVALID_ARG_TYPE The "options" argument must be of type object. Received function URL
+[class URL]
+function URL() { [native code] }

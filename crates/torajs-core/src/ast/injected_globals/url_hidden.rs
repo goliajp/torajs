@@ -48,9 +48,10 @@ pub(crate) fn class_name(ast: &Ast, global: &str) -> &'static str {
 
 /// The `name` the class declared as `cname` reflects, when it is one
 /// of the classes injected under the internal name: the global name,
-/// as the class is the global one. Only the class object's `name`
-/// says so; the class's layout row keeps the internal name, which is
-/// what tells it from the program's own class of the global name.
+/// as the class is the global one. The class object's `name` says so,
+/// and so does the printed name ([`shown_range`]); the layout row keeps
+/// the internal name, which is what tells it from the program's own
+/// class of the global name.
 #[inline]
 pub(crate) fn reflected_name(ast: &Ast, cname: &str) -> Option<&'static str> {
     let global = match cname {
@@ -59,6 +60,16 @@ pub(crate) fn reflected_name(ast: &Ast, cname: &str) -> Option<&'static str> {
         _ => return None,
     };
     (class_name(ast, global) == cname).then_some(global)
+}
+
+/// The part of the class name `cname` the class prints as, when it is
+/// one of the classes injected under the internal name: the global
+/// name inside it, so the class prints as the global one does while
+/// its whole name stays apart from the program's own class.
+pub(crate) fn shown_range(ast: &Ast, cname: &str) -> Option<(u32, u32)> {
+    let global = reflected_name(ast, cname)?;
+    let at = cname.find(global)?;
+    Some((at as u32, global.len() as u32))
 }
 
 /// Whether `name` is one of the hidden bindings: a read of one has no

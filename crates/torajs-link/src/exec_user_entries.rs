@@ -106,6 +106,9 @@ pub struct UserClassNameEntry {
     /// Code-unit count per ES `String.length`. Lives in the
     /// `name_len: u32` field (NOT a chain-fixup target).
     pub name_len: u32,
+    /// The part of the name the class prints as, `(offset, len)` in
+    /// bytes; `(0, 0)` prints the whole name.
+    pub shown: (u32, u32),
 }
 
 /// e8 + W-J A3b — per-class `child_offsets` for the cycle collector

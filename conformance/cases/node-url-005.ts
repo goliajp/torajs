@@ -20,3 +20,9 @@ try {
 } catch (e: any) {
   console.log(e.code, e.message);
 }
+// the injected class prints under the global name, typed and as any
+console.log(P);
+console.log(String(P));
+console.log(p);
+const pa: any = p;
+console.log(pa as any);

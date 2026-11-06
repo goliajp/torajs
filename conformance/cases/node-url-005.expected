@@ -5,3 +5,13 @@ a=9&b=2 2
 false true
 URL URLSearchParams
 ERR_INVALID_ARG_TYPE The "urlObject" argument must be one of type object or string. Received function URLSearchParams
+[class URLSearchParams]
+function URLSearchParams() { [native code] }
+URLSearchParams {
+  "a": "9",
+  "b": "2",
+}
+URLSearchParams {
+  "a": "9",
+  "b": "2",
+}

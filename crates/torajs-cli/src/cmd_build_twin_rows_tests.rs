@@ -19,6 +19,7 @@ const TOKS: StructId = StructId(2);
 fn row(fields: &[&str], twin: Option<u32>) -> ClassLayoutMeta {
     ClassLayoutMeta {
         class_name: "C".into(),
+        shown: None,
         child_offsets: Vec::new(),
         field_metadata: (fields.iter().enumerate())
             .map(|(i, n)| FieldMetaSpec {

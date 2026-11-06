@@ -89,6 +89,7 @@ pub fn build_class_names(
             class_tag,
             name_ptr_sym: sym,
             name_len,
+            shown: meta.shown.unwrap_or((0, 0)),
         });
     }
     class_names

@@ -12,10 +12,12 @@ use crate::StrSlice;
 #[repr(C)]
 pub struct ClassNameTableEntry {
     pub class_tag: u32,
-    pub _pad: u32,
+    /// Byte offset of the part of the name the class prints as.
+    pub shown_off: u32,
     pub name_ptr: *const u8,
     pub name_len: u32,
-    pub _pad2: u32,
+    /// Byte length of that part; 0 when it prints the whole name.
+    pub shown_len: u32,
 }
 
 const CLASS_NAME_ENTRY_SIZE: usize = 24;
@@ -47,10 +49,10 @@ static __torajs_n_class_names: u64 = 0;
 #[unsafe(no_mangle)]
 static __torajs_class_name_table: ClassNameTableEntry = ClassNameTableEntry {
     class_tag: 0,
-    _pad: 0,
+    shown_off: 0,
     name_ptr: core::ptr::null(),
     name_len: 0,
-    _pad2: 0,
+    shown_len: 0,
 };
 
 #[inline]
@@ -98,6 +100,29 @@ fn lookup_class_name(class_tag: u32) -> Option<&'static ClassNameTableEntry> {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_struct_class_name(class_tag: u32) -> StrSlice {
     match lookup_class_name(class_tag) {
+        Some(entry) => StrSlice {
+            ptr: entry.name_ptr,
+            len: entry.name_len as usize,
+        },
+        None => StrSlice::EMPTY,
+    }
+}
+
+/// The name the class `class_tag` prints as: the part of its name the
+/// row names, else the whole name (see [`__torajs_struct_class_name`]).
+/// A class printing as another class's name keeps a whole name of its
+/// own, which is what the rest of the runtime tells classes apart by.
+///
+/// # Safety
+/// As [`__torajs_struct_class_name`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_struct_class_shown_name(class_tag: u32) -> StrSlice {
+    match lookup_class_name(class_tag) {
+        Some(entry) if entry.shown_len != 0 => StrSlice {
+            // SAFETY: the link layer writes a part inside the name
+            ptr: unsafe { entry.name_ptr.add(entry.shown_off as usize) },
+            len: entry.shown_len as usize,
+        },
         Some(entry) => StrSlice {
             ptr: entry.name_ptr,
             len: entry.name_len as usize,

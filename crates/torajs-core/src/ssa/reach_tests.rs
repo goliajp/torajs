@@ -80,6 +80,7 @@ fn table_roots_survive_and_a_dropped_twin_goes() {
     m.kept_fns.push(FuncId(4));
     m.class_layouts.push(ClassLayoutMeta {
         class_name: "C".into(),
+        shown: None,
         child_offsets: Vec::new(),
         field_metadata: Vec::new(),
         is_named: true,

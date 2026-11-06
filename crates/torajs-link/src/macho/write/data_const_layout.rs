@@ -189,6 +189,7 @@ pub fn compute_data_const_layout(
             class_tag: e.class_tag,
             name_ptr_sym: e.name_ptr_sym.clone(),
             name_len: e.name_len,
+            shown: e.shown,
         })
         .collect();
     // Sorted by class_tag asc so the runtime binary-search invariant
