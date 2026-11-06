@@ -50,7 +50,7 @@ pub(crate) fn try_lower(
     match ctx.ast.get_expr(callee) {
         Expr::Ident(n) => {
             if n == "fetch" {
-                return try_lower_fetch(ctx, args);
+                return lower_fetch(ctx, args);
             }
             if n == "__torajs_weakref_create" {
                 return try_lower_weakref_create(ctx, args);
@@ -121,7 +121,7 @@ fn try_lower_bun_cycle_collect(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Optio
 /// `fetch(url)` — synchronous wire of `__torajs_fetch_sync`, which
 /// answers the Promise: fulfilled with a heap `Response*`, or rejected
 /// when the host provides no HTTP client.
-fn try_lower_fetch(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
+pub(crate) fn lower_fetch(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
     if args.len() != 1 {
         return None;
     }
