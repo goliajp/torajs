@@ -143,8 +143,9 @@ pub(crate) fn synthesize_boxed_entries(
     let (twins, monos): (Vec<_>, Vec<_>) = targets.into_iter().partition(|t| {
         is_twin_name(&t.name) || crate::check_monomorph_any_widen::struct_escape::is_twin(&t.name)
     });
+    let readers = argc_reads::ArgumentsReaders::new(ast);
     for t in twins.into_iter().chain(monos) {
-        let undef_misses = relay_target_reads_argc(ast, &t.name);
+        let undef_misses = readers.contains(ast, &t.name);
         let slots = kins.slot_tests(&mut module.strings, &t, undef_misses);
         let ret_undef = widths.returns_undef_on_fallthrough(&t.name);
         let casts = build_cast::param_casts(&t, &tables, &mut module.strings);
@@ -196,6 +197,7 @@ pub(crate) fn synthesize_boxed_entries(
 }
 
 mod admit;
+mod argc_reads;
 pub(crate) use admit::{
     factory_always_admitted, program_constructs_from_value, promise_heir_classes,
 };
@@ -295,13 +297,6 @@ fn any_lossy(t: &targets::BoxedEntryTarget, slots: &[SlotTest]) -> bool {
             t.rest && i + 1 == t.user_tys.len(),
         )
     })
-}
-
-/// A `__forward_<t>` relay whose `t` reads its hidden argc, so reads
-/// `arguments` ([`fit_tag::SlotTest::undef_misses`]).
-fn relay_target_reads_argc(ast: &Ast, name: &str) -> bool {
-    name.strip_prefix("__forward_")
-        .is_some_and(|t| ast.headless_argc_fns.contains(t))
 }
 
 /// A mono whose twin wears its own `(env, argv, argc)` face: a relay

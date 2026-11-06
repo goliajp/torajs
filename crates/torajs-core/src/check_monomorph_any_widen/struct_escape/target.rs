@@ -42,7 +42,9 @@ pub(crate) fn twin_clone_params(ast: &Ast, target: &str, recv: bool) -> Option<V
 /// accessor body: one that reads `arguments` also carries its argv
 /// pointer, right before `__this` (`arguments_object_objlit_argv`). The
 /// twin keeps the pointer, so its adapter feeds it as the original's
-/// does and the cloned body builds its arguments object from it.
+/// does and the cloned body builds its arguments object from it. So
+/// does [`widenable_target`] for a lifted body leading with the pointer,
+/// with or without a receiver after it.
 pub(crate) fn objlit_accessor_twin_params(ast: &Ast, target: &str) -> Option<Vec<Param>> {
     clone_params(ast, target, true, true)
 }
@@ -68,10 +70,7 @@ fn clone_params(ast: &Ast, target: &str, recv: bool, argv_head: bool) -> Option<
     let params = params[usize::from(lifted)..].to_vec();
     let implicit_generic = !lifted && params.iter().any(|p| !p.is_rest && p.type_ann.is_none());
     let argv_head = usize::from(
-        argv_head
-            && lifted
-            && params.first().is_some_and(|p| p.name == "__torajs_argv")
-            && params.get(1).is_some_and(|p| p.name == "__this"),
+        argv_head && lifted && params.first().is_some_and(|p| p.name == "__torajs_argv"),
     );
     let recv_head = usize::from(
         recv && params.get(argv_head).is_some_and(|p| p.name == "__this")
@@ -111,14 +110,15 @@ pub(in crate::check_monomorph_any_widen) fn widenable_target(
     if c.generic_type_params.contains_key(target) {
         return None;
     }
-    let params = twin_clone_params(ast, target, recv)?;
-    // a receiver head admitted above is no user slot, nor is a
-    // factory's argv pointer
-    let recv_head = usize::from(
-        params
-            .first()
-            .is_some_and(|p| p.name == "__this" || p.name == "__torajs_argv"),
-    );
+    // a function expression reading argument values leads with its
+    // argv pointer, then the receiver if it reads `this`; the twin
+    // keeps both
+    let params = clone_params(ast, target, recv, recv)?;
+    // a receiver head admitted above is no user slot, nor is an argv
+    // pointer ahead of it or a factory's
+    let recv_head = (params.iter().take(2))
+        .take_while(|p| p.name == "__this" || p.name == "__torajs_argv")
+        .count();
     // the twin carries the hidden argc head of a length-only body
     // (`run` mirrors it), but no argv head, so a body that reads
     // argument values mints one only for the struct slots it always
