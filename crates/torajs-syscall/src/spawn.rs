@@ -88,7 +88,15 @@ pub fn set_nonblocking(fd: i32) -> Result<(), Errno> {
 /// of ready entries. An interrupted wait is resumed.
 #[inline]
 pub fn poll(fds: &mut [PollFd]) -> Result<usize, Errno> {
-    os::poll(fds)
+    os::poll(fds, -1)
+}
+
+/// [`poll`] for at most `timeout_ms` milliseconds (negative: no limit).
+/// A wait with a limit answers 0 when the limit passes, and also when
+/// it is interrupted: its caller works out what is left of it.
+#[inline]
+pub fn poll_for(fds: &mut [PollFd], timeout_ms: i32) -> Result<usize, Errno> {
+    os::poll(fds, timeout_ms)
 }
 
 /// Whether `path` is a file the calling user may execute

@@ -10,7 +10,7 @@
 //!
 //! | call | fed only by | guard member |
 //! |---|---|---|
-//! | `__torajs_host_jobs_run_until_idle` | `__torajs_microtask_enqueue` / `__torajs_host_job_drain_install` | `torajs_microtask-` |
+//! | `__torajs_host_jobs_run_until_idle` | `__torajs_microtask_enqueue` / `__torajs_host_source_install` | `torajs_microtask-` |
 //! | `__torajs_main_exit_code` (unhandled-rejection sweep) | a promise cell being rejected | symbol `__torajs_promise_track_rejection` |
 //! | `__torajs_cycle_at_exit_drain` | `__torajs_cycle_buffer` (a cyclic-shape rc_dec) | `torajs_cycle-` |
 //!

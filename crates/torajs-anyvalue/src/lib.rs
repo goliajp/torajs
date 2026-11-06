@@ -2054,7 +2054,7 @@ mod tests {
         __torajs_finreg_unregister,
         __torajs_finreg_queue_pop,
         __torajs_finreg_take_pending,
-        __torajs_host_job_drain_install,
+        __torajs_host_source_install,
         __torajs_typedarray_is_kind,
         __torajs_typedarray_create,
         __torajs_typedarray_tracks_length,

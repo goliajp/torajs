@@ -119,11 +119,23 @@ pub(super) fn set_nonblocking(fd: i32) -> Result<(), Errno> {
 }
 
 #[inline]
-pub(super) fn poll(fds: &mut [PollFd]) -> Result<usize, Errno> {
+pub(super) fn poll(fds: &mut [PollFd], timeout_ms: i32) -> Result<usize, Errno> {
+    // XNU takes only -1 as no limit; any other negative is EINVAL
+    let timeout_ms = timeout_ms.max(-1);
     loop {
-        let raw = unsafe { syscall3(SYS_POLL, fds.as_mut_ptr() as i64, fds.len() as i64, -1) };
+        let raw = unsafe {
+            syscall3(
+                SYS_POLL,
+                fds.as_mut_ptr() as i64,
+                fds.len() as i64,
+                timeout_ms as i64,
+            )
+        };
         if raw != -EINTR {
             return decode(raw).map(|n| n as usize);
+        }
+        if timeout_ms >= 0 {
+            return Ok(0);
         }
     }
 }
