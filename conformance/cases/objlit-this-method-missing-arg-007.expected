@@ -1,0 +1,6 @@
+[ "t", "undefined", true, "none" ] [ "t", "boolean", false, true ] [ "t", "string", false, "s" ]
+[ "t", "undefined", false, true ] [ "t", "object", true, false ] [ "t", "number", false, false ] [ "t", "string", false, false ]
+[ "t", "undefined", false, true ] [ "t", "object", true, false ] [ "t", "number", false, false ]
+[ "t", "undefined", true, -1 ] [ "t", "number", false, 5 ] [ "t", "string", false, "s" ]
+[ "t", "undefined", "undefined" ] [ "t", "number", "undefined" ]
+[ "t", "number", "boolean" ] [ "t", "string", "number" ]

@@ -125,6 +125,15 @@ pub(super) fn lossy_slot(
                 })
 }
 
+/// [`lossy_slot`] of an argument slot typed `ty` with no literal
+/// default, in a body that does not read `arguments`: whether the mono
+/// adapter hands a call off `any` to the twin for this slot. The front
+/// end mints a literal method's twin by the same verdict, which a test
+/// holds it to.
+pub fn arg_slot_lossy(ty: Type, arr_layouts: &crate::ssa::ArrLayouts, rest: bool) -> bool {
+    lossy_slot(ty, None, slot_test(ty, arr_layouts, &|_| 0, false), rest)
+}
+
 /// The `AnySlotTag`s a scalar slot binds as they are, as a bit set
 /// over the tag: an integer slot takes an int32, a `number` slot any
 /// number or `undefined` (its slot keeps the undefined sentinel,

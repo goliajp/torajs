@@ -25,10 +25,9 @@
 //! A call off an `any` value (`const x: any = lit; x.m(1)`) runs the
 //! literal's method with the literal as receiver, but hands it its
 //! arguments as they are, a missing one `undefined` (§10.2.1.4), and
-//! a `number`, `boolean`, string, array, struct or function slot
-//! cannot hold every value: the gate keeps those keys apart
-//! ([`RecvGate::called_off_any`]), and only a method declaring such a
-//! slot takes the twin for them.
+//! only a slot that travels as `any` holds every value: the gate keeps
+//! those keys apart ([`RecvGate::called_off_any`]), and only a method
+//! declaring another slot takes the twin for them.
 //!
 //! `Object`, `Reflect` and `Proxy` count wherever they are reached: by
 //! name, through `globalThis` or `global`, or through a binding holding

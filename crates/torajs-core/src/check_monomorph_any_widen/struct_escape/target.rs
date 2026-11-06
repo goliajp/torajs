@@ -11,6 +11,8 @@
 use crate::ast::{Ast, NameRead, Param, Stmt};
 use crate::check::{Checker, Type};
 use crate::check_type_ann::{resolve_type_ann_full, str_or_arr_ann, struct_shaped_ann};
+use crate::check_type_to_ann::type_to_ann;
+use crate::ssa_lower_parse_type::nullable_inner_boxes;
 
 /// A target the lane can twin.
 pub(in crate::check_monomorph_any_widen) struct Twinnable {
@@ -157,19 +159,34 @@ fn scalar_ann(c: &Checker, ann: &str) -> bool {
 }
 
 /// Does one of `params`, past its receiver and argv heads, type a slot
-/// that cannot hold every value a call through `any` hands it: a
-/// struct, string, array, `number`, `boolean` or function slot
-/// ([`widenable_target`])?
+/// that may not hold every value a call through `any` hands it? Only a
+/// slot that travels as `any` holds whatever comes, a missing
+/// argument's `undefined` among them: one annotated `any`, `unknown`
+/// or a union (a union rides the any lane), a nullish `number` /
+/// `boolean` ([`boxes_as_any`]), or left unannotated with no default;
+/// a rest slot holds every value when its elements travel as `any`.
+/// Every other slot counts.
 pub(super) fn declares_lossy_slot(c: &Checker, params: &[Param]) -> bool {
+    let lane = |ann: &str| resolve_type_ann_full(ann, &c.aliases, &[], &c.generic_alias_decls);
     (params.iter())
-        .filter(|p| !p.is_rest && !matches!(p.name.as_str(), "__env" | "__this" | "__torajs_argv"))
-        .filter_map(|p| p.type_ann.as_deref())
-        .any(|ann| {
-            struct_shaped_ann(ann, &c.aliases, &c.generic_alias_decls)
-                || str_or_arr_ann(ann, &c.aliases, &c.generic_alias_decls)
-                || scalar_ann(c, ann)
-                || fn_typed_ann(ann)
+        .filter(|p| !matches!(p.name.as_str(), "__env" | "__this" | "__torajs_argv"))
+        .any(|p| match (p.type_ann.as_deref(), p.is_rest) {
+            (None, rest) => !rest && p.default.is_some(),
+            (Some(ann), false) => !lane(ann).is_some_and(|t| boxes_as_any(&t)),
+            (Some(ann), true) => !matches!(lane(ann), Some(Type::Array(e)) if *e == Type::Any),
         })
+}
+
+/// Does a slot of the resolved type `t` lower to the any box? `any`
+/// does, and so does a nullish scalar, spelled out or through an
+/// alias: the lowering boxes `T | null` whose `T` is
+/// [`nullable_inner_boxes`], so this asks that of `T`.
+fn boxes_as_any(t: &Type) -> bool {
+    match t {
+        Type::Any => true,
+        Type::Nullable(inner, _) => nullable_inner_boxes(&type_to_ann(inner)),
+        _ => false,
+    }
 }
 
 /// Does `ann` type a function slot, bare pointer (`__fn(`) or closure
