@@ -177,16 +177,6 @@ impl<'m> Reach<'m> {
         }
     }
 
-    /// Root the adapter column of class-layout row `row` as well.
-    pub fn keep_adapters(&mut self, row: usize) {
-        let methods = self.module.class_layouts.get(row).map(|cl| &cl.methods);
-        let adapters = methods
-            .into_iter()
-            .flatten()
-            .map(|m| m.adapter_fid.0 as usize);
-        self.grow(adapters.collect());
-    }
-
     /// Root both columns of class-layout row `row` as well.
     pub fn keep_row(&mut self, row: usize) {
         let methods = self.module.class_layouts.get(row).map(|cl| &cl.methods);

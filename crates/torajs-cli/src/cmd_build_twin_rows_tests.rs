@@ -172,6 +172,19 @@ fn a_twin_boxing_its_own_receiver_keeps_no_row_by_itself() {
     assert!(live[twin]);
 }
 
+/// A row without field metadata (a built-in's subclass) keeps both
+/// columns though no struct escapes: the walk cannot see its
+/// instances leave, and a re-bound method face reaches its twin.
+#[test]
+fn a_row_without_field_metadata_keeps_its_twin() {
+    use crate::cmd_build_twin_rows::rows_reached;
+    let (mut m, twin) = self_boxing_twin(false);
+    m.class_layouts[0].field_metadata.clear();
+    let (kept, live) = rows_reached(&m, &[]);
+    assert_eq!(kept, vec![true]);
+    assert!(live[twin]);
+}
+
 /// A dropped row points at one loud-reject stub (fam 59, the "class
 /// method twin" TypeError) appended once; a table that drops nothing
 /// appends nothing.

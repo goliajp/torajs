@@ -115,14 +115,8 @@ pub(crate) fn row_replacements<F: ObjectFormat, I: Glue>(
     } else {
         kept.clone()
     };
-    let adapters_kept: Vec<bool> = (module.class_layouts.iter().zip(&kept))
-        .map(|(cl, k)| *k || !adapter_judged(cl))
-        .collect();
-    let both: Vec<bool> = (adapters_kept.iter().zip(&twins_kept))
-        .map(|(a, t)| *a && *t)
-        .collect();
-    let stubs = replacements::<F, I>(&both, funcs);
-    let adapter = (adapters_kept.iter().zip(&stubs))
+    let stubs = replacements::<F, I>(&twins_kept, funcs);
+    let adapter = (kept.iter().zip(&stubs))
         .map(|(k, s)| s.filter(|_| !k))
         .collect();
     (adapter, stubs)
@@ -172,7 +166,7 @@ pub(crate) fn twin_rows_kept(module: &Module) -> Vec<bool> {
 /// through a prototype. So what those bodies do (they box their
 /// receiver and their results: they work through the any lane) keeps
 /// no row unless an escape elsewhere already keeps that row. The walk
-/// starts with no row column rooted, scans the reached bodies for
+/// starts with only the rows it cannot judge ([`judged`]) rooted, scans the reached bodies for
 /// escapes, roots the columns of the rows an escaping type may view,
 /// and repeats until no further row is kept. A program fact that
 /// keeps every row then roots every column. Judging a module already
@@ -187,14 +181,12 @@ pub(crate) fn rows_reached(module: &Module, extern_names: &[&str]) -> (Vec<bool>
         );
     }
     let mut walk = reach::Reach::new(module, reach::RowRoots::Unjudged, extern_names);
-    for (row, cl) in module.class_layouts.iter().enumerate() {
-        if !adapter_judged(cl) {
-            walk.keep_adapters(row);
-        }
+    let mut kept: Vec<bool> = module.class_layouts.iter().map(|cl| !judged(cl)).collect();
+    for row in (0..n).filter(|&row| kept[row]) {
+        walk.keep_row(row);
     }
     let mut scanned = vec![false; module.funcs.len()];
     let mut j = Judgment::new(module);
-    let mut kept = vec![false; n];
     loop {
         let fresh: Vec<usize> = (0..scanned.len())
             .filter(|&i| !scanned[i] && walk.reaches(i))
@@ -231,8 +223,9 @@ pub(crate) fn rows_reached(module: &Module, extern_names: &[&str]) -> (Vec<bool>
 /// subclass of a built-in such as `Map` or `Date`, whose instance is
 /// the built-in's cell; a generic class, whose instances wear its
 /// specializations' rows): the walk, tracking struct types, never
-/// sees them leave, so its adapter column stays.
-fn adapter_judged(cl: &ClassLayoutMeta) -> bool {
+/// sees them leave, so both its columns stay: a prototype method face
+/// read off such an instance routes a re-bound receiver to the twin.
+fn judged(cl: &ClassLayoutMeta) -> bool {
     !cl.field_metadata.is_empty()
 }
 
@@ -358,7 +351,8 @@ fn program_facts<'m>(
 
 /// Whether a value of a struct type with `fields` may be an instance
 /// of the class `cl`: its fields are a prefix of the class's, in
-/// offset order. A row without field metadata answers yes.
+/// offset order. A row without field metadata answers yes (it is kept
+/// from the start).
 fn may_view(fields: &[(PropKey, Type)], cl: &ClassLayoutMeta) -> bool {
     if cl.field_metadata.is_empty() {
         return true;
