@@ -332,7 +332,12 @@ fn run_case(c: &Case, tr_bin: &Path, slot: usize, no_aot: bool) -> Outcome {
     let oracle = normalize::apply(c.normalize, oracle);
 
     // Step 2: torajs JIT (prebuilt tr binary, invoked directly)
-    let jit = match exec_code(tr_bin.to_str().unwrap(), &["run", c.src.to_str().unwrap()]) {
+    let flags = c.build_flags.iter().map(String::as_str);
+    let run_args: Vec<&str> = std::iter::once("run")
+        .chain(flags.clone())
+        .chain([c.src.to_str().unwrap()])
+        .collect();
+    let jit = match exec_code(tr_bin.to_str().unwrap(), &run_args) {
         Ok(r) => match exit_matches(c, "jit", r) {
             Ok(s) => normalize::apply(c.normalize, s),
             Err(reason) => return Outcome::Fail { reason },
@@ -358,15 +363,12 @@ fn run_case(c: &Case, tr_bin: &Path, slot: usize, no_aot: bool) -> Outcome {
     let pid = std::process::id();
     let aot_bin = std::env::temp_dir().join(format!("torajs-conf-{}-s{slot}-p{pid}", c.name));
     let aot_dsym = aot_bin.with_extension("dSYM");
-    if let Err(e) = exec(
-        tr_bin.to_str().unwrap(),
-        &[
-            "build",
-            c.src.to_str().unwrap(),
-            "-o",
-            aot_bin.to_str().unwrap(),
-        ],
-    ) {
+    let build_args: Vec<&str> = ["build", c.src.to_str().unwrap(), "-o"]
+        .into_iter()
+        .chain([aot_bin.to_str().unwrap()])
+        .chain(flags)
+        .collect();
+    if let Err(e) = exec(tr_bin.to_str().unwrap(), &build_args) {
         let _ = std::fs::remove_file(&aot_bin);
         let _ = std::fs::remove_dir_all(&aot_dsym);
         return Outcome::Fail {
