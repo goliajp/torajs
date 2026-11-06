@@ -72,10 +72,12 @@ function __url_received_any(v: any): string {
   if (typeof v === "function") return " Received function " + v.name;
   if (typeof v === "object" && v !== null) {
     // the class through `constructor`, which a null-prototype object
-    // does not have
-    const ctor = v.constructor;
-    if (ctor === undefined) return " Received [Object: null prototype]";
-    return " Received an instance of " + ctor.name;
+    // does not have. Read twice, as Node does, and never held: a
+    // `constructor` value bound to a name may be a builtin's, which
+    // reaches its prototype, and every builtin method call in the
+    // program would then have to allow for a patched one
+    if (v.constructor === undefined) return " Received [Object: null prototype]";
+    return " Received an instance of " + v.constructor.name;
   }
   if (typeof v === "string") {
     const text: string = String(v);
