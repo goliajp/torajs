@@ -63,7 +63,7 @@ impl<'a> Parser<'a> {
                                 // composite type (`(() => T)`), not a
                                 // parameter list (parameters are
                                 // named): scan to the group's close,
-                                // allow `[]` suffixes, and expect the
+                                // allow `[]` suffixes and union arms, and expect the
                                 // arrow's OWN `=>` right after —
                                 // `parse_fn_type_ann`'s grouped arm
                                 // reads it the same way. A single
@@ -86,7 +86,7 @@ impl<'a> Parser<'a> {
                                         }
                                         g += 1;
                                     }
-                                    let g = self.skip_array_suffixes(g);
+                                    let g = self.skip_union_arms(self.skip_array_suffixes(g));
                                     return matches!(
                                         self.tokens.get(g).map(|s| &s.token),
                                         Some(Token::FatArrow)
