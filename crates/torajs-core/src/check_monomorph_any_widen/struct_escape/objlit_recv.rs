@@ -74,7 +74,7 @@ pub(in crate::check_monomorph_any_widen) fn run(
     let from = owned_ast.objlit_recv_scanned;
     owned_ast.objlit_recv_scanned = owned_ast.exprs.len();
     let mut minted = false;
-    for (name, reads, accessor) in nominal_members(c, owned_ast, from) {
+    for (name, reads, accessor, args_only) in nominal_members(c, owned_ast, from) {
         if !reads {
             if accessor {
                 owned_ast.objlit_thisfree_fns.insert(name);
@@ -92,13 +92,19 @@ pub(in crate::check_monomorph_any_widen) fn run(
         // bind as the original's do, so it writes what the original
         // writes; what it stores there off `this` must have a crossing
         let typed_outer = typed_outer_writes(c, owned_ast, &name);
+        // a method admitted for a call off an `any` value alone needs
+        // its argument slots widened, so a twin widening its receiver
+        // alone would only cost
         let plan = if typed_outer.is_empty() {
             all_any(&params)
-        } else if receiver_stores(owned_ast, &name, &typed_outer).is_some_and(|st| {
-            st.iter().all(|(w, v)| {
-                twin_store(owned_ast, *v) && outer_binding_ty(c, &name, w).is_some_and(scalar_array)
+        } else if !args_only
+            && receiver_stores(owned_ast, &name, &typed_outer).is_some_and(|st| {
+                st.iter().all(|(w, v)| {
+                    twin_store(owned_ast, *v)
+                        && outer_binding_ty(c, &name, w).is_some_and(scalar_array)
+                })
             })
-        }) {
+        {
             vec![(0, WidenTarget::Scalar)]
         } else {
             continue;
@@ -118,11 +124,13 @@ pub(in crate::check_monomorph_any_widen) fn run(
 /// The lifted closures, in arena order from node `from` on, standing in
 /// an object literal's method or `__getter_<p>` / `__setter_<p>` slot
 /// whose `__this` is the literal's nominal struct, each with whether its
-/// body reads it and whether it is an accessor. A method no path hands
-/// another receiver ([`RecvGate`]) is left out, but for one called off
-/// an `any` value that declares a slot such a call may hand what it
-/// cannot hold.
-fn nominal_members(c: &Checker, ast: &Ast, from: usize) -> Vec<(String, bool, bool)> {
+/// body reads it, whether it is an accessor, and whether only a call off
+/// an `any` value admits it. A method no path hands another receiver
+/// ([`RecvGate`]) is left out, but for one called off an `any` value
+/// that declares a slot such a call may hand what it cannot hold. A
+/// method whose body never reads `this` takes no nominal `__this`, so
+/// is no member: the lifted-closure twin covers it.
+fn nominal_members(c: &Checker, ast: &Ast, from: usize) -> Vec<(String, bool, bool, bool)> {
     let mut gate: Option<RecvGate> = None;
     let mut seen: HashSet<&str> = HashSet::new();
     // name, accessor, admitted for its arguments alone
@@ -179,6 +187,7 @@ fn nominal_members(c: &Checker, ast: &Ast, from: usize) -> Vec<(String, bool, bo
                         n.to_string(),
                         body_reads(ast, body, "__this") != NameRead::No,
                         accessor,
+                        args_only,
                     )
                 },
             )
