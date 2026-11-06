@@ -340,7 +340,9 @@ __torajs_url_params_inspect_install();
 /// `Object.entries`, and whether the object is a sequence is asked with
 /// `in` rather than by reading its `@@iterator`; an object whose
 /// `@@iterator` is present but undefined throws iterating rather than
-/// reading as a record.
+/// reading as a record. A symbol has no string conversion (§7.1.17), so
+/// one as the init, a member value, a pair element or an enumerable
+/// own key throws.
 pub(super) const INIT_FN_SRC: &str = r#"
 function __URLSearchParams_init(init: any): string {
   if (init === undefined) {
@@ -348,6 +350,9 @@ function __URLSearchParams_init(init: any): string {
   }
   if (init instanceof URLSearchParams) {
     return init.toString();
+  }
+  if (typeof init === "symbol") {
+    throw new TypeError("Cannot convert a Symbol value to a string");
   }
   if ((typeof init !== "object" || init === null) && typeof init !== "function") {
     return String(init);
@@ -362,6 +367,9 @@ function __URLSearchParams_init(init: any): string {
       }
       const strs: string[] = [];
       for (const s of pair) {
+        if (typeof s === "symbol") {
+          throw new TypeError("Cannot convert a Symbol value to a string");
+        }
         strs.push(String(s));
       }
       pairs.push(strs);
@@ -376,8 +384,19 @@ function __URLSearchParams_init(init: any): string {
   } else {
     const entries: any[] = Object.entries(init);
     for (let i = 0; i < entries.length; i++) {
+      const value: any = entries[i][1];
+      if (typeof value === "symbol") {
+        throw new TypeError("Cannot convert a Symbol value to a string");
+      }
       names.push(String(entries[i][0]));
-      values.push(String(entries[i][1]));
+      values.push(String(value));
+    }
+    const keys: any[] = Object.getOwnPropertySymbols(init);
+    for (let i = 0; i < keys.length; i++) {
+      const desc: any = Object.getOwnPropertyDescriptor(init, keys[i]);
+      if (desc !== undefined && desc.enumerable) {
+        throw new TypeError("Cannot convert a Symbol value to a string");
+      }
     }
   }
   let out = "";

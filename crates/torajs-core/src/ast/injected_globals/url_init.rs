@@ -55,7 +55,7 @@ pub(super) fn form(ast: &Ast, arg: ExprId, ty: &Type) -> Option<Init> {
         Type::Struct(fields)
             if fields.optional().is_empty()
                 && fields.iter().all(|(_, t)| *t == Type::String)
-                && literal_in_order(ast, arg, fields.len()) =>
+                && literal_in_order(ast, arg, fields.iter().map(|(n, _)| n)) =>
         {
             Some(Init::Record)
         }
@@ -127,21 +127,27 @@ pub(super) fn rewrite(
     }
 }
 
-/// Whether `arg` is an object literal with `members` members, one for
-/// each of its type's, that evaluate in the order they enumerate: no
-/// key twice, and the array indexes first, ascending (§10.1.11.1).
-fn literal_in_order(ast: &Ast, arg: ExprId, members: usize) -> bool {
+/// Whether `arg` is an object literal whose keys are its type's member
+/// names `members`, one each and in the same order, that evaluate in
+/// the order they enumerate: no key twice, and the array indexes first,
+/// ascending (§10.1.11.1). A spread or accessor entry is stored under a
+/// key no member is named, so such a literal is read at run time.
+fn literal_in_order<'a>(
+    ast: &Ast,
+    arg: ExprId,
+    members: impl ExactSizeIterator<Item = &'a PropKey>,
+) -> bool {
     let Expr::ObjectLit { fields } = ast.get_expr(arg) else {
         return false;
     };
     let mut prev: Option<(u8, u64)> = None;
     let mut seen = std::collections::HashSet::new();
-    fields.len() == members
-        && fields.iter().all(|(k, _)| {
+    fields.len() == members.len()
+        && fields.iter().zip(members).all(|((k, _), m)| {
             let rank = index_of(k).map_or((1, 0), |i| (0, i));
             let ordered = prev.is_none_or(|p| p < rank || (p.0 == 1 && rank.0 == 1));
             prev = Some(rank);
-            ordered && seen.insert(k)
+            k == m && ordered && seen.insert(k)
         })
 }
 
