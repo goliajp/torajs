@@ -19,6 +19,7 @@ use crate::dead_strip_reach_cache::ReachCache;
 use crate::defined_extern_resolve::{effective_syms, link_defined_syms};
 use crate::fn_name_table_layout::build_fn_name_table_payload;
 use crate::format::{MachO, ObjectFormat};
+use crate::isa_ops::IsaOps;
 use crate::isa_relocs::check_relocs;
 use crate::link_config::LinkConfig;
 use crate::macho::read::member_data_apply::patch_member_data;
@@ -128,7 +129,8 @@ fn link(
         baked_regex_lv,
     );
     t.tick("table_payloads");
-    let resolved = apply_macho_relocs(&cfg.funcs, &layout.fn_vaddrs, &effective_sym_table);
+    let isa = IsaOps::of(cfg.format.isa());
+    let resolved = apply_macho_relocs(&isa, &cfg.funcs, &layout.fn_vaddrs, &effective_sym_table);
     t.tick("apply_relocs");
 
     // S7-C5 — each member's __text is patched in place in the output
@@ -139,7 +141,7 @@ fn link(
         data_link_values: &data_rebase_link_values,
     };
     let bytes = emit_binary(
-        cfg,
+        (cfg, &isa),
         &layout,
         &members,
         &resolved,
@@ -182,7 +184,7 @@ fn text_rebase_regions(layout: &ArchiveLayout) -> [&[u64]; 4] {
 /// codesign blob). Pure byte assembly — layout from `ArchiveLayout`.
 #[allow(clippy::too_many_arguments)] // one payload slice per output region, assembled in order
 fn emit_binary(
-    cfg: &LinkConfig<MachO>,
+    (cfg, isa): (&LinkConfig<MachO>, &IsaOps),
     layout: &ArchiveLayout,
     members: &MemberText<'_, '_>,
     resolved: &[crate::resolve::ResolvedFunction],
@@ -236,7 +238,7 @@ fn emit_binary(
     if meta.has_dyld {
         // chunk 3 — pad to `stubs_file_offset` past per-section align.
         pad_to(&mut buf, layout.stubs_file_offset as usize);
-        write_stubs_section(&mut buf, layout);
+        write_stubs_section(&mut buf, layout, isa);
     }
     super::data_const_layout::write_data_const_payload(
         &mut buf,
@@ -671,15 +673,26 @@ mod tests {
 
         // Drive emit_binary directly — apply_relocs is happy
         // because cfg.sym_table covers `_malloc`.
-        let resolved = apply_macho_relocs(&cfg.funcs, &layout.fn_vaddrs, &cfg.sym_table);
+        let isa = IsaOps::of(cfg.format.isa());
+        let resolved = apply_macho_relocs(&isa, &cfg.funcs, &layout.fn_vaddrs, &cfg.sym_table);
         let merged = merge_archive_indexes(&cfg.image).expect("merge");
         let members = MemberText {
             merged: &merged,
             sym_table: &cfg.sym_table,
             data_link_values: &[],
         };
-        let bytes =
-            emit_binary(&cfg, &layout, &members, &resolved, &[], &[], &[], &[], &[]).expect("emit");
+        let bytes = emit_binary(
+            (&cfg, &isa),
+            &layout,
+            &members,
+            &resolved,
+            &[],
+            &[],
+            &[],
+            &[],
+            &[],
+        )
+        .expect("emit");
 
         assert_eq!(
             bytes.len() as u32,
@@ -690,13 +703,14 @@ mod tests {
         // __stubs payload sits at stubs_file_offset, 12 bytes.
         let stubs_off = layout.stubs_file_offset as usize;
         let stubs = &bytes[stubs_off..stubs_off + 12];
-        let stub_bytes_match = crate::macho::write::stubs::build_stubs(
+        let mut stub_bytes_match = Vec::new();
+        crate::macho::write::stubs::write_stubs(
+            &mut stub_bytes_match,
             &layout.dyld_imports,
-            layout.stubs_section_vaddr,
-            layout.la_ptr_section_vaddr,
+            (layout.stubs_section_vaddr, layout.la_ptr_section_vaddr),
+            &isa,
         );
-        assert_eq!(stub_bytes_match.len(), 1);
-        assert_eq!(stubs, &stub_bytes_match[0].bytes);
+        assert_eq!(stubs, &stub_bytes_match[..]);
 
         // SD-3 — __la_symbol_ptr slot now carries the
         // dyld_chained_ptr_64_bind encoding (bind=1, ordinal=0,

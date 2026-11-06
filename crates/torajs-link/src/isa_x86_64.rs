@@ -46,6 +46,19 @@ pub fn patch_rel32(field: &mut [u8; 4], place: u64, target: u64) {
     *field = value.to_le_bytes();
 }
 
+/// A Mach-O import stub: `jmp *disp32(%rip)`, `ff 25` and the field,
+/// as ld64 lays one out for x86-64.
+pub(crate) const STUB_SIZE: u64 = 6;
+
+/// Appends the stub at `stub_vaddr` that jumps through the 8-byte
+/// slot at `slot_vaddr`.
+pub(crate) fn write_stub(buf: &mut Vec<u8>, stub_vaddr: u64, slot_vaddr: u64) {
+    let mut field = [0u8; 4];
+    patch_rel32(&mut field, stub_vaddr + STUB_SIZE, slot_vaddr);
+    buf.extend_from_slice(&[0xff, 0x25]);
+    buf.extend_from_slice(&field);
+}
+
 /// Patch the field (or data slot) at `byte_offset` of a function placed
 /// at `fn_vaddr` so it reaches `target_vaddr`.
 pub(crate) fn patch_reloc_site(

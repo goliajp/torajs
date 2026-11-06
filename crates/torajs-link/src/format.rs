@@ -86,7 +86,9 @@ impl MachO {
 }
 
 impl ObjectFormat for MachO {
-    // the kernel maps arm64 segments at 16 KiB granularity
+    // the kernel maps arm64 segments at 16 KiB granularity; an x86-64
+    // kernel at 4 KiB, of which 16 KiB is a multiple, and dyld takes
+    // either size as a chained-fixups page
     const PAGE: u64 = 0x4000;
     // directly after `__PAGEZERO`'s 4 GiB null guard
     const IMAGE_BASE: u64 = 0x1_0000_0000;

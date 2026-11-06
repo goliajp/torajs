@@ -17,7 +17,7 @@ use super::lc::{BUILD_VERSION_CMDSIZE, LOAD_DYLINKER_CMDSIZE};
 use super::sign::adhoc_codesign_blob_size;
 use crate::archive_link::round_up_to;
 use crate::format::ObjectFormat;
-use crate::isa_arm64::TEXT_FN_ALIGN;
+use crate::isa_ops::IsaOps;
 use crate::link_config::LinkConfig;
 use crate::text_payload::{place_text, text_slot};
 
@@ -45,7 +45,8 @@ pub(crate) fn compute_layout<F: ObjectFormat>(cfg: &LinkConfig<F>) -> ExecLayout
     // the whole `__TEXT` segment maps r-x, header included, so a
     // page boundary here only wasted file bytes (r498; mirrors the
     // archive path in `archive_layout_text.rs`).
-    let text_file_offset = round_up_to(u64::from(header_plus_lc), u64::from(TEXT_FN_ALIGN)) as u32;
+    let isa = IsaOps::of(cfg.format.isa());
+    let text_file_offset = round_up_to(u64::from(header_plus_lc), u64::from(isa.fn_align)) as u32;
 
     // Each fn's section-relative offset for the vaddr table.
     let placement = place_text(
@@ -53,6 +54,7 @@ pub(crate) fn compute_layout<F: ObjectFormat>(cfg: &LinkConfig<F>) -> ExecLayout
         &[],
         0,
         (text_file_offset, &cfg.user_loops),
+        isa.fn_align,
     );
     let (fn_offsets_in_text, text_size) = (placement.user, placement.size);
 

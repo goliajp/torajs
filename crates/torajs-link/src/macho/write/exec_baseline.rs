@@ -16,7 +16,7 @@ use super::lc::{
 };
 use super::sign::build_adhoc_codesign_blob;
 use crate::format::{MachO, ObjectFormat};
-use crate::isa_arm64::TEXT_FN_ALIGN;
+use crate::isa_ops::IsaOps;
 use crate::isa_relocs::{ForeignReloc, check_relocs};
 use crate::link_config::LinkConfig;
 use crate::resolve::apply_macho_relocs;
@@ -39,7 +39,8 @@ use crate::resolve::apply_macho_relocs;
 pub(crate) fn link_to_exec(cfg: &LinkConfig<MachO>) -> Result<Vec<u8>, ForeignReloc> {
     check_relocs(cfg.format.isa(), &cfg.funcs)?;
     let layout = compute_layout(cfg);
-    let resolved = apply_macho_relocs(&cfg.funcs, &layout.fn_vaddrs, &cfg.sym_table);
+    let isa = IsaOps::of(cfg.format.isa());
+    let resolved = apply_macho_relocs(&isa, &cfg.funcs, &layout.fn_vaddrs, &cfg.sym_table);
 
     // Build the load commands.
     let header = MachHeader64 {
@@ -71,7 +72,7 @@ pub(crate) fn link_to_exec(cfg: &LinkConfig<MachO>) -> Result<Vec<u8>, ForeignRe
         addr: layout.text_vmaddr + u64::from(layout.text_file_offset),
         size: u64::from(layout.text_size),
         offset: layout.text_file_offset,
-        align_log2: TEXT_FN_ALIGN.trailing_zeros(),
+        align_log2: isa.fn_align.trailing_zeros(),
         reloff: 0,
         nreloc: 0,
         flags: S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS,

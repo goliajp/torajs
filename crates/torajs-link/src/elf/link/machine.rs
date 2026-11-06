@@ -3,21 +3,26 @@
 //! go through. Every member must be an object for the same machine
 //! ([`super::pool::Pool::read`]); the user functions carry no machine
 //! of their own, so `tr build` compiles them for the target whose
-//! runtime image it links.
+//! runtime image it links. The patchers are the instruction set's
+//! ([`crate::isa_ops::IsaOps`]), the ones a Mach-O link of the same
+//! instruction set goes through.
 
 use torajs_codegen::CompiledFunction;
 
-use crate::dead_strip_elide_patch::{ShapePatcher, patch_arm64};
+use crate::dead_strip_elide_patch::ShapePatcher;
 use crate::elf::read::member_obj::ElfMachine;
-use crate::isa_x86_64::patch_x86_64;
+use crate::format::{Elf64, ObjectFormat};
+use crate::isa_ops::IsaOps;
 use crate::resolve::{NamedSlots, ResolvedFunction, SymLookup};
+
+/// What the link does for the instruction set of `machine`.
+pub(super) fn isa_ops(machine: ElfMachine) -> IsaOps {
+    IsaOps::of(Elf64 { machine }.isa())
+}
 
 /// The patcher an elided site of the user functions goes through.
 pub(super) fn shape_patcher(machine: ElfMachine) -> ShapePatcher {
-    match machine {
-        ElfMachine::Aarch64 => patch_arm64,
-        ElfMachine::X86_64 => patch_x86_64,
-    }
+    isa_ops(machine).shape_patcher
 }
 
 /// The user functions' relocations resolved and patched with the
@@ -28,11 +33,7 @@ pub(super) fn user_relocs(
     fn_vaddrs: &[u64],
     syms: &dyn SymLookup,
 ) -> Vec<ResolvedFunction> {
-    let apply = match machine {
-        ElfMachine::Aarch64 => crate::resolve::apply_relocs,
-        ElfMachine::X86_64 => crate::isa_x86_64::apply_relocs,
-    };
-    apply(funcs, fn_vaddrs, syms, NamedSlots::Defined)
+    (isa_ops(machine).apply_relocs)(funcs, fn_vaddrs, syms, NamedSlots::Defined)
 }
 
 #[cfg(test)]

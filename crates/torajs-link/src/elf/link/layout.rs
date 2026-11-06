@@ -26,7 +26,6 @@ use super::start::start_size;
 use super::tables::Tables;
 use crate::elf::read::member_obj::ElfMachine;
 use crate::format::{Elf64, ObjectFormat};
-use crate::isa_arm64::TEXT_FN_ALIGN;
 use crate::link_config::LinkConfig;
 use crate::member_record::SectionKind;
 use crate::resolve::SymTable;
@@ -124,10 +123,7 @@ impl<'a> Layout<'a> {
 /// Apple Silicon fetch line, x86-64 the 16 bytes compilers align a
 /// function to.
 pub fn fn_align(machine: ElfMachine) -> u64 {
-    match machine {
-        ElfMachine::Aarch64 => u64::from(TEXT_FN_ALIGN),
-        ElfMachine::X86_64 => 16,
-    }
+    u64::from(super::machine::isa_ops(machine).fn_align)
 }
 
 fn align_up(v: u64, a: u64) -> u64 {

@@ -13,7 +13,7 @@ use super::non_text_layout::NonTextLayoutError;
 use super::tlv_descriptor_layout::{TlvDescriptorLayout, compute_tlv_descriptor_layouts};
 use crate::archive_link::round_up_to;
 use crate::archives_merge::{MergedArchives, RequiredMembers};
-use crate::isa_arm64::STUB_SIZE;
+use crate::isa_ops::IsaOps;
 use crate::layout_types::ArchiveLayoutError;
 use crate::user_data_globals_layout::{UserDataGlobalsLayout, build_user_data_globals_region};
 use crate::{format::ObjectFormat, link_config::LinkConfig};
@@ -168,12 +168,13 @@ pub(crate) fn compute_data_region_plan<F: ObjectFormat>(
     let linkedit_vmaddr =
         F::IMAGE_BASE + tp.text_vmsize + data_const_layout.segment_vmsize + data_vmsize;
 
-    // Per-import stub vaddr stride is STUB_SIZE. BTreeMap iter is
-    // sorted-by-name → stub_vaddrs key order is reproducible.
+    // Per-import stub vaddr stride is the isa's stub size. BTreeMap
+    // iter is sorted-by-name → stub_vaddrs key order is reproducible.
     let mut stub_vaddrs: BTreeMap<String, u64> = BTreeMap::new();
     if tp.has_dyld {
+        let stride = IsaOps::of(cfg.format.isa()).stub_size;
         for (i, name) in required.dyld_imports.keys().enumerate() {
-            stub_vaddrs.insert(name.clone(), stubs_section_vaddr + (i as u64) * STUB_SIZE);
+            stub_vaddrs.insert(name.clone(), stubs_section_vaddr + (i as u64) * stride);
         }
     }
     Ok(DataRegionPlan {

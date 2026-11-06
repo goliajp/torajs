@@ -18,10 +18,9 @@ use super::lc::{
     write_dyld_chained_fixups, write_dysymtab, write_lc_main, write_load_dylib_libcurl,
     write_load_dylib_libsystem, write_load_dylinker,
 };
-use crate::archive_link::ArchiveLayout;
-use crate::archive_link::member_data_layouts;
+use crate::archive_link::{ArchiveLayout, member_data_layouts};
 use crate::defined_extern_resolve::section_vaddr_for_sym;
-use crate::{format::MachO, format::MachOCpu, link_config::LinkConfig};
+use crate::{format::MachO, format::MachOCpu, isa_ops::IsaOps, link_config::LinkConfig};
 use torajs_macho::{DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, MAIN_CMDSIZE, MH_EXECUTE};
 
 /// Mach-O header + all load commands (segments, dylinker, dylibs,
@@ -75,13 +74,14 @@ pub(crate) fn write_header_and_load_commands(
         sections: Vec::new(),
     };
 
+    let isa = IsaOps::of(cpu.isa());
     let text_section = Section64 {
         sectname: "__text".into(),
         segname: "__TEXT".into(),
         addr: layout.text_vmaddr + u64::from(layout.text_file_offset),
         size: u64::from(layout.text_size),
         offset: layout.text_file_offset,
-        align_log2: crate::isa_arm64::TEXT_FN_ALIGN.trailing_zeros(),
+        align_log2: isa.fn_align.trailing_zeros(),
         reloff: 0,
         nreloc: 0,
         flags: S_ATTR_PURE_INSTRUCTIONS | S_ATTR_SOME_INSTRUCTIONS,
@@ -91,7 +91,7 @@ pub(crate) fn write_header_and_load_commands(
     };
     // SD-2a: add __stubs section to __TEXT when has_libsystem.
     let text_sections = if has_dyld {
-        vec![text_section, build_stubs_section(layout)]
+        vec![text_section, build_stubs_section(layout, &isa)]
     } else {
         vec![text_section]
     };
