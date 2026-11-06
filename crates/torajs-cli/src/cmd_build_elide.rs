@@ -320,11 +320,20 @@ pub(crate) fn url_inspect_install_stub<I: Glue>(p: &str, module: &Module) -> Opt
     })
 }
 
-/// The symbol-guarded seams that answer a pointer (a Str cell); their
-/// stubs land on the NULL pad.
-const PTR_RETURNING: [&str; 2] = [
+/// The symbol-guarded seams whose zero answer means "a throw is
+/// pending": a pointer (a Str cell), or an integer or bool the caller
+/// decodes with 0 as the throw; their stubs land on the NULL pad.
+const PTR_RETURNING: [&str; 10] = [
     "___torajs_arr_join_exotic",
     "___torajs_arr_typed_nonint_str_slow",
+    "___torajs_proxy_set_prototype_of",
+    "___torajs_proxy_is_extensible",
+    "___torajs_proxy_define_from_flags",
+    "___torajs_proxy_set_slow",
+    "___torajs_proxy_has_slow",
+    "___torajs_proxy_delete_slow",
+    "___torajs_proxy_create_data_slow",
+    "___torajs_proxy_receiver_set_slow",
 ];
 
 #[cfg(test)]
