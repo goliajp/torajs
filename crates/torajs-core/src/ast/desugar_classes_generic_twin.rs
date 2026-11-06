@@ -13,24 +13,19 @@
 //! (GetV — reflection reads on a `Tag::Obj`, dynobj reads on a
 //! DynObj) instead of baked offsets.
 //!
-//! Receiver-free bodies mint nothing: the mono body never touches
-//! `this`, so it runs correctly under any receiver (the S2.38
-//! `this_free` fact, probed here at the AST level off the clone
-//! map — an `Expr::This` / `Ident("__this")` among the cloned
-//! nodes). A twin-less method keeps today's direct-mono dispatch.
-//! A body that reads `arguments` mints one whatever it reads: the
-//! mono answers for one argument count, and the twin, on the argv
-//! face, hosts every boxed call that passes another.
+//! A receiver-free body (no `Expr::This` / `Ident("__this")` among the
+//! cloned nodes) runs correctly under any receiver, and keeps the
+//! direct-mono dispatch alone unless it reads `arguments` (the twin, on
+//! the argv face, hosts every boxed call passing another count) or
+//! declares a slot a call through `any` may hand what it cannot hold.
+//! A plain method's twin for such slots alone is minted after the
+//! check, behind a call that may hand them over ([`deferred`]).
 //!
-//! Ledger: a dropped mint (receiver-free probe miss, or a static
-//! call no restore entry answers — see `restore_dynamic_calls`) neutralizes its
-//! cloned subtree to `Expr::Uninit` leaves. Plain "unreferenced
-//! arena garbage" is NOT inert enough: stmts-walk passes never see
-//! it, but whole-arena walks do — `lift_arrow_fns` (`for i in
-//! 0..ast.exprs.len()`) lifted a stranded cloned ArrowFn into a
-//! `__closure_N` FnDecl whose construction site never lowers, and
-//! body lowering then died on the missing capture types
-//! (class-super-arrow-001-nested, gate 74e32230).
+//! A dropped mint (or one a static call no restore entry answers
+//! drops, `restore_dynamic_calls`) neutralizes its cloned subtree to
+//! `Expr::Uninit` leaves: whole-arena walks see unreferenced nodes too,
+//! and `lift_arrow_fns` lifted a stranded cloned ArrowFn into a
+//! `__closure_N` whose construction site never lowers.
 
 use super::ast_def::Ast;
 use super::clone_body::BodyCloner;
@@ -39,7 +34,10 @@ use super::expr::{Expr, Param};
 use super::stmt::Stmt;
 use crate::check_pipeline::TypeAliasTables;
 
+mod deferred;
+mod static_reach;
 mod static_twin;
+pub(crate) use static_reach::StaticReach;
 pub(in crate::ast) use static_twin::mint_static_generic_twin;
 mod super_site;
 pub(crate) use super_site::{SuperFace, SuperStaticSite, SuperStaticSites};
@@ -51,6 +49,8 @@ pub(in crate::ast) struct TwinSource<'s> {
     pub(in crate::ast) body: &'s [Stmt],
     pub(in crate::ast) type_params: &'s [String],
     pub(in crate::ast) span: crate::lexer::Span,
+    /// The member's key, for a plain method (no accessor, no async body).
+    pub(in crate::ast) key: Option<&'s super::PropKey>,
 }
 
 pub(in crate::ast) fn mint_generic_twin(
@@ -65,6 +65,7 @@ pub(in crate::ast) fn mint_generic_twin(
         body,
         type_params,
         span,
+        key,
     } = src;
     let reads_arguments = super::arguments_object_walkers::body_has_any_arguments_touch(ast, body);
     let mut cloner = BodyCloner::new(ast);
@@ -91,7 +92,11 @@ pub(in crate::ast) fn mint_generic_twin(
     });
     // a body that reads `arguments` mints one too: its argv twin hosts
     // the boxed calls whose count the mono's folded answer misses
-    if !reads_receiver && !has_lossy_param(cloner.ast, tables, params) && !reads_arguments {
+    if !reads_receiver
+        && !reads_arguments
+        && (deferred::defer(&mut cloner, (mono_name, key), type_params, params)
+            || !has_lossy_param(cloner.ast, tables, params))
+    {
         neutralize_clone(&mut cloner);
         return;
     }

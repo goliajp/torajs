@@ -150,7 +150,7 @@ fn nominal_members(c: &Checker, ast: &Ast, from: usize) -> Vec<(String, bool, bo
             }
             let mut args_only = false;
             if !accessor {
-                let gate = gate.get_or_insert_with(|| RecvGate::new(ast, &c.expr_types));
+                let gate = gate.get_or_insert_with(|| RecvGate::new(ast, &c.expr_types, None));
                 args_only = !gate.may_rebind(key);
                 if args_only && !gate.called_off_any(key) {
                     continue;

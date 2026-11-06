@@ -59,3 +59,21 @@ fn a_function_or_method_reached_through_any_is_twinned_for_each_lossy_slot() {
         }
     }
 }
+
+/// Without a call that may hand a method its arguments unchecked, no
+/// method takes a twin for its slots alone.
+#[test]
+fn a_method_no_call_through_any_reaches_takes_no_twin_for_its_slots() {
+    let mut src = String::new();
+    for (i, (p, _)) in SLOTS.iter().enumerate() {
+        src += &format!("class C{i} {{ m({p}): number {{ return 0 }} }}\n");
+        src += &format!("class S{i} {{ static s({p}): number {{ return 0 }} }}\n");
+        src += &format!("console.log(typeof new C{i}(), S{i}.name)\n");
+    }
+    let m = lower(&src);
+    let twins: Vec<&str> = (m.funcs.iter())
+        .map(|f| f.name.as_str())
+        .filter(|n| n.starts_with("__cmany_") || n.starts_with("__smany_"))
+        .collect();
+    assert!(twins.is_empty(), "minted {twins:?}");
+}

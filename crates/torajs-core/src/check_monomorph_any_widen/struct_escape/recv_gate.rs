@@ -25,9 +25,11 @@
 //! A call off an `any` value (`const x: any = lit; x.m(1)`) runs the
 //! literal's method with the literal as receiver, but hands it its
 //! arguments as they are, a missing one `undefined` (§10.2.1.4), and
-//! only a slot that travels as `any` holds every value: the gate keeps
-//! those keys apart ([`RecvGate::called_off_any`]), and only a method
-//! declaring another slot takes the twin for them.
+//! only a slot that travels as `any` holds every value. So does a call
+//! with a spread argument (`lit.m(...xs)`), which goes through the
+//! runtime spread lane: the gate keeps those keys apart
+//! ([`RecvGate::called_off_any`]), and only a method declaring another
+//! slot takes the twin for them.
 //!
 //! `Object`, `Reflect` and `Proxy` count wherever they are reached: by
 //! name, through `globalThis` or `global`, or through a binding holding
@@ -45,6 +47,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::ast::{Ast, Expr, ExprId, PropKey, literal_prop_key};
 use crate::check::Type;
+use crate::ssa::id_hash::HashSet as IdSet;
 
 /// The paths of the module doc, collected once over the arena.
 pub(super) struct RecvGate {
@@ -59,45 +62,64 @@ pub(super) struct RecvGate {
 }
 
 impl RecvGate {
-    pub(super) fn new(ast: &Ast, types: &HashMap<ExprId, Type>) -> Self {
-        let mut callees: HashSet<ExprId> = HashSet::new();
-        let mut objs: HashSet<ExprId> = HashSet::new();
-        let mut targets: HashSet<ExprId> = HashSet::new();
+    /// The gate over the arena; with `keys`, it answers for those keys
+    /// alone (and for whether any method can rebind).
+    pub(super) fn new(
+        ast: &Ast,
+        types: &HashMap<ExprId, Type>,
+        keys: Option<&IdSet<&str>>,
+    ) -> Self {
+        // per node: a callee, one called with a spread, the object of a
+        // member read, an assignment target
+        const CALLEE: u8 = 1;
+        const OBJ: u8 = 2;
+        const TARGET: u8 = 4;
+        const SPREAD: u8 = 8;
+        let mut role = vec![0u8; ast.exprs.len()];
         for e in &ast.exprs {
             match e {
-                Expr::Call { callee, .. } | Expr::OptCall { callee, .. } => {
-                    callees.insert(*callee);
+                Expr::Call { callee, args } | Expr::OptCall { callee, args } => {
+                    let spread =
+                        (args.iter()).any(|a| matches!(ast.get_expr(*a), Expr::Spread { .. }));
+                    role[callee.0 as usize] |= if spread { CALLEE | SPREAD } else { CALLEE };
                 }
                 Expr::Member { obj, .. } | Expr::OptChain { obj, .. } => {
-                    objs.insert(*obj);
+                    role[obj.0 as usize] |= OBJ;
                 }
                 Expr::Assign { target, .. } => {
-                    targets.insert(*target);
+                    role[target.0 as usize] |= TARGET;
                 }
                 _ => {}
             }
         }
+        let wanted = |k: &str| keys.is_none_or(|ks| ks.contains(k));
         let mut any_method = false;
         let mut read_as_value = HashSet::new();
         let mut called_off_any = HashSet::new();
         for (i, e) in ast.exprs.iter().enumerate() {
             let id = ExprId(i as u32);
+            let r = role[i];
             any_method |= match e {
                 Expr::Member { obj, name } | Expr::OptChain { obj, name } => {
-                    if !callees.contains(&id) {
-                        read_as_value.insert(PropKey::from(name.as_str()));
-                    } else if matches!(types.get(obj), Some(Type::Any)) {
-                        called_off_any.insert(PropKey::from(name.as_str()));
+                    let value = r & CALLEE == 0;
+                    let unchecked = r & SPREAD != 0 || matches!(types.get(obj), Some(Type::Any));
+                    if wanted(name) && (value || unchecked) {
+                        let set = if value {
+                            &mut read_as_value
+                        } else {
+                            &mut called_off_any
+                        };
+                        set.insert(PropKey::from(name.as_str()));
                     }
                     rebinds(ast, types, *obj, name)
-                        || (!objs.contains(&id) && global_of(ast, id).is_some())
+                        || (r & OBJ == 0 && global_of(ast, id).is_some())
                 }
                 Expr::Index { obj, index } | Expr::OptIndex { obj, index } => {
                     match literal_prop_key(ast, *index) {
                         Some(k) => {
                             let proto = k == "__proto__" || k == "prototype";
                             read_as_value.insert(k);
-                            proto && targets.contains(&id)
+                            proto && r & TARGET != 0
                         }
                         None => may_hold_literal(types.get(obj)),
                     }
@@ -106,7 +128,7 @@ impl RecvGate {
                     ast.get_expr(*target),
                     Expr::Member { name, .. } if name == "prototype" || name == "__proto__"
                 ),
-                Expr::Ident(n) => (!objs.contains(&id) && is_global(n)) || n == "__torajs_obj_rest",
+                Expr::Ident(n) => (r & OBJ == 0 && is_global(n)) || n == "__torajs_obj_rest",
                 Expr::New { class_name, .. } => class_name == "Proxy",
                 Expr::ObjectLit { fields } => fields.iter().any(|(k, _)| {
                     k == "__spread__" || k.starts_with("__spread_omit__:") || k == "__proto__"
@@ -126,8 +148,8 @@ impl RecvGate {
         self.any_method || self.read_as_value.contains(key)
     }
 
-    /// Is the method stored under `key` called off an `any` value,
-    /// which hands it its arguments unchecked?
+    /// Is the method stored under `key` called off an `any` value or
+    /// with a spread, which hands it its arguments unchecked?
     pub(super) fn called_off_any(&self, key: &PropKey) -> bool {
         self.called_off_any.contains(key)
     }

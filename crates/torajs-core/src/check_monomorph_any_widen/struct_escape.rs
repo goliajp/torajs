@@ -55,13 +55,15 @@
 //! coercion kernel: a declaration with an argv channel
 //! (`__torajs_argv`, new.target) and a generic without an object
 //! parameter, or with a receiver head.
-//! Class methods take `__cmany_` / `__smany_`;
+//! Class methods take `__cmany_` / `__smany_` ([`class_lossy`]);
 //! a class factory reached through the construct channel takes a clone
 //! of its own ([`factory`]).
 
 use std::collections::{HashMap, VecDeque};
 
 mod boxed_reach;
+mod class_lossy;
+pub(super) use class_lossy::receivers;
 pub(super) mod closure;
 pub(crate) mod escaped_cb;
 mod factory;

@@ -544,21 +544,18 @@ pub struct Ast {
     pub cm_this_static_calls: std::collections::HashMap<ExprId, ExprId>,
     /// The instance super sites the super rewrites bound statically, for the twin mint.
     pub(crate) super_static_sites: super::desugar_classes_generic_twin::SuperStaticSites,
-    /// RFC 20260804-method-rebind-generic-body — mono class-method
-    /// name (`__cm_<C>__<m>`) → its receiver-polymorphic twin
-    /// (`__cmany_<C>__<m>`). Minted by `desugar_classes_generic_twin`
-    /// for every instance method whose body reads `this`; consumed by
-    /// the boxed-adapter synthesis (blade 3), which guards on the
-    /// receiver's class tag and routes foreign receivers to the twin.
+    /// Mono class-method name (`__cm_<C>__<m>`) → its all-`any` twin (`__cmany_<C>__<m>`),
+    /// which the boxed adapter routes a foreign receiver or an argument the mono cannot bind to.
     pub cmany_twins: std::collections::HashMap<String, String>,
-    /// RFC 20260804-fn-this-channel knife 3a — mono static-method name
-    /// (`__sm_<C>__<m>`) → its receiver-polymorphic twin
-    /// (`__smany_<C>__<m>`), recorded only when the mint actually
-    /// landed (a `this`-free body and a super-carrying body drop it and
-    /// keep mono behavior). Read by the inherited-static call rewrite,
-    /// which needs to know the receiver channel exists BEFORE the
-    /// `fn_sigs` table the `.call` devirtualization consults is built.
+    /// The plain methods (`__cm_<C>__<m>` → `m`) whose twin would only bind arguments: it is
+    /// minted after the check, for a key some call through `any` may name (`struct_escape`).
+    pub(crate) deferred_cmany: std::collections::HashMap<String, PropKey>,
+    /// Mono static-method name (`__sm_<C>__<m>`) → its all-`any` twin (`__smany_<C>__<m>`),
+    /// when one was minted. Read by the inherited-static call rewrite, which needs to know
+    /// the receiver channel exists before the `fn_sigs` table `.call` devirtualizes by is built.
     pub smany_twins: std::collections::HashMap<String, String>,
+    /// Which static methods a call through `any` may reach, read once by the static twin mint.
+    pub(crate) static_reach: std::cell::OnceCell<super::desugar_classes_generic_twin::StaticReach>,
     /// Static monos whose body reads `this` (the twin exists for the
     /// rebind); a static twin minted only for its boolean / integer
     /// slots is not here, and its face may run the mono this-free.

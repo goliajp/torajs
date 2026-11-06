@@ -1,12 +1,13 @@
 //! The static-method twin `__smany_<C>__<m>`, the mirror of the
 //! instance twin in the parent module.
 
-use super::{TwinSource, neutralize_clone, restore_dynamic_calls};
+use super::{StaticReach, TwinSource, neutralize_clone, restore_dynamic_calls};
 use crate::ast::ast_def::Ast;
 use crate::ast::clone_body::BodyCloner;
 use crate::ast::desugar_classes_ctor_twin::has_lossy_param;
 use crate::ast::expr::{Expr, Param};
 use crate::ast::stmt::Stmt;
+use crate::ast::{PropKey, mangle_key};
 use crate::check_pipeline::TypeAliasTables;
 
 /// RFC 20260804-fn-this-channel knife 3a — the STATIC-method mirror
@@ -43,11 +44,15 @@ pub(in crate::ast) fn mint_static_generic_twin(
         body,
         type_params,
         span,
+        key,
     } = src;
     let mut cloner = BodyCloner::new(ast);
     let cloned_body = cloner.clone_stmts(body);
     let reads_this = rebind_this_sites(&mut cloner);
-    if !reads_this && !has_lossy_param(cloner.ast, tables, params) {
+    // a twin for its slots alone serves only a call through `any`
+    if !reads_this
+        && !(reached(cloner.ast, mono_name, key) && has_lossy_param(cloner.ast, tables, params))
+    {
         neutralize_clone(&mut cloner);
         return;
     }
@@ -125,4 +130,15 @@ fn rebind_this_sites(cloner: &mut BodyCloner<'_>) -> bool {
         cloner.ast.exprs[new.0 as usize] = Expr::Ident("__this".into());
     }
     found
+}
+
+/// May a call through `any` reach static `mono` ([`StaticReach`])?
+fn reached(ast: &Ast, mono: &str, key: Option<&PropKey>) -> bool {
+    // a computed key's static is reified onto the class object later
+    let Some(key) = key.filter(|k| !k.as_str().is_some_and(|k| k.starts_with("__"))) else {
+        return true;
+    };
+    let class = (mono.strip_prefix("__sm_"))
+        .and_then(|r| r.strip_suffix(&format!("__{}", mangle_key(key))));
+    class.is_none_or(|c| (ast.static_reach.get_or_init(|| StaticReach::new(ast))).reaches(c, key))
 }
