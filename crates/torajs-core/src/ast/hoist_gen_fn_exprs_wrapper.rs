@@ -130,6 +130,19 @@ pub(super) fn route_wrapper(
     // body that WRITES it has those writes rewritten below before
     // the prep can turn them into field stores.
     let self_name = ast.fn_expr_self_names.get(&eid).cloned();
+    // The self-name's environment sits between the body and the top
+    // level, so it shadows a same-named global: the body's reads of it
+    // must come out free, as reads of a name a frame around it rebinds.
+    let narrowed: Vec<String>;
+    let with_self: Vec<String>;
+    let (global_names, rebound) = match self_name.as_ref() {
+        Some(sn) if global_names.contains(sn) => {
+            narrowed = super::scope_chain::not_rebound(global_names, std::slice::from_ref(sn));
+            with_self = rebound.iter().chain(std::iter::once(sn)).cloned().collect();
+            (narrowed.as_slice(), with_self.as_slice())
+        }
+        _ => (global_names, rebound),
+    };
     let mut captures =
         crate::ast::free_vars::free_vars_of_arrow(ast, params, body, global_names, rebound, None);
     let self_ref = self_name
