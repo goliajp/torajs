@@ -29,9 +29,10 @@
 //! `string | number` is a string, `x[0]` of an `any[] | string` an
 //! element of any kind (`builtins`).
 //!
-//! A binding hands on what its initializer and its stores hold,
-//! whatever it is annotated (a desugar pass writes `any` on bindings of
-//! its own), and a loop binding the elements it reads. A call of a
+//! A binding hands on what its initializer and its stores hold (an
+//! update stores a number), whatever it is annotated (a desugar pass
+//! writes `any` on bindings of its own), and a loop binding the
+//! elements it reads. A call of a
 //! function in sight hands on what that function returns, through its
 //! return node; a method call what each receiver class's method
 //! declares; a call of a binding outside the census whose type declares
@@ -129,7 +130,7 @@ impl Graph<'_> {
                 self.call_spelled_any((a, sc), (e, *callee), read, from, seen)
             }
             Expr::Ident(n) => {
-                let mut hit = false;
+                let mut hit = self.lookups(a).stepped.contains(n) && differs(Kind::Number);
                 for o in self.origins(a, sc, n) {
                     hit |= match (o, self.values(a, n, o)) {
                         (Origin::Param(true), _) => true,
