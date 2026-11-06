@@ -127,8 +127,8 @@ pub(crate) fn lower_return_value(
 /// The call `return <eid>` makes in tail position, when the lane can
 /// take it: a strict, synchronous body returning `any`, no enclosing
 /// try / finally / for-of, and arguments whose types can box to
-/// immediates (the lowered values are checked in [`emit`]) or a
-/// tagged template's site object.
+/// immediates (the lowered values are checked in [`emit`]), string
+/// literals or a tagged template's site object.
 pub(crate) fn site(ctx: &LowerCtx<'_>, eid: ExprId) -> Option<ExprId> {
     if !takes_tail_calls(ctx) {
         return None;
@@ -173,7 +173,9 @@ pub(crate) fn method_site(ctx: &LowerCtx<'_>, callee: ExprId) -> bool {
 
 fn arg_type_fits(ctx: &LowerCtx<'_>, a: ExprId) -> bool {
     use crate::check::{Lit, Type as T};
-    if is_template_object(ctx, a) {
+    // a string literal boxes to an immediate or to its static cell,
+    // which no release touches
+    if is_template_object(ctx, a) || matches!(ctx.ast.get_expr(a), Expr::String(_)) {
         return true;
     }
     matches!(
