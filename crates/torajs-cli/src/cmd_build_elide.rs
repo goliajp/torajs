@@ -538,21 +538,20 @@ mod tests {
     #[test]
     fn exotic_slow_path_stubs_are_symbol_guarded_loud_rejects() {
         let stubs = guarded_stubs::<Arm64>("_");
-        assert_eq!(stubs.len(), 24);
-        let proxy_define = &stubs[22];
-        assert_eq!(
-            proxy_define.sym,
-            "___torajs_dynobj_define_from_desc_forward"
-        );
-        assert_eq!(
-            proxy_define.guard.to_string(),
-            "syms:___torajs_proxy_create|___torajs_proxy_revocable"
-        );
-        assert_eq!(
-            &proxy_define.bytes[..4],
-            &(0xD280_0000u32 | (66 << 5) | 7).to_le_bytes()
-        );
-        let result_thenable = &stubs[23];
+        assert_eq!(stubs.len(), 36);
+        assert_eq!(stubs[22].sym, "___torajs_dynobj_define_from_desc_forward");
+        assert_eq!(stubs[34].sym, "___torajs_proxy_receiver_set_slow");
+        for proxy_seam in &stubs[22..35] {
+            assert_eq!(
+                proxy_seam.guard.to_string(),
+                "syms:___torajs_proxy_create|___torajs_proxy_revocable"
+            );
+            assert_eq!(
+                &proxy_seam.bytes[..4],
+                &(0xD280_0000u32 | (66 << 5) | 7).to_le_bytes()
+            );
+        }
+        let result_thenable = &stubs[35];
         assert_eq!(
             result_thenable.sym,
             "___torajs_combinator_result_thenable_slow"

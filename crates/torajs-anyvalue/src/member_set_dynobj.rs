@@ -156,7 +156,7 @@ pub(crate) unsafe fn inherited_set_walk(
             // A Proxy on the chain answers the rest of the walk:
             // §10.1.9.2 step 2.a hands it `[[Set]](P, V, Receiver)`.
             if crate::proxy::is_proxy(cell) {
-                let r = crate::proxy_ops::set(as_void_ptr(cell), key, tag, value, recv);
+                let r = crate::proxy_seam::set(as_void_ptr(cell), key, tag, value, recv);
                 return Some(match r {
                     Ok(true) => 1,
                     Ok(false) => {

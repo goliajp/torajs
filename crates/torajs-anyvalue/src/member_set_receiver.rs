@@ -68,7 +68,7 @@ pub unsafe extern "C" fn __torajs_any_member_set_with_receiver(
         // §10.5.9 — a proxy target answers [[Set]] with its own trap,
         // receiver and all.
         if crate::proxy::is_proxy(target) {
-            let r = crate::proxy_ops::set(
+            let r = crate::proxy_seam::set(
                 crate::nanbox::as_void_ptr(target),
                 key,
                 tag,
@@ -103,7 +103,7 @@ pub unsafe extern "C" fn __torajs_any_member_set_with_receiver(
         // `Reflect.set(target, key, v, proxy)` inside a `set` trap
         // re-enter that trap forever (RFC 20260823 刀 8).
         if crate::proxy::is_proxy(receiver) {
-            return crate::proxy_define::receiver_set_data(receiver, key, tag, value);
+            return crate::proxy_seam::receiver_set_data(receiver, key, tag, value);
         }
         // Step 2.e's `Receiver.[[GetOwnProperty]](P)` on a module
         // namespace reads the binding (§10.4.6.5): a dead-zone one

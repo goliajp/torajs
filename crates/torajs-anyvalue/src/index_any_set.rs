@@ -326,7 +326,7 @@ unsafe fn proxy_index_set(
 ) -> i64 {
     unsafe {
         let key = __torajs_i64_to_str(idx);
-        let r = crate::proxy_ops::set(ptr, key, tag, value, recv);
+        let r = crate::proxy_seam::set(ptr, key, tag, value, recv);
         __torajs_str_drop(key);
         if let Ok(false) = r {
             if throw_on_refusal {

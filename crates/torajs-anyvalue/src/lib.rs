@@ -282,6 +282,7 @@ mod proxy_ops;
 mod proxy_own;
 mod proxy_own_keys;
 mod proxy_revocable;
+mod proxy_seam;
 mod reflect_apply;
 mod reflect_construct;
 mod regexp_flags_getter;
@@ -948,6 +949,55 @@ mod tests {
         _desc: *const c_void,
     ) -> i64 {
         0
+    }
+    // the any lane's Proxy seams (libtorajs_dispatch.a), forwarding
+    // to their kernels as the shipped defaults do
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_proxy_set_slow(
+        cell: *mut c_void,
+        key: *mut c_void,
+        tag: u64,
+        value: u64,
+        receiver: u64,
+    ) -> i64 {
+        unsafe { crate::proxy_seam::__torajs_proxy_set_entry(cell, key, tag, value, receiver) }
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_proxy_has_slow(cell: *mut c_void, key: *const c_void) -> i64 {
+        unsafe { crate::proxy_seam::__torajs_proxy_has_entry(cell, key) }
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_proxy_delete_slow(
+        cell: *mut c_void,
+        key: *const c_void,
+        strict: i64,
+    ) -> i64 {
+        unsafe { crate::proxy_seam::__torajs_proxy_delete_entry(cell, key, strict) }
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_proxy_own_descriptor_slow(
+        recv: u64,
+        key: *const c_void,
+    ) -> u64 {
+        unsafe { crate::proxy_own::__torajs_proxy_get_own_descriptor(recv, key) }
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_proxy_create_data_slow(
+        recv: u64,
+        key: *mut c_void,
+        tag: u64,
+        value: u64,
+    ) -> i64 {
+        unsafe { crate::proxy_seam::__torajs_proxy_create_data_entry(recv, key, tag, value) }
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_proxy_receiver_set_slow(
+        recv: u64,
+        key: *mut c_void,
+        tag: u64,
+        value: u64,
+    ) -> i64 {
+        unsafe { crate::proxy_seam::__torajs_proxy_receiver_set_entry(recv, key, tag, value) }
     }
     // rotation 266 — the RegExpEscape arm's kernel (shipped binary
     // resolves libtorajs_regex.a).
