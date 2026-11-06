@@ -13,7 +13,7 @@ use torajs_codegen::isa::{self, Arm64, Isa as _};
 use torajs_core::ssa::TargetFacts;
 use torajs_link::format::{Elf64, ElfMachine, MachO, ObjectFormat};
 use torajs_link::phase_timer::PhaseTimer;
-use torajs_target::{Format, Isa, Target, TargetError};
+use torajs_target::{CapabilitySet, Format, Isa, Target, TargetError};
 
 use crate::cmd_build_lower::{Front, lower_to_ssa};
 
@@ -26,7 +26,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         println!();
         println!(
             "USAGE: tr build <input.ts> -o <output> [--no-strip] [--target <triple>] \
-             [--conditions <name>]... [--production]"
+             [--conditions <name>]... [--production] [--deny-net]"
         );
         println!();
         println!("  --target     the triple to link for (default: the host's; supported:");
@@ -41,6 +41,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         println!("               repeat for more, also as --conditions=<name>");
         println!("  --production lower JSX to the automatic runtime's production form");
         println!("               (`NODE_ENV`, when production or development, decides instead)");
+        println!("  --deny-net   build without network access: fetch rejects with NotCapable");
         return ExitCode::SUCCESS;
     }
 
@@ -50,8 +51,12 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     let mut production = false;
     let mut target: Option<&str> = None;
     let mut conditions: Vec<String> = Vec::new();
+    let mut deny = CapabilitySet::empty();
     let mut i = 0;
     while i < args.len() {
+        if crate::cmd_build_deny::take_deny(args, &mut i, &mut deny) {
+            continue;
+        }
         if let Some(name) = crate::conditions_arg::take_condition(args, &mut i) {
             match name {
                 Ok(name) => conditions.push(name),
@@ -142,7 +147,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Build { production }),
     };
     let facts = crate::target_cpu::facts(Arm64::FACTS, target.isa(), target.os());
-    let out = (output, no_strip, image);
+    let out = (output, no_strip, image, deny);
     match (target.isa(), target.format()) {
         (Isa::Aarch64, Format::MachO) => build::<MachO, Arm64>(MachO, input, out, &front, facts),
         (Isa::Aarch64, Format::Elf64) if crate::runtime_image::CARRIES_ELF64 => {
@@ -167,12 +172,12 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     }
 }
 
-/// `out`: the output path, whether to keep the runtime's symbols, and
-/// the runtime image.
+/// `out`: the output path, whether to keep the runtime's symbols, the
+/// runtime image and the capabilities left out.
 fn build<F: ObjectFormat, I: isa::Complete>(
     format: F,
     input: &str,
-    (output, no_strip, image): (&str, bool, &'static [u8]),
+    (output, no_strip, image, deny): (&str, bool, &'static [u8], CapabilitySet),
     front: &Front,
     facts: TargetFacts,
 ) -> ExitCode {
@@ -187,7 +192,7 @@ fn build<F: ObjectFormat, I: isa::Complete>(
     let ssa_module = torajs_egraph::transform_module(ssa_module);
     t.tick("egraph");
 
-    let cfg = build_link_config::<F, I>(format, &ssa_module, image, true, !no_strip);
+    let cfg = build_link_config::<F, I>(format, &ssa_module, image, true, !no_strip, deny);
     t.tick("build_link_config");
 
     let bytes = match F::link_for_exit(cfg) {

@@ -6,6 +6,7 @@ mod catch_infer_ir_tests;
 #[cfg(test)]
 mod closure_narrow_tests;
 mod cmd_build;
+mod cmd_build_deny;
 mod cmd_build_dispatch_judge;
 mod cmd_build_dispatch_judge_callee;
 #[cfg(test)]

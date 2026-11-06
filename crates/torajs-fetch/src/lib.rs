@@ -27,6 +27,7 @@
 //! - Body returned as a Str (UTF-8 bytes — runtime doesn't validate)
 
 mod native;
+mod not_capable;
 
 // ---- Public constants shared with the native impl module ----
 
@@ -130,6 +131,26 @@ pub unsafe extern "C" fn __torajs_throw_take_tag() -> i64 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_throw_take() -> i64 {
     panic!("torajs-fetch test stub: __torajs_throw_take");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_str_drop(_s: *mut u8) {
+    panic!("torajs-fetch test stub: __torajs_str_drop");
+}
+
+/// # Safety
+///
+/// cargo test link stub: never called, panics if reached. No
+/// precondition.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_make_error(_m: *mut core::ffi::c_void) -> *mut core::ffi::c_void {
+    panic!("torajs-fetch test stub: __torajs_make_error");
 }
 
 #[cfg(test)]

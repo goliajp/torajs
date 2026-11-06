@@ -24,6 +24,7 @@ use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{LinkConfig, UserLoops};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_link::resolve::SymTable;
+use torajs_target::CapabilitySet;
 
 /// Compile each SSA function to `I`'s machine code + per-fn reloc table.
 ///
@@ -120,6 +121,7 @@ pub(crate) fn build_link_config<F: ObjectFormat, I: Complete>(
     image: &'static [u8],
     dead_strip: bool,
     strip_member_symbols: bool,
+    deny: CapabilitySet,
 ) -> LinkConfig<F> {
     let mut t = PhaseTimer::start(1);
     let (mut funcs, user_loops) = compile_module_funcs::<F, I>(ssa_module);
@@ -236,6 +238,9 @@ pub(crate) fn build_link_config<F: ObjectFormat, I: Complete>(
     t.tick("tables");
     torajs_link::user_dead_strip::strip_dead_user_fns(&mut cfg);
     t.tick("user_dead_strip");
+    // after the strip: a kernel only a stripped fn called is not reached
+    let deny_stubs = crate::cmd_build_deny::deny_stubs(F::SYMBOL_PREFIX, deny, &cfg.funcs);
+    cfg.guarded_stubs.extend(deny_stubs);
     // r499/r501 — the drains and the adapter mints become conditional
     // on their guards' liveness (policy in cmd_build_elide). Collected
     // AFTER the strip: a mint in a fn the artifact will not carry has
