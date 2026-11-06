@@ -181,17 +181,7 @@ pub(crate) fn check_closure(
                 "closure `{fn_name}` references unknown identifier `{cap}`"
             ));
         } else {
-            // RFC 20260730-undeclared-ident 刀 3 — a capture that
-            // resolves nowhere (§6.2.5.5). Not a compile reject: skip
-            // the env slot and record it; the body's Ident read takes
-            // the undeclared-read mark lane (runtime ReferenceError),
-            // and check_monomorph prunes the name from the owned
-            // AST's capture list so env materialization never sees it.
-            checker
-                .unresolved_captures
-                .entry(eid)
-                .or_default()
-                .push(cap.clone());
+            record_unresolved_capture(checker, eid, cap);
         }
     }
     checker
@@ -207,4 +197,21 @@ pub(crate) fn check_closure(
         check_closure(checker, ast, eid, &twin, &captures)?;
     }
     Ok(ty)
+}
+
+/// A capture that resolves nowhere (§6.2.5.5) is no compile reject:
+/// the closure skips its env slot, the body's read takes the
+/// undeclared-read mark lane (a run-time ReferenceError), and
+/// check_monomorph prunes the name from the owned AST's capture list.
+/// A speculative walk types an initializer before the list's earlier
+/// declarations are in scope; the statement walks the closure again
+/// and records what is really missing then.
+fn record_unresolved_capture(checker: &mut Checker, eid: crate::ast::ExprId, cap: &str) {
+    if checker.speculative_depth == 0 {
+        checker
+            .unresolved_captures
+            .entry(eid)
+            .or_default()
+            .push(cap.to_string());
+    }
 }
