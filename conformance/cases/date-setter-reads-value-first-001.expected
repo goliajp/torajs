@@ -1,0 +1,14 @@
+utc-hours 3600000 3600000
+hours true 1
+utc-minutes 301000 5 1
+month true 1
+utc-ms 1
+date NaN 0
+utc-seconds NaN 0
+utc-full-year 31536000000
+arg h, arg m, arg s, valueOf h, valueOf m
+threw boom 0
+any-utc-hours 3600000 3600000
+any-utc-date NaN 0
+any-plain 180000
+plain 9000000 181800000

@@ -1,0 +1,3 @@
+set-year 915148800000 915148800000
+object-arg 10800000 3
+threw RangeError 1000 boom

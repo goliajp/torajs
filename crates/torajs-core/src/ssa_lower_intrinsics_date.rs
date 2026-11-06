@@ -65,6 +65,7 @@ pub(crate) struct DateIds {
     pub date_set_utc_minutes: FuncId,
     pub date_set_utc_seconds: FuncId,
     pub date_set_utc_milliseconds: FuncId,
+    pub date_set_fields_at: FuncId,
     pub date_get_full_year: FuncId,
     pub date_get_month: FuncId,
     pub date_get_date: FuncId,
@@ -180,6 +181,24 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
         date_set_utc_minutes: d_set(module, fn_table, "__torajs_date_set_utc_minutes", 3),
         date_set_utc_seconds: d_set(module, fn_table, "__torajs_date_set_utc_seconds", 2),
         date_set_utc_milliseconds: d_set(module, fn_table, "__torajs_date_set_utc_milliseconds", 1),
+        // (Date, t, selector, f64 × 4, present-mask) — the setters
+        // over a time value read before the arguments' ToNumber
+        date_set_fields_at: declare_intrinsic(
+            module,
+            fn_table,
+            "__torajs_date_set_fields_at",
+            &[
+                Type::Date,
+                Type::F64,
+                Type::I64,
+                Type::F64,
+                Type::F64,
+                Type::F64,
+                Type::F64,
+                Type::I64,
+            ],
+            Type::F64,
+        ),
         date_get_full_year: d_f64(module, fn_table, "__torajs_date_get_full_year"),
         date_get_month: d_f64(module, fn_table, "__torajs_date_get_month"),
         date_get_date: d_f64(module, fn_table, "__torajs_date_get_date"),

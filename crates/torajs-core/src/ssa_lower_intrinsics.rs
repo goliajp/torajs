@@ -312,6 +312,7 @@ pub(crate) struct Intrinsics {
     pub(crate) date_set_utc_minutes: FuncId,
     pub(crate) date_set_utc_seconds: FuncId,
     pub(crate) date_set_utc_milliseconds: FuncId,
+    pub(crate) date_set_fields_at: FuncId,
     pub(crate) date_get_full_year: FuncId,
     pub(crate) date_get_month: FuncId,
     pub(crate) date_get_date: FuncId,

@@ -16,7 +16,7 @@ use core::ffi::c_void;
 
 use crate::getters::decompose;
 use crate::make_time::{make_ms_utc, ms_to_f64};
-use crate::{DATE_INVALID, as_date_mut};
+use crate::{DATE_INVALID, Date, as_date_mut};
 
 /// Decompose `ms` into the 7-slot f64 component array
 /// `[year-CE, JS-0-indexed-month, day, hour, min, sec, milli]`
@@ -48,10 +48,24 @@ unsafe fn set_fields_utc(
         return f64::NAN;
     }
     let date = unsafe { as_date_mut(d_ptr) };
-    if date.ms == DATE_INVALID && !nan_t_zero {
+    let t = date.ms;
+    set_fields_utc_at(date, t, start, vals, present, nan_t_zero)
+}
+
+/// [`set_fields_utc`] over a time value `t` read before the
+/// arguments' ToNumber steps; see [`crate::api::set_fields_local_at`].
+pub(crate) fn set_fields_utc_at(
+    date: &mut Date,
+    t: i64,
+    start: usize,
+    vals: &[f64],
+    present: i64,
+    nan_t_zero: bool,
+) -> f64 {
+    if t == DATE_INVALID && !nan_t_zero {
         return f64::NAN;
     }
-    let base = if date.ms == DATE_INVALID { 0 } else { date.ms };
+    let base = if t == DATE_INVALID { 0 } else { t };
     let mut comps = utc_components(base);
     for (k, v) in vals.iter().enumerate() {
         if present & (1 << k) != 0 {
