@@ -1450,6 +1450,10 @@ mod tests {
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_anyv_struct_print_inline_at(_v: u64, _indent: u32) {}
     #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_struct_inspect_hooked(_cell: *const c_void) -> i32 {
+        0
+    }
+    #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_fn_print_inline(_fn_addr: u64) {}
     #[unsafe(no_mangle)]
     pub extern "C" fn __torajs_fn_print_anonymous() {}

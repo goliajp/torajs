@@ -1,0 +1,13 @@
+true true true
+function function function function function
+true true
+AssertionError strictEqual true
+AssertionError The error is expected to be an instance of "RangeError". Received "TypeError"
+
+Error message:
+
+boom
+symbol Symbol(nodejs.util.promisify.custom)
+Symbol(nodejs.util.inspect.custom) object 2
+true true false true
+promisified 42

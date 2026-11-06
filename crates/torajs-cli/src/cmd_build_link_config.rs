@@ -155,6 +155,10 @@ pub(crate) fn build_link_config<F: ObjectFormat, I: Complete + Glue>(
     let fn_name_globals = build_fn_name_globals(ssa_module);
     let mut guarded_stubs = crate::cmd_build_elide::guarded_stubs::<I>(F::SYMBOL_PREFIX);
     guarded_stubs.extend(judged_stubs);
+    guarded_stubs.extend(crate::cmd_build_elide::url_inspect_install_stub::<I>(
+        F::SYMBOL_PREFIX,
+        ssa_module,
+    ));
     let mut cfg = LinkConfig {
         format,
         funcs,

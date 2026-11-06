@@ -697,6 +697,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-process-ext"
+version = "0.1.0"
+dependencies = [
+ "torajs-process",
+ "torajs-syscall",
+]
+
+[[package]]
 name = "torajs-promise"
 version = "0.1.0"
 dependencies = [
@@ -801,6 +809,7 @@ dependencies = [
  "torajs-panic",
  "torajs-panic-runtime",
  "torajs-process",
+ "torajs-process-ext",
  "torajs-promise",
  "torajs-rc",
  "torajs-regex",
@@ -810,6 +819,7 @@ dependencies = [
  "torajs-structmeta",
  "torajs-syscall",
  "torajs-throw",
+ "torajs-url-rt",
  "torajs-value-drop",
  "torajs-weak",
  "torajs-wrapper",
@@ -880,6 +890,14 @@ dependencies = [
 [[package]]
 name = "torajs-url"
 version = "0.1.0"
+
+[[package]]
+name = "torajs-url-rt"
+version = "0.1.0"
+dependencies = [
+ "torajs-abi",
+ "torajs-url",
+]
 
 [[package]]
 name = "torajs-value-drop"

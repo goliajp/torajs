@@ -79,6 +79,11 @@ pub(crate) fn check_member(
         &checker.generic_alias_decls,
     );
     enforce_readonly(checker, ast, obj, &field)?;
+    if let Type::ClassRef(class) = &obj_ty_nominal
+        && let Some(e) = crate::ast::injected_globals::url::unsupported_write(ast, class, &field)
+    {
+        return Err(e);
+    }
     if is_const_lifted_field(ast, &obj_ty_nominal, &field)
         && !ast.lifted_init_assigns.contains(&eid)
     {

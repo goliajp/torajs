@@ -46,20 +46,26 @@ mod aliases;
 mod objects;
 mod recognize;
 mod self_hosted;
+mod unread;
 
 use objects::Object;
 use recognize::{Target, declared, in_builtin, wrappers};
 
-pub fn lower_builtin_wrapper_calls(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
+/// `builtin_decls` names every declaration a built-in module landed.
+pub fn lower_builtin_wrapper_calls(
+    ast: &mut Ast,
+    builtin_exprs: &[Range<usize>],
+    builtin_decls: &HashSet<String>,
+) {
     // a program that imports no built-in module skips the whole rewrite
     if builtin_exprs.is_empty() {
         return;
     }
-    lower_imported(ast, builtin_exprs);
+    lower_imported(ast, builtin_exprs, builtin_decls);
 }
 
 #[inline(never)]
-fn lower_imported(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
+fn lower_imported(ast: &mut Ast, builtin_exprs: &[Range<usize>], builtin_decls: &HashSet<String>) {
     let aliases = aliases::inline(ast, builtin_exprs);
     let lowered = lower_wrapper_calls(ast, builtin_exprs);
     if let Some(mut dropped) = lowered {
@@ -74,6 +80,8 @@ fn lower_imported(ast: &mut Ast, builtin_exprs: &[Range<usize>]) {
     if lowered.is_some() {
         self_hosted::route_self_hosted(ast);
     }
+    // reachability reads the references every rewrite above left
+    unread::drop_unreached(ast, builtin_exprs, builtin_decls);
 }
 
 /// One rewrite over the program as it stands, and whether it dropped

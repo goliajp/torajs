@@ -115,23 +115,30 @@ function __generated(actual: unknown, expected: unknown, operator: string): stri
   return res + " " + operator + " " + other;
 }
 
+// the own properties in Node's order, which `inspect` shows them in
 export class AssertionError extends Error {
-  code: string = "ERR_ASSERTION";
+  generatedMessage: boolean;
+  code: string;
   actual: unknown;
   expected: unknown;
   operator: string | undefined;
-  generatedMessage: boolean;
+  diff: string;
   constructor(options: AssertionErrorOptions) {
     super(
       options.message !== undefined
         ? String(options.message)
         : __generated(options.actual, options.expected, String(options.operator)),
     );
-    this.name = "AssertionError";
+    this.generatedMessage = options.message === undefined;
+    // as in Node, `name` is not enumerable and the stack names the code
+    const hidden = { enumerable: false, writable: true, configurable: true };
+    Object.defineProperty(this, "name", { ...hidden, value: "AssertionError" });
+    Object.defineProperty(this, "stack", { ...hidden, value: "AssertionError [ERR_ASSERTION]: " + this.message });
+    this.code = "ERR_ASSERTION";
     this.actual = options.actual;
     this.expected = options.expected;
     this.operator = options.operator;
-    this.generatedMessage = options.message === undefined;
+    this.diff = "simple";
   }
   toString(): string {
     return this.name + " [" + this.code + "]: " + this.message;

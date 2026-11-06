@@ -141,25 +141,9 @@ fn foreign_tags(ctx: &LowerCtx<'_>, (name, view): (&str, &str), m: &str) -> Opti
         if body == Some(this_fid) || table != by_name::TableBody::Own {
             return None;
         }
-        tags.push(row_tag(ctx, row)?);
+        tags.push(crate::ssa_lower_instanceof::tags::row_tag(ctx, row)?);
     }
     Some(tags)
-}
-
-/// The class tag the instances of `row` wear: a class's own, or the
-/// one a generic factory's instances get (`AnonStampPool::assign_generic`).
-fn row_tag(ctx: &LowerCtx<'_>, row: &str) -> Option<u32> {
-    let Some((base, _)) = row.split_once("$$") else {
-        return ctx.class_name_to_tag.get(row).copied();
-    };
-    ctx.class_name_to_tag.get(base)?;
-    let factory = format!("__new_{row}");
-    let ret = ctx.signatures.get(ctx.fn_table.get(&factory)?)?;
-    let Type::Obj(sid) = *ret else {
-        return None;
-    };
-    let mut pool = ctx.anon_stamp_pool.borrow_mut();
-    Some(pool.assign_generic((&factory, false), sid, base.to_string()))
 }
 
 /// On entry: an instance wearing one of the `foreign` tags is called

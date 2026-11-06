@@ -100,6 +100,12 @@ pub(super) fn self_exe_path(buf: &mut [u8]) -> Option<usize> {
     }
 }
 
+/// The kernel keeps `/proc/self/exe` canonical already.
+#[inline]
+pub(super) fn self_exe_realpath(buf: &mut [u8; 4096]) -> Option<usize> {
+    self_exe_path(buf)
+}
+
 /// Raw PCs, one per line with the executable named, for
 /// `addr2line -e <self_path> <pc>` to resolve.
 #[inline]

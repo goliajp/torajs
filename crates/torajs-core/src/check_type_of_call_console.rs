@@ -13,12 +13,14 @@
 //! arg typecheck failure; `None` when callee isn't
 //! `console.{log,error,warn,info,debug}`.
 
+use crate::ast::injected_globals::url;
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};
 
 pub(crate) fn try_match(
     checker: &mut Checker,
     ast: &Ast,
+    eid: ExprId,
     callee: &ExprId,
     args: &Vec<ExprId>,
 ) -> Option<Result<Type, String>> {
@@ -27,9 +29,16 @@ pub(crate) fn try_match(
         && ns == "console"
         && matches!(name.as_str(), "log" | "error" | "warn" | "info" | "debug")
     {
-        for &aid in args {
-            if let Err(e) = checker.type_of(ast, aid) {
-                return Some(Err(e));
+        for (i, &aid) in args.iter().enumerate() {
+            let ty = match checker.type_of(ast, aid) {
+                Ok(ty) => ty,
+                Err(e) => return Some(Err(e)),
+            };
+            // an injected `URL` prints the way bun prints one
+            if url::printed(ast, &ty) {
+                checker
+                    .url_arg_reads
+                    .insert((eid, i, url::ArgRead::Printed));
             }
         }
         return Some(Ok(Type::Void));

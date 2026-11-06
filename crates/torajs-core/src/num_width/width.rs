@@ -283,6 +283,7 @@ impl<'a> Analysis<'a> {
             // average, a fractional uptime); an integer slot storing it
             // would keep its bits
             Expr::Ident(f) if f == crate::ssa_lower_call_class_synth::os::NUMBER => W::F64,
+            Expr::Ident(f) if f == crate::ssa_lower_call_class_synth::procx::NUMBER => W::F64,
             Expr::Member { obj, .. } => {
                 if let Expr::Ident(ns) = self.ast.get_expr(*obj)
                     && ns == "Math"

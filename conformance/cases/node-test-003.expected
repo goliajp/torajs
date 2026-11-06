@@ -1,0 +1,47 @@
+in still runs
+﹣ skipped suite # SKIP
+▶ todo suite
+  ✔ inner todo # TODO
+  ⚠ inner todo failing # TODO
+✔ todo suite # TODO
+▶ throws in body
+  ✖ before the throw
+  ▶ nested before the throw
+    ✖ nested
+  ✖ nested before the throw
+✖ throws in body
+▶ rejects in body
+  ✖ declared first
+✖ rejects in body
+✔ still runs
+ℹ tests 6
+ℹ suites 5
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 3
+ℹ skipped 0
+ℹ todo 2
+ℹ duration_ms *
+
+✖ failing tests:
+
+⚠ inner todo failing # TODO
+  [Error: not yet]
+
+✖ before the throw
+  'test did not finish before its parent and was cancelled'
+
+✖ nested
+  'test did not finish before its parent and was cancelled'
+
+✖ nested before the throw
+  'test did not finish before its parent and was cancelled'
+
+✖ throws in body
+  [Error: body broke]
+
+✖ declared first
+  'test did not finish before its parent and was cancelled'
+
+✖ rejects in body
+  [TypeError: body rejected]

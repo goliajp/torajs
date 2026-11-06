@@ -72,6 +72,7 @@ pub mod struct_enum;
 pub mod struct_enum_order;
 pub mod struct_field_attrs;
 pub mod struct_print;
+pub mod struct_print_hook;
 mod struct_print_methods;
 mod struct_print_rows;
 pub mod struct_reflect;

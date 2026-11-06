@@ -1,0 +1,49 @@
+utf-8 [] {}
+[object TextEncoder] function TextEncoder
+Uint8Array(10) [ 104, 195, 169, 108, 108, 111, 32, 228, 184, 173 ]
+Uint8Array(0) []
+Uint8Array(4) [ 240, 159, 152, 128 ]
+Uint8Array(8) [ 97, 239, 191, 189, 98, 239, 191, 189 ]
+Uint8Array(6) [ 239, 191, 189, 239, 191, 189 ]
+3 3 Uint8Array(8) [ 97, 98, 99, 0, 0, 0, 0, 0 ]
+2 2 Uint8Array(2) [ 97, 98 ]
+1 2 Uint8Array(3) [ 195, 169, 0 ]
+0 0 Uint8Array(3) [ 0, 0, 0 ]
+4 6 Uint8Array(6) [ 97, 240, 159, 152, 128, 98 ]
+2 4 Uint8Array(8) [ 239, 191, 189, 120, 0, 0, 0, 0 ]
+0 0 Uint8Array(0) []
+{
+  read: 2,
+  written: 2,
+}
+utf-8 false false [] {}
+[object TextDecoder] function TextDecoder
+héllo 中 😀
+héllo 中 😀
+é
+hi
+""
+"﻿A"
+true "﻿﻿A"
+"���A�A�����������"
+true
+true The encoded data was not valid for encoding utf-8
+true The encoded data was not valid for encoding utf-8
+true The encoded data was not valid for encoding utf-8
+€
+[][][][][][][😀][A][][][中]
+"a"
+"�"
+"b"
+true TextDecoder.decode expects an ArrayBuffer or TypedArray
+"UTF8" utf-8
+"\t\n\f\r utf-8 \r" utf-8
+"unicode-1-1-utf-8" utf-8
+"unicode11utf8" utf-8
+"unicode20utf8" utf-8
+"x-unicode20utf8" utf-8
+true Unsupported encoding label "foo"
+true Unsupported encoding label ""
+true Unsupported encoding label "replacement"
+true Unsupported encoding label " utf-8"
+true Unsupported encoding label "utf 8"

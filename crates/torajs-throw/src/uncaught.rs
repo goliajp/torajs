@@ -225,6 +225,23 @@ pub unsafe extern "C" fn __torajs_uncaught_end() -> ! {
     }
 }
 
+/// The report of a throw that escaped the top level of a program whose
+/// injected `process` object runs `exit` listeners after it: the queued
+/// jobs run first, as under [`__torajs_uncaught_end`], then the banner.
+/// The slot is left clear, so the listeners run with no throw pending;
+/// the held value lives until the process ends right after them.
+///
+/// # Safety
+/// A throw is pending; runs the queued jobs' code.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_uncaught_report() {
+    unsafe { __torajs_uncaught_run_jobs() };
+    HELD.store(0, Ordering::Relaxed);
+    THROW_TAG.store(HELD_TAG.load(Ordering::Relaxed), Ordering::Relaxed);
+    THROW_VALUE.store(HELD_VALUE.load(Ordering::Relaxed), Ordering::Relaxed);
+    unsafe { render_pending() };
+}
+
 /// The uncaught banner of the pending throw, on stderr.
 ///
 /// # Safety

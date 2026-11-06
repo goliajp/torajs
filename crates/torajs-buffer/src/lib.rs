@@ -25,6 +25,8 @@ pub mod crypto;
 pub mod dataview;
 pub mod dataview_ops;
 pub mod dataview_print;
+pub mod text_codec;
+pub mod text_codec_ffi;
 pub mod typedarray;
 pub mod typedarray_ctor;
 pub mod typedarray_elem;

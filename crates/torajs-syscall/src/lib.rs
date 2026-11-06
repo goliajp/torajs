@@ -119,12 +119,12 @@ pub use host::{
     DirNames, NoHttpClient, PLATFORM, ReadDir, atomic_wait, atomic_wake_one, capture_backtrace,
     cwd, http_get, main_stack_size, monotonic_hz, monotonic_ticks, outermost_frame,
     process_start_ms, readdir, release_pages_advice, reuse_pages_advice, self_exe_path,
-    write_backtrace,
+    self_exe_realpath, write_backtrace,
 };
 
 pub mod safe;
 pub use safe::{
-    Errno, access, close, exit, fstat_size, getentropy, getpid, gettimeofday, madvise, mkdir,
+    Errno, access, close, exit, fstat_size, getentropy, getpid, gettimeofday, kill, madvise, mkdir,
     mmap_anon_rw, munmap, open, open_mode, read, readlink, rmdir, stat_size, unlink, write,
 };
 

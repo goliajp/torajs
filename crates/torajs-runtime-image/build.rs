@@ -69,9 +69,11 @@ const STATICLIBS: &[&str] = &[
     "torajs_fnname", // fn-name registry runtime helper — looks up fn body vaddr in __torajs_fn_name_table[] and emits [Function: <name>] / [Function (anonymous)] for inspect
     "torajs_os", // the built-in `os` module's kernels; after torajs_process, so the Str helper it shares resolves to the archive every program links
     "torajs_child_process", // the built-in `child_process` module's kernels; after torajs_process for the same reason
+    "torajs_process_ext", // the kernels behind process.pid / execPath / kill; after torajs_process for the same reason
     "torajs_anyvalue_own", // the own walk of the any -> class-slot object cast and the class-crossing entries; near last, so every member it shares resolves to the archive that owns it
     "torajs_regexp_lane", // the RegExp protocol seam's body (kernel lane or algorithm); near last, so every member it shares resolves to the archive that owns it
-    "torajs_regexp_protocol", // RegExp protocol algorithms + ctor build behind two seams; last, so every member it shares resolves to the archive that owns it
+    "torajs_regexp_protocol", // RegExp protocol algorithms + ctor build behind two seams; near last, so every member it shares resolves to the archive that owns it
+    "torajs_url_rt", // the global URL class's parse / component kernels over torajs-url; last, so every member it shares resolves to the archive that owns it
 ];
 
 fn main() {

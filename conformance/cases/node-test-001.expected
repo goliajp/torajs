@@ -1,0 +1,92 @@
+top start
+root before
+after the first test
+outer body
+top end
+root beforeEach sync pass
+in sync pass
+root beforeEach sync fail
+root beforeEach async pass
+in async pass
+root beforeEach async fail
+root beforeEach throws a string
+root beforeEach todo passing
+root beforeEach todo failing
+root beforeEach context
+named context
+outer before
+root beforeEach inner a
+outer beforeEach
+outer afterEach
+root beforeEach deep
+outer beforeEach
+nested beforeEach
+nested afterEach
+outer afterEach
+root beforeEach deep fail
+outer beforeEach
+nested beforeEach
+nested afterEach
+outer afterEach
+root beforeEach inner b
+outer beforeEach
+outer afterEach
+outer after
+root beforeEach one
+root after
+✔ sync pass
+✖ sync fail
+✔ async pass
+✖ async fail
+✖ throws a string
+﹣ skipped # SKIP
+✔ todo passing # TODO
+﹣ skip with a reason # not now
+⚠ todo failing # later
+✔ context
+▶ outer
+  ✔ inner a
+  ▶ nested
+    ✔ deep
+    ✖ deep fail
+  ✖ nested
+  ✔ inner b
+✖ outer
+▶ all pass
+  ✔ one
+✔ all pass
+ℹ tests 15
+ℹ suites 3
+ℹ pass 7
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 2
+ℹ todo 2
+ℹ duration_ms *
+
+✖ failing tests:
+
+✖ sync fail
+  [AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  1 !== 2
+  ] {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 2,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+✖ async fail
+  [TypeError: rejected]
+
+✖ throws a string
+  'plain'
+
+⚠ todo failing # later
+  [Error: expected for now]
+
+✖ deep fail
+  [Error: boom]
