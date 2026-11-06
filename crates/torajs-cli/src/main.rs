@@ -48,6 +48,7 @@ mod cmd_build_regex_entries;
 mod cmd_build_ssa_string_registries;
 mod cmd_build_synthesize;
 mod cmd_build_twin_rows;
+mod cmd_build_twin_rows_judge;
 #[cfg(test)]
 mod cmd_build_twin_rows_tests;
 mod cmd_build_value_escape;
