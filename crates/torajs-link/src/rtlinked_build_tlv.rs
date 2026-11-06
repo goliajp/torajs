@@ -5,7 +5,7 @@
 //! `__thread_data` / `__thread_bss` byte. The loader allocates that
 //! block per thread and copies the `__thread_data` part into it.
 
-use crate::archive_link::ArchiveLayout;
+use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
 use crate::archives_merge::MergedArchives;
 use crate::macho::write::tlv_template::tlv_template;
 use crate::resolve::SymTable;
@@ -22,8 +22,7 @@ pub(crate) fn tlv(
     origin: u64,
     parts: &mut ImageParts,
 ) -> Result<(), RtLinkedBuildError> {
-    let Some(t) =
-        tlv_template(layout, merged, sym_table).map_err(RtLinkedBuildError::Unsupported)?
+    let Some(t) = tlv_template(layout, merged, sym_table).map_err(ArchiveLayoutError::TlvOffset)?
     else {
         return Ok(());
     };

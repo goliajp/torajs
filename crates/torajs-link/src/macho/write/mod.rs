@@ -32,5 +32,5 @@ pub mod sign;
 pub mod stubs;
 pub mod tlv_descriptor_layout;
 pub mod tlv_sym_overrides;
-pub(crate) mod tlv_template;
+pub mod tlv_template;
 pub mod tlv_thunk_emit;
