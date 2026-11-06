@@ -68,6 +68,7 @@
 mod borrow;
 mod global;
 mod throw;
+mod view;
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
@@ -197,6 +198,12 @@ fn lower_local_assign(ctx: &mut LowerCtx<'_>, name: String, value: ExprId) -> Op
         apply_borrow_rc_inc(ctx, &v, value);
     }
     check_local_coercion(ctx, &name, snapshot.ty, v_ty, value);
+    if snapshot.ty == Type::Str
+        && v_ty == Type::Substr
+        && let Some(v) = view::store_view_local(ctx, &name, v, value)
+    {
+        return v;
+    }
     let v = coerce_for_local(ctx, &name, snapshot.ty, v_ty, v, value);
     let post_rhs = *ctx.locals.get(&name).unwrap_or(&snapshot);
     // RFC 20260710 — a promoted mutable capture binding is

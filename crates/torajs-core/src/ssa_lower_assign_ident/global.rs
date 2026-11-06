@@ -71,6 +71,19 @@ pub(super) fn lower_global_assign(
             mismatch_hint(&slot_ty, &v_ty),
         );
     }
+    // a view stored into a string global is copied out over the old
+    // value (`view::store_view`)
+    if slot_ty == Type::Str && v_ty == Type::Substr {
+        let ptr = global_ref(ctx, &name);
+        let owned = super::view::store_view(ctx, ptr, v, value);
+        mark_for_ns_cell(ctx, &name, &owned);
+        let site = crate::ssa_lower_stmt_let_decl_global::BindSite::WriteAssigned;
+        crate::ssa_lower_stmt_let_decl_global::emit_script_global_var_bind(
+            ctx, &name, slot_ty, ptr, site,
+        );
+        crate::ssa_lower_binop::str_check::emit_deferred(ctx);
+        return owned;
+    }
     // Chunk 809 — a concrete rhs boxes into the Any slot (the borrow
     // inc above, or a named function's box, supplies the stake the
     // slot takes; expr-aware so undefined/null keep their tags).
