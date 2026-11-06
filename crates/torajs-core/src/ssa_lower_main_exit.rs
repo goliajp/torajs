@@ -231,7 +231,7 @@ fn cond_br(cond: ValueId, then_blk: BlockId, else_blk: BlockId) -> Terminator {
 /// width the end's one `number` parameter took.
 pub(crate) fn emit_process_end(ctx: &mut LowerCtx, end: FuncId, code: Operand) {
     let sig = ctx.fn_sig_ids[&end];
-    let param = ctx.fn_sigs[sig.0 as usize].0[0].clone();
+    let param = ctx.fn_sigs[sig.0 as usize].0[0];
     let cb = ctx.cur_block;
     let wide = ctx
         .f
