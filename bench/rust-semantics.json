@@ -42,6 +42,7 @@
   "regex-dfa-safeclass-100k": {"kind": "different", "why": "hand-written byte-class scan for [A-Za-z0-9]+; no regex engine"},
   "regex-dfa-uflag-100k": {"kind": "different", "why": "hand-written utf-8 decode + \\p{L} range-table scan; no regex engine"},
   "regex-dfa-uflag-cprange-100k": {"kind": "different", "why": "hand-written byte-class scan for [A-Za-z]+ (u flag); no regex engine"},
+  "regex-dfa-uflag-wide-100k": {"kind": "different", "why": "hand-written utf-8 decode + \\p{L} range-table scan; no regex engine"},
   "regex-dfa-wbound-100k": {"kind": "different", "why": "hand-written matcher for \\bword\\b; no regex engine"},
   "regex-wireback-minlit-100k": {"kind": "different", "why": "hand-written byte search for x; no match array, index or input props"},
   "regex-wireback-minlit-10m": {"kind": "different", "why": "hand-written byte search for x; no match array, index or input props"},
