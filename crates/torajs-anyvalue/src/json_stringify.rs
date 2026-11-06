@@ -312,16 +312,10 @@ unsafe fn write_cell(sb: *mut c_void, ptr: *mut c_void, depth: u32, st: &St) -> 
             }
             // A callable serializes to nothing, like undefined.
             t if t == Tag::Closure as u16 => Wrote::Nothing,
-            // §25.5.2.4 step 4 — a primitive wrapper serializes as
-            // its wrapped primitive, not as an ordinary object: step
-            // 4.a unwraps [[NumberData]] / [[StringData]] /
-            // [[BooleanData]], and steps 8-9 then write it. Payload
-            // offsets mirror torajs-wrapper (f64 / inner Str cell /
-            // byte, all at +8), read directly like the `coerce`
-            // wrapper arms do — these classes are not user-patchable,
-            // so the method-dispatch round trip buys nothing. Without
-            // these the cells fell to the catch-all below and every
-            // wrapper answered `{}`.
+            // §25.5.2.2 step 4 — a Number object serializes as
+            // `? ToNumber(value)`, a String object as `? ToString(value)`
+            // (a user valueOf / toString / @@toPrimitive runs), and a
+            // Boolean object as its [[BooleanData]], with no lookup.
             // §25.5.2.4 — a Symbol has no JSON representation and is
             // NOT an error: it serializes to nothing, exactly like
             // `undefined` and a callable. The caller's three-way split
@@ -337,19 +331,23 @@ unsafe fn write_cell(sb: *mut c_void, ptr: *mut c_void, depth: u32, st: &St) -> 
                 Wrote::Nothing
             }
             t if t == Tag::NumberWrapper as u16 => {
-                // Step 9: a non-finite [[NumberData]] is `null`, which
+                let n = crate::nanbox_ffi::__torajs_anyv_to_number(box_void_ptr(ptr));
+                if __torajs_throw_check() != 0 {
+                    return Wrote::Nothing;
+                }
+                // Step 9: a non-finite number is `null`, which
                 // write_double already encodes.
-                write_double(sb, ((ptr as *const u8).add(8) as *const f64).read());
+                write_double(sb, n);
                 Wrote::Value
             }
             t if t == Tag::StringWrapper as u16 => {
-                let inner = ((ptr as *const u8).add(8) as *const *const c_void).read();
-                if inner.is_null() {
-                    // A NULL inner cell is the empty [[StringData]].
-                    push_bytes(sb, b"\"\"");
-                } else {
-                    __torajs_jsb_push_str_quoted(sb, inner as *const u8);
+                let s = crate::nanbox_ffi::__torajs_anyv_to_str(box_void_ptr(ptr));
+                if __torajs_throw_check() != 0 {
+                    __torajs_str_drop(s);
+                    return Wrote::Nothing;
                 }
+                __torajs_jsb_push_str_quoted(sb, s as *const u8);
+                __torajs_str_drop(s);
                 Wrote::Value
             }
             t if t == Tag::BooleanWrapper as u16 => {

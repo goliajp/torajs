@@ -100,24 +100,30 @@ pub unsafe extern "C" fn __torajs_anyv_json_gap_str(space: AnyValue) -> *mut u8 
 /// The §25.5.2.1 step 5-8 normalization itself.
 unsafe fn gap_of(space: AnyValue) -> Vec<u8> {
     unsafe {
-        // Step 5 unwraps a Number / String wrapper before the split.
-        let space = if is_cell(space) {
+        // Step 5 — a Number object becomes `? ToNumber(space)` and a
+        // String object `? ToString(space)` before the split; either
+        // may run a user method and throw, which leaves no gap.
+        if is_cell(space) {
             let ptr = as_void_ptr(space);
             let tag = (ptr.cast::<u8>().add(4) as *const u16).read();
             if tag == Tag::NumberWrapper as u16 {
-                box_double(((ptr as *const u8).add(8) as *const f64).read())
-            } else if tag == Tag::StringWrapper as u16 {
-                let inner = ((ptr as *const u8).add(8) as *const *const c_void).read();
-                if inner.is_null() {
+                let n = crate::nanbox_ffi::__torajs_anyv_to_number(space);
+                if __torajs_throw_check() != 0 {
                     return Vec::new();
                 }
-                box_void_ptr(inner as *mut c_void)
-            } else {
-                space
+                return gap_of(box_double(n));
             }
-        } else {
-            space
-        };
+            if tag == Tag::StringWrapper as u16 {
+                let s = crate::nanbox_ffi::__torajs_anyv_to_str(space);
+                let out = if __torajs_throw_check() != 0 {
+                    Vec::new()
+                } else {
+                    gap_of(box_void_ptr(s))
+                };
+                __torajs_str_drop(s);
+                return out;
+            }
+        }
         if is_int32(space) {
             let n = as_int32(space).clamp(0, 10) as usize;
             return vec![b' '; n];
