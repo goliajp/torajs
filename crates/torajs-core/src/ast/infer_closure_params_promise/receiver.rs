@@ -105,9 +105,10 @@ impl<'a> PromiseTables<'a> {
 /// type reaches the handler with the widths of whatever built the
 /// value, which the handler's own typed parameter does not follow —
 /// `v[0].right` on a `Promise<{ right: number }[]>` read the raw bits
-/// of 0.25.
+/// of 0.25. A `Response` is the exception: only the fetch kernel builds
+/// one, always at the same layout.
 fn primitive(inner: &str) -> bool {
-    settled(inner).is_some()
+    settled(inner).is_some() || inner == "Response"
 }
 
 /// The written return type of the program's one non-generic function

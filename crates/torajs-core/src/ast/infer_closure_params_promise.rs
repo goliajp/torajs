@@ -44,6 +44,10 @@ pub(super) fn resolve_promise_inner_ann(
         let Expr::Ident(f) = ast.get_expr(callee) else {
             return None;
         };
+        // the host `fetch`, which the program does not declare
+        if f == "fetch" && !t.bindings.declared(f) {
+            return Some("Response".to_string());
+        }
         return t.call_inner(ast, f);
     };
     match name.as_str() {
