@@ -23,6 +23,7 @@ pub(crate) mod exec;
 pub(crate) mod exec_baseline;
 #[cfg(test)]
 pub(crate) mod exec_layout;
+pub mod got_layout;
 pub mod lc;
 pub mod non_text_layout;
 pub mod sign;

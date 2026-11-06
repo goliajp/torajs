@@ -134,14 +134,12 @@ pub struct ArchiveLayout {
     /// distinct member section name (file-storage first, then
     /// zerofill); the per-member table above places the bytes.
     pub data_merged_sections: Vec<crate::macho::write::data_section_layout::MergedDataSection>,
-    /// SD-4c-prereq-c-fix-c3 shadow number — start file offset of
-    /// the `__DATA` non-text file region (immediately after
-    /// `__la_symbol_ptr`). fix-c4 wires this into the emit pass +
-    /// extends `linkedit_file_offset` past it.
+    /// The x86-64 GOT, its section the first of `data_merged_sections`.
+    pub got: crate::macho::write::got_layout::GotLayout,
+    /// Start file offset of the member `__DATA` file region (right
+    /// after `__la_symbol_ptr` and the GOT).
     pub data_non_text_file_offset: u32,
-    /// SD-4c-prereq-c-fix-c3 shadow number — total bytes the
-    /// file-storage half of `__DATA` non-text occupies. fix-c4
-    /// extends `data_vmsize` / `linkedit_file_offset` by this.
+    /// Total bytes the file-storage half of member `__DATA` occupies.
     pub data_non_text_file_size: u32,
     /// SD-4c-prereq-c-fix-c3 shadow number — additional vmsize the
     /// zerofill half needs past the file region (loader supplies
@@ -278,6 +276,8 @@ pub enum ArchiveLayoutError {
     /// `LinkConfig.data_globals` is non-empty but the closure imports
     /// nothing from dyld, so no `__DATA` segment hosts `__DATA,__bss`.
     DataGlobalsWithoutDyld { count: usize },
+    /// A GOT to lay out in an image with no `__DATA` segment.
+    GotWithoutData,
     /// A user function compiled for an instruction set other than the
     /// executable's.
     ForeignReloc(crate::isa_relocs::ForeignReloc),

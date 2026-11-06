@@ -6,6 +6,7 @@
 
 use torajs_macho::{MachHeader64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE, SYMTAB_COMMAND_SIZE};
 
+use super::got_layout::got_names;
 use super::lc::{
     BUILD_VERSION_CMDSIZE, LOAD_DYLIB_LIBCURL_CMDSIZE, LOAD_DYLIB_LIBSYSTEM_CMDSIZE,
     LOAD_DYLINKER_CMDSIZE,
@@ -44,6 +45,8 @@ pub(crate) struct TextRegionPlan {
     pub(crate) la_ptr_section_size: u64,
     pub(crate) stubs_file_offset: u32,
     pub(crate) text_vmsize: u64,
+    /// The names the x86-64 `GOT` relocs read ([`super::got_layout`]).
+    pub(crate) got_names: Vec<String>,
 }
 
 pub(crate) fn compute_text_region_plan<F: ObjectFormat>(
@@ -58,30 +61,26 @@ pub(crate) fn compute_text_region_plan<F: ObjectFormat>(
     // absolute-pointer tables (class_layouts / name tables); chain LC
     // also turns on for __DATA_CONST rebases. Vtables are relative
     // (r506) and live in __TEXT — no chain participation.
-    // Zero-import programs with data globals keep the dyld shape —
-    // see `ArchiveLayout::has_dyld` for the platform-contract note.
-    // A required member's `__text` may reference its OWN `__DATA,*`
-    // locals (rustc's alloc rcgu points at `l_anon.*` handler tables
-    // in `__DATA,__const`), so the presence of any member data
-    // section forces the full data-segment shape regardless of the
-    // import / user-global face. Latent until a program's closure
-    // carried alloc without any dyld import (the injection-
-    // reachability empty shape, RFC 20260825): has_dyld=false
-    // skipped the data layout entirely and the member's local reloc
-    // resolved against an empty table (UnresolvedSymbol l_anon.*).
-    let member_data_section_count = count_data_section_64s(merged, member_keys).map_err(
-        |NonTextLayoutError {
-             archive_idx,
-             member_idx,
-             err,
-         }| {
-            ArchiveLayoutError::MemberSections {
-                archive_idx,
-                member_idx,
-                err,
-            }
-        },
-    )?;
+    // Zero-import programs with data globals keep the dyld shape (see
+    // `ArchiveLayout::has_dyld`). A member's `__text` may reference its
+    // own `__DATA,*` locals (alloc's `l_anon.*` handler tables), so any
+    // member data section, or a GOT, forces the data segment whatever
+    // the imports: without it those relocs resolved against nothing.
+    let got_names = got_names(merged, member_keys, cfg.format.isa())?;
+    let member_data_section_count = u32::from(!got_names.is_empty())
+        + count_data_section_64s(merged, member_keys).map_err(
+            |NonTextLayoutError {
+                 archive_idx,
+                 member_idx,
+                 err,
+             }| {
+                ArchiveLayoutError::MemberSections {
+                    archive_idx,
+                    member_idx,
+                    err,
+                }
+            },
+        )?;
     let has_dyld = !required.dyld_imports.is_empty()
         || !cfg.data_globals.is_empty()
         || member_data_section_count > 0;
@@ -233,6 +232,7 @@ pub(crate) fn compute_text_region_plan<F: ObjectFormat>(
         la_ptr_section_size,
         stubs_file_offset,
         text_vmsize,
+        got_names,
     })
 }
 

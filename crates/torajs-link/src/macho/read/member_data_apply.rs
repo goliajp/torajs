@@ -18,6 +18,9 @@
 //!   - `__DATA,__thread_vars` `r_type=0 ARM64_RELOC_UNSIGNED` ×  642
 //!
 //! All are 8-byte, `r_extern=1` (named-sym) absolute pointer writes.
+//! x86-64 members add section-keyed (`r_extern=0`) ones, pointers to
+//! `__cstring` / literal sections holding the target's member address;
+//! `UNSIGNED` is `0` in both CPUs' numbering.
 //! No SUBTRACTOR / POINTER_TO_GOT / ADDEND ever appears in a `__DATA,*`
 //! reloc table, so the patcher only implements the UNSIGNED case and
 //! returns `UnknownRelocType` (loud failure) for anything else — a
@@ -136,13 +139,10 @@ pub fn parse_member_section_relocs(
 /// at image load (mirroring the e7b user-vtable path but for the
 /// `__DATA` segment chain bucket).
 ///
-/// Returns `UnknownRelocType` on any non-UNSIGNED entry,
-/// `InvalidSectionIndex` on `r_extern == 0`,
+/// Returns `UnknownRelocType` on any non-UNSIGNED entry and
 /// `SlotCountMismatch` when `relocs.len() != slot_link_values.len()`.
-/// Per the shipped reloc audit (see module doc-comment), every
-/// observed `__DATA,*` reloc is UNSIGNED + `r_extern == 1`; the
-/// strict-validation errors surface rustc / staticlib changes
-/// loudly before the loader can silently write a NULL slot.
+/// A section-keyed (`r_extern == 0`) slot is written the same way: the
+/// collector resolved its target from the member address it held.
 pub fn apply_member_data_const_relocs(
     bytes: &mut [u8],
     relocs: &[MemberRelocEntry],
@@ -164,12 +164,6 @@ pub fn apply_member_data_const_relocs(
             return Err(MemberRelocApplyError::UnknownRelocType {
                 r_type: r.r_type,
                 r_address: r.r_address,
-            });
-        }
-        if r.r_extern == 0 {
-            return Err(MemberRelocApplyError::InvalidSectionIndex {
-                r_symbolnum: r.r_symbolnum,
-                nsects: 0,
             });
         }
 
@@ -246,6 +240,19 @@ pub(crate) fn patch_member_data(
             apply_member_data_const_relocs(bytes, &relocs, lvs).map_err(reloc_err)?;
             lv_cursor += relocs.len();
         }
+    }
+    if let Some(got) = layout.got.data_section() {
+        let lvs = &data_rebase_link_values[lv_cursor..];
+        for (slot, lv) in sink
+            .section(&got)
+            .as_chunks_mut::<8>()
+            .0
+            .iter_mut()
+            .zip(lvs)
+        {
+            *slot = lv.to_le_bytes();
+        }
+        lv_cursor += layout.got.slots.len();
     }
     debug_assert_eq!(
         lv_cursor,

@@ -22,18 +22,17 @@
 //! consume the encoder's link-value table.
 //!
 //! Strict-validation policy mirrors the patcher: any reloc kind
-//! other than `ARM64_RELOC_UNSIGNED` surfaces `UnknownRelocType`, any
-//! `r_extern == 0` entry surfaces `InvalidSectionIndex`, and an
-//! unresolved name surfaces `UnresolvedSymbol`. Future rustc / .a
-//! changes that introduce a new reloc shape fail loudly here before
-//! the encoder ever sees the data.
+//! other than an 8-byte `UNSIGNED` (`0` on every CPU) surfaces
+//! `UnknownRelocType` and an unresolved name `UnresolvedSymbol`. A
+//! section-keyed slot (x86-64's pointers to `__cstring` / literals)
+//! holds its target's member address, moved by that section's slide.
 
-use torajs_macho::ARM64_RELOC_UNSIGNED;
+use torajs_macho::X86_64_RELOC_UNSIGNED as UNSIGNED;
 
 use crate::archives_merge::MergedArchives;
 use crate::format::{MachO, ObjectFormat};
 use crate::layout_types::ArchiveLayout;
-use crate::macho::read::member_apply::MemberRelocApplyError;
+use crate::macho::read::member_apply::{MemberRelocApplyError, section_slide};
 use crate::macho::read::member_obj::MemberObj;
 use crate::macho::read::member_reloc::MemberRelocEntry;
 use crate::macho::read::member_resolve::{MemberSymtab, resolve_local_nsect};
@@ -85,6 +84,8 @@ pub(crate) fn compute_member_data_rebase_targets(
             &mut targets,
         )?;
     }
+    // the GOT's slots after every member's, as the patcher writes them
+    (layout.got).rebase_targets(sym_table, data_seg_vmaddr, &mut targets)?;
     Ok(targets)
 }
 
@@ -130,23 +131,30 @@ fn collect_member_targets(
                 (&*st, by_sym)
             }
         };
+        let mut payload = None;
         for r in &relocs {
-            check_reloc(r, symtab, non_text_sections.len() + data_sections.len())?;
+            check_reloc(r, symtab)?;
             // a target is a function of the symbol index alone; a
             // vtable-heavy member names the same symbols many times
-            let target_vaddr = match by_sym[r.r_symbolnum as usize] {
-                Some(v) => v,
-                None => {
-                    let v = resolve_target(
-                        obj,
-                        symtab,
-                        r.r_symbolnum,
-                        sym_table,
-                        member_text_vaddr,
-                        (non_text_sections, data_sections),
-                    )?;
-                    by_sym[r.r_symbolnum as usize] = Some(v);
-                    v
+            let target_vaddr = if r.r_extern == 0 {
+                let at = (obj, member_text_vaddr, (non_text_sections, data_sections));
+                let payload = payload.get_or_insert_with(|| obj.payload(s.section_index));
+                section_slot_target(r, at, payload)?
+            } else {
+                match by_sym[r.r_symbolnum as usize] {
+                    Some(v) => v,
+                    None => {
+                        let v = resolve_target(
+                            obj,
+                            symtab,
+                            r.r_symbolnum,
+                            sym_table,
+                            member_text_vaddr,
+                            (non_text_sections, data_sections),
+                        )?;
+                        by_sym[r.r_symbolnum as usize] = Some(v);
+                        v
+                    }
                 }
             };
             let slot_vaddr = s.final_vaddr + u64::from(r.r_address);
@@ -167,32 +175,55 @@ fn collect_member_targets(
     Ok(())
 }
 
-/// A rebase slot must be an UNSIGNED pointer to a named symbol of
-/// the member's own table.
-fn check_reloc(
-    r: &MemberRelocEntry,
-    symtab: &MemberSymtab,
-    nsects: usize,
-) -> Result<(), MemberRelocApplyError> {
-    if r.r_type != ARM64_RELOC_UNSIGNED {
+/// A rebase slot must be an UNSIGNED pointer to a section of the
+/// member or a named symbol of its own table.
+fn check_reloc(r: &MemberRelocEntry, symtab: &MemberSymtab) -> Result<(), MemberRelocApplyError> {
+    if r.r_type != UNSIGNED {
         return Err(MemberRelocApplyError::UnknownRelocType {
             r_type: r.r_type,
             r_address: r.r_address,
         });
     }
-    if r.r_extern == 0 {
-        return Err(MemberRelocApplyError::InvalidSectionIndex {
-            r_symbolnum: r.r_symbolnum,
-            nsects,
-        });
-    }
-    if r.r_symbolnum >= symtab.nsyms {
+    if r.r_extern != 0 && r.r_symbolnum >= symtab.nsyms {
         return Err(MemberRelocApplyError::SymbolnumOutOfRange {
             r_symbolnum: r.r_symbolnum,
             nsyms: symtab.nsyms,
         });
     }
     Ok(())
+}
+
+type Sections<'s> = (&'s [NonTextSectionLayout], &'s [DataSectionLayout]);
+
+/// The final address a section-keyed slot of `payload` points at: the
+/// member address it holds, moved by its section's slide.
+fn section_slot_target(
+    r: &MemberRelocEntry,
+    (obj, member_text_vaddr, (non_text, data)): (&MemberObj<'_>, u64, Sections<'_>),
+    payload: &[u8],
+) -> Result<u64, MemberRelocApplyError> {
+    if r.r_length != 3 || r.r_pcrel != 0 {
+        return Err(MemberRelocApplyError::UnknownRelocType {
+            r_type: r.r_type,
+            r_address: r.r_address,
+        });
+    }
+    let slide = u8::try_from(r.r_symbolnum)
+        .ok()
+        .and_then(|o| section_slide(obj, member_text_vaddr, non_text, data, o))
+        .ok_or(MemberRelocApplyError::InvalidSectionIndex {
+            r_symbolnum: r.r_symbolnum,
+            nsects: obj.sections().len(),
+        })?;
+    let at = r.r_address as usize;
+    let stored = payload
+        .get(at..at + 8)
+        .ok_or(MemberRelocApplyError::PatchSiteOutOfRange {
+            r_address: r.r_address,
+            length_bytes: 8,
+            text_size: payload.len(),
+        })?;
+    Ok(slide.wrapping_add(u64::from_le_bytes(stored.try_into().unwrap())))
 }
 
 /// The vaddr symbol `sym` of `member` resolves to: the sym table by
@@ -203,7 +234,7 @@ fn resolve_target(
     sym: u32,
     sym_table: &dyn SymLookup,
     member_text_vaddr: u64,
-    (non_text_sections, data_sections): (&[NonTextSectionLayout], &[DataSectionLayout]),
+    (non_text_sections, data_sections): Sections<'_>,
 ) -> Result<u64, MemberRelocApplyError> {
     let name = obj.sym_name(symtab, sym)?;
     if let Some(v) = sym_table.vaddr(name) {
@@ -454,6 +485,7 @@ mod tests {
             data_non_text_file_size: 0,
             data_non_text_zerofill_vmsize: 0,
             data_merged_sections: Vec::new(),
+            got: Default::default(),
             tlv_descriptors: Vec::new(),
             tlv_thunk_link_values: Vec::new(),
             user_strings_layout: crate::user_strings_layout::UserStringsLayout::default(),
@@ -470,5 +502,64 @@ mod tests {
             class_name_rebase_target_count: 0,
             baked_regex_rebase_target_count: 0,
         }
+    }
+
+    /// An x86-64 member's section-keyed `__DATA,__const` slot holds the
+    /// member address of its target (4 bytes into `__cstring`): the
+    /// rebase reaches that byte where `__cstring` landed.
+    #[test]
+    fn a_section_keyed_slot_rebases_to_its_moved_target() {
+        use crate::macho::read::test_obj::{Sect, archive, info, member_obj, object};
+        use torajs_macho::{CPU_TYPE_X86_64, X86_64_RELOC_UNSIGNED};
+        let sect = |seg, name, addr, bytes: Vec<u8>, relocs| Sect {
+            seg,
+            name,
+            addr,
+            align: 0,
+            flags: 0,
+            bytes,
+            relocs,
+        };
+        let slot = vec![(0, info(2, false, 3, false, X86_64_RELOC_UNSIGNED))];
+        let sects = [
+            sect("__TEXT", "__text", 0, vec![0xc3], Vec::new()),
+            sect("__TEXT", "__cstring", 0x10, vec![0; 16], Vec::new()),
+            sect(
+                "__DATA",
+                "__const",
+                0x20,
+                0x14u64.to_le_bytes().to_vec(),
+                slot,
+            ),
+        ];
+        let ar = archive(&object(CPU_TYPE_X86_64, &sects, &[]));
+        let obj = member_obj(&ar);
+        let (data_at, cstr_at) = (0x1_0000_c000u64, 0x1_0000_8000u64);
+        let mut data = data_section(3, data_at, 8, 0, true);
+        data.member_addr = 0x20;
+        let cstr = NonTextSectionLayout {
+            section_index: 2,
+            sectname: [0; 16],
+            segname: [0; 16],
+            member_internal_offset: 0,
+            size: 16,
+            final_file_offset: 0,
+            final_vaddr: cstr_at,
+            member_addr: 0x10,
+            align: 0,
+        };
+        let mut targets = Vec::new();
+        let syms = SymTable::new();
+        collect_member_targets(
+            &obj,
+            &[data],
+            &[cstr],
+            &syms,
+            data_at,
+            0x1_0000_4000,
+            &mut targets,
+        )
+        .unwrap();
+        assert_eq!(targets, [(0, cstr_at + 4 - MachO::IMAGE_BASE)]);
     }
 }

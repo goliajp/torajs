@@ -1,14 +1,15 @@
-//! Member-internal reloc patcher: patches each instruction word /
+//! Member-internal reloc patcher: patches each instruction field /
 //! 8-byte data slot a member's `__text` relocs name, in a copy of the
 //! payload, against the final-link sym table. A named target maps
 //! `r_symbolnum → name` through the member's own `LC_SYMTAB` first.
+//! The walk is one for every CPU; what a reloc type means at its site
+//! is the member CPU's [`MemberIsa`], picked once per member
+//! ([`crate::isa_ops::IsaOps::member_text`]).
 
-use torajs_macho::{ARM64_RELOC_ADDEND, ARM64_RELOC_UNSIGNED};
-
-use crate::macho::cpu::MachOCpu;
-use crate::macho::read::member_apply_patch::{patch_got_slot_site, patch_reloc_site};
+use crate::isa_ops::IsaOps;
+pub use crate::macho::read::member_apply_error::MemberRelocApplyError;
 use crate::macho::read::member_obj::MemberObj;
-use crate::macho::read::member_reloc::{MemberRelocEntry, MemberRelocError};
+use crate::macho::read::member_reloc::MemberRelocEntry;
 use crate::macho::read::member_resolve::{MemberSymtab, resolve_local_nsect};
 use crate::macho::write::data_section_layout::DataSectionLayout;
 use crate::macho::write::non_text_layout::NonTextSectionLayout;
@@ -38,107 +39,52 @@ pub fn classify_section_reloc(entry: &MemberRelocEntry, pending_addend: i64) -> 
     })
 }
 
-/// Failures `apply_member_relocs` can surface in addition to the
-/// `MemberRelocError` decoding stage. Variants split out the
-/// post-decode failure modes so the caller can blame either "your
-/// archive's wire format is broken" (decode) or "your link doesn't
-/// supply this symbol" (apply).
-#[derive(Debug, PartialEq, Eq)]
-pub enum MemberRelocApplyError {
-    /// Decoder stage already failed — bubble it up.
-    Decode(MemberRelocError),
-    /// Member's `LC_SYMTAB` symoff/nsyms or stroff/strsize would
-    /// extend past the member bytes.
-    TruncatedSymtab {
-        symoff: usize,
-        nsyms: usize,
-        file_size: usize,
-    },
-    TruncatedStrtab {
-        stroff: usize,
-        strsize: usize,
-        file_size: usize,
-    },
-    /// `r_symbolnum` is past the end of the member's nlist table.
-    SymbolnumOutOfRange { r_symbolnum: u32, nsyms: u32 },
-    /// `nlist[r_symbolnum].n_strx` indexes outside the strtab.
-    BadStrx { sym_index: u32, n_strx: usize },
-    /// Symbol name in strtab is not NUL-terminated.
-    UnterminatedSymName { sym_index: u32, n_strx: usize },
-    /// Symbol name bytes aren't valid UTF-8.
-    NameNotUtf8 { sym_index: u32 },
-    /// Member referenced a symbol no archive / sym_table defines —
-    /// link is incomplete.
-    UnresolvedSymbol { name: String },
-    /// `r_extern = 0` reloc carried an `r_symbolnum` that doesn't fit
-    /// a Mach-O 8-bit section index, or names a section past the end
-    /// of the member's section table. Surfaced from SD-4c-prereq-b's
-    /// dispatch — prereq-a wires the typed variant so callers added
-    /// later don't need to re-shape the error enum.
-    InvalidSectionIndex { r_symbolnum: u32, nsects: usize },
-    /// The classified section index resolved to a slot the member
-    /// doesn't carry in its `LC_SEGMENT_64` section table. Distinct
-    /// from `InvalidSectionIndex` (which catches malformed
-    /// `r_symbolnum`); this fires when the index parses cleanly but
-    /// the member's layout doesn't expose that section to the
-    /// patcher.
-    SectionNotInMember { section_index: u8 },
-    /// Reloc type isn't one of the four ARM64 kinds the patcher
-    /// understands.
-    UnknownRelocType { r_type: u8, r_address: u32 },
-    /// A `GOT_LOAD_PAGEOFF12` reloc landed on something other than
-    /// the 64-bit LDR (imm12) the LDR→ADD relaxation rewrites: the
-    /// bit-mask would fabricate a garbage instruction.
-    GotLoadRelaxNotLdr { insn: u32, r_address: u32 },
-    /// A name that must stay behind a GOT slot (see
-    /// [`apply_member_relocs_with_got`]) is reached by something other
-    /// than an addend-free `GOT_LOAD_PAGE21` / `GOT_LOAD_PAGEOFF12`.
-    GotSlotNotGotLoad {
-        name: String,
-        r_type: u8,
-        r_address: u32,
-    },
-    /// Patch site or 8-byte data slot would extend past the
-    /// member's __text payload.
-    PatchSiteOutOfRange {
-        r_address: u32,
-        length_bytes: u32,
-        text_size: usize,
-    },
-    /// swap-2k chunk 2b-4: collector emitted a reloc count that
-    /// disagrees with the chained-fixups encoder's per-slot link
-    /// value vec for the same section — programming bug in the
-    /// archive_emit wire (cursor walks the two in lockstep).
-    SlotCountMismatch { relocs: usize, link_values: usize },
-    /// BRANCH26 displacement doesn't fit in a 26-bit signed range
-    /// (= 33-bit absolute range). Silent corruption would be worse
-    /// than this loud failure.
-    BranchDisplacementOverflow {
+/// What one CPU's member reloc types mean at their sites.
+pub(crate) trait MemberIsa {
+    /// The addend a meta-reloc carries for the reloc after it; `None`
+    /// for a reloc that patches a site.
+    fn addend_of(r: &MemberRelocEntry) -> Option<i64>;
+    /// The bytes the site of `r` spans from `r_address`.
+    fn site_len(r: &MemberRelocEntry) -> u32;
+    /// What a section-keyed (`r_extern = 0`) `r` resolves to, in the
+    /// terms [`MemberIsa::patch_site`] takes a named target in.
+    fn section_target(r: &MemberRelocEntry, w: &Walk<'_, '_>)
+    -> Result<u64, MemberRelocApplyError>;
+    /// Rewrite the site of `r` at `off` (address `site_vaddr`) to reach
+    /// `target_vaddr`; the caller checked the site lies in `bytes`.
+    fn patch_site(
+        bytes: &mut [u8],
+        r: &MemberRelocEntry,
+        off: usize,
         site_vaddr: u64,
         target_vaddr: u64,
-        displacement: i64,
-    },
-    /// A PAGEOFF12 reloc on a scaled load / store whose target is not
-    /// aligned to the access size: the encoding would silently reach
-    /// the aligned word below the target.
-    PageOff12Misaligned {
-        insn: u32,
-        target_vaddr: u64,
-        r_address: u32,
-    },
-    /// `LC_SYMTAB` was missing entirely. Members emitted by
-    /// `torajs_obj::write_object` always have one; a missing
-    /// load command means the member isn't a torajs-obj output.
-    NoSymtab,
-    /// The member's relocs are numbered for a CPU the patcher does not
-    /// read; `cputype` is its header's.
-    UnpatchedCpu { cputype: u32 },
+    ) -> Result<(), MemberRelocApplyError>;
+    /// Rewrite the site of `r` to read the GOT slot at `slot_vaddr`
+    /// that holds `name`'s address. False when a site of its type
+    /// reaches the name itself and is patched as any other.
+    fn patch_got_slot(
+        bytes: &mut [u8],
+        r: &MemberRelocEntry,
+        pending_addend: i64,
+        name: &str,
+        site_vaddr: u64,
+        slot_vaddr: u64,
+    ) -> Result<bool, MemberRelocApplyError>;
 }
 
-impl From<MemberRelocError> for MemberRelocApplyError {
-    fn from(e: MemberRelocError) -> Self {
-        MemberRelocApplyError::Decode(e)
-    }
+/// One member's `__text` relocs patched for one CPU.
+pub(crate) type MemberTextPatch =
+    fn(&mut [u8], &[MemberRelocEntry], &Walk<'_, '_>) -> Result<(), MemberRelocApplyError>;
+
+/// What resolving a member's relocs reads besides the relocs.
+pub(crate) struct Walk<'w, 'm> {
+    pub(crate) obj: &'w MemberObj<'m>,
+    pub(crate) symtab: MemberSymtab,
+    pub(crate) member_vaddr: u64,
+    pub(crate) sym_table: &'w dyn SymLookup,
+    pub(crate) got_slots: &'w SymTable,
+    pub(crate) non_text_sections: &'w [NonTextSectionLayout],
+    pub(crate) data_non_text_sections: &'w [DataSectionLayout],
 }
 
 /// Patch every member-internal reloc in `bytes` against the
@@ -173,11 +119,12 @@ pub fn apply_member_relocs(
 }
 
 /// [`apply_member_relocs`], except that every name in `got_slots`
-/// (name → vaddr of an 8-byte slot holding its address) keeps its
-/// `ADRP + LDR` through that slot instead of being relaxed to a direct
-/// `ADRP + ADD`; any other reloc kind reaching such a name fails with
-/// [`MemberRelocApplyError::GotSlotNotGotLoad`]. Lets a prelinked image
-/// leave names it cannot bind at build time for a loader to fill.
+/// (name → vaddr of an 8-byte slot holding its address) is read
+/// through that slot instead of being relaxed to its address (arm64's
+/// `ADRP + LDR`, x86-64's `movq`); any other reloc kind reaching such
+/// a name fails with [`MemberRelocApplyError::GotSlotNotGotLoad`].
+/// Lets a prelinked image leave names it cannot bind at build time for
+/// a loader to fill, and an x86-64 `GOT` site read its slot.
 pub fn apply_member_relocs_with_got(
     bytes: &mut [u8],
     obj: &MemberObj<'_>,
@@ -191,111 +138,78 @@ pub fn apply_member_relocs_with_got(
     if relocs.is_empty() {
         return Ok(());
     }
-    // every r_type below is arm64's numbering
-    if obj.cpu() != Some(MachOCpu::Arm64) {
+    // a reloc type is a number in the member's own CPU's table
+    let Some(cpu) = obj.cpu() else {
         let cputype = obj.cputype;
         return Err(MemberRelocApplyError::UnpatchedCpu { cputype });
-    }
-    let symtab = obj.symtab()?;
+    };
+    let w = Walk {
+        obj,
+        symtab: obj.symtab()?,
+        member_vaddr,
+        sym_table,
+        got_slots,
+        non_text_sections,
+        data_non_text_sections,
+    };
+    (IsaOps::of(cpu.isa()).member_text)(bytes, &relocs, &w)
+}
 
+/// The walk over one member's `__text` relocs, in table order.
+pub(crate) fn walk<I: MemberIsa>(
+    bytes: &mut [u8],
+    relocs: &[MemberRelocEntry],
+    w: &Walk<'_, '_>,
+) -> Result<(), MemberRelocApplyError> {
     let text_size = bytes.len();
-
-    // `ARM64_RELOC_ADDEND` is a meta-reloc — it carries no target,
-    // but stashes a 24-bit signed addend (in `r_symbolnum`) that
-    // applies to the immediately-following reloc on the same site.
-    // ld64 / lld walk the reloc table linearly and accumulate the
-    // addend, then consume it when the next non-ADDEND reloc fires.
+    // a meta-reloc's addend applies to the reloc after it, as ld64 and
+    // lld read the table: linearly, consumed by the next site
     let mut pending_addend: i64 = 0;
     // A named target is a function of the symbol index alone, and a
     // member names the same symbols many times over (a runtime crate
     // calls its throw check hundreds of times): each one is looked up
     // by name once.
-    let mut by_sym: Vec<Option<u64>> = vec![None; symtab.nsyms as usize];
+    let mut by_sym: Vec<Option<u64>> = vec![None; w.symtab.nsyms as usize];
 
-    for r in &relocs {
-        // Meta-reloc — accumulate then continue.
-        if r.r_type == ARM64_RELOC_ADDEND {
-            // r_symbolnum is a 24-bit signed value per
-            // <mach-o/arm64/reloc.h>. Sign-extend to i64.
-            let raw = r.r_symbolnum & 0x00FF_FFFF;
-            pending_addend = if raw & 0x0080_0000 != 0 {
-                (raw | 0xFF00_0000) as i32 as i64
-            } else {
-                raw as i64
-            };
+    for r in relocs {
+        if let Some(addend) = I::addend_of(r) {
+            pending_addend = addend;
             continue;
         }
-
-        let got = GotSite {
-            obj,
-            symtab: &symtab,
-            got_slots,
-            member_vaddr,
-        };
-        if got.try_patch(bytes, r, pending_addend, text_size)? {
+        if !w.got_slots.is_empty() && w.try_got_slot::<I>(bytes, r, pending_addend, text_size)? {
             continue;
         }
-
         let cached = match by_sym.get(r.r_symbolnum as usize) {
             Some(&v) if r.r_extern != 0 => v,
             _ => None,
         };
         let sym_vaddr = match cached {
             Some(v) => v,
+            None if r.r_extern == 0 => I::section_target(r, w)?,
             None => {
-                let v = resolve_reloc_target(
-                    r,
-                    &mut pending_addend,
-                    obj,
-                    &symtab,
-                    member_vaddr,
-                    sym_table,
-                    non_text_sections,
-                    data_non_text_sections,
-                )?;
-                if r.r_extern != 0
-                    && let Some(slot) = by_sym.get_mut(r.r_symbolnum as usize)
-                {
+                let v = w.named_target(r)?;
+                if let Some(slot) = by_sym.get_mut(r.r_symbolnum as usize) {
                     *slot = Some(v);
                 }
                 v
             }
         };
-        // Apply (then clear) the pending addend from any preceding
-        // ARM64_RELOC_ADDEND. Sign-extension is preserved through
-        // the wrapping add — Mach-O addends commonly point past
-        // the end of a global to express a "C struct field offset"
-        // pattern, so wrapping semantics are textbook here.
+        // Mach-O addends commonly point past the end of a global (a C
+        // struct field offset), so the add wraps, sign preserved.
         let target_vaddr = (sym_vaddr as i64).wrapping_add(pending_addend) as u64;
         pending_addend = 0;
 
-        let off = r.r_address as usize;
-        let length_bytes = if r.r_type == ARM64_RELOC_UNSIGNED {
-            8
-        } else {
-            4
-        };
-        check_site(r, length_bytes, text_size)?;
-
-        let site_vaddr = member_vaddr + u64::from(r.r_address);
-        patch_reloc_site(bytes, r, off, site_vaddr, target_vaddr)?;
+        check_site(r, I::site_len(r), text_size)?;
+        let site_vaddr = w.member_vaddr + u64::from(r.r_address);
+        I::patch_site(bytes, r, r.r_address as usize, site_vaddr, target_vaddr)?;
     }
     Ok(())
 }
 
-/// What a site needs to be rewritten against a GOT slot instead of
-/// relaxed.
-struct GotSite<'a, 'm> {
-    obj: &'a MemberObj<'m>,
-    symtab: &'a MemberSymtab,
-    got_slots: &'a SymTable,
-    member_vaddr: u64,
-}
-
-impl GotSite<'_, '_> {
-    /// Patch `r` as a load of its GOT slot when its target is one of the
-    /// slotted names. True when it did.
-    fn try_patch(
+impl Walk<'_, '_> {
+    /// Patch `r` as a read of its GOT slot when its target is one of
+    /// the slotted names and its type reads one. True when it did.
+    fn try_got_slot<I: MemberIsa>(
         &self,
         bytes: &mut [u8],
         r: &MemberRelocEntry,
@@ -305,18 +219,78 @@ impl GotSite<'_, '_> {
         if self.got_slots.is_empty() || r.r_extern == 0 {
             return Ok(false);
         }
-        let Some((name, slot_vaddr)) = got_slot_for(r, self.obj, self.symtab, self.got_slots)?
-        else {
+        let name = self.sym_name(r)?;
+        let Some(&slot_vaddr) = self.got_slots.get(name) else {
             return Ok(false);
         };
         check_site(r, 4, text_size)?;
         let site_vaddr = self.member_vaddr + u64::from(r.r_address);
-        patch_got_slot_site(bytes, r, pending_addend, name, site_vaddr, slot_vaddr)?;
-        Ok(true)
+        I::patch_got_slot(bytes, r, pending_addend, name, site_vaddr, slot_vaddr)
+    }
+
+    /// The name of the symbol an `r_extern = 1` reloc names.
+    fn sym_name(&self, r: &MemberRelocEntry) -> Result<&str, MemberRelocApplyError> {
+        if r.r_symbolnum >= self.symtab.nsyms {
+            return Err(MemberRelocApplyError::SymbolnumOutOfRange {
+                r_symbolnum: r.r_symbolnum,
+                nsyms: self.symtab.nsyms,
+            });
+        }
+        self.obj.sym_name(&self.symtab, r.r_symbolnum)
+    }
+
+    /// The vaddr an `r_extern = 1` reloc's symbol resolves to: the sym
+    /// table by name, then a local `N_SECT` row of the member.
+    pub(crate) fn named_target(&self, r: &MemberRelocEntry) -> Result<u64, MemberRelocApplyError> {
+        let name = self.sym_name(r)?;
+        if let Some(v) = self.sym_table.vaddr(name) {
+            return Ok(v);
+        }
+        resolve_local_nsect(
+            self.obj.sym(&self.symtab, r.r_symbolnum),
+            self.member_vaddr,
+            self.non_text_sections,
+            self.data_non_text_sections,
+        )
+        .ok_or_else(|| MemberRelocApplyError::UnresolvedSymbol {
+            name: name.to_string(),
+        })
+    }
+
+    pub(crate) fn section_slide(&self, ordinal: u8) -> Option<u64> {
+        let (n, d) = (self.non_text_sections, self.data_non_text_sections);
+        section_slide(self.obj, self.member_vaddr, n, d, ordinal)
     }
 }
 
-fn check_site(
+/// The final address of section `ordinal`'s first byte less its address
+/// in the member: what turns a member address in it into a final one.
+/// `member_vaddr` is where the member's `__text` lands.
+pub(crate) fn section_slide(
+    obj: &MemberObj<'_>,
+    member_vaddr: u64,
+    non_text_sections: &[NonTextSectionLayout],
+    data_non_text_sections: &[DataSectionLayout],
+    ordinal: u8,
+) -> Option<u64> {
+    let slide = |final_vaddr: u64, member_addr: u64| final_vaddr.wrapping_sub(member_addr);
+    if let Some(s) = non_text_sections
+        .iter()
+        .find(|s| s.section_index == ordinal)
+    {
+        return Some(slide(s.final_vaddr, s.member_addr));
+    }
+    if let Some(s) = data_non_text_sections
+        .iter()
+        .find(|s| s.section_index == ordinal)
+    {
+        return Some(slide(s.final_vaddr, s.member_addr));
+    }
+    let text = obj.text_section()?;
+    (text.section_index == ordinal).then(|| slide(member_vaddr, text.member_addr))
+}
+
+pub(crate) fn check_site(
     r: &MemberRelocEntry,
     length_bytes: u32,
     text_size: usize,
@@ -328,87 +302,6 @@ fn check_site(
             length_bytes,
             text_size,
         }),
-    }
-}
-
-/// The GOT slot for a named reloc whose target is in `got_slots`.
-fn got_slot_for<'a>(
-    r: &MemberRelocEntry,
-    obj: &MemberObj<'a>,
-    symtab: &MemberSymtab,
-    got_slots: &SymTable,
-) -> Result<Option<(&'a str, u64)>, MemberRelocApplyError> {
-    if r.r_symbolnum >= symtab.nsyms {
-        return Err(MemberRelocApplyError::SymbolnumOutOfRange {
-            r_symbolnum: r.r_symbolnum,
-            nsyms: symtab.nsyms,
-        });
-    }
-    let name = obj.sym_name(symtab, r.r_symbolnum)?;
-    Ok(got_slots.get(name).map(|&slot| (name, slot)))
-}
-
-/// Resolve one non-ADDEND reloc's raw symbol vaddr.
-///
-/// SD-4c-prereq-b3 — dispatch r_extern=0 (section-keyed) relocs
-/// through `classify_section_reloc` + lookup in `non_text_sections`;
-/// on that path `pending_addend` is replaced with the classified
-/// addend so the caller's shared post-dispatch arithmetic still
-/// applies it exactly once. The named-sym path (r_extern=1) walks
-/// the member's `LC_SYMTAB` for the name, then `sym_table` with a
-/// `resolve_local_nsect` fallback.
-#[allow(clippy::too_many_arguments)]
-fn resolve_reloc_target(
-    r: &MemberRelocEntry,
-    pending_addend: &mut i64,
-    obj: &MemberObj<'_>,
-    symtab: &MemberSymtab,
-    member_vaddr: u64,
-    sym_table: &dyn SymLookup,
-    non_text_sections: &[NonTextSectionLayout],
-    data_non_text_sections: &[DataSectionLayout],
-) -> Result<u64, MemberRelocApplyError> {
-    if let Some(PatchKind::SectionRef {
-        section_index,
-        addend,
-    }) = classify_section_reloc(r, *pending_addend)
-    {
-        let layout = non_text_sections
-            .iter()
-            .find(|s| s.section_index == section_index)
-            .ok_or(MemberRelocApplyError::SectionNotInMember { section_index })?;
-        *pending_addend = addend;
-        Ok(layout.final_vaddr)
-    } else if r.r_extern == 0 {
-        // classify returned None for an r_extern=0 entry — only
-        // possible when r_symbolnum > 255 (per
-        // classify_section_reloc's strict-validation deferral).
-        Err(MemberRelocApplyError::InvalidSectionIndex {
-            r_symbolnum: r.r_symbolnum,
-            nsects: non_text_sections.len(),
-        })
-    } else {
-        if r.r_symbolnum >= symtab.nsyms {
-            return Err(MemberRelocApplyError::SymbolnumOutOfRange {
-                r_symbolnum: r.r_symbolnum,
-                nsyms: symtab.nsyms,
-            });
-        }
-        let name = obj.sym_name(symtab, r.r_symbolnum)?;
-        if let Some(v) = sym_table.vaddr(name) {
-            Ok(v)
-        } else if let Some(v) = resolve_local_nsect(
-            obj.sym(symtab, r.r_symbolnum),
-            member_vaddr,
-            non_text_sections,
-            data_non_text_sections,
-        ) {
-            Ok(v)
-        } else {
-            Err(MemberRelocApplyError::UnresolvedSymbol {
-                name: name.to_string(),
-            })
-        }
     }
 }
 
@@ -471,12 +364,14 @@ mod tests {
         }
     }
 
-    /// A member's reloc types are read in its CPU's numbering: an x86-64
-    /// member's relocs are refused, not decoded as arm64's.
+    /// A member's reloc types are read in its CPU's numbering: a member
+    /// for a CPU the link has no table for is refused, not decoded as
+    /// arm64's.
     #[test]
     fn relocs_of_another_cpu_are_not_patched() {
         let mut obj = write_object(&[foo_calls_bar()]);
-        obj[4..8].copy_from_slice(&torajs_macho::CPU_TYPE_X86_64.to_le_bytes());
+        let cputype = 0x0100_0012u32;
+        obj[4..8].copy_from_slice(&cputype.to_le_bytes());
         let archive = build_short_name_archive("a.o", &obj);
         let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
         let mut sym_table = SymTable::new();
@@ -491,7 +386,6 @@ mod tests {
             &[],
         )
         .unwrap_err();
-        let cputype = torajs_macho::CPU_TYPE_X86_64;
         assert_eq!(err, MemberRelocApplyError::UnpatchedCpu { cputype });
         assert_eq!(bytes, [0; 8]);
     }

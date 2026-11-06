@@ -39,11 +39,21 @@ pub(crate) fn apply_relocs(
 /// lies out of the field's reach, and truncating would point the
 /// instruction somewhere else.
 pub fn patch_rel32(field: &mut [u8; 4], place: u64, target: u64) {
-    let addend = i64::from(i32::from_le_bytes(*field));
-    let value = target as i64 + addend - place as i64;
-    let value = i32::try_from(value)
-        .unwrap_or_else(|_| panic!("rel32 {value} at 0x{place:X} to 0x{target:X} overflows i32"));
-    *field = value.to_le_bytes();
+    *field = rel32(*field, place, target)
+        .unwrap_or_else(|v| panic!("rel32 {v} at 0x{place:X} to 0x{target:X} overflows i32"));
+}
+
+/// The rel32 `field` (holding its addend `A`) at `place` resolved
+/// against `target`: `target + A - place`, or that value when it does
+/// not fit in 32 signed bits.
+pub(crate) fn rel32(field: [u8; 4], place: u64, target: u64) -> Result<[u8; 4], i64> {
+    let addend = i64::from(i32::from_le_bytes(field));
+    let value = (target as i64)
+        .wrapping_add(addend)
+        .wrapping_sub(place as i64);
+    i32::try_from(value)
+        .map(i32::to_le_bytes)
+        .map_err(|_| value)
 }
 
 /// A Mach-O import stub: `jmp *disp32(%rip)`, `ff 25` and the field,

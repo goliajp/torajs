@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use super::archive_layout_text::TextRegionPlan;
 use super::data_const_layout::{DataConstLayout, compute_data_const_layout};
 use super::data_section_layout::{DataSectionLayout, compute_data_section_layouts};
+use super::got_layout::GotLayout;
 use super::non_text_layout::NonTextLayoutError;
 use super::tlv_descriptor_layout::{TlvDescriptorLayout, compute_tlv_descriptor_layouts};
 use crate::archive_link::round_up_to;
@@ -39,6 +40,7 @@ pub(crate) struct DataRegionPlan {
     pub(crate) linkedit_file_offset: u32,
     pub(crate) linkedit_vmaddr: u64,
     pub(crate) stub_vaddrs: BTreeMap<String, u64>,
+    pub(crate) got: GotLayout,
 }
 
 pub(crate) fn compute_data_region_plan<F: ObjectFormat>(
@@ -82,7 +84,15 @@ pub(crate) fn compute_data_region_plan<F: ObjectFormat>(
     };
     let la_ptr_section_vaddr = data_vmaddr;
 
-    // c-fix-c3/c4 — `__DATA,*` past `__la_symbol_ptr` (chain seg_off=0).
+    // the GOT right after `__la_symbol_ptr`, then the member `__DATA,*`
+    if !tp.has_dyld && !tp.got_names.is_empty() {
+        return Err(ArchiveLayoutError::GotWithoutData);
+    }
+    let got = GotLayout::new(
+        &tp.got_names,
+        data_vmaddr + tp.la_ptr_section_size,
+        data_file_offset + tp.la_ptr_section_size as u32,
+    );
     let (
         data_non_text_layouts,
         data_merged_sections,
@@ -90,8 +100,8 @@ pub(crate) fn compute_data_region_plan<F: ObjectFormat>(
         data_non_text_file_size,
         data_non_text_zerofill_vmsize,
     ) = if tp.has_dyld {
-        let file_start = data_file_offset + tp.la_ptr_section_size as u32;
-        let vaddr_start = data_vmaddr + tp.la_ptr_section_size;
+        let file_start = (data_file_offset + tp.la_ptr_section_size as u32) + got.size() as u32;
+        let vaddr_start = data_vmaddr + tp.la_ptr_section_size + got.size();
         let res = compute_data_section_layouts(merged, member_keys, file_start, vaddr_start)
             .map_err(
                 |NonTextLayoutError {
@@ -108,7 +118,7 @@ pub(crate) fn compute_data_region_plan<F: ObjectFormat>(
             )?;
         (
             res.per_member,
-            res.merged,
+            got.section().into_iter().chain(res.merged).collect(),
             file_start,
             res.file_region_size,
             res.zerofill_vmsize,
@@ -130,7 +140,7 @@ pub(crate) fn compute_data_region_plan<F: ObjectFormat>(
     // __DATA: data_filesize page-aligns for next-seg fileoff; vmsize
     // extends with zerofill (member zerofill + e4 user-bss).
     let data_total_file_size = if tp.has_dyld {
-        tp.la_ptr_section_size + u64::from(data_non_text_file_size)
+        tp.la_ptr_section_size + got.size() + u64::from(data_non_text_file_size)
     } else {
         0
     };
@@ -196,5 +206,6 @@ pub(crate) fn compute_data_region_plan<F: ObjectFormat>(
         linkedit_file_offset,
         linkedit_vmaddr,
         stub_vaddrs,
+        got,
     })
 }

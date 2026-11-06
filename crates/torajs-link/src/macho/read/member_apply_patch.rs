@@ -1,23 +1,93 @@
-//! Per-site instruction / slot rewrites for member `__text` relocs,
-//! split out of `member_apply` so the walk and the encodings stay in
-//! separate files.
+//! What arm64's member `__text` reloc types mean at their sites: the
+//! per-site instruction / slot rewrites, split out of `member_apply`
+//! so the walk and the encodings stay in separate files.
 
 use torajs_macho::{
-    ARM64_RELOC_BRANCH26, ARM64_RELOC_GOT_LOAD_PAGE21, ARM64_RELOC_GOT_LOAD_PAGEOFF12,
-    ARM64_RELOC_PAGE21, ARM64_RELOC_PAGEOFF12, ARM64_RELOC_TLVP_LOAD_PAGE21,
-    ARM64_RELOC_TLVP_LOAD_PAGEOFF12, ARM64_RELOC_UNSIGNED,
+    ARM64_RELOC_ADDEND, ARM64_RELOC_BRANCH26, ARM64_RELOC_GOT_LOAD_PAGE21,
+    ARM64_RELOC_GOT_LOAD_PAGEOFF12, ARM64_RELOC_PAGE21, ARM64_RELOC_PAGEOFF12,
+    ARM64_RELOC_TLVP_LOAD_PAGE21, ARM64_RELOC_TLVP_LOAD_PAGEOFF12, ARM64_RELOC_UNSIGNED,
 };
 
 use crate::isa_arm64::{
     patch_branch26, patch_page21, patch_pageoff12, read_u32_le, write_u32_le, write_unsigned64,
 };
-use crate::macho::read::member_apply::MemberRelocApplyError;
+use crate::macho::read::member_apply::{
+    MemberIsa, MemberRelocApplyError, Walk, classify_section_reloc,
+};
 use crate::macho::read::member_reloc::MemberRelocEntry;
+
+/// arm64's member relocs.
+pub(crate) struct Arm64Member;
+
+impl MemberIsa for Arm64Member {
+    #[inline]
+    fn addend_of(r: &MemberRelocEntry) -> Option<i64> {
+        // a 24-bit signed value per <mach-o/arm64/reloc.h>
+        (r.r_type == ARM64_RELOC_ADDEND).then(|| {
+            let raw = r.r_symbolnum & 0x00FF_FFFF;
+            if raw & 0x0080_0000 != 0 {
+                (raw | 0xFF00_0000) as i32 as i64
+            } else {
+                raw as i64
+            }
+        })
+    }
+
+    #[inline]
+    fn site_len(r: &MemberRelocEntry) -> u32 {
+        if r.r_type == ARM64_RELOC_UNSIGNED {
+            8
+        } else {
+            4
+        }
+    }
+
+    /// The section's final base; the pending addend says where in it.
+    fn section_target(
+        r: &MemberRelocEntry,
+        w: &Walk<'_, '_>,
+    ) -> Result<u64, MemberRelocApplyError> {
+        let Some(kind) = classify_section_reloc(r, 0) else {
+            return Err(MemberRelocApplyError::InvalidSectionIndex {
+                r_symbolnum: r.r_symbolnum,
+                nsects: w.non_text_sections.len(),
+            });
+        };
+        let crate::macho::read::member_apply::PatchKind::SectionRef { section_index, .. } = kind;
+        let layout = (w.non_text_sections.iter())
+            .find(|s| s.section_index == section_index)
+            .ok_or(MemberRelocApplyError::SectionNotInMember { section_index })?;
+        Ok(layout.final_vaddr)
+    }
+
+    #[inline]
+    fn patch_site(
+        bytes: &mut [u8],
+        r: &MemberRelocEntry,
+        off: usize,
+        site_vaddr: u64,
+        target_vaddr: u64,
+    ) -> Result<(), MemberRelocApplyError> {
+        patch_reloc_site(bytes, r, off, site_vaddr, target_vaddr)
+    }
+
+    #[inline]
+    fn patch_got_slot(
+        bytes: &mut [u8],
+        r: &MemberRelocEntry,
+        pending_addend: i64,
+        name: &str,
+        site_vaddr: u64,
+        slot_vaddr: u64,
+    ) -> Result<bool, MemberRelocApplyError> {
+        patch_got_slot_site(bytes, r, pending_addend, name, site_vaddr, slot_vaddr).map(|()| true)
+    }
+}
 
 /// Patch one reloc site in the member's `__text` copy — per-r_type
 /// instruction-word / 8-byte-slot rewrite. The caller has already
 /// bounds-checked `off + length_bytes <= bytes.len()`.
-pub(crate) fn patch_reloc_site(
+fn patch_reloc_site(
     bytes: &mut [u8],
     r: &MemberRelocEntry,
     off: usize,
@@ -134,7 +204,7 @@ fn misaligned(insn: u32, target_vaddr: u64, r: &MemberRelocEntry) -> MemberReloc
 /// Point a `GOT_LOAD_PAGE21` / `GOT_LOAD_PAGEOFF12` pair at the 8-byte
 /// slot `slot_vaddr` and keep the `LDR`, so the code loads the target's
 /// address from the slot at run time.
-pub(crate) fn patch_got_slot_site(
+fn patch_got_slot_site(
     bytes: &mut [u8],
     r: &MemberRelocEntry,
     pending_addend: i64,

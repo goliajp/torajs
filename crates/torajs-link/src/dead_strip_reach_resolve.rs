@@ -10,8 +10,9 @@ use crate::archive_link_extra_syms::UserDefined;
 use crate::archives_merge::{MergedArchives, RequiredMembers};
 use crate::dead_strip_reach::{MemberReach, Node, SectAtoms};
 use crate::macho::read::archive::ArMember;
+use crate::macho::read::dead_strip_rewrite_tables::x86_64_pcrel_bias;
 use crate::macho::read::member_reloc::MemberRelocEntry;
-use torajs_macho::{N_SECT, N_TYPE, N_UNDF};
+use torajs_macho::{CPU_TYPE_X86_64, N_SECT, N_TYPE, N_UNDF};
 
 /// Resolve a global symbol name to its owning node via the merged
 /// index. `None` when the name isn't in any required member.
@@ -134,6 +135,14 @@ pub(crate) fn decode_reloc<'a>(
                 });
             }
         }
+        // x86-64's section-keyed rip-relative field holds the distance
+        // from its instruction's end to the target: land on that atom
+        if let Some(target) = x86_64_pcrel_target(site_sect, e, member, r) {
+            return Some(RelocTarget::Local {
+                sect,
+                atom: atom_at(r, sect, target),
+            });
+        }
         if std::env::var_os("TORAJS_LINK_REACH_FALLBACK_DIAG").is_some() {
             eprintln!(
                 "[reach-fallback] member={} site_sect={site_sect} r_type={} r_len={} pcrel={} -> AllSect sect={sect}",
@@ -142,6 +151,26 @@ pub(crate) fn decode_reloc<'a>(
         }
         Some(RelocTarget::Local { sect, atom: None })
     }
+}
+
+/// The member address a section-keyed x86-64 pc-relative reloc of
+/// section `site_sect` reaches; `None` for any other reloc.
+fn x86_64_pcrel_target(
+    site_sect: u8,
+    e: &MemberRelocEntry,
+    member: &ArMember<'_>,
+    r: &MemberReach<'_>,
+) -> Option<u64> {
+    let x86 = member.data.get(4..8)? == CPU_TYPE_X86_64.to_le_bytes();
+    if !x86 || e.r_pcrel != 1 || e.r_length != 2 {
+        return None;
+    }
+    let bias = x86_64_pcrel_bias(e.r_type)?;
+    let site_sa = sect_of(r, site_sect).filter(|s| !s.no_file_storage)?;
+    let off = site_sa.file_off as usize + e.r_address as usize;
+    let stored = i32::from_le_bytes(member.data.get(off..off + 4)?.try_into().unwrap());
+    let end = site_sa.addr + u64::from(e.r_address) + 4 + bias;
+    Some(end.wrapping_add_signed(i64::from(stored)))
 }
 
 /// An undefined name → the node it makes live: none when a user fn
@@ -204,5 +233,61 @@ mod tests {
     #[test]
     fn covering_atom_empty() {
         assert_eq!(covering_atom(&[], 0), None);
+    }
+
+    /// An x86-64 section-keyed rip-relative field reaches the atom it
+    /// points into, not the whole section.
+    #[test]
+    fn an_x86_64_pc_relative_field_reaches_its_atom() {
+        use super::{RelocTarget, decode_reloc};
+        use crate::dead_strip_reach_build::build_member_reach;
+        use crate::macho::read::test_obj::{Sect, archive, object};
+        use torajs_macho::{
+            CPU_TYPE_X86_64, N_SECT, S_ATTR_PURE_INSTRUCTIONS, X86_64_RELOC_SIGNED_1,
+        };
+        // cmpb $0, c1+4(%rip) at text offset 0: field 2, end 7
+        let mut text = vec![0x80, 0x3d, 0, 0, 0, 0, 0, 0xc3];
+        let stored: i32 = 0x0c - (0x10 + 7);
+        text[2..6].copy_from_slice(&stored.to_le_bytes());
+        let sects = [
+            Sect {
+                seg: "__TEXT",
+                name: "__const",
+                addr: 0,
+                align: 0,
+                flags: 0,
+                bytes: vec![0; 16],
+                relocs: Vec::new(),
+            },
+            Sect {
+                seg: "__TEXT",
+                name: "__text",
+                addr: 0x10,
+                align: 0,
+                flags: S_ATTR_PURE_INSTRUCTIONS,
+                bytes: text,
+                relocs: Vec::new(),
+            },
+        ];
+        let rows = [
+            ("_c0", N_SECT, 1, 0),
+            ("_c1", N_SECT, 1, 8),
+            ("_f", N_SECT, 2, 0x10),
+        ];
+        let ar = archive(&object(CPU_TYPE_X86_64, &sects, &rows));
+        let members = crate::macho::read::archive::parse_archive(&ar).unwrap();
+        let reach = build_member_reach(&members[0]).unwrap();
+        let e = crate::macho::read::member_reloc::MemberRelocEntry {
+            r_address: 2,
+            r_symbolnum: 1,
+            r_pcrel: 1,
+            r_length: 2,
+            r_extern: 0,
+            r_type: X86_64_RELOC_SIGNED_1,
+        };
+        match decode_reloc(2, &e, &members[0], &reach) {
+            Some(RelocTarget::Local { sect: 1, atom }) => assert_eq!(atom, Some(1)),
+            _ => panic!("not a local target"),
+        }
     }
 }

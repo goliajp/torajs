@@ -229,6 +229,7 @@ pub(crate) fn compute_archive_layout_with_required<'a, F: ObjectFormat>(
         non_text_region_size: tp.non_text_region_size,
         data_non_text_layouts: dp.data_non_text_layouts,
         data_merged_sections: dp.data_merged_sections,
+        got: dp.got,
         data_non_text_file_offset: dp.data_non_text_file_offset,
         data_non_text_file_size: dp.data_non_text_file_size,
         data_non_text_zerofill_vmsize: dp.data_non_text_zerofill_vmsize,

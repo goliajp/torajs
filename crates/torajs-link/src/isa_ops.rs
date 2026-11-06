@@ -10,6 +10,9 @@ use torajs_codegen::CompiledFunction;
 use torajs_target::Isa;
 
 use crate::dead_strip_elide_patch::ShapePatcher;
+use crate::macho::read::member_apply::{MemberTextPatch, walk};
+use crate::macho::read::member_apply_patch::Arm64Member;
+use crate::macho::read::member_apply_x86_64::X86_64Member;
 use crate::resolve::{NamedSlots, ResolvedFunction, SymLookup};
 
 /// The user functions' relocations resolved and patched for one
@@ -30,6 +33,14 @@ pub(crate) struct IsaOps {
     /// Appends the stub at `stub_vaddr` that jumps through the slot at
     /// `slot_vaddr`, [`Self::stub_size`] bytes.
     pub(crate) write_stub: fn(&mut Vec<u8>, u64, u64),
+    /// A Mach-O member's `__text` relocs patched, read in this
+    /// instruction set's numbering.
+    pub(crate) member_text: MemberTextPatch,
+    /// Mach-O's `SUBTRACTOR` reloc type in this instruction set's
+    /// numbering (`UNSIGNED` is `0` in every one), when the link
+    /// patches the differences of a member's `__TEXT` sections other
+    /// than `__text`; `None` copies those sections as they are.
+    pub(crate) macho_text_differences: Option<u8>,
 }
 
 impl IsaOps {
@@ -43,6 +54,9 @@ impl IsaOps {
         write_stub: |buf, stub, slot| {
             buf.extend_from_slice(&crate::isa_arm64::stub_bytes(stub, slot))
         },
+        member_text: walk::<Arm64Member>,
+        // arm64 members' relocs there are `__eh_frame`'s, left unpatched
+        macho_text_differences: None,
     };
 
     /// x86-64 opens a function on the 16 bytes compilers align one to;
@@ -53,6 +67,8 @@ impl IsaOps {
         fn_align: 16,
         stub_size: crate::isa_x86_64::STUB_SIZE,
         write_stub: crate::isa_x86_64::write_stub,
+        member_text: walk::<X86_64Member>,
+        macho_text_differences: Some(torajs_macho::X86_64_RELOC_SUBTRACTOR),
     };
 
     /// The behaviour of `isa`.

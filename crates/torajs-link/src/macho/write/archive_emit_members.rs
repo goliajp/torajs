@@ -1,13 +1,15 @@
 //! Member payloads for the archive-aware emit: each laid-out
 //! member's `__text` patched in place against the effective symbol
-//! table, and its other `__TEXT,*` sections sliced out unchanged.
+//! table, and its other `__TEXT,*` sections sliced out, their
+//! difference relocs (x86-64's relative tables) patched.
 
 use super::archive_emit::pad_to;
 use crate::archive_link::member_data_layouts;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
 use crate::archives_merge::MergedArchives;
-use crate::macho::read::member_apply::{MemberRelocApplyError, apply_member_relocs};
+use crate::macho::read::member_apply::{MemberRelocApplyError, apply_member_relocs_with_got};
 use crate::macho::read::member_reloc::MemberRelocError;
+use crate::macho::read::member_section_apply::{apply_member_section_relocs, text_differences};
 use crate::resolve::SymLookup;
 
 /// What writes the laid-out members' bytes into the output: the
@@ -43,11 +45,12 @@ impl MemberText<'_, '_> {
         })?;
         let start = buf.len();
         obj.payload_into(text.section_index, buf);
-        apply_member_relocs(
+        apply_member_relocs_with_got(
             &mut buf[start..],
             &obj,
             m.vaddr,
             self.sym_table,
+            &layout.got.slots,
             &m.non_text_sections,
             member_data_layouts(layout, mi),
         )
@@ -71,16 +74,27 @@ impl MemberText<'_, '_> {
         buf: &mut Vec<u8>,
         layout: &ArchiveLayout,
     ) -> Result<(), ArchiveLayoutError> {
-        for m in &layout.member_layouts {
+        for (mi, m) in layout.member_layouts.iter().enumerate() {
             let obj = self.merged.obj(m.key.0, m.key.1);
             let obj = obj.map_err(|e| ArchiveLayoutError::MemberReloc {
                 archive_idx: m.key.0,
                 member_idx: m.key.1,
                 err: MemberRelocApplyError::Decode(e),
             })?;
+            let diffs = text_differences(&obj);
             for s in &m.non_text_sections {
                 pad_to(buf, s.final_file_offset as usize);
+                let start = buf.len();
                 obj.payload_into(s.section_index, buf);
+                let Some(sub) = diffs else { continue };
+                let sections = (&m.non_text_sections[..], member_data_layouts(layout, mi));
+                let (at, syms) = ((s.section_index, sub), self.sym_table);
+                apply_member_section_relocs(&mut buf[start..], at, &obj, m.vaddr, syms, sections)
+                    .map_err(|err| ArchiveLayoutError::MemberReloc {
+                    archive_idx: m.key.0,
+                    member_idx: m.key.1,
+                    err,
+                })?;
             }
         }
         Ok(())
