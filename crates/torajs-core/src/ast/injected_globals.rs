@@ -128,7 +128,7 @@ pub(super) fn parse_in_front(ast: &mut Ast, src: &str, what: &str) {
 }
 
 /// The kernel that defines a property on the global object.
-const DECLARE: &str = "__torajs_global_fn_declare";
+pub(super) const DECLARE: &str = "__torajs_global_fn_declare";
 
 /// `src`, followed by the statement that defines `name` on the global
 /// object when the program uses the global object as a value other
@@ -206,6 +206,7 @@ pub(super) fn splice_in_front(ast: &mut Ast, src: &str) {
 mod inject_crypto;
 mod inject_dom_exception;
 mod inject_fetch;
+pub(in crate::ast) use inject_fetch::written as fetch_written;
 pub(crate) mod url;
 mod url_init;
 mod url_src;

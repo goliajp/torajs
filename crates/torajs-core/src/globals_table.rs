@@ -96,9 +96,9 @@ const UNCAP: u8 = 1 << 3;
 const TOM: u8 = 1 << 4;
 /// `typeof <name>` is answered at compile time, from [`Kind`].
 const TOF: u8 = 1 << 5;
-/// A §19.2 function property whose fold stands down when the program
-/// writes that property of the global object: the call and the value
-/// read both go through the global object. A write to any other known
+/// A §19.2 function property (or `fetch`) whose fold stands down when
+/// the program writes that property of the global object: the call and
+/// the value read both go through the global object. A write to any other known
 /// global keeps the loud reject, since its bare read resolves through
 /// lanes with no object-backed twin.
 const STAND: u8 = 1 << 6;
@@ -250,7 +250,7 @@ globals! {
     ),
     g("performance", WebMin(EVERY), Ns, OBJ | UNCAP | TOF),
     g("queueMicrotask", WebMin(EVERY), Func, KNOWN | UNCAP),
-    g("fetch", WebMin(OS_HOSTS), Func, KNOWN),
+    g("fetch", WebMin(OS_HOSTS), Func, KNOWN | STAND),
     g("crypto", WebMin(OS_HOSTS), Ns, INJ),
     g("DOMException", WebMin(EVERY), Ctor, INJ),
     g("URL", WebMin(EVERY), Ctor, INJ),

@@ -50,6 +50,14 @@ pub(crate) fn try_lower(
     match ctx.ast.get_expr(callee) {
         Expr::Ident(n) => {
             if n == "fetch" {
+                // checker mirror (`check_type_of_call_global_ctors`): a
+                // binding of the program's own, or a written global
+                // property, is called as the value the name holds
+                if crate::ssa_lower_ident_global::user_binds(ctx, n)
+                    || ctx.scans.proto_shadow.writes_global(n)
+                {
+                    return None;
+                }
                 return lower_fetch(ctx, args);
             }
             if n == "__torajs_weakref_create" {
