@@ -3,7 +3,9 @@
 //! takes the slot's old value with the view and answers the cell to
 //! store, written over the old one when nobody else holds it, so a
 //! loop that keeps overwriting one slot with short fields stops paying
-//! an allocation and a free per store.
+//! an allocation and a free per store. Only a statement-position
+//! assignment takes this lane: elsewhere an operand read earlier in the
+//! same expression may borrow the old cell without a share.
 
 use crate::ast::ExprId;
 use crate::ssa::{InstKind, Operand, Type, ValueId};

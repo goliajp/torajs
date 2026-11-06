@@ -36,7 +36,7 @@ pub(super) fn lower_global_ident_set(ctx: &mut LowerCtx<'_>, name: &str, value: 
 
 pub(super) fn lower_global_assign(
     ctx: &mut LowerCtx<'_>,
-    name: String,
+    (name, in_place): (String, bool),
     slot_ty: Type,
     value: ExprId,
 ) -> Operand {
@@ -72,7 +72,8 @@ pub(super) fn lower_global_assign(
             mismatch_hint(&slot_ty, &v_ty),
         );
     }
-    if let Some(v) = super::view::store_view_global(ctx, &name, slot_ty, v_ty, v, value) {
+    if in_place && let Some(v) = super::view::store_view_global(ctx, &name, slot_ty, v_ty, v, value)
+    {
         return v;
     }
     // Chunk 809 — a concrete rhs boxes into the Any slot (the borrow

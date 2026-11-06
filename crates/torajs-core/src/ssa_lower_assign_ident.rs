@@ -157,12 +157,17 @@ pub(crate) fn lower(
     if let Some(v) = crate::ssa_lower_exec_record::try_assign(ctx, &name, value) {
         return v;
     }
+    // A view overwrites the slot's old cell in place only when nothing
+    // else in the expression can still read it: operands and arguments
+    // read a local or global slot without a share, so in
+    // `last + (last = s.trim())` the left operand IS the old cell.
+    let in_place = ctx.discarded_stmt_expr == Some(eid);
     let v = if !ctx.locals.contains_key(&name)
         && let Some(slot_ty) = ctx.globals.get(&name).copied()
     {
-        lower_global_assign(ctx, name, slot_ty, value)
+        lower_global_assign(ctx, (name, in_place), slot_ty, value)
     } else {
-        lower_local_assign(ctx, name, value)
+        lower_local_assign(ctx, (name, in_place), value)
     };
     mint_consumer_stake(ctx, eid, &v);
     v
@@ -183,7 +188,11 @@ fn mint_consumer_stake(ctx: &mut LowerCtx<'_>, eid: ExprId, v: &Operand) {
     ctx.owned_member_reads.insert(eid);
 }
 
-fn lower_local_assign(ctx: &mut LowerCtx<'_>, name: String, value: ExprId) -> Operand {
+fn lower_local_assign(
+    ctx: &mut LowerCtx<'_>,
+    (name, in_place): (String, bool),
+    value: ExprId,
+) -> Operand {
     let snapshot = match ctx.locals.get(&name) {
         Some(i) => *i,
         None => panic!("ssa-lower: assign to unknown ident `{name}`"),
@@ -198,7 +207,8 @@ fn lower_local_assign(ctx: &mut LowerCtx<'_>, name: String, value: ExprId) -> Op
         apply_borrow_rc_inc(ctx, &v, value);
     }
     check_local_coercion(ctx, &name, snapshot.ty, v_ty, value);
-    if snapshot.ty == Type::Str
+    if in_place
+        && snapshot.ty == Type::Str
         && v_ty == Type::Substr
         && let Some(v) = view::store_view_local(ctx, &name, v, value)
     {

@@ -1,0 +1,20 @@
+g+ q3r
+g+f q3r1
+g` q3-r
+g=== true q3
+g!== true s2
+g< false a
+gcall q3/r
+garr q3|r1
+gobj q3 r
+l+ q1r
+l+f q1r1
+l` q1-r
+l=== true q1
+l!== true s2
+lcall q1/r
+lcallf q1/s2
+larr q1|r
+lobj q1 r1
+ret q1/r
+loop a;bb;ccc; ccc
