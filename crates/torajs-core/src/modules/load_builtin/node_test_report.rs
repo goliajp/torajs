@@ -18,6 +18,11 @@ export class TestNode {
   suite: boolean;
   skip: any;
   todo: any;
+  // declared with `only`, and whether a test under it was
+  only: boolean = false;
+  hasOnly: boolean = false;
+  // a line the reporter prints under the test's own
+  note: any = undefined;
   nesting: number;
   parent: any;
   children: any[] = [];
@@ -102,6 +107,7 @@ export function reportEnd(t: TestNode): void {
   }
   if (__opened.length > 0 && __opened[0] === t) __opened.shift();
   __lines.push(prefix + __indent(t.nesting) + __title(t) + "\n");
+  if (t.note !== undefined) __lines.push(__indent(t.nesting) + "ℹ " + t.note + "\n");
   __count(t);
   if (t.threw) {
     const text = __inspect(t.error, { colors: false, breakLength: Infinity });

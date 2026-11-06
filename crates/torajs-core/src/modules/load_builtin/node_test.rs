@@ -13,10 +13,12 @@
 //! too. Without async context tracking that cannot be told apart, so a
 //! suite declared outside a pending body has its own body run once the
 //! pending one settles (its output comes later than under Node).
+//! Under `only`, a test that is not marked and holds no marked test is
+//! left out, unreported, when anything else in its parent is marked.
 //! Not provided: subtests through the context (`t.test`) or by calling
-//! `test` from a running test, `only`, timeouts, `mock`, `snapshot` and
-//! `run`; a test's context carries only its `name`, and a hook that
-//! throws fails the test it ran for with the hook's own error.
+//! `test` from a running test, timeouts, `mock`, `snapshot` and `run`;
+//! a test's context carries only its `name`, and a hook that throws
+//! fails the test it ran for with the hook's own error.
 
 pub(super) const SRC: &str = r#"import {
   TestNode as __TestNode,
@@ -37,6 +39,11 @@ const __building: __TestNode[] = [];
 // suites declared outside a pending body, whose bodies wait for it
 const __deferred: __TestNode[] = [];
 const __CANCELLED = "test did not finish before its parent and was cancelled";
+// a file run on its own, or by `tr test --test-only`, runs only the tests
+// marked `only` (and what they hold) once one is; under `tr test` without
+// the flag they all run, each marked one with a note that it needs it
+const __only_run = process.env.TORAJS_TEST_CONTEXT !== "child" || process.env.TORAJS_TEST_ONLY === "1";
+const __ONLY_NOTE = "'only' and 'runOnly' require the --test-only command-line option.";
 
 function __noop(): void {}
 
@@ -71,6 +78,10 @@ function __declare(suite: boolean, a: any, b: any, c: any, form: string): __Test
   if (todo === undefined && parent.todo !== undefined) todo = true;
   const t = new __TestNode(name, fn, suite, skip, todo, parent);
   parent.children.push(t);
+  if (form === "only" || options.only) {
+    t.only = true;
+    for (let p: any = parent; p !== null; p = p.parent) p.hasOnly = true;
+  }
   if (suite && skip === undefined) {
     if (__blocked(parent)) {
       __hold(t);
@@ -231,7 +242,7 @@ async function __run_suite(s: __TestNode): Promise<void> {
     s.error = e;
   }
   if (!s.threw) {
-    for (let i = 0; i < s.children.length; i++) await __run(s.children[i]);
+    for (let i = 0; i < s.children.length; i++) if (!__left_out(s, s.children[i])) await __run(s.children[i]);
     for (const c of s.children) if (!c.passed && c.todo === undefined) s.passed = false;
   }
   for (const h of s.after) {
@@ -247,8 +258,15 @@ async function __run_suite(s: __TestNode): Promise<void> {
   }
 }
 
+// a test left out of an `only` run: neither it nor anything under it
+// is marked while something else in its parent is
+function __left_out(parent: __TestNode, t: __TestNode): boolean {
+  return __only_run && parent.hasOnly && !t.only && !t.hasOnly;
+}
+
 async function __run(t: __TestNode): Promise<void> {
   __report_start(t);
+  if (t.only && !__only_run) t.note = __ONLY_NOTE;
   const start = performance.now();
   if (t.skip === undefined) {
     if (t.suite) await __run_suite(t);
@@ -296,6 +314,7 @@ export function test(name?: any, options?: any, fn?: any): Promise<void> {
 }
 test.skip = (name?: any, options?: any, fn?: any): Promise<void> => __declare(false, name, options, fn, "skip").done;
 test.todo = (name?: any, options?: any, fn?: any): Promise<void> => __declare(false, name, options, fn, "todo").done;
+test.only = (name?: any, options?: any, fn?: any): Promise<void> => __declare(false, name, options, fn, "only").done;
 
 export function describe(name?: any, options?: any, fn?: any): Promise<void> {
   return __declare(true, name, options, fn, "").done;
@@ -303,6 +322,7 @@ export function describe(name?: any, options?: any, fn?: any): Promise<void> {
 
 describe.skip = (name?: any, options?: any, fn?: any): Promise<void> => __declare(true, name, options, fn, "skip").done;
 describe.todo = (name?: any, options?: any, fn?: any): Promise<void> => __declare(true, name, options, fn, "todo").done;
+describe.only = (name?: any, options?: any, fn?: any): Promise<void> => __declare(true, name, options, fn, "only").done;
 
 export const it = test;
 export const suite = describe;

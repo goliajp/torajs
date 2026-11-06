@@ -1,0 +1,58 @@
+top
+holds body
+marked suite body
+nothing marked body
+top end
+root beforeEach marked
+in marked
+root beforeEach option
+in option
+root beforeEach it marked
+in it marked
+holds before
+root beforeEach deeper kept
+in deeper kept
+holds after
+root beforeEach child 1
+in child 1
+root beforeEach child todo
+root beforeEach child fails
+root beforeEach deep
+in deep
+root beforeEach inner kept
+in inner kept
+✔ marked
+✔ option
+✔ it marked
+▶ holds a marked test
+  ▶ deeper
+    ✔ deeper kept
+  ✔ deeper
+✔ holds a marked test
+▶ marked suite
+  ✔ child 1
+  ﹣ child skipped # SKIP
+  ✔ child todo # TODO
+  ✖ child fails
+  ▶ nested plain
+    ✔ deep
+  ✔ nested plain
+✖ marked suite
+▶ marked suite marking one
+  ▶ inner
+    ✔ inner kept
+  ✔ inner
+✔ marked suite marking one
+ℹ tests 10
+ℹ suites 6
+ℹ pass 7
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 1
+ℹ duration_ms *
+
+✖ failing tests:
+
+✖ child fails
+  [Error: child failed]

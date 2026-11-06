@@ -37,11 +37,14 @@ pub(crate) fn print_usage() {
         "                         --target-cpu <name>: the arm64 core (see `tr build --help`)"
     );
     println!("                         --conditions <name>, --deny-net: as for run");
-    println!("    test [path]...       build and run each test file (node:test), spec reporter");
+    println!(
+        "    test [--test-only] [path]...  build and run each test file (node:test), spec reporter"
+    );
     println!(
         "                         a directory, or the current one when none is given, is searched"
     );
     println!("                         for Node's default patterns (*.test.ts, test/**/*.js, ...)");
+    println!("                         --test-only: run only the tests marked `only`");
     println!("    ssa-demo             print a hand-built SSA fib40 (P3.5 step 1 leftover)");
     println!("    lsp                  speak Language Server Protocol over stdio");
     println!("    lsp-bench            measure LSP latency on a synthetic 1K-line fixture");
