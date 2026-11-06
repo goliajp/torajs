@@ -8,8 +8,10 @@
 //! back unchanged. Where the type alone tells the list, it is read
 //! without the dynamic lane:
 //!
-//! - another `URLSearchParams` `p` becomes `p.toString()`, while
-//!   nothing can make that differ from what its `@@iterator` yields;
+//! - another `URLSearchParams` `p` becomes `__URLSearchParams_from(p)`,
+//!   which answers `p.toString()` while the instance resolves
+//!   `@@iterator` and `toString` to the class's own methods, and hands
+//!   it to the helper otherwise ([`super::url_src::FROM_FN_SRC`]);
 //! - a `string[][]` becomes the pairs kernel's answer, which raises
 //!   the interface's `TypeError` for an element that is not a pair;
 //! - an object literal whose members are all strings, written in the
@@ -43,16 +45,18 @@ pub(crate) enum Init {
 
 /// The helper a dynamic `init` is handed to.
 pub(super) const INIT_FN: &str = "__URLSearchParams_init";
+/// The function another `URLSearchParams` is handed to.
+pub(super) const FROM_FN: &str = "__URLSearchParams_from";
+/// The class's own `@@iterator` and `toString`, which [`FROM_FN`]
+/// compares an instance's against.
+pub(super) const FROM_OWN: &str = "__URLSearchParams_own";
 
 /// How the argument `arg`, of type `ty`, is read; `None` when the
 /// program has no helper (its constructor calls all take a string
-/// literal, so no other argument reaches here). `iter_hooked` says the
-/// program may install an `@@iterator` by assignment or definition.
-pub(super) fn form(ast: &Ast, arg: ExprId, ty: &Type, iter_hooked: bool) -> Option<Init> {
+/// literal, so no other argument reaches here).
+pub(super) fn form(ast: &Ast, arg: ExprId, ty: &Type) -> Option<Init> {
     match ty {
-        Type::ClassRef(c) if c == super::url::PARAMS && !iter_hooked && fixed_list(ast) => {
-            Some(Init::Params)
-        }
+        Type::ClassRef(c) if c == super::url::PARAMS && helper(ast) => Some(Init::Params),
         Type::Array(inner) if matches!(&**inner, Type::Array(s) if **s == Type::String) => {
             Some(Init::Pairs)
         }
@@ -64,61 +68,6 @@ pub(super) fn form(ast: &Ast, arg: ExprId, ty: &Type, iter_hooked: bool) -> Opti
             Some(Init::Record)
         }
         _ => helper(ast).then_some(Init::Dynamic),
-    }
-}
-
-/// Another `URLSearchParams` reads as its `toString()`, which is the
-/// list its `@@iterator` yields (WebIDL's sequence branch of the
-/// conversion) only while neither can be replaced. Besides an
-/// `@@iterator` installed by assignment (the caller's `iter_hooked`),
-/// either is replaced by a subclass (its own methods, and a `toString`
-/// that then dispatches on the receiver's class, which a call the
-/// rewrite makes is not set up for), by a write to a member named
-/// `toString`, through `URLSearchParams.prototype`, or by a call that
-/// defines, copies or reparents properties. The last two are spelled by
-/// name: a program that reaches the prototype under another name is not
-/// seen.
-fn fixed_list(ast: &Ast) -> bool {
-    let subclassed = (ast.class_parents.values()).any(|p| p.as_deref() == Some(super::url::PARAMS));
-    !subclassed && !ast.exprs.iter().any(|e| replaces_member(ast, e))
-}
-
-/// One expression of the program that may replace the `toString` or
-/// `@@iterator` of a `URLSearchParams`. A defining call whose target is
-/// `this`, another class or its prototype (the injected `TextEncoder`
-/// and `DOMException` spell those) cannot.
-fn replaces_member(ast: &Ast, e: &Expr) -> bool {
-    let named = |e: ExprId, n: &str| matches!(ast.get_expr(e), Expr::Ident(i) if i == n);
-    match e {
-        Expr::Assign { target, .. } => match ast.get_expr(*target) {
-            Expr::Member { name, .. } => name == "toString",
-            Expr::Index { index, .. } => {
-                matches!(ast.get_expr(*index), Expr::String(s) if s == "toString")
-            }
-            _ => false,
-        },
-        Expr::Member { obj, name } => name == "prototype" && named(*obj, super::url::PARAMS),
-        Expr::Call { callee, args } => {
-            let Expr::Member { obj, name } = ast.get_expr(*callee) else {
-                return false;
-            };
-            let defines = matches!(
-                name.as_str(),
-                "defineProperty" | "defineProperties" | "setPrototypeOf" | "assign"
-            );
-            let other_class = |e: ExprId| match ast.get_expr(e) {
-                Expr::Ident(n) => n != super::url::PARAMS && ast.class_parents.contains_key(n),
-                _ => false,
-            };
-            let other = args.first().is_some_and(|&a| match ast.get_expr(a) {
-                Expr::This => true,
-                Expr::Ident(n) if n == "__this" => true,
-                Expr::Member { obj, name } => name == "prototype" && other_class(*obj),
-                _ => other_class(a),
-            });
-            defines && (named(*obj, "Object") || named(*obj, "Reflect")) && !other
-        }
-        _ => false,
     }
 }
 
@@ -176,17 +125,11 @@ pub(super) fn rewrite(
 ) -> ExprId {
     match init {
         Init::Params => {
-            let name = "toString".to_string();
-            let callee = ast.add_expr(Expr::Member { obj: arg, name });
-            types.insert(callee, Type::Function(vec![], Box::new(Type::String)));
-            typed(
-                ast,
-                types,
-                Expr::Call {
-                    callee,
-                    args: vec![],
-                },
-            )
+            let callee = ast.add_expr(Expr::Ident(FROM_FN.to_string()));
+            let params = Type::ClassRef(super::url::PARAMS.to_string());
+            types.insert(callee, Type::Function(vec![params], Box::new(Type::String)));
+            let args = vec![arg];
+            typed(ast, types, Expr::Call { callee, args })
         }
         Init::Pairs => kernel_call(ast, types, kernels::FORM_PAIRS, arg),
         Init::Dynamic => {

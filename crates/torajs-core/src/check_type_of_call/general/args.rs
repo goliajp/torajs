@@ -84,14 +84,8 @@ pub(super) fn check(
             // href (WebIDL's USVString conversion of it), and a
             // `URLSearchParams` init as the string of its list
             if let crate::ast::Expr::Ident(f) = ast.get_expr(*callee)
-                && let Some(read) = crate::ast::injected_globals::url::arg_read(
-                    ast,
-                    f,
-                    i,
-                    *arg_id,
-                    &arg_ty,
-                    checker.proto_shadow.iterator_hook_written(),
-                )
+                && let Some(read) =
+                    crate::ast::injected_globals::url::arg_read(ast, f, i, *arg_id, &arg_ty)
             {
                 checker.url_arg_reads.insert((eid, i, read));
                 continue;

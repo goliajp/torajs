@@ -86,6 +86,7 @@ pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
         src = super::with_global_property(ast, &src, PARAMS);
         if constructs_from_non_literal(ast) {
             src.push_str(url_src::INIT_FN_SRC);
+            src.push_str(url_src::FROM_FN_SRC);
         }
     }
     if url {
@@ -93,7 +94,13 @@ pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
         let class = super::with_global_property(ast, &url_src::url_class(with_params), NAME);
         src.push_str(&class);
     }
-    let helpers = [HREF_FN, HREF_BOX, url_init::INIT_FN];
+    let helpers = [
+        HREF_FN,
+        HREF_BOX,
+        url_init::INIT_FN,
+        url_init::FROM_FN,
+        url_init::FROM_OWN,
+    ];
     let spelled = helpers.map(|n| ast.source_dunder_idents.contains(n));
     super::splice_in_front(ast, &src);
     for (name, spelled) in helpers.into_iter().zip(spelled) {
@@ -185,16 +192,13 @@ pub(crate) enum ArgRead {
 /// type `ty`, which the parameter does not take, reads: an instance of
 /// the injected `URL` as its href where the `URL` entries take a
 /// string, and an `init` of the injected `URLSearchParams` constructor
-/// in one of its other forms as the string of its list. `iter_hooked`
-/// says the program may install an `@@iterator` by assignment or
-/// definition.
+/// in one of its other forms as the string of its list.
 pub(crate) fn arg_read(
     ast: &Ast,
     callee: &str,
     i: usize,
     arg: ExprId,
     ty: &Type,
-    iter_hooked: bool,
 ) -> Option<ArgRead> {
     if let Type::ClassRef(c) = ty
         && href_arg(ast, callee, c)
@@ -204,7 +208,7 @@ pub(crate) fn arg_read(
     if !init_slot(ast, callee, i) {
         return None;
     }
-    super::url_init::form(ast, arg, ty, iter_hooked).map(ArgRead::Init)
+    super::url_init::form(ast, arg, ty).map(ArgRead::Init)
 }
 
 /// Whether the argument `i` of a call of `callee` is the `init` of the
@@ -263,7 +267,7 @@ pub(crate) fn dynamic_init(
     if !dynamic || !init_slot(ast, callee, i) {
         return None;
     }
-    super::url_init::form(ast, arg, ty, false).map(ArgRead::Init)
+    super::url_init::form(ast, arg, ty).map(ArgRead::Init)
 }
 
 /// Rewrites each recorded `(call, argument index, read)` in `ast`,

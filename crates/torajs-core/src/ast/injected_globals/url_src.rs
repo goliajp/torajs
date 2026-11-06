@@ -409,3 +409,33 @@ function __URLSearchParams_init(init: any): string {
   return out;
 }
 "#;
+
+/// What another `URLSearchParams` handed to the constructor reads as
+/// ([`super::url_init`]): its `toString()` while what the instance
+/// resolves `@@iterator` and `toString` to are still the class's own
+/// methods, which then answer the same list; otherwise the helper
+/// iterates it. The class's own methods are read off a fresh instance
+/// as the class is defined, before any of the program runs, so a later
+/// write to the prototype or to an instance, a reparented instance or
+/// a subclass's override, however it is spelled, is told apart when
+/// the argument is read. They are kept in an instance of a class of
+/// their own: a global whose type is `any` is not visible to a
+/// function's body. The function binds no local, whose name would
+/// count as a read of a program's top-level binding of that name.
+pub(super) const FROM_FN_SRC: &str = r#"
+class __URLSearchParamsOwn {
+  iter: any;
+  str: any;
+  constructor(o: any) {
+    this.iter = o[Symbol.iterator];
+    this.str = o.toString;
+  }
+}
+const __URLSearchParams_own = new __URLSearchParamsOwn(new URLSearchParams());
+function __URLSearchParams_from(p: URLSearchParams): string {
+  return (p as any)[Symbol.iterator] === __URLSearchParams_own.iter &&
+    (p as any).toString === __URLSearchParams_own.str
+    ? p.toString()
+    : __URLSearchParams_init(p);
+}
+"#;
