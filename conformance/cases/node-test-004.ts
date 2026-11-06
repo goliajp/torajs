@@ -52,4 +52,9 @@ describe("nothing marked", () => {
   before(() => console.log("never before"));
   it("z", () => console.log("never z"));
 });
+test.only("subtests", async (t: any) => {
+  await t.test("before a marked one", () => console.log("in before a marked one"));
+  await t.test("marked subtest", { only: true }, () => console.log("in marked subtest"));
+  await t.test("after a marked one", () => console.log("never after a marked one"));
+});
 console.log("top end");

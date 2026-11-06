@@ -21,6 +21,11 @@ root beforeEach deep
 in deep
 root beforeEach inner kept
 in inner kept
+root beforeEach subtests
+root beforeEach before a marked one
+in before a marked one
+root beforeEach marked subtest
+in marked subtest
 ✔ marked
 ✔ option
 ✔ it marked
@@ -43,9 +48,13 @@ in inner kept
     ✔ inner kept
   ✔ inner
 ✔ marked suite marking one
-ℹ tests 10
+▶ subtests
+  ✔ before a marked one
+  ✔ marked subtest
+✔ subtests
+ℹ tests 13
 ℹ suites 6
-ℹ pass 7
+ℹ pass 10
 ℹ fail 1
 ℹ cancelled 0
 ℹ skipped 1

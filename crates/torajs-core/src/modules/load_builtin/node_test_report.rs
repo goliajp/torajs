@@ -45,6 +45,16 @@ export class TestNode {
   buildEnd: any = undefined;
   // a microtask has run since the suite's body started
   resumed: boolean = false;
+  // a test's subtests waiting to run, whether one is running and, while
+  // the test waits for them, what it calls once none is
+  queue: any[] = [];
+  draining: boolean = false;
+  drained: any = undefined;
+  // reported, and whether its parent failed before it could finish
+  finished: boolean = false;
+  // the promise its function returned is pending
+  inBody: boolean = false;
+  doomed: boolean = false;
   duration: number = 0;
   done: any;
   settle: any = undefined;
