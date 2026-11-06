@@ -7,6 +7,7 @@
 //! ([`refuse_foreign_members`]).
 
 use torajs_macho::MH_MAGIC_64;
+use torajs_rtimage::image::MemberCpus;
 use torajs_target::Isa;
 
 use crate::archives_merge::MergedArchives;
@@ -72,11 +73,19 @@ pub fn scan_member_text_and_symbols(
 /// Refuse an image holding a Mach-O object for a CPU other than `cpu`.
 /// A member's relocation types are numbered by its own CPU, and the
 /// dead-strip pass reads them for every member it may pull, before the
-/// layout scan sees which ones it does: one header read per member.
+/// layout scan sees which ones it does. The image's header says which
+/// CPU its members are for, as its builder read them; only an image
+/// whose members are not all for `cpu` has its headers read, to name
+/// the first foreign one.
 pub(crate) fn refuse_foreign_members(
     merged: &MergedArchives<'_>,
     cpu: MachOCpu,
 ) -> Result<(), ArchiveLayoutError> {
+    match merged.image.member_cpus() {
+        MemberCpus::NoMachO => return Ok(()),
+        MemberCpus::One(c) if c == cpu.cputype() => return Ok(()),
+        MemberCpus::One(_) | MemberCpus::Several => {}
+    }
     for archive_idx in 0..merged.archive_count() {
         for (member_idx, m) in merged.members(archive_idx).enumerate() {
             let word = |at: usize| {

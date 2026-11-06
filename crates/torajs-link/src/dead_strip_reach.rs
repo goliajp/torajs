@@ -86,6 +86,9 @@ pub(crate) struct MemberReach<'a> {
     /// one `N_SECT` row carries them).
     pub(crate) dup_defined: Rc<[&'a str]>,
     pub(crate) no_dead_strip: Rc<[u32]>,
+    /// The member CPU's [`crate::isa_ops::IsaOps::macho_pcrel_bias`],
+    /// read off its header once.
+    pub(crate) pcrel_bias: Option<fn(u8) -> Option<u64>>,
 }
 
 /// Worklist node.

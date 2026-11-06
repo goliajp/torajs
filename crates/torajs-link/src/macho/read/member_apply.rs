@@ -10,7 +10,7 @@ use crate::isa_ops::IsaOps;
 pub use crate::macho::read::member_apply_error::MemberRelocApplyError;
 use crate::macho::read::member_obj::MemberObj;
 use crate::macho::read::member_reloc::MemberRelocEntry;
-use crate::macho::read::member_resolve::{MemberSymtab, resolve_local_nsect};
+use crate::macho::read::member_resolve::{MemberSymtab, resolve_local_nsect, section_slide};
 use crate::macho::write::data_section_layout::DataSectionLayout;
 use crate::macho::write::non_text_layout::NonTextSectionLayout;
 use crate::resolve::{SymLookup, SymTable};
@@ -87,18 +87,10 @@ pub(crate) struct Walk<'w, 'm> {
     pub(crate) data_non_text_sections: &'w [DataSectionLayout],
 }
 
-/// Patch every member-internal reloc in `bytes` against the
-/// final-link `sym_table`. `bytes` must be a fresh copy of the
-/// member's `__TEXT,__text` payload (typically
-/// `member.data[text_off..text_off + text_size].to_vec()`);
-/// `member_vaddr` is the final virtual address that copy will
-/// occupy in the linked image. After this call, `bytes` is the
-/// patched __text slice ready to write into the binary's __TEXT.
-///
-/// `sym_table` must already include every defined-extern symbol
-/// the member's relocs can reach — the caller (link driver) seeds
-/// it from `cfg.sym_table` ∪ every integrated member's exported
-/// `(name → vaddr)` pairs.
+/// Patch every member-internal reloc in `bytes`, a copy of the
+/// member's `__TEXT,__text` payload that lands at `member_vaddr`,
+/// against the final-link `sym_table`, which holds every
+/// defined-extern symbol the member's relocs can reach.
 pub fn apply_member_relocs(
     bytes: &mut [u8],
     obj: &MemberObj<'_>,
@@ -134,15 +126,35 @@ pub fn apply_member_relocs_with_got(
     non_text_sections: &[NonTextSectionLayout],
     data_non_text_sections: &[DataSectionLayout],
 ) -> Result<(), MemberRelocApplyError> {
-    let relocs = obj.text_relocs()?;
-    if relocs.is_empty() {
-        return Ok(());
-    }
     // a reloc type is a number in the member's own CPU's table
     let Some(cpu) = obj.cpu() else {
         let cputype = obj.cputype;
         return Err(MemberRelocApplyError::UnpatchedCpu { cputype });
     };
+    let patch = IsaOps::of(cpu.isa()).member_text;
+    let at = (member_vaddr, sym_table, got_slots);
+    patch_member_text(
+        patch,
+        bytes,
+        obj,
+        at,
+        (non_text_sections, data_non_text_sections),
+    )
+}
+
+/// [`apply_member_relocs_with_got`] through `patch`, the patcher of
+/// the member's CPU, which a link picks once for all its members.
+pub(crate) fn patch_member_text(
+    patch: MemberTextPatch,
+    bytes: &mut [u8],
+    obj: &MemberObj<'_>,
+    (member_vaddr, sym_table, got_slots): (u64, &dyn SymLookup, &SymTable),
+    (non_text_sections, data_non_text_sections): (&[NonTextSectionLayout], &[DataSectionLayout]),
+) -> Result<(), MemberRelocApplyError> {
+    let relocs = obj.text_relocs()?;
+    if relocs.is_empty() {
+        return Ok(());
+    }
     let w = Walk {
         obj,
         symtab: obj.symtab()?,
@@ -152,7 +164,7 @@ pub fn apply_member_relocs_with_got(
         non_text_sections,
         data_non_text_sections,
     };
-    (IsaOps::of(cpu.isa()).member_text)(bytes, &relocs, &w)
+    patch(bytes, &relocs, &w)
 }
 
 /// The walk over one member's `__text` relocs, in table order.
@@ -261,33 +273,6 @@ impl Walk<'_, '_> {
         let (n, d) = (self.non_text_sections, self.data_non_text_sections);
         section_slide(self.obj, self.member_vaddr, n, d, ordinal)
     }
-}
-
-/// The final address of section `ordinal`'s first byte less its address
-/// in the member: what turns a member address in it into a final one.
-/// `member_vaddr` is where the member's `__text` lands.
-pub(crate) fn section_slide(
-    obj: &MemberObj<'_>,
-    member_vaddr: u64,
-    non_text_sections: &[NonTextSectionLayout],
-    data_non_text_sections: &[DataSectionLayout],
-    ordinal: u8,
-) -> Option<u64> {
-    let slide = |final_vaddr: u64, member_addr: u64| final_vaddr.wrapping_sub(member_addr);
-    if let Some(s) = non_text_sections
-        .iter()
-        .find(|s| s.section_index == ordinal)
-    {
-        return Some(slide(s.final_vaddr, s.member_addr));
-    }
-    if let Some(s) = data_non_text_sections
-        .iter()
-        .find(|s| s.section_index == ordinal)
-    {
-        return Some(slide(s.final_vaddr, s.member_addr));
-    }
-    let text = obj.text_section()?;
-    (text.section_index == ordinal).then(|| slide(member_vaddr, text.member_addr))
 }
 
 pub(crate) fn check_site(

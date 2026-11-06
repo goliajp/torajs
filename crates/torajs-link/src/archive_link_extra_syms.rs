@@ -16,6 +16,7 @@ use crate::fn_addr_syms::fn_addr_alias_index_bytes;
 use crate::fn_name_table_layout::fn_name_table_extra_defined_syms;
 use crate::format::MachO;
 use crate::link_config::LinkConfig;
+use crate::macho::write::dyld_names::DyldNames;
 use crate::user_class_layouts_layout::user_class_layouts_extra_defined_syms;
 use crate::user_data_globals_layout::user_data_globals_extra_defined_syms;
 use crate::user_regex_baked_layout::user_regex_baked_extra_defined_syms;
@@ -110,6 +111,8 @@ pub(crate) struct Foreign<'u, 'a> {
     pub(crate) visited: HashSet<&'a str>,
     pub(crate) unresolved: BTreeSet<String>,
     pub(crate) dyld_imports: BTreeMap<String, u8>,
+    /// The names dyld binds for the image's CPU.
+    pub(crate) dyld: DyldNames,
 }
 
 impl<'a> Foreign<'_, 'a> {
@@ -123,7 +126,7 @@ impl<'a> Foreign<'_, 'a> {
         // link can proceed; record the resolving dylib's `lib_ordinal`
         // so downstream encoders know which LC_LOAD_DYLIB to bind
         // against.
-        if let Some(lib) = crate::macho::write::dyld_syms::dyld_lib_for(name) {
+        if let Some(lib) = self.dyld.lib_for(name) {
             self.dyld_imports.insert(name.to_string(), lib.ordinal());
         } else {
             self.unresolved.insert(name.to_string());

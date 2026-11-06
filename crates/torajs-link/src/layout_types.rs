@@ -276,8 +276,6 @@ pub enum ArchiveLayoutError {
     /// `LinkConfig.data_globals` is non-empty but the closure imports
     /// nothing from dyld, so no `__DATA` segment hosts `__DATA,__bss`.
     DataGlobalsWithoutDyld { count: usize },
-    /// A GOT to lay out in an image with no `__DATA` segment.
-    GotWithoutData,
     /// A user function compiled for an instruction set other than the
     /// executable's.
     ForeignReloc(crate::isa_relocs::ForeignReloc),

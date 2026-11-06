@@ -10,9 +10,8 @@ use crate::archive_link_extra_syms::UserDefined;
 use crate::archives_merge::{MergedArchives, RequiredMembers};
 use crate::dead_strip_reach::{MemberReach, Node, SectAtoms};
 use crate::macho::read::archive::ArMember;
-use crate::macho::read::dead_strip_rewrite_tables::x86_64_pcrel_bias;
 use crate::macho::read::member_reloc::MemberRelocEntry;
-use torajs_macho::{CPU_TYPE_X86_64, N_SECT, N_TYPE, N_UNDF};
+use torajs_macho::{N_SECT, N_TYPE, N_UNDF};
 
 /// Resolve a global symbol name to its owning node via the merged
 /// index. `None` when the name isn't in any required member.
@@ -135,9 +134,12 @@ pub(crate) fn decode_reloc<'a>(
                 });
             }
         }
-        // x86-64's section-keyed rip-relative field holds the distance
-        // from its instruction's end to the target: land on that atom
-        if let Some(target) = x86_64_pcrel_target(site_sect, e, member, r) {
+        // a section-keyed pc-relative field (x86-64's rip-relative
+        // operands) holds the distance from its instruction's end to
+        // the target: land on that atom
+        if let Some(bias_of) = r.pcrel_bias
+            && let Some(target) = pcrel_target(bias_of, site_sect, e, member, r)
+        {
             return Some(RelocTarget::Local {
                 sect,
                 atom: atom_at(r, sect, target),
@@ -153,19 +155,21 @@ pub(crate) fn decode_reloc<'a>(
     }
 }
 
-/// The member address a section-keyed x86-64 pc-relative reloc of
-/// section `site_sect` reaches; `None` for any other reloc.
-fn x86_64_pcrel_target(
+/// The member address a section-keyed pc-relative 4-byte reloc of
+/// section `site_sect` reaches, `bias_of` its CPU's
+/// [`crate::isa_ops::IsaOps::macho_pcrel_bias`]; `None` for any other
+/// reloc.
+fn pcrel_target(
+    bias_of: fn(u8) -> Option<u64>,
     site_sect: u8,
     e: &MemberRelocEntry,
     member: &ArMember<'_>,
     r: &MemberReach<'_>,
 ) -> Option<u64> {
-    let x86 = member.data.get(4..8)? == CPU_TYPE_X86_64.to_le_bytes();
-    if !x86 || e.r_pcrel != 1 || e.r_length != 2 {
+    if e.r_pcrel != 1 || e.r_length != 2 {
         return None;
     }
-    let bias = x86_64_pcrel_bias(e.r_type)?;
+    let bias = bias_of(e.r_type)?;
     let site_sa = sect_of(r, site_sect).filter(|s| !s.no_file_storage)?;
     let off = site_sa.file_off as usize + e.r_address as usize;
     let stored = i32::from_le_bytes(member.data.get(off..off + 4)?.try_into().unwrap());

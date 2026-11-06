@@ -16,7 +16,9 @@ pub mod data_const_layout;
 pub mod data_section_emit;
 pub mod data_section_layout;
 pub mod dyld_emit;
+pub(crate) mod dyld_names;
 pub mod dyld_syms;
+pub(crate) mod dyld_syms_x86_64;
 #[cfg(test)]
 pub(crate) mod exec;
 #[cfg(test)]

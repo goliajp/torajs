@@ -14,10 +14,12 @@
 
 use torajs_macho::{
     X86_64_RELOC_BRANCH, X86_64_RELOC_GOT, X86_64_RELOC_GOT_LOAD, X86_64_RELOC_SIGNED,
-    X86_64_RELOC_SIGNED_1, X86_64_RELOC_SIGNED_2, X86_64_RELOC_SIGNED_4, X86_64_RELOC_TLV,
+    X86_64_RELOC_SIGNED_1, X86_64_RELOC_SIGNED_2, X86_64_RELOC_SIGNED_4, X86_64_RELOC_SUBTRACTOR,
+    X86_64_RELOC_TLV,
 };
 
 use crate::isa_x86_64::rel32;
+use crate::macho::read::dead_strip_rewrite_relocs::CutIsa;
 use crate::macho::read::member_apply::{MemberIsa, MemberRelocApplyError, Walk};
 use crate::macho::read::member_reloc::MemberRelocEntry;
 
@@ -159,6 +161,22 @@ impl MemberIsa for X86_64Member {
                 Ok(true)
             }
             _ => Ok(false),
+        }
+    }
+}
+
+impl CutIsa for X86_64Member {
+    const SUBTRACTOR: u8 = X86_64_RELOC_SUBTRACTOR;
+
+    /// A rip-relative operand or branch; a `SIGNED_N` has an N-byte
+    /// immediate after its field.
+    fn pcrel_bias(r_type: u8) -> Option<u64> {
+        match r_type {
+            X86_64_RELOC_SIGNED | X86_64_RELOC_BRANCH => Some(0),
+            X86_64_RELOC_SIGNED_1 => Some(1),
+            X86_64_RELOC_SIGNED_2 => Some(2),
+            X86_64_RELOC_SIGNED_4 => Some(4),
+            _ => None,
         }
     }
 }

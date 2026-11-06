@@ -10,12 +10,12 @@
 use torajs_macho::{N_EXT, N_SECT, N_TYPE, NLIST_64_SIZE};
 
 use crate::dead_strip_rewrite::{DeadRowPlacement, StrippedMember, scan_load_commands};
+use crate::macho::read::dead_strip_rewrite_relocs::walk_relocs;
 use crate::macho::read::dead_strip_rewrite_sections::{
     Pass, SectionCut, copy_spans, patch_headers, plan, put32, rd32, shift_off,
 };
 use crate::macho::read::dead_strip_rewrite_tables::{
     Patch, RowPlan, filter_relocs, move_value, put_patch, row_plan, unreferenced_undefs,
-    walk_relocs,
 };
 
 #[derive(Debug)]

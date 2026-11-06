@@ -141,6 +141,7 @@ fn link(
         merged: &merged,
         sym_table: &effective_sym_table,
         data_link_values: &data_rebase_link_values,
+        isa: &isa,
     };
     let bytes = emit_binary(
         (cfg, &isa),
@@ -680,6 +681,7 @@ mod tests {
             merged: &merged,
             sym_table: &cfg.sym_table,
             data_link_values: &[],
+            isa: &isa,
         };
         let bytes = emit_binary(
             (&cfg, &isa),

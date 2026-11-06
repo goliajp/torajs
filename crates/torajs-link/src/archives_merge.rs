@@ -1,11 +1,9 @@
 //! Merge multiple parsed `.a` archives into a single global
 //! `name → (archive_idx, member_idx, n_value)` symbol lookup.
 //!
-//! The parse, per-archive index and first-archive-wins merge
-//! (matching Apple `ld64` search-order semantics) run once, when `tr`
-//! is compiled, in `torajs_rtimage::image::build`; here the runtime
-//! image is only read back into the lookup shape the link pipeline
-//! consumes.
+//! The parse and the first-archive-wins merge (`ld64`'s search order)
+//! run when `tr` is compiled (`torajs_rtimage::image::build`); here the
+//! image is read back in the shape the link consumes.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,6 +19,7 @@ use crate::archive_link_extra_syms::Foreign;
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::dead_strip_reach_table::ImportRef;
 use crate::macho::read::archive::{ArMember, MemberName, MemberSymtabError};
+use crate::macho::write::dyld_names::DyldNames;
 use crate::sym_rows::SymSet;
 
 /// One entry in a `MergedArchives` global lookup. Tells the link
@@ -203,6 +202,7 @@ pub(crate) fn compute_required_members_cached<'a>(
         visited: HashSet::default(),
         unresolved: BTreeSet::new(),
         dyld_imports: BTreeMap::new(),
+        dyld: DyldNames::of_image(image),
     };
 
     // seed the worklist with every extern name a user function reloc

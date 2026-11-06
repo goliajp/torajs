@@ -6,7 +6,7 @@
 
 use torajs_macho::{MachHeader64, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE, SYMTAB_COMMAND_SIZE};
 
-use super::got_layout::got_names;
+use super::got_layout::{GotNames, got_names};
 use super::lc::{
     BUILD_VERSION_CMDSIZE, LOAD_DYLIB_LIBCURL_CMDSIZE, LOAD_DYLIB_LIBSYSTEM_CMDSIZE,
     LOAD_DYLINKER_CMDSIZE,
@@ -46,7 +46,7 @@ pub(crate) struct TextRegionPlan {
     pub(crate) stubs_file_offset: u32,
     pub(crate) text_vmsize: u64,
     /// The names the x86-64 `GOT` relocs read ([`super::got_layout`]).
-    pub(crate) got_names: Vec<String>,
+    pub(crate) got_names: GotNames,
 }
 
 pub(crate) fn compute_text_region_plan<F: ObjectFormat>(
@@ -66,8 +66,9 @@ pub(crate) fn compute_text_region_plan<F: ObjectFormat>(
     // own `__DATA,*` locals (alloc's `l_anon.*` handler tables), so any
     // member data section, or a GOT, forces the data segment whatever
     // the imports: without it those relocs resolved against nothing.
-    let got_names = got_names(merged, member_keys, cfg.format.isa())?;
-    let member_data_section_count = u32::from(!got_names.is_empty())
+    let isa = IsaOps::of(cfg.format.isa());
+    let got_names = got_names(merged, member_keys, isa.macho_got_reloc, required)?;
+    let member_data_section_count = u32::from(got_names.has_own())
         + count_data_section_64s(merged, member_keys).map_err(
             |NonTextLayoutError {
                  archive_idx,
@@ -166,7 +167,6 @@ pub(crate) fn compute_text_region_plan<F: ObjectFormat>(
     // 16 KB page per artifact (r498). An LC-sizing undercount now
     // shifts `__text` immediately instead of hiding until the region
     // outgrows its page; `emit_binary`'s overrun gate catches it.
-    let isa = IsaOps::of(cfg.format.isa());
     let (text_file_offset, text_placement) =
         place_shifted_text(cfg, (header_plus_lc, isa.fn_align), member_text_sizes);
 

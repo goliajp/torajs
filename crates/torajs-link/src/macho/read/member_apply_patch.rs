@@ -5,12 +5,14 @@
 use torajs_macho::{
     ARM64_RELOC_ADDEND, ARM64_RELOC_BRANCH26, ARM64_RELOC_GOT_LOAD_PAGE21,
     ARM64_RELOC_GOT_LOAD_PAGEOFF12, ARM64_RELOC_PAGE21, ARM64_RELOC_PAGEOFF12,
-    ARM64_RELOC_TLVP_LOAD_PAGE21, ARM64_RELOC_TLVP_LOAD_PAGEOFF12, ARM64_RELOC_UNSIGNED,
+    ARM64_RELOC_SUBTRACTOR, ARM64_RELOC_TLVP_LOAD_PAGE21, ARM64_RELOC_TLVP_LOAD_PAGEOFF12,
+    ARM64_RELOC_UNSIGNED,
 };
 
 use crate::isa_arm64::{
     patch_branch26, patch_page21, patch_pageoff12, read_u32_le, write_u32_le, write_unsigned64,
 };
+use crate::macho::read::dead_strip_rewrite_relocs::CutIsa;
 use crate::macho::read::member_apply::{
     MemberIsa, MemberRelocApplyError, Walk, classify_section_reloc,
 };
@@ -81,6 +83,16 @@ impl MemberIsa for Arm64Member {
         slot_vaddr: u64,
     ) -> Result<bool, MemberRelocApplyError> {
         patch_got_slot_site(bytes, r, pending_addend, name, site_vaddr, slot_vaddr).map(|()| true)
+    }
+}
+
+impl CutIsa for Arm64Member {
+    const SUBTRACTOR: u8 = ARM64_RELOC_SUBTRACTOR;
+
+    /// A cut moves no pc-relative field of an arm64 member.
+    #[inline]
+    fn pcrel_bias(_: u8) -> Option<u64> {
+        None
     }
 }
 

@@ -39,9 +39,11 @@ use std::time::SystemTime;
 
 use proc_macro::{Literal, TokenStream, TokenTree, tracked};
 use torajs_link::elf::read::image::build_elf_image;
+use torajs_link::format::MachOCpu;
 use torajs_link::rtlinked_build::build_rtlinked_image;
 use torajs_link::rtlinked_format::SEGMENT_ALIGN;
 use torajs_link::runtime_prestrip::prestripped_runtime_image;
+use torajs_rtimage::image::{Image, MemberCpus};
 use torajs_rtimage::macro_args::{env_path, literal_args};
 use torajs_target::{Format, Target};
 
@@ -147,6 +149,21 @@ pub fn runtime_linked_image(input: TokenStream) -> TokenStream {
         .expect("runtime_linked_image!: generated expression parses")
 }
 
+/// Panics unless every Mach-O member of `image` is for `target`'s CPU.
+/// A link takes the image's word for its members' CPU
+/// ([`Image::member_cpus`]) and reads no member header for it, so the
+/// image tr carries is checked here, when tr is compiled.
+fn check_member_cpus(image: &[u8], target: Target) {
+    let want = MachOCpu::for_isa(target.isa()).map(|c| MemberCpus::One(c.cputype()));
+    let image = Image::parse(image).unwrap_or_else(|e| panic!("runtime_image!: {e:?}"));
+    let got = image.member_cpus();
+    assert!(
+        want == Some(got),
+        "runtime_image!: the {} archives' members are for {got:?}, not its cpu",
+        target.triple()
+    );
+}
+
 #[proc_macro]
 pub fn runtime_image(input: TokenStream) -> TokenStream {
     let (triple, lits) = literal_args(input, "runtime_image!");
@@ -154,15 +171,19 @@ pub fn runtime_image(input: TokenStream) -> TokenStream {
         .iter()
         .map(|l| env_path(l, &triple, "runtime_image!"))
         .collect();
-    let format = if triple.is_empty() {
+    let target = if triple.is_empty() {
         Target::host()
     } else {
         Target::parse(&triple)
     }
-    .unwrap_or_else(|e| panic!("runtime_image!: {e}"))
-    .format();
+    .unwrap_or_else(|e| panic!("runtime_image!: {e}"));
+    let format = target.format();
     let image: Rc<[u8]> = match format {
-        Format::MachO => prestripped(&paths, "runtime_image!"),
+        Format::MachO => {
+            let image = prestripped(&paths, "runtime_image!");
+            check_member_cpus(&image, target);
+            image
+        }
         Format::Elf64 => elf_image(&paths, "runtime_image!"),
         // only implemented targets parse, and none of them uses these
         Format::Pe | Format::WasmComponent => {

@@ -4,52 +4,83 @@
 //! in place of the slot's, and at an ASLR-slid base no 32-bit
 //! immediate holds one either, so the slot has to exist, as ld64 lays
 //! it out. Each slot is an 8-byte pointer dyld rebases, in `__DATA`
-//! right after `__la_symbol_ptr`. A `GOT_LOAD` of a slotted symbol
-//! reads the slot too; every other one becomes a `leaq`.
+//! right after `__la_symbol_ptr`. A dyld import gets no slot of its
+//! own: its address is the one dyld binds into its `__la_symbol_ptr`
+//! slot, which the site reads instead (its stub's address, which a
+//! rebased slot would hold, is no pointer libSystem hands out). A
+//! `GOT_LOAD` of a slotted symbol reads the slot too; every other one
+//! becomes a `leaq`.
 //!
 //! Only an x86-64 link reads its members for these; an arm64 one
 //! lays out nothing and reads nothing for it.
 
-use torajs_macho::{S_REGULAR, X86_64_RELOC_GOT};
+use torajs_macho::S_REGULAR;
 
 use super::chained_fixups_starts::RebaseTarget;
 use super::data_section_layout::{DataSectionLayout, MergedDataSection};
-use crate::archives_merge::MergedArchives;
+use super::stubs::LA_PTR_SLOT_SIZE;
+use crate::archives_merge::{MergedArchives, RequiredMembers};
 use crate::format::{MachO, ObjectFormat};
 use crate::layout_types::ArchiveLayoutError;
-use crate::macho::cpu::MachOCpu;
 use crate::macho::read::member_apply::MemberRelocApplyError;
 use crate::resolve::{SymLookup, SymTable};
-use torajs_target::Isa;
 
 /// One 8-byte pointer per name.
 pub(crate) const GOT_SLOT_SIZE: u64 = 8;
 
+/// The names the GOT sites of a link read, each once, by who fills the
+/// slot a site reads.
+#[derive(Debug, Default)]
+pub(crate) struct GotNames {
+    /// Each dyld import read, and its position among the link's imports
+    /// (its `__la_symbol_ptr` slot's).
+    imported: Vec<(String, u64)>,
+    /// The other names, sorted: a slot each in the table.
+    own: Vec<String>,
+}
+
+impl GotNames {
+    /// Whether the table has a slot of its own, and so a section.
+    pub(crate) fn has_own(&self) -> bool {
+        !self.own.is_empty()
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GotLayout {
-    /// Each slotted name and the address of its slot, in name order,
-    /// the order the slots are laid out in.
+    /// Each name a GOT site reads and the address of the slot holding
+    /// its address, in name order.
     pub slots: SymTable,
+    /// The names of the table's own slots, in slot order.
+    pub own: Vec<String>,
     pub vaddr: u64,
     pub file_offset: u32,
 }
 
 impl GotLayout {
-    /// The slots for `names` (sorted, once each) from `vaddr`, at
-    /// `file_offset` in the file.
-    pub(crate) fn new(names: &[String], vaddr: u64, file_offset: u32) -> GotLayout {
-        let slots = (names.iter().enumerate())
-            .map(|(i, n)| (n.clone(), vaddr + GOT_SLOT_SIZE * i as u64))
-            .collect();
+    /// The table's slots for `names` from `vaddr`, at `file_offset` in
+    /// the file; an import's slot is its `__la_symbol_ptr` one, those
+    /// from `la_ptr_vaddr`.
+    pub(crate) fn new(
+        names: &GotNames,
+        la_ptr_vaddr: u64,
+        vaddr: u64,
+        file_offset: u32,
+    ) -> GotLayout {
+        let imported =
+            (names.imported.iter()).map(|(n, i)| (n, la_ptr_vaddr + LA_PTR_SLOT_SIZE * i));
+        let own =
+            (names.own.iter().enumerate()).map(|(i, n)| (n, vaddr + GOT_SLOT_SIZE * i as u64));
         GotLayout {
-            slots,
+            slots: imported.chain(own).map(|(n, v)| (n.clone(), v)).collect(),
+            own: names.own.clone(),
             vaddr,
             file_offset,
         }
     }
 
     pub fn size(&self) -> u64 {
-        GOT_SLOT_SIZE * self.slots.len() as u64
+        GOT_SLOT_SIZE * self.own.len() as u64
     }
 
     /// The `section_64` the table is, `None` when it is empty.
@@ -74,7 +105,7 @@ impl GotLayout {
             n[..s.len()].copy_from_slice(s);
             n
         };
-        (!self.slots.is_empty()).then(|| DataSectionLayout {
+        (!self.own.is_empty()).then(|| DataSectionLayout {
             section_index: 0,
             sectname: name(b"__got"),
             segname: name(b"__DATA"),
@@ -89,15 +120,17 @@ impl GotLayout {
         })
     }
 
-    /// One rebase per slot, to the address its name resolves to, in
-    /// slot order; `data_seg_vmaddr` is the `__DATA` segment's base.
+    /// One rebase per slot of the table's own, to the address its name
+    /// resolves to, in slot order; `data_seg_vmaddr` is the `__DATA`
+    /// segment's base.
     pub(crate) fn rebase_targets(
         &self,
         sym_table: &dyn SymLookup,
         data_seg_vmaddr: u64,
         targets: &mut Vec<RebaseTarget>,
     ) -> Result<(), MemberRelocApplyError> {
-        for (name, &slot) in &self.slots {
+        for (i, name) in self.own.iter().enumerate() {
+            let slot = self.vaddr + GOT_SLOT_SIZE * i as u64;
             let v = sym_table
                 .vaddr(name)
                 .ok_or_else(|| MemberRelocApplyError::UnresolvedSymbol { name: name.clone() })?;
@@ -107,18 +140,20 @@ impl GotLayout {
     }
 }
 
-/// The names the `GOT` relocs of the x86-64 members of `member_keys`
-/// read, sorted and once each; none, without reading a member, in a
-/// link for another instruction set than x86-64.
+/// The names the `got_reloc` relocs of the members of `member_keys`
+/// read, `required` the link's members and imports; `got_reloc` is the link's
+/// [`crate::isa_ops::IsaOps::macho_got_reloc`], and with none no member
+/// is read.
 pub(crate) fn got_names(
     merged: &MergedArchives<'_>,
     member_keys: &[(usize, usize)],
-    isa: Isa,
-) -> Result<Vec<String>, ArchiveLayoutError> {
+    got_reloc: Option<u8>,
+    required: &RequiredMembers,
+) -> Result<GotNames, ArchiveLayoutError> {
     let mut names: Vec<String> = Vec::new();
-    if isa != Isa::X86_64 {
-        return Ok(names);
-    }
+    let Some(got_reloc) = got_reloc else {
+        return Ok(GotNames::default());
+    };
     for &(archive_idx, member_idx) in member_keys {
         let err = |err| ArchiveLayoutError::MemberReloc {
             archive_idx,
@@ -127,13 +162,10 @@ pub(crate) fn got_names(
         };
         let obj = merged.obj(archive_idx, member_idx);
         let obj = obj.map_err(|e| err(MemberRelocApplyError::Decode(e)))?;
-        if obj.cpu() != Some(MachOCpu::X86_64) {
-            continue;
-        }
         let relocs = obj.text_relocs().map_err(|e| err(e.into()))?;
         let mut got = relocs
             .iter()
-            .filter(|r| r.r_type == X86_64_RELOC_GOT && r.r_extern == 1)
+            .filter(|r| r.r_type == got_reloc && r.r_extern == 1)
             .peekable();
         if got.peek().is_none() {
             continue;
@@ -155,5 +187,53 @@ pub(crate) fn got_names(
     }
     names.sort_unstable();
     names.dedup();
-    Ok(names)
+    let mut got = GotNames::default();
+    for n in names {
+        match required.dyld_imports.keys().position(|k| *k == n) {
+            Some(i) => got.imported.push((n, i as u64)),
+            None => got.own.push(n),
+        }
+    }
+    Ok(got)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GotLayout, GotNames};
+    use crate::resolve::SymTable;
+
+    /// An import's site reads its `__la_symbol_ptr` slot, which dyld
+    /// binds; only the other names get slots, and rebases, of the
+    /// table's own.
+    #[test]
+    fn an_import_reads_its_bound_slot_and_others_get_their_own() {
+        let names = GotNames {
+            imported: vec![("_free".into(), 2)],
+            own: vec!["_a".into(), "_b".into()],
+        };
+        let (la, at) = (0x1_0000_8000, 0x1_0000_8020);
+        let got = GotLayout::new(&names, la, at, 0x8020);
+        let want = [("_a", at), ("_b", at + 8), ("_free", la + 16)];
+        let want: SymTable = want.iter().map(|&(n, v)| (n.to_string(), v)).collect();
+        assert_eq!(got.slots, want);
+        assert_eq!(got.size(), 16);
+        let syms: SymTable = [("_a", 0x1_0000_4000), ("_b", 0x1_0000_4100)]
+            .iter()
+            .map(|&(n, v)| (n.to_string(), v))
+            .collect();
+        let mut targets = Vec::new();
+        got.rebase_targets(&syms, 0x1_0000_8000, &mut targets)
+            .unwrap();
+        assert_eq!(targets, [(0x20, 0x4000), (0x28, 0x4100)]);
+        let none = GotLayout::new(
+            &GotNames {
+                imported: names.imported,
+                own: Vec::new(),
+            },
+            la,
+            at,
+            0x8020,
+        );
+        assert_eq!((none.size(), none.section().is_none()), (0, true));
+    }
 }

@@ -252,7 +252,7 @@ pub(crate) fn patch_member_data(
         {
             *slot = lv.to_le_bytes();
         }
-        lv_cursor += layout.got.slots.len();
+        lv_cursor += layout.got.own.len();
     }
     debug_assert_eq!(
         lv_cursor,

@@ -12,7 +12,6 @@
 
 use torajs_macho::X86_64_RELOC_UNSIGNED as UNSIGNED;
 
-use crate::isa_ops::IsaOps;
 use crate::macho::read::member_apply::{MemberRelocApplyError, Walk};
 use crate::macho::read::member_obj::MemberObj;
 use crate::macho::read::member_reloc::MemberRelocEntry;
@@ -22,18 +21,10 @@ use crate::resolve::{SymLookup, SymTable};
 
 type Sections<'s> = (&'s [NonTextSectionLayout], &'s [DataSectionLayout]);
 
-/// The `SUBTRACTOR` type of `obj`'s CPU when the link patches the
-/// differences of its `__TEXT` sections other than `__text`: read once
-/// per member, so a member whose sections are copied as they are costs
-/// nothing more per section.
-pub(crate) fn text_differences(obj: &MemberObj<'_>) -> Option<u8> {
-    obj.cpu()
-        .and_then(|c| IsaOps::of(c.isa()).macho_text_differences)
-}
-
 /// Patch `bytes`, the payload of `__TEXT` section `ord` of `obj`, for
 /// every difference pair in its reloc table, `subtractor` the member
-/// CPU's ([`text_differences`]); the arguments after `obj` are
+/// CPU's ([`crate::isa_ops::IsaOps::macho_text_differences`], which a
+/// link reads once); the arguments after `obj` are
 /// [`crate::macho::read::member_apply::apply_member_relocs`]'s.
 pub(crate) fn apply_member_section_relocs(
     bytes: &mut [u8],
@@ -177,7 +168,8 @@ mod tests {
         let mut bytes = obj.payload(2);
         let laid = [placed(2, 0x10, CONST_AT), placed(3, 0x20, CSTR_AT)];
         let syms = SymTable::new();
-        let ord = (2, super::text_differences(&obj).unwrap());
+        let isa = crate::isa_ops::IsaOps::of(torajs_target::Isa::X86_64);
+        let ord = (2, isa.macho_text_differences.unwrap());
         apply_member_section_relocs(&mut bytes, ord, &obj, 0x1_0000_4000, &syms, (&laid, &[]))?;
         Ok(bytes)
     }

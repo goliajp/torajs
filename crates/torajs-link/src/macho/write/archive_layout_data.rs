@@ -85,11 +85,10 @@ pub(crate) fn compute_data_region_plan<F: ObjectFormat>(
     let la_ptr_section_vaddr = data_vmaddr;
 
     // the GOT right after `__la_symbol_ptr`, then the member `__DATA,*`
-    if !tp.has_dyld && !tp.got_names.is_empty() {
-        return Err(ArchiveLayoutError::GotWithoutData);
-    }
+    // (a GOT gives the image its `__DATA`: `tp.has_dyld` holds)
     let got = GotLayout::new(
         &tp.got_names,
+        la_ptr_section_vaddr,
         data_vmaddr + tp.la_ptr_section_size,
         data_file_offset + tp.la_ptr_section_size as u32,
     );

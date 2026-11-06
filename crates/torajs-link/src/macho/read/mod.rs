@@ -4,6 +4,7 @@
 //! rewrite a dead-strip cut reads through.
 
 pub mod archive;
+pub(crate) mod dead_strip_rewrite_relocs;
 pub(crate) mod dead_strip_rewrite_sections;
 pub(crate) mod dead_strip_rewrite_tables;
 pub mod member_apply;

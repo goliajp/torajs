@@ -43,6 +43,16 @@ impl MachOCpu {
         }
     }
 
+    /// The CPU a Mach-O image for `isa` is for; `None` for one no
+    /// Mach-O image is linked for.
+    pub const fn for_isa(isa: Isa) -> Option<Self> {
+        match isa {
+            Isa::Aarch64 => Some(MachOCpu::Arm64),
+            Isa::X86_64 => Some(MachOCpu::X86_64),
+            Isa::Wasm32 => None,
+        }
+    }
+
     pub const fn isa(self) -> Isa {
         match self {
             MachOCpu::Arm64 => Isa::Aarch64,
@@ -62,5 +72,9 @@ mod tests {
         }
         assert_eq!(MachOCpu::from_cputype(0x0100_0012), None);
         assert_eq!(MachOCpu::from_cputype(0), None);
+        for cpu in [MachOCpu::Arm64, MachOCpu::X86_64] {
+            assert_eq!(MachOCpu::for_isa(cpu.isa()), Some(cpu));
+        }
+        assert_eq!(MachOCpu::for_isa(torajs_target::Isa::Wasm32), None);
     }
 }

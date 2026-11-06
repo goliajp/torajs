@@ -7,18 +7,22 @@ use super::archive_emit::pad_to;
 use crate::archive_link::member_data_layouts;
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
 use crate::archives_merge::MergedArchives;
-use crate::macho::read::member_apply::{MemberRelocApplyError, apply_member_relocs_with_got};
+use crate::isa_ops::IsaOps;
+use crate::macho::read::member_apply::{MemberRelocApplyError, patch_member_text};
 use crate::macho::read::member_reloc::MemberRelocError;
-use crate::macho::read::member_section_apply::{apply_member_section_relocs, text_differences};
+use crate::macho::read::member_section_apply::apply_member_section_relocs;
 use crate::resolve::SymLookup;
 
 /// What writes the laid-out members' bytes into the output: the
 /// members, the effective symbol table their `__text` relocs resolve
-/// against, and the chained-fixup link values of their `__DATA` slots.
+/// against, the chained-fixup link values of their `__DATA` slots, and
+/// the link's instruction set, every member's (the link refused any
+/// other before reading one).
 pub(crate) struct MemberText<'m, 'a> {
     pub(crate) merged: &'m MergedArchives<'a>,
     pub(crate) sym_table: &'m dyn SymLookup,
     pub(crate) data_link_values: &'m [u64],
+    pub(crate) isa: &'m IsaOps,
 }
 
 impl MemberText<'_, '_> {
@@ -45,16 +49,10 @@ impl MemberText<'_, '_> {
         })?;
         let start = buf.len();
         obj.payload_into(text.section_index, buf);
-        apply_member_relocs_with_got(
-            &mut buf[start..],
-            &obj,
-            m.vaddr,
-            self.sym_table,
-            &layout.got.slots,
-            &m.non_text_sections,
-            member_data_layouts(layout, mi),
-        )
-        .map_err(reloc_err)
+        let at = (m.vaddr, self.sym_table, &layout.got.slots);
+        let sections = (&m.non_text_sections[..], member_data_layouts(layout, mi));
+        patch_member_text(self.isa.member_text, &mut buf[start..], &obj, at, sections)
+            .map_err(reloc_err)
     }
 
     /// Emit each non-text section payload at its layout-assigned
@@ -74,6 +72,7 @@ impl MemberText<'_, '_> {
         buf: &mut Vec<u8>,
         layout: &ArchiveLayout,
     ) -> Result<(), ArchiveLayoutError> {
+        let diffs = self.isa.macho_text_differences;
         for (mi, m) in layout.member_layouts.iter().enumerate() {
             let obj = self.merged.obj(m.key.0, m.key.1);
             let obj = obj.map_err(|e| ArchiveLayoutError::MemberReloc {
@@ -81,7 +80,6 @@ impl MemberText<'_, '_> {
                 member_idx: m.key.1,
                 err: MemberRelocApplyError::Decode(e),
             })?;
-            let diffs = text_differences(&obj);
             for s in &m.non_text_sections {
                 pad_to(buf, s.final_file_offset as usize);
                 let start = buf.len();

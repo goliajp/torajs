@@ -6,10 +6,13 @@
 //! functions or members, and the patchers it holds are the same ones
 //! a fixed instruction set would call.
 
+use std::collections::BTreeSet;
+
 use torajs_codegen::CompiledFunction;
 use torajs_target::Isa;
 
 use crate::dead_strip_elide_patch::ShapePatcher;
+use crate::macho::read::dead_strip_rewrite_relocs::{CutIsa, CutRelocs, walk_relocs_for};
 use crate::macho::read::member_apply::{MemberTextPatch, walk};
 use crate::macho::read::member_apply_patch::Arm64Member;
 use crate::macho::read::member_apply_x86_64::X86_64Member;
@@ -41,6 +44,18 @@ pub(crate) struct IsaOps {
     /// patches the differences of a member's `__TEXT` sections other
     /// than `__text`; `None` copies those sections as they are.
     pub(crate) macho_text_differences: Option<u8>,
+    /// A dead-strip cut's walk over a Mach-O member's relocs.
+    pub(crate) macho_cut_relocs: CutRelocs,
+    /// How far past a section-keyed pc-relative 4-byte field of a
+    /// reloc type its instruction ends ([`CutIsa::pcrel_bias`]), when
+    /// the instruction set has such fields.
+    pub(crate) macho_pcrel_bias: Option<fn(u8) -> Option<u64>>,
+    /// The reloc type of a Mach-O member site that reads a GOT slot the
+    /// link lays out ([`crate::macho::write::got_layout`]), when the
+    /// instruction set has one.
+    pub(crate) macho_got_reloc: Option<u8>,
+    /// The libSystem names a Mach-O link binds through dyld.
+    pub(crate) macho_libsystem: fn() -> &'static BTreeSet<&'static str>,
 }
 
 impl IsaOps {
@@ -57,6 +72,11 @@ impl IsaOps {
         member_text: walk::<Arm64Member>,
         // arm64 members' relocs there are `__eh_frame`'s, left unpatched
         macho_text_differences: None,
+        macho_cut_relocs: walk_relocs_for::<Arm64Member>,
+        macho_pcrel_bias: None,
+        // a GOT_LOAD pair relaxes to its symbol's address
+        macho_got_reloc: None,
+        macho_libsystem: crate::macho::write::dyld_syms::libsystem_set,
     };
 
     /// x86-64 opens a function on the 16 bytes compilers align one to;
@@ -69,6 +89,10 @@ impl IsaOps {
         write_stub: crate::isa_x86_64::write_stub,
         member_text: walk::<X86_64Member>,
         macho_text_differences: Some(torajs_macho::X86_64_RELOC_SUBTRACTOR),
+        macho_cut_relocs: walk_relocs_for::<X86_64Member>,
+        macho_pcrel_bias: Some(<X86_64Member as CutIsa>::pcrel_bias),
+        macho_got_reloc: Some(torajs_macho::X86_64_RELOC_GOT),
+        macho_libsystem: crate::macho::write::dyld_syms_x86_64::libsystem_set_x86_64,
     };
 
     /// The behaviour of `isa`.
@@ -82,6 +106,13 @@ impl IsaOps {
             Isa::X86_64 => IsaOps::X86_64,
             Isa::Wasm32 => panic!("no native executable is linked for wasm32"),
         }
+    }
+
+    /// The behaviour of the instruction set the header of the Mach-O
+    /// object `bytes` names; `None` for a CPU no link is for.
+    pub(crate) fn of_macho_object(bytes: &[u8]) -> Option<IsaOps> {
+        let cputype = u32::from_le_bytes(bytes.get(4..8)?.try_into().unwrap());
+        crate::macho::cpu::MachOCpu::from_cputype(cputype).map(|c| IsaOps::of(c.isa()))
     }
 }
 
