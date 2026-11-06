@@ -16,17 +16,21 @@
 //! - a statement storing such a binding in a property of a function
 //!   declaration (`ok.equal = equal`), which goes with that function
 //!
-//! Each stays when a statement that stays references it. Only the
+//! Each stays when a statement that stays references it, or when a
+//! type query names it (`let f: typeof format`): queries are resolved
+//! after this sweep, against the declaration's own signature. Only the
 //! declarations a built-in module landed are judged: when its body runs
 //! against the program's own is the host's to say, so a store into an
 //! object nothing can reach needs no accessor on a prototype ruled out,
-//! and no source of one names a declaration from a type or by `eval`.
-//! A program that calls `eval` directly keeps everything, as the
-//! wrapper rewrite does.
+//! and no source of one names a declaration by `eval`. A program that
+//! calls `eval` directly keeps everything, as the wrapper rewrite does.
 
 use super::{has_direct_eval, in_builtin};
+use crate::ast::ann_rewrite::{AnnRewrite, rewrite_anns};
 use crate::ast::free_vars::top_refs_among;
+use crate::ast::scoped_type_decls::type_query::TYPE_QUERY;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -51,14 +55,19 @@ pub(super) fn drop_unreached(
         return;
     }
     let kinds = kinds(ast, builtin_exprs, builtin_decls);
+    let names: HashSet<String> = (ast.stmts.iter().zip(&kinds))
+        .filter(|(_, k)| matches!(k, Kind::Decl))
+        .filter_map(|(s, _)| Some(decl_name(s)?.to_string()))
+        .collect();
+    if names.is_empty() {
+        return;
+    }
+    // only a program that leaves a candidate walks its annotations
+    let queried = queried(ast);
     let index: HashMap<&str, usize> = (ast.stmts.iter().zip(&kinds).enumerate())
         .filter(|(_, (_, k))| matches!(k, Kind::Decl))
         .filter_map(|(i, (s, _))| Some((decl_name(s)?, i)))
         .collect();
-    if index.is_empty() {
-        return;
-    }
-    let names: HashSet<String> = index.keys().map(|n| n.to_string()).collect();
     let rebound: Vec<String> = names.iter().cloned().collect();
     let mut stores: HashMap<&str, Vec<usize>> = HashMap::new();
     let mut live = vec![false; ast.stmts.len()];
@@ -73,7 +82,7 @@ pub(super) fn drop_unreached(
             Kind::Decl => {}
         }
     }
-    let mut refs: Vec<String> = Vec::new();
+    let mut refs: Vec<String> = queried.into_iter().filter(|n| names.contains(n)).collect();
     for e in side_table_exprs(ast) {
         top_refs_among(ast, &Stmt::Expr(e), &names, &rebound, &mut refs);
     }
@@ -116,6 +125,50 @@ fn side_table_exprs(ast: &Ast) -> Vec<ExprId> {
         .copied()
         .chain(ast.class_computed_static_fields.iter().map(|r| r.2))
         .collect()
+}
+
+/// The names the program's type queries read: `typeof a.b`, spelled
+/// `__typeof(a.b)` in an annotation, reads `a`.
+fn queried(ast: &mut Ast) -> HashSet<String> {
+    let q = Queried(RefCell::new(HashSet::new()));
+    let mut stmts = std::mem::take(&mut ast.stmts);
+    rewrite_anns(ast, &mut stmts, 0, &q);
+    ast.stmts = stmts;
+    let lists = (ast.call_type_args.values()).chain(ast.class_parent_type_args.values());
+    for a in lists.flatten() {
+        q.rewrite(a);
+    }
+    for a in ast.decl_type_params.anns_mut() {
+        q.rewrite(a);
+    }
+    // a declared list's defaults are filled into the annotations that
+    // omit them, and its constraints are read, after this sweep
+    let tparams = &ast.decl_type_params;
+    let lists = (tparams.types.values().flatten()).chain(tparams.classes.values());
+    for p in lists.flatten() {
+        for a in p.default.iter().chain(&p.constraint) {
+            q.rewrite(a);
+        }
+    }
+    q.0.into_inner()
+}
+
+/// A read-only annotation walk collecting [`queried`] names.
+struct Queried(RefCell<HashSet<String>>);
+
+impl AnnRewrite for Queried {
+    fn skips(&self, _type_params: &[String]) -> bool {
+        false
+    }
+
+    fn rewrite(&self, ann: &str) -> Option<String> {
+        for (i, _) in ann.match_indices(TYPE_QUERY) {
+            let path = &ann[i + TYPE_QUERY.len()..];
+            let end = path.find(['.', ')']).unwrap_or(path.len());
+            self.0.borrow_mut().insert(path[..end].to_string());
+        }
+        None
+    }
 }
 
 fn decl_name(s: &Stmt) -> Option<&str> {
@@ -209,13 +262,19 @@ fn namespace_of(ast: &Ast, name: &str, init: ExprId, builtin_decls: &HashSet<Str
 }
 
 /// The function and the binding of `<function>.<property> = <binding>`.
+/// A store into a function's `name` / `length` (non-writable) or
+/// `caller` / `arguments` (non-writable or a throwing accessor) throws
+/// in module code, so it is no store this sweep may drop.
 fn store(ast: &Ast, e: ExprId) -> Option<(&str, &str)> {
     let Expr::Assign { target, value } = ast.get_expr(e) else {
         return None;
     };
-    let Expr::Member { obj, .. } = ast.get_expr(*target) else {
+    let Expr::Member { obj, name } = ast.get_expr(*target) else {
         return None;
     };
+    if matches!(name.as_str(), "name" | "length" | "caller" | "arguments") {
+        return None;
+    }
     match (ast.get_expr(*obj), ast.get_expr(*value)) {
         (Expr::Ident(owner), Expr::Ident(v)) => Some((owner, v)),
         _ => None,
@@ -325,6 +384,19 @@ mod tests {
         for name in ["parseArgs", "callbackify", "isDate"] {
             assert!(has(&kept, name), "{name}: {kept:?}");
         }
+    }
+
+    #[test]
+    fn a_type_query_keeps_what_it_names() {
+        let src = "import { format } from \"node:util\";\n\
+                   import { strictEqual } from \"node:assert\";\n\
+                   let f: typeof format | null = null;\n\
+                   const g = (x: typeof strictEqual) => 1;\nconsole.log(f, g);\n";
+        let kept = linked("query", "", src);
+        for name in ["format", "strictEqual"] {
+            assert!(has(&kept, name), "{name}: {kept:?}");
+        }
+        assert!(!has(&kept, "deepEqual"), "{kept:?}");
     }
 
     #[test]
