@@ -64,6 +64,31 @@ pub(crate) unsafe fn proto_chain_expando_owns(tag: i64, key: *const c_void) -> b
     false
 }
 
+/// [`proto_chain_expando_owns`] for a key that is an interned method
+/// name, minting nothing: a singleton nothing has minted, or a dynamic
+/// object one whose entries nothing has written since its mint, holds
+/// only what the mint installed (`__proto__`, `caller`, `arguments`,
+/// `length` and symbol keys), none of which is a method name, so
+/// `"get" in []` stays off the `Array.prototype` mint.
+///
+/// # Safety
+/// `key` is a live Str cell.
+pub(crate) unsafe fn expando_owns_method(tag: i64, key: *const c_void) -> bool {
+    let mut t = tag;
+    while t >= 0 {
+        let proto = unsafe { torajs_rc::builtin_proto::__torajs_peek_builtin_prototype(t) };
+        if !proto.is_null()
+            && (unsafe { proto_dict(proto) } != proto
+                || torajs_rc::builtin_proto::__torajs_singleton_touched(t) != 0)
+            && unsafe { level_expando_owns(t, key) }
+        {
+            return true;
+        }
+        t = torajs_rc::builtin_proto::proto_parent_tag(t);
+    }
+    false
+}
+
 /// [`proto_chain_expando_owns`] from %Object.prototype%, the chain's
 /// root, without minting it: a singleton nothing has minted holds only
 /// what its mint would install, the Annex B `__proto__` accessor, so

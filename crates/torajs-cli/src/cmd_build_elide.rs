@@ -149,9 +149,9 @@
 //!
 //! Every feeder lives in the guard member (or IS the guard symbol)
 //! and is reached from any other crate through an extern symbol, so
-//! a kept verdict is conservative and an assumed one is exact. Same
-//! family as r498's argv-init judgment: evidence is reloc
-//! reachability, the runtime is never asked to check at run time.
+//! a kept verdict is conservative and an assumed one is exact. The
+//! evidence is reloc reachability; the runtime is never asked to
+//! check at run time.
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::{CallTarget, RelocKind};
@@ -159,13 +159,11 @@ use torajs_core::ssa::Module;
 use torajs_link::format::{names_macho, respell_all, respell_macho};
 use torajs_link::link_config::{CallReplacement, ElidableSite, Guard, GuardedStub, SiteShape};
 
+use crate::cmd_build_glue::Glue;
 use crate::cmd_build_synthesize::USER_MAIN_SYM;
 
 mod symbol_stubs;
 use symbol_stubs::{SYMBOL_STUBS, ZERO_STUBS};
-
-/// `ret` (x30).
-const RET: u32 = 0xD65F_03C0;
 
 /// What feeds a drain: a member (by prefix, less its entry points
 /// that cannot feed it) or the one symbol that can, in Mach-O's spelling.
@@ -255,7 +253,9 @@ fn adapter_mint_sites(p: &str, funcs: &[CompiledFunction]) -> Vec<ElidableSite> 
         .filter(|f| !f.bytes.is_empty())
         .flat_map(|f| {
             f.relocs.iter().filter_map(|r| {
-                let RelocKind::Page21 { target_sym } = &r.kind else {
+                // an address-of's one reloc: the adrp's on aarch64, the lea's on x86-64
+                let (RelocKind::Page21 { target_sym } | RelocKind::Pc32 { target_sym }) = &r.kind
+                else {
                     return None;
                 };
                 target_sym
@@ -276,11 +276,11 @@ fn adapter_mint_sites(p: &str, funcs: &[CompiledFunction]) -> Vec<ElidableSite> 
 /// The stubs every `tr build` offers the link judgment: the weak
 /// hook (`ret`, member-guarded on `torajs_weak-` ignoring itself)
 /// and the symbol-guarded exotic slow paths.
-pub(crate) fn guarded_stubs(p: &str) -> Vec<GuardedStub> {
+pub(crate) fn guarded_stubs<I: Glue>(p: &str) -> Vec<GuardedStub> {
     let weak_hook = "___torajs_weakref_target_dying";
     let mut out = vec![GuardedStub {
         sym: respell_macho(p, weak_hook),
-        bytes: RET.to_le_bytes().to_vec(),
+        bytes: I::RETURN.to_vec(),
         relocs: Vec::new(),
         guard: guard(p, "torajs_weak-", &[weak_hook]),
     }];
@@ -293,7 +293,7 @@ pub(crate) fn guarded_stubs(p: &str) -> Vec<GuardedStub> {
     };
     out.extend(SYMBOL_STUBS.iter().map(|(sym, writers, fam_id)| {
         let ptr = PTR_RETURNING.contains(sym);
-        let (bytes, relocs) = crate::cmd_build_dispatch_stubs::reject_stub_in(p, *fam_id, ptr);
+        let (bytes, relocs) = crate::cmd_build_dispatch_stubs::reject_stub_in::<I>(p, *fam_id, ptr);
         GuardedStub {
             sym: respell_macho(p, sym),
             bytes,
@@ -303,7 +303,7 @@ pub(crate) fn guarded_stubs(p: &str) -> Vec<GuardedStub> {
     }));
     out.extend(ZERO_STUBS.iter().map(|(sym, entries)| GuardedStub {
         sym: respell_macho(p, sym),
-        bytes: torajs_link::isa_arm64::ANSWER_ZERO_STUB.to_vec(),
+        bytes: I::ANSWER_ZERO.to_vec(),
         relocs: Vec::new(),
         guard: guard_of(sym, entries),
     }));
@@ -342,7 +342,11 @@ const PTR_RETURNING: [&str; 2] = [
 mod tests {
     use super::*;
     use torajs_codegen::frame::FrameLayout;
+    use torajs_codegen::isa::Arm64;
     use torajs_codegen::reloc::Reloc;
+
+    /// `ret` (x30).
+    const RET: u32 = 0xD65F_03C0;
 
     fn f(name: &str, callees: &[&str]) -> CompiledFunction {
         CompiledFunction {
@@ -468,6 +472,30 @@ mod tests {
     }
 
     #[test]
+    fn an_x86_64_adapter_mint_is_its_lea_field() {
+        let mut helper = f("helper", &[]);
+        helper.bytes = vec![0; 14];
+        helper.relocs = [(3, "__torajs_boxed_3"), (10, "__torajs_fn_3")]
+            .map(|(byte_offset, sym)| Reloc {
+                byte_offset,
+                kind: RelocKind::Pc32 {
+                    target_sym: sym.into(),
+                },
+            })
+            .into();
+        let sites = collect_elidable_sites("", &[helper]);
+        assert_eq!(sites.len(), 1);
+        let SiteShape::FnAddr {
+            addr_offset,
+            ref target,
+        } = sites[0].shape
+        else {
+            panic!("mint is a fn-addr site");
+        };
+        assert_eq!((addr_offset, target.as_str()), (3, "__torajs_boxed_3"));
+    }
+
+    #[test]
     fn an_elf_link_reads_every_name_in_its_own_spelling() {
         let funcs = [f(
             USER_MAIN_SYM,
@@ -487,8 +515,8 @@ mod tests {
             ],
             "a Mach-O spelled call is no ELF drain"
         );
-        let stubs = guarded_stubs("");
-        assert_eq!(stubs.len(), guarded_stubs("_").len());
+        let stubs = guarded_stubs::<Arm64>("");
+        assert_eq!(stubs.len(), guarded_stubs::<Arm64>("_").len());
         assert_eq!(stubs[0].sym, "__torajs_weakref_target_dying");
         let Guard::Member { ignore, .. } = &stubs[0].guard else {
             panic!("weak hook is member-guarded");
@@ -507,7 +535,7 @@ mod tests {
 
     #[test]
     fn weak_hook_stub_ignores_only_itself() {
-        let stubs = guarded_stubs("_");
+        let stubs = guarded_stubs::<Arm64>("_");
         assert_eq!(stubs[0].sym, "___torajs_weakref_target_dying");
         assert_eq!(stubs[0].bytes, RET.to_le_bytes());
         assert!(stubs[0].relocs.is_empty());
@@ -520,9 +548,22 @@ mod tests {
 
     #[test]
     fn exotic_slow_path_stubs_are_symbol_guarded_loud_rejects() {
-        let stubs = guarded_stubs("_");
-        assert_eq!(stubs.len(), 23);
-        let result_thenable = &stubs[22];
+        let stubs = guarded_stubs::<Arm64>("_");
+        assert_eq!(stubs.len(), 24);
+        let proxy_define = &stubs[22];
+        assert_eq!(
+            proxy_define.sym,
+            "___torajs_dynobj_define_from_desc_forward"
+        );
+        assert_eq!(
+            proxy_define.guard.to_string(),
+            "syms:___torajs_proxy_create|___torajs_proxy_revocable"
+        );
+        assert_eq!(
+            &proxy_define.bytes[..4],
+            &(0xD280_0000u32 | (66 << 5) | 7).to_le_bytes()
+        );
+        let result_thenable = &stubs[23];
         assert_eq!(
             result_thenable.sym,
             "___torajs_combinator_result_thenable_slow"

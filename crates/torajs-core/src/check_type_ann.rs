@@ -11,10 +11,15 @@ pub(crate) mod generic_fn;
 pub(crate) use generic_fn::resolve_type_ann_open;
 mod literal;
 mod markers;
+mod nullish_marker;
 pub(crate) use dict::{ann_text, check_dict_sites, unknown_type};
 pub(crate) use generic::{expand_instantiation_full, grows_from};
 pub(crate) use literal::{literal_marker, precise_decl_fields, widen_literal_types};
-pub(crate) use markers::{split_top_pipe, strip_nullable};
+pub(crate) use markers::split_top_pipe;
+pub(crate) use nullish_marker::{
+    Nullish, add_nullish, contains_nullish_marker, is_nullish_marker, nullish_inner, nullish_key,
+    nullish_marker, optional_ann, retag_opening, spell_nullish, strip_nullish,
+};
 use std::collections::HashMap;
 
 use crate::check::{GenericAliasMap, Type};
@@ -74,7 +79,7 @@ fn resolve_type_ann_inner(
         return resolve_type_ann_inner(rest, aliases, type_params, generic_aliases, in_flight)
             .map(|inner| Type::Array(Box::new(inner)));
     }
-    // Nullable wrapper produced by the parser when it sees `T | null`.
+    // A nullish marker (`__null(T)` / `__undef(T)` / `__nullish(T)`).
     //
     // `any` absorbs it. TypeScript folds a union with `any` into `any`
     // — checked against the tsc in this repo under `--strict`: for
@@ -89,16 +94,15 @@ fn resolve_type_ann_inner(
     // / `r[0]` were REFUSED — the any lane, which exists precisely so
     // that an unknown shape still compiles, was unreachable through
     // this spelling.
-    if let Some(rest) = name.strip_prefix("__nullable(")
-        && let Some(inner) = rest.strip_suffix(')')
-    {
+    if let Some(((n, _), inner)) = nullish_marker(name).zip(nullish_inner(name)) {
         return resolve_type_ann_inner(inner, aliases, type_params, generic_aliases, in_flight)
             .map(|t| match t {
                 Type::Any => Type::Any,
-                // a union (or a nullable alias) absorbs the nullish
-                // pair itself: one canonical spelling per value set
-                t @ (Type::Union(_) | Type::Nullable(_)) => Type::union_of([t, Type::Null]),
-                other => Type::Nullable(Box::new(other)),
+                // a union (or a nullable alias, or the `never` of a bare
+                // `null | undefined`) absorbs the nullish members
+                // itself: one canonical spelling per value set
+                t @ (Type::Union(_) | Type::Nullable(..) | Type::Never) => n.union_with(t),
+                other => Type::Nullable(Box::new(other), n),
             });
     }
     if name == "null" {
@@ -288,7 +292,7 @@ pub(crate) fn str_or_arr_ann(
 fn struct_shaped(t: &Type) -> bool {
     match t {
         Type::Struct(_) | Type::ClassRef(_) => true,
-        Type::Nullable(inner) | Type::Array(inner) => struct_shaped(inner),
+        Type::Nullable(inner, _) | Type::Array(inner) => struct_shaped(inner),
         _ => false,
     }
 }

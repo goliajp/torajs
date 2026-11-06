@@ -14,7 +14,7 @@ mod class_row;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::ast::{Ast, Param, Stmt};
-use class_row::{Fit, class_row};
+use class_row::{Fit, class_row, drop_unfit_lines};
 
 pub(super) struct Member {
     pub key: String,
@@ -254,27 +254,6 @@ fn members_of(
         });
     }
     Some(out)
-}
-
-/// A row is filled per class, but a subclass instance stands wherever
-/// its ancestor does: a class with a descendant that has no row of its
-/// own is no witness either.
-fn drop_unfit_lines(ast: &Ast, rows: &mut BTreeMap<String, Row>) {
-    let unfit: Vec<&String> = ast
-        .class_parents
-        .keys()
-        .filter(|c| !rows.contains_key(c.as_str()))
-        .collect();
-    for c in unfit {
-        let mut cur = ast.class_parents.get(c).cloned().flatten();
-        let mut hops = ast.class_parents.len();
-        while let Some(p) = cur {
-            rows.remove(&p);
-            let Some(h) = hops.checked_sub(1) else { break };
-            hops = h;
-            cur = ast.class_parents.get(&p).cloned().flatten();
-        }
-    }
 }
 
 /// The classes that lay the interface's members out first and in

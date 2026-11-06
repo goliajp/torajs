@@ -38,6 +38,7 @@ pub(super) fn build_iterator_method_trio(
     has_try_regions: bool,
     has_finally_ret: bool,
     is_async_gen: bool,
+    sync_delegates: bool,
 ) -> (ClassMethod, ClassMethod, ClassMethod) {
     let next_name = if is_async_gen {
         crate::ast::desugar_generators_async::MACHINE_NEXT
@@ -59,7 +60,7 @@ pub(super) fn build_iterator_method_trio(
         (yield_ty, sent_ty),
         step_ann,
         has_finally_ret,
-        is_async_gen,
+        is_async_gen || sync_delegates,
         next_name,
     );
     let throw_method = crate::ast::desugar_generators_methods::build_throw_method(
@@ -67,6 +68,7 @@ pub(super) fn build_iterator_method_trio(
         sent_ty,
         step_ann,
         has_try_regions,
+        sync_delegates,
         next_name,
     );
     (next_method, return_method, throw_method)

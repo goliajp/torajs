@@ -6,7 +6,7 @@ use torajs_codegen::frame::FrameLayout;
 
 use crate::dead_strip_elide::{ElidableSite, GuardedStub};
 use crate::dead_strip_elide_columns::{Columns, without_columns};
-use crate::dead_strip_elide_patch::{ShapePatcher, patch_site, site_drops_user_ref};
+use crate::dead_strip_elide_patch::{ShapePatcher, site_drops_user_ref, site_fns};
 use crate::link_config::{LinkConfig, UserClassLayoutEntry, UserFnNameEntry, UserVtableEntry};
 use crate::user_dead_strip;
 
@@ -67,14 +67,17 @@ pub(crate) struct Working {
     /// indices into `funcs` whose code or relocs differ from the
     /// caller's list
     changed: Vec<usize>,
+    /// per elidable site, the index into `funcs` of the fn it sits in
+    site_fns: Vec<usize>,
 }
 
 impl Working {
-    pub(crate) fn new(cfg: &ElideInput<'_>) -> Self {
-        Working {
+    pub(crate) fn new(cfg: &ElideInput<'_>) -> Result<Self, String> {
+        Ok(Working {
             funcs: cfg.funcs.to_vec(),
             changed: Vec::new(),
-        }
+            site_fns: site_fns(cfg.funcs, cfg.elidable_sites)?,
+        })
     }
 
     /// `funcs` with the chosen shapes assumed: elided sites patched
@@ -99,10 +102,12 @@ impl Working {
             funcs[i].relocs.clone_from(&cfg.funcs[i].relocs);
         }
         let mut user_ref_dropped = false;
-        for (site, &e) in cfg.elidable_sites.iter().zip(elided) {
+        let sites = cfg.elidable_sites.iter().zip(&self.site_fns);
+        for ((site, &i), &e) in sites.zip(elided) {
             if e {
-                user_ref_dropped |= site_drops_user_ref(funcs, site);
-                self.changed.push(patch_site(funcs, site, cfg.patch)?);
+                user_ref_dropped |= site_drops_user_ref(&funcs[i], site);
+                (cfg.patch)(&mut funcs[i], &site.shape)?;
+                self.changed.push(i);
             }
         }
         let class_layouts = dropped

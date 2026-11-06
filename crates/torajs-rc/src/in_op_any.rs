@@ -84,6 +84,14 @@ unsafe extern "C" {
     // accessor halves) for a `Tag::Obj` receiver, the chain link
     // between the instance's own face and the Object root.
     fn __torajs_struct_proto_member_has(ptr: *const c_void, key: *const c_void) -> i64;
+    // torajs-meta — a `Tag::Obj` receiver's [[Prototype]] as a
+    // borrowed AnyValue, 0 for a shape with no registered class (and
+    // for a class whose registration the link judgment assumed away;
+    // the member table above still answers its methods then).
+    fn __torajs_obj_chain_proto(cell: *const c_void) -> u64;
+    // torajs-structmeta — what a class tag's layout row says its
+    // instances can inherit (`PROTO_FACE_*`).
+    fn __torajs_struct_row_proto_face(class_tag: u32) -> u32;
     // torajs-anyvalue — the buffer family's name-level prototype
     // face (accessor names + interned methods; never a getter call).
     fn __torajs_buffer_family_proto_key(recv: *const c_void, tag: i64, key: *const c_void) -> i64;
@@ -118,6 +126,11 @@ const ANY_TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 // (mirror of `torajs-anyvalue::member_get_own::
 // DYNOBJ_HDR_FLAG_NULL_PROTO`; header flags half-word at offset 6).
 const DYNOBJ_HDR_FLAG_NULL_PROTO: u16 = torajs_abi::dynobj::DYNOBJ_HDR_FLAG_NULL_PROTO;
+// DynObj header-flags bit: a [[Prototype]] link entry was written.
+const DYNOBJ_HDR_FLAG_PROTO_LINK: u16 = torajs_abi::dynobj::DYNOBJ_HDR_FLAG_PROTO_LINK;
+// Mirror of `torajs_structmeta::PROTO_FACE_ANON`: an object literal's
+// shape, with no class prototype between it and the Object root.
+const PROTO_FACE_ANON: u32 = 1;
 
 // `torajs_rc::Tag` numeric values (stable ABI per assert_eq! suite
 // in `lib.rs`):
@@ -377,11 +390,24 @@ pub unsafe extern "C" fn __torajs_in_op_any_str(v: i64, key: *const u8) -> bool 
     // Class-prototype link — a struct receiver's methods / accessor
     // halves live on its class prototype, not on the instance
     // (`hasOwnProperty` answers false, `in` answers true), one hop
-    // before the Object root.
+    // before the Object root. An object literal's shape has no class
+    // prototype, which its layout row answers in one read.
     if type_tag == crate::Tag::Obj as u16
-        && (unsafe { __torajs_struct_proto_member_has(ptr, key as *const c_void) }) != 0
+        && unsafe { __torajs_struct_row_proto_face(*(ptr.cast::<u8>().add(8).cast::<u32>())) }
+            != PROTO_FACE_ANON
     {
-        return true;
+        if (unsafe { __torajs_struct_proto_member_has(ptr, key as *const c_void) }) != 0 {
+            return true;
+        }
+        // What a program put on the class prototype object itself
+        // (`Error.prototype.x = 1`) is an entry of that object, which
+        // the member table above does not list.
+        let proto = unsafe { __torajs_obj_chain_proto(ptr) } as *mut c_void;
+        if crate::ffi::nan_box_is_cell_like(proto)
+            && let Some(found) = unsafe { class_proto_has(proto, key) }
+        {
+            return found;
+        }
     }
     // §25.1 / §23.2 / §25.3 — the buffer family has no reified
     // prototype singleton yet; its prototype face is the name-level
@@ -404,6 +430,43 @@ pub unsafe extern "C" fn __torajs_in_op_any_str(v: i64, key: *const u8) -> bool 
             (unsafe { __torajs_proto_chain_key_owned(family, key as *const c_void) }) != 0
         }
         None => false,
+    }
+}
+
+/// HasProperty of `key` from a struct's class prototype `proto` up:
+/// each user prototype object is probed once, and `None` means the walk
+/// reached the implicit root, which the struct's own family chain
+/// answers. A builtin prototype or a non-dynobj link takes the whole
+/// kernel from there.
+///
+/// # Safety
+/// `proto` is a live heap cell; `key` is a live Str cell.
+unsafe fn class_proto_has(proto: *mut c_void, key: *const u8) -> Option<bool> {
+    let mut cur = proto as *const c_void;
+    loop {
+        if unsafe { *(cur.cast::<u8>().add(4).cast::<u16>()) } != crate::Tag::DynObj as u16
+            || unsafe { crate::builtin_proto::__torajs_builtin_proto_tag_of(cur) } >= 0
+        {
+            return Some(unsafe { __torajs_in_op_any_str(cur as i64, key) });
+        }
+        if unsafe {
+            __torajs_dynobj_has(cur, key) != 0 && __torajs_dynobj_entry_is_hole(cur, key) == 0
+        } {
+            return Some(true);
+        }
+        let flags = unsafe { *(cur.cast::<u8>().add(6).cast::<u16>()) };
+        if flags & DYNOBJ_HDR_FLAG_NULL_PROTO != 0 {
+            return Some(false);
+        }
+        // a clear bit proves no link was ever written
+        if flags & DYNOBJ_HDR_FLAG_PROTO_LINK == 0 {
+            return None;
+        }
+        let parent = unsafe { __torajs_dynobj_user_proto(cur) };
+        if parent.is_null() {
+            return None;
+        }
+        cur = parent;
     }
 }
 

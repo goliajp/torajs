@@ -257,7 +257,9 @@ impl<'a> Holder<'a> {
                     && (self.fields.iter()).all(|f| fields.iter().any(|(k, _)| k.lossy() == *f));
                 (same || fields.iter().any(|(_, t)| self.classify(t).is_some())).then_some(Cat::Bad)
             }
-            Type::Nullable(x) | Type::Promise(x) | Type::MapIter(x) | Type::Rest(x) => inner_bad(x),
+            Type::Nullable(x, _) | Type::Promise(x) | Type::MapIter(x) | Type::Rest(x) => {
+                inner_bad(x)
+            }
             Type::Map(a, b) | Type::Dict(a, b) => inner_bad(a).or_else(|| inner_bad(b)),
             Type::Union(v) => v.iter().find_map(inner_bad),
             Type::Function(ps, r) => ps.iter().find_map(inner_bad).or_else(|| inner_bad(r)),

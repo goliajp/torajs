@@ -202,8 +202,8 @@ impl<'a> Parser<'a> {
     /// ```
     ///
     /// and yields back `Ident(__yx_<n>)`. The element name is
-    /// registered in `yieldstar_done_targets`, so the F1 manual
-    /// protocol (desugar_generators_forof) writes `__step.value` into
+    /// registered in `yieldstar_done_targets`, so the delegation
+    /// protocol (desugar_generators_yieldstar) writes `__step.value` into
     /// the temp on the done step instead of dropping it — that final
     /// value IS the yield* expression's value. The `__yx_` prefix
     /// keeps the temp inside the eval-order guard's and the
@@ -237,13 +237,10 @@ impl<'a> Parser<'a> {
     /// F2 (RFC 20260728-gen-forof-yieldstar) — generic `yield* e`
     /// delegation (§27.5.3.2 next-drive): desugars to
     /// `for (const __ysv_N of e) { yield __ysv_N }`; the generator
-    /// prep's F1 pass turns that into the manual iterator protocol.
-    /// In an async generator (F3) the ForOf carries `is_await`, so
-    /// the F1 rewrite drives it with the §14.7.5.6 await taps
-    /// (§27.5.3.2 with generatorKind=async — steps 6.a.viii/7.a).
-    /// Residual (registered): received `throw()` / `return()`
-    /// forwarding to the inner iterator (spec steps 7.b/7.c) and the
-    /// done-completion value.
+    /// prep's F1 pass turns that into the delegation protocol
+    /// (`desugar_generators_yieldstar`: next / throw / return
+    /// forwarding, §27.5.3.2 step 7). In an async generator (F3) the
+    /// ForOf carries `is_await`, and the protocol awaits each step.
     fn emit_yieldstar_generic(&mut self, src: ExprId) -> Stmt {
         let id = self.mint_desugar_id();
         let v_name = format!("__ysv_{id}");

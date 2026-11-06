@@ -16,7 +16,7 @@
 use core::ffi::c_void;
 
 pub(crate) mod exotic;
-mod named_cell;
+pub(crate) mod named_cell;
 
 unsafe extern "C" {
     /// torajs-rc — the cell's FROZEN header bit.

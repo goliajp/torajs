@@ -223,8 +223,7 @@ impl<'a> Parser<'a> {
         }
         // V3-18 wedge — optional field `field?: T` in a `type X = {...}`
         // declaration. Same modeling as the inline-obj path: optional
-        // promotes T → __nullable(T) since we don't carry a separate
-        // Type::Undefined for absent-vs-null.
+        // promotes T → __undef(T), the spelling of `T | undefined`.
         let optional = matches!(self.peek(), Token::Question);
         if optional {
             self.pos += 1;
@@ -235,7 +234,8 @@ impl<'a> Parser<'a> {
         // the method's fn type
         if optional && matches!(self.peek(), Token::LParen | Token::Lt) {
             let ann = self.with_fn_type_params(Self::parse_method_shape_ann)?;
-            return Ok((PropKey::from(name), format!("__nullable({ann})")));
+            let ann = crate::check_type_ann::optional_ann(ann, true);
+            return Ok((PropKey::from(name), ann));
         }
         match self.peek() {
             Token::Colon => self.pos += 1,
@@ -247,13 +247,11 @@ impl<'a> Parser<'a> {
             }
         }
         let ty_raw = self.parse_type_ann()?;
-        let ty = if optional && !ty_raw.starts_with("__nullable(") {
+        if optional && !crate::check_type_ann::is_nullish_marker(&ty_raw) {
             let at = (owner.to_string(), PropKey::from(name.as_str()));
             self.ast.optional_members.plain.insert(at);
-            format!("__nullable({ty_raw})")
-        } else {
-            ty_raw
-        };
+        }
+        let ty = crate::check_type_ann::optional_ann(ty_raw, optional);
         Ok((PropKey::from(name), ty))
     }
 }

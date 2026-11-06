@@ -309,7 +309,7 @@ mod tests {
     use crate::macho::read::archive::{
         AR_HEADER_SIZE, AR_MAGIC, build_archive_index, parse_archive,
     };
-    use torajs_codegen::isa::{Arm64, Complete};
+    use torajs_codegen::isa::Arm64;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
         ValueInfo,

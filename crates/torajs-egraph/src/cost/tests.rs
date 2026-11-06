@@ -5,6 +5,8 @@ const T: TargetFacts = TargetFacts {
     pin_scalars: 0,
     fp_default_nan: false,
     jscvt: false,
+    vectors: false,
+    pins: false,
 };
 
 #[test]

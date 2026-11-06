@@ -101,7 +101,7 @@ fn lower_inner(ctx: &mut LowerCtx<'_>, eid: ExprId, lhs: ExprId, rhs: ExprId) ->
     let compound_store = matches!(ctx.ast.get_expr(rhs), crate::ast::Expr::Assign { .. })
         && matches!(
             ctx.expr_types.get(&rhs),
-            Some(check_mod::Type::Nullable(n)) if **n == check_mod::Type::Number
+            Some(check_mod::Type::Nullable(n, _)) if **n == check_mod::Type::Number
         );
     if lhs_ty == Type::F64
         && crate::ssa_lower_undef_f64_source::is_undef_f64_source(ctx, lhs)
@@ -167,7 +167,7 @@ fn lower_inner(ctx: &mut LowerCtx<'_>, eid: ExprId, lhs: ExprId, rhs: ExprId) ->
 fn is_non_nullable(check_ty: &Option<check_mod::Type>) -> bool {
     !matches!(
         check_ty,
-        Some(check_mod::Type::Nullable(_))
+        Some(check_mod::Type::Nullable(_, _))
             | Some(check_mod::Type::Null)
             | Some(check_mod::Type::Undefined)
             | Some(check_mod::Type::Any)

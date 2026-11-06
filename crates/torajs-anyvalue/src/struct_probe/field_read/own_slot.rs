@@ -10,6 +10,7 @@ use super::*;
 ///
 /// # Safety
 /// `ptr` is a live `Tag::Obj` heap pointer.
+#[inline]
 pub(crate) unsafe fn struct_heap_slot_cell(ptr: *mut c_void, name: &[u8]) -> Option<*mut c_void> {
     let (type_tag, raw, _) = unsafe { struct_field_raw(ptr, name) }?;
     (type_tag >= 4 && raw != 0).then_some(raw as *mut c_void)

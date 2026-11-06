@@ -30,6 +30,9 @@ pub struct Report {
     pub toolchain: Toolchain,
     /// What the comparator artifact cache did this run; `None` when off.
     pub artifact_cache: Option<crate::artifact_cache::CacheRecord>,
+    /// How runner programs were started (`runner::LAUNCH`); absent in
+    /// files written while comparators were spawned by bare name.
+    pub launch: &'static str,
     pub rows: Vec<RunOutcome>,
 }
 
@@ -97,6 +100,7 @@ impl Report {
             calibration: Vec::new(),
             toolchain: Toolchain::read(bench_dir.parent().context("bench_dir has no parent")?),
             artifact_cache: None,
+            launch: crate::runner::LAUNCH,
             rows: Vec::new(),
         })
     }

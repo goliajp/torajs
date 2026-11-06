@@ -38,7 +38,7 @@ pub(crate) fn missing(params: &[Type], supplied: usize) -> Option<usize> {
     // error (recorded residual).
     let trailing_all_padable = params[supplied..].iter().all(|t| {
         matches!(t, Type::Any)
-            || matches!(t, Type::Nullable(inner) if matches!(
+            || matches!(t, Type::Nullable(inner, _) if matches!(
                 inner.as_ref(),
                 Type::Number
                     | Type::Boolean

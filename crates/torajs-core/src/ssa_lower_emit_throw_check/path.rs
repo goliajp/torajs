@@ -53,10 +53,10 @@ impl LowerCtx<'_> {
                 self.f.set_term(throw_blk, Terminator::Br(catch.blk));
             }
         } else if self.is_main_fn && !self.suspend_body {
-            // the throw escaped every user frame: an uncaught exception
-            // reports the pending throw to stderr and exits 1
-            // (__torajs_uncaught_exit), where returning the sentinel 0
-            // would exit clean
+            // the throw escaped every user frame: what this site owns
+            // drops here, then __torajs_uncaught_end runs the queued
+            // jobs and reports the throw, exiting 1, where returning
+            // the sentinel 0 would exit clean
             self.cur_block = throw_blk;
             if let Some((op, ty)) = owned {
                 self.emit_drop_value(op, ty);
@@ -66,9 +66,8 @@ impl LowerCtx<'_> {
             }
             // §7.4.9: every for-of the throw leaves closes on its way out
             crate::ssa_lower_for_of_teardown::emit_closes_from(self, 0, true);
+            crate::ssa_lower_main_exit::emit_uncaught_process_end(self);
             crate::ssa_lower_main_exit::emit_uncaught_end(self);
-            crate::ssa_lower_teardown::emit_local_drops(self);
-            crate::ssa_lower_main_exit::emit_uncaught_exit(self);
         } else {
             self.cur_block = throw_blk;
             if let Some((op, ty)) = owned {

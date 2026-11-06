@@ -457,6 +457,7 @@ dependencies = [
  "torajs-rtlinked-macro",
  "torajs-runtime-image",
  "torajs-target",
+ "torajs-x86",
 ]
 
 [[package]]

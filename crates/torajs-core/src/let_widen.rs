@@ -174,7 +174,7 @@ impl Walker<'_> {
         // any kind; marking it would only ask the checker for another run
         let open = ann.is_some_and(|a| matches!(a.trim(), "any" | "unknown"));
         let binding = if let Some(a) = ann.filter(|_| mutable && !open) {
-            let a = crate::check_type_ann::strip_nullable(a).trim();
+            let a = crate::check_type_ann::strip_nullish(a).trim();
             let scalar = matches!(a, "number" | "string" | "boolean");
             Binding::Annotated { init, scalar }
         } else if open {

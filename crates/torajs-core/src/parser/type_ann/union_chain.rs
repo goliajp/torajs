@@ -9,12 +9,13 @@
 //! The spelling is canonical: members are flattened, deduplicated and
 //! sorted, so `string | number` and `number | string` are the same
 //! annotation (annotations compare as strings everywhere downstream).
-//! The nullish members fold into the `__nullable(..)` wrapper the
-//! `T | null` shape has always used, `any` / `unknown` absorb the
-//! whole union, and a single remaining member is that member.
+//! The nullish members fold into one wrapper that says which of them
+//! the union admits (`__null(..)`, `__undef(..)` or `__nullish(..)`),
+//! `any` / `unknown` absorb the whole union, and a single remaining
+//! member is that member.
 
 use super::*;
-use crate::check_type_ann::split_top_pipe;
+use crate::check_type_ann::{Nullish, nullish_marker, spell_nullish, split_top_pipe};
 
 impl Parser<'_> {
     /// A trailing `| member` chain after an already-read member.
@@ -80,15 +81,15 @@ pub(crate) fn union_combine(parts: &[&str]) -> String {
 #[derive(Default)]
 struct UnionAcc {
     members: Vec<String>,
-    first_nullish: Option<&'static str>,
+    nullish: Option<Nullish>,
     top: Option<&'static str>,
 }
 
 impl UnionAcc {
     fn add(&mut self, ann: &str) {
         match ann {
-            "null" => self.nullish("null"),
-            "undefined" => self.nullish("undefined"),
+            "null" => self.nullish(Nullish::Null),
+            "undefined" => self.nullish(Nullish::Undefined),
             "any" => self.top = Some("any"),
             "unknown" => {
                 if self.top.is_none() {
@@ -96,9 +97,12 @@ impl UnionAcc {
                 }
             }
             _ => {
-                if let Some(inner) = marker_inner(ann, "__nullable(") {
-                    self.nullish("undefined");
-                    self.add(inner);
+                if let Some((n, inner)) = nullish_inner(ann) {
+                    self.nullish(n);
+                    // `__nullish(never)` is the pair alone
+                    if inner != "never" {
+                        self.add(inner);
+                    }
                 } else if let Some(inner) = marker_inner(ann, "__union(") {
                     for m in split_top_pipe(inner) {
                         self.add(m);
@@ -110,10 +114,8 @@ impl UnionAcc {
         }
     }
 
-    fn nullish(&mut self, name: &'static str) {
-        if self.first_nullish.is_none() {
-            self.first_nullish = Some(name);
-        }
+    fn nullish(&mut self, n: Nullish) {
+        self.nullish = Some(self.nullish.map_or(n, |m| m.join(n)));
     }
 
     fn finish(mut self) -> String {
@@ -123,22 +125,30 @@ impl UnionAcc {
         self.members.sort();
         let core = match self.members.len() {
             0 => {
-                // only nullish members: `null | undefined` keeps the
-                // spelling the two-member form always produced
-                return match self.first_nullish {
-                    Some(n) => format!("__nullable({n})"),
+                // only nullish members: the pair is `__nullish(never)`,
+                // a single one repeated keeps its own name inside
+                return match self.nullish {
+                    Some(Nullish::Both) => spell_nullish(Nullish::Both, "never"),
+                    Some(n @ Nullish::Null) => spell_nullish(n, "null"),
+                    Some(n @ Nullish::Undefined) => spell_nullish(n, "undefined"),
                     None => "never".to_string(),
                 };
             }
             1 => self.members.pop().expect("one member"),
             _ => format!("__union({})", self.members.join("|")),
         };
-        if self.first_nullish.is_some() {
-            format!("__nullable({core})")
-        } else {
-            core
+        match self.nullish {
+            Some(n) => spell_nullish(n, &core),
+            None => core,
         }
     }
+}
+
+/// Which nullish members `ann` admits and the annotation inside, when
+/// a nullish marker wraps the whole of `ann`.
+fn nullish_inner(ann: &str) -> Option<(Nullish, &str)> {
+    let (n, _) = nullish_marker(ann)?;
+    marker_inner(ann, n.marker()).map(|inner| (n, inner))
 }
 
 /// The text inside `prefix ... )` when the parenthesis that `prefix`
@@ -178,23 +188,32 @@ mod tests {
     }
 
     #[test]
-    fn nullish_members_fold_into_nullable() {
+    fn nullish_members_fold_into_one_marker() {
+        assert_eq!(union_combine(&["P", "null"]), "__null(P)");
+        assert_eq!(union_combine(&["P", "undefined"]), "__undef(P)");
+        assert_eq!(union_combine(&["P", "null", "undefined"]), "__nullish(P)");
+        assert_eq!(union_combine(&["null", "undefined"]), "__nullish(never)");
+        assert_eq!(union_combine(&["undefined", "null"]), "__nullish(never)");
+        assert_eq!(union_combine(&["Node", "__undef(Node)"]), "__undef(Node)");
         assert_eq!(
-            union_combine(&["Node", "__nullable(undefined)"]),
-            "__nullable(Node)"
+            union_combine(&["Node", "__nullish(never)"]),
+            "__nullish(Node)"
         );
-        assert_eq!(union_combine(&["null", "number"]), "__nullable(number)");
+        assert_eq!(union_combine(&["null", "number"]), "__null(number)");
         assert_eq!(
-            union_combine(&["string", "__nullable(number)"]),
-            "__nullable(__union(number|string))"
+            union_combine(&["string", "__null(number)"]),
+            "__null(__union(number|string))"
         );
-        assert_eq!(union_combine(&["null", "undefined"]), "__nullable(null)");
+        assert_eq!(
+            union_combine(&["__undef(string)", "__null(number)"]),
+            "__nullish(__union(number|string))"
+        );
     }
 
     #[test]
     fn top_types_absorb() {
         assert_eq!(union_combine(&["any", "number"]), "any");
-        assert_eq!(union_combine(&["unknown", "__nullable(number)"]), "unknown");
+        assert_eq!(union_combine(&["unknown", "__null(number)"]), "unknown");
     }
 
     #[test]
@@ -204,8 +223,8 @@ mod tests {
             "__union(__inlobj(a:number|b:string)|string)"
         );
         assert_eq!(
-            union_combine(&["__nullable(x)[]", "y"]),
-            "__union(__nullable(x)[]|y)"
+            union_combine(&["__null(x)[]", "y"]),
+            "__union(__null(x)[]|y)"
         );
     }
 }

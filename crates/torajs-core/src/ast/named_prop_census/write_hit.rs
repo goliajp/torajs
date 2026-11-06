@@ -293,7 +293,7 @@ fn value_kind(ast: &Ast, expr_types: &HashMap<ExprId, Type>, v: ExprId) -> Kind 
 fn struct_like(t: Option<&Type>) -> bool {
     match t {
         Some(Type::Struct(_) | Type::ClassRef(_)) => true,
-        Some(Type::Nullable(t)) => struct_like(Some(t)),
+        Some(Type::Nullable(t, _)) => struct_like(Some(t)),
         _ => false,
     }
 }
@@ -308,7 +308,7 @@ fn property_receiver(t: Option<&Type>) -> bool {
     match t {
         None | Some(Type::Any | Type::Struct(_) | Type::ClassRef(_) | Type::Object(_)) => true,
         Some(Type::TypeVar(_) | Type::Dict(..)) => true,
-        Some(Type::Nullable(t)) => property_receiver(Some(t)),
+        Some(Type::Nullable(t, _)) => property_receiver(Some(t)),
         Some(Type::Union(ts)) => ts.iter().any(|t| property_receiver(Some(t))),
         _ => false,
     }
@@ -326,6 +326,6 @@ fn key_may_name_field(t: Option<&Type>) -> bool {
 pub(super) fn may_hold_unspelled(t: Option<&Type>) -> bool {
     matches!(
         t,
-        None | Some(Type::Any | Type::Null | Type::Nullable(_) | Type::Union(_))
+        None | Some(Type::Any | Type::Null | Type::Nullable(_, _) | Type::Union(_))
     )
 }

@@ -67,7 +67,7 @@ pub(super) fn admits(ctx: &LowerCtx<'_>, obj: ExprId, elem_ty: Type) -> bool {
         Type::I64 | Type::F64 | Type::Bool | Type::Any => true,
         Type::Inline(_) => false,
         t if t.is_refcounted() => matches!(ctx.expr_types.get(&obj),
-            Some(CheckType::Array(e)) if !matches!(**e, CheckType::Nullable(_))),
+            Some(CheckType::Array(e)) if !matches!(**e, CheckType::Nullable(..))),
         _ => false,
     }
 }

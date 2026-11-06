@@ -1,8 +1,8 @@
 // An optional `number` member keeps an f64 slot; a value the slot has
 // no spelling for — a null, a string, an object, a boolean — written
 // through the any lane, a typed store of an any value, a literal, or a
-// `null` literal, is the member's value all the same: the typed read,
-// `??`, typeof, equality, arithmetic, `in`, JSON, spread and the
+// `null` literal cast to any, is the member's value all the same: the
+// typed read, `??`, typeof, equality, arithmetic, `in`, JSON, spread and the
 // any-lane read all see it, and a number stored afterwards replaces it.
 type Opt = { a?: number; b: number }
 
@@ -36,14 +36,14 @@ show("typed-num", p)
 p.a = undefined
 show("typed-undef", p)
 
-// a typed store of an any value, and of a null literal
+// a typed store of an any value, and of a null literal cast to any
 const v: any = null
 p.a = v
 show("typed-anynull", p)
 const w: any = "w"
 p.a = w
 show("typed-anystr", p)
-p.a = null
+p.a = null as any
 show("typed-null", p)
 
 // the literal itself

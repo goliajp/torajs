@@ -113,7 +113,7 @@ fn any_settle(ast: &Ast, t: Option<&Type>) -> bool {
         Some(Type::Struct(fields)) => fields.iter().any(|(k, _)| *k == "then"),
         Some(Type::Dict(_, v)) => !is_primitive(v),
         Some(Type::ClassRef(c)) => class_has_then(ast, c, 0),
-        Some(Type::Nullable(inner)) => any_settle(ast, Some(inner)),
+        Some(Type::Nullable(inner, _)) => any_settle(ast, Some(inner)),
         Some(Type::Union(ts)) => ts.iter().any(|t| any_settle(ast, Some(t))),
         _ => false,
     }

@@ -134,24 +134,76 @@ fn a_road_to_a_prototype_or_a_hierarchy_keeps_every_twin() {
     assert_eq!(fx.kept(), vec![false, false]);
 }
 
+/// Class P's twin `twin` boxes an instance of P, as every twin boxes
+/// its receiver; `main` makes one and boxes it when `main_boxes`.
+/// Answers the module and the twin's id.
+fn self_boxing_twin(main_boxes: bool) -> (Module, usize) {
+    let mut m = Module::default();
+    let field = |n: &str| (PropKey::from(n), Type::I64);
+    m.struct_layouts = vec![vec![field("toks"), field("pos")]];
+    let alloc = m.add_function(Function::new("__torajs_obj_alloc", Type::Any));
+    let body = |name: &str, boxes: bool| {
+        let mut f = Function::new(name, Type::Void);
+        let b = f.add_block();
+        let v = f.append_inst(b, InstKind::Call(alloc, vec![]), Type::Obj(P), None);
+        if boxes {
+            f.append_inst(b, InstKind::BoxAny(4, Operand::Value(v)), Type::Any, None);
+        }
+        f.set_term(b, Terminator::Ret(None));
+        f
+    };
+    let twin = m.add_function(body("__boxed___cmany_P__m", true));
+    m.add_function(body("main", main_boxes));
+    m.class_layouts = vec![row(&["toks", "pos"], Some(twin.0))];
+    (m, twin.0 as usize)
+}
+
+#[test]
+fn a_twin_boxing_its_own_receiver_keeps_no_row_by_itself() {
+    use crate::cmd_build_twin_rows::rows_reached;
+    let (m, twin) = self_boxing_twin(false);
+    let (kept, live) = rows_reached(&m, &[]);
+    assert_eq!(kept, vec![false]);
+    assert!(!live[twin]);
+
+    let (m, twin) = self_boxing_twin(true);
+    let (kept, live) = rows_reached(&m, &[]);
+    assert_eq!(kept, vec![true]);
+    assert!(live[twin]);
+}
+
+/// A row without field metadata (a built-in's subclass) keeps both
+/// columns though no struct escapes: the walk cannot see its
+/// instances leave, and a re-bound method face reaches its twin.
+#[test]
+fn a_row_without_field_metadata_keeps_its_twin() {
+    use crate::cmd_build_twin_rows::rows_reached;
+    let (mut m, twin) = self_boxing_twin(false);
+    m.class_layouts[0].field_metadata.clear();
+    let (kept, live) = rows_reached(&m, &[]);
+    assert_eq!(kept, vec![true]);
+    assert!(live[twin]);
+}
+
 /// A dropped row points at one loud-reject stub (fam 59, the "class
 /// method twin" TypeError) appended once; a table that drops nothing
 /// appends nothing.
 #[test]
 fn a_dropped_twin_column_points_at_the_reject_stub() {
     use crate::cmd_build_twin_rows::replacements;
+    use torajs_codegen::isa::Arm64;
     use torajs_link::format::MachO;
     let mut funcs = Vec::new();
     assert_eq!(
-        replacements::<MachO>(&[true, true], &mut funcs),
+        replacements::<MachO, Arm64>(&[true, true], &mut funcs),
         vec![None, None]
     );
     assert!(funcs.is_empty());
-    let got = replacements::<MachO>(&[true, false, false], &mut funcs);
+    let got = replacements::<MachO, Arm64>(&[true, false, false], &mut funcs);
     assert_eq!(got, vec![None, Some(0), Some(0)]);
     assert_eq!(funcs.len(), 1);
     assert_eq!(
         funcs[0].bytes,
-        crate::cmd_build_dispatch_stubs::reject_stub_body::<MachO>(59).0
+        crate::cmd_build_dispatch_stubs::reject_stub_body::<MachO, Arm64>(59).0
     );
 }

@@ -162,7 +162,7 @@ fn primitive(t: &crate::check::Type) -> bool {
         | Type::Void
         | Type::Never
         | Type::Literal(_) => true,
-        Type::Nullable(t) => primitive(t),
+        Type::Nullable(t, _) => primitive(t),
         Type::Union(ts) => ts.iter().all(primitive),
         _ => false,
     }

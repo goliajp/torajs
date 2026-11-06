@@ -67,7 +67,7 @@ pub(crate) fn try_match(
     // loud reject rather than passing a raw bit-pattern.
     if ps
         .first()
-        .is_some_and(|p| *p != **elem && *p != Type::Any && **elem != Type::Any)
+        .is_some_and(|p| !p.takes_members_of(elem) && *p != Type::Any && **elem != Type::Any)
     {
         return None;
     }

@@ -27,7 +27,7 @@ pub(crate) fn is_fn_elem(elem: &Type) -> bool {
 
 pub(super) fn strip_nullable(t: &Type) -> &Type {
     match t {
-        Type::Nullable(inner) => inner.as_ref(),
+        Type::Nullable(inner, _) => inner.as_ref(),
         other => other,
     }
 }

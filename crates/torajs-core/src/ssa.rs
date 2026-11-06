@@ -23,6 +23,7 @@ mod module_class_layouts;
 mod module_extras;
 mod module_methods;
 mod op_impls;
+pub mod reach;
 pub mod suspend;
 mod type_def;
 pub mod vec;

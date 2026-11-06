@@ -7,7 +7,7 @@ use crate::ast::Stmt;
 use std::collections::HashSet;
 
 /// `__fn(` → `__cls(` on one annotation, reaching through a
-/// `__nullable(` wrapper when there is one. `T | null` for a
+/// nullish wrapper when there is one. `T | null` for a
 /// pointer-shaped T IS that T once lowered — only `number` and
 /// `boolean` box (`ssa_lower_parse_type::nullable_inner_boxes`),
 /// everything else keeps its own repr with null as the in-band 0 — so
@@ -16,8 +16,10 @@ use std::collections::HashSet;
 pub(crate) fn retag_to_cls(ann: &mut String) {
     if let Some(rest) = ann.strip_prefix("__fn(") {
         *ann = format!("__cls({rest}");
-    } else if let Some(rest) = ann.strip_prefix("__nullable(__fn(") {
-        *ann = format!("__nullable(__cls({rest}");
+    } else if let Some((n, rest)) = crate::check_type_ann::nullish_marker(ann)
+        && let Some(rest) = rest.strip_prefix("__fn(")
+    {
+        *ann = format!("{}__cls({rest}", n.marker());
     }
 }
 

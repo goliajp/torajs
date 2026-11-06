@@ -33,6 +33,9 @@ pub(crate) fn print_usage() {
     println!(
         "                         --target <triple>: link for that target (default: the host's)"
     );
+    println!(
+        "                         --target-cpu <name>: the arm64 core (see `tr build --help`)"
+    );
     println!("                         --conditions <name>, --deny-net: as for run");
     println!("    test [path]...       build and run each test file (node:test), spec reporter");
     println!(

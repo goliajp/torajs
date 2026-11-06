@@ -115,7 +115,7 @@ pub(crate) fn holds_any(
     widened: bool,
 ) -> bool {
     let inner = match ty {
-        T::Nullable(t) => t,
+        T::Nullable(t, _) => t,
         t => t,
     };
     matches!(inner, T::Struct(_) | T::ClassRef(_) | T::Function(..))
@@ -139,7 +139,7 @@ fn held_read(
     widened: bool,
 ) -> bool {
     let Some(ann) = ann else { return false };
-    let base = crate::check_type_ann::strip_nullable(ann).trim();
+    let base = crate::check_type_ann::strip_nullish(ann).trim();
     let compiler_made = base.starts_with("__")
         && !base.starts_with("__inlobj(")
         && !crate::ast::is_fn_like_ann(base);

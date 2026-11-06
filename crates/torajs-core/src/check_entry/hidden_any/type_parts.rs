@@ -25,7 +25,7 @@ macro_rules! each_part {
     ($t:expr, $iter:ident, $r:ty, |$c:ident, $k:ident| $visit:expr) => {
         match $t {
             Type::Array(e)
-            | Type::Nullable(e)
+            | Type::Nullable(e, _)
             | Type::Rest(e)
             | Type::MapIter(e)
             | Type::Promise(e) => {
@@ -113,7 +113,7 @@ mod tests {
         let n = || Box::new(Type::Number);
         for t in [
             Type::Array(n()),
-            Type::Nullable(n()),
+            Type::Nullable(n(), crate::check::Nullish::Both),
             Type::Rest(n()),
             Type::MapIter(n()),
             Type::Promise(n()),

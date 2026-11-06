@@ -4,15 +4,16 @@
 //! Annotations are the parser's canonical encoding, not source text:
 //! `__inlobj(k:T|..)` for an object type, `__fn(P|..)->(R)` for a
 //! function type (parameter names dropped), `__union(A|B)` /
-//! `__nullable(T)` for unions, `Name<A|B>` for type arguments, `T[]`
+//! `__null(T)` / `__undef(T)` / `__nullish(T)` for unions, `Name<A|B>` for type arguments, `T[]`
 //! for arrays, and a string literal type is already widened to
 //! `string`. In that grammar a word is a type except where it is an
 //! object type's field name — the word right before a `:` — or a part
 //! of a qualified name. A union is canonical — members flattened,
-//! deduplicated, sorted, nullish ones folded into `__nullable` — and
+//! deduplicated, sorted, nullish ones folded into one nullish marker — and
 //! annotations compare as strings downstream, so a union a replacement
 //! landed in is rebuilt the way the parser builds one.
 
+use crate::check_type_ann::Nullish;
 use std::collections::HashMap;
 
 use super::scoped_type_decls::type_query::TYPE_QUERY;
@@ -47,7 +48,7 @@ pub(super) fn inline_ann_with(
 /// A rewritten annotation in the parser's canonical spelling: unions
 /// rebuilt, function-typed object fields closure-shaped.
 pub(super) fn finish_spelling(mut o: String) -> String {
-    if o.contains(UNION) || o.contains(NULLABLE) {
+    if o.contains(UNION) || crate::check_type_ann::contains_nullish_marker(&o) {
         o = canonical_unions(&o);
     }
     if o.contains(INLOBJ) {
@@ -96,13 +97,13 @@ pub(super) fn type_word_spans(ann: &str) -> impl Iterator<Item = (usize, usize)>
 }
 
 const UNION: &str = "__union(";
-const NULLABLE: &str = "__nullable(";
+const NULLISH: [Nullish; 3] = [Nullish::Null, Nullish::Undefined, Nullish::Both];
 
 /// `ann` with every union marker rebuilt by the parser's own combine.
 pub(crate) fn canonical_unions(ann: &str) -> String {
-    let at = [UNION, NULLABLE]
-        .iter()
-        .filter_map(|m| ann.find(m).map(|p| (p, *m)))
+    let at = std::iter::once(UNION)
+        .chain(NULLISH.iter().map(|n| n.marker()))
+        .filter_map(|m| ann.find(m).map(|p| (p, m)))
         .min();
     let Some((p, marker)) = at else {
         return ann.to_string();
@@ -118,7 +119,14 @@ pub(crate) fn canonical_unions(ann: &str) -> String {
         let parts: Vec<&str> = members.iter().map(String::as_str).collect();
         crate::parser::union_combine(&parts)
     } else {
-        crate::parser::union_combine(&[canonical_unions(inner).as_str(), "undefined"])
+        let n = NULLISH
+            .into_iter()
+            .find(|n| n.marker() == marker)
+            .expect("a nullish marker");
+        let inner = canonical_unions(inner);
+        let mut parts = vec![inner.as_str()];
+        parts.extend_from_slice(n.members());
+        crate::parser::union_combine(&parts)
     };
     let rest = canonical_unions(&ann[(close + 1).min(ann.len())..]);
     format!("{}{combined}{rest}", &ann[..p])
@@ -192,8 +200,8 @@ mod tests {
             Some("__inlobj(N:number)")
         );
         assert_eq!(
-            inline_ann("__inlobj(Id:__nullable(Id)|N:__cls(N)->(N))", &t).as_deref(),
-            Some("__inlobj(Id:__nullable(string)|N:__cls(number)->(number))")
+            inline_ann("__inlobj(Id:__undef(Id)|N:__cls(N)->(N))", &t).as_deref(),
+            Some("__inlobj(Id:__undef(string)|N:__cls(number)->(number))")
         );
         assert_eq!(inline_ann("ns.N", &t), None);
         assert_eq!(inline_ann("N.x", &t), None);
@@ -208,11 +216,11 @@ mod tests {
         );
         assert_eq!(
             inline_ann("__union(Nil|string)", &t).as_deref(),
-            Some("__nullable(string)")
+            Some("__undef(string)")
         );
         assert_eq!(
-            inline_ann("__nullable(__union(N|boolean))[]", &t).as_deref(),
-            Some("__nullable(__union(boolean|number))[]")
+            inline_ann("__null(__union(N|boolean))[]", &t).as_deref(),
+            Some("__null(__union(boolean|number))[]")
         );
     }
 
@@ -234,8 +242,8 @@ mod tests {
         );
         assert_eq!(inline_ann("Nope[]", &t), None);
         assert_eq!(
-            inline_ann("Map<__union(N|boolean)|__nullable(Id)>", &t).as_deref(),
-            Some("Map<__union(boolean|number)|__nullable(string)>")
+            inline_ann("Map<__union(N|boolean)|__nullish(Id)>", &t).as_deref(),
+            Some("Map<__union(boolean|number)|__nullish(string)>")
         );
         assert_eq!(inline_ann("string", &t), None);
     }
@@ -244,9 +252,9 @@ mod tests {
     fn a_function_type_landing_in_an_object_field_is_closure_shaped() {
         let t = table(&[("G", "__fn(number)->(number)")]);
         assert_eq!(
-            inline_ann("__inlobj(f:G|g:__nullable(G)|h:G[])", &t).as_deref(),
+            inline_ann("__inlobj(f:G|g:__undef(G)|h:G[])", &t).as_deref(),
             Some(
-                "__inlobj(f:__cls(number)->(number)|g:__nullable(__cls(number)->(number))\
+                "__inlobj(f:__cls(number)->(number)|g:__undef(__cls(number)->(number))\
                  |h:__cls(number)->(number)[])"
             )
         );

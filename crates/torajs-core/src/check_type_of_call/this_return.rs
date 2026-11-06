@@ -29,9 +29,9 @@ pub(super) fn narrow(
         return ty;
     };
     let (declared, nullable) = match &ty {
-        Type::ClassRef(d) => (d, false),
-        Type::Nullable(inner) => match &**inner {
-            Type::ClassRef(d) => (d, true),
+        Type::ClassRef(d) => (d, None),
+        Type::Nullable(inner, n) => match &**inner {
+            Type::ClassRef(d) => (d, Some(*n)),
             _ => return ty,
         },
         _ => return ty,
@@ -40,8 +40,8 @@ pub(super) fn narrow(
         return ty;
     }
     match nullable {
-        true => Type::Nullable(Box::new(recv.clone())),
-        false => recv.clone(),
+        Some(n) => Type::Nullable(Box::new(recv.clone()), n),
+        None => recv.clone(),
     }
 }
 

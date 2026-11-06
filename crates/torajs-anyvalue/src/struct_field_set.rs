@@ -37,6 +37,7 @@ const FIELD_ARR_ITER: u8 = 20;
 
 /// Whether a slot of the field type tag `t` holds a heap cell pointer
 /// other than a function's or a symbol's.
+#[inline]
 fn heap_slot(t: u8) -> bool {
     matches!(t, FIELD_ARR | FIELD_OBJ | FIELD_MAP..=FIELD_PROMISE | FIELD_BIGINT..=FIELD_ARR_ITER)
 }
@@ -217,6 +218,7 @@ pub(crate) unsafe fn struct_data_field_set(
 ///
 /// # Safety
 /// As [`struct_data_field_set`].
+#[inline]
 pub(crate) unsafe fn admitted_heap_field_set(
     ptr: *mut c_void,
     key: *const c_void,

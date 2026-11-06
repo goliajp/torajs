@@ -120,7 +120,7 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, name: &str, params: &[Para
             checker.current_class.clone()
         } else {
             p.type_ann.as_ref().and_then(|s| {
-                let base = crate::check_type_ann::strip_nullable(s);
+                let base = crate::check_type_ann::strip_nullish(s);
                 if ast.class_parents.contains_key(base) {
                     Some(base.to_string())
                 } else {
@@ -128,14 +128,7 @@ pub(crate) fn check(checker: &mut Checker, ast: &Ast, name: &str, params: &[Para
                 }
             })
         };
-        // 刀 1 (RFC 20260815-fn-value-rest-spread) — the signature
-        // spells a rest param as the `Rest(elem)` sentinel for CALL
-        // SITES; the body's binding is the packed array (§10.2.1.3
-        // IteratorBindingInitialization collects the tail into one).
-        let binding_ty = match ty {
-            Type::Rest(elem) => Type::Array(elem.clone()),
-            other => other.clone(),
-        };
+        let binding_ty = crate::check_fn_type::body_param_ty(p, ty, checker);
         if let Err(e) = checker.declare(
             p.name.clone(),
             LocalInfo {

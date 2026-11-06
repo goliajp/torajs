@@ -61,12 +61,15 @@ const LEAKING_CALLS: &[&str] = &["__torajs_any_index_get_keyed", "__torajs_arr_s
 /// Runtime calls that run no user code, so cannot write the header of
 /// even a leaked array: the any lanes' NaN-box encode and decodes, the
 /// release of a short string an unbox materialized, and the uncaught
-/// exit, which does not return.
+/// exit, which does not return. The uncaught end runs the queued jobs
+/// first, but it does not return either, so no read in its caller
+/// comes after them.
 pub(crate) const NO_USER_CODE_CALLS: &[&str] = &[
     "__torajs_anyv_box_from_pair",
     "__torajs_anyv_unbox_tag",
     "__torajs_anyv_unbox_value",
     "__torajs_anyv_unbox_settle",
+    "__torajs_uncaught_end",
     "__torajs_uncaught_exit",
 ];
 

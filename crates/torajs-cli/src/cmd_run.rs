@@ -37,18 +37,18 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Run),
     };
-    let facts = crate::target_cpu::facts(
-        Arm64::FACTS,
-        torajs_target::Isa::Aarch64,
-        torajs_target::Os::Darwin,
-    );
-    let ssa_module = match lower_to_ssa(path, &front, facts) {
+    let darwin = torajs_target::Target::parse("aarch64-apple-darwin").expect("an implemented row");
+    let facts = crate::target_cpu::facts(Arm64::FACTS, darwin, None)
+        .expect("no core named, so the target decides");
+    let mut ssa_module = match lower_to_ssa(path, &front, facts) {
         Ok(m) => m,
         Err(code) => return code,
     };
+    crate::cmd_build_prune::prune_unreachable(&mut ssa_module);
 
     // Phase 0 step 8b — egraph mid-end pass. Honors TORAJS_EGRAPH_OFF=1.
-    let ssa_module = torajs_egraph::transform_module(ssa_module);
+    let mut ssa_module = torajs_egraph::transform_module(ssa_module);
+    crate::cmd_build_prune::prune_after_egraph(&mut ssa_module);
 
     // the same link as `tr build`: unreachable runtime members are
     // stripped, so a run copies, relocates and signs only what the

@@ -171,6 +171,38 @@ fn test_forms() {
     );
 }
 
+// LLVM MC (`llvm-mc -triple=x86_64 -x86-asm-syntax=intel`) bytes; the
+// [r12] and [r13] bases take a SIB byte and a zero disp8
+#[test]
+fn add_sub_and_test_a_memory_operand_with_an_immediate() {
+    assert_eq!(add32_mi(Mem::base(Rdi), 1).as_bytes(), [0x83, 0x07, 0x01]);
+    assert_eq!(
+        add32_mi(Mem::base(R12), 1).as_bytes(),
+        [0x41, 0x83, 0x04, 0x24, 0x01]
+    );
+    assert_eq!(
+        add32_mi(Mem::base(R13), 0x1000).as_bytes(),
+        [0x41, 0x81, 0x45, 0x00, 0x00, 0x10, 0x00, 0x00]
+    );
+    assert_eq!(sub32_mi(Mem::base(Rax), 1).as_bytes(), [0x83, 0x28, 0x01]);
+    assert_eq!(
+        sub32_mi(Mem::base(R12), 1).as_bytes(),
+        [0x41, 0x83, 0x2C, 0x24, 0x01]
+    );
+    assert_eq!(
+        test8_mi(Mem::base_disp(Rdi, 6), 4).as_bytes(),
+        [0xF6, 0x47, 0x06, 0x04]
+    );
+    assert_eq!(
+        test8_mi(Mem::base_disp(R12, 6), 4).as_bytes(),
+        [0x41, 0xF6, 0x44, 0x24, 0x06, 0x04]
+    );
+    // the imm8 follows the rip field
+    let i = test8_mi(Mem::rip(0), 4);
+    assert_eq!(i.as_bytes(), [0xF6, 0x05, 0xFB, 0xFF, 0xFF, 0xFF, 0x04]);
+    assert_eq!(i.rel32_addend(), Some(-5));
+}
+
 #[test]
 fn multiply() {
     assert_eq!(imul_rr(Rax, Rcx).as_bytes(), [0x48, 0x0F, 0xAF, 0xC1]);

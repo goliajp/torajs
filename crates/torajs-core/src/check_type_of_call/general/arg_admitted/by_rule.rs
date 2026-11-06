@@ -23,7 +23,7 @@ pub(super) fn callback_admitted(checker: &Checker, param_ty: &Type, arg_ty: &Typ
     }
     // an optional or nullable callback slot takes every callback its
     // function face takes (a value-returning arrow into `f?: () => void`)
-    let Type::Nullable(inner) = param_ty else {
+    let Type::Nullable(inner, _) = param_ty else {
         return false;
     };
     crate::check_type_of_call_callback_subtype::matches_resolved(

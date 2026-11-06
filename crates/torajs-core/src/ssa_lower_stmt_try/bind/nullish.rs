@@ -18,8 +18,8 @@ use crate::ssa_lower::LowerCtx;
 pub(super) enum Nullish {
     Null,
     Undefined,
-    /// A function type with `null` or `undefined`: the normalized
-    /// `__nullable(...)` spelling no longer says which, so both pass.
+    /// A function type with `null` or `undefined`: whichever nullish
+    /// marker wraps it, both pass.
     Fn,
 }
 
@@ -28,7 +28,7 @@ pub(super) fn slot(e_ty: Type, ann: &str) -> Option<Nullish> {
     match (e_ty, ann) {
         (_, "null") => Some(Nullish::Null),
         (_, "undefined") => Some(Nullish::Undefined),
-        (Type::Closure(_), a) if a.starts_with("__nullable(") => Some(Nullish::Fn),
+        (Type::Closure(_), a) if crate::check_type_ann::is_nullish_marker(a) => Some(Nullish::Fn),
         _ => None,
     }
 }

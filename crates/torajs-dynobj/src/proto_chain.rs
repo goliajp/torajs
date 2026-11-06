@@ -34,7 +34,7 @@ use crate::probe::key_str_bytes;
 
 /// `torajs-meta::reflect::PROTO_SLOT_KEY` — the internal
 /// [[Prototype]] slot's key, unspellable from the program.
-const PROTO_SLOT_KEY: &[u8] = b"\x00proto";
+pub(crate) const PROTO_SLOT_KEY: &str = "\0proto";
 
 /// bun walks at most five prototypes (`prototypeCount < 5`).
 pub const MAX_PROTO_HOPS: usize = 5;
@@ -82,7 +82,7 @@ pub unsafe extern "C" fn __torajs_dynobj_proto_next(obj: *const c_void) -> *cons
             if !latin1 || n as usize != PROTO_SLOT_KEY.len() {
                 continue;
             }
-            if core::slice::from_raw_parts(p, n as usize) != PROTO_SLOT_KEY {
+            if core::slice::from_raw_parts(p, n as usize) != PROTO_SLOT_KEY.as_bytes() {
                 continue;
             }
             let cell = nanbox::cell_ptr(__torajs_dynobj_iter_value(obj, i)) as *const c_void;

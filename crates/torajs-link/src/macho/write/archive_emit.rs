@@ -306,7 +306,7 @@ mod tests {
     use crate::resolve::SymTable;
     use torajs_codegen::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
-    use torajs_codegen::isa::{Arm64, Complete};
+    use torajs_codegen::isa::Arm64;
     use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,

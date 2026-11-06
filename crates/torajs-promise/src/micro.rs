@@ -13,8 +13,15 @@
 //!
 //! Both helpers carry the cb/env through the microtask queue's i64
 //! `arg` slot — no wrapper struct, just a single-field pack.
+//!
+//! A callback that throws is an uncaught exception (HTML §8.1.7.3
+//! "report an exception", node's `uncaughtException`): no promise
+//! catches it, so the dispatcher reports it and the process ends with
+//! 1 before any later job runs. Leaving it pending instead would let
+//! the next job's throw check take it as that job's own.
 
 use core::ffi::c_void;
+use core::sync::atomic::{AtomicI64, Ordering};
 
 use crate::layout::MicrotaskFn;
 
@@ -22,6 +29,22 @@ unsafe extern "C" {
     fn __torajs_rc_inc(p: *mut c_void);
     fn __torajs_value_drop_heap(p: *mut c_void);
     fn __torajs_microtask_enqueue(fn_: MicrotaskFn, arg: i64);
+    /// torajs-throw — the in-flight flag, read in place as user code
+    /// reads it
+    static __torajs_throw_active: AtomicI64;
+    /// torajs-throw — report the pending throw, exit 1
+    fn __torajs_uncaught_exit() -> !;
+}
+
+/// The callback a job just called left a throw pending: report it as
+/// uncaught and end the process.
+#[inline(always)]
+unsafe fn exit_on_throw() {
+    unsafe {
+        if __torajs_throw_active.load(Ordering::Relaxed) != 0 {
+            __torajs_uncaught_exit()
+        }
+    }
 }
 
 /// Closure dispatcher. Reads fn_addr from env+8, calls cb(env),
@@ -41,6 +64,7 @@ unsafe extern "C" fn queue_micro_closure_dispatch(arg: i64) {
             let cb: unsafe extern "C" fn(*mut c_void, i64) = core::mem::transmute(fn_ptr);
             cb(env, 0);
         }
+        exit_on_throw();
         __torajs_value_drop_heap(env);
     }
 }
@@ -65,7 +89,10 @@ pub unsafe extern "C" fn __torajs_queue_microtask_closure(env: *mut c_void) {
 /// Simple-fn dispatcher — raw fn ptr, no env, no return.
 unsafe extern "C" fn queue_micro_simple_dispatch(arg: i64) {
     let cb: unsafe extern "C" fn() = unsafe { core::mem::transmute(arg as *const c_void) };
-    unsafe { cb() };
+    unsafe {
+        cb();
+        exit_on_throw();
+    }
 }
 
 /// `queueMicrotask(namedFn)`. Fn pointers aren't heap objects so no

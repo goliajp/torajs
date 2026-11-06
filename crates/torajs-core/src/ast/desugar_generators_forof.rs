@@ -64,12 +64,16 @@ use super::{Ast, Expr, Stmt};
 pub(super) struct Cx {
     pub(super) counter: usize,
     pub(super) suspend: Suspend,
+    /// A sync `yield*` took the delegation protocol, whose `return()`
+    /// and `throw()` resumptions need the machine's `__ysres` / `__ysx` fields.
+    pub(super) sync_delegates: bool,
 }
 
 /// Entry — walk the raw generator body, bottom-up. `is_async_gen`
 /// picks the `for await` step's suspend spelling (mark mode for an
 /// async generator's machine, the plain yield for an async function's).
-pub(super) fn rewrite_yield_forof(ast: &mut Ast, body: &mut [Stmt], is_async_gen: bool) {
+/// Answers whether a sync `yield*` took the delegation protocol.
+pub(super) fn rewrite_yield_forof(ast: &mut Ast, body: &mut [Stmt], is_async_gen: bool) -> bool {
     let mut cx = Cx {
         counter: 0,
         suspend: if is_async_gen {
@@ -77,10 +81,12 @@ pub(super) fn rewrite_yield_forof(ast: &mut Ast, body: &mut [Stmt], is_async_gen
         } else {
             Suspend::Plain
         },
+        sync_delegates: false,
     };
     for s in body {
         rewrite_in_stmt(ast, s, &mut cx);
     }
+    cx.sync_delegates
 }
 
 /// Does this loop take the manual protocol — a body suspending inside
@@ -180,13 +186,15 @@ pub(super) fn rewrite_in_stmt(ast: &mut Ast, s: &mut Stmt, cx: &mut Cx) {
                 else {
                     unreachable!()
                 };
-                if is_await && ast.yieldstar_async_vars.contains(&var_name) {
-                    // An async generator's `yield*` — the delegation
-                    // protocol, not the loop's (`desugar_generators_yieldstar`).
+                let sync_delegation = !is_await && is_yieldstar_var(&var_name);
+                if sync_delegation || (is_await && ast.yieldstar_async_vars.contains(&var_name)) {
+                    // A `yield*` — the delegation protocol, not the
+                    // loop's (`desugar_generators_yieldstar`).
                     let n = cx.counter;
                     cx.counter += 1;
+                    cx.sync_delegates |= sync_delegation;
                     *s = super::desugar_generators_yieldstar::build_delegation_protocol(
-                        ast, var_name, src_ident, n,
+                        ast, var_name, src_ident, n, is_await,
                     );
                 } else {
                     *s = build_manual_protocol(ast, var_name, src_ident, *body, cx, is_await);
@@ -272,9 +280,6 @@ pub(super) fn build_manual_protocol(
     cx.counter += 1;
     let it_name = format!("__gfit_{n}");
     let step_name = format!("__gfstep_{n}");
-    let is_delegation =
-        !is_await && (var_name.starts_with("__ysv_") || var_name.starts_with("__ysxv_"));
-    let recv_name = format!("__gfrecv_{n}");
 
     // sync:  let __gfit_N: any = (src as any)[Symbol.iterator]();
     // async: let __gfam_N: any = (src as any)[Symbol.asyncIterator];
@@ -351,45 +356,17 @@ pub(super) fn build_manual_protocol(
     // iterator's plain result takes `__agen_step_call`'s Async-from-
     // Sync posture, an async iterator's thenable passes through —
     // `desugar_generators_forof_helpers`.)
-    let step_decl = build_step_decl(
-        ast,
-        cx,
-        &it_name,
-        &am_name,
-        &step_name,
-        is_await,
-        is_delegation.then_some(recv_name.as_str()),
-    );
+    let step_decl = build_step_decl(ast, cx, &it_name, &am_name, &step_name, is_await);
 
     // if (__gfstep_N.done) break;
-    // Expression-position yield* (parse_yield.rs hoist): the done
-    // step's `.value` is the YieldExpression's value (§27.5.3.2 —
-    // the async form's step await has already settled it), so the
-    // done arm writes it into the registered `__yx_` temp first.
     let step_ref_done = ast.add_expr(Expr::Ident(step_name.clone()));
     let done_member = ast.add_expr(Expr::Member {
         obj: step_ref_done,
         name: "done".into(),
     });
-    let done_then: Stmt = match ast.yieldstar_done_targets.get(&var_name).cloned() {
-        Some(target) => {
-            let step_ref = ast.add_expr(Expr::Ident(step_name.clone()));
-            let final_value = ast.add_expr(Expr::Member {
-                obj: step_ref,
-                name: "value".into(),
-            });
-            let target_ref = ast.add_expr(Expr::Ident(target));
-            let assign = ast.add_expr(Expr::Assign {
-                target: target_ref,
-                value: final_value,
-            });
-            Stmt::Block(vec![Stmt::Expr(assign), Stmt::Break(None)])
-        }
-        None => Stmt::Break(None),
-    };
     let done_check = Stmt::If {
         cond: done_member,
-        then_branch: Box::new(done_then),
+        then_branch: Box::new(Stmt::Break(None)),
         else_branch: None,
     };
 
@@ -416,22 +393,7 @@ pub(super) fn build_manual_protocol(
     // bound — the close in the wrap reads it.
     let clear = clear_live(ast, n);
     let set = set_live(ast, n);
-    let mut loop_body = vec![clear, step_decl, done_check, var_decl, set, body];
-    if is_delegation {
-        // `__gfrecv_N = this.__sent` — the value the outer `next(v)`
-        // resumed the yield above with, for the next inner step.
-        let target = ast.add_expr(Expr::Ident(recv_name.clone()));
-        let this_id = ast.add_expr(Expr::This);
-        let sent = ast.add_expr(Expr::Member {
-            obj: this_id,
-            name: "__sent".into(),
-        });
-        let assign = ast.add_expr(Expr::Assign {
-            target,
-            value: sent,
-        });
-        loop_body.push(Stmt::Expr(assign));
-    }
+    let loop_body = vec![clear, step_decl, done_check, var_decl, set, body];
     let true_lit = ast.add_expr(Expr::Bool(true));
     let while_loop = Stmt::While {
         cond: true_lit,
@@ -439,20 +401,16 @@ pub(super) fn build_manual_protocol(
     };
     let mut head = pre_decls;
     head.push(it_decl);
-    if is_delegation {
-        let undef = ast.add_expr(Expr::Ident("undefined".into()));
-        head.push(Stmt::LetDecl {
-            mutable: true,
-            name: recv_name.clone(),
-            type_ann: Some("any".into()),
-            init: undef,
-            is_var: false,
-        });
-    }
     // A sync loop's close is a plain call; the async close is awaited
     // through the machine's own suspend.
     let suspend = if is_await { cx.suspend } else { Suspend::None };
     wrap_with_close(ast, n, is_await, suspend, head, while_loop)
+}
+
+/// The loop variable of the parser's generic `yield*` lane
+/// (`emit_yieldstar_generic` / `emit_yieldstar_expr_hoist`).
+pub(in crate::ast) fn is_yieldstar_var(var_name: &str) -> bool {
+    var_name.starts_with("__ysv_") || var_name.starts_with("__ysxv_")
 }
 
 /// The loop a rewritten labeled statement ends in: the last statement

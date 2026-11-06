@@ -297,7 +297,7 @@ impl<'a> Census<'a> {
             },
             Expr::Member { obj, name } => {
                 let mut t = self.expr_types.get(obj);
-                while let Some(Type::Nullable(inner)) = t {
+                while let Some(Type::Nullable(inner, _)) = t {
                     t = Some(inner);
                 }
                 match t {
@@ -342,7 +342,7 @@ impl<'a> Census<'a> {
                 self.optional |= !fs.optional().is_empty();
                 for (k, ft) in fs.iter() {
                     if fs.is_optional(k)
-                        && matches!(ft, Type::Nullable(n) if **n == Type::Number)
+                        && matches!(ft, Type::Nullable(n, _) if **n == Type::Number)
                         && let Some(k) = k.as_wtf8().as_str()
                     {
                         self.out.insert(k.to_string());
@@ -351,7 +351,7 @@ impl<'a> Census<'a> {
                 }
             }
             Type::ClassRef(name) => self.class(name),
-            Type::Array(t) | Type::Nullable(t) => self.ty(t),
+            Type::Array(t) | Type::Nullable(t, _) => self.ty(t),
             Type::Union(ts) => {
                 for t in ts {
                     self.ty(t);
@@ -378,7 +378,7 @@ impl<'a> Census<'a> {
             self.optional |= self.ast.optional_members.declared(name, &k);
             let plain_optional = self.ast.optional_members.plain_at(name, &k);
             if plain_optional
-                && ann == crate::ssa_lower_parse_type::OPTIONAL_NUMBER_ANN
+                && crate::ssa_lower_parse_type::is_optional_number_ann(&ann)
                 && self.optional_number.contains(&k)
                 && let Some(k) = k.as_wtf8().as_str()
             {

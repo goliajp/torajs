@@ -9,11 +9,11 @@
 //! members for the slot checks, and [`Type::lane`] answers the type the
 //! value travels as.
 
-use super::Type;
+use super::{Nullish, Type};
 
 impl Type {
     /// The union of `members`, normalized: nested unions flattened,
-    /// `Nullable(T)` split into `T` plus the nullish pair, `never`
+    /// `Nullable(T, n)` split into `T` plus its nullish members, `never`
     /// dropped, duplicates removed, the rest sorted so that member
     /// order never makes two unions differ. `any` absorbs the union,
     /// and when one non-nullish member is left the answer is that
@@ -84,7 +84,7 @@ impl Type {
     pub(crate) fn literal_values(&self) -> Option<(Vec<&super::Lit>, bool)> {
         match self {
             Type::Literal(l) => Some((vec![l], false)),
-            Type::Nullable(inner) => inner.literal_values().map(|(ls, _)| (ls, true)),
+            Type::Nullable(inner, _) => inner.literal_values().map(|(ls, _)| (ls, true)),
             Type::Union(ms) => {
                 let mut lits = Vec::new();
                 let mut nullish = false;
@@ -111,7 +111,7 @@ impl Type {
             Type::Struct(fields) => Type::Struct(fields.map_types(Type::erase_literals)),
             Type::Union(ms) => Type::union_of(ms.into_iter().map(Type::erase_literals)),
             Type::Array(e) => Type::Array(Box::new(e.erase_literals())),
-            Type::Nullable(e) => Type::Nullable(Box::new(e.erase_literals())),
+            Type::Nullable(e, n) => Type::Nullable(Box::new(e.erase_literals()), n),
             t => t,
         }
     }
@@ -150,10 +150,10 @@ impl Type {
             // literal, and never refuses a program tsc accepts
             (Type::Literal(l), _) => Some(*from == l.base()),
             (_, Type::Literal(l)) if !matches!(to, Type::Union(_)) => Some(fits(to, &l.base())),
-            // `T | null | undefined` fits when each of its three does
-            (Type::Union(ms), Type::Nullable(inner)) => Some(
-                [(**inner).clone(), Type::Null, Type::Undefined]
-                    .iter()
+            // `T | null | undefined` fits when each of its members does
+            (Type::Union(ms), Type::Nullable(inner, n)) => Some(
+                std::iter::once(&**inner)
+                    .chain(n.types())
                     .all(|p| ms.iter().any(|m| fits(m, p))),
             ),
             (Type::Union(ms), _) => Some(ms.iter().any(|m| fits(m, from))),
@@ -192,7 +192,7 @@ impl Type {
             Type::Array(e) | Type::Rest(e) | Type::Promise(e) | Type::MapIter(e) => {
                 e.has_lane_fold()
             }
-            Type::Nullable(e) => e.has_lane_fold(),
+            Type::Nullable(e, _) => e.has_lane_fold(),
             Type::Map(k, v) => k.has_lane_fold() || v.has_lane_fold(),
             Type::Function(ps, r) => ps.iter().any(Type::has_lane_fold) || r.has_lane_fold(),
             Type::Struct(fields) => fields.iter().any(|(_, t)| t.has_lane_fold()),
@@ -220,9 +220,9 @@ impl Type {
                 Type::Function(ps.into_iter().map(Type::lane).collect(), Box::new(r.lane()))
             }
             Type::Struct(fields) => Type::Struct(fields.map_types(Type::lane)),
-            Type::Nullable(inner) => match inner.lane() {
+            Type::Nullable(inner, n) => match inner.lane() {
                 Type::Any => Type::Any,
-                t => Type::Nullable(Box::new(t)),
+                t => Type::Nullable(Box::new(t), n),
             },
             t => t,
         }
@@ -241,9 +241,9 @@ impl Acc {
     fn add(&mut self, t: Type) {
         match t {
             Type::Union(ms) => ms.into_iter().for_each(|m| self.add(m)),
-            Type::Nullable(inner) => {
-                self.null = true;
-                self.undefined = true;
+            Type::Nullable(inner, n) => {
+                self.null |= n.has_null();
+                self.undefined |= n.has_undefined();
                 self.add(*inner);
             }
             Type::Null => self.null = true,
@@ -262,27 +262,25 @@ impl Acc {
         if self.any {
             return Type::Any;
         }
-        let nullish = self.null || self.undefined;
+        let nullish = Nullish::from_members(self.null, self.undefined);
         match self.members.len() {
-            0 => match (self.null, self.undefined) {
-                (true, true) => Type::Nullable(Box::new(Type::Null)),
-                (true, false) => Type::Null,
-                (false, true) => Type::Undefined,
-                (false, false) => Type::Never,
+            0 => match nullish {
+                Some(Nullish::Both) => Type::Nullable(Box::new(Type::Null), Nullish::Both),
+                Some(Nullish::Null) => Type::Null,
+                Some(Nullish::Undefined) => Type::Undefined,
+                None => Type::Never,
             },
             1 => {
                 let m = self.members.pop().expect("one member");
-                if nullish {
-                    Type::Nullable(Box::new(m))
-                } else {
-                    m
+                match nullish {
+                    Some(n) => Type::Nullable(Box::new(m), n),
+                    None => m,
                 }
             }
             _ => {
                 self.members.sort_by_cached_key(|m| format!("{m:?}"));
-                if nullish {
-                    self.members.push(Type::Null);
-                    self.members.push(Type::Undefined);
+                if let Some(n) = nullish {
+                    self.members.extend(n.types().iter().cloned());
                 }
                 Type::Union(self.members)
             }
@@ -292,7 +290,7 @@ impl Acc {
 
 #[cfg(test)]
 mod tests {
-    use super::Type;
+    use super::{Nullish, Type};
 
     #[test]
     fn member_order_does_not_matter() {
@@ -314,19 +312,23 @@ mod tests {
     fn one_member_left_is_that_member() {
         assert_eq!(
             Type::union_of([Type::Number, Type::Null]),
-            Type::Nullable(Box::new(Type::Number))
+            Type::Nullable(Box::new(Type::Number), Nullish::Null)
         );
-        let nn = Type::Nullable(Box::new(Type::Nullable(Box::new(Type::String))));
+        let nn = Type::Nullable(
+            Box::new(Type::Nullable(Box::new(Type::String), Nullish::Null)),
+            Nullish::Null,
+        );
         assert_eq!(
             Type::union_of([nn, Type::Undefined]),
-            Type::Nullable(Box::new(Type::String))
+            Type::Nullable(Box::new(Type::String), Nullish::Both)
         );
     }
 
     #[test]
-    fn nullish_member_brings_both_nullish_values() {
+    fn nullish_member_brings_only_itself() {
         let u = Type::union_of([Type::String, Type::Number, Type::Null]);
-        assert!(matches!(u, Type::Union(ref ms) if ms.contains(&Type::Undefined)));
+        assert!(matches!(u, Type::Union(ref ms) if ms.contains(&Type::Null)));
+        assert!(matches!(u, Type::Union(ref ms) if !ms.contains(&Type::Undefined)));
     }
 
     #[test]

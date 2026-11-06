@@ -22,13 +22,17 @@
 //! supply the argument never evaluates it — exactly the spec's
 //! lazy-initializer semantics.
 //!
-//! Scope of the rewrite: only a default whose whole expression is a
-//! BARE identifier naming the parameter itself or a later one — the
-//! one shape whose evaluation provably hits the TDZ. A compound
-//! initializer (`x = x + 1`) or a closure capture (`a = () => b, b`)
-//! stays untouched: a closure may legally run after the binding
-//! initializes, and a compound read cannot be judged without
-//! evaluation order analysis. Runs after `desugar_classes` (methods
+//! Scope of the rewrite: a default whose evaluation provably reaches
+//! the parameter itself or a later one before anything else can
+//! observe it — a BARE identifier, an operand evaluated first (the
+//! left of a binary or logical operator, `??`, `,`, `as`, so
+//! `a = (b &&= 0), b` and `a = (b += 1), b` read `b` first), or a
+//! plain write to such a name (`a = (b = f()), b`: §13.15.2 evaluates
+//! `f()` and PutValue then throws, so the value stays ahead of the
+//! throw). An operand past the first (`x = 1 + x`) or a closure
+//! capture (`a = () => b, b`) stays untouched: a closure may legally
+//! run after the binding initializes, and a later operand cannot be
+//! judged without evaluation order analysis. Runs after `desugar_classes` (methods
 //! are flat `__cm_` FnDecls; hidden leading params never collide
 //! with user names) and before `lift_arrow_fns` (the minted arrow
 //! needs its env like any other).
@@ -36,7 +40,7 @@
 use super::{Ast, Expr, ExprId, Param, Stmt};
 
 pub(crate) fn run(ast: &mut Ast) {
-    let mut hits: Vec<(ExprId, String)> = Vec::new();
+    let mut hits: Vec<Hit> = Vec::new();
     // Async functions take the rewrite too. §15.8.4 step 3 wants a
     // param-initializer throw as a REJECTION of the returned promise,
     // and that is what it becomes: the minted IIFE is a closed function
@@ -58,24 +62,48 @@ pub(crate) fn run(ast: &mut Ast) {
             collect_param_hits(ast, params, &mut hits);
         }
     }
-    for (eid, name) in hits {
-        rewrite_to_throw_iife(ast, eid, &name);
+    for (eid, name, before) in hits {
+        rewrite_to_throw_iife(ast, eid, &name, before);
     }
 }
 
-/// Record `(default eid, referenced name)` for every default that is
-/// a bare Ident naming its own parameter or a later sibling.
-fn collect_param_hits(ast: &Ast, params: &[Param], hits: &mut Vec<(ExprId, String)>) {
+/// Record `(default eid, referenced name, value evaluated first)` for
+/// every default whose evaluation first touches its own parameter or a
+/// later sibling.
+fn collect_param_hits(ast: &Ast, params: &[Param], hits: &mut Vec<Hit>) {
     for (i, p) in params.iter().enumerate() {
         let Some(d) = p.default else {
             continue;
         };
-        let Expr::Ident(n) = ast.get_expr(d) else {
-            continue;
-        };
-        if params[i..].iter().any(|q| q.name == *n) {
-            hits.push((d, n.clone()));
+        let dead = |n: &str| params[i..].iter().any(|q| q.name == n);
+        if let Some((name, before)) = first_dead_touch(ast, d, &dead) {
+            hits.push((d, name, before));
         }
+    }
+}
+
+type Hit = (ExprId, String, Option<ExprId>);
+
+/// The dead name `e` reads or writes before anything else it evaluates
+/// can be seen, with the value a write evaluates ahead of its throw.
+fn first_dead_touch(
+    ast: &Ast,
+    e: ExprId,
+    dead: &dyn Fn(&str) -> bool,
+) -> Option<(String, Option<ExprId>)> {
+    match ast.get_expr(e) {
+        Expr::Ident(n) if dead(n) => Some((n.clone(), None)),
+        Expr::BinOp { left: first, .. }
+        | Expr::Nullish { lhs: first, .. }
+        | Expr::Sequence { left: first, .. }
+        | Expr::As { expr: first, .. } => first_dead_touch(ast, *first, dead),
+        Expr::Assign { target, value } => match ast.get_expr(*target) {
+            Expr::Ident(n) if dead(n) => {
+                first_dead_touch(ast, *value, dead).or(Some((n.clone(), Some(*value))))
+            }
+            _ => None,
+        },
+        _ => None,
     }
 }
 
@@ -86,8 +114,8 @@ fn collect_param_hits(ast: &Ast, params: &[Param], hits: &mut Vec<(ExprId, Strin
 /// `__new_ReferenceError` (the injected native-error class) — this
 /// pass runs after the `Expr::New`-rewriting passes, so a fresh `New`
 /// node would reach the checker unresolved.
-fn rewrite_to_throw_iife(ast: &mut Ast, eid: ExprId, name: &str) {
-    let call = tdz_throw_iife(ast, name, None, "any");
+fn rewrite_to_throw_iife(ast: &mut Ast, eid: ExprId, name: &str, before: Option<ExprId>) {
+    let call = tdz_throw_iife(ast, name, before, "any");
     ast.exprs[eid.0 as usize] = call;
 }
 

@@ -85,7 +85,7 @@ fn key_cannot_name_method(t: Option<&Type>) -> bool {
 fn receiver_cannot_be_array(ast: &Ast, t: Option<&Type>) -> bool {
     match t {
         Some(Type::ClassRef(name)) => !class_extends_array(ast, name),
-        Some(Type::Nullable(inner)) => receiver_cannot_be_array(ast, Some(inner)),
+        Some(Type::Nullable(inner, _)) => receiver_cannot_be_array(ast, Some(inner)),
         Some(
             Type::Struct(_)
             | Type::String

@@ -68,7 +68,7 @@ impl Analysis<'_> {
             Type::Any => Some(super::W::F64),
             // a promise or not: the operand's own width says nothing
             // of what it settles with
-            Type::Nullable(t) if matches!(**t, Type::Promise(_)) => Some(super::W::F64),
+            Type::Nullable(t, _) if matches!(**t, Type::Promise(_)) => Some(super::W::F64),
             Type::Union(ts) if ts.iter().any(|t| matches!(t, Type::Promise(_))) => {
                 Some(super::W::F64)
             }

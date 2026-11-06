@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 /// Chunk 793 — decode an inline object-type annotation
-/// (`__inlobj(f:ann|...)`, optionally `__nullable(...)`-wrapped)
+/// (`__inlobj(f:ann|...)`, optionally in a nullish marker)
 /// into its field→annotation map; `None` for any other ann shape.
 /// Splits on the checker's own `check_type_ann::split_top_pipe`, so
 /// the two readers of this encoding cannot drift apart. The private
@@ -20,8 +20,8 @@ pub(crate) fn parse_inlobj_field_anns(ann: &str) -> Option<HashMap<String, Strin
 /// or `m??` in the encoding: a member written `m?: T`).
 pub(crate) fn inlobj_fields(ann: &str) -> Option<Vec<(String, bool, String)>> {
     let t = ann.trim();
-    let t = t
-        .strip_prefix("__nullable(")
+    let t = crate::check_type_ann::nullish_marker(t)
+        .map(|(_, r)| r)
         .and_then(|r| r.strip_suffix(')'))
         .unwrap_or(t);
     let body = t.strip_prefix("__inlobj(")?.strip_suffix(')')?;

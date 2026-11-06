@@ -133,7 +133,7 @@ pub(super) fn factory_class(name: &str) -> Option<&str> {
 }
 
 pub(super) fn pointer_shaped(t: &Type) -> bool {
-    !matches!(t, Type::Nullable(_) | Type::Union(_))
+    !matches!(t, Type::Nullable(_, _) | Type::Union(_))
         && crate::ssa_lower_nullable_guard::spells_undef_with_generic_cell(t)
 }
 

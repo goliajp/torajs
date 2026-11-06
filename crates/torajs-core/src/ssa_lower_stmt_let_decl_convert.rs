@@ -76,7 +76,7 @@ pub(crate) fn maybe_any_to_typed_scalar(
     // knows the union admits undefined. Without this the cast rejects
     // the union's own member and a legal program becomes a TypeError.
     let admits = match type_ann {
-        Some(t) if t.starts_with("__nullable(") => Admits::OrUndefined,
+        Some(t) if crate::check_type_ann::is_nullish_marker(t) => Admits::OrUndefined,
         _ => Admits::Exact,
     };
     let cast = ctx.checked_cast(init_val, ty, CastSlot::Assign, CastScope::Annotated, admits);

@@ -184,7 +184,7 @@ fn drain_and_exit(ctx: &mut LowerCtx<'_>, exit_code: Option<FuncId>) {
         ctx.cur_block,
         InstKind::Call(ctx.intrinsics.host_jobs_drain, vec![]),
     );
-    ctx.emit_throw_check(None);
+    crate::ssa_lower_main_exit::emit_end_throw_check(ctx);
     // P10.5-A3-b — sweep unhandled rejections + capture the
     // exit code while the heap is still fully alive. The
     // reporter resolves a rejected reason's `name` through

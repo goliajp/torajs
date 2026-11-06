@@ -111,14 +111,14 @@ impl Checker {
             // path is the same. We surface the inner type as
             // Promise<T | null> so caller sites stay
             // explicitly-nullable-aware.
-            Type::Nullable(_) => arg_ty.clone(),
+            Type::Nullable(_, _) => arg_ty.clone(),
             // Bare `null` literal — promote to Type::Nullable
             // of an inferred T. For MVP just use Nullable<String>
             // which round-trips at the i64-ptr ABI; user code
             // typically uses `let p: Promise<T | null> = ...`
             // to make the intent explicit, in which case the
             // arg_ty above is already Nullable.
-            Type::Null => Type::Nullable(Box::new(Type::String)),
+            Type::Null => Type::Nullable(Box::new(Type::String), crate::check::Nullish::Null),
             // T-19.f (v0.5.0) — thenable absorption.
             // `Promise.resolve(Promise<T>)` returns the
             // inner Promise<T> per spec (the resolved

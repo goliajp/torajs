@@ -100,6 +100,7 @@ pub unsafe extern "C" fn __torajs_object_create_link_proto(obj: *mut c_void, pro
         let k = alloc_str_key(PROTO_SLOT_KEY);
         let mut slot = obj;
         __torajs_dynobj_define(&mut slot, k, ANY_HEAP as u64, cell as u64, PROTO_SLOT_ATTRS);
+        crate::reflect::mark_proto_link(slot);
         __torajs_str_drop(k);
     }
 }

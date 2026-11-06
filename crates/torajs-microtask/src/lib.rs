@@ -75,6 +75,16 @@ unsafe extern "C" {
     /// old size from mmalloc's prepended SHIM_HEADER.
     #[link_name = "__torajs_realloc"]
     fn realloc(p: *mut c_void, old_size: usize, new_size: usize) -> *mut c_void;
+    /// torajs-throw — the checkpoint a throw out of the top level runs
+    /// before its report
+    safe fn __torajs_uncaught_jobs_install(run: unsafe extern "C" fn());
+}
+
+/// The queue tests link no torajs-throw: no throw escapes them.
+#[cfg(test)]
+mod uncaught_stub {
+    #[unsafe(no_mangle)]
+    extern "C" fn __torajs_uncaught_jobs_install(_run: unsafe extern "C" fn()) {}
 }
 
 // v0.7-A2 step 6b — force-link mmalloc.
@@ -90,7 +100,13 @@ pub mod wait;
 #[inline(never)]
 fn grow_and_push(fn_: MicrotaskFn, arg: i64) {
     let cap = MT_CAP.load(Ordering::Relaxed);
-    let new_cap = if cap == 0 { 32 } else { cap * 2 };
+    let new_cap = if cap == 0 {
+        // the first job: from here on an uncaught throw runs the queue
+        __torajs_uncaught_jobs_install(__torajs_host_jobs_run_until_idle);
+        32
+    } else {
+        cap * 2
+    };
     let elem = core::mem::size_of::<Microtask>();
     let old = MT_QUEUE.load(Ordering::Relaxed);
     let buf = unsafe { realloc(old as *mut c_void, cap * elem, new_cap * elem) } as *mut Microtask;
@@ -225,6 +241,7 @@ static HOST_JOB_DRAIN: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
 #[unsafe(no_mangle)]
 pub extern "C" fn __torajs_host_job_drain_install(drain: unsafe extern "C" fn() -> i32) {
     HOST_JOB_DRAIN.store(drain as *mut c_void, Ordering::Relaxed);
+    __torajs_uncaught_jobs_install(__torajs_host_jobs_run_until_idle);
 }
 
 /// The program's exit checkpoint: drain microtasks, then one host job,

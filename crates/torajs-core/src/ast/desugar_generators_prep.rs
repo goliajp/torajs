@@ -45,7 +45,8 @@ pub(super) fn prep_generator_body(
     // BEFORE the lift, so the iterator / step bindings it mints
     // become class fields that survive yield boundaries.
     let is_async_gen = ast.async_generator_fns.contains(gen_name);
-    super::desugar_generators_forof::rewrite_yield_forof(ast, &mut gen_body, is_async_gen);
+    let sync_delegates =
+        super::desugar_generators_forof::rewrite_yield_forof(ast, &mut gen_body, is_async_gen);
     // J.4 — expand every `let v(:T)? = yield <e>;` into the pair
     // [Stmt::Yield(e); Stmt::LetDecl { init: this.__sent }] so the
     // rest of the pipeline only sees standard Yield + LetDecl. The
@@ -64,6 +65,17 @@ pub(super) fn prep_generator_body(
     // Multi just fine.
 
     let mut lifted_locals: Vec<(String, String)> = Vec::new();
+    // a sync `yield*`'s delegating yield hands `return()` / `throw()`
+    // through these (an async generator's machine always has the first,
+    // `shape_machine`)
+    if sync_delegates {
+        for f in [
+            super::desugar_generators_async::YS_RESUME_FIELD,
+            super::desugar_generators_async::YS_THROWN_FIELD,
+        ] {
+            lifted_locals.push((f.into(), "any".into()));
+        }
+    }
     // D0 — the lift asks each initializer what the local is (see
     // `LiftCtx`). The generator's own params seed the lookup; each
     // lifted local joins `binds` as it lands, so a local reading an

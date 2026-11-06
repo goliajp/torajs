@@ -349,7 +349,7 @@ fn chain<'a>(ast: &'a Ast, row: &'a str) -> Vec<&'a str> {
 pub(crate) fn class_ref(t: &Type) -> Option<&String> {
     match t {
         Type::ClassRef(n) => Some(n),
-        Type::Nullable(t) => class_ref(t),
+        Type::Nullable(t, _) => class_ref(t),
         _ => None,
     }
 }

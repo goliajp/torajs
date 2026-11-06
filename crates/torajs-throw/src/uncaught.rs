@@ -13,11 +13,10 @@
 
 use crate::{ANY_TAG_HEAP, STR_HDR_SIZE, STR_LEN_OFF, THROW_ACTIVE, THROW_TAG, THROW_VALUE};
 use core::ffi::c_void;
-use core::sync::atomic::{AtomicI32, Ordering};
+use core::ptr;
+use core::sync::atomic::{AtomicI64, AtomicPtr, Ordering};
 
 unsafe extern "C" {
-    /// torajs-value-drop — release one reference on a heap cell.
-    fn __torajs_value_drop_heap(p: *mut c_void);
     /// Raw fd write — syscall shim (torajs-syscall).
     fn __torajs_syscall_write(fd: i32, buf: *const u8, n: usize) -> isize;
     /// torajs-process — flush, then the exit syscall; never returns.
@@ -137,7 +136,13 @@ pub unsafe extern "C" fn __torajs_uncaught_error_render_impl(p: *const u8) {
 /// The throw that escaped `main`: write the uncaught banner to stderr
 /// and leave through `__torajs_process_exit` with 1 (0 when no throw
 /// is pending). One call per escape site, where a code to return and
-/// a second call to exit with it would be two.
+/// a second call to exit with it would be two. When the throw was held
+/// out of the slot while the queue ran ([`__torajs_uncaught_run_jobs`]),
+/// only one error is reported, as node does: a throw a job left
+/// pending surfaced before the held one would be reported, so it is
+/// reported alone; otherwise the held one is. Neither is released, as
+/// the process ends. A queueMicrotask callback that throws calls this
+/// from its job, so the queue stops there.
 ///
 /// # Safety
 ///
@@ -146,58 +151,74 @@ pub unsafe extern "C" fn __torajs_uncaught_error_render_impl(p: *const u8) {
 /// of the runtime surface.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_uncaught_exit() -> ! {
-    let code = if THROW_ACTIVE.load(Ordering::Relaxed) == 0 {
-        0
-    } else {
-        unsafe { render_pending() };
-        1
-    };
-    unsafe { __torajs_process_exit(code) }
-}
-
-/// Set once [`__torajs_uncaught_report`] reported a throw.
-static UNCAUGHT_SEEN: AtomicI32 = AtomicI32::new(0);
-
-/// Report the pending throw as uncaught, then clear it and release
-/// its value: the exit of a module body that awaits at its top level,
-/// after which the job queue keeps running (§16.2.1.5.3 rejects only
-/// the module's capability), so the slot must not be left for the
-/// next job's throw check to take as its own. No throw pending: no-op.
-///
-/// # Safety
-/// As [`__torajs_uncaught_exit`].
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_uncaught_report() {
     if THROW_ACTIVE.load(Ordering::Relaxed) == 0 {
-        return;
+        if HELD.load(Ordering::Relaxed) == 0 {
+            unsafe { __torajs_process_exit(0) }
+        }
+        let tag = HELD_TAG.load(Ordering::Relaxed);
+        let value = HELD_VALUE.load(Ordering::Relaxed);
+        unsafe { crate::__torajs_throw_set(tag, value) };
     }
     unsafe { render_pending() };
-    let tag = THROW_TAG.load(Ordering::Relaxed);
-    let value = THROW_VALUE.load(Ordering::Relaxed);
-    THROW_ACTIVE.store(0, Ordering::Relaxed);
-    unsafe { release_thrown(tag, value) };
-    UNCAUGHT_SEEN.store(1, Ordering::Relaxed);
+    unsafe { __torajs_process_exit(1) }
 }
 
-/// Release the reference the throw slot holds on its value, by the
-/// slot's tag (`torajs_rc::AnySlotTag`, 0 to 5): `Heap` is the one tag
-/// whose payload is a counted reference (every refcounted throw, typed
-/// or `any`, is set under it). `Undef` carries at most the immortal
-/// undefined cell; null, booleans and numbers are inline.
+/// The throw [`__torajs_uncaught_run_jobs`] took out of the slot, and
+/// whether it did.
+static HELD: AtomicI64 = AtomicI64::new(0);
+static HELD_TAG: AtomicI64 = AtomicI64::new(0);
+static HELD_VALUE: AtomicI64 = AtomicI64::new(0);
+
+/// The program's job checkpoint (torajs-microtask's
+/// `__torajs_host_jobs_run_until_idle`), installed by the queue's first
+/// job and by the first host job kind: a program that never queues a
+/// job links none of the queue, and its uncaught end runs nothing.
+static JOBS_RUN: AtomicPtr<c_void> = AtomicPtr::new(ptr::null_mut());
+
+/// Install the job checkpoint [`__torajs_uncaught_run_jobs`] runs
+/// (idempotent).
+#[unsafe(no_mangle)]
+pub extern "C" fn __torajs_uncaught_jobs_install(run: unsafe extern "C" fn()) {
+    JOBS_RUN.store(run as *mut c_void, Ordering::Relaxed);
+}
+
+/// A throw escaped the top level of the module: its evaluation rejects
+/// (§16.2.1.5.3), the jobs already queued still run (§9.5
+/// HostEnqueuePromiseJob), and the host reports the error after them.
+/// The throw is held out of the slot while they run, so no job's throw
+/// check takes it as its own; [`__torajs_uncaught_exit`] reports it
+/// after. As in node, the report ends the process before any rejection
+/// left unhandled is reported.
 ///
 /// # Safety
-/// `(tag, value)` is what the throw slot held.
-unsafe fn release_thrown(tag: i64, value: i64) {
-    match tag {
-        ANY_TAG_HEAP if value != 0 => unsafe { __torajs_value_drop_heap(value as *mut c_void) },
-        _ => {}
+/// A throw is pending; runs the queued jobs' code.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_uncaught_run_jobs() {
+    HELD_TAG.store(THROW_TAG.load(Ordering::Relaxed), Ordering::Relaxed);
+    HELD_VALUE.store(THROW_VALUE.load(Ordering::Relaxed), Ordering::Relaxed);
+    HELD.store(1, Ordering::Relaxed);
+    THROW_ACTIVE.store(0, Ordering::Relaxed);
+    let hook = JOBS_RUN.load(Ordering::Relaxed);
+    if !hook.is_null() {
+        // SAFETY: only `__torajs_uncaught_jobs_install` stores here.
+        let run = unsafe { core::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(hook) };
+        unsafe { run() };
     }
 }
 
-/// 1 once [`__torajs_uncaught_report`] reported a throw, else 0.
+/// The end of a throw that escaped the top level, after its site
+/// dropped what it owns: [`__torajs_uncaught_run_jobs`], then
+/// [`__torajs_uncaught_exit`]. The site makes one call that does not
+/// return, as it did when it left before the jobs ran.
+///
+/// # Safety
+/// As [`__torajs_uncaught_run_jobs`].
 #[unsafe(no_mangle)]
-pub extern "C" fn __torajs_uncaught_seen() -> i32 {
-    UNCAUGHT_SEEN.load(Ordering::Relaxed)
+pub unsafe extern "C" fn __torajs_uncaught_end() -> ! {
+    unsafe {
+        __torajs_uncaught_run_jobs();
+        __torajs_uncaught_exit()
+    }
 }
 
 /// The uncaught banner of the pending throw, on stderr.

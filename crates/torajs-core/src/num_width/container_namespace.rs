@@ -1,6 +1,7 @@
 //! Member calls on a builtin namespace receiver (`Promise.*`,
 //! `Array.from`, `Object.defineProperty`, `Object.assign`,
-//! `Reflect.set` / `Reflect.deleteProperty`): the receiver is no
+//! `Reflect.set` / `Reflect.deleteProperty`,
+//! `Array.prototype.<m>.call`): the receiver is no
 //! container, so each wires its own edges. Also the value properties
 //! of `Math` and `Number`, which no container lattice holds. Split from
 //! `container_methods.rs` (file-size limit).
@@ -74,22 +75,11 @@ impl<'a> Analysis<'a> {
             && self.resolve(ns, scope).is_none()
             && matches!(name, "set" | "deleteProperty")
         {
-            if let Some(a0) = args.first()
-                && let Some(rk) = self.container_key_of(*a0, scope)
-            {
-                self.mark_containerish(rk);
-                let ek = self.keys.elem(rk);
-                if name == "deleteProperty" {
-                    self.add_container_constraint(ek, super::magnitude::f64_flow());
-                } else if let Some(v) = args.get(2).copied() {
-                    let w = self.flow(v, scope);
-                    self.add_container_constraint(ek, w);
-                    if let Some(vk) = self.container_key_of(v, scope) {
-                        self.nested_unions.push((ek, vk));
-                    }
-                }
-            }
+            self.reflect_write(name, args, scope);
             return true;
+        }
+        if matches!(name, "call" | "apply") {
+            self.array_proto_call(name, obj, args, scope);
         }
         if let Expr::Ident(ns) = self.ast.get_expr(obj)
             && ns == "Object"
@@ -100,6 +90,111 @@ impl<'a> Analysis<'a> {
             return true;
         }
         false
+    }
+
+    /// `Reflect.set(t, k, v)` / `Reflect.deleteProperty(t, k)` on the
+    /// container `t`.
+    fn reflect_write(&mut self, name: &str, args: &[ExprId], scope: &Scope) {
+        let Some(&a0) = args.first() else {
+            return;
+        };
+        let Some(rk) = self.container_key_of(a0, scope) else {
+            return;
+        };
+        self.mark_containerish(rk);
+        let ek = self.keys.elem(rk);
+        if name == "deleteProperty" {
+            self.add_container_constraint(ek, super::magnitude::f64_flow());
+        } else if let Some(v) = args.get(2).copied() {
+            self.any_elem_escape(a0, rk, v);
+            let w = self.flow(v, scope);
+            self.add_container_constraint(ek, w);
+            if let Some(vk) = self.container_key_of(v, scope) {
+                self.nested_unions.push((ek, vk));
+            }
+        }
+    }
+
+    /// `Array.prototype.<m>.call(a, ...items)` runs `m` on `a` with the
+    /// items as its arguments (`[].push.call` too, and `.apply(a, xs)`
+    /// with the elements of `xs`), so an `any` item it stores into `a`
+    /// writes `a` as `a.<m>(...items)` does, and an item of another
+    /// kind than `a`'s elements (`"x"` into a `number[]`) is a store no
+    /// typed lane holds either.
+    fn array_proto_call(&mut self, call: &str, callee_obj: ExprId, args: &[ExprId], scope: &Scope) {
+        use crate::check::Type;
+        let Expr::Member {
+            obj: proto,
+            name: m,
+        } = self.ast.get_expr(callee_obj)
+        else {
+            return;
+        };
+        let m = m.clone();
+        if !matches!(m.as_str(), "push" | "unshift" | "fill" | "splice")
+            || !self.array_proto(*proto, scope)
+        {
+            return;
+        }
+        let Some((&a0, rest)) = args.split_first() else {
+            return;
+        };
+        let items = if call == "apply" {
+            &rest[..rest.len().min(1)]
+        } else {
+            super::container_methods::written_args(&m, rest)
+        };
+        if items.is_empty() {
+            return;
+        }
+        let Some(rk) = self.container_key_of(a0, scope) else {
+            return;
+        };
+        let elem = match self.expr_types.get(&a0) {
+            Some(Type::Array(el)) => Some((**el).clone()),
+            Some(Type::Nullable(t, _)) => match &**t {
+                Type::Array(el) => Some((**el).clone()),
+                _ => None,
+            },
+            _ => None,
+        };
+        for &a in items {
+            if call != "apply" {
+                self.any_arg_write(&m, a0, rk, a, scope);
+            }
+            // the kind each element of `a` is handed: an item's own, a
+            // spread item's or the `apply` array's element kind
+            let spread = call == "apply" || matches!(self.ast.get_expr(a), Expr::Spread { .. });
+            let held = match self.ast.get_expr(a) {
+                Expr::Spread { expr } => self.expr_types.get(expr),
+                _ => self.expr_types.get(&a),
+            };
+            let item = match held {
+                Some(Type::Array(el)) if spread => Some((**el).clone()),
+                Some(_) if spread => Some(Type::Any),
+                t => t.cloned(),
+            };
+            if let (Some(el), Some(t)) = (&elem, &item)
+                && !holds_as_is(el, t)
+                && !self.is_idle(a)
+            {
+                self.escape_only_seeds.push(rk);
+            }
+        }
+    }
+
+    /// Whether `p` is `Array.prototype`, or an array whose method is the
+    /// prototype's (`[].push`).
+    fn array_proto(&self, p: ExprId, scope: &Scope) -> bool {
+        match self.ast.get_expr(p) {
+            Expr::Member { obj: ns, name } => {
+                name == "prototype"
+                    && matches!(self.ast.get_expr(*ns), Expr::Ident(n) if n == "Array")
+                    && self.resolve("Array", scope).is_none()
+            }
+            Expr::Array(_) => true,
+            _ => matches!(self.expr_types.get(&p), Some(crate::check::Type::Array(_))),
+        }
     }
 
     /// §20.1.2.1 `Object.assign(target, ...sources)` reads each own
@@ -159,5 +254,20 @@ impl<'a> Analysis<'a> {
         matches!(self.ast.get_expr(*obj), Expr::Ident(ns) if ns == "Math" || ns == "Number")
             || (name == "lastIndex"
                 && matches!(self.expr_types.get(obj), Some(crate::check::Type::RegExp)))
+    }
+}
+
+/// Whether an element of type `el` holds a value of type `t` in its own
+/// slot: the same type, `null` or the inner type of a nullable one, or
+/// an `any` value where the store casts or checks it rather than
+/// keeping it as is (`boxes_any_into`).
+fn holds_as_is(el: &crate::check::Type, t: &crate::check::Type) -> bool {
+    use crate::check::Type;
+    match t {
+        Type::Any => !crate::check_type_of_call_array_push_unshift::boxes_any_into(el),
+        _ => {
+            t == el
+                || matches!(el, Type::Nullable(inner, n) if **inner == *t || *t == Type::Null && n.has_null())
+        }
     }
 }

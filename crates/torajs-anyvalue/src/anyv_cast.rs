@@ -178,14 +178,14 @@ pub unsafe extern "C" fn __torajs_anyv_cast_str(v: AnyValue, site: *const u8) ->
 /// undefined sentinel and the NULL pointer (RFC 20260707 chunk 2) —
 /// and everything that is neither a string nor nullish is rejected.
 ///
-/// One kernel serves both unions because the parser folds `| null` and
-/// `| undefined` into the same `__nullable(` marker: SSA cannot tell
-/// them apart by the time the boundary picks a kernel, and neither can
-/// this. Admitting both is the choice that never rejects a member the
+/// One kernel serves both unions because the lowering reads the three
+/// nullish markers (`__null(`, `__undef(`, `__nullish(`) alike: SSA
+/// cannot tell `| null` from `| undefined` by the time the boundary
+/// picks a kernel, and neither can this. Admitting both is the choice that never rejects a member the
 /// program wrote; the price is that `string | undefined` also lets a
 /// `null` through, which the annotation did not name.
 ///
-/// Nullable information does not survive into SSA (`__nullable(T)` is
+/// Nullable information does not survive into SSA (a nullish `T` is
 /// storage-identical to `T`, `ssa_lower_parse_type`), so the lowering
 /// reads it off the annotation text and picks this kernel there.
 ///

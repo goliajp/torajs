@@ -153,7 +153,7 @@ impl Scan<'_> {
     /// The type `eid`'s value travels as, nullable or not.
     fn lane_of(&self, eid: ExprId) -> Option<Type> {
         match self.expr_types.get(&eid)?.clone().lane() {
-            Type::Nullable(t) => Some(*t),
+            Type::Nullable(t, _) => Some(*t),
             t => Some(t),
         }
     }

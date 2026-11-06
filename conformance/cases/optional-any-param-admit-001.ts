@@ -26,7 +26,7 @@ function between(a: number, x?: any, b?: any): void {
 }
 between(1, "s", 2);
 
-// A non-`any` optional still admits exactly its own type and null.
+// A non-`any` optional still admits exactly its own type and undefined.
 // (An optional `number` argument's value is a separate open gap — a
 // fractional one truncates and `null` reads as zero — so this only
 // exercises the admit.)
@@ -39,4 +39,5 @@ function typedStr(x?: string): void {
   console.log(x);
 }
 typedStr("p");
-typedStr(null);
+typedStr(undefined);
+typedStr();

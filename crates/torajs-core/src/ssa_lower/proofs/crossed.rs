@@ -30,7 +30,7 @@ impl LowerCtx<'_> {
     #[inline(never)]
     fn crossed_class(&self, ty: Option<&crate::check::Type>, name: Option<&str>) -> bool {
         let Some(mut ty) = ty else { return false };
-        while let crate::check::Type::Nullable(t) = ty {
+        while let crate::check::Type::Nullable(t, _) = ty {
             ty = t;
         }
         let fields: Vec<&PropKey> = match ty {

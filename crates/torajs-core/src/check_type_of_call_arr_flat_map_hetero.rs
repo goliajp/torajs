@@ -62,7 +62,7 @@ pub(crate) fn try_match(
     // Accept `(T) => Array<U>`, the `(any) => ...` widening
     // (contravariance), and the `(elem-typed) => ...` literal shape.
     // Anything else falls through to the strict method-table arm.
-    if ps[0] != **elem && ps[0] != Type::Any && **elem != Type::Any {
+    if !ps[0].takes_members_of(elem) && ps[0] != Type::Any && **elem != Type::Any {
         return None;
     }
     // Require the cb to return an Array; scalar returns aren't

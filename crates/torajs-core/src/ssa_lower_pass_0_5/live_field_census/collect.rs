@@ -142,7 +142,7 @@ impl<'a> Census<'a> {
                     // `x!` and `x as C` over `C | null` pass a null along,
                     // never an object of another shape
                     let from = match self.ty(*expr) {
-                        Some(Type::Nullable(t)) => Some(&**t),
+                        Some(Type::Nullable(t, _)) => Some(&**t),
                         t => t,
                     };
                     let instance = match from {

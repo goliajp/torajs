@@ -38,7 +38,7 @@ pub(super) fn unify_view(
 /// bound `T` to `any`, and the call took the all-`any` slot signature
 /// the `number` rows do not have).
 pub(super) fn binds_nothing(ast: &Ast, param_ty: &Type, arg_id: ExprId, arg_ty: &Type) -> bool {
-    matches!(param_ty, Type::Nullable(_))
+    matches!(param_ty, Type::Nullable(_, _))
         && (matches!(arg_ty, Type::Null | Type::Undefined) || ast.arity_hole_args.contains(&arg_id))
 }
 
@@ -78,7 +78,7 @@ pub(super) fn record_objlit_args(
 /// nullable-arr args at retargeted call sites.
 fn decay_nullable_arr(param_ty: &Type, arg_ty: Type) -> Type {
     if matches!(param_ty, Type::Array(_))
-        && let Type::Nullable(inner) = &arg_ty
+        && let Type::Nullable(inner, _) = &arg_ty
         && matches!(**inner, Type::Array(_))
     {
         return (**inner).clone();

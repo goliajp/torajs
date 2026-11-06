@@ -43,7 +43,7 @@ use std::collections::HashSet;
 /// `synthesize_fn_to_closure_forwarders`.
 pub fn tag_struct_field_closure_types(ast: &mut Ast) {
     // RFC 20260710 C5 — an OPTIONAL fn field (`cb?: (n) => R` →
-    // `__nullable(__fn(...))`) is the same mutable Closure-repr slot,
+    // `__undef(__fn(...))`) is the same mutable Closure-repr slot,
     // so `retag_field_fn_ann` handles both spellings.
     fn retag(ann: &mut String) {
         *ann = super::lift_arrow_fns::retag_field_fn_ann(ann);

@@ -12,7 +12,7 @@
 //! back to the declared type:
 //!
 //! ```text
-//! __cm_D__t(__this: D, __dflt_x: __nullable(number) = undefined) {
+//! __cm_D__t(__this: D, __dflt_x: __undef(number) = undefined) {
 //!   if (__dflt_x === undefined) __dflt_x = 13;
 //!   let x: number = __dflt_x as number;
 //!   …
@@ -20,7 +20,7 @@
 //! ```
 //!
 //! The carrier is spelled as an optional parameter of the declared type
-//! is (`__nullable(T)`, padded with that slot's own absent value), so
+//! is (`__undef(T)`, padded with that slot's own absent value), so
 //! call sites are still checked against `T`, `null` stays apart from
 //! `undefined`, and the stub's slot takes the same spelling, so the
 //! rows still agree. A row whose parameter is optional (`x?: T`)
@@ -246,17 +246,18 @@ fn plan_root(
 }
 
 /// Two rows' parameters agree on their type once both are carriers:
-/// an optional `x?: T` is spelled `__nullable(T)`.
+/// an optional `x?: T` is spelled `__undef(T)`, and which nullish
+/// member a carrier admits does not set its type apart.
 fn same_ann(a: &Param, b: &Param) -> bool {
-    a.type_ann.as_deref().map(carrier_ann) == b.type_ann.as_deref().map(carrier_ann)
+    let key = |t: &str| crate::check_type_ann::nullish_key(&carrier_ann(t));
+    a.type_ann.as_deref().map(key) == b.type_ann.as_deref().map(key)
 }
 
 /// The carrier's spelling: an optional parameter of the declared type.
 fn carrier_ann(t: &str) -> String {
     match t.trim() {
         "any" => "any".to_string(),
-        t if t.starts_with("__nullable(") => t.to_string(),
-        t => format!("__nullable({t})"),
+        t => crate::check_type_ann::add_nullish(t, crate::check_type_ann::Nullish::Undefined),
     }
 }
 
@@ -326,11 +327,11 @@ mod tests {
     fn rows_that_disagree_bind_their_own_defaults() {
         let mut ast = chain("number", 6.0, 13.0);
         move_disagreeing_defaults(&mut ast);
-        let carrier = ("__dflt_x".to_string(), "__nullable(number)".to_string(), 2);
+        let carrier = ("__dflt_x".to_string(), "__undef(number)".to_string(), 2);
         assert_eq!(shape(&ast, "__cm_A__t"), carrier);
         assert_eq!(shape(&ast, "__cm_B__t"), carrier);
         // the stub only takes the slot's spelling; it never runs
-        let stub = ("x".to_string(), "__nullable(number)".to_string(), 0);
+        let stub = ("x".to_string(), "__undef(number)".to_string(), 0);
         assert_eq!(shape(&ast, "__dispatch_t"), stub);
     }
 
@@ -340,7 +341,7 @@ mod tests {
         // padded with its own absent value, not widened to `any`
         let mut ast = chain("string", 6.0, 13.0);
         move_disagreeing_defaults(&mut ast);
-        let carrier = ("__dflt_x".to_string(), "__nullable(string)".to_string(), 2);
+        let carrier = ("__dflt_x".to_string(), "__undef(string)".to_string(), 2);
         assert_eq!(shape(&ast, "__cm_B__t"), carrier);
     }
 
@@ -356,10 +357,10 @@ mod tests {
             }
         }
         move_disagreeing_defaults(&mut ast);
-        let guarded = ("__dflt_x".to_string(), "__nullable(number)".to_string(), 2);
+        let guarded = ("__dflt_x".to_string(), "__undef(number)".to_string(), 2);
         assert_eq!(shape(&ast, "__cm_A__t"), guarded);
         // no guard, only the narrowing, and still a required parameter
-        let narrowed = ("__dflt_x".to_string(), "__nullable(number)".to_string(), 1);
+        let narrowed = ("__dflt_x".to_string(), "__undef(number)".to_string(), 1);
         assert_eq!(shape(&ast, "__cm_B__t"), narrowed);
         let required = ast.stmts.iter().any(|s| {
             matches!(s, Stmt::FnDecl { name, params, .. }
@@ -380,7 +381,7 @@ mod tests {
         }
         move_disagreeing_defaults(&mut ast);
         // the row: the hand-on, then the typed narrowing
-        let row = ("__dflt_x".to_string(), "__nullable(boolean)".to_string(), 2);
+        let row = ("__dflt_x".to_string(), "__undef(boolean)".to_string(), 2);
         assert_eq!(shape(&ast, "__cm_B__t"), row);
         let hands_on = ast.stmts.iter().any(|s| {
             matches!(s, Stmt::FnDecl { name, body, .. }
@@ -389,7 +390,7 @@ mod tests {
         });
         assert!(hands_on);
         // the twin: only the binding that holds the box
-        let twin = ("__dflt_x".to_string(), "__nullable(boolean)".to_string(), 1);
+        let twin = ("__dflt_x".to_string(), "__undef(boolean)".to_string(), 1);
         assert_eq!(shape(&ast, "__cmheld_B__t"), twin);
         // a defaulted row has no twin
         assert!(!ast.stmts.iter().any(|s| matches!(s,

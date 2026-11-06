@@ -318,29 +318,29 @@ pub(crate) fn face_ann(pann: &str, aps: &[Type], aret: &Type, fps: &[Type], fret
         // an unpassed slot undefined already)
         let Some(f) = fps.get(j) else {
             out.push(match a {
-                Type::Nullable(inner) => {
-                    format!("__nullable({})", crate::check::type_to_ann(inner))
+                Type::Nullable(inner, admits) => {
+                    crate::check_type_ann::spell_nullish(*admits, &crate::check::type_to_ann(inner))
                 }
                 other => crate::check::type_to_ann(other),
             });
             continue;
         };
         let spelled = slots[j];
-        if a == f {
+        if a.takes_members_of(f) {
             out.push(spelled.to_string());
             continue;
         }
         changed = true;
         match a {
             Type::Any => out.push("any".to_string()),
-            Type::Nullable(inner) if **inner == *f => {
-                out.push(format!("__nullable({spelled})"));
+            Type::Nullable(inner, admits) if **inner == *f => {
+                out.push(crate::check_type_ann::spell_nullish(*admits, spelled));
             }
             _ => return Face::Unspelled,
         }
     }
     let ret = match (aret, fret) {
-        (a, f) if a == f => ret.to_string(),
+        (a, f) if f.takes_members_of(a) => ret.to_string(),
         // the formal discards the value, or the value never returns:
         // the register read is never used
         (_, Type::Void | Type::Undefined) | (Type::Never, _) => ret.to_string(),

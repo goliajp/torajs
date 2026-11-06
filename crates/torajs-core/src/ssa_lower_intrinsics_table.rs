@@ -465,7 +465,7 @@ pub(crate) fn build(
         error_message_get: init_c.error_slots.error_message_get,
         error_name_present: init_c.error_slots.error_name_present,
         error_name_get: init_c.error_slots.error_name_get,
-        error_install_cause: init_c.error_slots.error_install_cause,
+        error_ctor_init: init_c.error_slots.error_ctor_init,
         this_binding_throw: init_c.any_substrate.this_binding_throw,
         throw_reference_error_name: init_c.any_substrate.throw_reference_error_name,
         global_ident_get: init_c.global_object.global_ident_get,

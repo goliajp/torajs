@@ -71,6 +71,7 @@ impl<'a> Parser<'a> {
     fn target_needs_stepping(&self, t: ExprId) -> bool {
         match self.ast.get_expr(t) {
             Expr::Member { .. } | Expr::Index { .. } => true,
+            Expr::As { expr, .. } => self.target_needs_stepping(*expr),
             Expr::Array(elems) => elems.iter().any(|&e| self.elem_needs_stepping(e)),
             Expr::ObjectLit { fields } => fields.iter().any(|(_, v)| {
                 let inner = match self.ast.get_expr(*v) {

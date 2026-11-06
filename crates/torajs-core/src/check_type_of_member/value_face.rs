@@ -72,14 +72,16 @@ fn value_face(
         .into_iter()
         .enumerate()
         .map(|(i, t)| match t {
-            Type::Any | Type::Nullable(_) | Type::Rest(_) => t,
+            Type::Any | Type::Nullable(_, _) | Type::Rest(_) => t,
             t if !bound.get(i).copied().unwrap_or(false) => t,
             // the call of the value pads an omitted argument with
             // `undefined`, which a `number` / `boolean` slot spells as
             // its own optional and any other slot only as `any`; the
             // value is an `any` cell either way, so its lowering is
             // the same
-            t @ (Type::Number | Type::Boolean) => Type::Nullable(Box::new(t)),
+            t @ (Type::Number | Type::Boolean) => {
+                Type::Nullable(Box::new(t), crate::check::Nullish::Undefined)
+            }
             _ => Type::Any,
         })
         .collect()

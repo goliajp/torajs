@@ -92,6 +92,12 @@ pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
     if name == "__torajs_ctor_ret_value" {
         return true;
     }
+    // The injected Error ctor's body kernel runs ToString(message), the
+    // prototype's `name` read and the `options.cause` [[Get]], any of
+    // which can raise (a Symbol message is the §7.1.17 TypeError).
+    if name == "__torajs_error_ctor_init" {
+        return true;
+    }
     // §10.4.4.6 step 21 — the strict `arguments.callee`
     // thrower the arguments desugar mints (read / write /
     // delete positions) ALWAYS records a TypeError; without

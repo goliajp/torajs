@@ -59,7 +59,7 @@ pub(crate) fn twin_join(types: &HashMap<ExprId, Type>, ast: &Ast, value: ExprId)
     let classes: Vec<&str> = (operands.iter())
         .filter_map(|e| match types.get(e)? {
             Type::ClassRef(c) => Some(c.as_str()),
-            Type::Nullable(t) => match &**t {
+            Type::Nullable(t, _) => match &**t {
                 Type::ClassRef(c) => Some(c.as_str()),
                 _ => None,
             },

@@ -136,7 +136,7 @@ pub(crate) fn lower_keyed(
 /// null case is settled by the composite arms' own null gate.
 fn fe_peel(fe: Option<crate::check::Type>) -> Option<crate::check::Type> {
     match fe {
-        Some(crate::check::Type::Nullable(inner)) => Some(*inner),
+        Some(crate::check::Type::Nullable(inner, _)) => Some(*inner),
         other => other,
     }
 }

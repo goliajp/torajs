@@ -158,7 +158,9 @@ pub(in crate::check_monomorph_any_widen) fn widenable_target(
 /// (`__cls(`), optional or not?
 fn fn_typed_ann(ann: &str) -> bool {
     let t = ann.trim_start();
-    let t = t.strip_prefix("__nullable(").unwrap_or(t);
+    let t = crate::check_type_ann::nullish_marker(t)
+        .map(|(_, r)| r)
+        .unwrap_or(t);
     t.starts_with("__fn(") || t.starts_with("__cls(")
 }
 

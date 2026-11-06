@@ -236,7 +236,9 @@ fn fits(lit: &Type, decl: &Type) -> bool {
                 a.len() == b.len()
                     && (a.iter().zip(b.iter())).all(|((ka, ta), (kb, tb))| ka == kb && fits(ta, tb))
             }
-            (Type::Array(a), Type::Array(b)) | (Type::Nullable(a), Type::Nullable(b)) => fits(a, b),
+            (Type::Array(a), Type::Array(b)) | (Type::Nullable(a, _), Type::Nullable(b, _)) => {
+                fits(a, b)
+            }
             _ => false,
         }
 }
@@ -245,7 +247,7 @@ fn fits(lit: &Type, decl: &Type) -> bool {
 fn returns_any_of(ta: &Type, tb: &Type) -> bool {
     match (ta, tb) {
         (Type::Function(pa, ra), Type::Function(pb, _)) => pa == pb && **ra == Type::Any,
-        (Type::Nullable(a), Type::Nullable(b)) => returns_any_of(a, b),
+        (Type::Nullable(a, _), Type::Nullable(b, _)) => returns_any_of(a, b),
         _ => false,
     }
 }

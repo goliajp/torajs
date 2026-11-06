@@ -37,7 +37,7 @@ pub(crate) fn holds(ty: &Type) -> bool {
         Type::Array(t)
         | Type::MapIter(t)
         | Type::Rest(t)
-        | Type::Nullable(t)
+        | Type::Nullable(t, _)
         | Type::Promise(t) => holds(t),
         Type::Map(k, v) | Type::Dict(k, v) => holds(k) || holds(v),
         Type::Function(ps, r) => ps.iter().any(holds) || holds(r),
@@ -85,9 +85,9 @@ fn replace(ty: &Type) -> Type {
         Type::Rest(t) => Type::Rest(boxed(t)),
         Type::Promise(t) => Type::Promise(boxed(t)),
         // `any` absorbs the nullish members a union adds to it
-        Type::Nullable(t) => match replace(t) {
+        Type::Nullable(t, n) => match replace(t) {
             Type::Any => Type::Any,
-            t => Type::Nullable(Box::new(t)),
+            t => Type::Nullable(Box::new(t), *n),
         },
         Type::Union(ms) => {
             let ms: Vec<Type> = ms.iter().map(replace).collect();

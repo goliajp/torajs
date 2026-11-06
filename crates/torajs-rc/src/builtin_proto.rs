@@ -362,16 +362,15 @@ pub unsafe extern "C" fn __torajs_get_builtin_prototype(tag: i64) -> *mut c_void
 
 /// Reverse lookup — the builtin tag whose `.prototype` singleton is
 /// `p`, or `-1` when `p` is not one (never-allocated protos can't
-/// match: their slots still hold 0). O(14) scan; callers are cold
-/// reflection probes (own-property / descriptor synthesis, RFC
-/// 20260712).
+/// match: their slots still hold 0). The mint filter answers most
+/// non-singletons with one load; the rest scan the slots.
 ///
 /// # Safety
 /// `p` is any pointer value — only compared, never dereferenced.
 #[unsafe(no_mangle)]
 #[inline(never)]
 pub unsafe extern "C" fn __torajs_builtin_proto_tag_of(p: *const c_void) -> i64 {
-    if p.is_null() {
+    if p.is_null() || !patch_bits::maybe_minted(p as usize) {
         return -1;
     }
     let addr = p as usize;

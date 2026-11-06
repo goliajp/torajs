@@ -79,8 +79,8 @@ pub(crate) fn try_lower(
         "__torajs_error_proto_install" => {
             crate::ssa_lower_call_class_synth_error::try_lower_error_proto_install(ctx, args)
         }
-        "__torajs_error_install_cause" => {
-            crate::ssa_lower_call_class_synth_error::try_lower_error_install_cause(ctx, args)
+        "__torajs_error_ctor_init" => {
+            crate::ssa_lower_call_class_synth_error::try_lower_error_ctor_init(ctx, args)
         }
         "__torajs_error_is_error" => {
             crate::ssa_lower_call_class_synth_error::try_lower_error_is_error(ctx, args)
@@ -131,16 +131,12 @@ pub(crate) fn try_lower(
         "__torajs_register_native_error" => {
             crate::ssa_lower_call_class_synth_error::try_lower_register_native_error(ctx, args)
         }
-        "__torajs_undef_str" => crate::ssa_lower_call_error_magic::try_lower_undef_str(ctx, args),
         // the any-world operand family `ssa_lower_call_super_prop` lowers
         n if crate::ssa_lower_call_super_prop::is_kernel(n) => {
             crate::ssa_lower_call_super_prop::try_lower(ctx, n, args)
         }
         "__torajs_this_binding_throw" => {
             crate::ssa_lower_call_error_magic::try_lower_this_binding_throw(ctx, args)
-        }
-        "__torajs_error_stack" => {
-            crate::ssa_lower_call_error_magic::try_lower_error_stack(ctx, args)
         }
         n @ (crypto::RANDOM_FILL | crypto::RANDOM_UUID) => crypto::try_lower(ctx, n, args),
         fetch::KERNEL => fetch::try_lower(ctx, args),

@@ -84,7 +84,7 @@ fn settles_as_itself(ty: &Type) -> bool {
         | Type::Literal(_)
         | Type::Any
         | Type::TypeVar(_) => true,
-        Type::Nullable(t) => settles_as_itself(t),
+        Type::Nullable(t, _) => settles_as_itself(t),
         Type::Union(ts) => ts.iter().all(settles_as_itself),
         _ => false,
     }
@@ -104,7 +104,7 @@ pub(crate) fn may_be_thenable(ty: &Type, ast: &Ast, has_fn: &dyn Fn(&str) -> boo
                 .chain(ast.class_parents.keys().map(String::as_str))
                 .any(|k| kin(k) && has_fn(&format!("__cm_{k}__then")))
         }
-        Type::Nullable(t) => may_be_thenable(t, ast, has_fn),
+        Type::Nullable(t, _) => may_be_thenable(t, ast, has_fn),
         Type::Union(ts) => ts.iter().any(|t| may_be_thenable(t, ast, has_fn)),
         _ => false,
     }

@@ -226,5 +226,6 @@ pub unsafe extern "C" fn __torajs_date_get_timezone_offset(d_ptr: *const c_void)
         return f64::NAN;
     };
     let utc_secs = ms.div_euclid(1000);
-    -((crate::tz::local_utoff(utc_secs) as i64 / 60) as f64)
+    // negate the integer, not the f64: a UTC zone answers +0, not -0
+    (-(crate::tz::local_utoff(utc_secs) as i64 / 60)) as f64
 }

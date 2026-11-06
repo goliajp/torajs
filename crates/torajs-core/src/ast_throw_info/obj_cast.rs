@@ -8,14 +8,14 @@
 use super::alias_ann::elem_ann;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::Type;
-use crate::check_type_ann::strip_nullable;
+use crate::check_type_ann::strip_nullish;
 use crate::lexer::Span;
 use std::collections::HashMap;
 
 /// Whether `ann` names an object type: a class, an object type literal
 /// or a declared type of fields.
 pub(crate) fn object_ann(ast: &Ast, ann: &str) -> bool {
-    let base = strip_nullable(ann).trim();
+    let base = strip_nullish(ann).trim();
     base.starts_with('{')
         || ast.class_parents.contains_key(base)
         || ast.stmts.iter().any(|s| {
@@ -28,7 +28,7 @@ pub(crate) fn object_ann(ast: &Ast, ann: &str) -> bool {
 /// (`ssa_lower_checked_cast::obj`): an object type, a written object
 /// type literal, or an array of either at any depth.
 pub(crate) fn cast_binding_ann(ast: &Ast, ann: &str) -> bool {
-    let base = strip_nullable(ann).trim();
+    let base = strip_nullish(ann).trim();
     object_ann(ast, base)
         || (base.starts_with("__inlobj(") && base != "__inlobj()")
         || elem_ann(ast, base).is_some_and(|e| cast_binding_ann(ast, &e))
@@ -56,7 +56,7 @@ pub(crate) fn lit_casts_member(
     let Expr::ObjectLit { fields } = ast.get_expr(lit) else {
         return false;
     };
-    let owner = strip_nullable(ann.trim()).trim();
+    let owner = strip_nullish(ann.trim()).trim();
     let anns: Vec<(Vec<u8>, String)> =
         match crate::ast_collect_fn_closure_init::inlobj_fields(owner) {
             Some(f) => (f.into_iter())
@@ -152,7 +152,7 @@ pub(crate) fn lit_arg_casts_member(
 /// Whether a binding of checker type `t` is an object layout.
 pub(crate) fn object_ty(t: Option<&Type>) -> bool {
     match t {
-        Some(Type::Nullable(t)) => object_ty(Some(t)),
+        Some(Type::Nullable(t, _)) => object_ty(Some(t)),
         Some(Type::Struct(_) | Type::ClassRef(_)) => true,
         _ => false,
     }
@@ -170,7 +170,7 @@ pub(crate) fn returns_any_into_obj(
     expr_types: &HashMap<ExprId, Type>,
 ) -> bool {
     let written_shape = |r: &str| {
-        let base = strip_nullable(r).trim();
+        let base = strip_nullish(r).trim();
         base.starts_with("__inlobj(") && base != "__inlobj()" && ast.fn_ret_written(name, span)
     };
     if !ret.is_some_and(|r| object_ann(ast, r) || written_shape(r))
@@ -316,7 +316,7 @@ pub(crate) fn names_type_param(ann: &str, params: &[String]) -> bool {
 pub(crate) fn class_of(expr_types: &HashMap<ExprId, Type>, e: ExprId) -> Option<String> {
     match expr_types.get(&e)? {
         Type::ClassRef(c) => Some(c.clone()),
-        Type::Nullable(t) => match &**t {
+        Type::Nullable(t, _) => match &**t {
             Type::ClassRef(c) => Some(c.clone()),
             _ => None,
         },
@@ -342,7 +342,7 @@ pub(crate) fn written_ann(
         Expr::Ident(n) => binding(n),
         Expr::Member { obj, name } => {
             let owner = class_of(*obj).or_else(|| written_ann(ast, *obj, binding, class_of))?;
-            field_ann(ast, strip_nullable(&owner).trim(), name)
+            field_ann(ast, strip_nullish(&owner).trim(), name)
         }
         _ => None,
     }
@@ -379,10 +379,7 @@ mod tests {
         let elem = elem_ann(&ast, "L").expect("an alias of an array type");
         assert!(elem.contains('t') && !elem.ends_with("[]"));
         assert_eq!(elem_ann(&ast, "M").as_deref(), Some(elem.as_str()));
-        assert_eq!(
-            elem_ann(&ast, "__nullable(M)").as_deref(),
-            Some(elem.as_str())
-        );
+        assert_eq!(elem_ann(&ast, "__null(M)").as_deref(), Some(elem.as_str()));
         assert_eq!(elem_ann(&ast, "R").as_deref(), Some("string"));
         assert_eq!(
             elem_ann(&ast, "ReadonlyArray<string>").as_deref(),
@@ -394,11 +391,11 @@ mod tests {
     #[test]
     fn a_type_parameter_is_matched_as_a_whole_name() {
         let t = ["T".to_string()];
-        assert!(names_type_param("__nullable(T)", &t));
+        assert!(names_type_param("__undef(T)", &t));
         assert!(names_type_param("Map<string, T>", &t));
         assert!(names_type_param("T[]", &t));
         assert!(!names_type_param("Tree | null", &t));
-        assert!(!names_type_param("__nullable(Inner)", &t));
+        assert!(!names_type_param("__nullish(Inner)", &t));
         assert!(!names_type_param("T", &[]));
     }
 

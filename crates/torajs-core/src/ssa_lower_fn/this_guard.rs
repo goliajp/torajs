@@ -88,7 +88,7 @@ fn plain_method(ctx: &LowerCtx<'_>, name: &str, params: &[ast::Param]) -> Option
     // a rest parameter arrives packed, and the by-name call would
     // hand the packed array over as one argument
     let undef_param = params.iter().skip(1).any(|p| {
-        (p.type_ann.as_deref()).is_some_and(|a| a.starts_with("__nullable("))
+        (p.type_ann.as_deref()).is_some_and(crate::check_type_ann::is_nullish_marker)
             || ctx.num_f64_slots.param_takes_undef_sentinel(name, &p.name)
             || p.default.is_some()
             || p.is_rest

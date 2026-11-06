@@ -8,9 +8,9 @@
 
 use std::process::ExitCode;
 
+use crate::cmd_build_glue::Glue;
 use crate::cmd_build_link_config::build_link_config;
-use torajs_codegen::isa::{self, Arm64, Isa as _};
-use torajs_core::ssa::TargetFacts;
+use torajs_codegen::isa::{self, Arm64};
 use torajs_link::format::{Elf64, ElfMachine, MachO, ObjectFormat};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_target::{CapabilitySet, Format, Isa, Target, TargetError};
@@ -22,26 +22,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         args.first().map(String::as_str),
         Some("--help") | Some("-h")
     ) {
-        println!("tr build — AOT via codegen + obj + link");
-        println!();
-        println!(
-            "USAGE: tr build <input.ts> -o <output> [--no-strip] [--target <triple>] \
-             [--conditions <name>]... [--production] [--deny-net]"
-        );
-        println!();
-        println!("  --target     the triple to link for (default: the host's; supported:");
-        println!("               {})", torajs_target::Implemented);
-        println!("  --no-strip   keep the runtime's symbols in the artifact's symbol table");
-        println!("               (default strips them; user functions always stay)");
-        println!("  --conditions a package exports / imports condition to match besides");
-        println!(
-            "               the target profile's defaults (native: {});",
-            torajs_target::Profile::Native.conditions().join(", ")
-        );
-        println!("               repeat for more, also as --conditions=<name>");
-        println!("  --production lower JSX to the automatic runtime's production form");
-        println!("               (`NODE_ENV`, when production or development, decides instead)");
-        println!("  --deny-net   build without network access: fetch rejects with NotCapable");
+        print_help();
         return ExitCode::SUCCESS;
     }
 
@@ -50,6 +31,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     let mut no_strip = false;
     let mut production = false;
     let mut target: Option<&str> = None;
+    let mut cpu: Option<&str> = None;
     let mut conditions: Vec<String> = Vec::new();
     let mut deny = CapabilitySet::empty();
     let mut i = 0;
@@ -83,6 +65,15 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
                     return ExitCode::from(2);
                 };
                 target = Some(triple.as_str());
+                i += 1;
+            }
+            "--target-cpu" => {
+                i += 1;
+                let Some(name) = args.get(i) else {
+                    eprintln!("error: `--target-cpu` requires a core name");
+                    return ExitCode::from(2);
+                };
+                cpu = Some(name.as_str());
                 i += 1;
             }
             "-o" => {
@@ -150,51 +141,96 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         conditions: &conditions,
         jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Build { production }),
     };
-    let facts = crate::target_cpu::facts(Arm64::FACTS, target.isa(), target.os());
     let out = (output, no_strip, image, deny);
+    let at = (target, cpu);
     match (target.isa(), target.format()) {
-        (Isa::Aarch64, Format::MachO) => build::<MachO, Arm64>(MachO, input, out, &front, facts),
+        (Isa::Aarch64, Format::MachO) => build::<MachO, Arm64>(MachO, input, out, &front, at),
         (Isa::Aarch64, Format::Elf64) if crate::runtime_image::CARRIES_ELF64 => {
             let elf = Elf64 {
                 machine: ElfMachine::Aarch64,
             };
-            build::<Elf64, Arm64>(elf, input, out, &front, facts)
+            build::<Elf64, Arm64>(elf, input, out, &front, at)
+        }
+        (Isa::X86_64, Format::Elf64) if crate::runtime_image::CARRIES_ELF64 => {
+            let elf = Elf64 {
+                machine: ElfMachine::X86_64,
+            };
+            build::<Elf64, isa::X86_64>(elf, input, out, &front, at)
         }
         // `for_target` found no image for an ELF target in a tr that
         // carries none
-        (Isa::Aarch64, Format::Elf64) => {
+        (Isa::Aarch64 | Isa::X86_64, Format::Elf64) => {
             eprintln!(
                 "error: this tr was built without the `{}` runtime",
                 target.triple()
             );
             ExitCode::from(2)
         }
-        (Isa::Aarch64, Format::Pe | Format::WasmComponent) | (Isa::X86_64 | Isa::Wasm32, _) => {
+        (Isa::Aarch64 | Isa::X86_64, Format::Pe | Format::WasmComponent)
+        | (Isa::X86_64, Format::MachO)
+        | (Isa::Wasm32, _) => {
             eprintln!("error: tr has no code generator for `{target}` yet");
             ExitCode::from(2)
         }
     }
 }
 
+fn print_help() {
+    println!("tr build — AOT via codegen + obj + link");
+    println!();
+    println!(
+        "USAGE: tr build <input.ts> -o <output> [--no-strip] [--target <triple>] \
+         [--target-cpu <name>] [--conditions <name>]... [--production] [--deny-net]"
+    );
+    println!();
+    println!("  --target     the triple to link for (default: the host's; supported:");
+    println!("               {})", torajs_target::Implemented);
+    println!("  --target-cpu the arm64 core to generate code for (default: any Apple");
+    println!("               core on Darwin, the Armv8.0 baseline on Linux; supported:");
+    println!("               {})", crate::target_cpu::names());
+    println!("  --no-strip   keep the runtime's symbols in the artifact's symbol table");
+    println!("               (default strips them; user functions always stay)");
+    println!("  --conditions a package exports / imports condition to match besides");
+    println!(
+        "               the target profile's defaults (native: {});",
+        torajs_target::Profile::Native.conditions().join(", ")
+    );
+    println!("               repeat for more, also as --conditions=<name>");
+    println!("  --production lower JSX to the automatic runtime's production form");
+    println!("               (`NODE_ENV`, when production or development, decides instead)");
+    println!("  --deny-net   build without network access: fetch rejects with NotCapable");
+}
+
 /// `out`: the output path, whether to keep the runtime's symbols, the
 /// runtime image and the capabilities left out.
-fn build<F: ObjectFormat, I: isa::Complete>(
+fn build<F: ObjectFormat, I: isa::Complete + Glue>(
     format: F,
     input: &str,
     (output, no_strip, image, deny): (&str, bool, &'static [u8], CapabilitySet),
     front: &Front,
-    facts: TargetFacts,
+    (target, cpu): (Target, Option<&str>),
 ) -> ExitCode {
     let mut t = PhaseTimer::start(0);
-    let ssa_module = match lower_to_ssa(input, front, facts) {
+    let facts = match crate::target_cpu::facts(I::FACTS, target, cpu) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let mut ssa_module = match lower_to_ssa(input, front, facts) {
         Ok(m) => m,
         Err(code) => return code,
     };
     t.tick("lower_to_ssa");
+    crate::cmd_build_prune::prune_unreachable(&mut ssa_module);
+    t.tick("pre_egraph_prune");
 
     // Phase 0 step 8b — egraph mid-end pass. Honors TORAJS_EGRAPH_OFF=1.
-    let ssa_module = torajs_egraph::transform_module(ssa_module);
+    let mut ssa_module = torajs_egraph::transform_module(ssa_module);
     t.tick("egraph");
+    crate::cmd_build_prune::prune_after_egraph(&mut ssa_module);
+    t.tick("post_egraph_prune");
 
     let cfg = build_link_config::<F, I>(format, &ssa_module, image, true, !no_strip, deny);
     t.tick("build_link_config");

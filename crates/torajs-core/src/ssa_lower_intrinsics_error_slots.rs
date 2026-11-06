@@ -22,9 +22,9 @@ pub(crate) struct ErrorSlotIds {
     pub error_message_get: FuncId,
     pub error_name_present: FuncId,
     pub error_name_get: FuncId,
-    /// §20.5.8.1 InstallErrorCause — the non-enumerable `cause`
-    /// install the injected ctors run (any receiver, any value).
-    pub error_install_cause: FuncId,
+    /// §20.5.1.1 steps 3-5 — the injected root ctor's body kernel
+    /// (instance pointer, `message`, `options`).
+    pub error_ctor_init: FuncId,
     /// A TypeError the CHECKER already decided on, carrying the
     /// message it computed. Band B's emitter calls this instead of a
     /// runtime type dispatch that could only reach the same answer —
@@ -40,11 +40,11 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut HashMap<String, FuncId
         error_message_get: decl("__torajs_error_message_get", Type::Str),
         error_name_present: decl("__torajs_error_name_present", Type::Bool),
         error_name_get: decl("__torajs_error_name_get", Type::Str),
-        error_install_cause: declare_intrinsic(
+        error_ctor_init: declare_intrinsic(
             module,
             fn_table,
-            "__torajs_error_install_cause",
-            &[Type::Any, Type::Any],
+            "__torajs_error_ctor_init",
+            &[Type::Ptr, Type::Any, Type::Any],
             Type::Void,
         ),
         throw_type_error_str: declare_intrinsic(

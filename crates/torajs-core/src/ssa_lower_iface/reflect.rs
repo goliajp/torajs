@@ -15,7 +15,7 @@ fn mentions_iface(slots: &crate::iface_witness::IfaceSlots, ty: &crate::check::T
         return true;
     }
     match ty {
-        T::Array(x) | T::Nullable(x) | T::Promise(x) | T::MapIter(x) => mentions_iface(slots, x),
+        T::Array(x) | T::Nullable(x, _) | T::Promise(x) | T::MapIter(x) => mentions_iface(slots, x),
         T::Map(k, v) => mentions_iface(slots, k) || mentions_iface(slots, v),
         T::Union(xs) => xs.iter().any(|x| mentions_iface(slots, x)),
         T::Struct(fs) => fs.iter().any(|(_, x)| mentions_iface(slots, x)),

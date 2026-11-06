@@ -18,7 +18,7 @@ pub(crate) fn check_opt_args(
     callee_ty: &Type,
     args: &Vec<ExprId>,
 ) -> Result<(), String> {
-    if matches!(callee_ty, Type::Nullable(f) if matches!(**f, Type::Function(..))) {
+    if matches!(callee_ty, Type::Nullable(f, _) if matches!(**f, Type::Function(..))) {
         return super::check(checker, ast, eid, &callee, args).map(|_| ());
     }
     for &a in args {

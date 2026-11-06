@@ -11,6 +11,11 @@ use torajs_microtask::{
     __torajs_microtask_enqueue, __torajs_microtask_pending_count, __torajs_microtask_run_until_idle,
 };
 
+/// torajs-throw is not linked here: the checkpoint the queue's first
+/// job installs for an uncaught end is dropped.
+#[unsafe(no_mangle)]
+extern "C" fn __torajs_uncaught_jobs_install(_run: unsafe extern "C" fn()) {}
+
 /// Serializes every test that touches the process-global microtask
 /// queue. Acquire at the top of each `#[test]` body before any
 /// enqueue / drain call.
