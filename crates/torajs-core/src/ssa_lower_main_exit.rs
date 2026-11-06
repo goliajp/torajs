@@ -166,11 +166,12 @@ fn emit_leave(ctx: &mut LowerCtx, fid: FuncId) {
 }
 
 /// A throw that escaped `main`, in a program with the injected
-/// `process` object's end: report it and leave through that end, so the
-/// `exit` listeners run with 1. Emitted before the top-level locals drop,
-/// as a listener may read them; the plain exit after the drops is
-/// reached only when a listener throws.
-pub(crate) fn emit_uncaught_end(ctx: &mut LowerCtx) {
+/// `process` object's end: run the queued jobs, report it and leave
+/// through that end, so the `exit` listeners run with 1. Emitted before
+/// the top-level locals drop, as a listener may read them; the
+/// [`emit_uncaught_end`] after it is reached only when a listener
+/// throws, and in every program without that end.
+pub(crate) fn emit_uncaught_process_end(ctx: &mut LowerCtx) {
     let Some(end) = ctx.scans.process_end else {
         return;
     };

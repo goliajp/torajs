@@ -313,7 +313,7 @@ pub(crate) fn guarded_stubs<I: Glue>(p: &str) -> Vec<GuardedStub> {
 /// The `ret` that stands in for the `URL` and `URLSearchParams`
 /// inspect hooks' installs while no struct printer is live, for each
 /// the program declares.
-pub(crate) fn url_inspect_install_stubs(p: &str, module: &Module) -> Vec<GuardedStub> {
+pub(crate) fn url_inspect_install_stubs<I: Glue>(p: &str, module: &Module) -> Vec<GuardedStub> {
     let installs = [
         (module.url_inspect_install, "___torajs_url_inspect_install"),
         (
@@ -324,7 +324,7 @@ pub(crate) fn url_inspect_install_stubs(p: &str, module: &Module) -> Vec<Guarded
     (installs.into_iter().filter(|(declared, _)| *declared))
         .map(|(_, sym)| GuardedStub {
             sym: respell_macho(p, sym),
-            bytes: RET.to_le_bytes().to_vec(),
+            bytes: I::RETURN.to_vec(),
             relocs: Vec::new(),
             guard: Guard::Symbols(vec![respell_macho(p, "___torajs_struct_inspect_hook_run")]),
         })
