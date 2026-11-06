@@ -23,15 +23,23 @@ use crate::rtlinked_format::SEGMENT_ALIGN;
 use crate::{format::MachO, link_config::LinkConfig};
 
 /// Program-side tables the runtime reads. Each gets an 8-byte slot in
-/// the image's data; every runtime reference must be a GOT load.
-pub const USER_TABLE_NAMES: [&str; 6] = [
+/// the image's data; every runtime reference must be a GOT load. The
+/// first [`PROGRAM_ONLY_TABLES`] have no runtime copy; the rest carry
+/// an empty default in the runtime, which a program's own table
+/// overrides.
+pub const USER_TABLE_NAMES: [&str; 7] = [
     "___torajs_class_layouts",
     "___torajs_n_class_layouts",
     "___torajs_fn_name_table",
     "___torajs_fn_name_table_count",
     "___torajs_class_name_table",
     "___torajs_n_class_names",
+    "___torajs_then_twins",
 ];
+
+/// How many of [`USER_TABLE_NAMES`], from the front, every program
+/// lays out itself.
+pub const PROGRAM_ONLY_TABLES: usize = 6;
 
 /// Placeholder entry the closure walk starts from; never emitted.
 const ROOT_FN: &str = "_main";
@@ -63,7 +71,7 @@ pub fn build_rtlinked_image(
         )));
     }
     let merged = merge_archive_indexes(runtime_image).map_err(ArchiveLayoutError::Merge)?;
-    let cfg = link_cfg(runtime_image, root_fn(&roots(&merged)));
+    let cfg = link_cfg(runtime_image, root_fn(&roots(&merged)), &USER_TABLE_NAMES);
     let layout = compute_archive_layout_with_merged(&cfg, &merged, &Default::default())?;
     check_no_program_regions(&layout)?;
 
@@ -119,10 +127,14 @@ pub(crate) fn root_fn(roots: &[&str]) -> CompiledFunction {
     }
 }
 
-/// The user-table names become 8-byte data globals: the closure treats
+/// The `tables` names become 8-byte data globals: the closure treats
 /// them as defined, and their storage is the GOT slot.
-pub(crate) fn link_cfg(runtime_image: &[u8], root: CompiledFunction) -> LinkConfig<MachO> {
-    let data_globals = USER_TABLE_NAMES
+pub(crate) fn link_cfg(
+    runtime_image: &[u8],
+    root: CompiledFunction,
+    tables: &[&str],
+) -> LinkConfig<MachO> {
+    let data_globals = tables
         .iter()
         .map(|s| UserDataGlobalEntry {
             sym: (*s).to_string(),
@@ -197,10 +209,19 @@ fn sym_tables(
         .iter()
         .map(|e| (e.sym.clone(), e.vaddr))
         .collect();
-    if let Some(name) = got_slots.keys().find(|n| table.contains_key(*n)) {
+    if let Some(name) = USER_TABLE_NAMES[..PROGRAM_ONLY_TABLES]
+        .iter()
+        .find(|n| table.contains_key(**n))
+    {
         return Err(RtLinkedBuildError::Unsupported(format!(
             "user table {name} is also defined by the runtime"
         )));
+    }
+    // a runtime default (the empty then-twins table) is dropped from the
+    // exports, so the runtime reads the slot; the loader points a slot
+    // the program does not fill at an empty table
+    for name in &USER_TABLE_NAMES[PROGRAM_ONLY_TABLES..] {
+        table.remove(*name);
     }
     Ok((table, got_slots))
 }

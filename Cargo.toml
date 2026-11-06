@@ -66,6 +66,7 @@ members = [
     "crates/torajs-runtime-image",
     "crates/torajs-rtlinked-macro",
     "crates/torajs-link",
+    "crates/torajs-runload",
     "crates/torajs-core",
     "crates/torajs-cli",
     "bench/harness",

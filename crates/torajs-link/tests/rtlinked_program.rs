@@ -8,9 +8,10 @@ use std::sync::OnceLock;
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
+use torajs_link::exec_user_entries::{UserDataGlobalEntry, UserVtableEntry};
 use torajs_link::format::MachO;
 use torajs_link::link_config::LinkConfig;
-use torajs_link::rtlinked_build::build_rtlinked_image;
+use torajs_link::rtlinked_build::{USER_TABLE_NAMES, build_rtlinked_image};
 use torajs_link::rtlinked_format::RtLinkedImage;
 use torajs_link::rtlinked_program::{ProgramLinkError, link_program_for_image};
 use torajs_macho::load_command::LC_MAIN;
@@ -18,6 +19,8 @@ use torajs_macho::load_command::LC_MAIN;
 const BASE: u64 = 0x100_0000_0000;
 const PROGRAM_AT: u64 = BASE - (64 << 20);
 const RC_INC: &str = "___torajs_rc_inc";
+const THEN_TWINS: &str = "___torajs_then_twins";
+const TAIL_ARGV: &str = "___torajs_tail_argv";
 
 fn image() -> RtLinkedImage<'static> {
     static BLOB: OnceLock<Vec<u8>> = OnceLock::new();
@@ -99,7 +102,44 @@ fn a_runtime_call_branches_to_the_placed_export() {
     let site = PROGRAM_AT + at as u64;
     let target = BASE + u64::from(img.export(RC_INC).unwrap().unwrap());
     assert_eq!(site.wrapping_add_signed(disp), target);
-    assert!(prog.user_tables.iter().all(Option::is_some));
+    // the forced tables are laid out; the then-twins table is not
+    for (name, at) in USER_TABLE_NAMES.iter().zip(&prog.user_tables) {
+        assert_eq!(at.is_some(), *name != THEN_TWINS, "{name}");
+    }
+}
+
+// a module's then-twins table is the program's, read through the slot
+#[test]
+fn a_then_twins_table_is_reported_not_refused() {
+    let img = image();
+    let mut c = cfg(vec![calls_rc_inc("_main")]);
+    c.vtable_globals.push(UserVtableEntry {
+        sym: THEN_TWINS.into(),
+        slot_syms: vec![None],
+    });
+    let prog = link_program_for_image(c, &img, BASE, PROGRAM_AT).expect("link");
+    let i = USER_TABLE_NAMES
+        .iter()
+        .position(|n| *n == THEN_TWINS)
+        .unwrap();
+    assert!(prog.user_tables[i].is_some());
+}
+
+// a program global named like an export would leave the image's own
+// references on the image's copy
+#[test]
+fn a_program_global_named_like_an_export_is_refused() {
+    let img = image();
+    let mut c = cfg(vec![calls_rc_inc("_main")]);
+    c.data_globals.push(UserDataGlobalEntry {
+        sym: TAIL_ARGV.into(),
+        size: 8,
+        align_log2: 3,
+    });
+    match link_program_for_image(c, &img, BASE, PROGRAM_AT) {
+        Err(ProgramLinkError::Shadows(name)) => assert_eq!(name, TAIL_ARGV),
+        other => panic!("expected a shadowing refusal, got {other:?}"),
+    }
 }
 
 #[test]
@@ -109,5 +149,15 @@ fn a_program_function_named_like_an_export_is_refused() {
     match link_program_for_image(cfg(funcs), &img, BASE, PROGRAM_AT) {
         Err(ProgramLinkError::Shadows(name)) => assert_eq!(name, RC_INC),
         other => panic!("expected a shadowing refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_program_placed_below_the_image_base_is_refused() {
+    let img = image();
+    let low = 0x1000;
+    match link_program_for_image(cfg(vec![calls_rc_inc("_main")]), &img, BASE, low) {
+        Err(ProgramLinkError::BelowImageBase(at)) => assert_eq!(at, low),
+        other => panic!("expected a placement refusal, got {other:?}"),
     }
 }

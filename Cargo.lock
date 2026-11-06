@@ -778,6 +778,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-runload"
+version = "0.1.0"
+dependencies = [
+ "torajs-link",
+ "torajs-macho",
+]
+
+[[package]]
 name = "torajs-runtime-image"
 version = "0.1.0"
 dependencies = [

@@ -20,13 +20,16 @@ use crate::rtlinked_format::{FormatError, RtLinkedImage};
 pub enum ProgramLinkError {
     Layout(ArchiveLayoutError),
     Image(FormatError),
-    /// A program function carries the name of an image export: the
-    /// image's own calls are bound already, so the program's copy
-    /// would shadow only some of them.
+    /// A program function or global carries the name of an image
+    /// export: the image's own references are bound already, so the
+    /// program's copy would shadow only some of them.
     Shadows(String),
     /// An image export lies too far below the program for the link's
     /// vaddr space.
     OutOfRange(String),
+    /// The program would start at this address, below `IMAGE_BASE`,
+    /// which the link's vaddrs cannot shift down to.
+    BelowImageBase(u64),
 }
 
 /// The linked program, in its own vaddrs (`IMAGE_BASE` = its first
@@ -50,6 +53,18 @@ fn target_name(kind: &RelocKind) -> Option<&str> {
     }
 }
 
+/// The names the program link defines, but for the tables the image
+/// reads through its slots ([`USER_TABLE_NAMES`]).
+fn program_defined<F>(cfg: &LinkConfig<F>) -> impl Iterator<Item = &str> {
+    let funcs = cfg.funcs.iter().filter(|f| !f.bytes.is_empty());
+    funcs
+        .map(|f| f.name.as_str())
+        .chain(cfg.strings.iter().map(|e| e.sym.as_str()))
+        .chain(cfg.data_globals.iter().map(|e| e.sym.as_str()))
+        .chain(cfg.vtable_globals.iter().map(|e| e.sym.as_str()))
+        .filter(|n| !USER_TABLE_NAMES.contains(n))
+}
+
 /// Link `cfg` against `img`, whose origin sits at `image_at`, for a
 /// program placed at `program_at`. Only the names the program's relocs
 /// reach are looked up in the export table. The link inputs that work
@@ -62,14 +77,12 @@ pub fn link_program_for_image(
     image_at: u64,
     program_at: u64,
 ) -> Result<ProgramLink, ProgramLinkError> {
-    let shift = program_at - MachO::IMAGE_BASE;
-    for f in cfg.funcs.iter().filter(|f| !f.bytes.is_empty()) {
-        if img
-            .export(&f.name)
-            .map_err(ProgramLinkError::Image)?
-            .is_some()
-        {
-            return Err(ProgramLinkError::Shadows(f.name.clone()));
+    let shift = program_at
+        .checked_sub(MachO::IMAGE_BASE)
+        .ok_or(ProgramLinkError::BelowImageBase(program_at))?;
+    for name in program_defined(&cfg) {
+        if img.export(name).map_err(ProgramLinkError::Image)?.is_some() {
+            return Err(ProgramLinkError::Shadows(name.to_string()));
         }
     }
     let mut sym_table = std::mem::take(&mut cfg.sym_table);
