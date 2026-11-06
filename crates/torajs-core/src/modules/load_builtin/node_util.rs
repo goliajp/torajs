@@ -60,32 +60,29 @@ function __copy_own(to: any, from: any): void {
   for (const s of Object.getOwnPropertySymbols(from)) Object.defineProperty(to, s, Object.getOwnPropertyDescriptor(from, s)!);
 }
 
-export const promisify = (() => {
-  const promisify = function promisify(original: any): any {
-    __check_function(original, "original");
-    const own = original[__promisify_custom];
-    if (own) {
-      __check_function(own, "util.promisify.custom");
-      Object.defineProperty(own, __promisify_custom, { value: own, enumerable: false, writable: false, configurable: true });
-      return own;
-    }
-    const fn = function fn(this: any, ...args: any[]): Promise<any> {
-      return new Promise((resolve: (v: any) => void, reject: (e: any) => void) => {
-        args.push((err: any, ...values: any[]) => {
-          if (err) return reject(err);
-          resolve(values[0]);
-        });
-        Reflect.apply(original, this, args);
+export function promisify(original: any): any {
+  __check_function(original, "original");
+  const own = original[__promisify_custom];
+  if (own) {
+    __check_function(own, "util.promisify.custom");
+    Object.defineProperty(own, __promisify_custom, { value: own, enumerable: false, writable: false, configurable: true });
+    return own;
+  }
+  const fn = function fn(this: any, ...args: any[]): Promise<any> {
+    return new Promise((resolve: (v: any) => void, reject: (e: any) => void) => {
+      args.push((err: any, ...values: any[]) => {
+        if (err) return reject(err);
+        resolve(values[0]);
       });
-    };
-    Object.setPrototypeOf(fn, Object.getPrototypeOf(original));
-    __copy_own(fn, original);
-    Object.defineProperty(fn, __promisify_custom, { value: fn, enumerable: false, writable: false, configurable: true });
-    return fn;
+      Reflect.apply(original, this, args);
+    });
   };
-  promisify.custom = __promisify_custom;
-  return promisify;
-})();
+  Object.setPrototypeOf(fn, Object.getPrototypeOf(original));
+  __copy_own(fn, original);
+  Object.defineProperty(fn, __promisify_custom, { value: fn, enumerable: false, writable: false, configurable: true });
+  return fn;
+}
+promisify.custom = __promisify_custom;
 
 // Node's ERR_FALSY_VALUE_REJECTION: a promise rejected with a falsy
 // value reaches the callback as an error carrying that value

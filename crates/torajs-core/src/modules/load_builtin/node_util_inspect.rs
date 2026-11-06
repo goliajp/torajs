@@ -241,16 +241,13 @@ export function formatValue(ctx: InspectCtx, value: any, recurseTimes: number, t
 }
 
 // the public `inspect`, carrying `custom` and `defaultOptions` as Node's does
-export const inspect = (() => {
-  const inspect = function inspect(value: any, opts?: any, depth?: any, colors?: any): string {
-    const ctx = inspectContext(opts);
-    if (depth !== undefined) __set_option(ctx, "depth", depth);
-    return formatValue(ctx, value, 0, false);
-  };
-  inspect.custom = custom;
-  inspect.defaultOptions = inspectDefaults;
-  return inspect;
-})();
+export function inspect(value: any, opts?: any, depth?: any, colors?: any): string {
+  const ctx = inspectContext(opts);
+  if (depth !== undefined) __set_option(ctx, "depth", depth);
+  return formatValue(ctx, value, 0, false);
+}
+inspect.custom = custom;
+inspect.defaultOptions = inspectDefaults;
 
 // `inspect` for a value under options already gathered
 export function inspectWith(value: any, opts: any): string {

@@ -40,14 +40,19 @@ use side_tables::mark_side_table_roots;
 
 /// Mark-and-tombstone entry point. Runs once, after
 /// `assemble_and_splice` fixed the final statement list.
-pub(super) fn sweep(ast: &mut Ast, entry_expr_len: usize) {
+pub(crate) fn sweep(ast: &mut Ast, entry_expr_len: usize) {
     if ast.exprs.len() <= entry_expr_len {
         return; // no lib ever parsed, nothing synthesized — no strays
     }
     let live = live_exprs(ast);
     for (i, alive) in live.iter().enumerate().skip(entry_expr_len) {
         if !alive {
-            ast.tombstone_expr(ExprId(i as u32));
+            let id = ExprId(i as u32);
+            ast.tombstone_expr(id);
+            // the passes that turn a marked function expression into
+            // a declaration visit every marker
+            ast.gen_fn_exprs.remove(&id);
+            ast.async_fn_value_exprs.remove(&id);
         }
     }
 }

@@ -106,6 +106,36 @@ pub(crate) fn foreign_ref_sites(ast: &Ast, s: &Stmt, names: &HashSet<String>) ->
     sites.out
 }
 
+/// The names among `names` one top-level statement references with no
+/// frame between the reference and the top level binding them, however
+/// the reference is spelled: an `Ident`, a `New`'s class, a recorded
+/// capture. `rebound` holds the same names, so one on the global-name
+/// list still reports.
+pub(crate) fn top_refs_among(
+    ast: &Ast,
+    s: &Stmt,
+    names: &HashSet<String>,
+    rebound: &[String],
+    out: &mut Vec<String>,
+) {
+    struct Refs<'a> {
+        names: &'a HashSet<String>,
+        out: &'a mut Vec<String>,
+    }
+    impl FreeSink for Refs<'_> {
+        fn free(&mut self, name: &str, _site: Option<ExprId>, _bound: &[String]) {
+            if self.names.contains(name) && !self.out.iter().any(|n| n == name) {
+                self.out.push(name.to_string());
+            }
+        }
+    }
+    let mut bound = Bound {
+        names: Vec::new(),
+        rebound_globals: rebound,
+    };
+    walk_stmt(ast, s, &mut bound, &mut Refs { names, out });
+}
+
 /// A reference to one of the asked names that no frame inside the
 /// walked code binds: it reads the binding around that code.
 pub(crate) struct ScopedRef {
