@@ -4,9 +4,12 @@
 //! body-local predicates cannot see what the slot holds. The binding
 //! lives in the scope that creates the closure, and its repr there
 //! decides: a slot holding a cell (a closure literal, `null` /
-//! `undefined` or no initializer, an `any` box, or a copy of one of
-//! those) hands the cell back, which a fn-sig return would
-//! `call_indirect` as a code address and leave without a boxed adapter.
+//! `undefined` or no initializer, an `any` box, a `catch` parameter, a
+//! `for (… of …)` element, or a copy of one of those) hands the cell
+//! back, which a fn-sig return would `call_indirect` as a code address
+//! and leave without a boxed adapter. The name resolves where it is read
+//! (`scope::resolve`); a creator that binds it in a form the lookup
+//! does not classify answers no rather than consult an outer scope.
 //!
 //! The answer is a whole-program table, built once per module on the
 //! first question and cached by the width table. A module where no
@@ -21,7 +24,7 @@ use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 
 mod scope;
 
-use scope::{each_expr, for_each_let, lexical_decls, var_decls};
+use scope::{Binding, binds_somewhere, each_expr, resolve};
 
 type Scope<'a> = (&'a [Param], &'a [Stmt]);
 
@@ -103,16 +106,18 @@ impl<'a> Cx<'a> {
         h
     }
 
-    /// Does `n`, read at `at` inside `creator`, hold a cell? A capture
-    /// of a lifted creator answers through that creator's own site.
+    /// Does `n`, read at `at` inside `creator`, hold a cell? A copy
+    /// (`let f = g`) reads `g` where `f` is declared; a name the
+    /// creator does not bind answers, for a lifted creator, through
+    /// that creator's own site.
     fn holds_cell(
         &mut self,
         creator: Option<&'a str>,
         at: ExprId,
         n: &str,
-        visiting: &mut HashSet<String>,
+        visiting: &mut HashSet<(String, ExprId)>,
     ) -> bool {
-        if !visiting.insert(n.to_string()) {
+        if !visiting.insert((n.to_string(), at)) {
             return false;
         }
         let ast = self.ast;
@@ -120,19 +125,21 @@ impl<'a> Cx<'a> {
             Some(f) => self.fns[f],
             None => (&[][..], ast.stmts.as_slice()),
         };
-        if let Some(p) = params.iter().find(|p| p.name == n) {
-            return p.type_ann.as_deref() == Some("any");
-        }
-        let mut decls = lexical_decls(ast, body, at, n).unwrap_or_default();
-        if decls.is_empty() {
-            decls = var_decls(body, n);
-        }
-        if decls.is_empty() {
-            return match creator {
-                Some(f) if is_lifted(params) => self.capture_holds_cell(f, n),
-                _ => false,
-            };
-        }
+        let decls = match resolve(ast, params, body, at, n) {
+            Binding::Decls(d) => d,
+            Binding::Param(ann) => return ann == Some("any"),
+            // whatever it is annotated, a catch parameter binds the
+            // thrown value as the checker types it: an any box
+            Binding::Catch => return true,
+            Binding::ForOf(ann) => return ann.is_none_or(|a| a == "any"),
+            Binding::Other => return false,
+            Binding::Free => {
+                return match creator {
+                    Some(f) if is_lifted(params) => self.capture_holds_cell(f, n),
+                    _ => false,
+                };
+            }
+        };
         decls.into_iter().any(|s| {
             let Stmt::LetDecl { type_ann, init, .. } = s else {
                 return false;
@@ -143,7 +150,7 @@ impl<'a> Cx<'a> {
             match ast.get_expr(*init) {
                 Expr::Closure { .. } | Expr::Null | Expr::Uninit => true,
                 Expr::Ident(x) if x == "undefined" => true,
-                Expr::Ident(x) => self.holds_cell(creator, at, x, visiting),
+                Expr::Ident(x) => self.holds_cell(creator, *init, x, visiting),
                 _ => false,
             }
         })
@@ -188,19 +195,12 @@ fn free_returns<'a>(ast: &'a Ast, params: &[Param], body: &[Stmt]) -> Vec<&'a st
     if rets.is_empty() {
         return Vec::new();
     }
-    let mut own: HashSet<&str> = params.iter().map(|p| p.name.as_str()).collect();
-    for_each_let(body, &mut |s| {
-        if let Stmt::LetDecl { name, .. } = s {
-            own.insert(name.as_str());
-        }
-    });
-    let bound = |e: ExprId, n: &str| {
-        params.iter().any(|p| p.name == n)
-            || lexical_decls(ast, body, e, n).is_some()
-            || !var_decls(body, n).is_empty()
+    let free = |e: ExprId, n: &str| {
+        !binds_somewhere(params, body, n)
+            || matches!(resolve(ast, params, body, e, n), Binding::Free)
     };
     (rets.into_iter())
-        .filter(|&(e, n)| !own.contains(n) || !bound(e, n))
+        .filter(|&(e, n)| free(e, n))
         .map(|(_, n)| n)
         .collect()
 }
