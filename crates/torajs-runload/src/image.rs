@@ -9,7 +9,7 @@ use std::ffi::c_void;
 
 use torajs_link::rtlinked_format::{ImportKind, RtLinkedImage, SEGMENT_ALIGN};
 
-use crate::{ImportAddr, LoadError, lazy, sys};
+use crate::{LoadError, lazy, libsystem, sys};
 
 /// Bytes below the image the program may occupy. Program code reaches
 /// the image with `bl` (±128 MiB), so the window plus the image text
@@ -105,18 +105,14 @@ fn executable_fd() -> Result<i32, LoadError> {
 
 /// Map the image text from the executable and the data from its
 /// template, slide it, and fill every import slot but the program's
-/// tables. `libsystem[i]` is import `i`'s address when it is a
-/// libSystem import.
+/// tables, each libSystem one with the address libSystem gives its
+/// name.
 ///
 /// # Safety
 ///
 /// `at` came from [`reserve`] for `img`, and `img` is the image tr
 /// embeds (its text lies in tr's file).
-pub unsafe fn map_image(
-    img: &RtLinkedImage<'static>,
-    at: &Placement,
-    libsystem: &[ImportAddr],
-) -> Result<(), LoadError> {
+pub unsafe fn map_image(img: &RtLinkedImage<'static>, at: &Placement) -> Result<(), LoadError> {
     let h = &img.header;
     let base = at.image_at;
     let file_off = executable_file_off(img.text())?;
@@ -158,13 +154,16 @@ pub unsafe fn map_image(
     }
 
     let mut lazy_count = 0;
-    for (i, imp) in img.imports().map_err(LoadError::Image)?.iter().enumerate() {
+    for imp in img.imports().map_err(LoadError::Image)? {
         let slot = (base + u64::from(imp.slot_off)) as *mut usize;
         match imp.kind {
-            // SAFETY: `imports` passed every slot through `check_slot` (an 8-byte word of the
-            // data region, mapped writable above, never unmapped), and `libsystem`
-            // has one entry per import of the image tr embeds
-            ImportKind::LibSystem => unsafe { slot.write(libsystem[i].0 as usize) },
+            ImportKind::LibSystem => {
+                let addr =
+                    libsystem::lookup_import(imp.name).ok_or(LoadError::MissingImport(imp.name))?;
+                // SAFETY: `imports` passed every slot through `check_slot` (an 8-byte word
+                // of the data region, mapped writable above, never unmapped)
+                unsafe { slot.write(addr as usize) }
+            }
             ImportKind::LazyDylib => {
                 if lazy_count == lazy::MAX_LAZY {
                     return Err(LoadError::Misplaced("more lazy imports than trampolines"));

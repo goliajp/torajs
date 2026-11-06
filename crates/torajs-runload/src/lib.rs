@@ -15,6 +15,7 @@
 pub mod enter;
 pub mod image;
 mod lazy;
+pub mod libsystem;
 pub mod program;
 mod sys;
 pub mod tlv;
@@ -23,14 +24,6 @@ use torajs_link::format::{MachO, ObjectFormat};
 use torajs_link::rtlinked_format::{FormatError, ImportKind, RtLinkedImage};
 
 pub use image::Placement;
-
-/// The address of one libSystem import, as tr's own link resolved it.
-#[derive(Debug, Clone, Copy)]
-#[repr(transparent)]
-pub struct ImportAddr(pub *const u8);
-
-// the addresses are of code and data that never move
-unsafe impl Sync for ImportAddr {}
 
 #[derive(Debug)]
 pub enum LoadError {
@@ -46,6 +39,8 @@ pub enum LoadError {
     Tlv(tlv::BindError),
     /// The image does not export a name the loader calls.
     MissingExport(&'static str),
+    /// libSystem lacks a symbol the image imports.
+    MissingImport(&'static str),
 }
 
 /// Where a program table the image reads is absent: a zero count, and

@@ -18,7 +18,7 @@ use torajs_link::rtlinked_program::link_program_for_image;
 use torajs_runload::{bind_tlv, bind_user_tables, enter, image, image_export, program};
 
 use crate::cmd_build_link_config::build_prelinked_link_config;
-use crate::rtlinked::RTLINKED;
+use crate::rtlinked::RTLINKED_IMAGE;
 
 /// The runtime's process exit: flush, then the exit system call.
 const PROCESS_EXIT: &str = "___torajs_process_exit";
@@ -31,7 +31,7 @@ pub(crate) fn run(module: &Module, script: &str, args: &[String]) -> ExitCode {
         .map(|a| CString::new(a).expect("argv strings hold no NUL"))
         .collect();
     let mut t = PhaseTimer::start(1);
-    let img = RtLinkedImage::parse(RTLINKED.0).expect("the embedded image parses");
+    let img = RtLinkedImage::parse(RTLINKED_IMAGE).expect("the embedded image parses");
     let at = match image::reserve(&img) {
         Ok(at) => at,
         Err(e) => return fail("reserve", e),
@@ -55,7 +55,7 @@ pub(crate) fn run(module: &Module, script: &str, args: &[String]) -> ExitCode {
     // SAFETY: `at` was reserved for this image, nothing else maps into
     // it, and the image is the one tr embeds
     let entry = unsafe {
-        let placed = image::map_image(&img, &at, RTLINKED.1)
+        let placed = image::map_image(&img, &at)
             .and_then(|()| program::map_program(&prog.macho, &at))
             .and_then(|entry| bind_user_tables(&img, &at, &tables).map(|()| entry))
             .and_then(|entry| bind_tlv(&img, &at).map(|()| entry));

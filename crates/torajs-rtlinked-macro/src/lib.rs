@@ -4,15 +4,10 @@
 //! search order. The macro builds the runtime image from those
 //! archives (stripped as `runtime_image!` strips it, so both images
 //! hold the same runtime), links it into one fixed-layout image
-//! ([`torajs_link::rtlinked_format`]) and expands to a pair: the image
-//! as a `&'static [u8]` whose first byte sits on a [`SEGMENT_ALIGN`]
-//! boundary, and a `&'static [torajs_runload::ImportAddr]` holding, at
-//! index `i`, the address of import `i` when it is a libSystem import
-//! (null otherwise), each declared as an extern static so the
-//! embedding binary's own link binds it and the loader needs no symbol
-//! lookup. The image's templates are segment-aligned within the blob,
-//! so they are segment-aligned in the embedding binary's memory and
-//! file too.
+//! ([`torajs_link::rtlinked_format`]) and expands to a `&'static [u8]`
+//! whose first byte sits on a [`SEGMENT_ALIGN`] boundary. The image's
+//! templates are segment-aligned within the blob, so they are
+//! segment-aligned in the embedding binary's memory and file too.
 //!
 //! `runtime_image!("ENV_A", "ENV_B", ...)` expands to the runtime
 //! image `tr build` links against: the same archives, every atom no
@@ -45,7 +40,7 @@ use std::time::SystemTime;
 use proc_macro::{Literal, TokenStream, TokenTree, tracked};
 use torajs_link::elf::read::image::build_elf_image;
 use torajs_link::rtlinked_build::build_rtlinked_image;
-use torajs_link::rtlinked_format::{ImportKind, RtLinkedImage, SEGMENT_ALIGN};
+use torajs_link::rtlinked_format::SEGMENT_ALIGN;
 use torajs_link::runtime_prestrip::prestripped_runtime_image;
 use torajs_rtimage::macro_args::{env_path, literal_args};
 use torajs_target::{Format, Target};
@@ -126,34 +121,6 @@ fn track(paths: &[String]) {
     }
 }
 
-/// The extern declarations of the image's libSystem imports and the
-/// initialisers of the address table, one entry per import.
-fn libsystem_imports(image: &[u8]) -> (String, String) {
-    let img = RtLinkedImage::parse(image).expect("runtime_linked_image!: parse the image");
-    let imports = img
-        .imports()
-        .expect("runtime_linked_image!: read the imports");
-    let (mut externs, mut addrs) = (String::new(), String::new());
-    for (i, imp) in imports.iter().enumerate() {
-        if imp.kind != ImportKind::LibSystem {
-            addrs.push_str("::torajs_runload::ImportAddr(::core::ptr::null()),\n");
-            continue;
-        }
-        let c_name = imp
-            .name
-            .strip_prefix('_')
-            .unwrap_or_else(|| panic!("runtime_linked_image!: import {} has no `_`", imp.name));
-        externs.push_str(&format!(
-            "#[link_name = {}] static IMPORT_{i}: u8;\n",
-            Literal::string(c_name)
-        ));
-        addrs.push_str(&format!(
-            "::torajs_runload::ImportAddr(&raw const IMPORT_{i}),\n"
-        ));
-    }
-    (externs, addrs)
-}
-
 #[proc_macro]
 pub fn runtime_linked_image(input: TokenStream) -> TokenStream {
     let (triple, lits) = literal_args(input, "runtime_linked_image!");
@@ -170,16 +137,11 @@ pub fn runtime_linked_image(input: TokenStream) -> TokenStream {
         .unwrap_or_else(|e| panic!("runtime_linked_image!: {e:?}"));
 
     track(&paths);
-    let (externs, addrs) = libsystem_imports(&image);
     let src = format!(
         "{{\n#[repr(C, align({SEGMENT_ALIGN}))]\nstruct Aligned([u8; {}]);\n\
-         static IMAGE: Aligned = Aligned(*{});\n\
-         unsafe extern \"C\" {{\n{externs}}}\n\
-         static IMPORTS: [::torajs_runload::ImportAddr; {}] = [{addrs}];\n\
-         (&IMAGE.0, &IMPORTS)\n}}",
+         static IMAGE: Aligned = Aligned(*{});\n&IMAGE.0\n}}",
         image.len(),
         Literal::byte_string(&image),
-        addrs.matches("ImportAddr(").count(),
     );
     src.parse()
         .expect("runtime_linked_image!: generated expression parses")

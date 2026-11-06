@@ -12,6 +12,8 @@
 use std::alloc::Layout;
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering::Relaxed};
 
+use crate::sys;
+
 /// Layout of a descriptor in the image's data region.
 #[repr(C)]
 pub struct TlvDescriptor {
@@ -59,11 +61,6 @@ static INIT_LEN: AtomicUsize = AtomicUsize::new(0);
 static INIT_AT: AtomicUsize = AtomicUsize::new(0);
 static BLOCK_LEN: AtomicUsize = AtomicUsize::new(0);
 
-unsafe extern "C" {
-    fn pthread_key_create(key: *mut usize, dtor: Option<unsafe extern "C" fn(*mut u8)>) -> i32;
-    fn pthread_setspecific(key: usize, value: *const u8) -> i32;
-}
-
 fn block_layout() -> Layout {
     let len = BLOCK_LEN.load(Relaxed).max(1);
     Layout::from_size_align(len, BLOCK_ALIGN).expect("tlv block layout")
@@ -92,7 +89,7 @@ unsafe extern "C" fn allocate(desc: *const TlvDescriptor) -> *mut u8 {
         let at = block.add(INIT_AT.load(Relaxed));
         std::ptr::copy_nonoverlapping(init, at, INIT_LEN.load(Relaxed));
         let desc = &*desc;
-        if pthread_setspecific(desc.key, block) != 0 {
+        if sys::pthread_setspecific(desc.key, block) != 0 {
             std::process::abort();
         }
         block.add(desc.offset)
@@ -205,7 +202,7 @@ pub fn bind(template: TlvTemplate) -> Result<TlvBinding, BindError> {
     BLOCK_LEN.store(template.block_len, Relaxed);
     let mut key = 0usize;
     // SAFETY: `key` is a valid out slot and `free_block` takes the block pointer
-    let rc = unsafe { pthread_key_create(&mut key, Some(free_block)) };
+    let rc = unsafe { sys::pthread_key_create(&mut key, Some(free_block)) };
     if rc != 0 {
         // no key, so no block was allocated from this template
         BOUND.store(false, Relaxed);

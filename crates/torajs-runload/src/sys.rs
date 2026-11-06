@@ -1,6 +1,8 @@
 //! The libSystem calls the loader makes, declared by hand.
 
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{CStr, c_char, c_int, c_void};
+
+use crate::libsystem::ColdFn;
 
 pub const PROT_NONE: c_int = 0;
 pub const PROT_READ: c_int = 1;
@@ -52,16 +54,43 @@ unsafe extern "C" {
     pub fn mprotect(addr: *mut c_void, len: usize, prot: c_int) -> c_int;
     pub fn open(path: *const c_char, flags: c_int, ...) -> c_int;
     pub fn close(fd: c_int) -> c_int;
-    pub fn pthread_jit_write_protect_np(enabled: c_int);
-    pub fn sys_icache_invalidate(start: *mut c_void, len: usize);
     pub fn sigaction(sig: c_int, act: *const SigAction, old: *mut SigAction) -> c_int;
     pub fn sigaltstack(ss: *const StackT, old: *mut StackT) -> c_int;
-    pub fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
     pub fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void;
     pub fn _NSGetEnviron() -> *mut *const *const c_char;
     pub fn _NSGetExecutablePath(buf: *mut c_char, size: *mut u32) -> c_int;
     #[link_name = "_mh_execute_header"]
     pub static MH_EXECUTE_HEADER: u8;
+}
+
+/// libSystem functions only the loader calls, as `unsafe fn`s of their
+/// C signatures. tr's link does not bind them (every bind costs every
+/// tr process a lookup at launch): each is looked up on its first call
+/// ([`ColdFn`]).
+macro_rules! cold_libsystem {
+    ($(pub fn $name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)?;)*) => {$(
+        pub unsafe fn $name($($arg: $ty),*) $(-> $ret)? {
+            static F: ColdFn = ColdFn::new(
+                match CStr::from_bytes_with_nul(concat!(stringify!($name), "\0").as_bytes()) {
+                    Ok(c) => c,
+                    Err(_) => panic!("a function name holds no NUL"),
+                },
+            );
+            // SAFETY: the libSystem function of this name has this C signature
+            let f: unsafe extern "C" fn($($ty),*) $(-> $ret)? =
+                unsafe { std::mem::transmute(F.get()) };
+            // SAFETY: the caller upholds the function's own contract
+            unsafe { f($($arg),*) }
+        }
+    )*};
+}
+
+cold_libsystem! {
+    pub fn pthread_jit_write_protect_np(enabled: c_int);
+    pub fn sys_icache_invalidate(start: *mut c_void, len: usize);
+    pub fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
+    pub fn pthread_key_create(key: *mut usize, dtor: Option<unsafe extern "C" fn(*mut u8)>) -> c_int;
+    pub fn pthread_setspecific(key: usize, value: *const u8) -> c_int;
 }
 
 /// `mmap`'s failure value.
