@@ -178,29 +178,6 @@ fn is_data_segment(s: &MemberSectionInfo) -> bool {
     &s.segname[..end] == DATA_SEGNAME
 }
 
-/// Walk every required member's `__DATA,*` sections and assign each
-/// one a final-binary placement. Two passes:
-///
-/// 1. File-storage sections — accumulate `final_file_offset` and
-///    `final_vaddr` from the supplied `(file_region_start_offset,
-///    vaddr_start)` pair, rounding each section up to its
-///    `section_64.align` boundary (same pad applied to both cursors so
-///    they stay page-congruent for mmap).
-/// 2. Zerofill sections — accumulate `final_vaddr` only (vmsize
-///    follows the file region in `__DATA` per Mach-O convention),
-///    likewise alignment-rounded; `final_file_offset` stays at 0
-///    sentinel. Returned region sizes include the alignment padding.
-///
-/// TLV descriptor sections (`S_THREAD_LOCAL_VARIABLES`) flow through
-/// the file-storage path — the descriptors themselves have file
-/// payload; SD-4c-prereq+c will dyld-bind their thunk slots
-/// separately via the chained-fixups encoder.
-///
-/// `vaddr_start` is the virtual address of the first __DATA non-text
-/// byte — typically `data_vmaddr + la_ptr_section_size` (= directly
-/// after `__la_symbol_ptr`, which SD-2 reserves at the `__DATA`
-/// segment's vmaddr start). `file_region_start_offset` mirrors that
-/// in file-offset space.
 /// Count of `section_64` headers the `__DATA,*` walk will emit —
 /// `compute_data_section_layouts` run for its section list alone (the
 /// cursor arguments only shape offsets, never membership, so zeros are
@@ -222,13 +199,28 @@ pub fn count_data_section_64s(
     Ok(res.merged.len() as u32)
 }
 
+/// Walk every required member's `__DATA,*` sections and assign each
+/// one a final-binary placement: file-storage sections first from
+/// `(file_region_start_offset, vaddr_start)`, each cursor rounded up
+/// to the section's `section_64.align` by the same pad so the two stay
+/// page-congruent for mmap; then the zerofill family, vaddr only,
+/// directly after the file region (`final_file_offset` 0). Region
+/// sizes include the alignment padding.
+///
+/// TLV descriptor tables (`S_THREAD_LOCAL_VARIABLES`) are regular file
+/// storage here; their thunk slots are bound separately.
+///
+/// `vaddr_start` is the virtual address of the first __DATA non-text
+/// byte — typically `data_vmaddr + la_ptr_section_size` (= directly
+/// after `__la_symbol_ptr`, which SD-2 reserves at the `__DATA`
+/// segment's vmaddr start). `file_region_start_offset` mirrors that
+/// in file-offset space.
 pub fn compute_data_section_layouts(
     merged: &MergedArchives,
     member_keys: &[(usize, usize)],
     file_region_start_offset: u32,
     vaddr_start: u64,
 ) -> Result<DataSectionLayoutResult, NonTextLayoutError> {
-    // Collect once so the two passes share an iterator-free view.
     let mut objs = Vec::with_capacity(member_keys.len());
     for &(a_idx, m_idx) in member_keys {
         let obj = merged.obj(a_idx, m_idx).map_err(|err| NonTextLayoutError {
@@ -244,113 +236,95 @@ pub fn compute_data_section_layouts(
     // back (the way ld merges input sections), so one `section_64`
     // covers each name instead of one per member: 23 headers on a
     // class program became 5. The per-member entries keep their
-    // own placements; only the walk order changed, and every
-    // consumer walks these tables in the same order. TLV descriptor
-    // tables are regular file storage here; prereq+c hooks the
-    // per-entry thunk dyld-bind separately.
-    let mut per_member: Vec<Vec<DataSectionLayout>> = vec![Vec::new(); member_keys.len()];
-    let mut merged: Vec<MergedDataSection> = Vec::new();
-    let mut vaddr_cursor: u64 = vaddr_start;
-    let mut file_cursor: u64 = u64::from(file_region_start_offset);
-    for (segname, sectname) in section_name_groups(&per_member_raw, true) {
-        let mut group: Option<MergedDataSection> = None;
-        for (i, raw) in per_member_raw.iter().enumerate() {
-            for sec in *raw {
-                if !is_data_segment(sec)
-                    || is_no_file_storage(sec.flags)
-                    || (sec.segname, sec.sectname) != (segname, sectname)
-                {
-                    continue;
-                }
-                let pad = round_up_pad(vaddr_cursor, sec.align);
-                vaddr_cursor += pad;
-                file_cursor += pad;
-                per_member[i].push(DataSectionLayout {
-                    section_index: sec.section_index,
-                    sectname: sec.sectname,
-                    segname: sec.segname,
-                    member_internal_offset: sec.member_internal_offset,
-                    size: sec.size,
-                    flags: sec.flags,
-                    has_file_storage: true,
-                    final_file_offset: file_cursor as u32,
-                    final_vaddr: vaddr_cursor,
-                    member_addr: sec.member_addr,
-                    align: sec.align,
-                });
-                let g = group.get_or_insert(MergedDataSection {
-                    sectname,
-                    segname,
-                    flags: 0,
-                    align: 0,
-                    vaddr: vaddr_cursor,
-                    size: 0,
-                    file_offset: file_cursor as u32,
-                    has_file_storage: true,
-                });
-                g.flags |= sec.flags;
-                g.align = g.align.max(sec.align);
-                vaddr_cursor += u64::from(sec.size);
-                file_cursor += u64::from(sec.size);
-                g.size = vaddr_cursor - g.vaddr;
-            }
-        }
-        merged.extend(group);
-    }
-    let file_region_size = (file_cursor - u64::from(file_region_start_offset)) as u32;
-
-    let zerofill_base = vaddr_start + u64::from(file_region_size);
-    let mut zf_vaddr: u64 = zerofill_base;
-    for (segname, sectname) in section_name_groups(&per_member_raw, false) {
-        let mut group: Option<MergedDataSection> = None;
-        for (i, raw) in per_member_raw.iter().enumerate() {
-            for sec in *raw {
-                if !is_data_segment(sec)
-                    || !is_no_file_storage(sec.flags)
-                    || (sec.segname, sec.sectname) != (segname, sectname)
-                {
-                    continue;
-                }
-                zf_vaddr += round_up_pad(zf_vaddr, sec.align);
-                per_member[i].push(DataSectionLayout {
-                    section_index: sec.section_index,
-                    sectname: sec.sectname,
-                    segname: sec.segname,
-                    member_internal_offset: 0, // S_ZEROFILL sets offset=0
-                    size: sec.size,
-                    flags: sec.flags,
-                    has_file_storage: false,
-                    final_file_offset: 0,
-                    final_vaddr: zf_vaddr,
-                    member_addr: sec.member_addr,
-                    align: sec.align,
-                });
-                let g = group.get_or_insert(MergedDataSection {
-                    sectname,
-                    segname,
-                    flags: 0,
-                    align: 0,
-                    vaddr: zf_vaddr,
-                    size: 0,
-                    file_offset: 0,
-                    has_file_storage: false,
-                });
-                g.flags |= sec.flags;
-                g.align = g.align.max(sec.align);
-                zf_vaddr += u64::from(sec.size);
-                g.size = zf_vaddr - g.vaddr;
-            }
-        }
-        merged.extend(group);
-    }
-    let zerofill_vmsize = (zf_vaddr - zerofill_base) as u32;
-
+    // own placements; every consumer walks these tables in the same
+    // order.
+    let mut walk = Walk {
+        per_member: vec![Vec::new(); member_keys.len()],
+        merged: Vec::new(),
+        vaddr: vaddr_start,
+    };
+    walk.lay_out(
+        &per_member_raw,
+        Some((file_region_start_offset, vaddr_start)),
+    );
+    let file_region_size = (walk.vaddr - vaddr_start) as u32;
+    let zerofill_base = walk.vaddr;
+    walk.lay_out(&per_member_raw, None);
     Ok(DataSectionLayoutResult {
-        per_member,
-        merged,
+        zerofill_vmsize: (walk.vaddr - zerofill_base) as u32,
+        per_member: walk.per_member,
+        merged: walk.merged,
         file_region_size,
-        zerofill_vmsize,
     })
+}
+
+/// The tables [`compute_data_section_layouts`] fills and its vaddr
+/// cursor.
+struct Walk {
+    per_member: Vec<Vec<DataSectionLayout>>,
+    merged: Vec<MergedDataSection>,
+    vaddr: u64,
+}
+
+impl Walk {
+    /// Lay out one storage kind: file storage when `file` is the
+    /// `(file offset, vaddr)` the region starts at, zerofill when
+    /// `None`.
+    fn lay_out(&mut self, per_member_raw: &[&[MemberSectionInfo]], file: Option<(u32, u64)>) {
+        let file_storage = file.is_some();
+        let file_offset_of = |vaddr: u64| match file {
+            Some((off, v0)) => u64::from(off) + (vaddr - v0),
+            None => 0,
+        };
+        for (segname, sectname) in section_name_groups(per_member_raw, file_storage) {
+            let mut group: Option<MergedDataSection> = None;
+            for (i, raw) in per_member_raw.iter().enumerate() {
+                for sec in *raw {
+                    if !is_data_segment(sec)
+                        || is_no_file_storage(sec.flags) == file_storage
+                        || (sec.segname, sec.sectname) != (segname, sectname)
+                    {
+                        continue;
+                    }
+                    self.vaddr += round_up_pad(self.vaddr, sec.align);
+                    let final_file_offset = file_offset_of(self.vaddr) as u32;
+                    self.per_member[i].push(DataSectionLayout {
+                        section_index: sec.section_index,
+                        sectname: sec.sectname,
+                        segname: sec.segname,
+                        // S_ZEROFILL sets offset=0
+                        member_internal_offset: if file_storage {
+                            sec.member_internal_offset
+                        } else {
+                            0
+                        },
+                        size: sec.size,
+                        flags: sec.flags,
+                        has_file_storage: file_storage,
+                        final_file_offset,
+                        final_vaddr: self.vaddr,
+                        member_addr: sec.member_addr,
+                        align: sec.align,
+                    });
+                    let g = group.get_or_insert(MergedDataSection {
+                        sectname,
+                        segname,
+                        flags: 0,
+                        align: 0,
+                        vaddr: self.vaddr,
+                        size: 0,
+                        file_offset: final_file_offset,
+                        has_file_storage: file_storage,
+                    });
+                    g.flags |= sec.flags;
+                    g.align = g.align.max(sec.align);
+                    self.vaddr += u64::from(sec.size);
+                    g.size = self.vaddr - g.vaddr;
+                }
+            }
+            self.merged.extend(group);
+        }
+    }
 }
 
 #[cfg(test)]
