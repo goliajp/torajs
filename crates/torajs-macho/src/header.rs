@@ -58,6 +58,10 @@ pub const MH_DYLDLINK: u32 = 0x4;
 pub const MH_TWOLEVEL: u32 = 0x80;
 /// `MH_PIE` — position-independent executable.
 pub const MH_PIE: u32 = 0x0020_0000;
+/// `MH_HAS_TLV_DESCRIPTORS` — the image has a `S_THREAD_LOCAL_VARIABLES`
+/// section; dyld fills its TLV descriptors (thunk and key) at load
+/// only when this bit is set.
+pub const MH_HAS_TLV_DESCRIPTORS: u32 = 0x0080_0000;
 
 /// In-memory representation of `mach_header_64`. Every field maps
 /// 1:1 to a 4-byte slot in the on-disk layout. There is no

@@ -273,6 +273,10 @@ pub enum ArchiveLayoutError {
     /// SD-4c-prereq+b2 — TLV sym vaddr override pass rejected a
     /// member. Wraps the underlying [`TlvSymOverrideError`].
     TlvOverride(TlvSymOverrideError),
+    /// A TLV descriptor's `offset` word could not be resolved: no
+    /// thread-local section, or its initial value's reloc or symbol
+    /// is missing.
+    TlvOffset(String),
     /// `LinkConfig.data_globals` is non-empty but the closure imports
     /// nothing from dyld, so no `__DATA` segment hosts `__DATA,__bss`.
     DataGlobalsWithoutDyld { count: usize },

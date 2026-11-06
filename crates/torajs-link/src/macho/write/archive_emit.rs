@@ -253,7 +253,7 @@ fn emit_binary(
         write_la_ptr_section(&mut buf, layout);
         let (merged, values) = (members.merged, members.data_link_values);
         patch_member_data(layout, merged, values, &mut DataAt(&mut buf))?;
-        super::tlv_thunk_emit::patch_tlv_thunk_slots(&mut buf, layout);
+        super::tlv_thunk_emit::patch_tlv_descriptors(&mut buf, layout, merged, members.sym_table)?;
     }
 
     pad_to(&mut buf, layout.linkedit_file_offset as usize);
