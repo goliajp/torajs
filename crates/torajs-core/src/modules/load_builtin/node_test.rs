@@ -20,8 +20,9 @@
 //! innermost one running. A subtest starts at once unless a sibling is
 //! running; its test ends once they all have, and fails when one does;
 //! one its test's function fails before it ends is cancelled.
-//! Not provided: timeouts, `mock`, `snapshot` and `run`; a test's
-//! context carries only its `name` and `test`, and a hook that throws
+//! `mock` is `internal/test_runner/mock`'s.
+//! Not provided: timeouts, `snapshot` and `run`; a test's context
+//! carries only its `name`, `test` and `mock`, and a hook that throws
 //! fails the test it ran for with the hook's own error.
 
 pub(super) const SRC: &str = r#"import {
@@ -31,6 +32,7 @@ pub(super) const SRC: &str = r#"import {
   reportSummary as __report_summary,
   counts as __counts,
 } from "node:internal/test_runner/reporter";
+import { MockTracker as __MockTracker } from "node:internal/test_runner/mock";
 
 const __root: __TestNode = new __TestNode("<root>", undefined, true, undefined, undefined, null);
 // the suite whose body is running; a test or hook declared now is its
@@ -158,7 +160,7 @@ function __build(t: __TestNode): void {
   });
   let r: any = undefined;
   try {
-    r = t.fn();
+    r = t.body();
   } catch (e) {
     __broke(t, e);
   } finally {
@@ -240,10 +242,15 @@ function __next(p: __TestNode): void {
   if (p.drained !== undefined) p.drained(undefined);
 }
 
+// a test's mocks are made on first use and restored once it ends
 function __context(t: __TestNode): any {
   return {
     name: t.name,
     test: (a?: any, b?: any, c?: any): Promise<void> => __declare(false, a, b, c, "", t).done,
+    get mock(): any {
+      if (t.mocks === undefined) t.mocks = new __MockTracker();
+      return t.mocks;
+    },
   };
 }
 
@@ -258,7 +265,7 @@ function __body(t: __TestNode, ctx: any): any {
   const outer = __owner;
   __owner = t;
   try {
-    return t.fn(ctx);
+    return t.body(ctx);
   } catch (e) {
     __doom(t);
     throw e;
@@ -270,11 +277,11 @@ function __body(t: __TestNode, ctx: any): any {
 async function __run_test(t: __TestNode): Promise<void> {
   const ctx = __context(t);
   const sub = !t.parent.suite;
-  const done = t.fn.length >= 2;
+  const done = t.body.length >= 2;
   __active.push(t);
   try {
     for (const h of __each(t.parent, "beforeEach")) await __call(h, ctx);
-    if (done) await __call(t.fn, ctx);
+    if (done) await __call(t.body, ctx);
     else {
       const r = __body(t, ctx);
       // node starts a subtest's next sibling six microtasks after its
@@ -316,6 +323,7 @@ async function __run_test(t: __TestNode): Promise<void> {
       }
     }
   }
+  if (t.mocks !== undefined) t.mocks.reset();
 }
 
 function __cancel(t: __TestNode): void {
@@ -432,6 +440,9 @@ export function describe(name?: any, options?: any, fn?: any): Promise<void> {
 describe.skip = (name?: any, options?: any, fn?: any): Promise<void> => __declare(true, name, options, fn, "skip", null).done;
 describe.todo = (name?: any, options?: any, fn?: any): Promise<void> => __declare(true, name, options, fn, "todo", null).done;
 describe.only = (name?: any, options?: any, fn?: any): Promise<void> => __declare(true, name, options, fn, "only", null).done;
+
+export const mock = new __MockTracker();
+test.mock = mock;
 
 export const it = test;
 export const suite = describe;

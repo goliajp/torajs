@@ -14,7 +14,7 @@ pub(super) const REPORT_SRC: &str = r#"import { inspectWith as __inspect } from 
 // one test or suite: its place in the tree and, once it ran, its outcome
 export class TestNode {
   name: string;
-  fn: any;
+  body: any;
   suite: boolean;
   skip: any;
   todo: any;
@@ -52,6 +52,8 @@ export class TestNode {
   drained: any = undefined;
   // reported, and whether its parent failed before it could finish
   finished: boolean = false;
+  // the tracker behind its context's `mock`, once used
+  mocks: any = undefined;
   // the promise its function returned is pending
   inBody: boolean = false;
   doomed: boolean = false;
@@ -60,7 +62,7 @@ export class TestNode {
   settle: any = undefined;
   constructor(name: string, fn: any, suite: boolean, skip: any, todo: any, parent: any) {
     this.name = name;
-    this.fn = fn;
+    this.body = fn;
     this.suite = suite;
     this.skip = skip;
     this.todo = todo;
