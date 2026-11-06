@@ -85,7 +85,11 @@ pub(super) fn form(ast: &Ast, arg: ExprId, ty: &Type) -> Option<Init> {
 /// calls; a program without the injected class pays one lookup.
 #[inline]
 pub(crate) fn spread_args(ast: &mut Ast) {
-    if ast.class_parents.contains_key(super::url::PARAMS) {
+    if ast.class_parents.contains_key(super::url::PARAMS)
+        || ast
+            .class_parents
+            .contains_key(super::url_hidden::INTERNAL_PARAMS)
+    {
         spread_args_in(ast);
     }
 }

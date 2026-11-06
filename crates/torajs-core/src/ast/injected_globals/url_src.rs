@@ -32,19 +32,21 @@ const PARTS: [&str; 9] = [
     "protocol", "username", "password", "host", "hostname", "port", "pathname", "search", "hash",
 ];
 
-/// The `URL` class; `boxed` when the program reads `searchParams`.
-pub(super) fn url_class(boxed: bool) -> String {
+/// The `URL` class, declared as `name`; `boxed` when the program reads
+/// `searchParams`, with `params` the name `URLSearchParams` is declared
+/// as.
+pub(super) fn url_class(boxed: bool, name: &str, params: &str) -> String {
     let href = if boxed { "this.#h.v" } else { "this.#href" };
-    let mut src = String::from("class URL {\n");
+    let mut src = format!("class {name} {{\n");
     if boxed {
         // a field, not the interface's getter: a getter's answer reads
         // as the class's shape without its methods
-        src.push_str(
-            "  #h: __URLHref;\n  readonly searchParams: URLSearchParams;\n  \
-             constructor(url: string, base?: string) {\n    \
+        src.push_str(&format!(
+            "  #h: __URLHref;\n  readonly searchParams: {params};\n  \
+             constructor(url: string, base?: string) {{\n    \
              this.#h = __URLHref_of(__URL_href(url, base, 2));\n    \
-             this.searchParams = new URLSearchParams(undefined, this.#h);\n  }\n",
-        );
+             this.searchParams = new {params}(undefined, this.#h);\n  }}\n",
+        ));
     } else {
         src.push_str(
             "  #href: string;\n  \
@@ -75,19 +77,19 @@ pub(super) fn url_class(boxed: bool) -> String {
         "  toString(): string {{\n    return {href};\n  }}\n  \
          toJSON(): string {{\n    return {href};\n  }}\n"
     ));
-    src.push_str(
-        r#"  static canParse(url: string, base?: string): boolean {
+    src.push_str(&format!(
+        r#"  static canParse(url: string, base?: string): boolean {{
     return __URL_href(url, base, 0) !== "";
-  }
-  static parse(url: string, base?: string): URL | null {
-    if (__URL_href(url, base, 0) === "") {
+  }}
+  static parse(url: string, base?: string): {name} | null {{
+    if (__URL_href(url, base, 0) === "") {{
       return null;
-    }
-    return new URL(url, base);
-  }
-}
+    }}
+    return new {name}(url, base);
+  }}
+}}
 "#,
-    );
+    ));
     src.push_str(&format!(
         "__torajs_url_inspect_install({});\n",
         u8::from(boxed)
@@ -96,8 +98,13 @@ pub(super) fn url_class(boxed: bool) -> String {
 }
 
 /// The box a `URL` shares with its `URLSearchParams`, and the
-/// `URLSearchParams` class.
-pub(super) const PARAMS_SRC: &str = r#"
+/// `URLSearchParams` class, declared as `name`.
+pub(super) fn params_src(name: &str) -> String {
+    (PARAMS_SRC.replace("class URLSearchParams {", &format!("class {name} {{")))
+        .replace("parent: URLSearchParams)", &format!("parent: {name})"))
+}
+
+const PARAMS_SRC: &str = r#"
 class __URLHref {
   v: string;
   constructor(v: string) {

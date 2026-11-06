@@ -136,6 +136,11 @@ const DECLARE: &str = "__torajs_global_fn_declare";
 /// than as the object of a known built-in's member read, which the G1
 /// desugar turns into the bare name.
 pub(super) fn with_global_property(ast: &Ast, src: &str, name: &str) -> String {
+    with_global_property_as(ast, src, name, name)
+}
+
+/// [`with_global_property`] for a class `src` declares as `class`.
+pub(super) fn with_global_property_as(ast: &Ast, src: &str, name: &str, class: &str) -> String {
     let mut rewritten: HashSet<ExprId> = HashSet::new();
     for e in &ast.exprs {
         if let Expr::Member { obj, name: n } = e
@@ -148,7 +153,7 @@ pub(super) fn with_global_property(ast: &Ast, src: &str, name: &str) -> String {
         matches!(e, Expr::Ident(g) if g == GLOBAL) && !rewritten.contains(&ExprId(i as u32))
     });
     if value_use {
-        with_declared_property(src, name)
+        with_declared_property_as(src, name, class)
     } else {
         src.to_string()
     }
@@ -157,7 +162,12 @@ pub(super) fn with_global_property(ast: &Ast, src: &str, name: &str) -> String {
 /// `src`, followed by the statement that defines `name` on the global
 /// object.
 pub(super) fn with_declared_property(src: &str, name: &str) -> String {
-    format!("{src}{DECLARE}(\"{name}\", {name});\n")
+    with_declared_property_as(src, name, name)
+}
+
+/// [`with_declared_property`] for a class `src` declares as `class`.
+fn with_declared_property_as(src: &str, name: &str, class: &str) -> String {
+    format!("{src}{DECLARE}(\"{name}\", {class});\n")
 }
 
 /// Whether the program text itself spells the kernel's name. Asked

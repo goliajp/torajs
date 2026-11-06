@@ -146,7 +146,7 @@ function __url_resolve(path: string): string {
 // encodeURIComponent keeps; `~` it escapes
 const __url_path_kept: string[] = ["$", "&", "+", ",", "/", ":", ";", "=", "@"];
 
-export function pathToFileURL(path: string, options?: { windows?: boolean }): URL {
+export function pathToFileURL(path: string, options?: { windows?: boolean }) {
   if (typeof path !== "string")
     throw new CodedTypeError('The "path" argument must be of type string.' + __url_received(path), "ERR_INVALID_ARG_TYPE");
   __url_posix_only(options === undefined ? undefined : options.windows, "pathToFileURL");
