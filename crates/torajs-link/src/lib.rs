@@ -94,6 +94,7 @@ mod rtlinked_build_regions;
 mod rtlinked_build_tlv;
 pub mod rtlinked_format;
 mod rtlinked_format_check;
+pub mod rtlinked_program;
 pub mod runtime_prestrip;
 mod runtime_prestrip_pack;
 mod sym_rows;
