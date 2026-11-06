@@ -1,0 +1,17 @@
+defineProperty read number 1
+defineProperty write string function
+Reflect.defineProperty read number 3
+non-writable write TypeError
+defineProperties caller number 5
+defineProperties arguments number 6
+null proto caller undefined undefined
+null proto write string function
+plain proto caller number 8
+plain proto arguments undefined undefined
+bracket read TypeError
+optional read TypeError
+optional arguments TypeError
+typeof read TypeError
+bracket write TypeError
+shadowed by param number 10
+call still works undefined undefined

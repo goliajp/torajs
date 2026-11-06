@@ -1,0 +1,4 @@
+sloppy read caller no-throw
+sloppy read arguments no-throw
+gen bracket caller TypeError
+gen optional arguments TypeError

@@ -67,6 +67,10 @@ pub(crate) struct ModuleScans {
     /// the module hold a closure release to settle
     /// (`ssa_lower_emit_drop_value::closure::settle_releases`).
     pub(crate) closure_releases: std::cell::Cell<bool>,
+    /// The top-level function names whose value leaves a call or
+    /// member-base position (`ssa_lower_member_fn_intro::restricted`),
+    /// filled by the first `caller` / `arguments` access.
+    pub(crate) fn_value_escapes: std::cell::OnceCell<std::collections::HashSet<String>>,
 }
 
 impl ModuleScans {
@@ -97,6 +101,7 @@ impl ModuleScans {
                 })
                 .collect(),
             closure_releases: std::cell::Cell::new(false),
+            fn_value_escapes: std::cell::OnceCell::new(),
         }
     }
 }

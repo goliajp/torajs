@@ -34,6 +34,9 @@ impl Checker {
             // both (T-27.c / typed-props layer 7).
             (Type::Function(..), "length") => Ok(Type::Number),
             (Type::Function(..), "name") => Ok(Type::String),
+            // §10.2.4: inherited from %Function.prototype%, answered by
+            // the same lowering the `.` spelling takes
+            (Type::Function(..), "caller" | "arguments") => Ok(Type::Any),
             (Type::Struct(fields), n) => fields
                 .iter()
                 .find(|(fn_, _)| fn_ == n)
