@@ -200,9 +200,9 @@ impl Feeder {
     }
 }
 
-fn guard(p: &str, prefix: &str, ignore: &[&str]) -> Guard {
+fn guard(p: &str, prefix: &'static str, ignore: &[&'static str]) -> Guard {
     Guard::Member {
-        prefix: prefix.to_string(),
+        prefix: prefix.into(),
         ignore: respell_all(p, ignore),
     }
 }
@@ -285,9 +285,9 @@ pub(crate) fn guarded_stubs<I: Glue>(p: &str) -> Vec<GuardedStub> {
     }];
     let forced = std::env::var("TORAJS_LINK_STUB_FORCE").unwrap_or_default();
     // diagnosis: a named stub with no enabler is always taken
-    let guard_of = |sym: &str, writers: &[&str]| {
+    let guard_of = |sym: &str, writers: &[&'static str]| {
         let forced_on = forced.split(',').any(|f| f == sym);
-        let writers: &[&str] = if forced_on { &[] } else { writers };
+        let writers: &[&'static str] = if forced_on { &[] } else { writers };
         Guard::Symbols(respell_all(p, writers))
     };
     out.extend(SYMBOL_STUBS.iter().map(|(sym, writers, fam_id)| {

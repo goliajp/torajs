@@ -6,6 +6,7 @@ use torajs_codegen::id_hash::HashSet;
 
 use crate::dead_strip_elide::Guard;
 use crate::dead_strip_reach::{MemberReach, ReachResult};
+use crate::format::Spelled;
 
 /// A member key of the closure: `(archive_idx, member_idx)`.
 type Key = (usize, usize);
@@ -306,7 +307,7 @@ fn atom_names<'m>(
 /// ignore test — an atom is only "just the writer entry" when every
 /// name it carries is one; a merged non-writer body, or other code
 /// sharing the writer's one-atom section, counts as member liveness.
-fn atom_all_named(m: &MemberReach<'_>, n_sect: u8, atom: (u64, u64), names: &[String]) -> bool {
+fn atom_all_named(m: &MemberReach<'_>, n_sect: u8, atom: (u64, u64), names: &[Spelled]) -> bool {
     let mut any = false;
     for a in atom_names(m, n_sect, atom) {
         any = true;
@@ -324,7 +325,7 @@ mod tests {
 
     /// The `Symbols` judgment as it read before the index: every
     /// live member searched for every name.
-    fn scan_symbols(reach: &ReachResult<'_>, syms: &[String]) -> bool {
+    fn scan_symbols(reach: &ReachResult<'_>, syms: &[Spelled]) -> bool {
         let mut at: Vec<(u8, u64)> = Vec::new();
         reach.members.values().any(|m| {
             at.clear();
@@ -357,7 +358,7 @@ mod tests {
     }
 
     fn syms(n: &[&str]) -> Guard {
-        Guard::Symbols(n.iter().map(|s| s.to_string()).collect())
+        Guard::Symbols(n.iter().map(|s| s.to_string().into()).collect())
     }
 
     /// One text member defining `rows`, its two atoms live as given.
@@ -530,9 +531,9 @@ mod tests {
         m.member_name = crate::macho::read::archive::MemberName::new("rc.o");
         assert_eq!(m.sects[0].atoms.len(), 2);
         m.sects[0].live = vec![false, true];
-        let closure = vec!["___torajs_closure_props_attach".to_string()];
-        let obj = vec!["___torajs_obj_props_attach".to_string()];
-        let all: Vec<String> = names.iter().map(|s| s.to_string()).collect();
+        let closure: Vec<Spelled> = vec!["___torajs_closure_props_attach".into()];
+        let obj: Vec<Spelled> = vec!["___torajs_obj_props_attach".into()];
+        let all: Vec<Spelled> = names.iter().map(|&s| s.into()).collect();
         // Ignore-list semantics: the atom is "just the writer" only
         // when every name it carries is ignored.
         assert!(!atom_all_named(&m, 1, (0x4800, 0x5000), &closure));
@@ -549,7 +550,7 @@ mod tests {
         assert!(live(&reach, &Guard::Symbols(closure.clone())));
         assert!(live(&reach, &Guard::Symbols(obj)));
         assert!(!live(&reach, &Guard::Symbols(vec!["other".into()])));
-        let member = |ignore: Vec<String>| Guard::Member {
+        let member = |ignore: Vec<Spelled>| Guard::Member {
             prefix: "rc".into(),
             ignore,
         };
@@ -614,7 +615,11 @@ mod tests {
                 preds: Default::default(),
             }
         };
-        let names = |n: &[&str]| n.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let names = |n: &[&str]| {
+            n.iter()
+                .map(|s| s.to_string().into())
+                .collect::<Vec<Spelled>>()
+        };
         let member_guard = |ignore: &[&str]| Guard::Member {
             prefix: "x".into(),
             ignore: names(ignore),

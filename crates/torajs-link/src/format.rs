@@ -39,16 +39,26 @@ pub trait ObjectFormat: Copy + core::fmt::Debug + 'static {
     fn link_for_exit(cfg: LinkConfig<Self>) -> Result<Vec<u8>, Self::LinkError>;
 }
 
+/// A runtime symbol as one format spells it: borrowed from the
+/// Mach-O-spelled table entry when that spelling ends in it, which
+/// covers every format whose prefix is a suffix of Mach-O's.
+pub type Spelled = std::borrow::Cow<'static, str>;
+
 /// `macho`, a runtime symbol in Mach-O's spelling (the form the link
 /// policy's name tables are written in), as a format whose C symbols
 /// carry `prefix` spells it. Not generic over the format: one copy of
 /// the policy serves every format.
-pub fn respell_macho(prefix: &str, macho: &str) -> String {
-    [prefix, c_name(macho)].concat()
+pub fn respell_macho(prefix: &str, macho: &'static str) -> Spelled {
+    let c = c_name(macho);
+    if MachO::SYMBOL_PREFIX.ends_with(prefix) {
+        Spelled::Borrowed(&macho[macho.len() - c.len() - prefix.len()..])
+    } else {
+        Spelled::Owned([prefix, c].concat())
+    }
 }
 
 /// [`respell_macho`] of each of `machos`.
-pub fn respell_all(prefix: &str, machos: &[&str]) -> Vec<String> {
+pub fn respell_all(prefix: &str, machos: &[&'static str]) -> Vec<Spelled> {
     machos.iter().map(|m| respell_macho(prefix, m)).collect()
 }
 

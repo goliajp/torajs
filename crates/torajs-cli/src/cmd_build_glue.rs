@@ -32,7 +32,7 @@ pub(crate) trait Glue {
     /// A stub that enters `pad` with its first six integer arguments
     /// unchanged and `fam` as its eighth, and answers what `pad`
     /// answers.
-    fn reject_stub(fam: u32, pad: String) -> Code;
+    fn reject_stub(fam: u32, pad: &str) -> Code;
 
     /// A body that answers 0.
     const ANSWER_ZERO: &'static [u8];
@@ -131,11 +131,11 @@ impl Glue for Arm64 {
     /// `movz x7, #fam` (the eighth C-ABI argument register) + a bare
     /// `b` whose BRANCH26 reloc the link patches into `pad`; x0-x5 pass
     /// through untouched.
-    fn reject_stub(fam: u32, pad: String) -> Code {
+    fn reject_stub(fam: u32, pad: &str) -> Code {
         let movz: u32 = 0xD280_0000 | (fam << 5) | 7;
         let mut bytes = movz.to_le_bytes().to_vec();
         bytes.extend_from_slice(&[0x00, 0x00, 0x00, 0x14]);
-        (bytes, vec![call_to(4, &pad)])
+        (bytes, vec![call_to(4, pad)])
     }
 
     /// `movz x0, #0` + `ret`.
