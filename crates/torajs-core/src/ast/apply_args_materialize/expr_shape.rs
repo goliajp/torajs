@@ -28,8 +28,8 @@ use crate::ast::{Param, free_vars};
 /// [`super::splice_guards`]). Any other capture stays on the
 /// call-site pad: a top-level FnDecl passes no captured names, so its
 /// IIFE default reading a top-level `let` (`_ = (() => { cc++; })()`)
-/// runs at the top-level call site. A LATER-param capture is in `prior`
-/// too ([`closure_params`]). Unknown shapes answer false — keeping
+/// runs at the top-level call site. A capture of the parameter itself
+/// or a LATER one is in `prior` too ([`closure_params`]). Unknown shapes answer false — keeping
 /// today's behavior is always safe.
 ///
 /// An assignment default (`n += 1`, `count++` — the t262
@@ -58,22 +58,20 @@ pub(super) fn body_safe_default(
 }
 
 /// The parameters a closure in the default of `params[pi]` may capture
-/// once the default runs in the body: every prior one and every later
-/// one. §10.2.11 puts all of them in the one parameter environment, so
-/// `(f = () => b, b = 7)` closes over the parameter `b`, which the pad
-/// at the call site could not reach. A typed later `b` is read by name
+/// once the default runs in the body: every prior one, the parameter
+/// itself, and every later one. §10.2.11 puts all of them in the one
+/// parameter environment, so `(f = () => b, b = 7)` closes over the
+/// parameter `b` and `(f = () => typeof f)` over `f`, neither of which
+/// the pad at the call site could reach. A typed `b` is read by name
 /// as well: it is either the typed parameter itself or, once its own
 /// default moves, the typed local the guards narrow it into, a body
 /// `var` the closure captures like any other. A call before `b` is
-/// bound keeps its dead zone (`later_tdz`). Only the prior ones when
-/// `later` is false.
+/// bound keeps its dead zone (`later_tdz`). The parameter's own
+/// guard sits in the block being planned, so it is always in; the
+/// later ones only when `later` is true.
 pub(super) fn closure_params(params: &[Param], pi: usize, later: bool) -> Vec<String> {
-    let after = if later { &params[pi + 1..] } else { &[] };
-    params[..pi]
-        .iter()
-        .chain(after)
-        .map(|q| q.name.clone())
-        .collect()
+    let upto = if later { params.len() } else { pi + 1 };
+    params[..upto].iter().map(|q| q.name.clone()).collect()
 }
 
 /// The shapes whose parts alone decide: an operator, a member or index
@@ -134,8 +132,9 @@ pub(super) fn reads_arguments(ast: &Ast, d: ExprId) -> bool {
 /// on the pad). Only walks the
 /// shapes [`body_safe_default`] admits; an ArrowFn references a
 /// param through its FREE-VAR set (the capture, not a direct read),
-/// and there a LATER param counts too: the closure is created in the
-/// same parameter environment (`f: () => any = () => b, …, b`).
+/// and there the param itself and a LATER one count too: the closure
+/// is created in the same parameter environment (`f: () => any = () =>
+/// b, …, b`, `f: () => any = () => typeof f`).
 pub(super) fn refs_prior_param(
     ast: &Ast,
     params: &[Param],
