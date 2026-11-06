@@ -56,7 +56,12 @@ fn an_update_without_a_lane_stays_refused() {
     };
     refused("let k: string = \"5\";\n(k as unknown)++;\nconsole.log(k);\n");
     refused("let k: string = \"5\";\n(k as string)++;\nconsole.log(k);\n");
-    refused("function f(k: string): void { (k as any)++; }\nf(\"1\");\n");
+    // a parameter of an object type, and one a closure steps
+    refused("function f(k: { a: number }): void { (k as any)++; }\nf({ a: 1 });\n");
+    refused(concat!(
+        "function f(k: string): void {\n  const g = (): void => { (k as any)++; };\n",
+        "  g();\n}\nf(\"1\");\n",
+    ));
     refused("const o: { s: string } = { s: \"1\" };\n(o.s as any)++;\nconsole.log(o.s);\n");
     // annotations the widen marks but leaves holding their own type
     refused("let xs: number[] = [1];\n(xs as any)++;\nconsole.log(xs);\n");
@@ -81,6 +86,16 @@ fn an_update_through_a_view_tsc_refuses_as_a_conversion_is_accepted() {
     // asserted type, so this is accepted as `(k as unknown as number)++`
     // is, and steps `k` to 6
     accepted("let k: string = \"5\";\n(k as number)++;\nconsole.log(k);\n");
+}
+
+#[test]
+fn an_update_through_an_assertion_steps_a_scalar_parameter() {
+    accepted("function f(k: string): void { (k as any)++; }\nf(\"1\");\n");
+    accepted("function f(k: boolean): any { return --(k as any); }\nf(true);\n");
+    accepted(concat!(
+        "function f(k: string, n: number): string {\n  (k as any)--;\n",
+        "  return typeof k + n;\n}\nconsole.log(f(\"1\", 2));\n",
+    ));
 }
 
 #[test]

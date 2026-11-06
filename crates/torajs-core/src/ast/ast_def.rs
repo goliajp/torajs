@@ -1270,18 +1270,14 @@ pub struct Ast {
     /// about (RFC 20260922-any-to-typed-checked-cast C1); casting it
     /// turns `strs(...oneElement)` into a TypeError.
     pub spread_filled_args: std::collections::HashSet<ExprId>,
-    /// The `undefined` idents `apply_default_args` mints for an
-    /// ARITY HOLE — a parameter with no default sitting in front of
-    /// one that has it, so the pad has to write something to reach
-    /// the default behind it. §10.2.11 binds undefined at that slot,
-    /// so that IS the value; what the program did not do is pass an
-    /// argument, and the checker already has an answer for what an
-    /// absent argument pins a type parameter to — the T-28 lane binds
-    /// `Any` (`check_type_of_call_generic_ident::arg::unification_ty`
-    /// carries it to the padded calls, which is the only reader).
-    /// Padded DEFAULTS are not in here: `0` is a value the program
-    /// wrote and the parameter is typed from it. Monomorph clones
-    /// carry entries across the id map
+    /// The `undefined` idents `apply_default_args` mints for an ARITY HOLE — a parameter with no
+    /// default sitting in front of one that has it, so the pad has to write something to reach the
+    /// default behind it. §10.2.11 binds undefined at that slot, so that IS the value; what the
+    /// program did not do is pass an argument, and the checker already has an answer for what an
+    /// absent argument pins a type parameter to — the T-28 lane binds `Any`
+    /// (`check_type_of_call_generic_ident::arg::unification_ty` carries it to the padded calls,
+    /// which is the only reader). Padded DEFAULTS are not in here: `0` is a value the program wrote
+    /// and the parameter is typed from it. Monomorph clones carry entries across the id map
     /// (`check_monomorph_clone_tables`).
     ///
     /// The mark deliberately does NOT reach the hole's expression
@@ -1436,6 +1432,9 @@ pub struct Ast {
     /// The target of each write through a type assertion (`(k as T) = v`) and
     /// the outermost asserted type, which `v` is checked against (§13.15.2 converts nothing).
     pub asserted_targets: std::collections::HashMap<ExprId, String>,
+    /// Each (function, parameter) an update through an assertion (`(k as any)++`) steps to
+    /// a number: the binding holds an `any` value (§13.4.2.1 / §13.4.3.1).
+    pub held_any_params: std::collections::HashSet<(String, String)>,
     /// Byte range of each class declaration (`class` keyword through the body's closing
     /// brace), keyed by class name: the §20.2.3.5 class-constructor toString source, which
     /// the class-register lowering hands to the runtime's per-tag source table. Nested

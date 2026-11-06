@@ -51,6 +51,7 @@ use index::lower_index;
 mod bigint;
 mod bigint_field;
 mod field;
+pub(crate) mod held_param;
 mod ident;
 mod index;
 

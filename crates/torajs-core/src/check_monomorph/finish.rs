@@ -146,6 +146,7 @@ fn hand_over(
     // over every body, specializations and clones included: their
     // checks record faces of their own
     super::let_faces::apply(c, owned_ast);
+    crate::check_type_of_post_incr::hand_over_params(c, owned_ast);
     owned_ast
         .iter_destr_srcs
         .extend(std::mem::take(&mut c.iter_destr_srcs));

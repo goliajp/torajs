@@ -193,9 +193,9 @@ impl<'a> LowerCtx<'a> {
                 }
                 _ => pid,
             };
-            if !synthetic {
-                user_idx += 1;
-            }
+            user_idx += i64::from(!synthetic);
+            let (pid, ty) =
+                crate::ssa_lower_post_incr::held_param::entry(self, fn_name, &pname, pid, ty);
             self.materialize_one_param(fn_name, pname, pid, ty, assigned_in_body);
         }
     }

@@ -122,7 +122,7 @@ fn through_view(
     let init = match checker.lookup(name) {
         Some(i) if i.mutable => match i.decl {
             Some(FnSlot::Let(init)) => init,
-            _ => return None,
+            _ => return step_param(checker, ast, name, ty),
         },
         Some(_) => return None,
         None => ast.stmts.iter().find_map(|s| match s {
@@ -136,6 +136,32 @@ fn through_view(
         })?,
     };
     (checker.held_any.stepped_views).insert(target, (init, ty.clone()));
+    Some(Type::Any)
+}
+
+/// [`through_view`] on a parameter `name` of the function being checked
+/// whose type is `string` or `boolean`: the next round declares it
+/// holding an `any` value from the function's entry, as a `let` of that
+/// type holds one, and the signature keeps its type. A parameter of
+/// another type, or one a closure reaches as a capture, is left to the
+/// operand's own type.
+fn step_param(checker: &mut Checker, ast: &Ast, name: &str, ty: &Type) -> Option<Type> {
+    if !matches!(ty, Type::String | Type::Boolean) {
+        return None;
+    }
+    let owner = checker.ret_owner.clone()?;
+    match checker.lookup_with_depth(name) {
+        Some((info, 0)) if !info.captured => {}
+        _ => return None,
+    }
+    let declares = ast.stmts.iter().any(|s| {
+        matches!(s, Stmt::FnDecl { name: f, params, .. }
+            if *f == owner && params.iter().any(|p| p.name == name))
+    });
+    if !declares {
+        return None;
+    }
+    (checker.held_any.stepped_params).insert((owner, name.to_string()));
     Some(Type::Any)
 }
 
@@ -164,6 +190,25 @@ pub(crate) fn refuse_unwidened(checker: &mut Checker) {
     refused.sort_by_key(|(target, _)| target.0);
     for (_, ty) in refused {
         let msg = format!("post-increment requires a number target, got {ty:?}");
+        checker.errors.push_err(msg);
+    }
+}
+
+/// Hand the parameters the last round declared holding an `any` value to
+/// the lowering, and refuse each update [`step_param`] took only after
+/// that round (a specialization's body is checked once): its parameter
+/// keeps its own type.
+pub(crate) fn hand_over_params(checker: &mut Checker, owned_ast: &mut Ast) {
+    let held = &checker.held_any;
+    let mut late: Vec<_> = (held.stepped_params.difference(&held.settled_params))
+        .cloned()
+        .collect();
+    late.sort();
+    (owned_ast.held_any_params).extend(held.settled_params.iter().cloned());
+    let held = &mut checker.held_any;
+    held.stepped_params.clone_from(&held.settled_params);
+    for (f, p) in late {
+        let msg = format!("post-increment requires a number target: parameter `{p}` of `{f}`");
         checker.errors.push_err(msg);
     }
 }
