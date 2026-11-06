@@ -10,7 +10,7 @@
 //! when the field set made three of them.
 
 use super::sentinel_tables::{SentinelTables, body_returns_sentinel};
-use super::{Analysis, Scope, SlotKeyId, let_names};
+use super::{Analysis, Scope, SlotKeyId, WidthTable, let_names};
 use crate::ast::{Ast, Expr, Stmt};
 use std::collections::HashSet;
 
@@ -178,5 +178,14 @@ pub(super) fn seed_fallthrough_return(
     out.insert(fn_name.to_string());
     if return_ann == "number" && falls_through {
         a.seeds.push(rk);
+    }
+}
+
+impl WidthTable {
+    /// RFC 20260725-fallthrough-return knife 1 — true when calling
+    /// `name` can answer `undefined` by running off the end of its
+    /// body (ES §10.2.1.4 step 11) rather than through a `return`.
+    pub(crate) fn returns_undef_on_fallthrough(&self, name: &str) -> bool {
+        self.fallthrough_fns.contains(name)
     }
 }

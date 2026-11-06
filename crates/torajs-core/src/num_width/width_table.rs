@@ -42,7 +42,7 @@ pub(crate) struct WidthTable {
     /// path that runs off the end of the body, which answers
     /// `undefined` there. The call site asks here to know a result
     /// read off one of them may hold that answer's sentinel.
-    fallthrough_fns: HashSet<String>,
+    pub(super) fallthrough_fns: HashSet<String>,
     /// The mirror of `fallthrough_fns`: `(fn name, param name)` pairs
     /// some call site hands the `undefined` sentinel. The parameter's
     /// own body asks here, because the value arrives from a caller
@@ -251,13 +251,6 @@ impl WidthTable {
 
     pub(crate) fn is_nominal_alias(&self, name: &str) -> bool {
         self.nominal_aliases.contains(name)
-    }
-
-    /// RFC 20260725-fallthrough-return knife 1 — true when calling
-    /// `name` can answer `undefined` by running off the end of its
-    /// body (ES §10.2.1.4 step 11) rather than through a `return`.
-    pub(crate) fn returns_undef_on_fallthrough(&self, name: &str) -> bool {
-        self.fallthrough_fns.contains(name)
     }
 
     /// The class of the spelling `k`; `None` when the analysis never
