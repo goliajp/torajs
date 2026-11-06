@@ -205,13 +205,24 @@ fn lower_local_assign(ctx: &mut LowerCtx<'_>, name: String, value: ExprId) -> Op
         return v;
     }
     let v = coerce_for_local(ctx, &name, snapshot.ty, v_ty, v, value);
-    let post_rhs = *ctx.locals.get(&name).unwrap_or(&snapshot);
+    store_local(ctx, &name, snapshot, v)
+}
+
+/// Store `v` into the local `name`, releasing the old value the slot
+/// owns.
+fn store_local(
+    ctx: &mut LowerCtx<'_>,
+    name: &str,
+    snapshot: crate::ssa_lower::LocalInfo,
+    v: Operand,
+) -> Operand {
+    let post_rhs = *ctx.locals.get(name).unwrap_or(&snapshot);
     // RFC 20260710 — a promoted mutable capture binding is
     // moved-marked (its stake lives in the capture box), but the box
     // DOES own the old value: the overwrite must release it, and the
     // moved mark must survive the assign (the box-drop sites release
     // the stake, not the plain drop walk).
-    let is_boxed = ctx.boxed_noncopy_lets.contains(&name);
+    let is_boxed = ctx.boxed_noncopy_lets.contains(name);
     if !snapshot.ty.is_copy() && (!post_rhs.moved || is_boxed) {
         let cur_block = ctx.cur_block;
         let old = ctx.f.append_inst(
@@ -227,13 +238,19 @@ fn lower_local_assign(ctx: &mut LowerCtx<'_>, name: String, value: ExprId) -> Op
         cur_block,
         InstKind::Store(v, Operand::Value(snapshot.slot), 0),
     );
-    if let Some(info) = ctx.locals.get_mut(&name)
+    finish_local_store(ctx, name, is_boxed);
+    v
+}
+
+/// What follows every store into the local `name`: the slot owns its
+/// value again, then the deferred string check.
+fn finish_local_store(ctx: &mut LowerCtx<'_>, name: &str, is_boxed: bool) {
+    if let Some(info) = ctx.locals.get_mut(name)
         && !is_boxed
     {
         info.moved = false;
     }
     crate::ssa_lower_binop::str_check::emit_deferred(ctx);
-    v
 }
 
 /// RHS lowering for an ident assignment — an ObjectLit entering an

@@ -7,11 +7,12 @@
 use super::borrow::apply_borrow_rc_inc;
 use super::lower_assign_rhs;
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{InstKind, Operand, Type};
+use crate::ssa::{InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_assign_slot_fit::{
     coerce_for_global, global_coercion_compatible, mismatch_hint,
 };
+use crate::ssa_lower_stmt_let_decl_global::BindSite;
 
 /// §9.1.1.4.6 SetMutableBinding, sloppy — the write lands on the
 /// global object, and the assignment still answers the value it wrote
@@ -71,18 +72,8 @@ pub(super) fn lower_global_assign(
             mismatch_hint(&slot_ty, &v_ty),
         );
     }
-    // a view stored into a string global is copied out over the old
-    // value (`view::store_view`)
-    if slot_ty == Type::Str && v_ty == Type::Substr {
-        let ptr = global_ref(ctx, &name);
-        let owned = super::view::store_view(ctx, ptr, v, value);
-        mark_for_ns_cell(ctx, &name, &owned);
-        let site = crate::ssa_lower_stmt_let_decl_global::BindSite::WriteAssigned;
-        crate::ssa_lower_stmt_let_decl_global::emit_script_global_var_bind(
-            ctx, &name, slot_ty, ptr, site,
-        );
-        crate::ssa_lower_binop::str_check::emit_deferred(ctx);
-        return owned;
+    if let Some(v) = super::view::store_view_global(ctx, &name, slot_ty, v_ty, v, value) {
+        return v;
     }
     // Chunk 809 — a concrete rhs boxes into the Any slot (the borrow
     // inc above, or a named function's box, supplies the stake the
@@ -99,37 +90,17 @@ pub(super) fn lower_global_assign(
     // existing property the property's value is the binding's; any
     // other store IS the value (`BindSite`).
     let site = if matches!(ctx.ast.get_expr(value), Expr::Ident(n) if *n == name) {
-        crate::ssa_lower_stmt_let_decl_global::BindSite::Write
+        BindSite::Write
     } else {
-        crate::ssa_lower_stmt_let_decl_global::BindSite::WriteAssigned
+        BindSite::WriteAssigned
     };
+    store_slot(ctx, ptr, slot_ty, v, drop_old_slot);
+    // A synthesized implicit global's property is created by the
+    // write (RFC 20260912-global-var-cell, `BindSite`).
+    finish_store(ctx, &name, slot_ty, ptr, site);
     if drop_old_slot {
-        let cur_block = ctx.cur_block;
-        let old = ctx.f.append_inst(
-            cur_block,
-            InstKind::Load(slot_ty, Operand::Value(ptr), 0),
-            slot_ty,
-            None,
-        );
-        let cur_block = ctx.cur_block;
-        ctx.f
-            .append_void(cur_block, InstKind::Store(v, Operand::Value(ptr), 0));
-        ctx.emit_drop_value(Operand::Value(old), slot_ty);
-        // A synthesized implicit global's property is created by the
-        // write (RFC 20260912-global-var-cell, `BindSite`).
-        crate::ssa_lower_stmt_let_decl_global::emit_script_global_var_bind(
-            ctx, &name, slot_ty, ptr, site,
-        );
-        crate::ssa_lower_binop::str_check::emit_deferred(ctx);
         return v;
     }
-    let cur_block = ctx.cur_block;
-    ctx.f
-        .append_void(cur_block, InstKind::Store(v, Operand::Value(ptr), 0));
-    crate::ssa_lower_stmt_let_decl_global::emit_script_global_var_bind(
-        ctx, &name, slot_ty, ptr, site,
-    );
-    crate::ssa_lower_binop::str_check::emit_deferred(ctx);
     let cur_block = ctx.cur_block;
     let r = ctx.f.append_inst(
         cur_block,
@@ -140,16 +111,51 @@ pub(super) fn lower_global_assign(
     Operand::Value(r)
 }
 
+/// Store `v` into the global slot at `ptr`; a refcounted slot loads
+/// its old value first and releases it after the store.
+fn store_slot(ctx: &mut LowerCtx<'_>, ptr: ValueId, slot_ty: Type, v: Operand, drop_old: bool) {
+    let old = drop_old.then(|| {
+        let cur_block = ctx.cur_block;
+        ctx.f.append_inst(
+            cur_block,
+            InstKind::Load(slot_ty, Operand::Value(ptr), 0),
+            slot_ty,
+            None,
+        )
+    });
+    let cur_block = ctx.cur_block;
+    ctx.f
+        .append_void(cur_block, InstKind::Store(v, Operand::Value(ptr), 0));
+    if let Some(old) = old {
+        ctx.emit_drop_value(Operand::Value(old), slot_ty);
+    }
+}
+
+/// What follows every store into the global `name`: the global
+/// object's property bind, then the deferred string check.
+pub(super) fn finish_store(
+    ctx: &mut LowerCtx<'_>,
+    name: &str,
+    slot_ty: Type,
+    ptr: ValueId,
+    site: BindSite,
+) {
+    crate::ssa_lower_stmt_let_decl_global::emit_script_global_var_bind(
+        ctx, name, slot_ty, ptr, site,
+    );
+    crate::ssa_lower_binop::str_check::emit_deferred(ctx);
+}
+
 /// A namespace object's field over the global `name` is a cell that
 /// boxes the slot as it stands, so an array stored there describes its
 /// elements as the declaration's store does.
-fn mark_for_ns_cell(ctx: &mut LowerCtx<'_>, name: &str, v: &Operand) {
+pub(super) fn mark_for_ns_cell(ctx: &mut LowerCtx<'_>, name: &str, v: &Operand) {
     if ctx.scans.ns_field_bindings.contains(name) {
         ctx.emit_arr_mark_kind(v);
     }
 }
 
-fn global_ref(ctx: &mut LowerCtx<'_>, name: &str) -> crate::ssa::ValueId {
+pub(super) fn global_ref(ctx: &mut LowerCtx<'_>, name: &str) -> ValueId {
     let cur_block = ctx.cur_block;
     ctx.f.append_inst(
         cur_block,

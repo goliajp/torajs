@@ -58,11 +58,27 @@ pub(super) fn store_view_local(
         return None;
     }
     let owned = store_view(ctx, info.slot, view, value);
-    if let Some(info) = ctx.locals.get_mut(name)
-        && !is_boxed
-    {
-        info.moved = false;
+    super::finish_local_store(ctx, name, is_boxed);
+    Some(owned)
+}
+
+/// [`store_view`] into the string global `name`, when `v` is a view
+/// and the slot holds a string. `None` otherwise.
+pub(super) fn store_view_global(
+    ctx: &mut LowerCtx<'_>,
+    name: &str,
+    slot_ty: Type,
+    v_ty: Type,
+    v: Operand,
+    value: ExprId,
+) -> Option<Operand> {
+    if !(slot_ty == Type::Str && v_ty == Type::Substr) {
+        return None;
     }
-    crate::ssa_lower_binop::str_check::emit_deferred(ctx);
+    let ptr = super::global::global_ref(ctx, name);
+    let owned = store_view(ctx, ptr, v, value);
+    super::global::mark_for_ns_cell(ctx, name, &owned);
+    let site = crate::ssa_lower_stmt_let_decl_global::BindSite::WriteAssigned;
+    super::global::finish_store(ctx, name, slot_ty, ptr, site);
     Some(owned)
 }
