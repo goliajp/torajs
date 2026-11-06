@@ -328,3 +328,67 @@ class URLSearchParams {
 }
 __torajs_url_params_inspect_install();
 "#;
+
+/// The helper for an `init` whose list its type does not tell
+/// ([`super::url_init`]): converts it as WebIDL converts the
+/// constructor's union of a sequence of pairs, a record and a string,
+/// and answers the string with the same list; another
+/// `URLSearchParams` answers its serialization, the list iterating it
+/// gives. It reads no member of an `any` by a computed key: such a read
+/// links the dynamic dispatch of every class into the program, whether
+/// or not the helper is called. So a record's members come from
+/// `Object.entries`, and whether the object is a sequence is asked with
+/// `in` rather than by reading its `@@iterator`; an object whose
+/// `@@iterator` is present but undefined throws iterating rather than
+/// reading as a record.
+pub(super) const INIT_FN_SRC: &str = r#"
+function __URLSearchParams_init(init: any): string {
+  if (init === undefined) {
+    return "";
+  }
+  if (init instanceof URLSearchParams) {
+    return init.toString();
+  }
+  if ((typeof init !== "object" || init === null) && typeof init !== "function") {
+    return String(init);
+  }
+  const names: string[] = [];
+  const values: string[] = [];
+  if (Symbol.iterator in init) {
+    const pairs: string[][] = [];
+    for (const pair of init) {
+      if ((typeof pair !== "object" || pair === null) && typeof pair !== "function") {
+        throw new TypeError("Each query pair must be an iterable [name, value] tuple");
+      }
+      const strs: string[] = [];
+      for (const s of pair) {
+        strs.push(String(s));
+      }
+      pairs.push(strs);
+    }
+    for (let i = 0; i < pairs.length; i++) {
+      if (pairs[i].length !== 2) {
+        throw new TypeError("Each query pair must be an iterable [name, value] tuple");
+      }
+      names.push(pairs[i][0]);
+      values.push(pairs[i][1]);
+    }
+  } else {
+    const entries: any[] = Object.entries(init);
+    for (let i = 0; i < entries.length; i++) {
+      names.push(String(entries[i][0]));
+      values.push(String(entries[i][1]));
+    }
+  }
+  let out = "";
+  for (let i = 0; i < names.length; i++) {
+    if (i > 0) {
+      out += "&";
+    }
+    out += __torajs_url_form_encode(names[i]);
+    out += "=";
+    out += __torajs_url_form_encode(values[i]);
+  }
+  return out;
+}
+"#;

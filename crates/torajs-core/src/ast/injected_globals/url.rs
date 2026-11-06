@@ -46,7 +46,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::super::{Ast, Expr, ExprId, toplevel_binds};
-use super::url_src;
+use super::{url_init, url_src};
 use crate::check::Type;
 
 pub(crate) const NAME: &str = "URL";
@@ -78,15 +78,19 @@ pub(super) fn inject(ast: &mut Ast, params: bool) {
     if with_params {
         src.push_str(url_src::PARAMS_SRC);
         src = super::with_global_property(ast, &src, PARAMS);
+        if constructs_from_non_literal(ast) {
+            src.push_str(url_src::INIT_FN_SRC);
+        }
     }
     if url {
         src.push_str(url_src::HREF_FN_SRC);
         let class = super::with_global_property(ast, &url_src::url_class(with_params), NAME);
         src.push_str(&class);
     }
-    let spelled = [HREF_FN, HREF_BOX].map(|n| ast.source_dunder_idents.contains(n));
+    let helpers = [HREF_FN, HREF_BOX, url_init::INIT_FN];
+    let spelled = helpers.map(|n| ast.source_dunder_idents.contains(n));
     super::splice_in_front(ast, &src);
-    for (name, spelled) in [HREF_FN, HREF_BOX].into_iter().zip(spelled) {
+    for (name, spelled) in helpers.into_iter().zip(spelled) {
         if !spelled {
             ast.source_dunder_idents.remove(name);
         }
@@ -104,8 +108,27 @@ fn unclaimed(ast: &Ast, name: &str) -> bool {
     !toplevel_binds(ast, name) && !declares_class(ast, name)
 }
 
+/// Some `new URLSearchParams(init)` has an `init` that is not a string
+/// literal, which the helper for an `init` of another form may read.
+fn constructs_from_non_literal(ast: &Ast) -> bool {
+    ast.exprs.iter().any(|e| match e {
+        Expr::New {
+            class_name, args, ..
+        } if class_name == PARAMS => {
+            (args.first()).is_some_and(|&a| !matches!(ast.get_expr(a), Expr::String(_)))
+        }
+        _ => false,
+    })
+}
+
+/// Some member named `searchParams` is read by name, or the program
+/// spells the name as a string a computed key may read it by.
 fn reads_search_params(ast: &Ast) -> bool {
-    (ast.exprs.iter()).any(|e| matches!(e, Expr::Member { name, .. } if name == SEARCH_PARAMS))
+    (ast.exprs.iter()).any(|e| match e {
+        Expr::Member { name, .. } => name == SEARCH_PARAMS,
+        Expr::String(s) => s == SEARCH_PARAMS,
+        _ => false,
+    })
 }
 
 /// Whether the class `class` is the injected `URL` or `URLSearchParams`:
@@ -166,7 +189,35 @@ pub(crate) fn arg_read(
     {
         return Some(ArgRead::Href);
     }
-    if callee != "__new_URLSearchParams" || i != 0 || !is_injected(ast, PARAMS) {
+    if callee != PARAMS_NEW || i != 0 || !is_injected(ast, PARAMS) {
+        return None;
+    }
+    super::url_init::form(ast, arg, ty).map(ArgRead::Init)
+}
+
+/// The constructor that takes an `init`.
+pub(crate) const PARAMS_NEW: &str = "__new_URLSearchParams";
+
+/// How the `init` of the injected `URLSearchParams` constructor `callee`
+/// (argument `i`, the expression `arg` of type `ty`) reads when its type
+/// may hold something other than a string: an `any` or a union is
+/// handed to the helper rather than admitted as the string it may not
+/// be.
+pub(crate) fn dynamic_init(
+    ast: &Ast,
+    callee: &str,
+    i: usize,
+    arg: ExprId,
+    ty: &Type,
+) -> Option<ArgRead> {
+    let dynamic = match ty {
+        Type::Any => true,
+        Type::Union(members) => {
+            (members.iter()).any(|m| !matches!(m, Type::String | Type::Undefined))
+        }
+        _ => false,
+    };
+    if !dynamic || callee != PARAMS_NEW || i != 0 || !is_injected(ast, PARAMS) {
         return None;
     }
     super::url_init::form(ast, arg, ty).map(ArgRead::Init)
@@ -286,6 +337,31 @@ mod tests {
         // a member of that name on something else, without a URL
         let other = "const o = { searchParams: 1 };\nconsole.log(o.searchParams);\n";
         assert_eq!(injected(other), (0, false, false));
+        // read by destructuring or by a computed key
+        for src in [
+            "const { searchParams } = new URL(\"a:b\");\nconsole.log(searchParams);\n",
+            "console.log(new URL(\"a:b\")[\"searchParams\"]);\n",
+            "const k = \"searchParams\";\nconsole.log(new URL(\"a:b\")[k]);\n",
+        ] {
+            let mut ast = parsed(src);
+            crate::ast::injected_globals::inject_web_globals(&mut ast);
+            assert!(toplevel_binds(&ast, "URLSearchParams"), "{src}");
+        }
+    }
+
+    #[test]
+    fn only_an_init_other_than_a_string_literal_brings_the_init_helper() {
+        let helper = |src: &str| {
+            let mut ast = parsed(src);
+            inject(&mut ast, true);
+            toplevel_binds(&ast, super::url_init::INIT_FN)
+        };
+        assert!(!helper("console.log(new URLSearchParams(\"a=b\"));\n"));
+        assert!(!helper("console.log(new URLSearchParams());\n"));
+        assert!(helper(
+            "const s = \"a=b\";\nconsole.log(new URLSearchParams(s));\n"
+        ));
+        assert!(helper("console.log(new URLSearchParams({ a: \"b\" }));\n"));
     }
 
     #[test]

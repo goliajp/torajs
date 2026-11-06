@@ -1,7 +1,7 @@
 # Test data
 
-Copied unchanged from the web-platform-tests repository on 2026-11-05,
-under the 3-Clause BSD License (`LICENSE-WPT.md`):
+Copied unchanged from the web-platform-tests repository, on 2026-11-05
+unless the row gives another date, under the 3-Clause BSD License (`LICENSE-WPT.md`):
 
 | file | source |
 |---|---|

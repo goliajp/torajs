@@ -43,6 +43,16 @@ pub(super) fn check(
             checker, ast, *callee, param_ty, &arg_ty,
         )
         .unwrap_or(arg_ty);
+        // an `any` or union `init` of `URLSearchParams` is converted by
+        // its helper, not admitted as a string
+        use crate::ast::injected_globals::url;
+        if let crate::ast::Expr::Ident(f) = ast.get_expr(*callee)
+            && f == url::PARAMS_NEW
+            && let Some(read) = url::dynamic_init(ast, f, i, *arg_id, &arg_ty)
+        {
+            checker.url_arg_reads.insert((eid, i, read));
+            continue;
+        }
         held_face::check_arg(checker, ast, (i, *arg_id), param_ty)?;
         crate::check_type_ann::generic_fn::slot::check_arg(checker, ast, *callee, (i, *arg_id))?;
         let Some(boxed) = arg_route(

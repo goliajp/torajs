@@ -2,20 +2,27 @@
 //!
 //! The constructor's parameter stays `string`: a union of the four
 //! forms the interface takes would be lowered through the dynamic
-//! `any` lane. The checker records an argument of one of the other
-//! three forms and the hand-over rewrites it into the string whose
-//! name-value list is the same, the serialization of the list, which
-//! the constructor parses back unchanged:
+//! `any` lane. The checker records an argument of another type and the
+//! hand-over rewrites it into the string whose name-value list is the
+//! same, the serialization of the list, which the constructor parses
+//! back unchanged. Where the type alone tells the list, it is read
+//! without the dynamic lane:
 //!
 //! - another `URLSearchParams` `p` becomes `p.toString()`;
 //! - a `string[][]` becomes the pairs kernel's answer, which raises
 //!   the interface's `TypeError` for an element that is not a pair;
-//! - an object whose members are all strings (an object literal, or a
-//!   variable holding one) becomes the members encoded and joined, in
-//!   the order its own properties enumerate: array indexes first,
-//!   ascending, then the others as they were declared.
+//! - an object literal whose members are all strings, written in the
+//!   order its own properties enumerate (array indexes first, ascending,
+//!   no key twice), becomes the members encoded and joined.
 //!
-//! Any other argument keeps the checker's type error.
+//! Any other argument (a variable holding an object, whose value may
+//! have members its type does not name and enumerates them in its own
+//! order; a literal whose members enumerate in another order than they
+//! evaluate; an `any` or a union) is handed as `any` to the helper
+//! ([`super::url_src::INIT_FN_SRC`]), which converts it as WebIDL
+//! converts the constructor's union. The injection declares the helper
+//! for a program with an `init` that is not a string literal, before
+//! any type is known; a program that never calls it does not link it.
 
 use std::collections::HashMap;
 
@@ -23,15 +30,22 @@ use super::super::{Ast, BinOp, Expr, ExprId, PropKey};
 use crate::check::Type;
 use crate::ssa_lower_call_class_synth::url as kernels;
 
-/// Which of the three forms an argument is.
+/// How an argument is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Init {
     Params,
     Pairs,
     Record,
+    /// Through the helper, as `any`.
+    Dynamic,
 }
 
-/// The form of the argument `arg`, of type `ty`, when it is one.
+/// The helper a dynamic `init` is handed to.
+pub(super) const INIT_FN: &str = "__URLSearchParams_init";
+
+/// How the argument `arg`, of type `ty`, is read; `None` when the
+/// program has no helper (its constructor calls all take a string
+/// literal, so no other argument reaches here).
 pub(super) fn form(ast: &Ast, arg: ExprId, ty: &Type) -> Option<Init> {
     match ty {
         Type::ClassRef(c) if c == super::url::PARAMS => Some(Init::Params),
@@ -41,12 +55,18 @@ pub(super) fn form(ast: &Ast, arg: ExprId, ty: &Type) -> Option<Init> {
         Type::Struct(fields)
             if fields.optional().is_empty()
                 && fields.iter().all(|(_, t)| *t == Type::String)
-                && record_shape(ast, arg, fields.len()) =>
+                && literal_in_order(ast, arg, fields.len()) =>
         {
             Some(Init::Record)
         }
-        _ => None,
+        _ => helper(ast).then_some(Init::Dynamic),
     }
+}
+
+/// The program has the helper the injection declares, not one of its
+/// own by that name.
+pub(super) fn helper(ast: &Ast) -> bool {
+    !ast.source_dunder_idents.contains(INIT_FN) && super::super::toplevel_binds(ast, INIT_FN)
 }
 
 /// The argument `arg` rewritten as the string its form reads as.
@@ -71,16 +91,22 @@ pub(super) fn rewrite(
             )
         }
         Init::Pairs => kernel_call(ast, types, kernels::FORM_PAIRS, arg),
+        Init::Dynamic => {
+            let ty_ann = "any".to_string();
+            let arg = ast.add_expr(Expr::As { expr: arg, ty_ann });
+            types.insert(arg, Type::Any);
+            let callee = ast.add_expr(Expr::Ident(INIT_FN.to_string()));
+            let fn_ty = Type::Function(vec![Type::Any], Box::new(Type::String));
+            types.insert(callee, fn_ty);
+            let args = vec![arg];
+            typed(ast, types, Expr::Call { callee, args })
+        }
         Init::Record => {
-            let keys: Vec<PropKey> = match types.get(&arg) {
-                Some(Type::Struct(fields)) => fields.iter().map(|(k, _)| k.clone()).collect(),
-                _ => Vec::new(),
+            let Expr::ObjectLit { fields } = ast.get_expr(arg).clone() else {
+                unreachable!("a record init is an object literal");
             };
-            let values = record_values(ast, arg, keys);
             let mut out: Option<ExprId> = None;
-            for (key, value) in values {
-                // a member read made for a variable, typed as its member is
-                types.entry(value).or_insert(Type::String);
+            for (key, value) in fields {
                 let key = typed(ast, types, Expr::String(key.as_wtf8().to_owned()));
                 let mut piece = kernel_call(ast, types, kernels::FORM_ENCODE, key);
                 let eq = typed(ast, types, Expr::String("=".into()));
@@ -101,36 +127,22 @@ pub(super) fn rewrite(
     }
 }
 
-/// Whether the record `arg` is an object literal with `members`
-/// members, one for each of its type's, or a variable.
-fn record_shape(ast: &Ast, arg: ExprId, members: usize) -> bool {
-    match ast.get_expr(arg) {
-        Expr::ObjectLit { fields } => fields.len() == members,
-        Expr::Ident(_) => true,
-        _ => false,
-    }
-}
-
-/// The member values of the record `arg` in enumeration order, given
-/// its type's member names `keys`: the literal's own member expressions,
-/// or reads of a variable's members.
-fn record_values(ast: &mut Ast, arg: ExprId, mut keys: Vec<PropKey>) -> Vec<(PropKey, ExprId)> {
-    // array indexes enumerate first, in ascending order (§10.1.11.1)
-    keys.sort_by_key(|k| index_of(k).map_or((1, 0), |i| (0, i)));
-    match ast.get_expr(arg).clone() {
-        Expr::ObjectLit { fields } => (keys.into_iter())
-            .filter_map(|k| {
-                let (_, v) = fields.iter().find(|(n, _)| *n == k)?;
-                Some((k, *v))
-            })
-            .collect(),
-        _ => (keys.into_iter())
-            .map(|k| {
-                let name = k.to_string_lossy_owned();
-                (k, ast.add_expr(Expr::Member { obj: arg, name }))
-            })
-            .collect(),
-    }
+/// Whether `arg` is an object literal with `members` members, one for
+/// each of its type's, that evaluate in the order they enumerate: no
+/// key twice, and the array indexes first, ascending (§10.1.11.1).
+fn literal_in_order(ast: &Ast, arg: ExprId, members: usize) -> bool {
+    let Expr::ObjectLit { fields } = ast.get_expr(arg) else {
+        return false;
+    };
+    let mut prev: Option<(u8, u64)> = None;
+    let mut seen = std::collections::HashSet::new();
+    fields.len() == members
+        && fields.iter().all(|(k, _)| {
+            let rank = index_of(k).map_or((1, 0), |i| (0, i));
+            let ordered = prev.is_none_or(|p| p < rank || (p.0 == 1 && rank.0 == 1));
+            prev = Some(rank);
+            ordered && seen.insert(k)
+        })
 }
 
 /// The key as an array index (a canonical numeric string below

@@ -29,9 +29,14 @@ pub fn inject_web_globals(ast: &mut Ast) {
     let (mut crypto, mut dom, mut url, mut params) = (false, false, false, false);
     let (mut enc, mut dec) = (false, false);
     for e in &ast.exprs {
-        let (Expr::Ident(n) | Expr::Member { name: n, .. } | Expr::New { class_name: n, .. }) = e
-        else {
-            continue;
+        let n = match e {
+            Expr::Ident(n) | Expr::Member { name: n, .. } | Expr::New { class_name: n, .. } => n,
+            // a computed key may read `searchParams` by this string
+            Expr::String(s) if s == url::SEARCH_PARAMS => {
+                params = true;
+                continue;
+            }
+            _ => continue,
         };
         match n.as_str() {
             inject_crypto::NAME if !matches!(e, Expr::New { .. }) => crypto = true,
