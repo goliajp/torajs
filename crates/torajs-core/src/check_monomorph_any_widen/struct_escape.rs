@@ -79,8 +79,8 @@ use crate::check_monomorph::WorkItem;
 use crate::ssa_lower_generics_monomorph::Generics;
 pub(crate) use boxed_reach::refuse_untwinned;
 use pair::mint_pair;
-pub(crate) use target::twin_clone_params;
 pub(super) use target::widenable_target;
+pub(crate) use target::{declares_lossy_slot, twin_clone_params};
 
 const SUFFIX: &str = "$$anyws";
 
