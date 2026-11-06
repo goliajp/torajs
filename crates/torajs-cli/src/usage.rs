@@ -18,6 +18,23 @@ pub(crate) fn print_usage() {
     println!(
         "                         --deny-net: no network access, fetch rejects with NotCapable"
     );
+    println!("    watch [--conditions <name>]... [--deny-net] <file> [args]...");
+    println!(
+        "                         as run, and again whenever the file or a local module it imports"
+    );
+    println!(
+        "                         changes: the running program gets SIGTERM (SIGKILL after 300 ms),"
+    );
+    println!(
+        "                         `tr watch: <file> changed, restarting` goes to stderr; a failed"
+    );
+    println!(
+        "                         build, or a program that exits by itself, waits for the next"
+    );
+    println!(
+        "                         change; only the program's own process is stopped, not processes"
+    );
+    println!("                         it started; SIGINT / SIGTERM stop both and exit 130 / 143");
     println!("    jit <file>           alias for `run` (back-compat)");
     println!("    tokenize <file>      print the token stream");
     println!("    parse <file>         print the parsed AST");
