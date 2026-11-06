@@ -107,6 +107,7 @@ pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
         }
         if hidden_params {
             src.push_str(&url_hidden::holder(PARAMS, params_name));
+            url_hidden::construct_aliases_directly(ast, PARAMS, params_name);
         }
     }
     if url {
@@ -116,6 +117,7 @@ pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
         if hidden {
             src.push_str(&url_hidden::holder(NAME, url_name));
             url_hidden::construct_directly(ast, url_name);
+            url_hidden::construct_aliases_directly(ast, NAME, url_name);
         }
     }
     let helpers = [

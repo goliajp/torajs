@@ -133,15 +133,74 @@ pub(super) fn construct_directly(ast: &mut Ast, class: &str) {
     }
 }
 
+/// Makes each `new` of an alias of the hidden binding of the global
+/// `global` (`import { URL as U }` lands `const U = __URL`) one of the
+/// class declared as `class`, as for the module's own binding: the
+/// alias holds the class and nothing else, while a `new` through a
+/// value takes the construct channel, whose twin of the class's factory
+/// makes instances that do not wear the class's tag. An alias bound
+/// again anywhere keeps its `new`, which may name the other binding.
+pub(super) fn construct_aliases_directly(ast: &mut Ast, global: &str, class: &str) {
+    let mut aliases: Vec<String> = Vec::new();
+    collect_aliases(ast, &ast.stmts, hidden_of(global), &mut aliases);
+    if aliases.is_empty() {
+        return;
+    }
+    let mut bound: std::collections::HashMap<String, u32> = Default::default();
+    crate::ast::hoist_gen_fn_exprs_names::each_binding(ast, &mut |n, _| {
+        *bound.entry(n.to_string()).or_default() += 1;
+    });
+    // the import the alias landed for stays behind and names it too
+    for s in &ast.stmts {
+        if let Stmt::ImportDecl { named, .. } = s {
+            for (name, local) in named {
+                if let Some(n) = bound.get_mut(local.as_deref().unwrap_or(name)) {
+                    *n = n.saturating_sub(1);
+                }
+            }
+        }
+    }
+    aliases.retain(|a| bound.get(a) == Some(&1));
+    for e in &mut ast.exprs {
+        if let Expr::New { class_name, .. } = e
+            && aliases.contains(class_name)
+        {
+            *class_name = class.to_string();
+        }
+    }
+}
+
+fn collect_aliases(ast: &Ast, stmts: &[Stmt], hidden: &str, out: &mut Vec<String>) {
+    for s in stmts {
+        match s {
+            Stmt::Multi(inner) => collect_aliases(ast, inner, hidden, out),
+            Stmt::LetDecl {
+                name,
+                init,
+                mutable: false,
+                is_var: false,
+                ..
+            } if matches!(ast.get_expr(*init), Expr::Ident(h) if h == hidden) => {
+                out.push(name.clone());
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The statement binding the hidden binding of the global `global` to
 /// the class declared as `class`.
 pub(super) fn holder(global: &str, class: &str) -> String {
-    let hidden = if global == NAME {
+    format!("const {} = {class};\n", hidden_of(global))
+}
+
+/// The hidden binding of the global `global`.
+fn hidden_of(global: &str) -> &'static str {
+    if global == NAME {
         HIDDEN
     } else {
         HIDDEN_PARAMS
-    };
-    format!("const {hidden} = {class};\n")
+    }
 }
 
 #[cfg(test)]
@@ -190,6 +249,27 @@ mod tests {
         assert_eq!(reflected(super::INTERNAL), Some("URL"));
         assert_eq!(reflected(super::INTERNAL_PARAMS), Some("URLSearchParams"));
         assert_eq!(reflected("URL"), None);
+    }
+
+    #[test]
+    fn a_new_of_an_alias_names_the_class() {
+        let news = |ast: &crate::ast::Ast| -> Vec<String> {
+            (ast.exprs.iter())
+                .filter_map(|e| match e {
+                    crate::ast::Expr::New { class_name, .. } => Some(class_name.clone()),
+                    _ => None,
+                })
+                .collect()
+        };
+        let src = "const P = __URLSearchParams;\nconst U = __URL;\n\
+                   console.log(new P(\"a=1\"), new U(\"a:b\"));\n";
+        let ast = injected(src);
+        let made = news(&ast);
+        assert!(!made.iter().any(|n| n == "P" || n == "U"), "{made:?}");
+        // a name bound again may be the other binding at the `new`
+        let src = "const P = __URLSearchParams;\nfunction f(P: any) {\n  return new P();\n}\n\
+                   console.log(f(P));\n";
+        assert!(news(&injected(src)).iter().any(|n| n == "P"));
     }
 
     #[test]
