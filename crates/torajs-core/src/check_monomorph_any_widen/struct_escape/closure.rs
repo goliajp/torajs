@@ -42,14 +42,14 @@ pub(in crate::check_monomorph_any_widen) fn inner_suffix(owner: &str) -> String 
     format!("$$anywsc_{owner}")
 }
 
-/// The all-`any` widen plan of a twin: every non-rest user slot.
+/// The all-`any` widen plan of a twin: every user slot, a rest slot
+/// collecting `any` elements.
 pub(in crate::check_monomorph_any_widen) fn all_any(params: &[Param]) -> Vec<(usize, WidenTarget)> {
-    params
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| !p.is_rest)
-        .map(|(i, _)| (i, WidenTarget::Scalar))
-        .collect()
+    let slot = |p: &Param| match p.is_rest {
+        true => WidenTarget::Arr,
+        false => WidenTarget::Scalar,
+    };
+    params.iter().map(slot).enumerate().collect()
 }
 
 /// Mint the twin of every lifted closure that may be called through

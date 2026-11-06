@@ -53,7 +53,20 @@ pub(super) fn mint_pair(
             RetFace::Any,
         );
     }
-    mint_shell_twin(c, owned_ast, shell, params, &target_twin, site);
+    // the shell twin forwards its rest as a spread of the elements the
+    // target twin collects: `any` ones, but for a generator's twin,
+    // whose rest keeps its spelling
+    let face: Vec<Param> = (params.iter())
+        .map(|p| Param {
+            type_ann: if p.is_rest && generator_twin.is_none() {
+                Some("any[]".to_string())
+            } else {
+                p.type_ann.clone()
+            },
+            ..p.clone()
+        })
+        .collect();
+    mint_shell_twin(c, owned_ast, shell, &face, &target_twin, site);
     mono_decls.len() > emitted || c.globals.contains_key(&twin_name(shell))
 }
 

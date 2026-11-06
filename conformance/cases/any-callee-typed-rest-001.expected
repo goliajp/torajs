@@ -1,0 +1,10 @@
+rest/num 1 string s
+rest/num 0 undefined undefined
+rest/num 2 number 1
+rest/num 1 string c
+rest/big 1 string s
+rest/big 1 bigint 5
+rest/str 1 number 3
+rest/inst 1 string s
+rest/stat 1 string s
+rest/lead number 1 string s
