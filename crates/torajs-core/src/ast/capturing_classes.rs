@@ -62,7 +62,7 @@
 //! included, since rotation 397.
 
 mod alias;
-mod binding_names;
+pub(super) mod binding_names;
 mod computed_keys;
 pub(crate) mod decline;
 mod extends;
