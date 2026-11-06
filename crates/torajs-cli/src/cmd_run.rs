@@ -168,15 +168,18 @@ fn script_path(path: &str) -> std::io::Result<String> {
 fn die_by(sig: i32) -> ExitCode {
     use std::ffi::c_int;
     const SIG_DFL: usize = 0;
+    // kill and getpid rather than raise: tr binds both already, and
+    // every symbol tr binds costs a libSystem search at each launch
     unsafe extern "C" {
         fn signal(sig: c_int, handler: usize) -> usize;
-        fn raise(sig: c_int) -> c_int;
+        fn kill(pid: c_int, sig: c_int) -> c_int;
+        fn getpid() -> c_int;
     }
-    // SAFETY: restoring the default action and raising a signal have no
-    // memory preconditions
+    // SAFETY: restoring the default action and signalling this process
+    // have no memory preconditions
     unsafe {
         signal(sig, SIG_DFL);
-        raise(sig);
+        kill(getpid(), sig);
     }
     ExitCode::from((128 + sig).clamp(0, 255) as u8)
 }
