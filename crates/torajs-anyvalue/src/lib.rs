@@ -939,6 +939,15 @@ mod tests {
     ) -> i64 {
         0
     }
+    // the Proxy define kernel's target forward (libtorajs_dynobj.a)
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_dynobj_define_from_desc_forward(
+        _obj_slot: *mut *mut c_void,
+        _key: *mut c_void,
+        _desc: *const c_void,
+    ) -> i64 {
+        0
+    }
     // rotation 266 — the RegExpEscape arm's kernel (shipped binary
     // resolves libtorajs_regex.a).
     #[unsafe(no_mangle)]
