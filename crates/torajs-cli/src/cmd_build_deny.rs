@@ -42,6 +42,39 @@ pub(crate) fn take_deny(args: &[String], i: &mut usize, deny: &mut CapabilitySet
     true
 }
 
+/// The link passes a stub takes the kernel's place through, each by
+/// the environment variable that turns it off (`0`, for A/B pricing):
+/// the dead-strip, which runs the elide judgment, and the judgment,
+/// which applies the stubs.
+const LINK_PASSES: [&str; 2] = ["TORAJS_LINK_DEADSTRIP", "TORAJS_LINK_ELIDE"];
+
+/// Why `deny` cannot hold in this build, if it cannot: with a link
+/// pass a stub needs turned off, the kernel itself would link and the
+/// capability would be granted silently. `var` reads the environment.
+fn passes_off(
+    deny: CapabilitySet,
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+) -> Result<(), String> {
+    if deny.is_empty() {
+        return Ok(());
+    }
+    match LINK_PASSES
+        .iter()
+        .find(|v| var(v).is_some_and(|x| x == "0"))
+    {
+        Some(v) => Err(format!(
+            "`--deny-net` relies on the link's dead-strip and elide passes, \
+             and {v}=0 turns one off; unset it to build without network access"
+        )),
+        None => Ok(()),
+    }
+}
+
+/// [`passes_off`] against this process's environment.
+pub(crate) fn link_passes_on(deny: CapabilitySet) -> Result<(), String> {
+    passes_off(deny, |v| std::env::var_os(v))
+}
+
 /// Whether some fn in `funcs` names `sym` in a reloc.
 fn named(funcs: &[CompiledFunction], sym: &str) -> bool {
     (funcs.iter().flat_map(|f| &f.relocs)).any(|r| match &r.kind {
@@ -103,6 +136,24 @@ mod tests {
         assert_eq!(i, 1);
     }
 
+    fn env<'a>(set: &'a [(&str, &str)]) -> impl Fn(&str) -> Option<std::ffi::OsString> + 'a {
+        move |v| (set.iter().find(|(k, _)| *k == v)).map(|(_, x)| (*x).into())
+    }
+
+    #[test]
+    fn deny_with_a_link_pass_off_is_an_error() {
+        assert!(passes_off(DENY_NET, env(&[])).is_ok());
+        assert!(passes_off(DENY_NET, env(&[("TORAJS_LINK_ELIDE", "1")])).is_ok());
+        let off = [("TORAJS_LINK_ELIDE", "0")];
+        let e = passes_off(DENY_NET, env(&off)).unwrap_err();
+        assert!(e.contains("TORAJS_LINK_ELIDE=0"), "{e}");
+        let off = [("TORAJS_LINK_DEADSTRIP", "0")];
+        let e = passes_off(DENY_NET, env(&off)).unwrap_err();
+        assert!(e.contains("TORAJS_LINK_DEADSTRIP=0"), "{e}");
+        // nothing denied, nothing to keep
+        assert!(passes_off(CapabilitySet::empty(), env(&off)).is_ok());
+    }
+
     fn caller_of(sym: &str) -> Vec<CompiledFunction> {
         vec![CompiledFunction {
             name: "_main_user".to_string(),
@@ -161,8 +212,32 @@ mod tests {
     /// defines it, and nothing else may name it.
     #[test]
     fn only_the_program_calls_a_kernel() {
-        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let allowed = ["torajs-core", "torajs-cli", "torajs-fetch"];
+        let callers = naming(&allowed, &KERNELS.map(|(_, k, _)| k));
+        assert!(
+            callers.is_empty(),
+            "a runtime crate names a host kernel: {callers:?}"
+        );
+    }
+
+    /// The kernel reaches the network only through the host's HTTP GET
+    /// entry, so a denied kernel denies the capability only while no
+    /// other crate calls the host for it.
+    #[test]
+    fn only_the_kernel_reaches_the_host_network() {
+        // spelled in two halves so this file does not name it
+        let host_get = ["http", "_get"].concat();
+        let callers = naming(&["torajs-syscall", "torajs-fetch"], &[&host_get]);
+        assert!(
+            callers.is_empty(),
+            "a crate other than the kernel's calls the host network: {callers:?}"
+        );
+    }
+
+    /// The sources of every crate not in `allowed` that name any of
+    /// `syms`.
+    fn naming(allowed: &[&str], syms: &[&str]) -> Vec<String> {
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let mut files = Vec::new();
         for e in std::fs::read_dir(&crates).unwrap() {
             let dir = e.unwrap().path();
@@ -171,18 +246,13 @@ mod tests {
                 sources(&dir.join("src"), &mut files);
             }
         }
-        assert!(files.len() > 100, "found {} runtime sources", files.len());
-        let callers: Vec<String> = files
-            .iter()
+        assert!(files.len() > 100, "found {} sources", files.len());
+        (files.iter())
             .filter(|f| {
                 let text = std::fs::read_to_string(f).unwrap();
-                KERNELS.iter().any(|(_, k, _)| text.contains(k))
+                syms.iter().any(|s| text.contains(s))
             })
             .map(|f| f.display().to_string())
-            .collect();
-        assert!(
-            callers.is_empty(),
-            "a runtime crate names a host kernel: {callers:?}"
-        );
+            .collect()
     }
 }

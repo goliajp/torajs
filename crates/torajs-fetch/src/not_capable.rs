@@ -29,10 +29,7 @@ const MESSAGE: &str = message!();
 /// whole reason when the program has no `Error` class to build from.
 const STACK: &str = concat!("NotCapable: ", message!());
 
-/// The `Error` class's leading fields, in its declaration order:
-/// `message`, `name`, `stack`, one Str slot each.
-const NAME_OFF: usize = torajs_abi::obj::FIELDS_OFF + 8;
-const STACK_OFF: usize = torajs_abi::obj::FIELDS_OFF + 16;
+use torajs_abi::error::{NAME_OFF, STACK_OFF};
 
 fn str_of(s: &str) -> *mut u8 {
     unsafe { __torajs_str_alloc_latin1(s.as_ptr(), s.len() as i64) }

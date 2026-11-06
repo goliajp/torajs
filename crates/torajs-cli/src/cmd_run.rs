@@ -19,7 +19,9 @@ use torajs_link::format::{MachO, ObjectFormat};
 use torajs_target::CapabilitySet;
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
-    let (conditions, deny, path, argv) = match split_args(args) {
+    let split =
+        split_args(args).and_then(|s| crate::cmd_build_deny::link_passes_on(s.1).map(|()| s));
+    let (conditions, deny, path, argv) = match split {
         Ok(split) => split,
         Err(e) => {
             eprintln!("error: {e}");

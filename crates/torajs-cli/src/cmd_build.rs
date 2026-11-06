@@ -105,6 +105,10 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         }
     }
 
+    if let Err(e) = crate::cmd_build_deny::link_passes_on(deny) {
+        eprintln!("error: {e}");
+        return ExitCode::from(2);
+    }
     let Some(input) = input else {
         eprintln!("error: missing input file");
         return ExitCode::from(2);

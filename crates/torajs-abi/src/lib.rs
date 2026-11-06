@@ -24,6 +24,7 @@ pub mod arr_kind;
 pub mod closure;
 pub mod color;
 pub mod dynobj;
+pub mod error;
 pub mod flags;
 mod header;
 pub mod nanbox;

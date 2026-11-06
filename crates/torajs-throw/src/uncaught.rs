@@ -66,13 +66,9 @@ const HDR_FLAGS_OFF: usize = torajs_abi::HEADER_FLAGS_OFF;
 /// `torajs_rc::FLAG_ERROR` — set on Error-derived class instances by
 /// ssa_lower's `__new_<C>` factory codegen.
 const FLAG_ERROR: u16 = torajs_abi::FLAG_ERROR;
-/// Obj field layout: `[header:32][field0:8][field1:8]…`. Error's
-/// declaration order is `message` (field0) then `name` (field1), both
-/// Str pointers — mirror of `ssa_lower::OBJ_HEADER_SIZE` (blade 1:
-/// props dynobj slot @ +24 pushed field 0 to +32). Only `message` is
-/// read at its offset: `name` goes through the resolver, since its
-/// slot normally carries the own-absence sentinel.
-const OBJ_MESSAGE_OFF: usize = torajs_abi::obj::FIELDS_OFF;
+/// Only `message` is read at its offset: `name` goes through the
+/// resolver, since its slot normally carries the own-absence sentinel.
+const OBJ_MESSAGE_OFF: usize = torajs_abi::error::MESSAGE_OFF;
 
 /// Write a Str block's payload bytes to stderr. `str_ptr` points at a
 /// Str heap object (`[header:8][len:8][bytes:N]`). Null / empty → no-op.
