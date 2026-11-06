@@ -164,18 +164,7 @@ impl<'a> Parser<'a> {
                                     j += 1;
                                 }
                             }
-                            j = self.skip_array_suffixes(j);
-                            // Trailing union arms that name a type
-                            // (`(): T | null => …`, `(): G | undefined
-                            // => …`), each with its own `[]` suffixes.
-                            while matches!(self.tokens.get(j).map(|s| &s.token), Some(Token::Pipe))
-                                && matches!(
-                                    self.tokens.get(j + 1).map(|s| &s.token),
-                                    Some(Token::Null | Token::Ident(_) | Token::Void)
-                                )
-                            {
-                                j = self.skip_array_suffixes(j + 2);
-                            }
+                            j = self.skip_union_arms(self.skip_array_suffixes(j));
                             return matches!(
                                 self.tokens.get(j).map(|s| &s.token),
                                 Some(Token::FatArrow)
@@ -193,7 +182,7 @@ impl<'a> Parser<'a> {
     }
 
     /// The index past any `[]` array suffixes starting at `j`.
-    fn skip_array_suffixes(&self, mut j: usize) -> usize {
+    pub(super) fn skip_array_suffixes(&self, mut j: usize) -> usize {
         while self.tokens.get(j).map(|s| &s.token) == Some(&Token::LBracket)
             && self.tokens.get(j + 1).map(|s| &s.token) == Some(&Token::RBracket)
         {
