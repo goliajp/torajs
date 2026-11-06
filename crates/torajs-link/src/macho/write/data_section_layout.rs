@@ -1,29 +1,12 @@
-//! `__DATA` section layout pass for archive members —
-//! SD-4c-prereq-c-fix-c2.
+//! `__DATA` section layout pass for archive members. Pairs with
+//! [`super::non_text_layout`] (the `__TEXT,*` non-text sections).
 //!
-//! Pairs with [`super::non_text_layout`] (which handles `__TEXT,*`
-//! non-text sections). This module routes `__DATA,*` sections —
-//! both regular file-storage (`__data`, `__const_data`, etc.) and
-//! zerofill-family (`__common`, `__bss`, `__thread_bss`) — through
-//! a dedicated layout pass that fix-c3 will wire into
-//! [`crate::archive_link::ArchiveLayout`] and fix-c4 will hand to
-//! the emit pass.
-//!
-//! **Layout assumptions** (kept stable across fix-c2/3/4):
-//!
-//! - `__DATA` segment starts at `data_vmaddr` (set by SD-2's
-//!   `compute_archive_layout`, directly after `__TEXT`).
-//! - `__la_symbol_ptr` (SD-2) stays at `data_vmaddr + 0` — fix-c3
-//!   inserts member `__DATA,*` sections **after** it so SD-3's
-//!   `chained_fixups` encoder's `segment_offset=0` assumption holds.
-//! - Member file-storage sections occupy `__DATA` file bytes
-//!   contiguously, in `member_keys` order, after `__la_symbol_ptr`.
-//! - Zerofill sections occupy `__DATA` vmsize **after** the file
-//!   region — no file payload, loader supplies zeros at startup.
-//!
-//! Layout output stays shadow-only in fix-c2 — fix-c3 wires it into
-//! `ArchiveLayout` (re-shaping `data_vmsize` etc.) and fix-c4
-//! emits the section table entries + file payload.
+//! - `__la_symbol_ptr` stays at `data_vmaddr + 0`; member `__DATA,*`
+//!   sections follow it, so the chained-fixups encoder's
+//!   `segment_offset=0` assumption holds.
+//! - File-storage sections come first, grouped by name across members;
+//!   zerofill sections (`__common`, `__bss`, `__thread_bss`) take only
+//!   vmsize after the file region, the loader supplies the zeros.
 
 use super::non_text_layout::NonTextLayoutError;
 use crate::archives_merge::MergedArchives;
@@ -97,17 +80,6 @@ pub struct DataSectionLayout {
     pub align: u8,
 }
 
-/// Output of [`compute_data_section_layouts`]. `per_member[i]` lines
-/// up 1:1 with the input `member_keys[i]`; each inner vec preserves
-/// the order sections appeared in the member's `LC_SEGMENT_64` walk
-/// (file-storage sections first, zerofill sections last — keeps the
-/// emit pass's two-phase structure straightforward).
-///
-/// `file_region_size` is the total bytes the file-storage half of
-/// the `__DATA` non-text region will occupy. `zerofill_vmsize` is
-/// the additional vmsize the zerofill half needs (no file storage).
-/// Total `__DATA` vmsize fix-c3 needs to budget =
-/// `pre_existing_data_size + file_region_size + zerofill_vmsize`.
 /// One emitted `section_64` of the `__DATA` segment (r503): every
 /// member's `(segname, sectname)`-named section laid out back to
 /// back, the way ld merges same-named input sections. The per-member
@@ -131,35 +103,45 @@ pub struct MergedDataSection {
     pub has_file_storage: bool,
 }
 
+/// Output of [`compute_data_section_layouts`]. `per_member[i]` is
+/// `member_keys[i]`'s sections in walk order. `file_region_size` is
+/// the file-storage half's bytes, `zerofill_vmsize` the vmsize the
+/// zerofill half adds after it, padding included in both.
 #[derive(Debug, Clone)]
 pub struct DataSectionLayoutResult {
     pub per_member: Vec<Vec<DataSectionLayout>>,
     /// The `section_64` entries, file-storage groups first, then
-    /// zerofill — one per distinct name in first-seen order.
+    /// zerofill, one per distinct name (see `section_name_groups`).
     pub merged: Vec<MergedDataSection>,
     pub file_region_size: u32,
     pub zerofill_vmsize: u32,
 }
 
 /// The distinct `(segname, sectname)` names among `raw`'s `__DATA`
-/// sections of one storage kind, in first-seen order.
+/// sections of one storage kind, in first-seen order except that the
+/// per-thread template comes last among file sections and first among
+/// zerofill ones, as ld64 orders them (`sectionOrder` in `ld.cpp`).
+/// dyld copies every byte from the template's first section to its
+/// last into each thread's block, so nothing else may sit in between.
 fn section_name_groups(
     per_member_raw: &[&[MemberSectionInfo]],
     file_storage: bool,
 ) -> Vec<([u8; 16], [u8; 16])> {
-    let mut groups: Vec<([u8; 16], [u8; 16])> = Vec::new();
+    // ((segname, sectname), is a thread-template section)
+    let mut groups = Vec::new();
     for raw in per_member_raw {
         for sec in *raw {
             if !is_data_segment(sec) || is_no_file_storage(sec.flags) == file_storage {
                 continue;
             }
             let key = (sec.segname, sec.sectname);
-            if !groups.contains(&key) {
-                groups.push(key);
+            if !groups.iter().any(|g: &(_, bool)| g.0 == key) {
+                groups.push((key, is_thread_template(sec.flags)));
             }
         }
     }
-    groups
+    groups.sort_by_key(|&(_, thread)| thread == file_storage);
+    groups.into_iter().map(|g| g.0).collect()
 }
 
 /// Padding bytes needed to round `addr` up to the next `1 << align`

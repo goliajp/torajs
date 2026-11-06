@@ -60,3 +60,19 @@ fn thread_template_sections_share_the_largest_alignment() {
     assert_eq!(start % 16, 0);
     assert_eq!((bss.vaddr - start) % 16, 0);
 }
+
+/// The template is one span: `__thread_data` after every other file
+/// section, `__thread_bss` right after it, before every other zerofill
+/// section; nothing but alignment padding lies between the two.
+#[test]
+fn thread_template_is_one_span_between_file_and_zerofill() {
+    let res = lay_out();
+    let names: Vec<&[u8]> = (res.merged.iter())
+        .map(|s| &s.sectname[..s.sectname.iter().position(|&b| b == 0).unwrap()])
+        .collect();
+    let want: [&[u8]; 4] = [b"__data", b"__thread_data", b"__thread_bss", b"__bss"];
+    assert_eq!(names, want);
+    let data = named(&res, "__thread_data");
+    let bss = named(&res, "__thread_bss");
+    assert_eq!(bss.vaddr, (data.vaddr + data.size).next_multiple_of(16));
+}
