@@ -27,6 +27,7 @@ use torajs_core::ssa::{
 
 use super::{Install, gain};
 
+mod known_flag;
 mod place;
 use place::place;
 
@@ -90,6 +91,7 @@ fn tag_first(
     let cells = multi_def_values(func);
     let mut done = 0;
     let mut moves: Vec<(Vec<u32>, u32)> = Vec::new();
+    let mut entered = Vec::new();
     for t in tests {
         // the int arm moves with the flag test: only a block the install
         // made may be moved
@@ -123,8 +125,10 @@ fn tag_first(
         let mut moved: Vec<u32> = (base..test_flag.0).collect();
         moved.extend([test_flag.0, t.int_arm.0]);
         moves.push((moved, t.dbl_arm.0));
+        entered.push((test_flag, t.flag, t.int_arm));
         done += 1;
     }
+    known_flag::drop_known_writes(func, &entered, &in_fast, header);
     if done > 0 {
         place(func, &moves);
     }
