@@ -57,6 +57,13 @@ pub(in crate::check_monomorph_any_widen) fn all_any(params: &[Param]) -> Vec<(us
 /// parameter, and has none yet. Part of the widen fixpoint: a specialization drained
 /// there constructs closures of its own. `retired` are the generic
 /// originals, whose bodies never lower. True when one was minted.
+///
+/// A function expression reading `this` keeps its `any` receiver head
+/// on the twin: `({ m(a: number, j: number) { return this.k + j } })`
+/// stored into an `any` value meets `o.m(1)`, whose missing `j` is
+/// `undefined` (§10.2.1.4), not the 0 an integer slot would make of
+/// it. A method typed by its literal's own layout takes its twin from
+/// [`super::objlit_recv`], only where another receiver can reach it.
 #[allow(clippy::too_many_arguments)]
 pub(in crate::check_monomorph_any_widen) fn run(
     c: &mut Checker,
@@ -68,7 +75,11 @@ pub(in crate::check_monomorph_any_widen) fn run(
     mono_decls: &mut Vec<Stmt>,
     retired: &HashSet<String>,
 ) -> bool {
-    let names = loose_closures(c, owned_ast);
+    let mut names = loose_closures(c, owned_ast);
+    if !names.is_empty() {
+        let nominal = nominal_recv_closures(owned_ast);
+        names.retain(|n| !nominal.contains(n.as_str()));
+    }
     mint(
         c,
         owned_ast,
@@ -79,8 +90,22 @@ pub(in crate::check_monomorph_any_widen) fn run(
         mono_decls,
         retired,
         names,
-        false,
+        true,
     )
+}
+
+/// The lifted closures whose `__this` is typed by an object literal's
+/// nominal layout.
+fn nominal_recv_closures(ast: &Ast) -> HashSet<&str> {
+    let nominal = |p: &Param| {
+        p.name == "__this" && (p.type_ann.as_deref()).is_some_and(|a| a.starts_with("__ObjLit_"))
+    };
+    (ast.stmts.iter())
+        .filter_map(|s| match s {
+            Stmt::FnDecl { name, params, .. } if params.iter().any(nominal) => Some(name.as_str()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Mint the twin of each of the lifted closures `names` that has none
