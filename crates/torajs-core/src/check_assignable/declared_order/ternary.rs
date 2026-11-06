@@ -5,8 +5,9 @@
 //! fits the declared one. The branch join alone (`unify_ternary`) has
 //! no declared type to aim at, so an `undefined` arm against an object,
 //! or two classes with no common ancestor, join to `any` — and a box is
-//! not the pointer an object-typed slot reads. Under an object type (a
-//! class, an interface or another object type, nullable or not) whose
+//! not the pointer an object-typed slot reads. Under a pointer type
+//! that spells undefined with a cell (a class, an interface or another
+//! object type, an array, a `Map`, a `Date`, ..., nullable or not) whose
 //! every branch fits, the conditional takes the declared type instead:
 //! the lowering stores each arm's pointer as it is (an `undefined` arm
 //! as the slot's undefined cell), and every class instance let in is
@@ -26,8 +27,8 @@ use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, DiagPush, Type};
 
 /// `to` when `value` is a conditional whose branches joined to `any`,
-/// or to a function or undefined, and each fits the object or function
-/// type `to`; `any` for a function-or-undefined join under a function
+/// to a function or undefined, or to another pointer or null, and each
+/// fits the pointer type `to`; `any` for a function-or-undefined join under a function
 /// slot of another face; otherwise `value_ty`.
 pub(super) fn declared_join(
     checker: &mut Checker,
@@ -37,7 +38,13 @@ pub(super) fn declared_join(
     value_ty: Type,
 ) -> Type {
     let fn_join = matches!(&value_ty, Type::Nullable(f, _) if matches!(**f, Type::Function(..)));
-    if value_ty != Type::Any && !fn_join {
+    // a `null` arm joins to the other arm's nullable, whose own type
+    // can still differ from the declared one (`c ? new Map<K, V>() :
+    // null` is `Map<any, any> | null` until the declared type is aimed
+    // at); a class keeps the assignability rule it has always had
+    let null_join = matches!(&value_ty, Type::Nullable(i, _)
+        if !matches!(**i, Type::Function(..) | Type::ClassRef(_) | Type::Struct(_)));
+    if value_ty != Type::Any && !fn_join && !null_join {
         return value_ty;
     }
     let Expr::Ternary {
@@ -58,12 +65,29 @@ pub(super) fn declared_join(
         twin_operands_fit(checker, ast, to, value);
         return value_ty;
     }
-    let (nullable, inner) = match to {
-        Type::Nullable(t, _) => (true, &**t),
-        t => (false, t),
+    let (nullish, inner) = match to {
+        Type::Nullable(t, n) => (Some(*n), &**t),
+        t => (None, t),
     };
+    let nullable = nullish.is_some();
     let fn_slot = matches!(inner, Type::Function(..));
-    if !fn_slot && !matches!(inner, Type::Struct(_) | Type::ClassRef(_)) {
+    if !crate::ssa_lower_nullable_guard::spells_undef_with_generic_cell(inner) {
+        return value_ty;
+    }
+    // past an object or function slot, only a pointer against a nullish
+    // arm: two arrays (or two of another family) may be laid out apart,
+    // and the slot reads one layout
+    let nullish_arm = |b: ExprId| {
+        matches!(
+            checker.expr_types.get(&b),
+            Some(Type::Undefined | Type::Null)
+        )
+    };
+    if !matches!(
+        inner,
+        Type::Struct(_) | Type::ClassRef(_) | Type::Function(..)
+    ) && nullish_arm(then_branch) == nullish_arm(else_branch)
+    {
         return value_ty;
     }
     for b in [then_branch, else_branch] {
@@ -72,7 +96,11 @@ pub(super) fn declared_join(
         };
         let bt = super::in_declared_order(checker, ast, to, b, bt);
         let fits = match (&bt, inner) {
-            (Type::Undefined | Type::Null, _) => nullable,
+            // a nullish arm fits only the member the slot spells: a
+            // `null` arm under `Map | undefined` is refused as a direct
+            // `null` initializer there is
+            (Type::Undefined, _) if nullish.is_some_and(|n| n.has_undefined()) => true,
+            (Type::Null, _) if nullish.is_some_and(|n| n.has_null()) => true,
             (Type::Any | Type::Never, _) => false,
             // a function slot is called by its own face: a function of
             // another face (an `any` parameter or return, an arm the
@@ -147,6 +175,49 @@ fn twin_operands_fit(checker: &mut Checker, ast: &Ast, to: &Type, value: ExprId)
                 "type mismatch on conditional branch: declared {to:?}, branch has {bt:?}"
             ));
             return;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    fn check_src(src: &str) -> Result<(), String> {
+        let tokens = crate::lexer::tokenize(src).map_err(|e| format!("lex: {e}"))?;
+        let mut ast = crate::parser::parse(src, &tokens).map_err(|e| format!("parse: {e}"))?;
+        crate::ast::lift_arrow_fns(&mut ast);
+        crate::check::check(&ast).map(|_| ())
+    }
+
+    fn with_far(decl: &str) -> String {
+        format!("const far = process.argv.length > 99;\n{decl}\n")
+    }
+
+    #[test]
+    fn a_nullish_arm_fits_only_the_member_the_slot_spells() {
+        // TS2322: `null` is not assignable to `Map<..> | undefined`
+        for decl in [
+            "const m: Map<string, number> | undefined = far ? new Map<string, number>() : null;",
+            "const m: Map<string, number> | undefined = far ? null : new Map<string, number>();",
+            "const r: RegExp | undefined = far ? /a/ : null;",
+            "const a: number[] | undefined = far ? [1] : null;",
+            "const b: bigint | undefined = far ? 1n : null;",
+        ] {
+            let src = with_far(decl);
+            assert!(check_src(&src).is_err(), "{src} must be refused");
+        }
+    }
+
+    #[test]
+    fn a_nullish_arm_the_slot_spells_is_taken() {
+        for decl in [
+            "const m: Map<string, number> | undefined = far ? new Map<string, number>() : undefined;",
+            "const m: Map<string, number> | null = far ? new Map<string, number>() : null;",
+            "const m: Map<string, number> | null | undefined = far ? new Map<string, number>() : null;",
+            "const m: Map<string, number> | null | undefined = far ? undefined : new Map<string, number>();",
+            "const b: bigint | undefined = far ? 1n : undefined;",
+        ] {
+            let src = with_far(decl);
+            assert!(check_src(&src).is_ok(), "{src}: {:?}", check_src(&src));
         }
     }
 }

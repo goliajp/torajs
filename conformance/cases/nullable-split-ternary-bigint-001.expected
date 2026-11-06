@@ -1,0 +1,9 @@
+big-u true undefined
+big-live false bigint 8n
+big-null true false object
+big-both true false
+sym-u true undefined
+sym-live false symbol Symbol(t)
+prom-u true undefined
+ret true 9n
+prom-live 4

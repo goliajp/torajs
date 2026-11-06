@@ -59,8 +59,10 @@ pub(super) fn null_against_pointer(
 /// A conditional in a declared position whose arms the checker typed
 /// as the declared object type (`check_assignable` `declared_join`):
 /// `c ? undefined : new Sq()` under `Shape | undefined`, or two
-/// unrelated classes under an interface. Each arm is an object pointer
-/// or a nullish literal; the slot takes the pointer as it is, an
+/// unrelated classes under an interface, or `c ? new Map() : undefined`
+/// under `Map | undefined`. Each arm is a pointer of a type that spells
+/// undefined with a cell, or a nullish literal; the slot takes the
+/// pointer as it is, an
 /// `undefined` arm as the width's undefined cell (`null` is the null
 /// pointer already). Answers the arm values and the slot's repr — the
 /// first object arm's; every reader goes by the declared type, which
@@ -80,7 +82,7 @@ pub(super) fn declared(
         t => t,
     };
     let callable = matches!(inner, T::Function(..));
-    if !callable && !matches!(inner, T::Struct(_) | T::ClassRef(_)) {
+    if !crate::ssa_lower_nullable_guard::spells_undef_with_generic_cell(inner) {
         return None;
     }
     let (bt, be) = (
@@ -99,13 +101,18 @@ pub(super) fn declared(
             || if callable {
                 matches!(ty, Type::FnSig(_) | Type::Closure(_))
             } else {
-                matches!(ty, Type::Obj(_))
+                ty.spells_undef_with_generic_cell()
             }
     };
     if !arm_fits(then_nullish, &tt) || !arm_fits(else_nullish, &et) {
         return None;
     }
     let res = match (then_nullish, else_nullish) {
+        // two pointers of a family other than an object's may be laid
+        // out apart, and the slot reads one layout
+        (false, false) if !callable && !matches!((tt, et), (Type::Obj(_), Type::Obj(_))) => {
+            return None;
+        }
         (false, _) => tt,
         (true, false) => et,
         (true, true) => return None,
