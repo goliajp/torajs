@@ -24,4 +24,12 @@ pub struct TargetFacts {
     /// ToInt32 is a conversion and an overflow test, with a longer
     /// path for magnitudes from 2^62 up.
     pub jscvt: bool,
+    /// Codegen lowers the two-lane vector nodes (`InstKind::Vec`) and
+    /// `CtpopRangeSum`, which expands to them; without it no pass forms
+    /// either.
+    pub vectors: bool,
+    /// Codegen keeps a pin cluster's array in registers (`Pinned`,
+    /// `PinSet` and the cluster's entry loads); without it the e-graph
+    /// forms no cluster from `Module::pins`.
+    pub pins: bool,
 }

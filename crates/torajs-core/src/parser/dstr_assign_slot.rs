@@ -18,6 +18,8 @@ impl<'a> Parser<'a> {
         loaded: ExprId,
         out: &mut Vec<Stmt>,
     ) -> Result<(), String> {
+        // `[x as any] = src` lands in `x`
+        let target = self.peel_write_target(target);
         // `0, { yield } = {}` — the shorthand hoisted to a `__yx_`
         // temp, which is not a valid assignment target (§13.15.1).
         self.reject_invalid_assignment_target(target)?;

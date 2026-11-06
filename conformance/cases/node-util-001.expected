@@ -1,0 +1,194 @@
+1
+-0
+1.5
+10n
+"it's"
+`say "hi" it's`
+'a\nb\t\x01'
+true
+null
+undefined
+Symbol(s)
+[]
+[ 1, 2, 3 ]
+{}
+{ '3': 4, a: 1, 'b-c': 2, '$d': 5 }
+Foo { a: 1, b: 'two' }
+Empty {}
+Point { x: 1, y: 2 }
+Map(2) { 'k' => 1, 'j' => { x: [ 1 ] } }
+Set(2) { 1, 'a' }
+Map(0) {}
+Set(0) {}
+1970-01-01T00:00:00.000Z
+Invalid Date
+/ab+c/gi
+[Function: named]
+[Function (anonymous)]
+[class Kls]
+[class Sub extends Foo]
+[AsyncFunction: af]
+[GeneratorFunction: gen]
+{ a: { b: { c: [Object] } } }
+{ a: [Object] }
+{
+  a: { b: { c: { d: 1 } } }
+}
+[ [ [ [Array] ] ] ]
+<ref *1> { name: 'c', self: [Circular *1] }
+<ref *1> { a: [ [Circular *1], [Circular *1] ] }
+[
+   0,  1,  2,  3,  4,  5,  6,  7,  8,
+   9, 10, 11, 12, 13, 14, 15, 16, 17,
+  18, 19, 20, 21, 22, 23, 24, 25, 26,
+  27, 28, 29
+]
+[
+    0,   3,   6,   9,  12,  15,  18,  21,  24,  27,  30,  33,
+   36,  39,  42,  45,  48,  51,  54,  57,  60,  63,  66,  69,
+   72,  75,  78,  81,  84,  87,  90,  93,  96,  99, 102, 105,
+  108, 111, 114, 117, 120, 123, 126, 129, 132, 135, 138, 141,
+  144, 147, 150, 153, 156, 159, 162, 165, 168, 171, 174, 177,
+  180, 183, 186, 189, 192, 195, 198, 201, 204, 207, 210, 213,
+  216, 219, 222, 225, 228, 231, 234, 237, 240, 243, 246, 249,
+  252, 255, 258, 261, 264, 267, 270, 273, 276, 279, 282, 285,
+  288, 291, 294, 297,
+  ... 20 more items
+]
+[
+  'apple',
+  'banana',
+  'cherry',
+  'date',
+  'elderberry',
+  'fig',
+  'grape',
+  'honeydew'
+]
+{
+  aaaaaaaaaa: 1,
+  bbbbbbbbbbbb: 2,
+  cccccccccccc: 3,
+  dddddddddddd: 'xxxxxxxxxxxxxxxxxx',
+  eeeeeeeeee: 5,
+  f: 6
+}
+{
+  k: 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+}
+'line one is long enough\n' +
+  'line two is also long enough\n'
+{
+  a: 1,
+  b: {
+    c: 2
+  }
+}
+{ a: 1,
+  b: [ 1, 2 ] }
+{ a: 2, b: 1 }
+Uint8Array(3) [ 1, 2, 3 ]
+Float64Array(2) [ 0, 0 ]
+ArrayBuffer { [Uint8Contents]: <00 00 00>, [byteLength]: 3 }
+[ 1, <1 empty item>, 3 ]
+[ <5 empty items> ]
+[Object: null prototype] {}
+[Object: null prototype] { x: 1 }
+'boom'
+{ n: 2, Symbol(k): 1 }
+[Number: 1]
+[String: 'ab']
+[Boolean: true]
+{ g: [Getter], s: [Setter], gs: [Getter/Setter] }
+{ g: [Getter] { z: 1 } }
+Custom<2>
+{ inner: Custom<1> }
+{ replaced: true }
+1_234_567.891
+Map(1) { { a: 1 } => Set(1) { [ 1, 2 ] } }
+WeakMap { <items unknown> }
+[ 1, 'two', { three: 3 }, [ 4 ] ]
+{ fn: [Function: f], arrow: [Function: arrow] }
+Bob is 42 years
+42 1.5 {"a":[1]} %
+{ a: 1 } [ 1, 2 ]
+{ a: 1 }
+{ a: { b: { c: [Object] } } }
+ styled
+no args %s
+extra 1 two { three: 3 }
+1 2 three
+NaN Symbol(q) 5n 5n -0
+null undefined 1970-01-01T00:00:00.000Z
+custom str
+[Circular]
+%x a
+100% 1
+{ [hid]: 3, Symbol(a): 1, [Symbol(h)]: 2 }
+{ Symbol(a): 1 }
+DataView {
+  [byteLength]: 2,
+  [byteOffset]: 0,
+  [buffer]: ArrayBuffer { [Uint8Contents]: <00 00>, [byteLength]: 2 }
+}
+{ 'a b': 2, Symbol(a b\n): 1 }
+[ 1, 2, [length]: 2 ]
+<ref *1> [Function: foo] {
+  [length]: 0,
+  [name]: 'foo',
+  [prototype]: { [constructor]: [Circular *1] }
+}
+[ 1, { a: 2 }, [length]: 2 ]
+Error: boom
+    at f (a.ts:1:1)
+{
+  e: Error: boom
+      at f (a.ts:1:1)
+}
+TypeError: bad
+    at g (b.ts:2:2) {
+  [cause]: 'why'
+}
+MyError: mine
+    at h (c.ts:3:3)
+[RangeError: no frames]
+Error: x
+    at k (d.ts:4:4) {
+  code: 'E_X'
+}
+Map(1) { 1 => [Object] }
+{ s: [Set], m: [Map] }
+[
+  'item0', 'item1',
+  'item2', 'item3',
+  'item4', 'item5',
+  'item6'
+]
+[
+  'a',     'bb',    'ccc',   'dddd',
+  'eeeee', 'f',     'gg',    'hhh',
+  'iiii',  'jjjjj', 'k',     'll',
+  'mmm',   'nnnn',  'ooooo', 'p',
+  'qq',    'rrr',   'ssss',  'ttttt',
+  'u',     'vv',    'www',   'xxxx',
+  'yyyyy', 'z'
+]
+{
+  arr: [
+       0, 1000, 2000,
+    3000, 4000, 5000,
+    6000, 7000, 8000,
+    9000
+  ]
+}
+[ [ 1, 2, [ 3, 4, [Array] ] ], { x: { y: [Object] } } ]
+[ 0, 1, 2, ... 98 more items ]
+'xxxx'... 26 more characters
+true true true
+n=7 {
+  alpha: 1,
+  beta: 2,
+  gamma: 3
+}
+{ a: [Object] }
+{ a: { b: 1 } }

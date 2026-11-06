@@ -300,8 +300,14 @@ fn gcd_loop(s: Shape) -> Function {
 }
 
 fn jam(f: &Function) -> (Function, u32) {
+    // a target with vector nodes, as aarch64 is
+    let target = torajs_core::ssa::TargetFacts {
+        vectors: true,
+        ..Default::default()
+    };
     let mut m = Module {
         funcs: vec![f.clone()],
+        target,
         ..Default::default()
     };
     let n = jam_module(&mut m).loops_jammed;

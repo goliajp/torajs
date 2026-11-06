@@ -4,6 +4,9 @@
 //! out of its register pool and guards its frame, and its pin role
 //! (compile/pin_reg.rs).
 
+#[cfg(test)]
+use core::convert::Infallible;
+
 use torajs_core::ssa::id_hash::HashSet;
 use torajs_core::ssa::{FuncId, Function, Module, Type};
 
@@ -11,17 +14,18 @@ use super::pin_reg::{PinPlan, PinRole};
 use super::throw_reg::{Role, ThrowRegPlan};
 use super::{CompiledFunction, InlineSites, global_access, sibcall};
 use crate::frame::FrameLayout;
-use crate::isa::{Complete, Isa};
+use crate::isa::Isa;
 use crate::regalloc::Assignment;
 
 /// [`compile_function_at_with_loops`] without the loop ranges.
 #[cfg(test)]
-pub(crate) fn compile_function_at<I: Complete>(
+pub(crate) fn compile_function_at<I: Isa<Unsupported = Infallible>>(
     func: &Function,
     id: FuncId,
     facts: &ModuleFacts,
 ) -> CompiledFunction {
-    compile_function_at_with_loops::<I>(func, id, facts).0
+    let Ok((compiled, _)) = compile_function_at_with_loops::<I>(func, id, facts);
+    compiled
 }
 
 /// [`compile_function_at`], with the byte ranges `[start, end)` of the
@@ -30,11 +34,11 @@ pub(crate) fn compile_function_at<I: Complete>(
 /// mini, Apple Silicon, one loop (objlit-optional-field-1m) ran 12-14%
 /// slower straddling such a boundary, one (collatz) did not; the
 /// readings are with the linker's `LOOP_REGION`).
-pub(crate) fn compile_function_at_with_loops<I: Complete>(
+pub(crate) fn compile_function_at_with_loops<I: Isa>(
     func: &Function,
     id: FuncId,
     facts: &ModuleFacts,
-) -> (CompiledFunction, Vec<(u32, u32)>) {
+) -> Result<WithLoops, I::Unsupported> {
     let role = facts.throw_reg.role(id);
     let pin = facts.pin.role(id);
     // the throw register, then the pinned ones: at most two words and
@@ -48,8 +52,7 @@ pub(crate) fn compile_function_at_with_loops<I: Complete>(
     let reserved = &reserved[usize::from(!role.reads)..n];
     let alloc =
         crate::linear_scan::allocate_linear_scan_reserving::<I>(func, facts.inline, reserved);
-    let Ok(compiled) = compile_with_role::<I>(func, alloc, facts, (role, pin));
-    compiled
+    compile_with_role::<I>(func, alloc, facts, (role, pin))
 }
 
 /// What a function's codegen reads of the module around it.
@@ -90,6 +93,28 @@ pub struct ModuleFacts {
 
 impl ModuleFacts {
     pub fn of(module: &Module) -> ModuleFacts {
+        let plans = (
+            InlineSites::of_module(module),
+            ThrowRegPlan::of(module),
+            PinPlan::of(module),
+        );
+        ModuleFacts::with_plans(module, plans)
+    }
+
+    /// [`ModuleFacts::of`] with no intrinsic opening inline, no throw
+    /// register role and no pin role, for a target whose emitters cover
+    /// none of them yet: every call stays a call, and a throw goes back
+    /// through the runtime's pending-throw slot alone.
+    pub(crate) fn unplanned(module: &Module) -> ModuleFacts {
+        ModuleFacts::with_plans(module, Default::default())
+    }
+
+    /// The facts read off `module` itself, around the plans the caller
+    /// built: a plan is built once, never built empty and then replaced.
+    fn with_plans(
+        module: &Module,
+        (inline, throw_reg, pin): (InlineSites, ThrowRegPlan, PinPlan),
+    ) -> ModuleFacts {
         ModuleFacts {
             fn_sigs: ParamTypes::of(module),
             fn_rets: (module.funcs.iter())
@@ -99,10 +124,10 @@ impl ModuleFacts {
             arith_pair: (module.funcs.iter())
                 .position(|f| f.name == sibcall::ARITH_PAIR)
                 .map(|i| FuncId(i as u32)),
-            inline: InlineSites::of_module(module),
+            inline,
             aligned8_syms: global_access::aligned8_syms(module),
-            throw_reg: ThrowRegPlan::of(module),
-            pin: PinPlan::of(module),
+            throw_reg,
+            pin,
             jscvt: module.target.jscvt,
         }
     }

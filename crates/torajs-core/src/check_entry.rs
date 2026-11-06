@@ -26,6 +26,7 @@ use std::collections::{HashMap, HashSet};
 mod fixpoint;
 mod hidden_any;
 pub(crate) mod shadowed_reads;
+mod view_writes;
 
 use fixpoint::{begin_rounds, check_to_fixpoint, fixpoint_hidden};
 
@@ -85,9 +86,9 @@ pub fn check_with_arity(ast: &Ast) -> Result<CheckArtifacts, String> {
 /// diagnostics except where a specialization body left a hole.
 ///
 /// A round can ask for bindings to be retyped `any`
-/// ([`hidden_any::settle`]).
+/// ([`hidden_any::settle`], [`view_writes::settle`]).
 pub fn check_with_arity_warn(ast: &Ast) -> Result<(CheckArtifacts, Vec<String>), String> {
-    let (artifacts, warnings, census) = match hidden_any::settle(ast) {
+    let (artifacts, warnings, census) = match view_writes::settle(ast) {
         Ok(round) => round,
         Err(refused) => {
             if let Some(line) = refused.census {
@@ -234,18 +235,27 @@ fn round_warnings(c: &crate::check::Checker, ast: &Ast, admitted: Vec<String>) -
     // `Ast::with_fallthrough_idents`. The entry stays in
     // `undeclared_reads` so lowering still emits the ReferenceError
     // path for the case where the object does not carry the name.
-    let mut undeclared: Vec<&String> = c
-        .undeclared_reads
-        .iter()
-        .filter(|(eid, _)| !ast.with_fallthrough_idents.contains(eid))
-        .map(|(_, n)| n)
-        .collect();
+    let mut hosted: Vec<String> = Vec::new();
+    let mut undeclared: Vec<&String> = Vec::new();
+    for (eid, n) in &c.undeclared_reads {
+        if ast.with_fallthrough_idents.contains(eid) {
+            continue;
+        }
+        // a host global the target lacks, read from JavaScript source
+        match crate::check_type_of_ident::host_names::unavailable_warning(n, ast, *eid) {
+            Some(w) => hosted.push(w),
+            None => undeclared.push(n),
+        }
+    }
     undeclared.sort();
     undeclared.dedup();
+    hosted.sort();
+    hosted.dedup();
     let mut warnings: Vec<String> = undeclared
         .into_iter()
         .map(|n| format!("unknown identifier `{n}`"))
         .collect();
+    warnings.extend(hosted);
     warnings.extend(
         c.errors
             .iter()

@@ -544,7 +544,7 @@ pub(crate) struct Intrinsics {
     pub(crate) error_message_get: FuncId,
     pub(crate) error_name_present: FuncId,
     pub(crate) error_name_get: FuncId,
-    pub(crate) error_install_cause: FuncId,
+    pub(crate) error_ctor_init: FuncId,
     pub(crate) this_binding_throw: FuncId,
     pub(crate) throw_reference_error_name: FuncId,
     /// §9.1.1.4 GetBindingValue on the global object (else the throw).

@@ -201,6 +201,22 @@ pub unsafe extern "C" fn __torajs_dynobj_define_from_desc_soft(
     unsafe { define_from_desc_impl(obj_slot, key, desc, false) }
 }
 
+/// The soft flavor as the Proxy kernel's forward to its target
+/// (§10.5.6 step 6.a) reaches it. A seam of its own, so a program
+/// that never makes a Proxy links the descriptor read only through
+/// the defines it does make.
+///
+/// # Safety
+/// Same contract as [`__torajs_dynobj_define_from_desc`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_dynobj_define_from_desc_forward(
+    obj_slot: *mut *mut c_void,
+    key: *mut c_void,
+    desc: *const c_void,
+) -> i64 {
+    unsafe { define_from_desc_impl(obj_slot, key, desc, false) }
+}
+
 /// §6.2.6.5 ToPropertyDescriptor reads off ANY object — the
 /// descriptor's own-field store by cell kind (see [`DescStore`]).
 /// `None` is an object that owns no field (what it inherits is read

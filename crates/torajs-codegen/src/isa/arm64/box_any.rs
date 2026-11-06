@@ -24,10 +24,7 @@
 //! `is_double` bit for bit (top 15 bits not all clear, top 16 bits not
 //! the number tag) and a miss is the canonical NaN.
 
-use torajs_abi::nanbox::{
-    DOUBLE_ENCODE_OFFSET, TAG_TYPE_NUMBER, VALUE_FALSE, VALUE_NULL, VALUE_UNDEFINED, box_bool,
-    box_double,
-};
+use torajs_abi::nanbox::{DOUBLE_ENCODE_OFFSET, TAG_TYPE_NUMBER, VALUE_FALSE, VALUE_NULL};
 use torajs_core::ssa::{Function, Inst, Operand, Type};
 
 use super::operand::{materialize_const_i64, materialize_operand_gpr};
@@ -39,12 +36,8 @@ use crate::isa::arm64::enc::{
     add_reg, b_cond_imm19, b_imm26, cbz_x, cmp_imm, cmp_x_w_sxtw, cond, csel_cond, cset_cond,
     eor_imm, fmov_x_from_d, logical_imm, lsr_imm, mov_w_reg, movz_imm, orr_imm, scvtf_d_x,
 };
+use crate::isa::box_const::{TAG_BOOL, TAG_DOUBLE, TAG_HEAP, TAG_INT, const_payload, encode_const};
 use crate::regalloc::Assignment;
-
-const TAG_BOOL: i64 = torajs_abi::AnySlotTag::Bool as i64;
-const TAG_INT: i64 = torajs_abi::AnySlotTag::I64 as i64;
-const TAG_DOUBLE: i64 = torajs_abi::AnySlotTag::F64 as i64;
-const TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 
 pub fn emit_box_any(
     bytes: &mut Vec<u8>,
@@ -111,29 +104,6 @@ pub fn emit_box_any(
     write_def_spill_gpr(bytes, spill_off, d);
 }
 
-/// `__torajs_anyv_box_from_pair(tag, bits)`, arm for arm.
-fn encode_const(tag: i64, bits: i64) -> u64 {
-    match tag {
-        TAG_BOOL => box_bool(bits != 0),
-        TAG_INT => torajs_abi::nanbox::box_i64(bits),
-        TAG_DOUBLE => box_double(f64::from_bits(bits as u64)),
-        TAG_HEAP if bits != 0 => bits as u64,
-        5 => VALUE_UNDEFINED,
-        _ => VALUE_NULL,
-    }
-}
-
-fn const_payload(op: &Operand) -> Option<i64> {
-    match op {
-        Operand::ConstI64(c) => Some(*c),
-        Operand::ConstI32(c) => Some(*c as i64),
-        Operand::ConstBool(b) => Some(*b as i64),
-        Operand::ConstPtrNull => Some(0),
-        Operand::ConstF64(f) => Some(f.to_bits() as i64),
-        _ => None,
-    }
-}
-
 const fn offset_hi16() -> u16 {
     (DOUBLE_ENCODE_OFFSET >> 48) as u16
 }
@@ -147,19 +117,7 @@ const fn canonical_nan_hi16() -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn constants_encode_like_the_runtime_table() {
-        assert_eq!(encode_const(TAG_INT, 7), TAG_TYPE_NUMBER | 7);
-        assert_eq!(encode_const(TAG_INT, -1), TAG_TYPE_NUMBER | 0xFFFF_FFFF);
-        assert_eq!(
-            encode_const(TAG_INT, 1 << 40),
-            box_double((1u64 << 40) as f64)
-        );
-        assert_eq!(encode_const(TAG_HEAP, 0), VALUE_NULL);
-        assert_eq!(encode_const(TAG_BOOL, 2), box_bool(true));
-        assert_eq!(encode_const(5, 99), VALUE_UNDEFINED);
-    }
+    use torajs_abi::nanbox::box_double;
 
     #[test]
     fn canonical_nan_matches_box_double() {

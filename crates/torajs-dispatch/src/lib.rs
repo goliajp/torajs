@@ -145,14 +145,16 @@ pub unsafe extern "C" fn __torajs_ctor_date_call() -> u64 {
 pub mod link_seams;
 pub mod link_seams_in;
 
-/// The loud-reject landing pad for compiler-emitted family stubs
-/// (RFC 20260824-s2-5 blade 2b). A specialized program's user `.o`
-/// defines `__torajs_dispatch_<family>_arm` as a single
-/// `b __torajs_dispatch_stub_reject` for every family whose
-/// mid-domain the program provably never enters; reaching it at
-/// runtime means the compiler's emitted-mid analysis was WRONG —
-/// the throw is a guard against compiler bugs, never a semantics
-/// device.
+/// The loud-reject landing pad for compiler-emitted family stubs: a
+/// specialized program's user `.o` defines
+/// `__torajs_dispatch_<family>_arm` as a stub into this pad for every
+/// family whose mid-domain it provably never enters, so reaching it
+/// means the compiler's emitted-mid analysis was WRONG (a guard against
+/// compiler bugs, never a semantics device). The stub keeps the first
+/// six arguments and passes the family id as the eighth: on arm64
+/// `movz x7, #fam; b <pad>`; on x86-64 SysV, where the eighth is on the
+/// stack, `sub rsp, 24; mov qword [rsp+8], fam; call <pad>;
+/// add rsp, 24; ret`, so at the pad's entry the id sits at `[rsp+16]`.
 ///
 /// # Safety
 /// C-ABI entry; no pointer params are dereferenced.
@@ -171,12 +173,10 @@ pub unsafe extern "C" fn __torajs_dispatch_stub_reject(
     torajs_anyvalue::VALUE_UNDEFINED
 }
 
-/// The landing pad for a stubbed entry that answers a POINTER (the
-/// ns-static mint seam, the Date ISO printer, the exotic join, the
-/// typed `string[]` keyed read): the same named TypeError, then NULL,
-/// which their callers read as a miss and leave the pending throw to
-/// the caller's check. The value-shaped pad's `undefined` bits would
-/// be dereferenced as a cell before that check runs.
+/// The landing pad for a stubbed entry that answers a POINTER (the ns-static mint seam, the Date
+/// ISO printer, the exotic join, the typed `string[]` keyed read): the same named TypeError, then
+/// NULL, which their callers read as a miss, leaving the pending throw to the caller's check. The
+/// value-shaped pad's `undefined` bits would be dereferenced as a cell before that check runs.
 ///
 /// # Safety
 /// C-ABI entry; no pointer params are dereferenced.
@@ -195,11 +195,10 @@ pub unsafe extern "C" fn __torajs_dispatch_stub_reject_ptr(
     core::ptr::null_mut()
 }
 
-/// Record the named TypeError for `fam_id`. It rides x7 (stamped by
-/// the stub's movz): 0..14 = the arm roster order, 16..40 = printer
-/// kernels, 40..=58 and 60..=65 = link-judged exotic slow paths, 59 = a
-/// class method row's dropped twin column. The name makes a wrong judgment
-/// attributable from the failure line alone.
+/// Record the named TypeError for `fam_id` (the stub's eighth argument, see above): 0..14 = the arm
+/// roster order, 16..40 = printer kernels, 40..=58 and 60..=65 = link-judged exotic slow paths,
+/// 59 = a class method row's dropped twin column. The name makes a wrong judgment attributable
+/// from the failure line alone.
 unsafe fn throw_reject(fam_id: u64) {
     let mut msg = [0u8; REJECT_MSG_CAP];
     reject_message(fam_id, &mut msg);

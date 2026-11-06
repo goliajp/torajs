@@ -1,0 +1,7 @@
+duplex true true true true
+transform true true
+readable false true
+writable true false
+subclass true true
+not subclass false false true
+plain false false

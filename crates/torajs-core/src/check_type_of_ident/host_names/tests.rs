@@ -192,3 +192,82 @@ fn a_read_that_heads_no_member_or_call_leaves_the_place_out() {
     assert!(!e.contains("  --> "), "{e}");
     assert!(e.contains("\n  available on: "), "{e}");
 }
+
+/// [`desugared`] with the whole arena recorded as JavaScript source, as
+/// the module resolver records a `.js` entry.
+fn desugared_js(src: &str, triple: &str) -> Ast {
+    let tokens = lexer::tokenize(src).expect("lexes");
+    let mut ast = parser::parse(src, &tokens).expect("parses");
+    ast.source = src.to_string();
+    ast.warm_newline_cache();
+    ast.host_target = target(triple);
+    ast.declared_faces.javascript_source(0..ast.exprs.len());
+    crate::ast::desugar_globalthis_members(&mut ast);
+    crate::ast::lift_arrow_fns(&mut ast);
+    ast
+}
+
+/// The warnings of a JavaScript program that checks, and the names its
+/// checked AST reads as unresolvable references.
+fn check_js(src: &str, triple: &str) -> (Vec<String>, Vec<String>) {
+    let (artifacts, warnings) = crate::check::check_with_arity_warn(&desugared_js(src, triple))
+        .unwrap_or_else(|e| panic!("{src}: {e}"));
+    let mut marked: Vec<String> = (artifacts.5.mono_ast.undeclared_reads.values())
+        .cloned()
+        .collect();
+    marked.sort();
+    (warnings, marked)
+}
+
+#[test]
+fn javascript_reads_a_missing_host_global_as_unresolvable() {
+    let (warnings, marked) = check_js(SOURCES[0], FREESTANDING);
+    assert_eq!(marked, ["process"]);
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(
+        warnings[0].starts_with(
+            "warning[host]: `process` is not available on target wasm32-unknown-unknown (profile freestanding)\n  --> 1:1\n  available on: "
+        ),
+        "{warnings:?}"
+    );
+}
+
+#[test]
+fn javascript_calls_a_missing_fetch_through_the_unresolvable_callee() {
+    let (warnings, marked) = check_js(SOURCES[3], FREESTANDING);
+    assert_eq!(marked, ["fetch"]);
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(
+        warnings[0].starts_with("warning[host]: `fetch` "),
+        "{warnings:?}"
+    );
+}
+
+#[test]
+fn javascript_on_native_reads_every_host_global() {
+    for src in SOURCES {
+        let none: (Vec<String>, Vec<String>) = (vec![], vec![]);
+        assert_eq!(check_js(src, "aarch64-apple-darwin"), none, "{src}");
+    }
+}
+
+#[test]
+fn javascript_typeof_and_global_this_reads_stay_quiet() {
+    for src in [SOURCES[1], SOURCES[2]] {
+        let none: (Vec<String>, Vec<String>) = (vec![], vec![]);
+        assert_eq!(check_js(src, FREESTANDING), none, "{src}");
+    }
+}
+
+#[test]
+fn typescript_still_refuses_with_javascript_elsewhere_in_the_arena() {
+    let mut ast = desugared(SOURCES[0], FREESTANDING);
+    let end = ast.exprs.len();
+    ast.declared_faces.javascript_source(end..end + 8);
+    let e = check_ast(&ast).unwrap_err();
+    assert!(e.starts_with("error[host]: `process` "), "{e}");
+}
+
+fn check_ast(ast: &Ast) -> Result<(), String> {
+    crate::check::check_with_arity(ast).map(|_| ())
+}

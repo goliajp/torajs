@@ -6,6 +6,8 @@
 
 use super::*;
 
+use super::parse_class_member_field::FieldMarker;
+
 impl<'a> Parser<'a> {
     /// Field-declaration dispatch — the `:` / `=` / `;` / `}` arms
     /// of the member loop share one 10-parameter surface and differ

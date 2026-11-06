@@ -122,11 +122,26 @@ fn specifiers_that_name_no_file() {
         ("node:os", "node:os"),
         ("child_process", "node:child_process"),
         ("node:child_process", "node:child_process"),
+        ("assert", "node:assert"),
+        ("node:assert", "node:assert"),
+        ("assert/strict", "node:assert/strict"),
+        ("node:assert/strict", "node:assert/strict"),
+        ("util", "node:util"),
+        ("node:util", "node:util"),
+        ("util/types", "node:util/types"),
+        ("node:util/types", "node:util/types"),
     ] {
         let found = resolve_path(&disk.0, s, DEFAULT_CONDITIONS);
         assert_eq!(found, Ok(PathBuf::from(path)), "{s}");
     }
-    for s in ["url", "node:url", "path/win32", "node:fs/x"] {
+    for s in [
+        "url",
+        "node:url",
+        "path/win32",
+        "node:fs/x",
+        "node:internal/util/inspect",
+        "internal/util/inspect",
+    ] {
         assert!(resolve_path(&disk.0, s, DEFAULT_CONDITIONS).is_err(), "{s}");
     }
 }

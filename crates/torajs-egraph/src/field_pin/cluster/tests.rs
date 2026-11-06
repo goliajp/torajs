@@ -76,6 +76,8 @@ fn module(calls: &[(u32, bool)]) -> Module {
             pin_scalars: 2,
             fp_default_nan: true,
             jscvt: false,
+            vectors: true,
+            pins: true,
         },
         ..Default::default()
     }

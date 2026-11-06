@@ -102,6 +102,7 @@ pub fn jam_module(module: &mut Module) -> UnrollJamStats {
 pub fn jam_functions(module: &mut Module) -> (Vec<u32>, UnrollJamStats) {
     let mut stats = UnrollJamStats::default();
     let mut jammed = vec![0; module.funcs.len()];
+    let vectors = module.target.vectors;
     for (func, count) in module.funcs.iter_mut().zip(&mut jammed) {
         if func.is_declaration() {
             continue;
@@ -112,7 +113,7 @@ pub fn jam_functions(module: &mut Module) -> (Vec<u32>, UnrollJamStats) {
         // the original loop survives as the remainder path, so a
         // header once handled must not be picked again
         let mut done: HashSet<BlockId> = HashSet::default();
-        while let Some(plan) = plan::find_plan(func, &done) {
+        while let Some(plan) = plan::find_plan(func, &done, vectors) {
             done.insert(plan.header);
             emit::apply(func, &plan);
             *count += 1;

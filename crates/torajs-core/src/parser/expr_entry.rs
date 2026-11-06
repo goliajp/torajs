@@ -1,19 +1,16 @@
 //! Expression-entry cluster (chunk 412).
 //!
 //! Extracted verbatim from parser.rs — 4 methods forming the top of
-//! the expression grammar, plus one AST-cloning helper used by the
-//! compound-assign desugar:
+//! the expression grammar (the compound forms' re-read of their target
+//! lives in `write_target.rs`):
 //! - lower_template_parts — template-literal stitcher
 //!   (`\`hello ${expr} world\`` → String + Expr + String chain)
 //! - parse_expr — trivial `expr := assign` alias
 //! - parse_assign — right-associative `=` / compound-assign
 //!   (`+=` / `-=` / `*=` / `/=` / `%=` / `**=` / `<<=` / `>>=` /
 //!   `>>>=` / `&=` / `|=` / `^=` / `&&=` / `||=` / `??=`)
-//! - clone_expr_for_compound — fresh top-level Ident/Member/Index,
-//!   and the §13.15.1 simple-target check every compound form needs
-//!   node so compound assigns can name the LHS twice
 //!
-//! parse_assign + clone_expr_for_compound were already `pub(super)`
+//! parse_assign was already `pub(super)`
 //! (chunk 408 promoted them for expr_prec.rs to call parse_ternary);
 //! lower_template_parts + parse_expr promoted here too. Body unchanged.
 
@@ -323,6 +320,7 @@ impl<'a> Parser<'a> {
             };
         if let Some(op_name) = logical_assign {
             self.pos += 2;
+            let target = self.peel_write_target(target);
             self.reject_invalid_assignment_target(target)?;
             self.drop_class_alias_on_assign(target);
             // `??= ||= &&=` rhs only evaluates when the guard fires —
@@ -375,6 +373,7 @@ impl<'a> Parser<'a> {
             };
         if let Some(op) = bit_assign {
             self.pos += 2;
+            let target = self.peel_write_target(target);
             self.reject_invalid_assignment_target(target)?;
             self.drop_class_alias_on_assign(target);
             let value = self.parse_assign()?;
@@ -400,6 +399,7 @@ impl<'a> Parser<'a> {
             _ => return Ok(target),
         };
         self.pos += 1;
+        let target = self.peel_write_target(target);
         self.reject_invalid_assignment_target(target)?;
         self.drop_class_alias_on_assign(target);
         let value = self.parse_assign()?; // right-associative
@@ -422,45 +422,5 @@ impl<'a> Parser<'a> {
         let assign = self.ast.add_expr(Expr::Assign { target, value });
         self.name_assign_value(assign, paren_target);
         Ok(assign)
-    }
-
-    /// Compound assign desugar helper: produce a fresh `ExprId` that
-    /// references the same identifier/member/index as `eid`. We can
-    /// share scalar/binop sub-trees, but the LHS appears twice in the
-    /// desugared `x = x + v`, and treating it as a literal share would
-    /// confuse downstream passes that index by ExprId. So make a
-    /// fresh top-level node — for the shapes the parser produces here
-    /// (`Ident`, `Member`, `Index`) the read is side-effect-free.
-    ///
-    /// Those three shapes are also exactly §13.15.1's simple
-    /// AssignmentTargetType, which every caller of this helper
-    /// requires: a compound / logical / bitwise assignment and the
-    /// prefix `++` / `--` all read the target before writing it, and
-    /// none of them may destructure. So anything else here is the
-    /// early Syntax Error the spec names — `1 += 1`, `"s" += "t"`,
-    /// `a++ += 1`, `++1` — reported at parse phase where it belongs
-    /// rather than crashing the compiler.
-    /// (`reject_invalid_assignment_target` runs first and owns the
-    /// shapes that are invalid for PLAIN `=` too, which this helper
-    /// never sees: a call, a comma expression, `yield`, `void`.)
-    pub(super) fn clone_expr_for_compound(&mut self, eid: ExprId) -> Result<ExprId, String> {
-        let cloned = match self.ast.get_expr(eid) {
-            Expr::Ident(name) => Expr::Ident(name.clone()),
-            Expr::Member { obj, name } => Expr::Member {
-                obj: *obj,
-                name: name.clone(),
-            },
-            Expr::Index { obj, index } => Expr::Index {
-                obj: *obj,
-                index: *index,
-            },
-            _ => {
-                return Err(format!(
-                    "expression is not a valid assignment target at {} (ES §13.15.1)",
-                    self.at()
-                ));
-            }
-        };
-        Ok(self.ast.add_expr(cloned))
     }
 }

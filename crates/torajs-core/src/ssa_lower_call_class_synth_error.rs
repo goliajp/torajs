@@ -3,7 +3,7 @@
 //! species mark pushed the parent past the 500-line hard limit —
 //! verbatim move. The four arms are the §20.5 surface: injected
 //! error class prototype installs (`name` / `message` own data
-//! properties), §20.5.8.1 InstallErrorCause, §20.5.2.1
+//! properties), the root ctor's §20.5.1.1 body kernel, §20.5.2.1
 //! Error.isError, and the native-error registry wire.
 
 use crate::ast::{Expr, ExprId};
@@ -11,35 +11,35 @@ use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_call_class_synth_reify as reify;
 
-/// `__torajs_error_install_cause(this, options.cause)` (§20.5.8.1) —
-/// the injected ctors' `cause` install. Spelled as a call rather than
-/// an assignment because CreateNonEnumerableDataPropertyOrThrow wants
-/// `{W:1, E:0, C:1}`, and an assignment can only produce the ordinary
-/// enumerable entry (which is still what a user's own `err.cause = x`
-/// after construction must produce — so only the ctor moves).
-pub(crate) fn try_lower_error_install_cause(
+/// `__torajs_error_ctor_init(this, message, options)` — the injected
+/// Error ctor's whole body (§20.5.1.1 steps 3-5, `torajs-anyvalue`
+/// `error_ctor`). The receiver is the typed instance pointer; both
+/// arguments are the ctor's `any` params, borrowed by the kernel. Any
+/// of its four observable steps may raise, so a throw check follows.
+pub(crate) fn try_lower_error_ctor_init(
     ctx: &mut LowerCtx<'_>,
     args: &[ExprId],
 ) -> Option<Operand> {
-    if args.len() != 2 {
+    let [this, message, options] = args else {
         return None;
-    }
-    let recv = ctx.lower_expr(args[0]);
-    let recv_any = if matches!(ctx.operand_ty(&recv), Type::Any) {
-        recv
-    } else {
-        ctx.box_to_any(recv)
     };
-    let val = ctx.lower_expr(args[1]);
-    let val_any = if matches!(ctx.operand_ty(&val), Type::Any) {
-        val
-    } else {
-        ctx.box_to_any(val)
+    let recv = ctx.lower_expr(*this);
+    let mut any_arg = |e: ExprId| {
+        let v = ctx.lower_expr(e);
+        match ctx.operand_ty(&v) {
+            Type::Any => v,
+            _ => ctx.box_to_any(v),
+        }
     };
+    let message = any_arg(*message);
+    let options = any_arg(*options);
     let cur_block = ctx.cur_block;
-    let install = ctx.intrinsics.error_install_cause;
-    ctx.f
-        .append_void(cur_block, InstKind::Call(install, vec![recv_any, val_any]));
+    let init = ctx.intrinsics.error_ctor_init;
+    ctx.f.append_void(
+        cur_block,
+        InstKind::Call(init, vec![recv, message, options]),
+    );
+    ctx.emit_throw_check(None);
     Some(Operand::ConstI64(0))
 }
 

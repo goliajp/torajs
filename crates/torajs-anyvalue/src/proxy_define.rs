@@ -24,7 +24,7 @@ use crate::proxy::{live_slots, trap};
 
 unsafe extern "C" {
     fn __torajs_throw_check() -> i64;
-    fn __torajs_dynobj_define_from_desc_soft(
+    fn __torajs_dynobj_define_from_desc_forward(
         obj_slot: *mut *mut c_void,
         key: *mut c_void,
         desc: *const c_void,
@@ -119,7 +119,7 @@ unsafe fn forward_define(
         let mut fallback: AnyValue = target;
         let slot = crate::proxy::forward_slot(cell, target, &mut fallback) as *mut *mut c_void;
         let desc_obj = record.to_object();
-        let r = __torajs_dynobj_define_from_desc_soft(slot, key, as_void_ptr(desc_obj));
+        let r = __torajs_dynobj_define_from_desc_forward(slot, key, as_void_ptr(desc_obj));
         __torajs_anyv_rc_dec(desc_obj);
         if __torajs_throw_check() != 0 {
             return 0;

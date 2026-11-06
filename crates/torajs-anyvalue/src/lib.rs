@@ -112,6 +112,7 @@ mod date_from_value;
 pub mod dispatch_arms;
 pub(crate) mod dispatch_seam;
 mod error_cause;
+mod error_ctor;
 mod finreg;
 mod function_proto_cell;
 mod function_subclass;
@@ -936,6 +937,15 @@ mod tests {
     // (shipped binary resolves libtorajs_dynobj.a).
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_dynobj_define_from_desc_soft(
+        _obj_slot: *mut *mut c_void,
+        _key: *mut c_void,
+        _desc: *const c_void,
+    ) -> i64 {
+        0
+    }
+    // the Proxy define kernel's target forward (libtorajs_dynobj.a)
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_dynobj_define_from_desc_forward(
         _obj_slot: *mut *mut c_void,
         _key: *mut c_void,
         _desc: *const c_void,

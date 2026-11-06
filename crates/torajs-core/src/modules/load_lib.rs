@@ -49,8 +49,10 @@ pub(super) fn seed_requests(
         let stmts = std::mem::take(&mut ast.stmts);
         ast.stmts = super::split_decls::split_declarations(ast, stmts);
     }
-    if !entry.is_some_and(super::declaration::is_javascript) {
-        let exprs = 0..ast.exprs.len();
+    let exprs = 0..ast.exprs.len();
+    if entry.is_some_and(super::declaration::is_javascript) {
+        (ast.declared_faces).javascript_source(exprs);
+    } else {
         (ast.declared_faces).typescript_source(exprs, &ast.exprs, &ast.stmts);
     }
     super::load_json::json_requests::check(&ast.stmts, base_dir, conditions)?;
@@ -237,8 +239,10 @@ pub(super) fn load_lib_section(
     })?;
     crate::ast::desugar_jsx(ast, lib_expr_offset, lib_offset, &src_text)
         .map_err(|e| format!("import {}: {e}", target_path.display()))?;
-    if !super::declaration::is_javascript(target_path) {
-        let exprs = lib_expr_offset..ast.exprs.len();
+    let exprs = lib_expr_offset..ast.exprs.len();
+    if super::declaration::is_javascript(target_path) {
+        (ast.declared_faces).javascript_source(exprs);
+    } else {
         (ast.declared_faces).typescript_source(exprs, &ast.exprs, &ast.stmts[lib_offset..]);
     }
     ast.jsx_at = entry_jsx_at;

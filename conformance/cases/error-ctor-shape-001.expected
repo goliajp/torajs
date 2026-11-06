@@ -1,0 +1,10 @@
+custom: x 7 Error
+true true
+Error: custom: x
+"" false
+Error
+[]
+[]
+true
+42 string RangeError
+false

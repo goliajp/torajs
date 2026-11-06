@@ -2,7 +2,7 @@
 //!
 //! The spec installs `cause` with CreateNonEnumerableDataPropertyOrThrow,
 //! i.e. `{W:1, E:0, C:1}` — the same attributes `message` carries. The
-//! injected constructors used to spell it as an ordinary
+//! injected constructors once spelled it as an ordinary
 //! `(this as any).cause = options.cause`, which lands an ENUMERABLE
 //! entry in the struct's expando dict, so `Object.keys(new Error("m",
 //! {cause: 1}))` listed it and `JSON.stringify` serialized it.
@@ -40,12 +40,11 @@ const DEFINE_NONENUM_FLAGS: u64 = (1 << 6) | (1 << 3) | (1 << 4) | (1 << 5) | (1
 /// Install `cause` on an error instance as a non-enumerable own
 /// property. `value` arrives OWNED and is transferred into the entry;
 /// a receiver that is not a struct cell drops it and does nothing
-/// (the injected ctor only ever calls this with `this`).
+/// (the Error ctor kernel only ever calls this with its receiver).
 ///
 /// # Safety
-/// `extern "C"` ABI. `recv` / `value` are NaN-box AnyValue immediates.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_error_install_cause(recv: AnyValue, value: AnyValue) {
+/// `recv` / `value` are NaN-box AnyValue immediates.
+pub(crate) unsafe fn install_cause(recv: AnyValue, value: AnyValue) {
     let Some((ptr, cell_tag)) = recv_cell(recv) else {
         unsafe { crate::nanbox_ffi::__torajs_anyv_rc_dec(value) };
         return;

@@ -81,7 +81,7 @@ impl<'a> Scan<'a> {
         let mut nullish = HashMap::new();
         for p in params {
             let ann = p.type_ann.as_deref();
-            if ann.is_some_and(|a| crate::check_type_ann::is_nullish_marker(a)) {
+            if ann.is_some_and(crate::check_type_ann::is_nullish_marker) {
                 nullish.insert(p.name.clone(), ANY);
             } else if widths.param_takes_undef_sentinel(name, &p.name)
                 || (view_twin && ann == Some("string"))
@@ -180,7 +180,7 @@ impl<'a> Scan<'a> {
     /// split `record_binding_flags` makes.
     fn declare(&mut self, name: &str, type_ann: Option<&str>, init: ExprId) {
         let mut f = self.form(init);
-        if type_ann.is_some_and(|a| crate::check_type_ann::is_nullish_marker(a)) {
+        if type_ann.is_some_and(crate::check_type_ann::is_nullish_marker) {
             f |= ANY;
         }
         if type_ann == Some("string")

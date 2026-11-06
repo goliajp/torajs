@@ -151,13 +151,13 @@ pub(crate) fn finish_pipeline(
     // per-entry setup costs more than it saves); before loop_rotate.
     // The counter cells keep their ids and ranges from the interval
     // analysis to here, so their facts still hold.
-    gated_pass("UNROLL_PAIR", module, |m| {
+    pass_gates::vector_pass("UNROLL_PAIR", module, |m| {
         unroll_pair::pair_module(m, facts, &jammed)
     });
     // Two quotients of one divisor (the jam's lanes dividing their own
     // `n` by a shared `d`) from one two-lane divide; after the passes
     // above, which make those blocks. `TORAJS_FDIV_PAIR_OFF=1` skips.
-    gated_pass("FDIV_PAIR", module, |m| fdiv_pair::pair_module(m, facts));
+    pass_gates::vector_pass("FDIV_PAIR", module, |m| fdiv_pair::pair_module(m, facts));
     strip_clone_assumes(module, clones);
     // The int_entry copies no later pass made shorter than their slow
     // loop go back to one copy; after every pass that rewrites a loop
@@ -231,7 +231,7 @@ pub(crate) fn finish_pipeline(
     // The pinned registers of each cluster (`Module::pins`): last, so
     // no pass moves a `Pinned` value or inlines a member's body.
     // `TORAJS_PIN_CLUSTER_OFF=1` skips.
-    if !module.pins.is_empty() {
+    if module.target.pins && !module.pins.is_empty() {
         gated_pass("PIN_CLUSTER", module, field_pin::cluster::pin_clusters);
     }
 }

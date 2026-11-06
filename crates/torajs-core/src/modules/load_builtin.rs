@@ -1,6 +1,8 @@
 //! A built-in module as a module record the resolver loads like any
-//! other. `path`, `events`, `os`, `stream`, `stream/promises` and
-//! `child_process` are written in full as TypeScript. For
+//! other. `path`, `events`, `os`, `stream`, `stream/promises`,
+//! `child_process`, `assert`, `assert/strict`, `util` and `util/types`
+//! are written in full as TypeScript, as are the `internal/` modules
+//! they share, which only another built-in module can import. For
 //! `fs`, `fs/promises` and `process` the source is synthesized here, one
 //! `export function` per function export whose body forwards to the
 //! runtime namespace, one `export const` per value export that reads the
@@ -19,6 +21,9 @@
 
 use std::path::{Path, PathBuf};
 
+mod node_assert;
+mod node_assert_api;
+mod node_assert_throws;
 mod node_child_process;
 mod node_events;
 mod node_os;
@@ -26,8 +31,19 @@ mod node_path;
 mod node_stream;
 mod node_stream_chunk;
 mod node_stream_readable;
+mod node_stream_transform;
 mod node_stream_util;
 mod node_stream_writable;
+mod node_util;
+mod node_util_comparisons;
+mod node_util_errors;
+mod node_util_inspect;
+mod node_util_inspect_format;
+mod node_util_inspect_kind;
+mod node_util_inspect_layout;
+mod node_util_inspect_raw;
+mod node_util_parse_args;
+mod node_util_types;
 
 /// The reserved spellings of the `fs` / `fs/promises` / `process`
 /// runtime namespaces, which the source of a built-in module reads
@@ -198,10 +214,29 @@ fn ts_source(name: &str) -> Option<&'static [&'static str]> {
             node_stream_chunk::SRC,
             node_stream_readable::SRC,
             node_stream_writable::SRC,
+            node_stream_transform::SRC,
             node_stream_util::SRC,
         ]),
         "stream/promises" => Some(&[node_stream_util::PROMISES_SRC]),
         "child_process" => Some(&[node_child_process::SRC]),
+        "assert" => Some(&[
+            node_assert::SRC,
+            node_assert_api::SRC,
+            node_assert_throws::SRC,
+            node_assert_api::DEFAULT_SRC,
+        ]),
+        "assert/strict" => Some(&[node_assert_api::STRICT_SRC]),
+        "internal/util/inspect" => Some(&[
+            node_util_inspect::SRC,
+            node_util_inspect_raw::SRC,
+            node_util_inspect_kind::SRC,
+            node_util_inspect_layout::SRC,
+            node_util_errors::SRC,
+            node_util_inspect_format::SRC,
+        ]),
+        "internal/util/comparisons" => Some(&[node_util_comparisons::SRC]),
+        "util" => Some(&[node_util::SRC, node_util_parse_args::SRC]),
+        "util/types" => Some(&[node_util_types::SRC]),
         _ => None,
     }
 }
@@ -220,10 +255,28 @@ fn implemented(name: &str) -> bool {
 }
 
 /// The virtual path of the built-in module `name` (`fs`, without the
-/// `node:` scheme), when tr implements it.
+/// `node:` scheme), when tr implements it. An `internal/` module is not
+/// one a program can name; only [`internal_module_path`] reaches it.
 pub(super) fn builtin_module_path(name: &str) -> Option<PathBuf> {
     let name = canonical(name);
-    implemented(name).then(|| PathBuf::from(format!("{SCHEME}{name}")))
+    (implemented(name) && !name.starts_with(INTERNAL))
+        .then(|| PathBuf::from(format!("{SCHEME}{name}")))
+}
+
+/// The prefix of the modules only a built-in module may import: no
+/// Node built-in starts with it, so a program's `node:internal/...`
+/// is refused before it gets here.
+const INTERNAL: &str = "internal/";
+
+/// The virtual path of the `node:internal/` module `source` names, when
+/// a built-in module (whose virtual path's directory, `importer_dir`, is
+/// empty or itself under the scheme) imports one tr implements.
+pub(super) fn internal_module_path(importer_dir: &Path, source: &str) -> Option<PathBuf> {
+    let name = source.strip_prefix(SCHEME)?;
+    let dir = importer_dir.to_str()?;
+    let from_builtin = dir.is_empty() || dir.starts_with(SCHEME);
+    (from_builtin && name.starts_with(INTERNAL) && ts_source(name).is_some())
+        .then(|| PathBuf::from(source))
 }
 
 /// Whether `path` is a built-in module's virtual path.
@@ -347,7 +400,45 @@ mod tests {
             builtin_module_path("child_process"),
             Some(PathBuf::from("node:child_process"))
         );
+        assert_eq!(
+            builtin_module_path("assert"),
+            Some(PathBuf::from("node:assert"))
+        );
+        assert_eq!(
+            builtin_module_path("assert/strict"),
+            Some(PathBuf::from("node:assert/strict"))
+        );
+        assert_eq!(
+            builtin_module_path("util"),
+            Some(PathBuf::from("node:util"))
+        );
+        assert_eq!(
+            builtin_module_path("util/types"),
+            Some(PathBuf::from("node:util/types"))
+        );
         assert_eq!(builtin_module_path("url"), None);
+        assert_eq!(builtin_module_path("internal/util/inspect"), None);
+        assert_eq!(builtin_module_path("internal/util/comparisons"), None);
+    }
+
+    #[test]
+    fn only_a_built_in_module_reaches_an_internal_one() {
+        let inspect = "node:internal/util/inspect";
+        for dir in ["", "node:assert"] {
+            assert_eq!(
+                internal_module_path(Path::new(dir), inspect),
+                Some(PathBuf::from(inspect)),
+                "{dir}"
+            );
+        }
+        assert_eq!(internal_module_path(Path::new("/tmp/app"), inspect), None);
+        assert_eq!(
+            internal_module_path(Path::new(""), "node:internal/nope"),
+            None
+        );
+        assert_eq!(internal_module_path(Path::new(""), "node:assert"), None);
+        let src = format!("import {{ inspect }} from \"{inspect}\";\nconsole.log(inspect);\n");
+        assert!(resolved("internal", &src).is_err());
     }
 
     #[test]

@@ -176,10 +176,19 @@ pub(crate) fn check_closure(
         } else if checker.is_synthesized_dunder(cap) || crate::check::is_known_builtin_global(cap) {
             // Same carve-outs as the undeclared-read lane: names TR
             // MINTED (by provenance, not by the `__` prefix) and
-            // name-keyed builtin globals stay hard errors.
-            return Err(format!(
-                "closure `{fn_name}` references unknown identifier `{cap}`"
-            ));
+            // name-keyed builtin globals stay hard errors. A host
+            // global the target lacks, captured in JavaScript source,
+            // is the unresolvable capture below: the body's read
+            // raises the ReferenceError.
+            use crate::check_type_of_ident::host_names;
+            if !host_names::unavailable(cap, ast)
+                || !host_names::unresolvable_in_javascript(ast, eid)
+            {
+                return Err(format!(
+                    "closure `{fn_name}` references unknown identifier `{cap}`"
+                ));
+            }
+            (checker.unresolved_captures.entry(eid).or_default()).push(cap.clone());
         } else {
             record_unresolved_capture(checker, eid, cap);
         }

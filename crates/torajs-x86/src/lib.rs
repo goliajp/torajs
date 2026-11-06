@@ -34,8 +34,9 @@
 //!   `mov16_mr` `mov8_mr` `movzx8_rm` `movzx16_rm` `movsxd_rr`
 //!   `movsxd_rm` `lea_rm` `xchg_rr`
 //! - arithmetic, each `_rr` `_ri` `_rm` `_mr` in 64 and 32 bits:
-//!   `add` `sub` `cmp`; also `cmp_mi` `cmp32_mi`, `test_rr` `test_ri`
-//!   `test_mr` (and 32-bit), `imul_rr` `imul_rri` (and 32-bit),
+//!   `add` `sub` `cmp`; also `cmp_mi` `cmp32_mi` `add32_mi`
+//!   `sub32_mi`, `test_rr` `test_ri` `test_mr` (and 32-bit) and
+//!   `test8_mi`, `imul_rr` `imul_rri` (and 32-bit),
 //!   `neg_r` `neg32_r`, `cqo` `cdq`, `idiv_r` `idiv32_r` `div_r`
 //!   `div32_r`
 //! - logic: `and` `or` `xor` like `add`; `not_r`; `shl` `shr` `sar`
@@ -94,11 +95,11 @@ pub use ctrl::{
 };
 pub use insn::{Insn, patch_rel32};
 pub use int_arith::{
-    add_mr, add_ri, add_rm, add_rr, add32_mr, add32_ri, add32_rm, add32_rr, cdq, cmp_mi, cmp_mr,
-    cmp_ri, cmp_rm, cmp_rr, cmp32_mi, cmp32_mr, cmp32_ri, cmp32_rm, cmp32_rr, cqo, div_r, div32_r,
-    idiv_r, idiv32_r, imul_rr, imul_rri, imul32_rr, imul32_rri, neg_r, neg32_r, sub_mr, sub_ri,
-    sub_rm, sub_rr, sub32_mr, sub32_ri, sub32_rm, sub32_rr, test_mr, test_ri, test_rr, test32_mr,
-    test32_ri, test32_rr,
+    add_mr, add_ri, add_rm, add_rr, add32_mi, add32_mr, add32_ri, add32_rm, add32_rr, cdq, cmp_mi,
+    cmp_mr, cmp_ri, cmp_rm, cmp_rr, cmp32_mi, cmp32_mr, cmp32_ri, cmp32_rm, cmp32_rr, cqo, div_r,
+    div32_r, idiv_r, idiv32_r, imul_rr, imul_rri, imul32_rr, imul32_rri, neg_r, neg32_r, sub_mr,
+    sub_ri, sub_rm, sub_rr, sub32_mi, sub32_mr, sub32_ri, sub32_rm, sub32_rr, test_mr, test_ri,
+    test_rr, test8_mi, test32_mr, test32_ri, test32_rr,
 };
 pub use int_logic::{
     and_mr, and_ri, and_rm, and_rr, and32_mr, and32_ri, and32_rm, and32_rr, bsf_rr, bsf32_rr,

@@ -158,7 +158,7 @@ cases = [
 
 [categories.throw]
 weight = 3
-cases = ["throw-catch-100k", "throw-unwind-depth8-1m"]
+cases = ["throw-catch-100k", "throw-unwind-depth8-1m", "error-new-catch-100k"]
 
 [categories.startup]
 weight = 10

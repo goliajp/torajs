@@ -74,6 +74,23 @@ pub const fn class_tag(class: usize) -> u32 {
     (N_POOLS | class) as u32
 }
 
+// emitted code reads the smallest class's tag and payload from the ABI
+const _: () = assert!(
+    class_tag(0) == torajs_abi::str::STR_POOL_MIN_TAG
+        && STR_POOL_PAYLOADS[0] == torajs_abi::str::STR_POOL_MIN_PAYLOAD
+);
+
+/// The class a capacity slot names: the inverse of [`class_tag`], and
+/// `None` for a block taken past the classes, which records zero.
+#[inline(always)]
+pub const fn tag_class(tag: u32) -> Option<usize> {
+    if tag as usize & N_POOLS == 0 {
+        None
+    } else {
+        Some(tag as usize & (N_POOLS - 1))
+    }
+}
+
 // Every index below is `get` or masked, never a bare `[]`:
 // `pool_class_of` only answers a class below `N_CLASSES` and `push`
 // keeps every count within `STR_POOL_SLOTS`, but the compiler cannot

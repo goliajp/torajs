@@ -1,0 +1,28 @@
+[package]
+name = "torajs-os"
+description = "The kernels behind the torajs AOT TypeScript runtime's built-in `os` module: host text facts (uname, arch, CPUs, the user's account entry) and host numbers (memory, uptime, load, ids)."
+keywords = ["torajs", "os", "runtime", "ffi"]
+categories = ["os"]
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Dual emit like every runtime crate: `rlib` for workspace builds,
+# `staticlib` for the in-house link pipeline. Being a separate archive
+# member is load-bearing: every program links the torajs-process member
+# for its argv entry, and these kernels are reached only through `os`.
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+torajs-syscall = { path = "../torajs-syscall" }
+# the Str from OS bytes; it resolves to the torajs-process archive,
+# which every program links already
+torajs-process = { path = "../torajs-process" }

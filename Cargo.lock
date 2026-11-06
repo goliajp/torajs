@@ -432,6 +432,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-child-process"
+version = "0.1.0"
+dependencies = [
+ "torajs-abi",
+ "torajs-process",
+ "torajs-syscall",
+]
+
+[[package]]
 name = "torajs-cli"
 version = "0.1.0"
 dependencies = [
@@ -448,6 +457,7 @@ dependencies = [
  "torajs-rtlinked-macro",
  "torajs-runtime-image",
  "torajs-target",
+ "torajs-x86",
 ]
 
 [[package]]
@@ -657,6 +667,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-os"
+version = "0.1.0"
+dependencies = [
+ "torajs-process",
+ "torajs-syscall",
+]
+
+[[package]]
 name = "torajs-panic"
 version = "0.1.0"
 dependencies = [
@@ -762,6 +780,7 @@ dependencies = [
  "torajs-bigint",
  "torajs-buffer",
  "torajs-capture-box",
+ "torajs-child-process",
  "torajs-collections",
  "torajs-cycle",
  "torajs-date",
@@ -778,6 +797,7 @@ dependencies = [
  "torajs-microtask",
  "torajs-mmalloc",
  "torajs-num",
+ "torajs-os",
  "torajs-panic",
  "torajs-panic-runtime",
  "torajs-process",
@@ -856,6 +876,10 @@ version = "0.1.0"
 dependencies = [
  "torajs-bench",
 ]
+
+[[package]]
+name = "torajs-url"
+version = "0.1.0"
 
 [[package]]
 name = "torajs-value-drop"

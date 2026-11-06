@@ -13,7 +13,7 @@ fn f(x: f64) -> Operand {
 }
 
 fn plan_for(func: &Function) -> Plan {
-    plan::find_plan(func, &Default::default()).expect("the j loop is planned")
+    plan::find_plan(func, &Default::default(), true).expect("the j loop is planned")
 }
 
 /// `n` more f64 values every lane computes ahead of its inner loop

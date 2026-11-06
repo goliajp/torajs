@@ -11,21 +11,16 @@
 //! hierarchy; each subclass gated on reference/implied/runtime-thrown
 //! minus user-shadowing).
 //!
-//! Four child modules carry the pieces that would push this file past
-//! the 500-line limit: `build` (the root
-//! `class Error` and the NativeError subclass shape, plus the two
-//! expression mints their ctors share),
-//! `cause` (§20.5.8.1, the `options` /
-//! `cause` face every ctor accepts), `data`
+//! Three child modules carry the pieces that would push this file past
+//! the 500-line limit: `build` (the root `class Error`, whose ctor body
+//! is one runtime-kernel call, and the NativeError subclass shape),
+//! `cause` (the `options` param every ctor accepts) and `data`
 //! (§20.5.7 / §20.5.8, the subclasses whose ctors carry own data
-//! params ahead of `message`) and `message`
-//! (§20.5.1.1 step 3, the root ctor's message coercion +
-//! own-absence install).
+//! params ahead of `message`).
 
 mod build;
 mod cause;
 mod data;
-mod message;
 mod reach;
 
 use super::{Ast, Expr, Stmt};

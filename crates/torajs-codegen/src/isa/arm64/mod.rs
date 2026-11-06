@@ -15,6 +15,7 @@ mod cast;
 mod cell_emit;
 mod cmp;
 mod cold_tail;
+mod complete;
 mod cond_flags;
 mod ctpop_range_sum;
 pub mod enc;
@@ -23,10 +24,11 @@ mod frame;
 mod fusions_emit;
 mod global_access_emit;
 mod inline_sites {
-    use crate::compile::inline_sites::str_append_substr;
+    use crate::compile::inline_sites::{str_append_substr, str_assign_view};
 
     pub(super) mod promise_then_emit;
     pub(super) mod str_append_substr_emit;
+    pub(super) mod str_assign_view_emit;
 }
 mod inline_sites_emit;
 mod inst;
@@ -52,19 +54,18 @@ mod vec;
 
 pub use regs::Enc;
 
-use torajs_core::ssa::{FuncId, Function, TargetFacts};
+use torajs_core::ssa::{Function, TargetFacts};
 
-use super::{Complete, Isa};
-use crate::CompiledFunction;
+use super::Isa;
 use crate::compile::pin_reg::PinRole;
 use crate::compile::throw_reg::Role;
-use crate::compile::{EmittedBody, ModuleFacts, compile_function, compile_function_at_with_loops};
+use crate::compile::{EmittedBody, ModuleFacts};
 use crate::compile::{
     brfuse, cell, fusions, global_access, landing, loop_ranges, low32, pin_reg, sibcall,
     str_append, substr_drop, terminator_plan, throw_reg, throw_reg_zero,
 };
 #[cfg(test)]
-use crate::compile::{compile_function_with, test_fixtures};
+use crate::compile::{compile_function, compile_function_with, test_fixtures};
 use crate::frame::FrameLayout;
 use crate::reg::{Fpr, Gpr};
 use crate::regalloc::Assignment;
@@ -259,6 +260,8 @@ impl Isa for Arm64 {
         pin_scalars: Self::PIN_SCALARS.len() as u8,
         fp_default_nan: true,
         jscvt: false, // no FEAT_JSCVT: the Armv8.0 baseline; the CLI raises it per target
+        vectors: true,
+        pins: true,
     };
 
     type Unsupported = core::convert::Infallible;
@@ -280,20 +283,6 @@ impl Isa for Arm64 {
             .or_else(|| emit_body(func, alloc, facts, frame, roles, (false, false)))
             .or_else(|| emit_body(func, alloc, facts, frame, roles, (false, true)))
             .expect("with long conditional branches every displacement fits"))
-    }
-}
-
-impl Complete for Arm64 {
-    fn compile_module_function(
-        func: &Function,
-        id: FuncId,
-        facts: &ModuleFacts,
-    ) -> (CompiledFunction, Vec<(u32, u32)>) {
-        compile_function_at_with_loops::<Self>(func, id, facts)
-    }
-
-    fn compile_function(func: &Function) -> CompiledFunction {
-        compile_function::<Self>(func)
     }
 }
 

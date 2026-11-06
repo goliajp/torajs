@@ -129,8 +129,8 @@ fn dstr_synth_ty(name: &str) -> Option<Type> {
 fn error_synth_ty(name: &str) -> Option<Type> {
     Some(match name {
         "__torajs_error_proto_install" => Type::Function(vec![Type::String], Box::new(Type::Void)),
-        "__torajs_error_install_cause" => {
-            Type::Function(vec![Type::Any, Type::Any], Box::new(Type::Void))
+        "__torajs_error_ctor_init" => {
+            Type::Function(vec![Type::Any, Type::Any, Type::Any], Box::new(Type::Void))
         }
         "__torajs_error_is_error" | "__torajs_is_constructor" => {
             Type::Function(vec![Type::Any], Box::new(Type::Boolean))
@@ -138,7 +138,6 @@ fn error_synth_ty(name: &str) -> Option<Type> {
         // RFC 20260915 — injected source's SpeciesConstructor(O,
         // %Promise%), lowered by `ssa_lower_call_injected_spec_ops`.
         "__torajs_promise_species_ctor" => Type::Function(vec![Type::Any], Box::new(Type::Any)),
-        "__torajs_undef_str" => Type::Function(Vec::new(), Box::new(Type::String)),
         _ => return None,
     })
 }
@@ -309,7 +308,6 @@ pub(crate) fn try_type(name: &str) -> Option<Result<Type, String>> {
             Ok(Type::Function(vec![Type::Boolean], Box::new(Type::Boolean)))
         }
         n if subclass_magic_ty(n).is_some() => Ok(subclass_magic_ty(n).unwrap()),
-        "__torajs_error_stack" => Ok(Type::Function(vec![Type::Any], Box::new(Type::String))),
         "__torajs_register_native_error" => {
             Ok(Type::Function(vec![Type::String], Box::new(Type::Void)))
         }

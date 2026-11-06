@@ -111,7 +111,7 @@ use torajs_core::ssa::{Module, ValueId};
 use branch_fold::sum_facts::bound_sums;
 
 pub use crate::egraph_pass::EgraphPass;
-use crate::pass_gates::{dump_after, gated_pass};
+use crate::pass_gates::{dump_after, gated_pass, vector_pass};
 
 /// Per function, the values its interval facts prove inside i32 (none
 /// when the analysis is off).
@@ -328,7 +328,7 @@ pub fn transform_module(mut module: Module) -> Module {
     // 20260719-ctpop-range-sum blade 2). After branch_fold, which is
     // what flattens the body to the straight-line chain matched here;
     // before block_layout, which lays out the collapsed result.
-    gated_pass(
+    vector_pass(
         "CTPOP_RANGESUM",
         &mut module,
         ctpop_range_sum::form_ctpop_range_sums,
@@ -338,7 +338,7 @@ pub fn transform_module(mut module: Module) -> Module {
     // `loop_widen`). After branch_fold and the ctpop passes, which
     // leave the guarded straight-line bodies it matches; before
     // select_form and block_layout. `TORAJS_LOOP_WIDEN_OFF=1` skips.
-    gated_pass("LOOP_WIDEN", &mut module, loop_widen::widen_sum_loops);
+    vector_pass("LOOP_WIDEN", &mut module, loop_widen::widen_sum_loops);
     // Self-tail-call elimination — rewrite `return f(args)` self
     // recursion into parameter rebinding + a branch back to the header
     // behind a runtime cell==env guard, so 100k-deep tail recursion

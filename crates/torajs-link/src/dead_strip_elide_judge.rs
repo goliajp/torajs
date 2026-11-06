@@ -78,7 +78,7 @@ pub(crate) fn judge(
     let mut elided = vec![true; cfg.elidable_sites.len()];
     let mut applied = vec![true; cfg.guarded_stubs.len()];
     let mut dropped = present;
-    let mut work = Working::new(cfg);
+    let mut work = Working::new(cfg)?;
     let referenced = loop {
         let mut t = PhaseTimer::start(3);
         work.assume(cfg, &elided, &applied, dropped, diag)?;

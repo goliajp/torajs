@@ -96,7 +96,7 @@ mod tests {
     use crate::format::{MachO, ObjectFormat};
     use crate::link_config::LinkConfig;
     use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
-    use torajs_codegen::isa::{Arm64, Complete};
+    use torajs_codegen::isa::Arm64;
     use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,

@@ -114,6 +114,7 @@ pub(crate) mod alloc_canonical;
 pub mod append;
 pub mod append_lit;
 pub mod append_substr;
+pub mod assign_view;
 pub mod block;
 pub mod block_ffi;
 pub mod case_table;

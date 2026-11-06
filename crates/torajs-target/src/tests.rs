@@ -16,7 +16,7 @@ fn implemented_rows_round_trip_through_parse() {
         assert_eq!(Target::parse(t.triple()), Ok(t));
         n += 1;
     }
-    assert_eq!(n, 2);
+    assert_eq!(n, 3);
 }
 
 #[test]
@@ -147,12 +147,13 @@ fn display_forms() {
     assert_eq!(text(&shown(&t)), "aarch64-apple-darwin");
     assert_eq!(
         text(&shown(&Implemented)),
-        "aarch64-apple-darwin, aarch64-unknown-linux-musl"
+        "aarch64-apple-darwin, aarch64-unknown-linux-musl, x86_64-unknown-linux-musl"
     );
     assert_eq!(
         text(&shown(&TargetError::NotYetSupported("wasm32-wasip2"))),
         "target `wasm32-wasip2` is not yet supported \
-         (supported: aarch64-apple-darwin, aarch64-unknown-linux-musl)"
+         (supported: aarch64-apple-darwin, aarch64-unknown-linux-musl, \
+         x86_64-unknown-linux-musl)"
     );
 }
 
@@ -186,10 +187,10 @@ fn freestanding_matches_neither_node_nor_browser() {
 
 #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
 #[test]
-fn x86_64_linux_host_is_planned() {
+fn host_is_linux_x86_64() {
     assert_eq!(
-        Target::host(),
-        Err(TargetError::NotYetSupported("x86_64-unknown-linux-musl"))
+        Target::host().unwrap().triple(),
+        "x86_64-unknown-linux-musl"
     );
 }
 

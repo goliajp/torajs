@@ -68,6 +68,7 @@
 mod borrow;
 mod global;
 mod throw;
+mod view;
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
@@ -156,12 +157,17 @@ pub(crate) fn lower(
     if let Some(v) = crate::ssa_lower_exec_record::try_assign(ctx, &name, value) {
         return v;
     }
+    // A view overwrites the slot's old cell in place only when nothing
+    // else in the expression can still read it: operands and arguments
+    // read a local or global slot without a share, so in
+    // `last + (last = s.trim())` the left operand IS the old cell.
+    let in_place = ctx.discarded_stmt_expr == Some(eid);
     let v = if !ctx.locals.contains_key(&name)
         && let Some(slot_ty) = ctx.globals.get(&name).copied()
     {
-        lower_global_assign(ctx, name, slot_ty, value)
+        lower_global_assign(ctx, (name, in_place), slot_ty, value)
     } else {
-        lower_local_assign(ctx, name, value)
+        lower_local_assign(ctx, (name, in_place), value)
     };
     mint_consumer_stake(ctx, eid, &v);
     v
@@ -182,7 +188,11 @@ fn mint_consumer_stake(ctx: &mut LowerCtx<'_>, eid: ExprId, v: &Operand) {
     ctx.owned_member_reads.insert(eid);
 }
 
-fn lower_local_assign(ctx: &mut LowerCtx<'_>, name: String, value: ExprId) -> Operand {
+fn lower_local_assign(
+    ctx: &mut LowerCtx<'_>,
+    (name, in_place): (String, bool),
+    value: ExprId,
+) -> Operand {
     let snapshot = match ctx.locals.get(&name) {
         Some(i) => *i,
         None => panic!("ssa-lower: assign to unknown ident `{name}`"),
@@ -197,14 +207,32 @@ fn lower_local_assign(ctx: &mut LowerCtx<'_>, name: String, value: ExprId) -> Op
         apply_borrow_rc_inc(ctx, &v, value);
     }
     check_local_coercion(ctx, &name, snapshot.ty, v_ty, value);
+    if in_place
+        && snapshot.ty == Type::Str
+        && v_ty == Type::Substr
+        && let Some(v) = view::store_view_local(ctx, &name, v, value)
+    {
+        return v;
+    }
     let v = coerce_for_local(ctx, &name, snapshot.ty, v_ty, v, value);
-    let post_rhs = *ctx.locals.get(&name).unwrap_or(&snapshot);
+    store_local(ctx, &name, snapshot, v)
+}
+
+/// Store `v` into the local `name`, releasing the old value the slot
+/// owns.
+fn store_local(
+    ctx: &mut LowerCtx<'_>,
+    name: &str,
+    snapshot: crate::ssa_lower::LocalInfo,
+    v: Operand,
+) -> Operand {
+    let post_rhs = *ctx.locals.get(name).unwrap_or(&snapshot);
     // RFC 20260710 — a promoted mutable capture binding is
     // moved-marked (its stake lives in the capture box), but the box
     // DOES own the old value: the overwrite must release it, and the
     // moved mark must survive the assign (the box-drop sites release
     // the stake, not the plain drop walk).
-    let is_boxed = ctx.boxed_noncopy_lets.contains(&name);
+    let is_boxed = ctx.boxed_noncopy_lets.contains(name);
     if !snapshot.ty.is_copy() && (!post_rhs.moved || is_boxed) {
         let cur_block = ctx.cur_block;
         let old = ctx.f.append_inst(
@@ -220,13 +248,19 @@ fn lower_local_assign(ctx: &mut LowerCtx<'_>, name: String, value: ExprId) -> Op
         cur_block,
         InstKind::Store(v, Operand::Value(snapshot.slot), 0),
     );
-    if let Some(info) = ctx.locals.get_mut(&name)
+    finish_local_store(ctx, name, is_boxed);
+    v
+}
+
+/// What follows every store into the local `name`: the slot owns its
+/// value again, then the deferred string check.
+fn finish_local_store(ctx: &mut LowerCtx<'_>, name: &str, is_boxed: bool) {
+    if let Some(info) = ctx.locals.get_mut(name)
         && !is_boxed
     {
         info.moved = false;
     }
     crate::ssa_lower_binop::str_check::emit_deferred(ctx);
-    v
 }
 
 /// RHS lowering for an ident assignment — an ObjectLit entering an

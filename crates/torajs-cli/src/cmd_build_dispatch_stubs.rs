@@ -1,9 +1,9 @@
 //! Compiler-emitted dispatch-family stubs (RFC 20260824-s2-5
 //! Phase B blade 2b).
 //!
-//! Each stub is one `b __torajs_dispatch_stub_reject` (4 bytes + a
-//! BRANCH26 reloc, argument registers pass through untouched) named
-//! after a family's arm seam. Being a user-`.o` definition it wins
+//! Each stub enters `__torajs_dispatch_stub_reject` with the argument
+//! registers untouched ([`Glue::reject_stub`]) and is named after a
+//! family's arm seam. Being a user-`.o` definition it wins
 //! symbol resolution over the `torajs-dispatch` default arm
 //! (`register_user_fn_syms` + the required-members walk are both
 //! user-first), the default arm atom loses its in-edge, and the
@@ -19,10 +19,11 @@
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 use torajs_core::ssa::{InstKind, Module, Operand};
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{Guard, GuardedStub};
+
+use crate::cmd_build_glue::{Code, Glue};
 
 /// C names of the fifteen family arm seams (see
 /// `torajs-anyvalue/src/dispatch_seam.rs`); every name here is one,
@@ -104,11 +105,9 @@ pub(crate) fn is_printer_sym(ssa_name: &str) -> bool {
 /// `arm_bits` = `FAMILY_ARMS[i]`, lockstep with
 /// `torajs_rc::any_method_family`'s bit order) plus, when
 /// `printers` is set, every per-family printer kernel — appended to
-/// the user fn list. `0x14000000` is the bare `b` opcode; the link
-/// pass patches its imm26 like any BRANCH26 site (the opcode bits
-/// are preserved), so the stub tail-branches into
-/// `__torajs_dispatch_stub_reject` with x0-x5 untouched.
-pub(crate) fn append_dispatch_stubs<F: ObjectFormat>(
+/// the user fn list. Each enters `__torajs_dispatch_stub_reject` with
+/// the first six arguments untouched ([`Glue::reject_stub`]).
+pub(crate) fn append_dispatch_stubs<F: ObjectFormat, I: Glue>(
     funcs: &mut Vec<CompiledFunction>,
     arm_bits: u16,
     ns_static: bool,
@@ -134,9 +133,9 @@ pub(crate) fn append_dispatch_stubs<F: ObjectFormat>(
         .chain(printers_tagged)
     {
         let (bytes, relocs) = if PTR_RETURNING.contains(&name) {
-            reject_stub_body_ptr::<F>(fam_id as u32)
+            reject_stub_body_ptr::<F, I>(fam_id as u32)
         } else {
-            reject_stub_body::<F>(fam_id as u32)
+            reject_stub_body::<F, I>(fam_id as u32)
         };
         funcs.push(CompiledFunction {
             name: [F::SYMBOL_PREFIX, name].concat(),
@@ -169,7 +168,7 @@ pub(crate) fn append_dispatch_stubs<F: ObjectFormat>(
 /// ([`crate::cmd_build_dispatch_judge_regexp_world`]), so 0, "carry
 /// on", is the answer. Inside the world a stubbed seam keeps the loud
 /// reject: there the judgment has proven no caller reaches it.
-pub(crate) fn regexp_world_stubs<F: ObjectFormat>(
+pub(crate) fn regexp_world_stubs<F: ObjectFormat, I: Glue>(
     protocol: bool,
     protocol_zero: bool,
     algorithms: bool,
@@ -184,9 +183,9 @@ pub(crate) fn regexp_world_stubs<F: ObjectFormat>(
     .filter(|(on, _)| *on)
     .map(|(_, sym)| {
         let (bytes, relocs) = if protocol_zero && sym == "__torajs_regexp_protocol_call" {
-            zero_stub_body()
+            (I::ANSWER_ZERO.to_vec(), Vec::new())
         } else {
-            reject_stub_body::<F>(9)
+            reject_stub_body::<F, I>(9)
         };
         GuardedStub {
             sym: [F::SYMBOL_PREFIX, sym].concat(),
@@ -204,7 +203,7 @@ pub(crate) fn regexp_world_stubs<F: ObjectFormat>(
 /// leaves a member out makes into its own header. A program none of
 /// whose functions makes such a store gets the stub, and the settle
 /// world (deletion records, the layout table walk) leaves with it.
-pub(crate) fn append_absent_settle_stub<F: ObjectFormat>(
+pub(crate) fn append_absent_settle_stub<F: ObjectFormat, I: Glue>(
     funcs: &mut Vec<CompiledFunction>,
     module: &Module,
 ) {
@@ -215,7 +214,7 @@ pub(crate) fn append_absent_settle_stub<F: ObjectFormat>(
             .any(|i| matches!(i.kind, InstKind::Store(Operand::ConstI32(v), _, 4) if v & bit != 0))
     });
     if !mints {
-        let (bytes, relocs) = reject_stub_body::<F>(58);
+        let (bytes, relocs) = reject_stub_body::<F, I>(58);
         funcs.push(CompiledFunction {
             name: [F::SYMBOL_PREFIX, "__torajs_obj_absent_settle"].concat(),
             bytes,
@@ -226,57 +225,34 @@ pub(crate) fn append_absent_settle_stub<F: ObjectFormat>(
     }
 }
 
-/// The loud-reject stub body: `movz x7, #fam_id` (the unused 8th
-/// C-ABI arg slot, so the landing pad can NAME the stripped family
-/// in its TypeError — x0-x5 pass through untouched) + a bare `b`
-/// whose BRANCH26 reloc the link pass patches into
-/// `__torajs_dispatch_stub_reject`. Shared with the link-judged
-/// stubs (`cmd_build_elide`), whose fam ids start at 40.
-pub(crate) fn reject_stub_body<F: ObjectFormat>(fam_id: u32) -> (Vec<u8>, Vec<Reloc>) {
-    reject_stub_in(F::SYMBOL_PREFIX, fam_id, false)
+/// The loud-reject stub body: it hands the landing pad `fam_id` as
+/// its 8th C-ABI argument (unused by the seams, so the pad can NAME
+/// the stripped family in its TypeError) with the first six passed
+/// through untouched ([`Glue::reject_stub`]). Shared with the
+/// link-judged stubs (`cmd_build_elide`), whose fam ids start at 40.
+pub(crate) fn reject_stub_body<F: ObjectFormat, I: Glue>(fam_id: u32) -> Code {
+    reject_stub_in::<I>(F::SYMBOL_PREFIX, fam_id, false)
 }
 
 /// [`reject_stub_body`] for an entry that answers a pointer: the pad
 /// answers NULL instead of the `undefined` bits.
-pub(crate) fn reject_stub_body_ptr<F: ObjectFormat>(fam_id: u32) -> (Vec<u8>, Vec<Reloc>) {
-    reject_stub_in(F::SYMBOL_PREFIX, fam_id, true)
+pub(crate) fn reject_stub_body_ptr<F: ObjectFormat, I: Glue>(fam_id: u32) -> Code {
+    reject_stub_in::<I>(F::SYMBOL_PREFIX, fam_id, true)
 }
 
 /// [`reject_stub_body`] (`ptr`: [`reject_stub_body_ptr`]) for the
 /// format whose C symbols carry `p`.
-pub(crate) fn reject_stub_in(p: &str, fam_id: u32, ptr: bool) -> (Vec<u8>, Vec<Reloc>) {
+pub(crate) fn reject_stub_in<I: Glue>(p: &str, fam_id: u32, ptr: bool) -> Code {
     let pad = if ptr {
         "__torajs_dispatch_stub_reject_ptr"
     } else {
         "__torajs_dispatch_stub_reject"
     };
-    stub_body_to(p, fam_id, pad)
-}
-
-/// A stub that answers 0, the same 8 bytes as [`reject_stub_body`] and
-/// packed like it.
-fn zero_stub_body() -> (Vec<u8>, Vec<Reloc>) {
-    (
-        torajs_link::isa_arm64::ANSWER_ZERO_STUB.to_vec(),
-        Vec::new(),
-    )
+    I::reject_stub(fam_id, [p, pad].concat())
 }
 
 /// The stubbed entries above that answer a pointer.
 const PTR_RETURNING: [&str; 2] = [NS_STATIC_SEAM, "__torajs_date_to_iso_string"];
-
-fn stub_body_to(p: &str, fam_id: u32, pad: &str) -> (Vec<u8>, Vec<Reloc>) {
-    let movz: u32 = 0xD280_0000 | (fam_id << 5) | 7;
-    let mut bytes = movz.to_le_bytes().to_vec();
-    bytes.extend_from_slice(&[0x00, 0x00, 0x00, 0x14]);
-    let relocs = vec![Reloc {
-        byte_offset: 4,
-        kind: RelocKind::CallSite {
-            target: CallTarget::Extern([p, pad].concat()),
-        },
-    }];
-    (bytes, relocs)
-}
 
 /// Pricing/diagnosis override — forces every family stubbed
 /// regardless of the judgment (see the module doc).
@@ -299,10 +275,11 @@ pub(crate) fn stub_off() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use torajs_codegen::isa::Arm64;
     use torajs_link::format::MachO;
 
     fn protocol_stub(protocol_zero: bool) -> GuardedStub {
-        regexp_world_stubs::<MachO>(true, protocol_zero, false, false)
+        regexp_world_stubs::<MachO, Arm64>(true, protocol_zero, false, false)
             .into_iter()
             .find(|s| s.sym == "___torajs_regexp_protocol_call")
             .unwrap()
@@ -318,7 +295,7 @@ mod tests {
         let loud = protocol_stub(false);
         assert_eq!(
             (loud.bytes, loud.relocs.len()),
-            (reject_stub_body::<MachO>(9).0, 1)
+            (reject_stub_body::<MachO, Arm64>(9).0, 1)
         );
     }
 }

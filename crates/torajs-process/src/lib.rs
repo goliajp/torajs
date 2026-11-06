@@ -27,7 +27,7 @@
 //! order. The exit flushes it last.
 #![feature(optimize_attribute)]
 
-mod os_str;
+pub mod os_str;
 
 use core::ffi::c_char;
 use core::sync::atomic::{AtomicI32, AtomicPtr, Ordering};
@@ -408,16 +408,9 @@ pub unsafe extern "C" fn __torajs_process_argv() -> *mut u8 {
     out
 }
 
-// declared after every entry above so their source lines, which the
-// panic locations in their data spell, read the same with or without
-// the `os` kernels
-mod os;
-
-// the `child_process` kernels, after `os` for the same reason
-mod child;
-
-// `process.stdout.write` / `process.stderr.write`, after `os` for the
-// same reason
+// `process.stdout.write` / `process.stderr.write`, declared after every
+// entry above so their source lines, which the panic locations in their
+// data spell, read the same with or without these kernels
 mod stdio;
 
 #[cfg(test)]
