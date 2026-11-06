@@ -101,10 +101,23 @@ pub(super) fn scan_namespace_statics(ast: &Ast, set: &mut ShadowSet) {
 /// under the sloppy goal and a local one otherwise; recording both
 /// costs a stand-down only for a name that is a builtin global.
 ///
-/// A COMPUTED `globalThis[k] = f` is not recorded. Standing every
-/// bare global down on it would route reads to the global object for
-/// names it may not carry, which is a worse answer than the fold;
-/// registered rather than guessed.
+/// `Object.defineProperty(globalThis, "k", d)` (or `Reflect.`) writes
+/// `k`, and so do `Object.assign(globalThis, { k: v }, …)` and
+/// `Object.defineProperties(globalThis, { k: d })`: each plain key of
+/// an object literal in a source position, an accessor's key included
+/// (assign reads it, defineProperties takes its value as the
+/// descriptor).
+///
+/// Not recorded, registered rather than guessed:
+/// - a COMPUTED `globalThis[k] = f`, and a computed key or a spread in
+///   the literal of an assign / defineProperties. Standing every bare
+///   global down on it would route reads to the global object for
+///   names it may not carry, which is a worse answer than the fold;
+/// - an assign / defineProperties whose source is not an object
+///   literal (`Object.assign(globalThis, mocks)`): its keys are not in
+///   the text;
+/// - the global object reached through any name but `globalThis` and
+///   `global` (`self`, `window`, a local alias of either).
 pub(super) fn scan_global_writes(ast: &Ast, set: &mut ShadowSet) {
     each_global_write(ast, |name, _bare| set.add_global_write(name));
 }
@@ -148,19 +161,52 @@ fn each_global_write(ast: &Ast, mut f: impl FnMut(&str, bool)) {
                 let Expr::Member { obj, name } = ast.get_expr(*callee) else {
                     continue;
                 };
-                if !matches!(ast.get_expr(*obj), Expr::Ident(n) if n == "Object" || n == "Reflect")
-                {
+                let Expr::Ident(ns) = ast.get_expr(*obj) else {
+                    continue;
+                };
+                if !args.first().copied().is_some_and(is_global_obj) {
                     continue;
                 }
-                if name != "defineProperty" || !args.first().copied().is_some_and(is_global_obj) {
-                    continue;
-                }
-                if let Some(k) = args.get(1).copied().and_then(|k| str_literal(ast, k)) {
-                    f(&k, false);
+                match (ns.as_str(), name.as_str()) {
+                    ("Object" | "Reflect", "defineProperty") => {
+                        if let Some(k) = args.get(1).copied().and_then(|k| str_literal(ast, k)) {
+                            f(&k, false);
+                        }
+                    }
+                    ("Object", "assign") => {
+                        for &src in &args[1..] {
+                            literal_keys(ast, src, &mut f);
+                        }
+                    }
+                    ("Object", "defineProperties") => {
+                        if let Some(&props) = args.get(1) {
+                            literal_keys(ast, props, &mut f);
+                        }
+                    }
+                    _ => {}
                 }
             }
             _ => {}
         }
+    }
+}
+
+/// Each plain key of the object literal `e`, as a global-object
+/// write. An accessor field is spelled `__getter_<k>` / `__setter_<k>`;
+/// a computed key and a spread name nothing the text can read.
+fn literal_keys(ast: &Ast, e: ExprId, f: &mut impl FnMut(&str, bool)) {
+    let Expr::ObjectLit { fields } = ast.get_expr(e) else {
+        return;
+    };
+    for (key, _) in fields {
+        let key = key.as_wtf8().to_string_lossy();
+        if key == "__spread__" || key.starts_with("__computed_") {
+            continue;
+        }
+        let key = (key.strip_prefix("__getter_"))
+            .or_else(|| key.strip_prefix("__setter_"))
+            .unwrap_or(&key);
+        f(key, false);
     }
 }
 

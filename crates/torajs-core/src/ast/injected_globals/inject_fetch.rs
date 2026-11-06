@@ -17,8 +17,13 @@
 //! lane), so the call reaches whatever was written last, as in bun,
 //! where the name is a global property. A bare `fetch = mock` that no
 //! enclosing scope binds a `fetch` for writes that same property
-//! (§9.1.1.4.5), and is rewritten to say so first. So does
-//! `Object.defineProperty(globalThis, "fetch", …)`.
+//! (§9.1.1.4.5), and is rewritten to say so first. So do
+//! `Object.defineProperty(globalThis, "fetch", …)`,
+//! `Object.assign(globalThis, { fetch })` and
+//! `Object.defineProperties(globalThis, { fetch: … })`, which write
+//! it with no read of the name: the write alone brings the function.
+//! The spellings the write scan leaves out are listed on
+//! `builtin_proto_shadow::hooks::scan_global_writes`.
 //!
 //! Request options are not implemented: a call that passes any
 //! rejects with a TypeError saying so, rather than sending a request
@@ -105,7 +110,7 @@ fn read_free(ast: &Ast) -> bool {
 pub(super) fn inject(ast: &mut Ast) {
     if !host_names::available(NAME, host_names::profile(ast))
         || toplevel_binds(ast, NAME)
-        || !read_as_value(ast)
+        || !(read_as_value(ast) || written(ast))
         || !read_free(ast)
     {
         return;
@@ -118,12 +123,11 @@ pub(super) fn inject(ast: &mut Ast) {
          }}\n  return {KERNEL}(input);\n}}"
     );
     let src = if written(ast) {
-        // the host's attributes, configurable unlike a script binding,
-        // so the program may redefine or delete the property
-        format!(
-            "Object.defineProperty({GLOBAL}, \"{NAME}\", {{ value: {function}, writable: true, \
-             enumerable: true, configurable: true }});\n"
-        )
+        // a [[Set]] of the absent property creates it with the host's
+        // attributes (writable, enumerable, configurable, unlike a
+        // script binding), so the program may redefine or delete it;
+        // it names no binding the program could shadow, such as `Object`
+        format!("{GLOBAL}.{NAME} = {function};\n")
     } else if super::reads_through_global_object(ast, NAME) {
         // the injected declaration shadows the builtin in the G1
         // desugar, which then keeps `globalThis.fetch` a read of the
@@ -175,8 +179,8 @@ mod tests {
         parser::parse(src, &tokens).expect("parses")
     }
 
-    /// The program's `fetch = …` targets that are global-object member
-    /// writes after the injection.
+    /// The `fetch = …` targets that are global-object member writes
+    /// after the injection, the injected install included.
     fn member_writes(ast: &Ast) -> usize {
         (ast.exprs.iter())
             .filter(|e| match e {
@@ -198,7 +202,7 @@ mod tests {
             inject(&mut ast);
             assert!(!toplevel_binds(&ast, "fetch"), "{src}");
             assert!(super::written(&ast), "{src}");
-            assert_eq!(member_writes(&ast), 1, "{src}");
+            assert_eq!(member_writes(&ast), 2, "{src}");
         }
     }
 
@@ -208,7 +212,7 @@ mod tests {
         let mut ast = parsed(src);
         inject(&mut ast);
         assert!(!toplevel_binds(&ast, "fetch"));
-        assert_eq!(member_writes(&ast), 1);
+        assert_eq!(member_writes(&ast), 2);
     }
 
     #[test]
@@ -219,6 +223,34 @@ mod tests {
         assert!(super::written(&ast));
         inject(&mut ast);
         assert!(!toplevel_binds(&ast, "fetch"));
+    }
+
+    #[test]
+    fn an_assign_or_define_properties_literal_is_a_write_with_no_read() {
+        for src in [
+            "Object.assign(globalThis, { tag: 1, fetch: 1 });\nfetch(\"u\");",
+            "Object.assign(globalThis, {}, { fetch });\nfetch(\"u\");",
+            "Object.defineProperties(globalThis, { fetch: { value: 1 } });\nfetch(\"u\");",
+            "Object.assign(globalThis, { get fetch() { return 1; } });\nfetch(\"u\");",
+        ] {
+            let mut ast = parsed(src);
+            assert!(super::written(&ast), "{src}");
+            inject(&mut ast);
+            assert!(!toplevel_binds(&ast, "fetch"), "{src}");
+            assert_eq!(member_writes(&ast), 1, "{src}");
+        }
+    }
+
+    #[test]
+    fn an_assign_whose_keys_are_not_in_the_text_is_no_write() {
+        for src in [
+            "const k = \"fetch\";\nObject.assign(globalThis, { [k]: 1 });\nfetch(\"u\");",
+            "const m: any = {};\nObject.assign(globalThis, m);\nfetch(\"u\");",
+            "const m: any = {};\nObject.assign(globalThis, { ...m });\nfetch(\"u\");",
+            "const o: any = {};\nObject.assign(o, { fetch: 1 });\nfetch(\"u\");",
+        ] {
+            assert!(!super::written(&parsed(src)), "{src}");
+        }
     }
 
     #[test]
