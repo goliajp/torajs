@@ -70,7 +70,7 @@ pub(crate) fn check_post_incr(
     match (ty, ast.get_expr(target)) {
         (Type::Number, _) => Ok(Type::Number),
         (Type::Any, _) => Ok(Type::Any),
-        (Type::BigInt, Expr::Member { name, .. }) if redefinable(checker, ast, name) => {
+        (Type::BigInt, Expr::Member { obj, name }) if redefinable(checker, ast, *obj, name) => {
             Ok(Type::Any)
         }
         (Type::BigInt, Expr::Ident(_) | Expr::Member { .. }) => Ok(Type::BigInt),
@@ -82,10 +82,21 @@ pub(crate) fn check_post_incr(
 
 /// Whether a `bigint` property `name` can answer a value of another
 /// type: a definer of the program can make it an accessor, or an
-/// any-lane write can shadow its slot.
-fn redefinable(checker: &mut Checker, ast: &Ast, name: &str) -> bool {
-    use crate::ast::named_prop_census::shadow_names::SlotKind;
-    ast.accessor_field_names.may(name) || checker.shadowed_reads.retypes(name, SlotKind::Other)
+/// any-lane write can shadow its slot. A receiver of a class type
+/// meets only the stores keyed by a class whose instances it may hold,
+/// as a read of the field does.
+fn redefinable(checker: &mut Checker, ast: &Ast, obj: ExprId, name: &str) -> bool {
+    use crate::ast::named_prop_census::shadow_names::{SlotKind, classed};
+    if ast.accessor_field_names.may(name) {
+        return true;
+    }
+    let recv = checker.expr_types.get(&obj).cloned();
+    match classed::key(ast, recv.as_ref()) {
+        Some(c) => {
+            (checker.shadowed_reads).retypes_in((name, SlotKind::Other), c, &ast.class_parents)
+        }
+        None => checker.shadowed_reads.retypes(name, SlotKind::Other),
+    }
 }
 
 /// An update through an assertion (`(k as any)++`, `(k as unknown as
