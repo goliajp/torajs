@@ -7,7 +7,7 @@
 //! Stdin/stdout/stderr inherit through to the user; child exit code
 //! (or 128 + signal for signal-killed runs) flows out as `ExitCode`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
 use crate::cmd_build_link_config::build_link_config;
@@ -19,9 +19,7 @@ use torajs_link::format::{MachO, ObjectFormat};
 use torajs_target::CapabilitySet;
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
-    let split =
-        split_args(args).and_then(|s| crate::cmd_build_deny::link_passes_on(s.1).map(|()| s));
-    let (conditions, deny, path, argv) = match split {
+    let (conditions, deny, path, argv) = match parse_args(args) {
         Ok(split) => split,
         Err(e) => {
             eprintln!("error: {e}");
@@ -29,75 +27,9 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         }
     };
 
-    // a run executes on this machine, a native host
-    let conditions =
-        crate::conditions_arg::with_defaults(torajs_target::Profile::Native, &conditions);
-    let front = Front {
-        target: None,
-        conditions: &conditions,
-        jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Run),
-    };
-    let darwin = torajs_target::Target::parse("aarch64-apple-darwin").expect("an implemented row");
-    let facts = crate::target_cpu::facts(Arm64::FACTS, darwin, None)
-        .expect("no core named, so the target decides");
-    let mut ssa_module = match lower_to_ssa(path, &front, facts) {
-        Ok(m) => m,
-        Err(code) => return code,
-    };
-    crate::cmd_build_prune::prune_unreachable(&mut ssa_module);
-
-    // Phase 0 step 8b — egraph mid-end pass. Honors TORAJS_EGRAPH_OFF=1.
-    let mut ssa_module = torajs_egraph::transform_module(ssa_module);
-    crate::cmd_build_prune::prune_after_egraph(&mut ssa_module);
-
-    // the same link as `tr build`: unreachable runtime members are
-    // stripped, so a run copies, relocates and signs only what the
-    // program reaches; runtime member symbols are not written (crash
-    // triage builds with `tr build --no-strip`)
-    let cfg = build_link_config::<MachO, Arm64>(
-        MachO,
-        &ssa_module,
-        TORAJS_RUNTIME_IMAGE,
-        true,
-        true,
-        deny,
-    );
-
-    let bytes = match MachO::link_for_exit(cfg) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("link error: {e:?}");
-            return ExitCode::from(1);
-        }
-    };
-
-    let target_path: PathBuf = std::env::temp_dir().join(format!(
-        "torajs-run-new-{}-{}",
-        std::process::id(),
-        rand_suffix()
-    ));
-
-    if let Err(e) = std::fs::write(&target_path, &bytes) {
-        eprintln!("write error: {e}");
-        return ExitCode::from(1);
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = match std::fs::metadata(&target_path) {
-            Ok(m) => m.permissions(),
-            Err(e) => {
-                eprintln!("stat error: {e}");
-                let _ = std::fs::remove_file(&target_path);
-                return ExitCode::from(1);
-            }
-        };
-        perms.set_mode(0o755);
-        if let Err(e) = std::fs::set_permissions(&target_path, perms) {
-            eprintln!("chmod error: {e}");
-            let _ = std::fs::remove_file(&target_path);
-            return ExitCode::from(1);
-        }
+    let target_path = temp_binary_path();
+    if let Err(code) = build_binary(&conditions, deny, path, &target_path, None) {
+        return code;
     }
 
     let status = Command::new(&target_path)
@@ -131,7 +63,96 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
     }
 }
 
-type RunArgs<'a> = (Vec<String>, CapabilitySet, &'a str, &'a [String]);
+/// `tr run`'s arguments, split, with the capabilities left out checked
+/// against what the link can leave out.
+pub(crate) fn parse_args(args: &[String]) -> Result<RunArgs<'_>, String> {
+    split_args(args).and_then(|s| crate::cmd_build_deny::link_passes_on(s.1).map(|()| s))
+}
+
+/// A fresh path for a run's binary: unique per run, so a binary never
+/// overwrites one the kernel still holds a signature for.
+pub(crate) fn temp_binary_path() -> PathBuf {
+    std::env::temp_dir().join(format!(
+        "torajs-run-new-{}-{}",
+        std::process::id(),
+        rand_suffix()
+    ))
+}
+
+/// Compile `path` and write the executable to `target_path`; `deps`
+/// as for `lower_to_ssa`. A failure has printed its diagnostic.
+pub(crate) fn build_binary(
+    conditions: &[String],
+    deny: CapabilitySet,
+    path: &str,
+    target_path: &Path,
+    deps: Option<&mut Vec<PathBuf>>,
+) -> Result<(), ExitCode> {
+    // a run executes on this machine, a native host
+    let conditions =
+        crate::conditions_arg::with_defaults(torajs_target::Profile::Native, conditions);
+    let front = Front {
+        target: None,
+        conditions: &conditions,
+        jsx: crate::jsx_base::jsx_base(crate::jsx_base::Command::Run),
+    };
+    let darwin = torajs_target::Target::parse("aarch64-apple-darwin").expect("an implemented row");
+    let facts = crate::target_cpu::facts(Arm64::FACTS, darwin, None)
+        .expect("no core named, so the target decides");
+    let mut ssa_module = lower_to_ssa(path, &front, facts, deps)?;
+    crate::cmd_build_prune::prune_unreachable(&mut ssa_module);
+
+    // Phase 0 step 8b — egraph mid-end pass. Honors TORAJS_EGRAPH_OFF=1.
+    let mut ssa_module = torajs_egraph::transform_module(ssa_module);
+    crate::cmd_build_prune::prune_after_egraph(&mut ssa_module);
+
+    // the same link as `tr build`: unreachable runtime members are
+    // stripped, so a run copies, relocates and signs only what the
+    // program reaches; runtime member symbols are not written (crash
+    // triage builds with `tr build --no-strip`)
+    let cfg = build_link_config::<MachO, Arm64>(
+        MachO,
+        &ssa_module,
+        TORAJS_RUNTIME_IMAGE,
+        true,
+        true,
+        deny,
+    );
+
+    let bytes = match MachO::link_for_exit(cfg) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("link error: {e:?}");
+            return Err(ExitCode::from(1));
+        }
+    };
+
+    if let Err(e) = std::fs::write(target_path, &bytes) {
+        eprintln!("write error: {e}");
+        return Err(ExitCode::from(1));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = match std::fs::metadata(target_path) {
+            Ok(m) => m.permissions(),
+            Err(e) => {
+                eprintln!("stat error: {e}");
+                let _ = std::fs::remove_file(target_path);
+                return Err(ExitCode::from(1));
+            }
+        };
+        perms.set_mode(0o755);
+        if let Err(e) = std::fs::set_permissions(target_path, perms) {
+            eprintln!("chmod error: {e}");
+            let _ = std::fs::remove_file(target_path);
+            return Err(ExitCode::from(1));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) type RunArgs<'a> = (Vec<String>, CapabilitySet, &'a str, &'a [String]);
 
 /// `tr run`'s own arguments: the `--conditions` and `--deny-net` flags,
 /// which go before the file, and the file. What follows the file is

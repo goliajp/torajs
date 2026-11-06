@@ -21,10 +21,13 @@ pub(crate) struct Front<'a> {
     pub jsx: torajs_core::ast::JsxConfig,
 }
 
+/// `deps`, when given, receives the files the imports resolved to
+/// (the entry and builtin modules aside), as `tr watch` watches them.
 pub(crate) fn lower_to_ssa(
     input: &str,
     front: &Front,
     target: TargetFacts,
+    mut deps: Option<&mut Vec<std::path::PathBuf>>,
 ) -> Result<Module, ExitCode> {
     let mut t = PhaseTimer::start(1);
     let src = read_source(input).map_err(|e| {
@@ -46,8 +49,15 @@ pub(crate) fn lower_to_ssa(
     // for. The set only grows and is bounded by the generators.
     let mut requests = std::collections::HashSet::new();
     let (ast, artifacts, warnings) = loop {
-        let (ast, artifacts, warnings) =
-            check_program(input, &src, &tokens, sloppy_goal, &requests, front, &mut t)?;
+        let (ast, artifacts, warnings) = check_program(
+            input,
+            &src,
+            &tokens,
+            (sloppy_goal, &requests),
+            front,
+            deps.as_deref_mut(),
+            &mut t,
+        )?;
         let asked = &artifacts.5.mono_ast.generator_twin_requests;
         if asked.is_subset(&requests) {
             break (ast, artifacts, warnings);
@@ -99,9 +109,9 @@ fn check_program(
     input: &str,
     src: &str,
     tokens: &[lexer::Spanned],
-    sloppy_goal: bool,
-    requests: &std::collections::HashSet<String>,
+    (sloppy_goal, requests): (bool, &std::collections::HashSet<String>),
     front: &Front,
+    deps: Option<&mut Vec<std::path::PathBuf>>,
     t: &mut PhaseTimer,
 ) -> Result<(torajs_core::ast::Ast, check::CheckArtifacts, Vec<String>), ExitCode> {
     let dialect = dialect_of(Some(std::path::Path::new(input)));
@@ -123,10 +133,15 @@ fn check_program(
     t.tick("parse");
     let base_dir = base_dir_for(input);
     let entry = (input != "-").then(|| std::path::Path::new(input));
-    modules::resolve_imports(&mut ast, &base_dir, entry, front.conditions).map_err(|e| {
-        eprintln!("import error: {e}");
-        ExitCode::from(1)
-    })?;
+    let files =
+        modules::resolve_imports(&mut ast, &base_dir, entry, front.conditions).map_err(|e| {
+            eprintln!("import error: {e}");
+            ExitCode::from(1)
+        })?;
+    if let Some(deps) = deps {
+        deps.clear();
+        deps.extend(files.into_iter().map(|(path, _)| path));
+    }
     t.tick("resolve_imports");
 
     // Raw-AST early-error gates + the pre-chain passes — see
