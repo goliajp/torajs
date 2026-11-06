@@ -39,6 +39,7 @@
 //! own meaning.
 
 use super::super::{Ast, Expr, ExprId, Stmt, foreign_ref_sites};
+use crate::modules::TestDecls;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -46,26 +47,34 @@ mod aliases;
 mod objects;
 mod recognize;
 mod self_hosted;
+mod test_mock;
 mod unread;
 
 use objects::Object;
 use recognize::{Target, declared, in_builtin, wrappers};
 
-/// `builtin_decls` names every declaration a built-in module landed.
+/// `builtin_decls` names every declaration a built-in module landed,
+/// `test_decls` those of `test` and its mock module.
 pub fn lower_builtin_wrapper_calls(
     ast: &mut Ast,
     builtin_exprs: &[Range<usize>],
     builtin_decls: &HashSet<String>,
+    test_decls: &TestDecls,
 ) {
     // a program that imports no built-in module skips the whole rewrite
     if builtin_exprs.is_empty() {
         return;
     }
-    lower_imported(ast, builtin_exprs, builtin_decls);
+    lower_imported(ast, builtin_exprs, builtin_decls, test_decls);
 }
 
 #[inline(never)]
-fn lower_imported(ast: &mut Ast, builtin_exprs: &[Range<usize>], builtin_decls: &HashSet<String>) {
+fn lower_imported(
+    ast: &mut Ast,
+    builtin_exprs: &[Range<usize>],
+    builtin_decls: &HashSet<String>,
+    test_decls: &TestDecls,
+) {
     let aliases = aliases::inline(ast, builtin_exprs);
     let lowered = lower_wrapper_calls(ast, builtin_exprs);
     if let Some(mut dropped) = lowered {
@@ -79,6 +88,10 @@ fn lower_imported(ast: &mut Ast, builtin_exprs: &[Range<usize>], builtin_decls: 
     aliases::drop_unread(ast, &aliases);
     if lowered.is_some() {
         self_hosted::route_self_hosted(ast);
+    }
+    // the mock module only `test` imports, when no code can reach it
+    if !test_decls.mock.is_empty() {
+        test_mock::drop_unreachable_mock(ast, builtin_exprs, test_decls);
     }
     // reachability reads the references every rewrite above left
     unread::drop_unreached(ast, builtin_exprs, builtin_decls);

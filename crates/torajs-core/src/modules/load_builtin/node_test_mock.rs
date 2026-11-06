@@ -1,6 +1,8 @@
 //! The source of the `internal/test_runner/mock` module, which only the
 //! `test` module imports: `mock.fn`, `mock.method`, `restoreAll` and
-//! `reset`, and the `mock` a mock function carries. A mock function is
+//! `reset`, the `mock` a mock function carries, and the reset of a
+//! test's mocks once it ends. A program that cannot read a tracker
+//! links none of it (`ast::lower_builtin_wrapper_calls`). A mock function is
 //! a method standing in for Node's proxy: its `name` and `length` are
 //! its original's, copied when it is made, and it is not a constructor.
 //! Not provided: `new` on a mock, `getter`, `setter`, `property`,
@@ -133,5 +135,10 @@ export class MockTracker {
     this.restoreAll();
     this.__mocks = [];
   }
+}
+
+// a test's context's mocks, once the test ends
+export function resetMocks(t: any): void {
+  if (t.mocks !== undefined) t.mocks.reset();
 }
 "#;

@@ -35,7 +35,7 @@ pub(super) const SRC: &str = r#"import {
   reportSummary as __report_summary,
   counts as __counts,
 } from "node:internal/test_runner/reporter";
-import { MockTracker as __MockTracker } from "node:internal/test_runner/mock";
+import { MockTracker as __MockTracker, resetMocks as __reset_mocks } from "node:internal/test_runner/mock";
 
 const __root: __TestNode = new __TestNode("<root>", undefined, true, undefined, undefined, null);
 // the suite whose body is running; a test or hook declared now is its
@@ -334,7 +334,7 @@ async function __run_test(t: __TestNode): Promise<void> {
       if (!t.threw) __fail(t, e);
     }
   }
-  if (t.mocks !== undefined) t.mocks.reset();
+  __reset_mocks(t);
 }
 
 function __cancel(t: __TestNode): void {
