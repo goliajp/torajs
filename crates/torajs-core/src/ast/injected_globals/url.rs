@@ -86,7 +86,6 @@ pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
         src = super::with_global_property(ast, &src, PARAMS);
         if constructs_from_non_literal(ast) {
             src.push_str(url_src::INIT_FN_SRC);
-            src.push_str(url_src::FROM_FN_SRC);
         }
     }
     if url {
@@ -94,13 +93,7 @@ pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
         let class = super::with_global_property(ast, &url_src::url_class(with_params), NAME);
         src.push_str(&class);
     }
-    let helpers = [
-        HREF_FN,
-        HREF_BOX,
-        url_init::INIT_FN,
-        url_init::FROM_FN,
-        url_init::FROM_OWN,
-    ];
+    let helpers = [HREF_FN, HREF_BOX, url_init::INIT_FN];
     let spelled = helpers.map(|n| ast.source_dunder_idents.contains(n));
     super::splice_in_front(ast, &src);
     for (name, spelled) in helpers.into_iter().zip(spelled) {

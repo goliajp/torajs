@@ -333,15 +333,17 @@ __torajs_url_params_inspect_install();
 /// ([`super::url_init`]): converts it as WebIDL converts the
 /// constructor's union of a sequence of pairs, a record and a string,
 /// and answers the string with the same list. Another
-/// `URLSearchParams` is a sequence like any other, read through its
-/// `@@iterator` whatever its `toString` answers. It reads no member of
-/// an `any` by a computed key: such a read links the dynamic dispatch
-/// of every class into the program, whether or not the helper is
-/// called. So a record's members come from
-/// `Object.entries`, and whether the object is a sequence is asked with
-/// `in` rather than by reading its `@@iterator`; an object whose
-/// `@@iterator` is present but undefined throws iterating rather than
-/// reading as a record. A symbol has no string conversion (§7.1.17), so
+/// `URLSearchParams` is a sequence like any other: the `for` reads its
+/// `@@iterator` once and its `toString` is never read. The helper
+/// reads no method of an `any` as a value (by a computed key, by a
+/// method's name, through a prototype or by `call`): such a read links
+/// the dynamic dispatch of every class into the program, one more
+/// 16 KB page whether or not the helper is called. So a record's
+/// members come from `Object.entries`, and whether the object is a
+/// sequence is asked with `in` rather than by reading its
+/// `@@iterator`; an object whose `@@iterator` is present but undefined
+/// throws iterating rather than reading as a record, and a proxy's
+/// `has` trap runs for the `in`. A symbol has no string conversion (§7.1.17), so
 /// one as the init, a member value, a pair element or an enumerable
 /// own key throws.
 pub(super) const INIT_FN_SRC: &str = r#"
@@ -407,35 +409,5 @@ function __URLSearchParams_init(init: any): string {
     out += __torajs_url_form_encode(values[i]);
   }
   return out;
-}
-"#;
-
-/// What another `URLSearchParams` handed to the constructor reads as
-/// ([`super::url_init`]): its `toString()` while what the instance
-/// resolves `@@iterator` and `toString` to are still the class's own
-/// methods, which then answer the same list; otherwise the helper
-/// iterates it. The class's own methods are read off a fresh instance
-/// as the class is defined, before any of the program runs, so a later
-/// write to the prototype or to an instance, a reparented instance or
-/// a subclass's override, however it is spelled, is told apart when
-/// the argument is read. They are kept in an instance of a class of
-/// their own: a global whose type is `any` is not visible to a
-/// function's body. The function binds no local, whose name would
-/// count as a read of a program's top-level binding of that name.
-pub(super) const FROM_FN_SRC: &str = r#"
-class __URLSearchParamsOwn {
-  iter: any;
-  str: any;
-  constructor(o: any) {
-    this.iter = o[Symbol.iterator];
-    this.str = o.toString;
-  }
-}
-const __URLSearchParams_own = new __URLSearchParamsOwn(new URLSearchParams());
-function __URLSearchParams_from(p: URLSearchParams): string {
-  return (p as any)[Symbol.iterator] === __URLSearchParams_own.iter &&
-    (p as any).toString === __URLSearchParams_own.str
-    ? p.toString()
-    : __URLSearchParams_init(p);
 }
 "#;

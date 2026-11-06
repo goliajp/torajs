@@ -8,10 +8,6 @@
 //! back unchanged. Where the type alone tells the list, it is read
 //! without the dynamic lane:
 //!
-//! - another `URLSearchParams` `p` becomes `__URLSearchParams_from(p)`,
-//!   which answers `p.toString()` while the instance resolves
-//!   `@@iterator` and `toString` to the class's own methods, and hands
-//!   it to the helper otherwise ([`super::url_src::FROM_FN_SRC`]);
 //! - a `string[][]` becomes the pairs kernel's answer, which raises
 //!   the interface's `TypeError` for an element that is not a pair;
 //! - an object literal whose members are all strings, written in the
@@ -21,11 +17,26 @@
 //! Any other argument (a variable holding an object, whose value may
 //! have members its type does not name and enumerates them in its own
 //! order; a literal whose members enumerate in another order than they
-//! evaluate; an `any` or a union) is handed as `any` to the helper
+//! evaluate; another `URLSearchParams`, whose list is what its
+//! `@@iterator` yields, read once, never what its `toString` answers;
+//! an `any` or a union) is handed as `any` to the helper
 //! ([`super::url_src::INIT_FN_SRC`]), which converts it as WebIDL
 //! converts the constructor's union. The injection declares the helper
 //! for a program with an `init` that is not a string literal, before
 //! any type is known; a program that never calls it does not link it.
+//!
+//! Another `URLSearchParams` goes to the helper although its type is
+//! known: the type names the class, not the method its `@@iterator`
+//! resolves to when it is read, which WebIDL reads off the instance
+//! (GetMethod) and a write anywhere in the program may have replaced,
+//! on the instance, on the prototype or as a getter, under a key
+//! computed at run time. Neither typed reading is that read: the
+//! class's own `toString` is a different method, and a typed `for…of`
+//! over a class instance calls the class's own `@@iterator` body,
+//! standing down only for a re-parenting program or a subclass
+//! override. A typed form is right once the typed `for…of` reads the
+//! instance's `@@iterator`; the argument expression keeps its class
+//! type in the checker either way.
 
 use std::collections::HashMap;
 
@@ -36,7 +47,6 @@ use crate::ssa_lower_call_class_synth::url as kernels;
 /// How an argument is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Init {
-    Params,
     Pairs,
     Record,
     /// Through the helper, as `any`.
@@ -45,18 +55,12 @@ pub(crate) enum Init {
 
 /// The helper a dynamic `init` is handed to.
 pub(super) const INIT_FN: &str = "__URLSearchParams_init";
-/// The function another `URLSearchParams` is handed to.
-pub(super) const FROM_FN: &str = "__URLSearchParams_from";
-/// The class's own `@@iterator` and `toString`, which [`FROM_FN`]
-/// compares an instance's against.
-pub(super) const FROM_OWN: &str = "__URLSearchParams_own";
 
 /// How the argument `arg`, of type `ty`, is read; `None` when the
 /// program has no helper (its constructor calls all take a string
 /// literal, so no other argument reaches here).
 pub(super) fn form(ast: &Ast, arg: ExprId, ty: &Type) -> Option<Init> {
     match ty {
-        Type::ClassRef(c) if c == super::url::PARAMS && helper(ast) => Some(Init::Params),
         Type::Array(inner) if matches!(&**inner, Type::Array(s) if **s == Type::String) => {
             Some(Init::Pairs)
         }
@@ -124,13 +128,6 @@ pub(super) fn rewrite(
     types: &mut HashMap<ExprId, Type>,
 ) -> ExprId {
     match init {
-        Init::Params => {
-            let callee = ast.add_expr(Expr::Ident(FROM_FN.to_string()));
-            let params = Type::ClassRef(super::url::PARAMS.to_string());
-            types.insert(callee, Type::Function(vec![params], Box::new(Type::String)));
-            let args = vec![arg];
-            typed(ast, types, Expr::Call { callee, args })
-        }
         Init::Pairs => kernel_call(ast, types, kernels::FORM_PAIRS, arg),
         Init::Dynamic => {
             let ty_ann = "any".to_string();
