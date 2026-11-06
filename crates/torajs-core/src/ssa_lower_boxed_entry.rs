@@ -1,10 +1,8 @@
-//! Any-method-call RFC 20260704 C3a-2 — boxed dual-entry synthesis.
-//!
-//! For every lifted closure body fn the module carries, synthesize a
-//! `__boxed_<name>(env, argv: *const AnyValue, argc) -> AnyValue`
-//! adapter (the V8 JSFunction code-entry analogue): unbox each
-//! argument slot per the body's static parameter type, call the body
-//! directly (known FuncId — zero indirection), box the native return.
+//! Boxed dual-entry synthesis. For every lifted closure body fn the
+//! module carries, synthesize a `__boxed_<name>(env, argv: *const
+//! AnyValue, argc) -> AnyValue` adapter (the V8 JSFunction code-entry
+//! analogue): unbox each argument slot per the body's static parameter
+//! type, call the body directly (known FuncId), box the native return.
 //! The closure construction site stores the adapter's address at
 //! `CLOSURE_BOXED_ENTRY_OFF` so any-world dynamic call sites
 //! (`o.f(x)` through a dynobj, Array HO callbacks) dispatch through
@@ -129,7 +127,8 @@ pub(crate) fn synthesize_boxed_entries(
     if targets.is_empty() {
         return (entries, rerouted);
     }
-    let ids = declare_coerce_intrinsics(module, fn_table);
+    let heap_slots = targets.iter().any(|t| any_heap_slot(&t.user_tys));
+    let ids = declare_coerce_intrinsics(module, fn_table, heap_slots);
     let proto_keys = crate::ssa_lower_checked_cast::plan::ProtoKeyCache::default();
     let tables = crate::ssa_lower_checked_cast::plan::PlanTables {
         ast,
@@ -219,7 +218,7 @@ mod probe;
 use build::build_boxed_entry;
 pub(crate) use build_reroute::twin_adapter_of;
 use build_reroute::{TwinReroute, is_twin_name};
-use fit_tag::{SlotTest, lossy_slot};
+use fit_tag::{SlotTest, any_heap_slot, lossy_slot};
 mod relay;
 mod targets;
 use targets::{TargetTables, collect_boxed_targets};

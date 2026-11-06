@@ -102,12 +102,12 @@ fn level(elem: Type, arr_layouts: &crate::ssa::ArrLayouts, depth: u32) -> u64 {
 /// A slot an argument cannot cross without loss: a `number` /
 /// `boolean` slot (or an integer one) handed a value of another kind,
 /// which ToNumber / ToBoolean would turn into one nobody passed; a
-/// string or array slot (with no literal default to substitute) that
-/// cannot hold `null` / `undefined` / another kind of value; or a
-/// struct-shaped layout (`fit`) the argument may not have; or a
-/// fn-typed slot, which no argument crosses. A rest slot
-/// asks the same of every argument it collects, which an `any[]` rest
-/// takes as they are.
+/// string, array or one-heap-family slot ([`heap_tag`]) with no
+/// literal default to substitute, which cannot hold `null` /
+/// `undefined` / another kind of value; or a struct-shaped layout
+/// (`fit`) the argument may not have; or a fn-typed slot, which no
+/// argument crosses. A rest slot asks the same of every argument it
+/// collects, which an `any[]` rest takes as they are.
 pub(super) fn lossy_slot(
     ty: Type,
     dflt: Option<&super::DfltLit>,
@@ -118,6 +118,7 @@ pub(super) fn lossy_slot(
         || matches!(ty, Type::FnSig(_) | Type::Closure(_))
         || dflt.is_none()
             && (test.fit.is_some()
+                || heap_tag(ty).is_some()
                 || match ty {
                     Type::Str => true,
                     Type::Arr(_) => !rest || test.shape != Some(0),
@@ -132,6 +133,33 @@ pub(super) fn lossy_slot(
 /// holds it to.
 pub fn arg_slot_lossy(ty: Type, arr_layouts: &crate::ssa::ArrLayouts, rest: bool) -> bool {
     lossy_slot(ty, None, slot_test(ty, arr_layouts, &|_| 0, false), rest)
+}
+
+/// Does one of `tys` hold one heap family ([`heap_tag`])?
+pub(super) fn any_heap_slot(tys: &[Type]) -> bool {
+    tys.iter().any(|&t| heap_tag(t).is_some())
+}
+
+/// The header tag every value of a slot holding one heap family
+/// carries: the slot's unbox reads the cell as that family, so any
+/// other argument, `undefined` among them, is the twin's to bind.
+pub(super) fn heap_tag(ty: Type) -> Option<torajs_abi::Tag> {
+    use torajs_abi::Tag as T;
+    Some(match ty {
+        Type::RegExp => T::RegExp,
+        Type::Date => T::Date,
+        Type::Symbol => T::Symbol,
+        Type::Promise => T::Promise,
+        Type::BigInt => T::BigInt,
+        Type::WeakRef => T::WeakRef,
+        Type::WeakMap => T::WeakMap,
+        Type::WeakSet => T::WeakSet,
+        Type::Map => T::Map,
+        Type::Set => T::Set,
+        Type::MapIter => T::MapIter,
+        Type::ArrIter => T::ArrIter,
+        _ => return None,
+    })
 }
 
 /// The `AnySlotTag`s a scalar slot binds as they are, as a bit set

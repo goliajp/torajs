@@ -1,10 +1,5 @@
-//! Per-argv-slot unbox + the post-call temp releases of the boxed
-//! dual-entry adapter — split out of the parent when the S2.36
-//! struct-param coercion arm pushed `build_boxed_entry` past the
-//! 200-line fn cap with the file itself two lines under 500 (the
-//! recorded watch's split). A child module reaches the parent's
-//! private items, so `BoxedEntryIntrinsics` stays private with no
-//! visibility churn. Bodies verbatim.
+//! Per-argv-slot unbox and the post-call temp releases of the boxed
+//! dual-entry adapter.
 
 use super::BoxedEntryIntrinsics;
 use super::fit_tag::SlotTest;
@@ -21,7 +16,7 @@ pub(super) struct BoxedCoerceIds {
     /// Single-value ToString for a `string` slot; `undefined` keeps the
     /// Str undefined sentinel (a param, not a ToString site).
     pub(super) anyv_to_str: FuncId,
-    /// S2.36 — the struct-param coercion kernel.
+    /// The struct-param coercion kernel.
     pub(super) arg_to_struct: FuncId,
     /// `__torajs_anyv_struct_fits(v, class_tag, kin) -> i64` — the mono
     /// adapter's struct-slot test ahead of its unboxes
@@ -32,6 +27,10 @@ pub(super) struct BoxedCoerceIds {
     pub(super) arr_fits: FuncId,
     /// `__torajs_anyv_str_fits(v) -> i64` — a string slot's test.
     pub(super) str_fits: FuncId,
+    /// `__torajs_anyv_cell_fits(v, tag) -> i64` — the test of a slot of
+    /// one heap family (`fit_tag::heap_tag`), declared only for a
+    /// program with such a slot.
+    pub(super) cell_fits: Option<FuncId>,
     /// `__torajs_anyv_arr_cell(v, shape) -> i64` — an array slot's
     /// test when its elements are not struct-shaped.
     pub(super) arr_cell: FuncId,
@@ -40,13 +39,12 @@ pub(super) struct BoxedCoerceIds {
     pub(super) rest_fits: FuncId,
     /// The release of a coerced struct argument.
     pub(super) anyv_rc_dec: FuncId,
-    /// 刀 2 (RFC 20260815-fn-value-rest-spread) — the typed-rest
-    /// conversion kernel.
+    /// The typed-rest conversion kernel.
     pub(super) arr_any_to_typed: FuncId,
     /// The twin adapter call of a receiver-polymorphic twin.
     pub(super) invoke_recv_first: FuncId,
-    /// The object cast of a class-typed parameter
-    /// (`build_cast`), and the pending-throw test after it.
+    /// The object cast of a class-typed parameter (`build_cast`), and
+    /// the pending-throw test after it.
     pub(super) cast_obj: FuncId,
     /// The entries for a plan with an optional member or a class's
     /// prototype-chain keys: declared only in a program that may have
@@ -58,6 +56,7 @@ pub(super) struct BoxedCoerceIds {
 pub(super) fn declare_coerce_intrinsics(
     module: &mut ssa::Module,
     fn_table: &mut crate::ssa::id_hash::HashMap<String, FuncId>,
+    heap_slots: bool,
 ) -> BoxedCoerceIds {
     use Type::{Any, I64, Ptr};
     let cast_obj_entries = crate::ssa_lower_intrinsics_any_cast::ObjCastEntries::find(fn_table);
@@ -70,6 +69,7 @@ pub(super) fn declare_coerce_intrinsics(
         struct_fits: d("__torajs_anyv_struct_fits", &[Any, I64, I64], I64),
         arr_fits: d("__torajs_anyv_arr_fits", &[Any, I64, I64, I64], I64),
         str_fits: d("__torajs_anyv_str_fits", &[Any], I64),
+        cell_fits: heap_slots.then(|| d("__torajs_anyv_cell_fits", &[Any, I64], I64)),
         arr_cell: d("__torajs_anyv_arr_cell", &[Any, I64], I64),
         rest_fits: d("__torajs_anyv_rest_fits", &[Ptr, I64, I64, I64], I64),
         anyv_rc_dec: d("__torajs_anyv_rc_dec", &[Any], Type::Void),
@@ -89,8 +89,8 @@ pub(super) fn declare_coerce_intrinsics(
 /// param the run-time test of its argument.
 pub(super) struct BoxedCoerceIntrinsics<'a> {
     pub(super) ids: BoxedCoerceIds,
-    /// S2.39 — `__torajs_anyv_or_default(v, tag, bits)`: the
-    /// literal-default substitution kernel.
+    /// `__torajs_anyv_or_default(v, tag, bits)`: the literal-default
+    /// substitution kernel.
     pub(super) anyv_or_default: FuncId,
     pub(super) slots: &'a [SlotTest],
     /// The last user slot is a rest parameter.
@@ -104,9 +104,8 @@ pub(super) struct BoxedCoerceIntrinsics<'a> {
     /// 1 on the path that reaches the unboxes); `None` for every
     /// other slot. Such a slot passes the cell through as it is.
     pub(super) fit: Vec<Option<ssa::ValueId>>,
-    /// Per user slot, the cast of a class-typed
-    /// parameter (`build_cast`); such a slot that did not fit is cast
-    /// rather than coerced.
+    /// Per user slot, the cast of a class-typed parameter
+    /// (`build_cast`); such a slot that did not fit is cast, not coerced.
     pub(super) casts: Vec<Option<super::build_cast::ParamCast>>,
 }
 
