@@ -113,6 +113,19 @@ pub const fn movzx8_rm(dst: Gpr, m: Mem) -> Insn {
     rm(op(false, &[0x0F, 0xB6]), dst, m)
 }
 
+/// `movzx dst32, src8`, zero-extending to all 64 bits of `dst`.
+/// `0F B6 /r` MOVZX r32, r/m8; `REX + 0F B6 /r` for a source of spl /
+/// bpl / sil / dil.
+pub const fn movzx8_rr(dst: Gpr, src: Gpr) -> Insn {
+    let op = Op {
+        prefix: 0,
+        w: false,
+        byte_rex: src.byte_needs_rex(),
+        opcode: &[0x0F, 0xB6],
+    };
+    rr(op, dst, src)
+}
+
 /// `movzx dst32, word [m]`, zero-extending to all 64 bits of `dst`.
 /// `0F B7 /r` MOVZX r32, r/m16.
 pub const fn movzx16_rm(dst: Gpr, m: Mem) -> Insn {
@@ -284,6 +297,11 @@ mod tests {
             movzx16_rm(Rdx, Mem::base_disp(Rsp, 4)).as_bytes(),
             [0x0F, 0xB7, 0x54, 0x24, 0x04]
         );
+        assert_eq!(movzx8_rr(Rax, Rcx).as_bytes(), [0x0F, 0xB6, 0xC1]);
+        assert_eq!(movzx8_rr(Rsi, Rsi).as_bytes(), [0x40, 0x0F, 0xB6, 0xF6]);
+        assert_eq!(movzx8_rr(Rdi, Rax).as_bytes(), [0x0F, 0xB6, 0xF8]);
+        assert_eq!(movzx8_rr(R10, R10).as_bytes(), [0x45, 0x0F, 0xB6, 0xD2]);
+        assert_eq!(movzx8_rr(R8, Rdi).as_bytes(), [0x44, 0x0F, 0xB6, 0xC7]);
         assert_eq!(movsxd_rr(Rax, Rcx).as_bytes(), [0x48, 0x63, 0xC1]);
         assert_eq!(movsxd_rr(R8, R15).as_bytes(), [0x4D, 0x63, 0xC7]);
         assert_eq!(

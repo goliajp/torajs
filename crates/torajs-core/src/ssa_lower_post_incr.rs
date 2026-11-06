@@ -48,6 +48,7 @@ use crate::ssa_lower_post_incr_len::incr_op_one;
 use ident::lower_ident;
 use index::lower_index;
 
+mod bigint;
 mod ident;
 mod index;
 

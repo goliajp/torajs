@@ -70,6 +70,16 @@ pub const fn ret() -> Insn {
     one(0xC3)
 }
 
+/// `ret n`: returns, then releases `n` more bytes of the stack, the
+/// arguments a callee-pops convention leaves to the callee. `C2 iw`
+/// RET imm16.
+pub const fn ret_imm16(n: u16) -> Insn {
+    let [lo, hi] = n.to_le_bytes();
+    let mut b = Builder::new();
+    b.bytes(&[0xC2, lo, hi]);
+    b.finish()
+}
+
 const fn plus_r(opcode: u8, g: Gpr) -> Insn {
     let mut b = Builder::new();
     b.rex(false, false, false, g.ext(), false);
@@ -195,6 +205,8 @@ mod tests {
         assert_eq!(call_r(Rcx).as_bytes(), [0xFF, 0xD1]);
         assert_eq!(call_r(R11).as_bytes(), [0x41, 0xFF, 0xD3]);
         assert_eq!(ret().as_bytes(), [0xC3]);
+        assert_eq!(ret_imm16(16).as_bytes(), [0xC2, 0x10, 0x00]);
+        assert_eq!(ret_imm16(0x1230).as_bytes(), [0xC2, 0x30, 0x12]);
     }
 
     #[test]

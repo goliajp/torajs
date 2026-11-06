@@ -75,7 +75,8 @@ pub(super) fn emit_plain(
         }
         InstKind::Call(func_id, args) => {
             let param_types = facts.fn_sigs.get(func_id.0 as usize);
-            emit_call(bytes, relocs, inst, *func_id, args, alloc, param_types)
+            let callee = (param_types, facts.pops(*func_id));
+            emit_call(bytes, relocs, inst, *func_id, args, alloc, callee)
         }
         InstKind::CallIndirect(sig_id, fn_ptr, args) => {
             emit_call_indirect(bytes, inst, *sig_id, fn_ptr, args, alloc)

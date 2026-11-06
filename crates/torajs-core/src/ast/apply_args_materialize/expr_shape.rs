@@ -111,12 +111,10 @@ pub(super) fn reads_arguments(ast: &Ast, d: ExprId) -> bool {
 /// the one FnDecl shape whose call-site pad is unsound (§9.2 wants
 /// the reference bound in the CALLEE's params environment; pasting it
 /// at the call site read the caller's scope: `unknown identifier` +
-/// runtime ReferenceError, the L3b ④ recon shape). Self/later bare
-/// reads were already rewritten to throw IIFEs by
-/// `desugar_dflt_param_tdz` (they carry no param reference and stay
-/// on the pad); compound self/later reads are NOT prior refs and stay
-/// out too — converting one would put the read ahead of its own
-/// `let`, trading a runtime TDZ for a checker reject. Only walks the
+/// runtime ReferenceError, the L3b ④ recon shape). Self/later
+/// references outside a closure were already rewritten to throw IIFEs
+/// by `desugar_dflt_param_tdz` (they carry no param reference and stay
+/// on the pad). Only walks the
 /// shapes [`body_safe_default`] admits; an ArrowFn references a
 /// prior param through its FREE-VAR set (the capture, not a direct
 /// read).

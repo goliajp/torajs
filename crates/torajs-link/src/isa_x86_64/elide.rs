@@ -4,7 +4,7 @@
 //! the caller's own code, written as is).
 
 use torajs_codegen::CompiledFunction;
-use torajs_codegen::reloc::RelocKind;
+use torajs_codegen::reloc::{CallTarget, RelocKind};
 use torajs_x86::{Gpr, mov32_ri, nop};
 
 use crate::dead_strip_elide::{CallReplacement, SiteShape};
@@ -74,8 +74,29 @@ fn patch_call(
         CallReplacement::ZeroResult32 => mov32_ri(Gpr::Rax, 0),
     };
     f.bytes[at..at + 5].copy_from_slice(with.as_bytes());
-    f.relocs.remove(idx);
+    let user_fn = matches!(
+        f.relocs.remove(idx).kind,
+        RelocKind::CallSite {
+            target: CallTarget::Func(_)
+        }
+    );
+    if user_fn && let Some(len) = gives_back(&f.bytes[at + 5..]) {
+        f.bytes[at + 5..at + 5 + len].copy_from_slice(nop(len).as_bytes());
+    }
     Ok(())
+}
+
+/// The length of the `sub rsp, imm` that `code` starts with, if it
+/// does: after a call to a function that releases its own stack
+/// arguments, it gives the caller's frame its outgoing area back, and
+/// goes when the call does. Nothing else follows a call with it.
+fn gives_back(code: &[u8]) -> Option<usize> {
+    // REX.W 83 /5 ib and REX.W 81 /5 id with r/m rsp: SUB r/m64, imm
+    match code {
+        [0x48, 0x83, 0xEC, ..] => Some(4).filter(|&n| code.len() >= n),
+        [0x48, 0x81, 0xEC, ..] => Some(7).filter(|&n| code.len() >= n),
+        _ => None,
+    }
 }
 
 /// The 7-byte `lea r64, [rip + disp32]` whose field is at `field`
@@ -153,6 +174,38 @@ mod tests {
         // mov eax, 0x0
         assert_eq!(f.bytes, [0x55, 0xb8, 0x00, 0x00, 0x00, 0x00, 0x5d]);
         assert!(f.relocs.is_empty());
+    }
+
+    #[test]
+    fn the_area_given_back_after_a_call_goes_with_it() {
+        // push rbp; call rel32; sub rsp, 0x10; pop rbp
+        let code = [
+            0x55, 0xe8, 0xfc, 0xff, 0xff, 0xff, 0x48, 0x83, 0xec, 0x10, 0x5d,
+        ];
+        let user = RelocKind::CallSite {
+            target: CallTarget::Func(torajs_core::ssa::FuncId(1)),
+        };
+        let mut f = func(&code, 2, user);
+        patch_x86_64(&mut f, &call_site(CallReplacement::Nop)).unwrap();
+        // nop DWORD PTR [rax+rax*1+0x0]; nop DWORD PTR [rax+0x0]
+        let want = [
+            0x55, 0x0f, 0x1f, 0x44, 0x00, 0x00, 0x0f, 0x1f, 0x40, 0x00, 0x5d,
+        ];
+        assert_eq!(f.bytes, want);
+        // sub rsp, 0x100
+        let code = [
+            0xe8, 0xfc, 0xff, 0xff, 0xff, 0x48, 0x81, 0xec, 0x00, 0x01, 0x00, 0x00,
+        ];
+        let user = RelocKind::CallSite {
+            target: CallTarget::Func(torajs_core::ssa::FuncId(1)),
+        };
+        let mut f = func(&code, 1, user);
+        let shape = SiteShape::Call {
+            byte_offset: 1,
+            replacement: CallReplacement::Nop,
+        };
+        patch_x86_64(&mut f, &shape).unwrap();
+        assert_eq!(f.bytes[5..], nop(7).as_bytes()[..]);
     }
 
     #[test]

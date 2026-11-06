@@ -34,3 +34,51 @@ fn a_value_that_fits_the_asserted_type_is_written() {
     accepted("const o: { v: any } = { v: 1 };\n(o.v as number) = 3;\nconsole.log(o.v);\n");
     accepted("let k = 1;\n(k as any) = \"s\";\nconsole.log(k);\n");
 }
+
+#[test]
+fn an_update_through_an_assertion_steps_a_mutable_binding() {
+    accepted("let k: string = \"5\";\n(k as any)++;\nconsole.log(k);\n");
+    accepted("let k = \"5\";\n--(k as any);\nconsole.log(k);\n");
+    accepted("let k: string = \"5\";\n(k as unknown as number)++;\nconsole.log(k);\n");
+    accepted("let o = { a: 1 };\n(o as any)++;\nconsole.log(o);\n");
+    accepted("let g: string = \"5\";\nfunction f(): void { (g as any)++; }\nf();\n");
+    accepted("let b: bigint = 1n;\n(b as any)++;\nconsole.log(b);\n");
+}
+
+#[test]
+fn an_update_without_a_lane_stays_refused() {
+    let refused = |src: &str| {
+        let e = check_src(src).expect_err(src);
+        assert!(
+            e.contains("post-increment requires a number target"),
+            "{e}\n{src}"
+        );
+    };
+    refused("let k: string = \"5\";\n(k as unknown)++;\nconsole.log(k);\n");
+    refused("let k: string = \"5\";\n(k as string)++;\nconsole.log(k);\n");
+    refused("function f(k: string): void { (k as any)++; }\nf(\"1\");\n");
+    refused("const o: { s: string } = { s: \"1\" };\n(o.s as any)++;\nconsole.log(o.s);\n");
+    // annotations the widen marks but leaves holding their own type
+    refused("let xs: number[] = [1];\n(xs as any)++;\nconsole.log(xs);\n");
+    refused("let m: Map<string, number> = new Map();\n(m as any)++;\nconsole.log(m);\n");
+    refused("let s: string | null = \"3\";\n(s as any)++;\nconsole.log(s);\n");
+}
+
+#[test]
+fn an_update_through_an_assertion_reaches_a_union_and_an_outer_binding() {
+    accepted("let k: string | number = \"5\";\n(k as any)++;\nconsole.log(k);\n");
+    accepted("let o: { a: number } | null = { a: 1 };\n(o as any)++;\nconsole.log(o);\n");
+    accepted(concat!(
+        "function outer(): void {\n  let s: string = \"1\";\n",
+        "  function inner(): void { (s as any)++; }\n  inner();\n  console.log(s);\n}\nouter();\n",
+    ));
+}
+
+#[test]
+fn an_update_through_a_view_tsc_refuses_as_a_conversion_is_accepted() {
+    // tsc refuses `k as number` for a `string` `k` (2352: neither type
+    // overlaps the other enough); the parser keeps only the outermost
+    // asserted type, so this is accepted as `(k as unknown as number)++`
+    // is, and steps `k` to 6
+    accepted("let k: string = \"5\";\n(k as number)++;\nconsole.log(k);\n");
+}

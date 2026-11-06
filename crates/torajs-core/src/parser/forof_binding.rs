@@ -44,7 +44,7 @@ impl<'a> Parser<'a> {
         // evaluated and the PutValue on a non-reference throws a
         // ReferenceError (test262 callexpression-as-for-{in,of}-lhs
         // — the call runs, its result's valueOf never does); anything
-        // else is not a valid assignment target and the for-of
+        // else, an optional chain too, is no valid target and the for-of
         // attempt is surrendered.
         let ident_head = matches!(self.peek(), Token::Ident(_))
             && matches!(
@@ -78,10 +78,10 @@ impl<'a> Parser<'a> {
             let id = self.mint_desugar_id();
             return match self.ast.get_expr(lhs) {
                 Expr::Ident(n) => Some((None, format!("__forvar_{id}"), Some(n.clone()), None)),
-                Expr::Member { .. } | Expr::Index { .. } => {
+                Expr::Member { .. } | Expr::Index { .. } if !self.in_optional_chain(lhs) => {
                     Some((None, format!("__forvar_{id}"), None, Some(lhs)))
                 }
-                Expr::Call { .. } if !self.strict_here() => {
+                Expr::Call { .. } if !self.strict_here() && !self.in_optional_chain(lhs) => {
                     Some((None, format!("__forvar_{id}"), None, Some(lhs)))
                 }
                 _ => {

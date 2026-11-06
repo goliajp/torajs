@@ -19,7 +19,7 @@ use crate::nanbox::{AnyValue, VALUE_UNDEFINED, as_void_ptr, box_bool};
 
 unsafe extern "C" {
     fn __torajs_regex_get_source(re: *const c_void) -> *mut c_void;
-    fn __torajs_regex_has_flag(re: *const c_void, bit: i64) -> i64;
+    fn __torajs_regex_has_flag(re: *const c_void, bit: i64) -> bool;
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
 }
 
@@ -114,7 +114,7 @@ pub unsafe fn regexp_accessor_call(recv: AnyValue, mid: i64) -> Option<AnyValue>
         });
     }
     Some(match bit {
-        Some(b) => box_bool(unsafe { __torajs_regex_has_flag(ptr, b) } != 0),
+        Some(b) => box_bool(unsafe { __torajs_regex_has_flag(ptr, b) }),
         None => unsafe {
             crate::nanbox_encode::__torajs_anyv_box_pointer(__torajs_regex_get_source(ptr))
         },

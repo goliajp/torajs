@@ -296,7 +296,7 @@ impl Walker<'_> {
                 self.walk_expr(*then_branch);
                 self.walk_expr(*else_branch);
             }
-            Expr::PostIncr { target, .. } => self.walk_expr(*target),
+            Expr::PostIncr { target, .. } => self.walk_update(id, *target),
         }
     }
 

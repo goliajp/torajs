@@ -143,7 +143,9 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
             };
             build::<Elf64, Arm64>(elf, input, out, &front, at)
         }
-        (Isa::X86_64, Format::Elf64) if crate::runtime_image::CARRIES_ELF64 => {
+        (Isa::X86_64, Format::Elf64)
+            if crate::runtime_image::CARRIES_ELF64 && crate::runtime_image::CARRIES_X86_64 =>
+        {
             let elf = Elf64 {
                 machine: ElfMachine::X86_64,
             };

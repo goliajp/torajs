@@ -5,9 +5,10 @@
 //!
 //! Around the call, every value the allocator keeps in a caller-saved
 //! register across it is stored to its slot and reloaded after; the
-//! result comes back in rax or xmm0, taken as the whole register. A C
-//! callee returning a 32-bit or narrower integer leaves the bits of
-//! rax above it unspecified. rsp is 16-byte aligned at the
+//! result comes back in rax or xmm0. A callee returning a bool or a
+//! 32-bit integer leaves the bits of rax above it unspecified (§3.2.3),
+//! so a bool is widened from al and an I32 from eax, zero-extended as
+//! an I32 load leaves it. rsp is 16-byte aligned at the
 //! `call`: the frame of a function that calls is never trivial, and
 //! its size is a multiple of 16 (frame.rs).
 //!
@@ -17,7 +18,9 @@
 //! reads: no callee here is variadic.
 
 use torajs_core::ssa::{BinOp, Function, Inst, InstKind, Operand, Type, ValueId};
-use torajs_x86::{Gpr as X, call_r, call_rel32, mov_mr, mov_rm, movsd_mx, movsd_xm};
+use torajs_x86::{
+    Gpr as X, call_r, call_rel32, mov_mr, mov_rm, mov32_rr, movsd_mx, movsd_xm, movzx8_rr,
+};
 
 use super::X86_64;
 use super::call_args;
@@ -38,13 +41,14 @@ const TARGET: X = gpr(X86_64::RESERVED_OP_SCRATCH[3]);
 
 /// Emits `inst`, a call at slot `site`; `false`, with nothing
 /// written, when it is not covered. `fn_sigs` are the parameter types
-/// of the module's functions.
+/// of the module's functions, `pops` the stack slots each releases
+/// itself (pop.rs; empty when none does).
 pub(super) fn emit(
     (code, relocs): (&mut Vec<u8>, &mut Vec<Reloc>),
     func: &Function,
     inst: &Inst,
     alloc: &Assignment,
-    fn_sigs: &crate::compile::ParamTypes,
+    (fn_sigs, pops): (&crate::compile::ParamTypes, &[u32]),
     site: u32,
 ) -> bool {
     let args: &[Operand] = match &inst.kind {
@@ -80,19 +84,22 @@ pub(super) fn emit(
     match &inst.kind {
         InstKind::Call(f, args) => {
             let param_types = fn_sigs.get(f.0 as usize);
-            call_args::pass(code, args, alloc, param_types);
-            call_to(code, relocs, CallTarget::Func(*f));
+            call_args::pass(code, (args, 0), alloc, param_types);
+            match pops.get(f.0 as usize).copied().unwrap_or(0) {
+                0 => call_to(code, relocs, CallTarget::Func(*f)),
+                n => super::pop::call_to(code, relocs, (*f, n)),
+            }
         }
         InstKind::CallIndirect(_, target, args) => indirect(code, target, args, alloc),
         InstKind::BinOp(_, a, b) => {
             let args = [*a, *b];
-            call_args::pass(code, &args, alloc, Some(&[Type::F64, Type::F64]));
+            call_args::pass(code, (&args, 0), alloc, Some(&[Type::F64, Type::F64]));
             call_to(code, relocs, CallTarget::Extern(FMOD_SYM.into()));
         }
         _ => unreachable!("matched above"),
     }
     if let Some(r) = inst.result {
-        take_result(code, r, alloc);
+        take_result(code, r, func.value_type(r), alloc);
     }
     reload_saves(code, &saves);
     true
@@ -122,7 +129,17 @@ pub(super) fn reload_saves(code: &mut Vec<u8>, saves: &[(Reg, u32)]) {
 
 /// `call rel32` to `target`, recorded at its rel32 field.
 pub(super) fn call_to(code: &mut Vec<u8>, relocs: &mut Vec<Reloc>, target: CallTarget) {
-    let insn = call_rel32();
+    rel32_to(code, relocs, call_rel32(), target);
+}
+
+/// `insn`, a `call` or `jmp` with a rel32 field, to `target`, recorded
+/// at that field.
+pub(super) fn rel32_to(
+    code: &mut Vec<u8>,
+    relocs: &mut Vec<Reloc>,
+    insn: torajs_x86::Insn,
+    target: CallTarget,
+) {
     let field = code.len() + usize::from(insn.rel32_at().expect("a rel32 field"));
     relocs.push(Reloc {
         byte_offset: u32::try_from(field).expect("a body below 4 GiB"),
@@ -146,27 +163,38 @@ fn indirect(code: &mut Vec<u8>, target: &Operand, args: &[Operand], alloc: &Assi
     let reg = match home {
         Some(g) if X86_64::ARG.contains(&g) => {
             put(code, torajs_x86::mov_rr(TARGET, gpr(g)));
-            call_args::pass(code, args, alloc, None);
+            call_args::pass(code, (args, 0), alloc, None);
             TARGET
         }
         Some(g) => {
-            call_args::pass(code, args, alloc, None);
+            call_args::pass(code, (args, 0), alloc, None);
             gpr(g)
         }
         None => {
-            call_args::pass(code, args, alloc, None);
+            call_args::pass(code, (args, 0), alloc, None);
             gpr_in(code, target, TARGET, alloc)
         }
     };
     put(code, call_r(reg));
 }
 
-/// The result from rax or xmm0 to its home.
-fn take_result(code: &mut Vec<u8>, r: ValueId, alloc: &Assignment) {
+/// The result from rax or xmm0 to its home, a bool or an I32 widened
+/// on the way.
+fn take_result(code: &mut Vec<u8>, r: ValueId, ty: Type, alloc: &Assignment) {
     let (ret, fp_ret) = (gpr(X86_64::RET), xmm(X86_64::FP_RET));
+    let widen = |code: &mut Vec<u8>, dst: X| match ty {
+        Type::Bool => put(code, movzx8_rr(dst, ret)),
+        Type::I32 => put(code, mov32_rr(dst, ret)),
+        _ => mov_if(code, dst, ret),
+    };
     match alloc.of(r) {
-        Reg::Gpr(g) => mov_if(code, gpr(g), ret),
-        Reg::SpillGpr(off) => put(code, mov_mr(slot(off), ret)),
+        Reg::Gpr(g) => widen(code, gpr(g)),
+        Reg::SpillGpr(off) => {
+            if matches!(ty, Type::Bool | Type::I32) {
+                widen(code, ret);
+            }
+            put(code, mov_mr(slot(off), ret));
+        }
         Reg::Fpr(f) => movapd_if(code, xmm(f), fp_ret),
         Reg::SpillFpr(off) => put(code, movsd_mx(slot(off), fp_ret)),
     }

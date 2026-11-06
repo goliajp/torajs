@@ -37,7 +37,7 @@ pub(super) fn put(code: &mut Vec<u8>, insn: Insn) {
 }
 
 /// The callee-saved registers the frame saves, in push order.
-fn saved(frame: &FrameLayout) -> impl DoubleEndedIterator<Item = Gpr> + '_ {
+pub(super) fn saved(frame: &FrameLayout) -> impl DoubleEndedIterator<Item = Gpr> + '_ {
     (X86_64::CALLEE_SAVED_SCRATCH.iter().copied())
         .filter(|g| frame.callee_saved_gpr_mask & (1 << g.number()) != 0)
 }
@@ -64,6 +64,16 @@ pub(super) fn prologue(frame: &FrameLayout, code: &mut Vec<u8>) {
     }
     if let Some(g) = frame.zeroed {
         put(code, xor32_rr(gpr(g), gpr(g)));
+    }
+}
+
+/// Where incoming stack slot 0 sits from this frame's rsp: past the
+/// return address, and the saved rbp and this frame when there is one.
+pub(super) fn in_slot_base(frame: &FrameLayout) -> u32 {
+    if frame.is_trivial() {
+        8
+    } else {
+        frame.frame_size() + 16
     }
 }
 

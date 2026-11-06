@@ -161,7 +161,8 @@ fn a_throw_signalling_or_reading_function_is_reported() {
     };
     for role in [signals, reads] {
         let alloc = crate::linear_scan::allocate_linear_scan_with::<X86_64>(&f, Default::default());
-        let got = compile_with_role::<X86_64>(&f, alloc, &facts, (role, Default::default()));
+        let got =
+            compile_with_role::<X86_64>(&f, alloc, &facts, (role, Default::default(), (0, 0)));
         assert_eq!(got.map(|(c, _)| c.bytes), Err(Unsupported::ThrowRole));
     }
 }
