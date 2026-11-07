@@ -541,7 +541,7 @@ pub struct Ast {
     /// the static `__cm_` / `__dispatch_` call would reject at the checker's ClassRef arg gate
     /// (RFC 20260804 blade 2).
     pub cm_this_static_calls: std::collections::HashMap<ExprId, ExprId>,
-    /// The instance super sites the super rewrites bound statically, for the twin mint.
+    /// The instance super sites the super rewrites bound statically (twin mint, touched guard).
     pub(crate) super_static_sites: super::desugar_classes_generic_twin::SuperStaticSites,
     /// RFC 20260804-method-rebind-generic-body — mono class-method
     /// name (`__cm_<C>__<m>`) → its receiver-polymorphic twin

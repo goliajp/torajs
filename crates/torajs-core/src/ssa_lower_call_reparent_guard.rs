@@ -47,6 +47,7 @@ use crate::ssa_lower::LowerCtx;
 mod accessor;
 mod guard;
 mod held;
+mod super_call;
 mod watch;
 pub(crate) use accessor::{guarded_getter, guarded_setter};
 use guard::{Guard, split_on_guard};
@@ -64,6 +65,9 @@ pub(crate) fn try_lower(
 ) -> Option<Operand> {
     if !watches_class_protos(ctx) {
         return None;
+    }
+    if let Some(op) = super_call::try_lower(ctx, eid, callee, args) {
+        return Some(op);
     }
     let (recv_eid, name, user_args) = method_call_shape(ctx, eid, callee, args)?;
     let shadow = ctx.ast.accessor_field_names.may_own(&name);

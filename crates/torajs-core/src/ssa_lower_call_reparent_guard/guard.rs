@@ -71,7 +71,10 @@ pub(super) fn split_on_guard(
 ) {
     let (dyn_blk, static_blk, join_blk) = (ctx.f.add_block(), ctx.f.add_block(), ctx.f.add_block());
     if let Some(slot) = guard.touched {
-        let next = ctx.f.add_block();
+        let next = match guard.reparent || guard.shadow.is_some() {
+            true => ctx.f.add_block(),
+            false => static_blk,
+        };
         let hit = class_touched(ctx, slot);
         cond_br(ctx, hit, dyn_blk, next);
         ctx.cur_block = next;

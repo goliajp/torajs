@@ -250,15 +250,13 @@ fn rewrite_super_method_calls(
                 collect_supercall_in_stmt(ast, s, &mut sites);
             }
         }
-        // a constructor mints no receiver-polymorphic method twin
-        let in_ctor = sites.len();
         for m in methods {
             collect_supercall_in_params(ast, &m.params, &mut sites);
             for s in &m.body {
                 collect_supercall_in_stmt(ast, s, &mut sites);
             }
         }
-        for (i, (eid, m_name, args)) in sites.into_iter().enumerate() {
+        for (eid, m_name, args) in sites {
             // S2.12 — `super.m()` names the nearest ancestor that
             // declares `m`, not necessarily the direct parent. Walking
             // up from the parent is what `class C extends B extends A`
@@ -304,7 +302,7 @@ fn rewrite_super_method_calls(
                 callee,
                 args: new_args,
             };
-            if owner.is_some() && i >= in_ctor {
+            if owner.is_some() {
                 record_static_supercall(ast, (cname, parent.as_deref()), eid, &m_name);
             }
         }
@@ -334,8 +332,8 @@ fn runtime_supercall(ast: &mut Ast, cname: &str, eid: ExprId, m_name: String, ar
     };
 }
 
-/// Record the static `__cm_` call a method's `super.m(…)` became, for
-/// the receiver-polymorphic twin to re-spell.
+/// Record the static `__cm_` call a `super.m(…)` became, for the
+/// receiver-polymorphic twin to re-spell and the class-touched guard.
 fn record_static_supercall(
     ast: &mut Ast,
     (cname, parent): (&str, Option<&str>),
