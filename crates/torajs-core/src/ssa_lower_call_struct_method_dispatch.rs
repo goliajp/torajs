@@ -82,9 +82,6 @@ pub(crate) fn try_lower(
     if callable && ctx.crossed_recv(obj, Some(name)) {
         return crossed_call(ctx, (eid, obj, recv_op), (offset, ssa_field_ty), name, args);
     }
-    // the checker's count of missing trailing `any` args: a CallIndirect
-    // argv shorter than its signature reads garbage in the callee
-    let pad_n = ctx.arity_pad_count.get(&eid).copied().unwrap_or(0);
     // the call reads the field first (§13.3.6.1 step 1): a getter
     // installed there runs before the arguments, and an answer the
     // typed call cannot invoke is a TypeError
@@ -95,7 +92,7 @@ pub(crate) fn try_lower(
         );
     }
     match ssa_field_ty {
-        Type::FnSig(s) => Some(emit_fnsig_call(ctx, eid, recv_op, offset, s, args, pad_n)),
+        Type::FnSig(s) => Some(emit_fnsig_call(ctx, eid, callee, recv_op, offset, s, args)),
         Type::Closure(user_sig_id) if is_variadic || is_face_slot_field(ctx, obj, name) => {
             let closure_env = ctx.f.append_inst(
                 ctx.cur_block,
@@ -134,7 +131,7 @@ pub(crate) fn try_lower(
                 user_sig_id,
                 args,
                 takes_recv,
-                Some(eid),
+                Some((eid, callee)),
             ))
         }
         // A field typed Function that holds an Any — a class method
@@ -340,8 +337,10 @@ fn emit_closure_call(
     user_sig_id: SigId,
     args: &[ExprId],
     takes_recv: bool,
-    call: Option<ExprId>,
+    call: Option<(ExprId, ExprId)>,
 ) -> Operand {
+    let callee = call.and_then(|(_, c)| ctx.expr_types.get(&c));
+    let call = call.map(|(c, _)| c);
     let argc = call.map_or(args.len(), |c| crate::ast::source_argc(ctx.ast, c, args));
     let mut site = prepare_closure_call(ctx, recv_op, offset, user_sig_id, takes_recv, argc);
     let fixed = site.argv.len();
@@ -353,7 +352,7 @@ fn emit_closure_call(
     // releases right away — no callee ever borrows it.
     let declared = site.user_params.len();
     for (i, a) in args.iter().enumerate() {
-        let op = ctx.lower_indirect_arg(*a, site.user_params.get(i), call);
+        let op = ctx.lower_indirect_arg(*a, site.user_params.get(i), (callee, i));
         if i >= declared {
             ctx.release_owned_temp(*a, &op);
             continue;

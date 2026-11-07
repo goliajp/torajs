@@ -49,7 +49,7 @@ pub(crate) enum ClosureThis {
 /// [`ClosureThis::None`] keeps the env-first shape byte-for-byte.
 pub(crate) fn emit_closure_callee_with_this(
     ctx: &mut LowerCtx<'_>,
-    eid: ExprId,
+    (eid, callee): (ExprId, ExprId),
     callee_op: Operand,
     user_sig_id: crate::ssa::SigId,
     args: &[ExprId],
@@ -125,7 +125,7 @@ pub(crate) fn emit_closure_callee_with_this(
     }
     for (i, a) in args.iter().enumerate() {
         // the arg lowers against the param type (`lower_indirect_arg`)
-        let raw = ctx.lower_indirect_arg(*a, user_params.get(i), Some(eid));
+        let raw = ctx.lower_indirect_arg(*a, user_params.get(i), (ctx.expr_types.get(&callee), i));
         temps.push(ctx, *a, raw);
         if i >= user_params.len() {
             continue; // beyond-arity: evaluated, value unused

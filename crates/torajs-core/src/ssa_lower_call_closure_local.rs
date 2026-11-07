@@ -183,7 +183,7 @@ pub(crate) fn try_lower_with_this(
     // effects) but don't enter argv.
     for (i, a) in args.iter().enumerate() {
         // the arg lowers against the param type (`lower_indirect_arg`)
-        let raw = ctx.lower_indirect_arg(*a, user_params.get(i), Some(eid));
+        let raw = ctx.lower_indirect_arg(*a, user_params.get(i), (ctx.expr_types.get(&callee), i));
         // Chunk 569 — snapshot pre-box owned temps for the
         // post-call release; borrow-shape args pass +0 and keep
         // their stake (no inc: the body never drops params, no

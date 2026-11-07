@@ -11,33 +11,34 @@
 //! spells as an object type literal (`__inlobj(..)`) with its members'
 //! nullish and optional marks, a class as its name.
 
-use crate::ast::{Expr, ExprId};
-use crate::check::Type;
+use crate::check::{Lit, Type};
 use crate::check_type_ann::spell_nullish;
-use crate::ssa_lower::LowerCtx;
 
-impl LowerCtx<'_> {
-    /// The annotation of the parameter that `arg`, an argument the
-    /// source wrote in call `call`, is passed to, read off the checked
-    /// type of the callee; `None` when that is no function type, or the
-    /// parameter's type has no spelling a checked cast reads.
-    pub(crate) fn indirect_param_ann(&self, call: ExprId, arg: ExprId) -> Option<String> {
-        let Expr::Call { callee, args } = self.ast.get_expr(call) else {
-            return None;
-        };
-        let i = args.iter().position(|a| *a == arg)?;
-        let Some(Type::Function(params, _)) = self.expr_types.get(callee) else {
-            return None;
-        };
-        // the literal itself is never nullish
-        let param = match params.get(i)? {
-            Type::Nullable(inner, _) => inner,
-            p => p,
-        };
-        matches!(param, Type::Struct(_) | Type::ClassRef(_) | Type::Array(_))
-            .then(|| spell(param))
-            .flatten()
+/// The `i`-th parameter of `callee`, the checked type of the function
+/// value a call goes through (a nullish one's, for an optional call).
+/// Each indirect lane passes the callee it resolved and the position
+/// it lays the argument out at, so a `.call` / `.apply` replay, an
+/// optional call and a setter answer as a plain call does.
+pub(crate) fn checked_param(callee: Option<&Type>, i: usize) -> Option<&Type> {
+    match callee? {
+        Type::Function(params, _) => params.get(i),
+        Type::Nullable(inner, _) => checked_param(Some(inner), i),
+        _ => None,
     }
+}
+
+/// The annotation of `param`, the checked type of the parameter an
+/// object or array literal argument of an indirect call is passed to;
+/// `None` when that has no spelling a checked cast reads.
+pub(crate) fn indirect_param_ann(param: Option<&Type>) -> Option<String> {
+    // the literal itself is never nullish
+    let param = match param? {
+        Type::Nullable(inner, _) => inner,
+        p => p,
+    };
+    matches!(param, Type::Struct(_) | Type::ClassRef(_) | Type::Array(_))
+        .then(|| spell(param))
+        .flatten()
 }
 
 /// `ty` as the annotation the parser spells it with, `None` for a type
@@ -47,10 +48,7 @@ fn spell(ty: &Type) -> Option<String> {
         Type::Struct(fields) => {
             let mut parts = Vec::with_capacity(fields.len());
             for (k, ft) in fields.iter() {
-                let name = k.lossy();
-                if name.contains([':', '|', '(', ')', '?']) {
-                    return None;
-                }
+                let name = spell_key(&k.lossy());
                 let opt = if fields.is_optional(k) { "?" } else { "" };
                 parts.push(format!("{name}{opt}:{}", spell_field(ft)?));
             }
@@ -62,6 +60,21 @@ fn spell(ty: &Type) -> Option<String> {
         Type::Function(args, ret) => spell_fn("__fn", args, ret),
         other => spelled_leaf(other).then(|| crate::check::type_to_ann(other)),
     }
+}
+
+/// A member name as an object type literal spells it: as written,
+/// unless a reader of the encoding would cut it (at `:`, `|`, the
+/// brackets, a `?` mark, trimmed edges), which spells it as the hex
+/// string marker [`crate::check_type_ann::literal_marker`] writes and
+/// `inlobj_fields` reads back.
+fn spell_key(name: &str) -> String {
+    let cut = name.contains([':', '|', '(', ')', '<', '>', '?'])
+        || name.trim() != name
+        || name.is_empty();
+    if !cut {
+        return name.to_string();
+    }
+    crate::check_type_ann::literal_marker(&Lit::Str(name.into()))
 }
 
 /// A member's annotation: a function-typed member is a closure slot.
@@ -91,5 +104,26 @@ fn spelled_leaf(ty: &Type) -> bool {
         Type::Function(args, ret) => args.iter().all(spelled_leaf) && spelled_leaf(ret),
         Type::Struct(fields) => fields.iter().all(|(_, t)| spelled_leaf(t)),
         _ => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ast_collect_fn_closure_init::inlobj_fields;
+
+    #[test]
+    fn a_member_name_the_encoding_would_cut_reads_back_as_written() {
+        let inner = Type::struct_of(vec![("a".into(), Type::Number)]);
+        let mut names = ["x:y", "a|b", "f(x)", "m?", " s ", "", "<t>", "plain"];
+        let fields = names.iter().map(|n| ((*n).into(), inner.clone()));
+        let ann = indirect_param_ann(Some(&Type::struct_of(fields.collect()))).unwrap();
+        assert!(ann.contains("plain:__inlobj(a:number)"));
+        let read = inlobj_fields(&ann).unwrap();
+        let mut got: Vec<&str> = read.iter().map(|(k, _, _)| k.as_str()).collect();
+        got.sort_unstable();
+        names.sort_unstable();
+        assert_eq!(got, names);
+        assert!((read.iter()).all(|(_, opt, a)| !opt && a == "__inlobj(a:number)"));
     }
 }

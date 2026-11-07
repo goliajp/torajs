@@ -57,13 +57,14 @@ impl<'a> LowerCtx<'a> {
     /// `[]` with the parameter's layout, an object literal (or an array
     /// of them) pinned to the parameter's declared layout as a direct
     /// call's argument is, so the literal is laid out the way the
-    /// callee reads it, annotated as the checked type of the callee in
-    /// `call` says (`indirect_param_ann`).
+    /// callee reads it, annotated as the `i`-th parameter of `callee`,
+    /// the checked type of the function value called, says
+    /// (`indirect_param_ann`).
     pub(crate) fn lower_indirect_arg(
         &mut self,
         arg: crate::ast::ExprId,
         expected: Option<&Type>,
-        call: Option<crate::ast::ExprId>,
+        (callee, i): (Option<&crate::check::Type>, usize),
     ) -> Operand {
         if let Some(op) = self.try_lower_empty_array_arg(arg, expected) {
             return op;
@@ -71,7 +72,8 @@ impl<'a> LowerCtx<'a> {
         if let Some(&slot) = expected
             && self.pins_declared(slot, arg)
         {
-            let ann = call.and_then(|c| self.indirect_param_ann(c, arg));
+            let param = crate::ssa_lower_object_lit::checked_param(callee, i);
+            let ann = crate::ssa_lower_object_lit::indirect_param_ann(param);
             self.pin_declared(slot, ann.as_deref(), arg);
         }
         let v = self.lower_expr(arg);

@@ -83,7 +83,7 @@ pub(super) fn try_lower(
         let ret = super::slot_ret::ret_face(ctx, eid, user_sig_id);
         boxed_entry_call(ctx, eid, Operand::Value(env_ptr), target, &mono, args, ret)
     } else {
-        native_call(ctx, eid, Operand::Value(env_ptr), target, args)
+        native_call(ctx, (eid, callee), Operand::Value(env_ptr), target, args)
     })
 }
 
@@ -141,7 +141,7 @@ fn boxed_entry_call(
 /// param types; beyond-arity args evaluate and drop (§13.3.6.1).
 fn native_call(
     ctx: &mut LowerCtx<'_>,
-    eid: ExprId,
+    (eid, callee): (ExprId, ExprId),
     env: Operand,
     target: FuncId,
     args: &[ExprId],
@@ -158,7 +158,7 @@ fn native_call(
     argv.push(Operand::ConstI64(source_argc(ctx.ast, eid, args) as i64));
     let mut temps = crate::ssa_lower_call_arg_temps::ArgTemps::new();
     for (i, a) in args.iter().enumerate() {
-        let raw = ctx.lower_indirect_arg(*a, user_params.get(i), Some(eid));
+        let raw = ctx.lower_indirect_arg(*a, user_params.get(i), (ctx.expr_types.get(&callee), i));
         temps.push(ctx, *a, raw);
         let Some(&p) = user_params.get(i) else {
             continue;

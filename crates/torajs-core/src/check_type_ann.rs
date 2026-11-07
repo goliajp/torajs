@@ -14,7 +14,9 @@ mod markers;
 mod nullish_marker;
 pub(crate) use dict::{ann_text, check_dict_sites, unknown_type};
 pub(crate) use generic::{expand_instantiation_full, grows_from};
-pub(crate) use literal::{literal_marker, precise_decl_fields, widen_literal_types};
+pub(crate) use literal::{
+    literal_marker, parse_literal_marker, precise_decl_fields, widen_literal_types,
+};
 pub(crate) use markers::split_top_pipe;
 pub(crate) use nullish_marker::{
     Nullish, add_nullish, contains_nullish_marker, is_nullish_marker, nullish_inner, nullish_key,

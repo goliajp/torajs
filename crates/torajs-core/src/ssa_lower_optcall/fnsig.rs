@@ -11,7 +11,7 @@ use crate::ssa::{IPred, SigId};
 /// the generic undefined cell.
 pub(super) fn lower(
     ctx: &mut LowerCtx<'_>,
-    eid: ExprId,
+    (eid, callee): (ExprId, ExprId),
     v: Operand,
     sig: SigId,
     args: &[ExprId],
@@ -53,7 +53,8 @@ pub(super) fn lower(
     ctx.f.set_term(null_blk, Terminator::Br(after));
     ctx.cur_block = hit_blk;
     ctx.proofs.enter_cond();
-    let ret = crate::ssa_lower_call_fn_indirect::emit_fnsig_callee(ctx, eid, v, sig, args);
+    let ret =
+        crate::ssa_lower_call_fn_indirect::emit_fnsig_callee(ctx, (eid, callee), v, sig, args);
     // the call's result is an owned temp the box takes over; a bare
     // function boxes as its fn object, which the call does not name
     let boxed = match ctx.fn_sigs[sig.0 as usize].1 {
