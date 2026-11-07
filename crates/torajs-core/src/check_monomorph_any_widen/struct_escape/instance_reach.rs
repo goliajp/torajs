@@ -35,7 +35,7 @@ use std::collections::{HashMap, HashSet};
 use crate::ast::{Ast, CLASS_PROLOGUE_FN, Expr, ExprId, Stmt};
 use crate::check::{Checker, Type};
 use classes::{Bits, Classes};
-use walk::{Pos, Walk};
+use walk::Walk;
 
 mod classes;
 mod sites;
@@ -246,6 +246,25 @@ impl Eval<'_> {
             }
         }
     }
+}
+
+/// Where a node's value lands.
+#[derive(Clone, Copy, PartialEq)]
+enum Pos {
+    Unseen,
+    /// nowhere a value of another type takes it
+    Safe,
+    Unsafe,
+    /// into node `.0`, as one of its values
+    Cover(ExprId),
+    /// returned from function `.0`
+    Ret(u32),
+    /// the receiver argument of call `.0`
+    Recv(ExprId),
+    /// the object of member node `.0`
+    Obj(ExprId),
+    /// bound to a name, `Walk::binds[.0]`
+    Bind(u32),
 }
 
 #[derive(Default)]

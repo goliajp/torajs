@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::Pos;
 use crate::ast::desugar_with::walk::stmt_exprs;
 use crate::ast::{Ast, BinOp, Expr, ExprId, Param, Stmt};
 
@@ -13,25 +14,6 @@ pub(super) const TARGET: u8 = 2;
 /// the scope of a name bound at the top level, or assigned where no
 /// binding of it is declared
 pub(super) const GLOBAL: u32 = u32::MAX;
-
-/// Where a node's value lands.
-#[derive(Clone, Copy, PartialEq)]
-pub(super) enum Pos {
-    Unseen,
-    /// nowhere a value of another type takes it
-    Safe,
-    Unsafe,
-    /// into node `.0`, as one of its values
-    Cover(ExprId),
-    /// returned from function `.0`
-    Ret(u32),
-    /// the receiver argument of call `.0`
-    Recv(ExprId),
-    /// the object of member node `.0`
-    Obj(ExprId),
-    /// bound to a name, `Walk::binds[.0]`
-    Bind(u32),
-}
 
 pub(super) struct Walk<'a> {
     ast: &'a Ast,

@@ -2,8 +2,8 @@
 //! receiver argument, the object of a member, and a read or call
 //! answering `any`.
 
-use super::walk::{CALLEE, Pos, TARGET};
-use super::{Bits, Eval};
+use super::walk::{CALLEE, TARGET};
+use super::{Bits, Eval, Pos};
 use crate::ast::{Expr, ExprId, PropKey, literal_prop_key, mangle_key};
 use crate::check::Type;
 
