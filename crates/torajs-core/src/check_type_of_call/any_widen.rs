@@ -66,7 +66,7 @@ pub(super) fn any_into_heap_param(
     let Some(n) = clonable_callee(checker, ast, n, i) else {
         return false;
     };
-    if scalar_keep::keeps_scalar_coerce(ast, eid, &n, i, param_ty) {
+    if scalar_keep::keeps_scalar_coerce(ast, eid, &n, param_ty) {
         return false;
     }
     record_widen_site(checker, eid, &n, i, WidenTarget::Scalar);
@@ -100,44 +100,11 @@ pub(super) fn hidden_any_into_scalar_param(
     let Some(n) = clonable_callee(checker, ast, n, i) else {
         return false;
     };
-    if param_expr_default(ast, &n, i)
-        || crate::ast::desugar_generators_any_twin::generator_any_twin_barred(ast, &n)
-    {
+    if crate::ast::desugar_generators_any_twin::generator_any_twin_barred(ast, &n) {
         return false;
     }
     record_widen_site(checker, eid, &n, i, WidenTarget::Scalar);
     true
-}
-
-/// Does user param `i` of the decl `name` carry a default that is not
-/// a literal? A scalar param with one stays on the caller-side lane:
-/// the call site substitutes a literal default for a run-time
-/// `undefined` in front of the widened clone as well
-/// (`ssa_lower_call_terminal_coerce::apply_runtime_dflt_lits`), but an
-/// expression default is evaluated only on the pad of a missing
-/// argument, which the clone has no run-time counterpart of.
-pub(crate) fn param_expr_default(ast: &Ast, name: &str, i: usize) -> bool {
-    param_default(ast, name, i)
-        .is_some_and(|d| crate::ssa_lower_boxed_entry::DfltLit::of_default(ast, d).is_none())
-}
-
-/// The default of user param `i` of the decl `name`, if it has one.
-fn param_default(ast: &Ast, name: &str, i: usize) -> Option<ExprId> {
-    ast.stmts.iter().find_map(|s| match s {
-        crate::ast::Stmt::FnDecl {
-            name: n, params, ..
-        } if n == name => {
-            let user = &params[usize::from(params.first().is_some_and(|p| p.name == "__env"))..];
-            // `i` counts the caller-visible params, which leave out
-            // a hidden argv slot
-            let hidden = crate::check_stmt_fn_decl::argv_slot_hidden_in(ast, name, user);
-            user.iter()
-                .filter(|p| !(hidden && p.name == "__torajs_argv"))
-                .nth(i)
-                .and_then(|p| p.default)
-        }
-        _ => None,
-    })
 }
 
 /// RFC 20260802 `Array(Any)` → typed `Array(T)` wedge, the container

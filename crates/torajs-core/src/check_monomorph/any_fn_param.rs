@@ -30,11 +30,12 @@
 //! `check_type_of_call_generic_ident::any_fn_ret`), so they name their
 //! own instance and never enter the type-variable substitution.
 
-use std::collections::HashMap;
-
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use crate::check::{Checker, Type};
 use crate::ssa_lower_generics_monomorph::Generics;
+
+mod unpad;
+pub(super) use unpad::{unpad_moved_defaults, unpad_widened_defaults};
 
 const MARK: &str = "__anyarg";
 const RET_MARK: &str = "__anyret";
@@ -247,64 +248,5 @@ fn movable(ast: &Ast, d: ExprId, nested: bool, prior: &[&str]) -> bool {
             (expr_children(ast, d).into_iter()).all(|c| movable(ast, c, nested, prior))
         }
         _ => false,
-    }
-}
-
-/// A call to an instantiation whose body runs a default the caller
-/// would otherwise supply hands that slot `undefined` instead, so the
-/// guard evaluates the default once, in the callee. An argument the
-/// default pad supplied sits past the written count, or stands for a
-/// written `undefined` (`Ast::default_undefined_slots`: in a cloned
-/// body the slot holds a copy of the default, not its node).
-pub(super) fn unpad_moved_defaults(
-    c: &mut Checker,
-    ast: &mut Ast,
-    generics: &Generics,
-    cache: &HashMap<(String, Vec<String>), String>,
-    call_retargets: &HashMap<ExprId, String>,
-) {
-    let by_mono: HashMap<&str, (&str, &[String])> = (cache.iter())
-        .map(|((n, k), m)| (m.as_str(), (n.as_str(), k.as_slice())))
-        .collect();
-    let mut calls: Vec<(ExprId, &str)> = (call_retargets.iter())
-        .map(|(e, m)| (*e, m.as_str()))
-        .collect();
-    calls.sort_by_key(|(e, _)| e.0);
-    for (eid, mono) in calls {
-        let Some(&(name, key)) = by_mono.get(mono) else {
-            continue;
-        };
-        let Some((_, params, _, _)) = generics.get(name) else {
-            continue;
-        };
-        let visible = visible_params(ast, name, params);
-        let marked = marked_params(key, &visible);
-        if marked.is_empty() {
-            continue;
-        }
-        let written = ast.default_padded_argc.get(&eid).copied();
-        let subst = ast.default_undefined_slots.get(&eid).cloned();
-        for (j, _) in moved_defaults(ast, name, params, &marked) {
-            let Some(i) = visible.iter().position(|&v| v == j) else {
-                continue;
-            };
-            let Expr::Call { args, .. } = ast.get_expr(eid) else {
-                break;
-            };
-            let Some(&a) = args.get(i) else {
-                continue;
-            };
-            let undef_already = matches!(ast.get_expr(a), Expr::Ident(n) if n == "undefined");
-            let padded =
-                written.is_some_and(|w| i >= w) || subst.as_ref().is_some_and(|s| s.contains(&i));
-            if undef_already || !padded {
-                continue;
-            }
-            let undef = ast.add_expr(Expr::Ident("undefined".into()));
-            c.expr_types.insert(undef, Type::Undefined);
-            if let Expr::Call { args, .. } = &mut ast.exprs[eid.0 as usize] {
-                args[i] = undef;
-            }
-        }
     }
 }

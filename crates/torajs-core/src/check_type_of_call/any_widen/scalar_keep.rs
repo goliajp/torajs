@@ -5,11 +5,8 @@
 use crate::ast::{Ast, ExprId};
 use crate::check::Type;
 
-/// Whether param `i` of `callee`, typed `param_ty`, keeps the
+/// Whether a param of `callee`, typed `param_ty`, keeps the
 /// caller-side coerce for an `any` argument.
-///
-/// A `string` / `number` / `boolean` / `bigint` param whose default is
-/// not a literal ([`super::param_expr_default`]).
 ///
 /// A `number` / `boolean` / `bigint` param of a class's `__new_`
 /// factory called at `site` inside an any-receiver twin body
@@ -29,18 +26,10 @@ use crate::check::Type;
 /// a clone; one that has no twin (`generator_any_twin_barred`) keeps the
 /// coerce, since a clone of the factory would store the box itself into
 /// the typed field of the iterator class it shares with the original.
-pub(super) fn keeps_scalar_coerce(
-    ast: &Ast,
-    site: ExprId,
-    callee: &str,
-    i: usize,
-    param_ty: &Type,
-) -> bool {
+pub(super) fn keeps_scalar_coerce(ast: &Ast, site: ExprId, callee: &str, param_ty: &Type) -> bool {
     match param_ty {
-        Type::String => super::param_expr_default(ast, callee, i),
         Type::Number | Type::Boolean | Type::BigInt => {
-            super::param_expr_default(ast, callee, i)
-                || (ast.twin_body_exprs.contains(&site) && class_factory(ast, callee))
+            (ast.twin_body_exprs.contains(&site) && class_factory(ast, callee))
                 || crate::ast::desugar_generators_any_twin::generator_any_twin_barred(ast, callee)
         }
         _ => false,

@@ -34,6 +34,7 @@ use crate::ssa_lower_generics_monomorph::Generics;
 type WidenSite = (String, Vec<(usize, WidenTarget)>);
 
 mod closure_anns;
+mod escape;
 mod faces;
 mod lifted;
 mod mirror;
@@ -103,7 +104,7 @@ pub(crate) fn run(
             worklist,
             call_retargets,
             mono_decls,
-        ) || escape_widen_one(
+        ) || escape::escape_widen_one(
             c,
             owned_ast,
             generics,
@@ -134,64 +135,6 @@ pub(crate) fn run(
             break;
         }
     }
-}
-
-/// L3b ③ twin of [`widen_one`] for the VALUE-escape sites
-/// (`Checker::fn_escape_widen_sites`): clone the fn with EVERY
-/// TypeVar param widened to plain `any` (suffix `$$anywv`) and
-/// retarget the escaping init Ident to the clone through the same
-/// `call_retargets` channel the ident lowering already consults for
-/// ExprId-keyed renames. Returns false when no site is pending.
-fn escape_widen_one(
-    c: &mut Checker,
-    owned_ast: &mut Ast,
-    generics: &Generics,
-    cache: &mut HashMap<(String, Vec<String>), String>,
-    worklist: &mut VecDeque<WorkItem>,
-    call_retargets: &mut HashMap<ExprId, String>,
-    mono_decls: &mut Vec<Stmt>,
-) -> bool {
-    let mut pending: Vec<(ExprId, String)> = c
-        .fn_escape_widen_sites
-        .iter()
-        .filter(|(eid, _)| !call_retargets.contains_key(eid))
-        .map(|(k, v)| (*k, v.clone()))
-        .collect();
-    pending.sort_by_key(|(eid, _)| eid.0);
-    let Some((init_eid, fn_name)) = pending.into_iter().next() else {
-        return false;
-    };
-    // Widen every TypeVar-typed param (the implicit-generics pass
-    // types each unannotated param with its own fresh TypeVar).
-    let idxs: Vec<(usize, WidenTarget)> = match c.globals.get(&fn_name) {
-        Some(Type::Function(ptys, _)) => ptys
-            .iter()
-            .enumerate()
-            .filter(|(_, t)| matches!(t, Type::TypeVar(_)))
-            .map(|(i, _)| (i, WidenTarget::Scalar))
-            .collect(),
-        _ => Vec::new(),
-    };
-    let mono_name = format!("{fn_name}$$anywv");
-    mirror_clone_tables(owned_ast, &fn_name, &mono_name);
-    if !c.globals.contains_key(&mono_name) {
-        emit_widened_spec(
-            c,
-            owned_ast,
-            generics,
-            cache,
-            worklist,
-            call_retargets,
-            mono_decls,
-            &fn_name,
-            &mono_name,
-            "$$anywv",
-            &idxs,
-            RetFace::EraseTypeVar,
-        );
-    }
-    call_retargets.insert(init_eid, mono_name);
-    true
 }
 
 /// Clone + check + retarget the lowest-ExprId pending site (lowest
@@ -303,7 +246,7 @@ fn emit_widened_spec(
     // so the type-side rewrite below stays at `i`).
     let lifted = params.first().is_some_and(|p| p.name == "__env");
     let no_subst: Vec<(String, String)> = Vec::new();
-    let (mut new_params, new_return_type, new_body, id_map) =
+    let (mut new_params, new_return_type, mut new_body, id_map) =
         clone_spec_body(owned_ast, &params, &return_type, &body, &no_subst);
     let visible = crate::check_monomorph::any_fn_param::visible_params(owned_ast, fn_name, &params);
     for (i, target) in idxs {
@@ -311,9 +254,29 @@ fn emit_widened_spec(
             new_params[j].type_ann = Some(target.ann().to_string());
         }
     }
-    let widened: Vec<usize> = (idxs.iter())
+    let mut widened: Vec<usize> = (idxs.iter())
         .filter_map(|(i, _)| visible.get(*i).copied())
         .collect();
+    // a widened slot binds a run-time `undefined` as passed, so the
+    // defaults the caller would have run move into the body
+    let moved = crate::check_monomorph::any_fn_param::moved_defaults(
+        owned_ast,
+        fn_name,
+        &new_params,
+        &widened,
+    );
+    crate::ast::apply_args_materialize::guard_widened_defaults(
+        owned_ast,
+        &mut new_params,
+        &mut new_body,
+        &widened,
+        &moved,
+    );
+    for &(j, _) in &moved {
+        if !widened.contains(&j) {
+            widened.push(j);
+        }
+    }
     let resets = Resets::plan(owned_ast, &new_params, &new_body, &widened);
     // a clone of a body that suspends over a frame suspends too: it
     // carries the same awaits and has no exception wrap of its own
@@ -336,6 +299,13 @@ fn emit_widened_spec(
         for (i, target) in idxs {
             if let Some(t) = spec_ptys.get_mut(*i) {
                 *t = target.ty();
+            }
+        }
+        for (j, _) in &moved {
+            if let Some(t) =
+                (visible.iter().position(|v| v == j)).and_then(|i| spec_ptys.get_mut(i))
+            {
+                *t = Type::Any;
             }
         }
         c.globals.insert(
