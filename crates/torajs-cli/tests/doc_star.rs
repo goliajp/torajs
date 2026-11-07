@@ -185,3 +185,35 @@ fn a_reexported_name_that_does_not_resolve_is_an_error() {
          (missing, ambiguous or circular export)\n"
     );
 }
+
+/// A name re-exported from a module whose `export *` reads a module
+/// `tr doc` does not (a package it cannot find) may come from there:
+/// not an error, also two stars down. A name missing where no such star
+/// is on the way stays one.
+#[test]
+fn a_name_an_unread_star_may_give_is_not_an_error() {
+    let dir = project(
+        "named-opaque-star",
+        &[
+            ("a.ts", "export { x } from \"./b.ts\";\n"),
+            ("b.ts", "export * from \"some-pkg\";\n"),
+            ("c.ts", "export { y } from \"./d.ts\";\n"),
+            ("d.ts", "export * from \"./b.ts\";\nexport const k = 1;\n"),
+            ("e.ts", "export { zz } from \"./f.ts\";\n"),
+            ("f.ts", "export * from \"./g.ts\";\n"),
+            ("g.ts", "export const k = 1;\n"),
+        ],
+    );
+    let a = tr_doc(&dir, &["a.ts"]);
+    let c = tr_doc(&dir, &["c.ts"]);
+    let (code_e, _, stderr_e) = doc_support::tr_doc_exit(&dir, &["e.ts"]);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(a, "a.ts\n\nexport { x } from \"./b.ts\"\n");
+    assert_eq!(c, "c.ts\n\nexport { y } from \"./d.ts\"\n");
+    assert_eq!(code_e, Some(1));
+    assert_eq!(
+        stderr_e,
+        "error: e.ts: `./f.ts`: requested binding 'zz' does not resolve \
+         (missing, ambiguous or circular export)\n"
+    );
+}

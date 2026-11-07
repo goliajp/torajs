@@ -75,6 +75,9 @@ pub(super) enum Resolution {
     None,
     Ambiguous,
     Found(Found),
+    /// not found, past an `export *` of a module `tr doc` does not
+    /// read, which may export the name
+    Unknown,
 }
 
 #[derive(Default)]
@@ -177,7 +180,10 @@ impl Graph {
                 if import == "*" {
                     continue;
                 }
-                if !matches!(self.resolve(i, e, &mut Vec::new()), Resolution::Found(_)) {
+                if matches!(
+                    self.resolve(i, e, &mut Vec::new()),
+                    Resolution::None | Resolution::Ambiguous
+                ) {
                     let spec = m.nodes[*node].from.as_deref().unwrap_or_default();
                     return Err(format!(
                         "{}: `{spec}`: requested binding '{import}' does not resolve \
@@ -233,7 +239,8 @@ impl Graph {
     }
 
     /// ResolveExport: where the name `name` of module `m` is bound.
-    /// An `export *` of a module `tr doc` does not read gives nothing.
+    /// An `export *` of a module `tr doc` does not read may give any
+    /// name: a name no other star gives is then unknown.
     pub fn resolve(&self, m: usize, name: &str, seen: &mut Vec<(usize, String)>) -> Resolution {
         if seen.iter().any(|(sm, sn)| *sm == m && sn == name) {
             return Resolution::None;
@@ -267,11 +274,16 @@ impl Graph {
             return Resolution::None;
         }
         let mut star: Option<Found> = None;
+        let mut unknown = false;
         for (t, _) in &module.stars {
-            let Target::Module(t) = t else { continue };
+            let Target::Module(t) = t else {
+                unknown = true;
+                continue;
+            };
             match self.resolve(*t, name, seen) {
                 Resolution::Ambiguous => return Resolution::Ambiguous,
                 Resolution::None => {}
+                Resolution::Unknown => unknown = true,
                 Resolution::Found(f) => match &star {
                     None => star = Some(f),
                     Some(s) if s.key != f.key => return Resolution::Ambiguous,
@@ -279,7 +291,11 @@ impl Graph {
                 },
             }
         }
-        star.map_or(Resolution::None, Resolution::Found)
+        match star {
+            Some(f) => Resolution::Found(f),
+            None if unknown => Resolution::Unknown,
+            None => Resolution::None,
+        }
     }
 
     /// Every name module `m` exports that resolves, with its binding.
