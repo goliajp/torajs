@@ -65,10 +65,11 @@ pub(crate) fn reflected_name(ast: &Ast, cname: &str) -> Option<&'static str> {
 /// The part of the class name `cname` the class prints as, when it is
 /// one of the classes injected under the internal name: the global
 /// name inside it, so the class prints as the global one does while
-/// its whole name stays apart from the program's own class.
-pub(crate) fn shown_range(ast: &Ast, cname: &str) -> Option<(u32, u32)> {
+/// its whole name stays apart from the program's own class. The range
+/// is in bytes of `display`, the name the layout row carries.
+pub(crate) fn shown_range(ast: &Ast, cname: &str, display: &str) -> Option<(u32, u32)> {
     let global = reflected_name(ast, cname)?;
-    let at = cname.find(global)?;
+    let at = display.find(global)?;
     Some((at as u32, global.len() as u32))
 }
 

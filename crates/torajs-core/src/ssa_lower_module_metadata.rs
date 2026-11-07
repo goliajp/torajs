@@ -102,12 +102,12 @@ pub(crate) fn populate_class_layouts(
                 type_tag: ssa::field_type_tag_of(*fty),
             });
         }
+        // 563-05 — the printed prefix is this name (or its `shown` part),
+        // so a class expression's synth must not reach it.
+        let display = crate::ast::class_display_name(ast, cname);
         module.class_layouts.push(ClassLayoutMeta {
-            // 563-05 — the printed instance prefix IS this name (or the
-            // part of it `shown` names), so a class expression's synth
-            // must not reach it.
-            class_name: crate::ast::class_display_name(ast, cname).to_string(),
-            shown: crate::ast::injected_globals::url::shown_range(ast, cname),
+            class_name: display.to_string(),
+            shown: crate::ast::injected_globals::url::shown_range(ast, cname, display),
             child_offsets,
             field_metadata,
             is_named: true,

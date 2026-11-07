@@ -35,6 +35,8 @@ const _: () = {
     assert!(offset_of!(ClassNameTableEntry, class_tag) == 0);
     assert!(offset_of!(ClassNameTableEntry, name_ptr) == 8);
     assert!(offset_of!(ClassNameTableEntry, name_len) == 16);
+    assert!(offset_of!(ClassNameTableEntry, shown_off) == 4);
+    assert!(offset_of!(ClassNameTableEntry, shown_len) == 20);
 };
 
 #[cfg(not(test))]
