@@ -10,6 +10,11 @@
 //! [`X86_64::emit_function`] reports a function that needs one as
 //! [`Unsupported`], and the compile entries ([`Complete`]) plan no
 //! throw register, pin or inline intrinsic for any function.
+//!
+//! The emitters read the calling convention (argument and return
+//! registers, callee-saved pool, lane counting, home area) through the
+//! [`Isa`] they are instantiated with, so another x86-64 convention is
+//! another implementation of it; [`X86_64`] is System V.
 
 mod body;
 mod box_any;
@@ -233,7 +238,7 @@ impl Isa for X86_64 {
         if role.signals || role.reads {
             return Err(Unsupported::ThrowRole);
         }
-        body::emit(func, alloc, facts, frame, (role, pin.is_entry()))
+        body::emit::<Self>(func, alloc, facts, frame, (role, pin.is_entry()))
     }
 }
 

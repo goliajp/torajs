@@ -13,8 +13,8 @@ use crate::reg::Gpr;
 
 fn frame_code(frame: &FrameLayout) -> (Vec<u8>, Vec<u8>) {
     let (mut pro, mut epi) = (Vec::new(), Vec::new());
-    prologue(frame, &mut pro);
-    epilogue(frame, &mut epi);
+    prologue::<X86_64>(frame, &mut pro);
+    epilogue::<X86_64>(frame, &mut epi);
     (pro, epi)
 }
 

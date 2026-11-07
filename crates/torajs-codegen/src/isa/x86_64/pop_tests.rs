@@ -79,7 +79,7 @@ fn a_releasing_function_starts_with_its_c_entry_and_returns_with_ret_16() {
     // f(p0, ..., p6) { return p0 }
     let c = compile(&func(7, |_, p| p[0]), 1);
     assert_eq!(c.bytes[..23], C_ENTRY_1, "{:02x?}", c.bytes);
-    assert_eq!(super::pop::c_entry(1), C_ENTRY_1);
+    assert_eq!(super::pop::c_entry::<X86_64>(1), C_ENTRY_1);
     // ret 16
     assert!(c.bytes.ends_with(&[0xC2, 0x10, 0x00]), "{:02x?}", c.bytes);
     // the body: mov r10, qword ptr [rsp + 8] (p6 to its home, from
@@ -94,8 +94,8 @@ fn the_c_entry_length_matches_its_bytes_past_each_displacement_width() {
     // leave disp8 at 15 and 17
     for n in [1, 13, 14, 15, 16, 17, 100, 8190] {
         assert_eq!(
-            super::pop::c_entry_len(n),
-            super::pop::c_entry(n).len(),
+            super::pop::c_entry_len::<X86_64>(n),
+            super::pop::c_entry::<X86_64>(n).len(),
             "{n}"
         );
     }

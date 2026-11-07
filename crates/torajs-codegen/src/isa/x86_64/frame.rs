@@ -26,7 +26,6 @@
 
 use torajs_x86::{Gpr as X, Insn, add_ri, mov_rr, pop_r, push_r, sub_ri, xor32_rr};
 
-use super::X86_64;
 use super::regs::gpr;
 use crate::frame::FrameLayout;
 use crate::isa::Isa;
@@ -37,8 +36,8 @@ pub(super) fn put(code: &mut Vec<u8>, insn: Insn) {
 }
 
 /// The callee-saved registers the frame saves, in push order.
-pub(super) fn saved(frame: &FrameLayout) -> impl DoubleEndedIterator<Item = Gpr> + '_ {
-    (X86_64::CALLEE_SAVED_SCRATCH.iter().copied())
+pub(super) fn saved<C: Isa>(frame: &FrameLayout) -> impl DoubleEndedIterator<Item = Gpr> + '_ {
+    (C::CALLEE_SAVED_SCRATCH.iter().copied())
         .filter(|g| frame.callee_saved_gpr_mask & (1 << g.number()) != 0)
 }
 
@@ -49,13 +48,13 @@ fn carve(frame: &FrameLayout) -> i32 {
 }
 
 /// The prologue; nothing for a trivial frame.
-pub(super) fn prologue(frame: &FrameLayout, code: &mut Vec<u8>) {
+pub(super) fn prologue<C: Isa>(frame: &FrameLayout, code: &mut Vec<u8>) {
     if frame.is_trivial() {
         return;
     }
     put(code, push_r(X::Rbp));
     put(code, mov_rr(X::Rbp, X::Rsp));
-    for g in saved(frame) {
+    for g in saved::<C>(frame) {
         put(code, push_r(gpr(g)));
     }
     let carve = carve(frame);
@@ -68,18 +67,20 @@ pub(super) fn prologue(frame: &FrameLayout, code: &mut Vec<u8>) {
 }
 
 /// Where incoming stack slot 0 sits from this frame's rsp: past the
-/// return address, and the saved rbp and this frame when there is one.
-pub(super) fn in_slot_base(frame: &FrameLayout) -> u32 {
-    if frame.is_trivial() {
-        8
-    } else {
-        frame.frame_size() + 16
-    }
+/// return address and the caller's home area, and the saved rbp and
+/// this frame when there is one.
+pub(super) fn in_slot_base<C: Isa>(frame: &FrameLayout) -> u32 {
+    C::SHADOW_BYTES
+        + if frame.is_trivial() {
+            8
+        } else {
+            frame.frame_size() + 16
+        }
 }
 
 /// The epilogue, up to and without the `ret`; nothing for a trivial
 /// frame.
-pub(super) fn epilogue(frame: &FrameLayout, code: &mut Vec<u8>) {
+pub(super) fn epilogue<C: Isa>(frame: &FrameLayout, code: &mut Vec<u8>) {
     if frame.is_trivial() {
         return;
     }
@@ -87,7 +88,7 @@ pub(super) fn epilogue(frame: &FrameLayout, code: &mut Vec<u8>) {
     if carve > 0 {
         put(code, add_ri(X::Rsp, carve));
     }
-    for g in saved(frame).rev() {
+    for g in saved::<C>(frame).rev() {
         put(code, pop_r(gpr(g)));
     }
     put(code, pop_r(X::Rbp));

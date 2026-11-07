@@ -40,7 +40,7 @@ const PARK: Fpr = X86_64::FP_RESERVED_OP_SCRATCH[2];
 
 /// Places `args`, stack slot `j` at `[rsp + base + 8j]`;
 /// `param_types`, where known, are the callee's.
-pub(super) fn pass(
+pub(super) fn pass<C: Isa>(
     code: &mut Vec<u8>,
     (args, base): (&[Operand], u32),
     alloc: &Assignment,
@@ -52,7 +52,7 @@ pub(super) fn pass(
             _ => is_f64(arg, alloc),
         })
         .collect();
-    let lanes = classify_lanes::<X86_64>(fp.iter().copied());
+    let lanes = classify_lanes::<C>(fp.iter().copied());
     // the stores read any home, an argument register included, before
     // the register lanes are written
     for ((arg, lane), &fp) in args.iter().zip(&lanes).zip(&fp) {
