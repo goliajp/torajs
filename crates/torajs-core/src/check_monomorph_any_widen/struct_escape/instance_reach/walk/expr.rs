@@ -29,7 +29,14 @@ impl Walk<'_> {
             | Expr::PostIncr { target: expr, .. } => go(self, *expr, Pos::Safe),
             Expr::InstanceOf { expr, rhs } => {
                 go(self, *expr, Pos::Tested(e));
-                go(self, *rhs, Pos::Safe);
+                // a target other than a class's own cell goes to the
+                // operator as an `any`, and a `[Symbol.hasInstance]` it
+                // carries runs with it as `this`
+                let p = match ast.get_expr(*rhs) {
+                    Expr::Ident(n) if n.starts_with("__class_") => Pos::Safe,
+                    _ => Pos::Unsafe,
+                };
+                go(self, *rhs, p);
             }
             Expr::Member { obj, .. } | Expr::OptChain { obj, .. } => go(self, *obj, Pos::Obj(e)),
             Expr::Index { obj, index } | Expr::OptIndex { obj, index } => {
