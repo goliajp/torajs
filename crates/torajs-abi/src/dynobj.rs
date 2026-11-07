@@ -110,9 +110,37 @@ pub const DYNOBJ_HDR_FLAG_CLASS_CTOR: u16 = 1 << 10;
 /// [`crate::FLAG_DYNOBJ_MODULE_NS`].
 pub const DYNOBJ_HDR_FLAG_MODULE_NS: u16 = 1 << 12;
 
+/// `Tag::DynObj` cell that is a class prototype no user write has
+/// reached since its class was wired, in a program whose writes can
+/// reach one. Raised by `__torajs_class_watch` (torajs-meta), which the
+/// prologue calls beside each prototype register and unit-class
+/// wiring; the prologue's own defines (`__torajs_dynobj_define_plain`)
+/// leave it alone. The first user write, define or delete on the cell
+/// (torajs-dynobj's set / define / delete kernels, through torajs-rc's
+/// user note) reports the cell to torajs-meta, which raises the bits of
+/// the classes it changes in the class-touched table
+/// (`dynobj::CLASS_TOUCHED_*`), and clears this bit: a raised table bit
+/// is never cleared, so one report per cell suffices. Bit 3 is
+/// Tag::DynObj-private (disjoint-by-tag reuse of Tag::Arr's
+/// [`crate::FLAG_ARR_ANY`] / Tag::Closure's [`crate::FLAG_FN_GENERATOR`]).
+pub const DYNOBJ_HDR_FLAG_CLASS_WATCH: u16 = 1 << 3;
+
 const _: () = assert!(DYNOBJ_HDR_FLAG_NON_EXTENSIBLE == crate::FLAG_NON_EXTENSIBLE);
 const _: () = assert!(DYNOBJ_HDR_FLAG_CLASS_CTOR == crate::FLAG_DYNOBJ_CLASS_CTOR);
 const _: () = assert!(DYNOBJ_HDR_FLAG_MODULE_NS == crate::FLAG_DYNOBJ_MODULE_NS);
+
+/// Slots of the class-touched table (`__torajs_class_touched`, torajs-rc
+/// `class_touched`): one per class tag below [`CLASS_TOUCHED_ANY`], and
+/// that last slot for every tag at or past it.
+pub const CLASS_TOUCHED_LEN: usize = 257;
+/// The slot a tag with no slot of its own reads: raised whenever any
+/// slot is.
+pub const CLASS_TOUCHED_ANY: usize = CLASS_TOUCHED_LEN - 1;
+/// Bit of a class-touched slot: a user write reached the class's
+/// prototype, or the prototype of a class on its prototype chain or
+/// below it, so a method of the class may no longer be what the class
+/// declared.
+pub const CLASS_TOUCHED_PROTO: u32 = 1 << 0;
 
 /// Entries `%Object.prototype%` holds once minted: the Annex B
 /// `__proto__` accessor and nothing else.

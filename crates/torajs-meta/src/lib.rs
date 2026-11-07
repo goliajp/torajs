@@ -207,6 +207,23 @@ pub unsafe extern "C" fn __torajs_accessor_pair_new(
 }
 
 /// # Safety
+/// Never reached: a link-time stand-in for torajs-rc's class-watch arm
+/// in the cargo test binary that panics on call.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_class_watch_arm(_cell: *mut core::ffi::c_void, _note: usize) {
+    panic!("torajs-meta test stub: __torajs_class_watch_arm should not be called from cargo test");
+}
+
+/// A link-time stand-in for torajs-rc's class-touched table in the
+/// cargo test binary.
+#[cfg(test)]
+#[unsafe(no_mangle)]
+pub static __torajs_class_touched: [core::sync::atomic::AtomicU32;
+    torajs_abi::dynobj::CLASS_TOUCHED_LEN] =
+    [const { core::sync::atomic::AtomicU32::new(0) }; torajs_abi::dynobj::CLASS_TOUCHED_LEN];
+
+/// # Safety
 /// Never reached: a link-time stand-in for the cargo test binary that
 /// panics on call.
 #[cfg(test)]

@@ -389,6 +389,7 @@ mod patch_bits;
 // The masks moved to the child, but callers across the workspace
 // reach them as `torajs_rc::builtin_proto::<fn>` — keep that path
 // answering so the split stays invisible outside this file.
+pub(crate) use patch_bits::note_watched;
 pub use patch_bits::{
     __torajs_builtin_proto_has_patch, __torajs_builtin_proto_is_deleted,
     __torajs_builtin_proto_is_shadowed, __torajs_builtin_proto_mark_deleted,

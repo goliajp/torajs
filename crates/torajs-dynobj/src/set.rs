@@ -114,7 +114,7 @@ unsafe fn dynobj_set_impl(
     if !pr.found && own_only {
         return DYNOBJ_SET_OWN_MISS;
     }
-    unsafe { crate::proto_note::note_own_write(obj, key) };
+    unsafe { crate::proto_note::note_user_write(obj, key) };
     if pr.found {
         unsafe {
             write_own_entry(
