@@ -58,7 +58,7 @@ pub(super) fn init_header(
     ctx.emit_obj_header_init(Operand::Value(obj_ptr));
     let cell_class = match owner {
         Some(cname) => Some(cname.to_owned()),
-        None => ctx.f.name.strip_prefix("__new_").map(str::to_owned),
+        None => factory_class(&ctx.f.name).map(str::to_owned),
     };
     if let Some(cname) = cell_class
         && ctx.class_is_error_derived(&cname)
@@ -72,6 +72,16 @@ pub(super) fn init_header(
         return packed;
     }
     1
+}
+
+/// The class whose factory body this is: `__new_C`, or the factory's
+/// all-`any` twin `__new_C$$anyws`. The twin takes other arguments, not
+/// another class: its instances are C's own, so they wear C's tag, Error
+/// flag and method table (instanceof, the prototype, `.constructor` and
+/// every tag-keyed hook read them).
+fn factory_class(name: &str) -> Option<&str> {
+    let rest = name.strip_prefix("__new_")?;
+    Some(crate::check_monomorph_any_widen::struct_escape::twin_original(rest).unwrap_or(rest))
 }
 
 pub(super) fn write_class_tag(
@@ -98,11 +108,17 @@ pub(super) fn write_class_tag(
         store_class_tag(ctx, obj_ptr, tag);
         return;
     }
-    let factory_tag = ctx
-        .f
-        .name
-        .strip_prefix("__new_")
-        .and_then(|cname| ctx.class_name_to_tag.get(cname).copied());
+    let factory_tag =
+        factory_class(&ctx.f.name).and_then(|cname| ctx.class_name_to_tag.get(cname).copied());
+    // the twin's instances wear the class's row, laid out as its own
+    debug_assert!(
+        factory_tag.is_none()
+            || !crate::check_monomorph_any_widen::struct_escape::is_twin(&ctx.f.name)
+            || factory_class(&ctx.f.name)
+                .is_some_and(|c| ctx.aliases.get(c) == Some(&Type::Obj(sid))),
+        "`{}` builds a cell its class does not lay out",
+        ctx.f.name
+    );
     // 404-01 / 405-03 — a GENERIC class's mono factory
     // (`__new_G$$_number` / `__new_G$$anywv`) misses the name lookup
     // above. Its instances need a tag of their own — per FACTORY,
@@ -173,7 +189,7 @@ pub(super) fn write_vtable_ptr(
             // none and takes the null a non-factory literal takes.
             Some(cname).filter(|c| ctx.class_name_to_tag.contains_key(*c))
         } else {
-            ctx.f.name.strip_prefix("__new_").filter(|c| {
+            factory_class(&ctx.f.name).filter(|c| {
                 ctx.class_name_to_tag.contains_key(*c)
                     || c.split_once("$$")
                         .is_some_and(|(base, _)| ctx.class_name_to_tag.contains_key(base))

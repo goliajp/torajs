@@ -41,6 +41,11 @@ pub(crate) fn populate_vtables(
         .keys()
         .filter_map(|k| {
             let rest = k.strip_prefix("__new_")?;
+            // a factory's any twin builds the class's own instances,
+            // which wear the class's row
+            if crate::check_monomorph_any_widen::struct_escape::is_twin(rest) {
+                return None;
+            }
             let (base, _) = rest.split_once("$$")?;
             ast.class_parents
                 .contains_key(base)
