@@ -49,7 +49,7 @@ mod guard;
 mod held;
 mod super_call;
 mod watch;
-pub(crate) use accessor::{guarded_getter, guarded_setter};
+pub(crate) use accessor::{accessor_guarded, guarded_getter, guarded_setter};
 use guard::{Guard, split_on_guard};
 pub(crate) use watch::emit_class_watch;
 use watch::{touched_slot, watches_class_protos};

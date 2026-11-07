@@ -101,7 +101,7 @@ pub(crate) unsafe fn struct_method(
                 // A re-parented instance (RFC 20260920) answers its
                 // class's methods and accessors only if its user
                 // chain still reaches them — the chain read below.
-                if proto_touched(class_tag) {
+                if crate::struct_probe::touched::tables_stale(obj, class_tag) {
                     return get_then_call(obj, name_str, argv, argc);
                 }
                 let reparented = crate::member_get_layout::obj_user_proto_raised(obj);
@@ -220,14 +220,6 @@ pub(crate) unsafe fn struct_method(
         // surface, mirroring the dynobj arm's absent branch.
         object_proto_fallback(obj, mid, name_str, true, core::ptr::null_mut(), argv, argc)
     }
-}
-
-/// Whether a user write reached a prototype on the chain of the class of
-/// `class_tag`: what [[Get]] answers for a name may then differ from the
-/// tables, which only know what the class declared.
-fn proto_touched(class_tag: u32) -> bool {
-    use torajs_abi::dynobj::CLASS_TOUCHED_PROTO;
-    torajs_rc::class_touched::class_touched(class_tag) & CLASS_TOUCHED_PROTO != 0
 }
 
 /// §13.3.6.1 EvaluateCall over `obj.<name>`: [[Get]] with `obj` as

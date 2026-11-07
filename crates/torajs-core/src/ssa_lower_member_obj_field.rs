@@ -224,12 +224,12 @@ fn try_accessor_getter(
     };
     let mut holds = crate::ssa_lower::call_hold::Holds::default();
     holds.take(ctx, obj, obj_val);
-    let v = if !ctx.ast.program_reparents {
+    let v = if !crate::ssa_lower_call_reparent_guard::accessor_guarded(ctx) {
         call(ctx)
     } else {
-        // RFC 20260920-struct-user-proto K4 — a re-parented instance
-        // reads its getter from its user chain.
-        crate::ssa_lower_call_reparent_guard::guarded_getter(ctx, eid, obj_val, name, call)
+        // RFC 20260920-struct-user-proto K4 — a re-parented instance, or
+        // one whose class prototype was written, reads its getter by [[Get]].
+        crate::ssa_lower_call_reparent_guard::guarded_getter(ctx, (eid, obj), obj_val, name, call)
     };
     holds.release(ctx);
     Some(v)
