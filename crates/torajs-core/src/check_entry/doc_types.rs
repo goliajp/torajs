@@ -195,17 +195,24 @@ impl DocTypes {
     /// `Promise`. `None` when a returned value has no type, or when the
     /// body may run off its end after returning a value somewhere (the
     /// type would then also hold `undefined`, which takes the control
-    /// flow to see).
+    /// flow to see). An arrow or function expression (`expression`)
+    /// that returns nothing and ends in a throw on every path returns
+    /// `never`, as tsc infers it; a function declaration `void`.
     pub fn returns(
         &self,
         ast: &Ast,
         params: &[Param],
         body: &[Stmt],
         is_async: bool,
+        expression: bool,
     ) -> Option<String> {
         let rets = crate::ast_collect_fn_closure_target::fn_returns(body);
         let t = if rets.is_empty() {
-            Type::Void
+            if expression && crate::ast::body_never_completes(body) {
+                Type::Never
+            } else {
+                Type::Void
+            }
         } else {
             if !body.last().is_some_and(ends) {
                 return None;

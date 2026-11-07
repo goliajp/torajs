@@ -81,7 +81,9 @@ impl<'a> Inference<'a> {
         let filled = self.params(&mut n.params, params);
         if n.return_type.is_none() && !is_generator {
             let is_async = self.ast.async_fns.contains(name);
-            n.return_type = self.types().returns(self.ast, params, body, is_async);
+            n.return_type = self
+                .types()
+                .returns(self.ast, params, body, is_async, false);
             if n.return_type.is_none() && !filled {
                 return;
             }
@@ -171,7 +173,7 @@ impl<'a> Inference<'a> {
             return None;
         }
         self.params(&mut docs, params);
-        let ret = written.or_else(|| self.types().returns(self.ast, params, body, is_async));
+        let ret = written.or_else(|| self.types().returns(self.ast, params, body, is_async, true));
         n.type_params = type_params;
         n.params = docs;
         n.return_type = ret.clone();

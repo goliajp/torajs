@@ -419,3 +419,30 @@ export const inst = new Foo();
                 const inst: Foo\n";
     assert_eq!(doc_of("class-expr", src), want);
 }
+
+/// An arrow or function expression that returns nothing and throws on
+/// every path returns `never` (`Promise<never>` when async), as tsc
+/// 6.0.3 infers it; a function declaration of the same body `void`,
+/// and so does an expression that may run off its end.
+#[test]
+fn doc_gives_never_to_an_expression_that_only_throws() {
+    let src = r#"export const f = () => { throw new Error("x"); };
+export const g = function () { throw new Error("x"); };
+export function h() { throw new Error("x"); }
+export const i = (a: number) => { if (a) { throw 1; } else { throw 2; } };
+export const j = () => { console.log(1); };
+export const k = async () => { throw 1; };
+export const l = () => { { throw 1; } };
+export const m = (a: number) => { if (a) { throw 1; } };
+export const o = (a: number) => { console.log(a); throw 1; };
+export const p = () => { try { throw 1; } finally { console.log(1); } };
+export const q = () => { try { throw 1; } catch { console.log(2); } };
+"#;
+    let want = "main.ts\n\nconst f: () => never\n\nconst g: () => never\n\n\
+                function h(): void\n\nconst i: (a: number) => never\n\n\
+                const j: () => void\n\nconst k: () => Promise<never>\n\n\
+                const l: () => never\n\nconst m: (a: number) => void\n\n\
+                const o: (a: number) => never\n\nconst p: () => never\n\n\
+                const q: () => void\n";
+    assert_eq!(doc_of("never", src), want);
+}
