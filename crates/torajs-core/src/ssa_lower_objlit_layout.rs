@@ -84,6 +84,7 @@ pub(crate) fn resolve_objlit_layout(
                             || (*lt == Type::Ptr && rt.is_pointer_shaped())
                             || undef_into_f64(i, rt, lt)
                             || (narrow && *lt == Type::F64 && *rt == Type::I64)
+                            || (narrow && closure_into_closure(rt, lt))
                             || (*lt == Type::I64 && *rt == Type::F64)
                             // RFC 20260710 C4 — a declared-Any slot
                             // (`__undef(number|boolean)` optional
@@ -117,6 +118,7 @@ pub(crate) fn resolve_objlit_layout(
                             || (*lt == Type::I64 && *rt == Type::F64)
                             || (*rt == Type::Any
                                 && matches!(*lt, Type::I64 | Type::I32 | Type::F64 | Type::Bool))
+                            || closure_into_closure(rt, lt)
                             || (*lt == Type::Any
                                 && matches!(
                                     *rt,
@@ -160,6 +162,7 @@ pub(crate) fn resolve_objlit_layout(
                             || (*rt == Type::Any
                                 && matches!(*lt, Type::I64 | Type::I32 | Type::F64 | Type::Bool))
                             || (null_lits[i] && (*rt == Type::Any || rt.is_pointer_shaped()))
+                            || closure_into_closure(rt, lt)
                             || undef_into_f64(i, rt, lt))
                 })
     };
@@ -183,13 +186,27 @@ pub(crate) fn resolve_objlit_layout(
         }
     };
 
-    // Canonicalize to the registered layout. A numeric width mismatch
-    // emits the cast inline (case 2 above); everything else (the Ptr
-    // null-literal allowance, the C4 declared-Any slot) just retypes
-    // the slot — the ObjectLit caller boxes raw values behind
-    // Any-typed slots after resolution (it owns the LowerCtx the
-    // box helpers need).
-    let canon = layouts[sid.0 as usize].clone();
+    canonicalize(
+        &layouts[sid.0 as usize],
+        (f, cur_block),
+        field_tys,
+        field_vals,
+    );
+    sid
+}
+
+/// Canonicalize the literal to the registered layout `canon`. A numeric
+/// width mismatch emits the cast inline (case 2 of
+/// [`resolve_objlit_layout`]); everything else (the Ptr null-literal
+/// allowance, the C4 declared-Any slot) just retypes the slot — the
+/// ObjectLit caller boxes raw values behind Any-typed slots after
+/// resolution (it owns the LowerCtx the box helpers need).
+fn canonicalize(
+    canon: &[(PropKey, Type)],
+    (f, cur_block): (&mut Function, BlockId),
+    field_tys: &mut [(PropKey, Type)],
+    field_vals: &mut [Operand],
+) {
     for (i, (_, reg_ty)) in canon.iter().enumerate() {
         let lit_ty = field_tys[i].1;
         if lit_ty == Type::F64 && *reg_ty == Type::I64 {
@@ -201,5 +218,18 @@ pub(crate) fn resolve_objlit_layout(
         }
         field_tys[i].1 = *reg_ty;
     }
-    sid
+}
+
+/// HINT-ONLY: a closure value meets a declared closure slot of another
+/// signature (`(x?: number) => number` declared, a body that lowered
+/// to `(any) -> any` stored). Both are env cells: every reader calls
+/// through the declared slot's signature, and a signature the checker
+/// sees as different was booked for the boxed entry when the literal's
+/// stores were recorded (`face_slots::record_objlit_stores`). Rejected, the literal minted a layout of its own whose
+/// other slots (an `any` beside the closure) stayed raw while every
+/// reader read the declared layout. Without a hint the literal's own
+/// signature is the only one its readers know, so it never adopts a
+/// layout of another.
+fn closure_into_closure(rt: &Type, lt: &Type) -> bool {
+    matches!((rt, lt), (Type::Closure(_), Type::Closure(_)))
 }
