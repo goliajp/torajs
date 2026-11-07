@@ -59,6 +59,7 @@ mod cmd_build_value_escape_tests;
 mod cmd_cache;
 mod cmd_check;
 mod cmd_debug;
+mod cmd_doc;
 mod cmd_fmt;
 mod cmd_lint;
 mod cmd_print_targets;
@@ -178,6 +179,7 @@ fn main() -> ExitCode {
         },
         Some("repl") => repl::run(),
         Some("debug") => run_debug(&args[1..]),
+        Some("doc") => cmd_doc::run(&args[1..]),
         Some("fmt") => run_fmt(&args[1..]),
         Some("lint") => run_lint(&args[1..]),
         Some("ssa-demo") => {

@@ -454,6 +454,7 @@ dependencies = [
  "torajs-egraph",
  "torajs-link",
  "torajs-rc",
+ "torajs-resolve",
  "torajs-rtlinked-macro",
  "torajs-runtime-image",
  "torajs-target",
