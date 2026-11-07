@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::classed;
 use super::names::Names;
-use super::{ProgramWrites, SlotKind, writes};
+use super::{ClassShapes, ProgramWrites, SlotKind, writes};
 use crate::ast::{Ast, ExprId};
 use crate::check::Type;
 
@@ -38,7 +38,13 @@ pub struct ShadowedNames {
 
 impl ShadowedNames {
     pub fn of(ast: &Ast, expr_types: &HashMap<ExprId, Type>) -> Self {
-        ShadowedNames::of_shared(ast, expr_types, &ProgramWrites::default())
+        let (structs, aliases, generic_aliases) = Default::default();
+        let classes = ClassShapes {
+            structs: &structs,
+            aliases: &aliases,
+            generic_aliases: &generic_aliases,
+        };
+        ShadowedNames::of_shared(ast, expr_types, &ProgramWrites::default(), classes)
     }
 
     /// [`ShadowedNames::of`] under one of the runs of a fixpoint over
@@ -47,12 +53,20 @@ impl ShadowedNames {
         ast: &'a Ast,
         expr_types: &HashMap<ExprId, Type>,
         program: &ProgramWrites<'a>,
+        classes: ClassShapes<'_>,
     ) -> Self {
         let settled = OnceCell::new();
         let accessor = |n: &str| {
             (settled.get_or_init(|| ast.accessor_field_names.may_settled(ast, expr_types)))(n)
         };
-        let names = writes(ast, expr_types, &HashSet::new(), &accessor, program);
+        let names = writes(
+            ast,
+            expr_types,
+            &HashSet::new(),
+            &accessor,
+            program,
+            classes,
+        );
         ShadowedNames::of_names(&names)
     }
 

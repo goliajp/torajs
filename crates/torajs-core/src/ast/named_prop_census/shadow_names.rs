@@ -27,6 +27,7 @@ use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 use super::accessor_names::{AccessorFieldNames, Reach};
+pub(crate) use super::write_hit::{ClassShapes, value_fits};
 use super::write_hit::{Hit, any_receiver, call, literal, spare, write};
 use super::write_sites::candidates;
 use crate::ast::{Ast, Expr, ExprId, PropKey};
@@ -50,7 +51,7 @@ impl AccessorFieldNames {
     pub fn settle_shadow_writes(
         ast: &mut Ast,
         expr_types: &HashMap<ExprId, Type>,
-        (aliases, generic_aliases): (&HashMap<String, Type>, &GenericAliasMap),
+        classes: ClassShapes<'_>,
         mistyped: &ShadowedNames,
     ) {
         ast.accessor_field_names.shadowed.mistyped = mistyped.clone();
@@ -68,11 +69,12 @@ impl AccessorFieldNames {
             &optional_number,
             &|n| fields.may(n),
             &ProgramWrites::default(),
+            classes,
         );
         ast.accessor_field_names.shadowed.found = ShadowedNames::of_names(&names);
         // a cast reaches no optional member in a program that has none
         if typed_optional || !ast.optional_members.none() {
-            let resolve = (aliases, generic_aliases);
+            let resolve = (classes.aliases, classes.generic_aliases);
             let out = cast_reach(ast, expr_types, resolve, &optional_number, &mut names);
             ast.accessor_field_names.shadowed.cast_leaves_members_out = out;
         }
@@ -143,6 +145,7 @@ fn writes<'a>(
     optional_number: &HashSet<PropKey>,
     accessor: &dyn Fn(&str) -> bool,
     program: &ProgramWrites<'a>,
+    classes: ClassShapes<'_>,
 ) -> Names {
     // a literal writes only an optional `number` member
     let with_literals;
@@ -185,6 +188,7 @@ fn writes<'a>(
                 asked: &asked,
                 accessor,
                 optional_number,
+                classes,
             };
             hits[k] = verdict(&facts, &origins, &dead, sites[k]);
             asked_by[k] = asked.into_inner();

@@ -108,9 +108,18 @@ pub(super) fn store_rhs(
         ctx.let_declared_obj_layout = None;
         // a value a number slot cannot spell (an any-lane value, a
         // `null`) takes the any lane's [[Set]]: a number lands in the
-        // slot, anything else in the field's sidecar
+        // slot, anything else in the field's sidecar. So does an
+        // any-lane value a string or boolean slot is handed: §10.1.9.2
+        // stores the value as it is, which neither a conversion nor the
+        // box's bits spell
         let cannot_spell = crate::ssa_lower_object_lit::optional_number::number_slot_cannot_spell;
-        if cannot_spell(ctx, field_ty, v, value) {
+        let any_into_scalar =
+            matches!(field_ty, Type::Str | Type::Bool) && ctx.operand_ty(&v) == Type::Any;
+        if any_into_scalar || cannot_spell(ctx, field_ty, v, value) {
+            debug_assert!(
+                !any_into_scalar || sidecar_covered(ctx, field, field_ty, value),
+                "a sidecar store into `{field}` the shadow census does not name"
+            );
             let boxed = ctx.box_to_any(obj_val);
             let stored = crate::ssa_lower_assign_member_any::lower_dynobj_assign_value(
                 ctx,
@@ -140,4 +149,14 @@ pub(super) fn store_rhs(
         v
     };
     Rhs::Value(v)
+}
+
+/// Whether the shadow census names the field `field` (slot `field_ty`)
+/// that the any-lane store of `value` may park in the sidecar: the
+/// typed reads of a field it does not name keep their bare load. A
+/// value known to be of the slot's kind lands in the slot.
+fn sidecar_covered(ctx: &LowerCtx<'_>, field: &str, field_ty: Type, value: ExprId) -> bool {
+    use crate::ast::named_prop_census::shadow_names::{SlotKind, value_fits};
+    value_fits(ctx.ast, ctx.expr_types, value, SlotKind::of_slot(field_ty))
+        || ctx.ast.accessor_field_names.may_shadow(field, false)
 }
