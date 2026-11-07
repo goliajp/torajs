@@ -396,3 +396,26 @@ export function twice(a: number) { return a * 2; }
                 function twice(a: number)\n";
     assert_eq!(doc_of("declined-class", src), want);
 }
+
+/// An instance of a class no declaration file can name (a class
+/// expression's, or a class declared in a function) is spelled by its
+/// shape in tsc 6.0.3's output, which the checker does not keep: it
+/// prints no type, and never the name a desugar gave the class. A
+/// top-level class's instance is the class's name.
+#[test]
+fn doc_leaves_out_an_instance_of_a_class_without_a_name() {
+    let src = r#"export class Foo { x = 1; }
+export function mk() { return new Foo(); }
+const Bar = class { y = 2; };
+export function mk2() { return new Bar(); }
+export const inst2 = new Bar();
+export const K = class Named { z = 1; };
+export function mk3() { return new K(); }
+export function local() { class L { v = 1; } return new L(); }
+export const inst = new Foo();
+"#;
+    let want = "main.ts\n\nclass Foo\n  x\n\nfunction mk(): Foo\n\nfunction mk2()\n\n\
+                const inst2\n\nconst K\n\nfunction mk3()\n\nfunction local()\n\n\
+                const inst: Foo\n";
+    assert_eq!(doc_of("class-expr", src), want);
+}

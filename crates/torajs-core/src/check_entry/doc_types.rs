@@ -25,6 +25,7 @@
 //! [`render`]: `return 1` and `return "x"` is `"x" | 1` to tsc).
 
 mod fresh;
+mod nested;
 mod render;
 mod unseen;
 
@@ -35,6 +36,7 @@ use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use crate::check::Type;
 
 use fresh::{Fresh, Scope, Top, Val};
+use nested::{names_class, nested_classes};
 use render::{type_to_ts, type_to_ts_with};
 use unseen::Unseen;
 
@@ -44,6 +46,9 @@ pub struct DocTypes {
     /// the file's top-level function declarations
     fns: HashSet<String>,
     tops: HashMap<String, Top>,
+    /// the classes the file declares that a declaration file cannot
+    /// name: one nested in a function or a class, see [`nested::nested_classes`]
+    nested: HashSet<String>,
 }
 
 impl DocTypes {
@@ -79,6 +84,7 @@ impl DocTypes {
             unseen: Unseen::of(ast),
             fns,
             tops: fresh::tops(&ast.stmts),
+            nested: nested_classes(ast),
         }
     }
 
@@ -88,7 +94,13 @@ impl DocTypes {
         if self.unseen.reads(ast, eid, params) {
             return None;
         }
-        Some(tidy(self.types.get(&eid)?.clone()))
+        let t = tidy(self.types.get(&eid)?.clone());
+        // tsc spells the instance of a class no declaration can name by
+        // its shape, which the checker's nominal type does not keep
+        (!names_class(&t, &|c| {
+            c.starts_with("__ClassExpr_") || self.nested.contains(c)
+        }))
+        .then_some(t)
     }
 
     /// The type of the binding `init` initializes, `is_const` for a
