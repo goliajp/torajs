@@ -105,7 +105,7 @@ pub(super) fn inject(ast: &mut Ast, params: bool, spelled: bool) {
         // the hidden binding hands the class on to be constructed with an
         // init of any form
         if hidden_params || constructs_from_non_literal(ast, params_name) {
-            src.push_str(url_src::INIT_FN_SRC);
+            src.push_str(url_init::INIT_FN_SRC);
         }
         if hidden_params {
             src.push_str(&url_hidden::holder(PARAMS, params_name));
