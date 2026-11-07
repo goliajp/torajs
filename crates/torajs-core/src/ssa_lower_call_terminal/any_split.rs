@@ -1,5 +1,6 @@
 //! The run-time split of a direct call that the checker retargeted to
-//! a clone taking a `string`, `number` or `boolean` parameter as `any`.
+//! a clone taking a `string`, `number`, `boolean` or `bigint` parameter
+//! as `any`.
 //!
 //! The clone binds whatever the caller passed (§10.2.1.3), so `null`
 //! stays `null` and `"5"` stays a string in the body. Most such
@@ -18,6 +19,7 @@
 //! - `I64` (a `number` the width analysis proved integral): the int32
 //!   encoding, read as its integer.
 //! - `Bool`: one of the two boolean encodings, read as its low bit.
+//! - `BigInt`: a heap cell tagged `BigInt`, borrowed as it is.
 
 use torajs_abi::nanbox::VALUE_FALSE;
 
@@ -59,11 +61,12 @@ pub(super) fn emit(
     let mut narrow_argv = argv.to_vec();
     for &(p, ty) in &split.slots {
         let v = match ty {
-            Type::Str => emit_str_cell_test(ctx, &argv[p], wide_blk),
+            Type::Str => emit_cell_test(ctx, &argv[p], wide_blk, Type::Str, SUBSTR_VIEW),
+            Type::BigInt => emit_cell_test(ctx, &argv[p], wide_blk, Type::BigInt, 0),
             Type::F64 => emit_number_test(ctx, argv[p], wide_blk),
             Type::I64 => emit_int32_test(ctx, argv[p], wide_blk),
             Type::Bool => emit_bool_test(ctx, &argv[p], wide_blk),
-            _ => unreachable!("split_slots keeps only Str / F64 / I64 / Bool slots"),
+            _ => unreachable!("split_slots keeps only Str / F64 / I64 / Bool / BigInt slots"),
         };
         narrow_argv[p] = Operand::Value(v);
     }
@@ -89,10 +92,21 @@ pub(super) fn emit(
     })
 }
 
-/// Leave for `wide_blk` unless `av` is a heap Str cell that is not a
-/// substring view; answer the cell as a borrowed `Str` in the block
-/// that continues.
-fn emit_str_cell_test(ctx: &mut LowerCtx<'_>, av: &Operand, wide_blk: BlockId) -> ValueId {
+/// Leave for `wide_blk` unless `av` is a heap cell tagged as `ty`'s
+/// family with none of the header flags `flags` set; answer the cell as
+/// a borrowed `ty` in the block that continues.
+fn emit_cell_test(
+    ctx: &mut LowerCtx<'_>,
+    av: &Operand,
+    wide_blk: BlockId,
+    ty: Type,
+    flags: i64,
+) -> ValueId {
+    let tag = match ty {
+        Type::Str => torajs_abi::Tag::Str,
+        Type::BigInt => torajs_abi::Tag::BigInt,
+        _ => unreachable!("a cell test serves a Str or BigInt slot"),
+    };
     let hdr_blk = ctx.f.add_block();
     let next = ctx.f.add_block();
     let bits = emit_bits(ctx, av);
@@ -106,21 +120,21 @@ fn emit_str_cell_test(ctx: &mut LowerCtx<'_>, av: &Operand, wide_blk: BlockId) -
         InstKind::Load(Type::I64, Operand::Value(p), 4),
         Type::I64,
     );
-    let mask = 0xFFFF | SUBSTR_VIEW << 16;
+    let mask = 0xFFFF | flags << 16;
     let probe = inst(
         ctx,
         bin(BinOp::And, word, Operand::ConstI64(mask)),
         Type::I64,
     );
-    let str_tag = Operand::ConstI64(torajs_abi::Tag::Str as i64);
-    let is_str = inst(
+    let tag = Operand::ConstI64(tag as i64);
+    let is_tag = inst(
         ctx,
-        InstKind::ICmp(IPred::Eq, Operand::Value(probe), str_tag),
+        InstKind::ICmp(IPred::Eq, Operand::Value(probe), tag),
         Type::Bool,
     );
-    branch(ctx, is_str, next, wide_blk);
+    branch(ctx, is_tag, next, wide_blk);
     ctx.cur_block = next;
-    inst(ctx, InstKind::IntToPtr(Operand::Value(bits)), Type::Str)
+    inst(ctx, InstKind::IntToPtr(Operand::Value(bits)), ty)
 }
 
 /// Leave for `wide_blk` unless `av` encodes a number; answer it as an
@@ -186,7 +200,9 @@ fn split_slots(ctx: &LowerCtx<'_>, eid: ExprId, clone: FuncId, argc: usize) -> O
     let mut slots = Vec::new();
     for (p, (w, n)) in wide.iter().zip(narrow).enumerate() {
         match (w, n) {
-            (Type::Any, Type::Str | Type::F64 | Type::I64 | Type::Bool) => slots.push((p, *n)),
+            (Type::Any, Type::Str | Type::F64 | Type::I64 | Type::Bool | Type::BigInt) => {
+                slots.push((p, *n))
+            }
             _ if w == n => {}
             _ => return None,
         }

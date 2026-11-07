@@ -28,20 +28,20 @@ mod scalar_keep;
 /// throws where bun throws). Typed callers keep the original decl —
 /// zero hot-path cost.
 ///
-/// A `string` / `number` / `boolean` param widens too: the caller-side
-/// ToString / ToNumber / ToBoolean would hand the body the text "null",
-/// a NaN or a `true` for an argument of another kind, where §10.2.1.3
-/// binds the parameter to the value passed. The lowering splits such a
-/// call at run time, so an argument of the parameter's kind still runs
-/// the typed body. The call checker asks this before its scalar coerce,
-/// so a callee the lane cannot clone keeps the coerce, as do the
-/// params [`scalar_keep::keeps_scalar_coerce`] names.
+/// A `string` / `number` / `boolean` / `bigint` param widens too: the
+/// caller-side ToString / ToNumber / ToBoolean / ToBigInt would hand the
+/// body the text "null", a NaN, a `true` or a TypeError for an argument
+/// of another kind, where §10.2.1.3 binds the parameter to the value
+/// passed. The lowering splits such a call at run time, so an argument
+/// of the parameter's kind still runs the typed body. The call checker
+/// asks this before its scalar coerce, so a callee the lane cannot
+/// clone keeps the coerce, as do the params
+/// [`scalar_keep::keeps_scalar_coerce`] names.
 ///
 /// The excluded param types are the ones that must NOT reach here:
-/// a `bigint` rides the caller-side coerce, `Any` needs nothing,
-/// and `Rest` / `TypeVar` name shapes the clone lane cannot serve
-/// (`widenable_fn_decl` rejects rest params and generic decls
-/// anyway — the match keeps the intent readable at the gate).
+/// `Any` needs nothing, and `Rest` / `TypeVar` name shapes the clone
+/// lane cannot serve (`widenable_fn_decl` rejects rest params and
+/// generic decls anyway — the match keeps the intent readable).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn any_into_heap_param(
     checker: &mut Checker,
@@ -55,7 +55,7 @@ pub(super) fn any_into_heap_param(
     if !matches!(arg_ty, Type::Any)
         || matches!(
             param_ty,
-            Type::Any | Type::BigInt | Type::Void | Type::Rest(_) | Type::TypeVar(_)
+            Type::Any | Type::Void | Type::Rest(_) | Type::TypeVar(_)
         )
     {
         return false;
