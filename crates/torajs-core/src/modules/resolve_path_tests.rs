@@ -1,4 +1,4 @@
-use super::{DEFAULT_CONDITIONS, find_module_file, resolve_path};
+use super::{DEFAULT_CONDITIONS, find_module_file, resolve_path, resolve_require};
 use std::path::PathBuf;
 
 /// A fresh directory holding `files` (relative paths, each created
@@ -96,6 +96,50 @@ fn an_uncompiled_hit_is_an_error_not_a_fall_through() {
         Ok(None)
     );
     assert!(find_module_file(&disk.0, "./c", DEFAULT_CONDITIONS).is_err());
+}
+
+#[test]
+fn a_require_loads_what_an_import_refuses() {
+    let disk = Disk::new(
+        "require",
+        &[
+            "c.cts",
+            "j.cjs",
+            "t.txt",
+            "node_modules/p/package.json",
+            "node_modules/p/r.cjs",
+            "node_modules/p/i.js",
+        ],
+    );
+    std::fs::write(
+        disk.0.join("node_modules/p/package.json"),
+        r#"{"exports": {"import": "./i.js", "require": "./r.cjs"}}"#,
+    )
+    .unwrap();
+    let required = |s: &str| {
+        resolve_require(&disk.0, s, DEFAULT_CONDITIONS).map(|p| {
+            p.strip_prefix(&disk.0)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+    };
+    assert_eq!(required("./c").unwrap(), "c.cts");
+    assert_eq!(required("./j.cjs").unwrap(), "j.cjs");
+    assert!(
+        disk.resolve("./j.cjs")
+            .unwrap_err()
+            .contains("is a .cjs file")
+    );
+    assert!(required("./t.txt").unwrap_err().contains("is a .txt file"));
+    assert!(
+        required("./gone")
+            .unwrap_err()
+            .starts_with("require path not found")
+    );
+    // a package entry matches `require` where an import matches `import`
+    assert_eq!(required("p").unwrap(), "node_modules/p/r.cjs");
+    assert_eq!(disk.resolve("p").unwrap(), "node_modules/p/i.js");
 }
 
 #[test]

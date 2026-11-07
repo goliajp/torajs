@@ -90,9 +90,14 @@ pub fn resolve_imports(
     entry: Option<&Path>,
     conditions: &[&str],
 ) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
-    let (files, builtin_exprs, builtin_decls, test_decls) =
+    // read off the entry alone, before the walk splices modules in
+    let requires = cjs::sites_in(ast, 0..ast.exprs.len(), &ast.stmts);
+    let (mut files, builtin_exprs, builtin_decls, test_decls) =
         dyn_body::resolve(ast, |ast, off| walk(ast, base_dir, entry, conditions, off))?;
     crate::ast::lower_builtin_wrapper_calls(ast, &builtin_exprs, &builtin_decls, &test_decls);
+    if !requires.is_empty() {
+        cjs::link(ast, requires, base_dir, conditions, &mut files)?;
+    }
     Ok(files)
 }
 
@@ -279,6 +284,7 @@ fn walk(
 
 mod ambient_class;
 mod assemble;
+mod cjs;
 pub(crate) mod dead_lib_exprs;
 mod declaration;
 mod deconflict;

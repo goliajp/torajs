@@ -76,7 +76,7 @@ pub(super) fn find_module_file(
     source: &str,
     conditions: &[&str],
 ) -> Result<Option<PathBuf>, String> {
-    let found = find(base_dir, source, conditions);
+    let found = find(base_dir, source, conditions, false);
     if let Ok(Some(file)) = &found {
         super::declaration::asked::note(base_dir, source, file);
     }
@@ -92,10 +92,34 @@ pub fn find_import(
     source: &str,
     conditions: &[&str],
 ) -> Result<Option<PathBuf>, String> {
-    find(base_dir, source, conditions)
+    find(base_dir, source, conditions, false)
 }
 
-fn find(base_dir: &Path, source: &str, conditions: &[&str]) -> Result<Option<PathBuf>, String> {
+/// The file a literal `require` names: a CommonJS file loads, and a
+/// package entry matches `require` where an import matches `import`
+/// (Node's packages documentation, "Conditional exports").
+pub(super) fn resolve_require(
+    base_dir: &Path,
+    source: &str,
+    conditions: &[&str],
+) -> Result<PathBuf, String> {
+    let conditions: Vec<&str> = (conditions.iter())
+        .map(|&c| if c == "import" { "require" } else { c })
+        .collect();
+    find(base_dir, source, &conditions, true)?.ok_or_else(|| {
+        format!(
+            "require path not found: {source} (resolved against {})",
+            base_dir.display()
+        )
+    })
+}
+
+fn find(
+    base_dir: &Path,
+    source: &str,
+    conditions: &[&str],
+    require: bool,
+) -> Result<Option<PathBuf>, String> {
     if let Some(path) = super::load_builtin::internal_module_path(base_dir, source) {
         return Ok(Some(path));
     }
@@ -106,7 +130,7 @@ fn find(base_dir: &Path, source: &str, conditions: &[&str]) -> Result<Option<Pat
     if !matches!(spec, Ok(Specifier::Relative(_) | Specifier::Builtin(_)))
         && let Some(found) = super::tsconfig::mapped(base_dir, source)?
     {
-        return compiled(source, PathBuf::from(&found.file)).map(Some);
+        return compiled(source, PathBuf::from(&found.file), require).map(Some);
     }
     let mut joined: PathBuf = match spec {
         Ok(Specifier::Relative(rel)) => lexical(&base_dir.join(rel)),
@@ -125,7 +149,7 @@ fn find(base_dir: &Path, source: &str, conditions: &[&str]) -> Result<Option<Pat
                 resolver.resolve_package(source, from)
             };
             return match found {
-                Ok(Module::File(file)) => compiled(source, PathBuf::from(file)).map(Some),
+                Ok(Module::File(file)) => compiled(source, PathBuf::from(file), require).map(Some),
                 Ok(Module::Builtin(name)) => builtin(source, &name).map(Some),
                 Ok(other) => Err(format!(
                     "import {source}: resolved to {other:?}, not supported yet"
@@ -144,7 +168,7 @@ fn find(base_dir: &Path, source: &str, conditions: &[&str]) -> Result<Option<Pat
     let Some(found) = resolver.load_path(utf8(&joined, source)?) else {
         return Ok(None);
     };
-    compiled(source, PathBuf::from(found)).map(Some)
+    compiled(source, PathBuf::from(found), require).map(Some)
 }
 
 pub(super) fn utf8<'p>(path: &'p Path, source: &str) -> Result<&'p str, String> {
@@ -160,9 +184,12 @@ fn builtin(source: &str, name: &str) -> Result<PathBuf, String> {
 }
 
 /// The canonical path of a found file tr compiles; a file of another
-/// kind is an error naming it.
-fn compiled(source: &str, found: PathBuf) -> Result<PathBuf, String> {
-    if let Some(ext) = uncompiled_extension(&found) {
+/// kind is an error naming it. A CommonJS file loads through `require`
+/// only: an import of one is not supported yet.
+fn compiled(source: &str, found: PathBuf, require: bool) -> Result<PathBuf, String> {
+    if let Some(ext) = uncompiled_extension(&found)
+        && !(require && matches!(ext, "cjs" | "cts"))
+    {
         return Err(format!(
             "import {source}: {} is a .{ext} file; tr does not load .{ext} modules yet \
              (it compiles .ts, .mts, .tsx, .js, .mjs and .jsx)",
@@ -195,7 +222,7 @@ pub(super) fn lexical(path: &Path) -> PathBuf {
 
 /// The extension of a resolved file tr does not compile as an ES
 /// module. Bun loads `.cts` / `.cjs` as CommonJS and `.txt` as data;
-/// tr parses neither form yet. A `.json` file is a JSON module
+/// tr loads a CommonJS file through `require` only, and no `.txt`. A `.json` file is a JSON module
 /// (`load_json`). A `.tsx` / `.jsx` file
 /// compiles under the TSX dialect, which refuses a JSX element rather
 /// than reading `<a>b</a>/g` as a cast compared with a regex. An
