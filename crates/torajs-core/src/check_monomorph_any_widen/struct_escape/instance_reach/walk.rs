@@ -27,6 +27,8 @@ pub(super) struct Walk<'a> {
     /// (scope, name, value) of each binding and assignment to a name
     pub(super) binds: Vec<(u32, &'a str, ExprId)>,
     locals: HashSet<(u32, &'a str)>,
+    /// every name some binding in some scope spells
+    names: HashSet<&'a str>,
     /// the closures capturing each name
     captures: HashMap<&'a str, Vec<&'a str>>,
     fn_index: HashMap<&'a str, u32>,
@@ -44,12 +46,15 @@ impl<'a> Walk<'a> {
             fns: vec![""],
             binds: Vec::new(),
             locals: HashSet::new(),
+            names: HashSet::new(),
             captures: HashMap::new(),
             fn_index: HashMap::new(),
             new_target: false,
         };
         w.stmts(&ast.stmts, 0, None);
         w.stmts(pending, 0, None);
+        w.names.extend(w.locals.iter().map(|&(_, n)| n));
+        w.names.extend(w.fns.iter().copied());
         for (i, e) in ast.exprs.iter().enumerate() {
             match e {
                 Expr::NewTarget => w.new_target = true,
@@ -71,6 +76,11 @@ impl<'a> Walk<'a> {
             .collect()
     }
 
+    /// Does a binding in some scope spell `name`?
+    pub(super) fn binds_name(&self, name: &str) -> bool {
+        self.names.contains(name)
+    }
+
     /// `f`: the function the statements sit in; `ret`: the function a
     /// `return` leaves (none in an arrow body or at the top level).
     fn stmts(&mut self, ss: &'a [Stmt], f: u32, ret: Option<u32>) {
@@ -80,6 +90,12 @@ impl<'a> Walk<'a> {
     }
 
     fn stmt(&mut self, s: &'a Stmt, f: u32, ret: Option<u32>) {
+        if let Stmt::ForOf { var_name: n, .. }
+        | Stmt::ForOfSplitIter { var_name: n, .. }
+        | Stmt::UsingDecl { name: n, .. } = s
+        {
+            self.names.insert(n);
+        }
         match s {
             Stmt::FnDecl {
                 name, params, body, ..

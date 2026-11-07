@@ -6,7 +6,7 @@ use super::walk::{CALLEE, TARGET};
 use super::{Bits, Eval, Pos};
 use crate::ast::{Expr, ExprId, PropKey, literal_prop_key, mangle_key};
 use crate::check::Type;
-use crate::ssa_lower_instanceof::name_runs_operator;
+use crate::ssa_lower_instanceof::{literal_declares_has_instance, name_runs_operator};
 
 impl Eval<'_> {
     /// A read or call answering `any` off a value holding an instance
@@ -116,7 +116,13 @@ impl Eval<'_> {
     }
 
     /// The operand of `instanceof` node `t` stays out of `any` when the
-    /// target is a class, or a builtin, no handler can answer for.
+    /// target is a class, or a builtin, no handler can answer for (a
+    /// handler a class declares, an object literal writes, or a hook
+    /// installs). A
+    /// class's own cell is a name no local binding hides (`class_globals`
+    /// leaves a hidden one as it is); a binding spelled like a builtin,
+    /// in whatever scope, may be what the name resolves to there, and
+    /// its value goes to the operator.
     pub(super) fn tested_holds(&mut self, t: ExprId) -> bool {
         let ast = self.ast;
         let Expr::InstanceOf { rhs, .. } = ast.get_expr(t) else {
@@ -129,8 +135,12 @@ impl Eval<'_> {
         if let Some(class) = n.strip_prefix("__class_") {
             return ast.class_parents.contains_key(class) && !name_runs_operator(ast, class, hook);
         }
+        if self.w.binds_name(n) {
+            return false;
+        }
         let handlers = *self.handlers.get_or_insert_with(|| {
-            hook || (ast.class_parents.keys()).any(|c| name_runs_operator(ast, c, false))
+            hook || literal_declares_has_instance(ast)
+                || (ast.class_parents.keys()).any(|c| name_runs_operator(ast, c, false))
         });
         !handlers
             && !ast.class_parents.contains_key(n.as_str())
