@@ -1,0 +1,7 @@
+["alpha","be","gamma","de","epsilon"]
+{"f0":"alpha","last":"epsilon","f1":"be","f2":"gamma","f3":"de","f4":"epsilon"}
+[["alpha"],["be"],["gamma"],["de"],["epsilon"]]
+5 ["alpha","be","gamma","de","epsilon"] gamma
+ccc
+["a","bb","ccc","d"]
+["one","two","three"]
