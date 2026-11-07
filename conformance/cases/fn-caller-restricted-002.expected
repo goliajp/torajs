@@ -1,0 +1,7 @@
+directive read caller TypeError
+directive read arguments TypeError
+directive write caller TypeError
+gen read caller TypeError
+gen write arguments TypeError
+async read arguments TypeError
+async write caller TypeError

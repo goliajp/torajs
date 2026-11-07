@@ -134,11 +134,7 @@ pub(crate) fn emit_arg_conv(
     // `x === undefined` test inside answered false. `str_undef_sentinel_for`
     // answers None for Any (which boxes to ANY_UNDEF on its own) and
     // for the scalar widths, so those lanes are untouched.
-    if matches!(
-        ctx.expr_types.get(&arg),
-        Some(crate::check::Type::Undefined)
-    ) && let Some(sentinel) = ctx.str_undef_sentinel_for(expected)
-    {
+    if let Some(sentinel) = ctx.undef_value_cell(arg, expected) {
         return sentinel;
     }
     let actual = ctx.operand_ty(&op);

@@ -26,7 +26,8 @@ use core::ffi::{c_char, c_void};
 use crate::classmeta::obj_proto::{FLAG_OBJ_USER_PROTO, OBJ_PROPS_OFF};
 use crate::reflect::{
     ANY_HEAP, DYNOBJ_HDR_FLAG_NULL_PROTO, OBJECT_PROTO_TAG, PROTO_SLOT_ATTRS, PROTO_SLOT_KEY,
-    TAG_CLOSURE, TAG_DYNOBJ, TAG_OBJ, VALUE_NULL_IMM, alloc_str_key, heap_type_tag, is_cell_imm,
+    TAG_ARR, TAG_CLOSURE, TAG_DYNOBJ, TAG_OBJ, VALUE_NULL_IMM, alloc_str_key, heap_type_tag,
+    is_cell_imm,
 };
 
 unsafe extern "C" {
@@ -209,8 +210,8 @@ pub(crate) unsafe fn link_proto(
             return Err(ProtoRefusal::NonExtensible);
         }
         // Steps 6-8 — walk the would-be parent chain; finding the
-        // receiver itself is the cycle refusal. A function or struct
-        // link hops through its props dict — the dynobj that CARRIES
+        // receiver itself is the cycle refusal. A function, array or
+        // struct link hops through its props dict — the dynobj that CARRIES
         // its user [[Prototype]] entry, and also the cell this fn is
         // asked to write when the receiver is such a value, so the
         // ptr_eq probe catches their cycles too. A struct never
@@ -221,11 +222,11 @@ pub(crate) unsafe fn link_proto(
         while is_cell_imm(cur_p) {
             let mut cell = cur_p as *mut c_void;
             let tag = heap_type_tag(cell);
-            if tag == TAG_CLOSURE || tag == TAG_OBJ {
-                let off = if tag == TAG_CLOSURE {
-                    CLOSURE_PROPS_OFF
-                } else {
+            if tag == TAG_CLOSURE || tag == TAG_OBJ || tag == TAG_ARR {
+                let off = if tag == TAG_OBJ {
                     OBJ_PROPS_OFF
+                } else {
+                    CLOSURE_PROPS_OFF
                 };
                 let props = *(cell.cast::<u8>().add(off) as *const u64) as *mut c_void;
                 if core::ptr::eq(props, obj) {

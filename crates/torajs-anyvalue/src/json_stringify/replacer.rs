@@ -137,6 +137,11 @@ pub unsafe extern "C" fn __torajs_anyv_json_stringify_full(
             },
             replacer: fun,
         };
+        // A throw from the PropertyList's ToString, or from the
+        // caller's step-5 gap conversion, ends the call before the walk.
+        if __torajs_throw_check() != 0 {
+            return __torajs_str_undef();
+        }
         stringify_state(v, &st, depth.max(0) as u32, HookKey::Named(b"".as_ptr(), 0))
     }
 }
@@ -159,6 +164,12 @@ unsafe fn property_list(replacer: AnyValue) -> Option<Vec<*mut c_void>> {
             let name = property_name(elem);
             crate::nanbox_ffi::__torajs_anyv_rc_dec(elem);
             let Some(name) = name else { continue };
+            // Step 4.b.iv.e.i is `? ToString(v)`: a wrapper's own or
+            // patched toString may throw, which ends the stringify.
+            if __torajs_throw_check() != 0 {
+                __torajs_str_drop(name);
+                break;
+            }
             // Step 4.b.iv.f — "PropertyList does not contain prop".
             if out.iter().any(|&k| same_key(k, name)) {
                 __torajs_str_drop(name);

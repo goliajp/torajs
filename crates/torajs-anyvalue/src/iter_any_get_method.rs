@@ -344,7 +344,10 @@ pub(crate) unsafe fn generic_iter_step(iter: AnyValue, out: *mut AnyValue, mode:
         if let Err(code) = crate::iter_any_await::step_result(mode, step, out) {
             return code;
         }
-        if !is_cell(step) {
+        // a string / symbol / bigint cell is heap-allocated but no object
+        if !is_cell(step)
+            || crate::iter_helper_next::is_primitive_heap_cell(as_void_ptr(step) as *const c_void)
+        {
             __torajs_anyv_rc_dec(step);
             __torajs_throw_type_error(c"iterator result is not an object".as_ptr());
             return 0;

@@ -1,0 +1,7 @@
+before caller TypeError
+before arguments TypeError
+delete true
+deleted caller undefined undefined
+deleted caller gen undefined undefined
+redefined arguments number 11
+redefined arguments gen number 11

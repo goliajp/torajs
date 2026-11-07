@@ -66,6 +66,20 @@ unsafe fn call_bool_trap(
     }
 }
 
+/// §10.5.9 [[Set]] through the published table ([`crate::proxy_entries`]).
+///
+/// # Safety
+/// As [`set_body`].
+pub(crate) unsafe fn set(
+    cell: *mut c_void,
+    key: *mut c_void,
+    value_tag: u64,
+    value_bits: u64,
+    receiver: AnyValue,
+) -> Result<bool, ()> {
+    unsafe { (crate::proxy_entries::kernels().set)(cell, key, value_tag, value_bits, receiver) }
+}
+
 /// §10.5.9 [[Set]]. `value` transfers in OWNED — the forwarding arm
 /// hands it to the target's set core (which takes the transfer), the
 /// trap arm releases it after the call. Answers `Ok(true)` when the
@@ -74,7 +88,7 @@ unsafe fn call_bool_trap(
 ///
 /// # Safety
 /// `cell` is a live Proxy cell; `key` a live Str or Symbol cell.
-pub(crate) unsafe fn set(
+pub(crate) unsafe fn set_body(
     cell: *mut c_void,
     key: *mut c_void,
     value_tag: u64,

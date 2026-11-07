@@ -57,12 +57,20 @@ unsafe fn call_target_trap(
     }
 }
 
+/// §10.5.1 through the published table ([`crate::proxy_entries`]).
+///
+/// # Safety
+/// As [`get_prototype_of_body`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_proxy_get_prototype_of(recv: AnyValue) -> AnyValue {
+    unsafe { (crate::proxy_entries::kernels().get_prototype_of)(recv) }
+}
+
 /// §10.5.1. Answers an OWNED prototype value (`null` for none).
 ///
 /// # Safety
 /// `recv` is a live Proxy AnyValue.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_proxy_get_prototype_of(recv: AnyValue) -> AnyValue {
+pub(crate) unsafe fn get_prototype_of_body(recv: AnyValue) -> AnyValue {
     unsafe {
         let Ok(__s) = live_slots(as_void_ptr(recv)) else {
             return VALUE_NULL;
@@ -124,13 +132,21 @@ unsafe fn proto_contradicts_target(target: AnyValue, proto: AnyValue) -> Result<
     }
 }
 
+/// §10.5.2 through the published table ([`crate::proxy_entries`]).
+///
+/// # Safety
+/// As [`set_prototype_of_body`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_proxy_set_prototype_of(recv: AnyValue, proto: AnyValue) -> i64 {
+    unsafe { (crate::proxy_entries::kernels().set_prototype_of)(recv, proto) }
+}
+
 /// §10.5.2. Answers 1 when the re-parent was accepted, 0 on a
 /// refusal the caller turns into its own flavor of "no".
 ///
 /// # Safety
 /// `recv` is a live Proxy AnyValue; `proto` a valid AnyValue.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_proxy_set_prototype_of(recv: AnyValue, proto: AnyValue) -> i64 {
+pub(crate) unsafe fn set_prototype_of_body(recv: AnyValue, proto: AnyValue) -> i64 {
     unsafe {
         let Ok(__s) = live_slots(as_void_ptr(recv)) else {
             return 0;
@@ -163,14 +179,22 @@ pub unsafe extern "C" fn __torajs_proxy_set_prototype_of(recv: AnyValue, proto: 
     }
 }
 
+/// §10.5.3 through the published table ([`crate::proxy_entries`]).
+///
+/// # Safety
+/// As [`is_extensible_body`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_proxy_is_extensible(recv: AnyValue) -> bool {
+    unsafe { (crate::proxy_entries::kernels().is_extensible)(recv) }
+}
+
 /// §10.5.3. The trap's answer must agree with the target's real
 /// extensibility (step 8) — a disagreement is a TypeError, not a
 /// silently honored lie.
 ///
 /// # Safety
 /// `recv` is a live Proxy AnyValue.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_proxy_is_extensible(recv: AnyValue) -> bool {
+pub(crate) unsafe fn is_extensible_body(recv: AnyValue) -> bool {
     unsafe {
         let Ok(__s) = live_slots(as_void_ptr(recv)) else {
             return false;

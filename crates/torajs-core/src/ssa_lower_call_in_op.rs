@@ -79,7 +79,10 @@ pub(crate) fn lower_has_property(
     // collector already wrapped a bare top-FnDecl Ident rhs into its
     // forwarder closure, so a Closure operand is what reaches here.
     let (obj_op, obj_ty) = if matches!(obj_ty, Type::Closure(_)) {
-        (ctx.box_to_any(obj_op), Type::Any)
+        (
+            crate::ssa_lower_nullable_guard::box_keyed_recv(ctx, obj, obj_op),
+            Type::Any,
+        )
     } else {
         (obj_op, obj_ty)
     };
@@ -90,11 +93,17 @@ pub(crate) fn lower_has_property(
     // chain), Bool/Symbol (§7.1.19 gives "true", not 1) — takes the
     // boxed Any face below, which resolves §7.1.19 on the value; a
     // blind coerce_to_i64 here rejected the Any and mis-keyed the
-    // rest (S12.6.3_A5's eval-inlined `i in arr`).
+    // rest (S12.6.3_A5's eval-inlined `i in arr`). An rhs that may be
+    // the undefined cell boxes too, so the kernel raises step 5's
+    // TypeError rather than reading the cell as an array.
     let (mut obj_op, mut obj_ty) = if matches!(obj_ty, Type::Arr(_))
-        && !matches!(ctx.operand_ty(&key_op), Type::I64 | Type::F64)
+        && (!matches!(ctx.operand_ty(&key_op), Type::I64 | Type::F64)
+            || crate::ssa_lower_nullable_guard::holds_undef_cell(ctx, obj, obj_ty))
     {
-        (ctx.box_to_any(obj_op), Type::Any)
+        (
+            crate::ssa_lower_nullable_guard::box_keyed_recv(ctx, obj, obj_op),
+            Type::Any,
+        )
     } else {
         (obj_op, obj_ty)
     };
@@ -165,7 +174,7 @@ pub(crate) fn lower_has_property(
         // runtime chain — box the struct (borrow'd NaN-box) and take
         // the Any kernels' face. Non-literal keys route the same way,
         // which retires the old literal-key-only panic.
-        obj_op = ctx.box_to_any(obj_op);
+        obj_op = crate::ssa_lower_nullable_guard::box_keyed_recv(ctx, obj, obj_op);
         obj_ty = Type::Any;
     }
     // Every other shape takes the same route. `"get" in new Map()` is
@@ -178,7 +187,7 @@ pub(crate) fn lower_has_property(
     // value has no cell to box, and the fn-as-value collector wraps
     // the spellings that reach here into closures.
     if !matches!(obj_ty, Type::Any | Type::FnSig(_)) {
-        obj_op = ctx.box_to_any(obj_op);
+        obj_op = crate::ssa_lower_nullable_guard::box_keyed_recv(ctx, obj, obj_op);
         obj_ty = Type::Any;
     }
     if matches!(obj_ty, Type::Any) {

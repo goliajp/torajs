@@ -258,6 +258,7 @@ pub(crate) fn build(
         date_set_utc_minutes: init_b.date.date_set_utc_minutes,
         date_set_utc_seconds: init_b.date.date_set_utc_seconds,
         date_set_utc_milliseconds: init_b.date.date_set_utc_milliseconds,
+        date_set_fields_at: init_b.date.date_set_fields_at,
         date_get_full_year: init_b.date.date_get_full_year,
         date_get_month: init_b.date.date_get_month,
         date_get_date: init_b.date.date_get_date,

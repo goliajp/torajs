@@ -14,7 +14,9 @@ use super::*;
 mod export_star;
 mod gen_params;
 pub use export_star::ExportStar;
-pub(crate) use gen_params::{GEN_ARGV_PARAM, GEN_METHOD_PREFIX, GEN_RECV_PARAM};
+pub(crate) use gen_params::{
+    GEN_ARGV_PARAM, GEN_HOME_MARKER, GEN_HOME_PARAM, GEN_METHOD_PREFIX, GEN_RECV_PARAM,
+};
 
 /// One arm of a `switch` statement. `value` is the case label (must
 /// be a literal in this subset — Number / String / Bool); `body` is

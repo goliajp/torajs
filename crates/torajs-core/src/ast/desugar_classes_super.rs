@@ -20,7 +20,11 @@
 //! reached via an explicit `use` path since `pub(super)` items in
 //! sibling modules don't leak through `use super::*;`.
 
-use super::super_collect::{collect_super_in_stmt, collect_supercall_in_stmt};
+mod gen_home;
+
+use super::super_collect::{
+    collect_super_in_stmt, collect_supercall_in_params, collect_supercall_in_stmt,
+};
 use super::*;
 
 pub(super) type ClassIndexEntry = (
@@ -197,6 +201,7 @@ pub(super) fn rewrite_super_member_sites(ast: &mut Ast, class_index: &[ClassInde
         dyn_home,
         &rebound,
     );
+    gen_home::spell_gen_homes(ast, class_index);
 }
 
 /// Answers the super base spelling this pass used, so Pass 1.7 can
@@ -248,6 +253,7 @@ fn rewrite_super_method_calls(
         // a constructor mints no receiver-polymorphic method twin
         let in_ctor = sites.len();
         for m in methods {
+            collect_supercall_in_params(ast, &m.params, &mut sites);
             for s in &m.body {
                 collect_supercall_in_stmt(ast, s, &mut sites);
             }

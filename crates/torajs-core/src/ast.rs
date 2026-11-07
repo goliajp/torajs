@@ -153,7 +153,7 @@ mod desugar_generators_walkers;
 mod desugar_generators_yield_into;
 mod desugar_generators_yieldstar;
 mod desugar_generators_yieldstar_ast;
-mod desugar_objlit_super;
+pub(crate) mod desugar_objlit_super;
 mod desugar_using;
 mod dflt_param_tdz;
 mod early_label_errors;
@@ -380,7 +380,7 @@ pub(crate) use desugar_generators_any_twin::{
 pub use desugar_generators_async::inject_async_generator_driver;
 pub(crate) use desugar_generators_rewrite::GEN_SELF_ALIAS;
 pub(crate) use desugar_generators_yield_into::expand_yield_into_in_stmt;
-pub use desugar_objlit_super::desugar_objlit_super;
+pub use desugar_objlit_super::{desugar_objlit_super, desugar_objlit_super_early};
 pub use desugar_using::desugar_using;
 pub use early_label_errors::{early_label_errors, early_label_errors_in};
 pub use escape_analyze::escape_analyze_array_literals;

@@ -4,7 +4,7 @@
 //! method, run with the body's own `this` (§13.3.7.3).
 
 use super::desugar_classes_super::{ClassIndexEntry, nearest_declaring};
-use super::super_collect::collect_supercall_in_stmt;
+use super::super_collect::{collect_supercall_in_params, collect_supercall_in_stmt};
 use super::{Ast, ClassMethod, Expr, ExprId, StaticInit, Stmt};
 
 /// Rewrite every static-body `super.<m>(args)` site of the class
@@ -23,6 +23,7 @@ pub(super) fn rewrite_static_super_calls(
     let (static_methods, static_init) = bodies;
     let mut static_sites: Vec<(ExprId, String, Vec<ExprId>)> = Vec::new();
     for m in static_methods {
+        collect_supercall_in_params(ast, &m.params, &mut static_sites);
         for s in &m.body {
             collect_supercall_in_stmt(ast, s, &mut static_sites);
         }

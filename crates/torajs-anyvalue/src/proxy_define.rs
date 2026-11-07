@@ -36,18 +36,26 @@ unsafe extern "C" {
     fn __torajs_value_drop_heap(p: *mut c_void);
 }
 
-/// §10.5.6. `desc` is a live descriptor object (borrowed). Answers 1
-/// on acceptance, 0 on a refusal the caller flavors.
+/// §10.5.6 through the published table ([`crate::proxy_entries`]).
 ///
 /// # Safety
-/// `recv` is a live Proxy AnyValue; `key` a live Str or Symbol cell;
-/// `desc` a live descriptor cell.
+/// As [`define_own_body`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_proxy_define_own(
     recv: AnyValue,
     key: *mut c_void,
     desc: *const c_void,
 ) -> i64 {
+    unsafe { (crate::proxy_entries::kernels().define_own)(recv, key, desc) }
+}
+
+/// §10.5.6. `desc` is a live descriptor object (borrowed). Answers 1
+/// on acceptance, 0 on a refusal the caller flavors.
+///
+/// # Safety
+/// `recv` is a live Proxy AnyValue; `key` a live Str or Symbol cell;
+/// `desc` a live descriptor cell.
+pub(crate) unsafe fn define_own_body(recv: AnyValue, key: *mut c_void, desc: *const c_void) -> i64 {
     unsafe {
         let cell = as_void_ptr(recv);
         let Ok(__s) = live_slots(cell) else {
@@ -197,6 +205,24 @@ unsafe fn put(desc: &mut *mut c_void, name: &[u8], tag: u64, value: u64) {
     }
 }
 
+/// The literal define path's face through the published table
+/// ([`crate::proxy_entries`]).
+///
+/// # Safety
+/// As [`define_from_flags_body`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn __torajs_proxy_define_from_flags(
+    recv: AnyValue,
+    key: *mut c_void,
+    tag: u64,
+    value: u64,
+    flags_byte: u64,
+) -> i64 {
+    unsafe {
+        (crate::proxy_entries::kernels().define_from_flags)(recv, key, tag, value, flags_byte)
+    }
+}
+
 /// The compile-time-literal define path's face — the descriptor
 /// arrives as a flags byte plus one `(tag, value)` pair rather than
 /// as an object, so it is rebuilt into the object §10.5.6 hands the
@@ -208,8 +234,7 @@ unsafe fn put(desc: &mut *mut c_void, name: &[u8], tag: u64, value: u64) {
 ///
 /// # Safety
 /// `recv` is a live Proxy AnyValue; `key` a live key cell.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn __torajs_proxy_define_from_flags(
+pub(crate) unsafe fn define_from_flags_body(
     recv: AnyValue,
     key: *mut c_void,
     tag: u64,

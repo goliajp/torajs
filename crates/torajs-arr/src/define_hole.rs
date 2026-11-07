@@ -406,7 +406,7 @@ pub unsafe extern "C" fn __torajs_arr_has_index(arr: *mut c_void, idx: i64) -> i
         }
         // §7.3.11 does not stop at own: a hole is absent from the
         // receiver, and HasProperty then asks the chain.
-        proto_index_present(idx as u64) as i64
+        proto_index_present(arr, idx as u64) as i64
     }
 }
 
@@ -427,11 +427,19 @@ pub unsafe extern "C" fn __torajs_arr_has_index(arr: *mut c_void, idx: i64) -> i
 /// prototype set on first use and linked that machinery into every
 /// program that asks about an index. HasProperty never runs a getter,
 /// so presence alone answers for accessor entries.
-pub(crate) unsafe fn proto_index_present(idx: u64) -> bool {
+pub(crate) unsafe fn proto_index_present(arr: *const c_void, idx: u64) -> bool {
+    use crate::user_proto::UserProto;
     use torajs_rc::builtin_proto::{
         __torajs_peek_builtin_prototype, ARRAY_PROTO_TAG, OBJECT_PROTO_TAG,
     };
     unsafe {
+        match crate::user_proto::user_proto(arr) {
+            UserProto::Builtin => {}
+            UserProto::Null => return false,
+            UserProto::Linked(bag) => {
+                return crate::user_proto::linked_index_has(bag, idx);
+            }
+        }
         let ap = __torajs_peek_builtin_prototype(ARRAY_PROTO_TAG as i64);
         if !ap.is_null() {
             let len = (ap.cast::<u8>().add(ARR_LEN_OFF) as *const u64).read();

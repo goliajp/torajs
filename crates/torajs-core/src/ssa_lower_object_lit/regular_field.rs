@@ -38,6 +38,16 @@ pub(super) fn lower_regular_field(
         parked.push(ctx.push_throw_temp(c, ty));
         return place(name, ty, c, field_tys, field_vals);
     }
+    // a single-family heap field (a `Map`, a `Date`, ...) takes an
+    // `any` value as an assignment to it does
+    let v = match declared_field_ty {
+        Some(slot)
+            if crate::ssa_lower_assign_slot_fit::any_into_heap_slot(slot, ctx.operand_ty(&v)) =>
+        {
+            crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, slot, v)
+        }
+        _ => v,
+    };
     let v = any_slot::box_heap_value(ctx, eid, v, declared_field_ty);
     if let Some((op, ty)) = ctx.throw_temp_of(eid, &v) {
         parked.push(ctx.push_throw_temp(op, ty));

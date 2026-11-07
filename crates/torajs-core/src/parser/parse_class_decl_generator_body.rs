@@ -7,6 +7,7 @@
 //! and why the body's `this` mints `__genrecv`.
 
 use super::Parser;
+use crate::ast::desugar_objlit_super::{GEN_HOME_MARKER, GEN_HOME_PARAM, gen_method_super};
 use crate::ast::{
     ClassMethod, Expr, GEN_ARGV_PARAM, GEN_METHOD_PREFIX, GEN_RECV_PARAM, Param, PropKey, Stmt,
     Visibility,
@@ -154,7 +155,12 @@ impl<'a> Parser<'a> {
         let destr_prefix = destr_lets.len();
         let body = self.prepend_param_lets(destr_lets, body);
 
-        Self::rewrite_supercalls_in_range(&mut self.ast, body_expr_start, parent);
+        // a static body's `super.m()` names the parent class object, not
+        // a `__cm_` method; the kernel below reads it off the home
+        if !is_static {
+            Self::rewrite_supercalls_in_range(&mut self.ast, body_expr_start, parent);
+        }
+        let takes_home = gen_method_super(&mut self.ast, (&params, &body), (class_name, is_static));
 
         // RFC 20260729-fn-value-any V2a — whether the body observes
         // its receiver at all. Every `this` minted
@@ -221,6 +227,16 @@ impl<'a> Parser<'a> {
             default: None,
             is_rest: false,
         }];
+        // the body's `super` sites read the home object off this slot
+        // (`GEN_HOME_PARAM`); the forwarder fills it
+        if takes_home {
+            synth_params.push(Param {
+                name: GEN_HOME_PARAM.into(),
+                type_ann: Some("any".into()),
+                default: None,
+                is_rest: false,
+            });
+        }
         synth_params.extend(params.iter().cloned());
         // Knife 2b — the argv rides a trailing `any` param: an
         // ordinary generator param, so the __Gen field / ctor /
@@ -285,6 +301,9 @@ impl<'a> Parser<'a> {
             self.ast.add_expr(Expr::Ident("undefined".into()))
         };
         let mut args = vec![recv_arg];
+        if takes_home {
+            args.push(self.ast.add_expr(Expr::Ident(GEN_HOME_MARKER.into())));
+        }
         for p in &params {
             args.push(self.ast.add_expr(Expr::Ident(p.name.clone())));
         }

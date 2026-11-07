@@ -125,8 +125,12 @@ pub(crate) fn try_lower(
         }
         None => args,
     };
-    let arg_ops = build_arg_ops(ctx, &method, recv_op, args);
-    let (target, ret_ty) = resolve_intrinsic(ctx, &method);
+    let (arg_ops, read_before) = build_arg_ops(ctx, &method, recv_op, args);
+    let (target, ret_ty) = if read_before {
+        (ctx.intrinsics.date_set_fields_at, Type::F64)
+    } else {
+        resolve_intrinsic(ctx, &method)
+    };
     let cur_block = ctx.cur_block;
     let v = ctx
         .f
@@ -144,12 +148,15 @@ pub(crate) fn try_lower(
 }
 
 /// Coerce a Date-method numeric argument to the f64 ABI slot: spec
-/// ToNumber semantics — Any routes through `any_to_number`, an
-/// undefined payload (SSA Ptr) is NaN, numerics widen via SiToFp.
+/// ToNumber semantics — an undefined payload (SSA Ptr) is NaN, the
+/// primitives convert in place, anything else (Any, an object) runs
+/// ToPrimitive and may throw.
 fn coerce_date_num(ctx: &mut LowerCtx<'_>, op: Operand) -> Operand {
     match ctx.operand_ty(&op) {
-        Type::Any => {
-            let v = ctx.coerce_any_to_number(op, Type::F64);
+        Type::Ptr => Operand::ConstF64(f64::NAN),
+        ty if !tonumber_may_run_code(ty) => ctx.coerce_to_f64(op),
+        _ => {
+            let v = ctx.coerce_to_f64_tonumber(op);
             // Rotation 365 — `? ToNumber(arg)` (§21.4.4.20 step 2 et
             // al.): a user valueOf/toString throw recorded by the
             // any_to_number kernel must abort HERE, before the setter
@@ -161,17 +168,86 @@ fn coerce_date_num(ctx: &mut LowerCtx<'_>, op: Operand) -> Operand {
             ctx.emit_throw_check(None);
             v
         }
-        Type::Ptr => Operand::ConstF64(f64::NAN),
-        _ => ctx.coerce_to_f64(op),
     }
 }
 
+/// Whether ToNumber of a `ty` operand can call user code (an Any, or
+/// an object's valueOf / toString). Errs toward true: a primitive
+/// missing here only sends its call site down the read-before path,
+/// which is correct for every operand.
+fn tonumber_may_run_code(ty: Type) -> bool {
+    !matches!(
+        ty,
+        Type::F64 | Type::I64 | Type::Bool | Type::Str | Type::Substr | Type::Ptr
+    )
+}
+
+/// Selector for `__torajs_date_set_fields_at`: the first patched
+/// component slot (0 = year … 6 = milliseconds), bit 3 = the UTC
+/// family, bit 4 = annexB `setYear`. Mirrors the runtime's `SET_AT_*`.
+fn set_at_selector(method: &str) -> i64 {
+    match method {
+        "setFullYear" => 0,
+        "setMonth" => 1,
+        "setDate" => 2,
+        "setHours" => 3,
+        "setMinutes" => 4,
+        "setSeconds" => 5,
+        "setMilliseconds" => 6,
+        "setUTCFullYear" => 8,
+        "setUTCMonth" => 9,
+        "setUTCDate" => 10,
+        "setUTCHours" => 11,
+        "setUTCMinutes" => 12,
+        "setUTCSeconds" => 13,
+        "setUTCMilliseconds" => 14,
+        "setYear" => 16,
+        _ => unreachable!(),
+    }
+}
+
+/// The read-before call: §21.4.4.20-34 (all but setTime) and §B.2.3.2
+/// read `t = [[DateValue]]` after the arguments are evaluated and before
+/// their ToNumber steps, so a valueOf that changes the receiver does
+/// not change the result. `vals` holds converted values except at
+/// `deferred`, which are converted here, after `t` is read.
+fn read_before_ops(
+    ctx: &mut LowerCtx<'_>,
+    method: &str,
+    recv_op: Operand,
+    mut vals: Vec<Operand>,
+    deferred: &[usize],
+    present: i64,
+) -> Vec<Operand> {
+    let cur = ctx.cur_block;
+    let t = ctx.f.append_inst(
+        cur,
+        InstKind::Call(ctx.intrinsics.date_get_time, vec![recv_op]),
+        Type::F64,
+        None,
+    );
+    for &i in deferred {
+        vals[i] = coerce_date_num(ctx, vals[i]);
+    }
+    vals.resize(4, Operand::ConstF64(0.0));
+    let mut ops = Vec::with_capacity(8);
+    ops.push(recv_op);
+    ops.push(Operand::Value(t));
+    ops.push(Operand::ConstI64(set_at_selector(method)));
+    ops.extend(vals);
+    ops.push(Operand::ConstI64(present));
+    ops
+}
+
+/// Returns the call operands and whether they are for
+/// `__torajs_date_set_fields_at` (some argument's ToNumber may run
+/// user code) rather than the method's own entry.
 fn build_arg_ops(
     ctx: &mut LowerCtx<'_>,
     method: &str,
     recv_op: Operand,
     args: &[ExprId],
-) -> Vec<Operand> {
+) -> (Vec<Operand>, bool) {
     // T-30 setters take f64 args (spec ToNumber). The per-field
     // setters (setFullYear / setMonth / setHours / …) take 1-4 args
     // plus a trailing i64 present-mask (bit k = arg k supplied):
@@ -193,37 +269,23 @@ fn build_arg_ops(
     if method == "setTime" || method == "setYear" {
         // S268 — trailing args silent-drop per ES §21.4.4.27 (setTime)
         // / annexB §B.2.4.2 (setYear): sig is 1; extras eval-and-drop.
+        // setTime never reads [[DateValue]]; setYear does, first.
         debug_assert!(!args.is_empty());
         let a = ctx.lower_expr(args[0]);
         for ai in args.iter().skip(1) {
             let _ = ctx.lower_expr(*ai);
         }
+        if method == "setYear" && tonumber_may_run_code(ctx.operand_ty(&a)) {
+            return (
+                read_before_ops(ctx, method, recv_op, vec![a], &[0], 1),
+                true,
+            );
+        }
         let a = coerce_date_num(ctx, a);
-        return vec![recv_op, a];
+        return (vec![recv_op, a], false);
     }
     if let Some(target_arity) = per_field_arity {
-        // S268 — trailing args beyond `target_arity` silent-drop per
-        // ES §21.4.4.{20-26}; preserve side effects via the
-        // skip(arity) eval loop.
-        debug_assert!(!args.is_empty());
-        let mut ops = Vec::with_capacity(target_arity + 2);
-        ops.push(recv_op);
-        let mut present = 0i64;
-        for i in 0..target_arity {
-            if i < args.len() {
-                let a = ctx.lower_expr(args[i]);
-                let a = coerce_date_num(ctx, a);
-                ops.push(a);
-                present |= 1 << i;
-            } else {
-                ops.push(Operand::ConstF64(0.0));
-            }
-        }
-        for ai in args.iter().skip(target_arity) {
-            let _ = ctx.lower_expr(*ai);
-        }
-        ops.push(Operand::ConstI64(present));
-        return ops;
+        return per_field_ops(ctx, method, recv_op, args, target_arity);
     }
     // S295 — Date 0-arg getter / format methods (getTime / valueOf /
     // toISOString / toJSON / getFullYear / ... / toLocaleString)
@@ -234,7 +296,56 @@ fn build_arg_ops(
     for ai in args.iter() {
         let _ = ctx.lower_expr(*ai);
     }
-    vec![recv_op]
+    (vec![recv_op], false)
+}
+
+/// A per-field setter (`setHours` and kin): up to `target_arity`
+/// fields plus the present-mask, through the method's own entry
+/// unless some argument's ToNumber may run user code.
+fn per_field_ops(
+    ctx: &mut LowerCtx<'_>,
+    method: &str,
+    recv_op: Operand,
+    args: &[ExprId],
+    target_arity: usize,
+) -> (Vec<Operand>, bool) {
+    // S268 — trailing args beyond `target_arity` silent-drop per
+    // ES §21.4.4.{20-26}; preserve side effects via the
+    // skip(arity) eval loop. Each argument converts as soon as it
+    // is lowered while no conversion can run user code; from the
+    // first one that can, conversion waits for the read of `t`.
+    debug_assert!(!args.is_empty());
+    let mut vals = Vec::with_capacity(target_arity);
+    let mut deferred = Vec::new();
+    let mut present = 0i64;
+    for i in 0..target_arity {
+        if i < args.len() {
+            let a = ctx.lower_expr(args[i]);
+            if deferred.is_empty() && !tonumber_may_run_code(ctx.operand_ty(&a)) {
+                vals.push(coerce_date_num(ctx, a));
+            } else {
+                deferred.push(i);
+                vals.push(a);
+            }
+            present |= 1 << i;
+        } else {
+            vals.push(Operand::ConstF64(0.0));
+        }
+    }
+    for ai in args.iter().skip(target_arity) {
+        let _ = ctx.lower_expr(*ai);
+    }
+    if !deferred.is_empty() {
+        return (
+            read_before_ops(ctx, method, recv_op, vals, &deferred, present),
+            true,
+        );
+    }
+    let mut ops = Vec::with_capacity(target_arity + 2);
+    ops.push(recv_op);
+    ops.extend(vals);
+    ops.push(Operand::ConstI64(present));
+    (ops, false)
 }
 
 fn resolve_intrinsic(ctx: &LowerCtx<'_>, method: &str) -> (FuncId, Type) {

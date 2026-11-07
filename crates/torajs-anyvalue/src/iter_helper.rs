@@ -279,14 +279,13 @@ unsafe fn iter_helper_step_inner(ptr: *mut c_void, out: *mut AnyValue) -> i64 {
         if kind == crate::regexp_protocol::REGEXP_STRING_ITER_KIND {
             return crate::regexp_protocol::regexp_string_iter_step(ptr, out);
         }
-        // Iterator.concat — the sequenced-items double loop (刀 5a).
+        // Iterator.concat — through the entries its static publishes
         if kind == ITER_HELPER_CONCAT {
-            return crate::iter_concat::iter_concat_step(ptr, out);
+            return crate::iter_minted_entries::CONCAT.step(ptr, out);
         }
-        // Iterator.zip / zipKeyed — the joint-iteration row step
-        // (刀 5b/5c; the flag picks the row shape).
+        // Iterator.zip / zipKeyed — through the entries the statics publish
         if kind == ITER_HELPER_ZIP || kind == ITER_HELPER_ZIP_KEYED {
-            return crate::iter_zip::iter_zip_step(ptr, out, kind == ITER_HELPER_ZIP_KEYED);
+            return crate::iter_minted_entries::ZIP.step(ptr, out);
         }
         // §27.1.4.9 take — a zero remaining-count is done BEFORE the
         // underlying steps (and closes it, step 5.a.ii).
@@ -448,7 +447,7 @@ unsafe fn iter_helper_close(ptr: *mut c_void) -> AnyValue {
             // CONCAT's underlying is the items list, not an
             // iterator — only the open inner needs closing.
             if (ptr.cast::<u8>().add(KIND_OFF)).read() == ITER_HELPER_CONCAT {
-                crate::iter_concat::iter_concat_close_inner(ptr);
+                crate::iter_minted_entries::CONCAT.close(ptr);
                 return iter_result_obj(VALUE_UNDEFINED, true);
             }
             // ZIP / ZIP_KEYED's underlying is the open-columns
@@ -457,7 +456,7 @@ unsafe fn iter_helper_close(ptr: *mut c_void) -> AnyValue {
                 (ptr.cast::<u8>().add(KIND_OFF)).read(),
                 ITER_HELPER_ZIP | ITER_HELPER_ZIP_KEYED
             ) {
-                crate::iter_zip::iter_zip_close_all(ptr);
+                crate::iter_minted_entries::ZIP.close(ptr);
                 return iter_result_obj(VALUE_UNDEFINED, true);
             }
             crate::iter_any_close::__torajs_iter_close_value(underlying);
