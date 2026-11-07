@@ -1,7 +1,7 @@
 //! The global object's side of a WinterTC name the program gets as
 //! injected TypeScript (`crypto`, `DOMException`, `URL`,
 //! `URLSearchParams`, `TextEncoder`, `TextDecoder`, `fetch`, `atob`,
-//! `btoa`): the
+//! `btoa`, `navigator`): the
 //! injection is a top-level binding, not a property of the global object.
 //!
 //! - `globalThis.<name>` becomes the bare name in the G1 desugar
@@ -22,8 +22,8 @@ mod text_codec;
 const GLOBAL: &str = "globalThis";
 
 /// Injects `crypto`, `DOMException`, `URL`, `URLSearchParams`,
-/// `TextEncoder`, `TextDecoder`, `atob` and `btoa` for a program that
-/// reads them, and
+/// `TextEncoder`, `TextDecoder`, `atob`, `btoa` and `navigator` for a
+/// program that reads them, and
 /// `fetch` for one that reads it as a value. Runs on every build, so the
 /// entry is one arena scan that allocates nothing; a program that spells
 /// none of the names goes no further.
@@ -33,7 +33,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
     let mut params_spelled = false;
     let mut fetch = false;
     let (mut enc, mut dec) = (false, false);
-    let (mut atob, mut btoa) = (false, false);
+    let (mut atob, mut btoa, mut navigator) = (false, false, false);
     for e in &ast.exprs {
         let n = match e {
             Expr::Ident(n) | Expr::Member { name: n, .. } | Expr::New { class_name: n, .. } => n,
@@ -56,6 +56,7 @@ pub fn inject_web_globals(ast: &mut Ast) {
             inject_fetch::NAME if !matches!(e, Expr::New { .. }) => fetch = true,
             inject_base64::ATOB => atob = true,
             inject_base64::BTOA => btoa = true,
+            inject_navigator::NAME => navigator = true,
             _ => {}
         }
     }
@@ -84,6 +85,9 @@ pub fn inject_web_globals(ast: &mut Ast) {
     }
     if fetch {
         inject_fetch::inject(ast);
+    }
+    if navigator {
+        inject_navigator::inject(ast);
     }
 }
 
@@ -230,6 +234,7 @@ mod inject_base64;
 mod inject_crypto;
 mod inject_dom_exception;
 mod inject_fetch;
+mod inject_navigator;
 pub(in crate::ast) use inject_fetch::written as fetch_written;
 pub(crate) mod url;
 mod url_hidden;
