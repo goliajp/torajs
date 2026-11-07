@@ -33,12 +33,13 @@ pub(crate) enum Role {
 }
 
 /// The fresh-object initializers.
-pub(crate) const FRESH: [&str; 21] = [
+pub(crate) const FRESH: [&str; 22] = [
     "__torajs_anyv_proto_register",
     "__torajs_class_accessor_define",
     "__torajs_class_computed_accessor_define",
     "__torajs_class_computed_method_define",
     "__torajs_class_static_accessor_define",
+    "__torajs_class_static_field_bind",
     "__torajs_class_static_field_define",
     "__torajs_class_static_method_define",
     "__torajs_class_static_own_move_to_end",

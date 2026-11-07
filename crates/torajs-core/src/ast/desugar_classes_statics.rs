@@ -24,14 +24,13 @@
 //!      binding via `.entry().or_insert_with(...)` (sub's own statics
 //!      already entered first, so they take precedence).
 //!
-//! Body verbatim from pre-extract; the shadowed-local `parent_map` at
-//! the original construction site stays here (Pass 1 declared the
-//! same name in outer scope at line 181; Pass 2.5 was already shadowing
-//! it). No `&mut Ast` mutation — pure data computation.
+//! No `&mut Ast` mutation — pure data computation.
 
 use super::desugar_classes_super::ClassIndexEntry;
 use super::*;
 use std::collections::HashMap;
+
+pub(super) mod reached;
 
 /// Per-(class, prop) static-accessor faces — `(getter fn, setter
 /// fn)`, either absent for a one-sided pair (RFC

@@ -175,6 +175,11 @@ pub const KIND_FLAG_WRITERLESS: u64 = 1 << 8;
 /// a dead zone.
 pub const KIND_FLAG_UNDEF_UNTIL_INIT: u64 = 1 << 9;
 
+/// Global-cell kind word, bit 10: an entry that may give up its cell
+/// for a plain value when a redefine asks for what the cell cannot
+/// honour (a class's static field; a `var` binding refuses instead).
+pub const KIND_FLAG_DETACHABLE: u64 = 1 << 10;
+
 /// Dense capacity for a hash index of `cap` slots: `cap * 7/8`, so at
 /// least `cap / 8` index slots stay empty and every probe ends.
 #[inline]

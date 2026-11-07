@@ -190,6 +190,14 @@ pub(crate) fn collect_toplevel_globals(
                 globals.insert(name.clone(), ty);
                 continue;
             }
+            // A static field whose class object's entry is a cell over
+            // its slot needs the slot at a stable address.
+            if ast.static_field_cell_slots.contains(name)
+                && crate::ssa_lower_stmt_let_decl_global::global_cell_kind(&ty).is_some()
+            {
+                globals.insert(name.clone(), ty);
+                continue;
+            }
             if stays_main_local(&ty, name, &binding_refs) {
                 continue;
             }

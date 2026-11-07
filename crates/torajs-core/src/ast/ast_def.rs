@@ -387,9 +387,10 @@ pub struct Ast {
     /// these see §8.4 NamedEvaluation through the call; a user-written
     /// `(() => class {})()` does not.
     pub class_expr_iife_calls: std::collections::HashMap<ExprId, String>,
-    /// RFC 20260917-class-eval-unit K1 — hoisted classes whose every
-    /// evaluation mints its own class object (`ast::class_unit`).
+    /// Hoisted classes whose every evaluation mints its own class object (`ast::class_unit`).
     pub eval_unit_classes: std::collections::HashSet<String>,
+    /// The `__sf_` slots their class object's own entry is a cell over (`desugar_classes_statics`).
+    pub static_field_cell_slots: std::collections::HashSet<String>,
     /// Recorded by `desugar_classes` so post-desugar passes (check, ssa_lower)
     /// can resolve `instanceof Parent` on a subclass instance: maps each
     /// declared class name to its parent (None if no `extends`). Empty
@@ -599,8 +600,7 @@ pub struct Ast {
     /// first check of this AST (`check_assignable::class_crossing`).
     pub class_method_table:
         std::cell::OnceCell<std::rc::Rc<crate::check_assignable::class_crossing::Table>>,
-    /// Interface witness slots, after the `method_index` ones
-    /// (`crate::iface_witness`).
+    /// Interface witness slots, after the `method_index` ones (`crate::iface_witness`).
     pub iface_slots: crate::iface_witness::IfaceSlots,
     /// The members declared optional (`optional_members`).
     pub optional_members: optional_members::OptionalMembers,

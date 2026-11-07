@@ -62,10 +62,9 @@ pub unsafe extern "C" fn __torajs_dynobj_seal_entries(obj: *mut c_void) {
 ///   symmetric clear is harmless and keeps the walk shape uniform with
 ///   the seal sibling above)
 ///
-/// Enumerable is preserved. Holes (`key_ptr_tagged == DYNOBJ_KEY_HOLE`)
-/// are skipped. The header-flag part (`FLAG_FROZEN` +
-/// `FLAG_NON_EXTENSIBLE` + `FLAG_SEALED`) lives in `torajs-rc`; this is
-/// the per-entry half.
+/// Enumerable is preserved; holes are skipped; a class static field's cell
+/// gives way to its value (`global_cell::detach`). The header-flag part
+/// (`FLAG_FROZEN` + `FLAG_NON_EXTENSIBLE` + `FLAG_SEALED`) is torajs-rc's.
 ///
 /// # Safety
 /// `obj` is null or a live heap pointer with a universal header.
@@ -86,6 +85,7 @@ pub unsafe extern "C" fn __torajs_dynobj_freeze_entries(obj: *mut c_void) {
         if kp == DYNOBJ_KEY_HOLE {
             continue;
         }
+        unsafe { crate::global_cell::detach(e) };
         unsafe { (*e).key_ptr_tagged = kp & clear_mask };
     }
 }
