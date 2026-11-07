@@ -55,6 +55,7 @@ members = [
     "crates/torajs-egraph",
     "crates/torajs-macho",
     "crates/torajs-elf",
+    "crates/torajs-pe",
     "crates/torajs-x86",
     "crates/torajs-target",
     "crates/torajs-url",
