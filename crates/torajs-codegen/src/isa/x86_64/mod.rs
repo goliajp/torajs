@@ -207,6 +207,7 @@ impl Isa for X86_64 {
 
     /// System V preserves no xmm register across a call (§3.2.1).
     const FP_CALLEE_SAVED_SCRATCH: &'static [Fpr] = &[];
+    const FP_SAVE_BYTES: u32 = 0;
 
     /// Never a base register, so the SIB byte r12 needs as one is never
     /// paid.

@@ -29,6 +29,7 @@ impl Isa for Positional {
     const FP_RESERVED_OP_SCRATCH: &'static [Fpr] = Arm64::FP_RESERVED_OP_SCRATCH;
     const FP_CALLER_SAVED_SCRATCH: &'static [Fpr] = Arm64::FP_CALLER_SAVED_SCRATCH;
     const FP_CALLEE_SAVED_SCRATCH: &'static [Fpr] = Arm64::FP_CALLEE_SAVED_SCRATCH;
+    const FP_SAVE_BYTES: u32 = Arm64::FP_SAVE_BYTES;
     const THROW_REG: Gpr = Arm64::THROW_REG;
     const PIN_LEN: Gpr = Arm64::PIN_LEN;
     const PIN_DATA: Gpr = Arm64::PIN_DATA;

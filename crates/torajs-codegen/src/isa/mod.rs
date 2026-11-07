@@ -108,10 +108,14 @@ pub trait Isa: Copy + Default + core::fmt::Debug + 'static {
     /// Floating-point counterpart of [`Isa::CALLER_SAVED_SCRATCH`].
     const FP_CALLER_SAVED_SCRATCH: &'static [Fpr];
 
-    /// Floating-point counterpart of [`Isa::CALLEE_SAVED_SCRATCH`]; a
-    /// save covers whatever width the convention preserves for an
-    /// `f64`.
+    /// Floating-point counterpart of [`Isa::CALLEE_SAVED_SCRATCH`].
     const FP_CALLEE_SAVED_SCRATCH: &'static [Fpr];
+
+    /// Bytes the save area gives each register of
+    /// [`Isa::FP_CALLEE_SAVED_SCRATCH`]: the width the convention
+    /// preserves, which a callee cannot narrow to the `f64` it keeps
+    /// there, as its caller may hold more.
+    const FP_SAVE_BYTES: u32;
 
     /// Callee-saved integer register in which a user function hands a
     /// pending throw back to its caller, so the probe after a call

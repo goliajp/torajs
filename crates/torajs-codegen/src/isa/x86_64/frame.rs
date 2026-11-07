@@ -7,6 +7,7 @@
 //!   │  saved rbp                │  push rbp            ← new rbp
 //!   │  saved callee-saved GPRs  │  push, in pool order
 //!   │  pad to 16, if any        │  ┐ sub rsp, frame_size - pushes
+//!   │  saved callee-saved xmm   │  │ movaps, 16 bytes each
 //!   │  spill + alloca region    │  ┘ offsets [0, alloca_bytes)
 //!   └───────────────────────────┘  ← new rsp, 16-aligned
 //!   low addr
@@ -21,15 +22,20 @@
 //! sits below the saved registers, where pushes leave it; nothing
 //! addresses the save area by offset.
 //!
-//! System V preserves no xmm register across a call, so the
-//! floating-point save mask is always empty here.
+//! A convention that preserves xmm registers (Microsoft x64: all 128
+//! bits of xmm6-xmm15) has each saved whole in a 16-byte slot at
+//! `alloca_bytes + 16k`, in pool order, 16-aligned since `alloca_bytes`
+//! and rsp are; System V preserves none, so its save mask is always
+//! empty.
 
-use torajs_x86::{Gpr as X, Insn, add_ri, mov_rr, pop_r, push_r, sub_ri, xor32_rr};
+use torajs_x86::{
+    Gpr as X, Insn, Mem, add_ri, mov_rr, movaps_mx, movaps_xm, pop_r, push_r, sub_ri, xor32_rr,
+};
 
-use super::regs::gpr;
+use super::regs::{gpr, xmm};
 use crate::frame::FrameLayout;
 use crate::isa::Isa;
-use crate::reg::Gpr;
+use crate::reg::{Fpr, Gpr};
 
 pub(super) fn put(code: &mut Vec<u8>, insn: Insn) {
     code.extend_from_slice(insn.as_bytes());
@@ -39,6 +45,19 @@ pub(super) fn put(code: &mut Vec<u8>, insn: Insn) {
 pub(super) fn saved<C: Isa>(frame: &FrameLayout) -> impl DoubleEndedIterator<Item = Gpr> + '_ {
     (C::CALLEE_SAVED_SCRATCH.iter().copied())
         .filter(|g| frame.callee_saved_gpr_mask & (1 << g.number()) != 0)
+}
+
+/// The callee-saved xmm registers the frame saves, each with its slot.
+pub(super) fn saved_xmm<C: Isa>(frame: &FrameLayout) -> impl Iterator<Item = (Fpr, Mem)> + '_ {
+    const { assert!(C::FP_CALLEE_SAVED_SCRATCH.is_empty() || C::FP_SAVE_BYTES == 16) };
+    (C::FP_CALLEE_SAVED_SCRATCH.iter().copied())
+        .filter(|f| frame.callee_saved_fpr_mask & (1 << f.number()) != 0)
+        .zip(0..)
+        .map(|(f, k)| {
+            let off = frame.alloca_bytes + 16 * k;
+            let off = i32::try_from(off).expect("frame below 2 GiB");
+            (f, Mem::base_disp(X::Rsp, off))
+        })
 }
 
 /// Bytes the prologue subtracts from rsp after its pushes.
@@ -60,6 +79,9 @@ pub(super) fn prologue<C: Isa>(frame: &FrameLayout, code: &mut Vec<u8>) {
     let carve = carve(frame);
     if carve > 0 {
         put(code, sub_ri(X::Rsp, carve));
+    }
+    for (f, m) in saved_xmm::<C>(frame) {
+        put(code, movaps_mx(m, xmm(f)));
     }
     if let Some(g) = frame.zeroed {
         put(code, xor32_rr(gpr(g), gpr(g)));
@@ -84,6 +106,7 @@ pub(super) fn epilogue<C: Isa>(frame: &FrameLayout, code: &mut Vec<u8>) {
     if frame.is_trivial() {
         return;
     }
+    restore_xmm::<C>(frame, code);
     let carve = carve(frame);
     if carve > 0 {
         put(code, add_ri(X::Rsp, carve));
@@ -92,4 +115,11 @@ pub(super) fn epilogue<C: Isa>(frame: &FrameLayout, code: &mut Vec<u8>) {
         put(code, pop_r(gpr(g)));
     }
     put(code, pop_r(X::Rbp));
+}
+
+/// The saved xmm registers reloaded from their slots.
+pub(super) fn restore_xmm<C: Isa>(frame: &FrameLayout, code: &mut Vec<u8>) {
+    for (f, m) in saved_xmm::<C>(frame) {
+        put(code, movaps_xm(xmm(f), m));
+    }
 }

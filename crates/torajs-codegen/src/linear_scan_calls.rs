@@ -60,22 +60,29 @@ pub(crate) fn crosses_call_from_entry(interval: Interval, call_sites: &[u32]) ->
 /// count upper-bounds the per-class overflow count, trading at most a
 /// few slack slots for not needing callee sigs here. Under a
 /// convention with a home area ([`Isa::SHADOW_BYTES`]) it sits below
-/// the stack args, and a function with any call reserves it.
+/// the stack args, and a function with any call reserves it; one with a
+/// direct call that passes stack args, which may reach a body that
+/// releases them, also reserves a home area's worth of scratch above
+/// them (isa/x86_64/pop.rs).
 fn outgoing_arg_bytes<I: Isa>(func: &Function) -> u32 {
     let in_regs = I::ARG.len().min(I::FP_ARG.len());
     let mut outgoing_slots: u32 = 0;
-    let mut shadow = 0;
+    let (mut shadow, mut above) = (0, 0);
     for block in &func.blocks {
         for inst in &block.insts {
             if let InstKind::Call(_, args) | InstKind::CallIndirect(_, _, args) = &inst.kind {
-                outgoing_slots = outgoing_slots.max(args.len().saturating_sub(in_regs) as u32);
+                let past = args.len().saturating_sub(in_regs) as u32;
+                outgoing_slots = outgoing_slots.max(past);
+                if I::SHADOW_BYTES > 0 && past > 0 && matches!(inst.kind, InstKind::Call(..)) {
+                    above = I::SHADOW_BYTES;
+                }
             }
             if I::SHADOW_BYTES > 0 && inst_emits_bl(&inst.kind) {
                 shadow = I::SHADOW_BYTES;
             }
         }
     }
-    (shadow + outgoing_slots * 8 + 15) & !15
+    ((shadow + outgoing_slots * 8 + 15) & !15) + above
 }
 
 pub(crate) struct FrameScan {

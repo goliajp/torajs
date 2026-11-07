@@ -252,6 +252,8 @@ impl Isa for Arm64 {
     /// Each class counts its own arguments (AAPCS64).
     const ARG_BY_POSITION: bool = false;
     const SHADOW_BYTES: u32 = 0;
+    /// The low 64 bits of v8-v15 (AAPCS64 §6.1.2).
+    const FP_SAVE_BYTES: u32 = 8;
 
     const THROW_REG: Gpr = Gpr::X21;
 

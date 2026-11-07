@@ -8,6 +8,13 @@
 //! C entry below to the body, and is followed by `sub rsp, A`, which
 //! gives the calling frame back the outgoing area the `ret` released.
 //!
+//! Under a convention with a home area, a body is entered with that
+//! many bytes of scratch above its argument area, which no one reads
+//! once it returns: the caller's outgoing area reserves them
+//! (linear_scan_calls.rs), the C entry carves them. A callee this body
+//! jumps to that releases nothing finds its return address at the top
+//! of the area, so its home area is that scratch.
+//!
 //! Every other way in (a fn value, a boxed entry, a table row, an
 //! exported name, the runtime) reaches the function's first byte, its
 //! C entry: it builds a frame, copies the `n` stack arguments from its
@@ -30,7 +37,7 @@ use torajs_x86::{
 };
 
 use super::call;
-use super::frame::{in_slot_base, put, saved};
+use super::frame::{in_slot_base, put, restore_xmm, saved};
 use super::operand::slot;
 use super::regs::gpr;
 use crate::compile::{EmittedBody, loop_ranges};
@@ -51,10 +58,16 @@ pub(super) const fn area<C: Isa>(n: u32) -> u32 {
     (C::SHADOW_BYTES + 8 * n + 15) & !15
 }
 
-/// `n` is at most `sibcall_pops::MAX_SLOTS`, whose area `ret imm16`
+/// `n` is at most `sibcall_pops::max_slots`, whose area `ret imm16`
 /// releases.
 fn area_i32<C: Isa>(n: u32) -> i32 {
     i32::try_from(area::<C>(n)).expect("an argument area below 2 GiB")
+}
+
+/// The bytes the `ret` of a function releasing `n` stack slots frees:
+/// none when it releases none, the home area included.
+fn released<C: Isa>(n: u32) -> i32 {
+    if n == 0 { 0 } else { area_i32::<C>(n) }
 }
 
 /// The instructions of the C entry of a function taking `n` stack
@@ -67,14 +80,18 @@ fn c_entry_insns<C: Isa>(n: u32) -> impl Iterator<Item = Insn> {
             mov_mr(Mem::base_disp(X::Rsp, home + 8 * j), RA),
         ]
     });
+    // the body releases its area and leaves the scratch above it
+    let scratch = (home > 0).then(|| add_ri(X::Rsp, home));
     [
         push_r(X::Rbp),
         mov_rr(X::Rbp, X::Rsp),
-        sub_ri(X::Rsp, area_i32::<C>(n)),
+        sub_ri(X::Rsp, area_i32::<C>(n) + home),
     ]
     .into_iter()
     .chain(copies)
-    .chain([call_rel32(), pop_r(X::Rbp), ret()])
+    .chain([call_rel32()])
+    .chain(scratch)
+    .chain([pop_r(X::Rbp), ret()])
 }
 
 /// The length of [`c_entry`]`(n)`.
@@ -89,9 +106,15 @@ pub(super) fn c_entry<C: Isa>(n: u32) -> Vec<u8> {
     for insn in c_entry_insns::<C>(n) {
         put(&mut code, insn);
     }
-    // the `call` is followed by `pop rbp; ret`, two bytes
+    // the `call` is followed by `pop rbp; ret`, two bytes, after the
+    // scratch is given back
     let body = code.len();
-    patch_rel32(&mut code, body - 6, body);
+    let back = if C::SHADOW_BYTES > 0 {
+        add_ri(X::Rsp, C::SHADOW_BYTES as i32).len()
+    } else {
+        0
+    };
+    patch_rel32(&mut code, body - 6 - back, body);
     code
 }
 
@@ -138,7 +161,7 @@ pub(super) fn ret_of<C: Isa>(frame: &FrameLayout) -> Insn {
     match frame.pops {
         0 => ret(),
         // a function with a larger area keeps the C convention
-        // (sibcall_pops::MAX_SLOTS)
+        // (sibcall_pops::max_slots)
         n => ret_imm16(u16::try_from(area::<C>(n)).expect("an argument area below 64 KiB")),
     }
 }
@@ -146,8 +169,8 @@ pub(super) fn ret_of<C: Isa>(frame: &FrameLayout) -> Insn {
 /// In place of the epilogue, for a callee taking `n` stack slots that
 /// wait in this frame's outgoing area (the arguments in their
 /// registers already): the saved registers restored, the slots copied
-/// to the top of the area this function's caller allocated and this
-/// function releases, the return address below them and rsp on it.
+/// to the top of the area this function releases (none when it
+/// releases nothing), the return address below them and rsp on it.
 /// Every write lands above rsp, and none on a slot still to be read:
 /// a slot moves up, at least past the saved rbp and the return address
 /// (the outgoing area is no smaller than the callee's), and they go
@@ -156,8 +179,9 @@ pub(super) fn ret_of<C: Isa>(frame: &FrameLayout) -> Insn {
 pub(super) fn move_frame<C: Isa>(code: &mut Vec<u8>, frame: &FrameLayout, n: u32) {
     let home = C::SHADOW_BYTES as i32;
     let own = in_slot_base::<C>(frame) as i32 - home;
-    let top = own + area_i32::<C>(frame.pops) - area_i32::<C>(n);
+    let top = own + released::<C>(frame.pops) - released::<C>(n);
     put(code, mov_rm(RA, slot((own - 8) as u32)));
+    restore_xmm::<C>(frame, code);
     if !frame.is_trivial() {
         let size = frame.frame_size() as i32;
         for (k, g) in (0..).zip(saved::<C>(frame)) {
