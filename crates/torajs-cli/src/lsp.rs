@@ -16,8 +16,9 @@ mod hover;
 pub(crate) mod isolate;
 mod text_intel;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
+use std::sync::mpsc;
 
 use lsp_server::{Connection, Message, Notification, Request, Response};
 use lsp_types::{
@@ -63,16 +64,30 @@ pub fn run() -> Result<(), Box<dyn std::error::Error + Sync + Send>> {
     // sync mode) overwrites; didClose removes.
     let mut docs: HashMap<Uri, String> = HashMap::new();
 
-    for msg in &connection.receiver {
+    // lsp-server hands over one message at a time (a rendezvous
+    // channel), so a thread moves them into an unbounded queue: the
+    // messages that arrived while the last one was handled are then
+    // all in sight, and an edit whose document has a later edit or
+    // close among them is not checked, since its diagnostics would be
+    // replaced at once
+    let inbox = queue(connection.receiver.clone());
+    let mut pending: VecDeque<Message> = VecDeque::new();
+    loop {
+        let Some(msg) = pending.pop_front().or_else(|| inbox.recv().ok()) else {
+            break;
+        };
+        pending.extend(inbox.try_iter());
         match msg {
-            Message::Request(req) => {
-                if connection.handle_shutdown(&req)? {
-                    break;
-                }
-                handle_request(&connection, &docs, req)?;
+            Message::Request(req) if req.method == "shutdown" => {
+                connection
+                    .sender
+                    .send(Response::new_ok(req.id, ()).into())?;
+                expect_exit(&inbox, &mut pending)?;
+                break;
             }
+            Message::Request(req) => handle_request(&connection, &docs, req)?,
             Message::Notification(notif) => {
-                handle_notification(&connection, &mut docs, notif)?;
+                handle_notification(&connection, &mut docs, notif, &pending)?;
             }
             Message::Response(_) => {}
         }
@@ -91,6 +106,7 @@ fn handle_notification(
     connection: &Connection,
     docs: &mut HashMap<Uri, String>,
     notif: Notification,
+    pending: &VecDeque<Message>,
 ) -> Result<(), Box<dyn std::error::Error + Sync + Send>> {
     match notif.method.as_str() {
         "textDocument/didOpen" => {
@@ -107,7 +123,9 @@ fn handle_notification(
             // the entire new text. (Per the capability we declared.)
             if let Some(change) = p.content_changes.into_iter().next() {
                 docs.insert(uri.clone(), change.text.clone());
-                publish_diagnostics(connection, &uri, &change.text)?;
+                if !superseded(pending, &uri) {
+                    publish_diagnostics(connection, &uri, &change.text)?;
+                }
             }
         }
         "textDocument/didClose" => {
@@ -122,6 +140,54 @@ fn handle_notification(
         }
     }
     Ok(())
+}
+
+/// After shutdown, as lsp-server's own `handle_shutdown`: the next
+/// message must be exit.
+fn expect_exit(
+    inbox: &mpsc::Receiver<Message>,
+    pending: &mut VecDeque<Message>,
+) -> Result<(), Box<dyn std::error::Error + Sync + Send>> {
+    let next = match pending.pop_front() {
+        Some(m) => Ok(m),
+        None => inbox.recv_timeout(std::time::Duration::from_secs(30)),
+    };
+    match next {
+        Ok(Message::Notification(n)) if n.method == "exit" => Ok(()),
+        Ok(m) => Err(format!("unexpected message during shutdown: {m:?}").into()),
+        Err(e) => Err(format!("unexpected error during shutdown: {e}").into()),
+    }
+}
+
+/// The messages of `from`, moved by a thread into an unbounded queue.
+/// The thread ends when `from` ends (lsp-server's reader stops at
+/// stdin's end or at exit) or when the queue's receiver is dropped.
+fn queue<I>(from: I) -> mpsc::Receiver<Message>
+where
+    I: IntoIterator<Item = Message> + Send + 'static,
+{
+    let (to, queue) = mpsc::channel();
+    std::thread::spawn(move || {
+        for m in from {
+            if to.send(m).is_err() {
+                break;
+            }
+        }
+    });
+    queue
+}
+
+/// Whether `pending` holds a later edit or close of the document at `uri`.
+fn superseded(pending: &VecDeque<Message>, uri: &Uri) -> bool {
+    pending.iter().any(|m| match m {
+        Message::Notification(n) => {
+            matches!(
+                n.method.as_str(),
+                "textDocument/didChange" | "textDocument/didClose"
+            ) && n.params["textDocument"]["uri"].as_str() == Some(uri.as_str())
+        }
+        _ => false,
+    })
 }
 
 fn publish_diagnostics(

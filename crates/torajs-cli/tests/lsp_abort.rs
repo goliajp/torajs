@@ -1,6 +1,7 @@
 //! `tr lsp` over files a desugar or the checker cannot take: the
 //! server stays up, the file gets one warning, and the files after it
-//! get their diagnostics as before.
+//! get their diagnostics as before. Each check is a child process, so
+//! edits that queue up behind one are checked only once.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -237,6 +238,60 @@ fn a_hover_the_checker_cannot_answer_leaves_the_server_up() {
     let n = s.hover(&dir.join("ok.ts"), 1, 12).expect("server gone");
     let shown = n["contents"]["value"].as_str().unwrap_or("");
     assert!(shown.starts_with("```typescript\n"), "{n}");
+    assert_eq!(s.finish(), Some(0));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// An open and twenty edits sent at once: the edits queue behind the
+/// open's check, and an edit with a later one queued is not checked.
+#[test]
+fn edits_queued_behind_a_check_are_checked_once() {
+    let dir = project("burst", &[("burst.ts", "const x: number = 1;\n")]);
+    let uri = format!("file://{}", dir.join("burst.ts").display());
+    let mut s = Session::start();
+    let mut burst = String::new();
+    let mut frame = |msg: Value| {
+        let body = msg.to_string();
+        burst.push_str(&format!("Content-Length: {}\r\n\r\n{body}", body.len()));
+    };
+    frame(
+        json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
+            "textDocument": {"uri": uri, "languageId": "typescript", "version": 1,
+                             "text": "const x: number = 1;\n"}
+        }}),
+    );
+    for v in 2..=21 {
+        let text = if v == 21 {
+            MISMATCH.to_string()
+        } else {
+            format!("const x: number = {v};\n")
+        };
+        frame(
+            json!({"jsonrpc": "2.0", "method": "textDocument/didChange", "params": {
+                "textDocument": {"uri": uri, "version": v}, "contentChanges": [{"text": text}]
+            }}),
+        );
+    }
+    frame(
+        json!({"jsonrpc": "2.0", "id": 4, "method": "textDocument/definition", "params": {
+            "textDocument": {"uri": uri}, "position": {"line": 0, "character": 0}
+        }}),
+    );
+    s.stdin.write_all(burst.as_bytes()).unwrap();
+    s.stdin.flush().unwrap();
+    let mut published = Vec::new();
+    loop {
+        let m = s.recv().expect("server gone");
+        if m["id"] == 4 {
+            break;
+        }
+        if m["method"] == "textDocument/publishDiagnostics" {
+            published.push(m["params"]["diagnostics"].clone());
+        }
+    }
+    assert!(published.len() < 21, "{} publishes", published.len());
+    let last = published.last().unwrap();
+    assert_eq!(last[0]["message"], MISMATCH_MSG, "{last}");
     assert_eq!(s.finish(), Some(0));
     std::fs::remove_dir_all(&dir).unwrap();
 }
