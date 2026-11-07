@@ -305,7 +305,7 @@ pub(super) fn stmt_inert(ast: &Ast, s: &Stmt) -> bool {
     }
 }
 
-fn expr_inert(ast: &Ast, eid: ExprId) -> bool {
+pub(super) fn expr_inert(ast: &Ast, eid: ExprId) -> bool {
     match ast.get_expr(eid) {
         Expr::Number(_)
         | Expr::String(_)

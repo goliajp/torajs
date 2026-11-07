@@ -17,12 +17,16 @@ use super::*;
 
 /// One fn value's conversion plan, in param order. A default that
 /// writes a binding (`n += 1`) moves too (see [`body_safe_default`]):
-/// left on the pad, a call through the value never runs it.
+/// left on the pad, a call through the value never runs it. `later`:
+/// whether a default's closure may capture a later parameter — not
+/// for a declaration whose own guards already sit in the body, since
+/// this block's flags could not see where those bind it.
 pub(super) fn fn_value_conv(
     ast: &Ast,
     ei: usize,
     global_fns: &[String],
     aliases: &nullable::Aliases,
+    later: bool,
 ) -> Vec<(usize, String, Conv)> {
     let Expr::ArrowFn { params, body, .. } = &ast.exprs[ei] else {
         return Vec::new();
@@ -35,7 +39,7 @@ pub(super) fn fn_value_conv(
     let lane = nullable::Lane::new(body, global_fns, reads_values, aliases);
     let mut conv = Vec::new();
     for (pi, p) in params.iter().enumerate() {
-        let mut prior: Vec<String> = params[..pi].iter().map(|q| q.name.clone()).collect();
+        let mut prior = closure_params(params, pi, later);
         prior.extend(scope.iter().cloned());
         if let Some(d) = converting_default(ast, p, global_fns, &prior) {
             conv.push((pi, p.name.clone(), Conv::Any(d)));
@@ -70,7 +74,11 @@ pub(super) fn captured_scope(
 pub(super) fn apply_fn_value_conv(ast: &mut Ast, ei: usize, conv: Vec<(usize, String, Conv)>) {
     let own_args =
         ast.fn_expr_exprs.contains(&ExprId(ei as u32)) && conv_reads_arguments(ast, &conv);
-    let (guards, pads) = build_guards_and_pads(ast, conv);
+    let Expr::ArrowFn { params, .. } = &ast.exprs[ei] else {
+        unreachable!()
+    };
+    let keep = later_tdz::keep_names(params);
+    let (guards, pads) = build_guards_and_pads(ast, conv, &keep);
     let Expr::ArrowFn { params, body, .. } = &mut ast.exprs[ei] else {
         unreachable!()
     };
@@ -106,7 +114,7 @@ pub(super) fn apply_fn_value_conv(ast: &mut Ast, ei: usize, conv: Vec<(usize, St
 pub(crate) fn materialize_declared_fn_value(ast: &mut Ast, eid: ExprId, name: &str) {
     let global_fns = top_fn_names(ast);
     let ei = eid.0 as usize;
-    let conv = fn_value_conv(ast, ei, &global_fns, &nullable::Aliases::default());
+    let conv = fn_value_conv(ast, ei, &global_fns, &nullable::Aliases::default(), false);
     if !conv.is_empty() {
         apply_fn_value_conv(ast, ei, conv);
     }

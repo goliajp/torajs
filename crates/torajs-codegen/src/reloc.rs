@@ -53,8 +53,9 @@ pub enum CallTarget {
 #[derive(Debug, Clone)]
 pub enum RelocKind {
     /// AArch64: 26-bit signed PC-relative branch displacement (BL
-    /// site). torajs-link writes `(target_addr - site_addr) / 4` into
-    /// the low 26 bits, sign-extended. x86-64: the rel32 field of a
+    /// site). torajs-link writes `(target_addr + A - site_addr) / 4`
+    /// into the low 26 bits, sign-extended, `A` the addend the site
+    /// holds there in words. x86-64: the rel32 field of a
     /// `call`, pre-filled with the `R_X86_64_PLT32` addend (-4).
     CallSite { target: CallTarget },
 

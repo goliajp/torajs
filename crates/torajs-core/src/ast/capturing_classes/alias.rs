@@ -43,7 +43,9 @@ pub(super) fn mint_unique_aliases(
         // The walker renames REFERENCES only — the declaration's own
         // `name` field is deliberately outside it (the class rename
         // must not swallow a same-named `let`) — so the alias decl
-        // moves by hand.
+        // moves by hand. A dead-zone raise still names the source.
+        ast.renamed_binding_display
+            .insert(a_new.clone(), a_old.clone());
         super::super::hoist_nested_classes_rename::rename_in_stmts(ast, stmts, &a_old, &a_new);
         if let Stmt::LetDecl { name, .. } = &mut stmts[i] {
             *name = a_new;

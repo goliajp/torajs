@@ -14,11 +14,8 @@
 //! what must run in constant stack. Every way in other than the
 //! module's direct calls (a fn value, a boxed entry, a table row, an
 //! exported name, the runtime) keeps the C convention through an
-//! entry in front of the body that calls it (isa/x86_64/pop.rs). A
-//! target without that entry (arm64, isa/arm64/pop.rs) takes in only a
-//! function nothing but the module's direct calls enter, the functions
-//! that may overwrite their incoming slots (compile/sibcall_slots.rs).
-//! It is not `main` or a runtime helper written in SSA, and every
+//! entry in front of the body that calls it (isa/x86_64/pop.rs,
+//! isa/arm64/pop.rs). It is not `main` or a runtime helper written in SSA, and every
 //! direct call passes its full parameter count, so the area a call
 //! allocates holds every slot it releases.
 //!
@@ -56,9 +53,8 @@ enum Tail {
 }
 
 /// Per `FuncId`, the stack slots a function that releases its own
-/// takes, else 0; empty when none does. Without `c_entry`, a function
-/// some other way enters keeps the C convention.
-pub(crate) fn of<I: Isa>(module: &Module, facts: &ModuleFacts, c_entry: bool) -> Vec<u32> {
+/// takes, else 0; empty when none does.
+pub(crate) fn of<I: Isa>(module: &Module, facts: &ModuleFacts) -> Vec<u32> {
     // the slot table is empty exactly when no function takes a stack
     // parameter
     if facts.in_slots.is_empty() {
@@ -89,7 +85,7 @@ pub(crate) fn of<I: Isa>(module: &Module, facts: &ModuleFacts, c_entry: bool) ->
     let tails: Vec<Vec<Tail>> = (funcs.iter().enumerate())
         .map(|(i, f)| tail_calls(f, i, facts))
         .collect();
-    let out = kept_out::<I>(module, (&slots, &tails), facts, c_entry);
+    let out = kept_out::<I>(module, (&slots, &tails), facts);
     let mut pops = vec![0u32; funcs.len()];
     let mut grew = true;
     while grew {
@@ -118,23 +114,20 @@ pub(crate) fn of<I: Isa>(module: &Module, facts: &ModuleFacts, c_entry: bool) ->
 /// calls it: it takes no stack slot or more than [`MAX_SLOTS`], has no
 /// call in tail position, is `main` or a runtime helper, some direct
 /// call passes it fewer than its parameters, or joining would cost it
-/// a sibling call into its own incoming slots; without `c_entry`, also
-/// when anything but full direct calls enters it.
+/// a sibling call into its own incoming slots.
 fn kept_out<I: Isa>(
     module: &Module,
     (slots, tails): (&[u32], &[Vec<Tail>]),
     facts: &ModuleFacts,
-    c_entry: bool,
 ) -> Vec<bool> {
     let funcs = &module.funcs;
-    let mut out: Vec<bool> = (funcs.iter().zip(slots).zip(tails).enumerate())
-        .map(|(i, ((f, &n), t))| {
+    let mut out: Vec<bool> = (funcs.iter().zip(slots).zip(tails))
+        .map(|((f, &n), t)| {
             n == 0
                 || n > MAX_SLOTS
                 || t.is_empty()
                 || f.name == "main"
                 || f.name.starts_with("__torajs_")
-                || (!c_entry && facts.in_slots[i] < n)
         })
         .collect();
     for inst in funcs.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.insts) {
@@ -314,19 +307,15 @@ mod tests {
     }
 
     #[test]
-    fn arm64_takes_in_only_a_function_full_direct_calls_alone_enter() {
+    fn arm64_takes_in_a_function_other_ways_enter_too() {
         // arm64 passes eight integers in registers: `wide` takes two
         // stack slots, `boxed` none
         assert_eq!(pops::<Arm64>(&module_of(10, true, 10)), [2, 0, 0]);
         let mut m = module_of(10, true, 10);
         let b = m.funcs[2].blocks[0].id;
         m.funcs[2].append_inst(b, InstKind::FnAddr(WIDE), Type::Ptr, None);
-        assert!(pops::<Arm64>(&m).is_empty());
-        assert_eq!(
-            pops::<X86_64>(&m),
-            [4, 0, 0],
-            "x86-64 enters it through its C entry"
-        );
+        assert_eq!(pops::<Arm64>(&m), [2, 0, 0], "through its C entry");
+        assert_eq!(pops::<X86_64>(&m), [4, 0, 0]);
         assert!(pops::<Arm64>(&module_of(10, true, 9)).is_empty());
     }
 
@@ -344,7 +333,7 @@ mod tests {
 
     #[test]
     fn a_module_without_stack_parameters_builds_nothing() {
-        let facts = ModuleFacts::default().with_pops::<X86_64>(&Module::default(), true);
+        let facts = ModuleFacts::default().with_pops::<X86_64>(&Module::default());
         assert!(facts.pops.is_empty());
     }
 }

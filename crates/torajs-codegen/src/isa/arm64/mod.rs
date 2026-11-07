@@ -280,10 +280,14 @@ impl Isa for Arm64 {
         // a TBZ / TBNZ that cannot reach its target: emit again without
         // them; a conditional branch that cannot (a body past 1 MiB): emit
         // again with every one in the long form
-        Ok(emit_body(func, alloc, facts, frame, roles, (true, false))
+        let body = emit_body(func, alloc, facts, frame, roles, (true, false))
             .or_else(|| emit_body(func, alloc, facts, frame, roles, (false, false)))
             .or_else(|| emit_body(func, alloc, facts, frame, roles, (false, true)))
-            .expect("with long conditional branches every displacement fits"))
+            .expect("with long conditional branches every displacement fits");
+        Ok(match frame.pops {
+            0 => body,
+            n => pop::with_c_entry(body, n),
+        })
     }
 }
 

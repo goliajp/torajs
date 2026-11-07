@@ -20,8 +20,10 @@
 //!
 //! Each patcher takes the unpatched instruction word (with the
 //! immediate bits **already cleared to 0** by the codegen — that's
-//! how `torajs_codegen` emits BL/ADRP/ADD reloc sites) and returns
-//! the patched word.
+//! how `torajs_codegen` emits ADRP/ADD reloc sites) and returns
+//! the patched word. A user function's `BL` / `B` site is the one that
+//! may carry an addend: its imm26 holds it in words, and the branch
+//! goes to `S + A` ([`branch26_addend`]), as `R_AARCH64_CALL26` reads.
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::reloc::RelocKind;
@@ -243,7 +245,7 @@ pub(crate) fn patch_reloc_site(
                 )
             });
             let insn = read_u32_le(bytes, off);
-            let patched = patch_branch26(insn, displacement_i32);
+            let patched = patch_branch26(insn, displacement_i32 + branch26_addend(insn));
             write_u32_le(bytes, off, patched);
         }
         RelocKind::Page21 { .. } => {
@@ -276,6 +278,11 @@ pub(crate) fn patch_reloc_site(
     }
 }
 
+/// The addend a `BL` / `B` word holds in its imm26, in bytes.
+fn branch26_addend(insn: u32) -> i32 {
+    (((insn & BRANCH26_MASK) << 6) as i32 >> 6) * 4
+}
+
 pub(crate) fn read_u32_le(bytes: &[u8], off: usize) -> u32 {
     u32::from_le_bytes(bytes[off..off + 4].try_into().unwrap())
 }
@@ -302,6 +309,23 @@ mod tests {
     use super::*;
 
     // ---- patch_branch26 ----
+
+    /// A call site's imm26 is its addend: the branch goes that many
+    /// words past the target, forward or back.
+    #[test]
+    fn a_call_site_branches_its_imm26_past_the_target() {
+        let call = RelocKind::CallSite {
+            target: torajs_codegen::reloc::CallTarget::Extern("_t".into()),
+        };
+        let site = |imm26: u32| {
+            let mut bytes = (0x9400_0000u32 | imm26).to_le_bytes().to_vec();
+            patch_reloc_site(&mut bytes, 0, 0x1000, &call, 0x2000);
+            read_u32_le(&bytes, 0) & BRANCH26_MASK
+        };
+        assert_eq!(site(0), 0x400);
+        assert_eq!(site(5), 0x405);
+        assert_eq!(site(BRANCH26_MASK), 0x3FF);
+    }
 
     /// `BL #target` from site 0 to target 16: displacement = +16 B,
     /// imm26 = 4. The base `BL` opcode word with imm26 = 0 is

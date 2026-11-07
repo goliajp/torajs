@@ -14,8 +14,9 @@
 //!   exploration" framing).
 //! - aarch64 Linux (`svc #0`, number in `x8`, generic syscall table)
 //!   for the static musl target.
-//! - x86_64 Linux (`syscall`, number in `rax`, x86_64 table). x86_64
-//!   macOS is not covered.
+//! - x86_64 Linux (`syscall`, number in `rax`, x86_64 table).
+//! - x86_64 macOS (`syscall`, the BSD number tagged `0x2000000` in
+//!   `rax`, the macOS table; an error sets the carry flag, as on arm64).
 //!
 //! ## Architecture
 //!
@@ -35,7 +36,7 @@
 //!
 //! Builds under std: the test binary needs std's panic_handler.
 
-#[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+#[cfg(target_os = "macos")]
 pub mod sysno;
 
 // the linux tables compile on every host: the elf link reads them to
@@ -69,8 +70,17 @@ pub mod arch_x86_64_linux;
 #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
 pub use arch_x86_64_linux::{syscall0, syscall1, syscall3, syscall6};
 
+#[cfg(all(target_arch = "x86_64", target_os = "macos"))]
+pub mod arch_x86_64_macos;
+
+#[cfg(all(target_arch = "x86_64", target_os = "macos"))]
+pub use arch_x86_64_macos::{syscall0, syscall1, syscall3, syscall6};
+
 #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
 use arch_aarch64_macos as arch;
+
+#[cfg(all(target_arch = "x86_64", target_os = "macos"))]
+use arch_x86_64_macos as arch;
 
 #[cfg(all(target_arch = "aarch64", target_os = "linux"))]
 use arch_aarch64_linux as arch;
@@ -90,21 +100,12 @@ use arch_x86_64_linux as arch;
 ))]
 pub mod std_platform_linux;
 
-#[cfg(all(
-    any(
-        target_arch = "aarch64",
-        all(target_arch = "x86_64", target_os = "linux")
-    ),
-    torajs_census
-))]
+#[cfg(all(any(target_arch = "aarch64", target_arch = "x86_64"), torajs_census))]
 pub mod census;
 
 // C-ABI exports (`__torajs_syscall_*`) bound at link by the
 // 0-Cargo-deps staticlibs (panic-runtime / abort).
-#[cfg(any(
-    target_arch = "aarch64",
-    all(target_arch = "x86_64", target_os = "linux")
-))]
+#[cfg(any(target_arch = "aarch64", target_arch = "x86_64"))]
 pub mod extern_api;
 
 pub mod osinfo;

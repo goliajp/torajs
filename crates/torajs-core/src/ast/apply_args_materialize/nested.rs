@@ -31,7 +31,8 @@ pub(super) fn materialize_nested(ast: &mut Ast, global_fns: &[String], aliases: 
                 if conv.is_empty() {
                     continue;
                 }
-                let (guards, pads) = build_guards_and_pads(ast, conv);
+                let keep = later_tdz::keep_names(params);
+                let (guards, pads) = build_guards_and_pads(ast, conv, &keep);
                 patch_params(params, pads);
                 splice_guards(body, guards, 0, &ast.exprs);
             }
