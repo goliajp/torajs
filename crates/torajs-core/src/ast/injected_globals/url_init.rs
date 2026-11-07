@@ -170,9 +170,10 @@ function __URLSearchParams_init(init: any): string {
       }
       const str = String(value);
       // own keys are distinct, so two names can meet only once some
-      // key's lone surrogate was replaced; the name keeps its first
-      // place and takes the last value
-      const at = rewrote ? names.indexOf(name) : -1;
+      // key's lone surrogate was replaced, and then only on a name
+      // holding U+FFFD; the name keeps its first place and takes the
+      // last value
+      const at = rewrote && name.includes("\uFFFD") ? names.indexOf(name) : -1;
       if (at < 0) {
         names.push(name);
         values.push(str);
