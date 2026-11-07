@@ -232,7 +232,7 @@ pub(crate) fn emit_per_method_body(
     known_fid: Option<FuncId>,
     fn_val: &Operand,
     fn_ty: Type,
-    this_arg: Option<&Operand>,
+    this_arg: Option<&crate::ssa_lower_call_recv_gate::HofRecv>,
     argv_face: bool,
 ) {
     let i_now2 = ctx.f.append_inst(
@@ -404,7 +404,7 @@ pub(crate) fn emit_per_method_body(
                 fn_val,
                 fn_ty,
                 cb_args(this_arg, elem, i_now2, src_arr, cb_arity),
-                usize::from(this_arg.is_some()),
+                this_arg,
                 3,
                 argv_face,
             );

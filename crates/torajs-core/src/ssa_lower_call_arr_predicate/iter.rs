@@ -8,6 +8,7 @@
 use crate::ssa::{BinOp as SsaBinOp, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx};
 use crate::ssa_lower_arr_hole_gate::TypedGate;
+use crate::ssa_lower_call_recv_gate::{HofRecv, call_hof_cb};
 
 /// Emit the full predicate-iter loop: i_slot init + forward/reverse cmp +
 /// body (load elem → call predicate → branch hit/next) + i++ step + after-
@@ -21,7 +22,7 @@ pub(super) fn emit_predicate_iter(
     elem_ty: Type,
     fn_val: Operand,
     fn_ty: Type,
-    this_arg: Option<&Operand>,
+    this_arg: Option<&HofRecv>,
     result_ty: Type,
     result_slot: ValueId,
     argv_face: bool,
@@ -231,7 +232,7 @@ fn emit_body_and_step(
     elem_ty: Type,
     fn_val: Operand,
     fn_ty: Type,
-    this_arg: Option<&Operand>,
+    this_arg: Option<&HofRecv>,
     gate: Option<(ValueId, ValueId, ValueId)>,
     result_slot: ValueId,
     argv_face: bool,
@@ -285,13 +286,11 @@ fn emit_body_and_step(
     } else {
         ctx.sig_param_tys(fn_ty).map_or(1, |p| p.len())
     };
-    // Rotation 261 — a promoted receiver-first predicate takes the
-    // boxed thisArg as its leading `__this` argv entry, which is not
-    // in the sig; `sig_skip` starts positional alignment after it
-    // (knife-4 protocol, cb_args mirror).
+    // The lane's receiver box leads the args, outside the sig;
+    // `sig_skip` starts positional alignment after it (`cb_args`).
     let mut pred_args = Vec::with_capacity(4);
     if let Some(t) = this_arg {
-        pred_args.push(*t);
+        pred_args.push(t.op);
     }
     let elem_arg = pred_elem_arg(ctx, elem, elem_ty, fn_ty, argv_face);
     pred_args.push(elem_arg);
@@ -312,7 +311,7 @@ fn emit_body_and_step(
                 ctx, &fn_val, fn_ty, pred_args, sig_skip, 3,
             );
         } else {
-            let _ = ctx.call_fn_value(fn_val, fn_ty, pred_args, sig_skip, 3);
+            let _ = call_hof_cb(ctx, fn_val, fn_ty, pred_args, this_arg, 3);
             // 550-01 — §23.1.3.{8-11,30} step 5.c ReturnIfAbrupt: a
             // throwing predicate ends the walk. This lane had no check
             // on its direct-call paths (`a(i).find(x => x > boom())`
@@ -327,7 +326,7 @@ fn emit_body_and_step(
                 ctx, &fn_val, fn_ty, pred_args, sig_skip, 3,
             )
         } else {
-            let v = ctx.call_fn_value(fn_val, fn_ty, pred_args, sig_skip, 3);
+            let v = call_hof_cb(ctx, fn_val, fn_ty, pred_args, this_arg, 3);
             ctx.emit_throw_check(None);
             v
         };

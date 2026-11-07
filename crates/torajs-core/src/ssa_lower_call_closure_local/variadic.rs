@@ -62,7 +62,7 @@ pub(crate) fn emit_variadic_boxed_call(
 /// The call + return-conversion half of the boxed variadic dispatch,
 /// shared by the ExprId-packing entry above and the value-packing
 /// HOF-loop entry ([`crate::ssa_lower_call_arr_ho_loop`]'s argv-face
-/// downgrade, rotation 363): `closure_call_variadic(env, argv, argc)`
+/// downgrade): `closure_call_variadic(env, argv, argc)`
 /// → release the slots the packer boxed → throw check → unbox per
 /// the callee's declared return type. With `this_arg` the call rides
 /// `closure_call_with_this(env, this, argv, argc)` — the explicit-

@@ -13,6 +13,7 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{FuncId, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_call_recv_gate::{HofRecv, call_hof_cb};
 
 /// `m.forEach(cb, ...trailing)` per spec §23.1.3.5. Iterator-loop pattern:
 /// `map_iter_next` advances a sentinel cursor (-1 = start) through live
@@ -36,54 +37,13 @@ pub(crate) fn emit_map_for_each(
     };
     let fn_val = ctx.lower_expr(args[0]);
     let fn_ty = ctx.operand_ty(&fn_val);
-    // Knife 4 mapset mirror (arr_ho shape) — a promoted fn-expr
-    // callback takes the §23.1.3.5 thisArg as its leading boxed
-    // `__this` arg (undefined box when absent); the call aligns sig
-    // params past it via sig_skip.
-    // Rotation 597 — and a knife-2 variable-routed BINDING of the same
-    // closure (`fnexpr_recv_locals`), which the four array lanes have
-    // tested since rotation 286 and this pair never gained. Without it
-    // `const m = new Map([[1, 7]]); m.forEach(F)` passed argv unshifted
-    // to a callee whose first declared param is `__this`, so the
-    // callback read its receiver off the first spec argument and its
-    // own first parameter off the second: measured, it was handed the
-    // KEY where the value belongs and bound `this` to the value, where
-    // §23.1.3.5 says the absent thisArg is `undefined`.
-    let promoted = matches!(ctx.ast.get_expr(args[0]),
-        Expr::Closure { fn_name, .. } if ctx.ast.fnexpr_recv_fns.contains(fn_name))
-        || ctx.ast.is_fnexpr_recv_use(args[0]);
-    let mut this_temp: Option<(ExprId, Operand)> = None;
-    let this_arg: Option<Operand> = if promoted {
-        if let Some(&t) = args.get(1) {
-            let op = ctx.lower_expr(t);
-            // box_to_any is a pure encoding — an owned-shape thisArg
-            // temp keeps its stake in `op`; release after the loop
-            // (arr_ho mirror), else iteration 2 reads freed memory.
-            let boxed = ctx.box_to_any_from_expr(t, op);
-            this_temp = Some((t, op));
-            Some(boxed)
-        } else {
-            Some(Operand::Value(
-                crate::ssa_lower_call_arr_ho_loop::emit_undef_any_box(ctx),
-            ))
-        }
-    } else {
-        None
-    };
-    // S316 — trailing args lower after cb-lower so eval order is
-    // cb → trailing → loop. A promoted callback's thisArg lowered
-    // above.
-    for &a in args.iter().skip(if promoted { 2 } else { 1 }) {
-        let _ = ctx.lower_expr(a);
-    }
-    // Rotation 552 — the minted callback env and an owned thisArg are
-    // live for the whole walk; a throwing callback leaves the loop
-    // through `emit_throw_check` without reaching the releases after
+    // The minted callback env and an owned thisArg are live for the
+    // whole walk; a throwing callback (or a throwing trailing argument)
+    // leaves through a throw check without reaching the releases after
     // it, so both park for that path.
     let env_tok = ctx.park_owned_temp(args[0], &fn_val);
-    let this_tok = this_temp
-        .as_ref()
-        .and_then(|(t, op)| ctx.park_owned_temp(*t, op));
+    let hof_this = crate::ssa_lower_call_recv_gate::lower_hof_this(ctx, args, 0, fn_val, fn_ty);
+    let this_arg = hof_this.recv;
 
     let i_slot = ctx.alloca(Type::I64, Some("__map_iter_i"));
     // Sentinel: cursor == -1 (i64) tells runtime to start from entries[0]
@@ -153,12 +113,13 @@ pub(crate) fn emit_map_for_each(
     // then answered "number" where `m.get(k)` on the same entry
     // answered "undefined".
     let sig_skip = usize::from(this_arg.is_some());
+    let native_this = this_arg.is_some_and(|r| r.gate.is_none());
     let boxed_fn =
         crate::ssa_lower_call_arr_ho_loop::boxed_fn_slot(ctx, known_fid, fn_ty, sig_skip);
     let v_arg = if boxed_fn {
         Operand::Value(v_box)
     } else {
-        slot_value_for_typed_param(ctx, fn_ty, this_arg.is_some(), 0, v_box)
+        slot_value_for_typed_param(ctx, fn_ty, native_this, 0, v_box)
     };
     let walk = WalkCall {
         known_fid,
@@ -176,12 +137,9 @@ pub(crate) fn emit_map_for_each(
     ctx.cur_block = after_blk;
     // RFC 20260705 chunk 552 — release an inline arrow's minted env
     // after the loop consumed it.
-    ctx.unpark_owned_temp(this_tok);
     ctx.unpark_owned_temp(env_tok);
     ctx.release_owned_temp(args[0], &fn_val);
-    if let Some((t, op)) = this_temp {
-        ctx.release_owned_temp(t, &op);
-    }
+    hof_this.release(ctx);
     Operand::ConstI64(0)
 }
 
@@ -190,7 +148,7 @@ pub(crate) struct WalkCall {
     pub(crate) known_fid: Option<FuncId>,
     pub(crate) fn_val: Operand,
     pub(crate) fn_ty: Type,
-    pub(crate) this_arg: Option<Operand>,
+    pub(crate) this_arg: Option<HofRecv>,
     /// A fn-typed parameter meets a box (`boxed_fn_slot`).
     pub(crate) boxed_fn: bool,
 }
@@ -199,6 +157,10 @@ pub(crate) struct WalkCall {
 /// (value, key, receiver) list.
 pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, spec: [Operand; 3]) {
     let sig_skip = usize::from(w.this_arg.is_some());
+    let mut cb_args = spec.to_vec();
+    if let Some(t) = &w.this_arg {
+        cb_args.insert(0, t.op);
+    }
     // Rotation 363 — an argv-face callback (collector's HOF-anon
     // arm admits `forEach` on ANY receiver spelling, these channels
     // included) must not take the direct / devirt call: its
@@ -211,12 +173,7 @@ pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, s
         || crate::ssa_lower_call_arr_ho::cb_face::census_callback(ctx, cb, w.fn_ty)
     {
         let r = crate::ssa_lower_call_arr_ho_loop::emit_argv_face_call(
-            ctx,
-            &w.fn_val,
-            w.fn_ty,
-            spec.to_vec(),
-            0,
-            3,
+            ctx, &w.fn_val, w.fn_ty, cb_args, sig_skip, 3,
         );
         crate::ssa_lower_call_arr_ho_loop::release_discarded(ctx, r);
         return;
@@ -229,10 +186,6 @@ pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, s
     // anywhere, so every walk that reached its callback once leaked
     // the whole receiver (387MB / 600k single-entry maps, throw or no
     // throw).
-    let mut cb_args = spec.to_vec();
-    if let Some(t) = &w.this_arg {
-        cb_args.insert(0, *t);
-    }
     let (fn_val, fn_ty) = (w.fn_val, w.fn_ty);
     // a fn-typed parameter meets a box: the boxed entry hands the call
     // to the all-`any` twin
@@ -241,7 +194,7 @@ pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, s
             ctx, &fn_val, fn_ty, cb_args, sig_skip, 3,
         ),
         Some(fid) => ctx.call_fn_value_devirt(fid, fn_val, fn_ty, cb_args, sig_skip, 3),
-        None => ctx.call_fn_value(fn_val, fn_ty, cb_args, sig_skip, 3),
+        None => call_hof_cb(ctx, fn_val, fn_ty, cb_args, w.this_arg.as_ref(), 3),
     };
     crate::ssa_lower_call_arr_ho_loop::release_discarded(ctx, r);
 }

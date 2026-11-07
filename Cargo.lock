@@ -542,6 +542,7 @@ dependencies = [
 name = "torajs-egraph"
 version = "0.1.0"
 dependencies = [
+ "torajs-abi",
  "torajs-core",
 ]
 

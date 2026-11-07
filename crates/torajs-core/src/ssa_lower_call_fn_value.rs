@@ -84,7 +84,7 @@ impl<'a> LowerCtx<'a> {
     /// knife 4) prepends the boxed `__this` while the SSA sig sheds it
     /// (ssa_lower_closure), so positional alignment starts after those.
     /// Skipped args pass through untouched.
-    fn materialize_call_args(
+    pub(crate) fn materialize_call_args(
         &mut self,
         fn_ty: Type,
         args: Vec<Operand>,
@@ -211,7 +211,7 @@ impl<'a> LowerCtx<'a> {
         spec_argc: i64,
     ) -> ValueId {
         let (args, drops) = self.materialize_call_args(fn_ty, args, sig_skip);
-        let ret = self.call_fn_value_raw(fn_val, fn_ty, args, sig_skip, spec_argc);
+        let ret = self.call_fn_value_raw(fn_val, fn_ty, args, sig_skip, spec_argc, None);
         for (d, ty) in drops {
             self.emit_drop_value(d, ty);
         }
@@ -270,13 +270,14 @@ impl<'a> LowerCtx<'a> {
         ret
     }
 
-    fn call_fn_value_raw(
+    pub(crate) fn call_fn_value_raw(
         &mut self,
         fn_val: Operand,
         fn_ty: Type,
         args: Vec<Operand>,
         sig_skip: usize,
         spec_argc: i64,
+        gate: Option<(Operand, Operand)>,
     ) -> ValueId {
         match fn_ty {
             Type::Closure(user_sig_id) => {
@@ -311,7 +312,9 @@ impl<'a> LowerCtx<'a> {
                 argv.push(Operand::Value(env_ptr));
                 argv.push(Operand::ConstI64(spec_argc));
                 argv.extend(args);
-                emit_fn_value_call(self, fn_ptr, env_first_sig, argv, ret_ty, sig_skip)
+                // a callee the lane could not resolve may still be a promoted
+                // fn-expr: `gate` is its receiver and the cell's test
+                emit_fn_value_call(self, fn_ptr, env_first_sig, argv, ret_ty, gate)
             }
             Type::FnSig(sig_id) => {
                 // A bare fn value never rides the fnexpr-this

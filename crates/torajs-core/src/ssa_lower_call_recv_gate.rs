@@ -38,6 +38,9 @@
 use crate::ssa::{BlockId, IPred, InstKind, Operand, SigId, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
+mod hof;
+pub(crate) use hof::{HofRecv, HofThis, call_hof_cb, lower_hof_this, undef_hof_recv};
+
 /// The universal heap header is `[refcount u32 | tag u16 | flags u16]`,
 /// so flags bit N sits at bit 48+N of the I64 load.
 const FLAGS_SHIFT: u32 = 48;
@@ -103,6 +106,19 @@ pub(crate) fn emit_indirect_call_recv_gated(
     ret_ty: Type,
 ) -> Option<Operand> {
     let is_recv = emit_recv_first_test(ctx, cell);
+    emit_recv_branch(ctx, is_recv, fn_ptr, plain_sig, argv, recv_seed, ret_ty)
+}
+
+/// [`emit_indirect_call_recv_gated`] on a test already read (`is_recv`).
+fn emit_recv_branch(
+    ctx: &mut LowerCtx<'_>,
+    is_recv: Operand,
+    fn_ptr: Operand,
+    plain_sig: SigId,
+    argv: Vec<Operand>,
+    recv_seed: RecvSeed,
+    ret_ty: Type,
+) -> Option<Operand> {
     let recv_blk = ctx.f.add_block();
     let plain_blk = ctx.f.add_block();
     let done_blk = ctx.f.add_block();
@@ -212,29 +228,28 @@ pub(crate) fn emit_indirect_call_recv_gated(
     Some(Operand::Value(v))
 }
 
-/// The indirect call of a higher-order lane's callback, `argv` led by
-/// its env. A callback the lane could not resolve statically may still
-/// be a promoted fn-expr (an element or param read): with any promoted
-/// fn-expr in the program, a call that does not already pass a receiver
-/// (`sig_skip` 0) runs behind the gate, seeding `undefined` (§23.1.3
-/// callbacks without a thisArg). A void callback's result is discarded by
-/// every caller; the `undefined` box stands in for it, since the two
-/// arms leave no void value to join.
+/// The indirect call of a closure value the lane could not resolve
+/// statically, `argv` led by its env. It may still be a promoted fn-expr
+/// (an element or param read): `gate` holds the receiver its recv arm
+/// seeds ([`HofRecv`]) and the cell's test, read ahead of the lane's
+/// loop; `None` is the plain native call. A void callback's result is
+/// discarded by every caller; the `undefined` box stands in for it,
+/// since the two arms leave no void value to join.
 pub(crate) fn emit_fn_value_call(
     ctx: &mut LowerCtx<'_>,
     fn_ptr: ValueId,
     sig: SigId,
     argv: Vec<Operand>,
     ret_ty: Type,
-    sig_skip: usize,
+    gate: Option<(Operand, Operand)>,
 ) -> ValueId {
     let fn_ptr = Operand::Value(fn_ptr);
-    if sig_skip != 0 || ctx.ast.fnexpr_recv_fns.is_empty() {
+    let Some((this, is_recv)) = gate else {
         let call = InstKind::CallIndirect(sig, fn_ptr, argv);
         return ctx.f.append_inst(ctx.cur_block, call, ret_ty, None);
-    }
-    let cell = argv[0];
-    match emit_indirect_call_recv_gated(ctx, &cell, fn_ptr, sig, argv, RecvSeed::Undef, ret_ty) {
+    };
+    let seed = RecvSeed::Boxed(this);
+    match emit_recv_branch(ctx, is_recv, fn_ptr, sig, argv, seed, ret_ty) {
         Some(Operand::Value(v)) => v,
         Some(_) => unreachable!("gated call answers an SSA value"),
         None => crate::ssa_lower_call_arr_ho_loop::emit_undef_any_box(ctx),

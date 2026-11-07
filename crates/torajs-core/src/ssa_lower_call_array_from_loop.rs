@@ -12,43 +12,6 @@ use crate::ssa_lower_call_arr_ho::cb_face::from_face;
 /// `(elem) → R` or `(elem, idx) → R`. Strategy: walk `src_arr_op`, per-elem
 /// call mapFn, push into a pre-sized `Array<R>`. The intermediate src is
 /// dropped post-loop (we own it).
-/// A promoted mapFn is either the inline Closure itself or a knife-2
-/// variable-routed binding — both native ABIs carry the leading
-/// `__this` (missing the Ident shape shifts every loop arg).
-pub(crate) fn from_mapfn_promoted(ctx: &LowerCtx<'_>, cb: ExprId) -> bool {
-    match ctx.ast.get_expr(cb) {
-        Expr::Closure { fn_name, .. } => ctx.ast.fnexpr_recv_fns.contains(fn_name),
-        Expr::Ident(_) => ctx.ast.is_fnexpr_recv_use(cb),
-        _ => false,
-    }
-}
-
-/// Knife-4 mirror (rotation 260) — a promoted fn-expr callback takes
-/// the §23.1.2.1 thisArg as its leading boxed `__this` arg (undefined
-/// when absent); box_to_any is a pure encoding, so an owned-shape
-/// thisArg temp keeps its stake in `op` and settles after the loop,
-/// same as ssa_lower_call_arr_ho.
-fn lower_promoted_this(
-    ctx: &mut LowerCtx<'_>,
-    args: &[ExprId],
-) -> (Option<Operand>, Option<(ExprId, Operand)>) {
-    if !from_mapfn_promoted(ctx, args[1]) {
-        return (None, None);
-    }
-    if let Some(&t) = args.get(2) {
-        let op = ctx.lower_expr(t);
-        let boxed = ctx.box_to_any_from_expr(t, op);
-        (Some(boxed), Some((t, op)))
-    } else {
-        (
-            Some(Operand::Value(
-                crate::ssa_lower_call_arr_ho_loop::emit_undef_any_box(ctx),
-            )),
-            None,
-        )
-    }
-}
-
 /// Pre-size dst to src.length (each iteration pushes exactly one
 /// element, so capacity is exact) and answer `(src_len, dst_slot)` with
 /// the reservation's inline-append state. dst is a temporary no user
@@ -122,6 +85,11 @@ pub(crate) fn emit_map_loop(
         _ => unreachable!(),
     };
     let fn_val = ctx.lower_expr(args[1]);
+    // A throwing mapFn (or a throwing argument after it) leaves through
+    // a throw check; what this lowering owns until the exit is parked so
+    // that edge releases it.
+    let src_tok = ctx.push_throw_temp(Operand::Value(src_arr_val), src_arr_ty);
+    let fn_tok = ctx.park_owned_temp(args[1], &fn_val);
     // Rotation 364 — an argv-face mapFn (one reading `arguments`
     // values, or typed slots fed `any` elements: `cb_face`) takes the
     // boxed variadic dispatch (`emit_argv_face_call`) with the full
@@ -138,7 +106,8 @@ pub(crate) fn emit_map_loop(
             _ => None,
         }
     };
-    let (this_arg, this_temp) = lower_promoted_this(ctx, args);
+    let hof_this = crate::ssa_lower_call_recv_gate::lower_hof_this(ctx, args, 1, fn_val, fn_ty);
+    let this_arg = hof_this.recv;
     let (sig_params, dst_elem_ty) = match fn_ty {
         Type::FnSig(s) | Type::Closure(s) => {
             let (p, r) = ctx.fn_sigs[s.0 as usize].clone();
@@ -151,11 +120,6 @@ pub(crate) fn emit_map_loop(
     let dst_arr_id = intern_arr_layout(ctx.arr_layouts, dst_elem_ty);
     let dst_arr_ty = Type::Arr(dst_arr_id);
     let (src_len, dst_slot, fast) = alloc_from_dst(ctx, src_arr_val, dst_elem_ty, dst_arr_ty);
-    // A throwing mapFn leaves through the throw check below; what this
-    // lowering owns until the exit is parked so that edge releases it.
-    let src_tok = ctx.push_throw_temp(Operand::Value(src_arr_val), src_arr_ty);
-    let fn_tok = ctx.park_owned_temp(args[1], &fn_val);
-    let this_tok = this_temp.and_then(|(t, op)| ctx.park_owned_temp(t, &op));
     let header_blk = ctx.f.add_block();
     let body_blk = ctx.f.add_block();
     let after_blk = ctx.f.add_block();
@@ -227,7 +191,7 @@ pub(crate) fn emit_map_loop(
     // every parameter — spelling it here too would only repeat it.
     let mut call_args: Vec<Operand> = Vec::with_capacity(3);
     if let Some(t) = &this_arg {
-        call_args.push(*t);
+        call_args.push(t.op);
     }
     call_args.push(Operand::Value(elem));
     // An argv-face mapFn takes the FULL spec pair — its sig's params
@@ -243,7 +207,14 @@ pub(crate) fn emit_map_loop(
     } else {
         let r = match known_fid {
             Some(fid) => ctx.call_fn_value_devirt(fid, fn_val, fn_ty, call_args, sig_skip, 2),
-            None => ctx.call_fn_value(fn_val, fn_ty, call_args, sig_skip, 2),
+            None => crate::ssa_lower_call_recv_gate::call_hof_cb(
+                ctx,
+                fn_val,
+                fn_ty,
+                call_args,
+                this_arg.as_ref(),
+                2,
+            ),
         };
         // §23.1.2.1 IfAbruptCloseIterator — a throwing
         // mapFn ends the walk (the argv-face conv checks on its own).
@@ -274,16 +245,13 @@ pub(crate) fn emit_map_loop(
     // stay live until src drop here.
     ctx.cur_block = after_blk;
     ctx.emit_prereserved_len_writeback(fast);
-    ctx.unpark_owned_temp(this_tok);
     ctx.unpark_owned_temp(fn_tok);
     ctx.pop_throw_temp(src_tok);
     ctx.emit_drop_value(Operand::Value(src_arr_val), src_arr_ty);
     // RFC 20260705 chunk 552 — release an inline arrow's minted env
     // after the loop consumed it.
     ctx.release_owned_temp(args[1], &fn_val);
-    if let Some((t, op)) = this_temp {
-        ctx.release_owned_temp(t, &op);
-    }
+    hof_this.release(ctx);
     let final_dst = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Load(dst_arr_ty, Operand::Value(dst_slot), 0),

@@ -47,6 +47,20 @@ pub(super) fn lower_member_receiver(
     let t_ty = ctx.operand_ty(&t_op);
     let t_fresh = t_ty.is_refcounted() && ctx.expr_is_fresh_owned(this_eid);
     let out = match callee_ty {
+        // an element of the census takes the boxed entry, as a plain
+        // call through it does, with the explicit receiver in place of
+        // the array
+        crate::ssa::Type::Closure(sig) if face_elem_read(ctx, obj) => {
+            crate::ssa_lower_nullable_guard::emit_undefable_heap_guard(ctx, obj, &callee_op);
+            let this = ctx.box_to_any_from_expr(this_eid, t_op);
+            Some(crate::ssa_lower_call_closure_local::emit_face_slot_call(
+                ctx,
+                (eid, sig),
+                callee_op,
+                Some(this),
+                rest,
+            ))
+        }
         crate::ssa::Type::Closure(sig) if rest_tail(ctx, obj) && !is_ns_static => {
             let this = ctx.box_to_any_from_expr(this_eid, t_op);
             let packed = crate::ssa_lower_any_method_call::pack_any_argv(ctx, rest);
@@ -90,7 +104,7 @@ pub(super) fn lower_member_receiver(
 /// An element read (`fs[0].call(r, x)`) holds its cell the way a field
 /// does, and the cell can be a promoted fn-expr. An array some store
 /// handed a value of another face (`Ast::face_slots`: a Proxy, a class
-/// object) keeps the element lane, whose boxed entry calls those; with
+/// object) is [`face_elem_read`]'s, whose boxed entry calls those; with
 /// no promoted fn-expr in the program nothing reads the thisArg.
 pub(super) fn promoted_elem_read(ctx: &LowerCtx<'_>, obj: ExprId) -> bool {
     let Expr::Index { obj: base, .. } = ctx.ast.get_expr(obj) else {
@@ -101,4 +115,14 @@ pub(super) fn promoted_elem_read(ctx: &LowerCtx<'_>, obj: ExprId) -> bool {
             .expr_types
             .get(base)
             .is_some_and(|t| crate::check::face_slots::elem_hit(&ctx.ast.face_slots, t))
+}
+
+/// An element read (`hs[i]`, `hs.at(i)!`) of an array some store handed
+/// a function of another face (`Ast::face_slots`).
+pub(super) fn face_elem_read(ctx: &LowerCtx<'_>, obj: ExprId) -> bool {
+    crate::check::face_slots::elem_source(ctx.ast, obj).is_some_and(|base| {
+        ctx.expr_types
+            .get(&base)
+            .is_some_and(|t| crate::check::face_slots::elem_hit(&ctx.ast.face_slots, t))
+    })
 }

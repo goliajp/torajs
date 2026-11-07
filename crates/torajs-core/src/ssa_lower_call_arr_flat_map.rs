@@ -70,16 +70,14 @@ pub(crate) fn try_lower(
     // ours until the post-loop release; a callback that throws
     // mid-loop drops them.
     let fn_tok = ctx.park_owned_temp(args[0], &fn_val);
-    let (this_arg, this_temp) = lower_promoted_this(ctx, args);
-    let this_tok = this_temp
-        .as_ref()
-        .and_then(|(t, op)| ctx.park_owned_temp(*t, op));
+    let fn_ty = ctx.operand_ty(&fn_val);
+    let hof_this = crate::ssa_lower_call_recv_gate::lower_hof_this(ctx, args, 0, fn_val, fn_ty);
+    let this_arg = hof_this.recv;
     // Rotation 364 — an argv-face callback (body reads `arguments`
     // values, or typed slots fed `any` elements: `cb_face`) goes
     // through the boxed variadic dispatch (`emit_argv_face_call`) with
     // the full §23.1.3.13 «kValue, k, O» triple. The ret of the face
     // drives `dst_shape` — the variadic conv unboxes the result to it.
-    let fn_ty = ctx.operand_ty(&fn_val);
     let (fn_ty, argv_face) =
         crate::ssa_lower_call_arr_ho::cb_face::cb_face(ctx, args[0], fn_ty, arr_ty, "flatMap", eid);
     let cb_ret_ty = match fn_ty {
@@ -132,7 +130,7 @@ pub(crate) fn try_lower(
     // `sig_skip` starts positional alignment after it (knife-4).
     let mut call_args: Vec<Operand> = Vec::with_capacity(4);
     if let Some(t) = &this_arg {
-        call_args.push(*t);
+        call_args.push(t.op);
     }
     call_args.push(Operand::Value(elem));
     if cb_arity >= 2 {
@@ -147,7 +145,14 @@ pub(crate) fn try_lower(
             ctx, &fn_val, fn_ty, call_args, sig_skip, 3,
         )
     } else {
-        let r = ctx.call_fn_value(fn_val, fn_ty, call_args, sig_skip, 3);
+        let r = crate::ssa_lower_call_recv_gate::call_hof_cb(
+            ctx,
+            fn_val,
+            fn_ty,
+            call_args,
+            this_arg.as_ref(),
+            3,
+        );
         // 550-01 — §23.1.3.13 step 6.d ReturnIfAbrupt: a throwing
         // callback ends the iteration. This lane had no check at
         // all, so it walked the callee's ret sentinel as an array
@@ -195,10 +200,7 @@ pub(crate) fn try_lower(
     ctx.release_owned_temp(args[0], &fn_val);
     ctx.unpark_owned_temp(recv_tok);
     ctx.release_owned_temp(obj, &recv_op);
-    ctx.unpark_owned_temp(this_tok);
-    if let Some((t, op)) = this_temp {
-        ctx.release_owned_temp(t, &op);
-    }
+    hof_this.release(ctx);
     Some(Operand::Value(final_dst))
 }
 
@@ -326,34 +328,6 @@ fn scalar_push_value(
     } else {
         cb_ret
     }
-}
-
-fn lower_promoted_this(
-    ctx: &mut LowerCtx<'_>,
-    args: &[ExprId],
-) -> (Option<Operand>, Option<(ExprId, Operand)>) {
-    let promoted = matches!(ctx.ast.get_expr(args[0]),
-        Expr::Closure { fn_name, .. } if ctx.ast.fnexpr_recv_fns.contains(fn_name))
-        || ctx.ast.is_fnexpr_recv_use(args[0]);
-    let mut this_temp: Option<(ExprId, Operand)> = None;
-    let this_arg: Option<Operand> = if promoted {
-        if let Some(&t) = args.get(1) {
-            let op = ctx.lower_expr(t);
-            let boxed = ctx.box_to_any_from_expr(t, op);
-            this_temp = Some((t, op));
-            Some(boxed)
-        } else {
-            Some(Operand::Value(
-                crate::ssa_lower_call_arr_ho_loop::emit_undef_any_box(ctx),
-            ))
-        }
-    } else {
-        None
-    };
-    for &a in args.iter().skip(if promoted { 2 } else { 1 }) {
-        let _ = ctx.lower_expr(a);
-    }
-    (this_arg, this_temp)
 }
 
 /// §23.1.3.13.1 step 3.b — FlattenIntoArray asks HasProperty before

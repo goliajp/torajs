@@ -18,7 +18,7 @@ use crate::ssa::Operand;
 use crate::ssa_lower::LowerCtx;
 
 mod member_recv;
-use member_recv::{lower_member_receiver, promoted_elem_read};
+use member_recv::{face_elem_read, lower_member_receiver, promoted_elem_read};
 
 pub(crate) fn try_lower(
     ctx: &mut LowerCtx<'_>,
@@ -40,6 +40,22 @@ pub(crate) fn try_lower(
     ) {
         return None;
     }
+    // `g?.call(t)` arrives as `g!.call(t)` (`desugar_optchain_calls`
+    // guards the call): the assertion has no runtime face, so the call
+    // answers as `g.call(t)` does, receiver included (the guard has
+    // ruled out the nullish members a `G | undefined` operand admits)
+    let obj = match ctx.ast.get_expr(obj) {
+        Expr::As { expr, ty_ann }
+            if ty_ann == "__nonnull__"
+                && matches!(
+                    ctx.expr_types.get(expr).map(|t| t.non_nullish()),
+                    Some(crate::check::Type::Function(..))
+                ) =>
+        {
+            *expr
+        }
+        _ => obj,
+    };
     // RFC 20260808-construct-channel B6 刀 2 — a reified
     // namespace-static read (`Array.from.call(C, …)` / `Math.max
     // .call(…)`) keeps the RUNTIME cell dispatch: the this-drop
@@ -166,7 +182,10 @@ pub(crate) fn try_lower(
         // seeds; a plain cell takes the other arm and ignores it.
         return Some(op);
     }
-    if matches!(ctx.ast.get_expr(obj), Expr::Member { .. }) || promoted_elem_read(ctx, obj) {
+    if matches!(ctx.ast.get_expr(obj), Expr::Member { .. })
+        || promoted_elem_read(ctx, obj)
+        || face_elem_read(ctx, obj)
+    {
         return lower_member_receiver(ctx, eid, obj, args[0], &rest);
     }
     // thisArg evaluates for effect (§20.2.3.3 evaluates it), then
