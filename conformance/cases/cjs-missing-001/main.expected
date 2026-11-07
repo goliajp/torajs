@@ -1,0 +1,17 @@
+arm not taken
+Cannot find module 'optional-dep-not-installed' MODULE_NOT_FOUND true code,requireStack
+  stack main.ts true
+fallback
+Cannot find module './missing.cjs' MODULE_NOT_FOUND true code,requireStack
+  stack main.ts true
+Cannot find module '../gone.cjs' MODULE_NOT_FOUND true code,requireStack
+  stack a.cjs < main.ts true
+Cannot find module './deeper/none' MODULE_NOT_FOUND true code,requireStack
+  stack c.cjs < a.cjs < main.ts true
+b body
+Cannot find module 'no-such-package/sub' MODULE_NOT_FOUND true code,requireStack
+  stack b.cjs < main.ts true
+b body
+Cannot find module 'no-such-package/sub' MODULE_NOT_FOUND true code,requireStack
+  stack b.cjs < main.ts true
+done

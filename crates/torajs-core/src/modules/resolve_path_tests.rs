@@ -118,27 +118,27 @@ fn a_require_loads_what_an_import_refuses() {
     .unwrap();
     let required = |s: &str| {
         resolve_require(&disk.0, s, DEFAULT_CONDITIONS).map(|p| {
-            p.strip_prefix(&disk.0)
-                .unwrap()
-                .to_string_lossy()
-                .into_owned()
+            p.map(|p| {
+                p.strip_prefix(&disk.0)
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
         })
     };
-    assert_eq!(required("./c").unwrap(), "c.cts");
-    assert_eq!(required("./j.cjs").unwrap(), "j.cjs");
+    assert_eq!(required("./c").unwrap().unwrap(), "c.cts");
+    assert_eq!(required("./j.cjs").unwrap().unwrap(), "j.cjs");
     assert!(
         disk.resolve("./j.cjs")
             .unwrap_err()
             .contains("is a .cjs file")
     );
     assert!(required("./t.txt").unwrap_err().contains("is a .txt file"));
-    assert!(
-        required("./gone")
-            .unwrap_err()
-            .starts_with("require path not found")
-    );
+    // a file or package that is not there throws where the require runs
+    assert_eq!(required("./gone").unwrap(), None);
+    assert_eq!(required("q").unwrap(), None);
     // a package entry matches `require` where an import matches `import`
-    assert_eq!(required("p").unwrap(), "node_modules/p/r.cjs");
+    assert_eq!(required("p").unwrap().unwrap(), "node_modules/p/r.cjs");
     assert_eq!(disk.resolve("p").unwrap(), "node_modules/p/i.js");
 }
 

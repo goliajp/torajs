@@ -91,7 +91,7 @@ pub fn resolve_imports(
     let (mut files, builtin_exprs, builtin_decls, test_decls) =
         dyn_body::resolve(ast, |ast, off| walk(ast, base_dir, entry, conditions, off))?;
     crate::ast::lower_builtin_wrapper_calls(ast, &builtin_exprs, &builtin_decls, &test_decls);
-    cjs::link(ast, requires, base_dir, conditions, &mut files)?;
+    cjs::link(ast, requires, base_dir, entry, conditions, &mut files)?;
     Ok(files)
 }
 

@@ -35,6 +35,8 @@ use std::path::{Path, PathBuf};
 
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
+mod missing;
+
 /// A literal `require` call: its arena index and its specifier.
 pub(super) type Site = (usize, String);
 
@@ -103,13 +105,26 @@ struct Unit {
     uses_module: bool,
 }
 
+/// What a literal `require` call becomes: module `k`'s init call, or,
+/// for a specifier that names no file, a throw where the call runs.
+enum Target {
+    Module(usize),
+    Missing(String),
+}
+
 /// Load every CommonJS module the entry's `sites` reach, rewrite each
 /// literal `require` into its module's init call, and declare the
 /// modules at the front of the program. `files` gains each module file.
+///
+/// A require whose specifier names no file throws Node's
+/// `MODULE_NOT_FOUND` error when it is called ([`missing`]); only then
+/// does each init call carry the module that holds it (0 the entry,
+/// `k + 1` module `k`), from which the error's `requireStack` is read.
 pub(super) fn link(
     ast: &mut Ast,
     sites: Vec<Site>,
     base_dir: &Path,
+    entry: Option<&Path>,
     conditions: &[&str],
     files: &mut Vec<(PathBuf, Vec<u8>)>,
 ) -> Result<(), String> {
@@ -117,11 +132,16 @@ pub(super) fn link(
         return Ok(());
     }
     let mut units: Vec<Unit> = Vec::new();
+    let mut paths: Vec<PathBuf> = Vec::new();
     let mut by_path: HashMap<PathBuf, usize> = HashMap::new();
-    let mut todo: Vec<(PathBuf, Vec<Site>)> = vec![(base_dir.to_path_buf(), sites)];
-    while let Some((dir, sites)) = todo.pop() {
+    let mut calls: Vec<(usize, usize, Target)> = Vec::new();
+    let mut todo: Vec<(PathBuf, usize, Vec<Site>)> = vec![(base_dir.to_path_buf(), 0, sites)];
+    while let Some((dir, from, sites)) = todo.pop() {
         for (at, spec) in sites {
-            let path = super::resolve_path::resolve_require(&dir, &spec, conditions)?;
+            let Some(path) = super::resolve_path::resolve_require(&dir, &spec, conditions)? else {
+                calls.push((at, from, Target::Missing(spec)));
+                continue;
+            };
             let k = match by_path.get(&path) {
                 Some(&k) => k,
                 None => {
@@ -134,20 +154,35 @@ pub(super) fn link(
                     units.push(unit);
                     by_path.insert(path.clone(), k);
                     let own_dir = path.parent().unwrap_or(&dir).to_path_buf();
-                    todo.push((own_dir, own));
+                    todo.push((own_dir, k + 1, own));
+                    paths.push(path);
                     k
                 }
             };
-            let callee = ast.add_expr(Expr::Ident(format!("__cjs{k}_init")));
-            ast.exprs[at] = Expr::Call {
-                callee,
-                args: Vec::new(),
-            };
+            calls.push((at, from, Target::Module(k)));
         }
     }
-    let src: String = (units.iter().enumerate())
-        .map(|(k, u)| scaffold(k, u))
+    let track = (calls.iter()).any(|(_, _, t)| matches!(t, Target::Missing(_)));
+    for (at, from, target) in calls {
+        let (name, mut args) = match target {
+            Target::Module(k) => (format!("__cjs{k}_init"), Vec::new()),
+            Target::Missing(spec) => (
+                "__cjs_missing".to_string(),
+                vec![ast.add_expr(Expr::String(spec.into()))],
+            ),
+        };
+        if track {
+            args.push(ast.add_expr(Expr::Number(from as f64)));
+        }
+        let callee = ast.add_expr(Expr::Ident(name));
+        ast.exprs[at] = Expr::Call { callee, args };
+    }
+    let mut src: String = (units.iter().enumerate())
+        .map(|(k, u)| scaffold(k, u, track))
         .collect();
+    if track {
+        src.push_str(&missing::scaffold(entry, &paths)?);
+    }
     let mut stmts = crate::parser::entry::synth::parse_synth_source(ast, &src)
         .map_err(|e| format!("CommonJS module scaffold parse: {e}"))?;
     for s in &mut stmts {
@@ -267,8 +302,10 @@ fn load(
 }
 
 /// Module `k`'s slot, state, init function and the empty wrapper its
-/// body moves into.
-fn scaffold(k: usize, u: &Unit) -> String {
+/// body moves into. With `track`, the init function takes the module
+/// whose require calls it and records it as the module's parent when
+/// the body starts.
+fn scaffold(k: usize, u: &Unit, track: bool) -> String {
     let module = if u.uses_module {
         format!(
             "{{ get exports(): any {{ return __cjs{k}_exports; }}, \
@@ -282,14 +319,22 @@ fn scaffold(k: usize, u: &Unit) -> String {
     } else {
         format!("__cjs{k}_body(__e, {module})")
     };
+    let (param, parent) = if track {
+        (
+            "__from: number",
+            format!("\n  __cjs_parent[{}] = __from;", k + 1),
+        )
+    } else {
+        ("", String::new())
+    };
     format!(
         "let __cjs{k}_exports: any = undefined;
 let __cjs{k}_state: number = 0;
-function __cjs{k}_init(): any {{
+function __cjs{k}_init({param}): any {{
   if (__cjs{k}_state !== 0) {{
     return __cjs{k}_exports;
   }}
-  __cjs{k}_state = 1;
+  __cjs{k}_state = 1;{parent}
   const __e: any = {{}};
   __cjs{k}_exports = __e;
   try {{

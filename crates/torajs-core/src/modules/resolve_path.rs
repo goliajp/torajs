@@ -100,12 +100,13 @@ pub fn find_import(
 /// (Node's packages documentation, "Conditional exports"). A built-in
 /// module, named directly or reached through a package's `imports` or
 /// `paths`, is refused: tr builds the built-in modules it implements as
-/// ES modules only.
+/// ES modules only. A specifier that names no file is `Ok(None)`: the
+/// require throws where it is called.
 pub(super) fn resolve_require(
     base_dir: &Path,
     source: &str,
     conditions: &[&str],
-) -> Result<PathBuf, String> {
+) -> Result<Option<PathBuf>, String> {
     let refused = || format!("require {source}: require of a built-in module is not supported yet");
     let named = matches!(Specifier::parse(source), Ok(Specifier::Builtin(_)));
     if named || source.starts_with("node:") {
@@ -114,16 +115,13 @@ pub(super) fn resolve_require(
     let conditions: Vec<&str> = (conditions.iter())
         .map(|&c| if c == "import" { "require" } else { c })
         .collect();
-    let found = find(base_dir, source, &conditions, true)?.ok_or_else(|| {
-        format!(
-            "require path not found: {source} (resolved against {})",
-            base_dir.display()
-        )
-    })?;
+    let Some(found) = find(base_dir, source, &conditions, true)? else {
+        return Ok(None);
+    };
     if found.to_str().is_some_and(|p| p.starts_with("node:")) {
         return Err(refused());
     }
-    Ok(found)
+    Ok(Some(found))
 }
 
 fn find(
