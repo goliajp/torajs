@@ -210,7 +210,7 @@ impl<'a> Walk<'a> {
             | Expr::Delete { expr }
             | Expr::PostIncr { target: expr, .. } => go(self, *expr, Pos::Safe),
             Expr::InstanceOf { expr, rhs } => {
-                go(self, *expr, Pos::Safe);
+                go(self, *expr, Pos::Tested(e));
                 go(self, *rhs, Pos::Safe);
             }
             Expr::Member { obj, .. } | Expr::OptChain { obj, .. } => go(self, *obj, Pos::Obj(e)),

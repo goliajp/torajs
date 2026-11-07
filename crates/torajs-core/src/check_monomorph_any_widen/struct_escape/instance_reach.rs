@@ -10,9 +10,12 @@
 //! expression whose type may hold one sits where the value lands in a
 //! slot whose type holds it too:
 //! - a statement of its own, a condition, a `switch` operand, an
-//!   operand of an operator that does not answer it;
+//!   operand of an operator that does not answer it (of `instanceof`,
+//!   against a class or builtin no `@@hasInstance` handler answers
+//!   for);
 //! - the object of a member read or write (not `__proto__`,
-//!   `constructor` or `prototype`), or of a call to a method its
+//!   `constructor` or `prototype`, nor a read by a computed key that
+//!   may spell one), or of a call to a method its
 //!   class or an ancestor declares, which runs with it as `this`;
 //! - the receiver argument of a direct `__cm_` call taking its class;
 //! - a binding's initializer or an assignment, when every reference
@@ -95,6 +98,7 @@ impl InstanceReach {
             k,
             out,
             retargets,
+            handlers: None,
         };
         ev.run();
         let out = ev.k.close(&ev.out);
@@ -118,6 +122,8 @@ struct Eval<'a> {
     k: Classes<'a>,
     out: Bits,
     retargets: &'a HashMap<ExprId, String>,
+    /// may some value carry an `@@hasInstance` handler, once asked
+    handlers: Option<bool>,
 }
 
 impl Eval<'_> {
@@ -175,6 +181,7 @@ impl Eval<'_> {
                 Pos::Recv(call) => self.recv_holds(call, &d),
                 Pos::Obj(m) => self.obj_holds(m),
                 Pos::Bind(i) => binds[i as usize],
+                Pos::Tested(t) => self.tested_holds(t),
             };
             if !held {
                 self.out.union(&d);
@@ -265,6 +272,9 @@ enum Pos {
     Obj(ExprId),
     /// bound to a name, `Walk::binds[.0]`
     Bind(u32),
+    /// the operand `instanceof` node `.0` tests, handed to the target's
+    /// `[Symbol.hasInstance]` if it has one
+    Tested(ExprId),
 }
 
 #[derive(Default)]

@@ -1,11 +1,12 @@
 //! The positions [`super::Eval`] judges by the node they sit in: a
-//! receiver argument, the object of a member, and a read or call
-//! answering `any`.
+//! receiver argument, the object of a member, the operand `instanceof`
+//! tests, and a read or call answering `any`.
 
 use super::walk::{CALLEE, TARGET};
 use super::{Bits, Eval, Pos};
 use crate::ast::{Expr, ExprId, PropKey, literal_prop_key, mangle_key};
 use crate::check::Type;
+use crate::ssa_lower_instanceof::name_runs_operator;
 
 impl Eval<'_> {
     /// A read or call answering `any` off a value holding an instance
@@ -69,17 +70,24 @@ impl Eval<'_> {
     /// The object of member node `m`: read or written, or the receiver
     /// of a declared method.
     pub(super) fn obj_holds(&self, m: ExprId) -> bool {
-        let (obj, key) = match self.ast.get_expr(m) {
+        let (obj, key, index) = match self.ast.get_expr(m) {
             Expr::Member { obj, name } | Expr::OptChain { obj, name } => {
-                (*obj, Some(PropKey::from(name.as_str())))
+                (*obj, Some(PropKey::from(name.as_str())), None)
             }
             Expr::Index { obj, index } | Expr::OptIndex { obj, index } => {
-                (*obj, literal_prop_key(self.ast, *index))
+                (*obj, literal_prop_key(self.ast, *index), Some(*index))
             }
             _ => return false,
         };
         let Some(key) = key else {
-            return self.w.flags[m.0 as usize] & CALLEE == 0;
+            // a computed key may spell `constructor` or `__proto__`;
+            // a number key, an element and a write never hand the
+            // class over
+            let flags = self.w.flags[m.0 as usize];
+            return flags & CALLEE == 0
+                && (flags & TARGET != 0
+                    || matches!(index.and_then(|i| self.ty(i)), Some(Type::Number))
+                    || matches!(self.ty(obj), Some(Type::Array(_) | Type::Dict(..))));
         };
         if key == "__proto__" || key == "constructor" || key == "prototype" {
             return false;
@@ -105,5 +113,27 @@ impl Eval<'_> {
             cur = self.ast.class_parents.get(c).and_then(|p| p.as_deref());
         }
         false
+    }
+
+    /// The operand of `instanceof` node `t` stays out of `any` when the
+    /// target is a class, or a builtin, no handler can answer for.
+    pub(super) fn tested_holds(&mut self, t: ExprId) -> bool {
+        let ast = self.ast;
+        let Expr::InstanceOf { rhs, .. } = ast.get_expr(t) else {
+            return false;
+        };
+        let Expr::Ident(n) = ast.get_expr(*rhs) else {
+            return false;
+        };
+        let hook = self.c.proto_shadow.hook_written("hasInstance");
+        if let Some(class) = n.strip_prefix("__class_") {
+            return ast.class_parents.contains_key(class) && !name_runs_operator(ast, class, hook);
+        }
+        let handlers = *self.handlers.get_or_insert_with(|| {
+            hook || (ast.class_parents.keys()).any(|c| name_runs_operator(ast, c, false))
+        });
+        !handlers
+            && !ast.class_parents.contains_key(n.as_str())
+            && !name_runs_operator(ast, n, false)
     }
 }
