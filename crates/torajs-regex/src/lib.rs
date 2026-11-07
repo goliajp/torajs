@@ -37,9 +37,9 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
-/// Write `bytes` to stderr (fd 2) via a raw syscall — the no_std
-/// replacement for `eprint!` on the regex error paths. Best-effort:
-/// a short write or `EINTR` is ignored (these paths exit/abort next).
+/// Write `bytes` to stderr (fd 2) via a raw syscall on the regex error
+/// paths; a short write or `EINTR` is ignored (they exit/abort next).
+#[cfg(not(target_os = "windows"))]
 pub(crate) fn write_stderr(bytes: &[u8]) {
     unsafe {
         torajs_syscall::syscall3(
@@ -49,6 +49,13 @@ pub(crate) fn write_stderr(bytes: &[u8]) {
             bytes.len() as i64,
         );
     }
+}
+
+/// Write `bytes` to stderr, best-effort, through the runtime's `write`:
+/// Windows has no syscall to make.
+#[cfg(target_os = "windows")]
+pub(crate) fn write_stderr(bytes: &[u8]) {
+    let _ = unsafe { torajs_syscall::write(torajs_syscall::sysno::STDERR_FD, bytes) };
 }
 
 pub mod charclass;

@@ -1,5 +1,5 @@
 //! Build script — publish the path to every runtime crate's
-//! `lib<name>.a` as a cargo env var and as `links` metadata
+//! staticlib (`lib<name>.a`, `<name>.lib` on MSVC) as a cargo env var and as `links` metadata
 //! (`DEP_TORAJS_RUNTIME_*`), so the build scripts of torajs-cli and
 //! torajs-rtimage-test can hand them to `torajs-rtlinked-macro`, which
 //! preprocesses them into a runtime image. tr embeds that image, and at
@@ -90,9 +90,9 @@ fn main() {
         target_profile_dir.pop();
     }
 
+    let host = env::var("TARGET").expect("TARGET not set by cargo");
     for name in STATICLIBS {
-        let filename = format!("lib{name}.a");
-        let src = target_profile_dir.join(&filename);
+        let src = target_profile_dir.join(archive_name(&host, name));
         // Emit the absolute path as a compile-time env var and as
         // `links` metadata, which a dependent's build script re-exports
         // for the runtime-image macros. Uppercase the sub-crate name
@@ -152,7 +152,7 @@ fn publish_extra_targets(target_profile_dir: &std::path::Path) {
         for name in STATICLIBS {
             println!(
                 "cargo:rerun-if-changed={}",
-                dir.join(format!("lib{name}.a")).display()
+                dir.join(archive_name(triple, name)).display()
             );
         }
         if !dir.is_dir() {
@@ -161,15 +161,16 @@ fn publish_extra_targets(target_profile_dir: &std::path::Path) {
         let suffix = triple.to_uppercase().replace('-', "_");
         for name in STATICLIBS {
             let env_name = format!("{}_STATICLIB_PATH__{suffix}", name.to_uppercase());
-            let src = dir.join(format!("lib{name}.a"));
+            let src = dir.join(archive_name(triple, name));
             // a half-built target directory would otherwise publish a path
             // that the image macro cannot read, or an archive left over
             // from an older build
             assert!(
                 src.is_file(),
-                "build.rs: extra target `{triple}`: {} exists but has no lib{name}.a \
+                "build.rs: extra target `{triple}`: {} exists but has no {} \
                  (scripts/release-build.sh builds the extra targets' archives first)",
-                dir.display()
+                dir.display(),
+                archive_name(triple, name)
             );
             println!("cargo:rustc-env={}={}", env_name, src.display());
             println!("cargo::metadata={}={}", env_name, src.display());
@@ -198,4 +199,16 @@ fn require_dependency_edges() {
         "build.rs: STATICLIBS lists {missing:?} without a [dependencies] edge, \
          so nothing orders their archives before this crate reads them"
     );
+}
+
+/// The file name rustc gives crate `name`'s staticlib on `triple`: the
+/// target's `staticlib-prefix` and `staticlib-suffix`, which are `""`
+/// and `.lib` on the MSVC targets and `lib` and `.a` everywhere torajs
+/// builds otherwise.
+fn archive_name(triple: &str, name: &str) -> String {
+    if triple.ends_with("-windows-msvc") {
+        format!("{name}.lib")
+    } else {
+        format!("lib{name}.a")
+    }
 }

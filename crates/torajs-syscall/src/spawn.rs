@@ -21,6 +21,11 @@ mod linux;
 #[cfg(target_os = "linux")]
 use linux as os;
 
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(target_os = "windows")]
+use windows as os;
+
 /// `poll` events, the same bits on Darwin and Linux.
 pub const POLLIN: i16 = 0x01;
 pub const POLLOUT: i16 = 0x04;

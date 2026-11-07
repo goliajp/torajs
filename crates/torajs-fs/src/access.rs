@@ -125,6 +125,15 @@ pub unsafe extern "C" fn __torajs_fs_errno_text(errno: i64) -> *mut c_void {
     unsafe { str_alloc_with(text.as_bytes()) as *mut c_void }
 }
 
+/// The C runtime's numbers, which the Windows runtime reports.
+#[cfg(target_os = "windows")]
+mod differ {
+    pub const EAGAIN: i32 = 11;
+    pub const ENAMETOOLONG: i32 = 38;
+    pub const ENOTEMPTY: i32 = 41;
+    pub const ELOOP: i32 = 114;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

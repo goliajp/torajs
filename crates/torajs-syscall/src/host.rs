@@ -26,6 +26,11 @@ mod linux;
 #[cfg(target_os = "linux")]
 use linux as os;
 
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(target_os = "windows")]
+use windows as os;
+
 mod clock;
 pub use clock::{monotonic_hz, monotonic_ticks};
 
@@ -138,7 +143,10 @@ pub unsafe fn write_backtrace(self_path: &[u8], frames: &[*mut c_void]) {
 /// the frame `backtrace` starts from is the caller's, and so the libc
 /// name stays in the caller's object rather than in every archive
 /// that carries this crate.
-#[cfg(not(all(target_os = "linux", target_env = "musl", torajs_panic_runtime_active)))]
+#[cfg(not(any(
+    all(target_os = "linux", target_env = "musl", torajs_panic_runtime_active),
+    target_os = "windows"
+)))]
 #[inline(always)]
 pub fn capture_backtrace(frames: &mut [*mut c_void]) -> usize {
     unsafe extern "C" {
@@ -189,6 +197,19 @@ pub fn capture_backtrace(frames: &mut [*mut c_void]) -> usize {
         fp = next;
     }
     n
+}
+
+/// Fill `frames` with the return addresses of the calling chain, the
+/// caller's own first, and return how many were filled, through
+/// `RtlCaptureStackBackTrace`, which walks the unwind tables.
+#[cfg(target_os = "windows")]
+#[inline(always)]
+pub fn capture_backtrace(frames: &mut [*mut c_void]) -> usize {
+    let n = u32::try_from(frames.len()).unwrap_or(u32::MAX);
+    let got = unsafe {
+        crate::win32::RtlCaptureStackBackTrace(0, n, frames.as_mut_ptr(), core::ptr::null_mut())
+    };
+    usize::from(got)
 }
 
 /// The outermost record on the calling thread's frame chain, a few
