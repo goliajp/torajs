@@ -12,9 +12,9 @@
 //! throw register, pin or inline intrinsic for any function.
 //!
 //! The emitters read the calling convention (argument and return
-//! registers, callee-saved pool, lane counting, home area) through the
-//! [`Isa`] they are instantiated with, so another x86-64 convention is
-//! another implementation of it; [`X86_64`] is System V.
+//! registers, callee-saved pools, floating-point scratch, lane
+//! counting, home area) through the [`Isa`] they are instantiated with:
+//! [`X86_64`] is System V, [`X86_64Win64`] Microsoft x64 (win64.rs).
 
 mod body;
 mod box_any;
@@ -75,6 +75,11 @@ mod sibcall;
 mod sibcall_tests;
 #[cfg(test)]
 mod tests;
+mod win64;
+#[cfg(test)]
+mod win64_tests;
+
+pub use win64::X86_64Win64;
 
 use torajs_core::ssa::{BlockId, FuncId, Function, Module, TargetFacts};
 
@@ -110,11 +115,18 @@ impl X86_64 {
     pub(crate) fn compile_function(
         func: &Function,
     ) -> Result<crate::CompiledFunction, Unsupported> {
-        let alloc = crate::linear_scan::allocate_linear_scan_with::<Self>(func, Default::default());
-        let facts = ModuleFacts::default();
-        crate::compile::compile_with_role::<Self>(func, alloc, &facts, Default::default())
-            .map(|(c, _)| c)
+        compile_alone::<Self>(func)
     }
+}
+
+/// [`X86_64::compile_function`] under convention `C`.
+#[cfg(test)]
+pub(crate) fn compile_alone<C: Isa<Unsupported = Unsupported>>(
+    func: &Function,
+) -> Result<crate::CompiledFunction, Unsupported> {
+    let alloc = crate::linear_scan::allocate_linear_scan_with::<C>(func, Default::default());
+    let facts = ModuleFacts::default();
+    crate::compile::compile_with_role::<C>(func, alloc, &facts, Default::default()).map(|(c, _)| c)
 }
 
 // Nothing arrives in, or leaves through, a register outside the pools

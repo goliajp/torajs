@@ -5,7 +5,8 @@
 //! from its [`Isa::emit_function`]; each target supplies one
 //! implementation, and the compile entries a build calls in
 //! [`Complete`]: AArch64 ([`Arm64`]) emits every function, x86-64
-//! ([`X86_64`]) reports the ones it cannot emit yet.
+//! ([`X86_64`] under System V, [`X86_64Win64`] under Microsoft x64)
+//! reports the ones it cannot emit yet.
 
 pub mod arm64;
 mod box_const;
@@ -14,7 +15,7 @@ pub(crate) mod test_isa;
 pub mod x86_64;
 
 pub use arm64::Arm64;
-pub use x86_64::X86_64;
+pub use x86_64::{X86_64, X86_64Win64};
 
 use torajs_core::ssa::{FuncId, Function, Module, TargetFacts};
 

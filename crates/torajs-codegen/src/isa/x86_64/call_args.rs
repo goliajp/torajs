@@ -1,8 +1,10 @@
-//! The arguments of a call put where System V passes them (§3.2.3):
-//! integer-class ones in rdi, rsi, rdx, rcx, r8, r9, doubles in
-//! xmm0-xmm7, each class counted on its own, the rest in the outgoing
-//! area at the bottom of the frame, 8 bytes each from `[rsp]` (a
-//! sibling call's in the function's own incoming slots instead).
+//! The arguments of a call put where the convention passes them: under
+//! System V (§3.2.3) integer-class ones in rdi, rsi, rdx, rcx, r8, r9,
+//! doubles in xmm0-xmm7, each class counted on its own; under Microsoft
+//! x64 the first four by position in rcx, rdx, r8, r9 or xmm0-xmm3. The
+//! rest go in the outgoing area at the bottom of the frame, 8 bytes
+//! each from above the home area (a sibling call's in the function's
+//! own incoming slots instead).
 //!
 //! An argument whose class differs from the parameter's declared type
 //! converts on the way, as on AArch64: a double into an integer

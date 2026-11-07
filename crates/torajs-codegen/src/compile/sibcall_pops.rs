@@ -332,6 +332,8 @@ mod tests {
         let last = 6 + i64::from(super::max_slots::<X86_64>());
         assert_eq!(pops::<X86_64>(&module_of(last, true, last))[0], 8190);
         assert!(pops::<X86_64>(&module_of(last + 1, true, last + 1)).is_empty());
+        // the home area takes four slots of what ret imm16 frees
+        assert_eq!(super::max_slots::<crate::isa::X86_64Win64>(), 8186);
     }
 
     #[test]
