@@ -4,14 +4,14 @@
 //! front of it, and the site recorder + clonability gate both the
 //! `Array(Any)` and the plain-`Any` wedges write through.
 //!
-//! Split out of `general.rs` (r381): the `as`-cast peel pushed that
-//! file past the 500-line limit, and this family is the one part of it
-//! that answers a single question — may this call site be retargeted
-//! to a callee clone with param `i` widened?
+//! Split out of `general.rs` (r381); the family answers one question:
+//! may this call site be retargeted to a callee clone with param `i`
+//! widened?
 
 use crate::ast::{Ast, ExprId};
 use crate::check::{Checker, Type, WidenTarget};
 
+pub(super) mod member;
 mod scalar_keep;
 
 /// r380 — the heap-typed half of TS any-assignability at the call

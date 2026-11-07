@@ -51,6 +51,14 @@ pub(crate) fn try_lower(
     };
     let callee_name = callee_name.clone();
     let method_name = callee_name.strip_prefix("__dispatch_")?;
+    // a call the checker retargeted to the any-widen clone of the one
+    // body the receiver's class resolves the name to splits on its
+    // arguments as a direct call does
+    if (ctx.call_retargets.get(&eid))
+        .is_some_and(|r| r.starts_with("__cm_") && r.contains("$$anyw"))
+    {
+        return None;
+    }
     let owners = ctx.ast.method_owners.get(method_name).cloned()?;
     let method_idx = ctx.ast.method_index.get(method_name).copied()?;
     if args.is_empty() {

@@ -95,11 +95,14 @@ fn unpad_call(
     let written = ast.default_padded_argc.get(&eid).copied();
     let subst = ast.default_undefined_slots.get(&eid).cloned();
     for (j, _) in moved_defaults(ast, name, params, marked) {
-        let Some(i) = visible.iter().position(|&v| v == j) else {
-            continue;
-        };
-        let Expr::Call { args, .. } = ast.get_expr(eid) else {
+        let Expr::Call { callee, args } = ast.get_expr(eid) else {
             return;
+        };
+        // a method called by name leaves its receiver out of the arguments
+        let recv = usize::from(matches!(ast.get_expr(*callee), Expr::Member { .. }));
+        let Some(i) = (visible.iter().position(|&v| v == j)).and_then(|i| i.checked_sub(recv))
+        else {
+            continue;
         };
         let Some(&a) = args.get(i) else {
             continue;

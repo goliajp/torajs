@@ -49,6 +49,7 @@ use crate::ssa_lower_call_vtable_dispatch::SlotHead;
 mod crossing;
 mod declaring;
 mod own_defaults;
+mod widened;
 
 pub(crate) use own_defaults::{Fill, lower_call};
 
@@ -162,7 +163,11 @@ fn lower_member_call(
             ret_ty,
         ));
     }
-    let param_tys: Vec<Type> = match ctx.fn_sig_ids.get(&fid).copied() {
+    // a call retargeted to the any-widen clone of the body splits on its arguments
+    let clone = (slot.is_none() && crossing.is_none())
+        .then(|| widened::clone_of(ctx, eid, &fn_name))
+        .flatten();
+    let param_tys: Vec<Type> = match ctx.fn_sig_ids.get(&clone.unwrap_or(fid)).copied() {
         Some(sig_id) => ctx.fn_sigs[sig_id.0 as usize].0.clone(),
         None => Vec::new(),
     };
@@ -234,24 +239,34 @@ fn lower_member_call(
     argv.extend(arg_ops);
     let row = (fn_name.as_str(), param_tys.as_slice(), at);
     let own = own_defaults::pad(ctx, (eid, own, tail_at.is_some()), row, hidden, &mut argv);
-    let ret_ty = ctx.f_ret_type_hint(fid);
-    let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied()) {
-        (Some(idx), Some(sig_id)) => (
-            crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(ctx, idx, sig_id, ret_ty, argv),
-            // Any body the slot can resolve to at or below the static
-            // class may be the one that throws.
-            owners.iter().any(|o| {
-                crate::ast::method_owner_is_in_chain(&ctx.ast.class_parents, &cname, o)
-                    && ctx
-                        .may_throw_fns
-                        .contains(&format!("__cm_{o}__{method_name}"))
-            }) || ctx.may_throw_fns.contains(&fn_name),
-        ),
-        _ => crossing::call(ctx, crossing, (&fn_name, fid), (argv, own), ret_ty),
+    let v = if let Some(c) = clone {
+        let v = crate::ssa_lower_call_terminal::any_split::emit(ctx, eid, c, &argv)
+            .unwrap_or_else(|| panic!("ssa-lower: the any-widen clone of {fn_name} has no split"));
+        ctx.emit_throw_check(Some(c));
+        v
+    } else {
+        let ret_ty = ctx.f_ret_type_hint(fid);
+        let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied()) {
+            (Some(idx), Some(sig_id)) => (
+                crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(
+                    ctx, idx, sig_id, ret_ty, argv,
+                ),
+                // Any body the slot can resolve to at or below the static
+                // class may be the one that throws.
+                owners.iter().any(|o| {
+                    crate::ast::method_owner_is_in_chain(&ctx.ast.class_parents, &cname, o)
+                        && ctx
+                            .may_throw_fns
+                            .contains(&format!("__cm_{o}__{method_name}"))
+                }) || ctx.may_throw_fns.contains(&fn_name),
+            ),
+            _ => crossing::call(ctx, crossing, (&fn_name, fid), (argv, own), ret_ty),
+        };
+        if may_throw {
+            ctx.emit_throw_check(None);
+        }
+        Operand::Value(v)
     };
-    if may_throw {
-        ctx.emit_throw_check(None);
-    }
     for t in arg_toks {
         ctx.pop_throw_temp(t);
     }
@@ -262,7 +277,7 @@ fn lower_member_call(
     for (a, op) in owned_temps {
         ctx.release_owned_temp(a, &op);
     }
-    Some(Operand::Value(v))
+    Some(v)
 }
 
 /// Whether this lane resolves `.name(…)` on a class-typed receiver: a

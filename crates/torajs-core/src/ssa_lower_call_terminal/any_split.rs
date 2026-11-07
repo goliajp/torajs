@@ -47,7 +47,7 @@ struct Split {
 /// was not retargeted to an any-widened clone, or `clone` is not its
 /// original with some scalar parameters widened to `any` and the same
 /// return face.
-pub(super) fn emit(
+pub(crate) fn emit(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
     clone: FuncId,
