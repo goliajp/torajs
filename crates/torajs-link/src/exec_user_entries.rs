@@ -103,7 +103,7 @@ pub struct UserClassNameEntry {
     /// SSA bridge interns each `ssa::ClassLayoutMeta.class_name`
     /// into `LinkConfig.strings` and records the resulting sid here.
     pub name_ptr_sym: String,
-    /// Code-unit count per ES `String.length`. Lives in the
+    /// Byte length of the utf-8 name payload. Lives in the
     /// `name_len: u32` field (NOT a chain-fixup target).
     pub name_len: u32,
     /// The part of the name the class prints as, `(offset, len)` in

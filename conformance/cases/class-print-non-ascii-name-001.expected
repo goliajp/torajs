@@ -1,0 +1,17 @@
+Ünïcode {
+  x: 1,
+}
+[class Ünïcode] [class 名前クラス extends Ünïcode] [class Ast𝒳ral]
+class Ünïcode {
+  x = 1;
+}
+名前クラス {
+  x: 1,
+  y: 2,
+}
+Ast𝒳ral {}
+Ünïcode 7 5 8
+true false
+Ünïcode {
+  x: 1,
+} Ünïcode

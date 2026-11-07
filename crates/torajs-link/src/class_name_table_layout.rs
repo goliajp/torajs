@@ -15,8 +15,8 @@
 //!       +8..15  : name_ptr  *const u8 (link-time chain-fixup target
 //!                                       to a `__user_string_<sid>`
 //!                                       RawBytes payload)
-//!       +16..19 : name_len  u32
-//!       +20..23 : shown_len u32 (its length; 0 = the whole name)
+//!       +16..19 : name_len  u32 (utf-8 byte length of the name)
+//!       +20..23 : shown_len u32 (its byte length; 0 = the whole name)
 //!     ```
 //! - `__torajs_n_class_names` — u64 entry count.
 //!
@@ -45,7 +45,7 @@ pub struct ClassNameTableEntryLayout {
     /// registered by `apply_user_string_overrides`). Resolves to
     /// the raw char payload's vaddr at link time.
     pub name_ptr_sym: String,
-    /// Code-unit count per ES `String.length`. Lives in the
+    /// Byte length of the utf-8 name payload. Lives in the
     /// `name_len: u32` field (NOT a chain-fixup target).
     pub name_len: u32,
     /// The printed part of the name, `(offset, len)` in bytes;

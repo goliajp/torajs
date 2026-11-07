@@ -15,6 +15,7 @@ pub struct ClassNameTableEntry {
     /// Byte offset of the part of the name the class prints as.
     pub shown_off: u32,
     pub name_ptr: *const u8,
+    /// Byte length of the utf-8 name at `name_ptr`.
     pub name_len: u32,
     /// Byte length of that part; 0 when it prints the whole name.
     pub shown_len: u32,
