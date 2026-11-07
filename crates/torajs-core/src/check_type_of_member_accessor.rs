@@ -38,12 +38,10 @@ pub(crate) fn try_accessor_read(
             let Type::Function(_, ret) = ty else {
                 return Some(Err(format!("accessor `{name}` is not a getter closure")));
             };
-            let ret = resolve_class_ref(
-                ret,
-                &checker.class_structs,
-                &checker.aliases,
-                &checker.generic_alias_decls,
-            );
+            // the return type as declared, as a field read answers it: a
+            // resolved `ClassRef` would be the class's shape with no class
+            // to look a method up in
+            let ret = (**ret).clone();
             if deleted_read(checker, name, &ret) {
                 return Some(Ok(Type::Any));
             }
