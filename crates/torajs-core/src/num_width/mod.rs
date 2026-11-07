@@ -28,6 +28,7 @@
 mod alias;
 mod analyze_tables;
 mod any_arr_writes;
+mod block_binds;
 mod bound_closures;
 mod bounds_lower;
 mod bounds_walk;
@@ -77,6 +78,7 @@ mod walk_call;
 mod width;
 mod width_table;
 
+use analyze_tables::ByName;
 pub(crate) use container_promise::awaited_promise_inner_of;
 pub(crate) use fnsig::{fn_type_canon, split_fn_type};
 pub(crate) use hidden_any::HiddenAny;
@@ -129,6 +131,8 @@ pub(super) struct Analysis<'a> {
     /// and inside named fns (named fns see top-level bindings via the
     /// data-global path).
     pub(super) toplevel_lets: HashSet<String>,
+    /// Same-named block-scoped declarations keyed apart (`block_binds`).
+    pub(super) blocks: block_binds::Blocks,
     /// Rotation 507 — the integer literal behind an immutable
     /// binding, keyed by the slot it resolves to. `width.rs`'s
     /// counter carve-out reads it so `const step = 3; t += step`
@@ -266,17 +270,6 @@ pub(super) struct Analysis<'a> {
     pub(super) keys: SlotKeys,
 }
 
-/// Every slot key per name (`collect_slot_registry`).
-pub(super) type ByName = crate::ssa::id_hash::HashMap<Atom, Vec<SlotKeyId>>;
-
-impl Analysis<'_> {
-    /// The slot keys the registry filed under the name `n`.
-    pub(super) fn named(&self, n: &str) -> Option<&Vec<SlotKeyId>> {
-        let a = self.keys.find_atom(torajs_wtf8::Wtf8::new(n))?;
-        self.by_name.get(&a)
-    }
-}
-
 /// Full analysis result — the F64 slot classes plus the container
 /// alias classes that answer elem/field width queries (W4). Call
 /// after monomorphization (the analyzed AST must be the one lowering
@@ -289,9 +282,10 @@ pub(crate) fn analyze(
     union_types: &HashMap<ExprId, crate::check::Type>,
 ) -> WidthTable {
     let keys = SlotKeys::default();
-    let (fn_params, toplevel_lets, by_name, const_ints) =
-        analyze_tables::collect_slot_registry(ast, &keys);
     let bodies = captures::bodies(ast);
+    let split = block_binds::collect(ast, &bodies, expr_types);
+    let (fn_params, toplevel_lets, by_name, const_ints) =
+        analyze_tables::collect_slot_registry(ast, &keys, &split);
     let captures = captures::collect_captures(ast, &bodies, &toplevel_lets, &keys);
     let (bound_closures, shadowing_reads) =
         bound_closures::collect(ast, &bodies, &toplevel_lets, &captures, &keys);
@@ -312,6 +306,10 @@ pub(crate) fn analyze(
         bound_closures,
         shadowing_reads,
         toplevel_lets,
+        blocks: block_binds::Blocks {
+            split,
+            stack: Vec::new(),
+        },
         const_ints,
         by_name,
         captures,

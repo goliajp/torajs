@@ -194,6 +194,9 @@ pub(super) fn collect_captures(
 
 impl<'a> Analysis<'a> {
     pub(super) fn resolve(&self, n: &str, scope: &Scope) -> Option<SlotKeyId> {
+        if let Some(k) = self.block_bound(n, scope) {
+            return Some(k);
+        }
         resolve_name(
             &self.keys,
             scope.fn_name,

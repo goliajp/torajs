@@ -29,7 +29,7 @@ pub(crate) struct WidthTable {
     /// The declarations to retype `any` and the call arguments to
     /// widen (`hidden_any.rs`).
     pub(crate) hidden_any: super::HiddenAny,
-    keys: SlotKeys,
+    pub(super) keys: SlotKeys,
     uf: UnionFind,
     container_poison: bool,
     /// The classes a promise can reach unseen (`promise_taint`): a

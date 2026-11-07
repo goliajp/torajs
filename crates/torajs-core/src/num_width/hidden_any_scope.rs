@@ -9,9 +9,12 @@ use std::collections::HashMap;
 
 use super::captures::Body;
 use super::hidden_any::{Decl, Graph, Node, Origin, candidate};
-use super::{Analysis, Scope};
+use super::{Analysis, Scope, SlotKeyId};
 use crate::ast::desugar_async_sm_walk::visit_expr_children;
 use crate::ast::{Expr, ExprId, Stmt};
+
+/// A declaration's candidate initializer and origin.
+type Held = (Option<ExprId>, Origin);
 
 impl Graph<'_> {
     /// The declarations, for-of bindings and assignments of one body.
@@ -60,11 +63,13 @@ impl Graph<'_> {
                             None if !*mutable && !*is_var => Origin::Fixed(*init),
                             _ => Origin::Open(*init),
                         };
-                        self.declare(sc, name, (cand.then_some(*init), origin), at);
+                        let key = a.split_key(sc.fn_name, name, *init);
+                        self.declare(key, name, (cand.then_some(*init), origin), at);
                     }
                 }
                 Stmt::UsingDecl { name, .. } => {
-                    self.declare(sc, name, (None, Origin::Unknown), self.frames.len() - 1);
+                    let key = self.keys.binding(sc.fn_name, name);
+                    self.declare(key, name, (None, Origin::Unknown), self.frames.len() - 1);
                 }
                 Stmt::Multi(v) => self.predeclare(a, sc, &v.iter().collect::<Vec<_>>(), export),
                 Stmt::ExportDecl { inner: Some(i), .. } => self.predeclare(a, sc, &[i], true),
@@ -74,13 +79,8 @@ impl Graph<'_> {
     }
 
     /// A fresh declaration of `n` in frame `at`; `held` is its candidate initializer and origin.
-    fn declare(&mut self, sc: &Scope, n: &str, held: (Option<ExprId>, Origin), at: usize) -> Node {
+    fn declare(&mut self, key: SlotKeyId, n: &str, held: Held, at: usize) -> Node {
         let (init, origin) = held;
-        let key = if sc.fn_name.is_empty() {
-            self.keys.global(n)
-        } else {
-            self.keys.local(sc.fn_name, n)
-        };
         let node = Node::Decl(self.decls.len());
         self.decls.push(Decl { key, init, origin });
         self.frames[at].insert(n.to_string(), node.clone());
@@ -92,7 +92,10 @@ impl Graph<'_> {
         self.exprs(a, sc, value);
         let node = match self.frames.iter().rev().find_map(|f| f.get(n)) {
             Some(node) => node.clone(),
-            None => self.declare(sc, n, (None, Origin::Unknown), self.frames.len() - 1),
+            None => {
+                let key = self.keys.binding(sc.fn_name, n);
+                self.declare(key, n, (None, Origin::Unknown), self.frames.len() - 1)
+            }
         };
         self.flow(a, &[node], value, sc);
     }
@@ -109,7 +112,8 @@ impl Graph<'_> {
     ) {
         self.frames.push(HashMap::new());
         let origin = value.map_or(Origin::Unknown, Origin::Open);
-        let node = self.declare(sc, n, (None, origin), self.frames.len() - 1);
+        let key = self.keys.binding(sc.fn_name, n);
+        let node = self.declare(key, n, (None, origin), self.frames.len() - 1);
         if let Some(v) = value {
             self.flow(a, &[node], v, sc);
         }
