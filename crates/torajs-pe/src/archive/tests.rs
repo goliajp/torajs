@@ -97,6 +97,17 @@ fn names_decode() {
     assert_eq!(h.name(), Err(ParseError::BadLongName));
     assert_eq!(MemberHeader::short_name(b"1234567890123456"), None);
     assert_eq!(MemberHeader::short_name(b"a/b"), None);
+    assert_eq!(MemberHeader::short_name(b""), None);
+}
+
+#[test]
+fn member_offsets_past_u32_are_errors() {
+    assert_eq!(member_offset(0xffff_ffff), Ok(u32::MAX));
+    #[cfg(target_pointer_width = "64")]
+    assert_eq!(
+        member_offset(0x1_0000_0000),
+        Err(ParseError::MemberOffsetOverflow)
+    );
 }
 
 #[test]

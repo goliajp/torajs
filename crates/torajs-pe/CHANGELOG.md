@@ -38,3 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `long_member_name`, `FirstLinkerMember`, `SecondLinkerMember` and
   `ImportObjectHeader` (`IMPORT_OBJECT_HEADER`).
 - `no_std` without `alloc`; no dependencies; no `unsafe`.
+- `BaseRelocationBlock::size_for` returns `None` when the size does not
+  fit a `u32`.
+- The archive member walk yields `ParseError::MemberOffsetOverflow` for
+  a member that starts past `u32::MAX`; `MemberHeader::short_name`
+  rejects an empty name. `Members` and `LinkerSymbols` are
+  `FusedIterator`.

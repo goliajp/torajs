@@ -100,5 +100,7 @@ fn storage_classes_match_the_specification() {
         assert_eq!(c, v);
     }
     assert_eq!(IMAGE_SYM_DTYPE_NULL, 0);
+    assert_eq!(IMAGE_SYM_DTYPE_POINTER, 1);
+    assert_eq!(IMAGE_SYM_DTYPE_ARRAY, 3);
     assert_eq!(IMAGE_SYM_DTYPE_FUNCTION << N_BTSHFT, 0x20);
 }

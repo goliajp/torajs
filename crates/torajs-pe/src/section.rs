@@ -170,7 +170,9 @@ impl SectionHeader {
     }
 
     /// The name field decoded: `/<n>` is a string table offset, any
-    /// other spelling the name itself.
+    /// other spelling the name itself. The `//<base64>` spelling some
+    /// linkers use for offsets past seven decimal digits is not
+    /// supported and gives [`ParseError::BadLongName`].
     pub fn name(&self) -> Result<Name<'_>, ParseError> {
         let s = short(&self.name);
         match s.split_first() {

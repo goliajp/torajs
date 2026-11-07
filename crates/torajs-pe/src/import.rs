@@ -93,7 +93,9 @@ impl ImportThunk64 {
     pub const SIZE: usize = 8;
 
     /// Decode an entry's value; `None` for the zero entry that ends
-    /// the table.
+    /// the table. An ordinal keeps bits 15..0 and a hint/name RVA bits
+    /// 30..0; the bits the specification requires to be zero (62..16
+    /// for an ordinal, 62..31 for a name) are dropped unchecked.
     pub fn from_u64(v: u64) -> Option<Self> {
         if v == 0 {
             None

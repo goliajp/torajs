@@ -34,8 +34,12 @@ pub const IMAGE_SYM_DEBUG: i16 = -2;
 pub const IMAGE_SYM_TYPE_NULL: u16 = 0;
 /// `Type` complex type: not derived.
 pub const IMAGE_SYM_DTYPE_NULL: u16 = 0;
+/// `Type` complex type: a pointer to the base type.
+pub const IMAGE_SYM_DTYPE_POINTER: u16 = 1;
 /// `Type` complex type: a function returning the base type.
 pub const IMAGE_SYM_DTYPE_FUNCTION: u16 = 2;
+/// `Type` complex type: an array of the base type.
+pub const IMAGE_SYM_DTYPE_ARRAY: u16 = 3;
 /// The shift of the complex type within `Type`.
 pub const N_BTSHFT: u16 = 4;
 

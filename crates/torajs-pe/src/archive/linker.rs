@@ -179,3 +179,5 @@ impl<'a> Iterator for LinkerSymbols<'a> {
 }
 
 impl ExactSizeIterator for LinkerSymbols<'_> {}
+
+impl core::iter::FusedIterator for LinkerSymbols<'_> {}

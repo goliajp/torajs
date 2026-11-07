@@ -150,10 +150,11 @@ impl MemberHeader {
         })
     }
 
-    /// A name field `name/`; `None` when `name` is longer than 15
-    /// bytes or holds a `/`.
+    /// A name field `name/`; `None` when `name` is empty (the field
+    /// would read back as [`MemberName::Linker`]), longer than 15
+    /// bytes, or holds a `/`.
     pub fn short_name(name: &[u8]) -> Option<[u8; 16]> {
-        if name.len() > 15 || name.contains(&b'/') {
+        if name.is_empty() || name.len() > 15 || name.contains(&b'/') {
             return None;
         }
         let mut f = [b' '; 16];
@@ -200,7 +201,10 @@ pub struct Member<'a> {
     pub data: &'a [u8],
 }
 
-/// Walk the members of `archive`, checking the signature first.
+/// Walk the members of `archive`, checking the signature first. A
+/// member whose header starts past `u32::MAX` yields
+/// [`ParseError::MemberOffsetOverflow`]: the linker members store
+/// member offsets as `u32`, so no archive can reference it.
 pub fn members(archive: &[u8]) -> Result<Members<'_>, ParseError> {
     need(archive, IMAGE_ARCHIVE_START.len())?;
     if archive[..8] != IMAGE_ARCHIVE_START {
@@ -218,12 +222,13 @@ impl<'a> Iterator for Members<'a> {
         }
         let offset = self.at;
         let rest = &self.archive[offset..];
-        let step = MemberHeader::parse(rest).and_then(|header| {
+        let step = member_offset(offset).and_then(|at| {
+            let header = MemberHeader::parse(rest)?;
             let end = MemberHeader::SIZE + header.size as usize;
             need(rest, end)?;
-            Ok((header, end))
+            Ok((at, header, end))
         });
-        let (header, end) = match step {
+        let (at, header, end) = match step {
             Ok(v) => v,
             Err(e) => {
                 self.at = self.archive.len();
@@ -232,11 +237,18 @@ impl<'a> Iterator for Members<'a> {
         };
         self.at = offset + end + (end & 1);
         Some(Ok(Member {
-            offset: offset as u32,
+            offset: at,
             header,
             data: &rest[MemberHeader::SIZE..end],
         }))
     }
+}
+
+impl core::iter::FusedIterator for Members<'_> {}
+
+/// `offset` as the `u32` a linker member stores.
+fn member_offset(offset: usize) -> Result<u32, ParseError> {
+    u32::try_from(offset).map_err(|_| ParseError::MemberOffsetOverflow)
 }
 
 #[cfg(test)]

@@ -66,9 +66,14 @@ impl BaseRelocationBlock {
     }
 
     /// `SizeOfBlock` for `entries` entries, with the padding entry
-    /// when `entries` is odd.
-    pub fn size_for(entries: u32) -> u32 {
-        Self::SIZE as u32 + (entries + (entries & 1)) * BaseRelocation::SIZE as u32
+    /// when `entries` is odd; `None` when the size does not fit a
+    /// `u32`. A page holds at most 4096 distinct offsets, so a block
+    /// a linker writes stays far below that.
+    pub fn size_for(entries: u32) -> Option<u32> {
+        entries
+            .checked_add(entries & 1)?
+            .checked_mul(BaseRelocation::SIZE as u32)?
+            .checked_add(Self::SIZE as u32)
     }
 
     /// The number of entries `SizeOfBlock` says follow the header,
@@ -124,12 +129,18 @@ mod tests {
     fn block_header_round_trips_and_sizes() {
         let h = BaseRelocationBlock {
             virtual_address: 0x3000,
-            size_of_block: BaseRelocationBlock::size_for(3),
+            size_of_block: BaseRelocationBlock::size_for(3).unwrap(),
         };
         assert_eq!(h.size_of_block, 16);
         assert_eq!(h.entry_count(), Some(4));
-        assert_eq!(BaseRelocationBlock::size_for(0), 8);
-        assert_eq!(BaseRelocationBlock::size_for(2), 12);
+        assert_eq!(BaseRelocationBlock::size_for(0), Some(8));
+        assert_eq!(BaseRelocationBlock::size_for(2), Some(12));
+        assert_eq!(
+            BaseRelocationBlock::size_for(0x7fff_fffa),
+            Some(0xffff_fffc)
+        );
+        assert_eq!(BaseRelocationBlock::size_for(0x7fff_fffb), None);
+        assert_eq!(BaseRelocationBlock::size_for(u32::MAX), None);
         let b = h.to_bytes();
         assert_eq!(b, [0, 0x30, 0, 0, 16, 0, 0, 0]);
         assert_eq!(BaseRelocationBlock::parse(&b), Ok(h));

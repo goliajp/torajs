@@ -151,7 +151,10 @@ fn imports_tls_and_base_relocations_match_llvm_readobj() {
     let reloc = section_bytes(&b, &s, 0x4000);
     let block = BaseRelocationBlock::parse(reloc).unwrap();
     assert_eq!(block.virtual_address, 0x2000);
-    assert_eq!(block.size_of_block, BaseRelocationBlock::size_for(4));
+    assert_eq!(
+        block.size_of_block,
+        BaseRelocationBlock::size_for(4).unwrap()
+    );
     assert_eq!(block.entry_count(), Some(4));
     for i in 0..4 {
         let at = BaseRelocationBlock::SIZE + 2 * i;

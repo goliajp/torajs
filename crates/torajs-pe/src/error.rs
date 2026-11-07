@@ -39,6 +39,9 @@ pub enum ParseError {
     BadMemberHeader,
     /// A linker member whose counts do not fit its size.
     BadLinkerMember,
+    /// An archive member whose header starts past `u32::MAX`, which
+    /// the linker members cannot point at.
+    MemberOffsetOverflow,
     /// An import object header whose signatures are not `0` / `0xffff`.
     BadImportObject,
 }
@@ -61,6 +64,7 @@ impl fmt::Display for ParseError {
             Self::BadArchiveMagic => write!(f, "not an archive: no `!<arch>` magic"),
             Self::BadMemberHeader => write!(f, "malformed archive member header"),
             Self::BadLinkerMember => write!(f, "linker member counts exceed its size"),
+            Self::MemberOffsetOverflow => write!(f, "archive member starts past 4 GiB"),
             Self::BadImportObject => write!(f, "malformed import object header"),
         }
     }
