@@ -198,7 +198,35 @@ pub(super) fn coerce_to_ret(
         // lattice (`Array` is covariant and `Any` is assignable to
         // anything), which is only sound with the decode the
         // let-decl lane was already paying for.
-        crate::ssa_lower_stmt_let_decl::maybe_arr_any_to_typed(ctx, ctx.f.ret, eid, op).0
+        arr_into_ret(ctx, eid, op, actual)
+    } else {
+        any_box_into_layout(ctx, op, actual)
+    }
+}
+
+/// The decode-copy of an `Array<Any>` into the typed return, or the
+/// box as it is when there is nothing to copy.
+fn arr_into_ret(
+    ctx: &mut LowerCtx<'_>,
+    eid: crate::ast::ExprId,
+    op: Operand,
+    actual: Type,
+) -> Operand {
+    let (v, converted) =
+        crate::ssa_lower_stmt_let_decl::maybe_arr_any_to_typed(ctx, ctx.f.ret, eid, op);
+    if converted {
+        v
+    } else {
+        any_box_into_layout(ctx, op, actual)
+    }
+}
+
+/// An `any` box returned through an object or array type keeps its
+/// bits, a heap cell's pointer; the `undefined` box answers the
+/// type's undefined cell, which the caller's reads test for.
+fn any_box_into_layout(ctx: &mut LowerCtx<'_>, op: Operand, actual: Type) -> Operand {
+    if actual == Type::Any && matches!(ctx.f.ret, Type::Obj(_) | Type::Arr(_)) {
+        crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, ctx.f.ret, op)
     } else {
         op
     }
