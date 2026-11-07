@@ -27,6 +27,7 @@ use super::{Ast, Expr, ExprId, Param, Stmt};
 
 mod fn_expr;
 use fn_expr::bind_fn_expr_new_target;
+pub(crate) use fn_expr::bind_fn_expr_reads;
 
 /// The hidden parameter's name, shared with the class constructor head.
 pub(crate) const NEW_TARGET: &str = "__new_target";

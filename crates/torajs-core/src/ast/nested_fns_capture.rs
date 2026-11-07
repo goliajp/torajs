@@ -45,7 +45,7 @@
 //! 1. A declaration with a free variable that is not one of its peers
 //!    must route — that free variable is the outer local it cannot see
 //!    (unless only its defaults read it and every call can pad them,
-//!    see [`pad`]).
+//!    see [`pad`]), and so must one reading `new.target` ([`must`]).
 //! 2. Peers that reference each other route together. A routed
 //!    declaration becomes a local `let`, which a peer left on the
 //!    lifting lane could not name from top-level scope; both directions
@@ -70,6 +70,7 @@ use super::{Ast, Expr, ExprId, Stmt};
 mod case_block;
 mod components;
 mod early_use;
+mod must;
 mod pad;
 mod rewrite;
 mod walk;
@@ -254,12 +255,7 @@ fn route_list(
             _ => unreachable!("site is a FnDecl"),
         })
         .collect();
-    let mut routed: Vec<bool> = (0..sites.len())
-        .map(|k| {
-            free[k].iter().any(|n| !peers.contains(n.as_str()))
-                && (in_block || !pad::pad_reads_scope(ast, stmts, sites[k], &prebound[k], &peers))
-        })
-        .collect();
+    let mut routed = must::must_route(ast, stmts, &sites, &free, &prebound, &peers, in_block);
     if !routed.iter().any(|r| *r) {
         return (Vec::new(), None);
     }

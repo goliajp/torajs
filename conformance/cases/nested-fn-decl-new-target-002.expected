@@ -1,0 +1,15 @@
+inner true 1
+inner false 2
+inner true 0
+inner false 0
+late true object
+4
+late true object
+7
+block true
+block false
+block true
+leaf true
+leaf false
+reflect true
+4 true
