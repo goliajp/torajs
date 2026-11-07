@@ -1480,6 +1480,13 @@ mod tests {
         static DUMMY: u8 = 0;
         &DUMMY as *const u8 as *mut u8
     }
+    /// The Substr-shaped twin, read by the view materialization every
+    /// owned any payload goes through.
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_substr_undef() -> *mut u8 {
+        static DUMMY: u8 = 0;
+        &DUMMY as *const u8 as *mut u8
+    }
 
     #[test]
     fn payload_rc_inc_no_op_on_inline_tags() {

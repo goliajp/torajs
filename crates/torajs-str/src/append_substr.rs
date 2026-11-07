@@ -110,7 +110,6 @@ mod tests {
     use crate::layout::{STR_DATA_OFF, STR_FLAG_IS_LATIN1, STR_LEN_OFF, byte_capacity};
     use alloc::vec;
     use alloc::vec::Vec;
-    use torajs_rc::FLAG_STATIC_LITERAL;
 
     fn latin1(payload: &[u8]) -> *mut u8 {
         let mut b = StrBlock::alloc_with_encoding(payload.len() as u32, true);
@@ -138,11 +137,11 @@ mod tests {
         (payload, is_latin1, length)
     }
 
-    /// A stack view with the static header the iterator lanes write:
+    /// A stack view as the split loop writes it:
     /// `[header][len][parent][offset]`.
     fn view(parent: *mut u8, offset: u64, len: u64) -> [u64; 4] {
         [
-            (FLAG_STATIC_LITERAL as u64) << 48,
+            torajs_abi::str::STACK_VIEW_HEADER,
             len,
             parent as u64,
             offset,

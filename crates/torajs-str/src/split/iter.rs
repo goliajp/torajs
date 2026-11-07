@@ -79,7 +79,7 @@ pub unsafe extern "C" fn __torajs_split_iter_init(
 ///
 /// Substr layout written at `out` (matches `torajs-str::substr`
 /// + `__torajs_substr_*` consumer offsets):
-///   +0   u64  header  (FLAG_STATIC_LITERAL << 48)
+///   +0   u64  header  (`STACK_VIEW_HEADER`)
 ///   +8   u64  len     (chunk length, code units)
 ///   +16  ptr  parent  (borrowed Str heap ptr)
 ///   +24  u64  offset  (code-unit offset into parent's payload)
@@ -183,9 +183,8 @@ pub unsafe extern "C" fn __torajs_split_iter_next(iter: *mut SplitIter, out: *mu
     };
 
     // Emit Substr to `out`.
-    let header_u64: u64 = (crate::symbol::FLAG_STATIC_LITERAL as u64) << 48;
     unsafe {
-        (out as *mut u64).write(header_u64);
+        (out as *mut u64).write(torajs_abi::str::STACK_VIEW_HEADER);
         (out.add(8) as *mut u64).write(len_final);
         (out.add(16) as *mut *const u8).write(parent);
         (out.add(24) as *mut u64).write(pos);

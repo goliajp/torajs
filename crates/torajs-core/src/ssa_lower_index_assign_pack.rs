@@ -51,6 +51,17 @@ impl<'a> LowerCtx<'a> {
             return crate::ssa_lower_call_fn_cell::fn_value_slot_pair(self, value, *v_raw, true);
         }
         let transfers = self.expr_transfers_ownership(value);
+        // The slot keeps the view, so it takes a stake of its own the
+        // way `box_to_tag_value` does: a standalone view by one
+        // refcount, an inline or stack view, whose storage is not its
+        // own, by a copy. An owned temp then lets go of its reference.
+        if v_ty == Type::Substr {
+            let pair = self.box_to_tag_value(*v_raw);
+            if transfers {
+                self.emit_drop_value(*v_raw, Type::Substr);
+            }
+            return pair;
+        }
         // The same reasoning one step further. A POINTER slot's
         // `undefined` is an in-band address rather than a spelling
         // the SSA type tells apart, so its tag is a runtime question

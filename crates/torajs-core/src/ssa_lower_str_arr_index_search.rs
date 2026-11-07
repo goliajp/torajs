@@ -332,7 +332,7 @@ fn lower_any_index_of(
     want_last: bool,
 ) -> Operand {
     let needle_raw = ctx.lower_expr(args[0]);
-    let needle_box = ctx.box_to_any_from_expr(args[0], needle_raw);
+    let needle_box = ctx.box_for_read(args[0], needle_raw);
     let from = if args.len() > 1 {
         let f_raw = ctx.lower_expr(args[1]);
         match ctx.operand_ty(&f_raw) {
@@ -383,14 +383,14 @@ fn lower_any_index_of(
     };
     let r = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, vec![recv_op, needle_box, from]),
+        InstKind::Call(fid, vec![recv_op, needle_box.op, from]),
         Type::I64,
         None,
     );
-    // The kernel borrows the needle box (a pure bit-encode
-    // over the raw value — no stake of its own to release);
-    // an owned-temp needle releases through its raw operand.
-    let _ = needle_box;
+    // The kernel borrows the needle box: a pure bit-encode over the
+    // raw value, except a view's, which holds a stake of its own. An
+    // owned-temp needle releases through its raw operand.
+    ctx.release_read_box(needle_box);
     ctx.release_owned_temp(args[0], &needle_raw);
     Operand::Value(r)
 }

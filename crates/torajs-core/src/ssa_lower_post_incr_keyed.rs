@@ -56,12 +56,28 @@ pub(crate) fn lower_index_any_keyed(
             Type::Any,
             None,
         )
+    } else if ctx.operand_ty(&k_raw).is_refcounted() {
+        // A string (or symbol) key's box holds a stake of its own,
+        // released by the drop below like the coerced cell's; an owned
+        // temp key is done with once boxed. The pure-encode box this
+        // took before was released all the same, so `o[s]++` freed a
+        // borrowed `s` on its second run, and a view's box, a copy, is
+        // not the view.
+        let k = ctx.box_with_stake(k_raw);
+        ctx.release_owned_temp(index, &k_raw);
+        match k {
+            Operand::Value(v) => v,
+            _ => unreachable!("box_with_stake answers a value"),
+        }
     } else {
         match ctx.box_to_any(k_raw) {
             Operand::Value(v) => v,
             _ => unreachable!("box_to_any answers a value"),
         }
     };
+    // the key is released after the store; a throw before it releases
+    // it on the way out
+    let k_parked = ctx.push_throw_temp(Operand::Value(k), Type::Any);
     let cur_block = ctx.cur_block;
     let old_box = ctx.f.append_inst(
         cur_block,
@@ -125,8 +141,10 @@ pub(crate) fn lower_index_any_keyed(
     );
     ctx.emit_throw_check(None);
     // The coerced cell carries the to_property_key +1 (its box is a
-    // pure encode); a boxed number carries nothing — either way the
-    // drop is the balanced release. Then the surplus new-value box.
+    // pure encode), a view's box its own stake; a boxed number carries
+    // nothing — either way the drop is the balanced release. Then the
+    // surplus new-value box.
+    ctx.pop_throw_temp(k_parked);
     ctx.emit_drop_value(Operand::Value(k), Type::Any);
     ctx.owned_member_reads.insert(eid);
     if step.is_prefix {

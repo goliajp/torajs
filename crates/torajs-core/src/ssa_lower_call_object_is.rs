@@ -104,29 +104,22 @@ pub(crate) fn try_lower(
     // tells them apart from there.
     let nullish_pair = matches!(a_ty, Type::Ptr) || matches!(b_ty, Type::Ptr);
     if a_ty == Type::Any || b_ty == Type::Any || nullish_pair {
-        let a_any = if a_ty == Type::Any {
-            a_op
-        } else {
-            ctx.box_to_any_from_expr(args[0], a_op)
-        };
-        let b_any = if b_ty == Type::Any {
-            b_op
-        } else {
-            ctx.box_to_any_from_expr(args[1], b_op)
-        };
+        // the kernel only reads its operands
+        let a_any = (a_ty != Type::Any).then(|| ctx.box_for_read(args[0], a_op));
+        let b_any = (b_ty != Type::Any).then(|| ctx.box_for_read(args[1], b_op));
+        let a_arg = a_any.as_ref().map_or(a_op, |b| b.op);
+        let b_arg = b_any.as_ref().map_or(b_op, |b| b.op);
         let cur_block = ctx.cur_block;
         let r = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.object_is_any, vec![a_any, b_any]),
+            InstKind::Call(ctx.intrinsics.object_is_any, vec![a_arg, b_arg]),
             Type::Bool,
             None,
         );
-        if !a_borrow {
-            ctx.emit_drop_value(a_op, a_ty);
+        for b in [b_any, a_any].into_iter().flatten() {
+            ctx.release_read_box(b);
         }
-        if !b_borrow {
-            ctx.emit_drop_value(b_op, b_ty);
-        }
+        drop_fresh(ctx, [(a_op, a_ty, a_borrow), (b_op, b_ty, b_borrow)]);
         return Some(Operand::Value(r));
     }
     if a_ty != b_ty {
@@ -164,12 +157,7 @@ pub(crate) fn try_lower(
         }
         // === yields false on differing types; same for Object.is.
         // Drop only fresh args; borrows stay owned by their source.
-        if !a_borrow {
-            ctx.emit_drop_value(a_op, a_ty);
-        }
-        if !b_borrow {
-            ctx.emit_drop_value(b_op, b_ty);
-        }
+        drop_fresh(ctx, [(a_op, a_ty, a_borrow), (b_op, b_ty, b_borrow)]);
         return Some(Operand::ConstBool(false));
     }
 
@@ -223,13 +211,18 @@ pub(crate) fn try_lower(
             None,
         ),
     };
-    if !a_borrow {
-        ctx.emit_drop_value(a_op, a_ty);
-    }
-    if !b_borrow {
-        ctx.emit_drop_value(b_op, b_ty);
-    }
+    drop_fresh(ctx, [(a_op, a_ty, a_borrow), (b_op, b_ty, b_borrow)]);
     Some(Operand::Value(result_v))
+}
+
+/// Release the operands that are fresh values; a borrow stays its
+/// source's.
+fn drop_fresh(ctx: &mut LowerCtx<'_>, ops: [(Operand, Type, bool); 2]) {
+    for (op, ty, borrow) in ops {
+        if !borrow {
+            ctx.emit_drop_value(op, ty);
+        }
+    }
 }
 
 /// `Object.is(x)` — §20.1.2.9 with the missing second argument read
@@ -247,11 +240,9 @@ fn lower_single_arg(ctx: &mut LowerCtx<'_>, arg: ExprId) -> Operand {
     );
     let a_op = ctx.lower_expr(arg);
     let a_ty = ctx.operand_ty(&a_op);
-    let a_any = if a_ty == Type::Any {
-        a_op
-    } else {
-        ctx.box_to_any_from_expr(arg, a_op)
-    };
+    // the kernel only reads its operand
+    let a_read = (a_ty != Type::Any).then(|| ctx.box_for_read(arg, a_op));
+    let a_any = a_read.as_ref().map_or(a_op, |b| b.op);
     let cur_block = ctx.cur_block;
     let undef = ctx.f.append_inst(
         cur_block,
@@ -268,6 +259,9 @@ fn lower_single_arg(ctx: &mut LowerCtx<'_>, arg: ExprId) -> Operand {
         Type::Bool,
         None,
     );
+    if let Some(b) = a_read {
+        ctx.release_read_box(b);
+    }
     if !a_borrow {
         ctx.emit_drop_value(a_op, a_ty);
     }

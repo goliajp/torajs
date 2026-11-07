@@ -39,9 +39,9 @@ use crate::ssa_lower_intrinsics_substr::SUBSTR_UNDEF_CELL_SYM;
 
 /// `REPLACE_ITER_SIZE` of `torajs-regex/src/regex/replace_iter.rs`.
 const REPLACE_ITER_SIZE: u64 = 96;
-/// `FLAG_STATIC_LITERAL << 48` — the packed header of a stack view,
-/// the word the split loop writes; the drop of such a view is a no-op.
-const HDR_STATIC_LITERAL: i64 = 0x0004i64 << 48;
+/// The packed header of a stack view, the word the split loop writes;
+/// the drop of such a view is a no-op.
+const HDR_STACK_VIEW: i64 = torajs_abi::str::STACK_VIEW_HEADER as i64;
 
 /// The shape the typed callback ABI serves — `[Str; N+1]` (the match
 /// and N captures) or `[Str; N+1, number, string]` (plus position and
@@ -158,7 +158,7 @@ fn write_view(
     len: Operand,
 ) {
     let fields = [
-        (Operand::ConstI64(HDR_STATIC_LITERAL), 0),
+        (Operand::ConstI64(HDR_STACK_VIEW), 0),
         (len, 8),
         (*parent, 16),
         (offset, 24),

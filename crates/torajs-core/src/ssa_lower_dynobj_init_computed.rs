@@ -182,11 +182,8 @@ impl LowerCtx<'_> {
         }
         let k_raw = self.lower_expr(key_eid);
         let k_ty = self.operand_ty(&k_raw);
-        let k_boxed = if matches!(k_ty, Type::Any) {
-            k_raw
-        } else {
-            self.box_to_any_from_expr(key_eid, k_raw)
-        };
+        let k_read = (!matches!(k_ty, Type::Any)).then(|| self.box_for_read(key_eid, k_raw));
+        let k_boxed = k_read.as_ref().map_or(k_raw, |b| b.op);
         // §7.1.19 ToPropertyKey on the boxed key: a Symbol answers
         // itself, everything else its string. The set kernel takes
         // either cell (the static-Symbol face above hands it one).
@@ -198,6 +195,9 @@ impl LowerCtx<'_> {
             Type::Ptr,
             None,
         );
+        if let Some(b) = k_read {
+            self.release_read_box(b);
+        }
         self.release_owned_temp(key_eid, &k_raw);
         self.emit_throw_check(None);
         self.emit_dynobj_field_value(slot, Wtf8::new(""), fval_eid, Some(key_cell), fresh);

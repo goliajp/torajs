@@ -89,7 +89,8 @@ fn lower_inner(ctx: &mut LowerCtx<'_>, eid: ExprId, lhs: ExprId, rhs: ExprId) ->
     }
     let lhs_ty = ctx.operand_ty(&lhs_op);
     if matches!(lhs_ty, Type::Any) {
-        return lower_any_lhs(ctx, eid, lhs, lhs_op, rhs);
+        let owned = ctx.expr_owned_shape(lhs);
+        return lower_any_lhs(ctx, eid, lhs_op, owned, rhs);
     }
     let lhs_check_ty = ctx.expr_types.get(&lhs).cloned();
     // RFC 20260708-typed-arr-oob-read chunk 2 — a possibly-sentinel
@@ -158,8 +159,10 @@ fn lower_inner(ctx: &mut LowerCtx<'_>, eid: ExprId, lhs: ExprId, rhs: ExprId) ->
     // all re-encode to ANY_UNDEF on the way in, which is why the
     // any world never has to know which family the slot came from.
     if matches!(ctx.expr_types.get(&eid), Some(check_mod::Type::Any)) && lhs_ty != Type::Any {
-        let boxed = ctx.box_to_any_from_expr(lhs, lhs_op);
-        return lower_any_lhs(ctx, eid, lhs, boxed, rhs);
+        // a view's box holds a reference of its own
+        let (boxed, box_owned) = ctx.box_join_arm(lhs, lhs_op);
+        let owned = box_owned || ctx.expr_owned_shape(lhs);
+        return lower_any_lhs(ctx, eid, boxed, owned, rhs);
     }
     ptr::lower(ctx, eid, lhs_op, lhs_ty, lhs, rhs)
 }

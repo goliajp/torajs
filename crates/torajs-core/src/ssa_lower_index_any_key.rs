@@ -84,8 +84,9 @@ pub(crate) fn lower_typed_arr_any_key(
     let k_raw = ctx.lower_expr(index);
     let k_ty = ctx.operand_ty(&k_raw);
     // A string key arrives as a Str slot; the kernel takes an
-    // AnyValue. The box helpers are pure encodings, so the raw
-    // operand keeps its own stake and its own drop below.
+    // AnyValue. The raw operand keeps its own stake and its own drop
+    // below; the box is a pure encoding except a view's, which holds a
+    // stake of its own and is released after the probe.
     //
     // Which box, though, is the shared predicate's call and not this
     // lane's. `undefined` and `null` both lower to a null pointer and
@@ -96,17 +97,18 @@ pub(crate) fn lower_typed_arr_any_key(
     // stored it under "undefined". The two halves of one key
     // disagreed, and `x[undefined] = 9; x[undefined]` answered
     // undefined on a program that answers 9.
-    let k_boxed = if ctx
+    let k_read = if ctx
         .expr_types
         .get(&index)
         .is_some_and(crate::check_type_of_index::key_needs_boxing)
     {
-        ctx.box_to_any_from_expr(index, k_raw)
+        Some(ctx.box_for_read(index, k_raw))
     } else if k_ty == Type::Any {
-        k_raw
+        None
     } else {
-        ctx.box_to_any(k_raw)
+        Some(ctx.box_op_for_read(k_raw))
     };
+    let k_boxed = k_read.as_ref().map_or(k_raw, |b| b.op);
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
@@ -115,6 +117,9 @@ pub(crate) fn lower_typed_arr_any_key(
         None,
     );
     ctx.emit_throw_check(None);
+    if let Some(b) = k_read {
+        ctx.release_read_box(b);
+    }
     // The kernel answers cells with an explicit +1, so the consumer
     // releases; the probe borrows the key, so only an owned temp key
     // is released here (the numeric lane's convention).

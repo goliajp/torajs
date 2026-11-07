@@ -72,7 +72,8 @@ pub(crate) fn try_lower(
     };
     if repl_is_any {
         let raw = ctx.lower_expr(args[1]);
-        let repl_av = ctx.box_to_any_from_expr(args[1], raw);
+        // the kernel only reads the box: a view's is released after it
+        let repl_av = ctx.box_for_read(args[1], raw);
         for &a in args.iter().skip(2) {
             let _ = ctx.lower_expr(a);
         }
@@ -83,7 +84,7 @@ pub(crate) fn try_lower(
                 vec![
                     recv_op,
                     pat,
-                    repl_av,
+                    repl_av.op,
                     Operand::ConstI64(i64::from(method == "replaceAll")),
                 ],
             ),
@@ -93,6 +94,7 @@ pub(crate) fn try_lower(
         // ToString(replaceValue) may throw (a Symbol replacement),
         // and a functional replacement's callback may too.
         ctx.emit_throw_check(None);
+        ctx.release_read_box(repl_av);
         return Some(Operand::Value(v));
     }
     let repl = ctx.lower_expr(args[1]);
