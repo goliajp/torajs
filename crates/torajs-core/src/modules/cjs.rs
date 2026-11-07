@@ -302,3 +302,7 @@ function __cjs{k}_body(exports: any, module: any): any {{}}
 "
     )
 }
+
+#[cfg(test)]
+#[path = "cjs_tests.rs"]
+mod tests;
