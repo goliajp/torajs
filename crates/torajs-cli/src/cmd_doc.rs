@@ -9,6 +9,7 @@
 mod extract;
 mod graph;
 mod infer;
+mod isolate;
 mod lint;
 mod members;
 mod model;
@@ -20,8 +21,9 @@ mod simple;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use torajs_core::ast::Ast;
 use torajs_core::lexer::{Span, Spanned};
-use torajs_core::parser::Dialect;
+use torajs_core::parser::{Dialect, DocTables};
 use torajs_resolve::json::Value;
 use torajs_resolve::{PackageJson, Resolved, resolve_exports, resolve_file};
 use torajs_target::Profile;
@@ -29,6 +31,11 @@ use torajs_target::Profile;
 use render::FileDoc;
 
 pub(crate) fn run(args: &[String]) -> ExitCode {
+    if let [flag, path] = args
+        && flag == isolate::FLAG
+    {
+        return isolate::serve(path);
+    }
     let mut json = false;
     let mut lint = false;
     let mut inputs = Vec::new();
@@ -228,16 +235,18 @@ struct Parsed {
 
 fn parse_file(path: &Path, shown: &str, infer: bool) -> Result<Parsed, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{shown}: {e}"))?;
-    let dialect = script_dialect(path).unwrap_or_else(|| Dialect::of_path(path));
-    let tokens = torajs_core::lexer::tokenize_as(&text, false, dialect)
-        .map_err(|e| format!("{shown}: {e}"))?;
-    let (mut ast, tables) = torajs_core::parser::parse_program_doc(&text, &tokens, false, dialect)
-        .map_err(|e| format!("{shown}: {e}"))?;
-    ast.source = text.clone();
-    ast.warm_newline_cache();
+    let (tokens, ast, tables) = parse_text(path, &text).map_err(|e| format!("{shown}: {e}"))?;
     let src = scan::Src::new(&text, &tokens, &ast.type_ann_spans);
-    let inf = infer::Inference::new(&ast, infer);
-    let (nodes, scope) = extract::file_nodes(&inf, &tables, &src);
+    let mode = if infer {
+        infer::Mode::Unchecked
+    } else {
+        infer::Mode::Off
+    };
+    let inf = infer::Inference::new(&ast, mode);
+    let (mut nodes, scope) = extract::file_nodes(&inf, &tables, &src);
+    if inf.wanted() {
+        isolate::fill(path, &text, &mut nodes);
+    }
     Ok(Parsed {
         type_spans: ast.type_ann_spans.clone(),
         text,
@@ -245,4 +254,14 @@ fn parse_file(path: &Path, shown: &str, infer: bool) -> Result<Parsed, String> {
         nodes,
         scope,
     })
+}
+
+/// `text`, the file at `path`, parsed under the grammar its name gives.
+fn parse_text(path: &Path, text: &str) -> Result<(Vec<Spanned>, Ast, DocTables), String> {
+    let dialect = script_dialect(path).unwrap_or_else(|| Dialect::of_path(path));
+    let tokens = torajs_core::lexer::tokenize_as(text, false, dialect)?;
+    let (mut ast, tables) = torajs_core::parser::parse_program_doc(text, &tokens, false, dialect)?;
+    ast.source = text.to_string();
+    ast.warm_newline_cache();
+    Ok((tokens, ast, tables))
 }

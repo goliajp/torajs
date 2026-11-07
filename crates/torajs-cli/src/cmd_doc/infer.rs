@@ -11,28 +11,50 @@ use torajs_core::check::DocTypes;
 use super::model::{self, Node, ParamDoc};
 use super::scan::Src;
 
+/// How much of the inference runs in this process.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    /// nothing is to be inferred
+    Off,
+    /// only what the parsed file shows; the checker's types come from a
+    /// child process (`isolate`), since a desugar or the checker may
+    /// panic on a legal file and the binary aborts on a panic
+    Unchecked,
+    /// the checker runs here: the child process's side
+    Checked,
+}
+
 pub(super) struct Inference<'a> {
     pub ast: &'a Ast,
-    /// false when nothing is to be inferred
-    enabled: bool,
-    /// checked on the first declaration that leaves a type out
+    mode: Mode,
+    /// made on the first declaration that leaves a type out
     checked: OnceCell<DocTypes>,
 }
 
 impl<'a> Inference<'a> {
-    pub fn new(ast: &'a Ast, enabled: bool) -> Self {
+    pub fn new(ast: &'a Ast, mode: Mode) -> Self {
         Inference {
             ast,
-            enabled,
+            mode,
             checked: OnceCell::new(),
         }
+    }
+
+    /// Whether a declaration asked for a type only the checker gives:
+    /// the nodes are then to be made again with the checker.
+    pub fn wanted(&self) -> bool {
+        self.mode == Mode::Unchecked && self.checked.get().is_some()
     }
 
     /// The checker's types, over a copy of the file desugared as the
     /// language server's diagnostics desugar it: the checker only reads
     /// a class, a `this` or a `new` once the desugars have rewritten it.
+    /// Unchecked, only what the parsed file itself shows.
     fn types(&self) -> &DocTypes {
         self.checked.get_or_init(|| {
+            if self.mode != Mode::Checked {
+                return DocTypes::of(self.ast, None);
+            }
             let mut flat = self.ast.clone();
             let ok = torajs_core::ast::desugar_jsx(&mut flat, 0, 0, &self.ast.source).is_ok()
                 && crate::check_desugar::desugar_for_check(&mut flat).is_ok();
@@ -43,7 +65,7 @@ impl<'a> Inference<'a> {
     /// Fills in what the function declaration `d` that `n` documents
     /// leaves out, and prints the signature with it.
     pub fn function(&self, src: &Src, d: &Stmt, n: &mut Node) {
-        if !self.enabled {
+        if self.mode == Mode::Off {
             return;
         }
         let Stmt::FnDecl {
@@ -79,7 +101,7 @@ impl<'a> Inference<'a> {
     /// Gives the variable node `n` of the binding `name` in `d` its
     /// type, when the program wrote none; `at` is the name's token.
     pub fn variable(&self, src: &Src, d: &Stmt, at: usize, end: usize, n: &mut Node) {
-        if !self.enabled {
+        if self.mode == Mode::Off {
             return;
         }
         let Some((init, is_const)) = binding(d, &n.name) else {
