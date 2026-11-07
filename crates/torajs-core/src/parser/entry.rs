@@ -8,6 +8,8 @@
 
 use super::*;
 
+#[cfg(test)]
+mod doc_tests;
 mod fresh;
 mod labelled_fn;
 pub(crate) mod synth;
@@ -35,6 +37,26 @@ pub fn parse_program(
     };
     parse_goal(source, tokens, &mut ast, goal)?;
     Ok(ast)
+}
+
+/// [`parse_program`] for a documentation reader: the parse also fills
+/// the [`DocTables`] the AST does not keep. Nothing on a compile path
+/// calls this.
+pub fn parse_program_doc(
+    source: &str,
+    tokens: &[Spanned],
+    script_goal: bool,
+    dialect: Dialect,
+) -> Result<(Ast, DocTables), String> {
+    let mut ast = Ast::default();
+    let goal = Goal {
+        script_goal,
+        dialect,
+        doc: true,
+        ..Goal::NESTED
+    };
+    let (_, tables) = parse_goal_tables(source, tokens, &mut ast, goal)?;
+    Ok((ast, *tables.unwrap_or_default()))
 }
 
 /// Phase K.2 — append-mode parse. Parses `tokens` into the existing
@@ -137,6 +159,8 @@ struct Goal {
     /// where the parsed file starts in the source text; nonzero for a
     /// module file placed in [`Ast::module_text`], whose spans index it
     text_at: u32,
+    /// fill the [`DocTables`]; only [`parse_program_doc`] asks
+    doc: bool,
 }
 
 impl Goal {
@@ -146,6 +170,7 @@ impl Goal {
         script_goal: false,
         dialect: Dialect::Ts,
         text_at: 0,
+        doc: false,
     };
 }
 
@@ -155,12 +180,24 @@ fn parse_goal(
     target: &mut Ast,
     goal: Goal,
 ) -> Result<usize, String> {
+    parse_goal_tables(source, tokens, target, goal).map(|(at, _)| at)
+}
+
+type DocOut = Option<Box<DocTables>>;
+
+fn parse_goal_tables(
+    source: &str,
+    tokens: &[Spanned],
+    target: &mut Ast,
+    goal: Goal,
+) -> Result<(usize, DocOut), String> {
     let Goal {
         super_prop_ok,
         strict,
         script_goal,
         dialect,
         text_at,
+        doc,
     } = goal;
     // Which `__`-prefixed names did the PROGRAM spell? Recorded from
     // the token stream, before the parser starts minting Ident nodes
@@ -207,6 +244,7 @@ fn parse_goal(
     let mut p = Parser {
         in_strict_fn: strict,
         super_prop_allowed: super_prop_ok,
+        doc: doc.then(Box::default),
         ..Parser::fresh(source, tokens, taken, id_offset, (script_goal, dialect))
     };
     let result = p.parse_program();
@@ -219,6 +257,7 @@ fn parse_goal(
         p.resolve_private_refs(id_offset)?;
         Ok(r)
     });
+    let tables = p.doc.take();
     *target = p.ast;
     if dialect == Dialect::Tsx {
         let pragmas = crate::ast::collect_jsx_pragmas(source, tokens, text_at as usize);
@@ -246,5 +285,5 @@ fn parse_goal(
         target.program_strict_prologue = was;
     }
     result?;
-    Ok(stmt_offset)
+    Ok((stmt_offset, tables))
 }
