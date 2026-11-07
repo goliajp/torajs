@@ -83,6 +83,18 @@ pub(super) fn find_module_file(
     found
 }
 
+/// The file an import specifier written in a module in `base_dir`
+/// names, found as a build finds it ([`resolve_path`]), with "no file"
+/// as `Ok(None)` and nothing recorded: for a reader of the module
+/// graph that does not compile it.
+pub fn find_import(
+    base_dir: &Path,
+    source: &str,
+    conditions: &[&str],
+) -> Result<Option<PathBuf>, String> {
+    find(base_dir, source, conditions)
+}
+
 fn find(base_dir: &Path, source: &str, conditions: &[&str]) -> Result<Option<PathBuf>, String> {
     if let Some(path) = super::load_builtin::internal_module_path(base_dir, source) {
         return Ok(Some(path));

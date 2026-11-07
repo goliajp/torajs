@@ -13,14 +13,17 @@ use super::scan::Src;
 
 pub(super) struct Inference<'a> {
     pub ast: &'a Ast,
+    /// false when nothing is to be inferred
+    enabled: bool,
     /// checked on the first declaration that leaves a type out
     checked: OnceCell<DocTypes>,
 }
 
 impl<'a> Inference<'a> {
-    pub fn new(ast: &'a Ast) -> Self {
+    pub fn new(ast: &'a Ast, enabled: bool) -> Self {
         Inference {
             ast,
+            enabled,
             checked: OnceCell::new(),
         }
     }
@@ -40,6 +43,9 @@ impl<'a> Inference<'a> {
     /// Fills in what the function declaration `d` that `n` documents
     /// leaves out, and prints the signature with it.
     pub fn function(&self, src: &Src, d: &Stmt, n: &mut Node) {
+        if !self.enabled {
+            return;
+        }
         let Stmt::FnDecl {
             name,
             params,
@@ -73,6 +79,9 @@ impl<'a> Inference<'a> {
     /// Gives the variable node `n` of the binding `name` in `d` its
     /// type, when the program wrote none; `at` is the name's token.
     pub fn variable(&self, src: &Src, d: &Stmt, at: usize, end: usize, n: &mut Node) {
+        if !self.enabled {
+            return;
+        }
         let Some((init, is_const)) = binding(d, &n.name) else {
             return;
         };

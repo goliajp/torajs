@@ -102,13 +102,14 @@ fn doc_prints_the_package_exports() {
     std::fs::remove_dir_all(&dir).unwrap();
     assert_eq!(text, TEXT);
     assert_eq!(json.trim_end(), JSON.trim_end());
-    // one node per export the sources write: each export statement
-    // here exports exactly one name
+    // one node per export the sources write (each export statement here
+    // exports exactly one name), and the two util.ts nodes `export *`
+    // passes on
     let exports: usize = [INDEX, SHAPES, UTIL]
         .iter()
         .map(|s| s.lines().filter(|l| l.starts_with("export ")).count())
         .sum();
-    assert_eq!(json.matches("\"exportedAs\":").count(), exports);
+    assert_eq!(json.matches("\"exportedAs\":").count(), exports + 2);
 }
 
 /// `./package.json` and a `*` pattern sit beside the one script entry.

@@ -317,5 +317,5 @@ use inject_export::{decl_name, inject_bare_exported_decl, inject_export_inner};
 use lib_walk::{LibRequest, walk_lib_stmt};
 use load_lib::seed_requests;
 use resolve_helpers::{NsAccum, queue_reexport, queue_star_reexport};
-pub use resolve_path::DEFAULT_CONDITIONS;
 use resolve_path::resolve_path;
+pub use resolve_path::{DEFAULT_CONDITIONS, find_import};

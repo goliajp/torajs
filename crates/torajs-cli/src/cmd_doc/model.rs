@@ -2,7 +2,7 @@
 
 use super::scan::Src;
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(super) struct Node {
     pub kind: &'static str,
     /// empty for `export * from`, which binds no name of its own
@@ -19,12 +19,24 @@ pub(super) struct Node {
     pub ty: Option<String>,
     pub members: Vec<Member>,
     pub from: Option<String>,
+    /// the name a re-export reads in `from`: `*` for a namespace
+    pub imported: Option<String>,
+    /// the file an `export *` brought the node in from, as shown
+    pub defined_in: Option<String>,
     /// a function header's first token and its parameter list's `(`;
     /// a variable's name token
     pub header: (usize, usize),
+    /// the statement's tokens
+    pub toks: (usize, usize),
+    /// the tokens of its signature, where the types it names are read
+    pub sig_toks: (usize, usize),
+    /// whether a type is known without the checker: one written, one
+    /// an initializer's form gives (`simple::infers`), or `void` for a
+    /// body that returns no value
+    pub has_type: bool,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(super) struct ParamDoc {
     pub name: String,
     pub ty: Option<String>,
@@ -35,7 +47,7 @@ pub(super) struct ParamDoc {
     pub toks: (usize, usize, usize),
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(super) struct Member {
     pub kind: &'static str,
     pub name: String,
@@ -45,6 +57,12 @@ pub(super) struct Member {
     pub is_abstract: bool,
     pub optional: bool,
     pub doc: Option<String>,
+    /// its tokens up to the end of its signature
+    pub toks: (usize, usize),
+    /// as [`Node::has_type`]
+    pub has_type: bool,
+    /// a constructor's parameter count
+    pub params: usize,
 }
 
 /// Words that may open a declaration ahead of its keyword.
@@ -141,7 +159,8 @@ pub(super) fn function_node(src: &Src, head: usize, end: usize) -> Node {
         k += 1;
     }
     k += 1;
-    if src.t(k) == "*" {
+    let generator = src.t(k) == "*";
+    if generator {
         k += 1;
     }
     let name = if src.t(k) == "(" || src.t(k) == "<" {
@@ -153,6 +172,7 @@ pub(super) fn function_node(src: &Src, head: usize, end: usize) -> Node {
     let (type_params, open) = type_params(src, k, end);
     let (params, after) = params(src, open, end);
     let (return_type, sig_end) = return_type(src, after, end);
+    let has_type = return_type.is_some() || void_body(src, sig_end, end, generator);
     Node {
         kind: "function",
         name,
@@ -161,8 +181,18 @@ pub(super) fn function_node(src: &Src, head: usize, end: usize) -> Node {
         params,
         return_type,
         header: (head, open),
+        sig_toks: (head, sig_end),
+        has_type,
         ..Node::default()
     }
+}
+
+/// Whether a body opens at `at` and returns no value, so returns
+/// `void` (a generator returns its iterator).
+pub(super) fn void_body(src: &Src, at: usize, end: usize, generator: bool) -> bool {
+    !generator
+        && src.t(at) == "{"
+        && !super::simple::returns_value(src, at, src.after_bracket(at, end))
 }
 
 /// The `{` opening the body of the class / interface / enum whose
@@ -206,6 +236,7 @@ pub(super) fn body_node(src: &Src, head: usize, kw: usize, end: usize) -> Node {
         signature: src.slice(head, open),
         type_params,
         members: super::members::members(src, kind, open, close),
+        sig_toks: (head, open),
         ..Node::default()
     }
 }
@@ -222,6 +253,7 @@ pub(super) fn type_alias_node(src: &Src, head: usize, kw: usize, end: usize) -> 
         name: src.t(kw + 1).to_string(),
         signature: src.slice(head, stop),
         type_params,
+        sig_toks: (head, stop),
         ..Node::default()
     }
 }
@@ -230,8 +262,10 @@ pub(super) fn type_alias_node(src: &Src, head: usize, kw: usize, end: usize) -> 
 /// is at `kw`.
 pub(super) fn variable_node(src: &Src, kw: usize, end: usize, name: &str) -> Option<Node> {
     let at = (kw + 1..end).find(|&k| src.t(k) == name)?;
+    let mut sig_toks = (at, at + 1);
     let ty = (src.t(at + 1) == ":").then(|| {
         let te = src.type_end(at + 2, end, false);
+        sig_toks.1 = te;
         src.slice(at + 2, te)
     });
     let signature = match &ty {
@@ -244,6 +278,7 @@ pub(super) fn variable_node(src: &Src, kw: usize, end: usize, name: &str) -> Opt
         signature,
         ty,
         header: (at, at),
+        sig_toks,
         ..Node::default()
     })
 }

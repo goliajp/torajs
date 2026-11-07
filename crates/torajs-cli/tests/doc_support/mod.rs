@@ -13,16 +13,22 @@ pub fn project(tag: &str, files: &[(&str, &str)]) -> PathBuf {
 }
 
 pub fn tr_doc(dir: &PathBuf, args: &[&str]) -> String {
+    let (code, stdout, stderr) = tr_doc_exit(dir, args);
+    assert_eq!(code, Some(0), "tr doc failed: {stderr}");
+    stdout
+}
+
+/// `tr doc` run to its end: its exit code, stdout and stderr.
+pub fn tr_doc_exit(dir: &PathBuf, args: &[&str]) -> (Option<i32>, String, String) {
     let out = Command::new(env!("CARGO_BIN_EXE_tr"))
         .arg("doc")
         .args(args)
         .current_dir(dir)
         .output()
         .unwrap();
-    assert!(
-        out.status.success(),
-        "tr doc failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8(out.stdout).unwrap()
+    (
+        out.status.code(),
+        String::from_utf8(out.stdout).unwrap(),
+        String::from_utf8(out.stderr).unwrap(),
+    )
 }

@@ -30,6 +30,10 @@ pub(super) fn text(files: &[FileDoc]) -> String {
             if renamed && !matches!(n.kind, "reexport" | "namespaceReexport") {
                 write!(out, "  (exported as {})", n.exported_as.join(", ")).unwrap();
             }
+            // passed on by an `export *`
+            if let (Some(_), Some(from)) = (&n.defined_in, &n.from) {
+                write!(out, "  (from \"{from}\")").unwrap();
+            }
             out.push('\n');
             indent(&mut out, n.doc.as_deref(), "  ");
             for m in &n.members {
@@ -104,6 +108,8 @@ fn node(o: &mut String, n: &Node) {
     }
     o.push_str("],\"from\":");
     opt(o, n.from.as_deref());
+    o.push_str(",\"definedIn\":");
+    opt(o, n.defined_in.as_deref());
     o.push('}');
 }
 

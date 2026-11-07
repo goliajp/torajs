@@ -2,25 +2,36 @@
 //! statements export what, read from the parsed AST, and each
 //! declaration's header read back off the tokens.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use torajs_core::ast::{Ast, ExportStar, Stmt};
+use torajs_core::ast::{ExportStar, Stmt};
 use torajs_core::parser::{DocTables, StmtGap};
 
 use super::infer::Inference;
 use super::model::{self, Node};
+use super::overloads::Overloads;
 use super::scan::Src;
 
-/// The export nodes of one parsed file, in source order.
-pub(super) fn file_nodes(inf: &Inference, tables: &DocTables, src: &Src) -> Vec<Node> {
+/// The names a file declares and imports at its top level.
+#[derive(Default)]
+pub(super) struct Scope {
+    pub top: HashSet<String>,
+    /// local name -> the module it is imported from and the name it
+    /// reads there (`default`, or `*` for a namespace)
+    pub imports: HashMap<String, (String, String)>,
+}
+
+/// The export nodes of one parsed file, in source order, and the
+/// file's top-level names.
+pub(super) fn file_nodes(inf: &Inference, tables: &DocTables, src: &Src) -> (Vec<Node>, Scope) {
     let ast = inf.ast;
     let mut locals: HashMap<&str, usize> = HashMap::new();
-    let mut imports: HashMap<&str, &str> = HashMap::new();
+    let mut imports: HashMap<&str, (&str, &str)> = HashMap::new();
+    // a top-level variable's name token and its statement's end
+    let mut vars: HashMap<&str, (usize, usize)> = HashMap::new();
     for (gi, g) in tables.stmt_gaps.iter().enumerate() {
-        match &ast.stmts[g.stmt] {
-            Stmt::ExportDecl { inner: Some(d), .. } => decl_names(d, &mut |n| {
-                locals.insert(n, gi);
-            }),
+        let s = match &ast.stmts[g.stmt] {
+            Stmt::ExportDecl { inner: Some(d), .. } => &**d,
             Stmt::ImportDecl {
                 default,
                 namespace,
@@ -28,14 +39,31 @@ pub(super) fn file_nodes(inf: &Inference, tables: &DocTables, src: &Src) -> Vec<
                 source,
                 ..
             } => {
-                let local = named.iter().map(|(o, a)| a.as_ref().unwrap_or(o));
-                for n in default.iter().chain(namespace).chain(local) {
-                    imports.insert(n.as_str(), source.as_str());
+                if let Some(n) = default {
+                    imports.insert(n.as_str(), (source.as_str(), "default"));
                 }
+                if let Some(n) = namespace {
+                    imports.insert(n.as_str(), (source.as_str(), "*"));
+                }
+                for (o, a) in named {
+                    let local = a.as_ref().unwrap_or(o);
+                    imports.insert(local.as_str(), (source.as_str(), o.as_str()));
+                }
+                continue;
             }
-            s => decl_names(s, &mut |n| {
-                locals.insert(n, gi);
-            }),
+            s => s,
+        };
+        decl_names(s, &mut |n| {
+            locals.insert(n, gi);
+        });
+        if matches!(s, Stmt::LetDecl { .. } | Stmt::Multi(_)) {
+            let (ti, tj) = (src.tok_at(g.start), src.tok_at(g.end));
+            let kw = model::keyword_at(src, ti + usize::from(src.t(ti) == "export"), tj);
+            decl_names(s, &mut |n| {
+                if let Some(at) = (kw + 1..tj).find(|&k| src.t(k) == n) {
+                    vars.insert(n, (at, tj));
+                }
+            });
         }
     }
     let overloads = Overloads::of(ast, tables, src);
@@ -69,7 +97,10 @@ pub(super) fn file_nodes(inf: &Inference, tables: &DocTables, src: &Src) -> Vec<
                 continue;
             }
             let mut n = clause_node(src, g, "reexport", orig, exported);
-            n.from = imports.get(orig.as_str()).map(|s| s.to_string());
+            if let Some((from, name)) = imports.get(orig.as_str()) {
+                n.from = Some(from.to_string());
+                n.imported = Some(name.to_string());
+            }
             out.push((g.start, n));
         }
     }
@@ -81,7 +112,26 @@ pub(super) fn file_nodes(inf: &Inference, tables: &DocTables, src: &Src) -> Vec<
         stmt_nodes(inf, src, g, names, &mut out);
     }
     out.sort_by_key(|(at, _)| *at);
-    out.into_iter().map(|(_, n)| n).collect()
+    let typed = |at: usize, end: usize| {
+        super::simple::var_typed(src, at, end, &|name| vars.get(name).copied())
+    };
+    let nodes = out
+        .into_iter()
+        .map(|(_, mut n)| {
+            if n.kind == "variable" {
+                n.has_type = typed(n.header.0, n.toks.1);
+            }
+            n
+        })
+        .collect();
+    let scope = Scope {
+        top: locals.keys().map(|n| n.to_string()).collect(),
+        imports: imports
+            .into_iter()
+            .map(|(l, (s, n))| (l.to_string(), (s.to_string(), n.to_string())))
+            .collect(),
+    };
+    (nodes, scope)
 }
 
 /// The nodes one top-level statement contributes, `names` being the
@@ -125,9 +175,10 @@ fn stmt_nodes(
                     exported_as: Vec::new(),
                     ..clause_node(src, g, "reexport", "", String::new())
                 },
-                ExportStar::AsNamespace(ns) => {
-                    clause_node(src, g, "namespaceReexport", ns, ns.clone())
-                }
+                ExportStar::AsNamespace(ns) => Node {
+                    imported: Some("*".to_string()),
+                    ..clause_node(src, g, "namespaceReexport", ns, ns.clone())
+                },
             };
             n.from = Some(from.clone());
             nodes.push(n);
@@ -142,6 +193,7 @@ fn stmt_nodes(
                 let exported = alias.clone().unwrap_or_else(|| orig.clone());
                 let mut n = clause_node(src, g, "reexport", orig, exported);
                 n.from = Some(from.clone());
+                n.imported = Some(orig.clone());
                 nodes.push(n);
             }
         }
@@ -163,6 +215,7 @@ fn stmt_nodes(
             n.doc = doc.clone();
         }
         (n.line, n.col) = (line, col);
+        n.toks = (ti, tj);
         out.push((g.start, n));
     }
 }
@@ -178,6 +231,7 @@ fn clause_node(src: &Src, g: &StmtGap, kind: &'static str, name: &str, exported:
         name: name.to_string(),
         exported_as: vec![exported],
         signature: src.slice(ti, tj),
+        toks: (ti, src.tok_at(g.end)),
         ..Node::default()
     }
 }
@@ -233,63 +287,6 @@ fn describe(inf: &Inference, src: &Src, d: &Stmt, head: usize, end: usize) -> Ve
         }
         _ => Vec::new(),
     }
-}
-
-/// The overload signatures of each overloaded top-level function. In
-/// TypeScript the signatures are what a caller sees; the implementation
-/// after them is not part of the export face.
-struct Overloads {
-    /// implementation statement -> its signature statements
-    by_impl: HashMap<usize, Vec<usize>>,
-}
-
-impl Overloads {
-    fn of(ast: &Ast, tables: &DocTables, src: &Src) -> Self {
-        let mut sigs: HashMap<&str, Vec<usize>> = HashMap::new();
-        let mut by_impl = HashMap::new();
-        for (gi, g) in tables.stmt_gaps.iter().enumerate() {
-            let d = match &ast.stmts[g.stmt] {
-                Stmt::ExportDecl { inner: Some(d), .. } => &**d,
-                s => s,
-            };
-            match d {
-                Stmt::Block(b) if b.is_empty() => {
-                    if let Some(name) = signature_name(src, g) {
-                        sigs.entry(name).or_default().push(gi);
-                    }
-                }
-                Stmt::FnDecl { name, .. } => {
-                    if let Some(list) = sigs.remove(name.as_str()) {
-                        by_impl.insert(gi, list);
-                    }
-                }
-                _ => {}
-            }
-        }
-        Overloads { by_impl }
-    }
-
-    fn of_impl(&self, gi: usize) -> Option<&[usize]> {
-        self.by_impl.get(&gi).map(Vec::as_slice)
-    }
-}
-
-/// The function name of a top-level statement that is an overload
-/// signature (`[export] function f(…): T;`).
-fn signature_name<'a>(src: &Src<'a>, g: &StmtGap) -> Option<&'a str> {
-    let (mut k, end) = (src.tok_at(g.start), src.tok_at(g.end));
-    if src.t(k) == "export" {
-        k += 1;
-    }
-    k = model::keyword_at(src, k, end);
-    if src.t(k) != "function" {
-        return None;
-    }
-    k += 1;
-    if src.t(k) == "*" {
-        k += 1;
-    }
-    Some(src.t(k))
 }
 
 /// The names a top-level declaration binds.

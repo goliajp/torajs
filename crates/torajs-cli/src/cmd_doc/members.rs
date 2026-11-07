@@ -138,7 +138,8 @@ fn member(src: &Src, a: usize, b: usize) -> Option<(Member, bool)> {
         }
         k += 1;
     }
-    if src.t(k) == "*" {
+    let generator = src.t(k) == "*";
+    if generator {
         k += 1;
     }
     if src.t(k) == "{" || src.t(k).starts_with('#') {
@@ -170,12 +171,20 @@ fn member(src: &Src, a: usize, b: usize) -> Option<(Member, bool)> {
             n
         };
         let after = src.after_bracket(open, b);
-        super::model::return_type(src, after, b).1
+        m.params = src.split_commas(open + 1, after - 1).len();
+        let (written, sig_end) = super::model::return_type(src, after, b);
+        m.has_type = written.is_some() || super::model::void_body(src, sig_end, b, generator);
+        sig_end
     } else {
         m.kind = if src.t(k) == "[" && src.t(n) == ":" && m.name.contains(':') {
             "indexSignature"
         } else {
             "property"
+        };
+        m.has_type = match src.t(n) {
+            ":" => true,
+            "=" => super::simple::infers(src, n + 1, init_end(src, n + 1, b)),
+            _ => false,
         };
         if src.t(n) == ":" {
             src.type_end(n + 1, b, false)
@@ -184,7 +193,18 @@ fn member(src: &Src, a: usize, b: usize) -> Option<(Member, bool)> {
         }
     };
     m.signature = src.slice(a, sig_end);
+    m.toks = (a, sig_end);
     Some((m, sig_end < b && src.t(sig_end) == "{"))
+}
+
+/// The end of a field initializer starting at `a`: its member's end,
+/// before the `;` that may close it.
+fn init_end(src: &Src, a: usize, b: usize) -> usize {
+    let mut e = b;
+    while e > a && src.t(e - 1) == ";" {
+        e -= 1;
+    }
+    e
 }
 
 fn push(out: &mut Vec<(usize, usize)>, a: usize, b: usize) {

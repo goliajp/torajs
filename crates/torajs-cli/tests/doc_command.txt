@@ -13,8 +13,16 @@ let label: string
 function scale(x: number, ...rest: Array<number>): number  (exported as times)
 
 export * as util from "./util.ts"
+  const PI: number
+  function twice<T>(x: T, pair: Map<string, T>): T[]
+    Two of it.
 
 export * from "./util.ts"
+
+const PI: number  (from "./util.ts")
+
+function twice<T>(x: T, pair: Map<string, T>): T[]  (from "./util.ts")
+  Two of it.
 
 function greet(name?: string): string  (exported as default)
   Greets.

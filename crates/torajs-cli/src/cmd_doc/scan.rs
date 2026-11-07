@@ -204,6 +204,12 @@ impl<'a> Src<'a> {
         (!lines.is_empty()).then(|| lines.join("\n"))
     }
 
+    /// Whether token `k` lies in a type annotation the parser recorded.
+    pub fn in_type(&self, k: usize) -> bool {
+        let at = self.toks[k].span.start;
+        self.type_spans.iter().any(|s| s.start <= at && at < s.end)
+    }
+
     /// 1-based line and column of byte `at`.
     pub fn line_col(&self, at: u32) -> (u32, u32) {
         let line = self.line_starts.partition_point(|&s| s <= at);
