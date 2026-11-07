@@ -60,8 +60,11 @@ pub(super) fn init_header(
         Some(cname) => Some(cname.to_owned()),
         None => factory_class(&ctx.f.name).map(str::to_owned),
     };
+    // a generic class's specialization (`__new_G$$_number`,
+    // `__new_G$$anywv`) builds instances of `G`, an Error subclass's too
+    let strip = crate::ssa_lower_inner::body_passes_fn_name::strip_mono_suffix;
     if let Some(cname) = cell_class
-        && ctx.class_is_error_derived(&cname)
+        && ctx.class_is_error_derived(strip(&cname))
     {
         let packed = 1_i32 | ((torajs_abi::FLAG_ERROR as i32) << 16);
         let cur_block = ctx.cur_block;
