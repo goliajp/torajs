@@ -189,10 +189,10 @@ impl Graph<'_> {
                 default_at,
             } => {
                 self.exprs(a, sc, *scrutinee);
-                cases.iter().for_each(|c| self.exprs(a, sc, c.value));
-                // clause bodies in source order, where the `default` is written
+                // case tests in the clauses' scope, bodies where the `default` is written
+                let tests: Vec<Stmt> = cases.iter().map(|c| Stmt::Expr(c.value)).collect();
                 let (pre, post) = cases.split_at(*default_at);
-                let arms: Vec<&Stmt> = (pre.iter().flat_map(|c| &c.body))
+                let arms: Vec<&Stmt> = (tests.iter().chain(pre.iter().flat_map(|c| &c.body)))
                     .chain(default.iter().flatten())
                     .chain(post.iter().flat_map(|c| &c.body))
                     .collect();

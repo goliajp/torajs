@@ -30,46 +30,57 @@ pub(super) fn collect_let_names(s: &Stmt, out: &mut HashSet<String>) {
 /// the names; the const-int table (`analyze_tables`) wants the
 /// initializers, so the walk hands both to the visitor.
 pub(super) fn walk_bindings(s: &Stmt, f: BindingVisit) {
+    walk(s, false, &mut |n, decl, _| f(n, decl));
+}
+
+/// The walk, also telling the visitor whether the binding is declared
+/// directly in a `switch` clause, where every clause of the switch
+/// sees it.
+pub(super) fn walk_bindings_at(s: &Stmt, f: &mut dyn FnMut(&str, Option<&Stmt>, bool)) {
+    walk(s, false, f);
+}
+
+fn walk(s: &Stmt, clause: bool, f: &mut dyn FnMut(&str, Option<&Stmt>, bool)) {
     match s {
         Stmt::LetDecl { name, .. } => {
-            f(name, Some(s));
+            f(name, Some(s), clause);
         }
         Stmt::If {
             then_branch,
             else_branch,
             ..
         } => {
-            walk_bindings(then_branch, f);
+            walk(then_branch, false, f);
             if let Some(eb) = else_branch {
-                walk_bindings(eb, f);
+                walk(eb, false, f);
             }
         }
-        Stmt::While { body, .. } | Stmt::DoWhile { body, .. } => walk_bindings(body, f),
-        Stmt::Labeled { body, .. } => walk_bindings(body, f),
+        Stmt::While { body, .. } | Stmt::DoWhile { body, .. } => walk(body, false, f),
+        Stmt::Labeled { body, .. } => walk(body, false, f),
         Stmt::For { init, body, .. } => {
             if let Some(i) = init {
-                walk_bindings(i, f);
+                walk(i, false, f);
             }
-            walk_bindings(body, f);
+            walk(body, false, f);
         }
         // W4 (D2) — the for-of element binding is a per-iteration let;
         // registering it makes its key resolvable so the elem-width
         // dep from the pre-built `src[i]` read lands on it, in the
         // same commit as the lowering sites that consume the table.
         Stmt::ForOf { var_name, body, .. } => {
-            f(var_name, None);
-            walk_bindings(body, f);
+            f(var_name, None, false);
+            walk(body, false, f);
         }
-        Stmt::ForOfSplitIter { body, .. } => walk_bindings(body, f),
+        Stmt::ForOfSplitIter { body, .. } => walk(body, false, f),
         Stmt::Switch { cases, default, .. } => {
             for c in cases {
                 for cs in &c.body {
-                    walk_bindings(cs, f);
+                    walk(cs, true, f);
                 }
             }
             if let Some(d) = default {
                 for ds in d {
-                    walk_bindings(ds, f);
+                    walk(ds, true, f);
                 }
             }
         }
@@ -83,25 +94,23 @@ pub(super) fn walk_bindings(s: &Stmt, f: BindingVisit) {
             // The catch binding is a slot like any other — it has to be
             // resolvable for the pending-throw join below to reach it.
             if let Some(p) = catch_param {
-                f(p, None);
+                f(p, None, false);
             }
             for bs in body {
-                walk_bindings(bs, f);
+                walk(bs, false, f);
             }
             for cs in catch_body {
-                walk_bindings(cs, f);
+                walk(cs, false, f);
             }
             if let Some(fb) = finally_body {
                 for fs in fb {
-                    walk_bindings(fs, f);
+                    walk(fs, false, f);
                 }
             }
         }
-        Stmt::Block(v) | Stmt::Multi(v) => {
-            for bs in v {
-                walk_bindings(bs, f);
-            }
-        }
+        Stmt::Block(v) => v.iter().for_each(|bs| walk(bs, false, f)),
+        // a declaration list, not a scope
+        Stmt::Multi(v) => v.iter().for_each(|bs| walk(bs, clause, f)),
         _ => {}
     }
 }

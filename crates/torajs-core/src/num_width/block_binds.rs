@@ -9,7 +9,11 @@
 //! alone: no closure captures it (a capture resolves by name at its
 //! construction site) and no parameter shares it (a parameter wins the
 //! name there too). A for-of or catch binding of the name keeps it
-//! joined: the for-of lanes bind the loop variable by name. A container
+//! joined: the for-of lanes bind the loop variable by name. So does a
+//! declaration written directly in a `switch` clause: lowering stops a
+//! clause at its first statement that leaves it and never binds a
+//! declaration after that, while a later clause the switch jumps into
+//! still names it. A container
 //! binding stays joined: its key roots alias classes that would have to
 //! split with it.
 //!
@@ -18,6 +22,7 @@
 //! widest of them.
 
 use super::captures::Body;
+use super::let_names;
 use super::{Analysis, Scope, SlotKey, SlotKeyData, SlotKeyId};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::Type;
@@ -42,22 +47,26 @@ pub(super) fn collect(
     for b in bodies.iter().filter(|b| !b.name.is_empty()) {
         // name → declarations, or `None` once one is not a block-scoped number
         let mut decls: HashMap<String, Option<usize>> = HashMap::new();
-        b.each_binding(&mut |n, decl| {
-            let number = match decl {
-                Some(Stmt::LetDecl {
-                    type_ann,
-                    init,
-                    is_var: false,
-                    ..
-                }) => match type_ann.as_deref().map(str::trim) {
-                    Some(a) => a == "number",
-                    None => expr_types.get(init) == Some(&Type::Number),
-                },
-                _ => false,
-            };
+        let mut visit = |n: &str, decl: Option<&Stmt>, clause: bool| {
+            let number = !clause
+                && match decl {
+                    Some(Stmt::LetDecl {
+                        type_ann,
+                        init,
+                        is_var: false,
+                        ..
+                    }) => match type_ann.as_deref().map(str::trim) {
+                        Some(a) => a == "number",
+                        None => expr_types.get(init) == Some(&Type::Number),
+                    },
+                    _ => false,
+                };
             let e = decls.entry(n.to_string()).or_insert(Some(0));
             *e = e.filter(|_| number).map(|c| c + 1);
-        });
+        };
+        for s in b.stmts() {
+            let_names::walk_bindings_at(s, &mut visit);
+        }
         let mut captured: HashSet<String> = HashSet::new();
         b.each_expr(ast, &mut |eid| {
             if let Expr::Closure { captures, .. } = ast.get_expr(eid) {
