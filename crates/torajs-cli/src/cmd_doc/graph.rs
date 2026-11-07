@@ -155,6 +155,38 @@ impl Graph {
         for m in &mut self.modules {
             (m.exports, m.stars) = entries(&m.nodes, &m.deps);
         }
+        self.check_indirect()
+    }
+
+    /// ResolveExport of each name a module passes on by name from a
+    /// module `tr doc` reads, as linking does before a module runs
+    /// (§16.2.1.6.4 InitializeEnvironment step 1): a name that does not
+    /// resolve, or resolves ambiguously, is an error, as it is to
+    /// `tr build`.
+    fn check_indirect(&self) -> Result<(), String> {
+        for (i, m) in self.modules.iter().enumerate() {
+            for (e, entry) in &m.exports {
+                let Entry::Indirect {
+                    target: Target::Module(_),
+                    import,
+                    node,
+                } = entry
+                else {
+                    continue;
+                };
+                if import == "*" {
+                    continue;
+                }
+                if !matches!(self.resolve(i, e, &mut Vec::new()), Resolution::Found(_)) {
+                    let spec = m.nodes[*node].from.as_deref().unwrap_or_default();
+                    return Err(format!(
+                        "{}: `{spec}`: requested binding '{import}' does not resolve \
+                         (missing, ambiguous or circular export)",
+                        m.shown
+                    ));
+                }
+            }
+        }
         Ok(())
     }
 

@@ -133,3 +133,55 @@ fn export_star_of_a_missing_file_is_an_error() {
     assert_eq!(code, Some(1));
     assert_eq!(stderr, "error: m.ts: `./nope.ts`: no such module\n");
 }
+
+#[test]
+fn a_named_reexport_of_a_missing_file_is_an_error() {
+    let dir = project(
+        "named-missing",
+        &[(
+            "m.ts",
+            "export { x } from \"./missing\";\nexport const k = 1;\n",
+        )],
+    );
+    let (code, _, stderr) = doc_support::tr_doc_exit(&dir, &["m.ts"]);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(code, Some(1));
+    assert_eq!(stderr, "error: m.ts: `./missing`: no such module\n");
+}
+
+/// A name re-exported from a module that does not export it is a
+/// SyntaxError when the module is linked (ECMA-262 §16.2.1.6.4), which
+/// `tr build` reports too; so is a name two `export *` give
+/// ambiguously.
+#[test]
+fn a_reexported_name_that_does_not_resolve_is_an_error() {
+    let dir = project(
+        "named-unresolved",
+        &[
+            ("m.ts", "export { zz } from \"./have.ts\";\n"),
+            ("n.ts", "export { clash } from \"./c.ts\";\n"),
+            ("have.ts", "export const a = 1;\n"),
+            (
+                "c.ts",
+                "export * from \"./d1.ts\";\nexport * from \"./d2.ts\";\n",
+            ),
+            ("d1.ts", "export const clash = 1;\n"),
+            ("d2.ts", "export const clash = 2;\n"),
+        ],
+    );
+    let (code, _, stderr) = doc_support::tr_doc_exit(&dir, &["m.ts"]);
+    let (code_n, _, stderr_n) = doc_support::tr_doc_exit(&dir, &["n.ts"]);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert_eq!(code, Some(1));
+    assert_eq!(
+        stderr,
+        "error: m.ts: `./have.ts`: requested binding 'zz' does not resolve \
+         (missing, ambiguous or circular export)\n"
+    );
+    assert_eq!(code_n, Some(1));
+    assert_eq!(
+        stderr_n,
+        "error: n.ts: `./c.ts`: requested binding 'clash' does not resolve \
+         (missing, ambiguous or circular export)\n"
+    );
+}
